@@ -342,12 +342,13 @@ const VID_TREND_TITLE := 1.1
 const VID_TREND_MOOD := 20.0   # |mood - 50| at least this: Crypto trends
 # Views: a video's views are (base + subscribers x per-sub) x quality x
 # length x trend x title x thumbnail; they arrive over paid time as
-# 1 - e^(-age / VID_TAU) (most within three days) and stop at VID_DONE_TAU taus.
+# 1 - e^(-age / VID_TAU) (most within three days) and stop at VID_DONE_TAU taus
+# (99.75% in).
 const VID_BASE_VIEWS := 2000.0
 const VID_VIEWS_PER_SUB := 0.4
 const VID_SUB_SAT := 5.0e7     # per-sub views shrink as the channel nears this
 const VID_TAU := 86400.0
-const VID_DONE_TAU := 8.0
+const VID_DONE_TAU := 6.0
 const VID_SUB_RATE := [0.01, 0.03]   # new subscribers a view: base + extra x (quality/100)^2
 const VID_LIKE_RATE := [0.02, 0.04]  # likes a view: base + extra x quality/100
 const VID_SUBS_MAX := 1.0e12
@@ -392,8 +393,10 @@ const VID_MERCH_SUBS := 100000.0
 const VID_MERCH_SHARE := [0.02, 0.03, 0.04]   # Silver, Gold, Diamond
 # Creator awards (medals): Silver, Gold, Diamond.
 const VID_AWARDS := [[100000.0, "Silver"], [1000000.0, "Gold"], [10000000.0, "Diamond"]]
-# Videos kept in the list (older finished ones fold into the channel totals).
-const VID_KEEP := 60
+# Videos kept in the list: past this the oldest finished ones go first (their
+# views are already in the channel's totals), then the oldest still getting
+# views (the little they had left is lost), so a save never grows without end.
+const VID_KEEP := 100
 # Rebirth (owner): the channel keeps this share of its subscribers and half
 # its editing skill level.
 const VID_REBIRTH_SUBS := 0.2

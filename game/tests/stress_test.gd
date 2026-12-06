@@ -155,6 +155,7 @@ func _videos_huge(g) -> void:
 	## VID_KEEP videos, pay inside the day's soft limit and round-trip the save.
 	g.reset_game(true)
 	g.sim_time = 1.8e9
+	g.cash = 1.0e9
 	g._pc_grant(["camera", "editor", "tube", "mail"])
 	g.pc["net"] = Data.NET_LEVELS.size() - 1
 	g.pc["parts"]["ram"] = Data.PC_PARTS["ram"]["max"]
@@ -181,12 +182,12 @@ func _videos_huge(g) -> void:
 	# on a trending day, the best thumbnail. (advance() moves the game, not
 	# the clock, so all 300 are one day's uploads.)
 	var full_h: float = Data.VID_PAY_H * float(Data.VID_LENGTHS[2]["pay"]) * 1.15 * Data.VID_TREND_TITLE * 1.15 * Data.VID_TREND_X * g.subs_factor()
-	_ok(spam_ok and hours_promised <= full_h * float(Data.VID_FULL_DAY) * 2.2, "1.7: 300 uploads in a day promise at most about twice VID_FULL_DAY full videos (%.1f h of income, one is at most %.1f h)" % [hours_promised, full_h])
-	_ok(float(g.channel["subs"]) <= Data.VID_SUBS_MAX and g.videos.size() <= Data.VID_KEEP + 2, "1.7: subscribers stay at the ceiling (%s), the list stays short (%d)" % [g.money_short(float(g.channel["subs"])), g.videos.size()])
+	_ok(spam_ok and hours_promised > 0.0 and hours_promised <= full_h * float(Data.VID_FULL_DAY) * 2.2, "1.7: 300 uploads in a day promise at most about twice VID_FULL_DAY full videos (%.1f h of income, one is at most %.1f h)" % [hours_promised, full_h])
+	_ok(float(g.channel["subs"]) <= Data.VID_SUBS_MAX and g.videos.size() <= Data.VID_KEEP, "1.7: subscribers stay at the ceiling (%s), the list stays short (%d)" % [g.money_short(float(g.channel["subs"])), g.videos.size()])
 	for w in 52:
 		g.sim_time += 7 * 86400.0
 		g.apply_offline(7 * 86400.0)
-	var fin := is_finite(g.cash) and is_finite(float(g.channel["views"])) and is_finite(g.video_earned()) and g.cash < g.MONEY_MAX
+	var fin: bool = is_finite(g.cash) and is_finite(float(g.channel["views"])) and is_finite(g.video_earned()) and g.cash < g.MONEY_MAX
 	for v in g.videos:
 		fin = fin and is_finite(float(v["views"])) and float(v["views"]) <= float(v["pot"]) + 1.0
 	_ok(fin and g.videos.size() <= Data.VID_KEEP, "1.7: a year of views on a huge channel stays finite (%s views, %d videos kept)" % [g.money_short(float(g.channel["views"])), g.videos.size()])

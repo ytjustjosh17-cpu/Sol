@@ -4247,16 +4247,19 @@ func _tick_videos(dt: float) -> void:
 
 
 func _trim_videos() -> void:
-	## At most VID_KEEP videos are kept: the oldest finished ones go (their
-	## views and subscribers are already in the channel's totals).
+	## At most VID_KEEP videos are kept: the oldest finished ones go first
+	## (their views and subscribers are already in the channel's totals),
+	## then the oldest still getting views (what they had left is lost).
+	## Recordings in progress (editing, edited, uploading) always stay.
 	if videos.size() <= Data.VID_KEEP:
 		return
-	var i := 0
-	while videos.size() > Data.VID_KEEP and i < videos.size():
-		if String(videos[i]["state"]) == "done":
-			videos.remove_at(i)
-		else:
-			i += 1
+	for st in ["done", "live"]:
+		var i := 0
+		while videos.size() > Data.VID_KEEP and i < videos.size():
+			if String(videos[i]["state"]) == st:
+				videos.remove_at(i)
+			else:
+				i += 1
 
 
 # ---- sponsors (Mail) ----
