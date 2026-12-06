@@ -245,8 +245,10 @@ func _drop_icon(b: DeskIcon) -> void:
 					best = c
 		if best_d == INF:
 			best = _cells.get(b.id, want)   # a full grid: back where it was
+	var moved_to: bool = best != (_cells.get(b.id, best) as Vector2i)
 	_cells[b.id] = best
-	PcStyle.set_icon_cells(_cells)
+	if moved_to:
+		PcStyle.set_icon_cells(_cells)   # a hold let go where it was saves nothing
 	_style_sig = ""
 	_place_icons()
 	_sync_style()

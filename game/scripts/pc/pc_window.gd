@@ -39,6 +39,8 @@ const EDGE_R := 2
 const EDGE_T := 4
 const EDGE_B := 8
 const GRIP := 14.0               # the corner zones and the size grip
+const UNMAX_SLOP := 8.0          # a maximised window's title must be dragged this far to come down
+var _press_at := Vector2.ZERO
 
 
 func _init(a: AppWindow, can_move := false) -> void:
@@ -162,6 +164,7 @@ func _gui_input(e: InputEvent) -> void:
 			accept_event()
 		elif mb.pressed and bar_rect().has_point(mb.position):
 			_drag = true
+			_press_at = mb.global_position
 			_drag_from = mb.global_position - global_position
 			drag_started.emit()
 			accept_event()
@@ -180,6 +183,8 @@ func _gui_input(e: InputEvent) -> void:
 		accept_event()
 	elif _drag:
 		if maximised:
+			if mm.global_position.distance_to(_press_at) < UNMAX_SLOP:
+				return   # a click's jitter (a double-click to restore) is not a drag
 			_unmax_under(mm.global_position)
 		move_to(mm.global_position - _drag_from - get_parent_control().global_position)
 		accept_event()

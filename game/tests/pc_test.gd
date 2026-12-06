@@ -1553,8 +1553,39 @@ func _resize() -> void:
 		await process_frame
 	await _settle(0.1)
 	_ok(w.maximised and w.position == Vector2.ZERO and w.size == room, "a double-click on the title maximises")
-	w.set_max(false)
-	_ok(not w.maximised and Rect2(w.position, w.size) == before, "and again puts it back")
+	# Back with a real double-click: a pixel or two of jitter between the clicks.
+	bar = w.get_global_rect().position + w.bar_rect().get_center() - Vector2(60, 0)
+	for k in 2:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = true
+		e.double_click = k == 1
+		e.position = bar
+		e.global_position = bar
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(e, true)
+		await process_frame
+		_move(bar + Vector2(2, 1), Vector2(2, 1))
+		await process_frame
+		_mouse(bar + Vector2(2, 1), false)
+		await process_frame
+	await _settle(0.1)
+	_ok(not w.maximised and Rect2(w.position, w.size) == before, "a double-click with a little jitter puts it back (%s)" % Rect2(w.position, w.size))
+	# Dragged by the title while maximised: it comes down to its own size and follows.
+	w.set_max(true)
+	await _settle(0.05)
+	bar = w.get_global_rect().position + w.bar_rect().get_center() - Vector2(60, 0)
+	_mouse(bar, true)
+	await process_frame
+	var q := bar
+	for i in 5:
+		q += Vector2(10, 20)
+		_move(q, Vector2(10, 20))
+		await process_frame
+	_mouse(q, false)
+	await _settle(0.1)
+	_ok(not w.maximised and w.size == before.size and w.position.y > 0.0, "dragging a maximised window's title brings it down to its size")
+	w.position = before.position
 	# Remembered after a close: its size, and maximised.
 	var sz: Vector2 = w.size
 	sh.close_window(w)
