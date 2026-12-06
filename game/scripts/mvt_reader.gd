@@ -5,7 +5,8 @@ class_name MvtReader
 ## only the values of the listed keys become strings. Layer and key names are
 ## compared as raw bytes, and every other value (every `name`, `name:*`,
 ## `brand` and the rest) is skipped by its length without being read, so no
-## shop or street name can ever reach the game. Geometry comes back in 0..1
+## shop or street name can ever reach the game. Name-like keys (refused())
+## are never read even when a caller lists them. Geometry comes back in 0..1
 ## of the tile (the tile's extent is 1.0, y down; buffer geometry can sit a
 ## little outside it).
 ##
@@ -77,6 +78,13 @@ class _R:
 			bad = true
 		else:
 			pos += n
+
+
+static func refused(key: String) -> bool:
+	## Keys whose values are never read, whatever a caller asks: names in
+	## every language, brands, operators and addresses.
+	var k := key.to_lower()
+	return k.begins_with("name") or k.begins_with("brand") or k.begins_with("operator") or k.begins_with("addr") or k in ["housename", "housenumber", "ref", "official_name", "alt_name", "old_name", "short_name"]
 
 
 static func read(bytes: PackedByteArray, layers: Dictionary) -> Dictionary:
@@ -162,6 +170,8 @@ static func _layer(bytes: PackedByteArray, span: Vector2i, want: Dictionary, lay
 	for slot in mini(spec.size(), 2):
 		var names: Array = spec[slot] if spec[slot] is Array else [spec[slot]]
 		for rank in names.size():
+			if refused(String(names[rank])):
+				continue   # never read, even when asked
 			var kb := String(names[rank]).to_utf8_buffer()
 			for ki in keys.size():
 				if keys[ki].y - keys[ki].x == kb.size() and bytes.slice(keys[ki].x, keys[ki].y) == kb:

@@ -154,6 +154,13 @@ static func put_tilejson(id: String, template: String, until: float) -> void:
 	_write_json("tilejson_%s.json" % id.validate_filename(), {"t": template, "until": until})
 
 
+static func drop_tilejson(id: String) -> void:
+	## A source whose tiles failed: ask for its TileJSON afresh next time.
+	var p := _path("tilejson_%s.json" % id.validate_filename())
+	if FileAccess.file_exists(p):
+		DirAccess.remove_absolute(p)
+
+
 # ---- all of it ------------------------------------------------------------
 
 static func forget() -> void:

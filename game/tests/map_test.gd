@@ -46,6 +46,7 @@ func _net() -> MapNet:
 func _run() -> void:
 	await process_frame
 	MapStore.forget()
+	MapNet.busy_until = 0.0
 	_geo()
 	_golden()
 	var areas := _fixture()
@@ -162,6 +163,11 @@ func _golden() -> void:
 	# Asking for the place layer gives its class, still never its name.
 	var pl := MvtReader.read(pbf, {"place": ["class"]})
 	_ok(pl["place"].size() == 1 and pl["place"][0]["c"] == "town" and _clean_text(var_to_str(pl)), "an asked layer reads only its whitelisted key")
+	var asked := MvtReader.read(pbf, {"place": ["name", "name:en"], "poi": [["name:en", "brand", "name_en"], "name"]})
+	var none_read: bool = asked["place"].size() == 1 and asked["place"][0]["c"] == "" and asked["place"][0]["s"] == ""
+	for f in asked["poi"]:
+		none_read = none_read and f["c"] == "" and f["s"] == ""
+	_ok(none_read and _clean_text(var_to_str(asked)), "name, name:en and brand are never read, even when asked for")
 	# No schema ever whitelists a name-like key.
 	var bad_keys := []
 	for s in MapNet.MAP_SCHEMA:
@@ -225,7 +231,11 @@ func _fixture() -> Dictionary:
 	for k in k1:
 		if not (k in ["building", "corner"] or known.has(k)):
 			only_known = false
-	_ok(only_known, "only our own poi classes are kept")
+	var odd_read := false
+	for t in omt:
+		odd_read = odd_read or var_to_str(MvtReader.read(omt[t], MapNet.MAP_SCHEMA["openmaptiles"]["layers"])).contains(Fx.ODD_CLASS)
+	_ok(odd_read, "control: the reader does read a planted poi class of nobody's")
+	_ok(only_known and not a1.spots.has(Fx.ODD_CLASS) and not a2.spots.has(Fx.ODD_CLASS) and not var_to_str(bytes_to_var(a1.to_bytes())).contains("Qv") and not var_to_str(bytes_to_var(a2.to_bytes())).contains("Qv"), "only our own poi classes are kept (the planted one is dropped)")
 	# Planted names: never in the decode, the area or its bytes.
 	var dec_clean := true
 	for t in omt:
@@ -374,9 +384,9 @@ func _pins(areas: Dictionary) -> void:
 	var mt := MapTownGen.made_up(77, 0)
 	_ok(mt.kind == "made" and mt.tris["water"].size() > 0 and mt.tris["park"].size() > 0 and mt.tris["building"].size() > 300 and mt.roads["major"].size() > 0 and mt.roads["minor"].size() > 100, "the made-up town has a river, parks, buildings and roads")
 	# The global random state is never touched.
-	seed(12345)
+	seed(777)
 	var r1 := randi()
-	seed(12345)
+	seed(777)
 	MapTownGen.made_up(5, 5).place_pins(ids, {}, 5)
 	_ok(randi() == r1, "the made-up town and pins use no shared random numbers")
 
@@ -601,12 +611,12 @@ func _seams() -> void:
 	# 429 with Retry-After: busy, and no request until it passes.
 	net._on_tile(HTTPRequest.RESULT_SUCCESS, 429, PackedStringArray(["Retry-After: 120"]), PackedByteArray(), MapGeo.children(Vector2i(1501, 1700))[0])
 	await _frames()
-	_ok(ev["failed"] == ["busy"] and net.busy_until > Time.get_unix_time_from_system() + 100.0, "429 with Retry-After: busy for its 120 s")
+	_ok(ev["failed"] == ["busy"] and MapNet.busy_until > Time.get_unix_time_from_system() + 100.0, "429 with Retry-After: busy for its 120 s")
 	net.sent.clear()
 	net.load_area(Vector2i(1502, 1700))
 	await _frames()
 	_ok(net.sent.is_empty() and ev["failed"] == ["busy", "busy"], "while busy nothing is sent")
-	net.busy_until = 0.0
+	MapNet.busy_until = 0.0
 	# A body over MAP_TILE_MAX is refused.
 	ev["failed"].clear()
 	net.load_area(Vector2i(1503, 1700))
@@ -647,6 +657,29 @@ func _seams() -> void:
 	fb._on_tilejson(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
 	await _frames()
 	_ok(ev2["failed"] == ["offline"] and fb.source == 0, "both sources down: area_failed(\"offline\"), back to the first source")
+	# Every tile empty (404) from both sources: nothing is cached as the area.
+	MapStore.forget()
+	var em := _net()
+	em.capture = true
+	var ev5 := _collect(em)
+	var ecell := Vector2i(1610, 1610)
+	em.load_area(ecell)
+	em._on_tilejson(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify({"tiles": ["https://tiles.example.invalid/{z}/{x}/{y}.pbf"]}).to_utf8_buffer())
+	for t in MapGeo.children(ecell):
+		em._on_tile(HTTPRequest.RESULT_SUCCESS, 404, PackedStringArray(), PackedByteArray(), t)
+	for i in 300:
+		if em.source == 1 or not ev5["failed"].is_empty():
+			break
+		await process_frame
+	_ok(em.source == 1 and MapStore.area(ecell) == null and MapStore.tilejson("ofm", Time.get_unix_time_from_system()) == "", "four empty tiles: not kept, the first source's TileJSON dropped, the second source tried")
+	em._on_tilejson(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify({"tiles": ["https://tiles.example.invalid/{z}/{x}/{y}"]}).to_utf8_buffer())
+	for t in MapGeo.children(ecell):
+		em._on_tile(HTTPRequest.RESULT_SUCCESS, 404, PackedStringArray(), PackedByteArray(), t)
+	for i in 300:
+		if not ev5["failed"].is_empty():
+			break
+		await process_frame
+	_ok(ev5["failed"] == ["bad"] and ev5["ready"].is_empty() and MapStore.area(ecell) == null, "empty from both sources: area_failed(\"bad\"), nothing cached")
 
 	# Search.
 	var s := _net()
@@ -666,7 +699,14 @@ func _seams() -> void:
 	s._search_ms = -100000
 	s.search("Saltmarsh")
 	s._on_search(HTTPRequest.RESULT_SUCCESS, 429, PackedStringArray(["Retry-After: 30"]), PackedByteArray())
-	_ok(ev3["search_failed"] == ["busy"] and s.busy_until > 0.0, "a 429 on search: busy")
+	_ok(ev3["search_failed"] == ["busy"] and MapNet.busy_until > 0.0, "a 429 on search: busy")
+	var again := _net()
+	var ev4 := _collect(again)
+	again.capture = true
+	again.load_area(Vector2i(1801, 1801))
+	await _frames()
+	_ok(ev4["failed"] == ["busy"] and again.sent.is_empty(), "the back-off holds for a new MapNet too (the page reopened)")
+	MapNet.busy_until = 0.0
 	_ok(MapNet.parse_search("not json".to_utf8_buffer()).is_empty() and MapNet.parse_search(JSON.stringify([{"lat": 1, "lon": 2, "display_name": "Brakewater"}]).to_utf8_buffer()).size() == 1, "search: bad bodies give nothing, a plain list works too")
 	MapStore.forget()
 

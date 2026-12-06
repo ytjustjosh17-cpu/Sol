@@ -8,6 +8,7 @@ extends RefCounted
 ## three holes, on dry land of the town, for the hole checks.
 
 const SENTINEL := "Zq Sentinel Store"
+const ODD_CLASS := "Qv Planted Class"   # a poi class of nobody's: must never be kept
 const EXTENT := 4096
 const BUFFER := 0.03   # cell units of overlap kept around each tile, like real tiles
 
@@ -286,6 +287,12 @@ static func town_tiles(cell: Vector2i, schema: String, seed := 77, town := 0, ra
 					var k := "tourism" if cls in ["lodging", "hotel"] else ("shop" if cls in ["shop", "car", "grocery"] else "amenity")
 					tags = tags + [[k, cls]]
 				lay.call("poi" if omt else "pois").add(1, tags, [_to_tile(PackedVector2Array([p]), off)])
+		# A poi whose class is nobody's (the reader reads it; the area drops it).
+		var oc := Vector2i(EXTENT / 2, EXTENT / 3)
+		if omt:
+			lay.call("poi").add(1, names() + [["class", ODD_CLASS], ["subclass", ODD_CLASS]], [[oc]])
+		else:
+			lay.call("pois").add(1, names() + [["amenity", ODD_CLASS]], [[oc]])
 		# A name-only layer the reader never asks for.
 		lay.call("place" if omt else "place_labels").add(1, [["class", "town"]] + names(), [[Vector2i(100, 100)]])
 		out[t] = tile(L.values())
@@ -310,12 +317,14 @@ static func synthetic_pois(cell: Vector2i, n: int) -> Dictionary:
 
 
 static func all_water(cell: Vector2i, schema: String) -> Dictionary:
-	## Four tiles of open sea (one water square each, over the buffer).
+	## Four tiles of open sea (one water square each, over the buffer):
+	## OpenMapTiles' water layer, Shortbread's ocean layer.
 	var omt := schema == "openmaptiles"
 	var out := {}
 	for t in MapGeo.children(cell):
-		var L := Layer.new("water" if omt else "water_polygons", EXTENT)
+		var L := Layer.new("water" if omt else "ocean", EXTENT)
 		var sea := [Vector2i(-128, -128), Vector2i(EXTENT + 128, -128), Vector2i(EXTENT + 128, EXTENT + 128), Vector2i(-128, EXTENT + 128)]
-		L.add(3, [["class" if omt else "kind", "ocean"]] + names(), [sea])
+		# Shortbread's ocean layer has no attributes at all.
+		L.add(3, ([["class", "ocean"]] if omt else []) + names(), [sea])
 		out[t] = tile([L])
 	return out

@@ -117,7 +117,7 @@ var capture := false     # tests: record would-be requests in `sent`, send nothi
 var sent: Array = []     # [{kind, url, headers}] in capture mode (memory only)
 var requests := 0        # real HTTPRequest.request() calls
 var source := 0          # MAP_SOURCES index in use
-var busy_until := 0.0    # unix time: no request before this
+static var busy_until := 0.0   # unix time: no request before this (shared, so reopening the page keeps it)
 
 var _cell := Vector2i(-1, -1)
 var _loading := false
@@ -419,6 +419,11 @@ func _baked(a: MapArea, cell: Vector2i, ms: int) -> void:
 		_task = -1
 	if not _loading or cell != _cell:
 		return
+	if a.triangle_count() == 0 and a.roads["major"].is_empty() and a.roads["minor"].is_empty():
+		# Nothing at all (every tile empty or junk): never kept as the
+		# player's area. The next source, or the made-up town.
+		_next_source(HTTPRequest.RESULT_SUCCESS)
+		return
 	_loading = false
 	MapStore.put_area(cell, a)
 	_log("Baked in %d ms, %d triangles" % [ms, a.triangle_count()])
@@ -434,6 +439,7 @@ func _next_source(result: int) -> void:
 	## This source failed: the next one, or give up.
 	var cell := _cell
 	_reset()
+	MapStore.drop_tilejson(source_info()["id"])
 	if source + 1 < MAP_SOURCES.size():
 		source += 1
 		_cell = cell
