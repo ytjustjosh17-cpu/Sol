@@ -10,12 +10,12 @@
 
 - VidTube Studio, a new app after VidTube: the channel's home with Overview (subscribers and the road to the next award, views and pay today and this week, a 30-day chart of views and pay, today's trend, your posting streak, viral hits, the best video, deals under way and channel goals), Videos (sort by newest, views or pay; tap one for its chart), Promote and Team.
 - A real views chart on every video: bars by the hour (then by the day), the running total with a dashed line for what is still to come, a promotion's window shaded, and tap or hover to read a bar.
-- Promote a video with in-game cash (Small, Medium, Big): the card shows a range of extra views, subscribers and ad pay. Results vary; on average about half comes back as ad pay and the rest only slowly. One at a time a video, three a day.
-- Hire an editor (Junior, Skilled or Pro): they edit waiting recordings while you are away, a little under your own skill, for a wage an hour. A rebirth lets them go.
-- Channel goals (10K views in a day, 10 videos, your first editor, a promoted hit, a viral hit, a 7-day streak, 1M views on one video) each pay a golden sun.
+- Promote a video with in-game cash (Small, Medium, Big): the card shows a range of extra views, subscribers and ad pay. Results vary; on average about half comes back as ad pay and the rest only slowly. Once a video, three a day.
+- Hire an editor (Junior, Skilled or Pro): one at a time they edit recordings that have waited half an hour (so, while you are away), a little under your own skill, for a wage an hour. A rebirth lets them go.
+- Channel goals (10K views in a day, 10 videos, your first editor, a promoted hit, a viral hit, a 7-day streak, 1M views on one video) each pay a golden sun, caught for you.
 - Every upload shows its viral chance and what feeds it (take quality, the trend, title, thumbnail, length, your streak, a promotion running, a small-channel lift). A viral video says "Going viral".
 - The best title and thumbnail now change from video to video (and a pair can suit each other), and they are shown in a new order each time.
-- New videos show views within a minute: about a third of a video's views now come in its first hours. Your first three uploads get a new channel boost (x3, x2, x1.5 views and subscribers). Old saves with three or more videos don't.
+- New videos show views within a minute: a fifth of a video's views now come in its first hours. Your first three uploads get a new channel boost (x3, x2, x1.5 views and subscribers). Old saves with three or more videos don't.
 - Brand deals in Mail from made-up companies: accept or decline, upload the video they ask for (some want a length or quality), then claim the pay in Mail. Deals not met in time end politely. Delete any email, or Clear old.
 
 ## Sol 1.7: your own PC
