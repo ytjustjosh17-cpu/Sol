@@ -313,6 +313,32 @@ func _map() -> void:
 	var lk_box: Control = page_script.lose_keep()
 	_ok(lk_box.find_child("FullList", true, false) != null, "the full list is one tap away on the confirm")
 	lk_box.free()
+	# 1.7 (V3): what a channel keeps and loses, with the game's own shares.
+	var D = load("res://scripts/data.gd")
+	var cl: String = page_script.channel_line()
+	var sub_pct := "%d%%" % roundi(D.VID_REBIRTH_SUBS * 100.0)
+	var sk_pct := "%d%%" % roundi(D.VID_REBIRTH_SKILL * 100.0)
+	_ok(cl.contains(sub_pct + " of its subscribers") and cl.contains(sk_pct + " of its editing skill") and cl.contains("pay still to come") and cl.contains("recordings"), "the full list says what a channel keeps and loses (%s)" % cl)
+	_ok(String(page_script.full_list()).contains(cl), "and it is in the Full list")
+	var ch_keep: Dictionary = (g.channel as Dictionary).duplicate(true)
+	g.channel["subs"] = 1234.0
+	var lk2: Control = page_script.lose_keep()
+	var row_txt := ""
+	for l in lk2.find_children("*", "Label", true, false):
+		row_txt += (l as Label).text + "|"
+	_ok(row_txt.contains(sub_pct + " of subscribers kept") and row_txt.contains(sk_pct + " of editing skill"), "with a channel the confirm has a Channel row (%s)" % row_txt)
+	lk2.free()
+	g.channel = ch_keep
+	# The shares the text names are the ones the rebirth applies.
+	var ch2: Dictionary = (g.channel as Dictionary).duplicate(true)
+	var vids2: Array = (g.videos as Array).duplicate(true)
+	var recs2: Array = (g.recordings as Array).duplicate(true)
+	g.channel["subs"] = 1000.0
+	g._videos_rebirth()
+	_ok(absf(float(g.channel["subs"]) - floor(1000.0 * D.VID_REBIRTH_SUBS)) < 0.01, "a rebirth keeps the share of subscribers the text says")
+	g.channel = ch2
+	g.videos = vids2
+	g.recordings = recs2
 	# a6 #14: what a rebirth's points would buy, bought for real in that order.
 	var keep_nodes: Dictionary = (g.rebirth["nodes"] as Dictionary).duplicate()
 	var keep_earned := int(g.rebirth.get("earned", 0))

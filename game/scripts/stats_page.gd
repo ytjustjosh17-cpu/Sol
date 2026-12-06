@@ -423,7 +423,7 @@ const DESK_TIPS := {
 	"taps": "Tower taps, all runs", "crits": "Taps that paid many times over",
 	"suns": "Golden suns caught", "played": "Time with the game open",
 	"streak": "Days in a row played", "earned": "All money earned, all runs",
-	"best": "Your highest income per hour", "mined": "Mined by your rigs, at the price then",
+	"best": "Your highest income per hour", "mined": "Mined in Crypto Miner, at the price then",
 	"staked": "Coins earned by locking coins",
 	"videos": "Views, sponsors and merch, all runs", "videos_h": "What your videos pay an hour now", "units": "Units bought across every company",
 	"expansions": "Company expansions finished", "deals": "Deals taken", "goals": "Goals finished",

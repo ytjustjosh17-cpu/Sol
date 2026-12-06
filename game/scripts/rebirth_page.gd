@@ -226,6 +226,26 @@ const LOST := "You lose: cash, savings, terms, companies, mergers, head office, 
 const KEPT := "You keep: tree, points, achievements, settings."
 
 
+static func channel_line() -> String:
+	## What a rebirth does to a video channel (Game._videos_rebirth), its
+	## shares read from Data.
+	return "Your channel keeps %d%% of its subscribers and %d%% of its editing skill. Videos already up stop getting views and pay still to come; recordings, edits, uploads in progress and sponsor offers go." % [
+		roundi(Data.VID_REBIRTH_SUBS * 100.0), roundi(Data.VID_REBIRTH_SKILL * 100.0)]
+
+
+static func channel_short() -> String:
+	return "Your channel: %d%% of subscribers kept, %d%% of editing skill; videos stop paying, recordings go" % [
+		roundi(Data.VID_REBIRTH_SUBS * 100.0), roundi(Data.VID_REBIRTH_SKILL * 100.0)]
+
+
+static func has_channel() -> bool:
+	return float(Game.channel.get("subs", 0.0)) > 0.0 or not Game.videos.is_empty() or not Game.recordings.is_empty()
+
+
+static func full_list() -> String:
+	return LOST + "\n\n" + channel_line() + "\n\n" + KEPT
+
+
 func _confirm() -> void:
 	var pend := Game.rebirth_pending()
 	if pend <= 0:
@@ -253,7 +273,11 @@ static func lose_keep() -> Control:
 	var box := VBoxContainer.new()
 	box.name = "LoseKeep"
 	box.add_theme_constant_override("separation", 10)
-	for spec in [["close", "Lose", LOSE_SHORT, UI.sub()], ["check", "Keep", KEEP_SHORT, UI.TEXT]]:
+	var specs: Array = [["close", "Lose", LOSE_SHORT, UI.sub()]]
+	if has_channel():
+		specs.append(["film-strip", "Channel", channel_short(), UI.sub()])   # 1.7: what a channel keeps and loses
+	specs.append(["check", "Keep", KEEP_SHORT, UI.TEXT])
+	for spec in specs:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		box.add_child(h)
@@ -278,7 +302,7 @@ static func lose_keep() -> Control:
 			(sb as StyleBoxFlat).content_margin_left = 34   # lines up with the rows' text
 	more.pressed.connect(func():
 		Kit.tick()
-		Kit.sheet("What a rebirth takes", LOST + "\n\n" + KEPT, [{"text": "Close", "style": "plain"}]))
+		Kit.sheet("What a rebirth takes", full_list(), [{"text": "Close", "style": "plain"}]))
 	Kit.press_fx(more)
 	box.add_child(more)
 	return box
