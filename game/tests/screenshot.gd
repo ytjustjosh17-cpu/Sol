@@ -1071,6 +1071,9 @@ func _pc_shots() -> void:
 		p.shell.open_window(up)
 		await create_timer(0.8).timeout
 		await _shot("78_pc_upload")
+		main.pop()
+		await create_timer(0.5).timeout
+	await _video_shots(p)
 	main._clear_stack()
 	await create_timer(0.3).timeout
 	await _pc_wired_shots()
@@ -1149,6 +1152,80 @@ func _pc_wired_shots() -> void:
 	main._clear_stack()
 	main.show_page(0)
 	await create_timer(0.3).timeout
+
+
+func _video_shots(p) -> void:
+	## 1.7 step 2: Camera, a take, Video Editor, VidTube and Mail, with a
+	## channel part way along (made through the game's own calls).
+	var g = root.get_node("Game")
+	g._pc_grant(["camera", "editor", "tube", "mail"])
+	g.pc["parts"]["storage"] = 2   # room for the set-up below
+	g.channel["name"] = "Sam makes films"
+	g.channel["subs"] = 2400.0
+	g.channel["sponsors"] = []
+	g.recordings = []
+	var made := func(topic: String, len_i: int, score: int) -> int:
+		g.record_video(topic, len_i, score)
+		return int(g.recordings[-1]["id"])
+	var tech: int = made.call("tech", 3, 88)
+	g.edit_video(tech)
+	g._tick_videos(g.edit_left_s(tech) + 1.0)
+	g.upload_video(tech, 1, 2)
+	g._tick_videos(g.upload_left_s(tech) + 30.0 * 3600.0)
+	var game_v: int = made.call("gaming", 2, 82)
+	g.edit_video(game_v)
+	g._tick_videos(g.edit_left_s(game_v) + 1.0)
+	var cars: int = made.call("cars", 2, 74)
+	g.edit_video(cars)
+	g._tick_videos(g.edit_left_s(cars) * 0.4)
+	made.call("cooking", 1, 61)
+	g.channel["sponsors"] = []
+	g._new_sponsor()
+	g._new_sponsor()
+	if g.sponsors().size() > 1:
+		g.accept_sponsor(int(g.sponsors()[1]["id"]))
+	p.shell._sync_icons()
+	await create_timer(0.3).timeout
+	if _desk():
+		for w in p.shell.windows():
+			p.shell.close_window(w)
+		p.shell.open_app("camera")
+		await _shot("90_vid_camera")
+		var cw = p.shell.window_of("camera")
+		cw.app._record()
+		await create_timer(5.0).timeout
+		await _shot("91_vid_take")
+		cw.app.taking = false   # (leaving a take keeps it: not in a shot)
+		p.shell.close_window(cw)
+		p.shell.open_app("editor")
+		p.shell.open_app("tube")
+		await _shot("92_vid_editor_tube")
+		for w in p.shell.windows():
+			p.shell.close_window(w)
+		p.shell.open_app("tube")
+		var tw = p.shell.window_of("tube")
+		tw.app.scroll.scroll_vertical = 100000
+		p.shell.open_app("mail")
+		await _shot("93_vid_tube_mail")
+		for w in p.shell.windows():
+			p.shell.close_window(w)
+	else:
+		for id in ["camera", "editor", "tube", "mail"]:
+			main.set("_last_push_ms", -100000)
+			p.shell.icon(id).pressed.emit()
+			await create_timer(0.7).timeout
+			var app = main._stack[-1].app
+			await _shot("9%d_vid_%s" % [["camera", "editor", "tube", "mail"].find(id) * 2, id])
+			if id == "camera":
+				app._record()
+				await create_timer(5.0).timeout
+				await _shot("91_vid_take")
+				app.taking = false   # (leaving a take keeps it: not in a shot)
+			elif id == "tube" or id == "editor":
+				app.scroll.scroll_vertical = 100000
+				await _shot("9%d_vid_%s_more" % [["camera", "editor", "tube", "mail"].find(id) * 2 + 1, id])
+			main.pop()
+			await create_timer(0.5).timeout
 
 
 func _play_rounds(pg, kind: String) -> void:

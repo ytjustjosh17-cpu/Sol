@@ -341,7 +341,12 @@ func _device(d: Dictionary) -> void:
 			# 1.7: Shares and Crypto hosted in the Stocks and Coin Wallet windows, and the Miner.
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("stocks"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("wallet"),
-			func(): return load("res://scripts/pc/pc_app_page.gd").new("miner")]:
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("miner"),
+			# 1.7 step 2: the video apps, with a channel part way along (_video_state).
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("camera"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("editor"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("tube"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("mail")]:
 		var pg: Control = mk.call()
 		await _push(pg)
 		probs.append_array(await _audit("%s %s" % [where, main._screen_name(pg)]))
@@ -581,6 +586,7 @@ func _run() -> void:
 	root.add_child(main)
 	load("res://scripts/pc/pc_boot.gd").shown = true   # the PC's start-up screen would cover its desktop
 	await _settle(0.8)
+	_video_state()
 	# A rich, late game: long names and big numbers everywhere (like fit_test).
 	g.cash = 4.56789e15
 	for b in Data.BUSINESSES:
@@ -631,3 +637,30 @@ func _run() -> void:
 	print("Time: %d s" % ((Time.get_ticks_msec() - t0) / 1000))
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _video_state() -> void:
+	## The video apps with something in every list: a live video, one ready to
+	## upload, an edit running, a recording, a sponsor offer and a deal taken
+	## (all through the game's own calls).
+	g._pc_grant(["camera", "editor", "tube", "mail"])
+	g.pc["parts"]["storage"] = 2
+	g.channel["name"] = "A long channel name here"
+	g.channel["subs"] = 250000.0
+	var ids: Array = []
+	for t in [["tech", 3, 88], ["gaming", 2, 82], ["cars", 2, 74], ["cooking", 1, 61]]:
+		g.record_video(String(t[0]), int(t[1]), int(t[2]))
+		ids.append(int(g.recordings[-1]["id"]))
+	g.edit_video(ids[0])
+	g._tick_videos(g.edit_left_s(ids[0]) + 1.0)
+	g.upload_video(ids[0], 1, 2)
+	g._tick_videos(g.upload_left_s(ids[0]) + 30.0 * 3600.0)
+	g.edit_video(ids[1])
+	g._tick_videos(g.edit_left_s(ids[1]) + 1.0)
+	g.edit_video(ids[2])
+	g._tick_videos(g.edit_left_s(ids[2]) * 0.4)
+	g.channel["sponsors"] = []
+	g._new_sponsor()
+	g._new_sponsor()
+	if g.sponsors().size() > 1:
+		g.accept_sponsor(int(g.sponsors()[1]["id"]))
