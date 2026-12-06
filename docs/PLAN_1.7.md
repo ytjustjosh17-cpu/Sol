@@ -109,8 +109,9 @@ Each part has levels. A better part costs more, and the next level shows what it
 - **Still capped**, like now: mining never beats companies.
 
 **Old saves**
-- Anyone who had miners, shares, coins or locked coins gets a free PC with Stocks, Coin Wallet and Crypto Miner installed as needed.
-- Their miners become GPU levels of the same value. Mining earns the same per hour as before the update. Nobody loses money.
+- Anyone who had miners gets back, in cash, everything they spent on miners and miner upgrades (owner's call), plus a free PC with Crypto Miner, Coin Wallet and Stocks installed. They rebuild mining with the refund.
+- Anyone with shares, coins or locked coins gets the free PC with the apps they need. Holdings stay the same.
+- A one-time note says "Your old miners were refunded: £X". It never pops up during play. The refund happens once only.
 - Under the hood, the GPU and parts work through the same mining rules as today (the cap, the tree's mining nodes and the Head office bonus all still count).
 
 ---
