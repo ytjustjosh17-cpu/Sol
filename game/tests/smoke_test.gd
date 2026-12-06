@@ -1664,7 +1664,7 @@ func _run() -> void:
 	var lk0: float = game.stake_rate("XRP")
 	game.buy_upgrade("lock")
 	_check(Data.UP_LOCK == 0.25 and lk0 > 0.0 and absf(game.stake_rate("XRP") / lk0 - (1.0 + Data.UP_LOCK)) < 0.001, "Better vault: locks earn 25% more, as Head office says")
-	_check(Data.UP_DEALS == 0.25 and Data.UP_MINE == 0.25, "Dealmaker and Cooler miners keep the values game_state pays")
+	_check(Data.UP_DEALS == 0.25 and Data.UP_MINE == 0.25, "Dealmaker and Card coolers keep the values game_state pays")
 	_new_game(game)
 	_check(game.upgrades.is_empty(), "a reset clears upgrades")
 	# A real save from version 1.0.31 (save v7) still loads, with nothing lost.
@@ -4305,7 +4305,7 @@ func _v16(game) -> void:
 	# p1 M5: Stats has all six flows, and companies and rent keep totals.
 	var parts: Array = load("res://scripts/stats_page.gd").IncomeMix.parts()
 	var names: Array = parts.map(func(p): return String(p[0]))
-	_check(parts.size() == 6 and names.has("Interest") and names.has("Locked coins"), "p1 M5: Stats shows all six income flows %s" % str(names))
+	_check(parts.size() == 7 and names.has("Interest") and names.has("Locked coins") and names.has("Videos"), "p1 M5: Stats shows all seven income flows %s" % str(names))
 	game.advance(3600.0)
 	_check(float(game.counters.get("biz_earned", 0.0)) > 0.0, "p1 M5: what companies paid is kept for Stats")
 	# p1 M6, p6 F3: Smart spend opens the next company, buys synergies, and says why when it can't; cash only.
@@ -5055,6 +5055,34 @@ func _pc17(game, main) -> void:
 	var gross: float = game.mine_gross_h()
 	_check(not game.mining_capped() and absf(game.mine_power_cost_h() - gross * Data.POWER_SHARE[1]) < 0.01 and absf(game.mining_value_per_hour() - gross * (1.0 - Data.POWER_SHARE[1])) < 0.01, "pc: power comes straight off mining (%.0f%%)" % (Data.POWER_SHARE[1] * 100.0))
 	_check(game.mine_hashrate() > 0.0 and game.mine_net_h() == game.mining_value_per_hour(), "pc: a hash rate is shown; without Auto-sell the net is the mining value")
+	# V8: Smart spend (crypto on) buys graphics cards when they pay back in cash (Auto-sell), through buy_part.
+	var n_g: int = game.rigs_total()
+	game.mine_autosell = false
+	var sm_no: Array = game.spend_smart(1.0, {"set": true, "biz": false, "shares": false, "crypto": true, "bank": false, "prop": false, "frac": 1.0})
+	_check(game.rigs_total() == n_g and not sm_no.any(func(x): return String(x["kind"]) == "pc"), "pc: without Auto-sell Smart spend buys no graphics cards (mined coins aren't cash)")
+	game.mine_autosell = true
+	var sm_ok: Array = game.spend_smart(1.0, {"set": true, "biz": false, "shares": false, "crypto": true, "bank": false, "prop": false, "frac": 1.0})
+	var sm_pc: bool = sm_ok.any(func(x): return String(x["kind"]) == "pc")
+	_check(game.rigs_total() > n_g and sm_pc and game.smart_summary(sm_ok).contains("PC parts"), "pc: Smart spend buys graphics cards (%d to %d: %s)" % [n_g, game.rigs_total(), game.smart_summary(sm_ok)])
+	game.mine_autosell = false
+	# D7: at the cap a processor or power supply adds nothing, so it isn't sold.
+	var keep_cap: Dictionary = game.miners.duplicate()
+	game.miners["n"] = 15
+	game.miners["hash"] = 1.0e12
+	game.recalc()
+	_check(game.mining_capped() and game.part_block_reason("cpu") == "Adds nothing at the cap" and game.part_block_reason("psu") == "Adds nothing at the cap" and not game.buy_part("psu"),
+		"pc: at the mining cap the processor and power supply say they add nothing (%s)" % game.part_block_reason("cpu"))
+	game.miners["n"] = 5
+	game.recalc()
+	_check(game.part_gain_text("gpu").begins_with("At the cap · 5 more open cooling") and game.part_block_reason("gpu") == "", "pc: under 10 cards at the cap a card still sells and says it opens cooling (%s)" % game.part_gain_text("gpu"))
+	# E6: bought first with one card, the processor is priced from at least a share of the cap.
+	game.miners["n"] = 1
+	game.miners["hash"] = Data.RIG_BASE
+	game.miners["speed"] = 0
+	game.recalc()
+	_check(absf(game.part_price("cpu") - maxf(float(Data.MINER_UPS["speed"]["min"]), float(Data.MINER_UPS["speed"]["hours"]) * maxf(game._mine_raw_value(), Data.PART_CAP_SHARE * game._mine_cap_value()))) < 0.01, "pc: the processor's price follows the mining cap, not one card (%s)" % game.money_short(game.part_price("cpu")))
+	game.miners = keep_cap
+	game.recalc()
 	# Heat: cards past the cooling's room are refused ("Too hot").
 	var keep_m: Dictionary = game.miners.duplicate()
 	game.miners["n"] = 21
@@ -5149,14 +5177,14 @@ func _pc_old_saves(game) -> void:
 		var today := maxf(float(u["min"]), base * float(u["hours"]))
 		for k in (2 if kind == "speed" else 1):
 			var g := pow(float(u["growth"]), k)
-			want += maxf(float(u["min"]) * g, game.OLD_UP_REFUND * today * g)
+			want += clampf(game.OLD_UP_REFUND * today * g, float(u["min"]) * g, game.OLD_UP_CAP_X * float(u["min"]) * g)
 			floors += float(u["min"]) * g
 	game.miners = {"n": 0, "hash": 0.0}
 	game.recalc()
 	_put(game.SAVE_PATH, old_json)
 	game.load_game()
 	var got: float = game.pc_refund()
-	_check(absf(floors - hash_paid - 240000.0) < 0.01 and got >= floors - 0.01, "old save: upgrades refund at least their floors (£50K + £90K + £100K)")
+	_check(absf(floors - hash_paid - 240000.0) < 0.01 and got >= floors - 0.01 and got - hash_paid <= game.OLD_UP_CAP_X * 240000.0 + 0.01, "old save: upgrades refund at least their floors (£50K + £90K + £100K) and at most %d times them" % int(game.OLD_UP_CAP_X))
 	want = got
 	_check(absf(game.cash - 5000.0 - want) < 0.01 and want > hash_paid, "old save: miners and upgrades refunded, about what was paid, %s (got %s)" % [game.money_short(want), game.money_short(game.cash - 5000.0)])
 	_check(game.pc_owned() and game.app_installed("stocks") and game.app_installed("wallet") and game.app_installed("miner"), "old save: the PC with Stocks, Coin Wallet and Crypto Miner, free")

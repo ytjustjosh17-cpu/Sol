@@ -361,7 +361,7 @@ func refresh() -> void:
 	if bk:
 		var cw := cash.cap.get_theme_font("font").get_string_size(cash.cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cash.cap.get_theme_font_size("font_size")).x
 		cash_bank.position = Vector2(ceilf(cw) + 6.0, maxf(0.0, (cash.cap.size.y - 14.0) * 0.5))
-	income.set_value(UI.per_h(Game.income_per_hour))
+	income.set_value(UI.per_h(Game.income_shown_h()))
 	income.tooltip_text = income_tip()
 	worth.set_value(Game.money_short(Game.net_worth()))
 	level.set_value(str(Game.level))
@@ -399,7 +399,7 @@ func refresh() -> void:
 static func income_tip() -> String:
 	## All your income an hour, and where it comes from (the Business page's
 	## Income is the companies' part only).
-	var t := "%s: companies + dividends + rent" % UI.per_h(Game.income_per_hour)
+	var t := ("%s: companies + dividends + rent + videos" if Game.video_pay_per_hour() > 0.0 else "%s: companies + dividends + rent") % UI.per_h(Game.income_shown_h())
 	var parts = Game.get("_income_parts")
 	if parts is Dictionary and not (parts as Dictionary).is_empty():
 		var lines: Array = []

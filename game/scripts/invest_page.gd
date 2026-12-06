@@ -1711,7 +1711,7 @@ func _dk_refresh_news(coins: bool) -> void:
 	var items: Array = []
 	for i in range(Game.news.size() - 1, -1, -1):
 		var it: Dictionary = Game.news[i]
-		if (not Game._coin(String(it["sym"])).is_empty()) == coins:
+		if Game.news_is_coin(it) == coins:   # the crypto mood and price alerts count as crypto news (as on a phone)
 			items.append(it)
 		if items.size() >= 4:
 			break
@@ -1723,10 +1723,7 @@ func _dk_refresh_news(coins: bool) -> void:
 	var rows: Array = []
 	for k in items.size():
 		var it: Dictionary = items[k]
-		var pct := float(it["pct"])
-		var move := AssetDetail.change_text(pct)
-		if it.has("mine"):
-			move = "Mining ×%s" % str(snappedf(1.0 + pct / 100.0, 0.1))
+		var move := NewsPage.move_text(it)   # a mood its name, an alert "Alert", mining its speed
 		var sym := String(it["sym"])
 		var lead: AssetTile = _dk_leads.get("n:%d" % k, null)   # one per line, reused
 		if lead == null:
@@ -1749,8 +1746,8 @@ func _dk_refresh_news(coins: bool) -> void:
 			hl.resized.connect(_dk_fit_news, CONNECT_DEFERRED)
 			_dk_leads["nh:%d" % k] = hl
 		hl.text = String(it["text"])
-		rows.append({"id": "%s|%d" % [sym, k], "lead": lead, "tip": "%s\n%s · %s" % [String(it["text"]), sym, NewsPage.ago(float(it.get("t", 0.0)))],
-			"cells": {"head": hl, "move": move}, "colors": {"move": UI.change_color(pct)}})
+		rows.append({"id": "%s|%d" % [sym, k], "lead": lead, "tip": "%s\n%s · %s" % [String(it["text"]), sym if sym != "" else "Crypto", NewsPage.ago(float(it.get("t", 0.0)))],
+			"cells": {"head": hl, "move": move}, "colors": {"move": NewsPage.move_color(it)}})
 	_dk_news_t.set_rows(rows)
 	_dk_fit_news.call_deferred()
 

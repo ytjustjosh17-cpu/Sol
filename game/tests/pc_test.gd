@@ -493,6 +493,35 @@ func _wiring() -> void:
 	var wa = await _open("wallet")
 	var wp = wa.hosted_page() if wa != null else null
 	_ok(wp != null and (wp.get("only") == 2 or wp.get("kind") == "coin"), "Coin Wallet hosts the Crypto page")
+	if wp != null:
+		# The news card shows crypto mood and price alert lines too (helper G's check).
+		g.news.append({"text": "Sam's test: a bull run starts", "sym": "", "pct": 0.0, "mood": "bull", "t": g.now()})
+		g.counters["news_total"] = int(g.counters.get("news_total", 0)) + 1
+		wp.refresh()
+		await _settle(0.3)
+		var mood_ok := false
+		if desk:
+			mood_ok = wp._dk_news.visible and wp._dk_news_t.get("rows") != null
+			for k in 4:
+				var hl = wp._dk_leads.get("nh:%d" % k, null)
+				mood_ok = mood_ok or (hl != null and hl.text.contains("a bull run starts"))
+			mood_ok = mood_ok and wp._dk_news.visible
+		else:
+			var nr = wp._news_rows[wp._news_rows.size() - 1]
+			mood_ok = nr.get_parent().visible and nr.title_l.text.contains("a bull run starts")
+		_ok(mood_ok, "the Coin Wallet's news card shows a crypto mood line")
+		g.news.append({"text": "Sam's test: BTC over its alert", "sym": "BTC", "pct": 0.0, "alert": true, "above": true, "t": g.now()})
+		g.counters["news_total"] = int(g.counters.get("news_total", 0)) + 1
+		wp.refresh()
+		await _settle(0.3)
+		var al_ok := false
+		if desk:
+			var hl0 = wp._dk_leads.get("nh:0", null)
+			al_ok = wp._dk_news.visible and hl0 != null and hl0.text.contains("over its alert")
+		else:
+			var nr2 = wp._news_rows[wp._news_rows.size() - 1]
+			al_ok = nr2.get_parent().visible and nr2.title_l.text.contains("over its alert") and nr2.value_l.text == "Alert"
+		_ok(al_ok, "and a price alert line")
 	if wp != null and not desk:
 		_buttons_ok("Coin Wallet", _top(), _top().get_global_rect())
 		wp.scroll.ensure_control_visible(wp._coin_rows["BTC"])

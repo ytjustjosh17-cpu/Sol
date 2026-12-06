@@ -235,6 +235,10 @@ const MINE_YIELD := 0.04         # a miner earns 4% of its price an hour (pays b
 const MINE_CAP := 0.25           # all mining pays at most a quarter of company income (1.2)...
 const MINE_CAP_FLOOR := 2000.0   # ...but never less than £2K an hour, so early miners still pay
 const MINE_CAP_TREE := 0.01      # a1 M13: each +100% of the tree's mining lifts the cap a point (whole tree: about +10.6)
+# E6: the processor and power supply are priced from mining now, but never
+# from less than this share of the mining cap (the most mining can pay), so
+# buying them first with one card is no longer nearly free.
+const PART_CAP_SHARE := 0.25
 # Miner upgrades (1.2): faster chips add mining speed, cooling lifts the cap.
 # Cost = max(min, hours x what it scales from) x growth ^ level.
 const MINER_UPS := {
@@ -278,8 +282,8 @@ const PC_STEP := 2
 # `miners`, so the mining cap, the tree's mining nodes and the Head office
 # bonus all still apply): gpu = a miner (priced RIG_BASE x RIG_GROWTH^level,
 # max RIG_MAX), cpu = MINER_UPS speed, cool = MINER_UPS cool. hours: the
-# price in hours of what it scales from (mining for cpu and psu, company
-# income for cool). step > 1: "Coming soon".
+# price in hours of what it scales from (mining for cpu and psu, at least
+# PART_CAP_SHARE of the mining cap; company income for cool). step > 1: "Coming soon".
 const PC_PARTS := {
 	"gpu": {"name": "Graphics card", "icon": "graphics-card", "max": 40, "hours": 0.0, "growth": 1.7, "min": 25000.0, "what": "Mining speed", "step": 1},
 	"cpu": {"name": "Processor", "icon": "cpu", "max": 5, "hours": 8.0, "growth": 1.8, "min": 50000.0, "what": "+15% mining a level", "step": 1},
@@ -551,7 +555,7 @@ const UP_DEALS := 0.25       # Dealmaker: deals come 25% sooner
 const UP_FAST := 0.15        # Fast builders and Express permits: each 15% quicker
 const UP_SUN := 1            # Lucky skies: +1 golden sun a day
 const UP_LOCK := 0.25        # Better vault: locked coins earn 25% more
-const UP_MINE := 0.25        # Cooler miners: miners earn 25% more
+const UP_MINE := 0.25        # Card coolers: mining earns 25% more
 const UP_MGR_CUT := 0.06     # Better managers: they take 6% (MANAGER_CUT without it)
 const MANAGER_CUT := 0.10        # share of that company's income they keep
 # id, name, what it does, cost
@@ -561,7 +565,7 @@ const UPGRADES := [
 	["fast1", "Fast builders", "Expansions %d%% quicker" % int(UP_FAST * 100.0 + 0.5), 3.0e6],
 	["sun", "Lucky skies", "+%d golden sun a day" % UP_SUN, 2.0e7],
 	["lock", "Better vault", "Locked coins earn %d%% more" % int(UP_LOCK * 100.0 + 0.5), 1.0e8],
-	["mine", "Cooler miners", "Miners earn %d%% more" % int(UP_MINE * 100.0 + 0.5), 1.0e9],
+	["mine", "Card coolers", "Graphics cards mine %d%% more" % int(UP_MINE * 100.0 + 0.5), 1.0e9],
 	["fast2", "Express permits", "Expansions %d%% quicker again" % int(UP_FAST * 100.0 + 0.5), 2.0e11],
 	["mgr", "Better managers", ("Managers take %d%%, " % int(UP_MGR_CUT * 100.0 + 0.5)) + ("not %d%%" % int(MANAGER_CUT * 100.0 + 0.5)), 2.0e12],
 ]

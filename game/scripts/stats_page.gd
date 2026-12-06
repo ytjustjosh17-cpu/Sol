@@ -169,7 +169,7 @@ func refresh() -> void:
 	_worth_chart.queue_redraw()
 	_income_chart.queue_redraw()
 	_worth_l.text = Game.money_short(Game.net_worth())
-	_income_l.text = UI.per_h(Game.income_per_hour)
+	_income_l.text = UI.per_h(Game.income_shown_h())
 	_income_box.visible = HistoryChart.has_income()
 	if _mix != null:
 		_mix.queue_redraw()
@@ -361,10 +361,10 @@ class HistoryChart extends Control:
 
 
 class IncomeMix extends Control:
-	## A single stacked bar of all six flows (companies, rent, dividends,
-	## mining, locked coins, savings interest), with a legend in two columns.
+	## A single stacked bar of all seven flows (companies, rent, dividends,
+	## mining, locked coins, savings interest, videos), with a legend in two columns.
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 100)
+		custom_minimum_size = Vector2(0, 122)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
 
@@ -381,6 +381,7 @@ class IncomeMix extends Control:
 			["Mining", Game.mining_value_per_hour(), UI.UP],
 			["Locked coins", Game.staking_per_hour(), Color(UI.UP, 0.5)],
 			["Interest", Game.savings_per_hour(), Color(UI.TEXT, 0.5)],
+			["Videos", Game.video_pay_per_hour(), UI.WARN],   # V2: views pay and merch an hour (sponsors are one-off)
 		]
 
 	func _draw() -> void:

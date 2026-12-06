@@ -1776,6 +1776,8 @@ func _smart_name(o: Array) -> String:
 			return String(Data.property(int(id.split(":")[0]))[0])
 		"term":
 			return "a term"
+		"gpu", "cool":
+			return String(Data.PC_PARTS[String(o[1])]["name"]).to_lower()
 	return String(o[1])
 
 
@@ -1815,6 +1817,8 @@ static func smart_summary(got: Array, most := 4) -> String:
 		parts.append("%d propert%s" % [n, "y" if n == 1 else "ies"])
 	if seen.has("imp"):
 		parts.append("improvements")
+	if seen.has("pc"):
+		parts.append("PC parts")
 	if parts.size() > most:
 		parts = parts.slice(0, maxi(1, most - 1)) + ["more"]
 	return "Spent %s: %s" % [money_short(total), ", ".join(parts)]
@@ -1872,7 +1876,7 @@ func _smart_synergies(limit: float) -> Array:
 	return out
 
 
-const SMART_GROUP := {"prop": "prop", "imp": "prop", "savings": "bank", "term": "bank", "crypto": "crypto", "shares": "shares"}
+const SMART_GROUP := {"prop": "prop", "imp": "prop", "savings": "bank", "term": "bank", "crypto": "crypto", "shares": "shares", "gpu": "pc", "cool": "pc"}
 const SMART_FIRM := ["unit", "expand", "step", "office", "open", "synergy"]   # company buys: they may use the reserve
 
 
@@ -1882,6 +1886,8 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 	## group ("prop", "bank", "crypto" or "shares"; see SMART_GROUP).
 	var out: Array = []
 	limit -= float(ok.get("reserve", 0.0))   # a1 M9: the rest stays for the next big step
+	# V8: graphics cards and cooling ride on the crypto switch.
+	var pc_ok := bool(ok.get("crypto", false)) and (only == "" or only == "pc")
 	if only != "":
 		var one := ok.duplicate()
 		for k in ["prop", "bank", "crypto", "shares"]:
@@ -1912,8 +1918,46 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 		var sh := _smart_share(limit)
 		if not sh.is_empty():
 			out.append(sh)
+	if pc_ok and limit >= 1.0:
+		out.append_array(_smart_pc(limit))
 	# Never what pays (next to) nothing: over SMART_NOTHING_H to pay back.
 	return out.filter(func(o): return float(o[0]) <= SMART_NOTHING_H)
+
+
+const SMART_PC_MAX_H := 72.0   # V8: a part must pay back within 3 days (the robot's own rule for cards)
+
+
+func _smart_pc(limit: float) -> Array:
+	## V8: the next graphics card, by the mining it really adds (after power,
+	## the cap and the sale spread), once the PC and Crypto Miner are in and
+	## Auto-sell turns mining into cash (like every Smart spend option, only
+	## steady cash counts: without it mined coins sit in the wallet, and the
+	## robot measured cards bought with them 2.8 days later to 90%). Cooling when it
+	## lifts the cap, or when the next card is too hot: then cooling and that
+	## card together, by what the card adds after the cooling (like opening a
+	## company with its first stage).
+	var out: Array = []
+	if _mine_app_reason() != "" or mine_target == "" or not mine_autosell:
+		return out
+	var sell := 1.0 - Data.SELL_SPREAD
+	var cp := part_price("gpu")
+	if part_block_reason("gpu") == "" and cp <= limit:
+		var g := part_gain("gpu") * sell
+		if g > 0.0 and cp / g <= SMART_PC_MAX_H:
+			out.append([cp / g, "gpu", "", cp])
+	var kp := part_price("cool")
+	if part_block_reason("cool") == "" and kp > 0.0 and kp <= limit:
+		var g := part_gain("cool") * sell
+		var cost := kp
+		if g <= 0.0 and part_block_reason("gpu").begins_with("Too hot") and kp + cp <= limit:
+			var keep := miners.duplicate()
+			miners["cool"] = miner_up_level("cool") + 1
+			g = miner_gain() * sell
+			miners = keep
+			cost = kp + cp
+		if g > 0.0 and cost / g <= SMART_PC_MAX_H:
+			out.append([cost / g, "cool", "", kp])
+	return out
 
 
 func _smart_props(limit: float) -> Array:
@@ -2041,6 +2085,9 @@ func _smart_buy(o: Array) -> Array:
 		"prop":
 			if buy_property(int(id)):
 				return [String(Data.property(int(id))[0]), "prop", id]
+		"gpu", "cool":
+			if buy_part(String(o[1])):
+				return [String(Data.PC_PARTS[String(o[1])]["name"]) + "s" if String(o[1]) == "gpu" else String(Data.PC_PARTS["cool"]["name"]), "pc", ""]
 		"imp":
 			var ik := id.split(":")
 			if improve_property(int(ik[0]), int(ik[1])):
@@ -2743,13 +2790,15 @@ func miner_up_max(kind: String) -> int:
 
 
 func miner_up_cost(kind: String) -> float:
-	## Faster chips: priced from what mining makes now. Cooling: from what
-	## companies make (it raises mining's share of that). Each level dearer.
+	## Faster chips (the processor): priced from mining now, but never from
+	## less than PART_CAP_SHARE of the most mining can pay (E6: bought first
+	## with one card it was almost free). Cooling: from what companies make
+	## (it raises mining's share of that). Each level dearer.
 	var u: Dictionary = Data.MINER_UPS[kind]
 	var k := miner_up_level(kind)
 	if k >= int(u["max"]):
 		return 0.0
-	var base := _mine_raw_value() if kind == "speed" else float(_income_parts.get("biz", 0.0))
+	var base := _part_mine_base() if kind == "speed" else float(_income_parts.get("biz", 0.0))
 	return maxf(float(u["min"]), base * float(u["hours"])) * pow(float(u["growth"]), k)
 
 
@@ -2795,6 +2844,11 @@ func _mine_scale() -> float:
 
 func _mine_cap_value() -> float:
 	return maxf(Data.MINE_CAP_FLOOR, mine_cap() * float(_income_parts.get("biz", 0.0)))
+
+
+func _part_mine_base() -> float:
+	## What the processor and power supply are priced from (E6).
+	return maxf(_mine_raw_value(), Data.PART_CAP_SHARE * _mine_cap_value())
 
 
 func mine_cap() -> float:
@@ -3162,7 +3216,7 @@ func part_price(id: String) -> float:
 		"cool":
 			return miner_up_cost("cool")
 	var p: Dictionary = Data.PC_PARTS[id]
-	var base := _mine_raw_value() if id == "psu" else reward_income()
+	var base := _part_mine_base() if id == "psu" else reward_income()   # E6: the power supply like the processor
 	return maxf(float(p["min"]), base * float(p["hours"])) * pow(float(p["growth"]), part_level(id))
 
 
@@ -3191,6 +3245,10 @@ func part_block_reason(id: String) -> String:
 				return why
 			if rigs_total() <= 0:
 				return "Buy a graphics card first"
+			# D7: never sold while it adds nothing (mining at its cap; the
+			# processor also speeds up edits once the Video Editor is in).
+			if mining_capped() and part_gain(id) < 0.01 and (id == "psu" or not app_installed("editor")):
+				return "Adds nothing at the cap"
 		"cool":
 			var why := _mine_app_reason()
 			if why != "":
@@ -3252,6 +3310,12 @@ func part_gain_text(id: String) -> String:
 		"psu":
 			var sh := int(round(power_share_at(part_level("psu") + 1) * 100.0))
 			return ("+%s%s mining · power %d%%" % [money_short(g), ph, sh]) if g > 0.0 else ("Power cost %d%% of mining" % sh)
+	if id == "cpu" and g < 0.01 and app_installed("editor"):
+		return "Edits %d%% faster" % int(round(Data.VID_EDIT_CPU * 100.0))
+	if id == "gpu" and g < 0.01 and miner_up_level("cool") < miner_up_max("cool") and rigs_total() < miner_up_need("cool"):
+		# D7: at the cap a card adds nothing, but it brings cooling closer.
+		var more := miner_up_need("cool") - rigs_total()
+		return "At the cap · %d more open%s cooling" % [more, "s" if more == 1 else ""]
 	return ("+%s%s mining" % [money_short(g), ph]) if g > 0.0 else "Adds nothing now"
 
 
@@ -3376,6 +3440,7 @@ func pc_refund_seen() -> void:
 
 
 const OLD_UP_REFUND := 0.3   # share of today's upgrade price refunded (today's overpays 3 to 4 times)
+const OLD_UP_CAP_X := 10.0   # V4: never more than this many times a level's floor price (min x growth^level)
 
 
 func old_miner_spend() -> float:
@@ -3386,8 +3451,9 @@ func old_miner_spend() -> float:
 	## real price came from mining or company income at the time, which the
 	## save doesn't keep; today's would refund 3 to 4 times what the robot
 	## paid (measured), so new money. 1.7 (owner: "refund the money"): a
-	## level comes back at its floor or OLD_UP_REFUND of today's price,
-	## whichever is more: about what was really paid, never 3 to 4 times it.
+	## level comes back at OLD_UP_REFUND of today's price, but at least its
+	## floor and (V4) at most OLD_UP_CAP_X times it: chips bought at the
+	## floor with one miner came back at up to 5,000 times their price.
 	var n := rigs_total()
 	var total := float(miners.get("hash", 0.0))
 	if not (total > 0.0):
@@ -3400,7 +3466,7 @@ func old_miner_spend() -> float:
 		var today := maxf(float(u["min"]), base * float(u["hours"]))
 		for k in clampi(miner_up_level(kind), 0, int(u["max"])):
 			var g := pow(float(u["growth"]), k)
-			total += maxf(float(u["min"]) * g, OLD_UP_REFUND * today * g)
+			total += clampf(OLD_UP_REFUND * today * g, float(u["min"]) * g, OLD_UP_CAP_X * float(u["min"]) * g)
 	return safe_money(total)
 
 
@@ -6304,6 +6370,13 @@ func terms_waiting() -> float:
 
 func business_per_hour() -> float:
 	return float(_income_parts.get("biz", 0.0))
+
+
+func income_shown_h() -> float:
+	## V2: the income an hour Earn and Stats show: companies, dividends and
+	## rent, plus what videos pay an hour now (views and merch; sponsors are
+	## one-off). Display only: rewards, caps and loans still use income_per_hour.
+	return safe_money(income_per_hour + video_pay_per_hour())
 
 
 func recalc() -> void:

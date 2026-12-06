@@ -697,9 +697,9 @@ func _refresh() -> void:
 	if bk:
 		# Auto deposit: say where the money is going, first (a tap opens the Bank).
 		_rate.text = "%s in bank" % Game.money_short(Game.savings())
-		_rate2.text = "·  " + rate_text(Game.income_per_hour) if Game.income_per_hour > 0.0 else ""
+		_rate2.text = "·  " + rate_text(Game.income_shown_h()) if Game.income_shown_h() > 0.0 else ""
 	else:
-		_rate.text = rate_text(Game.income_per_hour) if Game.income_per_hour > 0.0 else ""
+		_rate.text = rate_text(Game.income_shown_h()) if Game.income_shown_h() > 0.0 else ""
 		_rate2.text = ("·  " if _rate.text != "" else "") + "Net worth %s" % Game.money_short(Game.net_worth())
 	_rate.visible = _rate.text != ""
 	_rate2.visible = _rate2.text != ""
@@ -1725,7 +1725,7 @@ func _refresh_rate_desk() -> void:
 	## "+£307K/h income"; with Auto deposit also "[bank] £512K in
 	## bank, cash stays put" (a click opens the Bank).
 	var fig := _dk_rate_row.get_node("Figure") as Label
-	var t := UI.per_h(Game.income_per_hour, true) if Game.income_per_hour > 0.0 else UI.per_h(0.0)
+	var t := UI.per_h(Game.income_shown_h(), true) if Game.income_shown_h() > 0.0 else UI.per_h(0.0)
 	if fig.text != t:
 		fig.text = t
 	fig.tooltip_text = DeskTopBar.income_tip()
