@@ -1009,6 +1009,8 @@ func _pc_shots() -> void:
 	main._clear_stack()
 	main.show_page(0)
 	g.cash = maxf(g.cash, 2.0e5)
+	if api.live():
+		g._pc_grant([])
 	boot.shown = false
 	var p = load("res://scripts/pc/pc_desktop_page.gd").new()
 	p.set_meta("desk_full", true)
@@ -1027,15 +1029,17 @@ func _pc_shots() -> void:
 	root.get_node("Kit").close_top()
 	await create_timer(0.3).timeout
 	# Notepad and Stocks bought: one installed, one on its way (45%).
-	api.buy_app("notes")
+	api.buy_app("stocks")
 	if not api.live():
 		api._stub["apps"]["notes"] = true
 		api._stub["apps"]["speed"] = true
-	api.buy_app("stocks")
-	if not api.live():
 		for it in api._stub["installs"]:
 			it["start"] = float(it["start"]) - float(it["secs"]) * 0.45
 		api._stub["net"] = 1   # the Speed Test shows Broadband (Stocks keeps its slow start)
+	else:
+		g._pc_grant(["notes", "speed"])
+		g._tick_installs(g.app_install_left_s("stocks") * 0.45)
+		g.pc["net"] = 1
 	await create_timer(0.3).timeout
 	if _desk():
 		p.shell.open_app("installer")
@@ -1052,6 +1056,10 @@ func _pc_shots() -> void:
 		p.shell.open_app("speed")
 		await create_timer(1.6).timeout
 		await _shot("76_pc_speed")
+		var up = load("res://scripts/pc/pc_transfer.gd").App.new("Uploading", "up", func() -> Vector2: return Vector2(0.42, 95.0), "my_first_video.mp4")
+		p.shell.open_window(up)
+		await create_timer(0.8).timeout
+		await _shot("77_pc_upload")
 	else:
 		var ids := ["installer", "computer", "speed", "notes", "bin"]
 		for id in ids:
@@ -1060,6 +1068,10 @@ func _pc_shots() -> void:
 			await _shot("7%d_pc_%s" % [3 + ids.find(id), id])
 			main.pop()
 			await create_timer(0.5).timeout
+		var up = load("res://scripts/pc/pc_transfer.gd").App.new("Uploading", "up", func() -> Vector2: return Vector2(0.42, 95.0), "my_first_video.mp4")
+		p.shell.open_window(up)
+		await create_timer(0.8).timeout
+		await _shot("78_pc_upload")
 	main._clear_stack()
 	await create_timer(0.3).timeout
 

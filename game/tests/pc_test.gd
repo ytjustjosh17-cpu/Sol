@@ -24,7 +24,7 @@ const MIN_CLICK := 28.0
 # the PC (PcApi.live()), each must exist.
 const API_FNS := ["pc_owned", "app_installed", "app_installing", "app_price", "app_install_secs", "app_block_reason",
 	"part_level", "part_max", "part_price", "part_gain_text", "net_level", "net_mbps", "net_price", "pc_heat", "pc_hot",
-	"buy_app", "buy_part", "buy_net"]
+	"buy_app", "buy_part", "buy_net", "app_install_left_s", "part_block_reason", "net_block_reason", "mining_on", "_pc_grant"]
 
 var fails := 0
 var main
@@ -167,6 +167,8 @@ func _run() -> void:
 	g.cash = 1.0e9
 	if not api.live():
 		api.stub_reset()
+	else:
+		g._pc_grant(["wallet", "miner"])   # the PC, and the Miner so the parts can be bought
 	while kit.close_top():
 		await _settle(0.2)
 	print("NOTE  %s, the PC API is %s" % ["computer" if desk else "phone", "live" if api.live() else "stubbed (pc_api.gd STUB)"])
@@ -234,11 +236,10 @@ func _run() -> void:
 		if not notes.is_empty():
 			await _click(notes["chip"])
 			_ok(api.installing("notes") >= 0.0 or api.installed("notes"), "Buy starts the install")
-			if not api.live() and api.installing("notes") >= 0.0:
+			if api.installing("notes") >= 0.0:
 				await _settle(0.3)
 				_ok((notes["bar"] as Control).is_visible_in_tree(), "the install shows its bar")
-				for it in api._stub["installs"]:
-					it["start"] = float(it["start"]) - 1000.0
+				_finish_installs()
 			await _settle(0.5)
 			inst.refresh_app()
 			await _settle(0.4)
@@ -257,13 +258,22 @@ func _run() -> void:
 	var comp = _app_of("computer")
 	_ok(comp != null, "My Computer opens")
 	if comp != null:
-		var hit: Button = comp.case_art._hits["cpu"]
+		# A part that can be bought now (live: the graphics card first).
+		var part := ""
+		for id in api.part_ids():
+			if api.part_block_reason(id) == "" and comp.case_art._hits.has(id):
+				part = id
+				break
+		_ok(part != "", "a part can be bought (%s)" % part)
+		if part == "":
+			part = "cpu"
+		var hit: Button = comp.case_art._hits[part]
 		await _click(hit)
-		_ok(comp.sel == "cpu", "a tap on the processor picks it")
-		var lv: int = api.part_level("cpu")
+		_ok(comp.sel == part, "a tap on the %s picks it" % api.part_name(part))
+		var lv: int = api.part_level(part)
 		await _click(comp.buy_b)
 		await _settle(0.3)
-		_ok(api.part_level("cpu") == lv + 1, "Buy adds a level (%d to %d)" % [lv, api.part_level("cpu")])
+		_ok(api.part_level(part) == lv + 1, "Buy adds a level (%d to %d)" % [lv, api.part_level(part)])
 		_ok(comp.level_l.text.contains(str(lv + 1)), "the card shows the new level (%s)" % comp.level_l.text)
 		if not desk:
 			_buttons_ok("My Computer", _top(), _top().get_global_rect())
@@ -272,6 +282,8 @@ func _run() -> void:
 	# ---- Speed Test ----
 	if not api.live():
 		api._stub["apps"]["speed"] = true
+	else:
+		g._pc_grant(["speed"])
 	shell._sync_icons()
 	await _settle(0.2)
 	if shell.icon("speed") != null:
@@ -283,6 +295,20 @@ func _run() -> void:
 			_buttons_ok("Speed Test", _top(), _top().get_global_rect())
 			main.pop()
 			await _settle(0.6)
+	# The upload window any app can open (VidTube later).
+	var tr_s = load("res://scripts/pc/pc_transfer.gd")
+	var up = tr_s.App.new("Uploading", "up", func() -> Vector2: return Vector2(0.4, 95.0), "my_first_video.mp4")
+	shell.open_window(up)
+	await _settle(0.5)
+	_ok(up.is_inside_tree() and up.is_visible_in_tree() and up.bar != null and up.bar.pct_l.text == "40%" and up.bar.left_l.text != "", "an upload window opens and shows its progress (%s)" % (up.bar.pct_l.text if up.bar != null else "none"))
+	if desk:
+		for w in shell.windows():
+			if w.app == up:
+				shell.close_window(w)
+	else:
+		_buttons_ok("Upload", _top(), _top().get_global_rect())
+		main.pop()
+		await _settle(0.6)
 	if desk:
 		await _desk_windows(page)
 	else:
@@ -300,6 +326,15 @@ func _run() -> void:
 		_ok(main._stack.is_empty(), "Back leaves the desktop")
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _finish_installs() -> void:
+	## Downloads move on paid time (live) or the game clock (stub): jump ahead.
+	if api.live():
+		g._tick_installs(1.0e6)
+	else:
+		for it in api._stub["installs"]:
+			it["start"] = float(it["start"]) - 1.0e6
 
 
 func _desk_windows(page) -> void:
@@ -361,6 +396,8 @@ func _desk_windows(page) -> void:
 		return w)
 	if not api.live():
 		api._stub["apps"]["stocks"] = true
+	else:
+		g._pc_grant(["stocks"])
 	shell.open_app("stocks")
 	await _settle(0.4)
 	var sw = shell.window_of("stocks")

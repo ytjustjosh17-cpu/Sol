@@ -21,6 +21,7 @@ func build() -> void:
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(shell)
 	shell.open_app_page.connect(func(id: String): push_page.emit(PcAppPage.new(id)))
+	shell.open_page.connect(func(a: AppWindow): push_page.emit(PcAppPage.of(a)))
 	shell.turn_off.connect(func(): pop_page.emit())
 	if not PcBoot.shown:
 		shell.boot()

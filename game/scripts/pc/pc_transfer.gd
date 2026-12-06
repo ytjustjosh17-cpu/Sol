@@ -155,7 +155,7 @@ class App:
 		mode = m
 		source = src
 		what = file
-		pref_size = Vector2(380, 280)
+		pref_size = Vector2(380, 240)
 
 	func build_app() -> void:
 		if what != "":

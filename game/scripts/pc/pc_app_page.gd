@@ -14,9 +14,19 @@ func _init(id := "", _back := true) -> void:   # pushed page: back in the bottom
 	super(PcApi.app_name(id), true)
 
 
+static func of(a: AppWindow) -> PcAppPage:
+	## A page for an app window made elsewhere (an upload, a hosted page).
+	var p := PcAppPage.new(a.app_id)
+	p.app = a
+	if a.app_title != "":
+		p.title = a.app_title
+	return p
+
+
 func build() -> void:
 	PcDesktopPage.fill(self, "My PC")   # the window carries the app's name
-	app = PcApps.make(app_id)
+	if app == null:
+		app = PcApps.make(app_id)
 	app.push_page.connect(func(p: Control): push_page.emit(p))
 	frame = PcWindow.new(app, false)
 	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -12,6 +12,7 @@ extends Control
 ## the window in front.
 
 signal open_app_page(id: String)
+signal open_page(app: AppWindow)   # a phone: show this app (any AppWindow) as its own page
 signal turn_off
 
 var wall: Wall
@@ -72,7 +73,7 @@ func _layout() -> void:
 	_place_icons()
 	for w in _wins:
 		_fit_window(w)
-	if menu != null and menu.panel != null:
+	if is_instance_valid(menu) and menu.panel != null:
 		menu.panel.position.y = maxf(0.0, taskbar.position.y - menu.panel.size.y)
 	queue_redraw()
 
@@ -147,7 +148,7 @@ func icon(id: String) -> Button:
 # ---- apps and windows ---------------------------------------------------------------
 
 func open_app(id: String) -> void:
-	if menu != null:
+	if is_instance_valid(menu):
 		menu.close()
 	if not PcApi.installed(id):
 		return
@@ -158,7 +159,17 @@ func open_app(id: String) -> void:
 		if (w as PcWindow).app.app_id == id:
 			restore(w)
 			return
-	var a := PcApps.make(id)
+	open_window(PcApps.make(id))
+
+
+func open_window(a: AppWindow) -> PcWindow:
+	## Shows any app window (an upload, a hosted page): on a computer a new
+	## window on the desktop, on a phone its own pushed page (null then).
+	if is_instance_valid(menu):
+		menu.close()
+	if not Kit.desktop:
+		open_page.emit(a)
+		return null
 	a.shell = self
 	var w := PcWindow.new(a, true)
 	w.close_pressed.connect(func(): close_window(w))
@@ -177,6 +188,7 @@ func open_app(id: String) -> void:
 		var to := w.position
 		w.position = to + Vector2(0, 8)
 		tw.tween_property(w, "position", to, Motion.d(Motion.STANDARD)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	return w
 
 
 func _on_app_push(p: Control) -> void:
