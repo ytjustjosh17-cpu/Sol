@@ -47,7 +47,7 @@ Safer saves:
 
 Money on the PC:
 - Bot Trader in the Stocks app: put cash in and a bot trades shares for you with it, and take it out any time. It shows its balance, profit, today, a chart and its last trades. Results go up and down; a safety net sells and pauses it after a bad day. Buy better bots (Starter, Pro, Elite, Quant) and upgrades (Strategy, Safety net, Research, Size). A rebirth pays its balance back first.
-- Mining power is cheap now: 5% of what you mine (was 20%), less with each power supply level. The power supply also lifts the mining cap 2 points a level, so it is still worth buying. The cap itself is 23% of company income (was 25%), so mining pays about what it did.
+- Mining power is cheap now: 5% of what you mine (was 20%), less with each power supply level (down to 1%), and the power supply is cheaper. The mining cap is 23% of company income (was 25%), so mining pays about what it did.
 - Crypto: calmer moods. Coins swing less and drift down about half as fast; still fair (no free money). "About N% a day" and the risk words match the new moves.
 
 Fixes and problem reports:
