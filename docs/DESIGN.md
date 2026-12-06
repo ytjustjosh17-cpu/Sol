@@ -244,6 +244,7 @@ A late-90s desktop made our own, in Sol's tokens only (`PcLook`, `scripts/pc/`).
 - **Start-up**: once a session, under 2 s, a tap skips: the sun mark, the OS name in Tanker, a chunky block bar and a short rising chime (`Kit.sound("boot")`).
 - **Phone**: the desktop is a pushed page; each app is its own pushed page with its window filling it; every target is 48. **Computer**: windows side by side, dragged by the title bar, Esc closes the front one.
 - **Motion**: fans, falling pages and the speed needle stop with Less motion; the start-up bar fills in four steps.
+- **Video apps**: Camera picks a topic on chunky bevelled buttons (a radio dot each where they have room), a length (Short, Normal, Long) and Calm; a take fills the window (on a phone held sideways it covers the title bar too) with one mini-game a round, never the same twice in a row. Video Editor shows a timeline of clips filling while it edits. VidTube's thumbnails are three simple drawings in tokens (a wide-eyed face, big words, a quiet horizon); no red anywhere in it (it must not read as a real video site), and every number on it is the game's. Mail's offers are cards with Accept (outlined) and Decline (quiet).
 
 ## Desktop (the Windows build)
 
