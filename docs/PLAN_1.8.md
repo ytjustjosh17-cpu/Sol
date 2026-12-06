@@ -280,3 +280,8 @@ The owner's words: make the video mini-games fun, never impossible, and less lik
 - **Not a chore:** after a strong take you can **Keep this style** for the next recording, and Quick record stays for after 20 videos.
 - **Same money:** the score still means the same quality: a keen player's average take lands where it did in 1.7 (the pacing robot's keen creator records at 85), so pay doesn't jump.
 - Tested on every phone size, sideways and the PC, with touch wobble; reduced motion respected.
+- **Look, in depth:** each game gets its own scene in Sol's style (dark teal, one red sun, pale lines): a real camera viewfinder with a frame and REC light, a lens and a depth-of-field blur for Focus pull, a lit set for Lighting, a mixing desk with meters for Sound check, a timeline with a playhead for Cut on the beat. Smooth motion, soft glows on hits, a clear target, and nothing cluttered.
+- **Controls that feel good on both:**
+  - Phone: big tap areas (the whole game area where it makes sense), a tap counts on press (not release), drag where dragging fits (focus, levels), and touch wobble never misfires. Nothing important under a thumb.
+  - PC: Space or a click for taps, the mouse for drags, arrow keys where a slider fits, and a key hint on screen. Clicks never fall through to the window behind.
+  - Input lag is checked: a tap's timing is measured from the press, not the next frame.
