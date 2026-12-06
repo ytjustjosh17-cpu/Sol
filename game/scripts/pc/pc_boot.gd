@@ -2,12 +2,16 @@ class_name PcBoot
 extends Control
 ## The start-up screen, the first time the PC opens each session: Sol's sun
 ## mark, the OS name in Tanker, a chunky bar of blocks filling up and a
-## short rising chime (Kit.sound: it follows the sound setting). Under 2 s;
-## a tap skips it. With Less motion the bar fills in four steps, no glide.
+## short rising chime (Kit.sound: it follows the sound setting). Under 1.5 s.
+## A tap in its first moment (HOLD_S: the tap that opened My PC, doubled)
+## only skips it; after that a tap skips it AND goes on to what was tapped
+## (the desktop's icons are where they always are), so it never costs the
+## first tap. With Less motion the bar fills in four steps, no glide.
 
 signal done
 
-const SECS := 1.6
+const SECS := 1.2
+const HOLD_S := 0.35   # the tap that opened My PC (a double tap) can't open an app under it
 const BLOCKS := 14
 static var shown := false   # once a session (a test can set it back)
 
@@ -40,16 +44,29 @@ func _process(delta: float) -> void:
 	if hold >= 0.0:
 		return
 	t += delta
+	if t >= HOLD_S and mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE   # from now a tap goes through
 	queue_redraw()
 	if t >= SECS + 0.15:
 		finish()
 
 
-func _gui_input(e: InputEvent) -> void:
+static func _is_press(e: InputEvent) -> bool:
 	var mb := e as InputEventMouseButton
 	var st := e as InputEventScreenTouch
-	if (mb != null and mb.pressed) or (st != null and st.pressed):
+	return (mb != null and mb.pressed) or (st != null and st.pressed)
+
+
+func _gui_input(e: InputEvent) -> void:
+	## Its first moment: a tap only skips (see HOLD_S).
+	if _is_press(e):
 		accept_event()
+		finish()
+
+
+func _input(e: InputEvent) -> void:
+	## After HOLD_S: a tap skips it and still reaches what it was on.
+	if mouse_filter == Control.MOUSE_FILTER_IGNORE and _is_press(e) and is_visible_in_tree():
 		finish()
 
 
@@ -57,6 +74,7 @@ func finish() -> void:
 	if _closing:
 		return
 	_closing = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE   # fading out: never in the way
 	set_process(false)
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 0.0, Motion.QUICK)

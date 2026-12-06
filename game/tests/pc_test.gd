@@ -394,6 +394,25 @@ func _run() -> void:
 		await _click(bs)
 		await _settle(0.4)
 		_ok(not is_instance_valid(bs), "a tap skips the start-up screen")
+	# Its first moment a tap only skips (the tap that opened My PC, doubled,
+	# opens nothing); after that the tap skips it and reaches the icon.
+	for late in [false, true]:
+		bs = shell.boot()
+		await process_frame
+		var ic: Control = shell.icon("installer")
+		if late:
+			await create_timer(boot_s.HOLD_S + 0.15).timeout
+		await _click(ic)
+		await _settle(0.6)
+		var opened: bool = (shell.window_of("installer") != null) if desk else _top() != page
+		_ok(not is_instance_valid(bs) and opened == late, ("a tap after its first moment skips it and opens the app under it" if late else "a tap in its first moment only skips it") + " (opened %s)" % opened)
+		if desk:
+			var w = shell.window_of("installer")
+			if w != null:
+				shell.close_window(w)
+		elif _top() != page:
+			main.pop()
+			await _settle(0.6)
 	main.pop()
 	await _settle(0.6)
 	page = load("res://scripts/pc/pc_desktop_page.gd").new()
