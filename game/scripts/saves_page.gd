@@ -43,6 +43,7 @@ func _fill() -> void:
 		var r := Row.new("", "", true)
 		r.name = "Slot%d" % n
 		r.set_texts(slot_title(s), slot_words(s))
+		_wrap(r)
 		_slots.add_child(r)
 		r.pressed.connect(func():
 			Kit.tick()
@@ -59,10 +60,20 @@ func _fill() -> void:
 		var r := Row.new("", "", true)
 		r.name = "Copy%d" % i
 		r.set_texts(when_words(float(cp["at"])), "Cash %s · worth %s" % [Game.money_short(float(cp["cash"])), Game.money_short(float(cp["worth"]))])
+		_wrap(r)
 		_copies.add_child(r)
 		r.pressed.connect(func():
 			Kit.tick()
 			_ask_copy(String(cp["path"]), float(cp["at"])))
+
+
+static func _wrap(r: Row) -> void:
+	## A narrow phone (or a big Text size): the cash, worth and when wrap
+	## onto a second line instead of being cut off (devices_test, 1.8 joins).
+	r.sub_l.clip_text = false
+	r.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	r.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.grow_to_fit()
 
 
 static func slot_title(s: Dictionary) -> String:

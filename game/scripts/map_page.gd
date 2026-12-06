@@ -49,10 +49,40 @@ var desk: MapDesk                 # a computer's layout (map_desk.gd)
 var net: MapNet                   # while a real area loads (map_net())
 
 
-func _init() -> void:
+func _init(pushed := true) -> void:
 	super("Town map", true)
-	if Kit.desktop:
+	if Kit.desktop and pushed:
 		set_meta("desk_full", true)   # a computer: the whole section area, not the inspector (main.gd)
+
+
+static func desk_section() -> Page:
+	## A computer's Map sidebar section (1.8): the same page, hosted as a
+	## section instead of pushed over one (no "desk_full", no Back), as Bank.
+	return MapPage.new(false)
+
+
+static func open_from(from: Node, focus := "") -> void:
+	## Any page's way to the map (PcRoute's pattern): main.gd's open_map()
+	## picks a pushed page (a phone) or the Map section (a computer).
+	if from == null or not from.is_inside_tree():
+		return
+	var m := from.get_tree().root.get_node_or_null("Main")
+	if m != null and m.has_method("open_map"):
+		m.call("open_map", focus)
+
+
+func show_pin(id: String) -> void:
+	## "Show on map" (Choose a company): once the map has its size, the pin
+	## comes to the middle and its card opens. The first-time choice stays
+	## in charge until it is answered.
+	for i in 3:
+		await get_tree().process_frame
+		if not is_instance_valid(view):
+			return
+	if first_showing() or not view.pos.has(id):
+		return
+	view.centre_on(id)
+	open_card(id)
 
 
 func build() -> void:
@@ -112,6 +142,8 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and view != null and is_visible_in_tree() and _load_key != _key_now():
+		_load()   # a computer's Map section, shown again after Settings > Map changed the choice (1.8)
 	if what == NOTIFICATION_PREDELETE:
 		# The sideways columns are only in the tree when sideways: free them
 		# with the page when they aren't (RebirthPage's orphan fix).
@@ -207,10 +239,19 @@ static func _filter_ok(f: String) -> bool:
 
 # ---- loading ----------------------------------------------------------------------
 
+var _load_key: Array = []
+
+
+static func _key_now() -> Array:
+	## What the map shows comes from these (kept in memory only, never logged).
+	return [map_mode(), map_town(), MapStore.place()]
+
+
 func _load() -> void:
 	## The first time: the choice card over the made-up town (nothing fetched).
 	## A real area: the spinner, then the area (or the made-up town and a
 	## quiet offline line). The made-up town: at once.
+	_load_key = _key_now()
 	var mode := map_mode()
 	_show_made_up()
 	if mode == "" or (mode == "real" and not has_place()):
@@ -297,6 +338,11 @@ class Chip extends Button:
 	var word := ""
 	var n := -1
 	var vertical := false
+	var hot := false   # the pointer is over it (a computer)
+
+	func _set_hot(h: bool) -> void:
+		hot = h
+		queue_redraw()
 
 	func _init(w: String) -> void:
 		word = w
@@ -308,6 +354,8 @@ class Chip extends Button:
 		custom_minimum_size = Vector2(48, 48)
 		focus_entered.connect(queue_redraw)
 		focus_exited.connect(queue_redraw)
+		mouse_entered.connect(func(): _set_hot(true))   # a computer: the pointer lights a chip
+		mouse_exited.connect(func(): _set_hot(false))
 
 	func caption() -> String:
 		return word if n < 0 else "%s %d" % [word, n]
@@ -327,7 +375,7 @@ class Chip extends Button:
 	func _draw() -> void:
 		var h := 36.0
 		var r := Rect2(0, (size.y - h) * 0.5, size.x, h)
-		var sb := UI.box(UI.RAISED if on else Color(0, 0, 0, 0), 8 if Kit.desktop else 18)
+		var sb := UI.box(UI.RAISED if on else (UI.HOVER if hot else Color(0, 0, 0, 0)), 8 if Kit.desktop else 18)
 		if not on:
 			sb.set_border_width_all(1)
 			sb.border_color = UI.DIM

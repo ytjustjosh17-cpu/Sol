@@ -230,6 +230,60 @@ projects; this game is not linked to or endorsed by any of them.
 Shiba Inu and Pepe badges are drawn in code (asset_tile.gd).
 """,
 	},
+	# The town map (1.8). Sol draws the map itself from map data; these are
+	# the data, the schema, the services and the world outline it uses.
+	{
+		"name": "OpenStreetMap",
+		"what": "Map data (the town map and the area picker)",
+		"licence": "Open Database License (ODbL) 1.0",
+		"file": "",
+		"text": """Map data © OpenStreetMap contributors.
+
+The streets, parks, water and buildings on the town map, and the towns the area picker finds, come from OpenStreetMap. The data is available under the Open Database License (ODbL) 1.0: openstreetmap.org/copyright
+
+Sol draws the map in its own style and keeps no names from the data.""",
+	},
+	{
+		"name": "OpenMapTiles",
+		"what": "The map tiles' schema",
+		"licence": "CC BY 4.0",
+		"file": "",
+		"text": """Map design © OpenMapTiles (openmaptiles.org).
+
+The layers Sol reads from the map tiles follow the OpenMapTiles schema, whose design is under the Creative Commons Attribution 4.0 licence (CC BY 4.0): creativecommons.org/licenses/by/4.0/""",
+	},
+	{
+		"name": "OpenFreeMap",
+		"what": "Map pictures (the main map service)",
+		"licence": "Free service, attribution",
+		"file": "",
+		"text": """OpenFreeMap © OpenMapTiles. Data from OpenStreetMap.
+
+OpenFreeMap (openfreemap.org) serves the map tiles Sol draws your area from. It needs no key and has no fees. It sees your internet address and the area you look at; Sol sends it the game's name and version only.""",
+	},
+	{
+		"name": "VersaTiles",
+		"what": "Town search, and the second map service",
+		"licence": "Free service, attribution",
+		"file": "",
+		"text": """VersaTiles (versatiles.org) looks up towns when you press Search in the area picker, and serves map tiles if OpenFreeMap can't. Its results and tiles are OpenStreetMap data: © OpenStreetMap contributors. It sees your internet address and what you search for or look at.""",
+	},
+	{
+		"name": "Photon",
+		"what": "Town search when VersaTiles can't answer",
+		"licence": "Apache License 2.0 (code); OpenStreetMap data",
+		"file": "",
+		"text": """Photon by komoot (photon.komoot.io, github.com/komoot/photon) is an open search for OpenStreetMap data. Its code is under the Apache License 2.0; its results are OpenStreetMap data: © OpenStreetMap contributors, ODbL 1.0.
+
+Sol asks it only when you press Search and VersaTiles is busy or can't be reached.""",
+	},
+	{
+		"name": "Natural Earth",
+		"what": "The world outline in the area picker",
+		"licence": "Public domain",
+		"file": "",
+		"text": """The world's land outline the area picker shows when zoomed right out comes from Natural Earth (naturalearthdata.com), which is in the public domain. Sol keeps only the shapes, with every name taken out.""",
+	},
 ]
 
 

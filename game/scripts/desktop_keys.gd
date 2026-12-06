@@ -9,6 +9,7 @@ extends RefCounted
 const GROUPS := [
 	["Sections", [
 		["1 to 9", "Earn, Business, Goals, My PC, Property, Bank, Items, Achievements, Stats"],
+		["0", "Map"],
 		["R", "Rebirth"],
 		["C", "Casino"],
 		["P", "Profile"],
@@ -42,9 +43,9 @@ const GROUPS := [
 	]],
 ]
 
-## Section keys past the first nine (main.gd's section numbers). Letters
-## are left to the game while a casino game is open.
-const SECTION_KEYS := {14: KEY_R, 6: KEY_C, 4: KEY_P}
+## Section keys past the first nine (main.gd's section numbers): 0 the Map
+## (1.8), R, C and P. They are left to the game while a casino game is open.
+const SECTION_KEYS := {15: KEY_0, 14: KEY_R, 6: KEY_C, 4: KEY_P}
 
 ## Earn's empty Recent list shows these first lines.
 const EARN := [["Space", "Tap"], ["1 to 9", "Sections"], ["Esc", "Back"], ["F1", "All keys"]]
@@ -60,7 +61,7 @@ static func all() -> Array:
 
 
 static func key_name(section: int) -> String:
-	## "R", "C", "P" for the sections past the first nine, else "".
+	## "0", "R", "C", "P" for the sections past the first nine, else "".
 	if not SECTION_KEYS.has(section):
 		return ""
 	return OS.get_keycode_string(int(SECTION_KEYS[section]))

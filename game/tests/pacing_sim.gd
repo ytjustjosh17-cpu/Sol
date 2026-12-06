@@ -896,7 +896,35 @@ func _check_habits() -> int:
 	for sh in shows:
 		print("%s  habit: %s" % ["PASS" if bool(sh[1]) else "FAIL", sh[0]])
 		fails += 0 if bool(sh[1]) else 1
+	fails += _check_map()
 	return fails
+
+
+func _check_map() -> int:
+	## 1.8: the town map is a way to look (PLAN_1.8 section 9). The robot never
+	## opens it, so nothing to match; instead, opening it and every Settings >
+	## Map choice leave the game exactly as it was, and there is one pin per
+	## company the robot can open.
+	var before: Dictionary = g.to_dict()
+	var mode: String = g.map_mode()
+	var town: int = g.map_town()
+	g.map_set_mode("made")
+	g.map_new_town()
+	var pins: Array = g.map_pins()
+	var n_all: int = g.map_count("all")
+	g.map_set_mode("real")
+	g.map_set_mode("")
+	var after: Dictionary = g.to_dict()
+	g.map["mode"] = mode   # put the choice back as it was (a cosmetic field)
+	g.map["town"] = town
+	for d in [before, after]:
+		d.erase("saved_at")
+		d.erase("map")   # the choice and the town are the map's own (cosmetic) fields
+	var same := JSON.stringify(before) == JSON.stringify(after)
+	var one_each := pins.size() == g.businesses().size() and n_all == pins.size()
+	print("%s  habit map: opening the map and every Settings > Map choice change nothing in the game" % ["PASS" if same else "FAIL"])
+	print("%s  habit map: one pin per company the robot can open (%d)" % ["PASS" if one_each else "FAIL", pins.size()])
+	return (0 if same else 1) + (0 if one_each else 1)
 
 
 func _unreachable() -> Array:

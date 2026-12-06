@@ -84,6 +84,10 @@ func build() -> void:
 	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
 	card().add_child(_smart)
 
+	# The town map (1.8): the area, or a made-up town.
+	section("Map")
+	_map_rows_into(card(), true)
+
 	section("Game")
 	var hc := card()
 	_upd_row = _row(hc, "update", true)
@@ -127,6 +131,100 @@ func _saves_row(parent: Control) -> Row:
 		Kit.tick()
 		push_page.emit(SavesPage.new()))
 	return r
+
+
+# ---- the town map (1.8) -----------------------------------------------------
+# The area itself lives in MapStore's own file (never the save); these rows
+# only say whether one is kept. Nothing here shows or logs where it is.
+
+var _map_rows := {}        # name -> Row
+var _map_seen: Array = []  # [mode, town, an area kept] as the rows last showed
+
+
+func _map_rows_into(parent: Control, seps: bool) -> void:
+	var specs := [["MapArea", "pin", true, _map_change_area], ["MapMadeUp", "map", false, _map_made_up],
+		["MapNewTown", "sparkle", false, _map_new_town], ["MapForget", "trash", false, _map_forget]]
+	for i in specs.size():
+		var sp: Array = specs[i]
+		if seps and i > 0:
+			separator(parent, 50)
+		var r := _row(parent, String(sp[1]), bool(sp[2]))
+		r.name = String(sp[0])
+		var act: Callable = sp[3]
+		r.pressed.connect(func():
+			Kit.tick()
+			act.call())
+		_map_rows[String(sp[0])] = r
+	_sync_map(true)
+
+
+static func map_has_area() -> bool:
+	return MapStore.place() != null
+
+
+func _sync_map(force := false) -> void:
+	## The rows' words. The area file is read only when asked (force), not
+	## every second; mode and town are Game's own.
+	if _map_rows.is_empty():
+		return
+	var has: bool = map_has_area() if force or _map_seen.size() != 3 else bool(_map_seen[2])
+	var key := [Game.map_mode(), Game.map_town(), has]
+	if key == _map_seen:
+		return
+	_map_seen = key
+	var mode := String(key[0])
+	(_map_rows["MapArea"] as Row).set_texts("Change area" if has else "Choose my area",
+		"Your own area" if mode == "real" and has else "Your own streets, roughly")
+	(_map_rows["MapMadeUp"] as Row).set_texts("Use a made-up town", "", "On" if mode == "made" else "")
+	(_map_rows["MapNewTown"] as Row).set_texts("New made-up town", "Only the look changes")
+	(_map_rows["MapForget"] as Row).set_texts("Forget my area", "" if has else "No area kept")
+
+
+func _map_change_area() -> void:
+	## The picker; "Use this area" keeps the square (MapStore) and the map
+	## shows it from then on.
+	var pk := MapPicker.new()
+	pk.chosen.connect(func():
+		Game.map_set_mode("real")
+		_sync_map(true))
+	pk.made_up.connect(func():
+		Game.map_set_mode("made")
+		_sync_map(true))
+	push_page.emit(pk)
+
+
+func _map_made_up() -> void:
+	Game.map_set_mode("made")
+	_sync_map(true)
+	Kit.toast("The map shows a made-up town")
+
+
+func _map_new_town() -> void:
+	## Another look for the made-up town, and the map shows it: the same
+	## companies, names and prices.
+	Game.map_new_town()
+	Game.map_set_mode("made")
+	_sync_map(true)
+	Kit.toast("A new made-up town")
+
+
+func _map_forget() -> void:
+	if not map_has_area():
+		Kit.toast("No area kept")
+		return
+	Kit.sheet("Forget my area?", "Sol deletes the square and the saved map from this device. The map goes back to a made-up town.", [
+		{"text": "Forget", "style": "primary", "call": map_forget},
+		{"text": "Keep it", "style": "plain"},
+	])
+
+
+func map_forget() -> void:
+	## The square, every saved area and the map service's address: gone.
+	MapStore.forget()
+	if Game.map_mode() == "real":
+		Game.map_set_mode("made")
+	_sync_map(true)
+	Kit.toast("Area forgotten")
 
 
 const AUTO_TITLE := "Keep this backup up to date"
@@ -190,6 +288,7 @@ static func _mark_backup() -> void:
 
 func _sync_extras() -> void:
 	## The newer-save line and the backup row's age (phone and PC).
+	_sync_map()
 	if _blocked_l != null:
 		_blocked_l.visible = Game.get("save_blocked") == true
 	if _autobk_sw != null:
@@ -780,6 +879,12 @@ func _build_desk() -> void:
 		Kit.tick()
 		_show_folder("user://"))
 
+	var mpn := DeskPanel.new("Map", true)
+	mpn.name = "MapPanel"
+	mpn.body.add_theme_constant_override("separation", 0)
+	_put(3, mpn, "R")
+	_map_rows_into(mpn.body, false)
+
 	var upd := DeskPanel.new("Updates and help", true)
 	upd.name = "Updates"
 	upd.body.add_theme_constant_override("separation", 0)
@@ -822,10 +927,10 @@ func _build_desk() -> void:
 
 	# One column (a small window): the save, then Smart spend, then updates,
 	# as before. Two: what you do on the left, updates and Smart spend on the right.
-	_one_order[3] = [play, data, ssp, upd, about, rp]
-	# Two columns: Updates above Smart spend on the right.
+	_one_order[3] = [play, data, ssp, mpn, upd, about, rp]
+	# Two columns: Updates above Smart spend and the Map on the right.
 	var gp: Array = _parts[3]
-	gp.sort_custom(func(a, b): return [play, data, about, rp, upd, ssp].find(a[0]) < [play, data, about, rp, upd, ssp].find(b[0]))
+	gp.sort_custom(func(a, b): return [play, data, about, rp, upd, ssp, mpn].find(a[0]) < [play, data, about, rp, upd, ssp, mpn].find(b[0]))
 	_fit_col()
 	tabs.changed.connect(show_tab)
 	show_tab(_last_tab)

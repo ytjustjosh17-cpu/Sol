@@ -785,7 +785,11 @@ func _device(d: Dictionary) -> void:
 	await _settle(0.05)
 	var pill_seen := false
 	for mk in [func(): return BusinessDetail.new("shop"), func(): return AssetDetail.new("coin", "SHIB"),
-			func(): return load("res://scripts/settings_page.gd").new(), func(): return load("res://scripts/goals_page.gd").new(),
+			func(): return load("res://scripts/settings_page.gd").new(),
+			# 1.8: Saves and the area picker as Settings opens them (the
+			# picker is offline here: tests fetch nothing).
+			func(): return load("res://scripts/saves_page.gd").new(), func(): return load("res://scripts/map_picker.gd").new(),
+			func(): return load("res://scripts/goals_page.gd").new(),
 			func(): return load("res://scripts/casino_page.gd").new()]:
 		var pg: Control = mk.call()
 		var pname: String = main._screen_name(pg)   # before the push: a section page may take its place
@@ -1096,6 +1100,8 @@ func _page_edges(where: String) -> Array:
 		if pg is RebirthPage and EDGE_REBIRTH_PENDING:
 			print("NOTE  %s: the map runs edge to edge until rebirth_page.gd applies Kit.desk_sides() as a section" % label)
 			continue
+		if pg.get_script() == load("res://scripts/map_page.gd"):
+			continue   # 1.8: the town map fills the section by design (PLAN_1.8 section 11); its card sits in its own panel
 		if pg is Page:
 			var pp := pg as Page
 			var body_r := pp.body.get_global_rect()
@@ -2282,9 +2288,9 @@ func _sidebar_14() -> void:
 	for n in sb.find_children("Heading", "Label", true, false):
 		heads.append((n as Label).text)
 	_ok(heads == ["Play", "Money", "You"], "the sidebar groups its sections under Play, Money and You (%s)" % str(heads))
-	var want := [0, 1, 5, 8, 9, 11, 3, 12, 13, 14, 6, 4, 7]
+	var want := [0, 1, 15, 5, 8, 9, 11, 3, 12, 13, 14, 6, 4, 7]
 	var keys: Array = (sb.get("_btns") as Dictionary).keys()
-	_ok(keys == want, "the sidebar lists Earn, Business, Goals, My PC, Property, Bank, Items, Achievements, Stats, Rebirth, Casino, Profile, then Settings (%s)" % str(keys))
+	_ok(keys == want, "the sidebar lists Earn, Business, Map, Goals, My PC, Property, Bank, Items, Achievements, Stats, Rebirth, Casino, Profile, then Settings (%s)" % str(keys))
 	var q: Button = sb.get("quit_btn")
 	_ok(q != null and q.is_visible_in_tree() and not (sb.get("_btns") as Dictionary).values().has(q), "a Quit button at the foot of the sidebar, not one of the sections")
 	var win := Rect2(Vector2.ZERO, _view())
@@ -2304,7 +2310,7 @@ func _sidebar_14() -> void:
 		await _key((KEY_1 + n) as Key)
 		await _settle(0.3)
 		got.append(_current())
-	_ok(got == want.slice(0, 9), "keys 1 to 9 open the sidebar's first nine sections (%s)" % str(got))
+	_ok(got == want.filter(func(i): return i != 15).slice(0, 9), "keys 1 to 9 open the sidebar's first nine sections, the Map aside (it has 0) (%s)" % str(got))
 	await _close_all()
 	main.show_page(0)
 	await _settle(0.3)
@@ -2784,14 +2790,14 @@ func _review_keys() -> void:
 	await _settle(1.2)          # the sidebar sees it open within a second
 	var opened: bool = not sb.is_locked(6)
 	var got: Array = []
-	for k in [KEY_4, KEY_9, KEY_R, KEY_C, KEY_P]:
+	for k in [KEY_4, KEY_9, KEY_0, KEY_R, KEY_C, KEY_P]:
 		main.set("_last_tab_ms", -100000)
 		main.show_page(0)
 		await _settle(0.3)
 		await _key(k)
 		await _settle(0.3)
 		got.append(_current())
-	_ok(got == [8, 13, 14, 6, 4], "4, 9, R, C and P open My PC, Stats, Rebirth, Casino and Profile (%s; casino locked %s, in a game %s)" % [str(got), sb.is_locked(6), sb.key_focus.in_game()])
+	_ok(got == [8, 13, 15, 14, 6, 4], "4, 9, 0, R, C and P open My PC, Stats, the Map, Rebirth, Casino and Profile (%s; casino locked %s, in a game %s)" % [str(got), sb.is_locked(6), sb.key_focus.in_game()])
 	var owners := {}
 	var dup: Array = []
 	for i in DeskSidebar.order() + [7]:
@@ -2830,9 +2836,9 @@ func _review_keys() -> void:
 				lost.append(p[1])
 		_ok(lost.is_empty(), "Settings > Keys shows every key in the list %s" % str(lost))
 		var where := {}
-		for nm in ["Display", "Graphics", "Sound", "CasinoSound", "GameData", "AutoUpdate", "SaveFile", "LoadFile", "OpenFolder", "Keys"]:
+		for nm in ["Display", "Graphics", "Sound", "CasinoSound", "GameData", "AutoUpdate", "SaveFile", "LoadFile", "OpenFolder", "MapPanel", "Keys"]:
 			where[nm] = sp.call("tab_of", nm)
-		_ok(where == {"Display": 0, "Graphics": 1, "Sound": 2, "CasinoSound": 2, "GameData": 3, "AutoUpdate": 3, "SaveFile": 3, "LoadFile": 3, "OpenFolder": 3, "Keys": 4},
+		_ok(where == {"Display": 0, "Graphics": 1, "Sound": 2, "CasinoSound": 2, "GameData": 3, "AutoUpdate": 3, "SaveFile": 3, "LoadFile": 3, "OpenFolder": 3, "MapPanel": 3, "Keys": 4},
 			"Settings puts each panel in its tab %s" % str(where))
 		# Sound pairs the volumes with the casino's own switch (the same as its speaker).
 		var cas_sw = sp.get("_cas_sw")
@@ -3046,6 +3052,8 @@ func _run() -> void:
 		return
 	root.size = Vector2i(1440, 900)
 	g.reset_game(true)
+	MapStore.dir_override = "user://desktop_test_map"   # 1.8: the town map keeps nothing of the player's here
+	g.map_set_mode("made")   # the map section audits the made-up town (the first-time card: map_ui_test)
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	load("res://scripts/pc/pc_boot.gd").shown = true   # My PC opens without its start-up screen in the audits
 	g.ui["guide_done"] = true
@@ -3141,6 +3149,7 @@ func _run() -> void:
 	await _orphans()
 	await _casino_edge_desk()
 	await _review_keys()
+	await _map_joins()
 	await _review_focus()
 	await _review_quit_casino_backup()
 	await _smart_spend_desk()   # near the end: it spends, which moves later checks' numbers
@@ -3153,6 +3162,94 @@ func _run() -> void:
 	print("Time: %d s" % ((Time.get_ticks_msec() - t0) / 1000))
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _map_joins() -> void:
+	## 1.8: every way into the town map on a computer opens the Map section
+	## (the sidebar, 0, the Business header, Choose a company's Show on map),
+	## Settings > Map changes what it shows, a hidden map takes no keys, and
+	## none of it moves a penny.
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	var money := [g.cash - g.total_earned, g.business_per_hour(), g.biz.size()]   # what was spent, what pays (income still ticks in)
+	main.set("_last_tab_ms", -100000)
+	main.show_page(1)
+	await _settle(0.3)
+	var bp: Control = main._pages[1]
+	var mb: Button = bp.find_child("MapButton", true, false)
+	_ok(mb != null and mb.is_visible_in_tree(), "Business: a Map button in the header")
+	if mb != null:
+		await _click(mb.get_global_rect().get_center())
+		await _settle(0.4)
+	_ok(_current() == main.SEC_MAP and main._pages[main.SEC_MAP].get_script() == load("res://scripts/map_page.gd"), "Business's Map button opens the Map section")
+	var mp = main._pages[main.SEC_MAP] if main._pages.size() > main.SEC_MAP else null
+	_ok(mp != null and not mp.has_meta("desk_full") and main._stack.is_empty(), "the Map section is hosted (no Back), like Bank")
+	_ok(DeskSidebar.key_of(main.SEC_MAP) == "0" and DeskSidebar.key_section(3) == main.SEC_GOALS, "Map's key is 0, and 1 to 9 keep their sections (3 is still Goals)")
+	# Show on map: the company's pin in the middle, its card open.
+	var miss := ""
+	for b in Data.BUSINESSES:
+		if g.owns(String(b["id"])):
+			miss = String(b["id"])
+	main.show_page(0)
+	await _settle(0.2)
+	var sb := load("res://scripts/start_business_page.gd").new() as Page
+	await _push(sb)
+	var sm: Button = sb.find_child("ShowOnMap", true, false)
+	_ok(sm != null and sm.is_visible_in_tree(), "Choose a company: a Show on map button")
+	if sm != null:
+		await _click(sm.get_global_rect().get_center())
+		await _settle(0.4)
+	_ok(_current() == main.SEC_MAP and main._stack.is_empty(), "Show on map opens the Map section")
+	if mp != null and miss != "":
+		main.open_map(miss)
+		await _settle(0.5)
+		_ok(mp.picked == miss and mp.card_open(), "Show on map for one company opens its card on the map")
+		mp.close_card()
+	# A hidden map takes no keys: F steps the filter only while it shows.
+	main.show_page(0)
+	await _settle(0.3)
+	var f0: String = mp.filter if mp != null else ""
+	await _key(KEY_F)
+	_ok(mp != null and mp.filter == f0, "a hidden Map section takes no keys (F did nothing on Earn)")
+	await _key(KEY_0)
+	await _settle(0.3)
+	_ok(_current() == main.SEC_MAP, "0 opens the Map")
+	# Settings > Map: New made-up town shows a new town on the open section.
+	var town0: int = g.map_town()
+	main.tab_request(main.SEC_SETTINGS)
+	await _settle(0.3)
+	var sp: Control = main._pages[main.SEC_SETTINGS]
+	sp.call("show_tab", 3)
+	await _settle(0.2)
+	var nt: Control = sp.find_child("MapNewTown", true, false)
+	_ok(nt != null and nt.is_visible_in_tree() and sp.find_child("MapArea", true, false) != null and sp.find_child("MapForget", true, false) != null and sp.find_child("MapMadeUp", true, false) != null,
+		"Settings > Game: the Map panel has Change area, Use a made-up town, New made-up town and Forget my area")
+	if nt != null:
+		(nt as BaseButton).pressed.emit()   # (the Game tab may scroll; the row's own signal, as a click sends)
+		await _settle(0.2)
+	_ok(g.map_town() == town0 + 1 and g.map_mode() == "made", "New made-up town draws another town and shows it")
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(main.SEC_MAP)
+	await _settle(0.4)
+	_ok(mp != null and mp._load_key == [g.map_mode(), g.map_town(), MapStore.place()], "the Map section shows the new town when it opens again")
+	# Change area: the picker over the section; Esc comes back.
+	main.tab_request(main.SEC_SETTINGS)
+	await _settle(0.3)
+	var ca: Control = sp.find_child("MapArea", true, false)
+	if ca != null:
+		main.set("_last_push_ms", -100000)
+		(ca as BaseButton).pressed.emit()
+		await _settle(0.6)
+	var top = main._stack.back() if not main._stack.is_empty() else null
+	_ok(top != null and top.get_script() == load("res://scripts/map_picker.gd") and (top as Control).get_parent() == main._content, "Settings > Change area opens the picker over the section")
+	await _key(KEY_ESCAPE)
+	await _settle(0.4)
+	_ok(main._stack.is_empty(), "Esc leaves the picker for Settings")
+	var now := [g.cash - g.total_earned, g.business_per_hour(), g.biz.size()]
+	_ok(absf(float(now[0]) - float(money[0])) < 1.0 and now[1] == money[1] and now[2] == money[2], "the map's ways in and Settings > Map move no money (%s -> %s)" % [str(money), str(now)])
+	await _close_all()
+	main.show_page(0)
+	await _settle(0.2)
 
 
 static func _all_texts(n: Node, out: Array) -> void:

@@ -79,11 +79,14 @@ func build() -> void:
 	(_boost.lead as Icon).set_style(UI.TEXT)   # one red per screen: the tab already has it
 	_boost.pressed.connect(_on_boost)
 	c.add_child(_boost)
-	# One row of actions: New, and everything else in a drop-down.
+	# One row of actions: New, the town map (1.8), and everything else in a drop-down.
 	_actions = HBoxContainer.new()
 	_actions.add_theme_constant_override("separation", 8)
 	body.add_child(_actions)
 	_actions.add_child(button("+ New", true, func(): push_page.emit(StartBusinessPage.new())))
+	var mp := button("Map", false, func(): MapPage.open_from(self))
+	mp.name = "MapButton"
+	_actions.add_child(mp)
 	_more = Kit.drop_pill("More")
 	_more.add_theme_font_size_override("font_size", UI.FS_BODY)
 	_more.custom_minimum_size = Vector2(0, 48)
@@ -113,6 +116,15 @@ func build() -> void:
 		push_page.emit(StartBusinessPage.new()))
 	var ec := card(_list)
 	ec.add_child(er)
+	# The map is open from day 1, before the first company (1.8).
+	separator(ec, 50)
+	var em := Row.new("map")
+	em.name = "MapRow"
+	em.set_texts("Town map", "Every company on your streets")
+	em.pressed.connect(func():
+		Kit.tick()
+		MapPage.open_from(self))
+	ec.add_child(em)
 	_empty = ec.get_parent()
 	(_empty as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -454,6 +466,10 @@ func _build_desk() -> void:
 	_d_boost_btn = DeskUI.button("×2 income", "secondary")
 	_d_boost_btn.pressed.connect(_on_boost)
 	header_right.add_child(_d_boost_btn)
+	var dm := DeskUI.icon_button("map", "Town map (0)", 32.0, UI.TEXT)   # 1.8: the Map section
+	dm.name = "MapButton"
+	dm.pressed.connect(func(): MapPage.open_from(self))
+	header_right.add_child(dm)
 	_d_more = Kit.drop_pill("More")
 	UI.paint_outline(_d_more, UI.TEXT, 8)
 	_d_more.custom_minimum_size = Vector2(88, Kit.ctrl_h())

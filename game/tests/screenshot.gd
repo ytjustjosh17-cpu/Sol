@@ -518,6 +518,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	_back()
 	await create_timer(0.6).timeout
+	await _map_shots()
 	g.streak_unseen = []
 	while root.get_node("Kit").close_top():
 		await create_timer(0.3).timeout
@@ -1641,6 +1642,66 @@ func _view_done() -> void:
 		main._pages[4].open_view("overview")
 	else:
 		main.pop()
+
+
+func _map_shots() -> void:
+	## 1.8: the town map (the first-time choice, the made-up town, a pin's
+	## card, the area picker) and Settings > Saves. Nothing is fetched (a
+	## test run never sends a request) and nothing real is kept.
+	var g = root.get_node("Game")
+	MapStore.dir_override = "user://shots_map"
+	var home_i: int = main._current
+	g.map_set_mode("")
+	main.set("_last_push_ms", -100000)
+	main.open_map()
+	await create_timer(0.9).timeout
+	await _shot("24_map_first")
+	var mp = _top()
+	if mp.has_method("use_made_up"):
+		mp.use_made_up()
+		await create_timer(0.6).timeout
+		await _shot("24a_map")
+		var pid := ""
+		for b in g.businesses():
+			if g.owns(String(b["id"])):
+				pid = String(b["id"])
+				break
+		if pid != "":
+			mp.open_card(pid)
+			await create_timer(0.6).timeout
+			await _shot("24b_map_card")
+			mp.close_card()
+		main.set("_last_push_ms", -100000)
+		mp.choose_area()
+		await create_timer(0.9).timeout
+		await _shot("24c_map_picker")
+		main.pop()
+		await create_timer(0.6).timeout
+	if _desk():
+		main.show_page(home_i)
+	else:
+		main.pop()
+	await create_timer(0.6).timeout
+	if not _desk():   # a computer shows Settings > Map on the Game tab (23f)
+		main.set("_last_push_ms", -100000)
+		var sp := SettingsPage.new()
+		main.push(sp)
+		await create_timer(0.8).timeout
+		var fr: Control = sp.find_child("MapForget", true, false)
+		if fr != null:
+			sp.scroll.ensure_control_visible(fr)
+			await create_timer(0.4).timeout
+		await _shot("23k_settings_map")
+		main.pop()
+		await create_timer(0.6).timeout
+	main.set("_last_push_ms", -100000)
+	main.push(SavesPage.new())
+	await create_timer(0.8).timeout
+	await _shot("23j_saves")
+	main.pop()
+	await create_timer(0.6).timeout
+	MapStore.forget()
+	MapStore.dir_override = ""
 
 
 func _top():

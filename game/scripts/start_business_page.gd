@@ -25,6 +25,15 @@ func build() -> void:
 	# Cash is in the pill at the top; this line only shows when nothing is left.
 	_cash = UI.label("You own every kind of company.", UI.FS_SECONDARY, UI.SUB)
 	body.add_child(_cash)
+	# 1.8: every kind as a pin on the town map, one quiet tap away.
+	var sm := UI.text_btn("Show on map", UI.TEXT)
+	sm.name = "ShowOnMap"
+	sm.size_flags_horizontal = Control.SIZE_SHRINK_END   # a quiet link on the right, clear of the headings
+	sm.pressed.connect(func():
+		Kit.tick()
+		MapPage.open_from(self))
+	Kit.press_fx(sm)
+	body.add_child(sm)
 	body.resized.connect(_fit_cols)
 	# Two groups with a heading each: what you can open now, then the rest.
 	_can_head = UI.label("Can open", UI.FS_BODY, UI.TEXT, true)
@@ -165,6 +174,7 @@ func _pick(id: String) -> void:
 			{"text": "New name", "style": "secondary", "call": func():
 				_name_index[id] = int(_name_index[id]) + 1
 				_pick(id)},
+			{"text": "Show on map", "style": "plain", "call": func(): MapPage.open_from(self, id)},
 		])
 
 
@@ -233,6 +243,10 @@ func _build_desk() -> void:
 	_desk = true
 	for b in Game.businesses():
 		_name_index[b["id"]] = 0   # New name in the confirm steps through these
+	var sm := DeskUI.button("Show on map", "secondary", "Every company as a pin on the town map (0)")
+	sm.name = "ShowOnMap"
+	sm.pressed.connect(func(): MapPage.open_from(self))
+	header_right.add_child(sm)
 	_d_panel = DeskPanel.new("", true)
 	body.add_child(_d_panel)
 	_d_panel.resized.connect(_d_fit)
