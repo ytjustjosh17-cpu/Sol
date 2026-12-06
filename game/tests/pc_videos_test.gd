@@ -211,6 +211,7 @@ func _run() -> void:
 		_ok(shell.icon(id) != null, "the desktop shows %s" % id)
 	await _camera()
 	await _editor()
+	await _camera_weak()
 	await _camera_quick()
 	await _tube()
 	await _mail()
@@ -294,10 +295,69 @@ func _camera() -> void:
 	_ok(g.recordings.size() == n1 + 1 and int(g.recordings[-1]["score"]) == 0, "leaving part-way keeps the take, the round not played scores 0")
 	cam = await _open("camera")
 	_ok(cam.block_l.visible and cam.block_l.text.begins_with(g.record_block_reason()) and g.record_block_reason() != "", "a full store says why (%s)" % cam.block_l.text)
+	cam.scroll.scroll_vertical = 0
+	await _settle(0.1)
+	var ar: Rect2 = _area(cam).grow(1.0)
+	_ok(ar.encloses(cam.rec_b.get_global_rect()) and ar.encloses(cam.block_l.get_global_rect()) and cam.block_l.is_visible_in_tree(), "Record and why it can't record sit in view at the top of the page (%s, %s)" % [cam.rec_b.get_global_rect(), ar])
+	_ok(bool(cam.rec_b.get_meta("blocked", false)), "and Record is greyed while it can't record")
 	await _click(cam.rec_b)
 	_ok(not cam.taking, "Record with no room only shakes")
 	if not desk:
 		await _close(cam)
+
+
+func _camera_weak() -> void:
+	## A mashed take (a very low score): Try again deletes it and records
+	## again; nothing nudges to edit it. VidTube never picks a weak video
+	## first when a better one is ready.
+	var keep_r: Array = g.recordings.duplicate(true)
+	var keep_v: Array = g.videos.duplicate(true)
+	var keep_c: Dictionary = g.channel.duplicate(true)
+	g.recordings = []
+	g.videos = []
+	var cam = await _open("camera")
+	if cam == null:
+		return
+	cam.len_seg.select(0, true)
+	await _settle(0.05)
+	await _click(cam.rec_b)
+	_ok(cam.taking and not cam.bar.visible, "a take hides the Record bar")
+	if cam.taking:
+		cam._on_round(2)
+	await _settle(0.3)
+	var n: int = g.recordings.size()
+	_ok(n == 1 and cam.retry_b.is_visible_in_tree() and not cam.result_sub.text.contains("Video Editor"), "a weak take offers Try again, not an edit (%s)" % cam.result_sub.text)
+	await _settle(0.5)   # past the one-tap guard (Record was just tapped)
+	await _click(cam.retry_b)
+	_ok(g.recordings.is_empty() and cam.taking, "Try again deletes it and records again")
+	await _close(cam)
+	cam = await _open("camera")
+	cam.len_seg.select(0, true)
+	await _click(cam.rec_b)
+	if cam.taking:
+		cam._on_round(80)
+	await _settle(0.3)
+	_ok(not cam.retry_b.visible and cam.result_sub.text.contains("Video Editor"), "a good take says edit it next (%s)" % cam.result_sub.text)
+	await _close(cam)
+	# Two edited videos, a weak one first: VidTube picks the better one.
+	g.recordings = []
+	g.videos = []
+	g.record_video("crypto", 1, 0)
+	g.record_video("cars", 1, 70)
+	for r in g.recordings.duplicate():
+		g.edit_video(int(r["id"]))
+		g._tick_videos(24.0 * 3600.0)   # one edit at a time (no extra memory)
+	var ed: Array = g.videos.filter(func(v): return String(v["state"]) == "edited")
+	var tb = await _open("tube")
+	var best: Dictionary = {}
+	for v in ed:
+		if best.is_empty() or int(v["q"]) > int(best["q"]):
+			best = v
+	_ok(tb != null and ed.size() == 2 and tb.sel == int(best["id"]), "VidTube picks the best video first, not the weak one (q %s)" % str(ed.map(func(v): return int(v["q"]))))
+	await _close(tb)
+	g.recordings = keep_r
+	g.videos = keep_v
+	g.channel = keep_c
 
 
 func _camera_quick() -> void:
@@ -593,7 +653,7 @@ func _double_taps() -> void:
 			g.quick_record("cars", 1)
 			for r in g.recordings.duplicate():
 				g.edit_video(int(r["id"]))
-			g._tick_videos(24.0 * 3600.0)
+				g._tick_videos(24.0 * 3600.0)
 			var tb = await _open("tube")
 			if tb == null or tb.upload_b == null:
 				break

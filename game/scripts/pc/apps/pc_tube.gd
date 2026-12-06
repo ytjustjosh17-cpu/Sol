@@ -183,7 +183,7 @@ func _refresh_upload() -> void:
 	var ed := _edited()
 	var ids: Array = ed.map(func(v): return int(v["id"]))
 	if sel not in ids:
-		sel = int(ids[0]) if not ids.is_empty() else -1
+		sel = best_edited(ed)
 		title_i = 0
 		thumb_i = 0
 	var sig := "%s|%s|%d|%d|%d" % [str(ids), str(_uploading().map(func(v): return int(v["id"]))), sel, title_i, thumb_i]
@@ -191,6 +191,18 @@ func _refresh_upload() -> void:
 		_up_sig = sig
 		_build_upload(ed)
 	_tick_upload()
+
+
+static func best_edited(ed: Array) -> int:
+	## The video picked to upload first: the best quality ready (a weak take
+	## is never the default when a better one waits), the oldest on a tie.
+	var best := -1
+	var best_q := -1
+	for v in ed:
+		if int(v["q"]) > best_q:
+			best_q = int(v["q"])
+			best = int(v["id"])
+	return best
 
 
 func _build_upload(ed: Array) -> void:

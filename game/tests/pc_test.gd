@@ -247,6 +247,54 @@ func _double_taps() -> void:
 	await _home()
 
 
+func _lines() -> void:
+	## Words the play-tester found wrong: the Miner's cap states the real cap
+	## (the floor early on), a download's time left is UI.dur like the rest,
+	## App Installer never sends you to App Installer, a slow download says
+	## a faster line is cheap (the game's price) and takes you there, and
+	## the crypto mood says how long it has run, not a countdown.
+	var UIs = load("res://scripts/ui.gd")
+	var mn = load("res://scripts/pc/pc_miner.gd")
+	var ct: String = mn.cap_text()
+	_ok(ct.contains(UIs.per_h(g._mine_cap_value())), "the Miner's cap line states the cap paid (%s)" % ct)
+	var tr = load("res://scripts/pc/pc_transfer.gd")
+	_ok(tr.left_text(5400.0) == "Time left: " + UIs.dur(5400.0) and tr.left_text(90.0) == "Time left: " + UIs.dur(90.0), "time left reads like every other time (%s)" % tr.left_text(5400.0))
+	await _home()
+	g.cash = 1.0e9
+	g.pc["net"] = 0
+	g.pc["apps"].erase("speed")
+	g.pc["apps"].erase("camera")
+	g.pc["installs"] = []
+	g.buy_app("camera")
+	var ins = await _open("installer")
+	if ins != null:
+		ins.refresh_app()
+		await _settle(0.1)
+		_ok(not ins.net_l.text.contains("App Installer"), "App Installer's own line never says \"in App Installer\" (%s)" % ins.net_l.text)
+		_ok(ins.nudge.is_visible_in_tree() and ins.nudge_l.text.contains(g.money_short(g.net_price())) and ins.nudge_b.text == "Show", "a slow download says the next line's price, and Show (%s)" % ins.nudge_l.text)
+		await _click(ins.nudge_b)
+		await _settle(0.8)
+		var row: Control = ins._rows["speed"]["box"]
+		_ok(ins.scroll.get_global_rect().grow(1.0).encloses(row.get_global_rect()), "Show scrolls to Speed Test's row")
+	g.pc["apps"]["speed"] = true
+	ins = await _open("installer")
+	if ins != null:
+		ins.refresh_app()
+		await _settle(0.1)
+		_ok(ins.nudge_l.text.contains("in Speed Test") and ins.nudge_b.text == "Open", "with Speed Test: Open (%s)" % ins.nudge_l.text)
+		main.set("_last_push_ms", -100000)
+		await _click(ins.nudge_b)
+		await _settle(0.8)
+		_ok(_is(_top_app(), "pc/pc_speed_test.gd"), "Open opens Speed Test")
+	g.pc["installs"] = []
+	g.pc["apps"]["camera"] = true
+	g.market["mood"] = "bull"
+	g.market["since"] = g.now() - 29.0 * 3600.0
+	var ip = load("res://scripts/invest_page.gd")
+	_ok(ip.mood_line().begins_with(g.mood_name() + " for "), "the mood says how long it has run (%s)" % ip.mood_line())
+	await _home()
+
+
 func _key(code: Key) -> void:
 	for down in [true, false]:
 		var e := InputEventKey.new()
@@ -498,6 +546,7 @@ func _run() -> void:
 		_ok(main._stack.is_empty(), "Back leaves the desktop")
 	await _wiring()
 	await _double_taps()
+	await _lines()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 

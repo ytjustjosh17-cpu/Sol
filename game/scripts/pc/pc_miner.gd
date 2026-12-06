@@ -194,6 +194,16 @@ static func halving_text() -> String:
 	return "Bitcoin halving in %s · Bitcoin mining pays ×%s now" % [UI.dur(Game.halving_left_s()), str(snappedf(Game.btc_mine_mult(), 0.01))]
 
 
+static func cap_text() -> String:
+	## The cap as the game pays it: a share of company income, but never
+	## under Data.MINE_CAP_FLOOR an hour (early on the floor is the cap).
+	var pct := int(round(Game.mine_cap() * 100.0))
+	var cap := Game._mine_cap_value()
+	if cap <= Data.MINE_CAP_FLOOR + 0.005:
+		return "Mining is at its cap: %s. It rises once %d%% of what your companies make is more." % [UI.per_h(cap), pct]
+	return "Mining is at its cap: %s, %d%% of what your companies make." % [UI.per_h(cap), pct]
+
+
 static func why_text() -> String:
 	## Why mining doesn't grow now, in a line ("" when nothing holds it back).
 	if Game.rigs_total() <= 0:
@@ -201,7 +211,7 @@ static func why_text() -> String:
 	if Game.pc_hot():
 		return "Too hot: mining slows down. Better cooling first."
 	if Game.mining_capped():
-		var why := "Mining is at its cap: %d%% of what your companies make." % int(round(Game.mine_cap() * 100.0))
+		var why := cap_text()
 		if Game.miner_up_level("cool") < Game.miner_up_max("cool"):
 			var need := Game.miner_up_need("cool")
 			if Game.rigs_total() < need:

@@ -44,26 +44,23 @@ func set_progress(share: float, secs_left: float) -> void:
 	art.queue_redraw()
 
 
-static func faster_hint() -> String:
+static func faster_hint(in_installer := false) -> String:
 	## Where a faster line comes from, while there is a faster one to have:
 	## Speed Test (from App Installer when you haven't got it). "" at the top.
+	## Inside App Installer it never says "in App Installer".
 	if PcApi.net_level() >= PcApi.net_levels().size() - 1:
 		return ""
 	if not PcApi.installed("speed"):
-		return "Faster with Speed Test (in App Installer)."
+		return "Faster with Speed Test, below." if in_installer else "Faster with Speed Test (in App Installer)."
 	return "Faster with a Speed Test upgrade."
 
 
 static func left_text(s: float) -> String:
+	## The same words as everywhere else a time is shown (UI.dur: "1h 35m"),
+	## so the bar and "Upload takes ..." never disagree.
 	if s <= 0.5:
 		return "Almost done"
-	if Kit.desktop:
-		return "Time left: " + UI.dur(s)
-	if s < 60.0:
-		return "Time left: %d s" % int(ceil(s))
-	if s < 3600.0:
-		return "Time left: %d min" % int(ceil(s / 60.0))
-	return "Time left: %d h" % int(ceil(s / 3600.0))
+	return "Time left: " + UI.dur(s)
 
 
 ## The moving part: the bar, and (full size) the PC, the cloud and the pages

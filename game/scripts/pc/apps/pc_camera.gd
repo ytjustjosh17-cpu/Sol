@@ -26,7 +26,8 @@ var calm := false
 
 var storage_l: Label
 var block_l: Label
-var topic_btns := {}                  # topic id -> BevelButton
+var bar: PanelContainer               # Record's bar, held at the window's foot (never scrolled away)
+var topic_btns := {}                  # topic id -> TopicBtn
 var trend_l: Label
 var len_seg: Segmented
 var len_l: Label
@@ -38,6 +39,10 @@ var quick_l: Label
 var tip_l: Label
 var result_box: Control
 var result_l: Label
+var result_sub: Label
+var retry_b: Button
+var _last_rec := -1                   # the recording the result card is about
+const LOW_TAKE := 15                  # a take under this: offer Try again, never "edit it"
 
 # A take in progress.
 var taking := false
@@ -63,11 +68,6 @@ func build_app() -> void:
 		topic = String(tr[0]) if not tr.is_empty() else String(Data.VID_TOPICS[0])
 	length = clampi(int(Game.ui.get("cam_len", 1)), 1, 3)
 	calm = bool(Game.ui.get("cam_calm", false))
-	storage_l = AppWindow.line("", UI.sub())
-	content.add_child(storage_l)
-	block_l = AppWindow.line("", UI.TEXT)
-	block_l.visible = false
-	content.add_child(block_l)
 	# Topic.
 	content.add_child(VidKit.caption("Topic"))
 	var grid := GridContainer.new()
@@ -77,17 +77,13 @@ func build_app() -> void:
 	content.add_child(grid)
 	for t in Data.VID_TOPICS:
 		var id := String(t)
-		var b := PcLook.BevelButton.new(Game.topic_name(id))
+		var b := TopicBtn.new(Game.topic_name(id))
 		b.name = "Topic_" + id
-		b.custom_minimum_size = Vector2(0, 40 if Kit.desktop else 48)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.clip_text = true   # two even columns (the words shorten with "..." if they must)
 		b.pressed.connect(func():
 			Kit.tick()
 			pick_topic(id))
 		grid.add_child(b)
 		topic_btns[id] = b
-	grid.resized.connect(func(): _radios(grid.size.x / 2.0 >= RADIO_W))
 	trend_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	content.add_child(trend_l)
 	# Length.
@@ -127,20 +123,6 @@ func build_app() -> void:
 	tip_l = AppWindow.line("", UI.TEXT, Kit.fs_caption())
 	tip_l.name = "FirstTip"
 	content.add_child(tip_l)
-	# Record, and Quick record once it opens.
-	rec_b = VidKit.act_btn("Record", true)
-	rec_b.name = "Record"
-	rec_b.pressed.connect(_record)
-	content.add_child(rec_b)
-	quick_b = VidKit.act_btn("Quick record")
-	quick_b.name = "QuickRecord"
-	quick_b.pressed.connect(_quick)
-	content.add_child(quick_b)
-	quick_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
-	quick_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(quick_l)
-	cam_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
-	content.add_child(cam_l)
 	# The last take.
 	var rc := VidKit.card()
 	result_box = VidKit.wrap(rc)
@@ -148,10 +130,76 @@ func build_app() -> void:
 	content.add_child(result_box)
 	result_l = AppWindow.line("", UI.TEXT)
 	rc.add_child(result_l)
-	rc.add_child(AppWindow.line("Edit it in Video Editor.", UI.sub(), Kit.fs_caption()))
+	result_sub = AppWindow.line("Edit it in Video Editor.", UI.sub(), Kit.fs_caption())
+	rc.add_child(result_sub)
+	retry_b = VidKit.act_btn("Try again")
+	retry_b.name = "TryAgain"
+	retry_b.visible = false
+	retry_b.pressed.connect(_try_again)
+	rc.add_child(retry_b)
+	quick_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	content.add_child(quick_l)
+	cam_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	content.add_child(cam_l)
+	_build_bar()
 
 
-const FIRST_TIP := "First take? Each game shows how to play before its 3-2-1. Calm makes the games slower and the green wider."
+func _build_bar() -> void:
+	## Record at the window's foot, always in view: what stops it (or the
+	## storage) on one line, then Record, and Quick record beside it once it
+	## opens. The scroll above ends where the bar starts.
+	bar = PanelContainer.new()
+	bar.name = "RecordBar"
+	var sb := UI.box(PcLook.WELL, 0, AppWindow.pad(), 10)
+	sb.border_width_top = 1
+	sb.border_color = UI.DIM
+	bar.add_theme_stylebox_override("panel", sb)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	add_child(bar)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	bar.add_child(col)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	col.add_child(line)
+	storage_l = UI.label("", Kit.fs_caption(), UI.sub())
+	storage_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(storage_l)
+	block_l = UI.label("", Kit.fs_caption(), UI.TEXT, true)
+	block_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	block_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	block_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	block_l.visible = false
+	line.add_child(block_l)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	col.add_child(row)
+	rec_b = VidKit.act_btn("Record", true)
+	rec_b.name = "Record"
+	rec_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rec_b.pressed.connect(_record)
+	row.add_child(rec_b)
+	quick_b = VidKit.act_btn("Quick record")
+	quick_b.name = "QuickRecord"
+	quick_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick_b.pressed.connect(_quick)
+	row.add_child(quick_b)
+	bar.resized.connect(_fit_bar)
+	bar.minimum_size_changed.connect(_fit_bar)
+	_fit_bar.call_deferred()
+
+
+func _fit_bar() -> void:
+	## The bar's height off the bottom of the scroll, so nothing hides under it.
+	if bar == null or scroll == null:
+		return
+	var h := bar.get_combined_minimum_size().y
+	bar.offset_top = -h
+	bar.offset_bottom = 0.0
+	scroll.offset_bottom = -h if bar.visible else 0.0
+
+
+const FIRST_TIP := "First take? Each game shows how to play first. Calm slows them down."
 
 
 static func first_take() -> bool:
@@ -159,30 +207,35 @@ static func first_take() -> bool:
 	return Game.quick_record_left() >= Data.VID_QUICK_AFTER
 
 
-const RADIO_W := 150.0   # a topic button this wide has room for its radio dot
+## A topic: a quiet outlined choice, so Record stays the one filled shape
+## (DESIGN.md). The chosen one has a raised fill and a bright edge, and its
+## words in semibold (more than colour says which it is).
+class TopicBtn:
+	extends Button
+	var down := false
 
+	func _init(t: String) -> void:
+		text = t
+		focus_mode = Control.FOCUS_NONE
+		clip_text = true   # two even columns (the words shorten with "..." if they must)
+		text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		custom_minimum_size = Vector2(0, 36 if Kit.desktop else 48)
+		add_theme_font_size_override("font_size", Kit.fs_secondary())
+		_paint()
 
-func _radios(on: bool) -> void:
-	## An old-style radio dot before each topic, the chosen one filled, where
-	## the buttons have room for it (a narrow phone shows the pressed-in
-	## button alone, so no name is cut short).
-	for id in topic_btns:
-		var b: PcLook.BevelButton = topic_btns[id]
-		if on == b.lead.is_valid():
-			continue
-		if on:
-			var tid := String(id)
-			b.set_lead(func(ci: CanvasItem, r: Rect2):
-				var c := r.get_center()
-				var rad := minf(r.size.x, r.size.y) * 0.36
-				ci.draw_circle(c, rad + 1.5, PcLook.DARK)
-				ci.draw_circle(c, rad, UI.TEXT)
-				if topic == tid:
-					ci.draw_circle(c, rad * 0.5, UI.INK), 34.0)
+	func set_down(on: bool) -> void:
+		if on != down:
+			down = on
+			_paint()
+
+	func _paint() -> void:
+		var r := 6 if Kit.desktop else 12
+		if down:
+			UI.paint(self, UI.RAISED, UI.TEXT, r, UI.TEXT)
 		else:
-			b.lead = Callable()
-			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-			b.queue_redraw()
+			UI.paint_outline(self, UI.TEXT, r)
+		add_theme_font_override("font", UI.SEMI if down else UI.REG)
 
 
 func pick_topic(id: String) -> void:
@@ -202,28 +255,42 @@ func refresh_app() -> void:
 	var why := Game.record_block_reason()
 	block_l.text = why + "." if why != "" and not why.ends_with(".") else why
 	block_l.visible = why != ""
+	storage_l.visible = not why.begins_with("Storage")   # "Storage full" says it already
+	_paint_rec(rec_b, why == "", true)
 	for id in topic_btns:
-		(topic_btns[id] as PcLook.BevelButton).set_down(id == topic)
+		(topic_btns[id] as TopicBtn).set_down(id == topic)
 	var tr: Array = Game.trending_topics()
 	var tn: Array = tr.map(func(t): return Game.topic_name(String(t)))
-	trend_l.text = "Trending today: %s. A trending topic gets more views." % " and ".join(tn) if not tn.is_empty() else ""
+	trend_l.text = "Trending today: %s (more views)." % " and ".join(tn) if not tn.is_empty() else ""
 	var n := rounds_for(length)
-	len_l.text = "%d round%s of mini-games%s" % [n, "" if n == 1 else "s", ". Long videos pay more a view." if length == 3 else ""]
+	len_l.text = "%d round%s of mini-games%s" % [n, "" if n == 1 else "s", ", more pay a view" if length == 3 else ""]
 	tip_l.visible = first_take()
 	tip_l.text = FIRST_TIP
 	var ready := Game.quick_record_ready()
 	quick_b.visible = ready
 	if ready:
-		quick_b.text = "Quick record · score %d" % Game.quick_record_score()
-		quick_l.text = "Your average less a tenth, no mini-game"
+		quick_b.text = "Quick · score %d" % Game.quick_record_score()
+		_paint_rec(quick_b, why == "", false)
+		quick_l.text = "Quick record: your average less a tenth, no mini-game."
 	else:
 		var left := Game.quick_record_left()
 		quick_l.text = "%d more recording%s to unlock Quick record" % [left, "" if left == 1 else "s"]
 	var cl := Game.part_level("cam")
-	if cl > 0:
-		cam_l.text = "Webcam and mic, level %d: a score of %d records at %d." % [cl, Game.VID_CAM_SHOW, Game.cam_quality(Game.VID_CAM_SHOW)]
+	cam_l.visible = cl > 0
+	cam_l.text = "Webcam and mic, level %d: a score of %d records at %d." % [cl, Game.VID_CAM_SHOW, Game.cam_quality(Game.VID_CAM_SHOW)] if cl > 0 else ""
+	_fit_bar()
+
+
+static func _paint_rec(b: Button, can: bool, primary: bool) -> void:
+	## Blocked: greyed (still tappable, so a tap shakes and says why).
+	var r := 8 if Kit.desktop else 26
+	b.set_meta("blocked", not can)
+	if not can:
+		UI.paint_off(b, r)
+	elif primary:
+		UI.paint(b, UI.TEXT, UI.INK, r)
 	else:
-		cam_l.text = "A better webcam and mic (My Computer) raise every score."
+		UI.paint_outline(b, UI.TEXT, r)
 
 
 # ---- a take -----------------------------------------------------------------
@@ -231,6 +298,23 @@ func refresh_app() -> void:
 func _record() -> void:
 	if not BusinessPage.once(self):
 		return   # a fast double tap starts one take
+	_start_take()
+
+
+func _try_again() -> void:
+	## A very weak take: delete it and record again at once (the delete
+	## un-counts it as Video Editor's delete does; the game is a new pick).
+	if not BusinessPage.once(self):
+		return
+	if _last_rec >= 0 and not Game.recording_by_id(_last_rec).is_empty():
+		Game.delete_recording(_last_rec)
+	_last_rec = -1
+	result_box.visible = false
+	refresh_app()
+	_start_take()
+
+
+func _start_take() -> void:
 	var why := Game.record_block_reason()
 	if why != "":
 		AppWindow.no(rec_b, why)
@@ -255,7 +339,7 @@ func _quick() -> void:
 	var s := Game.quick_record_score()
 	if Game.quick_record(topic, length):
 		Kit.haptic("success")
-		_show_result("Quick record: score %d, recorded at %d." % [s, Game.cam_quality(s)])
+		_show_result("Quick record: score %d, recorded at %d." % [s, Game.cam_quality(s)], s)
 	else:
 		AppWindow.no(quick_b, "Can't record now")
 	refresh_app()
@@ -266,6 +350,8 @@ func _stage_open() -> void:
 	## so a drag never scrolls the page).
 	if scroll != null:
 		scroll.visible = false
+	if bar != null:
+		bar.visible = false
 	stage = VBoxContainer.new()
 	stage.name = "Take"
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -357,17 +443,25 @@ func _end_take() -> void:
 	stage = null
 	if scroll != null:
 		scroll.visible = true
+	if bar != null:
+		bar.visible = true
 	if Game.record_video(topic, length, s):   # once-ok: the take's end, not a tap
 		Kit.haptic("success")
-		_show_result("Score %d, recorded at %d." % [s, Game.cam_quality(s)])
+		_show_result("Score %d, recorded at %d." % [s, Game.cam_quality(s)], s)
 	else:
 		var why := Game.record_block_reason()
 		Kit.toast(why if why != "" else "Can't record now")
 	refresh_app()
 
 
-func _show_result(text: String) -> void:
+func _show_result(text: String, score: int) -> void:
+	## A good take: edit it next. A very weak one (a mashed take): Try again
+	## deletes it and records again, and nothing nudges you to edit it.
+	_last_rec = int(Game.recordings[-1]["id"]) if not Game.recordings.is_empty() else -1
+	var low := score < LOW_TAKE and _last_rec >= 0
 	result_l.text = text
+	result_sub.text = "A weak take. Try again, or keep it." if low else "Edit it in Video Editor."
+	retry_b.visible = low
 	result_box.visible = true
 	Motion.pop(result_box, 1.02)
 	_scroll_to_result()

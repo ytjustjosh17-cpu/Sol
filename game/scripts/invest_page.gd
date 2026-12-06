@@ -486,9 +486,10 @@ static func mood_color(id: String) -> Color:
 
 
 static func mood_line() -> String:
-	## "Bull run · 5 h" (how long it has run says nothing about when it ends).
+	## "Bull run for 5 h": how long it has run (a "· 5 h" read like a
+	## countdown, and nothing says when a mood ends).
 	var age := Game.mood_age_s()
-	return Game.mood_name() if age < 60.0 else "%s · %s" % [Game.mood_name(), _span(age)]
+	return Game.mood_name() if age < 60.0 else "%s for %s" % [Game.mood_name(), _span(age)]
 
 
 func _open(k: String, sym: String) -> void:

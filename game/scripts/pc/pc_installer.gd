@@ -8,6 +8,10 @@ extends AppWindow
 var _rows := {}      # id -> {row, chip, state_l, bar}
 var _was := {}       # id -> "buy" | "busy" | "done" (to see an install finish)
 var net_l: Label
+var nudge: Control    # a slow download: where a faster line comes from, with a way there
+var nudge_l: Label
+var nudge_b: Button
+const SLOW_S := 60.0  # a download with more left than this shows the nudge
 var focus := ""      # an app to show first (a link from Shares, Crypto or mining): scrolled to and lit
 
 
@@ -54,6 +58,31 @@ func show_app(id: String) -> void:
 func build_app() -> void:
 	net_l = AppWindow.line("", UI.sub())
 	content.add_child(net_l)
+	# A slow download (Dial-up): say plainly that a faster line is cheap, and
+	# take you there (Speed Test's row, or the app once you have it).
+	var nc := PanelContainer.new()
+	nc.name = "Nudge"
+	nc.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 6 if Kit.desktop else 10, 14, 10))
+	nc.visible = false
+	content.add_child(nc)
+	nudge = nc
+	var nh := HBoxContainer.new()
+	nh.add_theme_constant_override("separation", 10)
+	nc.add_child(nh)
+	nudge_l = AppWindow.line("", UI.TEXT)
+	nudge_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nh.add_child(nudge_l)
+	nudge_b = UI.secondary_btn("Show")
+	nudge_b.name = "NudgeGo"
+	nudge_b.custom_minimum_size = Vector2(84.0 if not Kit.desktop else 72.0, 40 if Kit.desktop else 48)
+	nudge_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nudge_b.pressed.connect(func():
+		Kit.tick()
+		if PcApi.installed("speed"):
+			PcRoute.open(self, "speed")
+		else:
+			show_app("speed"))
+	nh.add_child(nudge_b)
 	var first := true
 	for a in PcApi.apps():
 		var id := String(a["id"])
@@ -135,8 +164,14 @@ func refresh_app() -> void:
 		return
 	var lv: Array = PcApi.net_levels()
 	var nl := clampi(PcApi.net_level(), 0, maxi(0, lv.size() - 1))
-	var hint := PcTransfer.faster_hint()
+	var hint := PcTransfer.faster_hint(true)
 	net_l.text = "Internet: %s. %s" % [String(lv[nl]["name"]) if not lv.is_empty() else "", hint if hint != "" else "The fastest line: installs are quick."]
+	var nt := nudge_text()
+	nudge.visible = nt != ""
+	net_l.visible = nt == ""   # the nudge says it all
+	if nt != "":
+		nudge_l.text = nt
+		nudge_b.text = "Open" if PcApi.installed("speed") else "Show"
 	for id in _rows:
 		var r: Dictionary = _rows[id]
 		var chip: Button = r["chip"]
@@ -179,6 +214,29 @@ func refresh_app() -> void:
 				state_l.text = "Coming soon"
 				state_l.add_theme_color_override("font_color", UI.sub())
 		_was[id] = now
+
+
+static func slow_download() -> bool:
+	## An app downloading with more than SLOW_S left.
+	for a in PcApi.apps():
+		var id := String(a["id"])
+		if PcApi.installing(id) >= 0.0 and PcApi.install_left(id) > SLOW_S:
+			return true
+	return false
+
+
+static func nudge_text() -> String:
+	## "" unless a download is slow and a faster line exists. The price is
+	## the game's (PcApi.net_price), for the next line.
+	var lv: Array = PcApi.net_levels()
+	var n := PcApi.net_level()
+	if n + 1 >= lv.size() or not slow_download():
+		return ""
+	var nx := String(lv[n + 1]["name"])
+	var price := Game.money_short(PcApi.net_price())
+	if PcApi.installed("speed"):
+		return "Slow download? %s is %s in Speed Test." % [nx, price]
+	return "Slow download? Get Speed Test, then %s for %s." % [nx, price]
 
 
 func _process(_d: float) -> void:
