@@ -320,3 +320,24 @@ The owner's words: a viral score on videos (luck decides if it goes viral, but t
 # Part 4: Calmer crypto moods (owner's call, 1.8)
 
 - Fair coins stay (no free money), but the market moods swing less, so coins drift down more slowly. Measured with market_test and the long-run table in BALANCE.md (Bitcoin and a middling coin at 60, 90 and 180 days, before and after), the spread check still at or under its limit, and the "About N% a day" label re-measured.
+
+---
+
+# Part 5: Cheaper power and the Bot Trader (owner's ask, 1.8)
+
+## Power cost
+- The owner's call: remove the mining power cost or make it really low. It becomes very small (about 5% of what you mine at the base power supply, and less with power supply levels), so mining feels like yours. The power supply part still helps (it cuts the small cost and raises the cap), or changes to something useful if a cut no longer matters.
+- The pacing robot runs before and after: 90% must not come sooner by more than about 0.3 days. If mining gets too strong, its cap does the balancing, not the power cost.
+
+## Bot Trader (in Stocks)
+- A **Bot Trader** card in the Stocks app. You **deposit** cash into the bot's own balance; it buys and sells shares by itself from that balance. You can **withdraw** any time (all or part).
+- It shows: balance, profit or loss since you started, today's change, a chart of its balance, and its last few trades ("Bought 120 Norvale Energy"). It uses the real share market and the real spread, so its trades are real trades.
+- **Results go up and down.** On average it earns a modest return, a bit better than leaving cash in the bank and well below what companies earn. It can have losing days and losing weeks, but a hard **safety net** stops it losing more than a set share of its balance in a day (it pauses and says so).
+- **Upgrades** (paid with in-game cash):
+  - **Strategy:** Careful, Balanced, Bold: higher average return comes with bigger swings.
+  - **Safety net:** stops losses sooner (smaller worst day).
+  - **Research:** slightly better picks (a small lift in the average).
+  - **Size:** raises how much the bot can manage. There is always a cap tied to your income, so the bot can never be a money printer.
+- Rules that keep it fair: no trading on news it can't see, no edge from closing and reopening the game, no gain from clock tricks, and the bot's average return stays below companies at every stage. A rebirth pays its balance back to you first.
+- The cheat-finder play-tester checks deposits, withdrawals, upgrades, clock tricks and rebirth.
+- Phone and PC both: on a computer the bot has its own panel in the Stocks window.
