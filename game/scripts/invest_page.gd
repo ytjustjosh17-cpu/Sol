@@ -54,7 +54,6 @@ var _pill_lines: Array = []   # [drop-downs, "Yours" line, "Market" line] per ta
 var _mood_box: Control
 var _mood_bar: Control
 var _mood_label: Label
-var _mood_value := 50.0
 var only := -1             # -1: the Invest tab; 0: Shares only (Stocks), 2: Crypto only (Coin Wallet)
 var _sum_card: Control     # the summary card (hidden on the Invest tab's Shares and Crypto)
 var _pc_cards := {}        # tab -> {"line": Label, "btn": Button, "row": Row} (the Invest tab)
@@ -490,18 +489,6 @@ static func mood_line() -> String:
 	## "Bull run · 5 h" (how long it has run says nothing about when it ends).
 	var age := Game.mood_age_s()
 	return Game.mood_name() if age < 60.0 else "%s · %s" % [Game.mood_name(), _span(age)]
-
-
-static func mood_name(v: float) -> String:
-	if v < 20.0:
-		return "Panic"
-	if v < 40.0:
-		return "Fear"
-	if v <= 60.0:
-		return "Calm"
-	if v <= 80.0:
-		return "Greed"
-	return "Frenzy"
 
 
 func _open(k: String, sym: String) -> void:
@@ -1691,7 +1678,6 @@ func _dk_refresh_coins() -> void:
 	var today := _today(Game.coins, true)
 	var sph := Game.staking_per_hour()
 	var mph := Game.mining_value_per_hour()
-	_mood_value = Game.market_mood()
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)

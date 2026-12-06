@@ -20,6 +20,7 @@ var blocks_l: Label
 var autosell: Switch
 var autosell_sub: Label
 var why_l: Label
+var halve_l: Label        # 1.7 step 3: the Bitcoin halving countdown
 var parts_b: Button
 var _coin_sym := ""
 static var blocks := 0    # blocks shown this session (a picture: nothing is paid per block)
@@ -87,6 +88,9 @@ func build_app() -> void:
 	blocks_l = UI.label("", Kit.fs_caption(), UI.sub())
 	blocks_l.name = "Blocks"
 	content.add_child(blocks_l)
+	halve_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	halve_l.name = "Halving"
+	content.add_child(halve_l)
 	# Auto-sell.
 	var ar := HBoxContainer.new()
 	ar.add_theme_constant_override("separation", 12)
@@ -171,6 +175,7 @@ func refresh_app() -> void:
 	(figs["heat"] as Label).add_theme_color_override("font_color", UI.WARN if Game.pc_hot() else UI.TEXT)
 	blocks_l.text = "Blocks found this session: %s" % Game.group(blocks)
 	blocks_l.visible = Game.mining_on()
+	halve_l.text = halving_text()
 	var sh := int(round(Data.SELL_SPREAD * 100.0))
 	autosell_sub.text = ("Coins go straight to cash, less a %d%% fee" % sh) if Game.mine_autosell else "Coins go to Coin Wallet"
 	if autosell.button_pressed != Game.mine_autosell:
@@ -181,6 +186,12 @@ func refresh_app() -> void:
 	room.heat = Game.pc_heat()
 	room.on = Game.mining_on()
 	room.queue_redraw()
+
+
+static func halving_text() -> String:
+	## "Bitcoin halving in 9d 4h · Bitcoin mining pays ×1.12 now": counted on
+	## play and paid time away, so the clock can't bring it closer.
+	return "Bitcoin halving in %s · Bitcoin mining pays ×%s now" % [UI.dur(Game.halving_left_s()), str(snappedf(Game.btc_mine_mult(), 0.01))]
 
 
 static func why_text() -> String:
@@ -225,7 +236,8 @@ static func pick_coin() -> void:
 		var sym := String(c[0])
 		var r := Row.new("", "", false)
 		r.set_lead(AssetTile.new(sym, 36.0))
-		r.set_texts(String(c[1]), sym)
+		var mm := Game.coin_mine_mult(sym)   # 1.7: mining news and the Bitcoin halving
+		r.set_texts(String(c[1]), sym if absf(mm - 1.0) < 0.005 else "%s · mining ×%s" % [sym, str(snappedf(mm, 0.01))])
 		r.set_bold(sym == cur)
 		if sym == cur:
 			var tick := Mark.new(20.0, UI.TEXT)   # the same bare tick as every drop-down list
@@ -244,7 +256,7 @@ static func pick_coin() -> void:
 				Kit.toast("Now mining " + String(c[1]), true)
 				Game.flush_changes())
 		list.add_child(r)
-	Kit.sheet("Mine which coin?", "Same pay, unless news boosts one.", [{"text": "Close", "style": "plain"}], true, list)
+	Kit.sheet("Mine which coin?", "Same pay, unless news or the Bitcoin halving changes one.", [{"text": "Close", "style": "plain"}], true, list)
 
 
 ## The mining room: shelves of graphics cards, drawn in code (tokens only, no

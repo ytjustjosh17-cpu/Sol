@@ -334,21 +334,28 @@ func _build_chart() -> void:
 		Game.ui["range"] = i
 		_c_chart.set_range(RANGES[i])
 		refresh())
-	head.add_child(_c_range)
 	_c_chart = PriceChart.new("", RANGES[_c_range.index], true)
 	_c_chart.show_range = true
 	_c_chart.set_candles(bool(Game.ui.get("chart_candles", false)))
+	# 1.7: the four ranges and the line or candles switch on a line of their
+	# own above the chart (four ranges beside the price were too wide at 1366).
+	var rr := Plain.desk_row(8)
+	_chart_p.body.add_child(rr)
+	rr.add_child(_c_range)
+	var rgap := Control.new()
+	rgap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rr.add_child(rgap)
 	# 1.7: line or candles, beside the ranges (remembered for every chart).
 	var kb := DeskUI.button("Line" if _c_chart.candles else "Candles", "plain", "Show the price as candles or a line")
 	kb.name = "CandleSwitch"
 	kb.custom_minimum_size.y = 28
-	kb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	kb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	kb.pressed.connect(func():
 		var on := not _c_chart.candles
 		Game.ui["chart_candles"] = on
 		_c_chart.set_candles(on)
 		kb.text = "Line" if on else "Candles")
-	head.add_child(kb)
+	rr.add_child(kb)
 	_c_chart.custom_minimum_size = Vector2(0, 200)
 	_c_chart.scrub.connect(_on_chart_scrub)
 	_chart_p.body.add_child(_c_chart)
@@ -656,12 +663,11 @@ func _refresh_share_sum(v: float, cost: float, today: float) -> void:
 func _refresh_coin_sum(v: float, cost: float, today: float) -> void:
 	var sph := Game.staking_per_hour()
 	var mph := Game.mining_value_per_hour()
-	_mood_value = Game.market_mood()
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
 	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s, mining %s" % [UI.per_h(sph), UI.per_h(mph)])
-	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
+	_dk_stat(4, "Mood", mood_line(), Game.mood_blurb(), mood_color(Game.coin_mood()))   # 1.7: the crypto mood
 	_dk_hint.text = "Prices swing. Lock coins to earn."
 	_dk_hint.visible = Game.coins.is_empty()
 

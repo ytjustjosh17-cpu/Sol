@@ -699,17 +699,24 @@ func _build_desk() -> void:
 		Game.ui["range"] = i
 		_chart.set_range(RANGES[i])
 		refresh())
-	head.add_child(_seg)
 	var kbd := DeskUI.button("Candles", "plain", "Show the price as candles or a line")
 	kbd.name = "CandleSwitch"
 	kbd.custom_minimum_size.y = 28
 	kbd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	kbd.pressed.connect(_toggle_candles)
-	head.add_child(kbd)
 	_kind_btn = kbd
 	var info := info_line(kind, sym)
 	_dk_info = UI.label(info, Kit.fs_caption(), Plain.sub_col())
 	q.body.add_child(_dk_info)
+	# 1.7: the four ranges and the line or candles switch on a line of their
+	# own (four ranges beside the price were too wide for the inspector).
+	var rr := Plain.desk_row(8)
+	q.body.add_child(rr)
+	rr.add_child(_seg)
+	var rgap := Control.new()
+	rgap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rr.add_child(rgap)
+	rr.add_child(kbd)
 	_chart = PriceChart.new(sym, RANGES[r], true)
 	_chart.show_range = true
 	_chart.set_candles(bool(Game.ui.get("chart_candles", false)))
@@ -726,7 +733,12 @@ func _build_desk() -> void:
 	_dk_lo = _dk_fig(hl, "Low", "The lowest price in this range")
 	_avg = _dk_fig(hl, "Your average", "What you paid for each one, on average (the dashed line)")
 	if kind == "coin":
-		_dk_ath = _dk_fig(hl, "All-time high", "The highest price this coin has reached, and how far under it it is now")
+		# 1.7: the all-time high, one quiet line (a fourth figure made the column too wide).
+		_dk_ath = UI.label("", Kit.fs_caption(), Plain.sub_col())
+		_dk_ath.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_dk_ath.tooltip_text = "The highest price this coin has reached, and how far under it it is now"
+		_dk_ath.mouse_filter = Control.MOUSE_FILTER_PASS
+		q.body.add_child(_dk_ath)
 	# The order ticket: what you have, what it pays, and the trades.
 	var t := DeskPanel.new("Trade")
 	body.add_child(t)
@@ -769,7 +781,7 @@ func _build_desk() -> void:
 		_dk_alert.name = "AlertButton"
 		_dk_alert.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_dk_alert.pressed.connect(_on_alert)
-		ch.add_child(_dk_alert)
+		t.body.add_child(_dk_alert)   # its own line: three buttons in a row are too wide for the inspector
 	_why = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.body.add_child(_why)
@@ -849,7 +861,7 @@ func _refresh_desk() -> void:
 		_dk_hi.text = price_text(float(vals.max()))
 		_dk_lo.text = price_text(float(vals.min()))
 	if _dk_ath != null:
-		_dk_ath.text = "%s · %s under" % [price_text(Game.ath(sym)), pct_text(Game.ath_under_pct(sym))] if Game.ath_under_pct(sym) >= 0.05 else "%s · at it now" % price_text(Game.ath(sym))
+		_dk_ath.text = ath_text(sym)
 		var al := Game.alerts_for(sym)
 		_dk_alert.text = "Price alert" if al.is_empty() else "Alerts (%d)" % al.size()
 		_dk_alert.tooltip_text = "A quiet line in the news when the price crosses yours" + ("" if al.is_empty() else ": " + alerts_text(sym))

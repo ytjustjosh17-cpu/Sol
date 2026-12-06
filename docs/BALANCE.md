@@ -144,6 +144,29 @@ Other milestones, seeds 1 / 2 / 3, no videos, one a visit, keen: 25% 6.9 / 6.5 /
 - Tried on the way: 0.1 hours a video paid nothing worth the effort (90% the same or later); 0.5 with no rate limit made 90% 0.4 days sooner but late in the run videos reached 30 to 80% of income (a viral hit at full pay); hence the damped viral pay and the rate limit. With the apps at 2 to 3 hours of income, one video a visit reached 90% a quarter of a day later than no videos.
 - Not measured: rebirth runs with videos (later runs start with a fifth of the subscribers and half the skill, so they get paid sooner).
 
+## 1.7 step 3: better crypto prices (robot before and after)
+
+What changed in the market (`Data.MOODS`, `COIN_BETA`, `MEME_*`, `HALVING_*`, `ALERT_*`, `NEWS_SIZE`; the "better crypto prices" section of `game_state.gd`):
+
+- **Moods** (one for all coins): Calm (x0.65 swing, about 36 h), Bull run (x0.8, about 24 h), Crash (x1.0, about 12 h), Frenzy (x1.4, about 8 h); time shares measured over 360 days: Calm 54%, Bull run 28%, Crash 12%, Frenzy 6%. Bull run tilts prices up and Crash down (`lift` 0.3 and -0.35 in log for a middling coin over an average mood, scaled by each coin's risk and how much it follows Bitcoin), and a mood ends at random with the tilt given back at once, so the tilt and the end cancel on average from any moment. The banner is no tip.
+- **Hidden trends gone:** each coin's own boom-and-bust trend (1.1) made a 10% move likely to go on (an alert bot gained 3 to 5% in 6 hours on the old market, `market_test`). Moods are the booms and busts now, in the open. Without trends and with moods the typical day's move is the same as before (measured over 360 days, every coin: 1.00 x `coin_day_swing`, the old market 1.03), so `COIN_SWING_X` and the risk words stay.
+- **Bitcoin leads** in the same minute only: a coin's move is part Bitcoin's (`COIN_BETA` 0.7 to 0.9 for most, 0.3 to 0.45 for meme coins). Hourly moves now go with Bitcoin's at 0.4 to 0.55 (meme coins about 0.2), was about 0. Meme coins also jump on their own (about once in 3.5 days, 12 to 35% either way).
+- **Halving:** every 14 days of paid time Bitcoin mining pays half (x0.7), climbing back to x1.4 by the next. Mining only; the price never moves. On average about what other coins pay; a player who switches coins around it gains a little, like mining news (and mining stays capped).
+- **Alerts, all-time highs, size tags, a month chart:** no money.
+
+**Null check:** with `SIM_MKT_PLAIN=1` the new code plays seeds 1, 2 and 3 byte for byte as before (every line of the robot's log the same).
+
+**Fair (`market_test`, 20 days of minutes and 400 days of 15-minute steps on three seeds each):** holding coins only in one mood against holding always, gross: Calm -0.2%, Bull run -0.6%, Crash +2.5% (116 days, luck about 3% a day), Frenzy +0.4% a day; with the real Buy and Sell the Bull run follower made +3.2% a day held against +3.2% for holding always. Following alerts (buy on "over", sell on "under"): +1.1%, +1.4%, +2.7% after 6, 24, 72 h (old market with trends: about +3% at 6 h). Other coins after a 1% Bitcoin move in 15 minutes: +0.09% and -0.03% its way 15 and 60 minutes on. With the end move switched off (tilt never given back) the Bull run bot makes +20% a day and the test fails, so it can see a real edge.
+
+| Robot, 90% day (seed) | 1 | 2 | 3 | 4 | 5 | 6 | Mean |
+|---|---|---|---|---|---|---|---|
+| Before (1.7 step 2, no videos) | 20.8 | 20.5 | 20.5 | 20.5 | 20.8 | 20.9 | 20.67 |
+| After | 21.3 | 21.5 | 20.8 | 20.5 | 20.5 | 20.9 | 20.92 |
+
+Other milestones, seeds 1 / 2 / 3, before then after: 25% 6.9 / 6.5 / 6.9 to 6.9 / 6.5 / 7.5; 50% 11.8 / 11.9 / 11.3, the same; 75% 16.9 / 17.8 / 17.3 to 17.5 / 18.5 / 17.5; all companies 18.5 / 18.8 / 18.8 to 19.3 / 19.9 / 19.3; £10B 12.94 / 12.94 / 12.52 to 13.34 / 12.94 / 12.94. Greedy miner (`SIM_GREEDY=1`), seeds 1 / 2: 20.9 / 21.9 before, 21.3 / 22.5 after.
+
+- A quarter of a day later on the mean, within seed noise (about half a day); never sooner on any milestone's mean. Nothing got easier. The later 75% and all-companies days come from the robot's coins (locks, mined coins kept for the Coin Exchange merger) riding moods: the same random luck, a little more swing at a time.
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.
