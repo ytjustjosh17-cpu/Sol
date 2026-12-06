@@ -299,15 +299,8 @@ func _videos_batch(g) -> void:
 		for v in g.videos.duplicate():
 			if String(v["state"]) == "edited":
 				var id := int(v["id"])
-				var bt := 0
-				for i in 3:
-					if g.title_fit(id, i) > g.title_fit(id, bt):
-						bt = i
-				var bh := 0
-				for i in 3:
-					if g.thumb_fit(String(v["topic"]), i) > g.thumb_fit(String(v["topic"]), bh):
-						bh = i
-				g.upload_video(id, bt, bh)
+				var bp: Array = g.best_pick(id)   # 1.8: the best title and thumbnail pair
+				g.upload_video(id, int(bp[0]), int(bp[1]))
 		g.advance(maxf(1.0, 86400.0 - (float(g.channel["t"]) - t0)))   # 24 h of paid time a round
 		g.channel["subs"] = 1.0e6   # flat, like the income
 		shares.append((g.video_earned() - p0) / (24.0 * ri))

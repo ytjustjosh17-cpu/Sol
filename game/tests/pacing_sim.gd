@@ -639,6 +639,11 @@ func _run() -> void:
 	# SIM_MKT_PLAIN=1: the market as before 1.7 step 3 (no moods, Bitcoin
 	# lead, meme jumps or halving): the null check (BALANCE.md).
 	g.market_plain = OS.get_environment("SIM_MKT_PLAIN") == "1"
+	# 1.8: the keen creator reads the crypto mood (Crypto trends), which reads
+	# the market's made-up back history; built from the real clock it made
+	# two runs of one seed differ. Built on the robot's clock it repeats.
+	if videos_on:
+		g.sim_time = 1.7e9
 	g.reset_game(true)
 	if _habit("reinvest"):
 		g.div_reinvest = true   # the Invest page's Reinvest dividends switch (a setting: it stays through rebirths)
@@ -787,6 +792,10 @@ func _run() -> void:
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
 	if videos_on:
+		print("VIRAL %d of %d uploads, mean chance %.2f%%" % [int(vid_log["vir"]), int(vid_log["up"]), 100.0 * float(vid_log["ch"]) / maxf(1.0, float(vid_log["up"]))])
+		print("STUDIO deals claimed %d, promotions %d (spent %s, %d hits), editors hired %d (wages %s, now %s), goals claimed %d, best streak %d" % [int(vid_log["claimed"]), int(vid_log["promo"]),
+			g.money_short(float(vid_log["promo_spent"])), int(g.channel.get("promo_hits", 0)), int(vid_log["hired"]), g.money_short(float(g.counters.get("editor_paid", 0.0))),
+			String(Data.VID_EDITORS[g.editor_tier()]["name"]) if g.editor_tier() >= 0 else "none", int(vid_log["goals"]), int(g.channel.get("st_best", 0))])
 		print("Videos: %d recorded (%d quick), %d edited, %d uploaded, %d sponsors taken; %s subscribers, %s views, skill %d; paid %s (views %s, sponsors %s, merch %s) = %.1f%% of all earned; webcam %d, storage %d, memory %d" % [
 			int(g.channel["recorded"]), int(vid_log["quick"]), int(g.channel["edited"]), int(g.channel["uploaded"]), int(vid_log["sp"]),
 			g.money_short(float(g.channel["subs"])).trim_prefix("£"), g.money_short(float(g.channel["views"])).trim_prefix("£"), g.skill_level(),
@@ -861,7 +870,7 @@ func _check_habits() -> int:
 	# the one shortcut: the robot hands in 85 where the page hands in the
 	# MiniGame's finished(score).
 	var gs := FileAccess.get_file_as_string("res://scripts/game_state.gd")
-	for m in ["record_video(", "quick_record(", "edit_video(", "upload_video(", "accept_sponsor(", "buy_part(pk)"]:
+	for m in ["record_video(", "quick_record(", "edit_video(", "upload_video(", "accept_sponsor(", "buy_part(pk)", "claim_deal(", "promote(", "hire_editor(", "claim_channel_goal("]:
 		var okv: bool = sim.contains("g." + m) and (m.begins_with("buy_part") or gs.contains("func " + m))
 		print("%s  habit videos: the robot calls Game.%s as the windows will" % ["PASS" if okv else "FAIL", m])
 		fails += 0 if okv else 1
@@ -1184,7 +1193,7 @@ var left_waiting := 0
 var videos_on := OS.get_environment("SIM_VIDEOS") == "1"
 const VID_SCORE := 85
 const VID_ROUND_S := 30.0
-var vid_log := {"quick": 0, "sp": 0}
+var vid_log := {"quick": 0, "sp": 0, "up": 0, "ch": 0.0, "vir": 0, "claimed": 0, "promo": 0, "promo_spent": 0.0, "hired": 0, "goals": 0}
 
 
 func _vid_topic() -> String:
@@ -1208,9 +1217,14 @@ func _vid_record() -> float:
 	if g.monetised():
 		_mark("vid1k", "1,000 subscribers (video pay)")
 	_vid_work()   # uploads first: an upload frees its storage
+	# 1.8: brand deals: claim what is ready (Mail's Claim), take every offer.
+	for sp in g.deals_ready():
+		if g.claim_deal(int(sp["id"])) > 0.0:
+			vid_log["claimed"] += 1
 	for sp in g.sponsors():
-		if not bool(sp["accepted"]) and g.accept_sponsor(int(sp["id"])):
+		if String(sp["state"]) == "offer" and g.accept_sponsor(int(sp["id"])):
 			vid_log["sp"] += 1
+	_vid_studio()
 	var used := 0.0
 	if g.record_block_reason() == "" and g.record_video(_vid_topic(), 3, VID_SCORE):
 		used = 3.0 * VID_ROUND_S
@@ -1229,19 +1243,62 @@ func _vid_work() -> void:
 		var id := int(v["id"])
 		if g.upload_block_reason(id) != "":
 			continue
+		# 1.8: the best title and thumbnail pair, read from the upload
+		# screen's own preview (its views), as a careful player tries them.
 		var bt := 0
 		var bh := 0
-		for i in 3:
-			if g.title_fit(id, i) > g.title_fit(id, bt):
-				bt = i
-			if g.thumb_fit(String(v["topic"]), i) > g.thumb_fit(String(v["topic"]), bh):
-				bh = i
-		g.upload_video(id, bt, bh)
+		var hi := -1.0
+		for ti in 3:
+			for hs in 3:
+				var vw := float(g.upload_preview(id, ti, hs)["views"])
+				if vw > hi + 1e-6:
+					hi = vw
+					bt = ti
+					bh = hs
+		if g.upload_video(id, bt, bh):
+			var nv: Dictionary = g.video_by_id(id)
+			vid_log["up"] += 1
+			vid_log["ch"] += float(nv["vc"])
+			if bool(nv["viral"]):
+				vid_log["vir"] += 1
+
+
+func _vid_studio() -> void:
+	## 1.8, Studio: claim each done channel goal (its golden sun caught, as
+	## the robot catches every sun); promote the newest video still getting
+	## views when a Medium costs at most 10% of cash (not with
+	## SIM_VID_PROMO=0); hire the best editor whose wage is at most 40% of
+	## what the videos pay an hour (not with SIM_VID_ED=0).
+	if not g.app_installed("studio"):
+		return
+	for gl in g.channel_goals():
+		if bool(gl["done"]) and not bool(gl["claimed"]) and g.claim_channel_goal(String(gl["id"])):
+			vid_log["goals"] += 1
+			g.catch_sun()
+	if OS.get_environment("SIM_VID_PROMO") != "0":
+		for i in range(g.videos.size() - 1, -1, -1):
+			var v: Dictionary = g.videos[i]
+			if String(v["state"]) != "live":
+				continue
+			if g.promo_block_reason(int(v["id"]), 1) == "" and g.promo_price(1) <= g.cash * 0.1:
+				var pr: float = g.promo_price(1)
+				if g.promote(int(v["id"]), 1):
+					vid_log["promo"] += 1
+					vid_log["promo_spent"] += pr
+			break
+	if OS.get_environment("SIM_VID_ED") != "0":
+		for t in range(Data.VID_EDITORS.size() - 1, -1, -1):
+			if t <= g.editor_tier():
+				break
+			if g.hire_block_reason(t) == "" and g.editor_wage_h(t) <= 0.4 * g.video_pay_per_hour():
+				if g.hire_editor(t):
+					vid_log["hired"] += 1
+				break
 
 
 func _vid_buys() -> bool:
 	var any := false
-	for id in ["camera", "editor", "tube", "mail"]:
+	for id in ["camera", "editor", "tube", "studio", "mail"]:
 		if g.app_block_reason(id) == "" and g.app_price(id) <= g.cash / 3.0 and g.buy_app(id):
 			any = true
 	for pk in ["cam", "storage", "ram"]:

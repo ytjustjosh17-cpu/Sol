@@ -19,7 +19,7 @@ const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
 const SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 const SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 32   # 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 33   # 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -3579,7 +3579,10 @@ var channel := channel_default()   # v29: the VidTube channel and the editing sk
 static func channel_default() -> Dictionary:
 	return {"name": "", "subs": 0.0, "views": 0.0, "likes": 0.0, "xp": 0.0, "t": 0.0, "next_id": 1,
 		"recorded": 0, "mg_n": 0, "mg_sum": 0.0, "edited": 0, "uploaded": 0,
-		"sponsors": [], "sp_wait": Data.VID_SPONSOR_EVERY_S, "up_pday": -1, "up_n": 0, "tday": -1, "best": {}, "take": {}}
+		"sponsors": [], "sp_wait": Data.VID_SPONSOR_EVERY_S, "up_pday": -1, "up_n": 0, "tday": -1, "best": {}, "take": {},
+		# v33 (1.8): starter boost, streak, promotions, the editor, goals, the 30-day chart, Mail
+		"boost_n": 0, "st_day": -1, "st_n": 0, "st_best": 0, "pr_pday": -1, "pr_n": 0, "promos": 0, "promo_hits": 0,
+		"ed": -1, "hired": 0, "ed_paid": 0.0, "viral_n": 0, "vd_best": 0.0, "days": [], "goals": [], "mail_del": []}
 
 
 static func _flag(v) -> bool:
@@ -3615,8 +3618,29 @@ static func _chan_clean(v) -> Dictionary:
 		out[k] = _fnum(d, k)
 	out["subs"] = minf(float(out["subs"]), Data.VID_SUBS_MAX)
 	out["sp_wait"] = clampf(_fnum(d, "sp_wait", Data.VID_SPONSOR_EVERY_S), 0.0, Data.VID_SPONSOR_EVERY_S)
-	for k in ["next_id", "recorded", "mg_n", "edited", "uploaded", "up_n"]:
+	for k in ["next_id", "recorded", "mg_n", "edited", "uploaded", "up_n", "boost_n", "st_n", "st_best", "pr_n", "promos", "promo_hits", "hired", "viral_n"]:
 		out[k] = int(_fnum(d, k))
+	out["boost_n"] = mini(int(out["boost_n"]), Data.VID_START_BOOST.size())
+	for k in ["ed_paid", "vd_best"]:
+		out[k] = _fnum(d, k)
+	var paid_now := int(floor(float(out["t"]) / Data.VID_DAY_S))
+	for k in ["st_day", "pr_pday"]:
+		if _num(d.get(k)) and is_finite(float(d[k])):
+			out[k] = mini(int(d[k]), paid_now)
+	if _num(d.get("ed")):
+		out["ed"] = clampi(int(d["ed"]), -1, Data.VID_EDITORS.size() - 1)
+	if typeof(d.get("days")) == TYPE_ARRAY:
+		for e in d["days"]:
+			if typeof(e) == TYPE_ARRAY and e.size() == 3 and _num(e[0]) and _num(e[1]) and _num(e[2]) and is_finite(float(e[1])) and is_finite(float(e[2])):
+				out["days"].append([mini(int(e[0]), paid_now), maxf(0.0, float(e[1])), maxf(0.0, float(e[2]))])
+		out["days"] = (out["days"] as Array).slice(maxi(0, (out["days"] as Array).size() - Data.VID_DAYS_KEEP))
+	for k in ["goals", "mail_del"]:
+		if typeof(d.get(k)) == TYPE_ARRAY:
+			for g in d[k]:
+				if typeof(g) == TYPE_STRING and String(g).length() <= 32 and String(g) not in out[k]:
+					out[k].append(String(g))
+	out["goals"] = (out["goals"] as Array).filter(func(g): return Data.VID_GOALS.any(func(x): return String(x["id"]) == String(g)))
+	out["mail_del"] = (out["mail_del"] as Array).slice(0, 64)
 	out["next_id"] = maxi(1, int(out["next_id"]))
 	out["mg_sum"] = minf(float(out["mg_sum"]), 100.0 * float(out["mg_n"]))   # an average never over 100
 	if _num(d.get("tday")):
@@ -3638,8 +3662,13 @@ static func _chan_clean(v) -> Dictionary:
 				continue
 			if not (_num(sp.get("id")) and _num(sp.get("pay")) and _num(sp.get("ends"))):
 				continue
-			out["sponsors"].append({"id": int(sp["id"]), "topic": String(sp["topic"]), "from": String(sp.get("from", "")) if typeof(sp.get("from")) == TYPE_STRING else "",
-				"pay": _fnum(sp, "pay"), "ends": float(sp["ends"]), "accepted": _flag(sp.get("accepted"))})
+			var acc := _flag(sp.get("accepted"))
+			var st := String(sp.get("state", "")) if typeof(sp.get("state")) == TYPE_STRING else ""
+			if st not in DEAL_STATES:
+				st = "deal" if acc else "offer"   # an offer saved before 1.8
+			out["sponsors"].append({"id": int(sp["id"]), "topic": String(sp["topic"]), "from": String(sp.get("from", "")).substr(0, 40) if typeof(sp.get("from")) == TYPE_STRING else "",
+				"pay": _fnum(sp, "pay"), "ends": float(sp["ends"]) if is_finite(float(sp["ends"])) else 0.0, "accepted": st != "offer", "state": st,
+				"len": clampi(int(_fnum(sp, "len", 1.0)), 1, 3), "q": clampi(int(_fnum(sp, "q")), 0, 100), "got": _fnum(sp, "got"), "vid": int(_fnum(sp, "vid"))})
 	return out
 
 
@@ -3658,7 +3687,14 @@ static func _recs_clean(v) -> Array:
 
 
 const VID_STATES := ["editing", "edited", "uploading", "live", "done"]
-const VID_NUMS := ["work", "left", "age", "views", "likes", "subs", "pot", "rpm", "subs_pot", "likes_pot", "vx", "earned", "mb", "sp_pay", "sp_amt"]
+# 1.8: sb starter boost; vc the viral chance it was uploaded with; pr_* a
+# promotion (pr_t0 its start on the channel clock, pr_v/pr_s/pr_l/pr_p the
+# extra views, subscribers, likes and pay it brings, pr_f the share in so
+# far, pr_k its size + 1, 0 none; pr_luck), pv its views so far; pr_n
+# promotions it has had (seeds the next); ed 1 when an editor made it.
+const VID_NUMS := ["work", "left", "age", "views", "likes", "subs", "pot", "rpm", "subs_pot", "likes_pot", "vx", "earned", "mb", "sp_pay", "sp_amt",
+	"sb", "vc", "pr_t0", "pr_v", "pr_s", "pr_l", "pr_p", "pr_f", "pr_k", "pr_luck", "pv", "pr_n", "ed", "t_up"]
+const DEAL_STATES := ["offer", "deal", "up", "ready", "done", "gone"]   # up: its video is uploading
 
 
 static func _vids_clean(v) -> Array:
@@ -3678,8 +3714,12 @@ static func _vids_clean(v) -> Array:
 			"title": String(r.get("title", "")) if typeof(r.get("title")) == TYPE_STRING else "",
 			"trend": _flag(r.get("trend")), "viral": _flag(r.get("viral")), "sponsor": int(_fnum(r, "sponsor"))}
 		for k in VID_NUMS:
-			o[k] = _fnum(r, k, 1.0 if k == "vx" else 0.0)
+			o[k] = _fnum(r, k, 1.0 if k in ["vx", "sb"] else 0.0)
 		o["views"] = minf(float(o["views"]), float(o["pot"]))
+		o["sb"] = clampf(float(o["sb"]), 1.0, float(Data.VID_START_BOOST[0]))
+		o["pr_f"] = clampf(float(o["pr_f"]), 0.0, 1.0)
+		o["pr_k"] = clampi(int(o["pr_k"]), 0, Data.VID_PROMO.size())
+		o["vc"] = clampf(float(o["vc"]), 0.0, Data.VID_VIRAL_MAX)
 		out.append(o)
 	return out
 
@@ -4006,14 +4046,22 @@ func edit_video(rec_id: int) -> bool:
 	if edit_block_reason(rec_id) != "":
 		return false
 	var r := recording_by_id(rec_id)
-	recordings.erase(r)
-	var base := edit_base_s(int(r["len"]))
-	videos.append({"id": int(r["id"]), "topic": String(r["topic"]), "len": int(r["len"]), "rec_q": int(r["q"]), "q": final_quality(int(r["q"])),
-		"state": "editing", "work": base, "left": base, "title_i": 0, "thumb_i": 0, "title": "", "trend": false, "viral": false, "sponsor": 0,
-		"age": 0.0, "views": 0.0, "likes": 0.0, "subs": 0.0, "pot": 0.0, "rpm": 0.0, "subs_pot": 0.0, "likes_pot": 0.0, "vx": 1.0, "earned": 0.0, "mb": 0.0, "sp_pay": 0.0})
-	GameLog.info("video", "Editing video %d (%s)" % [int(r["id"]), clock(base / edit_speed())])
+	_start_edit(r, final_quality(int(r["q"])), false)
 	_vid_done()
 	return true
+
+
+func _start_edit(r: Dictionary, q: int, by_editor: bool) -> void:
+	recordings.erase(r)
+	var base := edit_base_s(int(r["len"]))
+	var v := {"id": int(r["id"]), "topic": String(r["topic"]), "len": int(r["len"]), "rec_q": int(r["q"]), "q": q,
+		"state": "editing", "work": base, "left": base, "title_i": 0, "thumb_i": 0, "title": "", "trend": false, "viral": false, "sponsor": 0}
+	for k in VID_NUMS:
+		if not v.has(k):
+			v[k] = 1.0 if k in ["vx", "sb"] else 0.0
+	v["ed"] = 1.0 if by_editor else 0.0
+	videos.append(v)
+	GameLog.info("video", "Editing video %d (%s)%s" % [int(r["id"]), clock(base / edit_speed()), " by your editor" if by_editor else ""])
 
 
 func video_by_id(id: int) -> Dictionary:
@@ -4037,12 +4085,14 @@ func edit_left_s(id: int) -> float:
 	var v := video_by_id(id)
 	if v.is_empty() or String(v["state"]) != "editing":
 		return 0.0
-	return float(v["left"]) / edit_speed()
+	return float(v["left"]) / (edit_speed() * (editor_speed() if float(v.get("ed", 0.0)) > 0.0 else 1.0))
 
 
 func _edit_done(v: Dictionary) -> void:
 	v["state"] = "edited"
 	v["left"] = 0.0
+	if float(v.get("ed", 0.0)) > 0.0:
+		return   # an editor's edit: no skill for you, and not one of your edits (medals, goals)
 	var before := skill_level()
 	channel["xp"] = float(channel.get("xp", 0.0)) + Data.VID_XP_ROUND * float(v["len"])
 	channel["edited"] = int(channel.get("edited", 0)) + 1
@@ -4078,23 +4128,86 @@ func title_options(id: int) -> Array:
 	return out
 
 
+func _vid_perm(id: int, what: String) -> Array:
+	## A seeded order of 0, 1, 2 for this video (its id, topic and length),
+	## so no option slot is always best (owner, 1.8).
+	var v := video_by_id(id)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s:%d:%d:%s:%d" % [what, house_seed, id, String(v.get("topic", "")), int(v.get("len", 1))])
+	var idx := [0, 1, 2]
+	for i in range(2, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t = idx[i]
+		idx[i] = idx[j]
+		idx[j] = t
+	return idx
+
+
+func thumb_order(id: int) -> Array:
+	## The thumbnail styles (Data.VID_THUMBS indexes) in the order this
+	## video shows them.
+	return _vid_perm(id, "torder")
+
+
+func _catchy(id: int) -> int:
+	## The title choice that pulls more on a day its topic trends: the
+	## catchiest of the three (Data.VID_TITLES' number), -1 if none is.
+	var v := video_by_id(id)
+	if v.is_empty():
+		return -1
+	var list: Array = Data.VID_TITLES[String(v["topic"])]
+	var best := -1
+	var hi := 1.05
+	var picks := _title_picks(id)
+	for i in 3:
+		var f := float(list[picks[i]][1])
+		if f > hi:
+			hi = f
+			best = i
+	return best
+
+
 func title_fit(id: int, i: int) -> float:
-	## How well title choice i pulls views (and pay): over 1 is good. On a
-	## trending day the topic's catchiest titles pull VID_TREND_TITLE more.
+	## How well title choice i pulls views (and pay) for this video: one of
+	## Data.VID_TITLE_FITS in a seeded order. On a day the topic trends, the
+	## catchiest title pulls VID_TREND_TITLE more.
 	var v := video_by_id(id)
 	if v.is_empty() or i < 0 or i > 2:
 		return 1.0
-	var t: Array = Data.VID_TITLES[String(v["topic"])][_title_picks(id)[i]]
-	var f := float(t[1])
-	if f >= 1.1 and is_trending(String(v["topic"])):
+	var f := float(Data.VID_TITLE_FITS[_vid_perm(id, "tfit")[i]])
+	if i == _catchy(id) and is_trending(String(v["topic"])):
 		f *= Data.VID_TREND_TITLE
 	return f
 
 
-static func thumb_fit(topic: String, i: int) -> float:
-	## How well thumbnail style i (Data.VID_THUMBS) suits the topic.
-	var row: Array = Data.VID_THUMB_FIT.get(topic, [1.0, 1.0, 1.0])
-	return float(row[clampi(i, 0, 2)])
+func thumb_fit(id: int, style: int) -> float:
+	## How well thumbnail style `style` (Data.VID_THUMBS) suits this video.
+	if video_by_id(id).is_empty() or style < 0 or style > 2:
+		return 1.0
+	return float(Data.VID_THUMB_FITS[_vid_perm(id, "hfit")[style]])
+
+
+func combo_fit(id: int, title_i: int, style: int) -> float:
+	## One seeded title and thumbnail pair suits each other: VID_COMBO_X.
+	var c := _vid_perm(id, "combo")
+	return Data.VID_COMBO_X if title_i == int(c[0]) and style == int(c[1]) else 1.0
+
+
+func pick_fit(id: int, title_i: int, style: int) -> float:
+	return title_fit(id, title_i) * thumb_fit(id, style) * combo_fit(id, title_i, style)
+
+
+func best_pick(id: int) -> Array:
+	## [title_i, style] with the most views (the robot's careful pick).
+	var best := [0, 0]
+	var hi := -1.0
+	for t in 3:
+		for h in 3:
+			var f := pick_fit(id, t, h)
+			if f > hi + 1e-9:
+				hi = f
+				best = [t, h]
+	return best
 
 
 func upload_block_reason(id: int) -> String:
@@ -4188,8 +4301,10 @@ func video_views_pay_h() -> float:
 		var st := String(v["state"])
 		if st == "live" or st == "uploading":
 			var age := maxf(0.0, float(v["age"])) if st == "live" else 0.0
+			# (1.8: the limit keeps the one-day curve, so a fresh upload's quick
+			# first hours don't hold back the next one uploaded with it.)
 			h += float(v["pot"]) * exp(-age / Data.VID_TAU) / Data.VID_TAU * 3600.0 * float(v["rpm"]) / 1000.0
-	return h
+	return h + _promo_pay_h()   # 1.8: a promotion's ad pay counts too
 
 
 func video_sponsor_h() -> float:
@@ -4229,29 +4344,110 @@ static func sponsor_fit(length: int, q: int) -> float:
 
 
 func _sponsor_for(v: Dictionary) -> Dictionary:
-	## The accepted deal this video would carry ({} if none).
+	## The accepted deal this video would carry ({} if none): its topic, at
+	## least its length and quality, the one due soonest.
+	var best := {}
 	for sp in channel.get("sponsors", []):
-		if bool(sp["accepted"]) and String(sp["topic"]) == String(v["topic"]):
-			return sp
-	return {}
+		if String(sp.get("state", "")) == "deal" and deal_fits(sp, v) and (best.is_empty() or float(sp["ends"]) < float(best["ends"])):
+			best = sp
+	return best
 
 
-func _viral_x(id: int, q: int) -> float:
+static func deal_fits(sp: Dictionary, v: Dictionary) -> bool:
+	## Whether a video meets a deal: its topic, at least its length and quality.
+	return String(sp["topic"]) == String(v["topic"]) and int(v["len"]) >= int(sp.get("len", 1)) and int(v["q"]) >= int(sp.get("q", 0))
+
+
+# ---- viral chance (1.8, Part 2b) ----
+
+func streak_days() -> int:
+	## Upload days in a row (days of paid time), counting today or yesterday.
+	var d := int(channel.get("st_day", -1))
+	return int(channel.get("st_n", 0)) if d >= _paid_day() - 1 and d >= 0 else 0
+
+
+func promo_running() -> bool:
+	for v in videos:
+		if _promo_on(v):
+			return true
+	return false
+
+
+func viral_parts(id: int, title_i: int, thumb_i: int) -> Array:
+	## What feeds this upload's viral chance: [{key, text, pts (its share
+	## now), max (its most), hint (how to get it)}], in the order shown.
+	var v := video_by_id(id)
+	if v.is_empty():
+		return []
+	var P: Dictionary = Data.VID_VIRAL_PTS
+	var out: Array = []
+	var q := float(v["q"])
+	var qs := clampf((q - float(Data.VID_VIRAL_Q[0])) / (float(Data.VID_VIRAL_Q[1]) - float(Data.VID_VIRAL_Q[0])), 0.0, 1.0)
+	out.append({"key": "quality", "text": "Take quality %d" % int(q), "pts": float(P["quality"]) * qs, "max": float(P["quality"]), "hint": "A better take and edit"})
+	var topic := String(v["topic"])
+	out.append({"key": "trend", "text": "%s trending today" % topic_name(topic) if is_trending(topic) else "Topic not trending", "pts": float(P["trend"]) if is_trending(topic) else 0.0, "max": float(P["trend"]), "hint": "Record a trending topic"})
+	var tbest := true
+	var hbest := true
+	for i in 3:
+		if title_fit(id, i) > title_fit(id, title_i) + 1e-9:
+			tbest = false
+		if thumb_fit(id, i) > thumb_fit(id, thumb_i) + 1e-9:
+			hbest = false
+	out.append({"key": "title", "text": "Title fits the topic" if tbest else "Title could fit better", "pts": float(P["title"]) if tbest else 0.0, "max": float(P["title"]), "hint": "Try another title"})
+	out.append({"key": "thumb", "text": "Thumbnail fits" if hbest else "Thumbnail could fit better", "pts": float(P["thumb"]) if hbest else 0.0, "max": float(P["thumb"]), "hint": "Try another thumbnail"})
+	var want := int(Data.VID_TOPIC_LEN.get(topic, 2))
+	var len_ok := int(v["len"]) == want
+	out.append({"key": "length", "text": "%s suits %s" % [String(Data.VID_LENGTHS[want - 1]["name"]), topic_name(topic)] if len_ok else "%s suits %s best" % [String(Data.VID_LENGTHS[want - 1]["name"]), topic_name(topic)],
+		"pts": float(P["length"]) if len_ok else 0.0, "max": float(P["length"]), "hint": "Record it %s" % String(Data.VID_LENGTHS[want - 1]["name"]).to_lower()})
+	# The streak this upload would make (today's upload counts).
+	var st := streak_days()
+	if int(channel.get("st_day", -1)) != _paid_day():
+		st += 1
+	var sts := clampf(float(st - 1) / float(Data.VID_VIRAL_STREAK - 1), 0.0, 1.0) if Data.VID_VIRAL_STREAK > 1 else 1.0
+	out.append({"key": "streak", "text": "Posting streak: %d day%s" % [st, "" if st == 1 else "s"], "pts": float(P["streak"]) * sts, "max": float(P["streak"]), "hint": "Upload every day"})
+	var pr := promo_running()
+	out.append({"key": "promo", "text": "A promotion is running" if pr else "No promotion running", "pts": float(P["promo"]) if pr else 0.0, "max": float(P["promo"]), "hint": "Promote a video in Studio"})
+	var subs := float(channel.get("subs", 0.0))
+	var sm := 1.0 if subs < float(Data.VID_VIRAL_SMALL[0]) else (0.5 if subs < float(Data.VID_VIRAL_SMALL[1]) else 0.0)
+	out.append({"key": "small", "text": "Small channel lift" if sm > 0.0 else "Big channel: no lift", "pts": float(P["small"]) * sm, "max": float(P["small"]), "hint": "New channels get a small lift"})
+	return out
+
+
+func viral_chance(id: int, title_i: int, thumb_i: int) -> float:
+	## The chance this upload goes viral (0..VID_VIRAL_MAX): what the upload
+	## screen shows and what the roll uses.
+	if video_by_id(id).is_empty():
+		return 0.0
+	var c := Data.VID_VIRAL_BASE
+	for p in viral_parts(id, title_i, thumb_i):
+		c += float(p["pts"])
+	return clampf(c, 0.0, Data.VID_VIRAL_MAX)
+
+
+func _viral_x(id: int, chance: float) -> float:
 	## The viral roll, seeded by the game and the video's id: a restored backup
 	## or a second upload of the same video gets the same answer.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("viral:%d:%d" % [int(started_at), id])
-	var hit := rng.randf() < Data.VID_VIRAL_P * float(q) / 100.0
+	var hit := rng.randf() < chance
 	var x := lerpf(float(Data.VID_VIRAL_X[0]), float(Data.VID_VIRAL_X[1]), rng.randf())
 	return x if hit else 1.0
 
 
+func starter_boost() -> float:
+	## The starter boost the next upload gets (1 = none): once per save.
+	var n := int(channel.get("boost_n", 0))
+	return float(Data.VID_START_BOOST[n]) if n < Data.VID_START_BOOST.size() else 1.0
+
+
 func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	## What an upload with these choices would get, as upload_video fixes it:
-	## {views (expected, without a viral hit), rpm (pay per 1,000 views, paid
-	## while the channel has VID_PAY_SUBS_MIN subscribers), paid (it has them
-	## now), pay (views x rpm / 1,000 when paid, else 0), trend, soft (both
-	## soft limits together, 1 = full: upload_soft and video_rate_soft)}.
+	## {views (expected, without a viral hit, with the starter boost), rpm
+	## (pay per 1,000 views, paid while the channel has VID_PAY_SUBS_MIN
+	## subscribers), paid (it has them now), pay (in all when paid, else 0),
+	## trend, soft (both soft limits together, 1 = full: upload_soft and
+	## video_rate_soft), sponsor (a deal's pay), viral (the chance), boost
+	## (the starter boost, 1 = none), fit (title x thumbnail x pair)}.
 	var v := video_by_id(id)
 	if v.is_empty():
 		return {}
@@ -4259,20 +4455,24 @@ func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	var qf := float(v["q"]) / 100.0
 	var subs := float(channel.get("subs", 0.0))
 	var trend := is_trending(String(v["topic"]))
-	var fit := title_fit(id, title_i) * thumb_fit(String(v["topic"]), thumb_i) * (Data.VID_TREND_X if trend else 1.0)
+	var pf := pick_fit(id, title_i, thumb_i)
+	var fit := pf * (Data.VID_TREND_X if trend else 1.0)
 	var soft := upload_soft()
+	var boost := starter_boost()
 	var views := (Data.VID_BASE_VIEWS + subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT)) * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft
 	var all := safe_money(Data.VID_PAY_H * reward_income() * float(lv["pay"]) * qf * qf * fit * subs_factor() * soft * video_rate_soft())
-	var rpm := all / maxf(1.0, views) * 1000.0
-	# An accepted deal of its topic: its offer x how good the video is x both soft limits.
+	var rpm := all / maxf(1.0, views * boost) * 1000.0   # the boost adds views, not pay
+	# An accepted deal it meets: its offer x how good the video is x both soft limits.
 	var sp := _sponsor_for(v)
 	var sp_pay := 0.0 if sp.is_empty() else safe_money(float(sp["pay"]) * sponsor_fit(int(v["len"]), int(v["q"])) * soft * video_rate_soft())
-	return {"views": views, "pay": all if monetised() else 0.0, "rpm": rpm, "paid": monetised(), "trend": trend, "soft": soft * video_rate_soft(), "sponsor": sp_pay}
+	return {"views": views * boost, "pay": all if monetised() else 0.0, "rpm": rpm, "paid": monetised(), "trend": trend, "soft": soft * video_rate_soft(),
+		"sponsor": sp_pay, "viral": viral_chance(id, title_i, thumb_i), "boost": boost, "fit": pf}
 
 
 func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 	## Starts the upload (internet speed, one at a time). Views, pay per 1,000
 	## views and the viral roll are fixed now (upload_preview shows them).
+	## thumb_i is the style (Data.VID_THUMBS), whatever order it was shown in.
 	if upload_block_reason(id) != "" or title_i < 0 or title_i > 2 or thumb_i < 0 or thumb_i > 2:
 		return false
 	var v := video_by_id(id)
@@ -4282,8 +4482,17 @@ func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 		channel["up_pday"] = pd
 		channel["up_n"] = 0
 	channel["up_n"] = int(channel.get("up_n", 0)) + 1
+	# The posting streak (days of paid time in a row with an upload).
+	var sd := int(channel.get("st_day", -1))
+	if sd != pd:
+		channel["st_n"] = int(channel.get("st_n", 0)) + 1 if sd == pd - 1 and sd >= 0 else 1
+		channel["st_day"] = pd
+		channel["st_best"] = maxi(int(channel.get("st_best", 0)), int(channel["st_n"]))
 	var qf := float(v["q"]) / 100.0
-	var vx := _viral_x(id, int(v["q"]))
+	var boost := float(pre["boost"])
+	if boost > 1.0:
+		channel["boost_n"] = int(channel.get("boost_n", 0)) + 1   # counted now: queued uploads each take the next
+	var vx := _viral_x(id, float(pre["viral"]))
 	v["state"] = "uploading"
 	v["title_i"] = title_i
 	v["thumb_i"] = thumb_i
@@ -4292,19 +4501,22 @@ func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 	v["rpm"] = float(pre["rpm"]) * (1.0 + (vx - 1.0) * Data.VID_VIRAL_PAY) / vx   # a viral hit's extra views pay less (Data.VID_VIRAL_PAY)
 	v["vx"] = vx
 	v["viral"] = vx > 1.0
+	v["vc"] = float(pre["viral"])
+	v["sb"] = boost
 	v["pot"] = float(pre["views"]) * vx
 	v["subs_pot"] = float(v["pot"]) * (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf)
 	v["likes_pot"] = float(v["pot"]) * (float(Data.VID_LIKE_RATE[0]) + float(Data.VID_LIKE_RATE[1]) * qf)
 	v["mb"] = upload_mb(int(v["len"]))
 	v["left"] = float(v["mb"])
-	# An accepted sponsor of this topic rides on it (paid when it goes live),
-	# at what the preview said (E1: quality and the soft limits).
+	# An accepted deal it meets rides on it: claimable in Mail once it is
+	# live, at what the preview said (E1: quality and the soft limits).
 	var sp := _sponsor_for(v)
 	if not sp.is_empty():
 		v["sponsor"] = int(sp["id"])
 		v["sp_pay"] = float(pre["sponsor"])
 		v["sp_amt"] = float(pre["sponsor"])
-		channel["sponsors"].erase(sp)
+		sp["state"] = "up"   # on its way up (saved as a deal; see _chan_clean)
+		sp["vid"] = id
 	_last_buy_at = now()
 	GameLog.info("video", "Uploading video %d, %s" % [id, clock(upload_secs(id))])
 	_vid_done()
@@ -4315,26 +4527,48 @@ func _upload_done(v: Dictionary) -> void:
 	v["state"] = "live"
 	v["left"] = 0.0
 	v["age"] = 0.0
+	v["t_up"] = float(channel.get("t", 0.0))
 	channel["uploaded"] = int(channel.get("uploaded", 0)) + 1
 	_task_progress("upload", 1.0)
 	var sp := float(v.get("sp_pay", 0.0))
 	if sp > 0.0:
+		# 1.8 (owner): the deal's pay waits in Mail to be claimed.
 		v["sp_pay"] = 0.0
-		_bump("sponsor_earned", sp)
-		_earn(sp)
-		GameLog.info("video", "Sponsor paid %s" % money(sp))
+		var rec := _sponsor(int(v.get("sponsor", 0)))
+		if rec.is_empty():
+			# An upload started before 1.8 (its offer went when it started).
+			var nid := int(channel.get("next_id", 1))
+			channel["next_id"] = nid + 1
+			rec = {"id": nid, "topic": String(v["topic"]), "from": "A sponsor", "pay": sp, "ends": 0.0, "accepted": true, "state": "ready", "len": 1, "q": 0, "got": 0.0, "vid": int(v["id"])}
+			channel["sponsors"].append(rec)
+			v["sponsor"] = nid
+		rec["state"] = "ready"
+		rec["got"] = sp
+		rec["vid"] = int(v["id"])
+		GameLog.info("video", "Brand deal ready to claim: %s" % money(sp))
 	if bool(v["viral"]):
+		channel["viral_n"] = int(channel.get("viral_n", 0)) + 1
 		GameLog.info("video", "Video %d went viral (x%.1f)" % [int(v["id"]), float(v["vx"])])
 
 
 # ---- views, pay, subscribers ----
 
 static func view_share(age: float) -> float:
-	## The share of a video's views in by this age (paid seconds): a smooth
-	## curve, quick at first, slowing over a few days.
+	## The share of a video's views in by this age (paid seconds): 1.8, two
+	## curves: VID_FAST_SHARE comes within the first hours (VID_TAU_FAST, so
+	## views tick up while you watch), the rest over a few days (VID_TAU).
 	if age >= Data.VID_DONE_TAU * Data.VID_TAU:
 		return 1.0
-	return 1.0 - exp(-maxf(0.0, age) / Data.VID_TAU)
+	var a := maxf(0.0, age)
+	return Data.VID_FAST_SHARE * (1.0 - exp(-a / Data.VID_TAU_FAST)) + (1.0 - Data.VID_FAST_SHARE) * (1.0 - exp(-a / Data.VID_TAU))
+
+
+static func view_rate(age: float) -> float:
+	## The share of its views a video gets a second at this age (view_share's slope).
+	if age >= Data.VID_DONE_TAU * Data.VID_TAU:
+		return 0.0
+	var a := maxf(0.0, age)
+	return Data.VID_FAST_SHARE * exp(-a / Data.VID_TAU_FAST) / Data.VID_TAU_FAST + (1.0 - Data.VID_FAST_SHARE) * exp(-a / Data.VID_TAU) / Data.VID_TAU
 
 
 func video_curve(id: int, points := 24) -> Array:
@@ -4352,11 +4586,11 @@ func video_curve(id: int, points := 24) -> Array:
 func video_pay_per_hour() -> float:
 	## What videos pay an hour now (views pay and merch), for Stats.
 	if not monetised():
-		return merch_per_hour()
-	var h := 0.0
+		return merch_per_hour() + _promo_pay_h()
+	var h := _promo_pay_h()
 	for v in videos:
 		if String(v["state"]) == "live":
-			h += float(v["pot"]) * exp(-maxf(0.0, float(v["age"])) / Data.VID_TAU) / Data.VID_TAU * 3600.0 * float(v["rpm"]) / 1000.0
+			h += float(v["pot"]) * view_rate(float(v["age"])) * 3600.0 * float(v["rpm"]) / 1000.0
 	return merch_per_hour() + h
 
 
@@ -4405,7 +4639,7 @@ func _tick_videos(dt: float) -> void:
 		var spd := edit_speed()
 		for v in videos:
 			if String(v["state"]) == "editing":
-				v["left"] = maxf(0.0, float(v["left"]) - dt * spd)
+				v["left"] = maxf(0.0, float(v["left"]) - dt * spd * (editor_speed() if float(v.get("ed", 0.0)) > 0.0 else 1.0))
 				if float(v["left"]) <= 0.0:
 					_edit_done(v)
 					moved = true
@@ -4425,7 +4659,7 @@ func _tick_videos(dt: float) -> void:
 					v["left"] = float(v["left"]) - budget * rate
 					budget = 0.0
 		var paid_on := monetised()
-		var pay := 0.0
+		var pay := _tick_promos(float(channel["t"]))
 		var best: Dictionary = channel.get("best", {})
 		for v in videos:
 			if String(v["state"]) != "live":
@@ -4446,18 +4680,23 @@ func _tick_videos(dt: float) -> void:
 			channel["views"] = float(channel.get("views", 0.0)) + dv
 			channel["likes"] = float(channel.get("likes", 0.0)) + float(v["likes_pot"]) * frac
 			channel["subs"] = minf(Data.VID_SUBS_MAX, float(channel.get("subs", 0.0)) + float(v["subs_pot"]) * frac)
+			var p := 0.0
 			if paid_on:
-				var p := dv * float(v["rpm"]) / 1000.0
+				p = dv * float(v["rpm"]) / 1000.0
 				v["earned"] = float(v["earned"]) + p
 				pay += p
-			if float(v["views"]) > float(best.get("views", 0.0)):
-				best = {"title": String(v["title"]), "views": float(v["views"]), "topic": String(v["topic"])}
+			_vday_add(dv, p)
+		for v in videos:
+			if String(v["state"]) in ["live", "done"] and video_views(v) > float(best.get("views", 0.0)):
+				best = {"title": String(v["title"]), "views": video_views(v), "topic": String(v["topic"])}
 		channel["best"] = best
 		if pay > 0.0:
 			pay = safe_money(pay)
 			_bump("video_earned", pay)
 			_earn(pay)
 		_trim_videos()
+	if _editor_tick(dt):
+		moved = true
 	var m := merch_per_hour() * dt / 3600.0
 	if m > 0.0:
 		_bump("merch_earned", m)
@@ -4484,19 +4723,46 @@ func _trim_videos() -> void:
 				i += 1
 
 
-# ---- sponsors (Mail) ----
+# ---- brand deals (Mail; 1.8: owner) ----
+# An offer arrives as an email (state "offer"): a made-up sender, a topic,
+# sometimes a length or a quality, the pay (up to: a good Long video earns it
+# all, see sponsor_fit) and a time to answer. Accept: a deal ("deal") with a
+# time to upload a video that meets it; Decline: it goes. A matching upload
+# carries it ("up"); once the video is live the money waits in Mail
+# ("ready") until Claim ("done"). An offer or deal not met in time ends
+# politely ("gone"): nothing lost but the deal. Every email can be deleted;
+# Mail asks first for a deal under way or money still to claim. All on the
+# channel's paid clock.
 
 func sponsors() -> Array:
-	## Offers and accepted deals: [{id, topic, from, pay, ends (channel clock), accepted}].
+	## Every brand deal email: [{id, topic, from, pay, ends (channel clock),
+	## accepted, state, len, q, got (to claim), vid}], oldest first.
 	return channel.get("sponsors", [])
+
+
+func deals_open() -> Array:
+	## Offers and deals under way (what counts towards VID_SPONSOR_MAX).
+	return sponsors().filter(func(sp): return String(sp.get("state", "")) in ["offer", "deal", "up"])
+
+
+func deals_ready() -> Array:
+	return sponsors().filter(func(sp): return String(sp.get("state", "")) == "ready")
+
+
+func deal_money() -> float:
+	## Brand deal money waiting to be claimed.
+	var t := 0.0
+	for sp in deals_ready():
+		t += float(sp.get("got", 0.0))
+	return t
 
 
 func sponsor_left_s(id: int) -> float:
 	## Paid time left to answer an offer, or to upload an accepted deal's video.
-	for sp in sponsors():
-		if int(sp["id"]) == id:
-			return maxf(0.0, float(sp["ends"]) - float(channel.get("t", 0.0)))
-	return 0.0
+	var sp := _sponsor(id)
+	if sp.is_empty() or String(sp.get("state", "")) not in ["offer", "deal"]:
+		return 0.0
+	return maxf(0.0, float(sp["ends"]) - float(channel.get("t", 0.0)))
 
 
 func _sponsor(id: int) -> Dictionary:
@@ -4507,43 +4773,135 @@ func _sponsor(id: int) -> Dictionary:
 
 
 func accept_sponsor(id: int) -> bool:
-	## Say yes: upload a video of its topic within VID_SPONSOR_DUE_S to be paid.
+	## Say yes: upload a video that meets it within VID_SPONSOR_DUE_S.
 	var sp := _sponsor(id)
-	if sp.is_empty() or bool(sp["accepted"]) or not app_installed("mail"):
+	if sp.is_empty() or String(sp.get("state", "")) != "offer" or not app_installed("mail"):
 		return false
 	sp["accepted"] = true
+	sp["state"] = "deal"
 	sp["ends"] = float(channel.get("t", 0.0)) + Data.VID_SPONSOR_DUE_S
 	_vid_done()
 	return true
 
 
 func decline_sponsor(id: int) -> bool:
+	## Say no to an offer: the email goes.
 	var sp := _sponsor(id)
-	if sp.is_empty():
+	if sp.is_empty() or String(sp.get("state", "")) != "offer":
 		return false
 	channel["sponsors"].erase(sp)
 	_vid_done()
 	return true
 
 
+func claim_deal(id: int) -> float:
+	## Claim a finished deal's money (Mail's Claim). Returns what was paid.
+	var sp := _sponsor(id)
+	if sp.is_empty() or String(sp.get("state", "")) != "ready":
+		return 0.0
+	var amt := safe_money(float(sp.get("got", 0.0)))
+	sp["state"] = "done"
+	sp["got"] = 0.0
+	_save_soon = true
+	if amt > 0.0:
+		_bump("sponsor_earned", amt)
+		_earn(amt)
+		GameLog.info("video", "Brand deal claimed: %s" % money(amt))
+	_vid_done()
+	return amt
+
+
+func delete_mail(id: int) -> bool:
+	## Deletes a brand deal email whatever its state (Mail asks first when it
+	## is a deal under way or money to claim: deal_delete_warning).
+	var sp := _sponsor(id)
+	if sp.is_empty():
+		return false
+	if String(sp.get("state", "")) == "up":
+		var v := video_by_id(int(sp.get("vid", 0)))
+		if not v.is_empty():
+			v["sp_pay"] = 0.0   # its video is still going up: no claim will come
+	channel["sponsors"].erase(sp)
+	_vid_done()
+	return true
+
+
+func deal_delete_warning(id: int) -> String:
+	## "" when an email can go without asking; else what deleting it loses.
+	var sp := _sponsor(id)
+	match String(sp.get("state", "")):
+		"ready":
+			return "You haven't claimed %s yet. Delete it and lose that money?" % money_short(float(sp.get("got", 0.0)))
+		"deal", "up":
+			return "This deal is under way. Delete it and lose the deal?"
+	return ""
+
+
+func delete_note(key: String) -> void:
+	## Hides one of Mail's notes (they are made from the channel).
+	var dl: Array = channel.get("mail_del", [])
+	if key != "" and key not in dl and dl.size() < 64:
+		dl.append(key)
+	channel["mail_del"] = dl
+	_vid_done()
+
+
+func note_deleted(key: String) -> bool:
+	return key in (channel.get("mail_del", []) as Array)
+
+
+func clear_old_mail(note_keys: Array) -> int:
+	## Mail's Clear old: claimed and ended deals and the notes listed go.
+	## Offers, deals under way and money to claim stay.
+	var n := 0
+	for sp in sponsors().duplicate():
+		if String(sp.get("state", "")) in ["done", "gone"]:
+			channel["sponsors"].erase(sp)
+			n += 1
+	for k in note_keys:
+		if not note_deleted(String(k)):
+			(channel["mail_del"] as Array).append(String(k))
+			n += 1
+	_vid_done()
+	return n
+
+
 func _tick_sponsors(dt: float) -> bool:
 	var moved := false
 	var t := float(channel.get("t", 0.0))
 	var list: Array = channel.get("sponsors", [])
-	for sp in list.duplicate():
-		if float(sp["ends"]) <= t:
-			list.erase(sp)
+	for sp in list:
+		var st := String(sp.get("state", ""))
+		if st in ["offer", "deal"] and float(sp["ends"]) <= t:
+			sp["state"] = "gone"   # ends politely: nothing lost but the deal
 			moved = true
+		elif st == "up":
+			var v := video_by_id(int(sp.get("vid", 0)))
+			if v.is_empty() or String(v["state"]) != "uploading":
+				sp["state"] = "gone"   # its video went (a rebirth or the list's limit)
+				moved = true
+	_trim_mail()
 	if not app_installed("mail") or not monetised():
 		return moved
 	var w := float(channel.get("sp_wait", Data.VID_SPONSOR_EVERY_S)) - dt
 	while w <= 0.0:
 		w += Data.VID_SPONSOR_EVERY_S
-		if list.size() < Data.VID_SPONSOR_MAX:
+		if deals_open().size() < Data.VID_SPONSOR_MAX:
 			_new_sponsor()
 			moved = true
 	channel["sp_wait"] = w
 	return moved
+
+
+func _trim_mail() -> void:
+	## At most VID_MAIL_KEEP emails: claimed and ended ones go first.
+	var list: Array = channel.get("sponsors", [])
+	var i := 0
+	while list.size() > Data.VID_MAIL_KEEP and i < list.size():
+		if String(list[i].get("state", "")) in ["done", "gone"]:
+			list.remove_at(i)
+		else:
+			i += 1
 
 
 func _new_sponsor() -> void:
@@ -4552,10 +4910,15 @@ func _new_sponsor() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("sponsor:%d:%d" % [int(started_at), id])
 	var topic: String = Data.VID_TOPICS[rng.randi_range(0, Data.VID_TOPICS.size() - 1)]
-	var from: String = Data.VID_SPONSOR_NAMES[rng.randi_range(0, Data.VID_SPONSOR_NAMES.size() - 1)]
+	var names: Array = Data.VID_BRANDS.get(topic, Data.VID_SPONSOR_NAMES)
+	var from: String = names[rng.randi_range(0, names.size() - 1)]
 	var pay := safe_money(Data.VID_SPONSOR_H * reward_income() * subs_factor())
+	# Some ask for a length (Normal or Long) or a quality too.
+	var r := rng.randf()
+	var need_len := 2 if r < 0.25 else (3 if r < 0.4 else 1)
+	var need_q := Data.VID_DEAL_Q if rng.randf() < 0.3 else 0
 	channel["sponsors"].append({"id": id, "topic": topic, "from": from, "pay": pay,
-		"ends": float(channel.get("t", 0.0)) + Data.VID_SPONSOR_WAIT_S, "accepted": false})
+		"ends": float(channel.get("t", 0.0)) + Data.VID_SPONSOR_WAIT_S, "accepted": false, "state": "offer", "len": need_len, "q": need_q, "got": 0.0, "vid": 0})
 	GameLog.info("video", "Sponsor offer: %s video for %s" % [topic, money(pay)])
 
 
@@ -4580,6 +4943,389 @@ func apps_installed_count() -> int:
 	return n
 
 
+# ==== VidTube Studio (1.8, PLAN_1.8.md Part 2) ===============================
+
+# ---- promote a video (in-game cash only) ----
+
+func _promo_on(v: Dictionary) -> bool:
+	return int(v.get("pr_k", 0)) > 0 and float(v.get("pr_f", 0.0)) < 1.0
+
+
+func promo_price(size: int) -> float:
+	var p: Dictionary = Data.VID_PROMO[clampi(size, 0, Data.VID_PROMO.size() - 1)]
+	return safe_money(maxf(Data.VID_PROMO_MIN, float(p["h"]) * reward_income()))
+
+
+func promos_today() -> int:
+	return int(channel.get("pr_n", 0)) if int(channel.get("pr_pday", -1)) == _paid_day() else 0
+
+
+func promo_block_reason(id: int, size := 0) -> String:
+	## Why this video can't be promoted now ("" = it can if you can pay;
+	## pages compare promo_price with cash, as for every buy).
+	if not app_installed("studio"):
+		return "Needs %s Studio" % Data.TUBE_NAME
+	if size < 0 or size >= Data.VID_PROMO.size():
+		return "No such promotion"
+	var v := video_by_id(id)
+	if v.is_empty():
+		return "No such video"
+	if String(v["state"]) != "live":
+		return "Only videos still getting views"
+	if _promo_on(v):
+		return "Already promoted"
+	if promos_today() >= Data.VID_PROMO_DAY:
+		return "%d promotions today. More tomorrow" % Data.VID_PROMO_DAY
+	return ""
+
+
+func _promo_reach(v: Dictionary) -> float:
+	## What the video reaches on its own today: base views with its quality and length.
+	var subs := float(channel.get("subs", 0.0))
+	var qf := float(v["q"]) / 100.0
+	var lv: Dictionary = Data.VID_LENGTHS[clampi(int(v["len"]), 1, 3) - 1]
+	return (Data.VID_BASE_VIEWS + subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT)) * (0.3 + 0.7 * qf * qf) * float(lv["views"])
+
+
+func _promo_luck(v: Dictionary) -> float:
+	## Seeded by the game, the video and how many times it was promoted, so
+	## a restored backup gets the same result.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("promo:%d:%d:%d" % [int(started_at), int(v["id"]), int(v.get("pr_n", 0))])
+	var r := rng.randf()
+	return float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1]) * r * r
+
+
+func promo_preview(id: int, size: int) -> Dictionary:
+	## What a promotion would bring, as promote() fixes it: {price, views
+	## (on average), lo, hi (views range), subs (on average), pay (ad pay on
+	## average, 0 before pay starts), pay_lo, pay_hi, hours (its window)}.
+	var v := video_by_id(id)
+	if v.is_empty() or size < 0 or size >= Data.VID_PROMO.size():
+		return {}
+	var p: Dictionary = Data.VID_PROMO[size]
+	var price := promo_price(size)
+	var views := float(p["views"]) * _promo_reach(v)
+	var qf := float(v["q"]) / 100.0
+	var pay := safe_money(price * Data.VID_PROMO_PAY * video_rate_soft()) if monetised() else 0.0
+	var a := float(Data.VID_PROMO_LUCK[0])
+	var b := a + float(Data.VID_PROMO_LUCK[1])
+	return {"price": price, "views": views, "lo": views * a, "hi": views * b,
+		"subs": views * (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf),
+		"pay": pay, "pay_lo": pay * a, "pay_hi": pay * b, "hours": Data.VID_PROMO_S / 3600.0}
+
+
+func promote(id: int, size: int) -> bool:
+	## Pays for a promotion: extra views (and their subscribers and ad pay)
+	## spread over VID_PROMO_S of paid time. The result is luck: from about
+	## a third of the average to more than twice it.
+	if promo_block_reason(id, size) != "":
+		return false
+	var pre := promo_preview(id, size)
+	var price := float(pre["price"])
+	if cash < price:
+		return false
+	var v := video_by_id(id)
+	if sim_time < 0.0:
+		_guard_strict()   # a money action: an older backup can't come back to roll it again
+	_save_soon = true
+	cash -= price
+	_last_buy_at = now()
+	_bump("promo_spent", price)
+	var luck := _promo_luck(v)
+	var qf := float(v["q"]) / 100.0
+	v["pr_n"] = float(v.get("pr_n", 0.0)) + 1.0
+	v["pr_k"] = float(size + 1)
+	v["pr_t0"] = float(channel.get("t", 0.0))
+	v["pr_f"] = 0.0
+	v["pr_luck"] = luck
+	v["pr_v"] = float(pre["views"]) * luck
+	v["pr_s"] = float(v["pr_v"]) * (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf)
+	v["pr_l"] = float(v["pr_v"]) * (float(Data.VID_LIKE_RATE[0]) + float(Data.VID_LIKE_RATE[1]) * qf)
+	v["pr_p"] = float(pre["pay"]) * luck
+	var pd := _paid_day()
+	if int(channel.get("pr_pday", -1)) != pd:
+		channel["pr_pday"] = pd
+		channel["pr_n"] = 0
+	channel["pr_n"] = int(channel.get("pr_n", 0)) + 1
+	channel["promos"] = int(channel.get("promos", 0)) + 1
+	if luck >= Data.VID_PROMO_HIT:
+		channel["promo_hits"] = int(channel.get("promo_hits", 0)) + 1
+	GameLog.info("video", "Promoted video %d (%s, %s): %s extra views" % [id, String(Data.VID_PROMO[size]["name"]), money(price), group(int(v["pr_v"]))])
+	_vid_done()
+	return true
+
+
+func promo_left_s(id: int) -> float:
+	var v := video_by_id(id)
+	if v.is_empty() or not _promo_on(v):
+		return 0.0
+	return maxf(0.0, float(v["pr_t0"]) + Data.VID_PROMO_S - float(channel.get("t", 0.0)))
+
+
+func video_views(v: Dictionary) -> float:
+	## All of a video's views so far: its own and a promotion's.
+	return float(v.get("views", 0.0)) + float(v.get("pv", 0.0))
+
+
+func _promo_pay_h() -> float:
+	## Promotions' ad pay an hour now (counted with views pay).
+	var h := 0.0
+	for v in videos:
+		if _promo_on(v):
+			h += float(v["pr_p"]) / Data.VID_PROMO_S * 3600.0
+	return h
+
+
+func _tick_promos(t: float) -> float:
+	## Moves every running promotion to channel time t; returns its pay.
+	var pay := 0.0
+	for v in videos:
+		if not _promo_on(v):
+			continue
+		var f1 := clampf((t - float(v["pr_t0"])) / Data.VID_PROMO_S, 0.0, 1.0)
+		var df := f1 - float(v["pr_f"])
+		v["pr_f"] = f1
+		if df <= 0.0:
+			continue
+		var dv := float(v["pr_v"]) * df
+		v["pv"] = float(v.get("pv", 0.0)) + dv
+		v["subs"] = float(v["subs"]) + float(v["pr_s"]) * df
+		v["likes"] = float(v["likes"]) + float(v["pr_l"]) * df
+		channel["views"] = float(channel.get("views", 0.0)) + dv
+		channel["likes"] = float(channel.get("likes", 0.0)) + float(v["pr_l"]) * df
+		channel["subs"] = minf(Data.VID_SUBS_MAX, float(channel.get("subs", 0.0)) + float(v["pr_s"]) * df)
+		var p := float(v["pr_p"]) * df
+		v["earned"] = float(v["earned"]) + p
+		pay += p
+		_vday_add(dv, p)
+	return pay
+
+
+# ---- the channel's days (Studio's chart) ----
+
+func _vday_add(views: float, pay: float) -> void:
+	## Adds to today's entry (days of paid time) of the channel's daily chart.
+	var d := _paid_day()
+	var days: Array = channel.get("days", [])
+	if days.is_empty() or int(days[-1][0]) != d:
+		days.append([d, 0.0, 0.0])
+		while days.size() > Data.VID_DAYS_KEEP:
+			days.remove_at(0)
+	var e: Array = days[-1]
+	e[1] = float(e[1]) + views
+	e[2] = float(e[2]) + pay
+	channel["days"] = days
+	channel["vd_best"] = maxf(float(channel.get("vd_best", 0.0)), float(e[1]))
+
+
+func channel_days(n := 30) -> Array:
+	## The last n days of paid time, oldest first: [{day (0 = today, -1
+	## yesterday...), views, pay}]; days with nothing are 0.
+	var today := _paid_day()
+	var by := {}
+	for e in channel.get("days", []):
+		by[int(e[0])] = e
+	var out: Array = []
+	for i in range(n - 1, -1, -1):
+		var e = by.get(today - i)
+		out.append({"day": -i, "views": float(e[1]) if e != null else 0.0, "pay": float(e[2]) if e != null else 0.0})
+	return out
+
+
+func views_today() -> float:
+	var days: Array = channel.get("days", [])
+	return float(days[-1][1]) if not days.is_empty() and int(days[-1][0]) == _paid_day() else 0.0
+
+
+func pay_days(n: int) -> float:
+	## Video pay in the last n days of paid time (today included).
+	var t := 0.0
+	var today := _paid_day()
+	for e in channel.get("days", []):
+		if int(e[0]) > today - n:
+			t += float(e[2])
+	return t
+
+
+# ---- a video's chart ----
+
+func video_chart(id: int) -> Dictionary:
+	## Bars for a video's chart, every number the game's: {unit ("hour" or
+	## "day"), bars [{views, past (true: in already)}], total (views in so
+	## far, as video_views), pot (all it will get), now (bars in), promo
+	## [first bar, last bar] or []}. Hourly for the first two days, then daily.
+	var v := video_by_id(id)
+	if v.is_empty() or String(v["state"]) not in ["live", "done"]:
+		return {}
+	var age := maxf(0.0, float(v["age"]))
+	var daily := age >= 2.0 * 86400.0 or String(v["state"]) == "done"
+	var step := 86400.0 if daily else 3600.0
+	var span := Data.VID_DONE_TAU * Data.VID_TAU if daily else 48.0 * 3600.0
+	var n := int(ceil(span / step))
+	var t_up := float(v.get("t_up", float(channel.get("t", 0.0)) - age))
+	var p0 := float(v.get("pr_t0", 0.0)) - t_up
+	var has_pr := int(v.get("pr_k", 0)) > 0
+	var bars: Array = []
+	var pr_bars: Array = []
+	var now_age := age if String(v["state"]) == "live" else span
+	for i in n:
+		var a0 := float(i) * step
+		var a1 := a0 + step
+		var vw := float(v["pot"]) * (view_share(a1) - view_share(a0))
+		if has_pr:
+			var o := maxf(0.0, minf(a1, p0 + Data.VID_PROMO_S) - maxf(a0, p0))
+			if o > 0.0:
+				vw += float(v["pr_v"]) * o / Data.VID_PROMO_S
+				if pr_bars.is_empty():
+					pr_bars = [i, i]
+				pr_bars[1] = i
+		bars.append({"views": vw, "past": a1 <= now_age + 0.001})
+	var in_n := clampi(int(floor(now_age / step + 0.0001)), 0, n)
+	return {"unit": "day" if daily else "hour", "bars": bars, "total": video_views(v), "pot": float(v["pot"]) + (float(v["pr_v"]) if has_pr else 0.0),
+		"now": in_n, "promo": pr_bars, "age": now_age}
+
+
+# ---- the editor (Team) ----
+
+func editor_tier() -> int:
+	return int(channel.get("ed", -1))
+
+
+func editor_level(tier := -1) -> int:
+	## An editor's skill level: their own, never closer than VID_ED_GAP to yours.
+	var t := editor_tier() if tier < 0 else tier
+	if t < 0 or t >= Data.VID_EDITORS.size():
+		return 1
+	return clampi(mini(int(Data.VID_EDITORS[t]["level"]), skill_level() - Data.VID_ED_GAP), 1, Data.VID_SKILL_MAX)
+
+
+func editor_quality(rec_q: int, tier := -1) -> int:
+	## A recording's quality after this editor's edit: their level, and
+	## effects only up to VID_ED_FX_LV, at least a point under yours.
+	var l := editor_level(tier)
+	var q := float(clampi(rec_q, 0, 100))
+	q += (100.0 - q) * Data.VID_SKILL_GAP * float(l - 1) / float(Data.VID_SKILL_MAX - 1)
+	for e in skill_effects(mini(l, Data.VID_ED_FX_LV)):
+		q += float(e["pts"])
+	# Always a little under yours at your best (never above a take's own score).
+	var mine := final_quality(rec_q)
+	return clampi(mini(int(floor(q + 0.0001)), maxi(clampi(rec_q, 0, 100), mine - 1)), 0, 100)
+
+
+func editor_speed(tier := -1) -> float:
+	var t := editor_tier() if tier < 0 else tier
+	return float(Data.VID_EDITORS[t]["speed"]) if t >= 0 and t < Data.VID_EDITORS.size() else 1.0
+
+
+func editor_wage_h(tier := -1) -> float:
+	var t := editor_tier() if tier < 0 else tier
+	if t < 0 or t >= Data.VID_EDITORS.size():
+		return 0.0
+	return safe_money(float(Data.VID_EDITORS[t]["wage"]) * reward_income())
+
+
+func hire_block_reason(tier: int) -> String:
+	if not app_installed("studio"):
+		return "Needs %s Studio" % Data.TUBE_NAME
+	if not app_installed("editor"):
+		return "Needs the Video Editor app"
+	if tier < 0 or tier >= Data.VID_EDITORS.size():
+		return "No such editor"
+	if editor_tier() == tier:
+		return "Hired"
+	return ""
+
+
+func hire_editor(tier: int) -> bool:
+	## Hires (or swaps to) an editor. No fee: the wage runs from now on paid time.
+	if hire_block_reason(tier) != "":
+		return false
+	_save_soon = true
+	channel["ed"] = tier
+	channel["hired"] = int(channel.get("hired", 0)) + 1
+	GameLog.info("video", "Hired a %s editor" % String(Data.VID_EDITORS[tier]["name"]))
+	_editor_jobs()
+	_vid_done()
+	return true
+
+
+func fire_editor() -> bool:
+	if editor_tier() < 0:
+		return false
+	_save_soon = true
+	channel["ed"] = -1
+	GameLog.info("video", "Let the editor go")
+	_vid_done()
+	return true
+
+
+func editor_short() -> bool:
+	## The channel earns less an hour than the wage (the rest comes from cash).
+	return editor_tier() >= 0 and video_pay_per_hour() < editor_wage_h()
+
+
+func _editor_jobs() -> bool:
+	## The editor takes the oldest recordings waiting while an edit slot is free.
+	if editor_tier() < 0 or not app_installed("editor"):
+		return false
+	var any := false
+	while editing_count() < edit_slots() and not recordings.is_empty():
+		var r: Dictionary = recordings[0]
+		_start_edit(r, editor_quality(int(r["q"])), true)
+		any = true
+	return any
+
+
+func _editor_tick(dt: float) -> bool:
+	## Paid time: the wage, then any work waiting. Can't pay: they leave.
+	if editor_tier() < 0:
+		return false
+	var w := editor_wage_h() * dt / 3600.0
+	if w > 0.0:
+		if cash < w:
+			channel["ed"] = -1
+			GameLog.info("video", "The editor left: no cash for the wage")
+			return true
+		cash -= w
+		channel["ed_paid"] = float(channel.get("ed_paid", 0.0)) + w
+		_bump("editor_paid", w)
+	return _editor_jobs()
+
+
+# ---- channel goals (golden suns, never a multiplier) ----
+
+func channel_goals() -> Array:
+	## [{id, text, goal, now, done, claimed}] in Data.VID_GOALS order.
+	var best: Dictionary = channel.get("best", {})
+	var now_of := {"views_day": float(channel.get("vd_best", 0.0)), "videos10": float(channel.get("uploaded", 0)),
+		"editor": float(channel.get("hired", 0)), "promo_hit": float(channel.get("promo_hits", 0)), "viral": float(channel.get("viral_n", 0)),
+		"streak7": float(channel.get("st_best", 0)), "views1m": float(best.get("views", 0.0))}
+	var out: Array = []
+	for g in Data.VID_GOALS:
+		var id := String(g["id"])
+		var n := minf(float(now_of.get(id, 0.0)), float(g["goal"]))
+		out.append({"id": id, "text": String(g["text"]), "goal": float(g["goal"]), "now": n, "done": n >= float(g["goal"]),
+			"claimed": id in (channel.get("goals", []) as Array)})
+	return out
+
+
+func channel_goals_ready() -> int:
+	return channel_goals().filter(func(g): return bool(g["done"]) and not bool(g["claimed"])).size()
+
+
+func claim_channel_goal(id: String) -> bool:
+	## A done goal's golden sun floats up to catch (once).
+	for g in channel_goals():
+		if String(g["id"]) == id and bool(g["done"]) and not bool(g["claimed"]):
+			(channel["goals"] as Array).append(id)
+			_save_soon = true
+			_vid_done()
+			golden_sun.emit()
+			return true
+	return false
+
+
 func _videos_rebirth() -> void:
 	## Rebirth (owner): the channel keeps VID_REBIRTH_SUBS of its subscribers
 	## and half its editing skill level. Recordings, edits and uploads in
@@ -4588,13 +5334,19 @@ func _videos_rebirth() -> void:
 	channel["subs"] = floor(float(channel.get("subs", 0.0)) * Data.VID_REBIRTH_SUBS)
 	var keep_lv := maxi(1, int(floor(float(skill_level()) * Data.VID_REBIRTH_SKILL)))
 	channel["xp"] = minf(float(channel.get("xp", 0.0)), skill_xp_for(keep_lv))
+	# Brand deals go, money not yet claimed with them (it was the old run's;
+	# the rebirth screen says so). 1.8: the editor goes with the PC, and
+	# promotions stop with the views. The starter boost is never given again.
 	channel["sponsors"] = []
 	channel["sp_wait"] = Data.VID_SPONSOR_EVERY_S
 	channel["take"] = {}
+	channel["ed"] = -1
 	var kept: Array = []
 	for v in videos:
 		if String(v["state"]) in ["live", "done"]:
 			v["state"] = "done"
+			if _promo_on(v):
+				v["pr_f"] = 1.0
 			kept.append(v)
 	videos = kept
 	recordings = []
@@ -4616,6 +5368,26 @@ static func _migrate_v31(d: Dictionary, today: int) -> void:
 	ch["up_n"] = n
 	ch.erase("up_day")
 	ch["take"] = {}
+
+
+static func _migrate_v33(d: Dictionary) -> void:
+	## 1.8: the channel's Studio, brand deals and starter boost. A channel
+	## with 3 or more uploads (counting ones going up) gets no starter boost;
+	## fewer: only the rest of it. Offers and deals keep their state; the
+	## rest starts empty (channel_default via _chan_clean).
+	var ch = d.get("channel")
+	if typeof(ch) != TYPE_DICTIONARY:
+		return
+	var n := int(ch.get("uploaded", 0)) if _num(ch.get("uploaded")) else 0
+	if typeof(d.get("videos")) == TYPE_ARRAY:
+		for v in d["videos"]:
+			if typeof(v) == TYPE_DICTIONARY and String(v.get("state", "")) == "uploading":
+				n += 1
+	ch["boost_n"] = clampi(n, 0, Data.VID_START_BOOST.size())
+	if typeof(ch.get("sponsors")) == TYPE_ARRAY:
+		for sp in ch["sponsors"]:
+			if typeof(sp) == TYPE_DICTIONARY:
+				sp["state"] = "deal" if bool(sp.get("accepted", false)) else "offer"
 
 
 static func _migrate_v29(d: Dictionary) -> void:
@@ -9563,6 +10335,9 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# from the Casino seed, so the same old save always gets the same town.
 		d["map"] = {"seed": _map_seed_from(d), "mode": "", "town": 0}
 		v = 32
+	if v < 33:
+		_migrate_v33(d)
+		v = 33
 	d["version"] = v
 	return d
 

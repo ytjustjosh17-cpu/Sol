@@ -274,6 +274,7 @@ const PC_APPS := [
 	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price_h": 1.0, "min_price": 20000.0, "size_mb": 8.0, "builtin": false, "step": 2, "needs": ""},
 	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 1.5, "min_price": 30000.0, "size_mb": 12.0, "builtin": false, "step": 2, "needs": "camera"},
 	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 1.5, "min_price": 30000.0, "size_mb": 5.0, "builtin": false, "step": 2, "needs": "editor"},
+	{"id": "studio", "name": TUBE_NAME + " Studio", "blurb": "Your channel's home: charts, promote, team", "icon": "chart-bar", "price_h": 0.5, "min_price": 10000.0, "size_mb": 3.0, "builtin": false, "step": 2, "needs": "tube"},
 	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price_h": 0.0, "min_price": 0.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": "tube"},
 	{"id": "watch", "name": "Market Watch", "blurb": "Live prices and alerts", "icon": "eye", "price_h": 2.0, "min_price": 50000.0, "size_mb": 3.0, "builtin": false, "step": 3, "needs": ""},
 	{"id": "installer", "name": "App Installer", "blurb": "Get new apps", "icon": "download-simple", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
@@ -372,14 +373,12 @@ const VID_EFFECTS := [
 	{"level": 15, "name": "Music", "pts": 3},
 	{"level": 30, "name": "Colour grade", "pts": 4},
 ]
-# Thumbnail styles, and how each topic likes them (views and pay).
+# Thumbnail styles (1.8: how well each suits a video is seeded per video, VID_THUMB_FITS).
 const VID_THUMBS := ["Shocked face", "Big text", "Clean"]
-const VID_THUMB_FIT := {
-	"crypto": [1.15, 1.05, 0.9], "business": [0.9, 1.05, 1.15], "gaming": [1.15, 1.0, 0.9], "cooking": [0.9, 1.0, 1.15],
-	"cars": [1.0, 1.15, 0.95], "tech": [0.9, 1.05, 1.15], "vlogs": [1.05, 0.95, 1.1], "pranks": [1.15, 1.05, 0.85],
-}
 # Titles: each topic has six; a video offers three (picked by its id). The
-# number is how well it pulls views (a "trend" title pulls more on a trending day).
+# number marks the catchy ones: on a day the topic trends the catchiest of a
+# video's three pulls VID_TREND_TITLE more (1.8: how well each fits is seeded
+# per video, VID_TITLE_FITS).
 const VID_TITLES := {
 	"crypto": [["I tried mining for a week", 1.0], ["Why every coin fell today", 1.1], ["Coins explained in ten minutes", 0.95], ["My wallet after one month", 1.05], ["Is this the next big coin?", 1.15], ["The quiet crash nobody saw", 1.0]],
 	"business": [["How I started with nothing", 1.1], ["Five rules for a small shop", 1.0], ["A day running ten companies", 1.05], ["Why most firms fail early", 0.95], ["I bought a failing business", 1.15], ["What a boss really earns", 1.0]],
@@ -392,8 +391,7 @@ const VID_TITLES := {
 }
 # Trending: one or two topics a day. A strong crypto mood (Game.market_mood
 # far from 50) makes Crypto trend. A trending topic gets VID_TREND_X views and
-# pay; a title marked as the topic's best (fit over 1.1) gets VID_TREND_TITLE
-# more on a trending day.
+# pay; a video's catchiest title gets VID_TREND_TITLE more on a trending day.
 const VID_TREND_X := 1.3
 const VID_TREND_TITLE := 1.1
 const VID_TREND_MOOD := 45.0   # |mood - 50| at least this: Crypto trends (1.7 step 3: 40, was 20; coins now move together, so the old 20 was reached 45% of the time, against about 8% before. 1.7 H1: 45, as fair coins fall harder in a Crash: 40 was reached 14.9% of hours, 45 10.1%, as 40 was before)
@@ -405,16 +403,23 @@ const VID_BASE_VIEWS := 2000.0
 const VID_VIEWS_PER_SUB := 0.4
 const VID_SUB_SAT := 5.0e7     # per-sub views shrink as the channel nears this
 const VID_TAU := 86400.0
+# 1.8 (owner: six uploads got about 120 views): VID_FAST_SHARE of a video's
+# views come in the first hours (an hour's curve), so a new video shows views
+# within a minute and most of a day's in the first few hours.
+const VID_TAU_FAST := 3600.0
+const VID_FAST_SHARE := 0.3
 const VID_DONE_TAU := 6.0
 const VID_SUB_RATE := [0.01, 0.03]   # new subscribers a view: base + extra x (quality/100)^2
 const VID_LIKE_RATE := [0.02, 0.04]  # likes a view: base + extra x quality/100
 const VID_SUBS_MAX := 1.0e12
-# Viral: a seeded roll per video (a backup can't re-roll it): chance
-# VID_VIRAL_P x quality/100, views x VID_VIRAL_X[0] to [1].
-const VID_VIRAL_P := 0.04
-const VID_VIRAL_X := [5.0, 15.0]
-# A viral hit's extra views pay at this share of the usual rate (pay x 1.8
-# to 3.8 for views x 5 to 15), so one lucky video never outearns companies.
+# Viral: a seeded roll per video (a backup can't re-roll it) against the
+# viral chance (1.8: VID_VIRAL_*, below), views x VID_VIRAL_X[0] to [1].
+# 1.8: x3 to x7 (was x5 to x15): a keen creator now goes viral about two to
+# three times as often (it does things right), so a hit is a little smaller
+# and the extra views a video can expect stay as in 1.7 (BALANCE.md).
+const VID_VIRAL_X := [3.0, 7.0]
+# A viral hit's extra views pay at this share of the usual rate (pay x 1.4
+# to 2.2 for views x 3 to 7), so one lucky video never outearns companies.
 const VID_VIRAL_PAY := 0.2
 # Pay (owner: effort pays, scaled to the game so videos stay worth it, never
 # replacing companies): a video's pay, fixed at upload, is VID_PAY_H hours of
@@ -469,6 +474,86 @@ const VID_KEEP := 100
 # its editing skill level.
 const VID_REBIRTH_SUBS := 0.2
 const VID_REBIRTH_SKILL := 0.5
+
+# ---- the channel, 1.8 (PLAN_1.8.md Part 2 and 2b) ---------------------------
+# Titles and thumbnails (owner, 1.8: no slot is always best). A video's three
+# titles get these fits, and its three thumbnail styles these, each in an
+# order seeded by the video (and its topic and length); the options are shown
+# in a seeded order too. One seeded title and thumbnail pair also suits each
+# other (VID_COMBO_X), so the best pick needs a look at both. A careful pick
+# averages about x1.26 (1.7's best about x1.28), a careless one about x1.07.
+const VID_TITLE_FITS := [0.95, 1.03, 1.1]
+const VID_THUMB_FITS := [0.95, 1.03, 1.1]
+const VID_COMBO_X := 1.17
+# Viral chance (Part 2b): VID_VIRAL_BASE plus a share for each thing done
+# well, at most VID_VIRAL_MAX. Quality counts from VID_VIRAL_Q[0] to full at
+# [1]. A careless video sits near 1 to 2%, a well-made one 5 to 8%,
+# everything right about 12%.
+const VID_VIRAL_BASE := 0.01
+const VID_VIRAL_MAX := 0.15
+const VID_VIRAL_Q := [40.0, 90.0]
+const VID_VIRAL_PTS := {"quality": 0.03, "trend": 0.015, "title": 0.01, "thumb": 0.01, "length": 0.01, "streak": 0.015, "promo": 0.01, "small": 0.0075}
+const VID_VIRAL_STREAK := 3          # upload days in a row for the full streak share (fewer: a third a day)
+const VID_VIRAL_SMALL := [10000.0, 100000.0]   # under the first: the full small-channel lift; under the second, half
+# The length each topic suits best (1 Short, 2 Normal, 3 Long).
+const VID_TOPIC_LEN := {"crypto": 2, "business": 3, "gaming": 3, "cooking": 2, "cars": 3, "tech": 3, "vlogs": 1, "pranks": 1}
+# Starter boost: the first uploads of a save get views, likes and new
+# subscribers times these (pay stays as it was). Once per save.
+const VID_START_BOOST := [3.0, 2.0, 1.5]
+# Promote (Studio): in-game cash only. Price h hours of reward income (at
+# least VID_PROMO_MIN). Extra views: views x what the video reaches on its
+# own (its base views with its quality), times luck, spread evenly over
+# VID_PROMO_S of paid time. Luck is seeded per promotion: a + b x r^2 with r
+# 0..1 (mean 1, from 0.3 to 2.4). Ad pay from those views: VID_PROMO_PAY of
+# the price x luck (only once the channel is paid, and less while videos pay
+# a lot: video_rate_soft), so on average half comes back as pay and the rest
+# only slowly, through the subscribers it brings. One at a time a video, at
+# most VID_PROMO_DAY a day of paid time. Only videos still getting views.
+const VID_PROMO := [
+	{"name": "Small", "h": 0.5, "views": 0.4},
+	{"name": "Medium", "h": 1.5, "views": 1.0},
+	{"name": "Big", "h": 4.0, "views": 2.2},
+]
+const VID_PROMO_MIN := 5000.0
+const VID_PROMO_S := 86400.0
+const VID_PROMO_DAY := 3
+const VID_PROMO_LUCK := [0.3, 2.1]
+const VID_PROMO_PAY := 0.5
+const VID_PROMO_HIT := 1.5   # a luck this high counts as "a promoted hit" (channel goal)
+# Hire an editor (Studio, Team): they edit recordings waiting for an edit
+# while a slot is free, at their own skill level (never closer than
+# VID_ED_GAP levels to yours) with effects up to VID_ED_FX_LV (Subtitles
+# only), always at least a point under what you would make of it, at speed x
+# the PC's. Wage: a share of reward income an hour, paid
+# from cash on paid time. They give you no skill. A rebirth lets them go.
+const VID_EDITORS := [
+	{"name": "Junior", "who": "Sam", "level": 8, "speed": 0.6, "wage": 0.01},
+	{"name": "Skilled", "who": "Alex", "level": 18, "speed": 0.85, "wage": 0.025},
+	{"name": "Pro", "who": "Robin", "level": 30, "speed": 1.0, "wage": 0.05},
+]
+const VID_ED_GAP := 3
+const VID_ED_FX_LV := 5
+# Channel goals (Studio): each pays one golden sun to catch, never a multiplier.
+const VID_GOALS := [
+	{"id": "views_day", "text": "10K views in one day", "goal": 10000.0},
+	{"id": "videos10", "text": "Upload 10 videos", "goal": 10.0},
+	{"id": "editor", "text": "Hire your first editor", "goal": 1.0},
+	{"id": "promo_hit", "text": "A promoted hit", "goal": 1.0},
+	{"id": "viral", "text": "Your first viral hit", "goal": 1.0},
+	{"id": "streak7", "text": "Upload 7 days in a row", "goal": 7.0},
+	{"id": "views1m", "text": "1M views on one video", "goal": 1000000.0},
+]
+const VID_DAYS_KEEP := 30   # the channel's daily views and pay, for Studio's chart
+# Brand deals (Mail, owner 1.8): made-up senders by topic, plain words,
+# never a brand. Some ask for a length or a quality too.
+const VID_BRANDS := {
+	"crypto": ["A coin wallet maker", "A trading course"], "business": ["An office supplier", "A banking app"],
+	"gaming": ["A games studio", "A headset maker"], "cooking": ["A kitchen brand", "A spice shop"],
+	"cars": ["A tyre shop", "A car care kit"], "tech": ["A phone case shop", "A laptop maker"],
+	"vlogs": ["A travel bag maker", "A coffee roaster"], "pranks": ["A joke shop", "A snack maker"],
+}
+const VID_DEAL_Q := 60        # a deal that asks for quality asks for this
+const VID_MAIL_KEEP := 20     # emails kept (claimed and ended ones go first)
 
 
 const NEWS_MINE_UP := ["%s mining gets faster", "%s miners earn more"]
@@ -1042,6 +1127,10 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Tap a pin to see the company, and buy it right there.",
 	"Filter the pins: All, Owned, Buyable and Locked.",
 	"No GPS: you choose your area yourself. Sol keeps it on this device only, never in backups.",
+	"VidTube Studio: your channel's home, with a 30-day chart, goals, promotions and an editor to hire.",
+	"New videos show views within a minute, and your first three uploads get a new channel boost.",
+	"Each upload shows its viral chance and what raises it. The best title and thumbnail change from video to video.",
+	"Brand deals in Mail: accept, upload the video they ask for, then claim your pay. Delete old emails.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
