@@ -72,17 +72,23 @@ func _ready() -> void:
 	margin.add_child(body)
 	# Back lives in the bottom bar now (main.gd), so every page starts with the same gap.
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 4 if Kit.desktop else 48)   # room for the cash pill at the top right
+	gap.custom_minimum_size = Vector2(0, 4 if Kit.desktop or hosted() else 48)   # room for the cash pill at the top right
 	body.add_child(gap)
-	if Kit.desktop:
+	if Kit.desktop or hosted():
 		# A computer: the first panel sits 4 under the header on every page
-		# (Earn's too), not 4 + the 12 between children further down.
+		# (Earn's too), not 4 + the 12 between children further down. A page
+		# hosted in a PC window: the window's title bar is its title.
 		gap.visible = false
-	if title != "" and not Kit.desktop:
+	if hosted() and header != null:
+		_title_label.visible = false
+	if title != "" and not Kit.desktop and not hosted():
 		_title_label = UI.display(title, 40)
 		_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(_title_label)
 	build()
+	if hosted() and header != null and header_right.get_child_count() == 0:
+		header.visible = false   # nothing of its own up there: the window's title bar is enough
+		scroll.offset_top = 0.0
 	_apply_split()
 	_fit_column()   # the title exists now: give it its landscape size
 	Game.changed.connect(_on_changed)
@@ -116,6 +122,13 @@ func _on_changed() -> void:
 
 func build() -> void:
 	pass
+
+
+func hosted() -> bool:
+	## Shown inside a Helios OS app window (AppWindow.host_page): the window
+	## carries the title and the chrome, so the page drops its own top gap,
+	## big title and the room kept for the bottom bar.
+	return has_meta("hosted")
 
 
 var _margin: MarginContainer
@@ -155,7 +168,7 @@ func _fit_column() -> void:
 		side = maxf(side, (_scroll_room() - most) * 0.5)
 	_margin.add_theme_constant_override("margin_left", int(side))
 	_margin.add_theme_constant_override("margin_right", int(side))
-	_margin.add_theme_constant_override("margin_bottom", 32 if Kit.desktop else (24 if Kit.rail else 104))
+	_margin.add_theme_constant_override("margin_bottom", 32 if Kit.desktop else (16 if hosted() else (24 if Kit.rail else 104)))
 	if header != null:
 		header.offset_left = side
 		header.offset_right = -side

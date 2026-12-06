@@ -320,7 +320,11 @@ func _device(d: Dictionary) -> void:
 			func(): return load("res://scripts/pc/pc_desktop_page.gd").new(),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("installer"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("computer"),
-			func(): return load("res://scripts/pc/pc_app_page.gd").new("speed")]:
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("speed"),
+			# 1.7: Shares and Crypto hosted in the Stocks and Coin Wallet windows, and the Miner.
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("stocks"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("wallet"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("miner")]:
 		var pg: Control = mk.call()
 		await _push(pg)
 		probs.append_array(await _audit("%s %s" % [where, main._screen_name(pg)]))

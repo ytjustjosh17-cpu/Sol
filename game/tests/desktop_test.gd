@@ -754,7 +754,7 @@ func _sections(where: String) -> Array:
 
 func _desk_sections() -> Array:
 	## Every section in the sidebar's order (Invest's place is taken by
-	## Shares, Property and Crypto), then Settings.
+	## My PC and Property), then Settings.
 	return DeskSidebar.order() + [7]
 
 
@@ -770,6 +770,16 @@ func _device(d: Dictionary) -> void:
 	var probs: Array = []
 	probs.append_array(_shell_checks(where))
 	probs.append_array(await _sections(where))
+	await _close_all()
+	# 1.7: the PC's money apps as windows on My PC (Shares, Crypto, the Miner).
+	for app in ["stocks", "wallet", "miner"]:
+		main.open_pc(app)
+		await _settle(0.5)
+		var pcp = main._pages[main.SEC_PC]
+		probs.append_array(await _audit("%s app %s" % [where, app]))
+		if pcp != null and pcp.shell != null:
+			for w in pcp.shell.windows():
+				pcp.shell.close_window(w)
 	await _close_all()
 	main.show_page(1)
 	await _settle(0.05)
@@ -2272,9 +2282,9 @@ func _sidebar_14() -> void:
 	for n in sb.find_children("Heading", "Label", true, false):
 		heads.append((n as Label).text)
 	_ok(heads == ["Play", "Money", "You"], "the sidebar groups its sections under Play, Money and You (%s)" % str(heads))
-	var want := [0, 1, 5, 8, 9, 10, 11, 3, 12, 13, 14, 6, 4, 7]
+	var want := [0, 1, 5, 8, 9, 11, 3, 12, 13, 14, 6, 4, 7]
 	var keys: Array = (sb.get("_btns") as Dictionary).keys()
-	_ok(keys == want, "the sidebar lists Earn, Business, Goals, Shares, Property, Crypto, Bank, Items, Achievements, Stats, Rebirth, Casino, Profile, then Settings (%s)" % str(keys))
+	_ok(keys == want, "the sidebar lists Earn, Business, Goals, My PC, Property, Bank, Items, Achievements, Stats, Rebirth, Casino, Profile, then Settings (%s)" % str(keys))
 	var q: Button = sb.get("quit_btn")
 	_ok(q != null and q.is_visible_in_tree() and not (sb.get("_btns") as Dictionary).values().has(q), "a Quit button at the foot of the sidebar, not one of the sections")
 	var win := Rect2(Vector2.ZERO, _view())
@@ -2597,7 +2607,8 @@ func _fix_14() -> void:
 	await _settle(0.5)
 	var coin: Control = main._stack[-1] if not main._stack.is_empty() else null
 	var crumb: Label = coin.get("_crumb_l") if coin != null else null
-	_ok(crumb != null and crumb.text.begins_with("Crypto"), "a coin opened from Earn names its section in the crumb (%s)" % (crumb.text if crumb != null else "none"))
+	var wname := String(Data.pc_app("wallet")["name"])
+	_ok(crumb != null and crumb.text.begins_with(wname), "a coin opened from Earn names its app (%s) in the crumb (%s)" % [wname, crumb.text if crumb != null else "none"])
 	await _close_all()
 	# One right edge in the inspector: a page that scrolls and one that doesn't.
 	var ends: Array = []
@@ -2773,14 +2784,22 @@ func _review_keys() -> void:
 	await _settle(1.2)          # the sidebar sees it open within a second
 	var opened: bool = not sb.is_locked(6)
 	var got: Array = []
-	for k in [KEY_0, KEY_R, KEY_C, KEY_P]:
+	for k in [KEY_4, KEY_9, KEY_R, KEY_C, KEY_P]:
 		main.set("_last_tab_ms", -100000)
 		main.show_page(0)
 		await _settle(0.3)
 		await _key(k)
 		await _settle(0.3)
 		got.append(_current())
-	_ok(got == [13, 14, 6, 4], "0, R, C and P open Stats, Rebirth, Casino and Profile (%s; casino locked %s, in a game %s)" % [str(got), sb.is_locked(6), sb.key_focus.in_game()])
+	_ok(got == [8, 13, 14, 6, 4], "4, 9, R, C and P open My PC, Stats, Rebirth, Casino and Profile (%s; casino locked %s, in a game %s)" % [str(got), sb.is_locked(6), sb.key_focus.in_game()])
+	var owners := {}
+	var dup: Array = []
+	for i in DeskSidebar.order() + [7]:
+		var k := DeskSidebar.key_of(int(i))
+		if k != "" and owners.has(k):
+			dup.append(k)
+		owners[k] = i
+	_ok(dup.is_empty(), "every section has its own key %s" % str(dup))
 	_ok(opened, "a Casino that opens mid-game shows open in the sidebar within a second")
 	main.show_page(0)
 	await _settle(0.3)
@@ -3028,6 +3047,7 @@ func _run() -> void:
 	root.size = Vector2i(1440, 900)
 	g.reset_game(true)
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
+	load("res://scripts/pc/pc_boot.gd").shown = true   # My PC opens without its start-up screen in the audits
 	g.ui["guide_done"] = true
 	g.reduce_motion = true
 	main = load("res://scenes/main.tscn").instantiate()
@@ -3063,16 +3083,22 @@ func _run() -> void:
 	g.recalc()
 	await _close_all()
 	# The charts open on the longest names (the fit audit below relies on it).
-	for sec in [[8, Data.STOCKS, "Shares"], [10, Data.COINS, "Crypto"]]:
-		main.show_page(int(sec[0]))
-		await _settle(0.3)
-		var mp = main._pages[int(sec[0])]
+	# 1.7: Shares and Crypto are the Stocks and Coin Wallet apps' windows on My PC.
+	for sec in [["stocks", Data.STOCKS, "Shares"], ["wallet", Data.COINS, "Crypto"]]:
+		main.open_pc(String(sec[0]))
+		await _settle(0.6)
+		var pcp = main._pages[main.SEC_PC]
+		var win = pcp.shell.window_of(String(sec[0])) if pcp != null and pcp.shell != null else null
+		var mp = win.app.hosted_page() if win != null else null
+		_ok(win != null and win.size.x >= 900.0, "%s: its app opens as a window wide enough for the market (%s)" % [sec[2], str(win.size) if win != null else "none"])
 		var want := ""
 		for a in sec[1]:
 			if String(a[0]) == _longest(sec[1]):
 				want = String(a[1])
 		var shown: String = String(mp._c_name.text) if mp != null and mp.get("_c_name") != null else ""
 		_ok(want != "" and shown == want, "%s: the chart opens on the longest name ('%s', wants '%s')" % [sec[2], shown, want])
+		if win != null:
+			pcp.shell.close_window(win)
 	main.show_page(0)
 	await _close_all()
 	_min_window()

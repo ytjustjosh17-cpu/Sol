@@ -87,6 +87,9 @@ var _gaps_n := -1
 var _gaps_long := false
 var _next_room := true      # the Next row fits (a very short screen drops it)
 var side := false   # wide layout: the tower beside the column (the guide reads it)
+var _pc_card: PcEarnCard    # 1.7: Buy a PC (a phone: until it is bought), My PC (a computer: always)
+var _pc_btn: HeadBtn        # 1.7, phone: the My PC glyph at the top once the PC is yours
+var _pc_shown := -1         # what the phone showed last: 0 none, 1 the card, 2 the glyph
 
 
 func _ready() -> void:
@@ -239,6 +242,15 @@ func _ready() -> void:
 	_spend.pressed.connect(_on_spend)
 	_hold_opens_settings(_spend)
 	add_child(_spend)
+	# 1.7: My PC, beside Goals and Spend once you own one.
+	_pc_btn = HeadBtn.new("desktop", "My PC")
+	_pc_btn.name = "MyPcGlyph"
+	_pc_btn.tooltip_text = "My PC"
+	_pc_btn.visible = false
+	_pc_btn.pressed.connect(func():
+		Kit.tick()
+		PcRoute.open(self, ""))
+	add_child(_pc_btn)
 
 	# 1.3: "While you were away": a card at the top of Earn, never a pop-up.
 	# What you earned (already in your cash) is kept apart from what waits
@@ -289,6 +301,14 @@ func _ready() -> void:
 	_away_btn.pressed.connect(_on_away)
 	Kit.press_fx(_away_btn)
 	wr.add_child(_away_btn)
+
+	# 1.7: Buy a PC (then My PC on a computer), a card like the away card.
+	_pc_card = PcEarnCard.new()
+	_pc_card.visible = false
+	add_child(_pc_card)
+	_pc_card.minimum_size_changed.connect(func():
+		if _pc_card.visible and not Kit.desktop:
+			_layout.call_deferred())   # its line wrapped to more (or fewer) lines
 
 	# The tray under the art: three tiles (a panel of rows when sideways).
 	_strip = Panel.new()
@@ -443,6 +463,9 @@ func _layout() -> void:
 	if _away.visible:
 		_place_away(cw)
 		away_h = _away.size.y + 10.0
+	if _pc_card.visible:
+		_place_pc(cw)
+		away_h += _pc_card.size.y + 10.0
 	var room := h - _bottom() - tray_h - 10.0 - top - away_h
 	var ch := maxf(120.0, room)   # at least 120, so a small screen with the away card still fits
 	# A very tall screen: the art stops at CARD_MAX_TALL times its width and
@@ -455,7 +478,9 @@ func _layout() -> void:
 	_tasks.size = Vector2(52, 52)
 	_spend.position = Vector2(x0 + 50.0, y0 + 2)
 	_spend.size = Vector2(52, 52)
-	_place_service(x0 + 110.0, x0 + cw, y0 + 4.0)
+	_pc_btn.position = Vector2(x0 + 104.0, y0 + 2)
+	_pc_btn.size = Vector2(52, 52)
+	_place_service(x0 + (164.0 if _pc_btn.visible else 110.0), x0 + cw, y0 + 4.0)
 	_worth.position.y = y0 + cash_y
 	_worth.size.y = cash_h
 	_cash_cx = x0 + cw * 0.5
@@ -469,7 +494,10 @@ func _layout() -> void:
 		y += NEXT_H + 10.0
 	if _away.visible:
 		_away.position = Vector2(x0, y)
-		y += away_h
+		y += _away.size.y + 10.0
+	if _pc_card.visible:
+		_pc_card.position = Vector2(x0, y)
+		y += _pc_card.size.y + 10.0
 	_card.position = Vector2(x0, y)
 	_card.size = Vector2(cw, ch)
 	_strip.position = Vector2(x0, y + ch + 10.0)
@@ -506,7 +534,9 @@ func _layout_land() -> void:
 	_tasks.size = Vector2(52, 52)
 	_spend.position = Vector2(x0 + 54, 4)
 	_spend.size = Vector2(52, 52)
-	_place_service(x0 + 114.0, x0 + col, 6.0)
+	_pc_btn.position = Vector2(x0 + 108, 4)
+	_pc_btn.size = Vector2(52, 52)
+	_place_service(x0 + (168.0 if _pc_btn.visible else 114.0), x0 + col, 6.0)
 	var cash_h := UI.DISPLAY.get_height(fs)
 	var cash_y := 50.0 - roundf(fs * 0.12)
 	_worth.position = Vector2(x0 + 4, cash_y)
@@ -540,6 +570,15 @@ func _layout_land() -> void:
 			_away.position = Vector2(cx, ctop)
 			_place_away(cw)
 			ctop += _away.size.y + 8.0
+	if _pc_card.visible:
+		_place_pc(col)
+		if ytop + _pc_card.size.y + 12.0 + strip_min <= h - bottom:
+			_pc_card.position = Vector2(x0, ytop)
+			ytop += _pc_card.size.y + 12.0
+		else:
+			_place_pc(cw)
+			_pc_card.position = Vector2(cx, ctop)
+			ctop += _pc_card.size.y + 8.0
 	# The three actions stacked as rows at the foot of the column.
 	var row_h := clampf((h - bottom - ytop - 16.0) / 3.0, MIN_ROW, LAND_ROW_H)
 	var strip_h := row_h * 3.0 + 16.0
@@ -550,8 +589,8 @@ func _layout_land() -> void:
 	var spare := h - bottom - strip_h - ytop
 	if h >= 560.0 and spare > LAND_GAP * 2.0:   # tablets only (a phone sideways is under 560 tall)
 		var dy := roundf((spare - LAND_GAP) * 0.5)
-		var moved: Array = [_tasks, _spend, _service, _worth, _rate_row]
-		for n in [_next, _away]:
+		var moved: Array = [_tasks, _spend, _pc_btn, _service, _worth, _rate_row]
+		for n in [_next, _away, _pc_card]:
 			if is_equal_approx((n as Control).position.x, x0):   # in the column, not over the tower
 				moved.append(n)
 		for n in moved:
@@ -668,6 +707,7 @@ func _refresh() -> void:
 		_service.text = full if _text_w(_service, full) + 32.0 <= _service_room else "Service"
 		_fit_service()
 	_spend.visible = not Game.biz.is_empty()
+	_refresh_pc()
 	_refresh_away()
 	_refresh_next()
 	_tick()
@@ -769,6 +809,29 @@ func _on_next() -> void:
 func _place_away(width: float) -> void:
 	_away.size = Vector2(width, 0)
 	_away.size = Vector2(width, _away.get_combined_minimum_size().y)
+
+
+func _place_pc(width: float) -> void:
+	_pc_card.size = Vector2(width, _pc_card.height_for(width))
+
+
+func _refresh_pc() -> void:
+	## 1.7: the phone shows the Buy a PC card once there is a company (the
+	## first minutes stay about the tower), and the My PC glyph once it is
+	## bought; a computer keeps its PC panel. An old save's miner refund
+	## shows on the card once (PcEarnCard), never as a pop-up.
+	_pc_card.refresh()
+	if Kit.desktop:
+		return
+	# The card: Buy a PC, or the one-time note that old miners were refunded.
+	var card := (not Game.pc_owned() and not Game.biz.is_empty()) or Game.pc_refund() > 0.0
+	var want := int(card) + 2 * int(Game.pc_owned())
+	if want == _pc_shown:
+		return
+	_pc_shown = want
+	_pc_card.visible = card
+	_pc_btn.visible = Game.pc_owned()
+	_layout.call_deferred()
 
 
 static func _n(n: int, one: String, many: String) -> String:
@@ -1303,7 +1366,7 @@ func _dk_waking() -> bool:
 
 func _build_desk() -> void:
 	side = true   # the guide floats its card on the tower, as in the wide layout
-	for n in [_tasks, _next, _spend, _service]:
+	for n in [_tasks, _next, _spend, _service, _pc_btn]:
 		(n as CanvasItem).visible = false
 	# The hero: cash to the penny, where the page title would be. It reads the
 	# cash every frame, so fast clicking glides on as on a phone.
@@ -1431,6 +1494,9 @@ func _build_desk() -> void:
 	_away_sep.color = UI.DESK_LINE
 	remove_child(_away)
 	_dk_rbox.add_child(_away)
+	remove_child(_pc_card)
+	_dk_rbox.add_child(_pc_card)
+	_pc_card.visible = true
 	# The daily gift, rewards to claim (the gift claims in its own panel),
 	# today's goals, then Recent in the room the column has left.
 	_dk_gift = EarnDesk.GiftPanel.new()
@@ -1563,6 +1629,7 @@ func _refresh_desk() -> void:
 		_layout_desk.call_deferred()   # the actions changed width: the cash gets the rest
 	_refresh_rate_desk()
 	_refresh_away()
+	_pc_card.refresh()
 	_refresh_next_desk()
 	_dk_gift.refresh()
 	_dk_goals.refresh()

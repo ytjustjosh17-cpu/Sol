@@ -8,11 +8,47 @@ extends AppWindow
 var _rows := {}      # id -> {row, chip, state_l, bar}
 var _was := {}       # id -> "buy" | "busy" | "done" (to see an install finish)
 var net_l: Label
+var focus := ""      # an app to show first (a link from Shares, Crypto or mining): scrolled to and lit
 
 
 func _init() -> void:
 	super()
 	pref_size = Vector2(460, 560)
+
+
+static func at(id: String) -> PcInstaller:
+	## App Installer opened at one app's row (PcRoute: the app isn't installed yet).
+	var a := PcInstaller.new()
+	a.app_id = "installer"
+	a.focus = id
+	return a
+
+
+func show_app(id: String) -> void:
+	## Scrolls to an app's row and lights it for a moment.
+	focus = id
+	if not _rows.has(id) or not is_inside_tree():
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(self) or not _rows.has(id):
+		return
+	var box: Control = _rows[id]["box"]
+	if scroll != null:
+		scroll.ensure_control_visible(box)
+	await get_tree().process_frame   # the scroll has moved
+	if not is_instance_valid(self) or not is_instance_valid(box):
+		return
+	var glow := ColorRect.new()   # over the row (not in its box: a container would lay it out)
+	glow.color = Color(UI.TEXT, 0.10)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.position = box.global_position - global_position - Vector2(6, 4)
+	glow.size = box.size + Vector2(12, 8)
+	add_child(glow)
+	var t := glow.create_tween()
+	t.tween_interval(1.2)
+	t.tween_property(glow, "modulate:a", 0.0, Motion.d(0.6))
+	t.tween_callback(glow.queue_free)
 
 
 func build_app() -> void:
@@ -31,6 +67,8 @@ func build_app() -> void:
 			content.add_child(rule)
 		first = false
 		content.add_child(_row(a))
+	if focus != "":
+		show_app.call_deferred(focus)
 
 
 func _row(a: Dictionary) -> Control:
@@ -67,7 +105,7 @@ func _row(a: Dictionary) -> Control:
 	var bar := PcTransfer.new("down", true)
 	bar.visible = false
 	box.add_child(bar)
-	_rows[id] = {"chip": chip, "state": state_l, "bar": bar}
+	_rows[id] = {"chip": chip, "state": state_l, "bar": bar, "box": box}
 	return box
 
 

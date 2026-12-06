@@ -468,7 +468,22 @@ func _notification(what: int) -> void:
 				(l as Node).free()
 
 
+func _needs_app() -> bool:
+	## 1.7: buying, swapping and locking need the Stocks or Coin Wallet app
+	## (a link from the news or Earn can open this page without it). Says
+	## why and opens the way there: the app's row in App Installer, or the PC.
+	var why := Game.trade_block_reason(kind)
+	if why == "":
+		return false
+	Kit.haptic("error")
+	Kit.toast(why)
+	PcRoute.open(self, PcRoute.app_for(kind))
+	return true
+
+
 func _on_buy() -> void:
+	if _needs_app():
+		return
 	if Game.cash < 0.01:
 		Kit.toast("No cash to spend")
 		return
@@ -495,7 +510,7 @@ func _on_sell() -> void:
 
 
 func _on_convert() -> void:
-	if not _blocked_sell():
+	if not _blocked_sell() and not _needs_app():
 		TradeSheet.open(kind, sym, "convert")
 
 
@@ -510,6 +525,8 @@ func _on_stake() -> void:
 	var matured := locked > 0.0 and Game.stake_left(sym) <= 0.0
 	if free > 0.0 and not matured:   # unlock first, so ready coins are never re-locked by mistake
 		# Any amount: slider, chips or a typed amount.
+		if _needs_app():
+			return
 		TradeSheet.open(kind, sym, "lock")
 		return
 	actions.append({"text": "Close", "style": "plain"})

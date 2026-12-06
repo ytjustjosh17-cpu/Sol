@@ -20,8 +20,7 @@ extends SceneTree
 
 const MIN_TAP := 48.0
 const MIN_CLICK := 28.0
-# Every name the PC calls in the 1.7 API contract (API.md). Once the game has
-# the PC (PcApi.live()), each must exist.
+# Every name the PC calls in the 1.7 API contract (API.md): each must exist.
 const API_FNS := ["pc_owned", "app_installed", "app_installing", "app_price", "app_install_secs", "app_block_reason",
 	"part_level", "part_max", "part_price", "part_gain_text", "net_level", "net_mbps", "net_price", "pc_heat", "pc_hot",
 	"buy_app", "buy_part", "buy_net", "app_install_left_s", "part_block_reason", "net_block_reason", "mining_on", "_pc_grant"]
@@ -36,7 +35,7 @@ var desk := false
 
 
 func _initialize() -> void:
-	create_timer(300.0).timeout.connect(func():
+	create_timer(420.0).timeout.connect(func():
 		print("FAIL  timed out")
 		print("Failures: ", fails + 1)
 		quit(1))
@@ -165,19 +164,14 @@ func _run() -> void:
 	root.add_child(main)
 	await _settle(0.6)
 	g.cash = 1.0e9
-	if not api.live():
-		api.stub_reset()
-	else:
-		g._pc_grant(["wallet", "miner"])   # the PC, and the Miner so the parts can be bought
+	g._pc_grant(["wallet", "miner"])   # the PC, and the Miner so the parts can be bought
 	while kit.close_top():
 		await _settle(0.2)
-	print("NOTE  %s, the PC API is %s" % ["computer" if desk else "phone", "live" if api.live() else "stubbed (pc_api.gd STUB)"])
-	if api.live():
-		var miss: Array = []
-		for fn in API_FNS:
-			if not g.has_method(fn):
-				miss.append(fn)
-		_ok(miss.is_empty(), "every PC API function the shell calls exists %s" % ", ".join(miss))
+	var miss: Array = []
+	for fn in API_FNS:
+		if not g.has_method(fn):
+			miss.append(fn)
+	_ok(miss.is_empty(), "every PC API function the shell calls exists %s" % ", ".join(miss))
 	# ---- start-up ----
 	boot_s.shown = false
 	var page = load("res://scripts/pc/pc_desktop_page.gd").new()
@@ -280,10 +274,7 @@ func _run() -> void:
 			main.pop()
 			await _settle(0.6)
 	# ---- Speed Test ----
-	if not api.live():
-		api._stub["apps"]["speed"] = true
-	else:
-		g._pc_grant(["speed"])
+	g._pc_grant(["speed"])
 	shell._sync_icons()
 	await _settle(0.2)
 	if shell.icon("speed") != null:
@@ -324,17 +315,262 @@ func _run() -> void:
 		main.pop()
 		await _settle(0.6)
 		_ok(main._stack.is_empty(), "Back leaves the desktop")
+	await _wiring()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
 
-func _finish_installs() -> void:
-	## Downloads move on paid time (live) or the game clock (stub): jump ahead.
-	if api.live():
-		g._tick_installs(1.0e6)
+func _is(x, file: String) -> bool:
+	## Class checks by script path (a class name here compiles before the autoloads).
+	return x is Object and is_instance_valid(x) and x.get_script() != null and String(x.get_script().resource_path).ends_with("scripts/" + file)
+
+
+func _top_app():
+	## The open app: a phone's pushed app page, or the front window on My PC.
+	if desk:
+		var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+		if pcp == null or pcp.shell == null or pcp.shell.focused == null:
+			return null
+		return pcp.shell.focused.app
+	var t = _top()
+	return t.app if t != null and t.get("app") != null else null
+
+
+func _home() -> void:
+	while kit.close_top():
+		await _settle(0.2)
+	main._clear_stack()
+	if desk:
+		var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+		if pcp != null and pcp.shell != null:
+			for w in pcp.shell.windows():
+				pcp.shell.close_window(w)
+	main.set("_last_tab_ms", -100000)
+	main.show_page(0)
+	await _settle(0.5)
+	main.set("_last_push_ms", -100000)
+
+
+func _open(app: String):
+	await _home()
+	main.open_pc(app)
+	await _settle(0.8)
+	return _top_app()
+
+
+func _wiring() -> void:
+	## Helper D (1.7): the PC in the real game. Earn's card buys the PC and
+	## opens it; every way in (open_pc) picks the buy screen, App Installer
+	## at the app's row, or the app; Stocks and Coin Wallet host the Shares
+	## and Crypto pages without doubled chrome and their detail pages work;
+	## Crypto Miner shows the numbers the game pays; the old-miner refund
+	## shows once on Earn; the Invest tab's cards open the apps; a reset PC
+	## shows the buy screen again.
+	await _home()
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.reduce_motion = true
+	g.cash = 1.0e9
+	g.open_business("shop", "Test Shop")
+	g.flush_changes()
+	await _settle(0.6)
+	var earn = main._pages[0]
+	earn.refresh()
+	await _settle(0.4)
+	var card = earn._pc_card
+	_ok(card != null and card.is_visible_in_tree() and card.title_l.text == "Buy a PC" and card.chip.text == g.money_short(g.pc_price()), "Earn shows Buy a PC with its price (%s)" % (card.chip.text if card != null else "none"))
+	if not desk:
+		_ok(not earn._pc_btn.visible, "no My PC glyph before the PC is bought")
+		_buttons_ok("Earn with the PC card", earn, earn.get_global_rect())
+	var paid: float = g.pc_price()
+	var c0: float = g.cash
+	await _click(card.chip)
+	await _settle(0.8)
+	_ok(g.pc_owned() and c0 - g.cash > paid - 100.0 and c0 - g.cash <= paid + 0.01, "its chip buys the PC for the price shown (owned %s, paid %s of %s)" % [g.pc_owned(), str(c0 - g.cash), str(paid)])
+	var pcp = _top() if not desk else main._pages[main.SEC_PC]
+	_ok(_is(pcp, "pc/pc_desktop_page.gd") and pcp.shell != null, "buying turns the PC on (My PC opens)")
+	await _home()
+	earn.refresh()
+	await _settle(0.5)
+	if not desk:
+		_ok(not card.visible and earn._pc_btn.visible, "then the card makes way for a My PC glyph at the top")
+		await _click(earn._pc_btn)
+		await _settle(0.6)
+		_ok(_is(_top(), "pc/pc_desktop_page.gd"), "the glyph opens My PC")
 	else:
-		for it in api._stub["installs"]:
-			it["start"] = float(it["start"]) - 1.0e6
+		_ok(card.is_visible_in_tree() and card.title_l.text == "My PC", "a computer keeps the card as My PC")
+	# Not installed: App Installer at the app's row.
+	var inst = await _open("stocks")
+	_ok(_is(inst, "pc/pc_installer.gd") and inst.focus == "stocks", "a way into Stocks without the app opens App Installer at it")
+	if desk and inst != null:
+		_ok(main._current == main.SEC_PC and main._pages[main.SEC_PC].shell.window_of("installer").size.x > 300.0, "a computer opens it as a full window on the My PC section")
+	# A share's page opened from a link: Buy says why and goes to the app.
+	await _home()
+	main.push(load("res://scripts/asset_detail.gd").new("share", "NRV"))
+	await _settle(0.6)
+	var ad = main._stack.back() if not main._stack.is_empty() else null
+	if _is(ad, "asset_detail.gd"):
+		ad._on_buy()
+		await _settle(0.8)
+		var ia = _top_app()
+		_ok(not kit.has_open() and _is(ia, "pc/pc_installer.gd") and ia.focus == "stocks", "Buy on a share without Stocks opens App Installer at Stocks")
+	# The apps.
+	g._pc_grant(["stocks", "wallet", "miner"])
+	g.buy_asset("share", "NRV", 5000.0)
+	g.buy_asset("coin", "BTC", 5000.0)
+	var st = await _open("stocks")
+	var sp = st.hosted_page() if st != null else null
+	_ok(sp != null and sp.has_meta("hosted") and (sp.get("only") == 0 or sp.get("kind") == "share"), "Stocks hosts the Shares page")
+	if sp != null and not desk:
+		_ok(not sp._seg.visible and (sp._title_label == null or not sp._title_label.visible), "hosted on a phone: no tabs, no big title")
+		_ok(sp._margin.get_theme_constant("margin_bottom") <= 16 and sp.body.get_child(0).custom_minimum_size.y <= 8.0, "hosted on a phone: no top gap or room for the tab bar")
+		_buttons_ok("Stocks", _top(), _top().get_global_rect())
+		var r: Control = sp._share_rows["NRV"]
+		sp.scroll.ensure_control_visible(r)
+		await _settle(0.3)
+		await _click(r)
+		await _settle(0.7)
+		_ok(_is(_top(), "asset_detail.gd") and _top().sym == "NRV", "a share row opens its page over the app")
+		_top()._on_buy()
+		await _settle(0.5)
+		_ok(kit.has_open(), "its Buy opens the trade sheet")
+		kit.close_top()
+		await _settle(0.4)
+		main.pop()
+		await _settle(0.6)
+		_ok(_top() != null and _top().get("app") == st, "Back from it returns to Stocks")
+	elif sp != null:
+		_ok(sp._title_label == null or not sp._title_label.visible, "hosted on a computer: the window's title bar is the title")
+		var win = main._pages[main.SEC_PC].shell.window_of("stocks")
+		_ok(win != null and win.size.x >= minf(900.0, main._pages[main.SEC_PC].shell.layer.size.x - 40.0), "Stocks opens wide (%s)" % (str(win.size) if win != null else "none"))
+		sp._details("NRV")
+		await _settle(0.7)
+		var insp = main._stack.back() if not main._stack.is_empty() else null
+		_ok(_is(insp, "asset_detail.gd") and insp.get_parent().name == "DetailPane", "a share's details open in the inspector beside My PC")
+	var wa = await _open("wallet")
+	var wp = wa.hosted_page() if wa != null else null
+	_ok(wp != null and (wp.get("only") == 2 or wp.get("kind") == "coin"), "Coin Wallet hosts the Crypto page")
+	if wp != null and not desk:
+		_buttons_ok("Coin Wallet", _top(), _top().get_global_rect())
+		wp.scroll.ensure_control_visible(wp._coin_rows["BTC"])
+		await _settle(0.3)
+		await _click(wp._coin_rows["BTC"])
+		await _settle(0.7)
+		_ok(_is(_top(), "asset_detail.gd") and _top().kind == "coin", "a coin row opens its page over the app")
+		if _is(_top(), "asset_detail.gd"):
+			_top()._on_stake()
+			await _settle(0.5)
+			_ok(kit.has_open(), "locking (staking) opens from it")
+			kit.close_top()
+			await _settle(0.3)
+			_top()._on_convert()
+			await _settle(0.5)
+			_ok(kit.has_open(), "convert opens from it")
+			kit.close_top()
+			await _settle(0.3)
+	# Crypto Miner.
+	g.set_mine_target("BTC")
+	g.buy_part("gpu")
+	g.buy_part("gpu")
+	var mn = await _open("miner")
+	_ok(_is(mn, "pc/pc_miner.gd"), "Crypto Miner opens its mining room")
+	if _is(mn, "pc/pc_miner.gd"):
+		mn.refresh_app()
+		_ok(mn.figs["hash"].text == mn.hash_text(g.mine_hashrate()) and mn.figs["net"].text == load("res://scripts/ui.gd").per_h(g.mine_net_h()), "the Miner shows the hash rate and what it pays (%s, %s)" % [mn.figs["hash"].text, mn.figs["net"].text])
+		_ok(g.mine_power_cost_h() > 0.0 and mn.figs["power"].text.contains(g.money_short(g.mine_power_cost_h())), "and the power taken off (%s)" % mn.figs["power"].text)
+		_ok(mn.room.cards == g.rigs_total() and mn.room.on, "its room shows every card at work (%d)" % mn.room.cards)
+		var b0: int = mn.get_script().blocks
+		mn._on_block()
+		_ok(mn.get_script().blocks == b0 + 1 and mn.blocks_l.text.contains(str(b0 + 1)), "a block found moves the counter (pays nothing: %s)" % mn.blocks_l.text)
+		var was: bool = g.mine_autosell
+		mn.scroll.ensure_control_visible(mn.autosell)
+		await _settle(0.2)
+		await _click(mn.autosell)
+		await _settle(0.4)
+		mn.refresh_app()
+		_ok(g.mine_autosell != was and mn.figs["net"].text == load("res://scripts/ui.gd").per_h(g.mine_net_h()), "Auto-sell switches and the pay follows (%s)" % mn.figs["net"].text)
+		mn.scroll.ensure_control_visible(mn.change_b)
+		await _settle(0.2)
+		await _click(mn.change_b)
+		await _settle(0.4)
+		_ok(kit.has_open(), "Change lists the coins")
+		kit.close_top()
+		await _settle(0.3)
+		_ok(g.set_mine_target("ETH") and true, "a coin can be picked")
+		mn.refresh_app()
+		_ok(mn.coin_title.text.contains(String(Data.coin("ETH")[1])), "the Miner names the coin it digs")
+		if not desk:
+			_buttons_ok("Crypto Miner", _top(), _top().get_global_rect())
+		mn.scroll.ensure_control_visible(mn.parts_b)
+		await _settle(0.2)
+		await _click(mn.parts_b)
+		await _settle(0.6)
+		_ok(_is(_top_app(), "pc/pc_computer.gd"), "Upgrade parts opens My Computer (%s)" % str(_top_app()))
+		g.miners["hash"] = 1.0e30
+		mn.refresh_app()
+		_ok(mn.why_text() != "" and mn.why_l.visible, "a capped Miner says why (%s)" % mn.why_l.text)
+		g.miners["hash"] = 0.0
+		g.recalc()
+	# The Invest tab's cards (a phone) and Invest on a computer.
+	await _home()
+	if not desk:
+		main.show_page(2)
+		await _settle(0.5)
+		var ip = main._pages[2]
+		ip._seg.select(0, true)
+		await _settle(0.4)
+		var ob: Button = ip._pc_cards[0]["btn"]
+		_ok(ob.is_visible_in_tree() and ob.text == "Open in My PC", "the Invest tab's Shares card says Open in My PC")
+		_buttons_ok("Invest tab card", ip, ip.get_global_rect())
+		await _click(ob)
+		await _settle(0.7)
+		_ok(_top_app() != null and _top_app().app_id == "stocks", "it opens Stocks")
+		await _home()
+		main.show_page(2)
+		ip._seg.select(2, true)
+		await _settle(0.4)
+		await _click(ip._pc_cards[2]["row"])
+		await _settle(0.7)
+		_ok(_is(_top(), "pc/pc_desktop_page.gd"), "the My PC row opens the desktop")
+	else:
+		g.ui["invest_tab"] = 0
+		main.show_page(2)
+		await _settle(0.4)
+		_ok(main._current == main.SEC_PC, "Invest (a goal's link) opens My PC on a computer")
+		g.ui["invest_tab"] = 1
+		main.show_page(2)
+		await _settle(0.4)
+		_ok(main._current == main.SEC_PROPERTY, "and Property when that was last")
+	# The old miners' refund: once, on Earn, never a pop-up.
+	await _home()
+	g.pc["refund"] = 12345.0
+	g.pc["refund_seen"] = false
+	earn.refresh()
+	await _settle(0.5)
+	_ok(not kit.has_open() and card.is_visible_in_tree() and card.sub_l.text.contains("Your old miners were refunded: " + g.money(12345.0)), "the refund shows once on Earn's card (%s)" % card.sub_l.text)
+	await _click(card.chip)
+	await _settle(0.4)
+	earn.refresh()
+	await _settle(0.4)
+	_ok(g.pc_refund() == 0.0 and bool(g.pc.get("refund_seen", false)) and card.title_l.text != "Old miners refunded", "Got it marks it seen")
+	# A reset PC (a rebirth) shows the buy screen again.
+	main.open_pc("")
+	await _settle(0.8)
+	var dp = main._pages[main.SEC_PC] if desk else _top()
+	g.pc["owned"] = false
+	g.pc_changed.emit()
+	await _settle(0.4)
+	_ok(_is(dp, "pc/pc_desktop_page.gd") and dp.shell == null and dp.buy_view != null, "without a PC, My PC shows the buy screen")
+	if _is(dp, "pc/pc_desktop_page.gd") and dp.buy_b != null:
+		await _click(dp.buy_b)
+		await _settle(0.6)
+		_ok(g.pc_owned() and dp.shell != null, "and its Buy turns the PC on")
+	await _home()
+
+
+func _finish_installs() -> void:
+	## Downloads move on paid time only: jump ahead.
+	g._tick_installs(1.0e6)
 
 
 func _desk_windows(page) -> void:
@@ -387,23 +623,13 @@ func _desk_windows(page) -> void:
 	_ok(shell.windows().size() == 1 and shell.focused == a, "the other window comes to the front")
 	await _key(KEY_ESCAPE)
 	_ok(shell.windows().is_empty(), "Esc closes the last window")
-	# Helper D's hosting: an existing Page inside a window.
-	var api_s = load("res://scripts/pc/pc_apps.gd")
-	var aw_s = load("res://scripts/pc/app_window.gd")
-	api_s.register("stocks", func():
-		var w = aw_s.new()
-		w.host_page(load("res://scripts/page.gd").new("Hosted", true))
-		return w)
-	if not api.live():
-		api._stub["apps"]["stocks"] = true
-	else:
-		g._pc_grant(["stocks"])
+	# Stocks hosts the game's own Shares page inside its window.
+	g._pc_grant(["stocks"])
 	shell.open_app("stocks")
 	await _settle(0.4)
 	var sw = shell.window_of("stocks")
 	var hp = sw.app.hosted_page() if sw != null else null
 	_ok(hp != null and hp.has_meta("hosted") and sw.get_global_rect().encloses(hp.get_global_rect().grow(-1.0)), "an existing Page sits inside a window, marked hosted")
-	api_s._extra.erase("stocks")
 	await _key(KEY_ESCAPE)
 	_ok(shell.windows().is_empty(), "Esc closed the hosted window")
 	await _key(KEY_ESCAPE)

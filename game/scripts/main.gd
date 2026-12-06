@@ -18,23 +18,24 @@ var _last_tab := -1        # the tab asked for last, and when (tab_request)
 var _last_tab_ms := -10000
 # Desktop (Kit.desktop): a sidebar, a status bar and an inspector replace the
 # tab bar, the cash pill and back. Sections 5 and up (Goals, Casino,
-# Settings, then 1.4's Shares, Property, Crypto, Bank, Achievements, Stats
-# and Rebirth) are made the first time they open. Section 2 (Invest) is not
-# made on a computer: asking for it opens Shares, Property or Crypto.
+# Settings, then My PC, Property, Bank, Achievements, Stats and Rebirth) are
+# made the first time they open. Section 2 (Invest) is not made on a
+# computer: asking for it opens Property or My PC. Since 1.7 Shares and
+# Crypto are apps on the PC (section 10, the old Crypto, is never made).
 var sidebar: DeskSidebar
 var topbar: DeskTopBar
 var _pane_bg: ColorRect
-const DESK_SECTIONS := ["Goals", "Casino", "Settings", "Shares", "Property", "Crypto", "Bank", "Achievements", "Stats", "Rebirth"]   # sections 5 to 14
+const DESK_SECTIONS := ["Goals", "Casino", "Settings", "My PC", "Property", "Crypto", "Bank", "Achievements", "Stats", "Rebirth"]   # sections 5 to 14 (10 unused since 1.7)
 const SEC_GOALS := 5
 const SEC_CASINO := 6
 const SEC_SETTINGS := 7
-const SEC_SHARES := 8      # then Property 9 and Crypto 10, in InvestPage's tab order
+const SEC_PC := 8          # My PC (1.7; was Shares)
+const SEC_PROPERTY := 9
 const SEC_BANK := 11
 const SEC_ACH := 12
 const SEC_STATS := 13
 const SEC_REBIRTH := 14
 const SEC_LAST := 14
-const INVEST_KINDS := ["shares", "property", "crypto"]
 ## Desktop Quit: what ends the game once it is saved. A test swaps it for a stub.
 var quit_fn: Callable = func(): get_tree().quit()
 
@@ -287,6 +288,8 @@ func push(p: Control, from_tab := false) -> void:
 	var in_pane := Kit.detail_pane and not cover
 	var replace := in_pane and from_tab and not _stack.is_empty()
 	var same: bool = not _stack.is_empty() and _stack.back().get_script() == p.get_script()
+	if same and p is PcAppPage and String(_stack.back().get("app_id")) != (p as PcAppPage).app_id:
+		same = false   # one PC app opening another (the Miner's Upgrade parts): a new page
 	if now_ms - _last_push_ms < 450 or (same and p.get_script() != AssetDetail and not replace and not (swap and not full)):
 		p.queue_free()
 		return
@@ -479,7 +482,10 @@ func tab_request(i: int) -> void:
 
 func show_page(i: int) -> void:
 	if Kit.desktop and i == 2:
-		i = SEC_SHARES + clampi(int(Game.ui.get("invest_tab", 0)), 0, 2)   # Invest: the market last used
+		# Invest: Property, or My PC where Shares and Crypto live now.
+		i = SEC_PROPERTY if int(Game.ui.get("invest_tab", 0)) == 1 else SEC_PC
+	elif Kit.desktop and i == SEC_PROPERTY + 1:
+		i = SEC_PC   # the old Crypto section
 	if i >= _pages.size() or _pages[i] == null:
 		if not _ensure_section(i):
 			return
@@ -1265,9 +1271,9 @@ func _home_name(p: Control) -> String:
 	## belongs to. A coin opened from Earn's mining reads "Crypto", a share
 	## "Shares", a property "Property"; anything else names the section on show.
 	if p is AssetDetail:
-		return _tab_name(SEC_SHARES + (2 if (p as AssetDetail).kind == "coin" else 0))
+		return Data.pc_app("wallet" if (p as AssetDetail).kind == "coin" else "stocks").get("name", "My PC")
 	if p is PropertyDetail:
-		return _tab_name(SEC_SHARES + 1)
+		return _tab_name(SEC_PROPERTY)
 	return _tab_name(_current)
 
 
@@ -1295,9 +1301,9 @@ static func _order_of(i: int) -> int:
 
 func nav_button(i: int) -> Control:
 	## The button that opens section i (the guide points at it). On a
-	## computer Invest (2) is the Shares item.
+	## computer Invest (2) is the Property item.
 	if sidebar != null:
-		return sidebar.button(SEC_SHARES if i == 2 else i)
+		return sidebar.button(SEC_PROPERTY if i == 2 else i)
 	if i < _nav._buttons.size():
 		return _nav._buttons[i]
 	return null
@@ -1357,8 +1363,12 @@ func _ensure_section(i: int) -> bool:
 			p = StatsPage.new()
 		SEC_REBIRTH:
 			p = RebirthPage.new()
+		SEC_PC:
+			p = PcDesktopPage.new()
+		SEC_PROPERTY:
+			p = InvestPage.desk_section("property")
 		_:
-			p = InvestPage.desk_section(INVEST_KINDS[i - SEC_SHARES])
+			return false
 	p.set_meta("desk_section", i)
 	_pages[i] = p
 	p.visible = false
@@ -1371,23 +1381,34 @@ func _ensure_section(i: int) -> bool:
 
 
 func _sync_invest_tab(i: int) -> void:
-	## The stand-in Shares, Property and Crypto sections share one InvestPage
-	## design: each shows its own market and title, never the tabs.
-	if i < SEC_SHARES or i > SEC_SHARES + 2 or i >= _pages.size() or _pages[i] == null:
+	## A computer: the Property section is the Invest tab's Property, so a
+	## link to Invest (2) comes back to it; My PC stands for Shares and Crypto.
+	if not Kit.desktop:
 		return
-	var p: Control = _pages[i]
-	if not p.has_meta("invest_tab"):
-		Game.ui["invest_tab"] = i - SEC_SHARES
+	if i == SEC_PROPERTY:
+		Game.ui["invest_tab"] = 1
+	elif i == SEC_PC and int(Game.ui.get("invest_tab", 0)) == 1:
+		Game.ui["invest_tab"] = 0
+
+
+func open_pc(app := "") -> void:
+	## Every way into the PC (Earn's card, the Invest tab, links that used to
+	## open Shares or Crypto): no PC yet, My PC's buy screen; an app that is
+	## installed, the app; one that isn't, App Installer at its row. A phone
+	## pushes the app page alone (Back returns to where you were); a computer
+	## opens the My PC section and the app's window on it.
+	if Kit.desktop:
+		show_page(SEC_PC)
+		var pg = _pages[SEC_PC] if SEC_PC < _pages.size() else null
+		if pg is PcDesktopPage and app != "":
+			(pg as PcDesktopPage).show_app(app)
 		return
-	var k := int(p.get_meta("invest_tab"))
-	var seg = p.get("_seg")
-	if seg != null:
-		(seg as Control).visible = false
-		if int(seg.index) != k:
-			seg.select(k, true)
-	Game.ui["invest_tab"] = k
-	if p.has_method("set_title"):
-		p.call("set_title", String(DESK_SECTIONS[i - NavBar.TABS.size()]))
+	if not Game.pc_owned() or app == "":
+		push(PcDesktopPage.new(), true)
+	elif Game.app_installed(app):
+		push(PcAppPage.new(app), true)
+	else:
+		push(PcAppPage.of(PcInstaller.at(app)), true)
 
 
 func _open_target(tg: String) -> void:
@@ -1451,7 +1472,7 @@ func _input(e: InputEvent) -> void:
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	## Desktop keys (the list is DeskKeys): 1 to 9 the sidebar's first nine
-	## sections (DeskSidebar.key_section), 0, R, C and P the rest (not while
+	## sections (DeskSidebar.key_section), R, C and P the rest (not while
 	## a casino game is open: letters are its own), Ctrl+, Settings, F1 or ?
 	## every key, Esc back or close, Enter the dialog's main button, Space
 	## taps the tower on Earn, Tab with nothing in focus starts the keyboard

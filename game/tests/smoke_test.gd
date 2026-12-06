@@ -21,6 +21,19 @@ static func _new_game(game, fresh := false) -> void:
 	game._pc_grant(["stocks", "wallet", "miner"])
 
 
+func _market_page(main, app: String):
+	## 1.7: Shares and Crypto live in the Stocks and Coin Wallet apps. Opens
+	## the app (installing it free if needed) and returns its hosted page.
+	main.get_node("/root/Game")._pc_grant([app])
+	main.set("_last_push_ms", -100000)
+	main.open_pc(app)
+	await create_timer(0.6).timeout
+	var top = main._stack.back() if not main._stack.is_empty() else null
+	if top == null or top.get("app") == null:
+		return null
+	return top.app.hosted_page()
+
+
 func _initialize() -> void:
 	# Never hang CI: give up after 400 seconds (a loaded machine is slow; tools/check_all.sh stops a suite at 900).
 	create_timer(400.0).timeout.connect(func():
@@ -284,10 +297,8 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	game.ui["deals_quiet"] = false
 	game.deal = {}
-	main.show_page(2)
-	await create_timer(0.5).timeout
-	var inv2 = main._pages[2]
-	inv2._seg.select(0, true)
+	var inv2 = await _market_page(main, "stocks")
+	_check(inv2 != null and inv2.only == 0 and not inv2._seg.visible, "Stocks hosts the Shares page with no tabs")
 	game.ui["sort"] = "up"
 	inv2.refresh()
 	var first_row: Control = null
@@ -308,6 +319,7 @@ func _run() -> void:
 	_check(first_row == inv2._share_rows[best_sym], "Rising sort puts the biggest riser first")
 	_check(inv2._my_shares.get_parent().visible == (game.shares.size() > 0), "owned shares get their own section")
 	game.ui["sort"] = ""
+	main._clear_stack()
 	main.show_page(0)
 	await create_timer(0.4).timeout
 	# Round 2 guards: tap cap, clock going back, penny investments, staking cap.
@@ -483,11 +495,11 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	main.show_page(2)
 	await create_timer(0.4).timeout
-	var inv = main._pages[2]
 	for i in 3:
-		inv._seg.select(i, true)
+		main._pages[2]._seg.select(i, true)
 		await process_frame
-	inv._seg.select(0, true)
+	main._pages[2]._seg.select(0, true)
+	var inv = await _market_page(main, "stocks")
 	inv._sector = "Tech"
 	inv.refresh()
 	var shown := 0
@@ -504,6 +516,7 @@ func _run() -> void:
 		if not (ch is Row):
 			lines += 1
 	_check(lines == maxi(0, shown - 1), "a divider only between rows")
+	main._clear_stack()
 	main.show_page(0)
 	await process_frame
 

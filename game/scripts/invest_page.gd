@@ -1,6 +1,10 @@
 class_name InvestPage
 extends Page
-## Invest tab: shares, property and crypto.
+## Invest tab: shares, property and crypto. Since 1.7 shares and coins live
+## in apps on the PC: the phone's Invest tab shows Property, and its Shares
+## and Crypto tabs a card each that opens the Stocks or Coin Wallet app in My
+## PC (or the App Installer, or the PC's buy screen: main.open_pc). The apps
+## host this same page with one market and no tabs (`only`, app_page()).
 
 var _seg   # Segmented on phones, Plain.DeskTabs on a computer (same API)
 var _views: Array = []
@@ -38,15 +42,6 @@ var _all_coins: VBoxContainer
 var _my_coins_l: Label
 var _all_coins_l: Label
 var _counts := {}   # "Yours" label -> its count label
-var _mine_note: Label
-var _mine_title: Label
-var _mine_sub: Label
-var _mine_tile_box: Control
-var _mine_count: Label
-var _mine_target_sym := ""
-var _rig_btn: Button
-var _rack: Control
-var _mup_rows := {}   # miner upgrades: "speed" / "cool" -> Row
 var _hint: Label
 var _sort_pills: Array = []
 var _order_key := {}   # list -> last order, so rows only move when it changes
@@ -60,11 +55,24 @@ var _mood_box: Control
 var _mood_bar: Control
 var _mood_label: Label
 var _mood_value := 50.0
+var only := -1             # -1: the Invest tab; 0: Shares only (Stocks), 2: Crypto only (Coin Wallet)
+var _sum_card: Control     # the summary card (hidden on the Invest tab's Shares and Crypto)
+var _pc_cards := {}        # tab -> {"line": Label, "btn": Button, "row": Row} (the Invest tab)
+const TAB_APP := {0: "stocks", 2: "wallet"}
 
 
-func _init() -> void:
-	super("Invest")
+func _init(only_tab := -1) -> void:
+	only = only_tab
+	super("Invest" if only_tab < 0 else ("Shares" if only_tab == 0 else "Crypto"))
 	wide = true   # wide screens: summary and yours on the left, the market on the right (TwoCol)
+
+
+static func app_page(kind: String) -> Page:
+	## The page the Stocks ("share") or Coin Wallet ("coin") app hosts: the
+	## computer's market section page, or the phone's one-market Invest page.
+	if Kit.desktop:
+		return DeskMarket.new(kind)
+	return InvestPage.new(2 if kind == "coin" else 0)
 
 
 static func desk_section(kind: String) -> Page:
@@ -88,7 +96,8 @@ func build() -> void:
 	_seg = Segmented.new(["Shares", "Property", "Crypto"], "tabs")
 	_seg.changed.connect(func(i):
 		Kit.haptic("selection")
-		Game.ui["invest_tab"] = i
+		if only < 0:
+			Game.ui["invest_tab"] = i
 		_sorted.clear()
 		refresh_view())
 	# Lists re-sort only when the page is shown or a choice is made, so a
@@ -96,18 +105,39 @@ func build() -> void:
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
 			_sorted.clear())
-	_seg.select(int(Game.ui.get("invest_tab", 0)))
+	_seg.select(only if only >= 0 else clampi(int(Game.ui.get("invest_tab", 0)), 0, 2))
 	# Narrow: one column. Wide (Plain.two_cols()): tabs, the summary and what you own
 	# on the left, the market on the right, so both lists show at once.
 	var tc := TwoCol.new(0.5, 0.5)
 	_tc = tc
 	body.add_child(tc)
 	tc.left.add_child(_seg)
+	_seg.visible = only < 0   # an app shows one market: no tabs
 	_summary_card(tc.left)
 	_park = VBoxContainer.new()
 	_park.visible = false
+	if only < 0:
+		# The Invest tab: Property, and a card each for the apps.
+		var sb0 := _half(tc.left)
+		sb0.add_child(_pc_card(0))
+		var pb := _half(tc.left)
+		var pm := _half(tc.right)
+		_build_props(pb, pm)
+		var cb0 := _half(tc.left)
+		cb0.add_child(_pc_card(2))
+		_views = [[sb0, _half(tc.right)], [pb, pm], [cb0, _half(tc.right)]]
+	elif only == 0:
+		_views = [_build_shares(tc), [_half(tc.left), _half(tc.right)], [_half(tc.left), _half(tc.right)]]
+	else:
+		_views = [[_half(tc.left), _half(tc.right)], [_half(tc.left), _half(tc.right)], _build_coins(tc)]
+	body.add_child(_park)
+	_fit_cols(true)
+	Kit.layout_changed.connect(_fit_cols)
+	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
+	refresh_view()
 
-	# ---- shares ----
+
+func _build_shares(tc: TwoCol) -> Array:
 	var shares_box := _half(tc.left)
 	shares_box.add_child(_news_card())
 	# One slim line: "Yours" and its count on the left, the drop-downs on the right.
@@ -153,9 +183,10 @@ func build() -> void:
 		r.pressed.connect(func(): _open("share", sym))
 		_share_rows[sym] = r
 		_park.add_child(r)
+	return [shares_box, shares_mkt]
 
-	# ---- property ----
-	var props_box := _half(tc.left)
+
+func _build_props(props_box: VBoxContainer, props_mkt: VBoxContainer) -> void:
 	# "Yours" and "Market", like Shares and Crypto; the Market filter is a
 	# drop-down on the same line (filters are drop-downs everywhere).
 	var prow := HBoxContainer.new()
@@ -178,7 +209,6 @@ func build() -> void:
 	ppills.add_child(_prop_pill)
 	_paint_prop_pill()
 	_my_props = card(props_box)
-	var props_mkt := _half(tc.right)
 	_all_props_l = _head(props_mkt, "Market")
 	_pill_lines.append([ppills, prow, _market_line(_all_props_l)])
 	_all_props = card(props_mkt)
@@ -195,7 +225,8 @@ func build() -> void:
 			separator(isles_v)
 		isles_v.add_child(_prop_row(String(Data.ISLES[k][3]), String(Data.ISLES[k][0]), Data.PROPERTIES.size() + k))
 
-	# ---- crypto ----
+
+func _build_coins(tc: TwoCol) -> Array:
 	var coins_box := _half(tc.left)
 	coins_box.add_child(_news_card())
 	# One line: "Yours" and its count on the left, the sort drop-down on the right.
@@ -210,8 +241,6 @@ func build() -> void:
 	var cpills := _pills(sort_row)
 	cpills.add_child(_sort_pill("coins"))
 	_my_coins = card(coins_box)
-	# Mining is a section of Crypto: the rack, the coin, one button.
-	coins_box.add_child(_mining_section())
 	var coins_mkt := _half(tc.right)
 	_all_coins_l = _head(coins_mkt, "Market")
 	_pill_lines.append([cpills, sort_row, _market_line(_all_coins_l)])
@@ -225,13 +254,7 @@ func build() -> void:
 		r.pressed.connect(func(): _open("coin", sym))
 		_coin_rows[sym] = r
 		_park.add_child(r)
-	body.add_child(_park)
-	# Each tab has two halves: what you own (left when wide) and the market.
-	_views = [[shares_box, shares_mkt], [props_box, props_mkt], [coins_box, coins_mkt]]
-	_fit_cols(true)
-	Kit.layout_changed.connect(_fit_cols)
-	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
-	refresh_view()
+	return [coins_box, coins_mkt]
 
 
 static func _wrap(r: Row) -> void:
@@ -327,6 +350,7 @@ func _summary_card(parent: Control) -> void:
 	## One template for all three tabs: what it's worth on the left, what it
 	## earns an hour on the right.
 	var sc := card(parent)
+	_sum_card = sc.get_parent()
 	var sp := padded(sc, 16, 8)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
@@ -542,8 +566,13 @@ func refresh() -> void:
 	if Kit.desktop:
 		_refresh_desk()
 		return
-	var hints := ["Shares pay every hour.", "Rent pays every hour.", "Prices swing. Miners dig coins."]
-	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty() and Game.rigs_total() == 0][_seg.index]
+	var pc_tab: bool = only < 0 and _seg.index != 1   # the Invest tab's Shares or Crypto: the app's card
+	_sum_card.visible = not pc_tab
+	if pc_tab:
+		_refresh_pc_card(_seg.index)
+		return
+	var hints := ["Shares pay every hour.", "Rent pays every hour.", "Prices swing. Lock coins to earn."]
+	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty()][_seg.index]
 	_hint.text = hints[_seg.index]
 	_hint.visible = none
 	match _seg.index:
@@ -640,13 +669,13 @@ func refresh() -> void:
 			_sum_right_sub.text = "Earns"
 			_sum_right.text = Game.money_short(sph + mph) + " /h"
 			_sum_right_note.visible = sph + mph > 0.0
-			_sum_right_note.text = "from locks + miners" if sph > 0.0 and mph > 0.0 else ("from locks" if sph > 0.0 else "from miners")
+			_sum_right_note.text = "from locks + mining" if sph > 0.0 and mph > 0.0 else ("from locks" if sph > 0.0 else "from mining")
 			_mood_box.visible = true
 			_reinvest_box.visible = false
 			_mood_value = Game.market_mood()
 			_mood_label.text = "Mood: " + mood_name(_mood_value)
 			_mood_bar.queue_redraw()
-			_set_news(_news_rows[1], _latest_news("coin"))
+			_set_news(_news_rows[_news_rows.size() - 1], _latest_news("coin"))
 			var cmine: Array = []
 			var crest: Array = []
 			var cowned := _owned_set("coins", Game.coins)
@@ -664,7 +693,104 @@ func refresh() -> void:
 					r.set_texts_change(c[1], "%s %s · %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0], AssetDetail.price_text(cp)], Game.money_short(held * cp), Game.change_pct(c[0], 1440))
 				else:
 					r.set_texts_change(c[1], ("%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))] if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
-			_refresh_mining()
+
+
+# ---- the Invest tab's app cards (1.7) ---------------------------------------
+
+func _pc_card(tab: int) -> Control:
+	## Shares or Crypto on the Invest tab: they live in an app on the PC now.
+	## The app's icon and name, what you hold, and one button that opens it
+	## (or buys the PC first); under it a row to the PC itself.
+	var app := String(TAB_APP[tab])
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	var v := card(box)
+	var sp := padded(v, 16, 12)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	sp.add_child(h)
+	var pic := PcIcons.View.new(app, 48.0, String(Data.pc_app(app).get("icon", "")))
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(pic)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(words)
+	var kicker := UI.label("Shares" if tab == 0 else "Crypto", UI.FS_CAPTION, UI.SUB)
+	words.add_child(kicker)
+	words.add_child(UI.label(String(Data.pc_app(app)["name"]), UI.FS_BODY, UI.TEXT, true))
+	var line := UI.label("", UI.FS_CAPTION, UI.SUB)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(line)
+	var worth := UI.display("", UI.FS_FIGURE)
+	worth.name = "Worth"
+	sp.add_child(worth)
+	var b := UI.primary_btn("Open in My PC")
+	b.name = "OpenApp"
+	b.pressed.connect(func(): _on_pc_card(tab, b))
+	Kit.press_fx(b)
+	sp.add_child(b)
+	var rc := card(box)
+	var r := Row.new("desktop")
+	r.name = "MyPcRow"
+	r.pressed.connect(func():
+		Kit.tick()
+		PcRoute.open(self, ""))
+	rc.add_child(r)
+	_pc_cards[tab] = {"line": line, "btn": b, "row": r, "worth": worth}
+	return box
+
+
+func _on_pc_card(tab: int, b: Button) -> void:
+	var app := String(TAB_APP[tab])
+	if not Game.pc_owned():
+		if not Game.can_buy_pc():
+			Motion.shake(b)
+			Kit.toast("Need %s more" % Game.money_short(Game.pc_price() - Game.cash))
+			return
+		if Game.buy_pc():
+			Kit.haptic("success")
+			Kit.toast("PC bought · %s is ready" % Data.OS_NAME, true)
+			Game.flush_changes()
+		return
+	Kit.tick()
+	PcRoute.open(self, app)
+
+
+func _refresh_pc_card(tab: int) -> void:
+	var c: Dictionary = _pc_cards.get(tab, {})
+	if c.is_empty():
+		return
+	var app := String(TAB_APP[tab])
+	var nm := String(Data.pc_app(app)["name"])
+	var line: Label = c["line"]
+	var b: Button = c["btn"]
+	var worth: Label = c["worth"]
+	var r: Row = c["row"]
+	var v := Game.book_value(Game.shares) if tab == 0 else Game.book_value(Game.coins)
+	worth.text = Game.money(v)
+	worth.visible = v > 0.0
+	r.visible = Game.pc_owned()
+	if not Game.pc_owned():
+		line.text = "Needs a PC · %s" % Game.money_short(Game.pc_price())
+		b.text = "Buy a PC · %s" % Game.money_short(Game.pc_price())
+		Page.set_enabled(b, Game.can_buy_pc())
+	else:
+		var p := Game.app_installing(app)
+		if Game.app_installed(app):
+			line.text = ("Buy and sell shares" if tab == 0 else "Buy, sell and lock coins") + " on your PC"
+		elif p >= 0.0:
+			line.text = "Installing · %d%% · %s left" % [int(p * 100.0), UI.dur(Game.app_install_left_s(app))]
+		else:
+			line.text = "Not installed · %s in App Installer" % Game.money_short(Game.app_price(app))
+		b.text = "Open in My PC"
+		Page.set_enabled(b, true)
+	var apps := 0
+	for a in Data.PC_APPS:
+		if not bool(a["builtin"]) and Game.app_installed(String(a["id"])):
+			apps += 1
+	r.set_texts("My PC", "%s · %d app%s" % [Data.OS_NAME, apps, "" if apps == 1 else "s"])
 
 
 static func risk_name(kind: String, sym: String) -> String:
@@ -836,257 +962,6 @@ func _place(key: String, mine: Array, rest: Array, rows: Dictionary, my_v: VBoxC
 			_park.add_child(r)
 
 
-func _mining_section() -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	var hh := HBoxContainer.new()
-	box.add_child(hh)
-	var hl := UI.label("Crypto miners", UI.FS_BODY, UI.TEXT, true)
-	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hh.add_child(hl)
-	_mine_count = UI.label("", UI.FS_CAPTION, UI.SUB)
-	_mine_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hh.add_child(_mine_count)
-	var mc := card(box)
-	_rack = MinerRack.new()   # the machines at work (hidden until there is one)
-	mc.add_child(_rack)
-	var sp := padded(mc, 16, 12)
-	# Which coin they dig, what it makes, and a drop-down to switch coin.
-	var th := HBoxContainer.new()
-	th.add_theme_constant_override("separation", 12)
-	sp.add_child(th)
-	_mine_tile_box = Control.new()
-	_mine_tile_box.custom_minimum_size = Vector2(40, 40)
-	_mine_tile_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	th.add_child(_mine_tile_box)
-	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 2)
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	th.add_child(tv)
-	_mine_title = UI.label("", UI.FS_BODY, UI.TEXT, true)
-	_mine_title.clip_text = true
-	_mine_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tv.add_child(_mine_title)
-	_mine_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
-	_mine_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps rather than widening the whole page
-	tv.add_child(_mine_sub)
-	var chg := Kit.drop_pill("Change")
-	chg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	chg.custom_minimum_size.x = 112
-	Plain.outline(chg)   # on a card: an outline, so Buy miner stays the one filled shape
-	chg.pressed.connect(_on_pick_target)
-	Kit.press_fx(chg)
-	th.add_child(chg)
-	_rig_btn = UI.primary_btn("Buy miner")
-	_rig_btn.pressed.connect(_on_buy_rig)
-	Kit.press_fx(_rig_btn)
-	sp.add_child(_rig_btn)
-	_mine_note = UI.label("", UI.FS_CAPTION, UI.SUB)
-	_mine_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sp.add_child(_mine_note)
-	# Miner upgrades (1.2): faster chips and better cooling.
-	var uh := UI.label("Miner upgrades", UI.FS_BODY, UI.TEXT, true)
-	box.add_child(uh)
-	var uc := card(box)
-	var first := true
-	for kind in ["speed", "cool"]:
-		if not first:
-			separator(uc, 50)
-		first = false
-		var r := Row.new("cpu" if kind == "speed" else "gauge", "", false)
-		r.pressed.connect(_on_miner_up.bind(kind))
-		uc.add_child(r)
-		_mup_rows[kind] = r
-	return box
-
-
-func _on_miner_up(kind: String) -> void:
-	Kit.tick()
-	var r = _mup_rows.get(kind, null)   # no Row on a computer (a table row instead)
-	if Game.rigs_total() < Game.miner_up_need(kind):
-		Kit.toast("Buy a miner first" if Game.rigs_total() == 0 else "Opens at " + miners_text(Game.miner_up_need(kind)))
-		return
-	if Game.miner_up_level(kind) >= Game.miner_up_max(kind):
-		return
-	var c := Game.miner_up_cost(kind)
-	if Game.buy_miner_up(kind):
-		Kit.haptic("success")
-		if r != null:
-			Motion.pop(r, 1.03)
-		Kit.toast("%s · Level %d" % [String(Data.MINER_UPS[kind]["name"]), Game.miner_up_level(kind)], true)
-		Game.flush_changes()
-	else:
-		Kit.haptic("error")
-		if r != null:
-			Motion.shake(r)
-		Kit.toast("Need %s more" % Game.money_short(c - Game.cash))
-
-
-static func miners_text(n: int) -> String:
-	## "1 miner", "10 miners".
-	return "%d miner%s" % [n, "" if n == 1 else "s"]
-
-
-func _miner_up_after(kind: String) -> float:
-	## Mining per hour if this upgrade were one level higher. Puts the level
-	## back straight after, so nothing in the game changes.
-	var keep := Game.miner_up_level(kind)
-	Game.miners[kind] = keep + 1
-	var v := Game.mining_value_per_hour()
-	if keep == 0:
-		Game.miners.erase(kind)
-	else:
-		Game.miners[kind] = keep
-	return v
-
-
-func _refresh_miner_ups() -> void:
-	for kind in _mup_rows.keys():
-		var r: Row = _mup_rows[kind]
-		var u: Dictionary = Data.MINER_UPS[kind]
-		var lvl := Game.miner_up_level(kind)
-		var mx := Game.miner_up_max(kind)
-		var sub := ""
-		if kind == "speed":
-			sub = "Mining +%d%% · level %d of %d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% a level · %d levels" % [int(round(float(u["step"]) * 100.0)), mx]
-		else:
-			sub = "Cap %d%% · level %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
-		if lvl >= mx:
-			r.set_texts(String(u["name"]), sub)
-			BusinessPage.plain_value(r, "Max", UI.SUB)
-		else:
-			var c := Game.miner_up_cost(kind)
-			# With miners running: what the next level does to mining, before -> after.
-			if Game.rigs_total() > 0:
-				var now := Game.mining_value_per_hour()
-				var after := _miner_up_after(kind)
-				if after > now * 1.001:
-					sub = "Mining " + BusinessPage.change_text(now, after)
-				elif kind == "speed" and Game.mining_capped():
-					sub = "Capped: cooling first"
-			r.set_texts(String(u["name"]), sub)
-			if Game.rigs_total() < Game.miner_up_need(kind):
-				BusinessPage.plain_value(r, miners_text(Game.miner_up_need(kind)), UI.SUB)
-			else:
-				Plain.price(r, Game.money_short(c), UI.TEXT if Game.cash >= c else UI.SUB)   # Buy miner is the card's filled action
-
-
-func _refresh_mining() -> void:
-	var n := Game.rigs_total()
-	var tgt := Game.mine_target if Game.mine_target != "" else Game._first_coin_owned()
-	var c := Data.coin(tgt)
-	if _mine_target_sym != tgt:
-		_mine_target_sym = tgt
-		for ch in _mine_tile_box.get_children():
-			ch.queue_free()
-		_mine_tile_box.add_child(AssetTile.new(tgt))
-	_mine_count.text = "%d of %d" % [n, Data.RIG_MAX]
-	_mine_title.text = "Mining " + String(c[1])
-	_rack.visible = n > 0   # no row of empty boxes before the first miner
-	if n > 0:
-		# Two short lines rather than one that wraps and leaves a lone "/h".
-		var ph := "/h" if Kit.desktop else " /h"   # a computer: one rate form, "£9K/h"
-		_mine_sub.text = "%s%s\n%s %s%s" % [Game.money_short(Game.mining_value_per_hour()), ph, qty_short(Game.mine_per_hour(tgt)), tgt, ph]
-	else:
-		_mine_sub.text = "No miners yet"
-	var note := ""
-	var capped := false
-	if n >= Data.RIG_MAX:
-		_rig_btn.text = "All miners bought"
-		Plain.desk_enabled(_rig_btn, false, true)
-	else:
-		var gain := Game.miner_gain()
-		var back_h := Game.rig_price() / maxf(gain, 0.001)
-		_rig_btn.text = "Buy miner · " + Game.money_short(Game.rig_price())
-		capped = miner_capped()
-		# Capped: a buy would add nothing, so the button is off (a tap says why, a3 M7).
-		Plain.desk_enabled(_rig_btn, Game.cash >= Game.rig_price() and not capped, not capped)
-		if capped:
-			note = block_reason()
-		elif _adds_nothing():
-			note = "Capped: adds nothing now. Cooling opens at %d miners." % Game.miner_up_need("cool")
-		else:
-			note = "Pays back in %s" % _span(back_h * 3600.0)
-	_mine_note.text = note
-	_mine_note.visible = note != ""
-	_refresh_miner_ups()
-
-
-static func miner_capped() -> bool:
-	## A new miner would add nothing (or take over a year to pay back): the
-	## page blocks the buy, so a capped miner is never a trap.
-	## Never a dead end: while Better cooling waits for more miners, buying
-	## is the way to it, so it stays open (the note says so).
-	return block_reason() != ""   # the game's own rule (buy_miner refuses the same)
-
-
-static func block_reason() -> String:
-	## Why a miner can't be bought now ("" when it can): the game's words.
-	return Game.miner_block_reason()
-
-
-static func _adds_nothing() -> bool:
-	var gain := Game.miner_gain()
-	return gain < 0.01 or Game.rig_price() / maxf(gain, 0.001) > 24.0 * 365.0
-
-
-func _on_buy_rig() -> void:
-	## One tap buys one miner; it joins the others on the chosen coin.
-	if Game.rigs_total() >= Data.RIG_MAX:
-		return
-	if miner_capped():
-		Motion.shake(_rig_btn)
-		Kit.toast(block_reason())
-		return
-	if Game.buy_miner():
-		Kit.haptic("success")
-		Motion.pop(_rig_btn, 1.04)
-		Kit.toast("Miner %d · Mining %s" % [Game.rigs_total(), Data.coin(Game.mine_target)[1]], true)
-		Game.flush_changes()
-	else:
-		Motion.shake(_rig_btn)
-		Kit.toast("Need %s more" % Game.money_short(Game.rig_price() - Game.cash))
-
-
-func _on_pick_target() -> void:
-	## A plain list of coins, each with its logo; the one being mined is first,
-	## with a tick. Tap a row and every miner switches to it. The card scrolls
-	## on a short screen.
-	Kit.tick()
-	var cur := Game.mine_target if Game.mine_target != "" else Game._first_coin_owned()
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 0)
-	# The coin being mined comes first, so its tick is always in view.
-	var picked := [false]   # one pick: a fast second tap on the closing list does nothing
-	var coins: Array = Data.COINS.filter(func(c): return String(c[0]) == cur)
-	coins.append_array(Data.COINS.filter(func(c): return String(c[0]) != cur))
-	for c in coins:
-		var sym := String(c[0])
-		var r := Row.new("", "", false)
-		r.set_lead(AssetTile.new(sym, 36.0))
-		r.set_texts(String(c[1]), sym)
-		r.set_bold(sym == cur)
-		if sym == cur:
-			var tick := Mark.new(20.0, UI.TEXT)   # the same bare tick as every drop-down list
-			tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			r.value_l.get_parent().add_child(tick)
-		r.pressed.connect(func():
-			if picked[0]:
-				return
-			picked[0] = true
-			Kit.tick()
-			Kit.close_top()
-			if sym == cur:
-				return
-			if Game.set_mine_target(sym):
-				Kit.haptic("selection")
-				Kit.toast("Miners now mine " + String(c[1]), true)
-				Game.flush_changes())
-		list.add_child(r)
-	Kit.sheet("Mine which coin?", "Same pay, unless news boosts one.", [{"text": "Close", "style": "plain"}], true, list)
-
-
 func _property(i: int) -> void:
 	Kit.tick()
 	if Game.prop_owned(i):
@@ -1133,12 +1008,10 @@ var _dk_mine_set := -1
 var _dk_news: DeskPanel
 var _dk_news_t: DeskTable
 var _dk_news_sig := ""
-var _dk_miners: DeskPanel
 var _dk_pups: DeskPanel       # Property: the upgrades your homes can still take
 var _dk_pups_t: DeskTable
 var _dk_pups_more: Button     # Show all / Show fewer
 var _dk_pups_all := false
-var _dk_ups: DeskTable
 var _dk_leads := {}           # "where:id" -> the logo or picture a row shows (reused)
 var _dk_frozen := {}          # id -> sort values, kept until a sort, a tab or a visit
 var _dk_wide := -1
@@ -1258,7 +1131,6 @@ func _build_desk() -> void:
 		if k != "":
 			_dk_open_row(s))
 	_dk_news.body.add_child(_dk_news_t)
-	_dk_miners = _dk_mining_panel()
 	_dk_pups = DeskPanel.new("Upgrades to do", true)
 	# Grouped by home: the home's name once, its upgrades under it, so the
 	# names keep their room (a Home column cut both to "Back Row Ter...").
@@ -1277,7 +1149,7 @@ func _build_desk() -> void:
 	_dk_pups_t.selectable = false
 	_dk_pups_t.row_clicked.connect(func(id): _dk_open_row(String(id).get_slice(":", 0)))
 	_dk_pups.body.add_child(_dk_pups_t)
-	for n in [_dk_market, _dk_mine, _dk_pups, _dk_news, _dk_miners]:
+	for n in [_dk_market, _dk_mine, _dk_pups, _dk_news]:
 		_dk_main.add_child(n)
 	_dk_build_tables()
 	Kit.layout_changed.connect(func(_l: bool):
@@ -1305,7 +1177,7 @@ func _dk_arrange() -> void:
 		_dk_wide = int(wide)
 		_dk_side.visible = wide
 		# Narrow: what you own first, then the market, the news and the miners.
-		var order: Array = [_dk_market, _dk_mine, _dk_pups, _dk_news, _dk_miners] if wide else [_dk_mine, _dk_pups, _dk_market, _dk_news, _dk_miners]
+		var order: Array = [_dk_market, _dk_mine, _dk_pups, _dk_news] if wide else [_dk_mine, _dk_pups, _dk_market, _dk_news]
 		for i in order.size():
 			var n: Control = order[i]
 			var to: Control = _dk_main if (not wide or i == 0) else _dk_side
@@ -1443,7 +1315,6 @@ func _dk_build_tables() -> void:
 	_sector_pill.visible = tab == 0
 	_prop_pill.visible = tab == 1
 	_dk_news.visible = tab != 1
-	_dk_miners.visible = tab == 2
 	_dk_pups.visible = tab == 1
 	_dk_news_sig = ""
 
@@ -1805,8 +1676,6 @@ func _dk_refresh_coins() -> void:
 			mine.append(_dk_mine_row(sym, held, Game.coins, tip))
 	_dk_table.set_rows(rows)
 	_dk_mine_t.set_rows(mine)
-	_refresh_mining()
-	_dk_refresh_ups()
 
 
 func _dk_refresh_news(coins: bool) -> void:
@@ -1873,82 +1742,3 @@ func _dk_fit_news() -> void:
 			if (row as Control).custom_minimum_size.y != h:
 				(row as Control).custom_minimum_size.y = h
 
-
-func _dk_mining_panel() -> DeskPanel:
-	## The miners on Crypto: the rack, the coin they dig, one button, and the
-	## two upgrades as a small table (click one to buy its next level).
-	var p := DeskPanel.new("Crypto miners")
-	_mine_count = UI.label("", Kit.fs_caption(), Plain.sub_col())
-	p.header_right.add_child(DeskUI.tip(_mine_count, "Miners bought, of the most you can run"))
-	_rack = MinerRack.new()
-	p.body.add_child(_rack)
-	var th := Plain.desk_row(12)
-	p.body.add_child(th)
-	_mine_tile_box = Control.new()
-	_mine_tile_box.custom_minimum_size = Vector2(40, 40)
-	_mine_tile_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	th.add_child(_mine_tile_box)
-	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 0)
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	th.add_child(tv)
-	_mine_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
-	_mine_title.clip_text = true
-	_mine_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tv.add_child(_mine_title)
-	_mine_sub = UI.label("", Kit.fs_caption(), Plain.sub_col())
-	tv.add_child(_mine_sub)
-	var chg := DeskUI.button("Change", "secondary", "Pick the coin every miner digs")
-	chg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	chg.pressed.connect(_on_pick_target)
-	th.add_child(chg)
-	_rig_btn = DeskUI.button("Buy miner", "primary")
-	_rig_btn.pressed.connect(_on_buy_rig)
-	p.body.add_child(_rig_btn)
-	_mine_note = UI.label("", Kit.fs_caption(), Plain.sub_col())
-	_mine_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	p.body.add_child(_mine_note)
-	_dk_ups = DeskTable.new([
-		{"key": "name", "title": "Upgrade", "min": 100, "sortable": false},
-		{"key": "lvl", "title": "Level", "width": 52, "align": "right", "sortable": false},
-		{"key": "cost", "title": "Next level costs", "width": 120, "align": "right", "sortable": false, "tip": "The price of the next level, or how many miners it needs first"},
-	])
-	_dk_ups.pad = 0
-	_dk_ups.selectable = false
-	_dk_ups.row_clicked.connect(func(id): _on_miner_up(String(id)))
-	p.body.add_child(_dk_ups)
-	return p
-
-
-func _dk_refresh_ups() -> void:
-	var rows: Array = []
-	for kind in ["speed", "cool"]:
-		var u: Dictionary = Data.MINER_UPS[kind]
-		var lvl := Game.miner_up_level(kind)
-		var mx := Game.miner_up_max(kind)
-		var what := ("+%d%% mining a level" % int(round(float(u["step"]) * 100.0))) if kind == "speed" else ("Up to %d%% of company income" % int(round(Game.mine_cap() * 100.0)))
-		var cost := ""
-		var col := UI.TEXT
-		var tip := String(u["name"]) + ": " + what
-		if lvl >= mx:
-			cost = "Max"
-			col = Plain.sub_col()
-		elif Game.rigs_total() < Game.miner_up_need(kind):
-			cost = "Needs " + miners_text(Game.miner_up_need(kind))
-			col = Plain.sub_col()
-			tip += "\nOpens at " + miners_text(Game.miner_up_need(kind))
-		else:
-			var c := Game.miner_up_cost(kind)
-			cost = Plain.money(c)
-			col = UI.TEXT if Game.cash >= c else Plain.sub_col()
-			if Game.rigs_total() > 0:
-				var now := Game.mining_value_per_hour()
-				var after := _miner_up_after(kind)
-				if after > now * 1.001:
-					tip += "\nNext level: mining " + BusinessPage.change_text(now, after)
-				elif kind == "speed" and Game.mining_capped():
-					tip += "\nCapped: cooling first"
-			tip += "\nClick to buy the next level"
-		rows.append({"id": kind, "tip": tip, "cells": {"name": String(u["name"]), "lvl": "%d / %d" % [lvl, mx], "cost": cost}, "colors": {"cost": col}})
-	_dk_ups.set_rows(rows)

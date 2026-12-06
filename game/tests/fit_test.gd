@@ -137,6 +137,11 @@ func _run() -> void:
 			continue
 		var pg = load(path_arg[0]).new(path_arg[1]) if path_arg[1] != "" else load(path_arg[0]).new()
 		await _push(pg, path_arg[0].get_file().get_basename())
+	# 1.7: the PC's money apps (Shares and Crypto hosted in their windows, the Miner).
+	for app in ["stocks", "wallet", "miner"]:
+		await _push(PcAppPage.new(app), "app " + app)
+		main.pop()
+		await create_timer(0.5).timeout
 	await _push(AssetDetail.new("share", "QSF"), "share QSF")
 	await _push(AssetDetail.new("coin", "SHIB"), "coin SHIB")
 	await _push(load("res://scripts/property_detail.gd").new(0), "property")

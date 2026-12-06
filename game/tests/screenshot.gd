@@ -284,12 +284,19 @@ func _run() -> void:
 	g.away_lv = 0
 	g.flush_changes()
 	main.show_page(2)
+	if not _desk():
+		main._pages[2]._seg.select(0, true)
+	await _shot("06a_invest_pc_card")
+	_inv_tab(0)
+	await create_timer(0.6).timeout
 	await _shot("06_invest_shares")
 	_inv_tab(1)
 	await _shot("07_invest_property")
 	_inv_tab(2)
+	await create_timer(0.6).timeout
 	await _shot("08_invest_crypto")
-	main.push(AssetDetail.new("coin", "XRP"))
+	main.set("_last_push_ms", -100000)
+	_inv().push_page.emit(AssetDetail.new("coin", "XRP"))
 	await _shot("09_coin")
 	if not root.get_node("Kit").desktop: _top().scroll.scroll_vertical = 600
 	await _shot("09b_coin_staking")
@@ -313,6 +320,8 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.4).timeout
 	_inv_tab(0)
+	await create_timer(0.5).timeout
+	main.set("_last_push_ms", -100000)
 	main.push(AssetDetail.new("share", "NRV"))
 	await _shot("09c_share")
 	main.pop()
@@ -542,13 +551,12 @@ func _run() -> void:
 	g.cash = 1.0e8
 	# One miner first: the crypto page says "1 miner", not "1 miners".
 	g.buy_rig("AVAX")
-	main.show_page(2)   # a phone: Invest, then its Crypto tab (a computer: the section)
-	_inv_tab(2)
-	await create_timer(0.5).timeout
-	var mt = _inv().get("_mine_title")   # the miners card's top (a phone); a computer aims at Buy miner
-	await _aim(_inv(), mt if mt != null else _inv().get("_rig_btn"))
+	main._clear_stack()
+	main.set("_last_push_ms", -100000)
+	main.open_pc("miner")   # 1.7: the Crypto Miner app, one card on its shelf
+	await create_timer(1.0).timeout
 	await _shot("30b_one_miner")
-	_inv().scroll.scroll_vertical = 0
+	main._clear_stack()
 	main.show_page(0)
 	await create_timer(0.5).timeout
 	for k in 2:
@@ -567,17 +575,16 @@ func _run() -> void:
 		await create_timer(0.3).timeout
 	for i in 5:
 		g.buy_miner()
-	main.show_page(2)
-	_inv_tab(2)
-	await create_timer(0.4).timeout
-	_inv().scroll.scroll_vertical = 300
-	await create_timer(1.6).timeout   # let a few coins rise
+	main._clear_stack()
+	main.set("_last_push_ms", -100000)
+	main.open_pc("miner")   # 1.7: Crypto Miner, six cards on the shelf
+	await create_timer(6.8).timeout   # a block or so: its coin rises off a card
 	await _shot("31_crypto_mining")
-	if _inv().has_method("_on_pick_target"):
-		_inv()._on_pick_target()
+	PcMiner.pick_coin()
 	await _shot("32_mine_pick")
 	root.get_node("Kit").close_top()
 	await create_timer(0.4).timeout
+	main._clear_stack()
 	# Casino lobby: locked, then open with chips.
 	g.streak_unseen = []
 	while root.get_node("Kit").close_top():
@@ -1009,8 +1016,7 @@ func _pc_shots() -> void:
 	main._clear_stack()
 	main.show_page(0)
 	g.cash = maxf(g.cash, 2.0e5)
-	if api.live():
-		g._pc_grant([])
+	g._pc_grant([])
 	boot.shown = false
 	var p = load("res://scripts/pc/pc_desktop_page.gd").new()
 	p.set_meta("desk_full", true)
@@ -1030,16 +1036,9 @@ func _pc_shots() -> void:
 	await create_timer(0.3).timeout
 	# Notepad and Stocks bought: one installed, one on its way (45%).
 	api.buy_app("stocks")
-	if not api.live():
-		api._stub["apps"]["notes"] = true
-		api._stub["apps"]["speed"] = true
-		for it in api._stub["installs"]:
-			it["start"] = float(it["start"]) - float(it["secs"]) * 0.45
-		api._stub["net"] = 1   # the Speed Test shows Broadband (Stocks keeps its slow start)
-	else:
-		g._pc_grant(["notes", "speed"])
-		g._tick_installs(g.app_install_left_s("stocks") * 0.45)
-		g.pc["net"] = 1
+	g._pc_grant(["notes", "speed"])
+	g._tick_installs(g.app_install_left_s("stocks") * 0.45)
+	g.pc["net"] = 1   # the Speed Test shows Broadband (Stocks keeps its slow start)
 	await create_timer(0.3).timeout
 	if _desk():
 		p.shell.open_app("installer")
@@ -1135,18 +1134,44 @@ func _desk() -> bool:
 	return bool(root.get_node("Kit").desktop)
 
 
+var _inv_k := 1
+
+
 func _inv():
-	## Invest's page: the tab on a phone; on a computer the Shares, Property
-	## or Crypto section on show (1.4: they are sections of their own).
-	return main._pages[main._current] if _desk() else main._pages[2]
+	## Invest's page on show: Property (the phone's Invest tab, a computer's
+	## Property section), or since 1.7 the Shares or Crypto page hosted in
+	## the Stocks or Coin Wallet app.
+	if _inv_k == 1:
+		return main._pages[main._current] if _desk() else main._pages[2]
+	var app := "stocks" if _inv_k == 0 else "wallet"
+	if _desk():
+		var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+		var w = pcp.shell.window_of(app) if pcp != null and pcp.shell != null else null
+		return w.app.hosted_page() if w != null else main._pages[main._current]
+	var top = main._stack.back() if not main._stack.is_empty() else null
+	return top.app.hosted_page() if top != null and top.get("app") != null and top.app.hosted_page() != null else main._pages[2]
 
 
 func _inv_tab(k: int) -> void:
-	## Invest's Shares (0), Property (1) or Crypto (2).
+	## Invest's Shares (0), Property (1) or Crypto (2). Shares and Crypto
+	## open their apps on the PC (1.7).
+	_inv_k = k
+	main._clear_stack()
 	if _desk():
-		main.show_page(8 + k)
+		var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+		if pcp != null and pcp.shell != null:
+			for w in pcp.shell.windows():
+				pcp.shell.close_window(w)
+		if k == 1:
+			main.show_page(main.SEC_PROPERTY)
+		else:
+			main.open_pc("stocks" if k == 0 else "wallet")
 	else:
+		main.show_page(2)
 		main._pages[2]._seg.select(k, true)
+		if k != 1:
+			main.set("_last_push_ms", -100000)
+			main.open_pc("stocks" if k == 0 else "wallet")
 
 
 func _view(v: String, make: Callable) -> void:

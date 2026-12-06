@@ -6,8 +6,8 @@ extends Control
 ## the first nine with the number key that opens them at the right; below
 ## that it is a strip of icons with tooltips. A short window tightens the
 ## rows, and a very short one scrolls the list (Settings and Quit stay put).
-## Keys 1 to 9 pick the same sections (main.gd, key_section()), 0, R, C
-## and P the rest (DeskKeys.SECTION_KEYS), Ctrl+, opens Settings. Casino
+## Keys 1 to 9 pick the same sections (main.gd, key_section()), R, C and P
+## the rest (DeskKeys.SECTION_KEYS), Ctrl+, opens Settings. Casino
 ## shows from the start: dim with a lock until it opens, and a click then
 ## shows its locked page (as Items does). Quit asks first only while a
 ## casino round is in play or a window is open. It also brings the
@@ -17,11 +17,11 @@ signal section_selected(index: int)
 signal quit_pressed
 
 # [heading, [[index (main.gd's section), icon, label], ...]]. Indices 0 to 4
-# are NavBar.TABS (2, Invest, has no item: Shares, Property and Crypto
-# stand in for it), 5 Goals, 6 Casino, 7 Settings, 8 and up the 1.4 sections.
+# are NavBar.TABS (2, Invest, has no item: My PC and Property stand in
+# for it), 5 Goals, 6 Casino, 7 Settings, 8 and up the 1.4 sections (10 unused).
 const GROUPS := [
 	["Play", [[0, "earn", "Earn"], [1, "business", "Business"], [5, "goal", "Goals"]]],
-	["Money", [[8, "invest", "Shares"], [9, "home", "Property"], [10, "coins", "Crypto"],
+	["Money", [[8, "desktop", "My PC"], [9, "home", "Property"],
 		[11, "bank", "Bank"], [3, "items", "Items"]]],
 	["You", [[12, "trophy", "Achievements"], [13, "stats", "Stats"], [14, "sparkle", "Rebirth"],
 		[6, "diamond", "Casino"], [4, "profile", "Profile"]]],

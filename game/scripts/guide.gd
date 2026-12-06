@@ -1,6 +1,6 @@
 class_name Guide
 extends Control
-## A short first-time guide: eight steps, one short line each, and a ring
+## A short first-time guide: ten steps, one short line each, and a ring
 ## around the thing to tap. It never blocks taps: the ring and card let
 ## touches through (only Skip takes them). Each step moves on when the
 ## player does the thing. Progress lives in Game.ui.
@@ -19,6 +19,9 @@ const STEPS := [
 	# Added in the full review (a3 M5): new steps go last, the saved step is an index.
 	["items", "Items: homes, collections, Casino", "tab3"],
 	["goals", "Goals: rewards for playing", "goals"],
+	# 1.7: the PC. Shares, crypto and mining are apps on it.
+	["pc", "Buy a PC: shares and crypto live on it", "pc"],
+	["app", "Open My PC and install an app", "mypc"],
 ]
 
 var main: Control
@@ -110,6 +113,9 @@ func _step_text() -> String:
 			var unit := _first_unit_cost()
 			if unit > 0.0 and Game.cash < unit:
 				return "%s to %s, then buy units" % [tap, Game.money_short(unit)]
+		"pc":
+			if not Game.pc_owned() and Game.cash < Game.pc_price():
+				return "Save %s for a PC: shares and crypto live on it" % Game.money_short(Game.pc_price())
 	return String(STEPS[_step][1])
 
 
@@ -199,6 +205,12 @@ func _done(key: String) -> bool:
 		"invest": return main != null and main._current in [2, 8, 9, 10]
 		"profile": return main != null and main._current == 4
 		"items": return main != null and main._current in [3, 6]
+		"pc": return Game.pc_owned()
+		"app":
+			for a in Data.PC_APPS:
+				if not bool(a["builtin"]) and (Game.app_installed(String(a["id"])) or Game.app_installing(String(a["id"])) >= 0.0):
+					return true
+			return false
 		"goals":
 			if main == null:
 				return false
@@ -264,6 +276,22 @@ func _target_rect(t: String) -> Rect2:
 				c = bd._buy
 			elif bd.get("_exp_btn") != null:
 				c = bd._exp_btn
+		"pc":
+			# Earn's Buy a PC card (the sidebar's My PC on a computer, off Earn).
+			var e4 = main._pages[0]
+			if main._current == 0 and main._stack.is_empty() and e4.get("_pc_card") != null and (e4._pc_card as Control).is_visible_in_tree():
+				c = (e4._pc_card as PcEarnCard).chip
+			elif Kit.desktop and main.has_method("nav_button"):
+				c = main.nav_button(8)
+		"mypc":
+			# My PC (Earn's glyph, or the sidebar), then App Installer on its desktop.
+			var top = main._stack.back() if not main._stack.is_empty() else main._pages[main._current]
+			if top is PcDesktopPage and (top as PcDesktopPage).shell != null:
+				c = (top as PcDesktopPage).shell.icon("installer")
+			elif Kit.desktop and main.has_method("nav_button"):
+				c = main.nav_button(8)
+			elif main._current == 0 and main._stack.is_empty() and main._pages[0].get("_pc_btn") != null:
+				c = main._pages[0]._pc_btn
 		"tab0", "tab1", "tab2", "tab3", "tab4":
 			var i := int(t.substr(3))
 			if main._current == i:

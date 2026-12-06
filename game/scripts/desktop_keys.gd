@@ -8,8 +8,7 @@ extends RefCounted
 ## [group, [[key, what it does], ...]]
 const GROUPS := [
 	["Sections", [
-		["1 to 9", "Earn, Business, Goals, Shares, Property, Crypto, Bank, Items, Achievements"],
-		["0", "Stats"],
+		["1 to 9", "Earn, Business, Goals, My PC, Property, Bank, Items, Achievements, Stats"],
 		["R", "Rebirth"],
 		["C", "Casino"],
 		["P", "Profile"],
@@ -45,7 +44,7 @@ const GROUPS := [
 
 ## Section keys past the first nine (main.gd's section numbers). Letters
 ## are left to the game while a casino game is open.
-const SECTION_KEYS := {13: KEY_0, 14: KEY_R, 6: KEY_C, 4: KEY_P}
+const SECTION_KEYS := {14: KEY_R, 6: KEY_C, 4: KEY_P}
 
 ## Earn's empty Recent list shows these first lines.
 const EARN := [["Space", "Tap"], ["1 to 9", "Sections"], ["Esc", "Back"], ["F1", "All keys"]]
@@ -61,14 +60,14 @@ static func all() -> Array:
 
 
 static func key_name(section: int) -> String:
-	## "0", "R", "C", "P" for the sections past the first nine, else "".
+	## "R", "C", "P" for the sections past the first nine, else "".
 	if not SECTION_KEYS.has(section):
 		return ""
 	return OS.get_keycode_string(int(SECTION_KEYS[section]))
 
 
 static func section_of(code: Key) -> int:
-	## The section a letter or 0 opens, or -1.
+	## The section a letter opens, or -1.
 	for s in SECTION_KEYS:
 		if int(SECTION_KEYS[s]) == int(code):
 			return int(s)

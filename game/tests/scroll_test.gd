@@ -54,9 +54,11 @@ func _run() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
-	main.show_page(2)
-	await create_timer(0.5).timeout
-	var inv = main._pages[2]
+	# 1.7: Shares live in the Stocks app on the PC: its page, hosted in the app's window.
+	main.open_pc("stocks")
+	await create_timer(0.8).timeout
+	var inv = main._stack.back().app.hosted_page()
+	_ok(inv is InvestPage and inv.only == 0, "the Stocks app opens the Shares page")
 	var row: Control = inv._share_rows["QLM"]
 	var taps := [0]
 	row.pressed.connect(func(): taps[0] += 1)
@@ -568,8 +570,8 @@ func _run() -> void:
 
 
 func _capped_miner(g, main) -> void:
-	## a3 M7: while a new miner would add nothing, Buy miner is off and a
-	## tap only says why (it once took the money).
+	## a3 M7: while a new graphics card would add nothing, My Computer's Buy
+	## only says why (it once took the money). 1.7: the card is a part.
 	await _settle(main)
 	g.cash = 1.0e15
 	if g.rigs_total() == 0:
@@ -577,26 +579,23 @@ func _capped_miner(g, main) -> void:
 		g.buy_miner()
 	var keep_hash = g.miners.get("hash", 0.0)
 	var keep_cool = g.miners.get("cool", 0)
-	g.miners["hash"] = 1.0e30   # far past the cap: the next miner adds nothing
-	# While Better cooling still waits for more miners, buying stays open (no dead end).
-	g.miners["cool"] = 0
-	if not g.has_method("miner_block_reason"):   # once the game owns the rule, its tests cover it
-		_ok(g.rigs_total() >= g.miner_up_need("cool") or not InvestPage.miner_capped(), "capped miner: still buyable while cooling waits for more miners")
-	g.miners["cool"] = g.miner_up_max("cool")   # cooling done: now a miner adds nothing at all
-	main.show_page(2)
-	await create_timer(0.4).timeout
-	var ip = main._pages[2]
-	ip._seg.select(2, true)
-	await create_timer(0.5).timeout
-	var n0: int = g.rigs_total()
-	_ok(InvestPage.miner_capped() and bool(ip._rig_btn.get_meta("blocked", false)), "capped miner: Buy miner is off")
-	await _bring(ip.scroll, ip._rig_btn)
-	await _wobble_tap(ip._rig_btn.get_global_rect().get_center())
-	_ok(g.rigs_total() == n0, "capped miner: a tap buys nothing (%d -> %d)" % [n0, g.rigs_total()])
+	g.miners["hash"] = 1.0e30   # far past the cap: the next card adds nothing
+	g.miners["cool"] = g.miner_up_max("cool")   # cooling done: now a card adds nothing at all
+	main.set("_last_push_ms", -100000)
+	main.open_pc("computer")
+	await create_timer(0.8).timeout
+	var comp = main._stack.back().app if not main._stack.is_empty() else null
+	_ok(comp is PcComputer, "My Computer opens as its own page")
+	if comp is PcComputer:
+		comp.pick("gpu")
+		await create_timer(0.3).timeout
+		var n0: int = g.rigs_total()
+		_ok(g.part_block_reason("gpu") != "", "capped card: the game refuses it (%s)" % g.part_block_reason("gpu"))
+		await _wobble_tap(comp.buy_b.get_global_rect().get_center())
+		_ok(g.rigs_total() == n0, "capped card: a tap buys nothing (%d -> %d)" % [n0, g.rigs_total()])
 	g.miners["hash"] = keep_hash
 	g.miners["cool"] = keep_cool
-	ip._seg.select(0, true)
-	await create_timer(0.3).timeout
+	await _settle(main)
 
 
 func _guide_on_pages(g, main) -> void:

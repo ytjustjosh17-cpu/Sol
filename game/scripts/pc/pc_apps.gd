@@ -6,13 +6,37 @@ extends RefCounted
 ## An installed app with nothing registered yet shows a short "Opens soon".
 
 static var _extra := {}   # id -> Callable returning an AppWindow
+static var _game_apps := false
 
 
 static func register(id: String, factory: Callable) -> void:
 	_extra[id] = factory
 
 
+static func _register_game_apps() -> void:
+	## Stocks and Coin Wallet host the game's own Shares and Crypto pages
+	## (InvestPage.app_page: one market, no tabs); Crypto Miner is PcMiner.
+	## Registered on the first make(), so the game, tests and shots all get them.
+	if _game_apps:
+		return
+	_game_apps = true
+	register("stocks", func() -> AppWindow: return market("share"))
+	register("wallet", func() -> AppWindow: return market("coin"))
+	register("miner", func() -> AppWindow: return PcMiner.new())
+
+
+static func market(kind: String) -> AppWindow:
+	## A window round the Shares ("share") or Crypto ("coin") page. A
+	## computer's is wide enough for the market beside its chart.
+	var w := AppWindow.new()
+	w.app_id = PcRoute.app_for(kind)
+	w.pref_size = Vector2(1080, 700) if Kit.desktop else Vector2(440, 640)
+	w.host_page(InvestPage.app_page(kind))
+	return w
+
+
 static func make(id: String) -> AppWindow:
+	_register_game_apps()
 	if _extra.has(id):
 		var w = (_extra[id] as Callable).call()
 		if w is AppWindow:
@@ -36,8 +60,7 @@ static func make(id: String) -> AppWindow:
 	return a
 
 
-## An app whose screen lands later (helper D wires Stocks, Coin Wallet and the
-## Miner into the PC).
+## An app whose screen lands later (the video apps in 1.7 step 2).
 class Soon:
 	extends AppWindow
 

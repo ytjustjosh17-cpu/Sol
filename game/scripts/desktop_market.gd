@@ -8,7 +8,7 @@ extends InvestPage
 ##   the market as a sortable table (sector filters on Shares, the 7-day line)
 ##   beside the chosen name's chart with its one main action, Buy;
 ##   under the chart what you own, then (Shares) the sector split or (Crypto)
-##   your locks; the news; (Crypto) the miners under the market.
+##   your locks; the news. (Mining is the Crypto Miner app's since 1.7.)
 ## A click on a row picks it for the chart; a double click (or Details) opens
 ## its full page in the inspector; a right click trades. Narrow (the inspector
 ## open on a laptop): one column, the chart first.
@@ -52,7 +52,6 @@ var _stake_p: DeskPanel      # Crypto: your locks
 var _stake_t: DeskTable
 var _unlock_btns := {}       # sym -> Unlock button
 var _stake_note: Label
-var _mine_figs: Array = []   # Crypto: miners, mining/h, next miner, pays back
 var _mkt_w := -1.0
 var _cols2 := -1
 
@@ -150,8 +149,6 @@ func _build_desk() -> void:
 	_build_mine()
 	if _coins():
 		_build_stakes()
-		_dk_miners = _dk_mining_panel()
-		_build_mine_figs()
 	else:
 		_split_p = DeskPanel.new("By sector")
 		_bars = SectorBars.new()
@@ -415,19 +412,6 @@ func _build_stakes() -> void:
 	_stake_p.body.add_child(m)
 
 
-func _build_mine_figs() -> void:
-	## The miners in figures, over the base page's rack and upgrades.
-	var g := Plain.desk_row(16)
-	_dk_miners.body.add_child(g)
-	_dk_miners.body.move_child(g, 0)
-	for spec in [["Miners", "Bought, of the most you can run"], ["Mining", "What all your miners dig up an hour, at today's price"], ["Next miner", "The price of one more"], ["Pays back", "The next miner's price divided by what it adds an hour"]]:
-		var s := DeskPanel.Stat.new(String(spec[0]), String(spec[1]), false, Kit.fs_body() + 1)
-		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		g.add_child(s)
-		_mine_figs.append(s)
-	_mine_count.visible = false
-
-
 func _build_news() -> void:
 	_dk_news = DeskPanel.new("News", true)
 	_dk_news_t = DeskTable.new([
@@ -529,7 +513,7 @@ func _on_chart_scrub(p: float, i: int, n: int) -> void:
 # ---- layout -------------------------------------------------------------------
 
 func _arrange() -> void:
-	## Two columns from TWO_MIN of content: the market (and the miners) on the
+	## Two columns from TWO_MIN of content: the market on the
 	## left, the chart and what you own on the right. Else one column, the
 	## chart first, so the main action is near the top.
 	if _split == null:
@@ -564,10 +548,6 @@ func _arrange() -> void:
 		var right: Array = [_chart_p, _mine_p]
 		if _coins():
 			right.append(_stake_p)
-			if two:
-				left.append(_dk_miners)
-			else:
-				right.append(_dk_miners)
 		else:
 			right.append(_split_p)
 		right.append(_dk_news)
@@ -621,7 +601,6 @@ func refresh() -> void:
 	_refresh_mine()
 	if _coins():
 		_refresh_stakes()
-		_refresh_miners()
 	else:
 		_refresh_split()
 	_dk_refresh_news(_coins())
@@ -650,10 +629,10 @@ func _refresh_coin_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s, miners %s" % [UI.per_h(sph), UI.per_h(mph)])
+	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s, mining %s" % [UI.per_h(sph), UI.per_h(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
-	_dk_hint.text = "Prices swing. Lock coins or buy miners to earn."
-	_dk_hint.visible = Game.coins.is_empty() and Game.rigs_total() == 0
+	_dk_hint.text = "Prices swing. Lock coins to earn."
+	_dk_hint.visible = Game.coins.is_empty()
 
 
 func _extra_stats() -> Array:
@@ -920,28 +899,6 @@ func _refresh_stakes() -> void:
 	_stake_note.text = note
 	_stake_note.tooltip_text = "Lock coins for %s and they earn more of the same coin. %s" % [Plain.hours(Data.STAKE_LOCK_H), AssetDetail.lock_limit_text()]
 	_stake_note.mouse_filter = Control.MOUSE_FILTER_PASS
-
-
-func _refresh_miners() -> void:
-	## The base page's rack, coin and upgrades, then the figures; Buy miner
-	## stays an outline here (Buy on the chart is the page's main action).
-	_refresh_mining()
-	_dk_refresh_ups()
-	var n := Game.rigs_total()
-	_mine_figs[0].set_value("%d of %d" % [n, Data.RIG_MAX])
-	_mine_figs[1].set_value(UI.per_h(Game.mining_value_per_hour()))
-	if n >= Data.RIG_MAX:
-		_mine_figs[2].set_value("-")
-		_mine_figs[3].set_value("-")
-	else:
-		var gain := Game.miner_gain()
-		var pb := Game.miner_payback_h()
-		_mine_figs[2].set_value(Plain.money(Game.rig_price()), Plain.afford_col(Game.cash >= Game.rig_price()))
-		_mine_figs[3].set_value(UI.dur(pb * 3600.0) if pb != INF else "At the limit", UI.TEXT if pb != INF else UI.WARN)
-		_mine_figs[3].tooltip_text = "%s for %s more an hour" % [Plain.money(Game.rig_price()), UI.per_h(gain)] if gain >= 0.01 else "A new miner adds nothing until Better cooling raises the limit"
-		if Game.cash >= Game.rig_price() and not _rig_btn.get_meta("blocked", false):
-			Page.set_enabled(_rig_btn, true, false)
-	_mine_note.visible = false   # the figures say it
 
 
 func _notification(what: int) -> void:
