@@ -15,7 +15,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(ROOT, "game")
-SCRIPTS = sorted(glob.glob(os.path.join(GAME, "scripts", "*.gd")))
+SCRIPTS = sorted(glob.glob(os.path.join(GAME, "scripts", "**", "*.gd"), recursive=True))
 TESTS = sorted(glob.glob(os.path.join(GAME, "tests", "*.gd")))
 DOCS = [os.path.join(ROOT, p) for p in ("README.md", "LICENSE", "CLAUDE.md")] + sorted(
     glob.glob(os.path.join(ROOT, "docs", "*.md")) + glob.glob(os.path.join(ROOT, "docs", "archive", "*.md")))
@@ -307,7 +307,7 @@ def indent_of(line):
 
 
 r14 = []
-for p in SCRIPTS + sorted(glob.glob(os.path.join(GAME, "scripts", "*", "*.gd"))):
+for p in SCRIPTS:
     if os.path.basename(p) in R14_ALLOW:
         continue
     desk_file = os.path.basename(p).startswith("desktop_")
@@ -435,7 +435,7 @@ def phone_side(expr):
     return e
 
 
-for p in SCRIPTS + sorted(glob.glob(os.path.join(GAME, "scripts", "*", "*.gd"))):
+for p in SCRIPTS:
     base = os.path.basename(p)
     if base.startswith("desktop_") or base.endswith("_desk.gd"):
         continue
