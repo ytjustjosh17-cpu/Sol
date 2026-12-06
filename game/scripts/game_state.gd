@@ -19,7 +19,7 @@ const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
 const SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 const SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 33   # 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 34   # 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -9617,6 +9617,7 @@ func to_dict() -> Dictionary:
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
 		"recordings": recordings, "videos": _vids_saved(), "channel": channel, "map": map.duplicate(),
+		"sol_version": _app_version(),
 	}
 
 
@@ -9699,7 +9700,11 @@ static func _finite(v):
 # pop-up during play (main.gd shows it as a toast).
 signal save_trouble(text: String)
 var load_notice := ""        # set by load_game when the save had a problem; main shows it once
-var save_blocked := false    # the save on disk was made by a newer Sol: never overwrite it
+var save_blocked := false    # the save on disk was made by a newer Sol (or didn't load whole): never overwrite it
+var save_held := ""          # 1.8: why saves are blocked: "newer" (a newer Sol's save) or "damaged" (it didn't load whole)
+var save_newer := ""         # 1.8: the newer Sol's version ("1.9.0") when its save says, else ""
+var sol_version := ""        # 1.8: the Sol that wrote the loaded save (saved as sol_version)
+var _load_whole := false     # 1.8: load_game read every field (S2); false when it stopped part-way
 var save_failing := false    # the last write failed (full disk); cleared by the next good one
 var _main_good := false      # the main file loaded well or was written this session
 var _last_sig := 0
@@ -10234,7 +10239,9 @@ func _read_save(path: String) -> Dictionary:
 
 func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	## Upgrades older saves step by step so updates never lose progress.
-	var v := int(d.get("version", 1))
+	## A damaged version number never re-runs every step over a new save
+	## (save_version_of reads the save's fields instead).
+	var v := save_version_of(d)
 	if v < 2:
 		# v1 only had tapping; everything else starts empty.
 		v = 2
@@ -10417,6 +10424,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	if v < 33:
 		_migrate_v33(d)
 		v = 33
+	if v < 34:
+		# v34 (1.8): the save says which Sol wrote it (sol_version), so an
+		# older Sol can name the newer one. Older saves don't know: "".
+		d["sol_version"] = String(d.get("sol_version", "")) if typeof(d.get("sol_version", "")) == TYPE_STRING else ""
+		v = 34
 	d["version"] = v
 	return d
 
@@ -10605,17 +10617,29 @@ func _pick_save() -> Dictionary:
 		seen = true
 		var r := _read_save(path)
 		var why := "it can't be read" if r.is_empty() else ""
-		if why == "" and _num(r.get("version")) and float(r["version"]) > float(SAVE_VERSION):
+		if why == "" and save_version_of(r) > SAVE_VERSION:
 			# An older Sol (an old Sol.exe in Downloads) must not load and
-			# re-save it: that would drop what the newer one added.
-			GameLog.warn("save", "Save made by a newer version (v%d): not loaded, not overwritten" % int(r["version"]))
+			# re-save it: that would drop what the newer one added. 1.8: a
+			# page says so instead of a game (SaveBlockedPage), and nothing
+			# runs that could save.
+			GameLog.warn("save", "Save made by a newer version (v%d): not loaded, not overwritten" % save_version_of(r))
 			save_blocked = true
+			save_held = "newer"
+			var sv = r.get("sol_version", "")
+			save_newer = String(sv) if typeof(sv) == TYPE_STRING and Updater.valid_tag("v" + String(sv)) else ""
 			load_notice = "Made by a newer Sol. Update first."
 			return {}
 		if why == "":
-			GameLog.note_load(path.get_file(), int(r["version"]) if _num(r.get("version")) else 1)
+			var fixed := 0 if _num(r.get("version", 1)) and float(r.get("version", 1)) <= 100000.0 else 1
+			var ver := save_version_of(r)
+			GameLog.note_load(path.get_file(), ver)
+			if ver < SAVE_VERSION:
+				_keep_old_save(path, ver)   # S3: the file as it was, once, before the upgrade
 			r = _migrate(r)
+			fixed += tidy_save(r)
 			why = save_problem(r)
+			if why == "" and fixed > 0:
+				why = "%d damaged values put right" % fixed
 		if why == "":
 			_main_good = path == SAVE_PATH
 			if damaged:
@@ -10630,6 +10654,7 @@ func _pick_save() -> Dictionary:
 			_main_good = path == SAVE_PATH
 	if not lenient.is_empty():
 		GameLog.warn("save", "Loading the save as far as it goes")
+		load_notice = "Save damaged. Loaded what it could; a copy is kept."   # 1.8: never silent
 		return lenient
 	if seen:
 		# Files were there but none could be used: the player's own backup
@@ -10706,15 +10731,347 @@ func _drop_unknown(d: Dictionary) -> void:
 			d[k] = (list as Array).filter(func(r): return typeof(r) == TYPE_DICTIONARY and (typeof(r.get("key")) == TYPE_STRING if k == "rewards" else _num(r.get("amount")) and _num(r.get("at"))))
 
 
+# ---- 1.8 save safety (S2): one bad value never half-loads a game ------------
+# A save is put right value by value before any of it is read: a value of
+# the wrong kind (nothing, a list where a number goes, ...) is set back or
+# dropped. Before 1.8 one such value could stop load_game part-way and leave
+# the rest of the game at new-game values, which the next autosave wrote
+# over the real game. A save that needed any of this counts as damaged: the
+# last good copy (.bak) is tried first, and the damaged file is kept aside.
+# The maps in a save and what each entry must be: "n" a number, "nb" a
+# number or yes/no, "D" a record, "A" a list of numbers.
+const SAVE_MAPS := {
+	"prices": "n", "fair_log": "n", "coin_shift": "n", "trends": "n", "moods": "n", "mine_eff": "n", "counters": "n",
+	"market.ath": "n", "rebirth.nodes": "nb", "achieved": "nb", "upgrades": "nb", "synergies": "nb", "items": "nb", "mergers": "nb",
+	"biz": "D", "props": "D", "coins": "D", "shares": "D",
+	"price_hist": "A", "hist_q": "A", "hist_h": "A", "hist_m": "A",
+}
+# Fields that always have one kind (so even a lone record is checked), with
+# the value a damaged one takes (what the game reads when it is missing).
+const SAVE_FIELDS := {
+	"biz": {"stage": 1, "units": 1, "cond": 1.0, "invested": 0.0, "exp_until": 0.0, "mb": 0, "mp": 0, "model": 1, "acc_p": 0.0, "acc_t": 0.0},
+	"props": {"held": 0.0},
+	"coins": {"qty": 0.0, "cost": 0.0, "staked": 0.0, "stake_until": 0.0},
+	"shares": {"qty": 0.0, "cost": 0.0, "held": 0.0},
+	"calendar": {"box": 0, "day": -1, "week": 0},
+	"bank": {"saved": 0.0},
+	"casino": {"chips": 0.0},
+	"miners": {"n": 0, "hash": 0.0},
+	"rebirth": {"count": 0, "earned": 0},
+	"daily": {"day": -1, "tasks": []},
+	"weekly": {"week": -1, "tasks": []},
+	"monthly": {"month": -1, "tasks": []},
+}
+# Fields each save version brought in (the newest one present says the save
+# is at least that version), for a save whose version number is damaged.
+const SAVE_MARKS := [[32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
+	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
+const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
+
+
+static func save_version_of(d: Dictionary) -> int:
+	## The save's version: its number, or (when that is damaged) the newest
+	## version whose fields it holds, so a good game is never upgraded twice.
+	var v = d.get("version", 1)
+	if _num(v) and is_finite(float(v)):
+		return int(clampf(float(v), 1.0, 1.0e9))
+	if typeof(v) == TYPE_STRING and (v as String).is_valid_int():
+		return clampi(int(v), 1, 1000000000)
+	var best := 1
+	for mk in SAVE_MARKS:
+		if d.has(mk[1]):
+			best = maxi(best, int(mk[0]))
+	if best >= 30 and typeof(d.get("channel")) == TYPE_DICTIONARY and (d["channel"] as Dictionary).has("up_pday"):
+		best = maxi(best, 31)
+	if best >= 32 and typeof(d.get("channel")) == TYPE_DICTIONARY and (d["channel"] as Dictionary).has("boost_n"):
+		best = maxi(best, 33)   # the channel's starter boost: v33 never runs twice (it moves live videos' ages)
+	if best >= 33 and d.has("sol_version"):
+		best = maxi(best, 34)
+	return best
+
+
+static func _kind_of(v) -> String:
+	if _num(v):
+		return "n"
+	match typeof(v):
+		TYPE_BOOL:
+			return "b"
+		TYPE_STRING, TYPE_STRING_NAME:
+			return "s"
+		TYPE_DICTIONARY:
+			return "D"
+		TYPE_ARRAY:
+			return "A"
+		TYPE_NIL:
+			return ""
+	return "?"
+
+
+static func _fits(v, want: String) -> bool:
+	match want:
+		"nb":
+			return _num(v) or typeof(v) == TYPE_BOOL
+		"n":
+			return _num(v) and is_finite(float(v))
+	return _kind_of(v) == want
+
+
+func tidy_save(d: Dictionary) -> int:
+	## Puts right every value of the wrong kind before a save is read (S2).
+	## Returns how many it changed: 0 for a sound save. The new game's own
+	## fields (load_game resets the state first) say what kind each is.
+	var ref := to_dict()
+	var n := 0
+	for k in d.keys():
+		if ref.has(k) and not _same_kind(d[k], ref[k]):
+			d[k] = _copy_of(ref[k])
+			n += 1
+			GameLog.warn("save", "Field %s was damaged: set back" % k)
+			continue
+		if typeof(d[k]) == TYPE_NIL:
+			d.erase(k)
+			n += 1
+			continue
+		n += _tidy_in(d, k, ref.get(k), String(k), 1)
+	return n
+
+
+static func _copy_of(v):
+	return v.duplicate(true) if typeof(v) in [TYPE_DICTIONARY, TYPE_ARRAY] else v
+
+
+func _tidy_in(parent, key, ref, path: String, depth: int) -> int:
+	var v = parent[key]
+	if depth > 12:
+		return 0
+	if typeof(v) == TYPE_DICTIONARY:
+		if SAVE_MAPS.has(path):
+			return _tidy_map(v, String(SAVE_MAPS[path]), path, depth)
+		return _tidy_dict(v, ref if typeof(ref) == TYPE_DICTIONARY else {}, path, depth)
+	if typeof(v) == TYPE_ARRAY:
+		return _tidy_list(v, ref if typeof(ref) == TYPE_ARRAY else [], path, depth, false)
+	return 0
+
+
+func _tidy_dict(v: Dictionary, ref: Dictionary, path: String, depth: int) -> int:
+	## A record: a field the new game has keeps its kind (else it takes the
+	## new game's value); a field with nothing in it goes.
+	var n := 0
+	var nums: Dictionary = SAVE_FIELDS.get(path, {})
+	for k in v.keys():
+		var r = ref.get(k)
+		if nums.has(k) and not _fits(v[k], _kind_of(nums[k])):
+			v[k] = _copy_of(nums[k])
+			n += 1
+			continue
+		if typeof(r) != TYPE_NIL and not _same_kind(v[k], r):
+			v[k] = _copy_of(r)
+			n += 1
+			continue
+		if typeof(v[k]) == TYPE_NIL:
+			v.erase(k)
+			n += 1
+			continue
+		n += _tidy_in(v, k, r, path + "." + String(k), depth + 1)
+	return n
+
+
+static func _most_kinds(records: Array) -> Dictionary:
+	## field -> the kind most records give it (only when at least two agree
+	## and they are more than half of those that have it).
+	var votes := {}
+	for rec in records:
+		if typeof(rec) != TYPE_DICTIONARY:
+			continue
+		for f in rec.keys():
+			var t := _kind_of(rec[f])
+			if t == "":
+				continue
+			if not votes.has(f):
+				votes[f] = {}
+			votes[f][t] = int(votes[f].get(t, 0)) + 1
+	var out := {}
+	for f in votes.keys():
+		var total := 0
+		var best := ""
+		for t in votes[f].keys():
+			total += int(votes[f][t])
+			if best == "" or int(votes[f][t]) > int(votes[f][best]):
+				best = t
+		if int(votes[f][best]) >= 2 and int(votes[f][best]) * 2 > total:
+			out[f] = best
+	return out
+
+
+func _tidy_records(records: Array, nums: Dictionary, path: String, depth: int) -> int:
+	## Records side by side (companies, holdings, goals): a field must be a
+	## number where it always is one, and else the kind most of them give it.
+	## A wrong one takes its default, or the value another record has.
+	var n := 0
+	var most := _most_kinds(records)
+	for rec in records:
+		for f in (rec as Dictionary).keys():
+			var y = rec[f]
+			var want: String = _kind_of(nums[f]) if nums.has(f) else String(most.get(f, ""))
+			if typeof(y) == TYPE_NIL or (want != "" and not _fits(y, want)):
+				if nums.has(f):
+					rec[f] = _copy_of(nums[f])
+				else:
+					var like = null
+					for other in records:
+						if (other as Dictionary).has(f) and want != "" and _fits(other[f], want):
+							like = _copy_of(other[f])
+							break
+					if typeof(like) == TYPE_NIL:
+						rec.erase(f)
+					else:
+						rec[f] = like
+				n += 1
+				continue
+			n += _tidy_in(rec, f, null, path + ".*." + String(f), depth + 2)
+	return n
+
+
+func _tidy_map(v: Dictionary, kind: String, path: String, depth: int) -> int:
+	## A map of ids (prices, companies, holdings, price lists): an entry of
+	## the wrong kind goes (the game fills a missing price from its fair
+	## price or its start).
+	var n := 0
+	for id in v.keys():
+		if not _fits(v[id], kind):
+			v.erase(id)
+			n += 1
+	if kind == "D":
+		n += _tidy_records(v.values(), SAVE_FIELDS.get(path, {}), path, depth)
+	elif kind == "A":
+		for id in v.keys():
+			n += _tidy_list(v[id], [0.0], path + ".*", depth + 1, true)
+	return n
+
+
+func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) -> int:
+	## A list: its items have the kind of the new game's first item, or the
+	## kind most of them have. A record or list of the wrong kind goes; a
+	## plain value that is missing (or a record where a number goes) takes
+	## its neighbour's value, so lists of prices and flags keep their length.
+	if a.is_empty():
+		return 0
+	var want := ""
+	if not ref.is_empty():
+		want = _kind_of(ref[0])
+	else:
+		var counts := {}
+		for x in a:
+			var t := _kind_of(x)
+			if t != "":
+				counts[t] = int(counts.get(t, 0)) + 1
+		for t in counts.keys():
+			if int(counts[t]) * 2 > a.size():
+				want = t
+	if want == "" or want == "?":
+		return 0
+	var n := 0
+	if want == "D" or want == "A":
+		var i := a.size() - 1
+		while i >= 0:
+			if _kind_of(a[i]) != want:
+				a.remove_at(i)
+				n += 1
+			i -= 1
+		if want == "D":
+			n += _tidy_records(a, {}, path, depth)
+		else:
+			for x in a:
+				n += _tidy_list(x, [], path + "[]", depth + 1, false)
+		return n
+	var bad: Array = []
+	for i in a.size():
+		var t := _kind_of(a[i])
+		if t == "" or t == "D" or t == "A" or (strict and not _fits(a[i], want)):
+			bad.append(i)
+	if bad.size() == a.size():
+		a.clear()
+		return 1
+	for i in bad:
+		var j: int = i
+		while j >= 0 and bad.has(j):
+			j -= 1
+		if j < 0:
+			j = i
+			while bad.has(j):
+				j += 1
+		a[i] = a[j]
+		n += 1
+	return n
+
+
+func _keep_old_save(path: String, ver: int) -> void:
+	## S3: before an update upgrades a save, the file as it was is kept once
+	## as save.v<old>.json. Only the newest SAVE_KEEP_OLD of these stay.
+	if ver >= SAVE_VERSION or sim_time >= 0.0:
+		return
+	var keep := "user://save.v%d.json" % ver
+	if not FileAccess.file_exists(keep):
+		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(keep)) == OK:
+			GameLog.info("save", "Kept the v%d save before upgrading it (%s)" % [ver, keep.get_file()])
+	var found: Array = []
+	for f in DirAccess.get_files_at("user://"):
+		var m := _OLD_SAVE.search(f)
+		if m != null:
+			found.append(int(m.get_string(1)))
+	found.sort()
+	while found.size() > SAVE_KEEP_OLD:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.v%d.json" % int(found.pop_front())))
+
+
+static var _OLD_SAVE := RegEx.create_from_string("^save\\.v(\\d+)\\.json$")
+
+
+static func _app_version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", ""))
+
+
+func _load_kept(d: Dictionary) -> bool:
+	## S2: the game now holds what the file held where it matters most
+	## (cash, companies, properties, holdings, the bank, rebirths).
+	if _num(d.get("cash")) and not is_equal_approx(cash, float(d["cash"])):
+		return false
+	for k in ["biz", "props", "coins", "shares"]:
+		var have: Dictionary = get(k)
+		if typeof(d.get(k)) == TYPE_DICTIONARY and have.size() != (d[k] as Dictionary).size():
+			return false
+	if typeof(d.get("bank")) == TYPE_DICTIONARY and _num(d["bank"].get("saved")) and not is_equal_approx(float(bank.get("saved", 0.0)), float(d["bank"]["saved"])):
+		return false
+	if typeof(d.get("rebirth")) == TYPE_DICTIONARY and _num(d["rebirth"].get("count")) and int(rebirth.get("count", 0)) != int(d["rebirth"]["count"]):
+		return false
+	return true
+
+
+func _hold_damaged() -> void:
+	## S2: a save that didn't load whole is never saved over: the file is
+	## kept aside too, and a page says so (SaveBlockedPage).
+	GameLog.error("save", "The save didn't load whole: not saved over, kept as %s" % SAVE_CORRUPT.get_file())
+	save_blocked = true
+	save_held = "damaged"
+	load_notice = "Save not read in full. Nothing was changed."
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_CORRUPT))
+
+
 func load_game() -> void:
 	_reset_state()
 	load_notice = ""
 	save_blocked = false
+	save_held = ""
+	save_newer = ""
 	_main_good = false
+	_load_whole = false
 	var d := _pick_save()
 	if d.is_empty():
 		if not save_blocked and load_notice == "":
 			GameLog.info("save", "No save found, new game")
+		_load_whole = true
 		_init_market()
 		recalc()
 		_record_history()
@@ -10746,8 +11103,9 @@ func load_game() -> void:
 	fair_log = _field(d, "fair_log", {})
 	# A coin far below its start can save at under 1e-17, which JSON reads
 	# back as 0: rebuild it from its fair price (kept in log), never £0.
+	# 1.8: also a price that was damaged (tidy_save dropped it).
 	for fk in fair_log.keys():
-		if prices.has(fk) and not (float(prices[fk]) > 0.0):
+		if _num(fair_log[fk]) and not (_num(prices.get(fk)) and float(prices[fk]) > 0.0) and Data.coin(String(fk)).size() > 0:
 			prices[fk] = exp(float(fair_log[fk]))
 	news = _field(d, "news", [])
 	props = _field(d, "props", {})
@@ -10804,15 +11162,23 @@ func load_game() -> void:
 	if house_seed <= 0:
 		house_seed = _house_seed_for(started_at)
 	map = map_clean(_field(d, "map", {}), house_seed)
+	var sv = d.get("sol_version", "")
+	sol_version = String(sv) if typeof(sv) == TYPE_STRING and sv.length() <= 20 else ""
 	_init_market()
 	recalc()
+	# S2: every field was read and the core of the game is what the file
+	# holds. If not (a step stopped part-way), nothing is saved over it.
+	_load_whole = _load_kept(d)
+	if not _load_whole:
+		_hold_damaged()
 	_keep_pending_take()   # E3: after the game's id and income are in (the backup guard, a goal's reward)
 	# Keep running when idle (PC): hours already paid live with nobody there
 	# use up the away cap, as when coming back (so closing Sol then can't
 	# start a fresh cap on top).
 	var live_idle := float(counters.get("live_idle_s", 0.0))
 	counters.erase("live_idle_s")
-	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(counters.get("clock_seen", 0.0))), live_idle if is_finite(live_idle) else 0.0)
+	var seen = counters.get("clock_seen", 0.0)
+	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(seen) if _num(seen) else 0.0), live_idle if is_finite(live_idle) else 0.0)
 	_pc_refund_now()   # 1.7: old miners come back as cash, once (v28 migration marks it)
 	if history.is_empty():
 		_record_history()

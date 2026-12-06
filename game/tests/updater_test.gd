@@ -169,6 +169,8 @@ func _run() -> void:
 		DirAccess.remove_absolute(dir)
 		_in_place(up, kit, blob)
 	await _licences()
+	_downloads_words(up)
+	await _blocked_page(up, kit)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -410,3 +412,80 @@ func _in_place(up, kit, blob: PackedByteArray) -> void:
 	up._self_ok = -1
 	up.exe_path_override = ""
 	DirAccess.remove_absolute(dir)
+
+
+func _downloads_words(up) -> void:
+	## 1.8 (S4): the Downloads route names the new file and says the old
+	## Sol.exe is out of date; an old Sol finds a newer Sol-<version>.exe.
+	var keep: String = up.saved_path
+	up.saved_path = "C:/Somewhere/Downloads/Sol-9.9.9.exe"
+	var say: String = up.downloads_say()
+	_ok(say.contains("Sol-9.9.9.exe") and say.contains("out of date") and not say.contains("Somewhere"), "1.8: the Downloads route names the new file and says this Sol.exe is out of date (%s)" % say)
+	up._in_place = false
+	up.state = up.State.READY
+	_ok(String(up.chip_tip()).contains("Sol-9.9.9.exe"), "1.8: the PC chip's tip names it too")
+	up.saved_path = keep
+	up.state = up.State.IDLE
+	var dir := ProjectSettings.globalize_path("user://dl_test")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for n in ["Sol-1.0.0.exe", "Sol-9.9.9.exe", "Sol-9.10.0.exe", "Sol-x.exe", "notes.txt", "Sol-9.11.0.exe.part"]:
+		var f := FileAccess.open(dir.path_join(n), FileAccess.WRITE)
+		f.store_string("x")
+		f.close()
+	_ok(String(up.newer_in_downloads(dir, "1.8.0")).get_file() == "Sol-9.10.0.exe" and up.newer_in_downloads(dir, "9.10.0") == "" and up.newer_in_downloads("", "1.0.0") == "",
+		"1.8: an old Sol finds the newest newer Sol-<version>.exe in Downloads, and nothing when there is none")
+	for n in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(n))
+	DirAccess.remove_absolute(dir)
+
+
+func _blocked_page(up, kit) -> void:
+	## 1.8 (S1): a save from a newer Sol boots to one calm page, not a game,
+	## and nothing saves over it: save.json and .bak stay byte for byte.
+	var g = root.get_node("Game")
+	var newer := {"version": 99, "cash": 123456.0, "sol_version": "9.9.9", "biz": {}}
+	var text := JSON.stringify(newer)
+	for p in ["user://save.json", "user://save.json.bak"]:
+		var f := FileAccess.open(p, FileAccess.WRITE)
+		f.store_string(text if p.ends_with(".json") else text + " ")
+		f.close()
+	var keep_sim: float = g.sim_time
+	g.sim_time = -1.0
+	g.load_game()
+	_ok(g.save_blocked and g.save_held == "newer" and g.save_newer == "9.9.9", "1.8: a v99 save is held, not loaded (made by Sol 9.9.9)")
+	var main = load("res://scenes/main.tscn").instantiate()
+	main.quit_fn = func(): pass
+	root.add_child(main)
+	for i in 4:
+		await process_frame
+	var page = main.get_node_or_null("SaveBlockedPage")
+	_ok(page != null and page.is_visible_in_tree() and String(page.title_l.text) == "This save is from a newer Sol (v9.9.9)." and page.update_btn.visible,
+		"1.8: %s: it opens on the blocked page, with an Update button (%s)" % ["PC" if kit.desktop else "phone", page.title_l.text if page != null else "no page"])
+	_ok(page != null and String(page.body_l.text) == ("Open the newer Sol. Your game is safe." if kit.desktop else "Update Sol to carry on. Your game is safe."),
+		"1.8: it says what to do on this device (%s)" % (page.body_l.text if page != null else ""))
+	_ok(main.get_child_count() == 1, "1.8: no game is built behind it (%d children)" % main.get_child_count())
+	# Everything that saves in play: a save, the half-minute autosave, going
+	# to the background, quitting.
+	g.cash += 1.0e9
+	g.save_game()
+	g._save_tick(120.0)
+	g.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	main.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	g.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	await process_frame
+	_ok(FileAccess.get_file_as_string("user://save.json") == text and FileAccess.get_file_as_string("user://save.json.bak") == text + " " and not FileAccess.file_exists("user://save.json.tmp"),
+		"1.8: nothing saves over it: save.json and .bak are byte for byte as they were, no .tmp")
+	if page != null:
+		page._newer_exe = "C:/Somewhere/Downloads/Sol-9.9.9.exe"
+		_ok(String(page.where_text()).contains("Sol-9.9.9.exe") and String(page.where_text()).contains("out of date") and not String(page.where_text()).contains("Somewhere"),
+			"1.8: on a computer it says where the newer Sol is when it is in Downloads")
+	g.save_held = "damaged"
+	_ok(page != null and String(page.title_text()) == "Sol couldn't read all of this save.", "1.8: a save that didn't load whole says so instead")
+	main.queue_free()
+	await process_frame
+	for p in ["user://save.json", "user://save.json.bak", "user://save.corrupt.json"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	g.load_game()
+	g.sim_time = keep_sim
+	_ok(not g.save_blocked and g.save_held == "", "a fresh start afterwards plays again")

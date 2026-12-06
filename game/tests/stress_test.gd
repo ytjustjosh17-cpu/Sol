@@ -160,6 +160,7 @@ func _run() -> void:
 	g.load_game()
 	_ok(_sane() and g.news.size() <= g.NEWS_MAX, "save and load after stress")
 	g.sim_time = -1.0
+	_save_safety(g)
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	print("Failures: ", fails)
@@ -341,3 +342,192 @@ func _calib_ms() -> float:
 			x += sqrt(float(i)) * 0.5
 		best = minf(best, float(Time.get_ticks_msec() - t) + (0.0 if x > 0.0 else 1.0))
 	return best
+
+
+# ---- 1.8 save safety (S2, S3) -------------------------------------------------
+
+const SAVE_FILES := ["user://save.json", "user://save.json.bak", "user://save.json.tmp", "user://save.corrupt.json"]
+
+
+func _put_text(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func _clear_saves() -> void:
+	for p in SAVE_FILES:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with("save.v"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + f))
+
+
+func _rich_save(g) -> Dictionary:
+	## A game with something in every part that matters: companies,
+	## properties, shares, coins, the bank, rebirths and cash.
+	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])
+	g.cash = 1.0e15
+	var n := 0
+	for b in Data.BUSINESSES:
+		if n >= 4:
+			break
+		if g.open_business(String(b["id"]), "Sam's " + String(b["name"])):
+			g.buy_units(String(b["id"]), 3)
+			n += 1
+	for i in 3:
+		g.buy_property(i)
+	g.buy_asset("share", "NRV", 1.0e6)
+	g.buy_asset("coin", "BTC", 1.0e6)
+	g.buy_asset("coin", "SOL", 1.0e6)
+	g.deposit(1.0e9)
+	g.rebirth["count"] = 3
+	g.counters["clock_seen"] = g.now()
+	g.cash = 4.0e14
+	g.recalc()
+	return JSON.parse_string(g.save_json())
+
+
+func _core(g) -> Dictionary:
+	return {"cash": g.cash, "biz": g.biz.keys(), "props": g.props.size(), "shares": g.shares.size(), "coins": g.coins.size(),
+		"bank": g.savings(), "rebirth": int(g.rebirth.get("count", 0))}
+
+
+func _same_core(a: Dictionary, b: Dictionary) -> bool:
+	var keys_a: Array = a["biz"].duplicate()
+	var keys_b: Array = b["biz"].duplicate()
+	keys_a.sort()
+	keys_b.sort()
+	return absf(float(a["cash"]) - float(b["cash"])) <= absf(float(b["cash"])) * 0.01 and keys_a == keys_b and a["props"] == b["props"] \
+		and a["shares"] == b["shares"] and a["coins"] == b["coins"] and absf(float(a["bank"]) - float(b["bank"])) <= absf(float(b["bank"])) * 0.01 + 1.0 \
+		and a["rebirth"] == b["rebirth"]
+
+
+func _break(d: Dictionary, path: Array, v) -> Dictionary:
+	var out: Dictionary = d.duplicate(true)
+	var at = out
+	for i in path.size() - 1:
+		at = at[path[i]]
+	at[path.back()] = v
+	return out
+
+
+func _paths(v, pre: Array, out: Array, depth: int) -> void:
+	## Every place in a save, three levels down (the big histories are left
+	## to their first entries, so the list stays short).
+	if depth > 3:
+		return
+	if typeof(v) == TYPE_DICTIONARY:
+		var n := 0
+		for k in v.keys():
+			n += 1
+			if n > 6 and pre.size() > 0 and String(pre[0]) in ["price_hist", "hist_q", "hist_h", "hist_m", "prices", "fair_log", "moods", "trends", "coin_shift"]:
+				break
+			out.append(pre + [k])
+			_paths(v[k], pre + [k], out, depth + 1)
+	elif typeof(v) == TYPE_ARRAY and not (v as Array).is_empty():
+		out.append(pre + [0])
+		_paths(v[0], pre + [0], out, depth + 1)
+
+
+func _load_case(g, text: String) -> Dictionary:
+	## Loads a save file and plays a little of it: an hour of market, a
+	## recalc, the day's checks and a save. Returns what survived.
+	_clear_saves()
+	_put_text("user://save.json", text)
+	g.load_game()
+	if not g.save_blocked:
+		for i in 4:
+			g.counters["market_ticks"] = float(g.counters.get("market_ticks", 0)) + 15
+			g._market_tick(15)
+		g.recalc()
+		g._record_prices(15)
+		g.net_worth()
+		g.save_json()
+	return _core(g)
+
+
+func _save_safety(g) -> void:
+	var base := _rich_save(g)
+	var base_text := JSON.stringify(base)
+	var want := _load_case(g, base_text)
+	_ok(not g.save_blocked and g.load_notice == "" and want["biz"].size() == 4 and want["props"] == 3 and want["rebirth"] == 3 and float(want["bank"]) > 0.0,
+		"1.8: a sound rich save loads with no notice (4 companies, 3 properties, the bank, 3 rebirths)")
+	# The three the audit named: a fair-price repair over a damaged price, a
+	# damaged clock guard, a version that isn't a number.
+	var named := [[["prices", "BTC"], null, "prices.BTC = null"], [["counters", "clock_seen"], null, "counters.clock_seen = null"],
+		[["version"], "x", "version = \"x\""], [["fair_log", "SOL"], [], "fair_log.SOL = []"], [["bank", "saved"], null, "bank.saved = null"]]
+	for c in named:
+		var got := _load_case(g, JSON.stringify(_break(base, c[0], c[1])))
+		var kept := _same_core(got, want) if c[0][0] != "bank" else _same_core(got, want.merged({"bank": got["bank"]}, true))
+		_ok(kept and not g.save_blocked and g.load_notice != "" and FileAccess.file_exists("user://save.corrupt.json"),
+			"1.8: a save with %s loads the rest of the game whole, says so and keeps the damaged file aside" % c[2])
+	var vx := _break(base, ["version"], "x")
+	vx["market"]["mood"] = "bull"
+	_load_case(g, JSON.stringify(vx))
+	_ok(int(g.map["seed"]) == int(base["map"]["seed"]) and g.coin_mood() == "bull" and g.channel.size() == (base["channel"] as Dictionary).size(),
+		"1.8: a damaged version number never re-runs old upgrades over a new save (the town's seed, the market's mood and the channel stay)")
+	# A damaged main with a good .bak: the good copy loads.
+	_clear_saves()
+	_put_text("user://save.json", JSON.stringify(_break(base, ["biz"], "x")))
+	_put_text("user://save.json.bak", base_text)
+	g.load_game()
+	_ok(_same_core(_core(g), want) and g.load_notice.contains("last good copy"), "1.8: a damaged main with a good .bak loads the .bak (every company kept)")
+	# Breaks at random (seeded) all over the save, with every kind of bad value.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1808
+	var places: Array = []
+	_paths(base, [], places, 0)
+	var bads := [null, "x", [], {}, -1.0, true]
+	var lost: Array = []
+	var cases := 0
+	for i in 120:
+		var at: Array = places[rng.randi() % places.size()]
+		var bad = bads[rng.randi() % bads.size()]
+		var text := JSON.stringify(_break(base, at, bad))
+		var got := _load_case(g, text)
+		cases += 1
+		# A break inside the core itself may lose that part; then the game
+		# must say so and keep the damaged file aside (never silently).
+		var core_hit: bool = String(at[0]) in ["cash", "biz", "props", "shares", "coins", "bank", "rebirth"]
+		if at.size() == 1 and core_hit and g._same_kind(bad, base[at[0]]):
+			continue   # an empty book in place of a full one is a sound save, just a different game
+		var told: bool = g.load_notice != "" and FileAccess.get_file_as_string("user://save.corrupt.json") == text
+		if not (_same_core(got, want) or (core_hit and told)) or g.save_blocked:
+			lost.append("%s=%s" % [".".join(at.map(func(x): return str(x))), str(bad)])
+	_ok(lost.is_empty(), "1.8: %d random breaks across the save: the companies, properties, holdings, bank, rebirths and cash always survive or the game says so and keeps the file %s" % [cases, str(lost.slice(0, 6))])
+	# The latch: a load that didn't keep the core is never saved over.
+	_clear_saves()
+	_put_text("user://save.json", base_text)
+	g.load_game()
+	var d2: Dictionary = base.duplicate(true)
+	d2["cash"] = 5.0
+	_ok(g._load_kept(base) and not g._load_kept(d2), "1.8: the load check sees a game that doesn't hold what its file holds")
+	g._hold_damaged()
+	g.cash += 1.0e6
+	g.save_game()
+	_ok(FileAccess.get_file_as_string("user://save.json") == base_text and not FileAccess.file_exists("user://save.json.tmp"),
+		"1.8: a game that didn't load whole is never saved over (the file is byte for byte as it was)")
+	# S3: an older save is kept once before it is upgraded; two such copies stay.
+	_clear_saves()
+	var old: Dictionary = base.duplicate(true)
+	old["version"] = 31
+	old.erase("map")
+	old.erase("sol_version")
+	var old_text := JSON.stringify(old)
+	_put_text("user://save.v20.json", "{}")
+	_put_text("user://save.v21.json", "{}")
+	_put_text("user://save.json", old_text)
+	g.load_game()
+	g.save_game()
+	var kept: Array = []
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with("save.v"):
+			kept.append(f)
+	kept.sort()
+	_ok(FileAccess.get_file_as_string("user://save.v31.json") == old_text and kept == ["save.v21.json", "save.v31.json"] and int(JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))["version"]) == g.SAVE_VERSION,
+		"1.8: a v31 save is kept as save.v31.json, byte for byte, before the upgrade; only the newest two copies stay (%s)" % str(kept))
+	g.load_game()
+	_ok(FileAccess.get_file_as_string("user://save.v31.json") == old_text, "1.8: a save already upgraded makes no new copy")
+	_clear_saves()

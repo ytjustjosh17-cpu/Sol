@@ -173,6 +173,14 @@ func texts() -> PackedStringArray:
 const DOWNLOADS_SAY := "The new Sol.exe is in Downloads. Close Sol, then put it in place of the old one."
 
 
+func downloads_say() -> String:
+	## 1.8 (S4): names the new file, and says the old Sol.exe is out of date
+	## (opened again after the update, it can't play the newer save).
+	if saved_path == "":
+		return DOWNLOADS_SAY
+	return "The new Sol is in Downloads as %s. Close Sol and use it from now on: this Sol.exe is out of date." % saved_path.get_file()
+
+
 func _say(text: String) -> void:
 	## One plain toast, only in a running game (never in a test or a render).
 	if OS.get_name() == "Windows" and get_tree().current_scene != null:
@@ -188,7 +196,7 @@ func chip_tip() -> String:
 			return "Restarting"
 		State.READY:
 			if not _in_place:
-				return DOWNLOADS_SAY + " Click to show it."
+				return downloads_say() + " Click to show it."
 			return "Click to restart into the new version. Save kept."
 		State.FAILED:
 			return "Update failed. Click to try again."
@@ -205,6 +213,23 @@ func chip_text() -> String:
 	if state == State.DOWNLOADING:
 		return "Update · %d%%" % int(progress * 100.0)
 	return "%s · %s" % [t[0], t[1]]
+
+
+static func newer_in_downloads(dir: String, current: String) -> String:
+	## 1.8 (S4): the newest Sol-<version>.exe in a folder that is newer than
+	## `current` (the Downloads route leaves it there), or "". An old Sol.exe
+	## opened after an update uses it to say where the new one is.
+	if dir == "" or not DirAccess.dir_exists_absolute(dir):
+		return ""
+	var best := ""
+	var best_v := current
+	var re := RegEx.create_from_string("^Sol-(\\d+(\\.\\d+){1,3})\\.exe\\z")
+	for f in DirAccess.get_files_at(dir):
+		var m := re.search(f)
+		if m != null and is_newer(m.get_string(1), best_v):
+			best_v = m.get_string(1)
+			best = dir.path_join(f)
+	return best
 
 
 func current_version() -> String:
@@ -567,6 +592,7 @@ func install() -> void:
 				restart_now()
 			else:
 				OS.shell_show_in_file_manager(saved_path)
+				_say(downloads_say())
 				GameLog.info("update", "Showed v%s in Downloads" % latest_version)
 		else:
 			_set_state(State.AVAILABLE)
@@ -884,7 +910,7 @@ func _to_downloads() -> void:
 	saved_path = dest
 	GameLog.warn("update", "Sol couldn't update itself; v%s is in Downloads" % latest_version)
 	_set_state(State.READY)
-	_say(DOWNLOADS_SAY)
+	_say(downloads_say())
 	OS.shell_show_in_file_manager(dest)
 
 

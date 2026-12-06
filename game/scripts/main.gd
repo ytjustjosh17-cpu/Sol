@@ -41,6 +41,11 @@ var quit_fn: Callable = func(): get_tree().quit()
 
 
 func _ready() -> void:
+	if Game.save_held != "":   # 1.8 (S1): a newer Sol's save, or one that didn't load whole: one calm page, no game over it
+		add_child(SaveBlockedPage.new())
+		set_process_input(false)
+		set_process_unhandled_key_input(false)
+		return
 	# The Settings switch decides, both ways (the project default is off).
 	DisplayServer.screen_set_keep_on(bool(Game.ui.get("keep_awake", false)))
 	# Save trouble is said in a toast, never a pop-up: once at start (a
