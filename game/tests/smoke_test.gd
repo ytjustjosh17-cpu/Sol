@@ -4750,9 +4750,9 @@ func _pc17(game, main) -> void:
 	c0 = game.cash
 	var net_h: float = game.mine_net_h()
 	var inc_h: float = game.income_per_hour
+	_check(absf(net_h - game.mining_value_per_hour() * (1.0 - Data.SELL_SPREAD)) < 0.01, "pc: Auto-sell's net is after the sale spread")   # same moment: prices move with time
 	game.advance(3600.0)
 	_check(game.holding(game.coins, "BTC") == q0 and absf(game.cash - c0 - net_h - inc_h) < maxf(1.0, net_h * 0.01), "pc: Auto-sell pays the shown net into cash, no coins (%s an hour)" % game.money_short(net_h))
-	_check(absf(net_h - game.mining_value_per_hour() * (1.0 - Data.SELL_SPREAD)) < 0.01, "pc: Auto-sell's net is after the sale spread")
 	game.apply_offline(2.0 * 3600.0)
 	var ap2: Dictionary = game.away_parts
 	_check(float(ap2.get("mined_sold", 0.0)) > 0.0 and absf(float(ap2["mined_sold"]) - float(ap2["mined"]) * (1.0 - Data.SELL_SPREAD)) < maxf(1.0, float(ap2["mined"]) * 0.001), "pc: away with Auto-sell, the card's mined part says how much is already in the cash (%s of %s)" % [game.money_short(float(ap2.get("mined_sold", 0.0))), game.money_short(float(ap2.get("mined", 0.0)))])
