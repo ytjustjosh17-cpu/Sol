@@ -2,6 +2,8 @@
 
 ## Sol 1.7: your own PC
 
+Released as v1.7.0.
+
 - Buy a PC from Earn (a My PC button sits beside Goals and Spend). It runs Helios OS, Sol's own old-style desktop, and starts with an App Installer, My Computer and a Bin.
 - Shares and crypto now live on the PC as the Stocks and Coin Wallet apps. The Invest tab keeps Property and a card that opens each app.
 - Crypto Miner replaces the old miners: a mining room with graphics cards, a live block counter and Auto-sell. Upgrade graphics cards, the processor, cooling and the power supply in My Computer. Power is taken off what you mine, and a hot PC mines slower.

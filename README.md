@@ -15,7 +15,7 @@ An idle tycoon game for Android and Windows that I made for myself. You tap a to
 
 You start with one shop. Every company has units to buy, a stage to expand to, upgrades, and a choice of Budget, Standard or Premium units. Service a company now and then and it pays a bit more for a few days; leave it alone and it pays the same as ever. Six of the early companies have their own extra, such as a night shift for the taxis or delivery contracts for the lorries.
 
-There are 19 companies in all. Alongside them you can buy shares, property and coins (with miners), and there's a bank with savings, fixed terms and loans. Shares pay more the longer you hold them, and rent grows the longer you own a place. Daily, weekly and monthly goals, a daily gift calendar, golden suns, rivals and achievements keep things moving between visits.
+There are 19 companies in all. Alongside them you can buy property, and a PC of your own (Helios OS) with apps for shares, coins, crypto mining and making videos for VidTube. There's also a bank with savings, fixed terms and loans. Shares pay more the longer you hold them, and rent grows the longer you own a place. Daily, weekly and monthly goals, a daily gift calendar, golden suns, rivals and achievements keep things moving between visits.
 
 Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 12 games, including Sic Bo, all played with chips you buy with in-game cash, and you can run a casino company of your own. Nothing in it costs real money.
 
