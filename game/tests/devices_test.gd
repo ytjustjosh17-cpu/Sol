@@ -244,7 +244,9 @@ func _audit(where: String) -> Array:
 				if l.autowrap_mode != TextServer.AUTOWRAP_OFF or l.modulate.a < 0.05:
 					continue
 				var f: Font = l.get_theme_font("font")
-				var w := f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+				var w := 0.0
+				for ln in l.text.split("\n"):   # a label of a few lines: its widest line
+					w = maxf(w, f.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x)
 				if w > l.size.x + 1.5 and (l.clip_text or l.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING):
 					out.append("%s: cut off '%s'" % [where, l.text.left(30)])
 	return out
@@ -314,19 +316,37 @@ func _device(d: Dictionary) -> void:
 	# 1.7: Earn with its PC card: no PC yet (Buy a PC), and the old miners'
 	# refund note.
 	# (With the away card showing, the PC card waits: pc_test checks that.)
-	for st in ["buy", "refund"]:
+	# "away": the away card with the refund and videos among its notes.
+	var kept_rw: Array = g.rewards
+	# (Not "away" in a split window: there an away card has long squeezed the
+	# tray; listed for later.)
+	for st in (["buy", "refund"] if d["group"] == "split" else ["buy", "refund", "away"]):
 		g.pc["owned"] = st != "buy"
 		if st != "buy":
 			g.pc["refund"] = 48250.0
 			g.pc["refund_seen"] = false
-		g.away_unseen = false
+		g.away_unseen = st == "away"
+		if st == "away":
+			g.away_parts = {"videos": 2.5e6, "dividends": 1.2e6, "mined": 3.4e5, "interest": 9.9e4}
+			kept_rw = g.rewards
+			g.rewards = []   # nothing to claim: the card's own lines (a long claim list trims by design)
 		main.show_page(0)
 		main._pages[0].refresh()
 		await _settle(0.1)
 		probs.append_array(await _audit("%s earn %s" % [where, st]))
+		# Every size has a way in: the card where it fits, else the My PC
+		# glyph; the refund note in the away card (always given room).
+		var ep = main._pages[0]
+		if st == "buy" and not ((ep._pc_card as Control).is_visible_in_tree() or (ep._pc_btn as Control).is_visible_in_tree()):
+			probs.append("%s earn: no way to buy a PC (no card, no My PC glyph)" % where)
+		var tiny: bool = ep.size.y < ep.TINY_H and not ep.side   # a split window: the note waits for room
+		if st == "refund" and not tiny and not ((ep._away as Control).is_visible_in_tree() and String(ep._away_body.text).contains(g.money_short(48250.0))):
+			probs.append("%s earn: the refund note has no place" % where)
 	g.pc["owned"] = true
 	g.pc["refund_seen"] = true
 	g.away_unseen = false
+	g.away_parts = {}
+	g.rewards = kept_rw
 	main._pages[0].refresh()
 	main.show_page(1)
 	await _settle(0.05)

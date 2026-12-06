@@ -14,7 +14,7 @@ const STEPS := [
 	["level", "Level up: bigger taps", "level"],
 	["company", "Open your first company", "tab1"],
 	["units", "Buy units, expand when full", "tab1"],
-	["invest", "Invest: shares, property, crypto", "tab2"],
+	["invest", "Invest: property and My PC", "tab2"],
 	["profile", "Profile: Bank, Rebirth, settings", "tab4"],
 	# Added in the full review (a3 M5): new steps go last, the saved step is an index.
 	["items", "Items: homes, collections, Casino", "tab3"],
@@ -283,6 +283,8 @@ func _target_rect(t: String) -> Rect2:
 				c = (e4._pc_card as PcEarnCard).chip
 			elif Kit.desktop and main.has_method("nav_button"):
 				c = main.nav_button(8)
+			elif main._current == 0 and main._stack.is_empty() and e4.get("_pc_btn") != null:
+				c = e4._pc_btn   # a small phone with no room for the card: the My PC glyph
 		"mypc":
 			# My PC (Earn's glyph, or the sidebar), then App Installer on its desktop.
 			var top = main._stack.back() if not main._stack.is_empty() else main._pages[main._current]

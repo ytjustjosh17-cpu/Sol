@@ -244,7 +244,9 @@ func _ready() -> void:
 	_spend.pressed.connect(_on_spend)
 	_hold_opens_settings(_spend)
 	add_child(_spend)
-	# 1.7: My PC, beside Goals and Spend once you own one.
+	# 1.7: My PC, beside Goals and Spend from the first company (before the
+	# PC is bought it opens the buy screen), so a small phone with no room
+	# for the Buy a PC card still has a way in.
 	_pc_btn = HeadBtn.new("desktop", "My PC")
 	_pc_btn.name = "MyPcGlyph"
 	_pc_btn.tooltip_text = "My PC"
@@ -835,18 +837,20 @@ func _refresh_pc() -> void:
 	# The card: Buy a PC, or the one-time note that old miners were refunded.
 	# Never beside the away card (a short phone has no room for both): the
 	# refund note waits for Got it there, so it shows once that is gone.
-	var card := ((not Game.pc_owned() and not Game.biz.is_empty()) or Game.pc_refund() > 0.0) and not Game.away_unseen
+	# (The phone's refund note is in the away card, which always has room.)
+	var card := not Game.pc_owned() and not Game.biz.is_empty() and not Game.away_unseen and not _refund_on_away()
 	# A very short upright window (split screen) keeps its room for the
 	# tower and the tray, as it does with the Next row.
 	if size.y < TINY_H and not side:
 		card = false
-	var want := int(card) + 2 * int(Game.pc_owned())
+	var glyph := Game.pc_owned() or not Game.biz.is_empty()
+	var want := int(card) + 2 * int(glyph)
 	if want == _pc_shown:
 		return
 	_pc_shown = want
 	_pc_want = card
 	_pc_card.visible = card   # the layout may still hide it (no room)
-	_pc_btn.visible = Game.pc_owned()
+	_pc_btn.visible = glyph
 	_layout.call_deferred()
 
 
@@ -875,8 +879,9 @@ func _waiting_text(cb: Dictionary) -> String:
 	return ", ".join(out)
 
 
-func _away_notes_lines(a: Dictionary) -> String:
-	## Short notes, two facts a line at most, two lines at most.
+func _away_notes_lines(a: Dictionary, lines_max := 2) -> String:
+	## Short notes, two facts a line at most (one where two don't fit the
+	## card's width), `lines_max` lines at most.
 	var p: Dictionary = a.get("parts", {})
 	var notes: Array = []
 	if p.is_empty():
@@ -890,16 +895,32 @@ func _away_notes_lines(a: Dictionary) -> String:
 		var ms := int(p.get("managers_started", 0))
 		if ms > 0:
 			notes.append("Managers: %s" % _n(ms, "expansion", "expansions"))
-		for k in [["dividends", "Dividends"], ["mined", "Mined"], ["staking", "Locked coins"], ["interest", "Interest"], ["deals", "Deals paid"], ["loan_repaid", "Loan repaid"]]:
+		for k in [["videos", "Videos"], ["dividends", "Dividends"], ["mined", "Mined"], ["staking", "Locked coins"], ["interest", "Interest"], ["deals", "Deals paid"], ["loan_repaid", "Loan repaid"]]:
 			var v := float(p.get(k[0], 0.0))
 			if v >= 1.0:
 				notes.append("%s %s" % [k[1], Game.money_short(v)])
+	var room := _notes_room()
+	var f: Font = _away_notes.get_theme_font("font")
+	var fs: int = _away_notes.get_theme_font_size("font_size")
 	var lines: Array = []
 	var i := 0
-	while i < notes.size() and lines.size() < 2:
-		lines.append("  ·  ".join(notes.slice(i, i + 2)))
-		i += 2
+	while i < notes.size() and lines.size() < lines_max:
+		var two := "  ·  ".join(notes.slice(i, i + 2))
+		if i + 1 < notes.size() and f.get_string_size(two, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= room:
+			lines.append(two)
+			i += 2
+		else:
+			lines.append(String(notes[i]))
+			i += 1
 	return "\n".join(lines)
+
+
+func _notes_room() -> float:
+	## How wide the away card's notes may be: the label's own width once
+	## laid out, else the card less its padding and Got it beside them.
+	if _away_notes.size.x > 40.0:
+		return _away_notes.size.x
+	return maxf(80.0, (_away.size.x if _away.size.x > 40.0 else Kit.page_width() - 32.0) - 32.0 - 108.0)
 
 
 static func cap_line(cap_h: float) -> String:
@@ -912,9 +933,47 @@ static func cap_line(cap_h: float) -> String:
 	return t
 
 
+func _refund_on_away() -> bool:
+	## A phone: the old miners' refund (once, after the 1.7 update) is told
+	## in the away card, the first thing on Earn and always given room, so
+	## the smallest phone sees it too. With no time away to report the card
+	## shows the refund alone. A computer has it on its PC panel.
+	## A very short upright window (split screen) keeps its room for the
+	## tower and the tray: the note waits for a bigger one there.
+	return not Kit.desktop and Game.pc_refund() > 0.0 and not (size.y < TINY_H and not side)
+
+
+static func refund_line(amt: float) -> String:
+	## Short: the card's lines never wrap (a 320 phone shows it whole).
+	return "Miners refunded %s" % Game.money_short(amt)
+
+
 func _refresh_away() -> void:
-	var show := Game.away_unseen
-	if show:
+	var refund := _refund_on_away()
+	var show := Game.away_unseen or refund
+	if show and not Game.away_unseen:
+		var rk := "refund|%s" % Game.money_short(Game.pc_refund())
+		if rk != _away_key:
+			_away_key = rk
+			_away_title.text = "Old miners refunded"
+			_away_body.text = "+%s in your cash" % Game.money_short(Game.pc_refund())
+			_away_body.visible = true
+			_away_notes.visible = false   # (mining's new home: My PC's Crypto Miner; no room for it on the smallest)
+			_away_tip.visible = false
+			_away_wait.visible = false
+			_away_wait_sub.visible = false
+			_away_sep.get_parent().visible = false
+			# Got it under the words (they get the card's whole width, so a
+			# narrow sideways column still shows them whole).
+			_away_wrow.visible = true
+			if _away_btn.get_parent() != _away_wrow:
+				_away_btn.get_parent().remove_child(_away_btn)
+				_away_wrow.add_child(_away_btn)
+			_away_btn.text = "Got it"
+			UI.paint_outline(_away_btn, UI.TEXT, 8 if Kit.desktop else 24)
+			if show == _away_was:
+				_layout()
+	elif show:
 		var a: Dictionary = Game.away_summary()
 		var p: Dictionary = a.get("parts", {})
 		var capped := float(a.get("capped_h", 0.0)) > 0.01
@@ -924,7 +983,10 @@ func _refresh_away() -> void:
 			title += "  ·  paid for %s" % UI.dur(roundf(cap_h) * 3600.0)   # "8h", like "Away 1d 2h" beside it
 		var earned := float(a.get("earned", 0.0))
 		var body := away_body(earned, float(p.get("banked", 0.0)))
-		var notes := _away_notes_lines(a)
+		var notes := _away_notes_lines(a, 1 if refund else 2)
+		if refund:
+			# Its own line, first; the notes keep one line (two at most).
+			notes = refund_line(Game.pc_refund()) + ("\n" + notes if notes != "" else "")
 		var tip := String(a.get("cap_tip", "")) if capped else ""
 		if capped and not Kit.desktop:
 			tip = cap_line(cap_h)   # phone: why only 8h paid, and Head office as an offer (a3 M15)
@@ -934,7 +996,7 @@ func _refresh_away() -> void:
 		var wait := ""
 		if count > 0:
 			wait = ("Waiting %s" % Game.money_short(total)) if total >= 0.01 else "Waiting: %s" % _n(count, "reward", "rewards")
-		var key := "|".join([title, body, notes, tip, wait, _waiting_text(cb) if count > 0 else ""])
+		var key := "|".join([title, body, notes, tip, wait, _waiting_text(cb) if count > 0 else "", str(refund)])
 		if key != _away_key:
 			_away_key = key
 			_away_title.text = title
@@ -949,10 +1011,10 @@ func _refresh_away() -> void:
 			_away_wait_sub.text = _waiting_text(cb) if count > 0 else ""
 			_away_wait_sub.visible = count > 0
 			_away_sep.get_parent().visible = count > 0
-			_away_wrow.visible = count > 0
+			_away_wrow.visible = count > 0 or refund   # the refund's line takes the width: Got it goes under
 			# The button sits by what it does: Claim by what waits, Got it
 			# beside the news when nothing waits.
-			var slot: Control = _away_wrow if count > 0 else _away_top
+			var slot: Control = _away_wrow if count > 0 or refund else _away_top
 			if _away_btn.get_parent() != slot:
 				_away_btn.get_parent().remove_child(_away_btn)
 				slot.add_child(_away_btn)
@@ -978,6 +1040,13 @@ var _away_shut_ms := -10000   # when the away card closed (see _on_next)
 
 
 func _on_away() -> void:
+	if _refund_on_away():
+		Game.pc_refund_seen()   # the card said it (alone, or among the away notes)
+		if not Game.away_unseen:
+			Kit.tick()
+			Game.flush_changes()
+			_refresh()
+			return
 	if not Game.away_unseen:
 		return   # already taken: a quick second tap
 	_away_shut_ms = Time.get_ticks_msec()
