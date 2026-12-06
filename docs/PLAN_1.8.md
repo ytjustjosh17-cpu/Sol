@@ -352,3 +352,12 @@ The owner's words: a viral score on videos (luck decides if it goes viral, but t
 - Upload a matching video, then go back to Mail and tap **Claim** to get paid (a toast and the Mail dot say when it's ready). A missed deadline just expires.
 - **Delete** any email, or clear old ones. Deleting an unclaimed deal asks first.
 - Pay stays inside the current sponsor rules; the pacing robot checks it.
+
+---
+
+# Part 6: Make the PC yours (owner's ask, 1.8)
+
+- **Resize windows** (computer): drag any edge or corner, with a sensible smallest size per app and never off the screen. Double-click the title bar to maximise and back. Sizes are remembered.
+- **Move desktop icons** (phone and computer): drag an icon to a new spot; it snaps to a tidy grid and never overlaps another. On a phone a long press picks it up, so scrolling and taps still work. "Tidy icons" puts them back in order.
+- **Wallpapers:** a new **Personalise** app (free, built in) with wallpapers to buy with in-game cash: a few free ones, more that cost more as they get fancier, all in Sol's style (dark teal and one red sun, made-up scenes, no brands). Also a choice of accent for the taskbar. Cosmetic only: no money or speed from them.
+- Old saves keep their layout; everything new has a safe default.
