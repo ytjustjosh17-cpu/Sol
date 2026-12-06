@@ -856,6 +856,10 @@ static func _sub_fit(r: Row, texts: Array) -> String:
 	return String(texts[-1])
 
 
+const RISK_LOW_X := 17.5 / 13.7
+const RISK_MID_X := 29.0 / 13.7
+
+
 static func risk_name(kind: String, sym: String) -> String:
 	## Low / Med / High from how much the price swings (Data volatility).
 	## Shares and coins have their own scales: coins all swing more.
@@ -869,7 +873,8 @@ static func risk_name(kind: String, sym: String) -> String:
 	# word never promises less than it moves. Every coin swings a lot: "Low"
 	# means calmer than the others, and the % goes with it (risk_swing).
 	var sw := Game.coin_day_swing(sym)
-	return "Low" if sw <= 17.5 else ("Medium" if sw <= 29.0 else "High")   # 1.7: scaled with COIN_SWING_X so each coin keeps its word
+	# 1.7's lines (17.5% and 29% at COIN_SWING_X 13.7), scaled with it so each coin keeps its word.
+	return "Low" if sw <= Data.COIN_SWING_X * RISK_LOW_X else ("Medium" if sw <= Data.COIN_SWING_X * RISK_MID_X else "High")
 
 
 static func _span(s: float) -> String:

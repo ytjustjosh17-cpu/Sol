@@ -10801,22 +10801,22 @@ const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (sa
 
 
 static func save_version_of(d: Dictionary) -> int:
-	## The save's version: its number, but never lower than the newest
-	## version whose fields it holds (a damaged number, "x" or -1, would
-	## upgrade a new game again from the start and wipe what it has).
-	var v = d.get("version", 1)
-	var floor_v := _version_floor(d)
-	if _num(v) and is_finite(float(v)) and float(v) <= 100000.0:
-		return maxi(int(float(v)), floor_v)
-	if typeof(v) == TYPE_STRING and (v as String).is_valid_int() and int(v) <= 100000:
-		return maxi(int(v), floor_v)
-	return floor_v
+	## The save's version: its number when that is a whole number from 1 up;
+	## when it is damaged ("x", -1, nothing, 2.5), the newest version whose
+	## fields the save holds, so a new game is never upgraded again from the
+	## start (which would wipe what it has).
+	if save_version_sound(d):
+		return int(float(d.get("version", 1)))
+	var v = d.get("version")
+	if typeof(v) == TYPE_STRING and (v as String).is_valid_int() and int(v) >= 1 and int(v) <= 100000:
+		return int(v)
+	return _version_floor(d)
 
 
 static func save_version_sound(d: Dictionary) -> bool:
 	## False when the saved number had to be put right (save_version_of).
 	var v = d.get("version", 1)
-	return _num(v) and is_finite(float(v)) and float(v) <= 100000.0 and int(float(v)) >= _version_floor(d)
+	return _num(v) and is_finite(float(v)) and float(v) >= 1.0 and float(v) <= 100000.0 and float(v) == floor(float(v))
 
 
 static func _version_floor(d: Dictionary) -> int:
@@ -12139,7 +12139,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
-	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map", "sol_version"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:

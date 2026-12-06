@@ -23,8 +23,8 @@ const BOT_SE := 4.0                   # ...or 4 standard errors when the luck is
 const DIP_DROP := 0.4                 # a dip: this far under the coin's own high...
 const DIP_LOOK_H := 168               # ...of the last week (hours)
 const SPREAD_LIMIT := 0.003           # H1: a spread of coins rebalanced daily beats cash by at most 0.3% a day (log)
-const HOLD_60_MIN := 0.04             # H1: a coin held alone keeps at least this much over 60 days on its typical path...
-const HOLD_60_BTC := 0.5              # ...and Bitcoin at least half
+const HOLD_60_MIN := 0.07             # H1: a coin held alone keeps at least this much over 60 days on its typical path (1.8 calmer moods: x0.09 measured; was 0.04 for x0.06)...
+const HOLD_60_BTC := 0.65             # ...and Bitcoin this much (1.8: x0.77 measured, was 0.5 for x0.64)
 
 var fails := 0
 var coin_drift := {}   # H1: coin -> its typical log move a minute, from the mood bot's long run (other seeds)
@@ -335,7 +335,7 @@ func _mood_bot(g, days: int) -> void:
 	else:
 		for j in 3:
 			_ok(absf(de[j] / dn) < LIMITS[j], "after a dip, %d h return differs from normal by %+.1f%% (%d cases, limit %.0f%%)" % [HORIZONS[j] / 60, de[j] / dn * 100.0, dn, LIMITS[j] * 100.0])
-	_ok(worst_x >= HOLD_60_MIN and btc60 >= HOLD_60_BTC, "a coin held alone for 60 days keeps x%.2f on its typical path at worst (%s, at least x%.2f), Bitcoin x%.2f (at least x%.1f)" % [worst_x, worst, HOLD_60_MIN, btc60, HOLD_60_BTC])
+	_ok(worst_x >= HOLD_60_MIN and btc60 >= HOLD_60_BTC, "a coin held alone for 60 days keeps x%.2f on its typical path at worst (%s, at least x%.2f), Bitcoin x%.2f (at least x%.2f)" % [worst_x, worst, HOLD_60_MIN, btc60, HOLD_60_BTC])
 	var mean_all: float = float(all[1]) / float(all[0])
 	for m in Data.MOOD_ORDER:
 		if not per.has(m) or int(per[m][0]) < 200:

@@ -181,7 +181,7 @@ const STAKE_LOCK_H := 24.0
 # one (0.02), so BTC really moves less than PEPE (before, news and trends were
 # the same size for every coin and every coin moved about 35% a day).
 const COIN_RISK_MID := 0.02
-const COIN_SWING_X := 13.7    # typical 24 h move = volatility x this (measured again in 1.7 after fair coins: 0.83 of the old 16.5)
+const COIN_SWING_X := 9.2     # typical 24 h move (root mean square) = volatility x this; 1.8 calmer moods: measured 0.67 of 1.7's 13.7 (24 seeds x 180 days)
 
 # ---- 1.7 step 3: better crypto prices ---------------------------------------
 # Market moods: one for all coins at a time (Game.coin_mood()). Each mood sets
@@ -190,14 +190,16 @@ const COIN_SWING_X := 13.7    # typical 24 h move = volatility x this (measured 
 # move of a middling coin over an average-length mood, and minus it when the
 # mood ends), sized so the tilt and the end cancel on average: whatever mood
 # shows, the expected move from now on is nothing, so following the banner is
-# never a free bet (market_test's mood bot checks it). Moods end at random
+# never a free bet (market_test's mood bot checks it). 1.8 (owner's call):
+# calmer moods, the lifts halved and each swing about 15% smaller, so a fair
+# coin drifts down about half as fast (BALANCE.md, 1.8). Moods end at random
 # (`hours` on average, the same chance every minute, so how long one has run
 # says nothing), and the next is picked by `weight`.
 const MOODS := {
-	"calm": {"name": "Calm", "blurb": "Quiet market. Small moves.", "vol": 0.65, "lift": 0.0, "hours": 36.0, "weight": 0.4},
-	"bull": {"name": "Bull run", "blurb": "Coins climbing. It can end in a sharp drop.", "vol": 0.8, "lift": 0.3, "hours": 24.0, "weight": 0.3},
-	"crash": {"name": "Crash", "blurb": "Coins falling. It can end in a sharp bounce.", "vol": 1.0, "lift": -0.35, "hours": 12.0, "weight": 0.15},
-	"frenzy": {"name": "Frenzy", "blurb": "Wild swings both ways.", "vol": 1.4, "lift": 0.0, "hours": 8.0, "weight": 0.15},
+	"calm": {"name": "Calm", "blurb": "Quiet market. Small moves.", "vol": 0.55, "lift": 0.0, "hours": 36.0, "weight": 0.4},
+	"bull": {"name": "Bull run", "blurb": "Coins climbing. It can end in a sharp drop.", "vol": 0.7, "lift": 0.15, "hours": 24.0, "weight": 0.3},
+	"crash": {"name": "Crash", "blurb": "Coins falling. It can end in a sharp bounce.", "vol": 0.85, "lift": -0.175, "hours": 12.0, "weight": 0.15},
+	"frenzy": {"name": "Frenzy", "blurb": "Wild swings both ways.", "vol": 1.2, "lift": 0.0, "hours": 8.0, "weight": 0.15},
 }
 const MOOD_ORDER := ["calm", "bull", "crash", "frenzy"]
 const MOOD_TREND := 0.0    # 1.7 step 3: no hidden trends (they made a 10% move likely to go on: a free trade); the moods are the booms and busts now, in the open
@@ -394,7 +396,7 @@ const VID_TITLES := {
 # pay; a video's catchiest title gets VID_TREND_TITLE more on a trending day.
 const VID_TREND_X := 1.3
 const VID_TREND_TITLE := 1.1
-const VID_TREND_MOOD := 45.0   # |mood - 50| at least this: Crypto trends (1.7 step 3: 40, was 20; coins now move together, so the old 20 was reached 45% of the time, against about 8% before. 1.7 H1: 45, as fair coins fall harder in a Crash: 40 was reached 14.9% of hours, 45 10.1%, as 40 was before)
+const VID_TREND_MOOD := 30.0   # |mood - 50| at least this: Crypto trends (1.8 calmer moods: 30, about 10% of hours; was 45 in 1.7, 40 in 1.7 step 3, 20 before; BALANCE.md)
 # Views: a video's views are (base + subscribers x per-sub) x quality x
 # length x trend x title x thumbnail; they arrive over paid time as
 # 1 - e^(-age / VID_TAU) (most within three days) and stop at VID_DONE_TAU taus

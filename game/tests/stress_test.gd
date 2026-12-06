@@ -463,7 +463,7 @@ func _save_safety(g) -> void:
 		var kept := _same_core(got, want) if c[0][0] != "bank" else _same_core(got, want.merged({"bank": got["bank"]}, true))
 		_ok(kept and not g.save_blocked and g.load_notice != "" and FileAccess.file_exists("user://save.corrupt.json"),
 			"1.8: a save with %s loads the rest of the game whole, says so and keeps the damaged file aside" % c[2])
-	for bad_v in ["x", -1.0, 1.0, null, []]:
+	for bad_v in ["x", -1.0, 2.5, null, []]:
 		var vx := _break(base, ["version"], bad_v)
 		vx["market"]["mood"] = "bull"
 		_load_case(g, JSON.stringify(vx))

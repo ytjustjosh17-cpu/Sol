@@ -3847,6 +3847,7 @@ func _savefiles(game) -> void:
 	game._guard_write()
 	_put(game.SAVE_PATH, "{\"cash\": 5")
 	_put(game.SAVE_BAK, "not json")
+	game._wipe_dir(game.ring_dir())   # 1.8: no older copies either (they come first: saves_test)
 	game.load_game()
 	_check(game.cash == 0.0 and game.load_notice.begins_with("Save damaged") and FileAccess.file_exists(game.SAVE_CORRUPT), "both files damaged: a new game, a copy kept, and a message")
 	_check(not FileAccess.file_exists(game.GUARD_PATH) and game.restore_code(lost_code) and absf(game.cash - 500.0) < 1.0, "after a lost save the player's own backup code restores")
@@ -3894,7 +3895,8 @@ func _savefiles(game) -> void:
 	game.load_game()
 	game._process(1.0)
 	game.recalc()
-	_check(game.level == Data.MAX_LEVEL and not game.biz.has("shop") and game.biz.has("food") and not game.biz["food"].has("job"), "wrong-shape companies are dropped or repaired, the level is clamped")
+	_check(game.level == Data.MAX_LEVEL and game.biz.has("shop") and int(game.biz["shop"]["stage"]) == 1 and int(game.biz["shop"]["units"]) == 3 and game.biz.has("food") and not game.biz["food"].has("job"),
+		"wrong-shape companies are repaired (1.8: a company with a damaged stage stays, at stage 1), the level is clamped")
 	_check(not game.shares.has("NRV") and game.shares.has("OSB") and game.loan().is_empty() and not game.rewards.is_empty() and String(game.rewards[0].get("key")) == "r1" and game.payouts.size() == 1, "wrong-shape shares, loans, rewards and payouts are dropped (%s %s %s %s)" % [str(game.shares.keys()), str(game.loan()), str(game.rewards), str(game.payouts)])
 	_check(absf(game.cash - 7000.0) < 50.0 and is_finite(game.net_worth()), "a save with damaged records still loads its cash")
 	# Both files read but fail the checks: the main still loads (never a new game).
@@ -3903,7 +3905,7 @@ func _savefiles(game) -> void:
 	_put(game.SAVE_PATH, JSON.stringify(fb))
 	_put(game.SAVE_BAK, JSON.stringify(fb2))
 	game.load_game()
-	_check(absf(game.cash - 7000.0) < 50.0 and game.load_notice == "", "main and .bak both fail the checks: the main loads, repaired (%.0f)" % game.cash)
+	_check(absf(game.cash - 7000.0) < 50.0 and game.load_notice.begins_with("Save damaged"), "main and .bak both fail the checks: the main loads, repaired, and says so (%.0f)" % game.cash)
 	# Odd text in a name still saves and loads.
 	_new_game(game, true)
 	game.cash = 5.0e4

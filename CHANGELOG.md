@@ -43,6 +43,7 @@
 - Saves: Sol keeps a few good older copies of each game and falls back to them before ever starting over. Settings > Saves can put one back.
 - Saves: up to 3 games on one device (Settings > Saves): open, rename, start a new game, delete (it can come back once).
 - PC: a backup file you saved or loaded can be kept up to date by itself (every 10 minutes, on quit, after a rebirth).
+- Crypto: calmer moods. Coins swing less and drift down about half as fast; still fair (no free money). "About N% a day" and the risk words match the new moves.
 - PC: when an update goes to Downloads, Sol names the new file and says the old Sol.exe is out of date.
 
 ## Sol 1.7: your own PC

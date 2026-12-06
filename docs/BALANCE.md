@@ -298,6 +298,25 @@ The channel's 1.8 changes (PLAN_1.8.md Part 2 and 2b, and the owner's asks on br
 - The editor is a convenience, not a shortcut: with and without one 0.07 days apart (under two hours). Tried on the way: wages 1%, 2.5%, 5% with the robot hiring at 40% of video pay, and an editor taking every free slot at once: the robot with one reached 90% 0.45 to 0.66 days later than without (the wage), and in the game it took every recording before you could edit it.
 - Tried on the way: a third of views on the fast curve (`VID_FAST_SHARE` 0.3) with the robot hiring at 40% left the creator without an editor 0.35 days sooner (19.92 against 20.27); 0.2 with the robot hiring at 10% puts it 0.10 later. With no fast curve at all (seeds 1 to 3) it moved 0.23; these moves are within the robot's seed noise (one visit is 0.3 to 0.4 days), so 0.2 is the careful choice that still shows views within a minute.
 - Video pay in 40 days: £2.16Qa to £2.57Qa (before £2.12Qa to £2.39Qa), 7 to 8% of everything earned.
+## 1.8: calmer crypto moods (owner's call)
+
+Fair coins stay (no free money), but the moods swing less, so a coin held alone drifts down about half as fast. `Data.MOODS`: the lifts are halved (Bull run 0.3 to 0.15, Crash -0.35 to -0.175) and every mood swings about 15% less (Calm 0.65 to 0.55, Bull run 0.8 to 0.7, Crash 1.0 to 0.85, Frenzy 1.4 to 1.2). `hours` and `weight` are unchanged, so the mood shares and the random draws are as before (24 seeds x 180 days: Calm 54%, Bull run 31%, Crash 9%, Frenzy 7%, before and after).
+
+How fast a coin held alone falls, before and after (the mean daily log move over 24 seeds x 180 days of 15-minute steps, as a typical path; one script, the same seeds both times):
+
+| Coin | Per day | 60 days | 90 days | 180 days |
+|---|---|---|---|---|
+| Bitcoin, 1.7 | -0.62% | x0.69 | x0.57 | x0.33 |
+| Bitcoin, 1.8 | -0.38% | x0.79 | x0.71 | x0.50 |
+| Cardano (middling), 1.7 | -2.7% | x0.20 | x0.09 | x0.008 |
+| Cardano (middling), 1.8 | -1.5% | x0.41 | x0.26 | x0.07 |
+
+(This script's 1.7 figures differ from the 16-seed table above, which used another 60-day measure; both rows here come from the same script.)
+
+- **"About N% a day":** the root mean square of each coin's 24-hour moves against `coin_day_swing` averaged 0.86 on 1.7 and 0.67 after the change (13 coins, 24 seeds x 180 days). `COIN_SWING_X` is now 9.2 (13.7 x 0.67), so the label is the move seen (mean ratio 1.00). The risk words scale with it (`InvestPage.RISK_LOW_X`, `RISK_MID_X`: 17.5% and 29% at 13.7), so every coin keeps its word.
+- **Video trends:** calmer coins rarely move the old fear and greed number 45 from 50 (1.3% of hours, was 8.1% on the same script), so `VID_TREND_MOOD` is now 30: 10% of hours.
+- `market_test` after: the daily-rebalanced spread -0.32% a day against cash (limit +0.3%); a coin held alone keeps x0.09 over 60 days at worst (Shiba Inu, was x0.06) and Bitcoin x0.77 (was x0.64), so the guards are now x0.07 and x0.65; every mood bot within luck (Bull run follower -0.37% a day held against -0.27% holding always). With the end move switched off (the tilt never given back) the test still fails 4 checks (the Bull run follower +8.95% a day held, limit +5%), so it still sees a real edge.
+- Robot, seeds 1 / 2 / 3, 40 days, before and after: 90% on day 20.9 / 20.9 / 20.8 both; 75% 18.5 / 17.3 / 17.5 both; £10B 13.3 / 12.9 / 12.9 both (other lines move by a hair: the robot holds a few coins).
 
 ## 1.5.x full review: economy fixes (robot before and after)
 
