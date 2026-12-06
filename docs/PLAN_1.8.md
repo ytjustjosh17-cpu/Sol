@@ -1,0 +1,219 @@
+# Sol 1.8 plan: the town map
+
+The big idea: your companies on a real street map. Pick your town and your companies appear as pins on its streets, drawn in Sol's own dark teal with one red sun. Tap a pin to see it, and buy it from there.
+
+Works on phone and PC. Nothing paid. No real brands: every business on the map has a made-up name, and the map shows no shop names at all. No GPS: you choose the area yourself.
+
+Working name (you can change it): **Town map**.
+
+---
+
+## 1. Where it lives
+
+- **Phone:** a **Map** button at the top of the Business tab, beside "My companies". It opens the map as a full page, with Back in the bottom bar as usual.
+- **Choose a company** gets a small "Show on map" link.
+- **PC:** **Map** in the sidebar under Play, after Business. It has its own key, shown in the F1 list.
+- It opens from day 1. It needs nothing bought.
+
+---
+
+## 2. The first time
+
+A short card, before anything is fetched:
+
+> **See your companies on a map?**
+> Pick your own area for real streets, or play on a made-up town. Sol never uses GPS.
+
+- **Choose my area**: opens the area picker (section 3).
+- **Use a made-up town**: the map opens at once, with no internet needed.
+- You can change your mind any time in Settings > Map.
+
+Nothing goes over the internet until you tap **Choose my area**.
+
+---
+
+## 3. Choosing your area
+
+**The picker**
+- A plain world map in Sol's colours, with country and town names so you can find your way, and the same map credit in the corner.
+- Where you pan and what you type are never saved.
+- A bright square sits in the middle. Pan and zoom until the square covers your town, then tap **Use this area**.
+- The square is about 5 to 10 km across (it is smaller further north). That rough square is all Sol keeps.
+
+**Search** (optional)
+- A box at the top: type a town and press Search. It looks up towns and cities only, never street addresses.
+- Pick a result and the map jumps there. You still place the square yourself.
+- It never searches while you type, only when you press Search.
+
+**The privacy line** (always shown under the picker, in small text):
+
+> Map pictures come from OpenFreeMap and search from VersaTiles. They see your internet address and the area you look at. Sol keeps only a rough square on this device, never in backups or problem reports.
+
+(If Sol has had to switch to its second map service, the line names that one instead.)
+
+**Changing area later**
+- Settings > Map > **Change area** opens the picker again.
+- Changing area moves the pins to new streets. It never gives, takes or re-rolls anything: the same companies, the same names, the same prices.
+- **Forget my area** wipes the square and the saved map, and you go back to the made-up town.
+
+---
+
+## 4. The map
+
+**Loading**
+- The first time an area opens, it loads with a spinner: the red sun turning slowly (a still sun with "Loading map" if Reduce motion is on).
+- After that the area is kept on the device, so it opens straight away, even offline.
+
+**What's drawn** (our own style, no shop or street names)
+- Land in deep teal, parks a shade lighter, water darker and calm.
+- Roads as thin pale lines, with main roads a little brighter.
+- Buildings as faint blocks, shown only when you zoom in.
+- **Your home**: the red sun in the middle of the area, the one red thing on the map.
+
+**Moving around**
+- Drag to pan, pinch to zoom. On PC: drag, mouse wheel, arrow keys, and + and -.
+- You can pan a little past the edge of your square, but no further.
+- **Re-centre**: a round button at the bottom right takes you back to your home and the starting zoom.
+- **+ and -** buttons above it, for one hand or a mouse.
+
+**Credit**
+- Bottom left, small and always visible on a real map: "© OpenMapTiles © OpenStreetMap". The (i) beside it shows the full credit and links.
+
+---
+
+## 5. The pins
+
+- **One pin for every company you can open**: the 17 companies, plus the Casino and the Frontier companies once the tree opens them. The number never depends on how busy your area is: a big city and a village both get the same pins.
+- Each pin carries the company's own small icon (shop, food truck, taxi, ship, hotel and so on).
+- Pins sit on real spots of the right kind where the map has them (a shop pin on a shop, a hotel pin on a hotel). Otherwise they sit on a building or a street corner. They never sit on water.
+
+**How a pin looks**
+
+| State | Look |
+|---|---|
+| Owned | Filled pale pin with a small red dot. A tiny number shows its units |
+| Can buy now | Outlined pale pin that glows softly |
+| Locked (not enough cash) | Dim pin with a padlock |
+
+**Names**
+- A company you own shows the name you gave it.
+- A company you don't own yet shows a made-up name from Sol's own list. It is the same name you would get on Choose a company, so the two always agree.
+
+---
+
+## 6. Filters
+
+A row of chips across the top: **All**, **Owned**, **Buyable**, **Locked**.
+
+- **All**: every pin.
+- **Owned**: companies you have.
+- **Buyable**: companies you don't have yet and can afford now.
+- **Locked**: companies you don't have yet and can't afford yet.
+
+Pins that don't match fade right back; they don't vanish, so the map keeps its shape. Your last filter is remembered. On wider screens each chip shows its count ("Owned 4").
+
+---
+
+## 7. The pin card
+
+Tap a pin and a card slides up from the bottom (on PC, it shows in the right-hand panel). The map stays visible above it.
+
+**A company you don't own**
+- Name, and the kind of company ("Food trucks").
+- What it costs to open, and what it pays an hour once open: the same numbers as Choose a company.
+- **Details**: the company's full info page.
+- **Buy · £7.2K**: opens it then and there, under the pin's name.
+- If it's locked: the button reads "Need £3.1K more" with the usual wait time, and does nothing.
+
+**A company you own**
+- Name, kind, stage, units, and income an hour.
+- **Details**: opens the company page.
+- **Buy**: the company's best next step (a unit or an expansion), the same as the Business tab's buy button, with its price on it.
+
+Tap the empty map or drag to close the card.
+
+---
+
+## 8. Offline and the made-up town
+
+- With no internet, or if the map services are down, Sol shows the made-up town with a quiet line: "Couldn't load your area. Showing a made-up town. Try again."
+- An area that loaded once is kept, so it still works offline.
+- The made-up town is drawn by Sol itself: a river, an old centre, a ring road, parks and side streets. Settings > Map > **New made-up town** draws a different one. It is only the look; nothing else changes.
+
+---
+
+## 9. Money (kept exactly as it is)
+
+- The map is a new way to look at and buy the companies you already have. **Every price, every payout and every rule stays the same.**
+- Buy on a pin goes through the same calls as the Business tab, so the price shown is the price paid.
+- No extra income, no "local" bonus, no map rewards in 1.8. The pacing robot must play byte for byte as 1.7 with the map in.
+- **Your location changes nothing:** a busy city and a quiet village play the same. Moving area never gives or takes anything.
+
+---
+
+## 10. Saves and rebirth
+
+- Old saves load fine. A new saved field holds the map's own seed and your choice (real area or made-up town). It gets a safe default and a migrate step, and the save version goes up.
+- **Your area is not in the save.** It sits in its own small file on the device, so it is never in backup codes, backup files, problem reports or the game log. On a phone it is also left out of the phone's own cloud backup.
+- A backup code moved to a new phone keeps your companies. The map then asks for your area again.
+- **Rebirth:** the map, its seed and your area stay. Your companies reset as usual, so the pins go back to locked or buyable.
+- **Reset** keeps your area, like your display settings. Forget my area clears it.
+
+---
+
+## 11. Phone and PC
+
+**Phone (from 320 wide)**
+- The title, then the chips (they fit in one row at 320; counts appear from 360), then the map filling the rest of the page, with the bottom bar below.
+- Re-centre, + and - stack at the bottom right of the map. The credit sits at the bottom left.
+- Sideways: the chips run down a slim column on the left, and the card shows on the right instead of from the bottom.
+- Big pins: at least 44 units to tap, even when they look smaller.
+- A tap is a tap even with a little finger wobble. A drag or a pinch never opens a pin.
+
+**PC**
+- The map fills the main panel, with the chips in the top strip.
+- The pin card sits in the right-hand panel, so the map is never covered.
+- Hover a pin to see its name and price, and the pointer becomes a hand.
+- Mouse wheel zooms at the pointer, drag pans, the arrow keys pan, + and - zoom, Home re-centres, and one letter key steps through the filters (the number keys already switch sections).
+
+---
+
+## 12. Under the hood
+
+- Sol draws the map itself from map data, so it looks like Sol and never shows a brand or shop name. Names in the data are skipped while reading and never stored.
+- One area is a small download (usually under half a megabyte), kept on the device after the first load, with a size limit. Finding your town on the picker can take a few megabytes if you pan around a lot; search is the quick way.
+- If the main map service ever stops, Sol switches to a second one, and then to the made-up town.
+
+**New tests**
+- The pin count is the same for a dense city, an empty area and the made-up town.
+- Changing area changes nothing in the game.
+- Every price on a pin card is the price paid.
+- The area never shows up in the save, a backup code, the log or a problem report (checked with a planted test value).
+- No name from the map data is ever kept (checked with a planted test name).
+- Taps, drags and pinches on a real touch screen: a drag or pinch never opens a pin; a wobbly tap does.
+- The map page fits every phone size, sideways, tablets and the PC.
+- The whole test run passes with no internet.
+
+**Checks after building**
+- Play-tester helpers (beginner, impatient player, cheat-finder: "can moving area give me anything?").
+- A design review of the map.
+- Version: **1.8.0**.
+
+---
+
+## Decided (recommended options)
+
+1. Name: **Town map**. It opens from a Map button on the Business tab, and from the PC sidebar.
+2. Pins are the companies you can open (17, plus the Casino and Frontier when unlocked), one each. No properties or homes in 1.8, except your home as the red sun.
+3. Filters: All, Owned, Buyable, Locked. Buyable means not owned and affordable now; Locked means not owned and not affordable yet. There is no Premium.
+4. Buy on a pin: opens the company if you don't own it, or buys its best next step if you do. The same price and the same calls as everywhere else.
+5. No money from the map: no local bonus, collection or reward. The robot must match 1.7 byte for byte.
+6. Area: you pick a rough square (one zoom-12 map tile, about 5 to 10 km) by panning or by town search. No GPS, ever.
+7. Map service: OpenFreeMap. Search: VersaTiles, on Search only, with Photon (komoot's open OpenStreetMap search) as its backup when VersaTiles fails or is busy. Fallback map service: VersaTiles. Last resort: the made-up town. Chosen from a GitHub search of open map projects (1.8 planning): OpenFreeMap, OpenMapTiles and Photon.
+8. The area is kept in its own file, outside the save, and out of phone backups. It is never in backup codes, logs or reports.
+9. The first time, you choose between your area and a made-up town before anything is fetched.
+10. Credit "© OpenMapTiles © OpenStreetMap" always shows in the map's corner, with an (i) for the full credit and links. Settings > Licences lists them.
+11. The made-up town is drawn by Sol (river, old centre, ring road, parks), and New made-up town changes only the look.
+12. Rebirth and Reset keep the map and the area. Forget my area clears them.
+13. Built by four helpers, one owner per file (see TECH.md), all released together as 1.8.0.
+14. Sol's web requests name the game and version only ("Sol-game/1.8"), never a link that holds a person's handle.
