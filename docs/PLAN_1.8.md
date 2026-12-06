@@ -217,3 +217,52 @@ Tap the empty map or drag to close the card.
 12. Rebirth and Reset keep the map and the area. Forget my area clears them.
 13. Built by four helpers, one owner per file (see TECH.md), all released together as 1.8.0.
 14. Sol's web requests name the game and version only ("Sol-game/1.8"), never a link that holds a person's handle.
+
+---
+
+# Part 2: Your channel (owner's ask, 1.8)
+
+The owner's words: let people pay for ads on their videos, improve the views graph, hire an editor, and make the video and channel side feel like its own part of the game.
+
+## 1. Studio: the channel's own home
+
+- A new PC app, **VidTube Studio** (in App Installer, after VidTube; cheap). It is the channel's dashboard. VidTube stays where you upload and watch.
+- Tabs: **Overview**, **Videos**, **Promote**, **Team**.
+- **Overview:** subscribers, total views, video pay today and this week, a 30-day chart (views as bars, pay as a line), the next award and how far off it is, and the channel's best video.
+- **Videos:** every uploaded video in a list you can sort (newest, most views, best pay), each with its own chart.
+- Phone: Studio opens as its own page like the other apps; PC: a window, with the chart wide.
+- Earn's video line and Stats keep working as they are.
+
+## 2. Promote a video (ads, paid with in-game cash)
+
+- From Studio or a video's page: **Promote**, with three sizes (Small, Medium, Big). The price scales with your income, so it stays a real choice all game.
+- A promotion runs for a set time (for example 24 hours) and brings extra views in that window, shown as a shaded band on the video's chart.
+- Extra views bring subscribers and ad pay like any views. The rules: a promotion never pays back its price in cash on its own within a week; its gain is mostly subscribers (they lift every later video). One promotion per video at a time, and a daily cap.
+- **Nothing here costs real money.** It is in-game cash, like every other buy. No "watch an ad" anything.
+- The card says plainly what you get: "About 40K extra views over 24 h".
+
+## 3. The views chart, improved
+
+- A real chart on every video: views per hour (or per day for older videos) as bars, the running total as a line, a dashed line for what's still to come, and the promotion window shaded.
+- Tap or hover a bar to read its number and time. Axis labels in plain numbers (1K, 10K).
+- The same chart style on Studio's Overview for the whole channel.
+- Every number on it is the number the game uses (a test compares them).
+
+## 4. Hire an editor (Team)
+
+- **Team** tab: hire a video editor. They edit your recordings for you, one at a time, while you are away.
+- Three editors to choose from (Junior, Skilled, Pro): faster and better ones cost more. Each has a wage an hour, taken from video pay (never below zero: if the channel earns less, the wage comes from cash and the card warns you).
+- An editor's work is a little weaker than yours at your best: they use their own skill, not yours, and never the best effects. Your own skill still grows only from your own edits.
+- You can let them go any time. Rebirth: the team resets with the PC.
+- The pacing robot must show this is a convenience, not a shortcut: the keen creator robot with an editor stays within a few hours of the one without.
+
+## 5. Channel goals
+
+- Small channel milestones in Studio (first 10K views in a day, 10 videos, a promoted hit, your first editor). They pay golden suns or nothing, never cash multipliers.
+
+## 6. Rules for building it
+
+- New saved fields (promotions, team) get load defaults, a migrate step and the next save version, together with the map's.
+- The pacing robot runs before and after (seeds 1, 2, 3, 40 days, and the keen creator). Completion 90% must not come sooner by more than about 0.3 days.
+- A cheat-finder play-tester checks promotions and the editor ("can I promote my way to free money?", clock tricks, rebirth).
+- Phone sizes from 320 wide, sideways and the PC, all checked.
