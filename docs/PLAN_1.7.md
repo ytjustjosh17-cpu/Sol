@@ -1,138 +1,261 @@
-# Sol 1.7 plan: better crypto, and your own PC
+# Sol 1.7 plan: your own PC
 
-Three parts. Each part works on phone and PC.
+The big idea: you buy a PC. Everything techy happens on it. Crypto, Shares, mining and making videos become apps you install. You upgrade the PC's parts to do each one better.
 
-1. Crypto prices that feel real
-2. Mining you can see and build
-3. A personal computer, with a video site where you make money
+Works on phone and PC. Nothing paid. No real brands: the PC system, the video site and every app have made-up names. Coins keep their real names; prices stay made up.
 
-Nothing paid. No real brands: the computer and the video site have made-up names. Coins keep their real names; prices stay made up.
-
----
-
-## 1. Crypto prices
-
-**What is wrong now**
-- Every coin wanders on its own. Nothing ties them together.
-- The chart is one line. It is hard to see a good or bad day.
-- News says something happened, but you can't tell how big it is.
-
-**What changes**
-- **Market mood.** The whole crypto market has a mood: Calm, Bull run, Crash or Frenzy. Moods last a few hours to a couple of days. A banner at the top of Crypto says the mood and roughly how long it has lasted.
-- **Bitcoin leads.** Most coins follow Bitcoin a bit. Meme coins (DOGE, SHIB, PEPE) follow less and jump more.
-- **Candle chart.** Tap the chart to switch between a line and candles (green up, red down). Ranges: 1 hour, 1 day, 1 week, 1 month.
-- **Highs and lows.** Each coin shows its all-time high, and how far below it the price is.
-- **Price alerts.** Set "tell me when BTC goes above £80K". You get a quiet note in the news, never a pop-up.
-- **Clearer news.** News says how big it is: small, big or huge, with a coloured tag.
-- **Halving.** Every few weeks of play, Bitcoin "halves": mining it pays half, and its price often rises over the next days. A countdown shows when.
-
-**Kept safe**
-- Trading must still never beat owning companies. The market test checks this, and the cheat-finder helper tries again.
+Working names (you can change any):
+- the PC system: **Halden OS**
+- the video site: **ClipTube**
 
 ---
 
-## 2. Mining
+## 1. Buying the PC
 
-**What is wrong now**
-- Miners are 40 identical boxes. There is little to choose.
-- Mining one coin or another makes no real difference.
-
-**What changes**
-- **A mining room.** Your rigs stand on shelves you can see. Each rig glows and its fans spin while it mines.
-- **Three kinds of rig.**
-  - **Home PC rig:** cheap, slow.
-  - **GPU rig:** the middle choice.
-  - **ASIC:** dear and fast, but only mines Bitcoin and Litecoin.
-- **Power bill.** Rigs use power. The bill is taken each hour. A hot room (too many rigs, not enough cooling) slows every rig.
-- **Each coin mines differently.**
-  - Bitcoin: steady, slow, safe.
-  - Meme coins: big, wild payouts.
-  - You can split rigs across coins.
-- **Mining pays in coins**, so a coin's price matters. Auto-sell is a switch for players who just want cash.
-- **Upgrades:** better cooling, cheaper power (solar panels), faster chips. Some carry into your personal computer (below).
-
-**Kept safe**
-- Mining keeps its cap (a share of company income), so it never beats companies. The pacing robot runs before and after.
+- A new card on Earn: **Buy a PC**. It is cheap, so it comes on day 1.
+- Until then, Shares and Crypto show "Needs a PC" with the price.
+- Once bought, **My PC** opens from:
+  - a tile on Earn
+  - the Invest tab
+  - the PC sidebar
 
 ---
 
-## 3. Your personal computer
+## 2. Turning it on
 
-A new place: **My PC**. It opens as an old-style desktop from the late 90s. It has a grey window frame, chunky buttons, a taskbar, a clock and a start menu.
+**First start**
+- A short start-up screen: the Halden OS logo, a loading bar and a chime. Sound can be off.
+- Then the desktop. It looks like an old 90s computer, in Sol's own style:
+  - a teal desktop with the red sun as the wallpaper
+  - grey windows with chunky edges
+  - a taskbar along the bottom, a Start button and a clock
+- On a phone, one window fills the screen at a time. On a computer, windows can sit side by side and be dragged.
+- It is our own design, not a copy of any real system.
 
-**The look**
-- An original design in Sol's colours: teal desktop, one red sun as the wallpaper.
-- It is not a copy of any real system. Its name is made up (working name: Halden OS, after the game's city).
-- It boots with a short start-up screen and a chime (sound can be off).
-- On a phone the windows fill the screen, one at a time. On a computer they can sit side by side.
-
-**Apps on the desktop**
-- **Halden Clips** (working name): the video site. See below.
-- **Miner:** your mining room, a shortcut to part 2.
-- **Market:** a small live price window for your coins.
-- **Mail:** sponsors, brand deals and fan mail arrive here.
-- **My Computer:** your PC's parts and upgrades.
-- **Bin:** a small joke file or two.
-
-**Upgrading the PC**
-- Parts: CPU, graphics card, memory, storage, webcam, mic.
-- Better parts make videos better and faster to edit.
-- The graphics card also helps your Home PC rig mine. One upgrade, two uses.
+**What's on the desktop at first**
+- **App Installer**: the only app.
+- **My Computer**: your parts. It is built in, so you don't buy it.
+- **Bin**: a joke file or two.
 
 ---
 
-## 4. Making videos
+## 3. App Installer
 
-**Make a video in four steps**
-1. **Pick a topic:** Crypto, Business, Gaming, Cooking, Cars, Reviews, Vlogs and more. Some topics are "trending" today, and those get more views. Trends follow the game: a crypto Bull run makes crypto videos hot.
-2. **Pick a length:** Short (quick, fewer views), Normal, or Long (slow to make, more money per view).
-3. **Record and edit:** takes real time, like an expansion. Better parts make it quicker. One video at a time at first; a hired editor (later) lets you make two.
-4. **Upload:** pick a title from a few made-up options and a thumbnail style.
+A shop window. Each app shows a name, an icon, a short line about what it does, its price, and a progress bar while it installs.
+
+**Installing**
+- Buy an app and it downloads, then installs.
+- Your internet speed decides how long the download takes (see section 9).
+- You get a short animation: a falling-files bar, then "Installed".
+- The new icon then pops onto the desktop.
+
+**Apps you can buy**
+
+| App | What it does | Opens |
+|---|---|---|
+| Stocks | Buy and sell shares (the old Shares page) | Day 1 |
+| Coin Wallet | Buy, sell and lock coins (the old Crypto page) | Day 1 |
+| Crypto Miner | Mine coins with your parts | Day 1 to 2 |
+| Camera | Record videos (the mini-games) | Day 2 |
+| Video Editor | Edit recordings into videos | Day 2 |
+| ClipTube | Upload videos, see views, earn | Day 2 |
+| Mail | Sponsor deals and fan mail | After your first upload |
+| Speed Test | Test and upgrade your internet | Day 1 |
+| Market Watch | A small live window of prices and alerts | Later |
+| Notepad | Free. Your notes on goals and tips | Free |
+
+Prices grow with the game, so each app costs about the same effort whenever you get to it.
+
+---
+
+## 4. Your parts (My Computer)
+
+Each part has levels. A better part costs more, and the next level shows what it adds before you buy.
+
+| Part | Helps |
+|---|---|
+| Graphics card (GPU) | Mining speed (the main one). Faster editing |
+| Processor (CPU) | Faster editing. A little mining |
+| Memory (RAM) | Edit more than one video at once |
+| Storage | How many recordings you can keep before you upload |
+| Cooling | Stops the PC getting hot. A hot PC slows everything |
+| Power supply | Lets you fit bigger parts. Lowers the power bill |
+| Webcam and mic | Better recording quality |
+
+**Looks**
+- My Computer shows the inside of the case. Each part glows and changes look as it levels up.
+- Fans spin faster while the PC works.
+
+**Heat**
+- Mining and editing make heat.
+- If the PC gets too hot, it slows down. A thermometer on the taskbar shows the heat.
+- Better cooling fixes it.
+
+**Extra graphics cards (later)**
+- The case gets more slots, so you can fit up to 4 graphics cards for mining.
+
+---
+
+## 5. Crypto Miner (replaces the old miners)
+
+- Pick a coin to mine. Your mining speed (hash rate) comes from your parts, mostly the GPU.
+- Each coin mines differently:
+  - **Bitcoin:** slow, steady, safe.
+  - **Meme coins (DOGE, SHIB, PEPE):** wild, with big payouts now and then.
+- Mining pays in coins, which go to your Coin Wallet. An **Auto-sell** switch turns them straight into cash.
+- **Power bill:** mining costs a little power each hour. It is shown before you start, and power-saving parts lower it.
+- **Live screen:** a scrolling block counter, "Blocks found" and a small "+0.002 BTC" each time.
+- **Halving:** every few weeks of play, Bitcoin pays half to mine. A countdown shows when.
+- **Still capped**, like now: mining never beats companies.
+
+**Old saves**
+- Anyone who had miners gets a free PC with Crypto Miner installed.
+- Their miners become GPU levels of the same value. Nobody loses money.
+
+---
+
+## 6. Better crypto prices (inside Coin Wallet)
+
+- **Market mood** for all coins: Calm, Bull run, Crash or Frenzy. A banner shows it.
+- **Bitcoin leads:** most coins follow it a bit. Meme coins jump on their own.
+- **Candle chart:** switch between line and candles. Ranges are 1 hour, 1 day, 1 week and 1 month.
+- **All-time high**, and how far under it each coin is.
+- **Price alerts:** "tell me when BTC is over £80K". You get a quiet note in the news, never a pop-up.
+- **News size tags:** small, big or huge.
+- **Kept safe:** trading must still never beat owning companies. The market test and the cheat-finder check it.
+
+---
+
+## 7. Making a video: record (Camera)
+
+1. **Pick a topic:** Crypto, Business, Gaming, Cooking, Cars, Tech reviews, Vlogs or Pranks. One or two are **trending** each day. Trends follow the game: a crypto Bull run makes Crypto hot.
+2. **Pick a length:**
+   - **Short:** one mini-game round.
+   - **Normal:** two rounds.
+   - **Long:** three rounds, and pays more per view.
+3. **Play the mini-game.** It is picked at random from the list below, so it changes every time. Each round lasts about 20 to 40 seconds.
+
+**Mini-games** (all our own, easy to learn)
+
+| Game | What you do |
+|---|---|
+| Steady shot | Keep a wobbly subject in the centre of the frame |
+| Focus pull | Turn the dial to keep the picture sharp as it drifts |
+| Perfect take | Tap when the moving line hits the green zone, five times |
+| Lighting | Slide three lights to match the target glow |
+| Say it right | Tap the right words as the script scrolls past |
+| Cut on the beat | Tap on the beat as the music plays |
+
+- Your score is from 0 to 100. That is the **recording quality**.
+- Webcam and mic levels add a bonus to the score.
+- The recording then sits in Storage, waiting to be edited.
+
+**Kind to everyone**
+- A "Calm" switch slows every mini-game.
+- Each game has a big, clear tap target. Nothing needs fast reflexes to pass.
+- A missed round still makes a video, just a weaker one.
+
+---
+
+## 8. Making a video: edit (Video Editor)
+
+- Pick a recording and press **Edit**. Editing takes real time, like an expansion. A faster CPU and GPU make it quicker.
+- You see a timeline filling with clips while it works.
+- **Editing skill:** every video you edit gives skill points.
+  - The skill level goes from 1 to 50.
+  - A higher skill means better final quality, and sometimes unlocks a new effect (subtitles, music, colour grade) that adds a bonus.
+- **Final quality** = recording quality, raised by editing skill and parts.
+- Memory (RAM) levels let you edit two or three at once.
+
+---
+
+## 9. Internet speed (Speed Test)
+
+**Levels**
+
+| Level | Upload | Feel |
+|---|---|---|
+| 1 | Dial-up | Painfully slow, with screechy modem sounds |
+| 2 | Broadband | OK |
+| 3 | Fibre | Quick |
+| 4 | Full fibre | Fast |
+| 5 | Gigabit | Near instant |
+
+- Speed decides how long uploads and app downloads take.
+- **Speed Test animation:** a dial needle swings up to your speed, with numbers counting.
+- **Upload animation:** a window with a progress bar, little file pieces flying up to a cloud, and "Time left: 2 min". The upload keeps going if you leave the app.
+
+---
+
+## 10. ClipTube (upload and earn)
+
+**Upload**
+- Pick an edited video.
+- Pick a title from three made-up options. Some fit the trend better.
+- Pick a thumbnail style: Shocked face, Big text or Clean. Different topics like different styles.
+- Upload, with the animation from section 9.
 
 **After upload**
-- Views grow over a few days, then slow down. Most videos do OK; now and then one goes viral.
-- You see views, likes and new subscribers on each video.
-- **Subscribers** make every new video start stronger.
+- Views grow over a few days, then slow down.
+- What helps a video:
+  - final quality
+  - your subscribers
+  - a trending topic
+  - a good title and thumbnail match
+- Now and then a video goes **viral**: a short gold glow and a lot more views.
+- Each video shows its views, likes and new subscribers, with a small graph.
 
-**Earning**
-- **Video pay:** money per 1,000 views. It unlocks at 1,000 subscribers.
-- **Sponsors:** offers arrive in Mail ("Make a video about X for £Y"). Say yes or no.
-- **Creator levels:** Silver, Gold and Diamond awards at 100K, 1M and 10M subscribers. They are medals in Achievements.
-- **Merch:** later, a small merch shop on your channel earns a bit each hour.
+**Your channel**
+- Channel name (you pick), subscriber count, total views and your best video.
+- **Video pay** unlocks at 1,000 subscribers: money per 1,000 views.
+- **Sponsors** arrive in Mail: "Make a Cars video, get £X". Say yes or no.
+- **Merch** opens at 100K subscribers: a small shop that earns a bit each hour.
+- **Creator awards** at 100K, 1M and 10M subscribers: Silver, Gold and Diamond. Each is a medal in Achievements and an item for your collection.
 
 **Kept safe**
 - Video income has a cap, like mining, so it adds to the game but never beats companies.
-- The pacing robot plays videos like a real player. The game must not get easier.
-- Away time: uploaded videos keep getting views while you are away, within the usual away limits.
+- Away time: videos keep getting views while you are away, within the usual away limits.
 
 ---
 
-## Where it lives
+## 11. The rest of the game
 
-- **My PC** gets a tile on Earn, and a place in the PC sidebar.
-- It unlocks early (about day 1), so it is part of the fun from the start.
-- Crypto stays in Invest. The mining room opens from Crypto and from the Miner app.
+- **Invest tab:** keeps Property and Bank. The Shares and Crypto cards now say "Open in My PC".
+- **PC sidebar:** "My PC" replaces Shares and Crypto. The number keys are updated.
+- **Smart spend:** still buys shares and coins once the apps are installed. It also buys PC parts when they pay back best.
+- **Goals and medals:**
+  - New: record, edit and upload videos; reach subscriber counts; install apps.
+  - Old share and crypto goals still work.
+- **Stats:** two new earnings rows, Videos and Mining. Mining is moved from rigs to the PC.
+- **Rebirth:** the PC and its apps stay. Parts, internet and editing skill reset. Your channel keeps its subscribers but loses half.
+- **Guide:** new short steps for buying the PC and making your first video.
 
 ---
 
-## Under the hood
+## 12. Under the hood
 
 - New saved fields get a safe default and a migrate step, so old saves load. The save version goes up.
-- Old miners turn into Home PC rigs of the same value. Nobody loses money.
-- New tests:
-  - crypto moods, halving and alerts
-  - mining pay and power bill
-  - video views and pay against what the screen shows
-  - the desktop's windows on every phone size and on PC
-- Helpers split the work by file, then the play-testers (including the cheat-finder) try to break it.
+- The pacing robot learns to buy the PC, install apps, upgrade parts and make videos (with an average mini-game score). It runs before and after. The game must not get easier.
+
+**New tests**
+- Each mini-game scores right (a perfect run scores 100, doing nothing scores low).
+- Every number on a screen is the number paid: mining, video pay and part bonuses.
+- The desktop and its windows fit every phone size and the PC.
+- Old saves with miners, shares and coins load and keep their value.
+- Taps in the mini-games work on a real touch screen.
+
+**Checks after building**
+- Play-tester helpers (beginner, impatient player, cheat-finder).
+- A design review of the desktop.
 - Version: **1.7.0**.
 
 ---
 
 ## Your choices (defaults in bold)
 
-1. Name of the computer: **Halden OS**, or pick one.
-2. Name of the video site: **Halden Clips**, or pick one.
-3. Mining pays in coins: **yes, with an auto-sell switch**, or keep paying cash.
-4. Power bill for rigs: **yes**, or no.
-5. Where My PC opens: **a tile on Earn**, or its own tab.
+1. PC system name: **Halden OS**
+2. Video site name: **ClipTube**
+3. Shares and Crypto move fully into the PC: **yes**. Or: keep them in Invest as well.
+4. Power bill for mining: **yes**
+5. Rebirth: **PC and apps stay; parts, internet and skill reset; channel keeps half its subscribers**
+6. Mini-game "Calm" switch: **yes**
