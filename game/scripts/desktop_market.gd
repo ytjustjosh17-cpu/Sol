@@ -53,6 +53,7 @@ var _stake_t: DeskTable
 var _unlock_btns := {}       # sym -> Unlock button
 var _stake_note: Label
 var _mkt_w := -1.0
+var _bot_p: DeskPanel        # Shares (1.8): the Bot Trader's own panel (its Summary is the base page's _bot_sum)
 var _cols2 := -1
 
 const RANGES := AssetDetail.RANGES      # 1.7: 1H, 1D, 1W and 1M
@@ -173,6 +174,10 @@ func _build_desk() -> void:
 		_bars = SectorBars.new()
 		_split_p.body.add_child(_bars)
 		_split_p.header_right.add_child(DeskUI.tip(DeskUI.caption("of your shares"), "What your shares are worth, sector by sector"))
+		_bot_p = DeskPanel.new("Bot Trader")
+		_bot_sum = BotPage.Summary.new(true)
+		_bot_sum.open_page.connect(func(): push_page.emit(BotPage.new()))
+		_bot_p.body.add_child(_bot_sum)
 	_build_news()
 	_pick_default()
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
@@ -587,6 +592,7 @@ func _arrange() -> void:
 		if _coins():
 			right.append(_stake_p)
 		else:
+			right.append(_bot_p)
 			right.append(_split_p)
 		right.append(_dk_news)
 		if not two:
@@ -641,6 +647,8 @@ func refresh() -> void:
 		_refresh_stakes()
 	else:
 		_refresh_split()
+		if _bot_sum != null:
+			_bot_sum.refresh()
 	_dk_refresh_news(_coins())
 
 

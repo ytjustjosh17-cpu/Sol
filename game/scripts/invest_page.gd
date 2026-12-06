@@ -60,6 +60,7 @@ var _pc_cards := {}        # tab -> {"line": Label, "btn": Button, "row": Row} (
 const TAB_APP := {0: "stocks", 2: "wallet"}
 var _mood_sub: Label     # 1.7: the mood banner's second line
 var _alert_l: Label      # 1.7: the latest price alert crossed, for a while (alert_line)
+var _bot_sum: BotPage.Summary   # 1.8: the Bot Trader's card on the Shares page (Stocks)
 const ALERT_SHOW_S := 6.0 * 3600.0   # a crossed alert stays on the summary this long once first shown
 
 
@@ -172,6 +173,7 @@ func _build_shares(tc: TwoCol) -> Array:
 	_paint_chips()
 	# Your shares first, then the rest of the market.
 	_my_shares = card(shares_box)
+	_bot_card(shares_box)   # 1.8: under your own shares, before the market
 	var shares_mkt := _half(tc.right)
 	_all_shares_l = _head(shares_mkt, "Market")
 	_pill_lines.append([spills, drops, _market_line(_all_shares_l)])
@@ -436,6 +438,15 @@ func _summary_card(parent: Control) -> void:
 	mv.add_child(_alert_l)
 
 
+func _bot_card(parent: Control) -> void:
+	## 1.8: the Bot Trader at a glance (balance, profit, today, its chart,
+	## Deposit and Withdraw); Open shows its whole page.
+	var p := padded(card(parent), 16, 8)
+	_bot_sum = BotPage.Summary.new(true)
+	_bot_sum.open_page.connect(func(): push_page.emit(BotPage.new()))
+	p.add_child(_bot_sum)
+
+
 func _news_card() -> Control:
 	## A single tappable row with the latest headline; opens the news feed.
 	var pc := PanelContainer.new()
@@ -631,6 +642,8 @@ func refresh() -> void:
 			_sum_paid.text = "Paid so far +" + Game.money_short(paid_out)
 			_mood_box.visible = false
 			_set_news(_news_rows[0], _latest_news("share"))
+			if _bot_sum != null:
+				_bot_sum.refresh()
 			var stocks := _ordered(Data.STOCKS, "shares")
 			var mine: Array = []
 			var rest: Array = []

@@ -49,6 +49,7 @@
 ## Sol 1.8: cheaper mining power and the Bot Trader
 
 - Mining power is cheap now: 5% of what you mine (was 20%), less with each power supply level. The power supply also lifts the mining cap 2 points a level, so it is still worth buying. The cap itself is 23% of company income (was 25%), so mining pays about what it did.
+- Bot Trader in the Stocks app: put cash in and a bot trades shares for you with it, and take it out any time. It shows its balance, profit, today, a chart and its last trades. Results go up and down; a safety net sells and pauses it after a bad day. Buy better bots (Starter, Pro, Elite, Quant) and upgrades (Strategy, Safety net, Research, Size). A rebirth pays its balance back first.
 
 ## Sol 1.7: your own PC
 

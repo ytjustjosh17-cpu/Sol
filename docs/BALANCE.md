@@ -335,6 +335,49 @@ Thorough robot, 40 days, means of the milestone days (seeds 1 to 6 plain, 1 to 3
 
 90% by seed, before then after: plain 20.9 / 20.9 / 20.8 / 20.3 / 20.5 / 20.8 to 21.3 / 20.9 / 20.3 / 20.3 / 20.9 / 21.3; keen creator 20.8 / 20.3 / 20.5 to 20.8 / 20.3 / 19.9. Over all nine runs the 90% day is 20.64 before and 20.66 after: the same. Single seeds move up to half a day either way (seed noise, as in "1.7 step 1"); keen seed 3 is 0.6 days sooner, plain seeds 1 and 6 half a day later. 25% and 50% are a little sooner on the plain mean (the 50% mark is lumpy: it moves in steps of a few tenths), still inside their target ranges.
 
+## 1.8: the Bot Trader (in Stocks)
+
+The owner: a bot you deposit money into that trades shares for you, with upgrades that make it better, "balanced so it doesn't just lose all their money or make them TONS of money", better bots dearer. Rules: `game_state.gd` "the Bot Trader"; numbers: `Data.BOT*`; test: `tests/bot_test.gd` (lane `a`; `-- long` for the table below).
+
+**How it earns.** Its own book of real shares (never your `shares`: no dividends, hold days or sector bonus), bought at the price and sold at the price less the usual 0.5% spread; its balance is what selling everything pays now (so a withdrawal pays the balance shown, and net worth and a rebirth's points are the same in or out). Its average comes from two things only: the share market's own drift on the part in shares (measured: about 1.3% a day for the calm sectors, 1.7% for all; `BOT_STRATS` `mkt`), and one engineered term, its **edge** (`BOTS` `edge` plus Research), a share a day of what it holds, paid on paid time only (play, and time away up to the away cap) and only inside its size limit. With the edge taken off, a bot earns the market and no more (the "no edge" line). Ups and downs are the real prices, every market step. It picks names with its own seeded random numbers (never news, never the shared numbers, so the robot's market is untouched and a restart can't re-roll a pick).
+
+| Bot | Price (base income, at least) | Edge a day | Names | Trades every |
+|---|---|---|---|---|
+| Starter | 1 h, £25K | 0.2% | 4 | 6 h |
+| Pro | 6 h, £2M | 0.5% | 6 | 8 h |
+| Elite | 24 h, £1B | 0.8% | 8 | 12 h |
+| Quant | 80 h, £1T | 1.1% | 10 | 12 h |
+
+Strategy (bought in order, then switched freely; from the next trade): Careful 40% in shares, 2 more names, Food, Finance, Industry and Retail only; Balanced 60%; Bold 85%. Upgrades (price x growth per level): Strategy 2 h (£50K) x4, Safety net 2 h (£50K) x3: a day may lose 10%, 8%, 6%, 4%; Research 4 h (£100K) x4: +0.25% edge a level; Size 3 h (£75K) x4: it manages 12, 24, 48 or 96 hours of base income (at least £50K). Deposits stop at the limit; over it (by gains) the rest waits as cash, earning nothing. No deposits while you owe (borrow or save, never both).
+
+**Safety net.** A trading day is 24 hours of paid time. After every market step (live, and each step while the market catches up after time away) a bot whose balance is more than the net under the day's start (deposits and withdrawals counted) sells everything at that step's prices and pauses until the next trading day. A real sale, never a clipped loss, so it can't be a free option: it lowers the average a little ("net 3" below).
+
+**Measured** (`bot_test -- long`: 12 seeds x 90 days, 5-minute market steps, all time paid, the size limit far away), a day as a share of the balance:
+
+| Bot | Shown | Mean | Median | Worst day | Worst week | Losing days | Losing weeks | Nets fired |
+|---|---|---|---|---|---|---|---|---|
+| Starter Careful | 0.47% | 0.57% | 0.50% | -7.0% | -8.9% | 42% | 26% | 0 |
+| Starter Balanced | 0.84% | 0.94% | 0.75% | -10.7% | -22.6% | 44% | 31% | 10 |
+| Starter Bold | 1.19% | 0.77% | 0.73% | -12.6% | -35.0% | 45% | 43% | 90 |
+| Pro Balanced | 1.17% | 1.14% | 0.89% | -10.6% | -19.1% | 41% | 26% | 2 |
+| Elite Balanced | 1.42% | 1.45% | 1.47% | -10.4% | -7.8% | 32% | 11% | 1 |
+| Quant Careful | 0.93% | 1.03% | 1.01% | -5.0% | -6.0% | 28% | 7% | 0 |
+| Quant Balanced | 1.62% | 1.56% | 1.60% | -8.7% | -12.5% | 31% | 10% | 0 |
+| Quant Bold | 2.29% | 2.35% | 2.48% | -11.1% | -14.8% | 31% | 11% | 3 |
+| Quant Bold, Research 3 | 2.93% | 2.87% | 2.86% | -10.9% | -7.3% | 26% | 8% | 4 |
+| Quant Bold R3, no edge | 1.36% | 1.33% | 1.29% | -10.7% | -16.6% | 39% | 22% | 5 |
+| Quant Bold R3, net level 3 | 2.93% | 2.75% | 2.66% | -5.9% | -18.6% | 26% | 6% | 151 |
+
+Every bot and strategy is within 0.6 points of the average it shows (the test's long limit; the CI run, 4 seeds x 30 days, within 1.2). The worst day is at most the net plus a news jump inside one step. No bot fell under 40% of what went in. Shares here swing a lot (one name 12% to 20% a day), so a bot with few names on Bold is the wild one: the Starter on Bold loses 43% of its weeks.
+
+**Against the bank and companies.** Per pound the bank pays more (0.8% an hour, 19% a day) but only up to its full-rate line (12.5 h of base income); past it, savings earn nothing, and that is the money the bot is for: every bot gains on average. At the cap the best bot (Quant, Bold, Research 3, Size 3) aims for 2.9% a day on 96 h of base income, 11.7% of base income an hour, a little over full savings (10%). Companies pay far more: the robot's best company buy pays back in 5 to 90 hours (27% to 480% a day), against a bot's 0.5% to 3%. The test checks every bot stays under a third of 25% a day.
+
+**Cheat-finder** (all in `bot_test`): twenty deposit and withdraw loops lose the spread (£2K on £50K), never gain; a strategy switched back and forth trades nothing until its next trade; a backup made before a deposit or withdrawal can't be restored (`_guard_trade`, also when the net fires); three days away pay 8 hours of edge (the away cap), a clock set back pays and trades nothing; a restart replays the same picks (seeded by its record and step count); a rebirth pays the balance back first with the same net worth and points, then the bot resets; buying Research or Size before a long absence only counts for the capped hours. Not a cheat but noted: holdings ride the real market while you are away past the cap (as your own shares do), with no edge for that time.
+
+**Robot.** The thorough robot uses the bot as a sensible player would (`_bot_start` and `_bot_end`, `SIM_SKIP=bot` turns it off, `SIM_BOT_LOG=1` prints why each visit): money goes in only when no company buy pays back as fast as the bot would and only what the bank's full rate can't take, then the bot and its upgrades once each costs under 2% of cash; money comes out at the start of a visit as soon as a company buy beats it. In 40 days that never happens (companies always pay faster, the robot holds a loan most visits, and late on its cash is under the bank's line), so seeds 1, 2 and 3, plain and keen creator, play byte for byte as the power change alone (90%: 21.3 / 20.9 / 20.3 and 20.8 / 20.3 / 19.9).
+Over 60 days (seed 1) it does: once nothing is left to buy (after day 25) it buys the Starter and deposits five times; the bot holds £387T at the end, £9.9T up, no net fired. 90% is unchanged (21.3).
+
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.
@@ -567,6 +610,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 7. Deals and the welcome-back card only appear while the app is open.
 8. Rivals stay beaten once passed.
 9. Managers stop taking their 10% once a company is fully expanded.
+21. The Bot Trader (1.8): its average comes only from the market and its edge, paid on paid time inside a size limit tied to base income; its safety net is a real sale; a rebirth pays it back first; deposits and withdrawals guard backups like trades (`bot_test`).
 20. Videos (1.7): edits, uploads, views and sponsor deadlines move by paid time only (the channel's own clock); a recording marks the backup guard, so a code older than it can't come back and re-take a score; the viral roll, titles, trends and sponsors are seeded, never the shared random numbers; pay is fixed at upload (what is shown is paid) under two soft limits (uploads a day, and the share of income videos already pay).
 
 The smoke and stress tests check most of these. Add a test when you add a guard rail.

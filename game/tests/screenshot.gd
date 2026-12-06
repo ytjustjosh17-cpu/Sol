@@ -178,6 +178,10 @@ func _run() -> void:
 		await _pc_shots()   # SHOT_ONLY=pc: just the PC's screens (quick to look at)
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "bot":
+		await _bot_shots()   # SHOT_ONLY=bot: just the Bot Trader (1.8)
+		quit()
+		return
 	await _shot("01_earn")
 	main.show_page(1)
 	await _shot("02_business")
@@ -1019,6 +1023,66 @@ func _run() -> void:
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	quit()
+
+func _bot_shots() -> void:
+	## 1.8: the Bot Trader in the Stocks app: its card before and after a
+	## bot, its page, and the deposit sheet.
+	var g = root.get_node("Game")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	g._pc_grant(["stocks", "wallet", "miner"])
+	g._tick_installs(1.0e6)
+	g.cash = maxf(g.cash, 5.0e6)
+	main._clear_stack()
+	main.set("_last_push_ms", -100000)
+	main.open_pc("stocks")
+	await create_timer(1.0).timeout
+	await _shot("87_bot_card_new")
+	g.buy_bot()
+	g.buy_bot_up("strat")
+	g.bot_set_strat(1)
+	g.bot_deposit(g.bot_cap())
+	for h in 60:   # 60 hours of the market, all paid time
+		for m in 60:
+			g._bump("market_ticks")
+			g._market_tick()
+			g._record_prices(1)
+		g._bot_tick(3600.0)
+	g.recalc()
+	main._clear_stack()
+	if _desk():
+		var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+		if pcp != null and pcp.shell != null:
+			for w in pcp.shell.windows():
+				pcp.shell.close_window(w)
+	main.set("_last_push_ms", -100000)
+	main.open_pc("stocks")
+	await create_timer(1.0).timeout
+	# The Bot Trader's card (phone) or panel (PC) scrolled into view.
+	var hp = null
+	if _desk():
+		var pcw = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+		if pcw != null and pcw.shell != null and not pcw.shell.windows().is_empty():
+			hp = pcw.shell.windows().back().app.hosted_page()
+	elif not main._stack.is_empty():
+		hp = main._stack.back().app.hosted_page()
+	if hp != null:
+		var bp = hp.get("_bot_p") if _desk() else hp.get("_bot_sum")
+		if bp != null:
+			hp.scroll.ensure_control_visible(bp)
+			await create_timer(0.3).timeout
+	await _shot("88_bot_card")
+	main.set("_last_push_ms", -100000)
+	main.push(BotPage.new())
+	await create_timer(0.9).timeout
+	await _shot("89_bot_page")
+	TradeSheet.open("bot", "", "bot_out")
+	await create_timer(0.6).timeout
+	await _shot("89b_bot_withdraw")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+
 
 func _pc_shots() -> void:
 	## 1.7: the PC (Helios OS). A debug way in: the real nav is wired later.

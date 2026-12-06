@@ -245,6 +245,7 @@ func _session(active_s: float) -> void:
 		_full_mopup()
 	_thorough()
 	_eco_start()
+	_bot_start()
 	_restock()
 	var cash_pre: float = g.cash
 	var d1: Dictionary = _snap() if diary else {}
@@ -253,6 +254,7 @@ func _session(active_s: float) -> void:
 		_vid_work()
 	g.claim_all()
 	left_waiting = maxi(left_waiting, g.unclaimed())   # every reward claimed, as a player taps Claim all
+	_bot_end()
 	_eco_end()
 	g._check_achievements()
 	g.daily_tasks()
@@ -803,6 +805,8 @@ func _run() -> void:
 			g.money_short(float(g.counters.get("merch_earned", 0.0))), 100.0 * g.video_earned() / maxf(1.0, g.total_earned),
 			g.part_level("cam"), g.part_level("storage"), g.part_level("ram")])
 	if not plain:
+		print("Bot Trader: %s, %d buys, %d deposits, %d withdrawals, balance %s, profit %s, safety net %d times" % [g.bot_name() if g.bot_owned() else "none",
+			int(habit_log["bot_buys"]), int(habit_log["bot_in"]), int(habit_log["bot_out"]), g.money_short(g.bot_value()), g.money_short(g.bot_profit()), int(g.bot.get("nets", 0))])
 		print("Thorough: %d wheel spins, %d restocks, %d coin converts, dividends reinvested %s, %d goals done, %d calendar weeks, most rewards left unclaimed after a visit %d" % [
 			int(habit_log["wheel"]), int(habit_log["restock"]), int(habit_log["convert"]), g.money_short(float(g.counters.get("div_reinvested", 0.0))),
 			int(g.counters.get("goals_done", 0)), int(g.counters.get("cal_weeks", 0)), left_waiting])
@@ -849,6 +853,10 @@ func _check_habits() -> int:
 		["convert", "convert_coin(", "convert_coin("],
 		["reinvest", "div_reinvest = true", "div_reinvest = on"],
 		["claims", "claim_all()", "claim_all()"],
+		["bot deposit", "bot_deposit(spare)", "bot_deposit("],
+		["bot withdraw", "bot_withdraw(INF)", "bot_withdraw("],
+		["bot buy", "buy_bot()", "buy_bot()"],
+		["bot upgrade", "buy_bot_up(k)", "buy_bot_up("],
 	]
 	var code := ""
 	for f in DirAccess.get_files_at("res://scripts"):
@@ -1158,7 +1166,7 @@ func _eco_line(day: int) -> void:
 # habits); SIM_SKIP=wheel,restock,reinvest,convert turns single habits off.
 var plain := OS.get_environment("SIM_PLAIN") == "1"
 var skip: PackedStringArray = OS.get_environment("SIM_SKIP").split(",", false)
-var habit_log := {"wheel": 0, "restock": 0, "convert": 0, "pc": 0, "apps": 0}
+var habit_log := {"wheel": 0, "restock": 0, "convert": 0, "pc": 0, "apps": 0, "bot_in": 0, "bot_out": 0, "bot_buys": 0}
 
 
 func _pc_buys() -> bool:
@@ -1314,6 +1322,58 @@ func _vid_buys() -> bool:
 			if g.buy_part(pk):
 				any = true
 	return any
+
+
+# ---- the Bot Trader (1.8) ------------------------------------------------------
+# A sensible player parks money in the bot only when no company buy pays
+# back as fast as the bot's own average would (late, when there is little
+# left to buy), and only what the bank's full rate can't take. Then the
+# bot, its upgrades and better bots are bought once each costs under 2% of
+# cash, and the best strategy bought is used. Money comes out at the start
+# of a visit as soon as a company buy beats it again. All through the Stocks
+# app's own Game calls (buy_bot, buy_bot_up, bot_set_strat, bot_deposit,
+# bot_withdraw). SIM_SKIP=bot turns it off.
+func _bot_worth() -> bool:
+	## True when the bot pays more than the best company buy (or there is
+	## nothing to buy): its average a day against the buy's payback.
+	return g.best_buy_payback_h() > 24.0 / maxf(0.0001, g.bot_avg_day())
+
+
+func _bot_start() -> void:
+	if not _habit("bot") or not g.bot_owned() or g.bot_value() < 0.01:
+		return
+	if not _bot_worth() or not g.loan().is_empty():
+		if g.bot_withdraw(INF) > 0.0:
+			habit_log["bot_out"] += 1
+
+
+func _bot_end() -> void:
+	if OS.get_environment("SIM_BOT_LOG") == "1":
+		print("BOT day %.2f payback %.0f h, worth %s, cash %s, loan %s, block '%s'" % [(g.sim_time - 1.7e9) / 86400.0, g.best_buy_payback_h(), _bot_worth(), g.money_short(g.cash), not g.loan().is_empty(), g.bot_block_reason()])
+	if not _habit("bot") or not smart_eco or smart_spend or g.bot_block_reason() != "" or not g.loan().is_empty():
+		return
+	if not _bot_worth():
+		return
+	var guard := 0
+	var more := true
+	while more and guard < 20:
+		guard += 1
+		more = false
+		if g.bot_price() > 0.0 and g.bot_price() <= g.cash * 0.02 and g.buy_bot():
+			habit_log["bot_buys"] += 1
+			more = true
+		for k in Data.BOT_UP_ORDER:
+			if g.bot_owned() and g.bot_up_price(k) > 0.0 and g.bot_up_price(k) <= g.cash * 0.02 and g.buy_bot_up(k):
+				habit_log["bot_buys"] += 1
+				more = true
+	if not g.bot_owned():
+		return
+	if g.bot_strat() < g.bot_up_level("strat"):
+		g.bot_set_strat(g.bot_up_level("strat"))
+	var line: float = float(g.savings_rate_now()["full_rate_up_to"]) - g.savings()
+	var spare: float = g.cash - maxf(0.0, line)
+	if spare > 1.0 and g.bot_room() > 1.0 and g.bot_deposit(spare):
+		habit_log["bot_in"] += 1
 
 
 func _habit(k: String) -> bool:

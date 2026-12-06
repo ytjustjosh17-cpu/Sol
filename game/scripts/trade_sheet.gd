@@ -52,7 +52,7 @@ static func open(k: String, s: String, m: String) -> void:
 	ts.kind = k
 	ts.sym = s
 	ts.mode = m
-	var title: String = {"buy": "Buy ", "sell": "Sell ", "convert": "Convert ", "lock": "Lock ", "chips_in": "Buy chips", "chips_out": "Cash out", "bank_in": "Deposit", "bank_out": "Withdraw", "loan": "Borrow"}[m] + s
+	var title: String = {"buy": "Buy ", "sell": "Sell ", "convert": "Convert ", "lock": "Lock ", "chips_in": "Buy chips", "chips_out": "Cash out", "bank_in": "Deposit", "bank_out": "Withdraw", "loan": "Borrow", "bot_in": "Deposit to the bot", "bot_out": "Withdraw from the bot"}[m] + s
 	ts.set_meta("wide_sheet", true)   # Kit sizes the card with sheet_width(true): room for two columns
 	if Kit.desktop:
 		# A computer: the dialog carries its own buttons (the trade, Cancel);
@@ -188,7 +188,7 @@ func _ready() -> void:
 	_go.pressed.connect(_on_go)
 	Kit.press_fx(_go)
 	_put("go", _go)
-	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5}.get(mode, 0.5)
+	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5, "bot_in": 0.5, "bot_out": 1.0}.get(mode, 0.5)
 	_slider.set_value(frac)
 	_update()
 	Game.changed.connect(_update)   # cash and prices move while it is open
@@ -327,6 +327,10 @@ func _max_value() -> float:
 		return maxf(0.0, Game.cash)
 	if mode == "bank_out":
 		return Game.savings()
+	if mode == "bot_in":
+		return maxf(0.0, minf(Game.cash, Game.bot_room()))   # 1.8: up to the bot's size limit
+	if mode == "bot_out":
+		return Game.bot_value()
 	if mode == "loan":
 		return Game.loan_limit()
 	return Game.holding(_book(), sym) * Game.price(sym)
@@ -377,6 +381,18 @@ func _update() -> void:
 			_sub.text += " (only the first %s earns)" % Game.money_short(full)
 		_after.text = "After: %s saved · %s cash" % [Game.money_short(Game.savings() + (amount if dep else -amount)), Game.money_short(Game.cash + (-amount if dep else amount))]
 		_go.text = ("Deposit · " if dep else "Withdraw · ") + Game.money_short(amount)
+	elif mode == "bot_in" or mode == "bot_out":
+		# 1.8: the Bot Trader. A withdrawal pays exactly this; a deposit buys
+		# shares at once, so its balance shows the spread straight away.
+		var inn := mode == "bot_in"
+		_have.text = "Cash %s · In the bot %s" % [Game.money(Game.cash), Game.money(Game.bot_value())]
+		_big.text = Game.money_short(amount)
+		if inn:
+			_sub.text = "Up to %s in all (its size limit)" % Game.money_short(Game.bot_cap())
+		else:
+			_sub.text = "Its shares are sold at the price less the %s%% spread" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))
+		_after.text = "After: %s in the bot · %s cash" % [Game.money_short(maxf(0.0, Game.bot_value() + (amount if inn else -amount))), Game.money_short(Game.cash + (-amount if inn else amount))]
+		_go.text = ("Deposit · " if inn else "Withdraw · ") + Game.money_short(amount)
 	elif mode == "loan":
 		var q := Game.loan_quote(amount)
 		_have.text = "Up to %s" % Game.money_short(Game.loan_limit())
@@ -507,6 +523,13 @@ func _confirm() -> void:
 		"bank_out":
 			ok = Game.withdraw(_amount)
 			msg = "Withdrew " + Game.money_short(_amount)
+		"bot_in":
+			ok = Game.bot_deposit(_amount)
+			msg = "Into the bot · " + Game.money_short(_amount)
+		"bot_out":
+			var got := Game.bot_withdraw(INF if frac >= 0.9999 and _typed < 0.0 else _amount)
+			ok = got > 0.0
+			msg = "Out of the bot · " + Game.money_short(got)
 		"loan":
 			ok = Game.take_loan(_amount)
 			msg = "Borrowed " + Game.money_short(_amount)
@@ -745,7 +768,7 @@ func _ready_desk() -> void:
 		_on_go())
 	bh.add_child(_go)
 	bh.add_child(cancel)
-	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5}.get(mode, 0.5)
+	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5, "bot_in": 0.5, "bot_out": 1.0}.get(mode, 0.5)
 	_slider.set_value(frac)
 	_update()
 	Game.changed.connect(_update)

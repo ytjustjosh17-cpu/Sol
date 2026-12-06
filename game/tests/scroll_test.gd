@@ -62,8 +62,13 @@ func _run() -> void:
 	var row: Control = inv._share_rows["QLM"]
 	var taps := [0]
 	row.pressed.connect(func(): taps[0] += 1)
-	var start := row.get_global_rect().get_center()
 	_ok(inv.scroll.scroll_vertical == 0, "starts at the top")
+	# 1.8: the Bot Trader's card sits above the market: start with the row
+	# near the top of the window, so a 300 px drag has room to scroll.
+	inv.scroll.scroll_vertical = maxi(0, int(row.global_position.y - inv.scroll.global_position.y) - 40)
+	await create_timer(0.3).timeout
+	var s0: int = inv.scroll.scroll_vertical
+	var start := row.get_global_rect().get_center()
 	# Drag up by 300 px starting on the row.
 	_ev_button(start, true)
 	await process_frame
@@ -74,12 +79,12 @@ func _run() -> void:
 		await process_frame
 	_ev_button(p, false)
 	await create_timer(0.3).timeout
-	_ok(inv.scroll.scroll_vertical > 100, "dragging on a row scrolls (%d px)" % inv.scroll.scroll_vertical)
+	_ok(inv.scroll.scroll_vertical > s0 + 100, "dragging on a row scrolls (%d px)" % (inv.scroll.scroll_vertical - s0))
 	_ok(taps[0] == 0, "dragging does not tap the row")
 	_ok(not row.disabled, "row usable again after the drag")
 	# A plain tap still works.
 	await create_timer(1.0).timeout
-	inv.scroll.scroll_vertical = 0
+	inv.scroll.scroll_vertical = s0
 	await create_timer(0.3).timeout
 	var c := row.get_global_rect().get_center()
 	_ev_button(c, true)

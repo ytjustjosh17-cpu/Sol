@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 29 test suites, 39 runs (5 lanes in parallel)
+#   tools/check_all.sh          rules + all 30 test suites, 40 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
@@ -74,7 +74,7 @@ rm -rf "$HOME/.local/share/sol-check-$RUN_ID-"* 2>/dev/null
 if [ $QUICK = 1 ]; then
 	LANES=("a|0|smoke_test" "b|1|scroll_test")
 else
-	LANES=("a|0|smoke_test market_test:20 fit_test:land landscape_test devices_test:--only=phone,fold+--text=1.3" "b|0|stress_test casino_test forge_test fit_test rebirth_test pacing_sim:check map_test saves_test saves_test:--desktop" \
+	LANES=("a|0|smoke_test market_test:20 bot_test fit_test:land landscape_test devices_test:--only=phone,fold+--text=1.3" "b|0|stress_test casino_test forge_test fit_test rebirth_test pacing_sim:check map_test saves_test saves_test:--desktop" \
 		"c|1|scroll_test tables_ui_test bank_ui_test leak_test pc_test" "d|1|slots_ui_test forge_ui_test casino12_test leak_test:--desktop minigames_test pc_videos_test map_ui_test" \
 		"e|0|devices_test desktop_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop fastclick_test fastclick_test:--desktop casino_decor_test care_test care_test:--desktop pc_test:--desktop pc_videos_test:--desktop map_ui_test:--desktop")
 fi

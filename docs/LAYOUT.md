@@ -328,6 +328,11 @@ Scene code reads these through Kit:
   window's wanted size from then on; a maximised window fills the desktop
   above the taskbar. Desktop icons sit on a grid of `PcLook.icon_cell()`
   cells (phone and computer each remember their own).
+  name's details open in the inspector beside My PC. Shares has a Bot
+  Trader panel under Your shares (1.8, `BotPage.Summary`); its Open shows
+  `BotPage` in the inspector too. On a phone the same Summary is a card
+  under the news line, with Open on its top line so Deposit and Withdraw
+  keep the row to themselves at 320 wide.
 - Every way into the PC goes through `main.open_pc(app)` (`PcRoute.open`):
   no PC, My PC's buy screen; the app installed, its window; not installed,
   App Installer's window at its row (`PcInstaller.at`, lit for a moment).

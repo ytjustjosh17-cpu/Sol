@@ -160,6 +160,45 @@ const SECTOR_VOL := {"Energy": 0.007, "Finance": 0.005, "Tech": 0.009, "Transpor
 	"Retail": 0.006, "Food": 0.004, "Industry": 0.005}
 const STOCK_GROWTH := 0.000004  # slow long-run rise per minute
 
+# ---- the Bot Trader (1.8, in the Stocks app) --------------------------------
+# A bot trades real shares at real prices and the real spread with cash you
+# deposit (Game "the Bot Trader"). Its average comes from ONE term, its edge:
+# a share a day of what it has invested, paid on paid time only (play, and
+# time away up to the away cap), and only on money inside its size limit. The
+# market adds the ups and downs. Prices: max(min, price_h x base income) for
+# a bot; upgrades the same x growth ^ level. Names are plain words.
+const BOTS := [
+	{"name": "Starter", "price_h": 1.0, "min": 25000.0, "edge": 0.002, "picks": 4, "every_h": 6.0},
+	{"name": "Pro", "price_h": 6.0, "min": 2.0e6, "edge": 0.005, "picks": 6, "every_h": 8.0},
+	{"name": "Elite", "price_h": 24.0, "min": 1.0e9, "edge": 0.008, "picks": 8, "every_h": 12.0},
+	{"name": "Quant", "price_h": 80.0, "min": 1.0e12, "edge": 0.011, "picks": 10, "every_h": 12.0},
+]
+# Strategy: how much of the balance is in shares (the rest waits as cash),
+# how many names it holds on top of the bot's own, and which sectors. mkt:
+# what the share market itself adds a day to money in those shares, on
+# average (measured over many seeds and months, BALANCE.md "Bot Trader"):
+# the shown average uses it, and a long-run test checks the two agree.
+const BOT_STRATS := [
+	{"name": "Careful", "invest": 0.4, "picks": 2, "sectors": ["Food", "Finance", "Industry", "Retail"], "mkt": 0.013},
+	{"name": "Balanced", "invest": 0.6, "picks": 0, "sectors": [], "mkt": 0.017},
+	{"name": "Bold", "invest": 0.85, "picks": 0, "sectors": [], "mkt": 0.017},
+]
+const BOT_UPS := {
+	"strat": {"name": "Strategy", "max": 2, "price_h": 2.0, "min": 50000.0, "growth": 4.0},
+	"net": {"name": "Safety net", "max": 3, "price_h": 2.0, "min": 50000.0, "growth": 3.0},
+	"res": {"name": "Research", "max": 3, "price_h": 4.0, "min": 100000.0, "growth": 4.0},
+	"size": {"name": "Size", "max": 3, "price_h": 3.0, "min": 75000.0, "growth": 4.0},
+}
+const BOT_UP_ORDER := ["strat", "net", "res", "size"]
+const BOT_NET := [0.10, 0.08, 0.06, 0.04]   # by Safety net level: the most a trading day may lose before it sells all and pauses
+const BOT_RES_EDGE := 0.0025     # +0.25% a day of edge for each Research level
+const BOT_SIZE_H := [12.0, 24.0, 48.0, 96.0]   # by Size level: the most it manages, in hours of base income
+const BOT_SIZE_MIN := 50000.0    # ...never under this
+const BOT_DAY_S := 86400.0       # a trading day: 24 hours of paid time
+const BOT_HIST := 168            # balance points kept for the chart (one an hour)
+const BOT_TRADES := 8            # last trades kept
+const BOT_SWAP_BAND := 0.25      # a name more than 25% over or 20% under its even share is traded back to it
+
 # ---- crypto ------------------------------------------------------------
 # symbol, name, price, volatility per minute, staking reward per hour
 const COINS := [ # symbol, name, base price (rough real price in £), volatility, lock rate per hour

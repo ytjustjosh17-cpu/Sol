@@ -20,7 +20,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 34   # 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 35   # 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -56,6 +56,7 @@ var price_hist := {}   # sym -> Array of 1-minute prices
 var hist_q := {}       # sym -> Array of 15-minute prices
 var hist_h := {}       # sym -> Array of hourly prices
 var hist_m := {}       # sym -> Array of 6-hourly prices (v30: the month chart)
+var bot := bot_default()   # v35 (1.8): the Bot Trader in the Stocks app (see "the Bot Trader")
 var market := market_default()   # v30: the crypto mood, all-time highs, price alerts, the halving (see "better crypto prices")
 var market_plain := false   # tests and the robot (SIM_MKT_PLAIN=1): the market as before 1.7 step 3 (no moods, Bitcoin lead, meme jumps or halving)
 var moods := {}        # sym or sector -> news effect on fair price
@@ -5946,6 +5947,7 @@ func _record_prices(minutes: int) -> void:
 			_push(hist_h, sym, HIST_H)
 		if t % 360 == 0:
 			_push(hist_m, sym, HIST_M)
+	_bot_watch()   # 1.8: the Bot Trader's safety net after every market step, live or catching up
 
 
 func _catch_up(quarters: int, end_t: float) -> void:
@@ -7261,7 +7263,7 @@ func business_value() -> float:
 
 
 func net_worth() -> float:
-	return safe_money(cash + chips() + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + props_value() + items_value() + home_value())
+	return safe_money(cash + chips() + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value())
 
 
 func terms_waiting() -> float:
@@ -9460,6 +9462,7 @@ func _accrue(dt: float) -> void:
 			var gain := st * stake_rate(sym) * _stake_scale() * dt / 3600.0
 			coins[sym]["staked"] = st + gain
 			counters["stake_earned"] = float(counters.get("stake_earned", 0.0)) + gain * price(sym)
+	_bot_tick(dt)   # 1.8: the Bot Trader's edge and trades run on paid time only
 
 
 func _record_history() -> void:
@@ -9469,6 +9472,568 @@ func _record_history() -> void:
 	history.append([int(round(now())), sig6(net_worth()), sig6(income_per_hour)])   # income for the Stats chart (1.2)
 	while history.size() > HISTORY_MAX:
 		history.pop_front()
+
+
+# ==== the Bot Trader (1.8) ==================================================
+# A bot in the Stocks app (owner: "deposit money to a bot for it to trade for
+# them"). One saved record, `bot` (REBIRTH_RESET; a rebirth pays its balance
+# back first). Its book is its own, never `shares`: no dividends, hold days
+# or sector bonus. It buys at the price and sells at the price less the usual
+# spread, like any trade, and its balance counts what selling everything
+# would pay now, so the balance shown is the balance paid out.
+#   Average: ONE term, the edge (Data.BOTS edge + Research), a share a day of
+#   what it has invested, paid on paid time only (_bot_tick from _accrue:
+#   play, and time away up to the away cap) and only on money inside its
+#   size limit. Without it the bot does no better than the market (a test).
+#   Ups and downs: real prices, every market step, paid or not.
+#   Safety net: checked after every market step (_bot_watch): a trading day
+#   (24 h of paid time) that loses more than Data.BOT_NET of its start
+#   (deposits and withdrawals counted) sells everything at the price then
+#   and pauses until the next trading day. A real sale, never a clipped loss.
+#   Its own random numbers (seeded by its record and step count), never the
+#   shared ones, so a restart, a restore or the robot can't re-roll a pick.
+
+static func bot_default() -> Dictionary:
+	return {"tier": 0, "strat": 0, "ups": {}, "cash": 0.0, "hold": {}, "dep": 0.0, "wd": 0.0,
+		"clock": 0.0, "day": 0, "day_v": 0.0, "paused": false, "next": 0.0, "steps": 0, "seed": 0,
+		"hist": [], "trades": [], "days": [], "nets": 0, "edge_paid": 0.0}
+
+
+static func bot_clean(v) -> Dictionary:
+	## A saved bot record with every field of the right kind (a damaged or
+	## missing one gets its default; holdings of unknown shares are dropped).
+	var out := bot_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	for k in out.keys():
+		if d.has(k) and _same_kind(d[k], out[k]):
+			out[k] = d[k]
+	for k in ["cash", "dep", "wd", "clock", "day_v", "next", "edge_paid"]:
+		var f := float(out[k])
+		out[k] = f if is_finite(f) and f >= 0.0 else 0.0
+	out["tier"] = clampi(int(out["tier"]), 0, Data.BOTS.size())
+	var ups := {}
+	for k in Data.BOT_UP_ORDER:
+		ups[k] = clampi(int((out["ups"] as Dictionary).get(k, 0)), 0, int(Data.BOT_UPS[k]["max"]))
+	out["ups"] = ups
+	out["strat"] = clampi(int(out["strat"]), 0, int(ups["strat"]))
+	var hold := {}
+	for sym in (out["hold"] as Dictionary).keys():
+		var q := float(out["hold"][sym])
+		var known := false
+		for s in Data.STOCKS:
+			known = known or s[0] == sym
+		if known and is_finite(q) and q > 0.0:
+			hold[String(sym)] = q
+	out["hold"] = hold
+	out["seed"] = int(out["seed"]) if is_finite(float(out["seed"])) else 0
+	out["day"] = maxi(0, int(out["day"]))
+	out["steps"] = maxi(0, int(out["steps"]))
+	out["nets"] = maxi(0, int(out["nets"]))
+	return out
+
+
+func bot_owned() -> bool:
+	return int(bot.get("tier", 0)) > 0
+
+
+func bot_tier() -> int:
+	return int(bot.get("tier", 0))
+
+
+func bot_name(tier := -1) -> String:
+	var t := bot_tier() if tier < 0 else tier
+	return String(Data.BOTS[t - 1]["name"]) if t >= 1 and t <= Data.BOTS.size() else ""
+
+
+func bot_block_reason() -> String:
+	## "" when the bot can be bought or used now; it lives in the Stocks app.
+	return trade_block_reason("share")
+
+
+func bot_price(tier := -1) -> float:
+	## A bot's price (the next one by default; 0 past Quant): hours of base
+	## income, never under its floor, so better bots stay a later goal.
+	var t := bot_tier() + 1 if tier < 0 else tier
+	if t < 1 or t > Data.BOTS.size():
+		return 0.0
+	var b: Dictionary = Data.BOTS[t - 1]
+	return maxf(float(b["min"]), float(b["price_h"]) * reward_income())
+
+
+func buy_bot() -> bool:
+	## The next bot up. Its balance, upgrades and strategy carry over.
+	var p := bot_price()
+	if p <= 0.0 or bot_block_reason() != "" or cash < p:
+		return false
+	_save_soon = true
+	cash -= p
+	if not bot_owned():
+		bot = bot_default()
+		bot["seed"] = maxi(1, hash([started_at, now(), "bot"]) & 0x7fffffff)
+		bot["next"] = 0.0
+	bot["tier"] = bot_tier() + 1
+	_guard_trade()
+	GameLog.info("invest", "Bot Trader: %s bought (%s)" % [bot_name(), money(p)])
+	recalc()
+	return true
+
+
+func bot_up_level(k: String) -> int:
+	return int((bot.get("ups", {}) as Dictionary).get(k, 0))
+
+
+func bot_up_max(k: String) -> int:
+	return int(Data.BOT_UPS[k]["max"]) if Data.BOT_UPS.has(k) else 0
+
+
+func bot_up_price(k: String) -> float:
+	## The next level's price (0 at the top): dearer at each level.
+	if not Data.BOT_UPS.has(k) or bot_up_level(k) >= bot_up_max(k):
+		return 0.0
+	var u: Dictionary = Data.BOT_UPS[k]
+	return maxf(float(u["min"]), float(u["price_h"]) * reward_income()) * pow(float(u["growth"]), bot_up_level(k))
+
+
+func buy_bot_up(k: String) -> bool:
+	var p := bot_up_price(k)
+	if p <= 0.0 or not bot_owned() or bot_block_reason() != "" or cash < p:
+		return false
+	_save_soon = true
+	cash -= p
+	bot["ups"][k] = bot_up_level(k) + 1
+	if k == "strat":
+		bot["strat"] = bot_up_level(k)   # a new strategy is put to use (switch back any time)
+	_guard_trade()
+	GameLog.info("invest", "Bot Trader: %s to level %d (%s)" % [k, bot_up_level(k), money(p)])
+	recalc()
+	return true
+
+
+func bot_strat() -> int:
+	return int(bot.get("strat", 0))
+
+
+func bot_set_strat(i: int) -> bool:
+	## Careful, Balanced or Bold (those bought). It trades to the new mix at
+	## its next trade, not at once.
+	if not bot_owned() or i < 0 or i > bot_up_level("strat") or i == bot_strat():
+		return false
+	bot["strat"] = i
+	_save_soon = true
+	_mark()
+	return true
+
+
+func bot_value() -> float:
+	## The balance: its cash plus what selling every share would pay now.
+	return safe_money(float(bot.get("cash", 0.0)) + bot_invested())
+
+
+func bot_invested() -> float:
+	var v := 0.0
+	var h: Dictionary = bot.get("hold", {})
+	for sym in h.keys():
+		v += float(h[sym]) * price(sym) * (1.0 - Data.SELL_SPREAD)
+	return safe_money(v)
+
+
+func bot_cap() -> float:
+	## The most the bot manages (Size), tied to base income, so it can never
+	## be a money printer: deposits stop here, and above it the rest waits as
+	## cash, earning nothing.
+	return maxf(Data.BOT_SIZE_MIN, Data.BOT_SIZE_H[clampi(bot_up_level("size"), 0, Data.BOT_SIZE_H.size() - 1)] * cap_income())
+
+
+func bot_cap_at(level: int) -> float:
+	return maxf(Data.BOT_SIZE_MIN, Data.BOT_SIZE_H[clampi(level, 0, Data.BOT_SIZE_H.size() - 1)] * cap_income())
+
+
+func bot_room() -> float:
+	## What can still be deposited.
+	return maxf(0.0, bot_cap() - bot_value())
+
+
+func bot_invest_share(strat := -1) -> float:
+	return float(Data.BOT_STRATS[clampi(bot_strat() if strat < 0 else strat, 0, Data.BOT_STRATS.size() - 1)]["invest"])
+
+
+func bot_edge_day(tier := -1, res := -1) -> float:
+	## The bot's edge, a share a day of what it has invested (the one term
+	## its average comes from; the market adds ups and downs).
+	var t := clampi(bot_tier() if tier < 0 else tier, 1, Data.BOTS.size())
+	var r := bot_up_level("res") if res < 0 else res
+	return float(Data.BOTS[t - 1]["edge"]) + Data.BOT_RES_EDGE * float(r)
+
+
+func bot_picks(tier := -1, strat := -1) -> int:
+	## How many names it holds.
+	var t := clampi(bot_tier() if tier < 0 else tier, 1, Data.BOTS.size())
+	var s := clampi(bot_strat() if strat < 0 else strat, 0, Data.BOT_STRATS.size() - 1)
+	return maxi(2, int(Data.BOTS[t - 1]["picks"]) + int(Data.BOT_STRATS[s]["picks"]))
+
+
+func bot_avg_day(tier := -1, strat := -1, res := -1) -> float:
+	## The average a day it aims for, as a share of its balance (shown as
+	## "About 1.2% a day"): the edge and the market's drift on the part in
+	## shares, less what its swaps cost in spread. A long-run test checks it.
+	var t := clampi(bot_tier() if tier < 0 else tier, 1, Data.BOTS.size())
+	var inv := bot_invest_share(strat)
+	var swaps := 24.0 / float(Data.BOTS[t - 1]["every_h"])
+	var cost := swaps * Data.SELL_SPREAD / float(bot_picks(t, strat))
+	var mkt := float(Data.BOT_STRATS[clampi(bot_strat() if strat < 0 else strat, 0, Data.BOT_STRATS.size() - 1)]["mkt"])
+	return inv * (bot_edge_day(t, res) + mkt - cost)
+
+
+func bot_net_share(level := -1) -> float:
+	return float(Data.BOT_NET[clampi(bot_up_level("net") if level < 0 else level, 0, Data.BOT_NET.size() - 1)])
+
+
+func bot_profit() -> float:
+	## Since you started: the balance plus all taken out, less all put in.
+	return bot_value() + float(bot.get("wd", 0.0)) - float(bot.get("dep", 0.0))
+
+
+func bot_day_change() -> float:
+	## This trading day so far (deposits and withdrawals left out).
+	return bot_value() - float(bot.get("day_v", 0.0))
+
+
+func bot_day_pct() -> float:
+	var d0 := float(bot.get("day_v", 0.0))
+	return bot_day_change() / d0 * 100.0 if d0 > 0.01 else 0.0
+
+
+func bot_paused() -> bool:
+	return bool(bot.get("paused", false))
+
+
+func bot_day_left_s() -> float:
+	## Paid seconds left in this trading day (when a paused bot starts again).
+	return Data.BOT_DAY_S - fmod(float(bot.get("clock", 0.0)), Data.BOT_DAY_S)
+
+
+func bot_next_trade_s() -> float:
+	return maxf(0.0, float(bot.get("next", 0.0)) - float(bot.get("clock", 0.0)))
+
+
+func bot_deposit_reason(amount := 1.0) -> String:
+	## "" when this much can go in now, else why not, in a few words.
+	if not bot_owned():
+		return "Buy a bot first"
+	var why := bot_block_reason()
+	if why != "":
+		return why
+	if not loan().is_empty():
+		return "Pay off your loan first"   # borrow or save, never both
+	if bot_room() < 0.01:
+		return "At its size limit"
+	if cash < minf(amount, 0.01) or cash < 0.01:
+		return "No cash to deposit"
+	return ""
+
+
+func bot_deposit(amount: float) -> bool:
+	## Cash into the bot, up to its size limit; it buys shares with it at once.
+	if not is_finite(amount):
+		return false
+	amount = minf(minf(amount, cash), bot_room())
+	if amount < 0.01 or bot_deposit_reason(amount) != "":
+		return false
+	_save_soon = true
+	cash -= amount
+	bot["cash"] = float(bot["cash"]) + amount
+	bot["dep"] = float(bot["dep"]) + amount
+	bot["day_v"] = float(bot["day_v"]) + amount
+	if not bot_paused():
+		_bot_fill()
+	_guard_trade()
+	GameLog.info("invest", "Bot Trader: deposited %s" % money(amount))
+	recalc()
+	return true
+
+
+func bot_withdraw(amount: float) -> float:
+	## Cash out of the bot (any time, all or part): its cash first, then
+	## shares sold across the board at the price less the spread. Returns what
+	## came out, which is the amount asked (or the whole balance).
+	if is_nan(amount) or not bot_owned():
+		return 0.0   # INF means everything
+	var bal := bot_value()
+	amount = minf(amount, bal)
+	if amount < 0.01:
+		return 0.0
+	_save_soon = true
+	var got := 0.0
+	if amount >= bal - 0.005:
+		got = _bot_sell_all("Withdrew everything")
+	else:
+		var c := float(bot["cash"])
+		var from_cash := minf(c, amount)
+		bot["cash"] = c - from_cash
+		got = from_cash
+		var need := amount - from_cash
+		var inv := bot_invested()
+		if need > 0.0 and inv > 0.0:
+			var f := clampf(need / inv, 0.0, 1.0)
+			var h: Dictionary = bot["hold"]
+			for sym in h.keys():
+				got += _bot_sell(String(sym), float(h[sym]) * f, false)
+			got += float(bot["cash"])   # the proceeds, now in its cash
+			bot["cash"] = 0.0
+	cash = safe_money(cash + got)
+	bot["wd"] = float(bot["wd"]) + got
+	bot["day_v"] = maxf(0.0, float(bot["day_v"]) - got)
+	_guard_trade()
+	GameLog.info("invest", "Bot Trader: withdrew %s" % money(got))
+	recalc()
+	return got
+
+
+func bot_trades() -> Array:
+	return bot.get("trades", [])
+
+
+func bot_hist() -> Array:
+	return bot.get("hist", [])
+
+
+func bot_days() -> Array:
+	## The last trading days' changes, as shares of their start (0.012 = +1.2%).
+	return bot.get("days", [])
+
+
+func bot_status() -> String:
+	## One line on what the bot is doing now.
+	if not bot_owned():
+		return ""
+	if bot_paused():
+		return "Safety net: paused until the next trading day, in %s" % _hours_text(bot_day_left_s() / 3600.0)
+	if bot_value() < 0.01:
+		return "Deposit cash and it starts trading"
+	if bot_value() > bot_cap() * 1.001:
+		return "Over its size limit: %s waits as cash" % money_short(bot_value() - bot_cap())
+	return "Next trade in %s of play or paid time away" % _hours_text(bot_next_trade_s() / 3600.0)
+
+
+# ---- inside the bot ----
+
+func _bot_rng() -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([int(bot.get("seed", 0)), int(bot.get("steps", 0)), "bot"])
+	return r
+
+
+func _bot_tick(dt: float) -> void:
+	## Paid time (from _accrue): the clock, a new trading day, the edge, and
+	## the trades that are due.
+	if not bot_owned() or not (dt > 0.0):
+		return
+	var c0 := float(bot["clock"])
+	var c1 := c0 + dt
+	bot["clock"] = c1
+	# The edge, on what is invested inside the size limit (paused: all cash).
+	var inv := bot_invested()
+	if inv > 0.0 and not bot_paused():
+		var lim := bot_cap() * bot_invest_share()
+		var g := bot_edge_day() / 86400.0 * dt * minf(1.0, lim / inv)
+		var h: Dictionary = bot["hold"]
+		for sym in h.keys():
+			h[sym] = float(h[sym]) * (1.0 + g)
+		bot["edge_paid"] = float(bot["edge_paid"]) + inv * g
+	var day := int(floor(c1 / Data.BOT_DAY_S))
+	if day > int(bot["day"]):
+		_bot_new_day(day)
+	if float(bot["next"]) <= c1:
+		# Long paid time away (8 h or more) trades once at the end, at today's
+		# prices: there is nothing to gain from more steps at one price.
+		_bot_step()
+		bot["next"] = c1 + float(Data.BOTS[bot_tier() - 1]["every_h"]) * 3600.0
+
+
+func _bot_new_day(day: int) -> void:
+	var v := bot_value()
+	var d0 := float(bot["day_v"])
+	if d0 > 0.01:
+		var days: Array = bot["days"]
+		days.append(snappedf(v / d0 - 1.0, 0.00001))
+		while days.size() > 60:
+			days.pop_front()
+	bot["day"] = day
+	bot["day_v"] = v
+	if bot_paused():
+		bot["paused"] = false
+		bot["next"] = 0.0   # back to work at once
+
+
+func _bot_step() -> void:
+	## One trade round: drop names the strategy no longer holds, swap one
+	## name for another (picked by its own random numbers, never by news),
+	## then bring the part in shares to its target.
+	if bot_paused() or bot_value() < 0.01:
+		return
+	var rng := _bot_rng()
+	bot["steps"] = int(bot["steps"]) + 1
+	var h: Dictionary = bot["hold"]
+	var ok := _bot_names()
+	for sym in h.keys():
+		if not ok.has(sym):
+			_bot_sell(String(sym), float(h[sym]), true)
+	var n := bot_picks()
+	var held: Array = h.keys()
+	held.sort()
+	while held.size() > n:
+		var k: String = held[rng.randi() % held.size()]
+		_bot_sell(k, float(h[k]), true)
+		held.erase(k)
+	if held.size() >= n and held.size() > 0:
+		var k2: String = held[rng.randi() % held.size()]
+		_bot_sell(k2, float(h[k2]), true)
+	_bot_fill(rng)
+
+
+func _bot_names() -> Array:
+	## The shares the strategy may hold.
+	var secs: Array = Data.BOT_STRATS[bot_strat()]["sectors"]
+	var out: Array = []
+	for s in Data.STOCKS:
+		if secs.is_empty() or secs.has(s[4]):
+			out.append(String(s[0]))
+	return out
+
+
+func _bot_fill(rng: RandomNumberGenerator = null) -> void:
+	## Brings the part in shares to the strategy's share of the balance
+	## (inside the size limit), an even amount in each name, new names picked
+	## at random. A name far over or under its even share is traded back to
+	## it (Data.BOT_SWAP_BAND), so small moves cost no spread.
+	if rng == null:
+		rng = _bot_rng()
+		bot["steps"] = int(bot["steps"]) + 1
+	var target := bot_invest_share() * minf(bot_value(), bot_cap())
+	var h: Dictionary = bot["hold"]
+	var n := bot_picks()
+	var pool := _bot_names()
+	pool.sort()
+	for sym in h.keys():
+		pool.erase(sym)
+	while h.size() < n and not pool.is_empty():
+		var pick: String = pool[rng.randi() % pool.size()]
+		pool.erase(pick)
+		h[pick] = 0.0
+	var each := target / float(maxi(1, h.size()))
+	var names: Array = h.keys()
+	names.sort()
+	for sym in names:
+		var have := float(h[sym]) * price(sym) * (1.0 - Data.SELL_SPREAD)
+		if have > each * (1.0 + Data.BOT_SWAP_BAND) and price(sym) > 0.0:
+			_bot_sell(String(sym), (have - each) / (price(sym) * (1.0 - Data.SELL_SPREAD)), true)
+	for sym in names:
+		var have := float(h[sym]) * price(sym) * (1.0 - Data.SELL_SPREAD)
+		var want := minf(each - have, float(bot["cash"]))
+		if have < each * (1.0 - Data.BOT_SWAP_BAND * 0.8) and want > maxf(1.0, each * 0.05):
+			_bot_buy(String(sym), want)
+	for sym in h.keys():
+		if float(h[sym]) <= 0.0:
+			h.erase(sym)
+
+
+func _bot_buy(sym: String, amt: float) -> void:
+	var p := price(sym)
+	if p <= 0.0 or amt <= 0.0:
+		return
+	amt = minf(amt, float(bot["cash"]))
+	bot["cash"] = float(bot["cash"]) - amt
+	var q := amt / p
+	bot["hold"][sym] = float(bot["hold"].get(sym, 0.0)) + q
+	_bot_note_trade(true, sym, q, amt)
+
+
+func _bot_sell(sym: String, qty: float, note := true) -> float:
+	## Sells at the price less the spread into the bot's cash; returns it.
+	var h: Dictionary = bot["hold"]
+	if not h.has(sym) or not (qty > 0.0):
+		return 0.0
+	qty = minf(qty, float(h[sym]))
+	var got := qty * price(sym) * (1.0 - Data.SELL_SPREAD)
+	var left := float(h[sym]) - qty
+	if left <= (left + qty) * 1e-9:
+		h.erase(sym)
+	else:
+		h[sym] = left
+	bot["cash"] = float(bot["cash"]) + got
+	if note:
+		_bot_note_trade(false, sym, qty, got)
+	return got
+
+
+func _bot_sell_all(why: String) -> float:
+	## Sells everything and takes all its cash out of the bot (returned).
+	var h: Dictionary = bot["hold"]
+	for sym in h.keys():
+		_bot_sell(String(sym), float(h[sym]), false)
+	var got := float(bot["cash"])
+	bot["cash"] = 0.0
+	if got > 0.0:
+		_bot_note(why, got)
+	return got
+
+
+func _bot_note_trade(buy: bool, sym: String, qty: float, amt: float) -> void:
+	if amt < 0.01:
+		return
+	var t: Array = bot["trades"]
+	t.append({"t": now(), "buy": buy, "sym": sym, "qty": sig6(qty), "amt": sig6(amt)})
+	while t.size() > Data.BOT_TRADES:
+		t.pop_front()
+
+
+func _bot_note(text: String, amt: float) -> void:
+	var t: Array = bot["trades"]
+	t.append({"t": now(), "text": text, "amt": sig6(amt)})
+	while t.size() > Data.BOT_TRADES:
+		t.pop_front()
+
+
+func _bot_watch() -> void:
+	## After every market step, paid or not (live, and each step while
+	## catching up after time away): the safety net, and the chart's point
+	## once an hour. A real sale at the price of that step.
+	if not bot_owned():
+		return
+	var h: Dictionary = bot["hold"]
+	if not h.is_empty() and not bot_paused():
+		var d0 := float(bot["day_v"])
+		if d0 > 0.01 and bot_value() < d0 * (1.0 - bot_net_share()):
+			for sym in h.keys():
+				_bot_sell(String(sym), float(h[sym]), false)
+			bot["paused"] = true
+			bot["nets"] = int(bot["nets"]) + 1
+			_bot_note("Safety net: sold everything", float(bot["cash"]))
+			_guard_trade()
+			_save_soon = true
+	if int(counters.get("market_ticks", 0)) % 60 == 0:
+		_bot_point()
+
+
+func _bot_point() -> void:
+	if bot_value() < 0.01 and bot_hist().is_empty():
+		return
+	var hh: Array = bot["hist"]
+	hh.append(sig6(bot_value()))
+	while hh.size() > Data.BOT_HIST:
+		hh.pop_front()
+
+
+func _bot_rebirth() -> void:
+	## A rebirth pays the whole balance back to cash first (so it counts in
+	## the run's net worth and RBP; the record itself is reset with the run).
+	if bot_owned() and bot_value() > 0.0:
+		var got := _bot_sell_all("Paid back for the rebirth")
+		cash = safe_money(cash + got)
+		bot["wd"] = float(bot["wd"]) + got
+	recalc()
 
 
 # ==== the town map (1.8) ===================================================
@@ -9629,6 +10194,7 @@ func to_dict() -> Dictionary:
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
+		"bot": bot,
 		"recordings": recordings, "videos": _vids_saved(), "channel": channel, "map": map.duplicate(),
 		"sol_version": _app_version(),
 	}
@@ -10456,6 +11022,10 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# older Sol can name the newer one. Older saves don't know: "".
 		d["sol_version"] = String(d.get("sol_version", "")) if typeof(d.get("sol_version", "")) == TYPE_STRING else ""
 		v = 34
+	if v < 35:
+		# v35 (1.8): the Bot Trader, not bought yet.
+		d["bot"] = bot_default()
+		v = 35
 	d["version"] = v
 	return d
 
@@ -10590,6 +11160,7 @@ func _reset_state() -> void:
 	mine_target = ""
 	pc = pc_default()
 	mine_autosell = false
+	bot = bot_default()
 	recordings = []
 	videos = []
 	channel = channel_default()
@@ -10806,7 +11377,7 @@ const SAVE_FIELDS := {
 }
 # Fields each save version brought in (the newest one present says the save
 # is at least that version), for a save whose version number is damaged.
-const SAVE_MARKS := [[34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+const SAVE_MARKS := [[35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
 const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
@@ -11673,6 +12244,7 @@ func load_game() -> void:
 	smart_spend = smart_clean(_field(d, "smart_spend", {}))
 	pc = _pc_clean(_field(d, "pc", {}))
 	mine_autosell = bool(_field(d, "mine_autosell", false))
+	bot = bot_clean(_field(d, "bot", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
 	videos = _vids_clean(_field(d, "videos", []))
 	channel = _chan_clean(_field(d, "channel", {}))
@@ -12146,7 +12718,7 @@ func settle_jackpot() -> float:
 # achievements, settings, goal and streak timers, the tree). A test checks
 # every saved key is in exactly one of these lists.
 const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at",
-	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc", "recordings",
+	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc", "bot", "recordings",
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
@@ -12291,6 +12863,7 @@ func do_rebirth() -> int:
 	# Nothing owed is lost: order deals pay now and waiting rewards are
 	# claimed, so they count in this run's net worth (rebirth_pending did).
 	_pay_out(true)
+	_bot_rebirth()   # 1.8: the Bot Trader's balance comes back to cash first
 	if not rewards.is_empty():
 		claim_all()
 		recalc()
