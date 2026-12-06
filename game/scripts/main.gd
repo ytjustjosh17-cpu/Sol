@@ -49,6 +49,7 @@ func _ready() -> void:
 		Game.save_trouble.connect(Kit.toast)
 	if Game.load_notice != "":
 		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind(Game.load_notice))
+	PcNews.start()   # 1.7: a toast and a dot when a download or upload finishes
 	# Default font for everything, including overlays.
 	var th := Theme.new()
 	th.default_font = UI.REG
@@ -1076,6 +1077,8 @@ func _update_badges() -> void:
 				seen[key] = n
 			sidebar.set_badge(si, n > int(seen.get(key, 0)) and _current != si, _dot_why(si))
 		sidebar.set_shown(SEC_CASINO, Game.casino_open())
+		# 1.7: an app that finished downloading (or a video up) marks My PC until opened.
+		sidebar.set_badge(SEC_PC, PcNews.has_new() and _current != SEC_PC, PcNews.why())
 	Game.ui["dots_seen"] = seen
 
 

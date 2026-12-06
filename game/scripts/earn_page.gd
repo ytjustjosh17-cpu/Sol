@@ -834,6 +834,7 @@ func _refresh_pc() -> void:
 	_pc_card.refresh()
 	if Kit.desktop:
 		return
+	_pc_btn.set_dot(PcNews.has_new())   # a download or upload finished: until the app is opened
 	# The card: Buy a PC, or the one-time note that old miners were refunded.
 	# Never beside the away card (a short phone has no room for both): the
 	# refund note waits for Got it there, so it shows once that is gone.
@@ -899,6 +900,7 @@ func _away_notes_lines(a: Dictionary, lines_max := 2) -> String:
 			var v := float(p.get(k[0], 0.0))
 			if v >= 1.0:
 				notes.append("%s %s" % [k[1], Game.money_short(v)])
+	notes.append_array(PcNews.away_notes())   # 1.7: "Camera installed", "Video uploaded"
 	var room := _notes_room()
 	var f: Font = _away_notes.get_theme_font("font")
 	var fs: int = _away_notes.get_theme_font_size("font_size")

@@ -59,6 +59,8 @@ var _sum_card: Control     # the summary card (hidden on the Invest tab's Shares
 var _pc_cards := {}        # tab -> {"line": Label, "btn": Button, "row": Row} (the Invest tab)
 const TAB_APP := {0: "stocks", 2: "wallet"}
 var _mood_sub: Label     # 1.7: the mood banner's second line
+var _alert_l: Label      # 1.7: the latest price alert crossed, for a while (alert_line)
+const ALERT_SHOW_S := 6.0 * 3600.0   # a crossed alert stays on the summary this long
 
 
 func _init(only_tab := -1) -> void:
@@ -426,6 +428,12 @@ func _summary_card(parent: Control) -> void:
 	_mood_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_mood_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mv.add_child(_mood_sub)
+	# A price alert that crossed lately: one line, no pop-up.
+	_alert_l = UI.label("", UI.FS_CAPTION, UI.TEXT, true)
+	_alert_l.name = "AlertLine"
+	_alert_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_alert_l.visible = false
+	mv.add_child(_alert_l)
 
 
 func _news_card() -> Control:
@@ -483,6 +491,20 @@ static func mood_color(id: String) -> Color:
 		"frenzy":
 			return UI.WARN
 	return UI.SUB
+
+
+static func alert_line() -> String:
+	## "Alert: BTC is over £80K · 12 min ago": the newest price alert that
+	## crossed in the last ALERT_SHOW_S, else "" (the news feed keeps it).
+	for i in range(Game.news.size() - 1, -1, -1):
+		var it: Dictionary = Game.news[i]
+		if not it.has("alert"):
+			continue
+		var age := maxf(0.0, Game.now() - float(it.get("t", 0.0)))
+		if age > ALERT_SHOW_S:
+			return ""
+		return "Alert: %s · %s" % [String(it["text"]), "just now" if age < 60.0 else _span(age) + " ago"]
+	return ""
 
 
 static func mood_line() -> String:
@@ -685,6 +707,8 @@ func refresh() -> void:
 			_reinvest_box.visible = false
 			_mood_label.text = mood_line()
 			_mood_sub.text = Game.mood_blurb()
+			_alert_l.text = alert_line()
+			_alert_l.visible = _alert_l.text != ""
 			_mood_bar.queue_redraw()
 			_set_news(_news_rows[_news_rows.size() - 1], _latest_news("coin"))
 			var cmine: Array = []

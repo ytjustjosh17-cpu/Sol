@@ -43,6 +43,8 @@ func title() -> String:
 
 
 func _ready() -> void:
+	if app_id != "":
+		PcNews.opened(app_id)   # its "new" dot is seen
 	if _hosted != null:
 		return
 	if scrolls:
@@ -71,6 +73,8 @@ func _ready() -> void:
 	PcApi.hub().pc_changed.connect(_on_changed)
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
+			if app_id != "":
+				PcNews.opened(app_id)
 			refresh_app())
 	refresh_app()
 

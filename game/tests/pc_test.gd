@@ -293,6 +293,88 @@ func _lines() -> void:
 	var ip = load("res://scripts/invest_page.gd")
 	_ok(ip.mood_line().begins_with(g.mood_name() + " for "), "the mood says how long it has run (%s)" % ip.mood_line())
 	await _toasts()
+	await _news()
+	await _home()
+
+
+func _toast_texts() -> Array:
+	var out: Array = []
+	var t = kit.get("_toast")
+	if t != null and is_instance_valid(t):
+		out.append(String(t.get_meta("text", "")))
+	for q in kit.get("_toast_q"):
+		out.append(String(q[0]))
+	return out
+
+
+func _news() -> void:
+	## A download or an upload that finishes says so in a quiet toast, and
+	## My PC (Earn's glyph on a phone, the sidebar on a computer) and the
+	## app's icon carry a dot until the app is opened. After a cold start
+	## the away card says what finished while the game was shut.
+	var news = load("res://scripts/pc/pc_news.gd")
+	await _home()
+	kit.clear_passing()
+	g.cash = 1.0e9
+	g.pc["installs"] = []
+	g.pc["apps"].erase("camera")
+	g.ui["pc_opened"] = news._installed_ids()
+	_ok(not news.has_new(), "nothing new to start with")
+	g.buy_app("camera")
+	g._tick_installs(1.0e7)
+	await _settle(0.2)
+	_ok(g.app_installed("camera") and _toast_texts().has("Camera installed"), "a finished download says so in a toast %s" % str(_toast_texts()))
+	_ok(news.has_new() and news.is_new("camera"), "and My PC is marked until Camera opens")
+	main._update_badges()
+	main._pages[0].refresh()
+	await _settle(0.2)
+	if desk:
+		_ok(main.sidebar._dots[main.SEC_PC].visible, "the sidebar's My PC has a dot")
+	else:
+		_ok(main._pages[0]._pc_btn.dot, "Earn's My PC glyph has a dot")
+	main.open_pc("")
+	await _settle(0.8)
+	var dp = main._pages[main.SEC_PC] if desk else _top()
+	var icn = dp.shell.icon("camera") if dp != null and dp.get("shell") != null else null
+	await _settle(0.4)
+	_ok(icn != null and icn.fresh and icn._dot.visible, "and Camera's desktop icon")
+	var cam = await _open("camera")
+	_ok(cam != null and not news.is_new("camera"), "opening Camera clears it")
+	# An upload that finishes.
+	kit.clear_passing()
+	g.pc["apps"]["tube"] = true
+	news.opened("tube")
+	g.channel["uploaded"] = int(g.channel.get("uploaded", 0)) + 1
+	g.video_changed.emit()
+	await _settle(0.2)
+	_ok(_toast_texts().has("Video uploaded") and news.is_new("tube"), "a finished upload says so and marks VidTube %s" % str(_toast_texts()))
+	news.opened("tube")
+	_ok(not news.has_new(), "opening VidTube clears it")
+	# A cold start: what was on its way at the last save and is done now.
+	g.ui["pc_wait"] = {"apps": ["camera"], "ups": []}
+	news._catch_up()
+	var earn = main._pages[0]
+	var lines: String = earn._away_notes_lines(g.away_summary(), 3)
+	_ok(news.away_notes().has("Camera installed") and lines.contains("Camera installed"), "the away card says what finished while away (%s)" % lines.replace("\n", " / "))
+	g.away_parts = g.away_parts.duplicate()
+	_ok(news.away_notes().is_empty(), "and only for that time away")
+	g.pc["apps"].erase("tube")
+	kit.clear_passing()
+	# A crossed price alert shows on Coin Wallet's summary for a while.
+	g._pc_grant(["wallet"])
+	g.buy_asset("coin", "BTC", 1000.0)
+	g._add_news({"text": "BTC is over %s" % g.alert_money(g.price("BTC")), "sym": "BTC", "pct": 0.0, "alert": true, "above": true}, false)
+	var wl = await _open("wallet")
+	var hp = wl.hosted_page() if wl != null else null
+	if hp != null:
+		hp.refresh()
+		await _settle(0.2)
+		var shown: String = hp._dk_hint.text if desk else hp._alert_l.text
+		var seen: bool = hp._dk_hint.is_visible_in_tree() if desk else hp._alert_l.is_visible_in_tree()
+		_ok(seen and shown.begins_with("Alert: BTC is over"), "a crossed price alert shows on Coin Wallet's summary (%s)" % shown)
+	g.news[-1]["t"] = g.now() - 7.0 * 3600.0
+	var ip = load("res://scripts/invest_page.gd")
+	_ok(ip.alert_line() == "", "and goes after a while")
 	await _home()
 
 

@@ -56,6 +56,7 @@ func show_app(id: String) -> void:
 
 
 func build_app() -> void:
+	add_to_group("pc_installer")   # PcNews: no "installed" toast while this shows it
 	net_l = AppWindow.line("", UI.sub())
 	content.add_child(net_l)
 	# A slow download (Dial-up): say plainly that a faster line is cheap, and

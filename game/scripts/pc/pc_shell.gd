@@ -172,6 +172,8 @@ func _process(delta: float) -> void:
 	var b := icon("installer") as DeskIcon
 	if b != null:
 		b.set_progress(download_share())
+	for id in _icon_btns:
+		(_icon_btns[id] as DeskIcon).set_fresh(PcNews.is_new(String(id)))
 
 
 # ---- apps and windows ---------------------------------------------------------------
@@ -486,6 +488,25 @@ class DeskIcon:
 	var pic: PcIcons.View
 	var name_l: Label
 	var progress := -1.0   # an install under way (App Installer's icon): a bar under the picture
+	var fresh := false     # new (PcNews): a small red dot at the picture's corner until opened
+
+	var _dot: Panel
+
+	func set_fresh(on: bool) -> void:
+		if on == fresh:
+			return
+		fresh = on
+		if _dot == null:
+			_dot = Panel.new()   # over the picture (a child draws on top of the button)
+			var sb := UI.box(UI.RED, 5)
+			sb.set_border_width_all(2)
+			sb.border_color = UI.BG
+			_dot.add_theme_stylebox_override("panel", sb)
+			_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_dot.size = Vector2(10, 10)
+			add_child(_dot)
+			_fit()
+		_dot.visible = on
 
 	func set_progress(p: float) -> void:
 		if absf(p - progress) < 0.001:
@@ -494,9 +515,9 @@ class DeskIcon:
 		queue_redraw()
 
 	func _draw() -> void:
+		var side := pic.custom_minimum_size.x
 		if progress < 0.0:
 			return
-		var side := pic.custom_minimum_size.x
 		var r := Rect2(pic.position.x, pic.position.y + side - 2.0, side, 6.0)
 		draw_rect(r.grow(1.0), UI.BG, true)
 		draw_rect(r, UI.TRACK, true)
@@ -532,6 +553,8 @@ class DeskIcon:
 	func _fit() -> void:
 		var side := pic.custom_minimum_size.x
 		pic.position = Vector2((size.x - side) * 0.5, 4.0)
+		if _dot != null:
+			_dot.position = pic.position + Vector2(side - 6.0, -3.0)
 		pic.size = Vector2(side, side)
 		var top := pic.position.y + side + 4.0
 		name_l.position = Vector2(2.0, top)

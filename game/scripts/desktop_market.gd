@@ -668,8 +668,8 @@ func _refresh_coin_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
 	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s, mining %s" % [UI.per_h(sph), UI.per_h(mph)])
 	_dk_stat(4, "Mood", mood_line(), Game.mood_blurb(), mood_color(Game.coin_mood()))   # 1.7: the crypto mood
-	_dk_hint.text = "Prices swing. Lock coins to earn."
-	_dk_hint.visible = Game.coins.is_empty()
+	_dk_hint.text = "Prices swing. Lock coins to earn." if Game.coins.is_empty() else alert_line()   # 1.7: a crossed price alert, for a while
+	_dk_hint.visible = _dk_hint.text != ""
 
 
 func _extra_stats() -> Array:
