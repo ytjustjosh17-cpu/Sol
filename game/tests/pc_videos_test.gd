@@ -273,6 +273,11 @@ func _camera() -> void:
 	_ok(not rec.is_empty() and int(rec["score"]) == avg and String(rec["topic"]) == "cars" and int(rec["len"]) == 3, "the average (%d) is recorded as a Long Cars video" % avg)
 	_ok(not rec.is_empty() and int(rec["q"]) == g.cam_quality(avg) and int(rec["q"]) > avg, "it records at the webcam's quality (%d)" % (int(rec["q"]) if not rec.is_empty() else -1))
 	_ok(not rec.is_empty() and cam.result_l.text == "Score %d, recorded at %d." % [avg, int(rec["q"])], "the result shows what it recorded at (%s)" % cam.result_l.text)
+	# 1.8: a strong take names itself and offers Keep this style, which opens
+	# the next take with the game that went best (here round two's, 90), once.
+	_ok(cam.result_sub.text.begins_with("Good take.") and cam.keep_b.is_visible_in_tree(), "a strong take says so and offers Keep this style (%s)" % cam.result_sub.text)
+	await _click(cam.keep_b)
+	_ok(cam.keep_first == String(ids[1]) and cam.keep_b.disabled and cam.keep_b.text.contains(String(MiniGames.NAMES[ids[1]])), "Keep this style holds the best round's game (%s)" % cam.keep_b.text)
 	await _settle(0.3)
 	_ok(cam.scroll.get_global_rect().grow(1.0).encloses(cam.result_box.get_global_rect()), "the page scrolls to the result (%s in %s)" % [cam.result_box.get_global_rect(), cam.scroll.get_global_rect()])
 	_ok(not cam.tip_l.visible, "the first-take tip has gone")
@@ -282,6 +287,7 @@ func _camera() -> void:
 	await _click(cam.rec_b)
 	var n1: int = g.recordings.size()
 	var held: String = cam.game.id if cam.game != null else ""
+	_ok(held == String(ids[1]) and cam.keep_first == "", "the next take opens with the kept game, once (%s)" % held)
 	await _close(cam)
 	_ok(g.recordings.size() == n1, "leaving during the 3-2-1 records nothing")
 	cam = await _open("camera")

@@ -69,6 +69,7 @@ func _run() -> void:
 	await _sizes()
 	await _bonus()
 	await _keys()
+	await _controls()
 	await _clock()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -202,7 +203,8 @@ func _play(id: String, calm: bool, kind: String, seed_n := 3, reduced := false, 
 	for i in 120:   # more frames after the end: `finished` must not fire again
 		g.advance(DT)
 	await process_frame
-	var out := {"score": g.score, "count": got.size(), "t": t_end, "sig": got[0] if got.size() > 0 else -1, "fc": g.finished_count}
+	var out := {"score": g.score, "count": got.size(), "t": t_end, "sig": got[0] if got.size() > 0 else -1, "fc": g.finished_count,
+		"twist": String(g._banner), "best": int(g.best_streak), "note": String(g.result_note()), "pops": g.hits.size()}
 	g.queue_free()
 	await process_frame
 	return out
@@ -233,6 +235,10 @@ func _game(id: String) -> void:
 		_ok(float(res["perfect" + c]["t"]) <= cap, "%s%s: a round is short, %d s or less from Record to the card (%.1f)" % [name, w, int(cap), res["perfect" + c]["t"]])
 	var rr: Dictionary = await _play(id, false, "perfect", seed_base, true)
 	_ok(int(rr["score"]) >= PERFECT_MIN, "%s: still playable with Reduce motion (%d)" % [name, rr["score"]])
+	var pf: Dictionary = res["perfect"]
+	_ok(String(pf["twist"]) != "", "%s: a twist turns up part way (%s)" % [name, pf["twist"]])
+	_ok(int(pf["best"]) >= 3, "%s: good play builds a streak (best %d)" % [name, pf["best"]])
+	_ok(String(pf["note"]) != "", "%s: the result card has a line (%s)" % [name, pf["note"]])
 	await _fair(id)
 
 
@@ -630,6 +636,130 @@ func _keys() -> void:
 	_ok(float(g.marks[0]) > 0.9, "keys: Space cuts on the beat")
 	g.queue_free()
 	await process_frame
+
+
+func _controls() -> void:
+	## 1.8 controls: a tap is timed from its press (not the next frame); the
+	## arrow keys and the wheel steer on a computer, never while a text box
+	## has the keys; a click, right click or wheel never falls through to
+	## what is behind the game; every tap answers with a word.
+	# Press timing: a press landing 40 ms after the frame before a beat is
+	# judged at the beat.
+	var g := _new_game("beat", false, 2)
+	while g.state != K.PLAY or g.pt < float(g.beats[0]) - 0.04:
+		g.advance(DT)
+	g.test_lag = float(g.beats[0]) - float(g.pt)
+	_key_ev(true)
+	_key_ev(false)
+	_ok(float(g.marks[0]) >= 0.97, "press timing: a tap is judged at its press, not the frame before (%.2f, %.0f ms after the frame)" % [g.marks[0], g.test_lag * 1000.0])
+	_ok(g._pops.size() > 0 and String(g._pops[-1][0]).begins_with("Perfect"), "feedback: the tap pops a word (%s)" % (g._pops[-1][0] if g._pops.size() > 0 else "none"))
+	g.queue_free()
+	g = _new_game("take", false, 2)
+	while g.state != K.PLAY or g.take_t < 0.4:
+		g.advance(DT)
+	var x0: float = g.x
+	g.test_lag = 0.05
+	var want: float = g.x_after(0.05)
+	g._tap()
+	_ok(absf(float(g.hit_x) - want) < 0.001 and absf(want - x0) > 0.01, "press timing: Perfect take judges where the line was at the press (%.3f, frame %.3f)" % [g.hit_x, x0])
+	g.queue_free()
+	# Arrow keys.
+	g = _new_game("steady", false, 2)
+	while g.state != K.PLAY:
+		g.advance(DT)
+	var c0: Vector2 = g.cam
+	_arrow_ev(KEY_RIGHT, true)
+	for i in 30:
+		g.advance(DT)
+	_arrow_ev(KEY_RIGHT, false)
+	var c1: Vector2 = g.cam
+	for i in 10:
+		g.advance(DT)
+	_ok(c1.x - c0.x > 0.3 and absf(float(g.cam.x) - c1.x) < 0.001, "keys: the right arrow pans Steady shot while held, and stops (%.2f)" % (c1.x - c0.x))
+	g.queue_free()
+	g = _new_game("focus", false, 2)
+	while g.state != K.PLAY:
+		g.advance(DT)
+	var f0: float = g.f
+	_arrow_ev(KEY_LEFT, true)
+	for i in 30:
+		g.advance(DT)
+	_arrow_ev(KEY_LEFT, false)
+	var f1: float = g.f
+	_wheel_ev(g, MOUSE_BUTTON_WHEEL_UP)
+	_ok(f1 < f0 - 0.1 and float(g.f) > f1, "keys: the left arrow and the wheel turn the focus ring (%.2f, %.2f, %.2f)" % [f0, f1, g.f])
+	# A text box with the keys: the arrows are its own.
+	var le := LineEdit.new()
+	root.add_child(le)
+	le.grab_focus()
+	var f2: float = g.f
+	_arrow_ev(KEY_RIGHT, true)
+	for i in 20:
+		g.advance(DT)
+	_arrow_ev(KEY_RIGHT, false)
+	_ok(absf(float(g.f) - f2) < 0.001, "keys: never while a text box has the keys")
+	le.queue_free()
+	g.queue_free()
+	await process_frame
+	g = _new_game("light", false, 2)
+	while g.state != K.PLAY:
+		g.advance(DT)
+	_arrow_ev(KEY_RIGHT, true)
+	_arrow_ev(KEY_RIGHT, false)
+	var s1: int = g.sel
+	var v0: float = g.v[s1]
+	_arrow_ev(KEY_UP, true)
+	for i in 30:
+		g.advance(DT)
+	_arrow_ev(KEY_UP, false)
+	_ok(s1 == 1 and float(g.v[s1]) > v0 + 0.2, "keys: Lighting picks a lamp with left and right and raises it with up (lamp %d, %.2f)" % [s1, g.v[s1]])
+	g.queue_free()
+	# Nothing falls through: a button under the game never hears a click.
+	var behind := Button.new()
+	behind.position = host_rect.position
+	behind.size = host_rect.size
+	var heard := [0]
+	behind.button_down.connect(func() -> void: heard[0] += 1)
+	root.add_child(behind)
+	g = _new_game("take", false, 2)
+	while g.state != K.PLAY:
+		g.advance(DT)
+	var mid: Vector2 = host_rect.position + g.stage_rect.get_center()
+	for b in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_WHEEL_DOWN]:
+		var e := InputEventMouseButton.new()
+		e.button_index = b
+		e.position = mid
+		e.global_position = mid
+		e.pressed = true
+		root.push_input(e, true)
+		var u := e.duplicate()
+		u.pressed = false
+		root.push_input(u, true)
+	await process_frame
+	_ok(heard[0] == 0, "clicks: no click, right click or wheel falls through the game (%d)" % heard[0])
+	g.queue_free()
+	behind.queue_free()
+	await process_frame
+
+
+func _arrow_ev(kc: Key, down: bool) -> void:
+	var k := InputEventKey.new()
+	k.keycode = kc
+	k.physical_keycode = kc
+	k.pressed = down
+	root.push_input(k)
+
+
+func _wheel_ev(g: Control, b: MouseButton) -> void:
+	var p: Vector2 = g.position + g.ctrl_rect.get_center()
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = b
+		e.position = p
+		e.global_position = p
+		e.pressed = down
+		e.factor = 1.0
+		root.push_input(e, true)
 
 
 # ---- pictures ---------------------------------------------------------------

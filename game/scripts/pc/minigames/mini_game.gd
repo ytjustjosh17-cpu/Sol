@@ -5,7 +5,7 @@ extends Control
 ## The host makes one (MiniGames.make(id)), adds it to its window, calls
 ## setup(calm, bonus) and start(), and waits for `finished(score)` (0 to 100,
 ## the recording quality). The round is a 3-2-1 count, about 20 to 40 s of
-## play and a short result card ("Great take! 86"); `finished` fires once, as
+## play and a short result card ("Great take", 86); `finished` fires once, as
 ## the card ends, and never later than MAX_S of game time after start().
 ##
 ## Pure: it knows nothing about Game. Everything runs on one simulated clock,

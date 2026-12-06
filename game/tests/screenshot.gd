@@ -1294,6 +1294,7 @@ func _video_shots(p) -> void:
 		cw.app._record()
 		await create_timer(5.0).timeout
 		await _shot("91_vid_take")
+		await _game_shots(cw.app)
 		cw.app.taking = false   # (leaving a take keeps it: not in a shot)
 		p.shell.close_window(cw)
 		p.shell.open_app("editor")
@@ -1319,6 +1320,7 @@ func _video_shots(p) -> void:
 				app._record()
 				await create_timer(5.0).timeout
 				await _shot("91_vid_take")
+				await _game_shots(app)
 				app.taking = false   # (leaving a take keeps it: not in a shot)
 			elif id == "tube" or id == "editor":
 				app.scroll.scroll_vertical = 100000
@@ -1403,6 +1405,32 @@ func _studio_shots(p) -> void:
 		await _shot("99_mail_deals")
 		main.pop()
 		await create_timer(0.5).timeout
+func _game_shots(app) -> void:
+	## 1.8: each of the six recording games in the real Camera window, part
+	## way through a round (its own clock run on, nobody playing), so every
+	## device's sheet shows them. Each take starts with that game (Keep this
+	## style's way in).
+	var ids: Array = load("res://scripts/pc/minigames/mini_games.gd").IDS
+	for id in ids:
+		if app.game != null and is_instance_valid(app.game):
+			app.game.queue_free()
+		app.game = null
+		if app.stage != null and is_instance_valid(app.stage):
+			app.stage.queue_free()
+		app.stage = null
+		app.taking = false
+		await process_frame
+		app.keep_first = String(id)
+		app._start_take()
+		await create_timer(0.3).timeout
+		if app.game == null:
+			continue
+		app.game.manual = true
+		app.game.reduced = true   # a still picture: no blink half way through
+		while app.game.t < 3.0 + 7.4 and app.game.state != 4:
+			app.game.advance(1.0 / 30.0)
+		await create_timer(0.2).timeout
+		await _shot("91_take_%s" % id)
 
 
 func _play_rounds(pg, kind: String) -> void:

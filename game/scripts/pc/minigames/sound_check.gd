@@ -258,7 +258,8 @@ func _desk(cv: Control, d: Rect2) -> void:
 		cv.draw_circle(Vector2(cx, ky), kr, UI.RAISED)
 		var ka := -PI * 0.5 + (i * 0.9 - 1.6)
 		cv.draw_line(Vector2(cx, ky), Vector2(cx, ky) + Vector2.from_angle(ka) * kr, UI.SUB, 1.5)
-		var slot := Rect2(cx - 1.5, ky + kr + 8.0, 3.0, maxf(10.0, d.end.y - ky - kr - 16.0))
+		var lab := float(Kit.fs_caption()) + 6.0   # room for the MIC and CROWD words under the faders
+		var slot := Rect2(cx - 1.5, ky + kr + 8.0, 3.0, maxf(10.0, d.end.y - ky - kr - 12.0 - lab))
 		cv.draw_rect(slot, UI.BG)
 		var v := 0.35 + 0.1 * sin(i * 1.7)
 		if i == mic:
@@ -271,7 +272,7 @@ func _desk(cv: Control, d: Rect2) -> void:
 		if i == mic or i == crowd:
 			var fs := Kit.fs_caption()
 			var word := "MIC" if i == mic else "CROWD"
-			cv.draw_string(UI.SEMI, Vector2(cx - cw * 0.5, d.end.y - 4.0), word, HORIZONTAL_ALIGNMENT_CENTER, cw, fs, UI.SUB if i == mic else Color(UI.SUB, 0.5 + 0.5 * clap))
+			cv.draw_string(UI.SEMI, Vector2(cx - cw * 0.5, d.end.y - 5.0), word, HORIZONTAL_ALIGNMENT_CENTER, cw, fs, UI.SUB if i == mic else Color(UI.SUB, 0.5 + 0.5 * clap))
 
 
 func _draw_ctrl(cv: Control, _r: Rect2) -> void:

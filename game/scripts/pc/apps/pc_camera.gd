@@ -14,9 +14,15 @@ extends AppWindow
 ## and played again. Leaving during the first 3-2-1 records nothing, and the
 ## next take starts with that same game (no picking your favourite). A
 ## minimised window pauses the game.
+##
+## 1.8 (PLAN_1.8.md part 3): after a strong take (KEEP_MIN or more) the
+## result offers Keep this style: the next take opens with the game you did
+## best in, once. The result names the take ("Great take. Edit it in Video
+## Editor.").
 
 static var last_game := ""            # never the same game twice in a row, across takes
 static var held_first := ""           # the game of a take left in its first 3-2-1: the next take plays it
+static var keep_first := ""           # Keep this style: the next take opens with this game (once)
 static var _rng := RandomNumberGenerator.new()
 static var _rng_ready := false
 
@@ -41,8 +47,12 @@ var result_box: Control
 var result_l: Label
 var result_sub: Label
 var retry_b: Button
+var keep_b: Button
+var _best_game := ""                  # the game of this take's best round (Keep this style)
+var _played: Array = []               # this take's games, in order
 var _last_rec := -1                   # the recording the result card is about
 const LOW_TAKE := 15                  # a take under this: offer Try again, never "edit it"
+const KEEP_MIN := 80                  # a take this good offers Keep this style
 
 # A take in progress.
 var taking := false
@@ -137,6 +147,11 @@ func build_app() -> void:
 	retry_b.visible = false
 	retry_b.pressed.connect(_try_again)
 	rc.add_child(retry_b)
+	keep_b = VidKit.act_btn("Keep this style")
+	keep_b.name = "KeepStyle"
+	keep_b.visible = false
+	keep_b.pressed.connect(_keep_style)
+	rc.add_child(keep_b)
 	quick_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	content.add_child(quick_l)
 	cam_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
@@ -325,6 +340,8 @@ func _start_take() -> void:
 	taking = true
 	rounds = rounds_for(length)
 	scores = []
+	_played = []
+	_best_game = ""
 	_stage_open()
 	_next_round()
 
@@ -337,6 +354,7 @@ func _quick() -> void:
 		AppWindow.no(quick_b, why)
 		return
 	var s := Game.quick_record_score()
+	_best_game = ""   # no game played: nothing to keep
 	if Game.quick_record(topic, length):
 		Kit.haptic("success")
 		_show_result("Quick record: score %d, recorded at %d." % [s, Game.cam_quality(s)], s)
@@ -396,9 +414,14 @@ func _fit_stage() -> void:
 
 func _next_round() -> void:
 	var id := MiniGames.pick(_rng, last_game)
+	if scores.is_empty() and keep_first != "":
+		id = keep_first   # Keep this style, once
 	if scores.is_empty() and held_first != "":
 		id = held_first   # a take left in its 3-2-1 can't re-roll the game
+	if scores.is_empty():
+		keep_first = ""
 	held_first = ""
+	_played.append(id)
 	last_game = id
 	game = MiniGames.make(id)
 	game.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -415,6 +438,11 @@ func _next_round() -> void:
 
 
 func _on_round(score: int) -> void:
+	var best := -1
+	for v in scores:
+		best = maxi(best, int(v))
+	if score > best and scores.size() < _played.size():
+		_best_game = String(_played[scores.size()])
 	scores.append(clampi(score, 0, 100))
 	if is_instance_valid(game):
 		game.queue_free()
@@ -460,11 +488,24 @@ func _show_result(text: String, score: int) -> void:
 	_last_rec = int(Game.recordings[-1]["id"]) if not Game.recordings.is_empty() else -1
 	var low := score < LOW_TAKE and _last_rec >= 0
 	result_l.text = text
-	result_sub.text = "A weak take. Try again, or keep it." if low else "Edit it in Video Editor."
+	result_sub.text = "A weak take. Try again, or keep it." if low else "%s. Edit it in Video Editor." % MiniGame.word_for(score)
 	retry_b.visible = low
+	keep_b.visible = score >= KEEP_MIN and _best_game != "" and not low
+	keep_b.text = "Keep this style"
+	keep_b.disabled = false
 	result_box.visible = true
 	Motion.pop(result_box, 1.02)
 	_scroll_to_result()
+
+
+func _keep_style() -> void:
+	## The next take opens with the game this one went best in (once).
+	if _best_game == "":
+		return
+	Kit.tick()
+	keep_first = _best_game
+	keep_b.text = "Next take opens with %s" % String(MiniGames.NAMES.get(_best_game, _best_game))
+	keep_b.disabled = true
 
 
 func _scroll_to_result() -> void:
