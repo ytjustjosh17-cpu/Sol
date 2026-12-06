@@ -38,6 +38,8 @@ const STATS := [
 	["interest", "Savings interest"],
 	["mined", "Mined"],
 	["staked", "Locked coins earned"],
+	["videos", "From videos"],
+	["videos_h", "Videos per hour"],
 	["reinvested", "Dividends reinvested"],
 	["ups", "Upgrade steps"],
 	["services", "Services"],
@@ -196,6 +198,8 @@ func refresh() -> void:
 		"interest": _money(float(c.get("interest_earned", 0.0))),
 		"mined": _money(float(c.get("mined_value", 0.0))),
 		"staked": _money(float(c.get("stake_earned", 0.0))),
+		"videos": _money(Game.video_earned()),
+		"videos_h": UI.per_h(Game.video_pay_per_hour()),
 		"reinvested": _money(float(c.get("div_reinvested", 0.0))),
 		"ups": Game.group(int(c.get("biz_ups", 0))),
 		"services": Game.group(int(c.get("services", 0))),
@@ -411,7 +415,7 @@ class IncomeMix extends Control:
 
 const DESK_GROUPS := [
 	["Play", ["taps", "crits", "auto_taps", "suns", "played", "streak"]],
-	["Money", ["earned", "best", "biz_earned", "rent_earned", "divs", "interest", "mined", "staked", "reinvested", "loans", "terms"]],
+	["Money", ["earned", "best", "biz_earned", "rent_earned", "divs", "interest", "mined", "staked", "videos", "videos_h", "reinvested", "loans", "terms"]],
 	["Business", ["units", "expansions", "ups", "services", "jobs", "deals", "goals", "smart", "achievements"]],
 	["Rebirth and casino", ["rebirths", "rbp", "casino_bet", "casino_net"]],
 ]
@@ -420,7 +424,8 @@ const DESK_TIPS := {
 	"suns": "Golden suns caught", "played": "Time with the game open",
 	"streak": "Days in a row played", "earned": "All money earned, all runs",
 	"best": "Your highest income per hour", "mined": "Mined by your rigs, at the price then",
-	"staked": "Coins earned by locking coins", "units": "Units bought across every company",
+	"staked": "Coins earned by locking coins",
+	"videos": "Views, sponsors and merch, all runs", "videos_h": "What your videos pay an hour now", "units": "Units bought across every company",
 	"expansions": "Company expansions finished", "deals": "Deals taken", "goals": "Goals finished",
 	"achievements": "Medal tiers reached of all", "rebirths": "Times you rebirthed",
 	"rbp": "Rebirth points earned in total", "casino_bet": "Chips bet in total",
