@@ -205,3 +205,193 @@ class Spark:
 		ChartKit.fill(self, line, r.end.y, r.position.y, UI.TEXT)
 		ChartKit.line(self, line, UI.TEXT)
 		ChartKit.marker(self, line[line.size() - 1], UI.TEXT, 2.5)
+
+
+static func axis(v: float) -> String:
+	## A chart's axis figure in plain numbers: 0, 500, 1K, 10K, 2.5M.
+	var a := maxf(0.0, v)
+	if a < 1000.0:
+		return str(int(round(a)))
+	if a < 1.0e6:
+		var k := a / 1000.0
+		return ("%dK" % int(round(k))) if k >= 10.0 or is_equal_approx(k, round(k)) else "%.1fK" % k
+	return count(a)
+
+
+## A real views chart (1.8, PLAN_1.8.md Part 2 section 3): views as bars,
+## the running total as a line (dashed for what is still to come), an
+## optional pay line (Studio's 30 days), a promotion's window shaded. Tap or
+## hover a bar to read it. Every number is handed in from Game
+## (Game.video_chart, Game.channel_days): set_video() and set_days().
+class Chart:
+	extends Control
+	var bars: Array = []        # views a bar
+	var pays: Array = []        # pay a bar (days only), [] for none
+	var names: Array = []       # what each bar is ("Hour 3", "Yesterday")
+	var past := 0               # bars already in (the rest still to come)
+	var promo: Array = []       # [first bar, last bar] or []
+	var show_total := true
+	var pick := -1
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		custom_minimum_size = Vector2(0, 168 if not Kit.desktop else 190)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func set_video(c: Dictionary) -> void:
+		## Game.video_chart(id).
+		var b: Array = []
+		var nm: Array = []
+		var unit := String(c.get("unit", "hour"))
+		var list: Array = c.get("bars", [])
+		for i in list.size():
+			b.append(float(list[i]["views"]))
+			nm.append(("Hour %d" % (i + 1)) if unit == "hour" else ("Day %d" % (i + 1)))
+		_load_bars(b, [], nm, int(c.get("now", 0)), c.get("promo", []), true)
+
+	func set_days(days: Array) -> void:
+		## Game.channel_days(): oldest first, the last is today.
+		var b: Array = []
+		var p: Array = []
+		var nm: Array = []
+		for d in days:
+			b.append(float(d["views"]))
+			p.append(float(d["pay"]))
+			var k := -int(d["day"])
+			nm.append("Today" if k == 0 else ("Yesterday" if k == 1 else "%d days ago" % k))
+		_load_bars(b, p, nm, days.size(), [], false)
+
+	func _load_bars(b: Array, p: Array, nm: Array, n_past: int, pr: Array, total: bool) -> void:
+		if b == bars and p == pays and n_past == past and pr == promo:
+			return
+		bars = b
+		pays = p
+		names = nm
+		past = n_past
+		promo = pr
+		show_total = total
+		if pick >= bars.size():
+			pick = -1
+		queue_redraw()
+
+	func _fs() -> int:
+		return Kit.fs_caption()
+
+	func _plot() -> Rect2:
+		var lw := ChartKit.label_w(_ticks(), func(v): return VidKit.axis(v), _fs())
+		var bottom := float(_fs()) + 8.0
+		return Rect2(Vector2(lw + 8.0, 6.0), Vector2(maxf(10.0, size.x - lw - 10.0), maxf(10.0, size.y - bottom - 8.0)))
+
+	func _hi() -> float:
+		var hi := 1.0
+		for v in bars:
+			hi = maxf(hi, float(v))
+		return hi
+
+	func _tot() -> float:
+		var t := 0.0
+		for v in bars:
+			t += float(v)
+		return maxf(t, 1.0)
+
+	func _ticks() -> Array:
+		return ChartKit.ticks(0.0, _hi(), 3)
+
+	func total_at(i: int) -> float:
+		## Views in by the end of bar i (the line's value there).
+		var t := 0.0
+		for k in mini(i + 1, bars.size()):
+			t += float(bars[k])
+		return t
+
+	func _bar_rect(r: Rect2, i: int) -> Rect2:
+		var w := r.size.x / float(maxi(1, bars.size()))
+		var h := r.size.y * float(bars[i]) / _hi()
+		var gap := minf(2.0, w * 0.25)
+		return Rect2(r.position.x + w * float(i) + gap * 0.5, r.end.y - h, maxf(1.0, w - gap), h)
+
+	func _draw() -> void:
+		var r := _plot()
+		if bars.is_empty() or _tot() <= 1.0 and past == 0:
+			ChartKit.empty(self, r, "No views yet")
+			return
+		var w := r.size.x / float(maxi(1, bars.size()))
+		# The promotion's window, shaded behind the bars.
+		if promo.size() == 2:
+			draw_rect(Rect2(r.position.x + w * float(promo[0]), r.position.y, w * float(int(promo[1]) - int(promo[0]) + 1), r.size.y), UI.HAZE, true)
+		ChartKit.grid(self, r, _ticks(), 0.0, _hi(), func(v): return VidKit.axis(v), _fs(), 0.0)
+		for i in bars.size():
+			var br := _bar_rect(r, i)
+			var col := Color(UI.TEXT, 0.8) if i < past else Color(UI.TEXT, 0.16)
+			if i == pick:
+				col = UI.TEXT
+			draw_rect(br, col, true)
+		# The running total (its own scale: 0 to everything the chart holds).
+		if show_total:
+			var pts := PackedVector2Array()
+			var t := 0.0
+			var top := _tot()
+			pts.append(Vector2(r.position.x, r.end.y))
+			for i in bars.size():
+				t += float(bars[i])
+				pts.append(Vector2(r.position.x + w * float(i + 1), ChartKit.y_of(t, 0.0, top, r)))
+			var cut := clampi(past, 0, bars.size())
+			var done := pts.slice(0, cut + 1)
+			if done.size() >= 2:
+				ChartKit.line(self, done, UI.SUB)
+			for i in range(cut, bars.size()):
+				draw_dashed_line(pts[i], pts[i + 1], Color(UI.SUB, 0.7), 1.5, 4.0)
+		# Pay as a line (Studio's 30 days), on its own scale.
+		if not pays.is_empty():
+			var ph := 0.0
+			for p in pays:
+				ph = maxf(ph, float(p))
+			if ph > 0.0:
+				var pl := PackedVector2Array()
+				for i in pays.size():
+					pl.append(Vector2(r.position.x + w * (float(i) + 0.5), ChartKit.y_of(float(pays[i]), 0.0, ph * 1.1, r)))
+				ChartKit.line(self, pl, UI.WARN)
+		# The time axis: first and last.
+		var fs := _fs()
+		var col2: Color = Plain.sub_col() if Kit.desktop else UI.SUB
+		if not names.is_empty():
+			draw_string(UI.REG, Vector2(r.position.x, r.end.y + fs + 4.0), String(names[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col2)
+			var last := String(names[-1])
+			var lw := UI.REG.get_string_size(last, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(UI.REG, Vector2(r.end.x - lw, r.end.y + fs + 4.0), last, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col2)
+		if pick >= 0 and pick < bars.size():
+			var br2 := _bar_rect(r, pick)
+			ChartKit.card(self, Rect2(Vector2.ZERO, size), Vector2(br2.get_center().x, br2.position.y), readout(pick))
+
+	func readout(i: int) -> Array:
+		## The card's lines for bar i: [text, colour].
+		var lines: Array = [["%s views" % VidKit.count(float(bars[i])), UI.TEXT], [String(names[i]) + ("" if i < past else ", still to come"), UI.SUB]]
+		if not pays.is_empty():
+			lines.append(["%s pay" % Game.money_short(float(pays[i])), UI.WARN])
+		if show_total:
+			lines.append(["%s in all by then" % VidKit.count(total_at(i)), UI.SUB])
+		if promo.size() == 2 and i >= int(promo[0]) and i <= int(promo[1]):
+			lines.append(["Promoted", UI.SUB])
+		return lines
+
+	func bar_at(x: float) -> int:
+		var r := _plot()
+		if bars.is_empty() or x < r.position.x or x > r.end.x:
+			return -1
+		return clampi(int((x - r.position.x) / (r.size.x / float(bars.size()))), 0, bars.size() - 1)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseMotion and Kit.desktop:
+			_pick(bar_at((e as InputEventMouseMotion).position.x))
+		elif e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (e as InputEventMouseButton).pressed:
+			var b := bar_at((e as InputEventMouseButton).position.x)
+			_pick(-1 if b == pick and not Kit.desktop else b)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_MOUSE_EXIT and Kit.desktop:
+			_pick(-1)
+
+	func _pick(i: int) -> void:
+		if i != pick:
+			pick = i
+			queue_redraw()

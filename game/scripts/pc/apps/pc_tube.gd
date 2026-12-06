@@ -185,7 +185,7 @@ func _refresh_upload() -> void:
 	if sel not in ids:
 		sel = best_edited(ed)
 		title_i = 0
-		thumb_i = 0
+		thumb_i = first_thumb(sel)
 	var sig := "%s|%s|%d|%d|%d" % [str(ids), str(_uploading().map(func(v): return int(v["id"]))), sel, title_i, thumb_i]
 	if sig != _up_sig:
 		_up_sig = sig
@@ -239,7 +239,7 @@ func _build_upload(ed: Array) -> void:
 				Kit.tick()
 				sel = eid
 				title_i = 0
-				thumb_i = 0
+				thumb_i = first_thumb(eid)
 				refresh_app())
 			rows.append(b)
 		up_box.add_child(Kit.list_block(rows))
@@ -264,8 +264,8 @@ func _build_upload(ed: Array) -> void:
 	var th := HBoxContainer.new()
 	th.add_theme_constant_override("separation", 8)
 	up_box.add_child(th)
-	for i in Data.VID_THUMBS.size():
-		var ii := i
+	for i in Game.thumb_order(sel):   # 1.8: each video shows the styles in its own order
+		var ii := int(i)
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 2)
@@ -292,8 +292,22 @@ func _build_upload(ed: Array) -> void:
 	pc.add_child(_pre["rpm"])
 	_pre["pay"] = VidKit.pair("Pay in all, about", "")
 	pc.add_child(_pre["pay"])
+	_pre["fit"] = AppWindow.line("", UI.TEXT, Kit.fs_caption())
+	pc.add_child(_pre["fit"])
 	_pre["notes"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	pc.add_child(_pre["notes"])
+	# 1.8 (Part 2b): the viral chance and what feeds it.
+	var vc := VidKit.card()
+	vc.name = "Viral"
+	up_box.add_child(VidKit.wrap(vc))
+	_pre["viral"] = VidKit.pair("Viral chance", "")
+	vc.add_child(_pre["viral"])
+	var parts := VBoxContainer.new()
+	parts.name = "Parts"
+	parts.add_theme_constant_override("separation", 2)
+	vc.add_child(parts)
+	_pre["parts"] = parts
+	vc.add_child(AppWindow.line("Luck decides. A viral hit brings many more views and subscribers; its extra views pay less.", UI.sub(), Kit.fs_caption()))
 	upload_b = VidKit.act_btn("Upload", true)
 	upload_b.name = "Upload"
 	upload_b.pressed.connect(_upload)
@@ -303,6 +317,11 @@ func _build_upload(ed: Array) -> void:
 	up_box.add_child(_pre["time"])
 
 
+static func first_thumb(id: int) -> int:
+	var o := Game.thumb_order(id)
+	return int(o[0]) if not o.is_empty() else 0
+
+
 static func preview_texts(pre: Dictionary) -> Dictionary:
 	## The words shown for Game.upload_preview (a test compares them with
 	## what the upload fixes).
@@ -310,7 +329,34 @@ static func preview_texts(pre: Dictionary) -> Dictionary:
 		"views": VidKit.count(float(pre.get("views", 0.0))),
 		"rpm": Game.money_short(float(pre.get("rpm", 0.0))),
 		"pay": Game.money_short(float(pre.get("pay", 0.0))),
+		"viral": pct(float(pre.get("viral", 0.0))),
 	}
+
+
+static func pct(x: float) -> String:
+	## A chance as shown: "6%", "2.5%", "12%" (a tenth of a point under 10%).
+	var p := x * 100.0
+	if p >= 10.0:
+		return "%d%%" % int(round(p))
+	var t := "%.1f" % p
+	return (t.trim_suffix(".0") if t.ends_with(".0") else t) + "%"
+
+
+static func fit_text(id: int, t: int, h: int) -> String:
+	## Hints for the pick as it stands (never every pair's number).
+	var out: Array = []
+	var tb := true
+	var hb := true
+	for i in 3:
+		if Game.title_fit(id, i) > Game.title_fit(id, t) + 1e-9:
+			tb = false
+		if Game.thumb_fit(id, i) > Game.thumb_fit(id, h) + 1e-9:
+			hb = false
+	out.append("Title: good fit" if tb else "Title: could fit better")
+	out.append("Thumbnail: good fit" if hb else "Thumbnail: could fit better")
+	if Game.combo_fit(id, t, h) > 1.0:
+		out.append("These two go well together")
+	return ". ".join(out) + "."
 
 
 func _tick_bars() -> void:
@@ -334,6 +380,11 @@ func _tick_upload() -> void:
 		VidKit.set_pair(_pre["rpm"], tx["rpm"])
 		VidKit.set_pair(_pre["pay"], tx["pay"])
 	var notes: Array = []
+	(_pre["fit"] as Label).text = fit_text(sel, title_i, thumb_i)
+	if float(pre.get("boost", 1.0)) > 1.0:
+		notes.append("New channel boost: x%s views and subscribers." % str(snappedf(float(pre["boost"]), 0.1)))
+	VidKit.set_pair(_pre["viral"], tx["viral"])
+	_tick_parts()
 	# (Before pay starts the channel card above already says when: once is enough.)
 	if float(pre.get("sponsor", 0.0)) > 0.0:
 		notes.append("Sponsor pays %s." % Game.money_short(float(pre["sponsor"])))
@@ -350,6 +401,26 @@ func _tick_upload() -> void:
 	if Game.upload_secs(sel) >= SLOW_S and PcTransfer.faster_hint() != "":
 		t += " " + PcTransfer.faster_hint()   # a slow line: where a faster one comes from
 	(_pre["time"] as Label).text = t
+
+
+func _tick_parts() -> void:
+	## The viral chance's parts: a row each, its share or a hint.
+	var box: VBoxContainer = _pre["parts"]
+	var parts := Game.viral_parts(sel, title_i, thumb_i)
+	if box.get_child_count() != parts.size():
+		for c in box.get_children():
+			c.queue_free()
+		for p in parts:
+			var h := VidKit.pair("", "")
+			h.name = "Part_" + String(p["key"])
+			box.add_child(h)
+	for i in parts.size():
+		var p: Dictionary = parts[i]
+		var h := box.get_child(i) as HBoxContainer
+		var on := float(p["pts"]) > 0.0
+		(h.get_child(0) as Label).text = String(p["text"]) if on else "%s. %s" % [String(p["text"]), String(p["hint"])]
+		(h.get_child(0) as Label).add_theme_color_override("font_color", UI.TEXT if on else UI.sub())
+		VidKit.set_pair(h, "+" + pct(float(p["pts"])) if on else "")
 
 
 func _process(_d: float) -> void:
@@ -402,9 +473,11 @@ func _refresh_videos() -> void:
 		if v.is_empty():
 			continue
 		var r: Dictionary = _vid_rows[id]
-		(r["views"] as Label).text = "%s views" % VidKit.count(float(v["views"]))
+		(r["views"] as Label).text = "%s views" % VidKit.count(Game.video_views(v))
 		(r["money"] as Label).text = "%s earned" % Game.money_short(float(v["earned"])) if float(v["earned"]) > 0.0 else ("No pay yet" if not Game.monetised() else "")
 		var extra := "%s likes, %s new subscribers" % [VidKit.count(float(v["likes"])), VidKit.count(float(v["subs"]))]
+		if float(v.get("sb", 1.0)) > 1.0:
+			extra += ". New channel boost"
 		if String(v["state"]) == "done":
 			extra += ". All views in"
 		(r["extra"] as Label).text = extra
@@ -443,7 +516,7 @@ func _vid_row(v: Dictionary) -> Control:
 	money.name = "Earned"
 	nums.add_child(money)
 	if bool(v["viral"]):
-		nums.add_child(UI.label("Viral", Kit.fs_caption(), UI.TEXT, true))
+		nums.add_child(UI.label("Going viral" if String(v["state"]) == "live" else "Viral", Kit.fs_caption(), UI.TEXT, true))
 	var extra := AppWindow.line("", UI.sub(), Kit.fs_caption())
 	col.add_child(extra)
 	var sp := VidKit.Spark.new()

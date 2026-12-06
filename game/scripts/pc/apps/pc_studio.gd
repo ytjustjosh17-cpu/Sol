@@ -1,0 +1,575 @@
+class_name PcStudio
+extends AppWindow
+## VidTube Studio (1.8, PLAN_1.8.md Part 2 and 2b): the channel's own home.
+## Four tabs:
+##   Overview: subscribers and the road to the next award, views and pay
+##     today and this week, the 30-day chart (views as bars, pay as a line),
+##     today's trend, the posting streak, viral hits, the best video, brand
+##     deals under way and the channel goals (each pays a golden sun).
+##   Videos: every video out, sorted newest, most views or best pay; tap
+##     one to open its chart (Game.video_chart).
+##   Promote: pick a video and a size; the card shows the range of extra
+##     views, subscribers and ad pay (Game.promo_preview), never a promise.
+##   Team: hire, swap or let go an editor (Game.hire_editor).
+## Every number is read from Game. Lists are rebuilt only when what is in
+## them changes; a poll moves the numbers in place.
+
+const TABS := ["Overview", "Videos", "Promote", "Team"]
+const SHOW_MAX := 20
+const SORTS := ["Newest", "Most views", "Best pay"]
+
+var tabs: Segmented
+var pane: VBoxContainer
+var tab := 0
+var _sig := ""
+var _nums := {}          # label name -> Label, filled by the tab being shown
+var chart: VidKit.Chart  # Overview's 30 days, or the open video's
+var sort_i := 0
+var open_vid := -1
+var pr_vid := -1
+var pr_size := 1
+var promo_b: Button
+var _goal_btns := {}
+var _hire_btns := {}
+
+
+func _init() -> void:
+	super()
+	pref_size = Vector2(760, 700)
+
+
+func build_app() -> void:
+	tabs = Segmented.new(TABS, "tabs")
+	tabs.name = "Tabs"
+	tabs.changed.connect(func(i: int):
+		Kit.tick()
+		show_tab(i))
+	content.add_child(tabs)
+	pane = VBoxContainer.new()
+	pane.name = "Pane"
+	pane.add_theme_constant_override("separation", 12 if not Kit.desktop else 10)
+	content.add_child(pane)
+
+
+func show_tab(i: int) -> void:
+	tab = clampi(i, 0, TABS.size() - 1)
+	if tabs != null and tabs.index != tab:
+		tabs.select(tab)
+	_sig = ""
+	refresh_app()
+	if scroll != null:
+		scroll.scroll_vertical = 0
+
+
+func refresh_app() -> void:
+	if pane == null:
+		return
+	var sig := _tab_sig()
+	if sig != _sig:
+		_sig = sig
+		for c in pane.get_children():
+			c.queue_free()
+		_nums.clear()
+		_goal_btns.clear()
+		_hire_btns.clear()
+		chart = null
+		promo_b = null
+		match tab:
+			0: _build_overview()
+			1: _build_videos()
+			2: _build_promote()
+			_: _build_team()
+	match tab:
+		0: _tick_overview()
+		1: _tick_videos()
+		2: _tick_promote()
+		_: _tick_team()
+
+
+func _tab_sig() -> String:
+	## What, if it changes, means the tab is built again.
+	match tab:
+		0:
+			var deals: Array = Game.deals_open().map(func(sp): return "%d%s" % [int(sp["id"]), String(sp["state"])])
+			var goals: Array = Game.channel_goals().map(func(g): return "%s%s%s" % [g["id"], str(g["done"]), str(g["claimed"])])
+			return "o|%s|%s|%s" % [str(deals), str(goals), str(Game.merch_open())]
+		1:
+			return "v|%d|%d|%s" % [sort_i, open_vid, str(_listed().slice(0, SHOW_MAX).map(func(v): return "%d%s%d" % [int(v["id"]), String(v["state"]), int(v.get("pr_k", 0))]))]
+		2:
+			var ids: Array = _live().map(func(v): return int(v["id"]))
+			if pr_vid not in ids:
+				pr_vid = -1
+				for v in _live():
+					if pr_vid < 0 or (not Game._promo_on(v) and Game._promo_on(Game.video_by_id(pr_vid))):
+						pr_vid = int(v["id"])   # the newest not promoted yet
+			var running: Array = Game.videos.filter(func(v): return Game._promo_on(v)).map(func(v): return int(v["id"]))
+			return "p|%s|%d|%d|%s|%s" % [str(ids), pr_vid, pr_size, str(running), Game.promo_block_reason(pr_vid, pr_size)]
+		_:
+			return "t|%d|%s" % [Game.editor_tier(), str(Game.app_installed("editor"))]
+
+
+func _num(key: String, l: Label) -> Label:
+	l.name = key
+	_nums[key] = l
+	return l
+
+
+func _pair(key: String, left: String) -> HBoxContainer:
+	var h := VidKit.pair(left, "")
+	h.name = key
+	_nums[key] = h.get_node("Value")
+	return h
+
+
+func _put(key: String, text: String) -> void:
+	if _nums.has(key) and is_instance_valid(_nums[key]):
+		(_nums[key] as Label).text = text
+
+
+# ---- Overview -------------------------------------------------------------------
+
+static func award_next() -> Array:
+	## [name, subscribers it needs] of the next creator award, [] at the top.
+	var n := Game.award_level()
+	if n >= Data.VID_AWARDS.size():
+		return []
+	return [String(Data.VID_AWARDS[n][1]), float(Data.VID_AWARDS[n][0])]
+
+
+static func award_progress() -> float:
+	## 0..1 from the last award (or none) to the next.
+	var nx := award_next()
+	if nx.is_empty():
+		return 1.0
+	var n := Game.award_level()
+	var lo := float(Data.VID_AWARDS[n - 1][0]) if n > 0 else 0.0
+	return clampf((float(Game.channel.get("subs", 0.0)) - lo) / (float(nx[1]) - lo), 0.0, 1.0)
+
+
+func _build_overview() -> void:
+	var cc := VidKit.card()
+	cc.name = "Channel"
+	pane.add_child(VidKit.wrap(cc))
+	var name_l := UI.label(Game.channel_name(), Kit.fs_body(), UI.TEXT, true)
+	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cc.add_child(_num("Name", name_l))
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 10)
+	cc.add_child(sh)
+	sh.add_child(_num("Subs", UI.display("0", UI.FS_FIGURE if not Kit.desktop else Kit.fs_figure())))
+	var sw := UI.label("subscribers", Kit.fs_secondary(), UI.sub())
+	sw.size_flags_vertical = Control.SIZE_SHRINK_END
+	sh.add_child(sw)
+	var bar := VidKit.Bar.new()
+	bar.name = "AwardBar"
+	cc.add_child(bar)
+	_nums["AwardBar"] = bar
+	cc.add_child(_num("AwardLine", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	# Today and this week.
+	var nc := VidKit.card()
+	nc.name = "Numbers"
+	pane.add_child(VidKit.wrap(nc))
+	nc.add_child(_pair("ViewsToday", "Views today"))
+	nc.add_child(_pair("PayToday", "Video pay today"))
+	nc.add_child(_pair("PayWeek", "Video pay this week"))
+	nc.add_child(_pair("Views", "Total views"))
+	nc.add_child(_pair("Trend", "Trending today"))
+	nc.add_child(_pair("Streak", "Posting streak"))
+	nc.add_child(_pair("Viral", "Viral hits"))
+	nc.add_child(_num("Best", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	# 30 days.
+	pane.add_child(VidKit.caption("Last 30 days: views (bars) and pay (line)"))
+	chart = VidKit.Chart.new()
+	chart.name = "DaysChart"
+	pane.add_child(chart)
+	# Brand deals under way (Mail).
+	var deals: Array = Game.deals_open().filter(func(sp): return String(sp["state"]) in ["deal", "up"])
+	if not deals.is_empty():
+		pane.add_child(VidKit.caption("Brand deals"))
+		for sp in deals:
+			var l := AppWindow.line("", UI.TEXT, Kit.fs_secondary())
+			pane.add_child(_num("Deal_%d" % int(sp["id"]), l))
+	# Channel goals.
+	pane.add_child(VidKit.caption("Channel goals (each pays a golden sun)"))
+	var gl := VBoxContainer.new()
+	gl.name = "Goals"
+	gl.add_theme_constant_override("separation", 6)
+	pane.add_child(gl)
+	for g in Game.channel_goals():
+		gl.add_child(_goal_row(g))
+
+
+func _goal_row(g: Dictionary) -> Control:
+	var id := String(g["id"])
+	var h := HBoxContainer.new()
+	h.name = "Goal_" + id
+	h.add_theme_constant_override("separation", 10)
+	h.custom_minimum_size = Vector2(0, 48 if not Kit.desktop else 36)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 2)
+	h.add_child(col)
+	var t := UI.label(String(g["text"]), Kit.fs_secondary(), UI.TEXT if not bool(g["claimed"]) else UI.sub(), not bool(g["claimed"]))
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(t)
+	if not bool(g["done"]):
+		col.add_child(_num("GoalLeft_" + id, UI.label("", Kit.fs_caption(), UI.sub())))
+		var b := VidKit.Bar.new()
+		_nums["GoalBar_" + id] = b
+		col.add_child(b)
+	elif bool(g["claimed"]):
+		col.add_child(UI.label("Done", Kit.fs_caption(), UI.sub()))
+	else:
+		var cb := VidKit.act_btn("Claim", true)
+		cb.name = "Claim"
+		cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cb.custom_minimum_size = Vector2(96, 48 if not Kit.desktop else 36)
+		cb.pressed.connect(func():
+			if not BusinessPage.once(self):
+				return
+			if Game.claim_channel_goal(id):
+				Kit.haptic("success")
+				Kit.toast("Goal done: a golden sun is up")
+				refresh_app()
+			else:
+				AppWindow.no(cb, "Already claimed"))
+		h.add_child(cb)
+		_goal_btns[id] = cb
+	return h
+
+
+static func goal_left_text(g: Dictionary) -> String:
+	var id := String(g["id"])
+	var n := float(g["now"])
+	var goal := float(g["goal"])
+	match id:
+		"views_day", "views1m":
+			return "%s of %s" % [VidKit.count(n), VidKit.count(goal)]
+		"streak7":
+			return "Best so far %d of %d days" % [int(n), int(goal)]
+		"videos10":
+			return "%d of %d" % [int(n), int(goal)]
+	return "Not yet"
+
+
+static func deal_text(sp: Dictionary) -> String:
+	var what := PcMail.wants_text(sp)
+	if String(sp["state"]) == "up":
+		return "%s: its video is uploading." % what
+	return "%s within %s." % [what, UI.dur(Game.sponsor_left_s(int(sp["id"])))]
+
+
+func _tick_overview() -> void:
+	_put("Name", Game.channel_name())
+	_put("Subs", VidKit.count(float(Game.channel.get("subs", 0.0))))
+	var nx := award_next()
+	if _nums.has("AwardBar"):
+		(_nums["AwardBar"] as VidKit.Bar).set_p(award_progress())
+	if nx.is_empty():
+		_put("AwardLine", "Every creator award won.")
+	else:
+		var need := maxf(0.0, float(nx[1]) - float(Game.channel.get("subs", 0.0)))
+		_put("AwardLine", "%s award at %s: %s to go." % [String(nx[0]), VidKit.count(float(nx[1])), VidKit.count(need)])
+	_put("ViewsToday", VidKit.count(Game.views_today()))
+	_put("PayToday", Game.money_short(Game.pay_days(1)) if Game.monetised() else "From %s subscribers" % Game.group(int(Data.VID_PAY_SUBS_MIN)))
+	_put("PayWeek", Game.money_short(Game.pay_days(7)))
+	_put("Views", VidKit.count(float(Game.channel.get("views", 0.0))))
+	_put("Trend", ", ".join(Game.trending_topics().map(func(t): return Game.topic_name(String(t)))))
+	var st := Game.streak_days()
+	_put("Streak", "%d day%s" % [st, "" if st == 1 else "s"])
+	_put("Viral", str(int(Game.channel.get("viral_n", 0))))
+	var best: Dictionary = Game.channel.get("best", {})
+	_put("Best", "Best video: %s, %s views" % [String(best.get("title", "")), VidKit.count(float(best.get("views", 0.0)))] if not best.is_empty() else "Your best video shows here.")
+	if chart != null:
+		chart.set_days(Game.channel_days(Data.VID_DAYS_KEEP))
+	for sp in Game.deals_open():
+		_put("Deal_%d" % int(sp["id"]), deal_text(sp))
+	for g in Game.channel_goals():
+		var id := String(g["id"])
+		_put("GoalLeft_" + id, goal_left_text(g))
+		if _nums.has("GoalBar_" + id):
+			(_nums["GoalBar_" + id] as VidKit.Bar).set_p(float(g["now"]) / maxf(1.0, float(g["goal"])))
+
+
+# ---- Videos -----------------------------------------------------------------------
+
+func _listed() -> Array:
+	var out: Array = []
+	for i in range(Game.videos.size() - 1, -1, -1):
+		var v: Dictionary = Game.videos[i]
+		if String(v["state"]) in ["live", "done"]:
+			out.append(v)
+	match sort_i:
+		1:
+			out.sort_custom(func(a, b): return Game.video_views(a) > Game.video_views(b))
+		2:
+			out.sort_custom(func(a, b): return float(a["earned"]) > float(b["earned"]))
+	return out
+
+
+static func badges(v: Dictionary) -> Array:
+	## Short words beside a video: Viral, Promoted, New channel boost, Editor.
+	var out: Array = []
+	if bool(v.get("viral", false)):
+		out.append("Going viral" if String(v["state"]) == "live" else "Viral")
+	if int(v.get("pr_k", 0)) > 0:
+		out.append("Promoted" if Game._promo_on(v) else "Was promoted")
+	if float(v.get("sb", 1.0)) > 1.0:
+		out.append("New channel boost x%s" % str(snappedf(float(v["sb"]), 0.1)))
+	if float(v.get("ed", 0.0)) > 0.0:
+		out.append("Edited by your editor")
+	return out
+
+
+func _build_videos() -> void:
+	var all := _listed()
+	if all.is_empty():
+		pane.add_child(AppWindow.line("Your videos show here once one is up. Upload in %s." % Data.TUBE_NAME, UI.sub()))
+		return
+	var sg := Segmented.new(SORTS, "bare")
+	sg.name = "Sort"
+	sg.select(sort_i)
+	sg.changed.connect(func(i: int):
+		Kit.tick()
+		sort_i = i
+		refresh_app())
+	pane.add_child(sg)
+	for v in all.slice(0, SHOW_MAX):
+		pane.add_child(_video_row(v))
+	if all.size() > SHOW_MAX:
+		pane.add_child(AppWindow.line("And %d more." % (all.size() - SHOW_MAX), UI.sub(), Kit.fs_caption()))
+
+
+func _video_row(v: Dictionary) -> Control:
+	var id := int(v["id"])
+	var col := VidKit.card()
+	col.name = "Video_%d" % id
+	var b := Kit.list_row(String(v["title"]), "", null, id == open_vid)
+	b.name = "Open"
+	b.tooltip_text = "Show its chart"
+	b.pressed.connect(func():
+		Kit.tick()
+		open_vid = -1 if open_vid == id else id
+		refresh_app())
+	col.add_child(b)
+	col.add_child(_num("VNums_%d" % id, UI.label("", Kit.fs_caption(), UI.TEXT)))
+	var bd := badges(v)
+	if not bd.is_empty():
+		col.add_child(AppWindow.line(", ".join(bd), UI.sub(), Kit.fs_caption()))
+	if id == open_vid:
+		chart = VidKit.Chart.new()
+		chart.name = "VideoChart"
+		col.add_child(chart)
+		col.add_child(_num("VMore", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	return VidKit.wrap(col)
+
+
+static func video_nums(v: Dictionary) -> String:
+	var earned := float(v["earned"])
+	return "%s views, %s, %s new subscribers" % [VidKit.count(Game.video_views(v)), Game.money_short(earned) + " earned" if earned > 0.0 else "no pay yet",
+		VidKit.count(float(v["subs"]))]
+
+
+func _tick_videos() -> void:
+	for v in _listed().slice(0, SHOW_MAX):
+		_put("VNums_%d" % int(v["id"]), video_nums(v))
+	if chart != null and open_vid >= 0:
+		var c := Game.video_chart(open_vid)
+		if not c.is_empty():
+			chart.set_video(c)
+			var left := maxf(0.0, float(c["pot"]) - float(c["total"]))
+			var t := "%s views in, about %s still to come." % [VidKit.count(float(c["total"])), VidKit.count(left)] if left >= 1.0 else "%s views: all in." % VidKit.count(float(c["total"]))
+			_put("VMore", t + (" Bars: views an %s. Line: views in all, dashed for what is still to come." % c["unit"]))
+
+
+# ---- Promote ----------------------------------------------------------------------
+
+func _live() -> Array:
+	var out: Array = []
+	for i in range(Game.videos.size() - 1, -1, -1):
+		var v: Dictionary = Game.videos[i]
+		if String(v["state"]) == "live":
+			out.append(v)
+	return out
+
+
+static func promo_texts(pre: Dictionary) -> Dictionary:
+	## The words shown for Game.promo_preview (a test compares them).
+	return {
+		"price": Game.money_short(float(pre.get("price", 0.0))),
+		"views": "%s to %s extra views over %d h" % [VidKit.count(float(pre.get("lo", 0.0))), VidKit.count(float(pre.get("hi", 0.0))), int(round(float(pre.get("hours", 24.0))))],
+		"avg": "About %s on average" % VidKit.count(float(pre.get("views", 0.0))),
+		"subs": "About %s new subscribers" % VidKit.count(float(pre.get("subs", 0.0))),
+		"pay": "Ad pay about %s (%s to %s)" % [Game.money_short(float(pre.get("pay", 0.0))), Game.money_short(float(pre.get("pay_lo", 0.0))), Game.money_short(float(pre.get("pay_hi", 0.0)))],
+	}
+
+
+func _build_promote() -> void:
+	pane.add_child(AppWindow.line("Pay in-game cash to show a video to more people. Results vary: some promotions do a lot, some barely anything. On average about half comes back as ad pay, the rest only slowly, through new subscribers.", UI.sub(), Kit.fs_caption()))
+	var running: Array = Game.videos.filter(func(v): return Game._promo_on(v))
+	if not running.is_empty():
+		pane.add_child(VidKit.caption("Running"))
+		for v in running:
+			pane.add_child(_num("Run_%d" % int(v["id"]), AppWindow.line("", UI.TEXT, Kit.fs_secondary())))
+	var live := _live()
+	if live.is_empty():
+		pane.add_child(AppWindow.line("Only videos still getting views can be promoted. Upload one in %s." % Data.TUBE_NAME, UI.sub()))
+		return
+	pane.add_child(VidKit.caption("Video"))
+	var rows: Array = []
+	for v in live.slice(0, 8):
+		var vid := int(v["id"])
+		var b := Kit.list_row(String(v["title"]), "Promoted" if Game._promo_on(v) else VidKit.count(Game.video_views(v)), null, vid == pr_vid)
+		b.name = "PickVid_%d" % vid
+		b.pressed.connect(func():
+			Kit.tick()
+			pr_vid = vid
+			refresh_app())
+		rows.append(b)
+	pane.add_child(Kit.list_block(rows))
+	pane.add_child(VidKit.caption("Size"))
+	var sz := Segmented.new(Data.VID_PROMO.map(func(p): return String(p["name"])))
+	sz.name = "Size"
+	sz.select(pr_size)
+	sz.changed.connect(func(i: int):
+		Kit.tick()
+		pr_size = i
+		refresh_app())
+	pane.add_child(sz)
+	var pc := VidKit.card()
+	pc.name = "PromoCard"
+	pane.add_child(VidKit.wrap(pc))
+	pc.add_child(_pair("Price", "Price"))
+	pc.add_child(_num("PViews", UI.label("", Kit.fs_body(), UI.TEXT, true)))
+	pc.add_child(_num("PAvg", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	pc.add_child(_num("PSubs", AppWindow.line("", UI.TEXT, Kit.fs_secondary())))
+	pc.add_child(_num("PPay", AppWindow.line("", UI.TEXT, Kit.fs_secondary())))
+	pc.add_child(_num("PToday", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	promo_b = VidKit.act_btn("Promote", true)
+	promo_b.name = "Promote"
+	promo_b.pressed.connect(_promote)
+	pane.add_child(promo_b)
+
+
+func _tick_promote() -> void:
+	for v in Game.videos:
+		if Game._promo_on(v):
+			_put("Run_%d" % int(v["id"]), "%s: %s extra views so far, %s left." % [String(v["title"]), VidKit.count(float(v.get("pv", 0.0))), UI.dur(Game.promo_left_s(int(v["id"])))])
+	if promo_b == null or pr_vid < 0:
+		return
+	var pre := Game.promo_preview(pr_vid, pr_size)
+	if pre.is_empty():
+		return
+	var tx := promo_texts(pre)
+	_put("Price", tx["price"])
+	_put("PViews", tx["views"])
+	_put("PAvg", tx["avg"] + ". Not a promise.")
+	_put("PSubs", tx["subs"])
+	_put("PPay", tx["pay"] if Game.monetised() else "No ad pay before %s subscribers: subscribers only." % Game.group(int(Data.VID_PAY_SUBS_MIN)))
+	_put("PToday", "%d of %d promotions today." % [Game.promos_today(), Data.VID_PROMO_DAY])
+	var why := Game.promo_block_reason(pr_vid, pr_size)
+	promo_b.text = "Promote for %s" % tx["price"] if why == "" else why
+	promo_b.modulate.a = 1.0 if why == "" and Game.cash >= float(pre["price"]) else 0.55
+
+
+func _promote() -> void:
+	if not BusinessPage.once(self):
+		return   # one tap, one promotion
+	var why := Game.promo_block_reason(pr_vid, pr_size) if pr_vid >= 0 else "Nothing to promote"
+	if why != "":
+		AppWindow.no(promo_b, why)
+		return
+	var price := Game.promo_price(pr_size)
+	if Game.cash < price:
+		AppWindow.no(promo_b, "Need %s more" % Game.money_short(price - Game.cash))
+		return
+	if Game.promote(pr_vid, pr_size):
+		AppWindow.bought()
+		Kit.toast("Promotion on: %s extra views coming" % VidKit.count(float(Game.video_by_id(pr_vid).get("pr_v", 0.0))))
+		refresh_app()
+	else:
+		AppWindow.no(promo_b, "Can't promote that now")
+
+
+# ---- Team -------------------------------------------------------------------------
+
+func _build_team() -> void:
+	pane.add_child(AppWindow.line("An editor edits recordings waiting in Video Editor while an edit slot is free, even while you are away. They use their own skill, a little under yours at best, and only Subtitles as an effect. Your skill grows only from your own edits.", UI.sub(), Kit.fs_caption()))
+	pane.add_child(_num("Warn", AppWindow.line("", UI.WARN, Kit.fs_caption())))
+	# A computer's wide window: the three side by side; a phone: one under another.
+	var row: BoxContainer = HBoxContainer.new() if Kit.desktop else VBoxContainer.new()
+	row.name = "Editors"
+	row.add_theme_constant_override("separation", 10 if Kit.desktop else 12)
+	pane.add_child(row)
+	for t in Data.VID_EDITORS.size():
+		var c := _editor_card(t)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(c)
+	if Game.editor_tier() >= 0:
+		var fb := VidKit.act_btn("Let %s go" % String(Data.VID_EDITORS[Game.editor_tier()]["who"]))
+		fb.name = "Fire"
+		fb.pressed.connect(func():
+			if not BusinessPage.once(self):
+				return
+			if Game.fire_editor():
+				Kit.tick()
+				refresh_app())
+		pane.add_child(fb)
+
+
+func _editor_card(t: int) -> Control:
+	var e: Dictionary = Data.VID_EDITORS[t]
+	var col := VidKit.card()
+	col.name = "Editor_%d" % t
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	var nm := UI.label("%s, %s editor" % [String(e["who"]), String(e["name"]).to_lower()], Kit.fs_body(), UI.TEXT, true)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(nm)
+	col.add_child(_pair("Lv_%d" % t, "Skill level"))
+	col.add_child(_pair("Sp_%d" % t, "Speed"))
+	col.add_child(_pair("Q_%d" % t, "A take of 80 becomes"))
+	col.add_child(_pair("Wage_%d" % t, "Wage"))
+	var hired := Game.editor_tier() == t
+	var b := VidKit.act_btn("Hired" if hired else "Hire", not hired)
+	b.name = "Hire"
+	b.disabled = hired
+	b.pressed.connect(func():
+		if not BusinessPage.once(self):
+			return
+		var why := Game.hire_block_reason(t)
+		if why != "":
+			AppWindow.no(b, why)
+			return
+		if Game.hire_editor(t):
+			AppWindow.bought()
+			Kit.toast("%s joins your channel" % String(e["who"]))
+			refresh_app())
+	col.add_child(b)
+	_hire_btns[t] = b
+	return VidKit.wrap(col)
+
+
+static func editor_texts(t: int) -> Dictionary:
+	## The words on an editor's card (a test compares them with Game).
+	return {"level": str(Game.editor_level(t)), "speed": "%d%% of your PC's" % int(round(Game.editor_speed(t) * 100.0)),
+		"q": str(Game.editor_quality(80, t)), "wage": UI.per_h(Game.editor_wage_h(t))}
+
+
+func _tick_team() -> void:
+	for t in Data.VID_EDITORS.size():
+		var tx := editor_texts(t)
+		_put("Lv_%d" % t, tx["level"])
+		_put("Sp_%d" % t, tx["speed"])
+		_put("Q_%d" % t, "%s (yours: %d)" % [tx["q"], Game.final_quality(80)])
+		_put("Wage_%d" % t, tx["wage"])
+	var warn := ""
+	if not Game.app_installed("editor"):
+		warn = "Needs the Video Editor app."
+	elif Game.editor_short():
+		warn = "Your videos earn less an hour than the wage: the rest comes from cash."
+	_put("Warn", warn)
+	if _nums.has("Warn"):
+		(_nums["Warn"] as Label).visible = warn != ""

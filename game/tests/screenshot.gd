@@ -1090,6 +1090,7 @@ func _pc_shots() -> void:
 		main.pop()
 		await create_timer(0.5).timeout
 	await _video_shots(p)
+	await _studio_shots(p)
 	main._clear_stack()
 	await create_timer(0.3).timeout
 	await _pc_wired_shots()
@@ -1324,6 +1325,84 @@ func _video_shots(p) -> void:
 				await _shot("9%d_vid_%s_more" % [["camera", "editor", "tube", "mail"].find(id) * 2 + 1, id])
 			main.pop()
 			await create_timer(0.5).timeout
+
+
+func _studio_shots(p) -> void:
+	## 1.8: VidTube Studio's four tabs and Mail's brand deals, on a channel
+	## made through the game's own calls (a promotion running, a deal ready).
+	var g = root.get_node("Game")
+	g._pc_grant(["camera", "editor", "tube", "studio", "mail"])
+	g.pc["parts"]["storage"] = 3
+	g.channel["subs"] = 2400.0
+	for i in 5:
+		g.recordings = []
+		g.record_video(["gaming", "cooking", "tech", "cars", "vlogs"][i], 3, 80 + i)
+		var id: int = int(g.recordings[-1]["id"])
+		g.edit_video(id)
+		g._tick_videos(g.edit_left_s(id) + 1.0)
+		var bp: Array = g.best_pick(id)
+		g.upload_video(id, int(bp[0]), int(bp[1]))
+		g._tick_videos(g.upload_left_s(id) + 0.5)
+		g._tick_videos(20.0 * 3600.0)
+	var live: Array = g.videos.filter(func(v): return String(v["state"]) == "live")
+	if not live.is_empty():
+		g.promote(int(live[-1]["id"]), 1)
+		g._tick_videos(6.0 * 3600.0)
+	g.channel["sponsors"] = []
+	g._new_sponsor()
+	g._new_sponsor()
+	if g.sponsors().size() > 1:
+		g.sponsors()[1]["state"] = "ready"
+		g.sponsors()[1]["got"] = g.sponsors()[1]["pay"] * 0.8
+	g.channel["uploaded"] = maxi(10, int(g.channel["uploaded"]))
+	p.shell._sync_icons()
+	await create_timer(0.3).timeout
+	var vid: int = int(live[-1]["id"]) if not live.is_empty() else -1
+	if _desk():
+		for w in p.shell.windows():
+			p.shell.close_window(w)
+		p.shell.open_app("studio")
+		var sw = p.shell.window_of("studio")
+		await _shot("98_studio_overview")
+		sw.app.open_vid = vid
+		sw.app.show_tab(1)
+		await _shot("98_studio_videos")
+		sw.app.show_tab(2)
+		p.shell.open_app("mail")
+		await _shot("98_studio_promote_mail")
+		for w in p.shell.windows():
+			p.shell.close_window(w)
+		p.shell.open_app("studio")
+		p.shell.window_of("studio").app.show_tab(3)
+		await _shot("98_studio_team")
+		for w in p.shell.windows():
+			p.shell.close_window(w)
+	else:
+		main.set("_last_push_ms", -100000)
+		p.shell.icon("studio").pressed.emit()
+		await create_timer(0.7).timeout
+		var app = main._stack[-1].app
+		await _shot("98_studio_overview")
+		app.scroll.scroll_vertical = 100000
+		await _shot("98_studio_overview_more")
+		app.open_vid = vid
+		app.show_tab(1)
+		await create_timer(0.2).timeout
+		await _shot("98_studio_videos")
+		app.show_tab(2)
+		await create_timer(0.2).timeout
+		await _shot("98_studio_promote")
+		app.show_tab(3)
+		await create_timer(0.2).timeout
+		await _shot("98_studio_team")
+		main.pop()
+		await create_timer(0.5).timeout
+		main.set("_last_push_ms", -100000)
+		p.shell.icon("mail").pressed.emit()
+		await create_timer(0.7).timeout
+		await _shot("99_mail_deals")
+		main.pop()
+		await create_timer(0.5).timeout
 
 
 func _play_rounds(pg, kind: String) -> void:

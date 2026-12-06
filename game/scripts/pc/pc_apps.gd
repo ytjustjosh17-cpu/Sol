@@ -74,6 +74,8 @@ static func _make(id: String) -> AppWindow:
 			a = PcEditor.new()
 		"tube":
 			a = PcTube.new()
+		"studio":
+			a = PcStudio.new()
 		"mail":
 			a = PcMail.new()
 		"personalise":

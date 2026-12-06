@@ -18,6 +18,8 @@ extends RefCounted
 
 static var _started := false
 static var _uploaded := 0           # channel "uploaded" last seen (a rise is a finished upload)
+static var _viral := 0              # 1.8: channel "viral_n" last seen (a rise: a video going viral)
+static var _ready := 0              # 1.8: brand deals ready to claim last seen
 static var away_done: Array = []    # words for the away card ("Camera installed")
 static var _away_ref = null         # the Game.away_parts they belong to (a newer time away drops them)
 
@@ -28,6 +30,8 @@ static func start() -> void:
 	_seed()
 	_catch_up()
 	_uploaded = int(Game.channel.get("uploaded", 0))
+	_viral = int(Game.channel.get("viral_n", 0))
+	_ready = Game.deals_ready().size()
 	_snap()
 	if _started:
 		return
@@ -39,6 +43,8 @@ static func start() -> void:
 	Game.game_reset.connect(func():
 		_seed()
 		_uploaded = int(Game.channel.get("uploaded", 0))
+		_viral = int(Game.channel.get("viral_n", 0))
+		_ready = Game.deals_ready().size()
 		away_done = []
 		_snap())
 
@@ -120,6 +126,15 @@ static func _on_video() -> void:
 	if up > _uploaded:
 		Kit.toast(uploaded_text(up - _uploaded))
 	_uploaded = up
+	# 1.8: a quiet toast, never a pop-up: a video going viral, a deal to claim.
+	var vn := int(Game.channel.get("viral_n", 0))
+	if vn > _viral:
+		Kit.toast("Going viral: a video is taking off")
+	_viral = vn
+	var rd := Game.deals_ready().size()
+	if rd > _ready:
+		Kit.toast("Brand deal ready to claim in Mail")
+	_ready = rd
 	_snap()
 
 
@@ -142,6 +157,10 @@ static func is_new(id: String) -> bool:
 		return false
 	if not (Game.ui.get("pc_opened", []) as Array).has(id):
 		return true
+	if id == "mail" and not Game.deals_ready().is_empty():
+		return true   # 1.8: money waits to be claimed
+	if id == "studio" and Game.channel_goals_ready() > 0:
+		return true   # 1.8: a channel goal's golden sun waits
 	return id == "tube" and int(Game.channel.get("uploaded", 0)) > int(Game.ui.get("pc_up_seen", 0))
 
 

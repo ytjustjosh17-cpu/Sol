@@ -367,6 +367,7 @@ func _device(d: Dictionary) -> void:
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("camera"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("editor"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("tube"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("studio"),   # 1.8: VidTube Studio's Overview
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("mail")]:
 		var pg: Control = mk.call()
 		await _push(pg)
@@ -689,7 +690,7 @@ func _video_state() -> void:
 	## The video apps with something in every list: a live video, one ready to
 	## upload, an edit running, a recording, a sponsor offer and a deal taken
 	## (all through the game's own calls).
-	g._pc_grant(["camera", "editor", "tube", "mail"])
+	g._pc_grant(["camera", "editor", "tube", "studio", "mail"])
 	g.pc["parts"]["storage"] = 2
 	g.channel["name"] = "A long channel name here"
 	g.channel["subs"] = 250000.0

@@ -198,7 +198,7 @@ func _run() -> void:
 	root.add_child(main)
 	await _settle(0.6)
 	g.cash = 1.0e9
-	g._pc_grant(["camera", "editor", "tube", "mail"])
+	g._pc_grant(["camera", "editor", "tube", "studio", "mail"])
 	while kit.close_top():
 		await _settle(0.2)
 	print("NOTE  %s" % ("computer" if desk else "phone"))
@@ -207,7 +207,7 @@ func _run() -> void:
 	page.set_meta("desk_full", true)
 	await _push(page)
 	shell = page.shell
-	for id in ["camera", "editor", "tube", "mail"]:
+	for id in ["camera", "editor", "tube", "studio", "mail"]:
 		_ok(shell.icon(id) != null, "the desktop shows %s" % id)
 	await _camera()
 	await _editor()
@@ -215,6 +215,7 @@ func _run() -> void:
 	await _camera_quick()
 	await _tube()
 	await _mail()
+	await _studio()
 	await _double_taps()
 	await _stats()
 	print("Failures: ", fails)
@@ -492,18 +493,24 @@ func _tube() -> void:
 	await _fit("VidTube", tb)
 	await _click(_named(tb, "Title2"))
 	_ok(tb.title_i == 2, "a tap picks the third title")
+	var st: int = tb.thumbs[1].style   # 1.8: shown in the video's own order
 	await _click(tb.thumbs[1])
-	_ok(tb.thumb_i == 1 and tb.thumbs[1].chosen, "a tap picks Big text")
+	_ok(tb.thumb_i == st and tb.thumbs[1].chosen and g.thumb_order(vid)[1] == st, "a tap picks the second thumbnail shown (%s)" % String(Data.VID_THUMBS[st]))
 	tb.refresh_app()
-	var pre: Dictionary = g.upload_preview(vid, 2, 1)
+	var pre: Dictionary = g.upload_preview(vid, 2, st)
 	var shown_v: String = tb._pre["views"].get_node("Value").text
 	var shown_r: String = tb._pre["rpm"].get_node("Value").text
 	var shown_p: String = tb._pre["pay"].get_node("Value").text
 	var VK = load("res://scripts/pc/apps/vid_kit.gd")
 	_ok(shown_v == VK.count(float(pre["views"])) and shown_r == g.money_short(float(pre["rpm"])) and shown_p == g.money_short(float(pre["pay"])), "the preview shows upload_preview exactly (%s views, %s a 1,000, %s)" % [shown_v, shown_r, shown_p])
+	var shown_vc: String = tb._pre["viral"].get_node("Value").text
+	_ok(shown_vc == tb.pct(g.viral_chance(vid, 2, st)) and (tb._pre["parts"] as Node).get_child_count() == g.viral_parts(vid, 2, st).size(), "the viral chance shown is viral_chance, with its %d parts (%s)" % [g.viral_parts(vid, 2, st).size(), shown_vc])
+	var boost_n0 := int(g.channel.get("boost_n", 0))
+	_ok(float(pre["boost"]) == g.starter_boost() and (tb._pre["notes"] as Label).text.contains("New channel boost") == (float(pre["boost"]) > 1.0), "the starter boost is shown when it applies (x%s)" % str(pre["boost"]))
 	await _click(tb.upload_b)
 	var v: Dictionary = g.video_by_id(vid)
-	_ok(String(v.get("state", "")) == "uploading" and int(v["title_i"]) == 2 and int(v["thumb_i"]) == 1, "Upload sends it with the title and thumbnail picked")
+	_ok(String(v.get("state", "")) == "uploading" and int(v["title_i"]) == 2 and int(v["thumb_i"]) == st, "Upload sends it with the title and thumbnail picked")
+	_ok(absf(float(v["vc"]) - float(pre["viral"])) < 1e-9 and float(v["sb"]) == float(pre["boost"]) and int(g.channel["boost_n"]) == boost_n0 + (1 if float(pre["boost"]) > 1.0 else 0), "the upload rolls against the chance shown (%s) and takes the boost shown" % shown_vc)
 	# What the upload fixed is what was shown (a viral hit's extra is never shown before).
 	var vx := float(v["vx"])
 	var rpm_shown_basis := float(v["rpm"]) * vx / (1.0 + (vx - 1.0) * Data.VID_VIRAL_PAY)
@@ -521,7 +528,7 @@ func _tube() -> void:
 	var r: Dictionary = tb._vid_rows.get(vid, {})
 	_ok(String(v["state"]) == "live" and not r.is_empty(), "the live video is listed")
 	if not r.is_empty():
-		_ok((r["views"] as Label).text == "%s views" % VK.count(float(v["views"])), "its views are the game's (%s)" % (r["views"] as Label).text)
+		_ok((r["views"] as Label).text == "%s views" % VK.count(g.video_views(v)), "its views are the game's (%s)" % (r["views"] as Label).text)
 		tb.refresh_app()
 		_ok((r["spark"].pts as Array) == g.video_curve(vid), "its curve is video_curve")
 	tb.name_f.text = "Sam makes films"
@@ -534,6 +541,13 @@ func _tube() -> void:
 
 # ---- Mail ------------------------------------------------------------------------------
 
+func _find_btn(n: Node, text: String) -> Button:
+	for b in n.find_children("*", "Button", true, false):
+		if (b as Button).text == text and (b as Button).is_visible_in_tree():
+			return b
+	return null
+
+
 func _mail() -> void:
 	g.channel["sponsors"] = []
 	g._new_sponsor()
@@ -545,9 +559,10 @@ func _mail() -> void:
 	var sps: Array = g.sponsors()
 	_ok(sps.size() == 2 and ml._rows.size() == 2, "both offers are listed")
 	var a: Dictionary = sps[0]
-	var off = _named(ml, "Offer_%d" % int(a["id"]))
+	var off = _named(ml, "Deal_%d" % int(a["id"]))
 	var texts: Array = off.find_children("*", "Label", true, false).map(func(l): return l.text) if off != null else []
-	_ok(texts.has("Make a %s video, get up to %s (a good Long one)." % [g.topic_name(String(a["topic"])), g.money_short(float(a["pay"]))]), "an offer shows its topic and pay %s" % str(texts))
+	_ok(texts.has(ml.offer_text(a)) and ml.offer_text(a).contains(g.money_short(float(a["pay"]))) and ml.offer_text(a).contains(g.topic_name(String(a["topic"]))), "an offer shows its topic and pay %s" % str(texts))
+	_ok(not String(a["from"]).is_empty() and Data.VID_BRANDS[String(a["topic"])].has(String(a["from"])), "it comes from a made-up company for its topic (%s)" % String(a["from"]))
 	_ok(String(ml._rows[int(a["id"])]["left"].text).contains(load("res://scripts/ui.gd").dur(g.sponsor_left_s(int(a["id"])))), "and the time left to answer")
 	await _fit("Mail", ml)
 	var ida := int(a["id"])
@@ -555,12 +570,173 @@ func _mail() -> void:
 	await _click(ml._rows[ida]["accept"])
 	ml.refresh_app()
 	await _settle(0.1)
-	_ok(bool(g._sponsor(ida).get("accepted", false)) and String(ml._rows[ida]["left"].text).begins_with("Deal on"), "Accept takes the deal (%s)" % ml._rows[ida]["left"].text)
+	_ok(String(g._sponsor(ida).get("state", "")) == "deal" and String(ml._rows[ida]["left"].text).begins_with("Deal on"), "Accept takes the deal (%s)" % ml._rows[ida]["left"].text)
+	await _settle(0.5)   # (one tap a moment: BusinessPage.once)
 	await _click(ml._rows[idb]["decline"])
 	_ok(g._sponsor(idb).is_empty(), "Decline sends the offer away")
+	# A matching video: uploaded, live, the email says Ready to claim; Claim pays it once.
+	var sa: Dictionary = g._sponsor(ida)
+	sa["pay"] = 5000.0   # (this test game has no company income to price an offer from)
+	g.pc["parts"]["storage"] = 5
+	g.videos = g.videos.filter(func(v): return String(v["state"]) in ["live", "done"])
+	g.recordings = []
+	g.record_video(String(sa["topic"]), 3, 90)
+	var rid: int = int(g.recordings[-1]["id"])
+	g.edit_video(rid)
+	g._tick_videos(g.edit_left_s(rid) + 1.0)
+	var pre: Dictionary = g.upload_preview(rid, 0, 0)
+	g.upload_video(rid, 0, 0)
+	_ok(String(g._sponsor(ida)["state"]) == "up" and float(pre["sponsor"]) > 0.0, "a video that meets the deal carries it (%s; deal %s, video %s)" % [g.money_short(float(pre.get("sponsor", 0.0))), str(g._sponsor(ida)), str(g.video_by_id(rid).get("state", "none"))])
+	var dot0: bool = load("res://scripts/pc/pc_news.gd").is_new("mail")
+	g._tick_videos(g.upload_left_s(rid) + 1.0)
+	ml.refresh_app()
+	await _settle(0.1)
+	var cl: Button = ml._rows[ida].get("claim")
+	_ok(String(g._sponsor(ida)["state"]) == "ready" and cl != null and cl.text.contains(g.money_short(float(pre["sponsor"]))) and String(ml._rows[ida]["left"].text).begins_with("Ready to claim"), "once live, the email says Ready to claim (%s)" % (cl.text if cl != null else "no button"))
+	_ok(load("res://scripts/pc/pc_news.gd").is_new("mail") and not dot0, "and Mail gets its dot")
+	var e0: float = float(g.counters.get("sponsor_earned", 0.0))
+	await _settle(0.5)
+	if cl != null:
+		await _click(cl)
+	var got: float = float(g.counters.get("sponsor_earned", 0.0)) - e0
+	_ok(absf(got - float(pre["sponsor"])) < 0.01 and String(g._sponsor(ida)["state"]) == "done" and not load("res://scripts/pc/pc_news.gd").is_new("mail"), "Claim pays exactly that (%s), and the dot goes" % g.money_short(got))
+	# Delete: a finished email goes at once; money to claim asks first.
+	ml.refresh_app()
+	await _settle(0.5)
+	await _click(ml._rows[ida]["delete"])
+	_ok(g._sponsor(ida).is_empty(), "Delete takes a claimed email away")
+	g._new_sponsor()
+	var idc: int = int(g.sponsors()[-1]["id"])
+	g._sponsor(idc)["state"] = "ready"
+	g._sponsor(idc)["got"] = 500.0
+	ml.refresh_app()
+	await _settle(0.1)
+	await _click(ml._rows[idc]["delete"])
+	await _settle(0.4)
+	_ok(kit.has_open() and not g._sponsor(idc).is_empty(), "deleting money to claim asks first")
+	var keep: Button = _find_btn(kit._stack.back()["root"], "Keep it") if kit.has_open() else null
+	if keep != null:
+		await _click(keep)
+		await _settle(0.4)
+	_ok(not g._sponsor(idc).is_empty(), "Keep it keeps it")
+	g.claim_deal(idc)
 	var titles: Array = ml.notes().map(func(n): return String(n[0]))
 	_ok(titles.has("Your first video is up") and titles.has("Video pay is on"), "notes come from the channel %s" % str(titles))
+	ml.refresh_app()
+	await _settle(0.1)
+	var nd = _named(ml, "Note_first")
+	var nb: Control = nd.get_node_or_null("Delete") if nd != null else null
+	if nb != null:
+		await _click(nb)
+	_ok(g.note_deleted("first") and not ml.notes().map(func(n): return String(n[2])).has("first"), "a note can be deleted")
+	await _click(ml.clear_b)
+	_ok(ml.notes().is_empty() and g.sponsors().filter(func(sp): return String(sp["state"]) in ["done", "gone"]).is_empty(), "Clear old takes claimed deals and notes away")
 	await _close(ml)
+
+
+# ---- Studio (1.8) -------------------------------------------------------------------
+
+func _studio() -> void:
+	g.channel["subs"] = 5000.0
+	var su = await _open("studio")
+	_ok(su != null and su.get_script().resource_path.ends_with("pc_studio.gd"), "%s Studio opens" % Data.TUBE_NAME)
+	if su == null:
+		return
+	var VK = load("res://scripts/pc/apps/vid_kit.gd")
+	su.show_tab(0)
+	await _settle(0.1)
+	_ok(su._nums["Subs"].text == VK.count(5000.0) and su._nums["ViewsToday"].text == VK.count(g.views_today()) and su._nums["PayWeek"].text == g.money_short(g.pay_days(7)), "Overview's numbers are the game's (%s subscribers, %s views today)" % [su._nums["Subs"].text, su._nums["ViewsToday"].text])
+	var days: Array = g.channel_days(Data.VID_DAYS_KEEP)
+	var cb_n: int = su.chart.bars.size() if su.chart != null else -1
+	var cb_last: float = float(su.chart.bars[-1]) if cb_n > 0 else -1.0
+	_ok(cb_n == days.size() and absf(cb_last - float(days[-1]["views"])) <= maxf(1.0, cb_last * 0.01), "the 30-day chart's bars are channel_days (%d bars, today %.0f of %.0f)" % [cb_n, cb_last, float(days[-1]["views"])])
+	await _fit("Studio Overview", su)
+	# Videos: open one and read a bar.
+	su.show_tab(1)
+	await _settle(0.1)
+	var vids: Array = g.videos.filter(func(v): return String(v["state"]) in ["live", "done"])
+	_ok(not vids.is_empty(), "a video is out")
+	if not vids.is_empty():
+		var vid := int(vids[-1]["id"])
+		var row = _named(su, "Video_%d" % vid)
+		var ob: Control = row.find_child("Open", true, false) if row != null else null
+		if ob != null:
+			await _click(ob)
+		await _settle(0.1)
+		var c: Dictionary = g.video_chart(vid)
+		_ok(su.open_vid == vid and su.chart != null and su.chart.bars.size() == (c["bars"] as Array).size(), "a tap opens its chart")
+		if su.chart != null and not c.is_empty():
+			# Whole bars before now are in; the bar now is part way; all the bars are the curve over the chart's span.
+			var past := 0.0
+			for i in int(c["now"]):
+				past += float(c["bars"][i]["views"])
+			var cur: float = float(c["bars"][int(c["now"])]["views"]) if int(c["now"]) < (c["bars"] as Array).size() else 0.0
+			var all := 0.0
+			for b in c["bars"]:
+				all += float(b["views"])
+			var vv: Dictionary = g.video_by_id(vid)
+			var span_s: float = float((c["bars"] as Array).size()) * (3600.0 if String(c["unit"]) == "hour" else 86400.0)
+			var want_all: float = float(vv["pot"]) * g.view_share(span_s) + (float(vv["pr_v"]) if int(vv.get("pr_k", 0)) > 0 else 0.0)
+			_ok(past <= float(c["total"]) + 1.0 and float(c["total"]) <= past + cur + 1.0 and absf(all - want_all) <= want_all * 0.01 + 1.0, "the bars add up to the views in (%.0f to %.0f around %.0f) and the curve over the chart (%.0f of %.0f)" % [past, past + cur, float(c["total"]), all, want_all])
+			var rr: Array = su.chart.readout(0)
+			_ok(String(rr[0][0]) == "%s views" % VK.count(float(c["bars"][0]["views"])), "a bar reads its own number (%s)" % String(rr[0][0]))
+			await _into_view(su.chart)
+			var cr: Rect2 = su.chart.get_global_rect()
+			var pr: Rect2 = su.chart._plot()
+			var px := cr.position.x + pr.position.x + pr.size.x / float(su.chart.bars.size()) * 0.5
+			_mouse(Vector2(px, cr.position.y + pr.get_center().y), true)
+			await process_frame
+			_mouse(Vector2(px, cr.position.y + pr.get_center().y), false)
+			await _settle(0.1)
+			_ok(su.chart.pick == 0, "a tap on the first bar reads it")
+		await _fit("Studio Videos", su, false)
+	# Promote: the card is promo_preview; the button promotes once.
+	var live: Array = g.videos.filter(func(v): return String(v["state"]) == "live")
+	su.show_tab(2)
+	await _settle(0.1)
+	_ok(not live.is_empty() and su.pr_vid >= 0, "a live video is picked to promote")
+	if su.pr_vid >= 0 and su.promo_b != null:
+		var pre: Dictionary = g.promo_preview(su.pr_vid, su.pr_size)
+		var tx: Dictionary = su.promo_texts(pre)
+		_ok(su._nums["PViews"].text == tx["views"] and su._nums["Price"].text == g.money_short(float(pre["price"])), "the card shows promo_preview (%s, %s)" % [su._nums["PViews"].text, su._nums["Price"].text])
+		var pv: int = su.pr_vid
+		var s0: float = float(g.counters.get("promo_spent", 0.0))
+		await _click(su.promo_b)
+		var v: Dictionary = g.video_by_id(pv)
+		_ok(g._promo_on(v) and absf(float(g.counters.get("promo_spent", 0.0)) - s0 - float(pre["price"])) < 0.01 and float(v["pr_v"]) >= float(pre["lo"]) - 1e-6 and float(v["pr_v"]) <= float(pre["hi"]) + 1e-6, "Promote pays the price shown and lands inside the range shown (%s views)" % VK.count(float(v["pr_v"])))
+		await _fit("Studio Promote", su, false)
+	# Team: hire, the card is the game's, let go.
+	su.show_tab(3)
+	await _settle(0.1)
+	var tx0: Dictionary = su.editor_texts(0)
+	_ok(su._nums["Wage_0"].text == tx0["wage"] and su._nums["Lv_0"].text == tx0["level"], "an editor's card is the game's (%s, level %s)" % [tx0["wage"], tx0["level"]])
+	var hb: Button = su._hire_btns.get(0)
+	await _settle(0.5)
+	if hb != null:
+		await _click(hb)
+	_ok(g.editor_tier() == 0, "Hire takes the editor on")
+	await _fit("Studio Team", su, false)
+	var fb = _named(su, "Fire")
+	await _settle(0.5)
+	if fb != null:
+		await _click(fb)
+	_ok(g.editor_tier() == -1, "Let go lets them go")
+	# Goals: a done goal claims once and floats a golden sun.
+	su.show_tab(0)
+	g.channel["uploaded"] = maxi(10, int(g.channel["uploaded"]))
+	su.refresh_app()
+	await _settle(0.1)
+	var suns := [0]
+	var count_sun := func(): suns[0] += 1
+	g.golden_sun.connect(count_sun)
+	var gb: Button = su._goal_btns.get("videos10")
+	_ok(gb != null, "a done goal shows Claim")
+	await _settle(0.5)
+	if gb != null:
+		await _click(gb)
+	_ok(suns[0] == 1 and "videos10" in (g.channel["goals"] as Array) and not g.claim_channel_goal("videos10"), "Claim floats one golden sun, once")
+	g.golden_sun.disconnect(count_sun)
+	await _close(su)
 
 
 # ---- a fast double tap acts once -------------------------------------------------------
@@ -680,6 +856,58 @@ func _double_taps() -> void:
 			if real < ONCE_MS:
 				break
 		_ok(ok, "Accept: a double tap %d ms apart takes one offer (gap %d ms)" % [gap, real])
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.channel["sponsors"] = []
+			g._new_sponsor()
+			var sp: Dictionary = g.sponsors()[0]
+			sp["state"] = "ready"
+			sp["got"] = 1000.0
+			var e0: float = float(g.counters.get("sponsor_earned", 0.0))
+			var ml = await _open("mail")
+			if ml == null or not ml._rows.has(int(sp["id"])):
+				break
+			real = await _double_tap(ml._rows[int(sp["id"])]["claim"], gap)
+			ok = absf(float(g.counters.get("sponsor_earned", 0.0)) - e0 - 1000.0) < 0.01
+			await _close(ml)
+			if real < ONCE_MS:
+				break
+		_ok(ok, "Claim: a double tap %d ms apart pays once (gap %d ms)" % [gap, real])
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.channel["pr_n"] = 0
+			g.recordings = []
+			for t in ["cars", "tech"]:
+				g.record_video(t, 1, 70)
+				var rid: int = int(g.recordings[-1]["id"])
+				g.edit_video(rid)
+				g._tick_videos(g.edit_left_s(rid) + 1.0)
+				g.upload_video(rid, 0, 0)
+				g._tick_videos(g.upload_left_s(rid) + 1.0)
+			var live: Array = g.videos.filter(func(v): return String(v["state"]) == "live")
+			for v in live:
+				v["pr_k"] = 0.0
+			if live.size() < 2:
+				break
+			var su = await _open("studio")
+			if su == null:
+				break
+			su.show_tab(2)
+			await _settle(0.1)
+			if su.promo_b == null:
+				break
+			var s0: float = float(g.counters.get("promo_spent", 0.0))
+			var price: float = g.promo_price(su.pr_size)
+			real = await _double_tap(su.promo_b, gap)
+			ok = absf(float(g.counters.get("promo_spent", 0.0)) - s0 - price) < 0.01 and g.videos.filter(func(v): return g._promo_on(v)).size() == 1
+			await _close(su)
+			if real < ONCE_MS:
+				break
+		_ok(ok, "Promote: a double tap %d ms apart promotes once (gap %d ms)" % [gap, real])
 
 
 func _stats() -> void:
