@@ -313,7 +313,10 @@ func _spend() -> void:
 		for pk in ["cpu", "cool"]:
 			var mc: float = g.part_price(pk)
 			var hot: bool = g.part_block_reason("gpu").begins_with("Too hot")
-			if g.rigs_total() > 0 and mc > 0.0 and mc < g.cash * 0.1 and (pk == "cpu" or g.mining_capped() or hot):
+			# Too hot for the next card: cooling is what lets mining grow, so
+			# a player keen to mine pays up to a quarter of cash for it.
+			var share := 0.25 if (pk == "cool" and hot and trader not in ["news", "dip", "hold", "nomine"]) else 0.1
+			if g.rigs_total() > 0 and mc > 0.0 and mc < g.cash * share and (pk == "cpu" or g.mining_capped() or hot):
 				if g.buy_part(pk):
 					bought = true
 		# Power supply when it pays back within 3 days and costs under a tenth of cash.

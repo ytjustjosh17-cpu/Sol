@@ -5147,9 +5147,10 @@ func _ensure_daily() -> void:
 	# Only things you can do today are offered (1.3.x: twelve kinds).
 	var pool := [
 		{"id": "taps", "text": "Tap %d times", "goal": 200},
-		{"id": "invest", "text": "Invest %d times", "goal": 3},
 		{"id": "boost", "text": "Use the tap boost", "goal": 1},
 	]
+	if _can_invest():
+		pool.append({"id": "invest", "text": "Invest %d times", "goal": 3})
 	if _units_left() >= 5:
 		pool.append({"id": "units", "text": "Buy %d units", "goal": 5})
 	if _can_still_expand():
@@ -5180,6 +5181,18 @@ func _ensure_daily() -> void:
 			txt = txt % int(t["goal"])
 		tasks.append({"id": t["id"], "text": txt, "goal": t["goal"], "progress": 0, "done": false, "money": t.get("money", false)})
 	daily = {"day": _today(), "tasks": tasks}
+
+
+func _can_invest() -> bool:
+	## 1.7: "Invest" goals only once there is a way to: Stocks or Coin Wallet
+	## installed, or a property within reach (cash plus half a day of income).
+	if trade_block_reason("share") == "" or trade_block_reason("coin") == "":
+		return true
+	var reach := cash + income_per_hour * 12.0
+	for i in range(property_count()):
+		if not prop_owned(i) and prop_price(i) <= reach:
+			return true
+	return false
 
 
 func _daily_before_firm() -> bool:
@@ -5287,16 +5300,19 @@ func _ensure_weekly() -> void:
 	var earn_goal := _earn_goal(Data.EARN_GOAL_WEEKLY_H, Data.EARN_GOAL_WEEKLY_MIN)
 	var pool := [
 		{"id": "taps", "text": "Tap %s times" % group(800), "goal": 800.0},
-		{"id": "invest", "text": "Invest 10 times", "goal": 10.0},
 		{"id": "earn", "text": "Earn %s" % money_short(earn_goal), "goal": earn_goal, "money": true},
 	]
+	if _can_invest():
+		pool.append({"id": "invest", "text": "Invest 10 times", "goal": 10.0})
+	if pool.size() < 3:
+		pool.append({"id": "boost", "text": "Use the tap boost 3 times", "goal": 3.0})   # 1.7: in place of investing before the PC
 	if _units_left() >= 30:
 		pool.append({"id": "units", "text": "Buy 30 units", "goal": 30.0})
 	if _can_still_expand():
 		pool.append({"id": "expand", "text": "Finish 3 expansions", "goal": 3.0})
 	pool.shuffle()
 	var tasks: Array = []
-	for i in 3:
+	for i in mini(3, pool.size()):
 		var t: Dictionary = pool[i]
 		tasks.append({"id": t["id"], "text": t["text"], "goal": t["goal"], "progress": 0.0, "done": false, "money": t.get("money", false)})
 	weekly = {"week": _week(), "tasks": tasks}
@@ -5345,6 +5361,8 @@ func _ensure_monthly() -> void:
 			continue
 		if need == "expand" and _stages_left() < int(pk[2]):
 			continue
+		if String(pk[0]) == "invest" and not _can_invest():
+			continue   # 1.7: never ask to invest before there is a way to
 		if String(pk[0]) == "days":
 			first.append(pk)
 		else:
