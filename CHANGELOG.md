@@ -1,5 +1,21 @@
 # Changelog
 
+## Sol 1.7: your own PC
+
+- Buy a PC from Earn (a My PC button sits beside Goals and Spend). It runs Helios OS, Sol's own old-style desktop, and starts with an App Installer, My Computer and a Bin.
+- Shares and crypto now live on the PC as the Stocks and Coin Wallet apps. The Invest tab keeps Property and a card that opens each app.
+- Crypto Miner replaces the old miners: a mining room with graphics cards, a live block counter and Auto-sell. Upgrade graphics cards, the processor, cooling and the power supply in My Computer. Power is taken off what you mine, and a hot PC mines slower.
+- Old saves: the old miners and their upgrades are refunded in cash (told once in the away card), and the PC comes with Stocks, Coin Wallet and Crypto Miner installed.
+- Videos: record with six mini-games (Steady shot, Focus pull, Perfect take, Lighting, Sound check, Cut on the beat), each with a How to play line and a Calm switch. Edit in the Video Editor (your skill grows with each video), then upload to VidTube with a title and a thumbnail.
+- Views come in over a few days; pay starts at 1,000 subscribers. Sponsors write in Mail, merch opens at 100K subscribers, and Silver, Gold and Diamond awards are medals. Quick record opens after 20 videos.
+- Internet speed (Speed Test) makes installs and uploads faster, with an upload animation.
+- Crypto: market moods (Calm, Bull run, Crash, Frenzy), Bitcoin leads the other coins, meme coins jump, candle charts with a Month range, all-time highs, price alerts, news size tags and a Bitcoin halving every 14 days.
+- Rebirth resets the PC; your channel keeps a fifth of its subscribers and half your editing skill. The rebirth sheet says what a channel loses.
+- Stats and Earn count video pay in your income. Smart spend can buy graphics cards when Auto-sell is on.
+- PC build: Helios OS in windows you can drag, minimise and keep side by side, with a taskbar and Start menu.
+- Releases publish without an extra Approve step (they still pass every check).
+- Fixes from four play-testers: blocked buttons say why, small phones always have a way to the PC, Space never leaks out of a mini-game, and clock or quit tricks gain nothing.
+
 ## Sol 1.6: the full review
 
 Released as v1.6.0.

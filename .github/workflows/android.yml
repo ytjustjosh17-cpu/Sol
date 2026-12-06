@@ -467,7 +467,7 @@ jobs:
           echo "n=$N" >> "$GITHUB_OUTPUT"
           test "$(sha256sum out/Sol.apk | cut -d' ' -f1)" = "$SUM" || { echo "::error::Checksum mismatch (Sol.apk)"; exit 1; }
           test "$(sha256sum out/Sol.exe | cut -d' ' -f1)" = "$EXE" || { echo "::error::Checksum mismatch (Sol.exe)"; exit 1; }
-          cat .github/release-notes/1.6.md .github/release-notes/1.5.md .github/release-notes/1.4.md .github/release-notes/1.3.md .github/release-notes/1.2.md .github/release-notes/1.1.md .github/release-notes/1.0.md > notes.md
+          cat .github/release-notes/1.7.md .github/release-notes/1.6.md .github/release-notes/1.5.md .github/release-notes/1.4.md .github/release-notes/1.3.md .github/release-notes/1.2.md .github/release-notes/1.1.md .github/release-notes/1.0.md > notes.md
           {
             echo "---"
             echo
