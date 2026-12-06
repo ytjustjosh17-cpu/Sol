@@ -23,7 +23,7 @@
 - The six recording mini-games are fairer and quicker: each round is about 18 s of play, tuned so a careful player lands a good take (about 85) and a perfect one is still possible. Calm stays the easier switch.
 - Every tap or hold answers at once: a word where it landed (Perfect, Great, Good · late), a ring on great hits, a tick, and a streak that builds. Each game has a twist part way (a jog, a mug to focus on, close-up takes, a fading bulb, applause, faster music) and a result line ("4 of 5 takes perfect · Best streak 4").
 - Each game has its own scene: a viewfinder with thirds and a camera read-out, a lens with real depth of field, a slate with scene and take chalked on, a studio with lamps on stands, a mixing desk with a VU meter and faders, and an editor's timeline with a monitor that cuts on every hit.
-- Controls: taps are timed from the press. On a computer, Space or a click, the arrow keys (Steady shot, Focus pull, Lighting) and the mouse wheel (Focus pull), with the keys shown on screen; no click or wheel falls through to what is behind.
+- Controls: taps are timed from the press. On a computer, Space or a click, the arrow keys (Steady shot, Focus pull, Lighting) and the mouse wheel (Focus pull), with the keys shown on screen (in Lighting, left and right pick a lamp, up and down move it); no click or wheel falls through to what is behind.
 - After a strong take (80 or more), Keep this style opens the next take with the game you did best in.
 
 ## Sol 1.7: your own PC

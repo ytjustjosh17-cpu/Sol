@@ -147,6 +147,11 @@ func _parts(r: Rect2) -> Array:
 	var desk_h := clampf(r.size.y * 0.22, 56.0, 110.0)
 	var desk := Rect2(r.position.x, r.end.y - desk_h, r.size.x, desk_h)
 	var room_h := desk.position.y - r.position.y
+	if room_h < 240.0 and r.size.x < 480.0:
+		# Short and narrow (the smallest phone): no dial, the bar across.
+		var w0 := minf(r.size.x - 40.0, 560.0)
+		var bar0 := Rect2(r.get_center().x - w0 * 0.5, r.position.y + (room_h - mh) * 0.5, w0, mh)
+		return [Rect2(r.position, Vector2.ZERO), bar0, desk]
 	if room_h < 240.0:
 		var dh := room_h - 24.0
 		var dw := minf(dh * 1.7, r.size.x * 0.36)
@@ -258,7 +263,7 @@ func _desk(cv: Control, d: Rect2) -> void:
 		cv.draw_circle(Vector2(cx, ky), kr, UI.RAISED)
 		var ka := -PI * 0.5 + (i * 0.9 - 1.6)
 		cv.draw_line(Vector2(cx, ky), Vector2(cx, ky) + Vector2.from_angle(ka) * kr, UI.SUB, 1.5)
-		var lab := float(Kit.fs_caption()) + 6.0   # room for the MIC and CROWD words under the faders
+		var lab := float(Kit.fs_caption()) + 6.0 if d.size.y >= 80.0 else 0.0   # room for the MIC and CROWD words under the faders
 		var slot := Rect2(cx - 1.5, ky + kr + 8.0, 3.0, maxf(10.0, d.end.y - ky - kr - 12.0 - lab))
 		cv.draw_rect(slot, UI.BG)
 		var v := 0.35 + 0.1 * sin(i * 1.7)
@@ -269,7 +274,7 @@ func _desk(cv: Control, d: Rect2) -> void:
 		var fy := slot.end.y - v * slot.size.y
 		var cap := Rect2(cx - minf(9.0, cw * 0.3), fy - 4.0, minf(18.0, cw * 0.6), 8.0)
 		rrect(cv, cap, 2.0, UI.TEXT if i == mic else UI.SUB)
-		if i == mic or i == crowd:
+		if d.size.y >= 80.0 and (i == mic or (i == crowd and cw >= 56.0)):   # the words only where they fit
 			var fs := Kit.fs_caption()
 			var word := "MIC" if i == mic else "CROWD"
 			cv.draw_string(UI.SEMI, Vector2(cx - cw * 0.5, d.end.y - 5.0), word, HORIZONTAL_ALIGNMENT_CENTER, cw, fs, UI.SUB if i == mic else Color(UI.SUB, 0.5 + 0.5 * clap))

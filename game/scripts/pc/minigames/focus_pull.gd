@@ -105,8 +105,10 @@ func _wheel(steps: float) -> void:
 
 
 func _split(area: Rect2) -> Array:
-	var h := RING_H + 16.0
-	return [Rect2(area.position, Vector2(area.size.x, area.size.y - h)), Rect2(area.position.x, area.end.y - RING_H, area.size.x, RING_H)]
+	## The ring under the shot (a little lower on a short game; still 48+).
+	var rh := RING_H if area.size.y >= 260.0 else 52.0
+	var h := rh + (16.0 if area.size.y >= 260.0 else 8.0)
+	return [Rect2(area.position, Vector2(area.size.x, area.size.y - h)), Rect2(area.position.x, area.end.y - rh, area.size.x, rh)]
 
 
 func tap_targets() -> Array:

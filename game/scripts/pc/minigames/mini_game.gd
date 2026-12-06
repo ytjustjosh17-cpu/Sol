@@ -298,11 +298,6 @@ static func word_for(s: int) -> String:
 	return "Rough take"
 
 
-static func result_line(s: int) -> String:
-	## "Great take: 88", the line the Camera shows after a round.
-	return "%s: %d" % [word_for(s), s]
-
-
 func result_note() -> String:
 	## The card's small line under the score: the best streak, and calm.
 	var bits: Array = []
@@ -698,6 +693,8 @@ func _sync_overlay() -> void:
 	if state == COUNT:
 		_count_lbl.text = str(clampi(ceili(COUNT_S - t), 1, 3))
 	_hint_lbl.add_theme_color_override("font_color", UI.TEXT if state == COUNT else UI.SUB)
+	# A short game's twist banner sits over the instruction line, so the line steps aside.
+	_hint_row.modulate.a = 0.0 if banner_on() and stage_rect.size.y < 300.0 and state == PLAY else 1.0
 	_hint_icon.set_style(UI.TEXT if state == COUNT else UI.SUB)
 	var show_card := state == RESULT or state == DONE
 	if show_card and not _card.visible:
@@ -798,7 +795,7 @@ func _draw_over() -> void:
 	if streak >= 2:
 		var st := "Streak %d" % streak
 		var sw := UI.SEMI.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
-		var below := Kit.fs_body() + 30.0 if banner_on() else 0.0   # under a twist's banner
+		var below := Kit.fs_body() + 30.0 if banner_on() and stage_rect.size.y >= 300.0 else 0.0   # under a twist's banner
 		if chip_left:
 			below = maxf(below, (fs2 + 18.0) if key_hint != "" and Kit.desktop else 0.0)   # under the keys
 		var cx := stage_rect.position.x + 8.0 if chip_left else stage_rect.end.x - sw - 28.0
@@ -814,9 +811,14 @@ func _draw_over() -> void:
 		bw = minf(bw, stage_rect.size.x - 16.0)
 		var slide := 0.0 if reduced else -10.0 * (1.0 - ease(clampf(age / 0.15, 0.0, 1.0), 0.3))
 		var band := Rect2(stage_rect.get_center().x - bw * 0.5, stage_rect.position.y + 8.0 + slide, bw, fs + 22.0)
+		if stage_rect.size.y < 300.0:
+			# A short game (a phone held sideways): over the instruction line,
+			# never over the play.
+			bw = minf(bw, size.x - 24.0)
+			band = Rect2(size.x * 0.5 - bw * 0.5, _hint_row.position.y + _hint_row.size.y * 0.5 - (fs + 14.0) * 0.5 + slide, bw, fs + 14.0)
 		rrect(_over, band, 8.0, Color(UI.PANEL, 0.94 * a))
 		rrect_line(_over, band, 8.0, Color(UI.WARN, a), 2.0)
-		_over.draw_string(UI.SEMI, Vector2(band.position.x, band.position.y + 11.0 + UI.SEMI.get_ascent(fs)), _banner, HORIZONTAL_ALIGNMENT_CENTER, bw, fs, Color(UI.TEXT, a))
+		_over.draw_string(UI.SEMI, Vector2(band.position.x, band.get_center().y - UI.SEMI.get_height(fs) * 0.5 + UI.SEMI.get_ascent(fs)), _banner, HORIZONTAL_ALIGNMENT_CENTER, bw, fs, Color(UI.TEXT, a))
 
 
 const ARROW_CAPS := {"<": Vector2.LEFT, ">": Vector2.RIGHT, "^": Vector2.UP, "v": Vector2.DOWN}

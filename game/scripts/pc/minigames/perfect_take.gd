@@ -188,6 +188,11 @@ func _layout_parts(r: Rect2) -> Array:
 	var arm_h := bw * 0.15
 	var bar_h := 64.0
 	var block := arm_h + bh + 34.0 + bar_h
+	if block + 30.0 > r.size.y:
+		# Too short for the slate (a phone held sideways): the bar alone,
+		# with the takes in a row over it.
+		var y := r.position.y + maxf(28.0, (r.size.y - bar_h) * 0.5 + 12.0)
+		return [Rect2(), Rect2(r.position.x + 20.0, minf(y, r.end.y - bar_h - 6.0), r.size.x - 40.0, bar_h)]
 	var top := r.position.y + maxf(arm_h + 10.0, (r.size.y - block) * 0.5 + arm_h)
 	var body := Rect2(r.get_center().x - bw * 0.5, top, bw, bh)
 	var bar := Rect2(r.position.x + 20.0, minf(body.end.y + 34.0, r.end.y - bar_h - 14.0), r.size.x - 40.0, bar_h)
@@ -209,7 +214,10 @@ func _draw_stage(cv: Control, r: Rect2) -> void:
 	var parts := _layout_parts(r)
 	var body: Rect2 = parts[0]
 	var bar: Rect2 = parts[1]
-	_slate(cv, body)
+	if body.size.x > 0.0:
+		_slate(cv, body)
+	else:
+		_dots(cv, Vector2(bar.get_center().x, bar.position.y - 16.0), 22.0)
 	_bar(cv, bar)
 
 
@@ -233,21 +241,7 @@ func _slate(cv: Control, body: Rect2) -> void:
 		var val := str(scene_n) if i == 0 else str(mini(k + 1, TAKES))
 		cv.draw_string(UI.DISPLAY, Vector2(cx - colw * 0.5, row1 + fs + 6.0 + UI.DISPLAY.get_ascent(big)), val, HORIZONTAL_ALIGNMENT_CENTER, colw, big, UI.TEXT)
 	# Five takes: a ring each along the slate's foot, filled by how good.
-	var dots_y := body.end.y - bw * 0.1
-	var gap := minf(26.0, (bw - 24.0) / TAKES)
-	for i in TAKES:
-		var p := Vector2(body.get_center().x + (i - (TAKES - 1) * 0.5) * gap, dots_y)
-		if i < results.size():
-			var s: float = results[i]
-			if s >= 0.97:
-				cv.draw_circle(p, 7.0, UI.UP)
-			elif s > 0.0:
-				cv.draw_circle(p, 7.0, Color(UI.TEXT, 0.35 + 0.65 * s))
-			else:
-				cv.draw_arc(p, 6.5, 0.0, TAU, 24, UI.DIM, 2.0, true)
-				cv.draw_line(p + Vector2(-3.5, 0), p + Vector2(3.5, 0), UI.DIM, 2.0)
-		else:
-			cv.draw_arc(p, 6.5, 0.0, TAU, 24, UI.TEXT if i == k and playing() else UI.TRACK, 2.0, true)
+	_dots(cv, Vector2(body.get_center().x, body.end.y - bw * 0.1), minf(26.0, (bw - 24.0) / TAKES))
 	# The arm, which claps shut on each take.
 	var arm_h := bw * 0.15
 	cv.draw_set_transform(body.position, -0.38 * _clap)
@@ -261,6 +255,24 @@ func _slate(cv: Control, body: Rect2) -> void:
 				Vector2(sx + 4 + stripe * 0.25, arm.end.y), Vector2(sx + 4 - stripe * 0.35, arm.end.y)]), UI.INK)
 	cv.draw_set_transform(Vector2.ZERO)
 	cv.draw_circle(body.position + Vector2(0, -2), 4.0, UI.SUB)
+
+
+func _dots(cv: Control, c: Vector2, gap: float) -> void:
+	## A ring a take, filled by how good it was (green: perfect).
+	var rr := minf(7.0, gap * 0.36)   # a narrow slate: smaller rings, never touching
+	for i in TAKES:
+		var p := Vector2(c.x + (i - (TAKES - 1) * 0.5) * gap, c.y)
+		if i < results.size():
+			var s: float = results[i]
+			if s >= 0.97:
+				cv.draw_circle(p, rr, UI.UP)
+			elif s > 0.0:
+				cv.draw_circle(p, rr, Color(UI.TEXT, 0.35 + 0.65 * s))
+			else:
+				cv.draw_arc(p, rr - 0.5, 0.0, TAU, 24, UI.DIM, 2.0, true)
+				cv.draw_line(p + Vector2(-rr * 0.5, 0), p + Vector2(rr * 0.5, 0), UI.DIM, 2.0)
+		else:
+			cv.draw_arc(p, rr - 0.5, 0.0, TAU, 24, UI.TEXT if i == k and playing() else UI.TRACK, 2.0, true)
 
 
 func _bar(cv: Control, bar: Rect2) -> void:

@@ -36,7 +36,7 @@ func _init() -> void:
 	hint_icon = "sparkle"
 	uses_arrows = true
 	chip_left = true   # the look wanted sits top right
-	key_hint = "<|>:lamp|^|v:level"
+	key_hint = "<|>|^|v"   # left and right pick a lamp, up and down move it (the words would crowd the look)
 
 
 static func colors() -> Array:
@@ -180,9 +180,10 @@ func _lit(cv: CanvasItem, p: Vector2, hr: float, vals: Array, glow: bool) -> voi
 		cv.draw_circle(p + Vector2(0, hr * 0.6), hr * 2.8, Color(cols[2], 0.18 * float(vals[2])))
 	var torso := Rect2(p.x - hr * 1.9, p.y + hr * 1.45, hr * 3.8, hr * 3.0)
 	var body := UI.rounded_rect_poly(torso, hr * 1.2)
-	cv.draw_colored_polygon(body, UI.PANEL)
-	cv.draw_rect(Rect2(p.x - hr * 0.32, p.y + hr * 0.7, hr * 0.64, hr * 0.85), UI.PANEL)
-	cv.draw_circle(p, hr, UI.PANEL)
+	# Unlit: a dark silhouette that still reads against the backdrop.
+	cv.draw_colored_polygon(body, UI.RAISED)
+	cv.draw_rect(Rect2(p.x - hr * 0.32, p.y + hr * 0.7, hr * 0.64, hr * 0.85), UI.RAISED)
+	cv.draw_circle(p, hr, UI.RAISED)
 	for side in 2:
 		# Each light washes its own half: the head and the shoulders.
 		var a := float(vals[side])
