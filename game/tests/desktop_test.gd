@@ -3027,6 +3027,7 @@ func _run() -> void:
 		return
 	root.size = Vector2i(1440, 900)
 	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.ui["guide_done"] = true
 	g.reduce_motion = true
 	main = load("res://scenes/main.tscn").instantiate()

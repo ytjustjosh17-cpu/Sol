@@ -21,6 +21,7 @@ func _run() -> void:
 	var g = root.get_node("Game")
 	seed(42)
 	g.reset_game()
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.cash = 1000.0
 	for i in 2000:
 		g.buy_asset("coin", "PEPE", 0.37)
@@ -106,6 +107,7 @@ func _run() -> void:
 	_ok(_sane() and g.news.size() <= g.NEWS_MAX, "save and load after stress")
 	g.sim_time = -1.0
 	g.reset_game()
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -115,6 +117,7 @@ func _endless(g) -> void:
 	## company full, and 400 days of reinvesting all cash in shares twice a
 	## day. Before the dividend cap, net worth overflowed to NaN on day 91.
 	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.sim_time = 1.8e9
 	for n in RebirthTree.nodes():
 		g.rebirth["nodes"][String(n["id"])] = true
@@ -142,6 +145,7 @@ func _endless(g) -> void:
 	# A damaged save with inf or NaN in it loads repaired.
 	_ok(g._finite({"a": INF, "b": NAN, "c": [-INF]}).hash() == {"a": g.MONEY_MAX, "b": 0.0, "c": [-g.MONEY_MAX]}.hash() and g.safe_money(NAN) == 0.0, "1.4: inf becomes the largest figure and NaN 0 on save and load")
 	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 
 
 func _year_away(g) -> void:

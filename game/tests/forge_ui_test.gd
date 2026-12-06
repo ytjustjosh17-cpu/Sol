@@ -133,6 +133,7 @@ func _run() -> void:
 		out = OS.get_cmdline_user_args()[0]   # a folder for pictures (not --seed=N)
 	var g = root.get_node("Game")
 	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.sim_time = -1.0
 	var keep_motion: bool = g.reduce_motion
 	g.reduce_motion = false   # a setting, so it survives resets: pin it for this test
@@ -319,6 +320,7 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.5).timeout
 	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.reduce_motion = keep_motion
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

@@ -19,7 +19,7 @@ const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
 const SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 const SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 27   # 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy (see _migrate)
+const SAVE_VERSION := 28   # 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -65,6 +65,8 @@ var mergers := {}      # id -> true
 var synergies := {}    # id -> true (v8)
 var miners := {"n": 0, "hash": 0.0}   # all your miners and the cash paid for them (v10)
 var mine_target := ""  # the one coin every miner digs up (v10); change it any time
+var pc := pc_default()   # 1.7 (v28): the PC, its apps, parts, internet and downloads (see "the PC")
+var mine_autosell := false   # 1.7 (v28): mined coins go straight to cash (a setting: kept by rebirth)
 var upgrades := {}     # head office upgrades bought: id -> true (v11)
 var away_lv := 0       # Away time steps bought (v22): +1 h on the away cap each
 var auto_level := 0    # auto clicker level, 0 = none (v16)
@@ -1894,7 +1896,7 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 		if tl >= 1.0 and clock_behind_s() <= 60.0 and not (loan_block_reason() == "" and loan_worth_it(loan_limit())):
 			for r in Data.TERMS:
 				out.append([float(r[0]) * 24.0 / float(r[1]), "term", str(int(r[0])), tl])
-	if bool(ok.get("crypto", false)) and limit >= 1.0:
+	if bool(ok.get("crypto", false)) and limit >= 1.0 and trade_block_reason("coin") == "":   # 1.7: only with Coin Wallet
 		var room_h := stake_room_left()   # £ an hour more locks can still earn
 		for c in Data.COINS:
 			var sr := stake_rate(c[0])
@@ -1902,7 +1904,7 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 				var amt := minf(limit, room_h / sr)
 				if amt >= 1.0:
 					out.append([1.0 / sr, "crypto", String(c[0]), amt])
-	if bool(ok.get("shares", false)) and limit >= 1.0:
+	if bool(ok.get("shares", false)) and limit >= 1.0 and trade_block_reason("share") == "":   # 1.7: only with Stocks
 		var sh := _smart_share(limit)
 		if not sh.is_empty():
 			out.append(sh)
@@ -2526,6 +2528,8 @@ func stake_rate(sym: String) -> float:
 func stake(sym: String, fraction: float) -> bool:
 	## Locks coins for 24 hours; they earn more coins while locked.
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
+	if trade_block_reason("coin") != "":
+		return false   # 1.7: locking lives in Coin Wallet
 	var free := holding(coins, sym)
 	var q := free * clampf(fraction, 0.0, 1.0) if is_finite(fraction) else 0.0
 	if not (q > 0.0) or not coins.has(sym):
@@ -2653,8 +2657,15 @@ func miner_block_reason() -> String:
 	## a3 M7: "" when a miner can be bought; otherwise why not (for the page).
 	## At the mining cap one more miner adds nothing, so it isn't sold, unless
 	## more miners open the next cooling level (that is what lifts the cap).
+	## 1.7: a miner is a graphics card in the PC: it needs the Crypto Miner
+	## app, and a card that would make the PC too hot isn't sold.
+	var app_why := _mine_app_reason()
+	if app_why != "":
+		return app_why
 	if rigs_total() >= Data.RIG_MAX:
 		return "All miners bought"
+	if _heat_for(rigs_total() + 1, miner_up_level("cool")) > Data.HOT_AT:
+		return "Too hot. Better cooling first."
 	if miner_gain() > 0.0:
 		return ""
 	if miner_up_level("cool") < miner_up_max("cool") and rigs_total() < miner_up_need("cool"):
@@ -2747,7 +2758,7 @@ func miner_up_need(kind: String) -> int:
 
 
 func buy_miner_up(kind: String) -> bool:
-	if not Data.MINER_UPS.has(kind) or rigs_total() < miner_up_need(kind):
+	if not Data.MINER_UPS.has(kind) or rigs_total() < miner_up_need(kind) or _mine_app_reason() != "":
 		return false
 	var c := miner_up_cost(kind)
 	if c <= 0.0 or cash < c:
@@ -2763,7 +2774,7 @@ func buy_miner_up(kind: String) -> bool:
 func _mine_raw_value() -> float:
 	## Mining value per hour in £ before the cap. Each miner earns the same in £
 	## whichever coin it digs, so switching coins never changes what you earn.
-	if mine_target == "" or rigs_total() <= 0:
+	if not mining_on():
 		return 0.0
 	return float(miners.get("hash", 0.0)) * Data.MINE_YIELD * float(mine_eff.get(mine_target, 1.0)) * (1.0 + Data.UP_MINE if has_up("mine") else 1.0) \
 		* (1.0 + float(Data.MINER_UPS["speed"]["step"]) * miner_up_level("speed"))
@@ -2803,11 +2814,618 @@ func mining_value_per_hour() -> float:
 func _mine_boosted() -> float:
 	## Mining before the cap with every bonus in, the tree's too, so the cap
 	## holds after all of them (before 1.4.x the tree multiplied after it).
-	return _mine_raw_value() * (1.0 + rb("mine"))
+	## 1.7: a hot PC is slowed, and power is taken off, both before the cap.
+	return mine_gross_h() * (1.0 - power_share())
+
+
+func mine_gross_h() -> float:
+	## Mining a hour before power and the cap (a hot PC already slowed).
+	return _mine_raw_value() * (1.0 + rb("mine")) * (1.0 - Data.HOT_SLOW if pc_hot() else 1.0)
 
 
 func mining_capped() -> bool:
 	return _mine_scale() < 0.999
+
+
+# ==== the PC (1.7, step 1) ===================================================
+# One saved record, `pc` (REBIRTH_RESET): owned, installed apps, the parts that
+# aren't mining hardware, the internet level and downloads in progress. The
+# mining parts live in `miners` as before (gpu = miner count, cpu = Faster
+# chips, cool = Better cooling), so the mining cap, the tree's mining nodes
+# and the Head office bonus hold unchanged. Downloads move on paid time only
+# (_accrue: play, and time away up to the away cap), so a clock set forward,
+# a pull-back or a restored backup can't finish one early.
+
+signal pc_changed
+signal app_installed_sig(id: String)
+
+const TRADE_APP := {"share": "stocks", "coin": "wallet"}
+
+
+static func pc_default() -> Dictionary:
+	return {"owned": false, "apps": {}, "parts": {}, "net": 0, "installs": [], "heat": 0.1}
+
+
+static func _pc_clean(v) -> Dictionary:
+	## A saved pc record made safe: known apps and parts, levels in range,
+	## downloads with numbers. Anything else takes its default.
+	var out := pc_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	out["owned"] = bool(d.get("owned", false)) if typeof(d.get("owned")) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT] else false
+	if typeof(d.get("apps")) == TYPE_DICTIONARY:
+		for id in d["apps"].keys():
+			var a := Data.pc_app(String(id))
+			if not a.is_empty() and not bool(a["builtin"]):
+				out["apps"][String(id)] = true
+	if typeof(d.get("parts")) == TYPE_DICTIONARY:
+		for id in d["parts"].keys():
+			var k := String(id)
+			if Data.PC_PARTS.has(k) and k not in ["gpu", "cpu", "cool"] and _num(d["parts"][id]):
+				out["parts"][k] = clampi(int(d["parts"][id]), 0, int(Data.PC_PARTS[k]["max"]))
+	if _num(d.get("net")):
+		out["net"] = clampi(int(d["net"]), 0, Data.NET_LEVELS.size() - 1)
+	if typeof(d.get("installs")) == TYPE_ARRAY:
+		for it in d["installs"]:
+			if typeof(it) != TYPE_DICTIONARY or typeof(it.get("id")) != TYPE_STRING or not _num(it.get("mb")) or not _num(it.get("left")):
+				continue
+			var id := String(it["id"])
+			if Data.pc_app(id).is_empty() or out["apps"].has(id):
+				continue
+			out["installs"].append({"id": id, "mb": maxf(0.0, float(it["mb"])), "left": clampf(float(it["left"]), 0.0, maxf(0.0, float(it["mb"])))})
+	if _num(d.get("heat")):
+		out["heat"] = clampf(float(d["heat"]), 0.0, 1.0)
+	if _num(d.get("refund")) and float(d["refund"]) > 0.0:
+		out["refund"] = float(d["refund"])
+	for k in ["refund_seen", "refund_pending"]:
+		if d.has(k) and typeof(d[k]) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
+			out[k] = bool(d[k])
+	return out
+
+
+func pc_owned() -> bool:
+	return bool(pc.get("owned", false))
+
+
+func pc_price() -> float:
+	## Cheap, so it comes on day 1; after a rebirth a small flat price.
+	if rebirths() > 0:
+		return Data.PC_REBIRTH_PRICE
+	return maxf(Data.PC_MIN, Data.PC_PRICE_H * reward_income())
+
+
+func can_buy_pc() -> bool:
+	return not pc_owned() and cash >= pc_price()
+
+
+func buy_pc() -> bool:
+	if not can_buy_pc():
+		return false
+	var p := pc_price()
+	_save_soon = true
+	cash -= p
+	pc["owned"] = true
+	_last_buy_at = now()
+	GameLog.info("pc", "PC bought (%s)" % money(p))
+	_pc_done()
+	return true
+
+
+func _pc_done() -> void:
+	recalc()
+	pc_changed.emit()
+
+
+# ---- apps ----
+
+func app_installed(id: String) -> bool:
+	var a := Data.pc_app(id)
+	if a.is_empty() or not pc_owned():
+		return false
+	return bool(a["builtin"]) or (pc.get("apps", {}) as Dictionary).has(id)
+
+
+func _install_of(id: String) -> Dictionary:
+	for it in pc.get("installs", []):
+		if String(it["id"]) == id:
+			return it
+	return {}
+
+
+func app_installing(id: String) -> float:
+	## Download progress 0..1, or -1 when it isn't downloading.
+	var it := _install_of(id)
+	if it.is_empty():
+		return -1.0
+	var mb := float(it["mb"])
+	return clampf(1.0 - float(it["left"]) / mb, 0.0, 1.0) if mb > 0.0 else 1.0
+
+
+func app_install_left_s(id: String) -> float:
+	## Seconds of play (or away time within the cap) the download still needs.
+	var it := _install_of(id)
+	if it.is_empty():
+		return 0.0
+	return float(it["left"]) * 8.0 / net_mbps()
+
+
+func app_price(id: String) -> float:
+	var a := Data.pc_app(id)
+	if a.is_empty() or bool(a["builtin"]):
+		return 0.0
+	if float(a["price_h"]) <= 0.0 and float(a["min_price"]) <= 0.0:
+		return 0.0
+	return maxf(float(a["min_price"]), float(a["price_h"]) * reward_income())
+
+
+func _app_mb(id: String) -> float:
+	## Download size as it really downloads: after a rebirth, step-1 apps
+	## come PC_REBIRTH_FAST times faster.
+	var a := Data.pc_app(id)
+	if a.is_empty():
+		return 0.0
+	var mb := float(a["size_mb"])
+	if rebirths() > 0 and int(a["step"]) <= 1:
+		mb /= Data.PC_REBIRTH_FAST
+	return mb
+
+
+func app_install_secs(id: String) -> float:
+	## How long a download would take now, from its size and the internet speed.
+	return _app_mb(id) * 8.0 / net_mbps()
+
+
+func app_block_reason(id: String) -> String:
+	## "" when the app can be bought now (cash aside: pages compare app_price
+	## with cash themselves, as for every other buy).
+	var a := Data.pc_app(id)
+	if a.is_empty():
+		return "Unknown app"
+	if not pc_owned():
+		return "Needs a PC"
+	if app_installed(id):
+		return "Installed"
+	if app_installing(id) >= 0.0:
+		return "Installing"
+	if int(a["step"]) > 1:
+		return "Coming soon"
+	var need := String(a.get("needs", ""))
+	if need != "" and not app_installed(need):
+		return "Needs %s first" % String(Data.pc_app(need)["name"])
+	return ""
+
+
+func buy_app(id: String) -> bool:
+	## Pays and starts the download (instant when it would take under a second).
+	if app_block_reason(id) != "":
+		return false
+	var p := app_price(id)
+	if cash < p:
+		return false
+	_save_soon = true
+	cash -= p
+	_last_buy_at = now()
+	var secs := app_install_secs(id)
+	GameLog.info("pc", "App %s bought (%s), %.0f s to install" % [id, money(p), secs])
+	if secs < 1.0:
+		_finish_install(id)
+	else:
+		var mb := _app_mb(id)
+		pc["installs"].append({"id": id, "mb": mb, "left": mb})
+	_pc_done()
+	return true
+
+
+func _finish_install(id: String) -> void:
+	pc["apps"][id] = true
+	GameLog.info("pc", "App %s installed" % id)
+	app_installed_sig.emit(id)
+
+
+func _tick_installs(dt: float) -> void:
+	## Paid time only (called from _accrue).
+	var list: Array = pc.get("installs", [])
+	if list.is_empty() or not (dt > 0.0):
+		return
+	var rate := net_mbps() / 8.0   # MB a second
+	var done: Array = []
+	for it in list:
+		it["left"] = maxf(0.0, float(it["left"]) - rate * dt)
+		if float(it["left"]) <= 0.0:
+			done.append(it)
+	if done.is_empty():
+		return
+	for it in done:
+		list.erase(it)
+		_finish_install(String(it["id"]))
+	_save_soon = true
+	_pc_done()
+
+
+func pc_installs_soonest_s() -> float:
+	## Seconds until the next download finishes (INF when none).
+	var best := INF
+	for it in pc.get("installs", []):
+		best = minf(best, app_install_left_s(String(it["id"])))
+	return best
+
+
+func trade_block_reason(kind: String) -> String:
+	## Why shares ("share") or coins ("coin") can't be bought, locked or
+	## swapped ("" when they can): they live in apps on the PC.
+	var app := String(TRADE_APP.get(kind, ""))
+	if app == "":
+		return ""
+	if not pc_owned():
+		return "Needs a PC"
+	if not app_installed(app):
+		return "Needs the Stocks app" if app == "stocks" else "Needs Coin Wallet"
+	return ""
+
+
+func _mine_app_reason() -> String:
+	if not pc_owned():
+		return "Needs a PC"
+	if not app_installed("miner"):
+		return "Needs the Crypto Miner app"
+	return ""
+
+
+func mining_on() -> bool:
+	return mine_target != "" and rigs_total() > 0 and app_installed("miner")
+
+
+# ---- internet ----
+
+func net_level() -> int:
+	return clampi(int(pc.get("net", 0)), 0, Data.NET_LEVELS.size() - 1)
+
+
+func net_mbps() -> float:
+	return float(Data.NET_LEVELS[net_level()]["mbps"])
+
+
+func net_price() -> float:
+	## The next level (0 at the top).
+	var n := net_level() + 1
+	if n >= Data.NET_LEVELS.size():
+		return 0.0
+	var l: Dictionary = Data.NET_LEVELS[n]
+	return maxf(float(l["min"]), float(l["price_h"]) * reward_income())
+
+
+func net_block_reason() -> String:
+	if not pc_owned():
+		return "Needs a PC"
+	if net_level() >= Data.NET_LEVELS.size() - 1:
+		return "Fastest already"
+	if not app_installed("speed"):
+		return "Needs the Speed Test app"
+	return ""
+
+
+func buy_net() -> bool:
+	if net_block_reason() != "":
+		return false
+	var p := net_price()
+	if cash < p:
+		return false
+	_save_soon = true
+	cash -= p
+	pc["net"] = net_level() + 1
+	_last_buy_at = now()
+	GameLog.info("pc", "Internet now %s (%s)" % [String(Data.NET_LEVELS[net_level()]["name"]), money(p)])
+	_pc_done()
+	return true
+
+
+# ---- parts ----
+
+func part_level(id: String) -> int:
+	match id:
+		"gpu":
+			return rigs_total()
+		"cpu":
+			return miner_up_level("speed")
+		"cool":
+			return miner_up_level("cool")
+	return int((pc.get("parts", {}) as Dictionary).get(id, 0))
+
+
+func part_max(id: String) -> int:
+	match id:
+		"gpu":
+			return Data.RIG_MAX
+		"cpu":
+			return miner_up_max("speed")
+		"cool":
+			return miner_up_max("cool")
+	return int(Data.PC_PARTS[id]["max"]) if Data.PC_PARTS.has(id) else 0
+
+
+func part_price(id: String) -> float:
+	## The next level's price (0 at the top).
+	if not Data.PC_PARTS.has(id) or part_level(id) >= part_max(id):
+		return 0.0
+	match id:
+		"gpu":
+			return rig_price()
+		"cpu":
+			return miner_up_cost("speed")
+		"cool":
+			return miner_up_cost("cool")
+	var p: Dictionary = Data.PC_PARTS[id]
+	var base := _mine_raw_value() if id == "psu" else reward_income()
+	return maxf(float(p["min"]), base * float(p["hours"])) * pow(float(p["growth"]), part_level(id))
+
+
+func part_block_reason(id: String) -> String:
+	## "" when the next level can be bought now (cash aside, as app_block_reason).
+	if not Data.PC_PARTS.has(id):
+		return "Unknown part"
+	if not pc_owned():
+		return "Needs a PC"
+	if int(Data.PC_PARTS[id].get("step", 1)) > 1:
+		return "Coming soon"
+	if part_level(id) >= part_max(id):
+		return "Top level"
+	match id:
+		"gpu":
+			return miner_block_reason()
+		"cpu", "psu":
+			var why := _mine_app_reason()
+			if why != "":
+				return why
+			if rigs_total() <= 0:
+				return "Buy a graphics card first"
+		"cool":
+			var why := _mine_app_reason()
+			if why != "":
+				return why
+			if rigs_total() < miner_up_need("cool"):
+				return "Opens at %d graphics cards" % miner_up_need("cool")
+	return ""
+
+
+func part_gain(id: String) -> float:
+	## Mining £ an hour the next level really adds (after power and the cap).
+	if not Data.PC_PARTS.has(id) or part_level(id) >= part_max(id):
+		return 0.0
+	if id == "gpu":
+		return miner_gain()
+	if id not in ["cpu", "cool", "psu"]:
+		return 0.0
+	var before := mining_value_per_hour()
+	var keep_m := miners.duplicate()
+	var keep_p: Dictionary = (pc["parts"] as Dictionary).duplicate()
+	match id:
+		"cpu":
+			miners["speed"] = miner_up_level("speed") + 1
+		"cool":
+			miners["cool"] = miner_up_level("cool") + 1
+		"psu":
+			pc["parts"]["psu"] = part_level("psu") + 1
+	var after := mining_value_per_hour()
+	miners = keep_m
+	pc["parts"] = keep_p
+	return maxf(0.0, after - before)
+
+
+func part_gain_text(id: String) -> String:
+	## What the next level adds, from the real numbers.
+	if not Data.PC_PARTS.has(id):
+		return ""
+	if int(Data.PC_PARTS[id].get("step", 1)) > 1:
+		return "Coming soon"
+	if part_level(id) >= part_max(id):
+		return "Top level"
+	var g := part_gain(id)
+	var ph := "/h" if Kit.desktop else " an hour"
+	match id:
+		"cool":
+			var pts := int(round(float(Data.MINER_UPS["cool"]["step"]) * 100.0))
+			var room := int(Data.HEAT_ROOM[mini(part_level("cool") + 1, Data.HEAT_ROOM.size() - 1)])
+			if g > 0.0:
+				return "+%s%s mining · cap +%d points · room for %d cards" % [money_short(g), ph, pts, room]
+			return "Mining cap +%d points · room for %d cards" % [pts, room]
+		"psu":
+			var sh := int(round(power_share_at(part_level("psu") + 1) * 100.0))
+			return ("+%s%s mining · power %d%%" % [money_short(g), ph, sh]) if g > 0.0 else ("Power cost %d%% of mining" % sh)
+	return ("+%s%s mining" % [money_short(g), ph]) if g > 0.0 else "Adds nothing now"
+
+
+func buy_part(id: String) -> bool:
+	if part_block_reason(id) != "":
+		return false
+	var p := part_price(id)
+	if p <= 0.0 or cash < p:
+		return false
+	var ok := false
+	match id:
+		"gpu":
+			ok = buy_miner()
+		"cpu":
+			ok = buy_miner_up("speed")
+		"cool":
+			ok = buy_miner_up("cool")
+		_:
+			_save_soon = true
+			cash -= p
+			pc["parts"][id] = part_level(id) + 1
+			GameLog.info("pc", "Part %s to level %d (%s)" % [id, part_level(id), money(p)])
+			ok = true
+	if ok:
+		_last_buy_at = now()
+		_pc_done()
+	return ok
+
+
+# ---- power and heat ----
+
+static func power_share_at(psu: int) -> float:
+	return float(Data.POWER_SHARE[clampi(psu, 0, Data.POWER_SHARE.size() - 1)])
+
+
+func power_share() -> float:
+	return power_share_at(part_level("psu"))
+
+
+static func _heat_for(cards: int, cool: int) -> float:
+	if cards <= 0:
+		return 0.1
+	var room := float(Data.HEAT_ROOM[clampi(cool, 0, Data.HEAT_ROOM.size() - 1)])
+	return clampf(0.1 + 0.5 * float(cards) / room, 0.0, 1.0)
+
+
+func pc_heat() -> float:
+	## 0..1: idle 0.1, more with every graphics card mining, less with cooling.
+	if not pc_owned() or not mining_on():
+		return 0.1
+	return _heat_for(rigs_total(), miner_up_level("cool"))
+
+
+func pc_hot() -> bool:
+	return pc_heat() > Data.HOT_AT
+
+
+func mine_hashrate() -> float:
+	## The shown hash rate (MH/s) from the parts: cards and processor.
+	if rigs_total() <= 0:
+		return 0.0
+	return float(miners.get("hash", 0.0)) * Data.MINE_YIELD * (1.0 + float(Data.MINER_UPS["speed"]["step"]) * miner_up_level("speed")) * Data.HASH_PER_GBP_H
+
+
+func mine_power_cost_h() -> float:
+	## Power an hour, already taken off before the cap (shown, never billed).
+	return mine_gross_h() * power_share()
+
+
+func mine_net_h() -> float:
+	## What mining really pays an hour: after power and the cap, and after the
+	## sell spread when Auto-sell turns the coins into cash.
+	return mining_value_per_hour() * ((1.0 - Data.SELL_SPREAD) if mine_autosell else 1.0)
+
+
+func set_mine_autosell(on: bool) -> void:
+	mine_autosell = on
+	_save_soon = true
+	_mark()
+	pc_changed.emit()
+
+
+func _mine_pay(sym: String, got: float) -> void:
+	## Mined coins go to the wallet, or straight to cash with Auto-sell (at
+	## the same spread as a sale, booked as crypto profit like one).
+	counters["mined_value"] = float(counters.get("mined_value", 0.0)) + got * price(sym)
+	if mine_autosell:
+		var v := safe_money(got * price(sym) * (1.0 - Data.SELL_SPREAD))
+		cash = safe_money(cash + v)
+		_bump("crypto_profit", v)
+		_mark()
+		return
+	if not coins.has(sym):
+		coins[sym] = {"qty": 0.0, "cost": 0.0}
+	coins[sym]["qty"] = holding(coins, sym) + got
+
+
+# ---- old saves (v28) ----
+
+func pc_refund() -> float:
+	## The cash old miners were refunded with on the update, while the
+	## player hasn't seen the note yet (0 otherwise). For the away card.
+	if bool(pc.get("refund_seen", false)):
+		return 0.0
+	return float(pc.get("refund", 0.0))
+
+
+func pc_refund_seen() -> void:
+	if pc.has("refund"):
+		pc["refund_seen"] = true
+		_save_soon = true
+
+
+func old_miner_spend() -> float:
+	## What the miners and miner upgrades in `miners` cost: each miner at its
+	## price (RIG_BASE x RIG_GROWTH^i, or the cash recorded if more) and each
+	## upgrade level at its cost formula for the save's counts.
+	var n := rigs_total()
+	var rigs := 0.0
+	for i in n:
+		rigs += Data.RIG_BASE * pow(Data.RIG_GROWTH, i)
+	var total := maxf(rigs, float(miners.get("hash", 0.0)))
+	for kind in ["speed", "cool"]:
+		var lv := miner_up_level(kind)
+		for k in lv:
+			miners[kind] = k
+			total += miner_up_cost(kind)
+		miners[kind] = lv
+	return safe_money(total)
+
+
+func _pc_refund_now() -> void:
+	## 1.7 (owner): old miners and their upgrades come back as cash, once;
+	## mining starts again from no parts (the apps stay installed).
+	if not bool(pc.get("refund_pending", false)):
+		return
+	pc.erase("refund_pending")
+	var amt := old_miner_spend()
+	miners = {"n": 0, "hash": 0.0}
+	cash = safe_money(cash + amt)
+	if amt > 0.0:
+		pc["refund"] = amt
+		pc["refund_seen"] = false
+	GameLog.info("save", "Old miners refunded: %s" % money(amt))
+	_save_soon = true
+	recalc()
+
+
+static func _migrate_v28(d: Dictionary) -> void:
+	## 1.7: shares, coins and mining move into the PC. Anyone who held shares,
+	## coins (free or locked) or had miners gets the PC free with the apps
+	## they need; anyone with miners gets all three, and their miners and
+	## upgrades are refunded in cash once on load (_pc_refund_now).
+	var mi = d.get("miners", {})
+	var had_m := typeof(mi) == TYPE_DICTIONARY and _num(mi.get("n", 0)) and float(mi.get("n", 0)) > 0.0
+	var had_s := false
+	var sh = d.get("shares", {})
+	if typeof(sh) == TYPE_DICTIONARY:
+		for k in sh.keys():
+			if typeof(sh[k]) == TYPE_DICTIONARY and _num(sh[k].get("qty", 0.0)) and float(sh[k].get("qty", 0.0)) > 0.0:
+				had_s = true
+	var had_c := false
+	var co = d.get("coins", {})
+	if typeof(co) == TYPE_DICTIONARY:
+		for k in co.keys():
+			var c = co[k]
+			if typeof(c) == TYPE_DICTIONARY and _num(c.get("qty", 0.0)) and _num(c.get("staked", 0.0)) and float(c.get("qty", 0.0)) + float(c.get("staked", 0.0)) > 0.0:
+				had_c = true
+	var p := pc_default()
+	if had_m or had_s or had_c:
+		p["owned"] = true
+		if had_s or had_m:
+			p["apps"]["stocks"] = true
+		if had_c or had_m:
+			p["apps"]["wallet"] = true
+		if had_m:
+			p["apps"]["miner"] = true
+			p["refund_pending"] = true
+	d["pc"] = p
+	d["mine_autosell"] = false
+
+
+func _pc_saved() -> Dictionary:
+	## The pc record as saved: the heat as it is now (the thermometer's last reading).
+	pc["heat"] = pc_heat()
+	return pc
+
+
+func _pc_grant(apps: Array) -> void:
+	## Tests and fixtures: the PC with these apps installed, free.
+	pc["owned"] = true
+	for a in apps:
+		pc["apps"][String(a)] = true
+	_pc_done()
 
 
 func avg_price(book: Dictionary, sym: String) -> float:
@@ -2859,8 +3477,11 @@ func market_mood() -> float:
 
 
 func buy_asset(kind: String, sym: String, amount_cash: float, count_task := true) -> bool:
-	## Buys `amount_cash` worth of a share or coin.
+	## Buys `amount_cash` worth of a share or coin. 1.7: only with its app
+	## on the PC (trade_block_reason says why not).
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
+	if trade_block_reason(kind) != "":
+		return false
 	var p := price(sym)
 	if p <= 0.0 or not (amount_cash > 0.0) or cash < amount_cash - 0.001:
 		return false
@@ -2920,8 +3541,8 @@ func sell_asset(kind: String, sym: String, fraction: float, swap := false) -> fl
 func convert_coin(from: String, to: String, fraction: float) -> float:
 	## Swap free coins of one kind for another: sold at the usual spread,
 	## then bought at the other coin's price. Returns how many `to` coins you got.
-	if from == to or _coin(to).is_empty() or holding(coins, from) <= 0.0:
-		return 0.0
+	if from == to or _coin(to).is_empty() or holding(coins, from) <= 0.0 or trade_block_reason("coin") != "":
+		return 0.0   # 1.7: checked first, so a refused buy can't leave the swap half done
 	var before := holding(coins, to)
 	var got := sell_asset("coin", from, fraction, true)
 	if got <= 0.0:
@@ -3772,8 +4393,17 @@ func next_goal() -> Dictionary:
 			if st[0]:
 				continue
 			if n[0] == "shares" or n[0] == "crypto":
-				var have := book_value(shares if n[0] == "shares" else coins)
-				c.append({"icon": "invest", "text": "%s for %s" % [st[1], m["name"]], "cost": float(n[1]) - have, "tab": 2})
+				# 1.7: never ask for shares or coins before their app is
+				# installed: ask for the PC or the app first.
+				var app := "stocks" if n[0] == "shares" else "wallet"
+				if not pc_owned():
+					c.append({"icon": "invest", "text": "A PC for %s" % m["name"], "cost": pc_price(), "tab": 2})
+				elif not app_installed(app):
+					if app_block_reason(app) == "":
+						c.append({"icon": "invest", "text": "%s for %s" % [String(Data.pc_app(app)["name"]), m["name"]], "cost": app_price(app), "tab": 2})
+				else:
+					var have := book_value(shares if n[0] == "shares" else coins)
+					c.append({"icon": "invest", "text": "%s for %s" % [st[1], m["name"]], "cost": float(n[1]) - have, "tab": 2})
 			break
 		break
 	if c.is_empty():
@@ -6173,10 +6803,9 @@ func _accrue(dt: float) -> void:
 	for sym in ([mine_target] if mine_target != "" else []):
 		var got := mine_per_hour(sym) * dt / 3600.0
 		if got > 0.0:
-			if not coins.has(sym):
-				coins[sym] = {"qty": 0.0, "cost": 0.0}
-			coins[sym]["qty"] = holding(coins, sym) + got
-			counters["mined_value"] = float(counters.get("mined_value", 0.0)) + got * price(sym)
+			_mine_pay(sym, got)
+	if dt > 0.0:
+		_tick_installs(dt)   # 1.7: downloads move on paid time only
 	for sym in coins.keys():
 		var st := staked(sym)
 		if st > 0.0:
@@ -6213,6 +6842,7 @@ func to_dict() -> Dictionary:
 		"sun_wait": sun_wait, "sun_day": sun_day, "sun_count": sun_count,
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
+		"pc": _pc_saved(), "mine_autosell": mine_autosell,
 	}
 
 
@@ -6970,6 +7600,9 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	if v < 27:
 		_migrate_v27(d)
 		v = 27
+	if v < 28:
+		_migrate_v28(d)
+		v = 28
 	d["version"] = v
 	return d
 
@@ -7100,6 +7733,8 @@ func _reset_state() -> void:
 	synergies = {}
 	miners = {"n": 0, "hash": 0.0}
 	mine_target = ""
+	pc = pc_default()
+	mine_autosell = false
 	upgrades = {}
 	away_lv = 0
 	auto_level = 0
@@ -7327,6 +7962,8 @@ func load_game() -> void:
 	div_reinvest = bool(_field(d, "div_reinvest", false))
 	auto_deposit = bool(_field(d, "auto_deposit", false))
 	smart_spend = smart_clean(_field(d, "smart_spend", {}))
+	pc = _pc_clean(_field(d, "pc", {}))
+	mine_autosell = bool(_field(d, "mine_autosell", false))
 	reduce_motion = bool(_field(d, "reduce_motion", false))
 	sci = bool(ui.get("sci", false))
 	started_at = float(_field(d, "started_at", now()))
@@ -7341,6 +7978,7 @@ func load_game() -> void:
 	var live_idle := float(counters.get("live_idle_s", 0.0))
 	counters.erase("live_idle_s")
 	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(counters.get("clock_seen", 0.0))), live_idle if is_finite(live_idle) else 0.0)
+	_pc_refund_now()   # 1.7: old miners come back as cash, once (v28 migration marks it)
 	if history.is_empty():
 		_record_history()
 	_start_visit()
@@ -7780,12 +8418,12 @@ func settle_jackpot() -> float:
 # achievements, settings, goal and streak timers, the tree). A test checks
 # every saved key is in exactly one of these lists.
 const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at",
-	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target",
+	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc",
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
-	"reduce_motion", "started_at", "rebirth", "casino", "house_seed"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:

@@ -280,6 +280,10 @@ func _spend() -> void:
 		for m in Data.MERGERS:
 			if not g.mergers.has(m["id"]) and g.merger_ready(m) and g.cash >= m["cost"]:
 				g.merge(m["id"]); bought = true
+		# 1.7: the PC and its money apps, as soon as sensible (the buttons'
+		# own Game calls: buy_pc, buy_app, buy_net).
+		if _pc_buys():
+			bought = true
 		# Mining rigs when one pays back within 3 days and costs under a tenth of cash.
 		# Mined coins are kept (they count for the Coin Exchange merger).
 		# Point the miners at whichever coin news has sped up (free to switch).
@@ -298,13 +302,25 @@ func _spend() -> void:
 				if rgain > rbest:
 					rbest = rgain
 					rsym = rc[0]
+		# 1.7: a miner is a graphics card in the PC (My Computer's buy_part).
 		if trader not in ["news", "dip", "hold", "nomine"] and g.rigs_total() < Data.RIG_MAX and rsym != "" and rbest * 72.0 >= g.rig_price():
-			g.buy_rig(rsym); bought = true
-		# Miner upgrades when they cost under a tenth of cash.
-		for mk in ["speed", "cool"]:
-			var mc: float = g.miner_up_cost(mk)
-			if g.rigs_total() > 0 and mc > 0.0 and mc < g.cash * 0.1 and (mk == "speed" or g.mining_capped()):
-				g.buy_miner_up(mk); bought = true
+			if g.mine_target == "":
+				g.set_mine_target(rsym)
+			if g.buy_part("gpu"):
+				bought = true
+		# Processor (Faster chips) and cooling when they cost under a tenth of
+		# cash; cooling once mining is capped or the next card would be too hot.
+		for pk in ["cpu", "cool"]:
+			var mc: float = g.part_price(pk)
+			var hot: bool = g.part_block_reason("gpu").begins_with("Too hot")
+			if g.rigs_total() > 0 and mc > 0.0 and mc < g.cash * 0.1 and (pk == "cpu" or g.mining_capped() or hot):
+				if g.buy_part(pk):
+					bought = true
+		# Power supply when it pays back within 3 days and costs under a tenth of cash.
+		var pp: float = g.part_price("psu")
+		if g.rigs_total() > 0 and pp > 0.0 and pp < g.cash * 0.1 and g.part_gain("psu") * 72.0 >= pp:
+			if g.buy_part("psu"):
+				bought = true
 		# Fixed terms: a careful saver locks spare cash for 7 days when cash
 		# is well above what's left under the cap.
 		# 1.4: a term blocks borrowing, so not while a loan would pay for itself.
@@ -791,18 +807,30 @@ func _check_habits() -> int:
 	var sim := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
 	# The calls are kept here without their "g." / "Game." prefix, so this
 	# table can't match itself: the robot's own line must be there.
+	# 1.7: pages move (Shares and Crypto into PC apps), so the button's call
+	# is looked for in every game script, not one named page.
 	var pairs := [
-		["wheel", "spin_wheel()", "res://scripts/wheel_sheet.gd", "spin_wheel()"],
-		["cash out", "cash_out(g.chips())", "res://scripts/trade_sheet.gd", "cash_out("],
-		["restock", "restock(\"shop\")", "res://scripts/business_detail.gd", "restock(id)"],
-		["convert", "convert_coin(", "res://scripts/trade_sheet.gd", "convert_coin("],
-		["reinvest", "div_reinvest = true", "res://scripts/invest_page.gd", "div_reinvest = on"],
-		["claims", "claim_all()", "res://scripts/earn_page.gd", "claim_all()"],
+		["wheel", "spin_wheel()", "spin_wheel()"],
+		["cash out", "cash_out(g.chips())", "cash_out("],
+		["restock", "restock(\"shop\")", "restock(id)"],
+		["convert", "convert_coin(", "convert_coin("],
+		["reinvest", "div_reinvest = true", "div_reinvest = on"],
+		["claims", "claim_all()", "claim_all()"],
 	]
+	var code := ""
+	for f in DirAccess.get_files_at("res://scripts"):
+		if String(f).ends_with(".gd"):
+			code += FileAccess.get_file_as_string("res://scripts/" + String(f)) + "\n"
 	for p in pairs:
-		var ok: bool = sim.contains("g." + String(p[1])) and FileAccess.get_file_as_string(String(p[2])).contains("Game." + String(p[3]))
-		print("%s  habit %s: the robot calls %s, like the button (%s)" % ["PASS" if ok else "FAIL", p[0], p[1], String(p[2]).get_file()])
+		var ok: bool = sim.contains("g." + String(p[1])) and code.contains("Game." + String(p[2]))
+		print("%s  habit %s: the robot calls %s, like the button" % ["PASS" if ok else "FAIL", p[0], p[1]])
 		fails += 0 if ok else 1
+	# The PC: the robot's calls are the Game methods the PC apps' buttons
+	# use (API.md), and they did their job this week.
+	for m in ["buy_pc()", "buy_app(id)", "buy_net()", "buy_part(\"gpu\")"]:
+		var okm: bool = sim.contains("g." + m)
+		print("%s  habit pc: the robot calls Game.%s" % ["PASS" if okm else "FAIL", m])
+		fails += 0 if okm else 1
 	# What the week must show for the habits a first run can use (the wheel
 	# needs the Sol Casino node, so only rebirth runs spin it).
 	var shows := [
@@ -811,6 +839,8 @@ func _check_habits() -> int:
 		["the shop on Gadgets and restocked", int(habit_log["restock"]) > 0 and g.twist_mode("shop") == "gadgets"],
 		["dividends reinvested by the game", g.div_reinvest and float(g.counters.get("div_reinvested", 0.0)) > 0.0],
 		["every coin swap counted by the game", int(habit_log["convert"]) > 0 and int(g.counters.get("conversions", 0)) == int(habit_log["convert"])],
+		["the PC bought and Stocks, Coin Wallet and Crypto Miner installed", int(habit_log["pc"]) == 1 and g.app_installed("stocks") and g.app_installed("wallet") and g.app_installed("miner")],
+		["graphics cards bought through the PC", g.part_level("gpu") > 0],
 	]
 	for sh in shows:
 		print("%s  habit: %s" % ["PASS" if bool(sh[1]) else "FAIL", sh[0]])
@@ -1085,7 +1115,27 @@ func _eco_line(day: int) -> void:
 # habits); SIM_SKIP=wheel,restock,reinvest,convert turns single habits off.
 var plain := OS.get_environment("SIM_PLAIN") == "1"
 var skip: PackedStringArray = OS.get_environment("SIM_SKIP").split(",", false)
-var habit_log := {"wheel": 0, "restock": 0, "convert": 0}
+var habit_log := {"wheel": 0, "restock": 0, "convert": 0, "pc": 0, "apps": 0}
+
+
+func _pc_buys() -> bool:
+	## 1.7: a sensible player buys the PC at once, then Coin Wallet, Stocks
+	## and Crypto Miner (and Speed Test and Broadband, which make the next
+	## downloads quick) once each costs under half the cash.
+	var any := false
+	if not g.pc_owned():
+		if g.can_buy_pc() and g.pc_price() <= g.cash * 0.5 and g.buy_pc():
+			habit_log["pc"] += 1
+			any = true
+		else:
+			return false
+	for id in ["speed", "wallet", "stocks", "miner"]:
+		if g.app_block_reason(id) == "" and g.app_price(id) <= g.cash * 0.5 and g.buy_app(id):
+			habit_log["apps"] += 1
+			any = true
+	if g.net_level() < 1 and g.net_block_reason() == "" and g.net_price() <= g.cash * 0.2 and g.buy_net():
+		any = true
+	return any
 var left_waiting := 0
 
 

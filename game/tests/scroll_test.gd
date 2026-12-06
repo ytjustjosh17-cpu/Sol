@@ -50,6 +50,7 @@ func _wobble_tap(p: Vector2) -> void:
 func _run() -> void:
 	var g = root.get_node("Game")
 	g.reset_game()
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame

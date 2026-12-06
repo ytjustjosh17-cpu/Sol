@@ -512,6 +512,8 @@ func _confirm() -> void:
 	else:
 		Kit.haptic("error")
 		Motion.shake(_go)
+		if mode in ["buy", "convert", "lock"] and Game.trade_block_reason(kind) != "":
+			Kit.toast(Game.trade_block_reason(kind))   # 1.7: shares and coins need their app on the PC
 
 
 class AmountSlider extends Control:

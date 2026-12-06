@@ -13,6 +13,14 @@ func _check(cond: bool, what: String) -> void:
 		printerr("FAIL  ", what)
 
 
+static func _new_game(game, fresh := false) -> void:
+	## A new game with the PC and its step-1 money apps already installed
+	## (1.7), so checks on shares, coins and mining test those, not the PC.
+	## The PC's own checks call game.reset_game() directly.
+	game.reset_game(fresh)
+	game._pc_grant(["stocks", "wallet", "miner"])
+
+
 func _initialize() -> void:
 	# Never hang CI: give up after 400 seconds (a loaded machine is slow; tools/check_all.sh stops a suite at 900).
 	create_timer(400.0).timeout.connect(func():
@@ -24,7 +32,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var game = root.get_node("Game")
 	game.tap_cap = false  # tests tap hundreds of times in one frame
-	game.reset_game()
+	_new_game(game)
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	if not main.has_method("show_page"):
@@ -591,7 +599,7 @@ func _run() -> void:
 	var c1: float = game.cash
 	game.apply_offline(24 * 3600)
 	_check(game.away_earned <= inc * 8.0 * 1.2 + 1.0, "offline capped near 8 h (%.1f h, boost %s, managers %s)" % [game.away_earned / maxf(inc, 1.0), game.ibost_active(), game.metric("managers")])  # rewards may also land
-	game.reset_game()
+	_new_game(game)
 
 	# Storage stays bounded: logs rotate and the save file stays small.
 	var gl = root.get_node("GameLog")
@@ -613,7 +621,7 @@ func _run() -> void:
 	game.save_game()
 	var save_size: int = gl.file_size("user://save.json")
 	_check(save_size < 400000, "save stays small after a month of data (%s)" % gl.bytes(save_size))
-	game.reset_game()
+	_new_game(game)
 
 	# Update card on Profile, and old update files are cleaned up.
 	var up = root.get_node("Updater")
@@ -655,7 +663,7 @@ func _run() -> void:
 	main.show_page(0)
 
 	# Exploit fixes from play-testing.
-	game.reset_game()
+	_new_game(game)
 	game.sim_time = 1.8e9
 	game.cash = 1.0e6
 	game.open_business("shop", "Test Shop")
@@ -687,7 +695,7 @@ func _run() -> void:
 	game.restore_code(code2)
 	_check(absf(game.price("PEPE") - p1) < p1 * 0.001, "restoring a backup doesn't re-roll prices")
 	game.sim_time = -1.0
-	game.reset_game()
+	_new_game(game)
 	# Bulk buy: the cost shown is exactly what is spent; Max never overspends.
 	game.cash = 1.0e6
 	game.open_business("shop", "Bulk Test")
@@ -696,7 +704,7 @@ func _run() -> void:
 	var bcash: float = game.cash
 	var bgot: int = game.buy_units("shop", bn)
 	_check(bn == 4 and bgot == bn and absf((bcash - game.cash) - bc) < 0.01, "x10 buys up to the room left and costs what it shows (%d, %.2f vs %.2f)" % [bgot, bcash - game.cash, bc])
-	game.reset_game()
+	_new_game(game)
 	game.cash = 1.0e4
 	game.open_business("shop", "Max Test")
 	game.cash = 3000.0
@@ -704,7 +712,7 @@ func _run() -> void:
 	var mc: float = game.bulk_cost("shop", mx)
 	_check(mx >= 2 and mc <= 3000.0 and game.bulk_cost("shop", mx + 1) > 3000.0, "Max buys as many as the cash covers (%d for %.2f)" % [mx, mc])
 	_check(game.buy_units("shop", mx + 1) == 0 or mx + 1 > game.capacity("shop"), "a bulk buy you can't afford buys nothing")
-	game.reset_game()
+	_new_game(game)
 	# Milestones, synergies and the achievement bonus.
 	game.cash = 1.0e9
 	game.open_business("food", "Mile Test")
@@ -725,7 +733,7 @@ func _run() -> void:
 	for k in 200:
 		game.achieved["fake_%d" % k] = true
 	_check(is_equal_approx(game.ach_bonus(), Data.ACH_BONUS_CAP) and ab < Data.ACH_BONUS_CAP, "achievement bonus is capped")
-	game.reset_game()
+	_new_game(game)
 	# Crits and golden sun buffs.
 	game.cash = 1.0e6
 	game.open_business("shop", "Crit Test")
@@ -759,7 +767,7 @@ func _run() -> void:
 	game.apply_offline(3600.0)
 	_check(game.away_earned <= plain_h * 1.02 + 10.0, "Rush never pays while away (%.2f h)" % (game.away_earned / maxf(1.0, plain_h)))
 	game.sim_time = -1.0
-	game.reset_game()
+	_new_game(game)
 	# Crypto mining: rig prices climb across all coins, mining pays coins,
 	# is capped, counts only 8 h while away, and a restore pays nothing.
 	game.cash = 1.0e9
@@ -830,7 +838,7 @@ func _run() -> void:
 	# Reset then restore can't re-roll the market.
 	var pr0: float = game.price("PEPE")
 	var rcode: String = game.backup_code()
-	game.reset_game()
+	_new_game(game)
 	_check(absf(game.price("PEPE") - pr0) < pr0 * 0.001, "a reset keeps the live market")
 	game.restore_code(rcode)
 	_check(absf(game.price("PEPE") - pr0) < pr0 * 0.001 and game.rigs_total() > 0, "reset then restore brings back rigs and keeps prices")
@@ -838,23 +846,23 @@ func _run() -> void:
 		if game.price(c[0]) <= 0.0:
 			_check(false, "coin %s has a price" % c[0])
 	game.sim_time = -1.0
-	game.reset_game()
+	_new_game(game)
 	# Restore guard: a backup can't rewind the game it came from, even after a reset.
 	game.restore_guard = true
 	game.sim_time = -1.0
-	game.reset_game()
+	_new_game(game)
 	game.cash = 5000.0
 	game.save_game()
 	var gcode: String = game.backup_code()
 	var gk := str(int(game.started_at))
 	game._guard[gk] = game.now() + 3600.0   # the game has moved on an hour
 	_check(not game.restore_code(gcode) and game.restore_error != "", "an older backup can't rewind the same game")
-	game.reset_game()
+	_new_game(game)
 	_check(not game.restore_code(gcode), "nor after a reset")
 	game._guard.erase(gk)
 	_check(game.restore_code(gcode), "it works on a new phone (no record of that game)")
 	game.restore_guard = false
-	game.reset_game()
+	_new_game(game)
 	# Rebirth: every saved key is either kept or cleared, nothing forgotten.
 	var rb_keys: Array = game.to_dict().keys()
 	var rb_unlisted: Array = []
@@ -865,7 +873,7 @@ func _run() -> void:
 		if rb_n_in != 1:
 			rb_unlisted.append(k)
 	_check(rb_unlisted.is_empty(), "every saved field is either kept or cleared by a rebirth %s" % str(rb_unlisted))
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e9
 	_check(game.rebirth_pending() == 0 and game.do_rebirth() == 0, "no rebirth below £10B")
 	game.cash = 1.0e13
@@ -931,10 +939,10 @@ func _run() -> void:
 	rb_old12.erase("rebirth")
 	var rb_mig: Dictionary = game._migrate(rb_old12)
 	_check(int(rb_mig["version"]) == game.SAVE_VERSION and rb_mig.has("rebirth") and (rb_mig["rebirth"]["nodes"] as Dictionary).is_empty(), "v12 saves load with an empty tree")
-	game.reset_game(true)
+	_new_game(game, true)
 	# Casino: locked until bought, bets and wins capped by income, every
 	# round saved at once, chips go on rebirth but the unlock stays.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e6
 	_check(not game.casino_open() and not game.buy_chips(100.0), "casino starts locked")
 	game.rebirth["earned"] = 10
@@ -1055,9 +1063,9 @@ func _run() -> void:
 	cs_old.erase("casino")
 	var cs_mig: Dictionary = game._migrate(cs_old)
 	_check(cs_mig.has("casino") and not bool(cs_mig["casino"]["open"]), "v13 saves load with the casino locked")
-	game.reset_game(true)
+	_new_game(game, true)
 	# Back up, gamble, restore if down: refused even a minute later.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.grant_node("u_casino")
 	game.cash = 1.0e6
 	game.buy_chips(1000.0)
@@ -1069,9 +1077,9 @@ func _run() -> void:
 	game._guard.erase(str(int(game.started_at)) + "!")
 	game._guard.erase(str(int(game.started_at)))
 	game.restore_guard = false
-	game.reset_game(true)
+	_new_game(game, true)
 	# Tree unlock content: locked until its node, never part of completion %.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e15
 	_check(not game.open_business("fusion", "Test Fusion"), "Frontier companies stay locked without the node")
 	_check(not game.buy_property(Data.PROPERTIES.size()), "island estates stay locked without the node")
@@ -1090,9 +1098,9 @@ func _run() -> void:
 	_check(game.prop_owned(Data.PROPERTIES.size() + 2) and game.owns("fusion") and game.item_owned("relics", 0), "unlock content survives save and load")
 	game.recalc()
 	_check(game.prop_rent(Data.PROPERTIES.size() + 2) > 0.0 and game.biz_income("fusion") > 0.0, "and earns")
-	game.reset_game(true)
+	_new_game(game, true)
 	# Dividends: a set rate per company, paid once an hour on the hour.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e6
 	game.sim_time = 1.7e9 + 600.0   # 10 minutes past an hour
 	game.div_hour = -1
@@ -1116,9 +1124,9 @@ func _run() -> void:
 	var dv_div: float = float(game.counters.get("dividends_earned", 0.0))
 	_check(dv_div <= dv_paid * (1.0 + ceil(game.offline_cap_h())) * 1.01, "time away pays at most the away cap in hours")
 	game.sim_time = -1.0
-	game.reset_game(true)
+	_new_game(game, true)
 	# Auto clicker: bought in levels, taps while you play, pauses when idle.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e5
 	_check(game.auto_tick(10.0) == 0, "no auto clicker, no auto taps")
 	_check(game.buy_auto() and game.auto_level == 1 and absf(game.cash - (1.0e5 - float(Data.AUTO_LEVELS[0][0]))) < 0.01, "auto clicker level 1 costs %s" % game.money_short(Data.AUTO_LEVELS[0][0]))
@@ -1219,9 +1227,9 @@ func _run() -> void:
 	ac_old["version"] = 15
 	ac_old.erase("auto_level")
 	_check(int(game._migrate(ac_old).get("auto_level", -1)) == 0, "v15 saves load with no auto clicker")
-	game.reset_game(true)
+	_new_game(game, true)
 	# Selling a company pays half its value; a manager can be switched off.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e7
 	game.open_business("shop", "Sell Test")
 	game.biz["shop"]["units"] = game.capacity("shop")
@@ -1238,7 +1246,7 @@ func _run() -> void:
 	var sl_got: float = game.sell_business("shop")
 	_check(absf(sl_got - game.biz_value("shop") * 0.5) < 0.01 or (absf(sl_got - sl_price) < 0.01 and not game.owns("shop") and absf(game.cash - sl_cash - sl_got) < 0.01), "selling pays half the company's value and removes it")
 	# Tired taps: a tapping app can't farm for hours at full pay.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 0.0
 	game._tap_heat = 0.0
 	game._heat_ms = Time.get_ticks_msec()
@@ -1291,10 +1299,10 @@ func _run() -> void:
 	game.sim_time = -1.0
 	game.boost_until = 0.0
 	game._tap_heat = 0.0
-	game.reset_game(true)
+	_new_game(game, true)
 	# Bank: savings earn capped interest; a loan is repaid in set payments and
 	# can push cash into the minus.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 1.7e9
 	game.cash = 1.0e5
 	_check(game.deposit(4.0e4) and absf(game.savings() - 4.0e4) < 0.01 and absf(game.cash - 6.0e4) < 0.01, "deposit moves cash into savings")
@@ -1325,7 +1333,7 @@ func _run() -> void:
 	_check(game._migrate(bk_old).has("bank"), "v16 saves load with an empty bank")
 	# 1.2 season bar: points from goals, suns and the day's first tap; milestones
 	# land in the claim list with the amount fixed; it resets each week.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 1.9e9
 	game.recalc()
 	game.income_per_hour = 1000.0
@@ -1360,10 +1368,10 @@ func _run() -> void:
 	game.tap()
 	_check(game.season_pts() <= sp0 + 5.0 and int(game.counters.get("tap_day", -1)) != td0 or game.season_pts() == sp0, "season: the day's first tap adds 5 once, more taps add nothing")
 	game.sim_time = -1.0
-	game.reset_game(true)
+	_new_game(game, true)
 	# 1.2 company upgrade paths: five named steps, +25% each, gated by stage,
 	# priced no faster than a unit's payback, counted in what you've invested.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e6
 	game.open_business("shop", "Up Test")
 	_check(game.biz_up_level("shop") == 0 and not bool(game.biz_up_next("shop")["ready"]), "upgrade path: step 1 waits for stage 2")
@@ -1385,10 +1393,10 @@ func _run() -> void:
 	_check(game.biz_up_level("shop") == 5 and game.biz_up_next("shop").is_empty(), "upgrade path: five steps, then done")
 	game.biz["shop"].erase("ups")
 	_check(game.biz_up_level("shop") == 0, "upgrade path: old saves (no steps saved) start at 0")
-	game.reset_game(true)
+	_new_game(game, true)
 	# 1.2 fixed-term savings: capped, fixed rate, pays into the claim list when
 	# it ends; breaking early returns principal minus 5%; never beats a loan.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 1.9e9
 	game.cash = 1.0e9
 	game.recalc()
@@ -1428,9 +1436,9 @@ func _run() -> void:
 	t17["bank"] = {"saved": 0.0, "loan": {}}
 	_check(game._migrate(t17).has("bank"), "saves without terms still load")
 	game.sim_time = -1.0
-	game.reset_game(true)
+	_new_game(game, true)
 	# 1.2 days played, rank title, showcase and medals.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 1.9e9
 	game.streak_day = -1
 	for dpi in 7:
@@ -1459,7 +1467,7 @@ func _run() -> void:
 	for g0 in mg:
 		n_tiers += (g0["tiers"] as Array).size()
 	_check(n_tiers == game.achievements().size() and mg.size() < game.achievements().size(), "medals group every achievement, fewer rows")
-	game.reset_game(true)
+	_new_game(game, true)
 	# 1.2 records and rivals.
 	_check(Data.RIVALS.size() >= 30, "at least 30 rivals")
 	var round_worths := 0
@@ -1472,7 +1480,7 @@ func _run() -> void:
 	rv_old["counters"]["rivals"] = 5.0   # passed the old £500M rival
 	var rv_mig: Dictionary = game._migrate(rv_old)
 	_check(int(rv_mig["counters"]["rivals"]) == 11, "v17 rivals passed maps onto the new list (5 old -> 11 new)")
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 0.0
 	game._earn(1234.0)
 	game._earn(66.0)
@@ -1484,7 +1492,7 @@ func _run() -> void:
 	game.sim_time = -1.0
 	# Spend smart's summary counts units as "Name: N units", one unit as
 	# "Name: 1 unit" (never "15 Food trucks units" or "1 Car dealer units").
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e6
 	game.open_business("shop", "Shop")
 	game.cash = game.unit_price("shop") * 1.5   # one unit: the singular
@@ -1498,13 +1506,13 @@ func _run() -> void:
 		var n := t.get_slice(": ", 1).to_int()
 		ss_ok = ss_ok and t.begins_with(String(Data.business("shop")["name"]) + ": ") and t.ends_with(" unit" if n == 1 else " units")
 	_check(ss_ok, "Spend smart says \"Name: 1 unit\" or \"Name: N units\" (%s)" % ", ".join(ss.map(func(x): return String(x["text"]))))
-	game.reset_game(true)
+	_new_game(game, true)
 	_check(ss_reset[0], "a reset tells the pages (game_reset), so Earn's Recent log can forget the old game")
 	await _test_v13(game)
 	await _desktop(game)
 	_logo_checks()
 	# Money stress test (1.2): a long frame pays at most 1 s; bad numbers do nothing.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e6
 	game.open_business("shop", "Shop")
 	game.recalc()
@@ -1527,7 +1535,7 @@ func _run() -> void:
 	_check(typeof(wj) == TYPE_DICTIONARY and String(wj.get("rate", "")) == game.money_short(game.base_income()) and String(wj.get("rate_short", "")).begins_with("£") and String(wj.get("rate_short", "")).length() <= String(wj["rate"]).length(), "save writes the widget's income an hour (%s)" % str(wj))
 
 	# 1.3: flicking the clock back and forward can't pay the same hours twice.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e6
 	game.open_business("shop", "Clock Shop")
 	game.recalc()
@@ -1550,7 +1558,7 @@ func _run() -> void:
 
 	# Exploit regressions (1.2 play-test).
 	_check(not TowerMath.is_safe([[1.0, 2.0]], 0, 1) and TowerMath.is_safe([[1.0, 2.0]], 0, 0), "tower: a saved (float) layout still knows its bad boxes")
-	game.reset_game(true)
+	_new_game(game, true)
 	game.season = {"week": game._week(), "pts": 500.0, "got": [0.0, 1.0, 2.0, 3.0, 4.0]}   # as loaded from a save
 	var rw_before: int = game.rewards.size()
 	game.season_add(5.0)
@@ -1563,7 +1571,7 @@ func _run() -> void:
 	game.recalc()
 	var full_cost: float = float(game.biz_up_next("hotel").get("cost", 0.0))
 	_check(one_unit_cost >= full_cost * 0.9, "upgrade steps cost the same with one unit as with every slot filled")
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e9
 	game.recalc()
 	var t0: float = game.now()
@@ -1578,7 +1586,7 @@ func _run() -> void:
 			term_keys += 1
 	_check(term_keys == 2, "two terms opened in the same second both pay")
 	game.sim_time = -1.0
-	game.reset_game(true)
+	_new_game(game, true)
 	# Toasts queue: a second message never cuts the first one short.
 	var tk = root.get_node("Kit")
 	tk._toast_q.clear()
@@ -1592,7 +1600,7 @@ func _run() -> void:
 	tk._toast_q.clear()
 	# Rewards wait for a tap: achievements and goals add to the list, claiming
 	# pays exactly once, and the amount doesn't grow while it waits.
-	game.reset_game()
+	_new_game(game)
 	game.cash = 0.0
 	game.tap_cap = false
 	for k in 120:
@@ -1609,9 +1617,9 @@ func _run() -> void:
 	game.recalc()
 	game.claim_all()
 	_check(game.unclaimed() == 0, "Claim all clears the list")
-	game.reset_game()
+	_new_game(game)
 	# Converting coins keeps the value, less the usual sell spread.
-	game.reset_game()
+	_new_game(game)
 	game.cash = 1.0e6
 	game.buy_asset("coin", "XRP", 1.0e5)
 	var xv: float = game.holding(game.coins, "XRP") * game.price("XRP")
@@ -1620,7 +1628,7 @@ func _run() -> void:
 	_check(absf(btc_v - xv * 0.5 * (1.0 - Data.SELL_SPREAD)) < xv * 0.001 and absf(game.cash - 9.0e5) < 1.0, "converting half the XRP into BTC keeps the value less the spread")
 	_check(game.convert_coin("XRP", "XRP", 1.0) == 0.0 and game.convert_coin("DOGE", "BTC", 1.0) == 0.0, "no converting into the same coin or from a coin you don't own")
 	# Head office upgrades: each works once and changes its rule.
-	game.reset_game()
+	_new_game(game)
 	game.cash = 1.0e13
 	game.open_business("shop", "Office Test")
 	var tv0: float = game.tap_value()
@@ -1644,7 +1652,7 @@ func _run() -> void:
 	game.buy_upgrade("lock")
 	_check(Data.UP_LOCK == 0.25 and lk0 > 0.0 and absf(game.stake_rate("XRP") / lk0 - (1.0 + Data.UP_LOCK)) < 0.001, "Better vault: locks earn 25% more, as Head office says")
 	_check(Data.UP_DEALS == 0.25 and Data.UP_MINE == 0.25, "Dealmaker and Cooler miners keep the values game_state pays")
-	game.reset_game()
+	_new_game(game)
 	_check(game.upgrades.is_empty(), "a reset clears upgrades")
 	# A real save from version 1.0.31 (save v7) still loads, with nothing lost.
 	var fx := FileAccess.get_file_as_string("res://tests/fixtures/save_v7.json")
@@ -1665,9 +1673,11 @@ func _run() -> void:
 		main.show_page(ti)
 		await process_frame
 	_check(true, "every tab opens with the old save")
+	_pc17(game)
+	_pc_old_saves(game)
 	_savefiles(game)
 	await _price_chips(game, main)
-	game.reset_game()
+	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
 
@@ -1877,6 +1887,7 @@ func _test_v13(game) -> void:
 	_check(aw.has("earned") and aw.has("jobs") and aw.has("service") and aw.has("rewards"), "1.3: the away card has what it needs")
 	# Dividend reinvest: dividends buy more of the same share; off by default.
 	_check(not game.div_reinvest, "1.3: dividend reinvest starts off")
+	game._pc_grant(["stocks"])   # the 1.2 code restored above held no shares, so it has no PC
 	game.cash = 1.0e6
 	game.buy_asset("share", "NRV", 5.0e5)
 	var dq0: float = game.holding(game.shares, "NRV")
@@ -1961,12 +1972,12 @@ func _test_v13(game) -> void:
 	_v16(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
-	game.reset_game(true)
+	_new_game(game, true)
 
 
 func _eco14_setup(game) -> void:
 	## A fresh game with a few companies, so caps and paybacks have something to read.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 2.0e9
 	game.cash = 1.0e12
 	for id in ["shop", "food", "taxi", "shipping", "factory"]:
@@ -2165,11 +2176,11 @@ func _smartspend(game) -> void:
 	game.cash = 1.0e13
 	_check(game.can_rebirth() and game.do_rebirth() > 0 and game.smart_spend_set() and bool(game.smart_spend["crypto"]) and float(game.smart_spend["frac"]) == 1.0,
 		"smart spend: a rebirth keeps the settings")
-	game.reset_game(true)
+	_new_game(game, true)
 	_check(not game.smart_spend_set(), "smart spend: a reset asks again")
 	# The bank is never spent by itself (owner's rule): at £0 cash with money
 	# in savings, Spend smart buys nothing and savings stay as they are.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 5000.0
 	game.cash = 2.0e6
 	game.open_business("shop", "Sam's Shop")
@@ -2185,7 +2196,7 @@ func _smartspend(game) -> void:
 	got_ad = game.spend_smart(1.0, {"biz": true, "frac": 1.0, "set": true})
 	_check(game.savings() >= s_before - 0.01 and game.cash >= 0.0, "smart spend: with cash it spends only cash, never savings")
 	game.set_auto_deposit(false)
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = -1.0
 
 
@@ -2339,7 +2350,7 @@ func _autodep(game) -> void:
 	game.set_auto_deposit(true)
 	var code: String = game.backup_code()
 	var gk := str(int(game.started_at))
-	game.reset_game(true)
+	_new_game(game, true)
 	for sfx in ["", "!", "t"]:
 		game._guard.erase(gk + sfx)
 	_check(not game.auto_deposit and game.restore_code(code) and game.auto_deposit, "auto deposit: a backup code round-trips the switch")
@@ -2349,7 +2360,7 @@ func _autodep(game) -> void:
 	var sv: float = game.savings()
 	_check(sv > 0.0 and game.can_rebirth() and game.do_rebirth() > 0, "auto deposit: rebirth with savings in the bank (%s saved)" % game.money_short(sv))
 	_check(game.auto_deposit and game.savings() == 0.0, "auto deposit: rebirth keeps the switch and empties savings")
-	game.reset_game(true)
+	_new_game(game, true)
 	_check(not game.auto_deposit, "auto deposit: a reset turns it off")
 	game.sim_time = -1.0
 
@@ -2540,7 +2551,7 @@ func _eco14(game) -> void:
 	_check(game.save_problem(bad) != "", "1.4 saves: a backup with bad days kept is refused")
 	game.shares["NRV"]["held"] = 1.0e30
 	_check(game.share_held_days("NRV") == Data.SHARE_HOLD_DAYS, "1.4 saves: an edited huge days kept is read at the limit")
-	game.reset_game(true)
+	_new_game(game, true)
 
 
 func _code_of(json_text: String) -> String:
@@ -2554,7 +2565,7 @@ func _comeback(game) -> void:
 	## 1.3.x: rewards calendar, monthly goals, wider daily goals, next step,
 	## visit notes and the Away time steps.
 	game._tz_bias_min = 0
-	game.reset_game(true)
+	_new_game(game, true)
 	var day0: float = floor(2.0e9 / 86400.0) * 86400.0 + 10.0 * 3600.0   # 10:00 on some day
 	game.sim_time = day0
 	game.counters["clock_seen"] = day0
@@ -2792,7 +2803,7 @@ func _fixwave(game) -> void:
 	## rebirth goals, the term floor, tapping waits, late ladders, hints.
 	game.sim_time = -1.0
 	game.restore_guard = false
-	game.reset_game(true)
+	_new_game(game, true)
 	# 1. A backup code holds no casino round in play and no jackpot salt.
 	game.grant_node("u_casino")
 	game.cash = 1.0e6
@@ -2814,7 +2825,7 @@ func _fixwave(game) -> void:
 	_check(game.casino_stake(tiny) and int(game.counters.get("jp_n", 0)) == jn0, "a bet under 1% of the max bet doesn't count towards the jackpot rolls")
 	_check(game.casino_stake(game.jackpot_min_bet()) and int(game.counters.get("jp_n", 0)) == jn0 + 1 and int(game.casino.get("jp_salt", 0.0)) != 0, "a 1% bet counts, and the rolls get a secret salt")
 	# 2. Restore as undo: a code from before a trade can't come back into this game.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.restore_guard = true
 	game.cash = 1.0e6
 	game.save_game()
@@ -2834,7 +2845,7 @@ func _fixwave(game) -> void:
 	game._guard_write()
 	game.restore_guard = false
 	# 3. Miner preview: what the next miner adds is what it really adds.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e9
 	game.open_business("shop", "Miner Shop")
 	game.biz["shop"]["stage"] = Data.MAX_STAGE   # a big shop, so the mining cap doesn't hide the miners
@@ -2853,7 +2864,7 @@ func _fixwave(game) -> void:
 	_check(mine_ok and game.rigs_total() == 5 and not game.mining_capped(), "miner preview gain = real gain of the next miner (%s)" % mine_txt)
 	# 4. After a rebirth: "Earn £X" goals start again from the new income;
 	# the day's wheel spin stays used; RBP can't overflow.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.grant_node("u_casino")
 	game.cash = 2.0e10
 	game.open_business("shop", "Rebirth Shop")
@@ -2890,7 +2901,7 @@ func _fixwave(game) -> void:
 	_check(tc_pend > 0 and tc_got == tc_pend and game.rebirths() == tc_runs + 1 and game.rbp_free() == tc_free + tc_pend and game.tree_complete() and game.cash < 1.0e13,
 		"with the whole tree owned a rebirth still resets the run and keeps %d spare points" % tc_got)
 	# 6. Term cap: about a day of base income early on (floor £1K, was £10K).
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e6
 	game.open_business("shop", "Term Shop")
 	game.recalc()
@@ -3014,7 +3025,7 @@ func _fixwave(game) -> void:
 	_check(absf(w_min / w_tot - 26.0) < 0.5, "the wheel averages about 26 minutes (%.1f)" % (w_min / w_tot))
 	# Run records (for Records): time to £1B and £10B this run and best ever,
 	# this run's best day, golden suns caught today.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 2.0e9
 	game.started_at = game.sim_time
 	game.counters.erase("run_started")
@@ -3053,7 +3064,7 @@ func _fixwave(game) -> void:
 	game._check_achievements()
 	_check(float(game.counters["run_1b_s"]) == -1.0 and float(game.counters["run_10b_s"]) == -1.0 and not game.counters.has("best_10b_s"), "an old run already past £10B has no made-up time")
 	# Calendar and monthly goals pay what they show (W3's pages).
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e6
 	game.open_business("shop", "Calendar Shop")
 	game.recalc()
@@ -3082,7 +3093,7 @@ func _fixwave(game) -> void:
 	# A. The tap boost waits long enough that tiny visits can't farm it.
 	_check(game.BOOST_COOLDOWN_S >= 1800.0 and game.BOOST_COOLDOWN_S <= 3600.0, "the tap boost's wait is 30 to 60 minutes (%d min)" % int(game.BOOST_COOLDOWN_S / 60.0))
 	# ...but a long visit still boosts every 11 minutes: 10 minutes of play also make it ready.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 2.0e9
 	game.boost_ready_at = 0.0
 	_check(game.start_boost() and not game.boost_ready(), "boost used: it waits")
@@ -3101,7 +3112,7 @@ func _fixwave(game) -> void:
 	_check(absf(game.tap_rest_s() - 30.0) < 1.0, "tired taps: about 30 s of rest left (%.1f)" % game.tap_rest_s())
 	game._tap_heat = 0.0
 	_check(game.tap_rest_s() == 0.0, "fresh taps need no rest")
-	game.reset_game(true)
+	_new_game(game, true)
 
 
 func _desk_fresh(game, t: float) -> void:
@@ -3128,7 +3139,7 @@ func _desktop(game) -> void:
 	## phone (desktop false) never changes.
 	var keep_desk: bool = game.desktop
 	game.restore_guard = false
-	game.reset_game(true)
+	_new_game(game, true)
 	_check(not game.desktop or OS.get_cmdline_user_args().has("--desktop"), "desktop: off in tests unless asked for")
 	# Phone: nothing goes away, all open time is play.
 	game.desktop = false
@@ -3292,7 +3303,7 @@ func _desktop(game) -> void:
 	# 5b. The real frames (not the sim clock): away pays nothing live; idle
 	# but not yet away earns, while play timers stand still.
 	game.sim_time = -1.0
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 2.0e5
 	game.open_business("shop", "Shop")
 	game.buy_units("shop", 8)
@@ -3333,7 +3344,7 @@ func _desktop(game) -> void:
 	game.sim_time = -1.0
 	game.desktop = true
 	game._desk_away_at = 0.0
-	game.reset_game(true)
+	_new_game(game, true)
 	game.tap_cap = true
 	game.boost_until = 0.0
 	game.frenzy_until = 0.0
@@ -3382,7 +3393,7 @@ func _desktop(game) -> void:
 	game.restore_guard = true
 	game.sim_time = -1.0
 	game.desktop = true
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 4.0e5
 	game.open_business("shop", "Desk Shop")
 	game.buy_units("shop", 3)
@@ -3394,12 +3405,12 @@ func _desktop(game) -> void:
 	var keys_d: Array = _decode(code_d).keys()
 	var gk_d := str(int(game.started_at))
 	game.desktop = false
-	game.reset_game(true)
+	_new_game(game, true)
 	for sfx in ["", "!", "t"]:
 		game._guard.erase(gk_d + sfx)
 	var ok_d: bool = game.restore_code(code_d)
 	_check(ok_d and game.cash >= 12345.66 and game.cash < 12345.67 + 1.0 and game.owns("shop") and String(game.biz["shop"]["name"]) == "Desk Shop", "a backup code from the PC restores on a phone (ok %s, cash %.2f, error '%s', same start %s)" % [ok_d, game.cash, game.restore_error, str(int(game.started_at)) == gk_d])
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 4.0e5
 	game.open_business("shop", "Phone Shop")
 	game.cash = 7654.32
@@ -3408,7 +3419,7 @@ func _desktop(game) -> void:
 	var gk_p := str(int(game.started_at))
 	game.desktop = true
 	game._desk_away_at = 0.0
-	game.reset_game(true)
+	_new_game(game, true)
 	for sfx in ["", "!", "t"]:
 		game._guard.erase(gk_p + sfx)
 	_check(game.restore_code(code_p) and game.cash >= 7654.31 and game.cash < 7654.32 + 1.0 and String(game.biz["shop"]["name"]) == "Phone Shop", "a backup code from a phone restores on the PC")
@@ -3421,7 +3432,7 @@ func _desktop(game) -> void:
 	game._desk_seen_at = -1.0
 	game._desk_focus = true
 	game.sim_time = -1.0
-	game.reset_game(true)
+	_new_game(game, true)
 
 
 func _rbfix(game) -> void:
@@ -3429,7 +3440,7 @@ func _rbfix(game) -> void:
 	## every achievement can be won, and mining's cap holds after the tree.
 	game.restore_guard = false
 	# 1. A rebirth pays only for what the run added, not for the start cash.
-	game.reset_game(true)
+	_new_game(game, true)
 	var last := ""
 	var dearest := -1
 	for n in RebirthTree.nodes():
@@ -3483,7 +3494,7 @@ func _rbfix(game) -> void:
 	game.recalc()
 	_check(game.can_rebirth() and game.rebirth_pending() == game.rbp_for(game.run_gain()) and game.rebirth_pending() >= 10, "rbfix: £10B earned on top opens it again (%d RBP)" % game.rebirth_pending())
 	# Honest play pays the same: no start nodes, so nothing is taken off.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 1.0e13
 	game.recalc()
 	_check(game.run_start_worth() == 0.0 and game.rebirth_pending() == 100, "rbfix: a run with no start cash still gets 100 RBP at £10T")
@@ -3551,7 +3562,7 @@ func _house(game) -> void:
 	## The Casino company: opened by the Sol Casino node, income from the
 	## house edge, a sweet spot per save that is never shown or re-rolled.
 	game.restore_guard = false
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = 2.0e9
 	game.cash = 1.0e9
 	_check(not game.open_business("gaming", "Test Casino") and not game.businesses().has(Data.GAMING), "house: no Casino company before the Sol Casino node")
@@ -3759,7 +3770,7 @@ func _savefiles(game) -> void:
 	## of the wrong shape never cost a game or stop the game running.
 	game.restore_guard = false
 	game.sim_time = -1.0
-	game.reset_game(true)
+	_new_game(game, true)
 	var tmp_abs: String = ProjectSettings.globalize_path(game.SAVE_TMP)
 	var trouble := [0]
 	var on_trouble := func(_t): trouble[0] += 1
@@ -3823,13 +3834,13 @@ func _savefiles(game) -> void:
 	# The guard still works otherwise (a reset is not a lost save).
 	game._guard[str(int(game.started_at))] = game.now() + 3600.0
 	game._guard_write()
-	game.reset_game()
+	_new_game(game)
 	_check(not game.restore_code(lost_code), "a reset still can't be undone with an older code")
 	game._guard = {}
 	game._guard_write()
 	game.restore_guard = false
 	# A save made by a newer Sol: not loaded, never overwritten.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 555.0
 	var newer: Dictionary = JSON.parse_string(game.save_json())
 	newer["version"] = game.SAVE_VERSION + 1
@@ -3875,7 +3886,7 @@ func _savefiles(game) -> void:
 	game.load_game()
 	_check(absf(game.cash - 7000.0) < 50.0 and game.load_notice == "", "main and .bak both fail the checks: the main loads, repaired (%.0f)" % game.cash)
 	# Odd text in a name still saves and loads.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 5.0e4
 	game.open_business("shop", "Café Sam ☀ 日")
 	game.save_game()
@@ -3886,21 +3897,21 @@ func _savefiles(game) -> void:
 	_check(game.save_problem(part_loan) != "", "a code with half a loan is refused (M7)")
 	game.save_trouble.disconnect(on_trouble)
 	# Reset: the game before it is kept apart; Reinvest dividends is cleared.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.cash = 777.0
 	game.div_reinvest = true
 	game.save_game()
-	game.reset_game()
+	_new_game(game)
 	_check(_file_cash(game.SAVE_PRE_RESET) == 777.0 and not game.div_reinvest, "a reset keeps the old game in save.pre_reset.json and clears Reinvest dividends")
 	# Codes stay short: the Stats chart goes in at a coarser step.
-	game.reset_game(true)
+	_new_game(game, true)
 	for i in game.HISTORY_MAX:
 		game.history.append([1.7e9 + i * 300.0, 1000.0 + i, 10.0 + i])
 	var hcode: String = game.backup_code()
 	var hd: Dictionary = _decode(hcode)
 	_check((hd.get("history", []) as Array).size() <= game.CODE_HISTORY_MAX and (hd["history"] as Array).back() == game.history.back(), "a backup code carries a thinned Stats chart (%d points, %d chars)" % [(hd.get("history", []) as Array).size(), hcode.length()])
 	# Rebirth brings back every kept field by name.
-	game.reset_game(true)
+	_new_game(game, true)
 	for k in game.REBIRTH_KEEP:
 		_check(k in game, "rebirth keeps a real field: %s" % k)
 	game.cash = 1.0e13
@@ -3922,7 +3933,7 @@ func _savefiles(game) -> void:
 	_check(differ.is_empty() and game.rebirths() == 1, "a rebirth keeps every REBIRTH_KEEP field as it was %s" % str(differ))
 	game.vibrate = true
 	# The free wheel and golden suns: an older code can't come back to re-roll them (a1 H3).
-	game.reset_game(true)
+	_new_game(game, true)
 	game.grant_node("u_casino")
 	game.casino.erase("wheel_day")
 	game.save_game()
@@ -3940,7 +3951,7 @@ func _savefiles(game) -> void:
 	game.restore_guard = false
 	# Keep screen on: off by default (a2 H3); the Settings switch turns it on.
 	_check(ProjectSettings.get_setting("display/window/energy_saving/keep_screen_on") == false, "the screen may sleep unless Keep screen on is switched on")
-	game.reset_game(true)
+	_new_game(game, true)
 
 func _w2fix(game) -> void:
 	## 1.5.x full review, economy (W2): each fix holds.
@@ -4157,7 +4168,7 @@ func _w2fix(game) -> void:
 	game.rebirth["nodes"] = {}
 	game._rb_cache = {}
 	game.sim_time = -1.0
-	game.reset_game(true)
+	_new_game(game, true)
 
 
 func n_buys_all(got: Array) -> int:
@@ -4214,7 +4225,7 @@ func _v16(game) -> void:
 	else:
 		_check(absf(game.chips() - ch0 - float(sp["amount"])) < 0.01 and absf(game.total_earned - te0) < 0.01, "p1 L1: wheel chips go to chips, not earnings")
 	# p6 F10: the wheel pays on at least WHEEL_MIN_H an hour, even with no company.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.grant_node("u_casino")
 	game.casino["wheel_day"] = -1
 	var sp2: Dictionary = game.spin_wheel()
@@ -4318,12 +4329,12 @@ func _v16(game) -> void:
 	game.ui["guide_done"] = true
 	game.ui["invest_tab"] = 2
 	game.sci = true
-	game.reset_game()
+	_new_game(game)
 	_check(float(game.ui.get("vol", 0.0)) == 0.2 and float(game.ui.get("text_size", 0.0)) == 1.1 and game.sci and not game.ui.has("guide_done") and not game.ui.has("invest_tab"), "p6 F5: a reset keeps the settings and starts the guide again")
 	game.sci = false
 	game.ui.erase("sci")
 	# p6 F6: goals made before the first company are made again once there is one.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.daily = {}
 	game._ensure_daily()
 	_check(game.daily["tasks"].size() == 1, "p6 F6: with no company the day has one goal")
@@ -4347,7 +4358,7 @@ func _v16(game) -> void:
 	var sw: float = game.convert_coin("BTC", "ETH", 1.0)
 	_check(sw > 0.0 and float(game.counters.get("crypto_profit", 0.0)) == cp0 and float(game.coins["ETH"]["cost"]) < 0.01,
 		"a coin swap books no crypto profit; the new coins keep the old cost (%s)" % game.money_short(float(game.coins["ETH"]["cost"])))
-	game.reset_game(true)
+	_new_game(game, true)
 	var t0: float = game.now()
 	var today: int = game._today()
 	game.counters["clock_seen"] = t0 + 30.0 * 86400.0
@@ -4391,7 +4402,7 @@ func _v16(game) -> void:
 	game.prices["NRV"] = pk
 	_check(r1 < r0 and absf(game.dividend_rate("NRV") - r0) < r0 * 1e-9, "p2 S1: the kept dividend rate follows the price")
 	# A v26 save loads: the monthly sun goal is moved over, unused counters go.
-	game.reset_game(true)
+	_new_game(game, true)
 	game.sim_time = -1.0
 	var d26: Dictionary = game.to_dict()
 	d26["version"] = 26
@@ -4410,7 +4421,7 @@ func _v16(game) -> void:
 	game.catch_sun()
 	_check(String(mt["id"]) == "sun" and float(mt["progress"]) == 4.0 and not game.counters.has("rigs_bought") and not game.counters.has("auto_bought") and float(game.history[0][1]) == 123457000.0 and int(game.to_dict()["version"]) == game.SAVE_VERSION and game.next_payout().size() == 2 and game.next_payout("shop").is_empty() and game._clock_pull_ok() == (float(game.counters.get("days_played", 0.0)) >= Data.CLOCK_PULL_DAYS),
 		"v26 save loads: the monthly sun goal is moved over and counts, old counters go, history is rounded")
-	game.reset_game(true)
+	_new_game(game, true)
 
 
 func _png(path: String) -> Image:
@@ -4507,7 +4518,7 @@ func _price_chips(game, main) -> void:
 	## 1.6 PriceChip: one look for every pay or claim chip, and a fill means
 	## the one best next buy on the screen, never more than one, never one
 	## you can't pay for.
-	game.reset_game()
+	_new_game(game)
 	_check(PriceChip.state(false, true) == PriceChip.WAIT and PriceChip.state(true, true) == PriceChip.PICK and PriceChip.state(true) == PriceChip.READY, "PriceChip: a pick you can't pay is a wait, not a fill")
 	var b := PriceChip.make("£1K")
 	root.add_child(b)
@@ -4576,4 +4587,208 @@ func _price_chips(game, main) -> void:
 	_check(bu._pick == "step" and all_fills == 1 and _chip_fills([], [bu._up_btn]) == 1 and _chip_fills([], [bu._exp_btn]) == 0, "Company page: the upgrade is the one filled chip when it is the best buy (pick %s, %d fills)" % [bu._pick, all_fills])
 	main.pop()
 	await create_timer(0.5).timeout
-	game.reset_game()
+	_new_game(game)
+
+
+func _pc17(game) -> void:
+	## 1.7 step 1: the PC. Shares, coins and mining live in its apps; parts,
+	## downloads on paid time, internet levels, heat, power, Auto-sell and the
+	## rebirth reset. Every price shown is the price paid.
+	game.restore_guard = false
+	game.sim_time = 1.8e9
+	game.reset_game(true)
+	_check(not game.pc_owned() and game.pc_price() == maxf(Data.PC_MIN, Data.PC_PRICE_H * game.reward_income()), "pc: a new game has no PC; it costs %s" % game.money_short(game.pc_price()))
+	_check(Data.OS_NAME == "Helios OS" and Data.TUBE_NAME == "VidTube" and Data.pc_app("tube")["name"] == Data.TUBE_NAME, "pc: the system and video site names live in Data")
+	# Gating: no PC, no shares or coins, with the reason the page shows.
+	game.cash = 1.0e6
+	_check(not game.buy_asset("share", "NRV", 1000.0) and not game.buy_asset("coin", "BTC", 1000.0) and game.shares.is_empty() and game.coins.is_empty(), "pc: no shares or coins without a PC")
+	_check(game.trade_block_reason("share") == "Needs a PC" and game.app_block_reason("stocks") == "Needs a PC" and game.miner_block_reason() == "Needs a PC", "pc: the reason is \"Needs a PC\"")
+	var sg: Array = game.spend_smart(1.0, {"biz": false, "shares": true, "crypto": true, "bank": false, "prop": false})
+	_check(game.shares.is_empty() and game.coins.is_empty() and game.cash == 1.0e6 and sg.is_empty(), "pc: Smart spend never buys shares or coins before their app")
+	# Buying the PC: the price shown is the price paid.
+	game.cash = game.pc_price() - 1.0
+	_check(not game.can_buy_pc() and not game.buy_pc(), "pc: can't buy the PC a pound short")
+	game.cash = 1.0e6
+	var pp: float = game.pc_price()
+	_check(game.buy_pc() and game.pc_owned() and absf(1.0e6 - pp - game.cash) < 0.01, "pc: buying the PC pays exactly its price (%s)" % game.money_short(pp))
+	_check(not game.buy_pc(), "pc: one PC only")
+	_check(game.app_installed("installer") and game.app_installed("computer") and game.app_installed("bin") and not game.app_installed("stocks"), "pc: App Installer, My Computer and Bin come built in")
+	_check(game.trade_block_reason("share") == "Needs the Stocks app" and game.trade_block_reason("coin") == "Needs Coin Wallet", "pc: shares need the Stocks app, coins need Coin Wallet")
+	_check(game.app_block_reason("miner") == "Needs Coin Wallet first" and game.app_block_reason("camera") == "Coming soon" and game.app_block_reason("stocks") == "", "pc: Crypto Miner needs Coin Wallet first; video apps are coming soon")
+	_check(not game.stake("BTC", 1.0) and game.convert_coin("BTC", "ETH", 1.0) == 0.0, "pc: no locks or swaps without Coin Wallet")
+	# Download time from size and internet speed, at every level.
+	var times_ok := true
+	for i in Data.NET_LEVELS.size():
+		game.pc["net"] = i
+		var want: float = float(Data.pc_app("stocks")["size_mb"]) * 8.0 / float(Data.NET_LEVELS[i]["mbps"])
+		times_ok = times_ok and absf(game.app_install_secs("stocks") - want) < 1e-6 and game.net_mbps() == float(Data.NET_LEVELS[i]["mbps"])
+	_check(times_ok, "pc: download time = size x 8 / Mbps at each internet level")
+	game.pc["net"] = 0
+	_check(game.app_install_secs("stocks") > 300.0 and game.app_install_secs("miner") > 600.0, "pc: Dial-up is slow (Stocks %.0f s)" % game.app_install_secs("stocks"))
+	# Buy Stocks on Dial-up: pays its price, downloads on paid time.
+	var ap: float = game.app_price("stocks")
+	var c0: float = game.cash
+	var secs: float = game.app_install_secs("stocks")
+	var got_sig := [""]
+	var on_sig := func(id): got_sig[0] = id
+	game.app_installed_sig.connect(on_sig)
+	_check(game.buy_app("stocks") and absf(c0 - ap - game.cash) < 0.01 and game.app_installing("stocks") == 0.0 and not game.app_installed("stocks"), "pc: an app pays its price and starts downloading (%s)" % game.money_short(ap))
+	_check(game.app_block_reason("stocks") == "Installing" and not game.buy_app("stocks"), "pc: one download per app")
+	game.sim_time += 3.0 * 86400.0   # a clock set forward moves no download
+	_check(game.app_installing("stocks") == 0.0, "pc: a clock set forward doesn't move a download")
+	game.advance(secs * 0.5)
+	_check(absf(game.app_installing("stocks") - 0.5) < 0.01 and absf(game.app_install_left_s("stocks") - secs * 0.5) < 1.0, "pc: half the time, half downloaded (%.2f)" % game.app_installing("stocks"))
+	# A backup made now and restored after it finishes: back to half, never twice.
+	var code: String = game.backup_code()
+	var cash_code: float = game.cash
+	game.advance(secs * 0.5 + 1.0)
+	_check(game.app_installed("stocks") and game.app_installing("stocks") < 0.0 and got_sig[0] == "stocks", "pc: the download finishes on time and says so")
+	_check(game.buy_asset("share", "NRV", 1000.0), "pc: with Stocks installed shares can be bought")
+	_check(game.restore_code(code) and not game.app_installed("stocks") and absf(game.app_installing("stocks") - 0.5) < 0.02 and absf(game.cash - cash_code) < 0.01, "pc: a restored backup comes back half downloaded, nothing given twice")
+	game.app_installed_sig.disconnect(on_sig)
+	# Time away: a download moves by the away cap at most.
+	var cap_s: float = game.offline_cap_h() * 3600.0
+	var big_mb: float = game.net_mbps() / 8.0 * cap_s * 2.0
+	game.pc["installs"] = [{"id": "speed", "mb": big_mb, "left": big_mb}]
+	game.apply_offline(7.0 * 86400.0)
+	_check(absf(game.app_installing("speed") - 0.5) < 0.01, "pc: a week away downloads for the away cap only (%.2f)" % game.app_installing("speed"))
+	game.pc["installs"] = []
+	game.pc["net"] = Data.NET_LEVELS.size() - 1
+	c0 = game.cash
+	_check(game.buy_app("notes") and game.app_installed("notes") and game.cash == c0, "pc: Notepad is free and a tiny download is instant on Gigabit")
+	# Internet levels need Speed Test; the price shown is paid.
+	game.pc["net"] = 0
+	_check(game.net_block_reason() == "Needs the Speed Test app" and not game.buy_net(), "pc: a faster line needs the Speed Test app")
+	game._pc_grant(["speed"])
+	var np: float = game.net_price()
+	c0 = game.cash
+	_check(game.buy_net() and game.net_level() == 1 and absf(c0 - np - game.cash) < 0.01, "pc: Broadband pays its price (%s)" % game.money_short(np))
+	# Parts: the price and gain shown are the price paid and the gain made.
+	_check(game.part_block_reason("gpu") == "Needs the Crypto Miner app" and not game.buy_part("gpu"), "pc: graphics cards mine only with Crypto Miner")
+	game._pc_grant(["wallet", "miner"])
+	game.set_mine_target("BTC")
+	game.cash = 1.0e9
+	var parts_ok := true
+	var why := ""
+	for pid in ["gpu", "cpu", "psu"]:   # under the £2K mining floor of a game with no companies, so nothing is capped
+		var price: float = game.part_price(pid)
+		var gain: float = game.part_gain(pid)
+		var text: String = game.part_gain_text(pid)
+		var m0: float = game.mining_value_per_hour()
+		var cb: float = game.cash
+		var lv: int = game.part_level(pid)
+		var bought: bool = game.buy_part(pid)
+		var paid: float = cb - game.cash
+		var real: float = game.mining_value_per_hour() - m0
+		if not bought or absf(paid - price) > 0.01 or absf(real - gain) > 0.01 or game.part_level(pid) != lv + 1 or not text.contains(game.money_short(gain)):
+			parts_ok = false
+			why += "%s: paid %.2f of %.2f, gain %.2f of %.2f, %s; " % [pid, paid, price, real, gain, text]
+	_check(parts_ok, "pc: each part costs what it shows and adds what it says %s" % why)
+	_check(game.part_level("gpu") == game.rigs_total() and game.part_level("cpu") == game.miner_up_level("speed"), "pc: graphics cards are the miners, the processor is Faster chips")
+	_check(game.part_block_reason("cool") == "Opens at 10 graphics cards" and game.part_block_reason("ram") == "Coming soon" and game.part_gain_text("cam") == "Coming soon", "pc: cooling opens at 10 cards; video parts are coming soon")
+	var gross: float = game.mine_gross_h()
+	_check(not game.mining_capped() and absf(game.mine_power_cost_h() - gross * Data.POWER_SHARE[1]) < 0.01 and absf(game.mining_value_per_hour() - gross * (1.0 - Data.POWER_SHARE[1])) < 0.01, "pc: power comes straight off mining (%.0f%%)" % (Data.POWER_SHARE[1] * 100.0))
+	_check(game.mine_hashrate() > 0.0 and game.mine_net_h() == game.mining_value_per_hour(), "pc: a hash rate is shown; without Auto-sell the net is the mining value")
+	# Heat: cards past the cooling's room are refused ("Too hot").
+	var keep_m: Dictionary = game.miners.duplicate()
+	game.miners["n"] = 21
+	_check(not game.pc_hot() and game.part_block_reason("gpu") == "Too hot. Better cooling first." and game.pc_heat() > 0.8, "pc: a 22nd card without cooling would be too hot (heat %.2f)" % game.pc_heat())
+	game.miners["cool"] = 1
+	_check(not game.part_block_reason("gpu").begins_with("Too hot"), "pc: cooling makes room for more cards")
+	game.miners["n"] = 30
+	game.miners["cool"] = 0
+	var cold: float = game.mine_gross_h()
+	_check(game.pc_hot() and absf(cold / (game._mine_raw_value() * (1.0 + game.rb("mine"))) - (1.0 - Data.HOT_SLOW)) < 0.001, "pc: a hot PC mines %d%% slower" % int(Data.HOT_SLOW * 100.0))
+	game.miners = keep_m
+	game.recalc()
+	# Auto-sell: mined coins go straight to cash at the sale spread.
+	var q0: float = game.holding(game.coins, "BTC")
+	var want_q: float = game.mine_per_hour("BTC")
+	game.advance(3600.0)
+	var mined: float = game.holding(game.coins, "BTC") - q0
+	_check(mined > 0.0 and absf(mined - want_q) < want_q * 0.001, "pc: without Auto-sell an hour mines the coins shown (%.6f of %.6f BTC)" % [mined, want_q])
+	game.set_mine_autosell(true)
+	q0 = game.holding(game.coins, "BTC")
+	c0 = game.cash
+	var net_h: float = game.mine_net_h()
+	var inc_h: float = game.income_per_hour
+	game.advance(3600.0)
+	_check(game.holding(game.coins, "BTC") == q0 and absf(game.cash - c0 - net_h - inc_h) < maxf(1.0, net_h * 0.01), "pc: Auto-sell pays the shown net into cash, no coins (%s an hour)" % game.money_short(net_h))
+	_check(absf(net_h - game.mining_value_per_hour() * (1.0 - Data.SELL_SPREAD)) < 0.01, "pc: Auto-sell's net is after the sale spread")
+	# Rebirth: the PC goes; buying it again is cheap and quick.
+	game.cash = 3.0e10
+	game.recalc()
+	_check(game.do_rebirth() > 0 and not game.pc_owned() and game.pc.get("apps", {}).is_empty() and game.rigs_total() == 0 and game.net_level() == 0, "pc: a rebirth resets the PC, apps, parts and internet")
+	_check(game.mine_autosell, "pc: Auto-sell is a setting a rebirth keeps")
+	_check(game.pc_price() == Data.PC_REBIRTH_PRICE, "pc: after a rebirth the PC costs %s" % game.money_short(Data.PC_REBIRTH_PRICE))
+	var slow := 0.0
+	for a in Data.PC_APPS:
+		if int(a["step"]) == 1 and not bool(a["builtin"]):
+			slow = maxf(slow, game.app_install_secs(String(a["id"])))
+	_check(slow < 60.0, "pc: after a rebirth every step-1 app downloads in under a minute on Dial-up (%.0f s)" % slow)
+	_check("pc" in game.REBIRTH_RESET and "mine_autosell" in game.REBIRTH_KEEP, "pc: the PC is in the rebirth reset list, Auto-sell in the keep list")
+	game.sim_time = -1.0
+	_new_game(game, true)
+
+
+func _pc_old_saves(game) -> void:
+	## 1.7 (owner): a 1.6 save with miners, shares, coins and locks loads with
+	## its holdings unchanged, the PC free with Stocks, Coin Wallet and Crypto
+	## Miner, and every pound spent on miners and miner upgrades back in cash,
+	## once (a reload or a restored old backup code never refunds twice).
+	game.restore_guard = false
+	game.sim_time = 1.8e9
+	game.reset_game(true)
+	var d: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	d["version"] = 27
+	d.erase("pc")
+	d.erase("mine_autosell")
+	var n := 12
+	var hash_paid := 0.0
+	for i in n:
+		hash_paid += Data.RIG_BASE * pow(Data.RIG_GROWTH, i)
+	d["miners"] = {"n": n, "hash": hash_paid, "speed": 2, "cool": 1}
+	d["mine_target"] = "BTC"
+	d["mine_eff"] = {}
+	d["cash"] = 5000.0
+	d["shares"] = {"NRV": {"qty": 10.0, "cost": 1000.0, "held": 3600.0}}
+	d["coins"] = {"BTC": {"qty": 0.5, "cost": 20000.0}, "SOL": {"qty": 3.0, "cost": 300.0, "staked": 2.0, "stake_until": 1.8e9 + 3600.0}}
+	d["saved_at"] = 1.8e9   # no time away, so nothing is mined or locked meanwhile
+	var old_json := JSON.stringify(d)
+	# Expected refund, from the price formulas: each miner, each Faster
+	# chips level (8 h of what the miners then mined, at least £50K, x1.8 a
+	# level) and the Better cooling level (no companies: its £100K floor).
+	var sp: Dictionary = Data.MINER_UPS["speed"]
+	var want := hash_paid
+	for k in 2:
+		var raw := hash_paid * Data.MINE_YIELD * (1.0 + float(sp["step"]) * k)
+		want += maxf(float(sp["min"]), raw * float(sp["hours"])) * pow(float(sp["growth"]), k)
+	want += float(Data.MINER_UPS["cool"]["min"])
+	_put(game.SAVE_PATH, old_json)
+	game.load_game()
+	_check(absf(game.cash - 5000.0 - want) < 0.01 and absf(game.pc_refund() - want) < 0.01, "old save: miners and upgrades refunded in full, %s (got %s)" % [game.money_short(want), game.money_short(game.cash - 5000.0)])
+	_check(game.pc_owned() and game.app_installed("stocks") and game.app_installed("wallet") and game.app_installed("miner"), "old save: the PC with Stocks, Coin Wallet and Crypto Miner, free")
+	_check(game.rigs_total() == 0 and game.miner_up_level("speed") == 0 and game.miner_up_level("cool") == 0 and game.mining_value_per_hour() == 0.0 and game.mine_target == "BTC", "old save: mining starts again from no parts (the coin choice stays)")
+	_check(game.holding(game.shares, "NRV") == 10.0 and game.holding(game.coins, "BTC") == 0.5 and game.holding(game.coins, "SOL") == 3.0 and game.staked("SOL") == 2.0 and game.stake_left("SOL") > 0.0, "old save: shares, coins and locks unchanged")
+	game.save_game()
+	game.load_game()
+	_check(absf(game.cash - 5000.0 - want) < 0.01, "old save: a reload never refunds again")
+	game.pc_refund_seen()
+	_check(game.pc_refund() == 0.0, "old save: the refund note shows once")
+	var new_code: String = game.backup_code()
+	_check(game.restore_code(_code_of(old_json)) and absf(game.cash - 5000.0 - want) < 0.01 and game.app_installed("miner"), "old save: a backup code from before the update refunds once on restore, not twice")
+	_check(game.restore_code(new_code) and absf(game.cash - 5000.0 - want) < 0.01 and game.pc_refund() == 0.0, "old save: a code from after the update refunds nothing")
+	# Shares only: the PC with Stocks, nothing refunded.
+	var d2: Dictionary = JSON.parse_string(old_json)
+	d2["miners"] = {"n": 0, "hash": 0.0}
+	d2["coins"] = {}
+	_put(game.SAVE_PATH, JSON.stringify(d2))
+	game.load_game()
+	_check(game.pc_owned() and game.app_installed("stocks") and not game.app_installed("wallet") and not game.app_installed("miner") and game.cash == 5000.0 and game.pc_refund() == 0.0, "old save: shares only gets the PC with Stocks, no refund")
+	# Nothing to move: no PC.
+	d2["shares"] = {}
+	_put(game.SAVE_PATH, JSON.stringify(d2))
+	game.load_game()
+	_check(not game.pc_owned(), "old save: no shares, coins or miners, no free PC")
+	game.sim_time = -1.0
+	_new_game(game, true)

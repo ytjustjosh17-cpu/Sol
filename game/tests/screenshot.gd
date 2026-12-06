@@ -68,6 +68,7 @@ func _run() -> void:
 	SkyTime.force_hour = 15.0
 	SkyTime.force_weather = "clear"
 	g.reset_game()
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.ui["seen_new"] = Data.RELEASE   # no What's new dot in shots
 	# A believable mid-game save.
 	g.cash = 5.0e7
@@ -980,6 +981,7 @@ func _run() -> void:
 	await _shot("49_away_loan")
 	# First-time guide on a brand-new game.
 	g.reset_game()
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.ui["guide_done"] = false
 	main.show_page(0)
 	await create_timer(0.5).timeout
@@ -988,6 +990,7 @@ func _run() -> void:
 	await _shot("47_guide")
 	g.ui["guide_done"] = true
 	g.reset_game()
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	quit()
 
 func _play_rounds(pg, kind: String) -> void:

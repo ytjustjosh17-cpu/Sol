@@ -61,6 +61,7 @@ func _run() -> void:
 	kit = root.get_node("Kit")
 	root.size = Vector2i(390, 844)
 	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await create_timer(1.0).timeout

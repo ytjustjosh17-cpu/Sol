@@ -197,6 +197,79 @@ const MINER_UPS := {
 	"speed": {"name": "Faster chips", "step": 0.15, "max": 5, "hours": 8.0, "growth": 1.8, "min": 50000.0},
 	"cool": {"name": "Better cooling", "step": 0.05, "max": 3, "hours": 3.0, "growth": 2.0, "min": 100000.0},
 }
+# ---- the PC (1.7) ---------------------------------------------------------
+# The only place these two names are typed.
+const OS_NAME := "Helios OS"
+const TUBE_NAME := "VidTube"
+# The PC itself: hours of base income (reward_income), never under min. After
+# a rebirth it costs PC_REBIRTH_PRICE (the plan: Shares and Crypto back in minutes).
+const PC_PRICE_H := 0.5
+const PC_MIN := 5000.0
+const PC_REBIRTH_PRICE := 2000.0
+# Apps, in the order the App Installer lists them. price_h: hours of base
+# income (0 with min_price 0 = free). step > 1: listed, "Coming soon" until
+# that build step lands. needs: another app that must be installed first.
+const PC_APPS := [
+	{"id": "stocks", "name": "Stocks", "blurb": "Buy and sell shares", "icon": "chart-line-up", "price_h": 1.0, "min_price": 15000.0, "size_mb": 3.0, "builtin": false, "step": 1, "needs": ""},
+	{"id": "wallet", "name": "Coin Wallet", "blurb": "Buy, sell and lock coins", "icon": "wallet", "price_h": 1.0, "min_price": 15000.0, "size_mb": 4.0, "builtin": false, "step": 1, "needs": ""},
+	{"id": "miner", "name": "Crypto Miner", "blurb": "Mine coins with your parts", "icon": "cpu", "price_h": 2.0, "min_price": 40000.0, "size_mb": 6.0, "builtin": false, "step": 1, "needs": "wallet"},
+	{"id": "speed", "name": "Speed Test", "blurb": "Test and upgrade your internet", "icon": "gauge", "price_h": 0.25, "min_price": 2000.0, "size_mb": 1.0, "builtin": false, "step": 1, "needs": ""},
+	{"id": "notes", "name": "Notepad", "blurb": "Your notes on goals and tips", "icon": "note", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": ""},
+	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price_h": 2.0, "min_price": 50000.0, "size_mb": 8.0, "builtin": false, "step": 2, "needs": ""},
+	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 3.0, "min_price": 80000.0, "size_mb": 12.0, "builtin": false, "step": 2, "needs": ""},
+	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 3.0, "min_price": 80000.0, "size_mb": 5.0, "builtin": false, "step": 2, "needs": ""},
+	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price_h": 1.0, "min_price": 20000.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": ""},
+	{"id": "watch", "name": "Market Watch", "blurb": "Live prices and alerts", "icon": "eye", "price_h": 2.0, "min_price": 50000.0, "size_mb": 3.0, "builtin": false, "step": 3, "needs": ""},
+	{"id": "installer", "name": "App Installer", "blurb": "Get new apps", "icon": "download-simple", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
+	{"id": "computer", "name": "My Computer", "blurb": "Your parts", "icon": "desktop", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
+	{"id": "bin", "name": "Bin", "blurb": "A joke file or two", "icon": "trash", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
+]
+# After a rebirth step-1 apps download this many times faster (6 MB on
+# Dial-up: under a minute).
+const PC_REBIRTH_FAST := 16.0
+# Parts. gpu, cpu and cool ARE the mining hardware (game_state keeps them in
+# `miners`, so the mining cap, the tree's mining nodes and the Head office
+# bonus all still apply): gpu = a miner (priced RIG_BASE x RIG_GROWTH^level,
+# max RIG_MAX), cpu = MINER_UPS speed, cool = MINER_UPS cool. hours: the
+# price in hours of what it scales from (mining for cpu and psu, company
+# income for cool). step > 1: "Coming soon".
+const PC_PARTS := {
+	"gpu": {"name": "Graphics card", "icon": "graphics-card", "max": 40, "hours": 0.0, "growth": 1.7, "min": 25000.0, "what": "Mining speed", "step": 1},
+	"cpu": {"name": "Processor", "icon": "cpu", "max": 5, "hours": 8.0, "growth": 1.8, "min": 50000.0, "what": "+15% mining a level", "step": 1},
+	"cool": {"name": "Cooling", "icon": "fan", "max": 3, "hours": 3.0, "growth": 2.0, "min": 100000.0, "what": "Keeps the PC cool, lifts the mining cap", "step": 1},
+	"psu": {"name": "Power supply", "icon": "lightning", "max": 3, "hours": 10.0, "growth": 2.0, "min": 80000.0, "what": "Lowers the power cost of mining", "step": 1},
+	"ram": {"name": "Memory", "icon": "memory", "max": 3, "hours": 4.0, "growth": 2.0, "min": 50000.0, "what": "Edit more videos at once", "step": 2},
+	"storage": {"name": "Storage", "icon": "hard-drives", "max": 5, "hours": 2.0, "growth": 1.8, "min": 30000.0, "what": "Keep more recordings", "step": 2},
+	"cam": {"name": "Webcam and mic", "icon": "webcam", "max": 5, "hours": 3.0, "growth": 1.9, "min": 40000.0, "what": "Better recording quality", "step": 2},
+}
+const PC_PART_ORDER := ["gpu", "cpu", "ram", "storage", "cool", "psu", "cam"]
+# Power: this share of gross mining is taken off before the mining cap, by
+# power supply level (no separate bill).
+const POWER_SHARE := [0.2, 0.15, 0.1, 0.05]
+# Heat: graphics cards each cooling level can keep cool. Heat = 0.1 idle +
+# 0.5 x cards / room; over HOT_AT the PC is hot and mining is slowed by HOT_SLOW.
+const HEAT_ROOM := [14, 24, 34, 44]
+const HOT_AT := 0.85
+const HOT_SLOW := 0.25
+# Internet levels: download speed (Mbps) and the price of the level.
+const NET_LEVELS := [
+	{"name": "Dial-up", "mbps": 0.056, "price_h": 0.0, "min": 0.0},
+	{"name": "Broadband", "mbps": 8.0, "price_h": 0.5, "min": 5000.0},
+	{"name": "Fibre", "mbps": 80.0, "price_h": 2.0, "min": 50000.0},
+	{"name": "Full fibre", "mbps": 300.0, "price_h": 6.0, "min": 500000.0},
+	{"name": "Gigabit", "mbps": 1000.0, "price_h": 12.0, "min": 5000000.0},
+]
+# Shown hash rate: MH/s for each £ an hour of raw mining (display only).
+const HASH_PER_GBP_H := 0.01
+
+
+static func pc_app(id: String) -> Dictionary:
+	for a in PC_APPS:
+		if String(a["id"]) == id:
+			return a
+	return {}
+
+
 const NEWS_MINE_UP := ["%s mining gets faster", "%s miners earn more"]
 const NEWS_MINE_DOWN := ["%s mining pays less", "%s miners earn less"]
 

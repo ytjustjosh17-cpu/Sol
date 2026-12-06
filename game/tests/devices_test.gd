@@ -547,6 +547,7 @@ func _run() -> void:
 	kit = root.get_node("Kit")
 	root.size = Vector2i(roundi(412 * dp), roundi(915 * dp))
 	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.ui["guide_done"] = true
 	g.ui["text_size"] = text
 	g.reduce_motion = true

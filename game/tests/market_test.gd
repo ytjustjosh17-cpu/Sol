@@ -41,6 +41,7 @@ func _run() -> void:
 		seed(sd)
 		g.sim_time = 1.7e9
 		g.reset_game(true)
+		g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 		g._quiet = true
 		var hist := {}
 		for s in syms:
@@ -78,6 +79,7 @@ func _run() -> void:
 				_add(sums[e[2]], hist[e[1]], int(e[0]))
 	g.sim_time = -1.0
 	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	var plain: Array = sums["plain"]
 	for kind in ["crash", "pump", "dip"]:
 		var k: Array = sums[kind]
