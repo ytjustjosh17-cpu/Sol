@@ -135,6 +135,7 @@ func _buy() -> void:
 
 
 func refresh() -> void:
+	_sync()   # a rebirth, a reset or a restored backup changes the PC without pc_changed
 	if buy_b == null or not is_instance_valid(buy_b):
 		return
 	var p := Game.pc_price()

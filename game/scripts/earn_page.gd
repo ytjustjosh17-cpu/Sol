@@ -824,7 +824,9 @@ func _refresh_pc() -> void:
 	if Kit.desktop:
 		return
 	# The card: Buy a PC, or the one-time note that old miners were refunded.
-	var card := (not Game.pc_owned() and not Game.biz.is_empty()) or Game.pc_refund() > 0.0
+	# Never beside the away card (a short phone has no room for both): the
+	# refund note waits for Got it there, so it shows once that is gone.
+	var card := ((not Game.pc_owned() and not Game.biz.is_empty()) or Game.pc_refund() > 0.0) and not Game.away_unseen
 	var want := int(card) + 2 * int(Game.pc_owned())
 	if want == _pc_shown:
 		return

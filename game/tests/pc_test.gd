@@ -382,6 +382,13 @@ func _wiring() -> void:
 	if not desk:
 		_ok(not earn._pc_btn.visible, "no My PC glyph before the PC is bought")
 		_buttons_ok("Earn with the PC card", earn, earn.get_global_rect())
+	var guide_s = load("res://scripts/guide.gd")
+	var gd = guide_s.new()
+	gd.main = main
+	main.add_child(gd)
+	await _settle(0.2)
+	_ok(gd._target_rect("pc").size.x > 0.0, "the guide's Buy a PC step rings the card's chip")
+	gd.queue_free()
 	var paid: float = g.pc_price()
 	var c0: float = g.cash
 	await _click(card.chip)
@@ -392,6 +399,13 @@ func _wiring() -> void:
 	await _home()
 	earn.refresh()
 	await _settle(0.5)
+	var gd2 = guide_s.new()
+	gd2.main = main
+	main.add_child(gd2)
+	await _settle(0.2)
+	_ok(gd2._target_rect("mypc").size.x > 0.0, "the guide's install-an-app step rings the way into My PC")
+	gd2.queue_free()
+	g.ui["guide_done"] = true
 	if not desk:
 		_ok(not card.visible and earn._pc_btn.visible, "then the card makes way for a My PC glyph at the top")
 		await _click(earn._pc_btn)
@@ -494,9 +508,18 @@ func _wiring() -> void:
 		await _click(mn.change_b)
 		await _settle(0.4)
 		_ok(kit.has_open(), "Change lists the coins")
-		kit.close_top()
-		await _settle(0.3)
-		_ok(g.set_mine_target("ETH") and true, "a coin can be picked")
+		var eth_row = null
+		if kit.has_open():
+			for r in kit._stack.back()["root"].find_children("*", "Button", true, false):
+				if r.get("title_l") != null and r.title_l.text == String(Data.coin("ETH")[1]):
+					eth_row = r
+		var found_eth: bool = eth_row != null
+		if found_eth:
+			await _click(eth_row)
+			await _settle(0.5)
+		_ok(found_eth and g.mine_target == "ETH", "a tap on a coin in the list mines it (%s)" % g.mine_target)
+		while kit.close_top():
+			await _settle(0.2)
 		mn.refresh_app()
 		_ok(mn.coin_title.text.contains(String(Data.coin("ETH")[1])), "the Miner names the coin it digs")
 		if not desk:
@@ -557,10 +580,12 @@ func _wiring() -> void:
 	main.open_pc("")
 	await _settle(0.8)
 	var dp = main._pages[main.SEC_PC] if desk else _top()
-	g.pc["owned"] = false
-	g.pc_changed.emit()
-	await _settle(0.4)
-	_ok(_is(dp, "pc/pc_desktop_page.gd") and dp.shell == null and dp.buy_view != null, "without a PC, My PC shows the buy screen")
+	g.reset_game(true)   # a real reset (as a rebirth: the PC goes), no pc_changed
+	g.ui["guide_done"] = true
+	g.cash = 1.0e9
+	g.flush_changes()
+	await _settle(0.8)
+	_ok(_is(dp, "pc/pc_desktop_page.gd") and dp.shell == null and dp.buy_view != null, "after a reset, the open My PC shows the buy screen")
 	if _is(dp, "pc/pc_desktop_page.gd") and dp.buy_b != null:
 		await _click(dp.buy_b)
 		await _settle(0.6)

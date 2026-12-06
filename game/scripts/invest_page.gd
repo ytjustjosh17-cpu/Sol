@@ -1006,7 +1006,7 @@ func _property(i: int) -> void:
 # ---- desktop (Kit.desktop) ---------------------------------------------------
 # A trading screen: the three markets as tabs in the header, the figures for
 # the tab in one panel, the market as a sortable table, and what you own, the
-# news and (Crypto) the miners in a column beside it when there is room, else
+# news in a column beside it when there is room, else
 # around it. A row opens its page in the inspector; a right click offers Buy,
 # Sell and Lock. Values in the table stay live, but the order only changes
 # when the player sorts, picks a tab or comes back, so a row never moves away
@@ -1198,7 +1198,7 @@ func _dk_arrange() -> void:
 	if int(wide) != _dk_wide:
 		_dk_wide = int(wide)
 		_dk_side.visible = wide
-		# Narrow: what you own first, then the market, the news and the miners.
+		# Narrow: what you own first, then the market and the news.
 		var order: Array = [_dk_market, _dk_mine, _dk_pups, _dk_news] if wide else [_dk_mine, _dk_pups, _dk_market, _dk_news]
 		for i in order.size():
 			var n: Control = order[i]
@@ -1442,8 +1442,8 @@ func _refresh_desk() -> void:
 	if not Kit.pane_open and _dk_table.selected != null:
 		_dk_table.select(null)
 	var tab: int = _seg.index
-	var hints := ["Shares pay every hour. Right click to buy.", "Rent pays every hour.", "Prices swing. Miners dig coins."]
-	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty() and Game.rigs_total() == 0][tab]
+	var hints := ["Shares pay every hour. Right click to buy.", "Rent pays every hour.", "Prices swing. Lock coins to earn."]
+	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty()][tab]
 	_dk_hint.text = hints[tab]
 	_dk_hint.visible = none
 	_dk_reinvest.visible = false
@@ -1674,7 +1674,7 @@ func _dk_refresh_coins() -> void:
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s · Miners %s" % [UI.per_h(sph), UI.per_h(mph)])
+	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s · Mining %s" % [UI.per_h(sph), UI.per_h(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
 	var rows: Array = []
 	var mine: Array = []

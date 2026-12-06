@@ -311,6 +311,22 @@ func _device(d: Dictionary) -> void:
 	for ti in NavBar.TABS.size():
 		main.show_page(ti)
 		probs.append_array(await _audit("%s tab %d" % [where, ti]))
+	# 1.7: Earn with its PC card: no PC yet (Buy a PC), and the old miners'
+	# refund note, alone and while the away card shows (then it waits).
+	for st in ["buy", "refund", "refund+away"]:
+		g.pc["owned"] = st != "buy"
+		if st != "buy":
+			g.pc["refund"] = 48250.0
+			g.pc["refund_seen"] = false
+		g.away_unseen = st == "refund+away"
+		main.show_page(0)
+		main._pages[0].refresh()
+		await _settle(0.1)
+		probs.append_array(await _audit("%s earn %s" % [where, st]))
+	g.pc["owned"] = true
+	g.pc["refund_seen"] = true
+	g.away_unseen = false
+	main._pages[0].refresh()
 	main.show_page(1)
 	await _settle(0.05)
 	for mk in [func(): return BusinessDetail.new("shop"), func(): return BusinessDetail.new("gaming"), func(): return AssetDetail.new("coin", "SHIB"),
