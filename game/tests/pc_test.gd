@@ -227,6 +227,12 @@ func _run() -> void:
 		var cam: Dictionary = inst._rows.get("watch", {})   # 1.7 step 2: videos landed; Market Watch is step 3
 		_ok(not cam.is_empty() and not (cam["chip"] as Control).visible and (cam["state"] as Label).text == "Coming soon", "a later step's app says Coming soon")
 		_ok(not notes.is_empty() and (notes["chip"] as Control).is_visible_in_tree(), "Notepad has a Buy chip")
+		# Every app of a landed step can be bought (Camera once said Coming soon).
+		for a in Data.PC_APPS:
+			var r: Dictionary = inst._rows.get(String(a["id"]), {})
+			if r.is_empty() or int(a.get("step", 1)) > Data.PC_STEP or bool(a.get("builtin", false)):
+				continue
+			_ok((r["state"] as Label).text != "Coming soon", "%s (step %d) is not Coming soon" % [a["name"], int(a.get("step", 1))])
 		if not notes.is_empty():
 			await _click(notes["chip"])
 			_ok(api.installing("notes") >= 0.0 or api.installed("notes"), "Buy starts the install")

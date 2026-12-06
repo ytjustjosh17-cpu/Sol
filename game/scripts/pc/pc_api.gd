@@ -82,7 +82,7 @@ static func net_block_reason() -> String:
 
 
 static func coming_soon(id: String) -> bool:
-	return int(app(id).get("step", 1)) > 1
+	return int(app(id).get("step", 1)) > Data.PC_STEP
 
 
 static func part_ids() -> Array:
