@@ -2,7 +2,7 @@ extends MiniGame
 ## Perfect take: five takes. A line runs along the slate's bar; tap anywhere
 ## (or Space) while it is in the green zone. The middle of the zone is a
 ## perfect take, its edges a fair one; a take with no tap after a pass and a
-## half is lost. Each take is a little faster, and from take four the shot
+## half is lost. Each take is a little faster (8%), and from take four the shot
 ## is a close-up: the zone is narrower (the twist). Tapping early (just after
 ## a take starts) does nothing, so tapping all the time wins nothing.
 ##
@@ -11,11 +11,11 @@ extends MiniGame
 ## take chalked on it, which claps shut on every take.
 
 const TAKES := 5
-const SPEED := 0.36         # bar widths a second (calm: 60%), +12% a take
+const SPEED := 0.36         # bar widths a second (calm: 60%), +8% a take
 const ZONE := 0.045         # half the zone's width (calm: 40% wider)
-const CLOSE_UP := 0.75      # from take CLOSE_FROM the zone is this much of itself
+const CLOSE_UP := 0.85      # from take CLOSE_FROM the zone is this much of itself
 const CLOSE_FROM := 3       # (0-based) take four
-const SPOT := 0.33          # within this share of the half zone: a perfect take
+const SPOT := 0.27          # within this share of the half zone: a perfect take
 const EDGE := 0.5           # the zone's edge scores this
 const GUARD := 0.25         # taps this soon after a take starts are ignored
 const PAUSE := 0.9          # between takes
@@ -64,7 +64,7 @@ func _new_take() -> void:
 
 
 func speed() -> float:
-	return SPEED * spd * (1.0 + 0.12 * k)
+	return SPEED * spd * (1.0 + 0.08 * k)
 
 
 func half_zone() -> float:

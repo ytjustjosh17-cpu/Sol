@@ -1431,6 +1431,16 @@ func _game_shots(app) -> void:
 			app.game.advance(1.0 / 30.0)
 		await create_timer(0.2).timeout
 		await _shot("91_take_%s" % id)
+	# The take's end: a strong one, with Keep this style (pressed).
+	var guard := 0
+	while app.taking and app.game != null and guard < 4:
+		app._on_round(88)
+		guard += 1
+	await create_timer(0.6).timeout
+	if app.keep_b.visible:
+		app._keep_style()
+	await create_timer(0.3).timeout
+	await _shot("91_take_result")
 
 
 func _play_rounds(pg, kind: String) -> void:

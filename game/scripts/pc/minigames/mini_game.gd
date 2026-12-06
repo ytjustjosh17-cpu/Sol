@@ -75,6 +75,7 @@ var test_lag := 0.0         # tests (manual clock): how long after the last fram
 const POP_S := 0.8          # a popped word's life
 const RING_S := 0.45        # a hit's ring
 const BANNER_S := 1.8       # a twist's banner
+const PRESS_MAX := 0.034    # press_pt(): at most two frames after the last one (a hitch is not credit)
 const STREAK_STEP := 2.0    # zone games: seconds in the green for each step of the streak
 var streak := 0
 var best_streak := 0
@@ -354,6 +355,8 @@ func hit(q: float, at: Vector2, why := "") -> void:
 		_sfx("crit")
 	elif q > 0.0:
 		_sfx("tap")
+	if q >= 0.75:
+		_buzz("light" if q >= 0.97 else "selection")   # felt too, on a muted phone
 
 
 func zone(in_now: bool, dt: float, at: Vector2) -> void:
@@ -412,12 +415,18 @@ func press_pt() -> float:
 		return pt + test_lag
 	if _tick_us <= 0:
 		return pt
-	return pt + clampf(float(Time.get_ticks_usec() - _tick_us) / 1000000.0, 0.0, 0.05)
+	return pt + clampf(float(Time.get_ticks_usec() - _tick_us) / 1000000.0, 0.0, PRESS_MAX)
 
 
 func stage_pt(p: Vector2) -> Vector2:
 	## A point on the stage (its own coords) in the game's coords.
 	return p + stage_rect.position
+
+
+func _buzz(kind: String) -> void:
+	## A short buzz (Settings > Buzz decides); none under a test's sound hook.
+	if not sound_hook.is_valid() and is_inside_tree():
+		Kit.haptic(kind)
 
 
 func _sfx(name: String) -> void:

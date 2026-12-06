@@ -277,7 +277,7 @@ func _camera() -> void:
 	# the next take with the game that went best (here round two's, 90), once.
 	_ok(cam.result_sub.text.begins_with("Good take.") and cam.keep_b.is_visible_in_tree(), "a strong take says so and offers Keep this style (%s)" % cam.result_sub.text)
 	await _click(cam.keep_b)
-	_ok(cam.keep_first == String(ids[1]) and cam.keep_b.disabled and cam.keep_b.text.contains(String(MiniGames.NAMES[ids[1]])), "Keep this style holds the best round's game (%s)" % cam.keep_b.text)
+	_ok(cam.keep_first == String(ids[1]) and cam.keep_b.disabled and cam.keep_b.text == "Next take: %s" % String(MiniGames.NAMES[ids[1]]), "Keep this style holds the best round's game (%s)" % cam.keep_b.text)
 	await _settle(0.3)
 	_ok(cam.scroll.get_global_rect().grow(1.0).encloses(cam.result_box.get_global_rect()), "the page scrolls to the result (%s in %s)" % [cam.result_box.get_global_rect(), cam.scroll.get_global_rect()])
 	_ok(not cam.tip_l.visible, "the first-take tip has gone")

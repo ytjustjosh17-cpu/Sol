@@ -261,6 +261,8 @@ const CARELESS_MIN := 25       # and still not hopeless
 const ROUND_MAX_S := 26.0      # Record's 3-2-1, play and the card
 const FAIR_SEEDS := 6
 const SMALL_RECT := Rect2(4, 4, 320, 396)   # a 320x568 phone's Camera window under its title, over the bar
+const LAND_RECT := Rect2(4, 4, 600, 260)    # a phone held sideways: the take covers the window
+const HUMAN_FLOOR := 58                     # a human's worst round, over the rounds _fair plays
 
 
 func _avg(id: String, kind: String, calm: bool, rect: Rect2, n: int, from: int) -> Array:
@@ -283,6 +285,12 @@ func _fair(id: String) -> void:
 	_ok(int(h[0]) >= HUMAN_LO and int(h[0]) <= HUMAN_HI, "%s: a human scores %d to %d (%d: %s)" % [name, HUMAN_LO, HUMAN_HI, h[0], str(h[1])])
 	var hs: Array = await _avg(id, "human", false, SMALL_RECT, 3, seed_base + 20)
 	_ok(int(hs[0]) >= HUMAN_LO - 3 and int(hs[0]) <= HUMAN_HI, "%s: and on a small phone (%d: %s)" % [name, hs[0], str(hs[1])])
+	var hl: Array = await _avg(id, "human", false, LAND_RECT, 3, seed_base + 40)
+	_ok(int(hl[0]) >= HUMAN_LO - 3 and int(hl[0]) <= HUMAN_HI, "%s: and on a phone held sideways (%d: %s)" % [name, hl[0], str(hl[1])])
+	var worst := 100
+	for v in h[1] + hs[1] + hl[1]:
+		worst = mini(worst, int(v))
+	_ok(worst >= HUMAN_FLOOR, "%s: a human's worst round is still fair, %d+ (%d)" % [name, HUMAN_FLOOR, worst])
 	var c: Array = await _avg(id, "careless", false, host_rect, 4, seed_base)
 	_ok(int(c[0]) <= int(h[0]) - CARELESS_GAP and int(c[0]) >= CARELESS_MIN, "%s: a careless player scores less, not nothing (%d: %s)" % [name, c[0], str(c[1])])
 	var hc: Array = await _avg(id, "human", true, host_rect, 3, seed_base)
@@ -294,7 +302,7 @@ func _dist(n: int) -> void:
 	## --dist=N: every game's scores over N rounds for each player, no checks
 	## (the tables in the 1.8 report).
 	for id in only:
-		for row in [["human", false, host_rect], ["human", false, SMALL_RECT], ["careless", false, host_rect], ["human", true, host_rect], ["careless", true, host_rect]]:
+		for row in [["human", false, host_rect], ["human", false, SMALL_RECT], ["human", false, LAND_RECT], ["careless", false, host_rect], ["human", true, host_rect], ["careless", true, host_rect]]:
 			var a: Array = await _avg(String(id), String(row[0]), bool(row[1]), row[2], n, 100)
 			var sc: Array = a[1]
 			sc.sort()

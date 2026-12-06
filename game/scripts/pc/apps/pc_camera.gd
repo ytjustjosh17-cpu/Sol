@@ -504,7 +504,7 @@ func _keep_style() -> void:
 		return
 	Kit.tick()
 	keep_first = _best_game
-	keep_b.text = "Next take opens with %s" % String(MiniGames.NAMES.get(_best_game, _best_game))
+	keep_b.text = "Next take: %s" % String(MiniGames.NAMES.get(_best_game, _best_game))
 	keep_b.disabled = true
 
 
