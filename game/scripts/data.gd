@@ -407,7 +407,7 @@ const VID_TAU := 86400.0
 # views come in the first hours (an hour's curve), so a new video shows views
 # within a minute and most of a day's in the first few hours.
 const VID_TAU_FAST := 3600.0
-const VID_FAST_SHARE := 0.3
+const VID_FAST_SHARE := 0.2
 const VID_DONE_TAU := 6.0
 const VID_SUB_RATE := [0.01, 0.03]   # new subscribers a view: base + extra x (quality/100)^2
 const VID_LIKE_RATE := [0.02, 0.04]  # likes a view: base + extra x quality/100

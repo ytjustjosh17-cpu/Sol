@@ -1267,7 +1267,7 @@ func _vid_studio() -> void:
 	## 1.8, Studio: claim each done channel goal (its golden sun is caught
 	## for you); promote the newest video still getting
 	## views when a Medium costs at most 10% of cash (not with
-	## SIM_VID_PROMO=0); hire the best editor whose wage is at most 40% of
+	## SIM_VID_PROMO=0); hire the best editor whose wage is at most 10% of
 	## what the videos pay an hour (not with SIM_VID_ED=0).
 	if not g.app_installed("studio"):
 		return
@@ -1295,7 +1295,7 @@ func _vid_studio() -> void:
 		for t in range(Data.VID_EDITORS.size() - 1, -1, -1):
 			if t <= g.editor_tier():
 				break
-			if g.hire_block_reason(t) == "" and g.editor_wage_h(t) <= 0.4 * g.video_pay_per_hour():
+			if g.hire_block_reason(t) == "" and g.editor_wage_h(t) <= 0.1 * g.video_pay_per_hour():
 				if g.hire_editor(t):
 					vid_log["hired"] += 1
 				break
