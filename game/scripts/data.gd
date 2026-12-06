@@ -414,11 +414,14 @@ const VID_VIRAL_PAY := 0.2
 # per 1,000 views. Paid only from VID_PAY_SUBS_MIN subscribers. Two soft
 # limits, both fixed at upload (so the pay shown is the pay paid): the
 # first VID_FULL_DAY uploads a day get
-# full views and pay, upload n (VID_FULL_DAY / n)^2 of them; and while the
-# videos already out pay more than VID_SOFT_SHARE of reward income an hour,
-# a new one pays (VID_SOFT_SHARE / that share)^2 of its pay. The worst case
-# (perfect videos on a trending topic, 1M subscribers, eight a day) settles
-# at about a third of reward income (stress test, at most 40%).
+# full views and pay, upload n (VID_FULL_DAY / n)^2 of them (a day is 24 h
+# of paid time, never the calendar: VID_DAY_S); and while video money (views
+# pay, sponsor pay spread over each video's views, and merch) is more than
+# VID_SOFT_SHARE of reward income an hour, a new upload's pay and sponsor pay,
+# and merch now, are (VID_SOFT_SHARE / that share)^2 of theirs. The worst
+# case (perfect Long videos on a trending topic, every sponsor, 1M or 10M
+# subscribers, four or eight a day) settles at 31 to 34% of reward income
+# (stress test, all video money, at most 40%).
 const VID_PAY_H := 0.5
 const VID_PAY_SUBS := 0.2
 const VID_PAY_SUBS_MIN := 1000.0

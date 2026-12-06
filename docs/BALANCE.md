@@ -123,7 +123,7 @@ Making videos is effort: a recording is one to three mini-game rounds (about 30 
 - **Times:** an edit is 8, 15 or 25 minutes of paid time for Short, Normal or Long, faster by 20% a processor level and 2.5% a graphics card (up to 20); a hot PC edits a quarter slower. An upload is 40, 100 or 200 MB at the internet speed, one at a time.
 - **Views:** (2,000 + 0.4 x subscribers, shrinking towards 50M) x (0.3 + 0.7 x quality^2) x length x trend (x1.3) x title (0.95 to 1.15, x1.1 for the catchiest on a trending day) x thumbnail (0.85 to 1.15 by topic), arriving as 1 - e^(-age / 1 day) of paid time. New subscribers are 1% + 3% x quality^2 of the views. A viral hit (4% x quality, seeded per video, so a backup can't re-roll it) gives 5 to 15 times the views; the extra views pay a fifth of the usual rate.
 - **Pay:** fixed at upload, so the pay shown is the pay paid: 0.5 hours of reward income x length (1, 1.8, 2.7) x quality^2 x the same trend, title and thumbnail fits x (1 + 0.2 x log10(subscribers / 1,000)), shown as pay per 1,000 views. Paid only from 1,000 subscribers.
-- **Soft limits:** the first 4 uploads a day get full views and pay, upload n (4 / n)^2 of them (300 in a day add up to under twice 4 full ones: stress test); and while the videos already out (and uploading) pay more than 20% of reward income an hour, a new one pays (20% / that share)^2 of its pay. The keen robot below settles at 13 to 18% of its income (dividends included); the worst case, perfect Long videos on a trending topic with a million subscribers and flat income, eight at once a day, settles at about a third of reward income (stress test `_videos_batch`, at most 40%).
+- **Soft limits** (changed by the 1.7 play-test fixes below: all video money counts, 18%, days of paid time): the first 4 uploads a day get full views and pay, upload n (4 / n)^2 of them (300 in a day add up to under twice 4 full ones: stress test); and while the videos already out (and uploading) pay more than 20% of reward income an hour, a new one pays (20% / that share)^2 of its pay. The keen robot below settles at 13 to 18% of its income (dividends included); the worst case, perfect Long videos on a trending topic with a million subscribers and flat income, eight at once a day, settles at about a third of reward income (stress test `_videos_batch`, at most 40%).
 - **Sponsors (Mail):** from 1,000 subscribers an offer every 12 hours of paid time (at most 2 open): 1 hour of reward income x the subscriber factor for a video of its topic within 36 hours. **Merch:** from 100K subscribers, 2% of reward income an hour (3% at 1M, 4% at 10M). **Awards:** Silver, Gold and Diamond creator medals at 100K, 1M and 10M (extras: completion % leaves video and app medals out, so a player who never makes videos can still reach 100%).
 - **Rebirth (owner):** the channel keeps 20% of its subscribers and half its editing skill level. Recordings and work in progress go with the PC; uploaded videos stay on the channel (totals, best video) but get no more views or pay. Offers go.
 
@@ -168,6 +168,46 @@ Other milestones, seeds 1 / 2 / 3, before then after: 25% 6.9 / 6.5 / 6.9 to 6.9
 - A quarter of a day later on the mean, within seed noise (about half a day) for 90%; never sooner on any milestone's mean. Nothing got easier. 75% and all companies come later on all three seeds (0.2 to 1.1 days): slower, cause not isolated (the robot's coins ride the moods), the owner's call.
 - **Video trends:** Crypto trends for videos when the old fear and greed number (`market_mood()`, the coins' average day move) is far from 50. Coins now move together, so the old line (20) was crossed 45% of the time instead of about 8%; `VID_TREND_MOOD` is now 40 (8% of the time, measured over 160 days on four seeds). Video robots after (seeds 1 / 2 / 3, 90% day): keen creator 20.3 / 20.5 / 20.5 (before 20.8 / 20.5 / 20.3), one video a visit 20.3 / 20.3 / 20.8 (before 20.3 / 20.3 / 19.9).
 - **Null check on the final tree** (after the trends came out and on top of the PC and video apps): `SIM_MKT_PLAIN=1` still plays seeds 1, 2 and 3 byte for byte as 1.7 step 2 (20.8 / 20.5 / 20.5).
+
+## 1.7 play-test fixes (robot before and after)
+
+What the exploit play-tester found, and what changed (`Data.VID_*`, `PART_CAP_SHARE`, `OLD_UP_CAP_X`; game_state.gd):
+
+- **All video money counts towards the share limit (E1).** The second soft limit now reads views pay, sponsor pay (each deal spread over its video's view curve) and merch, against `VID_SOFT_SHARE`, now 18% of reward income (was 20%, views only). A new upload's views pay and its sponsor pay, and merch now, all shrink by it. Sponsor pay follows the video: the offer is what a good Long video earns (quality 80 or more); a Long gets all of it, a Normal 0.8, a Short 0.5, times 0.2 + 0.8 x min(1, (quality / 80)^2), times both soft limits, fixed at upload (`upload_preview()["sponsor"]`, the Tube preview shows it; Mail says "get up to"). A score-0 Short far into the day earned the whole offer (1.6 h of reward income); now 0.04 h.
+- **The day's upload limit counts days of paid time (E2),** `floor(channel.t / 24 h)`, not the calendar: a clock set forward or back changes nothing. A rolling 24 h window was tried first: it held every visit's uploads against the next morning's, so the keen robot's videos got about a ninth of the views (34K subscribers at day 40 instead of 295K); fixed days of paid time keep the calendar's rhythm.
+- **Processor and power supply (E6)** are priced from mining now, but never from less than a quarter of the mining cap (the most mining can pay). Bought first with one card, five processor levels and three power supply levels cost £1.7M against £21T for the cards: about 18 h of reward income saved a run; now 2.8 h. Priced from the full cap the saving goes negative (-44 h), but the robot then buys its first processor on day 14.5 instead of 2.8 and reaches 90% 0.9 days sooner (19.9 / 20.5 / 20.5), so a quarter it is. At the cap, the processor and power supply are not sold ("Adds nothing at the cap"; the processor stays on sale with the Video Editor, where it speeds edits).
+- **Old upgrades' refund (V4):** each level comes back at 30% of today's price, at least its floor and now at most 10 times its floor (`OLD_UP_CAP_X`). The 1.6 min-maxer's chips (bought at the floor with one miner, £1.12M) came back at £770B; now £11.2M. But an honest 1.6 player paid far more than the floor (the robot, measured on 1.6 rules: chips level 1 at the floor, level 2 at 34 to 1,400 times it, level 3 at 7 x 10^8 times it; cooling at 7 x 10^4 to 6 x 10^7 times), and the save keeps no record of when, so the cap costs an honest late veteran about 4 h of reward income (robot on day 35: £127T of upgrades, refunded a few million) and the play-tester's veteran (cooling at today's income) about 9 h. The owner's call; `OLD_UP_CAP_X` is the one number.
+- **Smart spend buys graphics cards and cooling (V8)** under its Crypto switch, by payback like every other option, within 3 days, and only with Auto-sell on (mined coins sit in the wallet otherwise; without that rule the Smart spend robot spent the merger money on cards and reached 90% 4 days later). Cooling that the next card needs is ranked with that card.
+- Also: record then delete un-counts the Record medals and goal (E4); a take under way is kept when the game quits (E3); video goals whose app is gone after a rebirth are replaced (V5); income an hour on Earn and Stats includes video pay (V2, display only: rewards and caps still read company income).
+
+**Exploit sims** (perfect Long videos, best title and thumbnail, every sponsor, flat income; late share of reward income, views + sponsors + merch):
+
+| Case | Before | After |
+|---|---|---|
+| Honest, 4 a day, 1M subscribers | 44.6% | 30.9% |
+| Honest, 8 a day, 1M | 48.9% | 32.1% |
+| Honest, 4 a day, 10M | 50.1% | 31.6% |
+| Honest, 8 a day, 10M | not run | 33.4% |
+| Honest, 4 a day at real income (£427B/h) | 47.2% | 31.3% |
+| Clock +1 day every 6 h, 4 each (16 a paid day) | 64.1% | 32.5% |
+| Clock every 6 h, 10M | 70.7% | 34.5% |
+| Clock +1 day every 6 h through the away pay | 58.4% | 34.3% |
+
+The clock cases are now simply 16 uploads a paid day. Stress `_videos_batch` (eight a day, every sponsor, Mail, all video money): 0.32 to 0.39 a day, at most 40%. Medal farm: 480 quick records and deletes win no medal (were 3, worth 3 h of reward income and +0.6% income for good).
+
+Robot, 90% day (seeds 1 / 2 / 3, 40 days):
+
+| Robot | Before | After |
+|---|---|---|
+| No videos | 21.3 / 21.5 / 20.8 (21.20) | 20.9 / 20.9 / 20.8 (20.87) |
+| Keen creator (`SIM_VIDEOS=1`) | 20.3 / 20.5 / 20.5 (20.43) | 19.9 / 20.3 / 20.8 (20.33) |
+| Greedy miner (`SIM_GREEDY=1`), seeds 1 / 2 | 21.3 / 22.5 | 21.3 / 22.5 |
+| Smart spend (`SIM_SMART=1`), seeds 1 / 2 | 22.5 / 23.5 | 22.5 / 22.9 |
+| Smart spend with Auto-sell on, seeds 1 / 2 | 22.5 / 23.5 | 22.5 / 22.9 |
+
+- The video fixes alone leave the no-videos robot byte for byte as before; the keen creator after them: 19.9 / 20.3 / 20.5. Videos paid 7.3 to 7.5% of all it earned in 40 days (was 10.5%).
+- No videos is a third of a day sooner on the mean, within seed noise (about half a day) and back at the 20.9 of "1.7 step 3"'s robot mean over six seeds. It comes from the processor's price (old price with the new "adds nothing" rule: 21.3 / 21.5 / 20.8, byte for byte as before).
+- Other milestones, no videos, seeds 1 / 2 / 3 (25%, 50%, £10B, 75%, all companies), before: 6.9 11.8 13.3 17.5 19.3 / 6.5 11.9 12.9 18.5 19.9 / 7.5 11.3 12.9 17.5 19.3; after: 6.9 11.8 13.3 18.5 19.9 / 6.5 11.8 12.9 17.3 19.8 / 7.5 11.3 12.9 17.5 19.3.
 
 ## 1.5.x full review: economy fixes (robot before and after)
 

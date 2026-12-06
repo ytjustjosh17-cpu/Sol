@@ -767,6 +767,7 @@ func _on_pc_card(tab: int, b: Button) -> void:
 			Kit.haptic("success")
 			Kit.toast("PC bought · %s is ready" % Data.OS_NAME, true)
 			Game.flush_changes()
+			PcRoute.open(self, "")   # B11: as on Earn, a new PC opens My PC
 		return
 	Kit.tick()
 	PcRoute.open(self, app)

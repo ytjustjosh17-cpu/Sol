@@ -613,6 +613,19 @@ func _wiring() -> void:
 		await _click(ip._pc_cards[2]["row"])
 		await _settle(0.7)
 		_ok(_is(_top(), "pc/pc_desktop_page.gd"), "the My PC row opens the desktop")
+		# B11: buying the PC from an Invest card opens My PC, as Earn does.
+		var keep_pc: Dictionary = g.pc.duplicate(true)
+		g.pc["owned"] = false
+		g.cash = maxf(g.cash, g.pc_price() * 2.0)
+		await _home()
+		main.show_page(2)
+		ip._seg.select(0, true)
+		await _settle(0.4)
+		ip._on_pc_card(0, ip._pc_cards[0]["btn"])
+		await _settle(0.7)
+		_ok(g.pc_owned() and _is(_top(), "pc/pc_desktop_page.gd"), "buying the PC from Invest opens My PC")
+		g.pc = keep_pc
+		await _home()
 	else:
 		g.ui["invest_tab"] = 0
 		main.show_page(2)
