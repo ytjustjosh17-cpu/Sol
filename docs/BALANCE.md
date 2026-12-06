@@ -138,7 +138,7 @@ Making videos is effort: a recording is one to three mini-game rounds (about 30 
 
 Other milestones, seeds 1 / 2 / 3, without then with videos: 25% 6.9 / 6.5 / 6.9 to 8.3 / 8.8 / 7.8 (the apps, parts and the time not tapped cost early on); 50% 11.8 / 11.9 / 11.3 to 12.5 / 11.9 / 11.9; 75% 16.9 / 17.8 / 17.3 to 17.3 / 16.9 / 17.5; all companies 18.5 / 18.8 / 18.8 to 18.8 / 18.5 / 18.8; £10B 12.94 / 12.94 / 12.52 to 13.34 / 12.75 / 13.34.
 
-- About half a day sooner to 90% on average (0.47), inside the brief's "at most 1 to 1.5": slower at first, quicker once the channel pays. Videos paid 10 to 16% of everything earned over the run (views about three quarters, sponsors the rest).
+- About half a day sooner to 90% on average (0.47), inside the brief's "at most 1 to 1.5": slower at first, quicker once the channel pays. Videos paid 12 to 15% of everything earned in 24 days (10 to 11% in 30; views about three quarters, sponsors the rest).
 - Tried on the way: 0.1 hours a video paid nothing worth the effort (90% the same or later); 0.5 with no rate limit made 90% 0.4 days sooner but late in the run videos reached 30 to 80% of income (a viral hit at full pay); hence the damped viral pay and the rate limit.
 - A player making one video a visit (no Quick record) earns less, and a player who never records loses nothing.
 
