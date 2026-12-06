@@ -333,7 +333,8 @@ The owner's words: a viral score on videos (luck decides if it goes viral, but t
 - A **Bot Trader** card in the Stocks app. You **deposit** cash into the bot's own balance; it buys and sells shares by itself from that balance. You can **withdraw** any time (all or part).
 - It shows: balance, profit or loss since you started, today's change, a chart of its balance, and its last few trades ("Bought 120 Norvale Energy"). It uses the real share market and the real spread, so its trades are real trades.
 - **Results go up and down.** On average it earns a modest return, a bit better than leaving cash in the bank and well below what companies earn. It can have losing days and losing weeks, but a hard **safety net** stops it losing more than a set share of its balance in a day (it pauses and says so).
-- **Upgrades** (paid with in-game cash):
+- **Bots to buy (owner's call: better bots cost more):** a starter bot is cheap; better bots (for example Starter, Pro, Elite, Quant) cost much more each step, with prices that scale with your progress, so the best bot is a late-game goal. A better bot has a slightly higher average and a steadier balance, never a sure win.
+- **Upgrades** (paid with in-game cash, dearer at each level):
   - **Strategy:** Careful, Balanced, Bold: higher average return comes with bigger swings.
   - **Safety net:** stops losses sooner (smaller worst day).
   - **Research:** slightly better picks (a small lift in the average).
