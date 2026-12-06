@@ -920,8 +920,8 @@ func _check_map() -> int:
 	for d in [before, after]:
 		d.erase("saved_at")
 		d.erase("map")   # the choice and the town are the map's own (cosmetic) fields
-	var same := JSON.stringify(before) == JSON.stringify(after)
-	var one_each := pins.size() == g.businesses().size() and n_all == pins.size()
+	var same: bool = JSON.stringify(before) == JSON.stringify(after)
+	var one_each: bool = pins.size() == g.businesses().size() and n_all == pins.size()
 	print("%s  habit map: opening the map and every Settings > Map choice change nothing in the game" % ["PASS" if same else "FAIL"])
 	print("%s  habit map: one pin per company the robot can open (%d)" % ["PASS" if one_each else "FAIL", pins.size()])
 	return (0 if same else 1) + (0 if one_each else 1)
