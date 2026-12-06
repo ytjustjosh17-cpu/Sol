@@ -206,7 +206,19 @@ class Pics extends Control:
 	var items: Array = []
 	var drawn := 0
 
+	const SLIVER := [Vector2(120.7194, 69.78505), Vector2(120.7194, 69.7637), Vector2(120.7357, 69.7637)]   # the piece a clip left (the owner's case)
+	const CROSSED := [Vector2(0, 0), Vector2(30, 12), Vector2(30, 0), Vector2(0, 20)]   # a shape that crosses itself
+
 	func _draw() -> void:
+		# Art.tri, the one safe fill, unbatched and batched: a sliver is
+		# skipped, a crossed shape untangled; neither logs an engine error.
+		for batched in [false, true]:
+			if batched:
+				Art.begin(self)
+			Art.tri(self, PackedVector2Array(SLIVER), UI.RED)
+			Art.tri(self, PackedVector2Array(CROSSED), UI.RED)
+			if batched:
+				Art.finish(self)
 		Art.draw_scene(self, Rect2(Vector2(5, 5), Vector2(120, 70)), "terrace", 16.0, 0.0, 2, "Red Sun Tower", false)
 		for it in items:
 			for w in range(40, 430, 37):
@@ -239,5 +251,8 @@ func _art_sweep() -> void:
 	for e in gl.engine_errors():
 		if String(e["msg"]).begins_with("Invalid polygon"):
 			bad += int(e["n"])
+	var parts: Array = Geometry2D.merge_polygons(PackedVector2Array(Pics.CROSSED), PackedVector2Array())
+	_ok(Geometry2D.triangulate_polygon(PackedVector2Array(Pics.CROSSED)).is_empty() and parts.size() == 2 and parts.all(func(q): return not Geometry2D.triangulate_polygon(q).is_empty()),
+		"a crossed shape the engine can't fill comes apart into two it can (Art.tri draws those)")
 	_ok(pics.drawn > 1000 and bad == 0, "%d pictures drawn with no polygon the engine can't fill (%d)" % [pics.drawn, bad])
 	pics.queue_free()

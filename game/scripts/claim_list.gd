@@ -103,6 +103,11 @@ func _claim_all(from: Control) -> void:
 	_celebrate(got, from.get_global_rect().get_center(), boosts > 0)
 
 
+static func all_text(total: float) -> String:
+	## Only boosts waiting (a season's Rush and Frenzy): no "£0" (1.8).
+	return "Claim all · " + Game.money_short(total) if total > 0.0 else "Claim all"
+
+
 func _mine() -> Array:
 	var out: Array = []
 	for r in Game.rewards:
@@ -145,15 +150,15 @@ func refresh() -> void:
 	_count.text = str(list.size())
 	if _all != null:
 		_all.visible = list.size() > 1
-		_all.text = "Claim all · " + Game.money_short(total)
-		_all.tooltip_text = "Claims all %d: %s in cash%s." % [list.size(), Game.money_short(total),
-			" and the boosts" if list.any(func(r): return String(r.get("boost", "")) != "") else ""]
+		_all.text = all_text(total)
+		_all.tooltip_text = ("Claims all %d: %s in cash%s." % [list.size(), Game.money_short(total),
+			" and the boosts" if list.any(func(r): return String(r.get("boost", "")) != "") else ""]) if total > 0.0 else "Claims all %d boosts." % list.size()
 	if list.size() > 1 and _all == null:
 		# Claim all first, so a long list never pushes it out of reach.
 		var top := MarginContainer.new()
 		for side in ["left", "right", "top", "bottom"]:
 			top.add_theme_constant_override("margin_" + side, 12)
-		var all := UI.pill("Claim all · " + Game.money_short(total), UI.TEXT, UI.INK, 17, 24)
+		var all := UI.pill(all_text(total), UI.TEXT, UI.INK, 17, 24)
 		all.custom_minimum_size = Vector2(0, 48)
 		all.pressed.connect(_claim_all.bind(all))
 		Kit.press_fx(all)

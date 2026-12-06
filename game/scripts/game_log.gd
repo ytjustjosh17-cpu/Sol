@@ -77,7 +77,6 @@ func _log_startup() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	info("app", "Ready in %d ms" % Time.get_ticks_msec())
-	_perf_sample()   # the first sample: what growth is measured from
 
 
 static func unexpected_text(last_alive: float, now: float) -> String:
@@ -208,7 +207,9 @@ func _up_s() -> float:
 func _fps_tick() -> void:
 	## The session's worst frame rate, and where it was, once the start-up
 	## frames are past (and not while the app sits in the background).
-	if _up_s() < FPS_SETTLE_S or not get_window().has_focus() and OS.has_feature("mobile"):
+	if _up_s() < FPS_SETTLE_S or not get_window().has_focus():
+		return   # start-up, or in the background (a PC may slow an unfocused window)
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED:
 		return
 	var f := int(Engine.get_frames_per_second())
 	if f <= 0:
@@ -226,7 +227,7 @@ func _perf_sample() -> void:
 		"orph": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
 		"objs": int(Performance.get_monitor(Performance.OBJECT_COUNT)), "mem": used})
 	while _perf_hist.size() > PERF_KEEP:
-		_perf_hist.remove_at(1)   # the first sample stays: growth is measured from it
+		_perf_hist.remove_at(1)   # the first (a minute in, the game built) stays: growth is measured from it
 
 
 static func os_text() -> String:
@@ -423,8 +424,7 @@ func _eng_add(line: String, at: String) -> void:
 		_own_re = RegEx.create_from_string("^\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d (ERROR|WARN |INFO )")
 	if _own_re.search(msg) != null:
 		return   # our own ERROR lines, sent on by push_warning: already in the game log
-	msg = scrub(msg).left(240)
-	var key := "%s|%s|%s" % [kind, msg, at]
+	var key := "%s|%s|%s" % [kind, msg, at]   # the raw line: a flood costs no scrubbing
 	if _eng_groups.has(key):
 		_eng_groups[key]["n"] = int(_eng_groups[key]["n"]) + 1
 		return
@@ -432,7 +432,7 @@ func _eng_add(line: String, at: String) -> void:
 		_eng_other += 1
 		return
 	var t := Time.get_datetime_dict_from_system()
-	_eng_groups[key] = {"kind": kind.trim_prefix("USER "), "msg": msg, "at": _eng_at(at), "n": 1,
+	_eng_groups[key] = {"kind": kind.trim_prefix("USER "), "msg": scrub(msg).left(240), "at": scrub(_eng_at(at)), "n": 1,
 		"first": "%02d:%02d:%02d" % [t["hour"], t["minute"], t["second"]],
 		"up": int(_up_s() / 60.0), "screen": where()}
 	_eng_order.append(key)
@@ -506,7 +506,7 @@ func _growth_text() -> String:
 	if _perf_hist.is_empty():
 		return "Nodes %d, orphan nodes %d, objects %d" % [nodes, orph, objs]
 	var f: Dictionary = _perf_hist[0]
-	return "Nodes %d (%+d since start), orphan nodes %d (%+d), objects %d (%+d)" % [
+	return "Nodes %d (%+d since min 1), orphan nodes %d (%+d), objects %d (%+d)" % [
 		nodes, nodes - int(f["nodes"]), orph, orph - int(f["orph"]), objs, objs - int(f["objs"])]
 
 
@@ -528,6 +528,9 @@ func _load_text(g) -> String:
 		var now_v := int(g.SAVE_VERSION) if g != null else 0
 		s += (", migrated from v%d to v%d" % [_load_from, now_v]) if _load_from < now_v else ", v%d, no migration" % _load_from
 	if g != null:
+		var sl = g.get("slot")   # save slots (1.8): the number only, never its name
+		if sl != null:
+			s += " · slot %d" % int(sl)
 		var note := String(g.load_notice)
 		s += " · notice: %s" % (note if note != "" else "none")
 		if bool(g.save_blocked):
@@ -638,6 +641,7 @@ func clean_note(note: String) -> String:
 
 static var _path_res: Array = []
 static var _more_res: Array = []
+static var _name_res: Array = []   # the computer's user and device names, made once
 
 
 static func scrub_paths(text: String) -> String:
@@ -666,15 +670,17 @@ static func scrub(text: String) -> String:
 			[RegEx.create_from_string("[A-Za-z0-9+/_\\-]{40,}={0,2}"), "<code>"],
 			[RegEx.create_from_string("-?\\d{1,3}\\.\\d{3,}\\s*,\\s*-?\\d{1,3}\\.\\d{3,}"), "<place>"],
 		]
+		for env in ["USERNAME", "USER", "LOGNAME", "COMPUTERNAME", "HOSTNAME"]:
+			var w := OS.get_environment(env).strip_edges()
+			if w.length() >= 3 and not w.to_lower() in ["root", "user", "admin", "android", "shell", "localhost", "sol"]:
+				var re := RegEx.create_from_string("(?i)(?<![A-Za-z0-9])" + _re_escape(w) + "(?![A-Za-z0-9])")
+				if re != null:
+					_name_res.append(re)
 	var out := scrub_paths(text)
 	for pair in _more_res:
 		out = (pair[0] as RegEx).sub(out, String(pair[1]), true)
-	for env in ["USERNAME", "USER", "LOGNAME", "COMPUTERNAME", "HOSTNAME"]:
-		var w := OS.get_environment(env).strip_edges()
-		if w.length() >= 3 and not w.to_lower() in ["root", "user", "admin", "android", "shell", "localhost", "sol"]:
-			var re := RegEx.create_from_string("(?i)(?<![A-Za-z0-9])" + _re_escape(w) + "(?![A-Za-z0-9])")
-			if re != null:
-				out = re.sub(out, "<user>", true)
+	for re in _name_res:
+		out = (re as RegEx).sub(out, "<user>", true)
 	return out
 
 

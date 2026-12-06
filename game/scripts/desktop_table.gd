@@ -321,6 +321,11 @@ static func _row_id(b: Node) -> Variant:
 
 
 func _style_row(b: Button, on: bool) -> void:
+	# Only on a change: setting a theme override, even the same one, redraws
+	# the row (a table refreshed every frame redrew all its rows, 1.8).
+	if b.has_meta("styled") and bool(b.get_meta("styled")) == on:
+		return
+	b.set_meta("styled", on)
 	var sb: Array = b.get_meta("sb")
 	var base: StyleBox = sb[2] if on else sb[0]
 	for st in ["normal", "disabled", "focus"]:
@@ -370,7 +375,8 @@ func _put(b: Button, r: Dictionary) -> void:
 			if l.text != t:
 				l.text = t
 			var col: Color = UI.sub() if dim else (r.get("colors", {}) as Dictionary).get(str(columns[i].get("key", "")), UI.TEXT)
-			l.add_theme_color_override("font_color", col)
+			if not l.has_theme_color_override("font_color") or l.get_theme_color("font_color") != col:
+				l.add_theme_color_override("font_color", col)   # only on a change: an override set again redraws
 
 
 func select(id) -> void:

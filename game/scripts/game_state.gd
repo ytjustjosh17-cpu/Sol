@@ -7467,6 +7467,20 @@ func metric(m: String) -> float:
 var _nw_check := -1.0   # net worth worked out once per achievement check
 
 
+static func medal_floor(a: Dictionary) -> float:
+	## The least a net worth or rival medal pays: 1% of the net worth it asks
+	## for (1.8, the owner's report: "Net worth £10B" paid £500 when a coin
+	## jump came before company income). Normal play pays about 3% there
+	## anyway (an hour of income), so the pace doesn't move.
+	match String(a.get("m", "")):
+		"worth":
+			return Data.MEDAL_FLOOR_SHARE * float(a["goal"])
+		"rivals":
+			var n := clampi(int(a["goal"]), 1, Data.RIVALS.size())
+			return Data.MEDAL_FLOOR_SHARE * float(Data.RIVALS[n - 1][2])
+	return 0.0
+
+
 func _check_achievements() -> void:
 	var got := false
 	_nw_check = net_worth()   # up to 16 worth goals read it; work it out once
@@ -7478,7 +7492,7 @@ func _check_achievements() -> void:
 			achieved[a["id"]] = true
 			got = true
 			GameLog.info("game", "Achievement: %s" % a["title"])
-			var reward := maxf(500.0, reward_income() * 1.0)
+			var reward := maxf(maxf(500.0, reward_income() * 1.0), medal_floor(a))
 			add_reward("ach:" + String(a["id"]), "ach", String(a["title"]), reward)   # waits for a tap
 	_nw_check = -1.0
 	if got:

@@ -19,6 +19,7 @@ extends SceneTree
 ##   showing when each first came, repeated log lines collapsed, emails,
 ##   links, codes, places and phone numbers scrubbed, a version line our
 ##   tools parse, under 20 KB, and the "What were you doing?" box.
+##   SOL_REPORT_SAMPLE=<file> saves the test's report there, to look at.
 
 var fails := 0
 var g
@@ -75,6 +76,8 @@ func _run() -> void:
 	await _buy_sound()
 	await _settings_checks()
 	await _report_checks()
+	_load_line_checks()
+	_medal_floor_checks()
 	if not desk:
 		await _rivals_toggle()
 	print("Failures: ", fails)
@@ -322,6 +325,52 @@ func _report_checks() -> void:
 			await _wait(0.8)
 			_ok(gl._lines.any(func(l): return String(l).contains("Problem report copied")), "Copy report copies the report")
 	await _close_settings()
+
+
+func _load_line_checks() -> void:
+	## The report's Save line says what the last load read: an old save
+	## (1.0's v7) migrated, then the .bak copy when the main file is damaged.
+	var gl = root.get_node("GameLog")
+	var fd: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/save_v7.json"))
+	fd["saved_at"] = g.now()
+	var f := FileAccess.open(g.SAVE_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify(fd))
+	f.close()
+	if FileAccess.file_exists(g.SAVE_BAK):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(g.SAVE_BAK))
+	g.load_game()
+	var line: String = gl._load_text(g)
+	_ok(line.contains("loaded the main file") and line.contains("migrated from v7 to v%d" % g.SAVE_VERSION) and g.biz.size() == 4, "an old v7 save loads and the report says so: %s" % line)
+	g.save_game()
+	g.save_game()   # the second save keeps the first as .bak
+	f = FileAccess.open(g.SAVE_PATH, FileAccess.WRITE)
+	f.store_string("{ not json")
+	f.close()
+	g.load_game()
+	line = gl._load_text(g)
+	_ok(line.contains("the backup copy (save.json.bak)") and line.contains("notice: Save damaged"), "a damaged save loads from .bak and the report says so: %s" % line)
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.ui["seen_new"] = Data.RELEASE
+
+
+func _medal_floor_checks() -> void:
+	## A net worth or rival medal pays at least 1% of the worth it asks for,
+	## even when the worth came before company income (a coin jump): the
+	## owner's "Net worth £10B" paid £500.
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.cash = 2.0e10
+	g._check_achievements()
+	var w10: Dictionary = g.reward_for("ach:worth_10")
+	var r13: Dictionary = g.reward_for("ach:rivals_13")
+	_ok(not w10.is_empty() and float(w10["amount"]) >= 0.01 * 1.0e10, "Net worth £10B pays at least 1%% of it (%s)" % g.money(float(w10.get("amount", 0.0))))
+	_ok(not r13.is_empty() and float(r13["amount"]) >= Data.MEDAL_FLOOR_SHARE * float(Data.RIVALS[12][2]), "beating 13 rivals pays at least 1%% of the 13th's worth (%s)" % g.money(float(r13.get("amount", 0.0))))
+	var t100: Dictionary = g.reward_for("ach:taps_100")
+	_ok(t100.is_empty() or float(t100["amount"]) == 500.0, "other medals keep their floor")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.ui["seen_new"] = Data.RELEASE
 
 
 func _tap(at: Vector2) -> void:

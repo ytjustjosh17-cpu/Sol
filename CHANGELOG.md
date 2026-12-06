@@ -26,6 +26,15 @@
 - Controls: taps are timed from the press. On a computer, Space or a click, the arrow keys (Steady shot, Focus pull, Lighting) and the mouse wheel (Focus pull), with the keys shown on screen (in Lighting, left and right pick a lamp, up and down move it); no click or wheel falls through to what is behind.
 - After a strong take (80 or more), Keep this style opens the next take with the game you did best in.
 
+## Sol 1.8: fixes and better problem reports
+
+- Report a problem asks "What were you doing?" first, then copies a fuller report: the build, screen, frame rate (now and the worst), memory and node growth, the save and how it loaded, the PC and channel, engine errors grouped with the screen they came on, and the recent log with repeats folded. It stays under 20 KB and never holds names, emails, links, places or codes.
+- Fixed: some company and property pictures logged an engine error every frame (a hair-thin piece at a rounded corner); the log no longer fills up on the Property pages.
+- Fixed: the PC's Goals section left a hidden item behind each time a goal finished or was claimed, so memory crept up over a session.
+- PC: tables no longer redraw every row on each refresh, and the small pictures in a grid (Property) move at 15 frames a second instead of every frame, so the frame rate holds with My PC and Property open.
+- Net worth and rival medals pay at least 1% of the worth they ask for, so "Net worth £10B" never pays £500 after a lucky coin jump. Normal play is unchanged (the robot's milestones are the same to the day).
+- The log says what a season Rush or Frenzy gave instead of "£0.00", Claim all says "Claim all" when only boosts wait, and the free Mail app is logged as free, not bought.
+
 ## Sol 1.7: your own PC
 
 Released as v1.7.0.

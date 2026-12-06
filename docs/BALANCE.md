@@ -261,6 +261,12 @@ Robot, 90% day, 40 days:
 - £10B day, no videos, seeds 1 / 2 / 3: 13.34 / 12.94 / 12.94 before and after. Crypto was not propping up the pace: the no-videos robot hits every milestone on the same day; only net worth on day 40 moves (by the market's luck).
 - The greedy miner is half a day sooner on its mean (seeds 4 and 5 with H1 and the first M2: 21.3 / 21.3 against 21.5 / 22.3), already with H1 alone. It sells what it mines (it keeps £60M of it), so the drift change can't pay it; the cause is not isolated (the market rolls differently from day 3). It stays later than the normal robot on the mean (21.17 against 20.87), but on seed 1 it ties (20.9). The keen creator is 0.3 days later on its mean. Nothing got easier on the means.
 
+## 1.8: a floor for net worth and rival medals (robot before and after)
+
+The owner's report: "Net worth £10B" and "Beat 13 rivals" paid £500 each while other medals paid £79M. A medal's reward is fixed when it is earned (an hour of reward income, at least £500), and those were earned when net worth had run far ahead of company income (a coin jump early in a run). In normal play the robot earns them at about 3% of the worth they ask for (worth_6 at £41K, worth_8 at £3.3M, rivals_10 at £4.8M), so the fix is a floor that only a windfall reaches: a net worth medal pays at least `Data.MEDAL_FLOOR_SHARE` (1%) of its goal, a rival medal 1% of that rival's net worth (`Game.medal_floor`). It is at most 1% of money the player already has, so it can't be farmed.
+
+Thorough robot, seeds 1 / 2 / 3, 40 days: every milestone the same to the tenth of a day before and after (90% on days 20.9 / 20.9 / 20.8, £10B on 13.3 / 12.9 / 12.9). Income lines differ by under 1% from day 28 on (a late worth medal now meets the floor).
+
 ## 1.8: the town map (no money)
 
 The map adds no money. Pins read the numbers Choose a company and the company page already use (`Game.map_pin`: the Data cost to open, `BusinessPage.next_buy` for the next step, `biz_income` or `open_income_preview` for pay), and a pin's Buy calls `open_business`, `buy_unit` or `start_expansion` itself. The saved `map` (seed, mode, town) only places pins and draws the made-up town; its seed comes from its own `RandomNumberGenerator` (a new game or reset) or from `house_seed` hashed with "map" (old saves), never from the shared random numbers. Changing area, choice or made-up town changes nothing else in the save (smoke_test `_map18`).

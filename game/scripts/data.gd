@@ -878,6 +878,7 @@ const STAKE_RATE_X := 1.5   # 1.4: every coin's lock rate x1.5 (2% to 22% a day)
 
 # ---- rivals --------------------------------------------------------------
 # Made-up tycoons to overtake. Their fortunes are fixed targets.
+const MEDAL_FLOOR_SHARE := 0.01   # a net worth or rival medal pays at least 1% of the worth it asks for (1.8)
 const RIVALS := [ # name, what they run, net worth (uneven on purpose: real fortunes aren't round)
 	["Dara Quill", "Corner shops", 26244.0],
 	["Wren Ashby", "Market stalls", 77154.0],
