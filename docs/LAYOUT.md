@@ -321,6 +321,13 @@ Scene code reads these through Kit:
   out from its own window (a 16 gutter each side, `DeskMarket._content_w`),
   two columns from 1000 of content; the window asks for 1120 x 720. A
   name's details open in the inspector beside My PC.
+- Windows on My PC resize (1.8): each app lays out from its own window at
+  any size down to its least (`PcApps.MIN_SIZE`, at least 220 x 160 and
+  never more than the desktop; Stocks and Coin Wallet 760 x 480). A size
+  the player gave is remembered per app (`Game.ui` `pc_win`) and is the
+  window's wanted size from then on; a maximised window fills the desktop
+  above the taskbar. Desktop icons sit on a grid of `PcLook.icon_cell()`
+  cells (phone and computer each remember their own).
 - Every way into the PC goes through `main.open_pc(app)` (`PcRoute.open`):
   no PC, My PC's buy screen; the app installed, its window; not installed,
   App Installer's window at its row (`PcInstaller.at`, lit for a moment).

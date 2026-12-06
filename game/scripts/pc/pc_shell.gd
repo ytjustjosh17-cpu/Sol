@@ -10,13 +10,17 @@ extends Control
 ## bar drags, a press brings a window to the front, close and minimise sit
 ## in its corner, the taskbar brings a minimised window back, and Esc closes
 ## the window in front.
+## 1.8 (make the PC yours): the wallpaper and taskbar accent come from
+## Personalise (PcStyle); icons sit on a grid and can be moved (a computer:
+## drag; a phone: long press, then drag), snapping to a free cell; windows
+## resize and maximise, and each app's size is remembered.
 
 signal open_app_page(id: String)
 signal open_page(app: AppWindow)   # a phone: show this app (any AppWindow) as its own page
 signal turn_off
 signal leave                       # Esc with no window up (all minimised or none open): leave My PC
 
-var wall: Wall
+var wall: PcStyle.Wall
 var icons: Control
 var layer: Control              # the windows (computer only)
 var taskbar: PcTaskbar
@@ -26,6 +30,8 @@ var focused: PcWindow = null
 var _icon_btns := {}            # app id -> DeskIcon
 var _wins: Array = []           # PcWindows in the order they opened
 var _shown_ids: Array = []      # the icons on the desktop now
+var _cells := {}                # app id -> Vector2i: where each icon sits on the grid now
+var _style_sig := ""            # the wallpaper, accent and icon layout last shown
 const BEZEL := 3.0              # the monitor's own bevel round the desktop
 
 
@@ -33,7 +39,7 @@ func _init() -> void:
 	name = "PcShell"
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	wall = Wall.new()
+	wall = PcStyle.Wall.new(PcStyle.current())
 	add_child(wall)
 	icons = Control.new()
 	icons.name = "Icons"
@@ -55,7 +61,9 @@ func _ready() -> void:
 	PcApi.hub().pc_changed.connect(_sync_icons)
 	PcApi.hub().app_installed.connect(_on_installed)
 	Game.changed.connect(_sync_icons)
+	Game.changed.connect(_sync_style)
 	_sync_icons()
+	_sync_style()
 	_layout()
 
 
@@ -98,6 +106,18 @@ func desktop_ids() -> Array:
 	return out
 
 
+func _sync_style() -> void:
+	## Personalise changed something: the wallpaper, the taskbar's accent, or
+	## the icons were tidied.
+	var sig := "%s|%s|%s" % [PcStyle.current(), PcStyle.accent(), str(Game.ui.get(PcStyle.icons_key(), ""))]
+	if sig == _style_sig:
+		return
+	_style_sig = sig
+	wall.set_id(PcStyle.current())
+	taskbar.queue_redraw()
+	_place_icons()
+
+
 func _sync_icons() -> void:
 	var ids := desktop_ids()
 	if ids == _shown_ids:
@@ -110,8 +130,12 @@ func _sync_icons() -> void:
 		if not _icon_btns.has(id):
 			var b := DeskIcon.new(id)
 			b.pressed.connect(func():
+				if b.take_dragged():
+					return   # it was moved, not opened
 				Kit.tick()
 				open_app(id))
+			b.drag_moved.connect(func(): _drag_icon(b))
+			b.dropped.connect(func(): _drop_icon(b))
 			icons.add_child(b)
 			_icon_btns[id] = b
 	_shown_ids = ids
@@ -127,22 +151,109 @@ func _on_installed(id: String) -> void:
 		Kit.haptic("success")
 
 
-func _place_icons() -> void:
-	## Down the left in columns (the sun keeps the right). On a narrow phone
-	## that is one or two columns; a column wraps when it reaches the foot.
+const ICON_PAD := 10.0
+const ICON_GAP := 4.0   # between columns
+
+
+func icon_grid() -> Vector2i:
+	## Columns and rows of icon cells the desktop holds now.
 	var cell := PcLook.icon_cell()
-	var pad := 10.0
-	var rows := maxi(1, int(floor((icons.size.y - pad * 2.0) / cell.y)))
+	var rows := maxi(1, int(floor((icons.size.y - ICON_PAD * 2.0) / cell.y)))
+	var cols := maxi(1, int(floor((icons.size.x - ICON_PAD * 2.0 + ICON_GAP) / (cell.x + ICON_GAP))))
+	return Vector2i(cols, rows)
+
+
+func cell_pos(c: Vector2i) -> Vector2:
+	var cell := PcLook.icon_cell()
+	return Vector2(ICON_PAD + c.x * (cell.x + ICON_GAP), ICON_PAD + c.y * cell.y)
+
+
+func cell_at(p: Vector2) -> Vector2i:
+	## The grid cell under a point on the desktop (clamped to the grid).
+	var cell := PcLook.icon_cell()
+	var g := icon_grid()
+	var c := Vector2i(int(floor((p.x - ICON_PAD) / (cell.x + ICON_GAP))), int(floor((p.y - ICON_PAD) / cell.y)))
+	return Vector2i(clampi(c.x, 0, g.x - 1), clampi(c.y, 0, g.y - 1))
+
+
+func _place_icons() -> void:
+	## On a grid down the left in columns (the sun keeps the right); a column
+	## wraps when it reaches the foot. An icon the player moved keeps its
+	## cell (PcStyle) while that cell is on the desktop and free; the rest
+	## fill the first free cells in order. An icon being dragged is left be.
+	var g := icon_grid()
+	var saved := PcStyle.icon_cells()
+	var taken := {}
+	_cells = {}
+	for id in _shown_ids:
+		if saved.has(id):
+			var c: Vector2i = saved[id]
+			if c.x < g.x and c.y < g.y and not taken.has(c):
+				_cells[id] = c
+				taken[c] = id
 	var i := 0
 	for id in _shown_ids:
-		var b: Control = _icon_btns.get(id)
-		if b == null:
+		if _cells.has(id):
 			continue
-		var col := i / rows
-		var row := i % rows
-		b.position = Vector2(pad + col * (cell.x + 4.0), pad + row * cell.y)
+		while true:
+			var c := Vector2i(i / g.y, i % g.y)
+			i += 1
+			if not taken.has(c):
+				_cells[id] = c
+				taken[c] = id
+				break
+	var cell := PcLook.icon_cell()
+	for id in _shown_ids:
+		var b: DeskIcon = _icon_btns.get(id)
+		if b == null or b.dragging:
+			continue
+		b.position = cell_pos(_cells[id])
 		b.size = cell
-		i += 1
+
+
+func icon_cell_of(id: String) -> Vector2i:
+	return _cells.get(id, Vector2i(-1, -1))
+
+
+func _drag_icon(b: DeskIcon) -> void:
+	## Keeps a dragged icon on the desktop.
+	var hi := (icons.size - b.size).max(Vector2.ZERO)
+	b.position = b.position.clamp(Vector2.ZERO, hi)
+
+
+func _drop_icon(b: DeskIcon) -> void:
+	## A dropped icon snaps to the cell under its middle, or the nearest free
+	## one: never on top of another. Every icon's cell is remembered, so the
+	## others stay where they are.
+	var want := cell_at(b.position + b.size * 0.5)
+	var g := icon_grid()
+	var taken := {}
+	for id in _cells:
+		if id != b.id:
+			taken[_cells[id]] = id
+	var best := want
+	if taken.has(want):
+		var best_d := INF
+		for x in g.x:
+			for y in g.y:
+				var c := Vector2i(x, y)
+				if taken.has(c):
+					continue
+				var d := Vector2(c - want).length_squared() + (0.01 if c == _cells.get(b.id, c) else 0.0)
+				if d < best_d:
+					best_d = d
+					best = c
+		if best_d == INF:
+			best = _cells.get(b.id, want)   # a full grid: back where it was
+	_cells[b.id] = best
+	PcStyle.set_icon_cells(_cells)
+	_style_sig = ""
+	_place_icons()
+	_sync_style()
+	if Kit.desktop:
+		Kit.tick()
+	else:
+		Kit.haptic("selection")
 
 
 func icon(id: String) -> Button:
@@ -207,14 +318,20 @@ func open_window(a: AppWindow) -> PcWindow:
 	w.minimise_pressed.connect(func(): minimise(w))
 	w.drag_started.connect(func(): focus_window(w))
 	w.moved.connect(_update_cover)
+	w.resize_done.connect(func():
+		PcStyle.set_win_size(w.app.app_id, w.size)
+		_update_cover())
+	w.max_toggled.connect(func(): PcStyle.set_win_max(w.app.app_id, w.maximised))
 	a.push_page.connect(_on_app_push)
 	layer.add_child(w)
 	w.size = _window_size(a)
 	w.position = _place_new(w.size)
 	_wins.append(w)
+	if PcStyle.win_max(a.app_id):
+		w.set_max(true)
 	focus_window(w)
 	taskbar.layout_windows()
-	if not Motion.reduced():
+	if not Motion.reduced() and not w.maximised:
 		w.modulate.a = 0.0
 		var tw := w.create_tween().set_parallel(true)
 		tw.tween_property(w, "modulate:a", 1.0, Motion.QUICK)
@@ -236,6 +353,12 @@ func _on_app_push(p: Control) -> void:
 
 
 func _window_size(a: AppWindow) -> Vector2:
+	## The size the player gave this app's window (remembered), else the
+	## app's pref_size; either way it fits the desktop.
+	var want := PcStyle.win_size(a.app_id)
+	if want != Vector2.ZERO:
+		var least := a.min_size.max(Vector2(220, 160)).min(layer.size)
+		return want.min(layer.size).max(least).round()
 	var room := layer.size - Vector2(32, 24)
 	return Vector2(minf(a.pref_size.x, room.x), minf(a.pref_size.y, room.y)).max(Vector2(260, 200)).round()
 
@@ -308,6 +431,12 @@ func _fit_window(w: PcWindow) -> void:
 	## all of it shows (its close button never ends up off the desktop). A
 	## drag may still leave it part off; a resize brings it back.
 	var room := layer.size
+	if w.maximised:
+		w.position = Vector2.ZERO
+		w.size = room
+		return
+	if w.resizing():
+		w.end_resize()
 	w.size = _window_size(w.app)
 	var hi := Vector2(maxf(0.0, room.x - w.size.x), maxf(0.0, room.y - w.size.y))
 	w.position = w.position.clamp(Vector2.ZERO, hi).round()
@@ -482,9 +611,82 @@ func boot(hold := -1.0) -> PcBoot:
 
 ## A desktop icon: the app's picture with its name under it, on a soft dark
 ## backing so the words read over the wallpaper. One tap or click opens it.
+## Moving it (1.8): a computer drags it straight away; a phone holds it for
+## LONG_MS first (a buzz says it is picked up), so a tap, a wobbly tap or a
+## swipe still do what they did. Dropped, PcShell snaps it to the grid.
 class DeskIcon:
 	extends Button
+	signal drag_moved
+	signal dropped
+	const LONG_MS := 450      # a phone: hold this long to pick an icon up
+	const SLOP_PHONE := 10.0  # a finger may wobble this far and still tap or hold
+	const SLOP_DESK := 6.0    # a mouse moved this far with the button down drags
 	var id := ""
+	var dragging := false
+	var _dragged := false     # this press moved it: its release opens nothing
+	var _down := false
+	var _down_at := Vector2.ZERO
+	var _down_ms := 0
+	var _grab := Vector2.ZERO
+
+	func take_dragged() -> bool:
+		## True (once) when the press that just ended moved the icon.
+		var was := _dragged
+		_dragged = false
+		return was
+
+	func _gui_input(e: InputEvent) -> void:
+		var mb := e as InputEventMouseButton
+		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_down = true
+				_dragged = false
+				_down_at = mb.global_position
+				_down_ms = Time.get_ticks_msec()
+				set_process(not Kit.desktop)
+			else:
+				_down = false
+				set_process(false)
+				if dragging:
+					_end_drag()
+			return
+		var mm := e as InputEventMouseMotion
+		if mm == null or not _down:
+			return
+		if dragging:
+			position = mm.global_position - _grab - get_parent_control().global_position
+			drag_moved.emit()
+			accept_event()
+		elif mm.global_position.distance_to(_down_at) > (SLOP_DESK if Kit.desktop else SLOP_PHONE):
+			if Kit.desktop:
+				_start_drag(_down_at)
+				position = mm.global_position - _grab - get_parent_control().global_position
+				drag_moved.emit()
+				accept_event()
+			else:
+				_down = false   # a swipe, not a hold: no pick-up
+				set_process(false)
+
+	func _process(_dt: float) -> void:
+		if _down and not dragging and Time.get_ticks_msec() - _down_ms >= LONG_MS:
+			set_process(false)
+			_start_drag(_down_at)
+			Kit.haptic("medium")
+
+	func _start_drag(at: Vector2) -> void:
+		## `at` is where the press began: the icon keeps that spot under the pointer.
+		dragging = true
+		_dragged = true
+		_grab = at - global_position
+		get_parent().move_child(self, -1)   # over the other icons
+		scale = Vector2(1.08, 1.08)
+		modulate.a = 0.85
+
+	func _end_drag() -> void:
+		dragging = false
+		scale = Vector2.ONE
+		modulate.a = 1.0
+		dropped.emit()
 	var pic: PcIcons.View
 	var name_l: Label
 	var progress := -1.0   # an install under way (App Installer's icon): a bar under the picture
@@ -526,6 +728,7 @@ class DeskIcon:
 	func _init(app_id: String) -> void:
 		id = app_id
 		name = "Icon_" + app_id
+		set_process(false)   # on only while a phone's finger is down (the long press)
 		flat = true
 		focus_mode = Control.FOCUS_NONE
 		for s in ["normal", "hover", "pressed", "disabled", "focus"]:
@@ -560,26 +763,3 @@ class DeskIcon:
 		name_l.position = Vector2(2.0, top)
 		name_l.size = Vector2(size.x - 4.0, maxf(0.0, size.y - top))
 		pivot_offset = size * 0.5
-
-
-## The wallpaper: Sol's city at dusk, the one red sun over the water. Drawn
-## once per size (no motion).
-class Wall:
-	extends Control
-
-	func _init() -> void:
-		name = "Wallpaper"
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resized.connect(queue_redraw)
-
-	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		if r.size.x < 4.0 or r.size.y < 4.0:
-			return
-		draw_rect(r, PcLook.DESK, true)
-		var clip := UI.rect_poly(r)
-		var sun_r := clampf(minf(r.size.x, r.size.y) * 0.17, 28.0, 150.0)
-		var sc := Vector2(r.size.x * (0.70 if r.size.x > r.size.y else 0.66), r.size.y * 0.50)
-		Art.begin(self)
-		Art.backdrop(self, r, clip, sc, sun_r, UI.RED, 23, {"sky": "city", "ground": "water", "pylon": r.size.x > 520.0, "pylon_x": 0.9})
-		Art.finish(self)

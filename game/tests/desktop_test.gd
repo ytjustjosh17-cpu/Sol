@@ -772,7 +772,7 @@ func _device(d: Dictionary) -> void:
 	probs.append_array(await _sections(where))
 	await _close_all()
 	# 1.7: the PC's money apps as windows on My PC (Shares, Crypto, the Miner).
-	for app in ["stocks", "wallet", "miner"]:
+	for app in ["stocks", "wallet", "miner", "personalise"]:   # 1.8: and Personalise
 		main.open_pc(app)
 		await _settle(0.5)
 		var pcp = main._pages[main.SEC_PC]

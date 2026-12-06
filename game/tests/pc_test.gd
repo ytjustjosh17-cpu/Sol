@@ -15,6 +15,15 @@ extends SceneTree
 ## the title bar drags a window, a press brings one to the front, minimise
 ## and the taskbar bring it back, Esc closes the front window and then the
 ## desktop, and an existing Page can be hosted in a window (helper D).
+## 1.8 part 6 (make the PC yours, _style): Personalise buys a wallpaper at
+## the price its chip shows, once per double tap, and never without the
+## cash; free ones and the taskbar accent just apply; the choices survive
+## save and load, a backup code and a rebirth; icons move (a phone: long
+## press, then drag; a computer: drag), snap to a free cell, never overlap,
+## a wobbly tap still opens and Tidy icons puts them back. A computer's
+## windows resize from edges and the grip, never below their least size nor
+## off the desktop, maximise on a double-click and back, are remembered,
+## and every app still fits at its least size.
 ## Scripts are loaded by path: a class name here would compile before the
 ## autoloads exist.
 
@@ -707,6 +716,7 @@ func _run() -> void:
 	await _wiring()
 	await _double_taps()
 	await _lines()
+	await _style()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -1255,3 +1265,363 @@ func _desk_windows(page) -> void:
 	_ok(shell.windows().is_empty(), "Esc closed the hosted window")
 	await _key(KEY_ESCAPE)
 	_ok(main._stack.is_empty(), "with no window open, Esc leaves My PC")
+
+
+# ---- 1.8 part 6: make the PC yours -------------------------------------------
+
+var st   # PcStyle (by path)
+
+
+func _shell():
+	## My PC's desktop, with no window open.
+	await _home()
+	main.open_pc("")
+	await _settle(0.8)
+	var pg = main._pages[main.SEC_PC] if desk else _top()
+	if pg == null or pg.get("shell") == null or pg.shell == null:
+		return null
+	if pg.shell.boot_screen != null and is_instance_valid(pg.shell.boot_screen):
+		pg.shell.boot_screen.queue_free()
+		await _settle(0.2)
+	return pg.shell
+
+
+func _no_overlap(sh) -> bool:
+	var rs: Array = []
+	for id in sh._shown_ids:
+		var b: Control = sh.icon(id)
+		var r := Rect2(b.position, b.size)
+		if not Rect2(Vector2.ZERO, sh.icons.size).grow(0.5).encloses(r):
+			return false
+		for q in rs:
+			if (q as Rect2).grow(-0.5).intersects(r):
+				return false
+		rs.append(r)
+	return true
+
+
+func _style() -> void:
+	st = load("res://scripts/pc/pc_style.gd")
+	for k in ["pc_walls", "pc_wall", "pc_accent", "pc_icons_m", "pc_icons_d", "pc_win", "pc_max"]:
+		g.ui.erase(k)
+	g._pc_grant(["notes", "speed", "stocks", "wallet", "miner", "camera", "editor", "tube", "mail"])
+	g.cash = 1.0e12
+	var sh = await _shell()
+	_ok(sh != null and sh.icon("personalise") != null and sh.icon("personalise").is_visible_in_tree(), "Personalise is on the desktop, built in")
+	_ok(sh != null and sh.wall.id == "dusk", "the first wallpaper is City at dusk, as before")
+	var app = await _open("personalise")
+	_ok(app != null and app.get_script().resource_path.ends_with("pc_personalise.gd"), "Personalise opens")
+	if app == null:
+		return
+	if not desk:
+		_buttons_ok("Personalise", _top(), _top().get_global_rect())
+	# Free wallpapers just apply.
+	_ok(st.owned("plain") and st.price("plain") == 0.0 and app._cards["plain"]["chip"].text == "Use", "a free wallpaper says Use")
+	var c0: float = g.cash
+	app.scroll.ensure_control_visible(app._cards["plain"]["chip"])
+	await _settle(0.6)
+	await _click(app._cards["plain"]["chip"])
+	_ok(st.current() == "plain" and g.cash == c0 and app._cards["plain"]["chip"].text == "In use", "Use puts it up, free")
+	# A paid one: the chip shows the price Buy pays.
+	var id := "harbour"
+	var chip: Button = app._cards[id]["chip"]
+	app.refresh_app()
+	var p: float = st.price(id)
+	_ok(p >= float(Data.pc_wallpaper(id)["min"]) and chip.text == g.money_short(p), "a wallpaper's chip shows its price (%s, %s)" % [chip.text, g.money_short(p)])
+	var dearer := true
+	for i in range(1, Data.PC_WALLPAPERS.size()):
+		dearer = dearer and float(Data.PC_WALLPAPERS[i]["min"]) >= float(Data.PC_WALLPAPERS[i - 1]["min"]) and float(Data.PC_WALLPAPERS[i]["price_h"]) >= float(Data.PC_WALLPAPERS[i - 1]["price_h"])
+	_ok(dearer, "fancier wallpapers cost more")
+	app.scroll.ensure_control_visible(chip)
+	await _settle(0.6)   # past the once-a-tap guard of the last tap
+	c0 = g.cash
+	await _click(chip)
+	await _settle(0.2)
+	_ok(st.owned(id) and st.current() == id and absf((c0 - g.cash) - p) < 0.01 + p * 1e-9, "Buy pays the price shown and puts it up (paid %s)" % g.money_short(c0 - g.cash))
+	sh = main._pages[main.SEC_PC].shell if desk else null
+	if desk:
+		_ok(sh.wall.id == id, "the desktop shows it")
+	# A double tap buys once.
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.ui["pc_walls"] = ["harbour"]
+			app.refresh_app()
+			var tc: Button = app._cards["towers"]["chip"]
+			app.scroll.ensure_control_visible(tc)
+			await _settle(0.6)
+			var pt: float = st.price("towers")
+			c0 = g.cash
+			real = await _double_tap(tc, gap)
+			ok = st.owned("towers") and absf((c0 - g.cash) - pt) < 0.01 + pt * 1e-9
+			if real < ONCE_MS:
+				break
+		_ok(ok, "Personalise: a double tap %d ms apart buys one wallpaper (gap %d ms)" % [gap, real])
+	# Short of cash: nothing is taken.
+	g.cash = 10.0
+	app.refresh_app()
+	var nc: Button = app._cards["night"]["chip"]
+	app.scroll.ensure_control_visible(nc)
+	await _settle(0.6)
+	await _click(nc)
+	_ok(not st.owned("night") and g.cash == 10.0, "without the cash it says why and buys nothing")
+	_ok(not st.buy("night", 0.0) and not st.buy("eclipse", st.price("eclipse")), "a buy at the wrong price or without the cash is refused")
+	g.cash = 1.0e12
+	# The taskbar's accent.
+	var sw = app._swatches["felt"]
+	app.scroll.ensure_control_visible(sw)
+	await _settle(0.3)
+	await _click(sw)
+	_ok(st.accent() == "felt", "a swatch sets the taskbar's accent")
+	# Kept by save and load, a backup code and a rebirth.
+	g.save_game()
+	var keep_ui: Dictionary = g.ui.duplicate(true)
+	for k in ["pc_walls", "pc_wall", "pc_accent"]:
+		g.ui.erase(k)
+	g.load_game()
+	_ok(st.owned("towers") and st.owned("harbour") and st.current() == "towers" and st.accent() == "felt", "save and load keep wallpapers and accent (%s)" % st.current())
+	var code: String = g.backup_code()
+	for k in ["pc_walls", "pc_wall", "pc_accent"]:
+		g.ui.erase(k)
+	var restored: bool = g.restore_code(code)
+	_ok(restored and st.owned("towers") and st.current() == "towers" and st.accent() == "felt", "a backup code keeps them")
+	g.ui.merge(keep_ui, false)
+	await _icons()
+	if desk:
+		await _resize()
+	# Last: a rebirth keeps them (bought cosmetics are yours), a reset doesn't.
+	await _home()
+	g.cash = 1.0e13
+	var got: int = g.do_rebirth()
+	_ok(got > 0 and st.owned("towers") and st.current() == "towers" and st.accent() == "felt", "a rebirth keeps bought wallpapers and the accent")
+	g.reset_game(true)
+	_ok(not st.owned("towers") and st.current() == "dusk" and st.accent() == "teal", "a reset starts afresh")
+
+
+func _drag_icon(sh, id: String, to: Vector2, hold: bool) -> void:
+	## A real press, (a phone: a hold with a little wobble,) and a drag to `to` (global).
+	var b: Control = sh.icon(id)
+	var p0: Vector2 = b.get_global_rect().get_center()
+	_mouse(p0, true)
+	await process_frame
+	if hold:
+		_move(p0 + Vector2(2, 1), Vector2(2, 1))
+		await create_timer(0.62).timeout
+		await process_frame
+	var p := p0
+	for i in 8:
+		var q := p0.lerp(to, float(i + 1) / 8.0)
+		_move(q, q - p)
+		p = q
+		await process_frame
+	_mouse(p, false)
+	await _settle(0.3)
+
+
+func _icons() -> void:
+	var sh = await _shell()
+	if sh == null:
+		_ok(false, "the desktop opens for the icon checks")
+		return
+	var key: String = st.icons_key()
+	g.ui.erase(key)
+	sh._sync_style()
+	await _settle(0.1)
+	var first: Dictionary = sh._cells.duplicate()
+	var order_ok := true
+	var gr: Vector2i = sh.icon_grid()
+	for i in sh._shown_ids.size():
+		order_ok = order_ok and sh.icon_cell_of(sh._shown_ids[i]) == Vector2i(i / gr.y, i % gr.y)
+	_ok(order_ok and _no_overlap(sh), "with nothing moved the icons sit in order down the left, as before")
+	# A free cell to move Bin to.
+	var taken := {}
+	for v in first.values():
+		taken[v] = true
+	var free := Vector2i(-1, -1)
+	for x in range(gr.x - 1, -1, -1):
+		for y in gr.y:
+			if free.x < 0 and not taken.has(Vector2i(x, y)):
+				free = Vector2i(x, y)
+	var cell: Vector2 = sh.icon("bin").size
+	var to: Vector2 = sh.icons.global_position + sh.cell_pos(free) + cell * 0.5
+	var top0 = _top()
+	await _drag_icon(sh, "bin", to, not desk)
+	_ok(sh.icon_cell_of("bin") == free, "%s moves an icon to a free spot (%s, wanted %s)" % ["a drag" if desk else "a long press and a drag", sh.icon_cell_of("bin"), free])
+	_ok(sh.window_of("bin") == null if desk else _top() == top0, "and the move opens nothing")
+	_ok(_no_overlap(sh) and st.icons_moved(), "no icons overlap, and the spot is remembered")
+	if not desk:
+		# A swipe without the hold moves nothing.
+		var c1: Vector2i = sh.icon_cell_of("computer")
+		await _drag_icon(sh, "computer", sh.icons.global_position + sh.cell_pos(free) + Vector2(0, cell.y) + cell * 0.5, false)
+		_ok(sh.icon_cell_of("computer") == c1, "a quick swipe on an icon (no hold) moves nothing")
+	# Onto another icon: it lands on the nearest free cell instead.
+	var inst_c: Vector2i = sh.icon_cell_of("installer")
+	await _drag_icon(sh, "notes", sh.icons.global_position + sh.cell_pos(inst_c) + cell * 0.5, not desk)
+	_ok(sh.icon_cell_of("installer") == inst_c and sh.icon_cell_of("notes") != inst_c and _no_overlap(sh), "dropped on another icon it takes the nearest free spot (%s)" % sh.icon_cell_of("notes"))
+	# A wobbly tap still opens.
+	await _click(sh.icon("bin"))
+	await _settle(0.5)
+	_ok(sh.window_of("bin") != null if desk else _top() != top0, "a tap on a moved icon still opens it")
+	if not desk:
+		main.pop()
+		await _settle(0.5)
+	# The game window changes size: a moved icon off the grid flows to a free spot.
+	if desk:
+		g.ui[key] = {"bin": [40, 40]}
+		sh._sync_style()
+		await _settle(0.1)
+		_ok(_no_overlap(sh) and sh.icon_cell_of("bin").x < sh.icon_grid().x, "an icon remembered off the desktop comes back on it")
+	# Tidy icons.
+	var app = await _open("personalise")
+	g.ui[key] = {"bin": [free.x, free.y]}
+	app.refresh_app()
+	app.scroll.ensure_control_visible(app.tidy_b)
+	await _settle(0.3)
+	_ok(not app.tidy_b.disabled, "Tidy icons is on once an icon has moved")
+	await _click(app.tidy_b)
+	_ok(not st.icons_moved(), "Tidy icons puts them back in order")
+	sh = await _shell()
+	var back := true
+	for id in first:
+		back = back and sh.icon_cell_of(id) == first[id]
+	_ok(back, "and the desktop shows them in order again")
+
+
+func _resize() -> void:
+	var sh = await _shell()
+	sh.open_app("notes")
+	await _settle(0.3)
+	var w = sh.window_of("notes")
+	if w == null:
+		_ok(false, "Notepad opens for the resize checks")
+		return
+	var room: Vector2 = sh.layer.size
+	w.position = Vector2(300, 100)
+	w.size = Vector2(500, 420)
+	await _settle(0.1)
+	# The right edge.
+	var r0 := Rect2(w.position, w.size)
+	var p: Vector2 = w.get_global_rect().position + Vector2(w.size.x - 2.0, w.size.y * 0.5)
+	_mouse(p, true)
+	await process_frame
+	for i in 4:
+		p += Vector2(20, 0)
+		_move(p, Vector2(20, 0))
+		await process_frame
+	_mouse(p, false)
+	await _settle(0.1)
+	_ok(absf(w.size.x - (r0.size.x + 80.0)) < 1.0 and w.position == r0.position, "the right edge widens the window (%d)" % int(w.size.x))
+	_ok(st.win_size("notes") == w.size, "and the size is remembered")
+	# The left edge, far right: it stops at the least size and the right edge stays.
+	r0 = Rect2(w.position, w.size)
+	p = w.get_global_rect().position + Vector2(2.0, w.size.y * 0.5)
+	_mouse(p, true)
+	await process_frame
+	for i in 6:
+		p += Vector2(200, 0)
+		_move(p, Vector2(200, 0))
+		await process_frame
+	_mouse(p, false)
+	await _settle(0.1)
+	_ok(absf(w.size.x - w.min_size().x) < 1.0 and absf(w.position.x + w.size.x - r0.end.x) < 1.0, "the left edge stops at the least size, the right edge stays (%d wide)" % int(w.size.x))
+	# The grip, far out: never past the desktop.
+	p = w.grip.get_global_rect().get_center()
+	_mouse(p, true)
+	await process_frame
+	for i in 6:
+		p += Vector2(400, 400)
+		_move(p, Vector2(400, 400))
+		await process_frame
+	_mouse(p, false)
+	await _settle(0.1)
+	_ok(Rect2(Vector2.ZERO, room).grow(0.5).encloses(Rect2(w.position, w.size)) and w.position + w.size == room, "the grip resizes to the desktop's edge and no further (%s)" % Rect2(w.position, w.size))
+	# Double-click the title: maximised, and back.
+	var before := Rect2(w.position, w.size)
+	var bar: Vector2 = w.get_global_rect().position + w.bar_rect().get_center() - Vector2(60, 0)
+	for k in 2:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = true
+		e.double_click = k == 1
+		e.position = bar
+		e.global_position = bar
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(e, true)
+		await process_frame
+		_mouse(bar, false)
+		await process_frame
+	await _settle(0.1)
+	_ok(w.maximised and w.position == Vector2.ZERO and w.size == room, "a double-click on the title maximises")
+	w.set_max(false)
+	_ok(not w.maximised and Rect2(w.position, w.size) == before, "and again puts it back")
+	# Remembered after a close: its size, and maximised.
+	var sz: Vector2 = w.size
+	sh.close_window(w)
+	sh.open_app("notes")
+	await _settle(0.3)
+	w = sh.window_of("notes")
+	_ok(w != null and w.size == sz, "a closed window opens again at its size (%s)" % (w.size if w != null else Vector2.ZERO))
+	w.set_max(true)
+	sh.close_window(w)
+	sh.open_app("notes")
+	await _settle(0.3)
+	w = sh.window_of("notes")
+	_ok(w != null and w.maximised, "and maximised when it was left maximised")
+	w.set_max(false)
+	sh.close_window(w)
+	# Every app at its least size: nothing pressable outside its window.
+	for id in ["stocks", "wallet", "miner", "camera", "editor", "tube", "mail", "installer", "computer", "personalise", "notes", "speed", "bin"]:
+		if not g.app_installed(id):
+			continue
+		sh.open_app(id)
+		await _settle(0.3)
+		var aw = sh.window_of(id)
+		if aw == null:
+			_ok(false, "%s opens" % id)
+			continue
+		aw.position = Vector2(20, 20)
+		aw.size = aw.min_size()
+		await _settle(0.5)
+		var wr: Rect2 = aw.get_global_rect()
+		_fits_across(id, aw, wr)
+		sh.close_window(aw)
+	for k in ["pc_win", "pc_max"]:
+		g.ui.erase(k)
+
+
+func _fits_across(id: String, aw, wr: Rect2) -> void:
+	## At its least size an app's content fits across its window: no column
+	## wider than the window, and every pressable button showing sits inside
+	## it (one in a scrolling list may be scrolled part out of view, top or
+	## bottom, but never cut at the sides) and is big enough to click.
+	var wide: Array = []
+	for sc in aw.find_children("*", "ScrollContainer", true, false):
+		var scc := sc as ScrollContainer
+		if not scc.is_visible_in_tree() or scc.get_child_count() == 0:
+			continue
+		for ch in scc.get_children():
+			if ch is Control and (ch as Control).visible and not (ch is ScrollBar) and (ch as Control).size.x > scc.size.x + 0.5:
+				wide.append("%s %d in %d" % [ch.name, int((ch as Control).size.x), int(scc.size.x)])
+	var out: Array = []
+	var small: Array = []
+	for c in aw.find_children("*", "BaseButton", true, false):
+		var b := c as BaseButton
+		if not b.is_visible_in_tree() or b.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			continue
+		var r := b.get_global_rect()
+		var scrolled := false
+		var sc = b.get_parent()
+		while sc != null and sc != aw:
+			if sc is ScrollContainer:
+				scrolled = true
+				break
+			sc = sc.get_parent()
+		if scrolled and not (sc as Control).get_global_rect().intersects(r):
+			continue
+		var inside := wr.grow(1.0).encloses(r) if not scrolled else (r.position.x >= wr.position.x - 1.0 and r.end.x <= wr.end.x + 1.0)
+		if not inside:
+			out.append("%s at %s" % [b.name, r])
+		if minf(r.size.x, r.size.y) < MIN_CLICK - 0.5:
+			small.append("%s %dx%d" % [b.name, int(r.size.x), int(r.size.y)])
+	_ok(wide.is_empty() and out.is_empty() and small.is_empty(), "%s at its least size (%s): it fits across, nothing cut off %s %s %s" % [id, aw.size, ", ".join(wide), ", ".join(out), ", ".join(small)])

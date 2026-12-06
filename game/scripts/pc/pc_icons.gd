@@ -2,9 +2,10 @@ class_name PcIcons
 extends RefCounted
 ## Helios OS app icons: small chunky drawings of real objects (a box, a
 ## monitor, a bin), our own, drawn in code on a 32 x 32 grid with a dark
-## outline, the way late-90s desktop icons looked. Tokens only; no red (red
-## is the sun's). An id we have no drawing for falls back to its Phosphor
-## icon (PC_APPS "icon"), else a plain window.
+## outline, the way late-90s desktop icons looked. Tokens only; no red but
+## the little sun on Personalise's picture (red is the sun's). An id we have
+## no drawing for falls back to its Phosphor icon (PC_APPS "icon"), else a
+## plain window.
 
 const O := UI.BG       # outline
 const F := UI.SUB      # grey face
@@ -157,6 +158,16 @@ static func paint(ci: CanvasItem, id: String, r: Rect2, fallback_icon := "") -> 
 			line.call(Vector2(11, 16), Vector2(15, 19), L, 1.5)
 			line.call(Vector2(15, 19), Vector2(20, 14), L, 1.5)
 			line.call(Vector2(20, 14), Vector2(26, 17), L, 1.5)
+		"personalise":
+			# A framed picture on an easel: a little red sun over hills.
+			line.call(Vector2(8, 30), Vector2(12, 22), O, 2.0)
+			line.call(Vector2(24, 30), Vector2(20, 22), O, 2.0)
+			box.call(4, 3, 24, 20, F)
+			b.call(6, 5, 20, 16, O)
+			b.call(7, 6, 18, 14, S)
+			ci.draw_circle(o + Vector2(19, 11) * s, 3.0 * s, UI.RED)
+			poly.call([Vector2(7, 20), Vector2(7, 16), Vector2(12, 13), Vector2(17, 17), Vector2(21, 15), Vector2(25, 17), Vector2(25, 20)], D)
+			b.call(5, 4, 22, 1, L)
 		_:
 			var tex := Icon.texture(fallback_icon) if fallback_icon != "" else null
 			if tex != null:

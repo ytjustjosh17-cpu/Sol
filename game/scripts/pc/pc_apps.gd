@@ -6,6 +6,13 @@ extends RefCounted
 ## An installed app with nothing registered yet shows a short "Opens soon".
 
 static var _extra := {}   # id -> Callable returning an AppWindow
+# The least each app's window can be resized to on a computer (1.8): below
+# this its content stops reading well. Apps not listed keep AppWindow's.
+const MIN_SIZE := {
+	"stocks": Vector2(760, 480), "wallet": Vector2(760, 480), "miner": Vector2(420, 420),
+	"camera": Vector2(420, 420), "editor": Vector2(440, 420), "tube": Vector2(420, 420), "mail": Vector2(400, 380),
+	"installer": Vector2(380, 320), "computer": Vector2(440, 460), "personalise": Vector2(360, 360), "speed": Vector2(360, 420),
+}
 static var _game_apps := false
 
 
@@ -36,6 +43,13 @@ static func market(kind: String) -> AppWindow:
 
 
 static func make(id: String) -> AppWindow:
+	var a: AppWindow = _make(id)
+	if MIN_SIZE.has(id):
+		a.min_size = a.min_size.max(MIN_SIZE[id])
+	return a
+
+
+static func _make(id: String) -> AppWindow:
 	_register_game_apps()
 	if _extra.has(id):
 		var w = (_extra[id] as Callable).call()
@@ -62,6 +76,8 @@ static func make(id: String) -> AppWindow:
 			a = PcTube.new()
 		"mail":
 			a = PcMail.new()
+		"personalise":
+			a = PcPersonalise.new()
 		_:
 			a = Soon.new()
 	a.app_id = id

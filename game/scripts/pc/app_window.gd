@@ -5,7 +5,8 @@ extends Control
 ## (a pushed page), on a computer PcShell puts it in a PcWindow on the
 ## desktop. Lay out from your own `size`, never from the screen.
 ##
-## A subclass sets `app_id` (and `pref_size` for a computer's window), then
+## A subclass sets `app_id` (and `pref_size` for a computer's window, and
+## `min_size`, the least a resize can make it), then
 ## writes build_app() (fill `content`) and refresh_app() (called on Game and
 ## PC changes, at most 4 times a second, and when it shows again).
 ## `scrolls = false` before it enters the tree gives a bare `content` that
@@ -23,6 +24,7 @@ signal pop_page
 var app_id := ""
 var app_title := ""                    # "" = the app's name from PC_APPS
 var pref_size := Vector2(440, 520)     # a computer's window size (clamped to the desktop)
+var min_size := Vector2(320, 260)      # a computer: the least a resize can make it (PcApps.MIN_SIZE per app)
 var scrolls := true
 var scroll: ScrollContainer
 var content: VBoxContainer

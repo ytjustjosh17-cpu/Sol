@@ -358,6 +358,7 @@ func _device(d: Dictionary) -> void:
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("installer"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("computer"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("speed"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("personalise"),   # 1.8 part 6
 			# 1.7: Shares and Crypto hosted in the Stocks and Coin Wallet windows, and the Miner.
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("stocks"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("wallet"),

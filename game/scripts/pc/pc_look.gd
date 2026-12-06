@@ -20,6 +20,25 @@ const DESK := UI.SKY          # the desktop under the wallpaper
 const EDGE := 2.0             # a bevel's thickness (1 px light, 1 px shadow, twice)
 
 
+static func accent_color(id: String) -> Color:
+	## A taskbar accent (Data.PC_ACCENTS) as its colour token. No red: red is the sun's.
+	match id:
+		"felt":
+			return UI.FELT
+		"slate":
+			return UI.RAISED
+		"deep":
+			return UI.SIDE
+		"steel":
+			return UI.DIM
+	return TITLE_ON
+
+
+static func taskbar_color() -> Color:
+	## The taskbar's own colour: the accent chosen in Personalise.
+	return accent_color(PcStyle.accent())
+
+
 static func title_h() -> float:
 	return 32.0 if Kit.desktop else 52.0
 

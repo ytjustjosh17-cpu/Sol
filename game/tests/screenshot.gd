@@ -1049,6 +1049,7 @@ func _pc_shots() -> void:
 	await _shot("72_pc_start")
 	root.get_node("Kit").close_top()
 	await create_timer(0.3).timeout
+	await _pc_style_shots(p)
 	# Notepad and Stocks bought: one installed, one on its way (45%).
 	api.buy_app("stocks")
 	g._pc_grant(["notes", "speed"])
@@ -1092,6 +1093,88 @@ func _pc_shots() -> void:
 	main._clear_stack()
 	await create_timer(0.3).timeout
 	await _pc_wired_shots()
+	if _desk() and OS.get_environment("SHOT_ONLY") == "pc":
+		await _pc_small_shots()
+
+
+func _pc_style_shots(p) -> void:
+	## 1.8 part 6 (make the PC yours): Personalise, the wallpapers on the
+	## desktop, moved icons, a resized and a maximised window. Put back after.
+	var g = root.get_node("Game")
+	var sh = p.shell
+	sh.open_app("personalise")
+	await create_timer(0.8).timeout
+	await _shot("79a_pc_personalise")
+	if _desk():
+		for w in sh.windows():
+			sh.close_window(w)
+	else:
+		main.pop()
+	await create_timer(0.4).timeout
+	var all := []
+	for w in Data.PC_WALLPAPERS:
+		all.append(String(w["id"]))
+	g.ui["pc_walls"] = all
+	var show := all.slice(1) if OS.get_environment("SHOT_ONLY") == "pc" else ["night"]
+	var acc := ["felt", "slate", "deep", "steel", "teal"]
+	for i in show.size():
+		g.ui["pc_wall"] = show[i]
+		g.ui["pc_accent"] = acc[i % acc.size()]
+		g.flush_changes()
+		await create_timer(0.4).timeout
+		await _shot("79b_pc_wall_%s" % show[i])
+	# Moved icons, a window resized small and one maximised (a computer).
+	g.ui["pc_wall"] = "harbour"
+	g.ui.erase("pc_accent")
+	var key: String = "pc_icons_d" if _desk() else "pc_icons_m"
+	g.ui[key] = {"bin": [1, 0], "computer": [0, 2]}
+	g.flush_changes()
+	await create_timer(0.3).timeout
+	if _desk():
+		g.ui["pc_win"] = {"notes": [360, 300]}
+		g._pc_grant(["notes"])
+		sh.open_app("notes")
+		sh.open_app("personalise")
+		await create_timer(0.6).timeout
+		await _shot("79c_pc_resized")
+		sh.open_app("computer")
+		await create_timer(0.4).timeout
+		sh.window_of("computer").set_max(true)
+		await create_timer(0.4).timeout
+		await _shot("79d_pc_maximised")
+		sh.window_of("computer").set_max(false)
+		for w in sh.windows():
+			sh.close_window(w)
+	else:
+		await _shot("79c_pc_icons")
+	for k in ["pc_walls", "pc_wall", "pc_accent", key, "pc_win", "pc_max"]:
+		g.ui.erase(k)
+	g.flush_changes()
+	await create_timer(0.3).timeout
+
+
+func _pc_small_shots() -> void:
+	## SHOT_ONLY=pc on a computer: every app's window at its least size
+	## (1.8 resize), to see the content still reads.
+	var g = root.get_node("Game")
+	g._pc_grant(["stocks", "wallet", "miner", "camera", "editor", "tube", "mail", "notes", "speed"])
+	main.show_page(main.SEC_PC)
+	await create_timer(0.6).timeout
+	var sh = main._pages[main.SEC_PC].shell
+	for id in ["stocks", "wallet", "miner", "camera", "editor", "tube", "mail", "installer", "computer", "personalise", "speed"]:
+		for w in sh.windows():
+			sh.close_window(w)
+		sh.open_app(id)
+		await create_timer(0.5).timeout
+		var w = sh.window_of(id)
+		if w == null:
+			continue
+		w.position = Vector2(150, 10)
+		w.size = w.min_size()
+		await create_timer(0.8).timeout
+		await _shot("79e_small_%s" % id)
+	for w in sh.windows():
+		sh.close_window(w)
 
 
 func _pc_wired_shots() -> void:

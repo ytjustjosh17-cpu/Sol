@@ -14,6 +14,7 @@ var _wins: HBoxContainer
 var _tray: Control
 var _buttons := {}   # PcWindow -> BevelButton
 var _clock_t := 0.0
+var _drawn_accent := ""   # the accent last drawn (Personalise changes it)
 
 
 func _init() -> void:
@@ -77,6 +78,8 @@ func _process(delta: float) -> void:
 
 func _tick_clock() -> void:
 	clock_l.text = clock_text()
+	if _drawn_accent != PcStyle.accent():
+		queue_redraw()
 	heat_b.queue_redraw()
 	if Kit.desktop:
 		DeskUI.tip(heat_b, heat_words())
@@ -134,7 +137,8 @@ func layout_windows() -> void:
 func _draw() -> void:
 	# Sol's own: a dark teal bar (not an old system's grey) with a lit top
 	# edge; the buttons and the tray keep their chunky grey bevels.
-	draw_rect(Rect2(Vector2.ZERO, size), PcLook.TITLE_ON, true)
+	_drawn_accent = PcStyle.accent()
+	draw_rect(Rect2(Vector2.ZERO, size), PcLook.accent_color(_drawn_accent), true)
 	draw_rect(Rect2(0, 0, size.x, 1), Color(PcLook.HI, 0.55), true)
 	draw_rect(Rect2(0, 1, size.x, 1), Color(PcLook.HI, 0.15), true)
 

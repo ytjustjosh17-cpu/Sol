@@ -1,5 +1,11 @@
 # Changelog
 
+## Sol 1.8: make the PC yours (part 6)
+
+- Personalise, a new built-in app on the PC: wallpapers (three free, five more to buy with cash, dearer as they get fancier) and a choice of taskbar colour. Cosmetic only; bought wallpapers are kept through a rebirth.
+- Move desktop icons: drag them on a computer, or hold one and drag on a phone. They snap to a tidy grid and never overlap. Tidy icons in Personalise puts them back.
+- PC build: resize windows from any edge or corner, double-click the title to maximise and back. Each app remembers its size.
+
 ## Sol 1.7: your own PC
 
 Released as v1.7.0.

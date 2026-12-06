@@ -279,6 +279,7 @@ const PC_APPS := [
 	{"id": "installer", "name": "App Installer", "blurb": "Get new apps", "icon": "download-simple", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
 	{"id": "computer", "name": "My Computer", "blurb": "Your parts", "icon": "desktop", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
 	{"id": "bin", "name": "Bin", "blurb": "A joke file or two", "icon": "trash", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
+	{"id": "personalise", "name": "Personalise", "blurb": "Wallpapers, colours and icons", "icon": "sparkle", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},   # 1.8 part 6 (helper W)
 ]
 # After a rebirth step-1 apps download this many times faster (6 MB on
 # Dial-up: under a minute).
@@ -1077,3 +1078,36 @@ const CASINO_RETURN := {
 	"forge": 96.2, "classic": 95.8, "neon": 95.5, "vault": 95.7, "crash": 97.0, "plinko": 97.0,
 	"roulette": 97.3, "sicbo": 97.2, "blackjack": 99.5, "poker": 99.5, "races": 95.0, "tower": 97.0,
 }
+
+
+# ---- 1.8 part 6: make the PC yours (helper W) --------------------------------
+# Personalise's wallpapers, in the order it lists them: cosmetic only (no money
+# or speed). A free one has price_h 0 and min 0; the rest cost price_h hours of
+# reward income, at least `min`, so they stay a treat at every stage. Fancier
+# ones cost more. PcStyle draws them (made-up scenes, one red sun each).
+const PC_WALLPAPERS := [
+	{"id": "dusk", "name": "City at dusk", "price_h": 0.0, "min": 0.0},
+	{"id": "plain", "name": "Quiet teal", "price_h": 0.0, "min": 0.0},
+	{"id": "hills", "name": "Hills", "price_h": 0.0, "min": 0.0},
+	{"id": "harbour", "name": "Harbour", "price_h": 0.5, "min": 25000.0},
+	{"id": "towers", "name": "Towers", "price_h": 1.0, "min": 75000.0},
+	{"id": "night", "name": "Starry night", "price_h": 2.0, "min": 200000.0},
+	{"id": "grid", "name": "Sun grid", "price_h": 4.0, "min": 600000.0},
+	{"id": "eclipse", "name": "Eclipse", "price_h": 8.0, "min": 2000000.0},
+]
+# The taskbar's accent (free): ids PcLook maps to colour tokens. No red: red
+# is the sun's.
+const PC_ACCENTS := [
+	{"id": "teal", "name": "Teal"},
+	{"id": "felt", "name": "Green"},
+	{"id": "slate", "name": "Slate"},
+	{"id": "deep", "name": "Deep"},
+	{"id": "steel", "name": "Steel"},
+]
+
+
+static func pc_wallpaper(id: String) -> Dictionary:
+	for w in PC_WALLPAPERS:
+		if String(w["id"]) == id:
+			return w
+	return {}

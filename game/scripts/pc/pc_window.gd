@@ -5,12 +5,17 @@ extends Control
 ## minimise on a computer), and a sunken well the app sits in.
 ## On a computer the title bar drags the window (it stays on the desktop)
 ## and a press anywhere in it brings it to the front (PcShell does that).
+## Its edges and corners (and the grip at the bottom right) resize it, never
+## below the app's min_size nor off the desktop, and a double-click on the
+## title maximises it and back (1.8; PcShell remembers both).
 ## On a phone it fills its page and does not move; close goes back.
 
 signal close_pressed
 signal minimise_pressed
 signal drag_started
 signal moved
+signal resize_done              # a drag of an edge ended (PcShell remembers the size)
+signal max_toggled              # maximised or back
 
 var covered := false            # wholly under other windows: the app sleeps (PcShell._update_cover)
 
@@ -23,6 +28,17 @@ var close_b: PcLook.BevelButton
 var min_b: PcLook.BevelButton
 var _drag := false
 var _drag_from := Vector2.ZERO
+var maximised := false
+var restore_rect := Rect2()     # where it was before it was maximised
+var grip: Control = null         # the size grip (a computer)
+var _rs := 0                     # the edges being dragged (EDGE_* bits), 0 = none
+var _rs_rect := Rect2()
+var _rs_from := Vector2.ZERO
+const EDGE_L := 1
+const EDGE_R := 2
+const EDGE_T := 4
+const EDGE_B := 8
+const GRIP := 14.0               # the corner zones and the size grip
 
 
 func _init(a: AppWindow, can_move := false) -> void:
@@ -54,6 +70,9 @@ func _init(a: AppWindow, can_move := false) -> void:
 		add_child(min_b)
 	add_child(app)
 	a.close_requested.connect(func(): close_pressed.emit())
+	if movable and Kit.desktop:
+		grip = Grip.new(self)
+		add_child(grip)
 	resized.connect(_layout)
 
 
@@ -100,6 +119,10 @@ func _layout() -> void:
 	var c := client_rect()
 	app.position = c.position
 	app.size = c.size
+	if grip != null:
+		grip.size = Vector2(GRIP, GRIP)
+		grip.position = size - Vector2(GRIP, GRIP) - Vector2(1, 1)
+		grip.visible = not maximised
 	queue_redraw()
 
 
@@ -130,19 +153,159 @@ func _gui_input(e: InputEvent) -> void:
 		return
 	var mb := e as InputEventMouseButton
 	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
-		if mb.pressed and bar_rect().has_point(mb.position):
+		if mb.pressed and mb.double_click and Kit.desktop and bar_rect().has_point(mb.position):
+			_drag = false
+			toggle_max()
+			accept_event()
+		elif mb.pressed and Kit.desktop and edges_at(mb.position) != 0:
+			begin_resize(edges_at(mb.position), mb.global_position)
+			accept_event()
+		elif mb.pressed and bar_rect().has_point(mb.position):
 			_drag = true
 			_drag_from = mb.global_position - global_position
 			drag_started.emit()
+			accept_event()
+		elif not mb.pressed and _rs != 0:
+			end_resize()
 			accept_event()
 		elif not mb.pressed and _drag:
 			_drag = false
 			accept_event()
 		return
 	var mm := e as InputEventMouseMotion
-	if mm != null and _drag:
+	if mm == null:
+		return
+	if _rs != 0:
+		resize_to(mm.global_position)
+		accept_event()
+	elif _drag:
+		if maximised:
+			_unmax_under(mm.global_position)
 		move_to(mm.global_position - _drag_from - get_parent_control().global_position)
 		accept_event()
+	elif Kit.desktop:
+		mouse_default_cursor_shape = cursor_for(edges_at(mm.position))
+
+
+func edges_at(p: Vector2) -> int:
+	## Which edges a press at `p` (window space) takes: the frame's outer
+	## strip, with GRIP-long corners. None while maximised.
+	if not (movable and Kit.desktop) or maximised:
+		return 0
+	var e := edge() + 2.0
+	var out := 0
+	var near_l := p.x < e
+	var near_r := p.x > size.x - e
+	var near_t := p.y < edge()
+	var near_b := p.y > size.y - e - 2.0
+	if near_l or (near_t or near_b) and p.x < GRIP:
+		out |= EDGE_L
+	if near_r or (near_t or near_b) and p.x > size.x - GRIP:
+		out |= EDGE_R
+	if near_t or (near_l or near_r) and p.y < GRIP:
+		out |= EDGE_T
+	if near_b or (near_l or near_r) and p.y > size.y - GRIP:
+		out |= EDGE_B
+	return out
+
+
+static func cursor_for(edges: int) -> Control.CursorShape:
+	match edges:
+		EDGE_L, EDGE_R:
+			return Control.CURSOR_HSIZE
+		EDGE_T, EDGE_B:
+			return Control.CURSOR_VSIZE
+		EDGE_L | EDGE_T, EDGE_R | EDGE_B:
+			return Control.CURSOR_FDIAGSIZE
+		EDGE_R | EDGE_T, EDGE_L | EDGE_B:
+			return Control.CURSOR_BDIAGSIZE
+	return Control.CURSOR_ARROW
+
+
+func min_size() -> Vector2:
+	## The app's least size (its frame round it), never more than the desktop.
+	var room := get_parent_control().size if get_parent_control() != null else size
+	return app.min_size.max(Vector2(220, 160)).min(room).round()
+
+
+func begin_resize(edges: int, at: Vector2) -> void:
+	_rs = edges
+	_rs_rect = Rect2(position, size)
+	_rs_from = at
+	_drag = false
+	drag_started.emit()
+
+
+func resize_to(at: Vector2) -> void:
+	## The dragged edges follow the pointer; the opposite edges stay put. Never
+	## below min_size(), never past the desktop's edges.
+	var room := get_parent_control().size if get_parent_control() != null else size
+	var mn := min_size()
+	var d := at - _rs_from
+	var r := _rs_rect
+	var x0 := r.position.x
+	var x1 := r.end.x
+	var y0 := r.position.y
+	var y1 := r.end.y
+	if _rs & EDGE_L:
+		x0 = clampf(x0 + d.x, minf(0.0, x1 - mn.x), x1 - mn.x)
+	if _rs & EDGE_R:
+		x1 = clampf(x1 + d.x, x0 + mn.x, maxf(room.x, x0 + mn.x))
+	if _rs & EDGE_T:
+		y0 = clampf(y0 + d.y, minf(0.0, y1 - mn.y), y1 - mn.y)
+	if _rs & EDGE_B:
+		y1 = clampf(y1 + d.y, y0 + mn.y, maxf(room.y, y0 + mn.y))
+	var nr := Rect2(Vector2(x0, y0), Vector2(x1 - x0, y1 - y0))
+	nr.position = nr.position.round()
+	nr.size = nr.size.round()
+	if nr != Rect2(position, size):
+		position = nr.position
+		size = nr.size
+		moved.emit()
+
+
+func end_resize() -> void:
+	if _rs == 0:
+		return
+	_rs = 0
+	resize_done.emit()
+
+
+func resizing() -> bool:
+	return _rs != 0
+
+
+func toggle_max() -> void:
+	set_max(not maximised)
+
+
+func set_max(on: bool) -> void:
+	## Maximised: the whole desktop (the taskbar stays). Back: where it was.
+	if on == maximised or not movable:
+		return
+	var room := get_parent_control().size if get_parent_control() != null else size
+	if on:
+		restore_rect = Rect2(position, size)
+		maximised = true
+		position = Vector2.ZERO
+		size = room
+	else:
+		maximised = false
+		var r := restore_rect if restore_rect.size.x > 0.0 else Rect2(position, size * 0.7)
+		size = r.size.min(room).max(min_size())
+		var hi := Vector2(maxf(0.0, room.x - size.x), maxf(0.0, room.y - size.y))
+		position = r.position.clamp(Vector2.ZERO, hi).round()
+	_layout()
+	max_toggled.emit()
+	moved.emit()
+
+
+func _unmax_under(at: Vector2) -> void:
+	## A drag on a maximised window's title: back to its own size, the
+	## pointer at the same share along the title bar.
+	var share := clampf((at.x - global_position.x) / maxf(1.0, size.x), 0.0, 1.0)
+	set_max(false)
+	_drag_from = Vector2(size.x * share, _drag_from.y)
 
 
 func move_to(p: Vector2) -> void:
@@ -163,3 +326,36 @@ func set_covered(on: bool) -> void:
 		return
 	covered = on
 	app.visible = not on
+
+
+## The size grip at the bottom right (a computer): drag to resize from the
+## corner. Drawn as three short diagonal ridges in the frame's colours.
+class Grip:
+	extends Control
+	var win: PcWindow
+
+	func _init(w: PcWindow) -> void:
+		win = w
+		name = "Grip"
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_FDIAGSIZE
+
+	func _gui_input(e: InputEvent) -> void:
+		var mb := e as InputEventMouseButton
+		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				win.begin_resize(PcWindow.EDGE_R | PcWindow.EDGE_B, mb.global_position)
+			else:
+				win.end_resize()
+			accept_event()
+			return
+		var mm := e as InputEventMouseMotion
+		if mm != null and win.resizing():
+			win.resize_to(mm.global_position)
+			accept_event()
+
+	func _draw() -> void:
+		for k in 3:
+			var o := 3.0 + k * 4.0
+			draw_line(Vector2(size.x - 1.0, o), Vector2(o, size.y - 1.0), PcLook.HI, 1.0)
+			draw_line(Vector2(size.x - 1.0, o + 1.0), Vector2(o + 1.0, size.y - 1.0), PcLook.LO, 1.0)
