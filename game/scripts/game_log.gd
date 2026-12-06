@@ -140,7 +140,7 @@ func _set_flag(on: bool) -> void:
 
 func _write(level: String, area: String, msg: String) -> void:
 	var t := Time.get_datetime_dict_from_system()
-	var line := "%02d-%02d %02d:%02d:%02d %s %s: %s" % [t["month"], t["day"], t["hour"], t["minute"], t["second"], level, area, scrub_paths(msg)]
+	var line := "%02d-%02d %02d:%02d:%02d %s %s: %s" % [t["month"], t["day"], t["hour"], t["minute"], t["second"], level, area, scrub_map(scrub_paths(msg))]
 	_lines.append(line)
 	while _lines.size() > MEMORY_LINES:
 		_lines.pop_front()
@@ -642,6 +642,7 @@ func clean_note(note: String) -> String:
 
 static var _path_res: Array = []
 static var _more_res: Array = []
+static var _map_res: Array = []    # the town map's places (1.8)
 static var _name_res: Array = []   # the computer's user and device names, made once
 
 
@@ -677,11 +678,31 @@ static func scrub(text: String) -> String:
 				var re := RegEx.create_from_string("(?i)(?<![A-Za-z0-9])" + _re_escape(w) + "(?![A-Za-z0-9])")
 				if re != null:
 					_name_res.append(re)
-	var out := scrub_paths(text)
+	var out := scrub_map(scrub_paths(text))
 	for pair in _more_res:
 		out = (pair[0] as RegEx).sub(out, String(pair[1]), true)
 	for re in _name_res:
 		out = (re as RegEx).sub(out, "<user>", true)
+	return out
+
+
+static func scrub_map(text: String) -> String:
+	## The town map's places never reach the log or a report (1.8), whatever
+	## wrote the line (an engine error about a failed request or a cache
+	## file included): map tile paths (/13/4096/2722.pbf becomes /z/x/y),
+	## the map folder's area files (area_x_y), search and place values in a
+	## link (q=, lat=, lon=, bbox= ...) and a latitude or longitude written out.
+	if _map_res.is_empty():
+		_map_res = [
+			[RegEx.create_from_string("(/?)\\b\\d{1,2}/\\d{1,8}/\\d{1,8}\\b(\\.(?:pbf|mvt|png|webp|json))?"), "$1z/x/y$2"],
+			[RegEx.create_from_string("(?i)\\barea_\\d+_\\d+"), "area_x_y"],
+			[RegEx.create_from_string("(?i)([?&](?:q|query|text|lat|lon|lng|bbox|location_bias_scale|zoom|layer|lang|limit)=)[^&\\s\"'#]*"), "$1..."],
+			[RegEx.create_from_string("(?i)(\"(?:lat|lon|lng|latitude|longitude|q|query)\"\\s*:\\s*)(\"[^\"]*\"|-?[\\d.eE+\\-]+)"), "$1<place>"],
+			[RegEx.create_from_string("(?i)\\b(lat|lon|lng|latitude|longitude)(\\s*[:=]?\\s*)-?\\d+(?:\\.\\d+)?"), "$1$2<place>"],
+		]
+	var out := text
+	for pair in _map_res:
+		out = (pair[0] as RegEx).sub(out, String(pair[1]), true)
 	return out
 
 

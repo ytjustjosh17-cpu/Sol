@@ -549,6 +549,37 @@ func _privacy() -> void:
 	_ok(JSON.stringify(d0) == JSON.stringify(d2), "moving to another area changes nothing in the game%s" % _diff(d0, d2))
 	_ok(MapStore.area(OTHER).place_pins(ids, {}, 3) != p1 and MapStore.area(OTHER).place_pins(ids, {}, 3).size() == p1.size(), "another area: the same pins in other places")
 	MapStore.forget()
+	_scrub_planted(glog)
+
+
+func _scrub_planted(glog) -> void:
+	## Risk 5 (TECH.md): whatever writes a line (an engine error about a
+	## failed request or a cache file), the log and the problem report keep
+	## no tile path, area file, search or coordinate. Planted lines, since a
+	## test never sends a real request.
+	var planted := [
+		"ERROR: Request failed: https://tiles.example.invalid/planet/20260101_001001_pt/13/2468/4690.pbf",
+		"ERROR: Cannot open file 'user://map/area_1234_2345.bin'.",
+		"ERROR: Request failed: https://geocode.example.invalid/api?q=Sammerton&lat=47.3917&lon=8.5413&limit=8",
+		"ERROR: Parse error near {\"lat\": 47.3917, \"lon\": 8.5413, \"q\": \"Sammerton\"}",
+		"WARNING: tile 13/2469/4691 lat 47.3917 lon 8.5413 failed",
+	]
+	var from: int = glog._lines.size()
+	var rep0: String = glog.report()
+	for l in planted:
+		glog.warn("map", l)
+	var logged := "\n".join(glog._lines.slice(from))
+	var rep: String = glog.report()
+	var direct: String = glog.scrub("\n".join(planted))
+	var leaks: Array = []
+	for t in TOKENS + ["Sammerton", "47.39", "8.541"]:
+		for pair in [["log", logged], ["scrub", direct]]:
+			if String(pair[1]).contains(String(t)):
+				leaks.append("%s in the %s" % [t, pair[0]])
+		if rep.count(String(t)) > rep0.count(String(t)):
+			leaks.append("%s in the report" % t)
+	_ok(logged.contains("/z/x/y.pbf") and logged.contains("area_x_y") and logged.contains("q=..."), "control: the planted lines reach the log, scrubbed")
+	_ok(leaks.is_empty(), "privacy: a planted tile path, area file, search and coordinates never reach the log or a report %s" % str(leaks))
 
 
 func _diff(a: Dictionary, b: Dictionary) -> String:

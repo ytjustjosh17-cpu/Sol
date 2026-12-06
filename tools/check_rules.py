@@ -502,10 +502,53 @@ for p in SCRIPTS:
             if m and "once-ok" not in l:
                 fail("R21", p, a + k + 1, "%s() from a tap without BusinessPage.once(): a fast double tap does it twice (DESIGN.md Motion)" % (m.group(1) or m.group(2)))
 
+# R22 The town map never logs a place (1.8): in the map's scripts
+#     (map_*.gd, mvt_reader.gd) every log call (_log(), GameLog.info/warn/
+#     error(), gl.info/warn/error()) takes one string literal, with only %d
+#     (whole numbers: counts, sizes, times) filled in from values whose
+#     names hold no url, path, cell, tile, query, search, text, name, lat,
+#     lon, place or .x/.y. GameLog.scrub_map() also cleans every line and
+#     report, but nothing should need it. The body of map_net.gd's own _log()
+#     passes `msg` on and is the one call allowed a variable.
+R22_FILES = ("mvt_reader.gd",)
+R22_CALL = re.compile(r"\b(_log|GameLog\.(?:info|warn|error)|gl\.(?:info|warn|error))\(")
+R22_BAD = re.compile(r"(?i)url|path|cell|tile|quer|search|text|name|lat|lon|place|\.x\b|\.y\b|\bx\b|\by\b|str\(|String\(")
+R22_LIT = re.compile(r'^"((?:[^"\\]|\\.)*)"(?:\s*%\s*(.+))?$', re.S)
+for p in SCRIPTS:
+    base = os.path.basename(p)
+    if not (base.startswith("map_") or base in R22_FILES):
+        continue
+    src = read(p)
+    lines = src.split("\n")
+    in_log_def = False
+    for i, l in enumerate(lines, 1):
+        if re.match(r"\s*(static\s+)?func\s", l):
+            in_log_def = bool(re.match(r"\s*func\s+_log\s*\(", l))
+        code = code_part(l)
+        for m in R22_CALL.finditer(code):
+            if code[:m.start()].rstrip().endswith("func"):
+                continue   # the definition of _log() itself
+            if in_log_def and m.group(1).startswith("gl."):
+                continue   # _log() hands its literal on
+            args = call_args(code, m.end())
+            if not args or not code[m.end():].count(")"):
+                fail("R22", p, i, "a map log call on one line, with a literal message")
+                continue
+            msg = args[0] if m.group(1) == "_log" else (args[1] if len(args) > 1 else "")
+            lit = R22_LIT.match(msg.strip())
+            if not lit:
+                fail("R22", p, i, "a map log line must be a literal (with %d counts at most), never a value that could hold a place")
+                continue
+            fmt, vals = lit.group(1), lit.group(2) or ""
+            if re.search(r"%(?!d|%)", fmt):
+                fail("R22", p, i, "a map log line fills in only %d (whole numbers), never text")
+            if vals and R22_BAD.search(vals):
+                fail("R22", p, i, "a map log line's numbers come from a value named like a place, link or search: %s" % vals.strip())
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15, R18 to R21; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18 to R22; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
