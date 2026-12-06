@@ -568,14 +568,20 @@ func _wiring() -> void:
 	await _home()
 	g.pc["refund"] = 12345.0
 	g.pc["refund_seen"] = false
+	if not desk:
+		g.away_unseen = true
+		earn.refresh()
+		await _settle(0.5)
+		_ok(not card.visible and g.pc_refund() > 0.0, "while the away card shows, the refund note waits (no room for both)")
+	g.away_unseen = false
 	earn.refresh()
 	await _settle(0.5)
-	_ok(not kit.has_open() and card.is_visible_in_tree() and card.sub_l.text.contains("Your old miners were refunded: " + g.money(12345.0)), "the refund shows once on Earn's card (%s)" % card.sub_l.text)
+	_ok(not kit.has_open() and card.is_visible_in_tree() and card.title_l.text == "Your old miners were refunded: " + g.money_short(12345.0), "the refund shows once on Earn's card (%s)" % card.title_l.text)
 	await _click(card.chip)
 	await _settle(0.4)
 	earn.refresh()
 	await _settle(0.4)
-	_ok(g.pc_refund() == 0.0 and bool(g.pc.get("refund_seen", false)) and card.title_l.text != "Old miners refunded", "Got it marks it seen")
+	_ok(g.pc_refund() == 0.0 and bool(g.pc.get("refund_seen", false)) and not card.title_l.text.begins_with("Your old miners"), "Got it marks it seen")
 	# A reset PC (a rebirth) shows the buy screen again.
 	main.open_pc("")
 	await _settle(0.8)

@@ -693,7 +693,7 @@ func refresh() -> void:
 				var cp := Game.price(c[0])
 				if held > 0.0:
 					var cq := "%s %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0]]
-					r.set_texts_change(c[1], _sub_fit(r, ["%s · %s" % [cq, AssetDetail.price_text(cp)], cq]), Game.money_short(held * cp), Game.change_pct(c[0], 1440))
+					r.set_texts_change(c[1], _sub_fit(r, ["%s · %s" % [cq, AssetDetail.price_text(cp)], cq, AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])])]), Game.money_short(held * cp), Game.change_pct(c[0], 1440))
 				else:
 					var sw := "%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))]
 					r.set_texts_change(c[1], _sub_fit(r, [sw if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])], sw, String(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))

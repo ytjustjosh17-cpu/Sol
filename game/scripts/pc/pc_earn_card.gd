@@ -41,6 +41,7 @@ func _init() -> void:
 	h.add_child(v)
 	_words = v
 	title_l = UI.label("", Kit.fs_section() if Kit.desktop else UI.FS_SECONDARY, UI.TEXT, true)
+	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a narrow card wraps, never pushes Got it out
 	v.add_child(title_l)
 	sub_l = UI.label("", Kit.fs_caption(), UI.sub())
 	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -64,7 +65,9 @@ func height_for(w: float) -> float:
 	var f: Font = sub_l.get_theme_font("font")
 	var fs: int = sub_l.get_theme_font_size("font_size")
 	var sub_h := f.get_multiline_string_size(sub_l.text, HORIZONTAL_ALIGNMENT_LEFT, tw, fs).y
-	var text_h := title_l.get_combined_minimum_size().y + sub_h + 2.0
+	var tf: Font = title_l.get_theme_font("font")
+	var title_h := tf.get_multiline_string_size(title_l.text, HORIZONTAL_ALIGNMENT_LEFT, tw, title_l.get_theme_font_size("font_size")).y
+	var text_h := title_h + sub_h + 2.0
 	return ceilf(maxf(text_h, maxf(pic.custom_minimum_size.y, chip.custom_minimum_size.y)) + 24.0)
 
 
@@ -115,8 +118,8 @@ func refresh() -> void:
 	var own := Game.pc_owned()
 	var refund := Game.pc_refund()
 	if refund > 0.0:
-		title_l.text = "Old miners refunded"
-		sub_l.text = "Your old miners were refunded: %s. Mining is now Crypto Miner on your PC." % Game.money(refund)
+		title_l.text = "Your old miners were refunded: %s" % Game.money_short(refund)
+		sub_l.text = "Mining is in Crypto Miner now"
 		chip.text = "Got it"
 		PriceChip.paint(chip, PriceChip.READY)
 	elif own:

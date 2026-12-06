@@ -312,13 +312,14 @@ func _device(d: Dictionary) -> void:
 		main.show_page(ti)
 		probs.append_array(await _audit("%s tab %d" % [where, ti]))
 	# 1.7: Earn with its PC card: no PC yet (Buy a PC), and the old miners'
-	# refund note, alone and while the away card shows (then it waits).
-	for st in ["buy", "refund", "refund+away"]:
+	# refund note.
+	# (With the away card showing, the PC card waits: pc_test checks that.)
+	for st in ["buy", "refund"]:
 		g.pc["owned"] = st != "buy"
 		if st != "buy":
 			g.pc["refund"] = 48250.0
 			g.pc["refund_seen"] = false
-		g.away_unseen = st == "refund+away"
+		g.away_unseen = false
 		main.show_page(0)
 		main._pages[0].refresh()
 		await _settle(0.1)

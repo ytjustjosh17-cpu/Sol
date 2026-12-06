@@ -90,6 +90,8 @@ var side := false   # wide layout: the tower beside the column (the guide reads 
 var _pc_card: PcEarnCard    # 1.7: Buy a PC (a phone: until it is bought), My PC (a computer: always)
 var _pc_btn: HeadBtn        # 1.7, phone: the My PC glyph at the top once the PC is yours
 var _pc_shown := -1         # what the phone showed last: 0 none, 1 the card, 2 the glyph
+var _pc_want := false       # the phone's card is wanted (it shows when the tower keeps PC_MIN_ART)
+const PC_MIN_ART := 180.0   # the PC card steps aside rather than squeeze the tower under this
 
 
 func _ready() -> void:
@@ -463,9 +465,15 @@ func _layout() -> void:
 	if _away.visible:
 		_place_away(cw)
 		away_h = _away.size.y + 10.0
-	if _pc_card.visible:
+	# The PC card only when the tower keeps its room (a short phone at a big
+	# text size: it waits, like the Next row on a very short one).
+	var pc_h := 0.0
+	if _pc_want:
 		_place_pc(cw)
-		away_h += _pc_card.size.y + 10.0
+		pc_h = _pc_card.size.y + 10.0
+	_pc_card.visible = _pc_want and h - _bottom() - tray_h - 10.0 - top - away_h - pc_h >= PC_MIN_ART
+	if _pc_card.visible:
+		away_h += pc_h
 	var room := h - _bottom() - tray_h - 10.0 - top - away_h
 	var ch := maxf(120.0, room)   # at least 120, so a small screen with the away card still fits
 	# A very tall screen: the art stops at CARD_MAX_TALL times its width and
@@ -570,6 +578,7 @@ func _layout_land() -> void:
 			_away.position = Vector2(cx, ctop)
 			_place_away(cw)
 			ctop += _away.size.y + 8.0
+	_pc_card.visible = _pc_want
 	if _pc_card.visible:
 		_place_pc(col)
 		if ytop + _pc_card.size.y + 12.0 + strip_min <= h - bottom:
@@ -827,11 +836,16 @@ func _refresh_pc() -> void:
 	# Never beside the away card (a short phone has no room for both): the
 	# refund note waits for Got it there, so it shows once that is gone.
 	var card := ((not Game.pc_owned() and not Game.biz.is_empty()) or Game.pc_refund() > 0.0) and not Game.away_unseen
+	# A very short upright window (split screen) keeps its room for the
+	# tower and the tray, as it does with the Next row.
+	if size.y < TINY_H and not side:
+		card = false
 	var want := int(card) + 2 * int(Game.pc_owned())
 	if want == _pc_shown:
 		return
 	_pc_shown = want
-	_pc_card.visible = card
+	_pc_want = card
+	_pc_card.visible = card   # the layout may still hide it (no room)
 	_pc_btn.visible = Game.pc_owned()
 	_layout.call_deferred()
 
