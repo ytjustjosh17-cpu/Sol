@@ -94,6 +94,26 @@ Thorough robot, seeds 1 / 2 / 3, 40 days, on the tree released as 1.6.0:
 
 No milestone is reached sooner on average: 90% is the same or later on every seed. The game did not get easier.
 
+## 1.7 step 1: the PC (robot before and after)
+
+What changed for money: shares need the Stocks app and coins Coin Wallet, both on a PC (`Data.PC_*`: the PC 0.5 h of income, at least £5K; each app 1 to 2 h, at least £15K to £40K; downloads on paid time, minutes on Dial-up). Mining runs through Crypto Miner (it needs Coin Wallet); its parts are the old miners (graphics cards = miners, processor = Faster chips, cooling = Better cooling), so the cap, the tree's mining nodes and Head office are unchanged. New: power takes 20% of mining before the cap (power supply levels: 15%, 10%, 5%), and heat refuses a card past what the cooling can hold (14 cards with none, then 24, 34, 44). Old saves get their miners and upgrades back in cash once, never more than was paid (the cash recorded for the miners, and each upgrade level at its price floor; at today's price formula the refund would be 3 to 4 times what the robot paid, measured at days 5 to 35).
+
+The robot buys the PC at once, then Speed Test, Coin Wallet, Stocks and Crypto Miner when each costs under half its cash, and Broadband under a fifth (`_pc_buys`, the buttons' `buy_pc`, `buy_app`, `buy_net`). Cards, processor and cooling go through `buy_part` with the old miner rules; when the next card would be too hot it pays up to a quarter of cash for cooling; a power supply level when it pays back within 3 days. The check week now looks for the buttons' calls in every game script (pages are moving into PC apps) and checks the PC and its three money apps were bought.
+
+Thorough robot, 40 days, 90% day (seeds 1 to 3 are the brief's; 4 to 6 are paired runs for the mean):
+
+| Seed | 1 | 2 | 3 | 4 | 5 | 6 | Mean |
+|---|---|---|---|---|---|---|---|
+| 1.6.0 (unchanged code) | 19.9 | 20.8 | 21.3 | 20.8 | 21.3 | 21.3 | 20.90 |
+| 1.7 step 1 | 20.8 | 20.5 | 20.5 | 20.5 | 20.8 | 20.9 | 20.67 |
+
+Other milestones, seeds 1 / 2 / 3, 1.6.0 then 1.7: 25% 7.9 / 6.5 / 6.8 to 6.9 / 6.5 / 6.9; 50% 11.9 / 11.3 / 10.5 to 11.8 / 11.9 / 11.3; 75% 16.8 / 17.3 / 17.8 to 16.9 / 17.8 / 17.3; all companies 18.8 / 19.5 / 19.3 to 18.5 / 18.8 / 18.8.
+
+- **Null check:** the same code with the PC, all four apps and Gigabit given at the start, no power cost and no heat limit plays byte for byte as 1.6.0 (19.9 / 20.8 / 21.3, every day line the same). So the core is unchanged and the differences come from the PC's costs, power and heat, and how the robot's spending moves the market.
+- **Seed noise is about half a day:** moving one Invest goal's place in the goal pool moved seed 3 by +0.4 and seed 5 by -0.4; heat room, power share and the cooling rule each left seed 3 between 20.5 and 20.9.
+- **Not yet within the brief:** 90% comes sooner on seeds 2 and 3 (and 4 to 6), about a quarter of a day on the mean, still inside the 20.5 to 22.5 target. Less mining (power) means fewer late cards bought, and that money goes into companies. A deliberate slowdown of half a day is the owner's call; not made here.
+- **Whole tree (`SIM_FULL=1`, `rate`, seed 1):** day 91.5 (first rebirth day 14.5 for 13 RBP). The same run on unchanged 1.6.0 code gives day 147.8 (first rebirth day 20.8, 69 RBP), far from the 82.8 in "1.6 baseline". The rate rule's first rebirth swings the whole run; worth a look of its own.
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.
