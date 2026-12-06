@@ -424,7 +424,7 @@ func _sizes() -> void:
 	# 280 x 330: the Camera window's game on the smallest phone (360 x 640 dp,
 	# 320 x 568 units, under the window's title bar and round line); 640 x 260:
 	# a phone held sideways (844 x 390), where the take covers the window.
-	var sizes := [Vector2(280, 330), Vector2(640, 260), Vector2(320, 520), Vector2(390, 720), Vector2(720, 300), Vector2(844, 360), Vector2(800, 1100), Vector2(760, 560)]
+	var sizes := [Vector2(280, 330), Vector2(600, 260), Vector2(320, 520), Vector2(390, 720), Vector2(720, 300), Vector2(844, 360), Vector2(800, 1100), Vector2(760, 560)]
 	for id in only:
 		for s in sizes:
 			var g := _new_game(String(id), false, 1, Rect2(Vector2.ZERO, s))

@@ -586,7 +586,6 @@ func _run() -> void:
 	root.add_child(main)
 	load("res://scripts/pc/pc_boot.gd").shown = true   # the PC's start-up screen would cover its desktop
 	await _settle(0.8)
-	_video_state()
 	# A rich, late game: long names and big numbers everywhere (like fit_test).
 	g.cash = 4.56789e15
 	for b in Data.BUSINESSES:
@@ -612,6 +611,7 @@ func _run() -> void:
 	g.streak_unseen = []
 	g.away_unseen = false
 	g.recalc()
+	_video_state()   # after the rich set-up: big pay and sponsor figures
 	while kit.close_top():
 		await _settle(0.1)
 	# Do the screens lay out in dp yet? (They do once the all-screens core lands.)

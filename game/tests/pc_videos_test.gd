@@ -231,16 +231,23 @@ func _camera() -> void:
 	_ok(not tr.is_empty() and cam.trend_l.text.contains(g.topic_name(String(tr[0]))), "today's trending topic is named (%s)" % cam.trend_l.text)
 	_ok(not cam.quick_b.visible and cam.quick_l.text.begins_with("%d more recordings" % Data.VID_QUICK_AFTER), "Quick record waits: %s" % cam.quick_l.text)
 	await _fit("Camera", cam)
+	# A webcam and mic three levels up: a score records higher (so "recorded at" is not the score).
+	g.pc["parts"]["cam"] = 3
+	cam.refresh_app()
+	_ok(g.cam_quality(g.VID_CAM_SHOW) > g.VID_CAM_SHOW and cam.cam_l.text.contains("records at %d" % g.cam_quality(g.VID_CAM_SHOW)), "the webcam line is the game's (%s)" % cam.cam_l.text)
 	await _click(cam.topic_btns["cars"])
 	_ok(cam.topic == "cars" and cam.topic_btns["cars"].down, "a tap picks the topic")
 	cam.len_seg.select(2, true)
 	await _settle(0.1)
 	_ok(cam.length == 3 and cam.len_l.text.begins_with("%d rounds" % int(Data.VID_LENGTHS[2]["rounds"])), "Long is three rounds (%s)" % cam.len_l.text)
 	var n0: int = g.recordings.size()
+	await _click(cam.calm_sw)
+	_ok(bool(g.ui.get("cam_calm", false)) and cam.calm, "Calm is on and remembered")
 	await _click(cam.rec_b)
 	_ok(cam.taking and cam.game != null and cam.game.is_inside_tree(), "Record starts a take with a mini-game")
 	if not cam.taking or cam.game == null:
 		return
+	_ok(cam.game.calm, "the game plays calm")
 	_ok(cam.game.input_hook.is_valid(), "the game notes input for the away timer (input_hook)")
 	_ok(not cam.scroll.visible and cam.game.get_global_rect().size.x >= 280.0 and cam.game.get_global_rect().size.y >= 300.0, "the game fills the window (%s)" % cam.game.get_global_rect().size)
 	_ok(cam.round_l.text.begins_with("Round 1 of 3"), "the round is named (%s)" % cam.round_l.text)
@@ -255,16 +262,19 @@ func _camera() -> void:
 	var rec: Dictionary = g.recordings[-1] if g.recordings.size() > n0 else {}
 	var avg := roundi((80 + 90 + 71) / 3.0)
 	_ok(not rec.is_empty() and int(rec["score"]) == avg and String(rec["topic"]) == "cars" and int(rec["len"]) == 3, "the average (%d) is recorded as a Long Cars video" % avg)
+	_ok(not rec.is_empty() and int(rec["q"]) == g.cam_quality(avg) and int(rec["q"]) > avg, "it records at the webcam's quality (%d)" % (int(rec["q"]) if not rec.is_empty() else -1))
 	_ok(not rec.is_empty() and cam.result_l.text == "Score %d, recorded at %d." % [avg, int(rec["q"])], "the result shows what it recorded at (%s)" % cam.result_l.text)
 	# Leaving during the first 3-2-1 records nothing; leaving mid-round keeps a 0.
 	cam.len_seg.select(0, true)
 	await _settle(0.05)
 	await _click(cam.rec_b)
 	var n1: int = g.recordings.size()
+	var held: String = cam.game.id if cam.game != null else ""
 	await _close(cam)
 	_ok(g.recordings.size() == n1, "leaving during the 3-2-1 records nothing")
 	cam = await _open("camera")
 	await _click(cam.rec_b)
+	_ok(cam.game != null and cam.game.id == held, "and the next take plays that same game, no re-roll (%s)" % held)
 	if cam.game != null:
 		cam.game.manual = true
 		for i in 40:
@@ -283,6 +293,8 @@ func _camera() -> void:
 func _camera_quick() -> void:
 	g.channel["mg_n"] = Data.VID_QUICK_AFTER
 	g.channel["mg_sum"] = 76.0 * float(Data.VID_QUICK_AFTER)
+	if not desk:
+		await _short_take()
 	var cam = await _open("camera")
 	if cam == null:
 		return
@@ -296,9 +308,29 @@ func _camera_quick() -> void:
 	await _close(cam)
 
 
+func _short_take() -> void:
+	## A phone held sideways: the take covers the window, title bar too, and
+	## Back still leaves (recording nothing in the 3-2-1).
+	root.size = Vector2i(844, 390)
+	await _settle(0.5)
+	var cam = await _open("camera")
+	var n: int = g.recordings.size()
+	await _click(cam.rec_b)
+	await _settle(0.2)
+	var gr: Rect2 = cam.game.get_global_rect() if cam.game != null else Rect2()
+	_ok(cam.stage != null and cam.stage.top_level and gr.size.x >= 600.0 and gr.size.y >= 255.0, "sideways the take covers the window (%s)" % gr.size)
+	_ok(Rect2(Vector2.ZERO, Vector2(root.size)).encloses(gr), "and stays on screen")
+	main.pop()
+	await _settle(0.6)
+	_ok(_top() == page and g.recordings.size() == n, "Back leaves the take")
+	root.size = Vector2i(390, 844)
+	await _settle(0.5)
+
+
 # ---- Video Editor -----------------------------------------------------------------
 
 func _editor() -> void:
+	g.channel["xp"] = g.skill_xp_for(10)   # skill 10: an edit lifts the quality (and Subtitles are in)
 	var ed = await _open("editor")
 	_ok(ed != null and ed.get_script().resource_path.ends_with("pc_editor.gd"), "Video Editor opens")
 	if ed == null:
@@ -314,6 +346,7 @@ func _editor() -> void:
 	var shown_q: int = g.final_quality(int(good["q"]))
 	await _click(row["edit"])
 	var v: Dictionary = g.video_by_id(gid)
+	_ok(shown_q > int(good["q"]), "skill 10 lifts the quality (%d to %d)" % [int(good["q"]), shown_q])
 	_ok(not v.is_empty() and String(v["state"]) == "editing" and int(v["q"]) == shown_q, "Edit starts the edit at the quality shown (%d)" % shown_q)
 	ed.refresh_app()
 	await _settle(0.1)
@@ -366,6 +399,16 @@ func _tube() -> void:
 	if tb == null:
 		return
 	_ok(tb.title() == Data.TUBE_NAME, "its name comes from Data (%s)" % tb.title())
+	var UIs = load("res://scripts/ui.gd")
+	g.channel["subs"] = 0.0
+	tb.refresh_app()
+	_ok(tb.pay_l.text == "Pay starts at %s subscribers." % g.group(int(Data.VID_PAY_SUBS_MIN)) and not tb.merch_l.visible, "no pay before %s subscribers (%s)" % [g.group(int(Data.VID_PAY_SUBS_MIN)), tb.pay_l.text])
+	g.channel["subs"] = 250000.0
+	tb.refresh_app()
+	_ok(tb.awards_p.get_node("Value").text == String(Data.VID_AWARDS[0][1]) and g.award_level() == 1, "a Silver award at 250K (%s)" % tb.awards_p.get_node("Value").text)
+	_ok(tb.merch_l.visible and tb.merch_l.text.contains(UIs.per_h(g.merch_per_hour())), "the merch line is merch_per_hour (%s)" % tb.merch_l.text)
+	g.channel["subs"] = 5000.0
+	tb.refresh_app()
 	_ok(tb.subs_l.text == load("res://scripts/pc/apps/vid_kit.gd").count(5000.0) and tb.pay_l.text.contains(load("res://scripts/ui.gd").per_h(g.video_pay_per_hour())), "subscribers and pay are the game's (%s, %s)" % [tb.subs_l.text, tb.pay_l.text])
 	var vid: int = tb.sel
 	_ok(vid >= 0 and String(g.video_by_id(vid).get("state", "")) == "edited", "the edited video is chosen to upload")

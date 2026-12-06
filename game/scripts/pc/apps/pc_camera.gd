@@ -11,10 +11,12 @@ extends AppWindow
 ## Leaving a take part-way (close, Back, Esc): once a round has begun, the
 ## take is kept with the rounds not played scored 0 ("a missed round still
 ## makes a video, just a weaker one"), so a bad round can't be thrown away
-## and played again. Leaving during the first 3-2-1 records nothing. A
+## and played again. Leaving during the first 3-2-1 records nothing, and the
+## next take starts with that same game (no picking your favourite). A
 ## minimised window pauses the game.
 
 static var last_game := ""            # never the same game twice in a row, across takes
+static var held_first := ""           # the game of a take left in its first 3-2-1: the next take plays it
 static var _rng := RandomNumberGenerator.new()
 static var _rng_ready := false
 
@@ -261,6 +263,7 @@ func _stage_open() -> void:
 		_frame = n as Control
 		if _frame != null:
 			stage.top_level = true
+			stage.set_anchors_preset(Control.PRESET_TOP_LEFT)   # placed by hand from here
 			_fit_stage()
 	var top := MarginContainer.new()
 	for k in ["margin_left", "margin_right"]:
@@ -288,6 +291,9 @@ func _fit_stage() -> void:
 
 func _next_round() -> void:
 	var id := MiniGames.pick(_rng, last_game)
+	if scores.is_empty() and held_first != "":
+		id = held_first   # a take left in its 3-2-1 can't re-roll the game
+	held_first = ""
 	last_game = id
 	game = MiniGames.make(id)
 	game.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -361,5 +367,7 @@ func _exit_tree() -> void:
 	var begun := not scores.is_empty() or (game != null and is_instance_valid(game) and game.state != MiniGame.COUNT and game.state != MiniGame.IDLE)
 	if is_instance_valid(game) and game.state >= MiniGame.RESULT:
 		scores.append(clampi(game.score, 0, 100))   # its card was showing: the round was played
+	if not begun and is_instance_valid(game):
+		held_first = game.id
 	if begun and Game.record_block_reason() == "":
 		Game.record_video(topic, length, take_score(scores, rounds))
