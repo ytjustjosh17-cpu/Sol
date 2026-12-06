@@ -486,7 +486,7 @@ func _mail() -> void:
 	var a: Dictionary = sps[0]
 	var off = _named(ml, "Offer_%d" % int(a["id"]))
 	var texts: Array = off.find_children("*", "Label", true, false).map(func(l): return l.text) if off != null else []
-	_ok(texts.has("Make a %s video, get %s." % [g.topic_name(String(a["topic"])), g.money_short(float(a["pay"]))]), "an offer shows its topic and pay %s" % str(texts))
+	_ok(texts.has("Make a %s video, get up to %s (a good Long one)." % [g.topic_name(String(a["topic"])), g.money_short(float(a["pay"]))]), "an offer shows its topic and pay %s" % str(texts))
 	_ok(String(ml._rows[int(a["id"])]["left"].text).contains(load("res://scripts/ui.gd").dur(g.sponsor_left_s(int(a["id"])))), "and the time left to answer")
 	await _fit("Mail", ml)
 	var ida := int(a["id"])

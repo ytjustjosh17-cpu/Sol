@@ -53,7 +53,7 @@ static func notes() -> Array:
 
 
 static func offer_text(sp: Dictionary) -> String:
-	return "Make a %s video, get %s." % [Game.topic_name(String(sp["topic"])), Game.money_short(float(sp["pay"]))]
+	return "Make a %s video, get up to %s (a good Long one)." % [Game.topic_name(String(sp["topic"])), Game.money_short(float(sp["pay"]))]
 
 
 static func left_text(sp: Dictionary) -> String:

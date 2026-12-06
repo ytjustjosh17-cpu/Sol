@@ -347,6 +347,7 @@ static func take_score(got: Array, of: int) -> int:
 func _end_take() -> void:
 	var s := take_score(scores, rounds)
 	taking = false
+	Game.clear_pending_take()
 	if is_instance_valid(stage):
 		stage.queue_free()
 	stage = null
@@ -381,9 +382,32 @@ func _scroll_to_result() -> void:
 
 func _process(_d: float) -> void:
 	_fit_stage()
+	_keep_take()
 	# A minimised window pauses the round (its own clock stops).
 	if game != null and is_instance_valid(game):
 		game.manual = not is_visible_in_tree()
+
+
+func _take_now() -> Array:
+	## [begun, score so far] of the take under way (see the header).
+	var got := scores.duplicate()
+	var begun := not scores.is_empty() or (game != null and is_instance_valid(game) and game.state != MiniGame.COUNT and game.state != MiniGame.IDLE)
+	if game != null and is_instance_valid(game) and game.state >= MiniGame.RESULT:
+		got.append(clampi(game.score, 0, 100))   # its card was showing: the round was played
+	return [begun, take_score(got, rounds)]
+
+
+func _keep_take() -> void:
+	## E3: the take so far waits in Game (every save writes it), so quitting
+	## the game mid-take keeps it like leaving the window does.
+	if not taking:
+		return
+	var now: Array = _take_now()
+	if not bool(now[0]):
+		return
+	var tk: Dictionary = Game.pending_take()
+	if tk.is_empty() or int(tk["score"]) != int(now[1]) or String(tk["topic"]) != topic:
+		Game.set_pending_take(topic, length, int(now[1]))
 
 
 func _exit_tree() -> void:
@@ -391,6 +415,7 @@ func _exit_tree() -> void:
 	if not taking:
 		return
 	taking = false
+	Game.clear_pending_take()
 	var begun := not scores.is_empty() or (game != null and is_instance_valid(game) and game.state != MiniGame.COUNT and game.state != MiniGame.IDLE)
 	if is_instance_valid(game) and game.state >= MiniGame.RESULT:
 		scores.append(clampi(game.score, 0, 100))   # its card was showing: the round was played

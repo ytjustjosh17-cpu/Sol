@@ -323,6 +323,8 @@ func _tick_upload() -> void:
 		VidKit.set_pair(_pre["pay"], tx["pay"])
 	var notes: Array = []
 	# (Before pay starts the channel card above already says when: once is enough.)
+	if float(pre.get("sponsor", 0.0)) > 0.0:
+		notes.append("Sponsor pays %s." % Game.money_short(float(pre["sponsor"])))
 	if bool(pre["trend"]):
 		notes.append("Trending topic: more views.")
 	if Game.uploads_today() >= Data.VID_FULL_DAY:

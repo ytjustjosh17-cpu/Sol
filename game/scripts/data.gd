@@ -328,9 +328,9 @@ const VID_TOPIC_NAMES := {"crypto": "Crypto", "business": "Business", "gaming": 
 # Lengths: rounds of the mini-game (1, 2, 3), editing minutes with no parts,
 # upload size (MB), and how views and pay scale (Long pays more per view).
 const VID_LENGTHS := [
-	{"name": "Short", "rounds": 1, "edit_min": 8.0, "mb": 40.0, "views": 0.8, "pay": 1.0},
-	{"name": "Normal", "rounds": 2, "edit_min": 15.0, "mb": 100.0, "views": 1.0, "pay": 1.8},
-	{"name": "Long", "rounds": 3, "edit_min": 25.0, "mb": 200.0, "views": 1.1, "pay": 2.7},
+	{"name": "Short", "rounds": 1, "edit_min": 8.0, "mb": 40.0, "views": 0.8, "pay": 1.0, "sponsor": 0.5},
+	{"name": "Normal", "rounds": 2, "edit_min": 15.0, "mb": 100.0, "views": 1.0, "pay": 1.8, "sponsor": 0.8},
+	{"name": "Long", "rounds": 3, "edit_min": 25.0, "mb": 200.0, "views": 1.1, "pay": 2.7, "sponsor": 1.0},
 ]
 # Recording: the webcam and mic close this share of the gap to 100 per level.
 const VID_CAM_STEP := 0.05
@@ -419,7 +419,8 @@ const VID_PAY_H := 0.5
 const VID_PAY_SUBS := 0.2
 const VID_PAY_SUBS_MIN := 1000.0
 const VID_FULL_DAY := 4
-const VID_SOFT_SHARE := 0.2
+const VID_DAY_S := 86400.0   # E2: the day's soft limit counts days of paid time (channel.t), never the calendar
+const VID_SOFT_SHARE := 0.18
 # Sponsors (Mail): from VID_PAY_SUBS_MIN subscribers, an offer every
 # VID_SPONSOR_EVERY_S of paid time, at most VID_SPONSOR_MAX open. Pay:
 # VID_SPONSOR_H hours of reward income (at the offer) x the subscriber factor.
@@ -428,6 +429,12 @@ const VID_SOFT_SHARE := 0.2
 const VID_SPONSOR_EVERY_S := 12.0 * 3600.0
 const VID_SPONSOR_MAX := 2
 const VID_SPONSOR_H := 1.0
+# E1: the offer is what a good Long video earns (quality VID_SPONSOR_GOOD or
+# more). A video earns offer x its length's "sponsor" share (VID_LENGTHS) x
+# (FLOOR + (1 - FLOOR) x min(1, (quality / GOOD)^2)) x both soft limits,
+# fixed at upload (upload_preview shows it).
+const VID_SPONSOR_GOOD := 80.0
+const VID_SPONSOR_FLOOR := 0.2
 const VID_SPONSOR_WAIT_S := 24.0 * 3600.0
 const VID_SPONSOR_DUE_S := 36.0 * 3600.0
 # Who the offer is from: plain words, never a brand.

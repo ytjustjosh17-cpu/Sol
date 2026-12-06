@@ -4664,6 +4664,35 @@ func _videos17(game) -> void:
 	_check(n == Data.VID_QUICK_AFTER and qs == int(floor(avg * Data.VID_QUICK_SHARE)) and float(qs) <= avg, "vid: Quick record opens after %d and gives %d for an average of %.1f" % [n, qs, avg])
 	_check(game.quick_record("cars", 2) and int(game.recordings[-1]["score"]) == qs and bool(game.recordings[-1]["quick"]) and int(game.channel["mg_n"]) == n, "vid: a Quick record takes that score and doesn't count towards the average")
 	game.delete_recording(int(game.recordings[-1]["id"]))
+	# E4: record and delete can't farm the Record medals or goals: a deleted
+	# recording un-counts (the mini-game average keeps it).
+	var rec0: int = int(game.channel["recorded"])
+	var mgn0: int = int(game.channel["mg_n"])
+	game.daily = {"day": game._today(), "tasks": [{"id": "record", "text": "Record 3 videos", "goal": 3, "progress": 0, "done": false, "money": false}]}
+	for k in 30:
+		game.quick_record("cars", 1)
+		game.delete_recording(int(game.recordings[-1]["id"]))
+	game.record_video("cars", 1, 5)
+	game.delete_recording(int(game.recordings[-1]["id"]))
+	_check(int(game.channel["recorded"]) == rec0 and float(game.daily["tasks"][0]["progress"]) == 0.0 and not bool(game.daily["tasks"][0]["done"]) and int(game.channel["mg_n"]) == mgn0 + 1,
+		"vid: record then delete counts nothing towards medals or goals (recorded %d, goal %s of 3); the bad take stays in the average" % [int(game.channel["recorded"]), str(game.daily["tasks"][0]["progress"])])
+	game.daily = {}
+	# E3: a take under way when the game quits is kept on the next load.
+	var rn0: int = game.recordings.size()
+	game.set_pending_take("vlogs", 2, 41)
+	var tk_save: Dictionary = JSON.parse_string(game.save_json())
+	_check((tk_save["channel"]["take"] as Dictionary).get("score", -1) == 41.0, "vid: a take under way is in the save")
+	game._write_save(game.save_json())
+	game.load_game()
+	_check(game.recordings.size() == rn0 + 1 and int(game.recordings[-1]["score"]) == 41 and int(game.recordings[-1]["len"]) == 2 and game.pending_take().is_empty() and int(game.channel["mg_n"]) == mgn0 + 2,
+		"vid: quitting mid-take keeps the take (score 41) on the next load, once")
+	game._write_save(game.save_json())
+	game.load_game()
+	_check(game.recordings.size() == rn0 + 1, "vid: a second load records it no more")
+	game.delete_recording(int(game.recordings[-1]["id"]))
+	game.set_pending_take("vlogs", 2, 41)
+	game.clear_pending_take()
+	_check(game.pending_take().is_empty(), "vid: a take that ends (or is left) clears it")
 	# Editing: paid time only, faster with the processor, more at once with memory.
 	game.record_video("gaming", 3, 80)
 	var rid: int = int(game.recordings[-1]["id"])
@@ -4761,9 +4790,17 @@ func _videos17(game) -> void:
 	game.edit_video(rid4)
 	game.advance(game.edit_base_s(1) + 1.0)
 	var sp0: float = float(game.counters.get("sponsor_earned", 0.0))
+	var sp_pre: Dictionary = game.upload_preview(rid4, 0, 0)
+	var sp_fit: float = game.sponsor_fit(1, int(game.video_by_id(rid4)["q"]))
+	var sp_want: float = sp_pay * sp_fit * float(sp_pre["soft"])
 	game.upload_video(rid4, 0, 0)
 	game.advance(5.0)
-	_check(absf(float(game.counters.get("sponsor_earned", 0.0)) - sp0 - sp_pay) < 0.01 and game.sponsors().is_empty(), "vid: the sponsor pays exactly the offer when the video goes live")
+	var sp_got: float = float(game.counters.get("sponsor_earned", 0.0)) - sp0
+	_check(absf(sp_got - float(sp_pre["sponsor"])) < 0.01 and absf(sp_got - sp_want) < sp_want * 0.001 + 0.01 and sp_got < sp_pay and game.sponsors().is_empty(),
+		"vid: the sponsor pays what the preview said (%s of a %s offer: a Short, quality %d) when the video goes live" % [game.money_short(sp_got), game.money_short(sp_pay), int(game.video_by_id(rid4)["q"])])
+	# E1: the offer is a good Long video's pay; a score-0 Short gets a tenth, a good Long all of it.
+	_check(game.sponsor_fit(3, int(Data.VID_SPONSOR_GOOD)) == 1.0 and game.sponsor_fit(3, 100) == 1.0 and absf(game.sponsor_fit(1, 0) - 0.1) < 1e-9 and game.sponsor_fit(2, 50) < game.sponsor_fit(2, 90),
+		"vid: sponsor pay follows the video (Long at %d: all of the offer; score-0 Short: %.2f)" % [int(Data.VID_SPONSOR_GOOD), game.sponsor_fit(1, 0)])
 	game.channel["sp_wait"] = 1.0
 	game.advance(2.0)
 	var sp2: Dictionary = game.sponsors()[0]
@@ -4790,17 +4827,38 @@ func _videos17(game) -> void:
 	game.achieved["award_silver"] = true
 	# The day's soft limit: the first VID_FULL_DAY uploads in full, then less; a clock set back keeps the count.
 	var soft_ok: bool = game.upload_soft(1) == 1.0 and game.upload_soft(Data.VID_FULL_DAY) == 1.0 and game.upload_soft(Data.VID_FULL_DAY * 2) == 0.25
+	game.channel["up_pday"] = game._paid_day()
+	game.channel["up_n"] = 3   # three uploads this day of paid time
 	var up_n: int = game.uploads_today()
+	soft_ok = soft_ok and up_n == 3 and game.upload_soft() == 1.0
 	game.sim_time -= 86400.0
 	soft_ok = soft_ok and game.uploads_today() == up_n and up_n > 0
-	game.sim_time += 86400.0
-	_check(soft_ok, "vid: uploads past %d a day get less; a clock set back keeps the day's count (%d)" % [Data.VID_FULL_DAY, up_n])
-	# A clock that once ran far ahead: the pull-back brings the day markers back to today.
+	game.sim_time += 2.0 * 86400.0
+	var fwd_n: int = game.uploads_today()
+	var fwd_soft: float = game.upload_soft()
+	game.sim_time -= 86400.0
+	_check(soft_ok and fwd_n == up_n and fwd_soft == game.upload_soft(), "vid: uploads past %d a day get less; a clock set back or forward keeps the count (%d, %d forward)" % [Data.VID_FULL_DAY, up_n, fwd_n])
+	# E2: the count is by days of paid time (channel.t), not the calendar.
+	var ct: float = float(game.channel["t"])
+	var day_end: float = (floor(ct / Data.VID_DAY_S) + 1.0) * Data.VID_DAY_S
+	game.channel["t"] = day_end - 1.0
+	var in_day: int = game.uploads_today()
+	game.channel["t"] = day_end + 1.0
+	var past_day: int = game.uploads_today()
+	game.channel["t"] = ct
+	_check(in_day == 3 and past_day == 0, "vid: uploads count until a day of paid time ends (%d just before, %d after)" % [in_day, past_day])
+	# A clock that once ran far ahead: the pull-back brings the trend's day back to today.
 	var today: int = game._today()
-	game.channel["up_day"] = today + 400
 	game.channel["tday"] = today + 400
 	game._days_to_today(game.now())
-	_check(int(game.channel["up_day"]) == today and int(game.channel["tday"]) == today and game.uploads_today() == int(game.channel["up_n"]), "vid: a clock pull-back brings the day's upload count and trend back to today")
+	_check(int(game.channel["tday"]) == today and game.uploads_today() == up_n, "vid: a clock pull-back brings the trend's day back to today (uploads keep their count)")
+	# A v30 save: today's uploads carry over (as made now), an older day's go.
+	var v30 := {"version": 30, "channel": {"t": 500.0, "up_day": today, "up_n": 6}}
+	game._migrate(v30)
+	var v30b := {"version": 30, "channel": {"t": 500.0, "up_day": today - 1, "up_n": 6}}
+	game._migrate(v30b)
+	var c30: Dictionary = game._chan_clean(v30["channel"])
+	_check(int(v30["version"]) == game.SAVE_VERSION and int(c30["up_n"]) == 6 and int(c30["up_pday"]) == 0 and int(v30b["channel"]["up_n"]) == 0 and not c30.has("up_day"), "vid: a v30 save keeps today's 6 uploads in this paid day, not yesterday's")
 	var tr: Array = game.trending_topics()
 	_check(tr.size() >= 1 and tr.size() <= 2 and tr == game.trending_topics(), "vid: one or two topics trend today (%s)" % ", ".join(tr))
 	# Goals: video goals only once the app is there.
@@ -4838,6 +4896,16 @@ func _videos17(game) -> void:
 	for vv in game.videos:
 		all_done = all_done and String(vv["state"]) == "done"
 	_check(all_done and float(game.channel["views"]) == views0 and not game.app_installed("camera"), "vid: the back catalogue stops getting views; the Camera must be bought again")
+	# V5: after a rebirth, unfinished video goals (their app gone) are replaced; finished ones stay.
+	game.daily = {"day": game._today(), "tasks": [{"id": "upload", "text": "Upload a video", "goal": 1, "progress": 0, "done": false, "money": false},
+		{"id": "record", "text": "Record a video", "goal": 1, "progress": 1, "done": true, "money": false},
+		{"id": "taps", "text": "Tap 200 times", "goal": 200, "progress": 5, "done": false, "money": false}]}
+	game.weekly = {"week": game._week(), "tasks": [{"id": "upload", "text": "Upload 5 videos", "goal": 5.0, "progress": 2.0, "done": false, "money": false}]}
+	var dts: Array = game.daily_tasks()
+	var ids5: Array = dts.map(func(t): return String(t["id"]))
+	var taps5: Array = dts.filter(func(t): return String(t["id"]) == "taps")
+	_check("upload" not in ids5 and "record" in ids5 and taps5.size() == 1 and float(taps5[0]["progress"]) == 5.0 and not (game.weekly["tasks"] as Array).any(func(t): return String(t["id"]) == "upload"),
+		"vid: after a rebirth, goals whose app is gone are replaced (%s; week: %s)" % [", ".join(ids5), String(game.weekly["tasks"][0]["id"])])
 	# A v28 save loads with an empty channel.
 	var old := {"version": 28, "cash": 5.0}
 	game._migrate(old)
