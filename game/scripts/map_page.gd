@@ -18,8 +18,8 @@ const CHIP_PAD := 10.0
 const CHIP_GAP := 4.0
 const COL_W := 132.0        # the sideways chip column
 const CARD_SIDE_W := 280.0  # the sideways card: a column down the map's right side
-const CARD_SIDE_MIN := 196.0
-const CARD_SIDE_PART := 0.42  # of the map's width
+const CARD_SIDE_MIN := 176.0
+const CARD_SIDE_PART := 0.45  # of the map's width
 const COMPACT_H := 460.0    # a map shorter than this (a small phone) gets the compact card
 const SIDE_MIN := 480.0     # a short window this wide or more lays out sideways; a narrower one (a split screen) stays upright and scrolls
 

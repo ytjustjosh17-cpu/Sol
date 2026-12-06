@@ -33,7 +33,7 @@ const BTN := 48.0
 const EDGE := 0.6          # pan a little past the cell's edge (its half is 0.5), no further
 
 var desk := false
-var fill := true           # the cell fills the whole view (fit to its longer side); the picker fits instead
+var fill := true           # an upright view: the cell fills it (fit to the height); the picker always fits
 var zmin := ZMIN           # the picker zooms much further (map_picker.gd)
 var zmax := ZMAX
 var edge := EDGE
@@ -175,8 +175,8 @@ func _fit_home() -> void:
 	## The start zoom: as close as every pin still shows round home, with room
 	## for the discs and the buttons; and never so far out that two pins'
 	## discs overlap (on a small phone that zooms in, and the outer pins are
-	## a drag away). Never closer than LOD_THIN or further than the whole
-	## cell. A view still at the start follows the new one.
+	## a drag away). Never closer than LOD_THIN unless the pins need it,
+	## never further than the whole cell. A view still at the start follows the new one.
 	if not fit_pins or size.x <= 0.0 or size.y <= 0.0:
 		return
 	var was_home := at_home()
@@ -185,8 +185,9 @@ func _fit_home() -> void:
 		ext = ext.max((Vector2(pos[id]) - home).abs())
 	var room := size * 0.5 - Vector2(BTN + 20.0, PIN_R + LIFT + 12.0)
 	var z := minf(room.x / (ext.x * base()), room.y / (ext.y * base()))
-	z = maxf(z, sep_zoom())
-	home_zoom = clampf(z, 1.0, LOD_THIN - 0.01)
+	z = minf(z, LOD_THIN - 0.01)
+	z = maxf(z, sep_zoom())   # pins apart comes first (a short sideways map zooms past LOD_THIN)
+	home_zoom = clampf(z, 1.0, zmax)
 	if was_home:
 		zoom = home_zoom
 		pan = home_pan()
@@ -296,7 +297,15 @@ func base() -> float:
 	## Units per cell at zoom 1. The map: the cell fills the view (fit to the
 	## longer side, so an upright phone has no empty bands above and below);
 	## the picker: the whole world fits.
-	return maxf(1.0, maxf(size.x, size.y) if fill else minf(size.x, size.y))
+	return maxf(1.0, maxf(size.x, size.y) if fills() else minf(size.x, size.y))
+
+
+func fills() -> bool:
+	## Upright (a phone held upright): the cell fills the view's height, so
+	## there are no empty bands above and below it. A wide view (sideways,
+	## a tablet, a computer) shows the whole cell instead, so every pin is
+	## in the start view.
+	return fill and size.y > size.x
 
 
 func to_screen(q: Vector2) -> Vector2:
@@ -316,7 +325,7 @@ func pin_screen(id: String) -> Vector2:
 func home_pan(z := -1.0) -> Vector2:
 	if z <= 0.0:
 		z = home_zoom
-	return _clamped(-(home - Vector2(0.5, 0.5)) * base() * z, z)
+	return _clamped(-(home - Vector2(0.5, 0.5)) * base() * z, z, 0.5)   # home never shows past the square's edge
 
 
 func recentre() -> void:
@@ -353,15 +362,16 @@ func _glide_to(p: Vector2, z: float) -> void:
 	t.tween_property(self, "zoom", z, Motion.d(Motion.STANDARD)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
-func _clamped(p: Vector2, z: float) -> Vector2:
+func _clamped(p: Vector2, z: float, e := -1.0) -> Vector2:
+	var ed := edge if e < 0.0 else e
 	if not fill:
-		var lim := edge * base() * z
+		var lim := ed * base() * z
 		return p.clamp(Vector2(-lim, -lim), Vector2(lim, lim))
 	# The view's edges may go a little past the cell's (edge - 0.5 of it), no
 	# further, on each axis; a cell narrower than the view stays centred. A
 	# card over the map's foot (or right side) lends that much more room, so
 	# a pin near the edge can still sit clear of it.
-	var lim2 := (Vector2.ONE * edge * base() * z - size * 0.5).max(Vector2.ZERO)
+	var lim2 := (Vector2.ONE * ed * base() * z - size * 0.5).max(Vector2.ZERO)
 	return p.clamp(-lim2 - Vector2(inset_right, inset_bottom), lim2)
 
 
@@ -378,8 +388,8 @@ func _zoom_about(f: float, at: Vector2) -> void:
 func zoom_min() -> float:
 	## The map zooms out until the whole cell shows (no further); the picker
 	## to its own zmin.
-	if fill and size.x > 0.0 and size.y > 0.0:
-		return minf(size.x, size.y) / maxf(size.x, size.y)
+	if fills() and size.x > 0.0:
+		return size.x / size.y
 	return zmin
 
 

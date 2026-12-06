@@ -285,6 +285,7 @@ func _run() -> void:
 	g = root.get_node("Game")
 	kit = root.get_node("Kit")
 	g.reset_game()
+	g.map_set_mode("")   # a reset keeps the map choice: start from the first time
 	g.ui["guide_done"] = true   # the first-time guide's ring and line stay out of the way
 	g.reduce_motion = true   # glides land at once, so positions can be read
 	g.cash = 5000.0           # the Shop (2,899) can be bought; Food trucks (7,199) can't
@@ -335,6 +336,7 @@ func _phone() -> void:
 	for spec in [[390.0, 844.0, 1.0 / 1.055, "390x844"], [320.0, 568.0, 1.2, "320x568"], [640.0, 320.0, 1.2, "640x320 sideways"]]:
 		await _size(float(spec[0]), float(spec[1]), float(spec[2]))
 		_ok(absf(kit.units.x - float(spec[0])) < 1.5 and absf(kit.units.y - float(spec[1])) < 1.5, "%s: the window is %s units" % [spec[3], kit.units])
+		await _design(pg, String(spec[3]))
 		await _gestures(pg, String(spec[3]))
 	await _devices(pg)
 	await _size(390, 844, 1.0 / 1.055)
@@ -345,6 +347,39 @@ func _phone() -> void:
 	await _first_real()
 	await _real_area()
 	await _search()
+
+
+func _design(pg, where: String) -> void:
+	## The 1.8 design fixes: an upright map is filled (no bands above and
+	## below the square), the start zoom keeps every disc clear of the next,
+	## the small phone's card is compact, and the sideways card a column.
+	await _settle(0.3)
+	pg.close_card()
+	pg.view.recentre()
+	await _settle(0.1)
+	var v: MapView = pg.view
+	if v.size.y > v.size.x:
+		var tl := v.to_screen(Vector2.ZERO)
+		var br := v.to_screen(Vector2.ONE)
+		_ok(tl.y <= 0.5 and br.y >= v.size.y - 0.5 and tl.x <= 0.5 and br.x >= v.size.x - 0.5, "%s: the square fills the upright map, no empty bands (%d..%d of %d tall)" % [where, int(tl.y), int(br.y), int(v.size.y)])
+	var closest := INF
+	var ids: Array = v.pos.keys()
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			closest = minf(closest, v.pin_screen(ids[i]).distance_to(v.pin_screen(ids[j])))
+	_ok(closest >= MapView.PIN_R * 2.0, "%s: at the start zoom no pin's disc covers another (closest %d apart)" % [where, int(closest)])
+	var id: String = _on_screen_pin(pg, "buyable")
+	pg.open_card(id)
+	await _settle(0.1)
+	var card: Rect2 = pg.card_view().get_global_rect()
+	var seen: Rect2 = pg._view_rect()
+	if where.begins_with("320x568"):
+		_ok(pg.compact and card.size.y < seen.size.y * 0.45, "%s: the small phone's card is compact (%d of the map's %d)" % [where, int(card.size.y), int(seen.size.y)])
+	elif where.begins_with("390x844"):
+		_ok(not pg.compact, "%s: a tall phone keeps the full card" % where)
+	if pg.sideways():
+		_ok(card.size.x >= pg.CARD_SIDE_MIN - 0.5 and card.size.x <= pg.CARD_SIDE_W + 0.5 and card.size.x <= seen.size.x * 0.5 and card.size.y >= seen.size.y - 17.0, "%s: the sideways card is a column down the map's side (%dx%d of %dx%d)" % [where, int(card.size.x), int(card.size.y), int(seen.size.x), int(seen.size.y)])
+	pg.close_card()
 
 
 func _gestures(pg, where: String) -> void:
@@ -810,8 +845,8 @@ func _search() -> void:
 	net._on_search(HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray())
 	_ok(net.sent.size() == 2 and String(net.sent[1]["url"]).begins_with(String(MapNet.MAP_SEARCHES[1]["url"])) and String(net.sent[1]["url"]).contains("layer=city"), "it timed out: the same press asks Photon once, for towns and cities")
 	var body := {"type": "FeatureCollection", "features": [
-		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.25, 51.5]}, "properties": {"osm_key": "place", "osm_value": "town", "type": "city", "name": "Northbridge", "country": "Nowhereland"}},
-		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [8.5, 50.75]}, "properties": {"osm_key": "highway", "type": "street", "name": "Northbridge Lane"}}]}
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-32.5, 20.25]}, "properties": {"osm_key": "place", "osm_value": "town", "type": "city", "name": "Northbridge", "country": "Nowhereland"}},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-31.25, 20.75]}, "properties": {"osm_key": "highway", "type": "street", "name": "Northbridge Lane"}}]}
 	net._on_search(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(body).to_utf8_buffer())
 	await _settle(0.1)
 	_ok(pk._results.get_child_count() == 1 and net.sent.size() == 2, "Photon's town shows (its street doesn't); nothing more is sent")
@@ -821,7 +856,7 @@ func _search() -> void:
 	var row := pk._results.get_child(0) as Control
 	await _wobble_tap(row.get_global_rect().get_center())
 	await _settle(0.1)
-	var want := MapGeo.cell_of(MapGeo.lonlat_to_world(7.25, 51.5))
+	var want := MapGeo.cell_of(MapGeo.lonlat_to_world(-32.5, 20.25))
 	_ok(pk.view.cell().distance_to(want) <= 1.0 and pk._results.get_child_count() == 0, "a result moves the square there and closes the list (%s, %s)" % [pk.view.cell(), want])
 	_ok(not FileAccess.file_exists(MapStore.dir().path_join("place.json")), "a search result keeps nothing until Use this area")
 	MapNet.search_used = 0

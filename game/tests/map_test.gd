@@ -739,7 +739,7 @@ func _seams() -> void:
 	MapNet.search_used = 0
 	# Photon's own shape: towns and cities kept, streets and addresses dropped.
 	var ph := MapNet.parse_search(_photon_body())
-	_ok(ph.size() == 2 and ph[0]["label"] == "Northbridge, Nowhereland" and ph[1]["label"] == "Eastmere, Farshire" and (ph[0]["p"] as Vector2).is_equal_approx(MapGeo.lonlat_to_world(7.25, 51.5)), "Photon results parse to the same shape (labels and world positions)")
+	_ok(ph.size() == 2 and ph[0]["label"] == "Northbridge, Nowhereland" and ph[1]["label"] == "Eastmere, Farshire" and (ph[0]["p"] as Vector2).is_equal_approx(MapGeo.lonlat_to_world(-32.5, 20.25)), "Photon results parse to the same shape (labels and world positions)")
 	MapNet.busy_until = MapNet.backoff_until(429, PackedStringArray(), Time.get_unix_time_from_system())   # the tiles were refused
 	var again := _net()
 	var ev4 := _collect(again)
@@ -757,13 +757,13 @@ func _photon_body() -> PackedByteArray:
 	## Photon's answer shape, with made-up places: a town, a city, a street
 	## and an address (the last two must be dropped).
 	var b := {"type": "FeatureCollection", "features": [
-		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.25, 51.5]},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-32.5, 20.25]},
 			"properties": {"osm_type": "N", "osm_key": "place", "osm_value": "town", "type": "city", "name": "Northbridge", "country": "Nowhereland", "countrycode": "XX"}},
-		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.5, 51.75]},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-31.75, 21.5]},
 			"properties": {"osm_key": "highway", "osm_value": "residential", "type": "street", "name": "Northbridge Road", "country": "Nowhereland"}},
-		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.75, 51.25]},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-33.25, 19.75]},
 			"properties": {"osm_key": "place", "osm_value": "house", "type": "house", "name": "Northbridge Farm", "street": "Mill Lane", "housenumber": "9"}},
-		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-3.5, 40.25]},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-35.5, 15.25]},
 			"properties": {"osm_key": "place", "osm_value": "city", "type": "city", "name": "Eastmere", "state": "Farshire", "country": "Nowhereland"}}]}
 	return JSON.stringify(b).to_utf8_buffer()
 
