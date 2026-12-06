@@ -237,7 +237,7 @@ The owner's words: let people pay for ads on their videos, improve the views gra
 
 - From Studio or a video's page: **Promote**, with three sizes (Small, Medium, Big). The price scales with your income, so it stays a real choice all game.
 - A promotion runs for a set time (for example 24 hours) and brings extra views in that window, shown as a shaded band on the video's chart.
-- Extra views bring subscribers and ad pay like any views. The rules: a promotion never pays back its price in cash on its own within a week; its gain is mostly subscribers (they lift every later video). One promotion per video at a time, and a daily cap.
+- Extra views bring subscribers and ad pay like any views. **Results vary (owner's call):** some promotions boost a video a lot, some barely do; the card shows a range, not a promise. On average a promotion can pay for itself over time (through its views and the subscribers it brings), but never quickly, and never as a sure thing. One promotion per video at a time, and a daily cap. The cheat-finder checks it can't be farmed.
 - **Nothing here costs real money.** It is in-game cash, like every other buy. No "watch an ad" anything.
 - The card says plainly what you get: "About 40K extra views over 24 h".
 
@@ -314,3 +314,9 @@ The owner's words: a viral score on videos (luck decides if it goes viral, but t
 ## Its own game
 - Studio's Overview becomes the channel's home: level-like progress to the next award, today's trend, your streak, viral hits so far, best video, and channel goals.
 - Channel goals grow with it (first viral hit, a 7-day posting streak, 1M views on one video), paying golden suns or nothing, never cash multipliers.
+
+---
+
+# Part 4: Calmer crypto moods (owner's call, 1.8)
+
+- Fair coins stay (no free money), but the market moods swing less, so coins drift down more slowly. Measured with market_test and the long-run table in BALANCE.md (Bitcoin and a middling coin at 60, 90 and 180 days, before and after), the spread check still at or under its limit, and the "About N% a day" label re-measured.
