@@ -200,7 +200,7 @@ Robot, 90% day (seeds 1 / 2 / 3, 40 days):
 | Robot | Before | After |
 |---|---|---|
 | No videos | 21.3 / 21.5 / 20.8 (21.20) | 20.9 / 20.9 / 20.8 (20.87) |
-| Keen creator (`SIM_VIDEOS=1`) | 20.3 / 20.5 / 20.5 (20.43) | 19.9 / 20.3 / 20.8 (20.33) |
+| Keen creator (`SIM_VIDEOS=1`) | 20.3 / 20.5 / 20.5 (20.43) | 19.9 / 20.3 / 20.5 (20.23; 20.8 on seed 3 before the screen fixes landed under it) |
 | Greedy miner (`SIM_GREEDY=1`), seeds 1 / 2 | 21.3 / 22.5 | 21.3 / 22.5 |
 | Smart spend (`SIM_SMART=1`), seeds 1 / 2 | 22.5 / 23.5 | 22.5 / 22.9 |
 | Smart spend with Auto-sell on, seeds 1 / 2 | 22.5 / 23.5 | 22.5 / 22.9 |
