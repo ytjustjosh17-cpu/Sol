@@ -60,7 +60,7 @@ var _pc_cards := {}        # tab -> {"line": Label, "btn": Button, "row": Row} (
 const TAB_APP := {0: "stocks", 2: "wallet"}
 var _mood_sub: Label     # 1.7: the mood banner's second line
 var _alert_l: Label      # 1.7: the latest price alert crossed, for a while (alert_line)
-const ALERT_SHOW_S := 6.0 * 3600.0   # a crossed alert stays on the summary this long
+const ALERT_SHOW_S := 6.0 * 3600.0   # a crossed alert stays on the summary this long once first shown
 
 
 func _init(only_tab := -1) -> void:
@@ -494,15 +494,22 @@ static func mood_color(id: String) -> Color:
 
 
 static func alert_line() -> String:
-	## "Alert: BTC is over £80K · 12 min ago": the newest price alert that
-	## crossed in the last ALERT_SHOW_S, else "" (the news feed keeps it).
+	## "Alert: BTC is over £80K · 12 min ago": the newest price alert, for
+	## ALERT_SHOW_S from when the summary first shows it (one crossed while
+	## you were away still shows when you come back), else "" (the news feed
+	## keeps it). Game.ui "alert_shown": {k: the crossing's time, at: first shown}.
 	for i in range(Game.news.size() - 1, -1, -1):
 		var it: Dictionary = Game.news[i]
 		if not it.has("alert"):
 			continue
-		var age := maxf(0.0, Game.now() - float(it.get("t", 0.0)))
-		if age > ALERT_SHOW_S:
+		var t := float(it.get("t", 0.0))
+		var seen: Dictionary = Game.ui.get("alert_shown", {})
+		if absf(float(seen.get("k", -1.0)) - t) > 0.001:
+			seen = {"k": t, "at": Game.now()}
+			Game.ui["alert_shown"] = seen
+		if Game.now() - float(seen["at"]) > ALERT_SHOW_S:
 			return ""
+		var age := maxf(0.0, Game.now() - t)
 		return "Alert: %s · %s" % [String(it["text"]), "just now" if age < 60.0 else _span(age) + " ago"]
 	return ""
 

@@ -900,7 +900,7 @@ func _away_notes_lines(a: Dictionary, lines_max := 2) -> String:
 			var v := float(p.get(k[0], 0.0))
 			if v >= 1.0:
 				notes.append("%s %s" % [k[1], Game.money_short(v)])
-	notes.append_array(PcNews.away_notes())   # 1.7: "Camera installed", "Video uploaded"
+	notes = PcNews.away_notes() + notes   # 1.7: "Camera installed", "Video uploaded" first (the card keeps 2 lines)
 	var room := _notes_room()
 	var f: Font = _away_notes.get_theme_font("font")
 	var fs: int = _away_notes.get_theme_font_size("font_size")

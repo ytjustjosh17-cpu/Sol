@@ -70,6 +70,7 @@ func _run() -> void:
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.ui["seen_new"] = Data.RELEASE   # no What's new dot in shots
+	g.ui["pc_opened"] = ["stocks", "wallet", "miner"]   # nor a "new app" dot on My PC (PcNews)
 	# A believable mid-game save.
 	g.cash = 5.0e7
 	g.level = 6

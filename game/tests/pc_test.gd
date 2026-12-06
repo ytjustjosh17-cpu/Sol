@@ -354,7 +354,7 @@ func _news() -> void:
 	g.ui["pc_wait"] = {"apps": ["camera"], "ups": []}
 	news._catch_up()
 	var earn = main._pages[0]
-	var lines: String = earn._away_notes_lines(g.away_summary(), 3)
+	var lines: String = earn._away_notes_lines(g.away_summary(), 2)
 	_ok(news.away_notes().has("Camera installed") and lines.contains("Camera installed"), "the away card says what finished while away (%s)" % lines.replace("\n", " / "))
 	g.away_parts = g.away_parts.duplicate()
 	_ok(news.away_notes().is_empty(), "and only for that time away")
@@ -372,9 +372,11 @@ func _news() -> void:
 		var shown: String = hp._dk_hint.text if desk else hp._alert_l.text
 		var seen: bool = hp._dk_hint.is_visible_in_tree() if desk else hp._alert_l.is_visible_in_tree()
 		_ok(seen and shown.begins_with("Alert: BTC is over"), "a crossed price alert shows on Coin Wallet's summary (%s)" % shown)
-	g.news[-1]["t"] = g.now() - 7.0 * 3600.0
 	var ip = load("res://scripts/invest_page.gd")
-	_ok(ip.alert_line() == "", "and goes after a while")
+	g.ui["alert_shown"]["at"] = g.now() - 7.0 * 3600.0
+	_ok(ip.alert_line() == "", "and goes a while after it was first shown")
+	g.news[-1]["t"] = g.now() - 9.0 * 3600.0   # crossed while away, not seen yet
+	_ok(ip.alert_line().begins_with("Alert: BTC is over"), "one that crossed while away still shows on return (%s)" % ip.alert_line())
 	await _home()
 
 
@@ -529,22 +531,29 @@ func _run() -> void:
 	# Its first moment a tap only skips (the tap that opened My PC, doubled,
 	# opens nothing); after that the tap skips it and reaches the icon.
 	for late in [false, true]:
-		bs = shell.boot()
-		await process_frame
-		var ic: Control = shell.icon("installer")
-		if late:
-			await create_timer(boot_s.HOLD_S + 0.15).timeout
-		await _click(ic)
-		await _settle(0.6)
-		var opened: bool = (shell.window_of("installer") != null) if desk else _top() != page
-		_ok(not is_instance_valid(bs) and opened == late, ("a tap after its first moment skips it and opens the app under it" if late else "a tap in its first moment only skips it") + " (opened %s)" % opened)
-		if desk:
-			var w = shell.window_of("installer")
-			if w != null:
-				shell.close_window(w)
-		elif _top() != page:
-			main.pop()
+		var good := false
+		var opened := false
+		for attempt in 3:
+			bs = shell.boot()
+			await process_frame
+			var ic: Control = shell.icon("installer")
+			if late:
+				await create_timer(boot_s.HOLD_S + 0.15).timeout
+			var t_click: float = bs.t
+			await _click(ic)
 			await _settle(0.6)
+			opened = (shell.window_of("installer") != null) if desk else _top() != page
+			good = not is_instance_valid(bs) and opened == late
+			if desk:
+				var w = shell.window_of("installer")
+				if w != null:
+					shell.close_window(w)
+			elif _top() != page:
+				main.pop()
+				await _settle(0.6)
+			if late or t_click < boot_s.HOLD_S:
+				break   # (a slow frame let the early tap land late: try again)
+		_ok(good, ("a tap after its first moment skips it and opens the app under it" if late else "a tap in its first moment only skips it") + " (opened %s)" % opened)
 	main.pop()
 	await _settle(0.6)
 	page = load("res://scripts/pc/pc_desktop_page.gd").new()

@@ -59,7 +59,11 @@ static func _installed_ids() -> Array:
 
 
 static func _snap() -> void:
-	## What is still on its way (read back after a cold start).
+	## What is still on its way (read back after a cold start). Opened apps
+	## that are gone (a rebirth resets the PC) drop out, so an app installed
+	## again is news again.
+	if Game.ui.has("pc_opened"):
+		Game.ui["pc_opened"] = (Game.ui["pc_opened"] as Array).filter(func(id): return Game.app_installed(String(id)))
 	var apps: Array = []
 	for it in Game.pc.get("installs", []):
 		apps.append(String(it["id"]))

@@ -372,6 +372,20 @@ func _device(d: Dictionary) -> void:
 		probs.append_array(await _audit("%s %s" % [where, main._screen_name(pg)]))
 		probs.append_array(_nav_problems("%s %s" % [where, main._screen_name(pg)]))
 		await _pop_all()
+	# 1.7: Camera at its tightest (storage full, its reason and Quick record
+	# beside Record in the bar) and App Installer with the slow-download card.
+	var keep_r: Array = g.recordings.duplicate(true)
+	var keep_c: Dictionary = g.channel.duplicate(true)
+	var keep_pc: Dictionary = g.pc.duplicate(true)
+	_tight_pc()
+	for id in ["camera", "installer"]:
+		var pg: Control = load("res://scripts/pc/pc_app_page.gd").new(id)
+		await _push(pg)
+		probs.append_array(await _audit("%s %s (tight)" % [where, id]))
+		await _pop_all()
+	g.recordings = keep_r
+	g.channel = keep_c
+	g.pc = keep_pc
 	TradeSheet.open("coin", "SHIB", "buy")
 	probs.append_array(await _audit("%s sheet" % where))
 	kit.close_top()
@@ -657,6 +671,17 @@ func _run() -> void:
 	print("Time: %d s" % ((Time.get_ticks_msec() - t0) / 1000))
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _tight_pc() -> void:
+	## Camera full with Quick record open; a slow download on Dial-up.
+	g.channel["mg_n"] = Data.VID_QUICK_AFTER
+	g.channel["mg_sum"] = 70.0 * float(Data.VID_QUICK_AFTER)
+	while g.rec_room() > 0:
+		g.record_video("vlogs", 1, 50)
+	g.pc["net"] = 0
+	g.pc["apps"].erase("notes")
+	g.pc["installs"] = [{"id": "notes", "mb": 4.0, "left": 3.0}]
 
 
 func _video_state() -> void:
