@@ -212,6 +212,14 @@ const COIN_BETA := {"BTC": 1.0, "ETH": 0.9, "SOL": 0.8, "XRP": 0.75, "LINK": 0.8
 const MEME_COINS := ["DOGE", "SHIB", "PEPE"]
 const MEME_JUMP_H := 0.012     # chance an hour of a meme coin's own jump (about one in 3.5 days)...
 const MEME_JUMP := [0.12, 0.35]   # ...of this log size, up or down alike (no free edge)
+# H1 (1.7): coin news moves this much of its old size in log terms. A coin's
+# price is now fair in money (see Game._market_tick), so its typical path
+# drifts down by half its day's variance; news was most of that variance.
+const COIN_NEWS_X := 0.5
+# H1: the only floor under a coin's fair price, in log below its base: x1e-87,
+# years of play away, only so the numbers stay finite (a floor in reach would
+# be a one-way bet).
+const COIN_FLOOR_LOG := 200.0
 const MEME_CALM := 0.85        # meme coins' minute-to-minute noise is this much smaller, so the jumps keep their day's move the same
 # Bitcoin halving: every HALVING_DAYS of paid time (play, and time away up to
 # the away cap: a clock set forward moves nothing), Bitcoin mining pays half.
@@ -387,7 +395,7 @@ const VID_TITLES := {
 # more on a trending day.
 const VID_TREND_X := 1.3
 const VID_TREND_TITLE := 1.1
-const VID_TREND_MOOD := 40.0   # |mood - 50| at least this: Crypto trends (1.7 step 3: 40, was 20; coins now move together, so the old 20 was reached 45% of the time, against about 8% before)
+const VID_TREND_MOOD := 45.0   # |mood - 50| at least this: Crypto trends (1.7 step 3: 40, was 20; coins now move together, so the old 20 was reached 45% of the time, against about 8% before. 1.7 H1: 45, as fair coins fall harder in a Crash: 40 was reached 14.9% of hours, 45 10.1%, as 40 was before)
 # Views: a video's views are (base + subscribers x per-sub) x quality x
 # length x trend x title x thumbnail; they arrive over paid time as
 # 1 - e^(-age / VID_TAU) (most within three days) and stop at VID_DONE_TAU taus

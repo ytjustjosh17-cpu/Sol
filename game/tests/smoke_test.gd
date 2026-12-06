@@ -4697,6 +4697,32 @@ func _videos17(game) -> void:
 	game.set_pending_take("vlogs", 2, 41)
 	game.clear_pending_take()
 	_check(game.pending_take().is_empty(), "vid: a take that ends (or is left) clears it")
+	# M1 (1.7 round 2): a backup made mid-take, restored while the live
+	# Camera still runs the take, copied it into a recording each time.
+	var guard_keep: bool = game.restore_guard
+	game.restore_guard = false
+	game._save_soon = false
+	game.set_pending_take("vlogs", 2, 92)
+	_check(game._save_soon, "vid: a new take is saved within a second (a hard kill keeps it)")
+	var rn1: int = game.recordings.size()
+	var mg1: int = int(game.channel["mg_n"])
+	var take_code: String = game.backup_code()
+	var take_parts: PackedStringArray = take_code.substr(game.BACKUP_PREFIX.length()).split(":", false, 1)
+	var take_raw := Marshalls.base64_to_raw(take_parts[1]).decompress(int(take_parts[0]), FileAccess.COMPRESSION_GZIP)
+	var take_d: Dictionary = JSON.parse_string(take_raw.get_string_from_utf8())
+	_check(not (take_d["channel"] as Dictionary).has("take") and not game.pending_take().is_empty(), "vid: a backup code never carries a take under way (the live game keeps it)")
+	for k in 3:
+		game.restore_code(take_code)
+		game.set_pending_take("vlogs", 2, 92)   # the live Camera puts it back
+	_check(game.recordings.size() == rn1 and int(game.channel["mg_n"]) == mg1, "vid: backup and restore mid-take, 3 times: no copies of the take (%d recordings, was %d)" % [game.recordings.size(), rn1])
+	# A code from an older Sol made mid-take: its take is dropped on restore.
+	var old_d: Dictionary = take_d.duplicate(true)
+	old_d["channel"]["take"] = {"topic": "vlogs", "len": 2, "score": 92}
+	var old_raw := JSON.stringify(old_d).to_utf8_buffer()
+	game.restore_code(game.BACKUP_PREFIX + str(old_raw.size()) + ":" + Marshalls.raw_to_base64(old_raw.compress(FileAccess.COMPRESSION_GZIP)))
+	_check(game.recordings.size() == rn1 and int(game.channel["mg_n"]) == mg1, "vid: an old code with a take in it restores no recording")
+	game.clear_pending_take()
+	game.restore_guard = guard_keep
 	# Editing: paid time only, faster with the processor, more at once with memory.
 	game.record_video("gaming", 3, 80)
 	var rid: int = int(game.recordings[-1]["id"])
@@ -5085,6 +5111,41 @@ func _pc17(game, main) -> void:
 	game.miners["speed"] = 0
 	game.recalc()
 	_check(absf(game.part_price("cpu") - maxf(float(Data.MINER_UPS["speed"]["min"]), float(Data.MINER_UPS["speed"]["hours"]) * maxf(game._mine_raw_value(), Data.PART_CAP_SHARE * game._mine_cap_value()))) < 0.01, "pc: the processor's price follows the mining cap, not one card (%s)" % game.money_short(game.part_price("cpu")))
+	# M2 (1.7 round 2): the coin you mine moves neither the processor's and
+	# power supply's prices nor "Adds nothing at the cap" (a switch to a
+	# coin slowed by news was half price, and lifted the cap for a moment).
+	var keep_target: String = game.mine_target
+	var keep_eff: Dictionary = game.mine_eff.duplicate()
+	game.miners["n"] = 15
+	game.miners["hash"] = 1.0e12   # far over the cap: priced from mining itself
+	game.mine_eff = {}
+	game.set_mine_target("ETH")
+	game.recalc()
+	var p_cpu: float = game.part_price("cpu")
+	var p_psu: float = game.part_price("psu")
+	game.mine_eff = {"SOL": 0.5}
+	game.set_mine_target("SOL")
+	game.recalc()
+	_check(p_cpu > float(Data.MINER_UPS["speed"]["min"]) * 2.0 and absf(game.part_price("cpu") - p_cpu) < 1e-6 * p_cpu and absf(game.part_price("psu") - p_psu) < 1e-6 * p_psu,
+		"pc: a coin slowed by news costs the processor and power supply the same (%s and %s)" % [game.money_short(p_cpu), game.money_short(p_psu)])
+	game.mine_eff = {}
+	game.set_mine_target("BTC")
+	game.market["halve"]["t"] = 0.0   # just after a halving: Bitcoin mines at x0.7
+	game.recalc()
+	_check(absf(game.part_price("cpu") - p_cpu) < 1e-6 * p_cpu and absf(game.btc_mine_mult() - Data.HALVING_LOW) < 1e-9, "pc: Bitcoin just after a halving costs the processor the same")
+	# Just over the cap at normal speed, under it on the slow coin.
+	game.set_mine_target("ETH")
+	game.recalc()
+	game.miners["hash"] = 1.0e12 * 1.4 * game._mine_cap_value() / maxf(1.0, game._mine_boosted())
+	game.recalc()
+	var capped_eth: bool = game.mining_capped()
+	game.mine_eff = {"SOL": 0.5}
+	game.set_mine_target("SOL")
+	game.recalc()
+	_check(capped_eth and not game.mining_capped() and game.part_block_reason("psu") == "Adds nothing at the cap" and (game.app_installed("editor") or game.part_block_reason("cpu") == "Adds nothing at the cap") and not game.buy_part("psu"),
+		"pc: switching to a slow coin doesn't open parts that add nothing at the cap (%s)" % game.part_block_reason("psu"))
+	game.mine_eff = keep_eff
+	game.set_mine_target(keep_target)
 	game.miners = keep_cap
 	game.recalc()
 	# Heat: cards past the cooling's room are refused ("Too hot").

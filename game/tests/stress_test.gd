@@ -11,12 +11,43 @@ func _initialize() -> void:
 		quit(1))
 	_run.call_deferred()
 func _sane() -> bool:
+	## Shares stay within x1000 of their base. Coins (1.7 H1: fair in money,
+	## so their typical path drifts down for good, with no floor in reach)
+	## stay finite, above zero and under x1000.
 	for k in Data.STOCKS + Data.COINS:
 		var p: float = root.get_node("Game").price(k[0])
-		if is_nan(p) or is_inf(p) or p <= 0.0 or p > float(k[2]) * 1000.0 or p < float(k[2]) / 1000.0:
+		var coin: bool = not Data.coin(k[0]).is_empty()
+		if is_nan(p) or is_inf(p) or p <= 0.0 or p > float(k[2]) * 1000.0 or (not coin and p < float(k[2]) / 1000.0):
 			print("   bad price ", k[0], " ", p)
 			return false
 	return true
+
+
+func _tiny_coins(g) -> void:
+	## 1.7 H1: a coin a billionth of its base, and one pushed to the far floor,
+	## still trades, locks, mines, sets alerts and saves with finite numbers.
+	var keep_p: Dictionary = g.prices.duplicate()
+	var keep_f: Dictionary = g.fair_log.duplicate()
+	g.prices["DOGE"] = 0.15e-9
+	g.fair_log["DOGE"] = log(0.15e-9)
+	g.fair_log["PEPE"] = log(8.0e-6) - 1000.0   # far past the floor: the next step puts it back on it
+	g.cash = 1.0e12
+	var ok: bool = g.buy_asset("coin", "DOGE", 1.0e9) and is_finite(g.holding(g.coins, "DOGE")) and g.holding(g.coins, "DOGE") > 0.0
+	ok = ok and g.stake("DOGE", 0.5) and is_finite(g.stake_earn_per_hour("DOGE"))
+	var got: float = g.sell_asset("coin", "DOGE", 1.0)
+	ok = ok and is_finite(got) and got > 0.0 and is_finite(g.alert_price("DOGE", -10.0)) and g.alert_price("DOGE", -10.0) > 0.0
+	g.set_mine_target("DOGE")
+	ok = ok and is_finite(g.mine_per_hour("DOGE"))
+	for i in 96:
+		g._tick_t = -1.0
+		g.counters["market_ticks"] = float(g.counters.get("market_ticks", 0)) + 15
+		g._market_tick(15)
+	ok = ok and g.price("PEPE") > 0.0 and is_finite(g.price("PEPE")) and float(g.fair_log["PEPE"]) >= log(8.0e-6) - Data.COIN_FLOOR_LOG - 1.0
+	var d: Dictionary = JSON.parse_string(g.save_json())
+	ok = ok and d != null and float(d["prices"]["DOGE"]) > 0.0
+	_ok(ok, "1.7: a coin at a billionth of its base trades, locks, mines and saves; one far below stays finite on the floor")
+	g.prices = keep_p
+	g.fair_log = keep_f
 func _run() -> void:
 	var g = root.get_node("Game")
 	seed(42)
@@ -101,6 +132,7 @@ func _run() -> void:
 		fits = fits and float(rms[sym]) > g.coin_day_swing(sym) * 0.4 and float(rms[sym]) < g.coin_day_swing(sym) * 2.5
 	_ok(fits and float(rms["BTC"]) < float(rms["PEPE"]), "1.4: coins move about as much a day as they say (BTC %.0f%% vs %.0f%%, SOL %.0f%% vs %.0f%%, PEPE %.0f%% vs %.0f%%)" % [rms["BTC"], g.coin_day_swing("BTC"), rms["SOL"], g.coin_day_swing("SOL"), rms["PEPE"], g.coin_day_swing("PEPE")])
 	_ok(g.money_short(1e18) != "" and g.money_short(1e30) != "", "huge numbers format (%s)" % g.money_short(1e30))
+	_tiny_coins(g)
 	_endless(g)
 	_videos_huge(g)
 	_videos_batch(g)

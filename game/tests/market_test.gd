@@ -8,6 +8,10 @@ extends SceneTree
 ## for DAYS x 20 days (15-minute steps) and must not beat holding; the
 ## halving and the moods can't be moved with the clock or a backup; the
 ## numbers the Coin Wallet shows are the numbers used; v29 saves migrate.
+## 1.7 H1: a coin is a fair bet in money (its expected price stays flat), so
+## event returns are compared in money against the coin's own normal, a
+## spread of coins rebalanced every day must not beat cash, and a coin held
+## alone must not drift to nothing within weeks.
 ## Usage: $G --headless --path . -s res://tests/market_test.gd [-- days]
 
 const HORIZONS := [360, 1440, 4320]   # 6 h, 24 h, 72 h in minutes
@@ -16,8 +20,14 @@ const LEAD_H := [15, 60]              # minutes after a big Bitcoin move
 const LEAD_LIMIT := 0.003             # alt coins may not follow it later by more than 0.3%
 const BOT_LIMIT := 0.05               # a mood bot's edge a day held, at most 5% (log)...
 const BOT_SE := 4.0                   # ...or 4 standard errors when the luck is that wide
+const DIP_DROP := 0.4                 # a dip: this far under the coin's own high...
+const DIP_LOOK_H := 168               # ...of the last week (hours)
+const SPREAD_LIMIT := 0.003           # H1: a spread of coins rebalanced daily beats cash by at most 0.3% a day (log)
+const HOLD_60_MIN := 0.04             # H1: a coin held alone keeps at least this much over 60 days on its typical path...
+const HOLD_60_BTC := 0.5              # ...and Bitcoin at least half
 
 var fails := 0
+var coin_drift := {}   # H1: coin -> its typical log move a minute, from the mood bot's long run (other seeds)
 
 
 func _ok(c: bool, what: String) -> void:
@@ -37,8 +47,8 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		days = int(args[0])
+	_mood_bot(g, days * 20)   # first: it measures each coin's typical drift for _events
 	_events(g, days)
-	_mood_bot(g, days * 20)
 	_clock(g)
 	_numbers(g)
 	_old_save(g)
@@ -73,7 +83,7 @@ func _events(g, days: int) -> void:
 	for s in Data.STOCKS:
 		syms.append(s[0])
 	var sums := {}   # kind -> [n, sum per horizon...]
-	for kind in ["plain", "crash", "pump", "dip", "alert_over", "alert_under"]:
+	for kind in ["plain", "crash", "pump", "alert_over", "alert_under"]:
 		sums[kind] = [0, 0.0, 0.0, 0.0]
 	var lead := [0, 0.0, 0.0]   # cases, signed alt return after LEAD_H[0], [1]
 	for sd in [11, 22, 33]:
@@ -112,34 +122,30 @@ func _events(g, days: int) -> void:
 						events.append([t, sy, "pump" if float(it["pct"]) > 0.0 else "crash"])
 				news_n = n2
 		g._quiet = false
-		# Plain returns (every hour), coins and shares apart (1.7: a coin's
-		# event is measured against coins' normal, a share's against shares'),
-		# and dips (price under half its base).
+		# Plain returns (every hour), shares together (1.7: a share's event is
+		# measured against shares' normal). 1.7 H1: a coin's event is measured
+		# against that coin's own typical drift, from the mood bot's long run
+		# on other seeds: a fair coin's typical path drifts down by half its
+		# variance, riskier coins faster. Dips are tested in that long run.
 		var norm := {}
-		for cls in ["coin", "share"]:
-			var acc := [0, 0.0, 0.0, 0.0]
-			for s in syms:
-				if (cls == "coin") == g._coin(s).is_empty():
-					continue
-				var h: PackedFloat32Array = hist[s]
-				for t in range(0, minutes - HORIZONS[2], 60):
-					_add(acc, h, t)
-			norm[cls] = [0.0, float(acc[1]) / float(acc[0]), float(acc[2]) / float(acc[0]), float(acc[3]) / float(acc[0])]
-			sums["plain"][0] = int(sums["plain"][0]) + int(acc[0])
+		var acc := [0, 0.0, 0.0, 0.0]
 		for s in syms:
-			var base := 0.0
-			for c in Data.COINS:
-				if c[0] == s:
-					base = log(float(c[2]))
+			if not g._coin(s).is_empty():
+				norm[s] = [0.0]
+				for hz in HORIZONS:
+					norm[s].append(float(coin_drift.get(s, 0.0)) * float(hz))
+				continue
 			var h: PackedFloat32Array = hist[s]
-			var last_dip := -100000
 			for t in range(0, minutes - HORIZONS[2], 60):
-				if base != 0.0 and h[t] < base - log(2.0) and t - last_dip > 1440:
-					_add(sums["dip"], h, t, norm["coin"])
-					last_dip = t
+				_add(acc, h, t)
+		var share_norm := [0.0, float(acc[1]) / float(acc[0]), float(acc[2]) / float(acc[0]), float(acc[3]) / float(acc[0])]
+		for s in syms:
+			if g._coin(s).is_empty():
+				norm[s] = share_norm
+		sums["plain"][0] = int(sums["plain"][0]) + int(acc[0])
 		for e in events:
 			if int(e[0]) + HORIZONS[2] < minutes:
-				_add(sums[e[2]], hist[e[1]], int(e[0]), norm["share" if g._coin(e[1]).is_empty() else "coin"])
+				_add(sums[e[2]], hist[e[1]], int(e[0]), norm[e[1]])
 		# Bitcoin leads in the same minute only: after Bitcoin moved 1% or
 		# more in 15 minutes, the other coins (signed by its move) gain nothing more.
 		var hb: PackedFloat32Array = hist["BTC"]
@@ -166,7 +172,7 @@ func _events(g, days: int) -> void:
 			_ok(absf(gap) < LIMITS[i], "price alerts: following them (buy over, sell under) gains %+.1f%% in %d h (%d and %d cases, limit %.0f%%)" % [gap * 100.0, HORIZONS[i] / 60, int(ko[0]), int(ku[0]), LIMITS[i] * 100.0])
 	else:
 		_ok(false, "price alerts fired too rarely to test (%d over, %d under)" % [int(ko[0]), int(ku[0])])
-	for kind in ["crash", "pump", "dip"]:
+	for kind in ["crash", "pump"]:
 		var k: Array = sums[kind]
 		if int(k[0]) < 10:
 			print("SKIP  %s: only %d cases" % [kind, int(k[0])])
@@ -182,7 +188,8 @@ func _events(g, days: int) -> void:
 
 
 func _add(acc: Array, h: PackedFloat32Array, t: int, norm: Array = [0.0, 0.0, 0.0, 0.0]) -> void:
-	## One case: the return after each horizon, less the normal for its kind.
+	## One case: the return after each horizon (log), less the normal for its
+	## coin or share.
 	acc[0] = int(acc[0]) + 1
 	for i in 3:
 		acc[i + 1] = float(acc[i + 1]) + (h[t + HORIZONS[i]] - h[t]) - float(norm[i + 1])
@@ -207,16 +214,40 @@ func _mood_bot(g, days: int) -> void:
 	var all := [0, 0.0, 0.0]
 	var bots := {"bull": [0.0, 0], "crash": [0.0, 0], "calm": [0.0, 0]}   # mood -> [log growth while in, steps in]
 	var switches := 0
+	var spread := [0, 0.0, 0.0]   # H1: days, sum and sum of squares of a daily-rebalanced spread's log growth
+	var alone := {}   # H1: coin -> sum of daily log moves (its typical path)
+	var dips := {}    # coin -> [cases, sum of log returns after each horizon]: DIP_DROP under its high of the last DIP_LOOK_H hours, a day apart
+	for c in Data.COINS:
+		alone[c[0]] = 0.0
+		dips[c[0]] = [0, 0.0, 0.0, 0.0]
 	for sd in [101, 202, 303]:
 		_fresh(g, sd)
 		var start := 1.0e9
 		var mood: String = g.coin_mood()
 		var prev: Dictionary = {}
+		var day0: Dictionary = {}
+		var hh := {}   # coin -> log price every hour
 		for c in Data.COINS:
 			prev[c[0]] = g.price(c[0])
+			day0[c[0]] = g.price(c[0])
+			hh[c[0]] = PackedFloat32Array()
 		for i in steps:
 			var r := 0.0
 			_tick(g, 15)
+			if i % 4 == 3:
+				for c in Data.COINS:
+					hh[c[0]].append(log(g.price(c[0])))
+			if i % 96 == 95:
+				# A day: equal money in every coin at its start, then sold.
+				var dr := 0.0
+				for c in Data.COINS:
+					dr += g.price(c[0]) / float(day0[c[0]])
+					alone[c[0]] = float(alone[c[0]]) + log(g.price(c[0]) / float(day0[c[0]]))
+					day0[c[0]] = g.price(c[0])
+				dr = log(dr / float(Data.COINS.size()))
+				spread[0] = int(spread[0]) + 1
+				spread[1] = float(spread[1]) + dr
+				spread[2] = float(spread[2]) + dr * dr
 			for c in Data.COINS:
 				r += g.price(c[0]) / float(prev[c[0]])
 				prev[c[0]] = g.price(c[0])
@@ -233,6 +264,18 @@ func _mood_bot(g, days: int) -> void:
 			if now_mood != mood:
 				switches += 1
 			mood = now_mood
+		for c in Data.COINS:
+			var h: PackedFloat32Array = hh[c[0]]
+			var last := -100000
+			for t in range(DIP_LOOK_H, h.size() - HORIZONS[2] / 60):
+				var hi := h[t]
+				for b in range(t - DIP_LOOK_H, t):
+					hi = maxf(hi, h[b])
+				if h[t] < hi + log(1.0 - DIP_DROP) and t - last >= 24:
+					last = t
+					dips[c[0]][0] = int(dips[c[0]][0]) + 1
+					for k in 3:
+						dips[c[0]][k + 1] = float(dips[c[0]][k + 1]) + h[t + HORIZONS[k] / 60] - h[t]
 		# The real trades: replay the follower with Buy and Sell on a fresh run
 		# of the same seed, so what it pays (the spread) is in.
 		_fresh(g, sd)
@@ -263,6 +306,36 @@ func _mood_bot(g, days: int) -> void:
 			g.coins = {}
 		g._quiet = false
 	_ok(switches >= 30, "moods change often enough to test (%d changes in %d days)" % [switches, days * 3])
+	# H1: the spread harvested the swings at about +3.6% a day before 1.7.
+	var sn := float(spread[0])
+	var smean: float = float(spread[1]) / sn
+	var sse: float = sqrt(maxf(0.0, float(spread[2]) / sn - smean * smean) / sn)
+	_ok(smean < SPREAD_LIMIT, "equal money in every coin, rebalanced every day: %+.2f%% a day against cash (log, se %.2f%%, %.0f days on 3 seeds, limit %+.1f%%)" % [smean * 100.0, sse * 100.0, sn, SPREAD_LIMIT * 100.0])
+	var worst := ""
+	var worst_x := INF
+	for c in Data.COINS:
+		var x60: float = exp(float(alone[c[0]]) / sn * 60.0)
+		if x60 < worst_x:
+			worst_x = x60
+			worst = c[0]
+	var btc60: float = exp(float(alone["BTC"]) / sn * 60.0)
+	for c in Data.COINS:
+		coin_drift[c[0]] = float(alone[c[0]]) / sn / 1440.0
+	# After a dip (40% under its week's high) a coin bounces no more than usual:
+	# each case against that coin's own typical drift.
+	var dn := 0
+	var de := [0.0, 0.0, 0.0]
+	for c in Data.COINS:
+		var k: Array = dips[c[0]]
+		dn += int(k[0])
+		for j in 3:
+			de[j] += float(k[j + 1]) - float(k[0]) * float(coin_drift[c[0]]) * float(HORIZONS[j])
+	if dn < 30:
+		_ok(false, "dips came too rarely to test (%d)" % dn)
+	else:
+		for j in 3:
+			_ok(absf(de[j] / dn) < LIMITS[j], "after a dip, %d h return differs from normal by %+.1f%% (%d cases, limit %.0f%%)" % [HORIZONS[j] / 60, de[j] / dn * 100.0, dn, LIMITS[j] * 100.0])
+	_ok(worst_x >= HOLD_60_MIN and btc60 >= HOLD_60_BTC, "a coin held alone for 60 days keeps x%.2f on its typical path at worst (%s, at least x%.2f), Bitcoin x%.2f (at least x%.1f)" % [worst_x, worst, HOLD_60_MIN, btc60, HOLD_60_BTC])
 	var mean_all: float = float(all[1]) / float(all[0])
 	for m in Data.MOOD_ORDER:
 		if not per.has(m) or int(per[m][0]) < 200:
@@ -384,14 +457,19 @@ func _numbers(g) -> void:
 	_ok(g.alert_block_reason() != "", "alerts need Coin Wallet")
 	# News size tags.
 	_ok(g.news_size({"pct": 5.0}) == "Small" and g.news_size({"pct": -12.0}) == "Big" and g.news_size({"pct": 40.0}) == "Huge" and g.news_size({"mood": "bull", "pct": 0.0}) == "Huge", "news size tags: small, big, huge")
-	# A mood's tilt and the move that ends it cancel (for every mood, any step).
+	# A mood's tilt and the move that ends it cancel in money (H1: for every
+	# mood, coin and step size), and so does a news move or a meme jump.
 	var fair := true
 	for id in Data.MOOD_ORDER:
-		for m in [1.0, 15.0]:
+		for m in [1.0, 15.0, 60.0]:
 			var p_end: float = g.mood_end_chance(id, m)
 			var lift: float = float(Data.MOODS[id]["lift"])
-			fair = fair and absf(lift * p_end + p_end * -lift) < 1e-12
-	_ok(fair, "every mood's tilt and its end move cancel on average")
+			for c in Data.COINS:
+				var ev: float = exp(g.mood_tilt(lift, p_end, c[0])) * (1.0 - p_end + p_end * exp(-lift * g.mood_scale(c[0])))
+				fair = fair and absf(ev - 1.0) < 1e-9
+	for f in [1.05, 1.3, 1.875, exp(0.35)]:
+		fair = fair and absf(0.5 * (f + 1.0 / f) * g.fair_move(f) - 1.0) < 1e-12
+	_ok(fair, "every mood's tilt and its end move, news and meme jumps cancel on average in money")
 	# The month chart: 30 days of 6-hourly points, ending on today's history.
 	var hm: Array = g.series("BTC", "1M")
 	_ok(hm.size() == g.HIST_M and absf(g.change_pct("BTC", 43200) - (g.price("BTC") / float(hm[maxi(0, hm.size() - 121)]) - 1.0) * 100.0) < 1e-6, "the month chart has 30 days and its move is the move shown")

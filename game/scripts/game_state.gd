@@ -154,6 +154,7 @@ var _hist_timer := 0.0
 var _market_timer := 0.0
 var _tick_t := -1.0      # time stamp used for news made while fast-forwarding
 var _quiet := false       # no news signals while catching up
+var _coin_neutral := false   # M2: mining read as if the coin paid normal speed (no news, no halving): parts' prices and "adds nothing"
 var _check_timer := 0.0
 var _paused_at := 0.0
 var _change_pending := false
@@ -2827,9 +2828,12 @@ func buy_miner_up(kind: String) -> bool:
 func _mine_raw_value() -> float:
 	## Mining value per hour in £ before the cap. Each miner earns the same in £
 	## whichever coin it digs, so switching coins never changes what you earn.
+	## M2: with _coin_neutral the coin's speed (mining news, the halving) is
+	## left out, so what parts cost and whether they add anything can't be
+	## moved by a free coin switch.
 	if not mining_on():
 		return 0.0
-	return float(miners.get("hash", 0.0)) * Data.MINE_YIELD * coin_mine_mult(mine_target) * (1.0 + Data.UP_MINE if has_up("mine") else 1.0) \
+	return float(miners.get("hash", 0.0)) * Data.MINE_YIELD * (1.0 if _coin_neutral else coin_mine_mult(mine_target)) * (1.0 + Data.UP_MINE if has_up("mine") else 1.0) \
 		* (1.0 + float(Data.MINER_UPS["speed"]["step"]) * miner_up_level("speed"))
 
 
@@ -2847,8 +2851,13 @@ func _mine_cap_value() -> float:
 
 
 func _part_mine_base() -> float:
-	## What the processor and power supply are priced from (E6).
-	return maxf(_mine_raw_value(), Data.PART_CAP_SHARE * _mine_cap_value())
+	## What the processor and power supply are priced from (E6): mining at
+	## the coin's normal speed (M2: a switch to a coin slowed by news, or to
+	## Bitcoin just after a halving, made them up to half price).
+	_coin_neutral = true
+	var raw := _mine_raw_value()
+	_coin_neutral = false
+	return maxf(raw, Data.PART_CAP_SHARE * _mine_cap_value())
 
 
 func mine_cap() -> float:
@@ -3247,7 +3256,7 @@ func part_block_reason(id: String) -> String:
 				return "Buy a graphics card first"
 			# D7: never sold while it adds nothing (mining at its cap; the
 			# processor also speeds up edits once the Video Editor is in).
-			if mining_capped() and part_gain(id) < 0.01 and (id == "psu" or not app_installed("editor")):
+			if (id == "psu" or not app_installed("editor")) and (_adds_nothing(id, false) or _adds_nothing(id, true)):
 				return "Adds nothing at the cap"
 		"cool":
 			var why := _mine_app_reason()
@@ -3256,6 +3265,16 @@ func part_block_reason(id: String) -> String:
 			if rigs_total() < miner_up_need("cool"):
 				return "Opens at %d graphics cards" % miner_up_need("cool")
 	return ""
+
+
+func _adds_nothing(id: String, neutral: bool) -> bool:
+	## Mining at its cap and the next level adding nothing; neutral: as if
+	## the coin mined at normal speed (M2: switching to a slow coin lifted
+	## the cap for a moment, and the level then added nothing after).
+	_coin_neutral = neutral
+	var out := mining_capped() and part_gain(id) < 0.01
+	_coin_neutral = false
+	return out
 
 
 func part_gain(id: String) -> float:
@@ -3847,6 +3866,10 @@ signal leaving   # the app is pausing or closing: emitted just before that save
 func set_pending_take(topic: String, length: int, score: int) -> void:
 	if topic not in Data.VID_TOPICS or length < 1 or length > 3:
 		return
+	# Saved within a second (the Camera calls this only when the take's
+	# score changes), so a hard kill with no pause first keeps the take as
+	# it was, never an older, better score.
+	_save_soon = true
 	channel["take"] = {"topic": topic, "len": length, "score": clampi(score, 0, 100)}
 
 
@@ -4956,12 +4979,15 @@ func _market_tick(minutes := 1) -> void:
 	# 1.7 step 3: the crypto mood first (its own random numbers): it may end
 	# now, with its sharp move the other way, and it sets this step's swing
 	# and tilt. Then meme coins' own jumps.
-	var tilt := 0.0
 	var mvol := 1.0
+	var m_lift := 0.0   # this step's mood lift and its chance of ending (H1: each coin's tilt is set from them)
+	var m_end := 0.0
 	if not market_plain:
 		var mr := RandomNumberGenerator.new()
 		mr.seed = hash([house_seed, int(ticks), "mkt"])
-		tilt = _mood_step(m, mr)
+		m_lift = float(Data.MOODS[coin_mood()]["lift"])
+		m_end = mood_end_chance(coin_mood(), m)
+		_mood_step(m, mr)
 		mvol = float(Data.MOODS[coin_mood()]["vol"])
 		_meme_jumps(m, mr)
 	# Two passes: the shared random numbers are drawn in the same order as
@@ -4986,12 +5012,26 @@ func _market_tick(minutes := 1) -> void:
 			var b := coin_beta(sym)
 			z = b * zb + sqrt(maxf(0.0, 1.0 - b * b)) * z
 			sd *= Data.MOOD_NOISE * mvol * (Data.MEME_CALM if sym in Data.MEME_COINS else 1.0)
-			f_log += tilt * mood_scale(sym)
+			# H1 (1.7): every move is fair in money, not only in log terms.
+			# A walk with no drift in log grows in money (by half its
+			# variance), and a spread of coins rebalanced every day harvested
+			# that at about 3.6% a day. So the walk gives back half its
+			# variance, and the mood's tilt is set so that the tilt and the
+			# end move cancel in money (the tilt is a little smaller in a Bull
+			# run, a little bigger in a Crash). A coin's price is then a fair
+			# bet from any moment: its expected value stays flat, its typical
+			# path drifts slowly down (as real coins do), and holding or
+			# rebalancing coins has no edge beyond luck (market_test).
+			f_log += mood_tilt(m_lift, m_end, sym) - 0.5 * sd * sd
 		f_log += sd * z
 		# No pull back home (1.1): any pull made dips bounce, which the market
 		# test caught. Coins wander freely within wide limits (x20 either way).
+		# 1.7 H1: no real floor under a coin now: a fair coin drifts down
+		# slowly, and a floor would turn into a one-way bet (it can rise, not
+		# fall). The only one is far below any save (Data.COIN_FLOOR_LOG), so
+		# the numbers stay finite.
 		var anchor := log(float(c[2])) + float(coin_shift.get(sym, 0.0))
-		fair_log[sym] = clampf(f_log, anchor - 3.0, anchor + 3.0)
+		fair_log[sym] = clampf(f_log, anchor - 3.0, anchor + 3.0) if market_plain else clampf(f_log, anchor - Data.COIN_FLOOR_LOG, anchor + 3.0)
 		coin_shift[sym] = float(coin_shift.get(sym, 0.0)) * pow(0.99995, m)
 		var fair := exp(float(fair_log[sym]))
 		var p := price(sym)
@@ -5147,8 +5187,8 @@ func _news_event() -> void:
 	else:
 		var c: Array = Data.COINS[randi() % Data.COINS.size()]
 		var up := randf() < 0.5
-		f = 1.0 + randf_range(0.15, 0.5) * float(c[3]) / Data.COIN_RISK_MID
-		f = f if up else 1.0 / f
+		f = 1.0 + randf_range(0.15, 0.5) * (1.0 if market_plain else Data.COIN_NEWS_X) * float(c[3]) / Data.COIN_RISK_MID
+		f = (f if up else 1.0 / f) * (1.0 if market_plain else fair_move(f))   # H1: fair in money
 		sym = c[0]
 		fair_log[sym] = float(fair_log.get(sym, log(float(c[2])))) + log(f)
 		coin_shift[sym] = float(coin_shift.get(sym, 0.0)) + log(f)  # news sticks, not a quick bounce
@@ -5334,16 +5374,34 @@ static func mood_scale(sym: String) -> float:
 	return float(c[3]) / Data.COIN_RISK_MID * coin_beta(sym) if not c.is_empty() else 0.0
 
 
+static func mood_tilt(lift: float, p_end: float, sym: String) -> float:
+	## H1: a coin's log tilt this step in a mood with this lift and chance of
+	## ending: set so the tilt and the sharp move back at the end cancel in
+	## money (expected price flat), not only in log terms. 0 with no lift.
+	if lift == 0.0 or p_end <= 0.0:
+		return 0.0
+	return -log(1.0 - p_end + p_end * exp(-lift * mood_scale(sym)))
+
+
+static func fair_move(f: float) -> float:
+	## H1: the factor for a jump of f up or 1/f down at even odds (news, meme
+	## jumps) made fair in money: both sides scaled by 1 / cosh(log f), so the
+	## expected price after it is the price before (a 30% news move reads
+	## about +26% or -25%).
+	return 1.0 / cosh(log(maxf(f, 1e-9)))
+
+
 static func mood_end_chance(id: String, m: float) -> float:
 	## The chance a mood ends within m minutes: the same every minute.
 	return 1.0 - exp(-m / (float(Data.MOODS[id]["hours"]) * 60.0))
 
 
 func _mood_step(m: float, rng: RandomNumberGenerator) -> float:
-	## One market step of the mood. Returns this step's tilt (log, for a
-	## middling coin). The tilt is the mood's lift times its chance of ending
-	## now, and if it ends the coins give the lift back at once: so on
-	## average the tilt and the end cancel, whatever the mood shows.
+	## One market step of the mood: it may end now, and if it does the coins
+	## give the lift back at once. Returns the old tilt for a middling coin
+	## (lift x the chance of ending); the market now tilts each coin by
+	## mood_tilt() (H1), so on average the tilt and the end cancel in money,
+	## whatever the mood shows.
 	var id := coin_mood()
 	var p_end := mood_end_chance(id, m)
 	var lift := float(Data.MOODS[id]["lift"])
@@ -5385,7 +5443,8 @@ func _meme_jumps(m: float, rng: RandomNumberGenerator) -> void:
 	for sym in Data.MEME_COINS:
 		if rng.randf() >= p or Data.coin(sym).is_empty():
 			continue
-		var j := rng.randf_range(Data.MEME_JUMP[0], Data.MEME_JUMP[1]) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var a := rng.randf_range(Data.MEME_JUMP[0], Data.MEME_JUMP[1])
+		var j := a * (1.0 if rng.randf() < 0.5 else -1.0) + log(fair_move(exp(a)))   # H1: fair in money
 		fair_log[sym] = float(fair_log.get(sym, log(float(Data.coin(sym)[2])))) + j
 		prices[sym] = price(sym) * exp(j)
 
@@ -8883,9 +8942,21 @@ func backup_code() -> String:
 	for ck in CLOCK_KEYS:
 		dcn.erase(ck)
 	d["counters"] = dcn
+	# M1: a take under way stays on this device too: the live Camera records
+	# it once, so a code carries none (restored mid-take, it was a copy).
+	d["channel"] = _no_take(d.get("channel"))
 	var raw := JSON.stringify(d).to_utf8_buffer()
 	var packed := raw.compress(FileAccess.COMPRESSION_GZIP)
 	return BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(packed)
+
+
+static func _no_take(ch):
+	## A copy of a saved channel record without its take under way.
+	if typeof(ch) != TYPE_DICTIONARY:
+		return ch
+	var out: Dictionary = (ch as Dictionary).duplicate()
+	out.erase("take")
+	return out
 
 
 const CODE_HISTORY_MAX := 300
@@ -8980,6 +9051,9 @@ func restore_code(text: String) -> bool:
 		else:
 			dui.erase(rk)
 	d["ui"] = dui
+	# M1: never a take from a code (an older Sol's code may carry one): the
+	# live Camera, if a take runs, records it once itself.
+	d["channel"] = _no_take(d.get("channel"))
 	# Fresh jackpot luck: a restored backup can't replay a known run of rolls.
 	if typeof(d.get("casino")) == TYPE_DICTIONARY:
 		d["casino"]["jp_salt"] = _new_salt()
