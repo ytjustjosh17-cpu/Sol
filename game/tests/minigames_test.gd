@@ -15,7 +15,8 @@ var fails := 0
 var MG: GDScript
 var shots := ""
 var only: Array = []
-var seed_base := 3            # --seed=N plays every round from another seed          # --only=steady,focus: just those games
+var seed_base := 3            # --seed=N plays every round from another seed
+var dist := 0                 # --dist=N: print each game's score spread over N rounds, no checks
 var host_rect := Rect2(8, 8, 390, 720)
 var K := {}                  # MiniGame's constants (read at run time: naming the
 							 # class here would compile it before the autoloads exist)
@@ -36,6 +37,8 @@ func _initialize() -> void:
 			shots = String(a).get_slice("=", 1)
 		if String(a).begins_with("--seed="):
 			seed_base = int(String(a).get_slice("=", 1))
+		if String(a).begins_with("--dist="):
+			dist = int(String(a).get_slice("=", 1))
 		if String(a).begins_with("--only="):
 			only = Array(String(a).get_slice("=", 1).split(","))
 	create_timer(600.0).timeout.connect(func():
@@ -54,6 +57,11 @@ func _run() -> void:
 		await _shots()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
+		return
+	if dist > 0:
+		await _dist(dist)
+		print("Failures: ", fails)
+		quit(0)
 		return
 	_picker()
 	for id in only:
@@ -204,7 +212,7 @@ func _game(id: String) -> void:
 	var name := String(MG.names[id])
 	var res := {}
 	for calm in [false, true]:
-		for kind in ["perfect", "idle", "mid", "hold", "spam", "park"]:
+		for kind in ["perfect", "idle", "hold", "spam", "park"]:
 			var r: Dictionary = await _play(id, calm, kind, seed_base)
 			res[kind + ("_calm" if calm else "")] = r
 	var line := ""
@@ -217,48 +225,85 @@ func _game(id: String) -> void:
 		_ok(int(res["perfect" + c]["score"]) >= PERFECT_MIN, "%s%s: a perfect run scores %d+ (%d)" % [name, w, PERFECT_MIN, res["perfect" + c]["score"]])
 		for lazy in ["idle", "hold", "spam", "park"]:
 			_ok(int(res[lazy + c]["score"]) <= IDLE_MAX, "%s%s: %s scores %d or less (%d)" % [name, w, lazy, IDLE_MAX, res[lazy + c]["score"]])
-		for k in ["perfect", "idle", "mid"]:
+		for k in ["perfect", "idle"]:
 			var r: Dictionary = res[k + c]
 			_ok(int(r["count"]) == 1 and int(r["fc"]) == 1 and int(r["sig"]) == int(r["score"]), "%s%s: `finished` fires once with the score (%s)" % [name, w, k])
 			_ok(float(r["t"]) <= K.MAX_S, "%s%s: %s ends within %d s (%.1f)" % [name, w, k, int(K.MAX_S), r["t"]])
-	var m0 := int(res["mid"]["score"])
-	var m1 := int(res["mid_calm"]["score"])
-	_ok(m0 >= 25 and m0 <= 85, "%s: a so-so player scores in the middle (%d)" % [name, m0])
+		var cap := ROUND_MAX_S * (1.3 if calm else 1.0)   # calm plays slower
+		_ok(float(res["perfect" + c]["t"]) <= cap, "%s%s: a round is short, %d s or less from Record to the card (%.1f)" % [name, w, int(cap), res["perfect" + c]["t"]])
 	var rr: Dictionary = await _play(id, false, "perfect", seed_base, true)
 	_ok(int(rr["score"]) >= PERFECT_MIN, "%s: still playable with Reduce motion (%d)" % [name, rr["score"]])
-	_ok(m1 >= m0 + 5, "%s: calm is easier for a so-so player (%d to %d)" % [name, m0, m1])
-	await _good(id)
+	await _fair(id)
 
 
-const GOOD_MIN := 70
-const GOOD_MAX := 95
+# ---- fair: simulated players with human limits --------------------------------
+# A human (PLAN_1.8 part 3): sees things about 250 ms late (give or take 50),
+# a hand that is a few pixels off and eases towards where it aims, taps a
+# few hundredths of a second either side of the moment they aim for, and
+# some prediction of where a moving thing is going. A careless player is
+# later, shakier, slower and now and then not looking. The two are the same
+# for all six games; only the games' own numbers are tuned to them.
+
+const PERSONA := {
+	"human": {"lag": 0.25, "lag_sd": 0.05, "aim_px": 4.0, "time_sd": 0.045, "bias": 0.0, "gain": 7.0, "hand": 1.6, "predict": 0.6, "lapse": 0.0, "tol_px": 5.0},
+	"careless": {"lag": 0.4, "lag_sd": 0.1, "aim_px": 10.0, "time_sd": 0.1, "bias": 0.03, "gain": 3.5, "hand": 0.9, "predict": 0.2, "lapse": 0.12, "tol_px": 16.0},
+}
+const HUMAN_LO := 78           # a human's average, every game, both sizes: near the robot's 85
+const HUMAN_HI := 92
+const CARELESS_GAP := 10       # a careless player at least this far under a human
+const CARELESS_MIN := 25       # and still not hopeless
+const ROUND_MAX_S := 26.0      # Record's 3-2-1, play and the card
+const FAIR_SEEDS := 6
 const SMALL_RECT := Rect2(4, 4, 320, 396)   # a 320x568 phone's Camera window under its title, over the bar
 
 
-func _good(id: String) -> void:
-	## B4 (1.7 play-test): a player who plays well, with human limits (about
-	## 0.2 s late, a slightly unsteady hand, taps a few hundredths off),
-	## scores 70 to 95 on average: the games are not too hard to do well in,
-	## and good play is not perfect. Several rounds, calm off, on the test's
-	## phone and on a small phone's window.
+func _avg(id: String, kind: String, calm: bool, rect: Rect2, n: int, from: int) -> Array:
+	## [average, scores] over n rounds from seed `from`.
+	var got: Array = []
+	var sum := 0
+	for i in n:
+		var r: Dictionary = await _play(id, calm, kind, from + i, false, rect)
+		sum += int(r["score"])
+		got.append(int(r["score"]))
+	return [roundi(float(sum) / float(n)), got]
+
+
+func _fair(id: String) -> void:
+	## A human scores well (78 to 92 on average, on the test's phone and a
+	## small phone's window); a careless player clearly less but not
+	## hopeless; calm helps both; a perfect run is 95+ (above).
 	var name := String(MG.names[id])
-	for rect in [host_rect, SMALL_RECT]:
-		var sum := 0
-		var got: Array = []
-		for sd in [seed_base, seed_base + 1, seed_base + 2, seed_base + 3]:
-			var r: Dictionary = await _play(id, false, "good", sd, false, rect)
-			sum += int(r["score"])
-			got.append(int(r["score"]))
-		var avg := roundi(sum / 4.0)
-		_ok(avg >= GOOD_MIN and avg <= GOOD_MAX, "%s: a good player scores %d to %d at %dx%d (%d: %s)" % [name, GOOD_MIN, GOOD_MAX, int(rect.size.x), int(rect.size.y), avg, str(got)])
+	var h: Array = await _avg(id, "human", false, host_rect, FAIR_SEEDS, seed_base)
+	_ok(int(h[0]) >= HUMAN_LO and int(h[0]) <= HUMAN_HI, "%s: a human scores %d to %d (%d: %s)" % [name, HUMAN_LO, HUMAN_HI, h[0], str(h[1])])
+	var hs: Array = await _avg(id, "human", false, SMALL_RECT, 3, seed_base + 20)
+	_ok(int(hs[0]) >= HUMAN_LO - 3 and int(hs[0]) <= HUMAN_HI, "%s: and on a small phone (%d: %s)" % [name, hs[0], str(hs[1])])
+	var c: Array = await _avg(id, "careless", false, host_rect, 4, seed_base)
+	_ok(int(c[0]) <= int(h[0]) - CARELESS_GAP and int(c[0]) >= CARELESS_MIN, "%s: a careless player scores less, not nothing (%d: %s)" % [name, c[0], str(c[1])])
+	var hc: Array = await _avg(id, "human", true, host_rect, 3, seed_base)
+	var cc: Array = await _avg(id, "careless", true, host_rect, 4, seed_base)
+	_ok(int(cc[0]) >= int(c[0]) + 5 and int(hc[0]) >= mini(97, int(h[0]) + 2), "%s: calm is easier (human %d to %d, careless %d to %d)" % [name, h[0], hc[0], c[0], cc[0]])
+
+
+func _dist(n: int) -> void:
+	## --dist=N: every game's scores over N rounds for each player, no checks
+	## (the tables in the 1.8 report).
+	for id in only:
+		for row in [["human", false, host_rect], ["human", false, SMALL_RECT], ["careless", false, host_rect], ["human", true, host_rect], ["careless", true, host_rect]]:
+			var a: Array = await _avg(String(id), String(row[0]), bool(row[1]), row[2], n, 100)
+			var sc: Array = a[1]
+			sc.sort()
+			var sd := 0.0
+			for v in sc:
+				sd += pow(float(v) - float(a[0]), 2.0)
+			print("DIST  %-16s %-8s %-5s %3dx%-3d avg %3d  sd %4.1f  min %3d  med %3d  max %3d" % [MG.names[id], row[0], "calm" if row[1] else "", int((row[2] as Rect2).size.x), int((row[2] as Rect2).size.y), a[0], sqrt(sd / sc.size()), sc[0], sc[sc.size() / 2], sc[-1]])
 
 
 # ---- the bots ---------------------------------------------------------------
 
 func _bot(id: String, kind: String, g: Control, f: Finger, st: Dictionary, rng: RandomNumberGenerator) -> void:
-	## kind: perfect, mid (a so-so player: late and a little off), idle,
-	## hold (a finger held still all round), spam (taps every other frame),
-	## park (a finger dragged once to the middle of things and left).
+	## kind: perfect, human, careless (PERSONA), idle, hold (a finger held
+	## still all round), spam (taps every other frame), park (a finger
+	## dragged once to the middle of things and left).
 	if kind == "idle":
 		return
 	var mid: Vector2 = g.stage_rect.get_center()
@@ -273,6 +318,10 @@ func _bot(id: String, kind: String, g: Control, f: Finger, st: Dictionary, rng: 
 		if int(st["n"]) % 2 == 0:
 			f.tap(mid)
 		return
+	if PERSONA.has(kind) and not st.has("p"):
+		var p: Dictionary = (PERSONA[kind] as Dictionary).duplicate()
+		p["L"] = maxf(0.12, rng.randfn(float(p["lag"]), float(p["lag_sd"])))   # this player's lag today
+		st["p"] = p
 	match id:
 		"steady":
 			_bot_steady(kind, g, f, st, rng)
@@ -288,15 +337,38 @@ func _bot(id: String, kind: String, g: Control, f: Finger, st: Dictionary, rng: 
 			_bot_beat(kind, g, f, st, rng)
 
 
-func _lagged(st: Dictionary, key: String, v: Variant, lag_s: float) -> Variant:
-	## What a player sees `lag_s` late.
+func _seen(st: Dictionary, key: String, v: Variant, lag_s: float) -> Variant:
+	## What a player sees `lag_s` late (the history kept for 1.5 s).
 	var h: Array = st.get(key, [])
 	h.append(v)
-	var n := int(round(lag_s / DT))
-	while h.size() > n + 1:
+	while h.size() > 90:
 		h.pop_front()
 	st[key] = h
-	return h[0]
+	return h[maxi(0, h.size() - 1 - int(round(lag_s / DT)))]
+
+
+func _wander(st: Dictionary, key: String, rng: RandomNumberGenerator, px: float) -> Vector2:
+	## A hand's aim error: a slow random walk, at most `px` pixels.
+	var a: Vector2 = st.get(key, Vector2.ZERO)
+	a = (a + Vector2(rng.randfn(0.0, 1.0), rng.randfn(0.0, 1.0)) * px * 0.15).limit_length(px)
+	st[key] = a
+	return a
+
+
+func _track2(g: Control, st: Dictionary, rng: RandomNumberGenerator, now: Vector2, cur: Vector2, u: float) -> Vector2:
+	## Where a human's hand moves the aim this frame (in the game's units,
+	## `u` pixels each): late by their lag, predicting a little of the
+	## motion, a few pixels off, easing there.
+	var p: Dictionary = st["p"]
+	var L: float = p["L"]
+	var s0: Vector2 = _seen(st, "s0", now, L)
+	var s1: Vector2 = _seen(st, "s1", now, L + 0.1)
+	var want := s0 + (s0 - s1) / 0.1 * L * float(p["predict"]) + _wander(st, "aim", rng, float(p["aim_px"])) / u
+	if rng.randf() < float(p["lapse"]) * DT:
+		st["away"] = g.pt + 0.5   # looks away for half a second
+	if g.pt < float(st.get("away", -1.0)):
+		return cur
+	return cur + (want - cur) * (1.0 - exp(-float(p["gain"]) * DT))
 
 
 func _bot_steady(kind: String, g: Control, f: Finger, st: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -312,15 +384,8 @@ func _bot_steady(kind: String, g: Control, f: Finger, st: Dictionary, rng: Rando
 	if not f.down:
 		f.press(g.stage_rect.get_center())
 	var want: Vector2 = g.seen()
-	if kind == "mid" or kind == "good":
-		# Late by 0.3 s, a hand that drifts a little, and an arm that eases
-		# there (a good player: 0.2 s late, a steadier hand).
-		var good := kind == "good"
-		var aim: Vector2 = st.get("aim", Vector2.ZERO)
-		aim = (aim + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.02).limit_length(0.05 if good else 0.08)
-		st["aim"] = aim
-		want = Vector2(_lagged(st, "seen", g.seen(), 0.2 if good else 0.3)) + aim
-		want = g.cam + (want - g.cam) * (0.2 if good else 0.12)
+	if PERSONA.has(kind):
+		want = _track2(g, st, rng, g.seen(), g.cam, u)
 	f.move_by(-(want - g.cam) * u)
 
 
@@ -338,32 +403,36 @@ func _bot_focus(kind: String, g: Control, f: Finger, st: Dictionary, rng: Random
 	if not f.down:
 		f.press(ring.get_center())
 	var want: float = g.ft
-	if kind == "mid" or kind == "good":
-		var good := kind == "good"
-		var lim := 0.025 if good else 0.05
-		var aim: float = clampf(float(st.get("aim", 0.0)) + rng.randf_range(-1, 1) * 0.01, -lim, lim)
-		st["aim"] = aim
-		want = float(_lagged(st, "ft", g.ft, 0.2 if good else 0.35)) + aim
-		want = g.f + (want - g.f) * (0.2 if good else 0.1)
+	if PERSONA.has(kind):
+		want = _track2(g, st, rng, Vector2(g.ft, 0.0), Vector2(g.f, 0.0), k).x
 	f.move_by(Vector2((g.f - want) * k, 0))
 
 
 func _bot_take(kind: String, g: Control, f: Finger, st: Dictionary, rng: RandomNumberGenerator) -> void:
-	if kind == "park" or g.pause_t >= 0.0 or g.take_t < g.GUARD:
+	if kind == "park" or g.pause_t >= 0.0:
 		return
 	var v: float = g.speed() * g.dir
 	if kind == "perfect":
-		if absf(g.x - g.z) <= absf(v) * DT * 0.6:
+		if g.take_t >= g.GUARD and absf(g.x - g.z) <= absf(v) * DT * 0.6:
 			f.tap(g.stage_rect.get_center())
 		return
-	# So-so: sees the line coming, taps when it thinks it is there, a
-	# little early or late (up to about 0.2 s either way; a good player 0.1).
+	# A human sees the take start (their lag late), then times the tap for
+	# the next time the line meets the zone that they can still react to.
+	var p: Dictionary = st["p"]
 	var key := "plan%d" % g.k
 	if not st.has(key):
-		var eta: float = (g.z - g.x) / v
-		if eta > 0.3:
-			var j := 0.1 if kind == "good" else 0.22
-			st[key] = g.pt + eta + rng.randf_range(-j, j)
+		if g.take_t < float(p["L"]):
+			return
+		var eta := INF
+		for e in g.pass_times(g.z):
+			if float(e) >= 0.3 and float(e) < eta:
+				eta = float(e)
+		if eta == INF:
+			return
+		var err := rng.randfn(float(p["bias"]), float(p["time_sd"]))
+		if rng.randf() < float(p["lapse"]):
+			err += 0.15 * (1.0 if rng.randf() < 0.5 else -1.0)
+		st[key] = g.pt + eta + err
 	elif float(st[key]) > 0.0 and g.pt >= float(st[key]):
 		st[key] = -1.0
 		f.tap(g.stage_rect.get_center())
@@ -383,25 +452,32 @@ func _bot_light(kind: String, g: Control, f: Finger, st: Dictionary, rng: Random
 				f.tap(Vector2(g.column(i).get_center().x, g.y_of(i, float(g.tg[i]))))
 				return
 		return
-	# So-so: notices a change after 0.5 s, then slides each light in turn at
-	# a hand's pace and lets go a little off.
-	var good := kind == "good"
-	var seen: Array = _lagged(st, "tg", (g.tg as Array).duplicate(), 0.4 if good else 0.5)
+	# A human notices a change their lag late, then slides each light in
+	# turn at a hand's pace, lets go a few pixels off, and checks again.
+	var p: Dictionary = st["p"]
+	var seen: Array = _seen(st, "tg", (g.tg as Array).duplicate(), float(p["L"]))
+	if g.pt < float(st.get("away", -1.0)):
+		return
+	if not f.down and rng.randf() < float(p["lapse"]) * DT:
+		st["away"] = g.pt + 0.6
+		return
 	var i := int(st.get("i", 0))
-	var goal_key := "goal%d" % i
-	if not st.has(goal_key) or absf(float(st[goal_key + "_tg"]) - float(seen[i])) > 0.001:
-		var j := 0.1 if good else 0.15
-		st[goal_key] = clampf(float(seen[i]) + rng.randf_range(-j, j), 0.0, 1.0)
-		st[goal_key + "_tg"] = float(seen[i])
-	var goal: float = st[goal_key]
+	var th: float = (g.track(i) as Rect2).size.y
 	var cur: float = g.v[i]
 	var col: Rect2 = g.column(i)
-	if absf(goal - cur) < 0.02:
+	if not st.has("goal"):
+		if absf(cur - float(seen[i])) * th <= float(p["tol_px"]):
+			st["i"] = (i + 1) % 3   # close enough by eye: the next light
+			return
+		st["goal"] = clampf(float(seen[i]) + rng.randfn(0.0, float(p["aim_px"])) / th, 0.0, 1.0)
+	var goal: float = st["goal"]
+	if absf(goal - cur) < 0.004:
 		f.release()
+		st.erase("goal")
 		st["i"] = (i + 1) % 3
 		return
-	var sp := 1.6 if good else 0.8   # a hand's pace: the slider's whole length in this many seconds^-1
-	var nxt := cur + clampf(goal - cur, -sp * DT, sp * DT)
+	var sp: float = float(p["hand"]) * DT
+	var nxt := cur + clampf(goal - cur, -sp, sp)
 	if not f.down:
 		f.press(Vector2(col.get_center().x, g.y_of(i, cur)))
 	f.move_to(Vector2(col.get_center().x, g.y_of(i, nxt)))
@@ -412,13 +488,19 @@ func _bot_sound(kind: String, g: Control, f: Finger, st: Dictionary, rng: Random
 		return
 	var lvl: float = g.level
 	var aim: float = g.MID
-	if kind == "mid" or kind == "good":
-		var good := kind == "good"
-		lvl = float(_lagged(st, "lvl", g.level, 0.18 if good else 0.3))
-		aim += float(st.get("aim", 0.0))
-		if rng.randf() < 0.02:
-			var j := 0.025 if good else 0.05
-			st["aim"] = rng.randf_range(-j, j)
+	if PERSONA.has(kind):
+		# Watches the needle their lag late, and lets go a little before it
+		# gets there (their guess of where it is going).
+		var p: Dictionary = st["p"]
+		var L: float = p["L"]
+		var l0: float = _seen(st, "l0", g.level, L)
+		var l1: float = _seen(st, "l1", g.level, L + 0.1)
+		lvl = l0 + (l0 - l1) / 0.1 * L * float(p["predict"])
+		aim += _wander(st, "aim", rng, float(p["aim_px"])).x / maxf(1.0, g.meter_px())
+		if g.pt < float(st.get("away", -1.0)):
+			return
+		if rng.randf() < float(p["lapse"]) * DT:
+			st["away"] = g.pt + 0.4
 	var want_down := lvl < aim
 	if want_down and not f.down:
 		f.press(g.hold_rect().get_center())
@@ -432,7 +514,7 @@ func _bot_beat(kind: String, g: Control, f: Finger, st: Dictionary, rng: RandomN
 	if kind == "park":
 		return
 	var i := int(st.get("i", 0))
-	if i >= g.BEATS:
+	if i >= g.beats.size():
 		return
 	var b: float = g.beats[i]
 	if kind == "perfect":
@@ -440,12 +522,17 @@ func _bot_beat(kind: String, g: Control, f: Finger, st: Dictionary, rng: RandomN
 			f.tap(g.stage_rect.get_center())
 			st["i"] = i + 1
 		return
-	# So-so: off by up to about 0.18 s (a good player 0.1).
+	# A human taps with the beat they hear and see coming: a few hundredths
+	# either side; a careless one is looser and misses one now and then.
+	var p: Dictionary = st["p"]
 	if not st.has("at"):
-		var j := 0.1 if kind == "good" else 0.18
-		st["at"] = b + rng.randf_range(-j, j)
-	if g.pt >= float(st["at"]):
-		f.tap(g.stage_rect.get_center())
+		var at := b + rng.randfn(float(p["bias"]), float(p["time_sd"]))
+		if rng.randf() < float(p["lapse"]):
+			at = INF   # missed it
+		st["at"] = at
+	if g.pt >= float(st["at"]) or (float(st["at"]) == INF and g.pt > b + 0.3):
+		if float(st["at"]) != INF:
+			f.tap(g.stage_rect.get_center())
 		st["i"] = i + 1
 		st.erase("at")
 
@@ -573,7 +660,7 @@ func _shots() -> void:
 			var stop: float = 1.4 if when == "count" else (K.COUNT_S + 9.0 if when == "mid" else 999.0)
 			while g.t < stop and g.state != K.DONE and not (when == "result" and g.state == K.RESULT and g.t - g._result_at > 0.4):
 				if g.state == K.PLAY:
-					_bot(String(id), "mid" if when != "result" else "perfect", g, f, st, brng)
+					_bot(String(id), "human" if when != "result" else "perfect", g, f, st, brng)
 				g.advance(DT)
 			f.release()
 			for i in 4:

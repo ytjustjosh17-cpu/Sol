@@ -20,7 +20,15 @@ extends Control
 ## Looks like an old camcorder's viewfinder: corner marks, a red REC dot (the
 ## one red on screen), a timecode, a thin bar for the time left and one
 ## instruction line with an icon. A subclass draws its stage (and its control
-## strip, if it has one) and reacts to presses, drags, releases and Space.
+## strip, if it has one) and reacts to presses, drags, releases, Space, the
+## arrow keys and the mouse wheel.
+##
+## 1.8 (PLAN_1.8.md part 3): rounds are short (about 18 s of play); every
+## input answers at once (hit() pops a word, rings and ticks; zone() counts
+## time held in the green); a streak builds and shows; a twist turns up part
+## way (announce()); a computer shows its keys (key_hint); and a tap's time
+## is its press, not the next frame (press_pt()). The effects run on the
+## game's own clock, so with Reduce motion they fade but never move or grow.
 
 signal finished(score: int)
 
@@ -39,7 +47,10 @@ var hint := ""              # the one instruction line (few words)
 var hint_icon := "hand-tap" # an Icon kind beside it (a computer: never the hand)
 var how := ""               # How to play, one line, shown over the 3-2-1
 var uses_key := false       # Space acts as the tap (and hold) key
-var play_len := 24.0        # seconds of play (games that end on their own may end sooner)
+var chip_left := false      # the streak shows top left (the top right is the game's)
+var uses_arrows := false    # the arrow keys steer (held: `arrows`, pressed: _arrow())
+var key_hint := ""          # a computer: its keys at the stage's top left ("Space:hold"; caps split by |, < > ^ v draw arrow keys)
+var play_len := 18.0        # seconds of play (games that end on their own may end sooner)
 
 var calm := false
 var bonus := 0.0            # webcam and mic: +10% is 0.1 (multiplies, so a blank take stays blank)
@@ -58,6 +69,25 @@ var raw := 0.0              # 0..1 when play ends
 var score := 0
 var finished_count := 0     # tests: `finished` fires exactly once
 var rng := RandomNumberGenerator.new()
+var test_lag := 0.0         # tests (manual clock): how long after the last frame a press lands
+
+# Feedback (1.8): words that pop where you hit, rings, the streak, a banner.
+const POP_S := 0.8          # a popped word's life
+const RING_S := 0.45        # a hit's ring
+const BANNER_S := 1.8       # a twist's banner
+const STREAK_STEP := 2.0    # zone games: seconds in the green for each step of the streak
+var streak := 0
+var best_streak := 0
+var hits := {}              # grade word -> count, for the result line
+var arrows := Vector2.ZERO  # arrow keys held (x: left/right, y: up/down, screen way)
+var _pops: Array = []       # [text, pos (game coords), t0, colour, big]
+var _rings: Array = []      # [pos, t0, radius, colour]
+var _banner := ""
+var _banner_t := -10.0
+var _zone_t := 0.0          # zone games: time in the green this stretch
+var _out_t := 0.0           # and out of it
+var _tick_us := 0           # wall clock of the last advance (a press lands after it)
+var _arrow_keys := {}       # keycode -> held
 
 var stage_rect := Rect2()   # where the game is shown (local coords)
 var ctrl_rect := Rect2()    # a control strip (empty for tap-anywhere games)
@@ -74,6 +104,7 @@ var _card: PanelContainer
 var _card_word: Label
 var _card_score: Label
 var _card_bar: Control
+var _card_note: Label
 var _how: Control            # How to play, drawn (a wrapped label sized itself to the whole stage)
 var _top_h := 40.0
 
@@ -141,6 +172,10 @@ func _ready() -> void:
 		_card_bar.draw_rect(Rect2(0, 0, w, 3), UI.TRACK)
 		_card_bar.draw_rect(Rect2(0, 0, w * clampf(score / 100.0, 0.0, 1.0), 3), UI.TEXT))
 	v.add_child(_card_bar)
+	_card_note = UI.label("", Kit.fs_caption(), UI.SUB)
+	_card_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_card_note.visible = false
+	v.add_child(_card_note)
 	_card.add_child(v)
 	_card.visible = false
 	add_child(_card)
@@ -169,6 +204,17 @@ func start() -> void:
 	pt = 0.0
 	raw = 0.0
 	score = 0
+	streak = 0
+	best_streak = 0
+	hits = {}
+	_pops = []
+	_rings = []
+	_banner = ""
+	_banner_t = -10.0
+	_zone_t = 0.0
+	_out_t = 0.0
+	arrows = Vector2.ZERO
+	_arrow_keys = {}
 	_reset()
 	_layout()
 	_sync_overlay()
@@ -178,6 +224,9 @@ func start() -> void:
 func _process(delta: float) -> void:
 	if _key_held and not key_ok():
 		_let_key_go()   # its window went behind another: Space is let go
+	if not _arrow_keys.is_empty() and not key_ok():
+		_arrow_keys = {}
+		_sync_arrows()
 	if not manual and state != IDLE and state != DONE:
 		advance(minf(delta, 0.1))   # a long hitch never skips a whole take
 
@@ -186,6 +235,7 @@ func advance(dt: float) -> void:
 	## One step of the round's clock.
 	if state == IDLE or state == DONE:
 		return
+	_tick_us = Time.get_ticks_usec()
 	t += dt
 	match state:
 		COUNT:
@@ -219,6 +269,8 @@ func _end_play() -> void:
 	_result_at = t
 	_card_word.text = word_for(score)
 	_card_score.text = str(score)
+	_card_note.text = result_note()
+	_card_note.visible = _card_note.text != ""
 	_card_bar.queue_redraw()
 	_sfx("buy" if score >= 65 else "tap")
 
@@ -238,12 +290,139 @@ func _finish() -> void:
 
 static func word_for(s: int) -> String:
 	if s >= 85:
-		return "Great take!"
+		return "Great take"
 	if s >= 65:
 		return "Good take"
 	if s >= 40:
 		return "Fair take"
 	return "Rough take"
+
+
+static func result_line(s: int) -> String:
+	## "Great take: 88", the line the Camera shows after a round.
+	return "%s: %d" % [word_for(s), s]
+
+
+func result_note() -> String:
+	## The card's small line under the score: the best streak, and calm.
+	var bits: Array = []
+	if best_streak >= 2:
+		bits.append("Best streak %d" % best_streak)
+	var note := _note()
+	if note != "":
+		bits.push_front(note)
+	if calm:
+		bits.append("Calm")
+	return " · ".join(bits)
+
+
+func _note() -> String:
+	## A game's own words for the card ("4 of 5 takes perfect"); none by default.
+	return ""
+
+
+# ---- feedback ---------------------------------------------------------------
+
+static func grade_word(q: float) -> String:
+	if q >= 0.97:
+		return "Perfect"
+	if q >= 0.75:
+		return "Great"
+	if q >= 0.45:
+		return "Good"
+	if q > 0.0:
+		return "Close"
+	return "Miss"
+
+
+func hit(q: float, at: Vector2, why := "") -> void:
+	## One judged tap: a word pops where it landed (game coords), a ring on
+	## a great one, a tick, and the streak grows (Great or better) or ends
+	## (under Good).
+	var w := grade_word(q)
+	hits[w] = int(hits.get(w, 0)) + 1
+	if q >= 0.75:
+		streak += 1
+		best_streak = maxi(best_streak, streak)
+	elif q < 0.45:
+		streak = 0
+	var col := UI.UP if q >= 0.75 else (UI.TEXT if q >= 0.45 else UI.SUB)
+	var txt := w
+	if streak >= 3 and q >= 0.75:
+		txt = "%s ×%d" % [w, streak]
+	elif why != "" and q < 0.97:
+		txt = "%s · %s" % [w, why]   # "Good · late": which way to fix it
+	pop(txt, at, col, q >= 0.97)
+	if q >= 0.75:
+		ring(at, 26.0 if q >= 0.97 else 18.0, col)
+	if q >= 0.97:
+		_sfx("crit")
+	elif q > 0.0:
+		_sfx("tap")
+
+
+func zone(in_now: bool, dt: float, at: Vector2) -> void:
+	## A hold-it-there game, every frame: time in the green builds the
+	## streak a step every STREAK_STEP seconds (a word and a tick each), and
+	## a short slip (under 0.4 s) keeps it.
+	if in_now:
+		if _out_t >= 0.4 and pt > 0.5:
+			pop("In", at, UI.TEXT, false)
+		_out_t = 0.0
+		_zone_t += dt
+		if _zone_t >= STREAK_STEP:
+			_zone_t -= STREAK_STEP
+			streak += 1
+			best_streak = maxi(best_streak, streak)
+			pop("Steady" if streak < 3 else "Steady ×%d" % streak, at, UI.UP, streak >= 5)
+			ring(at, 22.0, UI.UP)
+			_sfx("crit" if streak % 5 == 0 else "tap")
+	else:
+		_out_t += dt
+		if _out_t >= 0.4 and (streak > 0 or _zone_t > 0.0):
+			if streak > 0:
+				pop("Lost it", at, UI.SUB, false)
+			streak = 0
+			_zone_t = 0.0
+
+
+func pop(txt: String, at: Vector2, col: Color, big := false) -> void:
+	_pops.append([txt, at, t, col, big])
+	if _pops.size() > 6:
+		_pops.pop_front()
+
+
+func ring(at: Vector2, r: float, col: Color) -> void:
+	_rings.append([at, t, r, col])
+	if _rings.size() > 6:
+		_rings.pop_front()
+
+
+func announce(txt: String) -> void:
+	## A twist turns up: a banner across the top of the stage for a moment.
+	_banner = txt
+	_banner_t = t
+	_sfx("buy")
+
+
+func banner_on() -> bool:
+	return _banner != "" and t - _banner_t < BANNER_S
+
+
+func press_pt() -> float:
+	## The play time a press happened at: its frame's time plus how long
+	## after that frame it landed (a tap is timed from the press, not from
+	## the next frame). Tests set test_lag on their manual clock.
+	if manual:
+		return pt + test_lag
+	if _tick_us <= 0:
+		return pt
+	return pt + clampf(float(Time.get_ticks_usec() - _tick_us) / 1000000.0, 0.0, 0.05)
+
+
+func stage_pt(p: Vector2) -> Vector2:
+	## A point on the stage (its own coords) in the game's coords.
+	return p + stage_rect.position
 
 
 func _sfx(name: String) -> void:
@@ -323,6 +502,16 @@ func _key(_down_now: bool) -> void:
 	pass
 
 
+func _arrow(_d: Vector2i) -> void:
+	## An arrow key pressed (repeats too): x -1 left, 1 right; y -1 up, 1 down.
+	pass
+
+
+func _wheel(_steps: float) -> void:
+	## The mouse wheel: + up, - down.
+	pass
+
+
 func _split(area: Rect2) -> Array:
 	## [stage, control strip]; tap-anywhere games keep the whole area.
 	return [area, Rect2()]
@@ -355,9 +544,13 @@ func _gui_input(e: InputEvent) -> void:
 	## Mouse only: a phone's touch arrives as the mouse (emulate_mouse_from_touch).
 	var b := e as InputEventMouseButton
 	if b != null:
+		accept_event()   # no click, wheel or right button falls through to the window or page behind
+		if b.button_index == MOUSE_BUTTON_WHEEL_UP or b.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if b.pressed and state == PLAY:
+				_wheel((1.0 if b.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0) * maxf(1.0, b.factor))
+			return
 		if b.button_index != MOUSE_BUTTON_LEFT:
 			return
-		accept_event()
 		if b.pressed:
 			_down = true
 			_down_pos = b.position
@@ -384,6 +577,9 @@ func _input(e: InputEvent) -> void:
 	## do nothing. Only while its window is in front and no text box has
 	## the keys (a computer: Space typed in another window is that window's).
 	var k := e as InputEventKey
+	if k != null and uses_arrows and ARROWS.has(k.keycode) and is_visible_in_tree():
+		_arrow_key(k)
+		return
 	if k == null or k.keycode != KEY_SPACE or not uses_key or not is_visible_in_tree():
 		return
 	if state != COUNT and state != PLAY:
@@ -401,6 +597,35 @@ func _input(e: InputEvent) -> void:
 	if state == PLAY:
 		_key_held = k.pressed
 		_key(k.pressed)
+
+
+const ARROWS := {KEY_LEFT: Vector2i(-1, 0), KEY_RIGHT: Vector2i(1, 0), KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1)}
+
+
+func _arrow_key(k: InputEventKey) -> void:
+	## The arrows: held ones steer (`arrows`), each press and repeat calls
+	## _arrow(). Let go wherever the keys went meanwhile.
+	if not k.pressed:
+		_arrow_keys.erase(k.keycode)
+		_sync_arrows()
+		return
+	if state != COUNT and state != PLAY or not key_ok():
+		return
+	if input_hook.is_valid():
+		input_hook.call(k)
+	get_viewport().set_input_as_handled()
+	if state != PLAY:
+		return
+	_arrow_keys[k.keycode] = true
+	_sync_arrows()
+	_arrow(ARROWS[k.keycode])
+
+
+func _sync_arrows() -> void:
+	var a := Vector2.ZERO
+	for kc in _arrow_keys:
+		a += Vector2(ARROWS[kc])
+	arrows = a.clamp(Vector2(-1, -1), Vector2(1, 1))
 
 
 func key_ok() -> bool:
@@ -532,14 +757,99 @@ static func timecode(sec: float) -> String:
 
 
 func _draw_over() -> void:
-	## The 3-2-1 ring around the figure.
-	if state != COUNT or stage_rect.size.x <= 0.0:
+	## Over everything: the 3-2-1 ring, then in play the hits' rings and
+	## words, the streak, a twist's banner and (a computer) the keys.
+	if stage_rect.size.x <= 0.0:
 		return
-	var c := stage_rect.get_center()
-	var r := minf(70.0, minf(stage_rect.size.x, stage_rect.size.y) * 0.4)
-	var part := fmod(t, 1.0)
-	_over.draw_arc(c, r, 0.0, TAU, 64, Color(UI.TEXT, 0.12), 3.0, true)
-	_over.draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - part), 64, Color(UI.TEXT, 0.8), 3.0, true)
+	if state == COUNT:
+		var c := stage_rect.get_center()
+		var r := minf(70.0, minf(stage_rect.size.x, stage_rect.size.y) * 0.4)
+		var part := fmod(t, 1.0)
+		_over.draw_arc(c, r, 0.0, TAU, 64, Color(UI.TEXT, 0.12), 3.0, true)
+		_over.draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - part), 64, Color(UI.TEXT, 0.8), 3.0, true)
+	if state == COUNT or state == PLAY:
+		_draw_keys()
+	if state != PLAY and state != RESULT:
+		return
+	for rg in _rings:
+		var age: float = (t - float(rg[1])) / RING_S
+		if age < 0.0 or age > 1.0:
+			continue
+		var rr: float = float(rg[2]) * (1.3 if reduced else 1.0 + 0.9 * ease(age, 0.4))
+		_over.draw_arc(rg[0], rr, 0.0, TAU, 40, Color(rg[3], 0.9 * (1.0 - age)), 3.0 if age < 0.5 else 2.0, true)
+	for pp in _pops:
+		var age: float = (t - float(pp[2])) / POP_S
+		if age < 0.0 or age > 1.0:
+			continue
+		var big: bool = pp[4]
+		var fs := Kit.fs_figure() if big else Kit.fs_body()
+		var txt: String = pp[0]
+		var w := UI.SEMI.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var rise := 0.0 if reduced else 26.0 * ease(age, 0.3)
+		var at: Vector2 = pp[1]
+		var x := clampf(at.x - w * 0.5, stage_rect.position.x + 4.0, stage_rect.end.x - w - 4.0)
+		var y := clampf(at.y - 28.0 - rise, stage_rect.position.y + fs + 4.0, stage_rect.end.y - 6.0)
+		var a := 1.0 if age < 0.55 else 1.0 - (age - 0.55) / 0.45
+		_over.draw_string_outline(UI.SEMI, Vector2(x, y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(UI.BG, 0.8 * a))
+		_over.draw_string(UI.SEMI, Vector2(x, y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(pp[3], a))
+	if state != PLAY:
+		return
+	var fs2 := Kit.fs_caption()
+	if streak >= 2:
+		var st := "Streak %d" % streak
+		var sw := UI.SEMI.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
+		var below := Kit.fs_body() + 30.0 if banner_on() else 0.0   # under a twist's banner
+		if chip_left:
+			below = maxf(below, (fs2 + 18.0) if key_hint != "" and Kit.desktop else 0.0)   # under the keys
+		var cx := stage_rect.position.x + 8.0 if chip_left else stage_rect.end.x - sw - 28.0
+		var chip := Rect2(cx, stage_rect.position.y + 8.0 + below, sw + 20.0, fs2 + 12.0)
+		rrect(_over, chip, chip.size.y * 0.5, Color(UI.BG, 0.72))
+		rrect_line(_over, chip, chip.size.y * 0.5, Color(UI.UP, 0.8), 1.5)
+		_over.draw_string(UI.SEMI, chip.position + Vector2(10.0, 6.0 + UI.SEMI.get_ascent(fs2)), st, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, UI.UP)
+	if banner_on():
+		var age := (t - _banner_t) / BANNER_S
+		var a := clampf(age / 0.1, 0.0, 1.0) * clampf((1.0 - age) / 0.2, 0.0, 1.0)
+		var fs := Kit.fs_body()
+		var bw := UI.SEMI.get_string_size(_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 36.0
+		bw = minf(bw, stage_rect.size.x - 16.0)
+		var slide := 0.0 if reduced else -10.0 * (1.0 - ease(clampf(age / 0.15, 0.0, 1.0), 0.3))
+		var band := Rect2(stage_rect.get_center().x - bw * 0.5, stage_rect.position.y + 8.0 + slide, bw, fs + 22.0)
+		rrect(_over, band, 8.0, Color(UI.PANEL, 0.94 * a))
+		rrect_line(_over, band, 8.0, Color(UI.WARN, a), 2.0)
+		_over.draw_string(UI.SEMI, Vector2(band.position.x, band.position.y + 11.0 + UI.SEMI.get_ascent(fs)), _banner, HORIZONTAL_ALIGNMENT_CENTER, bw, fs, Color(UI.TEXT, a))
+
+
+const ARROW_CAPS := {"<": Vector2.LEFT, ">": Vector2.RIGHT, "^": Vector2.UP, "v": Vector2.DOWN}
+
+
+func _draw_keys() -> void:
+	## A computer: the game's keys in small caps at the stage's top left.
+	if key_hint == "" or not Kit.desktop:
+		return
+	var fs := Kit.fs_caption()
+	var x := stage_rect.position.x + 10.0
+	var y := stage_rect.position.y + 10.0
+	for part in key_hint.split("|"):
+		var bits := (part as String).split(":")
+		var cap: String = bits[0]
+		var arrow: bool = ARROW_CAPS.has(cap)   # < > ^ v: an arrow key, drawn (the fonts have no arrows)
+		var w := (fs + 12.0) if arrow else UI.SEMI.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14.0
+		var box := Rect2(x, y, maxf(w, fs + 12.0), fs + 12.0)
+		rrect(_over, box, 4.0, Color(UI.BG, 0.8))
+		rrect_line(_over, box, 4.0, Color(UI.TEXT, 0.55), 1.0)
+		if arrow:
+			var d: Vector2 = ARROW_CAPS[cap]
+			var c := box.get_center()
+			var sd := d.orthogonal() * 4.5
+			_over.draw_colored_polygon(PackedVector2Array([c + d * 5.0, c - d * 3.5 + sd, c - d * 3.5 - sd]), UI.TEXT)
+		else:
+			_over.draw_string(UI.SEMI, Vector2(box.position.x, box.position.y + 6.0 + UI.SEMI.get_ascent(fs)), cap, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, fs, UI.TEXT)
+		x = box.end.x + (3.0 if bits.size() == 1 else 6.0)
+		if bits.size() > 1:
+			var lw := UI.REG.get_string_size(bits[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			_over.draw_string_outline(UI.REG, Vector2(x, box.position.y + 6.0 + UI.REG.get_ascent(fs)), bits[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(UI.BG, 0.7))
+			_over.draw_string(UI.REG, Vector2(x, box.position.y + 6.0 + UI.REG.get_ascent(fs)), bits[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+			x += lw + 12.0
 
 
 # ---- small drawing helpers for the games ------------------------------------
