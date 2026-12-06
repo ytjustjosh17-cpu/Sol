@@ -9783,8 +9783,8 @@ func bot_withdraw(amount: float) -> float:
 			var f := clampf(need / inv, 0.0, 1.0)
 			var h: Dictionary = bot["hold"]
 			for sym in h.keys():
-				got += _bot_sell(String(sym), float(h[sym]) * f, false)
-			got += float(bot["cash"])   # the proceeds, now in its cash
+				_bot_sell(String(sym), float(h[sym]) * f, false)   # into its cash
+			got += float(bot["cash"])   # the proceeds, counted once (1.8 play test: they were paid twice)
 			bot["cash"] = 0.0
 	cash = safe_money(cash + got)
 	bot["wd"] = float(bot["wd"]) + got

@@ -115,6 +115,21 @@ func _rules() -> void:
 		g.bot_deposit(cap)
 		g.bot_withdraw(INF)
 	_ok(g.cash <= c0 + 0.01, "bot: twenty deposit and withdraw loops never gain (lost %s)" % g.money_short(c0 - g.cash))
+	# 1.8 play test: a part withdrawal that sells shares (90% of a Bold bot,
+	# past its cash) paid the sale twice. Each strategy, part loops never gain.
+	for st in 3:
+		g.bot_set_strat(st)
+		c0 = g.cash
+		var pv_ok := true
+		for i in 10:
+			g.bot_deposit(cap)
+			var pv: float = g.bot_value()
+			var pc: float = g.cash
+			var pg: float = g.bot_withdraw(pv * 0.9)
+			if absf(pg - pv * 0.9) > 0.01 or absf(g.cash - pc - pg) > 0.01 or absf(g.bot_value() - pv * 0.1) > 0.01:
+				pv_ok = false
+			g.bot_withdraw(INF)
+		_ok(pv_ok and g.cash <= c0 + 0.01, "bot: a part withdrawal that sells shares pays exactly what was asked, loops never gain (strategy %d, lost %s)" % [st, g.money_short(c0 - g.cash)])
 	# Borrow or save, never both.
 	_ok(g.take_loan(g.loan_limit() * 0.5) and g.bot_deposit_reason() == "Pay off your loan first" and not g.bot_deposit(1000.0), "bot: no deposits while you owe the bank")
 	g.bank["loan"] = {}
