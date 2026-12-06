@@ -59,6 +59,13 @@ func _ready() -> void:
 	show_btn.visible = _newer_exe != ""
 	show_btn.pressed.connect(func(): OS.shell_show_in_file_manager(_newer_exe))
 	col.add_child(show_btn)
+	# 1.8: a held game never locks the others (save slots).
+	for n in range(1, Game.SLOT_MAX + 1):
+		if n != Game.slot and Game.slot_used(n) and not bool(Game.slot_summary(n)["newer"]):
+			var ob := UI.secondary_btn("Open %s" % Game.slot_name(n))
+			ob.name = "Open%d" % n
+			ob.pressed.connect(_open_other.bind(n))
+			col.add_child(ob)
 	if Kit.desktop:
 		var quit := UI.text_btn("Quit")
 		quit.pressed.connect(func(): get_tree().quit())
@@ -108,3 +115,13 @@ func _sync() -> void:
 		update_btn.text = "Checking"
 	else:
 		update_btn.text = "Check for updates"
+
+
+func _open_other(n: int) -> void:
+	## Opens another game; the screen starts again with it.
+	var why := Game.switch_slot(n)
+	if why != "":
+		Kit.toast(why)
+		return
+	if get_tree().current_scene != null:
+		get_tree().reload_current_scene()

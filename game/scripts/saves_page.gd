@@ -1,0 +1,169 @@
+class_name SavesPage
+extends Page
+## Settings > Saves (1.8): up to Game.SLOT_MAX games on this device, each a
+## whole game of its own, and the older copies of the open game. Open,
+## rename, start a new game in an empty slot (confirmed), delete one that
+## isn't open (confirmed; it can come back once). Restoring an older copy
+## goes through the backup code's checks.
+
+var _slots: VBoxContainer
+var _copies: VBoxContainer
+
+
+func _init() -> void:
+	super("Saves", true)
+
+
+func build() -> void:
+	var intro := UI.label("Up to %d games on this device. Each is a whole game of its own." % Game.SLOT_MAX, Kit.fs_secondary(), UI.sub())
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(intro)
+	section("Games")
+	_slots = card()
+	section("Older copies of this game")
+	var note := UI.label("Sol keeps a few good copies by itself. One can't go back past a bet or a trade.", Kit.fs_secondary(), UI.sub())
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(note)
+	_copies = card()
+	_fill()
+	Game.game_reset.connect(_fill)
+
+
+func _fill() -> void:
+	if _slots == null:
+		return
+	for c in _slots.get_children():
+		c.queue_free()
+	for c in _copies.get_children():
+		c.queue_free()
+	for n in range(1, Game.SLOT_MAX + 1):
+		if n > 1:
+			separator(_slots)
+		var s := Game.slot_summary(n)
+		var r := Row.new("", "", true)
+		r.name = "Slot%d" % n
+		r.set_texts(slot_title(s), slot_words(s))
+		_slots.add_child(r)
+		r.pressed.connect(func():
+			Kit.tick()
+			_slot_menu(n))
+	var list: Array = Game.older_copies()
+	if list.is_empty():
+		var r := Row.new("", "", false)
+		r.set_texts("No older copies yet", "One is kept each time you open the game.")
+		_copies.add_child(r)
+	for i in list.size():
+		if i > 0:
+			separator(_copies)
+		var cp: Dictionary = list[i]
+		var r := Row.new("", "", true)
+		r.name = "Copy%d" % i
+		r.set_texts(when_words(float(cp["at"])), "Cash %s · worth %s" % [Game.money_short(float(cp["cash"])), Game.money_short(float(cp["worth"]))])
+		_copies.add_child(r)
+		r.pressed.connect(func():
+			Kit.tick()
+			_ask_copy(String(cp["path"]), float(cp["at"])))
+
+
+static func slot_title(s: Dictionary) -> String:
+	return String(s["name"]) + (" · open" if bool(s["open"]) else "")
+
+
+static func slot_words(s: Dictionary) -> String:
+	if not bool(s["used"]):
+		return "Empty"
+	if bool(s["newer"]):
+		return "From a newer Sol"
+	return "Cash %s · worth %s · %s" % [Game.money_short(float(s["cash"])), Game.money_short(float(s["worth"])),
+		"playing now" if bool(s["open"]) else when_words(float(s["played"]))]
+
+
+static func when_words(t: float) -> String:
+	## "today 14:05", "3 Dec 14:05".
+	if t <= 0.0:
+		return "never"
+	var d := Time.get_datetime_dict_from_unix_time(int(t))
+	var now := Time.get_datetime_dict_from_unix_time(int(Time.get_unix_time_from_system()))
+	var hm := "%02d:%02d" % [int(d["hour"]), int(d["minute"])]
+	if int(d["year"]) == int(now["year"]) and int(d["month"]) == int(now["month"]) and int(d["day"]) == int(now["day"]):
+		return "today " + hm
+	var months := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	return "%d %s %s" % [int(d["day"]), months[clampi(int(d["month"]) - 1, 0, 11)], hm]
+
+
+func _slot_menu(n: int) -> void:
+	var s := Game.slot_summary(n)
+	var acts: Array = []
+	if bool(s["open"]):
+		acts.append({"text": "Rename", "style": "primary", "call": _rename.bind(n)})
+	elif bool(s["used"]):
+		acts.append({"text": "Open", "style": "primary", "call": _open.bind(n)})
+		acts.append({"text": "Rename", "style": "secondary", "call": _rename.bind(n)})
+		acts.append({"text": "Delete", "style": "secondary", "call": _ask_delete.bind(n)})
+	else:
+		acts.append({"text": "Start a new game", "style": "primary", "call": _ask_new.bind(n)})
+		if Game.can_undelete(n):
+			acts.append({"text": "Bring back the deleted game", "style": "secondary", "call": func():
+				if Game.undelete_slot(n):
+					Kit.toast("%s is back" % Game.slot_name(n))
+				_fill()})
+	acts.append({"text": "Close", "style": "secondary"})
+	Kit.sheet(String(s["name"]), slot_words(s), acts)
+
+
+func _open(n: int) -> void:
+	var why := Game.switch_slot(n)
+	if why != "":
+		Kit.haptic("error")
+		Kit.toast(why)
+		return
+	Kit.haptic("success")
+	Kit.toast("Opened %s" % Game.slot_name(n))
+	_fill()
+
+
+func _ask_new(n: int) -> void:
+	Kit.alert("Start a new game?", "%s gets a new game. Your other games stay as they are." % Game.slot_name(n), [
+		{"text": "Cancel", "style": "secondary"},
+		{"text": "Start", "style": "primary", "call": _open.bind(n)},
+	])
+
+
+func _ask_delete(n: int) -> void:
+	Kit.alert("Delete %s?" % Game.slot_name(n), "Its progress goes. You can bring it back once, until you start another game in its place.", [
+		{"text": "Keep", "style": "primary"},
+		{"text": "Delete", "style": "secondary", "call": func():
+			if Game.delete_slot(n):
+				Kit.haptic("success")
+				Kit.toast("Deleted")
+			_fill()},
+	])
+
+
+func _rename(n: int) -> void:
+	var box := LineEdit.new()
+	box.text = Game.slot_name(n)
+	box.max_length = Game.SLOT_NAME_MAX
+	box.select_all_on_focus = true
+	box.custom_minimum_size.y = Kit.ctrl_h()
+	box.add_theme_font_size_override("font_size", Kit.fs_body())
+	Kit.sheet("Rename", "A name for this game.", [
+		{"text": "Save", "style": "primary", "call": func():
+			Game.rename_slot(n, box.text)
+			_fill()},
+		{"text": "Cancel", "style": "secondary"},
+	], true, box)
+
+
+func _ask_copy(path: String, at: float) -> void:
+	Kit.alert("Restore this copy?", "Your game goes back to %s." % when_words(at), [
+		{"text": "Cancel", "style": "secondary"},
+		{"text": "Restore", "style": "primary", "call": func():
+			if Game.restore_copy(path):
+				Kit.haptic("success")
+				Kit.toast("Copy restored", true)
+			else:
+				Kit.haptic("error")
+				Kit.toast(Game.restore_error if Game.restore_error != "" else "That copy didn't work")
+			_fill()},
+	])

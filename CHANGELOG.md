@@ -35,6 +35,16 @@
 - Net worth and rival medals pay at least 1% of the worth they ask for, so "Net worth £10B" never pays £500 after a lucky coin jump. Normal play is unchanged (the robot's milestones are the same to the day).
 - The log says what a season Rush or Frenzy gave instead of "£0.00", Claim all says "Claim all" when only boosts wait, and the free Mail app is logged as free, not bought.
 
+## Sol 1.8: safer saves and save slots
+
+- Saves: a save from a newer Sol opens on a calm page (what to do, an Update button) instead of what looked like a new game. Nothing is saved over it.
+- Saves: one damaged value no longer loses the rest of a game. Sol repairs what it can, says so, and keeps the damaged file aside.
+- Saves: before an update upgrades your save, the old file is kept once (save.v<old>.json).
+- Saves: Sol keeps a few good older copies of each game and falls back to them before ever starting over. Settings > Saves can put one back.
+- Saves: up to 3 games on one device (Settings > Saves): open, rename, start a new game, delete (it can come back once).
+- PC: a backup file you saved or loaded can be kept up to date by itself (every 10 minutes, on quit, after a rebirth).
+- PC: when an update goes to Downloads, Sol names the new file and says the old Sol.exe is out of date.
+
 ## Sol 1.7: your own PC
 
 Released as v1.7.0.

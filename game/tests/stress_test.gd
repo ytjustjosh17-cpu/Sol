@@ -463,11 +463,12 @@ func _save_safety(g) -> void:
 		var kept := _same_core(got, want) if c[0][0] != "bank" else _same_core(got, want.merged({"bank": got["bank"]}, true))
 		_ok(kept and not g.save_blocked and g.load_notice != "" and FileAccess.file_exists("user://save.corrupt.json"),
 			"1.8: a save with %s loads the rest of the game whole, says so and keeps the damaged file aside" % c[2])
-	var vx := _break(base, ["version"], "x")
-	vx["market"]["mood"] = "bull"
-	_load_case(g, JSON.stringify(vx))
-	_ok(int(g.map["seed"]) == int(base["map"]["seed"]) and g.coin_mood() == "bull" and g.channel.size() == (base["channel"] as Dictionary).size(),
-		"1.8: a damaged version number never re-runs old upgrades over a new save (the town's seed, the market's mood and the channel stay)")
+	for bad_v in ["x", -1.0, 1.0, null, []]:
+		var vx := _break(base, ["version"], bad_v)
+		vx["market"]["mood"] = "bull"
+		_load_case(g, JSON.stringify(vx))
+		_ok(int(g.map["seed"]) == int(base["map"]["seed"]) and g.coin_mood() == "bull" and g.channel.size() == (base["channel"] as Dictionary).size() and g.load_notice != "",
+			"1.8: a damaged version number (%s) never re-runs old upgrades over a new save (the town's seed, the market's mood and the channel stay) and says so" % str(bad_v))
 	# A damaged main with a good .bak: the good copy loads.
 	_clear_saves()
 	_put_text("user://save.json", JSON.stringify(_break(base, ["biz"], "x")))
@@ -504,6 +505,11 @@ func _save_safety(g) -> void:
 	var d2: Dictionary = base.duplicate(true)
 	d2["cash"] = 5.0
 	_ok(g._load_kept(base) and not g._load_kept(d2), "1.8: the load check sees a game that doesn't hold what its file holds")
+	g._load_whole = false   # as when a load stopped part-way, before its own check
+	g.cash += 1.0e6
+	g.save_game()
+	_ok(FileAccess.get_file_as_string("user://save.json") == base_text, "1.8: a load that stopped part-way is never saved over")
+	g._load_whole = true
 	g._hold_damaged()
 	g.cash += 1.0e6
 	g.save_game()

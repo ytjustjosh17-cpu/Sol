@@ -14,11 +14,12 @@ signal auto_tapped(count: int, amount: float)
 signal desk_away_changed(away: bool)   # desktop only: the player left the PC (true) or came back (false)
 signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop what they remember of the old game
 
-const SAVE_PATH := "user://save.json"
-const SAVE_TMP := "user://save.json.tmp"
-const SAVE_BAK := "user://save.json.bak"
-const SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
-const SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
+# 1.8: the open game's files (slot 1: these; other slots: user://slots/<n>/, see _use_slot)
+var SAVE_PATH := "user://save.json"
+var SAVE_TMP := "user://save.json.tmp"
+var SAVE_BAK := "user://save.json.bak"
+var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
+var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
 const SAVE_VERSION := 34   # 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
@@ -184,7 +185,8 @@ func _ready() -> void:
 	_tap_rng.randomize()
 	_news_rng.randomize()
 	_achievements = _build_achievements()
-	load_game()
+	_open_saved_slot()   # 1.8: the game that was open last time
+	load_held()
 
 
 func now() -> float:
@@ -8500,10 +8502,14 @@ func _notification(what: int) -> void:
 			leaving.emit()   # E3: a take under way puts itself in the save first (pending_take)
 			if desktop and desk_away():
 				save_game()   # saved_at stays the moment you left (see to_dict)
+				if what == NOTIFICATION_WM_CLOSE_REQUEST:
+					auto_backup_now("quit")
 				return
 			_paused_at = now()
 			_end_visit()
 			save_game()
+			if what == NOTIFICATION_WM_CLOSE_REQUEST:
+				auto_backup_now("quit")   # 1.8 PC: the backup file too
 			if sim_time < 0.0 and not desktop:
 				write_widget(true)   # the home screen shows the latest figure
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -9712,8 +9718,8 @@ var _last_save_ms := -100000
 
 
 func save_game() -> void:
-	if sim_time >= 0.0 or save_blocked:
-		return
+	if sim_time >= 0.0 or save_blocked or not _load_whole:
+		return   # 1.8: never over a newer save, or a game that didn't load whole
 	var text := save_json()
 	# Going to the background sends two notices (focus out, then paused) and
 	# a quit is heard twice: the same save a moment later is skipped.
@@ -9727,6 +9733,8 @@ func save_game() -> void:
 	_dirty = false
 	_guard_note()
 	write_widget()
+	_ring_daily()          # 1.8: a game left running for days keeps a copy a day
+	_auto_backup_tick()    # 1.8 PC: the backup file, every AUTO_BK_EVERY_S
 
 
 static func _save_sig(text: String) -> int:
@@ -10006,6 +10014,13 @@ func restore_code(text: String) -> bool:
 		restore_error = "Code damaged. Game kept."
 		GameLog.warn("save", "Restore refused: %s" % bad_why)
 		return false
+	# 1.8: one game lives in one slot: a copy in a second slot would be an
+	# undo (play one, switch back to the other).
+	var twin := game_in_other_slot(float(d.get("started_at", 0.0))) if restore_guard and sim_time < 0.0 and _num(d.get("started_at")) else 0
+	if twin > 0:
+		restore_error = "This game is already in %s." % slot_name(twin)
+		GameLog.info("save", "Restore refused: the same game is in another slot")
+		return false
 	if restore_guard and sim_time < 0.0:
 		_guard_load()
 		var gk := str(int(float(d.get("started_at", 0.0))))
@@ -10068,14 +10083,14 @@ func restore_code(text: String) -> bool:
 	if not _write_save(_json_finite(d)):
 		restore_error = "Can't save. Game kept."
 		return false
-	load_game()
+	load_held()
 	recalc()
 	GameLog.info("save", "Restored from backup code (%s)" % GameLog.bytes(n))
 	changed.emit()
 	return true
 
 
-const SAVE_PRE_RESTORE := "user://save.pre_restore.json"
+var SAVE_PRE_RESTORE := "user://save.pre_restore.json"
 
 
 static func _num(v) -> bool:
@@ -10630,7 +10645,7 @@ func _pick_save() -> Dictionary:
 			load_notice = "Made by a newer Sol. Update first."
 			return {}
 		if why == "":
-			var fixed := 0 if _num(r.get("version", 1)) and float(r.get("version", 1)) <= 100000.0 else 1
+			var fixed := 0 if save_version_sound(r) else 1
 			var ver := save_version_of(r)
 			GameLog.note_load(path.get_file(), ver)
 			if ver < SAVE_VERSION:
@@ -10644,6 +10659,8 @@ func _pick_save() -> Dictionary:
 			_main_good = path == SAVE_PATH
 			if damaged:
 				load_notice = "Save damaged. Loaded the last good copy."
+			elif _main_good:
+				_ring_keep(SAVE_PATH)   # 1.8: a file that just loaded clean joins the older copies
 			return r
 		GameLog.warn("save", "%s: %s" % [path.get_file(), why])
 		if not damaged:
@@ -10652,6 +10669,19 @@ func _pick_save() -> Dictionary:
 		if not r.is_empty() and lenient.is_empty():
 			lenient = r
 			_main_good = path == SAVE_PATH
+	if lenient.is_empty() and seen:
+		# 1.8: main and .bak can't be used: the older copies, newest first,
+		# before ever a new game.
+		for f in ring_files():
+			var r := _read_save(String(f["path"]))
+			if r.is_empty() or save_version_of(r) > SAVE_VERSION:
+				continue
+			r = _migrate(r)
+			if tidy_save(r) == 0 and save_problem(r) == "":
+				_main_good = false
+				load_notice = "Save damaged. Loaded the copy from %s." % Time.get_datetime_string_from_unix_time(int(f["at"]), true).substr(0, 16)
+				GameLog.warn("save", "Loaded an older copy (%s)" % String(f["path"]).get_file())
+				return r
 	if not lenient.is_empty():
 		GameLog.warn("save", "Loading the save as far as it goes")
 		load_notice = "Save damaged. Loaded what it could; a copy is kept."   # 1.8: never silent
@@ -10764,20 +10794,32 @@ const SAVE_FIELDS := {
 }
 # Fields each save version brought in (the newest one present says the save
 # is at least that version), for a save whose version number is damaged.
-const SAVE_MARKS := [[32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+const SAVE_MARKS := [[34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
 const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
 
 
 static func save_version_of(d: Dictionary) -> int:
-	## The save's version: its number, or (when that is damaged) the newest
-	## version whose fields it holds, so a good game is never upgraded twice.
+	## The save's version: its number, but never lower than the newest
+	## version whose fields it holds (a damaged number, "x" or -1, would
+	## upgrade a new game again from the start and wipe what it has).
 	var v = d.get("version", 1)
-	if _num(v) and is_finite(float(v)):
-		return int(clampf(float(v), 1.0, 1.0e9))
-	if typeof(v) == TYPE_STRING and (v as String).is_valid_int():
-		return clampi(int(v), 1, 1000000000)
+	var floor_v := _version_floor(d)
+	if _num(v) and is_finite(float(v)) and float(v) <= 100000.0:
+		return maxi(int(float(v)), floor_v)
+	if typeof(v) == TYPE_STRING and (v as String).is_valid_int() and int(v) <= 100000:
+		return maxi(int(v), floor_v)
+	return floor_v
+
+
+static func save_version_sound(d: Dictionary) -> bool:
+	## False when the saved number had to be put right (save_version_of).
+	var v = d.get("version", 1)
+	return _num(v) and is_finite(float(v)) and float(v) <= 100000.0 and int(float(v)) >= _version_floor(d)
+
+
+static func _version_floor(d: Dictionary) -> int:
 	var best := 1
 	for mk in SAVE_MARKS:
 		if d.has(mk[1]):
@@ -11011,18 +11053,18 @@ func _keep_old_save(path: String, ver: int) -> void:
 	## as save.v<old>.json. Only the newest SAVE_KEEP_OLD of these stay.
 	if ver >= SAVE_VERSION or sim_time >= 0.0:
 		return
-	var keep := "user://save.v%d.json" % ver
+	var keep := slot_dir + "save.v%d.json" % ver
 	if not FileAccess.file_exists(keep):
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(keep)) == OK:
 			GameLog.info("save", "Kept the v%d save before upgrading it (%s)" % [ver, keep.get_file()])
 	var found: Array = []
-	for f in DirAccess.get_files_at("user://"):
+	for f in DirAccess.get_files_at(ProjectSettings.globalize_path(slot_dir)):
 		var m := _OLD_SAVE.search(f)
 		if m != null:
 			found.append(int(m.get_string(1)))
 	found.sort()
 	while found.size() > SAVE_KEEP_OLD:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.v%d.json" % int(found.pop_front())))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(slot_dir + "save.v%d.json" % int(found.pop_front())))
 
 
 static var _OLD_SAVE := RegEx.create_from_string("^save\\.v(\\d+)\\.json$")
@@ -11057,6 +11099,474 @@ func _hold_damaged() -> void:
 	load_notice = "Save not read in full. Nothing was changed."
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_CORRUPT))
+
+
+# ==== 1.8 save slots ========================================================
+# Up to SLOT_MAX games on one device, each a whole game in its own files.
+# Game 1 is the save.json every Sol has had (nothing moves, so no risk to an
+# existing save); the others live in user://slots/<n>/, each with its own
+# .bak, copies, backups and auto-backup file. Which game is open and their
+# names belong to the device (user://slots.json), as do the display and
+# sound settings (they follow you from game to game) and the restore guard
+# (one file for the device: a game can't be copied into a second slot and
+# used as an undo).
+const SLOT_MAX := 3
+const SLOTS_FILE := "user://slots.json"
+const SLOT_NAME_MAX := 20
+var slot := 1
+var slot_dir := "user://"
+
+
+static func slot_dir_of(n: int) -> String:
+	return "user://" if n <= 1 else "user://slots/%d/" % n
+
+
+func _use_slot(n: int) -> void:
+	slot = clampi(n, 1, SLOT_MAX)
+	slot_dir = slot_dir_of(slot)
+	if slot > 1:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(slot_dir))
+	SAVE_PATH = slot_dir + "save.json"
+	SAVE_TMP = slot_dir + "save.json.tmp"
+	SAVE_BAK = slot_dir + "save.json.bak"
+	SAVE_CORRUPT = slot_dir + "save.corrupt.json"
+	SAVE_PRE_RESET = slot_dir + "save.pre_reset.json"
+	SAVE_PRE_RESTORE = slot_dir + "save.pre_restore.json"
+
+
+func _slots_read() -> Dictionary:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SLOTS_FILE)) if FileAccess.file_exists(SLOTS_FILE) else null
+	if typeof(d) != TYPE_DICTIONARY:
+		d = {}
+	if not _num(d.get("current")):
+		d["current"] = 1
+	if typeof(d.get("names")) != TYPE_DICTIONARY:
+		d["names"] = {}
+	return d
+
+
+func _slots_write(d: Dictionary) -> void:
+	var f := FileAccess.open(SLOTS_FILE, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(d))
+		f.close()
+
+
+func _open_saved_slot() -> void:
+	## At start: the game that was open last time.
+	if sim_time >= 0.0:
+		return
+	_use_slot(int(_slots_read()["current"]))
+
+
+func slot_name(n: int) -> String:
+	var nm = _slots_read()["names"].get(str(n), "")
+	return String(nm) if typeof(nm) == TYPE_STRING and String(nm) != "" else "Game %d" % n
+
+
+func rename_slot(n: int, name: String) -> String:
+	## A game's own name (letters and spaces, at most SLOT_NAME_MAX). Returns
+	## the name kept.
+	var clean := ""
+	for ch in name.strip_edges():
+		if ch.unicode_at(0) >= 32 and ch.unicode_at(0) != 127:
+			clean += ch
+	clean = clean.substr(0, SLOT_NAME_MAX).strip_edges()
+	var d := _slots_read()
+	if clean == "" or clean == "Game %d" % n:
+		d["names"].erase(str(n))
+	else:
+		d["names"][str(n)] = clean
+	_slots_write(d)
+	changed.emit()
+	return slot_name(n)
+
+
+func _slot_file(n: int) -> Dictionary:
+	## A slot's saved game (main, else .bak), read: {} when it has none.
+	for p in [slot_dir_of(n) + "save.json", slot_dir_of(n) + "save.json.bak"]:
+		if FileAccess.file_exists(p) and GameLog.file_size(p) <= 50 * 1024 * 1024:
+			var d = JSON.parse_string(FileAccess.get_file_as_string(p))
+			if typeof(d) == TYPE_DICTIONARY:
+				return d
+	return {}
+
+
+func slot_used(n: int) -> bool:
+	return n == slot or FileAccess.file_exists(slot_dir_of(n) + "save.json") or FileAccess.file_exists(slot_dir_of(n) + "save.json.bak")
+
+
+func slot_summary(n: int) -> Dictionary:
+	## For the Saves page: name, whether it holds a game, its cash, net
+	## worth and when it was last played (the open game: live figures).
+	var out := {"n": n, "name": slot_name(n), "used": slot_used(n), "open": n == slot, "cash": 0.0, "worth": 0.0, "played": 0.0, "newer": false}
+	if n == slot:
+		out["cash"] = cash
+		out["worth"] = net_worth()
+		out["played"] = now()
+		return out
+	var d := _slot_file(n)
+	if d.is_empty():
+		return out
+	out["cash"] = float(d["cash"]) if _num(d.get("cash")) else 0.0
+	var h = d.get("history", [])
+	if typeof(h) == TYPE_ARRAY and not (h as Array).is_empty() and typeof(h.back()) == TYPE_ARRAY and (h.back() as Array).size() > 1 and _num(h.back()[1]):
+		out["worth"] = float(h.back()[1])
+	out["played"] = float(d["saved_at"]) if _num(d.get("saved_at")) else 0.0
+	out["newer"] = save_version_of(d) > SAVE_VERSION
+	return out
+
+
+func switch_slot(n: int) -> String:
+	## Saves this game, then opens game n (a new game when it has none).
+	## Returns "" when it worked, else why not (nothing changed then). Like
+	## a restore, the pages keep running and redraw from game_reset.
+	if n < 1 or n > SLOT_MAX or n == slot or sim_time >= 0.0:
+		return "That game is already open." if n == slot else "No such game."
+	var keep_ui := {}
+	for k in SETTINGS_UI:
+		if ui.has(k):
+			keep_ui[k] = ui[k]
+	var keep_dev := {"vibrate": vibrate, "reduce_motion": reduce_motion, "sci": sci}
+	if save_held == "":
+		leaving.emit()
+		_end_visit()
+		save_game()
+		auto_backup_now("switch")
+	var old := slot
+	_use_slot(n)
+	_reset_memory()
+	load_held()
+	if save_held != "":
+		var why := "That game is from a newer Sol." if save_held == "newer" else "That game couldn't be read in full. It was kept as it is."
+		_use_slot(old)
+		_reset_memory()
+		load_held()
+		return why
+	for k in keep_ui.keys():
+		ui[k] = keep_ui[k]
+	vibrate = bool(keep_dev["vibrate"])
+	reduce_motion = bool(keep_dev["reduce_motion"])
+	sci = bool(keep_dev["sci"])
+	ui["sci"] = sci
+	var d := _slots_read()
+	d["current"] = slot
+	_slots_write(d)
+	GameLog.info("save", "Opened game %d" % slot)
+	recalc()
+	save_game()   # a new game in an empty slot is on disk at once
+	game_reset.emit()
+	changed.emit()
+	return ""
+
+
+func _reset_memory() -> void:
+	## What a game keeps in memory besides its fields (load_game resets those).
+	_guard = {}
+	_last_sig = 0
+	_last_save_ms = -100000
+	save_failing = false
+	_heavy_cache.clear()
+	_rb_cache = {}
+	_auto_bk_at = -1.0e12
+
+
+func delete_slot(n: int) -> bool:
+	## Deletes a game that isn't open: its files move to
+	## user://slots/deleted-<n>/ (the last deleted game of each slot can come
+	## back once with undelete_slot).
+	if n == slot or n < 1 or n > SLOT_MAX or not slot_used(n):
+		return false
+	var bin := "user://slots/deleted-%d/" % n
+	_wipe_dir(bin)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(bin))
+	_move_game(slot_dir_of(n), bin)
+	var d := _slots_read()
+	d["names"].erase(str(n))
+	_slots_write(d)
+	_auto_cfg_drop(n)
+	GameLog.info("save", "Deleted game %d (kept to undo once)" % n)
+	changed.emit()
+	return true
+
+
+func undelete_slot(n: int) -> bool:
+	var bin := "user://slots/deleted-%d/" % n
+	if n == slot or slot_used(n) or not FileAccess.file_exists(bin + "save.json"):
+		return false
+	if n > 1:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(slot_dir_of(n)))
+	_move_game(bin, slot_dir_of(n))
+	_wipe_dir(bin)
+	changed.emit()
+	return true
+
+
+func can_undelete(n: int) -> bool:
+	return n != slot and not slot_used(n) and FileAccess.file_exists("user://slots/deleted-%d/save.json" % n)
+
+
+static func _game_files(dir: String) -> Array:
+	## A game's own files in its folder (never another slot's folder).
+	var out: Array = []
+	for f in DirAccess.get_files_at(dir):
+		if f.begins_with("save."):
+			out.append(f)
+	return out
+
+
+func _move_game(from: String, to: String) -> void:
+	for f in _game_files(from):
+		DirAccess.rename_absolute(ProjectSettings.globalize_path(from + f), ProjectSettings.globalize_path(to + f))
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(from + "backups")):
+		DirAccess.rename_absolute(ProjectSettings.globalize_path(from + "backups"), ProjectSettings.globalize_path(to + "backups"))
+
+
+static func _wipe_dir(dir: String) -> void:
+	var abs := ProjectSettings.globalize_path(dir)
+	if not DirAccess.dir_exists_absolute(abs):
+		return
+	for sub in DirAccess.get_directories_at(abs):
+		_wipe_dir(dir + sub + "/")
+	for f in DirAccess.get_files_at(abs):
+		DirAccess.remove_absolute(abs.path_join(f))
+	DirAccess.remove_absolute(abs)
+
+
+func game_in_other_slot(started: float) -> int:
+	## The other slot holding the game that started at `started` (0: none).
+	for n in range(1, SLOT_MAX + 1):
+		if n == slot:
+			continue
+		var d := _slot_file(n)
+		if _num(d.get("started_at")) and absf(float(d["started_at"]) - started) < 1.0:
+			return n
+	return 0
+
+
+# ==== 1.8 rolling backups ===================================================
+# Besides .bak, each game keeps a few older good copies in <slot>/backups/:
+# the save as it was at the start of each of the last RING_SESSIONS visits,
+# plus the newest one of each of the last RING_DAYS days. A copy is only ever
+# a file that has just loaded clean (or was just written and read back), so
+# every copy is a good one. Load falls back through them, newest first, when
+# the main file and .bak can't be used, before it ever starts a new game.
+const RING_SESSIONS := 3
+const RING_DAYS := 3
+const RING_DAY_S := 86400.0
+var _ring_day_at := 0.0
+
+
+func ring_dir() -> String:
+	return slot_dir + "backups/"
+
+
+func ring_files() -> Array:
+	## The copies, newest first: [{path, at}].
+	var out: Array = []
+	for f in DirAccess.get_files_at(ProjectSettings.globalize_path(ring_dir())):
+		var m := _RING_NAME.search(f)
+		if m != null:
+			out.append({"path": ring_dir() + f, "at": float(m.get_string(1))})
+	out.sort_custom(func(a, b): return float(a["at"]) > float(b["at"]))
+	return out
+
+
+static var _RING_NAME := RegEx.create_from_string("^save-(\\d+)\\.json$")
+
+
+func _ring_keep(from: String) -> void:
+	## Copies a good save file into the ring, then keeps only what the ring
+	## holds (the newest RING_SESSIONS, and the newest of each of the last
+	## RING_DAYS days).
+	if sim_time >= 0.0 or not FileAccess.file_exists(from):
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ring_dir()))
+	var t := int(Time.get_unix_time_from_system())
+	var dest := ring_dir() + "save-%d.json" % t
+	if FileAccess.file_exists(dest):
+		return
+	if DirAccess.copy_absolute(ProjectSettings.globalize_path(from), ProjectSettings.globalize_path(dest)) != OK:
+		return
+	_ring_day_at = float(t)
+	_ring_prune()
+
+
+func _ring_prune() -> void:
+	var files := ring_files()
+	var keep := {}
+	for i in mini(RING_SESSIONS, files.size()):
+		keep[files[i]["path"]] = true
+	var days := {}
+	for f in files:
+		var day := int(floor(float(f["at"]) / RING_DAY_S))
+		if not days.has(day) and days.size() < RING_DAYS:
+			days[day] = true
+			keep[f["path"]] = true
+	for f in files:
+		if not keep.has(f["path"]):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(String(f["path"])))
+
+
+func _ring_daily() -> void:
+	## A game left running for days still gets its day's copy: the main
+	## file was just written and read back (_write_tmp), so it is good.
+	if sim_time < 0.0 and Time.get_unix_time_from_system() - _ring_day_at >= RING_DAY_S:
+		_ring_keep(SAVE_PATH)
+
+
+func older_copies() -> Array:
+	## Settings > Restore an older copy: the ring and .bak, newest first,
+	## each with its time and cash: [{path, at, cash, worth}].
+	var out: Array = []
+	var list := ring_files()
+	if FileAccess.file_exists(SAVE_BAK):
+		list.append({"path": SAVE_BAK, "at": float(FileAccess.get_modified_time(SAVE_BAK))})
+	for f in list:
+		var j := JSON.new()
+		if j.parse(FileAccess.get_file_as_string(String(f["path"]))) != OK:
+			continue
+		var d = j.data
+		if typeof(d) != TYPE_DICTIONARY or not _num(d.get("cash")):
+			continue
+		var at := float(d["saved_at"]) if _num(d.get("saved_at")) else float(f["at"])
+		var w := 0.0
+		var h = d.get("history", [])
+		if typeof(h) == TYPE_ARRAY and not (h as Array).is_empty() and typeof(h.back()) == TYPE_ARRAY and (h.back() as Array).size() > 1 and _num(h.back()[1]):
+			w = float(h.back()[1])
+		out.append({"path": f["path"], "at": at, "cash": float(d["cash"]), "worth": w})
+	out.sort_custom(func(a, b): return float(a["at"]) > float(b["at"]))
+	return out
+
+
+func restore_copy(path: String) -> bool:
+	## Puts an older copy back, through the same checks as a backup code (the
+	## restore guard too: an older copy can't undo a bet or a trade).
+	restore_error = ""
+	if not FileAccess.file_exists(path) or GameLog.file_size(path) > 50 * 1024 * 1024:
+		restore_error = "That copy is gone."
+		return false
+	var raw := FileAccess.get_file_as_string(path).to_utf8_buffer()
+	var code := BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
+	return restore_code(code)
+
+
+# ==== 1.8 PC: keep a backup file up to date ===================================
+# Once a backup file has been saved or loaded on a computer, Sol can write
+# that same file again: every AUTO_BK_EVERY_S of play, on quit, on a switch
+# of game and after a rebirth. To a .tmp beside it first, read back, then
+# renamed over it, so a crash never leaves it half written. The file's path
+# lives only in user://autobackup.cfg on this computer (one per game): never
+# in the save, a backup code, the log or a problem report. A folder that is
+# gone or can't be written turns it off, with a short line in Settings.
+const AUTO_BK_CFG := "user://autobackup.cfg"
+const AUTO_BK_EVERY_S := 600.0
+var _auto_bk_at := -1.0e12   # unix time of the last write this session
+
+
+func _auto_cfg() -> ConfigFile:
+	var c := ConfigFile.new()
+	c.load(AUTO_BK_CFG)
+	return c
+
+
+func auto_backup() -> Dictionary:
+	## This game's setting: {path, on, at (unix, 0 never), note}.
+	var c := _auto_cfg()
+	var sec := "slot%d" % slot
+	return {"path": String(c.get_value(sec, "path", "")), "on": bool(c.get_value(sec, "on", false)),
+		"at": float(c.get_value(sec, "at", 0.0)), "note": String(c.get_value(sec, "note", ""))}
+
+
+func set_auto_backup_file(path: String) -> void:
+	## A backup file was just saved to or loaded from `path`: it becomes the
+	## file kept up to date, on by default.
+	if not desktop or path == "":
+		return
+	var c := _auto_cfg()
+	var sec := "slot%d" % slot
+	var same := String(c.get_value(sec, "path", "")) == path
+	c.set_value(sec, "path", path)
+	if not same:
+		c.set_value(sec, "on", true)
+	c.set_value(sec, "note", "")
+	c.save(AUTO_BK_CFG)
+	GameLog.info("save", "Backup file kept up to date: %s" % path.get_file())
+
+
+func set_auto_backup_on(on: bool) -> void:
+	var c := _auto_cfg()
+	var sec := "slot%d" % slot
+	c.set_value(sec, "on", on)
+	if on:
+		c.set_value(sec, "note", "")
+	c.save(AUTO_BK_CFG)
+	if on:
+		auto_backup_now("on")
+
+
+func _auto_cfg_drop(n: int) -> void:
+	var c := _auto_cfg()
+	if c.has_section("slot%d" % n):
+		c.erase_section("slot%d" % n)
+		c.save(AUTO_BK_CFG)
+
+
+func _auto_backup_tick() -> void:
+	if sim_time < 0.0 and Time.get_unix_time_from_system() - _auto_bk_at >= AUTO_BK_EVERY_S:
+		auto_backup_now("timer")
+
+
+func auto_backup_now(why: String) -> bool:
+	## Writes the backup file now if it is on (PC). False when it didn't.
+	if not desktop or sim_time >= 0.0 or save_held != "" or not _load_whole:
+		return false
+	var a := auto_backup()
+	if not bool(a["on"]) or String(a["path"]) == "":
+		return false
+	_auto_bk_at = Time.get_unix_time_from_system()
+	var path := String(a["path"])
+	var dir := path.get_base_dir()
+	var err := ""
+	if not DirAccess.dir_exists_absolute(dir):
+		err = "The backup file's folder is gone. Kept up to date: off."
+	else:
+		var text := backup_code() + "\n"
+		var tmp := path + ".tmp"
+		var f := FileAccess.open(tmp, FileAccess.WRITE)
+		if f == null:
+			err = "Sol can't write the backup file there. Kept up to date: off."
+		else:
+			f.store_string(text)
+			f.close()
+			if FileAccess.get_file_as_string(tmp) != text:
+				err = "The backup file didn't write in full. Kept up to date: off."
+			elif DirAccess.rename_absolute(tmp, path) != OK:
+				DirAccess.remove_absolute(path)
+				if DirAccess.rename_absolute(tmp, path) != OK:
+					err = "Sol can't replace the backup file. Kept up to date: off."
+		if err != "":
+			DirAccess.remove_absolute(tmp)
+	var c := _auto_cfg()
+	var sec := "slot%d" % slot
+	if err != "":
+		c.set_value(sec, "on", false)
+		c.set_value(sec, "note", err)
+		c.save(AUTO_BK_CFG)
+		GameLog.warn("save", "Backup file not kept up to date (%s)" % why)
+		return false
+	c.set_value(sec, "at", _auto_bk_at)
+	c.save(AUTO_BK_CFG)
+	GameLog.info("save", "Backup file written (%s)" % why)
+	return true
+
+
+func load_held() -> void:
+	## load_game, then (S2) a load that stopped part-way, before it could
+	## check itself, is held too: nothing is saved over the file.
+	load_game()
+	if not _load_whole and save_held == "":
+		_hold_damaged()
 
 
 func load_game() -> void:
@@ -11820,6 +12330,7 @@ func do_rebirth() -> int:
 	_redo_earn_goals()
 	_record_history()
 	save_game()
+	auto_backup_now("rebirth")   # 1.8 PC: a big moment, so the backup file too
 	flush_changes()
 	return got
 

@@ -103,6 +103,8 @@ func build() -> void:
 	bk.set_texts("Backup")
 	bk.pressed.connect(_on_backup_menu)
 	separator(hc, 50)
+	_saves_row(hc)
+	separator(hc, 50)
 	var gd := _row(hc, "info", true)
 	gd.set_texts("Replay guide")
 	gd.pressed.connect(func():
@@ -114,6 +116,34 @@ func build() -> void:
 
 	# Reset: a quiet row of its own, with a confirm. Never next to the rest.
 	_reset_row(card())
+
+
+func _saves_row(parent: Control) -> Row:
+	## 1.8: Saves: the games on this device and the older copies.
+	var r := _row(parent, "storage", true)
+	r.name = "Saves"
+	r.set_texts("Saves", "Games on this device, older copies")
+	r.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(SavesPage.new()))
+	return r
+
+
+const AUTO_TITLE := "Keep this backup up to date"
+var _autobk_sw: Switch   # PC: the backup file is written again by itself (Game.auto_backup)
+
+
+static func auto_words() -> String:
+	## "Sol backup.txt · written 5 min ago", or why it stopped.
+	var a := Game.auto_backup()
+	if String(a["note"]) != "":
+		return String(a["note"])
+	var at := float(a["at"])
+	var when := "not written yet"
+	if at > 0.0:
+		var mins := int((Time.get_unix_time_from_system() - at) / 60.0)
+		when = "written just now" if mins < 1 else ("written %d min ago" % mins if mins < 120 else "written " + SavesPage.when_words(at))
+	return "%s · %s" % [String(a["path"]).get_file(), when]
 
 
 func _licences_row(parent: Control) -> Row:
@@ -162,6 +192,16 @@ func _sync_extras() -> void:
 	## The newer-save line and the backup row's age (phone and PC).
 	if _blocked_l != null:
 		_blocked_l.visible = Game.get("save_blocked") == true
+	if _autobk_sw != null:
+		var a := Game.auto_backup()
+		var r := _autobk_sw.get_parent()
+		while r != null and not (r is Row):
+			r = r.get_parent()
+		if r != null:
+			r.visible = String(a["path"]) != ""
+			(r as Row).set_texts(AUTO_TITLE, auto_words(), _on_off(bool(a["on"])))
+		if _autobk_sw.on != bool(a["on"]):
+			_autobk_sw.set_on(bool(a["on"]))
 	if _backup_row != null:
 		var t := _backup_row.title_l.text
 		var w := backup_words()
@@ -723,6 +763,12 @@ func _build_desk() -> void:
 	ld.name = "LoadFile"
 	ld.set_texts("Load a backup file")
 	ld.pressed.connect(_on_load_file)
+	# 1.8: once a file is chosen, Sol can keep it up to date by itself.
+	_autobk_sw = _switch_row(data.body, "clock", AUTO_TITLE, bool(Game.auto_backup()["on"]), func(on: bool):
+		Game.set_auto_backup_on(on)
+		_sync_extras())
+	_autobk_sw.name = "AutoBackup"
+	_saves_row(data.body)
 	var bk := _row(data.body, "copy", true)
 	bk.name = "BackupCode"
 	bk.set_texts("Copy or paste a code")
@@ -945,6 +991,7 @@ static func save_backup_to(path: String) -> bool:
 	f.store_string(Game.backup_code() + "\n")
 	f.close()
 	_mark_backup()
+	Game.set_auto_backup_file(path)   # 1.8 PC: this file can be kept up to date
 	return true
 
 
@@ -1008,6 +1055,8 @@ func load_backup_from(path: String) -> void:
 				return
 			code = f.get_as_text().strip_edges()
 			f.close()
+			if code.begins_with(Game.BACKUP_PREFIX):
+				Game.set_auto_backup_file(path)   # 1.8 PC: offered for this file
 	_ask_restore(code, "No backup in that file. A backup starts with SOL1." if path != "" else "No backup file found in Downloads.")
 
 
