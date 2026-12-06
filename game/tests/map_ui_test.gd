@@ -403,6 +403,11 @@ func _gestures(pg, where: String) -> void:
 	pg.open_card(id)
 	await _settle(0.05)
 	var empty := _empty_spot(pg)
+	if empty.x < 0.0:
+		pg.view.pan_by(Vector2(0, pg.view.size.y))   # the small phone: the band past the square's top edge
+		await _settle(0.05)
+		empty = _empty_spot(pg)
+	_ok(empty.x >= 0.0, "%s: there is empty map to tap" % where)
 	if empty.x >= 0.0:
 		await _wobble_tap(_global(pg, empty))
 		_ok(not pg.card_open(), "%s: a tap on the empty map closes the card" % where)
@@ -411,14 +416,16 @@ func _gestures(pg, where: String) -> void:
 func _empty_spot(pg) -> Vector2:
 	## A point on the map far from every pin, the buttons and the card.
 	var v: Control = pg.view
-	for y in range(40, int(v.size.y) - 40, 12):
-		for x in range(30, int(v.size.x) - 80, 12):
+	for y in range(30, int(v.size.y) - 30, 8):
+		for x in range(20, int(v.size.x) - 20, 8):
 			var p := Vector2(x, y)
 			if pg.card_view().visible and pg.card_view().get_global_rect().grow(8.0).has_point(_global(pg, p)):
 				continue
+			if pg.view._btns.get_rect().grow(16.0).has_point(p) or pg.view._credit_box.get_rect().grow(16.0).has_point(p):
+				continue
 			var ok := true
 			for pin in pg.view.pins:
-				if pg.view.pin_screen(String(pin["id"])).distance_to(p) < 40.0:
+				if pg.view.pin_screen(String(pin["id"])).distance_to(p) < 34.0:
 					ok = false
 					break
 			if ok:
