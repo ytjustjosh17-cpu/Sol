@@ -261,6 +261,12 @@ Robot, 90% day, 40 days:
 - £10B day, no videos, seeds 1 / 2 / 3: 13.34 / 12.94 / 12.94 before and after. Crypto was not propping up the pace: the no-videos robot hits every milestone on the same day; only net worth on day 40 moves (by the market's luck).
 - The greedy miner is half a day sooner on its mean (seeds 4 and 5 with H1 and the first M2: 21.3 / 21.3 against 21.5 / 22.3), already with H1 alone. It sells what it mines (it keeps £60M of it), so the drift change can't pay it; the cause is not isolated (the market rolls differently from day 3). It stays later than the normal robot on the mean (21.17 against 20.87), but on seed 1 it ties (20.9). The keen creator is 0.3 days later on its mean. Nothing got easier on the means.
 
+## 1.8: the town map (no money)
+
+The map adds no money. Pins read the numbers Choose a company and the company page already use (`Game.map_pin`: the Data cost to open, `BusinessPage.next_buy` for the next step, `biz_income` or `open_income_preview` for pay), and a pin's Buy calls `open_business`, `buy_unit` or `start_expansion` itself. The saved `map` (seed, mode, town) only places pins and draws the made-up town; its seed comes from its own `RandomNumberGenerator` (a new game or reset) or from `house_seed` hashed with "map" (old saves), never from the shared random numbers. Changing area, choice or made-up town changes nothing else in the save (smoke_test `_map18`).
+
+**Null check:** the thorough robot, seeds 1, 2 and 3 for 40 days, and the check week play byte for byte as before the map's game code (every line the same): 90% on days 20.9, 20.9 and 20.8; 25% 6.9 / 6.5 / 7.5; 50% 11.8 / 11.8 / 11.3; 75% 18.5 / 17.3 / 17.5.
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.
