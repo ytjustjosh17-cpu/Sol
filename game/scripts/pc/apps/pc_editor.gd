@@ -208,13 +208,17 @@ static func gives_text(r: Dictionary) -> String:
 	return "Quality %d, edited %d. Takes %s." % [int(r["q"]), Game.final_quality(int(r["q"])), Plain.dur(Game.edit_secs(int(r["id"])))]
 
 
-func _tick() -> void:
-	## Bars, times and the per-recording lines (skill and parts move them).
+func _tick_bars() -> void:
 	for id in _edit_rows:
 		var row: Dictionary = _edit_rows[id]
 		var p := Game.edit_progress(int(id))
 		(row["bar"] as VidKit.Bar).set_p(maxf(0.0, p))
 		(row["left"] as Label).text = Plain.dur(Game.edit_left_s(int(id))) + " left"
+
+
+func _tick() -> void:
+	## Bars, times and the per-recording lines (skill and parts move them).
+	_tick_bars()
 	for id in _rec_btns:
 		var r := Game.recording_by_id(int(id))
 		if r.is_empty():
@@ -223,8 +227,9 @@ func _tick() -> void:
 
 
 func _process(_d: float) -> void:
+	# The timelines move every frame; the rest at the window's refresh rate.
 	if not _edit_rows.is_empty() and is_visible_in_tree():
-		_tick()
+		_tick_bars()
 
 
 func _edit(id: int, b: Button) -> void:

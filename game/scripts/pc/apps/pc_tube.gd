@@ -292,9 +292,13 @@ static func preview_texts(pre: Dictionary) -> Dictionary:
 	}
 
 
-func _tick_upload() -> void:
+func _tick_bars() -> void:
 	for id in _transfers:
 		(_transfers[id] as PcTransfer).set_progress(Game.upload_progress(int(id)), Game.upload_left_s(int(id)))
+
+
+func _tick_upload() -> void:
+	_tick_bars()
 	if _pre.is_empty() or sel < 0:
 		return
 	var pre: Dictionary = Game.upload_preview(sel, title_i, thumb_i)
@@ -324,8 +328,9 @@ func _tick_upload() -> void:
 
 
 func _process(_d: float) -> void:
+	# The bars move every frame; the rest at the window's refresh rate.
 	if not _transfers.is_empty() and is_visible_in_tree():
-		_tick_upload()
+		_tick_bars()
 
 
 func _upload() -> void:
