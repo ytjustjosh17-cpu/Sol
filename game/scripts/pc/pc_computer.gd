@@ -360,6 +360,7 @@ class CaseArt:
 		var g := share("cam")
 		if PcApi.part_level("cam") <= 0:
 			_empty(r)
+			draw_rect(Rect2(r.get_center().x - 4.0, r.end.y, 8.0, 4.0), UI.TRACK, true)   # its empty mount on the case
 			return
 		PcLook.bevel(self, r, true)
 		var c := r.get_center()

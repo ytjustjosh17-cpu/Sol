@@ -85,12 +85,14 @@ func _draw() -> void:
 # ---- icons ------------------------------------------------------------------------
 
 func desktop_ids() -> Array:
-	## The apps on the desktop: every installed one, in PC_APPS order.
+	## The apps on the desktop: the built-in ones first (App Installer, My
+	## Computer, Bin), then every installed one in PC_APPS order.
 	var out: Array = []
-	for a in PcApi.apps():
-		var id := String(a["id"])
-		if PcApi.installed(id):
-			out.append(id)
+	for pass_builtin in [true, false]:
+		for a in PcApi.apps():
+			var id := String(a["id"])
+			if bool(a.get("builtin", false)) == pass_builtin and PcApi.installed(id):
+				out.append(id)
 	return out
 
 
