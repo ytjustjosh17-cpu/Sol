@@ -158,8 +158,9 @@ func _tap(id: String, chip: Button) -> void:
 	if why != "":
 		AppWindow.no(chip, why)
 		return
-	if PcStyle.buy(id, PcStyle.price(id)):
-		AppWindow.bought()
+	var price := PcStyle.price(id)
+	if PcStyle.buy(id, price):
+		AppWindow.bought(price)
 		Motion.pop(_cards[id]["box"], 1.04)
 		refresh_app()
 	else:

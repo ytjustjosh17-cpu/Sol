@@ -302,6 +302,7 @@ func _map() -> void:
 	g.cash = keep_cash
 	var lost: String = page_script.LOST
 	_ok(lost.contains("savings") and lost.contains("loan") and lost.contains("locked"), "the Lost list says what happens to savings, a loan and locked coins")
+	_ok(lost.contains("brand-deal pay") and String(page_script.channel_line()).contains("brand-deal pay"), "1.8: the sheet says unclaimed brand-deal pay goes with the cash")
 	var kept: String = page_script.KEPT
 	for w in ["cash", "terms", "companies", "mergers", "head office", "property", "shares", "coins", "miners", "chips", "items", "level", "auto clicker", "rewards"]:
 		_ok(lost.contains(w) and not kept.contains(w), "the rebirth sheet lists %s as lost" % w)

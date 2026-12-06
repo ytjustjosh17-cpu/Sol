@@ -277,9 +277,10 @@ var _dl_t := 0.0
 func _process(delta: float) -> void:
 	## A download in progress shows on App Installer's icon (a small bar
 	## under its picture), so the desktop says something is coming. Checked
-	## four times a second; nothing to draw once it is done.
+	## four times a second; nothing to draw once it is done. Hidden (another
+	## section, a phone's other page): no work; it catches up when shown.
 	_dl_t += delta
-	if _dl_t < 0.25:
+	if _dl_t < 0.25 or not is_visible_in_tree():
 		return
 	_dl_t = 0.0
 	var b := icon("installer") as DeskIcon

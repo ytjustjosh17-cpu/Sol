@@ -222,19 +222,19 @@ func _explain() -> void:
 # What a rebirth takes, as Game.do_rebirth() does it: the bank is reset
 # (savings and fixed terms go, an open loan is wiped), locked coins go with
 # the coins, and unclaimed rewards (finished terms among them) are cleared.
-const LOST := "You lose: cash, savings, terms, companies, mergers, head office, property, shares, coins (locked too), your PC (its apps, parts and miners), chips, items, level, auto clicker, rewards to claim. An open loan is wiped."
+const LOST := "You lose: cash, savings, terms, companies, mergers, head office, property, shares, coins (locked too), your PC (its apps, parts and miners), chips, items, level, auto clicker, rewards to claim, brand-deal pay not claimed yet (it goes with the cash). An open loan is wiped."
 const KEPT := "You keep: tree, points, achievements, settings."
 
 
 static func channel_line() -> String:
 	## What a rebirth does to a video channel (Game._videos_rebirth), its
 	## shares read from Data.
-	return "Your channel keeps %d%% of its subscribers and %d%% of its editing skill. Videos already up stop getting views and pay still to come; recordings, edits, uploads in progress and sponsor offers go." % [
+	return "Your channel keeps %d%% of its subscribers and %d%% of its editing skill. Videos already up stop getting views and pay still to come; recordings, edits, uploads in progress and sponsor offers go, and brand-deal pay not claimed yet goes with the cash." % [
 		roundi(Data.VID_REBIRTH_SUBS * 100.0), roundi(Data.VID_REBIRTH_SKILL * 100.0)]
 
 
 static func channel_short() -> String:
-	return "Your channel: %d%% of subscribers kept, %d%% of editing skill; videos stop paying, recordings go" % [
+	return "Your channel: %d%% of subscribers kept, %d%% of editing skill; videos stop paying, recordings and unclaimed deal pay go" % [
 		roundi(Data.VID_REBIRTH_SUBS * 100.0), roundi(Data.VID_REBIRTH_SKILL * 100.0)]
 
 

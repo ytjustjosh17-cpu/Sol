@@ -153,8 +153,9 @@ func _buy(id: String, chip: Button) -> void:
 	if why != "":
 		AppWindow.no(chip, why)
 		return
+	var price := PcApi.app_price(id)   # read before the buy: a free app plays no buy feedback
 	if PcApi.buy_app(id):
-		AppWindow.bought()
+		AppWindow.bought(price)
 		refresh_app()
 	else:
 		AppWindow.no(chip, "Can't buy that now")

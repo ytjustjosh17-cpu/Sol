@@ -71,7 +71,7 @@ static func clock_text() -> String:
 
 func _process(delta: float) -> void:
 	_clock_t += delta
-	if _clock_t >= 1.0:
+	if _clock_t >= 1.0 and is_visible_in_tree():   # hidden: no work; the clock catches up within a second of showing
 		_clock_t = 0.0
 		_tick_clock()
 

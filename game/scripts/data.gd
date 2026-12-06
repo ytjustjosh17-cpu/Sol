@@ -1182,6 +1182,9 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"New videos show views within a minute, and your first three uploads get a new channel boost.",
 	"Each upload shows its viral chance and what raises it. The best title and thumbnail change from video to video.",
 	"Brand deals in Mail: accept, upload the video they ask for, then claim your pay. Delete old emails.",
+	"Personalise on the PC: wallpapers and a taskbar colour. Move the desktop icons where you like.",   # 1.8 joins (helper D)
+	"PC: resize windows from any edge or corner. Double-click a title to make it full size.",
+	"Safer saves, and up to 3 games on one device (Settings > Saves).",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

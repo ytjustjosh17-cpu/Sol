@@ -143,9 +143,11 @@ static func line(text: String, color: Color = UI.TEXT, fs := -1) -> Label:
 	return l
 
 
-static func bought() -> void:
+static func bought(price := 1.0) -> void:
 	## A buy went through: the success buzz, and a stale "Need £X more" goes.
-	Kit.haptic("success")
+	## A free one (price 0: a free app or look) has nothing to celebrate.
+	if price > 0.0:
+		Kit.haptic("success")
 	Kit.drop_stale_toasts()
 
 
