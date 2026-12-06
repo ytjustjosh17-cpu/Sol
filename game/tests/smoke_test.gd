@@ -4643,6 +4643,16 @@ func _channel18(game) -> void:
 	game.advance(9.0 * 60.0)
 	var at10m: float = game.video_views(v1)
 	_check(at1m >= 5.0 and at10m >= 50.0, "ch: a first video shows views within a minute (%d) and %d by ten minutes" % [int(at1m), int(at10m)])
+	var net_keep: int = int(game.pc["net"])
+	game.pc["net"] = 0
+	game.record_video("cars", 2, 65)
+	var dial: int = int(game.recordings[-1]["id"])
+	game.edit_video(dial)
+	game.advance(game.edit_left_s(dial) + 1.0)
+	_check(game.upload_secs(dial) <= 15.0 * 60.0 and game.upload_mbps() == Data.VID_UP_MIN_MBPS, "ch: on Dial-up a Normal video uploads in %d minutes (was 4 hours)" % int(game.upload_secs(dial) / 60.0))
+	game.delete_recording(dial)
+	game.videos.erase(game.video_by_id(dial))
+	game.pc["net"] = net_keep
 	for i in 5:
 		_ch18_video(game, ["cooking", "tech", "cars", "vlogs", "pranks"][i], 2, 65)
 		game.advance(1800.0)
@@ -4769,6 +4779,9 @@ func _channel18(game) -> void:
 	game.advance(Data.VID_PROMO_S)
 	_check(absf(float(pr["pv"]) - float(pr["pr_v"])) < 1.0 and not game._promo_on(pr) and float(game.channel["subs"]) > s0, "ch: all the extra views by the end; subscribers grow")
 	_check(float(pr["earned"]) - e0 >= float(pr["pr_p"]) - 0.01, "ch: and its ad pay (%s) is paid" % game.money_short(float(pr["pr_p"])))
+	var pch: Dictionary = game.video_chart(prid)
+	var step: float = 3600.0 if String(pch["unit"]) == "hour" else 86400.0
+	_check((pch["promo"] as Array).size() == 2 and int(pch["promo"][0]) == int(floor(float(pr["pr_a0"]) / step)), "ch: its chart shades the window from the age it was promoted (%s %d)" % [String(pch["unit"]), int(pch["promo"][0]) if (pch["promo"] as Array).size() == 2 else -1])
 	# On average about VID_PROMO_PAY of the price comes back as ad pay, never more on average.
 	var mean := 0.0
 	for k in 4000:

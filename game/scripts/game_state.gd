@@ -3692,9 +3692,11 @@ const VID_STATES := ["editing", "edited", "uploading", "live", "done"]
 # promotion (pr_t0 its start on the channel clock, pr_v/pr_s/pr_l/pr_p the
 # extra views, subscribers, likes and pay it brings, pr_f the share in so
 # far, pr_k its size + 1, 0 none; pr_luck), pv its views so far; pr_n
-# promotions it has had (seeds the next); ed 1 when an editor made it.
+# promotions it has had (seeds the next); ed 1 when an editor made it;
+# t_up the channel clock when it went live; pr_a0 its age when promoted
+# (where its chart shades the window).
 const VID_NUMS := ["work", "left", "age", "views", "likes", "subs", "pot", "rpm", "subs_pot", "likes_pot", "vx", "earned", "mb", "sp_pay", "sp_amt",
-	"sb", "vc", "pr_t0", "pr_v", "pr_s", "pr_l", "pr_p", "pr_f", "pr_k", "pr_luck", "pv", "pr_n", "ed", "t_up"]
+	"sb", "vc", "pr_t0", "pr_v", "pr_s", "pr_l", "pr_p", "pr_f", "pr_k", "pr_luck", "pv", "pr_n", "ed", "t_up", "pr_a0"]
 const DEAL_STATES := ["offer", "deal", "up", "ready", "done", "gone"]   # up: its video is uploading
 
 
@@ -4188,9 +4190,15 @@ func thumb_fit(id: int, style: int) -> float:
 	return float(Data.VID_THUMB_FITS[_vid_perm(id, "hfit")[style]])
 
 
+func combo_pair(id: int) -> Array:
+	## [title_i, style] of the pair that suits each other.
+	var c := _vid_perm(id, "combo")
+	return [int(c[0]), int(c[1])]
+
+
 func combo_fit(id: int, title_i: int, style: int) -> float:
 	## One seeded title and thumbnail pair suits each other: VID_COMBO_X.
-	var c := _vid_perm(id, "combo")
+	var c := combo_pair(id)
 	return Data.VID_COMBO_X if title_i == int(c[0]) and style == int(c[1]) else 1.0
 
 
@@ -4231,12 +4239,19 @@ static func upload_mb(length: int) -> float:
 	return float(Data.VID_LENGTHS[clampi(length, 1, 3) - 1]["mb"])
 
 
+func upload_mbps() -> float:
+	## A video's upload speed: the internet's, never under VID_UP_MIN_MBPS
+	## (1.8: on Dial-up a Normal video took 4 hours, one at a time, so a new
+	## channel's videos sat uploading for days).
+	return maxf(net_mbps(), Data.VID_UP_MIN_MBPS)
+
+
 func upload_secs(id: int) -> float:
 	## How long the upload takes at today's internet speed.
 	var v := video_by_id(id)
 	if v.is_empty():
 		return 0.0
-	return upload_mb(int(v["len"])) * 8.0 / net_mbps()
+	return upload_mb(int(v["len"])) * 8.0 / upload_mbps()
 
 
 func upload_progress(id: int) -> float:
@@ -4258,7 +4273,7 @@ func upload_left_s(id: int) -> float:
 		if String(v["state"]) == "uploading":
 			mb += float(v["left"])
 			if int(v["id"]) == id:
-				return mb * 8.0 / net_mbps()
+				return mb * 8.0 / upload_mbps()
 	return 0.0
 
 
@@ -4660,7 +4675,7 @@ func _tick_videos(dt: float) -> void:
 					_edit_done(v)
 					moved = true
 		var budget := dt
-		var rate := net_mbps() / 8.0   # MB a second
+		var rate := upload_mbps() / 8.0   # MB a second
 		for v in videos:
 			if budget <= 0.0:
 				break
@@ -5053,6 +5068,7 @@ func promote(id: int, size: int) -> bool:
 	v["pr_n"] = float(v.get("pr_n", 0.0)) + 1.0
 	v["pr_k"] = float(size + 1)
 	v["pr_t0"] = float(channel.get("t", 0.0))
+	v["pr_a0"] = maxf(0.0, float(v["age"]))
 	v["pr_f"] = 0.0
 	v["pr_luck"] = luck
 	v["pr_v"] = float(pre["views"]) * luck
@@ -5179,8 +5195,7 @@ func video_chart(id: int) -> Dictionary:
 	var step := 86400.0 if daily else 3600.0
 	var span := Data.VID_DONE_TAU * Data.VID_TAU if daily else 48.0 * 3600.0
 	var n := int(ceil(span / step))
-	var t_up := float(v.get("t_up", float(channel.get("t", 0.0)) - age))
-	var p0 := float(v.get("pr_t0", 0.0)) - t_up
+	var p0 := float(v.get("pr_a0", 0.0))
 	var has_pr := int(v.get("pr_k", 0)) > 0
 	var bars: Array = []
 	var pr_bars: Array = []

@@ -408,6 +408,9 @@ const VID_TAU := 86400.0
 # within a minute and most of a day's in the first few hours.
 const VID_TAU_FAST := 3600.0
 const VID_FAST_SHARE := 0.2
+# Uploads never crawl slower than this (Mbps): Dial-up's 0.056 took 4 hours
+# for a Normal video, one at a time; now 13 minutes (Broadband: under 2).
+const VID_UP_MIN_MBPS := 1.0
 const VID_DONE_TAU := 6.0
 const VID_SUB_RATE := [0.01, 0.03]   # new subscribers a view: base + extra x (quality/100)^2
 const VID_LIKE_RATE := [0.02, 0.04]  # likes a view: base + extra x quality/100
@@ -481,7 +484,7 @@ const VID_REBIRTH_SKILL := 0.5
 # order seeded by the video (and its topic and length); the options are shown
 # in a seeded order too. One seeded title and thumbnail pair also suits each
 # other (VID_COMBO_X), so the best pick needs a look at both. A careful pick
-# averages about x1.26 (1.7's best about x1.28), a careless one about x1.07.
+# averages about x1.28 (1.7's best about x1.28), a careless one about x1.07.
 const VID_TITLE_FITS := [0.95, 1.03, 1.1]
 const VID_THUMB_FITS := [0.95, 1.03, 1.1]
 const VID_COMBO_X := 1.17

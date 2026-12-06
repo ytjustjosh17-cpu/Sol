@@ -365,7 +365,7 @@ func _video_row(v: Dictionary) -> Control:
 		open_vid = -1 if open_vid == id else id
 		refresh_app())
 	col.add_child(b)
-	col.add_child(_num("VNums_%d" % id, UI.label("", Kit.fs_caption(), UI.TEXT)))
+	col.add_child(_num("VNums_%d" % id, AppWindow.line("", UI.TEXT, Kit.fs_caption())))
 	var bd := badges(v)
 	if not bd.is_empty():
 		col.add_child(AppWindow.line(", ".join(bd), UI.sub(), Kit.fs_caption()))

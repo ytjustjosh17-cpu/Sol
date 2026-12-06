@@ -356,6 +356,13 @@ static func fit_text(id: int, t: int, h: int) -> String:
 	out.append("Thumbnail: good fit" if hb else "Thumbnail: could fit better")
 	if Game.combo_fit(id, t, h) > 1.0:
 		out.append("These two go well together")
+	else:
+		# Half of the pair that suits each other is picked: a nudge to try the other half.
+		var c := Game.combo_pair(id)
+		if int(c[0]) == t:
+			out.append("This title suits one of the thumbnails")
+		elif int(c[1]) == h:
+			out.append("This thumbnail suits one of the titles")
 	return ". ".join(out) + "."
 
 
@@ -506,8 +513,9 @@ func _vid_row(v: Dictionary) -> Control:
 	var t := UI.label(String(v["title"]), Kit.fs_secondary(), UI.TEXT, true)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(t)
-	var nums := HBoxContainer.new()
-	nums.add_theme_constant_override("separation", 10)
+	var nums := HFlowContainer.new()   # wraps on a narrow phone (views, pay, Going viral)
+	nums.add_theme_constant_override("h_separation", 10)
+	nums.add_theme_constant_override("v_separation", 0)
 	col.add_child(nums)
 	var views := UI.label("", Kit.fs_caption(), UI.TEXT)
 	views.name = "Views"
