@@ -59,6 +59,7 @@ var only := -1             # -1: the Invest tab; 0: Shares only (Stocks), 2: Cry
 var _sum_card: Control     # the summary card (hidden on the Invest tab's Shares and Crypto)
 var _pc_cards := {}        # tab -> {"line": Label, "btn": Button, "row": Row} (the Invest tab)
 const TAB_APP := {0: "stocks", 2: "wallet"}
+var _mood_sub: Label     # 1.7: the mood banner's second line
 
 
 func _init(only_tab := -1) -> void:
@@ -405,22 +406,27 @@ func _summary_card(parent: Control) -> void:
 	_hint = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.add_child(_hint)
-	# Crypto only: market mood as a word and a thin bar with one marker.
+	# Crypto only (1.7): the market mood as a banner: a short bar in its
+	# colour, its name and how long it has run, and what it means.
 	var mb := HBoxContainer.new()
-	mb.add_theme_constant_override("separation", 12)
+	mb.name = "MoodBanner"
+	mb.add_theme_constant_override("separation", 10)
 	sp.add_child(mb)
 	_mood_box = mb
-	_mood_label = UI.label("", UI.FS_CAPTION, UI.SUB)
-	_mood_label.custom_minimum_size.x = 96
-	mb.add_child(_mood_label)
-	mb.add_child(UI.label("Fear", UI.FS_CAPTION, UI.SUB))
 	_mood_bar = Control.new()
-	_mood_bar.custom_minimum_size = Vector2(0, 16)
-	_mood_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mood_bar.custom_minimum_size = Vector2(4, 0)
 	_mood_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mood_bar.draw.connect(_draw_mood)
 	mb.add_child(_mood_bar)
-	mb.add_child(UI.label("Greed", UI.FS_CAPTION, UI.SUB))
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 0)
+	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mb.add_child(mv)
+	_mood_label = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
+	mv.add_child(_mood_label)
+	_mood_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
+	_mood_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mv.add_child(_mood_sub)
 
 
 func _news_card() -> Control:
@@ -462,13 +468,28 @@ func _paint_chips() -> void:
 
 
 func _draw_mood() -> void:
-	## A thin track with one marker: fear on the left, greed on the right.
-	# A reading, not a control: a short upright tick, not a round knob.
-	var w := _mood_bar.size.x
-	var y := _mood_bar.size.y * 0.5
-	_mood_bar.draw_line(Vector2(0, y), Vector2(w, y), UI.TRACK, 4.0, true)
-	var x := clampf(w * _mood_value / 100.0, 2.0, w - 2.0)
-	_mood_bar.draw_line(Vector2(x, y - 7.0), Vector2(x, y + 7.0), UI.TEXT, 3.0, true)
+	## The banner's bar: a short upright line in the mood's colour (the name
+	## beside it says the mood, so colour is never the only sign).
+	var r := Rect2(Vector2(0, 3), Vector2(_mood_bar.size.x, maxf(0.0, _mood_bar.size.y - 6.0)))
+	_mood_bar.draw_colored_polygon(UI.rounded_rect_poly(r, 2.0), mood_color(Game.coin_mood()))
+
+
+static func mood_color(id: String) -> Color:
+	## Bull run UP, Crash DOWN, Frenzy WARN, Calm quiet.
+	match id:
+		"bull":
+			return UI.UP
+		"crash":
+			return UI.DOWN
+		"frenzy":
+			return UI.WARN
+	return UI.SUB
+
+
+static func mood_line() -> String:
+	## "Bull run · 5 h" (how long it has run says nothing about when it ends).
+	var age := Game.mood_age_s()
+	return Game.mood_name() if age < 60.0 else "%s · %s" % [Game.mood_name(), _span(age)]
 
 
 static func mood_name(v: float) -> String:
@@ -510,7 +531,7 @@ func refresh_view() -> void:
 func _latest_news(kind: String) -> Dictionary:
 	for i in range(Game.news.size() - 1, -1, -1):
 		var it: Dictionary = Game.news[i]
-		var is_coin := not Game._coin(String(it["sym"])).is_empty()
+		var is_coin := Game.news_is_coin(it)   # 1.7: the crypto mood counts as crypto news
 		if is_coin == (kind == "coin"):
 			return it
 	return {}
@@ -522,11 +543,11 @@ func _set_news(r: Row, it: Dictionary) -> void:
 	if it.is_empty():
 		return
 	var pct := float(it["pct"])
-	var move := AssetDetail.change_text(pct)
-	if it.has("mine"):
-		move = "Mining ×%s" % str(snappedf(1.0 + pct / 100.0, 0.1))
-	r.set_texts(String(it["text"]), "News · " + String(it["sym"]), move)
-	r.value_l.add_theme_color_override("font_color", UI.change_color(pct))
+	var move := NewsPage.move_text(it)
+	var tag := Game.news_size(it)
+	var sym := String(it["sym"]) if String(it["sym"]) != "" else "Crypto"
+	r.set_texts(String(it["text"]), "News · " + sym + (" · " + tag if tag != "" else ""), move)
+	r.value_l.add_theme_color_override("font_color", NewsPage.move_color(it))
 
 
 static func qty_short(q: float) -> String:
@@ -674,8 +695,8 @@ func refresh() -> void:
 			_sum_right_note.text = "from locks + mining" if sph > 0.0 and mph > 0.0 else ("from locks" if sph > 0.0 else "from mining")
 			_mood_box.visible = true
 			_reinvest_box.visible = false
-			_mood_value = Game.market_mood()
-			_mood_label.text = "Mood: " + mood_name(_mood_value)
+			_mood_label.text = mood_line()
+			_mood_sub.text = Game.mood_blurb()
 			_mood_bar.queue_redraw()
 			_set_news(_news_rows[_news_rows.size() - 1], _latest_news("coin"))
 			var cmine: Array = []
@@ -1675,7 +1696,7 @@ func _dk_refresh_coins() -> void:
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
 	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s · Mining %s" % [UI.per_h(sph), UI.per_h(mph)])
-	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
+	_dk_stat(4, "Mood", mood_line(), Game.mood_blurb(), mood_color(Game.coin_mood()))
 	var rows: Array = []
 	var mine: Array = []
 	for c in Data.COINS:

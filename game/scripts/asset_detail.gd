@@ -2,10 +2,10 @@ class_name AssetDetail
 extends Page
 ## One company share or one coin: chart, what you own, buy, sell, staking and news.
 
-const RANGES := ["1H", "1D", "1W"]
-const RANGE_WORDS := ["Hour", "Day", "Week"]          # phone: words, not "1H" (a3 M13)
-const RANGE_PAST := ["past hour", "past day", "past week"]
-const RANGE_MIN := [60, 1440, 10080]
+const RANGES := ["1H", "1D", "1W", "1M"]   # 1.7: a month too (index 3, so saved choices still fit)
+const RANGE_WORDS := ["Hour", "Day", "Week", "Month"]          # phone: words, not "1H" (a3 M13)
+const RANGE_PAST := ["past hour", "past day", "past week", "past month"]
+const RANGE_MIN := [60, 1440, 10080, 43200]
 
 var kind := "share"   # "share" or "coin"
 var sym := ""
@@ -32,6 +32,11 @@ var _news_box: VBoxContainer
 var _news_count := -1
 var _scrubbing := false
 var _tc: TwoCol
+var _kind_btn: Control     # 1.7: line or candles
+var _ath: Label            # coins: the all-time high and how far under it
+var _alert_row: Row        # coins: price alerts
+var _dk_ath: Label
+var _dk_alert: Button
 
 
 func _fit_cols(_l := false) -> void:
@@ -98,15 +103,32 @@ func build() -> void:
 	_chart.scrub.connect(_on_scrub)
 	lcol.add_child(_chart)
 	_seg = Segmented.new(RANGE_WORDS, "bare")
-	var r := clampi(int(Game.ui.get("range", 1)), 0, 2)  # default 1D, the lists' window
+	var r := clampi(int(Game.ui.get("range", 1)), 0, RANGES.size() - 1)  # default 1D, the lists' window
 	_seg.select(r)
 	_chart.set_range(RANGES[r])
+	_chart.set_candles(bool(Game.ui.get("chart_candles", false)))
 	_seg.changed.connect(func(i: int):
 		Kit.haptic("selection")
 		Game.ui["range"] = i
 		_chart.set_range(RANGES[i])
 		refresh())
-	lcol.add_child(_seg)
+	# The range words, and on the right the switch between line and candles.
+	var rr := HBoxContainer.new()
+	rr.add_theme_constant_override("separation", 0)
+	lcol.add_child(rr)
+	_seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rr.add_child(_seg)
+	var kb := IconButton.new("stats", 48.0)
+	kb.name = "CandleSwitch"
+	kb.pressed.connect(_toggle_candles)
+	rr.add_child(kb)
+	_kind_btn = kb
+	_paint_kind()
+	if kind == "coin":
+		_ath = UI.label("", UI.FS_CAPTION, UI.SUB)
+		_ath.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_ath.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lcol.add_child(_ath)
 	# Buy (the main action) and Sell sit right under the chart, so the tab bar
 	# never hides them; wide, they head the right column, beside the chart.
 	var bv := VBoxContainer.new()
@@ -142,6 +164,15 @@ func build() -> void:
 			Kit.tick()
 			_on_convert())
 		lc.add_child(_convert)
+		# 1.7: price alerts, a quiet line in the news when the price crosses.
+		separator(lc, 50)
+		_alert_row = Row.new("news", "", true)
+		_alert_row.name = "AlertRow"
+		InvestPage._wrap(_alert_row)
+		_alert_row.pressed.connect(func():
+			Kit.tick()
+			_on_alert())
+		lc.add_child(_alert_row)
 	# What you own, in one card on one three-column grid: hidden when you own none.
 	var c := card(rcol)
 	_own_card = c.get_parent()
@@ -343,7 +374,7 @@ func _on_scrub(p: float, i: int, n: int) -> void:
 	if _scrubbing:
 		_price.text = price_text(p)
 		var steps := n - 1 - i
-		var unit: int = [1, 15, 60][_seg.index]
+		var unit: int = int(PriceChart.STEP_MIN.get(RANGES[_seg.index], 1))
 		_change.text = "now" if steps == 0 else "%s ago" % Plain.dur(float(steps * unit * 60))
 		_change.add_theme_color_override("font_color", UI.SUB)
 	else:
@@ -401,7 +432,13 @@ func refresh() -> void:
 		var mq := Game.mine_per_hour(sym)
 		var mt := Game.money_short(mq).substr(Game.CUR.length()) if mq >= 1000.0 else InvestPage.qty_short(mq)
 		_mine_rate.text = "%s %s /h" % [mt, sym] if nr > 0 else "-"
-		_lock_row.get_parent().get_parent().visible = total > 0.0   # nothing to lock until you own some
+		_lock_row.get_parent().get_parent().visible = true   # 1.7: alerts are on this card too
+		_lock_row.visible = total > 0.0   # nothing to lock until you own some
+		_lock_row.get_parent().get_child(_lock_row.get_index() + 1).visible = total > 0.0   # its line
+		_convert.visible = total > 0.0
+		_convert.get_parent().get_child(_convert.get_index() + 1).visible = total > 0.0
+		_alert_row.set_texts("Price alerts", alerts_text(sym), "")
+		_ath.text = ath_text(sym)
 		var left := Game.stake_left(sym)
 		# The real % a day (after the limit on all locks): for what is locked,
 		# or, before any lock, for locking all you hold.
@@ -440,6 +477,68 @@ func refresh() -> void:
 	if news_n != _news_count:
 		_news_count = news_n
 		_fill_news()
+
+
+func _toggle_candles() -> void:
+	## Line or candles (remembered for every chart page).
+	Kit.haptic("selection")
+	var on := not bool(Game.ui.get("chart_candles", false))
+	Game.ui["chart_candles"] = on
+	_chart.set_candles(on)
+	_paint_kind()
+
+
+func _paint_kind() -> void:
+	## The switch shows what a tap gives: candles from the line, the line from candles.
+	var on := bool(Game.ui.get("chart_candles", false))
+	if _kind_btn is IconButton:
+		var ic: Icon = (_kind_btn as IconButton)._icon
+		ic.kind = "invest" if on else "stats"
+		ic.queue_redraw()
+		_kind_btn.tooltip_text = "Show a line" if on else "Show candles"
+	elif _kind_btn is Button:
+		(_kind_btn as Button).text = "Line" if on else "Candles"
+
+
+static func ath_text(s: String) -> String:
+	## "All-time high £98.2K · 12.5% under" (the high and the gap the game keeps).
+	var under := Game.ath_under_pct(s)
+	if under < 0.05:
+		return "All-time high %s · at it now" % price_text(Game.ath(s))
+	return "All-time high %s · %s under" % [price_text(Game.ath(s)), pct_text(under)]
+
+
+static func alerts_text(s: String) -> String:
+	## This coin's alerts in words: "Over £82.6K · Under £67.6K", or how to set one.
+	var parts: Array = []
+	for al in Game.alerts_for(s):
+		parts.append(("Over " if bool(al["above"]) else "Under ") + Game.alert_money(float(al["at"])))
+	return " · ".join(parts) if not parts.is_empty() else "Tell me when it crosses a price"
+
+
+func _on_alert() -> void:
+	## A pick list: the alerts set (tap to remove), then prices to set one at
+	## (today's price and the steps in Data.ALERT_STEPS; what a line shows is
+	## exactly what it sets).
+	var opts: Array = []
+	for al in Game.alerts_for(sym):
+		var at := float(al["at"])
+		opts.append([["del", at], "Remove: %s %s" % ["over" if bool(al["above"]) else "under", Game.alert_money(at)]])
+	var why := Game.alert_block_reason()
+	if why == "":
+		for pct in Data.ALERT_STEPS:
+			var at := Game.alert_price(sym, float(pct))
+			opts.append([["add", at], "%s %s" % ["Over" if pct > 0.0 else "Under", Game.alert_money(at)], null, "%s%d%%" % ["+" if pct > 0.0 else "−", int(absf(pct))]])
+	var body := "A quiet line in the news when %s crosses it. Now %s." % [sym, Game.alert_money(Game.price(sym))]
+	if why != "":
+		body += " " + why + "."
+	Kit.pick("Price alerts", opts, null, func(v):
+		var a: Array = v
+		if String(a[0]) == "del":
+			Game.remove_alert(sym, float(a[1]))
+		elif Game.add_alert(sym, float(a[1])):
+			Kit.toast("Alert set: %s %s" % [sym, Game.alert_money(float(a[1]))])
+		refresh(), body)
 
 
 func _fill_news() -> void:
@@ -593,19 +692,28 @@ func _build_desk() -> void:
 	_change = UI.label("", Kit.fs_secondary())
 	hv.add_child(_change)
 	_seg = Plain.DeskTabs.new(RANGES, true)
-	_seg.tooltip_text = "Last hour, day or week"
-	var r := clampi(int(Game.ui.get("range", 1)), 0, 2)
+	_seg.tooltip_text = "Last hour, day, week or month"
+	var r := clampi(int(Game.ui.get("range", 1)), 0, RANGES.size() - 1)
 	_seg.select(r)
 	_seg.changed.connect(func(i: int):
 		Game.ui["range"] = i
 		_chart.set_range(RANGES[i])
 		refresh())
 	head.add_child(_seg)
+	var kbd := DeskUI.button("Candles", "plain", "Show the price as candles or a line")
+	kbd.name = "CandleSwitch"
+	kbd.custom_minimum_size.y = 28
+	kbd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	kbd.pressed.connect(_toggle_candles)
+	head.add_child(kbd)
+	_kind_btn = kbd
 	var info := info_line(kind, sym)
 	_dk_info = UI.label(info, Kit.fs_caption(), Plain.sub_col())
 	q.body.add_child(_dk_info)
 	_chart = PriceChart.new(sym, RANGES[r], true)
 	_chart.show_range = true
+	_chart.set_candles(bool(Game.ui.get("chart_candles", false)))
+	_paint_kind()
 	_chart.custom_minimum_size = Vector2(0, 240)
 	_chart.scrub.connect(_on_scrub)
 	q.body.add_child(_chart)
@@ -617,6 +725,8 @@ func _build_desk() -> void:
 	_dk_hi = _dk_fig(hl, "High", "The highest price in this range")
 	_dk_lo = _dk_fig(hl, "Low", "The lowest price in this range")
 	_avg = _dk_fig(hl, "Your average", "What you paid for each one, on average (the dashed line)")
+	if kind == "coin":
+		_dk_ath = _dk_fig(hl, "All-time high", "The highest price this coin has reached, and how far under it it is now")
 	# The order ticket: what you have, what it pays, and the trades.
 	var t := DeskPanel.new("Trade")
 	body.add_child(t)
@@ -655,6 +765,11 @@ func _build_desk() -> void:
 		_dk_conv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_dk_conv.pressed.connect(_on_convert)
 		ch.add_child(_dk_conv)
+		_dk_alert = DeskUI.button("Price alert", "secondary", "A quiet line in the news when the price crosses yours")
+		_dk_alert.name = "AlertButton"
+		_dk_alert.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_dk_alert.pressed.connect(_on_alert)
+		ch.add_child(_dk_alert)
 	_why = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.body.add_child(_why)
@@ -733,6 +848,11 @@ func _refresh_desk() -> void:
 	if vals.size() > 1:
 		_dk_hi.text = price_text(float(vals.max()))
 		_dk_lo.text = price_text(float(vals.min()))
+	if _dk_ath != null:
+		_dk_ath.text = "%s · %s under" % [price_text(Game.ath(sym)), pct_text(Game.ath_under_pct(sym))] if Game.ath_under_pct(sym) >= 0.05 else "%s · at it now" % price_text(Game.ath(sym))
+		var al := Game.alerts_for(sym)
+		_dk_alert.text = "Price alert" if al.is_empty() else "Alerts (%d)" % al.size()
+		_dk_alert.tooltip_text = "A quiet line in the news when the price crosses yours" + ("" if al.is_empty() else ": " + alerts_text(sym))
 	var book := _book()
 	var free := Game.holding(book, sym)
 	var locked := Game.staked(sym) if kind == "coin" else 0.0

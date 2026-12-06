@@ -40,8 +40,7 @@ func refresh() -> void:
 		ch.queue_free()
 	var shown: Array = []
 	for i in range(Game.news.size() - 1, -1, -1):
-		var sym := String(Game.news[i].get("sym", ""))
-		var is_coin := not Game._coin(sym).is_empty()
+		var is_coin := Game.news_is_coin(Game.news[i])   # 1.7: the crypto mood too
 		if _filter == 0 or (_filter == 1 and not is_coin) or (_filter == 2 and is_coin):
 			shown.append(Game.news[i])
 	if shown.is_empty():
@@ -79,6 +78,44 @@ static func ago(t: float) -> String:
 	return "%dd" % int(s / 86400.0)
 
 
+static func move_text(item: Dictionary) -> String:
+	## A headline's right-hand side: what it did to the price; mining news its
+	## change in mining speed; 1.7: a mood change the mood, an alert "Alert".
+	if item.has("alert"):
+		return "Alert"
+	if item.has("mood"):
+		return Game.mood_name(String(item["mood"]))
+	var pct := float(item.get("pct", 0.0))
+	if item.has("mine"):
+		# Mining news changes how fast coins are mined, not the price.
+		return "Mining ×%s" % str(snappedf(1.0 + pct / 100.0, 0.1))
+	return AssetDetail.change_text(pct)
+
+
+static func move_color(item: Dictionary) -> Color:
+	if item.has("alert"):
+		return UI.SUB
+	if item.has("mood"):
+		return InvestPage.mood_color(String(item["mood"]))
+	return UI.change_color(float(item.get("pct", 0.0)))
+
+
+static func sub_text(item: Dictionary) -> String:
+	## Ticker ("Crypto" for the mood), the age when it says something ("now"
+	## says nothing), and 1.7's size tag: Small, Big or Huge.
+	var sym := String(item.get("sym", ""))
+	if sym == "" and item.has("mood"):
+		sym = "Crypto"
+	var parts: Array = [sym]
+	var age := ago(float(item.get("t", 0.0)))
+	if age != "now":
+		parts.append(age)
+	var tag := Game.news_size(item)
+	if tag != "":
+		parts.append(tag)
+	return " · ".join(parts)
+
+
 static func news_row(item: Dictionary, chevron: bool, keep_gap := false) -> Row:
 	## Headline (wraps), ticker and age under it; the move on the right, level
 	## with the headline's first line, with an arrow so colour isn't the only signal.
@@ -89,10 +126,7 @@ static func news_row(item: Dictionary, chevron: bool, keep_gap := false) -> Row:
 	r.title_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	r.value_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	r.align_top(10)
-	var move := AssetDetail.change_text(pct)
-	if item.has("mine"):
-		# Mining news changes how fast coins are mined, not the price.
-		move = "Mining ×%s" % str(snappedf(1.0 + pct / 100.0, 0.1))
+	var move := move_text(item)
 	# The company's or coin's logo at the start, so a headline is easy to place.
 	var sym := String(item.get("sym", ""))
 	if not Game._stock(sym).is_empty() or not Game._coin(sym).is_empty():
@@ -102,10 +136,8 @@ static func news_row(item: Dictionary, chevron: bool, keep_gap := false) -> Row:
 		var sp := Control.new()
 		sp.custom_minimum_size = Vector2(32, 32)
 		r.set_lead(sp)
-	# Ticker, then the age only when it says something ("now" says nothing).
-	var age := ago(float(item.get("t", 0.0)))
-	r.set_texts(String(item.get("text", "")), sym if age == "now" else "%s · %s" % [sym, age], move)
-	r.value_l.add_theme_color_override("font_color", UI.change_color(pct))
+	r.set_texts(String(item.get("text", "")), sub_text(item), move)
+	r.value_l.add_theme_color_override("font_color", move_color(item))
 	if not chevron:
 		# Read-only row: no press highlight.
 		r.disabled = true
@@ -176,6 +208,8 @@ func _desk_fit() -> void:
 	if not narrow:
 		cols.append({"key": "sym", "title": "Ticker", "width": 64, "semibold": true})
 	cols.append({"key": "move", "title": "Move", "width": 84 if tiny else 104, "align": "right", "tip": "What the news did to the price (mining news changes how fast coins are mined)"})
+	if not tiny:
+		cols.append({"key": "size", "title": "Size", "width": 56, "tip": "How big the news was: Small, Big or Huge"})
 	cols.append({"key": "when", "title": "When", "width": 52, "align": "right"})
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
 	_dt.selectable = false
@@ -199,7 +233,8 @@ func _refresh_desk() -> void:
 		var item: Dictionary = Game.news[i]
 		var sym := String(item.get("sym", ""))
 		var is_coin := not Game._coin(sym).is_empty()
-		if not (_filter == 0 or (_filter == 1 and not is_coin) or (_filter == 2 and is_coin)):
+		var crypto := Game.news_is_coin(item)   # 1.7: the crypto mood too
+		if not (_filter == 0 or (_filter == 1 and not crypto) or (_filter == 2 and crypto)):
 			continue
 		var t := float(item.get("t", 0.0))
 		var key := "%d|%s|%s" % [int(t), sym, String(item.get("text", ""))]
@@ -227,16 +262,14 @@ func _refresh_desk() -> void:
 				_heads[key] = hl
 			head = _heads[key]
 		var pct := float(item.get("pct", 0.0))
-		var move := AssetDetail.change_text(pct)
-		if item.has("mine"):
-			move = "Mining ×%s" % str(snappedf(1.0 + pct / 100.0, 0.1))
+		var move := move_text(item)
 		var opens := not Game._stock(sym).is_empty() or is_coin
 		var age := ago(t)
 		rows.append({"id": key, "lead": _tiles[key],
 			"tip": String(item.get("text", "")) + ("\n%s · %s" % [sym, "just now" if age == "now" else age + " ago"]) + ("\nClick to open %s" % sym if opens else ""),
-			"cells": {"text": head, "sym": sym, "move": move, "when": age},
-			"sort": {"when": t, "move": pct, "text": String(item.get("text", ""))},
-			"colors": {"move": UI.change_color(pct), "when": UI.SUB}})
+			"cells": {"text": head, "sym": sym if sym != "" or not crypto else "Crypto", "move": move, "when": age, "size": Game.news_size(item)},
+			"sort": {"when": t, "move": pct, "text": String(item.get("text", "")), "size": ["", "Small", "Big", "Huge"].find(Game.news_size(item))},
+			"colors": {"move": move_color(item), "when": UI.SUB, "size": UI.SUB}})
 	for d in [_tiles, _heads]:
 		for k in (d as Dictionary).keys():
 			if not keep.has(k):

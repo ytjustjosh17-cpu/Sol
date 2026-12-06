@@ -293,13 +293,27 @@ func _run() -> void:
 	_inv_tab(1)
 	await _shot("07_invest_property")
 	_inv_tab(2)
+	g.market["mood"] = "bull"   # 1.7 step 3: the mood banner shows a Bull run
+	g.market["since"] = g.now() - 5.0 * 3600.0
+	g.flush_changes()
 	await create_timer(0.6).timeout
 	await _shot("08_invest_crypto")
+	g.add_alert("XRP", g.alert_price("XRP", 10.0))   # 1.7: a price alert set
 	main.set("_last_push_ms", -100000)
 	_inv().push_page.emit(AssetDetail.new("coin", "XRP"))
 	await _shot("09_coin")
 	if not root.get_node("Kit").desktop: _top().scroll.scroll_vertical = 600
 	await _shot("09b_coin_staking")
+	g.ui["chart_candles"] = true   # 1.7: the same chart as candles, a month
+	g.ui["range"] = 3
+	main.pop()
+	await create_timer(0.5).timeout
+	main.set("_last_push_ms", -100000)
+	_inv().push_page.emit(AssetDetail.new("coin", "XRP"))
+	await _shot("09f_coin_candles")
+	g.ui["chart_candles"] = false
+	g.ui["range"] = 1
+	g.market["mood"] = "calm"
 	g.buy_asset("coin", "XRP", 2.0e4)
 	TradeSheet.open("coin", "XRP", "sell")
 	await _shot("09e_sell")

@@ -55,8 +55,8 @@ var _stake_note: Label
 var _mkt_w := -1.0
 var _cols2 := -1
 
-const RANGES := ["1H", "1D", "1W"]
-const RANGE_MIN := [60, 1440, 10080]
+const RANGES := AssetDetail.RANGES      # 1.7: 1H, 1D, 1W and 1M
+const RANGE_MIN := AssetDetail.RANGE_MIN
 const SIDE_W := 420.0         # the chart column beside the market
 const SIDE_WIDE := 460.0      # ...on a roomy page
 const TWO_MIN := 1000.0       # content this wide gets two columns
@@ -327,9 +327,9 @@ func _build_chart() -> void:
 	_c_move.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pr.add_child(_c_move)
 	_c_range = Plain.DeskTabs.new(RANGES, true)
-	_c_range.tooltip_text = "Last hour, day or week"
+	_c_range.tooltip_text = "Last hour, day, week or month"
 	_c_range.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_c_range.select(clampi(int(Game.ui.get("range", 1)), 0, 2))
+	_c_range.select(clampi(int(Game.ui.get("range", 1)), 0, RANGES.size() - 1))
 	_c_range.changed.connect(func(i: int):
 		Game.ui["range"] = i
 		_c_chart.set_range(RANGES[i])
@@ -337,6 +337,18 @@ func _build_chart() -> void:
 	head.add_child(_c_range)
 	_c_chart = PriceChart.new("", RANGES[_c_range.index], true)
 	_c_chart.show_range = true
+	_c_chart.set_candles(bool(Game.ui.get("chart_candles", false)))
+	# 1.7: line or candles, beside the ranges (remembered for every chart).
+	var kb := DeskUI.button("Line" if _c_chart.candles else "Candles", "plain", "Show the price as candles or a line")
+	kb.name = "CandleSwitch"
+	kb.custom_minimum_size.y = 28
+	kb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	kb.pressed.connect(func():
+		var on := not _c_chart.candles
+		Game.ui["chart_candles"] = on
+		_c_chart.set_candles(on)
+		kb.text = "Line" if on else "Candles")
+	head.add_child(kb)
 	_c_chart.custom_minimum_size = Vector2(0, 200)
 	_c_chart.scrub.connect(_on_chart_scrub)
 	_chart_p.body.add_child(_c_chart)
@@ -813,7 +825,8 @@ func _hold_note(_sym: String) -> String:
 	if _coins():
 		# The swing is in the Risk column; only the lock's payback here.
 		var pd := Game.stake_payback_days(_sym)
-		return ("Lock earns back in %s" % UI.dur(pd * 86400.0)) if pd != INF else ""
+		var ath := AssetDetail.ath_text(_sym)   # 1.7: the all-time high and how far under it
+		return ("Lock earns back in %s · %s" % [UI.dur(pd * 86400.0), ath]) if pd != INF else ath
 	if Game.holding(Game.shares, _sym) <= 0.0:
 		return ""   # the rule is in the Best hold bonus tooltip
 	return "Hold bonus %s" % AssetDetail.bonus_text(Game.hold_bonus(_sym))
