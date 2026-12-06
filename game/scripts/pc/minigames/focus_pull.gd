@@ -1,7 +1,7 @@
 extends MiniGame
 ## Focus pull: the presenter walks nearer and further, so the sharp point
-## drifts along the lens ring. Drag the ring sideways to keep its mark under
-## the pointer; the picture goes soft (ghosted copies, no shader) the
+## drifts along the focus strip (the lens ring, seen side on). Drag the strip
+## sideways to keep its mark under the pointer; the picture goes soft (ghosted copies, no shader) the
 ## further off you are. The score is how sharp the take was over the round.
 
 const FLAT := 0.03          # this close: sharp, full marks
@@ -18,7 +18,8 @@ var _sum := 0.0
 func _init() -> void:
 	super()
 	id = "focus"
-	hint = "Drag the ring. Keep it sharp"
+	hint = "Drag the strip. Keep it sharp"
+	how = "The sharp point drifts. Drag the focus strip so the diamond stays under the line."
 	hint_icon = "magnifying-glass-plus"
 	play_len = 24.0
 

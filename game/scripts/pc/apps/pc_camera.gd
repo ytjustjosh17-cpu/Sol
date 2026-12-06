@@ -35,6 +35,7 @@ var cam_l: Label
 var rec_b: Button
 var quick_b: Button
 var quick_l: Label
+var tip_l: Label
 var result_box: Control
 var result_l: Label
 
@@ -122,6 +123,10 @@ func build_app() -> void:
 		calm = on
 		Game.ui["cam_calm"] = on)
 	crow.add_child(calm_sw)
+	# A tip before the first take (none recorded yet).
+	tip_l = AppWindow.line("", UI.TEXT, Kit.fs_caption())
+	tip_l.name = "FirstTip"
+	content.add_child(tip_l)
 	# Record, and Quick record once it opens.
 	rec_b = VidKit.act_btn("Record", true)
 	rec_b.name = "Record"
@@ -144,6 +149,14 @@ func build_app() -> void:
 	result_l = AppWindow.line("", UI.TEXT)
 	rc.add_child(result_l)
 	rc.add_child(AppWindow.line("Edit it in Video Editor.", UI.sub(), Kit.fs_caption()))
+
+
+const FIRST_TIP := "First take? Each game shows how to play before its 3-2-1. Calm makes the games slower and the green wider."
+
+
+static func first_take() -> bool:
+	## No mini-game take recorded yet (the count Quick record waits on).
+	return Game.quick_record_left() >= Data.VID_QUICK_AFTER
 
 
 const RADIO_W := 150.0   # a topic button this wide has room for its radio dot
@@ -196,6 +209,8 @@ func refresh_app() -> void:
 	trend_l.text = "Trending today: %s. A trending topic gets more views." % " and ".join(tn) if not tn.is_empty() else ""
 	var n := rounds_for(length)
 	len_l.text = "%d round%s of mini-games%s" % [n, "" if n == 1 else "s", ". Long videos pay more a view." if length == 3 else ""]
+	tip_l.visible = first_take()
+	tip_l.text = FIRST_TIP
 	var ready := Game.quick_record_ready()
 	quick_b.visible = ready
 	if ready:
@@ -350,6 +365,18 @@ func _show_result(text: String) -> void:
 	result_l.text = text
 	result_box.visible = true
 	Motion.pop(result_box, 1.02)
+	_scroll_to_result()
+
+
+func _scroll_to_result() -> void:
+	## The take's result sits at the foot of the page: scroll it into view
+	## (the window is back from the game, laid out a frame or two later).
+	if scroll == null or not is_inside_tree():
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(self) and is_instance_valid(result_box) and result_box.is_visible_in_tree():
+		scroll.ensure_control_visible(result_box)
 
 
 func _process(_d: float) -> void:

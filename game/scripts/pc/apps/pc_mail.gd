@@ -57,7 +57,7 @@ static func offer_text(sp: Dictionary) -> String:
 
 
 static func left_text(sp: Dictionary) -> String:
-	var left := Plain.dur(Game.sponsor_left_s(int(sp["id"])))
+	var left := UI.dur(Game.sponsor_left_s(int(sp["id"])))
 	if bool(sp["accepted"]):
 		return "Deal on: upload a %s video within %s." % [Game.topic_name(String(sp["topic"])), left]
 	return "Answer within %s." % left

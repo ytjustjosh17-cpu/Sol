@@ -23,8 +23,9 @@ var _last_beat := -10.0
 func _init() -> void:
 	super()
 	id = "beat"
-	hint = "Tap on the beat"
-	hint_icon = "hand-tap"
+	hint = "Click or Space on the beat" if Kit.desktop else "Tap on the beat"
+	hint_icon = "film-strip" if Kit.desktop else "hand-tap"
+	how = "Cut marks slide to the line. %s as each one reaches it." % MiniGame.tap_word()
 	uses_key = true
 
 

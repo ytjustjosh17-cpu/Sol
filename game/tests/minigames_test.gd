@@ -172,8 +172,8 @@ func _new_game(id: String, calm: bool, seed_n: int, rect := host_rect) -> Contro
 	return g
 
 
-func _play(id: String, calm: bool, kind: String, seed_n := 3, reduced := false) -> Dictionary:
-	var g := _new_game(id, calm, seed_n)
+func _play(id: String, calm: bool, kind: String, seed_n := 3, reduced := false, rect := host_rect) -> Dictionary:
+	var g := _new_game(id, calm, seed_n, rect)
 	g.reduced = reduced
 	var got: Array = []
 	g.finished.connect(func(s: int) -> void: got.append(s))
@@ -227,6 +227,30 @@ func _game(id: String) -> void:
 	var rr: Dictionary = await _play(id, false, "perfect", seed_base, true)
 	_ok(int(rr["score"]) >= PERFECT_MIN, "%s: still playable with Reduce motion (%d)" % [name, rr["score"]])
 	_ok(m1 >= m0 + 5, "%s: calm is easier for a so-so player (%d to %d)" % [name, m0, m1])
+	await _good(id)
+
+
+const GOOD_MIN := 70
+const GOOD_MAX := 95
+const SMALL_RECT := Rect2(4, 4, 320, 396)   # a 320x568 phone's Camera window under its title, over the bar
+
+
+func _good(id: String) -> void:
+	## B4 (1.7 play-test): a player who plays well, with human limits (about
+	## 0.2 s late, a slightly unsteady hand, taps a few hundredths off),
+	## scores 70 to 95 on average: the games are not too hard to do well in,
+	## and good play is not perfect. Several rounds, calm off, on the test's
+	## phone and on a small phone's window.
+	var name := String(MG.names[id])
+	for rect in [host_rect, SMALL_RECT]:
+		var sum := 0
+		var got: Array = []
+		for sd in [seed_base, seed_base + 1, seed_base + 2, seed_base + 3]:
+			var r: Dictionary = await _play(id, false, "good", sd, false, rect)
+			sum += int(r["score"])
+			got.append(int(r["score"]))
+		var avg := roundi(sum / 4.0)
+		_ok(avg >= GOOD_MIN and avg <= GOOD_MAX, "%s: a good player scores %d to %d at %dx%d (%d: %s)" % [name, GOOD_MIN, GOOD_MAX, int(rect.size.x), int(rect.size.y), avg, str(got)])
 
 
 # ---- the bots ---------------------------------------------------------------
@@ -288,13 +312,15 @@ func _bot_steady(kind: String, g: Control, f: Finger, st: Dictionary, rng: Rando
 	if not f.down:
 		f.press(g.stage_rect.get_center())
 	var want: Vector2 = g.seen()
-	if kind == "mid":
-		# Late by 0.3 s, a hand that drifts a little, and an arm that eases there.
+	if kind == "mid" or kind == "good":
+		# Late by 0.3 s, a hand that drifts a little, and an arm that eases
+		# there (a good player: 0.2 s late, a steadier hand).
+		var good := kind == "good"
 		var aim: Vector2 = st.get("aim", Vector2.ZERO)
-		aim = (aim + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.02).limit_length(0.08)
+		aim = (aim + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * 0.02).limit_length(0.05 if good else 0.08)
 		st["aim"] = aim
-		want = Vector2(_lagged(st, "seen", g.seen(), 0.3)) + aim
-		want = g.cam + (want - g.cam) * 0.12
+		want = Vector2(_lagged(st, "seen", g.seen(), 0.2 if good else 0.3)) + aim
+		want = g.cam + (want - g.cam) * (0.2 if good else 0.12)
 	f.move_by(-(want - g.cam) * u)
 
 
@@ -312,11 +338,13 @@ func _bot_focus(kind: String, g: Control, f: Finger, st: Dictionary, rng: Random
 	if not f.down:
 		f.press(ring.get_center())
 	var want: float = g.ft
-	if kind == "mid":
-		var aim: float = clampf(float(st.get("aim", 0.0)) + rng.randf_range(-1, 1) * 0.01, -0.05, 0.05)
+	if kind == "mid" or kind == "good":
+		var good := kind == "good"
+		var lim := 0.025 if good else 0.05
+		var aim: float = clampf(float(st.get("aim", 0.0)) + rng.randf_range(-1, 1) * 0.01, -lim, lim)
 		st["aim"] = aim
-		want = float(_lagged(st, "ft", g.ft, 0.35)) + aim
-		want = g.f + (want - g.f) * 0.1
+		want = float(_lagged(st, "ft", g.ft, 0.2 if good else 0.35)) + aim
+		want = g.f + (want - g.f) * (0.2 if good else 0.1)
 	f.move_by(Vector2((g.f - want) * k, 0))
 
 
@@ -329,12 +357,13 @@ func _bot_take(kind: String, g: Control, f: Finger, st: Dictionary, rng: RandomN
 			f.tap(g.stage_rect.get_center())
 		return
 	# So-so: sees the line coming, taps when it thinks it is there, a
-	# little early or late (up to about 0.2 s either way).
+	# little early or late (up to about 0.2 s either way; a good player 0.1).
 	var key := "plan%d" % g.k
 	if not st.has(key):
 		var eta: float = (g.z - g.x) / v
 		if eta > 0.3:
-			st[key] = g.pt + eta + rng.randf_range(-0.22, 0.22)
+			var j := 0.1 if kind == "good" else 0.22
+			st[key] = g.pt + eta + rng.randf_range(-j, j)
 	elif float(st[key]) > 0.0 and g.pt >= float(st[key]):
 		st[key] = -1.0
 		f.tap(g.stage_rect.get_center())
@@ -356,11 +385,13 @@ func _bot_light(kind: String, g: Control, f: Finger, st: Dictionary, rng: Random
 		return
 	# So-so: notices a change after 0.5 s, then slides each light in turn at
 	# a hand's pace and lets go a little off.
-	var seen: Array = _lagged(st, "tg", (g.tg as Array).duplicate(), 0.5)
+	var good := kind == "good"
+	var seen: Array = _lagged(st, "tg", (g.tg as Array).duplicate(), 0.4 if good else 0.5)
 	var i := int(st.get("i", 0))
 	var goal_key := "goal%d" % i
 	if not st.has(goal_key) or absf(float(st[goal_key + "_tg"]) - float(seen[i])) > 0.001:
-		st[goal_key] = clampf(float(seen[i]) + rng.randf_range(-0.15, 0.15), 0.0, 1.0)
+		var j := 0.1 if good else 0.15
+		st[goal_key] = clampf(float(seen[i]) + rng.randf_range(-j, j), 0.0, 1.0)
 		st[goal_key + "_tg"] = float(seen[i])
 	var goal: float = st[goal_key]
 	var cur: float = g.v[i]
@@ -369,7 +400,8 @@ func _bot_light(kind: String, g: Control, f: Finger, st: Dictionary, rng: Random
 		f.release()
 		st["i"] = (i + 1) % 3
 		return
-	var nxt := cur + clampf(goal - cur, -0.8 * DT, 0.8 * DT)
+	var sp := 1.6 if good else 0.8   # a hand's pace: the slider's whole length in this many seconds^-1
+	var nxt := cur + clampf(goal - cur, -sp * DT, sp * DT)
 	if not f.down:
 		f.press(Vector2(col.get_center().x, g.y_of(i, cur)))
 	f.move_to(Vector2(col.get_center().x, g.y_of(i, nxt)))
@@ -380,11 +412,13 @@ func _bot_sound(kind: String, g: Control, f: Finger, st: Dictionary, rng: Random
 		return
 	var lvl: float = g.level
 	var aim: float = g.MID
-	if kind == "mid":
-		lvl = float(_lagged(st, "lvl", g.level, 0.3))
+	if kind == "mid" or kind == "good":
+		var good := kind == "good"
+		lvl = float(_lagged(st, "lvl", g.level, 0.18 if good else 0.3))
 		aim += float(st.get("aim", 0.0))
 		if rng.randf() < 0.02:
-			st["aim"] = rng.randf_range(-0.05, 0.05)
+			var j := 0.025 if good else 0.05
+			st["aim"] = rng.randf_range(-j, j)
 	var want_down := lvl < aim
 	if want_down and not f.down:
 		f.press(g.hold_rect().get_center())
@@ -406,9 +440,10 @@ func _bot_beat(kind: String, g: Control, f: Finger, st: Dictionary, rng: RandomN
 			f.tap(g.stage_rect.get_center())
 			st["i"] = i + 1
 		return
-	# So-so: off by up to about 0.18 s.
+	# So-so: off by up to about 0.18 s (a good player 0.1).
 	if not st.has("at"):
-		st["at"] = b + rng.randf_range(-0.18, 0.18)
+		var j := 0.1 if kind == "good" else 0.18
+		st["at"] = b + rng.randf_range(-j, j)
 	if g.pt >= float(st["at"]):
 		f.tap(g.stage_rect.get_center())
 		st["i"] = i + 1

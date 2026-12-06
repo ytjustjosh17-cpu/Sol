@@ -27,6 +27,7 @@ func _init() -> void:
 	super()
 	id = "steady"
 	hint = "Drag to keep them in the ring"
+	how = "The presenter wanders off. Drag the picture to keep them inside the ring."
 	hint_icon = "corners-out"
 	play_len = 24.0
 

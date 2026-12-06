@@ -125,9 +125,18 @@ static func awards_text() -> String:
 	return " and ".join(got) if got.size() <= 2 else ", ".join(got.slice(0, got.size() - 1)) + " and " + String(got[-1])
 
 
+const SLOW_S := 120.0   # an upload this long says where faster internet comes from
+
+
+static func views_pay_h() -> float:
+	## What views pay an hour now, merch left out (video_pay_per_hour counts
+	## both; merch has its own line, so it is never shown twice).
+	return maxf(0.0, Game.video_pay_per_hour() - Game.merch_per_hour())
+
+
 static func pay_text() -> String:
 	if Game.monetised():
-		return "Video pay is on: %s now." % UI.per_h(Game.video_pay_per_hour())
+		return "Views pay %s now." % UI.per_h(views_pay_h())
 	return "Pay starts at %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN))
 
 
@@ -313,8 +322,7 @@ func _tick_upload() -> void:
 		VidKit.set_pair(_pre["rpm"], tx["rpm"])
 		VidKit.set_pair(_pre["pay"], tx["pay"])
 	var notes: Array = []
-	if not paid:
-		notes.append("Pay starts at %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)))
+	# (Before pay starts the channel card above already says when: once is enough.)
 	if bool(pre["trend"]):
 		notes.append("Trending topic: more views.")
 	if Game.uploads_today() >= Data.VID_FULL_DAY:
@@ -324,7 +332,10 @@ func _tick_upload() -> void:
 	(_pre["notes"] as Label).text = " ".join(notes)
 	(_pre["notes"] as Label).visible = not notes.is_empty()
 	var ahead := not _uploading().is_empty()
-	(_pre["time"] as Label).text = "Upload takes %s%s" % [Plain.dur(Game.upload_secs(sel)), ", after the one going up" if ahead else ""]
+	var t := "Upload takes %s%s." % [UI.dur(Game.upload_secs(sel)), ", after the one going up" if ahead else ""]
+	if Game.upload_secs(sel) >= SLOW_S and PcTransfer.faster_hint() != "":
+		t += " " + PcTransfer.faster_hint()   # a slow line: where a faster one comes from
+	(_pre["time"] as Label).text = t
 
 
 func _process(_d: float) -> void:

@@ -26,7 +26,8 @@ var _key_down := false
 func _init() -> void:
 	super()
 	id = "sound"
-	hint = "Hold. Keep it in the green"
+	hint = "Hold the mouse or Space. Keep it green" if Kit.desktop else "Hold. Keep it in the green"
+	how = "%s to turn the mic up, let go to let it fall. Keep the needle in the green, off the amber." % ("Hold the mouse button or Space" if Kit.desktop else "Hold anywhere")
 	hint_icon = "speaker-high"
 	uses_key = true
 	play_len = 24.0
@@ -130,13 +131,15 @@ func _draw_stage(cv: Control, r: Rect2) -> void:
 		if a >= PEAK - 0.05:
 			col = UI.WARN if lit else Color(UI.WARN, 0.25)
 		elif a >= lo and a <= hi:
-			col = UI.UP if lit else Color(UI.UP, 0.25)
+			col = UI.UP if lit else Color(UI.UP, 0.5)
 		elif lit:
 			col = UI.TEXT
 		cv.draw_rect(Rect2(mx + i * sw + 1.0, my, sw - 3.0, mh), col)
-	# Brackets over and under the green part (a shape, not just colour).
+	# Brackets over and under the green part (a shape, not just colour),
+	# and an outline round it.
 	var zx0 := mx + lo * mw
 	var zx1 := mx + hi * mw
+	cv.draw_rect(Rect2(zx0 - 2.0, my - 3.0, zx1 - zx0 + 2.0, mh + 6.0), UI.UP, false, 2.0)
 	for yy in [my - 8.0, my + mh + 8.0]:
 		cv.draw_line(Vector2(zx0, yy), Vector2(zx1, yy), UI.UP, 2.0)
 		var d := 5.0 if yy < my else -5.0

@@ -230,6 +230,7 @@ func _camera() -> void:
 	var tr: Array = g.trending_topics()
 	_ok(not tr.is_empty() and cam.trend_l.text.contains(g.topic_name(String(tr[0]))), "today's trending topic is named (%s)" % cam.trend_l.text)
 	_ok(not cam.quick_b.visible and cam.quick_l.text.begins_with("%d more recordings" % Data.VID_QUICK_AFTER), "Quick record waits: %s" % cam.quick_l.text)
+	_ok(cam.tip_l.is_visible_in_tree() and cam.tip_l.text.contains("Calm"), "before the first take a tip says how it goes (%s)" % cam.tip_l.text)
 	await _fit("Camera", cam)
 	# A webcam and mic three levels up: a score records higher (so "recorded at" is not the score).
 	g.pc["parts"]["cam"] = 3
@@ -251,6 +252,9 @@ func _camera() -> void:
 	_ok(cam.game.input_hook.is_valid(), "the game notes input for the away timer (input_hook)")
 	_ok(not cam.scroll.visible and cam.game.get_global_rect().size.x >= 280.0 and cam.game.get_global_rect().size.y >= 300.0, "the game fills the window (%s)" % cam.game.get_global_rect().size)
 	_ok(cam.round_l.text.begins_with("Round 1 of 3"), "the round is named (%s)" % cam.round_l.text)
+	await _settle(0.1)
+	_ok(cam.game.state == cam.game.COUNT and cam.game.how != "" and cam.game._how.is_visible_in_tree() and cam.game._how.get_global_rect().size.y > 20.0, "How to play shows over the 3-2-1 (%s)" % cam.game.how)
+	_ok(cam.game.get_global_rect().encloses(cam.game._how.get_global_rect()), "and fits inside the game")
 	var ids: Array = [cam.game.id]
 	for s in [80, 90, 71]:
 		cam._on_round(s)
@@ -264,6 +268,9 @@ func _camera() -> void:
 	_ok(not rec.is_empty() and int(rec["score"]) == avg and String(rec["topic"]) == "cars" and int(rec["len"]) == 3, "the average (%d) is recorded as a Long Cars video" % avg)
 	_ok(not rec.is_empty() and int(rec["q"]) == g.cam_quality(avg) and int(rec["q"]) > avg, "it records at the webcam's quality (%d)" % (int(rec["q"]) if not rec.is_empty() else -1))
 	_ok(not rec.is_empty() and cam.result_l.text == "Score %d, recorded at %d." % [avg, int(rec["q"])], "the result shows what it recorded at (%s)" % cam.result_l.text)
+	await _settle(0.3)
+	_ok(cam.scroll.get_global_rect().grow(1.0).encloses(cam.result_box.get_global_rect()), "the page scrolls to the result (%s in %s)" % [cam.result_box.get_global_rect(), cam.scroll.get_global_rect()])
+	_ok(not cam.tip_l.visible, "the first-take tip has gone")
 	# Leaving during the first 3-2-1 records nothing; leaving mid-round keeps a 0.
 	cam.len_seg.select(0, true)
 	await _settle(0.05)
@@ -342,6 +349,7 @@ func _editor() -> void:
 	var gid := int(good["id"])
 	var row: Dictionary = ed._rec_btns.get(gid, {})
 	_ok(not row.is_empty() and (row["sub"] as Label).text.contains("edited %d" % g.final_quality(int(good["q"]))), "a recording shows what an edit gives (%s)" % ((row["sub"] as Label).text if not row.is_empty() else "none"))
+	_ok(not row.is_empty() and not (row["sub"] as Label).text.contains(":"), "its time reads like 8m, not 8:00")
 	await _fit("Video Editor", ed)
 	var shown_q: int = g.final_quality(int(good["q"]))
 	await _click(row["edit"])
@@ -362,7 +370,7 @@ func _editor() -> void:
 	ed._tick()
 	var bar = ed._edit_rows[gid]["bar"]
 	_ok(absf(bar.p - g.edit_progress(gid)) < 0.01 and absf(bar.p - 0.5) < 0.05, "the timeline is half full (%.2f)" % bar.p)
-	_ok(String(ed._edit_rows[gid]["left"].text).begins_with(load("res://scripts/plain.gd").dur(g.edit_left_s(gid))), "the time left is the game's (%s)" % ed._edit_rows[gid]["left"].text)
+	_ok(String(ed._edit_rows[gid]["left"].text).begins_with(load("res://scripts/ui.gd").dur(g.edit_left_s(gid))), "the time left is the game's (%s)" % ed._edit_rows[gid]["left"].text)
 	await _fit("Video Editor editing", ed)
 	# Delete the take that scored 0, with a confirm.
 	var zero := -1
@@ -403,10 +411,16 @@ func _tube() -> void:
 	g.channel["subs"] = 0.0
 	tb.refresh_app()
 	_ok(tb.pay_l.text == "Pay starts at %s subscribers." % g.group(int(Data.VID_PAY_SUBS_MIN)) and not tb.merch_l.visible, "no pay before %s subscribers (%s)" % [g.group(int(Data.VID_PAY_SUBS_MIN)), tb.pay_l.text])
+	_ok(tb._pre.has("notes") and not (tb._pre["notes"] as Label).text.contains("Pay starts"), "\"Pay starts at\" shows once (the channel card), not again in the preview (%s)" % (tb._pre["notes"] as Label).text if tb._pre.has("notes") else "")
+	var tt: String = (tb._pre["time"] as Label).text if tb._pre.has("time") else ""
+	_ok(tt.begins_with("Upload takes ") and not tt.contains(":"), "the upload time reads like 8m, not 8:00 (%s)" % tt)
+	_ok(g.upload_secs(tb.sel) < tb.SLOW_S or tt.contains("Speed Test"), "a slow upload says where faster internet comes from (%s)" % tt)
 	g.channel["subs"] = 250000.0
 	tb.refresh_app()
 	_ok(tb.awards_p.get_node("Value").text == String(Data.VID_AWARDS[0][1]) and g.award_level() == 1, "a Silver award at 250K (%s)" % tb.awards_p.get_node("Value").text)
 	_ok(tb.merch_l.visible and tb.merch_l.text.contains(UIs.per_h(g.merch_per_hour())), "the merch line is merch_per_hour (%s)" % tb.merch_l.text)
+	var vp: float = tb.views_pay_h()
+	_ok(absf(vp + g.merch_per_hour() - g.video_pay_per_hour()) < 0.01 and tb.pay_l.text.contains(UIs.per_h(vp)), "the pay line is views alone, merch on its own line, never counted twice (%s / %s)" % [tb.pay_l.text, tb.merch_l.text])
 	g.channel["subs"] = 5000.0
 	tb.refresh_app()
 	_ok(tb.subs_l.text == load("res://scripts/pc/apps/vid_kit.gd").count(5000.0) and tb.pay_l.text.contains(load("res://scripts/ui.gd").per_h(g.video_pay_per_hour())), "subscribers and pay are the game's (%s, %s)" % [tb.subs_l.text, tb.pay_l.text])
@@ -471,7 +485,7 @@ func _mail() -> void:
 	var off = _named(ml, "Offer_%d" % int(a["id"]))
 	var texts: Array = off.find_children("*", "Label", true, false).map(func(l): return l.text) if off != null else []
 	_ok(texts.has("Make a %s video, get %s." % [g.topic_name(String(a["topic"])), g.money_short(float(a["pay"]))]), "an offer shows its topic and pay %s" % str(texts))
-	_ok(String(ml._rows[int(a["id"])]["left"].text).contains(load("res://scripts/plain.gd").dur(g.sponsor_left_s(int(a["id"])))), "and the time left to answer")
+	_ok(String(ml._rows[int(a["id"])]["left"].text).contains(load("res://scripts/ui.gd").dur(g.sponsor_left_s(int(a["id"])))), "and the time left to answer")
 	await _fit("Mail", ml)
 	var ida := int(a["id"])
 	var idb := int(sps[1]["id"])

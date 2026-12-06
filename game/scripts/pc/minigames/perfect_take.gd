@@ -24,8 +24,9 @@ var _clap := 0.0            # the clapper's arm (1 open, 0 shut)
 func _init() -> void:
 	super()
 	id = "take"
-	hint = "Tap in the green"
-	hint_icon = "hand-tap"
+	hint = "Click or Space in the green" if Kit.desktop else "Tap in the green"
+	hint_icon = "camera" if Kit.desktop else "hand-tap"
+	how = "A line sweeps the bar. %s while it is in the green zone. Five takes." % MiniGame.tap_word()
 	uses_key = true
 	play_len = 60.0   # ends after five takes (calm, with no taps: about 33 s)
 
@@ -173,9 +174,11 @@ func _draw_stage(cv: Control, r: Rect2) -> void:
 	var zw := half_zone() * 2.0 * bar.size.x
 	var zone := Rect2(zx, bar.position.y, zw, bar.size.y)
 	var hit := pause_t >= 0.0 and results.size() > 0 and float(results.back()) >= 0.55
-	cv.draw_rect(zone, Color(UI.UP, 0.55 if hit else 0.28))
-	cv.draw_line(Vector2(zx, bar.position.y - 6.0), Vector2(zx, bar.end.y + 6.0), UI.UP, 2.0)
-	cv.draw_line(Vector2(zx + zw, bar.position.y - 6.0), Vector2(zx + zw, bar.end.y + 6.0), UI.UP, 2.0)
+	# The zone: a strong fill and a solid outline, easy to see on a small phone.
+	cv.draw_rect(zone, Color(UI.UP, 0.7 if hit else 0.45))
+	cv.draw_rect(zone.grow(-1.0), UI.UP, false, 2.0)
+	cv.draw_line(Vector2(zx, bar.position.y - 8.0), Vector2(zx, bar.end.y + 8.0), UI.UP, 3.0)
+	cv.draw_line(Vector2(zx + zw, bar.position.y - 8.0), Vector2(zx + zw, bar.end.y + 8.0), UI.UP, 3.0)
 	var lx := bar.position.x + x * bar.size.x
 	cv.draw_line(Vector2(lx, bar.position.y - 12.0), Vector2(lx, bar.end.y + 12.0), UI.TEXT, 4.0)
 	cv.draw_circle(Vector2(lx, bar.position.y - 12.0), 5.0, UI.TEXT)

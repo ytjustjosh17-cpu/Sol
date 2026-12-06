@@ -205,7 +205,7 @@ func _ready_row(v: Dictionary) -> Control:
 
 static func gives_text(r: Dictionary) -> String:
 	## A recording's line: its quality now, what an edit makes of it, how long.
-	return "Quality %d, edited %d. Takes %s." % [int(r["q"]), Game.final_quality(int(r["q"])), Plain.dur(Game.edit_secs(int(r["id"])))]
+	return "Quality %d, edited %d. Takes %s." % [int(r["q"]), Game.final_quality(int(r["q"])), UI.dur(Game.edit_secs(int(r["id"])))]
 
 
 func _tick_bars() -> void:
@@ -213,7 +213,7 @@ func _tick_bars() -> void:
 		var row: Dictionary = _edit_rows[id]
 		var p := Game.edit_progress(int(id))
 		(row["bar"] as VidKit.Bar).set_p(maxf(0.0, p))
-		(row["left"] as Label).text = Plain.dur(Game.edit_left_s(int(id))) + " left"
+		(row["left"] as Label).text = UI.dur(Game.edit_left_s(int(id))) + " left"
 
 
 func _tick() -> void:

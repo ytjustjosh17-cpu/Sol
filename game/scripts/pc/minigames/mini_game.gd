@@ -36,7 +36,8 @@ enum { IDLE, COUNT, PLAY, RESULT, DONE }
 
 var id := ""
 var hint := ""              # the one instruction line (few words)
-var hint_icon := "hand-tap" # an Icon kind beside it
+var hint_icon := "hand-tap" # an Icon kind beside it (a computer: never the hand)
+var how := ""               # How to play, one line, shown over the 3-2-1
 var uses_key := false       # Space acts as the tap (and hold) key
 var play_len := 24.0        # seconds of play (games that end on their own may end sooner)
 
@@ -73,6 +74,8 @@ var _card: PanelContainer
 var _card_word: Label
 var _card_score: Label
 var _card_bar: Control
+var _how: PanelContainer
+var _how_lbl: Label
 var _top_h := 40.0
 
 
@@ -112,6 +115,24 @@ func _ready() -> void:
 	_count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_count_lbl.visible = false
 	add_child(_count_lbl)
+	# How to play: one line over the stage while the 3-2-1 runs.
+	_how = PanelContainer.new()
+	_how.name = "HowToPlay"
+	_how.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_how.add_theme_stylebox_override("panel", UI.box(Color(UI.PANEL, 0.92), Kit.radius(), 14, 8))
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_how.add_child(hv)
+	var hcap := UI.label("How to play", Kit.fs_caption(), UI.SUB, true)
+	hcap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hv.add_child(hcap)
+	_how_lbl = UI.label(how, Kit.fs_secondary(), UI.TEXT)
+	_how_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_how_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hv.add_child(_how_lbl)
+	_how.visible = false
+	add_child(_how)
 	_card = PanelContainer.new()
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.add_theme_stylebox_override("panel", UI.box(UI.PANEL, Kit.radius(), 28, 20))
@@ -167,6 +188,8 @@ func start() -> void:
 
 
 func _process(delta: float) -> void:
+	if _key_held and not key_ok():
+		_let_key_go()   # its window went behind another: Space is let go
 	if not manual and state != IDLE and state != DONE:
 		advance(minf(delta, 0.1))   # a long hitch never skips a whole take
 
@@ -244,6 +267,12 @@ func _sfx(name: String) -> void:
 
 func playing() -> bool:
 	return state == PLAY
+
+
+static func tap_word() -> String:
+	## The tap, in the build's words: a phone taps, a computer clicks (or
+	## presses Space).
+	return "Click or press Space" if Kit.desktop else "Tap"
 
 
 # ---- for a subclass ---------------------------------------------------------
@@ -337,12 +366,22 @@ func _gui_input(e: InputEvent) -> void:
 			_drag(m.position, m.relative)
 
 
+var _key_held := false
+
+
 func _input(e: InputEvent) -> void:
-	## Space taps (and holds) where the game has a tap; a held key's repeats do nothing.
+	## Space taps (and holds) where the game has a tap; a held key's repeats
+	## do nothing. Only while its window is in front and no text box has
+	## the keys (a computer: Space typed in another window is that window's).
 	var k := e as InputEventKey
 	if k == null or k.keycode != KEY_SPACE or not uses_key or not is_visible_in_tree():
 		return
 	if state != COUNT and state != PLAY:
+		return
+	if not k.pressed and _key_held:
+		_let_key_go()   # let go wherever the keys went meanwhile
+		return
+	if not key_ok():
 		return
 	if input_hook.is_valid():
 		input_hook.call(e)
@@ -350,7 +389,28 @@ func _input(e: InputEvent) -> void:
 	if k.echo:
 		return
 	if state == PLAY:
+		_key_held = k.pressed
 		_key(k.pressed)
+
+
+func key_ok() -> bool:
+	## Space is this game's: its window is in front (a computer) and no text
+	## box has focus.
+	var f := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if f != null and (f is LineEdit or f is TextEdit) and f.is_visible_in_tree():
+		return false
+	var n := get_parent()
+	while n != null:
+		if n is PcWindow:
+			return (n as PcWindow).active
+		n = n.get_parent()
+	return true
+
+
+func _let_key_go() -> void:
+	_key_held = false
+	if state == PLAY:
+		_key(false)
 
 
 # ---- layout and look --------------------------------------------------------
@@ -382,6 +442,14 @@ func _layout() -> void:
 	_hint_row.size = hs
 	_count_lbl.size = Vector2(stage_rect.size.x, COUNT_FS * 1.3)
 	_count_lbl.position = stage_rect.get_center() - _count_lbl.size * 0.5
+	# How to play: across the top of the stage, over the game (the count
+	# below it in the middle).
+	var hw := maxf(120.0, minf(stage_rect.size.x - 24.0, 460.0))
+	_how.size = Vector2(hw, 0)
+	_how_lbl.custom_minimum_size.x = hw - 28.0
+	_how.reset_size()
+	_how.size = Vector2(hw, _how.get_combined_minimum_size().y)
+	_how.position = Vector2(stage_rect.position.x + (stage_rect.size.x - hw) * 0.5, stage_rect.position.y + 10.0)
 	_card.reset_size()
 	var cs := _card.get_combined_minimum_size()
 	_card.size = cs
@@ -393,6 +461,7 @@ func _sync_overlay() -> void:
 	if _count_lbl == null:
 		return
 	_count_lbl.visible = state == COUNT
+	_how.visible = state == COUNT and how != ""
 	if state == COUNT:
 		_count_lbl.text = str(clampi(ceili(COUNT_S - t), 1, 3))
 	_hint_lbl.add_theme_color_override("font_color", UI.TEXT if state == COUNT else UI.SUB)

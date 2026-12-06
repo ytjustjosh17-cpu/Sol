@@ -24,6 +24,7 @@ func _init() -> void:
 	super()
 	id = "light"
 	hint = "Slide to match the glow"
+	how = "Slide each light to its notch, to match the small picture. It changes twice."
 	hint_icon = "sparkle"
 	play_len = 24.0
 
