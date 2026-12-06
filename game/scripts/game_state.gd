@@ -3355,6 +3355,9 @@ func pc_refund_seen() -> void:
 		_save_soon = true
 
 
+const OLD_UP_REFUND := 0.3   # share of today's upgrade price refunded (today's overpays 3 to 4 times)
+
+
 func old_miner_spend() -> float:
 	## What the miners and miner upgrades in `miners` cost, never more than
 	## was paid: the miners at the cash the save records for them (`hash`;
@@ -3362,7 +3365,9 @@ func old_miner_spend() -> float:
 	## level at its price formula's floor (min x growth^level). An upgrade's
 	## real price came from mining or company income at the time, which the
 	## save doesn't keep; today's would refund 3 to 4 times what the robot
-	## paid (measured), so new money.
+	## paid (measured), so new money. 1.7 (owner: "refund the money"): a
+	## level comes back at its floor or OLD_UP_REFUND of today's price,
+	## whichever is more: about what was really paid, never 3 to 4 times it.
 	var n := rigs_total()
 	var total := float(miners.get("hash", 0.0))
 	if not (total > 0.0):
@@ -3371,8 +3376,11 @@ func old_miner_spend() -> float:
 			total += Data.RIG_BASE * pow(Data.RIG_GROWTH, i)
 	for kind in ["speed", "cool"]:
 		var u: Dictionary = Data.MINER_UPS[kind]
+		var base := _mine_raw_value() if kind == "speed" else float(_income_parts.get("biz", 0.0))
+		var today := maxf(float(u["min"]), base * float(u["hours"]))
 		for k in clampi(miner_up_level(kind), 0, int(u["max"])):
-			total += float(u["min"]) * pow(float(u["growth"]), k)
+			var g := pow(float(u["growth"]), k)
+			total += maxf(float(u["min"]) * g, OLD_UP_REFUND * today * g)
 	return safe_money(total)
 
 

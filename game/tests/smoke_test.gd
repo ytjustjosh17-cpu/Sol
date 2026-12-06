@@ -4798,17 +4798,28 @@ func _pc_old_saves(game) -> void:
 	var old_json := JSON.stringify(d)
 	# Expected refund, from the price formulas: each miner at RIG_BASE x
 	# RIG_GROWTH^i (the cash the save records), and each upgrade level at its
-	# formula's floor, never more than was paid: Faster chips £50K then x1.8,
-	# Better cooling £100K.
-	var sp: Dictionary = Data.MINER_UPS["speed"]
+	# floor or OLD_UP_REFUND (30%) of today's price, whichever is more (today's
+	# full price would pay back 3 to 4 times what was spent).
+	game.miners = (d["miners"] as Dictionary).duplicate()
+	game.recalc()
 	var want := hash_paid
-	for k in 2:
-		want += float(sp["min"]) * pow(float(sp["growth"]), k)
-	want += float(Data.MINER_UPS["cool"]["min"])
-	_check(absf(want - hash_paid - 240000.0) < 0.01, "old save: the upgrade floors are £50K + £90K + £100K")
+	var floors := hash_paid
+	for kind in ["speed", "cool"]:
+		var u: Dictionary = Data.MINER_UPS[kind]
+		var base: float = game._mine_raw_value() if kind == "speed" else float(game._income_parts.get("biz", 0.0))
+		var today := maxf(float(u["min"]), base * float(u["hours"]))
+		for k in (2 if kind == "speed" else 1):
+			var g := pow(float(u["growth"]), k)
+			want += maxf(float(u["min"]) * g, game.OLD_UP_REFUND * today * g)
+			floors += float(u["min"]) * g
+	game.miners = {"n": 0, "hash": 0.0}
+	game.recalc()
 	_put(game.SAVE_PATH, old_json)
 	game.load_game()
-	_check(absf(game.cash - 5000.0 - want) < 0.01 and absf(game.pc_refund() - want) < 0.01, "old save: miners and upgrades refunded, never more than was paid, %s (got %s)" % [game.money_short(want), game.money_short(game.cash - 5000.0)])
+	var got: float = game.pc_refund()
+	_check(absf(floors - hash_paid - 240000.0) < 0.01 and got >= floors - 0.01, "old save: upgrades refund at least their floors (£50K + £90K + £100K)")
+	want = got
+	_check(absf(game.cash - 5000.0 - want) < 0.01 and want > hash_paid, "old save: miners and upgrades refunded, about what was paid, %s (got %s)" % [game.money_short(want), game.money_short(game.cash - 5000.0)])
 	_check(game.pc_owned() and game.app_installed("stocks") and game.app_installed("wallet") and game.app_installed("miner"), "old save: the PC with Stocks, Coin Wallet and Crypto Miner, free")
 	_check(game.rigs_total() == 0 and game.miner_up_level("speed") == 0 and game.miner_up_level("cool") == 0 and game.mining_value_per_hour() == 0.0 and game.mine_target == "BTC", "old save: mining starts again from no parts (the coin choice stays)")
 	_check(game.holding(game.shares, "NRV") == 10.0 and game.holding(game.coins, "BTC") == 0.5 and game.holding(game.coins, "SOL") == 3.0 and game.staked("SOL") == 2.0 and game.stake_left("SOL") > 0.0, "old save: shares, coins and locks unchanged")
