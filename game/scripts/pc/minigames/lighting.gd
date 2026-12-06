@@ -72,12 +72,15 @@ func _quality() -> float:
 
 
 func _split(area: Rect2) -> Array:
-	## Sliders under the picture; beside it when the game is short or wide.
-	var side := area.size.y < 420.0 or area.size.x > area.size.y * 1.2
+	## Sliders under the picture; beside it when the game is short or wide
+	## and the picture still has room beside them (the Camera on the smallest
+	## phone is short and narrow: under, with shorter sliders).
+	var w := COL_W * 3.0 + 24.0
+	var side := (area.size.y < 420.0 or area.size.x > area.size.y * 1.2) and area.size.x - w - 12.0 >= 120.0
 	if side:
-		var w := COL_W * 3.0 + 24.0
 		return [Rect2(area.position, Vector2(area.size.x - w - 12.0, area.size.y)), Rect2(area.end.x - w, area.position.y, w, area.size.y)]
 	var h := clampf(area.size.y * 0.36, 150.0, 220.0)
+	h = minf(h, maxf(96.0, area.size.y - 92.0))   # a short game keeps 80 for the picture
 	return [Rect2(area.position, Vector2(area.size.x, area.size.y - h - 12.0)), Rect2(area.position.x, area.end.y - h, area.size.x, h)]
 
 

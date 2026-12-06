@@ -78,11 +78,13 @@ func build_app() -> void:
 		b.name = "Topic_" + id
 		b.custom_minimum_size = Vector2(0, 40 if Kit.desktop else 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true   # two even columns (the words shorten with "..." if they must)
 		b.pressed.connect(func():
 			Kit.tick()
 			pick_topic(id))
 		grid.add_child(b)
 		topic_btns[id] = b
+	grid.resized.connect(func(): _radios(grid.size.x / 2.0 >= RADIO_W))
 	trend_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	content.add_child(trend_l)
 	# Length.
@@ -140,6 +142,32 @@ func build_app() -> void:
 	result_l = AppWindow.line("", UI.TEXT)
 	rc.add_child(result_l)
 	rc.add_child(AppWindow.line("Edit it in Video Editor.", UI.sub(), Kit.fs_caption()))
+
+
+const RADIO_W := 150.0   # a topic button this wide has room for its radio dot
+
+
+func _radios(on: bool) -> void:
+	## An old-style radio dot before each topic, the chosen one filled, where
+	## the buttons have room for it (a narrow phone shows the pressed-in
+	## button alone, so no name is cut short).
+	for id in topic_btns:
+		var b: PcLook.BevelButton = topic_btns[id]
+		if on == b.lead.is_valid():
+			continue
+		if on:
+			var tid := String(id)
+			b.set_lead(func(ci: CanvasItem, r: Rect2):
+				var c := r.get_center()
+				var rad := minf(r.size.x, r.size.y) * 0.36
+				ci.draw_circle(c, rad + 1.5, PcLook.DARK)
+				ci.draw_circle(c, rad, UI.TEXT)
+				if topic == tid:
+					ci.draw_circle(c, rad * 0.5, UI.INK), 34.0)
+		else:
+			b.lead = Callable()
+			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.queue_redraw()
 
 
 func pick_topic(id: String) -> void:
@@ -221,7 +249,19 @@ func _stage_open() -> void:
 	stage.name = "Take"
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage.add_theme_constant_override("separation", 0)
+	stage.draw.connect(func(): stage.draw_rect(Rect2(Vector2.ZERO, stage.size), UI.BG, true))
 	add_child(stage)
+	# A phone held sideways leaves the window too short for a game: the take
+	# then covers the whole window, title bar too (Back still leaves).
+	_frame = null
+	if not Kit.desktop and size.y < SHORT_H:
+		var n := get_parent()
+		while n != null and not (n is PcWindow):
+			n = n.get_parent()
+		_frame = n as Control
+		if _frame != null:
+			stage.top_level = true
+			_fit_stage()
 	var top := MarginContainer.new()
 	for k in ["margin_left", "margin_right"]:
 		top.add_theme_constant_override(k, AppWindow.pad())
@@ -231,6 +271,19 @@ func _stage_open() -> void:
 	round_l = UI.label("", Kit.fs_secondary(), UI.sub(), true)
 	round_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(round_l)
+
+
+const SHORT_H := 380.0   # a window shorter than this: the take covers its title bar
+var _frame: Control = null
+
+
+func _fit_stage() -> void:
+	if stage == null or _frame == null or not is_instance_valid(_frame):
+		return
+	var r := _frame.get_global_rect()
+	if stage.global_position != r.position or stage.size != r.size:
+		stage.global_position = r.position
+		stage.size = r.size
 
 
 func _next_round() -> void:
@@ -294,6 +347,7 @@ func _show_result(text: String) -> void:
 
 
 func _process(_d: float) -> void:
+	_fit_stage()
 	# A minimised window pauses the round (its own clock stops).
 	if game != null and is_instance_valid(game):
 		game.manual = not is_visible_in_tree()
