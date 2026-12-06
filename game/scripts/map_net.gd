@@ -27,13 +27,20 @@ extends Node
 # Data.MAP_*. Keep the values and shapes the same.
 const MAP_CELL_Z := 12
 const MAP_TILE_Z := 13
-const MAP_UA := "Sol-game/%s (+%s)"   # version from config, the repo URL Updater already uses
+const MAP_UA := "Sol-game/%s"   # the game and its version only: never a link or a handle
 const MAP_SOURCES := [   # tried in order; base URLs only here, so switching is one line
 	{"id": "ofm", "name": "OpenFreeMap", "tilejson": "https://tiles.openfreemap.org/planet", "schema": "openmaptiles", "credit": "© OpenMapTiles  © OpenStreetMap"},
 	{"id": "vt", "name": "VersaTiles", "tilejson": "https://tiles.versatiles.org/tiles/osm/tiles.json", "schema": "shortbread", "credit": "© OpenStreetMap"},
 ]
 const MAP_SEARCH_NAME := "VersaTiles"
 const MAP_SEARCH := "https://geocode.versatiles.org/api"   # ?q=&limit=8&layer=city (towns and cities only)
+# Town search, tried in order on one press: VersaTiles, then Photon
+# (komoot's open OpenStreetMap search) once when the first fails, times out
+# or is busy. Both take ?q=&limit=&layer=city and answer GeoJSON.
+const MAP_SEARCHES := [
+	{"id": "vt", "name": "VersaTiles", "url": "https://geocode.versatiles.org/api"},
+	{"id": "photon", "name": "Photon", "url": "https://photon.komoot.io/api/"},
+]
 # Per schema: "layers" = the layers read and, per layer, the only keys whose
 # values are read ([c, s]; an Array slot means the first key present);
 # "kinds" = our kind -> [[layer, [classes]], ...] ([] classes = all).
@@ -105,19 +112,25 @@ const MAP_ZOOM := [0.8, 4.0]             # view scale range: the cell fits the v
 
 const BACKOFF_S := 60.0
 const SEARCH_GAP_MS := 1000
+const SEARCH_TIMEOUT_S := 8.0   # a slow first search hands over to the second in time
+const PLACE_TYPES := ["city", "town", "village", "hamlet", "municipality"]   # a result of any other type is dropped
 const TJ_AGE_DEFAULT := 3600.0
 
 signal area_ready(area: MapArea)
 signal area_failed(why: String)        # "offline" | "busy" | "bad" (no URL, no cell, ever)
 signal search_done(results: Array)     # [{label: String, p: Vector2 world}] memory only
 signal search_failed(why: String)      # "offline" | "busy" | "bad"
+signal probe_done(ok: bool)            # the picker's online check
 
 var offline := false     # tests: every request fails at once with "offline"
 var capture := false     # tests: record would-be requests in `sent`, send nothing
 var sent: Array = []     # [{kind, url, headers}] in capture mode (memory only)
 var requests := 0        # real HTTPRequest.request() calls
 var source := 0          # MAP_SOURCES index in use
-static var busy_until := 0.0   # unix time: no request before this (shared, so reopening the page keeps it)
+static var busy_until := 0.0   # unix time: no tile request before this (shared, so reopening the page keeps it)
+static var search_busy := {}   # search id -> unix time: that service backs off on its own
+static var search_used := 0    # MAP_SEARCHES index that last answered (memory only)
+static var total_requests := 0 # real requests from every MapNet (tests check 0)
 
 var _cell := Vector2i(-1, -1)
 var _loading := false
@@ -128,14 +141,24 @@ var _tiles := {}         # tile -> bytes
 var _task := -1
 var _searching := false
 var _search_ms := -100000
+var _search_q := ""      # memory only, for the one fallback of this press
+var _search_at := 0      # MAP_SEARCHES index asked on this press
+var _probing := false
 
 
 # ---- pure helpers (tests call these) --------------------------------------
 
 static func user_agent() -> String:
-	var v := str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
-	var page: String = load("res://scripts/updater.gd").RELEASE_PAGE
-	return MAP_UA % [v, page.get_slice("/releases", 0)]
+	## "Sol-game/<version>": the game and its version, nothing else.
+	return MAP_UA % str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+
+
+static func tests_running() -> bool:
+	## A test suite runs Sol under its own SceneTree script: then no request
+	## ever leaves (capture mode still records them). The game itself runs a
+	## plain SceneTree.
+	var ml := Engine.get_main_loop()
+	return ml != null and ml.get_script() != null
 
 
 static func headers() -> PackedStringArray:
@@ -194,8 +217,10 @@ static func tile_url(template: String, tile: Vector2i) -> String:
 	return template.replace("{z}", str(MAP_TILE_Z)).replace("{x}", str(tile.x)).replace("{y}", str(tile.y))
 
 
-static func search_url(text: String) -> String:
-	return MAP_SEARCH + "?q=" + text.uri_encode() + "&limit=8&layer=city"
+static func search_url(text: String, at := 0) -> String:
+	## Towns and cities only (layer=city), no location bias.
+	var base: String = MAP_SEARCHES[clampi(at, 0, MAP_SEARCHES.size() - 1)]["url"]
+	return base + "?q=" + text.uri_encode() + "&limit=8&layer=city"
 
 
 static func parse_search(body: PackedByteArray) -> Array:
@@ -224,6 +249,11 @@ static func parse_search(body: PackedByteArray) -> Array:
 			lat = str(it["lat"]).to_float()
 		if not (lon is float or lon is int) or not (lat is float or lat is int):
 			continue
+		# Towns and cities only, never a street or an address.
+		if props.has("street") or props.has("housenumber"):
+			continue
+		if not _town(props):
+			continue
 		var label := ""
 		for k in ["label", "display_name", "name"]:
 			if props.get(k) is String and props[k] != "":
@@ -239,17 +269,53 @@ static func parse_search(body: PackedByteArray) -> Array:
 	return out
 
 
+static func _town(props: Dictionary) -> bool:
+	## Photon's own layer ("type") when given, else an OSM place value; a
+	## plain list with neither is taken as asked (layer=city).
+	if props.get("type") is String and props["type"] != "":
+		return PLACE_TYPES.has(props["type"])
+	if props.get("osm_key") is String:
+		return props["osm_key"] == "place" and PLACE_TYPES.has(String(props.get("osm_value", "")))
+	return true
+
+
 func source_info() -> Dictionary:
 	return MAP_SOURCES[clampi(source, 0, MAP_SOURCES.size() - 1)]
+
+
+static func source_by_id(id: String) -> Dictionary:
+	## A map source by its id ("ofm", "vt"); the first one when unknown.
+	for s in MAP_SOURCES:
+		if s["id"] == id:
+			return s
+	return MAP_SOURCES[0]
+
+
+static func search_name() -> String:
+	## The town search that last answered (VersaTiles until one has).
+	return MAP_SEARCHES[clampi(search_used, 0, MAP_SEARCHES.size() - 1)]["name"]
 
 
 func credit() -> String:
 	return source_info()["credit"]
 
 
+static func privacy_text(source_name: String) -> String:
+	## Built from the services in use, never typed out.
+	return "Map pictures come from %s and search from %s. They see your internet address and the area you look at. Sol keeps only a rough square on this device, never in backups or problem reports." % [source_name, search_name()]
+
+
 func privacy_line() -> String:
-	## Built from the source in use, never typed out.
-	return "Map pictures come from %s and search from %s. They see your internet address and the area you look at. Sol keeps only a rough square on this device, never in backups or problem reports." % [source_info()["name"], MAP_SEARCH_NAME]
+	return privacy_text(source_info()["name"])
+
+
+static func credit_text(source_id: String) -> String:
+	## The (i) sheet: the full credit for the map source that drew the area.
+	var s := source_by_id(source_id)
+	var t := "Map data © OpenStreetMap contributors, under the Open Database Licence (openstreetmap.org/copyright)."
+	if s["schema"] == "openmaptiles":
+		t += "\nMap design © OpenMapTiles (openmaptiles.org), CC BY 4.0."
+	return t + "\nMap pictures from %s; town search from %s." % [s["name"], search_name()]
 
 
 # ---- sending ---------------------------------------------------------------
@@ -261,8 +327,10 @@ func _send(kind: String, url: String, cb: Callable) -> bool:
 	if capture:
 		sent.append({"kind": kind, "url": url, "headers": headers()})
 		return true
+	if tests_running():
+		return false   # a test suite: nothing leaves, ever
 	var req := HTTPRequest.new()
-	req.timeout = MAP_TIMEOUT_S
+	req.timeout = SEARCH_TIMEOUT_S if kind == "search" else MAP_TIMEOUT_S
 	req.body_size_limit = MAP_TILE_MAX
 	req.accept_gzip = true
 	add_child(req)
@@ -273,6 +341,7 @@ func _send(kind: String, url: String, cb: Callable) -> bool:
 		req.queue_free()
 		return false
 	requests += 1
+	total_requests += 1
 	return true
 
 
@@ -403,13 +472,14 @@ func _bake() -> void:
 	var tiles := _tiles.duplicate()
 	var schema: String = source_info()["schema"]
 	var cell := _cell
-	_task = WorkerThreadPool.add_task(_bake_task.bind(tiles, schema, cell))
+	_task = WorkerThreadPool.add_task(_bake_task.bind(tiles, schema, String(source_info()["id"]), cell))
 
 
-func _bake_task(tiles: Dictionary, schema: String, cell: Vector2i) -> void:
+func _bake_task(tiles: Dictionary, schema: String, src: String, cell: Vector2i) -> void:
 	## On a worker thread: no node, no scene tree.
 	var t0 := Time.get_ticks_msec()
 	var a := MapArea.from_tiles(tiles, schema)
+	a.source = src
 	_baked.call_deferred(a, cell, Time.get_ticks_msec() - t0)
 
 
@@ -469,6 +539,14 @@ func _fail(why: String) -> void:
 
 
 # ---- search ----------------------------------------------------------------
+# One press asks VersaTiles; when it fails, times out or answers 429 or 5xx,
+# the same press asks Photon once. A service that answered 429 or 503 backs
+# off on its own (Retry-After, else 60 s), so a busy first one sends the
+# next press straight to the second. Nothing is asked while typing.
+
+static func _search_free(at: int, now: float) -> bool:
+	return now >= float(search_busy.get(MAP_SEARCHES[at]["id"], 0.0))
+
 
 func search(text: String) -> void:
 	var q := text.strip_edges()
@@ -477,11 +555,23 @@ func search(text: String) -> void:
 	var now := Time.get_ticks_msec()
 	if not search_ok(now, _search_ms):
 		return
-	if _now() < busy_until:
+	var at := -1
+	for i in MAP_SEARCHES.size():
+		if _search_free(i, _now()):
+			at = i
+			break
+	if at < 0:
 		search_failed.emit.call_deferred("busy")
 		return
 	_search_ms = now
-	if not _send("search", search_url(q), _on_search):
+	_search_q = q
+	_ask(at)
+
+
+func _ask(at: int) -> void:
+	_search_at = at
+	if not _send("search", search_url(_search_q, at), _on_search):
+		_search_q = ""
 		search_failed.emit.call_deferred("offline")
 		return
 	_searching = true
@@ -489,11 +579,66 @@ func search(text: String) -> void:
 
 func _on_search(result: int, code: int, hdrs: PackedStringArray, body: PackedByteArray) -> void:
 	_searching = false
+	var ok := result == HTTPRequest.RESULT_SUCCESS and code == 200
+	var found: Array = []
+	if ok:
+		var j := JSON.new()
+		ok = j.parse(body.get_string_from_utf8()) == OK and (j.data is Dictionary or j.data is Array)
+		if ok:
+			found = parse_search(body)
+	if ok:
+		_search_q = ""
+		search_used = _search_at
+		search_done.emit(found)
+		return
+	var why := "offline" if result != HTTPRequest.RESULT_SUCCESS else "bad"
+	if result == HTTPRequest.RESULT_SUCCESS and (code == 429 or code == 503):
+		search_busy[MAP_SEARCHES[_search_at]["id"]] = backoff_until(code, hdrs, _now())
+		why = "busy"
+	# The same press asks the next service once (never more).
+	var next := _search_at + 1
+	if _search_q != "" and next < MAP_SEARCHES.size() and _search_free(next, _now()):
+		_log("Town search handed over to the backup")
+		_ask(next)
+		return
+	_search_q = ""
+	search_failed.emit(why)
+
+
+# ---- the picker's online check -----------------------------------------------
+
+func probe() -> void:
+	## Can the map be reached? Asks the source's TileJSON (small, and kept for
+	## the area's load), the next source when it fails. probe_done(ok).
+	if _probing:
+		return
+	if offline or _now() < busy_until:
+		probe_done.emit.call_deferred(false)
+		return
+	_probing = true
+	if not _send("tilejson", source_info()["tilejson"], _on_probe):
+		_probing = false
+		probe_done.emit.call_deferred(false)
+
+
+func _on_probe(result: int, code: int, hdrs: PackedStringArray, body: PackedByteArray) -> void:
+	_probing = false
+	var t := ""
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200 and body.size() <= MAP_TILE_MAX:
+		var j := JSON.new()
+		if j.parse(body.get_string_from_utf8()) == OK and j.data is Dictionary:
+			var tiles = j.data.get("tiles")
+			if tiles is Array and not tiles.is_empty() and tiles[0] is String:
+				t = resolve_template(tiles[0], source_info()["tilejson"])
+	if t != "":
+		MapStore.put_tilejson(source_info()["id"], t, _now() + max_age(hdrs))
+		probe_done.emit(true)
+		return
 	if result == HTTPRequest.RESULT_SUCCESS and (code == 429 or code == 503):
 		busy_until = backoff_until(code, hdrs, _now())
-		search_failed.emit("busy")
+	elif source + 1 < MAP_SOURCES.size():
+		source += 1
+		probe()
 		return
-	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		search_failed.emit("offline" if result != HTTPRequest.RESULT_SUCCESS else "bad")
-		return
-	search_done.emit(parse_search(body))
+	source = 0
+	probe_done.emit(false)

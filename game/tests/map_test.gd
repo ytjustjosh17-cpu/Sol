@@ -247,6 +247,11 @@ func _fixture() -> Dictionary:
 	_ok(_clean_text(var_to_str(bytes_to_var(b1))) and not _find(b1, "Sentinel".to_utf8_buffer()), "sentinel: MapArea.to_bytes holds no planted name")
 	var back := MapArea.from_bytes(b1)
 	_ok(back != null and back.to_bytes() == b1 and back.home == a1.home, "MapArea round trips through bytes")
+	a1.source = "vt"
+	var b2 := MapArea.from_bytes(a1.to_bytes())
+	_ok(b2 != null and b2.source == "vt", "an area keeps the map service it came from (for its credit)")
+	a1.source = ""
+	_ok(MapArea.from_bytes(var_to_bytes({"v": 1, "kind": "real", "tris": {}, "roads": {}, "spots": {}, "home": Vector2(0.5, 0.5)})) == null, "a version-1 cache (no source) is dropped and fetched again")
 	_ok(MapArea.from_bytes(PackedByteArray()) == null and MapArea.from_bytes(var_to_bytes({"v": 99})) == null and MapArea.from_bytes(var_to_bytes([1, 2, 3])) == null, "bad or other-version bytes give null")
 	return {"omt": a1, "sb": a2, "raw": raw}
 
@@ -573,7 +578,8 @@ func _frames(n := 3) -> void:
 func _seams() -> void:
 	MapStore.forget()
 	var ua := MapNet.user_agent()
-	_ok(ua.begins_with("Sol-game/") and ua.contains("github.com") and not ua.contains("@"), "User-Agent names the game and its repo, no email (%s)" % ua.get_slice(" ", 0))
+	_ok(ua == "Sol-game/" + str(ProjectSettings.get_setting("application/config/version")) and not ua.contains("http") and not ua.contains("github") and not ua.contains("+") and not ua.contains("@"), "User-Agent is the game and its version only: no link, handle or email (%s)" % ua)
+	_ok(MapNet.tests_running(), "a test suite is seen as one: no request can leave")
 	_ok(MapNet.resolve_template("/tiles/osm-vector/{z}/{x}/{y}", "https://tiles.example.invalid/tiles/osm/tiles.json") == "https://tiles.example.invalid/tiles/osm-vector/{z}/{x}/{y}", "a relative TileJSON template joins the TileJSON host")
 	_ok(MapNet.resolve_template("v2/{z}/{x}/{y}.pbf", "https://tiles.example.invalid/planet/tiles.json") == "https://tiles.example.invalid/planet/v2/{z}/{x}/{y}.pbf", "a path-relative template joins the TileJSON folder")
 	_ok(MapNet.resolve_template("http://tiles.example.invalid/{z}/{x}/{y}", "https://x.example.invalid/") == "" and MapNet.resolve_template("https://tiles.example.invalid/{x}/{y}", "") == "", "plain http or a template without {z} is refused")
@@ -696,10 +702,45 @@ func _seams() -> void:
 	s._on_search(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(geo).to_utf8_buffer())
 	var found: Array = ev3["found"][0] if not ev3["found"].is_empty() else []
 	_ok(found.size() == 2 and found[0]["label"] == "Port Ellis, Nowhere" and (found[0]["p"] as Vector2).is_equal_approx(MapGeo.lonlat_to_world(1.5, 2.5)), "search results: labels and world positions (a result without a place is skipped)")
+	_ok(MapNet.search_name() == "VersaTiles", "the first search answered: VersaTiles is named")
+	# The backup: VersaTiles busy (429), the same press asks Photon once.
+	s.sent.clear()
 	s._search_ms = -100000
 	s.search("Saltmarsh")
 	s._on_search(HTTPRequest.RESULT_SUCCESS, 429, PackedStringArray(["Retry-After: 30"]), PackedByteArray())
-	_ok(ev3["search_failed"] == ["busy"] and MapNet.busy_until > 0.0, "a 429 on search: busy")
+	_ok(s.sent.size() == 2 and String(s.sent[1]["url"]).begins_with("https://photon.komoot.io/api/?q=Saltmarsh") and String(s.sent[1]["url"]).contains("layer=city") and ev3["search_failed"].is_empty(), "VersaTiles busy: the same press asks Photon once, for towns and cities")
+	_ok(float(MapNet.search_busy.get("vt", 0.0)) > Time.get_unix_time_from_system() + 20.0 and MapNet.busy_until == 0.0, "the 429 backs off VersaTiles' search only, not the map tiles")
+	_ok(not String(s.sent[1]["url"]).contains("lat=") and not String(s.sent[1]["url"]).contains("lon="), "no location bias is sent")
+	s._on_search(HTTPRequest.RESULT_SUCCESS, 500, PackedStringArray(), PackedByteArray())
+	_ok(ev3["search_failed"] == ["bad"] and s.sent.size() == 2, "Photon fails too: the press ends there (one try each)")
+	# While VersaTiles backs off, the next press goes straight to Photon.
+	s._search_ms = -100000
+	s.sent.clear()
+	s.search("Saltmarsh")
+	_ok(s.sent.size() == 1 and String(s.sent[0]["url"]).begins_with("https://photon.komoot.io/"), "VersaTiles backing off: the next press asks Photon")
+	s._on_search(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), _photon_body())
+	_ok(ev3["found"].size() == 2 and (ev3["found"][1] as Array).size() == 2 and MapNet.search_name() == "Photon" and s.privacy_line().contains("search from Photon"), "Photon's answer is used, and the privacy line names Photon")
+	# Both back off: nothing is sent, the press says busy.
+	MapNet.search_busy["photon"] = Time.get_unix_time_from_system() + 60.0
+	s._search_ms = -100000
+	s.sent.clear()
+	s.search("Saltmarsh")
+	await _frames()
+	_ok(s.sent.is_empty() and ev3["search_failed"] == ["bad", "busy"], "both searches backing off: nothing sent, busy")
+	# A timeout or a broken body on the first: Photon once.
+	MapNet.search_busy = {}
+	s._search_ms = -100000
+	s.sent.clear()
+	s.search("Saltmarsh")
+	s._on_search(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), "<html>".to_utf8_buffer())
+	_ok(s.sent.size() == 2 and String(s.sent[1]["url"]).contains("photon"), "a broken answer from the first: Photon is asked")
+	s._on_search(HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray())
+	_ok(ev3["search_failed"].back() == "offline" and s.sent.size() == 2, "...and its timeout ends the press as offline")
+	MapNet.search_used = 0
+	# Photon's own shape: towns and cities kept, streets and addresses dropped.
+	var ph := MapNet.parse_search(_photon_body())
+	_ok(ph.size() == 2 and ph[0]["label"] == "Northbridge, Nowhereland" and ph[1]["label"] == "Eastmere, Farshire" and (ph[0]["p"] as Vector2).is_equal_approx(MapGeo.lonlat_to_world(7.25, 51.5)), "Photon results parse to the same shape (labels and world positions)")
+	MapNet.busy_until = MapNet.backoff_until(429, PackedStringArray(), Time.get_unix_time_from_system())   # the tiles were refused
 	var again := _net()
 	var ev4 := _collect(again)
 	again.capture = true
@@ -707,8 +748,24 @@ func _seams() -> void:
 	await _frames()
 	_ok(ev4["failed"] == ["busy"] and again.sent.is_empty(), "the back-off holds for a new MapNet too (the page reopened)")
 	MapNet.busy_until = 0.0
+	MapNet.search_busy = {}
 	_ok(MapNet.parse_search("not json".to_utf8_buffer()).is_empty() and MapNet.parse_search(JSON.stringify([{"lat": 1, "lon": 2, "display_name": "Brakewater"}]).to_utf8_buffer()).size() == 1, "search: bad bodies give nothing, a plain list works too")
 	MapStore.forget()
+
+
+func _photon_body() -> PackedByteArray:
+	## Photon's answer shape, with made-up places: a town, a city, a street
+	## and an address (the last two must be dropped).
+	var b := {"type": "FeatureCollection", "features": [
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.25, 51.5]},
+			"properties": {"osm_type": "N", "osm_key": "place", "osm_value": "town", "type": "city", "name": "Northbridge", "country": "Nowhereland", "countrycode": "XX"}},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.5, 51.75]},
+			"properties": {"osm_key": "highway", "osm_value": "residential", "type": "street", "name": "Northbridge Road", "country": "Nowhereland"}},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.75, 51.25]},
+			"properties": {"osm_key": "place", "osm_value": "house", "type": "house", "name": "Northbridge Farm", "street": "Mill Lane", "housenumber": "9"}},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [-3.5, 40.25]},
+			"properties": {"osm_key": "place", "osm_value": "city", "type": "city", "name": "Eastmere", "state": "Farshire", "country": "Nowhereland"}}]}
+	return JSON.stringify(b).to_utf8_buffer()
 
 
 func _offline() -> void:

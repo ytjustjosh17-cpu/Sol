@@ -10,8 +10,10 @@ extends RefCounted
 ## spots: poi class (only classes in MAP_PIN_SPOTS) | "building" | "corner"
 ##        -> PackedVector2Array of positions (pin candidates)
 ## home:  the player's home (the red sun), near the middle
+## source: the map service it came from ("ofm", "vt"; "" for the made-up
+##        town), so the credit names the right one after a restart
 
-const VERSION := 1
+const VERSION := 2      # 2: the map source is kept (1.8)
 const KINDS := ["land", "park", "water", "building"]
 const SCALE := 8192.0   # polygon work in tile units, so Clipper keeps its precision
 const MIDDLE := Rect2(0.1, 0.1, 0.8, 0.8)   # pins stay in the middle 80%
@@ -20,6 +22,7 @@ const SCAN := 1500      # candidates tried per list before the next list
 const TUNNEL := ["tunnel", "true"]   # OpenMapTiles brunnel, Shortbread tunnel
 
 var kind := "made"      # "real" | "made"
+var source := ""        # MAP_SOURCES id of a real area
 var tris := {}
 var roads := {}
 var spots := {}
@@ -405,7 +408,7 @@ func triangle_count() -> int:
 
 func to_bytes() -> PackedByteArray:
 	## Plain values only (never objects), so from_bytes can't make one.
-	return var_to_bytes({"v": VERSION, "kind": kind, "tris": tris, "roads": roads, "spots": spots, "home": home})
+	return var_to_bytes({"v": VERSION, "kind": kind, "src": source, "tris": tris, "roads": roads, "spots": spots, "home": home})
 
 
 static func from_bytes(b: PackedByteArray) -> MapArea:
@@ -419,6 +422,10 @@ static func from_bytes(b: PackedByteArray) -> MapArea:
 		return null
 	var a := MapArea.new()
 	a.kind = d["kind"]
+	var sid = d.get("src", "")
+	if not sid is String or sid.length() > 16:
+		return null
+	a.source = sid
 	for f in ["tris", "roads", "spots"]:
 		var src = d.get(f)
 		if not src is Dictionary:
