@@ -7,7 +7,7 @@ extends Page
 ## Choose a company page, so the price shown is the price paid.
 ##
 ## Phone: the title, the chips, then the map down to the bottom bar (the map
-## moves, not the page: RebirthPage's pattern). Sideways (Kit.short): the
+## moves, not the page: RebirthPage's pattern). Sideways (short and at least SIDE_MIN wide): the
 ## title and the chips in a slim column on the left, the card on the right.
 ## A computer: map_desk.gd lays it out (chips in the header, the card in the
 ## panel beside the map).
@@ -18,6 +18,7 @@ const CHIP_PAD := 10.0
 const CHIP_GAP := 4.0
 const COL_W := 132.0        # the sideways chip column
 const CARD_SIDE_W := 300.0  # the sideways card, beside the map
+const SIDE_MIN := 480.0     # a short window this wide or more lays out sideways; a narrower one (a split screen) stays upright and scrolls
 const CREDIT_REAL := "© OpenMapTiles © OpenStreetMap"
 
 var view: MapView
@@ -89,6 +90,7 @@ func _build_phone() -> void:
 	_build_status()
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
 	resized.connect(func(): _fit_map.call_deferred())
+	scroll.get_v_scroll_bar().value_changed.connect(func(_v: float): _place_card())   # a short window's page scrolls: the cards follow the map
 
 
 func _ready() -> void:
@@ -208,6 +210,11 @@ static func source_credit() -> String:
 func _fetch_real() -> void:
 	## MapNet.load_area(MapStore.place()): area_ready or area_failed. Offline here.
 	_on_area_failed.call_deferred("offline")
+
+
+static func sideways() -> bool:
+	## A phone held sideways: short, and wide enough for a column beside the map.
+	return Kit.short and Kit.page_width() >= SIDE_MIN
 
 
 static func _filter_ok(f: String) -> bool:
@@ -526,7 +533,7 @@ func open_card(id: String) -> void:
 		if is_instance_valid(view) and picked == id:
 			_place_card()
 			var sp := view.pin_screen(id)
-			var room := Rect2(Vector2.ZERO, Vector2(view.size.x - (_card.size.x + 16.0 if Kit.short else 0.0), view.size.y - view.inset_bottom)).grow(-MapView.HIT_R - 8.0)
+			var room := Rect2(Vector2.ZERO, Vector2(view.size.x - (_card.size.x + 16.0 if sideways() else 0.0), view.size.y - view.inset_bottom)).grow(-MapView.HIT_R - 8.0)
 			if room.size.x > 0.0 and room.size.y > 0.0 and not room.has_point(sp):
 				view.pan_by(room.get_center() - sp)
 	view._over.queue_redraw()
@@ -791,7 +798,7 @@ func _arrange() -> void:
 	## slim column on the left, the map beside them. The same nodes move.
 	if desk != null or view == null:
 		return
-	var side := Kit.short
+	var side := sideways()
 	if side and _split.get_parent() == null:
 		if _title_label != null and _title_label.get_parent() == body:
 			body.remove_child(_title_label)
@@ -822,8 +829,11 @@ func _fit_map() -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(view) or not is_inside_tree() or desk != null:
 		return
+	if sideways() != (_split.get_parent() != null):
+		_arrange()   # the window crossed SIDE_MIN without a size class change
+		return
 	var first_time := view.size.y <= 0.0
-	var want := fit_height(self, view, 200.0 if Kit.short else 280.0)
+	var want := fit_height(self, view, 200.0 if sideways() else 280.0)
 	if absf(view.custom_minimum_size.y - want) > 0.5:
 		view.custom_minimum_size.y = want
 	await get_tree().process_frame
@@ -844,7 +854,7 @@ static func fit_height(pg: Page, v: Control, floor_h: float) -> float:
 	var slot := pg.size.y
 	if pg.get_parent() is Control:
 		slot = (pg.get_parent() as Control).size.y
-	var rest: float = pg._margin.get_combined_minimum_size().y - v.custom_minimum_size.y
+	var rest: float = pg._margin.get_combined_minimum_size().y - v.custom_minimum_size.y + pg.scroll.offset_top   # a computer's header sits above the scroll
 	var room := floorf(slot - rest)
 	pg.scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if room < floor_h - 0.5 else ScrollContainer.SCROLL_MODE_DISABLED
 	return maxf(floor_h, room)
@@ -866,18 +876,31 @@ func _place_card() -> void:
 var _place_queued := false
 
 
+func _view_rect() -> Rect2:
+	## The part of the map on screen, in the page's own coordinates: on a short
+	## split screen the page scrolls and the map's foot can sit below the slot
+	## (cards then sit where they can be reached).
+	var vr := Rect2(view.global_position - global_position, view.size)
+	var slot := size.y
+	if get_parent() is Control:
+		slot = (get_parent() as Control).size.y
+	var seen := Rect2(0, 0, size.x, slot - (24.0 if Kit.rail else 104.0))
+	var cut := vr.intersection(seen)
+	return cut if cut.size.y >= 120.0 else Rect2(vr.position.x, seen.end.y - minf(vr.size.y, seen.size.y), vr.size.x, minf(vr.size.y, seen.size.y))
+
+
 func _place_now() -> void:
 	if desk != null:
 		desk.place()
 		return
 	if view == null or _card == null or not view.is_inside_tree():
 		return
-	var vr := Rect2(view.global_position - global_position, view.size)
+	var vr := _view_rect()
 	var acts := _c_buy.get_parent() as BoxContainer
-	if acts.vertical != Kit.short:
-		acts.vertical = Kit.short
+	if acts.vertical != sideways():
+		acts.vertical = sideways()
 	if _card.visible:
-		if Kit.short:
+		if sideways():
 			_card.size = Vector2(minf(CARD_SIDE_W, vr.size.x * 0.55), 0)
 			_card.size = Vector2(_card.size.x, _card.get_combined_minimum_size().y)
 			_card.position = Vector2(vr.end.x - _card.size.x - 8.0, vr.position.y + 8.0)
@@ -887,13 +910,15 @@ func _place_now() -> void:
 			_card.size = Vector2(minf(Kit.sheet_width(), vr.size.x - 16.0), 0)
 			_card.size = Vector2(_card.size.x, _card.get_combined_minimum_size().y)
 			_card.position = Vector2(vr.position.x + (vr.size.x - _card.size.x) * 0.5, vr.end.y - _card.size.y - 8.0)
-			view.inset_bottom = _card.size.y + 8.0
+			view.inset_bottom = maxf(0.0, view.global_position.y - global_position.y + view.size.y - _card.position.y)
 			view.inset_right = 0.0
 	if _first != null and _first.visible:
 		var fw := minf(Kit.sheet_width(), vr.size.x - 16.0)
 		_first.size = Vector2(fw, 0)
 		_first.size = Vector2(fw, _first.get_combined_minimum_size().y)
-		_first.position = vr.position + Vector2((vr.size.x - fw) * 0.5, maxf(8.0, (vr.size.y - _first.size.y) * 0.5))
+		# Centred on the map, but always whole on screen (a short split screen).
+		var low := vr.end.y - _first.size.y - 8.0
+		_first.position = Vector2(vr.position.x + (vr.size.x - fw) * 0.5, clampf(vr.position.y + (vr.size.y - _first.size.y) * 0.5, minf(8.0, low), low))
 	if _loading != null:
 		_loading.position = vr.position
 		_loading.size = vr.size

@@ -170,7 +170,8 @@ func _audit(pg: Control, where: String) -> void:
 	## text cut off, no tap target under 48.
 	await _settle(0.1)
 	var probs: Array = []
-	var area: Rect2 = main._content.get_global_rect()
+	# The page's own slot: the content area, or the pane beside it on a big screen.
+	var area: Rect2 = (pg.get_parent() as Control).get_global_rect() if pg.get_parent() is Control else main._content.get_global_rect()
 	var n := 0
 	for node in pg.find_children("*", "Control", true, false):
 		var c := node as Control
@@ -322,6 +323,7 @@ func _phone() -> void:
 		await _size(float(spec[0]), float(spec[1]), float(spec[2]))
 		_ok(absf(kit.units.x - float(spec[0])) < 1.5 and absf(kit.units.y - float(spec[1])) < 1.5, "%s: the window is %s units" % [spec[3], kit.units])
 		await _gestures(pg, String(spec[3]))
+	await _devices(pg)
 	await _size(390, 844, 1.0 / 1.055)
 	await _chips(pg)
 	await _card(pg)
@@ -338,7 +340,7 @@ func _gestures(pg, where: String) -> void:
 	await _settle(0.1)
 	var v: Control = pg.view
 	_ok(v.size.x > 200.0 and v.size.y >= 190.0, "%s: the map gets the room (%dx%d)" % [where, int(v.size.x), int(v.size.y)])
-	var content: Rect2 = main._content.get_global_rect()
+	var content: Rect2 = (pg.get_parent() as Control).get_global_rect()
 	_ok(v.get_global_rect().end.y <= content.end.y - (0.0 if kit.rail else 96.0) + 1.0, "%s: the map ends above the bottom bar" % where)
 	if not kit.short:
 		var cs: Control = pg._chips_scroll
@@ -353,7 +355,6 @@ func _gestures(pg, where: String) -> void:
 	if id == "":
 		return
 	var at := _global(pg, pg.view.pin_screen(id))
-	_ok(_clear_pins_near(pg, id) or true, "%s: (pins near %s checked)" % [where, id])
 	await _wobble_tap(at)
 	_ok(pg.picked == id and pg.card_view().visible, "%s: a wobbly tap on a pin opens its card" % where)
 	var cr: Rect2 = pg.card_view().get_global_rect()
@@ -369,6 +370,21 @@ func _gestures(pg, where: String) -> void:
 	await _drag(at, Vector2(40, 0))
 	_ok(not pg.card_open(), "%s: a drag that starts on a pin opens nothing" % where)
 	_ok(pg.view.pan.distance_to(pan0) > 20.0, "%s: the drag pans the map (%d units)" % [where, int(pg.view.pan.distance_to(pan0))])
+	# The same with a real finger.
+	pg.view.recentre()
+	await _settle(0.05)
+	at = _global(pg, pg.view.pin_screen(id))
+	pan0 = pg.view.pan
+	_touch(0, at, true)
+	await process_frame
+	var fp := at
+	for i in 8:
+		fp += Vector2(-5, 3)
+		_touch_drag(0, fp, Vector2(-5, 3))
+		await process_frame
+	_touch(0, fp, false)
+	await _settle(0.1)
+	_ok(not pg.card_open() and pg.view.pan.distance_to(pan0) > 20.0, "%s: a finger's drag from a pin pans and opens nothing" % where)
 	# A pinch that starts on a pin zooms and opens nothing, whichever finger lifts first.
 	for first in [1, 0]:
 		pg.view.recentre()
@@ -413,6 +429,41 @@ func _gestures(pg, where: String) -> void:
 		_ok(not pg.card_open(), "%s: a tap on the empty map closes the card" % where)
 
 
+func _devices(pg) -> void:
+	## Every phone, fold, tablet, sideways and split size in devices.json
+	## (dp, as devices_test): the map plain, with a card open and with the
+	## first-time card; then the picker.
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://tests/devices.json"))
+	var list: Array = parsed["devices"] if parsed is Dictionary else parsed
+	var pk = MapPicker.new()
+	for d in list:
+		if String(d["group"]) == "desktop":
+			continue
+		await _size(float(d["w"]), float(d["h"]), 1.0)
+		var where := "%s %dx%d" % [d["name"], int(d["w"]), int(d["h"])]
+		pg.close_card()
+		await _audit(pg, where)
+		var id: String = _on_screen_pin(pg, "buyable")
+		pg.open_card(id if id != "" else "shop")
+		await _settle(0.1)
+		var v: Control = pg.view
+		_ok(not pg.card_view().get_global_rect().has_point(_global(pg, pg.view.pin_screen(pg.picked))) or v.size.y < 260.0, "%s: the picked pin shows beside its card" % where)
+		await _audit(pg, where + " card")
+		pg.close_card()
+		pg._set_first(true)
+		await _audit(pg, where + " first time")
+		pg._set_first(false)
+	await _push(pk)
+	for d in list:
+		if String(d["group"]) == "desktop":
+			continue
+		await _size(float(d["w"]), float(d["h"]), 1.0)
+		await _settle(0.2)
+		await _audit(pk, "picker %s" % d["name"])
+	main.pop()
+	await _settle(0.5)
+
+
 func _empty_spot(pg) -> Vector2:
 	## A point on the map far from every pin, the buttons and the card.
 	var v: Control = pg.view
@@ -435,6 +486,7 @@ func _empty_spot(pg) -> Vector2:
 
 func _chips(pg) -> void:
 	await _settle(0.1)
+	pg.view.recentre()
 	var cs: Dictionary = pg.chips()
 	await _wobble_tap((cs["owned"] as Control).get_global_rect().get_center())
 	_ok(pg.filter == "owned" and pg.view.filter == "owned" and String(g.ui.get("map_filter", "")) == "owned", "a wobbly tap on Owned filters the pins and is remembered")
@@ -545,8 +597,36 @@ func _card(pg) -> void:
 	_ok(main._stack.size() == n0 + 1 and main._stack.back() is BusinessDetail, "Details opens the company's page")
 	main.pop()
 	await _settle(0.5)
+	# Details on a pin not owned yet: Choose a company, where it can be opened
+	# under another name (its own page needs the company).
+	pg.open_card(lid)
+	await _settle(0.1)
+	n0 = main._stack.size()
+	main.set("_last_push_ms", -100000)
+	await _wobble_tap(pg.details_button().get_global_rect().get_center())
+	await _settle(0.5)
+	_ok(main._stack.size() == n0 + 1 and main._stack.back() is StartBusinessPage, "Details on a pin not owned opens Choose a company")
+	main.pop()
+	await _settle(0.5)
 	g.cash = 5000.0
 	pg.refresh()
+	# The spinner while an area loads (forced here: there is no network).
+	pg._set_loading(true)
+	await _settle(0.1)
+	_ok(pg.loading_view().is_visible_in_tree() and pg.loading_view().get_global_rect().is_equal_approx(pg.view.get_global_rect()), "loading: the sun turns over the map, with \"Loading map\"")
+	await _shot("map_loading")
+	pg._set_loading(false)
+	# With motion on, Re-centre glides home.
+	g.reduce_motion = false
+	pg.close_card()
+	pg.view.pan_by(Vector2(90, 70))
+	await _settle(0.05)
+	pg.view.recentre()
+	await process_frame
+	var mid: bool = not pg.view.at_home()
+	await _settle(0.6)
+	_ok(mid and pg.view.at_home(), "with motion on, Re-centre glides back home")
+	g.reduce_motion = true
 
 
 func _picker(pg) -> void:
@@ -704,6 +784,29 @@ func _desktop() -> void:
 	_ok(g.owns(id) and is_equal_approx(cash0 - g.cash, float(Data.business(id)["cost"])), "Buy in the panel opens the company at the price shown")
 	await _press_key(KEY_ESCAPE)
 	_ok(not pg.card_open() and main._stack.back() == pg, "Esc closes the card and stays on the map")
+	# The picker on a computer: it fits, and Esc goes back to the map.
+	main.set("_last_push_ms", -100000)
+	pg.choose_area()
+	await _settle(0.8)
+	var pk = main._stack.back()
+	_ok(pk is MapPicker and pk.get_parent() == main._content, "a computer: Choose my area opens the picker over the section")
+	await _audit(pk, "desktop picker")
+	await _shot("desk_map_picker")
+	await _press_key(KEY_ESCAPE)
+	await _settle(0.5)
+	_ok(main._stack.back() == pg, "Esc leaves the picker for the map")
+	# The smallest window a computer lays out: the header still holds the chips.
+	for sz in [Vector2i(1440, 900), Vector2i(1024, 640)]:
+		root.size = sz
+		await _settle(0.4)
+		await _audit(pg, "desktop %dx%d" % [sz.x, sz.y])
+		var hr: Rect2 = pg.header.get_global_rect()
+		var inside := true
+		for c in pg.desk.chips.values():
+			if not hr.grow(1.0).encloses((c as Control).get_global_rect()):
+				inside = false
+		_ok(inside, "desktop %dx%d: the four chips sit in the header" % [sz.x, sz.y])
+	await _shot("desk_map_small")
 	await _press_key(KEY_ESCAPE)
 	_ok(main._stack.is_empty() or main._stack.back() != pg, "a second Esc leaves the map")
 	await _pop_all()

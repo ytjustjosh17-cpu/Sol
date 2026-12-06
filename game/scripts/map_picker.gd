@@ -193,7 +193,7 @@ func _notification(what: int) -> void:
 func _arrange() -> void:
 	## Upright: one column. Sideways (Kit.short): the title, search and Use
 	## this area on the left; the map and its privacy line on the right.
-	var side := Kit.short
+	var side := MapPage.sideways()
 	var lefts: Array = [_title_label, _search_row, _results, _note, _use]
 	var rights: Array = [view, _privacy]
 	if side and _split.get_parent() == null:
@@ -221,7 +221,10 @@ func _fit() -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(view) or not is_inside_tree():
 		return
-	view.custom_minimum_size.y = MapPage.fit_height(self, view, 160.0 if Kit.short else 220.0)
+	if not Kit.desktop and MapPage.sideways() != (_split.get_parent() != null):
+		_arrange()
+		return
+	view.custom_minimum_size.y = MapPage.fit_height(self, view, 160.0 if MapPage.sideways() else 220.0)
 	if Kit.desktop:
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	await get_tree().process_frame
