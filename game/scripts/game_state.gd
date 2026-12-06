@@ -3225,7 +3225,7 @@ func part_gain_text(id: String) -> String:
 	match id:
 		"cool":
 			var pts := int(round(float(Data.MINER_UPS["cool"]["step"]) * 100.0))
-			var room := int(Data.HEAT_ROOM[mini(part_level("cool") + 1, Data.HEAT_ROOM.size() - 1)])
+			var room := cards_room(part_level("cool") + 1)
 			if g > 0.0:
 				return "+%s%s mining · cap +%d points · room for %d cards" % [money_short(g), ph, pts, room]
 			return "Mining cap +%d points · room for %d cards" % [pts, room]
@@ -3278,6 +3278,15 @@ static func _heat_for(cards: int, cool: int) -> float:
 	return clampf(0.1 + 0.5 * float(cards) / room, 0.0, 1.0)
 
 
+static func cards_room(cool: int) -> int:
+	## The most graphics cards this cooling level keeps cool (heat at most
+	## HOT_AT): 21, 36, then every card (RIG_MAX). The number the page shows.
+	var n := 0
+	while n < Data.RIG_MAX and _heat_for(n + 1, cool) <= Data.HOT_AT:
+		n += 1
+	return n
+
+
 func pc_heat() -> float:
 	## 0..1: idle 0.1, more with every graphics card mining, less with cooling.
 	if not pc_owned() or not mining_on():
@@ -3322,6 +3331,7 @@ func _mine_pay(sym: String, got: float) -> void:
 		var v := safe_money(got * price(sym) * (1.0 - Data.SELL_SPREAD))
 		cash = safe_money(cash + v)
 		_bump("crypto_profit", v)
+		_bump("mined_sold", v)   # the cash part of mining (the away card: already in what came in)
 		_mark()
 		return
 	if not coins.has(sym):
@@ -6163,6 +6173,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	var gained := (base - dividends_per_hour()) * capped / 3600.0 + biz_base * ib_part / 3600.0   # dividends: paid by the hour
 	var exp0 := int(counters.get("expansions", 0))
 	var mined0 := float(counters.get("mined_value", 0.0))
+	var sold0 := float(counters.get("mined_sold", 0.0))
 	var staked0 := float(counters.get("stake_earned", 0.0))
 	var pay0 := payouts.size()
 	var pay_amt0 := 0.0
@@ -6221,7 +6232,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 		pay_amt1 += float(po.get("amount", 0.0))
 	away_parts = {"income": gained, "dividends": div_got, "mined": mined, "staking": lock_got,
 		"interest": float(counters.get("interest_earned", 0.0)) - int0, "deals": maxf(0.0, pay_amt0 - pay_amt1),
-		"loan_repaid": repaid, "banked": banked, "expansions": done, "away_h": (s + pre) / 3600.0, "cap_h": offline_cap_h(),
+		"loan_repaid": repaid, "banked": banked, "expansions": done, "mined_sold": float(counters.get("mined_sold", 0.0)) - sold0, "away_h": (s + pre) / 3600.0, "cap_h": offline_cap_h(),
 		"capped_h": maxf(0.0, (s + pre) / 3600.0 - offline_cap_h())}
 	if started > 0:
 		away_notes.append("Managers started %d expansion%s" % [started, "" if started == 1 else "s"])

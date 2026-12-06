@@ -246,8 +246,9 @@ const PC_PART_ORDER := ["gpu", "cpu", "ram", "storage", "cool", "psu", "cam"]
 # Power: this share of gross mining is taken off before the mining cap, by
 # power supply level (no separate bill).
 const POWER_SHARE := [0.2, 0.15, 0.1, 0.05]
-# Heat: graphics cards each cooling level can keep cool. Heat = 0.1 idle +
-# 0.5 x cards / room; over HOT_AT the PC is hot and mining is slowed by HOT_SLOW.
+# Heat = 0.1 idle + 0.5 x cards / HEAT_ROOM[cooling level]; a card that would
+# take it over HOT_AT is refused, so the cards allowed are 21 with no cooling,
+# then 36, then all 40 (Game.cards_room). A hot PC mines HOT_SLOW less.
 const HEAT_ROOM := [14, 24, 34, 44]
 const HOT_AT := 0.85
 const HOT_SLOW := 0.25

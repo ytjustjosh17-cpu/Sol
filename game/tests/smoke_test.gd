@@ -1673,7 +1673,7 @@ func _run() -> void:
 		main.show_page(ti)
 		await process_frame
 	_check(true, "every tab opens with the old save")
-	_pc17(game)
+	await _pc17(game, main)
 	_pc_old_saves(game)
 	_savefiles(game)
 	await _price_chips(game, main)
@@ -4590,7 +4590,7 @@ func _price_chips(game, main) -> void:
 	_new_game(game)
 
 
-func _pc17(game) -> void:
+func _pc17(game, main) -> void:
 	## 1.7 step 1: the PC. Shares, coins and mining live in its apps; parts,
 	## downloads on paid time, internet levels, heat, power, Auto-sell and the
 	## rebirth reset. Every price shown is the price paid.
@@ -4605,6 +4605,29 @@ func _pc17(game) -> void:
 	_check(game.trade_block_reason("share") == "Needs a PC" and game.app_block_reason("stocks") == "Needs a PC" and game.miner_block_reason() == "Needs a PC", "pc: the reason is \"Needs a PC\"")
 	var sg: Array = game.spend_smart(1.0, {"biz": false, "shares": true, "crypto": true, "bank": false, "prop": false})
 	_check(game.shares.is_empty() and game.coins.is_empty() and game.cash == 1.0e6 and sg.is_empty(), "pc: Smart spend never buys shares or coins before their app")
+	# Goals never ask to invest before there is a way to (no PC, no property in reach).
+	game.open_business("shop", "Sam's Shop")
+	game.cash = 0.0
+	game.recalc()
+	var asks := 0
+	for i in 60:
+		game.daily = {}
+		game.weekly = {}
+		game.monthly = {}
+		game._ensure_daily()
+		game._ensure_weekly()
+		game._ensure_monthly()
+		for book in [game.daily, game.weekly, game.monthly]:
+			for t in book.get("tasks", []):
+				if String(t["id"]) == "invest":
+					asks += 1
+	_check(not game._can_invest() and asks == 0 and game.weekly["tasks"].size() == 3, "pc: no Invest goal before the PC (60 days, weeks and months made)")
+	game.cash = 1.0e6
+	# A new player's pages open without a PC, and again with a download running.
+	for ti in 5:
+		main.show_page(ti)
+		await process_frame
+	_check(true, "pc: every tab opens on a new game with no PC")
 	# Buying the PC: the price shown is the price paid.
 	game.cash = game.pc_price() - 1.0
 	_check(not game.can_buy_pc() and not game.buy_pc(), "pc: can't buy the PC a pound short")
@@ -4646,6 +4669,10 @@ func _pc17(game) -> void:
 	_check(game.buy_asset("share", "NRV", 1000.0), "pc: with Stocks installed shares can be bought")
 	_check(game.restore_code(code) and not game.app_installed("stocks") and absf(game.app_installing("stocks") - 0.5) < 0.02 and absf(game.cash - cash_code) < 0.01, "pc: a restored backup comes back half downloaded, nothing given twice")
 	game.app_installed_sig.disconnect(on_sig)
+	for ti in 5:
+		main.show_page(ti)
+		await process_frame
+	_check(true, "pc: every tab opens while an app downloads")
 	# Time away: a download moves by the away cap at most.
 	var cap_s: float = game.offline_cap_h() * 3600.0
 	var big_mb: float = game.net_mbps() / 8.0 * cap_s * 2.0
@@ -4695,6 +4722,17 @@ func _pc17(game) -> void:
 	_check(not game.pc_hot() and game.part_block_reason("gpu") == "Too hot. Better cooling first." and game.pc_heat() > 0.8, "pc: a 22nd card without cooling would be too hot (heat %.2f)" % game.pc_heat())
 	game.miners["cool"] = 1
 	_check(not game.part_block_reason("gpu").begins_with("Too hot"), "pc: cooling makes room for more cards")
+	var rooms_ok: bool = game.cards_room(0) == 21 and game.cards_room(1) == 36 and game.cards_room(2) == Data.RIG_MAX
+	for cl in 2:
+		game.miners["cool"] = cl
+		game.miners["n"] = game.cards_room(cl) - 1
+		rooms_ok = rooms_ok and not game.part_block_reason("gpu").begins_with("Too hot")
+		game.miners["n"] = game.cards_room(cl)
+		rooms_ok = rooms_ok and game.part_block_reason("gpu").begins_with("Too hot")
+	game.miners["n"] = 12
+	game.miners["cool"] = 0
+	rooms_ok = rooms_ok and game.part_gain_text("cool").contains("room for %d cards" % game.cards_room(1))
+	_check(rooms_ok, "pc: the cards cooling has room for (%d, %d, %d) are the last cards a buy accepts, as shown" % [game.cards_room(0), game.cards_room(1), game.cards_room(2)])
 	game.miners["n"] = 30
 	game.miners["cool"] = 0
 	var cold: float = game.mine_gross_h()
@@ -4715,6 +4753,9 @@ func _pc17(game) -> void:
 	game.advance(3600.0)
 	_check(game.holding(game.coins, "BTC") == q0 and absf(game.cash - c0 - net_h - inc_h) < maxf(1.0, net_h * 0.01), "pc: Auto-sell pays the shown net into cash, no coins (%s an hour)" % game.money_short(net_h))
 	_check(absf(net_h - game.mining_value_per_hour() * (1.0 - Data.SELL_SPREAD)) < 0.01, "pc: Auto-sell's net is after the sale spread")
+	game.apply_offline(2.0 * 3600.0)
+	var ap2: Dictionary = game.away_parts
+	_check(float(ap2.get("mined_sold", 0.0)) > 0.0 and absf(float(ap2["mined_sold"]) - float(ap2["mined"]) * (1.0 - Data.SELL_SPREAD)) < maxf(1.0, float(ap2["mined"]) * 0.001), "pc: away with Auto-sell, the card's mined part says how much is already in the cash (%s of %s)" % [game.money_short(float(ap2.get("mined_sold", 0.0))), game.money_short(float(ap2.get("mined", 0.0)))])
 	# Rebirth: the PC goes; buying it again is cheap and quick.
 	game.cash = 3.0e10
 	game.recalc()
