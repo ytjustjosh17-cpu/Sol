@@ -1691,6 +1691,7 @@ func _run() -> void:
 	_pc_old_saves(game)
 	_savefiles(game)
 	await _price_chips(game, main)
+	_map18(game)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -5307,5 +5308,167 @@ func _pc_old_saves(game) -> void:
 	_put(game.SAVE_PATH, JSON.stringify(d2))
 	game.load_game()
 	_check(not game.pc_owned(), "old save: no shares, coins or miners, no free PC")
+	game.sim_time = -1.0
+	_new_game(game, true)
+
+
+func _pin_ids(game) -> Array:
+	return game.map_pins().map(func(p): return String(p["id"]))
+
+
+func _biz_ids(game) -> Array:
+	return game.businesses().map(func(b): return String(b["id"]))
+
+
+func _map18(game) -> void:
+	## 1.8 the town map: the pins are the game's own numbers (one per company,
+	## the price shown is the price paid), the map's saved state is three
+	## plain values (seed, mode, town) that never hold a place, and nothing
+	## about the map changes money.
+	game.restore_guard = false
+	game.sim_time = 1.8e9
+	game.reset_game(true)
+	var m0: Dictionary = game.map
+	_check(m0.keys().size() == 3 and int(m0["seed"]) >= 1 and String(m0["mode"]) == "" and int(m0["town"]) == 0, "map: a new game has a seed, no choice yet and the first made-up town %s" % str(m0))
+	# One pin per company, in the same order, through the tree's unlocks.
+	var n17: int = Data.BUSINESSES.size()
+	_check(_pin_ids(game) == _biz_ids(game) and game.map_pins().size() == n17, "map: one pin per company (%d)" % game.map_pins().size())
+	game.grant_node("u_casino")
+	_check(_pin_ids(game) == _biz_ids(game) and game.map_pins().size() == n17 + 1 and "gaming" in _pin_ids(game), "map: the Casino company gets its pin once the tree opens it")
+	game.grant_node("u_frontier")
+	_check(_pin_ids(game) == _biz_ids(game) and game.map_pins().size() == n17 + 1 + Data.FRONTIER.size(), "map: the Frontier companies get pins once the tree opens them (%d)" % game.map_pins().size())
+	var shape_ok := true
+	for p in game.map_pins():
+		for k in ["id", "kind", "name", "state", "cost", "units", "stage", "per_h"]:
+			shape_ok = shape_ok and (p as Dictionary).has(k)
+	_check(shape_ok, "map: every pin has id, kind, name, state, cost, units, stage and per_h")
+	# Looking is free: reading the pins changes nothing in the save.
+	var look0: Dictionary = game.to_dict()
+	look0.erase("saved_at")
+	game.map_pins()
+	game.map_count("buyable")
+	var look1: Dictionary = game.to_dict()
+	look1.erase("saved_at")
+	_check(JSON.stringify(look0) == JSON.stringify(look1), "map: reading the pins changes nothing")
+	# Price shown = price paid, for every company: locked just under its
+	# cost, buyable at it, and opening takes exactly the pin's cost under the
+	# pin's name. Then the owned pin's next step costs what the card says.
+	var open_bad: Array = []
+	var step_bad: Array = []
+	var state_bad: Array = []
+	for id in _pin_ids(game):
+		var cost := float(Data.business(id)["cost"])
+		game.cash = cost * 0.999
+		var lk: Dictionary = game.map_pin(id)
+		game.cash = cost
+		var p: Dictionary = game.map_pin(id)
+		if String(lk["state"]) != "locked" or not game.map_pin_matches(id, "buyable") or String(p["state"]) != "buyable" or float(p["cost"]) != cost or absf(float(p["per_h"]) - game.open_income_preview(id)) > 1e-9:
+			state_bad.append(id)
+		game.cash = cost * 1.5
+		var c0: float = game.cash
+		if not game.open_business(id, String(p["name"])) or not is_equal_approx(c0 - game.cash, float(p["cost"])) or String(game.biz[id]["name"]) != String(p["name"]) or String(p["name"]) != String((Data.business(id)["names"] as Array)[0]):
+			open_bad.append(id)
+			continue
+		var o: Dictionary = game.map_pin(id)
+		var nb: Dictionary = BusinessPage.next_buy(id)
+		if String(o["state"]) != "owned" or not game.map_pin_matches(id, "owned") or float(o["cost"]) != float(nb["cost"]) or String(o["name"]) != String(p["name"]) or int(o["units"]) != 1:
+			step_bad.append(id)
+			continue
+		game.cash = float(o["cost"]) * 1.5
+		c0 = game.cash
+		var did := false
+		match String(nb["what"]):
+			"unit":
+				did = game.buy_unit(id)
+			"expand":
+				did = game.start_expansion(id)
+		if not did or not is_equal_approx(c0 - game.cash, float(o["cost"])):
+			step_bad.append("%s (%s: shown %s, paid %s)" % [id, nb["what"], game.money(float(o["cost"])), game.money(c0 - game.cash)])
+	_check(state_bad.is_empty(), "map: a pin is locked under its price and buyable at it, with the first unit's pay %s" % str(state_bad))
+	_check(open_bad.is_empty(), "map: opening from a pin takes exactly the pin's price, under the pin's name %s" % str(open_bad))
+	_check(step_bad.is_empty(), "map: an owned pin's next step costs what the card says %s" % str(step_bad))
+	# An expansion: a full company's pin shows the expansion price, and that is what it takes.
+	var cap_n: int = game.capacity("shop") - int(game.biz["shop"]["units"])
+	game.cash = 1.0e12
+	for i in cap_n:
+		game.buy_unit("shop")
+	var ex: Dictionary = game.map_pin("shop")
+	game.cash = float(ex["cost"]) * 2.0
+	var ec0: float = game.cash
+	_check(String(BusinessPage.next_buy("shop")["what"]) == "expand" and float(ex["cost"]) == game.expansion_cost("shop") and game.start_expansion("shop") and is_equal_approx(ec0 - game.cash, float(ex["cost"])), "map: a full company's pin shows the expansion price, and the expansion takes it")
+	var sum: int = game.map_count("owned") + game.map_count("buyable") + game.map_count("locked")
+	_check(sum == game.map_count("all") and game.map_count("all") == game.businesses().size() and game.map_count("owned") == game.biz.size() and game.map_count("gps") == 0, "map: Owned, Buyable and Locked add up to All")
+	# The pins never depend on the area, the choice or the made-up town.
+	game.cash = 5.0e6
+	var pins0 := var_to_str(game.map_pins())
+	var save0: Dictionary = game.to_dict()
+	for k in ["saved_at", "map"]:
+		save0.erase(k)
+	game.map_set_mode("real")
+	game.map_new_town()
+	game.map_new_town()
+	game.map["seed"] = 777
+	var save1: Dictionary = game.to_dict()
+	for k in ["saved_at", "map"]:
+		save1.erase(k)
+	_check(var_to_str(game.map_pins()) == pins0 and JSON.stringify(save0) == JSON.stringify(save1) and game.cash == 5.0e6, "map: another area, choice or made-up town gives the same pins, names and prices, and changes nothing else")
+	_check(game.map_mode() == "real" and game.map_town() == 2, "map: the choice and the made-up town are kept")
+	game.map_set_mode("gps")
+	_check(game.map_mode() == "real", "map: an unknown choice is ignored")
+	game.map_set_mode("")
+	_check(game.map_mode() == "", "map: Forget goes back to no choice")
+	# Save and load: the three values come back as they were.
+	game.map_set_mode("made")
+	var want: Dictionary = game.map.duplicate()
+	_put(game.SAVE_PATH, game.save_json())   # what save_game writes (it waits while the test clock runs)
+	game.load_game()
+	_check(JSON.stringify(game.map) == JSON.stringify(want) and typeof(game.map["seed"]) == TYPE_INT and typeof(game.map["town"]) == TYPE_INT, "map: save and load keep the seed, the choice and the town %s" % str(game.map))
+	# A damaged or planted map loads as the three plain values only.
+	var dmg: Dictionary = game.map_clean({"seed": "x", "mode": "gps", "town": -5, "cell": [5, 6], "lat": 1.5}, 4242)
+	_check(dmg.keys().size() == 3 and int(dmg["seed"]) == game._map_seed_for(4242) and String(dmg["mode"]) == "" and int(dmg["town"]) == 0, "map: a damaged map loads safe, with no extra keys %s" % str(dmg))
+	# An old save (v31, no map) gets a stable seed from its Casino seed.
+	var old: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	old["version"] = 31
+	old.erase("map")
+	old["house_seed"] = 4242
+	var mg1: Dictionary = game._migrate(old.duplicate(true))
+	var mg2: Dictionary = game._migrate(old.duplicate(true))
+	var old_b: Dictionary = old.duplicate(true)
+	old_b["house_seed"] = 4243
+	var mg3: Dictionary = game._migrate(old_b)
+	_check(int(mg1["version"]) == game.SAVE_VERSION and typeof(mg1.get("map")) == TYPE_DICTIONARY and String(mg1["map"]["mode"]) == "" and int(mg1["map"]["town"]) == 0 and int(mg1["map"]["seed"]) >= 1, "map: a v31 save gets a map, not chosen yet %s" % str(mg1.get("map")))
+	_check(int(mg1["map"]["seed"]) == int(mg2["map"]["seed"]) and int(mg1["map"]["seed"]) != int(mg3["map"]["seed"]), "map: the same old save always gets the same seed, another save another")
+	_put(game.SAVE_PATH, JSON.stringify(old))
+	game.load_game()
+	_check(game.map_seed() == int(mg1["map"]["seed"]) and game.map_mode() == "", "map: the old save loads with that seed")
+	# A rebirth keeps the map; a reset keeps the choice and town with a new seed.
+	game.map_set_mode("made")
+	game.map_new_town()
+	_check("map" in game.REBIRTH_KEEP and not "map" in game.REBIRTH_RESET, "map: kept by a rebirth")
+	game.cash = 1.0e13
+	var rb_map: Dictionary = game.map.duplicate()
+	_check(game.do_rebirth() > 0 and JSON.stringify(game.map) == JSON.stringify(rb_map), "map: a rebirth keeps the seed, the choice and the town")
+	var rs_seed: int = game.map_seed()
+	game.reset_game()
+	_check(game.map_mode() == "made" and game.map_town() == 1 and game.map_seed() >= 1 and game.map_seed() != rs_seed, "map: a reset keeps the choice and the town, with a new seed")
+	# Backup codes: the map as it is, and never a place.
+	var code: String = game.backup_code()
+	var cd: Dictionary = _decode(code)
+	var cm = cd.get("map")
+	var keys_ok := typeof(cm) == TYPE_DICTIONARY and (cm as Dictionary).keys().size() == 3
+	if keys_ok:
+		for k in cm.keys():
+			keys_ok = keys_ok and String(k) in ["seed", "mode", "town"]
+	_check(keys_ok and JSON.stringify(game.map_clean(cm, 0)) == JSON.stringify(game.map), "map: a backup code carries the seed, choice and town, and nothing else %s" % str(cm))
+	var place_words := ["cell", "lat", "lon", "place", "tile", "area", "\"x\"", "\"y\"", "\"z\""]
+	var leak: Array = place_words.filter(func(w): return JSON.stringify(cm).contains(String(w)))
+	_check(leak.is_empty(), "map: no place in a backup code's map %s" % str(leak))
+	var cmap: Dictionary = game.map.duplicate()
+	game.map_set_mode("real")
+	game.map_new_town()
+	_check(game.restore_code(code) and JSON.stringify(game.map) == JSON.stringify(cmap), "map: restoring a code brings its map back")
+	cd["map"]["cell"] = [5, 6]
+	cd["map"]["mode"] = "real"
+	_check(game.restore_code(_code_of(JSON.stringify(cd))) and not game.map.has("cell") and game.map.keys().size() == 3 and game.map_mode() == "real", "map: a code with a place planted in it loads without the place")
 	game.sim_time = -1.0
 	_new_game(game, true)

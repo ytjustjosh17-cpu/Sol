@@ -115,82 +115,47 @@ func _notification(what: int) -> void:
 			_chips_scroll.free()
 
 
-# ---- SEAM (helper A): pins as data ----------------------------------------------
-# Until Game.map_pins() and friends land (TECH 3.1), the pins are read here
-# from the Game calls that exist. Each function has the name and the shape
-# of its Game twin, so the swap is one line each: `return Game.map_pins()`.
-# Mode, seed and town are kept in memory until Game.map exists.
+# ---- pins as data (Game, TECH 3.1) -------------------------------------------------
+# The pins, the counts and the player's choice are the game's own: the page
+# only reads them, so a price on a pin is the price Game charges.
 
-static var _stub_mode := ""
-static var _stub_town := 0
+# Bridge until map_ui_test calls Game.map_set_mode("") itself (it still sets
+# the old stub to show the first-time card again). Remove with that edit.
+static var _stub_mode := "":
+	set(v):
+		Game.map_set_mode(String(v))
 
 
 static func map_pins() -> Array:
-	## One per company in businesses(), in that order:
-	## {id, kind, name, state, cost, units, stage, per_h}
-	var out: Array = []
-	for b in Game.businesses():
-		out.append(map_pin(String(b["id"])))
-	return out
+	return Game.map_pins()
 
 
 static func map_pin(id: String) -> Dictionary:
-	var b := Data.business(id)
-	if b.is_empty():
-		return {}
-	var owned := Game.owns(id)
-	var cost := float(b["cost"])
-	var st := "owned"
-	if owned:
-		cost = float(BusinessPage.next_buy(id)["cost"])
-	else:
-		st = "buyable" if Game.cash >= cost else "locked"
-	var s: Dictionary = Game.biz.get(id, {})
-	return {
-		"id": id, "kind": String(b["kind"]),
-		"name": String(s["name"]) if owned else String((b["names"] as Array)[0]),
-		"state": st, "cost": cost,
-		"units": int(s.get("units", 0)), "stage": int(s.get("stage", 0)),
-		"per_h": Game.biz_income(id) if owned else Game.open_income_preview(id),
-	}
+	return Game.map_pin(id)
 
 
 static func map_count(f: String) -> int:
-	var n := 0
-	for b in Game.businesses():
-		if map_pin_matches(String(b["id"]), f):
-			n += 1
-	return n
+	return Game.map_count(f)
 
 
 static func map_pin_matches(id: String, f: String) -> bool:
-	if f == "all":
-		return true
-	var owned := Game.owns(id)
-	match f:
-		"owned":
-			return owned
-		"buyable":
-			return not owned and Game.cash >= float(Data.business(id)["cost"])
-		"locked":
-			return not owned and Game.cash < float(Data.business(id)["cost"])
-	return false
+	return Game.map_pin_matches(id, f)
 
 
 static func map_mode() -> String:
-	return _stub_mode   # Game.map["mode"]
+	return Game.map_mode()
 
 
 static func map_set_mode(m: String) -> void:
-	_stub_mode = m      # Game.map_set_mode(m)
+	Game.map_set_mode(m)
 
 
 static func map_seed() -> int:
-	return 0            # Game.map["seed"]
+	return Game.map_seed()
 
 
 static func map_town() -> int:
-	return _stub_town   # Game.map["town"]
+	return Game.map_town()
 
 
 # ---- SEAM (helper B): the area ---------------------------------------------------
