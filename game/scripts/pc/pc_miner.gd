@@ -203,7 +203,11 @@ static func why_text() -> String:
 	if Game.mining_capped():
 		var why := "Mining is at its cap: %d%% of what your companies make." % int(round(Game.mine_cap() * 100.0))
 		if Game.miner_up_level("cool") < Game.miner_up_max("cool"):
-			why += " Better cooling lifts it."
+			var need := Game.miner_up_need("cool")
+			if Game.rigs_total() < need:
+				why += " Better cooling lifts it; it opens at %d graphics cards (you have %d)." % [need, Game.rigs_total()]
+			else:
+				why += " Better cooling lifts it."
 		return why
 	var room_n := Game.cards_room(Game.miner_up_level("cool"))
 	if Game.rigs_total() >= room_n and Game.rigs_total() < Data.RIG_MAX:

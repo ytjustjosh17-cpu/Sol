@@ -7,7 +7,7 @@ const TIPS := [
 	"Better parts mine faster.",
 	"A hot PC slows down. Cooling helps.",
 	"Faster internet, faster installs.",
-	"Tap a part in My Computer to upgrade it.",
+	"%s a part in My Computer to upgrade it.",   # Tap (a phone) or Click (a computer)
 ]
 
 
@@ -21,7 +21,10 @@ func build_app() -> void:
 	content.add_child(AppWindow.heading("Tips"))
 	for t in TIPS:
 		var l := Ruled.new()
-		var tl := AppWindow.line(String(t), UI.TEXT, Kit.fs_body())
+		var tx := String(t)
+		if tx.contains("%s"):
+			tx = tx % ("Click" if Kit.desktop else "Tap")
+		var tl := AppWindow.line(tx, UI.TEXT, Kit.fs_body())
 		l.add_child(tl)
 		content.add_child(l)
 

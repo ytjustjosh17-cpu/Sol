@@ -10,6 +10,9 @@ extends Control
 signal close_pressed
 signal minimise_pressed
 signal drag_started
+signal moved
+
+var covered := false            # wholly under other windows: the app sleeps (PcShell._update_cover)
 
 var app: AppWindow
 var active := true
@@ -147,4 +150,16 @@ func move_to(p: Vector2) -> void:
 	var room := get_parent_control().size if get_parent_control() != null else size
 	p.x = clampf(p.x, -size.x + 96.0, room.x - 96.0)
 	p.y = clampf(p.y, 0.0, maxf(0.0, room.y - PcLook.title_h() - edge() * 2.0))
-	position = p.round()
+	if position != p.round():
+		position = p.round()
+		moved.emit()
+
+
+func set_covered(on: bool) -> void:
+	## Hidden under other windows: the app is hidden too, so it stops
+	## refreshing (see PcShell._update_cover); shown and refreshed again
+	## as soon as any of it can be seen.
+	if on == covered:
+		return
+	covered = on
+	app.visible = not on

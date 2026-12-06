@@ -56,9 +56,21 @@ func _build_shell() -> void:
 				shell.close_window(w)   # a section can't close: Turn off shuts every window
 		else:
 			pop_page.emit())
+	shell.leave.connect(_leave)
 	shell.resized.connect(_try_pending)
 	if not PcBoot.shown:
 		shell.boot()
+
+
+func _leave() -> void:
+	## Esc with no window up: back where you were (the My PC section goes
+	## to Earn; a pushed My PC pops).
+	if has_meta("desk_section"):
+		var m := get_tree().root.get_node_or_null("Main")
+		if m != null and m.has_method("tab_request"):
+			m.call("tab_request", 0)
+	else:
+		pop_page.emit()
 
 
 func show_app(id: String) -> void:

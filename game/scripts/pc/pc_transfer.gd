@@ -44,6 +44,16 @@ func set_progress(share: float, secs_left: float) -> void:
 	art.queue_redraw()
 
 
+static func faster_hint() -> String:
+	## Where a faster line comes from, while there is a faster one to have:
+	## Speed Test (from App Installer when you haven't got it). "" at the top.
+	if PcApi.net_level() >= PcApi.net_levels().size() - 1:
+		return ""
+	if not PcApi.installed("speed"):
+		return "Faster with Speed Test (in App Installer)."
+	return "Faster with a Speed Test upgrade."
+
+
 static func left_text(s: float) -> String:
 	if s <= 0.5:
 		return "Almost done"

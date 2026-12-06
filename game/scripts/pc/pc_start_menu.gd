@@ -1,15 +1,15 @@
 class_name PcStartMenu
 extends Control
-## The Start menu: a bevelled panel over the taskbar with a dark band down
-## its left side (the OS name running up it) and one row per installed app,
-## then Turn off. It fills the desktop with a clear catcher, so a press
-## anywhere else closes it; it sits on Kit's pop-up stack, so Esc and Back
-## close it too.
+## The Start menu: a dark teal panel with a bevelled rim over the taskbar,
+## a header with Sol's red sun and the OS name (read across, not up a side
+## band like an old system's), one row per installed app, then Turn off.
+## It fills the desktop with a clear catcher, so a press anywhere else
+## closes it; it sits on Kit's pop-up stack, so Esc and Back close it too.
 
 signal picked(id: String)
 signal turn_off
 
-const BAND_W := 30.0
+const FILL := UI.WINDOW   # the panel: Sol's dark teal (frames and buttons stay grey)
 var panel: Control
 var rows: Array = []   # the row buttons, in order
 
@@ -25,12 +25,13 @@ func build(apps: Array, at_bottom: float) -> void:
 	## `at_bottom` (the taskbar's top), at the left.
 	var row_h := 32.0 if Kit.desktop else 52.0
 	var w := 236.0 if Kit.desktop else 252.0
+	var head_h := head_h()
 	panel = Control.new()
 	panel.name = "Panel"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.draw.connect(_draw_panel)
 	add_child(panel)
-	var y := 6.0
+	var y := 3.0 + head_h + 6.0
 	var items: Array = []
 	for id in apps:
 		items.append([id, PcApi.app_name(id)])
@@ -40,8 +41,8 @@ func build(apps: Array, at_bottom: float) -> void:
 		if id == "":
 			y += 9.0   # the rule above Turn off
 		var b := Item.new(it[1], id)
-		b.position = Vector2(BAND_W + 4.0, y)
-		b.size = Vector2(w - BAND_W - 8.0, row_h)
+		b.position = Vector2(6.0, y)
+		b.size = Vector2(w - 12.0, row_h)
 		b.pressed.connect(func():
 			Kit.tick()
 			if id == "":
@@ -74,24 +75,29 @@ func close() -> void:
 	queue_free()
 
 
+static func head_h() -> float:
+	return 40.0 if Kit.desktop else 52.0
+
+
 func _draw_panel() -> void:
 	var r := Rect2(Vector2.ZERO, panel.size)
-	PcLook.bevel(panel, r, true)
-	var band := Rect2(3, 3, BAND_W, r.size.y - 6)
-	panel.draw_rect(band, PcLook.TITLE_ON, true)
-	# The OS name running up the band, in Tanker.
+	PcLook.bevel(panel, r, true, FILL)
+	# The header: the red sun rising over a teal strip, the OS name beside it.
+	var head := Rect2(3, 3, r.size.x - 6, head_h())
+	panel.draw_rect(head, PcLook.TITLE_ON, true)
+	panel.draw_rect(Rect2(head.position.x, head.end.y - 1.0, head.size.x, 1.0), Color(UI.TEXT, 0.18), true)
+	var sr := head.size.y * 0.24
+	SunMark.paint(panel, Vector2(head.position.x + 12.0 + sr, head.get_center().y), sr)
 	var fs := UI.FS_BODY if not Kit.desktop else Kit.fs_body()
 	var f: Font = UI.DISPLAY
 	var txt := PcApi.os_name().to_upper()
-	panel.draw_set_transform(Vector2(band.position.x + band.size.x * 0.5 + fs * 0.36, band.end.y - 10.0), -PI * 0.5)
-	panel.draw_string(f, Vector2.ZERO, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
-	panel.draw_set_transform(Vector2.ZERO)
+	var ty := head.get_center().y + (f.get_ascent(fs) - f.get_descent(fs)) * 0.5
+	panel.draw_string(f, Vector2(head.position.x + 24.0 + sr * 2.0, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
 	# The rule above Turn off.
 	if rows.size() >= 2:
 		var last: Control = rows[-1]
 		var ly := last.position.y - 5.0
-		panel.draw_rect(Rect2(BAND_W + 8.0, ly, r.size.x - BAND_W - 14.0, 1.0), PcLook.LO, true)
-		panel.draw_rect(Rect2(BAND_W + 8.0, ly + 1.0, r.size.x - BAND_W - 14.0, 1.0), PcLook.HI, true)
+		panel.draw_rect(Rect2(10.0, ly, r.size.x - 20.0, 1.0), UI.TRACK, true)
 
 
 ## One row: the app's icon and name; the dark title colour under the mouse
@@ -114,7 +120,7 @@ class Item:
 			sb.bg_color = PcLook.TITLE_ON if s in ["hover", "pressed"] else Color(0, 0, 0, 0)
 			sb.content_margin_left = 40 if not Kit.desktop else 32
 			add_theme_stylebox_override(s, sb)
-		add_theme_color_override("font_color", UI.INK)
+		add_theme_color_override("font_color", UI.TEXT)
 		add_theme_color_override("font_hover_color", UI.TEXT)
 		add_theme_color_override("font_pressed_color", UI.TEXT)
 		add_theme_color_override("font_hover_pressed_color", UI.TEXT)
@@ -126,7 +132,7 @@ class Item:
 		if id == "":
 			# Turn off: the sun setting into a line.
 			var c := r.get_center() + Vector2(0, 2)
-			draw_arc(c, side * 0.34, PI, TAU, 20, UI.INK if not (is_hovered() or is_pressed()) else UI.TEXT, 2.5, true)
-			draw_rect(Rect2(r.position.x + 1.0, c.y, side - 2.0, 2.5), UI.INK if not (is_hovered() or is_pressed()) else UI.TEXT, true)
+			draw_arc(c, side * 0.34, PI, TAU, 20, UI.TEXT, 2.5, true)
+			draw_rect(Rect2(r.position.x + 1.0, c.y, side - 2.0, 2.5), UI.TEXT, true)
 			return
 		PcIcons.paint(self, id, r)

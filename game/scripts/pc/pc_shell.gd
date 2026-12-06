@@ -14,6 +14,7 @@ extends Control
 signal open_app_page(id: String)
 signal open_page(app: AppWindow)   # a phone: show this app (any AppWindow) as its own page
 signal turn_off
+signal leave                       # Esc with no window up (all minimised or none open): leave My PC
 
 var wall: Wall
 var icons: Control
@@ -73,6 +74,7 @@ func _layout() -> void:
 	_place_icons()
 	for w in _wins:
 		_fit_window(w)
+	_update_cover()
 	if is_instance_valid(menu) and menu.panel != null:
 		menu.panel.position.y = maxf(0.0, taskbar.position.y - menu.panel.size.y)
 	queue_redraw()
@@ -147,6 +149,31 @@ func icon(id: String) -> Button:
 	return _icon_btns.get(id)
 
 
+static func download_share() -> float:
+	## How far the app downloading now has got (0..1), or -1 with none.
+	for a in PcApi.apps():
+		var p := PcApi.installing(String(a["id"]))
+		if p >= 0.0:
+			return p
+	return -1.0
+
+
+var _dl_t := 0.0
+
+
+func _process(delta: float) -> void:
+	## A download in progress shows on App Installer's icon (a small bar
+	## under its picture), so the desktop says something is coming. Checked
+	## four times a second; nothing to draw once it is done.
+	_dl_t += delta
+	if _dl_t < 0.25:
+		return
+	_dl_t = 0.0
+	var b := icon("installer") as DeskIcon
+	if b != null:
+		b.set_progress(download_share())
+
+
 # ---- apps and windows ---------------------------------------------------------------
 
 func open_app(id: String) -> void:
@@ -177,12 +204,14 @@ func open_window(a: AppWindow) -> PcWindow:
 	w.close_pressed.connect(func(): close_window(w))
 	w.minimise_pressed.connect(func(): minimise(w))
 	w.drag_started.connect(func(): focus_window(w))
+	w.moved.connect(_update_cover)
 	a.push_page.connect(_on_app_push)
 	layer.add_child(w)
 	w.size = _window_size(a)
 	w.position = _place_new(w.size)
 	_wins.append(w)
 	focus_window(w)
+	taskbar.layout_windows()
 	if not Motion.reduced():
 		w.modulate.a = 0.0
 		var tw := w.create_tween().set_parallel(true)
@@ -209,18 +238,33 @@ func _window_size(a: AppWindow) -> Vector2:
 	return Vector2(minf(a.pref_size.x, room.x), minf(a.pref_size.y, room.y)).max(Vector2(260, 200)).round()
 
 
+func icons_right() -> float:
+	## Where the desktop icons' columns end (new windows start right of them).
+	var x := 0.0
+	for b in _icon_btns.values():
+		x = maxf(x, (b as Control).position.x + (b as Control).size.x)
+	return x
+
+
+const CASCADE := Vector2(28, 28)   # a new window that finds no free spot steps this far from the last
+
+
 func _place_new(sz: Vector2) -> Vector2:
-	## Side by side: the first free spot right of or under an open window
-	## that overlaps nothing; else a step down and right of the last one,
-	## never exactly on top of another.
+	## Side by side: the first free spot (right of the icons, or right of or
+	## under an open window) that overlaps nothing; else a cascade from the
+	## start, each step CASCADE on, never within a step of another window's
+	## corner (a full desktop once stacked them 8 px apart).
 	var room := Rect2(Vector2.ZERO, layer.size)
-	var start := Vector2(minf(118.0, maxf(8.0, room.size.x - sz.x - 8.0)), 16.0)
+	var fit_x := maxf(0.0, room.size.x - sz.x - 8.0)
+	var ir := icons_right() + 12.0
+	# Right of the icons when the window fits there, else as far right as it can go.
+	var start := Vector2(minf(maxf(ir, 8.0), fit_x), 16.0)
 	var open: Array = []
 	for w in _wins:
 		if (w as PcWindow).visible:
 			open.append(Rect2((w as PcWindow).position, (w as PcWindow).size))
 	if open.is_empty():
-		return start
+		return start.round()
 	var spots: Array = [start]
 	for r in open:
 		spots.append(Vector2((r as Rect2).end.x + 16.0, (r as Rect2).position.y))
@@ -235,29 +279,36 @@ func _place_new(sz: Vector2) -> Vector2:
 				free = false
 				break
 		if free:
-			return p
-	var last: Rect2 = open[-1]
-	var step := last.position + Vector2(28, 28)
-	for k in 12:
-		var clash := false
+			return (p as Vector2).round()
+	var hi := Vector2(maxf(0.0, room.size.x - sz.x), maxf(0.0, room.size.y - sz.y))
+	var best := start.clamp(Vector2.ZERO, hi)
+	var best_d := -1.0
+	var shifts := [0.0, 2.0, -2.0, 4.0, -4.0]
+	for k in 30:
+		# Steps down and right from the start, six to a run; each next run
+		# starts two steps right (or left) of the first, so no two land close.
+		var p := start + Vector2(CASCADE.x * float(shifts[k / 6]), 0.0) + CASCADE * float(k % 6)
+		p = p.clamp(Vector2.ZERO, hi)
+		var near := INF
 		for r in open:
-			if ((r as Rect2).position - step).length() < 8.0:
-				clash = true
-		if step.x + sz.x > room.size.x or step.y + sz.y > room.size.y:
-			step = start + Vector2(28, 28) * float((k + 1) % 6)
-			clash = true
-		if not clash:
-			break
-		step += Vector2(28, 28)
-	return Vector2(clampf(step.x, 0.0, maxf(0.0, room.size.x - sz.x)), clampf(step.y, 0.0, maxf(0.0, room.size.y - sz.y)))
+			near = minf(near, ((r as Rect2).position - p).length())
+		if near >= CASCADE.x * 0.9:
+			return p.round()
+		if near > best_d:
+			best_d = near
+			best = p
+	return best.round()
 
 
 func _fit_window(w: PcWindow) -> void:
-	## After the desktop changes size: smaller if needed, and on screen.
+	## After the desktop changes size: the window's wanted size again (the
+	## app's pref_size) where it fits, smaller where it doesn't, and moved so
+	## all of it shows (its close button never ends up off the desktop). A
+	## drag may still leave it part off; a resize brings it back.
 	var room := layer.size
-	var want := _window_size(w.app)
-	w.size = Vector2(minf(w.size.x, room.x - 8.0), minf(w.size.y, room.y - 8.0)).max(Vector2(260, 200)).min(want.max(w.size))
-	w.move_to(w.position)
+	w.size = _window_size(w.app)
+	var hi := Vector2(maxf(0.0, room.x - w.size.x), maxf(0.0, room.y - w.size.y))
+	w.position = w.position.clamp(Vector2.ZERO, hi).round()
 
 
 func focus_window(w: PcWindow) -> void:
@@ -268,6 +319,48 @@ func focus_window(w: PcWindow) -> void:
 	for x in _wins:
 		(x as PcWindow).set_active(x == w)
 	taskbar.sync_windows(_wins, focused)
+	_update_cover()
+
+
+func _update_cover() -> void:
+	## A window wholly under others (or minimised) shows nothing, so its app
+	## sleeps: the app is hidden, which stops its refreshes (AppWindow and
+	## hosted pages refresh only while visible; Stocks and Coin Wallet are
+	## costly) and pauses a take in the Camera. It wakes, refreshed, the
+	## moment any of it shows again.
+	var order: Array = []
+	for i in layer.get_child_count():
+		var w := layer.get_child(i) as PcWindow
+		if w != null and _wins.has(w):
+			order.append(w)
+	for i in order.size():
+		var w: PcWindow = order[i]
+		var above: Array = []
+		for j in range(i + 1, order.size()):
+			var o: PcWindow = order[j]
+			if o.visible:
+				above.append(Rect2(o.position, o.size))
+		w.set_covered(w.visible and covered_by(Rect2(w.position, w.size), above))
+
+
+static func covered_by(r: Rect2, above: Array) -> bool:
+	## True when every point of `r` sits under one of `above` (checked on a
+	## 7 x 7 grid with the edges: windows are rectangles, so that is exact
+	## enough to say "you can't see any of it").
+	if above.is_empty():
+		return false
+	for iy in 7:
+		for ix in 7:
+			var p := r.position + Vector2(r.size.x * ix / 6.0, r.size.y * iy / 6.0)
+			p = p.clamp(r.position + Vector2.ONE, r.end - Vector2.ONE)
+			var hid := false
+			for a in above:
+				if (a as Rect2).has_point(p):
+					hid = true
+					break
+			if not hid:
+				return false
+	return true
 
 
 func close_window(w: PcWindow) -> void:
@@ -282,6 +375,7 @@ func close_window(w: PcWindow) -> void:
 				focus_window(_wins[i])
 				break
 	taskbar.sync_windows(_wins, focused)
+	_update_cover()
 
 
 func minimise(w: PcWindow) -> void:
@@ -295,6 +389,7 @@ func minimise(w: PcWindow) -> void:
 	for x in _wins:
 		(x as PcWindow).set_active(x == focused)
 	taskbar.sync_windows(_wins, focused)
+	_update_cover()
 
 
 func restore(w: PcWindow) -> void:
@@ -344,10 +439,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	var k := e as InputEventKey
 	if not Kit.desktop or k == null or not k.pressed or k.echo or k.keycode != KEY_ESCAPE:
 		return
-	if Kit.has_open() or focused == null or not is_visible_in_tree():
+	if Kit.has_open() or not is_visible_in_tree():
 		return
 	Game.note_input(e)
-	close_window(focused)
+	if focused == null:
+		leave.emit()   # every window minimised (or none open): Esc leaves My PC
+	else:
+		close_window(focused)
 	get_viewport().set_input_as_handled()
 
 
@@ -387,6 +485,22 @@ class DeskIcon:
 	var id := ""
 	var pic: PcIcons.View
 	var name_l: Label
+	var progress := -1.0   # an install under way (App Installer's icon): a bar under the picture
+
+	func set_progress(p: float) -> void:
+		if absf(p - progress) < 0.001:
+			return
+		progress = p
+		queue_redraw()
+
+	func _draw() -> void:
+		if progress < 0.0:
+			return
+		var side := pic.custom_minimum_size.x
+		var r := Rect2(pic.position.x, pic.position.y + side - 2.0, side, 6.0)
+		draw_rect(r.grow(1.0), UI.BG, true)
+		draw_rect(r, UI.TRACK, true)
+		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(progress, 0.0, 1.0), r.size.y)), UI.TEXT, true)
 
 	func _init(app_id: String) -> void:
 		id = app_id

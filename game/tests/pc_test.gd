@@ -233,12 +233,24 @@ func _run() -> void:
 			if r.is_empty() or int(a.get("step", 1)) > Data.PC_STEP or bool(a.get("builtin", false)):
 				continue
 			_ok((r["state"] as Label).text != "Coming soon", "%s (step %d) is not Coming soon" % [a["name"], int(a.get("step", 1))])
+		var blocked := ""
+		for rid in inst._rows:
+			var rw: String = api.block_reason(String(rid))
+			if rw != "" and not rw in ["Coming soon", "Installed", "Installing"]:
+				blocked = String(rid)
+				break
+		var ed: Dictionary = inst._rows.get(blocked, {})
+		var why: String = api.block_reason(blocked) if blocked != "" else ""
+		_ok(why != "" and not ed.is_empty() and (ed["why"] as Label).is_visible_in_tree() and (ed["why"] as Label).text.begins_with(why) and not (ed["chip"] as Button).text.contains("·"),
+			"an app that needs another first says so under its name, its price alone (%s; %s)" % [(ed["why"] as Label).text if not ed.is_empty() else "", (ed["chip"] as Button).text if not ed.is_empty() else ""])
+		_ok(not notes.is_empty() and not (notes["why"] as Label).visible, "an app you can buy has no such line")
 		if not notes.is_empty():
 			await _click(notes["chip"])
 			_ok(api.installing("notes") >= 0.0 or api.installed("notes"), "Buy starts the install")
 			if api.installing("notes") >= 0.0:
 				await _settle(0.3)
 				_ok((notes["bar"] as Control).is_visible_in_tree(), "the install shows its bar")
+				_ok(shell.icon("installer").progress >= 0.0, "and App Installer's desktop icon shows the download")
 				_finish_installs()
 			await _settle(0.5)
 			inst.refresh_app()
@@ -246,6 +258,8 @@ func _run() -> void:
 			_ok(api.installed("notes"), "the install finishes")
 			_ok((notes["state"] as Label).text == "Installed", "the row then says Installed")
 			_ok(shell.icon("notes") != null, "its icon lands on the desktop")
+			await _settle(0.4)
+			_ok(shell.icon("installer").progress < 0.0, "and the icon's bar goes")
 	if not desk:
 		var t = _top()
 		if t != null and t.get("frame") != null:
@@ -308,6 +322,7 @@ func _run() -> void:
 		await _settle(0.6)
 	if desk:
 		await _desk_windows(page)
+		await _desk_windows2()
 	else:
 		# Bin, Notepad: open and fit too.
 		for id in ["bin", "notes"]:
@@ -386,7 +401,13 @@ func _wiring() -> void:
 	var card = earn._pc_card
 	_ok(card != null and card.is_visible_in_tree() and card.title_l.text == "Buy a PC" and card.chip.text == g.money_short(g.pc_price()), "Earn shows Buy a PC with its price (%s)" % (card.chip.text if card != null else "none"))
 	if not desk:
-		_ok(not earn._pc_btn.visible, "no My PC glyph before the PC is bought")
+		_ok(earn._pc_btn.visible, "the My PC glyph shows from the first company, before the PC is bought (a way in with no room for the card)")
+		await _click(earn._pc_btn)
+		await _settle(0.5)
+		_ok(_is(_top(), "pc/pc_desktop_page.gd") and _top().buy_view != null, "before the PC is bought the glyph opens My PC's buy screen")
+		await _home()
+		earn.refresh()
+		await _settle(0.4)
 		_buttons_ok("Earn with the PC card", earn, earn.get_global_rect())
 	var guide_s = load("res://scripts/guide.gd")
 	var gd = guide_s.new()
@@ -575,19 +596,38 @@ func _wiring() -> void:
 	g.pc["refund"] = 12345.0
 	g.pc["refund_seen"] = false
 	if not desk:
+		# A phone: the away card tells it (the first thing on Earn, and it
+		# always has room), among its notes or alone.
 		g.away_unseen = true
+		g.away_parts = {"videos": 2500.0}
 		earn.refresh()
 		await _settle(0.5)
-		_ok(not card.visible and g.pc_refund() > 0.0, "while the away card shows, the refund note waits (no room for both)")
-	g.away_unseen = false
-	earn.refresh()
-	await _settle(0.5)
-	_ok(not kit.has_open() and card.is_visible_in_tree() and card.title_l.text == "Your old miners were refunded: " + g.money_short(12345.0), "the refund shows once on Earn's card (%s)" % card.title_l.text)
-	await _click(card.chip)
-	await _settle(0.4)
-	earn.refresh()
-	await _settle(0.4)
-	_ok(g.pc_refund() == 0.0 and bool(g.pc.get("refund_seen", false)) and not card.title_l.text.begins_with("Your old miners"), "Got it marks it seen")
+		_ok(not card.visible and earn._away.visible and earn._away_notes.text.contains(earn.refund_line(12345.0)), "the away card's notes tell the refund (%s)" % earn._away_notes.text.replace("\n", " / "))
+		_ok(earn._away_notes.text.contains("Videos " + g.money_short(2500.0)), "and what videos earned while away")
+		await _click(earn._away_btn)
+		await _settle(0.4)
+		_ok(g.pc_refund() == 0.0, "its button marks the refund seen")
+		g.away_parts = {}
+		g.pc["refund_seen"] = false
+		g.away_unseen = false
+		earn.refresh()
+		await _settle(0.5)
+		_ok(not kit.has_open() and earn._away.visible and earn._away_body.text.contains(g.money_short(12345.0)) and not card.visible, "with no time away the card shows the refund alone (%s)" % earn._away_body.text)
+		await _click(earn._away_btn)
+		await _settle(0.4)
+		earn.refresh()
+		await _settle(0.4)
+		_ok(g.pc_refund() == 0.0 and not earn._away.visible, "Got it marks it seen and the card goes")
+	else:
+		g.away_unseen = false
+		earn.refresh()
+		await _settle(0.5)
+		_ok(not kit.has_open() and card.is_visible_in_tree() and card.title_l.text == "Your old miners were refunded: " + g.money_short(12345.0), "the refund shows once on Earn's card (%s)" % card.title_l.text)
+		await _click(card.chip)
+		await _settle(0.4)
+		earn.refresh()
+		await _settle(0.4)
+		_ok(g.pc_refund() == 0.0 and bool(g.pc.get("refund_seen", false)) and not card.title_l.text.begins_with("Your old miners"), "Got it marks it seen")
 	# A reset PC (a rebirth) shows the buy screen again.
 	main.open_pc("")
 	await _settle(0.8)
@@ -608,6 +648,136 @@ func _wiring() -> void:
 func _finish_installs() -> void:
 	## Downloads move on paid time only: jump ahead.
 	g._tick_installs(1.0e6)
+
+
+func _desk_windows2() -> void:
+	## 1.7 play-test fixes for the PC's windows: a new window lands right of
+	## the icons and never 8 px from another (D6); six and more fit the
+	## taskbar (D4); a window wholly under others sleeps (D11); the game
+	## window shrinking keeps every window, close button and all, on the
+	## desktop, and growing again gives them back their size (D2, D3); Space
+	## is a mini-game's only while its window is in front and nothing is
+	## typed (D5); Esc with every window minimised leaves My PC (D9); a toast
+	## sits above the taskbar (D10).
+	g._pc_grant(["stocks", "wallet", "miner"])
+	var page = load("res://scripts/pc/pc_desktop_page.gd").new()
+	page.set_meta("desk_full", true)
+	await _push(page)
+	var shell = page.shell
+	await _settle(0.3)
+	shell.open_app("notes")
+	await _settle(0.3)
+	var n = shell.window_of("notes")
+	_ok(n != null and n.position.x >= shell.icons_right(), "a new window starts right of the desktop icons (x %d, icons end %d)" % [int(n.position.x) if n != null else -1, int(shell.icons_right())])
+	for id in ["installer", "computer", "bin", "speed", "stocks", "wallet", "miner"]:
+		shell.open_app(id)
+		await _settle(0.15)
+	var ws: Array = shell.windows()
+	var close := 99999.0
+	for i in ws.size():
+		for j in range(i + 1, ws.size()):
+			close = minf(close, (ws[i].position as Vector2).distance_to(ws[j].position))
+	_ok(ws.size() == 8 and close >= 20.0, "eight windows, no two corners closer than 20 px (%d)" % int(close))
+	var tb = shell.taskbar
+	var last_end := 0.0
+	for w in ws:
+		var b: Control = tb.window_button(w)
+		last_end = maxf(last_end, b.get_global_rect().end.x)
+	_ok(last_end <= tb._tray.get_global_rect().position.x + 0.5, "the taskbar's buttons shrink to fit (%d before the tray at %d)" % [int(last_end), int(tb._tray.get_global_rect().position.x)])
+	var bw: float = tb.window_button(ws[0]).size.x
+	_ok(bw >= tb.WIN_BTN_MIN and bw < tb.WIN_BTN_W, "evenly, each %d wide" % int(bw))
+	# D11: Notepad wholly under the big Stocks window sleeps; in front, wakes.
+	var st = shell.window_of("stocks")
+	shell.focus_window(st)
+	st.move_to(n.position - Vector2(8, 8))
+	await _settle(0.1)
+	var under: bool = Rect2(st.position, st.size).encloses(Rect2(n.position, n.size))
+	_ok(under and n.covered and not n.app.visible, "a window wholly under another sleeps (its app hidden, no refreshes)")
+	shell.focus_window(n)
+	await _settle(0.1)
+	_ok(not n.covered and n.app.visible, "brought to the front, it wakes")
+	shell.minimise(n)
+	await _settle(0.05)
+	_ok(not n.covered, "a minimised window is not counted as covered (it is hidden anyway)")
+	shell.restore(n)
+	# D2, D3: the game window shrinks, then grows back.
+	var want: Dictionary = {}
+	for w in ws:
+		want[w] = shell._window_size(w.app)
+	root.size = Vector2i(1024, 640)
+	await _settle(0.5)
+	var lay := Rect2(Vector2.ZERO, shell.layer.size).grow(0.5)
+	var out := 0
+	var close_out := 0
+	for w in ws:
+		if not lay.encloses(Rect2(w.position, w.size)):
+			out += 1
+		if not shell.layer.get_global_rect().grow(0.5).encloses(w.close_b.get_global_rect()):
+			close_out += 1
+	_ok(out == 0 and close_out == 0, "a smaller game window keeps every window on the desktop (%d off) with its close button showing (%d hidden)" % [out, close_out])
+	root.size = Vector2i(1440, 900)
+	await _settle(0.5)
+	var small := 0
+	for w in ws:
+		if (w.size - shell._window_size(w.app)).length() > 1.0 or (w.size - (want[w] as Vector2)).length() > 1.0:
+			small += 1
+	_ok(small == 0, "growing back gives every window its size again (%d still small)" % small)
+	# D5: Space in a camera game only while its window is in front.
+	var mg = load("res://scripts/pc/minigames/perfect_take.gd").new()
+	mg.manual = true
+	mg.sound_hook = func(_n: String) -> void: pass
+	mg.size = Vector2(360, 340)
+	n.app.add_child(mg)
+	mg.setup(false, 0.0)
+	mg.start()
+	for i in 220:
+		mg.advance(1.0 / 60.0)   # past the 3-2-1 and the start guard
+	shell.focus_window(shell.window_of("bin"))
+	await _settle(0.05)
+	var k0: int = mg.results.size()
+	await _key(KEY_SPACE)
+	_ok(mg.playing() and mg.results.size() == k0, "Space typed with another window in front is not the game's")
+	shell.focus_window(n)
+	var le := LineEdit.new()
+	n.app.add_child(le)
+	le.grab_focus()
+	await _settle(0.05)
+	await _key(KEY_SPACE)
+	_ok(mg.results.size() == k0, "nor while a text box has the keys")
+	le.queue_free()
+	await _settle(0.05)
+	await _key(KEY_SPACE)
+	_ok(mg.results.size() == k0 + 1, "in front with nothing typed, Space is the game's tap")
+	mg.queue_free()
+	# D10: a toast over My PC sits above the taskbar.
+	kit.toast("A note over the desktop")
+	for i in 40:   # after any toast still showing
+		if kit._toast != null and is_instance_valid(kit._toast) and String(kit._toast.get_meta("text", "")) == "A note over the desktop":
+			break
+		await _settle(0.25)
+	await _settle(0.6)
+	var pill: Control = kit._toast
+	_ok(pill != null and pill.get_global_rect().end.y <= tb.get_global_rect().position.y + 0.5, "a toast sits above the taskbar's clock and heat")
+	# D9: every window minimised, Esc leaves My PC.
+	for w in shell.windows():
+		shell.minimise(w)
+	await _settle(0.1)
+	await _key(KEY_ESCAPE)
+	await _settle(0.3)
+	_ok(main._stack.is_empty(), "with every window minimised, Esc leaves My PC")
+	main.show_page(main.SEC_PC)
+	await _settle(0.5)
+	var sp = main._pages[main.SEC_PC]
+	sp.shell.open_app("notes")
+	await _settle(0.3)
+	for w in sp.shell.windows():
+		sp.shell.minimise(w)
+	main.set("_last_tab_ms", -100000)
+	await _key(KEY_ESCAPE)
+	await _settle(0.5)
+	_ok(main._current == 0, "and the My PC section goes back to Earn (section %d)" % main._current)
+	for w in sp.shell.windows():
+		sp.shell.close_window(w)
 
 
 func _desk_windows(page) -> void:

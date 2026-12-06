@@ -1518,6 +1518,10 @@ func _present_corner_toast(pill: Control, l: Label, w: float, scr: Vector2) -> v
 	## the right and leaves the same way; it never covers the page header.
 	var x := scr.x - w - 24.0
 	var y := scr.y - 44.0 - 24.0
+	# 1.7: over My PC it sits above the taskbar (its clock and heat stay seen).
+	var tb := get_tree().get_first_node_in_group("pc_taskbar") as Control
+	if tb != null and tb.is_visible_in_tree():
+		y = minf(y, tb.get_global_rect().position.y - 44.0 - 12.0)
 	pill.position = Vector2(x + 24.0, y)
 	# One step after another; parallel() pairs the fade with each slide.
 	var tw := pill.create_tween()

@@ -1,6 +1,6 @@
 class_name PcTaskbar
 extends Control
-## The bar along the foot of the Helios OS desktop: Start (Sol's sun mark),
+## The bar along the foot of the Helios OS desktop (dark teal), Start (Sol's sun mark),
 ## a button for each open window (a computer only: a phone shows one window
 ## at a time), and a sunken tray with the heat thermometer and the clock.
 
@@ -18,6 +18,7 @@ var _clock_t := 0.0
 
 func _init() -> void:
 	name = "Taskbar"
+	add_to_group("pc_taskbar")   # Kit's corner toasts sit above it (a computer)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size.y = PcLook.taskbar_h()
 	start_b = PcLook.BevelButton.new("Start")
@@ -100,13 +101,42 @@ func _layout() -> void:
 	var wx := start_b.position.x + start_b.size.x + 6.0
 	_wins.position = Vector2(wx, pad)
 	_wins.size = Vector2(maxf(0.0, _tray.position.x - 6.0 - wx), bh)
+	layout_windows()
 	queue_redraw()
 
 
+const WIN_BTN_W := 150.0   # a window's button, while there is room
+const WIN_BTN_MIN := 44.0  # the least: its icon alone
+
+
+func win_btn_w(n: int) -> float:
+	## Each window's button: WIN_BTN_W while they fit, else all shrink evenly
+	## (to their icon alone at the least), so six or more never spill over.
+	if n <= 0:
+		return WIN_BTN_W
+	var sep := float(_wins.get_theme_constant("separation"))
+	var room := _wins.size.x - sep * float(n - 1)
+	return floorf(clampf(room / float(n), WIN_BTN_MIN, WIN_BTN_W))
+
+
+func layout_windows() -> void:
+	var bs := _wins.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	var w := win_btn_w(bs.size())
+	for b in bs:
+		var bb := b as PcLook.BevelButton
+		bb.custom_minimum_size.x = w
+		bb.size.x = w
+		# Too narrow for words: the icon alone, centred (the tooltip names it).
+		var narrow := w < 96.0
+		bb.text = "" if narrow else String(bb.get_meta("title", ""))
+
+
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), PcLook.FACE, true)
-	draw_rect(Rect2(0, 0, size.x, 1), PcLook.HI, true)
-	draw_rect(Rect2(0, 1, size.x, 1), Color(PcLook.HI, 0.45), true)
+	# Sol's own: a dark teal bar (not an old system's grey) with a lit top
+	# edge; the buttons and the tray keep their chunky grey bevels.
+	draw_rect(Rect2(Vector2.ZERO, size), PcLook.TITLE_ON, true)
+	draw_rect(Rect2(0, 0, size.x, 1), Color(PcLook.HI, 0.55), true)
+	draw_rect(Rect2(0, 1, size.x, 1), Color(PcLook.HI, 0.15), true)
 
 
 func sync_windows(wins: Array, focused: PcWindow) -> void:
@@ -121,9 +151,10 @@ func sync_windows(wins: Array, focused: PcWindow) -> void:
 	for w in wins:
 		if not _buttons.has(w):
 			var b := PcLook.BevelButton.new((w as PcWindow).app.title())
+			b.set_meta("title", (w as PcWindow).app.title())
 			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b.clip_text = true
-			b.custom_minimum_size = Vector2(150, 0)
+			b.custom_minimum_size = Vector2(WIN_BTN_W, 0)
 			var id := (w as PcWindow).app.app_id
 			b.set_lead(func(ci: CanvasItem, r: Rect2): PcIcons.paint(ci, id, r), 30.0)
 			b.pressed.connect(func():
@@ -133,6 +164,7 @@ func sync_windows(wins: Array, focused: PcWindow) -> void:
 			_wins.add_child(b)
 			_buttons[w] = b
 		(_buttons[w] as PcLook.BevelButton).set_down(w == focused and (w as PcWindow).visible)
+	layout_windows()
 
 
 func window_button(w: PcWindow) -> Button:

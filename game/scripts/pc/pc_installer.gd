@@ -92,6 +92,11 @@ func _row(a: Dictionary) -> Control:
 	words.add_child(nm)
 	var blurb := AppWindow.line(String(a.get("blurb", "")), UI.sub(), Kit.fs_caption())
 	words.add_child(blurb)
+	# What holds it back when it isn't the cash ("Needs Coin Wallet first").
+	var why_l := AppWindow.line("", UI.TEXT, Kit.fs_caption())
+	why_l.name = "Why"
+	why_l.visible = false
+	words.add_child(why_l)
 	var chip := PriceChip.make("")
 	chip.name = "Buy"
 	chip.custom_minimum_size.x = 84.0 if not Kit.desktop else 72.0
@@ -105,7 +110,7 @@ func _row(a: Dictionary) -> Control:
 	var bar := PcTransfer.new("down", true)
 	bar.visible = false
 	box.add_child(bar)
-	_rows[id] = {"chip": chip, "state": state_l, "bar": bar, "box": box}
+	_rows[id] = {"chip": chip, "state": state_l, "bar": bar, "box": box, "why": why_l}
 	return box
 
 
@@ -128,7 +133,8 @@ func refresh_app() -> void:
 		return
 	var lv: Array = PcApi.net_levels()
 	var nl := clampi(PcApi.net_level(), 0, maxi(0, lv.size() - 1))
-	net_l.text = "Internet: %s. Faster internet, faster installs." % (String(lv[nl]["name"]) if not lv.is_empty() else "")
+	var hint := PcTransfer.faster_hint()
+	net_l.text = "Internet: %s. %s" % [String(lv[nl]["name"]) if not lv.is_empty() else "", hint if hint != "" else "The fastest line: installs are quick."]
 	for id in _rows:
 		var r: Dictionary = _rows[id]
 		var chip: Button = r["chip"]
@@ -145,11 +151,18 @@ func refresh_app() -> void:
 		chip.visible = now == "buy"
 		state_l.visible = now != "buy"
 		bar.visible = now == "busy"
+		var why_l: Label = r["why"]
+		var why := PcApi.block_reason(id) if now == "buy" else ""
+		why_l.visible = why != ""
+		why_l.text = why if why.ends_with(".") else why + "."
 		match now:
 			"buy":
 				var price := PcApi.app_price(id)
-				var can := Game.cash >= price and PcApi.block_reason(id) == ""
-				chip.text = "Free" if price <= 0.0 else (Game.money_short(price) if can else PriceChip.wait_text(Game.money_short(price), price))
+				var can := Game.cash >= price and why == ""
+				# Blocked by another app (not the cash): the price alone, and
+				# the reason under the name, so a wait for cash isn't implied.
+				var txt := Game.money_short(price) if can or why != "" else PriceChip.wait_text(Game.money_short(price), price)
+				chip.text = "Free" if price <= 0.0 else txt
 				PriceChip.paint(chip, PriceChip.state(can))
 			"busy":
 				state_l.text = "Installing"
