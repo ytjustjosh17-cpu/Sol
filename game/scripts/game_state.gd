@@ -19,7 +19,7 @@ const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
 const SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 const SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 28   # 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC (see _migrate)
+const SAVE_VERSION := 29   # 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -2988,11 +2988,13 @@ func app_block_reason(id: String) -> String:
 		return "Installed"
 	if app_installing(id) >= 0.0:
 		return "Installing"
-	if int(a["step"]) > 1:
+	if int(a["step"]) > Data.PC_STEP:
 		return "Coming soon"
 	var need := String(a.get("needs", ""))
 	if need != "" and not app_installed(need):
 		return "Needs %s first" % String(Data.pc_app(need)["name"])
+	if id == "mail" and int(channel.get("uploaded", 0)) <= 0:
+		return "After your first upload"
 	return ""
 
 
@@ -3166,13 +3168,19 @@ func part_block_reason(id: String) -> String:
 		return "Unknown part"
 	if not pc_owned():
 		return "Needs a PC"
-	if int(Data.PC_PARTS[id].get("step", 1)) > 1:
+	if int(Data.PC_PARTS[id].get("step", 1)) > Data.PC_STEP:
 		return "Coming soon"
 	if part_level(id) >= part_max(id):
 		return "Top level"
 	match id:
 		"gpu":
 			return miner_block_reason()
+		"cam", "storage":
+			if not app_installed("camera"):
+				return "Needs the Camera app"
+		"ram":
+			if not app_installed("editor"):
+				return "Needs the Video Editor app"
 		"cpu", "psu":
 			var why := _mine_app_reason()
 			if why != "":
@@ -3216,10 +3224,18 @@ func part_gain_text(id: String) -> String:
 	## What the next level adds, from the real numbers.
 	if not Data.PC_PARTS.has(id):
 		return ""
-	if int(Data.PC_PARTS[id].get("step", 1)) > 1:
+	if int(Data.PC_PARTS[id].get("step", 1)) > Data.PC_STEP:
 		return "Coming soon"
 	if part_level(id) >= part_max(id):
 		return "Top level"
+	match id:
+		"cam":
+			var at := VID_CAM_SHOW
+			return "A %d score records at %d (now %d)" % [at, cam_quality(at, part_level("cam") + 1), cam_quality(at)]
+		"storage":
+			return "Keep %d recordings (now %d)" % [rec_slots(part_level("storage") + 1), rec_slots()]
+		"ram":
+			return "Edit %d videos at once (now %d)" % [edit_slots(part_level("ram") + 1), edit_slots()]
 	var g := part_gain(id)
 	var ph := "/h" if Kit.desktop else " an hour"
 	match id:
@@ -3447,6 +3463,912 @@ func _pc_grant(apps: Array) -> void:
 	for a in apps:
 		pc["apps"][String(a)] = true
 	_pc_done()
+
+
+# ==== videos (1.7 step 2) ===================================================
+# Record (Camera) -> edit (Video Editor) -> upload (VidTube) -> views, pay and
+# subscribers. Every timer (edits, uploads, views, sponsor deadlines) runs on
+# the channel's own clock, channel.t, which moves by paid time only (_accrue:
+# play, and time away up to the away cap). So a clock set forward or back, a
+# pull-back or a restored backup can't finish an edit or upload early or add
+# views. Nothing here uses the shared random numbers: the trend, titles,
+# viral roll and sponsors come from seeded generators of their own, so a
+# backup can't re-roll them and the robot without videos plays as before.
+
+signal video_changed
+
+const VID_CAM_SHOW := 60   # part_gain_text("cam"): what a score of 60 records at
+
+var recordings: Array = []   # v29: recordings waiting for an edit: [{id, topic, len (1..3 rounds), score (raw), q (after the webcam), quick}]
+var videos: Array = []       # v29: edits, uploads and the channel's videos (see _vid_from)
+var channel := channel_default()   # v29: the VidTube channel and the editing skill
+
+
+static func channel_default() -> Dictionary:
+	return {"name": "", "subs": 0.0, "views": 0.0, "likes": 0.0, "xp": 0.0, "t": 0.0, "next_id": 1,
+		"recorded": 0, "mg_n": 0, "mg_sum": 0.0, "edited": 0, "uploaded": 0,
+		"sponsors": [], "sp_wait": Data.VID_SPONSOR_EVERY_S, "up_day": -1, "up_n": 0, "tday": -1, "best": {}}
+
+
+static func _flag(v) -> bool:
+	return bool(v) if typeof(v) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT] else false
+
+
+static func _fnum(d: Dictionary, k: String, def := 0.0) -> float:
+	## A finite, non-negative number from a saved record (its default otherwise).
+	var v = d.get(k)
+	if _num(v) and is_finite(float(v)):
+		return maxf(0.0, float(v))
+	return def
+
+
+static func clean_channel_name(s: String) -> String:
+	## A channel name as kept: one line, no hidden characters, at most 24 letters.
+	var out := ""
+	for ch in s.strip_edges():
+		var c := ch.unicode_at(0)
+		if c >= 32 and c != 127 and not (c >= 0x200B and c <= 0x200F) and not (c >= 0x2028 and c <= 0x202E) and c != 0xFEFF:
+			out += ch
+	return out.substr(0, 24).strip_edges()
+
+
+static func _chan_clean(v) -> Dictionary:
+	var out := channel_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	if typeof(d.get("name")) == TYPE_STRING:
+		out["name"] = clean_channel_name(String(d["name"]))
+	for k in ["subs", "views", "likes", "xp", "t", "mg_sum"]:
+		out[k] = _fnum(d, k)
+	out["subs"] = minf(float(out["subs"]), Data.VID_SUBS_MAX)
+	out["sp_wait"] = clampf(_fnum(d, "sp_wait", Data.VID_SPONSOR_EVERY_S), 0.0, Data.VID_SPONSOR_EVERY_S)
+	for k in ["next_id", "recorded", "mg_n", "edited", "uploaded", "up_n"]:
+		out[k] = int(_fnum(d, k))
+	out["next_id"] = maxi(1, int(out["next_id"]))
+	out["mg_sum"] = minf(float(out["mg_sum"]), 100.0 * float(out["mg_n"]))   # an average never over 100
+	for k in ["up_day", "tday"]:
+		if _num(d.get(k)):
+			out[k] = int(d[k])
+	var b = d.get("best")
+	if typeof(b) == TYPE_DICTIONARY and typeof(b.get("title")) == TYPE_STRING and _num(b.get("views")):
+		out["best"] = {"title": String(b["title"]), "views": _fnum(b, "views"), "topic": String(b.get("topic", "")) if typeof(b.get("topic")) == TYPE_STRING else ""}
+	if typeof(d.get("sponsors")) == TYPE_ARRAY:
+		for sp in d["sponsors"]:
+			if typeof(sp) != TYPE_DICTIONARY or typeof(sp.get("topic")) != TYPE_STRING or String(sp["topic"]) not in Data.VID_TOPICS:
+				continue
+			if not (_num(sp.get("id")) and _num(sp.get("pay")) and _num(sp.get("ends"))):
+				continue
+			out["sponsors"].append({"id": int(sp["id"]), "topic": String(sp["topic"]), "from": String(sp.get("from", "")) if typeof(sp.get("from")) == TYPE_STRING else "",
+				"pay": _fnum(sp, "pay"), "ends": float(sp["ends"]), "accepted": _flag(sp.get("accepted"))})
+	return out
+
+
+static func _recs_clean(v) -> Array:
+	var out: Array = []
+	if typeof(v) != TYPE_ARRAY:
+		return out
+	for r in v:
+		if typeof(r) != TYPE_DICTIONARY or typeof(r.get("topic")) != TYPE_STRING or String(r["topic"]) not in Data.VID_TOPICS:
+			continue
+		if not (_num(r.get("id")) and _num(r.get("len")) and _num(r.get("score")) and _num(r.get("q"))):
+			continue
+		out.append({"id": int(r["id"]), "topic": String(r["topic"]), "len": clampi(int(r["len"]), 1, 3),
+			"score": clampi(int(r["score"]), 0, 100), "q": clampi(int(r["q"]), 0, 100), "quick": _flag(r.get("quick"))})
+	return out
+
+
+const VID_STATES := ["editing", "edited", "uploading", "live", "done"]
+const VID_NUMS := ["work", "left", "age", "views", "likes", "subs", "pot", "rpm", "subs_pot", "likes_pot", "vx", "earned", "mb", "sp_pay"]
+
+
+static func _vids_clean(v) -> Array:
+	var out: Array = []
+	if typeof(v) != TYPE_ARRAY:
+		return out
+	for r in v:
+		if typeof(r) != TYPE_DICTIONARY or typeof(r.get("topic")) != TYPE_STRING or String(r["topic"]) not in Data.VID_TOPICS:
+			continue
+		if typeof(r.get("state")) != TYPE_STRING or String(r["state"]) not in VID_STATES:
+			continue
+		if not (_num(r.get("id")) and _num(r.get("len")) and _num(r.get("q"))):
+			continue
+		var o := {"id": int(r["id"]), "topic": String(r["topic"]), "len": clampi(int(r["len"]), 1, 3), "q": clampi(int(r["q"]), 0, 100),
+			"rec_q": clampi(int(_fnum(r, "rec_q", float(r["q"]))), 0, 100), "state": String(r["state"]),
+			"title_i": clampi(int(_fnum(r, "title_i")), 0, 2), "thumb_i": clampi(int(_fnum(r, "thumb_i")), 0, 2),
+			"title": String(r.get("title", "")) if typeof(r.get("title")) == TYPE_STRING else "",
+			"trend": _flag(r.get("trend")), "viral": _flag(r.get("viral")), "sponsor": int(_fnum(r, "sponsor"))}
+		for k in VID_NUMS:
+			o[k] = _fnum(r, k, 1.0 if k == "vx" else 0.0)
+		o["views"] = minf(float(o["views"]), float(o["pot"]))
+		out.append(o)
+	return out
+
+
+func _vid_fix_ids() -> void:
+	## next_id stays above every id in use (a damaged save can't reuse one).
+	var top := 0
+	for r in recordings:
+		top = maxi(top, int(r["id"]))
+	for v in videos:
+		top = maxi(top, int(v["id"]))
+	channel["next_id"] = maxi(int(channel.get("next_id", 1)), top + 1)
+
+
+func _vid_done() -> void:
+	_save_soon = true
+	_mark()
+	video_changed.emit()
+
+
+func _guard_video() -> void:
+	## After a recording, no backup saved before it may come back into this
+	## game, so a score already given can't be taken again (like a trade).
+	if sim_time >= 0.0:
+		return
+	_guard_load()
+	_guard[str(int(started_at)) + "v"] = now()
+	_guard_write()
+
+
+# ---- topics and trends ----
+
+static func topic_name(topic: String) -> String:
+	return String(Data.VID_TOPIC_NAMES.get(topic, topic))
+
+
+func trending_topics() -> Array:
+	## One or two topics trend each day (seeded by the day, so a restart or a
+	## backup can't re-roll them). A strong crypto mood makes Crypto trend.
+	# The latest day seen: setting the clock back can't bring back an old trend.
+	var day := maxi(_today(), int(channel.get("tday", -1)))
+	channel["tday"] = day
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("trend:%d:%d" % [house_seed, day])
+	var out: Array = []
+	if absf(market_mood() - 50.0) >= Data.VID_TREND_MOOD:
+		out.append("crypto")
+	var n := 1 + rng.randi_range(0, 1)
+	var pool: Array = Data.VID_TOPICS
+	var tries := 0
+	while out.size() < n and tries < 32:
+		tries += 1
+		var t: String = pool[rng.randi_range(0, pool.size() - 1)]
+		if t not in out:
+			out.append(t)
+	return out
+
+
+func is_trending(topic: String) -> bool:
+	return topic in trending_topics()
+
+
+# ---- recording (Camera) ----
+
+func cam_quality(score: int, cam := -1) -> int:
+	## A mini-game score as recorded with the webcam and mic (level cam, now
+	## when -1): each level closes VID_CAM_STEP of the gap to 100.
+	var lv := part_level("cam") if cam < 0 else cam
+	var s := clampi(score, 0, 100)
+	return clampi(int(floor(float(s) + float(100 - s) * Data.VID_CAM_STEP * float(lv) + 0.0001)), 0, 100)
+
+
+func rec_slots(storage := -1) -> int:
+	## Recordings (and videos not uploaded yet) the PC can hold.
+	var lv := part_level("storage") if storage < 0 else storage
+	return Data.VID_REC_BASE + Data.VID_REC_PER_LEVEL * lv
+
+
+func rec_used() -> int:
+	var n := recordings.size()
+	for v in videos:
+		if String(v["state"]) in ["editing", "edited", "uploading"]:
+			n += 1
+	return n
+
+
+func rec_room() -> int:
+	return maxi(0, rec_slots() - rec_used())
+
+
+func record_block_reason() -> String:
+	if not pc_owned():
+		return "Needs a PC"
+	if not app_installed("camera"):
+		return "Needs the Camera app"
+	if rec_room() <= 0:
+		return "Storage full. Edit or upload first"
+	return ""
+
+
+func recording_by_id(id: int) -> Dictionary:
+	for r in recordings:
+		if int(r["id"]) == id:
+			return r
+	return {}
+
+
+func record_video(topic: String, length: int, score) -> bool:
+	## A recording from the mini-game (the Camera's rounds, averaged by the
+	## page): score is a whole number 0..100, length 1, 2 or 3 rounds.
+	if typeof(score) != TYPE_INT or int(score) < 0 or int(score) > 100:
+		return false
+	if not _rec_ok(topic, length):
+		return false
+	channel["mg_n"] = int(channel.get("mg_n", 0)) + 1
+	channel["mg_sum"] = float(channel.get("mg_sum", 0.0)) + float(score)
+	_add_recording(topic, length, int(score), false)
+	return true
+
+
+func quick_record_ready() -> bool:
+	return int(channel.get("mg_n", 0)) >= Data.VID_QUICK_AFTER
+
+
+func quick_record_left() -> int:
+	## Mini-game recordings still needed before Quick record opens.
+	return maxi(0, Data.VID_QUICK_AFTER - int(channel.get("mg_n", 0)))
+
+
+func mini_game_avg() -> float:
+	var n := int(channel.get("mg_n", 0))
+	return float(channel.get("mg_sum", 0.0)) / float(n) if n > 0 else 0.0
+
+
+func quick_record_score() -> int:
+	## Your average mini-game score less a tenth (rounded down: never above
+	## the average), before the webcam.
+	return clampi(int(floor(mini_game_avg() * Data.VID_QUICK_SHARE + 0.0001)), 0, 100)
+
+
+func quick_record(topic: String, length: int) -> bool:
+	## Owner: after VID_QUICK_AFTER recordings, record without the mini-game.
+	if not quick_record_ready() or not _rec_ok(topic, length):
+		return false
+	_add_recording(topic, length, quick_record_score(), true)
+	return true
+
+
+func _rec_ok(topic: String, length: int) -> bool:
+	return topic in Data.VID_TOPICS and length >= 1 and length <= 3 and record_block_reason() == ""
+
+
+func _add_recording(topic: String, length: int, score: int, quick: bool) -> void:
+	var id := int(channel.get("next_id", 1))
+	channel["next_id"] = id + 1
+	recordings.append({"id": id, "topic": topic, "len": length, "score": score, "q": cam_quality(score), "quick": quick})
+	channel["recorded"] = int(channel.get("recorded", 0)) + 1
+	_task_progress("record", 1.0)
+	_guard_video()
+	GameLog.info("video", "Recorded %s %s, score %d%s" % [topic, String(Data.VID_LENGTHS[length - 1]["name"]), score, " (quick)" if quick else ""])
+	_vid_done()
+
+
+func delete_recording(id: int) -> bool:
+	## Frees its storage (the recording is gone).
+	var r := recording_by_id(id)
+	if r.is_empty():
+		return false
+	recordings.erase(r)
+	_vid_done()
+	return true
+
+
+# ---- editing (Video Editor) ----
+
+func skill_level(xp := -1.0) -> int:
+	var x := float(channel.get("xp", 0.0)) if xp < 0.0 else xp
+	return clampi(1 + int(floor(sqrt(maxf(0.0, x) / Data.VID_XP_K) + 0.000001)), 1, Data.VID_SKILL_MAX)
+
+
+static func skill_xp_for(lv: int) -> float:
+	## Editing points needed in all for level lv.
+	return Data.VID_XP_K * pow(float(maxi(0, lv - 1)), 2.0)
+
+
+func skill_progress() -> float:
+	## 0..1 towards the next level (1 at the top).
+	var lv := skill_level()
+	if lv >= Data.VID_SKILL_MAX:
+		return 1.0
+	var a := skill_xp_for(lv)
+	return clampf((float(channel.get("xp", 0.0)) - a) / (skill_xp_for(lv + 1) - a), 0.0, 1.0)
+
+
+func skill_effects(lv := -1) -> Array:
+	## The editing effects unlocked at this skill level: [{level, name, pts}].
+	var l := skill_level() if lv < 0 else lv
+	var out: Array = []
+	for e in Data.VID_EFFECTS:
+		if int(e["level"]) <= l:
+			out.append(e)
+	return out
+
+
+func next_effect() -> Dictionary:
+	for e in Data.VID_EFFECTS:
+		if int(e["level"]) > skill_level():
+			return e
+	return {}
+
+
+func final_quality(rec_q: int, lv := -1) -> int:
+	## A recording's quality after an edit at skill level lv (now when -1):
+	## the skill closes up to VID_SKILL_GAP of the gap to 100, effects add
+	## their points. 0..100.
+	var l := skill_level() if lv < 0 else lv
+	var q := float(clampi(rec_q, 0, 100))
+	q += (100.0 - q) * Data.VID_SKILL_GAP * float(l - 1) / float(Data.VID_SKILL_MAX - 1)
+	for e in skill_effects(l):
+		q += float(e["pts"])
+	return clampi(int(floor(q + 0.0001)), 0, 100)
+
+
+func edit_slots(ram := -1) -> int:
+	var lv := part_level("ram") if ram < 0 else ram
+	return 1 + lv
+
+
+func editing_count() -> int:
+	var n := 0
+	for v in videos:
+		if String(v["state"]) == "editing":
+			n += 1
+	return n
+
+
+func edit_speed() -> float:
+	## How fast edits run: processor and graphics cards help, a hot PC slows it.
+	var s := 1.0 + Data.VID_EDIT_CPU * float(part_level("cpu")) + Data.VID_EDIT_GPU * float(mini(part_level("gpu"), Data.VID_EDIT_GPU_MAX))
+	return s * ((1.0 - Data.HOT_SLOW) if pc_hot() else 1.0)
+
+
+static func edit_base_s(length: int) -> float:
+	return float(Data.VID_LENGTHS[clampi(length, 1, 3) - 1]["edit_min"]) * 60.0
+
+
+func edit_secs(rec_id: int) -> float:
+	## How long editing this recording would take now (paid time).
+	var r := recording_by_id(rec_id)
+	if r.is_empty():
+		return 0.0
+	return edit_base_s(int(r["len"])) / edit_speed()
+
+
+func edit_block_reason(rec_id: int) -> String:
+	if not app_installed("editor"):
+		return "Needs the Video Editor app"
+	if recording_by_id(rec_id).is_empty():
+		return "No such recording"
+	if editing_count() >= edit_slots():
+		return "Editing %d at once. More memory edits more" % edit_slots() if edit_slots() > 1 else "Already editing one. More memory edits more"
+	return ""
+
+
+func edit_video(rec_id: int) -> bool:
+	## Starts an edit (a timed job on paid time). The final quality is fixed
+	## now, from the recording and today's skill and effects.
+	if edit_block_reason(rec_id) != "":
+		return false
+	var r := recording_by_id(rec_id)
+	recordings.erase(r)
+	var base := edit_base_s(int(r["len"]))
+	videos.append({"id": int(r["id"]), "topic": String(r["topic"]), "len": int(r["len"]), "rec_q": int(r["q"]), "q": final_quality(int(r["q"])),
+		"state": "editing", "work": base, "left": base, "title_i": 0, "thumb_i": 0, "title": "", "trend": false, "viral": false, "sponsor": 0,
+		"age": 0.0, "views": 0.0, "likes": 0.0, "subs": 0.0, "pot": 0.0, "rpm": 0.0, "subs_pot": 0.0, "likes_pot": 0.0, "vx": 1.0, "earned": 0.0, "mb": 0.0, "sp_pay": 0.0})
+	GameLog.info("video", "Editing video %d (%s)" % [int(r["id"]), clock(base / edit_speed())])
+	_vid_done()
+	return true
+
+
+func video_by_id(id: int) -> Dictionary:
+	for v in videos:
+		if int(v["id"]) == id:
+			return v
+	return {}
+
+
+func edit_progress(id: int) -> float:
+	## 0..1 while editing; 1 once edited; -1 when it isn't an edit.
+	var v := video_by_id(id)
+	if v.is_empty():
+		return -1.0
+	if String(v["state"]) != "editing":
+		return 1.0
+	return clampf(1.0 - float(v["left"]) / maxf(1.0, float(v["work"])), 0.0, 1.0)
+
+
+func edit_left_s(id: int) -> float:
+	var v := video_by_id(id)
+	if v.is_empty() or String(v["state"]) != "editing":
+		return 0.0
+	return float(v["left"]) / edit_speed()
+
+
+func _edit_done(v: Dictionary) -> void:
+	v["state"] = "edited"
+	v["left"] = 0.0
+	var before := skill_level()
+	channel["xp"] = float(channel.get("xp", 0.0)) + Data.VID_XP_ROUND * float(v["len"])
+	channel["edited"] = int(channel.get("edited", 0)) + 1
+	_task_progress("edit", 1.0)
+	if skill_level() > before:
+		GameLog.info("video", "Editing skill now level %d" % skill_level())
+
+
+# ---- uploading (VidTube) ----
+
+func _title_picks(id: int) -> Array:
+	## The three title choices a video offers (indexes into its topic's list).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("title:%d:%d" % [house_seed, id])
+	var idx := [0, 1, 2, 3, 4, 5]
+	for i in range(idx.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t = idx[i]
+		idx[i] = idx[j]
+		idx[j] = t
+	return idx.slice(0, 3)
+
+
+func title_options(id: int) -> Array:
+	## Three made-up titles for this video (from its topic).
+	var v := video_by_id(id)
+	if v.is_empty():
+		return []
+	var list: Array = Data.VID_TITLES[String(v["topic"])]
+	var out: Array = []
+	for i in _title_picks(id):
+		out.append(String(list[i][0]))
+	return out
+
+
+func title_fit(id: int, i: int) -> float:
+	## How well title choice i pulls views (and pay): over 1 is good. On a
+	## trending day the topic's catchiest titles pull VID_TREND_TITLE more.
+	var v := video_by_id(id)
+	if v.is_empty() or i < 0 or i > 2:
+		return 1.0
+	var t: Array = Data.VID_TITLES[String(v["topic"])][_title_picks(id)[i]]
+	var f := float(t[1])
+	if f >= 1.1 and is_trending(String(v["topic"])):
+		f *= Data.VID_TREND_TITLE
+	return f
+
+
+static func thumb_fit(topic: String, i: int) -> float:
+	## How well thumbnail style i (Data.VID_THUMBS) suits the topic.
+	var row: Array = Data.VID_THUMB_FIT.get(topic, [1.0, 1.0, 1.0])
+	return float(row[clampi(i, 0, 2)])
+
+
+func upload_block_reason(id: int) -> String:
+	if not app_installed("tube"):
+		return "Needs the %s app" % Data.TUBE_NAME
+	var v := video_by_id(id)
+	if v.is_empty():
+		return "No such video"
+	match String(v["state"]):
+		"editing":
+			return "Still editing"
+		"uploading":
+			return "Uploading"
+		"live", "done":
+			return "Already uploaded"
+	return ""
+
+
+static func upload_mb(length: int) -> float:
+	return float(Data.VID_LENGTHS[clampi(length, 1, 3) - 1]["mb"])
+
+
+func upload_secs(id: int) -> float:
+	## How long the upload takes at today's internet speed.
+	var v := video_by_id(id)
+	if v.is_empty():
+		return 0.0
+	return upload_mb(int(v["len"])) * 8.0 / net_mbps()
+
+
+func upload_progress(id: int) -> float:
+	var v := video_by_id(id)
+	if v.is_empty():
+		return -1.0
+	match String(v["state"]):
+		"uploading":
+			return clampf(1.0 - float(v["left"]) / maxf(0.001, float(v["mb"])), 0.0, 1.0)
+		"live", "done":
+			return 1.0
+	return 0.0
+
+
+func upload_left_s(id: int) -> float:
+	## Seconds of paid time left, counting the uploads ahead of it (one at a time).
+	var mb := 0.0
+	for v in videos:
+		if String(v["state"]) == "uploading":
+			mb += float(v["left"])
+			if int(v["id"]) == id:
+				return mb * 8.0 / net_mbps()
+	return 0.0
+
+
+func monetised() -> bool:
+	return float(channel.get("subs", 0.0)) >= Data.VID_PAY_SUBS_MIN
+
+
+func subs_factor(subs := -1.0) -> float:
+	## Pay grows a little with the channel: 1 + VID_PAY_SUBS x log10(subs / 1,000).
+	var s := float(channel.get("subs", 0.0)) if subs < 0.0 else subs
+	return 1.0 + Data.VID_PAY_SUBS * log(maxf(1.0, s / 1000.0)) / log(10.0)
+
+
+func uploads_today() -> int:
+	## Uploads made today (a clock set back keeps the count: guard rail 11).
+	return int(channel.get("up_n", 0)) if int(channel.get("up_day", -1)) >= _today() else 0
+
+
+func upload_soft(n := -1) -> float:
+	## The day's soft limit: the first VID_FULL_DAY uploads get their full
+	## views and pay, the nth (VID_FULL_DAY / n)^2 of them (n = the next upload
+	## when -1), so a day's videos add up to at most about twice VID_FULL_DAY
+	## full ones however many are made.
+	var k := uploads_today() + 1 if n < 0 else n
+	return minf(1.0, pow(float(Data.VID_FULL_DAY) / float(maxi(1, k)), 2.0))
+
+
+func _viral_x(id: int, q: int) -> float:
+	## The viral roll, seeded by the game and the video's id: a restored backup
+	## or a second upload of the same video gets the same answer.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("viral:%d:%d" % [int(started_at), id])
+	var hit := rng.randf() < Data.VID_VIRAL_P * float(q) / 100.0
+	var x := lerpf(float(Data.VID_VIRAL_X[0]), float(Data.VID_VIRAL_X[1]), rng.randf())
+	return x if hit else 1.0
+
+
+func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
+	## What an upload with these choices would get, as upload_video fixes it:
+	## {views (expected, without a viral hit), rpm (pay per 1,000 views, paid
+	## while the channel has VID_PAY_SUBS_MIN subscribers), paid (it has them
+	## now), pay (views x rpm / 1,000 when paid, else 0), trend, soft (the
+	## day's soft limit, 1 = full)}.
+	var v := video_by_id(id)
+	if v.is_empty():
+		return {}
+	var lv: Dictionary = Data.VID_LENGTHS[int(v["len"]) - 1]
+	var qf := float(v["q"]) / 100.0
+	var subs := float(channel.get("subs", 0.0))
+	var trend := is_trending(String(v["topic"]))
+	var fit := title_fit(id, title_i) * thumb_fit(String(v["topic"]), thumb_i) * (Data.VID_TREND_X if trend else 1.0)
+	var soft := upload_soft()
+	var views := (Data.VID_BASE_VIEWS + subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT)) * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft
+	var all := safe_money(Data.VID_PAY_H * reward_income() * float(lv["pay"]) * qf * qf * fit * subs_factor() * soft)
+	var rpm := all / maxf(1.0, views) * 1000.0
+	return {"views": views, "pay": all if monetised() else 0.0, "rpm": rpm, "paid": monetised(), "trend": trend, "soft": soft}
+
+
+func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
+	## Starts the upload (internet speed, one at a time). Views, pay per 1,000
+	## views and the viral roll are fixed now (upload_preview shows them).
+	if upload_block_reason(id) != "" or title_i < 0 or title_i > 2 or thumb_i < 0 or thumb_i > 2:
+		return false
+	var v := video_by_id(id)
+	var pre := upload_preview(id, title_i, thumb_i)
+	var today := _today()
+	if today > int(channel.get("up_day", -1)):
+		channel["up_day"] = today
+		channel["up_n"] = 0
+	channel["up_n"] = int(channel["up_n"]) + 1
+	var qf := float(v["q"]) / 100.0
+	var vx := _viral_x(id, int(v["q"]))
+	v["state"] = "uploading"
+	v["title_i"] = title_i
+	v["thumb_i"] = thumb_i
+	v["title"] = String(title_options(id)[title_i])
+	v["trend"] = bool(pre["trend"])
+	v["rpm"] = float(pre["rpm"]) * (1.0 + (vx - 1.0) * Data.VID_VIRAL_PAY) / vx   # a viral hit's extra views pay less (Data.VID_VIRAL_PAY)
+	v["vx"] = vx
+	v["viral"] = vx > 1.0
+	v["pot"] = float(pre["views"]) * vx
+	v["subs_pot"] = float(v["pot"]) * (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf)
+	v["likes_pot"] = float(v["pot"]) * (float(Data.VID_LIKE_RATE[0]) + float(Data.VID_LIKE_RATE[1]) * qf)
+	v["mb"] = upload_mb(int(v["len"]))
+	v["left"] = float(v["mb"])
+	# An accepted sponsor of this topic rides on it (paid when it goes live).
+	for sp in channel.get("sponsors", []):
+		if bool(sp["accepted"]) and String(sp["topic"]) == String(v["topic"]):
+			v["sponsor"] = int(sp["id"])
+			v["sp_pay"] = float(sp["pay"])
+			channel["sponsors"].erase(sp)
+			break
+	_last_buy_at = now()
+	GameLog.info("video", "Uploading video %d, %s" % [id, clock(upload_secs(id))])
+	_vid_done()
+	return true
+
+
+func _upload_done(v: Dictionary) -> void:
+	v["state"] = "live"
+	v["left"] = 0.0
+	v["age"] = 0.0
+	channel["uploaded"] = int(channel.get("uploaded", 0)) + 1
+	_task_progress("upload", 1.0)
+	var sp := float(v.get("sp_pay", 0.0))
+	if sp > 0.0:
+		v["sp_pay"] = 0.0
+		_bump("sponsor_earned", sp)
+		_earn(sp)
+		GameLog.info("video", "Sponsor paid %s" % money(sp))
+	if bool(v["viral"]):
+		GameLog.info("video", "Video %d went viral (x%.1f)" % [int(v["id"]), float(v["vx"])])
+
+
+# ---- views, pay, subscribers ----
+
+static func view_share(age: float) -> float:
+	## The share of a video's views in by this age (paid seconds): a smooth
+	## curve, quick at first, slowing over a few days.
+	if age >= Data.VID_DONE_TAU * Data.VID_TAU:
+		return 1.0
+	return 1.0 - exp(-maxf(0.0, age) / Data.VID_TAU)
+
+
+func video_curve(id: int, points := 24) -> Array:
+	## Views at evenly spaced ages from the upload to now (for the small graph).
+	var v := video_by_id(id)
+	var out: Array = []
+	if v.is_empty() or String(v["state"]) not in ["live", "done"]:
+		return out
+	var n := maxi(2, points)
+	for i in n:
+		out.append(float(v["pot"]) * view_share(float(v["age"]) * float(i) / float(n - 1)))
+	return out
+
+
+func video_pay_per_hour() -> float:
+	## What videos pay an hour now (views pay and merch), for Stats.
+	var h := merch_per_hour()
+	if not monetised():
+		return h
+	for v in videos:
+		if String(v["state"]) == "live":
+			var rate := float(v["pot"]) * exp(-float(v["age"]) / Data.VID_TAU) / Data.VID_TAU * 3600.0
+			h += rate * float(v["rpm"]) / 1000.0
+	return h
+
+
+func video_earned() -> float:
+	## Everything videos have paid: views, sponsors and merch.
+	return float(counters.get("video_earned", 0.0)) + float(counters.get("sponsor_earned", 0.0)) + float(counters.get("merch_earned", 0.0))
+
+
+func award_level(subs := -1.0) -> int:
+	## Creator awards reached: 0 none, 1 Silver, 2 Gold, 3 Diamond.
+	var s := float(channel.get("subs", 0.0)) if subs < 0.0 else subs
+	var n := 0
+	for a in Data.VID_AWARDS:
+		if s >= float(a[0]):
+			n += 1
+	return n
+
+
+func merch_open() -> bool:
+	return app_installed("tube") and float(channel.get("subs", 0.0)) >= Data.VID_MERCH_SUBS
+
+
+func merch_per_hour() -> float:
+	if not merch_open():
+		return 0.0
+	return safe_money(reward_income() * float(Data.VID_MERCH_SHARE[clampi(award_level() - 1, 0, Data.VID_MERCH_SHARE.size() - 1)]))
+
+
+func _tick_videos(dt: float) -> void:
+	## Paid time only (called from _accrue).
+	if not (dt > 0.0) or not is_finite(dt):
+		return
+	channel["t"] = float(channel.get("t", 0.0)) + dt
+	var moved := false
+	if not videos.is_empty():
+		var spd := edit_speed()
+		for v in videos:
+			if String(v["state"]) == "editing":
+				v["left"] = maxf(0.0, float(v["left"]) - dt * spd)
+				if float(v["left"]) <= 0.0:
+					_edit_done(v)
+					moved = true
+		var budget := dt
+		var rate := net_mbps() / 8.0   # MB a second
+		for v in videos:
+			if budget <= 0.0:
+				break
+			if String(v["state"]) == "uploading":
+				var need := float(v["left"]) / rate
+				if need <= budget:
+					budget -= need
+					_upload_done(v)
+					v["age"] = -(dt - budget)   # live only for what is left of this step
+					moved = true
+				else:
+					v["left"] = float(v["left"]) - budget * rate
+					budget = 0.0
+		var paid_on := monetised()
+		var pay := 0.0
+		var best: Dictionary = channel.get("best", {})
+		for v in videos:
+			if String(v["state"]) != "live":
+				continue
+			var a0 := float(v["age"])
+			var a1 := a0 + dt
+			var frac := view_share(a1) - view_share(a0)   # (a0 < 0: it went live during this step)
+			v["age"] = a1
+			if a1 >= Data.VID_DONE_TAU * Data.VID_TAU:
+				v["state"] = "done"
+				moved = true
+			if frac <= 0.0:
+				continue
+			var dv := float(v["pot"]) * frac
+			v["views"] = minf(float(v["pot"]), float(v["views"]) + dv)
+			v["likes"] = float(v["likes"]) + float(v["likes_pot"]) * frac
+			v["subs"] = float(v["subs"]) + float(v["subs_pot"]) * frac
+			channel["views"] = float(channel.get("views", 0.0)) + dv
+			channel["likes"] = float(channel.get("likes", 0.0)) + float(v["likes_pot"]) * frac
+			channel["subs"] = minf(Data.VID_SUBS_MAX, float(channel.get("subs", 0.0)) + float(v["subs_pot"]) * frac)
+			if paid_on:
+				var p := dv * float(v["rpm"]) / 1000.0
+				v["earned"] = float(v["earned"]) + p
+				pay += p
+			if float(v["views"]) > float(best.get("views", 0.0)):
+				best = {"title": String(v["title"]), "views": float(v["views"]), "topic": String(v["topic"])}
+		channel["best"] = best
+		if pay > 0.0:
+			pay = safe_money(pay)
+			_bump("video_earned", pay)
+			_earn(pay)
+		_trim_videos()
+	var m := merch_per_hour() * dt / 3600.0
+	if m > 0.0:
+		_bump("merch_earned", m)
+		_earn(m)
+	if _tick_sponsors(dt):
+		moved = true
+	if moved:
+		_vid_done()
+
+
+func _trim_videos() -> void:
+	## At most VID_KEEP videos are kept: the oldest finished ones go (their
+	## views and subscribers are already in the channel's totals).
+	if videos.size() <= Data.VID_KEEP:
+		return
+	var i := 0
+	while videos.size() > Data.VID_KEEP and i < videos.size():
+		if String(videos[i]["state"]) == "done":
+			videos.remove_at(i)
+		else:
+			i += 1
+
+
+# ---- sponsors (Mail) ----
+
+func sponsors() -> Array:
+	## Offers and accepted deals: [{id, topic, from, pay, ends (channel clock), accepted}].
+	return channel.get("sponsors", [])
+
+
+func sponsor_left_s(id: int) -> float:
+	## Paid time left to answer an offer, or to upload an accepted deal's video.
+	for sp in sponsors():
+		if int(sp["id"]) == id:
+			return maxf(0.0, float(sp["ends"]) - float(channel.get("t", 0.0)))
+	return 0.0
+
+
+func _sponsor(id: int) -> Dictionary:
+	for sp in sponsors():
+		if int(sp["id"]) == id:
+			return sp
+	return {}
+
+
+func accept_sponsor(id: int) -> bool:
+	## Say yes: upload a video of its topic within VID_SPONSOR_DUE_S to be paid.
+	var sp := _sponsor(id)
+	if sp.is_empty() or bool(sp["accepted"]) or not app_installed("mail"):
+		return false
+	sp["accepted"] = true
+	sp["ends"] = float(channel.get("t", 0.0)) + Data.VID_SPONSOR_DUE_S
+	_vid_done()
+	return true
+
+
+func decline_sponsor(id: int) -> bool:
+	var sp := _sponsor(id)
+	if sp.is_empty():
+		return false
+	channel["sponsors"].erase(sp)
+	_vid_done()
+	return true
+
+
+func _tick_sponsors(dt: float) -> bool:
+	var moved := false
+	var t := float(channel.get("t", 0.0))
+	var list: Array = channel.get("sponsors", [])
+	for sp in list.duplicate():
+		if float(sp["ends"]) <= t:
+			list.erase(sp)
+			moved = true
+	if not app_installed("mail") or not monetised():
+		return moved
+	var w := float(channel.get("sp_wait", Data.VID_SPONSOR_EVERY_S)) - dt
+	while w <= 0.0:
+		w += Data.VID_SPONSOR_EVERY_S
+		if list.size() < Data.VID_SPONSOR_MAX:
+			_new_sponsor()
+			moved = true
+	channel["sp_wait"] = w
+	return moved
+
+
+func _new_sponsor() -> void:
+	var id := int(channel.get("next_id", 1))
+	channel["next_id"] = id + 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("sponsor:%d:%d" % [int(started_at), id])
+	var topic: String = Data.VID_TOPICS[rng.randi_range(0, Data.VID_TOPICS.size() - 1)]
+	var from: String = Data.VID_SPONSOR_NAMES[rng.randi_range(0, Data.VID_SPONSOR_NAMES.size() - 1)]
+	var pay := safe_money(Data.VID_SPONSOR_H * reward_income() * subs_factor())
+	channel["sponsors"].append({"id": id, "topic": topic, "from": from, "pay": pay,
+		"ends": float(channel.get("t", 0.0)) + Data.VID_SPONSOR_WAIT_S, "accepted": false})
+	GameLog.info("video", "Sponsor offer: %s video for %s" % [topic, money(pay)])
+
+
+# ---- the channel ----
+
+func set_channel_name(s: String) -> void:
+	channel["name"] = clean_channel_name(s)
+	_vid_done()
+
+
+func channel_name() -> String:
+	var n := String(channel.get("name", ""))
+	return n if n != "" else "Your channel"
+
+
+func apps_installed_count() -> int:
+	## Apps bought and installed (not the built-in ones).
+	var n := 0
+	for a in Data.PC_APPS:
+		if not bool(a["builtin"]) and app_installed(String(a["id"])):
+			n += 1
+	return n
+
+
+func _videos_rebirth() -> void:
+	## Rebirth (owner): the channel keeps VID_REBIRTH_SUBS of its subscribers
+	## and half its editing skill level. Recordings, edits and uploads in
+	## progress go with the PC; uploaded videos stay on the channel as its
+	## back catalogue but stop getting views (and pay). Offers go.
+	channel["subs"] = floor(float(channel.get("subs", 0.0)) * Data.VID_REBIRTH_SUBS)
+	var keep_lv := maxi(1, int(floor(float(skill_level()) * Data.VID_REBIRTH_SKILL)))
+	channel["xp"] = minf(float(channel.get("xp", 0.0)), skill_xp_for(keep_lv))
+	channel["sponsors"] = []
+	channel["sp_wait"] = Data.VID_SPONSOR_EVERY_S
+	var kept: Array = []
+	for v in videos:
+		if String(v["state"]) in ["live", "done"]:
+			v["state"] = "done"
+			kept.append(v)
+	videos = kept
+	recordings = []
+
+
+static func _migrate_v29(d: Dictionary) -> void:
+	## 1.7 step 2: videos. Nothing recorded yet: an empty channel.
+	d["recordings"] = []
+	d["videos"] = []
+	d["channel"] = channel_default()
 
 
 func avg_price(book: Dictionary, sym: String) -> float:
@@ -4867,7 +5789,11 @@ func completion() -> float:
 		if not String(k).begins_with("relics:"):
 			base_items += 1
 	var it := float(base_items) / float(total_items)
-	var ac := float(achieved.size()) / float(maxi(1, _achievements.size()))
+	var ac_n := 0
+	for a in _achievements:
+		if achieved.has(a["id"]) and String(a["m"]) not in Data.MEDALS_EXTRA:
+			ac_n += 1
+	var ac := float(ac_n) / float(maxi(1, ach_counted_total()))
 	var lv := float(level - 1) / float(Data.MAX_LEVEL - 1)
 	var hm := float(home) / float(Data.HOMES.size() - 1)
 	return 0.36 * bz + 0.15 * mg + 0.15 * pr + 0.15 * it + 0.10 * ac + 0.04 * lv + 0.05 * hm
@@ -4926,11 +5852,32 @@ func _build_achievements() -> Array:
 		a.append({"id": pair[0], "title": "%d head office upgrade%s" % [n, "" if n == 1 else "s"], "m": "upgrades", "goal": float(n)})
 	for n in [10, 100]:
 		a.append({"id": "boosts_%d" % n, "title": "%d boosts" % n, "m": "boosts", "goal": float(n)})
+	# 1.7: videos and apps (extras: completion() leaves them out, Data.MEDALS_EXTRA).
+	for n in [1, 25, 100, 500]:
+		a.append({"id": "rec_%d" % n, "title": "Record %d video%s" % [n, "" if n == 1 else "s"], "m": "recorded", "goal": float(n)})
+	for n in [1, 25, 100, 500]:
+		a.append({"id": "edit_%d" % n, "title": "Edit %d video%s" % [n, "" if n == 1 else "s"], "m": "edited", "goal": float(n)})
+	for n in [1, 25, 100, 500]:
+		a.append({"id": "upload_%d" % n, "title": "Upload %d video%s" % [n, "" if n == 1 else "s"], "m": "uploaded", "goal": float(n)})
+	a.append({"id": "subs_1k", "title": "%s subscribers" % group(int(Data.VID_PAY_SUBS_MIN)), "m": "subs", "goal": Data.VID_PAY_SUBS_MIN})
+	for aw in Data.VID_AWARDS:
+		a.append({"id": "award_%s" % String(aw[1]).to_lower(), "title": "%s creator award" % String(aw[1]), "m": "subs", "goal": float(aw[0])})
+	for n in [6, 9]:
+		a.append({"id": "apps_%d" % n, "title": "%d apps installed" % n, "m": "apps", "goal": float(n)})
 	return a
 
 
 func achievements() -> Array:
 	return _achievements
+
+
+func ach_counted_total() -> int:
+	## Achievements completion() counts: all but the extras (videos and apps).
+	var n := 0
+	for a in _achievements:
+		if String(a["m"]) not in Data.MEDALS_EXTRA:
+			n += 1
+	return n
 
 
 func metric(m: String) -> float:
@@ -4964,6 +5911,11 @@ func metric(m: String) -> float:
 			return float(n)
 		"level": return float(level)
 		"boosts": return float(boosts_used)
+		"recorded": return float(channel.get("recorded", 0))
+		"edited": return float(channel.get("edited", 0))
+		"uploaded": return float(channel.get("uploaded", 0))
+		"subs": return float(channel.get("subs", 0.0))
+		"apps": return float(apps_installed_count())
 		"synergies": return float(synergies.size())
 		"upgrades": return float(upgrades.size())
 		"full50":
@@ -5191,6 +6143,14 @@ func _ensure_daily() -> void:
 		pool.append({"id": "level", "text": "Level up", "goal": 1})
 	if wheel_ready():
 		pool.append({"id": "wheel", "text": "Spin the daily wheel", "goal": 1})
+	# 1.7: videos, once their app is installed (so a player without them
+	# gets the same day's pick as before).
+	if app_installed("camera"):
+		pool.append({"id": "record", "text": "Record a video", "goal": 1})
+	if app_installed("editor"):
+		pool.append({"id": "edit", "text": "Edit a video", "goal": 1})
+	if app_installed("tube"):
+		pool.append({"id": "upload", "text": "Upload a video", "goal": 1})
 	if biz.is_empty():
 		pool = [{"id": "taps", "text": "Tap %d times", "goal": 400}]
 	pool.shuffle()
@@ -5331,6 +6291,8 @@ func _ensure_weekly() -> void:
 		pool.append({"id": "units", "text": "Buy 30 units", "goal": 30.0})
 	if _can_still_expand():
 		pool.append({"id": "expand", "text": "Finish 3 expansions", "goal": 3.0})
+	if app_installed("tube"):
+		pool.append({"id": "upload", "text": "Upload 5 videos", "goal": 5.0})
 	pool.shuffle()
 	var tasks: Array = []
 	for i in mini(3, pool.size()):
@@ -6191,6 +7153,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	var int0 := float(counters.get("interest_earned", 0.0))
 	var owed0 := loan_owed()
 	var banked0 := float(counters.get("auto_deposited", 0.0))
+	var vid0 := video_earned()
 	# Auto deposit: pay earned while away goes to the bank only after the
 	# away interest, so it never earns for the hours before it came in.
 	var held := _hold_bank
@@ -6233,6 +7196,9 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	var lock_got := float(counters.get("stake_earned", 0.0)) - staked0
 	if lock_got >= 1.0:
 		away_notes.append("Locked coins earned %s" % money_short(lock_got))
+	var vid_got := video_earned() - vid0
+	if vid_got >= 1.0:
+		away_notes.append("Videos earned %s" % money_short(vid_got))
 	if s + pre > offline_cap_h() * 3600.0:
 		away_notes.append("Capped at %s" % _hours_text(offline_cap_h()))
 	var pay_amt1 := 0.0
@@ -6245,6 +7211,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if started > 0:
 		away_notes.append("Managers started %d expansion%s" % [started, "" if started == 1 else "s"])
 	away_parts["managers_started"] = started
+	away_parts["videos"] = vid_got   # 1.7: views pay, sponsors and merch (inside away_earned)
 	away_unseen = s + pre >= 600.0 and (away_earned >= 1.0 or not rewards.is_empty())
 	# a1 M11: the clock is behind the latest time the game has seen (set
 	# back), so the time away since then isn't paid yet. Say so, once.
@@ -6846,6 +7813,7 @@ func _accrue(dt: float) -> void:
 			_mine_pay(sym, got)
 	if dt > 0.0:
 		_tick_installs(dt)   # 1.7: downloads move on paid time only
+		_tick_videos(dt)     # 1.7 step 2: edits, uploads, views and sponsors too
 	for sym in coins.keys():
 		var st := staked(sym)
 		if st > 0.0:
@@ -6883,6 +7851,7 @@ func to_dict() -> Dictionary:
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
+		"recordings": recordings, "videos": videos, "channel": channel,
 	}
 
 
@@ -7145,8 +8114,8 @@ func _guard_note() -> void:
 
 
 static func _guard_game(k: String) -> String:
-	## The game a guard key belongs to ("123", "123!" bet, "123t" trade).
-	return k.trim_suffix("!").trim_suffix("t")
+	## The game a guard key belongs to ("123", "123!" bet, "123t" trade, "123v" recording).
+	return k.trim_suffix("!").trim_suffix("t").trim_suffix("v")
 
 
 func _guard_write() -> void:
@@ -7267,6 +8236,10 @@ func restore_code(text: String) -> bool:
 		if _guard.has(gk + "t") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "t"]):
 			restore_error = "Older than your last trade. Use a newer code."
 			GameLog.info("save", "Restore refused: older than a trade")
+			return false
+		if _guard.has(gk + "v") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "v"]):
+			restore_error = "Older than your last recording. Use a newer code."
+			GameLog.info("save", "Restore refused: older than a recording")
 			return false
 		if _guard.has(gk) and float(d.get("saved_at", 0.0)) < float(_guard[gk]) - 600.0:
 			restore_error = "Older than this game. Use it on a new device."
@@ -7643,6 +8616,9 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	if v < 28:
 		_migrate_v28(d)
 		v = 28
+	if v < 29:
+		_migrate_v29(d)
+		v = 29
 	d["version"] = v
 	return d
 
@@ -7775,6 +8751,9 @@ func _reset_state() -> void:
 	mine_target = ""
 	pc = pc_default()
 	mine_autosell = false
+	recordings = []
+	videos = []
+	channel = channel_default()
 	upgrades = {}
 	away_lv = 0
 	auto_level = 0
@@ -8004,6 +8983,10 @@ func load_game() -> void:
 	smart_spend = smart_clean(_field(d, "smart_spend", {}))
 	pc = _pc_clean(_field(d, "pc", {}))
 	mine_autosell = bool(_field(d, "mine_autosell", false))
+	recordings = _recs_clean(_field(d, "recordings", []))
+	videos = _vids_clean(_field(d, "videos", []))
+	channel = _chan_clean(_field(d, "channel", {}))
+	_vid_fix_ids()
 	reduce_motion = bool(_field(d, "reduce_motion", false))
 	sci = bool(ui.get("sci", false))
 	started_at = float(_field(d, "started_at", now()))
@@ -8458,12 +9441,12 @@ func settle_jackpot() -> float:
 # achievements, settings, goal and streak timers, the tree). A test checks
 # every saved key is in exactly one of these lists.
 const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at",
-	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc",
+	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc", "recordings",
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
-	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:
@@ -8633,6 +9616,7 @@ func do_rebirth() -> int:
 		if kc.has(ck):
 			casino[ck] = kc[ck]
 	sci = keep_sci
+	_videos_rebirth()   # the channel keeps 20% of its subscribers and half its skill
 	rebirth["count"] = int(rebirth.get("count", 0)) + 1
 	rebirth["earned"] = int(rebirth.get("earned", 0)) + got
 	_rb_cache = {}

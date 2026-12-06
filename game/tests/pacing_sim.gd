@@ -174,9 +174,12 @@ func _session(active_s: float) -> void:
 			elif g.last_sun == "rush":
 				g.rush_until = 0.0
 				g._earn((g.income_per_hour - float(g._income_parts.get("div", 0.0))) * Data.RUSH_S / 3600.0)
+	# SIM_VIDEOS=1: record a video first; the mini-game's rounds are time
+	# not spent tapping.
+	var rec_s := _vid_record() if videos_on else 0.0
 	var tap_start: float = g.total_earned
 	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else ("1" if desk == "active" else "3"))
-	var taps := int(active_s * rate)
+	var taps := int(maxf(0.0, active_s - rec_s) * rate)
 	# Tired hands, as in the game: heat rises one a tap, cools TAP_HEAT_COOL a
 	# second (and fully between visits); past TAP_HEAT_MAX taps pay a tenth.
 	# One heat value a second for the visit. The auto clicker has its own
@@ -246,6 +249,8 @@ func _session(active_s: float) -> void:
 	var cash_pre: float = g.cash
 	var d1: Dictionary = _snap() if diary else {}
 	_spend()
+	if videos_on:
+		_vid_work()
 	g.claim_all()
 	left_waiting = maxi(left_waiting, g.unclaimed())   # every reward claimed, as a player taps Claim all
 	_eco_end()
@@ -283,6 +288,8 @@ func _spend() -> void:
 		# 1.7: the PC and its money apps, as soon as sensible (the buttons'
 		# own Game calls: buy_pc, buy_app, buy_net).
 		if _pc_buys():
+			bought = true
+		if videos_on and _vid_buys():
 			bought = true
 		# Mining rigs when one pays back within 3 days and costs under a tenth of cash.
 		# Mined coins are kept (they count for the Coin Exchange merger).
@@ -735,6 +742,9 @@ func _run() -> void:
 			day + 1, g.money_short(g.net_worth()), g.money_short(g.income_per_hour), g.biz.size(),
 			_stages(), g.props_owned(), g.items.size(), g.mergers.size(), g.completion() * 100.0,
 			g.rigs_total(), g.mining_value_per_hour() / maxf(1.0, g.income_per_hour) * 100.0])
+		if videos_on:
+			print("VID day %2d  subs %s  videos %d  skill %d  paid %s  pay/h now %s (%.1f%% of income)" % [day + 1, g.money_short(float(g.channel["subs"])).trim_prefix("£"),
+				int(g.channel["uploaded"]), g.skill_level(), g.money_short(g.video_earned()), g.money_short(g.video_pay_per_hour()), 100.0 * g.video_pay_per_hour() / maxf(1.0, g.income_per_hour)])
 		# SIM_PARTS=1: where income comes from each day, and the best dividend yield.
 		if OS.get_environment("SIM_PARTS") == "1":
 			var best_y := 0.0
@@ -772,6 +782,13 @@ func _run() -> void:
 		print("Spend smart time: slowest %.1f ms, mean %.2f ms over %d calls; most re-ranks in one press %d" % [smart_ms_max, smart_ms_sum / maxf(1.0, float(smart_calls)), smart_calls, smart_rank_max])
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
+	if videos_on:
+		print("Videos: %d recorded (%d quick), %d edited, %d uploaded, %d sponsors taken; %s subscribers, %s views, skill %d; paid %s (views %s, sponsors %s, merch %s) = %.1f%% of all earned; webcam %d, storage %d, memory %d" % [
+			int(g.channel["recorded"]), int(vid_log["quick"]), int(g.channel["edited"]), int(g.channel["uploaded"]), int(vid_log["sp"]),
+			g.money_short(float(g.channel["subs"])).trim_prefix("£"), g.money_short(float(g.channel["views"])).trim_prefix("£"), g.skill_level(),
+			g.money_short(g.video_earned()), g.money_short(float(g.counters.get("video_earned", 0.0))), g.money_short(float(g.counters.get("sponsor_earned", 0.0))),
+			g.money_short(float(g.counters.get("merch_earned", 0.0))), 100.0 * g.video_earned() / maxf(1.0, g.total_earned),
+			g.part_level("cam"), g.part_level("storage"), g.part_level("ram")])
 	if not plain:
 		print("Thorough: %d wheel spins, %d restocks, %d coin converts, dividends reinvested %s, %d goals done, %d calendar weeks, most rewards left unclaimed after a visit %d" % [
 			int(habit_log["wheel"]), int(habit_log["restock"]), int(habit_log["convert"]), g.money_short(float(g.counters.get("div_reinvested", 0.0))),
@@ -834,6 +851,16 @@ func _check_habits() -> int:
 		var okm: bool = sim.contains("g." + m)
 		print("%s  habit pc: the robot calls Game.%s" % ["PASS" if okm else "FAIL", m])
 		fails += 0 if okm else 1
+	# Videos (SIM_VIDEOS=1): the robot makes videos only through the Game
+	# calls the Camera, Video Editor, VidTube and Mail windows use (API.md,
+	# "Step 2"), each defined once in game_state.gd. The mini-game's score is
+	# the one shortcut: the robot hands in 85 where the page hands in the
+	# MiniGame's finished(score).
+	var gs := FileAccess.get_file_as_string("res://scripts/game_state.gd")
+	for m in ["record_video(", "quick_record(", "edit_video(", "upload_video(", "accept_sponsor(", "buy_part(pk)"]:
+		var okv: bool = sim.contains("g." + m) and (m.begins_with("buy_part") or gs.contains("func " + m))
+		print("%s  habit videos: the robot calls Game.%s as the windows will" % ["PASS" if okv else "FAIL", m])
+		fails += 0 if okv else 1
 	# What the week must show for the habits a first run can use (the wheel
 	# needs the Sol Casino node, so only rebirth runs spin it).
 	var shows := [
@@ -863,7 +890,7 @@ func _unreachable() -> Array:
 
 func _ceiling() -> float:
 	## The most completion() can reach: every unreachable achievement costs its share of the 10%.
-	return 1.0 - 0.10 * float(_unreachable().size()) / float(maxi(1, g.achievements().size()))
+	return 1.0 - 0.10 * float(_unreachable().size()) / float(maxi(1, g.ach_counted_total()))   # 1.7: video and app medals are extras
 
 
 func _full_mopup() -> void:
@@ -888,7 +915,7 @@ func _gaps() -> void:
 	## achievements, level and home), and how much of the tree is owned.
 	var miss: Array = []
 	for a in g.achievements():
-		if not g.achieved.has(a["id"]):
+		if not g.achieved.has(a["id"]) and String(a["m"]) not in Data.MEDALS_EXTRA:   # 1.7: video and app medals are extras
 			var money := String(a["m"]) in ["worth", "shares", "crypto_profit", "dividends", "stake_earned"]
 			miss.append("%s (%s of %s)" % [a["title"], g.money_short(g.metric(a["m"])) if money else str(int(g.metric(a["m"]))),
 				g.money_short(float(a["goal"])) if money else str(int(a["goal"]))])
@@ -1140,6 +1167,83 @@ func _pc_buys() -> bool:
 		any = true
 	return any
 var left_waiting := 0
+
+
+# ---- videos (SIM_VIDEOS=1, 1.7 step 2) ---------------------------------------
+# A keen creator: the Camera, Video Editor, VidTube and Mail as soon as each
+# costs under a third of cash; a Long video every visit with a strong
+# mini-game score (85, three rounds of about 30 s, time not spent tapping),
+# plus a Quick record once it opens; every recording edited, every edit
+# uploaded with the best title and thumbnail; every sponsor taken. Webcam,
+# storage and memory under a third of cash too. All through the windows' Game calls.
+var videos_on := OS.get_environment("SIM_VIDEOS") == "1"
+const VID_SCORE := 85
+const VID_ROUND_S := 30.0
+var vid_log := {"quick": 0, "sp": 0}
+
+
+func _vid_topic() -> String:
+	## A sponsor's topic first, then today's trend.
+	for sp in g.sponsors():
+		if bool(sp["accepted"]):
+			var covered := false
+			for v in g.videos:
+				if int(v.get("sponsor", 0)) == int(sp["id"]):
+					covered = true
+			for r in g.recordings:
+				if String(r["topic"]) == String(sp["topic"]):
+					covered = true
+			if not covered:
+				return String(sp["topic"])
+	var tr: Array = g.trending_topics()
+	return String(tr[0]) if not tr.is_empty() else "gaming"
+
+
+func _vid_record() -> float:
+	if g.monetised():
+		_mark("vid1k", "1,000 subscribers (video pay)")
+	_vid_work()   # uploads first: an upload frees its storage
+	for sp in g.sponsors():
+		if not bool(sp["accepted"]) and g.accept_sponsor(int(sp["id"])):
+			vid_log["sp"] += 1
+	var used := 0.0
+	if g.record_block_reason() == "" and g.record_video(_vid_topic(), 3, VID_SCORE):
+		used = 3.0 * VID_ROUND_S
+	if g.quick_record_ready() and g.record_block_reason() == "" and g.quick_record(_vid_topic(), 3):
+		vid_log["quick"] += 1
+	return used
+
+
+func _vid_work() -> void:
+	## End of a visit: edit what was recorded, upload what is edited.
+	for r in g.recordings.duplicate():
+		if g.edit_block_reason(int(r["id"])) == "":
+			g.edit_video(int(r["id"]))
+	for v in g.videos.duplicate():
+		var id := int(v["id"])
+		if g.upload_block_reason(id) != "":
+			continue
+		var bt := 0
+		var bh := 0
+		for i in 3:
+			if g.title_fit(id, i) > g.title_fit(id, bt):
+				bt = i
+			if g.thumb_fit(String(v["topic"]), i) > g.thumb_fit(String(v["topic"]), bh):
+				bh = i
+		g.upload_video(id, bt, bh)
+
+
+func _vid_buys() -> bool:
+	var any := false
+	for id in ["camera", "editor", "tube", "mail"]:
+		if g.app_block_reason(id) == "" and g.app_price(id) <= g.cash / 3.0 and g.buy_app(id):
+			any = true
+	for pk in ["cam", "storage", "ram"]:
+		var mc: float = g.part_price(pk)
+		if g.part_block_reason(pk) == "" and mc > 0.0 and mc <= g.cash / 3.0:
+			if g.buy_part(pk):
+				any = true
+	return any
 
 
 func _habit(k: String) -> bool:

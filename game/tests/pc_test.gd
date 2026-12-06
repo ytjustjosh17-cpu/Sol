@@ -230,7 +230,7 @@ func _run() -> void:
 		_buttons_ok("App Installer", _top(), _top().get_global_rect())
 	if inst != null:
 		var notes: Dictionary = inst._rows.get("notes", {})
-		var cam: Dictionary = inst._rows.get("camera", {})
+		var cam: Dictionary = inst._rows.get("watch", {})   # 1.7 step 2: videos landed; Market Watch is step 3
 		_ok(not cam.is_empty() and not (cam["chip"] as Control).visible and (cam["state"] as Label).text == "Coming soon", "a later step's app says Coming soon")
 		_ok(not notes.is_empty() and (notes["chip"] as Control).is_visible_in_tree(), "Notepad has a Buy chip")
 		if not notes.is_empty():

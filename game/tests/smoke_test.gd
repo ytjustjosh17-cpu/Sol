@@ -3502,8 +3502,10 @@ func _rbfix(game) -> void:
 	var most := {"biz": Data.BUSINESSES.size(), "props": Data.PROPERTIES.size(), "collections": Data.COLLECTIONS.size(),
 		"mergers": Data.MERGERS.size(), "home": Data.HOMES.size() - 1, "managers": Data.BUSINESSES.size(),
 		"level": Data.MAX_LEVEL, "synergies": Data.SYNERGIES.size(), "full50": Data.BUSINESSES.size(),
-		"upgrades": Data.UPGRADES.size(), "rivals": Data.RIVALS.size(), "expansions": Data.BUSINESSES.size() * Data.MAX_STAGE}
-	var open_ended := ["taps", "worth", "shares", "crypto_profit", "dividends", "stake_earned", "suns", "deals", "goals", "boosts"]
+		"upgrades": Data.UPGRADES.size(), "rivals": Data.RIVALS.size(), "expansions": Data.BUSINESSES.size() * Data.MAX_STAGE,
+		"apps": Data.PC_APPS.filter(func(x): return not bool(x["builtin"]) and int(x["step"]) <= Data.PC_STEP).size()}
+	var open_ended := ["taps", "worth", "shares", "crypto_profit", "dividends", "stake_earned", "suns", "deals", "goals", "boosts",
+		"recorded", "edited", "uploaded", "subs"]
 	var bad: Array = []
 	for a in game.achievements():
 		var m := String(a["m"])
@@ -4637,7 +4639,9 @@ func _pc17(game, main) -> void:
 	_check(not game.buy_pc(), "pc: one PC only")
 	_check(game.app_installed("installer") and game.app_installed("computer") and game.app_installed("bin") and not game.app_installed("stocks"), "pc: App Installer, My Computer and Bin come built in")
 	_check(game.trade_block_reason("share") == "Needs the Stocks app" and game.trade_block_reason("coin") == "Needs Coin Wallet", "pc: shares need the Stocks app, coins need Coin Wallet")
-	_check(game.app_block_reason("miner") == "Needs Coin Wallet first" and game.app_block_reason("camera") == "Coming soon" and game.app_block_reason("stocks") == "", "pc: Crypto Miner needs Coin Wallet first; video apps are coming soon")
+	_check(game.app_block_reason("miner") == "Needs Coin Wallet first" and game.app_block_reason("watch") == "Coming soon" and game.app_block_reason("stocks") == ""
+		and game.app_block_reason("camera") == "" and game.app_block_reason("editor") == "Needs Camera first" and game.app_block_reason("tube") == "Needs Video Editor first",
+		"pc: Crypto Miner needs Coin Wallet first; Video Editor needs Camera, VidTube the Editor; Market Watch is coming soon")
 	_check(not game.stake("BTC", 1.0) and game.convert_coin("BTC", "ETH", 1.0) == 0.0, "pc: no locks or swaps without Coin Wallet")
 	# Download time from size and internet speed, at every level.
 	var times_ok := true
@@ -4712,7 +4716,8 @@ func _pc17(game, main) -> void:
 			why += "%s: paid %.2f of %.2f, gain %.2f of %.2f, %s; " % [pid, paid, price, real, gain, text]
 	_check(parts_ok, "pc: each part costs what it shows and adds what it says %s" % why)
 	_check(game.part_level("gpu") == game.rigs_total() and game.part_level("cpu") == game.miner_up_level("speed"), "pc: graphics cards are the miners, the processor is Faster chips")
-	_check(game.part_block_reason("cool") == "Opens at 10 graphics cards" and game.part_block_reason("ram") == "Coming soon" and game.part_gain_text("cam") == "Coming soon", "pc: cooling opens at 10 cards; video parts are coming soon")
+	_check(game.part_block_reason("cool") == "Opens at 10 graphics cards" and game.part_block_reason("ram") == "Needs the Video Editor app" and game.part_block_reason("cam") == "Needs the Camera app"
+		and game.part_gain_text("cam") == "A 60 score records at 62 (now 60)", "pc: cooling opens at 10 cards; video parts need their apps (%s)" % game.part_gain_text("cam"))
 	var gross: float = game.mine_gross_h()
 	_check(not game.mining_capped() and absf(game.mine_power_cost_h() - gross * Data.POWER_SHARE[1]) < 0.01 and absf(game.mining_value_per_hour() - gross * (1.0 - Data.POWER_SHARE[1])) < 0.01, "pc: power comes straight off mining (%.0f%%)" % (Data.POWER_SHARE[1] * 100.0))
 	_check(game.mine_hashrate() > 0.0 and game.mine_net_h() == game.mining_value_per_hour(), "pc: a hash rate is shown; without Auto-sell the net is the mining value")

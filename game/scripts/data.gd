@@ -216,9 +216,9 @@ const PC_APPS := [
 	{"id": "speed", "name": "Speed Test", "blurb": "Test and upgrade your internet", "icon": "gauge", "price_h": 0.25, "min_price": 2000.0, "size_mb": 1.0, "builtin": false, "step": 1, "needs": ""},
 	{"id": "notes", "name": "Notepad", "blurb": "Your notes on goals and tips", "icon": "note", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": ""},
 	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price_h": 2.0, "min_price": 50000.0, "size_mb": 8.0, "builtin": false, "step": 2, "needs": ""},
-	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 3.0, "min_price": 80000.0, "size_mb": 12.0, "builtin": false, "step": 2, "needs": ""},
-	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 3.0, "min_price": 80000.0, "size_mb": 5.0, "builtin": false, "step": 2, "needs": ""},
-	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price_h": 1.0, "min_price": 20000.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": ""},
+	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 3.0, "min_price": 80000.0, "size_mb": 12.0, "builtin": false, "step": 2, "needs": "camera"},
+	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 3.0, "min_price": 80000.0, "size_mb": 5.0, "builtin": false, "step": 2, "needs": "editor"},
+	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price_h": 0.0, "min_price": 0.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": "tube"},
 	{"id": "watch", "name": "Market Watch", "blurb": "Live prices and alerts", "icon": "eye", "price_h": 2.0, "min_price": 50000.0, "size_mb": 3.0, "builtin": false, "step": 3, "needs": ""},
 	{"id": "installer", "name": "App Installer", "blurb": "Get new apps", "icon": "download-simple", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
 	{"id": "computer", "name": "My Computer", "blurb": "Your parts", "icon": "desktop", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
@@ -227,6 +227,9 @@ const PC_APPS := [
 # After a rebirth step-1 apps download this many times faster (6 MB on
 # Dial-up: under a minute).
 const PC_REBIRTH_FAST := 16.0
+# The build step that has landed: apps and parts with a higher "step" say
+# "Coming soon" (1.7 step 2: videos).
+const PC_STEP := 2
 # Parts. gpu, cpu and cool ARE the mining hardware (game_state keeps them in
 # `miners`, so the mining cap, the tree's mining nodes and the Head office
 # bonus all still apply): gpu = a miner (priced RIG_BASE x RIG_GROWTH^level,
@@ -238,7 +241,7 @@ const PC_PARTS := {
 	"cpu": {"name": "Processor", "icon": "cpu", "max": 5, "hours": 8.0, "growth": 1.8, "min": 50000.0, "what": "+15% mining a level", "step": 1},
 	"cool": {"name": "Cooling", "icon": "fan", "max": 3, "hours": 3.0, "growth": 2.0, "min": 100000.0, "what": "Keeps the PC cool, lifts the mining cap", "step": 1},
 	"psu": {"name": "Power supply", "icon": "lightning", "max": 3, "hours": 10.0, "growth": 2.0, "min": 80000.0, "what": "Lowers the power cost of mining", "step": 1},
-	"ram": {"name": "Memory", "icon": "memory", "max": 3, "hours": 4.0, "growth": 2.0, "min": 50000.0, "what": "Edit more videos at once", "step": 2},
+	"ram": {"name": "Memory", "icon": "memory", "max": 2, "hours": 4.0, "growth": 2.0, "min": 50000.0, "what": "Edit more videos at once", "step": 2},
 	"storage": {"name": "Storage", "icon": "hard-drives", "max": 5, "hours": 2.0, "growth": 1.8, "min": 30000.0, "what": "Keep more recordings", "step": 2},
 	"cam": {"name": "Webcam and mic", "icon": "webcam", "max": 5, "hours": 3.0, "growth": 1.9, "min": 40000.0, "what": "Better recording quality", "step": 2},
 }
@@ -269,6 +272,127 @@ static func pc_app(id: String) -> Dictionary:
 		if String(a["id"]) == id:
 			return a
 	return {}
+
+
+# ---- videos (1.7 step 2) ----------------------------------------------------
+# Record (Camera) -> edit (Video Editor) -> upload (VidTube) -> views, pay,
+# subscribers. All the tuning lives here; game_state.gd has the rules.
+# Topics, in the order the Camera lists them.
+const VID_TOPICS := ["crypto", "business", "gaming", "cooking", "cars", "tech", "vlogs", "pranks"]
+const VID_TOPIC_NAMES := {"crypto": "Crypto", "business": "Business", "gaming": "Gaming", "cooking": "Cooking",
+	"cars": "Cars", "tech": "Tech reviews", "vlogs": "Vlogs", "pranks": "Pranks"}
+# Lengths: rounds of the mini-game (1, 2, 3), editing minutes with no parts,
+# upload size (MB), and how views and pay scale (Long pays more per view).
+const VID_LENGTHS := [
+	{"name": "Short", "rounds": 1, "edit_min": 8.0, "mb": 40.0, "views": 0.8, "pay": 1.0},
+	{"name": "Normal", "rounds": 2, "edit_min": 15.0, "mb": 100.0, "views": 1.0, "pay": 1.8},
+	{"name": "Long", "rounds": 3, "edit_min": 25.0, "mb": 200.0, "views": 1.1, "pay": 2.7},
+]
+# Recording: the webcam and mic close this share of the gap to 100 per level.
+const VID_CAM_STEP := 0.05
+# Storage: recordings and videos not yet uploaded the PC can hold.
+const VID_REC_BASE := 2
+const VID_REC_PER_LEVEL := 2
+# Quick record (owner): after this many mini-game recordings, a recording at
+# this share of your average mini-game score (rounded down: never above it).
+const VID_QUICK_AFTER := 20
+const VID_QUICK_SHARE := 0.9
+# Editing: memory levels 0, 1, 2 allow 1, 2, 3 edits at once. Speed: each
+# processor level +20%, each graphics card +2.5% (up to 20 cards). A hot PC
+# edits HOT_SLOW slower.
+const VID_EDIT_CPU := 0.2
+const VID_EDIT_GPU := 0.025
+const VID_EDIT_GPU_MAX := 20
+# Editing skill: levels 1 to 50; level L needs VID_XP_K x (L - 1)^2 points in
+# all. An edit gives VID_XP_ROUND points a mini-game round. Skill closes up to
+# VID_SKILL_GAP of the gap to 100 (at level 50); effects add their points.
+const VID_SKILL_MAX := 50
+const VID_XP_K := 15.0
+const VID_XP_ROUND := 10.0
+const VID_SKILL_GAP := 0.5
+const VID_EFFECTS := [
+	{"level": 5, "name": "Subtitles", "pts": 2},
+	{"level": 15, "name": "Music", "pts": 3},
+	{"level": 30, "name": "Colour grade", "pts": 4},
+]
+# Thumbnail styles, and how each topic likes them (views and pay).
+const VID_THUMBS := ["Shocked face", "Big text", "Clean"]
+const VID_THUMB_FIT := {
+	"crypto": [1.15, 1.05, 0.9], "business": [0.9, 1.05, 1.15], "gaming": [1.15, 1.0, 0.9], "cooking": [0.9, 1.0, 1.15],
+	"cars": [1.0, 1.15, 0.95], "tech": [0.9, 1.05, 1.15], "vlogs": [1.05, 0.95, 1.1], "pranks": [1.15, 1.05, 0.85],
+}
+# Titles: each topic has six; a video offers three (picked by its id). The
+# number is how well it pulls views (a "trend" title pulls more on a trending day).
+const VID_TITLES := {
+	"crypto": [["I tried mining for a week", 1.0], ["Why every coin fell today", 1.1], ["Coins explained in ten minutes", 0.95], ["My wallet after one month", 1.05], ["Is this the next big coin?", 1.15], ["The quiet crash nobody saw", 1.0]],
+	"business": [["How I started with nothing", 1.1], ["Five rules for a small shop", 1.0], ["A day running ten companies", 1.05], ["Why most firms fail early", 0.95], ["I bought a failing business", 1.15], ["What a boss really earns", 1.0]],
+	"gaming": [["I played for 24 hours straight", 1.1], ["The hardest level ever made", 1.15], ["Beginner tips that actually work", 0.95], ["Ranking every boss fight", 1.0], ["My worst match ever", 1.05], ["Is this game worth it?", 1.0]],
+	"cooking": [["Dinner for four on a tenner", 1.1], ["The perfect toast, tested", 1.0], ["Five-minute breakfasts", 0.95], ["I cooked like a chef for a day", 1.05], ["The sauce that changed everything", 1.15], ["Baking bread for beginners", 1.0]],
+	"cars": [["I drove the slowest car in town", 1.1], ["Restoring a rusty classic", 1.05], ["Cheap cars that feel expensive", 1.0], ["What a full service really costs", 0.95], ["The fastest car I have ever driven", 1.15], ["First drive in my new car", 1.0]],
+	"tech": [["My desk setup for this year", 1.0], ["Is the cheap phone any good?", 1.1], ["I built a PC from spare parts", 1.15], ["Ten apps I use every day", 0.95], ["Laptop after a year of use", 1.0], ["The gadget nobody needs", 1.05]],
+	"vlogs": [["A normal day in my life", 0.95], ["I moved house", 1.05], ["Saying yes to everything for a day", 1.15], ["My week in five minutes", 1.0], ["Answering your questions", 1.0], ["The worst holiday ever", 1.1]],
+	"pranks": [["Fake spider in the kitchen", 1.1], ["Swapping the salt and sugar", 1.05], ["The invisible wall prank", 1.15], ["My friend fell for it again", 1.0], ["Office pranks that went too far", 1.05], ["Pranking my own mum", 1.0]],
+}
+# Trending: one or two topics a day. A strong crypto mood (Game.market_mood
+# far from 50) makes Crypto trend. A trending topic gets VID_TREND_X views and
+# pay; a title marked as the topic's best (fit over 1.1) gets VID_TREND_TITLE
+# more on a trending day.
+const VID_TREND_X := 1.3
+const VID_TREND_TITLE := 1.1
+const VID_TREND_MOOD := 20.0   # |mood - 50| at least this: Crypto trends
+# Views: a video's views are (base + subscribers x per-sub) x quality x
+# length x trend x title x thumbnail; they arrive over paid time as
+# 1 - e^(-age / VID_TAU) (most within three days) and stop at VID_DONE_TAU taus.
+const VID_BASE_VIEWS := 2000.0
+const VID_VIEWS_PER_SUB := 0.4
+const VID_SUB_SAT := 5.0e7     # per-sub views shrink as the channel nears this
+const VID_TAU := 86400.0
+const VID_DONE_TAU := 8.0
+const VID_SUB_RATE := [0.01, 0.03]   # new subscribers a view: base + extra x (quality/100)^2
+const VID_LIKE_RATE := [0.02, 0.04]  # likes a view: base + extra x quality/100
+const VID_SUBS_MAX := 1.0e12
+# Viral: a seeded roll per video (a backup can't re-roll it): chance
+# VID_VIRAL_P x quality/100, views x VID_VIRAL_X[0] to [1].
+const VID_VIRAL_P := 0.04
+const VID_VIRAL_X := [5.0, 15.0]
+# A viral hit's extra views pay at this share of the usual rate (pay x 1.8
+# to 3.8 for views x 5 to 15), so one lucky video never outearns companies.
+const VID_VIRAL_PAY := 0.2
+# Pay (owner: effort pays, scaled to the game so videos stay worth it, never
+# replacing companies): a video's pay, fixed at upload, is VID_PAY_H hours of
+# reward income x length pay x (quality/100)^2 x trend x title x thumbnail x
+# subscribers (1 + VID_PAY_SUBS x log10(subs / 1,000)), shown and paid as pay
+# per 1,000 views. Paid only from VID_PAY_SUBS_MIN subscribers. Soft limit:
+# the first VID_FULL_DAY uploads a day pay in full, upload n pays
+# VID_FULL_DAY / n of that.
+const VID_PAY_H := 0.35
+const VID_PAY_SUBS := 0.2
+const VID_PAY_SUBS_MIN := 1000.0
+const VID_FULL_DAY := 4
+# Sponsors (Mail): from VID_PAY_SUBS_MIN subscribers, an offer every
+# VID_SPONSOR_EVERY_S of paid time, at most VID_SPONSOR_MAX open. Pay:
+# VID_SPONSOR_H hours of reward income (at the offer) x the subscriber factor.
+# An offer waits VID_SPONSOR_WAIT_S for an answer; once accepted, upload a video
+# of its topic within VID_SPONSOR_DUE_S (paid time).
+const VID_SPONSOR_EVERY_S := 12.0 * 3600.0
+const VID_SPONSOR_MAX := 2
+const VID_SPONSOR_H := 1.0
+const VID_SPONSOR_WAIT_S := 24.0 * 3600.0
+const VID_SPONSOR_DUE_S := 36.0 * 3600.0
+# Who the offer is from: plain words, never a brand.
+const VID_SPONSOR_NAMES := ["A snack maker", "A games studio", "A phone case shop", "A coffee roaster", "A sports drink", "A bike shop", "A meal kit", "A study app"]
+# Merch: from VID_MERCH_SUBS subscribers, a share of reward income an hour
+# (more at each creator award).
+const VID_MERCH_SUBS := 100000.0
+const VID_MERCH_SHARE := [0.02, 0.03, 0.04]   # Silver, Gold, Diamond
+# Creator awards (medals): Silver, Gold, Diamond.
+const VID_AWARDS := [[100000.0, "Silver"], [1000000.0, "Gold"], [10000000.0, "Diamond"]]
+# Videos kept in the list (older finished ones fold into the channel totals).
+const VID_KEEP := 60
+# Rebirth (owner): the channel keeps this share of its subscribers and half
+# its editing skill level.
+const VID_REBIRTH_SUBS := 0.2
+const VID_REBIRTH_SKILL := 0.5
 
 
 const NEWS_MINE_UP := ["%s mining gets faster", "%s miners earn more"]
@@ -551,7 +675,11 @@ const MEDALS := {"taps": "Tapper", "worth": "Fortune", "biz": "Owner", "expansio
 	"managers": "Boss", "synergies": "Partner", "upgrades": "Head office", "mergers": "Mergers", "deals": "Deal maker",
 	"rivals": "Rival", "goals": "Goal getter", "suns": "Sun catcher", "props": "Landlord", "shares": "Shareholder",
 	"crypto_profit": "Crypto", "dividends": "Dividends", "stake_earned": "Locked coins", "collections": "Collector",
-	"home": "Homes", "level": "Level", "boosts": "Booster"}
+	"home": "Homes", "level": "Level", "boosts": "Booster",
+	"recorded": "Camera", "edited": "Editor", "uploaded": "Uploader", "subs": "Creator awards", "apps": "Apps"}
+# 1.7: video and app medals are extras: completion() counts only the others,
+# so a player who never makes videos can still reach 100%.
+const MEDALS_EXTRA := ["recorded", "edited", "uploaded", "subs", "apps"]
 const SHOWCASE_MAX := 4
 # How to earn each kind of achievement, in a few plain words (by its measure).
 # %d in the suns line is the number of golden suns a day (Game.ach_how fills it).
@@ -566,6 +694,8 @@ const ACH_HOW := {
 	"dividends": "Hold shares", "stake_earned": "Lock coins",
 	"collections": "Finish a collection", "home": "Move to a better home",
 	"level": "Level up on Earn", "boosts": "Use the tap boost",
+	"recorded": "Record videos in Camera", "edited": "Edit videos in Video Editor",
+	"uploaded": "Upload videos to " + TUBE_NAME, "subs": "Gain subscribers on " + TUBE_NAME, "apps": "Install apps on your PC",
 }
 const RUSH_S := 600.0                # +1× income for 10 minutes, only while playing
 const CRIT_BASE := 0.04              # chance of a critical tap, +0.2% per level
