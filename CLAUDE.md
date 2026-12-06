@@ -32,7 +32,7 @@ Read this file first, then the doc for the area you touch:
 ## Commands
 
 - `tools/check_all.sh --quick`: rules, smoke and touch tests (about 1 min) while working.
-- `tools/check_all.sh`: rules and all 25 suites, 32 runs in 5 lanes (about 4 to 6 min), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
+- `tools/check_all.sh`: rules and all 26 suites, 34 runs in 5 lanes (about 4 to 6 min), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
 - `tools/get_fonts.sh`: fetches Switzer and Tanker (pinned SHA-256) into a fresh worktree; CI uses the same step.
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
 - `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
