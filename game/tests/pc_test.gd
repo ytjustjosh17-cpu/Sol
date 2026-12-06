@@ -488,6 +488,8 @@ func _wiring() -> void:
 		await _settle(0.7)
 		var insp = main._stack.back() if not main._stack.is_empty() else null
 		_ok(_is(insp, "asset_detail.gd") and insp.get_parent().name == "DetailPane", "a share's details open in the inspector beside My PC")
+		var lay: Control = main._pages[main.SEC_PC].shell.layer
+		_ok(win != null and lay.get_global_rect().grow(0.5).encloses(win.close_b.get_global_rect()), "with the inspector open the Stocks window's close button stays on the desktop")
 	var wa = await _open("wallet")
 	var wp = wa.hosted_page() if wa != null else null
 	_ok(wp != null and (wp.get("only") == 2 or wp.get("kind") == "coin"), "Coin Wallet hosts the Crypto page")

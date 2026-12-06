@@ -74,8 +74,7 @@ var _card: PanelContainer
 var _card_word: Label
 var _card_score: Label
 var _card_bar: Control
-var _how: PanelContainer
-var _how_lbl: Label
+var _how: Control            # How to play, drawn (a wrapped label sized itself to the whole stage)
 var _top_h := 40.0
 
 
@@ -116,21 +115,10 @@ func _ready() -> void:
 	_count_lbl.visible = false
 	add_child(_count_lbl)
 	# How to play: one line over the stage while the 3-2-1 runs.
-	_how = PanelContainer.new()
+	_how = Control.new()
 	_how.name = "HowToPlay"
 	_how.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_how.add_theme_stylebox_override("panel", UI.box(Color(UI.PANEL, 0.92), Kit.radius(), 14, 8))
-	var hv := VBoxContainer.new()
-	hv.add_theme_constant_override("separation", 0)
-	hv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_how.add_child(hv)
-	var hcap := UI.label("How to play", Kit.fs_caption(), UI.SUB, true)
-	hcap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hv.add_child(hcap)
-	_how_lbl = UI.label(how, Kit.fs_secondary(), UI.TEXT)
-	_how_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_how_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hv.add_child(_how_lbl)
+	_how.draw.connect(_draw_how)
 	_how.visible = false
 	add_child(_how)
 	_card = PanelContainer.new()
@@ -267,6 +255,28 @@ func _sfx(name: String) -> void:
 
 func playing() -> bool:
 	return state == PLAY
+
+
+const HOW_PAD := Vector2(14, 8)
+
+
+func how_h(w: float) -> float:
+	## The How to play card's height at width `w`, from its words.
+	var fs := Kit.fs_secondary()
+	var cs := Kit.fs_caption()
+	var body := UI.REG.get_multiline_string_size(how, HORIZONTAL_ALIGNMENT_LEFT, w - HOW_PAD.x * 2.0, fs).y
+	return ceilf(UI.SEMI.get_height(cs) + body + HOW_PAD.y * 2.0 + 2.0)
+
+
+func _draw_how() -> void:
+	var r := Rect2(Vector2.ZERO, _how.size)
+	rrect(_how, r, Kit.radius(), Color(UI.PANEL, 0.94))
+	var cs := Kit.fs_caption()
+	var fs := Kit.fs_secondary()
+	var y := HOW_PAD.y + UI.SEMI.get_ascent(cs)
+	_how.draw_string(UI.SEMI, Vector2(HOW_PAD.x, y), "How to play", HORIZONTAL_ALIGNMENT_LEFT, -1, cs, UI.SUB)
+	y += UI.SEMI.get_descent(cs) + 2.0 + UI.REG.get_ascent(fs)
+	_how.draw_multiline_string(UI.REG, Vector2(HOW_PAD.x, y), how, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - HOW_PAD.x * 2.0, fs, -1, UI.TEXT)
 
 
 static func tap_word() -> String:
@@ -445,10 +455,8 @@ func _layout() -> void:
 	# How to play: across the top of the stage, over the game (the count
 	# below it in the middle).
 	var hw := maxf(120.0, minf(stage_rect.size.x - 24.0, 460.0))
-	_how.size = Vector2(hw, 0)
-	_how_lbl.custom_minimum_size.x = hw - 28.0
-	_how.reset_size()
-	_how.size = Vector2(hw, _how.get_combined_minimum_size().y)
+	_how.size = Vector2(hw, how_h(hw))
+	_how.queue_redraw()
 	_how.position = Vector2(stage_rect.position.x + (stage_rect.size.x - hw) * 0.5, stage_rect.position.y + 10.0)
 	_card.reset_size()
 	var cs := _card.get_combined_minimum_size()

@@ -254,7 +254,9 @@ func _camera() -> void:
 	_ok(cam.round_l.text.begins_with("Round 1 of 3"), "the round is named (%s)" % cam.round_l.text)
 	await _settle(0.1)
 	_ok(cam.game.state == cam.game.COUNT and cam.game.how != "" and cam.game._how.is_visible_in_tree() and cam.game._how.get_global_rect().size.y > 20.0, "How to play shows over the 3-2-1 (%s)" % cam.game.how)
-	_ok(cam.game.get_global_rect().encloses(cam.game._how.get_global_rect()), "and fits inside the game")
+	var hr: Rect2 = cam.game._how.get_global_rect()
+	var cr: Rect2 = Rect2(cam.game.get_global_rect().position + cam.game.stage_rect.get_center() - Vector2(20, 40), Vector2(40, 80))
+	_ok(cam.game.get_global_rect().encloses(hr) and hr.size.y < 140.0 and not hr.intersects(cr), "and fits inside the game, a short card clear of the count (%s)" % hr)
 	var ids: Array = [cam.game.id]
 	for s in [80, 90, 71]:
 		cam._on_round(s)
