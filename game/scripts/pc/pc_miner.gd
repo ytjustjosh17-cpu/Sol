@@ -49,12 +49,10 @@ func build_app() -> void:
 	cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ch.add_child(cv)
 	coin_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
-	coin_title.clip_text = true
-	coin_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	coin_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # big text: wraps, never cut
 	cv.add_child(coin_title)
 	coin_sub = UI.label("", Kit.fs_caption(), UI.sub())
-	coin_sub.clip_text = true
-	coin_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	coin_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cv.add_child(coin_sub)
 	change_b = UI.secondary_btn("Change")
 	change_b.name = "ChangeCoin"
@@ -82,11 +80,10 @@ func build_app() -> void:
 		v.add_child(UI.label(String(spec[1]), Kit.fs_caption(), UI.sub()))
 		var val := UI.label("", Kit.fs_body(), UI.TEXT, true)
 		val.name = "Fig_" + String(spec[0])
-		val.clip_text = true
-		val.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a very narrow cell wraps, never cuts
 		v.add_child(val)
 		figs[spec[0]] = val
-	resized.connect(func(): grid.columns = 4 if size.x >= 600.0 else 2)
+	resized.connect(func(): grid.columns = 4 if size.x >= 600.0 else (2 if size.x >= 260.0 else 1))
 	blocks_l = UI.label("", Kit.fs_caption(), UI.sub())
 	blocks_l.name = "Blocks"
 	content.add_child(blocks_l)

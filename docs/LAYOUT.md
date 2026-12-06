@@ -296,15 +296,17 @@ Scene code reads these through Kit:
 
 | Part | Size | What it holds |
 |---|---|---|
-| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (Shares, Property, Crypto, Bank, Items) and You (Achievements, Stats, Rebirth, Casino, Profile); Settings and Quit at the foot. Every section shows its key at the right (1 to 9, then 0, R, C, P). Casino shows before it opens too: dim, a lock where its key goes, "Opens in the Rebirth tree" in its tooltip, and a click shows its locked page in the inspector. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
+| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (My PC, Property, Bank, Items) and You (Achievements, Stats, Rebirth, Casino, Profile); Settings and Quit at the foot. Every section shows its key at the right (1 to 9, then R, C, P). Casino shows before it opens too: dim, a lock where its key goes, "Opens in the Rebirth tree" in its tooltip, and a click shows its locked page in the inspector. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
 | Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | On Earn the cash and Next are hidden (Earn shows its own, `set_on_earn`); elsewhere cash first and biggest (Tanker 30) in its own quiet panel with income per hour beside it, then net worth, level with its bar and how far cash is toward the next (89%); the FPS counter (Settings > Graphics) and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
 | Section page | the rest | The page for the chosen section, with a fixed header (`Page.header`) |
 | Inspector | 400 to 560 wide (40% of the page area) | Pushed pages, on `DESK_INSPECTOR`, when the page area is at least 760 (`Kit.detail_pane`). Else they cover the section page |
 
 - Sections are numbered in main.gd: 0 to 4 the phone's tabs (2, Invest, is
-  never made on a computer: asking for it opens Shares, Property or Crypto,
-  the market last used), 5 Goals, 6 Casino, 7 Settings, 8 Shares, 9 Property,
-  10 Crypto, 11 Bank, 12 Achievements, 13 Stats, 14 Rebirth (`main.SEC_*`).
+  never made on a computer: asking for it opens Property, or My PC where
+  Shares and Crypto live since 1.7), 5 Goals, 6 Casino, 7 Settings, 8 My PC
+  (`SEC_PC`), 9 Property (`SEC_PROPERTY`), 10 unused (the old Crypto: a
+  link to it opens My PC), 11 Bank, 12 Achievements, 13 Stats, 14 Rebirth
+  (`main.SEC_*`).
   Sections from 5 up are made the first time they open. The sidebar's order
   is `DeskSidebar.GROUPS`, apart from the numbers.
 - A page that pushes `GoalsPage`, `CasinoPage` (open), `SettingsPage`,
@@ -312,9 +314,16 @@ Scene code reads these through Kit:
   section instead (`main._desk_section_of`), so every link (the claim list,
   the next step, the casino's unlock, Profile's Stats button) lands there.
   A page with the meta `hosted` is left alone.
-- Shares, Property and Crypto come from `InvestPage.desk_section(kind)`
-  ("shares", "property", "crypto") when it exists; until then each is an
-  InvestPage held on that market with its tabs hidden.
+- Property comes from `InvestPage.desk_section("property")`; My PC is
+  `PcDesktopPage` (the Helios OS desktop, or its buy screen before the PC
+  is bought). Shares and Crypto are the Stocks and Coin Wallet apps' windows
+  on it: each hosts `DeskMarket` (`InvestPage.app_page(kind)`), which lays
+  out from its own window (a 16 gutter each side, `DeskMarket._content_w`),
+  two columns from 1000 of content; the window asks for 1120 x 720. A
+  name's details open in the inspector beside My PC.
+- Every way into the PC goes through `main.open_pc(app)` (`PcRoute.open`):
+  no PC, My PC's buy screen; the app installed, its window; not installed,
+  App Installer's window at its row (`PcInstaller.at`, lit for a moment).
 - Profile keeps the overview, Rivals and Records as tabs in its header (no second list down the side), with What's new beside them.
 - A page with the meta `desk_full` (set before the push:
   `p.set_meta("desk_full", true)`) opens over the whole section area, with
@@ -360,8 +369,8 @@ hints all read it, and `desktop_test` checks they agree with what the keys do.
 
 | Key | Does |
 |---|---|
-| 1 to 9 | The sidebar's first nine: Earn, Business, Goals, Shares, Property, Crypto, Bank, Items, Achievements (`DeskSidebar.key_section`) |
-| 0, R, C, P | Stats, Rebirth, Casino, Profile (`DeskKeys.SECTION_KEYS`). Not while a casino game is open: its letters are its own. A shut Casino shows its locked page |
+| 1 to 9 | The sidebar's first nine: Earn, Business, Goals, My PC, Property, Bank, Items, Achievements, Stats (`DeskSidebar.key_section`) |
+| R, C, P | Rebirth, Casino, Profile (`DeskKeys.SECTION_KEYS`; 0 opened Stats until 1.7). Not while a casino game is open: its letters are its own. A shut Casino shows its locked page |
 | Ctrl+, | Settings |
 | F1, ? | Every key in one window (`DeskKeys.open_sheet()`; "?" is matched by its character, so any keyboard works) |
 | Esc, mouse back | Close the dialog, else go back a page |

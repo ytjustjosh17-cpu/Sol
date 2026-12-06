@@ -926,6 +926,10 @@ func _notification(what: int) -> void:
 		for b in _unlock_btns.values():
 			if is_instance_valid(b) and (b as Node).get_parent() == null:
 				(b as Node).free()
+		# The tab bar the base page's refresh() reads is never shown: it goes
+		# too (1.7: an app window opens and closes this page many times).
+		if _seg is Node and is_instance_valid(_seg) and (_seg as Node).get_parent() == null:
+			(_seg as Node).free()
 
 
 class SectorBars extends VBoxContainer:

@@ -609,13 +609,15 @@ func refresh() -> void:
 				var p := Game.price(st[0])
 				# Market rows: the price. Yours: what you hold is worth, the price below.
 				if held > 0.0:
-					# A very narrow row (a fold's cover) drops the word "shares".
-					var qty := qty_short(held) + ("" if Kit.narrow() else " shares")
-					r.set_texts_change(st[1], "%s · %s" % [qty, AssetDetail.price_text(p)], Game.money_short(held * p), Game.change_pct(st[0], 1440))
+					# A narrow row (a fold's cover, an app window) drops the word "shares", then the price.
+					var q := qty_short(held)
+					var pt := AssetDetail.price_text(p)
+					r.set_texts_change(st[1], _sub_fit(r, ["%s shares · %s" % [q, pt], "%s · %s" % [q, pt], "%s shares" % q, q]), Game.money_short(held * p), Game.change_pct(st[0], 1440))
 				else:
 					# Its ticker (news names it) and what it pays, so shares compare without
 					# opening each one. How much it swings is on its own page.
-					r.set_texts_change(st[1], "%s · Pays %s a day" % [st[0], AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))], AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
+					var dp := AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))
+					r.set_texts_change(st[1], _sub_fit(r, ["%s · Pays %s a day" % [st[0], dp], "%s · %s a day" % [st[0], dp], String(st[0])]), AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
 		1:
 			var isles := Game.rb("u_isles") > 0.0
 			_isles_l.get_parent().visible = isles
@@ -690,9 +692,11 @@ func refresh() -> void:
 				var held := Game.holding(Game.coins, c[0]) + Game.staked(c[0])
 				var cp := Game.price(c[0])
 				if held > 0.0:
-					r.set_texts_change(c[1], "%s %s · %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0], AssetDetail.price_text(cp)], Game.money_short(held * cp), Game.change_pct(c[0], 1440))
+					var cq := "%s %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0]]
+					r.set_texts_change(c[1], _sub_fit(r, ["%s · %s" % [cq, AssetDetail.price_text(cp)], cq]), Game.money_short(held * cp), Game.change_pct(c[0], 1440))
 				else:
-					r.set_texts_change(c[1], ("%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))] if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
+					var sw := "%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))]
+					r.set_texts_change(c[1], _sub_fit(r, [sw if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])], sw, String(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
 
 
 # ---- the Invest tab's app cards (1.7) ---------------------------------------
@@ -793,6 +797,22 @@ func _refresh_pc_card(tab: int) -> void:
 		if not bool(a["builtin"]) and Game.app_installed(String(a["id"])):
 			apps += 1
 	r.set_texts("My PC", "%s · %d app%s" % [Data.OS_NAME, apps, "" if apps == 1 else "s"])
+
+
+static func _sub_fit(r: Row, texts: Array) -> String:
+	## The first of `texts` that fits the row's second line as it is laid
+	## out now (an app window is narrower than Kit's column, so Kit.narrow()
+	## alone can't tell). Before the row has a size: the first.
+	var l := r.sub_l
+	var w := l.size.x
+	if w <= 1.0:
+		return String(texts[0])
+	var f := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	for t in texts:
+		if f.get_string_size(String(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w + 0.5:
+			return String(t)
+	return String(texts[-1])
 
 
 static func risk_name(kind: String, sym: String) -> String:
