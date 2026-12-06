@@ -21,10 +21,10 @@ extends Node
 ## (the test suite checks 0); _on_tilejson, _on_tile and _on_search take
 ## fake answers.
 
-# ---- TEMPORARY copy of the Data.MAP_* constants (TECH.md section 4) ------
-# Helper A adds these to data.gd. When they land, delete this block and
-# change every MapNet.MAP_* (map_*.gd, map_test.gd, map_fixture.gd) to
-# Data.MAP_*. Keep the values and shapes the same.
+# ---- the map's constants (TECH.md section 4) ------------------------------
+# They live here, not in data.gd: the map's own services and sizes, used by
+# map_*.gd and the map tests as MapNet.MAP_*. To move them to data.gd later,
+# keep the values and shapes the same.
 const MAP_CELL_Z := 12
 const MAP_TILE_Z := 13
 const MAP_UA := "Sol-game/%s"   # the game and its version only: never a link or a handle
@@ -32,8 +32,6 @@ const MAP_SOURCES := [   # tried in order; base URLs only here, so switching is 
 	{"id": "ofm", "name": "OpenFreeMap", "tilejson": "https://tiles.openfreemap.org/planet", "schema": "openmaptiles", "credit": "© OpenMapTiles  © OpenStreetMap"},
 	{"id": "vt", "name": "VersaTiles", "tilejson": "https://tiles.versatiles.org/tiles/osm/tiles.json", "schema": "shortbread", "credit": "© OpenStreetMap"},
 ]
-const MAP_SEARCH_NAME := "VersaTiles"
-const MAP_SEARCH := "https://geocode.versatiles.org/api"   # ?q=&limit=8&layer=city (towns and cities only)
 # Town search, tried in order on one press: VersaTiles, then Photon
 # (komoot's open OpenStreetMap search) once when the first fails, times out
 # or is busy. Both take ?q=&limit=&layer=city and answer GeoJSON.

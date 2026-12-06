@@ -427,16 +427,18 @@ func _gestures(pg, where: String) -> void:
 	await _settle(0.05)
 	at = _global(pg, pg.view.pin_screen(id))
 	pan0 = pg.view.pan
+	# Towards the middle of what the map allows, so the drag never pushes on its edge.
+	var step := Vector2(-5.0 if pan0.x > 0.0 else 5.0, -3.0 if pan0.y > 0.0 else 3.0)
 	_touch(0, at, true)
 	await process_frame
 	var fp := at
 	for i in 8:
-		fp += Vector2(-5, 3)
-		_touch_drag(0, fp, Vector2(-5, 3))
+		fp += step
+		_touch_drag(0, fp, step)
 		await process_frame
 	_touch(0, fp, false)
 	await _settle(0.1)
-	_ok(not pg.card_open() and pg.view.pan.distance_to(pan0) > 20.0, "%s: a finger's drag from a pin pans and opens nothing" % where)
+	_ok(not pg.card_open() and pg.view.pan.distance_to(pan0) > 20.0, "%s: a finger's drag from a pin pans and opens nothing (%s to %s)" % [where, pan0, pg.view.pan])
 	# A pinch that starts on a pin zooms and opens nothing, whichever finger lifts first.
 	for first in [1, 0]:
 		pg.view.recentre()
