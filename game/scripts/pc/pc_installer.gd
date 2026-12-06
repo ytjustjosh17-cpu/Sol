@@ -1,0 +1,141 @@
+class_name PcInstaller
+extends AppWindow
+## App Installer: the shop window. Each app shows its icon, name, one short
+## line and its price. Buy starts the download (your internet speed sets how
+## long): a bar with pages dropping into it, then "Installed", and its icon
+## pops onto the desktop. Apps from a later step say "Coming soon".
+
+var _rows := {}      # id -> {row, chip, state_l, bar}
+var _was := {}       # id -> "buy" | "busy" | "done" (to see an install finish)
+var net_l: Label
+
+
+func _init() -> void:
+	super()
+	pref_size = Vector2(460, 560)
+
+
+func build_app() -> void:
+	net_l = AppWindow.line("", UI.sub())
+	content.add_child(net_l)
+	var first := true
+	for a in PcApi.apps():
+		var id := String(a["id"])
+		if bool(a.get("builtin", false)):
+			continue
+		if not first:
+			var rule := ColorRect.new()
+			rule.color = UI.RAISED
+			rule.custom_minimum_size = Vector2(0, 1)
+			rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			content.add_child(rule)
+		first = false
+		content.add_child(_row(a))
+
+
+func _row(a: Dictionary) -> Control:
+	var id := String(a["id"])
+	var box := VBoxContainer.new()
+	box.name = "App_" + id
+	box.add_theme_constant_override("separation", 6)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	box.add_child(top)
+	var pic := PcIcons.View.new(id, 36.0 if Kit.desktop else 40.0, String(a.get("icon", "")))
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(pic)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 0)
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(words)
+	var nm := UI.label(String(a["name"]), Kit.fs_body(), UI.TEXT, true)
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	words.add_child(nm)
+	var blurb := AppWindow.line(String(a.get("blurb", "")), UI.sub(), Kit.fs_caption())
+	words.add_child(blurb)
+	var chip := PriceChip.make("")
+	chip.name = "Buy"
+	chip.custom_minimum_size.x = 84.0 if not Kit.desktop else 72.0
+	chip.pressed.connect(func(): _buy(id, chip))
+	top.add_child(chip)
+	var state_l := UI.label("", Kit.fs_secondary(), UI.sub(), true)
+	state_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	state_l.custom_minimum_size.x = 84.0 if not Kit.desktop else 72.0
+	state_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(state_l)
+	var bar := PcTransfer.new("down", true)
+	bar.visible = false
+	box.add_child(bar)
+	_rows[id] = {"chip": chip, "state": state_l, "bar": bar}
+	return box
+
+
+func _buy(id: String, chip: Button) -> void:
+	var why := PcApi.block_reason(id)
+	if why == "" and Game.cash < PcApi.app_price(id):
+		why = "Not enough cash"
+	if why != "":
+		AppWindow.no(chip, why)
+		return
+	if PcApi.buy_app(id):
+		Kit.haptic("success")
+		refresh_app()
+	else:
+		AppWindow.no(chip, "Can't buy that now")
+
+
+func refresh_app() -> void:
+	if net_l == null:
+		return
+	var lv: Array = PcApi.net_levels()
+	var nl := clampi(PcApi.net_level(), 0, maxi(0, lv.size() - 1))
+	net_l.text = "Internet: %s. Faster internet, faster installs." % (String(lv[nl]["name"]) if not lv.is_empty() else "")
+	for id in _rows:
+		var r: Dictionary = _rows[id]
+		var chip: Button = r["chip"]
+		var state_l: Label = r["state"]
+		var bar: PcTransfer = r["bar"]
+		var now := "buy"
+		var busy := PcApi.installing(id)
+		if PcApi.installed(id):
+			now = "done"
+		elif busy >= 0.0:
+			now = "busy"
+		elif PcApi.coming_soon(id):
+			now = "soon"
+		chip.visible = now == "buy"
+		state_l.visible = now != "buy"
+		bar.visible = now == "busy"
+		match now:
+			"buy":
+				var price := PcApi.app_price(id)
+				var can := Game.cash >= price and PcApi.block_reason(id) == ""
+				chip.text = "Free" if price <= 0.0 else (Game.money_short(price) if can else PriceChip.wait_text(Game.money_short(price), price))
+				PriceChip.paint(chip, PriceChip.state(can))
+			"busy":
+				state_l.text = "Installing"
+				state_l.add_theme_color_override("font_color", UI.sub())
+				bar.set_progress(busy, PcApi.install_left(id))
+			"done":
+				state_l.text = "Installed"
+				state_l.add_theme_color_override("font_color", UI.TEXT)
+				if _was.get(id, "done") == "busy":
+					Motion.pop(state_l, 1.15)
+			"soon":
+				state_l.text = "Coming soon"
+				state_l.add_theme_color_override("font_color", UI.sub())
+		_was[id] = now
+
+
+func _process(_d: float) -> void:
+	## While something installs, its bar moves every frame.
+	if not is_visible_in_tree():
+		return
+	for id in _rows:
+		if _was.get(id, "") == "busy":
+			var busy := PcApi.installing(id)
+			if busy < 0.0 or PcApi.installed(id):
+				refresh_app()
+				return
+			(_rows[id]["bar"] as PcTransfer).set_progress(busy, PcApi.install_left(id))

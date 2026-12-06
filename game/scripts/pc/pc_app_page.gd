@@ -1,0 +1,25 @@
+class_name PcAppPage
+extends Page
+## One Helios OS app full screen (a phone shows one window at a time): the
+## app's window frame fills the page; its close button goes back, as does
+## Back in the bottom bar.
+
+var app: AppWindow
+var frame: PcWindow
+var app_id := ""
+
+
+func _init(id := "", _back := true) -> void:   # pushed page: back in the bottom bar (R10)
+	app_id = id
+	super(PcApi.app_name(id), true)
+
+
+func build() -> void:
+	PcDesktopPage.fill(self, "My PC")   # the window carries the app's name
+	app = PcApps.make(app_id)
+	app.push_page.connect(func(p: Control): push_page.emit(p))
+	frame = PcWindow.new(app, false)
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.close_pressed.connect(func(): pop_page.emit())
+	body.add_child(frame)

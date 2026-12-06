@@ -173,6 +173,10 @@ func _run() -> void:
 	root.add_child(main)
 	SkyTime.force_hour = 15.0   # again: loading the scene can reset static vars
 	SkyTime.force_weather = "clear"
+	if OS.get_environment("SHOT_ONLY") == "pc":
+		await _pc_shots()   # SHOT_ONLY=pc: just the PC's screens (quick to look at)
+		quit()
+		return
 	await _shot("01_earn")
 	main.show_page(1)
 	await _shot("02_business")
@@ -979,6 +983,7 @@ func _run() -> void:
 	main.show_page(0)
 	await create_timer(0.6).timeout
 	await _shot("49_away_loan")
+	await _pc_shots()
 	# First-time guide on a brand-new game.
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
@@ -992,6 +997,72 @@ func _run() -> void:
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	quit()
+
+func _pc_shots() -> void:
+	## 1.7: the PC (Helios OS). A debug way in: the real nav is wired later.
+	## Loaded by path (a class name here would compile before the autoloads).
+	var api = load("res://scripts/pc/pc_api.gd")
+	var boot = load("res://scripts/pc/pc_boot.gd")
+	var g = root.get_node("Game")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	main.show_page(0)
+	g.cash = maxf(g.cash, 2.0e5)
+	boot.shown = false
+	var p = load("res://scripts/pc/pc_desktop_page.gd").new()
+	p.set_meta("desk_full", true)
+	main.set("_last_push_ms", -100000)
+	main.push(p)
+	await create_timer(0.8).timeout
+	if p.shell.boot_screen != null:
+		p.shell.boot_screen.hold = 0.62
+	await _shot("70_pc_boot")
+	if p.shell.boot_screen != null and is_instance_valid(p.shell.boot_screen):
+		p.shell.boot_screen.queue_free()
+	await create_timer(0.3).timeout
+	await _shot("71_pc_desktop")
+	p.shell.toggle_menu()
+	await _shot("72_pc_start")
+	root.get_node("Kit").close_top()
+	await create_timer(0.3).timeout
+	# Notepad and Stocks bought: one installed, one on its way (45%).
+	api.buy_app("notes")
+	if not api.live():
+		api._stub["apps"]["notes"] = true
+		api._stub["apps"]["speed"] = true
+	api.buy_app("stocks")
+	if not api.live():
+		for it in api._stub["installs"]:
+			it["start"] = float(it["start"]) - float(it["secs"]) * 0.45
+		api._stub["net"] = 1   # the Speed Test shows Broadband (Stocks keeps its slow start)
+	await create_timer(0.3).timeout
+	if _desk():
+		p.shell.open_app("installer")
+		await _shot("73_pc_installer")
+		p.shell.open_app("computer")
+		await _shot("74_pc_windows")
+		p.shell.open_app("notes")
+		p.shell.open_app("bin")
+		await _shot("75_pc_four")
+		for w in p.shell.windows():
+			p.shell.close_window(w)
+		g.buy_miner()
+		g.mine_target = "BTC"
+		p.shell.open_app("speed")
+		await create_timer(1.6).timeout
+		await _shot("76_pc_speed")
+	else:
+		var ids := ["installer", "computer", "speed", "notes", "bin"]
+		for id in ids:
+			p.shell.icon(id).pressed.emit()
+			await create_timer(1.8 if id == "speed" else 0.6).timeout
+			await _shot("7%d_pc_%s" % [3 + ids.find(id), id])
+			main.pop()
+			await create_timer(0.5).timeout
+	main._clear_stack()
+	await create_timer(0.3).timeout
+
 
 func _play_rounds(pg, kind: String) -> void:
 	## A computer: a round or two through the game's own page, so its Last

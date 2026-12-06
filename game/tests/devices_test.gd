@@ -315,7 +315,12 @@ func _device(d: Dictionary) -> void:
 	await _settle(0.05)
 	for mk in [func(): return BusinessDetail.new("shop"), func(): return BusinessDetail.new("gaming"), func(): return AssetDetail.new("coin", "SHIB"),
 			func(): return load("res://scripts/settings_page.gd").new(), func(): return load("res://scripts/goals_page.gd").new(),
-			func(): return load("res://scripts/casino_page.gd").new()]:
+			func(): return load("res://scripts/casino_page.gd").new(),
+			# 1.7: the PC (Helios OS): its desktop and an app page each.
+			func(): return load("res://scripts/pc/pc_desktop_page.gd").new(),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("installer"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("computer"),
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("speed")]:
 		var pg: Control = mk.call()
 		await _push(pg)
 		probs.append_array(await _audit("%s %s" % [where, main._screen_name(pg)]))
@@ -553,6 +558,7 @@ func _run() -> void:
 	g.reduce_motion = true
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
+	load("res://scripts/pc/pc_boot.gd").shown = true   # the PC's start-up screen would cover its desktop
 	await _settle(0.8)
 	# A rich, late game: long names and big numbers everywhere (like fit_test).
 	g.cash = 4.56789e15
