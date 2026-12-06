@@ -4716,8 +4716,8 @@ func sell_asset(kind: String, sym: String, fraction: float, swap := false) -> fl
 	## moves to the new coin), so a swap can't win the crypto profit medals.
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
 	var book: Dictionary = shares if kind == "share" else coins
-	if not book.has(sym) or not is_finite(fraction):
-		return 0.0
+	if not book.has(sym) or not is_finite(fraction) or not (price(sym) > 0.0):
+		return 0.0   # never sell for nothing (a price of 0 is a load glitch, not a price)
 	fraction = clampf(fraction, 0.0, 1.0)
 	var qty := float(book[sym]["qty"]) * fraction
 	var total := float(book[sym]["qty"]) + float(book[sym].get("staked", 0.0))
@@ -5039,7 +5039,12 @@ func _market_tick(minutes := 1) -> void:
 		var p := price(sym)
 		if p <= 0.0:
 			p = fair
-		p *= exp((log(fair) - log(p)) * follow + float(c[3]) * 0.03 * sqrt(m) * float(draws[sym][1]))
+		# 1.7: a coin's price meets its fair price at once. Following it half
+		# way each minute left half of every move for the next minute, and
+		# buying after a rising minute paid about 0.3% a trade (4% a day).
+		# The old market (the robot's SIM_MKT_PLAIN) keeps its follow.
+		var cf := follow if market_plain else 1.0
+		p *= exp((log(fair) - log(p)) * cf + float(c[3]) * 0.03 * sqrt(m) * float(draws[sym][1]))
 		prices[sym] = p
 	for k in mine_eff.keys():
 		# Mining news wears off over about two days.
@@ -9044,6 +9049,10 @@ func restore_code(text: String) -> bool:
 			dcn.erase(ck)
 			if (live["counters"] as Dictionary).has(ck):
 				dcn[ck] = live["counters"][ck]
+		# The market's own clock stays too: mood ends and meme jumps are drawn
+		# from it, so a code's older count replayed the same jumps (a backup,
+		# 9 minutes of watching, a restore and a buy, again and again).
+		dcn["market_ticks"] = live["counters"].get("market_ticks", 0)
 	# Casino rounds in play stay as they are now: a backup made mid-round can't
 	# bring back a round whose outcome is already known.
 	var dui: Dictionary = d.get("ui", {})
@@ -9734,6 +9743,11 @@ func load_game() -> void:
 	coin_shift = _field(d, "coin_shift", {})
 	trends = _field(d, "trends", {})
 	fair_log = _field(d, "fair_log", {})
+	# A coin far below its start can save at under 1e-17, which JSON reads
+	# back as 0: rebuild it from its fair price (kept in log), never £0.
+	for fk in fair_log.keys():
+		if prices.has(fk) and not (float(prices[fk]) > 0.0):
+			prices[fk] = exp(float(fair_log[fk]))
 	news = _field(d, "news", [])
 	props = _field(d, "props", {})
 	items = _field(d, "items", {})

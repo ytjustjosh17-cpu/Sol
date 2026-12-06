@@ -4723,6 +4723,38 @@ func _videos17(game) -> void:
 	_check(game.recordings.size() == rn1 and int(game.channel["mg_n"]) == mg1, "vid: an old code with a take in it restores no recording")
 	game.clear_pending_take()
 	game.restore_guard = guard_keep
+	# 1.7 exploit 3, A: a restore kept the code's market clock, and mood ends
+	# and meme jumps are drawn from it, so watching 9 minutes, restoring and
+	# buying replayed the same jumps. The live clock stays now.
+	game.restore_guard = false
+	var mt_code: String = game.backup_code()
+	var mt_live := float(game.counters.get("market_ticks", 0)) + 9.0
+	game.counters["market_ticks"] = mt_live
+	game.restore_code(mt_code)
+	_check(float(game.counters.get("market_ticks", 0)) == mt_live, "market: a restore keeps the live market clock, so it can't replay meme jumps (%d, live %d)" % [int(game.counters.get("market_ticks", 0)), int(mt_live)])
+	game.restore_guard = guard_keep
+	# B: a coin's price meets its fair price each minute (half way left half
+	# of every move for the next minute: buying after a rising minute paid).
+	if not game.market_plain:
+		var lag_far := 0.0
+		for lag_c in Data.COINS:
+			game.prices[lag_c[0]] = exp(float(game.fair_log.get(lag_c[0], log(float(lag_c[2]))))) * 1.5
+		game._market_tick(1)
+		for lag_c in Data.COINS:
+			lag_far = maxf(lag_far, absf(log(game.price(lag_c[0])) - float(game.fair_log[lag_c[0]])) / float(lag_c[3]))
+		_check(lag_far < 0.2, "market: a coin's price meets its fair price within a minute (worst gap %.3f of its volatility)" % lag_far)
+	# C: a far-fallen coin saved under 1e-17 loads back as 0 in JSON: it is
+	# rebuilt from its fair price, and nothing sells at £0.
+	var z_sym: String = Data.COINS[0][0]
+	var z_keep: Dictionary = game.coins.duplicate(true)
+	game.coins[z_sym] = {"qty": 100.0, "cost": 1.0}
+	game.prices[z_sym] = 0.0
+	var z_cash: float = game.cash
+	_check(game.sell_asset("coin", z_sym, 1.0) == 0.0 and game.cash == z_cash and float(game.coins[z_sym]["qty"]) == 100.0, "market: nothing sells at a price of £0 (the coins stay)")
+	game.save_game()
+	game.load_game()
+	_check(game.price(z_sym) > 0.0 and absf(log(game.price(z_sym)) - float(game.fair_log[z_sym])) < 1e-6, "market: a coin saved at £0 loads back at its fair price")
+	game.coins = z_keep
 	# Editing: paid time only, faster with the processor, more at once with memory.
 	game.record_video("gaming", 3, 80)
 	var rid: int = int(game.recordings[-1]["id"])
