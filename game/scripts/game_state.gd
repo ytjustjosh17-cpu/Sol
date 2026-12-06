@@ -4017,6 +4017,23 @@ func upload_soft(n := -1) -> float:
 	return minf(1.0, pow(float(Data.VID_FULL_DAY) / float(maxi(1, k)), 2.0))
 
 
+func video_views_pay_h() -> float:
+	## What the videos out now would pay an hour from their views (as if the
+	## channel had VID_PAY_SUBS_MIN subscribers).
+	var h := 0.0
+	for v in videos:
+		if String(v["state"]) == "live":
+			h += float(v["pot"]) * exp(-maxf(0.0, float(v["age"])) / Data.VID_TAU) / Data.VID_TAU * 3600.0 * float(v["rpm"]) / 1000.0
+	return h
+
+
+func video_rate_soft() -> float:
+	## The second soft limit: 1 while the videos out pay at most
+	## VID_SOFT_SHARE of reward income an hour, (VID_SOFT_SHARE / share)^2 above it.
+	var share := video_views_pay_h() / maxf(1.0, reward_income())
+	return 1.0 if share <= Data.VID_SOFT_SHARE else pow(Data.VID_SOFT_SHARE / share, 2.0)
+
+
 func _viral_x(id: int, q: int) -> float:
 	## The viral roll, seeded by the game and the video's id: a restored backup
 	## or a second upload of the same video gets the same answer.
@@ -4031,8 +4048,8 @@ func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	## What an upload with these choices would get, as upload_video fixes it:
 	## {views (expected, without a viral hit), rpm (pay per 1,000 views, paid
 	## while the channel has VID_PAY_SUBS_MIN subscribers), paid (it has them
-	## now), pay (views x rpm / 1,000 when paid, else 0), trend, soft (the
-	## day's soft limit, 1 = full)}.
+	## now), pay (views x rpm / 1,000 when paid, else 0), trend, soft (both
+	## soft limits together, 1 = full: upload_soft and video_rate_soft)}.
 	var v := video_by_id(id)
 	if v.is_empty():
 		return {}
@@ -4043,9 +4060,9 @@ func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	var fit := title_fit(id, title_i) * thumb_fit(String(v["topic"]), thumb_i) * (Data.VID_TREND_X if trend else 1.0)
 	var soft := upload_soft()
 	var views := (Data.VID_BASE_VIEWS + subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT)) * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft
-	var all := safe_money(Data.VID_PAY_H * reward_income() * float(lv["pay"]) * qf * qf * fit * subs_factor() * soft)
+	var all := safe_money(Data.VID_PAY_H * reward_income() * float(lv["pay"]) * qf * qf * fit * subs_factor() * soft * video_rate_soft())
 	var rpm := all / maxf(1.0, views) * 1000.0
-	return {"views": views, "pay": all if monetised() else 0.0, "rpm": rpm, "paid": monetised(), "trend": trend, "soft": soft}
+	return {"views": views, "pay": all if monetised() else 0.0, "rpm": rpm, "paid": monetised(), "trend": trend, "soft": soft * video_rate_soft()}
 
 
 func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
@@ -4128,14 +4145,7 @@ func video_curve(id: int, points := 24) -> Array:
 
 func video_pay_per_hour() -> float:
 	## What videos pay an hour now (views pay and merch), for Stats.
-	var h := merch_per_hour()
-	if not monetised():
-		return h
-	for v in videos:
-		if String(v["state"]) == "live":
-			var rate := float(v["pot"]) * exp(-float(v["age"]) / Data.VID_TAU) / Data.VID_TAU * 3600.0
-			h += rate * float(v["rpm"]) / 1000.0
-	return h
+	return merch_per_hour() + (video_views_pay_h() if monetised() else 0.0)
 
 
 func video_earned() -> float:

@@ -362,13 +362,18 @@ const VID_VIRAL_PAY := 0.2
 # replacing companies): a video's pay, fixed at upload, is VID_PAY_H hours of
 # reward income x length pay x (quality/100)^2 x trend x title x thumbnail x
 # subscribers (1 + VID_PAY_SUBS x log10(subs / 1,000)), shown and paid as pay
-# per 1,000 views. Paid only from VID_PAY_SUBS_MIN subscribers. Soft limit:
-# the first VID_FULL_DAY uploads a day pay in full, upload n pays
-# VID_FULL_DAY / n of that.
-const VID_PAY_H := 0.35
+# per 1,000 views. Paid only from VID_PAY_SUBS_MIN subscribers. Two soft
+# limits, both fixed at upload (so the pay shown is the pay paid): the
+# first VID_FULL_DAY uploads a day get
+# full views and pay, upload n (VID_FULL_DAY / n)^2 of them; and while the
+# videos already out pay more than VID_SOFT_SHARE of reward income an hour,
+# a new one pays (VID_SOFT_SHARE / that share)^2 of its pay (a keen creator
+# making eight a day settles near 30% of company income).
+const VID_PAY_H := 0.5
 const VID_PAY_SUBS := 0.2
 const VID_PAY_SUBS_MIN := 1000.0
 const VID_FULL_DAY := 4
+const VID_SOFT_SHARE := 0.2
 # Sponsors (Mail): from VID_PAY_SUBS_MIN subscribers, an offer every
 # VID_SPONSOR_EVERY_S of paid time, at most VID_SPONSOR_MAX open. Pay:
 # VID_SPONSOR_H hours of reward income (at the offer) x the subscriber factor.

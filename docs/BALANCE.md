@@ -114,6 +114,34 @@ Other milestones, seeds 1 / 2 / 3, 1.6.0 then 1.7: 25% 7.9 / 6.5 / 6.8 to 6.9 / 
 - **Not yet within the brief:** 90% comes sooner on seeds 2 and 3 (and 4 to 6), about a quarter of a day on the mean, still inside the 20.5 to 22.5 target. Why is not isolated (a guess: less mining after power means fewer late cards, and that money goes into companies). A deliberate slowdown of half a day is the owner's call; not made here.
 - **Whole tree (`SIM_FULL=1`, `rate`, seed 1):** day 91.5 (first rebirth day 14.5 for 13 RBP). The same run on unchanged 1.6.0 code gives day 147.8 (first rebirth day 20.8, 69 RBP), far from the 82.8 in "1.6 baseline". The rate rule rebirths on the first visit whose RBP per day of the run falls 8% under its best, so one visit's dip decides the whole run. The cause of the day 14.5 dip is not found (no cooling or processor buy came just before it). Sooner, so the owner's call; the 147.8 on unchanged code is far from the 82.8 above too, so this measure needs a look of its own.
 
+## 1.7 step 2: videos (robot before and after)
+
+Making videos is effort: a recording is one to three mini-game rounds (about 30 s each) that are not spent tapping, then an edit and an upload on the game's paid clock. The owner wants that effort to pay, and to keep paying all game, without videos ever replacing companies. All numbers are `Data.VID_*`; the rules are the "videos" section of `game_state.gd`.
+
+- **Apps:** Camera (2 h of base income, at least £50K), Video Editor (3 h, £80K, needs Camera), VidTube (3 h, £80K, needs the Editor), Mail (free, after the first upload). Parts: webcam and mic (each level closes 5% of the gap to 100 on every recording), storage (2 recordings, +2 a level), memory (2 or 3 edits at once; its top level is now 2).
+- **Quality:** the mini-game score (0 to 100), raised by the webcam; an edit closes up to half the rest of the gap with editing skill (levels 1 to 50, 10 points a round edited, level L at 15 x (L - 1)^2 points) and adds Subtitles (+2, level 5), Music (+3, level 15) and Colour grade (+4, level 30). Quick record (after 20 mini-game recordings): the average score less a tenth, rounded down.
+- **Times:** an edit is 8, 15 or 25 minutes of paid time for Short, Normal or Long, faster by 20% a processor level and 2.5% a graphics card (up to 20); a hot PC edits a quarter slower. An upload is 40, 100 or 200 MB at the internet speed, one at a time.
+- **Views:** (2,000 + 0.4 x subscribers, shrinking towards 50M) x (0.3 + 0.7 x quality^2) x length x trend (x1.3) x title (0.95 to 1.15, x1.1 for the catchiest on a trending day) x thumbnail (0.85 to 1.15 by topic), arriving as 1 - e^(-age / 1 day) of paid time. New subscribers are 1% + 3% x quality^2 of the views. A viral hit (4% x quality, seeded per video, so a backup can't re-roll it) gives 5 to 15 times the views; the extra views pay a fifth of the usual rate.
+- **Pay:** fixed at upload, so the pay shown is the pay paid: 0.5 hours of reward income x length (1, 1.8, 2.7) x quality^2 x the same trend, title and thumbnail fits x (1 + 0.2 x log10(subscribers / 1,000)), shown as pay per 1,000 views. Paid only from 1,000 subscribers.
+- **Soft limits:** the first 4 uploads a day get full views and pay, upload n (4 / n)^2 of them (300 in a day add up to under twice 4 full ones: stress test); and while the videos already out pay more than 20% of reward income an hour, a new one pays (20% / that share)^2 of its pay. A keen creator settles at about 13 to 18% of income.
+- **Sponsors (Mail):** from 1,000 subscribers an offer every 12 hours of paid time (at most 2 open): 1 hour of reward income x the subscriber factor for a video of its topic within 36 hours. **Merch:** from 100K subscribers, 2% of reward income an hour (3% at 1M, 4% at 10M). **Awards:** Silver, Gold and Diamond creator medals at 100K, 1M and 10M (extras: completion % leaves video and app medals out, so a player who never makes videos can still reach 100%).
+- **Rebirth (owner):** the channel keeps 20% of its subscribers and half its editing skill level. Recordings and work in progress go with the PC; uploaded videos stay on the channel (totals, best video) but get no more views or pay. Offers go.
+
+**Without videos the robot is unchanged:** seeds 1, 2 and 3 play byte for byte as before (90% on days 20.8, 20.5 and 20.5); video goals join the pools only once their app is installed, and nothing in the video code uses the shared random numbers.
+
+**The keen creator (`SIM_VIDEOS=1`):** Camera, Video Editor, VidTube and Mail as soon as each costs under a third of cash, and webcam, storage and memory levels under a third of cash; at the start of every visit it uploads what is edited, takes every sponsor, records a Long video with a strong mini-game score (85, 90 s of the visit not tapped) on the sponsor's topic or today's trend, plus a Quick record once it opens; at the end it edits every recording. Best title and thumbnail every time. About 6 to 8 videos a day; 1,000 subscribers on day 5.8 to 6.3, about 38K by day 24 and 100K (Silver, merch) around day 30.
+
+| Robot, 90% day (seed) | 1 | 2 | 3 | 4 | 5 | 6 | Mean |
+|---|---|---|---|---|---|---|---|
+| No videos (1.7 step 1, unchanged) | 20.8 | 20.5 | 20.5 | 20.5 | 20.8 | 20.9 | 20.67 |
+| Keen creator (`SIM_VIDEOS=1`) | 20.3 | 20.3 | 20.5 | 19.9 | 19.9 | 20.3 | 20.20 |
+
+Other milestones, seeds 1 / 2 / 3, without then with videos: 25% 6.9 / 6.5 / 6.9 to 8.3 / 8.8 / 7.8 (the apps, parts and the time not tapped cost early on); 50% 11.8 / 11.9 / 11.3 to 12.5 / 11.9 / 11.9; 75% 16.9 / 17.8 / 17.3 to 17.3 / 16.9 / 17.5; all companies 18.5 / 18.8 / 18.8 to 18.8 / 18.5 / 18.8; £10B 12.94 / 12.94 / 12.52 to 13.34 / 12.75 / 13.34.
+
+- About half a day sooner to 90% on average (0.47), inside the brief's "at most 1 to 1.5": slower at first, quicker once the channel pays. Videos paid 10 to 16% of everything earned over the run (views about three quarters, sponsors the rest).
+- Tried on the way: 0.1 hours a video paid nothing worth the effort (90% the same or later); 0.5 with no rate limit made 90% 0.4 days sooner but late in the run videos reached 30 to 80% of income (a viral hit at full pay); hence the damped viral pay and the rate limit.
+- A player making one video a visit (no Quick record) earns less, and a player who never records loses nothing.
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.
@@ -346,6 +374,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 7. Deals and the welcome-back card only appear while the app is open.
 8. Rivals stay beaten once passed.
 9. Managers stop taking their 10% once a company is fully expanded.
+20. Videos (1.7): edits, uploads, views and sponsor deadlines move by paid time only (the channel's own clock); a recording marks the backup guard, so a code older than it can't come back and re-take a score; the viral roll, titles, trends and sponsors are seeded, never the shared random numbers; pay is fixed at upload (what is shown is paid) under two soft limits (uploads a day, and the share of income videos already pay).
 
 The smoke and stress tests check most of these. Add a test when you add a guard rail.
 
