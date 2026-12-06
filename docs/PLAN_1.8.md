@@ -285,3 +285,32 @@ The owner's words: make the video mini-games fun, never impossible, and less lik
   - Phone: big tap areas (the whole game area where it makes sense), a tap counts on press (not release), drag where dragging fits (focus, levels), and touch wobble never misfires. Nothing important under a thumb.
   - PC: Space or a click for taps, the mouse for drags, arrow keys where a slider fits, and a key hint on screen. Clicks never fall through to the window behind.
   - Input lag is checked: a tap's timing is measured from the press, not the next frame.
+
+---
+
+# Part 2b: Viral score and a starter boost (owner's ask, 1.8)
+
+The owner's words: a viral score on videos (luck decides if it goes viral, but things you do improve the chance), a little boost for the first 2 or 3 videos, and make the channel feel like its own game.
+
+## Viral score
+- Every video shows a **Viral chance** before you upload (for example "Viral chance 6%"), and a breakdown of what feeds it, each with a tick or a hint:
+  - take quality (the mini-game score and the edit)
+  - topic trending today
+  - title and thumbnail that fit the topic
+  - length that suits the topic
+  - posting streak (uploaded on recent days)
+  - a promotion running
+  - channel size (a small lift for small channels, so new players get a shot)
+- On upload, luck decides. A viral video gets a clear moment: a "Going viral" badge, a views spike on its chart, a toast (never a pop-up that blocks), and a note in Studio.
+- Fair numbers: a careless video sits near 1 to 2%, a well-made one around 5 to 8%, everything right about 12 to 15%, never above a hard cap. Pay from a viral hit stays limited as it is now (`VID_VIRAL_PAY`), so a viral hit means subscribers and fame more than cash.
+- The average viral rate for the robot's keen creator should stay close to 1.7's 4%, or the pacing robot shows the change is small (90% day within about 0.3 days).
+- The game number behind the chance is the one shown (a test compares them).
+
+## Starter boost
+- Your first 3 uploads get a welcome boost to views, likes and subscribers (for example x3, x2, x1.5), shown on the video ("New channel boost").
+- Once per save. A rebirth doesn't give it again (the channel keeps a fifth of its subscribers anyway).
+- Old saves that already have 3 or more videos don't get it.
+
+## Its own game
+- Studio's Overview becomes the channel's home: level-like progress to the next award, today's trend, your streak, viral hits so far, best video, and channel goals.
+- Channel goals grow with it (first viral hit, a 7-day posting streak, 1M views on one video), paying golden suns or nothing, never cash multipliers.
