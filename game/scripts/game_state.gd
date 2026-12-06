@@ -2851,13 +2851,15 @@ func _mine_cap_value() -> float:
 
 
 func _part_mine_base() -> float:
-	## What the processor and power supply are priced from (E6): mining at
-	## the coin's normal speed (M2: a switch to a coin slowed by news, or to
-	## Bitcoin just after a halving, made them up to half price).
+	## What the processor and power supply are priced from (E6): mining now,
+	## but never less than at the coin's normal speed (M2: a switch to a coin
+	## slowed by news, or to Bitcoin just after a halving, made them up to
+	## half price). A coin sped up still prices them from its real speed, as
+	## before, so nobody pays less than before.
 	_coin_neutral = true
 	var raw := _mine_raw_value()
 	_coin_neutral = false
-	return maxf(raw, Data.PART_CAP_SHARE * _mine_cap_value())
+	return maxf(maxf(raw, _mine_raw_value()), Data.PART_CAP_SHARE * _mine_cap_value())
 
 
 func mine_cap() -> float:

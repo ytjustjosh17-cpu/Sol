@@ -46,6 +46,23 @@ func _tiny_coins(g) -> void:
 	var d: Dictionary = JSON.parse_string(g.save_json())
 	ok = ok and d != null and float(d["prices"]["DOGE"]) > 0.0
 	_ok(ok, "1.7: a coin at a billionth of its base trades, locks, mines and saves; one far below stays finite on the floor")
+	# Loaded back as it was: no lift, no refusal. (A save writes prices to
+	# about 17 decimal places, so one far below a penny's billionth comes back
+	# as 0 and is set from its fair price on the next step; fair_log is a log
+	# and keeps it.)
+	g.prices["DOGE"] = 0.15e-9
+	g.fair_log["DOGE"] = log(0.15e-9)
+	var fl_pepe: float = float(g.fair_log["PEPE"])
+	var keep_file := FileAccess.get_file_as_string(g.SAVE_PATH) if FileAccess.file_exists(g.SAVE_PATH) else ""
+	g._write_save(g.save_json())
+	g.load_game()
+	if keep_file != "":
+		var f := FileAccess.open(g.SAVE_PATH, FileAccess.WRITE)
+		f.store_string(keep_file)
+		f.close()
+	var same := func(a: float, b: float) -> bool: return absf(a - b) <= absf(b) * 1e-9
+	_ok(same.call(g.price("DOGE"), 0.15e-9) and same.call(float(g.fair_log["DOGE"]), log(0.15e-9)) and same.call(float(g.fair_log["PEPE"]), fl_pepe),
+		"1.7: a save with fallen coins loads them as they were (Dogecoin %s, was 1.5e-10)" % str(g.price("DOGE")))
 	g.prices = keep_p
 	g.fair_log = keep_f
 func _run() -> void:
@@ -113,6 +130,9 @@ func _run() -> void:
 	# A year of play minute by minute for one coin path (fast check on drift).
 	var hourly := {"BTC": [], "SOL": [], "PEPE": []}
 	for i in 60 * 24 * 30:
+		# The minute count moves as in play (the moods and meme jumps are
+		# seeded by it: a fixed count drew the same numbers every minute).
+		g.counters["market_ticks"] = float(g.counters.get("market_ticks", 0)) + 1
 		g._market_tick()
 		if i % 60 == 0:
 			for sym in hourly.keys():
