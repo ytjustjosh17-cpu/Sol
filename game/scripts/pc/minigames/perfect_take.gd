@@ -241,7 +241,9 @@ func _slate(cv: Control, body: Rect2) -> void:
 		var val := str(scene_n) if i == 0 else str(mini(k + 1, TAKES))
 		cv.draw_string(UI.DISPLAY, Vector2(cx - colw * 0.5, row1 + fs + 6.0 + UI.DISPLAY.get_ascent(big)), val, HORIZONTAL_ALIGNMENT_CENTER, colw, big, UI.TEXT)
 	# Five takes: a ring each along the slate's foot, filled by how good.
-	_dots(cv, Vector2(body.get_center().x, body.end.y - bw * 0.1), minf(26.0, (bw - 24.0) / TAKES))
+	# (A small slate: under it, clear of the chalked figures.)
+	var dy := body.end.y - bw * 0.1 if bw >= 160.0 else body.end.y + 14.0
+	_dots(cv, Vector2(body.get_center().x, dy), minf(26.0, (bw - 24.0) / TAKES) if bw >= 160.0 else 22.0)
 	# The arm, which claps shut on each take.
 	var arm_h := bw * 0.15
 	cv.draw_set_transform(body.position, -0.38 * _clap)
