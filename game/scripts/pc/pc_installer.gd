@@ -50,7 +50,7 @@ func _row(a: Dictionary) -> Control:
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(words)
 	var nm := UI.label(String(a["name"]), Kit.fs_body(), UI.TEXT, true)
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # big text: the name wraps, never cut
 	words.add_child(nm)
 	var blurb := AppWindow.line(String(a.get("blurb", "")), UI.sub(), Kit.fs_caption())
 	words.add_child(blurb)

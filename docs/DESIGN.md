@@ -233,6 +233,18 @@ the colours are the `UI` casino tokens.
   mutes them all (`Game.ui["cas_mute"]`); the game's other sounds stay.
 - **Words**: short labels, numbers and icons; the rules live behind Rules.
 
+## The PC (Helios OS, 1.7)
+
+A late-90s desktop made our own, in Sol's tokens only (`PcLook`, `scripts/pc/`). No real system's logo, colours, sounds or shapes.
+
+- **Frames**: grey-teal bevels (face `SUB`, lit edge `TEXT`, shadow `DIM` and `BG`), a `HAZE` title bar on the window in front (`DIM` behind), a chunky square close (and minimise on a computer), the app in a sunken `PANEL` well. Inside a window the app uses Sol's own parts (`PriceChip`, buttons, rows), so it still reads as Sol.
+- **Desktop**: Sol's city at dusk as the wallpaper (`Art.backdrop`, the one red sun over water), icons down the left drawn in code (`PcIcons`: small objects with a dark outline, no red), names with a dark rim so they read on any part of the picture.
+- **Taskbar**: Start with the sun mark (`SunMark`), a button per open window (computer), and a sunken tray with the heat thermometer (`TEXT`, `WARN` when hot) and the game's clock.
+- **Start menu**: a bevelled panel, the OS name running up a dark band, one row per installed app, then Turn off.
+- **Start-up**: once a session, under 2 s, a tap skips: the sun mark, the OS name in Tanker, a chunky block bar and a short rising chime (`Kit.sound("boot")`).
+- **Phone**: the desktop is a pushed page; each app is its own pushed page with its window filling it; every target is 48. **Computer**: windows side by side, dragged by the title bar, Esc closes the front one.
+- **Motion**: fans, falling pages and the speed needle stop with Less motion; the start-up bar fills in four steps.
+
 ## Desktop (the Windows build)
 
 The same world on a bigger, mouse-driven screen. It must not read as a phone
