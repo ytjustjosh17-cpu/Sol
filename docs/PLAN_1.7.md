@@ -5,8 +5,8 @@ The big idea: you buy a PC. Everything techy happens on it. Crypto, Shares, mini
 Works on phone and PC. Nothing paid. No real brands: the PC system, the video site and every app have made-up names. Coins keep their real names; prices stay made up.
 
 Working names (you can change any):
-- the PC system: **Halden OS**
-- the video site: **ClipTube**
+- the PC system: **Helios OS**
+- the video site: **VidTube**
 
 ---
 
@@ -24,7 +24,7 @@ Working names (you can change any):
 ## 2. Turning it on
 
 **First start**
-- A short start-up screen: the Halden OS logo, a loading bar and a chime. Sound can be off.
+- A short start-up screen: the Helios OS logo, a loading bar and a chime. Sound can be off.
 - Then the desktop. It looks like an old 90s computer, in Sol's own style:
   - a teal desktop with the red sun as the wallpaper
   - grey windows with chunky edges
@@ -58,7 +58,7 @@ A shop window. Each app shows a name, an icon, a short line about what it does, 
 | Crypto Miner | Mine coins with your parts | Day 1 to 2 |
 | Camera | Record videos (the mini-games) | Day 2 |
 | Video Editor | Edit recordings into videos | Day 2 |
-| ClipTube | Upload videos, see views, earn | Day 2 |
+| VidTube | Upload videos, see views, earn | Day 2 |
 | Mail | Sponsor deals and fan mail | After your first upload |
 | Speed Test | Test and upgrade your internet | Day 1 |
 | Market Watch | A small live window of prices and alerts | Later |
@@ -79,7 +79,7 @@ Each part has levels. A better part costs more, and the next level shows what it
 | Memory (RAM) | Edit more than one video at once |
 | Storage | How many recordings you can keep before you upload |
 | Cooling | Stops the PC getting hot. A hot PC slows everything |
-| Power supply | Lets you fit bigger parts. Lowers the power bill |
+| Power supply | Lets you fit bigger parts. Lowers the power cost of mining |
 | Webcam and mic | Better recording quality |
 
 **Looks**
@@ -103,7 +103,7 @@ Each part has levels. A better part costs more, and the next level shows what it
   - **Bitcoin:** slow, steady, safe.
   - **Meme coins (DOGE, SHIB, PEPE):** wild, with big payouts now and then.
 - Mining pays in coins, which go to your Coin Wallet. An **Auto-sell** switch turns them straight into cash.
-- **Power bill:** mining costs a little power each hour. It is shown before you start, and power-saving parts lower it.
+- **Power:** mining uses power, and its cost comes straight off what you mine. The Miner shows what you earn after power. Power-saving parts lower it. No separate bill.
 - **Live screen:** a scrolling block counter, "Blocks found" and a small "+0.002 BTC" each time.
 - **Halving:** every few weeks of play, Bitcoin pays half to mine. A countdown shows when.
 - **Still capped**, like now: mining never beats companies.
@@ -187,7 +187,7 @@ Each part has levels. A better part costs more, and the next level shows what it
 
 ---
 
-## 10. ClipTube (upload and earn)
+## 10. VidTube (upload and earn)
 
 **Upload**
 - Pick an edited video.
@@ -227,7 +227,7 @@ Each part has levels. A better part costs more, and the next level shows what it
   - New: record, edit and upload videos; reach subscriber counts; install apps.
   - Old share and crypto goals still work.
 - **Stats:** two new earnings rows, Videos and Mining. Mining is moved from rigs to the PC.
-- **Rebirth:** the PC and its apps stay. Parts, internet and editing skill reset. Your channel keeps its subscribers but loses half.
+- **Rebirth:** the PC resets (apps, parts and internet go; buy it again, cheap). You keep 20% of your subscribers and half your editing skill.
 - **Guide:** new short steps for buying the PC and making your first video.
 
 ---
@@ -251,11 +251,11 @@ Each part has levels. A better part costs more, and the next level shows what it
 
 ---
 
-## Your choices (defaults in bold)
+## Your choices (decided)
 
-1. PC system name: **Halden OS**
-2. Video site name: **ClipTube**
-3. Shares and Crypto move fully into the PC: **yes**. Or: keep them in Invest as well.
-4. Power bill for mining: **yes**
-5. Rebirth: **PC and apps stay; parts, internet and skill reset; channel keeps half its subscribers**
-6. Mini-game "Calm" switch: **yes**
+1. PC system name: **Helios OS**
+2. Video site name: **VidTube**
+3. Shares and Crypto move fully into the PC.
+4. No power bill: the power cost comes straight off mining.
+5. Rebirth: the PC resets; you keep 20% of your subscribers and half your editing skill.
+6. Mini-game "Calm" switch: yes.
