@@ -102,6 +102,7 @@ func _run() -> void:
 	_ok(fits and float(rms["BTC"]) < float(rms["PEPE"]), "1.4: coins move about as much a day as they say (BTC %.0f%% vs %.0f%%, SOL %.0f%% vs %.0f%%, PEPE %.0f%% vs %.0f%%)" % [rms["BTC"], g.coin_day_swing("BTC"), rms["SOL"], g.coin_day_swing("SOL"), rms["PEPE"], g.coin_day_swing("PEPE")])
 	_ok(g.money_short(1e18) != "" and g.money_short(1e30) != "", "huge numbers format (%s)" % g.money_short(1e30))
 	_endless(g)
+	_videos_huge(g)
 	g.save_game()
 	g.load_game()
 	_ok(_sane() and g.news.size() <= g.NEWS_MAX, "save and load after stress")
@@ -146,6 +147,53 @@ func _endless(g) -> void:
 	_ok(g._finite({"a": INF, "b": NAN, "c": [-INF]}).hash() == {"a": g.MONEY_MAX, "b": 0.0, "c": [-g.MONEY_MAX]}.hash() and g.safe_money(NAN) == 0.0, "1.4: inf becomes the largest figure and NaN 0 on save and load")
 	g.reset_game(true)
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
+
+
+func _videos_huge(g) -> void:
+	## 1.7 step 2: a channel at the subscriber ceiling, 300 Quick record
+	## uploads in one day and a year of views stay finite, keep at most
+	## VID_KEEP videos, pay inside the day's soft limit and round-trip the save.
+	g.reset_game(true)
+	g.sim_time = 1.8e9
+	g._pc_grant(["camera", "editor", "tube", "mail"])
+	g.pc["net"] = Data.NET_LEVELS.size() - 1
+	g.pc["parts"]["ram"] = Data.PC_PARTS["ram"]["max"]
+	g.pc["parts"]["storage"] = Data.PC_PARTS["storage"]["max"]
+	g.open_business("shop", "Sam's Shop")
+	g.recalc()
+	g.channel["subs"] = 1.0e15   # past the ceiling on purpose
+	g.channel["mg_n"] = 50
+	g.channel["mg_sum"] = 5000.0
+	g.channel["xp"] = 1.0e9
+	var spam_ok := true
+	var hours_promised := 0.0
+	for i in 300:
+		if not g.quick_record("pranks", 3):
+			break
+		var rid: int = int(g.recordings[-1]["id"])
+		g.edit_video(rid)
+		g.advance(3600.0)
+		var pre: Dictionary = g.upload_preview(rid, 0, 0)
+		hours_promised += float(pre.get("views", 0.0)) * float(pre.get("rpm", 0.0)) / 1000.0 / maxf(1.0, g.reward_income())
+		spam_ok = spam_ok and g.upload_video(rid, 0, 0)
+		g.advance(60.0)
+	# The most one full video can promise: Long, quality 100, the best title
+	# on a trending day, the best thumbnail. (advance() moves the game, not
+	# the clock, so all 300 are one day's uploads.)
+	var full_h: float = Data.VID_PAY_H * float(Data.VID_LENGTHS[2]["pay"]) * 1.15 * Data.VID_TREND_TITLE * 1.15 * Data.VID_TREND_X * g.subs_factor()
+	_ok(spam_ok and hours_promised <= full_h * float(Data.VID_FULL_DAY) * 2.2, "1.7: 300 uploads in a day promise at most about twice VID_FULL_DAY full videos (%.1f h of income, one is at most %.1f h)" % [hours_promised, full_h])
+	_ok(float(g.channel["subs"]) <= Data.VID_SUBS_MAX and g.videos.size() <= Data.VID_KEEP + 2, "1.7: subscribers stay at the ceiling (%s), the list stays short (%d)" % [g.money_short(float(g.channel["subs"])), g.videos.size()])
+	for w in 52:
+		g.sim_time += 7 * 86400.0
+		g.apply_offline(7 * 86400.0)
+	var fin := is_finite(g.cash) and is_finite(float(g.channel["views"])) and is_finite(g.video_earned()) and g.cash < g.MONEY_MAX
+	for v in g.videos:
+		fin = fin and is_finite(float(v["views"])) and float(v["views"]) <= float(v["pot"]) + 1.0
+	_ok(fin and g.videos.size() <= Data.VID_KEEP, "1.7: a year of views on a huge channel stays finite (%s views, %d videos kept)" % [g.money_short(float(g.channel["views"])), g.videos.size()])
+	var back = JSON.parse_string(g.save_json())
+	_ok(typeof(back) == TYPE_DICTIONARY and g.save_problem(back) == "", "1.7: and the save passes the backup checks")
+	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])
 
 
 func _year_away(g) -> void:
