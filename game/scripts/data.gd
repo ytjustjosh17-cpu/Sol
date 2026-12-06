@@ -1185,6 +1185,7 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Personalise on the PC: wallpapers and a taskbar colour. Move the desktop icons where you like.",   # 1.8 joins (helper D)
 	"PC: resize windows from any edge or corner. Double-click a title to make it full size.",
 	"Safer saves, and up to 3 games on one device (Settings > Saves).",
+	"Bot Trader in the Stocks app: put cash in and a bot trades shares for you. Mining power costs less.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

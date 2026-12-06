@@ -37,7 +37,7 @@ jobs:
           done
           gh release view "$LATEST" --json body --jq .body > body.md
           if ! grep -q "^## Sol 1.0" body.md; then
-            cat .github/release-notes/1.7.md .github/release-notes/1.6.md .github/release-notes/1.5.md .github/release-notes/1.4.md .github/release-notes/1.3.md .github/release-notes/1.2.md .github/release-notes/1.1.md .github/release-notes/1.0.md > notes.md
+            cat .github/release-notes/1.8.md .github/release-notes/1.7.md .github/release-notes/1.6.md .github/release-notes/1.5.md .github/release-notes/1.4.md .github/release-notes/1.3.md .github/release-notes/1.2.md .github/release-notes/1.1.md .github/release-notes/1.0.md > notes.md
             printf '\n---\n\n' >> notes.md
             cat body.md >> notes.md
             gh release edit "$LATEST" --notes-file notes.md

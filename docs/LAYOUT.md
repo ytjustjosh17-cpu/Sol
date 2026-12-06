@@ -130,6 +130,14 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
 - Fold and tablet use the portrait plan at their width; checked on every
   size by `devices_test` and `landscape_test`.
 
+### The town map (1.8, `map_page.gd`)
+
+- **Phone upright**: the title, one row of chips (they fit at 320; counts from 360), then the map down to the bottom bar. The page never scrolls; the map moves. Re-centre, + and - stack at the map's bottom right, the credit at its bottom left. A pin's card rises from the foot of the map (a compact one on a map shorter than `COMPACT_H`).
+- **Sideways** (`Kit.short` and at least `SIDE_MIN` wide): the title and chips in a slim column on the left, the card down the map's right side. A narrower short window (a split screen) stays upright and scrolls.
+- **A computer**: the Map section (15, key 0) is hosted like Bank; the map fills the whole section (the one page besides the rebirth tree exempt from `DESK_CONTENT_MAX`, `desktop_test`), the chips and zoom sit in the header, and a pin's card shows in the panel on the right, never over the map. A pushed map (a test) uses `desk_full`.
+- **The picker** (`map_picker.gd`): search on top, the world map, the privacy line and Use this area at the foot; on a computer it covers the section (`desk_full`), Esc goes back.
+- Every tap target is 48 (pins are 44 to tap whatever they look like); `devices_test` and `desktop_test` audit the map, the picker and Settings > Saves at every size.
+
 ## Do
 
 - Read `Kit.wide` / `Kit.cols` for columns, `Kit.rail` for nav placement,
@@ -296,7 +304,7 @@ Scene code reads these through Kit:
 
 | Part | Size | What it holds |
 |---|---|---|
-| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (My PC, Property, Bank, Items) and You (Achievements, Stats, Rebirth, Casino, Profile); Settings and Quit at the foot. Every section shows its key at the right (1 to 9, then R, C, P). Casino shows before it opens too: dim, a lock where its key goes, "Opens in the Rebirth tree" in its tooltip, and a click shows its locked page in the inspector. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
+| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Map, Goals), Money (My PC, Property, Bank, Items) and You (Achievements, Stats, Rebirth, Casino, Profile); Settings and Quit at the foot. Every section shows its key at the right (1 to 9, then R, C, P). Casino shows before it opens too: dim, a lock where its key goes, "Opens in the Rebirth tree" in its tooltip, and a click shows its locked page in the inspector. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
 | Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | On Earn the cash and Next are hidden (Earn shows its own, `set_on_earn`); elsewhere cash first and biggest (Tanker 30) in its own quiet panel with income per hour beside it, then net worth, level with its bar and how far cash is toward the next (89%); the FPS counter (Settings > Graphics) and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
 | Section page | the rest | The page for the chosen section, with a fixed header (`Page.header`) |
 | Inspector | 400 to 560 wide (40% of the page area) | Pushed pages, on `DESK_INSPECTOR`, when the page area is at least 760 (`Kit.detail_pane`). Else they cover the section page |
@@ -381,7 +389,8 @@ hints all read it, and `desktop_test` checks they agree with what the keys do.
 
 | Key | Does |
 |---|---|
-| 1 to 9 | The sidebar's first nine: Earn, Business, Goals, My PC, Property, Bank, Items, Achievements, Stats (`DeskSidebar.key_section`) |
+| 1 to 9 | The sidebar's first nine: Earn, Business, Goals, My PC, Property, Bank, Items, Achievements, Stats (`DeskSidebar.key_section`, counted over `DeskSidebar.numbered()`: the order shown less the sections with a key of their own) |
+| 0 | The town map (1.8; the Map item sits under Play after Business, so 1 to 9 kept their sections). On the map: F steps the filter, + and - zoom, Home re-centres, the arrows pan, Esc closes a card; a hidden Map section takes none of them |
 | R, C, P | Rebirth, Casino, Profile (`DeskKeys.SECTION_KEYS`; 0 opened Stats until 1.7). Not while a casino game is open: its letters are its own. A shut Casino shows its locked page |
 | Ctrl+, | Settings |
 | F1, ? | Every key in one window (`DeskKeys.open_sheet()`; "?" is matched by its character, so any keyboard works) |

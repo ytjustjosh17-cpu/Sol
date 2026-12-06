@@ -1,55 +1,63 @@
 # Changelog
 
-## Sol 1.8: make the PC yours (part 6)
+## Sol 1.8
 
-- Personalise, a new built-in app on the PC: wallpapers (three free, five more to buy with cash, dearer as they get fancier) and a choice of taskbar colour. Cosmetic only; bought wallpapers are kept through a rebirth.
-- Move desktop icons: drag them on a computer, or hold one and drag on a phone. They snap to a tidy grid and never overlap. Tidy icons in Personalise puts them back.
-- PC build: resize windows from any edge or corner, double-click the title to maximise and back. Each app remembers its size.
+Town map:
+- The town map: every company you can open as a pin on the streets of your own area, or on a made-up town Sol draws itself (a river, an old centre, a ring road, parks). Open it from Map on the Business tab, Show on map on Choose a company, or Map in the PC sidebar (key 0). Open from day 1.
+- The first time, you choose: Choose my area or Use a made-up town. Nothing goes over the internet before Choose my area. No GPS, ever.
+- Choose your area by panning a world map until the square covers your town, or by searching for a town (on Search only, towns and cities only). Sol keeps only that rough square, on this device, in its own file: never in the save, a backup code, the log or a problem report.
+- Pins: owned (with its units), can buy now, or locked. Filter them with All, Owned, Buyable and Locked. Tap a pin for its card: its numbers, Details, and Buy at the same price and through the same calls as the Business tab.
+- Drag and pinch (a computer: drag, the wheel, the arrow keys, + and -, Home, F for the filters); Re-centre and zoom buttons. The card sits in the right-hand panel on a computer.
+- An area loads once and then works offline. With no internet Sol shows the made-up town and says so.
+- Settings > Map: Change area, Use a made-up town, New made-up town, Forget my area. Changing area never gives, takes or re-rolls anything.
+- The map adds no money: the pacing robot plays the same with it in. Rebirth and Reset keep the map and your area.
+- Map data © OpenStreetMap contributors (ODbL), shown in the map's corner with an (i) for the full credit; map tiles from OpenFreeMap (OpenMapTiles schema), town search from VersaTiles with Photon as its backup. Settings > Licences lists them, and Natural Earth for the picker's world outline.
 
-## Sol 1.8: your channel
-
+Your channel:
 - VidTube Studio, a new app after VidTube: the channel's home with Overview (subscribers and the road to the next award, views and pay today and this week, a 30-day chart of views and pay, today's trend, your posting streak, viral hits, the best video, deals under way and channel goals), Videos (sort by newest, views or pay; tap one for its chart), Promote and Team.
 - A real views chart on every video: bars by the hour (then by the day), the running total with a dashed line for what is still to come, a promotion's window shaded, and tap or hover to read a bar.
 - Promote a video with in-game cash (Small, Medium, Big): the card shows a range of extra views, subscribers and ad pay. Results vary; on average about half comes back as ad pay and the rest only slowly. Once a video, three a day.
 - Hire an editor (Junior, Skilled or Pro): one at a time they edit recordings that have waited half an hour (so, while you are away), a little under your own skill, for a wage an hour. A rebirth lets them go.
 - Channel goals (10K views in a day, 10 videos, your first editor, a promoted hit, a viral hit, a 7-day streak, 1M views on one video) each pay a golden sun, caught for you.
 - Every upload shows its viral chance and what feeds it (take quality, the trend, title, thumbnail, length, your streak, a promotion running, a small-channel lift). A viral video says "Going viral".
-- The best title and thumbnail now change from video to video (and a pair can suit each other), and they are shown in a new order each time.
+- The best title and thumbnail change from video to video (and a pair can suit each other), shown in a new order each time.
 - New videos show views within a minute: a fifth of a video's views now come in its first hours. Your first three uploads get a new channel boost (x3, x2, x1.5 views and subscribers). Old saves with three or more videos don't.
-- Brand deals in Mail from made-up companies: accept or decline, upload the video they ask for (some want a length or quality), then claim the pay in Mail. Deals not met in time end politely. Delete any email, or Clear old.
+- Brand deals in Mail from made-up companies: accept or decline, upload the video they ask for (some want a length or quality), then claim the pay in Mail. Deals not met in time end politely. Delete any email, or Clear old. Pay not claimed before a rebirth goes with the cash (the rebirth sheet says so).
 
-## Sol 1.8: better recording mini-games
-
-- The six recording mini-games are fairer and quicker: each round is about 18 s of play, tuned so a careful player lands a good take (about 85) and a perfect one is still possible. Calm stays the easier switch.
+Recording mini-games:
+- The six mini-games are fairer and quicker: each round is about 18 s of play, tuned so a careful player lands a good take (about 85) and a perfect one is still possible. Calm stays the easier switch.
 - Every tap or hold answers at once: a word where it landed (Perfect, Great, Good · late), a ring on great hits, a tick, and a streak that builds. Each game has a twist part way (a jog, a mug to focus on, close-up takes, a fading bulb, applause, faster music) and a result line ("4 of 5 takes perfect · Best streak 4").
 - Each game has its own scene: a viewfinder with thirds and a camera read-out, a lens with real depth of field, a slate with scene and take chalked on, a studio with lamps on stands, a mixing desk with a VU meter and faders, and an editor's timeline with a monitor that cuts on every hit.
 - Controls: taps are timed from the press. On a computer, Space or a click, the arrow keys (Steady shot, Focus pull, Lighting) and the mouse wheel (Focus pull), with the keys shown on screen (in Lighting, left and right pick a lamp, up and down move it); no click or wheel falls through to what is behind.
 - After a strong take (80 or more), Keep this style opens the next take with the game you did best in.
 
-## Sol 1.8: fixes and better problem reports
+Make the PC yours:
+- Personalise, a new built-in app on the PC: wallpapers (three free, five more to buy with cash, dearer as they get fancier) and a choice of taskbar colour. Cosmetic only; bought wallpapers are kept through a rebirth. A free one plays no buy buzz.
+- Move desktop icons: drag them on a computer, or hold one and drag on a phone. They snap to a tidy grid and never overlap. Tidy icons in Personalise puts them back.
+- PC build: resize windows from any edge or corner, double-click the title to maximise and back. Each app remembers its size.
 
-- Report a problem asks "What were you doing?" first, then copies a fuller report: the build, screen, frame rate (now and the worst), memory and node growth, the save and how it loaded, the PC and channel, engine errors grouped with the screen they came on, and the recent log with repeats folded. It stays under 20 KB and never holds names, emails, links, places or codes.
-- Fixed: some company and property pictures logged an engine error every frame (a hair-thin piece at a rounded corner); the log no longer fills up on the Property pages.
-- Fixed: the PC's Goals section left a hidden item behind each time a goal finished or was claimed, so memory crept up over a session.
-- PC: tables no longer redraw every row on each refresh, and the small pictures in a grid (Property) move at 15 frames a second instead of every frame, so the frame rate holds with My PC and Property open.
-- Net worth and rival medals pay at least 1% of the worth they ask for, so "Net worth £10B" never pays £500 after a lucky coin jump. Normal play is unchanged (the robot's milestones are the same to the day).
-- The log says what a season Rush or Frenzy gave instead of "£0.00", Claim all says "Claim all" when only boosts wait, and the free Mail app is logged as free, not bought.
-
-## Sol 1.8: safer saves and save slots
-
-- Saves: a save from a newer Sol opens on a calm page (what to do, an Update button) instead of what looked like a new game. Nothing is saved over it.
-- Saves: one damaged value no longer loses the rest of a game. Sol repairs what it can, says so, and keeps the damaged file aside.
-- Saves: before an update upgrades your save, the old file is kept once (save.v<old>.json).
-- Saves: Sol keeps a few good older copies of each game and falls back to them before ever starting over. Settings > Saves can put one back.
-- Saves: up to 3 games on one device (Settings > Saves): open, rename, start a new game, delete (it can come back once).
+Safer saves:
+- A save from a newer Sol opens on a calm page (what to do, an Update button) instead of what looked like a new game. Nothing is saved over it.
+- One damaged value no longer loses the rest of a game. Sol repairs what it can, says so, and keeps the damaged file aside.
+- Before an update upgrades your save, the old file is kept once (save.v<old>.json).
+- Sol keeps a few good older copies of each game and falls back to them before ever starting over. Settings > Saves can put one back.
+- Up to 3 games on one device (Settings > Saves): open, rename, start a new game, delete (it can come back once).
 - PC: a backup file you saved or loaded can be kept up to date by itself (every 10 minutes, on quit, after a rebirth).
-- Crypto: calmer moods. Coins swing less and drift down about half as fast; still fair (no free money). "About N% a day" and the risk words match the new moves.
 - PC: when an update goes to Downloads, Sol names the new file and says the old Sol.exe is out of date.
 
-## Sol 1.8: cheaper mining power and the Bot Trader
-
-- Mining power is cheap now: 5% of what you mine (was 20%), less with each power supply level. The power supply also lifts the mining cap 2 points a level, so it is still worth buying. The cap itself is 23% of company income (was 25%), so mining pays about what it did.
+Money on the PC:
 - Bot Trader in the Stocks app: put cash in and a bot trades shares for you with it, and take it out any time. It shows its balance, profit, today, a chart and its last trades. Results go up and down; a safety net sells and pauses it after a bad day. Buy better bots (Starter, Pro, Elite, Quant) and upgrades (Strategy, Safety net, Research, Size). A rebirth pays its balance back first.
+- Mining power is cheap now: 5% of what you mine (was 20%), less with each power supply level. The power supply also lifts the mining cap 2 points a level, so it is still worth buying. The cap itself is 23% of company income (was 25%), so mining pays about what it did.
+- Crypto: calmer moods. Coins swing less and drift down about half as fast; still fair (no free money). "About N% a day" and the risk words match the new moves.
+
+Fixes and problem reports:
+- Report a problem asks "What were you doing?" first, then copies a fuller report: the build, screen, frame rate (now and the worst), memory and node growth, the save and how it loaded, the PC and channel, engine errors grouped with the screen they came on, and the recent log with repeats folded. It stays under 20 KB and never holds names, emails, links, places or codes (map tile paths, searches and coordinates included).
+- Fixed: some company and property pictures logged an engine error every frame (a hair-thin piece at a rounded corner); the log no longer fills up on the Property pages.
+- Fixed: the PC's Goals section left a hidden item behind each time a goal finished or was claimed, so memory crept up over a session.
+- PC: tables no longer redraw every row on each refresh, and the small pictures in a grid (Property) move at 15 frames a second instead of every frame, so the frame rate holds with My PC and Property open. The PC's desktop and taskbar rest while hidden.
+- Net worth and rival medals pay at least 1% of the worth they ask for, so "Net worth £10B" never pays £500 after a lucky coin jump. Normal play is unchanged (the robot's milestones are the same to the day).
+- The log says what a season Rush or Frenzy gave instead of "£0.00", Claim all says "Claim all" when only boosts wait, and the free Mail app is logged as free, not bought.
+- Saves: on a narrow phone a game's cash, worth and time wrap instead of being cut off.
 
 ## Sol 1.7: your own PC
 
