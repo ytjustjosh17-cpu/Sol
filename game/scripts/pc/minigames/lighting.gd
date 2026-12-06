@@ -197,7 +197,7 @@ func _lit(cv: CanvasItem, p: Vector2, hr: float, vals: Array, glow: bool) -> voi
 		cv.draw_colored_polygon(half, Color(col, 0.9 * a))
 		var cut := Rect2(torso.position.x - 2.0 + (0.0 if side == 0 else torso.size.x * 0.5 + 2.0), torso.position.y - 2.0, torso.size.x * 0.5, torso.size.y + 4.0)
 		for piece in Geometry2D.intersect_polygons(body, UI.rect_poly(cut)):
-			cv.draw_colored_polygon(piece, Color(col, 0.6 * a))
+			Art.tri(cv, piece, Color(col, 0.6 * a))   # a clipped piece can be a sliver (1.8 report fix)
 	var rim := float(vals[2])
 	cv.draw_arc(p, hr + 1.5, PI * 0.95, PI * 2.05, 24, Color(cols[2], rim), maxf(2.0, hr * 0.12), true)
 	cv.draw_circle(p + Vector2(-hr * 0.36, hr * 0.05), hr * 0.11, UI.INK)
