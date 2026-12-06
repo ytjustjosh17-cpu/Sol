@@ -4680,12 +4680,16 @@ func _videos17(game) -> void:
 	# E3: a take under way when the game quits is kept on the next load.
 	var rn0: int = game.recordings.size()
 	game.set_pending_take("vlogs", 2, 41)
+	game.daily = {"day": game._today(), "tasks": [{"id": "record", "text": "Record a video", "goal": 1, "progress": 0, "done": false, "money": false}]}
 	var tk_save: Dictionary = JSON.parse_string(game.save_json())
 	_check((tk_save["channel"]["take"] as Dictionary).get("score", -1) == 41.0, "vid: a take under way is in the save")
 	game._write_save(game.save_json())
 	game.load_game()
 	_check(game.recordings.size() == rn0 + 1 and int(game.recordings[-1]["score"]) == 41 and int(game.recordings[-1]["len"]) == 2 and game.pending_take().is_empty() and int(game.channel["mg_n"]) == mgn0 + 2,
 		"vid: quitting mid-take keeps the take (score 41) on the next load, once")
+	_check(bool(game.daily["tasks"][0]["done"]) and absf(float(game.daily["tasks"][0]["amt"]) - game.daily_reward()) < 0.01,
+		"vid: a take kept on load finishes a Record goal at the reward of the loaded game (%s)" % game.money_short(float(game.daily["tasks"][0].get("amt", 0.0))))
+	game.daily = {}
 	game._write_save(game.save_json())
 	game.load_game()
 	_check(game.recordings.size() == rn0 + 1, "vid: a second load records it no more")

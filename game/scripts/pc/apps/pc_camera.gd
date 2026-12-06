@@ -397,6 +397,11 @@ func _take_now() -> Array:
 	return [begun, take_score(got, rounds)]
 
 
+func _enter_tree() -> void:
+	if not Game.leaving.is_connected(_keep_take):
+		Game.leaving.connect(_keep_take)   # a quit between two frames still keeps the take
+
+
 func _keep_take() -> void:
 	## E3: the take so far waits in Game (every save writes it), so quitting
 	## the game mid-take keeps it like leaving the window does.
@@ -416,10 +421,8 @@ func _exit_tree() -> void:
 		return
 	taking = false
 	Game.clear_pending_take()
-	var begun := not scores.is_empty() or (game != null and is_instance_valid(game) and game.state != MiniGame.COUNT and game.state != MiniGame.IDLE)
-	if is_instance_valid(game) and game.state >= MiniGame.RESULT:
-		scores.append(clampi(game.score, 0, 100))   # its card was showing: the round was played
-	if not begun and is_instance_valid(game):
+	var now: Array = _take_now()   # the same rule as the take kept for a quit
+	if not bool(now[0]) and is_instance_valid(game):
 		held_first = game.id
-	if begun and Game.record_block_reason() == "":
-		Game.record_video(topic, length, take_score(scores, rounds))
+	if bool(now[0]) and Game.record_block_reason() == "":
+		Game.record_video(topic, length, int(now[1]))

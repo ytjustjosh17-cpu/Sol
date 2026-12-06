@@ -3841,6 +3841,9 @@ func _add_recording(topic: String, length: int, score: int, quick: bool) -> void
 # load records it. The window clears it when the take ends or is left
 # (it records the take itself then), so a take is never recorded twice.
 
+signal leaving   # the app is pausing or closing: emitted just before that save
+
+
 func set_pending_take(topic: String, length: int, score: int) -> void:
 	if topic not in Data.VID_TOPICS or length < 1 or length > 3:
 		return
@@ -7576,6 +7579,7 @@ func _save_tick(delta: float) -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
+			leaving.emit()   # E3: a take under way puts itself in the save first (pending_take)
 			if desktop and desk_away():
 				save_game()   # saved_at stays the moment you left (see to_dict)
 				return
@@ -9702,7 +9706,6 @@ func load_game() -> void:
 	videos = _vids_clean(_field(d, "videos", []))
 	channel = _chan_clean(_field(d, "channel", {}))
 	_vid_fix_ids()
-	_keep_pending_take()
 	reduce_motion = bool(_field(d, "reduce_motion", false))
 	sci = bool(ui.get("sci", false))
 	started_at = float(_field(d, "started_at", now()))
@@ -9711,6 +9714,7 @@ func load_game() -> void:
 		house_seed = _house_seed_for(started_at)
 	_init_market()
 	recalc()
+	_keep_pending_take()   # E3: after the game's id and income are in (the backup guard, a goal's reward)
 	# Keep running when idle (PC): hours already paid live with nobody there
 	# use up the away cap, as when coming back (so closing Sol then can't
 	# start a fresh cap on top).
