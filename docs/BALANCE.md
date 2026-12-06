@@ -165,7 +165,9 @@ What changed in the market (`Data.MOODS`, `COIN_BETA`, `MEME_*`, `HALVING_*`, `A
 
 Other milestones, seeds 1 / 2 / 3, before then after: 25% 6.9 / 6.5 / 6.9 to 6.9 / 6.5 / 7.5; 50% 11.8 / 11.9 / 11.3, the same; 75% 16.9 / 17.8 / 17.3 to 17.5 / 18.5 / 17.5; all companies 18.5 / 18.8 / 18.8 to 19.3 / 19.9 / 19.3; £10B 12.94 / 12.94 / 12.52 to 13.34 / 12.94 / 12.94. Greedy miner (`SIM_GREEDY=1`), seeds 1 / 2: 20.9 / 21.9 before, 21.3 / 22.5 after.
 
-- A quarter of a day later on the mean, within seed noise (about half a day); never sooner on any milestone's mean. Nothing got easier. The later 75% and all-companies days come from the robot's coins (locks, mined coins kept for the Coin Exchange merger) riding moods: the same random luck, a little more swing at a time.
+- A quarter of a day later on the mean, within seed noise (about half a day) for 90%; never sooner on any milestone's mean. Nothing got easier. 75% and all companies come later on all three seeds (0.2 to 1.1 days): slower, cause not isolated (the robot's coins ride the moods), the owner's call.
+- **Video trends:** Crypto trends for videos when the old fear and greed number (`market_mood()`, the coins' average day move) is far from 50. Coins now move together, so the old line (20) was crossed 45% of the time instead of about 8%; `VID_TREND_MOOD` is now 40 (8% of the time, measured over 160 days on four seeds). Video robots after (seeds 1 / 2 / 3, 90% day): keen creator 20.3 / 20.5 / 20.5 (before 20.8 / 20.5 / 20.3), one video a visit 20.3 / 20.3 / 20.8 (before 20.3 / 20.3 / 19.9).
+- **Null check on the final tree** (after the trends came out and on top of the PC and video apps): `SIM_MKT_PLAIN=1` still plays seeds 1, 2 and 3 byte for byte as 1.7 step 2 (20.8 / 20.5 / 20.5).
 
 ## 1.5.x full review: economy fixes (robot before and after)
 

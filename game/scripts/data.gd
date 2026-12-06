@@ -383,7 +383,7 @@ const VID_TITLES := {
 # more on a trending day.
 const VID_TREND_X := 1.3
 const VID_TREND_TITLE := 1.1
-const VID_TREND_MOOD := 20.0   # |mood - 50| at least this: Crypto trends
+const VID_TREND_MOOD := 40.0   # |mood - 50| at least this: Crypto trends (1.7 step 3: 40, was 20; coins now move together, so the old 20 was reached 45% of the time, against about 8% before)
 # Views: a video's views are (base + subscribers x per-sub) x quality x
 # length x trend x title x thumbnail; they arrive over paid time as
 # 1 - e^(-age / VID_TAU) (most within three days) and stop at VID_DONE_TAU taus
