@@ -54,7 +54,7 @@ Fixes and problem reports:
 - Report a problem asks "What were you doing?" first, then copies a fuller report: the build, screen, frame rate (now and the worst), memory and node growth, the save and how it loaded, the PC and channel, engine errors grouped with the screen they came on, and the recent log with repeats folded. It stays under 20 KB and never holds names, emails, links, places or codes (map tile paths, searches and coordinates included).
 - Fixed: some company and property pictures logged an engine error every frame (a hair-thin piece at a rounded corner); the log no longer fills up on the Property pages.
 - Fixed: the PC's Goals section left a hidden item behind each time a goal finished or was claimed, so memory crept up over a session.
-- PC: tables no longer redraw every row on each refresh, and the small pictures in a grid (Property) move at 15 frames a second instead of every frame, so the frame rate holds with My PC and Property open. The PC's desktop and taskbar rest while hidden.
+- PC: tables no longer redraw every row on each refresh, and the small pictures in a grid (Property) move at 15 frames a second instead of every frame, so the frame rate holds with My PC and Property open. The PC's taskbar rests while hidden.
 - Net worth and rival medals pay at least 1% of the worth they ask for, so "Net worth £10B" never pays £500 after a lucky coin jump. Normal play is unchanged (the robot's milestones are the same to the day).
 - The log says what a season Rush or Frenzy gave instead of "£0.00", Claim all says "Claim all" when only boosts wait, and the free Mail app is logged as free, not bought.
 - Saves: on a narrow phone a game's cash, worth and time wrap instead of being cut off.
