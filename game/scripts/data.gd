@@ -508,7 +508,8 @@ const VID_START_BOOST := [3.0, 2.0, 1.5]
 # the price x luck (only once the channel is paid, and less while videos pay
 # a lot: video_rate_soft), so on average half comes back as pay and the rest
 # only slowly, through the subscribers it brings. One at a time a video, at
-# most VID_PROMO_DAY a day of paid time. Only videos still getting views.
+# most VID_PROMO_DAY a day of paid time. Only videos still getting views,
+# once each.
 const VID_PROMO := [
 	{"name": "Small", "h": 0.5, "views": 0.4},
 	{"name": "Medium", "h": 1.5, "views": 1.0},
@@ -520,20 +521,21 @@ const VID_PROMO_DAY := 3
 const VID_PROMO_LUCK := [0.3, 2.1]
 const VID_PROMO_PAY := 0.5
 const VID_PROMO_HIT := 1.5   # a luck this high counts as "a promoted hit" (channel goal)
-# Hire an editor (Studio, Team): they edit recordings waiting for an edit
-# while a slot is free, at their own skill level (never closer than
+# Hire an editor (Studio, Team): one at a time, they edit recordings that
+# have waited VID_ED_WAIT_S for an edit while a slot is free, at their own skill level (never closer than
 # VID_ED_GAP levels to yours) with effects up to VID_ED_FX_LV (Subtitles
 # only), always at least a point under what you would make of it, at speed x
 # the PC's. Wage: a share of reward income an hour, paid
 # from cash on paid time. They give you no skill. A rebirth lets them go.
 const VID_EDITORS := [
-	{"name": "Junior", "who": "Sam", "level": 8, "speed": 0.6, "wage": 0.01},
-	{"name": "Skilled", "who": "Alex", "level": 18, "speed": 0.85, "wage": 0.025},
-	{"name": "Pro", "who": "Robin", "level": 30, "speed": 1.0, "wage": 0.05},
+	{"name": "Junior", "who": "Sam", "level": 8, "speed": 0.6, "wage": 0.004},
+	{"name": "Skilled", "who": "Alex", "level": 18, "speed": 0.85, "wage": 0.01},
+	{"name": "Pro", "who": "Robin", "level": 30, "speed": 1.0, "wage": 0.02},
 ]
 const VID_ED_GAP := 3
 const VID_ED_FX_LV := 5
-# Channel goals (Studio): each pays one golden sun to catch, never a multiplier.
+const VID_ED_WAIT_S := 1800.0   # a recording waits this much paid time before the editor takes it (one at a time)
+# Channel goals (Studio): each pays one golden sun (caught for you), never a multiplier.
 const VID_GOALS := [
 	{"id": "views_day", "text": "10K views in one day", "goal": 10000.0},
 	{"id": "videos10", "text": "Upload 10 videos", "goal": 10.0},

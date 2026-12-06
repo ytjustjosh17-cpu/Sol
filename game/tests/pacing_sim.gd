@@ -1264,8 +1264,8 @@ func _vid_work() -> void:
 
 
 func _vid_studio() -> void:
-	## 1.8, Studio: claim each done channel goal (its golden sun caught, as
-	## the robot catches every sun); promote the newest video still getting
+	## 1.8, Studio: claim each done channel goal (its golden sun is caught
+	## for you); promote the newest video still getting
 	## views when a Medium costs at most 10% of cash (not with
 	## SIM_VID_PROMO=0); hire the best editor whose wage is at most 40% of
 	## what the videos pay an hour (not with SIM_VID_ED=0).
@@ -1273,8 +1273,13 @@ func _vid_studio() -> void:
 		return
 	for gl in g.channel_goals():
 		if bool(gl["done"]) and not bool(gl["claimed"]) and g.claim_channel_goal(String(gl["id"])):
-			vid_log["goals"] += 1
-			g.catch_sun()
+			vid_log["goals"] += 1   # (its golden sun is caught for you: a buff pays as the robot's caught suns do)
+			if g.last_sun == "frenzy":
+				g.frenzy_until = 0.0
+				g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * Data.FRENZY_S * 3.0)
+			elif g.last_sun == "rush":
+				g.rush_until = 0.0
+				g._earn((g.income_per_hour - float(g._income_parts.get("div", 0.0))) * Data.RUSH_S / 3600.0)
 	if OS.get_environment("SIM_VID_PROMO") != "0":
 		for i in range(g.videos.size() - 1, -1, -1):
 			var v: Dictionary = g.videos[i]

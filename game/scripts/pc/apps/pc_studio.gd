@@ -39,7 +39,9 @@ func _init() -> void:
 
 
 func build_app() -> void:
-	tabs = Segmented.new(TABS, "tabs")
+	# A narrow phone (a folded cover screen) gets the quieter, tighter row so
+	# all four fit; otherwise page tabs.
+	tabs = Segmented.new(TABS, "bare" if not Kit.desktop and Kit.page_width() < 380.0 else "tabs")
 	tabs.name = "Tabs"
 	tabs.changed.connect(func(i: int):
 		Kit.tick()
@@ -230,13 +232,23 @@ func _goal_row(g: Dictionary) -> Control:
 				return
 			if Game.claim_channel_goal(id):
 				Kit.haptic("success")
-				Kit.toast("Goal done: a golden sun is up")
+				Kit.toast(sun_text())
 				refresh_app()
 			else:
 				AppWindow.no(cb, "Already claimed"))
 		h.add_child(cb)
 		_goal_btns[id] = cb
 	return h
+
+
+static func sun_text() -> String:
+	## What the goal's golden sun gave (as Earn says for a caught sun).
+	match Game.last_sun:
+		"frenzy":
+			return "Golden sun: Frenzy, taps x%d for %d s" % [int(Data.FRENZY_MULT), int(Data.FRENZY_S)]
+		"rush":
+			return "Golden sun: Rush, more income for %d min" % int(Data.RUSH_S / 60.0)
+	return "Golden sun · +%s" % Game.money_short(Game.goal_sun_paid)
 
 
 static func goal_left_text(g: Dictionary) -> String:
@@ -495,7 +507,7 @@ func _promote() -> void:
 # ---- Team -------------------------------------------------------------------------
 
 func _build_team() -> void:
-	pane.add_child(AppWindow.line("An editor edits recordings waiting in Video Editor while an edit slot is free, even while you are away. They use their own skill, a little under yours at best, and only Subtitles as an effect. Your skill grows only from your own edits.", UI.sub(), Kit.fs_caption()))
+	pane.add_child(AppWindow.line("An editor edits a recording that has waited %d minutes in Video Editor, one at a time, even while you are away. They use their own skill, a little under yours at best, and only Subtitles as an effect. Your skill grows only from your own edits." % int(Data.VID_ED_WAIT_S / 60.0), UI.sub(), Kit.fs_caption()))
 	pane.add_child(_num("Warn", AppWindow.line("", UI.WARN, Kit.fs_caption())))
 	# A computer's wide window: the three side by side; a phone: one under another.
 	var row: BoxContainer = HBoxContainer.new() if Kit.desktop else VBoxContainer.new()

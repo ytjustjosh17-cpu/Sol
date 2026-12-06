@@ -209,7 +209,7 @@ func _videos_huge(g) -> void:
 	g.reset_game(true)
 	g.sim_time = 1.8e9
 	g.cash = 1.0e9
-	g._pc_grant(["camera", "editor", "tube", "mail"])
+	g._pc_grant(["camera", "editor", "tube", "studio", "mail"])
 	g.pc["net"] = Data.NET_LEVELS.size() - 1
 	g.pc["parts"]["ram"] = Data.PC_PARTS["ram"]["max"]
 	g.pc["parts"]["storage"] = Data.PC_PARTS["storage"]["max"]
@@ -282,9 +282,10 @@ func _videos_batch(g) -> void:
 		var topic: String = String(g.trending_topics()[0])
 		var topics: Array = []
 		for sp in g.sponsors():
-			if not bool(sp["accepted"]):
+			if String(sp["state"]) == "offer":
 				g.accept_sponsor(int(sp["id"]))
-			topics.append(String(sp["topic"]))
+			if String(sp["state"]) == "deal":
+				topics.append(String(sp["topic"]))
 		while topics.size() < 8:
 			topics.append(topic)
 		for k in 8:
@@ -301,14 +302,22 @@ func _videos_batch(g) -> void:
 				var id := int(v["id"])
 				var bp: Array = g.best_pick(id)   # 1.8: the best title and thumbnail pair
 				g.upload_video(id, int(bp[0]), int(bp[1]))
+		# 1.8: and three Big promotions a day (the most allowed) on videos still getting views.
+		g.advance(600.0)
+		for v in g.videos.duplicate():
+			if g.promo_block_reason(int(v["id"]), 2) == "":
+				g.cash = maxf(g.cash, g.promo_price(2))
+				g.promote(int(v["id"]), 2)
 		g.advance(maxf(1.0, 86400.0 - (float(g.channel["t"]) - t0)))   # 24 h of paid time a round
+		for sp in g.deals_ready():
+			g.claim_deal(int(sp["id"]))   # 1.8: deal money is claimed in Mail
 		g.channel["subs"] = 1.0e6   # flat, like the income
 		shares.append((g.video_earned() - p0) / (24.0 * ri))
 	var late := 0.0
 	for i in range(6, shares.size()):
 		late = maxf(late, float(shares[i]))
 	print("   video pay a day as a share of a day's reward income: ", shares.map(func(x): return snappedf(x, 0.01)))
-	_ok(absf(g.reward_income() - ri) < ri * 0.01 and late <= VID_BATCH_MAX, "1.7: eight perfect videos a day, every sponsor and merch settle at %d%% of a day's reward income (at most %d%%)" % [int(late * 100.0), int(VID_BATCH_MAX * 100.0)])
+	_ok(absf(g.reward_income() - ri) < ri * 0.01 and late <= VID_BATCH_MAX, "1.7: eight perfect videos a day, every sponsor, three Big promotions (1.8) and merch settle at %d%% of a day's reward income (at most %d%%)" % [int(late * 100.0), int(VID_BATCH_MAX * 100.0)])
 	g.reset_game(true)
 	g._pc_grant(["stocks", "wallet", "miner"])
 

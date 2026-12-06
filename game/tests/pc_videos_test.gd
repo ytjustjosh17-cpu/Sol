@@ -726,16 +726,13 @@ func _studio() -> void:
 	g.channel["uploaded"] = maxi(10, int(g.channel["uploaded"]))
 	su.refresh_app()
 	await _settle(0.1)
-	var suns := [0]
-	var count_sun := func(): suns[0] += 1
-	g.golden_sun.connect(count_sun)
+	var suns0: float = float(g.counters.get("suns", 0))
 	var gb: Button = su._goal_btns.get("videos10")
 	_ok(gb != null, "a done goal shows Claim")
 	await _settle(0.5)
 	if gb != null:
 		await _click(gb)
-	_ok(suns[0] == 1 and "videos10" in (g.channel["goals"] as Array) and not g.claim_channel_goal("videos10"), "Claim floats one golden sun, once")
-	g.golden_sun.disconnect(count_sun)
+	_ok(float(g.counters.get("suns", 0)) == suns0 + 1.0 and "videos10" in (g.channel["goals"] as Array) and not g.claim_channel_goal("videos10"), "Claim pays one golden sun, once (%s)" % g.last_sun)
 	await _close(su)
 
 

@@ -3682,7 +3682,8 @@ static func _recs_clean(v) -> Array:
 		if not (_num(r.get("id")) and _num(r.get("len")) and _num(r.get("score")) and _num(r.get("q"))):
 			continue
 		out.append({"id": int(r["id"]), "topic": String(r["topic"]), "len": clampi(int(r["len"]), 1, 3),
-			"score": clampi(int(r["score"]), 0, 100), "q": clampi(int(r["q"]), 0, 100), "quick": _flag(r.get("quick"))})
+			"score": clampi(int(r["score"]), 0, 100), "q": clampi(int(r["q"]), 0, 100), "quick": _flag(r.get("quick")),
+			"rt": _fnum(r, "rt")})   # 1.8: the channel clock when it was recorded (the editor waits for it)
 	return out
 
 
@@ -3888,7 +3889,7 @@ func _rec_ok(topic: String, length: int) -> bool:
 func _add_recording(topic: String, length: int, score: int, quick: bool) -> void:
 	var id := int(channel.get("next_id", 1))
 	channel["next_id"] = id + 1
-	recordings.append({"id": id, "topic": topic, "len": length, "score": score, "q": cam_quality(score), "quick": quick})
+	recordings.append({"id": id, "topic": topic, "len": length, "score": score, "q": cam_quality(score), "quick": quick, "rt": float(channel.get("t", 0.0))})
 	channel["recorded"] = int(channel.get("recorded", 0)) + 1
 	_task_progress("record", 1.0)
 	_guard_video()
@@ -4563,6 +4564,21 @@ static func view_share(age: float) -> float:
 	return Data.VID_FAST_SHARE * (1.0 - exp(-a / Data.VID_TAU_FAST)) + (1.0 - Data.VID_FAST_SHARE) * (1.0 - exp(-a / Data.VID_TAU))
 
 
+static func _age_for_share(share: float) -> float:
+	## The age at which view_share reaches share (bisection; 0..1).
+	var lo := 0.0
+	var hi := Data.VID_DONE_TAU * Data.VID_TAU
+	if share <= 0.0:
+		return 0.0
+	for i in 60:
+		var mid := (lo + hi) * 0.5
+		if view_share(mid) < share:
+			lo = mid
+		else:
+			hi = mid
+	return hi
+
+
 static func view_rate(age: float) -> float:
 	## The share of its views a video gets a second at this age (view_share's slope).
 	if age >= Data.VID_DONE_TAU * Data.VID_TAU:
@@ -4972,8 +4988,8 @@ func promo_block_reason(id: int, size := 0) -> String:
 		return "No such video"
 	if String(v["state"]) != "live":
 		return "Only videos still getting views"
-	if _promo_on(v):
-		return "Already promoted"
+	if int(v.get("pr_k", 0)) > 0:
+		return "Already promoted"   # one promotion a video
 	if promos_today() >= Data.VID_PROMO_DAY:
 		return "%d promotions today. More tomorrow" % Data.VID_PROMO_DAY
 	return ""
@@ -5265,16 +5281,25 @@ func editor_short() -> bool:
 	return editor_tier() >= 0 and video_pay_per_hour() < editor_wage_h()
 
 
+func _editor_busy() -> bool:
+	for v in videos:
+		if String(v["state"]) == "editing" and float(v.get("ed", 0.0)) > 0.0:
+			return true
+	return false
+
+
 func _editor_jobs() -> bool:
-	## The editor takes the oldest recordings waiting while an edit slot is free.
-	if editor_tier() < 0 or not app_installed("editor"):
+	## The editor edits one recording at a time: the oldest that has waited
+	## VID_ED_WAIT_S of paid time (so it works while you are away, and never
+	## takes a take you are about to edit yourself), when an edit slot is free.
+	if editor_tier() < 0 or not app_installed("editor") or _editor_busy() or editing_count() >= edit_slots():
 		return false
-	var any := false
-	while editing_count() < edit_slots() and not recordings.is_empty():
-		var r: Dictionary = recordings[0]
-		_start_edit(r, editor_quality(int(r["q"])), true)
-		any = true
-	return any
+	var t := float(channel.get("t", 0.0))
+	for r in recordings:
+		if t - float(r.get("rt", 0.0)) >= Data.VID_ED_WAIT_S:
+			_start_edit(r, editor_quality(int(r["q"])), true)
+			return true
+	return false
 
 
 func _editor_tick(dt: float) -> bool:
@@ -5315,15 +5340,20 @@ func channel_goals_ready() -> int:
 
 
 func claim_channel_goal(id: String) -> bool:
-	## A done goal's golden sun floats up to catch (once).
+	## A done goal's golden sun, caught for you (once): its prize is a golden
+	## sun's (catch_sun: cash or a short buff; last_sun says which). Never a
+	## multiplier that lasts.
 	for g in channel_goals():
 		if String(g["id"]) == id and bool(g["done"]) and not bool(g["claimed"]):
 			(channel["goals"] as Array).append(id)
 			_save_soon = true
+			goal_sun_paid = catch_sun()
 			_vid_done()
-			golden_sun.emit()
 			return true
 	return false
+
+
+var goal_sun_paid := 0.0   # the cash the last goal's sun paid (0 for a buff)
 
 
 func _videos_rebirth() -> void:
@@ -5334,8 +5364,8 @@ func _videos_rebirth() -> void:
 	channel["subs"] = floor(float(channel.get("subs", 0.0)) * Data.VID_REBIRTH_SUBS)
 	var keep_lv := maxi(1, int(floor(float(skill_level()) * Data.VID_REBIRTH_SKILL)))
 	channel["xp"] = minf(float(channel.get("xp", 0.0)), skill_xp_for(keep_lv))
-	# Brand deals go, money not yet claimed with them (it was the old run's;
-	# the rebirth screen says so). 1.8: the editor goes with the PC, and
+	# Brand deals go, money not yet claimed with them (it was the old run's
+	# cash, and cash resets). 1.8: the editor goes with the PC, and
 	# promotions stop with the views. The starter boost is never given again.
 	channel["sponsors"] = []
 	channel["sp_wait"] = Data.VID_SPONSOR_EVERY_S
@@ -5384,6 +5414,13 @@ static func _migrate_v33(d: Dictionary) -> void:
 			if typeof(v) == TYPE_DICTIONARY and String(v.get("state", "")) == "uploading":
 				n += 1
 	ch["boost_n"] = clampi(n, 0, Data.VID_START_BOOST.size())
+	# Live videos switch to the 1.8 curve where the old one left them: the
+	# age is moved so the new curve's share in equals the old one's (views
+	# in so far, and still to come, stay as they were).
+	if typeof(d.get("videos")) == TYPE_ARRAY:
+		for v in d["videos"]:
+			if typeof(v) == TYPE_DICTIONARY and String(v.get("state", "")) == "live" and _num(v.get("age")) and float(v["age"]) > 0.0:
+				v["age"] = _age_for_share(1.0 - exp(-float(v["age"]) / Data.VID_TAU))
 	if typeof(ch.get("sponsors")) == TYPE_ARRAY:
 		for sp in ch["sponsors"]:
 			if typeof(sp) == TYPE_DICTIONARY:

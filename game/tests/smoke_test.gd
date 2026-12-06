@@ -4795,9 +4795,12 @@ func _channel18(game) -> void:
 	_check(game.hire_editor(1) and game.editor_tier() == 1 and int(game.channel["hired"]) == 1, "ch: hire an editor")
 	game.record_video("cooking", 2, 70)
 	var eid: int = int(game.recordings[-1]["id"])
-	game.advance(1.0)
+	game.advance(60.0)
+	_check(game.video_by_id(eid).is_empty() and game.edit_block_reason(eid) == "", "ch: a fresh recording is still yours to edit")
+	game.record_video("tech", 2, 70)
+	game.advance(Data.VID_ED_WAIT_S)
 	var ev: Dictionary = game.video_by_id(eid)
-	_check(not ev.is_empty() and String(ev["state"]) == "editing" and int(ev["q"]) == game.editor_quality(70) and float(ev["ed"]) > 0.0, "ch: the editor takes a waiting recording (quality %d)" % int(ev.get("q", 0)))
+	_check(not ev.is_empty() and String(ev["state"]) == "editing" and int(ev["q"]) == game.editor_quality(70) and float(ev["ed"]) > 0.0 and game.recordings.size() == 1, "ch: after %d minutes the editor takes the oldest recording, one at a time (quality %d)" % [int(Data.VID_ED_WAIT_S / 60.0), int(ev.get("q", 0))])
 	var cash1: float = game.cash
 	var wage: float = game.editor_wage_h()
 	game.advance(3600.0)
@@ -4813,12 +4816,8 @@ func _channel18(game) -> void:
 	_check(game.fire_editor() and game.editor_tier() == -1, "ch: you can let them go")
 	# ---- channel goals ----
 	game.channel["uploaded"] = 10
-	var suns := [0]
-	var cs := func(): suns[0] += 1
-	game.golden_sun.connect(cs)
-	var c_goal: float = game.cash
-	_check(game.claim_channel_goal("videos10") and not game.claim_channel_goal("videos10") and not game.claim_channel_goal("views1m") and suns[0] == 1 and game.cash == c_goal, "ch: a done goal floats one golden sun, once; nothing else")
-	game.golden_sun.disconnect(cs)
+	var suns0: float = float(game.counters.get("suns", 0))
+	_check(game.claim_channel_goal("videos10") and not game.claim_channel_goal("videos10") and not game.claim_channel_goal("views1m") and float(game.counters.get("suns", 0)) == suns0 + 1.0, "ch: a done goal pays one golden sun (%s), once" % game.last_sun)
 	# ---- brand deals ----
 	_ch18_game(game)
 	game.channel["subs"] = 5000.0
@@ -4886,6 +4885,10 @@ func _channel18(game) -> void:
 	var o32 := {"version": 32, "channel": {"uploaded": 4, "t": 10.0, "sponsors": [{"id": 3, "topic": "cars", "from": "A bike shop", "pay": 900.0, "ends": 999.0, "accepted": true}]}, "videos": []}
 	game._migrate(o32)
 	var oc: Dictionary = game._chan_clean(o32["channel"])
+	var o32c := {"version": 32, "channel": {"uploaded": 1}, "videos": [{"state": "live", "age": 3.0 * 3600.0}]}
+	game._migrate(o32c)
+	var old_share := 1.0 - exp(-3.0 * 3600.0 / Data.VID_TAU)
+	_check(absf(game.view_share(float(o32c["videos"][0]["age"])) - old_share) < 1e-6, "ch: a video live at the update keeps the share of its views it had (%.1f%%), so it still reaches its total" % (old_share * 100.0))
 	var o32b := {"version": 32, "channel": {"uploaded": 1}, "videos": [{"state": "uploading"}]}
 	game._migrate(o32b)
 	_check(int(o32["version"]) == game.SAVE_VERSION and int(oc["boost_n"]) == 3 and int(o32b["channel"]["boost_n"]) == 2 and String(oc["sponsors"][0]["state"]) == "deal" and int(oc["sponsors"][0]["len"]) == 1,

@@ -347,10 +347,15 @@ class Chart:
 			for p in pays:
 				ph = maxf(ph, float(p))
 			if ph > 0.0:
+				# From the first day with views or pay (no flat line along the axis before the channel began).
+				var from := 0
+				while from < pays.size() - 1 and float(pays[from]) <= 0.0 and float(bars[from]) <= 0.0:
+					from += 1
 				var pl := PackedVector2Array()
-				for i in pays.size():
+				for i in range(from, pays.size()):
 					pl.append(Vector2(r.position.x + w * (float(i) + 0.5), ChartKit.y_of(float(pays[i]), 0.0, ph * 1.1, r)))
-				ChartKit.line(self, pl, UI.WARN)
+				if pl.size() >= 2:
+					ChartKit.line(self, pl, UI.WARN)
 		# The time axis: first and last.
 		var fs := _fs()
 		var col2: Color = Plain.sub_col() if Kit.desktop else UI.SUB
