@@ -54,6 +54,14 @@ static func make(id: String) -> AppWindow:
 			a = PcBin.new()
 		"notes":
 			a = PcNotes.new()
+		"camera":
+			a = PcCamera.new()
+		"editor":
+			a = PcEditor.new()
+		"tube":
+			a = PcTube.new()
+		"mail":
+			a = PcMail.new()
 		_:
 			a = Soon.new()
 	a.app_id = id

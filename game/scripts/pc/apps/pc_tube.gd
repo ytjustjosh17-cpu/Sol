@@ -1,0 +1,421 @@
+class_name PcTube
+extends AppWindow
+## VidTube (1.7, PLAN_1.7.md section 10; the name is Data.TUBE_NAME): the
+## channel (its name, which you can change, subscribers, total views, awards,
+## video pay or when it starts, merch once open, the best video), the upload
+## flow for an edited video (one of three titles, one of three thumbnail
+## styles, the numbers Game.upload_preview fixes, then Upload with the
+## PcTransfer animation and Game.upload_progress), and the videos with their
+## views, money and a small views curve (Game.video_curve).
+##
+## Lists are rebuilt only when what is in them changes; a poll moves the
+## numbers, the curves and the upload bars in place.
+
+const SHOW_MAX := 20   # videos listed (newest first); the rest are counted
+
+var name_f: LineEdit
+var subs_l: Label
+var views_p: HBoxContainer
+var earned_p: HBoxContainer
+var awards_p: HBoxContainer
+var pay_l: Label
+var merch_l: Label
+var best_l: Label
+var up_box: VBoxContainer
+var vids_cap: Label
+var vids_box: VBoxContainer
+var more_l: Label
+
+var sel := -1          # the edited video chosen to upload
+var title_i := 0
+var thumb_i := 0
+var _up_sig := ""
+var _vid_sig := ""
+var _transfers := {}   # video id -> PcTransfer
+var _vid_rows := {}    # video id -> {views, money, extra, spark}
+var _pre := {}         # the preview's labels: views, rpm, pay, notes
+var thumbs: Array = []
+var upload_b: Button
+
+
+func _init() -> void:
+	super()
+	pref_size = Vector2(520, 660)
+
+
+func build_app() -> void:
+	# The channel.
+	var cc := VidKit.card()
+	cc.name = "Channel"
+	content.add_child(VidKit.wrap(cc))
+	name_f = LineEdit.new()
+	name_f.name = "ChannelName"
+	name_f.placeholder_text = "Name your channel"
+	name_f.max_length = 24
+	name_f.custom_minimum_size = Vector2(0, 40 if Kit.desktop else 48)
+	name_f.add_theme_font_override("font", UI.SEMI)
+	name_f.add_theme_font_size_override("font_size", Kit.fs_body())
+	name_f.add_theme_color_override("font_color", UI.TEXT)
+	name_f.add_theme_color_override("font_placeholder_color", UI.sub())
+	var edge := UI.box(Color(0, 0, 0, 0), 0, 4, 0)
+	edge.border_color = UI.DIM
+	edge.border_width_bottom = 1
+	for st in ["normal", "focus", "read_only"]:
+		name_f.add_theme_stylebox_override(st, edge)
+	name_f.tooltip_text = "Your channel's name. Enter to keep it."
+	name_f.text_submitted.connect(func(_t: String):
+		_save_name()
+		name_f.release_focus())
+	name_f.focus_exited.connect(_save_name)
+	cc.add_child(name_f)
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 10)
+	cc.add_child(sh)
+	subs_l = UI.display("0", UI.FS_FIGURE if not Kit.desktop else Kit.fs_figure())
+	subs_l.name = "Subs"
+	sh.add_child(subs_l)
+	var sw := UI.label("subscribers", Kit.fs_secondary(), UI.sub())
+	sw.size_flags_vertical = Control.SIZE_SHRINK_END
+	sh.add_child(sw)
+	views_p = VidKit.pair("Total views", "")
+	cc.add_child(views_p)
+	earned_p = VidKit.pair("Earned from videos", "")
+	cc.add_child(earned_p)
+	awards_p = VidKit.pair("Creator awards", "")
+	cc.add_child(awards_p)
+	pay_l = AppWindow.line("", UI.TEXT)
+	pay_l.name = "Pay"
+	cc.add_child(pay_l)
+	merch_l = AppWindow.line("", UI.TEXT)
+	merch_l.name = "Merch"
+	cc.add_child(merch_l)
+	best_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	cc.add_child(best_l)
+	# Upload.
+	content.add_child(VidKit.caption("Upload"))
+	up_box = VBoxContainer.new()
+	up_box.add_theme_constant_override("separation", 8)
+	content.add_child(up_box)
+	# The videos.
+	vids_cap = VidKit.caption("Your videos")
+	content.add_child(vids_cap)
+	vids_box = VBoxContainer.new()
+	vids_box.add_theme_constant_override("separation", 10)
+	content.add_child(vids_box)
+	more_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	content.add_child(more_l)
+
+
+func _save_name() -> void:
+	var t := Game.clean_channel_name(name_f.text)
+	if t != String(Game.channel.get("name", "")):
+		Game.set_channel_name(t)
+	name_f.text = String(Game.channel.get("name", ""))
+
+
+static func awards_text() -> String:
+	## "Silver", "Silver and Gold", or when the first one comes.
+	var n := Game.award_level()
+	if n <= 0:
+		var a: Array = Data.VID_AWARDS[0]
+		return "%s at %s" % [String(a[1]), VidKit.count(float(a[0]))]
+	var got: Array = []
+	for i in n:
+		got.append(String(Data.VID_AWARDS[i][1]))
+	return " and ".join(got) if got.size() <= 2 else ", ".join(got.slice(0, got.size() - 1)) + " and " + String(got[-1])
+
+
+static func pay_text() -> String:
+	if Game.monetised():
+		return "Video pay is on: %s now." % UI.per_h(Game.video_pay_per_hour())
+	return "Pay starts at %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN))
+
+
+func refresh_app() -> void:
+	if subs_l == null:
+		return
+	if not name_f.has_focus():
+		name_f.text = String(Game.channel.get("name", ""))
+	subs_l.text = VidKit.count(float(Game.channel.get("subs", 0.0)))
+	VidKit.set_pair(views_p, VidKit.count(float(Game.channel.get("views", 0.0))))
+	VidKit.set_pair(earned_p, Game.money_short(Game.video_earned()))
+	VidKit.set_pair(awards_p, awards_text())
+	pay_l.text = pay_text()
+	merch_l.visible = Game.merch_open()
+	if Game.merch_open():
+		merch_l.text = "Merch shop: %s." % UI.per_h(Game.merch_per_hour())
+	var best: Dictionary = Game.channel.get("best", {})
+	best_l.visible = not best.is_empty()
+	if not best.is_empty():
+		best_l.text = "Best video: %s, %s views" % [String(best.get("title", "")), VidKit.count(float(best.get("views", 0.0)))]
+	_refresh_upload()
+	_refresh_videos()
+
+
+# ---- upload -------------------------------------------------------------------
+
+func _edited() -> Array:
+	var out: Array = []
+	for v in Game.videos:
+		if String(v["state"]) == "edited":
+			out.append(v)
+	return out
+
+
+func _uploading() -> Array:
+	var out: Array = []
+	for v in Game.videos:
+		if String(v["state"]) == "uploading":
+			out.append(v)
+	return out
+
+
+func _refresh_upload() -> void:
+	var ed := _edited()
+	var ids: Array = ed.map(func(v): return int(v["id"]))
+	if sel not in ids:
+		sel = int(ids[0]) if not ids.is_empty() else -1
+		title_i = 0
+		thumb_i = 0
+	var sig := "%s|%s|%d|%d|%d" % [str(ids), str(_uploading().map(func(v): return int(v["id"]))), sel, title_i, thumb_i]
+	if sig != _up_sig:
+		_up_sig = sig
+		_build_upload(ed)
+	_tick_upload()
+
+
+func _build_upload(ed: Array) -> void:
+	for c in up_box.get_children():
+		c.queue_free()
+	_transfers.clear()
+	_pre.clear()
+	thumbs.clear()
+	upload_b = null
+	for v in _uploading():
+		var col := VBoxContainer.new()
+		col.name = "Uploading_%d" % int(v["id"])
+		col.add_theme_constant_override("separation", 4)
+		var t := AppWindow.line(String(v["title"]), UI.TEXT, Kit.fs_body())
+		col.add_child(t)
+		var tr := PcTransfer.new("up")
+		col.add_child(tr)
+		up_box.add_child(col)
+		_transfers[int(v["id"])] = tr
+	if ed.is_empty():
+		if _transfers.is_empty():
+			up_box.add_child(AppWindow.line("Edit a video in Video Editor to upload it here.", UI.sub()))
+		return
+	var v := Game.video_by_id(sel)
+	# Which video (when there is more than one).
+	if ed.size() > 1:
+		up_box.add_child(VidKit.caption("Video"))
+		var rows: Array = []
+		for e in ed:
+			var eid := int(e["id"])
+			var b := Kit.list_row(PcEditor.what(String(e["topic"]), int(e["len"])), "Quality %d" % int(e["q"]), null, eid == sel)
+			b.name = "Pick_%d" % eid
+			b.pressed.connect(func():
+				Kit.tick()
+				sel = eid
+				title_i = 0
+				thumb_i = 0
+				refresh_app())
+			rows.append(b)
+		up_box.add_child(Kit.list_block(rows))
+	else:
+		up_box.add_child(AppWindow.line("%s, quality %d" % [PcEditor.what(String(v["topic"]), int(v["len"])), int(v["q"])], UI.TEXT, Kit.fs_body()))
+	# Title.
+	up_box.add_child(VidKit.caption("Title"))
+	var trows: Array = []
+	var opts: Array = Game.title_options(sel)
+	for i in opts.size():
+		var ii := i
+		var b := Kit.list_row(String(opts[i]), "", null, i == title_i)
+		b.name = "Title%d" % i
+		b.pressed.connect(func():
+			Kit.tick()
+			title_i = ii
+			refresh_app())
+		trows.append(b)
+	up_box.add_child(Kit.list_block(trows))
+	# Thumbnail.
+	up_box.add_child(VidKit.caption("Thumbnail"))
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 8)
+	up_box.add_child(th)
+	for i in Data.VID_THUMBS.size():
+		var ii := i
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 2)
+		th.add_child(col)
+		var tb := VidKit.Thumb.new(i)
+		tb.set_chosen(i == thumb_i)
+		tb.pressed.connect(func():
+			Kit.tick()
+			thumb_i = ii
+			refresh_app())
+		col.add_child(tb)
+		thumbs.append(tb)
+		var tl := UI.label(String(Data.VID_THUMBS[i]), Kit.fs_caption(), UI.TEXT if i == thumb_i else UI.sub(), i == thumb_i)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(tl)
+	# What it gets.
+	var pc := VidKit.card()
+	pc.name = "Preview"
+	up_box.add_child(VidKit.wrap(pc))
+	_pre["views"] = VidKit.pair("Views, about", "")
+	pc.add_child(_pre["views"])
+	_pre["rpm"] = VidKit.pair("Pay per 1,000 views", "")
+	pc.add_child(_pre["rpm"])
+	_pre["pay"] = VidKit.pair("Pay in all, about", "")
+	pc.add_child(_pre["pay"])
+	_pre["notes"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	pc.add_child(_pre["notes"])
+	upload_b = VidKit.act_btn("Upload", true)
+	upload_b.name = "Upload"
+	upload_b.pressed.connect(_upload)
+	up_box.add_child(upload_b)
+	_pre["time"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	(_pre["time"] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	up_box.add_child(_pre["time"])
+
+
+static func preview_texts(pre: Dictionary) -> Dictionary:
+	## The words shown for Game.upload_preview (a test compares them with
+	## what the upload fixes).
+	return {
+		"views": VidKit.count(float(pre.get("views", 0.0))),
+		"rpm": Game.money_short(float(pre.get("rpm", 0.0))),
+		"pay": Game.money_short(float(pre.get("pay", 0.0))),
+	}
+
+
+func _tick_upload() -> void:
+	for id in _transfers:
+		(_transfers[id] as PcTransfer).set_progress(Game.upload_progress(int(id)), Game.upload_left_s(int(id)))
+	if _pre.is_empty() or sel < 0:
+		return
+	var pre: Dictionary = Game.upload_preview(sel, title_i, thumb_i)
+	if pre.is_empty():
+		return
+	var tx := preview_texts(pre)
+	VidKit.set_pair(_pre["views"], tx["views"])
+	var paid := bool(pre["paid"])
+	(_pre["rpm"] as Control).visible = paid
+	(_pre["pay"] as Control).visible = paid
+	if paid:
+		VidKit.set_pair(_pre["rpm"], tx["rpm"])
+		VidKit.set_pair(_pre["pay"], tx["pay"])
+	var notes: Array = []
+	if not paid:
+		notes.append("Pay starts at %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)))
+	if bool(pre["trend"]):
+		notes.append("Trending topic: more views.")
+	if Game.uploads_today() >= Data.VID_FULL_DAY:
+		notes.append("%d uploads today: each one more gets fewer views." % Game.uploads_today())
+	elif float(pre["soft"]) < 0.999:
+		notes.append("Your videos already pay a lot: a new one pays less.")
+	(_pre["notes"] as Label).text = " ".join(notes)
+	(_pre["notes"] as Label).visible = not notes.is_empty()
+	var ahead := not _uploading().is_empty()
+	(_pre["time"] as Label).text = "Upload takes %s%s" % [Plain.dur(Game.upload_secs(sel)), ", after the one going up" if ahead else ""]
+
+
+func _process(_d: float) -> void:
+	if not _transfers.is_empty() and is_visible_in_tree():
+		_tick_upload()
+
+
+func _upload() -> void:
+	var why := Game.upload_block_reason(sel) if sel >= 0 else "Nothing to upload"
+	if why != "":
+		AppWindow.no(upload_b, why)
+		return
+	if Game.upload_video(sel, title_i, thumb_i):
+		Kit.haptic("success")
+		refresh_app()
+	else:
+		AppWindow.no(upload_b, "Can't upload that now")
+
+
+# ---- the videos -----------------------------------------------------------------
+
+func _listed() -> Array:
+	var out: Array = []
+	for i in range(Game.videos.size() - 1, -1, -1):
+		var v: Dictionary = Game.videos[i]
+		if String(v["state"]) in ["live", "done"]:
+			out.append(v)
+	return out
+
+
+func _refresh_videos() -> void:
+	var all := _listed()
+	var shown := all.slice(0, SHOW_MAX)
+	var sig := str(shown.map(func(v): return "%d%s" % [int(v["id"]), String(v["state"])]))
+	if sig != _vid_sig:
+		_vid_sig = sig
+		for c in vids_box.get_children():
+			c.queue_free()
+		_vid_rows.clear()
+		for v in shown:
+			vids_box.add_child(_vid_row(v))
+	vids_cap.visible = not all.is_empty()
+	more_l.visible = all.size() > SHOW_MAX
+	more_l.text = "And %d older." % (all.size() - SHOW_MAX)
+	for id in _vid_rows:
+		var v := Game.video_by_id(int(id))
+		if v.is_empty():
+			continue
+		var r: Dictionary = _vid_rows[id]
+		(r["views"] as Label).text = "%s views" % VidKit.count(float(v["views"]))
+		(r["money"] as Label).text = "%s earned" % Game.money_short(float(v["earned"])) if float(v["earned"]) > 0.0 else ("No pay yet" if not Game.monetised() else "")
+		var extra := "%s likes, %s new subscribers" % [VidKit.count(float(v["likes"])), VidKit.count(float(v["subs"]))]
+		if String(v["state"]) == "done":
+			extra += ". All views in"
+		(r["extra"] as Label).text = extra
+		(r["spark"] as VidKit.Spark).set_points(Game.video_curve(int(id)))
+
+
+func _vid_row(v: Dictionary) -> Control:
+	var id := int(v["id"])
+	var h := HBoxContainer.new()
+	h.name = "Video_%d" % id
+	h.add_theme_constant_override("separation", 10)
+	var pic := Control.new()
+	pic.custom_minimum_size = Vector2(56, 36) if Kit.desktop else Vector2(60, 40)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ti := int(v["thumb_i"])
+	pic.draw.connect(func():
+		var r := Rect2(Vector2.ZERO, pic.size)
+		pic.draw_rect(r, UI.HAZE, true)
+		VidKit.paint_thumb(pic, r, ti))
+	h.add_child(pic)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 0)
+	h.add_child(col)
+	var t := UI.label(String(v["title"]), Kit.fs_secondary(), UI.TEXT, true)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(t)
+	var nums := HBoxContainer.new()
+	nums.add_theme_constant_override("separation", 10)
+	col.add_child(nums)
+	var views := UI.label("", Kit.fs_caption(), UI.TEXT)
+	views.name = "Views"
+	nums.add_child(views)
+	var money := UI.label("", Kit.fs_caption(), UI.TEXT)
+	money.name = "Earned"
+	nums.add_child(money)
+	if bool(v["viral"]):
+		nums.add_child(UI.label("Viral", Kit.fs_caption(), UI.TEXT, true))
+	var extra := AppWindow.line("", UI.sub(), Kit.fs_caption())
+	col.add_child(extra)
+	var sp := VidKit.Spark.new()
+	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(sp)
+	_vid_rows[id] = {"views": views, "money": money, "extra": extra, "spark": sp}
+	return h

@@ -1,0 +1,311 @@
+class_name PcCamera
+extends AppWindow
+## Camera (1.7, PLAN_1.7.md section 7): pick a topic (today's trending ones
+## named), a length (Short, Normal, Long: 1, 2 or 3 rounds of mini-games, a
+## different game each round, never the one just played) and Calm, then
+## Record. The rounds' scores are averaged (a whole number) and handed to
+## Game.record_video, which applies the webcam (Game.cam_quality), so the
+## mini-games get no bonus of their own. After Data.VID_QUICK_AFTER
+## recordings, Quick record skips the game (Game.quick_record_score).
+##
+## Leaving a take part-way (close, Back, Esc): once a round has begun, the
+## take is kept with the rounds not played scored 0 ("a missed round still
+## makes a video, just a weaker one"), so a bad round can't be thrown away
+## and played again. Leaving during the first 3-2-1 records nothing. A
+## minimised window pauses the game.
+
+static var last_game := ""            # never the same game twice in a row, across takes
+static var _rng := RandomNumberGenerator.new()
+static var _rng_ready := false
+
+var topic := ""
+var length := 1
+var calm := false
+
+var storage_l: Label
+var block_l: Label
+var topic_btns := {}                  # topic id -> BevelButton
+var trend_l: Label
+var len_seg: Segmented
+var len_l: Label
+var calm_sw: Switch
+var cam_l: Label
+var rec_b: Button
+var quick_b: Button
+var quick_l: Label
+var result_box: Control
+var result_l: Label
+
+# A take in progress.
+var taking := false
+var rounds := 0
+var scores: Array = []
+var game: MiniGame = null
+var stage: VBoxContainer = null
+var round_l: Label = null
+
+
+func _init() -> void:
+	super()
+	pref_size = Vector2(480, 640)
+	if not _rng_ready:
+		_rng.randomize()
+		_rng_ready = true
+
+
+func build_app() -> void:
+	topic = String(Game.ui.get("cam_topic", ""))
+	if topic not in Data.VID_TOPICS:
+		var tr: Array = Game.trending_topics()
+		topic = String(tr[0]) if not tr.is_empty() else String(Data.VID_TOPICS[0])
+	length = clampi(int(Game.ui.get("cam_len", 1)), 1, 3)
+	calm = bool(Game.ui.get("cam_calm", false))
+	storage_l = AppWindow.line("", UI.sub())
+	content.add_child(storage_l)
+	block_l = AppWindow.line("", UI.TEXT)
+	block_l.visible = false
+	content.add_child(block_l)
+	# Topic.
+	content.add_child(VidKit.caption("Topic"))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	content.add_child(grid)
+	for t in Data.VID_TOPICS:
+		var id := String(t)
+		var b := PcLook.BevelButton.new(Game.topic_name(id))
+		b.name = "Topic_" + id
+		b.custom_minimum_size = Vector2(0, 40 if Kit.desktop else 48)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			Kit.tick()
+			pick_topic(id))
+		grid.add_child(b)
+		topic_btns[id] = b
+	trend_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	content.add_child(trend_l)
+	# Length.
+	content.add_child(VidKit.caption("Length"))
+	var names: Array = []
+	for lv in Data.VID_LENGTHS:
+		names.append(String(lv["name"]))
+	len_seg = Segmented.new(names)
+	len_seg.name = "Length"
+	len_seg.select(length - 1)
+	len_seg.changed.connect(func(i: int):
+		Kit.tick()
+		length = i + 1
+		Game.ui["cam_len"] = length
+		refresh_app())
+	content.add_child(len_seg)
+	len_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	content.add_child(len_l)
+	# Calm.
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override("separation", 10)
+	content.add_child(crow)
+	var cw := VBoxContainer.new()
+	cw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cw.add_theme_constant_override("separation", 0)
+	cw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crow.add_child(cw)
+	cw.add_child(UI.label("Calm", Kit.fs_body(), UI.TEXT, true))
+	cw.add_child(AppWindow.line("Slower games, wider windows", UI.sub(), Kit.fs_caption()))
+	calm_sw = Switch.new(calm)
+	calm_sw.name = "Calm"
+	calm_sw.toggled_on.connect(func(on: bool):
+		calm = on
+		Game.ui["cam_calm"] = on)
+	crow.add_child(calm_sw)
+	# Record, and Quick record once it opens.
+	rec_b = VidKit.act_btn("Record", true)
+	rec_b.name = "Record"
+	rec_b.pressed.connect(_record)
+	content.add_child(rec_b)
+	quick_b = VidKit.act_btn("Quick record")
+	quick_b.name = "QuickRecord"
+	quick_b.pressed.connect(_quick)
+	content.add_child(quick_b)
+	quick_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	quick_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(quick_l)
+	cam_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	content.add_child(cam_l)
+	# The last take.
+	var rc := VidKit.card()
+	result_box = VidKit.wrap(rc)
+	result_box.visible = false
+	content.add_child(result_box)
+	result_l = AppWindow.line("", UI.TEXT)
+	rc.add_child(result_l)
+	rc.add_child(AppWindow.line("Edit it in Video Editor.", UI.sub(), Kit.fs_caption()))
+
+
+func pick_topic(id: String) -> void:
+	topic = id
+	Game.ui["cam_topic"] = id
+	refresh_app()
+
+
+func rounds_for(len_i: int) -> int:
+	return int(Data.VID_LENGTHS[clampi(len_i, 1, 3) - 1]["rounds"])
+
+
+func refresh_app() -> void:
+	if storage_l == null:
+		return
+	storage_l.text = "Storage: %d of %d used" % [Game.rec_used(), Game.rec_slots()]
+	var why := Game.record_block_reason()
+	block_l.text = why + "." if why != "" and not why.ends_with(".") else why
+	block_l.visible = why != ""
+	for id in topic_btns:
+		(topic_btns[id] as PcLook.BevelButton).set_down(id == topic)
+	var tr: Array = Game.trending_topics()
+	var tn: Array = tr.map(func(t): return Game.topic_name(String(t)))
+	trend_l.text = "Trending today: %s. A trending topic gets more views." % " and ".join(tn) if not tn.is_empty() else ""
+	var n := rounds_for(length)
+	len_l.text = "%d round%s of mini-games%s" % [n, "" if n == 1 else "s", ". Long videos pay more a view." if length == 3 else ""]
+	var ready := Game.quick_record_ready()
+	quick_b.visible = ready
+	if ready:
+		quick_b.text = "Quick record · score %d" % Game.quick_record_score()
+		quick_l.text = "Your average less a tenth, no mini-game"
+	else:
+		var left := Game.quick_record_left()
+		quick_l.text = "%d more recording%s to unlock Quick record" % [left, "" if left == 1 else "s"]
+	var cl := Game.part_level("cam")
+	if cl > 0:
+		cam_l.text = "Webcam and mic, level %d: a score of %d records at %d." % [cl, Game.VID_CAM_SHOW, Game.cam_quality(Game.VID_CAM_SHOW)]
+	else:
+		cam_l.text = "A better webcam and mic (My Computer) raise every score."
+
+
+# ---- a take -----------------------------------------------------------------
+
+func _record() -> void:
+	var why := Game.record_block_reason()
+	if why != "":
+		AppWindow.no(rec_b, why)
+		return
+	if taking:
+		return
+	Kit.tick()
+	taking = true
+	rounds = rounds_for(length)
+	scores = []
+	_stage_open()
+	_next_round()
+
+
+func _quick() -> void:
+	var why := Game.record_block_reason()
+	if why != "":
+		AppWindow.no(quick_b, why)
+		return
+	var s := Game.quick_record_score()
+	if Game.quick_record(topic, length):
+		Kit.haptic("success")
+		_show_result("Quick record: score %d, recorded at %d." % [s, Game.cam_quality(s)])
+	else:
+		AppWindow.no(quick_b, "Can't record now")
+	refresh_app()
+
+
+func _stage_open() -> void:
+	## The game takes the whole window while it plays (not inside the scroll,
+	## so a drag never scrolls the page).
+	if scroll != null:
+		scroll.visible = false
+	stage = VBoxContainer.new()
+	stage.name = "Take"
+	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.add_theme_constant_override("separation", 0)
+	add_child(stage)
+	var top := MarginContainer.new()
+	for k in ["margin_left", "margin_right"]:
+		top.add_theme_constant_override(k, AppWindow.pad())
+	top.add_theme_constant_override("margin_top", 6)
+	top.add_theme_constant_override("margin_bottom", 6)
+	stage.add_child(top)
+	round_l = UI.label("", Kit.fs_secondary(), UI.sub(), true)
+	round_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	top.add_child(round_l)
+
+
+func _next_round() -> void:
+	var id := MiniGames.pick(_rng, last_game)
+	last_game = id
+	game = MiniGames.make(id)
+	game.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	game.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	game.input_hook = Game.note_input
+	game.setup(calm, 0.0)   # the webcam's bonus is Game.cam_quality's, not the game's
+	game.finished.connect(_on_round)
+	# Its own size before it lays out (a game laid out at nothing draws
+	# negative rects for a frame); the stage's box then fits it exactly.
+	game.size = Vector2(maxf(size.x, 320.0), maxf(size.y - 40.0, 300.0))
+	stage.add_child(game)
+	round_l.text = "Round %d of %d: %s" % [scores.size() + 1, rounds, String(MiniGames.NAMES.get(id, id))]
+	game.start()
+
+
+func _on_round(score: int) -> void:
+	scores.append(clampi(score, 0, 100))
+	if is_instance_valid(game):
+		game.queue_free()
+	game = null
+	if scores.size() < rounds:
+		_next_round()
+		return
+	_end_take()
+
+
+static func take_score(got: Array, of: int) -> int:
+	## The take's score: the rounds' average, a whole number (rounds not
+	## played count as 0).
+	var sum := 0
+	for s in got:
+		sum += int(s)
+	return clampi(roundi(float(sum) / float(maxi(1, of))), 0, 100)
+
+
+func _end_take() -> void:
+	var s := take_score(scores, rounds)
+	taking = false
+	if is_instance_valid(stage):
+		stage.queue_free()
+	stage = null
+	if scroll != null:
+		scroll.visible = true
+	if Game.record_video(topic, length, s):
+		Kit.haptic("success")
+		_show_result("Score %d, recorded at %d." % [s, Game.cam_quality(s)])
+	else:
+		var why := Game.record_block_reason()
+		Kit.toast(why if why != "" else "Can't record now")
+	refresh_app()
+
+
+func _show_result(text: String) -> void:
+	result_l.text = text
+	result_box.visible = true
+	Motion.pop(result_box, 1.02)
+
+
+func _process(_d: float) -> void:
+	# A minimised window pauses the round (its own clock stops).
+	if game != null and is_instance_valid(game):
+		game.manual = not is_visible_in_tree()
+
+
+func _exit_tree() -> void:
+	## Left part-way: keep what was played (see the header).
+	if not taking:
+		return
+	taking = false
+	var begun := not scores.is_empty() or (game != null and is_instance_valid(game) and game.state != MiniGame.COUNT and game.state != MiniGame.IDLE)
+	if is_instance_valid(game) and game.state >= MiniGame.RESULT:
+		scores.append(clampi(game.score, 0, 100))   # its card was showing: the round was played
+	if begun and Game.record_block_reason() == "":
+		Game.record_video(topic, length, take_score(scores, rounds))
