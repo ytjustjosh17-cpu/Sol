@@ -6,14 +6,13 @@ extends Page
 ## My PC section (main.gd SEC_PC; a test may push it with the meta
 ## "desk_full") and apps open as windows on it.
 ## Before you own a PC it shows the buy screen instead (what the PC holds,
-## its price, Buy); buying turns it on. A rebirth (the PC resets) brings the
+## Buy with its price); buying turns it on. A rebirth (the PC resets) brings the
 ## buy screen back. The start-up screen shows the first time the PC opens
 ## each session.
 
 var shell: PcShell
 var buy_view: Control
 var buy_b: Button
-var price_l: Label
 var _pending := ""   # an app to show once the desktop has its size (show_app)
 
 
@@ -116,9 +115,6 @@ func _build_buy() -> void:
 	var l := AppWindow.line("Shares, crypto and mining are apps on it now. It runs %s." % Data.OS_NAME, UI.sub())
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
-	price_l = UI.label("", Kit.fs_body() if Kit.desktop else UI.FS_BODY, UI.TEXT, true)
-	price_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(price_l)
 	buy_b = button("Buy a PC", true, _buy)
 	buy_b.name = "BuyPc"
 	v.add_child(buy_b)
@@ -142,7 +138,6 @@ func refresh() -> void:
 	if buy_b == null or not is_instance_valid(buy_b):
 		return
 	var p := Game.pc_price()
-	price_l.text = Game.money(p)
 	buy_b.text = "Buy a PC · %s" % Game.money_short(p)
 	Page.set_enabled(buy_b, Game.cash >= p)
 

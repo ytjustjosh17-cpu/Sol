@@ -158,7 +158,7 @@ func _fit_column() -> void:
 	if Kit.desktop:
 		_fit_desk()
 		return
-	var side := Kit.margin()
+	var side := 10.0 if hosted() else Kit.margin()   # hosted: the window's frame is already a margin
 	if scroll != null and not _split_on():
 		# A `wide` page still stops at the widest content for its columns
 		# (1040 for two, 1400 for three), except on a phone held sideways.

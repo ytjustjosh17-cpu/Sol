@@ -30,7 +30,7 @@ static func market(kind: String) -> AppWindow:
 	## computer's is wide enough for the market beside its chart.
 	var w := AppWindow.new()
 	w.app_id = PcRoute.app_for(kind)
-	w.pref_size = Vector2(1080, 700) if Kit.desktop else Vector2(440, 640)
+	w.pref_size = Vector2(1120, 720) if Kit.desktop else Vector2(440, 640)
 	w.host_page(InvestPage.app_page(kind))
 	return w
 

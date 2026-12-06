@@ -1073,6 +1073,82 @@ func _pc_shots() -> void:
 		await _shot("78_pc_upload")
 	main._clear_stack()
 	await create_timer(0.3).timeout
+	await _pc_wired_shots()
+
+
+func _pc_wired_shots() -> void:
+	## 1.7 helper D: the PC in the game. Its money apps (Shares and Crypto
+	## hosted in Stocks and Coin Wallet, the Miner), Earn's PC card before the
+	## PC, the refund note, the Invest tab's card and My PC's buy screen.
+	var g = root.get_node("Game")
+	g._pc_grant(["stocks", "wallet", "miner"])
+	g._tick_installs(1.0e6)
+	g.cash = maxf(g.cash, 5.0e6)
+	g.buy_asset("share", "NRV", 2.0e4)
+	g.buy_asset("coin", "BTC", 2.0e4)
+	g.set_mine_target("BTC")
+	for k in 6:
+		g.buy_part("gpu")
+	var keep_rm: bool = g.reduce_motion
+	g.reduce_motion = false
+	for spec in [["stocks", "80_pc_stocks"], ["wallet", "81_pc_wallet"], ["miner", "82_pc_miner"]]:
+		main._clear_stack()
+		if _desk():
+			var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+			if pcp != null and pcp.shell != null:
+				for w in pcp.shell.windows():
+					pcp.shell.close_window(w)
+		main.set("_last_push_ms", -100000)
+		main.open_pc(String(spec[0]))
+		await create_timer(6.8 if spec[0] == "miner" else 1.0).timeout   # the Miner: a block or so
+		await _shot(String(spec[1]))
+	if not _desk():
+		# The phone's Shares page inside Stocks: a share's page over it.
+		main.set("_last_push_ms", -100000)
+		main.open_pc("stocks")
+		await create_timer(0.8).timeout
+		var hp = main._stack.back().app.hosted_page() if not main._stack.is_empty() else null
+		if hp != null:
+			hp._open("share", "NRV")
+			await create_timer(0.9).timeout
+			await _shot("83_pc_stocks_share")
+	g.reduce_motion = keep_rm
+	main._clear_stack()
+	if _desk():
+		var pcp2 = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+		if pcp2 != null and pcp2.shell != null:
+			for w in pcp2.shell.windows():
+				pcp2.shell.close_window(w)
+	# The old miners' refund note on Earn (once, never a pop-up).
+	g.pc["refund"] = 48250.0
+	g.pc["refund_seen"] = false
+	g.away_unseen = false
+	main.show_page(0)
+	await create_timer(0.3).timeout
+	main._pages[0].refresh()
+	await _shot("84_earn_refund")
+	g.pc_refund_seen()
+	# The Invest tab's Shares card (a phone).
+	if not _desk():
+		main.show_page(2)
+		main._pages[2]._seg.select(0, true)
+		await _shot("85_invest_pc_card")
+	# No PC yet: Earn's Buy a PC card, then My PC's buy screen.
+	g.pc["owned"] = false
+	g.pc_changed.emit()
+	main.show_page(0)
+	await create_timer(0.3).timeout
+	main._pages[0].refresh()
+	await _shot("86_earn_buy_pc")
+	main.set("_last_push_ms", -100000)
+	main.open_pc("")
+	await create_timer(0.8).timeout
+	await _shot("87_pc_buy")
+	g.pc["owned"] = true
+	g.pc_changed.emit()
+	main._clear_stack()
+	main.show_page(0)
+	await create_timer(0.3).timeout
 
 
 func _play_rounds(pg, kind: String) -> void:

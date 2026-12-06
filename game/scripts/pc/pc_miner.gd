@@ -251,16 +251,20 @@ static func pick_coin() -> void:
 
 
 ## The mining room: shelves of graphics cards, drawn in code (tokens only, no
-## red). Each card has a glowing strip and two fans; fans turn faster as the
-## PC heats up. A block is "found" every BLOCK_S seconds while it mines, and
-## its coin rises off a card as a small line of text. Still with Less motion
-## (no fans turning, no rising text); no redraws while hidden.
+## red). Each card lies on its shelf with a glowing strip and two fans; fans
+## turn faster as the PC heats up. As many cards a shelf as the width allows
+## (5 on a phone, 10 on a wide window); a shelf more than the cards fill, so
+## the next card's place shows. A block is "found" every BLOCK_S seconds
+## while it mines, and its coin rises off a card as a small line of text.
+## Still with Less motion (no fans turning, no rising text); no redraws
+## while hidden.
 class Room:
 	extends Control
 	signal block_found
-	const PER_SHELF := 10
-	const SHELF_H := 46.0
-	const TOP := 22.0
+	const CARD_W := 58.0     # a card's room on a shelf (the card is a little narrower)
+	const SHELF_H := 40.0
+	const TOP := 24.0
+	const PAD := 14.0
 	var cards := 0
 	var heat := 0.1
 	var on := false
@@ -273,15 +277,19 @@ class Room:
 		name = "MiningRoom"
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true
-		custom_minimum_size = Vector2(0, TOP + SHELF_H * 2.0 + 14.0)
+		custom_minimum_size = Vector2(0, TOP + SHELF_H * 2.0 + 12.0)
 		resized.connect(queue_redraw)
 
+	func per_shelf() -> int:
+		return clampi(int(floor((size.x - PAD * 2.0) / CARD_W)), 5, 10)
+
 	func shelves() -> int:
-		## The shelves in use plus room for the next card (2 to 4).
-		return clampi(int(ceil(float(cards + 1) / PER_SHELF)), 2, int(ceil(float(Data.RIG_MAX) / PER_SHELF)))
+		## The shelves in use plus room for the next card (at least 2).
+		var n := per_shelf()
+		return clampi(int(ceil(float(mini(cards + 1, Data.RIG_MAX)) / n)), 2, int(ceil(float(Data.RIG_MAX) / n)))
 
 	func _process(delta: float) -> void:
-		var h := TOP + SHELF_H * shelves() + 14.0
+		var h := TOP + SHELF_H * shelves() + 12.0
 		if custom_minimum_size.y != h:
 			custom_minimum_size.y = h
 		if not is_visible_in_tree():
@@ -300,7 +308,7 @@ class Room:
 		var i := _floats.size() - 1
 		while i >= 0:
 			var f: Array = _floats[i]
-			f[2] = float(f[2]) - delta * 16.0
+			f[2] = float(f[2]) - delta * 8.0
 			f[3] = float(f[3]) - delta * 0.45
 			if float(f[3]) <= 0.0:
 				_floats.remove_at(i)
@@ -313,69 +321,71 @@ class Room:
 	func float_text(t: String) -> void:
 		if Game.reduce_motion or cards <= 0:
 			return
-		var r := _card(randi() % mini(cards, PER_SHELF * shelves()))
-		_floats.append([t, r.get_center().x, r.position.y - 4.0, 1.0])
+		var r := _card(randi() % mini(cards, per_shelf() * shelves()))
+		_floats.append([t, r.get_center().x, r.get_center().y + 4.0, 1.0])
 		queue_redraw()
 
 	func _card(i: int) -> Rect2:
-		var pad := 14.0
-		var gap := 5.0
-		var w := (size.x - pad * 2.0 - gap * float(PER_SHELF - 1)) / float(PER_SHELF)
-		var col := i % PER_SHELF
-		var row := i / PER_SHELF
-		return Rect2(pad + col * (w + gap), TOP + row * SHELF_H + 4.0, w, SHELF_H - 14.0)
+		var n := per_shelf()
+		var cw := (size.x - PAD * 2.0) / float(n)
+		var col := i % n
+		var row := i / n
+		return Rect2(PAD + col * cw + 3.0, TOP + row * SHELF_H + 8.0, cw - 6.0, SHELF_H - 20.0)
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		if r.size.x < 40.0:
 			return
-		# The room: a dark back wall with a faint grid, a lighter floor line.
+		# The room: a dark back wall with faint upright lines.
 		draw_rect(r, UI.BG, true)
-		var gx := 24.0
-		var x := gx
+		var x := 24.0
 		while x < r.size.x:
-			draw_line(Vector2(x, 0), Vector2(x, r.size.y), Color(UI.HAZE, 0.55), 1.0)
-			x += gx
+			draw_line(Vector2(x, 0), Vector2(x, r.size.y), Color(UI.HAZE, 0.5), 1.0)
+			x += 24.0
 		var cap := Kit.fs_caption()
-		draw_string(UI.SEMI, Vector2(14, 15), "MINING RIG", HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.SUB, 0.8))
+		draw_string(UI.SEMI, Vector2(PAD, 16), "MINING RIG", HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.SUB, 0.85))
 		var lit := "ON" if on else ("IDLE" if cards > 0 else "EMPTY")
 		var lw := UI.SEMI.get_string_size(lit, HORIZONTAL_ALIGNMENT_LEFT, -1, cap).x
-		draw_string(UI.SEMI, Vector2(r.size.x - 14.0 - lw, 15), lit, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, UI.TEXT if on else UI.DIM)
+		draw_string(UI.SEMI, Vector2(r.size.x - PAD - lw, 16), lit, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, UI.TEXT if on else UI.DIM)
 		if on:
-			draw_circle(Vector2(r.size.x - 22.0 - lw, 11), 3.0, UI.UP)
-		var glow := 0.55 + 0.25 * sin(_t * 2.0) if on and not Game.reduce_motion else (0.6 if on else 0.0)
+			draw_circle(Vector2(r.size.x - PAD - lw - 8.0, 11.5), 3.0, UI.UP)
+		var glow := (0.6 + 0.25 * sin(_t * 2.0)) if on and not Game.reduce_motion else (0.6 if on else 0.0)
 		for s in shelves():
-			# The shelf: a plank under the row with two brackets.
-			var y := TOP + (s + 1) * SHELF_H - 8.0
+			# The shelf under its row, with two brackets.
+			var y := TOP + (s + 1) * SHELF_H - 10.0
 			draw_rect(Rect2(8.0, y, r.size.x - 16.0, 3.0), UI.RAISED, true)
 			draw_rect(Rect2(8.0, y + 3.0, r.size.x - 16.0, 1.0), Color(UI.INK, 0.8), true)
-			for bx in [18.0, r.size.x - 22.0]:
+			for bx in [16.0, r.size.x - 20.0]:
 				draw_rect(Rect2(bx, y + 3.0, 4.0, 5.0), UI.DIM, true)
-		for i in PER_SHELF * shelves():
+		for i in per_shelf() * shelves():
 			var c := _card(i)
 			if i >= cards:
-				draw_rect(c, Color(UI.TRACK, 0.7), false, 1.0)   # an empty slot
+				if i < Data.RIG_MAX:
+					draw_rect(c, Color(UI.TRACK, 0.8), false, 1.0)   # a free slot
 				continue
-			# A soft glow behind the card while it works.
 			if glow > 0.0:
-				draw_rect(c.grow(3.0), Color(UI.HAZE, 0.9 * glow), true)
-				draw_rect(c.grow(1.5), Color(UI.TEXT, 0.06 * glow), true)
+				draw_rect(c.grow(2.0), Color(UI.HAZE, glow), true)   # a soft glow while it works
 			draw_rect(c, UI.RAISED, true)
-			draw_rect(Rect2(c.position, Vector2(c.size.x, 1.0)), Color(UI.TEXT, 0.22), true)
-			draw_rect(Rect2(c.position.x, c.end.y - 3.0, c.size.x, 3.0), Color(UI.TEXT, 0.35 + 0.5 * glow) if on else UI.DIM, true)   # the light strip
-			# Two fans, one above the other on a narrow card.
-			var fr := minf(c.size.x * 0.36, (c.size.y - 6.0) * 0.22)
+			draw_rect(Rect2(c.position, Vector2(c.size.x, 1.0)), Color(UI.TEXT, 0.25), true)
+			draw_rect(Rect2(c.position.x, c.end.y - 1.0, c.size.x, 1.0), Color(UI.INK, 0.9), true)
+			# The light strip along the top edge.
+			draw_rect(Rect2(c.position.x + 3.0, c.position.y + 2.0, c.size.x - 6.0, 2.0), Color(UI.TEXT, 0.25 + 0.55 * glow) if on else UI.DIM, true)
+			# Two fans side by side.
+			var fr := minf(c.size.x * 0.21, (c.size.y - 6.0) * 0.5)
 			for k in 2:
-				var fc := Vector2(c.get_center().x, c.position.y + (c.size.y - 3.0) * (0.28 + 0.44 * k))
+				var fc := Vector2(c.position.x + c.size.x * (0.28 + 0.44 * k), c.position.y + 4.0 + (c.size.y - 4.0) * 0.5)
 				draw_circle(fc, fr + 1.0, UI.INK)
 				for b in 3:
 					var a := (_t * 10.0 if on else 0.0) + TAU * float(b) / 3.0 + float(i) * 0.7 + k
-					draw_line(fc, fc + Vector2(cos(a), sin(a)) * fr, UI.SUB, maxf(1.0, fr * 0.35), true)
-				draw_circle(fc, maxf(1.0, fr * 0.25), UI.TEXT)
+					draw_line(fc + Vector2(cos(a), sin(a)) * fr * 0.25, fc + Vector2(cos(a + 0.5), sin(a + 0.5)) * fr, UI.SUB, maxf(1.5, fr * 0.4), true)
+				draw_circle(fc, maxf(1.2, fr * 0.22), UI.TEXT)
+			# A tiny power light.
+			draw_circle(Vector2(c.end.x - 3.5, c.end.y - 3.5), 1.4, UI.UP if on else UI.DIM)
 		# Coins found, rising and fading.
 		for f in _floats:
 			var a2 := clampf(float(f[3]), 0.0, 1.0)
 			var t2 := String(f[0])
 			var tw := UI.SEMI.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap).x
 			var px := clampf(float(f[1]) - tw * 0.5, 4.0, maxf(4.0, r.size.x - tw - 4.0))
+			draw_rect(Rect2(px - 4.0, float(f[2]) - float(cap) + 1.0, tw + 8.0, float(cap) + 5.0), Color(UI.BG, 0.85 * a2), true)
 			draw_string(UI.SEMI, Vector2(px, float(f[2])), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.GOLD, a2))

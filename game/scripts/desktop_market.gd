@@ -60,6 +60,7 @@ const RANGE_MIN := [60, 1440, 10080]
 const SIDE_W := 420.0         # the chart column beside the market
 const SIDE_WIDE := 460.0      # ...on a roomy page
 const TWO_MIN := 1000.0       # content this wide gets two columns
+const HOSTED_GUTTER := 16.0   # each side, in an app window
 
 
 func _init(k := "share") -> void:
@@ -86,10 +87,28 @@ func _held(sym: String) -> float:
 
 func _fit_column() -> void:
 	if Kit.desktop:
-		Plain.desk_fit(self)
+		if hosted():
+			# In the Stocks or Coin Wallet window (1.7): its own width, a
+			# 16 gutter each side, whatever the frame is.
+			_margin.add_theme_constant_override("margin_left", int(HOSTED_GUTTER))
+			_margin.add_theme_constant_override("margin_right", int(HOSTED_GUTTER))
+			_margin.add_theme_constant_override("margin_bottom", 24)
+			if header != null:
+				header.offset_left = HOSTED_GUTTER
+				header.offset_right = -HOSTED_GUTTER
+		else:
+			Plain.desk_fit(self)
 		_arrange()
 		return
 	super()
+
+
+func _content_w() -> float:
+	## The content's width: a section's from the frame (Plain.desk_width),
+	## a hosted page's from its own window.
+	if hosted():
+		return maxf(0.0, size.x - HOSTED_GUTTER * 2.0 - 12.0)   # 12: the scroll bar's room
+	return Plain.desk_width()
 
 
 func _build_desk() -> void:
@@ -518,7 +537,7 @@ func _arrange() -> void:
 	## chart first, so the main action is near the top.
 	if _split == null:
 		return
-	var cw := Plain.desk_width()
+	var cw := _content_w()
 	var two := cw >= TWO_MIN
 	var sw := SIDE_WIDE if cw >= 1360.0 else SIDE_W
 	# With a name's page open in the inspector, its chart is there: this one steps aside.

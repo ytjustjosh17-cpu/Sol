@@ -717,15 +717,17 @@ func _pc_card(tab: int) -> Control:
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(words)
-	var kicker := UI.label("Shares" if tab == 0 else "Crypto", UI.FS_CAPTION, UI.SUB)
-	words.add_child(kicker)
 	words.add_child(UI.label(String(Data.pc_app(app)["name"]), UI.FS_BODY, UI.TEXT, true))
 	var line := UI.label("", UI.FS_CAPTION, UI.SUB)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.add_child(line)
+	var wv := VBoxContainer.new()
+	wv.add_theme_constant_override("separation", 0)
+	sp.add_child(wv)
+	wv.add_child(UI.label("Your shares" if tab == 0 else "Your coins, locked ones too", UI.FS_CAPTION, UI.SUB))
 	var worth := UI.display("", UI.FS_FIGURE)
 	worth.name = "Worth"
-	sp.add_child(worth)
+	wv.add_child(worth)
 	var b := UI.primary_btn("Open in My PC")
 	b.name = "OpenApp"
 	b.pressed.connect(func(): _on_pc_card(tab, b))
@@ -770,7 +772,7 @@ func _refresh_pc_card(tab: int) -> void:
 	var r: Row = c["row"]
 	var v := Game.book_value(Game.shares) if tab == 0 else Game.book_value(Game.coins)
 	worth.text = Game.money(v)
-	worth.visible = v > 0.0
+	worth.get_parent().visible = v > 0.0
 	r.visible = Game.pc_owned()
 	if not Game.pc_owned():
 		line.text = "Needs a PC · %s" % Game.money_short(Game.pc_price())
