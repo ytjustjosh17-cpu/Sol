@@ -5440,6 +5440,12 @@ func _pc17(game, main) -> void:
 	var gross: float = game.mine_gross_h()
 	_check(not game.mining_capped() and absf(game.mine_power_cost_h() - gross * Data.POWER_SHARE[1]) < 0.01 and absf(game.mining_value_per_hour() - gross * (1.0 - Data.POWER_SHARE[1])) < 0.01, "pc: power comes straight off mining (%.0f%%)" % (Data.POWER_SHARE[1] * 100.0))
 	_check(game.mine_hashrate() > 0.0 and game.mine_net_h() == game.mining_value_per_hour(), "pc: a hash rate is shown; without Auto-sell the net is the mining value")
+	# 1.8: power is small (5% at the base power supply) and each power supply
+	# level lifts the mining cap, the number My Computer's line shows.
+	var cap_pts := int(round(Data.PSU_CAP_STEP * 100.0))
+	_check(Data.POWER_SHARE[0] <= 0.05 and absf(game.mine_cap() - (Data.MINE_CAP + Data.PSU_CAP_STEP * game.part_level("psu"))) < 1e-9
+		and game.part_gain_text("psu").contains("cap +%d points" % cap_pts) and game.part_gain_text("psu").contains("power %d%%" % int(round(Data.POWER_SHARE[2] * 100.0))),
+		"pc: power is 5%% at most and the power supply lifts the cap %d points a level (%s)" % [cap_pts, game.part_gain_text("psu")])
 	# V8: Smart spend (crypto on) buys graphics cards when they pay back in cash (Auto-sell), through buy_part.
 	var n_g: int = game.rigs_total()
 	game.mine_autosell = false

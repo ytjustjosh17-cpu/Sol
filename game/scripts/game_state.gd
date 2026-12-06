@@ -2841,7 +2841,8 @@ func _mine_raw_value() -> float:
 
 
 func _mine_scale() -> float:
-	## 1.2 balance: mining pays at most a quarter of what your companies earn
+	## 1.2 balance: mining pays at most a share of what your companies earn
+	## (Data.MINE_CAP: a quarter, 23% since 1.8's cheaper power)
 	## (never less than £2K an hour), so miners help but can't outrun the rest.
 	var raw := _mine_boosted()
 	if raw <= 0.0:
@@ -2868,8 +2869,10 @@ func _part_mine_base() -> float:
 func mine_cap() -> float:
 	## Share of company income all mining can pay (cooling upgrades raise it,
 	## and a1 M13: the tree's mining nodes too, a point for each +100%, so
-	## they still add something once mining is at its cap).
-	return Data.MINE_CAP + float(Data.MINER_UPS["cool"]["step"]) * miner_up_level("cool") + Data.MINE_CAP_TREE * rb("mine")
+	## they still add something once mining is at its cap). 1.8: each power
+	## supply level lifts it too (Data.PSU_CAP_STEP).
+	return Data.MINE_CAP + float(Data.MINER_UPS["cool"]["step"]) * miner_up_level("cool") + Data.MINE_CAP_TREE * rb("mine") \
+		+ Data.PSU_CAP_STEP * part_level("psu")
 
 
 func mine_per_hour(sym: String) -> float:
@@ -3335,8 +3338,12 @@ func part_gain_text(id: String) -> String:
 				return "+%s%s mining · cap +%d points · room for %d cards" % [money_short(g), ph, pts, room]
 			return "Mining cap +%d points · room for %d cards" % [pts, room]
 		"psu":
+			# 1.8: power is small now; the level mainly lifts the cap.
 			var sh := int(round(power_share_at(part_level("psu") + 1) * 100.0))
-			return ("+%s%s mining · power %d%%" % [money_short(g), ph, sh]) if g > 0.0 else ("Power cost %d%% of mining" % sh)
+			var cp := int(round(Data.PSU_CAP_STEP * 100.0))
+			if g > 0.0:
+				return "+%s%s mining · cap +%d points · power %d%%" % [money_short(g), ph, cp, sh]
+			return "Mining cap +%d points · power %d%% of mining" % [cp, sh]
 	if id == "cpu" and g < 0.01 and app_installed("editor"):
 		return "Edits %d%% faster" % int(round(Data.VID_EDIT_CPU * 100.0))
 	if id == "gpu" and g < 0.01 and miner_up_level("cool") < miner_up_max("cool") and rigs_total() < miner_up_need("cool"):

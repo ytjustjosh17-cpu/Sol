@@ -46,6 +46,10 @@
 - Crypto: calmer moods. Coins swing less and drift down about half as fast; still fair (no free money). "About N% a day" and the risk words match the new moves.
 - PC: when an update goes to Downloads, Sol names the new file and says the old Sol.exe is out of date.
 
+## Sol 1.8: cheaper mining power and the Bot Trader
+
+- Mining power is cheap now: 5% of what you mine (was 20%), less with each power supply level. The power supply also lifts the mining cap 2 points a level, so it is still worth buying. The cap itself is 23% of company income (was 25%), so mining pays about what it did.
+
 ## Sol 1.7: your own PC
 
 Released as v1.7.0.

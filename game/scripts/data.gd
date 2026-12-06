@@ -242,7 +242,7 @@ const RIG_BASE := 25000.0
 const RIG_GROWTH := 1.7         # each miner costs 70% more than the last
 const RIG_MAX := 40              # miners in total
 const MINE_YIELD := 0.04         # a miner earns 4% of its price an hour (pays back in about a day)
-const MINE_CAP := 0.25           # all mining pays at most a quarter of company income (1.2)...
+const MINE_CAP := 0.23           # all mining pays at most 23% of company income (1.2: 25%; 1.8: 23%, as power fell to 5%)...
 const MINE_CAP_FLOOR := 2000.0   # ...but never less than £2K an hour, so early miners still pay
 const MINE_CAP_TREE := 0.01      # a1 M13: each +100% of the tree's mining lifts the cap a point (whole tree: about +10.6)
 # E6: the processor and power supply are priced from mining now, but never
@@ -300,15 +300,19 @@ const PC_PARTS := {
 	"gpu": {"name": "Graphics card", "icon": "graphics-card", "max": 40, "hours": 0.0, "growth": 1.7, "min": 25000.0, "what": "Mining speed", "step": 1},
 	"cpu": {"name": "Processor", "icon": "cpu", "max": 5, "hours": 8.0, "growth": 1.8, "min": 50000.0, "what": "+15% mining a level", "step": 1},
 	"cool": {"name": "Cooling", "icon": "fan", "max": 3, "hours": 3.0, "growth": 2.0, "min": 100000.0, "what": "Keeps the PC cool, lifts the mining cap", "step": 1},
-	"psu": {"name": "Power supply", "icon": "lightning", "max": 3, "hours": 10.0, "growth": 2.0, "min": 80000.0, "what": "Lowers the power cost of mining", "step": 1},
+	"psu": {"name": "Power supply", "icon": "lightning", "max": 3, "hours": 6.0, "growth": 2.0, "min": 80000.0, "what": "Lifts the mining cap, lowers the power cost", "step": 1},
 	"ram": {"name": "Memory", "icon": "memory", "max": 2, "hours": 4.0, "growth": 2.0, "min": 50000.0, "what": "Edit more videos at once", "step": 2},
 	"storage": {"name": "Storage", "icon": "hard-drives", "max": 5, "hours": 2.0, "growth": 1.8, "min": 30000.0, "what": "Keep more recordings", "step": 2},
 	"cam": {"name": "Webcam and mic", "icon": "webcam", "max": 5, "hours": 3.0, "growth": 1.9, "min": 40000.0, "what": "Better recording quality", "step": 2},
 }
 const PC_PART_ORDER := ["gpu", "cpu", "ram", "storage", "cool", "psu", "cam"]
 # Power: this share of gross mining is taken off before the mining cap, by
-# power supply level (no separate bill).
-const POWER_SHARE := [0.2, 0.15, 0.1, 0.05]
+# power supply level (no separate bill). 1.8 (owner: "remove the power cost
+# or make it really low"): 5% at the base power supply (was 20%, 15%, 10%,
+# 5%). The cap still balances mining. Each power supply level now also lifts
+# the mining cap PSU_CAP_STEP (2 points), so it stays worth buying at the cap.
+const POWER_SHARE := [0.05, 0.035, 0.02, 0.01]
+const PSU_CAP_STEP := 0.02
 # Heat = 0.1 idle + 0.5 x cards / HEAT_ROOM[cooling level]; a card that would
 # take it over HOT_AT is refused, so the cards allowed are 21 with no cooling,
 # then 36, then all 40 (Game.cards_room). A hot PC mines HOT_SLOW less.
