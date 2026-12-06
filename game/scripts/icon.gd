@@ -12,6 +12,15 @@ const MAP := {
 	"close": "x", "coins": "coins", "clock": "clock", "sparkle": "sparkle", "pie": "chart-pie-slice",
 	"news": "newspaper", "gauge": "gauge", "unlock": "lock-simple-open", "copy": "copy", "download": "download-simple", "home": "house", "goal": "flag-checkered",
 	"sound": "speaker-high", "mute": "speaker-slash", "hash": "hash", "stats": "chart-bar", "cpu": "cpu", "info": "info", "star": "star", "fire": "fire",
+	# Town map (1.8)
+	"pin": "map-pin", "recentre": "crosshair-simple", "zoom_in": "plus", "zoom_out": "minus", "map": "map-trifold", "search": "magnifying-glass",
+}
+## Town map pins (1.8): each company kind's own small glyph (Data "kind").
+const KIND := {
+	"shop": "storefront", "van": "hamburger", "taxi": "taxi", "ship": "truck", "factory": "factory",
+	"crane": "crane-tower", "dealer": "car", "gym": "barbell", "screen": "monitor", "hotel": "bed",
+	"mast": "broadcast", "bank": "bank", "stadium": "soccer-ball", "mine": "mountains", "rig": "drop",
+	"plane": "airplane-tilt", "rocket": "rocket", "fusion": "atom", "orbital": "planet", "gaming": "poker-chip",
 }
 static var _cache := {}
 

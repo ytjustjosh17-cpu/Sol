@@ -53,6 +53,18 @@ const COIN_COL := [ # brand colours, lifted a little to read on the dark teal (s
 	Color("#FFA409"), Color("#5B86E0"), Color("#E05A6C"), Color("#8299EE"), Color("#62B23E"),
 	Color("#E8625D"), Color("#E6488F"), Color("#9FB3D6")]
 const SHIB_FACE := Color("#FFE3B3")
+# Town map (1.8): the streets in Sol's own dusk, darker than the cards so the
+# pins and the one red sun (home) lead. Land is the far skyline's tone, parks
+# the haze, water the art sky, buildings a card, roads the bar tracks (main
+# roads a step brighter). No shop names, no brand colours.
+const MAP_LAND := Color("#03201F")
+const MAP_PARK := Color("#08403D")
+const MAP_WATER := Color("#012B2A")
+const MAP_BUILD := Color("#092225")
+const MAP_ROAD := Color("#2A4A4B")
+const MAP_ROAD_BIG := Color("#4F6E6C")
+const MAP_EDGE := Color(0.847, 0.902, 0.89, 0.22)   # TEXT at 22%: the edge of your square, the picker's frame
+const MAP_FADE := Color(1.0, 1.0, 1.0, 0.28)        # a pin the filter leaves out: faded back, never gone
 # Casino (1.1): table felt, roulette pockets, chips and slot symbols.
 const FELT := Color("#0B3A33")
 const FELT_LINE := Color("#3E7A6E")
