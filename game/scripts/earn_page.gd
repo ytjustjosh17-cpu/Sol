@@ -470,7 +470,7 @@ func _layout() -> void:
 	var pc_h := 0.0
 	if _pc_want:
 		_place_pc(cw)
-		pc_h = _pc_card.size.y + 10.0
+		pc_h = _pc_card.height_for(cw) + 10.0   # its words' height (its size can lag while the wrap settles)
 	_pc_card.visible = _pc_want and h - _bottom() - tray_h - 10.0 - top - away_h - pc_h >= PC_MIN_ART
 	if _pc_card.visible:
 		away_h += pc_h
@@ -505,7 +505,7 @@ func _layout() -> void:
 		y += _away.size.y + 10.0
 	if _pc_card.visible:
 		_pc_card.position = Vector2(x0, y)
-		y += _pc_card.size.y + 10.0
+		y += pc_h
 	_card.position = Vector2(x0, y)
 	_card.size = Vector2(cw, ch)
 	_strip.position = Vector2(x0, y + ch + 10.0)
