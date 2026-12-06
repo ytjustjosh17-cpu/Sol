@@ -5181,14 +5181,14 @@ func _pc_old_saves(game) -> void:
 		var today := maxf(float(u["min"]), base * float(u["hours"]))
 		for k in (2 if kind == "speed" else 1):
 			var g := pow(float(u["growth"]), k)
-			want += clampf(game.OLD_UP_REFUND * today * g, float(u["min"]) * g, game.OLD_UP_CAP_X * float(u["min"]) * g)
+			want += maxf(float(u["min"]) * g, game.OLD_UP_REFUND * today * g)
 			floors += float(u["min"]) * g
 	game.miners = {"n": 0, "hash": 0.0}
 	game.recalc()
 	_put(game.SAVE_PATH, old_json)
 	game.load_game()
 	var got: float = game.pc_refund()
-	_check(absf(floors - hash_paid - 240000.0) < 0.01 and got >= floors - 0.01 and got - hash_paid <= game.OLD_UP_CAP_X * 240000.0 + 0.01, "old save: upgrades refund at least their floors (£50K + £90K + £100K) and at most %d times them" % int(game.OLD_UP_CAP_X))
+	_check(absf(floors - hash_paid - 240000.0) < 0.01 and got >= floors - 0.01, "old save: upgrades refund at least their floors (£50K + £90K + £100K)")
 	want = got
 	_check(absf(game.cash - 5000.0 - want) < 0.01 and want > hash_paid, "old save: miners and upgrades refunded, about what was paid, %s (got %s)" % [game.money_short(want), game.money_short(game.cash - 5000.0)])
 	_check(game.pc_owned() and game.app_installed("stocks") and game.app_installed("wallet") and game.app_installed("miner"), "old save: the PC with Stocks, Coin Wallet and Crypto Miner, free")

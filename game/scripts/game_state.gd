@@ -3440,7 +3440,6 @@ func pc_refund_seen() -> void:
 
 
 const OLD_UP_REFUND := 0.3   # share of today's upgrade price refunded (today's overpays 3 to 4 times)
-const OLD_UP_CAP_X := 10.0   # V4: never more than this many times a level's floor price (min x growth^level)
 
 
 func old_miner_spend() -> float:
@@ -3452,8 +3451,9 @@ func old_miner_spend() -> float:
 	## save doesn't keep; today's would refund 3 to 4 times what the robot
 	## paid (measured), so new money. 1.7 (owner: "refund the money"): a
 	## level comes back at OLD_UP_REFUND of today's price, but at least its
-	## floor and (V4) at most OLD_UP_CAP_X times it: chips bought at the
-	## floor with one miner came back at up to 5,000 times their price.
+	## floor. No cap (owner's call: "refund the money ... so their save isn't
+	## broken"): the save can't tell when a level was bought, and honest 1.6
+	## players paid up to 10^8 times the floor, so a cap would short them.
 	var n := rigs_total()
 	var total := float(miners.get("hash", 0.0))
 	if not (total > 0.0):
@@ -3466,7 +3466,7 @@ func old_miner_spend() -> float:
 		var today := maxf(float(u["min"]), base * float(u["hours"]))
 		for k in clampi(miner_up_level(kind), 0, int(u["max"])):
 			var g := pow(float(u["growth"]), k)
-			total += clampf(OLD_UP_REFUND * today * g, float(u["min"]) * g, OLD_UP_CAP_X * float(u["min"]) * g)
+			total += maxf(float(u["min"]) * g, OLD_UP_REFUND * today * g)
 	return safe_money(total)
 
 
