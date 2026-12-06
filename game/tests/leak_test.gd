@@ -76,6 +76,8 @@ func _setup(open_casino: bool) -> void:
 		g.open_business(b["id"], String(b["names"][0]))
 		n += 1
 	g.cash = 1.0e9
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: the PC and its money apps
+	load("res://scripts/pc/pc_boot.gd").shown = true
 	if open_casino:
 		for nd in RebirthTree.nodes():
 			g.rebirth["nodes"][String(nd["id"])] = true
@@ -113,6 +115,21 @@ func _round(open_casino: bool) -> void:
 				main.show_page(0)
 			else:
 				main.pop())
+	# 1.7: My PC and its apps (a phone: pushed pages; a computer: windows on the section).
+	for app in ["", "installer", "computer", "stocks", "wallet", "miner"]:
+		await _step("pc " + (app if app != "" else "desktop"),
+			func():
+				main.set("_last_push_ms", -100000)
+				main.open_pc(app),
+			func():
+				if desk:
+					var pcp = main._pages[main.SEC_PC]
+					if pcp != null and pcp.shell != null:
+						for w in pcp.shell.windows():
+							pcp.shell.close_window(w)
+					main.show_page(0)
+				else:
+					main._clear_stack())
 	await _step("sheet", func(): kit.sheet("Sam's sheet", "Body", [{"text": "OK", "style": "primary"}]), func(): pass)
 	await _step("alert", func(): kit.alert("Sam's alert", "Body", [{"text": "OK", "style": "primary"}]), func(): pass)
 	await _step("picker", func(): kit.pick("Pick", [["a", "A"], ["b", "B"]], "a", func(_v): pass), func(): pass)
