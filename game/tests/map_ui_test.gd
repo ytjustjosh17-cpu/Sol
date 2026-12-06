@@ -6,10 +6,15 @@ extends SceneTree
 ## under 48) at 320 x 568, 390 x 844 and sideways at 640 x 320 units.
 ## With --desktop: the map panel, wheel zoom at the pointer, drag, the keys
 ## (+, -, Home, arrows, F, Esc), hover, and the card in the side panel.
-## Everything runs on the made-up town: no network, ever.
+## Everything runs on the made-up town or on map_fixture's made-up tiles fed
+## through MapNet's seams (a real area, the cache, the second map service,
+## the backup town search): no network, ever (MapNet.total_requests is 0).
 ##   (touch: pointing/emulate_touch_from_mouse=true in override.cfg, as lane d)
 ##   godot --headless --path game -s res://tests/map_ui_test.gd [-- --desktop] [-- <shots dir>]
 ## With a folder (and a display, e.g. xvfb-run) it also saves screenshots.
+
+const Fx = preload("res://tests/map_fixture.gd")
+const CELL := Vector2i(1500, 1700)   # an invented cell
 
 var fails := 0
 var main
@@ -283,6 +288,10 @@ func _run() -> void:
 	g.ui["guide_done"] = true   # the first-time guide's ring and line stay out of the way
 	g.reduce_motion = true   # glides land at once, so positions can be read
 	g.cash = 5000.0           # the Shop (2,899) can be bought; Food trucks (7,199) can't
+	MapStore.dir_override = "user://map_ui_test"   # a folder of its own
+	MapStore.forget()
+	MapNet.busy_until = 0.0
+	MapNet.search_busy = {}
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _settle(0.5)
@@ -290,6 +299,10 @@ func _run() -> void:
 		await _desktop()
 	else:
 		await _phone()
+	_ok(MapNet.total_requests == 0, "no real request left in the whole suite (%d)" % MapNet.total_requests)
+	MapStore.forget()
+	DirAccess.remove_absolute(MapStore.dir())
+	MapStore.dir_override = ""
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -330,6 +343,8 @@ func _phone() -> void:
 	await _picker(pg)
 	await _pop_all()
 	await _first_real()
+	await _real_area()
+	await _search()
 
 
 func _gestures(pg, where: String) -> void:
@@ -373,6 +388,8 @@ func _gestures(pg, where: String) -> void:
 	# The same with a real finger.
 	pg.view.recentre()
 	await _settle(0.05)
+	_on_screen_pin(pg, "buyable")   # a small phone starts closer in: the pin may be a drag away
+	await _settle(0.05)
 	at = _global(pg, pg.view.pin_screen(id))
 	pan0 = pg.view.pan
 	_touch(0, at, true)
@@ -388,6 +405,8 @@ func _gestures(pg, where: String) -> void:
 	# A pinch that starts on a pin zooms and opens nothing, whichever finger lifts first.
 	for first in [1, 0]:
 		pg.view.recentre()
+		await _settle(0.05)
+		_on_screen_pin(pg, "buyable")
 		await _settle(0.05)
 		at = _global(pg, pg.view.pin_screen(id))
 		var z0: float = pg.view.zoom
@@ -447,7 +466,9 @@ func _devices(pg) -> void:
 		pg.open_card(id if id != "" else "shop")
 		await _settle(0.1)
 		var v: Control = pg.view
-		_ok(not pg.card_view().get_global_rect().has_point(_global(pg, pg.view.pin_screen(pg.picked))) or v.size.y < 260.0, "%s: the picked pin shows beside its card" % where)
+		var slot: Rect2 = (pg.get_parent() as Control).get_global_rect()
+		var seen_h := minf(v.get_global_rect().end.y, slot.end.y - (0.0 if kit.rail else 104.0)) - maxf(v.global_position.y, slot.position.y)
+		_ok(not pg.card_view().get_global_rect().has_point(_global(pg, pg.view.pin_screen(pg.picked))) or seen_h < 260.0, "%s: the picked pin shows beside its card (or the map shows too little of itself: a short split screen)" % where)
 		await _audit(pg, where + " card")
 		pg.close_card()
 		pg._set_first(true)
@@ -673,7 +694,8 @@ func _first_real() -> void:
 	pk.view.look_at_cell(Vector2i(1234, 2345))
 	await _settle(0.1)
 	_ok(pk.view.cell() == Vector2i(1234, 2345) and pk.view.square_px() >= 40.0, "the square covers one cell when zoomed in")
-	MapPicker.set_place(pk.view.cell())   # what Use this area keeps once online (MapNet)
+	MapPicker.set_place(pk.view.cell())   # what Use this area keeps once online
+	_ok(MapStore.place() == Vector2i(1234, 2345), "the square goes to the map's own file (MapStore)")
 	pk.chosen.emit()
 	pk.pop_page.emit()
 	await _settle(0.8)
@@ -685,8 +707,124 @@ func _first_real() -> void:
 	await _wobble_tap(ta.get_global_rect().get_center())
 	await _settle(0.3)
 	_ok(pg.offline_line().visible, "Try again tries again (still offline here)")
-	MapPicker.stub_place = Vector2i(-1, -1)
+	MapStore.forget()
 	mp._stub_mode = ""
+	await _pop_all()
+
+
+func _wait(c: Callable, frames := 300) -> void:
+	for i in frames:
+		if c.call():
+			return
+		await process_frame
+
+
+func _real_area() -> void:
+	## A real area through the page's own MapNet: the spinner, the bake, the
+	## right credit; the first service down, the second's credit; and after a
+	## "restart" (a fresh page, offline) the cached area with its own credit.
+	var mp = _map()
+	MapStore.forget()
+	MapStore.set_place(CELL)
+	mp._stub_mode = "real"
+	var pg = mp.new()
+	var net: MapNet = pg.map_net()
+	net.capture = true
+	await _push(pg)
+	_ok(pg.loading_view().visible and net.sent.size() == 1 and net.sent[0]["kind"] == "tilejson", "an uncached area: the spinner, and the map service is asked")
+	_ok(not " ".join(net.sent[0]["headers"]).contains("github") and " ".join(net.sent[0]["headers"]).contains("User-Agent: Sol-game/"), "the User-Agent is the game and its version only")
+	await _shot("map_spinner")
+	net._on_tilejson(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify({"tiles": ["/planet/v1/{z}/{x}/{y}.pbf"]}).to_utf8_buffer())
+	var tiles := Fx.town_tiles(CELL, "openmaptiles", 5, 1)
+	for t in MapGeo.children(CELL):
+		net._on_tile(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), tiles[t], t)
+	await _wait(func(): return pg.view.area != null and String(pg.view.area.get("kind")) == "real")
+	await _settle(0.1)
+	_ok(String(pg.view.area.get("kind")) == "real" and not pg.loading_view().visible and not pg.offline_line().visible, "the area loads: no spinner, no offline line")
+	_ok(pg.view.credit_text == String(MapNet.MAP_SOURCES[0]["credit"]), "the corner credit names the first map service's data (%s)" % pg.view.credit_text)
+	_ok(pg.view.pos.size() == g.businesses().size(), "one pin per company on the real area too (%d)" % pg.view.pos.size())
+	_ok(MapStore.area(CELL) != null and MapStore.area(CELL).source == "ofm", "the area is cached with its source")
+	await _audit(pg, "390x844 real area")
+	await _shot("map_real")
+	await _pop_all()
+	# The first service is down: the second draws it, and says so.
+	MapStore.forget()
+	MapStore.set_place(CELL)
+	pg = mp.new()
+	net = pg.map_net()
+	net.capture = true
+	await _push(pg)
+	net._on_tilejson(HTTPRequest.RESULT_SUCCESS, 502, PackedStringArray(), PackedByteArray())
+	_ok(net.source == 1 and String(net.sent.back()["url"]) == String(MapNet.MAP_SOURCES[1]["tilejson"]), "the first map service down: the second is asked")
+	net._on_tilejson(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify({"tiles": ["/tiles/osm-vector/{z}/{x}/{y}"]}).to_utf8_buffer())
+	var sb := Fx.town_tiles(CELL, "shortbread", 5, 1)
+	for t in MapGeo.children(CELL):
+		net._on_tile(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), sb[t], t)
+	await _wait(func(): return pg.view.area != null and String(pg.view.area.get("kind")) == "real")
+	await _settle(0.1)
+	_ok(pg.view.credit_text == String(MapNet.MAP_SOURCES[1]["credit"]), "the second service's area shows its own credit (%s)" % pg.view.credit_text)
+	_ok(MapNet.credit_text("vt").contains("VersaTiles") and not MapNet.credit_text("vt").contains("OpenMapTiles") and MapNet.credit_text("ofm").contains("OpenMapTiles"), "the (i) credit names the service that drew the map")
+	await _pop_all()
+	# A "restart": a fresh page with no network opens the cached area at
+	# once, with the credit of the service that drew it.
+	MapNet.busy_until = 0.0
+	pg = mp.new()
+	await _push(pg)
+	await _settle(0.2)
+	_ok(String(pg.view.area.get("kind")) == "real" and not pg.offline_line().visible and not pg.loading_view().visible, "offline, the cached area opens straight away")
+	_ok(pg.view.credit_text == String(MapNet.MAP_SOURCES[1]["credit"]) and pg.view.area.get("source") == "vt", "...and its credit still names the second service")
+	await _pop_all()
+	# No cache and no network: the made-up town with the quiet line.
+	MapStore.forget()
+	MapStore.set_place(CELL)
+	pg = mp.new()
+	await _push(pg)
+	await _settle(0.2)
+	_ok(String(pg.view.area.get("kind")) == "made" and pg.offline_line().visible and pg.view.credit_text == "", "no cache, no network: the made-up town and \"Couldn't load your area\"")
+	await _pop_all()
+	MapStore.forget()
+	mp._stub_mode = ""
+
+
+func _search() -> void:
+	## The picker online (its check answered through the seam), Search on
+	## press only, VersaTiles then Photon once, the privacy line naming the
+	## service that answered. Made-up towns only.
+	MapNet.search_used = 0
+	var pk := MapPicker.new()
+	var net: MapNet = pk.map_net()
+	net.capture = true
+	await _push(pk)
+	_ok(pk.checking() and not pk._offline.visible, "while the map service is asked, no offline panel flashes up")
+	_ok(net.sent.size() == 1 and net.sent[0]["kind"] == "tilejson", "the picker's online check asks the map service")
+	net._on_probe(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify({"tiles": ["/planet/v1/{z}/{x}/{y}.pbf"]}).to_utf8_buffer())
+	await _settle(0.1)
+	_ok(pk.online() and not pk._offline.visible and pk.view.credit_text != "", "the service answers: the picker is online, with the map credit")
+	_ok(pk._privacy.text.contains("from OpenFreeMap and search from VersaTiles"), "the privacy line names both services")
+	net.sent.clear()
+	pk._search.text = "Northbridge"
+	await _settle(0.1)
+	_ok(net.sent.is_empty(), "typing sends nothing")
+	await _wobble_tap(pk._search_b.get_global_rect().get_center())
+	_ok(net.sent.size() == 1 and String(net.sent[0]["url"]).begins_with(String(MapNet.MAP_SEARCHES[0]["url"])), "Search asks VersaTiles once")
+	net._on_search(HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray())
+	_ok(net.sent.size() == 2 and String(net.sent[1]["url"]).begins_with(String(MapNet.MAP_SEARCHES[1]["url"])) and String(net.sent[1]["url"]).contains("layer=city"), "it timed out: the same press asks Photon once, for towns and cities")
+	var body := {"type": "FeatureCollection", "features": [
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.25, 51.5]}, "properties": {"osm_key": "place", "osm_value": "town", "type": "city", "name": "Northbridge", "country": "Nowhereland"}},
+		{"type": "Feature", "geometry": {"type": "Point", "coordinates": [8.5, 50.75]}, "properties": {"osm_key": "highway", "type": "street", "name": "Northbridge Lane"}}]}
+	net._on_search(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(body).to_utf8_buffer())
+	await _settle(0.1)
+	_ok(pk._results.get_child_count() == 1 and net.sent.size() == 2, "Photon's town shows (its street doesn't); nothing more is sent")
+	_ok(pk._privacy.text.contains("search from Photon") and MapNet.credit_text("ofm").contains("town search from Photon"), "the privacy line and the credit name Photon")
+	await _audit(pk, "picker search results")
+	await _shot("map_picker_search")
+	var row := pk._results.get_child(0) as Control
+	await _wobble_tap(row.get_global_rect().get_center())
+	await _settle(0.1)
+	var want := MapGeo.cell_of(MapGeo.lonlat_to_world(7.25, 51.5))
+	_ok(pk.view.cell().distance_to(want) <= 1.0 and pk._results.get_child_count() == 0, "a result moves the square there and closes the list (%s, %s)" % [pk.view.cell(), want])
+	_ok(not FileAccess.file_exists(MapStore.dir().path_join("place.json")), "a search result keeps nothing until Use this area")
+	MapNet.search_used = 0
 	await _pop_all()
 
 

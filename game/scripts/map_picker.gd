@@ -10,10 +10,9 @@ extends Page
 signal chosen      # the square was kept: the map loads that area
 signal made_up     # the player chose the made-up town instead
 
-const CELL_Z := 12             # Data.MAP_CELL_Z once helper A lands
+const CELL_Z := MapNet.MAP_CELL_Z
 const CELL_MIN_PX := 40.0      # the square must be at least this big on screen to be chosen
 const PICK_ZMAX := 6000.0      # zoom: the world fits the view at 1
-const PRIVACY := "Map pictures come from %s and search from %s. They see your internet address and the area you look at. Sol keeps only a rough square on this device, never in backups or problem reports."
 
 var view: PickView
 var _search: LineEdit
@@ -27,6 +26,8 @@ var _search_row: HBoxContainer
 var _split: HBoxContainer      # sideways: [title, search, Use | map, privacy line]
 var _left: VBoxContainer
 var _right: VBoxContainer
+var net: MapNet
+var _state := "checking"       # "checking" | "online" | "offline"
 
 
 func _init() -> void:
@@ -35,55 +36,87 @@ func _init() -> void:
 		set_meta("desk_full", true)
 
 
-# ---- SEAM (helper B): place, network and the world -----------------------------
-# Until MapStore, MapNet and MapGeo land, the picker has no network: it shows
-# its offline state, Search says so, and the chosen square is kept in memory
-# here. Swap these bodies for MapStore.place() / set_place(), MapNet's
-# search() and its search_done signal, MapGeo.cell_of() and the bundled world
-# outline. Nothing in them may be logged or saved.
-
-static var stub_place := Vector2i(-1, -1)
-
+# ---- place, network and the world ---------------------------------------------
+# The square goes to MapStore (its own file, never the save); search and the
+# online check go through the page's own MapNet. Nothing here is logged or
+# saved: not the pan, not the zoom, not the search text or its results.
 
 static func place() -> Variant:
-	return stub_place if stub_place != Vector2i(-1, -1) else null   # MapStore.place()
+	return MapStore.place()
 
 
 static func set_place(cell: Vector2i) -> void:
-	stub_place = cell   # MapStore.set_place(cell)
+	MapStore.set_place(cell)
 
 
 func online() -> bool:
-	return false        # MapNet: the picker's tiles and search can be reached
+	return _state == "online"
 
 
-static func source_name() -> String:
-	return "OpenFreeMap"   # Data.MAP_SOURCES[active]["name"]
+func checking() -> bool:
+	return _state == "checking"
 
 
-static func search_name() -> String:
-	return "VersaTiles"    # Data.MAP_SEARCH_NAME
+func map_net() -> MapNet:
+	if net == null:
+		net = MapNet.new()
+		net.name = "MapNet"
+		add_child(net)
+		net.probe_done.connect(_on_probe)
+		net.search_done.connect(_on_results)
+		net.search_failed.connect(_on_search_failed)
+	return net
 
 
-func _start_search(_text: String) -> void:
-	## MapNet.search(text): one request per press; results come to _on_results.
-	_note.text = "Search needs the internet. Try again later."
+func check_online() -> void:
+	## The real check: can the map service be reached? Until it answers the
+	## page waits quietly (no offline panel flashing up).
+	_state = "checking"
+	map_net().probe()
+	refresh()
+
+
+func _on_probe(ok: bool) -> void:
+	_state = "online" if ok else "offline"
+	_privacy.text = privacy_text()
+	view.credit_text = String(map_net().credit()) if ok else ""
+	refresh()
+
+
+func source_name() -> String:
+	return String(map_net().source_info()["name"])
+
+
+func search_name() -> String:
+	return MapNet.search_name()
+
+
+func privacy_text() -> String:
+	return MapNet.privacy_text(source_name())
+
+
+func _start_search(text: String) -> void:
+	## One request per press; results come to _on_results (memory only).
+	map_net().search(text)
+
+
+func _on_search_failed(why: String) -> void:
+	_note.text = {"busy": "Search is busy. Try again in a minute.", "bad": "Search didn't work. Try again later."}.get(why, "Search needs the internet. Try again later.")
 	_note.visible = true
 
 
-static func world_land() -> Array:
-	return []   # the bundled Natural Earth land outline (no names), world 0..1
+static func world_land() -> PackedVector2Array:
+	## The bundled low-detail world outline (Natural Earth, no names), as
+	## triangles in world 0..1.
+	return MapWorld.land_tris()
 
 
 static func cell_of(w: Vector2) -> Vector2i:
-	## The zoom-12 tile under a world point (Web Mercator 0..1, y down).
-	var n := float(1 << CELL_Z)
-	return Vector2i(clampi(int(floor(w.x * n)), 0, (1 << CELL_Z) - 1), clampi(int(floor(w.y * n)), 0, (1 << CELL_Z) - 1))
+	return MapGeo.cell_of(w)
 
 
 static func cell_rect(c: Vector2i) -> Rect2:
-	var n := float(1 << CELL_Z)
-	return Rect2(Vector2(c) / n, Vector2.ONE / n)
+	return MapGeo.cell_rect(c)
 
 
 # ---- page ------------------------------------------------------------------------
@@ -128,11 +161,11 @@ func build() -> void:
 	view.zmax = PICK_ZMAX
 	view.edge = 0.5
 	view.home_zoom = 1.0
-	view.credit_text = MapPage.CREDIT_REAL
+	view.credit_text = ""   # shown once the map service answers
 	view.credit_info.connect(_credit)
 	view.moved.connect(_paint_use)
 	body.add_child(view)
-	_privacy = UI.label(PRIVACY % [source_name(), search_name()], UI.FS_CAPTION, UI.sub())
+	_privacy = UI.label(privacy_text(), UI.FS_CAPTION, UI.sub())
 	_privacy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_privacy)
 	_use = button("Use this area", true, use_area)
@@ -174,6 +207,7 @@ func build() -> void:
 	var c = place()
 	if c is Vector2i:
 		view.look_at_cell(c)
+	check_online()
 
 
 func _ready() -> void:
@@ -240,9 +274,9 @@ func refresh() -> void:
 	if view == null:
 		return
 	var on := online()
-	_offline.visible = not on
+	_offline.visible = _state == "offline"
 	view.show_controls(on)
-	if not on:
+	if _offline.visible:
 		var vr := Rect2(view.global_position - global_position, view.size)
 		var w := minf(Kit.sheet_width(), vr.size.x - 16.0)
 		_offline.size = Vector2(w, 0)
@@ -272,6 +306,7 @@ func search() -> void:
 
 func _on_results(results: Array) -> void:
 	## [{label, p: Vector2 world}]: in memory only, never logged or saved.
+	_privacy.text = privacy_text()   # names the search that answered
 	for c in _results.get_children():
 		c.queue_free()
 	_note.visible = results.is_empty()
@@ -289,7 +324,7 @@ func _on_results(results: Array) -> void:
 func use_area() -> void:
 	if _use.get_meta("blocked", false):
 		Motion.shake(_use)
-		Kit.toast("Zoom in until the square covers your town" if online() else "Can't reach the map right now")
+		Kit.toast("Zoom in until the square covers your town" if online() else ("Checking the map service" if checking() else "Can't reach the map right now"))
 		return
 	set_place(view.cell())
 	chosen.emit()
@@ -297,8 +332,7 @@ func use_area() -> void:
 
 
 func _credit() -> void:
-	Kit.sheet("Map credit",
-		"Map data © OpenStreetMap contributors, under the Open Database Licence (openstreetmap.org/copyright).\nMap design © OpenMapTiles (openmaptiles.org), CC BY 4.0.\nMap pictures from %s; search from %s." % [source_name(), search_name()],
+	Kit.sheet("Map credit", MapNet.credit_text(String(map_net().source_info()["id"])),
 		[{"text": "Close", "style": "secondary", "call": func(): pass}])
 
 
@@ -315,6 +349,7 @@ class PickView extends MapView:
 		custom_minimum_size = Vector2(0, 160)
 		home = Vector2(0.5, 0.5)
 		fit_pins = false
+		fill = false   # the whole world fits; empty bands are fine here
 
 	func _moved() -> void:
 		super()
@@ -339,14 +374,20 @@ class PickView extends MapView:
 	func home_pan(_z := -1.0) -> Vector2:
 		return Vector2.ZERO
 
+	var _land: ArrayMesh
+
 	func _paint_area(c: Node2D) -> void:
 		c.draw_rect(Rect2(0, 0, 1, 1), UI.MAP_WATER)
-		for poly in MapPicker.world_land():
-			c.draw_colored_polygon(poly, UI.MAP_LAND)
+		if _land == null:
+			var t := MapPicker.world_land()
+			if t.size() >= 3:
+				_land = MapView._tri_mesh(t)
+		if _land != null:
+			c.draw_mesh(_land, null, Transform2D.IDENTITY, UI.MAP_LAND)
 
 	func _paint_over(c: Control) -> void:
-		# Lines of longitude and latitude every 30 degrees: a sense of place
-		# while the world outline is not there (and over it, faintly).
+		# Lines of longitude and latitude every 30 degrees, faintly over the
+		# world outline: a sense of place.
 		var tl := to_screen(Vector2.ZERO)
 		var br := to_screen(Vector2.ONE)
 		var line := Color(UI.MAP_ROAD, 0.6)

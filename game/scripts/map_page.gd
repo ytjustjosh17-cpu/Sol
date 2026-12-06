@@ -17,9 +17,11 @@ const CHIP_FS := UI.FS_SECONDARY
 const CHIP_PAD := 10.0
 const CHIP_GAP := 4.0
 const COL_W := 132.0        # the sideways chip column
-const CARD_SIDE_W := 300.0  # the sideways card, beside the map
+const CARD_SIDE_W := 280.0  # the sideways card: a column down the map's right side
+const CARD_SIDE_MIN := 196.0
+const CARD_SIDE_PART := 0.42  # of the map's width
+const COMPACT_H := 460.0    # a map shorter than this (a small phone) gets the compact card
 const SIDE_MIN := 480.0     # a short window this wide or more lays out sideways; a narrower one (a split screen) stays upright and scrolls
-const CREDIT_REAL := "© OpenMapTiles © OpenStreetMap"
 
 var view: MapView
 var filter := "all"
@@ -37,10 +39,14 @@ var _c_kind: Label
 var _c_facts: Label
 var _c_details: Button
 var _c_buy: Button
+var _c_gap: Control
+var _c_margin: MarginContainer
+var compact := false              # the small phone's card: one line of facts, tighter edges
 var _first: PanelContainer        # the first-time choice
 var _loading: Control
 var _offline: PanelContainer
 var desk: MapDesk                 # a computer's layout (map_desk.gd)
+var net: MapNet                   # while a real area loads (map_net())
 
 
 func _init() -> void:
@@ -158,23 +164,40 @@ static func map_town() -> int:
 	return Game.map_town()
 
 
-# ---- SEAM (helper B): the area ---------------------------------------------------
+# ---- the area (MapStore and MapNet) ---------------------------------------------
 # A real area comes from MapStore (the place file and the cache) and MapNet
-# (the download). Until they land there is no place and no network: a real
-# area always falls back to the made-up town with the offline line, and the
-# credit names no source. Swap these four bodies for the engine's calls.
+# (the download, owned by this page while it is open). The credit is the
+# area's own source, so a cached area names the right service offline.
 
 static func has_place() -> bool:
-	return MapPicker.stub_place != Vector2i(-1, -1)   # MapStore.place() != null
+	return MapStore.place() != null
 
 
-static func source_credit() -> String:
-	return CREDIT_REAL   # Data.MAP_SOURCES[active]["credit"]
+static func source_credit(a: Object) -> String:
+	## The corner credit of a real area: the map service that drew it.
+	if a == null or String(a.get("kind")) != "real":
+		return ""
+	return String(MapNet.source_by_id(String(a.get("source")))["credit"])
+
+
+func map_net() -> MapNet:
+	## The page's own MapNet (tests drive it through its seams).
+	if net == null:
+		net = MapNet.new()
+		net.name = "MapNet"
+		add_child(net)
+		net.area_ready.connect(_on_area_ready)
+		net.area_failed.connect(_on_area_failed)
+	return net
 
 
 func _fetch_real() -> void:
-	## MapNet.load_area(MapStore.place()): area_ready or area_failed. Offline here.
-	_on_area_failed.call_deferred("offline")
+	## The cache first (offline too), then the download: area_ready or area_failed.
+	var c = MapStore.place()
+	if not c is Vector2i:
+		_on_area_failed.call_deferred("bad")
+		return
+	map_net().load_area(c)
 
 
 static func sideways() -> bool:
@@ -222,7 +245,7 @@ func _on_area_ready(a: Object) -> void:
 	_set_offline(false)
 	_area = a
 	view.set_area(a)
-	view.credit_text = source_credit()
+	view.credit_text = source_credit(a)
 	_ids_key = ""
 	_place_pins()
 	view.recentre()
@@ -239,14 +262,13 @@ func _place_pins() -> void:
 	## Frontier add theirs when they open); names, states and prices never
 	## depend on where they sit.
 	var ids: Array = []
-	var kinds := {}
 	for b in Game.businesses():
 		ids.append(String(b["id"]))
-		kinds[String(b["id"])] = String(b["kind"])
 	var key := ",".join(ids)
 	if key != _ids_key and _area != null:
 		_ids_key = key
-		view.set_pins(map_pins(), _area.call("place_pins", ids, kinds, map_seed()))
+		# Each company's own kinds of spot come from MAP_PIN_SPOTS by its id.
+		view.set_pins(map_pins(), _area.call("place_pins", ids, {}, map_seed()))
 	else:
 		view.set_pins(map_pins(), view.pos)
 
@@ -418,6 +440,7 @@ func _build_card() -> void:
 	m.add_theme_constant_override("margin_top", 4)
 	m.add_theme_constant_override("margin_right", 4)
 	_card.add_child(m)
+	_c_margin = m
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	m.add_child(v)
@@ -456,6 +479,7 @@ func _fill_card(v: VBoxContainer) -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 8
 	v.add_child(gap)
+	_c_gap = gap
 	var bh := BoxContainer.new()   # side by side; stacked in the slim sideways card
 	bh.name = "Actions"
 	bh.add_theme_constant_override("separation", 8)
@@ -533,6 +557,12 @@ func _card_texts() -> void:
 	_c_name.text = String(t["name"])
 	_c_kind.text = String(t["kind"])
 	_c_facts.text = String(t["facts"])
+	if compact:
+		# The small phone: the kind and the first line of facts share the
+		# line under the name, so the card is two rows (words, buttons).
+		_c_kind.text = String(t["kind"]) + " · " + String(t["facts"]).get_slice("\n", 0)
+		_c_kind.tooltip_text = _c_kind.text
+	_c_facts.visible = not compact
 	_c_buy.text = String(t["buy"])
 	_c_buy.tooltip_text = String(t["need"])
 	Page.set_enabled(_c_buy, bool(t["can"]))
@@ -751,8 +781,7 @@ func _set_offline(on: bool) -> void:
 
 
 func _credit_sheet() -> void:
-	Kit.sheet("Map credit",
-		"Map data © OpenStreetMap contributors, under the Open Database Licence (openstreetmap.org/copyright).\nMap design © OpenMapTiles (openmaptiles.org), CC BY 4.0.\nMap pictures from OpenFreeMap (openfreemap.org); search from VersaTiles (versatiles.org).",
+	Kit.sheet("Map credit", MapNet.credit_text(String(_area.get("source")) if _area != null else ""),
 		[{"text": "Close", "style": "secondary", "call": func(): pass}])
 
 
@@ -864,10 +893,15 @@ func _place_now() -> void:
 	var acts := _c_buy.get_parent() as BoxContainer
 	if acts.vertical != sideways():
 		acts.vertical = sideways()
+	_set_compact(not sideways() and vr.size.y < COMPACT_H)
+	_c_gap.size_flags_vertical = Control.SIZE_EXPAND_FILL if sideways() else Control.SIZE_FILL
 	if _card.visible:
 		if sideways():
-			_card.size = Vector2(minf(CARD_SIDE_W, vr.size.x * 0.55), 0)
-			_card.size = Vector2(_card.size.x, _card.get_combined_minimum_size().y)
+			# A column down the map's right side: the words at the top, the
+			# buttons at the foot, a steady width whatever the map's.
+			var cw := clampf(vr.size.x * CARD_SIDE_PART, minf(CARD_SIDE_MIN, vr.size.x - 120.0), CARD_SIDE_W)
+			_card.size = Vector2(cw, 0)
+			_card.size = Vector2(cw, maxf(_card.get_combined_minimum_size().y, vr.size.y - 16.0))
 			_card.position = Vector2(vr.end.x - _card.size.x - 8.0, vr.position.y + 8.0)
 			view.inset_bottom = 0.0
 			view.inset_right = _card.size.x + 8.0
@@ -892,6 +926,20 @@ func _place_now() -> void:
 		_offline.size = Vector2(ow, 0)
 		_offline.size = Vector2(ow, _offline.get_combined_minimum_size().y)
 		_offline.position = vr.position + Vector2((vr.size.x - ow) * 0.5, 8.0)
+
+
+func _set_compact(on: bool) -> void:
+	if on == compact or _c_margin == null:
+		return
+	compact = on
+	_c_margin.add_theme_constant_override("margin_bottom", 10 if on else 16)
+	_c_margin.add_theme_constant_override("margin_left", 12 if on else 16)
+	_c_gap.custom_minimum_size.y = 4 if on else 8
+	# The shared line may wrap there; elsewhere the kind is one trimmed line.
+	_c_kind.clip_text = not on
+	_c_kind.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if on else TextServer.AUTOWRAP_OFF
+	_c_kind.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if on else TextServer.OVERRUN_TRIM_ELLIPSIS
+	_card_texts()
 
 
 # ---- keys (a computer) and refresh ---------------------------------------------------

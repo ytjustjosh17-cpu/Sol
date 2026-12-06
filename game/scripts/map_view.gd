@@ -33,6 +33,7 @@ const BTN := 48.0
 const EDGE := 0.6          # pan a little past the cell's edge (its half is 0.5), no further
 
 var desk := false
+var fill := true           # the cell fills the whole view (fit to its longer side); the picker fits instead
 var zmin := ZMIN           # the picker zooms much further (map_picker.gd)
 var zmax := ZMAX
 var edge := EDGE
@@ -49,10 +50,14 @@ var inset_bottom := 0.0:   # a card covers this much of the map's foot: the butt
 	set(v):
 		inset_bottom = v
 		_place_controls()
+		if _canvas != null and fill:
+			pan = _clamped(pan, zoom)   # the card gone: back within the area
 var inset_right := 0.0:    # and this much of its right side (a phone held sideways)
 	set(v):
 		inset_right = v
 		_place_controls()
+		if _canvas != null and fill:
+			pan = _clamped(pan, zoom)   # the card gone: back within the area
 var credit_text := "":
 	set(v):
 		credit_text = v
@@ -82,6 +87,7 @@ var _dragging := false
 var _press_pos := Vector2.ZERO
 var _hover := ""
 var _mouse := Vector2(-1, -1)
+var _last_base := 0.0
 
 
 func _init(on_desk := false) -> void:
@@ -152,6 +158,11 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _over != null:
 		_over.size = size
+		# The same point stays in the middle when the view changes size (a
+		# list above it closes, the phone turns): pan is in units of base().
+		if _last_base > 0.0 and base() != _last_base:
+			pan = _clamped(pan * (base() / _last_base), zoom)
+		_last_base = base()
 		_place_controls()
 		_fit_home()
 		_moved()
@@ -162,8 +173,10 @@ var fit_pins := true   # the start zoom shows every pin round home (the picker s
 
 func _fit_home() -> void:
 	## The start zoom: as close as every pin still shows round home, with room
-	## for the discs and the buttons, never closer than LOD_THIN or further
-	## than the whole cell. A view still at the start follows the new one.
+	## for the discs and the buttons; and never so far out that two pins'
+	## discs overlap (on a small phone that zooms in, and the outer pins are
+	## a drag away). Never closer than LOD_THIN or further than the whole
+	## cell. A view still at the start follows the new one.
 	if not fit_pins or size.x <= 0.0 or size.y <= 0.0:
 		return
 	var was_home := at_home()
@@ -172,10 +185,25 @@ func _fit_home() -> void:
 		ext = ext.max((Vector2(pos[id]) - home).abs())
 	var room := size * 0.5 - Vector2(BTN + 20.0, PIN_R + LIFT + 12.0)
 	var z := minf(room.x / (ext.x * base()), room.y / (ext.y * base()))
+	z = maxf(z, sep_zoom())
 	home_zoom = clampf(z, 1.0, LOD_THIN - 0.01)
 	if was_home:
 		zoom = home_zoom
 		pan = home_pan()
+
+
+func sep_zoom() -> float:
+	## The zoom at which the two closest pins (or a pin and home) sit a whole
+	## disc apart, so no disc covers another.
+	var pts: Array = pos.values()
+	pts.append(home)
+	var d := INF
+	for i in pts.size():
+		for j in range(i + 1, pts.size()):
+			d = minf(d, (pts[i] as Vector2).distance_to(pts[j]))
+	if d == INF or d <= 0.0:
+		return 1.0
+	return (PIN_R * 2.0 + 4.0) / (d * base())
 
 
 func show_controls(on: bool) -> void:
@@ -265,8 +293,10 @@ static func _road_mesh(seg: PackedVector2Array, w: float) -> ArrayMesh:
 # ---- view ---------------------------------------------------------------------
 
 func base() -> float:
-	## Units per cell at zoom 1: the whole cell fits the view.
-	return maxf(1.0, minf(size.x, size.y))
+	## Units per cell at zoom 1. The map: the cell fills the view (fit to the
+	## longer side, so an upright phone has no empty bands above and below);
+	## the picker: the whole world fits.
+	return maxf(1.0, maxf(size.x, size.y) if fill else minf(size.x, size.y))
 
 
 func to_screen(q: Vector2) -> Vector2:
@@ -299,7 +329,7 @@ func at_home() -> bool:
 
 func zoom_step(f: float) -> void:
 	## + and -: zoom about the middle of the map.
-	var z := clampf(zoom * f, zmin, zmax)
+	var z := clampf(zoom * f, zoom_min(), zmax)
 	_glide_to(pan * (z / zoom), z)
 
 
@@ -324,18 +354,33 @@ func _glide_to(p: Vector2, z: float) -> void:
 
 
 func _clamped(p: Vector2, z: float) -> Vector2:
-	var lim := edge * base() * z
-	return p.clamp(Vector2(-lim, -lim), Vector2(lim, lim))
+	if not fill:
+		var lim := edge * base() * z
+		return p.clamp(Vector2(-lim, -lim), Vector2(lim, lim))
+	# The view's edges may go a little past the cell's (edge - 0.5 of it), no
+	# further, on each axis; a cell narrower than the view stays centred. A
+	# card over the map's foot (or right side) lends that much more room, so
+	# a pin near the edge can still sit clear of it.
+	var lim2 := (Vector2.ONE * edge * base() * z - size * 0.5).max(Vector2.ZERO)
+	return p.clamp(-lim2 - Vector2(inset_right, inset_bottom), lim2)
 
 
 func _zoom_about(f: float, at: Vector2) -> void:
-	var nz := clampf(zoom * f, zmin, zmax)
+	var nz := clampf(zoom * f, zoom_min(), zmax)
 	var k := nz / zoom
 	# Keep the point under the fingers (or the pointer) still.
 	var c := size * 0.5 + pan
 	var np := pan + (at - c) * (1.0 - k)
 	zoom = nz
 	pan = _clamped(np, nz)
+
+
+func zoom_min() -> float:
+	## The map zooms out until the whole cell shows (no further); the picker
+	## to its own zmin.
+	if fill and size.x > 0.0 and size.y > 0.0:
+		return minf(size.x, size.y) / maxf(size.x, size.y)
+	return zmin
 
 
 func lod() -> int:
@@ -676,60 +721,8 @@ class Layer extends Control:
 		m._paint_over(self)
 
 
-# ---- SEAM (helper B): the map's data ------------------------------------------
-# Until MapArea (map_area.gd) lands, the made-up town is this stub: one of
-# each kind (water, park, land, buildings, a main and a side road) so every
-# draw and level path runs, and pins on a spiral at the real 0.04 gap.
-# Swap: return MapArea.made_up(seed_v, town) here; nothing else changes.
+# ---- the map's data ------------------------------------------------------------
 
 static func made_up_area(seed_v: int, town: int) -> Object:
-	return StubArea.new(seed_v, town)
-
-
-class StubArea extends RefCounted:
-	var kind := "made"
-	var tris := {}
-	var roads := {}
-	var spots := {}
-	var home := Vector2(0.5, 0.5)
-
-	func _init(_seed_v := 0, _town := 0) -> void:
-		tris["land"] = _rect(Rect2(0.06, 0.06, 0.88, 0.5)) + _rect(Rect2(0.06, 0.66, 0.88, 0.28))
-		tris["water"] = _rect(Rect2(0.0, 0.58, 1.0, 0.06))
-		tris["park"] = _rect(Rect2(0.62, 0.14, 0.2, 0.16))
-		var b := PackedVector2Array()
-		for i in 6:
-			for j in 4:
-				b += _rect(Rect2(0.1 + i * 0.07, 0.12 + j * 0.1, 0.045, 0.06))
-		tris["building"] = b
-		roads["major"] = PackedVector2Array([Vector2(0, 0.5), Vector2(1, 0.5), Vector2(0.5, 0), Vector2(0.5, 1)])
-		var mi := PackedVector2Array()
-		for k in range(1, 10):
-			var t := k * 0.1
-			mi.append_array([Vector2(t, 0.05), Vector2(t, 0.56), Vector2(0.05, t * 0.55), Vector2(0.95, t * 0.55)])
-		roads["minor"] = mi
-
-	static func _rect(r: Rect2) -> PackedVector2Array:
-		return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, r.position, r.end, Vector2(r.position.x, r.end.y)])
-
-	func place_pins(ids: Array, _kinds: Dictionary, seed_v: int) -> Dictionary:
-		## A spiral out from home, off the water, at least 0.04 apart.
-		var out := {}
-		var turn := float(seed_v % 360) * PI / 180.0
-		var i := 0
-		var tries := 0
-		while out.size() < ids.size() and tries < 2000:
-			tries += 1
-			var a := turn + float(i) * 2.39996
-			var r := 0.07 + 0.042 * sqrt(float(i)) * 1.5
-			var p := home + Vector2(cos(a), sin(a)) * minf(r, 0.4)
-			i += 1
-			if p.y > 0.56 and p.y < 0.66:
-				continue
-			var ok := p.distance_to(home) >= 0.04
-			for q in out.values():
-				if p.distance_to(q) < 0.04:
-					ok = false
-			if ok:
-				out[ids[out.size()]] = p
-		return out
+	## The made-up town (MapTownGen): Sol's own streets, no map data.
+	return MapArea.made_up(seed_v, town)
