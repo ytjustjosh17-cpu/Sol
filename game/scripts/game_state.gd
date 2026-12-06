@@ -3346,20 +3346,23 @@ func pc_refund_seen() -> void:
 
 
 func old_miner_spend() -> float:
-	## What the miners and miner upgrades in `miners` cost: each miner at its
-	## price (RIG_BASE x RIG_GROWTH^i, or the cash recorded if more) and each
-	## upgrade level at its cost formula for the save's counts.
+	## What the miners and miner upgrades in `miners` cost, never more than
+	## was paid: the miners at the cash the save records for them (`hash`;
+	## RIG_BASE x RIG_GROWTH^i each if it records none), and each upgrade
+	## level at its price formula's floor (min x growth^level). An upgrade's
+	## real price came from mining or company income at the time, which the
+	## save doesn't keep; today's would refund 3 to 4 times what the robot
+	## paid (measured), so new money.
 	var n := rigs_total()
-	var rigs := 0.0
-	for i in n:
-		rigs += Data.RIG_BASE * pow(Data.RIG_GROWTH, i)
-	var total := maxf(rigs, float(miners.get("hash", 0.0)))
+	var total := float(miners.get("hash", 0.0))
+	if not (total > 0.0):
+		total = 0.0
+		for i in n:
+			total += Data.RIG_BASE * pow(Data.RIG_GROWTH, i)
 	for kind in ["speed", "cool"]:
-		var lv := miner_up_level(kind)
-		for k in lv:
-			miners[kind] = k
-			total += miner_up_cost(kind)
-		miners[kind] = lv
+		var u: Dictionary = Data.MINER_UPS[kind]
+		for k in clampi(miner_up_level(kind), 0, int(u["max"])):
+			total += float(u["min"]) * pow(float(u["growth"]), k)
 	return safe_money(total)
 
 
@@ -5149,8 +5152,8 @@ func _ensure_daily() -> void:
 		{"id": "taps", "text": "Tap %d times", "goal": 200},
 		{"id": "boost", "text": "Use the tap boost", "goal": 1},
 	]
-	if _can_invest():
-		pool.append({"id": "invest", "text": "Invest %d times", "goal": 3})
+	if _can_invest():   # 1.7: in its old place, so the day's pick is as before
+		pool.insert(1, {"id": "invest", "text": "Invest %d times", "goal": 3})
 	if _units_left() >= 5:
 		pool.append({"id": "units", "text": "Buy %d units", "goal": 5})
 	if _can_still_expand():
@@ -5302,8 +5305,8 @@ func _ensure_weekly() -> void:
 		{"id": "taps", "text": "Tap %s times" % group(800), "goal": 800.0},
 		{"id": "earn", "text": "Earn %s" % money_short(earn_goal), "goal": earn_goal, "money": true},
 	]
-	if _can_invest():
-		pool.append({"id": "invest", "text": "Invest 10 times", "goal": 10.0})
+	if _can_invest():   # 1.7: in its old place, so the week's pick is as before
+		pool.insert(1, {"id": "invest", "text": "Invest 10 times", "goal": 10.0})
 	if pool.size() < 3:
 		pool.append({"id": "boost", "text": "Use the tap boost 3 times", "goal": 3.0})   # 1.7: in place of investing before the PC
 	if _units_left() >= 30:

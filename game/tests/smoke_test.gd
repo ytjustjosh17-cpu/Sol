@@ -4755,18 +4755,19 @@ func _pc_old_saves(game) -> void:
 	d["coins"] = {"BTC": {"qty": 0.5, "cost": 20000.0}, "SOL": {"qty": 3.0, "cost": 300.0, "staked": 2.0, "stake_until": 1.8e9 + 3600.0}}
 	d["saved_at"] = 1.8e9   # no time away, so nothing is mined or locked meanwhile
 	var old_json := JSON.stringify(d)
-	# Expected refund, from the price formulas: each miner, each Faster
-	# chips level (8 h of what the miners then mined, at least £50K, x1.8 a
-	# level) and the Better cooling level (no companies: its £100K floor).
+	# Expected refund, from the price formulas: each miner at RIG_BASE x
+	# RIG_GROWTH^i (the cash the save records), and each upgrade level at its
+	# formula's floor, never more than was paid: Faster chips £50K then x1.8,
+	# Better cooling £100K.
 	var sp: Dictionary = Data.MINER_UPS["speed"]
 	var want := hash_paid
 	for k in 2:
-		var raw := hash_paid * Data.MINE_YIELD * (1.0 + float(sp["step"]) * k)
-		want += maxf(float(sp["min"]), raw * float(sp["hours"])) * pow(float(sp["growth"]), k)
+		want += float(sp["min"]) * pow(float(sp["growth"]), k)
 	want += float(Data.MINER_UPS["cool"]["min"])
+	_check(absf(want - hash_paid - 240000.0) < 0.01, "old save: the upgrade floors are £50K + £90K + £100K")
 	_put(game.SAVE_PATH, old_json)
 	game.load_game()
-	_check(absf(game.cash - 5000.0 - want) < 0.01 and absf(game.pc_refund() - want) < 0.01, "old save: miners and upgrades refunded in full, %s (got %s)" % [game.money_short(want), game.money_short(game.cash - 5000.0)])
+	_check(absf(game.cash - 5000.0 - want) < 0.01 and absf(game.pc_refund() - want) < 0.01, "old save: miners and upgrades refunded, never more than was paid, %s (got %s)" % [game.money_short(want), game.money_short(game.cash - 5000.0)])
 	_check(game.pc_owned() and game.app_installed("stocks") and game.app_installed("wallet") and game.app_installed("miner"), "old save: the PC with Stocks, Coin Wallet and Crypto Miner, free")
 	_check(game.rigs_total() == 0 and game.miner_up_level("speed") == 0 and game.miner_up_level("cool") == 0 and game.mining_value_per_hour() == 0.0 and game.mine_target == "BTC", "old save: mining starts again from no parts (the coin choice stays)")
 	_check(game.holding(game.shares, "NRV") == 10.0 and game.holding(game.coins, "BTC") == 0.5 and game.holding(game.coins, "SOL") == 3.0 and game.staked("SOL") == 2.0 and game.stake_left("SOL") > 0.0, "old save: shares, coins and locks unchanged")
