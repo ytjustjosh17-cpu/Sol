@@ -19,7 +19,7 @@ const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
 const SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 const SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 29   # 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos (see _migrate)
+const SAVE_VERSION := 30   # 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -34,6 +34,7 @@ const MARKET_TICK_S := 60.0
 const MARKET_HIST := 120   # 1-minute points (2 hours)
 const HIST_Q := 96         # 15-minute points (1 day)
 const HIST_H := 168        # hourly points (1 week)
+const HIST_M := 120        # 6-hour points (30 days, 1.7: the month chart)
 const NEWS_MAX := 120  # about 2 days of headlines
 
 # ---- saved state ---------------------------------------------------------
@@ -53,6 +54,9 @@ var prices := {}       # sym -> price (shares and coins)
 var price_hist := {}   # sym -> Array of 1-minute prices
 var hist_q := {}       # sym -> Array of 15-minute prices
 var hist_h := {}       # sym -> Array of hourly prices
+var hist_m := {}       # sym -> Array of 6-hourly prices (v30: the month chart)
+var market := market_default()   # v30: the crypto mood, all-time highs, price alerts, the halving (see "better crypto prices")
+var market_plain := false   # tests and the robot (SIM_MKT_PLAIN=1): the market as before 1.7 step 3 (no moods, Bitcoin lead, meme jumps or halving)
 var moods := {}        # sym or sector -> news effect on fair price
 var coin_shift := {}   # coin -> lasting news effect on its long-run price (log)
 var trends := {}       # coin -> current trend per minute
@@ -2776,7 +2780,7 @@ func _mine_raw_value() -> float:
 	## whichever coin it digs, so switching coins never changes what you earn.
 	if not mining_on():
 		return 0.0
-	return float(miners.get("hash", 0.0)) * Data.MINE_YIELD * float(mine_eff.get(mine_target, 1.0)) * (1.0 + Data.UP_MINE if has_up("mine") else 1.0) \
+	return float(miners.get("hash", 0.0)) * Data.MINE_YIELD * coin_mine_mult(mine_target) * (1.0 + Data.UP_MINE if has_up("mine") else 1.0) \
 		* (1.0 + float(Data.MINER_UPS["speed"]["step"]) * miner_up_level("speed"))
 
 
@@ -4423,9 +4427,12 @@ func change_pct(sym: String, minutes: int) -> float:
 	elif minutes <= HIST_Q * 15:
 		series = hist_q.get(sym, [])
 		back = minutes / 15
-	else:
+	elif minutes <= HIST_H * 60:
 		series = hist_h.get(sym, [])
 		back = minutes / 60
+	else:
+		series = hist_m.get(sym, [])   # 1.7: the month
+		back = minutes / 360
 	if series.size() < 2:
 		return 0.0
 	var a: float = series[maxi(0, series.size() - 1 - back)]
@@ -4438,6 +4445,8 @@ func series(sym: String, range_name: String) -> Array:
 			return hist_q.get(sym, [])
 		"1W":
 			return hist_h.get(sym, [])
+		"1M":
+			return hist_m.get(sym, [])
 	return price_hist.get(sym, [])
 
 
@@ -4755,26 +4764,58 @@ func _market_tick(minutes := 1) -> void:
 		moods[sym] = clampf(float(moods.get(sym, 1.0)) * exp(randfn(0.0, vol * 0.45 * sqrt(m))), 0.2, 5.0)
 		var fair := float(s[2]) * exp(Data.STOCK_GROWTH * ticks) * float(moods.get(sym, 1.0)) * float(moods.get(s[4], 1.0)) * float(lifts.get(s[4], 1.0))
 		_step(sym, fair, follow, vol * 0.04 * sqrt(m))
+	# 1.7 step 3: the crypto mood first (its own random numbers): it may end
+	# now, with its sharp move the other way, and it sets this step's swing
+	# and tilt. Then meme coins' own jumps.
+	var tilt := 0.0
+	var mvol := 1.0
+	if not market_plain:
+		var mr := RandomNumberGenerator.new()
+		mr.seed = hash([house_seed, int(ticks), "mkt"])
+		tilt = _mood_step(m, mr)
+		mvol = float(Data.MOODS[coin_mood()]["vol"])
+		_meme_jumps(m, mr)
+	# Two passes: the shared random numbers are drawn in the same order as
+	# ever (a coin's trend, its move, its price noise), then each coin's move
+	# is mixed with Bitcoin's in the same minute (Data.COIN_BETA).
+	var draws := {}
 	for c in Data.COINS:
 		var sym: String = c[0]
 		# Coins wander in boom and bust phases that change every few hours.
 		# 1.4: trends and news scale with the coin's own risk (COIN_RISK_MID is
 		# a middling coin), so a low-risk coin really moves less than a wild one.
 		if not trends.has(sym) or randf() < m / 180.0:
-			trends[sym] = randfn(0.0, 0.0002 * float(c[3]) / Data.COIN_RISK_MID)
-		var f_log := float(fair_log.get(sym, log(float(c[2])))) + float(trends[sym]) * m + randfn(0.0, float(c[3]) * 0.2 * sqrt(m))
+			trends[sym] = randfn(0.0, 0.0002 * float(c[3]) / Data.COIN_RISK_MID * (1.0 if market_plain else Data.MOOD_TREND))
+		draws[sym] = [randfn(0.0, 1.0), randfn(0.0, 1.0)]
+	var zb: float = draws["BTC"][0] if draws.has("BTC") else 0.0
+	for c in Data.COINS:
+		var sym: String = c[0]
+		var z: float = draws[sym][0]
+		var sd := float(c[3]) * 0.2 * sqrt(m)
+		var f_log := float(fair_log.get(sym, log(float(c[2])))) + float(trends[sym]) * m
+		if not market_plain:
+			var b := coin_beta(sym)
+			z = b * zb + sqrt(maxf(0.0, 1.0 - b * b)) * z
+			sd *= Data.MOOD_NOISE * mvol * (Data.MEME_CALM if sym in Data.MEME_COINS else 1.0)
+			f_log += tilt * mood_scale(sym)
+		f_log += sd * z
 		# No pull back home (1.1): any pull made dips bounce, which the market
 		# test caught. Coins wander freely within wide limits (x20 either way).
 		var anchor := log(float(c[2])) + float(coin_shift.get(sym, 0.0))
 		fair_log[sym] = clampf(f_log, anchor - 3.0, anchor + 3.0)
 		coin_shift[sym] = float(coin_shift.get(sym, 0.0)) * pow(0.99995, m)
 		var fair := exp(float(fair_log[sym]))
-		_step(sym, fair, follow, float(c[3]) * 0.03 * sqrt(m))
+		var p := price(sym)
+		if p <= 0.0:
+			p = fair
+		p *= exp((log(fair) - log(p)) * follow + float(c[3]) * 0.03 * sqrt(m) * float(draws[sym][1]))
+		prices[sym] = p
 	for k in mine_eff.keys():
 		# Mining news wears off over about two days.
 		mine_eff[k] = 1.0 + (float(mine_eff[k]) - 1.0) * pow(0.9995, m)
 	if randf() < m / Data.NEWS_EVERY_MIN:
 		_news_event()
+	_market_after()   # 1.7 step 3: all-time highs and price alerts
 
 
 static var _sector_most := {}
@@ -4830,6 +4871,8 @@ func _record_prices(minutes: int) -> void:
 			_push(hist_q, sym, HIST_Q)
 		if t % 60 == 0:
 			_push(hist_h, sym, HIST_H)
+		if t % 360 == 0:
+			_push(hist_m, sym, HIST_M)
 
 
 func _catch_up(quarters: int, end_t: float) -> void:
@@ -4980,6 +5023,10 @@ func _init_market() -> void:
 					arr.push_front(_sig(exp(lp)))
 					lp += rng.randfn(0.0, vol * sqrt(float(spec[2])))
 				(spec[0] as Dictionary)[sym] = arr
+	# 1.7 step 3: the month chart (6-hourly) and each coin's all-time high.
+	if not bool(market.get("m_built", false)) or hist_m.size() < Data.STOCKS.size() + Data.COINS.size():
+		_build_hist_m()
+	_ath_from_history()
 
 
 func _end_on(saved: Dictionary) -> void:
@@ -4993,16 +5040,381 @@ func _end_on(saved: Dictionary) -> void:
 			continue
 		var f := want / now_p
 		_heavy_cache.clear()
-		for store in [price_hist, hist_q, hist_h]:
+		for store in [price_hist, hist_q, hist_h, hist_m]:
 			var h: Array = store.get(sym, [])
 			for i in range(h.size()):
 				h[i] = _sig(float(h[i]) * f)
 		prices[sym] = want
+		(market["ath"] as Dictionary).erase(sym)   # rebuilt from the scaled history
 		var st := _stock(sym)
 		if not st.is_empty():
 			moods[sym] = clampf(want / (float(st[2]) * exp(Data.STOCK_GROWTH * ticks) * float(moods.get(st[4], 1.0))), 0.2, 5.0)
 		elif not _coin(sym).is_empty():
 			fair_log[sym] = log(want)
+
+
+# ==== better crypto prices (1.7 step 3) =====================================
+# One saved record, `market` (v30), kept through a rebirth, a reset and a
+# restore like the prices (it is the world, not your save): the crypto mood,
+# each coin's all-time high, price alerts and the Bitcoin halving. Moods and
+# meme jumps draw their own random numbers (seeded by the save and the minute),
+# so the shared ones, and so the robot's seeds, are untouched; `market_plain`
+# turns every new move off. Moods move with the prices (a clock set forward
+# moves them as time away does, at most a week; set back, nothing), and the
+# halving counts paid time only. Nothing shown here tells you where prices go:
+# a mood's tilt and the sharp move that ends it cancel on average, Bitcoin
+# leads in the same minute (never later), and the halving moves mining only.
+
+static func market_default() -> Dictionary:
+	return {"mood": "calm", "since": 0.0, "ath": {}, "alerts": [], "halve": {"era": 0, "t": 0.0}, "m_built": false}
+
+
+static func _market_clean(v) -> Dictionary:
+	## A saved market record made safe: a known mood, numbers that are
+	## numbers, alerts for real coins, at most ALERT_MAX of them.
+	var d := market_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return d
+	if Data.MOODS.has(String(v.get("mood", ""))):
+		d["mood"] = String(v["mood"])
+	var since = v.get("since", 0.0)
+	if typeof(since) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(since)):
+		d["since"] = float(since)
+	if typeof(v.get("ath")) == TYPE_DICTIONARY:
+		for sym in (v["ath"] as Dictionary).keys():
+			var a = v["ath"][sym]
+			if not Data.coin(String(sym)).is_empty() and typeof(a) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(a)) and float(a) > 0.0:
+				d["ath"][String(sym)] = float(a)
+	if typeof(v.get("alerts")) == TYPE_ARRAY:
+		for al in v["alerts"]:
+			if typeof(al) != TYPE_DICTIONARY or (d["alerts"] as Array).size() >= Data.ALERT_MAX:
+				continue
+			var at = al.get("at", 0.0)
+			if Data.coin(String(al.get("sym", ""))).is_empty() or not (typeof(at) in [TYPE_FLOAT, TYPE_INT]) or not is_finite(float(at)) or float(at) <= 0.0:
+				continue
+			(d["alerts"] as Array).append({"sym": String(al["sym"]), "at": float(at), "above": bool(al.get("above", true))})
+	if typeof(v.get("halve")) == TYPE_DICTIONARY:
+		var era = v["halve"].get("era", 0)
+		var t = v["halve"].get("t", 0.0)
+		if typeof(era) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(era)):
+			d["halve"]["era"] = clampi(int(era), 0, 100000)
+		if typeof(t) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(t)):
+			d["halve"]["t"] = clampf(float(t), 0.0, Data.HALVING_DAYS * 86400.0)
+	d["m_built"] = bool(v.get("m_built", false))
+	return d
+
+
+static func _migrate_v30(d: Dictionary) -> void:
+	## 1.7 step 3: a calm market, no alerts, the halving clock at nought.
+	## The month chart and the all-time highs are built from the price
+	## history on load (_init_market), so they start from what the save had.
+	d["market"] = market_default()
+	d["hist_m"] = {}
+
+
+func coin_mood() -> String:
+	## The crypto mood now: "calm", "bull", "crash" or "frenzy" (Data.MOODS).
+	if market_plain:
+		return "calm"
+	var id := String(market.get("mood", "calm"))
+	return id if Data.MOODS.has(id) else "calm"
+
+
+func mood_name(id := "") -> String:
+	return String(Data.MOODS[id if Data.MOODS.has(id) else coin_mood()]["name"])
+
+
+func mood_blurb(id := "") -> String:
+	return String(Data.MOODS[id if Data.MOODS.has(id) else coin_mood()]["blurb"])
+
+
+func mood_age_s() -> float:
+	## How long this mood has lasted (says nothing about when it ends).
+	return maxf(0.0, now() - float(market.get("since", 0.0)))
+
+
+static func coin_beta(sym: String) -> float:
+	## How much of a coin's random move is Bitcoin's (same minute): 1 for BTC.
+	return float(Data.COIN_BETA.get(sym, 0.5))
+
+
+static func mood_scale(sym: String) -> float:
+	## A mood's tilt and end move for this coin, against a middling coin:
+	## riskier coins move more, coins that follow Bitcoin less move less.
+	var c := Data.coin(sym)
+	return float(c[3]) / Data.COIN_RISK_MID * coin_beta(sym) if not c.is_empty() else 0.0
+
+
+static func mood_end_chance(id: String, m: float) -> float:
+	## The chance a mood ends within m minutes: the same every minute.
+	return 1.0 - exp(-m / (float(Data.MOODS[id]["hours"]) * 60.0))
+
+
+func _mood_step(m: float, rng: RandomNumberGenerator) -> float:
+	## One market step of the mood. Returns this step's tilt (log, for a
+	## middling coin). The tilt is the mood's lift times its chance of ending
+	## now, and if it ends the coins give the lift back at once: so on
+	## average the tilt and the end cancel, whatever the mood shows.
+	var id := coin_mood()
+	var p_end := mood_end_chance(id, m)
+	var lift := float(Data.MOODS[id]["lift"])
+	var tilt := lift * p_end
+	if rng.randf() >= p_end:
+		return tilt
+	# It ends: the sharp move the other way, then the next mood.
+	if lift != 0.0:
+		for c in Data.COINS:
+			var f := exp(-lift * mood_scale(c[0]))
+			fair_log[c[0]] = float(fair_log.get(c[0], log(float(c[2])))) + log(f)
+			prices[c[0]] = price(c[0]) * f
+	var total := 0.0
+	for k in Data.MOOD_ORDER:
+		if k != id:
+			total += float(Data.MOODS[k]["weight"])
+	var pick := rng.randf() * total
+	var next := id
+	for k in Data.MOOD_ORDER:
+		if k == id:
+			continue
+		next = k
+		pick -= float(Data.MOODS[k]["weight"])
+		if pick < 0.0:
+			break
+	market["mood"] = next
+	market["since"] = _tick_t if _tick_t >= 0.0 else now()
+	var text: String = Data.MOOD_NEWS[next]
+	if Data.MOOD_END.has(id):
+		text = "%s. Now: %s" % [Data.MOOD_END[id], mood_name(next)]
+	_add_news({"text": text, "sym": "", "pct": 0.0, "mood": next}, true)
+	return tilt
+
+
+func _meme_jumps(m: float, rng: RandomNumberGenerator) -> void:
+	## Meme coins jump on their own now and then, up or down alike (the same
+	## size in log terms, so a jump is no tip either way).
+	var p := 1.0 - exp(-m * Data.MEME_JUMP_H / 60.0)
+	for sym in Data.MEME_COINS:
+		if rng.randf() >= p or Data.coin(sym).is_empty():
+			continue
+		var j := rng.randf_range(Data.MEME_JUMP[0], Data.MEME_JUMP[1]) * (1.0 if rng.randf() < 0.5 else -1.0)
+		fair_log[sym] = float(fair_log.get(sym, log(float(Data.coin(sym)[2])))) + j
+		prices[sym] = price(sym) * exp(j)
+
+
+func _add_news(item: Dictionary, signal_it: bool) -> void:
+	## A headline into the feed (stamped with the step's time), counted so
+	## pages refresh. signal_it false: a quiet note (price alerts).
+	item["t"] = _tick_t if _tick_t >= 0.0 else now()
+	news.append(item)
+	_heavy_cache.clear()
+	while news.size() > NEWS_MAX:
+		news.pop_front()
+	_bump("news_total")
+	if signal_it and not _quiet:
+		market_news.emit(item)
+
+
+static func news_is_coin(item: Dictionary) -> bool:
+	## Crypto news: about a coin, or the crypto mood.
+	return item.has("mood") or not Data.coin(String(item.get("sym", ""))).is_empty()
+
+
+static func news_size(item: Dictionary) -> String:
+	## "Small", "Big" or "Huge" from the move a headline caused (Data.NEWS_SIZE);
+	## a mood change is Huge, mining news Big; a price alert has no size.
+	if item.has("alert"):
+		return ""
+	if item.has("mood"):
+		return "Huge"
+	if item.has("mine"):
+		return "Big"
+	var p := absf(float(item.get("pct", 0.0)))
+	if p < Data.NEWS_SIZE[0]:
+		return "Small"
+	return "Big" if p < Data.NEWS_SIZE[1] else "Huge"
+
+
+func _market_after() -> void:
+	## After each market step: all-time highs, then price alerts.
+	var highs: Dictionary = market["ath"]
+	for c in Data.COINS:
+		var p := price(c[0])
+		if p > float(highs.get(c[0], 0.0)):
+			highs[c[0]] = p
+	var alerts: Array = market["alerts"]
+	if alerts.is_empty():
+		return
+	var keep: Array = []
+	for al in alerts:
+		var sym := String(al["sym"])
+		var p := price(sym)
+		var hit := p >= float(al["at"]) if bool(al["above"]) else p <= float(al["at"])
+		if not hit:
+			keep.append(al)
+			continue
+		_add_news({"text": "%s is %s %s" % [sym, "over" if bool(al["above"]) else "under", alert_money(float(al["at"]))],
+			"sym": sym, "pct": 0.0, "alert": true, "above": bool(al["above"])}, false)
+	market["alerts"] = keep
+
+
+static func alert_money(v: float) -> String:
+	## An alert's price as the news and the page say it.
+	return money_short(v) if v >= 1000.0 else CUR + _price_figs(v)
+
+
+static func _price_figs(v: float) -> String:
+	## A small price with three significant figures (0.00000812, 1.23, 140).
+	if v <= 0.0:
+		return "0"
+	var d := maxi(0, 2 - int(floor(log(v) / log(10.0))))
+	return String.num(v, mini(d, 12))
+
+
+func ath(sym: String) -> float:
+	## The highest price this coin has reached (in any history kept, then every step).
+	return maxf(float((market["ath"] as Dictionary).get(sym, 0.0)), price(sym))
+
+
+func ath_under_pct(sym: String) -> float:
+	## How far under its all-time high the coin is now, in % (0 at the high).
+	var a := ath(sym)
+	return (1.0 - price(sym) / a) * 100.0 if a > 0.0 else 0.0
+
+
+# ---- price alerts ----
+
+func alert_block_reason() -> String:
+	## "" when one more alert can be set.
+	var why := trade_block_reason("coin")
+	if why != "":
+		return why
+	if (market["alerts"] as Array).size() >= Data.ALERT_MAX:
+		return "Up to %d alerts" % Data.ALERT_MAX
+	return ""
+
+
+func add_alert(sym: String, at: float) -> bool:
+	## Tell me when sym crosses `at` (over it if that is above today's price,
+	## else under it): a quiet line in the news, never a pop-up. One use.
+	if Data.coin(sym).is_empty() or not is_finite(at) or at <= 0.0 or alert_block_reason() != "" or price(sym) <= 0.0:
+		return false
+	for al in market["alerts"]:
+		if String(al["sym"]) == sym and absf(float(al["at"]) - at) <= at * 1e-9:
+			return false   # that one is set already
+	(market["alerts"] as Array).append({"sym": sym, "at": at, "above": at > price(sym)})
+	_save_soon = true
+	_mark()
+	return true
+
+
+func alert_price(sym: String, pct: float) -> float:
+	## A price pct% from today's, rounded to three figures (what a choice shows is what it sets).
+	return sig3(price(sym) * (1.0 + pct / 100.0))
+
+
+static func sig3(v: float) -> float:
+	if v <= 0.0 or not is_finite(v):
+		return v
+	return snappedf(v, pow(10.0, floor(log(v) / log(10.0)) - 2.0))
+
+
+func alerts_for(sym: String) -> Array:
+	## This coin's alerts: [{sym, at, above}], in the order set.
+	return (market["alerts"] as Array).filter(func(al): return String(al["sym"]) == sym)
+
+
+func remove_alert(sym: String, at: float) -> bool:
+	var alerts: Array = market["alerts"]
+	for i in alerts.size():
+		if String(alerts[i]["sym"]) == sym and absf(float(alerts[i]["at"]) - at) <= at * 1e-9:
+			alerts.remove_at(i)
+			_save_soon = true
+			_mark()
+			return true
+	return false
+
+
+# ---- the Bitcoin halving ----
+
+func halving_era() -> int:
+	return int(market["halve"]["era"])
+
+
+func halving_left_s() -> float:
+	## Paid seconds until Bitcoin's next halving.
+	return maxf(0.0, Data.HALVING_DAYS * 86400.0 - float(market["halve"]["t"]))
+
+
+func btc_mine_mult() -> float:
+	## Bitcoin mining's pay against other coins: HALVING_LOW just after a
+	## halving, climbing to twice that just before the next.
+	if market_plain:
+		return 1.0
+	return Data.HALVING_LOW * pow(2.0, clampf(float(market["halve"]["t"]) / (Data.HALVING_DAYS * 86400.0), 0.0, 1.0))
+
+
+func coin_mine_mult(sym: String) -> float:
+	## How fast mining this coin pays now, 1 = normal: mining news, and for
+	## Bitcoin the halving. The Miner and the robot read this one number.
+	return float(mine_eff.get(sym, 1.0)) * (btc_mine_mult() if sym == "BTC" else 1.0)
+
+
+func _tick_halving(dt: float) -> void:
+	## Paid time only (_accrue), so a clock moved, a pull-back or a restored
+	## backup brings no halving closer or further.
+	if market_plain or not (dt > 0.0) or not is_finite(dt):
+		return
+	var span := Data.HALVING_DAYS * 86400.0
+	var t := float(market["halve"]["t"]) + dt
+	while t >= span:
+		t -= span
+		market["halve"]["era"] = halving_era() + 1
+		_add_news({"text": "Bitcoin halving: mining Bitcoin now pays half", "sym": "BTC", "pct": -50.0, "mine": false, "halving": true}, true)
+	market["halve"]["t"] = t
+
+
+# ---- the month chart ----
+
+func _build_hist_m() -> void:
+	## Each coin and share's 6-hourly history: every 6th hourly point it has,
+	## then (before that) a believable walk that ends where those begin.
+	## Once per save (old saves, a new market), and for anything added later.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 910
+	var built := bool(market.get("m_built", false))
+	for list in [Data.STOCKS, Data.COINS]:
+		for a in list:
+			var sym: String = a[0]
+			if built and hist_m.has(sym) and not (hist_m[sym] as Array).is_empty():
+				continue
+			var hh: Array = hist_h.get(sym, [])
+			var arr: Array = []
+			var i := hh.size() - 1
+			while i >= 0 and arr.size() < HIST_M:
+				arr.push_front(float(hh[i]))
+				i -= 6
+			var vol: float = float(a[3]) * 0.2 if list == Data.COINS else 0.006
+			var lp := log(float(arr[0]) if not arr.is_empty() and float(arr[0]) > 0.0 else maxf(price(sym), 1e-12))
+			while arr.size() < HIST_M:
+				lp += rng.randfn(0.0, vol * sqrt(360.0))
+				arr.push_front(_sig(exp(lp)))
+			hist_m[sym] = arr
+	market["m_built"] = true
+	_heavy_cache.clear()
+
+
+func _ath_from_history() -> void:
+	## A coin's all-time high starts at the highest price in any history kept.
+	var highs: Dictionary = market["ath"]
+	for c in Data.COINS:
+		var sym: String = c[0]
+		if highs.has(sym):
+			continue
+		var hi := price(sym)
+		for store in [price_hist, hist_q, hist_h, hist_m]:
+			for v in (store as Dictionary).get(sym, []):
+				hi = maxf(hi, float(v))
+		highs[sym] = hi
 
 
 # ==== property ============================================================
@@ -7852,6 +8264,7 @@ func _accrue(dt: float) -> void:
 	if dt > 0.0:
 		_tick_installs(dt)   # 1.7: downloads move on paid time only
 		_tick_videos(dt)     # 1.7 step 2: edits, uploads, views and sponsors too
+		_tick_halving(dt)    # 1.7 step 3: the Bitcoin halving counts paid time
 	for sym in coins.keys():
 		var st := staked(sym)
 		if st > 0.0:
@@ -7879,7 +8292,7 @@ func to_dict() -> Dictionary:
 		"boost_until": boost_until, "boost_ready_at": boost_ready_at, "boosts_used": boosts_used,
 		"ibost_until": ibost_until, "ibost_ready_at": ibost_ready_at,
 		"biz": biz, "shares": shares, "coins": coins, "prices": prices, "price_hist": price_hist,
-		"hist_q": hist_q, "hist_h": hist_h, "moods": moods, "coin_shift": coin_shift, "trends": trends, "fair_log": fair_log, "news": news,
+		"hist_q": hist_q, "hist_h": hist_h, "hist_m": hist_m, "market": market, "moods": moods, "coin_shift": coin_shift, "trends": trends, "fair_log": fair_log, "news": news,
 		"props": props, "items": items, "mergers": mergers, "synergies": synergies, "miners": miners, "mine_target": mine_target, "upgrades": upgrades, "away_lv": away_lv, "auto_level": auto_level, "bank": bank, "rewards": rewards, "rebirth": rebirth, "casino": casino, "mine_eff": mine_eff, "achieved": achieved, "home": home,
 		"counters": counters, "daily": daily, "weekly": weekly, "season": season, "history": history,
 		"calendar": calendar, "monthly": monthly, "visits": visits,
@@ -7899,7 +8312,7 @@ func to_dict() -> Dictionary:
 # bet costs about a millisecond instead of a frame and a half. A key's text
 # is rebuilt when it is marked stale (each place that changes it clears the
 # cache) or when its cheap fingerprint (sizes and newest entries) changes.
-const HEAVY_KEYS := ["price_hist", "hist_q", "hist_h", "history", "news"]
+const HEAVY_KEYS := ["price_hist", "hist_q", "hist_h", "hist_m", "history", "news"]
 var _heavy_cache := {}   # key -> [fingerprint, json text]
 
 
@@ -8193,7 +8606,7 @@ var _guard := {}
 
 func backup_code() -> String:
 	var d := to_dict()
-	for k in ["price_hist", "hist_q", "hist_h", "news"]:
+	for k in ["price_hist", "hist_q", "hist_h", "hist_m", "news"]:
 		d.erase(k)
 	# Secrets stay on the phone: a casino round in play (its outcome is fixed
 	# when it starts) and the jackpot salt. A restore re-rolls the salt and
@@ -8291,7 +8704,7 @@ func restore_code(text: String) -> bool:
 	d["saved_at"] = now()  # no time passes on restore, so it can't re-roll the market
 	# Keep today's market and deal, so a restore can't rewind prices or re-roll a deal.
 	var live := to_dict()
-	for k in ["prices", "price_hist", "hist_q", "hist_h", "moods", "coin_shift", "trends", "fair_log", "news", "deal", "deal_wait", "mine_eff"]:
+	for k in ["prices", "price_hist", "hist_q", "hist_h", "hist_m", "market", "moods", "coin_shift", "trends", "fair_log", "news", "deal", "deal_wait", "mine_eff"]:
 		d[k] = live[k]
 	# This device's clock guard stays (a code carries none; an old one's is dropped).
 	if typeof(d.get("counters")) == TYPE_DICTIONARY:
@@ -8657,6 +9070,9 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	if v < 29:
 		_migrate_v29(d)
 		v = 29
+	if v < 30:
+		_migrate_v30(d)
+		v = 30
 	d["version"] = v
 	return d
 
@@ -8776,6 +9192,8 @@ func _reset_state() -> void:
 	price_hist = {}
 	hist_q = {}
 	hist_h = {}
+	hist_m = {}
+	market = market_default()
 	moods = {}
 	coin_shift = {}
 	trends = {}
@@ -8973,6 +9391,8 @@ func load_game() -> void:
 	price_hist = _field(d, "price_hist", {})
 	hist_q = _field(d, "hist_q", {})
 	hist_h = _field(d, "hist_h", {})
+	hist_m = _field(d, "hist_m", {})
+	market = _market_clean(d.get("market"))
 	moods = _field(d, "moods", {})
 	coin_shift = _field(d, "coin_shift", {})
 	trends = _field(d, "trends", {})
@@ -9071,7 +9491,7 @@ func reset_game(fresh_market := false) -> void:
 	# The market is the world, not your save: it carries on through a reset,
 	# so resetting and then restoring a backup can't re-roll prices.
 	var keep := {}
-	for k in ["prices", "price_hist", "hist_q", "hist_h", "moods", "coin_shift", "trends", "fair_log", "news"]:
+	for k in ["prices", "price_hist", "hist_q", "hist_h", "hist_m", "market", "moods", "coin_shift", "trends", "fair_log", "news"]:
 		keep[k] = to_dict()[k]
 	var ticks := float(counters.get("market_ticks", 0))
 	# p6 F5: settings are the player's, not the game's: a reset keeps them
@@ -9088,6 +9508,8 @@ func reset_game(fresh_market := false) -> void:
 	price_hist = keep["price_hist"]
 	hist_q = keep["hist_q"]
 	hist_h = keep["hist_h"]
+	hist_m = keep["hist_m"]
+	market = keep["market"]
 	moods = keep["moods"]
 	coin_shift = keep["coin_shift"]
 	trends = keep["trends"]
@@ -9481,7 +9903,7 @@ func settle_jackpot() -> float:
 const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at",
 	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc", "recordings",
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
-const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h",
+const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
 	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel"]   # casino: the unlock stays, chips are cleared

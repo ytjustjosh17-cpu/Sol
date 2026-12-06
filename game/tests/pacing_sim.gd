@@ -297,7 +297,8 @@ func _spend() -> void:
 		if g.rigs_total() > 0:
 			var best_c: String = g.mine_target
 			for mc in Data.COINS:
-				if float(g.mine_eff.get(mc[0], 1.0)) > float(g.mine_eff.get(best_c, 1.0)) + 0.05:
+				# 1.7 step 3: the Miner's one number (mining news, and the halving for BTC).
+				if g.coin_mine_mult(mc[0]) > g.coin_mine_mult(best_c) + 0.05:
 					best_c = mc[0]
 			if best_c != g.mine_target:
 				g.set_mine_target(best_c)
@@ -635,6 +636,9 @@ func _run() -> void:
 	seed(int(OS.get_environment("SIM_SEED")) if OS.get_environment("SIM_SEED") != "" else 1234)
 	g._tap_rng.seed = int(OS.get_environment("SIM_SEED")) if OS.get_environment("SIM_SEED") != "" else 1234
 	g._news_rng.seed = g._tap_rng.seed + 1
+	# SIM_MKT_PLAIN=1: the market as before 1.7 step 3 (no moods, Bitcoin
+	# lead, meme jumps or halving): the null check (BALANCE.md).
+	g.market_plain = OS.get_environment("SIM_MKT_PLAIN") == "1"
 	g.reset_game(true)
 	if _habit("reinvest"):
 		g.div_reinvest = true   # the Invest page's Reinvest dividends switch (a setting: it stays through rebirths)

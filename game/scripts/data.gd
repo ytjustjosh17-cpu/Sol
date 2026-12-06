@@ -182,6 +182,50 @@ const STAKE_LOCK_H := 24.0
 # the same size for every coin and every coin moved about 35% a day).
 const COIN_RISK_MID := 0.02
 const COIN_SWING_X := 16.5    # typical 24 h move = volatility x this (measured: 60 days, every coin, 1.4)
+
+# ---- 1.7 step 3: better crypto prices ---------------------------------------
+# Market moods: one for all coins at a time (Game.coin_mood()). Each mood sets
+# how much coins swing (`vol`, x the coin's own). Bull run and Crash also tilt
+# prices each minute and end with a sharp move the other way (`lift`: the log
+# move of a middling coin over an average-length mood, and minus it when the
+# mood ends), sized so the tilt and the end cancel on average: whatever mood
+# shows, the expected move from now on is nothing, so following the banner is
+# never a free bet (market_test's mood bot checks it). Moods end at random
+# (`hours` on average, the same chance every minute, so how long one has run
+# says nothing), and the next is picked by `weight`.
+const MOODS := {
+	"calm": {"name": "Calm", "blurb": "Quiet market. Small moves.", "vol": 0.65, "lift": 0.0, "hours": 36.0, "weight": 0.4},
+	"bull": {"name": "Bull run", "blurb": "Coins climbing. It can end in a sharp drop.", "vol": 0.8, "lift": 0.3, "hours": 24.0, "weight": 0.3},
+	"crash": {"name": "Crash", "blurb": "Coins falling. It can end in a sharp bounce.", "vol": 1.0, "lift": -0.35, "hours": 12.0, "weight": 0.15},
+	"frenzy": {"name": "Frenzy", "blurb": "Wild swings both ways.", "vol": 1.4, "lift": 0.0, "hours": 8.0, "weight": 0.15},
+}
+const MOOD_ORDER := ["calm", "bull", "crash", "frenzy"]
+const MOOD_TREND := 0.0    # 1.7 step 3: no hidden trends (they made a 10% move likely to go on: a free trade); the moods are the booms and busts now, in the open
+const MOOD_NOISE := 1.0   # each coin's minute-to-minute moves this much bigger, so its day's move (COIN_SWING_X) stays as it was
+const MOOD_NEWS := {"calm": "Crypto calms down", "bull": "Bull run: coins start to climb", "crash": "Crash: coins start to fall", "frenzy": "Frenzy: wild swings in crypto"}
+const MOOD_END := {"bull": "The bull run is over and coins drop", "crash": "The crash is over and coins bounce"}
+# Bitcoin leads (same minute, never later: a lag would be a free trade): a
+# coin's random move is this much Bitcoin's and the rest its own, with its
+# size unchanged. Meme coins follow it least and jump on their own.
+const COIN_BETA := {"BTC": 1.0, "ETH": 0.9, "SOL": 0.8, "XRP": 0.75, "LINK": 0.8, "ADA": 0.8, "TRX": 0.7,
+	"AVAX": 0.8, "DOT": 0.8, "LTC": 0.85, "DOGE": 0.45, "SHIB": 0.35, "PEPE": 0.3}
+const MEME_COINS := ["DOGE", "SHIB", "PEPE"]
+const MEME_JUMP_H := 0.012     # chance an hour of a meme coin's own jump (about one in 3.5 days)...
+const MEME_JUMP := [0.12, 0.35]   # ...of this log size, up or down alike (no free edge)
+const MEME_CALM := 0.85        # meme coins' minute-to-minute noise is this much smaller, so the jumps keep their day's move the same
+# Bitcoin halving: every HALVING_DAYS of paid time (play, and time away up to
+# the away cap: a clock set forward moves nothing), Bitcoin mining pays half.
+# Between halvings it climbs back (fewer miners), from HALVING_LOW to twice
+# that just before the next: on average about what other coins pay. It moves
+# mining only, never the price, so the countdown is no tip.
+const HALVING_DAYS := 14.0
+const HALVING_LOW := 0.7
+# Price alerts: a quiet line in the news when a coin crosses the price (never a pop-up).
+const ALERT_MAX := 8
+const ALERT_STEPS := [-25.0, -10.0, -5.0, 5.0, 10.0, 25.0]   # % from today's price, the choices offered
+# News size tags, from the move it caused (% either way): Small under the
+# first, Big under the second, Huge above. Mining news by its change in speed.
+const NEWS_SIZE := [8.0, 25.0]
 # Mining (1.1): buy rigs for a coin; they mine that coin all the time.
 # Rig prices climb across ALL coins (spreading out doesn't dodge it).
 const RIG_BASE := 25000.0
