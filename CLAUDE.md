@@ -64,7 +64,7 @@ Read this file first, then the doc for the area you touch:
 | R18 | No `get_meta(key, null)`: Godot treats a null default as none, so a missing key (and `set_meta(key, null)` removes it) logs an error on every call. Use `has_meta()` or a real default |
 | R19 | Text sizes come from the type scale: the size given to `UI.label()` or a `font_size` override is `Kit.fs_*()`, a `UI.FS_*` constant (the phone's 40, 28, 17, 15, 13) or another named constant, never a number. Desktop-only sizes are fine (`desktop_*.gd`, `*_desk.gd`, `if Kit.desktop:` blocks, the desktop side of `a if Kit.desktop else b`, `# desktop-ok`); `# size-ok` for a real exception |
 | R20 | No `has_method()` on our autoloads (`Game`, `Kit`, `GameLog`, `Updater`): always the same answer, so it hides dead fallbacks and lets a typo skip a call silently. Call the function directly |
-| R21 | A one-shot spend on the PC acts once per tap: any function under `scripts/pc/` (not `pc_api.gd`) that buys an app, part, line or the PC, records, edits, uploads or takes an offer calls `BusinessPage.once()` (`# once-ok` on a call that isn't a tap) |
+| R21 | A one-shot spend on the PC acts once per tap: any function under `scripts/pc/` (not `pc_api.gd`) that buys an app, part, line, wallpaper or the PC, records, edits, uploads or takes an offer calls `BusinessPage.once()` (`# once-ok` on a call that isn't a tap) |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 
