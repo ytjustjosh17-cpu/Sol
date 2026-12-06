@@ -21,7 +21,7 @@ const MAX_BYTES := 200000
 const MEMORY_LINES := 400
 const PERF_EVERY_S := 60.0
 const ALIVE_EVERY_S := 300.0   # the running flag's "last seen alive" time
-const REPORT_FORMAT := 2       # the first line's "Sol report N": bump when the layout changes
+const REPORT_FORMAT := 2       # the first line's "format=N": bump when the layout changes
 const REPORT_MAX := 20000      # bytes (UTF-8): the report is trimmed to fit
 const REPORT_LOG_LINES := 200  # game log lines in the report (before collapsing)
 const NOTE_MAX := 600          # characters of "What were you doing?"
@@ -589,7 +589,8 @@ func report(note := "") -> String:
 	var g = get_node_or_null("/root/Game")
 	var head: Array = []
 	var ver := String(ProjectSettings.get_setting("application/config/version", "?"))
-	head.append("Sol report %d; version=%s; build=%s; os=%s; save=v%d" % [REPORT_FORMAT, ver, _build(), os_text(), int(g.SAVE_VERSION) if g != null else 0])
+	# One line our tools parse: "=== Sol problem report === " then "key=value; ...".
+	head.append("=== Sol problem report === format=%d; version=%s; build=%s; os=%s; save=v%d" % [REPORT_FORMAT, ver, _build(), os_text(), int(g.SAVE_VERSION) if g != null else 0])
 	head.append(_screen_text())
 	head.append(_speed_text())
 	head.append(_growth_text())

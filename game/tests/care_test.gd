@@ -293,10 +293,10 @@ func _report_checks() -> void:
 		sf.close()
 	var first := rep.get_slice("\n", 0)
 	var kv := {}
-	for part in first.split("; "):
+	for part in first.trim_prefix("=== Sol problem report === ").split("; "):
 		if part.contains("="):
 			kv[part.get_slice("=", 0)] = part.get_slice("=", 1)
-	_ok(first.begins_with("Sol report %d;" % gl.REPORT_FORMAT) and kv.get("version", "") == ProjectSettings.get_setting("application/config/version") and kv.get("build", "") == ("pc" if desk else "phone"), "the first line parses: %s" % first)
+	_ok(first.begins_with("=== Sol problem report === ") and kv.get("format", "") == str(gl.REPORT_FORMAT) and kv.get("version", "") == ProjectSettings.get_setting("application/config/version") and kv.get("build", "") == ("pc" if desk else "phone"), "the first line parses: %s" % first)
 	_ok(rep.to_utf8_buffer().size() <= gl.REPORT_MAX, "the report stays under 20 KB with a full log (%d bytes)" % rep.to_utf8_buffer().size())
 	_ok(rep.contains("Opened the Property tab, then it froze"), "the report carries what the player was doing")
 	_ok(rep.contains("x30 ERROR Care check shape trouble.") and rep.contains("on CareCheckPage"), "the report lists engine errors grouped, with the screen")

@@ -1710,8 +1710,9 @@ func _test_v13(game) -> void:
 	game.open_business("taxi", "Taxi")
 	game.buy_units("taxi", 3)
 	game.hire_manager("taxi")
-	game._check_achievements()
-	game.claim_all()
+	for k in 3:   # a claim can lift net worth past one more medal (1.8's medal floor): claim until none waits
+		game._check_achievements()
+		game.claim_all()
 	game.recalc()
 	# Old saves: a 1.2 (v19) backup code restores on 1.3.
 	var d12 = JSON.parse_string(JSON.stringify(game.to_dict()))
