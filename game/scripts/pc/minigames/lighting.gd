@@ -5,8 +5,8 @@ extends MiniGame
 ## changes twice in the round; a moment after each change is not scored.
 ## The score is how close the lights were, over the round.
 
-const FLAT := 0.05          # mean gap this small: full marks
-const FALL := 0.18
+const FLAT := 0.04          # mean gap this small: full marks
+const FALL := 0.16
 const GRACE := 1.0          # seconds after a change that are not scored (calm: longer)
 const CHANGES := 3          # targets in the round
 const COL_W := 64.0         # a slider's column (its tap target)

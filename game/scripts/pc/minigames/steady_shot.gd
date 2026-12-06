@@ -16,6 +16,7 @@ var cam := Vector2.ZERO     # where the camera points
 var wob := Vector2.ZERO
 var _way := Vector2.ZERO
 var _way_a := 0.0
+var _turn := 1.0           # the way round they walk
 var _phase := Vector2.ZERO
 var _sum := 0.0
 var _n := 0.0
@@ -33,6 +34,7 @@ func _init() -> void:
 func _reset() -> void:
 	cam = Vector2.ZERO
 	_way_a = rng.randf_range(0.0, TAU)
+	_turn = 1.0 if rng.randf() < 0.5 else -1.0
 	subj = Vector2.from_angle(_way_a) * 0.75
 	_pick_way()
 	vel = Vector2.ZERO
@@ -44,8 +46,9 @@ func _reset() -> void:
 
 func _pick_way() -> void:
 	## The next place to walk to: out on a ring around the world's middle and
-	## never across it, so a camera left alone sees them only now and then.
-	_way_a += rng.randf_range(0.6, 1.5) * (1.0 if rng.randf() < 0.5 else -1.0)
+	## never across it, always the same way round, so a camera left alone
+	## sees them only now and then.
+	_way_a += rng.randf_range(0.6, 1.3) * _turn
 	_way = Vector2.from_angle(_way_a) * rng.randf_range(0.85, 1.15)
 
 

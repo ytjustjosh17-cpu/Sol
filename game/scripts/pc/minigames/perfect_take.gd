@@ -1,15 +1,15 @@
 extends MiniGame
 ## Perfect take: five takes. A line runs along the bar; tap anywhere (or
 ## Space) while it is in the green zone. The middle of the zone is a perfect
-## take, its edges a fair one; a take with no tap after two passes is lost.
+## take, its edges a fair one; a take with no tap after a pass and a half is lost.
 ## Each take is a little faster. Tapping early (just after a take starts)
 ## does nothing, so tapping all the time wins nothing.
 
 const TAKES := 5
-const SPEED := 0.5          # bar widths a second (calm: 60%), +12% a take
-const ZONE := 0.07          # half the zone's width (calm: 40% wider)
+const SPEED := 0.36         # bar widths a second (calm: 60%), +12% a take
+const ZONE := 0.05          # half the zone's width (calm: 40% wider)
 const GUARD := 0.25         # taps this soon after a take starts are ignored
-const PAUSE := 0.6          # between takes
+const PAUSE := 0.9          # between takes
 
 var k := 0                  # this take
 var x := 0.0                # the line, 0..1 along the bar
@@ -27,7 +27,7 @@ func _init() -> void:
 	hint = "Tap in the green"
 	hint_icon = "hand-tap"
 	uses_key = true
-	play_len = 60.0   # ends after five takes (calm: up to about 33 s)
+	play_len = 60.0   # ends after five takes (calm, with no taps: about 33 s)
 
 
 func _reset() -> void:
@@ -42,7 +42,7 @@ func _new_take() -> void:
 	x = 0.0
 	dir = 1.0
 	take_t = 0.0
-	z = rng.randf_range(0.5, 0.86)
+	z = rng.randf_range(0.55, 0.94)
 
 
 func speed() -> float:
@@ -73,8 +73,8 @@ func _step(dt: float) -> void:
 	elif x <= 0.0:
 		x = -x
 		dir = 1.0
-	if take_t >= 2.0 / speed():
-		_judge(0.0)   # two passes and no tap: the take is lost
+	if take_t >= 1.5 / speed():
+		_judge(0.0)   # a pass and a half and no tap: the take is lost
 
 
 func _over_now() -> bool:

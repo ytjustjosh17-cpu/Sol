@@ -4,8 +4,8 @@ extends MiniGame
 ## the pointer; the picture goes soft (ghosted copies, no shader) the
 ## further off you are. The score is how sharp the take was over the round.
 
-const FLAT := 0.035         # this close: sharp, full marks
-const FALL := 0.11          # soft to nothing over this
+const FLAT := 0.03          # this close: sharp, full marks
+const FALL := 0.08          # soft to nothing over this
 const RING_H := 64.0
 
 var f := 0.0                # where the ring is (0 near, 1 far)
@@ -25,13 +25,13 @@ func _init() -> void:
 
 func _target(at: float) -> float:
 	var tau := at * spd
-	return clampf(0.52 + 0.3 * sin(tau * 0.45 + _a.x) + 0.13 * sin(tau * 1.25 + _a.y), 0.04, 0.96)
+	return clampf(0.5 + 0.42 * sin(tau * 0.6 + _a.x) + 0.05 * sin(tau * 1.7 + _a.y), 0.04, 0.96)
 
 
 func _reset() -> void:
 	_a = Vector2(rng.randf_range(0.0, TAU), rng.randf_range(0.0, TAU))
 	ft = _target(0.0)
-	f = 0.0 if ft > 0.5 else 1.0   # it starts out of focus
+	f = -0.2 if ft > 0.5 else 1.2   # it starts well out of focus (the ring turns past both ends)
 	_sum = 0.0
 	q_now = 0.0
 
@@ -53,7 +53,7 @@ func _quality() -> float:
 
 func _drag(_p: Vector2, rel: Vector2) -> void:
 	## The ring turns with the finger (the mark moves the way you drag).
-	f = clampf(f - rel.x / k_px(), 0.0, 1.0)
+	f = clampf(f - rel.x / k_px(), -0.2, 1.2)
 
 
 func _split(area: Rect2) -> Array:

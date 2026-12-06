@@ -14,7 +14,8 @@ extends SceneTree
 var fails := 0
 var MG: GDScript
 var shots := ""
-var only: Array = []          # --only=steady,focus: just those games
+var only: Array = []
+var seed_base := 3            # --seed=N plays every round from another seed          # --only=steady,focus: just those games
 var host_rect := Rect2(8, 8, 390, 720)
 var K := {}                  # MiniGame's constants (read at run time: naming the
 							 # class here would compile it before the autoloads exist)
@@ -33,6 +34,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if String(a).begins_with("--shots="):
 			shots = String(a).get_slice("=", 1)
+		if String(a).begins_with("--seed="):
+			seed_base = int(String(a).get_slice("=", 1))
 		if String(a).begins_with("--only="):
 			only = Array(String(a).get_slice("=", 1).split(","))
 	create_timer(600.0).timeout.connect(func():
@@ -58,6 +61,7 @@ func _run() -> void:
 	await _sizes()
 	await _bonus()
 	await _keys()
+	await _clock()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -168,8 +172,9 @@ func _new_game(id: String, calm: bool, seed_n: int, rect := host_rect) -> Contro
 	return g
 
 
-func _play(id: String, calm: bool, kind: String, seed_n := 3) -> Dictionary:
+func _play(id: String, calm: bool, kind: String, seed_n := 3, reduced := false) -> Dictionary:
 	var g := _new_game(id, calm, seed_n)
+	g.reduced = reduced
 	var got: Array = []
 	g.finished.connect(func(s: int) -> void: got.append(s))
 	var brng := RandomNumberGenerator.new()
@@ -200,11 +205,11 @@ func _game(id: String) -> void:
 	var res := {}
 	for calm in [false, true]:
 		for kind in ["perfect", "idle", "mid", "hold", "spam", "park"]:
-			var r: Dictionary = await _play(id, calm, kind)
+			var r: Dictionary = await _play(id, calm, kind, seed_base)
 			res[kind + ("_calm" if calm else "")] = r
 	var line := ""
 	for k in res:
-		line += "%s %d  " % [k, int(res[k]["score"])]
+		line += "%s %d (%.0f s)  " % [k, int(res[k]["score"]), float(res[k]["t"])]
 	print("INFO  %s: %s" % [name, line])
 	for calm in [false, true]:
 		var c := "_calm" if calm else ""
@@ -219,6 +224,8 @@ func _game(id: String) -> void:
 	var m0 := int(res["mid"]["score"])
 	var m1 := int(res["mid_calm"]["score"])
 	_ok(m0 >= 25 and m0 <= 85, "%s: a so-so player scores in the middle (%d)" % [name, m0])
+	var rr: Dictionary = await _play(id, false, "perfect", seed_base, true)
+	_ok(int(rr["score"]) >= PERFECT_MIN, "%s: still playable with Reduce motion (%d)" % [name, rr["score"]])
 	_ok(m1 >= m0 + 5, "%s: calm is easier for a so-so player (%d to %d)" % [name, m0, m1])
 
 
@@ -437,6 +444,23 @@ func _bonus() -> void:
 	_ok(g.final_score(0.5) == 60, "bonus: +20%% lifts 50 to 60 (%d)" % g.final_score(0.5))
 	_ok(g.final_score(0.0) == 0, "bonus: a blank take stays 0")
 	_ok(g.final_score(0.95) == 100, "bonus: never over 100")
+	g.queue_free()
+	await process_frame
+
+
+func _clock() -> void:
+	## Hosted for real (no manual clock): the game runs on _process by itself.
+	var g: Control = MG.make("beat")
+	g.sound_hook = func(_n: String) -> void: pass
+	g.size = host_rect.size
+	root.add_child(g)
+	g.setup(false, 0.0)
+	g.start()
+	Engine.max_fps = 60
+	for i in 20:
+		await process_frame
+	Engine.max_fps = 0
+	_ok(float(g.t) > 0.0, "a hosted game runs on its own (%.2f s)" % g.t)
 	g.queue_free()
 	await process_frame
 
