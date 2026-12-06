@@ -684,7 +684,7 @@ func _picker(pg) -> void:
 func _first_real() -> void:
 	# Choosing a real area with no network: the made-up town and a quiet line.
 	var mp = _map()
-	mp._stub_mode = ""
+	g.map_set_mode("")
 	var pg = mp.new()
 	await _push(pg)
 	main.set("_last_push_ms", -100000)
@@ -708,7 +708,7 @@ func _first_real() -> void:
 	await _settle(0.3)
 	_ok(pg.offline_line().visible, "Try again tries again (still offline here)")
 	MapStore.forget()
-	mp._stub_mode = ""
+	g.map_set_mode("")
 	await _pop_all()
 
 
@@ -726,7 +726,7 @@ func _real_area() -> void:
 	var mp = _map()
 	MapStore.forget()
 	MapStore.set_place(CELL)
-	mp._stub_mode = "real"
+	g.map_set_mode("real")
 	var pg = mp.new()
 	var net: MapNet = pg.map_net()
 	net.capture = true
@@ -783,7 +783,7 @@ func _real_area() -> void:
 	_ok(String(pg.view.area.get("kind")) == "made" and pg.offline_line().visible and pg.view.credit_text == "", "no cache, no network: the made-up town and \"Couldn't load your area\"")
 	await _pop_all()
 	MapStore.forget()
-	mp._stub_mode = ""
+	g.map_set_mode("")
 
 
 func _search() -> void:

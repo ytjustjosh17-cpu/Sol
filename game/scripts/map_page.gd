@@ -125,13 +125,6 @@ func _notification(what: int) -> void:
 # The pins, the counts and the player's choice are the game's own: the page
 # only reads them, so a price on a pin is the price Game charges.
 
-# Bridge until map_ui_test calls Game.map_set_mode("") itself (it still sets
-# the old stub to show the first-time card again). Remove with that edit.
-static var _stub_mode := "":
-	set(v):
-		Game.map_set_mode(String(v))
-
-
 static func map_pins() -> Array:
 	return Game.map_pins()
 
