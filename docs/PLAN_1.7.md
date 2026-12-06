@@ -109,8 +109,9 @@ Each part has levels. A better part costs more, and the next level shows what it
 - **Still capped**, like now: mining never beats companies.
 
 **Old saves**
-- Anyone who had miners gets a free PC with Crypto Miner installed.
-- Their miners become GPU levels of the same value. Nobody loses money.
+- Anyone who had miners, shares, coins or locked coins gets a free PC with Stocks, Coin Wallet and Crypto Miner installed as needed.
+- Their miners become GPU levels of the same value. Mining earns the same per hour as before the update. Nobody loses money.
+- Under the hood, the GPU and parts work through the same mining rules as today (the cap, the tree's mining nodes and the Head office bonus all still count).
 
 ---
 
@@ -143,7 +144,7 @@ Each part has levels. A better part costs more, and the next level shows what it
 | Focus pull | Turn the dial to keep the picture sharp as it drifts |
 | Perfect take | Tap when the moving line hits the green zone, five times |
 | Lighting | Slide three lights to match the target glow |
-| Say it right | Tap the right words as the script scrolls past |
+| Sound check | Hold to keep the sound meter in the green, let go when it peaks |
 | Cut on the beat | Tap on the beat as the music plays |
 
 - Your score is from 0 to 100. That is the **recording quality**.
@@ -259,3 +260,10 @@ Each part has levels. A better part costs more, and the next level shows what it
 4. No power bill: the power cost comes straight off mining.
 5. Rebirth: the PC resets; you keep 20% of your subscribers and half your editing skill.
 6. Mini-game "Calm" switch: yes.
+
+Also decided (my defaults, say if you want different):
+
+7. After a rebirth, buying the PC again is cheap and its first apps install fast, so Shares and Crypto are back within minutes.
+8. Goals and Smart spend never ask for shares or coins until the app is installed.
+9. Names live in one place in the code, so they are easy to change. Both names are used by small unrelated projects, but no big brand.
+10. Built in three steps, all released together as 1.7.0: first the PC and moving Shares, Crypto and mining in; then videos; then the new crypto prices.
