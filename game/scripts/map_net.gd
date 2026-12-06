@@ -37,6 +37,10 @@ const MAP_SEARCH := "https://geocode.versatiles.org/api"   # ?q=&limit=8&layer=c
 # Per schema: "layers" = the layers read and, per layer, the only keys whose
 # values are read ([c, s]; an Array slot means the first key present);
 # "kinds" = our kind -> [[layer, [classes]], ...] ([] classes = all).
+# Checked against the published schema docs (openmaptiles.org/schema,
+# shortbread-tiles.org/schema/1.0). Shortbread has buildings and pois only
+# from zoom 14, so on the fallback source (zoom 13 tiles) pins sit on road
+# midpoints and the grid.
 const MAP_SCHEMA := {
 	"openmaptiles": {
 		"layers": {"water": ["class"], "park": ["class"], "landcover": ["class"], "landuse": ["class"],
@@ -52,10 +56,10 @@ const MAP_SCHEMA := {
 		},
 	},
 	"shortbread": {
-		"layers": {"water_polygons": ["kind"], "land": ["kind"], "buildings": [], "streets": ["kind", "tunnel"],
-			"pois": [["amenity", "shop", "tourism", "leisure"]]},
+		"layers": {"ocean": [], "water_polygons": ["kind"], "land": ["kind"], "buildings": [], "streets": ["kind", "tunnel"],
+			"pois": [["amenity", "shop", "tourism", "leisure", "office"]]},
 		"kinds": {
-			"water": [["water_polygons", []]],
+			"water": [["ocean", []], ["water_polygons", []]],
 			"park": [["land", ["park", "grass", "garden", "recreation_ground", "village_green", "meadow", "forest"]]],
 			"land": [["land", ["residential", "commercial", "retail", "industrial"]]],
 			"building": [["buildings", []]],
