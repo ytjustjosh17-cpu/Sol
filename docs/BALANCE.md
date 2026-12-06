@@ -209,6 +209,56 @@ Robot, 90% day (seeds 1 / 2 / 3, 40 days):
 - No videos is a third of a day sooner on the mean, within seed noise (about half a day) and back at the 20.9 of "1.7 step 3"'s robot mean over six seeds. It comes from the processor's price (old price with the new "adds nothing" rule: 21.3 / 21.5 / 20.8, every day line of 25 days the same as before).
 - Other milestones, no videos, seeds 1 / 2 / 3 (25%, 50%, £10B, 75%, all companies), before: 6.9 11.8 13.3 17.5 19.3 / 6.5 11.9 12.9 18.5 19.9 / 7.5 11.3 12.9 17.5 19.3; after: 6.9 11.8 13.3 18.5 19.9 / 6.5 11.8 12.9 17.3 19.8 / 7.5 11.3 12.9 17.5 19.3.
 
+## 1.7 round 2 exploit fixes (robot before and after)
+
+The second exploit round found that a spread of coins grew about 3.6% a day (old since 1.1) and three smaller holes. Fixed in `game_state.gd` and `data.gd`; no new saved field.
+
+**H1, a spread of coins grew 3.6% a day.** Every coin move had no drift in log terms (the walk, news, meme jumps, the moods' tilt and end). Such a walk grows in money by half its variance, and equal money in every coin, rebalanced daily, harvested that: +3.6% a day, compounding with no cap (48 h of reward income held was worth 7.4% of reward income an hour). Now every move is fair in money: the walk gives back half its variance each step, a mood's tilt is set per coin so the tilt and the end move cancel in money (`Game.mood_tilt()`: a Bull run climbs a little less, a Crash falls a little more), and news moves and meme jumps are scaled by 1 / cosh(log f) (`Game.fair_move()`: a 30% news move reads about +26% or -25%). A coin's expected price stays flat from any moment, so holding, rebalancing, following moods, locking, converting or keeping mined coins has no edge beyond luck. The other side of a fair coin: its typical path drifts down by half its day's variance, as real coins do. Coin news was most of that variance (a middling coin's day variance 0.096, news 0.046 of it), so news now moves half its old log size (`Data.COIN_NEWS_X` 0.5). The floor under a coin is gone (only the x20 top stays): with a steady drift down a floor in reach is a one-way bet (on the old market, coins under half their base gained 5.7% more than normal in 72 h, measured over 1,200 days). The only floor left is x1e-87 of the base (`Data.COIN_FLOOR_LOG` 200), years of play away, so the numbers stay finite.
+
+Measured (15-minute steps, 12 seeds x 60 days; daily log sd, then the typical 60-day path held alone):
+
+| Coin | Before | Fair, news as before | After (news x0.5) |
+|---|---|---|---|
+| Bitcoin | 0.147, x1.22 | 0.147, x0.70 | 0.118, x0.83 |
+| Solana | 0.200, x1.61 | 0.200, x0.59 | 0.158, x0.70 |
+| Cardano (middling) | 0.300, x0.77 | 0.310, x0.03 | 0.249, x0.11 |
+| Pepe | 0.412, x3.47 | 0.429, x0.006 | 0.319, x0.08 |
+| Spread, rebalanced daily | +3.1% a day | -1.4% a day | -1.3% a day |
+
+- `market_test` (400 days of 15-minute steps on three seeds): the daily-rebalanced spread -1.11% a day against cash (limit +0.3%; the old market fails it at +3.20%); a coin held alone keeps x0.06 over 60 days at worst (Shiba Inu, limit x0.04; with news at its old size it fails) and Bitcoin x0.64 (limit x0.5). Coin events (crash and pump news, alerts) are now measured against each coin's own typical drift from that long run; a dip is now 40% under the coin's own high of the last week (a coin under half its base is most coins most of the time now), measured in the long run: 7,494 cases, +0.1%, +0.3%, +1.2% after 6, 24, 72 h. A temporary pull back to the base (half-life about 1.5 days) fails it (+10.1% at 72 h) and the spread check (+1.26% a day). The mood bot's "holding always" went from +3.20% to -1.07% a day.
+- **Clock forward a week (H2)**, the round 2 script, 48 h of reward income in all 13 coins, 4 jumps through the real `apply_offline`, 20 seeds: mean x0.88, median x0.74 (was x3.07 and x2.50 on unchanged code): -5.9 h of reward income for 4 clock moves, was +99 h.
+- **Locks and converts during moods, Auto-sell against keeping mined coins** (16 seeds x 60 days): a lock or convert started in any mood holds coins worth -0.5% (Calm), +1.1% (Bull run), -1.5% (Crash), -1.0% (Frenzy) 24 h later, all within luck (the cases overlap and the coins move together, so about 1% a day). Keeping £1 of mined Ethereum an hour for 60 days against Auto-sell: mean x1.22, median x0.76 (fat-tailed luck, no edge); Bitcoin for 30 days x1.06 and x0.97. Lock pay is capped in £ as before, so it is the whole edge of locking now.
+- The typical day's move is smaller: about 0.8 x `coin_day_swing` measured the stress test's way (was about 1.0). `COIN_SWING_X` and the risk words are unchanged, so the "About N% a day" shown now reads about a fifth high (owner's call: recalibrate to about 13.5 with the risk-word lines scaled, or keep).
+- `SIM_MKT_PLAIN=1` (the old market) is untouched: the old clamp, news size and draws.
+- **How fast a coin held alone falls** (its typical path; 16 seeds x 60 days, so each coin's rate is rough). The mood lifts are now most of what is left of the variance (a middling coin's day sd 0.25, 0.21 with lifts x0.7, 0.17 with none; the walk alone about 0.13). Owner's call: accept it, cut more variance (the lifts), or later a money-neutral redenomination (price x1,000, holdings /1,000, charts, highs and alerts scaled), the only edge-free way to keep shown prices in a band.
+
+| Coin, lifts | 30 days | 60 | 90 | 180 | 365 |
+|---|---|---|---|---|---|
+| Bitcoin, as built | x0.91 | x0.84 | x0.76 | x0.58 | x0.33 |
+| Ethereum, as built | x0.70 | x0.49 | x0.34 | x0.12 | x0.013 |
+| Cardano (middling), as built | x0.39 | x0.15 | x0.06 | x0.004 | x0.00001 |
+| Pepe, as built | x0.38 | x0.14 | x0.05 | x0.003 | x0.000007 |
+| Cardano, lifts x0.7 | x0.52 | x0.27 | x0.14 | x0.02 | x0.0003 |
+| Cardano, no lifts | x0.70 | x0.48 | x0.34 | x0.11 | x0.012 |
+
+- **Video trends:** fair coins fall harder in a Crash, so Crypto trended for videos 14.9% of hours (160 days, four seeds) against 9.9% before; `VID_TREND_MOOD` is now 45 (10.1%).
+
+**M1, backup and restore mid-take.** On a phone, Settings pushed over the PC page by code keeps the Camera taking; a backup made then carried the take, and each restore turned it into a recording while the live Camera put it straight back (8 cycles: 9 recordings at score 92, Quick record score 54 to 62). Now a backup code never carries a take under way, and a restore drops one (an older Sol's code). Same script after: 1 recording, Quick record 54 to 55. A take is saved within a second of each change (`_save_soon`; the Camera sets it only when the score changes), so a hard kill with no pause first keeps it as it was.
+
+**M2, processor and power supply priced from the coin you mine.** A switch to a coin slowed by mining news (x0.5) priced 5 processor levels at 29.8 h of reward income instead of 59.5 h, Bitcoin just after a halving 30% off, and lifted "Adds nothing at the cap" for a moment. Now both are priced from mining at the coin's normal speed (no news, no halving), and "Adds nothing at the cap" holds when either the real or the normal-speed reading adds nothing. L1 (switching to the fastest coin, +0.57% of reward income at 70% of the cap) is left as it was.
+
+Robot, 90% day, 40 days:
+
+| Robot | Before | After H1 alone | After all |
+|---|---|---|---|
+| No videos, seeds 1 / 2 / 3 | 20.9 / 20.9 / 20.8 (20.87) | 20.9 / 20.9 / 20.8 | 21.3 / 20.5 / 20.8 (20.87) |
+| No videos, seeds 4 / 5 | 20.8 / 20.5 | not run | 20.3 / 20.5 |
+| Keen creator (`SIM_VIDEOS=1`), seeds 1 / 2 / 3 | 19.9 / 20.3 / 20.5 (20.23) | 19.9 / 20.3 / 21.3 | 20.8 / 20.5 / 20.5 (20.60) |
+| Greedy miner (`SIM_GREEDY=1`), seeds 1 to 5 | 21.3 / 22.5 / 21.3 / 21.5 / 22.3 (21.78) | 20.9 / 21.3 (seeds 1, 2) | 20.9 / 21.3 / 21.3 / 21.3 / 21.3 (21.22) |
+
+- £10B day, no videos, seeds 1 / 2 / 3: 13.34 / 12.94 / 12.94 before and after. Net worth on day 40 moved by luck (34.4, 31.4, 36.5 to 31.0, 35.2, 36.2 £Qa). Crypto was not propping up the pace: the no-videos robot with H1 alone hits every milestone on the same day on seeds 1 to 3.
+- The greedy miner is about half a day sooner on its mean (4 seeds of 5 sooner, none later), already with H1 alone. It sells what it mines (it keeps £60M of it), so the drift change can't pay it; the cause is not isolated (the market rolls differently from day 3). It stays later than the normal robot on the mean (21.22 against 20.68 over seeds 1 to 5), but on seed 1 it is 0.4 days sooner (20.9 against 21.3). The keen creator is 0.4 days later on its mean (20.67 before the trend line moved to 45, 20.60 after). Nothing got easier on the means.
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.
@@ -421,7 +471,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 
 ## Guard rails (keep these true)
 
-1. Trading must not beat owning companies. `tests/market_test.gd` measures it: the average return 6, 24 and 72 hours after crash news, pump news and big dips must stay close to the normal return (limits 3%, 5%, 8%). A pull back to a home price made dips bounce by 12%, so coins no longer have one. Random moves go into the fair price itself (a random walk) and the price follows it, so dips are not promises of a bounce. Coin news shifts the coin's long-run anchor too. Re-run the exploit persona after any market change. 1.7 step 3 adds the mood bot and the price-alert check (see "1.7 step 3"), and took out the hidden per-coin trends: after a 10% move they made the next hours likely to go the same way (an alert bot gained 3 to 5% in 6 hours on the old market).
+1. Trading must not beat owning companies. `tests/market_test.gd` measures it: the average return 6, 24 and 72 hours after crash news, pump news and big dips must stay close to the normal return (limits 3%, 5%, 8%). A pull back to a home price made dips bounce by 12%, so coins no longer have one. Random moves go into the fair price itself (a random walk) and the price follows it, so dips are not promises of a bounce. Coin news shifts the coin's long-run anchor too. Re-run the exploit persona after any market change. 1.7 step 3 adds the mood bot and the price-alert check (see "1.7 step 3"), and took out the hidden per-coin trends: after a 10% move they made the next hours likely to go the same way (an alert bot gained 3 to 5% in 6 hours on the old market). 1.7 round 2 (H1): every coin move is fair in money (expected price flat), so a spread of coins rebalanced every day must not beat cash (at most +0.3% a day) and a coin held alone must keep x0.04 over 60 days (Bitcoin x0.5); coins have no floor (a floor is a one-way bet).
 2. After any casino bet, no backup saved before that bet can be restored into the same game, with no time allowance (`_guard_strict()`). The same after any trade (shares, coins or property bought or sold, `_guard_trade()`), so a code can't undo a trade that went badly; the automatic dividend buy doesn't count. A backup code never holds a casino round in play or the jackpot salt.
 2. Restoring a backup never passes time (so it can't re-roll the market), and a backup can't rewind the game it came from (`user://restore_guard.json`, kept through a reset). Otherwise backup-gamble-restore was a free undo worth +40 to 80% a day.
 3. Time away is worked out without the ×2 boost, then only the boosted hours are added back.
