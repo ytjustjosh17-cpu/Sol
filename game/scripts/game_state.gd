@@ -3340,11 +3340,13 @@ func part_gain_text(id: String) -> String:
 			return "Mining cap +%d points · room for %d cards" % [pts, room]
 		"psu":
 			# 1.8: power is small now; the level mainly lifts the cap.
-			var sh := int(round(power_share_at(part_level("psu") + 1) * 100.0))
+			var shf := power_share_at(part_level("psu") + 1) * 100.0
+			var sh := ("%d" % int(round(shf))) if absf(shf - round(shf)) < 0.05 else ("%.1f" % shf)
 			var cp := int(round(Data.PSU_CAP_STEP * 100.0))
+			var capt := (" · cap +%d points" % cp) if cp > 0 else ""
 			if g > 0.0:
-				return "+%s%s mining · cap +%d points · power %d%%" % [money_short(g), ph, cp, sh]
-			return "Mining cap +%d points · power %d%% of mining" % [cp, sh]
+				return "+%s%s mining%s · power %s%%" % [money_short(g), ph, capt, sh]
+			return "Power %s%% of mining%s" % [sh, capt]
 	if id == "cpu" and g < 0.01 and app_installed("editor"):
 		return "Edits %d%% faster" % int(round(Data.VID_EDIT_CPU * 100.0))
 	if id == "gpu" and g < 0.01 and miner_up_level("cool") < miner_up_max("cool") and rigs_total() < miner_up_need("cool"):

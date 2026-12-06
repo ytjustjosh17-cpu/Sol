@@ -281,7 +281,7 @@ const RIG_BASE := 25000.0
 const RIG_GROWTH := 1.7         # each miner costs 70% more than the last
 const RIG_MAX := 40              # miners in total
 const MINE_YIELD := 0.04         # a miner earns 4% of its price an hour (pays back in about a day)
-const MINE_CAP := 0.23           # all mining pays at most 23% of company income (1.2: 25%; 1.8: 23%, as power fell to 5%)...
+const MINE_CAP := 0.23           # all mining pays at most 23% of company income (1.2: 25%; 1.8: 23%, as power fell to 5%, so a greedy miner never beats the normal robot)
 const MINE_CAP_FLOOR := 2000.0   # ...but never less than £2K an hour, so early miners still pay
 const MINE_CAP_TREE := 0.01      # a1 M13: each +100% of the tree's mining lifts the cap a point (whole tree: about +10.6)
 # E6: the processor and power supply are priced from mining now, but never
@@ -349,9 +349,9 @@ const PC_PART_ORDER := ["gpu", "cpu", "ram", "storage", "cool", "psu", "cam"]
 # power supply level (no separate bill). 1.8 (owner: "remove the power cost
 # or make it really low"): 5% at the base power supply (was 20%, 15%, 10%,
 # 5%). The cap still balances mining. Each power supply level now also lifts
-# the mining cap PSU_CAP_STEP (2 points), so it stays worth buying at the cap.
+# the mining cap PSU_CAP_STEP (now 0: see BALANCE, the greedy miner).
 const POWER_SHARE := [0.05, 0.035, 0.02, 0.01]
-const PSU_CAP_STEP := 0.02
+const PSU_CAP_STEP := 0.0   # 1.8 tried 0.02: a greedy miner then beat the normal robot to 90% (BALANCE)
 # Heat = 0.1 idle + 0.5 x cards / HEAT_ROOM[cooling level]; a card that would
 # take it over HOT_AT is refused, so the cards allowed are 21 with no cooling,
 # then 36, then all 40 (Game.cards_room). A hot PC mines HOT_SLOW less.

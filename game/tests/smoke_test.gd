@@ -5444,8 +5444,9 @@ func _pc17(game, main) -> void:
 	# level lifts the mining cap, the number My Computer's line shows.
 	var cap_pts := int(round(Data.PSU_CAP_STEP * 100.0))
 	_check(Data.POWER_SHARE[0] <= 0.05 and absf(game.mine_cap() - (Data.MINE_CAP + Data.PSU_CAP_STEP * game.part_level("psu"))) < 1e-9
-		and game.part_gain_text("psu").contains("cap +%d points" % cap_pts) and game.part_gain_text("psu").contains("power %d%%" % int(round(Data.POWER_SHARE[2] * 100.0))),
-		"pc: power is 5%% at most and the power supply lifts the cap %d points a level (%s)" % [cap_pts, game.part_gain_text("psu")])
+		and (game.part_gain_text("psu").contains("cap +%d points" % cap_pts) if cap_pts > 0 else not game.part_gain_text("psu").contains("cap +"))
+		and game.part_gain_text("psu").contains("power %d%%" % int(round(Data.POWER_SHARE[2] * 100.0))),
+		"pc: power is 5%% at most, the power supply's line names the power share paid and any cap lift (%d points) (%s)" % [cap_pts, game.part_gain_text("psu")])
 	# V8: Smart spend (crypto on) buys graphics cards when they pay back in cash (Auto-sell), through buy_part.
 	var n_g: int = game.rigs_total()
 	game.mine_autosell = false
