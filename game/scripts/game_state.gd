@@ -3336,7 +3336,7 @@ func part_gain_text(id: String) -> String:
 	if id == "gpu" and g < 0.01 and miner_up_level("cool") < miner_up_max("cool") and rigs_total() < miner_up_need("cool"):
 		# D7: at the cap a card adds nothing, but it brings cooling closer.
 		var more := miner_up_need("cool") - rigs_total()
-		return "At the cap · %d more open%s cooling" % [more, "s" if more == 1 else ""]
+		return "At the cap · cooling opens at %d more card%s" % [more, "" if more == 1 else "s"]
 	return ("+%s%s mining" % [money_short(g), ph]) if g > 0.0 else "Adds nothing now"
 
 

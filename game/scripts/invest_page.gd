@@ -869,7 +869,7 @@ static func risk_name(kind: String, sym: String) -> String:
 	# word never promises less than it moves. Every coin swings a lot: "Low"
 	# means calmer than the others, and the % goes with it (risk_swing).
 	var sw := Game.coin_day_swing(sym)
-	return "Low" if sw <= 21.0 else ("Medium" if sw <= 35.0 else "High")
+	return "Low" if sw <= 17.5 else ("Medium" if sw <= 29.0 else "High")   # 1.7: scaled with COIN_SWING_X so each coin keeps its word
 
 
 static func _span(s: float) -> String:

@@ -5104,7 +5104,7 @@ func _pc17(game, main) -> void:
 		"pc: at the mining cap the processor and power supply say they add nothing (%s)" % game.part_block_reason("cpu"))
 	game.miners["n"] = 5
 	game.recalc()
-	_check(game.part_gain_text("gpu").begins_with("At the cap · 5 more open cooling") and game.part_block_reason("gpu") == "", "pc: under 10 cards at the cap a card still sells and says it opens cooling (%s)" % game.part_gain_text("gpu"))
+	_check(game.part_gain_text("gpu").begins_with("At the cap · cooling opens at 5 more cards") and game.part_block_reason("gpu") == "", "pc: under 10 cards at the cap a card still sells and says it opens cooling (%s)" % game.part_gain_text("gpu"))
 	# E6: bought first with one card, the processor is priced from at least a share of the cap.
 	game.miners["n"] = 1
 	game.miners["hash"] = Data.RIG_BASE

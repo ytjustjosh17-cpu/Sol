@@ -181,7 +181,7 @@ const STAKE_LOCK_H := 24.0
 # one (0.02), so BTC really moves less than PEPE (before, news and trends were
 # the same size for every coin and every coin moved about 35% a day).
 const COIN_RISK_MID := 0.02
-const COIN_SWING_X := 16.5    # typical 24 h move = volatility x this (measured: 60 days, every coin, 1.4)
+const COIN_SWING_X := 13.7    # typical 24 h move = volatility x this (measured again in 1.7 after fair coins: 0.83 of the old 16.5)
 
 # ---- 1.7 step 3: better crypto prices ---------------------------------------
 # Market moods: one for all coins at a time (Game.coin_mood()). Each mood sets

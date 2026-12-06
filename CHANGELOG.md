@@ -15,6 +15,9 @@
 - PC build: Helios OS in windows you can drag, minimise and keep side by side, with a taskbar and Start menu.
 - Releases publish without an extra Approve step (they still pass every check).
 - Fixes from four play-testers: blocked buttons say why, small phones always have a way to the PC, Space never leaks out of a mini-game, and clock or quit tricks gain nothing.
+- A quick double tap buys or trades once. A short note and a red dot on My PC say when an install or upload is done. Camera keeps Record on screen and offers Try again after a weak take. The start-up screen is shorter and lets taps through.
+- Fair coins: on average a coin's price no longer rises by itself, and spreading money over many coins earns nothing extra. Most coins drift down over months; moods, news and halvings are where the gains are. "About N% a day" now matches the real move.
+- Backups never copy a video take, and the processor and power supply cost the same whichever coin you mine.
 
 ## Sol 1.6: the full review
 
