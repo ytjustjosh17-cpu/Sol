@@ -266,3 +266,17 @@ The owner's words: let people pay for ads on their videos, improve the views gra
 - The pacing robot runs before and after (seeds 1, 2, 3, 40 days, and the keen creator). Completion 90% must not come sooner by more than about 0.3 days.
 - A cheat-finder play-tester checks promotions and the editor ("can I promote my way to free money?", clock tricks, rebirth).
 - Phone sizes from 320 wide, sideways and the PC, all checked.
+
+---
+
+# Part 3: Better recording mini-games (owner's ask, 1.8)
+
+The owner's words: make the video mini-games fun, never impossible, and less like a chore.
+
+- **Fair:** every game can be won by a normal player on a phone. A simulated player with human reaction times (about 250 ms, with wobble) scores well; a perfect score is hard but possible. Calm stays as the easier switch.
+- **Fun:** clear feedback on every tap (a pop, a tick, a short sound), a combo or streak that builds, a little juice on a great hit, and a clear result line ("Great take: 88").
+- **Short:** a round is short, and a video records fewer rounds by default. Never a long grind of the same tap.
+- **Variety:** each game has a twist that appears as you play, so rounds don't feel the same.
+- **Not a chore:** after a strong take you can **Keep this style** for the next recording, and Quick record stays for after 20 videos.
+- **Same money:** the score still means the same quality: a keen player's average take lands where it did in 1.7 (the pacing robot's keen creator records at 85), so pay doesn't jump.
+- Tested on every phone size, sideways and the PC, with touch wobble; reduced motion respected.
