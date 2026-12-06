@@ -1035,16 +1035,12 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.7"
+const RELEASE := "1.8"
 const WHATS_NEW := [   # one change a line, in plain sentences
-	"Buy a PC from Earn. It runs " + OS_NAME + ", with an App Installer.",
-	"Shares and crypto now live on your PC as the Stocks and Coin Wallet apps.",
-	"Mine crypto in the Crypto Miner app. Upgrade graphics cards, cooling and more.",
-	"Old miners were refunded in cash, and your PC comes with the apps you had.",
-	"Make videos: record with mini-games, edit them, then upload to " + TUBE_NAME + " and earn.",
-	"Sponsors write to you in Mail once your channel grows.",
-	"Crypto has moods, candles, all-time highs, price alerts and a Bitcoin halving.",
-	"Lots of fixes from play tests on phones and computers.",
+	"The town map: your companies as pins on the streets of your own area, or a made-up town.",
+	"Tap a pin to see the company, and buy it right there.",
+	"Filter the pins: All, Owned, Buyable and Locked.",
+	"No GPS: you choose your area yourself. Sol keeps it on this device only, never in backups.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
