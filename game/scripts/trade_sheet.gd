@@ -519,6 +519,7 @@ func _confirm() -> void:
 	if ok:
 		_done = true
 		Kit.haptic("success")
+		Kit.drop_stale_toasts()
 		Kit.toast(msg, true)
 		Game.flush_changes()
 		Kit.close_top()

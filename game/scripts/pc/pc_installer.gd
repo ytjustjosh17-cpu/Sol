@@ -153,7 +153,7 @@ func _buy(id: String, chip: Button) -> void:
 		AppWindow.no(chip, why)
 		return
 	if PcApi.buy_app(id):
-		Kit.haptic("success")
+		AppWindow.bought()
 		refresh_app()
 	else:
 		AppWindow.no(chip, "Can't buy that now")

@@ -137,6 +137,12 @@ static func line(text: String, color: Color = UI.TEXT, fs := -1) -> Label:
 	return l
 
 
+static func bought() -> void:
+	## A buy went through: the success buzz, and a stale "Need £X more" goes.
+	Kit.haptic("success")
+	Kit.drop_stale_toasts()
+
+
 static func no(b: Control, why: String) -> void:
 	## "Not yet": the shake and a toast that says why (DESIGN, patterns to avoid).
 	Motion.shake(b)

@@ -72,7 +72,7 @@ func _buy() -> void:
 		AppWindow.no(buy_b, why)
 		return
 	if PcApi.buy_net():
-		Kit.haptic("success")
+		AppWindow.bought()
 		refresh_app()
 		run()
 	else:

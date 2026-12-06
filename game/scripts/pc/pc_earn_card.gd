@@ -90,7 +90,7 @@ func _on_chip() -> void:
 		Kit.toast("Need %s more" % Game.money_short(Game.pc_price() - Game.cash))
 		return
 	if Game.buy_pc():
-		Kit.haptic("success")
+		AppWindow.bought()
 		Game.flush_changes()
 		opened.emit()
 		PcRoute.open(self, "")   # turn it on

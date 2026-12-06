@@ -1480,6 +1480,9 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 		_present_corner_toast(pill, l, w, scr)
 		return
 	var y := top_inset + 62.0   # under the cash pill, never on top of it
+	var pc_y := _pc_toast_y()
+	if pc_y >= 0.0:
+		y = pc_y   # 1.7: My PC's window title bars and desktop icons stay clear
 	pill.position = Vector2((scr.x - w) / 2.0, y - 60.0)
 	# In, wait, out: one step after another (parallel() pairs each fade with
 	# its slide). A parallel tween here once ran the way out during the wait.
@@ -1496,6 +1499,34 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 		if not _toast_q.is_empty():
 			var nx: Array = _toast_q.pop_front()
 			toast(String(nx[0]), bool(nx[1])))
+
+
+func _pc_toast_y() -> float:
+	## A phone over My PC: the toast sits inside an app's window, under its
+	## title bar (close stays seen), or on the desktop just above the
+	## taskbar (the icons down the left stay seen). -1 anywhere else.
+	for n in get_tree().get_nodes_in_group("pc_toast_window"):
+		var w := n as PcWindow
+		if w != null and w.is_visible_in_tree():
+			return w.global_position.y + w.client_rect().position.y + 10.0
+	var tb := get_tree().get_first_node_in_group("pc_taskbar") as Control
+	if tb != null and tb.is_visible_in_tree():
+		return tb.get_global_rect().position.y - 44.0 - 12.0
+	return -1.0
+
+
+func drop_stale_toasts() -> void:
+	## After a buy goes through: a "Need £X more" or "Not enough cash" toast
+	## showing (or waiting) is no longer true, so it goes at once.
+	var stale := func(t: String) -> bool:
+		return t.begins_with("Need " + Game.CUR) or t.begins_with("Not enough cash")
+	_toast_q = _toast_q.filter(func(q): return not stale.call(String(q[0])))
+	if _toast != null and is_instance_valid(_toast) and stale.call(String(_toast.get_meta("text", ""))):
+		_toast.queue_free()
+		_toast = null
+		if not _toast_q.is_empty():
+			var nx: Array = _toast_q.pop_front()
+			toast(String(nx[0]), bool(nx[1]))
 
 
 func toast_time(text: String) -> float:

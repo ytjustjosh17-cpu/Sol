@@ -103,7 +103,7 @@ func _buy() -> void:
 		AppWindow.no(buy_b, why)
 		return
 	if PcApi.buy_part(sel):
-		Kit.haptic("success")
+		AppWindow.bought()
 		Motion.pop(case_art, 1.02)
 		refresh_app()
 	else:

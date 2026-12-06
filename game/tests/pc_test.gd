@@ -292,7 +292,57 @@ func _lines() -> void:
 	g.market["since"] = g.now() - 29.0 * 3600.0
 	var ip = load("res://scripts/invest_page.gd")
 	_ok(ip.mood_line().begins_with(g.mood_name() + " for "), "the mood says how long it has run (%s)" % ip.mood_line())
+	await _toasts()
 	await _home()
+
+
+func _toast_rect() -> Rect2:
+	var t = kit.get("_toast")
+	return (t as Control).get_global_rect() if t != null and is_instance_valid(t) else Rect2()
+
+
+func _toasts() -> void:
+	## A phone over My PC: a toast never covers a window's title bar (its
+	## close) or the desktop's icons. Any build: a "Need £X more" toast goes
+	## once the buy it was about goes through.
+	kit.clear_passing()
+	if not desk:
+		var sp = await _open("speed")
+		if sp != null:
+			kit.toast("A test note")
+			await _settle(0.8)
+			var fr: Control = _top().frame
+			var bar := Rect2(fr.global_position, Vector2(fr.size.x, fr.client_rect().position.y))
+			var tr := _toast_rect()
+			_ok(tr.size.y > 0.0 and not tr.intersects(bar) and fr.get_global_rect().encloses(tr), "a toast in an app sits under its title bar (%s, bar %s)" % [tr, bar])
+			kit.clear_passing()
+		await _home()
+		main.open_pc("")
+		await _settle(0.8)
+		var dp = _top()
+		if dp != null and dp.get("shell") != null:
+			kit.toast("A test note")
+			await _settle(0.8)
+			var tr := _toast_rect()
+			var hit := false
+			for ic in dp.shell.icons.get_children():
+				if (ic as Control).get_global_rect().intersects(tr):
+					hit = true
+			_ok(tr.size.y > 0.0 and not hit and tr.end.y <= dp.shell.taskbar.get_global_rect().position.y + 0.5, "a toast on the desktop sits above the taskbar, clear of the icons (%s)" % tr)
+			kit.clear_passing()
+	g.cash = 1.0e9
+	g.pc["net"] = 0
+	var app = await _open("speed")
+	if app != null:
+		kit.toast("Need %s more" % g.money_short(1000.0))
+		await _settle(0.3)
+		await _settle(0.6)
+		await _click(app.buy_b)
+		await _settle(0.3)
+		var t = kit.get("_toast")
+		var txt: String = String(t.get_meta("text", "")) if t != null and is_instance_valid(t) else ""
+		_ok(g.net_level() == 1 and not txt.begins_with("Need "), "a stale \"Need more\" toast goes once the buy goes through (%s)" % txt)
+	kit.clear_passing()
 
 
 func _key(code: Key) -> void:

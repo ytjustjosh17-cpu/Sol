@@ -32,4 +32,5 @@ func build() -> void:
 	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	frame.close_pressed.connect(func(): pop_page.emit())
+	frame.add_to_group("pc_toast_window")   # a phone's toasts sit under its title bar (Kit._pc_toast_y)
 	body.add_child(frame)
