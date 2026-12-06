@@ -1173,9 +1173,10 @@ var left_waiting := 0
 # A keen creator: the Camera, Video Editor, VidTube and Mail as soon as each
 # costs under a third of cash; a Long video every visit with a strong
 # mini-game score (85, three rounds of about 30 s, time not spent tapping),
-# plus a Quick record once it opens; every recording edited, every edit
+# plus a Quick record once it opens (not with SIM_VID_QUICK=0: one video a
+# visit); every recording edited, every edit
 # uploaded with the best title and thumbnail; every sponsor taken. Webcam,
-# storage and memory under a third of cash too. All through the windows' Game calls.
+# storage and memory under a quarter of cash (a tenth with SIM_VID_QUICK=0). All through the windows' Game calls.
 var videos_on := OS.get_environment("SIM_VIDEOS") == "1"
 const VID_SCORE := 85
 const VID_ROUND_S := 30.0
@@ -1209,7 +1210,8 @@ func _vid_record() -> float:
 	var used := 0.0
 	if g.record_block_reason() == "" and g.record_video(_vid_topic(), 3, VID_SCORE):
 		used = 3.0 * VID_ROUND_S
-	if g.quick_record_ready() and g.record_block_reason() == "" and g.quick_record(_vid_topic(), 3):
+	# A Quick record only with room to spare (the next visit's recording comes first).
+	if OS.get_environment("SIM_VID_QUICK") != "0" and g.quick_record_ready() and g.rec_room() >= 2 and g.quick_record(_vid_topic(), 3):
 		vid_log["quick"] += 1
 	return used
 
@@ -1240,7 +1242,9 @@ func _vid_buys() -> bool:
 			any = true
 	for pk in ["cam", "storage", "ram"]:
 		var mc: float = g.part_price(pk)
-		if g.part_block_reason(pk) == "" and mc > 0.0 and mc <= g.cash / 3.0:
+		# A keen creator (Quick records too) pays more: storage and memory are what let them wait and get edited.
+		var cut := 0.25 if OS.get_environment("SIM_VID_QUICK") != "0" else 0.1
+		if g.part_block_reason(pk) == "" and mc > 0.0 and mc <= g.cash * cut:
 			if g.buy_part(pk):
 				any = true
 	return any

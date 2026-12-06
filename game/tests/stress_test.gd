@@ -103,6 +103,7 @@ func _run() -> void:
 	_ok(g.money_short(1e18) != "" and g.money_short(1e30) != "", "huge numbers format (%s)" % g.money_short(1e30))
 	_endless(g)
 	_videos_huge(g)
+	_videos_batch(g)
 	g.save_game()
 	g.load_game()
 	_ok(_sane() and g.news.size() <= g.NEWS_MAX, "save and load after stress")
@@ -195,6 +196,66 @@ func _videos_huge(g) -> void:
 	_ok(typeof(back) == TYPE_DICTIONARY and g.save_problem(back) == "", "1.7: and the save passes the backup checks")
 	g.reset_game(true)
 	g._pc_grant(["stocks", "wallet", "miner"])
+
+
+func _videos_batch(g) -> void:
+	## 1.7 step 2, the worst case for the pay limits: flat income, a big
+	## channel, perfect Long videos on a trending topic with the best title
+	## and thumbnail, uploaded eight at once each day for 12 days. Video pay
+	## a day must settle under VID_BATCH_MAX of a day's reward income.
+	g.reset_game(true)
+	g.sim_time = 1.8e9
+	g.cash = 1.0e9
+	g._pc_grant(["camera", "editor", "tube"])
+	g.pc["net"] = Data.NET_LEVELS.size() - 1
+	g.pc["parts"]["ram"] = Data.PC_PARTS["ram"]["max"]
+	g.pc["parts"]["storage"] = Data.PC_PARTS["storage"]["max"]
+	g.open_business("shop", "Sam's Shop")
+	g.recalc()
+	g.channel["subs"] = 1.0e6
+	g.channel["mg_n"] = 50
+	g.channel["mg_sum"] = 5000.0
+	g.channel["xp"] = 1.0e9
+	var ri: float = g.reward_income()
+	var shares: Array = []
+	for day in 12:
+		g.sim_time += 86400.0
+		var p0: float = float(g.counters.get("video_earned", 0.0))
+		var topic: String = String(g.trending_topics()[0])
+		for k in 8:
+			g.quick_record(topic, 3)
+		for r in g.recordings.duplicate():
+			while g.edit_block_reason(int(r["id"])) != "":
+				g.advance(60.0)
+			g.edit_video(int(r["id"]))
+		while g.editing_count() > 0:
+			g.advance(60.0)
+		var spent := 0.0
+		for v in g.videos.duplicate():
+			if String(v["state"]) == "edited":
+				var id := int(v["id"])
+				var bt := 0
+				for i in 3:
+					if g.title_fit(id, i) > g.title_fit(id, bt):
+						bt = i
+				var bh := 0
+				for i in 3:
+					if g.thumb_fit(topic, i) > g.thumb_fit(topic, bh):
+						bh = i
+				g.upload_video(id, bt, bh)
+		g.advance(86400.0 - 3.0 * float(Data.VID_LENGTHS[2]["edit_min"]) * 60.0)
+		g.channel["subs"] = 1.0e6   # flat, like the income
+		shares.append((float(g.counters.get("video_earned", 0.0)) - p0) / (24.0 * ri))
+	var late := 0.0
+	for i in range(6, shares.size()):
+		late = maxf(late, float(shares[i]))
+	print("   video pay a day as a share of a day's reward income: ", shares.map(func(x): return snappedf(x, 0.01)))
+	_ok(absf(g.reward_income() - ri) < ri * 0.01 and late <= VID_BATCH_MAX, "1.7: eight perfect videos a day settle at %d%% of a day's company income (at most %d%%)" % [int(late * 100.0), int(VID_BATCH_MAX * 100.0)])
+	g.reset_game(true)
+	g._pc_grant(["stocks", "wallet", "miner"])
+
+
+const VID_BATCH_MAX := 0.4   # BALANCE.md, 1.7 step 2: about a third at worst
 
 
 func _year_away(g) -> void:

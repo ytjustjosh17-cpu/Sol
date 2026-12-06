@@ -4782,6 +4782,12 @@ func _videos17(game) -> void:
 	soft_ok = soft_ok and game.uploads_today() == up_n and up_n > 0
 	game.sim_time += 86400.0
 	_check(soft_ok, "vid: uploads past %d a day get less; a clock set back keeps the day's count (%d)" % [Data.VID_FULL_DAY, up_n])
+	# A clock that once ran far ahead: the pull-back brings the day markers back to today.
+	var today: int = game._today()
+	game.channel["up_day"] = today + 400
+	game.channel["tday"] = today + 400
+	game._days_to_today(game.now())
+	_check(int(game.channel["up_day"]) == today and int(game.channel["tday"]) == today and game.uploads_today() == int(game.channel["up_n"]), "vid: a clock pull-back brings the day's upload count and trend back to today")
 	var tr: Array = game.trending_topics()
 	_check(tr.size() >= 1 and tr.size() <= 2 and tr == game.trending_topics(), "vid: one or two topics trend today (%s)" % ", ".join(tr))
 	# Goals: video goals only once the app is there.

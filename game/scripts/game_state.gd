@@ -3585,6 +3585,19 @@ static func _vids_clean(v) -> Array:
 	return out
 
 
+func _vids_saved() -> Array:
+	## The videos as saved: every number to six figures (a full list of 100
+	## kept the save and backup code four times bigger than it needs).
+	var out: Array = []
+	for v in videos:
+		var c: Dictionary = v.duplicate()
+		for k in VID_NUMS:
+			if c.has(k):
+				c[k] = sig6(float(c[k]))
+		out.append(c)
+	return out
+
+
 func _vid_fix_ids() -> void:
 	## next_id stays above every id in use (a damaged save can't reuse one).
 	var top := 0
@@ -4019,11 +4032,14 @@ func upload_soft(n := -1) -> float:
 
 func video_views_pay_h() -> float:
 	## What the videos out now would pay an hour from their views (as if the
-	## channel had VID_PAY_SUBS_MIN subscribers).
+	## channel had VID_PAY_SUBS_MIN subscribers). Uploads count as just
+	## live, so a batch uploaded at once can't all see the same low share.
 	var h := 0.0
 	for v in videos:
-		if String(v["state"]) == "live":
-			h += float(v["pot"]) * exp(-maxf(0.0, float(v["age"])) / Data.VID_TAU) / Data.VID_TAU * 3600.0 * float(v["rpm"]) / 1000.0
+		var st := String(v["state"])
+		if st == "live" or st == "uploading":
+			var age := maxf(0.0, float(v["age"])) if st == "live" else 0.0
+			h += float(v["pot"]) * exp(-age / Data.VID_TAU) / Data.VID_TAU * 3600.0 * float(v["rpm"]) / 1000.0
 	return h
 
 
@@ -4145,7 +4161,13 @@ func video_curve(id: int, points := 24) -> Array:
 
 func video_pay_per_hour() -> float:
 	## What videos pay an hour now (views pay and merch), for Stats.
-	return merch_per_hour() + (video_views_pay_h() if monetised() else 0.0)
+	if not monetised():
+		return merch_per_hour()
+	var h := 0.0
+	for v in videos:
+		if String(v["state"]) == "live":
+			h += float(v["pot"]) * exp(-maxf(0.0, float(v["age"])) / Data.VID_TAU) / Data.VID_TAU * 3600.0 * float(v["rpm"]) / 1000.0
+	return merch_per_hour() + h
 
 
 func video_earned() -> float:
@@ -7784,6 +7806,9 @@ func _days_to_today(t: float) -> void:
 		monthly["month"] = month
 	if int(calendar.get("day", -1)) > today:
 		calendar["day"] = today
+	for vk in ["up_day", "tday"]:   # 1.7: the day's uploads and trend (the count stays)
+		if int(channel.get(vk, -1)) > today:
+			channel[vk] = today
 
 
 func term_block_reason() -> String:
@@ -7864,7 +7889,7 @@ func to_dict() -> Dictionary:
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
-		"recordings": recordings, "videos": videos, "channel": channel,
+		"recordings": recordings, "videos": _vids_saved(), "channel": channel,
 	}
 
 

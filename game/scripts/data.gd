@@ -215,9 +215,9 @@ const PC_APPS := [
 	{"id": "miner", "name": "Crypto Miner", "blurb": "Mine coins with your parts", "icon": "cpu", "price_h": 2.0, "min_price": 40000.0, "size_mb": 6.0, "builtin": false, "step": 1, "needs": "wallet"},
 	{"id": "speed", "name": "Speed Test", "blurb": "Test and upgrade your internet", "icon": "gauge", "price_h": 0.25, "min_price": 2000.0, "size_mb": 1.0, "builtin": false, "step": 1, "needs": ""},
 	{"id": "notes", "name": "Notepad", "blurb": "Your notes on goals and tips", "icon": "note", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": ""},
-	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price_h": 2.0, "min_price": 50000.0, "size_mb": 8.0, "builtin": false, "step": 2, "needs": ""},
-	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 3.0, "min_price": 80000.0, "size_mb": 12.0, "builtin": false, "step": 2, "needs": "camera"},
-	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 3.0, "min_price": 80000.0, "size_mb": 5.0, "builtin": false, "step": 2, "needs": "editor"},
+	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price_h": 1.0, "min_price": 20000.0, "size_mb": 8.0, "builtin": false, "step": 2, "needs": ""},
+	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 1.5, "min_price": 30000.0, "size_mb": 12.0, "builtin": false, "step": 2, "needs": "camera"},
+	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 1.5, "min_price": 30000.0, "size_mb": 5.0, "builtin": false, "step": 2, "needs": "editor"},
 	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price_h": 0.0, "min_price": 0.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": "tube"},
 	{"id": "watch", "name": "Market Watch", "blurb": "Live prices and alerts", "icon": "eye", "price_h": 2.0, "min_price": 50000.0, "size_mb": 3.0, "builtin": false, "step": 3, "needs": ""},
 	{"id": "installer", "name": "App Installer", "blurb": "Get new apps", "icon": "download-simple", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
@@ -368,8 +368,9 @@ const VID_VIRAL_PAY := 0.2
 # first VID_FULL_DAY uploads a day get
 # full views and pay, upload n (VID_FULL_DAY / n)^2 of them; and while the
 # videos already out pay more than VID_SOFT_SHARE of reward income an hour,
-# a new one pays (VID_SOFT_SHARE / that share)^2 of its pay (a keen creator
-# making eight a day settles near 30% of company income).
+# a new one pays (VID_SOFT_SHARE / that share)^2 of its pay. The worst case
+# (perfect videos on a trending topic, 1M subscribers, eight a day) settles
+# at about a third of reward income (stress test, at most 40%).
 const VID_PAY_H := 0.5
 const VID_PAY_SUBS := 0.2
 const VID_PAY_SUBS_MIN := 1000.0
