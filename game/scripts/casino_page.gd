@@ -865,7 +865,7 @@ class CasinoArt extends Control:
 		# Round the corners like every other picture card.
 		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, s)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, s), corner)):
 			if not Geometry2D.is_polygon_clockwise(piece):
-				draw_colored_polygon(piece, bg)
+				Art.tri(self, piece, bg)   # a clipped corner can be a sliver: Art.tri skips it
 
 	func _draw_feature() -> void:
 		## A big card's picture: the game's own scene, full width, its top
@@ -913,7 +913,7 @@ class CasinoArt extends Control:
 		## Paints the page background into the two top corners.
 		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, s)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, s + Vector2(0, r * 3.0)), r)):
 			if not Geometry2D.is_polygon_clockwise(piece):
-				draw_colored_polygon(piece, bg)
+				Art.tri(self, piece, bg)   # a clipped corner can be a sliver: Art.tri skips it
 
 	func _card(at: Vector2, h: float, rot: float, rank: String, red: bool) -> void:
 		## A playing card drawn small enough to read: a white face, the rank

@@ -3079,7 +3079,10 @@ func buy_app(id: String) -> bool:
 	cash -= p
 	_last_buy_at = now()
 	var secs := app_install_secs(id)
-	GameLog.info("pc", "App %s bought (%s), %.0f s to install" % [id, money(p), secs])
+	if p > 0.0:
+		GameLog.info("pc", "App %s bought (%s), %.0f s to install" % [id, money(p), secs])
+	else:
+		GameLog.info("pc", "App %s added (free), %.0f s to install" % [id, secs])
 	if secs < 1.0:
 		_finish_install(id)
 	else:
@@ -8191,9 +8194,19 @@ func claim(key: String) -> float:
 				_mark()
 			else:
 				_pay(v)
-			GameLog.info("game", "Claimed %s (%s)" % [key, money(v)])
+			GameLog.info("game", "Claimed %s (%s)" % [key, reward_text(r)])
 			return v
 	return 0.0
+
+
+static func reward_text(r: Dictionary) -> String:
+	## What a reward pays, for the log: cash, or the boost it starts (a
+	## season's Rush or Frenzy pays no cash, so never "£0.00").
+	var b := String(r.get("boost", ""))
+	if b == "rush" or b == "frenzy":
+		var t := Data.RUSH_S if b == "rush" else Data.FRENZY_S
+		return "%s, %s" % [b.capitalize(), ("%d s" % int(t)) if t < 120.0 else ("%d min" % int(t / 60.0))]
+	return money(float(r.get("amount", 0.0)))
 
 
 func claim_all(kind := "") -> float:
@@ -10586,6 +10599,7 @@ func _pick_save() -> Dictionary:
 			load_notice = "Made by a newer Sol. Update first."
 			return {}
 		if why == "":
+			GameLog.note_load(path.get_file(), int(r["version"]) if _num(r.get("version")) else 1)
 			r = _migrate(r)
 			why = save_problem(r)
 		if why == "":

@@ -11,6 +11,12 @@ extends SceneTree
 ## the casino locked and open, and a sheet, an alert and a picker. It also
 ## fails on error lines Godot can't hand to a script (a lambda whose nodes
 ## were freed, get_meta with no default): tools/check_all.sh reads those.
+## 1.8 (the owner's report): every owned property's page and every PC app;
+## goals finished and claimed with Goals open on a computer leave no cell
+## behind (they did: orphan nodes 3 to 45 in a session); and every company
+## and property picture at many sizes draws with no "Invalid polygon data"
+## (a clipped sliver logged it every frame), checked through GameLog's own
+## engine error groups as well as by check_all.
 
 var fails := 0
 var g
@@ -76,7 +82,11 @@ func _setup(open_casino: bool) -> void:
 		g.open_business(b["id"], String(b["names"][0]))
 		n += 1
 	g.cash = 1.0e9
-	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: the PC and its money apps
+	g.cash = 1.0e15
+	for i in 3:
+		g.buy_property(i)
+	g.cash = 1.0e9
+	g._pc_grant(["stocks", "wallet", "miner", "speed", "notes", "camera", "editor", "tube", "mail"])   # the PC and its apps
 	load("res://scripts/pc/pc_boot.gd").shown = true
 	if open_casino:
 		for nd in RebirthTree.nodes():
@@ -116,7 +126,13 @@ func _round(open_casino: bool) -> void:
 			else:
 				main.pop())
 	# 1.7: My PC and its apps (a phone: pushed pages; a computer: windows on the section).
-	for app in ["", "installer", "computer", "stocks", "wallet", "miner"]:
+	for k in g.props.keys():
+		await _step("property " + str(k), func(): main.push(PropertyDetail.new(int(k))),
+			func():
+				main.pop()
+				if desk:
+					main.show_page(0))
+	for app in ["", "installer", "computer", "stocks", "wallet", "miner", "speed", "notes", "camera", "editor", "tube", "mail", "bin"]:
 		await _step("pc " + (app if app != "" else "desktop"),
 			func():
 				main.set("_last_push_ms", -100000)
@@ -159,8 +175,69 @@ func _run() -> void:
 		# Orphans are the leak signal and stay strict; live nodes may differ by a few
 		# in-flight effects (a toast, a tween) on a loaded machine.
 		_ok(after[2][1] <= after[1][1] + 16, "%s: nodes stay flat over rounds 2 and 3 (%d, %d)" % [tag, after[1][1], after[2][1]])
+		if desk and not open_casino:
+			await _goals_churn()
 		main.queue_free()
 		await _wait(0.5)
 		await _close_all()
+	await _art_sweep()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _goals_churn() -> void:
+	## Goals open while its goals finish and are claimed: each change swaps a
+	## table cell (a lead, a Claim button), and the old one must go.
+	main.show_page(main.SEC_GOALS)
+	await _wait(1.0)
+	var o0 := _orphans()
+	for book in [g.daily, g.weekly]:
+		for t in book.get("tasks", []):
+			g._advance(book, String(t["id"]), 1.0e30, "daily" if book == g.daily else "weekly")
+			await _wait(1.1)
+			g.claim_all("goal")
+			await _wait(1.1)
+	main.show_page(0)
+	await _wait(0.8)
+	_ok(_orphans() <= o0, "goals finished and claimed with Goals open leave no orphan cells (%d, %d)" % [o0, _orphans()])
+
+
+class Pics extends Control:
+	var items: Array = []
+	var drawn := 0
+
+	func _draw() -> void:
+		Art.draw_scene(self, Rect2(Vector2(5, 5), Vector2(120, 70)), "terrace", 16.0, 0.0, 2, "Red Sun Tower", false)
+		for it in items:
+			for w in range(40, 430, 37):
+				for asp in [0.42, 0.58, 0.75]:
+					Art.draw_scene(self, Rect2(Vector2(3.5, 7.25), Vector2(w, w * asp)), it[0], 12.0, 0.0, 2, it[1], asp > 0.5)
+					drawn += 1
+
+
+func _art_sweep() -> void:
+	## Every company and property picture at many sizes (the seed is the
+	## name): a clip once left a 0.02 px sliver at some sizes, and the engine
+	## logged "triangulation failed" for it every frame.
+	var gl = root.get_node("GameLog")
+	var pics := Pics.new()
+	pics.size = Vector2(500, 400)
+	pics.items.append(["terrace", "Red Sun Tower"])   # the owner's case: 120 x 70 failed
+	for i in range(Data.PROPERTIES.size() + Data.ISLES.size()):
+		var pr: Array = Data.property(i)
+		pics.items.append([String(pr[3]), String(pr[0])])
+	for b in Data.BUSINESSES:
+		for nm in b.get("names", []):
+			pics.items.append([String(b.get("kind", "shop")), String(nm)])
+	root.add_child(pics)
+	await process_frame
+	await process_frame
+	await process_frame
+	await _wait(1.2)
+	gl.poll_engine_log()
+	var bad := 0
+	for e in gl.engine_errors():
+		if String(e["msg"]).begins_with("Invalid polygon"):
+			bad += int(e["n"])
+	_ok(pics.drawn > 1000 and bad == 0, "%d pictures drawn with no polygon the engine can't fill (%d)" % [pics.drawn, bad])
+	pics.queue_free()

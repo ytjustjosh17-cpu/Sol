@@ -48,16 +48,29 @@ static func _f(ci: CanvasItem) -> CanvasItem:
 
 
 static func tri(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
-	## A filled polygon (draw_colored_polygon), batched when a batch is open.
-	if ci != _bci:
-		ci.draw_colored_polygon(pts, c)
+	## A filled polygon, batched when a batch is open. The one safe way to
+	## fill a piece a clip made (Geometry2D.intersect_polygons and the like):
+	## such a piece can be a sliver too thin to triangulate (a 0.02 px
+	## triangle at a rounded corner) or cross itself, and the engine's
+	## draw_colored_polygon then logs "Invalid polygon data, triangulation
+	## failed" every frame it is drawn (1.8, the owner's report). A sliver is
+	## skipped (it is under a pixel); a crossed shape is untangled first.
+	if pts.size() < 3:
 		return
 	var ind := Geometry2D.triangulate_polygon(pts)
 	if ind.is_empty():
-		if absf(_area(pts)) < 1.0:
-			return   # a sliver a clip left behind (under a pixel): nothing to draw
-		flush(ci)
-		ci.draw_colored_polygon(pts, c)
+		if not (absf(_area(pts)) >= 1.0):
+			return   # under a pixel (or not a number): nothing to draw
+		for piece in Geometry2D.merge_polygons(pts, PackedVector2Array()):
+			var pp: PackedVector2Array = piece
+			if pp.size() >= 3 and not Geometry2D.is_polygon_clockwise(pp) and not Geometry2D.triangulate_polygon(pp).is_empty():
+				tri(ci, pp, c)
+		return
+	if ci != _bci:
+		var cols := PackedColorArray()
+		cols.resize(pts.size())
+		cols.fill(c)
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), ind, pts, cols)
 		return
 	for i in ind:
 		_bv.append(pts[i])
@@ -1167,7 +1180,7 @@ static func horizon(ci: CanvasItem, rect: Rect2, sun_x: float, rise: float, sun_
 	# Only what is above the horizon shows.
 	var above := UI.rect_poly(Rect2(rect.position.x, c.y - r - 2.0, rect.size.x, maxf(0.0, base - (c.y - r - 2.0))))
 	for piece in Geometry2D.intersect_polygons(UI.circle_poly(c, r, 72), above):
-		ci.draw_colored_polygon(piece, UI.RED)
+		tri(ci, piece, UI.RED)
 	# One unbroken row of roofs, a step lighter than the page and solid, so
 	# the sun shows only above it. Now and then a mast, a roof box or one lit
 	# window in the sun's red.
@@ -1340,9 +1353,13 @@ class Life extends Control:
 			return
 		_t += delta
 		_acc += delta
-		# 8 frames a second on a phone; every frame on a computer (1.4), and
-		# only while the picture is on screen.
-		if _acc >= 1.0 / FPS or (_desk() and get_global_rect().intersects(get_viewport_rect())):
+		# 8 frames a second on a phone; on a computer (1.4) every frame for a
+		# big picture and SceneFx.SMALL_FPS for a card in a grid (1.8: a dozen
+		# at once cost a quarter of the frame rate), only while on screen.
+		var step := 1.0 / FPS
+		if _desk():
+			step = 0.0 if size.x >= SceneFx.HERO_W else 1.0 / SceneFx.SMALL_FPS
+		if _acc >= step and (not _desk() or get_global_rect().intersects(get_viewport_rect())):
 			_acc = 0.0
 			queue_redraw()
 

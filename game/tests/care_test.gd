@@ -15,6 +15,10 @@ extends SceneTree
 ##   which check_all fails on), and comes back once the dialog closes.
 ## - Words and sounds: "1 round" (not "1 rounds"); buying a unit plays the
 ##   buy sound, not just the tap.
+## - The problem report (1.8): engine errors grouped ("x30") with the screen
+##   showing when each first came, repeated log lines collapsed, emails,
+##   links, codes, places and phone numbers scrubbed, a version line our
+##   tools parse, under 20 KB, and the "What were you doing?" box.
 
 var fails := 0
 var g
@@ -70,6 +74,7 @@ func _run() -> void:
 	await _celebration_aside()
 	await _buy_sound()
 	await _settings_checks()
+	await _report_checks()
 	if not desk:
 		await _rivals_toggle()
 	print("Failures: ", fails)
@@ -214,6 +219,108 @@ func _settings_checks() -> void:
 		var guide_on: bool = main.get_children().any(func(c): return c is Guide)
 		_ok(guide_on, "after Reset the first-time guide starts again")
 		_ok(main._current == 0, "after Reset the game shows Earn, where the guide starts")
+	await _close_settings()
+
+
+func _report_checks() -> void:
+	var gl = root.get_node("GameLog")
+	# Engine errors, grouped: the same error 30 times is one line, "x30",
+	# with the engine function, or the script and function it came from.
+	g.note_screen("CareCheckPage")
+	var txt := ""
+	for i in 30:
+		txt += "ERROR: Care check shape trouble.\n   at: canvas_item_add_care (servers/rendering/care.cpp:17)\n"
+	txt += "SCRIPT ERROR: Invalid access to property 'x' on Sam.\n          at: _draw (res://scripts/care_thing.gd:42)\n"
+	txt += "SCRIPT ERROR: Invalid access to property 'x' on Sam.\n          at: _draw (res://scripts/care_thing.gd:42)\n"
+	txt += "WARNING: 12-06 16:00:00 ERROR save: Save failed: disk full\n     at: push_warning (core/variant/variant_utility.cpp:1118)\n"
+	gl.feed_engine(txt)
+	var errs: Array = gl.engine_errors()
+	var shape: Dictionary = {}
+	var scr: Dictionary = {}
+	for e in errs:
+		if String(e["msg"]).begins_with("Care check shape"):
+			shape = e
+		if String(e["msg"]).begins_with("Invalid access"):
+			scr = e
+	_ok(not shape.is_empty() and int(shape["n"]) == 30, "an engine error 30 times is one group, x30 (%s)" % str(shape.get("n", 0)))
+	_ok(String(shape.get("at", "")) == "canvas_item_add_care", "the group names the engine function (%s)" % shape.get("at", ""))
+	_ok(String(shape.get("screen", "")).contains("CareCheckPage"), "the group says which screen was showing (%s)" % shape.get("screen", ""))
+	_ok(not scr.is_empty() and int(scr["n"]) == 2 and String(scr["at"]) == "care_thing.gd:42 _draw", "a script error names its script, line and function (%s)" % scr.get("at", ""))
+	_ok(not errs.any(func(e): return String(e["msg"]).contains("disk full")), "our own ERROR lines are not counted twice as engine warnings")
+	# The real hook: errors the engine writes to its log are read back and grouped.
+	g.note_screen("CareHookPage")
+	for i in 5:
+		push_error("Care hook check, made on purpose")
+	await _wait(1.3)
+	gl.poll_engine_log()
+	var hook: Dictionary = {}
+	for e in gl.engine_errors():
+		if String(e["msg"]).begins_with("Care hook check"):
+			hook = e
+	_ok(int(hook.get("n", 0)) == 5 and String(hook.get("screen", "")).contains("CareHookPage"), "errors in the engine's own log are read, grouped (x%d) and tagged (%s)" % [int(hook.get("n", 0)), hook.get("screen", "")])
+	# Repeated lines collapse; different ones stay.
+	var lines: Array = []
+	for i in 12:
+		lines.append("12-06 16:%02d:54 INFO  perf: fps %d, nodes %d" % [i, 160 - i, 5000 + i])
+	lines.append("12-06 16:30:00 INFO  ui: Tab Property")
+	var col: Array = gl.collapse(lines)
+	_ok(col.size() == 2 and String(col[0]).contains("x12") and String(col[0]).contains("fps 149"), "12 lines that differ only in numbers collapse to one, x12, with the last values (%s)" % (col[0] if not col.is_empty() else ""))
+	_ok(String(col.back()).ends_with("Tab Property"), "a different line after them stays")
+	# Scrubs: nothing personal.
+	var dirty := "Sam wrote to sam.smith@example.com from C:\\Users\\Sam\\x at 51.50740, -0.12780 via https://tiles.example.com/14/8185/5448.pbf with code " + "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODkwYWJjZGVm" + "=="
+	var clean: String = gl.scrub(dirty)
+	_ok(not clean.contains("@example.com") and clean.contains("<email>"), "emails come out (%s)" % clean)
+	_ok(not clean.contains("8185") and clean.contains("https://tiles.example.com/..."), "links keep only their site")
+	_ok(not clean.contains("51.5074") and clean.contains("<place>"), "map places come out")
+	_ok(not clean.contains("QUJDREVG") and clean.contains("<code>"), "long codes (a backup code) come out")
+	_ok(not clean.contains("\\Sam\\"), "folder names still come out")
+	var said: String = gl.clean_note("It froze. Call me on 0161 496 0999 or sam@example.com")
+	_ok(not said.contains("496") and not said.contains("@") and said.begins_with("It froze."), "the player's note loses phone numbers and emails (%s)" % said)
+	# The report: a version line to parse, the note, the errors, under 20 KB.
+	var words := ["amber", "brook", "cedar", "dune", "ember", "fjord", "grove", "heath", "inlet", "jetty"]
+	for i in 450:
+		var w: Array = []
+		for k in 45:
+			w.append(words[(i * 7 + k * 3 + i / 10) % words.size()])
+		gl.info("care", "Long line %d %s" % [i, " ".join(w)])
+	var rep: String = gl.report("Opened the Property tab, then it froze")
+	if OS.get_environment("SOL_REPORT_SAMPLE") != "":
+		var sf := FileAccess.open(OS.get_environment("SOL_REPORT_SAMPLE"), FileAccess.WRITE)
+		sf.store_string(rep)
+		sf.close()
+	var first := rep.get_slice("\n", 0)
+	var kv := {}
+	for part in first.split("; "):
+		if part.contains("="):
+			kv[part.get_slice("=", 0)] = part.get_slice("=", 1)
+	_ok(first.begins_with("Sol report %d;" % gl.REPORT_FORMAT) and kv.get("version", "") == ProjectSettings.get_setting("application/config/version") and kv.get("build", "") == ("pc" if desk else "phone"), "the first line parses: %s" % first)
+	_ok(rep.to_utf8_buffer().size() <= gl.REPORT_MAX, "the report stays under 20 KB with a full log (%d bytes)" % rep.to_utf8_buffer().size())
+	_ok(rep.contains("Opened the Property tab, then it froze"), "the report carries what the player was doing")
+	_ok(rep.contains("x30 ERROR Care check shape trouble.") and rep.contains("on CareCheckPage"), "the report lists engine errors grouped, with the screen")
+	_ok(rep.contains("Save: ") and rep.contains("PC: ") and rep.contains("Market: ") and rep.contains("orphan nodes"), "the report has the save, PC, market and node lines")
+	_ok(not rep.contains("@example.com") and not rep.contains("\\Sam\\"), "the report carries no email or folder name")
+	_ok(rep.contains("Long line 449") and not rep.contains("Long line 0 "), "trimmed to fit: the newest lines stay, the oldest go")
+	# The box in Settings: Report a problem asks first, then copies with the words in.
+	var sp = await _settings_page()
+	sp._on_report()
+	await _wait(0.6)
+	var box: Control = null
+	for c in kit.find_children("*", "VBoxContainer", true, false):
+		if c is SettingsPage.ReportBox:
+			box = c
+	_ok(box != null and (box as SettingsPage.ReportBox).field.is_visible_in_tree(), "Report a problem shows a 'What were you doing?' box")
+	if box != null:
+		(box as SettingsPage.ReportBox).field.text = "Sam was buying a flat"
+		_ok((box as SettingsPage.ReportBox).note() == "Sam was buying a flat", "the box gives its words to the report")
+		var copy_b: BaseButton = null
+		for b in kit.find_children("*", "BaseButton", true, false):
+			if String(b.get("text")) == "Copy report" and (b as Control).is_visible_in_tree():
+				copy_b = b
+		_ok(copy_b != null, "the card has a Copy report button")
+		if copy_b != null:
+			copy_b.pressed.emit()
+			await _wait(0.8)
+			_ok(gl._lines.any(func(l): return String(l).contains("Problem report copied")), "Copy report copies the report")
 	await _close_settings()
 
 

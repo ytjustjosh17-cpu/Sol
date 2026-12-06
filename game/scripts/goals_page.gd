@@ -820,6 +820,28 @@ func _refresh_desk() -> void:
 		mt.append({"id": g["id"], "text": g["text"], "goal": g["need"], "progress": g["have"],
 			"done": g["done"], "money": false, "claim": float(g["reward"]) if waiting else -1.0})
 	(_dk_tables["month"] as DeskTable).set_rows(_desk_rows("month", mt, Game.monthly_reward()))
+	_prune_cells()
+
+
+func _prune_cells() -> void:
+	## A kept cell no table shows any more (a goal's lead once it is done, a
+	## Claim button once claimed, a medal no longer near) is out of the tree:
+	## free it, or it is an orphan node for good (1.8: the owner's report,
+	## orphan nodes 3 to 45 in a session). It is made again if needed.
+	for k in _dk_cells.keys():
+		var c = _dk_cells[k]
+		if not is_instance_valid(c):
+			_dk_cells.erase(k)
+		elif (c as Node).get_parent() == null:
+			(c as Node).queue_free()
+			_dk_cells.erase(k)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for c in _dk_cells.values():
+			if is_instance_valid(c) and (c as Node).get_parent() == null:
+				(c as Node).free()
 
 
 func _desk_go(list: String, id: String) -> void:

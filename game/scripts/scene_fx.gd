@@ -16,6 +16,12 @@ extends Control
 
 enum { BACK, FRONT }
 
+# A picture narrower than this (a card in a grid of them, the Property
+# section shows a dozen) moves at SMALL_FPS, not every frame: a dozen layers
+# redrawn every frame cost the owner's PC a quarter of its frame rate (1.8).
+const HERO_W := 420.0
+const SMALL_FPS := 15.0
+
 static var force_level := -2   # tests and renders: pin the effects level (-2 = read Kit)
 
 var layer := BACK
@@ -31,6 +37,7 @@ var _sparks: Array = []   # [pos, vel, life, max_life, colour]
 var _motes := PackedVector2Array()
 var _sun: Array = []
 var _sun_t := 0.0
+var _acc := 0.0
 
 
 func _init(h: Control = null, l := BACK, r := 16.0) -> void:
@@ -130,7 +137,10 @@ func _process(delta: float) -> void:
 			s[0] += s[1] * delta
 			alive.append(s)
 	_sparks = alive
-	queue_redraw()
+	_acc += delta
+	if size.x >= HERO_W or _acc >= 1.0 / SMALL_FPS:
+		_acc = 0.0
+		queue_redraw()
 
 
 func burst(at: Vector2, big: bool) -> void:
@@ -206,7 +216,7 @@ func _shafts(sc: Vector2, sr: float, scol: Color, night: float) -> void:
 		var alpha := (0.035 + 0.02 * (0.5 + 0.5 * sin(_t * 0.3 + float(i) * 2.3))) * day
 		for piece in Geometry2D.intersect_polygons(PackedVector2Array([p0, p1, p2]), clip):
 			if piece.size() >= 3:
-				draw_colored_polygon(piece, Color(UI.FLASH.lerp(scol, 0.5), alpha))
+				Art.tri(self, piece, Color(UI.FLASH.lerp(scol, 0.5), alpha))   # a clipped piece can be a sliver: Art.tri skips it
 	if sky_on_top:
 		return   # over a finished picture the glow would tint what stands in front of the sun
 	var breath := 0.5 + 0.5 * sin(_t * 0.6)

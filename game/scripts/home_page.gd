@@ -457,7 +457,7 @@ class Room extends Control:
 		# red shard in a small window, so low and at night it is not drawn.
 		if sun.y + sr > 0.0 and sun.y < r.size.y * 0.5:
 			for piece in Geometry2D.intersect_polygons(UI.circle_poly(r.position + sun, sr, 48), UI.rect_poly(r)):
-				draw_colored_polygon(piece, SkyTime.sun_colour())
+				Art.tri(self, piece, SkyTime.sun_colour())   # a clipped piece can be a sliver: Art.tri skips it
 		var base := r.end.y
 		var far := UI.FAR.lerp(UI.SKY, 0.35)
 		var near := UI.FAR.lerp(UI.SIDE, 0.5)
@@ -503,7 +503,7 @@ class Room extends Control:
 					for c in 4:
 						var ccx := r.position.x + r.size.x * (0.12 + 0.26 * c + 0.09 * k)
 						for piece in Geometry2D.intersect_polygons(UI.rounded_rect_poly(Rect2(ccx - r.size.x * 0.12, cy - r.size.y * 0.035, r.size.x * 0.24, r.size.y * 0.07), r.size.y * 0.035, 4), UI.rect_poly(r)):
-							draw_colored_polygon(piece, cc)
+							Art.tri(self, piece, cc)
 			4:
 				# High over the harbour: the city far below, the sea beyond.
 				var hz2 := r.position.y + r.size.y * 0.66
@@ -813,7 +813,7 @@ class Room extends Control:
 		# Round the corners like every other card.
 		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, size)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), 16.0)):
 			if not Geometry2D.is_polygon_clockwise(piece):
-				ci.draw_colored_polygon(piece, corner)
+				Art.tri(ci, piece, corner)
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------

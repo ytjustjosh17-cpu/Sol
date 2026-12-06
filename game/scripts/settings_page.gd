@@ -356,19 +356,88 @@ func _check_updates() -> void:
 
 
 func _on_report() -> void:
+	## First "What were you doing?" (optional), then the report is copied
+	## with those words in it and the old "Copied" card says what to do.
 	Kit.tick()
-	GameLog.copy_report()
+	var box := ReportBox.new()
+	Kit.sheet("Report a problem", REPORT_ASK, [
+		{"text": "Copy report", "style": "primary", "call": func(): _copy_report(box.note())},
+		{"text": "Cancel", "style": "plain"}], true, box)
+
+
+func _copy_report(note: String) -> void:
+	GameLog.copy_report(note)
 	_storage = GameLog.bytes(GameLog.storage_used())
 	var acts: Array = [{"text": "Done", "style": "primary"}]
 	if _desk:
 		# A computer: the log folder too, so the file can go with an email.
 		acts.append({"text": "Show log folder", "style": "secondary", "call": func(): _show_folder(GameLog.DIR)})
-	Kit.sheet("Report a problem", REPORT_WORDS % _storage, acts)
+	Kit.sheet("Report copied", REPORT_WORDS % _storage, acts)
 	refresh()
 
 
 ## What Report a problem says (no app or brand names: the player sends it on).
+const REPORT_ASK := "Say what you were doing when it went wrong, then copy the report. It holds no names, places or codes."
 const REPORT_WORDS := "Copied a %s log. Send it to the developer and say what went wrong."
+const REPORT_HINT := "What were you doing? (optional)"
+
+
+## The "What were you doing?" box in the Report a problem card. On a phone
+## the card lifts above the keyboard while you type (as the trade sheet does).
+class ReportBox extends VBoxContainer:
+	var field: TextEdit
+	var _panel: Control = null
+	var _rest_y := NAN
+
+	func _init() -> void:
+		field = TextEdit.new()
+		field.placeholder_text = REPORT_HINT
+		field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		field.custom_minimum_size = Vector2(0, 112)
+		field.add_theme_font_override("font", UI.REG)
+		field.add_theme_font_size_override("font_size", UI.FS_BODY)
+		field.add_theme_color_override("font_color", UI.TEXT)
+		field.add_theme_color_override("font_placeholder_color", UI.SUB)
+		field.add_theme_color_override("caret_color", UI.TEXT)
+		var sb := UI.box(UI.RAISED, 12, 14, 0)
+		sb.border_color = UI.TRACK
+		sb.set_border_width_all(1)
+		for st in ["normal", "focus", "read_only"]:
+			field.add_theme_stylebox_override(st, sb)
+		field.text_changed.connect(func():
+			if field.text.length() > GameLog.NOTE_MAX:
+				field.text = field.text.left(GameLog.NOTE_MAX)
+				field.set_caret_column(field.get_line(field.get_line_count() - 1).length())
+				field.set_caret_line(field.get_line_count() - 1))
+		add_child(field)
+
+	func note() -> String:
+		return field.text if is_instance_valid(field) else ""
+
+	func _process(_d: float) -> void:
+		if not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+			return
+		if _panel == null:
+			var n := get_parent()
+			while n != null and not (n is GlassPanel):
+				n = n.get_parent()
+			_panel = n as Control
+			return
+		var kb := 0.0
+		if field.has_focus():
+			var win := float(DisplayServer.window_get_size().y)
+			kb = float(DisplayServer.virtual_keyboard_get_height()) * get_viewport_rect().size.y / maxf(1.0, win)
+		if kb > 0.0 and is_nan(_rest_y):
+			_rest_y = _panel.position.y
+		if is_nan(_rest_y):
+			return
+		var lift := 0.0
+		if kb > 0.0:
+			var bottom := global_position.y + size.y + 120.0 - (_panel.position.y - _rest_y)
+			lift = maxf(0.0, bottom - (get_viewport_rect().size.y - kb))
+		_panel.position.y = _rest_y - lift
+		if kb <= 0.0:
+			_rest_y = NAN
 
 
 func _on_backup_menu() -> void:
