@@ -943,7 +943,11 @@ func _double_tap_checks(main, g) -> void:
 	var c1: float = g.cash
 	await _wobble_tap(earn._spend.get_global_rect().get_center())
 	var spent: float = c1 - g.cash
+	# Toasts queue: an hourly "Dividends paid" can land first, so read the queue too.
 	var tl: String = String(kit._toast.get_meta("text", "")) if kit._toast != null and is_instance_valid(kit._toast) else ""
+	for q in kit._toast_q:
+		if String(q[0]).begins_with("Spent "):
+			tl = String(q[0])
 	_ok(spent > 0.0 and spent <= c1 * 0.25 + 0.01 and not kit.has_open(), "smart spend: a press spends at once, at most a quarter, no pop-up (%s)" % g.money_short(spent))
 	_ok(tl.begins_with("Spent %s: " % g.money_short(spent)), "smart spend: the toast says what left cash (%s)" % tl)
 	# Hold Spend: the settings open, nothing is spent.
