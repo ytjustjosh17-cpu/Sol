@@ -473,10 +473,39 @@ for p in ALL_GD:
         if m:
             fail("R20", p, i, "%s.has_method(): %s is an autoload, so this is always the same answer; call it directly" % (m.group(1), m.group(1)))
 
+# R21 A one-shot spend on the PC acts once per tap: any function under
+#     scripts/pc/ (not pc_api.gd, the plain door to Game) that buys, records,
+#     edits, uploads or takes an offer calls BusinessPage.once() first, so a
+#     fast double tap can't do it twice or press what slid under the finger
+#     (DESIGN.md Motion). `# once-ok` on the call for one that isn't a tap.
+R21_VERBS = re.compile(r"\b(?:PcApi|Game)\.(buy_app|buy_part|buy_net|buy_pc|upload_video|edit_video|record_video|quick_record|accept_sponsor)\(")
+for p in SCRIPTS:
+    rel = os.path.relpath(p, os.path.join(GAME, "scripts")).replace(os.sep, "/")
+    if not rel.startswith("pc/") or rel == "pc/pc_api.gd":
+        continue
+    lines = read(p).split("\n")
+    func_start = None
+    funcs = []
+    for i, l in enumerate(lines):
+        if re.match(r"\s*(static\s+)?func\s", l):
+            if func_start is not None:
+                funcs.append((func_start, i))
+            func_start = i
+    if func_start is not None:
+        funcs.append((func_start, len(lines)))
+    for a, b in funcs:
+        body = lines[a:b]
+        if any("BusinessPage.once(" in code_part(x) for x in body):
+            continue
+        for k, l in enumerate(body):
+            m = R21_VERBS.search(code_part(l))
+            if m and "once-ok" not in l:
+                fail("R21", p, a + k + 1, "%s() from a tap without BusinessPage.once(): a fast double tap does it twice (DESIGN.md Motion)" % m.group(1))
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15, R18 to R20; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18 to R21; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

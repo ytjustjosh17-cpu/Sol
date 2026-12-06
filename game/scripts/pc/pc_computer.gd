@@ -94,6 +94,8 @@ func pick(id: String) -> void:
 
 
 func _buy() -> void:
+	if not BusinessPage.once(buy_b):
+		return   # a fast double tap buys one level (DESIGN.md Motion)
 	var why := PcApi.part_block_reason(sel)
 	if why == "" and Game.cash < PcApi.part_price(sel):
 		why = "Not enough cash"

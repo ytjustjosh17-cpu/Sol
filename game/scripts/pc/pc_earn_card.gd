@@ -72,6 +72,8 @@ func height_for(w: float) -> float:
 
 
 func _on_chip() -> void:
+	if not BusinessPage.once(self):
+		return   # a fast double tap buys (or opens) once
 	if Game.pc_refund() > 0.0:
 		Kit.tick()
 		Game.pc_refund_seen()

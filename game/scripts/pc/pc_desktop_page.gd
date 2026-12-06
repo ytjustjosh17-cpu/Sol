@@ -134,7 +134,7 @@ func _build_buy() -> void:
 
 
 func _buy() -> void:
-	if PcApi.owned():
+	if PcApi.owned() or not BusinessPage.once(self):
 		return
 	if not Game.can_buy_pc():
 		Motion.shake(buy_b)

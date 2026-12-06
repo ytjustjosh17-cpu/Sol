@@ -229,6 +229,8 @@ func refresh_app() -> void:
 # ---- a take -----------------------------------------------------------------
 
 func _record() -> void:
+	if not BusinessPage.once(self):
+		return   # a fast double tap starts one take
 	var why := Game.record_block_reason()
 	if why != "":
 		AppWindow.no(rec_b, why)
@@ -244,6 +246,8 @@ func _record() -> void:
 
 
 func _quick() -> void:
+	if not BusinessPage.once(self):
+		return   # a fast double tap records once
 	var why := Game.record_block_reason()
 	if why != "":
 		AppWindow.no(quick_b, why)
@@ -353,7 +357,7 @@ func _end_take() -> void:
 	stage = null
 	if scroll != null:
 		scroll.visible = true
-	if Game.record_video(topic, length, s):
+	if Game.record_video(topic, length, s):   # once-ok: the take's end, not a tap
 		Kit.haptic("success")
 		_show_result("Score %d, recorded at %d." % [s, Game.cam_quality(s)])
 	else:
@@ -425,4 +429,4 @@ func _exit_tree() -> void:
 	if not bool(now[0]) and is_instance_valid(game):
 		held_first = game.id
 	if bool(now[0]) and Game.record_block_reason() == "":
-		Game.record_video(topic, length, int(now[1]))
+		Game.record_video(topic, length, int(now[1]))   # once-ok: leaving part-way, not a tap

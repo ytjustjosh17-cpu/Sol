@@ -347,6 +347,8 @@ func _process(_d: float) -> void:
 
 
 func _upload() -> void:
+	if not BusinessPage.once(self):
+		return   # Upload is rebuilt after an upload: a second tap would send the next video
 	var why := Game.upload_block_reason(sel) if sel >= 0 else "Nothing to upload"
 	if why != "":
 		AppWindow.no(upload_b, why)

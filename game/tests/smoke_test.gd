@@ -389,7 +389,7 @@ func _run() -> void:
 			pg._chart.set_range(r)
 			await process_frame
 		pg._on_buy()
-		await create_timer(0.3).timeout
+		await create_timer(0.5).timeout   # past the one-tap guard (BusinessPage.once)
 		root.get_node("Kit").close_top()
 		pg._on_sell()
 		await create_timer(0.3).timeout

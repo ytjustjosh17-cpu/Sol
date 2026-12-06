@@ -233,6 +233,8 @@ func _process(_d: float) -> void:
 
 
 func _edit(id: int, b: Button) -> void:
+	if not BusinessPage.once(self):
+		return   # the list is rebuilt after an edit: a second tap lands on the next row
 	var why := Game.edit_block_reason(id)
 	if why != "":
 		AppWindow.no(b, why)

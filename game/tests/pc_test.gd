@@ -87,6 +87,166 @@ func _click(c: Control) -> void:
 	await _settle(0.1)
 
 
+func _tap_once(p: Vector2) -> void:
+	## One quick tap: press, a few pixels of wobble on a phone, release.
+	_mouse(p, true)
+	await process_frame
+	if not desk:
+		_move(p + Vector2(2, 1), Vector2(2, 1))
+		await process_frame
+		p += Vector2(2, 1)
+	_mouse(p, false)
+
+
+func _double_tap(a: Control, gap_ms: int, b: Control = null) -> int:
+	## Two taps `gap_ms` apart (real time): the first on `a`, the second on
+	## `b` (what slid under the finger) or the same spot. Returns the real gap
+	## between the two releases (a slow frame can stretch it past the guard).
+	var p := a.get_global_rect().get_center()
+	await _tap_once(p)
+	var t1 := Time.get_ticks_msec()
+	await create_timer(maxf(0.0, float(gap_ms) - 8.0) / 1000.0).timeout
+	var q := p if b == null or not is_instance_valid(b) or not b.is_visible_in_tree() else b.get_global_rect().get_center()
+	await _tap_once(q)
+	var gap := Time.get_ticks_msec() - t1
+	await _settle(0.6)
+	return gap
+
+
+const DT_GAPS := [80, 200]
+const ONCE_MS := 450   # BusinessPage.ONCE_MS
+
+
+func _double_taps() -> void:
+	## A fast double tap (80 and 200 ms, with wobble) on every one-shot
+	## spend on the PC acts once: Speed Test, My Computer, App Installer, and
+	## a coin's Buy and Sell (the trade sheet's button slides in under the
+	## finger). A try whose taps landed further apart than the guard (a slow
+	## machine) is tried again, up to 3 times.
+	await _home()
+	g.cash = 1.0e12
+	g._pc_grant(["speed", "camera", "wallet"])
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		var lv0: int = g.net_level()
+		for attempt in 3:
+			lv0 = g.net_level()
+			g.pc["net"] = 0
+			lv0 = 0
+			var app = await _open("speed")
+			if app == null:
+				break
+			app.refresh_app()
+			await _settle(0.1)
+			real = await _double_tap(app.buy_b, gap)
+			ok = g.net_level() == lv0 + 1
+			if real < ONCE_MS:
+				break
+		_ok(ok, "Speed Test: a double tap %d ms apart buys one level (gap %d ms, level %d)" % [gap, real, g.net_level()])
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.pc["parts"]["storage"] = 0
+			var app = await _open("computer")
+			if app == null:
+				break
+			app.pick("storage")
+			await _settle(0.1)
+			real = await _double_tap(app.buy_b, gap)
+			ok = g.part_level("storage") == 1
+			if real < ONCE_MS:
+				break
+		_ok(ok, "My Computer: a double tap %d ms apart buys one level (gap %d ms, level %d)" % [gap, real, g.part_level("storage")])
+	for i in DT_GAPS.size():
+		var gap: int = DT_GAPS[i]
+		var id: String = ["stocks", "editor"][i]
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.pc["apps"].erase(id)
+			g.pc["installs"] = []
+			var c0: float = g.cash
+			var app = await _open("installer")
+			if app == null:
+				break
+			var chip: Control = app._rows[id]["chip"]
+			app.scroll.ensure_control_visible(chip)
+			await _settle(0.2)
+			real = await _double_tap(chip, gap)
+			var busy := 0
+			for a in Data.PC_APPS:
+				if g.app_installing(String(a["id"])) >= 0.0:
+					busy += 1
+			ok = busy == 1 and g.app_installing(id) >= 0.0 and absf((c0 - g.cash) - g.app_price(id)) < 0.01 + g.app_price(id) * 1e-9
+			if real < ONCE_MS:
+				break
+		_ok(ok, "App Installer: a double tap %d ms apart buys one app (gap %d ms)" % [gap, real])
+	g.pc["installs"] = []
+	# A coin's Buy and Sell: the second tap lands on the sheet's trade button.
+	g.buy_asset("coin", "BTC", 5000.0)
+	for mode in ["buy", "sell"]:
+		for gap in DT_GAPS:
+			var ok := false
+			var real := 0
+			var opened := false
+			for attempt in 3:
+				await _home()
+				main.set("_last_push_ms", -100000)
+				main.push(load("res://scripts/asset_detail.gd").new("coin", "BTC"))
+				await _settle(0.6)
+				var ad = _top()
+				var btn: Control = null
+				if mode == "sell":
+					btn = ad._sell
+				elif desk:
+					btn = ad._dk_buy
+				else:
+					for b in ad.find_children("*", "Button", true, false):
+						if (b as Button).is_visible_in_tree() and (b as Button).text.begins_with("Buy" if mode == "buy" else "Sell"):
+							btn = b
+							break
+				if btn == null:
+					break
+				var c0: float = g.cash
+				var q0: float = g.holding(g.coins, "BTC")
+				# The first tap opens the sheet; the second lands on its button.
+				var p := btn.get_global_rect().get_center()
+				await _tap_once(p)
+				var t1 := Time.get_ticks_msec()
+				await create_timer(maxf(0.0, float(gap) - 8.0) / 1000.0).timeout
+				var ts = null
+				for n in kit.find_children("*", "TradeSheet", true, false):
+					ts = n
+				opened = ts != null
+				await _tap_once(ts._go.get_global_rect().get_center() if ts != null else p)
+				real = Time.get_ticks_msec() - t1
+				await _settle(0.3)
+				ok = opened and absf(g.cash - c0) < 0.01 and absf(g.holding(g.coins, "BTC") - q0) <= q0 * 1e-9 and kit.has_open()
+				if real < 500:
+					break
+			_ok(ok, "a coin's %s: a double tap %d ms apart opens the sheet and trades nothing (gap %d ms)" % [mode.capitalize(), gap, real])
+	# Once the guard has passed, the sheet's button trades.
+	await _home()
+	main.set("_last_push_ms", -100000)
+	main.push(load("res://scripts/asset_detail.gd").new("coin", "BTC"))
+	await _settle(0.6)
+	var adx = _top()
+	await _tap_once(adx._sell.get_global_rect().get_center())
+	await _settle(0.8)
+	var tsx = null
+	for n in kit.find_children("*", "TradeSheet", true, false):
+		tsx = n
+	var q1: float = g.holding(g.coins, "BTC")
+	var found := tsx != null
+	if found:
+		await _tap_once(tsx._go.get_global_rect().get_center())
+		await _settle(0.6)
+	_ok(found and g.holding(g.coins, "BTC") < q1, "and a tap after the guard sells")
+	await _home()
+
+
 func _key(code: Key) -> void:
 	for down in [true, false]:
 		var e := InputEventKey.new()
@@ -337,6 +497,7 @@ func _run() -> void:
 		await _settle(0.6)
 		_ok(main._stack.is_empty(), "Back leaves the desktop")
 	await _wiring()
+	await _double_taps()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 

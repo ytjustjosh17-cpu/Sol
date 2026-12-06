@@ -63,6 +63,8 @@ func run() -> void:
 
 
 func _buy() -> void:
+	if not BusinessPage.once(buy_b):
+		return   # a fast double tap buys one level (DESIGN.md Motion)
 	var why := PcApi.net_block_reason()
 	if why == "" and Game.cash < PcApi.net_price():
 		why = "Not enough cash"

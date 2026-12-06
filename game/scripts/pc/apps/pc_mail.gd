@@ -121,6 +121,8 @@ func _offer(sp: Dictionary) -> Control:
 		acc.name = "Accept"
 		acc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		acc.pressed.connect(func():
+			if not BusinessPage.once(self):
+				return   # the offers are rebuilt: a second tap would take the next one
 			if Game.accept_sponsor(id):
 				Kit.haptic("success")
 				refresh_app()

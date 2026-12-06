@@ -40,6 +40,11 @@ var _go_row: HBoxContainer
 var _into: Button          # convert: the coin to convert into (a drop-down)
 var _into_tile: AssetTile
 var _done := false         # traded: the sheet is sliding away, a second tap does nothing
+# A fast double tap on Buy or Sell opens the sheet with its first tap; the
+# second lands on the trade button that slid in under the finger. The button
+# ignores taps this soon after the sheet opens (longer than Kit's own 350 ms
+# for its buttons: a play-tester traded at 440 ms gaps).
+const GO_GUARD_MS := 500
 
 
 static func open(k: String, s: String, m: String) -> void:
@@ -60,6 +65,7 @@ static func open(k: String, s: String, m: String) -> void:
 
 
 func _ready() -> void:
+	BusinessPage.once(self, GO_GUARD_MS)   # opened now: see GO_GUARD_MS
 	if Kit.desktop:
 		_ready_desk()
 		return
@@ -179,7 +185,7 @@ func _ready() -> void:
 	_put("type", _type_btn)
 	_go = UI.pill("", UI.TEXT, UI.INK, 17, 24)
 	_go.custom_minimum_size = Vector2(0, 52)
-	_go.pressed.connect(_confirm)
+	_go.pressed.connect(_on_go)
 	Kit.press_fx(_go)
 	_put("go", _go)
 	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5}.get(mode, 0.5)
@@ -466,6 +472,13 @@ func _process(_d: float) -> void:
 		_rest_y = NAN
 
 
+func _on_go() -> void:
+	## The trade button: not the tap that opened the sheet (GO_GUARD_MS).
+	if not BusinessPage.once(self, GO_GUARD_MS):
+		return
+	_confirm()
+
+
 func _confirm() -> void:
 	if _done:
 		return   # a fast second tap while the sheet slides away must not trade again
@@ -728,7 +741,7 @@ func _ready_desk() -> void:
 		if _go.get_meta("blocked", false):
 			Motion.shake(_go)
 			return
-		_confirm())
+		_on_go())
 	bh.add_child(_go)
 	bh.add_child(cancel)
 	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5}.get(mode, 0.5)

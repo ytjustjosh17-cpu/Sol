@@ -581,6 +581,8 @@ func _needs_app() -> bool:
 
 
 func _on_buy() -> void:
+	if not BusinessPage.once(self):
+		return   # one sheet per tap; its button guards the second tap too (TradeSheet.GO_GUARD_MS)
 	if _needs_app():
 		return
 	if Game.cash < 0.01:
@@ -604,6 +606,8 @@ func _blocked_sell() -> bool:
 
 
 func _on_sell() -> void:
+	if not BusinessPage.once(self):
+		return
 	if not _blocked_sell():
 		TradeSheet.open(kind, sym, "sell")
 

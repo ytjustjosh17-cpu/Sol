@@ -214,6 +214,7 @@ func _run() -> void:
 	await _camera_quick()
 	await _tube()
 	await _mail()
+	await _double_taps()
 	await _stats()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -500,6 +501,125 @@ func _mail() -> void:
 	var titles: Array = ml.notes().map(func(n): return String(n[0]))
 	_ok(titles.has("Your first video is up") and titles.has("Video pay is on"), "notes come from the channel %s" % str(titles))
 	await _close(ml)
+
+
+# ---- a fast double tap acts once -------------------------------------------------------
+
+const DT_GAPS := [80, 200]
+const ONCE_MS := 450   # BusinessPage.ONCE_MS
+
+
+func _tap_once(p: Vector2) -> void:
+	_mouse(p, true)
+	await process_frame
+	if not desk:
+		_move(p + Vector2(2, 1), Vector2(2, 1))
+		await process_frame
+		p += Vector2(2, 1)
+	_mouse(p, false)
+
+
+func _double_tap(c: Control, gap_ms: int) -> int:
+	## Two taps on the same spot `gap_ms` apart (real time, with wobble on a
+	## phone). Returns the real gap: a slow frame can stretch it past the guard.
+	await _into_view(c)
+	var p := c.get_global_rect().get_center()
+	await _tap_once(p)
+	var t1 := Time.get_ticks_msec()
+	await create_timer(maxf(0.0, float(gap_ms) - 8.0) / 1000.0).timeout
+	await _tap_once(p)
+	var gap := Time.get_ticks_msec() - t1
+	await _settle(0.6)
+	return gap
+
+
+func _count(state: String) -> int:
+	return g.videos.filter(func(v): return String(v["state"]) == state).size()
+
+
+func _double_taps() -> void:
+	## Quick record, Edit, Upload and Accept: a double tap 80 or 200 ms apart
+	## acts once (the lists are rebuilt after each, so the second tap would
+	## land on the next row's button). A try whose taps landed further apart
+	## than the guard (a slow machine) is tried again, up to 3 times.
+	g.cash = 1.0e9
+	g.channel["mg_n"] = Data.VID_QUICK_AFTER
+	g.channel["mg_sum"] = 70.0 * float(Data.VID_QUICK_AFTER)
+	g.pc["parts"]["storage"] = 5
+	g.pc["parts"]["ram"] = 2
+	g.videos = []
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.recordings = []
+			var cam = await _open("camera")
+			if cam == null:
+				break
+			cam.refresh_app()
+			real = await _double_tap(cam.quick_b, gap)
+			ok = g.recordings.size() == 1
+			await _close(cam)
+			if real < ONCE_MS:
+				break
+		_ok(ok, "Quick record: a double tap %d ms apart records once (gap %d ms, %d recordings)" % [gap, real, g.recordings.size()])
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.recordings = []
+			g.videos = []
+			g.quick_record("crypto", 1)
+			g.quick_record("cars", 1)
+			var ed = await _open("editor")
+			if ed == null:
+				break
+			ed.refresh_app()
+			await _settle(0.1)
+			var b: Control = _named(ed, "Edit")
+			real = await _double_tap(b, gap)
+			ok = _count("editing") == 1
+			await _close(ed)
+			if real < ONCE_MS:
+				break
+		_ok(ok, "Edit: a double tap %d ms apart edits one recording (gap %d ms, %d editing)" % [gap, real, _count("editing")])
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.recordings = []
+			g.videos = []
+			g.quick_record("crypto", 1)
+			g.quick_record("cars", 1)
+			for r in g.recordings.duplicate():
+				g.edit_video(int(r["id"]))
+			g._tick_videos(24.0 * 3600.0)
+			var tb = await _open("tube")
+			if tb == null or tb.upload_b == null:
+				break
+			real = await _double_tap(tb.upload_b, gap)
+			ok = _count("uploading") == 1 and _count("edited") == 1
+			await _close(tb)
+			if real < ONCE_MS:
+				break
+		_ok(ok, "Upload: a double tap %d ms apart sends one video (gap %d ms, %d uploading)" % [gap, real, _count("uploading")])
+	for gap in DT_GAPS:
+		var ok := false
+		var real := 0
+		for attempt in 3:
+			g.channel["sponsors"] = []
+			g._new_sponsor()
+			g._new_sponsor()
+			var ml = await _open("mail")
+			if ml == null or ml._rows.is_empty():
+				break
+			var first: int = int(g.sponsors()[0]["id"])
+			real = await _double_tap(ml._rows[first]["accept"], gap)
+			ok = g.sponsors().filter(func(sp): return bool(sp["accepted"])).size() == 1
+			await _close(ml)
+			if real < ONCE_MS:
+				break
+		_ok(ok, "Accept: a double tap %d ms apart takes one offer (gap %d ms)" % [gap, real])
 
 
 func _stats() -> void:
