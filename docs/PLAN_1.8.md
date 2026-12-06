@@ -342,3 +342,13 @@ The owner's words: a viral score on videos (luck decides if it goes viral, but t
 - Rules that keep it fair: no trading on news it can't see, no edge from closing and reopening the game, no gain from clock tricks, and the bot's average return stays below companies at every stage. A rebirth pays its balance back to you first.
 - The cheat-finder play-tester checks deposits, withdrawals, upgrades, clock tricks and rebirth.
 - Phone and PC both: on a computer the bot has its own panel in the Stocks window.
+
+---
+
+# Part 2c: Brand deals in Mail (owner's ask, 1.8)
+
+- Brand deals arrive as emails from made-up companies (no real brands): "We need a Gaming video by Friday. £X on delivery."
+- **Accept** or **Decline**. An accepted deal becomes a task shown in Mail and Studio.
+- Upload a matching video, then go back to Mail and tap **Claim** to get paid (a toast and the Mail dot say when it's ready). A missed deadline just expires.
+- **Delete** any email, or clear old ones. Deleting an unclaimed deal asks first.
+- Pay stays inside the current sponsor rules; the pacing robot checks it.
