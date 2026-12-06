@@ -266,4 +266,7 @@ Also decided (my defaults, say if you want different):
 7. After a rebirth, buying the PC again is cheap and its first apps install fast, so Shares and Crypto are back within minutes.
 8. Goals and Smart spend never ask for shares or coins until the app is installed.
 9. Names live in one place in the code, so they are easy to change. Both names are used by small unrelated projects, but no big brand.
+11. Video pay (owner): videos take effort, so they pay off more the more time you put in (quality, skill, subscribers). No small cap: an active creator can earn a real share. Companies and everything else stay exactly as they are. The pacing robot without videos must match 1.6.0; with videos it may be a little quicker only for a player who records a lot.
+12. Quick record (owner): after 20 videos, a Quick record button gives your average score minus a bit, with no mini-game.
+13. Releases (owner): 1.7 publishes on its own once every check passes, with no Approve tap. The private-details scan still runs before anything is published.
 10. Built in three steps, all released together as 1.7.0: first the PC and moving Shares, Crypto and mining in; then videos; then the new crypto prices.

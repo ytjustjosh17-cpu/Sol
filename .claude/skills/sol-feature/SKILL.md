@@ -34,8 +34,8 @@ Replies: short, simple, British English, small chunks.
 11. **Release after a couple of updates** (two or more CHANGELOG `## `
     sections above the newest "Released as" line), or on "release": start the `android.yml` workflow by hand
     (`gh api -X POST .../actions/workflows/android.yml/dispatches -f ref=main`). If the
-    push of this commit already passed, it only publishes (about a minute), after the
-    owner taps Approve on GitHub (the `release` environment): tell them it is waiting. When it
+    push of this commit already passed, it only publishes (about a minute), from
+    `main` only, with no Approve tap (owner's call, 1.7). When it
     passes, run `tidy-releases.yml` the same way so only the newest release
     stays. Check the tag and certificate, add "Released as v1.5.N" (then bump `VERSION`) under the
     top CHANGELOG section, push, and tell the owner the version and "tap Update".

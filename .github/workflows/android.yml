@@ -418,14 +418,13 @@ jobs:
   publish:
     # Releases only: the app from this run's build, or from the push build of
     # the same commit when that already passed.
-    # The "release" environment holds this job until the owner approves it on
-    # GitHub (Settings > Environments > release: required reviewer, main only).
+    # Owner's call (1.7): no Approve tap; it publishes once every check passes,
+    # from main only. The private-details scan (R17) still runs before publishing.
     # The rules (R12, R13, R16) must pass on this run too, even when the
     # push build is reused.
     needs: [rules, find, build, build_windows, smoke_windows]
-    if: always() && github.event_name == 'workflow_dispatch' && needs.rules.result == 'success' && needs.find.result == 'success' && (needs.find.outputs.reuse == 'true' || (needs.build.result == 'success' && needs.build_windows.result == 'success' && needs.smoke_windows.result == 'success'))
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.rules.result == 'success' && needs.find.result == 'success' && (needs.find.outputs.reuse == 'true' || (needs.build.result == 'success' && needs.build_windows.result == 'success' && needs.smoke_windows.result == 'success'))
     runs-on: ubuntu-latest
-    environment: release
     permissions:
       contents: write      # make the release
       actions: read        # fetch the push build's app
