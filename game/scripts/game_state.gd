@@ -8798,7 +8798,9 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	var held := _hold_bank
 	_hold_bank = true
 	_in_offline = true
+	_bot_park_at = now() - s + capped if s > capped + 60.0 else -1.0   # 1.8: past the away cap the Bot Trader waits in cash
 	advance(s, false)
+	_bot_park_at = -1.0
 	_in_offline = false
 	_wear(capped)   # 1.3: companies wear for the capped time only
 	_house_visitors(capped)   # the casino's visitors move for the paid time only
@@ -9842,6 +9844,13 @@ func _bot_tick(dt: float) -> void:
 		for sym in h.keys():
 			h[sym] = float(h[sym]) * (1.0 + g)
 		bot["edge_paid"] = float(bot["edge_paid"]) + inv * g
+	elif _bot_parked > 0.0 and not bot_paused():
+		# Parked past the away cap: the paid hours before it still earn
+		# their edge, on what it held then.
+		var gp := bot_edge_day() / 86400.0 * dt * minf(1.0, bot_cap() * bot_invest_share() / _bot_parked)
+		bot["cash"] = float(bot["cash"]) + _bot_parked * gp
+		bot["edge_paid"] = float(bot["edge_paid"]) + _bot_parked * gp
+	_bot_parked = 0.0
 	var day := int(floor(c1 / Data.BOT_DAY_S))
 	if day > int(bot["day"]):
 		_bot_new_day(day)
@@ -9996,13 +10005,25 @@ func _bot_note(text: String, amt: float) -> void:
 		t.pop_front()
 
 
+var _bot_park_at := -1.0   # while time away is caught up: when the paid part (the away cap) ends
+var _bot_parked := 0.0     # what it had in shares when it parked: the paid hours' edge is on that
+
+
 func _bot_watch() -> void:
 	## After every market step, paid or not (live, and each step while
 	## catching up after time away): the safety net, and the chart's point
-	## once an hour. A real sale at the price of that step.
+	## once an hour. A real sale at the price of that step. Time away past
+	## the away cap isn't paid, so there the bot sells everything and waits
+	## in cash (it buys again at its next trade, on paid time): the market's
+	## own drift pays only the hours the game pays, like everything else.
 	if not bot_owned():
 		return
 	var h: Dictionary = bot["hold"]
+	if _bot_park_at > 0.0 and not h.is_empty() and (_tick_t if _tick_t >= 0.0 else now()) >= _bot_park_at:
+		for sym in h.keys():
+			_bot_parked += _bot_sell(String(sym), float(h[sym]), false)
+		_bot_note("Waited in cash past your away time", float(bot["cash"]))
+		bot["next"] = 0.0   # trades again at the first paid moment
 	if not h.is_empty() and not bot_paused():
 		var d0 := float(bot["day_v"])
 		if d0 > 0.01 and bot_value() < d0 * (1.0 - bot_net_share()):

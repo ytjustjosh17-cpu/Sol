@@ -1076,6 +1076,11 @@ func _bot_shots() -> void:
 	main.push(BotPage.new())
 	await create_timer(0.9).timeout
 	await _shot("89_bot_page")
+	var bpg = main._stack.back() if not main._stack.is_empty() else null
+	if bpg != null and bpg.get("scroll") != null:
+		bpg.scroll.scroll_vertical = 100000   # the upgrades, bots and last trades
+		await create_timer(0.4).timeout
+		await _shot("89a_bot_page_more")
 	TradeSheet.open("bot", "", "bot_out")
 	await create_timer(0.6).timeout
 	await _shot("89b_bot_withdraw")

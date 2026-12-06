@@ -146,6 +146,10 @@ func _paid_time() -> void:
 	var want: float = inv * g.bot_edge_day() * paid_h / 24.0
 	var e1: float = float(g.bot["edge_paid"]) - e0
 	_ok(e1 > 0.0 and e1 < want * 1.3 + 1.0, "bot: its edge pays for the capped hours only (%s, about %s)" % [g.money_short(e1), g.money_short(want)])
+	var parked := false
+	for it in g.bot_trades():
+		parked = parked or String(it.get("text", "")).begins_with("Waited in cash")
+	_ok(parked and not (g.bot["hold"] as Dictionary).is_empty(), "bot: past the away cap it waited in cash (no market drift for unpaid time), then bought back on paid time")
 	var keep_c: float = float(g.bot["clock"])
 	var keep_e: float = float(g.bot["edge_paid"])
 	g.sim_time -= 86400.0
@@ -359,10 +363,27 @@ func _long_run(seeds: int, days: int, long: bool) -> void:
 	var why := ""
 	for k in res.keys():
 		var r: Dictionary = res[k]
-		if absf(float(r["mean"]) - float(r["shown"])) > tol:
+		# Long: within 0.25 points or a fifth of the shown average, whichever is more.
+		var lim: float = maxf(0.0025, 0.2 * float(r["shown"])) if long else tol
+		if absf(float(r["mean"]) - float(r["shown"])) > lim:
 			avg_ok = false
 			why += "%s %.2f%% shown %.2f%%; " % [k, float(r["mean"]) * 100.0, float(r["shown"]) * 100.0]
-	_ok(avg_ok, "bot: each bot's average a day is the one it shows, within %.1f points %s" % [tol * 100.0, why])
+	_ok(avg_ok, "bot: each bot's average a day is the one it shows (within %s) %s" % ["0.25 points or a fifth" if long else "%.1f points" % (tol * 100.0), why])
+	# A bolder strategy has a higher average, for every bot run here.
+	var order_ok := true
+	var owhy := ""
+	for t in range(1, Data.BOTS.size() + 1):
+		for r in [0, 3]:
+			var ks: Array = []
+			for st in 3:
+				ks.append("%s %s R%d" % [Data.BOTS[t - 1]["name"], Data.BOT_STRATS[st]["name"], r])
+			if res.has(ks[0]) and res.has(ks[1]) and res.has(ks[2]):
+				var m: Array = [float(res[ks[0]]["mean"]), float(res[ks[1]]["mean"]), float(res[ks[2]]["mean"])]
+				# The short CI run is too lucky to rank Balanced against Bold; the long one does.
+				if not (m[0] < m[2] and (not long or (m[0] < m[1] and m[1] < m[2]))):
+					order_ok = false
+					owhy += "%s: %.2f / %.2f / %.2f; " % [ks[0].get_slice(" ", 0) + " R%d" % r, m[0] * 100.0, m[1] * 100.0, m[2] * 100.0]
+	_ok(order_ok, "bot: %s %s" % ["Careful, Balanced and Bold average more in that order" if long else "Bold averages more than Careful", owhy])
 	var pos := true
 	var below := true
 	var net_ok := true

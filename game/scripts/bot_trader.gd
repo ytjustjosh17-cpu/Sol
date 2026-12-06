@@ -37,6 +37,7 @@ func build() -> void:
 		var idx := i
 		r.pressed.connect(func(): _on_strat(idx))
 		sc.add_child(r)
+		_fit(r)
 		_strat_rows.append(r)
 	section("Upgrades")
 	var uc := card()
@@ -51,6 +52,7 @@ func build() -> void:
 		var kk: String = k
 		r.pressed.connect(func(): _on_up(kk))
 		uc.add_child(r)
+		_fit(r)
 		_up_rows[k] = r
 	section("Bots")
 	var bc := card()
@@ -61,6 +63,7 @@ func build() -> void:
 		var tt := t
 		r.pressed.connect(func(): _on_bot(tt))
 		bc.add_child(r)
+		_fit(r)
 		_bot_rows.append(r)
 	section("Last trades")
 	_trades_box = card()
@@ -71,10 +74,20 @@ func build() -> void:
 		r.focus_mode = Control.FOCUS_NONE
 		r.mouse_filter = Control.MOUSE_FILTER_PASS   # a list, not buttons: scrolling over it stays easy
 		_trades_box.add_child(r)
+		_fit(r)
 		_trade_rows.append(r)
 	_foot = UI.label("", Kit.fs_caption(), UI.sub())
 	_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_foot)
+
+
+static func _fit(r: Row) -> void:
+	## A narrow phone (or big text) wraps a long line and the row grows,
+	## rather than widening the page or cutting the words.
+	for l in [r.title_l, r.sub_l]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.grow_to_fit()
 
 
 func refresh() -> void:
@@ -85,7 +98,7 @@ func refresh() -> void:
 	for i in _strat_rows.size():
 		var r: Row = _strat_rows[i]
 		var s: Dictionary = Data.BOT_STRATS[i]
-		var sub := "About %s a day · %d%% in shares" % [pct(Game.bot_avg_day(-1, i)), int(round(float(s["invest"]) * 100.0))]
+		var sub := "%s a paid day · %d%% in shares" % [pct(Game.bot_avg_day(-1, i)), int(round(float(s["invest"]) * 100.0))]
 		if i <= Game.bot_up_level("strat"):
 			r.set_texts(String(s["name"]), sub)
 			BusinessPage.plain_value(r, "In use" if i == Game.bot_strat() and owned else "")
@@ -109,7 +122,7 @@ func refresh() -> void:
 	for i in _bot_rows.size():
 		var t := i + 1
 		var r: Row = _bot_rows[i]
-		r.set_texts(Game.bot_name(t), "Edge %s a day · %d names · trades every %s" % [pct(Game.bot_edge_day(t, 0)), int(Data.BOTS[t - 1]["picks"]),
+		r.set_texts(Game.bot_name(t), "Edge %s · %d names · every %s" % [pct(Game.bot_edge_day(t, 0)), int(Data.BOTS[t - 1]["picks"]),
 			UI.dur(float(Data.BOTS[t - 1]["every_h"]) * 3600.0)])
 		if t <= Game.bot_tier():
 			BusinessPage.plain_value(r, "Yours" if t == Game.bot_tier() else "Had")
@@ -154,21 +167,21 @@ static func up_line(k: String) -> String:
 	var top := lv >= Game.bot_up_max(k)
 	match k:
 		"net":
-			var now_s := "Stops a day at −%s" % pct(Game.bot_net_share(lv))
+			var now_s := "A day stops at −%s" % pct(Game.bot_net_share(lv))
 			return now_s if top else now_s + " → −" + pct(Game.bot_net_share(lv + 1))
 		"res":
 			var e := Game.bot_edge_day(-1, lv)
-			return ("Edge %s a day" % pct(e)) if top else "Edge %s → %s a day" % [pct(e), pct(Game.bot_edge_day(-1, lv + 1))]
+			return ("Edge %s" % pct(e)) if top else "Edge %s → %s" % [pct(e), pct(Game.bot_edge_day(-1, lv + 1))]
 		"size":
 			var c := Game.bot_cap_at(lv)
-			return ("Manages up to %s" % Game.money_short(c)) if top else "Manages up to %s → %s" % [Game.money_short(c), Game.money_short(Game.bot_cap_at(lv + 1))]
+			return ("Up to %s" % Game.money_short(c)) if top else "Up to %s → %s" % [Game.money_short(c), Game.money_short(Game.bot_cap_at(lv + 1))]
 	return ""
 
 
 static func foot_text() -> String:
 	return ("Results go up and down: losing days and weeks happen. Its average comes from its edge on the money in shares, plus the market. " +
 		"The safety net sells everything if a trading day loses more than %s, then waits for the next one. " +
-		"Every trade pays the usual %s spread. It counts paid time: play, and time away up to your away cap. A rebirth pays its balance back to you first.") % [
+		"Every trade pays the usual %s spread. Its days are paid time: play, and time away up to your away cap; past that it waits in cash. A rebirth pays its balance back to you first.") % [
 		pct(Game.bot_net_share()), pct(Data.SELL_SPREAD)]
 
 
@@ -296,8 +309,8 @@ class Summary extends VBoxContainer:
 			top.add_child(_open)
 		_bal = UI.display("", UI.FS_FIGURE if compact else UI.FS_TITLE)
 		add_child(_bal)
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 12)
+		var line := HFlowContainer.new()   # profit, then the day: on two lines when narrow
+		line.add_theme_constant_override("h_separation", 12)
 		add_child(line)
 		_pl = UI.label("", Kit.fs_secondary(), UI.TEXT)
 		line.add_child(_pl)
@@ -314,11 +327,11 @@ class Summary extends VBoxContainer:
 		add_child(_btns)
 		_in = _btn("Deposit", true)
 		_in.pressed.connect(func():
-			if BusinessPage.once(_in):
+			if BusinessPage.once(_in) and _calm():
 				BotPage.on_move("bot_in", _in))
 		_out = _btn("Withdraw", false)
 		_out.pressed.connect(func():
-			if BusinessPage.once(_out):
+			if BusinessPage.once(_out) and _calm():
 				BotPage.on_move("bot_out", _out))
 		_get = _btn("", true)
 		_get.pressed.connect(_on_get)
@@ -337,6 +350,13 @@ class Summary extends VBoxContainer:
 		_btns.add_child(b)
 		return b
 
+	var _got_ms := -100000
+
+	func _calm() -> bool:
+		## Deposit and Withdraw appear where Get Starter was: a fast second
+		## tap on the bot just bought mustn't open them.
+		return Time.get_ticks_msec() - _got_ms > 500
+
 	func _on_get() -> void:
 		Kit.tick()
 		if not BusinessPage.once(_get):
@@ -350,6 +370,7 @@ class Summary extends VBoxContainer:
 			Kit.toast("Need %s more" % Game.money_short(Game.bot_price() - Game.cash))
 			return
 		if Game.buy_bot():
+			_got_ms = Time.get_ticks_msec()
 			Kit.haptic("success")
 			Kit.toast("%s bot · Done" % Game.bot_name(), true)
 			Game.flush_changes()
@@ -367,7 +388,7 @@ class Summary extends VBoxContainer:
 		_chart.visible = owned and Game.bot_hist().size() >= 2
 		if not owned:
 			_bal.text = Game.bot_name(1)
-			_status.text = "A bot that trades shares for you with cash you put in: about %s a day on average, with ups and downs and a safety net." % BotPage.pct(Game.bot_avg_day(1, 0, 0))
+			_status.text = "A bot that trades shares for you with cash you put in: about %s a paid day on average, with ups and downs and a safety net." % BotPage.pct(Game.bot_avg_day(1, 0, 0))
 			_get.text = "Get Starter · " + Game.money_short(Game.bot_price())
 			if Kit.desktop:
 				Plain.desk_enabled(_get, Game.cash >= Game.bot_price(), true)
@@ -379,7 +400,7 @@ class Summary extends VBoxContainer:
 		_pl.text = "Profit %s" % _signed(pr)
 		_pl.add_theme_color_override("font_color", UI.change_color(pr) if absf(pr) >= 0.01 else UI.TEXT)
 		var dc := Game.bot_day_change()
-		_day.text = "Today %s (%s)" % [_signed(dc), Row.change_text(Game.bot_day_pct()).substr(2)]
+		_day.text = "Trading day %s (%s)" % [_signed(dc), Row.change_text(Game.bot_day_pct()).substr(2)]
 		_day.add_theme_color_override("font_color", UI.change_color(dc) if absf(dc) >= 0.01 else UI.sub())
 		_status.text = Game.bot_status()
 		_chart.queue_redraw()

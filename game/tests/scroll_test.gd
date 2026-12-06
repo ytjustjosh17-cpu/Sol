@@ -570,8 +570,47 @@ func _run() -> void:
 	await _guide_rings(g, main)
 	await _capped_miner(g, main)
 	await _double_tap_checks(main, g)
+	await _bot_taps(g, main)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _bot_taps(g, main) -> void:
+	## 1.8: the Bot Trader's card in Stocks: a fast double tap on Get
+	## Starter buys one bot; Deposit and Withdraw open one sheet each and
+	## move nothing; a wobbly tap on Deposit still opens it.
+	await _settle(main)
+	g.cash = 1.0e9
+	main.set("_last_push_ms", -100000)
+	main.open_pc("stocks")
+	await create_timer(0.8).timeout
+	var inv = main._stack.back().app.hosted_page()
+	var sm = inv._bot_sum
+	await _bring(inv.scroll, sm._get)
+	var c0: float = g.cash
+	var price: float = g.bot_price()
+	await double_tap(sm._get.get_global_rect().get_center())
+	var sheets: Array = []
+	for it in root.get_node("Kit")._stack:
+		sheets.append(String(it.get("title", "")))
+	_ok(g.bot_tier() == 1 and g.bot_price() > price and not sheets.has("Deposit to the bot"), "bot: a double tap on Get Starter buys one bot and opens nothing under the finger (tier %d, open: %s)" % [g.bot_tier(), sheets])
+	await _settle(main)
+	main.set("_last_push_ms", -100000)
+	main.open_pc("stocks")
+	await create_timer(0.8).timeout
+	inv = main._stack.back().app.hosted_page()
+	sm = inv._bot_sum
+	inv.refresh()
+	await create_timer(0.3).timeout
+	var d0: float = float(g.bot["dep"])
+	await _sheet_double_tap(inv, sm._in, "the bot's Deposit", func(): return float(g.bot["dep"]) == d0)
+	await _sheet_double_tap(inv, sm._in, "the bot's Deposit", func(): return float(g.bot["dep"]) == d0, false)
+	g.bot_deposit(1.0e6)
+	inv.refresh()
+	await create_timer(0.3).timeout
+	var w0: float = float(g.bot["wd"])
+	await _sheet_double_tap(inv, sm._out, "the bot's Withdraw", func(): return float(g.bot["wd"]) == w0)
+	await _settle(main)
 
 
 func _capped_miner(g, main) -> void:

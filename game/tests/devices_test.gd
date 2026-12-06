@@ -350,6 +350,11 @@ func _device(d: Dictionary) -> void:
 	main._pages[0].refresh()
 	main.show_page(1)
 	await _settle(0.05)
+	# 1.8: a Bot Trader with money in and a few trades, for its card and page.
+	g.buy_bot()
+	g.buy_bot_up("strat")
+	g.bot_deposit(g.bot_cap())
+	g._bot_tick(7.0 * 3600.0)
 	for mk in [func(): return BusinessDetail.new("shop"), func(): return BusinessDetail.new("gaming"), func(): return AssetDetail.new("coin", "SHIB"),
 			func(): return load("res://scripts/settings_page.gd").new(), func(): return load("res://scripts/goals_page.gd").new(),
 			func(): return load("res://scripts/casino_page.gd").new(),
@@ -363,6 +368,7 @@ func _device(d: Dictionary) -> void:
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("stocks"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("wallet"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("miner"),
+			func(): return load("res://scripts/bot_trader.gd").new(),   # 1.8: the Bot Trader
 			# 1.7 step 2: the video apps, with a channel part way along (_video_state).
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("camera"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("editor"),

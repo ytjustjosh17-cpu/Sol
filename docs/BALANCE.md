@@ -333,7 +333,7 @@ Thorough robot, 40 days, means of the milestone days (seeds 1 to 6 plain, 1 to 3
 | Keen creator, before | 7.37 | 11.47 | 13.17 | 17.27 | 18.63 | 20.53 |
 | Keen creator, kept | 7.63 | 11.60 | 12.87 | 17.03 | 18.70 | 20.33 |
 
-90% by seed, before then after: plain 20.9 / 20.9 / 20.8 / 20.3 / 20.5 / 20.8 to 21.3 / 20.9 / 20.3 / 20.3 / 20.9 / 21.3; keen creator 20.8 / 20.3 / 20.5 to 20.8 / 20.3 / 19.9. Over all nine runs the 90% day is 20.64 before and 20.66 after: the same. Single seeds move up to half a day either way (seed noise, as in "1.7 step 1"); keen seed 3 is 0.6 days sooner, plain seeds 1 and 6 half a day later. 25% and 50% are a little sooner on the plain mean (the 50% mark is lumpy: it moves in steps of a few tenths), still inside their target ranges.
+90% by seed, before then after: plain 20.9 / 20.9 / 20.8 / 20.3 / 20.5 / 20.8 to 21.3 / 20.9 / 20.3 / 20.3 / 20.9 / 21.3; keen creator 20.8 / 20.3 / 20.5 to 20.8 / 20.3 / 19.9. Over all nine runs the 90% day is 20.64 before and 20.66 after: the same. Single seeds move up to half a day either way (seed noise, as in "1.7 step 1"); keen seed 3 is 0.6 days sooner, plain seeds 1 and 6 half a day later. Greedy miner (`SIM_GREEDY=1`), 90% before then after: seed 1 20.9 to 20.5, seed 2 22.3 to 22.3. On seed 1 it now reaches 90% 0.8 days before the normal robot (21.3), which the guard rail says it must not; before the change it was level (20.9 and 20.9). Cheaper power pays a miner-first player most; the cap cut to 23% softens it. Owner's call whether to cut the cap further. 25% and 50% are a little sooner on the plain mean (the 50% mark is lumpy: it moves in steps of a few tenths), still inside their target ranges.
 
 ## 1.8: the Bot Trader (in Stocks)
 
@@ -343,12 +343,12 @@ The owner: a bot you deposit money into that trades shares for you, with upgrade
 
 | Bot | Price (base income, at least) | Edge a day | Names | Trades every |
 |---|---|---|---|---|
-| Starter | 1 h, £25K | 0.2% | 4 | 6 h |
+| Starter | 1 h, £25K | 0.2% | 5 | 6 h |
 | Pro | 6 h, £2M | 0.5% | 6 | 8 h |
 | Elite | 24 h, £1B | 0.8% | 8 | 12 h |
 | Quant | 80 h, £1T | 1.1% | 10 | 12 h |
 
-Strategy (bought in order, then switched freely; from the next trade): Careful 40% in shares, 2 more names, Food, Finance, Industry and Retail only; Balanced 60%; Bold 85%. Upgrades (price x growth per level): Strategy 2 h (£50K) x4, Safety net 2 h (£50K) x3: a day may lose 10%, 8%, 6%, 4%; Research 4 h (£100K) x4: +0.25% edge a level; Size 3 h (£75K) x4: it manages 12, 24, 48 or 96 hours of base income (at least £50K). Deposits stop at the limit; over it (by gains) the rest waits as cash, earning nothing. No deposits while you owe (borrow or save, never both).
+Strategy (bought in order, then switched freely; from the next trade): Careful 40% in shares, 2 more names, Food, Finance, Industry and Retail only; Balanced 60%; Bold 85%, 1 more name (with fewer names a Starter on Bold fired its net so often it averaged less than Balanced). Upgrades (price x growth per level): Strategy 2 h (£50K) x4, Safety net 2 h (£50K) x3: a day may lose 10%, 8%, 6%, 4%; Research 4 h (£100K) x4: +0.25% edge a level; Size 3 h (£75K) x4: it manages 12, 24, 48 or 96 hours of base income (at least £50K). Deposits stop at the limit; over it (by gains) the rest waits as cash, earning nothing. No deposits while you owe (borrow or save, never both).
 
 **Safety net.** A trading day is 24 hours of paid time. After every market step (live, and each step while the market catches up after time away) a bot whose balance is more than the net under the day's start (deposits and withdrawals counted) sells everything at that step's prices and pauses until the next trading day. A real sale, never a clipped loss, so it can't be a free option: it lowers the average a little ("net 3" below).
 
@@ -356,25 +356,27 @@ Strategy (bought in order, then switched freely; from the next trade): Careful 4
 
 | Bot | Shown | Mean | Median | Worst day | Worst week | Losing days | Losing weeks | Nets fired |
 |---|---|---|---|---|---|---|---|---|
-| Starter Careful | 0.47% | 0.57% | 0.50% | -7.0% | -8.9% | 42% | 26% | 0 |
-| Starter Balanced | 0.84% | 0.94% | 0.75% | -10.7% | -22.6% | 44% | 31% | 10 |
-| Starter Bold | 1.19% | 0.77% | 0.73% | -12.6% | -35.0% | 45% | 43% | 90 |
+| Starter Careful | 0.49% | 0.61% | 0.55% | -6.2% | -12.0% | 40% | 24% | 0 |
+| Starter Balanced | 0.90% | 0.88% | 0.90% | -10.6% | -24.2% | 41% | 30% | 7 |
+| Starter Bold | 1.33% | 1.22% | 0.88% | -11.7% | -25.4% | 43% | 26% | 28 |
 | Pro Balanced | 1.17% | 1.14% | 0.89% | -10.6% | -19.1% | 41% | 26% | 2 |
+| Pro Bold | 1.69% | 1.80% | 1.57% | -11.4% | -20.8% | 39% | 22% | 20 |
 | Elite Balanced | 1.42% | 1.45% | 1.47% | -10.4% | -7.8% | 32% | 11% | 1 |
+| Elite Bold | 2.03% | 2.04% | 1.92% | -11.1% | -22.5% | 34% | 13% | 4 |
 | Quant Careful | 0.93% | 1.03% | 1.01% | -5.0% | -6.0% | 28% | 7% | 0 |
 | Quant Balanced | 1.62% | 1.56% | 1.60% | -8.7% | -12.5% | 31% | 10% | 0 |
-| Quant Bold | 2.29% | 2.35% | 2.48% | -11.1% | -14.8% | 31% | 11% | 3 |
-| Quant Bold, Research 3 | 2.93% | 2.87% | 2.86% | -10.9% | -7.3% | 26% | 8% | 4 |
-| Quant Bold R3, no edge | 1.36% | 1.33% | 1.29% | -10.7% | -16.6% | 39% | 22% | 5 |
-| Quant Bold R3, net level 3 | 2.93% | 2.75% | 2.66% | -5.9% | -18.6% | 26% | 6% | 151 |
+| Quant Bold | 2.30% | 2.20% | 2.14% | -10.8% | -10.7% | 31% | 11% | 2 |
+| Quant Bold, Research 3 | 2.94% | 2.94% | 2.91% | -10.5% | -5.6% | 25% | 6% | 2 |
+| Quant Bold R3, no edge | 1.37% | 1.34% | 1.31% | -10.5% | -22.6% | 38% | 21% | 1 |
+| Quant Bold R3, net level 3 | 2.94% | 2.61% | 2.80% | -6.4% | -15.2% | 27% | 10% | 156 |
 
-Every bot and strategy is within 0.6 points of the average it shows (the test's long limit; the CI run, 4 seeds x 30 days, within 1.2). The worst day is at most the net plus a news jump inside one step. No bot fell under 40% of what went in. Shares here swing a lot (one name 12% to 20% a day), so a bot with few names on Bold is the wild one: the Starter on Bold loses 43% of its weeks.
+Every bot and strategy (24 in all, Research 0 and 3) is within 0.25 points or a fifth of the average it shows (the long run's limit; the CI run, 4 seeds x 30 days, within 1.2 points), and for every bot Careful < Balanced < Bold. The shown average is a day of paid time: a player whose bot sits past the away cap gets less. The worst day is at most the net plus a news jump inside one step. No bot fell under 40% of what went in. Shares here swing a lot (one name 12% to 20% a day), so a bot with few names on Bold is the wild one: the Starter on Bold loses a quarter of its weeks, and its worst week was -25%.
 
 **Against the bank and companies.** Per pound the bank pays more (0.8% an hour, 19% a day) but only up to its full-rate line (12.5 h of base income); past it, savings earn nothing, and that is the money the bot is for: every bot gains on average. At the cap the best bot (Quant, Bold, Research 3, Size 3) aims for 2.9% a day on 96 h of base income, 11.7% of base income an hour, a little over full savings (10%). Companies pay far more: the robot's best company buy pays back in 5 to 90 hours (27% to 480% a day), against a bot's 0.5% to 3%. The test checks every bot stays under a third of 25% a day.
 
-**Cheat-finder** (all in `bot_test`): twenty deposit and withdraw loops lose the spread (£2K on £50K), never gain; a strategy switched back and forth trades nothing until its next trade; a backup made before a deposit or withdrawal can't be restored (`_guard_trade`, also when the net fires); three days away pay 8 hours of edge (the away cap), a clock set back pays and trades nothing; a restart replays the same picks (seeded by its record and step count); a rebirth pays the balance back first with the same net worth and points, then the bot resets; buying Research or Size before a long absence only counts for the capped hours. Not a cheat but noted: holdings ride the real market while you are away past the cap (as your own shares do), with no edge for that time.
+**Cheat-finder** (all in `bot_test`): twenty deposit and withdraw loops lose the spread (£2K on £50K), never gain; a strategy switched back and forth trades nothing until its next trade; a backup made before a deposit or withdrawal can't be restored (`_guard_trade`, also when the net fires); three days away pay 8 hours of edge (the away cap), a clock set back pays and trades nothing; a restart replays the same picks (seeded by its record and step count); a rebirth pays the balance back first with the same net worth and points, then the bot resets; buying Research or Size before a long absence only counts for the capped hours. Found and fixed: the market's own drift (1.3% to 1.7% a day, the "no edge" line) ran for the whole time away, so a week away or a clock set a week forward added about 10% to a Bold bot. Now, when time away passes the away cap, the bot sells everything at that moment's prices and waits in cash (`_bot_park_at`, set by `apply_offline`; "Waited in cash past your away time" in its trades), earns its edge for the paid hours on what it held, and buys again at its first paid moment. A once-a-day player pays the spread on that once a day.
 
-**Robot.** The thorough robot uses the bot as a sensible player would (`_bot_start` and `_bot_end`, `SIM_SKIP=bot` turns it off, `SIM_BOT_LOG=1` prints why each visit): money goes in only when no company buy pays back as fast as the bot would and only what the bank's full rate can't take, then the bot and its upgrades once each costs under 2% of cash; money comes out at the start of a visit as soon as a company buy beats it. In 40 days that never happens (companies always pay faster, the robot holds a loan most visits, and late on its cash is under the bank's line), so seeds 1, 2 and 3, plain and keen creator, play byte for byte as the power change alone (90%: 21.3 / 20.9 / 20.3 and 20.8 / 20.3 / 19.9).
+**Robot.** The thorough robot uses the bot as a sensible player would (`_bot_start` and `_bot_end`, `SIM_SKIP=bot` turns it off, `SIM_BOT_LOG=1` prints why each visit): money goes in only when no company buy pays back as fast as the bot would and only what the bank's full rate can't take, then the bot and its upgrades once each costs under 2% of cash; money comes out at the start of a visit as soon as a company buy beats it. In 40 days that never happens (companies always pay faster, the robot holds a loan most visits, and late on its cash is under the bank's line), so seeds 1, 2 and 3, plain and keen creator, play byte for byte as the power change alone (90%: 21.3 / 20.9 / 20.3 and 20.8 / 20.3 / 19.9; against the 1.7 tree seed 3 is 0.5 days sooner plain and 0.6 keen, seeds 1 and 6 later, see "1.8: cheaper mining power").
 Over 60 days (seed 1) it does: once nothing is left to buy (after day 25) it buys the Starter and deposits five times; the bot holds £387T at the end, £9.9T up, no net fired. 90% is unchanged (21.3).
 
 

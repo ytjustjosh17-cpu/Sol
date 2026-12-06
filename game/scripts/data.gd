@@ -168,7 +168,7 @@ const STOCK_GROWTH := 0.000004  # slow long-run rise per minute
 # market adds the ups and downs. Prices: max(min, price_h x base income) for
 # a bot; upgrades the same x growth ^ level. Names are plain words.
 const BOTS := [
-	{"name": "Starter", "price_h": 1.0, "min": 25000.0, "edge": 0.002, "picks": 4, "every_h": 6.0},
+	{"name": "Starter", "price_h": 1.0, "min": 25000.0, "edge": 0.002, "picks": 5, "every_h": 6.0},
 	{"name": "Pro", "price_h": 6.0, "min": 2.0e6, "edge": 0.005, "picks": 6, "every_h": 8.0},
 	{"name": "Elite", "price_h": 24.0, "min": 1.0e9, "edge": 0.008, "picks": 8, "every_h": 12.0},
 	{"name": "Quant", "price_h": 80.0, "min": 1.0e12, "edge": 0.011, "picks": 10, "every_h": 12.0},
@@ -181,7 +181,7 @@ const BOTS := [
 const BOT_STRATS := [
 	{"name": "Careful", "invest": 0.4, "picks": 2, "sectors": ["Food", "Finance", "Industry", "Retail"], "mkt": 0.013},
 	{"name": "Balanced", "invest": 0.6, "picks": 0, "sectors": [], "mkt": 0.017},
-	{"name": "Bold", "invest": 0.85, "picks": 0, "sectors": [], "mkt": 0.017},
+	{"name": "Bold", "invest": 0.85, "picks": 1, "sectors": [], "mkt": 0.017},
 ]
 const BOT_UPS := {
 	"strat": {"name": "Strategy", "max": 2, "price_h": 2.0, "min": 50000.0, "growth": 4.0},
