@@ -9768,6 +9768,11 @@ func _write_save(text: String) -> bool:
 
 
 func _write_tmp(text: String) -> String:
+	# A save is one JSON object holding the version and cash. Text of any
+	# other shape (a broken build's half-made save) never reaches the disk.
+	var t := text.strip_edges()
+	if not t.begins_with("{") or not t.ends_with("}") or not t.contains("\"version\":") or not t.contains("\"cash\":"):
+		return "the save text is damaged"
 	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
 	if f == null:
 		return "can't open the file (error %d)" % FileAccess.get_open_error()
