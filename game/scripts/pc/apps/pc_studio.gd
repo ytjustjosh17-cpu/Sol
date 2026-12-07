@@ -17,7 +17,7 @@ extends AppWindow
 const TABS := ["Overview", "Videos", "Promote", "Team"]
 # Uploads, promotions, views, pay and the streak count days of paid time (the
 # channel's own clock), not the calendar (pt2 4).
-const PLAY_DAY_TIP := "A play day is 24 hours of game time: time you play and the away pay you collect, never the calendar."
+const PLAY_DAY_TIP := "A play day is 24 hours of game time."
 const SHOW_MAX := 20
 const SORTS := ["Newest", "Most views", "Best pay"]
 
@@ -398,7 +398,7 @@ func _tick_videos() -> void:
 			chart.set_video(c)
 			var left := maxf(0.0, float(c["pot"]) - float(c["total"]))
 			var t := "%s views in, about %s still to come." % [VidKit.count(float(c["total"])), VidKit.count(left)] if left >= 1.0 else "%s views: all in." % VidKit.count(float(c["total"]))
-			_put("VMore", t + (" Bars: views an %s. Line: views in all, dashed for what is still to come." % c["unit"]))
+			_put("VMore", t + (" Bars: views an %s." % c["unit"]))
 
 
 # ---- Promote ----------------------------------------------------------------------
@@ -427,7 +427,7 @@ static func promo_intro() -> String:
 	## Promote's first line, from Data (pt2 2: the words must be what is paid).
 	var a := float(Data.VID_PROMO_LUCK[0]) * Data.VID_PROMO_PAY
 	var b := (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1])) * Data.VID_PROMO_PAY
-	return "Pay in-game cash to show a video to more people. Results vary: over %d hours the ad pay brings back from %d%% to %d%% of the price, on average about all of it, and the new subscribers stay. No ad pay before %s subscribers." % [
+	return "Pay to reach more people. Over %d hours ad pay returns %d%% to %d%% of the price, on average about all of it. No ad pay before %s subscribers." % [
 		int(round(Data.VID_PROMO_S / 3600.0)), int(round(a * 100.0)), int(round(b * 100.0)), Game.group(int(Data.VID_PAY_SUBS_MIN))]
 
 
@@ -440,7 +440,7 @@ func _build_promote() -> void:
 			pane.add_child(_num("Run_%d" % int(v["id"]), AppWindow.line("", UI.TEXT, Kit.fs_secondary())))
 	var live := _live()
 	if live.is_empty():
-		pane.add_child(AppWindow.line("Only videos still getting views can be promoted. Upload one in %s." % Data.TUBE_NAME, UI.sub()))
+		pane.add_child(AppWindow.line("Promote a video that still gets views. Upload in %s." % Data.TUBE_NAME, UI.sub()))
 		return
 	pane.add_child(VidKit.caption("Video"))
 	var rows: Array = []
@@ -525,7 +525,7 @@ func _promote() -> void:
 # ---- Team -------------------------------------------------------------------------
 
 func _build_team() -> void:
-	pane.add_child(AppWindow.line("An editor edits a recording that has waited %d minutes in Video Editor, one at a time, even while you are away. They use their own skill, a little under yours at best, and only Subtitles as an effect. Your skill grows only from your own edits. An editor who leaves stops their edit: the recording goes back to Video Editor." % int(Data.VID_ED_WAIT_S / 60.0), UI.sub(), Kit.fs_caption()))
+	pane.add_child(AppWindow.line("Edits recordings left %d minutes, one at a time, even away. Slightly weaker than you." % int(Data.VID_ED_WAIT_S / 60.0), UI.sub(), Kit.fs_caption()))
 	pane.add_child(_num("Warn", AppWindow.line("", UI.WARN, Kit.fs_caption())))
 	# A computer's wide window: the three side by side; a phone: one under another.
 	var row: BoxContainer = HBoxContainer.new() if Kit.desktop else VBoxContainer.new()

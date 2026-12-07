@@ -32,7 +32,7 @@ func _init() -> void:
 	super()
 	id = "light"
 	hint = "Slide to match the look"
-	how = "Slide each lamp to its notch, to match the small picture. The look changes three times, and in the last one a bulb starts to fade."
+	how = "Slide each lamp to match the small picture. A bulb fades in the last look."
 	hint_icon = "sparkle"
 	uses_arrows = true
 	chip_left = true   # the look wanted sits top right

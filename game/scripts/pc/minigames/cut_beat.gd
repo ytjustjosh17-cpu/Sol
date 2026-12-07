@@ -32,7 +32,7 @@ func _init() -> void:
 	id = "beat"
 	hint = "Click or Space on the beat" if Kit.desktop else "Tap on the beat"
 	hint_icon = "film-strip" if Kit.desktop else "hand-tap"
-	how = "Cuts slide to the playhead. %s as each one reaches it. Half way the music speeds up." % MiniGame.tap_word()
+	how = "%s as each cut reaches the playhead. Speeds up half way." % MiniGame.tap_word()
 	uses_key = true
 	key_hint = "Space:or click"
 

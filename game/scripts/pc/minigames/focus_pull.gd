@@ -34,7 +34,7 @@ func _init() -> void:
 	super()
 	id = "focus"
 	hint = "Drag the ring. Keep it sharp"
-	how = "The sharp point drifts. Drag the focus ring so the diamond stays under the line. When the director calls for the mug, pull to it."
+	how = "Drag the focus ring to keep the diamond under the line. Pull to the mug when called."
 	hint_icon = "magnifying-glass-plus"
 	uses_arrows = true
 	key_hint = "<|>:or wheel"

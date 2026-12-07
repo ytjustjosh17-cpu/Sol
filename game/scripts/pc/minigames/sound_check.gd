@@ -36,7 +36,7 @@ func _init() -> void:
 	super()
 	id = "sound"
 	hint = "Hold the mouse or Space. Keep it green" if Kit.desktop else "Hold. Keep it in the green"
-	how = "%s to bring the mic up, let go to let it fall. Keep the needle in the green, off the amber. Watch for applause." % ("Hold the mouse button or Space" if Kit.desktop else "Hold anywhere")
+	how = "%s to raise the mic, let go to lower it. Needle in the green. Watch for applause." % ("Hold the mouse button or Space" if Kit.desktop else "Hold anywhere")
 	hint_icon = "speaker-high"
 	uses_key = true
 	key_hint = "Space:hold"

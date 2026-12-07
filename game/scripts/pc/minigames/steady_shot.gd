@@ -35,7 +35,7 @@ func _init() -> void:
 	super()
 	id = "steady"
 	hint = "Drag to keep them in the ring"
-	how = "The presenter wanders off. Drag the picture to keep them inside the ring. Half way they start to jog."
+	how = "Drag the picture to keep the presenter in the ring. They jog half way."
 	hint_icon = "corners-out"
 	uses_arrows = true
 	key_hint = "<|^|v|>:or drag"

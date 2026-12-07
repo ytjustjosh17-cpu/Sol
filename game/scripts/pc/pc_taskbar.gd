@@ -59,7 +59,7 @@ func _ready() -> void:
 static func heat_words() -> String:
 	var h := roundi(PcApi.heat() * 100.0)
 	if PcApi.hot():
-		return "Heat %d%%. Too hot: it slows down. Better cooling helps." % h
+		return "Heat %d%%. Too hot: slowing down." % h
 	return "Heat %d%%. Hot PCs slow down." % h
 
 

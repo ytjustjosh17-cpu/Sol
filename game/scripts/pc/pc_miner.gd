@@ -201,28 +201,28 @@ static func cap_text() -> String:
 	var pct := int(round(Game.mine_cap() * 100.0))
 	var cap := Game._mine_cap_value()
 	if cap <= Data.MINE_CAP_FLOOR + 0.005:
-		return "Mining is at its cap: %s. It rises once %d%% of what your companies make is more." % [UI.per_h(cap), pct]
-	return "Mining is at its cap: %s, %d%% of what your companies make." % [UI.per_h(cap), pct]
+		return "At the cap: %s. Rises with company income (%d%%)." % [UI.per_h(cap), pct]
+	return "At the cap: %s (%d%% of company income)." % [UI.per_h(cap), pct]
 
 
 static func why_text() -> String:
 	## Why mining doesn't grow now, in a line ("" when nothing holds it back).
 	if Game.rigs_total() <= 0:
-		return "No graphics cards yet. Buy one in My Computer to start mining."
+		return "No graphics cards. Buy one in My Computer."
 	if Game.pc_hot():
-		return "Too hot: mining slows down. Better cooling first."
+		return "Too hot. Better cooling first."
 	if Game.mining_capped():
 		var why := cap_text()
 		if Game.miner_up_level("cool") < Game.miner_up_max("cool"):
 			var need := Game.miner_up_need("cool")
 			if Game.rigs_total() < need:
-				why += " Better cooling lifts it; it opens at %d graphics cards (you have %d)." % [need, Game.rigs_total()]
+				why += " Better cooling lifts it, from %d cards (you have %d)." % [need, Game.rigs_total()]
 			else:
 				why += " Better cooling lifts it."
 		return why
 	var room_n := Game.cards_room(Game.miner_up_level("cool"))
 	if Game.rigs_total() >= room_n and Game.rigs_total() < Data.RIG_MAX:
-		return "The case is full for this cooling: %d cards. Better cooling makes room." % room_n
+		return "Case full at %d cards. Better cooling makes room." % room_n
 	return ""
 
 
@@ -271,7 +271,7 @@ static func pick_coin() -> void:
 				Kit.toast("Now mining " + String(c[1]), true)
 				Game.flush_changes())
 		list.add_child(r)
-	Kit.sheet("Mine which coin?", "Same pay, unless news or the Bitcoin halving changes one.", [{"text": "Close", "style": "plain"}], true, list)
+	Kit.sheet("Mine which coin?", "Same pay, unless news or the halving changes one.", [{"text": "Close", "style": "plain"}], true, list)
 
 
 ## The mining room: shelves of graphics cards, drawn in code (tokens only, no

@@ -218,10 +218,10 @@ func _fit_bar() -> void:
 
 static func calm_text() -> String:
 	## The Calm switch's line: what it does and what it costs (Data's share).
-	return "Slower games, wider windows. A Calm round counts %d%% of its score." % int(round(Data.VID_CALM_SHARE * 100.0))
+	return "Slower games. Counts %d%% of the score." % int(round(Data.VID_CALM_SHARE * 100.0))
 
 
-const FIRST_TIP := "First take? Each game shows how to play first. Calm slows them down."
+const FIRST_TIP := "First take? Calm slows the games down."
 
 
 static func first_take() -> bool:
@@ -299,7 +299,7 @@ func refresh_app() -> void:
 		quick_l.text = "%d more recording%s to unlock Quick record" % [left, "" if left == 1 else "s"]
 	var cl := Game.part_level("cam")
 	cam_l.visible = cl > 0
-	cam_l.text = "Webcam and mic, level %d: a score of %d records at %d." % [cl, Game.VID_CAM_SHOW, Game.cam_quality(Game.VID_CAM_SHOW)] if cl > 0 else ""
+	cam_l.text = "Webcam level %d: a score of %d records at %d." % [cl, Game.VID_CAM_SHOW, Game.cam_quality(Game.VID_CAM_SHOW)] if cl > 0 else ""
 	_fit_bar()
 
 

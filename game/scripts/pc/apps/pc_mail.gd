@@ -74,7 +74,7 @@ static func notes() -> Array:
 	# The first-video and welcome notes say what happens before pay starts:
 	# once it has, they are out of date and go (pt1 8, pt2 5).
 	if int(Game.channel.get("uploaded", 0)) > 0 and not Game.monetised():
-		out.append(["Your first video is up", "Views come in over a few days. Pay starts at %s subscribers; from then on, the views these videos still get pay too." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "first"])
+		out.append(["Your first video is up", "Views arrive over a few days. Pay starts at %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "first"])
 	if not Game.monetised():
 		out.append(["Welcome to Mail", "Brands write here once your channel has %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "welcome"])
 	return out.filter(func(n): return not Game.note_deleted(String(n[2])))
@@ -96,7 +96,7 @@ static func wants_text(sp: Dictionary) -> String:
 
 
 static func offer_text(sp: Dictionary) -> String:
-	return "%s, get up to %s (a good Long one gets it all)." % [wants_text(sp).replace("Upload", "Make"), Game.money_short(float(sp["pay"]))]
+	return "%s for up to %s." % [wants_text(sp).replace("Upload", "Make"), Game.money_short(float(sp["pay"]))]
 
 
 static func state_text(sp: Dictionary) -> String:
@@ -109,7 +109,7 @@ static func state_text(sp: Dictionary) -> String:
 			var w := wants_text(sp)
 			return "Deal on: %s within %s." % [w.substr(0, 1).to_lower() + w.substr(1), UI.dur(Game.sponsor_left_s(id))]
 		"up":
-			return "Your video is uploading. The money is ready to claim once it is live."
+			return "Uploading. Claim the money once it is live."
 		"ready":
 			return "Ready to claim: %s." % Game.money_short(float(sp.get("got", 0.0)))
 		"done":

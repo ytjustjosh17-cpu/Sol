@@ -37,7 +37,7 @@ func _init() -> void:
 	id = "take"
 	hint = "Click or Space in the green" if Kit.desktop else "Tap in the green"
 	hint_icon = "camera" if Kit.desktop else "hand-tap"
-	how = "A line sweeps the slate. %s while it is in the green. Five takes; the last two are close-ups." % MiniGame.tap_word()
+	how = "%s while the line is in the green. Five takes." % MiniGame.tap_word()
 	uses_key = true
 	key_hint = "Space:or click"
 	play_len = 60.0   # ends after five takes (calm, with no taps: about 33 s)

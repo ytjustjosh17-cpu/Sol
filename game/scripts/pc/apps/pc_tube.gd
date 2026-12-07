@@ -307,7 +307,7 @@ func _build_upload(ed: Array) -> void:
 	parts.add_theme_constant_override("separation", 2)
 	vc.add_child(parts)
 	_pre["parts"] = parts
-	vc.add_child(AppWindow.line("Luck decides. A viral hit brings many more views and subscribers; its extra views pay less.", UI.sub(), Kit.fs_caption()))
+	vc.add_child(AppWindow.line("Luck decides. A viral hit brings many more views, which pay less.", UI.sub(), Kit.fs_caption()))
 	upload_b = VidKit.act_btn("Upload", true)
 	upload_b.name = "Upload"
 	upload_b.pressed.connect(_upload)
@@ -393,9 +393,9 @@ func _tick_upload() -> void:
 	if bool(pre["trend"]):
 		notes.append("Trending topic: more views.")
 	if Game.uploads_today() >= Data.VID_FULL_DAY:
-		notes.append("%d uploads this play day: each one more gets fewer views." % Game.uploads_today())
+		notes.append("%d uploads today: more get fewer views." % Game.uploads_today())
 	elif float(pre["soft"]) < 0.999:
-		notes.append("Your videos already pay a lot: a new one pays less.")
+		notes.append("Pay is already high: new videos pay less.")
 	(_pre["notes"] as Label).text = " ".join(notes)
 	(_pre["notes"] as Label).visible = not notes.is_empty()
 	var ahead := not _uploading().is_empty()
