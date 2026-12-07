@@ -1720,9 +1720,16 @@ func pick(title: String, options: Array, current, on_pick: Callable, body := "")
 		var lead: Control = o[2] if o.size() > 2 and o[2] is Control else null
 		var right: String = String(o[3]) if o.size() > 3 else ""
 		actions.append({"text": String(o[1]), "style": "row", "value": right, "lead": lead,
-			"chosen": _same(v, current), "call": func(): on_pick.call(v)})
+			"chosen": _same(v, current), "call": func(): _pick_call(on_pick, v)})
 	actions.append({"text": "Close", "style": "plain"})   # a clear way out, near the thumb
 	sheet(title, body, actions)
+
+
+static func _pick_call(cb: Callable, v) -> void:
+	## A pick row's tap: the page that asked may be gone by now (1.8 play
+	## test: a freed page's lambda logged a script error).
+	if cb.is_valid():
+		cb.call(v)
 
 
 static func _same(a, b) -> bool:
