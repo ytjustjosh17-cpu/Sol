@@ -1,5 +1,9 @@
 # Changelog
 
+## Less text
+
+- Shorter text everywhere: help lines, tips and sheets cut to one short line (about 530 words gone) on the PC apps, the mini-games, Earn, Business, Rebirth, Bot Trader, Forge, Casino, Goals, Map, Saves and Settings. No numbers or rules changed.
+
 ## Faster start, videos from day 1, fairer promotions
 
 - A head start on every run: companies and taps pay about twice as much at first. It fades as the run earns, the middle is a little slower, then the climb is steady (the owner's graph). A rebirth gives it again. Saves from before this update are past it for their current run.
