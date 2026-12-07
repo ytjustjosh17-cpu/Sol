@@ -3874,6 +3874,12 @@ func record_video(topic: String, length: int, score) -> bool:
 	return true
 
 
+static func calm_score(score: int) -> int:
+	## A round played on Calm counts VID_CALM_SHARE of its score (rounded
+	## down): the take, the webcam and the Quick record average all use it.
+	return clampi(int(floor(float(clampi(score, 0, 100)) * Data.VID_CALM_SHARE + 0.0001)), 0, 100)
+
+
 func quick_record_ready() -> bool:
 	return int(channel.get("mg_n", 0)) >= Data.VID_QUICK_AFTER
 
@@ -4113,7 +4119,11 @@ func _edit_done(v: Dictionary) -> void:
 	v["state"] = "edited"
 	v["left"] = 0.0
 	if float(v.get("ed", 0.0)) > 0.0:
-		return   # an editor's edit: no skill for you, and not one of your edits (medals, goals)
+		# An editor's edit: no skill for you, and not one of your edits (medals,
+		# goals). It counts for the editor goal (pt3 E: hiring and letting go
+		# at once won it free; now it needs an edit they finished and were paid for).
+		channel["hired"] = int(channel.get("hired", 0)) + 1
+		return
 	var before := skill_level()
 	channel["xp"] = float(channel.get("xp", 0.0)) + Data.VID_XP_ROUND * float(v["len"])
 	channel["edited"] = int(channel.get("edited", 0)) + 1
@@ -4222,6 +4232,24 @@ func combo_fit(id: int, title_i: int, style: int) -> float:
 
 func pick_fit(id: int, title_i: int, style: int) -> float:
 	return title_fit(id, title_i) * thumb_fit(id, style) * combo_fit(id, title_i, style)
+
+
+func title_best(id: int, title_i: int, style: int) -> bool:
+	## No other title gets more views with this thumbnail (the suited pair
+	## counted), so "could fit better" always means another title would do
+	## better here, and the best pick always earns the title's viral share.
+	for t in 3:
+		if pick_fit(id, t, style) > pick_fit(id, title_i, style) + 1e-9:
+			return false
+	return true
+
+
+func thumb_best(id: int, title_i: int, style: int) -> bool:
+	## The same for the thumbnail, with this title.
+	for h in 3:
+		if pick_fit(id, title_i, h) > pick_fit(id, title_i, style) + 1e-9:
+			return false
+	return true
 
 
 func best_pick(id: int) -> Array:
@@ -4338,7 +4366,7 @@ func video_views_pay_h() -> float:
 			# (1.8: the limit keeps the one-day curve, so a fresh upload's quick
 			# first hours don't hold back the next one uploaded with it.)
 			h += float(v["pot"]) * exp(-age / Data.VID_TAU) / Data.VID_TAU * 3600.0 * float(v["rpm"]) / 1000.0
-	return h + _promo_pay_h()   # 1.8: a promotion's ad pay counts too
+	return h   # 1.8 play test: a promotion's ad pay is its price coming back, outside the share limit
 
 
 func video_sponsor_h() -> float:
@@ -4420,13 +4448,8 @@ func viral_parts(id: int, title_i: int, thumb_i: int) -> Array:
 	out.append({"key": "quality", "text": "Take quality %d" % int(q), "pts": float(P["quality"]) * qs, "max": float(P["quality"]), "hint": "A better take and edit"})
 	var topic := String(v["topic"])
 	out.append({"key": "trend", "text": "%s trending today" % topic_name(topic) if is_trending(topic) else "Topic not trending", "pts": float(P["trend"]) if is_trending(topic) else 0.0, "max": float(P["trend"]), "hint": "Record a trending topic"})
-	var tbest := true
-	var hbest := true
-	for i in 3:
-		if title_fit(id, i) > title_fit(id, title_i) + 1e-9:
-			tbest = false
-		if thumb_fit(id, i) > thumb_fit(id, thumb_i) + 1e-9:
-			hbest = false
+	var tbest := title_best(id, title_i, thumb_i)
+	var hbest := thumb_best(id, title_i, thumb_i)
 	out.append({"key": "title", "text": "Title fits the topic" if tbest else "Title could fit better", "pts": float(P["title"]) if tbest else 0.0, "max": float(P["title"]), "hint": "Try another title"})
 	out.append({"key": "thumb", "text": "Thumbnail fits" if hbest else "Thumbnail could fit better", "pts": float(P["thumb"]) if hbest else 0.0, "max": float(P["thumb"]), "hint": "Try another thumbnail"})
 	var want := int(Data.VID_TOPIC_LEN.get(topic, 2))
@@ -4438,7 +4461,7 @@ func viral_parts(id: int, title_i: int, thumb_i: int) -> Array:
 	if int(channel.get("st_day", -1)) != _paid_day():
 		st += 1
 	var sts := clampf(float(st - 1) / float(Data.VID_VIRAL_STREAK - 1), 0.0, 1.0) if Data.VID_VIRAL_STREAK > 1 else 1.0
-	out.append({"key": "streak", "text": "Posting streak: %d day%s" % [st, "" if st == 1 else "s"], "pts": float(P["streak"]) * sts, "max": float(P["streak"]), "hint": "Upload every day"})
+	out.append({"key": "streak", "text": "Posting streak: %d play day%s" % [st, "" if st == 1 else "s"], "pts": float(P["streak"]) * sts, "max": float(P["streak"]), "hint": "Upload every play day"})
 	var pr := promo_running()
 	out.append({"key": "promo", "text": "A promotion is running" if pr else "No promotion running", "pts": float(P["promo"]) if pr else 0.0, "max": float(P["promo"]), "hint": "Promote a video in Studio"})
 	var subs := float(channel.get("subs", 0.0))
@@ -5002,7 +5025,9 @@ func _promo_on(v: Dictionary) -> bool:
 
 func promo_price(size: int) -> float:
 	var p: Dictionary = Data.VID_PROMO[clampi(size, 0, Data.VID_PROMO.size() - 1)]
-	return safe_money(maxf(Data.VID_PROMO_MIN, float(p["h"]) * reward_income()))
+	# The floor grows with the size, so Small < Medium < Big on a small income too (pt3 F).
+	var floor_p := Data.VID_PROMO_MIN * float(p["h"]) / float(Data.VID_PROMO[0]["h"])
+	return safe_money(maxf(floor_p, float(p["h"]) * reward_income()))
 
 
 func promos_today() -> int:
@@ -5024,7 +5049,7 @@ func promo_block_reason(id: int, size := 0) -> String:
 	if int(v.get("pr_k", 0)) > 0:
 		return "Already promoted"   # one promotion a video
 	if promos_today() >= Data.VID_PROMO_DAY:
-		return "%d promotions today. More tomorrow" % Data.VID_PROMO_DAY
+		return "%d a play day: more in the next" % Data.VID_PROMO_DAY
 	return ""
 
 
@@ -5056,7 +5081,7 @@ func promo_preview(id: int, size: int) -> Dictionary:
 	var price := promo_price(size)
 	var views := float(p["views"]) * _promo_reach(v)
 	var qf := float(v["q"]) / 100.0
-	var pay := safe_money(price * Data.VID_PROMO_PAY * video_rate_soft()) if monetised() else 0.0
+	var pay := safe_money(price * Data.VID_PROMO_PAY) if monetised() else 0.0   # never cut by the share limit (it is your price coming back)
 	var a := float(Data.VID_PROMO_LUCK[0])
 	var b := a + float(Data.VID_PROMO_LUCK[1])
 	return {"price": price, "views": views, "lo": views * a, "hi": views * b,
@@ -5291,8 +5316,8 @@ func hire_editor(tier: int) -> bool:
 	if hire_block_reason(tier) != "":
 		return false
 	_save_soon = true
+	_editor_drop_job(true)   # a swap: the old editor's edit goes back (pt3 E), the new one takes it
 	channel["ed"] = tier
-	channel["hired"] = int(channel.get("hired", 0)) + 1
 	GameLog.info("video", "Hired a %s editor" % String(Data.VID_EDITORS[tier]["name"]))
 	_editor_jobs()
 	_vid_done()
@@ -5303,10 +5328,27 @@ func fire_editor() -> bool:
 	if editor_tier() < 0:
 		return false
 	_save_soon = true
+	_editor_drop_job(false)
 	channel["ed"] = -1
 	GameLog.info("video", "Let the editor go")
 	_vid_done()
 	return true
+
+
+func _editor_drop_job(swap: bool) -> void:
+	## pt3 E: an editor who leaves (let go, swapped or unpaid) stops their
+	## edit, unpaid work and all: the recording goes back to Video Editor as
+	## it was, so a goal or an edit never comes free. A swap hands it to the
+	## new editor at once (it has waited already); otherwise it waits again.
+	var t := float(channel.get("t", 0.0))
+	for v in videos.duplicate():
+		if String(v["state"]) != "editing" or float(v.get("ed", 0.0)) <= 0.0:
+			continue
+		videos.erase(v)
+		var q := clampi(int(v.get("rec_q", 0)), 0, 100)
+		recordings.append({"id": int(v["id"]), "topic": String(v["topic"]), "len": clampi(int(v["len"]), 1, 3), "score": q, "q": q, "quick": false,
+			"rt": maxf(0.0, t - Data.VID_ED_WAIT_S) if swap else t})
+		GameLog.info("video", "The editor's edit of video %d goes back to Video Editor" % int(v["id"]))
 
 
 func editor_short() -> bool:
@@ -5342,6 +5384,7 @@ func _editor_tick(dt: float) -> bool:
 	var w := editor_wage_h() * dt / 3600.0
 	if w > 0.0:
 		if cash < w:
+			_editor_drop_job(false)
 			channel["ed"] = -1
 			GameLog.info("video", "The editor left: no cash for the wage")
 			return true

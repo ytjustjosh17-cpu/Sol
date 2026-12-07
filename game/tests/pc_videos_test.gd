@@ -9,7 +9,8 @@ extends SceneTree
 ## (a topic, Record, Edit, Delete, a title, a thumbnail, Upload, Accept,
 ## Decline) are pressed for real, with a finger's wobble on a phone. A take
 ## plays a different mini-game each round, its average is recorded, and
-## leaving part-way keeps the rounds played (the rest score 0). Every button
+## leaving part-way keeps the rounds played (the rest score 0; 1.8: none
+## finished, nothing kept). Every button
 ## fits: 48 units on a phone, inside the window.
 ## Scripts are loaded by path: a class name here would compile before the
 ## autoloads exist.
@@ -261,7 +262,7 @@ func _camera() -> void:
 	var cr: Rect2 = Rect2(cam.game.get_global_rect().position + cam.game.stage_rect.get_center() - Vector2(20, 40), Vector2(40, 80))
 	_ok(cam.game.get_global_rect().encloses(hr) and hr.size.y < 140.0 and not hr.intersects(cr), "and fits inside the game, a short card clear of the count (%s)" % hr)
 	var ids: Array = [cam.game.id]
-	for s in [80, 90, 71]:
+	for s in [96, 100, 94]:   # on Calm: 81, 85 and 79 counted
 		cam._on_round(s)
 		await _settle(0.05)
 		if cam.game != null:
@@ -269,12 +270,15 @@ func _camera() -> void:
 	_ok(ids.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2], "each round a different game, never the same twice in a row %s" % str(ids))
 	_ok(not cam.taking and cam.scroll.visible, "the take ends and the setup comes back")
 	var rec: Dictionary = g.recordings[-1] if g.recordings.size() > n0 else {}
-	var avg := roundi((80 + 90 + 71) / 3.0)
-	_ok(not rec.is_empty() and int(rec["score"]) == avg and String(rec["topic"]) == "cars" and int(rec["len"]) == 3, "the average (%d) is recorded as a Long Cars video" % avg)
+	# A Calm take (pt2 1): each round counts Data.VID_CALM_SHARE of its score.
+	var avg := roundi((g.calm_score(96) + g.calm_score(100) + g.calm_score(94)) / 3.0)
+	_ok(g.calm_score(90) == int(floor(90 * Data.VID_CALM_SHARE + 0.0001)) and g.calm_score(90) < 90, "a Calm round counts %d%% of its score (90 counts %d)" % [int(Data.VID_CALM_SHARE * 100.0), g.calm_score(90)])
+	_ok(cam.calm_text().contains("%d%%" % int(round(Data.VID_CALM_SHARE * 100.0))), "the Calm switch says what a Calm round counts (%s)" % cam.calm_text())
+	_ok(not rec.is_empty() and int(rec["score"]) == avg and String(rec["topic"]) == "cars" and int(rec["len"]) == 3, "the Calm average (%d) is recorded as a Long Cars video" % avg)
 	_ok(not rec.is_empty() and int(rec["q"]) == g.cam_quality(avg) and int(rec["q"]) > avg, "it records at the webcam's quality (%d)" % (int(rec["q"]) if not rec.is_empty() else -1))
-	_ok(not rec.is_empty() and cam.result_l.text == "Score %d, recorded at %d." % [avg, int(rec["q"])], "the result shows what it recorded at (%s)" % cam.result_l.text)
+	_ok(not rec.is_empty() and cam.result_l.text == "Score %d on Calm (%d%%), recorded at %d." % [avg, int(round(Data.VID_CALM_SHARE * 100.0)), int(rec["q"])], "the result shows what it recorded at (%s)" % cam.result_l.text)
 	# 1.8: a strong take names itself and offers Keep this style, which opens
-	# the next take with the game that went best (here round two's, 90), once.
+	# the next take with the game that went best (here round two's, 100), once.
 	_ok(cam.result_sub.text.begins_with("Good take.") and cam.keep_b.is_visible_in_tree(), "a strong take says so and offers Keep this style (%s)" % cam.result_sub.text)
 	await _click(cam.keep_b)
 	_ok(cam.keep_first == String(ids[1]) and cam.keep_b.disabled and cam.keep_b.text == "Next take: %s" % String(MiniGames.NAMES[ids[1]]), "Keep this style holds the best round's game (%s)" % cam.keep_b.text)
@@ -299,7 +303,17 @@ func _camera() -> void:
 			cam.game.advance(0.1)
 	_ok(cam.game != null and cam.game.playing(), "the round is under way")
 	await _close(cam)
-	_ok(g.recordings.size() == n1 + 1 and int(g.recordings[-1]["score"]) == 0, "leaving part-way keeps the take, the round not played scores 0")
+	# 1.8 (pt6 2): no round finished yet, so nothing is saved (never a 0-score
+	# recording), and the next take plays that same game again.
+	_ok(g.recordings.size() == n1 and g.pending_take().is_empty(), "leaving before the first round ends records nothing")
+	cam = await _open("camera")
+	await _click(cam.rec_b)
+	_ok(cam.game != null and cam.game.id == held, "and the next take plays that same game again (%s)" % held)
+	if cam.game != null:
+		cam._on_round(0)   # a round played to the end that scored 0 is a real take
+		await _settle(0.05)
+	_ok(g.recordings.size() == n1 + 1 and int(g.recordings[-1]["score"]) == 0, "a round played to its end is kept, even at 0")
+	await _close(cam)
 	cam = await _open("camera")
 	_ok(cam.block_l.visible and cam.block_l.text.begins_with(g.record_block_reason()) and g.record_block_reason() != "", "a full store says why (%s)" % cam.block_l.text)
 	cam.scroll.scroll_vertical = 0
@@ -627,14 +641,14 @@ func _mail() -> void:
 	_ok(not g._sponsor(idc).is_empty(), "Keep it keeps it")
 	g.claim_deal(idc)
 	var titles: Array = ml.notes().map(func(n): return String(n[0]))
-	_ok(titles.has("Your first video is up") and titles.has("Video pay is on"), "notes come from the channel %s" % str(titles))
+	_ok(titles.has("Video pay is on") and not titles.has("Your first video is up") and not titles.has("Welcome to Mail"), "notes come from the channel; once pay is on the first-video and welcome notes have gone %s" % str(titles))
 	ml.refresh_app()
 	await _settle(0.1)
-	var nd = _named(ml, "Note_first")
+	var nd = _named(ml, "Note_pay")
 	var nb: Control = nd.get_node_or_null("Delete") if nd != null else null
 	if nb != null:
 		await _click(nb)
-	_ok(g.note_deleted("first") and not ml.notes().map(func(n): return String(n[2])).has("first"), "a note can be deleted")
+	_ok(g.note_deleted("pay") and not ml.notes().map(func(n): return String(n[2])).has("pay"), "a note can be deleted")
 	await _click(ml.clear_b)
 	_ok(ml.notes().is_empty() and g.sponsors().filter(func(sp): return String(sp["state"]) in ["done", "gone"]).is_empty(), "Clear old takes claimed deals and notes away")
 	await _close(ml)

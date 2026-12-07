@@ -191,10 +191,18 @@ func _play(id: String, calm: bool, kind: String, seed_n := 3, reduced := false, 
 	var f := Finger.new(g, brng, self)
 	var st := {}
 	var steps := 0
+	var banner_seen := false
+	var banner_clear := true
 	while g.state != K.DONE and g.t < 70.0:
 		if g.state == K.PLAY:
 			_bot(id, kind, g, f, st, brng)
 		g.advance(DT)
+		if g.state == K.PLAY and g.banner_on():
+			banner_seen = true
+			# pt2 6: on a wide or short stage the banner sits over the
+			# instruction line, never over the play.
+			if g.banner_low() and g.banner_rect().end.y > g.stage_rect.position.y + 4.0:
+				banner_clear = false
 		steps += 1
 		if steps % 30 == 0:
 			await process_frame
@@ -204,7 +212,8 @@ func _play(id: String, calm: bool, kind: String, seed_n := 3, reduced := false, 
 		g.advance(DT)
 	await process_frame
 	var out := {"score": g.score, "count": got.size(), "t": t_end, "sig": got[0] if got.size() > 0 else -1, "fc": g.finished_count,
-		"twist": String(g._banner), "best": int(g.best_streak), "note": String(g.result_note()), "pops": g.hits.size()}
+		"twist": String(g._banner), "best": int(g.best_streak), "note": String(g.result_note()), "pops": g.hits.size(),
+		"banner_seen": banner_seen, "banner_clear": banner_clear, "banner_low": g.banner_low()}
 	g.queue_free()
 	await process_frame
 	return out
@@ -239,6 +248,9 @@ func _game(id: String) -> void:
 	_ok(String(pf["twist"]) != "", "%s: a twist turns up part way (%s)" % [name, pf["twist"]])
 	_ok(int(pf["best"]) >= 3, "%s: good play builds a streak (best %d)" % [name, pf["best"]])
 	_ok(String(pf["note"]) != "", "%s: the result card has a line (%s)" % [name, pf["note"]])
+	for rect in [LAND_RECT, WIDE_RECT]:
+		var lr: Dictionary = await _play(id, false, "perfect", seed_base, false, rect)
+		_ok(bool(lr["banner_seen"]) and bool(lr["banner_low"]) and bool(lr["banner_clear"]), "%s: held sideways (%dx%d) the twist's banner sits over the instruction line, clear of the play" % [name, int(rect.size.x), int(rect.size.y)])
 	await _fair(id)
 
 
@@ -262,6 +274,7 @@ const ROUND_MAX_S := 26.0      # Record's 3-2-1, play and the card
 const FAIR_SEEDS := 6
 const SMALL_RECT := Rect2(4, 4, 320, 396)   # a 320x568 phone's Camera window under its title, over the bar
 const LAND_RECT := Rect2(4, 4, 600, 260)    # a phone held sideways: the take covers the window
+const WIDE_RECT := Rect2(4, 4, 836, 382)    # a big phone held sideways (844x390, pt2 6)
 const HUMAN_FLOOR := 58                     # a human's worst round, over the rounds _fair plays
 
 
@@ -296,6 +309,11 @@ func _fair(id: String) -> void:
 	var hc: Array = await _avg(id, "human", true, host_rect, 3, seed_base)
 	var cc: Array = await _avg(id, "careless", true, host_rect, 4, seed_base)
 	_ok(int(cc[0]) >= int(c[0]) + 5 and int(hc[0]) >= mini(97, int(h[0]) + 2), "%s: calm is easier (human %d to %d, careless %d to %d)" % [name, h[0], hc[0], c[0], cc[0]])
+	# 1.8 (pt2 1): a Calm round counts Data.VID_CALM_SHARE of its score, so
+	# a careful player gains nothing from Calm (it is there for who needs it).
+	var share := float((load("res://scripts/data.gd") as GDScript).get_script_constant_map()["VID_CALM_SHARE"])
+	var hcc := int(floor(float(hc[0]) * share + 0.0001))
+	_ok(hcc <= int(h[0]), "%s: a careful player's Calm take counts no more than without Calm (%d counts %d, against %d)" % [name, hc[0], hcc, h[0]])
 
 
 func _dist(n: int) -> void:

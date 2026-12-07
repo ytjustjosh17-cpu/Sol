@@ -253,6 +253,14 @@ func _videos_huge(g) -> void:
 	g._pc_grant(["stocks", "wallet", "miner"])
 
 
+static func _promo_got(g) -> float:
+	## Promotions' ad pay paid so far (each one's pay x the share of its window gone).
+	var t := 0.0
+	for v in g.videos:
+		t += float(v.get("pr_p", 0.0)) * float(v.get("pr_f", 0.0))
+	return t
+
+
 func _videos_batch(g) -> void:
 	## 1.7 step 2, the worst case for the pay limits: flat income, a big
 	## channel, perfect Long videos on a trending topic (or a sponsor's) with
@@ -263,7 +271,7 @@ func _videos_batch(g) -> void:
 	g.reset_game(true)
 	g.sim_time = 1.8e9
 	g.cash = 1.0e9
-	g._pc_grant(["camera", "editor", "tube", "mail"])
+	g._pc_grant(["camera", "editor", "tube", "mail", "studio"])   # 1.8 play test: without Studio the promotions below never ran
 	g.pc["net"] = Data.NET_LEVELS.size() - 1
 	g.pc["parts"]["ram"] = Data.PC_PARTS["ram"]["max"]
 	g.pc["parts"]["storage"] = Data.PC_PARTS["storage"]["max"]
@@ -276,9 +284,12 @@ func _videos_batch(g) -> void:
 	g.channel["uploaded"] = 1   # Mail opens after a first upload
 	var ri: float = g.reward_income()
 	var shares: Array = []
+	var pr_paid := 0.0
+	var pr_spent0: float = float(g.counters.get("promo_spent", 0.0))
 	for day in 12:
 		g.sim_time += 86400.0
 		var p0: float = g.video_earned()
+		var g0 := _promo_got(g)
 		var t0: float = float(g.channel["t"])
 		var topic: String = String(g.trending_topics()[0])
 		var topics: Array = []
@@ -308,16 +319,23 @@ func _videos_batch(g) -> void:
 		for v in g.videos.duplicate():
 			if g.promo_block_reason(int(v["id"]), 2) == "":
 				g.cash = maxf(g.cash, g.promo_price(2))
-				g.promote(int(v["id"]), 2)
+				if g.promote(int(v["id"]), 2):
+					pr_paid += float(v["pr_p"])
 		g.advance(maxf(1.0, 86400.0 - (float(g.channel["t"]) - t0)))   # 24 h of paid time a round
 		for sp in g.deals_ready():
 			g.claim_deal(int(sp["id"]))   # 1.8: deal money is claimed in Mail
 		g.channel["subs"] = 1.0e6   # flat, like the income
-		shares.append((g.video_earned() - p0) / (24.0 * ri))
+		# 1.8 play test: a promotion's ad pay is its own price coming back (about
+		# all of it on average, checked below), so it is outside the share: the
+		# share is every other video money (promotions still add subscribers,
+		# views and viral chance to it).
+		shares.append((g.video_earned() - p0 - (_promo_got(g) - g0)) / (24.0 * ri))
 	var late := 0.0
 	for i in range(6, shares.size()):
 		late = maxf(late, float(shares[i]))
 	print("   video pay a day as a share of a day's reward income: ", shares.map(func(x): return snappedf(x, 0.01)))
+	var pr_spent: float = float(g.counters.get("promo_spent", 0.0)) - pr_spent0
+	_ok(pr_spent > 0.0 and pr_paid <= pr_spent * 1.3, "1.8: three Big promotions a day pay back %d%% of their price as ad pay (never a money printer: at most 130%%)" % int(pr_paid / maxf(1.0, pr_spent) * 100.0))
 	_ok(absf(g.reward_income() - ri) < ri * 0.01 and late <= VID_BATCH_MAX, "1.7: eight perfect videos a day, every sponsor, three Big promotions (1.8) and merch settle at %d%% of a day's reward income (at most %d%%)" % [int(late * 100.0), int(VID_BATCH_MAX * 100.0)])
 	g.reset_game(true)
 	g._pc_grant(["stocks", "wallet", "miner"])

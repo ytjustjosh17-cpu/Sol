@@ -345,13 +345,8 @@ static func pct(x: float) -> String:
 static func fit_text(id: int, t: int, h: int) -> String:
 	## Hints for the pick as it stands (never every pair's number).
 	var out: Array = []
-	var tb := true
-	var hb := true
-	for i in 3:
-		if Game.title_fit(id, i) > Game.title_fit(id, t) + 1e-9:
-			tb = false
-		if Game.thumb_fit(id, i) > Game.thumb_fit(id, h) + 1e-9:
-			hb = false
+	var tb := Game.title_best(id, t, h)   # the same rule as the viral chance's
+	var hb := Game.thumb_best(id, t, h)
 	out.append("Title: good fit" if tb else "Title: could fit better")
 	out.append("Thumbnail: good fit" if hb else "Thumbnail: could fit better")
 	if Game.combo_fit(id, t, h) > 1.0:
@@ -398,7 +393,7 @@ func _tick_upload() -> void:
 	if bool(pre["trend"]):
 		notes.append("Trending topic: more views.")
 	if Game.uploads_today() >= Data.VID_FULL_DAY:
-		notes.append("%d uploads today: each one more gets fewer views." % Game.uploads_today())
+		notes.append("%d uploads this play day: each one more gets fewer views." % Game.uploads_today())
 	elif float(pre["soft"]) < 0.999:
 		notes.append("Your videos already pay a lot: a new one pays less.")
 	(_pre["notes"] as Label).text = " ".join(notes)
@@ -481,7 +476,7 @@ func _refresh_videos() -> void:
 			continue
 		var r: Dictionary = _vid_rows[id]
 		(r["views"] as Label).text = "%s views" % VidKit.count(Game.video_views(v))
-		(r["money"] as Label).text = "%s earned" % Game.money_short(float(v["earned"])) if float(v["earned"]) > 0.0 else ("No pay yet" if not Game.monetised() else "")
+		(r["money"] as Label).text = "%s earned" % Game.money_short(float(v["earned"])) if float(v["earned"]) > 0.0 else (("Pays from %s subscribers" % Game.group(int(Data.VID_PAY_SUBS_MIN))) if not Game.monetised() else "")
 		var extra := "%s likes, %s new subscribers" % [VidKit.count(float(v["likes"])), VidKit.count(float(v["subs"]))]
 		if float(v.get("sb", 1.0)) > 1.0:
 			extra += ". New channel boost"
@@ -489,6 +484,9 @@ func _refresh_videos() -> void:
 			extra += ". All views in"
 		(r["extra"] as Label).text = extra
 		(r["spark"] as VidKit.Spark).set_points(Game.video_curve(int(id)))
+
+
+const NARROW_ROW := 360.0   # a page narrower than this (units): a video row's chart sits under its words
 
 
 func _vid_row(v: Dictionary) -> Control:
@@ -529,6 +527,13 @@ func _vid_row(v: Dictionary) -> Control:
 	col.add_child(extra)
 	var sp := VidKit.Spark.new()
 	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(sp)
+	if not Kit.desktop and Kit.page_width() < NARROW_ROW:
+		# A small phone or big text (pt5 8): the views line goes under the
+		# words, so the title keeps the row's width (it wrapped to four lines).
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp.custom_minimum_size.y = 24.0
+		col.add_child(sp)
+	else:
+		h.add_child(sp)
 	_vid_rows[id] = {"views": views, "money": money, "extra": extra, "spark": sp}
 	return h

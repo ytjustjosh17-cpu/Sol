@@ -8,12 +8,13 @@ extends AppWindow
 ## mini-games get no bonus of their own. After Data.VID_QUICK_AFTER
 ## recordings, Quick record skips the game (Game.quick_record_score).
 ##
-## Leaving a take part-way (close, Back, Esc): once a round has begun, the
-## take is kept with the rounds not played scored 0 ("a missed round still
+## Leaving a take part-way (close, Back, Esc): once a round has finished,
+## the take is kept with the rounds not played scored 0 ("a missed round still
 ## makes a video, just a weaker one"), so a bad round can't be thrown away
-## and played again. Leaving during the first 3-2-1 records nothing, and the
-## next take starts with that same game (no picking your favourite). A
-## minimised window pauses the game.
+## and played again. Leaving before the first round ends (1.8: its play too,
+## not only its 3-2-1) records nothing, never a 0-score video, and the next
+## take starts with that same game (no picking your favourite). A minimised
+## window pauses the game.
 ##
 ## 1.8 (PLAN_1.8.md part 3): after a strong take (KEEP_MIN or more) the
 ## result offers Keep this style: the next take opens with the game you did
@@ -56,6 +57,7 @@ const KEEP_MIN := 80                  # a take this good offers Keep this style
 
 # A take in progress.
 var taking := false
+var take_calm := false   # this take is on Calm (the switch as Record was tapped)
 var rounds := 0
 var scores: Array = []
 var game: MiniGame = null
@@ -122,7 +124,7 @@ func build_app() -> void:
 	cw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	crow.add_child(cw)
 	cw.add_child(UI.label("Calm", Kit.fs_body(), UI.TEXT, true))
-	cw.add_child(AppWindow.line("Slower games, wider windows", UI.sub(), Kit.fs_caption()))
+	cw.add_child(AppWindow.line(calm_text(), UI.sub(), Kit.fs_caption()))
 	calm_sw = Switch.new(calm)
 	calm_sw.name = "Calm"
 	calm_sw.toggled_on.connect(func(on: bool):
@@ -212,6 +214,11 @@ func _fit_bar() -> void:
 	bar.offset_top = -h
 	bar.offset_bottom = 0.0
 	scroll.offset_bottom = -h if bar.visible else 0.0
+
+
+static func calm_text() -> String:
+	## The Calm switch's line: what it does and what it costs (Data's share).
+	return "Slower games, wider windows. A Calm round counts %d%% of its score." % int(round(Data.VID_CALM_SHARE * 100.0))
 
 
 const FIRST_TIP := "First take? Each game shows how to play first. Calm slows them down."
@@ -338,6 +345,7 @@ func _start_take() -> void:
 		return
 	Kit.tick()
 	taking = true
+	take_calm = calm
 	rounds = rounds_for(length)
 	scores = []
 	_played = []
@@ -427,7 +435,7 @@ func _next_round() -> void:
 	game.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	game.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	game.input_hook = Game.note_input
-	game.setup(calm, 0.0)   # the webcam's bonus is Game.cam_quality's, not the game's
+	game.setup(take_calm, 0.0)   # the webcam's bonus is Game.cam_quality's, not the game's
 	game.finished.connect(_on_round)
 	# Its own size before it lays out (a game laid out at nothing draws
 	# negative rects for a frame); the stage's box then fits it exactly.
@@ -441,9 +449,9 @@ func _on_round(score: int) -> void:
 	var best := -1
 	for v in scores:
 		best = maxi(best, int(v))
-	if score > best and scores.size() < _played.size():
+	if counted(score) > best and scores.size() < _played.size():
 		_best_game = String(_played[scores.size()])
-	scores.append(clampi(score, 0, 100))
+	scores.append(counted(score))
 	if is_instance_valid(game):
 		game.queue_free()
 	game = null
@@ -451,6 +459,11 @@ func _on_round(score: int) -> void:
 		_next_round()
 		return
 	_end_take()
+
+
+func counted(score: int) -> int:
+	## A round's score as the take counts it: on Calm, Game.calm_score.
+	return Game.calm_score(score) if take_calm else clampi(score, 0, 100)
 
 
 static func take_score(got: Array, of: int) -> int:
@@ -475,7 +488,7 @@ func _end_take() -> void:
 		bar.visible = true
 	if Game.record_video(topic, length, s):   # once-ok: the take's end, not a tap
 		Kit.haptic("success")
-		_show_result("Score %d, recorded at %d." % [s, Game.cam_quality(s)], s)
+		_show_result("Score %d%s, recorded at %d." % [s, " on Calm (%d%%)" % int(round(Data.VID_CALM_SHARE * 100.0)) if take_calm else "", Game.cam_quality(s)], s)
 	else:
 		var why := Game.record_block_reason()
 		Kit.toast(why if why != "" else "Can't record now")
@@ -530,9 +543,12 @@ func _process(_d: float) -> void:
 func _take_now() -> Array:
 	## [begun, score so far] of the take under way (see the header).
 	var got := scores.duplicate()
-	var begun := not scores.is_empty() or (game != null and is_instance_valid(game) and game.state != MiniGame.COUNT and game.state != MiniGame.IDLE)
+	# 1.8 (pt6 2): begun once a round has finished (its card showing): a take
+	# left before that saves nothing (never a 0-score recording), and the next
+	# take plays the same game again (held_first), so leaving can't re-roll it.
+	var begun := not scores.is_empty() or (game != null and is_instance_valid(game) and game.state >= MiniGame.RESULT)
 	if game != null and is_instance_valid(game) and game.state >= MiniGame.RESULT:
-		got.append(clampi(game.score, 0, 100))   # its card was showing: the round was played
+		got.append(counted(game.score))   # its card was showing: the round was played
 	return [begun, take_score(got, rounds)]
 
 

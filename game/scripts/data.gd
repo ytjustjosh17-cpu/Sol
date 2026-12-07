@@ -401,6 +401,11 @@ const VID_REC_PER_LEVEL := 2
 # this share of your average mini-game score (rounded down: never above it).
 const VID_QUICK_AFTER := 20
 const VID_QUICK_SHARE := 0.9
+# Calm (Camera, an accessibility choice): the games run slower with wider
+# windows, so a round played on Calm counts at this share of its score (a
+# careful player scores about 97 on Calm against 87 without: 0.85 puts the
+# two level or below; mini-game rounds measured in BALANCE.md).
+const VID_CALM_SHARE := 0.85
 # Editing: memory levels 0, 1, 2 allow 1, 2, 3 edits at once. Speed: each
 # processor level +20%, each graphics card +2.5% (up to 20 cards). A hot PC
 # edits HOT_SLOW slower.
@@ -550,15 +555,18 @@ const VID_TOPIC_LEN := {"crypto": 2, "business": 3, "gaming": 3, "cooking": 2, "
 # subscribers times these (pay stays as it was). Once per save.
 const VID_START_BOOST := [3.0, 2.0, 1.5]
 # Promote (Studio): in-game cash only. Price h hours of reward income (at
-# least VID_PROMO_MIN). Extra views: views x what the video reaches on its
-# own (its base views with its quality), times luck, spread evenly over
-# VID_PROMO_S of paid time. Luck is seeded per promotion: a + b x r^2 with r
-# 0..1 (mean 1, from 0.3 to 2.4). Ad pay from those views: VID_PROMO_PAY of
-# the price x luck (only once the channel is paid, and less while videos pay
-# a lot: video_rate_soft), so on average half comes back as pay and the rest
-# only slowly, through the subscribers it brings. One at a time a video, at
-# most VID_PROMO_DAY a day of paid time. Only videos still getting views,
-# once each.
+# least VID_PROMO_MIN x h / the Small's h, so a bigger one always costs more).
+# Extra views: views x what the video reaches on its own (its base views
+# with its quality), times luck, spread evenly over VID_PROMO_S of paid time.
+# Luck is seeded per promotion: a + b x r^2 with r 0..1 (mean 1, from 0.3 to
+# 2.4). Ad pay from those views: VID_PROMO_PAY of the price x luck (only once
+# the channel is paid), so the average promotion pays its price back in a
+# day, some far less, some over twice; the subscribers it brings are the
+# gain (1.8 play test: at half back, and less under the share limit, it never
+# paid). The ad pay is the price coming back, so it is not video income: it
+# is outside the share limit both ways (never cut by it, never cutting a
+# next upload). One at a time a video, at most VID_PROMO_DAY a day of paid
+# time. Only videos still getting views, once each.
 const VID_PROMO := [
 	{"name": "Small", "h": 0.5, "views": 0.4},
 	{"name": "Medium", "h": 1.5, "views": 1.0},
@@ -568,7 +576,7 @@ const VID_PROMO_MIN := 5000.0
 const VID_PROMO_S := 86400.0
 const VID_PROMO_DAY := 3
 const VID_PROMO_LUCK := [0.3, 2.1]
-const VID_PROMO_PAY := 0.5
+const VID_PROMO_PAY := 1.0
 const VID_PROMO_HIT := 1.5   # a luck this high counts as "a promoted hit" (channel goal)
 # Hire an editor (Studio, Team): one at a time, they edit recordings that
 # have waited VID_ED_WAIT_S for an edit while a slot is free, at their own skill level (never closer than
@@ -586,12 +594,12 @@ const VID_ED_FX_LV := 5
 const VID_ED_WAIT_S := 1800.0   # a recording waits this much paid time before the editor takes it (one at a time)
 # Channel goals (Studio): each pays one golden sun (caught for you), never a multiplier.
 const VID_GOALS := [
-	{"id": "views_day", "text": "10K views in one day", "goal": 10000.0},
+	{"id": "views_day", "text": "10K views in one play day", "goal": 10000.0},
 	{"id": "videos10", "text": "Upload 10 videos", "goal": 10.0},
-	{"id": "editor", "text": "Hire your first editor", "goal": 1.0},
+	{"id": "editor", "text": "An editor finishes an edit", "goal": 1.0},
 	{"id": "promo_hit", "text": "A promoted hit", "goal": 1.0},
 	{"id": "viral", "text": "Your first viral hit", "goal": 1.0},
-	{"id": "streak7", "text": "Upload 7 days in a row", "goal": 7.0},
+	{"id": "streak7", "text": "Upload 7 play days in a row", "goal": 7.0},
 	{"id": "views1m", "text": "1M views on one video", "goal": 1000000.0},
 ]
 const VID_DAYS_KEEP := 30   # the channel's daily views and pay, for Studio's chart

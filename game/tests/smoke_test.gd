@@ -4742,6 +4742,22 @@ func _channel18(game) -> void:
 	for p in game.viral_parts(cid, 0, 0):
 		parts_sum += float(p["pts"])
 	_check(absf(parts_sum - game.viral_chance(cid, 0, 0)) < 1e-9 and game.viral_parts(cid, 0, 0).size() == 8, "ch: the chance is the base plus its eight parts")
+	# pt2 3: the hints agree with the views: the best pick (the suited pair
+	# counted) earns the title's and the thumbnail's share, and a part says
+	# "could fit better" only when changing that part alone gets more views.
+	var bp: Array = game.best_pick(cid)
+	var bparts: Array = game.viral_parts(cid, int(bp[0]), int(bp[1]))
+	var hints_ok: bool = float(bparts[2]["pts"]) > 0.0 and float(bparts[3]["pts"]) > 0.0
+	for t in 3:
+		for h in 3:
+			var vp: Array = game.viral_parts(cid, t, h)
+			var t_up := false
+			var h_up := false
+			for i in 3:
+				t_up = t_up or game.pick_fit(cid, i, h) > game.pick_fit(cid, t, h) + 1e-9
+				h_up = h_up or game.pick_fit(cid, t, i) > game.pick_fit(cid, t, h) + 1e-9
+			hints_ok = hints_ok and (float(vp[2]["pts"]) > 0.0) == (not t_up) and (float(vp[3]["pts"]) > 0.0) == (not h_up)
+	_check(hints_ok, "ch: the best pick earns the title's and thumbnail's viral share; 'could fit better' only when another choice gets more views")
 	var all_max := Data.VID_VIRAL_BASE
 	for k in Data.VID_VIRAL_PTS:
 		all_max += float(Data.VID_VIRAL_PTS[k])
@@ -4767,11 +4783,14 @@ func _channel18(game) -> void:
 	var prid: int = _ch18_video(game, "tech", 3, 80)
 	_check(game.promo_block_reason(prid, 1) == "" and game.promo_block_reason(9999, 1) != "", "ch: a live video can be promoted")
 	var pp: Dictionary = game.promo_preview(prid, 1)
-	_check(absf(float(pp["price"]) - maxf(Data.VID_PROMO_MIN, float(Data.VID_PROMO[1]["h"]) * game.reward_income())) < 0.01 and float(pp["lo"]) < float(pp["views"]) and float(pp["views"]) < float(pp["hi"]), "ch: a Medium promotion costs %s for %s to %s extra views" % [game.money_short(float(pp["price"])), game.group(int(pp["lo"])), game.group(int(pp["hi"]))])
+	_check(absf(float(pp["price"]) - maxf(Data.VID_PROMO_MIN * float(Data.VID_PROMO[1]["h"]) / float(Data.VID_PROMO[0]["h"]), float(Data.VID_PROMO[1]["h"]) * game.reward_income())) < 0.01 and float(pp["lo"]) < float(pp["views"]) and float(pp["views"]) < float(pp["hi"]), "ch: a Medium promotion costs %s for %s to %s extra views" % [game.money_short(float(pp["price"])), game.group(int(pp["lo"])), game.group(int(pp["hi"]))])
 	var pcode: String = game.backup_code()
 	var c0: float = game.cash
+	var sh0: float = game.video_share()
 	_check(game.promote(prid, 1) and absf(c0 - game.cash - float(pp["price"])) < 0.01 and game.promo_block_reason(prid, 0) == "Already promoted", "ch: Promote pays the price shown; one at a time a video")
 	var pr: Dictionary = game.video_by_id(prid)
+	_check(absf(game.video_share() - sh0) < 1e-12 and absf(float(pr["pr_p"]) - float(pp["pay"]) * float(pr["pr_luck"])) < 0.01 and absf(float(pp["pay"]) - float(pp["price"]) * Data.VID_PROMO_PAY) < 0.01,
+		"ch: a promotion's ad pay is outside the share limit: never cut by it, never cutting the next upload")
 	var luck1: float = float(pr["pr_luck"])
 	_check(luck1 >= float(Data.VID_PROMO_LUCK[0]) and luck1 <= float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1]) and absf(float(pr["pr_v"]) - float(pp["views"]) * luck1) < 0.01, "ch: its result is luck x%.2f, inside the range shown" % luck1)
 	game.restore_code(pcode)
@@ -4790,17 +4809,32 @@ func _channel18(game) -> void:
 	var pch: Dictionary = game.video_chart(prid)
 	var step: float = 3600.0 if String(pch["unit"]) == "hour" else 86400.0
 	_check((pch["promo"] as Array).size() == 2 and int(pch["promo"][0]) == int(floor(float(pr["pr_a0"]) / step)), "ch: its chart shades the window from the age it was promoted (%s %d)" % [String(pch["unit"]), int(pch["promo"][0]) if (pch["promo"] as Array).size() == 2 else -1])
-	# On average about VID_PROMO_PAY of the price comes back as ad pay, never more on average.
+	# 1.8 play test (pt2 2): the average promotion pays its price back as ad
+	# pay over its day (some far less, some over twice), never a money printer.
 	var mean := 0.0
+	var under := 0
 	for k in 4000:
-		mean += float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1]) * pow((float(k) + 0.5) / 4000.0, 2.0)
+		var lk := float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1]) * pow((float(k) + 0.5) / 4000.0, 2.0)
+		mean += lk
+		under += 1 if lk * Data.VID_PROMO_PAY < 1.0 else 0
 	mean /= 4000.0
-	_check(absf(mean - 1.0) < 0.01 and Data.VID_PROMO_PAY * mean < 0.6, "ch: on average a promotion pays back about %d%% as ad pay (the rest only through subscribers)" % int(Data.VID_PROMO_PAY * mean * 100.0))
+	var pay_back := Data.VID_PROMO_PAY * mean
+	_check(pay_back >= 0.95 and pay_back <= 1.05 and under > 2000 and Data.VID_PROMO_PAY * (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1])) >= 2.0,
+		"ch: on average a promotion pays back %d%% of its price as ad pay; most a little less, the lucky ones over twice (%d%% below)" % [int(pay_back * 100.0), int(under / 40.0)])
+	# The real seeded luck of 300 promotions averages near the same.
+	var lsum := 0.0
+	for k in 300:
+		lsum += game._promo_luck({"id": 100000 + k, "pr_n": 0})
+	_check(absf(lsum / 300.0 - 1.0) < 0.12, "ch: 300 seeded promotions average luck %.2f" % (lsum / 300.0))
+	# The price floor grows with the size (pt3 F): Small < Medium < Big on a tiny income.
+	var fl: Array = Data.VID_PROMO.map(func(x): return Data.VID_PROMO_MIN * float(x["h"]) / float(Data.VID_PROMO[0]["h"]))
+	_check(float(fl[0]) < float(fl[1]) and float(fl[1]) < float(fl[2]) and game.promo_price(0) < game.promo_price(1) and game.promo_price(1) < game.promo_price(2),
+		"ch: Small < Medium < Big, the floor too (%s, %s, %s)" % [game.money_short(float(fl[0])), game.money_short(float(fl[1])), game.money_short(float(fl[2]))])
 	# The daily cap, on paid days.
 	game.channel["pr_pday"] = game._paid_day()
 	game.channel["pr_n"] = Data.VID_PROMO_DAY
 	var p2: int = _ch18_video(game, "cars", 1, 70)
-	_check(game.promo_block_reason(p2, 0).contains("today") and not game.promote(p2, 0), "ch: at most %d promotions a day" % Data.VID_PROMO_DAY)
+	_check(game.promo_block_reason(p2, 0).contains("play day") and not game.promote(p2, 0), "ch: at most %d promotions a day" % Data.VID_PROMO_DAY)
 	game.channel["pr_n"] = 0
 	game.cash = 0.0
 	_check(not game.promote(p2, 0), "ch: no promotion without the cash")
@@ -4813,7 +4847,7 @@ func _channel18(game) -> void:
 	_check(game.editor_quality(60, 2) < game.final_quality(60) and game.skill_effects(mini(game.editor_level(2), Data.VID_ED_FX_LV)).size() < Data.VID_EFFECTS.size(), "ch: never the best effects")
 	game.channel["xp"] = game.skill_xp_for(20)
 	var xp0: float = float(game.channel["xp"])
-	_check(game.hire_editor(1) and game.editor_tier() == 1 and int(game.channel["hired"]) == 1, "ch: hire an editor")
+	_check(game.hire_editor(1) and game.editor_tier() == 1 and int(game.channel["hired"]) == 0, "ch: hire an editor (the goal waits for an edit they finish)")
 	game.record_video("cooking", 2, 70)
 	var eid: int = int(game.recordings[-1]["id"])
 	game.advance(60.0)
@@ -4826,6 +4860,7 @@ func _channel18(game) -> void:
 	var wage: float = game.editor_wage_h()
 	game.advance(3600.0)
 	_check(String(game.video_by_id(eid)["state"]) == "edited" and float(game.channel["xp"]) == xp0 and float(game.channel["ed_paid"]) > 0.0, "ch: the editor's edit gives you no skill; the wage is paid")
+	_check(int(game.channel["hired"]) == 1, "ch: the editor goal counts their finished edit")
 	game.channel["ed_paid"] = 0.0
 	game.advance(3600.0)
 	_check(absf(float(game.channel["ed_paid"]) - wage) < wage * 0.01 + 0.01, "ch: the wage is %s an hour (%s paid)" % [game.money_short(wage), game.money_short(float(game.channel["ed_paid"]))])
@@ -4835,6 +4870,32 @@ func _channel18(game) -> void:
 	game.cash = 1.0e9
 	game.hire_editor(2)
 	_check(game.fire_editor() and game.editor_tier() == -1, "ch: you can let them go")
+	# pt3 E: letting an editor go mid-edit stops it; the recording comes back as it was.
+	var h0: int = int(game.channel["hired"])
+	game.recordings.clear()   # room on the PC
+	game.videos.clear()
+	game.record_video("cars", 2, 66)
+	var fid: int = int(game.recordings[-1]["id"])
+	var fq: int = int(game.recordings[-1]["q"])
+	game.hire_editor(2)
+	game.advance(Data.VID_ED_WAIT_S + 1.0)
+	_check(String(game.video_by_id(fid).get("state", "")) == "editing" and float(game.video_by_id(fid).get("ed", 0.0)) > 0.0, "ch: the editor starts on it")
+	game.hire_editor(0)
+	var sw: Dictionary = game.video_by_id(fid)
+	_check(not sw.is_empty() and String(sw["state"]) == "editing" and int(sw["q"]) == game.editor_quality(fq, 0), "ch: a swap hands the edit to the new editor at their own quality (%d)" % int(sw.get("q", -1)))
+	game.advance(60.0)
+	game.fire_editor()
+	var back: Dictionary = game.recording_by_id(fid)
+	_check(game.video_by_id(fid).is_empty() and not back.is_empty() and int(back["q"]) == fq and int(game.channel["hired"]) == h0, "ch: letting them go mid-edit stops it: the recording is back as it was and the goal is not won")
+	game.advance(Data.VID_ED_WAIT_S * 4.0)
+	_check(game.video_by_id(fid).is_empty() and not game.recording_by_id(fid).is_empty(), "ch: and nobody finishes it for free")
+	game.hire_editor(1)
+	_check(String(game.video_by_id(fid).get("state", "")) == "editing", "ch: hired again, an editor takes it up")
+	game.cash = 0.0
+	game._editor_tick(60.0)
+	_check(game.editor_tier() == -1 and not game.recording_by_id(fid).is_empty() and game.video_by_id(fid).is_empty(), "ch: an editor who leaves unpaid stops their edit too")
+	game.cash = 1.0e9
+	game.delete_recording(fid)
 	# ---- channel goals ----
 	game.channel["uploaded"] = 10
 	var suns0: float = float(game.counters.get("suns", 0))

@@ -403,6 +403,25 @@ func announce(txt: String) -> void:
 	_sfx("buy")
 
 
+func banner_low() -> bool:
+	## The stage has no room above its play (short, or a wide sideways phone,
+	## pt2 6: the banner covered the VU meter at 844x390): a twist's banner
+	## sits over the instruction line instead.
+	return stage_rect.size.y < 300.0 or stage_rect.size.x > stage_rect.size.y * 1.6
+
+
+func banner_rect() -> Rect2:
+	## Where a twist's banner sits (before its small slide in): across the top
+	## of the stage, or (banner_low) over the instruction line, never the play.
+	var fs := Kit.fs_body()
+	var bw := UI.SEMI.get_string_size(_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 36.0
+	if banner_low():
+		bw = minf(bw, size.x - 24.0)
+		return Rect2(size.x * 0.5 - bw * 0.5, _hint_row.position.y + _hint_row.size.y * 0.5 - (fs + 14.0) * 0.5, bw, fs + 14.0)
+	bw = minf(bw, stage_rect.size.x - 16.0)
+	return Rect2(stage_rect.get_center().x - bw * 0.5, stage_rect.position.y + 8.0, bw, fs + 22.0)
+
+
 func banner_on() -> bool:
 	return _banner != "" and t - _banner_t < BANNER_S
 
@@ -703,7 +722,7 @@ func _sync_overlay() -> void:
 		_count_lbl.text = str(clampi(ceili(COUNT_S - t), 1, 3))
 	_hint_lbl.add_theme_color_override("font_color", UI.TEXT if state == COUNT else UI.SUB)
 	# A short game's twist banner sits over the instruction line, so the line steps aside.
-	_hint_row.modulate.a = 0.0 if banner_on() and stage_rect.size.y < 300.0 and state == PLAY else 1.0
+	_hint_row.modulate.a = 0.0 if banner_on() and banner_low() and state == PLAY else 1.0
 	_hint_icon.set_style(UI.TEXT if state == COUNT else UI.SUB)
 	var show_card := state == RESULT or state == DONE
 	if show_card and not _card.visible:
@@ -804,7 +823,7 @@ func _draw_over() -> void:
 	if streak >= 2:
 		var st := "Streak %d" % streak
 		var sw := UI.SEMI.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
-		var below := Kit.fs_body() + 30.0 if banner_on() and stage_rect.size.y >= 300.0 else 0.0   # under a twist's banner
+		var below := Kit.fs_body() + 30.0 if banner_on() and not banner_low() else 0.0   # under a twist's banner
 		if chip_left:
 			below = maxf(below, (fs2 + 18.0) if key_hint != "" and Kit.desktop else 0.0)   # under the keys
 		var cx := stage_rect.position.x + 8.0 if chip_left else stage_rect.end.x - sw - 28.0
@@ -816,15 +835,10 @@ func _draw_over() -> void:
 		var age := (t - _banner_t) / BANNER_S
 		var a := clampf(age / 0.1, 0.0, 1.0) * clampf((1.0 - age) / 0.2, 0.0, 1.0)
 		var fs := Kit.fs_body()
-		var bw := UI.SEMI.get_string_size(_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 36.0
-		bw = minf(bw, stage_rect.size.x - 16.0)
 		var slide := 0.0 if reduced else -10.0 * (1.0 - ease(clampf(age / 0.15, 0.0, 1.0), 0.3))
-		var band := Rect2(stage_rect.get_center().x - bw * 0.5, stage_rect.position.y + 8.0 + slide, bw, fs + 22.0)
-		if stage_rect.size.y < 300.0:
-			# A short game (a phone held sideways): over the instruction line,
-			# never over the play.
-			bw = minf(bw, size.x - 24.0)
-			band = Rect2(size.x * 0.5 - bw * 0.5, _hint_row.position.y + _hint_row.size.y * 0.5 - (fs + 14.0) * 0.5 + slide, bw, fs + 14.0)
+		var band := banner_rect()
+		band.position.y += slide
+		var bw := band.size.x
 		rrect(_over, band, 8.0, Color(UI.PANEL, 0.94 * a))
 		rrect_line(_over, band, 8.0, Color(UI.WARN, a), 2.0)
 		_over.draw_string(UI.SEMI, Vector2(band.position.x, band.get_center().y - UI.SEMI.get_height(fs) * 0.5 + UI.SEMI.get_ascent(fs)), _banner, HORIZONTAL_ALIGNMENT_CENTER, bw, fs, Color(UI.TEXT, a))

@@ -15,6 +15,9 @@ extends AppWindow
 ## them changes; a poll moves the numbers in place.
 
 const TABS := ["Overview", "Videos", "Promote", "Team"]
+# Uploads, promotions, views, pay and the streak count days of paid time (the
+# channel's own clock), not the calendar (pt2 4).
+const PLAY_DAY_TIP := "A play day is 24 hours of game time: time you play and the away pay you collect, never the calendar."
 const SHOW_MAX := 20
 const SORTS := ["Newest", "Most views", "Best pay"]
 
@@ -171,16 +174,17 @@ func _build_overview() -> void:
 	var nc := VidKit.card()
 	nc.name = "Numbers"
 	pane.add_child(VidKit.wrap(nc))
-	nc.add_child(_pair("ViewsToday", "Views today"))
-	nc.add_child(_pair("PayToday", "Video pay today"))
-	nc.add_child(_pair("PayWeek", "Video pay this week"))
+	nc.add_child(_pair("ViewsToday", "Views this play day"))
+	nc.add_child(_pair("PayToday", "Video pay this play day"))
+	nc.add_child(_pair("PayWeek", "Video pay, last 7 play days"))
 	nc.add_child(_pair("Views", "Total views"))
 	nc.add_child(_pair("Trend", "Trending today"))
 	nc.add_child(_pair("Streak", "Posting streak"))
 	nc.add_child(_pair("Viral", "Viral hits"))
 	nc.add_child(_num("Best", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	nc.add_child(AppWindow.line(PLAY_DAY_TIP, UI.sub(), Kit.fs_caption()))
 	# 30 days.
-	pane.add_child(VidKit.caption("Last 30 days: views (bars) and pay (line)"))
+	pane.add_child(VidKit.caption("Last 30 play days: views (bars) and pay (line)"))
 	chart = VidKit.Chart.new()
 	chart.name = "DaysChart"
 	pane.add_child(chart)
@@ -259,7 +263,7 @@ static func goal_left_text(g: Dictionary) -> String:
 		"views_day", "views1m":
 			return "%s of %s" % [VidKit.count(n), VidKit.count(goal)]
 		"streak7":
-			return "Best so far %d of %d days" % [int(n), int(goal)]
+			return "Best so far %d of %d play days" % [int(n), int(goal)]
 		"videos10":
 			return "%d of %d" % [int(n), int(goal)]
 	return "Not yet"
@@ -281,7 +285,9 @@ func _tick_overview() -> void:
 	if nx.is_empty():
 		_put("AwardLine", "Every creator award won.")
 	else:
-		var need := maxf(0.0, float(nx[1]) - float(Game.channel.get("subs", 0.0)))
+		# The count shown is whole subscribers (VidKit.count floors), so the
+		# rest is from that same whole number (pt1 8: 99,997 to go at 2.6).
+		var need := maxf(0.0, float(nx[1]) - floor(float(Game.channel.get("subs", 0.0))))
 		_put("AwardLine", "%s award at %s: %s to go." % [String(nx[0]), VidKit.count(float(nx[1])), VidKit.count(need)])
 	_put("ViewsToday", VidKit.count(Game.views_today()))
 	_put("PayToday", Game.money_short(Game.pay_days(1)) if Game.monetised() else "From %s subscribers" % Game.group(int(Data.VID_PAY_SUBS_MIN)))
@@ -289,7 +295,7 @@ func _tick_overview() -> void:
 	_put("Views", VidKit.count(float(Game.channel.get("views", 0.0))))
 	_put("Trend", ", ".join(Game.trending_topics().map(func(t): return Game.topic_name(String(t)))))
 	var st := Game.streak_days()
-	_put("Streak", "%d day%s" % [st, "" if st == 1 else "s"])
+	_put("Streak", "%d play day%s" % [st, "" if st == 1 else "s"])
 	_put("Viral", str(int(Game.channel.get("viral_n", 0))))
 	var best: Dictionary = Game.channel.get("best", {})
 	_put("Best", "Best video: %s, %s views" % [String(best.get("title", "")), VidKit.count(float(best.get("views", 0.0)))] if not best.is_empty() else "Your best video shows here.")
@@ -417,8 +423,16 @@ static func promo_texts(pre: Dictionary) -> Dictionary:
 	}
 
 
+static func promo_intro() -> String:
+	## Promote's first line, from Data (pt2 2: the words must be what is paid).
+	var a := float(Data.VID_PROMO_LUCK[0]) * Data.VID_PROMO_PAY
+	var b := (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1])) * Data.VID_PROMO_PAY
+	return "Pay in-game cash to show a video to more people. Results vary: over %d hours the ad pay brings back from %d%% to %d%% of the price, on average about all of it, and the new subscribers stay. No ad pay before %s subscribers." % [
+		int(round(Data.VID_PROMO_S / 3600.0)), int(round(a * 100.0)), int(round(b * 100.0)), Game.group(int(Data.VID_PAY_SUBS_MIN))]
+
+
 func _build_promote() -> void:
-	pane.add_child(AppWindow.line("Pay in-game cash to show a video to more people. Results vary: some promotions do a lot, some barely anything. On average about half comes back as ad pay, the rest only slowly, through new subscribers.", UI.sub(), Kit.fs_caption()))
+	pane.add_child(AppWindow.line(promo_intro(), UI.sub(), Kit.fs_caption()))
 	var running: Array = Game.videos.filter(func(v): return Game._promo_on(v))
 	if not running.is_empty():
 		pane.add_child(VidKit.caption("Running"))
@@ -453,13 +467,17 @@ func _build_promote() -> void:
 	pc.name = "PromoCard"
 	pane.add_child(VidKit.wrap(pc))
 	pc.add_child(_pair("Price", "Price"))
-	pc.add_child(_num("PViews", UI.label("", Kit.fs_body(), UI.TEXT, true)))
+	var pv := UI.label("", Kit.fs_body(), UI.TEXT, true)
+	pv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a small phone, big text (pt5 1): it wraps, never widens the window
+	pc.add_child(_num("PViews", pv))
 	pc.add_child(_num("PAvg", AppWindow.line("", UI.sub(), Kit.fs_caption())))
 	pc.add_child(_num("PSubs", AppWindow.line("", UI.TEXT, Kit.fs_secondary())))
 	pc.add_child(_num("PPay", AppWindow.line("", UI.TEXT, Kit.fs_secondary())))
 	pc.add_child(_num("PToday", AppWindow.line("", UI.sub(), Kit.fs_caption())))
 	promo_b = VidKit.act_btn("Promote", true)
 	promo_b.name = "Promote"
+	promo_b.clip_text = true   # a long reason shortens, never widens the window
+	promo_b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	promo_b.pressed.connect(_promote)
 	pane.add_child(promo_b)
 
@@ -479,7 +497,7 @@ func _tick_promote() -> void:
 	_put("PAvg", tx["avg"] + ". Not a promise.")
 	_put("PSubs", tx["subs"])
 	_put("PPay", tx["pay"] if Game.monetised() else "No ad pay before %s subscribers: subscribers only." % Game.group(int(Data.VID_PAY_SUBS_MIN)))
-	_put("PToday", "%d of %d promotions today." % [Game.promos_today(), Data.VID_PROMO_DAY])
+	_put("PToday", "%d of %d promotions this play day." % [Game.promos_today(), Data.VID_PROMO_DAY])
 	var why := Game.promo_block_reason(pr_vid, pr_size)
 	promo_b.text = "Promote for %s" % tx["price"] if why == "" else why
 	promo_b.modulate.a = 1.0 if why == "" and Game.cash >= float(pre["price"]) else 0.55
@@ -507,7 +525,7 @@ func _promote() -> void:
 # ---- Team -------------------------------------------------------------------------
 
 func _build_team() -> void:
-	pane.add_child(AppWindow.line("An editor edits a recording that has waited %d minutes in Video Editor, one at a time, even while you are away. They use their own skill, a little under yours at best, and only Subtitles as an effect. Your skill grows only from your own edits." % int(Data.VID_ED_WAIT_S / 60.0), UI.sub(), Kit.fs_caption()))
+	pane.add_child(AppWindow.line("An editor edits a recording that has waited %d minutes in Video Editor, one at a time, even while you are away. They use their own skill, a little under yours at best, and only Subtitles as an effect. Your skill grows only from your own edits. An editor who leaves stops their edit: the recording goes back to Video Editor." % int(Data.VID_ED_WAIT_S / 60.0), UI.sub(), Kit.fs_caption()))
 	pane.add_child(_num("Warn", AppWindow.line("", UI.WARN, Kit.fs_caption())))
 	# A computer's wide window: the three side by side; a phone: one under another.
 	var row: BoxContainer = HBoxContainer.new() if Kit.desktop else VBoxContainer.new()

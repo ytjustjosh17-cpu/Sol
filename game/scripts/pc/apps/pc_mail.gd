@@ -35,7 +35,7 @@ func build_app() -> void:
 	deals_cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deals_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(deals_cap)
-	clear_b = UI.text_btn("Clear old")
+	clear_b = small_btn("Clear old")
 	clear_b.name = "ClearOld"
 	clear_b.focus_mode = Control.FOCUS_NONE
 	clear_b.tooltip_text = "Delete claimed and ended deals and the notes"
@@ -71,9 +71,12 @@ static func notes() -> Array:
 		out.append(["Your merch shop is open", "It earns %s while the channel grows." % UI.per_h(Game.merch_per_hour()), "merch"])
 	if Game.monetised():
 		out.append(["Video pay is on", "%s subscribers: your views now pay." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "pay"])
-	if int(Game.channel.get("uploaded", 0)) > 0:
-		out.append(["Your first video is up", "Views come in over a few days. Pay starts at %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "first"])
-	out.append(["Welcome to Mail", "Brands write here once your channel has %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "welcome"])
+	# The first-video and welcome notes say what happens before pay starts:
+	# once it has, they are out of date and go (pt1 8, pt2 5).
+	if int(Game.channel.get("uploaded", 0)) > 0 and not Game.monetised():
+		out.append(["Your first video is up", "Views come in over a few days. Pay starts at %s subscribers; from then on, the views these videos still get pay too." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "first"])
+	if not Game.monetised():
+		out.append(["Welcome to Mail", "Brands write here once your channel has %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "welcome"])
 	return out.filter(func(n): return not Game.note_deleted(String(n[2])))
 
 
@@ -186,12 +189,20 @@ func _note(n: Array) -> Control:
 	return h
 
 
-func _del_btn(act: Callable) -> Button:
-	var b := UI.text_btn("Delete")
-	b.name = "Delete"
+static func small_btn(text: String) -> Button:
+	## Delete and Clear old (pt5 7): a real outlined button, 48 units tall on
+	## a phone (a computer's control height), never plain words.
+	var b := UI.secondary_btn(text)
 	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", Kit.fs_secondary())
+	b.custom_minimum_size = Vector2(64 if not Kit.desktop else 0, b.custom_minimum_size.y)
+	return b
+
+
+func _del_btn(act: Callable) -> Button:
+	var b := small_btn("Delete")
+	b.name = "Delete"
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.custom_minimum_size = Vector2(48, 48 if not Kit.desktop else 32)
 	b.tooltip_text = "Delete this email"
 	b.pressed.connect(func():
 		if not BusinessPage.once(b):
