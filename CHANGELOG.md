@@ -2,6 +2,8 @@
 
 ## Sol 1.8
 
+Released as v1.8.0.
+
 Town map:
 - The town map: every company you can open as a pin on the streets of your own area, or on a made-up town Sol draws itself (a river, an old centre, a ring road, parks). Open it from Map on the Business tab, Show on map on Choose a company, or Map in the PC sidebar (key 0). Open from day 1.
 - The first time, you choose: Choose my area or Use a made-up town. Nothing goes over the internet before Choose my area. No GPS, ever.
