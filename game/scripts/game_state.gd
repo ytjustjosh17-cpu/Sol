@@ -4531,7 +4531,7 @@ func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	var soft := upload_soft()
 	# 1.8.1: the starter boost lifts the base views only (not the subscribers'
 	# share), so it is the whole boost on a new channel and next to none on a big one.
-	var sub_v := subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT)
+	var sub_v := maxf(0.0, subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT))
 	var boost := 1.0 + (starter_boost() - 1.0) * Data.VID_BASE_VIEWS / (Data.VID_BASE_VIEWS + sub_v)
 	var views := (Data.VID_BASE_VIEWS + sub_v) * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft
 	var all := safe_money(Data.VID_PAY_H * reward_income() * float(lv["pay"]) * qf * qf * fit * subs_factor() * soft * video_rate_soft())

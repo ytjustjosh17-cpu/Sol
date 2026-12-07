@@ -533,7 +533,7 @@ func _tube() -> void:
 	var shown_vc: String = tb._pre["viral"].get_node("Value").text
 	_ok(shown_vc == tb.pct(g.viral_chance(vid, 2, st)) and (tb._pre["parts"] as Node).get_child_count() == g.viral_parts(vid, 2, st).size(), "the viral chance shown is viral_chance, with its %d parts (%s)" % [g.viral_parts(vid, 2, st).size(), shown_vc])
 	var boost_n0 := int(g.channel.get("boost_n", 0))
-	_ok(float(pre["boost"]) == g.starter_boost() and (tb._pre["notes"] as Label).text.contains("New channel boost") == (float(pre["boost"]) > 1.0), "the starter boost is shown when it applies (x%s)" % str(pre["boost"]))
+	_ok(float(pre["boost"]) <= g.starter_boost() + 1e-9 and (float(pre["boost"]) > 1.0) == (g.starter_boost() > 1.0) and (tb._pre["notes"] as Label).text.contains("New channel boost") == (float(pre["boost"]) > 1.0), "the starter boost is shown when it applies (x%s)" % str(pre["boost"]))
 	await _click(tb.upload_b)
 	var v: Dictionary = g.video_by_id(vid)
 	_ok(String(v.get("state", "")) == "uploading" and int(v["title_i"]) == 2 and int(v["thumb_i"]) == st, "Upload sends it with the title and thumbnail picked")

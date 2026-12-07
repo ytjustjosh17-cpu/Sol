@@ -271,6 +271,7 @@ func _videos_batch(g) -> void:
 	g.reset_game(true)
 	g.sim_time = 1.8e9
 	g.cash = 1.0e9
+	g.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat, so income holds still
 	g._pc_grant(["camera", "editor", "tube", "mail", "studio"])   # 1.8 play test: without Studio the promotions below never ran
 	g.pc["net"] = Data.NET_LEVELS.size() - 1
 	g.pc["parts"]["ram"] = Data.PC_PARTS["ram"]["max"]
