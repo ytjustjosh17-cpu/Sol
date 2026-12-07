@@ -422,7 +422,10 @@ func _gestures(pg, where: String) -> void:
 	await _audit(pg, where + " card open")
 	await _shot("map_card_" + where.get_slice(" ", 0))
 	pg.close_card()
-	await _settle(0.05)
+	for i in 20:   # a loaded machine: let the card finish closing before the drag
+		await _settle(0.05)
+		if not pg.card_open() and (pg._card == null or not pg._card.visible):
+			break
 	# A drag that starts on a pin pans and opens nothing.
 	at = _global(pg, pg.view.pin_screen(id))
 	var pan0: Vector2 = pg.view.pan

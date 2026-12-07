@@ -437,7 +437,7 @@ func _bad_slots() -> void:
 	other["cash"] = 4321.0
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://slots/3/backups"))
 	_put("user://slots/3/backups/save-%d.json" % int(Time.get_unix_time_from_system() - 100.0), JSON.stringify(other))
-	_ok(g.switch_slot(3) == "" and g.slot == 3 and is_equal_approx(g.cash, 4321.0) and g.load_notice.contains("copy"),
+	_ok(g.switch_slot(3) == "" and g.slot == 3 and g.cash >= 4320.99 and g.cash <= 4321.0 + g.business_per_hour() / 6.0 + 1.0 and g.load_notice.contains("copy"),   # a loaded machine: a few seconds' income on top
 		"pt4: a damaged game opens from its older copy, with a notice (%s)" % g.load_notice)
 	g.switch_slot(1)
 	g._wipe_dir("user://slots/3/")

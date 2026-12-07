@@ -258,6 +258,13 @@ func _camera() -> void:
 	_ok(cam.round_l.text.begins_with("Round 1 of 3"), "the round is named (%s)" % cam.round_l.text)
 	await _settle(0.1)
 	_ok(cam.game.state == cam.game.COUNT and cam.game.how != "" and cam.game._how.is_visible_in_tree() and cam.game._how.get_global_rect().size.y > 20.0, "How to play shows over the 3-2-1 (%s)" % cam.game.how)
+	for i in 20:   # a loaded machine may still be sizing the window: wait for the layout
+		var sr: Rect2 = cam.game.get_global_rect()
+		var r2: Rect2 = cam.game._how.get_global_rect()
+		var c2 := Rect2(sr.position + cam.game.stage_rect.get_center() - Vector2(20, 40), Vector2(40, 80))
+		if sr.encloses(r2) and not r2.intersects(c2):
+			break
+		await _settle(0.05)
 	var hr: Rect2 = cam.game._how.get_global_rect()
 	var cr: Rect2 = Rect2(cam.game.get_global_rect().position + cam.game.stage_rect.get_center() - Vector2(20, 40), Vector2(40, 80))
 	_ok(cam.game.get_global_rect().encloses(hr) and hr.size.y < 140.0 and not hr.intersects(cr), "and fits inside the game, a short card clear of the count (%s)" % hr)
@@ -547,6 +554,9 @@ func _tube() -> void:
 	v = g.video_by_id(vid)
 	var r: Dictionary = tb._vid_rows.get(vid, {})
 	_ok(String(v["state"]) == "live" and not r.is_empty(), "the live video is listed")
+	tb.refresh_app()   # the same frame as the check: the game's views move on between frames
+	r = tb._vid_rows.get(vid, {})
+	v = g.video_by_id(vid)
 	if not r.is_empty():
 		_ok((r["views"] as Label).text == "%s views" % VK.count(g.video_views(v)), "its views are the game's (%s)" % (r["views"] as Label).text)
 		tb.refresh_app()
@@ -665,6 +675,7 @@ func _studio() -> void:
 	var VK = load("res://scripts/pc/apps/vid_kit.gd")
 	su.show_tab(0)
 	await _settle(0.1)
+	su.refresh_app()   # the same frame as the check: views today move on between frames
 	_ok(su._nums["Subs"].text == VK.count(5000.0) and su._nums["ViewsToday"].text == VK.count(g.views_today()) and su._nums["PayWeek"].text == g.money_short(g.pay_days(7)), "Overview's numbers are the game's (%s subscribers, %s views today)" % [su._nums["Subs"].text, su._nums["ViewsToday"].text])
 	var days: Array = g.channel_days(Data.VID_DAYS_KEEP)
 	var cb_n: int = su.chart.bars.size() if su.chart != null else -1
