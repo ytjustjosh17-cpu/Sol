@@ -659,9 +659,15 @@ func early_mult() -> float:
 	var e := float(counters.get("run_earned", 0.0))
 	if not (e < Data.MID_TO):
 		return 1.0
+	# 1.8.1 review: the slower middle is the first run's only. A run after a
+	# rebirth passes it again every few days, so the dip took about a third
+	# of the rebirth robot's points; later runs keep just the head start.
+	var dip := Data.MID_DIP if rebirths() == 0 else 0.0
 	if e < Data.EARLY_TO:
 		var t := log(maxf(e, Data.EARLY_FROM) / Data.EARLY_FROM) / log(Data.EARLY_TO / Data.EARLY_FROM)
-		return lerpf(1.0 + Data.EARLY_X, 1.0 - Data.MID_DIP, clampf(t, 0.0, 1.0))
+		return lerpf(1.0 + Data.EARLY_X, 1.0 - dip, clampf(t, 0.0, 1.0))
+	if dip == 0.0:
+		return 1.0
 	var u := log(e / Data.EARLY_TO) / log(Data.MID_TO / Data.EARLY_TO)
 	return lerpf(1.0 - Data.MID_DIP, 1.0, clampf(u, 0.0, 1.0))
 
