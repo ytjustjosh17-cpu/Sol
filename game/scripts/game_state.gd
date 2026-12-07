@@ -190,8 +190,11 @@ func _ready() -> void:
 	load_held()
 
 
+var test_clock_s := 0.0   # tests only: the device clock moved by this many seconds (never saved)
+
+
 func now() -> float:
-	return sim_time if sim_time >= 0.0 else Time.get_unix_time_from_system()
+	return sim_time if sim_time >= 0.0 else Time.get_unix_time_from_system() + test_clock_s
 
 
 # ==== tapping and levels =================================================
@@ -3777,7 +3780,7 @@ func _guard_video() -> void:
 	if sim_time >= 0.0:
 		return
 	_guard_load()
-	_guard[str(int(started_at)) + "v"] = now()
+	_guard[str(int(started_at)) + "v"] = _guard_tick()
 	_guard_write()
 
 
@@ -8951,6 +8954,16 @@ func loan_limit() -> float:
 	return maxf(Data.LOAN_MIN, base_income() * Data.LOAN_MAX_H)
 
 
+func minus_most() -> float:
+	## pt4: the deepest minus a real game reaches: loan payments are the
+	## only way below £0, about one loan's payments (income pays a minus off
+	## first), with room for a loan taken in the minus and for an income that
+	## has fallen since. Past this, the value is damaged.
+	var l := loan()
+	var biggest := maxf(2.0 * loan_limit(), float(l.get("amount", 0.0)) if _num(l.get("amount")) else 0.0)
+	return biggest * (1.0 + Data.LOAN_FEE)
+
+
 func loan_owed() -> float:
 	var l := loan()
 	return 0.0 if l.is_empty() else float(l["payment"]) * float(l["left"])
@@ -10201,8 +10214,11 @@ func map_count(f: String) -> int:
 
 func to_dict() -> Dictionary:
 	_note_live_idle()
+	var at := _desk_away_at if _desk_away_at > 0.0 else now()
+	if sim_time < 0.0:
+		_dict_at = maxf(_dict_at, at)
 	return {
-		"version": SAVE_VERSION, "saved_at": _desk_away_at if _desk_away_at > 0.0 else now(),
+		"version": SAVE_VERSION, "saved_at": at,
 		"cash": cash, "total_earned": total_earned, "level": level, "taps": taps,
 		"boost_until": boost_until, "boost_ready_at": boost_ready_at, "boosts_used": boosts_used,
 		"ibost_until": ibost_until, "ibost_ready_at": ibost_ready_at,
@@ -10316,6 +10332,7 @@ var _last_save_ms := -100000
 func save_game() -> void:
 	if sim_time >= 0.0 or save_blocked or not _load_whole:
 		return   # 1.8: never over a newer save, or a game that didn't load whole
+	counters["worth_saved"] = net_worth()   # pt4: the Saves page reads it (history can be hours old)
 	var text := save_json()
 	# Going to the background sends two notices (focus out, then paused) and
 	# a quit is heard twice: the same save a moment later is skipped.
@@ -10463,10 +10480,41 @@ func _guard_load() -> void:
 		_guard = g if typeof(g) == TYPE_DICTIONARY else {}
 
 
+func _guard_tick() -> float:
+	## pt3 D, G: this game's time for the restore guard on this device. It
+	## never goes back, so a clock set back can't make a bet look older than
+	## a backup made before it, and each mark or code is a little later
+	## than the one before (a code made after a bet always counts as after,
+	## even while the clock is behind). The largest of the clock, the latest
+	## time the game has seen and the guard's own last mark (never behind the
+	## newest save time noted); kept as "<id>@".
+	_guard_load()
+	var gk := str(int(started_at))
+	var t := maxf(maxf(now(), _dict_at), maxf(float(counters.get("clock_seen", 0.0)), float(_guard.get(gk + "@", 0.0)) + GUARD_STEP_S))
+	if sim_time < 0.0:
+		_guard[gk + "@"] = t   # (a simulated clock never moves the device's)
+	return t
+
+
+const GUARD_STEP_S := 0.01
+var _dict_at := 0.0   # pt3 D: the latest save time this game has had (to_dict, or the file loaded); not saved
+
+
+func _guard_clock_rec() -> bool:
+	## pt3 C: this game's clock record on this device ("<id>c"). True when it changed.
+	var key := str(int(started_at)) + "c"
+	var rec := [float(counters.get("clock_seen", 0.0)), float(counters.get("clock_pulls", 0.0)), float(counters.get("clock_pull_day", 0.0))]
+	var old = _guard.get(key)
+	if typeof(old) == TYPE_ARRAY and (old as Array).size() >= 3 and _num(old[0]) and _num(old[1]) and absf(float(old[0]) - rec[0]) <= 30.0 and float(old[1]) == rec[1]:
+		return false
+	_guard[key] = rec
+	return true
+
+
 func _guard_strict() -> void:
 	## Marks this game: nothing saved before now may be restored into it.
 	_guard_load()
-	_guard[str(int(started_at)) + "!"] = now()
+	_guard[str(int(started_at)) + "!"] = _guard_tick()
 	_guard_write()
 
 
@@ -10477,24 +10525,37 @@ func _guard_trade() -> void:
 	if sim_time >= 0.0:
 		return
 	_guard_load()
-	_guard[str(int(started_at)) + "t"] = now()
+	_guard[str(int(started_at)) + "t"] = _guard_tick()
 	_guard_write()
 
 
 func _guard_note() -> void:
-	## Remembers how far each game on this phone has got (newest save time).
+	## Remembers how far each game on this phone has got (newest save time,
+	## on the guard's own clock), and (pt3 C) the game's clock record on this
+	## device as "<id>c": [clock_seen, clock_pulls, clock_pull_day]. A code
+	## carries no clock record, so restoring one into another slot (or after
+	## a reset) takes it from here instead of starting a fresh one.
 	_guard_load()
 	var key := str(int(started_at))
-	var t := now()
-	if float(_guard.get(key, 0.0)) >= t - 30.0:
-		return
-	_guard[key] = t
-	_guard_write()
+	var t := maxf(maxf(maxf(now(), _dict_at), float(counters.get("clock_seen", 0.0))), float(_guard.get(key + "@", 0.0)))
+	var dirty := false
+	if float(_guard.get(key, 0.0)) < t - 30.0:
+		_guard[key] = t
+		_guard[key + "@"] = maxf(t, float(_guard.get(key + "@", 0.0)))   # the guard's clock is never behind the note
+		dirty = true
+	if _guard_clock_rec():
+		dirty = true
+	if dirty:
+		_guard_write()
 
 
 static func _guard_game(k: String) -> String:
-	## The game a guard key belongs to ("123", "123!" bet, "123t" trade, "123v" recording).
-	return k.trim_suffix("!").trim_suffix("t").trim_suffix("v")
+	## The game a guard key belongs to ("123", "123!" bet, "123t" trade,
+	## "123v" recording, "123@" the guard's clock, "123c" the clock record).
+	var i := k.length()
+	while i > 0 and not k[i - 1].is_valid_int():
+		i -= 1
+	return k.substr(0, i)
 
 
 func _guard_write() -> void:
@@ -10534,6 +10595,14 @@ var _guard := {}
 
 func backup_code() -> String:
 	var d := to_dict()
+	# pt3 D, G: the code's time is the guard's (never back, later than any
+	# mark before it), so a bet after it always refuses it and a code made
+	# after a bet (or after a visit with the clock ahead) never is. A restore
+	# sets saved_at to now() anyway; nothing else reads a code's.
+	d["saved_at"] = _guard_tick()
+	_guard_clock_rec()   # pt3 C: a code made before any save still leaves this game's clock record
+	if sim_time < 0.0:
+		_guard_write()
 	for k in ["price_hist", "hist_q", "hist_h", "hist_m", "news"]:
 		d.erase(k)
 	# Secrets stay on the phone: a casino round in play (its outcome is fixed
@@ -10617,29 +10686,34 @@ func restore_code(text: String) -> bool:
 		return false
 	# 1.8: one game lives in one slot: a copy in a second slot would be an
 	# undo (play one, switch back to the other).
-	var twin := game_in_other_slot(float(d.get("started_at", 0.0))) if restore_guard and sim_time < 0.0 and _num(d.get("started_at")) else 0
-	if twin > 0:
-		restore_error = "This game is already in %s." % slot_name(twin)
+	var twin := game_in_other_slot(float(d["started_at"])) if restore_guard and sim_time < 0.0 and _num(d.get("started_at")) else 0
+	if twin != 0:
+		restore_error = "This game is already in %s." % slot_name(twin) if twin > 0 else "This game is in the deleted %s. Bring it back in Saves." % slot_name(-twin)
 		GameLog.info("save", "Restore refused: the same game is in another slot")
 		return false
 	if restore_guard and sim_time < 0.0:
 		_guard_load()
 		var gk := str(int(float(d.get("started_at", 0.0))))
+		# pt3 D: the latest time the copy knew (a save file holds its clock
+		# record too; a code's saved_at is already on the guard's clock).
+		var at := float(d["saved_at"]) if _num(d.get("saved_at")) else 0.0
+		if typeof(d.get("counters")) == TYPE_DICTIONARY and _num(d["counters"].get("clock_seen")):
+			at = maxf(at, float(d["counters"]["clock_seen"]))
 		# After a casino bet, no older backup of this game may come back, with
 		# no 10-minute allowance (else: back up, gamble, restore if down).
-		if _guard.has(gk + "!") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "!"]):
+		if _guard.has(gk + "!") and at <= float(_guard[gk + "!"]):
 			restore_error = "Older than a bet, spin or sun. Use it on a new device."
 			GameLog.info("save", "Restore refused: older than a casino bet")
 			return false
-		if _guard.has(gk + "t") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "t"]):
+		if _guard.has(gk + "t") and at <= float(_guard[gk + "t"]):
 			restore_error = "Older than your last trade. Use a newer code."
 			GameLog.info("save", "Restore refused: older than a trade")
 			return false
-		if _guard.has(gk + "v") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "v"]):
+		if _guard.has(gk + "v") and at <= float(_guard[gk + "v"]):
 			restore_error = "Older than your last recording. Use a newer code."
 			GameLog.info("save", "Restore refused: older than a recording")
 			return false
-		if _guard.has(gk) and float(d.get("saved_at", 0.0)) < float(_guard[gk]) - 600.0:
+		if _guard.has(gk) and at < float(_guard[gk]) - 600.0:
 			restore_error = "Older than this game. Use it on a new device."
 			GameLog.info("save", "Restore refused: older backup of this same game")
 			return false
@@ -10660,6 +10734,15 @@ func restore_code(text: String) -> bool:
 			dcn.erase(ck)
 			if (live["counters"] as Dictionary).has(ck):
 				dcn[ck] = live["counters"][ck]
+		# pt3 C: but never older than this game's own record on this device:
+		# moving a game to a fresh slot (or restoring it after a reset) must
+		# not hand it a fresh clock, or the away cap pays again each time.
+		var rec = _guard.get(str(int(float(d["started_at"]))) + "c") if restore_guard and sim_time < 0.0 and _num(d.get("started_at")) else null
+		if typeof(rec) == TYPE_ARRAY and (rec as Array).size() >= 3 and _num(rec[0]) and _num(rec[1]) and _num(rec[2]):
+			dcn["clock_seen"] = maxf(float(dcn.get("clock_seen", 0.0)), float(rec[0]))
+			if float(rec[1]) >= float(dcn.get("clock_pulls", 0.0)):
+				dcn["clock_pulls"] = float(rec[1])
+				dcn["clock_pull_day"] = float(rec[2])
 		# The market's own clock stays too: mood ends and meme jumps are drawn
 		# from it, so a code's older count replayed the same jumps (a backup,
 		# 9 minutes of watching, a restore and a buy, again and again).
@@ -11140,6 +11223,7 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 
 func _reset_state() -> void:
 	_heavy_cache.clear()
+	_dict_at = 0.0   # pt3 D: a new (or newly loaded) game's own save times only
 	auto_deposit = false
 	div_reinvest = false   # a game choice, like auto deposit (vibrate and motion are the phone's)
 	smart_spend = smart_defaults()
@@ -11277,21 +11361,31 @@ func _pick_save() -> Dictionary:
 			_main_good = path == SAVE_PATH
 	if lenient.is_empty() and seen:
 		# 1.8: main and .bak can't be used: the older copies, newest first,
-		# before ever a new game.
-		for f in ring_files():
+		# before ever a new game; then (pt4) the copies kept before an update.
+		for f in ring_files() + pre_update_files(slot_dir):
 			var r := _read_save(String(f["path"]))
 			if r.is_empty() or save_version_of(r) > SAVE_VERSION:
 				continue
 			r = _migrate(r)
 			if tidy_save(r) == 0 and save_problem(r) == "":
 				_main_good = false
-				load_notice = "Save damaged. Loaded the copy from %s." % Time.get_datetime_string_from_unix_time(int(f["at"]), true).substr(0, 16)
+				var at := float(r["saved_at"]) if _num(r.get("saved_at")) and float(r["saved_at"]) > 0.0 else float(f["at"])
+				load_notice = "Save damaged. Loaded the copy from %s." % Time.get_datetime_string_from_unix_time(int(at), true).substr(0, 16)
 				GameLog.warn("save", "Loaded an older copy (%s)" % String(f["path"]).get_file())
 				return r
 	if not lenient.is_empty():
 		GameLog.warn("save", "Loading the save as far as it goes")
 		load_notice = "Save damaged. Loaded what it could; a copy is kept."   # 1.8: never silent
 		return lenient
+	if seen and _switching:
+		# pt4: a game opened from Saves that can't be read at all is held,
+		# like a newer Sol's: nothing is started or saved over it, and the
+		# device's records (the restore guard) stay for the other games.
+		GameLog.warn("save", "No usable save in game %d: not opened, kept as it is" % slot)
+		save_blocked = true
+		save_held = "damaged"
+		load_notice = "That game can't be read. It was kept as it is."
+		return {}
 	if seen:
 		# Files were there but none could be used: the player's own backup
 		# code must work now, so this phone's records of old games go.
@@ -11421,7 +11515,11 @@ static func save_version_of(d: Dictionary) -> int:
 
 static func save_version_sound(d: Dictionary) -> bool:
 	## False when the saved number had to be put right (save_version_of).
-	var v = d.get("version", 1)
+	## pt4: a save with no number at all goes by its fields too (read as v1,
+	## every step ran again and wiped the channel, videos and PC apps).
+	if not d.has("version"):
+		return false
+	var v = d.get("version")
 	return _num(v) and is_finite(float(v)) and float(v) >= 1.0 and float(v) <= 100000.0 and float(v) == floor(float(v))
 
 
@@ -11676,6 +11774,20 @@ func _keep_old_save(path: String, ver: int) -> void:
 static var _OLD_SAVE := RegEx.create_from_string("^save\\.v(\\d+)\\.json$")
 
 
+static func pre_update_files(dir: String) -> Array:
+	## pt4: the copies kept before an update (save.v<N>.json) in a game's
+	## folder, newest version first: [{path, at, ver}] (at: the file's time).
+	var out: Array = []
+	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(dir)):
+		return out
+	for f in DirAccess.get_files_at(ProjectSettings.globalize_path(dir)):
+		var m := _OLD_SAVE.search(f)
+		if m != null:
+			out.append({"path": dir + f, "at": float(FileAccess.get_modified_time(dir + f)), "ver": int(m.get_string(1))})
+	out.sort_custom(func(a, b): return int(a["ver"]) > int(b["ver"]))
+	return out
+
+
 static func _app_version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", ""))
 
@@ -11789,8 +11901,32 @@ func rename_slot(n: int, name: String) -> String:
 
 
 func _slot_file(n: int) -> Dictionary:
-	## A slot's saved game (main, else .bak), read: {} when it has none.
-	for p in [slot_dir_of(n) + "save.json", slot_dir_of(n) + "save.json.bak"]:
+	## A slot's saved game (main, else .bak, else its newest older copy),
+	## read: {} when it has none that reads.
+	return _dir_game(slot_dir_of(n))
+
+
+static func _bin_dir(n: int) -> String:
+	return "user://slots/deleted-%d/" % n
+
+
+static func _dir_game(dir: String) -> Dictionary:
+	## The game in a folder, as switching to it would find it (main, .bak,
+	## the older copies, the copies kept before an update): {} when none reads.
+	var paths: Array = [dir + "save.json", dir + "save.json.bak"]
+	var ring := ProjectSettings.globalize_path(dir + "backups/")
+	if DirAccess.dir_exists_absolute(ring):
+		var names: Array = []
+		for f in DirAccess.get_files_at(ring):
+			if _RING_NAME.search(f) != null:
+				names.append(f)
+		names.sort()
+		names.reverse()
+		for f in names:
+			paths.append(dir + "backups/" + f)
+	for f in pre_update_files(dir):
+		paths.append(String(f["path"]))
+	for p in paths:
 		if FileAccess.file_exists(p) and GameLog.file_size(p) <= 50 * 1024 * 1024:
 			var d = JSON.parse_string(FileAccess.get_file_as_string(p))
 			if typeof(d) == TYPE_DICTIONARY:
@@ -11805,7 +11941,7 @@ func slot_used(n: int) -> bool:
 func slot_summary(n: int) -> Dictionary:
 	## For the Saves page: name, whether it holds a game, its cash, net
 	## worth and when it was last played (the open game: live figures).
-	var out := {"n": n, "name": slot_name(n), "used": slot_used(n), "open": n == slot, "cash": 0.0, "worth": 0.0, "played": 0.0, "newer": false}
+	var out := {"n": n, "name": slot_name(n), "used": slot_used(n), "open": n == slot, "cash": 0.0, "worth": 0.0, "played": 0.0, "newer": false, "damaged": false}
 	if n == slot:
 		out["cash"] = cash
 		out["worth"] = net_worth()
@@ -11813,14 +11949,25 @@ func slot_summary(n: int) -> Dictionary:
 		return out
 	var d := _slot_file(n)
 	if d.is_empty():
+		out["damaged"] = bool(out["used"])   # pt4: files there, none reads (not "Cash £0 · never")
 		return out
 	out["cash"] = float(d["cash"]) if _num(d.get("cash")) else 0.0
-	var h = d.get("history", [])
-	if typeof(h) == TYPE_ARRAY and not (h as Array).is_empty() and typeof(h.back()) == TYPE_ARRAY and (h.back() as Array).size() > 1 and _num(h.back()[1]):
-		out["worth"] = float(h.back()[1])
+	out["worth"] = saved_worth(d)
 	out["played"] = float(d["saved_at"]) if _num(d.get("saved_at")) else 0.0
 	out["newer"] = save_version_of(d) > SAVE_VERSION
 	return out
+
+
+static func saved_worth(d: Dictionary) -> float:
+	## A saved game's net worth: as it was saved (pt4), else (a save from
+	## before) the newest point of its Stats chart.
+	var cn = d.get("counters")
+	if typeof(cn) == TYPE_DICTIONARY and _num(cn.get("worth_saved")):
+		return float(cn["worth_saved"])
+	var h = d.get("history", [])
+	if typeof(h) == TYPE_ARRAY and not (h as Array).is_empty() and typeof(h.back()) == TYPE_ARRAY and (h.back() as Array).size() > 1 and _num(h.back()[1]):
+		return float(h.back()[1])
+	return 0.0
 
 
 func switch_slot(n: int) -> String:
@@ -11840,15 +11987,29 @@ func switch_slot(n: int) -> String:
 		save_game()
 		auto_backup_now("switch")
 	var old := slot
+	var fresh := not slot_used(n)
 	_use_slot(n)
 	_reset_memory()
+	_switching = true
 	load_held()
+	_switching = false
+	var why := ""
 	if save_held != "":
-		var why := "That game is from a newer Sol." if save_held == "newer" else "That game couldn't be read in full. It was kept as it is."
+		why = "That game is from a newer Sol." if save_held == "newer" else "That game couldn't be read in full. It was kept as it is."
+	elif not fresh:
+		# pt3 B: one game in one slot (a twin made some other way is never
+		# opened: playing one and opening the other would be an undo).
+		var twin := _slot_with_game(started_at, slot)
+		if twin > 0:
+			why = "That game is also in %s. Delete one of them first." % slot_name(twin)
+	if why != "":
+		GameLog.info("save", "Game %d not opened (%s)" % [n, save_held if save_held != "" else "twin"])
 		_use_slot(old)
 		_reset_memory()
 		load_held()
 		return why
+	if fresh:
+		_wipe_dir(_bin_dir(n))   # a new game in its place: the deleted one can't come back (as Saves says)
 	for k in keep_ui.keys():
 		ui[k] = keep_ui[k]
 	vibrate = bool(keep_dev["vibrate"])
@@ -11864,6 +12025,9 @@ func switch_slot(n: int) -> String:
 	game_reset.emit()
 	changed.emit()
 	return ""
+
+
+var _switching := false   # pt4: load_game runs for switch_slot (a game that can't be read is held, not started over)
 
 
 func _reset_memory() -> void:
@@ -11883,7 +12047,7 @@ func delete_slot(n: int) -> bool:
 	## back once with undelete_slot).
 	if n == slot or n < 1 or n > SLOT_MAX or not slot_used(n):
 		return false
-	var bin := "user://slots/deleted-%d/" % n
+	var bin := _bin_dir(n)
 	_wipe_dir(bin)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(bin))
 	_move_game(slot_dir_of(n), bin)
@@ -11897,8 +12061,14 @@ func delete_slot(n: int) -> bool:
 
 
 func undelete_slot(n: int) -> bool:
-	var bin := "user://slots/deleted-%d/" % n
+	var bin := _bin_dir(n)
 	if n == slot or slot_used(n) or not FileAccess.file_exists(bin + "save.json"):
+		return false
+	# pt3 B: never a second copy of a game that is in a slot now (its code
+	# restored after the delete): the deleted one would be an undo.
+	var d := _dir_game(bin)
+	if _num(d.get("started_at")) and _slot_with_game(float(d["started_at"]), n) > 0:
+		GameLog.info("save", "Game %d not brought back: the same game is in another slot" % n)
 		return false
 	if n > 1:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(slot_dir_of(n)))
@@ -11908,8 +12078,6 @@ func undelete_slot(n: int) -> bool:
 	return true
 
 
-func can_undelete(n: int) -> bool:
-	return n != slot and not slot_used(n) and FileAccess.file_exists("user://slots/deleted-%d/save.json" % n)
 
 
 static func _game_files(dir: String) -> Array:
@@ -11940,12 +12108,42 @@ static func _wipe_dir(dir: String) -> void:
 
 
 func game_in_other_slot(started: float) -> int:
-	## The other slot holding the game that started at `started` (0: none).
-	for n in range(1, SLOT_MAX + 1):
-		if n == slot:
+	## The other slot holding the game that started at `started` (0: none),
+	## or minus the slot whose deleted game it is (pt3 B: a deleted game can
+	## come back, so it counts; the open slot's own deleted game can't).
+	var n := _slot_with_game(started, slot)
+	if n > 0:
+		return n
+	for b in range(1, SLOT_MAX + 1):
+		if b == slot or not FileAccess.file_exists(_bin_dir(b) + "save.json"):
 			continue
-		var d := _slot_file(n)
-		if _num(d.get("started_at")) and absf(float(d["started_at"]) - started) < 1.0:
+		var d := _dir_game(_bin_dir(b))
+		if _num(d.get("started_at")) and _same_start(float(d["started_at"]), started):
+			return -b
+	return 0
+
+
+static func _same_start(a: float, b: float) -> bool:
+	## The same game: its start time (saved to a hundredth of a second or
+	## better). Two games started a second apart are two games.
+	return absf(a - b) < 0.01
+
+
+func can_undelete(n: int) -> bool:
+	return n != slot and not slot_used(n) and FileAccess.file_exists(_bin_dir(n) + "save.json")
+
+
+func _slot_with_game(started: float, skip: int) -> int:
+	## The slot (not `skip`) holding the game that started at `started`: the
+	## open game from memory, the others from their files (0: none).
+	for n in range(1, SLOT_MAX + 1):
+		if n == skip:
+			continue
+		var st := started_at if n == slot else -1.0
+		if n != slot:
+			var d := _slot_file(n)
+			st = float(d["started_at"]) if _num(d.get("started_at")) else -1.0
+		if st >= 0.0 and _same_start(st, started):
 			return n
 	return 0
 
@@ -11970,6 +12168,8 @@ func ring_dir() -> String:
 func ring_files() -> Array:
 	## The copies, newest first: [{path, at}].
 	var out: Array = []
+	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(ring_dir())):
+		return out   # pt4: none yet (reading a missing folder logs an engine error)
 	for f in DirAccess.get_files_at(ProjectSettings.globalize_path(ring_dir())):
 		var m := _RING_NAME.search(f)
 		if m != null:
@@ -12028,6 +12228,7 @@ func older_copies() -> Array:
 	var list := ring_files()
 	if FileAccess.file_exists(SAVE_BAK):
 		list.append({"path": SAVE_BAK, "at": float(FileAccess.get_modified_time(SAVE_BAK))})
+	list.append_array(pre_update_files(slot_dir))   # pt4: the copies kept before an update too
 	for f in list:
 		var j := JSON.new()
 		if j.parse(FileAccess.get_file_as_string(String(f["path"]))) != OK:
@@ -12036,13 +12237,18 @@ func older_copies() -> Array:
 		if typeof(d) != TYPE_DICTIONARY or not _num(d.get("cash")):
 			continue
 		var at := float(d["saved_at"]) if _num(d.get("saved_at")) else float(f["at"])
-		var w := 0.0
-		var h = d.get("history", [])
-		if typeof(h) == TYPE_ARRAY and not (h as Array).is_empty() and typeof(h.back()) == TYPE_ARRAY and (h.back() as Array).size() > 1 and _num(h.back()[1]):
-			w = float(h.back()[1])
-		out.append({"path": f["path"], "at": at, "cash": float(d["cash"]), "worth": w})
+		out.append({"path": f["path"], "at": at, "cash": float(d["cash"]), "worth": saved_worth(d)})
 	out.sort_custom(func(a, b): return float(a["at"]) > float(b["at"]))
-	return out
+	# pt4: rows show the minute, so one copy per minute (the newest): two
+	# rows saying the same time read as a mistake.
+	var seen := {}
+	var kept: Array = []
+	for c in out:
+		var m := int(floor(float(c["at"]) / 60.0))
+		if not seen.has(m):
+			seen[m] = true
+			kept.append(c)
+	return kept
 
 
 func restore_copy(path: String) -> bool:
@@ -12288,6 +12494,14 @@ func load_game() -> void:
 	_load_whole = _load_kept(d)
 	if not _load_whole:
 		_hold_damaged()
+	elif cash < -minus_most():
+		# pt4: only loan payments take cash into the minus, and never past
+		# about one loan; a deeper minus is a damaged value (a real one stays).
+		GameLog.warn("save", "Cash %s is past any loan's minus: put right to 0" % money(cash))
+		cash = 0.0
+		if load_notice == "":
+			load_notice = "Save damaged. Cash put right."
+		recalc()
 	_keep_pending_take()   # E3: after the game's id and income are in (the backup guard, a goal's reward)
 	# Keep running when idle (PC): hours already paid live with nobody there
 	# use up the away cap, as when coming back (so closing Sol then can't
@@ -12295,6 +12509,7 @@ func load_game() -> void:
 	var live_idle := float(counters.get("live_idle_s", 0.0))
 	counters.erase("live_idle_s")
 	var seen = counters.get("clock_seen", 0.0)
+	_dict_at = maxf(float(_field(d, "saved_at", 0.0)), float(seen) if _num(seen) else 0.0) if sim_time < 0.0 else 0.0   # pt3 D
 	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(seen) if _num(seen) else 0.0), live_idle if is_finite(live_idle) else 0.0)
 	_pc_refund_now()   # 1.7: old miners come back as cash, once (v28 migration marks it)
 	if history.is_empty():

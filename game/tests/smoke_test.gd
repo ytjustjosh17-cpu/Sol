@@ -3848,6 +3848,8 @@ func _savefiles(game) -> void:
 	_put(game.SAVE_PATH, "{\"cash\": 5")
 	_put(game.SAVE_BAK, "not json")
 	game._wipe_dir(game.ring_dir())   # 1.8: no older copies either (they come first: saves_test)
+	for f in game.pre_update_files(game.slot_dir):   # nor copies kept before an update (pt4: the last fallback)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(String(f["path"])))
 	game.load_game()
 	_check(game.cash == 0.0 and game.load_notice.begins_with("Save damaged") and FileAccess.file_exists(game.SAVE_CORRUPT), "both files damaged: a new game, a copy kept, and a message")
 	_check(not FileAccess.file_exists(game.GUARD_PATH) and game.restore_code(lost_code) and absf(game.cash - 500.0) < 1.0, "after a lost save the player's own backup code restores")

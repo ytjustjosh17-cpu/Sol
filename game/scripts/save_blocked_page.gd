@@ -61,7 +61,8 @@ func _ready() -> void:
 	col.add_child(show_btn)
 	# 1.8: a held game never locks the others (save slots).
 	for n in range(1, Game.SLOT_MAX + 1):
-		if n != Game.slot and Game.slot_used(n) and not bool(Game.slot_summary(n)["newer"]):
+		var sm := Game.slot_summary(n)
+		if n != Game.slot and Game.slot_used(n) and not bool(sm["newer"]) and not bool(sm["damaged"]):
 			var ob := UI.secondary_btn("Open %s" % Game.slot_name(n))
 			ob.name = "Open%d" % n
 			ob.pressed.connect(_open_other.bind(n))

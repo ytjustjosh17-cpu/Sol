@@ -38,6 +38,11 @@ func _run() -> void:
 	await _slots()
 	_ring()
 	_auto_file()
+	_twins()
+	_clock_guard()
+	_bad_slots()
+	await _file_cancel()
+	g.test_clock_s = 0.0
 	_fresh_device()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -266,3 +271,285 @@ func _auto_file() -> void:
 	_ok(load("res://scripts/settings_page.gd").auto_words().contains("off"), "1.8 PC: Settings shows that line")
 	DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(dir)
+
+
+# ---- 1.8 play test fixes (pt3 B, C, D, G; pt4; pt6) ---------------------------
+
+func _reopen() -> void:
+	## Close Sol and open it again (same slot).
+	g._reset_memory()
+	g.load_held()
+	g.advance(1.0)   # a frame: the game sees the clock
+	g.save_game()
+
+
+func _twins() -> void:
+	## pt3 B: one game never lives in two slots, deleted ones included.
+	_fresh_device()
+	_rich()
+	var a_start: float = g.started_at
+	var code: String = g.backup_code()
+	g.switch_slot(2)
+	_ok(g.delete_slot(1) and g.can_undelete(1), "pt3 B: game 1 deleted (it can come back)")
+	_ok(not g.restore_code(code) and g.restore_error.contains("deleted Game 1") and g.biz.is_empty(),
+		"pt3 B: a deleted game's code can't be restored into another slot (%s)" % g.restore_error)
+	# A twin made with the guard off (a copied file, an older build): it never
+	# comes back, and never opens.
+	g.restore_guard = false
+	_ok(g.restore_code(code) and is_equal_approx(g.started_at, a_start), "pt3 B: (test) a twin made with the guard off")
+	g.restore_guard = true
+	_ok(not g.undelete_slot(1) and g.can_undelete(1), "pt3 B: the deleted copy can't come back while the same game is open in game 2")
+	g.switch_slot(3)
+	_ok(not g.undelete_slot(1), "pt3 B: nor while it is in a slot that isn't open")
+	# A new game in game 1's place: the deleted one goes (as Saves says), and
+	# no longer blocks anything.
+	_ok(g.switch_slot(1) == "" and not FileAccess.file_exists("user://slots/deleted-1/save.json") and not g.can_undelete(1),
+		"pt3 B: a new game in its place ends the deleted one")
+	# Two slots holding one game (made with the guard off): neither opens from the other.
+	g.restore_guard = false
+	g.restore_code(code)
+	g.restore_guard = true
+	g.save_game()
+	var why: String = g.switch_slot(2)
+	_ok(why.contains("also in Game 1") and g.slot == 1, "pt3 B: a slot holding the same game as another isn't opened (%s)" % why)
+	# Deleting one of the two: the other opens, and the deleted one can't come back.
+	_ok(g.delete_slot(2) and g.switch_slot(3) == "" and g.switch_slot(1) == "" and not g.undelete_slot(2), "pt3 B: with one of the two deleted, the other opens; the deleted one stays deleted")
+	# Two games started a moment apart are two games.
+	_ok(not g._same_start(a_start, a_start + 0.5) and g._same_start(a_start, float(JSON.parse_string(JSON.stringify({"s": a_start}))["s"])),
+		"pt3 B: a game's start time is exact enough to tell games apart (and survives JSON)")
+
+
+func _clock_guard() -> void:
+	## pt3 C, D, G: the restore guard on a clock that moves.
+	_fresh_device()
+	_rich()
+	var day := 86400.0
+	# D: a code, the clock set back an hour, a bet: the code is older than the bet.
+	var code: String = g.backup_code()
+	g.test_clock_s = -3600.0
+	g.advance(1.0)
+	g._guard_strict()   # what a casino stake does
+	_ok(not g.restore_code(code) and g.restore_error.contains("bet"), "pt3 D: a clock set back can't make a bet look older than the code (%s)" % g.restore_error)
+	# The same through an older copy (a save file).
+	g.test_clock_s = 0.0
+	_fresh_device()
+	_rich()
+	g.save_game()
+	var copy := "user://backups/save-%d.json" % int(Time.get_unix_time_from_system() - 5.0)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://backups"))
+	DirAccess.copy_absolute(ProjectSettings.globalize_path("user://save.json"), ProjectSettings.globalize_path(copy))
+	g.test_clock_s = -3600.0
+	g.advance(1.0)
+	g._guard_trade()
+	_ok(not g.restore_copy(copy) and g.restore_error.contains("trade"), "pt3 D: nor older than a trade, for an older copy (%s)" % g.restore_error)
+	# While the clock is behind: a code from before a bet is refused, one from after it isn't.
+	var before: String = g.backup_code()
+	g._guard_strict()
+	var after: String = g.backup_code()
+	_ok(not g.restore_code(before), "pt3 D: with the clock behind, a code from before a bet is refused")
+	_ok(g.restore_code(after), "pt3 G: and one made after it works (%s)" % g.restore_error)
+	g.test_clock_s = 0.0
+	# Far ahead (past the week the clock is trusted for), a code, then back:
+	# the pull-back of the clock doesn't let that code past a bet.
+	_fresh_device()
+	_rich()
+	g.test_clock_s = 10.0 * day
+	_reopen()
+	var far: String = g.backup_code()
+	g.test_clock_s = 0.0
+	g.advance(1.0)
+	g._guard_strict()
+	_ok(not g.restore_code(far), "pt3 D: a code made with the clock 10 days ahead is still older than a later bet")
+	# G: after a visit with the clock ahead, this game's own new codes work.
+	_fresh_device()
+	_rich()
+	g.started_at -= 1000.0   # the guard knows a game by its start second: not the same one as the new games below
+	g.save_game()
+	g.test_clock_s = 2.0 * day
+	_reopen()
+	g.test_clock_s = 0.0
+	_reopen()
+	g.advance(1.0)
+	var mine: String = g.backup_code()
+	g.cash = 5.0
+	_ok(g.restore_code(mine) and g.cash > 1.0e6, "pt3 G: after a visit with the clock ahead, a code made since isn't 'older than this game' (%s)" % g.restore_error)
+	# C: moving the game to a fresh slot keeps its clock record (else the away cap pays again).
+	g.test_clock_s = 2.0 * day
+	_reopen()
+	var seen := float(g.counters.get("clock_seen", 0.0))
+	var moved: String = g.backup_code()
+	g.test_clock_s = 0.0
+	g.switch_slot(2)
+	g.delete_slot(1)
+	g.switch_slot(3)
+	g.switch_slot(1)   # a new game in game 1's place: the deleted copy is gone
+	g.switch_slot(2)
+	_ok(g.restore_code(moved), "pt3 C: (setup) the game moved to game 2 with its code (%s)" % g.restore_error)
+	_ok(float(g.counters.get("clock_seen", 0.0)) >= seen - 60.0 and g.clock_behind_s() > day,
+		"pt3 C: the moved game keeps its clock record (behind %d s)" % int(g.clock_behind_s()))
+	var c0: float = g.cash
+	g.test_clock_s = 2.0 * day
+	_reopen()
+	_ok(g.cash - c0 < g.away_rate() * 0.1, "pt3 C: so the clock set ahead again pays no second away cap (+%s)" % g.money(g.cash - c0))
+	g.test_clock_s = 0.0
+	# And the same after Settings > Reset.
+	_fresh_device()
+	_rich()
+	g.started_at -= 1000.0
+	g.save_game()
+	g.test_clock_s = 2.0 * day
+	_reopen()
+	var rs: String = g.backup_code()
+	g.test_clock_s = 0.0
+	g.reset_game()
+	_ok(g.restore_code(rs) and g.clock_behind_s() > day, "pt3 C: restored after a reset, the game keeps its clock record too (%s)" % g.restore_error)
+	g.test_clock_s = 0.0
+
+
+func _bad_slots() -> void:
+	## pt4: damaged and old saves.
+	_fresh_device()
+	_rich()
+	var a_cash: float = g.cash
+	# A slot that can't be read at all is held, never started over.
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://slots/3"))
+	_put("user://slots/3/save.json", "{\"version\": 35, \"cash\"")
+	var s3: Dictionary = g.slot_summary(3)
+	_ok(bool(s3.get("damaged", false)) and load("res://scripts/saves_page.gd").slot_words(s3).contains("Damaged"), "pt4: an unopened damaged game says so on Saves")
+	var why: String = g.switch_slot(3)
+	_ok(why != "" and g.slot == 1 and is_equal_approx(g.cash, a_cash) and FileAccess.get_file_as_string("user://slots/3/save.json") == "{\"version\": 35, \"cash\"",
+		"pt4: a game that can't be read isn't opened or saved over (%s)" % why)
+	_ok(FileAccess.file_exists("user://restore_guard.json"), "pt4: and the device's restore guard stays")
+	# With a good older copy, it opens from that copy and says so.
+	var other: Dictionary = JSON.parse_string(g.save_json())
+	other["started_at"] = float(other["started_at"]) - 1000.0
+	other["cash"] = 4321.0
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://slots/3/backups"))
+	_put("user://slots/3/backups/save-%d.json" % int(Time.get_unix_time_from_system() - 100.0), JSON.stringify(other))
+	_ok(g.switch_slot(3) == "" and g.slot == 3 and is_equal_approx(g.cash, 4321.0) and g.load_notice.contains("copy"),
+		"pt4: a damaged game opens from its older copy, with a notice (%s)" % g.load_notice)
+	g.switch_slot(1)
+	g._wipe_dir("user://slots/3/")
+	# A copy kept before an update is the last fallback, and is listed.
+	_fresh_device()
+	_rich()
+	var v34: Dictionary = JSON.parse_string(g.save_json())
+	v34["version"] = 34
+	v34["cash"] = 9876.0
+	(v34 as Dictionary).erase("bot")
+	_put("user://save.v34.json", JSON.stringify(v34))
+	_ok((g.older_copies() as Array).any(func(c): return String(c["path"]).ends_with("save.v34.json")), "pt4: Saves lists the copy kept before an update")
+	_put("user://save.json", "broken")
+	_put("user://save.json.bak", "broken")
+	g._wipe_dir("user://backups/")
+	g._reset_memory()
+	g.load_held()
+	_ok(is_equal_approx(g.cash, 9876.0) and g.biz.size() == 3 and g.load_notice.contains("copy"),
+		"pt4: with main, .bak and copies broken, the copy kept before an update loads (%s)" % g.load_notice)
+	# A save with no version number goes by its fields, not as v1.
+	var nov: Dictionary = JSON.parse_string(g.save_json())
+	nov.erase("version")
+	_ok(g.save_version_of(nov) == g.SAVE_VERSION, "pt4: a save with no version number is read by its fields (v%d)" % g.save_version_of(nov))
+	# Cash: a real minus (loan payments) stays; a damaged one is put right.
+	_fresh_device()
+	_rich()
+	g.cash = -1000.0
+	g.save_game()
+	_reopen()
+	_ok(g.cash < -900.0 and g.load_notice == "", "pt4: a real minus loads as it is (%s)" % g.money(g.cash))
+	var neg: Dictionary = JSON.parse_string(g.save_json())
+	neg["cash"] = -5.0e30
+	_put("user://save.json", JSON.stringify(neg))
+	g._reset_memory()
+	g.load_held()
+	_ok(g.cash >= 0.0 and g.cash < 1.0e6 and g.load_notice.contains("Cash put right") and not g.save_blocked, "pt4: a minus no loan could make is put right, with a notice (%s)" % g.load_notice)
+	# The Saves page's worth is the worth when saved, not the Stats chart's last point.
+	g.switch_slot(2)
+	g.cash = 3.0e9
+	g.save_game()
+	var w: float = g.net_worth()
+	g.switch_slot(1)
+	_ok(absf(float(g.slot_summary(2)["worth"]) - w) < w * 0.001, "pt4: Saves shows a game's worth as saved (%s, saved %s)" % [g.money(float(g.slot_summary(2)["worth"])), g.money(w)])
+	# Older copies: one row a minute.
+	g._wipe_dir("user://backups/")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://backups"))
+	var t := int(Time.get_unix_time_from_system()) - 7200
+	t -= t % 60
+	for k in [5, 20]:
+		var cp: Dictionary = JSON.parse_string(g.save_json())
+		cp["saved_at"] = float(t + k)
+		_put("user://backups/save-%d.json" % (t + k), JSON.stringify(cp))
+	var mins := (g.older_copies() as Array).filter(func(c): return int(float(c["at"]) / 60.0) == t / 60)
+	_ok(mins.size() == 1, "pt4: two copies from one minute show as one row (%d)" % mins.size())
+	# No engine error when the copies folder isn't there yet.
+	g._wipe_dir("user://backups/")
+	var e0 := _dir_errors()
+	var none: Array = g.ring_files()
+	var e1 := _dir_errors()
+	_ok(none.is_empty() and e1 == e0, "pt4: no copies folder yet: no engine error (%d)" % (e1 - e0))
+
+
+func _file_cancel() -> void:
+	## pt6: loading a backup file and pressing Cancel changes nothing.
+	if not g.desktop:
+		return
+	_fresh_device()
+	_rich()
+	var dir := ProjectSettings.globalize_path("user://Samdocs")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var old_file := dir.path_join("Sol backup old.txt")
+	var new_file := dir.path_join("Sol backup new.txt")
+	var sp = load("res://scripts/settings_page.gd")
+	sp.save_backup_to(old_file)
+	sp.save_backup_to(new_file)   # (its save brings the old file up to date once more, then this one is kept)
+	var old_text := FileAccess.get_file_as_string(old_file)
+	var main = load("res://scenes/main.tscn").instantiate()
+	main.quit_fn = func(): pass
+	root.add_child(main)
+	for i in 4:
+		await process_frame
+	main.show_page(main.SEC_SETTINGS)
+	await create_timer(0.6).timeout
+	var page = main._pages[main.SEC_SETTINGS]
+	page.load_backup_from(old_file)
+	await process_frame
+	_ok(String(g.auto_backup()["path"]) == new_file, "pt6: reading a backup file doesn't re-point the file kept up to date before Restore")
+	_ok(_press("Cancel"), "pt6: (setup) Cancel pressed")
+	await create_timer(0.5).timeout
+	g.auto_backup_now("quit")
+	_ok(String(g.auto_backup()["path"]) == new_file and FileAccess.get_file_as_string(old_file) == old_text, "pt6: after Cancel, quitting leaves the old backup file alone (%s, same %s)" % [String(g.auto_backup()["path"]).get_file(), str(FileAccess.get_file_as_string(old_file) == old_text)])
+	g.restore_guard = false
+	page.load_backup_from(old_file)
+	await process_frame
+	var pressed := _press("Restore")
+	await create_timer(0.5).timeout
+	_ok(pressed and String(g.auto_backup()["path"]) == old_file, "pt6: after Restore, that file is the one kept up to date (%s %s %s)" % [str(pressed), String(g.auto_backup()["path"]).get_file(), g.restore_error])
+	g.restore_guard = true
+	main.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(old_file)
+	DirAccess.remove_absolute(new_file)
+	DirAccess.remove_absolute(dir)
+
+
+func _dir_errors() -> int:
+	## Engine errors about a folder that can't be opened, so far.
+	var gl := root.get_node("GameLog")
+	gl.poll_engine_log()
+	var n := 0
+	for e in gl.engine_errors():
+		if String(e["msg"]).contains("open directory"):
+			n += int(e["n"])
+	return n
+
+
+func _press(text: String) -> bool:
+	## Presses the button with this text on the top pop-up.
+	var stack: Array = root.get_node("Kit")._stack
+	if stack.is_empty():
+		return false
+	for b in (stack.back()["root"] as Node).find_children("*", "Button", true, false):
+		if (b as Button).text == text and (b as Button).is_visible_in_tree():
+			(b as Button).pressed.emit()
+			return true
+	return false

@@ -43,7 +43,9 @@ Safer saves:
 - Before an update upgrades your save, the old file is kept once (save.v<old>.json).
 - Sol keeps a few good older copies of each game and falls back to them before ever starting over. Settings > Saves can put one back.
 - Up to 3 games on one device (Settings > Saves): open, rename, start a new game, delete (it can come back once).
-- PC: a backup file you saved or loaded can be kept up to date by itself (every 10 minutes, on quit, after a rebirth).
+- PC: a backup file you saved or loaded can be kept up to date by itself (every 10 minutes, on quit, after a rebirth). Loading one and pressing Cancel changes nothing; it is kept up to date only once you restore it.
+- Saves: a game that can't be read says "Damaged" and is never opened over or started again; one with a good older copy opens from it and says so. The copies kept before an update are listed too, and are the last fallback. A game's worth is the one it was saved with.
+- One game lives in one slot only, a deleted one included. Backup codes you make after a visit with the clock ahead now restore, and setting the clock back or moving a game to another slot no longer gets past the backup guard.
 - PC: when an update goes to Downloads, Sol names the new file and says the old Sol.exe is out of date.
 
 Money on the PC:

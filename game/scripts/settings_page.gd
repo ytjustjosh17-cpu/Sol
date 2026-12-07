@@ -605,8 +605,10 @@ func _on_restore() -> void:
 	_ask_restore(DisplayServer.clipboard_get().strip_edges(), "Copy your code first. It starts with SOL1.")
 
 
-func _ask_restore(code: String, no_code: String) -> void:
-	## A backup code (pasted or from a file): one question, then it replaces the game.
+func _ask_restore(code: String, no_code: String, file := "") -> void:
+	## A backup code (pasted or from a file): one question, then it replaces
+	## the game. A file's path becomes the one kept up to date (PC) only once
+	## it is restored (pt6: Cancel changes nothing).
 	if not code.begins_with(Game.BACKUP_PREFIX):
 		Kit.haptic("error")
 		Kit.sheet("No code found", no_code, [
@@ -617,6 +619,8 @@ func _ask_restore(code: String, no_code: String) -> void:
 		{"text": "Cancel", "style": "secondary"},
 		{"text": "Restore", "style": "primary", "call": func():
 			if Game.restore_code(code):
+				if file != "":
+					Game.set_auto_backup_file(file)   # 1.8 PC: offered for this file
 				Kit.haptic("success")
 				Kit.toast("Progress restored", true)
 			else:
@@ -1162,9 +1166,7 @@ func load_backup_from(path: String) -> void:
 				return
 			code = f.get_as_text().strip_edges()
 			f.close()
-			if code.begins_with(Game.BACKUP_PREFIX):
-				Game.set_auto_backup_file(path)   # 1.8 PC: offered for this file
-	_ask_restore(code, "No backup in that file. A backup starts with SOL1." if path != "" else "No backup file found in Downloads.")
+	_ask_restore(code, "No backup in that file. A backup starts with SOL1." if path != "" else "No backup file found in Downloads.", path)
 
 
 static func _pairs(list: Array) -> GridContainer:

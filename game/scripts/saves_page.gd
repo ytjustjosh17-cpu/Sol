@@ -85,6 +85,8 @@ static func slot_words(s: Dictionary) -> String:
 		return "Empty"
 	if bool(s["newer"]):
 		return "From a newer Sol"
+	if bool(s.get("damaged", false)):
+		return "Damaged: Sol can't read it"
 	return "Cash %s · worth %s · %s" % [Game.money_short(float(s["cash"])), Game.money_short(float(s["worth"])),
 		"playing now" if bool(s["open"]) else when_words(float(s["played"]))]
 
@@ -129,7 +131,8 @@ func _open(n: int) -> void:
 		Kit.toast(why)
 		return
 	Kit.haptic("success")
-	Kit.toast("Opened %s" % Game.slot_name(n))
+	# pt4: a game put right on the way in says so, as it does at start.
+	Kit.toast(Game.load_notice if Game.load_notice != "" else "Opened %s" % Game.slot_name(n))
 	_fill()
 
 
