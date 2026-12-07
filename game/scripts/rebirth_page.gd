@@ -215,7 +215,7 @@ static func later_line() -> String:
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("Rebirth",
-		"Start again once this run adds %s.\nYou get points to spend on the tree. Richer pays more.\n%s\nNodes stay forever.\nDrag to move. Pinch to zoom." % [Game.money_short(Data.REBIRTH_MIN), later_line()],
+		"Start again for tree points. Richer pays more.\n%s\nNodes stay forever." % later_line(),
 		[{"text": "Got it", "style": "plain"}])
 
 
@@ -342,7 +342,7 @@ static func buy_plan(points: int) -> Array:
 
 
 # The whole tree owned: what a rebirth gives then (a6 #2).
-const SPARE := "Rebirth still starts a new run. New points are kept as spare points."
+const SPARE := "New points are kept as spare points."
 
 
 static func buys_line(points: int) -> String:
@@ -600,7 +600,7 @@ func _build_desk() -> void:
 	var hp := DeskPanel.new("How it works")
 	_d_side.add_child(hp)
 	_d_help = hp.body
-	var how := UI.label("Rebirth once this run adds %s.\nBuy nodes next to yours. They stay forever.\nDrag to move, wheel to zoom, Ctrl+F to find." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
+	var how := UI.label("Buy nodes next to yours. They stay forever.\nCtrl+F to find." , Kit.fs_secondary(), UI.sub())
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_help.add_child(how)
 	# What the looks mean (on a computer the key sits here, not on the map).

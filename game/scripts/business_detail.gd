@@ -373,8 +373,8 @@ func _upgrade_info() -> void:
 
 func _condition_info() -> void:
 	var lines: Array = ["Wears %d%% a day." % int(round(Game.wear_per_day(id) * 100.0)),
-		"Service puts it back to 100%.",
-		"Just after a service it earns +%d%% (Well kept). The bonus fades as it wears, and is gone at %d%%." % [int(round(Data.WELL_KEPT * 100.0)), int(round(Data.SERVICE_AT * 100.0))]]
+		"Service resets it to 100%.",
+		"Well kept: +%d%% pay after a service, fading to nothing at %d%%." % [int(round(Data.WELL_KEPT * 100.0)), int(round(Data.SERVICE_AT * 100.0))]]
 	Kit.sheet("Condition", "\n".join(lines), [{"text": "Close", "style": "plain"}])
 
 

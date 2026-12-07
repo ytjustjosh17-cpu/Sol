@@ -179,9 +179,7 @@ static func up_line(k: String) -> String:
 
 
 static func foot_text() -> String:
-	return ("Results go up and down: losing days and weeks happen. Its average comes from its edge on the money in shares, plus the market. " +
-		"The safety net sells everything if a trading day loses more than %s, then waits for the next one. " +
-		"Every trade pays the usual %s spread. Its days are paid time: play, and time away up to your away cap; past that it waits in cash. A rebirth pays its balance back to you first.") % [
+	return ("Results go up and down. Safety net: sells all if a day loses over %s. Each trade pays a %s spread. Only paid time counts. A rebirth pays your balance back.") % [
 		pct(Game.bot_net_share()), pct(Data.SELL_SPREAD)]
 
 
@@ -201,7 +199,7 @@ func _on_strat(i: int) -> void:
 	if i > Game.bot_up_level("strat") + 1:
 		Kit.toast("Unlock %s first" % String(Data.BOT_STRATS[i - 1]["name"]))
 		return
-	_buy_sheet(String(Data.BOT_STRATS[i]["name"]), "Higher average, bigger swings: about %s a day with %d%% in shares." % [pct(Game.bot_avg_day(-1, i)),
+	_buy_sheet(String(Data.BOT_STRATS[i]["name"]), "About %s a day, %d%% in shares. Bigger swings." % [pct(Game.bot_avg_day(-1, i)),
 		int(round(float(Data.BOT_STRATS[i]["invest"]) * 100.0))], Game.bot_up_price("strat"), func(): return Game.buy_bot_up("strat"))
 
 
@@ -214,7 +212,7 @@ func _on_up(k: String) -> void:
 	if pr <= 0.0:
 		Kit.toast("Top level")
 		return
-	_buy_sheet(String(Data.BOT_UPS[k]["name"]), up_line(k) + ". Resets when you rebirth.", pr, func(): return Game.buy_bot_up(k))
+	_buy_sheet(String(Data.BOT_UPS[k]["name"]), up_line(k) + ". Resets on rebirth.", pr, func(): return Game.buy_bot_up(k))
 
 
 func _on_bot(t: int) -> void:
@@ -229,7 +227,7 @@ func _on_bot(t: int) -> void:
 		Kit.toast(why)
 		return
 	var b: Dictionary = Data.BOTS[t - 1]
-	_buy_sheet(String(b["name"]), "Edge %s a day, %d names, a trade every %s. Your balance and upgrades carry over. Resets when you rebirth." % [
+	_buy_sheet(String(b["name"]), "Edge %s a day, %d names, a trade every %s. Resets on rebirth." % [
 		pct(Game.bot_edge_day(t, Game.bot_up_level("res"))), int(b["picks"]), UI.dur(float(b["every_h"]) * 3600.0)], Game.bot_price(t), func(): return Game.buy_bot())
 
 
@@ -388,7 +386,7 @@ class Summary extends VBoxContainer:
 		_chart.visible = owned and Game.bot_hist().size() >= 2
 		if not owned:
 			_bal.text = Game.bot_name(1)
-			_status.text = "A bot that trades shares for you with cash you put in: about %s a paid day on average, with ups and downs and a safety net." % BotPage.pct(Game.bot_avg_day(1, 0, 0))
+			_status.text = "Trades shares for you. About %s a paid day." % BotPage.pct(Game.bot_avg_day(1, 0, 0))
 			_get.text = "Get Starter · " + Game.money_short(Game.bot_price())
 			if Kit.desktop:
 				Plain.desk_enabled(_get, Game.cash >= Game.bot_price(), true)

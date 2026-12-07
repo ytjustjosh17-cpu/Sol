@@ -100,7 +100,7 @@ func build() -> void:
 	for st in [_st_owned, _st_buy, _st_lock]:
 		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(st)
-	var how := UI.label("Click a pin to see a company and buy it.\nDrag to move, wheel to zoom, F to change the filter.", Kit.fs_secondary(), UI.sub())
+	var how := UI.label("Click a pin for its company.\nF changes the filter.", Kit.fs_secondary(), UI.sub())
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_help.body.add_child(how)
 	# Over the map: the first-time choice, the spinner and the offline line.

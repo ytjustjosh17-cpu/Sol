@@ -1269,7 +1269,7 @@ func in_jackpot() -> bool:
 
 
 static func jackpot_note() -> Label:
-	return note("Jackpot: about 1 in %s bets wins it. A max bet wins all of it.\nOnly bets of %s or more can win it. A small part of each win feeds it." % [Game.group(int(round(1.0 / Data.JP_CHANCE))), Game.money_short(Game.jackpot_min_bet())], UI.GOLD)
+	return note("Jackpot: about 1 in %s bets. Max bet wins all.\nBets of %s or more only." % [Game.group(int(round(1.0 / Data.JP_CHANCE))), Game.money_short(Game.jackpot_min_bet())], UI.GOLD)
 
 
 static func trim_text() -> String:

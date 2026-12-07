@@ -684,13 +684,13 @@ static func _desk_columns(set_name: String) -> Array:
 		"tip": "Click to open a company · Right-click for more"}]
 	if not small:
 		cols.append({"key": "type", "title": "Type", "min": 128, "ratio": 1.0,
-			"tip": "The kind of company. Mergers and New company use these names"})
+			"tip": "Kind of company"})
 	if set_name == "full":
 		cols.append({"key": "stage", "title": "Stage", "min": 52, "ratio": 0.6, "align": "right", "tip": "Stage of %d. A badge at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
 	cols.append({"key": "units", "title": "Units", "min": 70 if small else 84, "align": "right", "tip": "Units filled of the room this stage has"})
 	if not small:
 		cols.append({"key": "cond", "title": "Condition", "min": 90, "align": "right",
-			"tip": "%d%% is normal pay. A service takes it to 100%%: Well kept, up to +%d%%, fading over a few days. Amber ▼: Well kept is fading" % [int(round(Data.SERVICE_AT * 100.0)), int(round(Data.WELL_KEPT * 100.0))]})
+			"tip": "%d%% is normal pay. Service: up to +%d%% (Well kept), fading. Amber ▼: fading" % [int(round(Data.SERVICE_AT * 100.0)), int(round(Data.WELL_KEPT * 100.0))]})
 	cols.append({"key": "inc", "title": "Income/h", "min": 84, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
 	cols.append({"key": "next", "title": "Next buy", "min": 90 if small else 112, "ratio": 1.1, "align": "right", "tip": "The next unit, or the expansion once it's full"})
 	cols.append({"key": "act", "title": "", "width": ACT_W, "align": "right", "sortable": false, "tip": "Buy it here"})
@@ -813,7 +813,7 @@ func _d_refresh() -> void:
 	var per_hour := Game.business_per_hour()
 	_d_income.set_value(UI.per_h(per_hour))
 	var away := int(Game.away_steps()["hours_now"])
-	_d_income.tooltip_text = "Every company together, an hour, every bonus in\n%s a day · Earns for up to %s while you're away\n\n%s" % [Game.money_short(per_hour * 24.0), UI.dur(away * 3600.0), _d_income_parts()]
+	_d_income.tooltip_text = "All companies, per hour, bonuses in\n%s a day · Away: up to %s\n\n%s" % [Game.money_short(per_hour * 24.0), UI.dur(away * 3600.0), _d_income_parts()]
 	var building := 0
 	var mgrs := 0
 	var can_mgr := 0
@@ -1059,7 +1059,7 @@ func _d_build_extras() -> void:
 	# Only the marks: the columns explain themselves in their tooltips.
 	var warn := UI.label("▼ Fading", Kit.fs_secondary(), UI.WARN, true)
 	var wl := _d_key_line(warn, "", "Well kept bonus: service it")
-	wl.tooltip_text = "%d%% is normal pay. A service lifts it to 100%%: Well kept, up to +%d%%, fading over a few days" % [base, bonus]
+	wl.tooltip_text = "%d%% is normal pay. Service: up to +%d%% (Well kept), fading" % [base, bonus]
 	kv.add_child(wl)
 	var medals := HBoxContainer.new()
 	medals.add_theme_constant_override("separation", 4)

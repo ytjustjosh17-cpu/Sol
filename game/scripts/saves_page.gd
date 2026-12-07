@@ -21,7 +21,7 @@ func build() -> void:
 	section("Games")
 	_slots = card()
 	section("Older copies of this game")
-	var note := UI.label("Sol keeps a few good copies by itself. One can't go back past a bet or a trade.", Kit.fs_secondary(), UI.sub())
+	var note := UI.label("Sol keeps copies itself. None undo a bet or trade.", Kit.fs_secondary(), UI.sub())
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(note)
 	_copies = card()

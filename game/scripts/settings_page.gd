@@ -212,7 +212,7 @@ func _map_forget() -> void:
 	if not map_has_area():
 		Kit.toast("No area kept")
 		return
-	Kit.sheet("Forget my area?", "Sol deletes the square and the saved map from this device. The map goes back to a made-up town.", [
+	Kit.sheet("Forget my area?", "Deletes the saved map from this device. Back to a made-up town.", [
 		{"text": "Forget", "style": "primary", "call": map_forget},
 		{"text": "Keep it", "style": "plain"},
 	])
@@ -790,7 +790,7 @@ func _build_desk() -> void:
 	_showfps_sw = _switch_row(look_g.body, "stats", "Show FPS", _win_bool("show_fps", false), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_show_fps(on))
-	_put(1, _note("Effects sets how much moves and glows. Low is lightest. F11 or Alt+Enter switches full screen."), "R")
+	_put(1, _note("Effects: how much moves and glows. F11 or Alt+Enter for full screen."), "R")
 	Kit.graphics_changed.connect(func():
 		if is_inside_tree():
 			refresh())
@@ -929,7 +929,7 @@ func _build_desk() -> void:
 	keys.name = "Keys"
 	_put(4, keys, "W")
 	keys.body.add_child(DeskKeys.build_list(2))
-	_put(4, _note("F1 or ? shows this list anywhere. Each casino game shows its own keys under its main button."), "W")
+	_put(4, _note("F1 or ? shows keys anywhere."), "W")
 
 	# One column (a small window): the save, then Smart spend, then updates,
 	# as before. Two: what you do on the left, updates and Smart spend on the right.

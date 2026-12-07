@@ -595,7 +595,7 @@ func _build_desk_season() -> void:
 	_season_hint = DeskUI.caption("")   # hidden: the words live in the tooltip
 	_season_hint.visible = false
 	_dk_season.body.add_child(_season_hint)
-	DeskUI.tip(_dk_season, "Goals, golden suns and each day's first tap add points. Rewards wait in To claim. Resets each week.")
+	DeskUI.tip(_dk_season, "Goals, golden suns and the first tap each day add points. Resets weekly.")
 
 
 func _build_desk_record() -> void:

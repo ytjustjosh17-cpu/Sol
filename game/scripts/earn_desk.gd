@@ -233,7 +233,7 @@ class GiftPanel extends DeskPanel:
 		_claim.focus_mode = Control.FOCUS_NONE
 		_claim.pressed.connect(_on_claim)
 		foot.add_child(_claim)
-		tooltip_text = "A box fills each day you play. A missed day just waits. Day %d is %s." % [
+		tooltip_text = "One box a day you play. Day %d: %s." % [
 			Data.CAL_REWARDS.size(), "a Rush (%s)" % GoalsPage.rush_text() if String(Data.CAL_REWARDS[Data.CAL_REWARDS.size() - 1][1]) == "rush" else "the biggest"]
 
 	func refresh() -> void:
@@ -326,7 +326,7 @@ class EventLog extends DeskPanel:
 		session = UI.label("", Kit.fs_caption(), EarnDesk.sub())
 		session.name = "ThisSession"
 		session.mouse_filter = Control.MOUSE_FILTER_PASS
-		session.tooltip_text = "Everything earned since you opened Sol this time: taps, income, dividends, claimed rewards and pay for time away."
+		session.tooltip_text = "Earned since you opened Sol."
 		header_right.add_child(session)
 		_scroll = ScrollContainer.new()
 		_scroll.scroll_deadzone = 10
@@ -680,7 +680,7 @@ class GoalsPanel extends DeskPanel:
 			if bool(t.get("done", false)):
 				done += 1
 		_cap.text = "%d of %d · %s each" % [done, tasks.size(), Game.money_short(Game.daily_reward())]
-		tooltip_text = "Today's goals. Each one done pays %s, waiting in To claim.\nClick for Goals" % Game.money_short(Game.daily_reward())
+		tooltip_text = "Each goal pays %s, in To claim.\nClick for Goals" % Game.money_short(Game.daily_reward())
 		for i in _rows.size():
 			var r: Array = _rows[i]
 			var b: Button = r[0]

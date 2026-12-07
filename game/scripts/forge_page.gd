@@ -509,7 +509,7 @@ func _on_auto() -> void:
 		var nn: int = n
 		acts.append({"text": "%d spins" % nn, "style": "secondary", "call": func(): _start_auto(nn)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Autoplay", "%s a spin. Stops on free spins, a %d× win or when chips run out." % [Game.money_short(stake()), int(AUTO_STOP_X)], acts)
+	Kit.sheet("Autoplay", "%s a spin. Stops on free spins, a %d× win or no chips." % [Game.money_short(stake()), int(AUTO_STOP_X)], acts)
 
 
 func _on_buy() -> void:
@@ -547,8 +547,8 @@ func _show_info() -> void:
 		var p: Array = ForgeMath.PAY[s]
 		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b)), Game.money_short(Game.casino_net(float(p[1]) * b)), Game.money_short(Game.casino_net(float(p[2]) * b))]))
 	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
-	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a winning spin"))
-	box.add_child(details(details_text("2× chance: the bet costs %s× as much, free spins come about twice as often. Bonus: buy free spins for %d× the bet. One round pays at most %s× the bet." % [str(ForgeMath.ANTE_X), int(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
+	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a win"))
+	box.add_child(details(details_text("2× chance: bet costs %s×, free spins twice as often. Buy free spins for %d× the bet. Max win %s× the bet." % [str(ForgeMath.ANTE_X), int(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
 	box.add_child(jackpot_note())
 	Kit.sheet("Sun Forge", "", [{"text": "Close", "style": "plain"}], true, box)
 

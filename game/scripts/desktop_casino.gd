@@ -604,7 +604,7 @@ class Sign extends Control:
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_PASS
-		tooltip_text = "The shared jackpot: any game but Blackjack and Video poker can win it. Rules has the odds."
+		tooltip_text = "Shared jackpot. Not in Blackjack or Video poker. See Rules."
 		resized.connect(_layout)
 
 	func _ready() -> void:

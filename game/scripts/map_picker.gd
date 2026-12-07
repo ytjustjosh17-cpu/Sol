@@ -180,7 +180,7 @@ func build() -> void:
 	var ov := VBoxContainer.new()
 	ov.add_theme_constant_override("separation", 8)
 	_offline.add_child(ov)
-	var ol := UI.label("Can't reach the map right now. Play on a made-up town and choose your area later in Settings.", Kit.fs_secondary(), UI.TEXT)
+	var ol := UI.label("No map right now. Play on a made-up town; pick your area later in Settings.", Kit.fs_secondary(), UI.TEXT)
 	ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ov.add_child(ol)
 	var mu := button("Use a made-up town", false, func():

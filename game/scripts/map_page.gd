@@ -737,7 +737,7 @@ func _fill_first(holder: Control) -> void:
 	v.add_child(t)
 	if holder == _first:
 		_f_title = t
-	var s := UI.label("Pick your own area for real streets, or play on a made-up town. Sol never uses GPS.", Kit.fs_secondary(), UI.sub())
+	var s := UI.label("Pick your area, or play on a made-up town. No GPS.", Kit.fs_secondary(), UI.sub())
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(s)
 	if holder == _first:
@@ -991,7 +991,7 @@ func _place_now() -> void:
 		if tight != _f_tight and _f_title != null:
 			_f_tight = tight
 			_f_title.add_theme_font_size_override("font_size", Kit.fs_body() if tight else UI.FS_SHEET_TITLE)
-			_f_text.text = "Real streets in your area, or a made-up town. Sol never uses GPS." if tight else "Pick your own area for real streets, or play on a made-up town. Sol never uses GPS."
+			_f_text.text = "Your area, or a made-up town. No GPS." if tight else "Pick your area, or play on a made-up town. No GPS."
 			_first.add_theme_stylebox_override("panel", UI.box(Color(UI.PANEL, 0.97), 16, 14 if tight else 20, 12 if tight else 20))
 			_first.size = Vector2(fw, 0)
 			_first.size = Vector2(fw, _first.get_combined_minimum_size().y)

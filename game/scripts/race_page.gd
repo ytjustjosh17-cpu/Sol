@@ -114,7 +114,7 @@ func game_id() -> String:
 
 
 func details_text(_extra := "") -> String:
-	return super("Every car the same, whichever you pick. The odds include your bet. The order is drawn when you bet.")
+	return super("Every car is equal. Order is drawn when you bet.")
 
 
 func info_content() -> Control:

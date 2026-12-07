@@ -1085,7 +1085,7 @@ func _spend_settings() -> Control:
 	var form := SmartSpendForm.new(Game.smart_spend, false, false)
 	form.custom_minimum_size.x = Kit.sheet_width() - (48.0 if Kit.desktop else 40.0)
 	var first := not Game.smart_spend_set()
-	return Kit.sheet("Smart spend", "Quickest payback first. Keeps cash for your next big step.", [
+	return Kit.sheet("Smart spend", "Fastest payback first.", [
 		{"text": "Save", "style": "primary", "call": func():
 			Game.set_smart_spend(form.value)
 			Kit.haptic("success")
@@ -1489,7 +1489,7 @@ func _build_desk() -> void:
 	_dk_bank_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_bank_l.mouse_filter = Control.MOUSE_FILTER_PASS
 	_dk_bank_l.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_dk_bank_l.tooltip_text = "Earnings go to the bank; your cash stays put. Click for the Bank"
+	_dk_bank_l.tooltip_text = "Earnings go to the bank. Click for Bank"
 	_dk_bank_l.gui_input.connect(func(e: InputEvent):
 		var mb := e as InputEventMouseButton
 		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking():
@@ -1862,7 +1862,7 @@ func _tick_desk() -> void:
 	(_per_tap.get_parent() as Control).tooltip_text = _pertap_tip(tv, tired)
 	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
 	var cm := Game.combo_mult(combo)
-	(_dk_combo.get_parent() as Control).tooltip_text = "Taps in a row, each within %s s of the last: from %d each tap pays more, up to ×%s at %d.%s" % [
+	(_dk_combo.get_parent() as Control).tooltip_text = "Quick taps (within %s s): from %d in a row each pays more, up to ×%s at %d.%s" % [
 		str(snappedf(TowerCard.COMBO_GAP_MS / 1000.0, 0.1)), Data.COMBO_START, _num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
 		(" Now %d in a row." % combo) if combo > 0 else ""]
 	var best := _best()
@@ -1881,13 +1881,13 @@ func _pertap_tip(tv: float, tired: bool) -> String:
 		_pct(Data.TAP_INCOME_SHARE), Game.money_short(inc)]]
 	var extra := tv / (base + inc) if base + inc > 0.0 else 1.0
 	if extra > 1.001:
-		lines.append("Head office and rebirth bonuses: ×%s, so %s a tap." % [_num(extra), Game.money_short(tv)])
+		lines.append("Bonuses: ×%s, so %s a tap." % [_num(extra), Game.money_short(tv)])
 	lines.append("Big taps: a %s%% chance each tap to pay ×%d (%s)." % [_pct(Game.crit_chance()), int(Game.crit_mult()), Game.money_short(tv * Game.crit_mult())])
-	lines.append("Boost ×%d or Frenzy ×%d multiply it (the bigger one), a combo adds up to ×%s." % [
+	lines.append("Boost ×%d or Frenzy ×%d (the bigger one). Combo up to ×%s." % [
 		int(Game.BOOST_MULT), int(Data.FRENZY_MULT), _num(Data.COMBO_MAX_MULT)])
 	if tired:
 		var rest := tap_excess() / Data.TAP_HEAT_COOL
-		lines.append("Tired hands: taps pay %s%% until you rest (about %s)." % [_pct(Data.TAP_TIRED_MULT), BusinessPage.clk(rest)])
+		lines.append("Tired: taps pay %s%% until you rest (%s)." % [_pct(Data.TAP_TIRED_MULT), BusinessPage.clk(rest)])
 	lines.append("Click the tower or press Space to tap.")
 	return "\n".join(lines)
 
@@ -1920,10 +1920,10 @@ func _tick_level(tv: float, best: String) -> void:
 	var tip := "Level %d costs %s.\nPer tap: %s now, %s at level %d (+%s)." % [lv + 1, Game.money_short(cost),
 		Game.money_short(tv), Game.money_short(nv), lv + 1, Game.money_short(nv - tv)]
 	if can:
-		tip += "\nYou can buy it now."
+		tip += "\nReady to buy."
 	else:
 		var wait := afford(cost)
-		tip += "\nYou have %s: %s to go%s." % [Game.money_short(Game.cash), Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
+		tip += "\n%s to go%s." % [Game.money_short(Game.cash), Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
 	# What the level adds a tap (from Game.tap_value, so it is the number
 	# paid); not yet, how far your cash is toward it too.
 	var prog := clampf(Game.level_progress(), 0.0, 1.0)
@@ -1935,7 +1935,7 @@ func _tick_level(tv: float, best: String) -> void:
 
 func _tick_boost(tv: float, best: String) -> void:
 	var bm := Game.BOOST_MULT
-	var tip := "Every tap pays ×%d for %s: %s a tap instead of %s.\nReady again %s after it ends, or after %s of play if that comes first." % [
+	var tip := "Taps pay ×%d for %s: %s, not %s.\nBack %s after it ends, or %s of play." % [
 		int(bm), _dur(Game.BOOST_LEN_S), Game.money_short(tv * bm), Game.money_short(tv), _span(Game.BOOST_COOLDOWN_S), _span(Game.BOOST_PLAY_S)]
 	var title := "Boost ×%d" % int(bm)
 	if Game.boost_active():
@@ -1953,10 +1953,10 @@ func _tick_auto(tv: float, best: String) -> void:
 	var lv := Game.auto_level
 	var cost := Game.auto_cost()
 	var each := tv * Data.AUTO_TAP_SHARE
-	var tip := "Taps for you while you play. Each auto tap is %s a tap: %s." % [share_text(Data.AUTO_TAP_SHARE), Game.money_short(each)]
+	var tip := "Taps for you. Each is %s a tap: %s." % [share_text(Data.AUTO_TAP_SHARE), Game.money_short(each)]
 	if lv > 0:
 		tip += "\nNow %s: %s a second." % [auto_rate_text(Game.auto_rate(), true), Game.money_short(each * Game.auto_rate())]
-	tip += "\nIt stops %s after your last tap." % _span(Data.AUTO_IDLE_S)
+	tip += "\nStops %s after your last tap." % _span(Data.AUTO_IDLE_S)
 	if cost > 0.0:
 		var nr := float(Data.AUTO_LEVELS[lv][1])
 		tip += "\nLevel %d: %s (%s a second) for %s." % [lv + 1, auto_rate_text(nr, true), Game.money_short(each * nr), Game.money_short(cost)]
