@@ -20,7 +20,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 35   # 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 36   # 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -200,7 +200,7 @@ func now() -> float:
 # ==== tapping and levels =================================================
 
 func tap_value() -> float:
-	return (Data.tap_base(level) + income_per_hour * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * (1.0 + rb("tap"))
+	return (Data.tap_base(level) + income_per_hour * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * (1.0 + rb("tap")) * early_mult()   # 1.8.1: the head start lifts taps too
 
 
 static func combo_mult(combo: int) -> float:
@@ -652,6 +652,20 @@ func global_mult() -> float:
 	return m
 
 
+func early_mult() -> float:
+	## The run's pace curve (1.8.1, Data.EARLY_X): a head start that falls, by
+	## the log of what this run has earned, to a dip at EARLY_TO, then climbs
+	## back to x1 at MID_TO (a rebirth starts it again).
+	var e := float(counters.get("run_earned", 0.0))
+	if not (e < Data.MID_TO):
+		return 1.0
+	if e < Data.EARLY_TO:
+		var t := log(maxf(e, Data.EARLY_FROM) / Data.EARLY_FROM) / log(Data.EARLY_TO / Data.EARLY_FROM)
+		return lerpf(1.0 + Data.EARLY_X, 1.0 - Data.MID_DIP, clampf(t, 0.0, 1.0))
+	var u := log(e / Data.EARLY_TO) / log(Data.MID_TO / Data.EARLY_TO)
+	return lerpf(1.0 - Data.MID_DIP, 1.0, clampf(u, 0.0, 1.0))
+
+
 func biz_income(id: String, extras := true) -> float:
 	## extras false: the plain income (no condition bonus, twist or x2
 	## boost), used for base income, service costs and job pay.
@@ -663,7 +677,7 @@ func biz_income(id: String, extras := true) -> float:
 	v *= 1.0 + Data.BIZ_UP_STEP * float(s.get("ups", 0))
 	if extras:
 		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
-	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all"))
+	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all")) * early_mult()
 	if extras and ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and int(s["stage"]) < Data.MAX_STAGE:
@@ -4515,8 +4529,11 @@ func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	var pf := pick_fit(id, title_i, thumb_i)
 	var fit := pf * (Data.VID_TREND_X if trend else 1.0)
 	var soft := upload_soft()
-	var boost := starter_boost()
-	var views := (Data.VID_BASE_VIEWS + subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT)) * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft
+	# 1.8.1: the starter boost lifts the base views only (not the subscribers'
+	# share), so it is the whole boost on a new channel and next to none on a big one.
+	var sub_v := subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT)
+	var boost := 1.0 + (starter_boost() - 1.0) * Data.VID_BASE_VIEWS / (Data.VID_BASE_VIEWS + sub_v)
+	var views := (Data.VID_BASE_VIEWS + sub_v) * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft
 	var all := safe_money(Data.VID_PAY_H * reward_income() * float(lv["pay"]) * qf * qf * fit * subs_factor() * soft * video_rate_soft())
 	var rpm := all / maxf(1.0, views * boost) * 1000.0   # the boost adds views, not pay
 	# An accepted deal it meets: its offer x how good the video is x both soft limits.
@@ -4547,7 +4564,7 @@ func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 		channel["st_best"] = maxi(int(channel.get("st_best", 0)), int(channel["st_n"]))
 	var qf := float(v["q"]) / 100.0
 	var boost := float(pre["boost"])
-	if boost > 1.0:
+	if starter_boost() > 1.0:
 		channel["boost_n"] = int(channel.get("boost_n", 0)) + 1   # counted now: queued uploads each take the next
 	var vx := _viral_x(id, float(pre["viral"]))
 	v["state"] = "uploading"
@@ -5023,11 +5040,20 @@ func _promo_on(v: Dictionary) -> bool:
 	return int(v.get("pr_k", 0)) > 0 and float(v.get("pr_f", 0.0)) < 1.0
 
 
-func promo_price(size: int) -> float:
-	var p: Dictionary = Data.VID_PROMO[clampi(size, 0, Data.VID_PROMO.size() - 1)]
+func promo_price(size: int, id := -1) -> float:
+	## 1.8.1: what the extra views are worth at the video's own pay per 1,000
+	## views (Data.VID_PROMO_MIN), between the floor and h hours of income.
+	## No video (id -1): the most it can cost.
+	var si := clampi(size, 0, Data.VID_PROMO.size() - 1)
+	var p: Dictionary = Data.VID_PROMO[si]
 	# The floor grows with the size, so Small < Medium < Big on a small income too (pt3 F).
 	var floor_p := Data.VID_PROMO_MIN * float(p["h"]) / float(Data.VID_PROMO[0]["h"])
-	return safe_money(maxf(floor_p, float(p["h"]) * reward_income()))
+	var top := maxf(floor_p, float(p["h"]) * reward_income())
+	var v := video_by_id(id) if id >= 0 else {}
+	if v.is_empty():
+		return safe_money(top)
+	var worth := float(p["views"]) * _promo_reach(v) * maxf(0.0, float(v.get("rpm", 0.0))) / 1000.0 if monetised() else 0.0
+	return safe_money(clampf(worth, floor_p, top))
 
 
 func promos_today() -> int:
@@ -5078,7 +5104,7 @@ func promo_preview(id: int, size: int) -> Dictionary:
 	if v.is_empty() or size < 0 or size >= Data.VID_PROMO.size():
 		return {}
 	var p: Dictionary = Data.VID_PROMO[size]
-	var price := promo_price(size)
+	var price := promo_price(size, id)
 	var views := float(p["views"]) * _promo_reach(v)
 	var qf := float(v["q"]) / 100.0
 	var pay := safe_money(price * Data.VID_PROMO_PAY) if monetised() else 0.0   # never cut by the share limit (it is your price coming back)
@@ -5442,7 +5468,12 @@ func _videos_rebirth() -> void:
 	channel["xp"] = minf(float(channel.get("xp", 0.0)), skill_xp_for(keep_lv))
 	# Brand deals go, money not yet claimed with them (it was the old run's
 	# cash, and cash resets). 1.8: the editor goes with the PC, and
-	# promotions stop with the views. The starter boost is never given again.
+	# promotions stop with the views. 1.8.1 (owner): the starter boost and
+	# the posting streak start again (the boost lifts only base views, so a
+	# big channel can't farm it).
+	channel["boost_n"] = 0
+	channel["st_n"] = 0
+	channel["st_day"] = -1
 	channel["sponsors"] = []
 	channel["sp_wait"] = Data.VID_SPONSOR_EVERY_S
 	channel["take"] = {}
@@ -5474,6 +5505,22 @@ static func _migrate_v31(d: Dictionary, today: int) -> void:
 	ch["up_n"] = n
 	ch.erase("up_day")
 	ch["take"] = {}
+
+
+static func _migrate_v36(d: Dictionary) -> void:
+	## 1.8.1: the starter boost now covers the first 20 uploads: a channel
+	## gets the rest of it (by its uploads so far). The head start is for new
+	## runs: a run already under way is past it (run_earned at MID_TO).
+	var ch = d.get("channel")
+	if typeof(ch) == TYPE_DICTIONARY:
+		var n := int(ch.get("boost_n", 0)) if _num(ch.get("boost_n")) else 0
+		var up := int(ch.get("uploaded", 0)) if _num(ch.get("uploaded")) else 0
+		ch["boost_n"] = clampi(maxi(n, up), 0, Data.VID_START_BOOST.size())
+	if typeof(d.get("counters")) != TYPE_DICTIONARY:
+		d["counters"] = {}
+	var c: Dictionary = d["counters"]
+	if not _num(c.get("run_earned")):
+		c["run_earned"] = Data.MID_TO
 
 
 static func _migrate_v33(d: Dictionary) -> void:
@@ -8317,6 +8364,8 @@ func _earn(v: float, to_cash := false) -> void:
 	cash = safe_money(cash + (_bank_in(v) if auto_deposit and not to_cash else v))
 	total_earned = safe_money(total_earned + v)
 	_day_add(v)
+	if v > 0.0:
+		counters["run_earned"] = safe_money(float(counters.get("run_earned", 0.0)) + v)   # the head start fades with it
 	if v > 0.0:
 		_advance(daily, "earn", v, "daily")
 		_advance(weekly, "earn", v, "weekly")
@@ -11194,6 +11243,9 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# v35 (1.8): the Bot Trader, not bought yet.
 		d["bot"] = bot_default()
 		v = 35
+	if v < 36:
+		_migrate_v36(d)
+		v = 36
 	d["version"] = v
 	return d
 
@@ -11597,6 +11649,8 @@ static func _version_floor(d: Dictionary) -> int:
 		best = maxi(best, 33)   # the channel's starter boost: v33 never runs twice (it moves live videos' ages)
 	if best >= 33 and d.has("sol_version"):
 		best = maxi(best, 34)
+	if best >= 35 and typeof(d.get("counters")) == TYPE_DICTIONARY and (d["counters"] as Dictionary).has("run_earned"):
+		best = maxi(best, 36)
 	return best
 
 
@@ -12594,6 +12648,7 @@ func reset_game(fresh_market := false) -> void:
 		# Tests and the robot: a brand new market, so seeds repeat exactly.
 		_reset_state()
 		counters["run_tracked"] = 1.0   # a new game: its run times are known from the start
+		counters["run_earned"] = 0.0   # 1.8.1: a new game gets the head start (an old save is past it: _migrate_v36)
 		_init_market()
 		recalc()
 		_record_history()
@@ -13203,6 +13258,7 @@ func do_rebirth() -> int:
 	counters["run_tracked"] = 1.0
 	counters["run_best_day"] = 0.0
 	counters["run_best_day_at"] = 0.0
+	counters["run_earned"] = 0.0   # 1.8.1: the head start comes back
 	cash = RebirthTree.start_cash(rb("start"))
 	counters["run_start_cash"] = cash   # RBP are paid only on what the new run adds to this
 	level = start_level()

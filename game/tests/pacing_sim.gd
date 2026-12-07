@@ -1203,6 +1203,8 @@ func _pc_buys() -> bool:
 	## downloads quick) once each costs under half the cash.
 	var any := false
 	if not g.pc_owned():
+		if g.biz.is_empty():
+			return false   # the Earn page offers the PC once a company is bought (earn_page)
 		if g.can_buy_pc() and g.pc_price() <= g.cash * 0.5 and g.buy_pc():
 			habit_log["pc"] += 1
 			any = true
@@ -1321,8 +1323,8 @@ func _vid_studio() -> void:
 			var v: Dictionary = g.videos[i]
 			if String(v["state"]) != "live":
 				continue
-			if g.promo_block_reason(int(v["id"]), 1) == "" and g.promo_price(1) <= g.cash * 0.1:
-				var pr: float = g.promo_price(1)
+			if g.promo_block_reason(int(v["id"]), 1) == "" and g.promo_price(1, int(v["id"])) <= g.cash * 0.1:
+				var pr: float = g.promo_price(1, int(v["id"]))
 				if g.promote(int(v["id"]), 1):
 					vid_log["promo"] += 1
 					vid_log["promo_spent"] += pr

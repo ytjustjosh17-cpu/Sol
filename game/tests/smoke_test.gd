@@ -18,6 +18,8 @@ static func _new_game(game, fresh := false) -> void:
 	## (1.7), so checks on shares, coins and mining test those, not the PC.
 	## The PC's own checks call game.reset_game() directly.
 	game.reset_game(fresh)
+	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
+	game.recalc()
 	game._pc_grant(["stocks", "wallet", "miner"])
 
 
@@ -46,6 +48,31 @@ func _run() -> void:
 	var game = root.get_node("Game")
 	game.tap_cap = false  # tests tap hundreds of times in one frame
 	_new_game(game)
+	# 1.8.1 the pace curve: a head start, a dip in the middle, then x1; never rising past EARLY_TO.
+	var pace: Array = []
+	var pace_ok := true
+	for e in [0.0, 1.0e4, 1.0e5, Data.EARLY_TO, 1.0e8, 1.0e10, Data.MID_TO, 1.0e15]:
+		game.counters["run_earned"] = e
+		pace.append(snappedf(game.early_mult(), 0.001))
+	for k in range(4, pace.size()):
+		pace_ok = pace_ok and float(pace[k]) >= float(pace[k - 1])
+	for k in range(1, 4):
+		pace_ok = pace_ok and float(pace[k]) < float(pace[k - 1])
+	_check(pace_ok and float(pace[0]) == 1.0 + Data.EARLY_X and absf(float(pace[3]) - (1.0 - Data.MID_DIP)) < 0.001 and float(pace[6]) == 1.0 and float(pace[7]) == 1.0, "pace curve: head start, a dip, then x1 %s" % str(pace))
+	game.cash = 1.0e6
+	game.open_business("shop", "Sam's Shop")
+	game.counters["run_earned"] = 0.0
+	game.recalc()
+	var inc_hs: float = game.income_per_hour
+	var tap_hs: float = game.tap_value()
+	game.counters["run_earned"] = Data.MID_TO
+	game.recalc()
+	_check(game.income_per_hour <= 0.0 or absf(inc_hs - game.income_per_hour * (1.0 + Data.EARLY_X)) < 0.01 * inc_hs, "pace curve: the head start is in the income shown (%s against %s)" % [game.money_short(inc_hs), game.money_short(game.income_per_hour)])
+	_check(tap_hs > game.tap_value() * (1.0 + Data.EARLY_X) * 0.99, "pace curve: and in a tap (%s against %s)" % [game.money(tap_hs), game.money(game.tap_value())])
+	_new_game(game)
+	var v36 := {"version": 35, "counters": {"taps_x": 1.0}, "channel": {"uploaded": 7, "boost_n": 3}}
+	game._migrate(v36)
+	_check(float(v36["counters"]["run_earned"]) == Data.MID_TO and int(v36["channel"]["boost_n"]) == 7 and int(v36["version"]) == game.SAVE_VERSION, "v36: a run under way is past the head start; a channel with 7 uploads gets the boost from its 8th")
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	if not main.has_method("show_page"):
@@ -4620,6 +4647,7 @@ func _ch18_game(game) -> void:
 	game.restore_guard = false
 	game.sim_time = 1.8e9
 	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
 	game.cash = 1.0e9
 	game.open_business("shop", "Sam's Shop")
 	game.recalc()
@@ -4672,15 +4700,19 @@ func _channel18(game) -> void:
 		sb += float(v["subs"])
 	_check(vw >= 3000.0 and sb >= 60.0, "ch: six sensible uploads reach %s views and %d subscribers within a day of play (at least 3,000 and 60)" % [game.group(int(vw)), int(sb)])
 	_check(absf(float(game.channel["subs"]) - sb) < 1.0 and float(game.channel["subs"]) < Data.VID_PAY_SUBS_MIN, "ch: those subscribers are the channel's, still short of pay (%d of %s)" % [int(game.channel["subs"]), game.group(int(Data.VID_PAY_SUBS_MIN))])
-	# ---- the starter boost: x3, x2, x1.5, then none; once per save ----
+	# ---- the starter boost (1.8.1): the first 20 uploads of a run, on base views only ----
 	var boosts: Array = []
+	var bok := true
 	for i in 6:
-		boosts.append(float(game.video_by_id(int(game.videos[i]["id"]))["sb"]))
-	_check(boosts == [3.0, 2.0, 1.5, 1.0, 1.0, 1.0] and int(game.channel["boost_n"]) == 3 and game.starter_boost() == 1.0, "ch: the first three uploads get the starter boost %s, then none" % str(boosts))
+		var bx := float(game.video_by_id(int(game.videos[i]["id"]))["sb"])
+		boosts.append(snappedf(bx, 0.01))
+		bok = bok and bx > 1.0 and bx <= float(Data.VID_START_BOOST[i]) + 1e-9 and (i == 0 or bx < float(boosts[i - 1]) + 1e-9)
+	_check(bok and Data.VID_START_BOOST.size() == 20 and int(game.channel["boost_n"]) == 6 and game.starter_boost() == float(Data.VID_START_BOOST[6]), "ch: the first uploads get the starter boost %s, fading over 20" % str(boosts))
+	_check(Data.VID_START_BOOST.max() == float(Data.VID_START_BOOST[0]) and float(Data.VID_START_BOOST[-1]) > 1.0, "ch: the boost's first entry is its largest")
 	# ---- titles and thumbnails: no slot is always best; preview = upload ----
 	_ch18_game(game)
 	game.channel["subs"] = 5000.0
-	game.channel["boost_n"] = 3
+	game.channel["boost_n"] = Data.VID_START_BOOST.size()
 	var best_t := [0, 0, 0]
 	var best_h := [0, 0, 0]
 	var best_f := 0.0
@@ -4723,7 +4755,7 @@ func _channel18(game) -> void:
 	_check(absf(float(pv["pot"]) / float(pv["vx"]) - float(pre["views"])) < 0.01 and absf(float(pv["vc"]) - float(pre["viral"])) < 1e-9, "ch: the upload gets the views and viral chance the preview showed")
 	# ---- viral chance: fair numbers, a hard cap, the parts add up ----
 	_ch18_game(game)
-	game.channel["boost_n"] = 3
+	game.channel["boost_n"] = Data.VID_START_BOOST.size()
 	game.channel["subs"] = 200000.0   # no small-channel lift
 	game.record_video("vlogs", 3, 40)   # vlogs suit Short: Long is the wrong length
 	var cid: int = int(game.recordings[-1]["id"])
@@ -4779,11 +4811,13 @@ func _channel18(game) -> void:
 	# ---- promotions ----
 	_ch18_game(game)
 	game.channel["subs"] = 5000.0
-	game.channel["boost_n"] = 3
+	game.channel["boost_n"] = Data.VID_START_BOOST.size()
 	var prid: int = _ch18_video(game, "tech", 3, 80)
 	_check(game.promo_block_reason(prid, 1) == "" and game.promo_block_reason(9999, 1) != "", "ch: a live video can be promoted")
 	var pp: Dictionary = game.promo_preview(prid, 1)
-	_check(absf(float(pp["price"]) - maxf(Data.VID_PROMO_MIN * float(Data.VID_PROMO[1]["h"]) / float(Data.VID_PROMO[0]["h"]), float(Data.VID_PROMO[1]["h"]) * game.reward_income())) < 0.01 and float(pp["lo"]) < float(pp["views"]) and float(pp["views"]) < float(pp["hi"]), "ch: a Medium promotion costs %s for %s to %s extra views" % [game.money_short(float(pp["price"])), game.group(int(pp["lo"])), game.group(int(pp["hi"]))])
+	var pfl := Data.VID_PROMO_MIN * float(Data.VID_PROMO[1]["h"]) / float(Data.VID_PROMO[0]["h"])
+	var pexp := clampf(float(pp["views"]) * float(game.video_by_id(prid)["rpm"]) / 1000.0, pfl, maxf(pfl, float(Data.VID_PROMO[1]["h"]) * game.reward_income()))
+	_check(absf(float(pp["price"]) - pexp) < 0.01 and float(pp["lo"]) < float(pp["views"]) and float(pp["views"]) < float(pp["hi"]), "ch: a Medium promotion costs %s for %s to %s extra views" % [game.money_short(float(pp["price"])), game.group(int(pp["lo"])), game.group(int(pp["hi"]))])
 	var pcode: String = game.backup_code()
 	var c0: float = game.cash
 	var sh0: float = game.video_share()
@@ -4830,6 +4864,12 @@ func _channel18(game) -> void:
 	var fl: Array = Data.VID_PROMO.map(func(x): return Data.VID_PROMO_MIN * float(x["h"]) / float(Data.VID_PROMO[0]["h"]))
 	_check(float(fl[0]) < float(fl[1]) and float(fl[1]) < float(fl[2]) and game.promo_price(0) < game.promo_price(1) and game.promo_price(1) < game.promo_price(2),
 		"ch: Small < Medium < Big, the floor too (%s, %s, %s)" % [game.money_short(float(fl[0])), game.money_short(float(fl[1])), game.money_short(float(fl[2]))])
+	# 1.8.1 (owner): a small channel pays the floor, never hours of a big income.
+	var sm_subs: float = game.channel["subs"]
+	game.channel["subs"] = 300.0
+	_check(game.promo_price(2, prid) == Data.VID_PROMO_MIN * float(Data.VID_PROMO[2]["h"]) / float(Data.VID_PROMO[0]["h"]) and game.promo_price(2) >= game.promo_price(2, prid),
+		"ch: a 300-subscriber channel's Big promotion costs the floor, %s (from hours of income it would be %s)" % [game.money_short(game.promo_price(2, prid)), game.money_short(game.promo_price(2))])
+	game.channel["subs"] = sm_subs
 	# The daily cap, on paid days.
 	game.channel["pr_pday"] = game._paid_day()
 	game.channel["pr_n"] = Data.VID_PROMO_DAY
@@ -4903,7 +4943,7 @@ func _channel18(game) -> void:
 	# ---- brand deals ----
 	_ch18_game(game)
 	game.channel["subs"] = 5000.0
-	game.channel["boost_n"] = 3
+	game.channel["boost_n"] = Data.VID_START_BOOST.size()
 	game._new_sponsor()
 	var sp: Dictionary = game.sponsors()[0]
 	sp["len"] = 3
@@ -4959,10 +4999,19 @@ func _channel18(game) -> void:
 	for k in ["pr_v", "pr_f", "pr_t0", "pv", "sb", "vc", "t_up"]:
 		keys_ok = keys_ok and absf(float(after_v[k]) - float(bv[k])) <= absf(float(bv[k])) * 1e-5 + 1e-6
 	_check(keys_ok and (game.channel["days"] as Array).size() == (before["days"] as Array).size() and String(game.sponsors()[-1]["state"]) == "deal", "ch: save and load keep the promotion, editor, streak, boost, days and deals")
+	# A big channel barely feels the boost, so a rebirth can't farm it.
+	var bk_subs: float = game.channel["subs"]
+	var bk_n: int = game.channel["boost_n"]
+	game.channel["subs"] = 1.0e6
+	game.channel["boost_n"] = 0
+	var big_id: int = _ch18_video(game, "tech", 2, 80)
+	_check(not game.video_by_id(big_id).is_empty() and float(game.video_by_id(big_id)["sb"]) < 1.05, "ch: a million-subscriber channel's boost is next to none")
+	game.channel["subs"] = bk_subs
+	game.channel["boost_n"] = bk_n
 	game.cash = 1.0e13
 	game.recalc()
 	game.do_rebirth()
-	_check(game.editor_tier() == -1 and game.sponsors().is_empty() and not game._promo_on(game.video_by_id(sid)) and int(game.channel["boost_n"]) == int(before["boost_n"]), "ch: a rebirth lets the editor go, ends promotions and deals, and never gives the starter boost again")
+	_check(game.editor_tier() == -1 and game.sponsors().is_empty() and not game._promo_on(game.video_by_id(sid)) and int(game.channel["boost_n"]) == 0 and int(game.channel["st_n"]) == 0 and float(game.counters.get("run_earned", -1.0)) == 0.0 and game.early_mult() == 1.0 + Data.EARLY_X, "ch: a rebirth lets the editor go, ends promotions and deals, and starts the starter boost, the streak and the head start again")
 	# A v32 save: 3+ uploads get no starter boost; fewer only the rest; offers carried over.
 	var o32 := {"version": 32, "channel": {"uploaded": 4, "t": 10.0, "sponsors": [{"id": 3, "topic": "cars", "from": "A bike shop", "pay": 900.0, "ends": 999.0, "accepted": true}]}, "videos": []}
 	game._migrate(o32)
@@ -4973,8 +5022,8 @@ func _channel18(game) -> void:
 	_check(absf(game.view_share(float(o32c["videos"][0]["age"])) - old_share) < 1e-6, "ch: a video live at the update keeps the share of its views it had (%.1f%%), so it still reaches its total" % (old_share * 100.0))
 	var o32b := {"version": 32, "channel": {"uploaded": 1}, "videos": [{"state": "uploading"}]}
 	game._migrate(o32b)
-	_check(int(o32["version"]) == game.SAVE_VERSION and int(oc["boost_n"]) == 3 and int(o32b["channel"]["boost_n"]) == 2 and String(oc["sponsors"][0]["state"]) == "deal" and int(oc["sponsors"][0]["len"]) == 1,
-		"ch: a v32 save with 4 uploads gets no starter boost, one with 1 (and 1 going up) the last; its accepted offer is a deal")
+	_check(int(o32["version"]) == game.SAVE_VERSION and int(oc["boost_n"]) == 4 and int(o32b["channel"]["boost_n"]) == 2 and String(oc["sponsors"][0]["state"]) == "deal" and int(oc["sponsors"][0]["len"]) == 1,
+		"ch: a v32 save with 4 uploads gets the boost from its 5th, one with 1 (and 1 going up) from its 3rd; its accepted offer is a deal")
 	# An upload started before 1.8 with a sponsor: its money waits in Mail.
 	_ch18_game(game)
 	game.record_video("cars", 1, 80)
@@ -4999,6 +5048,7 @@ func _videos17(game) -> void:
 	game.restore_guard = false
 	game.sim_time = 1.8e9
 	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
 	game.cash = 1.0e9
 	game.open_business("shop", "Sam's Shop")
 	game.recalc()
@@ -5384,6 +5434,7 @@ func _pc17(game, main) -> void:
 	game.restore_guard = false
 	game.sim_time = 1.8e9
 	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
 	_check(not game.pc_owned() and game.pc_price() == maxf(Data.PC_MIN, Data.PC_PRICE_H * game.reward_income()), "pc: a new game has no PC; it costs %s" % game.money_short(game.pc_price()))
 	_check(Data.OS_NAME == "Helios OS" and Data.TUBE_NAME == "VidTube" and Data.pc_app("tube")["name"] == Data.TUBE_NAME, "pc: the system and video site names live in Data")
 	# Gating: no PC, no shares or coins, with the reason the page shows.
@@ -5640,6 +5691,7 @@ func _pc_old_saves(game) -> void:
 	game.restore_guard = false
 	game.sim_time = 1.8e9
 	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
 	var d: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
 	d["version"] = 27
 	d.erase("pc")
@@ -5723,6 +5775,7 @@ func _map18(game) -> void:
 	game.restore_guard = false
 	game.sim_time = 1.8e9
 	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
 	var m0: Dictionary = game.map
 	_check(m0.keys().size() == 3 and int(m0["seed"]) >= 1 and String(m0["mode"]) == "" and int(m0["town"]) == 0, "map: a new game has a seed, no choice yet and the first made-up town %s" % str(m0))
 	# One pin per company, in the same order, through the tree's unlocks.

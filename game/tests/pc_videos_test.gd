@@ -929,7 +929,7 @@ func _double_taps() -> void:
 			if su.promo_b == null:
 				break
 			var s0: float = float(g.counters.get("promo_spent", 0.0))
-			var price: float = g.promo_price(su.pr_size)
+			var price: float = g.promo_price(su.pr_size, su.pr_vid)
 			real = await _double_tap(su.promo_b, gap)
 			ok = absf(float(g.counters.get("promo_spent", 0.0)) - s0 - price) < 0.01 and g.videos.filter(func(v): return g._promo_on(v)).size() == 1
 			await _close(su)

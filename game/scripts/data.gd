@@ -302,7 +302,7 @@ const TUBE_NAME := "VidTube"
 # The PC itself: hours of base income (reward_income), never under min. After
 # a rebirth it costs PC_REBIRTH_PRICE (the plan: Shares and Crypto back in minutes).
 const PC_PRICE_H := 0.5
-const PC_MIN := 5000.0
+const PC_MIN := 500.0   # 1.8.1: videos from the start (was 5000)
 const PC_REBIRTH_PRICE := 2000.0
 # Apps, in the order the App Installer lists them. price_h: hours of base
 # income (0 with min_price 0 = free). step > 1: listed, "Coming soon" until
@@ -313,9 +313,9 @@ const PC_APPS := [
 	{"id": "miner", "name": "Crypto Miner", "blurb": "Mine coins with your parts", "icon": "cpu", "price_h": 2.0, "min_price": 40000.0, "size_mb": 6.0, "builtin": false, "step": 1, "needs": "wallet"},
 	{"id": "speed", "name": "Speed Test", "blurb": "Test and upgrade your internet", "icon": "gauge", "price_h": 0.25, "min_price": 2000.0, "size_mb": 1.0, "builtin": false, "step": 1, "needs": ""},
 	{"id": "notes", "name": "Notepad", "blurb": "Your notes on goals and tips", "icon": "note", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": ""},
-	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price_h": 1.0, "min_price": 20000.0, "size_mb": 8.0, "builtin": false, "step": 2, "needs": ""},
-	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 1.5, "min_price": 30000.0, "size_mb": 12.0, "builtin": false, "step": 2, "needs": "camera"},
-	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 1.5, "min_price": 30000.0, "size_mb": 5.0, "builtin": false, "step": 2, "needs": "editor"},
+	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price_h": 1.0, "min_price": 500.0, "size_mb": 1.0, "builtin": false, "step": 2, "needs": ""},
+	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 1.5, "min_price": 750.0, "size_mb": 1.5, "builtin": false, "step": 2, "needs": "camera"},
+	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 1.5, "min_price": 750.0, "size_mb": 0.8, "builtin": false, "step": 2, "needs": "editor"},
 	{"id": "studio", "name": TUBE_NAME + " Studio", "blurb": "Your channel's home: charts, promote, team", "icon": "chart-bar", "price_h": 0.5, "min_price": 10000.0, "size_mb": 3.0, "builtin": false, "step": 2, "needs": "tube"},
 	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price_h": 0.0, "min_price": 0.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": "tube"},
 	{"id": "watch", "name": "Market Watch", "blurb": "Live prices and alerts", "icon": "eye", "price_h": 2.0, "min_price": 50000.0, "size_mb": 3.0, "builtin": false, "step": 3, "needs": ""},
@@ -551,9 +551,12 @@ const VID_VIRAL_STREAK := 3          # upload days in a row for the full streak 
 const VID_VIRAL_SMALL := [10000.0, 100000.0]   # under the first: the full small-channel lift; under the second, half
 # The length each topic suits best (1 Short, 2 Normal, 3 Long).
 const VID_TOPIC_LEN := {"crypto": 2, "business": 3, "gaming": 3, "cooking": 2, "cars": 3, "tech": 3, "vlogs": 1, "pranks": 1}
-# Starter boost: the first uploads of a save get views, likes and new
-# subscribers times these (pay stays as it was). Once per save.
-const VID_START_BOOST := [3.0, 2.0, 1.5]
+# Starter boost (1.8.1, owner: "the first 20 videos need a boost"): the first
+# uploads of a run lift the video's base views (VID_BASE_VIEWS, the part that
+# doesn't come from subscribers) by these, so likes and new subscribers rise
+# with them (pay stays as it was). A big channel barely notices it, so a
+# rebirth (which gives it again) can't farm it. Entry 0 is the largest.
+const VID_START_BOOST := [5.0, 4.6, 4.3, 4.0, 3.7, 3.4, 3.2, 3.0, 2.8, 2.6, 2.45, 2.3, 2.15, 2.0, 1.9, 1.8, 1.7, 1.6, 1.55, 1.5]
 # Promote (Studio): in-game cash only. Price h hours of reward income (at
 # least VID_PROMO_MIN x h / the Small's h, so a bigger one always costs more).
 # Extra views: views x what the video reaches on its own (its base views
@@ -572,7 +575,12 @@ const VID_PROMO := [
 	{"name": "Medium", "h": 1.5, "views": 1.0},
 	{"name": "Big", "h": 4.0, "views": 2.2},
 ]
-const VID_PROMO_MIN := 5000.0
+const VID_PROMO_MIN := 500.0   # 1.8.1: was 5000
+# 1.8.1 (owner: "£200M to promote a 300-subscriber channel is useless"): a
+# promotion costs what its extra views are worth at the video's own pay per
+# 1,000 views (its rpm), never more than h hours of income and never under
+# the floor. Before pay starts that is the floor. Ad pay is still the price x
+# luck, so on average it comes back, as before.
 const VID_PROMO_S := 86400.0
 const VID_PROMO_DAY := 3
 const VID_PROMO_LUCK := [0.3, 2.1]
@@ -701,6 +709,17 @@ const SYNERGIES := [
 ]
 # One dial for all company income, set so 1.1's new bonuses keep the same pace.
 const INCOME_SCALE := 1.8  # 1.4: owner targets £10B in 10-12 days for a normal player (1.35 gave 14 to 15; history 0.8, 0.85, 1.05, 1.35)
+# Head start (1.8.1, owner: "easy at first, then harder", drawn as a quick
+# rise, a flat middle, then a steady climb): company income and taps are
+# x(1 + EARLY_X) at the start of a run, falling (by the log of what this run
+# has earned) to x(1 - MID_DIP) at EARLY_TO, then back to x1 at MID_TO.
+# Per run: a rebirth starts it again. It never rises once a run is past
+# EARLY_TO, and what a run earned only goes up, so it can't be held.
+const EARLY_X := 1.0
+const EARLY_FROM := 1000.0
+const EARLY_TO := 3.0e6
+const MID_DIP := 0.15
+const MID_TO := 1.0e11
 const ACH_BONUS := 0.002      # each achievement adds 0.2% to all income (cap lands near the last ones)
 const ACH_BONUS_CAP := 0.15   # but never more than +15% in total
 # ---- head office (1.1): one-off upgrades that change the rules -----------
@@ -1188,7 +1207,8 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Filter the pins: All, Owned, Buyable and Locked.",
 	"No GPS: you choose your area yourself. Sol keeps it on this device only, never in backups.",
 	"VidTube Studio: your channel's home, with a 30-day chart, goals, promotions and an editor to hire.",
-	"New videos show views within a minute, and your first three uploads get a new channel boost.",
+	"A head start on every run, and videos from day 1: a PC from £500.",
+	"New videos show views within a minute, and your first 20 uploads get a new channel boost.",
 	"Each upload shows its viral chance and what raises it. The best title and thumbnail change from video to video.",
 	"Brand deals in Mail: accept, upload the video they ask for, then claim your pay. Delete old emails.",
 	"Personalise on the PC: wallpapers and a taskbar colour. Move the desktop icons where you like.",   # 1.8 joins (helper D)

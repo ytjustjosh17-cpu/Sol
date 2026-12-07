@@ -510,7 +510,7 @@ func _promote() -> void:
 	if why != "":
 		AppWindow.no(promo_b, why)
 		return
-	var price := Game.promo_price(pr_size)
+	var price := Game.promo_price(pr_size, pr_vid)
 	if Game.cash < price:
 		AppWindow.no(promo_b, "Need %s more" % Game.money_short(price - Game.cash))
 		return

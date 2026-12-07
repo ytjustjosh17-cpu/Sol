@@ -399,6 +399,31 @@ Every bot and strategy (24 in all, Research 0 and 3) is within 0.25 points or a 
 Over 60 days (seed 1) it does: once nothing is left to buy (after day 25) it buys the Starter and deposits five times; the bot holds £387T at the end, £9.9T up, no net fired. 90% is unchanged (21.3).
 
 
+## 1.8.1: the pace curve, videos from day 1, promotions (robot before and after)
+
+Owner: "earn a bit more early, then stable out: easy at first, harder later" (drawn as a quick rise, a flat middle, then a steady climb).
+
+- **Pace curve** (`Game.early_mult`, `Data.EARLY_X`, `MID_DIP`): company income and taps are x2 at the start of a run, falling by the log of what the run has earned (`counters.run_earned`, only goes up) to x0.85 at £3M earned (about day 2 to 3), then back to x1 at £100B earned (about day 13). It is in `biz_income`, so every number shown is the number paid. A rebirth sets `run_earned` to 0. Saves from before (v36 migrate) are past it for their current run. A head start alone (x2 to x1 at £3M, no dip) put 90% at 20.8 / 20.5 / 19.5: too easy, so the dip pays it back.
+- **Videos from day 1:** PC from £500 (`PC_MIN`, was £5K), Camera, Video Editor and VidTube from £500, £750, £750 (were £20K, £30K, £30K; the hours of income stay) at 1, 1.5 and 0.8 MB. The PC card still shows once a company is bought, so the robot now buys the PC only then (it used to buy it before its first company, which the real game never offers).
+- **Starter boost:** the first 20 uploads of a run (x5 fading to x1.5, `VID_START_BOOST`), on the base views only (not the subscribers' share), so a big channel gets next to none and a rebirth, which gives it again, can't farm it.
+- **Promotions:** price = extra views x the video's own rpm / 1,000, between the floor (£500 / £1,500 / £4,000) and the old h hours of income. Ad pay is still price x luck, so on average it comes back, as before: no new money, only a smaller price on small channels.
+
+Robot, seeds 1 / 2 / 3 (before, then after):
+
+| | Before | After |
+|---|---|---|
+| Net worth, day 1 | £35K / £36.4K / £33.7K | £62.1K / £58.8K / £59.8K |
+| Net worth, day 3 | £1.31M / £1.37M / £1.35M | £2.24M / £2.02M / £2.54M |
+| Net worth, day 6 | £46.9M (seed 1) | £50.5M / £46.4M / £56.3M |
+| 25% | 6.9 / 6.5 / 6.9 | 6.9 / 6.9 / 7.5 |
+| 50% | 10.9 / 10.5 / 11.8 | 11.8 / 12.3 / 11.9 |
+| £10B | 12.75 / 12.94 / 12.75 | 12.94 / 13.52 / 13.52 |
+| 90% | 21.3 / 20.9 / 20.3 | 20.8 / 21.5 / 21.5 |
+| Keen creator (`SIM_VIDEOS=1`, seed 1): £10B, 90% | 12.75, 19.8 | 13.34, 20.5 |
+| Greedy miner (seed 1): 90% | 21.5 | 22.3 (still after the normal robot) |
+
+50% on seed 2 is 0.3 days past its range: the flat middle is the owner's ask, and later is the safe side.
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.

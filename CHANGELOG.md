@@ -1,5 +1,14 @@
 # Changelog
 
+## Faster start, videos from day 1, fairer promotions
+
+- A head start on every run: companies and taps pay about twice as much at first. It fades as the run earns, the middle is a little slower, then the climb is steady (the owner's graph). A rebirth gives it again. Saves from before this update are past it for their current run.
+- Videos from day 1: the PC costs from £500 (was £5K) and Camera, Video Editor and VidTube from £500, £750 and £750 (were £20K, £30K and £30K). They download in a few minutes on Dial-up.
+- The new-channel boost now covers your first 20 uploads (x5 fading to x1.5), on a video's base views, so a big channel barely feels it. A channel from before gets the rest of it.
+- Promotions cost what their extra views are worth at that video's pay rate, never more than before. Before pay starts (1,000 subscribers) they cost the floor: £500, £1,500 or £4,000.
+- A rebirth now also starts the new-channel boost, the posting streak and the head start again. The rebirth sheet says so.
+- Pacing robot before and after: see docs/BALANCE.md.
+
 ## Sol 1.8
 
 Released as v1.8.0.
