@@ -502,6 +502,8 @@ func _on_report() -> void:
 	Kit.sheet("Report a problem", REPORT_ASK, [
 		{"text": "Copy report", "style": "primary", "call": func(): _copy_report(box.note())},
 		{"text": "Cancel", "style": "plain"}], true, box)
+	if Kit.desktop:
+		box.field.grab_focus.call_deferred()   # a computer: type straight away (a phone would pop its keyboard up)
 
 
 func _copy_report(note: String) -> void:

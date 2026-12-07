@@ -1261,12 +1261,16 @@ func _tick() -> void:
 
 func _tick_chips(shown: float, tired: bool) -> void:
 	## The chips on the art: "£246 a tap" (dim with a refilling bar while
-	## hands are tired), the combo once it pays more, golden sun buffs.
-	var pt := Game.money_short(shown) + " a tap"
+	## hands are tired, and the word "tired"), the combo once it pays more,
+	## golden sun buffs. The tap chip is what a tap pays right now, the
+	## combo's bonus included (the same product Game.tap pays).
+	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
+	var cm := Game.combo_mult(combo)
+	var pt := Game.money_short(shown * cm) + " a tap" + (" · tired" if tired else "")
 	if _per_tap.text != pt:
 		_per_tap.text = pt
-	# Tired taps: the chip dims and a thin bar fills as they come back (no
-	# words). It fills from the most tired point since tiring to fresh again.
+	# Tired taps: the chip dims, says so, and a thin bar fills as they come
+	# back. It fills from the most tired point since tiring to fresh again.
 	var ex := tap_excess() if tired else 0.0
 	if tired:
 		_tired_peak = maxf(maxf(_tired_peak, ex), TIRED_FLOOR)
@@ -1276,10 +1280,11 @@ func _tick_chips(shown: float, tired: bool) -> void:
 	_energy.visible = tired
 	if tired:
 		_energy_fill.size = Vector2(_energy.size.x * clampf(1.0 - ex / _tired_peak, 0.0, 1.0), 3)
-	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
-	var cm := Game.combo_mult(combo)
+	if not Kit.desktop and tired:
+		(_per_tap.get_parent() as Control).tooltip_text = "Tired: rest a bit and taps pay in full again"
 	var cp := _combo.get_parent() as Control
-	cp.visible = cm > 1.0
+	# A phone's big combo counter on the tower already says the multiplier; the small chip would sit under it.
+	cp.visible = cm > 1.0 and Kit.desktop
 	if cp.visible:
 		_combo.text = "Combo ×%.1f" % cm
 	_frenzy.get_parent().visible = Game.frenzy_active()

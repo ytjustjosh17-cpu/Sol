@@ -234,17 +234,18 @@ const COIN_SWING_X := 9.2     # typical 24 h move (root mean square) = volatilit
 # coin drifts down about half as fast (BALANCE.md, 1.8). Moods end at random
 # (`hours` on average, the same chance every minute, so how long one has run
 # says nothing), and the next is picked by `weight`.
+# 1.8 wording fix (play test): moods are a modest nudge, so the words promise little
 const MOODS := {
-	"calm": {"name": "Calm", "blurb": "Quiet market. Small moves.", "vol": 0.55, "lift": 0.0, "hours": 36.0, "weight": 0.4},
-	"bull": {"name": "Bull run", "blurb": "Coins climbing. It can end in a sharp drop.", "vol": 0.7, "lift": 0.15, "hours": 24.0, "weight": 0.3},
-	"crash": {"name": "Crash", "blurb": "Coins falling. It can end in a sharp bounce.", "vol": 0.85, "lift": -0.175, "hours": 12.0, "weight": 0.15},
-	"frenzy": {"name": "Frenzy", "blurb": "Wild swings both ways.", "vol": 1.2, "lift": 0.0, "hours": 8.0, "weight": 0.15},
+	"calm": {"name": "Calm", "blurb": "A little quieter than usual.", "vol": 0.55, "lift": 0.0, "hours": 36.0, "weight": 0.4},
+	"bull": {"name": "Bull run", "blurb": "Coins lean up for a while. It can end in a drop.", "vol": 0.7, "lift": 0.15, "hours": 24.0, "weight": 0.3},
+	"crash": {"name": "Crash", "blurb": "Coins lean down for a while. It can end in a bounce.", "vol": 0.85, "lift": -0.175, "hours": 12.0, "weight": 0.15},
+	"frenzy": {"name": "Frenzy", "blurb": "A little livelier than usual, both ways.", "vol": 1.2, "lift": 0.0, "hours": 8.0, "weight": 0.15},
 }
 const MOOD_ORDER := ["calm", "bull", "crash", "frenzy"]
 const MOOD_TREND := 0.0    # 1.7 step 3: no hidden trends (they made a 10% move likely to go on: a free trade); the moods are the booms and busts now, in the open
 const MOOD_NOISE := 1.0   # each coin's minute-to-minute moves this much bigger, so its day's move (COIN_SWING_X) stays as it was
-const MOOD_NEWS := {"calm": "Crypto calms down", "bull": "Bull run: coins start to climb", "crash": "Crash: coins start to fall", "frenzy": "Frenzy: wild swings in crypto"}
-const MOOD_END := {"bull": "The bull run is over and coins drop", "crash": "The crash is over and coins bounce"}
+const MOOD_NEWS := {"calm": "Crypto calms down", "bull": "Bull run: coins lean up", "crash": "Crash: coins lean down", "frenzy": "Frenzy: livelier swings in crypto"}
+const MOOD_END := {"bull": "The bull run is over and coins ease back", "crash": "The crash is over and coins recover a little"}
 # Bitcoin leads (same minute, never later: a lag would be a free trade): a
 # coin's random move is this much Bitcoin's and the rest its own, with its
 # size unchanged. Meme coins follow it least and jump on their own.

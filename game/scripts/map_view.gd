@@ -66,6 +66,7 @@ var credit_text := "":
 			_credit_box.visible = v != ""
 
 var area: Object = null          # MapArea (helper B) or the stub below: tris, roads, home
+var star := ""                   # a fresh game's first company: its pin is drawn bright so it is easy to find
 var pins: Array = []             # Game.map_pins() shape: {id, kind, name, state, cost, units, stage, per_h}
 var pos := {}                    # id -> Vector2 in cell space (0..1)
 var home := Vector2(0.5, 0.5)
@@ -75,7 +76,7 @@ var selected := ""
 
 var _canvas: Node2D
 var _over: Control
-var _btns: VBoxContainer
+var _btns: BoxContainer
 var _credit_box: HBoxContainer
 var _credit: Label
 var _meshes := {}                # kind -> ArrayMesh
@@ -100,7 +101,8 @@ func _init(on_desk := false) -> void:
 	_over = Layer.new(self)
 	add_child(_over)
 	# + and - and Re-centre, 48 each, stacked at the foot of the right edge.
-	_btns = VBoxContainer.new()
+	_btns = BoxContainer.new()
+	_btns.vertical = true
 	_btns.add_theme_constant_override("separation", 6)
 	_btns.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for spec in [["zoom_in", "Zoom in", 1.25], ["zoom_out", "Zoom out", 0.8], ["recentre", "Back to home", 0.0]]:
@@ -215,7 +217,13 @@ func show_controls(on: bool) -> void:
 func _place_controls() -> void:
 	if _btns == null:
 		return
+	# A column down the right side; where a card leaves no room above it
+	# (a small phone), a row along the top, still clear of the card.
+	_btns.vertical = true
 	_btns.size = _btns.get_combined_minimum_size()
+	if size.y - inset_bottom - _btns.size.y - 8.0 < 8.0:
+		_btns.vertical = false
+		_btns.size = _btns.get_combined_minimum_size()
 	_btns.position = Vector2(size.x - inset_right - _btns.size.x - 8.0, maxf(8.0, size.y - inset_bottom - _btns.size.y - 8.0))
 	_credit_box.size = _credit_box.get_combined_minimum_size()
 	_credit_box.position = Vector2(10.0, maxf(0.0, size.y - inset_bottom - _credit_box.size.y))
@@ -639,15 +647,20 @@ func _paint_over(c: Control) -> void:
 		_paint_hover(c, _hover)
 
 
+static func id_of(pin: Dictionary) -> String:
+	return String(pin["id"])
+
+
 func _paint_pin(c: Control, pin: Dictionary, spot: Vector2, on: bool, sel: bool) -> void:
 	var st := String(pin["state"])
 	var fade := Color.WHITE if on else UI.MAP_FADE
 	var r := PIN_R * (1.18 if sel else 1.0)
 	var at := spot - Vector2(0, LIFT)
-	var ring := UI.TEXT if st != "locked" else UI.DIM
+	var starred := id_of(pin) == star and st != "owned"
+	var ring := UI.TEXT if (st != "locked" or starred) else UI.DIM
 	var fill := UI.TEXT if st == "owned" else UI.PANEL
 	var glyph := UI.INK if st == "owned" else (UI.TEXT if st == "buyable" else UI.SUB)
-	if st == "buyable" and on:
+	if (st == "buyable" or starred) and on:
 		c.draw_circle(at, r + 6.0, Color(UI.TEXT, 0.13), true, -1.0, true)   # the soft glow
 	# The stem down to the spot, and the spot itself.
 	c.draw_line(at + Vector2(0, r - 1.0), spot, ring * fade, 2.0, true)
@@ -662,10 +675,10 @@ func _paint_pin(c: Control, pin: Dictionary, spot: Vector2, on: bool, sel: bool)
 		var g := r * 1.15
 		c.draw_texture_rect(tex, Rect2(at - Vector2(g, g) * 0.5, Vector2(g, g)), false, glyph * fade)
 	if st == "locked":
-		# The padlock, on a small dark disc at the lower right.
+		# Coins on a small dark disc at the lower right: "save up", not shut.
 		var lp := at + Vector2(r * 0.72, r * 0.72)
 		c.draw_circle(lp, 7.0, UI.INK * fade, true, -1.0, true)
-		var lt := Icon.texture("lock-simple")
+		var lt := Icon.texture("coins")
 		if lt != null:
 			c.draw_texture_rect(lt, Rect2(lp - Vector2(5, 5), Vector2(10, 10)), false, UI.SUB * fade)
 	elif st == "owned":

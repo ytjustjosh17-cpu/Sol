@@ -4555,6 +4555,9 @@ func _price_chips(game, main) -> void:
 	_check(sb.bg_color == UI.TEXT and b.get_theme_color("font_color") == UI.INK and not bool(b.get_meta("blocked", true)), "PriceChip: the pick is the TEXT fill")
 	b.queue_free()
 	_check(ClaimList.claim_pill_box().bg_color.a == 0.0 and ClaimList.claim_pill_box().border_color == UI.DIM, "Claim pills use the PriceChip ready look")
+	var wc: float = game.cash + maxf(1.0, game.income_per_hour) * 5.0
+	var we: String = PriceChip.short_eta(wc)
+	_check(we == "" or PriceChip.wait_text("£5", wc) == "£5 · in " + we, "PriceChip: a wait to afford reads \"in 6 d\", never like a download time (%s)" % PriceChip.wait_text("£5", wc))
 	_check(PriceChip.short_eta(1e30) == "" and PriceChip.wait_text("£5", 1e30) == "£5", "PriceChip: a wait months away shows just the price")
 	# Head office: with cash for several upgrades, exactly one fill, on the cheapest.
 	game.cash = 2.5e6

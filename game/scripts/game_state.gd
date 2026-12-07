@@ -9817,7 +9817,7 @@ func bot_status() -> String:
 	if bot_value() < 0.01:
 		return "Deposit cash and it starts trading"
 	if bot_value() > bot_cap() * 1.001:
-		return "Over its size limit: %s waits as cash" % money_short(bot_value() - bot_cap())
+		return "At its size limit: the extra %s stays safe as cash" % money_short(bot_value() - bot_cap())
 	return "Next trade in %s of play or paid time away" % _hours_text(bot_next_trade_s() / 3600.0)
 
 

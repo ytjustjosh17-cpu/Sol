@@ -326,7 +326,7 @@ func open_window(a: AppWindow) -> PcWindow:
 	w.max_toggled.connect(func(): PcStyle.set_win_max(w.app.app_id, w.maximised))
 	a.push_page.connect(_on_app_push)
 	layer.add_child(w)
-	w.size = _window_size(a)
+	w.size = _narrowed(a, _window_size(a))
 	w.position = _place_new(w.size)
 	_wins.append(w)
 	if PcStyle.win_max(a.app_id):
@@ -376,23 +376,13 @@ func icons_right() -> float:
 const CASCADE := Vector2(28, 28)   # a new window that finds no free spot steps this far from the last
 
 
-func _place_new(sz: Vector2) -> Vector2:
-	## Side by side: the first free spot (right of the icons, or right of or
-	## under an open window) that overlaps nothing; else a cascade from the
-	## start, each step CASCADE on, never within a step of another window's
-	## corner (a full desktop once stacked them 8 px apart).
+func _side_spot(sz: Vector2) -> Variant:
+	## The first free spot for a window of this size (right of the icons, or
+	## right of or under an open window) that overlaps nothing; null when
+	## there is none.
 	var room := Rect2(Vector2.ZERO, layer.size)
-	var fit_x := maxf(0.0, room.size.x - sz.x - 8.0)
-	var ir := icons_right() + 12.0
-	# Right of the icons when the window fits there, else as far right as it can go.
-	var start := Vector2(minf(maxf(ir, 8.0), fit_x), 16.0)
-	var open: Array = []
-	for w in _wins:
-		if (w as PcWindow).visible:
-			open.append(Rect2((w as PcWindow).position, (w as PcWindow).size))
-	if open.is_empty():
-		return start.round()
-	var spots: Array = [start]
+	var open := _open_rects()
+	var spots: Array = [_start_spot(sz)]
 	for r in open:
 		spots.append(Vector2((r as Rect2).end.x + 16.0, (r as Rect2).position.y))
 		spots.append(Vector2((r as Rect2).position.x, (r as Rect2).end.y + 16.0))
@@ -407,6 +397,51 @@ func _place_new(sz: Vector2) -> Vector2:
 				break
 		if free:
 			return (p as Vector2).round()
+	return null
+
+
+func _open_rects() -> Array:
+	var open: Array = []
+	for w in _wins:
+		if (w as PcWindow).visible:
+			open.append(Rect2((w as PcWindow).position, (w as PcWindow).size))
+	return open
+
+
+func _start_spot(sz: Vector2) -> Vector2:
+	## Right of the icons when the window fits there, else as far right as it can go.
+	var fit_x := maxf(0.0, layer.size.x - sz.x - 8.0)
+	var ir := icons_right() + 12.0
+	return Vector2(minf(maxf(ir, 8.0), fit_x), 16.0)
+
+
+func _narrowed(a: AppWindow, sz: Vector2) -> Vector2:
+	## A small desktop (1366 x 768): when a window of its usual size would not
+	## sit beside the open ones, it comes a little narrower (never under the
+	## app's least, or a width the player set) so two apps can still sit side by side.
+	if _open_rects().is_empty() or _side_spot(sz) != null or PcStyle.win_size(a.app_id) != Vector2.ZERO:
+		return sz
+	var least := maxf(a.min_size.x, 340.0)
+	var wd := sz.x - 20.0
+	while wd >= least:
+		if _side_spot(Vector2(wd, sz.y)) != null:
+			return Vector2(wd, sz.y)
+		wd -= 20.0
+	return sz
+
+
+func _place_new(sz: Vector2) -> Vector2:
+	## Side by side: the first free spot that overlaps nothing; else a
+	## cascade from the start, each step CASCADE on, never within a step of
+	## another window's corner (a full desktop once stacked them 8 px apart).
+	var room := Rect2(Vector2.ZERO, layer.size)
+	var start := _start_spot(sz)
+	var open := _open_rects()
+	if open.is_empty():
+		return start.round()
+	var spot = _side_spot(sz)
+	if spot != null:
+		return spot
 	var hi := Vector2(maxf(0.0, room.size.x - sz.x), maxf(0.0, room.size.y - sz.y))
 	var best := start.clamp(Vector2.ZERO, hi)
 	var best_d := -1.0

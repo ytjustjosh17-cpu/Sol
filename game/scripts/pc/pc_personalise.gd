@@ -91,6 +91,7 @@ func _card(id: String) -> Control:
 	box.add_child(nm)
 	var chip := PriceChip.make("")
 	chip.name = "Chip"
+	chip.clip_text = true   # a long price and wait never widens the column
 	chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chip.pressed.connect(func(): _tap(id, chip))
 	box.add_child(chip)
@@ -105,7 +106,7 @@ func _fit() -> void:
 	var w := content.size.x
 	if w < 10.0:
 		return
-	var least := 150.0 if Kit.desktop else 128.0
+	var least := 150.0 if Kit.desktop else 108.0   # a small phone still shows two wallpapers across
 	var sep := 10.0
 	var cols := clampi(int(floor((w + sep) / (least + sep))), 1, 4)
 	if grid.columns != cols:

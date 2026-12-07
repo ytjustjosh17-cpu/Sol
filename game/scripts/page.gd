@@ -267,6 +267,12 @@ func _apply_split() -> void:
 	_fit_column()
 
 
+func back_first() -> bool:
+	## Back (the phone's button or swipe) asks the page on top first: true when
+	## it closed something small (a card) and the page itself stays.
+	return false
+
+
 func refresh() -> void:
 	pass
 

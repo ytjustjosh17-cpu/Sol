@@ -96,7 +96,7 @@ func build() -> void:
 	_help.body.add_child(row)
 	_st_owned = DeskPanel.Stat.new("Owned")
 	_st_buy = DeskPanel.Stat.new("Buyable", "Not owned yet, and you can pay now")
-	_st_lock = DeskPanel.Stat.new("Locked", "Not owned yet, and not enough cash")
+	_st_lock = DeskPanel.Stat.new("Save up", "Not owned yet, and not enough cash")
 	for st in [_st_owned, _st_buy, _st_lock]:
 		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(st)

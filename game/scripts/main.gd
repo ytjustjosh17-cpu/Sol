@@ -210,6 +210,8 @@ func _ready() -> void:
 	back_btn.visible = false
 	back_btn.pressed.connect(func():
 		if not _stack.is_empty():
+			if _back_used_first():
+				return
 			_pop_from(_stack.back()))
 	Kit.press_fx(back_btn)
 	add_child(back_btn)
@@ -379,6 +381,12 @@ func _slide_into_pane(p: Control, prev: Control) -> void:
 	t.chain().tween_callback(func():
 		if prev != null and is_instance_valid(prev) and not _stack.is_empty() and _stack.back() == p:
 			prev.visible = false)
+
+
+func _back_used_first() -> bool:
+	## A page may use Back for something smaller first (the map closes an open pin card).
+	var top: Control = _stack.back()
+	return top is Page and (top as Page).back_first()
 
 
 func _pop_from(p: Control) -> void:
@@ -585,6 +593,8 @@ func _on_back() -> void:
 	if Kit.close_top():
 		return
 	if not _stack.is_empty():
+		if _back_used_first():
+			return
 		pop()
 		return
 	if Kit.desktop:

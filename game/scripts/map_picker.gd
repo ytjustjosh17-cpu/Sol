@@ -101,7 +101,7 @@ func _start_search(text: String) -> void:
 
 
 func _on_search_failed(why: String) -> void:
-	_note.text = {"busy": "Search is busy. Try again in a minute.", "bad": "Search didn't work. Try again later."}.get(why, "Search needs the internet. Try again later.")
+	_note.text = {"long": "That is a long name. Try the town or city on its own.", "busy": "Search is busy. Try again in a minute.", "bad": "Search didn't work. Try again later."}.get(why, "Search needs the internet. Try again later.")
 	_note.visible = true
 
 
@@ -180,7 +180,7 @@ func build() -> void:
 	var ov := VBoxContainer.new()
 	ov.add_theme_constant_override("separation", 8)
 	_offline.add_child(ov)
-	var ol := UI.label("Can't reach the map right now. You can play on a made-up town and choose your area later in Settings.", Kit.fs_secondary(), UI.TEXT)
+	var ol := UI.label("Can't reach the map right now. Play on a made-up town and choose your area later in Settings.", Kit.fs_secondary(), UI.TEXT)
 	ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ov.add_child(ol)
 	var mu := button("Use a made-up town", false, func():
@@ -248,6 +248,9 @@ func _arrange() -> void:
 		body.move_child(_use, -1)
 	if _title_label != null:
 		_title_label.add_theme_font_size_override("font_size", UI.FS_FIGURE if side else UI.FS_TITLE)
+	if not Kit.desktop:
+		# Upright, a little more room at the foot: the first-time guide's slim line sits above the tab bar and must not cover "Use this area".
+		_margin.add_theme_constant_override("margin_bottom", 24 if Kit.rail else 116)
 	_fit.call_deferred()
 
 
@@ -281,7 +284,8 @@ func refresh() -> void:
 		var w := minf(Kit.sheet_width(), vr.size.x - 16.0)
 		_offline.size = Vector2(w, 0)
 		_offline.size = Vector2(w, _offline.get_combined_minimum_size().y)
-		_offline.position = vr.position + Vector2((vr.size.x - w) * 0.5, maxf(8.0, (vr.size.y - _offline.size.y) * 0.5))
+		# At the map's foot, so the world above it stays in sight.
+		_offline.position = vr.position + Vector2((vr.size.x - w) * 0.5, maxf(8.0, vr.size.y - _offline.size.y - 8.0))
 	_paint_use()
 
 

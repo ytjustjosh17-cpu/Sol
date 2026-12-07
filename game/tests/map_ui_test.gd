@@ -397,6 +397,15 @@ func _gestures(pg, where: String) -> void:
 		_ok(pg._chips.get_combined_minimum_size().x <= cs.size.x + 0.5, "%s: the four chips fit in one row unscrolled (%d of %d)" % [where, int(pg._chips.get_combined_minimum_size().x), int(cs.size.x)])
 	else:
 		_ok(pg._chips is VBoxContainer and pg._chips.is_visible_in_tree(), "%s: the chips run down a column on the left" % where)
+	for f in pg._chip:
+		var ch = pg._chip[f]
+		_ok(ch.size.y >= 47.5 and ch.size.x >= ch.want_w() - 0.5, "%s: chip %s is 48 tall and wide enough for its words (%dx%d, wants %d)" % [where, f, int(ch.size.x), int(ch.size.y), int(ch.want_w())])
+	_ok(pg._chip["locked"].word == "Save up", "%s: the unaffordable filter says Save up, not Locked" % where)
+	# Back closes an open card first, then the page.
+	var bid: String = String(pg.map_pins()[0]["id"])
+	pg.open_card(bid)
+	await _settle(0.1)
+	_ok(pg.card_open() and pg.back_first() and not pg.card_open() and not pg.back_first(), "%s: Back closes the pin card first" % where)
 	await _audit(pg, where)
 	# A wobbly tap on a pin opens its card.
 	var id: String = _on_screen_pin(pg, "buyable")
@@ -702,6 +711,12 @@ func _picker(pg) -> void:
 	pk._search.text = "Port Ellis"
 	await _settle(0.05)
 	_ok(not pk._note.visible, "typing searches nothing")
+	pk._search.text = "x".repeat(81)
+	pk.search()
+	await _settle(0.1)
+	_ok(pk._note.visible and pk._note.text != "", "a search over 80 characters says so, not silence")
+	pk._search.text = "Port Ellis"
+	pk._note.visible = false
 	await _wobble_tap(pk._search_b.get_global_rect().get_center())
 	_ok(pk._note.visible, "Search, offline, says it needs the internet")
 	await _audit(pk, "picker 390x844")

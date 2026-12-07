@@ -1,7 +1,7 @@
 class_name MapPage
 extends Page
 ## Town map (1.8): your companies as pins on your own streets, or on a
-## made-up town. Chips filter the pins (All, Owned, Buyable, Locked); a pin
+## made-up town. Chips filter the pins (All, Owned, Buyable, Save up); a pin
 ## opens a card at the foot of the map with the company's numbers, Details
 ## and Buy. Buy calls the same Game functions as the Business tab and the
 ## Choose a company page, so the price shown is the price paid.
@@ -12,7 +12,7 @@ extends Page
 ## A computer: map_desk.gd lays it out (chips in the header, the card in the
 ## panel beside the map).
 
-const FILTERS := [["all", "All"], ["owned", "Owned"], ["buyable", "Buyable"], ["locked", "Locked"]]
+const FILTERS := [["all", "All"], ["owned", "Owned"], ["buyable", "Buyable"], ["locked", "Save up"]]
 const CHIP_FS := UI.FS_SECONDARY
 const CHIP_PAD := 10.0
 const CHIP_GAP := 4.0
@@ -41,6 +41,9 @@ var _c_details: Button
 var _c_buy: Button
 var _c_gap: Control
 var _c_margin: MarginContainer
+var _f_title: Label               # the first-time card's words (the phone's card tightens on a short map)
+var _f_text: Label
+var _f_tight := false
 var compact := false              # the small phone's card: one line of facts, tighter edges
 var _first: PanelContainer        # the first-time choice
 var _loading: Control
@@ -291,6 +294,20 @@ func _on_area_failed(_why: String) -> void:
 	_set_offline(true)
 
 
+func _first_star() -> String:
+	## A fresh game: the cheapest company is the one to find first.
+	var best := ""
+	var cost := INF
+	for b in Game.businesses():
+		var id := String(b["id"])
+		if Game.owns(id):
+			return ""
+		if float(b["cost"]) < cost:
+			cost = float(b["cost"])
+			best = id
+	return best
+
+
 func _place_pins() -> void:
 	## Pins are placed once per area and set of companies (the Casino and the
 	## Frontier add theirs when they open); names, states and prices never
@@ -298,6 +315,7 @@ func _place_pins() -> void:
 	var ids: Array = []
 	for b in Game.businesses():
 		ids.append(String(b["id"]))
+	view.star = _first_star()
 	var key := ",".join(ids)
 	if key != _ids_key and _area != null:
 		_ids_key = key
@@ -332,7 +350,7 @@ func retry() -> void:
 # ---- filters ----------------------------------------------------------------------
 
 class Chip extends Button:
-	## A filter chip: a 36 pill inside a 48 tap target. The chosen one is
+	## A filter chip: a 48 pill on a phone, a 36 pill inside a 48 tap target on a computer. The chosen one is
 	## filled RAISED; the rest are a 1 px DIM edge.
 	var on := false
 	var word := ""
@@ -351,7 +369,7 @@ class Chip extends Button:
 		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		set_meta("own_hover", true)
-		custom_minimum_size = Vector2(48, 48)
+		custom_minimum_size = Vector2(maxf(48.0, want_w()), 48)   # the word always fits (counts widen it later)
 		focus_entered.connect(queue_redraw)
 		focus_exited.connect(queue_redraw)
 		mouse_entered.connect(func(): _set_hot(true))   # a computer: the pointer lights a chip
@@ -373,7 +391,7 @@ class Chip extends Button:
 		queue_redraw()
 
 	func _draw() -> void:
-		var h := 36.0
+		var h := 36.0 if Kit.desktop else 48.0   # a phone's pill is the whole 48 tap target
 		var r := Rect2(0, (size.y - h) * 0.5, size.x, h)
 		var sb := UI.box(UI.RAISED if on else (UI.HOVER if hot else Color(0, 0, 0, 0)), 8 if Kit.desktop else 18)
 		if not on:
@@ -583,6 +601,13 @@ func close_card() -> void:
 	view._over.queue_redraw()
 
 
+func back_first() -> bool:
+	if picked == "":
+		return false
+	close_card()
+	return true
+
+
 func card_open() -> bool:
 	return picked != ""
 
@@ -601,7 +626,7 @@ func _card_texts() -> void:
 	if compact:
 		# The small phone: the kind and the first line of facts share the
 		# line under the name, so the card is two rows (words, buttons).
-		_c_kind.text = String(t["kind"]) + " · " + String(t["facts"]).get_slice("\n", 0)
+		_c_kind.text = (String(t["kind"]) + " · " + String(t["facts"]).get_slice("\n", 0)).replace(" /h", "\u00a0/\u2060h")   # "/h" never splits across lines
 		_c_kind.tooltip_text = _c_kind.text
 	_c_facts.visible = not compact
 	_c_buy.text = String(t["buy"])
@@ -710,9 +735,13 @@ func _fill_first(holder: Control) -> void:
 	var t := UI.label("See your companies on a map?", UI.FS_SHEET_TITLE if not Kit.desktop else Kit.fs_section() + 3, UI.TEXT, true)   # desktop-ok
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(t)
+	if holder == _first:
+		_f_title = t
 	var s := UI.label("Pick your own area for real streets, or play on a made-up town. Sol never uses GPS.", Kit.fs_secondary(), UI.sub())
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(s)
+	if holder == _first:
+		_f_text = s
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	v.add_child(gap)
@@ -956,6 +985,16 @@ func _place_now() -> void:
 		var fw := minf(Kit.sheet_width(), vr.size.x - 16.0)
 		_first.size = Vector2(fw, 0)
 		_first.size = Vector2(fw, _first.get_combined_minimum_size().y)
+		# A short map (a small phone): tighter words, so the card stays on the
+		# map and never covers the chips above it.
+		var tight := vr.size.y < COMPACT_H
+		if tight != _f_tight and _f_title != null:
+			_f_tight = tight
+			_f_title.add_theme_font_size_override("font_size", Kit.fs_body() if tight else UI.FS_SHEET_TITLE)
+			_f_text.text = "Real streets in your area, or a made-up town. Sol never uses GPS." if tight else "Pick your own area for real streets, or play on a made-up town. Sol never uses GPS."
+			_first.add_theme_stylebox_override("panel", UI.box(Color(UI.PANEL, 0.97), 16, 14 if tight else 20, 12 if tight else 20))
+			_first.size = Vector2(fw, 0)
+			_first.size = Vector2(fw, _first.get_combined_minimum_size().y)
 		# Centred on the map, but always whole on screen (a short split screen).
 		var low := vr.end.y - _first.size.y - 8.0
 		_first.position = Vector2(vr.position.x + (vr.size.x - fw) * 0.5, clampf(vr.position.y + (vr.size.y - _first.size.y) * 0.5, minf(8.0, low), low))
@@ -998,6 +1037,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if k.keycode == KEY_ESCAPE and picked != "":
 		close_card()
 	elif k.keycode == KEY_F and not k.is_command_or_control_pressed() and not k.alt_pressed:
+		if first_showing():
+			return   # the choice card is up: the chips behind it stay put
 		next_filter()
 	else:
 		return

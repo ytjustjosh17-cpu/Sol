@@ -548,7 +548,10 @@ static func _search_free(at: int, now: float) -> bool:
 
 func search(text: String) -> void:
 	var q := text.strip_edges()
-	if q == "" or q.length() > 80 or _searching:
+	if q.length() > 80 and not _searching:
+		search_failed.emit.call_deferred("long")   # a short note, never silence
+		return
+	if q == "" or _searching:
 		return
 	var now := Time.get_ticks_msec()
 	if not search_ok(now, _search_ms):

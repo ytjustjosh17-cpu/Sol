@@ -169,7 +169,8 @@ func refresh_app() -> void:
 	coin_title.text = "Mining " + String(c[1])
 	coin_sub.text = ("%s %s%s" % [coin_text(Game.mine_per_hour(sym)), sym, UI.per_h_unit()]) if Game.mining_on() else "Not mining yet"
 	(figs["hash"] as Label).text = hash_text(Game.mine_hashrate())
-	(figs["power"] as Label).text = ("−" + UI.per_h(Game.mine_power_cost_h())) if Game.mine_power_cost_h() >= 0.01 else UI.per_h(0.0)
+	# At the cap the output is the cap whatever the power would cost: nothing is taken, so the line says so.
+	(figs["power"] as Label).text = "none at the cap" if Game.mining_capped() and Game.mine_power_cost_h() >= 0.01 else (("−" + UI.per_h(Game.mine_power_cost_h())) if Game.mine_power_cost_h() >= 0.01 else UI.per_h(0.0))
 	(figs["net"] as Label).text = UI.per_h(Game.mine_net_h())
 	(figs["heat"] as Label).text = "%d%%%s" % [int(round(Game.pc_heat() * 100.0)), " · hot" if Game.pc_hot() else ""]
 	(figs["heat"] as Label).add_theme_color_override("font_color", UI.WARN if Game.pc_hot() else UI.TEXT)

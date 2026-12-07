@@ -125,9 +125,10 @@ static func row(r: Row, text: String, st: int) -> void:
 
 
 static func wait_text(price: String, cost: float) -> String:
-	## "£300K · 2 h": the price and how long until you can pay it.
+	## "£300K · in 2 h": the price and how long until you can pay it (a wait
+	## to afford it, never read as a download time).
 	var t := short_eta(cost)
-	return price if t == "" else "%s · %s" % [price, t]
+	return price if t == "" else "%s · in %s" % [price, t]
 
 
 static func short_eta(cost: float) -> String:
