@@ -2,6 +2,8 @@
 
 ## Less text
 
+Released as v1.8.1.
+
 - Shorter text everywhere: help lines, tips and sheets cut to one short line (about 530 words gone) on the PC apps, the mini-games, Earn, Business, Rebirth, Bot Trader, Forge, Casino, Goals, Map, Saves and Settings. No numbers or rules changed.
 
 ## Faster start, videos from day 1, fairer promotions
