@@ -119,6 +119,8 @@ func _slot_menu(n: int) -> void:
 			acts.append({"text": "Bring back the deleted game", "style": "secondary", "call": func():
 				if Game.undelete_slot(n):
 					Kit.toast("%s is back" % Game.slot_name(n))
+				else:
+					Kit.toast("That game is in another slot now")   # pt3 B: never two copies of one game
 				_fill()})
 	acts.append({"text": "Close", "style": "secondary"})
 	Kit.sheet(String(s["name"]), slot_words(s), acts)

@@ -10490,14 +10490,33 @@ func _guard_tick() -> float:
 	## newest save time noted); kept as "<id>@".
 	_guard_load()
 	var gk := str(int(started_at))
-	var t := maxf(maxf(now(), _dict_at), maxf(float(counters.get("clock_seen", 0.0)), float(_guard.get(gk + "@", 0.0)) + GUARD_STEP_S))
+	var t := maxf(_guard_clock(), float(_guard.get(gk + "@", 0.0)) + GUARD_STEP_S)
 	if sim_time < 0.0:
 		_guard[gk + "@"] = t   # (a simulated clock never moves the device's)
 	return t
 
 
+func _guard_clock() -> float:
+	## The guard's time now: the largest of the clock, the last save time,
+	## the latest time the game has seen and its last mark, and (pt3 G)
+	## while the clock is behind, still running on with real time played
+	## (so the 10-minute "older than this game" rule keeps working then).
+	var gk := str(int(started_at))
+	var t := maxf(maxf(now(), _dict_at), maxf(float(counters.get("clock_seen", 0.0)), float(_guard.get(gk + "@", 0.0))))
+	if sim_time >= 0.0:
+		return t
+	var up := Time.get_ticks_msec() / 1000.0
+	if _gc_up > -1.0e11:
+		t = maxf(t, _gc_at + (up - _gc_up))
+	_gc_up = up
+	_gc_at = t
+	return t
+
+
 const GUARD_STEP_S := 0.01
 var _dict_at := 0.0   # pt3 D: the latest save time this game has had (to_dict, or the file loaded); not saved
+var _gc_up := -1.0e12   # pt3 G: when _guard_clock() last ran (seconds since start), and what it gave; not saved
+var _gc_at := 0.0
 
 
 func _guard_clock_rec() -> bool:
@@ -10537,7 +10556,7 @@ func _guard_note() -> void:
 	## a reset) takes it from here instead of starting a fresh one.
 	_guard_load()
 	var key := str(int(started_at))
-	var t := maxf(maxf(maxf(now(), _dict_at), float(counters.get("clock_seen", 0.0))), float(_guard.get(key + "@", 0.0)))
+	var t := _guard_clock()
 	var dirty := false
 	if float(_guard.get(key, 0.0)) < t - 30.0:
 		_guard[key] = t
@@ -11224,6 +11243,7 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 func _reset_state() -> void:
 	_heavy_cache.clear()
 	_dict_at = 0.0   # pt3 D: a new (or newly loaded) game's own save times only
+	_gc_up = -1.0e12
 	auto_deposit = false
 	div_reinvest = false   # a game choice, like auto deposit (vibrate and motion are the phone's)
 	smart_spend = smart_defaults()
@@ -11987,7 +12007,7 @@ func switch_slot(n: int) -> String:
 		save_game()
 		auto_backup_now("switch")
 	var old := slot
-	var fresh := not slot_used(n)
+	var fresh := not slot_used(n)   # a new game: never anyone's twin
 	_use_slot(n)
 	_reset_memory()
 	_switching = true
@@ -12008,8 +12028,6 @@ func switch_slot(n: int) -> String:
 		_reset_memory()
 		load_held()
 		return why
-	if fresh:
-		_wipe_dir(_bin_dir(n))   # a new game in its place: the deleted one can't come back (as Saves says)
 	for k in keep_ui.keys():
 		ui[k] = keep_ui[k]
 	vibrate = bool(keep_dev["vibrate"])
@@ -12109,13 +12127,13 @@ static func _wipe_dir(dir: String) -> void:
 
 func game_in_other_slot(started: float) -> int:
 	## The other slot holding the game that started at `started` (0: none),
-	## or minus the slot whose deleted game it is (pt3 B: a deleted game can
-	## come back, so it counts; the open slot's own deleted game can't).
+	## or minus the slot whose deleted game it is (pt3 B: a deleted game that
+	## can still come back counts; one whose slot holds a game again can't).
 	var n := _slot_with_game(started, slot)
 	if n > 0:
 		return n
 	for b in range(1, SLOT_MAX + 1):
-		if b == slot or not FileAccess.file_exists(_bin_dir(b) + "save.json"):
+		if not can_undelete(b):
 			continue
 		var d := _dir_game(_bin_dir(b))
 		if _num(d.get("started_at")) and _same_start(float(d["started_at"]), started):

@@ -301,10 +301,10 @@ func _twins() -> void:
 	_ok(not g.undelete_slot(1) and g.can_undelete(1), "pt3 B: the deleted copy can't come back while the same game is open in game 2")
 	g.switch_slot(3)
 	_ok(not g.undelete_slot(1), "pt3 B: nor while it is in a slot that isn't open")
-	# A new game in game 1's place: the deleted one goes (as Saves says), and
-	# no longer blocks anything.
-	_ok(g.switch_slot(1) == "" and not FileAccess.file_exists("user://slots/deleted-1/save.json") and not g.can_undelete(1),
-		"pt3 B: a new game in its place ends the deleted one")
+	# A new game in game 1's place: the deleted one can't come back now (so it
+	# is no one's twin any more).
+	_ok(g.switch_slot(1) == "" and not g.can_undelete(1) and g.game_in_other_slot(a_start) == 2,
+		"pt3 B: with a new game in its place, the deleted one can't come back and no longer counts")
 	# Two slots holding one game (made with the guard off): neither opens from the other.
 	g.restore_guard = false
 	g.restore_code(code)
@@ -373,6 +373,14 @@ func _clock_guard() -> void:
 	var mine: String = g.backup_code()
 	g.cash = 5.0
 	_ok(g.restore_code(mine) and g.cash > 1.0e6, "pt3 G: after a visit with the clock ahead, a code made since isn't 'older than this game' (%s)" % g.restore_error)
+	# While the clock is still behind, the guard's time runs on with play:
+	# a code from two hours of play ago is older than this game.
+	var behind: String = g.backup_code()
+	g._gc_up -= 7200.0   # two hours played since (the clock still behind)
+	g.cash += 1.0
+	g.save_game()
+	_ok(g.clock_behind_s() > 0.0 and not g.restore_code(behind) and g.restore_error.contains("Older than this game"),
+		"pt3 G: with the clock behind, a code from two hours of play ago is still refused (%s)" % g.restore_error)
 	# C: moving the game to a fresh slot keeps its clock record (else the away cap pays again).
 	g.test_clock_s = 2.0 * day
 	_reopen()
@@ -411,6 +419,7 @@ func _bad_slots() -> void:
 	_fresh_device()
 	_rich()
 	var a_cash: float = g.cash
+	g._guard_strict()   # a bet in game 1: its mark must outlive the refused switch
 	# A slot that can't be read at all is held, never started over.
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://slots/3"))
 	_put("user://slots/3/save.json", "{\"version\": 35, \"cash\"")
@@ -419,7 +428,9 @@ func _bad_slots() -> void:
 	var why: String = g.switch_slot(3)
 	_ok(why != "" and g.slot == 1 and is_equal_approx(g.cash, a_cash) and FileAccess.get_file_as_string("user://slots/3/save.json") == "{\"version\": 35, \"cash\"",
 		"pt4: a game that can't be read isn't opened or saved over (%s)" % why)
-	_ok(FileAccess.file_exists("user://restore_guard.json"), "pt4: and the device's restore guard stays")
+	var gk := str(int(g.started_at))
+	var gd = JSON.parse_string(FileAccess.get_file_as_string("user://restore_guard.json"))
+	_ok(typeof(gd) == TYPE_DICTIONARY and (gd as Dictionary).has(gk + "!"), "pt4: and the device's restore guard stays (game 1's bet mark)")
 	# With a good older copy, it opens from that copy and says so.
 	var other: Dictionary = JSON.parse_string(g.save_json())
 	other["started_at"] = float(other["started_at"]) - 1000.0
