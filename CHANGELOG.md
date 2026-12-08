@@ -2,6 +2,7 @@
 
 ## Rebirth runs fixed
 
+- Rebirth points look bigger and pay a little more: every point and tree price is x10, and a rebirth pays a tenth more on top (£10B now gives 110, was 10; £10T gives 1,100). Points you already have are x10 too, so nothing is lost.
 - The slower middle of the pace curve is now for your first run only. Runs after a rebirth keep the head start but skip the slow patch, so every run feels faster than the last. (The rebirth robot was losing about a third of its points to it.)
 
 ## Less text
