@@ -58,7 +58,7 @@ func _tree() -> void:
 	for o in old:
 		var n := RebirthTree.node(String(o["id"]))
 		var fx_ok: bool = JSON.stringify(n.get("fx", {})) == JSON.stringify(o["fx"]) or (M13_TRIMS.has(String(o["id"])) and JSON.stringify(n.get("fx", {})) == JSON.stringify(M13_TRIMS[String(o["id"])]))
-		if n.is_empty() or String(n["kind"]) != String(o["kind"]) or int(n["cost"]) > int(o["cost"]) \
+		if n.is_empty() or String(n["kind"]) != String(o["kind"]) or int(n["cost"]) > int(o["cost"]) * 10 \
 				or not fx_ok \
 				or absf(float(n["x"]) - float(o["x"])) > 0.1 or absf(float(n["y"]) - float(o["y"])) > 0.1:
 			changed.append(String(o["id"]))
@@ -109,7 +109,7 @@ func _tree() -> void:
 	_ok(cheap.is_empty(), "no new node is cheaper than the node it hangs from %s" % str(cheap.slice(0, 5)))
 	# 1.5.x (owner): the whole tree in about 2 to 3 months for the pacing
 	# robot (BALANCE.md "Whole game, 100%": 12,253 RBP took 78 days).
-	_ok(total > 10000 and total < 20000, "the whole tree is a 2 to 3 month goal (%d RBP)" % total)
+	_ok(total > 100000 and total < 200000, "the whole tree is a 2 to 3 month goal (%d RBP)" % total)
 	# Effects: whole percents (describe() shows whole percents), and the
 	# capped stats gain nothing new.
 	var tot := {}

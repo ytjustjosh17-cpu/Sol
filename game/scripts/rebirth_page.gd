@@ -179,7 +179,7 @@ func refresh() -> void:
 	# With the whole tree owned a rebirth still opens (never a dead end):
 	# its points are kept as spare points for any new nodes.
 	if pend > 0:
-		_go.text = "Rebirth +%s" % Game.group(pend)
+		_go.text = "Rebirth +%s" % Game.points_short(pend)
 		Page.set_enabled(_go, true)
 	else:
 		_go.text = "At %s" % Game.money_short(Game.rebirth_at())

@@ -942,7 +942,7 @@ func _run() -> void:
 	var cash_keep: float = game.cash
 	game.cash = 6.7e21   # months of waiting: the old formula gave 87,000 RBP
 	var huge: int = game.rebirth_pending()
-	_check(huge > 1000 and huge < 6000, "a huge fortune can't buy the whole tree in one rebirth (%d RBP)" % huge)
+	_check(huge > 1000 * Data.RBP_SCALE and huge < 6000 * Data.RBP_SCALE, "a huge fortune can't buy the whole tree in one rebirth (%d RBP)" % huge)
 	game.cash = cash_keep
 	game._guard[str(int(game.started_at))] = game.now() + 3600.0
 	_check(not game.restore_code(rb_code), "a backup from before a rebirth can't undo it")
@@ -966,7 +966,7 @@ func _run() -> void:
 		for j in range(i + 1, rb_ns.size()):
 			rb_min = minf(rb_min, Vector2(rb_ns[i]["x"], rb_ns[i]["y"]).distance_to(Vector2(rb_ns[j]["x"], rb_ns[j]["y"])))
 	_check(rb_min * 0.62 >= 48.0, "tree nodes sit at least 48 px apart at the starting zoom (%.0f px)" % (rb_min * 0.62))
-	_check(int(RebirthTree.node("u_casino")["cost"]) + int(RebirthTree.node("emp_g")["cost"]) <= 10, "a first rebirth (10 RBP) can reach the casino")
+	_check(int(RebirthTree.node("u_casino")["cost"]) + int(RebirthTree.node("emp_g")["cost"]) <= 10 * Data.RBP_SCALE, "a first rebirth (%d RBP) can reach the casino" % game.rbp_for(Data.REBIRTH_MIN))
 	game.cash = 1.0e6
 	game.open_business("shop", "Tree Test")
 	game.recalc()
@@ -4127,7 +4127,7 @@ func _w2fix(game) -> void:
 	for n in RebirthTree.nodes():
 		if String(n["kind"]) in ["core", "unlock"]:
 			continue
-		if int(n["cost"]) > int(round(_old_cost(n))):
+		if int(n["cost"]) > int(round(_old_cost(n))) * Data.RBP_SCALE:   # 1.8.2: points and prices x10
 			dear += 1
 	_check(dear == 0, "H5: no tree node got dearer (%d did)" % dear)
 	# a6 #6: always-on twists slow expansions; Normal and timed ones don't.

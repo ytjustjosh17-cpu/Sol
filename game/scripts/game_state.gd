@@ -13309,6 +13309,11 @@ func _earn_goal(hours: float, floor_v: float) -> float:
 
 # ==== number formatting ===================================================
 
+static func points_short(n: int) -> String:
+	## Rebirth points for tight spots (1.8.2, points x10): 9,999 in full, then 12.3K.
+	return group(n) if absi(n) < 10000 else money_short(float(n)).substr(1)
+
+
 static func group(n: int) -> String:
 	if absi(n) >= 1000000000000000:
 		return money_short(float(n)).substr(1)  # very big counts read as 1.2Qa, not 19 digits

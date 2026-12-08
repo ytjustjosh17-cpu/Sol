@@ -426,6 +426,8 @@ Robot, seeds 1 / 2 / 3 (before, then after):
 
 **Review fix (after 1.8.1):** the rate rebirth robot (`SIM_FULL=1 SIM_REBIRTH=rate`, seed 1, 150 days) fell from 580 tree nodes and 7,177 RBP (before 1.8.1) to 123 nodes and 472 RBP: every rebirth run passed through the x0.85 dip again, and short runs spend most of their time in it. The dip is now the first run's only (`early_mult`, `rebirths() == 0`). After: seed 1 405 nodes, 3,671 RBP by day 148.8 (its big rebirths start on day 142 against day 130 before; the run-1 rebirth at day 14.5 for 11 RBP is the known robot trap, see 1.7 step 2); seed 2 the whole tree on day 81.5 (target 60 to 90). First-run numbers above are unchanged (no rebirth in them).
 
+**Rebirth points x10 (1.8.2, owner):** every point and tree price x10 (`Data.RBP_SCALE`), and a rebirth pays a tenth more on top (`RBP_PAY` 1.1): £10B gives 110 (was 10), the tree costs 123,010. Old saves' points x10 (v37). Rate robot, whole tree: seed 1 day 86.8, seed 2 day 76.8 (was 81.5 on seed 2 before the tenth more): inside the 60 to 90 day target.
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.

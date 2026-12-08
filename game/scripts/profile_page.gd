@@ -352,7 +352,7 @@ func refresh() -> void:
 		_ach_row.set_texts("Achievements", sub, "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()
-	var sub := ("Ready: +%s spare points" if Game.tree_complete() else "Ready: +%s points") % Game.group(pend) if pend > 0 else "Tree complete" if Game.tree_complete() else ("Opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Game.rebirth_at()))
+	var sub := ("+%s spare points" if Game.tree_complete() else "+%s points ready") % Game.points_short(pend) if pend > 0 else "Tree complete" if Game.tree_complete() else ("Opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Game.rebirth_at()))
 	var bank_sub := ""
 	if not Game.loan().is_empty():
 		bank_sub = "Loan: %s left" % Game.money_short(Game.loan_owed())
