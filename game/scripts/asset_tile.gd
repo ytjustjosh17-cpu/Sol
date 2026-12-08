@@ -18,6 +18,7 @@ func _init(s := "", side := 40.0) -> void:
 
 
 static var _logos := {}
+const RED_LOGOS := ["AVAX", "TRX"]   # coin logos whose own colour is red
 
 
 static func _is_share(s: String) -> bool:
@@ -49,6 +50,9 @@ func _draw() -> void:
 		# more than a coin's round logo to weigh the same.
 		var d := r * (2.5 if _is_share(sym) else 2.3)
 		draw_texture_rect(tex, Rect2(c - Vector2(d, d) * 0.5, Vector2(d, d)), false)
+		if RED_LOGOS.has(sym):
+			# A red logo gets a thin ring, so the sun stays the only big red.
+			draw_arc(c, d * 0.5 - 0.75, 0.0, TAU, 40, UI.SUB, 1.5, true)
 		return
 	match sym:
 		"SHIB":
