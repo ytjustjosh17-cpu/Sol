@@ -12096,7 +12096,7 @@ static func _version_floor(d: Dictionary) -> int:
 		best = maxi(best, 33)   # the channel's starter boost: v33 never runs twice (it moves live videos' ages)
 	if best >= 33 and d.has("sol_version"):
 		best = maxi(best, 34)
-	if best >= 39 and typeof(d.get("channel")) == TYPE_DICTIONARY and (d["channel"] as Dictionary).has("st_g"):
+	if best >= 38 and typeof(d.get("channel")) == TYPE_DICTIONARY and (d["channel"] as Dictionary).has("st_g"):
 		best = maxi(best, 40)   # the grace day (C6)
 	if best >= 35 and typeof(d.get("counters")) == TYPE_DICTIONARY and (d["counters"] as Dictionary).has("run_earned"):
 		best = maxi(best, 36)
