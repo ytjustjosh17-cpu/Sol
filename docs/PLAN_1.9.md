@@ -1,0 +1,122 @@
+# Sol 1.9 plan: smoother road, Pip the trading bot, and polish
+
+The big idea: fix what the full review found. Fewer things at once on day 1, a first rebirth that feels worth it, something to do after day 21, runs that feel different, and the Bot Trader turned into **Pip**, a cute robot with its own PC app.
+
+Nothing paid. No ads. The game still takes weeks. Every money change gets the pacing robot before and after.
+
+Ship it in four parts (1.9.0 is all four). Each part is tested and pushed on its own.
+
+---
+
+## Part A: quick design fixes (from the screen review)
+
+1. **Keys sheet on phone** is broken (text wraps every 2 letters). Phones hide it; the PC keeps it.
+2. **What's new**: one bullet each, a bold first word, at most 7 lines, then "More".
+3. **Tree complete**: the header stays on screen; shorter "spare points" button.
+4. **Share chart**: the "avg" label gets a solid back so the line can't cover it.
+5. **Miner**: the "+BTC" pop-up rises inside the rig, never over the title.
+6. **Right tab lit**: a company page lights Business; a PC app lights the tab you came from.
+7. **Company page**: one main button per card; "Afford in 51 min" goes inside the price ("£548K · 51 min").
+8. **Bank**: "Paused: loan" once, as one banner.
+9. **Settings**: no "On"/"Off" words beside switches.
+10. **PC windows**: a plain X icon and a thin frame, so they match the rest of Sol.
+11. **Red coin logos** get a thin outline in lists, so the sun stays the only big red.
+12. **PC version**: small text one size up; the company page fills its empty half with upgrades.
+
+---
+
+## Part B: Pip, the trading bot (its own PC app)
+
+The Bot Trader moves out of the Stocks app into its own app: **Pip**.
+
+**Who Pip is**
+- A small round robot drawn in Sol's style: teal body, one red light for an eye, little antenna.
+- Pip has moods you can see: happy (a good day), thinking (trading now), sleepy (no cash in), worried (a big loss), proud (a new best).
+- Short speech bubbles, 3 to 6 words: "Bought 12 shares!", "Quiet market today.", "I missed you!"
+
+**Pip's job (clear, one line):** *Pip trades shares for you while you're away.*
+- The app's home: Pip in the middle, the balance, and today's profit as one big number (green or grey, never red panic).
+- A small chart of Pip's balance over 7 days.
+- **Daily report**: when you come back, Pip says what happened in one line ("+£2.1M while you slept").
+- The same strategies and upgrades as today, shown as cards with icons, not paragraphs.
+- Pip levels up with the existing bot upgrades; each level gives a small new look (a hat, a scarf, a jetpack). Looks only, no money.
+- Put cash in and take it out exactly as today (same rules, same safety net). The Stocks app gets a small "Open Pip" link.
+
+**Money:** no change to how the bot pays. Robot before and after to prove it.
+
+---
+
+## Part C: the gameplay fixes
+
+### C1. One thing at a time (day 1 was too much)
+- A **Next unlock** chip on Earn: "Next: Bank at £50K" with a small bar.
+- Systems open in this order, each with a short "New!" moment (never a pop-up):
+
+| Opens at | What |
+|---|---|
+| Start | Earn, Business |
+| 1st company | Managers, the PC (videos) |
+| £50K net worth | Bank |
+| Stocks app bought | Shares, Pip |
+| Coin Wallet bought | Crypto, then mining |
+| £5M | Property |
+| 3 companies | Goals and the calendar |
+| Any time | Map (it has no money) |
+
+- **Rescue rule**: if a player is stuck (no buy for 30 minutes of play), the next unlock opens anyway.
+- Old saves: everything they already have stays open.
+
+### C2. A first rebirth that feels worth it
+- **Rebirth forecast** on the Rebirth page: "Now: 110 points. At £1T: 506 points (+360%)." A small marker says **Good time** once waiting would add less than a fifth more per day.
+- **First rebirth gift**: run 2 starts with your first three companies already open, so it is clearly faster than run 1 (the research: each run must feel quicker).
+- A cheap first tree node that pays at once (the start cash node, priced so the first rebirth always buys it).
+
+### C3. Something to do after day 21 (the late wall)
+**Megaprojects**: five huge builds that open when you own every company.
+- Each takes days and big sums, paid in stages: a Space Port, a Sea City, a Sky Rail, a Fusion Plant, a Moon Mine (made-up, no brands).
+- At each stage you **choose** one of two perks (for example "companies +5%" or "rent +15%"), so it's a decision, not a wait.
+- Finishing one gives a medal and a skyline piece on Earn.
+- They reset on rebirth like companies. They count a little to 100%.
+
+### C4. Runs that feel different
+**Run twists**: at each rebirth, pick 1 of 3 twists for the next run.
+- Examples: *Crypto boom* (coins x2, companies -10%), *Property market* (rent x2, shares -10%), *Lean start* (prices -20%, taps -50%), *Calm run* (no twist, no bonus).
+- Harder twists give **more rebirth points** at the end (up to +20%).
+- Always one plain choice, so nobody is forced into a twist.
+
+### C5. The casino in your first run
+- At the first £1B, a one-off **Casino night**: a free visit with a small pile of chips (about 10 minutes of income). The full unlock stays in the tree.
+
+### C6. Coming back
+- The away screen becomes a short briefing: time away, money earned, anything that stopped (a full store, an idle editor), and **one best next buy** with a Buy button.
+- **Grace day** for the posting streak: miss one day and it holds.
+
+---
+
+## Part D: under the hood (no change you can see, but smoother)
+
+1. **Phone speed**: work that runs every frame (company wear, earnings bookkeeping, counting labels) runs a few times a second instead. Check on the slowest phone sizes.
+2. **Split game_state.gd** (13,400 lines): move the save and slot code into its own file first. No behaviour change; every test must pass.
+3. **Faster tests**: show each suite's time, rebalance the lanes, and replace fixed waits with "wait until ready". Fix the two flaky tests.
+4. **Tidy**: delete 6 unused functions, archive old plans, update the test-time docs, and add one old save per version as a test file.
+
+---
+
+## Order and checks
+
+1. Part A (quick wins), then Part D1 (speed).
+2. Part B (Pip).
+3. Part C, one piece at a time: C1, C2, C6, C5, C4, C3. Robot before and after each, all three robots (normal, keen creator, greedy miner) and the rebirth robot (two seeds).
+4. Part D2 to D4.
+5. A play test round: a beginner, a cheat finder, and a returning player with an old save.
+6. Release 1.9.0.
+
+**Save safety:** new saved fields (unlocks seen, twist, megaprojects, Pip's looks) each get a load default, a migrate step and a save version bump. Old saves keep everything they have.
+
+**Pace:** the game must never get easier by accident. C2 and C4 add rebirth points; the tree's 60 to 90 day target is checked with the rebirth robot.
+
+## Questions for you
+
+1. Is **Pip** a good name? (Others: Bolt, Byte, Tik.)
+2. Megaprojects: are the five ideas OK, or do you want different builds?
+3. Run twists: OK to give extra rebirth points for harder ones?
