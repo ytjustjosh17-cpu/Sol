@@ -198,6 +198,32 @@ const BOT_DAY_S := 86400.0       # a trading day: 24 hours of paid time
 const BOT_HIST := 168            # balance points kept for the chart (one an hour)
 const BOT_TRADES := 8            # last trades kept
 const BOT_SWAP_BAND := 0.25      # a name more than 25% over or 20% under its even share is traded back to it
+# Pip (1.9 Part B): the bot's face in its own PC app. Looks only: nothing
+# here pays. Moods are a small set, each with a word beside the face.
+const PIP_MOODS := {"idle": "Idle", "thinking": "Thinking", "happy": "Happy", "oops": "Oops", "sleepy": "Sleepy"}
+# What Pip says, 3 to 6 words, only when something happened. A few lines a
+# moment, picked by the moment itself, so it rarely repeats. Humble on a loss.
+const PIP_LINES := {
+	"back": ["I missed you!", "Hello, welcome back!", "Good to see you!", "You're back! Hello!"],
+	"buy": ["Bought %s shares!", "Picked up %s shares.", "In with %s shares!"],
+	"sell": ["Sold %s shares.", "Cashed in %s shares.", "Out with %s shares."],
+	"best": ["A new best!", "Our best yet!", "New record. Nice!"],
+	"oops": ["Oops, I'll be careful.", "Bumpy day. Sorry!", "Safety net caught us.", "I'll do better tomorrow."],
+	"quiet": ["Quiet market today.", "Just watching for now.", "Nothing to do yet."],
+}
+# Each bot upgrade gives Pip a small new look (one hat at a time: the best).
+# up: "tier" (the bot) or a BOT_UPS key; lv: the level that brings it.
+const PIP_LOOKS := [
+	{"id": "cap", "name": "Cap", "up": "tier", "lv": 2},
+	{"id": "tophat", "name": "Top hat", "up": "tier", "lv": 3},
+	{"id": "crown", "name": "Crown", "up": "tier", "lv": 4},
+	{"id": "scarf", "name": "Scarf", "up": "net", "lv": 1},
+	{"id": "monocle", "name": "Monocle", "up": "res", "lv": 1},
+	{"id": "jetpack", "name": "Jetpack", "up": "size", "lv": 2},
+]
+const PIP_HATS := ["cap", "tophat", "crown"]
+const PIP_AWAY_S := 600.0        # back after this long: Pip says what happened while you were away
+const PIP_BUBBLE_S := 5.0        # a speech bubble stays this long
 
 # ---- crypto ------------------------------------------------------------
 # symbol, name, price, volatility per minute, staking reward per hour
@@ -309,6 +335,10 @@ const PC_REBIRTH_PRICE := 2000.0
 # that build step lands. needs: another app that must be installed first.
 const PC_APPS := [
 	{"id": "stocks", "name": "Stocks", "blurb": "Buy and sell shares", "icon": "chart-line-up", "price_h": 1.0, "min_price": 15000.0, "size_mb": 3.0, "builtin": false, "step": 1, "needs": ""},
+	# 1.9 Part B: Pip, the Bot Trader's own app. Free, and it needs Stocks,
+	# as the bot does. "medal": false: not counted for the apps medals, so
+	# they stay exactly as hard as before (a free extra app would bring them on).
+	{"id": "pip", "name": "Pip", "blurb": "Your trading bot", "icon": "cpu", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": "stocks", "medal": false},
 	{"id": "wallet", "name": "Coin Wallet", "blurb": "Buy, sell and lock coins", "icon": "wallet", "price_h": 1.0, "min_price": 15000.0, "size_mb": 4.0, "builtin": false, "step": 1, "needs": ""},
 	{"id": "miner", "name": "Crypto Miner", "blurb": "Mine coins with your parts", "icon": "cpu", "price_h": 2.0, "min_price": 40000.0, "size_mb": 6.0, "builtin": false, "step": 1, "needs": "wallet"},
 	{"id": "speed", "name": "Speed Test", "blurb": "Test and upgrade your internet", "icon": "gauge", "price_h": 0.25, "min_price": 2000.0, "size_mb": 1.0, "builtin": false, "step": 1, "needs": ""},

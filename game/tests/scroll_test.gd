@@ -63,7 +63,7 @@ func _run() -> void:
 	var taps := [0]
 	row.pressed.connect(func(): taps[0] += 1)
 	_ok(inv.scroll.scroll_vertical == 0, "starts at the top")
-	# 1.8: the Bot Trader's card sits above the market: start with the row
+	# 1.8: the Bot Trader's card (1.9: the Open Pip link) sits above the market: start with the row
 	# near the top of the window, so a 300 px drag has room to scroll.
 	inv.scroll.scroll_vertical = maxi(0, int(row.global_position.y - inv.scroll.global_position.y) - 40)
 	await create_timer(0.3).timeout
@@ -576,40 +576,53 @@ func _run() -> void:
 
 
 func _bot_taps(g, main) -> void:
-	## 1.8: the Bot Trader's card in Stocks: a fast double tap on Get
-	## Starter buys one bot; Deposit and Withdraw open one sheet each and
-	## move nothing; a wobbly tap on Deposit still opens it.
+	## 1.8: the Bot Trader (1.9: in Pip, its own app): a fast double tap on
+	## Get Starter buys one bot; Deposit and Withdraw open one sheet each and
+	## move nothing; a wobbly tap on Deposit still opens it. The Shares page's
+	## Open Pip link opens one page.
 	await _settle(main)
 	g.cash = 1.0e9
+	g._pc_grant(["stocks", "pip"])
 	main.set("_last_push_ms", -100000)
 	main.open_pc("stocks")
 	await create_timer(0.8).timeout
 	var inv = main._stack.back().app.hosted_page()
-	var sm = inv._bot_sum
-	await _bring(inv.scroll, sm._get)
-	var c0: float = g.cash
+	var link = inv._pip_link
+	await _bring(inv.scroll, link)
+	var n0: int = main._stack.size()
+	await double_tap(link.get_global_rect().get_center())
+	_ok(main._stack.size() == n0 + 1 and main._stack.back() is PcAppPage and main._stack.back().app is PcPip,
+		"pip: a double tap on Open Pip opens one Pip page (%d pages)" % (main._stack.size() - n0))
+	await _settle(main)
+	main.set("_last_push_ms", -100000)
+	main.open_pc("pip")
+	await create_timer(0.8).timeout
+	var pip = main._stack.back().app
+	await _bring(pip.scroll, pip._get)
 	var price: float = g.bot_price()
-	await double_tap(sm._get.get_global_rect().get_center())
+	await double_tap(pip._get.get_global_rect().get_center())
 	var sheets: Array = []
 	for it in root.get_node("Kit")._stack:
 		sheets.append(String(it.get("title", "")))
 	_ok(g.bot_tier() == 1 and g.bot_price() > price and not sheets.has("Deposit to the bot"), "bot: a double tap on Get Starter buys one bot and opens nothing under the finger (tier %d, open: %s)" % [g.bot_tier(), sheets])
 	await _settle(main)
 	main.set("_last_push_ms", -100000)
-	main.open_pc("stocks")
+	main.open_pc("pip")
 	await create_timer(0.8).timeout
-	inv = main._stack.back().app.hosted_page()
-	sm = inv._bot_sum
-	inv.refresh()
+	pip = main._stack.back().app
+	pip.refresh_app()
 	await create_timer(0.3).timeout
 	var d0: float = float(g.bot["dep"])
-	await _sheet_double_tap(inv, sm._in, "the bot's Deposit", func(): return float(g.bot["dep"]) == d0)
-	await _sheet_double_tap(inv, sm._in, "the bot's Deposit", func(): return float(g.bot["dep"]) == d0, false)
+	await _sheet_double_tap(pip, pip._in, "the bot's Deposit", func(): return float(g.bot["dep"]) == d0)
+	await _sheet_double_tap(pip, pip._in, "the bot's Deposit", func(): return float(g.bot["dep"]) == d0, false)
 	g.bot_deposit(1.0e6)
-	inv.refresh()
+	pip.refresh_app()
 	await create_timer(0.3).timeout
 	var w0: float = float(g.bot["wd"])
-	await _sheet_double_tap(inv, sm._out, "the bot's Withdraw", func(): return float(g.bot["wd"]) == w0)
+	await _sheet_double_tap(pip, pip._out, "the bot's Withdraw", func(): return float(g.bot["wd"]) == w0)
+	# A strategy card: a double tap opens one buy card and buys nothing.
+	var lv: int = g.bot_up_level("strat")
+	await _sheet_double_tap(pip, pip._strat_cards[1], "Pip's Balanced card", func(): return g.bot_up_level("strat") == lv)
 	await _settle(main)
 
 

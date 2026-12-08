@@ -11,7 +11,7 @@ static var _extra := {}   # id -> Callable returning an AppWindow
 const MIN_SIZE := {
 	"stocks": Vector2(760, 480), "wallet": Vector2(760, 480), "miner": Vector2(420, 420),
 	"camera": Vector2(420, 420), "editor": Vector2(440, 420), "tube": Vector2(420, 420), "mail": Vector2(400, 380),
-	"installer": Vector2(380, 320), "computer": Vector2(440, 460), "personalise": Vector2(360, 360), "speed": Vector2(360, 420),
+	"pip": Vector2(400, 480), "installer": Vector2(380, 320), "computer": Vector2(440, 460), "personalise": Vector2(360, 360), "speed": Vector2(360, 420),
 }
 static var _game_apps := false
 
@@ -80,6 +80,8 @@ static func _make(id: String) -> AppWindow:
 			a = PcMail.new()
 		"personalise":
 			a = PcPersonalise.new()
+		"pip":
+			a = PcPip.new()
 		_:
 			a = Soon.new()
 	a.app_id = id

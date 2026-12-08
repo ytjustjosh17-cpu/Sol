@@ -20,7 +20,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 37   # 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 38   # 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -58,6 +58,7 @@ var hist_h := {}       # sym -> Array of hourly prices
 var hist_m := {}       # sym -> Array of 6-hourly prices (v30: the month chart)
 var rbp_x: int = Data.RBP_SCALE   # v37 (1.8.2): the scale rebirth points are saved at (Data.RBP_SCALE)
 var bot := bot_default()   # v35 (1.8): the Bot Trader in the Stocks app (see "the Bot Trader")
+var pip := pip_default()   # v38 (1.9): Pip's bubbles setting and what it last saw (see "Pip")
 var market := market_default()   # v30: the crypto mood, all-time highs, price alerts, the halving (see "better crypto prices")
 var market_plain := false   # tests and the robot (SIM_MKT_PLAIN=1): the market as before 1.7 step 3 (no moods, Bitcoin lead, meme jumps or halving)
 var moods := {}        # sym or sector -> news effect on fair price
@@ -3584,6 +3585,19 @@ static func _migrate_v28(d: Dictionary) -> void:
 	d["mine_autosell"] = false
 
 
+static func _migrate_v38(d: Dictionary) -> void:
+	## 1.9 Part B: the Bot Trader moved into its own PC app, Pip (free, needs
+	## Stocks). A save with Stocks installed gets Pip installed too, so a bot
+	## with money in keeps Deposit and Withdraw one tap away, and Pip's own
+	## record (bubbles on, nothing seen yet). Nothing else changes.
+	d["pip"] = pip_default()
+	var p = d.get("pc")
+	if typeof(p) != TYPE_DICTIONARY or typeof(p.get("apps")) != TYPE_DICTIONARY:
+		return
+	if (p["apps"] as Dictionary).has("stocks"):
+		p["apps"]["pip"] = true
+
+
 func _pc_saved() -> Dictionary:
 	## The pc record as saved: the heat as it is now (the thermometer's last reading).
 	pc["heat"] = pc_heat()
@@ -5033,10 +5047,10 @@ func channel_name() -> String:
 
 
 func apps_installed_count() -> int:
-	## Apps bought and installed (not the built-in ones).
+	## Apps bought and installed (not the built-in ones, nor Pip: "medal" false).
 	var n := 0
 	for a in Data.PC_APPS:
-		if not bool(a["builtin"]) and app_installed(String(a["id"])):
+		if not bool(a["builtin"]) and bool(a.get("medal", true)) and app_installed(String(a["id"])):
 			n += 1
 	return n
 
@@ -10189,6 +10203,76 @@ func _bot_rebirth() -> void:
 	recalc()
 
 
+# ==== Pip (1.9 Part B) =======================================================
+# The Bot Trader's face in its own PC app. One saved record, `pip` (v38,
+# REBIRTH_KEEP): the bubbles setting, and what Pip last saw (the bot's profit,
+# when, in which run, and its best profit so far) so it can say what happened
+# while you were away. Looks only: nothing here pays or touches the bot.
+
+static func pip_default() -> Dictionary:
+	return {"quiet": false, "seen_t": 0.0, "seen_p": 0.0, "seen_r": -1, "best": 0.0}
+
+
+static func pip_clean(v) -> Dictionary:
+	var out := pip_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	for k in out.keys():
+		if d.has(k) and _same_kind(d[k], out[k]):
+			out[k] = d[k]
+	for k in ["seen_t", "seen_p", "best"]:
+		var f := float(out[k])
+		out[k] = f if is_finite(f) else 0.0
+	out["seen_r"] = int(out["seen_r"]) if is_finite(float(out["seen_r"])) else -1
+	return out
+
+
+func pip_quiet() -> bool:
+	## Settings > Pip's bubbles off: Pip still shows its mood, never speaks.
+	return bool(pip.get("quiet", false))
+
+
+func set_pip_quiet(on: bool) -> void:
+	pip["quiet"] = on
+	_save_soon = true
+	_mark()
+
+
+func pip_away() -> Dictionary:
+	## What the bot made since Pip was last on screen, when that was at
+	## least Data.PIP_AWAY_S ago in this run: {"secs", "profit"} (profit
+	## leaves deposits and withdrawals out). Empty otherwise.
+	if not bot_owned() or int(pip.get("seen_r", -1)) != rebirths() or float(pip.get("seen_t", 0.0)) <= 0.0:
+		return {}
+	var secs := now() - float(pip["seen_t"])
+	if secs < Data.PIP_AWAY_S:
+		return {}
+	return {"secs": secs, "profit": bot_profit() - float(pip.get("seen_p", 0.0))}
+
+
+func pip_new_best() -> bool:
+	## The bot's profit is past its best so far in this run (by a little, so
+	## a flat line never keeps saying it). Pip notes the new best.
+	if not bot_owned() or int(pip.get("seen_r", -1)) != rebirths():
+		return false
+	var p := bot_profit()
+	var b := float(pip.get("best", 0.0))
+	if p > 0.01 and p > b + maxf(0.01, absf(b) * 0.01):
+		pip["best"] = p
+		return true
+	return false
+
+
+func pip_seen() -> void:
+	## Pip is on screen now (its app calls this as it refreshes).
+	if int(pip.get("seen_r", -1)) != rebirths():
+		pip["best"] = maxf(0.0, bot_profit())
+	pip["seen_r"] = rebirths()
+	pip["seen_t"] = now()
+	pip["seen_p"] = bot_profit()
+
+
 # ==== the town map (1.8) ===================================================
 # The map is a way to look at the companies, never a source of money: pins
 # are read from the same numbers Choose a company and the company page use,
@@ -10350,7 +10434,7 @@ func to_dict() -> Dictionary:
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
-		"bot": bot,
+		"bot": bot, "pip": pip.duplicate(),
 		"recordings": recordings, "videos": _vids_saved(), "channel": channel, "map": map.duplicate(),
 		"sol_version": _app_version(), "rbp_x": rbp_x,
 	}
@@ -11277,6 +11361,9 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 			d["rebirth"]["earned"] = int(d["rebirth"]["earned"]) * Data.RBP_SCALE
 		d["rbp_x"] = Data.RBP_SCALE
 		v = 37
+	if v < 38:
+		_migrate_v38(d)
+		v = 38
 	d["version"] = v
 	return d
 
@@ -11414,6 +11501,7 @@ func _reset_state() -> void:
 	pc = pc_default()
 	mine_autosell = false
 	bot = bot_default()
+	pip = pip_default()
 	recordings = []
 	videos = []
 	channel = channel_default()
@@ -11640,7 +11728,7 @@ const SAVE_FIELDS := {
 }
 # Fields each save version brought in (the newest one present says the save
 # is at least that version), for a save whose version number is damaged.
-const SAVE_MARKS := [[37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+const SAVE_MARKS := [[38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
 const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
@@ -12620,6 +12708,7 @@ func load_game() -> void:
 	pc = _pc_clean(_field(d, "pc", {}))
 	mine_autosell = bool(_field(d, "mine_autosell", false))
 	bot = bot_clean(_field(d, "bot", {}))
+	pip = pip_clean(_field(d, "pip", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
 	videos = _vids_clean(_field(d, "videos", []))
 	channel = _chan_clean(_field(d, "channel", {}))
@@ -13109,7 +13198,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
-	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map", "sol_version", "rbp_x"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map", "sol_version", "rbp_x", "pip"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:

@@ -368,7 +368,7 @@ func _device(d: Dictionary) -> void:
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("stocks"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("wallet"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("miner"),
-			func(): return load("res://scripts/bot_trader.gd").new(),   # 1.8: the Bot Trader
+			func(): return load("res://scripts/pc/pc_app_page.gd").new("pip"),   # 1.9: Pip, the Bot Trader's app
 			# 1.7 step 2: the video apps, with a channel part way along (_video_state).
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("camera"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("editor"),

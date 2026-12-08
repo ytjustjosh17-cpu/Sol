@@ -142,7 +142,7 @@ func _run() -> void:
 		await _push(PcAppPage.new(app), "app " + app)
 		main.pop()
 		await create_timer(0.5).timeout
-	# 1.8: the Bot Trader, with money in: its card in Stocks, then its page.
+	# 1.8: the Bot Trader, with money in: its link in Stocks, then Pip (1.9).
 	g.buy_bot()
 	g.buy_bot_up("strat")
 	g.bot_deposit(g.bot_cap())
@@ -150,7 +150,7 @@ func _run() -> void:
 	await _push(PcAppPage.new("stocks"), "app stocks with a bot")
 	main.pop()
 	await create_timer(0.5).timeout
-	await _push(load("res://scripts/bot_trader.gd").new(), "bot trader")
+	await _push(PcAppPage.new("pip"), "app pip")   # 1.9: the Bot Trader lives in Pip
 	await _push(AssetDetail.new("share", "QSF"), "share QSF")
 	await _push(AssetDetail.new("coin", "SHIB"), "coin SHIB")
 	await _push(load("res://scripts/property_detail.gd").new(0), "property")

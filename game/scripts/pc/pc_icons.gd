@@ -3,7 +3,8 @@ extends RefCounted
 ## Helios OS app icons: small chunky drawings of real objects (a box, a
 ## monitor, a bin), our own, drawn in code on a 32 x 32 grid with a dark
 ## outline, the way late-90s desktop icons looked. Tokens only; no red but
-## the little sun on Personalise's picture (red is the sun's). An id we have
+## the little sun on Personalise's picture (red is the sun's) and Pip's one
+## small eye light (1.9). An id we have
 ## no drawing for falls back to its Phosphor icon (PC_APPS "icon"), else a
 ## plain window.
 
@@ -86,6 +87,9 @@ static func paint(ci: CanvasItem, id: String, r: Rect2, fallback_icon := "") -> 
 			ci.draw_circle(c, 2 * s, O)
 			box.call(3, 23, 26, 6, F)
 			b.call(6, 25, 9, 2, S)
+		"pip":
+			# Pip, the trading bot (1.9): its own face, outlined like the others.
+			PipFace.paint(ci, o + Vector2(16, 18) * s, 10.5 * s, "idle", [], 0.0, true)
 		"stocks":
 			# A paper chart: a line that climbs.
 			box.call(4, 5, 24, 22, L)

@@ -1026,12 +1026,13 @@ func _run() -> void:
 	quit()
 
 func _bot_shots() -> void:
-	## 1.8: the Bot Trader in the Stocks app: its card before and after a
-	## bot, its page, and the deposit sheet.
+	## 1.8: the Bot Trader (1.9: in Pip, its own PC app): the Shares page's
+	## link before and after a bot, Pip before a bot, Pip at home with money
+	## in, its cards and trades, a Pip in its looks, and the withdraw sheet.
 	var g = root.get_node("Game")
 	while root.get_node("Kit").close_top():
 		await create_timer(0.3).timeout
-	g._pc_grant(["stocks", "wallet", "miner"])
+	g._pc_grant(["stocks", "wallet", "miner", "pip"])
 	g._tick_installs(1.0e6)
 	g.cash = maxf(g.cash, 5.0e6)
 	main._clear_stack()
@@ -1039,6 +1040,8 @@ func _bot_shots() -> void:
 	main.open_pc("stocks")
 	await create_timer(1.0).timeout
 	await _shot("87_bot_card_new")
+	await _open_pip()
+	await _shot("89d_pip_new")
 	g.buy_bot()
 	g.buy_bot_up("strat")
 	g.bot_set_strat(1)
@@ -1051,15 +1054,19 @@ func _bot_shots() -> void:
 		g._bot_tick(3600.0)
 	g.recalc()
 	main._clear_stack()
-	if _desk():
-		var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
-		if pcp != null and pcp.shell != null:
-			for w in pcp.shell.windows():
-				pcp.shell.close_window(w)
+	_close_pc_windows()
+	await create_timer(0.5).timeout
+	# Back after a while: Pip has news ("+£X while you were away").
+	g.pip_seen()
+	g.pip["seen_t"] = g.now() - 7.0 * 3600.0
+	g.pip["seen_p"] = g.bot_profit() - maxf(1.0, g.bot_value() * 0.03)
+	g.bot["day_v"] = g.bot_value() / 1.012
+	for it in g.bot_trades():
+		it["t"] = float(it["t"]) - 3600.0
 	main.set("_last_push_ms", -100000)
 	main.open_pc("stocks")
 	await create_timer(1.0).timeout
-	# The Bot Trader's card (phone) or panel (PC) scrolled into view.
+	# The Open Pip link (phone) or panel (PC) scrolled into view.
 	var hp = null
 	if _desk():
 		var pcw = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
@@ -1068,26 +1075,67 @@ func _bot_shots() -> void:
 	elif not main._stack.is_empty():
 		hp = main._stack.back().app.hosted_page()
 	if hp != null:
-		var bp = hp.get("_bot_p") if _desk() else hp.get("_bot_sum")
+		var bp = hp.get("_bot_p") if _desk() else hp.get("_pip_link")
 		if bp != null:
 			hp.scroll.ensure_control_visible(bp)
 			await create_timer(0.3).timeout
 	await _shot("88_bot_card")
-	main.set("_last_push_ms", -100000)
-	main.push(BotPage.new())
-	await create_timer(0.9).timeout
+	var pip = await _open_pip()
+	await create_timer(0.6).timeout   # the bubble has faded in
 	await _shot("89_bot_page")
-	var bpg = main._stack.back() if not main._stack.is_empty() else null
-	if bpg != null and bpg.get("scroll") != null:
-		bpg.scroll.scroll_vertical = 100000   # the upgrades, bots and last trades
+	if pip != null and pip.scroll != null:
+		pip.scroll.scroll_vertical = int(pip._strat_cards[0].get_parent().position.y) - 40
 		await create_timer(0.4).timeout
 		await _shot("89a_bot_page_more")
+		pip.scroll.scroll_vertical = 100000   # the last trades, looks and the switch
+		await create_timer(0.4).timeout
+		await _shot("89e_pip_end")
+	# Pip dressed up: every look, a day down (humble).
+	g.bot["tier"] = 3
+	g.bot["ups"]["net"] = 1
+	g.bot["ups"]["res"] = 1
+	g.bot["ups"]["size"] = 2
+	g.bot["day_v"] = g.bot_value() / 0.97
+	pip = await _open_pip()
+	if pip != null:
+		pip.say("oops", 1)
+		await create_timer(0.5).timeout
+	await _shot("89c_pip_looks")
+	g.bot["tier"] = 1
+	g.bot["ups"]["net"] = 0
+	g.bot["ups"]["res"] = 0
+	g.bot["ups"]["size"] = 0
 	TradeSheet.open("bot", "", "bot_out")
 	await create_timer(0.6).timeout
 	await _shot("89b_bot_withdraw")
 	while root.get_node("Kit").close_top():
 		await create_timer(0.3).timeout
 	main._clear_stack()
+	_close_pc_windows()
+
+
+func _close_pc_windows() -> void:
+	if not _desk():
+		return
+	var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+	if pcp != null and pcp.shell != null:
+		for w in pcp.shell.windows():
+			pcp.shell.close_window(w)
+
+
+func _open_pip():
+	## Pip's app, fresh: a phone pushes its page, a computer opens its window.
+	main._clear_stack()
+	_close_pc_windows()
+	main.set("_last_push_ms", -100000)
+	main.open_pc("pip")
+	await create_timer(1.0).timeout
+	if _desk():
+		var pcw = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
+		if pcw != null and pcw.shell != null and not pcw.shell.windows().is_empty():
+			return pcw.shell.windows().back().app
+		return null
+	return main._stack.back().app if not main._stack.is_empty() else null
 
 
 func _pc_shots() -> void:

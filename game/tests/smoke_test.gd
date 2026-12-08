@@ -1726,6 +1726,7 @@ func _run() -> void:
 	_savefiles(game)
 	await _price_chips(game, main)
 	_map18(game)
+	await _pip19(game, main)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -5761,6 +5762,133 @@ func _pc_old_saves(game) -> void:
 	_put(game.SAVE_PATH, JSON.stringify(d2))
 	game.load_game()
 	_check(not game.pc_owned(), "old save: no shares, coins or miners, no free PC")
+	game.sim_time = -1.0
+	_new_game(game, true)
+
+
+func _pip19(game, main) -> void:
+	## 1.9 Part B: Pip, the Bot Trader's own PC app. Free, needs Stocks, not
+	## counted for the apps medals; it opens; its moods, lines, looks and
+	## away report come from Game; its bubbles can be turned off (saved);
+	## an old save with Stocks gets it; opening it never moves money.
+	game.restore_guard = false
+	game.sim_time = 1.9e9
+	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO
+	game.recalc()
+	game.cash = 1.0e9
+	game._pc_grant(["wallet"])
+	var a: Dictionary = Data.pc_app("pip")
+	_check(not a.is_empty() and game.app_price("pip") == 0.0 and String(a["needs"]) == "stocks" and game.app_block_reason("pip") == "Needs Stocks first", "pip: a free app that needs Stocks first (%s)" % game.app_block_reason("pip"))
+	game._pc_grant(["stocks"])
+	var apps0: int = game.apps_installed_count()
+	_check(game.buy_app("pip") and game.cash == 1.0e9, "pip: App Installer adds it, free")
+	game._tick_installs(1.0e6)
+	_check(game.app_installed("pip") and game.apps_installed_count() == apps0, "pip: installed, and not counted for the apps medals (%d)" % game.apps_installed_count())
+	# Moods, from Game alone.
+	_check(PcPip.mood() == "sleepy", "pip mood: no bot is sleepy")
+	game.buy_bot()
+	_check(PcPip.mood() == "sleepy" and PcPip.looks().is_empty(), "pip mood: a bot with no cash in is sleepy, and has no looks yet")
+	game.bot_deposit(game.bot_cap())
+	_check(PcPip.mood() == "thinking", "pip mood: just traded is thinking (%s)" % PcPip.mood())
+	for it in game.bot_trades():
+		it["t"] = game.now() - 3600.0
+	game.bot["day_v"] = game.bot_value()
+	_check(PcPip.mood() == "idle", "pip mood: a flat day is idle (%s)" % PcPip.mood())
+	game.bot["day_v"] = game.bot_value() / 1.01
+	_check(PcPip.mood() == "happy", "pip mood: a day up is happy")
+	game.bot["day_v"] = game.bot_value() / 0.97
+	_check(PcPip.mood() == "oops", "pip mood: a day down 3% is oops")
+	game.bot["day_v"] = game.bot_value()
+	game.bot["paused"] = true
+	_check(PcPip.mood() == "oops", "pip mood: the safety net's pause is oops")
+	game.bot["paused"] = false
+	var words_ok := true
+	for m in Data.PIP_MOODS.keys():
+		words_ok = words_ok and PcPip.mood_word(String(m)) != ""
+	_check(words_ok and Data.PIP_MOODS.size() == 5, "pip: five moods, each with a word")
+	# Lines: 3 to 6 words, a few for each moment, varied, humble on a loss.
+	var bad: Array = []
+	for mo in Data.PIP_LINES.keys():
+		var seen := {}
+		for k in 40:
+			var t: String = PcPip.pip_line(String(mo), k, "12")
+			seen[t] = true
+			var n := t.split(" ", false).size()
+			if n < 3 or n > 6 or t.contains("%"):
+				bad.append(t)
+		if seen.size() < 2:
+			bad.append("one line for " + String(mo))
+	_check(bad.is_empty(), "pip lines: 3 to 6 words, varied for every moment %s" % str(bad))
+	_check(PcPip.pip_line("oops", 3).length() > 0 and PcPip.trade_moment({"text": "Safety net: sold everything"})[0] == "oops"
+		and PcPip.trade_moment({"buy": true, "qty": 12.0})[0] == "buy", "pip: a sale by the safety net is an oops, a buy is a buy")
+	# Looks: from the upgrades, one hat at a time.
+	game.bot["ups"]["net"] = 1
+	game.bot["tier"] = 3
+	var lk: Array = PcPip.looks()
+	_check(lk.has("tophat") and not lk.has("cap") and lk.has("scarf") and not lk.has("monocle") and PcPip.next_look() == "Crown with the Quant bot",
+		"pip looks: the best hat and the scarf from the upgrades %s, next %s" % [str(lk), PcPip.next_look()])
+	game.bot["ups"]["net"] = 0
+	game.bot["tier"] = 1
+	# Away report: profit only (a deposit never reads as a gain).
+	game.pip_seen()
+	_check(game.pip_away().is_empty(), "pip away: just seen, nothing to report")
+	game.pip["seen_t"] = game.now() - 3600.0
+	game.pip["seen_p"] = game.bot_profit() - 2.1e6
+	var aw: Dictionary = game.pip_away()
+	_check(absf(float(aw.get("profit", 0.0)) - 2.1e6) < 1.0 and PcPip.away_text(aw) == "+£2.1M while you were away", "pip away: %s" % PcPip.away_text(aw))
+	# Opening Pip moves no money, and shows today's number in green or grey.
+	var cash0: float = game.cash
+	var bal0: float = game.bot_value()
+	main.set("_last_push_ms", -100000)
+	main.open_pc("pip")
+	await create_timer(0.8).timeout
+	var pg = main._stack.back() if not main._stack.is_empty() else null
+	var pip = pg.app if pg is PcAppPage else null
+	_check(pip is PcPip and pip.face != null and pip._today_l.visible, "pip: My PC opens Pip with its face and today's number")
+	if pip is PcPip:
+		pip.refresh_app()
+		var col: Color = pip._today_l.get_theme_color("font_color")
+		_check(col == UI.UP or col == UI.sub(), "pip: today is green or grey, never red")
+		_check(pip._report_l.text.ends_with("while you were away"), "pip: the away line shows on opening (%s)" % pip._report_l.text)
+		game.set_pip_quiet(true)
+		pip.said = ""
+		pip.say("best", 7)
+		_check(pip.said == "", "pip: with bubbles off Pip never speaks")
+		game.set_pip_quiet(false)
+		pip.say("best", 7)
+		_check(pip.said != "", "pip: with bubbles on it speaks when something happened (%s)" % pip.said)
+	_check(game.cash == cash0 and absf(game.bot_value() - bal0) < 0.01, "pip: opening Pip moves no money")
+	main.pop()
+	await create_timer(0.5).timeout
+	# The setting is saved and comes back.
+	game.set_pip_quiet(true)
+	_put(game.SAVE_PATH, game.save_json())   # save_game() skips while the sim clock runs
+	game.pip = game.pip_default()
+	game.load_game()
+	_check(game.pip_quiet(), "pip: bubbles off is saved")
+	_check("pip" in game.REBIRTH_KEEP and not "pip" in game.REBIRTH_RESET, "pip: its setting is kept by a rebirth")
+	var code: String = game.backup_code()
+	game.set_pip_quiet(false)
+	_check(game.restore_code(code) and game.pip_quiet(), "pip: a backup code carries the setting")
+	# An old save (v37) with Stocks and money in the bot: Pip installed, the bot as it was.
+	var d: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	d["version"] = 37
+	d.erase("pip")
+	(d["pc"]["apps"] as Dictionary).erase("pip")
+	d["saved_at"] = game.now()
+	var bot_dep := float(d["bot"]["dep"])
+	var bot_hold: Array = (d["bot"]["hold"] as Dictionary).keys()
+	var bv: float = game.bot_value()
+	_put(game.SAVE_PATH, JSON.stringify(d))
+	game.load_game()
+	_check(game.app_installed("pip") and game.app_installed("stocks") and not game.pip_quiet() and absf(game.bot_value() - bv) < 0.01
+		and game.bot_tier() == 1 and float(game.bot["dep"]) == bot_dep and (game.bot["hold"] as Dictionary).keys() == bot_hold,
+		"pip: an old save with Stocks gets Pip, its bot unchanged (%s)" % game.money_short(game.bot_value()))
+	(d["pc"]["apps"] as Dictionary).erase("stocks")
+	_put(game.SAVE_PATH, JSON.stringify(d))
+	game.load_game()
+	_check(not game.app_installed("pip"), "pip: an old save without Stocks doesn't get Pip")
 	game.sim_time = -1.0
 	_new_game(game, true)
 
