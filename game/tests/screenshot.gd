@@ -840,7 +840,7 @@ func _run() -> void:
 		if String(tn["id"]) != "core":
 			g.rebirth["nodes"][String(tn["id"])] = true
 	g._rb_cache = {}
-	g.rebirth["earned"] = g.rbp_spent() + 40   # a few spare points, never below zero
+	g.rebirth["earned"] = g.rbp_spent() + 400   # a few spare points, never below zero
 	g._rb_cache = {}
 	main.push(RebirthPage.new())
 	await create_timer(1.0).timeout

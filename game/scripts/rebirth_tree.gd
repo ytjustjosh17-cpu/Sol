@@ -327,6 +327,8 @@ static func _build() -> void:
 		_link(pa + "_t3", id)
 		_link(id, pb + "_t3")
 	_build_outer()
+	for n in _nodes:   # 1.8.2: points and prices x10 (Data.RBP_SCALE)
+		n["cost"] = int(n["cost"]) * Data.RBP_SCALE
 
 
 static func _path(p: String, letter: String, spec: Array, o: Dictionary, icon: String, from: String, n: int,

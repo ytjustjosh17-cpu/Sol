@@ -70,6 +70,12 @@ func _run() -> void:
 	_check(game.income_per_hour <= 0.0 or absf(inc_hs - game.income_per_hour * (1.0 + Data.EARLY_X)) < 0.01 * inc_hs, "pace curve: the head start is in the income shown (%s against %s)" % [game.money_short(inc_hs), game.money_short(game.income_per_hour)])
 	_check(tap_hs > game.tap_value() * (1.0 + Data.EARLY_X) * 0.99, "pace curve: and in a tap (%s against %s)" % [game.money(tap_hs), game.money(game.tap_value())])
 	_new_game(game)
+	var v37 := {"version": 36, "rebirth": {"count": 2, "earned": 61, "nodes": {}}}
+	game._migrate(v37)
+	_check(int(v37["rebirth"]["earned"]) == 61 * Data.RBP_SCALE and int(v37["rbp_x"]) == Data.RBP_SCALE and game.rbp_for(Data.REBIRTH_MIN) == 110, "v37: rebirth points x10 (61 -> %d), and £10B now gives %d" % [int(v37["rebirth"]["earned"]), game.rbp_for(Data.REBIRTH_MIN)])
+	var v37b := {"version": 37, "rbp_x": 10, "rebirth": {"count": 2, "earned": 610, "nodes": {}}}
+	game._migrate(v37b)
+	_check(int(v37b["rebirth"]["earned"]) == 610, "v37: a save already at the new scale is left alone")
 	var v36 := {"version": 35, "counters": {"taps_x": 1.0}, "channel": {"uploaded": 7, "boost_n": 3}}
 	game._migrate(v36)
 	_check(float(v36["counters"]["run_earned"]) == Data.MID_TO and int(v36["channel"]["boost_n"]) == 7 and int(v36["version"]) == game.SAVE_VERSION, "v36: a run under way is past the head start; a channel with 7 uploads gets the boost from its 8th")
@@ -928,7 +934,7 @@ func _run() -> void:
 	var rb_pend: int = game.rebirth_pending()
 	var rb_expect: int = game.rbp_for(game.run_gain() + game.claims_waiting())
 	var rb_got_rb: int = game.do_rebirth()
-	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 100, "£10T gives 100 RBP; a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
+	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 1100, "£10T gives 1,100 RBP; a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
 	_check(game.cash == 0.0 and game.biz.is_empty() and game.level == 1, "rebirth clears money and companies")
 	_check(game.rewards.is_empty(), "rebirth leaves no unclaimed rewards (claimed into the old run, never carried into the new one)")
 	_check(game.achieved.has("test_ach") and game.sci, "rebirth keeps achievements and settings")
@@ -985,8 +991,8 @@ func _run() -> void:
 	_new_game(game, true)
 	game.cash = 1.0e6
 	_check(not game.casino_open() and not game.buy_chips(100.0), "casino starts locked")
-	game.rebirth["earned"] = 10
-	_check(game.path_cost("u_casino") <= 10 and game.buy_node("hand_g") and game.buy_node("u_casino") and game.casino_open(), "the Sol Casino node opens it (%d RBP from the centre)" % 9)
+	game.rebirth["earned"] = 10 * Data.RBP_SCALE
+	_check(game.path_cost("u_casino") <= 10 * Data.RBP_SCALE and game.buy_node("hand_g") and game.buy_node("u_casino") and game.casino_open(), "the Sol Casino node opens it (%d RBP from the centre)" % (9 * Data.RBP_SCALE))
 	_check(not game.tables_open(), "roulette and blackjack need High tables too")
 	game.grant_node("u_tables")
 	_check(game.tables_open(), "High tables opens them")
@@ -3536,12 +3542,12 @@ func _rbfix(game) -> void:
 	_check(game.rebirth_pending() == 0, "rbfix: just under £10B earned still gives nothing")
 	game.cash += Data.REBIRTH_MIN * 0.02
 	game.recalc()
-	_check(game.can_rebirth() and game.rebirth_pending() == game.rbp_for(game.run_gain()) and game.rebirth_pending() >= 10, "rbfix: £10B earned on top opens it again (%d RBP)" % game.rebirth_pending())
+	_check(game.can_rebirth() and game.rebirth_pending() == game.rbp_for(game.run_gain()) and game.rebirth_pending() >= 110, "rbfix: £10B earned on top opens it again (%d RBP)" % game.rebirth_pending())
 	# Honest play pays the same: no start nodes, so nothing is taken off.
 	_new_game(game, true)
 	game.cash = 1.0e13
 	game.recalc()
-	_check(game.run_start_worth() == 0.0 and game.rebirth_pending() == 100, "rbfix: a run with no start cash still gets 100 RBP at £10T")
+	_check(game.run_start_worth() == 0.0 and game.rebirth_pending() == 1100, "rbfix: a run with no start cash still gets 1,100 RBP at £10T")
 	# 2. Every count achievement asks for no more than exists in Data.
 	var most := {"biz": Data.BUSINESSES.size(), "props": Data.PROPERTIES.size(), "collections": Data.COLLECTIONS.size(),
 		"mergers": Data.MERGERS.size(), "home": Data.HOMES.size() - 1, "managers": Data.BUSINESSES.size(),

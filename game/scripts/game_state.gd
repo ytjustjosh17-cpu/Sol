@@ -20,7 +20,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 36   # 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 37   # 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -56,6 +56,7 @@ var price_hist := {}   # sym -> Array of 1-minute prices
 var hist_q := {}       # sym -> Array of 15-minute prices
 var hist_h := {}       # sym -> Array of hourly prices
 var hist_m := {}       # sym -> Array of 6-hourly prices (v30: the month chart)
+var rbp_x: int = Data.RBP_SCALE   # v37 (1.8.2): the scale rebirth points are saved at (Data.RBP_SCALE)
 var bot := bot_default()   # v35 (1.8): the Bot Trader in the Stocks app (see "the Bot Trader")
 var market := market_default()   # v30: the crypto mood, all-time highs, price alerts, the halving (see "better crypto prices")
 var market_plain := false   # tests and the robot (SIM_MKT_PLAIN=1): the market as before 1.7 step 3 (no moods, Bitcoin lead, meme jumps or halving)
@@ -10333,7 +10334,7 @@ func to_dict() -> Dictionary:
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
 		"bot": bot,
 		"recordings": recordings, "videos": _vids_saved(), "channel": channel, "map": map.duplicate(),
-		"sol_version": _app_version(),
+		"sol_version": _app_version(), "rbp_x": rbp_x,
 	}
 
 
@@ -11252,6 +11253,12 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	if v < 36:
 		_migrate_v36(d)
 		v = 36
+	if v < 37:
+		# v37 (1.8.2): rebirth points x10, as the tree's prices (Data.RBP_SCALE).
+		if typeof(d.get("rebirth")) == TYPE_DICTIONARY and _num((d["rebirth"] as Dictionary).get("earned")):
+			d["rebirth"]["earned"] = int(d["rebirth"]["earned"]) * Data.RBP_SCALE
+		d["rbp_x"] = Data.RBP_SCALE
+		v = 37
 	d["version"] = v
 	return d
 
@@ -11615,7 +11622,7 @@ const SAVE_FIELDS := {
 }
 # Fields each save version brought in (the newest one present says the save
 # is at least that version), for a save whose version number is damaged.
-const SAVE_MARKS := [[35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+const SAVE_MARKS := [[37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
 const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
@@ -12608,6 +12615,7 @@ func load_game() -> void:
 	map = map_clean(_field(d, "map", {}), house_seed)
 	var sv = d.get("sol_version", "")
 	sol_version = String(sv) if typeof(sv) == TYPE_STRING and sv.length() <= 20 else ""
+	rbp_x = int(d.get("rbp_x", Data.RBP_SCALE)) if _num(d.get("rbp_x")) else Data.RBP_SCALE   # v37: _migrate brought older points up to this scale
 	_init_market()
 	recalc()
 	# S2: every field was read and the core of the game is what the file
@@ -13083,7 +13091,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
-	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map", "sol_version"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map", "sol_version", "rbp_x"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:
@@ -13160,7 +13168,8 @@ func can_rebirth() -> bool:
 func rebirth_pending() -> int:
 	## RBP a rebirth would give now: 10 at £10B earned this run, then the cube
 	## root (100 at £10T, 1,000 at £10Q). Past 1,000 it grows far more slowly, so
-	## waiting months can't buy the whole tree in one go (1.5.x: it costs 12,301 over 669 nodes).
+	## waiting months can't buy the whole tree in one go (1.5.x: it costs 12,301 over 669 nodes;
+	## 1.8.2: every point x10 and a rebirth pays a tenth more, so 110 at £10B and the tree 123,010).
 	## Only what the run added counts: the tree's start cash is taken off, so a
 	## run that starts above £10B can't be reborn again at once for free RBP.
 	## Rewards waiting to be claimed count too: a rebirth claims them first
@@ -13205,7 +13214,7 @@ func rbp_for(nw: float) -> int:
 	var base := 10.0 * pow(x, 1.0 / 3.0)
 	if base > Data.RBP_SOFT_CAP:
 		base = Data.RBP_SOFT_CAP * pow(x / pow(Data.RBP_SOFT_CAP / 10.0, 3.0), 1.0 / 9.0)
-	var v := floorf(base * (1.0 + minf(0.5, rb("rbp"))) + 1e-6)
+	var v := floorf(base * float(Data.RBP_SCALE) * Data.RBP_PAY * (1.0 + minf(0.5, rb("rbp"))) + 1e-6)   # 1.8.2: x10, then a tenth more
 	if is_nan(v):
 		return 0
 	return int(minf(v, Data.RBP_MAX))   # clamped before the cast: a huge net worth can't wrap below zero

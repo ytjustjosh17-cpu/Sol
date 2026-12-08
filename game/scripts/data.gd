@@ -847,9 +847,14 @@ const TERMS := [[1, 0.30], [3, 0.95], [7, 2.40]]   # days, total interest (1.2: 
 const TERM_CAP_H := 24.0
 const TERM_CAP_MIN := 1000.0     # 1.3.x: was £10K, which early on let a day of locking pay about half a day of income
 const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you locked
-const REBIRTH_MIN := 1.0e10          # net worth a run must add to rebirth, on top of its start cash (gives 10 RBP)
+const REBIRTH_MIN := 1.0e10          # net worth a run must add to rebirth, on top of its start cash (gives 110 RBP since 1.8.2)
 const RBP_SOFT_CAP := 1000.0         # past this a rebirth's RBP grows much more slowly (1.2)
-const RBP_MAX := 1.0e6               # a rebirth never gives more (p2 M2: a real run gives under 10,000; the tree costs 12,301)
+# 1.8.2 (owner: "10 is 100 ... it looks nicer", and "slightly more"): every
+# rebirth point and tree price is x RBP_SCALE; a rebirth pays RBP_PAY on top.
+# Old saves' points are scaled in _migrate_v37.
+const RBP_SCALE := 10
+const RBP_PAY := 1.1
+const RBP_MAX := 1.0e7               # a rebirth never gives more (p2 M2: a real run gives under 10,000; the tree costs 12,301)
 const SUN_PER_DAY := 4                # never more than this a day
 # What a caught sun gives: chance of a cash prize, else a short buff (1.1).
 const SUN_CASH_CHANCE := 0.5

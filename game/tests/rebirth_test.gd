@@ -346,9 +346,9 @@ func _map() -> void:
 	g.rebirth["nodes"] = {}
 	g.rebirth["earned"] = 0
 	g._rb_cache = {}
-	var plan: Array = page_script.buy_plan(40)
-	var line40: String = page_script.buys_line(40)
-	g.rebirth["earned"] = 40
+	var plan: Array = page_script.buy_plan(400)
+	var line40: String = page_script.buys_line(400)
+	g.rebirth["earned"] = 400
 	var bought := 0
 	for nid in plan:
 		if g.buy_node(String(nid)):
@@ -357,7 +357,7 @@ func _map() -> void:
 	for n in RebirthTree.nodes():
 		if g.node_open(String(n["id"])) and int(n["cost"]) <= g.rbp_free():
 			more = true
-	_ok(not plan.is_empty() and bought == plan.size() and not more, "40 points: the preview's %d nodes all buy, and nothing more fits (%s)" % [plan.size(), line40])
+	_ok(not plan.is_empty() and bought == plan.size() and not more, "400 points: the preview's %d nodes all buy, and nothing more fits (%s)" % [plan.size(), line40])
 	g.rebirth["nodes"] = keep_nodes
 	g.rebirth["earned"] = keep_earned
 	g._rb_cache = {}

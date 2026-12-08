@@ -880,7 +880,7 @@ func _company_double_taps(g, main) -> void:
 	for tn in RebirthTree.nodes():
 		if String(tn["id"]) != "core":
 			g.rebirth["nodes"][String(tn["id"])] = true
-	g.rebirth["earned"] = g.rbp_spent() + 40
+	g.rebirth["earned"] = g.rbp_spent() + 400
 	g._rb_cache = {}
 	g.cash = maxf(g.cash, g.rebirth_at() * 1000.0)
 	g.recalc()

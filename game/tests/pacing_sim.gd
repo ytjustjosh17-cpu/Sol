@@ -528,7 +528,7 @@ func _maybe_rebirth() -> void:
 		var min_run := float(OS.get_environment("SIM_RATE_MIN")) if OS.get_environment("SIM_RATE_MIN") != "" else 2.0
 		go = rate < best_rate * 0.92 and d_run > min_run
 	elif policy == "patient":
-		go = pend >= maxi(10, earned) or (g.completion() >= 0.95 and pend >= maxi(10, earned / 2))
+		go = pend >= maxi(10 * Data.RBP_SCALE, earned) or (g.completion() >= 0.95 and pend >= maxi(10 * Data.RBP_SCALE, earned / 2))
 	if not go:
 		return
 	var d: float = (g.sim_time - g.started_at) / 86400.0
