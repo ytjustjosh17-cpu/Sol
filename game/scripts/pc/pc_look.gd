@@ -138,10 +138,27 @@ class BevelButton:
 			down = on
 			queue_redraw()
 
+	func _draw_bare() -> void:
+		## A window's close and minimise: just the Phosphor icon, no box. It
+		## brightens under the pointer and dims while pressed.
+		var col := UI.SUB
+		if is_pressed():
+			col = UI.DIM
+		elif is_hovered():
+			col = UI.TEXT
+		var side := minf(minf(size.x, size.y) * 0.5, 18.0)
+		var box := Rect2((size - Vector2(side, side)) * 0.5, Vector2(side, side))
+		var tex := Icon.texture("x" if glyph == "close" else "minus")
+		if tex != null:
+			draw_texture_rect(tex, box, false, col)
+
 	func face_rect() -> Rect2:
 		return Rect2(face_inset, size - face_inset * 2.0)
 
 	func _draw() -> void:
+		if glyph == "close" or glyph == "min":
+			_draw_bare()
+			return
 		var r := face_rect()
 		var pressed_in := down or is_pressed()
 		var f := PcLook.FACE

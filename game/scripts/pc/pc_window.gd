@@ -30,6 +30,7 @@ var _drag := false
 var _drag_from := Vector2.ZERO
 var maximised := false
 var restore_rect := Rect2()     # where it was before it was maximised
+var fade: Control = null         # the soft fade over the app's bottom edge
 var grip: Control = null         # the size grip (a computer)
 var _rs := 0                     # the edges being dragged (EDGE_* bits), 0 = none
 var _rs_rect := Rect2()
@@ -71,6 +72,8 @@ func _init(a: AppWindow, can_move := false) -> void:
 		DeskUI.tip(min_b, "Minimise")
 		add_child(min_b)
 	add_child(app)
+	fade = Fade.new()
+	add_child(fade)
 	a.close_requested.connect(func(): close_pressed.emit())
 	if movable and Kit.desktop:
 		grip = Grip.new(self)
@@ -121,6 +124,8 @@ func _layout() -> void:
 	var c := client_rect()
 	app.position = c.position
 	app.size = c.size
+	fade.position = Vector2(c.position.x, c.end.y - Fade.H)
+	fade.size = Vector2(c.size.x, Fade.H)
 	if grip != null:
 		grip.size = Vector2(GRIP, GRIP)
 		grip.position = size - Vector2(GRIP, GRIP) - Vector2(1, 1)
@@ -141,13 +146,13 @@ func _draw() -> void:
 	if Kit.desktop:
 		# A short shadow from above: the window stands off the desktop.
 		draw_rect(Rect2(4, 6, size.x, size.y), Color(UI.SHADOW, 0.35), true)
-	PcLook.bevel(self, r, true)
+	# A thin frame in one token colour round a plain panel (no bevel).
+	draw_rect(r, UI.PANEL, true)
 	var bar := bar_rect()
 	draw_rect(bar, PcLook.TITLE_ON if active else PcLook.TITLE_OFF, true)
 	# A fine line of light along the bar's top: the glass of an old screen.
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x, 1.0)), Color(UI.TEXT, 0.18 if active else 0.08), true)
-	var c := client_rect().grow(2.0)
-	PcLook.sunken(self, c, PcLook.WELL)
+	draw_rect(r, UI.DIM if active else Color(UI.DIM, 0.6), false, 1.0)
 
 
 func _gui_input(e: InputEvent) -> void:
@@ -331,6 +336,22 @@ func set_covered(on: bool) -> void:
 		return
 	covered = on
 	app.visible = not on
+
+
+## A soft fade over the app's bottom edge: the content melts into the frame.
+## Never takes a tap.
+class Fade:
+	extends Control
+	const H := 18.0
+
+	func _init() -> void:
+		name = "Fade"
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var clear := Color(UI.PANEL, 0.0)
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]),
+			PackedColorArray([clear, clear, UI.PANEL, UI.PANEL]))
 
 
 ## The size grip at the bottom right (a computer): drag to resize from the

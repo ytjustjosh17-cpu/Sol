@@ -411,5 +411,6 @@ class Room:
 			var t2 := String(f[0])
 			var tw := UI.SEMI.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap).x
 			var px := clampf(float(f[1]) - tw * 0.5, 4.0, maxf(4.0, r.size.x - tw - 4.0))
-			draw_rect(Rect2(px - 4.0, float(f[2]) - float(cap) + 1.0, tw + 8.0, float(cap) + 5.0), Color(UI.BG, 0.85 * a2), true)
-			draw_string(UI.SEMI, Vector2(px, float(f[2])), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.GOLD, a2))
+			var py := maxf(float(f[2]), TOP + float(cap) + 3.0)   # never above the shelves: the title row stays clear
+			draw_rect(Rect2(px - 4.0, py - float(cap) + 1.0, tw + 8.0, float(cap) + 5.0), Color(UI.BG, 0.85 * a2), true)
+			draw_string(UI.SEMI, Vector2(px, py), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.GOLD, a2))
