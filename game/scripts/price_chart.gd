@@ -163,6 +163,7 @@ func _draw() -> void:
 	if show_range:
 		ChartKit.grid(self, _plot, marks, rng.x, rng.y, tick_text, fs, _plot.end.x + 10.0, end.y)
 	ChartKit.fill(self, _pts, size.y, _plot.position.y, _col)
+	ChartKit.line(self, _pts, _col)   # under the avg tag, so the line can't cover it
 	if avg_price > 0.0 and avg_price >= rng.x and avg_price <= rng.y:
 		# The one reference line: your average buy, labelled with its price.
 		var ay := ChartKit.y_of(avg_price, rng.x, rng.y, _plot)
@@ -172,7 +173,6 @@ func _draw() -> void:
 		var ty := clampf(ay, float(fs) * 0.5 + 4.0, size.y - float(fs) * 0.5 - 4.0)
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(0, ty - float(fs) * 0.5 - 4.0, aw + 12.0, float(fs) + 8.0), 5.0), UI.BG)
 		draw_string(UI.REG, Vector2(6.0, ty + float(fs) * 0.36), at, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
-	ChartKit.line(self, _pts, _col)
 	if show_range:
 		ChartKit.guide(self, end + Vector2(6, 0), _plot.end.x + 6.0, _col)
 		ChartKit.now_tag(self, _plot.end.x + 6.0, end.y, now_t, _col, fs, size.y)

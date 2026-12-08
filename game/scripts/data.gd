@@ -1229,10 +1229,23 @@ const WHATS_NEW_PHONE_ONLY := ["widget"]
 const WHATS_NEW_PC_ONLY := ["on PC:", "PC:"]
 
 
+const WHATS_NEW_SHOWN := 7   # a phone's What's new shows this many lines, then "More"
+
+
+static func whats_new_lines(desktop: bool) -> Array:
+	## The notes this device shows, one entry a line.
+	return _whats_new_keep(desktop)
+
+
 static func whats_new_text(desktop: bool) -> String:
 	## What's new as one text. Phones: one line each, as always, without the
 	## computer-only lines. A computer leaves out phone-only lines and puts a
 	## blank line between notes, so a wrapped note never runs into the next.
+	var keep := _whats_new_keep(desktop)
+	return "\n\n".join(keep) if desktop else "\n".join(keep)
+
+
+static func _whats_new_keep(desktop: bool) -> Array:
 	var keep: Array = []
 	for line in WHATS_NEW:
 		var other := false
@@ -1246,7 +1259,7 @@ static func whats_new_text(desktop: bool) -> String:
 					other = true
 		if not other:
 			keep.append(String(line))
-	return "\n\n".join(keep) if desktop else "\n".join(keep)
+	return keep
 
 
 # What each game pays back over time, as its own info sheet says (the three

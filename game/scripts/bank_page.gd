@@ -7,6 +7,8 @@ extends Page
 const DAYS := ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 var _saved: Label
+var _pause_card: Control
+var _pause_l: Label
 var _rate: Label
 var _full: Label
 var _loan_title: Label
@@ -44,6 +46,15 @@ func build() -> void:
 		_build_desk()
 		return
 	body.add_child(ClaimList.new(["term"]))   # ended terms wait here for a tap
+	# While a loan runs: one banner says savings and terms are paused (not a line on every row).
+	var pcv := card()
+	_pause_card = pcv.get_parent()
+	_pause_card.name = "PausedBanner"
+	var pb := padded(pcv, 16, 12)
+	_pause_l = UI.label(PAUSED + ". Savings and terms resume when it is paid off.", UI.FS_SECONDARY, UI.TEXT)
+	_pause_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pb.add_child(_pause_l)
+	_pause_card.visible = false
 	var sc := card()
 	var sp := padded(sc, 16, 14)
 	sp.add_child(UI.label("Savings", UI.FS_CAPTION, UI.SUB))
@@ -163,6 +174,14 @@ func refresh() -> void:
 		# Borrow or save, never both: no interest while a loan runs.
 		_rate.text = PAUSED
 		_full.text = "Resumes when the loan is paid"
+		if not Kit.desktop:
+			_rate.visible = false   # the banner above says it once
+			_full.visible = false
+	elif not Kit.desktop:
+		_rate.visible = true
+		_full.visible = true
+	if not Kit.desktop and _pause_card != null:
+		_pause_card.visible = paused()
 	var l := Game.loan()
 	var has := not l.is_empty()
 	var fee := int(round(Data.LOAN_FEE * 100.0))
@@ -346,7 +365,7 @@ func _refresh_terms() -> void:
 	var room := Game.term_cap_left()
 	_room_l.text = "Lock up to %s" % Game.money_short(room)
 	if not Game.loan().is_empty():
-		_room_l.text = PAUSED   # no term while a loan runs
+		_room_l.text = ""   # no term while a loan runs: the banner says it
 	for it in _opt_rows:
 		var row: Row = it[0]
 		var d: int = it[1]

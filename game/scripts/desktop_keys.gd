@@ -114,6 +114,9 @@ static func build_list(cols := 2) -> Control:
 
 static func open_sheet() -> void:
 	## F1 or ?: every key in one window. Once open, F1 again does nothing.
+	## A phone has no keyboard: its sheet would wrap every two letters.
+	if not Kit.desktop:
+		return
 	var list := build_list(2)
 	list.set_meta("wide_sheet", true)
 	Kit.sheet("Keys", "Each casino game shows its own keys under its main button.", [

@@ -326,6 +326,7 @@ func push(p: Control, from_tab := false) -> void:
 			from = String(under.get("title"))
 		_crumb(p, from, "close" if in_pane and _stack.size() == 1 else "back")
 	_sync_back()
+	_light_tab()
 	if in_pane:
 		_apply_safe_area()   # opens the pane (the tab page narrows beside it)
 		_slide_into_pane(p, null if under == _pages[_current] else under)
@@ -355,6 +356,18 @@ static func _screen_name(p: Control) -> String:
 	if sc != null and sc.get_global_name() != "":
 		return String(sc.get_global_name())
 	return String(p.name)
+
+
+func _light_tab() -> void:
+	## The tab bar lights the tab the open page belongs to: a company page
+	## lights Business; any other page (a PC app, the map) the tab you came from.
+	if sidebar != null:
+		return
+	var lit := _current
+	for q in _stack:
+		if q is BusinessDetail:
+			lit = 1
+	_nav.set_active(lit)
 
 
 func _play_after_build(t: Tween) -> void:
@@ -403,6 +416,7 @@ func pop() -> void:
 	if back_btn != null and back_btn.visible:
 		_last_back_ms = Time.get_ticks_msec()   # Back leaves the bar now (_on_nav_tab)
 	_sync_back()
+	_light_tab()
 	if p.get_parent() == _pane:
 		_pop_pane(p)
 		return

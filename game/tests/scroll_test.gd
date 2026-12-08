@@ -891,7 +891,7 @@ func _company_double_taps(g, main) -> void:
 	var tc_pend: int = g.rebirth_pending()
 	_ok(g.tree_complete() and tc_pend > 0 and not bool(rp5._go.get_meta("blocked", true)) and rp5._go.text.contains(g.points_short(tc_pend)),
 		"rebirth: with the whole tree owned the button still offers +%d (%s)" % [tc_pend, rp5._go.text])
-	_ok(rp5._wait.visible and rp5._wait.text.contains("spare points") and rp5._sub.text == "Tree complete" and rp5._rbp.text.contains("spare points"),
+	_ok(rp5._wait.visible and rp5._wait.text.contains("spare points") and rp5._sub.text == "Tree complete" and rp5._rbp.text.contains("spare"),
 		"rebirth: the page says the points are kept as spare points (%s)" % rp5._wait.text)
 	main.pop()
 	await create_timer(0.5).timeout
@@ -970,7 +970,7 @@ func _double_tap_checks(main, g) -> void:
 		# On the switch itself (not the row's name): it once flipped twice there.
 		await _wobble_tap(form.switch_of("shares").get_global_rect().get_center())
 		await _wobble_tap(form.seg.button(0).get_global_rect().get_center())
-		form_ok = form.switch_of("shares").on and form.row_of("shares").value_l.text == "On" and float(form.value["frac"]) == 0.25 and not g.smart_spend_set()
+		form_ok = form.switch_of("shares").on and float(form.value["frac"]) == 0.25 and not g.smart_spend_set()
 	_ok(form_ok, "smart spend sheet: a wobbly tap flips Shares and picks A quarter (not saved yet)")
 	var save_b: Button = null
 	for n in kit.find_children("*", "Button", true, false):

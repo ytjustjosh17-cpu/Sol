@@ -833,14 +833,17 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 		var bc := Game.bulk_cost(id, shown)
 		if Game.cash < bc:
 			# A greyed +1 says why (a3 M16): when you can afford it.
-			var wt := BusinessPage.eta(bc)
-			_unit_note.text += (" · afford in %s" % wt) if wt != "" else " · need %s more" % Game.money_short(bc - Game.cash)
+			# The wait sits inside the price ("+1 · £1.73M · in 3 h"); no wait to give: say what is missing.
+			if PriceChip.short_eta(bc) == "":
+				_unit_note.text += " · need %s more" % Game.money_short(bc - Game.cash)
 	elif inc_before > 0.0:
 		_unit_note.text = BusinessPage.change_text(inc_before, BusinessPage.unit_gain(id, shown)) + ("" if mile_txt == "" else " · " + mile_txt)
 	else:
 		_unit_note.text = ("+%s/h each" if _desk else "+%s /h each") % Game.money_short(Game.biz_income(id) / float(maxi(1, units))) + ("" if mile_txt == "" else " · " + mile_txt)
 	var cost := Game.bulk_cost(id, shown)
 	_buy.text = "+%d · %s" % [shown, Game.money_short(cost)]
+	if not _desk and Game.cash < cost:
+		_buy.text = "+%d · %s" % [shown, PriceChip.wait_text(Game.money_short(cost), cost)]
 	if _desk:
 		PriceChip.paint(_buy, PriceChip.state(n > 0 and Game.cash >= cost))   # the summary holds the pale one
 	else:
@@ -894,8 +897,10 @@ func _refresh_expand(_b: Dictionary, stage: int, _units: int, _cap: int, full: b
 	var cost := Game.expansion_cost(id)
 	_exp_btn.text = "Expand · " + Game.money_short(cost)
 	var wait := BusinessPage.eta(cost)
-	_exp_eta.visible = Game.cash < cost and wait != ""
+	_exp_eta.visible = _desk and Game.cash < cost and wait != ""   # the phone puts the wait inside the price
 	_exp_eta.text = "Afford in " + wait
+	if not _desk and Game.cash < cost:
+		_exp_btn.text = "Expand · " + PriceChip.wait_text(Game.money_short(cost), cost)
 	# The main action only while units are full; otherwise +1 is the main one.
 	_exp_btn.custom_minimum_size.y = UI.BTN_PRIMARY_H if full else UI.BTN_H
 	if _desk:

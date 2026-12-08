@@ -450,7 +450,44 @@ static func _show_whats_new() -> void:
 	Game.ui["seen_new"] = Data.RELEASE
 	# One short line each, no bullets (easier to read). On a short landscape
 	# screen the text scrolls and the button stays pinned in view (Kit).
-	Kit.sheet("What's new in %s" % Data.RELEASE, Data.whats_new_text(Kit.desktop), [{"text": "Done", "style": "primary"}])   # one-button sheets say Done (Backup, Report)
+	if Kit.desktop:
+		Kit.sheet("What's new in %s" % Data.RELEASE, Data.whats_new_text(true), [{"text": "Done", "style": "primary"}])   # one-button sheets say Done (Backup, Report)
+		return
+	# A phone: one bullet a line with a bold first word, seven at most, then More.
+	var lines := Data.whats_new_lines(false)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	var extra: Array = []
+	for i in lines.size():
+		var words := String(lines[i]).split(" ", true, 1)
+		var rt := RichTextLabel.new()
+		rt.bbcode_enabled = true
+		rt.fit_content = true
+		rt.scroll_active = false
+		rt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rt.add_theme_font_override("normal_font", UI.REG)
+		rt.add_theme_font_override("bold_font", UI.SEMI)
+		rt.add_theme_font_size_override("normal_font_size", Kit.fs_body())
+		rt.add_theme_font_size_override("bold_font_size", Kit.fs_body())
+		rt.add_theme_color_override("default_color", UI.SUB)
+		var first := String(words[0]).replace("[", "[lb]")
+		var rest := (" " + String(words[1]).replace("[", "[lb]")) if words.size() > 1 else ""
+		rt.text = "[b][color=#%s]%s[/color][/b]%s" % [UI.TEXT.to_html(false), first, rest]
+		if i >= Data.WHATS_NEW_SHOWN:
+			rt.visible = false
+			extra.append(rt)
+		list.add_child(rt)
+	if not extra.is_empty():
+		var more := UI.text_btn("More", UI.TEXT)
+		more.name = "More"
+		more.pressed.connect(func():
+			Kit.tick()
+			for r in extra:
+				r.visible = true
+			more.queue_free())
+		list.add_child(more)
+	Kit.sheet("What's new in %s" % Data.RELEASE, "", [{"text": "Done", "style": "primary"}], true, list)
 
 
 

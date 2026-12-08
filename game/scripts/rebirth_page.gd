@@ -171,7 +171,7 @@ func refresh() -> void:
 	if _rbp == null:
 		return
 	var done := tree_complete()
-	_rbp.text = ("%s spare points" if done else "%s points") % Game.points_short(Game.rbp_free(), 100000)
+	_rbp.text = ("%s spare" if done else "%s points") % Game.points_short(Game.rbp_free(), 100000)
 	var pend := Game.rebirth_pending()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1

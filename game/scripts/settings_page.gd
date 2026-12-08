@@ -360,8 +360,12 @@ func _switch_row(parent: Control, icon: String, title: String, start: bool, appl
 	r._h.add_child(sw)
 	# On a very narrow screen (a fold's cover) the switch alone shows On or
 	# Off and the title may wrap; phones keep the word on one line.
+	if not _desk:
+		r.value_l.visible = false   # no On/Off word on a phone
+		r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long title wraps, never cut off
+		r.title_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	r.resized.connect(func():
-		var show := switch_word_fits(r, sw)
+		var show := _desk and switch_word_fits(r, sw)
 		if r.value_l.visible != show:
 			r.value_l.visible = show
 			# and a long title may take two lines
@@ -406,6 +410,9 @@ func refresh() -> void:
 
 
 static func _on_off(on: bool) -> String:
+	## The word beside a switch: a computer only (a phone's switch says it by itself).
+	if not Kit.desktop:
+		return ""
 	return "On" if on else "Off"
 
 

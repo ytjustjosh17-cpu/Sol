@@ -51,7 +51,7 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 		# A very narrow row (a fold's cover) shows the switch alone, so the
 		# name fits (as Settings' own switch rows).
 		r.resized.connect(func():
-			var show := SettingsPage.switch_word_fits(r, sw)
+			var show := Kit.desktop and SettingsPage.switch_word_fits(r, sw)
 			if r.value_l.visible != show:
 				r.value_l.visible = show)
 		add_child(r)
@@ -115,6 +115,8 @@ func row_of(key: String) -> Row:
 
 
 static func _word(on: bool) -> String:
+	if not Kit.desktop:
+		return ""   # a phone's switch says it by itself
 	return "On" if on else "Off"
 
 
