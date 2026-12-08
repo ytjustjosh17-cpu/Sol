@@ -3171,6 +3171,8 @@ func _map_joins() -> void:
 	## none of it moves a penny.
 	await _close_all()
 	await _set_size(_dev("desk-1440"))
+	g.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat, so income can't drift while the map is open
+	g.recalc()
 	var money := [g.cash - g.total_earned, g.business_per_hour(), g.biz.size()]   # what was spent, what pays (income still ticks in)
 	main.set("_last_tab_ms", -100000)
 	main.show_page(1)
