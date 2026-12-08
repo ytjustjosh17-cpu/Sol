@@ -39,6 +39,8 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 - A small chart of Pip's balance over 7 days.
 - **Daily report**: when you come back, Pip says what happened in one line ("+£2.1M while you slept").
 - The same strategies and upgrades as today, shown as cards with icons, not paragraphs.
+- **Pip is useful first, cute second** (research): its job comes before its jokes. It speaks only when something happened (a trade, a new best, you came back), stays quiet otherwise, and has a few lines for each moment so it never repeats itself. On a loss it is humble ("Oops, I'll be careful"), never sad at you.
+- Moods are a small set of states (idle, thinking, happy, oops, sleepy), each with a word beside it, so the face is never the only clue. Reduce motion shows a still Pip. A setting turns its bubbles off.
 - Pip levels up with the existing bot upgrades; each level gives a small new look (a hat, a scarf, a jetpack). Looks only, no money.
 - Put cash in and take it out exactly as today (same rules, same safety net). The Stocks app gets a small "Open Pip" link.
 
@@ -63,13 +65,17 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 | 3 companies | Goals and the calendar |
 | Any time | Map (it has no money) |
 
+- **Preview early** (research): the next unlock shows once you have about a third of the way, so you know what's coming. Never more than 2 or 3 goals in view, and never a wall of locks.
+- Each unlock arrives with one line in the form problem, then answer: "Cash sitting idle? The Bank pays interest." Then the button.
 - **Rescue rule**: if a player is stuck (no buy for 30 minutes of play), the next unlock opens anyway.
+- Once opened, always open, even after a rebirth.
 - Old saves: everything they already have stays open.
 
 ### C2. A first rebirth that feels worth it
 - **Timing targets (owner):** the first rebirth opens and feels right at about **day 9 to 10**, the second run at about **day 7 to 9**. Waiting longer still gives more points, so a patient player can choose to. Today a rebirth opens at £10B added (about day 13), so the threshold comes down (about £1B to £2B added) with the points curve re-tuned so the same money gives the same points; the rebirth robot checks both targets and the whole tree's 60 to 90 days.
 - **Rebirth forecast** on the Rebirth page: "Now: 110 points. At £1T: 506 points (+360%)." A small marker says **Good time** once waiting would add less than a fifth more per day.
 - **First rebirth gift**: run 2 starts with your first three companies already open, so it is clearly faster than run 1 (the research: each run must feel quicker).
+- **Every rebirth must speed up the start at once** (research): the first minutes of a new run are visibly quicker than last time, and every rebirth buys at least one node.
 - A cheap first tree node that pays at once (the start cash node, priced so the first rebirth always buys it).
 
 ### C3. Something to do after day 21 (the late wall)
@@ -78,12 +84,15 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 - At each stage you **choose** one of two perks (for example "companies +5%" or "rent +15%"), so it's a decision, not a wait.
 - Finishing one gives a medal and a skyline piece on Earn.
 - They reset on rebirth like companies. They count a little to 100%.
+- **No deserts** (research): the robot checks the longest wait between buys after day 21 and it must stay short; a project stage is always within reach.
 
 ### C4. Runs that feel different
 **Run twists**: at each rebirth, pick 1 of 3 twists for the next run.
 - Examples: *Crypto boom* (coins x2, companies -10%), *Property market* (rent x2, shares -10%), *Lean start* (prices -20%, taps -50%), *Calm run* (no twist, no bonus).
 - Harder twists give **more rebirth points** at the end (up to +20%).
 - Always one plain choice, so nobody is forced into a twist.
+- **Each twist changes how you play, not just a number against you** (research: a twist that is only "x0.5 income" feels like grinding). Better examples: *No managers* (every expansion by hand), *Small empire* (at most 8 companies, each earns more), *Crypto boom*, *Landlord* (start with a property, companies cost more), *Speed run* (prices -30%, the run must end by day 7 or the bonus goes).
+- A twist's extra points are shown before you pick it.
 
 ### C5. The casino in your first run
 - At the first £1B, a one-off **Casino night**: a free visit with a small pile of chips (about 10 minutes of income). The full unlock stays in the tree.
@@ -114,11 +123,22 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 
 **Save safety:** new saved fields (unlocks seen, twist, megaprojects, Pip's looks) each get a load default, a migrate step and a save version bump. Old saves keep everything they have.
 
+**Robot checks added for 1.9:** the longest gap between buys (no "unlock deserts"), the first rebirth day (target 9 to 10), the second run's length (7 to 9), and the whole tree (60 to 90 days).
+
 **Pace:** the game must never get easier by accident. C2 and C4 add rebirth points; the tree's 60 to 90 day target is checked with the rebirth robot.
 
 ## Owner's answers
 
 1. **Pip** is the name.
-2. Megaprojects: explained; waiting for the owner's OK or other builds.
+2. Megaprojects: the five builds are fine.
 3. Harder run twists give extra rebirth points: yes.
 4. First rebirth about day 9 to 10, second about day 7 to 9 (C2).
+
+## Research notes (Exa, December 2026)
+
+- Rebirth points: Sol uses the cube root, the genre's balanced middle (10x money gives about 2.15x points). What matters as much: a visible speed-up at the start of each run, a named target to aim at, and a bonus every rebirth. (open-loop-games.github.io incremental-math prestige page)
+- Timing: a multi-day idle game's first reset comes after days and later runs span days, which matches the day 9 to 10 and 7 to 9 targets. Show a clear "good time" marker rather than make players do the maths.
+- Unlocks: preview the next thing at about 30% of its price (Kittens Game), add a fallback for stuck players (Universal Paperclips), explain each unlock as problem then answer (Trimps), and keep things open once unlocked. (incrementalgames.org onboarding guide)
+- Late game: "the wall is where players quit"; give a new choice, not a longer wait; check for deserts with the robot. (gamedesign.gg, hayao.dev incremental codex)
+- Challenges and twists should force a different strategy, not just a multiplier against you. (incrementalgames.org design principles, missroot.com prestige guide)
+- Helper characters: useful first; a small set of named states; quiet when there's nothing to say; varied lines; a mute and a still version for reduced motion; humble about mistakes. (Game Developer "A Good Companion", ExodeUI mascot states, Kuri robot interaction notes)
