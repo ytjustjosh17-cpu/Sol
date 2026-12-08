@@ -67,6 +67,7 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 - Old saves: everything they already have stays open.
 
 ### C2. A first rebirth that feels worth it
+- **Timing targets (owner):** the first rebirth opens and feels right at about **day 9 to 10**, the second run at about **day 7 to 9**. Waiting longer still gives more points, so a patient player can choose to. Today a rebirth opens at £10B added (about day 13), so the threshold comes down (about £1B to £2B added) with the points curve re-tuned so the same money gives the same points; the rebirth robot checks both targets and the whole tree's 60 to 90 days.
 - **Rebirth forecast** on the Rebirth page: "Now: 110 points. At £1T: 506 points (+360%)." A small marker says **Good time** once waiting would add less than a fifth more per day.
 - **First rebirth gift**: run 2 starts with your first three companies already open, so it is clearly faster than run 1 (the research: each run must feel quicker).
 - A cheap first tree node that pays at once (the start cash node, priced so the first rebirth always buys it).
@@ -115,8 +116,9 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 
 **Pace:** the game must never get easier by accident. C2 and C4 add rebirth points; the tree's 60 to 90 day target is checked with the rebirth robot.
 
-## Questions for you
+## Owner's answers
 
-1. Is **Pip** a good name? (Others: Bolt, Byte, Tik.)
-2. Megaprojects: are the five ideas OK, or do you want different builds?
-3. Run twists: OK to give extra rebirth points for harder ones?
+1. **Pip** is the name.
+2. Megaprojects: explained; waiting for the owner's OK or other builds.
+3. Harder run twists give extra rebirth points: yes.
+4. First rebirth about day 9 to 10, second about day 7 to 9 (C2).
