@@ -10,6 +10,8 @@ Ship it in four parts (1.9.0 is all four). Each part is tested and pushed on its
 
 ## Part A: quick design fixes (from the screen review)
 
+Done in 1.8.2 apart from item 12 (PC text size and the PC company page), which moves to Part D.
+
 1. **Keys sheet on phone** is broken (text wraps every 2 letters). Phones hide it; the PC keeps it.
 2. **What's new**: one bullet each, a bold first word, at most 7 lines, then "More".
 3. **Tree complete**: the header stays on screen; shorter "spare points" button.

@@ -1,5 +1,18 @@
 # Changelog
 
+## Cleaner screens
+
+- What's new is now short bullets with a bold first word, 7 at most, then More.
+- Settings switches lose the On and Off words; the switch says it.
+- The bank shows "Paused: loan" once, as one banner.
+- Company pages: the wait sits inside the price ("£548K · in 51 min").
+- The tab you are on stays lit (a company page lights Business).
+- Rebirth tree done: the header fits and the button reads "400 spare".
+- Share chart: the avg tag can no longer be covered by the line. "Show on map" sits beside its heading.
+- PC windows: a plain X, a thin frame and a soft fade at the bottom. The miner's +BTC stays inside the rig.
+- Red coin logos get a thin ring, so the sun stays the only big red.
+- The keys sheet is PC only.
+
 ## Rebirth runs fixed
 
 - Rebirth points look bigger and pay a little more: every point and tree price is x10, and a rebirth pays a tenth more on top (£10B now gives 110, was 10; £10T gives 1,100). Points you already have are x10 too, so nothing is lost.
