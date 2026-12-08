@@ -78,6 +78,14 @@ var _away_btn: Button
 var _away_top: HBoxContainer
 var _away_wrow: HBoxContainer
 var _away_was := false
+var _away_stops: HBoxContainer      # C6: what stopped (icon and a few words each)
+var _away_stop_l: Array = []        # its two chips: [Icon, Label] pairs
+var _away_buy_row: HBoxContainer    # C6: the one best next buy and its Buy button
+var _away_buy_l: Label
+var _away_buy_sub: Label
+var _away_buy_btn: Button
+var _away_buy_key := ""
+var _away_brief_ms := -10000
 var _away_key := ""
 var _dirty := false   # Game.changed fires ~10 times a second; redraw at 4 Hz
 var _level_btn: Button      # the tray's tiles on a phone; the tiles under the tower on a computer
@@ -294,6 +302,41 @@ func _ready() -> void:
 	_away_sep.color = UI.RAISED
 	_away_sep.custom_minimum_size = Vector2(0, 1)
 	_away_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# C6: the briefing: what stopped, then the one best next buy.
+	_away_stops = HBoxContainer.new()
+	_away_stops.add_theme_constant_override("separation", 12)
+	_away_stops.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av.add_child(_away_stops)
+	for i in AwayBrief.MAX_STOPS:
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 6)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := Icon.new("briefcase", UI.SUB, 16.0)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cell.add_child(ic)
+		var tl := _away_line(cell, UI.FS_CAPTION, UI.SUB)
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_away_stops.add_child(cell)
+		_away_stop_l.append([cell, ic, tl])
+	_away_buy_row = HBoxContainer.new()
+	_away_buy_row.add_theme_constant_override("separation", 12)
+	av.add_child(_away_buy_row)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 0)
+	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	_away_buy_row.add_child(bv)
+	_away_buy_l = _away_line(bv, 15, UI.TEXT, true)
+	_away_buy_sub = _away_line(bv, 13, UI.SUB)
+	_away_buy_btn = UI.pill("Buy", UI.TEXT, UI.INK, 15, 24)
+	_away_buy_btn.name = "AwayBuy"
+	UI.paint_outline(_away_buy_btn, UI.TEXT, 24)   # Claim stays the card's one filled button
+	_away_buy_btn.custom_minimum_size = Vector2(96, 48)
+	_away_buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_away_buy_btn.pressed.connect(_on_away_buy)
+	Kit.press_fx(_away_buy_btn)
+	_away_buy_row.add_child(_away_buy_btn)
 	var sepbox := MarginContainer.new()
 	sepbox.add_theme_constant_override("margin_top", 6)
 	sepbox.add_theme_constant_override("margin_bottom", 4)
@@ -1079,6 +1122,8 @@ func _refresh_away() -> void:
 			_away_wait.visible = false
 			_away_wait_sub.visible = false
 			_away_sep.get_parent().visible = false
+			_away_stops.visible = false   # the briefing is for a real time away
+			_away_buy_row.visible = false
 			# Got it under the words (they get the card's whole width, so a
 			# narrow sideways column still shows them whole).
 			_away_wrow.visible = true
@@ -1143,6 +1188,8 @@ func _refresh_away() -> void:
 				UI.paint_outline(_away_btn, UI.TEXT, ar)
 			if show == _away_was:
 				_layout()   # the card's height may have changed
+		if _refresh_brief() and show == _away_was:
+			_layout()   # the briefing's rows came or went
 		# The calendar gift is in the claim list (and named here), so nothing
 		# else needs to show it.
 		Game.streak_unseen = []
@@ -1150,6 +1197,57 @@ func _refresh_away() -> void:
 		_away_was = show
 		_away.visible = show
 		_layout()
+
+
+func _refresh_brief() -> bool:
+	## C6: the briefing's two rows, read from the game at most once a second
+	## (the best buy weighs every company). True when the rows' size changed.
+	var now := Time.get_ticks_msec()
+	if now - _away_brief_ms < 1000 and now >= _away_brief_ms and _away_buy_key != "":
+		return false
+	_away_brief_ms = now
+	var stops := AwayBrief.stops()
+	var b := AwayBrief.best()
+	var key := AwayBrief.key(stops, b)
+	if key == _away_buy_key:
+		return false
+	_away_buy_key = key
+	_away_stops.visible = not stops.is_empty()
+	for i in _away_stop_l.size():
+		var cell: Control = _away_stop_l[i][0]
+		cell.visible = i < stops.size()
+		if i < stops.size():
+			(_away_stop_l[i][1] as Icon).kind = String(stops[i]["icon"])
+			(_away_stop_l[i][1] as Icon).queue_redraw()
+			(_away_stop_l[i][2] as Label).text = String(stops[i]["text"])
+	_away_buy_row.visible = not b.is_empty()
+	if not b.is_empty():
+		_away_buy_l.text = String(b["name"])
+		var can := bool(b["can"])
+		_away_buy_btn.visible = can
+		var sub := "%s  ·  %s" % [String(b["what"]), Game.money_short(float(b["price"]))]
+		if not can:
+			sub = Game.money_short(float(b["price"])) + ("  ·  " + String(b["wait"]) if String(b["wait"]) != "" else "")   # no button: the line has the room
+		_away_buy_sub.text = sub
+	return true
+
+
+func _on_away_buy() -> void:
+	## C6: Buy in the briefing: one buy per tap (a quick second tap is the
+	## same tap), through Game.buy_best (the buy Smart spend makes).
+	if not BusinessPage.once(_away_buy_btn) or not Game.away_unseen:
+		return
+	Kit.tick()
+	var got := Game.buy_best()
+	if got.is_empty():
+		Kit.toast("Not enough cash yet")
+	else:
+		Kit.haptic("success")
+		Kit.toast("Bought: %s" % String(got[0]))
+	Game.flush_changes()
+	_away_buy_key = ""   # the next best buy now
+	_away_brief_ms = -10000
+	_refresh()
 
 
 var _away_shut_ms := -10000   # when the away card closed (see _on_next)

@@ -269,6 +269,19 @@ static func goal_left_text(g: Dictionary) -> String:
 	return "Not yet"
 
 
+static func streak_text(st: int) -> String:
+	## "3 play days", and the grace day beside it: "1 grace day" (a missed day
+	## is forgiven), or "grace back in 4 days" after it was used.
+	var t := "%d play day%s" % [st, "" if st == 1 else "s"]
+	if st > 0:
+		if Game.grace_ready():
+			t += "  ·  1 grace day"
+		else:
+			var b := Game.grace_back_days()
+			t += "  ·  grace back in %d day%s" % [b, "" if b == 1 else "s"]
+	return t
+
+
 static func deal_text(sp: Dictionary) -> String:
 	var what := PcMail.wants_text(sp)
 	if String(sp["state"]) == "up":
@@ -295,7 +308,7 @@ func _tick_overview() -> void:
 	_put("Views", VidKit.count(float(Game.channel.get("views", 0.0))))
 	_put("Trend", ", ".join(Game.trending_topics().map(func(t): return Game.topic_name(String(t)))))
 	var st := Game.streak_days()
-	_put("Streak", "%d play day%s" % [st, "" if st == 1 else "s"])
+	_put("Streak", streak_text(st))
 	_put("Viral", str(int(Game.channel.get("viral_n", 0))))
 	var best: Dictionary = Game.channel.get("best", {})
 	_put("Best", "Best video: %s, %s views" % [String(best.get("title", "")), VidKit.count(float(best.get("views", 0.0)))] if not best.is_empty() else "Your best video shows here.")

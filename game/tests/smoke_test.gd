@@ -1724,6 +1724,7 @@ func _run() -> void:
 	await _pc17(game, main)
 	await _videos17(game)
 	_channel18(game)
+	_away_c6(game)
 	_pc_old_saves(game)
 	_savefiles(game)
 	await _price_chips(game, main)
@@ -4674,6 +4675,75 @@ func _ch18_video(game, topic: String, length: int, score: int, title_i := 0, thu
 	game.upload_video(id, title_i, thumb_i)
 	game.advance(game.upload_left_s(id) + 0.5)
 	return id
+
+
+func _invested_sum(game) -> float:
+	var t := 0.0
+	for id in game.biz.keys():
+		t += float(game.biz[id]["invested"])
+	return t
+
+
+func _away_c6(game) -> void:
+	## C6: the away briefing (what stopped, one best buy that buys once) and the
+	## posting streak's grace day (a missed day holds once a week, two reset).
+	_ch18_game(game)
+	game.cash = 0.0
+	game.recalc()
+	var b: Dictionary = AwayBrief.best()
+	_check(not b.is_empty() and not bool(b["can"]) and float(b["price"]) > 0.0 and String(b["name"]).contains(String(Data.business("shop")["name"])), "away brief: the best buy is named with its price, and Buy waits for the cash (%s)" % str(b))
+	var inv0 := _invested_sum(game)
+	_check(game.buy_best().is_empty() and is_equal_approx(_invested_sum(game), inv0) and game.cash == 0.0, "away brief: Buy with too little cash buys nothing")
+	var price: float = float(game.best_buy()[3])
+	game.cash = price * 3.0
+	var got: Array = game.buy_best()
+	_check(not got.is_empty() and absf(_invested_sum(game) - inv0 - price) < 0.01 and absf(game.cash - price * 2.0) < 0.01, "away brief: Buy pays the shown price once (%s)" % str(got))
+	# What stopped.
+	game.biz["shop"]["units"] = game.capacity("shop")
+	_check(AwayBrief.stops().any(func(st): return String(st["text"]) == "%s full" % String(Data.business("shop")["name"])), "away brief: a full company is listed")
+	game.record_video("tech", 1, 80)
+	_check(AwayBrief.stops().any(func(st): return String(st["text"]) == "Editor idle"), "away brief: an idle editor with a recording waiting is listed")
+	_check(AwayBrief.stops().size() <= AwayBrief.MAX_STOPS, "away brief: at most %d things stopped" % AwayBrief.MAX_STOPS)
+	# Grace day: one missed day holds (once a week), two reset.
+	_ch18_game(game)
+	var day: float = Data.VID_DAY_S
+	game.channel["t"] = 7.0 * day + 5.0
+	game.channel["st_day"] = 5
+	game.channel["st_n"] = 4
+	game.channel["st_g"] = -1
+	_check(game.grace_ready() and game.streak_days() == 4, "grace: a day missed, the streak still shows (%d)" % game.streak_days())
+	_ch18_video(game, "tech", 2, 80)
+	_check(int(game.channel["st_n"]) == 5 and int(game.channel["st_day"]) == 7 and int(game.channel["st_g"]) == 7 and not game.grace_ready() and game.grace_back_days() == Data.VID_GRACE_EVERY, "grace: the upload after one missed day goes on from 4 to 5 and uses the grace")
+	game.channel["t"] = 13.0 * day + 5.0
+	game.channel["st_day"] = 11
+	game.channel["st_n"] = 5
+	_check(game.streak_days() == 0, "grace: a second miss within a week shows no streak")
+	_ch18_video(game, "tech", 2, 80)
+	_check(int(game.channel["st_n"]) == 1 and int(game.channel["st_day"]) == 13, "grace: and the next upload starts again at 1")
+	game.channel["t"] = 14.0 * day + 5.0 + float(Data.VID_GRACE_EVERY) * day
+	game.channel["st_day"] = 19
+	game.channel["st_n"] = 3
+	_check(game.grace_ready() and game.streak_days() == 3, "grace: it is back a week after it was used")
+	game.channel["t"] = 23.0 * day + 5.0
+	_check(game.streak_days() == 0, "grace: two days missed reset the streak as before")
+	game.channel["t"] = 20.0 * day + 5.0
+	game.channel["st_day"] = 19
+	_check(game.streak_days() == 3, "grace: posting every day is unchanged")
+	# Saves: an old save gets an unused grace; it is saved and a rebirth gives it back.
+	var o38 := {"version": 38, "channel": {"uploaded": 7, "boost_n": 3, "st_n": 2, "st_day": 4}}
+	game._migrate(o38)
+	_check(int(o38["version"]) == game.SAVE_VERSION and int(o38["channel"]["st_g"]) == -1 and int(game._chan_clean(o38["channel"])["st_g"]) == -1 and int(game._chan_clean({"st_n": 2})["st_g"]) == -1, "grace: an old save loads with the grace unused")
+	_check(game._version_floor({"channel": {"st_g": -1, "up_pday": 1, "boost_n": 1}, "pip": {}}) >= 40, "grace: a save with a damaged version number is read as v40 by its st_g")
+	game.channel["st_g"] = 9
+	var kept: Dictionary = game._chan_clean(JSON.parse_string(JSON.stringify(game.channel)))
+	_check(int(kept["st_g"]) == 9, "grace: the day it was used is saved")
+	game.cash = 1.0e13
+	game.recalc()
+	game.do_rebirth()
+	_check(int(game.channel["st_g"]) == -1, "grace: a rebirth starts the streak, and its grace, again")
+	game.sim_time = 1.8e9
+	_new_game(game)
+	game.sim_time = -1.0
 
 
 func _channel18(game) -> void:

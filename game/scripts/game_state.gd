@@ -20,7 +20,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 39   # 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 40   # 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -3646,7 +3646,7 @@ static func channel_default() -> Dictionary:
 		"recorded": 0, "mg_n": 0, "mg_sum": 0.0, "edited": 0, "uploaded": 0,
 		"sponsors": [], "sp_wait": Data.VID_SPONSOR_EVERY_S, "up_pday": -1, "up_n": 0, "tday": -1, "best": {}, "take": {},
 		# v33 (1.8): starter boost, streak, promotions, the editor, goals, the 30-day chart, Mail
-		"boost_n": 0, "st_day": -1, "st_n": 0, "st_best": 0, "pr_pday": -1, "pr_n": 0, "promos": 0, "promo_hits": 0,
+		"boost_n": 0, "st_day": -1, "st_n": 0, "st_best": 0, "st_g": -1, "pr_pday": -1, "pr_n": 0, "promos": 0, "promo_hits": 0,
 		"ed": -1, "hired": 0, "ed_paid": 0.0, "viral_n": 0, "vd_best": 0.0, "days": [], "goals": [], "mail_del": []}
 
 
@@ -3689,7 +3689,7 @@ static func _chan_clean(v) -> Dictionary:
 	for k in ["ed_paid", "vd_best"]:
 		out[k] = _fnum(d, k)
 	var paid_now := int(floor(float(out["t"]) / Data.VID_DAY_S))
-	for k in ["st_day", "pr_pday"]:
+	for k in ["st_day", "pr_pday", "st_g"]:
 		if _num(d.get(k)) and is_finite(float(d[k])):
 			out[k] = mini(int(d[k]), paid_now)
 	if _num(d.get("ed")):
@@ -4472,7 +4472,24 @@ static func deal_fits(sp: Dictionary, v: Dictionary) -> bool:
 func streak_days() -> int:
 	## Upload days in a row (days of paid time), counting today or yesterday.
 	var d := int(channel.get("st_day", -1))
-	return int(channel.get("st_n", 0)) if d >= _paid_day() - 1 and d >= 0 else 0
+	if d < 0:
+		return 0
+	var gap := _paid_day() - d
+	return int(channel.get("st_n", 0)) if gap <= 1 or (gap == 2 and grace_ready()) else 0
+
+
+func grace_ready() -> bool:
+	## C6: one missed day does not break the posting streak, once a week. The
+	## day the grace was last used (channel st_g, in paid days) must be
+	## Data.VID_GRACE_EVERY days back; a new channel has its grace.
+	var g := int(channel.get("st_g", -1))
+	return g < 0 or _paid_day() - g >= Data.VID_GRACE_EVERY
+
+
+func grace_back_days() -> int:
+	## Paid days until the grace day is back (0 when it is ready).
+	var g := int(channel.get("st_g", -1))
+	return 0 if g < 0 else maxi(0, Data.VID_GRACE_EVERY - (_paid_day() - g))
 
 
 func promo_running() -> bool:
@@ -4592,7 +4609,11 @@ func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 	# The posting streak (days of paid time in a row with an upload).
 	var sd := int(channel.get("st_day", -1))
 	if sd != pd:
-		channel["st_n"] = int(channel.get("st_n", 0)) + 1 if sd == pd - 1 and sd >= 0 else 1
+		if sd >= 0 and sd == pd - 2 and grace_ready():
+			channel["st_g"] = pd   # C6: one missed day, the streak holds; the grace is used up for a week
+			channel["st_n"] = int(channel.get("st_n", 0)) + 1
+		else:
+			channel["st_n"] = int(channel.get("st_n", 0)) + 1 if sd == pd - 1 and sd >= 0 else 1
 		channel["st_day"] = pd
 		channel["st_best"] = maxi(int(channel.get("st_best", 0)), int(channel["st_n"]))
 	var qf := float(v["q"]) / 100.0
@@ -5509,6 +5530,7 @@ func _videos_rebirth() -> void:
 	channel["boost_n"] = 0
 	channel["st_n"] = 0
 	channel["st_day"] = -1
+	channel["st_g"] = -1
 	channel["sponsors"] = []
 	channel["sp_wait"] = Data.VID_SPONSOR_EVERY_S
 	channel["take"] = {}
@@ -9191,6 +9213,21 @@ func best_buy() -> Array:
 	return best
 
 
+func buy_best() -> Array:
+	## C6: the away briefing's Buy. Reads the best company buy again now and
+	## makes it through the same buy Smart spend and the company pages use
+	## (their own cash and capacity guards), only when cash covers it. Returns
+	## [label, kind, id], or [] when nothing was bought.
+	var o := best_buy()
+	if o.is_empty() or cash < float(o[3]):
+		return []
+	var got := _smart_buy(o)
+	if not got.is_empty():
+		recalc()
+		_save_soon = true
+	return got
+
+
 # ---- auto deposit (1.4.x) ---------------------------------------------------
 # While the switch is on, every pound earned goes straight into savings when
 # it is earned, never through cash: company income, rent, dividends (unless
@@ -11649,6 +11686,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# had them all, so everything stays open (and nothing says New).
 		d["unlocks"] = unlocks_all()
 		v = 39
+	if v < 40:
+		# v40 (1.9, C6): the posting streak's grace day, unused.
+		if typeof(d.get("channel")) == TYPE_DICTIONARY:
+			(d["channel"] as Dictionary)["st_g"] = -1
+		v = 40
 	d["version"] = v
 	return d
 
@@ -12054,6 +12096,8 @@ static func _version_floor(d: Dictionary) -> int:
 		best = maxi(best, 33)   # the channel's starter boost: v33 never runs twice (it moves live videos' ages)
 	if best >= 33 and d.has("sol_version"):
 		best = maxi(best, 34)
+	if best >= 39 and typeof(d.get("channel")) == TYPE_DICTIONARY and (d["channel"] as Dictionary).has("st_g"):
+		best = maxi(best, 40)   # the grace day (C6)
 	if best >= 35 and typeof(d.get("counters")) == TYPE_DICTIONARY and (d["counters"] as Dictionary).has("run_earned"):
 		best = maxi(best, 36)
 	return best

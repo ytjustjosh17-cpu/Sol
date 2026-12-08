@@ -1178,6 +1178,32 @@ func _double_tap_checks(main, g) -> void:
 		await double_tap(ab.get_global_rect().get_center())
 	_ok(away_ok and g.rewards.is_empty() and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s)" % [main._stack.size(), kit.has_open()])
 	await _settle(main)
+	# C6: the briefing's Buy: a double tap buys once and opens nothing.
+	g.rewards = []
+	g.away_unseen = true
+	var cash_b: float = g.cash
+	g.cash = maxf(g.cash, 1.0e12)
+	g.flush_changes()
+	earn._away_buy_key = ""
+	earn._away_brief_ms = -10000
+	earn._refresh()
+	await create_timer(0.3).timeout
+	var buy_b: Button = earn._away_buy_btn
+	var buy_ok: bool = buy_b.is_visible_in_tree() and buy_b.size.y >= 47.0
+	var inv_b := 0.0
+	for id in g.biz.keys():
+		inv_b += float(g.biz[id]["invested"])
+	var price_b: float = float(g.best_buy()[3]) if not g.best_buy().is_empty() else 0.0
+	if buy_ok:
+		await double_tap(buy_b.get_global_rect().get_center())
+	var inv_a := 0.0
+	for id in g.biz.keys():
+		inv_a += float(g.biz[id]["invested"])
+	_ok(buy_ok and price_b > 0.0 and absf(inv_a - inv_b - price_b) < price_b * 0.001 + 0.01 and main._stack.is_empty() and not kit.has_open(), "double tap on the briefing's Buy buys once (paid %s of %s, %d pages, sheet %s)" % [g.money_short(inv_a - inv_b), g.money_short(price_b), main._stack.size(), kit.has_open()])
+	g.cash = cash_b
+	g.away_unseen = false
+	g.flush_changes()
+	await _settle(main)
 	# A pop-up's buttons ignore the second tap of the double tap that opened
 	# it (the button can slide in under the finger), then work as normal.
 	var fired := [0]

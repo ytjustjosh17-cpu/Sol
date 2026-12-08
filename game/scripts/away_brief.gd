@@ -1,0 +1,64 @@
+class_name AwayBrief
+extends RefCounted
+## C6: the away card's briefing. What stopped while you were away (only
+## things the game already knows) and the one best next buy. Reads Game; the
+## Buy itself is Game.buy_best(), the same buy Smart spend makes.
+
+const MAX_STOPS := 2   # two chips fit the narrowest card
+
+
+static func stops() -> Array:
+	## [{icon, text}] of what stands still now, most useful first, at most
+	## MAX_STOPS: a company that is full and not expanding, a recording the
+	## idle Video Editor could take, an edited video waiting to go up, and
+	## companies that need service.
+	var out: Array = []
+	var full: Array = []
+	for id in Game.biz.keys():
+		if int(Game.biz[id]["units"]) >= Game.capacity(id) and not Game.expanding(id) and int(Game.biz[id]["stage"]) < Data.MAX_STAGE:
+			full.append(String(Data.business(id)["name"]))
+	if full.size() == 1:
+		out.append({"icon": "briefcase", "text": "%s full" % full[0]})
+	elif full.size() > 1:
+		out.append({"icon": "briefcase", "text": "%d companies full" % full.size()})
+	if Game.pc_owned() and Game.app_installed("editor") and Game.editing_count() == 0 and not Game.recordings.is_empty():
+		out.append({"icon": "film-strip", "text": "Editor idle"})
+	var ready := 0
+	for v in Game.videos:
+		if String(v["state"]) == "edited":
+			ready += 1
+	if ready > 0:
+		out.append({"icon": "download", "text": "%d to upload" % ready})
+	var svc := Game.needs_service().size()
+	if svc > 0:
+		out.append({"icon": "gear", "text": "%d to service" % svc})
+	return out.slice(0, MAX_STOPS)
+
+
+static func best() -> Dictionary:
+	## The best company buy now: {name, what ("One more", "Expand" or "Upgrade"), price, can, wait} or {} when there is
+	## nothing to buy. `can` says cash covers it (Buy shows); `wait` is the
+	## game's own "when" text when it does not. Names read from Data.
+	var o := Game.best_buy()
+	if o.is_empty():
+		return {}
+	var id := String(o[2])
+	var b := Data.business(id)
+	var nm := String(b.get("name", id))
+	var what := "One more"
+	match String(o[1]):
+		"expand":
+			what = "Expand"
+		"step":
+			what = "Upgrade"
+	var price := float(o[3])
+	return {"name": nm, "what": what, "price": price, "can": Game.cash >= price, "wait": Game.afford_text(price)}
+
+
+static func key(stops_now: Array, best_now: Dictionary) -> String:
+	## A string that changes when the briefing's words do.
+	var parts: Array = []
+	for st in stops_now:
+		parts.append(String(st["text"]))
+	parts.append("-" if best_now.is_empty() else "%s|%s|%s|%s" % [best_now["name"], best_now["what"], Game.money_short(float(best_now["price"])), str(best_now["can"])])
+	return "|".join(parts)

@@ -577,6 +577,7 @@ const VID_VIRAL_BASE := 0.01
 const VID_VIRAL_MAX := 0.15
 const VID_VIRAL_Q := [40.0, 90.0]
 const VID_VIRAL_PTS := {"quality": 0.03, "trend": 0.015, "title": 0.01, "thumb": 0.01, "length": 0.01, "streak": 0.015, "promo": 0.01, "small": 0.0075}
+const VID_GRACE_EVERY := 7             # C6: a missed posting day is forgiven once in this many paid days
 const VID_VIRAL_STREAK := 3          # upload days in a row for the full streak share (fewer: a third a day)
 const VID_VIRAL_SMALL := [10000.0, 100000.0]   # under the first: the full small-channel lift; under the second, half
 # The length each topic suits best (1 Short, 2 Normal, 3 Long).
