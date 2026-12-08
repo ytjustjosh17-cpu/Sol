@@ -878,7 +878,18 @@ const TERMS := [[1, 0.30], [3, 0.95], [7, 2.40]]   # days, total interest (1.2: 
 const TERM_CAP_H := 24.0
 const TERM_CAP_MIN := 1000.0     # 1.3.x: was £10K, which early on let a day of locking pay about half a day of income
 const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you locked
-const REBIRTH_MIN := 1.0e10          # net worth a run must add to rebirth, on top of its start cash (gives 110 RBP since 1.8.2)
+# C2 (1.9): a rebirth opens at REBIRTH_MIN added (about day 10 of a first
+# run; it was £10B, about day 13). Points still come from RBP_REF, so the same
+# money gives the same points as before: £10B gives 110, £1B gives 51.
+const REBIRTH_MIN := 1.0e9           # net worth a run must add to rebirth, on top of its start cash
+const RBP_REF := 1.0e10              # the points curve's anchor: 10 base points (110 shown) at this much added
+# Good time (C2, Game.rebirth_good_time): while fewer points than this have
+# been earned in all (about two early rebirths), a rebirth is a good time as
+# soon as it opens; after that, once waiting stops adding to points per day.
+const RBP_YOUNG := 100
+# Every rebirth starts the new run with the first REBIRTH_GIFT companies open
+# (one unit each, free), so each run starts visibly quicker than the last.
+const REBIRTH_GIFT := 3
 const RBP_SOFT_CAP := 1000.0         # past this a rebirth's RBP grows much more slowly (1.2)
 # 1.8.2 (owner: "10 is 100 ... it looks nicer", and "slightly more"): every
 # rebirth point and tree price is x RBP_SCALE; a rebirth pays RBP_PAY on top.

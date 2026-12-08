@@ -7187,7 +7187,7 @@ func _work_out_next_step() -> Dictionary:
 	var g := _goal_step()
 	if not g.is_empty():
 		return g
-	if can_rebirth() and not tree_complete():
+	if rebirth_good_time():   # C2: only when the Rebirth page says Good time
 		return _ns_make("Rebirth now for %s points" % group(rebirth_pending()), "rebirth", "rebirth")
 	return _ns_make(tap_words(), "goal", "")
 
@@ -7238,7 +7238,7 @@ func _hint() -> Dictionary:
 		return g
 	if loan().is_empty() and cash >= 1000.0 and term_cap_left() >= 1000.0 and unlock_open("bank"):
 		return _ns_make("1-day term: +%d%%" % int(round(float(Data.TERMS[0][1]) * 100.0)), "hint", "bank")
-	if can_rebirth() and not tree_complete():
+	if rebirth_good_time():
 		return _ns_make("Rebirth now for %s points" % group(rebirth_pending()), "hint", "rebirth")
 	return {}
 
@@ -13757,23 +13757,91 @@ func run_gain() -> float:
 
 
 func rebirth_at() -> float:
-	## The net worth where a rebirth opens this run (£10B on top of the start cash).
+	## The net worth where a rebirth opens this run (Data.REBIRTH_MIN on top of the start cash).
 	return run_start_worth() + Data.REBIRTH_MIN
 
 
 func rbp_for(nw: float) -> int:
 	## RBP a rebirth gives for this much net worth earned in a run (also used
-	## for the "later" preview).
+	## for the "later" preview). C2: opens at REBIRTH_MIN, but the curve is
+	## anchored at RBP_REF as before, so the same money gives the same points.
 	if not (nw >= Data.REBIRTH_MIN):   # NaN too
 		return 0
-	var x := nw / Data.REBIRTH_MIN
-	var base := 10.0 * pow(x, 1.0 / 3.0)
-	if base > Data.RBP_SOFT_CAP:
-		base = Data.RBP_SOFT_CAP * pow(x / pow(Data.RBP_SOFT_CAP / 10.0, 3.0), 1.0 / 9.0)
-	var v := floorf(base * float(Data.RBP_SCALE) * Data.RBP_PAY * (1.0 + minf(0.5, rb("rbp"))) + 1e-6)   # 1.8.2: x10, then a tenth more
+	var v := floorf(_rbp_base(nw) * float(Data.RBP_SCALE) * Data.RBP_PAY * (1.0 + minf(0.5, rb("rbp"))) + 1e-6)   # 1.8.2: x10, then a tenth more
 	if is_nan(v):
 		return 0
 	return int(minf(v, Data.RBP_MAX))   # clamped before the cast: a huge net worth can't wrap below zero
+
+
+static func _rbp_base(nw: float) -> float:
+	## The points curve before scaling: 10 x the cube root of nw / RBP_REF,
+	## then the 9th root past the soft cap. No threshold (rbp_for has it).
+	var x := maxf(0.0, nw) / Data.RBP_REF
+	var base := 10.0 * pow(x, 1.0 / 3.0)
+	if base > Data.RBP_SOFT_CAP:
+		base = Data.RBP_SOFT_CAP * pow(x / pow(Data.RBP_SOFT_CAP / 10.0, 3.0), 1.0 / 9.0)
+	return base
+
+
+# ==== rebirth forecast and Good time (C2) ===================================
+# The Rebirth page says what a rebirth gives now, what waiting for a round
+# net worth would give (from rbp_for, the number paid), and marks a Good time:
+# while the tree is young (under Data.RBP_YOUNG points earned in all, about two
+# early rebirths) as soon as a rebirth opens, since each one starts the next
+# run quicker; after that once waiting has stopped adding to this run's points
+# per day (on its best net worth so far, against a day ago, so a dip from a big
+# buy can't set it off). The robot (SIM_REBIRTH=rate) rebirths on the same call.
+
+func rebirth_forecast() -> Dictionary:
+	## {now, at, later, pct}: points now; the net worth `at` (the power of ten
+	## nearest a hundred times what this run added, plus the start cash) and
+	## the points a rebirth there gives; pct, how many per cent more that is.
+	## Rewards waiting to be claimed count as added, as in rebirth_pending().
+	var gain := maxf(run_gain() + claims_waiting(), Data.REBIRTH_MIN)
+	var target := pow(10.0, roundf(log(gain * 100.0) / log(10.0)))
+	var now_pts := rebirth_pending()
+	var later := rbp_for(target)
+	var pct := roundi(100.0 * float(later - now_pts) / float(now_pts)) if now_pts > 0 else 0
+	return {"now": now_pts, "at": run_start_worth() + target, "later": later, "pct": pct}
+
+
+func rebirth_rate_trend() -> float:
+	## Points per day of this run now against a day ago (1.0: no better), on
+	## the run's best net worth so far, from the net worth history. INF while
+	## the run is under two days old or the history doesn't reach a day back.
+	var t0 := run_start()
+	var t_now := now()
+	var t_run := (t_now - t0) / 86400.0
+	if t_run < 2.0:
+		return INF
+	var start := run_start_worth()
+	var best := 0.0
+	var best_ago := -1.0
+	var t_ago := 0.0
+	for h in history:
+		var ht := float(h[0])
+		if ht < t0 or ht > t_now:
+			continue
+		best = maxf(best, float(h[1]) - start)
+		if ht <= t_now - 86400.0:
+			best_ago = best
+			t_ago = ht
+	best = maxf(best, run_gain())
+	if best_ago <= 0.0 or t_ago <= t0:
+		return INF
+	var rate_now := _rbp_base(best) / t_run
+	var rate_ago := _rbp_base(best_ago) / ((t_ago - t0) / 86400.0)
+	return rate_now / rate_ago if rate_ago > 0.0 else INF
+
+
+func rebirth_good_time() -> bool:
+	## The Rebirth page's Good time: a rebirth is open and the tree is young,
+	## or waiting has stopped adding to this run's points per day.
+	if rebirth_pending() <= 0 or tree_complete():
+		return false
+	if int(rebirth.get("earned", 0)) < Data.RBP_YOUNG:
+		return true
+	return rebirth_rate_trend() <= 1.0
 
 
 func start_level() -> int:
@@ -13836,7 +13904,8 @@ func do_rebirth() -> int:
 	counters["run_best_day_at"] = 0.0
 	counters["run_earned"] = 0.0   # 1.8.1: the head start comes back
 	cash = RebirthTree.start_cash(rb("start"))
-	counters["run_start_cash"] = cash   # RBP are paid only on what the new run adds to this
+	_rebirth_gift(d.get("biz", {}))   # C2: the first companies come open
+	counters["run_start_cash"] = cash + business_value()   # RBP are paid only on what the new run adds to this (the gift included)
 	level = start_level()
 	streak_unseen = []
 	away_unseen = false
@@ -13849,6 +13918,25 @@ func do_rebirth() -> int:
 	auto_backup_now("rebirth")   # 1.8 PC: a big moment, so the backup file too
 	flush_changes()
 	return got
+
+
+func _rebirth_gift(old_biz: Dictionary) -> void:
+	## C2: a new run starts with the first Data.REBIRTH_GIFT companies open
+	## (one unit each, as if just bought, nothing paid), under the names they
+	## had last run. No medal, goal or counter moves: they are a head start.
+	var n := 0
+	for b in Data.BUSINESSES:
+		if n >= Data.REBIRTH_GIFT:
+			break
+		var id := String(b["id"])
+		if b in Data.FRONTIER or id == GAMING_ID:
+			continue
+		n += 1
+		var nm := String((old_biz.get(id, {}) as Dictionary).get("name", "")) if old_biz.get(id) is Dictionary else ""
+		if nm == "":
+			nm = String((b.get("names", [b["name"]]) as Array)[0])
+		biz[id] = {"name": nm, "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}
+	GameLog.info("rebirth", "Gift: %d companies open" % n)
 
 
 func _redo_earn_goals() -> void:

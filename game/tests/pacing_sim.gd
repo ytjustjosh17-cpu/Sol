@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
-var policy := "never"   # rebirth policy (SIM_REBIRTH): never, asap, patient
+var policy := "never"   # rebirth policy (SIM_REBIRTH): never, asap, patient, rate (the Good time marker), sched (SIM_SCHED sweeps), old (the rate rule before C2)
 var check_mode := false
 const CHECK_DAYS := 7
 # [milestone key, earliest day, latest day] for the seeded check week. Wide on
@@ -30,6 +30,11 @@ const CHECK_WORTH := [2.0e7, 5.0e9]   # net worth after the week (1.5.3: £148M;
 var run := 1
 var run_start := 0.0
 var best_rate := 0.0
+var tree_said := false
+var run_peak := 0.0
+var run_rates: Array = []
+var run_opened := false
+var empty_rebirths := 0   # C2: rebirths that bought no tree node (should be none)
 
 
 func _mark(key: String, label: String) -> void:
@@ -517,6 +522,9 @@ func _milestones() -> void:
 func _maybe_rebirth() -> void:
 	## Rebirths by the chosen policy, then spends RBP on the tree.
 	var pend: int = g.rebirth_pending()
+	if pend > 0 and not run_opened:
+		run_opened = true
+		print("OPENED run %d day %.2f (run day %.2f)" % [run, (g.sim_time - g.started_at) / 86400.0, (g.sim_time - g.started_at) / 86400.0 - run_start])
 	if pend <= 0 or policy == "never" or not g.can_rebirth() or g.tree_complete():   # SIM_TREE=all: one run that never ends
 		return
 	var earned := int(g.rebirth.get("earned", 0))
@@ -524,7 +532,32 @@ func _maybe_rebirth() -> void:
 	if policy == "asap":
 		go = true
 	elif policy == "rate":
-		# A sensible player: rebirth once RBP per day of this run stops rising.
+		# C2: a sensible player rebirths when the Rebirth page shows Good time
+		# (Game.rebirth_good_time: at once while the tree is young, then once
+		# waiting stops adding to points per day): the game's own call, no copy.
+		go = g.rebirth_good_time()
+	elif policy == "sched":
+		# SIM_SCHED (sweeps): each run's stop, "open", N days or "peak"; the last repeats.
+		var parts: PackedStringArray = OS.get_environment("SIM_SCHED").split(",")
+		var rule := parts[mini(run - 1, parts.size() - 1)]
+		var d_run2: float = (g.sim_time - g.started_at) / 86400.0 - run_start
+		if rule == "open":
+			go = true
+		elif rule == "peak":
+			# Points per day of the run (on its best gain so far), against a day ago.
+			run_peak = maxf(run_peak, g.run_gain())
+			var r2 := float(g.rbp_for(run_peak)) / maxf(0.5, d_run2)
+			var ago := -1.0
+			for e in run_rates:
+				if float(e[0]) <= d_run2 - 1.0:
+					ago = float(e[1])
+			run_rates.append([d_run2, r2])
+			go = ago > 0.0 and r2 <= ago and d_run2 > 2.0
+		else:
+			go = d_run2 >= float(rule)
+	elif policy == "old":
+		# Before C2 (the old "rate"): rebirth once RBP per day of this run
+		# drops 8% under its best. One visit's dip decided a run (the rate trap).
 		var d_run: float = maxf(0.5, (g.sim_time - g.started_at) / 86400.0 - run_start)
 		var rate := float(pend) / d_run
 		if rate > best_rate:
@@ -539,15 +572,27 @@ func _maybe_rebirth() -> void:
 	var d: float = (g.sim_time - g.started_at) / 86400.0
 	var got: int = g.do_rebirth()
 	print("  REBIRTH %d on day %5.1f (run took %4.1f days): +%d RBP" % [g.rebirths(), d, d - run_start, got])
+	if g.rebirths() == 1:
+		print("FIRST_REBIRTH day %.2f (+%d RBP)" % [d, got])
+	elif g.rebirths() == 2:
+		print("SECOND_RUN %.2f days (+%d RBP)" % [d - run_start, got])
 	run += 1
 	run_start = d
 	best_rate = 0.0
+	run_peak = 0.0
+	run_rates = []
+	run_opened = false
+	var owned_before: int = g.tree_owned_count()
 	_spend_rbp()
+	if g.tree_owned_count() == owned_before and not g.tree_complete():
+		empty_rebirths += 1
+		print("EMPTY_REBIRTH %d: bought no node" % g.rebirths())
 
 
 func _spend_rbp() -> void:
-	## Cheapest open node first; among equal prices, money nodes first.
-	var pref := ["income", "all", "start", "rent", "div", "level", "speed", "away", "tap", "mine", "rbp"]
+	## Cheapest open node first; among equal prices, start cash first (C2: the
+	## first rebirth always buys it), then money nodes.
+	var pref := ["start", "income", "all", "rent", "div", "level", "speed", "away", "tap", "mine", "rbp"]
 	while true:
 		var best := {}
 		var best_score := 1e18
@@ -567,6 +612,9 @@ func _spend_rbp() -> void:
 	print("    tree: %d of %d nodes, %d RBP left" % [g.tree_owned_count(), RebirthTree.nodes().size() - 1, g.rbp_free()])
 	if g.tree_owned_count() >= RebirthTree.nodes().size() - 1:
 		_mark("tree", "Whole tree bought")
+		if not tree_said:
+			tree_said = true
+			print("TREE day %.2f (%d rebirths, %d bought no node)" % [(g.sim_time - g.started_at) / 86400.0, g.rebirths(), empty_rebirths])
 
 
 # ---- desktop personas (SIM_DESK) -------------------------------------------

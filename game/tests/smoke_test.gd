@@ -74,7 +74,7 @@ func _run() -> void:
 	_new_game(game)
 	var v37 := {"version": 36, "rebirth": {"count": 2, "earned": 61, "nodes": {}}}
 	game._migrate(v37)
-	_check(int(v37["rebirth"]["earned"]) == 61 * Data.RBP_SCALE and int(v37["rbp_x"]) == Data.RBP_SCALE and game.rbp_for(Data.REBIRTH_MIN) == 110, "v37: rebirth points x10 (61 -> %d), and £10B now gives %d" % [int(v37["rebirth"]["earned"]), game.rbp_for(Data.REBIRTH_MIN)])
+	_check(int(v37["rebirth"]["earned"]) == 61 * Data.RBP_SCALE and int(v37["rbp_x"]) == Data.RBP_SCALE and game.rbp_for(Data.RBP_REF) == 110, "v37: rebirth points x10 (61 -> %d), and £10B now gives %d" % [int(v37["rebirth"]["earned"]), game.rbp_for(Data.RBP_REF)])
 	var v37b := {"version": 37, "rbp_x": 10, "rebirth": {"count": 2, "earned": 610, "nodes": {}}}
 	game._migrate(v37b)
 	_check(int(v37b["rebirth"]["earned"]) == 610, "v37: a save already at the new scale is left alone")
@@ -922,8 +922,8 @@ func _run() -> void:
 			rb_unlisted.append(k)
 	_check(rb_unlisted.is_empty(), "every saved field is either kept or cleared by a rebirth %s" % str(rb_unlisted))
 	_new_game(game, true)
-	game.cash = 1.0e9
-	_check(game.rebirth_pending() == 0 and game.do_rebirth() == 0, "no rebirth below £10B")
+	game.cash = Data.REBIRTH_MIN * 0.9
+	_check(game.rebirth_pending() == 0 and game.do_rebirth() == 0, "no rebirth below %s" % game.money_short(Data.REBIRTH_MIN))
 	game.cash = 1.0e13
 	game.ui["sci"] = true
 	game.sci = true
@@ -937,7 +937,12 @@ func _run() -> void:
 	var rb_expect: int = game.rbp_for(game.run_gain() + game.claims_waiting())
 	var rb_got_rb: int = game.do_rebirth()
 	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 1100, "£10T gives 1,100 RBP; a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
-	_check(game.cash == 0.0 and game.biz.is_empty() and game.level == 1, "rebirth clears money and companies")
+	var gift_ok: bool = game.biz.size() == Data.REBIRTH_GIFT
+	for gi in Data.REBIRTH_GIFT:
+		var gb: Dictionary = game.biz.get(String(Data.BUSINESSES[gi]["id"]), {})
+		gift_ok = gift_ok and int(gb.get("units", 0)) == 1 and int(gb.get("stage", 0)) == 1
+	_check(game.cash == 0.0 and gift_ok and game.level == 1, "rebirth clears money and companies; C2: the first %d companies come open (one unit each, nothing paid)" % Data.REBIRTH_GIFT)
+	_check(game.rebirth_pending() == 0 and game.run_gain() == 0.0 and is_equal_approx(game.run_start_worth(), game.business_value()), "C2: the gift is the run's start, so it gives no points (start worth %s)" % game.money_short(game.run_start_worth()))
 	_check(game.rewards.is_empty(), "rebirth leaves no unclaimed rewards (claimed into the old run, never carried into the new one)")
 	_check(game.achieved.has("test_ach") and game.sci, "rebirth keeps achievements and settings")
 	_check(game.rebirths() == 1 and game.rbp_free() == rb_got_rb, "RBP banked")
@@ -968,7 +973,7 @@ func _run() -> void:
 		for j in range(i + 1, rb_ns.size()):
 			rb_min = minf(rb_min, Vector2(rb_ns[i]["x"], rb_ns[i]["y"]).distance_to(Vector2(rb_ns[j]["x"], rb_ns[j]["y"])))
 	_check(rb_min * 0.62 >= 48.0, "tree nodes sit at least 48 px apart at the starting zoom (%.0f px)" % (rb_min * 0.62))
-	_check(int(RebirthTree.node("u_casino")["cost"]) + int(RebirthTree.node("emp_g")["cost"]) <= 10 * Data.RBP_SCALE, "a first rebirth (%d RBP) can reach the casino" % game.rbp_for(Data.REBIRTH_MIN))
+	_check(int(RebirthTree.node("u_casino")["cost"]) + int(RebirthTree.node("emp_g")["cost"]) <= 10 * Data.RBP_SCALE, "a rebirth at £10B (%d RBP) can reach the casino" % game.rbp_for(Data.RBP_REF))
 	game.cash = 1.0e6
 	game.open_business("shop", "Tree Test")
 	game.recalc()
@@ -2023,6 +2028,7 @@ func _test_v13(game) -> void:
 	_autodep(game)
 	_smartspend(game)
 	_rbfix(game)
+	_c2(game)
 	_house(game)
 	_w2fix(game)
 	_v16(game)
@@ -3491,6 +3497,67 @@ func _desktop(game) -> void:
 	_new_game(game, true)
 
 
+func _c2(game) -> void:
+	## C2 (1.9): a rebirth opens at Data.REBIRTH_MIN, the same money gives the
+	## same points as before, the forecast and Good time read from the game,
+	## and every rebirth opens the first companies.
+	_new_game(game, true)
+	var old_ok := true
+	for nw in [1.0e10, 3.3e10, 1.0e12, 4.7e14, 1.0e16, 2.0e17, 1.0e18, 6.7e21]:
+		# The curve before C2 (rebirth at £10B, x10, a tenth more), worked out here.
+		var x: float = nw / 1.0e10
+		var base := 10.0 * pow(x, 1.0 / 3.0)
+		if base > Data.RBP_SOFT_CAP:
+			base = Data.RBP_SOFT_CAP * pow(x / pow(Data.RBP_SOFT_CAP / 10.0, 3.0), 1.0 / 9.0)
+		var old_v := int(minf(floorf(base * float(Data.RBP_SCALE) * Data.RBP_PAY + 1e-6), Data.RBP_MAX))
+		if game.rbp_for(nw) != old_v:
+			old_ok = false
+			_check(false, "c2: %s gives %d, before %d" % [game.money_short(nw), game.rbp_for(nw), old_v])
+	_check(old_ok and game.rbp_for(Data.RBP_REF) == 110, "c2: the same money gives the same points as before (£10B: %d)" % game.rbp_for(Data.RBP_REF))
+	var at_min: int = game.rbp_for(Data.REBIRTH_MIN)
+	_check(Data.REBIRTH_MIN < Data.RBP_REF and at_min > 0 and game.rbp_for(Data.REBIRTH_MIN * 0.999) == 0, "c2: a rebirth opens at %s (%d points)" % [game.money_short(Data.REBIRTH_MIN), at_min])
+	_check(int(RebirthTree.node("start_g")["cost"]) * 2 <= at_min, "c2: the first rebirth buys the start cash node with room to spare (%d of %d)" % [int(RebirthTree.node("start_g")["cost"]), at_min])
+	# The forecast: points now, and at the round net worth near 100 x the gain.
+	game.cash = Data.RBP_REF
+	game.recalc()
+	var f: Dictionary = game.rebirth_forecast()
+	var pct := roundi(100.0 * float(game.rbp_for(1.0e12) - 110) / 110.0)
+	_check(int(f["now"]) == 110 and is_equal_approx(float(f["at"]), 1.0e12) and int(f["later"]) == game.rbp_for(1.0e12) and int(f["pct"]) == pct, "c2: forecast at £10B: now 110, at £1T %d (+%d%%)" % [int(f["later"]), int(f["pct"])])
+	var line: String = load("res://scripts/rebirth_page.gd").forecast_line()
+	_check(line == "Now: 110 points. At £1T: %s points (+%d%%)." % [game.group(game.rbp_for(1.0e12)), pct], "c2: the page says it (%s)" % line)
+	# Good time: at once while the tree is young...
+	_check(game.rebirth_good_time(), "c2: a first rebirth is a good time as soon as it opens")
+	game.cash = Data.REBIRTH_MIN * 0.5
+	game.recalc()
+	_check(not game.rebirth_good_time(), "c2: and never before it opens")
+	# ...then once waiting stops adding to points per day (a day ago from the history).
+	game.rebirth["earned"] = Data.RBP_YOUNG * 10
+	var t: float = game.now()
+	game.counters["run_started"] = t - 5.0 * 86400.0
+	game.counters["run_start_cash"] = 0.0
+	game.history = [[t - 5.0 * 86400.0, 0.0, 0.0], [t - 3.0 * 86400.0, 1.0e9, 0.0], [t - 1.2 * 86400.0, 1.0e11, 0.0], [t - 0.5 * 86400.0, 4.0e11, 0.0]]
+	game.cash = 1.0e12
+	game.recalc()
+	_check(game.rebirth_pending() > 0 and game.rebirth_rate_trend() > 1.0 and not game.rebirth_good_time(), "c2: still growing fast: not yet (trend %.2f)" % game.rebirth_rate_trend())
+	game.history = [[t - 5.0 * 86400.0, 0.0, 0.0], [t - 1.2 * 86400.0, 9.0e11, 0.0], [t - 0.5 * 86400.0, 1.0e12, 0.0]]
+	_check(game.rebirth_rate_trend() <= 1.0 and game.rebirth_good_time(), "c2: growth has stalled: Good time (trend %.2f)" % game.rebirth_rate_trend())
+	game.history = [[t - 5.0 * 86400.0, 0.0, 0.0], [t - 1.2 * 86400.0, 1.0e11, 0.0], [t - 0.5 * 86400.0, 3.0e12, 0.0]]
+	_check(not game.rebirth_good_time(), "c2: a dip from a big buy doesn't set it off (best net worth counts, trend %.2f)" % game.rebirth_rate_trend())
+	game.counters["run_started"] = t - 1.5 * 86400.0
+	_check(not game.rebirth_good_time(), "c2: and a run under two days old is too soon to say")
+	var rs := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
+	_check(rs.contains("go = g.rebirth_good_time()"), "c2: the robot rebirths on the game's own Good time")
+	# The gift: the first companies open, under last run's names.
+	_new_game(game, true)
+	game.cash = 1.0e6
+	game.open_business("shop", "Corner Test")
+	game.cash = Data.REBIRTH_MIN * 2.0
+	game.recalc()
+	_check(game.do_rebirth() > 0 and String(game.biz.get("shop", {}).get("name", "")) == "Corner Test" and String(game.biz.get("food", {}).get("name", "")) == String(Data.BUSINESSES[1]["names"][0]) and game.biz.has("taxi"), "c2: a rebirth opens shop, food and taxi (last run's name kept)")
+	_check(game.income_per_hour > 0.0 and game.rebirth_pending() == 0 and game.do_rebirth() == 0, "c2: they earn from the start, and a second rebirth straight after gives nothing")
+	_new_game(game, true)
+
+
 func _rbfix(game) -> void:
 	## Whole-game fixes (1.4.x): no free rebirth from the tree's start cash,
 	## every achievement can be won, and mining's cap holds after the tree.
@@ -3513,15 +3580,17 @@ func _rbfix(game) -> void:
 	var start: float = game.cash
 	_check(start > Data.REBIRTH_MIN and is_equal_approx(start, RebirthTree.start_cash(game.rb("start"))), "rbfix: the full tree's start cash is above £10B (%s)" % game.money_short(start))
 	_check(game.rebirth_pending() == 0 and not game.can_rebirth() and game.do_rebirth() == 0, "rbfix: no rebirth again at once on the start cash alone")
-	_check(is_equal_approx(game.rebirth_at(), start + Data.REBIRTH_MIN) and is_equal_approx(float(game.counters.get("run_start_cash", -1.0)), start), "rbfix: rebirth opens at the start cash plus £10B")
+	var gift_v: float = game.business_value()
+	_check(is_equal_approx(game.rebirth_at(), start + gift_v + Data.REBIRTH_MIN) and is_equal_approx(float(game.counters.get("run_start_cash", -1.0)), start + gift_v), "rbfix: rebirth opens at the start cash (and the gift's companies) plus %s" % game.money_short(Data.REBIRTH_MIN))
 	game.save_game()
 	game.counters.erase("run_start_cash")
 	game.load_game()
-	_check(is_equal_approx(game.run_start_worth(), start), "rbfix: the run's start cash survives a save and load")
+	_check(is_equal_approx(game.run_start_worth(), start + gift_v), "rbfix: the run's start cash survives a save and load")
 	# Old saves have no run_start_cash: it is worked out from the tree, so they can't chain either.
 	game.counters.erase("run_start_cash")
-	_check(is_equal_approx(game.run_start_worth(), RebirthTree.start_cash(game.rb("start"))) and game.rebirth_pending() == 0, "rbfix: an old save without the run's start cash uses the tree's (no free rebirth)")
-	game.counters["run_start_cash"] = start
+	game.rewards.clear()   # the load's day gifts pay hours of the full tree's income (C2: over £1B on their own)
+	_check(is_equal_approx(game.run_start_worth(), RebirthTree.start_cash(game.rb("start"))) and game.rebirth_pending() == 0, "rbfix: an old save without the run's start cash uses the tree's (no free rebirth; gain %s, %d)" % [game.money_short(game.run_gain()), game.rebirth_pending()])
+	game.counters["run_start_cash"] = start + gift_v
 	# Spending the start cash on everything at once can't lift net worth past it.
 	var spent_ok := true
 	for b in game.businesses():
@@ -3545,10 +3614,10 @@ func _rbfix(game) -> void:
 	game.rewards.clear()   # goals the buys above finished would count too (a rebirth claims them)
 	game.cash += Data.REBIRTH_MIN * 0.99 - game.run_gain()
 	game.recalc()
-	_check(game.rebirth_pending() == 0, "rbfix: just under £10B earned still gives nothing")
+	_check(game.rebirth_pending() == 0, "rbfix: just under %s earned still gives nothing" % game.money_short(Data.REBIRTH_MIN))
 	game.cash += Data.REBIRTH_MIN * 0.02
 	game.recalc()
-	_check(game.can_rebirth() and game.rebirth_pending() == game.rbp_for(game.run_gain()) and game.rebirth_pending() >= 110, "rbfix: £10B earned on top opens it again (%d RBP)" % game.rebirth_pending())
+	_check(game.can_rebirth() and game.rebirth_pending() == game.rbp_for(game.run_gain()) and game.rebirth_pending() >= game.rbp_for(Data.REBIRTH_MIN), "rbfix: %s earned on top opens it again (%d RBP)" % [game.money_short(Data.REBIRTH_MIN), game.rebirth_pending()])
 	# Honest play pays the same: no start nodes, so nothing is taken off.
 	_new_game(game, true)
 	game.cash = 1.0e13
@@ -6271,7 +6340,9 @@ func _c1(game, main) -> void:
 		game.open_business(id, "Test")
 	game.cash = 1.0e13
 	game.recalc()
-	_check("unlocks" in game.REBIRTH_KEEP and not "unlocks" in game.REBIRTH_RESET and game.do_rebirth() > 0 and game.biz.is_empty() and game.unlock_open("goals") and game.unlock_open("bank") and game.unlock_open("pc") and game.unlock_open("property"),
+	var c1_rb: bool = game.do_rebirth() > 0 and game.biz.size() == Data.REBIRTH_GIFT
+	game.biz.clear()   # C2's gift opens three companies: take them away, Goals must stay open anyway
+	_check("unlocks" in game.REBIRTH_KEEP and not "unlocks" in game.REBIRTH_RESET and c1_rb and game.unlock_open("goals") and game.unlock_open("bank") and game.unlock_open("pc") and game.unlock_open("property"),
 		"c1: a rebirth keeps them open (Goals with no companies left)")
 	# The robot counts play time as the game does.
 	var gs := FileAccess.get_file_as_string("res://scripts/game_state.gd")

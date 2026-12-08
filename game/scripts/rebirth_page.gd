@@ -6,7 +6,8 @@ extends Page
 
 var _rbp: Label
 var _sub: Label
-var _wait: Label   # first rebirth: "waiting pays more" on the page
+var _wait: Label   # what the points buy, and the forecast (C2)
+var _good: Label   # C2: "Good time", when Game.rebirth_good_time() says so
 var _go: Button
 var _view: TreeView
 var _top_panel: Control
@@ -56,6 +57,10 @@ func build() -> void:
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps instead of widening the page
 	_sub.custom_minimum_size.x = 96
 	hv.add_child(_sub)
+	_good = UI.label(GOOD, UI.FS_CAPTION, UI.TEXT, true)
+	_good.name = "GoodTime"
+	_good.visible = false
+	hv.add_child(_good)
 	_go = UI.pill("", UI.TEXT, UI.INK, 17, 14)
 	_go.custom_minimum_size = Vector2(0, 48)
 	_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -184,14 +189,15 @@ func refresh() -> void:
 	else:
 		_go.text = "At %s" % Game.money_short(Game.rebirth_at())
 		Page.set_enabled(_go, false)
-	# First rebirth: say on the page (not only in the sheets) that waiting pays.
-	# What the points would buy (a6 #14); the first time, also that waiting pays.
+	# What the points would buy (a6 #14), then the forecast: now against a
+	# round net worth later (C2), so waiting can be weighed on the page.
 	var ready := pend > 0
 	_wait.visible = ready or done
-	if ready:
-		_wait.text = buys_line(pend) + ("\n" + later_line() if Game.rebirths() == 0 and not done else "")
-	elif done:
+	if done:
 		_wait.text = SPARE
+	elif ready:
+		_wait.text = buys_line(pend) + "\n" + forecast_line()
+	_good.visible = Game.rebirth_good_time()
 	if _view:
 		_view.queue_redraw()
 
@@ -201,21 +207,25 @@ static func tree_complete() -> bool:
 	return Game.tree_complete()
 
 
-static func later_line() -> String:
-	## Waiting pays: what ten times today's net worth would give, against
-	## what a rebirth gives now (both from Game.rbp_for, the number paid).
-	## Points are paid on what this run added, so the start cash is left out.
-	var gain := maxf(Game.run_gain(), Data.REBIRTH_MIN)
-	var later := Game.rbp_for(gain * 10.0)
-	var at := Game.run_start_worth() + gain * 10.0
-	var now_pts := Game.rebirth_pending()
-	return "At %s: %s points" % [Game.money_short(at), Game.group(later)]
+const GOOD := "Good time"
+const GOOD_HOW := "Good time shows when a rebirth pays: your first ones as soon as they open (each run starts quicker), later once waiting stops adding to your points per day."
+
+
+static func forecast_line() -> String:
+	## C2: "Now: 110 points. At £1T: 506 points (+360%)." Both from
+	## Game.rebirth_forecast() (Game.rbp_for, the number paid). Before a
+	## rebirth opens: where it opens and what it gives there.
+	var f := Game.rebirth_forecast()
+	if int(f["now"]) <= 0:
+		return "Opens at %s: %s points" % [Game.money_short(Game.rebirth_at()), Game.group(Game.rbp_for(Data.REBIRTH_MIN))]
+	return "Now: %s points. At %s: %s points (+%d%%)." % [Game.group(int(f["now"])), Game.money_short(float(f["at"])),
+		Game.group(int(f["later"])), int(f["pct"])]
 
 
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("Rebirth",
-		"Start again for tree points. Richer pays more.\n%s\nNodes stay forever." % later_line(),
+		"Start again for tree points. Richer pays more.\n%s\n%s\nNodes stay forever." % [forecast_line(), GOOD_HOW],
 		[{"text": "Got it", "style": "plain"}])
 
 
@@ -254,9 +264,9 @@ func _confirm() -> void:
 		Kit.toast("Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 		return
 	Kit.tick()
-	var head := buys_line(pend)
-	if Game.rebirths() == 0:
-		head += "\n" + later_line()
+	var head := buys_line(pend) + "\n" + forecast_line()
+	if Game.rebirth_good_time():
+		head += "\n" + GOOD
 	Kit.sheet("Rebirth for %s points?" % Game.group(pend), head,
 		[{"text": "Rebirth · +%s points" % Game.group(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
@@ -593,6 +603,10 @@ func _build_desk() -> void:
 	for st in [_d_pend, _d_owned, _d_count]:
 		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pr.add_child(st)
+	_good = UI.label(GOOD, Kit.fs_secondary(), UI.TEXT, true)
+	_good.name = "GoodTime"
+	_good.visible = false
+	pp.body.add_child(_good)
 	_wait = UI.label("", Kit.fs_secondary(), UI.sub())
 	_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pp.body.add_child(_wait)
@@ -727,14 +741,14 @@ func _refresh_desk() -> void:
 	_d_pend.set_value(("+%s points" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
 	_d_owned.set_value("%d / %d" % [owned, total])
 	_d_count.set_value(Game.group(Game.rebirths()))
-	var first := Game.rebirths() == 0 and pend > 0 and not done
 	if done:
 		_wait.text = SPARE
 	elif pend > 0:
-		_wait.text = buys_line(pend) + ("\n" + later_line() if first else "")   # what the points would buy (a6 #14)
+		_wait.text = buys_line(pend) + "\n" + forecast_line()   # what the points would buy (a6 #14), then the forecast (C2)
 	else:
 		_wait.text = "%s points to spend" % Game.group(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
 	_wait.visible = true
+	_good.visible = Game.rebirth_good_time()
 	var rows: Array = []
 	for br in RebirthTree.BRANCHES:
 		var have := 0

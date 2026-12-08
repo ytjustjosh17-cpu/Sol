@@ -291,14 +291,16 @@ func _map() -> void:
 	for r in page_script.link_rows():
 		sum += int(String(r["cells"]["own"]).split("/")[1].strip_edges())
 	_ok(sum == RebirthTree.nodes().size() - 1, "the branch rows add up to the whole tree (%d of %d)" % [sum, RebirthTree.nodes().size() - 1])
-	# The confirm's words: "N points instead of M", read from the game.
+	# The forecast's words: points now and at a round net worth later, read from the game (C2).
 	var keep_cash: float = g.cash
 	g.cash = load("res://scripts/data.gd").REBIRTH_MIN * 3.0
+	g.recalc()
 	var pend: int = g.rebirth_pending()
-	var later: int = g.rbp_for(maxf(g.net_worth(), load("res://scripts/data.gd").REBIRTH_MIN) * 10.0)
-	var line: String = page_script.later_line()
-	var at_w: float = g.run_start_worth() + maxf(g.run_gain(), load("res://scripts/data.gd").REBIRTH_MIN) * 10.0
-	_ok(pend > 0 and line == "At %s: %s points" % [g.money_short(at_w), g.group(later)], "waiting is worded as the points paid later, read from the game (%s)" % line)
+	var fc: Dictionary = g.rebirth_forecast()
+	var line: String = page_script.forecast_line()
+	_ok(pend > 0 and int(fc["now"]) == pend and int(fc["later"]) == g.rbp_for(float(fc["at"]) - g.run_start_worth()) and int(fc["later"]) > pend
+		and line == "Now: %s points. At %s: %s points (+%d%%)." % [g.group(pend), g.money_short(float(fc["at"])), g.group(int(fc["later"])), int(fc["pct"])],
+		"waiting is worded as the points paid later, read from the game (%s)" % line)
 	g.cash = keep_cash
 	var lost: String = page_script.LOST
 	_ok(lost.contains("savings") and lost.contains("loan") and lost.contains("locked"), "the Lost list says what happens to savings, a loan and locked coins")

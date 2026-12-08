@@ -19,7 +19,9 @@ This is the one current table (1.5.x full review). Measured with the pacing robo
 | 90% complete | 20.5 to 22.5 | 21.3 / 21.9 / 20.8 | **19.5** / 20.8 / 20.5 |
 | All 6 mergers | 19.5 to 21.5 | 20.5 / 21.3 / 19.8 | **19.3** / 20.3 / 19.9 |
 | All 17 companies | 18.5 to 20.5 | 19.5 / 20.3 / 18.8 | **17.9** / 19.3 / 18.8 |
-| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 60 to 90 (owner: 2 to 3 months) | 78.8 / 77.5 (seeds 1 / 2); 79.8 on seed 1 now | 82.8 (seed 1) |
+| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 60 to 90 (owner: 2 to 3 months) | 78.8 / 77.5 (seeds 1 / 2); 79.8 on seed 1 now | 82.8 (seed 1); 1.9 C2: 82.5 / 83.3 / 82.5 (seeds 1 / 2 / 3) |
+| First rebirth (rate robot, C2) | 9 to 10 (owner, 1.9) | (was about 21) | 1.9 C2: 9.75 / 9.94 / 9.75 |
+| Second run's length in days (rate robot, C2) | 7 to 9 (owner, 1.9) | | 1.9 C2: 9.0 / 8.8 / 8.8 |
 
 Bold: earlier than the range. The targets were set for the 1.5.x robot; the thorough robot is a fairer player, so 1.6's money changes are measured against its column (the targets themselves are the owner's call).
 
@@ -425,6 +427,42 @@ Means over the 7 seeds, before then after: normal £10B 13.27 then 13.40, 90% 21
 
 The rate rebirth robot falls into its known trap more often (seeds 1 and 2 after, seed 3 before): its rule rebirths as soon as points per day of the run drop 8% below their best, and a big buy (a merger) late in run 1 dips net worth by that much. A short first run gives a few hundred points, the next runs are slow and short too, and the tree waits until one run happens to go long (after: 126.5 and 137.5 days). Measured with the robot's rate log, seed 2 after: at day 21.75 net worth fell from £4.24T to £2.53T and the rate from 38.4 to 34.0 (89%); before, the same kind of dip on day 20.75 stopped at 92.4%, just above the line. It is the robot's rule, not the unlocks (everything is open from run 2 on), and slower; C2 retunes the first rebirth (day 9 to 10) and should look at this rule. The check week (`pacing_sim -- check`, seed 1234) now buys its first shares (from spare cash) about 15 minutes before the week ends, before any dividend hour (measured: no shares at any visit start, £0 dividends paid), so its reinvest check asks for reinvested dividends only when some were paid.
 
+## 1.9 C2: a first rebirth that feels worth it (robot before and after)
+
+Owner's targets: the first rebirth opens and feels right at about day 9 to 10, the second run takes about 7 to 9 days, the whole tree 60 to 90 days, and waiting longer still gives more points.
+
+- **Opens at £1B added** (`REBIRTH_MIN`, was £10B, about day 13). The curve is anchored at `RBP_REF` (£10B) as before, so the same money gives the same points (smoke `_c2` checks eight amounts from £10B to £6.7Sx against the old formula): £1B gives 51, £10B 110, £10T 1,100. Saves keep their points and tree (no save change). The robot's rebirth opens on day 9.75 / 9.94 / 9.75 (seeds 1 / 2 / 3).
+- **Forecast** on the Rebirth page (`Game.rebirth_forecast()`, the numbers paid): "Now: 110 points. At £1T: 510 points (+364%)." The later net worth is the power of ten nearest a hundred times what the run added.
+- **Good time** (`Game.rebirth_good_time()`): while under `RBP_YOUNG` (100) points have been earned in all, as soon as a rebirth opens (each early rebirth opens three companies and buys the start cash); after that, once waiting has stopped adding to this run's points per day: points per day on the run's best net worth so far (from the net worth history), no higher than a day ago (`rebirth_rate_trend()` at most 1). A dip from a big buy can't set it off (the best net worth counts), and a run under two days old never shows it.
+- **Gift:** every rebirth starts the run with Shop, Food trucks and Taxi open (one unit each, nothing paid, last run's names; `REBIRTH_GIFT`). Their value goes into `run_start_cash`, so they give no points. The start cash node (`start_g`, 20 points) fits a first rebirth's 51 with room to spare; the robot buys start nodes first among equal prices.
+- **The rate trap fixed:** the robot's `rate` rule is now the game's Good time (no copy). The old rule (points per day 8% under the best visit) is `SIM_REBIRTH=old`; `SIM_REBIRTH=sched SIM_SCHED=open,open,peak` sets each run's stop for sweeps. The robot prints `FIRST_REBIRTH`, `SECOND_RUN`, `TREE` and `EMPTY_REBIRTH` (none in any run below).
+
+Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2 / 3:
+
+| | Before (C1) | After (C2) |
+|---|---|---|
+| First rebirth | 21.3 (+593) / 21.8 (+740) / 20.8 (+892) | 9.75 (+51) / 9.94 (+54) / 9.75 (+54) |
+| Second run (days) | 12.4 / 8.6 / 8.6 | 9.0 / 8.8 / 8.8 |
+| Third run (days) | 8.6 / 10.4 / 25.4 | 31.8 / 32.0 / 32.2 (about +11,600 each) |
+| Whole tree | 126.5 / 137.5 / 86.5 | 82.5 / 83.3 / 82.5 |
+| Rebirths to the whole tree | 15 / 18 / 9 | 9 / 9 / 9 |
+
+Seeds 4 to 7 after: first rebirth 9.75 / 9.94 / 9.94 / 9.75, second run 9.0 / 8.8 / 9.0 / 9.0 days, whole tree 81.5 / 83.5 / 83.5 / 82.5 (9 rebirths each). Next step's "Rebirth now" also waits for Good time.
+
+Normal, keen creator and greedy miner robots never rebirth, so their runs are the same to the byte (seed 1 diffed for all three; only the new "OPENED" line is added): the 7-seed means stay normal 90% 21.40, greedy 22.21, keen creator 20.61 (its seeds 5 and 6 at 19.9, under the 20.5 floor, as after C1: not changed here).
+
+What the sweep found (`SIM_SCHED`, seeds 1 / 2 / 3, whole tree day):
+
+| Each run's stop | First rebirth | Second run | Whole tree |
+|---|---|---|---|
+| Points per day of the run no higher than a day ago (best net worth), every run | 33.8 to 35.8 (+11,300) | 10.6 to 10.8 | 69.3 / 66.5 / 67.3 |
+| At open, then that rule | 9.75 to 9.94 | 32.8 to 33.8 | 77.3 / 76.3 / 73.5 |
+| At open twice, then that rule (what Good time does) | 9.75 to 9.94 | 8.8 to 9.0 | 83.8 / 84.5 / 81.5 |
+| "Waiting a day adds under a fifth to points per day", every run | 9.75 to 9.94 | 8.8 to 9.0 | 135.8, then over 150 twice |
+| "Points grew under a fifth over the last day" (best net worth), every run | 11.3 to 11.5 | 10.2 to 10.8 | 85.3 / 131.3 / 120.3 |
+
+Why not "a fifth more per day": net worth grows about x1.9 a day for most of a run (run 1 days 8 to 19, and later runs alike), which is about 24% more points a day under the cube root. Any rule that compares a day's growth with a fifth either fires as soon as a rebirth opens in every run (runs of about 8 days for about 55 points each, the old `asap` trap) or swings with each visit's buys. Points come from long runs (one 33-day run gives about 11,500, eight 8-day runs about 450), so the early rebirths cost the tree about 15 days against the best rule alone, which is the price of the owner's day 9 to 10. What a first rebirth gives is small: run 2 is about 1 day quicker than run 1 to £1B. A bigger first-rebirth reward would be an economy change (the owner's call).
+
 ## 1.8.1: the pace curve, videos from day 1, promotions (robot before and after)
 
 Owner: "earn a bit more early, then stable out: easy at first, harder later" (drawn as a quick rise, a flat middle, then a steady climb).
@@ -758,7 +796,7 @@ Robot (the worst case: it sets the save's true sweet spot the moment it opens th
 
 ## Rebirth and the RBP tree
 
-- Rebirth once a run has added £10B to its net worth. RBP = 10 × cube root of (net worth gained ÷ £10B), +RBP nodes up to +50%. So £10B gives 10, £10T 100, £10Qa 1,000. Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400.
+- Rebirth once a run has added £1B to its net worth (`REBIRTH_MIN`; it was £10B until 1.9 C2). RBP = 10 × cube root of (net worth gained ÷ £10B, `RBP_REF`), +RBP nodes up to +50% (shown x10 and a tenth more since 1.8.2, so £1B gives 51, £10B 110). So £10B gives 10, £10T 100, £10Qa 1,000 (before the x10). Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400.
 - Only what the run adds counts (1.4.x fix): the tree's start cash (up to £728B with every "start" node) is taken off net worth before RBP are worked out (`run_gain()`, `run_start_worth()`; the start cash is kept in `counters["run_start_cash"]` at each rebirth, and an older save works it out from the tree). Before, a run that started above £10B could be reborn again at once for 39 to 62 RBP a tap. Honest play is unchanged: £10T earned still gives 100, and late runs end near £100Qi, so £728B is lost in the rounding. Smoke `_rbfix` checks no rebirth on the start cash alone, nor after spending all of it at once.
 - Rebirth clears money and assets (`REBIRTH_RESET`), including rewards not yet claimed, the waiting deal and the daily gift, so nothing is carried into a new run. It keeps the market, achievements, stats, settings, goal and streak timers and the tree (`REBIRTH_KEEP`). An unfinished "Earn £X" goal is set again from the new income (`_redo_earn_goals()`), and the day's wheel spin stays used.
 - Once the whole tree is owned (`tree_complete()`), rebirth still opens (1.5.x, a6 #2: with the cheaper tree an old save could own it all and hit a dead end). It resets the run as before; its points are kept as spare points for any nodes added later. Next step never suggests it then, and the robot doesn't take it (`SIM_TREE=all` stays one run that never ends). RBP is clamped before it becomes a whole number, so an edited huge net worth can't wrap below zero.
@@ -772,9 +810,9 @@ Robot (the worst case: it sets the save's true sweet spot the moment it opens th
 |---|---|
 | never | identical to before (first run 90% day 37.9) |
 | asap (rebirth at £10B) | 10 RBP a run, runs of about 20 days, 21 nodes by day 180. A trap, on purpose |
-| rate (rebirth when RBP per day stops rising) | 1.2 (229 nodes, RBP soft cap): 1st rebirth day 207.9, +5,981 RBP, 185 of 229 nodes. Before 1.2: day 118, +87,446 (the whole tree). Older: day 70, +921 |
+| rate (rebirth when RBP per day stops rising; since 1.9 C2 the Good time marker) | 1.2 (229 nodes, RBP soft cap): 1st rebirth day 207.9, +5,981 RBP, 185 of 229 nodes. Before 1.2: day 118, +87,446 (the whole tree). Older: day 70, +921 |
 
-- The rebirth card shows what ten times the net worth gained this run would give, so waiting is visible.
+- The rebirth card shows what ten times the net worth gained this run would give, so waiting is visible. 1.9 C2: a forecast instead, "Now: 110 points. At £1T: 510 points (+364%).", and a Good time marker (see "1.9 C2").
 - With the unlock nodes (Frontier raises late net worth a lot): never-rebirth run unchanged; rate robot rebirths on days 70, 115, 136, 159, whole tree day 158.5 (was 163). Gambler + rate: whole tree day 169.8, so the casino slows the tree, never speeds it.
 
 ## Whole game, 100% (1.5.x: 2 to 3 months)
