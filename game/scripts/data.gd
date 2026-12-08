@@ -1258,6 +1258,7 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.8"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Coming back shows what stopped and one best buy. The posting streak gets a grace day.",
 	"Pip: the trading bot is now a little robot with its own PC app. Free in App Installer once you have Stocks.",
 	"Smoother on phones, and cleaner screens: fewer words, one banner, the right tab lit.",
 	"The town map: your companies as pins on the streets of your own area, or a made-up town.",

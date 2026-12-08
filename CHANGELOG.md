@@ -1,5 +1,13 @@
 # Changelog
 
+## One thing at a time, and a better welcome back
+
+- New players meet one system at a time: the Bank opens at £50K net worth, Property at £5M, Goals and the calendar with 3 companies, the PC with your first company. Old saves keep everything open.
+- A "Next: Bank at £50K" chip on Earn shows what is coming once you are a third of the way there. Each new thing gets one short line ("Cash sitting idle? The Bank pays interest."), never a pop-up.
+- Stuck for 30 minutes of play with no buy? The next thing opens anyway. Once open, always open, even after a rebirth.
+- Coming back: the away card shows what stopped (a full company, an idle editor) and one best buy with a Buy button.
+- The posting streak has a grace day: miss one day and it holds, once a week.
+
 ## Pip, and smoother phones
 
 Released as v1.8.3.
