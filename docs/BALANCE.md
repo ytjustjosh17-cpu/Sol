@@ -424,6 +424,8 @@ Robot, seeds 1 / 2 / 3 (before, then after):
 
 50% on seed 2 is 0.3 days past its range: the flat middle is the owner's ask, and later is the safe side.
 
+**Review fix (after 1.8.1):** the rate rebirth robot (`SIM_FULL=1 SIM_REBIRTH=rate`, seed 1, 150 days) fell from 580 tree nodes and 7,177 RBP (before 1.8.1) to 123 nodes and 472 RBP: every rebirth run passed through the x0.85 dip again, and short runs spend most of their time in it. The dip is now the first run's only (`early_mult`, `rebirths() == 0`). After: seed 1 405 nodes, 3,671 RBP by day 148.8 (its big rebirths start on day 142 against day 130 before; the run-1 rebirth at day 14.5 for 11 RBP is the known robot trap, see 1.7 step 2); seed 2 the whole tree on day 81.5 (target 60 to 90). First-run numbers above are unchanged (no rebirth in them).
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Rebirth runs fixed
+
+- The slower middle of the pace curve is now for your first run only. Runs after a rebirth keep the head start but skip the slow patch, so every run feels faster than the last. (The rebirth robot was losing about a third of its points to it.)
+
 ## Less text
 
 Released as v1.8.1.
