@@ -2,6 +2,8 @@
 
 ## Cleaner screens
 
+Released as v1.8.2.
+
 - What's new is now short bullets with a bold first word, 7 at most, then More.
 - Settings switches lose the On and Off words; the switch says it.
 - The bank shows "Paused: loan" once, as one banner.
