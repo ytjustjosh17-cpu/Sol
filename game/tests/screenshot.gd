@@ -1084,7 +1084,8 @@ func _bot_shots() -> void:
 	await create_timer(0.6).timeout   # the bubble has faded in
 	await _shot("89_bot_page")
 	if pip != null and pip.scroll != null:
-		pip.scroll.scroll_vertical = int(pip._strat_cards[0].get_parent().position.y) - 40
+		var sc0: Control = pip._strat_cards[0]
+		pip.scroll.scroll_vertical += int(sc0.global_position.y - pip.scroll.global_position.y) - 50
 		await create_timer(0.4).timeout
 		await _shot("89a_bot_page_more")
 		pip.scroll.scroll_vertical = 100000   # the last trades, looks and the switch
