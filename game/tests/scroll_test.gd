@@ -571,6 +571,7 @@ func _run() -> void:
 	await _capped_miner(g, main)
 	await _double_tap_checks(main, g)
 	await _bot_taps(g, main)
+	await _unlock_taps(g, main)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -623,6 +624,40 @@ func _bot_taps(g, main) -> void:
 	# A strategy card: a double tap opens one buy card and buys nothing.
 	var lv: int = g.bot_up_level("strat")
 	await _sheet_double_tap(pip, pip._strat_cards[1], "Pip's Balanced card", func(): return g.bot_up_level("strat") == lv)
+	await _settle(main)
+
+
+func _unlock_taps(g, main) -> void:
+	## C1 (1.9): a fast double tap on Earn's New line opens one Bank page
+	## and the line goes; a wobbly tap on the Next unlock chip is a tap on
+	## the tower (the chip never takes it).
+	await _settle(main)
+	g.unlocks = g.unlocks_default()
+	g.unlocks["open"]["bank"] = true   # just opened, not looked at yet
+	g.rewards.clear()   # a reward to claim would come first in the row
+	var earn = main._pages[0]
+	earn._refresh()
+	await create_timer(0.3).timeout
+	main.set("_last_push_ms", -100000)
+	var n0: int = main._stack.size()
+	_ok(earn._next.visible and earn._next_target == "unlock:bank", "unlock: Earn's Next row shows the Bank's New line (%s)" % earn._next_l.text)
+	await double_tap(earn._next.get_global_rect().get_center())
+	_ok(main._stack.size() == n0 + 1 and main._stack.back() is BankPage and not g.unlock_is_new("bank"),
+		"unlock: a double tap on the New line opens one Bank page and it is seen (%d pages)" % (main._stack.size() - n0))
+	await _settle(main)
+	# The chip itself (a rich test game is past every threshold, so it is
+	# shown by hand here; smoke _c1 checks when it shows).
+	earn._unl_l.text = "Next: Property at %s" % g.unlock_need_text("property")
+	earn._unl_box.visible = true
+	await process_frame
+	var cp: Vector2 = earn._unl_box.get_global_rect().get_center()
+	var shown: bool = earn._unl_box.is_visible_in_tree()
+	var t0: int = g.taps
+	var n1: int = main._stack.size()
+	await _wobble_tap(cp)
+	await create_timer(0.3).timeout
+	_ok(shown and g.taps > t0 and main._stack.size() == n1, "unlock: a tap on the Next unlock chip taps the tower (%d taps)" % (g.taps - t0))
+	g.unlock_all()
 	await _settle(main)
 
 

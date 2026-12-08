@@ -386,6 +386,7 @@ func _rich_save(g) -> Dictionary:
 	## A game with something in every part that matters: companies,
 	## properties, shares, coins, the bank, rebirths and cash.
 	g.reset_game(true)
+	g.unlock_all()   # a rich save is past every C1 unlock
 	g._pc_grant(["stocks", "wallet", "miner"])
 	g.cash = 1.0e15
 	var n := 0

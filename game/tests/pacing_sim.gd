@@ -152,6 +152,9 @@ func _session(active_s: float) -> void:
 		g.take_loan(g.loan_limit())   # borrower persona: always the biggest loan
 	if trader in ["news", "dip", "hold"]:
 		_trade()
+	# C1: the visit's play time (the rescue rule and the New line), as the
+	# game counts it in _process.
+	g.unlock_play(active_s)
 	# Tap for a while (3 taps a second), using the tap boost when ready.
 	if g.boost_ready():
 		g.start_boost()
@@ -396,7 +399,7 @@ func _spend() -> void:
 				continue
 		if smart_eco and not smart_spend:
 			var pi: int = _best_property()
-			if pi >= 0 and g.prop_price(pi) <= g.cash and g.prop_payback_h(pi) <= g.best_buy_payback_h() * 1.1:
+			if pi >= 0 and g.unlock_open("property") and g.prop_price(pi) <= g.cash and g.prop_payback_h(pi) <= g.best_buy_payback_h() * 1.1:
 				g.buy_property(pi); bought = true; continue
 		# Best value unit.
 		var best := ""
@@ -421,7 +424,7 @@ func _spend() -> void:
 		if trader != "nohome" and g.next_home_cost() > 0.0 and g.next_home_cost() <= g.cash * 0.4:
 			g.move_home(); bought = true
 		# Property: cheapest one not owned, if it is a small part of cash.
-		for i in range(0 if smart_spend else g.property_count()):
+		for i in range(0 if smart_spend or not g.unlock_open("property") else g.property_count()):   # C1: property opens at £5M
 			if not g.prop_owned(i) and g.prop_price(i) <= g.cash * 0.6:
 				g.buy_property(i); bought = true
 				break
@@ -501,6 +504,8 @@ func _milestones() -> void:
 	if g.biz.size() >= 11: _mark("biz11", "Eleven companies")
 	if g.biz.size() - (1 if g.biz.has("gaming") else 0) >= Data.BUSINESSES.size(): _mark("bizall", "All companies")
 	if g.props_owned() >= 1: _mark("prop1", "First property")
+	for u in Data.UNLOCKS:   # C1 (1.9): when each system opened (Game.unlocks)
+		if bool(g.unlocks["open"].get(u["id"], false)): _mark("u_" + String(u["id"]), "%s opens" % String(u["name"]))
 	for e in [5, 6, 7, 8, 9, 10, 11, 12]:
 		if nw >= pow(10.0, e): _mark("nw%d" % e, "Net worth $1e%d" % e)
 	for n in [1, 3, 6]:
@@ -888,7 +893,8 @@ func _check_habits() -> int:
 		["every goal and calendar gift claimed after each visit", left_waiting == 0],
 		["a calendar box filled every day", int(g.calendar.get("box", 0)) + 7 * int(g.calendar.get("week", 0)) >= CHECK_DAYS],
 		["the shop on Gadgets and restocked", int(habit_log["restock"]) > 0 and g.twist_mode("shop") == "gadgets"],
-		["dividends reinvested by the game", g.div_reinvest and float(g.counters.get("div_reinvested", 0.0)) > 0.0],
+		# C1: the week may hold no shares, or only ones with no dividend; then there is nothing to reinvest.
+		["dividends reinvested by the game (when any were paid)", g.div_reinvest and (float(g.counters.get("div_reinvested", 0.0)) > 0.0 or float(g.counters.get("dividends_earned", 0.0)) <= 0.0)],
 		["every coin swap counted by the game", int(habit_log["convert"]) > 0 and int(g.counters.get("conversions", 0)) == int(habit_log["convert"])],
 		["the PC bought and Stocks, Coin Wallet and Crypto Miner installed", int(habit_log["pc"]) == 1 and g.app_installed("stocks") and g.app_installed("wallet") and g.app_installed("miner")],
 		["graphics cards bought through the PC", g.part_level("gpu") > 0],
@@ -1203,8 +1209,7 @@ func _pc_buys() -> bool:
 	## downloads quick) once each costs under half the cash.
 	var any := false
 	if not g.pc_owned():
-		if g.biz.is_empty():
-			return false   # the Earn page offers the PC once a company is bought (earn_page)
+		# C1: the game opens the PC with the first company (Game.can_buy_pc).
 		if g.can_buy_pc() and g.pc_price() <= g.cash * 0.5 and g.buy_pc():
 			habit_log["pc"] += 1
 			any = true

@@ -116,6 +116,13 @@ func _step_text() -> String:
 		"pc":
 			if not Game.pc_owned() and Game.cash < Game.pc_price():
 				return "Save %s for a PC: shares and crypto live on it" % Game.money_short(Game.pc_price())
+		# C1: name only what is open (the Bank and Property open later).
+		"invest":
+			if not Game.unlock_open("property"):
+				return "Invest: shares and crypto, on My PC"
+		"profile":
+			if not Game.unlock_open("bank"):
+				return "Profile: Rebirth, records, settings"
 	return String(STEPS[_step][1])
 
 
@@ -212,6 +219,8 @@ func _done(key: String) -> bool:
 					return true
 			return false
 		"goals":
+			if not Game.unlock_open("goals"):
+				return true   # C1: Goals open later and say so then (the New line)
 			if main == null:
 				return false
 			if main._current == 5:

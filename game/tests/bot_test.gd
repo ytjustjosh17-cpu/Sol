@@ -43,6 +43,7 @@ func _fresh(sd := 7) -> void:
 	g._tap_rng.seed = sd
 	g._news_rng.seed = sd + 1
 	g.reset_game(true)
+	g.unlock_all()   # C1: the bank (loans) is open, as in a game past £50K
 	g.sim_time = 1.7e9
 	g.started_at = g.sim_time
 	g.recalc()

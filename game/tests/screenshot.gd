@@ -69,6 +69,7 @@ func _run() -> void:
 	SkyTime.force_weather = "clear"
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
+	g.unlock_all()   # C1: a mid-game save has every system open (_c1_shots shows the early game)
 	g.ui["seen_new"] = Data.RELEASE   # no What's new dot in shots
 	g.ui["pc_opened"] = ["stocks", "wallet", "miner"]   # nor a "new app" dot on My PC (PcNews)
 	# A believable mid-game save.
@@ -176,6 +177,10 @@ func _run() -> void:
 	SkyTime.force_weather = "clear"
 	if OS.get_environment("SHOT_ONLY") == "pc":
 		await _pc_shots()   # SHOT_ONLY=pc: just the PC's screens (quick to look at)
+		quit()
+		return
+	if OS.get_environment("SHOT_ONLY") == "c1":
+		await _c1_shots()   # SHOT_ONLY=c1: just the unlock chip, New line and Property card (1.9)
 		quit()
 		return
 	if OS.get_environment("SHOT_ONLY") == "bot":
@@ -1011,6 +1016,7 @@ func _run() -> void:
 	await create_timer(0.6).timeout
 	await _shot("49_away_loan")
 	await _pc_shots()
+	await _c1_shots()
 	# First-time guide on a brand-new game.
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
@@ -1024,6 +1030,47 @@ func _run() -> void:
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	quit()
+
+func _c1_shots() -> void:
+	## C1 (1.9): one thing at a time. Earn's Next unlock chip early on, the
+	## New line once the Bank opens, and Invest's Property before it opens.
+	var g = root.get_node("Game")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	g.reset_game()
+	g.ui["guide_done"] = true
+	g.ui["seen_new"] = Data.RELEASE
+	g.taps = 420
+	g.cash = 3000.0
+	g.open_business("shop", Data.business("shop")["names"][0])
+	g.biz["shop"]["units"] = 6
+	g.cash = 2.2e4
+	g.streak_day = g._today()
+	g.streak_unseen = []
+	g.away_unseen = false
+	g.recalc()
+	g.flush_changes()
+	main.show_page(1)
+	await create_timer(0.3).timeout
+	main.show_page(0)
+	await create_timer(0.8).timeout
+	await _shot("94_unlock_chip")
+	g.cash = 6.0e4
+	g.unlock_tick()
+	await create_timer(1.2).timeout   # the net worth medal arrives...
+	g.claim_all()   # ...and is claimed: a reward to claim comes first in the Next row
+	g.flush_changes()
+	await create_timer(0.8).timeout
+	await _shot("95_unlock_new")
+	if not _desk():
+		g.unlock_seen("bank")
+		g.ui["invest_tab"] = 1
+		main.show_page(2)
+		await create_timer(0.8).timeout
+		await _shot("96_property_locked")
+	main.show_page(0)
+
 
 func _bot_shots() -> void:
 	## 1.8: the Bot Trader (1.9: in Pip, its own PC app): the Shares page's

@@ -14,6 +14,7 @@ var _mbar: MoneyBar
 const PARTS := [["biz", "Businesses"], ["props", "Property"], ["shares", "Shares"], ["coins", "Crypto"], ["items", "Items"], ["cash", "Cash"]]
 var _reb_row: Row
 var _bank_row: Row
+var _bank_sep: Control   # the line under the Bank row (hidden with it, C1)
 var _ach_row: Row
 var _rival_row: Row
 var _rec_row: Row
@@ -141,8 +142,16 @@ func build() -> void:
 	var ac := card()
 	_reb_row = _link(ac, "sparkle", func(): return RebirthPage.new())
 	separator(ac, 50)
-	_bank_row = _link(ac, "bank", func(): return BankPage.new())
+	_bank_row = Row.new("bank")
+	_bank_row.pressed.connect(func():
+		Kit.tick()
+		if Game.unlock_open("bank"):
+			push_page.emit(BankPage.new())
+		else:
+			Kit.toast("Bank · " + Game.unlock_block("bank")))   # C1: not open yet
+	ac.add_child(_bank_row)
 	separator(ac, 50)
+	_bank_sep = ac.get_child(ac.get_child_count() - 1)
 	_ach_row = _link(ac, "trophy", func(): return AchievementsPage.new())
 	separator(ac, 50)
 	_rival_row = _link(ac, "goal", func(): return RivalsPage.new())
@@ -358,6 +367,15 @@ func refresh() -> void:
 		bank_sub = "Loan: %s left" % Game.money_short(Game.loan_owed())
 	elif Game.savings() > 0.0:
 		bank_sub = "+%s /h" % Game.money_short(Game.savings_per_hour())
+	# C1: the Bank shows from about a third of the way to opening, with when.
+	var bopen := Game.unlock_open("bank")
+	var bnear := bopen or Game.unlock_progress("bank") >= Data.UNLOCK_PREVIEW
+	if _bank_row.visible != bnear:
+		_bank_row.visible = bnear
+		_bank_sep.visible = bnear
+	if not bopen:
+		bank_sub = Game.unlock_block("bank")
+	_bank_row.set_locked(not bopen)
 	_bank_row.set_texts("Bank", bank_sub, Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
 	_reb_row.set_texts("Rebirth", sub, ("%s to spend" % Game.group(free)) if free > 0 else "")
 	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())

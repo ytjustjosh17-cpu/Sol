@@ -42,6 +42,7 @@ static func desk_section() -> Page:
 
 
 func build() -> void:
+	Game.unlock_seen("bank")   # C1: looked at, so no more New
 	if Kit.desktop:
 		_build_desk()
 		return

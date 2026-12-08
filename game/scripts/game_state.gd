@@ -20,7 +20,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 38   # 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 39   # 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -333,6 +333,7 @@ func buy_away_step() -> bool:
 	cash -= float(st["next_price"])
 	away_lv = int(st["level"]) + 1
 	_last_buy_at = now()
+	_unlock_bought()
 	GameLog.info("game", "Away time step %d: away up to %d h" % [away_lv, int(offline_cap_h())])
 	_mark()
 	return true
@@ -1925,6 +1926,10 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 		for k in ["prop", "bank", "crypto", "shares"]:
 			one[k] = bool(ok.get(k, false)) and k == only
 		ok = one
+	for k in ["prop", "bank"]:   # C1: not before they open
+		if bool(ok.get(k, false)) and not unlock_open("property" if k == "prop" else "bank"):
+			ok = ok.duplicate()
+			ok[k] = false
 	if bool(ok.get("prop", false)) and limit >= 1.0:
 		out.append_array(_smart_props(limit))
 	if bool(ok.get("bank", false)) and loan().is_empty() and cash > 0.0 and limit >= 1.0:
@@ -2339,6 +2344,7 @@ func open_business(id: String, name: String) -> bool:
 		biz[id]["edge"] = Data.EDGE_START
 		biz[id]["lv"] = house_target()
 	GameLog.info("biz", "Opened %s (%s) for %s" % [name, id, money(b["cost"])])
+	_unlock_bought()
 	recalc()
 	return true
 
@@ -2999,7 +3005,7 @@ func pc_price() -> float:
 
 
 func can_buy_pc() -> bool:
-	return not pc_owned() and cash >= pc_price()
+	return not pc_owned() and cash >= pc_price() and unlock_open("pc")   # C1: with the first company
 
 
 func buy_pc() -> bool:
@@ -3010,6 +3016,7 @@ func buy_pc() -> bool:
 	cash -= p
 	pc["owned"] = true
 	_last_buy_at = now()
+	_unlock_bought()
 	GameLog.info("pc", "PC bought (%s)" % money(p))
 	_pc_done()
 	return true
@@ -3111,6 +3118,7 @@ func buy_app(id: String) -> bool:
 	_save_soon = true
 	cash -= p
 	_last_buy_at = now()
+	_unlock_bought()
 	var secs := app_install_secs(id)
 	if p > 0.0:
 		GameLog.info("pc", "App %s bought (%s), %.0f s to install" % [id, money(p), secs])
@@ -3223,6 +3231,7 @@ func buy_net() -> bool:
 	cash -= p
 	pc["net"] = net_level() + 1
 	_last_buy_at = now()
+	_unlock_bought()
 	GameLog.info("pc", "Internet now %s (%s)" % [String(Data.NET_LEVELS[net_level()]["name"]), money(p)])
 	_pc_done()
 	return true
@@ -3405,6 +3414,7 @@ func buy_part(id: String) -> bool:
 			ok = true
 	if ok:
 		_last_buy_at = now()
+		_unlock_bought()
 		_pc_done()
 	return ok
 
@@ -4615,6 +4625,7 @@ func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 		sp["state"] = "up"   # on its way up (saved as a deal; see _chan_clean)
 		sp["vid"] = id
 	_last_buy_at = now()
+	_unlock_bought()
 	GameLog.info("video", "Uploading video %d, %s" % [id, clock(upload_secs(id))])
 	_vid_done()
 	return true
@@ -5154,6 +5165,7 @@ func promote(id: int, size: int) -> bool:
 	_save_soon = true
 	cash -= price
 	_last_buy_at = now()
+	_unlock_bought()
 	_bump("promo_spent", price)
 	var luck := _promo_luck(v)
 	var qf := float(v["q"]) / 100.0
@@ -6722,7 +6734,7 @@ func prop_value(i: int) -> float:
 
 func buy_property(i: int) -> bool:
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
-	if i < 0 or i >= property_count() or prop_owned(i) or cash < prop_price(i):
+	if i < 0 or i >= property_count() or prop_owned(i) or cash < prop_price(i) or not unlock_open("property"):
 		return false
 	cash -= prop_price(i)
 	props[str(i)] = {"imps": [false, false, false, false, false], "held": 0.0}
@@ -7170,7 +7182,7 @@ func _wait_words(cost: float, s: float) -> String:
 
 
 func _goal_step() -> Dictionary:
-	if daily.is_empty():
+	if daily.is_empty() or not unlock_open("goals"):
 		return {}
 	var tasks: Array = daily.get("tasks", [])
 	var done := 0
@@ -7202,7 +7214,7 @@ func _hint() -> Dictionary:
 	if not g.is_empty():
 		g["kind"] = "hint"
 		return g
-	if loan().is_empty() and cash >= 1000.0 and term_cap_left() >= 1000.0:
+	if loan().is_empty() and cash >= 1000.0 and term_cap_left() >= 1000.0 and unlock_open("bank"):
 		return _ns_make("1-day term: +%d%%" % int(round(float(Data.TERMS[0][1]) * 100.0)), "hint", "bank")
 	if can_rebirth() and not tree_complete():
 		return _ns_make("Rebirth now for %s points" % group(rebirth_pending()), "hint", "rebirth")
@@ -7665,7 +7677,7 @@ func _check_streak() -> void:
 	if today <= streak_day:
 		# a3 M6: today's box waited for the first-time guide; fill it once the
 		# guide is over (the same day only: a clock set back fills nothing).
-		if today == streak_day and int(calendar.get("day", -1)) < today and not _guide_holds_gifts():
+		if today == streak_day and int(calendar.get("day", -1)) < today and not _gifts_held():
 			_fill_calendar(today)
 		return  # same day, or the clock went backwards
 	streak = streak + 1 if streak_day == today - 1 else 1
@@ -7673,7 +7685,7 @@ func _check_streak() -> void:
 	streak_day = today
 	_record("best_streak", float(streak))
 	_count_day()
-	if not _guide_holds_gifts():
+	if not _gifts_held():
 		_fill_calendar(today)
 
 
@@ -7955,6 +7967,9 @@ func daily_reward() -> float:
 func _task_progress(id: String, n: float) -> void:
 	if id in ["units", "expand", "invest", "item", "level"]:
 		_last_buy_at = now()   # for the visit notes: time since the last buy
+		_unlock_bought()
+	if not unlock_open("goals"):
+		return   # C1: goals count from the day they open
 	_advance(daily, id, n, "daily")
 	_advance(weekly, id, n, "weekly")
 	_advance(monthly, id, n, "monthly")
@@ -8249,6 +8264,8 @@ static func _has_int(arr: Array, v: int) -> bool:
 
 
 func season_add(pts: float) -> void:
+	if not unlock_open("goals"):
+		return   # C1: the season lives in Goals, so it counts once Goals open
 	_ensure_season()
 	season["pts"] = float(season["pts"]) + pts
 	var got: Array = season["got"]
@@ -8552,6 +8569,7 @@ func advance(dt: float, earn_income := true) -> void:
 		_quiet = false
 		recalc()
 	_finish_expansions()
+	_unlock_step(dt)   # C1: open what has been reached
 	_hist_timer += dt
 	if _hist_timer >= HISTORY_EVERY_S:
 		_hist_timer = 0.0
@@ -8596,6 +8614,7 @@ func _process(delta: float) -> void:
 	_boost_play_tick(play)
 	tick_sun(play)
 	auto_tick(play)
+	unlock_play(play)   # C1: the rescue rule and the New line count play time
 	if was_boosting != ibost_active():
 		recalc()
 	_check_timer += delta
@@ -9056,6 +9075,8 @@ func savings_rate_now() -> Dictionary:
 
 
 func deposit(amount: float) -> bool:
+	if not unlock_open("bank"):
+		return false   # C1
 	amount = minf(amount, cash)
 	if amount < 0.01:
 		return false
@@ -9143,6 +9164,8 @@ func loan_total(amount: float) -> float:
 
 func loan_block_reason() -> String:
 	## "" when a loan can be taken now, else why not, in plain words.
+	if not unlock_open("bank"):
+		return unlock_block("bank")   # C1
 	if not loan().is_empty():
 		return "You have a loan"
 	if not (bank.get("terms", []) as Array).is_empty():
@@ -9209,6 +9232,8 @@ func casino_round_live() -> bool:
 
 func auto_deposit_block() -> String:
 	## "" when earnings can go to the bank now, else why not, in plain words.
+	if not unlock_open("bank"):
+		return unlock_block("bank")   # C1
 	if not loan().is_empty():
 		return "Paused: you owe the bank"
 	if casino_round_live():
@@ -9233,6 +9258,8 @@ func auto_deposit_status() -> Dictionary:
 
 
 func set_auto_deposit(on: bool) -> void:
+	if on and not unlock_open("bank"):
+		return   # C1
 	auto_deposit = on
 	last_banked = 0.0
 	GameLog.info("bank", "Auto deposit %s" % ("on" if on else "off"))
@@ -9456,7 +9483,7 @@ func open_term(days: int, amount: float) -> bool:
 		if int(r[0]) == days:
 			rate = float(r[1])
 	amount = minf(amount, minf(cash, term_cap_left()))
-	if rate < 0.0 or amount < 1.0 or not loan().is_empty():   # no borrowing to lock
+	if rate < 0.0 or amount < 1.0 or not loan().is_empty() or not unlock_open("bank"):   # no borrowing to lock
 		return false
 	if clock_behind_s() > 60.0:
 		return false   # the clock was set back: a term starts only once it catches up
@@ -9564,6 +9591,8 @@ func _days_to_today(t: float) -> void:
 
 func term_block_reason() -> String:
 	## "" when a term can start; otherwise why not, in a few words.
+	if not unlock_open("bank"):
+		return unlock_block("bank")   # C1
 	if not loan().is_empty():
 		return "Pay off your loan first"
 	if clock_behind_s() > 60.0:
@@ -10280,6 +10309,250 @@ func pip_seen() -> void:
 	pip["seen_p"] = bot_profit()
 
 
+# ==== unlocks (C1, 1.9) ======================================================
+# One thing at a time. The PC, the Bank, Property and Goals (with the
+# calendar and the season) open as the run grows (Data.UNLOCKS); shares,
+# Pip, crypto and mining already open with their PC apps, the Map from the
+# start. One saved record, `unlocks` (v39, REBIRTH_KEEP: once open, always
+# open): `open` and `seen` (id -> true), `idle` (play seconds since the last
+# buy, for the rescue rule) and `new_s` (play seconds the New line has
+# waited). A system already in use counts as open, so money never sits
+# behind a lock, and saves from before v39 open everything (_migrate). The
+# gates are in the Game calls (deposit, take_loan, open_term, auto deposit,
+# buy_property, Smart spend, goals, the calendar, the season, buy_pc), so
+# the buttons and the robot obey the same rules.
+
+signal unlock_opened(id: String)
+
+var unlocks := unlocks_default()
+var _unlock_dt := 0.0   # advance() time since the last unlock_tick (not saved)
+
+
+static func unlocks_default() -> Dictionary:
+	return {"open": {}, "seen": {}, "idle": 0.0, "new_s": 0.0}
+
+
+static func unlocks_clean(v) -> Dictionary:
+	var out := unlocks_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	for k in ["open", "seen"]:
+		var m = d.get(k)
+		if typeof(m) != TYPE_DICTIONARY:
+			continue
+		for id in (m as Dictionary).keys():
+			if typeof(id) == TYPE_STRING and typeof(m[id]) == TYPE_BOOL and bool(m[id]):
+				out[k][id] = true
+	for k in ["idle", "new_s"]:
+		if _num(d.get(k)) and is_finite(float(d[k])) and float(d[k]) >= 0.0:
+			out[k] = float(d[k])
+	return out
+
+
+static func unlocks_all() -> Dictionary:
+	## Everything open and seen: saves from before v39 (and tests).
+	var out := unlocks_default()
+	for u in Data.UNLOCKS:
+		out["open"][String(u["id"])] = true
+		out["seen"][String(u["id"])] = true
+	return out
+
+
+func unlock_all() -> void:
+	unlocks = unlocks_all()
+	_ns_cache = {}
+	_mark()
+
+
+static func unlock_def(id: String) -> Dictionary:
+	for u in Data.UNLOCKS:
+		if String(u["id"]) == id:
+			return u
+	return {}
+
+
+func unlock_open(id: String) -> bool:
+	## Open now: opened before, or already in use, or enough companies.
+	## Cheap (no net worth): the gates call it often. Net worth is checked
+	## by unlock_tick() about once a second.
+	if bool((unlocks["open"] as Dictionary).get(id, false)):
+		return true
+	var u := unlock_def(id)
+	if u.is_empty():
+		return true   # not a gated system
+	if String(u["kind"]) == "firms" and float(biz.size()) >= float(u["need"]):
+		return true
+	return _unlock_in_use(id)
+
+
+func _unlock_in_use(id: String) -> bool:
+	## Something of it is already yours (an old or repaired save): open.
+	match id:
+		"pc":
+			return pc_owned()
+		"bank":
+			return savings() > 0.0 or not loan().is_empty() or not (bank.get("terms", []) as Array).is_empty() or auto_deposit
+		"property":
+			return not props.is_empty()
+		"goals":
+			return int(calendar.get("box", 0)) > 0 or int(calendar.get("week", 0)) > 0
+	return false
+
+
+func unlock_progress(id: String, worth := -1.0) -> float:
+	## How far along, 0 to 1 (1 once open).
+	if unlock_open(id):
+		return 1.0
+	var u := unlock_def(id)
+	if String(u["kind"]) == "firms":
+		return clampf(float(biz.size()) / float(u["need"]), 0.0, 1.0)
+	var w := worth if worth >= 0.0 else net_worth()
+	return clampf(w / float(u["need"]), 0.0, 1.0) if w > 0.0 else 0.0
+
+
+func unlock_need_text(id: String) -> String:
+	## "£50K" or "3 companies": what opens it, from Data.UNLOCKS.
+	var u := unlock_def(id)
+	if u.is_empty():
+		return ""
+	if String(u["kind"]) == "firms":
+		return "%d compan%s" % [int(u["need"]), "y" if int(u["need"]) == 1 else "ies"]
+	return money_short(float(u["need"]))
+
+
+func _unlock_pending(min_progress: float) -> String:
+	## The shown unlock not yet open that is furthest along (first in the
+	## table on a tie), when at least `min_progress` of the way; else "".
+	var best := ""
+	var bp := -1.0
+	var w := -1.0
+	for u in Data.UNLOCKS:
+		var id := String(u["id"])
+		if not bool(u["chip"]) or unlock_open(id):
+			continue
+		if w < 0.0 and String(u["kind"]) == "worth":
+			w = maxf(0.0, net_worth())
+		var p := unlock_progress(id, w)
+		if p > bp:
+			bp = p
+			best = id
+	return best if best != "" and bp >= min_progress else ""
+
+
+func unlock_next() -> Dictionary:
+	## Earn's Next unlock chip: {id, name, need (words), progress} for the
+	## next system once about a third of the way there (Data.UNLOCK_PREVIEW);
+	## {} when nothing is near or a New line waits (one goal in view).
+	if unlock_new() != "":
+		return {}
+	var id := _unlock_pending(Data.UNLOCK_PREVIEW)
+	if id == "":
+		return {}
+	return {"id": id, "name": String(unlock_def(id)["name"]), "need": unlock_need_text(id), "progress": unlock_progress(id)}
+
+
+func unlock_new() -> String:
+	## A system just opened and not looked at yet ("" when none): Earn's
+	## Next row says its line once, and a dot marks where it lives.
+	for u in Data.UNLOCKS:
+		var id := String(u["id"])
+		if bool(u["chip"]) and bool((unlocks["open"] as Dictionary).get(id, false)) and not bool((unlocks["seen"] as Dictionary).get(id, false)):
+			return id
+	return ""
+
+
+func unlock_is_new(id: String) -> bool:
+	return unlock_new() == id
+
+
+func unlock_seen(id: String) -> void:
+	## The player opened it (or the New line had its time).
+	if bool((unlocks["seen"] as Dictionary).get(id, false)) or not unlock_open(id):
+		return
+	unlocks["seen"][id] = true
+	unlocks["new_s"] = 0.0
+	_save_soon = true
+	_mark()
+
+
+func _unlock_set(id: String, rescue := false) -> void:
+	if bool((unlocks["open"] as Dictionary).get(id, false)):
+		return
+	unlocks["open"][id] = true
+	unlocks["new_s"] = 0.0
+	var u := unlock_def(id)
+	if u.is_empty() or not bool(u["chip"]) or _unlock_in_use(id):
+		unlocks["seen"][id] = true   # nothing new to say: the PC card, or it was already in use
+	GameLog.info("unlock", "%s open%s" % [id, " (rescue)" if rescue else ""])
+	_ns_cache = {}
+	_save_soon = true
+	unlock_opened.emit(id)
+	_mark()
+
+
+func unlock_tick() -> void:
+	## Opens what has been reached (advance() calls it about once a second).
+	var w := -1.0
+	for u in Data.UNLOCKS:
+		var id := String(u["id"])
+		if bool((unlocks["open"] as Dictionary).get(id, false)):
+			continue
+		if unlock_open(id):
+			_unlock_set(id)
+			continue
+		if String(u["kind"]) == "worth":
+			if w < 0.0:
+				w = net_worth()
+			if w >= float(u["need"]):
+				_unlock_set(id)
+
+
+func _unlock_step(dt: float) -> void:
+	_unlock_dt += dt
+	if _unlock_dt >= 1.0:
+		_unlock_dt = 0.0
+		unlock_tick()
+
+
+func unlock_play(dt: float) -> void:
+	## Play time (the phone's open time, a computer's active time; the
+	## robot's visits). The rescue rule: no buy for Data.UNLOCK_RESCUE_S of
+	## play and the next system opens anyway. A New line waits
+	## Data.UNLOCK_NEW_S of play, then counts as seen.
+	if not (dt > 0.0) or not is_finite(dt):
+		return
+	var nw := unlock_new()
+	if nw != "":
+		unlocks["new_s"] = float(unlocks["new_s"]) + dt
+		if float(unlocks["new_s"]) >= Data.UNLOCK_NEW_S:
+			unlock_seen(nw)
+	unlocks["idle"] = float(unlocks["idle"]) + dt
+	if float(unlocks["idle"]) >= Data.UNLOCK_RESCUE_S:
+		unlocks["idle"] = 0.0
+		var id := _unlock_pending(0.0)
+		if id != "":
+			_unlock_set(id, true)
+
+
+func _unlock_bought() -> void:
+	## Any buy resets the rescue clock.
+	unlocks["idle"] = 0.0
+
+
+func _gifts_held() -> bool:
+	## The calendar's day box waits for the guide, and for Goals to open.
+	return _guide_holds_gifts() or not unlock_open("goals")
+
+
+func unlock_block(id: String) -> String:
+	## "" when open, else the words for why not: "Opens at £50K net worth".
+	if unlock_open(id):
+		return ""
+	var u := unlock_def(id)
+	return ("Opens at %s net worth" if String(u["kind"]) == "worth" else "Opens with %s") % unlock_need_text(id)
+
+
 # ==== the town map (1.8) ===================================================
 # The map is a way to look at the companies, never a source of money: pins
 # are read from the same numbers Choose a company and the company page use,
@@ -10441,7 +10714,7 @@ func to_dict() -> Dictionary:
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
-		"bot": bot, "pip": pip.duplicate(),
+		"bot": bot, "pip": pip.duplicate(), "unlocks": unlocks.duplicate(true),
 		"recordings": recordings, "videos": _vids_saved(), "channel": channel, "map": map.duplicate(),
 		"sol_version": _app_version(), "rbp_x": rbp_x,
 	}
@@ -11371,6 +11644,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	if v < 38:
 		_migrate_v38(d)
 		v = 38
+	if v < 39:
+		# v39 (1.9, C1): systems open one at a time; a save from before has
+		# had them all, so everything stays open (and nothing says New).
+		d["unlocks"] = unlocks_all()
+		v = 39
 	d["version"] = v
 	return d
 
@@ -11509,6 +11787,7 @@ func _reset_state() -> void:
 	mine_autosell = false
 	bot = bot_default()
 	pip = pip_default()
+	unlocks = unlocks_default()
 	recordings = []
 	videos = []
 	channel = channel_default()
@@ -11713,7 +11992,7 @@ func _drop_unknown(d: Dictionary) -> void:
 # number or yes/no, "D" a record, "A" a list of numbers.
 const SAVE_MAPS := {
 	"prices": "n", "fair_log": "n", "coin_shift": "n", "trends": "n", "moods": "n", "mine_eff": "n", "counters": "n",
-	"market.ath": "n", "rebirth.nodes": "nb", "achieved": "nb", "upgrades": "nb", "synergies": "nb", "items": "nb", "mergers": "nb",
+	"market.ath": "n", "rebirth.nodes": "nb", "achieved": "nb", "unlocks.open": "nb", "unlocks.seen": "nb", "upgrades": "nb", "synergies": "nb", "items": "nb", "mergers": "nb",
 	"biz": "D", "props": "D", "coins": "D", "shares": "D",
 	"price_hist": "A", "hist_q": "A", "hist_h": "A", "hist_m": "A",
 }
@@ -11735,7 +12014,7 @@ const SAVE_FIELDS := {
 }
 # Fields each save version brought in (the newest one present says the save
 # is at least that version), for a save whose version number is damaged.
-const SAVE_MARKS := [[38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+const SAVE_MARKS := [[39, "unlocks"], [38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
 const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
@@ -12716,6 +12995,7 @@ func load_game() -> void:
 	mine_autosell = bool(_field(d, "mine_autosell", false))
 	bot = bot_clean(_field(d, "bot", {}))
 	pip = pip_clean(_field(d, "pip", {}))
+	unlocks = unlocks_clean(_field(d, "unlocks", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
 	videos = _vids_clean(_field(d, "videos", []))
 	channel = _chan_clean(_field(d, "channel", {}))
@@ -13205,7 +13485,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
-	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map", "sol_version", "rbp_x", "pip"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map", "sol_version", "rbp_x", "pip", "unlocks"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:
@@ -13351,6 +13631,7 @@ func do_rebirth() -> int:
 		claim_all()
 		recalc()
 	got = maxi(got, rebirth_pending())
+	unlock_tick()   # C1: what this run reached stays open
 	var keep := {}
 	var d := to_dict()
 	for k in REBIRTH_KEEP:

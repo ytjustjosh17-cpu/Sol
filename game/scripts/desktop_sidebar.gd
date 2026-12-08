@@ -52,6 +52,7 @@ var quit_btn: Button
 var _quit_icon: Icon
 var _quit_label: Label
 var _locked := {}    # index -> true while the section is shut (Casino before it opens)
+var _why := {}       # index -> when a shut section opens (C1: "Opens at £50K net worth")
 var key_focus: DeskFocus
 
 
@@ -286,11 +287,14 @@ func round_in_play() -> bool:
 
 func _open_locked(i: int) -> void:
 	## A shut section (Casino before it opens): its locked page, beside the
-	## open section, as Items > Casino shows it.
+	## open section, as Items > Casino shows it. C1: Bank, Property and Goals
+	## say when they open, in a toast.
 	Kit.tick()
 	var m := get_parent()
 	if i == 6 and m != null and m.has_method("push"):
 		m.call("push", CasinoPage.new(), true)
+	elif _why.has(i):
+		Kit.toast("%s · %s" % [String((_labels[i] as Label).text), String(_why[i])])
 
 
 func _fit_height() -> void:
@@ -364,11 +368,28 @@ func set_badge(i: int, on: bool, why := "") -> void:
 		(_btns[i] as Button).tooltip_text = String(_tips[i]) + ("\n" + why if on and why != "" else "")
 
 
-func set_shown(i: int, on: bool) -> void:
+func set_gate(i: int, open: bool, near: bool, why: String) -> void:
+	## C1: Bank, Property and Goals. Hidden until about a third of the way
+	## (never a wall of locks), then dim with a lock and `why`, then open.
+	if not _btns.has(i):
+		return
+	var b: Button = _btns[i]
+	if b.visible != (open or near):
+		b.visible = open or near
+	if not open:
+		_why[i] = why
+	else:
+		_why.erase(i)
+	set_shown(i, open, why)
+
+
+func set_shown(i: int, on: bool, why := "Opens in the Rebirth tree") -> void:
 	## Casino is open (on) or shut. Shut, it still shows, dim, with a lock
 	## where its key goes, so the player knows it is there.
 	if not _btns.has(i):
 		return
+	if not on and _locked.has(i) and not String(_tips[i]).ends_with(why):
+		_locked.erase(i)   # shut still, with new words: show them
 	if on != _locked.has(i):   # already shown that way
 		return
 	if on:
@@ -377,7 +398,7 @@ func set_shown(i: int, on: bool) -> void:
 		_locked[i] = true
 	var b: Button = _btns[i]
 	var k := key_of(i)
-	_tips[i] = String((_labels[i] as Label).text) + ("  (%s)" % k if on and k != "" else ("\nOpens in the Rebirth tree" if not on else ""))
+	_tips[i] = String((_labels[i] as Label).text) + ("  (%s)" % k if on and k != "" else ("\n" + why if not on else ""))
 	b.tooltip_text = _tips[i]
 	(_keys[i] as Label).text = k if on else ""
 	var lk: Icon = b.get_node_or_null("Lock")

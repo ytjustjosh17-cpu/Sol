@@ -92,6 +92,16 @@ var _pc_btn: HeadBtn        # 1.7, phone: the My PC glyph at the top once the PC
 var _pc_shown := -1         # what the phone showed last: 0 none, 1 the card, 2 the glyph
 var _pc_want := false       # the phone's card is wanted (it shows when the tower keeps PC_MIN_ART)
 const PC_MIN_ART := 180.0   # the PC card steps aside rather than squeeze the tower under this
+# C1 (1.9): one thing at a time. The next system to open shows as a chip on
+# the art ("Next: Bank at £50K" over a thin bar) from about a third of the
+# way; once it opens, the Next row says its line once ("New").
+var _unl_box: PanelContainer
+var _unl_l: Label
+var _unl_bar: ColorRect
+var _unl_fill: ColorRect
+var _next_new := ""          # the unlock the Next row is showing ("" for a normal step)
+var _glyph_sig := ""         # which top-left glyphs show (they close up when one hides)
+const NEXT_H_TWO := 64.0     # the Next row with a two-line New line
 
 
 func _ready() -> void:
@@ -213,6 +223,7 @@ func _ready() -> void:
 	var hl := _chip(_chips, 15)
 	hl.text = "Tap the tower"
 	_hint = hl.get_parent()
+	_build_unlock_chip()
 
 	# 1.3: one tap services every company under 75%. Only shows when needed,
 	# outlined: it is a chore, not the screen's main action.
@@ -462,7 +473,7 @@ func _layout() -> void:
 	var rate_y := cash_y + cash_h - roundf(fs * 0.14)
 	var top := rate_y + 24.0 + 10.0
 	if _next.visible:
-		top += NEXT_H + 10.0
+		top += _next_h(cw) + 10.0
 	var away_h := 0.0
 	if _away.visible:
 		_place_away(cw)
@@ -484,13 +495,8 @@ func _layout() -> void:
 	if ch > cw * CARD_MAX_TALL:
 		ch = cw * CARD_MAX_TALL
 		y0 = (room - ch) * 0.5
-	_tasks.position = Vector2(x0 - 4.0, y0 + 2)
-	_tasks.size = Vector2(52, 52)
-	_spend.position = Vector2(x0 + 50.0, y0 + 2)
-	_spend.size = Vector2(52, 52)
-	_pc_btn.position = Vector2(x0 + 104.0, y0 + 2)
-	_pc_btn.size = Vector2(52, 52)
-	_place_service(x0 + (164.0 if _pc_btn.visible else 110.0), x0 + cw, y0 + 4.0)
+	var gx := _place_glyphs(x0 - 4.0, y0 + 2.0)
+	_place_service(maxf(gx + 6.0, x0 + 110.0) if _pc_btn.visible else x0 + 110.0, x0 + cw, y0 + 4.0)
 	_worth.position.y = y0 + cash_y
 	_worth.size.y = cash_h
 	_cash_cx = x0 + cw * 0.5
@@ -501,7 +507,7 @@ func _layout() -> void:
 	var y := y0 + rate_y + 24.0 + 10.0
 	if _next.visible:
 		_place_next(Vector2(x0, y), cw)
-		y += NEXT_H + 10.0
+		y += _next.size.y + 10.0
 	if _away.visible:
 		_away.position = Vector2(x0, y)
 		y += _away.size.y + 10.0
@@ -540,13 +546,8 @@ func _layout_land() -> void:
 	_cash_size(fs)
 	_refit_cash(col - 8.0)
 	_cash_cx = -1.0   # left-aligned in the column
-	_tasks.position = Vector2(x0, 4)
-	_tasks.size = Vector2(52, 52)
-	_spend.position = Vector2(x0 + 54, 4)
-	_spend.size = Vector2(52, 52)
-	_pc_btn.position = Vector2(x0 + 108, 4)
-	_pc_btn.size = Vector2(52, 52)
-	_place_service(x0 + (168.0 if _pc_btn.visible else 114.0), x0 + col, 6.0)
+	var gx := _place_glyphs(x0, 4.0)
+	_place_service(maxf(gx + 6.0, x0 + 114.0) if _pc_btn.visible else x0 + 114.0, x0 + col, 6.0)
 	var cash_h := UI.DISPLAY.get_height(fs)
 	var cash_y := 50.0 - roundf(fs * 0.12)
 	_worth.position = Vector2(x0 + 4, cash_y)
@@ -560,14 +561,14 @@ func _layout_land() -> void:
 	var cx := x0 + col + 16.0
 	var ctop := 8.0
 	if _next.visible:
-		if ytop + NEXT_H + 8.0 + strip_min <= h - bottom:
+		if ytop + _next_h(col) + 8.0 + strip_min <= h - bottom:
 			_place_next(Vector2(x0, ytop), col)
-			ytop += NEXT_H + 8.0
+			ytop += _next.size.y + 8.0
 		else:
 			# A very short window: the next step tops the tower column, so
 			# the three actions keep 48 units each.
 			_place_next(Vector2(cx, ctop), cw)
-			ctop += NEXT_H + 8.0
+			ctop += _next.size.y + 8.0
 	# The away card goes in the column when it fits above the actions (tall
 	# screens); otherwise at the top of the tower column, the tower shrinking
 	# under it until it is claimed.
@@ -623,6 +624,68 @@ func _layout_land() -> void:
 	_refresh()
 
 
+func _build_unlock_chip() -> void:
+	## C1: "Next: Bank at £50K" and a thin bar under it, on the art with the
+	## other chips (it lets taps through to the tower). One goal in view.
+	_unl_box = PanelContainer.new()
+	_unl_box.name = "UnlockChip"
+	_unl_box.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 14, 10, 5))
+	_unl_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_unl_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_unl_box.visible = false
+	_chips.add_child(_unl_box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_unl_box.add_child(v)
+	_unl_l = UI.label("", UI.FS_CAPTION, UI.TEXT, true)
+	_unl_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_unl_l)
+	_unl_bar = ColorRect.new()
+	_unl_bar.color = UI.TRACK
+	_unl_bar.custom_minimum_size = Vector2(0, 3)
+	_unl_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_unl_bar)
+	_unl_fill = ColorRect.new()
+	_unl_fill.color = UI.TEXT
+	_unl_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_unl_bar.add_child(_unl_fill)
+	_unl_bar.resized.connect(_fill_unlock_bar)
+
+
+func _refresh_unlock() -> void:
+	## The Next unlock chip: shown from about a third of the way (Game.unlock_next),
+	## not while the guide or the away card has the stage.
+	var nx: Dictionary = Game.unlock_next()
+	var show := not nx.is_empty() and not _guide_on() and not _away.visible
+	if _unl_box.visible != show:
+		_unl_box.visible = show
+	if not show:
+		return
+	var t := "Next: %s at %s" % [String(nx["name"]), String(nx["need"])]
+	if _unl_l.text != t:
+		_unl_l.text = t
+	_unl_box.tooltip_text = "%d%% of the way" % int(floor(float(nx["progress"]) * 100.0))
+	_unl_bar.set_meta("p", float(nx["progress"]))
+	_fill_unlock_bar()
+
+
+func _fill_unlock_bar() -> void:
+	var p := float(_unl_bar.get_meta("p", 0.0))
+	_unl_fill.size = Vector2(roundf(_unl_bar.size.x * clampf(p, 0.0, 1.0)), 3)
+
+
+func _place_glyphs(x: float, y: float) -> float:
+	## Goals, Spend and My PC at the top left, 54 apart; a hidden one (Goals
+	## before it opens, C1) leaves no hole. Returns where the next would go.
+	for g in [_tasks, _spend, _pc_btn]:
+		(g as Control).position = Vector2(x, y)
+		(g as Control).size = Vector2(52, 52)
+		if (g as Control).visible:
+			x += 54.0
+	return x
+
+
 func _set_titles() -> void:
 	## Boost says how long it lasts where there is room (the sideways rows).
 	var bx := int(Game.BOOST_MULT)
@@ -639,21 +702,34 @@ static func _dur(s: float) -> String:
 
 func _place_next(at: Vector2, width: float) -> void:
 	_next.position = at
-	_next.size = Vector2(width, NEXT_H)
+	_next.size = Vector2(width, _next_h(width))
 	_fit_next()
+
+
+func _next_h(width: float) -> float:
+	## 48, or 64 when a New line needs two lines at this width (C1).
+	var two := _next_new != "" and _next_text_w(_next_l.text) > width - 16.0 - UI.REG.get_string_size(_next_cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_CAPTION).x - 10.0 - 30.0
+	_next_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if two else TextServer.AUTOWRAP_OFF
+	_next_l.clip_text = not two
+	return NEXT_H_TWO if two else NEXT_H
+
+
+func _next_text_w(t: String) -> float:
+	return _next_l.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _next_l.get_theme_font_size("font_size")).x
 
 
 func _fit_next() -> void:
 	## "Next" quietly at the left, the step, the chevron at the right edge;
 	## long lines end in "...".
-	var cw := UI.REG.get_string_size("Next", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var cw := UI.REG.get_string_size(_next_cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_CAPTION).x
+	var nh := _next.size.y if _next.size.y > 0.0 else NEXT_H
 	_next_cap.position = Vector2(16, 0)
-	_next_cap.size = Vector2(cw, NEXT_H)
+	_next_cap.size = Vector2(cw, nh)
 	var x := 16.0 + cw + 10.0
 	var chev := 16.0 + 14.0 if _next_chev.visible else 16.0
 	_next_l.position = Vector2(x, 0)
-	_next_l.size = Vector2(maxf(0.0, _next.size.x - x - chev), NEXT_H)
-	_next_chev.position = Vector2(_next.size.x - 14.0 - 16.0, (NEXT_H - 16.0) * 0.5)
+	_next_l.size = Vector2(maxf(0.0, _next.size.x - x - chev), nh)
+	_next_chev.position = Vector2(_next.size.x - 14.0 - 16.0, (nh - 16.0) * 0.5)
 
 
 func refresh() -> void:
@@ -710,7 +786,8 @@ func _refresh() -> void:
 	_hint.visible = Game.taps < 10 and bool(Game.ui.get("guide_done", false)) and not (Game.frenzy_active() or Game.rush_active())
 	# A dot only when a reward waits, and not while the guide talks (it
 	# shows from the guide's Goals step, which points at it).
-	_tasks.set_dot(Game.unclaimed("goal") + Game.unclaimed("streak") > 0 and (not _guide_on() or String(Guide.STEPS[clampi(int(Game.ui.get("guide_step", 0)), 0, Guide.STEPS.size() - 1)][0]) == "goals"))
+	_tasks.set_dot((Game.unclaimed("goal") + Game.unclaimed("streak") > 0 or Game.unlock_is_new("goals")) and (not _guide_on() or String(Guide.STEPS[clampi(int(Game.ui.get("guide_step", 0)), 0, Guide.STEPS.size() - 1)][0]) == "goals"))
+	_tasks.visible = Game.unlock_open("goals")   # C1: Goals open with the third company
 	var worn: Array = Game.needs_service()
 	_service.visible = not worn.is_empty()
 	if _service.visible:
@@ -721,6 +798,11 @@ func _refresh() -> void:
 	_refresh_pc()
 	_refresh_away()
 	_refresh_next()
+	_refresh_unlock()
+	var sig := "%s%s%s" % [_tasks.visible, _spend.visible, _pc_btn.visible]
+	if sig != _glyph_sig:
+		_glyph_sig = sig
+		_layout.call_deferred()   # the glyphs close up (Goals opens, Spend shows)
 	_tick()
 
 
@@ -771,21 +853,50 @@ func _refresh_next() -> void:
 			txt = "Start ×2 before you go"
 			col = UI.SUB
 			target = "business"
+		# C1: a system just opened says its line once, here (never a pop-up).
+		# A reward to claim still comes first.
+		var nw := Game.unlock_new()
+		if nw != "" and Game.rewards.is_empty():
+			txt = unlock_line(nw)
+			col = UI.TEXT
+			target = "unlock:" + nw
 		show = txt != ""
-	if show != _next.visible:
+	var new_id := target.trim_prefix("unlock:") if show and target.begins_with("unlock:") else ""
+	var relayout := show != _next.visible or new_id != _next_new
+	if new_id != _next_new:
+		_next_new = new_id
+		_next_cap.text = "New" if new_id != "" else "Next"
+	if show:
+		_next_target = target
+		_next.mouse_filter = Control.MOUSE_FILTER_STOP if target != "" else Control.MOUSE_FILTER_IGNORE
+		_next_chev.visible = target != ""
+		_next_l.add_theme_color_override("font_color", col)
+		if txt != _next_text:
+			_next_text = txt
+			_next_l.text = txt
+	if relayout:
 		_next.visible = show
 		_layout()
-	if not show:
-		return
-	_next_target = target
-	_next.mouse_filter = Control.MOUSE_FILTER_STOP if target != "" else Control.MOUSE_FILTER_IGNORE
-	if _next_chev.visible != (target != ""):
-		_next_chev.visible = target != ""
+	elif show:
 		_fit_next()
-	_next_l.add_theme_color_override("font_color", col)
-	if txt != _next_text:
-		_next_text = txt
-		_next_l.text = txt
+
+
+static func unlock_line(id: String) -> String:
+	## The New line: the problem, then the answer (Data.UNLOCKS).
+	return String(Game.unlock_def(id).get("line", ""))
+
+
+func _open_unlock(id: String) -> void:
+	## Where a New line leads: the Bank, Goals, or Invest's Property.
+	Game.unlock_seen(id)
+	match String(Game.unlock_def(id).get("go", "")):
+		"bank":
+			push_page.emit(BankPage.new())
+		"goals":
+			push_page.emit(GoalsPage.new())
+		"property":
+			Game.ui["invest_tab"] = 1
+			open_tab.emit(2)
 
 
 func _on_next() -> void:
@@ -795,6 +906,9 @@ func _on_next() -> void:
 	if Time.get_ticks_msec() - _away_shut_ms < 450:
 		return   # the away card just closed and this line moved up under the finger
 	Kit.tick()
+	if tg.begins_with("unlock:"):
+		_open_unlock(tg.trim_prefix("unlock:"))
+		return
 	match tg:
 		"goals":
 			push_page.emit(GoalsPage.new())
@@ -839,12 +953,12 @@ func _refresh_pc() -> void:
 	# Never beside the away card (a short phone has no room for both): the
 	# refund note waits for Got it there, so it shows once that is gone.
 	# (The phone's refund note is in the away card, which always has room.)
-	var card := not Game.pc_owned() and not Game.biz.is_empty() and not Game.away_unseen and not _refund_on_away()
+	var card := not Game.pc_owned() and Game.unlock_open("pc") and not Game.away_unseen and not _refund_on_away()
 	# A very short upright window (split screen) keeps its room for the
 	# tower and the tray, as it does with the Next row.
 	if size.y < TINY_H and not side:
 		card = false
-	var glyph := Game.pc_owned() or not Game.biz.is_empty()
+	var glyph := Game.pc_owned() or Game.unlock_open("pc")
 	var want := int(card) + 2 * int(glyph)
 	if want == _pc_shown:
 		return
@@ -1660,7 +1774,7 @@ func _layout_desk() -> void:
 	_dk_rcol.size = Vector2(rw, bot - DESK_TOP)
 	# Today's goals: three rows, one on a short window, none on a very short one.
 	_dk_goals.set_shown(3 if h + Kit.TOPBAR_H >= 760.0 else (1 if h + Kit.TOPBAR_H >= 690.0 else 0))
-	_dk_goals.visible = _dk_goals.shown > 0
+	_dk_goals.visible = _dk_goals.shown > 0 and Game.unlock_open("goals")   # C1
 	_fit_rcol()
 
 
@@ -1723,7 +1837,13 @@ func _refresh_desk() -> void:
 	_refresh_away()
 	_pc_card.refresh()
 	_refresh_next_desk()
+	_refresh_unlock()
+	if _dk_gift.visible != Game.unlock_open("goals"):
+		_dk_gift.visible = Game.unlock_open("goals")   # C1: the calendar opens with Goals
+		_fit_rcol.call_deferred()
 	_dk_gift.refresh()
+	if _dk_goals.visible != (_dk_goals.shown > 0 and Game.unlock_open("goals")):
+		_layout_desk.call_deferred()   # C1: today's goals join Earn when Goals open
 	_dk_goals.refresh()
 	_tick_desk()
 
@@ -1794,6 +1914,14 @@ func _refresh_next_desk() -> void:
 		tg = "gift" if gift_waits() else "claims"
 	if words == "":
 		words = "Tap the tower to earn"
+	var nw := Game.unlock_new()   # C1: a system just opened says its line once
+	var fresh := nw != "" and Game.rewards.is_empty()
+	if fresh:
+		words = unlock_line(nw)
+		tg = "unlock:" + nw
+		kind = "ready"
+	if _dk_next.set_new(fresh, words):
+		_fit_rcol.call_deferred()   # two lines: the card grew
 	_dk_next_target = tg
 	var tip := words
 	match tg:
@@ -1818,6 +1946,11 @@ func _on_next_desk() -> void:
 		"claims":
 			_point_at(_dk_claims if _dk_claims.visible else _dk_gift)
 		_:
+			if _dk_next_target.begins_with("unlock:"):
+				var id := _dk_next_target.trim_prefix("unlock:")
+				Game.unlock_seen(id)
+				_dk_go(String(Game.unlock_def(id).get("go", "")))
+				return
 			_dk_go(_dk_next_target)
 
 

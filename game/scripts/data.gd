@@ -896,6 +896,26 @@ const FRENZY_S := 20.0
 const SEASON_PTS := {"daily": 10.0, "weekly": 25.0, "sun": 2.0, "first_tap": 5.0}
 const SEASON := [[30, "cash", 1.0], [70, "rush"], [120, "cash", 2.0], [180, "frenzy"], [250, "cash", 4.0]]
 const SEASON_MIN_CASH := 2000.0
+# C1 (1.9): one thing at a time. Systems open in this order (Game section
+# "unlocks"). kind "firms": that many companies owned; "worth": net worth
+# reached. go: where the New line's tap leads. line: the problem, then the
+# answer, shown once when it opens. chip: Earn's Next unlock chip shows it.
+# Shares and Pip open with the Stocks app, crypto and mining with Coin Wallet
+# (the PC's own rules); the Map is open from the start.
+const UNLOCKS := [
+	{"id": "pc", "name": "My PC", "kind": "firms", "need": 1.0, "go": "pc", "chip": false,
+		"line": "Want more than taps? Buy a PC for shares, crypto and videos."},
+	{"id": "bank", "name": "Bank", "kind": "worth", "need": 5.0e4, "go": "bank", "chip": true,
+		"line": "Cash sitting idle? The Bank pays interest."},
+	{"id": "property", "name": "Property", "kind": "worth", "need": 5.0e6, "go": "property", "chip": true,
+		"line": "Want steady pay? Property earns rent."},
+	{"id": "goals", "name": "Goals", "kind": "firms", "need": 3.0, "go": "goals", "chip": true,
+		"line": "Want more for playing? Goals pay every day."},
+]
+const UNLOCK_PREVIEW := 1.0 / 3.0   # the chip shows from this far along
+const UNLOCK_RESCUE_S := 1800.0     # play time with no buy: the next one opens anyway
+const UNLOCK_NEW_S := 300.0         # play time the New line waits to be tapped
+
 # Days played (1.2): a count of days you opened the game that never resets.
 const DAYS_MILESTONES := [7, 14, 30, 60, 100, 200]
 const DAYS_REWARD_H := 1.0        # each milestone pays about an hour of income (a streak gift's size)

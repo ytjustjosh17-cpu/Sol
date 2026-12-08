@@ -603,6 +603,19 @@ class NextCard extends Button:
 		h.add_child(chev)
 		custom_minimum_size.y = 64
 
+	func set_new(on: bool, t: String) -> bool:
+		## C1: "New" over a system's line, two lines where it needs them.
+		## True when the card's height changed.
+		cap.text = "New" if on else "Next"
+		var two := on and text_l.size.x > 0.0 and text_l.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, text_l.get_theme_font_size("font_size")).x > text_l.size.x
+		text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if two else TextServer.AUTOWRAP_OFF
+		text_l.clip_text = not two
+		var h := 86.0 if two else 64.0
+		if absf(custom_minimum_size.y - h) < 0.5:
+			return false
+		custom_minimum_size.y = h
+		return true
+
 	func set_step(t: String, tip: String, can_go: bool, quiet: bool) -> void:
 		if text_l.text != t:
 			text_l.text = t

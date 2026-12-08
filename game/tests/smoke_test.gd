@@ -15,12 +15,14 @@ func _check(cond: bool, what: String) -> void:
 
 static func _new_game(game, fresh := false) -> void:
 	## A new game with the PC and its step-1 money apps already installed
-	## (1.7), so checks on shares, coins and mining test those, not the PC.
+	## (1.7), so checks on shares, coins and mining test those, not the PC,
+	## and every system open (C1).
 	## The PC's own checks call game.reset_game() directly.
 	game.reset_game(fresh)
 	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
 	game.recalc()
 	game._pc_grant(["stocks", "wallet", "miner"])
+	game.unlock_all()   # C1 (1.9): the Bank, Property and Goals open, so checks test them, not the gates (_c1 checks those)
 
 
 func _market_page(main, app: String):
@@ -1727,6 +1729,7 @@ func _run() -> void:
 	await _price_chips(game, main)
 	_map18(game)
 	await _pip19(game, main)
+	await _c1(game, main)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -5056,6 +5059,7 @@ func _videos17(game) -> void:
 	game.sim_time = 1.8e9
 	game.reset_game(true)
 	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
+	game.unlock_all()   # C1: goals count (a Record goal below)
 	game.cash = 1.0e9
 	game.open_business("shop", "Sam's Shop")
 	game.recalc()
@@ -6078,5 +6082,117 @@ func _map18(game) -> void:
 	cd["map"]["cell"] = [5, 6]
 	cd["map"]["mode"] = "real"
 	_check(game.restore_code(_code_of(JSON.stringify(cd))) and not game.map.has("cell") and game.map.keys().size() == 3 and game.map_mode() == "real", "map: a code with a place planted in it loads without the place")
+	game.sim_time = -1.0
+	_new_game(game, true)
+
+
+func _c1(game, main) -> void:
+	## C1 (1.9): one thing at a time. A new game opens the PC with the first
+	## company, the Bank at £50K, Property at £5M and Goals (with the calendar
+	## and the season) with the third company; the gates are in the Game
+	## calls; the chip previews from a third of the way with words from Data;
+	## a New line once; the rescue rule after 30 minutes of play with no buy;
+	## open stays open through a rebirth; a save from before v39 opens all.
+	game.restore_guard = false
+	game.sim_time = 1.95e9
+	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO
+	game.recalc()
+	_check(not game.unlock_open("pc") and not game.unlock_open("bank") and not game.unlock_open("property") and not game.unlock_open("goals") and game.unlock_open("map"),
+		"c1: a new game has the PC, Bank, Property and Goals shut (the map is open)")
+	game.cash = 1.0e6
+	_check(not game.deposit(1000.0) and game.savings() == 0.0 and not game.take_loan(1000.0) and game.loan().is_empty() and not game.open_term(1, 1000.0) and game.terms_total() == 0.0,
+		"c1: no deposit, loan or fixed term before the Bank opens")
+	_check(game.loan_block_reason() == "Opens at %s net worth" % game.money_short(float(game.unlock_def("bank")["need"])) and game.term_block_reason() == game.loan_block_reason(),
+		"c1: the Bank's buttons say when it opens (%s)" % game.loan_block_reason())
+	game.set_auto_deposit(true)
+	_check(not game.auto_deposit and not game.banking(), "c1: no Auto deposit before the Bank opens")
+	_check(not game.buy_property(0) and game.props.is_empty() and game.cash == 1.0e6, "c1: no property before it opens")
+	_check(not game.can_buy_pc() and not game.buy_pc() and not game.pc_owned(), "c1: no PC before the first company")
+	var sm: Array = game._smart_other(INF, {"prop": true, "bank": true, "crypto": false, "shares": false, "reserve": 0.0})
+	_check(sm.is_empty(), "c1: Spend smart offers no bank or property before they open (%d)" % sm.size())
+	game.daily = {"day": game._today(), "tasks": [{"id": "taps", "text": "Tap 5 times", "goal": 5, "progress": 0, "done": false, "money": false}]}
+	game._task_progress("taps", 10.0)
+	var pts0 := float(game.season.get("pts", 0.0))
+	game.season_add(50.0)
+	_check(float(game.daily["tasks"][0]["progress"]) == 0.0 and game.rewards.is_empty() and float(game.season.get("pts", 0.0)) == pts0 and game._gifts_held() and game._goal_step().is_empty(),
+		"c1: before Goals open, goals and the season don't count and the calendar's box waits")
+	# The words come from Data.UNLOCKS, as paid.
+	_check(game.unlock_need_text("bank") == game.money_short(float(game.unlock_def("bank")["need"])) and game.unlock_need_text("property") == game.money_short(float(game.unlock_def("property")["need"]))
+		and game.unlock_need_text("goals") == "%d companies" % int(game.unlock_def("goals")["need"]), "c1: the chip's words are Data's numbers (%s, %s, %s)" % [game.unlock_need_text("bank"), game.unlock_need_text("property"), game.unlock_need_text("goals")])
+	# Preview from about a third of the way.
+	var need_b := float(game.unlock_def("bank")["need"])
+	game.cash = need_b * 0.3
+	_check(game.unlock_next().is_empty(), "c1: no chip under a third of the way")
+	game.cash = need_b * 0.4
+	var nx: Dictionary = game.unlock_next()
+	_check(String(nx.get("id", "")) == "bank" and absf(float(nx.get("progress", 0.0)) - 0.4) < 0.001, "c1: the chip shows the Bank at 40%% of the way (%s)" % str(nx))
+	var earn = main._pages[0]
+	main.show_page(0)
+	earn._refresh()
+	_check(earn._unl_box.visible and earn._unl_l.text == "Next: Bank at %s" % game.money_short(need_b), "c1: Earn's chip says \"%s\"" % earn._unl_l.text)
+	_check(earn._unl_box.mouse_filter == Control.MOUSE_FILTER_IGNORE and not earn._tasks.visible, "c1: the chip lets taps through to the tower; no Goals glyph yet")
+	# The first company opens the PC; the Bank opens with net worth.
+	game.cash = 1.0e4
+	_check(game.open_business("shop", "Unlock Test") and game.unlock_open("pc") and game.can_buy_pc(), "c1: the first company opens the PC")
+	game.cash = need_b + 1.0
+	game.unlock_tick()
+	_check(game.unlock_open("bank") and game.unlock_new() == "bank" and game.unlock_next().is_empty(), "c1: £50K net worth opens the Bank, New, and no chip beside it")
+	earn._refresh()
+	_check(earn._next.visible and earn._next_cap.text == "New" and earn._next_l.text == String(game.unlock_def("bank")["line"]) and earn._next_target == "unlock:bank",
+		"c1: Earn's Next row says the Bank's line once (%s)" % earn._next_l.text)
+	_check(game.deposit(100.0) and game.savings() == 100.0, "c1: once open, the Bank takes a deposit")
+	game.unlock_play(Data.UNLOCK_NEW_S + 1.0)
+	_check(game.unlock_new() == "", "c1: an untapped New line counts as seen after its time")
+	# The rescue rule: 30 minutes of play with no buy opens the next one.
+	game.unlocks["idle"] = 0.0
+	game.unlock_play(Data.UNLOCK_RESCUE_S - 60.0)
+	game.cash += 5000.0
+	game.buy_unit("shop")
+	game.unlock_play(120.0)
+	_check(not game.unlock_open("goals") and not game.unlock_open("property"), "c1: a buy restarts the rescue clock")
+	game.unlock_play(Data.UNLOCK_RESCUE_S)
+	_check(game.unlock_open("goals") and not game.unlock_open("property") and game.unlock_new() == "goals", "c1: rescue: 30 min of play with no buy opens the next (Goals, the furthest along)")
+	game.unlock_seen("goals")
+	game.cash = 6.0e6
+	game.unlock_tick()
+	_check(game.unlock_open("property") and game.buy_property(0), "c1: £5M opens Property, and it buys")
+	# Old saves keep everything; a damaged record never locks money away.
+	var d: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	d["version"] = 38
+	d.erase("unlocks")
+	d["saved_at"] = game.now()
+	_put(game.SAVE_PATH, JSON.stringify(d))
+	game.unlocks = game.unlocks_default()
+	game.load_game()
+	var all_open := true
+	for u in Data.UNLOCKS:
+		all_open = all_open and bool(game.unlocks["open"].get(u["id"], false))
+	_check(all_open and game.unlock_new() == "" and int(game.to_dict()["version"]) == game.SAVE_VERSION and game.load_notice == "", "c1: a v38 save opens everything, nothing New (%s)" % game.load_notice)
+	d["version"] = game.SAVE_VERSION
+	d["unlocks"] = {"open": {}, "seen": {}}
+	_put(game.SAVE_PATH, JSON.stringify(d))
+	game.load_game()
+	_check(game.unlock_open("bank") and game.unlock_open("property") and game.unlock_open("pc"), "c1: money in the bank or a property keeps them open, whatever the record says")
+	game.unlock_all()
+	game._write_save(game.save_json())
+	game.unlocks = game.unlocks_default()
+	game.load_game()
+	_check(game.unlock_open("goals") and game.unlock_new() == "" and game.load_notice == "", "c1: the record round-trips through a save, sound (%s)" % game.load_notice)
+	# A rebirth keeps what is open, even opened by companies alone.
+	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO
+	game.cash = 1.0e13
+	for id in ["shop", "food", "taxi"]:
+		game.open_business(id, "Test")
+	game.cash = 1.0e13
+	game.recalc()
+	_check("unlocks" in game.REBIRTH_KEEP and not "unlocks" in game.REBIRTH_RESET and game.do_rebirth() > 0 and game.biz.is_empty() and game.unlock_open("goals") and game.unlock_open("bank") and game.unlock_open("pc") and game.unlock_open("property"),
+		"c1: a rebirth keeps them open (Goals with no companies left)")
+	# The robot counts play time as the game does.
+	var gs := FileAccess.get_file_as_string("res://scripts/game_state.gd")
+	var sim := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
+	_check(gs.contains("unlock_play(play)") and sim.contains("g.unlock_play(active_s)") and sim.contains("g.unlock_open(\"property\")"),
+		"c1: the robot counts play time and waits for Property as the game does")
 	game.sim_time = -1.0
 	_new_game(game, true)

@@ -10,6 +10,7 @@ signal changed
 const KINDS := [["biz", "briefcase", "Companies", "SmartBiz"], ["shares", "chart-line-up", "Shares", "SmartShares"],
 	["crypto", "coins", "Crypto", "SmartCrypto"], ["bank", "bank", "Bank", "SmartBank"], ["prop", "home", "Property", "SmartProp"]]
 const FRAC_WORDS := ["A quarter", "Half", "All"]
+const GATED := {"bank": "bank", "prop": "property"}   # C1: switch -> the unlock it waits for
 
 var value: Dictionary          # the settings as chosen here (Game.smart_clean form)
 var live := false              # true: every change saves at once (Settings)
@@ -25,8 +26,10 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 	var desk := Kit.desktop
 	for k in KINDS:
 		var key := String(k[0])
+		var ln: Control = null
 		if in_card and key != "biz" and not desk:
-			add_child(_line())
+			ln = _line()
+			add_child(ln)
 		var r := Row.new(String(k[1]), "", false)
 		r.name = String(k[3])
 		if desk:
@@ -55,7 +58,7 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 			if r.value_l.visible != show:
 				r.value_l.visible = show)
 		add_child(r)
-		_sw[key] = [sw, r]
+		_sw[key] = [sw, r, ln]
 		var title := String(k[2])
 		r.pressed.connect(func():
 			sw.set_on(not sw.on)
@@ -84,6 +87,7 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 		Kit.haptic("selection")
 		_changed())
 	col.add_child(seg)
+	_gate()
 
 
 func _changed() -> void:
@@ -104,6 +108,17 @@ func sync(v: Dictionary) -> void:
 	var i := Game.SMART_FRACS.find(float(value["frac"]))
 	if i >= 0 and seg.index != i:
 		seg.select(i)
+	_gate()
+
+
+func _gate() -> void:
+	## C1: the Bank and Property switches show once those open.
+	for key in GATED.keys():
+		var e: Array = _sw[key]
+		var on := Game.unlock_open(String(GATED[key]))
+		(e[1] as Row).visible = on
+		if e[2] != null:
+			(e[2] as Control).visible = on
 
 
 func switch_of(key: String) -> Switch:

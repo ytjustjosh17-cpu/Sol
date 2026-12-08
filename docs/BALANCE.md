@@ -399,6 +399,27 @@ Every bot and strategy (24 in all, Research 0 and 3) is within 0.25 points or a 
 Over 60 days (seed 1) it does: once nothing is left to buy (after day 25) it buys the Starter and deposits five times; the bot holds £387T at the end, £9.9T up, no net fired. 90% is unchanged (21.3).
 
 
+## 1.9 C1: one thing at a time (robot before and after)
+
+Day 1 was too much: every system was open from the first tap. Now they open in order (`Data.UNLOCKS`, see ARCHITECTURE.md "Unlocks"): the PC with the first company (as before: the robot's own copy of that rule is gone, `Game.can_buy_pc()` has it), Goals, the calendar and the season with the third company, the Bank at £50K net worth, Property at £5M; shares, Pip, crypto and mining with their PC apps (as before). Before Goals open, goals, season points and the calendar's box don't count (they count from then on; the day's box fills the moment Goals open, as it does after the guide). Before the Bank opens there are no deposits, loans, fixed terms or Auto deposit; before Property, no property. Spend smart and the next step skip what is shut. The rescue rule (no buy for 30 minutes of play: the next one opens) never fires for the robot, which buys every visit. Once open, always open (a rebirth keeps them); saves from before v39 open everything.
+
+The robot obeys the same gates through the Game calls (and waits for Property in its own property loops, `g.unlock_open("property")`, checked in smoke `_c1`). It opens them on seed 1 at: PC 0.3, Goals 0.8, Bank 0.9, Property 3.8 (first property 4.5, as before). Seeds 1 / 2 / 3, 40 days (before, then after):
+
+| | Before | After |
+|---|---|---|
+| Three companies (seed 1) | 0.5 | 0.8 |
+| Net worth £100K (seed 1) | 1.3 | 1.5 |
+| £10B | 12.9 / 13.5 / 13.5 | 13.5 / 13.3 / 13.5 |
+| 90% | 20.8 / 21.5 / 21.5 | 21.9 / 21.3 / 21.8 |
+| Keen creator (`SIM_VIDEOS=1`): £10B | 13.3 / 13.3 / 13.3 | 12.9 / 13.3 / 13.3 |
+| Keen creator: 90% | 20.5 / 20.8 / 20.9 | 20.5 / 20.9 / 21.3 |
+| Greedy miner (`SIM_GREEDY=1`): £10B | 14.9 / 14.9 / 14.3 | 14.3 / 14.8 / 14.3 |
+| Greedy miner: 90% | 22.3 / 22.5 / 21.9 | 21.5 / 22.5 / 21.9 |
+| Rate rebirth robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days): whole tree | 86.8 / 76.8 / 103.5 | 126.5 / 137.5 / 86.5 |
+| Rate rebirth robot: first rebirth | 20.8 (+480) / 44.3 (+13,219) / 14.5 (+121) | 21.3 (+593) / 21.8 (+740) / 20.8 (+892) |
+
+Day 1 is slower everywhere (the third company comes 0.3 days later: goals pay nothing before it). After that the runs drift apart by the market's luck, a few tenths of a day either way: the normal robot is 0.4 days later at 90% on average, the keen creator 0.2 later, the greedy miner 0.3 earlier on average, all of it on seed 1 (seeds 2 and 3 are the same day or later), and still the slowest robot. The rate rebirth robot falls into its known trap more often (seeds 1 and 2 after, seed 3 before): its rule rebirths as soon as points per day of the run drop 8% below their best, and a big buy (a merger) late in run 1 dips net worth by that much. A short first run gives a few hundred points, the next runs are slow and short too, and the tree waits until one run happens to go long (after: 126.5 and 137.5 days). Measured with the robot's rate log, seed 2 after: at day 21.75 net worth fell from £4.24T to £2.53T and the rate from 38.4 to 34.0 (89%); before, the same kind of dip on day 20.75 stopped at 92.4%, just above the line. It is the robot's rule, not the unlocks (everything is open from run 2 on), and slower, never quicker; C2 retunes the first rebirth (day 9 to 10) and should look at this rule. The check week (`pacing_sim -- check`, seed 1234) can now hold no shares at all (they are bought from spare cash), or only shares that pay no dividend, so its reinvest check asks for reinvested dividends only when some were paid.
+
 ## 1.8.1: the pace curve, videos from day 1, promotions (robot before and after)
 
 Owner: "earn a bit more early, then stable out: easy at first, harder later" (drawn as a quick rise, a flat middle, then a steady climb).

@@ -515,6 +515,9 @@ func show_page(i: int) -> void:
 		i = SEC_PROPERTY if int(Game.ui.get("invest_tab", 0)) == 1 else SEC_PC
 	elif Kit.desktop and i == SEC_PROPERTY + 1:
 		i = SEC_PC   # the old Crypto section
+	if Kit.desktop and sidebar != null and sidebar.is_locked(i) and i != SEC_CASINO:
+		sidebar.call("_open_locked", i)   # C1: Bank, Property or Goals not open yet: say when
+		return
 	if i >= _pages.size() or _pages[i] == null:
 		if not _ensure_section(i):
 			return
@@ -1086,6 +1089,12 @@ func _update_badges() -> void:
 	## Profile: achievements) or an update. Opening the tab clears its dot
 	## until something new arrives.
 	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 4: (0 if Kit.desktop else Game.unclaimed("ach")) + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
+	# C1: a system that just opened marks where it lives (Goals on Earn,
+	# Property on Invest, the Bank on Profile) until it is looked at. A
+	# computer marks their own sections instead (_gate_sidebar).
+	for nu in ([] if Kit.desktop else [[0, "goals"], [2, "property"], [4, "bank"]]):
+		if Game.unlock_is_new(String(nu[1])):
+			counts[nu[0]] = int(counts.get(nu[0], 0)) + 1
 	var seen: Dictionary = Game.ui.get("dots_seen", {})
 	for i in range(NavBar.TABS.size()):
 		var key := str(i)
@@ -1107,9 +1116,24 @@ func _update_badges() -> void:
 				seen[key] = n
 			sidebar.set_badge(si, n > int(seen.get(key, 0)) and _current != si, _dot_why(si))
 		sidebar.set_shown(SEC_CASINO, Game.casino_open())
+		_gate_sidebar()
 		# 1.7: an app that finished downloading (or a video up) marks My PC until opened.
 		sidebar.set_badge(SEC_PC, PcNews.has_new() and _current != SEC_PC, PcNews.why())
 	Game.ui["dots_seen"] = seen
+
+
+func _gate_sidebar() -> void:
+	## C1: Bank, Property and Goals show from about a third of the way, dim
+	## with when they open, and wear a dot while new (Goals keeps its
+	## rewards dot too).
+	for gu in [[SEC_BANK, "bank"], [SEC_PROPERTY, "property"], [SEC_GOALS, "goals"]]:
+		var si := int(gu[0])
+		var gid := String(gu[1])
+		var gopen := Game.unlock_open(gid)
+		sidebar.set_gate(si, gopen, gopen or Game.unlock_progress(gid) >= Data.UNLOCK_PREVIEW, Game.unlock_block(gid))
+		var fresh := gopen and Game.unlock_is_new(gid) and _current != si
+		if fresh or si != SEC_GOALS:
+			sidebar.set_badge(si, fresh, "New")
 
 
 static func _dot_why(i: int) -> String:
@@ -1158,6 +1182,7 @@ func _build_desk_frame() -> void:
 	for p in _pages:
 		_crumb(p, "", "none")
 	sidebar.set_shown(6, Game.casino_open())
+	_gate_sidebar()
 	_build_away_cue()
 
 
@@ -1480,6 +1505,8 @@ func _open_target(tg: String) -> void:
 			push(HeadOfficePage.new(), true)
 		"bank":
 			tab_request(SEC_BANK)
+		"property":
+			tab_request(SEC_PROPERTY)   # C1: a New line's way in
 		_:
 			if Game.biz.has(tg):
 				push(BusinessDetail.new(tg), true)

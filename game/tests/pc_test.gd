@@ -1057,6 +1057,7 @@ func _wiring() -> void:
 	await _settle(0.8)
 	var dp = main._pages[main.SEC_PC] if desk else _top()
 	g.reset_game(true)   # a real reset (as a rebirth: the PC goes), no pc_changed
+	g.unlock_all()   # C1: a rebirth keeps what was open (the PC with it), a reset does not
 	g.ui["guide_done"] = true
 	g.cash = 1.0e9
 	g.flush_changes()

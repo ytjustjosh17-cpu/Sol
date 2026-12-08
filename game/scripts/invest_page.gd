@@ -61,6 +61,11 @@ const TAB_APP := {0: "stocks", 2: "wallet"}
 var _mood_sub: Label     # 1.7: the mood banner's second line
 var _alert_l: Label      # 1.7: the latest price alert crossed, for a while (alert_line)
 var _pip_link: BotPage.PipLink   # 1.9: the Shares page's small "Open Pip" link (the Bot Trader lives in Pip)
+var _prop_lock: Control   # C1: Property before it opens (when, and why it's worth it)
+var _prop_lock_sub: Label
+var _prop_bar: ColorRect
+var _prop_fill: ColorRect
+var _prop_in: Array = []   # the Property tab's own two halves, hidden while it is shut
 const ALERT_SHOW_S := 6.0 * 3600.0   # a crossed alert stays on the summary this long once first shown
 
 
@@ -107,7 +112,11 @@ func build() -> void:
 	# row never jumps away just as the player taps it.
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
-			_sorted.clear())
+			_sorted.clear()
+			# A way in that asks for one tab (C1: the New line asks for Property).
+			if only < 0 and _views.size() == 3 and _seg.index != clampi(int(Game.ui.get("invest_tab", 0)), 0, 2):
+				_seg.select(clampi(int(Game.ui.get("invest_tab", 0)), 0, 2))
+				refresh_view())
 	_seg.select(only if only >= 0 else clampi(int(Game.ui.get("invest_tab", 0)), 0, 2))
 	# Narrow: one column. Wide (Plain.two_cols()): tabs, the summary and what you own
 	# on the left, the market on the right, so both lists show at once.
@@ -125,7 +134,11 @@ func build() -> void:
 		sb0.add_child(_pc_card(0))
 		var pb := _half(tc.left)
 		var pm := _half(tc.right)
-		_build_props(pb, pm)
+		# C1: Property opens at a net worth (Data.UNLOCKS); until then the
+		# tab shows one quiet card saying when, never an empty market.
+		_prop_lock = _prop_lock_card(pb)
+		_prop_in = [_half(pb), _half(pm)]
+		_build_props(_prop_in[0], _prop_in[1])
 		var cb0 := _half(tc.left)
 		cb0.add_child(_pc_card(2))
 		_views = [[sb0, _half(tc.right)], [pb, pm], [cb0, _half(tc.right)]]
@@ -619,6 +632,17 @@ func refresh() -> void:
 	if pc_tab:
 		_refresh_pc_card(_seg.index)
 		return
+	if _prop_lock != null:
+		var shut := not Game.unlock_open("property")
+		_prop_lock.visible = shut
+		for h in _prop_in:
+			(h as Control).visible = not shut
+		if shut:
+			_sum_card.visible = false
+			_refresh_prop_lock()
+			return
+		if _seg.index == 1 and is_visible_in_tree():
+			Game.unlock_seen("property")   # looked at: no more New
 	var hints := ["Shares pay every hour.", "Rent pays every hour.", "Prices swing. Lock coins to earn."]
 	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty()][_seg.index]
 	_hint.text = hints[_seg.index]
@@ -752,6 +776,35 @@ func refresh() -> void:
 
 
 # ---- the Invest tab's app cards (1.7) ---------------------------------------
+
+func _prop_lock_card(parent: Control) -> Control:
+	## C1: "Property · Opens at £5M net worth", its line (the problem, then
+	## the answer) and how far along, as a thin bar.
+	var v := card(parent)
+	var sp := padded(v, 16, 6)
+	sp.add_child(UI.label("Property", UI.FS_BODY, UI.TEXT, true))
+	_prop_lock_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
+	sp.add_child(_prop_lock_sub)
+	var line := UI.label(String(Game.unlock_def("property").get("line", "")), UI.FS_CAPTION, UI.SUB)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sp.add_child(line)
+	_prop_bar = ColorRect.new()
+	_prop_bar.color = UI.TRACK
+	_prop_bar.custom_minimum_size = Vector2(0, 3)
+	_prop_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sp.add_child(_prop_bar)
+	_prop_fill = ColorRect.new()
+	_prop_fill.color = UI.TEXT
+	_prop_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prop_bar.add_child(_prop_fill)
+	return v.get_parent()
+
+
+func _refresh_prop_lock() -> void:
+	_prop_lock_sub.text = Game.unlock_block("property")
+	var p := Game.unlock_progress("property")
+	_prop_fill.size = Vector2(roundf(_prop_bar.size.x * p), 3)
+
 
 func _pc_card(tab: int) -> Control:
 	## Shares or Crypto on the Invest tab: they live in an app on the PC now.

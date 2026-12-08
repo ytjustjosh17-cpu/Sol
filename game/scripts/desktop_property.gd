@@ -60,6 +60,7 @@ func _fit_column() -> void:
 
 
 func _build_desk() -> void:
+	Game.unlock_seen("property")   # C1: looked at, so no more New
 	_seg = Plain.DeskTabs.new(["x"])   # never shown; the base page's refresh() needs one
 	_seg.select(0)
 	visibility_changed.connect(func():

@@ -45,6 +45,7 @@ var _month_grp: VBoxContainer
 
 
 func build() -> void:
+	Game.unlock_seen("goals")   # C1: looked at, so no more New
 	if Kit.desktop:
 		_build_desk()   # a dashboard (see the desktop part below)
 		HorizonBand.attach(self)

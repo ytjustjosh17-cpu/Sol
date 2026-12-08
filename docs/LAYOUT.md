@@ -117,11 +117,14 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
 
 ### Earn on a phone ("Stage", `earn_page.gd`)
 
-- Portrait: a top row of glyphs (Goals and the rest; Service outlined at the
+- Portrait: a top row of glyphs (Goals and the rest, 54 apart; one not
+  shown yet leaves no hole, C1; Service outlined at the
   right only when needed), the cash centred (Tanker 58, 46 under 700 high),
-  the rate line, a quiet Next row (48), the tower, then the tray: three tiles
+  the rate line, a quiet Next row (48; 64 when a New line needs two lines,
+  C1), the tower, then the tray: three tiles
   92 high (80 short, 72 under 520), 8 apart, each with its own bar. Under 520
-  the Next row steps aside.
+  the Next row steps aside. The Next unlock chip sits with the other chips
+  on the art, so it takes no height.
 - Sideways: cash at the left, the tiles as rows in a `PANEL` tray beside the
   tower; the Next row moves to the tower column when it does not fit. On a
   tall sideways screen (a tablet, 1280 x 800) the tray sits 28 under the
