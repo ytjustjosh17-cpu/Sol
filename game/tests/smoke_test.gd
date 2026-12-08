@@ -5830,6 +5830,22 @@ func _pip19(game, main) -> void:
 		"pip looks: the best hat and the scarf from the upgrades %s, next %s" % [str(lk), PcPip.next_look()])
 	game.bot["ups"]["net"] = 0
 	game.bot["tier"] = 1
+	# A new best: said at most once a trading day, and only for a clear step.
+	var dep0: float = float(game.bot["dep"])
+	game.bot["dep"] = dep0 - game.bot_value() * 0.05   # some profit to be proud of
+	game.pip_seen()
+	game.pip["best"] = game.bot_profit() - game.bot_value() * 0.001
+	_check(not game.pip_new_best(), "pip best: a tiny step past the best says nothing")
+	game.pip["best"] = game.bot_profit() - game.bot_value() * 0.01
+	var nb1: bool = game.pip_new_best()
+	game.pip["best"] = game.bot_profit() - game.bot_value() * 0.01
+	var nb2: bool = game.pip_new_best()
+	game.bot["day"] = int(game.bot["day"]) + 1
+	game.pip["best"] = game.bot_profit() - game.bot_value() * 0.01
+	var nb3: bool = game.pip_new_best()
+	game.bot["day"] = int(game.bot["day"]) - 1
+	game.bot["dep"] = dep0
+	_check(nb1 and not nb2 and nb3, "pip best: once a trading day (%s %s %s)" % [nb1, nb2, nb3])
 	# Away report: profit only (a deposit never reads as a gain).
 	game.pip_seen()
 	_check(game.pip_away().is_empty(), "pip away: just seen, nothing to report")
@@ -5851,6 +5867,16 @@ func _pip19(game, main) -> void:
 		var col: Color = pip._today_l.get_theme_color("font_color")
 		_check(col == UI.UP or col == UI.sub(), "pip: today is green or grey, never red")
 		_check(pip._report_l.text.ends_with("while you were away"), "pip: the away line shows on opening (%s)" % pip._report_l.text)
+		# Less motion: a still Pip.
+		var rm: bool = game.reduce_motion
+		game.reduce_motion = false
+		pip.face.sync_motion()
+		var moving: bool = pip.face.is_processing()
+		game.reduce_motion = true
+		pip.face.sync_motion()
+		_check(moving and not pip.face.is_processing(), "pip: floats while shown, still with Less motion")
+		game.reduce_motion = rm
+		pip.face.sync_motion()
 		game.set_pip_quiet(true)
 		pip.said = ""
 		pip.say("best", 7)

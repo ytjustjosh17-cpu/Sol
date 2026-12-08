@@ -419,7 +419,9 @@ func refresh_app() -> void:
 	# Back after a while (the app opened, or its window shown again): what
 	# the bot made meanwhile, and one word from Pip. Then Pip has seen it.
 	var aw := Game.pip_away()
+	var spoke := false
 	if not aw.is_empty():
+		spoke = true
 		_away = aw
 		_report_l.text = away_text(aw)
 		_report_l.visible = true
@@ -434,9 +436,10 @@ func refresh_app() -> void:
 		if t > _last_t:
 			_last_t = t
 			var mo := trade_moment(last)
-			if String(mo[0]) != "":
+			if String(mo[0]) != "" and not spoke:
 				say(String(mo[0]), int(t), String(mo[1]))
-	if Game.pip_new_best():
+				spoke = true
+	if Game.pip_new_best() and not spoke:
 		say("best", int(Game.bot_profit()))
 	var m := mood()
 	face.set_state(m, looks())
@@ -449,11 +452,10 @@ func refresh_app() -> void:
 		var dc := Game.bot_day_change()
 		_today_l.text = BotPage.signed(dc) if absf(dc) >= 0.01 else Game.money_short(0.0)
 		_today_l.add_theme_color_override("font_color", UI.UP if dc >= 0.01 else UI.sub())
-		_bal_l.text = "Balance %s" % Game.money_short(Game.bot_value())
-		_bal_l.tooltip_text = "Profit since you started %s" % BotPage.signed(Game.bot_profit())
+		_bal_l.text = "Balance %s · Profit %s" % [Game.money_short(Game.bot_value()), BotPage.signed(Game.bot_profit())]
 	else:
 		_bal_l.text = "Pip trades shares for you while you're away. About %s a paid day." % BotPage.pct(Game.bot_avg_day(1, 0, 0))
-	_bal_l.autowrap_mode = TextServer.AUTOWRAP_OFF if owned else TextServer.AUTOWRAP_WORD_SMART
+	_bal_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_chart_box.get_parent().visible = owned and Game.bot_hist().size() >= 2
 	_chart.queue_redraw()
 	_status_l.text = Game.bot_status() if owned else ""

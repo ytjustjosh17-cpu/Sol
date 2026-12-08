@@ -160,7 +160,7 @@ const SECTOR_VOL := {"Energy": 0.007, "Finance": 0.005, "Tech": 0.009, "Transpor
 	"Retail": 0.006, "Food": 0.004, "Industry": 0.005}
 const STOCK_GROWTH := 0.000004  # slow long-run rise per minute
 
-# ---- the Bot Trader (1.8, in the Stocks app) --------------------------------
+# ---- the Bot Trader (1.8; its own PC app, Pip, since 1.9) ---------------------
 # A bot trades real shares at real prices and the real spread with cash you
 # deposit (Game "the Bot Trader"). Its average comes from ONE term, its edge:
 # a share a day of what it has invested, paid on paid time only (play, and

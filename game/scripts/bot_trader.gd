@@ -17,7 +17,8 @@ static func _fit(r: Row) -> void:
 	## rather than widening the page or cutting the words.
 	for l in [r.title_l, r.sub_l]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.clip_text = false   # a clipped wrapping label is one pixel high
+		l.clip_text = false   # a clipped or trimmed wrapping label is one pixel high
+		l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r.grow_to_fit()
 

@@ -57,7 +57,7 @@ var hist_q := {}       # sym -> Array of 15-minute prices
 var hist_h := {}       # sym -> Array of hourly prices
 var hist_m := {}       # sym -> Array of 6-hourly prices (v30: the month chart)
 var rbp_x: int = Data.RBP_SCALE   # v37 (1.8.2): the scale rebirth points are saved at (Data.RBP_SCALE)
-var bot := bot_default()   # v35 (1.8): the Bot Trader in the Stocks app (see "the Bot Trader")
+var bot := bot_default()   # v35 (1.8): the Bot Trader, shown in Pip since 1.9 (see "the Bot Trader")
 var pip := pip_default()   # v38 (1.9): Pip's bubbles setting and what it last saw (see "Pip")
 var market := market_default()   # v30: the crypto mood, all-time highs, price alerts, the halving (see "better crypto prices")
 var market_plain := false   # tests and the robot (SIM_MKT_PLAIN=1): the market as before 1.7 step 3 (no moods, Bitcoin lead, meme jumps or halving)
@@ -9623,7 +9623,7 @@ func _record_history() -> void:
 
 
 # ==== the Bot Trader (1.8) ==================================================
-# A bot in the Stocks app (owner: "deposit money to a bot for it to trade for
+# A bot (1.9: shown in Pip, its own PC app; owner: "deposit money to a bot for it to trade for
 # them"). One saved record, `bot` (REBIRTH_RESET; a rebirth pays its balance
 # back first). Its book is its own, never `shares`: no dividends, hold days
 # or sector bonus. It buys at the price and sells at the price less the usual
@@ -9696,7 +9696,7 @@ func bot_name(tier := -1) -> String:
 
 
 func bot_block_reason() -> String:
-	## "" when the bot can be bought or used now; it lives in the Stocks app.
+	## "" when the bot can be bought or used now; it needs the Stocks app.
 	return trade_block_reason("share")
 
 
@@ -10210,7 +10210,7 @@ func _bot_rebirth() -> void:
 # while you were away. Looks only: nothing here pays or touches the bot.
 
 static func pip_default() -> Dictionary:
-	return {"quiet": false, "seen_t": 0.0, "seen_p": 0.0, "seen_r": -1, "best": 0.0}
+	return {"quiet": false, "seen_t": 0.0, "seen_p": 0.0, "seen_r": -1, "best": 0.0, "best_d": -1}
 
 
 static func pip_clean(v) -> Dictionary:
@@ -10225,6 +10225,7 @@ static func pip_clean(v) -> Dictionary:
 		var f := float(out[k])
 		out[k] = f if is_finite(f) else 0.0
 	out["seen_r"] = int(out["seen_r"]) if is_finite(float(out["seen_r"])) else -1
+	out["best_d"] = int(out["best_d"]) if is_finite(float(out["best_d"])) else -1
 	return out
 
 
@@ -10252,14 +10253,20 @@ func pip_away() -> Dictionary:
 
 
 func pip_new_best() -> bool:
-	## The bot's profit is past its best so far in this run (by a little, so
-	## a flat line never keeps saying it). Pip notes the new best.
+	## The bot's profit is past its best so far in this run. Pip says so at
+	## most once a trading day, and only for a clear step (half a per cent of
+	## the balance past the old best), so the market's wobble never keeps
+	## saying it. The best itself always follows the profit up.
 	if not bot_owned() or int(pip.get("seen_r", -1)) != rebirths():
 		return false
 	var p := bot_profit()
 	var b := float(pip.get("best", 0.0))
-	if p > 0.01 and p > b + maxf(0.01, absf(b) * 0.01):
-		pip["best"] = p
+	if p <= b:
+		return false
+	pip["best"] = p
+	var day := int(bot.get("day", 0))
+	if p > 0.01 and p - b >= bot_value() * 0.005 and int(pip.get("best_d", -1)) != day:
+		pip["best_d"] = day
 		return true
 	return false
 
