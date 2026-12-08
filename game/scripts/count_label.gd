@@ -10,6 +10,7 @@ var formatter: Callable
 var source: Callable   # if set, read every frame for the target (the cash on Earn)
 var fit_width := 0.0   # if set, the font shrinks so long numbers stay on one line
 var _base_size := 0
+var _poll := 0.0
 
 
 func _init(fmt: Callable) -> void:
@@ -53,7 +54,12 @@ func _process(delta: float) -> void:
 	if source.is_valid():
 		if not is_visible_in_tree():
 			return   # out of sight: nothing to show
-		target = float(source.call())
+		# D1: the source is read ten times a second (the cash itself moves in
+		# slow ticks); the glide to the target still runs every frame.
+		_poll -= delta
+		if _poll <= 0.0:
+			_poll = 0.1
+			target = float(source.call())
 	if shown == target:
 		return
 	shown = step(shown, target, delta)

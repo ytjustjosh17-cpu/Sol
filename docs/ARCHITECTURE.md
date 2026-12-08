@@ -57,6 +57,10 @@ Money in: every pound earned (income, rent, dividends, taps, suns, deals, reward
 | Licences | `licences.gd` (`Licences`: the name, use, licence and full text of everything Sol is built with, kept in code so it is in every build; Godot and its libraries come from `Engine.get_license_text()` and `get_copyright_info()`), `licences_page.gd` (`LicencesPage`, pushed from Settings: a row each, a tap shows the text) |
 | Desktop (Windows, `Kit.desktop`) | `main.gd` builds the frame (sidebar, status bar, inspector, the away veil and its swallowed waking click, `desk_full` pages), `desktop_sidebar.gd`, `desktop_top_bar.gd`, `desktop_window.gd` (size, scale, full screen), `desktop_panel.gd` (`DeskPanel`, `DeskPanel.Stat`), `desktop_table.gd` (`DeskTable`), `desktop_ui.gd` (`DeskUI` buttons, captions, tooltips, theme), `earn_desk.gd` (Earn's dashboard parts), `desktop_spare_chart.gd` (`SpareChart`: a chart that fills the spare height at the foot of Business and Records on a tall window). `context_menu.gd` (`ContextMenu.open()`, the one right-click menu), `desktop_casino.gd` (the casino floor: every game as a lit cabinet or table, the jackpot board, number keys 1 to 9, 0, - and =). Kit adds `set_default()` and `default_button()` for dialogs and `add_overlay()` for pop-ups made elsewhere. See [LAYOUT.md](LAYOUT.md) "Desktop" |
 
+## The slow tick (1.9 D1)
+
+`Game._process` runs every frame, but income, company wear, expansions, bank, mining and the rest of `advance()` run in a slow tick, `SLOW_TICK_S` (0.1 s, about ten times a second). Each frame adds its time (at most 1 s) to `_slow_dt`; the tick pays the whole sum in one `advance(dt)`, so what is earned and worn over time is exactly the same, only in bigger steps. Saves and the app pause flush the waiting time first. Taps, buys, deals, the sun and the auto clicker still run every frame. The pacing robot calls `advance()` directly, so it is unaffected. A `CountLabel` with a `source` reads it ten times a second; its glide to the value still runs every frame, so counting stays smooth.
+
 ## Signals from Game
 
 | Signal | Who listens | Meaning |

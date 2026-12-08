@@ -148,6 +148,8 @@ var _news_rng := RandomNumberGenerator.new()  # mining news, likewise
 
 # ---- runtime -------------------------------------------------------------
 var sim_time := -1.0   # set by the pacing simulator
+const SLOW_TICK_S := 0.1   # D1: income, wear and market bookkeeping run this often, not every frame
+var _slow_dt := 0.0   # frame time waiting for the next slow tick
 var income_per_hour := 0.0
 var _income_parts := {}
 var _dirty := false
@@ -8568,13 +8570,12 @@ func _process(delta: float) -> void:
 			if float(get(k)) > tnow:
 				set(k, float(get(k)) - back)
 	_last_now = tnow
-	advance(delta)
-	if rush_active():
-		# Rush: one more lot of income while open, at most 1 s per frame
-		# (a long first frame after a pause must not pay twice).
-		var rush_v := (income_per_hour - float(_income_parts.get("div", 0.0))) * minf(delta, 1.0) / 3600.0
-		_earn(rush_v)
-		_flow_note(rush_v)
+	# The slow tick (D1): income, wear and the rest of advance() run about ten
+	# times a second, with every frame's time added up first, so what is paid
+	# over time is exactly the same as before.
+	_slow_dt += delta
+	if _slow_dt >= SLOW_TICK_S:
+		_slow_tick()
 	# Play time: all open time on a phone; on a PC only while you're active.
 	var play := _play_dt(delta)
 	tick_deals(play)
@@ -8597,6 +8598,19 @@ func _process(delta: float) -> void:
 	_save_tick(delta)
 
 
+func _slow_tick() -> void:
+	## Pays and ages everything the frames have added up in _slow_dt: one
+	## advance() for the lot, then the rush bonus for the same span (at most
+	## 1 s per frame went in, so a long first frame after a pause can't pay twice).
+	var d := _slow_dt
+	_slow_dt = 0.0
+	advance(d)
+	if rush_active():
+		var rush_v := (income_per_hour - float(_income_parts.get("div", 0.0))) * d / 3600.0
+		_earn(rush_v)
+		_flow_note(rush_v)
+
+
 func _save_tick(delta: float) -> void:
 	# Full saves every 30 s (the save is ~100 KB, mostly price history), and
 	# within a second after a money action or a market move, so closing the
@@ -8606,6 +8620,8 @@ func _save_tick(delta: float) -> void:
 		_save_timer = 0.0
 		if _dirty or _save_soon:
 			_save_soon = false
+			if _slow_dt > 0.0:
+				_slow_tick()   # the save holds every frame's pay so far
 			save_game()
 
 
@@ -8619,6 +8635,8 @@ func _notification(what: int) -> void:
 					auto_backup_now("quit")
 				return
 			_paused_at = now()
+			if _slow_dt > 0.0 and sim_time < 0.0:
+				_slow_tick()
 			_end_visit()
 			save_game()
 			if what == NOTIFICATION_WM_CLOSE_REQUEST:
