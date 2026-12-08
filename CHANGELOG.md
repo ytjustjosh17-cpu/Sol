@@ -1,5 +1,12 @@
 # Changelog
 
+## Pip, and smoother phones
+
+- Pip: the Bot Trader is now a little robot with its own PC app (free in App Installer once you have Stocks). Pip shows its mood, today's result, a 7-day chart and what it made while you were away.
+- Pip speaks only when something happened, a few words at a time. Settings in the app turn its bubbles off. Its looks change with the bot's upgrades: a cap, a scarf, a monocle, a jetpack.
+- The Stocks app keeps a small "Open Pip" row. The bot pays exactly as before.
+- Smoother on phones: income and upkeep now add up ten times a second instead of every frame. Totals are the same.
+
 ## Cleaner screens
 
 Released as v1.8.2.

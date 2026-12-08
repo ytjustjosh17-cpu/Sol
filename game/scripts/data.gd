@@ -1237,6 +1237,8 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.8"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Pip: the trading bot is now a little robot with its own PC app. Free in App Installer once you have Stocks.",
+	"Smoother on phones, and cleaner screens: fewer words, one banner, the right tab lit.",
 	"The town map: your companies as pins on the streets of your own area, or a made-up town.",
 	"Tap a pin to see the company, and buy it right there.",
 	"Filter the pins: All, Owned, Buyable and Locked.",
@@ -1249,7 +1251,7 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Personalise on the PC: wallpapers and a taskbar colour. Move the desktop icons where you like.",   # 1.8 joins (helper D)
 	"PC: resize windows from any edge or corner. Double-click a title to make it full size.",
 	"Safer saves, and up to 3 games on one device (Settings > Saves).",
-	"Bot Trader in the Stocks app: put cash in and a bot trades shares for you. Mining power costs less.",
+	"Mining power costs less.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
