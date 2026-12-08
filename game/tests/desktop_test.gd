@@ -3052,6 +3052,7 @@ func _run() -> void:
 		return
 	root.size = Vector2i(1440, 900)
 	g.reset_game(true)
+	g.unlock_all()   # C1: everything open, as in a game past each unlock
 	MapStore.dir_override = "user://desktop_test_map"   # 1.8: the town map keeps nothing of the player's here
 	g.map_set_mode("made")   # the map section audits the made-up town (the first-time card: map_ui_test)
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps

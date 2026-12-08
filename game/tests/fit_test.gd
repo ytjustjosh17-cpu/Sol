@@ -81,6 +81,7 @@ func _run() -> void:
 	land = OS.get_cmdline_user_args().has("land")
 	root.size = Vector2i(844, 390) if land else Vector2i(390, 844)   # the phone's screen in game units
 	g.reset_game(true)
+	g.unlock_all()   # C1: everything open, as in a game past each unlock
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)

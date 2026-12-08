@@ -61,6 +61,7 @@ func _run() -> void:
 	kit = root.get_node("Kit")
 	root.size = Vector2i(390, 844)
 	g.reset_game(true)
+	g.unlock_all()   # C1: everything open, as in a game past each unlock
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)

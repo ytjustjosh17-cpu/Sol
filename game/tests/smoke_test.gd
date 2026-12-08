@@ -6124,6 +6124,19 @@ func _c1(game, main) -> void:
 	var need_b := float(game.unlock_def("bank")["need"])
 	game.cash = need_b * 0.3
 	_check(game.unlock_next().is_empty(), "c1: no chip under a third of the way")
+	# Never a wall of locks: at most 3 shut things in preview at any size of game.
+	var most := 0
+	for firms in 4:
+		for w in [0.0, 1.0e4, 2.0e4, 5.0e4, 2.0e6, 4.0e6, 1.0e8]:
+			var near := 0
+			for u in Data.UNLOCKS:
+				var id := String(u["id"])
+				if not game.unlock_open(id):
+					var p: float = clampf(float(firms) / float(u["need"]), 0.0, 1.0) if String(u["kind"]) == "firms" else game.unlock_progress(id, w)
+					if p >= Data.UNLOCK_PREVIEW and p < 1.0:   # at 1 it opens
+						near += 1
+			most = maxi(most, near)
+	_check(most <= 3, "c1: never more than 3 shut things in preview (%d at most)" % most)
 	game.cash = need_b * 0.4
 	var nx: Dictionary = game.unlock_next()
 	_check(String(nx.get("id", "")) == "bank" and absf(float(nx.get("progress", 0.0)) - 0.4) < 0.001, "c1: the chip shows the Bank at 40%% of the way (%s)" % str(nx))

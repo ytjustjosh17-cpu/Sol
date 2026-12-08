@@ -893,7 +893,7 @@ func _check_habits() -> int:
 		["every goal and calendar gift claimed after each visit", left_waiting == 0],
 		["a calendar box filled every day", int(g.calendar.get("box", 0)) + 7 * int(g.calendar.get("week", 0)) >= CHECK_DAYS],
 		["the shop on Gadgets and restocked", int(habit_log["restock"]) > 0 and g.twist_mode("shop") == "gadgets"],
-		# C1: the week may hold no shares, or only ones with no dividend; then there is nothing to reinvest.
+		# C1: the week now buys its first shares minutes before it ends, before any dividend hour; then there is nothing to reinvest.
 		["dividends reinvested by the game (when any were paid)", g.div_reinvest and (float(g.counters.get("div_reinvested", 0.0)) > 0.0 or float(g.counters.get("dividends_earned", 0.0)) <= 0.0)],
 		["every coin swap counted by the game", int(habit_log["convert"]) > 0 and int(g.counters.get("conversions", 0)) == int(habit_log["convert"])],
 		["the PC bought and Stocks, Coin Wallet and Crypto Miner installed", int(habit_log["pc"]) == 1 and g.app_installed("stocks") and g.app_installed("wallet") and g.app_installed("miner")],

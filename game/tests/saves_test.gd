@@ -62,6 +62,7 @@ func _fresh_device() -> void:
 
 
 func _rich() -> void:
+	g.unlock_all()   # C1: everything open, as in a game past each unlock
 	g._pc_grant(["stocks", "wallet", "miner"])
 	g.cash = 1.0e12
 	var n := 0

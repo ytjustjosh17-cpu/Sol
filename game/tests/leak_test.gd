@@ -72,6 +72,7 @@ func _step(name: String, open: Callable, close: Callable) -> void:
 
 func _setup(open_casino: bool) -> void:
 	g.reset_game(true)
+	g.unlock_all()   # C1: everything open, as in a game past each unlock
 	g.ui["guide_done"] = true
 	g.ui["seen_new"] = Data.RELEASE
 	var n := 0
