@@ -183,6 +183,10 @@ func _run() -> void:
 		await _c1_shots()   # SHOT_ONLY=c1: just the unlock chip, New line and Property card (1.9)
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "c5":
+		await _c5_shots()   # SHOT_ONLY=c5: the Casino night's offer, the Items row and the visit (1.9)
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "bot":
 		await _bot_shots()   # SHOT_ONLY=bot: just the Bot Trader (1.8)
 		quit()
@@ -1017,6 +1021,7 @@ func _run() -> void:
 	await _shot("49_away_loan")
 	await _pc_shots()
 	await _c1_shots()
+	await _c5_shots()
 	# First-time guide on a brand-new game.
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
@@ -1070,6 +1075,54 @@ func _c1_shots() -> void:
 		await create_timer(0.8).timeout
 		await _shot("96_property_locked")
 	main.show_page(0)
+
+
+func _c5_shots() -> void:
+	## C5 (1.9): the Casino night. Earn's Next line at the first £1B of a
+	## first run, the Items row (and tab dot), and the lobby during the visit.
+	var g = root.get_node("Game")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	g.reset_game()
+	g.ui["guide_done"] = true
+	g.ui["seen_new"] = Data.RELEASE
+	g.taps = 420
+	g.cash = 3000.0
+	g.open_business("shop", Data.business("shop")["names"][0])
+	g.biz["shop"]["units"] = 40
+	g.unlock_all()
+	g.counters["run_earned"] = Data.MID_TO
+	g.cash = 1.2e9
+	g.streak_day = g._today()
+	g.streak_unseen = []
+	g.away_unseen = false
+	g.recalc()
+	g.unlock_tick()
+	await create_timer(1.2).timeout   # the net worth medals arrive...
+	g.claim_all()   # ...and are claimed: a reward to claim comes first in the Next row
+	g.rewards.clear()
+	g.flush_changes()
+	main.show_page(0)
+	await create_timer(0.8).timeout
+	await _shot("97_night_offer")
+	if not _desk():
+		main.show_page(3)
+		await create_timer(0.6).timeout
+		await _shot("98_night_items")
+		main.show_page(0)
+		await create_timer(0.3).timeout
+	g.night_start()
+	if _desk():
+		main._open_target("casino")
+	else:
+		main.push(CasinoPage.new(), true)
+	await create_timer(1.0).timeout
+	await _shot("99_night_casino")
+	main._clear_stack()
+	g.night_end()
+	main.show_page(0)
+	await create_timer(0.4).timeout
 
 
 func _bot_shots() -> void:

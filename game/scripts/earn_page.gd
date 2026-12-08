@@ -903,8 +903,12 @@ func _refresh_next() -> void:
 			txt = unlock_line(nw)
 			col = UI.TEXT
 			target = "unlock:" + nw
+		elif Game.night_offered() and Game.rewards.is_empty():
+			txt = Data.NIGHT_LINE   # C5: the Casino night, once, at the first £1B
+			col = UI.TEXT
+			target = "night"
 		show = txt != ""
-	var new_id := target.trim_prefix("unlock:") if show and target.begins_with("unlock:") else ""
+	var new_id := target.trim_prefix("unlock:") if show and target.begins_with("unlock:") else ("night" if show and target == "night" else "")
 	var relayout := show != _next.visible or new_id != _next_new
 	if new_id != _next_new:
 		_next_new = new_id
@@ -953,6 +957,9 @@ func _on_next() -> void:
 		_open_unlock(tg.trim_prefix("unlock:"))
 		return
 	match tg:
+		"night":
+			if Game.night_start():
+				push_page.emit(CasinoPage.new())
 		"goals":
 			push_page.emit(GoalsPage.new())
 		"achievements":
@@ -2018,6 +2025,11 @@ func _refresh_next_desk() -> void:
 		words = unlock_line(nw)
 		tg = "unlock:" + nw
 		kind = "ready"
+	elif nw == "" and Game.night_offered() and Game.rewards.is_empty():
+		words = Data.NIGHT_LINE   # C5: the Casino night, once
+		tg = "night"
+		kind = "ready"
+		fresh = true
 	if _dk_next.set_new(fresh, words):
 		_fit_rcol.call_deferred()   # two lines: the card grew
 	_dk_next_target = tg
@@ -2039,6 +2051,9 @@ func _on_next_desk() -> void:
 		return
 	Kit.tick()
 	match _dk_next_target:
+		"night":
+			if Game.night_start():
+				_dk_go("casino")
 		"gift":
 			_point_at(_dk_gift)
 		"claims":

@@ -38,6 +38,8 @@ var _jp: Label
 var _stats: Row
 var _table_rows: Array = []
 var _wheel_row: Row
+var _wallet_btns: Control   # Buy chips and Cash out (hidden in a Casino night)
+var _night_l: Label         # the Casino night's line under the chips
 
 
 func _init() -> void:
@@ -57,11 +59,13 @@ func build() -> void:
 		body.add_child(_desk)
 		visibility_changed.connect(func():
 			if not is_visible_in_tree():
+				Game.night_end()   # C5: leaving the casino ends a Casino night
 				close_game()   # another section: the game ends, as leaving it does on a phone
 				_ambience(false))   # (shown again: refresh() starts it)
 		tree_exiting.connect(_ambience.bind(false))
 		return
 	tree_exiting.connect(_ambience.bind(false))   # a phone: leaving the casino pops this page
+	tree_exiting.connect(Game.night_end)   # C5: and ends a Casino night, paying back what is left
 	compact_title_land = true
 	var sign := CasinoArt.new("sign")
 	sign.custom_minimum_size = Vector2(0, 124)
@@ -339,6 +343,7 @@ func _wallet() -> Control:
 	v.add_child(top)
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 8)
+	_wallet_btns = btns
 	_wallet_top = top
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", -2)
@@ -375,6 +380,12 @@ func _wallet() -> Control:
 	Kit.press_fx(out)
 	btns.add_child(out)
 	top.add_child(btns)
+	# C5: a Casino night's chips are the house's: no buying or cashing, only
+	# this line (the back button leaves, and pays back up to the pile).
+	_night_l = UI.label("", UI.FS_CAPTION, UI.sub())
+	_night_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_night_l.visible = false
+	v.add_child(_night_l)
 	return pc
 
 
@@ -638,6 +649,12 @@ func _ambience(on: bool) -> void:
 func refresh() -> void:
 	if is_visible_in_tree() and Game.casino_open():
 		_ambience(true)
+	var over := Game.night_check()   # C5: the chips ran out
+	if over != "":
+		Kit.toast(over)
+		if _desk == null:
+			pop_page.emit()
+		return
 	if _desk != null:
 		if hosted_game() != null:
 			return   # the game in play pays its own jackpot (win_fx)
@@ -671,8 +688,13 @@ func refresh() -> void:
 	var left := Game.settle_jackpot()
 	if left > 0.0:
 		Kit.celebrate("Jackpot", "Won on your last round", "+" + Game.money_short(left))
-	_jp.text = "Jackpot " + Game.money_short(Game.jackpot_pot())
+	_jp.text = "" if Game.night_active() else "Jackpot " + Game.money_short(Game.jackpot_pot())   # (no jackpot on the house's chips)
 	_fit_chips()
+	var night := Game.night_active()
+	_wallet_btns.visible = not night
+	_night_l.visible = night
+	if night:
+		_night_l.text = "Casino night: these chips are on the house. Leave any time; up to %s comes back as cash." % Game.money_short(Game.night_given())
 	_wheel_card.visible = Game.wheel_ready()
 	_wheel_row.set_texts("Daily wheel", "A free spin is ready", "Spin")
 	_refresh_recent()

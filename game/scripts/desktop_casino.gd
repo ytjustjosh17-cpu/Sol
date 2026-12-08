@@ -39,6 +39,8 @@ const KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KE
 const KEY_NAMES := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
 
 var page: CasinoPage
+var _out_b: Control   # Cash out and Buy chips (hidden in a Casino night)
+var _buy_b: Control
 var _room: Room
 var _top: HBoxContainer
 var _sign: Sign
@@ -154,6 +156,7 @@ func _header_actions() -> void:
 		page.push_page.emit(CasinoStatsPage.new()))
 	page.header_right.add_child(stats)
 	var out := DeskUI.button("Cash out", "secondary", "Turn chips back into cash")
+	_out_b = out
 	out.pressed.connect(func():
 		Kit.tick()
 		if Game.chips() < 0.01:
@@ -162,6 +165,7 @@ func _header_actions() -> void:
 		TradeSheet.open("chips", "", "chips_out"))
 	page.header_right.add_child(out)
 	var buy := DeskUI.button("Buy chips", "primary", "Chips play every game. " + RATE_TEXT + ".")
+	_buy_b = buy
 	buy.pressed.connect(func():
 		Kit.tick()
 		if Game.cash < 0.01:
@@ -394,10 +398,15 @@ func refresh() -> void:
 	if _sign == null:
 		return
 	var jp := Game.money_short(Game.jackpot_pot())
-	_sign.set_jackpot(jp)
-	_jp_l.text = "Jackpot " + jp
+	var jn := Game.night_active()   # C5: no jackpot on the house's chips
+	_sign.set_jackpot("" if jn else jp)
+	_jp_l.text = "" if jn else "Jackpot " + jp
 	_chips_l.text = Game.money(Game.chips())
 	_chips_l.tooltip_text = "Chips to play with. Cash %s." % Game.money_short(Game.cash)
+	var night := Game.night_active()   # C5: the house's chips: no buying or cashing; leaving pays back
+	_out_b.visible = not night
+	_buy_b.visible = not night
+	_rate_l.text = ("Casino night: leave and up to %s comes back" % Game.money_short(Game.night_given())) if night else RATE_TEXT
 	_bet_l.text = Game.money_short(Game.casino_max_bet())
 	_win_l.text = Game.money_short(Game.casino_max_win())
 	var bet := float(Game.counters.get("casino_bet", 0.0))
@@ -411,6 +420,7 @@ func refresh() -> void:
 	var ready := Game.wheel_ready()
 	_wheel_b.visible = ready
 	_wheel_l.visible = not ready
+	_wheel_l.text = "Full casino" if Game.night_active() else "Tomorrow"   # C5: not on a Casino night
 	# A group whose games wait on High tables says its price on its header.
 	for gname in _groups.keys():
 		var gd: Dictionary = _groups[gname]

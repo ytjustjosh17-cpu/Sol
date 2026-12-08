@@ -161,6 +161,8 @@ func build() -> void:
 	_casino_chev = _casino_row._h.get_child(_casino_row._h.get_child_count() - 1)   # no chevron while locked
 	_casino_row.pressed.connect(func():
 		Kit.tick()
+		if Game.night_offered() and not Game.night_start():
+			return   # C5: the Casino night starts here too
 		push_page.emit(CasinoPage.new()))
 	cc.add_child(_casino_row)
 	# The Casino comes first on the tab, so it is easy to find (a3 H4).
@@ -200,8 +202,11 @@ func refresh() -> void:
 	if Kit.desktop:
 		_dk_refresh()
 		return
-	var open := Game.casino_open()
-	if open:
+	var night := Game.night_offered()   # C5: a free visit waits: the row opens it
+	var open := Game.casino_open() or night
+	if night:
+		_casino_row.set_texts("Casino night", "A free pile of chips, one visit", "")
+	elif open:
 		# A very narrow row (a fold's cover): the amount without "Chips".
 		var narrow := Kit.narrow()
 		_casino_row.set_texts("Casino", "", (("" if narrow else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
@@ -726,6 +731,8 @@ func _build_desk() -> void:
 	_dk_cas_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_cas_btn.pressed.connect(func():
 		Kit.tick()
+		if Game.night_offered() and not Game.night_start():
+			return   # C5: the Casino night starts here too
 		push_page.emit(CasinoPage.new()))
 	ch.add_child(_dk_cas_btn)
 
@@ -888,8 +895,9 @@ func _dk_refresh() -> void:
 	else:
 		_next.text = "Top home"
 	# Casino.
-	var open := Game.casino_open()
-	_dk_cas_sub.text = (("Chips " + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "Slots and tables") if open else "Opens in Rebirth tree"
+	var night := Game.night_offered()   # C5: a free visit waits
+	var open := Game.casino_open() or night
+	_dk_cas_sub.text = "Casino night: free chips" if night else ((("Chips " + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "Slots and tables") if open else "Opens in Rebirth tree")
 	_dk_cas_art.modulate.a = 1.0 if open else 0.35
 	_dk_cas_btn.visible = open
 	# Sets.

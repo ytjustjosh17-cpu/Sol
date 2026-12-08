@@ -1731,6 +1731,7 @@ func _run() -> void:
 	_map18(game)
 	await _pip19(game, main)
 	await _c1(game, main)
+	await _c5(game, main)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -6277,5 +6278,160 @@ func _c1(game, main) -> void:
 	var sim := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
 	_check(gs.contains("unlock_play(play)") and sim.contains("g.unlock_play(active_s)") and sim.contains("g.unlock_open(\"property\")"),
 		"c1: the robot counts play time and waits for Property as the game does")
+	game.sim_time = -1.0
+	_new_game(game, true)
+
+
+func _c5(game, main) -> void:
+	## C5 (1.9): the Casino night. Offered once, at the first £1B of a first
+	## run; a free pile of about 10 minutes of income; the house's chips
+	## can't be bought up or cashed by hand, and leaving pays back at most the
+	## pile; once only, through a rebirth and a reload; an old save is
+	## offered it once in its first run, a later run never.
+	game.restore_guard = false
+	game.sim_time = 1.95e9
+	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO
+	game.unlock_all()
+	game.cash = 1.0e4
+	game.open_business("shop", "Night Test")
+	game.cash = 9.0e8
+	game.recalc()
+	game.unlock_tick()
+	_check(game.night_state() == 0 and not game.night_offered() and not game.casino_open(), "c5: under £1B there is no Casino night")
+	game.cash = 1.0e9 + 1.0e6
+	game.recalc()
+	game.unlock_tick()
+	_check(game.night_offered() and game.night_state() == 1 and not game.casino_open() and not game.casino_full(), "c5: the first £1B offers it, the casino still shut")
+	game.unlock_tick()
+	_check(game.night_state() == 1, "c5: the offer is made once")
+	var earn = main._pages[0]
+	main.show_page(0)
+	game.rewards.clear()
+	earn._refresh()
+	_check(earn._next.visible and earn._next_cap.text == "New" and earn._next_l.text == Data.NIGHT_LINE and earn._next_target == "night", "c5: Earn's Next row offers it (%s)" % earn._next_l.text)
+	var items = main._pages[3]
+	items.refresh()
+	_check(items._casino_row.title_l.text == "Casino night" and items._casino_chev.visible and not items._casino_lock.visible, "c5: the Items row says Casino night, not locked")
+	main._update_badges()
+	_check((main._nav._badges[3] as Control).visible, "c5: the Items tab wears a dot")
+	# The pile: about 10 minutes of income, as shown.
+	var cash0: float = game.cash
+	var want := floorf(game.wheel_hour() * Data.NIGHT_MIN / 60.0)
+	_check(game.night_pile() == want and want >= 1.0, "c5: the pile is %d minutes of income (%s)" % [int(Data.NIGHT_MIN), game.money(want)])
+	_check(game.night_start() and game.night_active() and game.chips() == want and game.night_given() == want and game.cash == cash0 and game.casino_open() and not game.casino_full(),
+		"c5: taking it gives the pile as chips, no cash taken")
+	_check(not game.night_start() and not game.night_offered(), "c5: a night in play can't be started again")
+	# The house's chips: no wheel, no company, no buying or cashing by hand.
+	_check(not game.wheel_ready() and not game.buy_chips(1000.0) and not game.cash_out(want) and game.chips() == want and game.cash == cash0, "c5: no wheel, no buying, no cashing out by hand")
+	game.open_business(game.GAMING_ID, "Night Casino")
+	_check(not game.biz.has(game.GAMING_ID) and not game.tables_open(), "c5: the Casino company and High tables stay shut")
+	# Play: a win beyond the pile still pays back no more than the pile.
+	var bet := minf(want, game.casino_max_bet())
+	_check(game.casino_stake(bet) and absf(game.chips() - (want - bet)) < 0.01, "c5: the games take bets from the pile")
+	game.casino["chips"] = want * 50.0
+	var back: float = game.night_end()
+	_check(back == want and absf(game.cash - (cash0 + want)) < 0.01 and game.chips() == 0.0 and game.night_state() == 3 and not game.casino_open(),
+		"c5: leaving with 50x the pile pays back exactly the pile (%s)" % game.money(back))
+	_check(not game.night_offered() and not game.night_start() and game.night_end() == 0.0, "c5: once only: no second start, no second payout")
+	game.unlock_tick()
+	_check(game.night_state() == 3 and not game.casino_open(), "c5: it is not offered again")
+	var cash1: float = game.cash
+	game.casino["chips"] = 5.0e6
+	_check(not game.cash_out(5.0e6) and game.cash == cash1, "c5: leftover chips after the night can't be cashed out either")
+	game.casino["chips"] = 0.0
+	# A smaller leftover pays only what is left; chips gone ends it.
+	game.casino["night"] = 1
+	game.casino["night_given"] = 0.0
+	_check(game.night_start(), "c5: (second run of the check) starts")
+	var g2: float = game.night_given()
+	var cash2: float = game.cash
+	game.casino["chips"] = g2 * 0.4
+	_check(game.night_end() == g2 * 0.4 and absf(game.cash - (cash2 + g2 * 0.4)) < 0.01, "c5: leaving with 40%% of the pile pays back 40%%")
+	game.casino["night"] = 1
+	game.night_start()
+	var cash3: float = game.cash
+	game.casino["chips"] = 0.0
+	_check(game.night_check() != "" and game.night_state() == 3 and game.cash == cash3 and not game.casino_open(), "c5: the chips running out ends it, with words, nothing back")
+	# The casino screen asks, and a night ends when its screen goes.
+	game.casino["night"] = 1
+	game.night_start()
+	var pg := CasinoPage.new()
+	main.push(pg, true)
+	await process_frame
+	pg.refresh()
+	_check(pg._night_l.visible and not pg._wallet_btns.visible and pg._night_l.text.contains(game.money_short(game.night_given())), "c5: the lobby hides Buy and Cash out and says what leaving pays (%s)" % pg._night_l.text)
+	main.pop()
+	await create_timer(0.6).timeout   # the page slides away, then leaves the tree
+	_check(game.night_state() == 3 and not game.casino_open(), "c5: leaving the lobby ends the night")
+	# Nobody at the tables for three ticks (a game loaded mid-night): it ends.
+	game.casino["night"] = 1
+	game.night_start()
+	var cash4: float = game.cash
+	for i in 3:
+		game.unlock_tick()
+	_check(game.night_state() == 3 and game.cash > cash4 - 0.01, "c5: a night with no casino screen up ends after three ticks")
+	# Saves: the record round-trips; an old save is offered it once in a first run.
+	game.casino["night"] = 1
+	game.night_start()
+	var d: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	_check(int(d["casino"]["night"]) == 2 and float(d["casino"]["night_given"]) == game.night_given() and int(d["version"]) == game.SAVE_VERSION and game.SAVE_VERSION >= 42, "c5: the night is in the save (v%d)" % game.SAVE_VERSION)
+	d["saved_at"] = game.now()
+	_put(game.SAVE_PATH, JSON.stringify(d))
+	var given: float = game.night_given()
+	game.casino = {"chips": 0.0}
+	game.load_game()
+	_check(game.night_active() and game.night_given() == given and game.load_notice == "", "c5: a reload keeps a night in play (%s)" % game.load_notice)
+	var old: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	old["version"] = 40
+	old["casino"] = {"open": false, "chips": 0.0}
+	old["saved_at"] = game.now()
+	_put(game.SAVE_PATH, JSON.stringify(old))
+	game.casino = {"chips": 0.0}
+	game.load_game()
+	_check(game.night_state() == 0 and int(game.to_dict()["version"]) == game.SAVE_VERSION and game.load_notice == "", "c5: a v40 save loads with no night yet (%s)" % game.load_notice)
+	game.unlock_tick()
+	_check(game.night_offered(), "c5: a v40 save past £1B in its first run is offered it once")
+	game.casino["night"] = 0
+	game.rebirth["count"] = 1
+	game.unlock_tick()
+	_check(game.night_state() == 0 and not game.night_offered(), "c5: a later run is never offered it")
+	# Value that can't escape the pile: net worth counts only the pile, no jackpot
+	# rolls on the house's chips, free spins won on them are dropped.
+	game.rebirth["count"] = 0
+	game.casino["night"] = 1
+	game.night_start()
+	var w0: float = game.net_worth()
+	game.casino["chips"] = game.night_given() * 40.0
+	_check(absf(game.net_worth() - w0) < 1.0, "c5: a win over the pile is not net worth until it is cashed (and it never can be)")
+	var jn0: float = float(game.counters.get("jp_n", 0.0))
+	game.jp_force = 1
+	var bigbet: float = minf(game.chips(), game.casino_max_bet())
+	_check(game.casino_stake(bigbet) and float(game.counters.get("jp_n", 0.0)) == jn0 and game.jackpot_pending() == 0.0 and game.jp_force == 1, "c5: bets on the house's chips never roll the jackpot")
+	game.jp_force = 0
+	game.ui["slots_free"] = {"theme": "x", "left": 3, "line": 1, "won": 5.0, "cost": 1.0, "run": 0}
+	game.night_end()
+	_check(not game.ui.has("slots_free"), "c5: free spins won on the house's chips are dropped when the night ends")
+	# A damaged version number: the record's mark says v42, so a finished night stays finished.
+	var fl: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	fl.erase("version")
+	_check(game.save_version_of(fl) == game.SAVE_VERSION and int(fl["casino"]["night"]) == 3, "c5: a save with no version number is read as v%d from the night's record" % game.save_version_of(fl))
+	var fm: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	fm["version"] = 40
+	var mg: Dictionary = game._migrate(fm)
+	_check(int(mg["casino"]["night"]) == 3 and int(mg["version"]) == game.SAVE_VERSION, "c5: the v42 step leaves a night's record that is already there")
+	# A rebirth: an offer left alone is gone for good; a night in play ends first.
+	game.rebirth["count"] = 0
+	game.casino["night"] = 1
+	game.night_start()
+	game.casino["chips"] = 123.0
+	game.rewards.clear()
+	game.cash = 1.0e13
+	game.recalc()
+	var cash5: float = game.cash
+	_check(game.do_rebirth() > 0 and game.night_state() == 3 and game.chips() == 0.0 and not game.casino_open() and game.rebirths() == 1, "c5: a rebirth during a night ends it, chips gone")
+	game.casino["night"] = 1
+	_check(not game.night_offered(), "c5: after a rebirth the offer is closed whatever the record says")
+	_check(cash5 > 0.0 and "casino" in game.REBIRTH_KEEP, "c5: the night's record is kept through a rebirth")
 	game.sim_time = -1.0
 	_new_game(game, true)

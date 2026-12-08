@@ -190,6 +190,35 @@ func _run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _settle(0.6)
+	# C5: the Casino night on a computer. The Next card offers it, a click
+	# opens the Casino section (built fresh, so leaving can't fire early) with
+	# the night in play, Buy and Cash out hidden, no jackpot; another
+	# section ends it.
+	g.unlock_all()
+	g.cash = 3000.0
+	g.open_business("shop", "Night Test")
+	g.cash = 1.2e9
+	g.recalc()
+	g.unlock_tick()
+	g.rewards.clear()
+	var earn = main._pages[0]
+	main.show_page(0)
+	await _settle(0.5)
+	g.rewards.clear()   # a reward to claim would come first
+	earn._refresh_next_desk()
+	_ok(g.night_offered() and String(earn.get("_dk_next_target")) == "night", "night: the Next card offers the Casino night (%s)" % String(earn.get("_dk_next_target")))
+	earn.set("_dk_back_ms", -100000)
+	earn._on_next_desk()
+	await _settle(1.0)
+	var nl = _lobby()
+	_ok(g.night_active() and g.chips() == g.night_given() and main.get("_current") == 6 and nl != null and nl.get("_desk") != null and nl.is_visible_in_tree(), "night: a click opens the Casino section with the night in play")
+	nl._desk.refresh()
+	_ok(nl._desk != null and not nl._desk.get("_out_b").visible and not nl._desk.get("_buy_b").visible and nl._desk.get("_jp_l").text == "", "night: no Buy chips, no Cash out and no jackpot on the house's chips")
+	await _settle(1.0)
+	_ok(g.night_active(), "night: still in play a moment later")
+	main.show_page(0)
+	await _settle(0.6)
+	_ok(not g.night_active() and g.night_state() == 3 and not g.casino_open() and g.chips() == 0.0 and not main.sidebar.is_shown(6), "night: another section ends it and the Casino leaves the sidebar")
 	g.cash = 5.0e9
 	g.grant_node("u_casino")
 	g.grant_node("u_tables")

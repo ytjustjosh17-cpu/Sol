@@ -20,7 +20,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 40   # 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 42   # 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -2336,7 +2336,7 @@ func open_business(id: String, name: String) -> bool:
 		return false
 	if b in Data.FRONTIER and rb("u_frontier") <= 0.0:
 		return false   # Frontier companies open with the tree unlock
-	if id == GAMING_ID and not casino_open():
+	if id == GAMING_ID and not casino_full():
 		return false   # the Casino company opens with the Sol Casino node
 	cash -= float(b["cost"])
 	biz[id] = {"name": name, "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}   # new: plain pay until serviced
@@ -6677,7 +6677,7 @@ func prop_price(i: int) -> float:
 
 func businesses() -> Array:
 	var out: Array = Data.BUSINESSES
-	if casino_open():   # the Casino company sits by price, after the hotel
+	if casino_full():   # the Casino company sits by price, after the hotel
 		out = Data.BUSINESSES.duplicate()
 		var at := 0
 		for i in out.size():
@@ -7415,7 +7415,9 @@ func business_value() -> float:
 
 
 func net_worth() -> float:
-	return safe_money(cash + chips() + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value())
+	## (A Casino night's chips count only up to the pile, so a win that can't
+	## be cashed is never wealth.)
+	return safe_money(cash + (minf(chips(), night_given()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value())
 
 
 func terms_waiting() -> float:
@@ -10530,6 +10532,7 @@ func _unlock_set(id: String, rescue := false) -> void:
 
 func unlock_tick() -> void:
 	## Opens what has been reached (advance() calls it about once a second).
+	night_tick()   # C5: the Casino night is offered at the first net worth
 	var w := -1.0
 	for u in Data.UNLOCKS:
 		var id := String(u["id"])
@@ -11691,6 +11694,16 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		if typeof(d.get("channel")) == TYPE_DICTIONARY:
 			(d["channel"] as Dictionary)["st_g"] = -1
 		v = 40
+	if v < 42:
+		# v42 (1.9, C5): the Casino night is not offered yet. A save already
+		# past the first £1B in its first run is offered it once, the same
+		# small gift (the next tick); a later run never is.
+		if typeof(d.get("casino")) == TYPE_DICTIONARY:
+			var dc42: Dictionary = d["casino"]
+			if not dc42.has("night"):
+				dc42["night"] = 0
+				dc42["night_given"] = 0.0
+		v = 42
 	d["version"] = v
 	return d
 
@@ -12100,6 +12113,8 @@ static func _version_floor(d: Dictionary) -> int:
 		best = maxi(best, 40)   # the grace day (C6)
 	if best >= 35 and typeof(d.get("counters")) == TYPE_DICTIONARY and (d["counters"] as Dictionary).has("run_earned"):
 		best = maxi(best, 36)
+	if best >= 14 and typeof(d.get("casino")) == TYPE_DICTIONARY and (d["casino"] as Dictionary).has("night"):
+		best = maxi(best, 42)   # the Casino night's record (C5): its step never runs again over a finished night
 	return best
 
 
@@ -13009,6 +13024,9 @@ func load_game() -> void:
 	rebirth = _field(d, "rebirth", {"count": 0, "earned": 0, "nodes": {}})
 	_rb_cache = {}
 	casino = _field(d, "casino", {"open": false, "chips": 0.0})
+	casino["night"] = night_state()   # C5: a damaged record reads as not offered
+	casino["night_given"] = night_given() if is_finite(night_given()) else 0.0
+	_night_gone = 0
 	if not mine_target.is_empty() and _coin(mine_target).is_empty():
 		mine_target = ""
 	mine_eff = _field(d, "mine_eff", {})
@@ -13160,9 +13178,16 @@ func chips() -> float:
 	return float(casino.get("chips", 0.0))
 
 
-func casino_open() -> bool:
-	## Opened by the Sol Casino node in the RBP tree.
+func casino_full() -> bool:
+	## Owned for good: the Sol Casino node in the RBP tree.
 	return rb("u_casino") > 0.0
+
+
+func casino_open() -> bool:
+	## The casino's doors are open: the Sol Casino node, or a Casino night
+	## in play (C5). The daily wheel, the Casino company and buying and
+	## cashing chips need casino_full().
+	return casino_full() or night_active()
 
 
 func tables_open() -> bool:
@@ -13237,8 +13262,8 @@ func casino_max_win() -> float:
 
 func buy_chips(amount: float) -> bool:
 	amount = minf(amount, cash)
-	if not casino_open() or amount < 0.01:
-		return false
+	if not casino_full() or amount < 0.01:
+		return false   # a Casino night's chips are the house's: none to buy
 	cash -= amount
 	casino["chips"] = chips() + amount
 	_bump("chips_in", amount)
@@ -13249,7 +13274,7 @@ func buy_chips(amount: float) -> bool:
 
 func cash_out(amount: float) -> bool:
 	amount = minf(amount, chips())
-	if amount < 0.01:
+	if amount < 0.01 or not casino_full():   # a Casino night pays out once, when you leave (night_end)
 		return false
 	casino["chips"] = chips() - amount
 	cash += amount
@@ -13261,7 +13286,7 @@ func cash_out(amount: float) -> bool:
 
 func wheel_ready() -> bool:
 	## One free spin a day, once the casino is open.
-	return casino_open() and int(casino.get("wheel_day", -1)) < _today()
+	return casino_full() and int(casino.get("wheel_day", -1)) < _today()
 
 
 func spin_wheel() -> Dictionary:
@@ -13296,6 +13321,99 @@ func spin_wheel() -> Dictionary:
 	return {"index": idx, "kind": String(seg[0]), "amount": amount}
 
 
+# ---- Casino night (C5, 1.9) -------------------------------------------------
+# At the first Data.NIGHT_NEED of net worth in a first run, with the casino not
+# yet owned, one free visit: a pile of chips worth Data.NIGHT_MIN minutes of
+# income. Saved in the casino record (v42): casino.night (0 not yet, 1 offered,
+# 2 in play, 3 done for good) and casino.night_given (the pile). Both stay
+# through a rebirth, so it comes once, ever. The chips are the house's: they
+# can't be bought up or cashed by hand, and leaving pays out at most the pile
+# (night_end), so the night is a gift of at most that and never a way to make
+# more. The wheel, the Casino company and the tree's unlocks stay as they were.
+
+var _night_gone := 0   # ticks in a row with a night in play and no casino screen up (not saved)
+
+
+func night_state() -> int:
+	return clampi(int(casino.get("night", 0)), 0, 3)
+
+
+func night_offered() -> bool:
+	return night_state() == 1 and rebirths() == 0 and not casino_full()
+
+
+func night_active() -> bool:
+	return night_state() == 2
+
+
+func night_given() -> float:
+	return maxf(0.0, float(casino.get("night_given", 0.0)))
+
+
+func night_pile() -> float:
+	## The pile a night would give now: Data.NIGHT_MIN minutes of income (the
+	## wheel's hour, so boosts don't move it), in whole pounds.
+	return floorf(wheel_hour() * Data.NIGHT_MIN / 60.0)
+
+
+func night_tick() -> void:
+	## Offers the night once (unlock_tick calls this about once a second), and
+	## closes one that nobody is at (a game loaded mid-night, a screen lost).
+	if night_state() == 0:
+		if rebirths() == 0 and not casino_full() and net_worth() >= Data.NIGHT_NEED:
+			casino["night"] = 1
+			GameLog.info("casino", "Casino night offered")
+			_save_soon = true
+			_mark()
+	elif night_active() and is_inside_tree():
+		_night_gone = _night_gone + 1 if get_tree().get_nodes_in_group(CasinoGame.SCREEN_GROUP).is_empty() else 0
+		if _night_gone >= 3:
+			night_end()
+
+
+func night_start() -> bool:
+	## Takes the offer: the pile goes to chips and the doors open. Once.
+	if not night_offered() or night_pile() < 1.0:
+		return false
+	casino["night"] = 2
+	casino["night_given"] = night_pile()
+	casino["chips"] = chips() + night_given()
+	_night_gone = 0
+	GameLog.info("casino", "Casino night: %s in chips" % money(night_given()))
+	recalc()
+	save_game()
+	flush_changes()
+	return true
+
+
+func night_end() -> float:
+	## The visit is over (left, or the chips ran out): what is left of the pile
+	## comes back as cash, never more than was given. Returns the cash.
+	if not night_active():
+		return 0.0
+	settle_jackpot()
+	var pay := clampf(chips(), 0.0, night_given())
+	casino["chips"] = 0.0
+	casino["night"] = 3
+	cash += pay
+	for rk in ["tower_round", "crash_round", "slots_free"]:
+		ui.erase(rk)   # a stake or free spins won on the house's chips: nothing carries on
+	GameLog.info("casino", "Casino night over: %s back" % money(pay))
+	recalc()
+	save_game()
+	flush_changes()
+	return pay
+
+
+func night_check() -> String:
+	## The casino screens ask as they refresh: the words for a night that has
+	## just ended because the chips ran out, else "".
+	if night_active() and chips() < 0.01 and jackpot_pending() <= 0.0 and not casino_round_live():
+		night_end()
+		return "Chips gone. Casino night is over."
+	return ""
+
+
 func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := false) -> bool:
 	## Takes a bet from chips. limit_mult lets a bonus buy or a blackjack
 	## double or split go past one normal bet. jackpot is false for the games
@@ -13308,8 +13426,8 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 	counters["casino_bet"] = float(counters.get("casino_bet", 0.0)) + amount
 	counters["casino_rounds"] = int(counters.get("casino_rounds", 0)) + 1
 	_cg_stake(amount, extra)
-	if jackpot:
-		_jackpot_bet(amount)
+	if jackpot and not night_active():
+		_jackpot_bet(amount)   # (a Casino night's chips are outside the jackpot)
 	_guard_strict()
 	_casino_save()
 	flush_changes()
@@ -13667,6 +13785,10 @@ func do_rebirth() -> int:
 	var got := rebirth_pending()
 	if got <= 0:
 		return 0
+	night_end()   # C5: a Casino night in play ends first (what is left comes back as cash)
+	got = rebirth_pending()
+	if got <= 0:
+		return 0
 	# Nothing owed is lost: order deals pay now and waiting rewards are
 	# claimed, so they count in this run's net worth (rebirth_pending did).
 	_pay_out(true)
@@ -13698,7 +13820,7 @@ func do_rebirth() -> int:
 	# and the jackpot salt stay, so a rebirth never gives a second spin that day.
 	var kc: Dictionary = keep["casino"]
 	casino = {"open": false, "chips": 0.0}
-	for ck in ["wheel_day", "jp_salt"]:
+	for ck in ["wheel_day", "jp_salt", "night", "night_given"]:   # a Casino night comes once, ever
 		if kc.has(ck):
 			casino[ck] = kc[ck]
 	sci = keep_sci

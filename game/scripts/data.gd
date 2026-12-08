@@ -913,6 +913,12 @@ const UNLOCKS := [
 	{"id": "goals", "name": "Goals", "kind": "firms", "need": 3.0, "go": "goals", "chip": true,
 		"line": "Want more for playing? Goals pay every day."},
 ]
+# C5 (1.9): the Casino night, one free visit in a first run: offered at this net
+# worth, with a pile of chips worth this many minutes of income. Leaving pays
+# out at most the pile.
+const NIGHT_NEED := 1.0e9
+const NIGHT_MIN := 10.0
+const NIGHT_LINE := "Casino night: free chips, one visit."
 const UNLOCK_PREVIEW := 1.0 / 3.0   # the chip shows from this far along
 const UNLOCK_RESCUE_S := 1800.0     # play time with no buy: the next one opens anyway
 const UNLOCK_NEW_S := 300.0         # play time the New line waits to be tapped

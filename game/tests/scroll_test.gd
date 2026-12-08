@@ -572,6 +572,7 @@ func _run() -> void:
 	await _double_tap_checks(main, g)
 	await _bot_taps(g, main)
 	await _unlock_taps(g, main)
+	await _night_taps(g, main)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -658,6 +659,38 @@ func _unlock_taps(g, main) -> void:
 	await create_timer(0.3).timeout
 	_ok(shown and g.taps > t0 and main._stack.size() == n1, "unlock: a tap on the Next unlock chip taps the tower (%d taps)" % (g.taps - t0))
 	g.unlock_all()
+	await _settle(main)
+
+
+func _night_taps(g, main) -> void:
+	## C5: a fast double tap on Earn's Casino night line opens one casino and
+	## takes the pile once; leaving ends the night and pays back at most it.
+	await _settle(main)
+	var rb0: int = int(g.rebirth.get("count", 0))
+	g.rebirth["count"] = 0
+	g.casino["night"] = 1
+	g.casino["chips"] = 0.0
+	g.rewards.clear()
+	var earn = main._pages[0]
+	main.show_page(0)
+	earn._refresh()
+	await create_timer(0.3).timeout
+	main.set("_last_push_ms", -100000)
+	var n0: int = main._stack.size()
+	var cash0: float = g.cash
+	_ok(earn._next.visible and earn._next_target == "night", "night: Earn's Next row offers the Casino night (%s)" % earn._next_l.text)
+	await double_tap(earn._next.get_global_rect().get_center())
+	await create_timer(0.4).timeout
+	_ok(main._stack.size() == n0 + 1 and main._stack.back() is CasinoPage and g.night_active() and g.chips() == g.night_given() and g.night_given() > 0.0,
+		"night: a double tap opens one casino and takes the pile once (%d pages, chips %s)" % [main._stack.size() - n0, g.money_short(g.chips())])
+	var pg = main._stack.back()
+	pg.refresh()
+	_ok(not pg._wallet_btns.visible and pg._night_l.visible and pg._night_l.get_global_rect().size.y >= 14.0, "night: the lobby shows the Casino night line and no Buy or Cash out")
+	main.pop()
+	await create_timer(0.7).timeout
+	_ok(not g.night_active() and g.night_state() == 3 and g.chips() == 0.0 and g.cash - cash0 >= g.night_given() - 0.01 and g.cash - cash0 < g.night_given() * 1.5, "night: leaving ends it and pays back the pile (%s)" % g.money_short(g.cash - cash0))
+	g.rebirth["count"] = rb0
+	g.casino["night"] = 3
 	await _settle(main)
 
 

@@ -1088,7 +1088,7 @@ func _update_badges() -> void:
 	## Few dots: only a reward to claim (Earn: goals and the daily gift,
 	## Profile: achievements) or an update. Opening the tab clears its dot
 	## until something new arrives.
-	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 4: (0 if Kit.desktop else Game.unclaimed("ach")) + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
+	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 3: (0 if Kit.desktop or not Game.night_offered() else 1), 4: (0 if Kit.desktop else Game.unclaimed("ach")) + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
 	# C1: a system that just opened marks where it lives (Goals on Earn,
 	# Property on Invest, the Bank on Profile) until it is looked at. A
 	# computer marks their own sections instead (_gate_sidebar).
@@ -1116,6 +1116,8 @@ func _update_badges() -> void:
 				seen[key] = n
 			sidebar.set_badge(si, n > int(seen.get(key, 0)) and _current != si, _dot_why(si))
 		sidebar.set_shown(SEC_CASINO, Game.casino_open())
+		if _current == SEC_CASINO and not Game.casino_open():
+			tab_request(0)   # C5: a Casino night ended while its section was up
 		_gate_sidebar()
 		# 1.7: an app that finished downloading (or a video up) marks My PC until opened.
 		sidebar.set_badge(SEC_PC, PcNews.has_new() and _current != SEC_PC, PcNews.why())
@@ -1507,6 +1509,8 @@ func _open_target(tg: String) -> void:
 			tab_request(SEC_BANK)
 		"property":
 			tab_request(SEC_PROPERTY)   # C1: a New line's way in
+		"casino":
+			tab_request(SEC_CASINO)   # C5: the Casino night
 		_:
 			if Game.biz.has(tg):
 				push(BusinessDetail.new(tg), true)
