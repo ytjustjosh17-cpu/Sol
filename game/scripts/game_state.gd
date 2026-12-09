@@ -13806,8 +13806,10 @@ func rebirth_forecast() -> Dictionary:
 
 
 func rebirth_rate_trend() -> float:
-	## Points per day of this run now against a day ago (1.0: no better), on
-	## the run's best net worth so far, from the net worth history. Days are
+	## The run's marginal points per day (gained over the last paid day)
+	## over its average points per day so far: at 1.0 or under, waiting no
+	## longer raises points per day (the prestige optimum). On the run's best
+	## net worth so far, from the net worth history. Days are
 	## paid days: a gap between visits counts up to the away cap (what time
 	## away pays), so a day off can't make waiting look worthless. INF while
 	## the run has under two paid days or the history doesn't reach a day back.
@@ -13839,9 +13841,12 @@ func rebirth_rate_trend() -> float:
 			best_ago = float(e[1])
 	if best_ago <= 0.0 or p_ago <= 0.0:
 		return INF
-	var rate_now := _rbp_base(best) / paid
-	var rate_ago := _rbp_base(best_ago) / p_ago
-	return rate_now / rate_ago if rate_ago > 0.0 else INF
+	# The prestige optimum: points gained over the last paid day (marginal)
+	# against points per paid day of the whole run so far (average).
+	var p_now := _rbp_base(best)
+	var marginal := (p_now - _rbp_base(best_ago)) * 86400.0 / maxf(1.0, paid - p_ago)
+	var average := p_now * 86400.0 / paid
+	return marginal / average if average > 0.0 else INF
 
 
 func rebirth_good_time() -> bool:
