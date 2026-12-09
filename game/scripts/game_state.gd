@@ -13807,30 +13807,40 @@ func rebirth_forecast() -> Dictionary:
 
 func rebirth_rate_trend() -> float:
 	## Points per day of this run now against a day ago (1.0: no better), on
-	## the run's best net worth so far, from the net worth history. INF while
-	## the run is under two days old or the history doesn't reach a day back.
+	## the run's best net worth so far, from the net worth history. Days are
+	## paid days: a gap between visits counts up to the away cap (what time
+	## away pays), so a day off can't make waiting look worthless. INF while
+	## the run has under two paid days or the history doesn't reach a day back.
 	var t0 := run_start()
 	var t_now := now()
-	var t_run := (t_now - t0) / 86400.0
-	if t_run < 2.0:
-		return INF
+	var cap := offline_cap_h() * 3600.0
 	var start := run_start_worth()
+	var pts: Array = []   # [paid seconds into the run, best gain so far]
+	var paid := 0.0
+	var prev := t0
 	var best := 0.0
-	var best_ago := -1.0
-	var t_ago := 0.0
 	for h in history:
 		var ht := float(h[0])
-		if ht < t0 or ht > t_now:
+		if ht < t0 or ht > t_now or ht < prev:
 			continue
+		paid += minf(ht - prev, cap)
+		prev = ht
 		best = maxf(best, float(h[1]) - start)
-		if ht <= t_now - 86400.0:
-			best_ago = best
-			t_ago = ht
+		pts.append([paid, best])
+	paid += minf(t_now - prev, cap)
 	best = maxf(best, run_gain())
-	if best_ago <= 0.0 or t_ago <= t0:
+	if paid < 2.0 * 86400.0:
 		return INF
-	var rate_now := _rbp_base(best) / t_run
-	var rate_ago := _rbp_base(best_ago) / ((t_ago - t0) / 86400.0)
+	var p_ago := 0.0
+	var best_ago := -1.0
+	for e in pts:
+		if float(e[0]) <= paid - 86400.0:
+			p_ago = float(e[0])
+			best_ago = float(e[1])
+	if best_ago <= 0.0 or p_ago <= 0.0:
+		return INF
+	var rate_now := _rbp_base(best) / paid
+	var rate_ago := _rbp_base(best_ago) / p_ago
 	return rate_now / rate_ago if rate_ago > 0.0 else INF
 
 

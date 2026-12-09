@@ -3533,18 +3533,34 @@ func _c2(game) -> void:
 	# ...then once waiting stops adding to points per day (a day ago from the history).
 	game.rebirth["earned"] = Data.RBP_YOUNG * 10
 	var t: float = game.now()
-	game.counters["run_started"] = t - 5.0 * 86400.0
+	var t0: float = t - 10.0 * 86400.0
+	game.counters["run_started"] = t0
 	game.counters["run_start_cash"] = 0.0
-	game.history = [[t - 5.0 * 86400.0, 0.0, 0.0], [t - 3.0 * 86400.0, 1.0e9, 0.0], [t - 1.2 * 86400.0, 1.0e11, 0.0], [t - 0.5 * 86400.0, 4.0e11, 0.0]]
-	game.cash = 1.0e12
+	var grow := func(d: float) -> float: return 1.0e7 * pow(2.0, d)   # doubling every day of play
+	var flat := func(d: float) -> float: return 1.0e7 * pow(2.0, minf(d, 7.0))   # then stuck from day 7
+	var hist := func(f: Callable, upto: float) -> Array:
+		var hs: Array = []
+		var d := 0.0
+		while d <= upto:
+			hs.append([t0 + d * 86400.0, f.call(d), 0.0])   # a visit's entries, every 2 hours of play
+			d += 1.0 / 12.0
+		return hs
+	game.history = hist.call(grow, 9.9)
+	game.cash = grow.call(10.0)
 	game.recalc()
 	_check(game.rebirth_pending() > 0 and game.rebirth_rate_trend() > 1.0 and not game.rebirth_good_time(), "c2: still growing fast: not yet (trend %.2f)" % game.rebirth_rate_trend())
-	game.history = [[t - 5.0 * 86400.0, 0.0, 0.0], [t - 1.2 * 86400.0, 9.0e11, 0.0], [t - 0.5 * 86400.0, 1.0e12, 0.0]]
+	game.history = hist.call(flat, 9.9)
+	game.cash = flat.call(10.0)
 	_check(game.rebirth_rate_trend() <= 1.0 and game.rebirth_good_time(), "c2: growth has stalled: Good time (trend %.2f)" % game.rebirth_rate_trend())
-	game.history = [[t - 5.0 * 86400.0, 0.0, 0.0], [t - 1.2 * 86400.0, 1.0e11, 0.0], [t - 0.5 * 86400.0, 3.0e12, 0.0]]
+	game.history = hist.call(grow, 9.9)
+	game.cash = grow.call(9.9) * 0.5
 	_check(not game.rebirth_good_time(), "c2: a dip from a big buy doesn't set it off (best net worth counts, trend %.2f)" % game.rebirth_rate_trend())
+	game.history = hist.call(grow, 8.75)   # then a day off: 30 hours away, which pays only the away cap
+	game.cash = grow.call(8.75) * 1.3
+	_check(not game.rebirth_good_time(), "c2: back from a day off, the time away counts only as paid (trend %.2f)" % game.rebirth_rate_trend())
 	game.counters["run_started"] = t - 1.5 * 86400.0
 	_check(not game.rebirth_good_time(), "c2: and a run under two days old is too soon to say")
+	_check(game.rbp_for(Data.REBIRTH_MIN) < Data.RBP_YOUNG and Data.RBP_YOUNG <= 2 * game.rbp_for(Data.REBIRTH_MIN), "c2: the young tree is two rebirths at open (%d, %d)" % [game.rbp_for(Data.REBIRTH_MIN), Data.RBP_YOUNG])
 	var rs := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
 	_check(rs.contains("go = g.rebirth_good_time()"), "c2: the robot rebirths on the game's own Good time")
 	# The gift: the first companies open, under last run's names.
@@ -3588,7 +3604,7 @@ func _rbfix(game) -> void:
 	_check(is_equal_approx(game.run_start_worth(), start + gift_v), "rbfix: the run's start cash survives a save and load")
 	# Old saves have no run_start_cash: it is worked out from the tree, so they can't chain either.
 	game.counters.erase("run_start_cash")
-	game.rewards.clear()   # the load's day gifts pay hours of the full tree's income (C2: over £1B on their own)
+	game.rewards.clear()   # this test game's first medals (net worth £100K to £1B: £1.1B in all, crossed at once on the £728B start cash) wait to claim; once ever, so a real player had them in run 1
 	_check(is_equal_approx(game.run_start_worth(), RebirthTree.start_cash(game.rb("start"))) and game.rebirth_pending() == 0, "rbfix: an old save without the run's start cash uses the tree's (no free rebirth; gain %s, %d)" % [game.money_short(game.run_gain()), game.rebirth_pending()])
 	game.counters["run_start_cash"] = start + gift_v
 	# Spending the start cash on everything at once can't lift net worth past it.

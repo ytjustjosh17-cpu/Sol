@@ -433,7 +433,7 @@ Owner's targets: the first rebirth opens and feels right at about day 9 to 10, t
 
 - **Opens at £1B added** (`REBIRTH_MIN`, was £10B, about day 13). The curve is anchored at `RBP_REF` (£10B) as before, so the same money gives the same points (smoke `_c2` checks eight amounts from £10B to £6.7Sx against the old formula): £1B gives 51, £10B 110, £10T 1,100. Saves keep their points and tree (no save change). The robot's rebirth opens on day 9.75 / 9.94 / 9.75 (seeds 1 / 2 / 3).
 - **Forecast** on the Rebirth page (`Game.rebirth_forecast()`, the numbers paid): "Now: 110 points. At £1T: 510 points (+364%)." The later net worth is the power of ten nearest a hundred times what the run added.
-- **Good time** (`Game.rebirth_good_time()`): while under `RBP_YOUNG` (100) points have been earned in all, as soon as a rebirth opens (each early rebirth opens three companies and buys the start cash); after that, once waiting has stopped adding to this run's points per day: points per day on the run's best net worth so far (from the net worth history), no higher than a day ago (`rebirth_rate_trend()` at most 1). A dip from a big buy can't set it off (the best net worth counts), and a run under two days old never shows it.
+- **Good time** (`Game.rebirth_good_time()`): while under `RBP_YOUNG` (100) points have been earned in all, as soon as a rebirth opens (each early rebirth opens three companies and buys the start cash); after that, once waiting has stopped adding to this run's points per day: points per day on the run's best net worth so far (from the net worth history), no higher than a day ago (`rebirth_rate_trend()` at most 1). Days are paid days: a gap between visits counts up to the away cap, so a day off can't make waiting look worthless. A dip from a big buy can't set it off (the best net worth counts), and a run under two paid days never shows it.
 - **Gift:** every rebirth starts the run with Shop, Food trucks and Taxi open (one unit each, nothing paid, last run's names; `REBIRTH_GIFT`). Their value goes into `run_start_cash`, so they give no points. The start cash node (`start_g`, 20 points) fits a first rebirth's 51 with room to spare; the robot buys start nodes first among equal prices.
 - **The rate trap fixed:** the robot's `rate` rule is now the game's Good time (no copy). The old rule (points per day 8% under the best visit) is `SIM_REBIRTH=old`; `SIM_REBIRTH=sched SIM_SCHED=open,open,peak` sets each run's stop for sweeps. The robot prints `FIRST_REBIRTH`, `SECOND_RUN`, `TREE` and `EMPTY_REBIRTH` (none in any run below).
 
@@ -447,7 +447,7 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2 / 3:
 | Whole tree | 126.5 / 137.5 / 86.5 | 82.5 / 83.3 / 82.5 |
 | Rebirths to the whole tree | 15 / 18 / 9 | 9 / 9 / 9 |
 
-Seeds 4 to 7 after: first rebirth 9.75 / 9.94 / 9.94 / 9.75, second run 9.0 / 8.8 / 9.0 / 9.0 days, whole tree 81.5 / 83.5 / 83.5 / 82.5 (9 rebirths each). Next step's "Rebirth now" also waits for Good time.
+Seed 3 is not repeatable on this machine, before or after C2: its run 1 takes one of two paths from day 3 (£2.49M or £2.59M net worth), so its numbers move by about a day between identical runs (whole tree 82.5 or 83.5). Seeds 4 to 7 after: first rebirth 9.75 / 9.94 / 9.94 / 9.75, second run 9.0 / 8.8 / 9.0 / 9.0 days, whole tree 81.5 / 83.5 / 83.5 / 82.5 (9 rebirths each). Next step's "Rebirth now" also waits for Good time.
 
 Normal, keen creator and greedy miner robots never rebirth, so their runs are the same to the byte (seed 1 diffed for all three; only the new "OPENED" line is added): the 7-seed means stay normal 90% 21.40, greedy 22.21, keen creator 20.61 (its seeds 5 and 6 at 19.9, under the 20.5 floor, as after C1: not changed here).
 
@@ -746,7 +746,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 
 ## Casino
 
-- Opens with tree unlock nodes: Sol Casino (6 RBP, linked to the Empire and Hands gates, so a first rebirth reaches it) for slots, High tables (20 RBP) for roulette and blackjack. Tree nodes last forever; chips do not (they are money). So the casino never touches the first run, apart from one free visit (below).
+- Opens with tree unlock nodes: Sol Casino (6 RBP, linked to the Empire and Hands gates, so a rebirth at £10B reaches it; since 1.9 C2 a first rebirth at £1B gives 51 of the 80 points it takes) for slots, High tables (20 RBP) for roulette and blackjack. Tree nodes last forever; chips do not (they are money). So the casino never touches the first run.
 - Chips: bought with cash at the cage, cashed out any time, counted in net worth.
 - Limits follow base income (without the x2 boost): a bet is at most 6 minutes of income (`CASINO_MAX_BET_H`, at least £500), one payout at most 24 hours (`CASINO_MAX_WIN_H`, at least £100K). A slot bonus buy may stake up to 20 bets; a blackjack double or split up to 2. The "High roller" keystone doubles both.
 - Sun Forge (`tests/forge_test.gd`, 400k spins a mode): base 96.2%, ante 96.1% (free spins 1 in 188 vs 1 in 395), bought feature 95.7% (average 92.7x). Hit rate 30%. Max 5,000x, plus the round cap.
