@@ -934,7 +934,7 @@ func _run() -> void:
 	game.save_game()
 	var rb_code: String = game.backup_code()
 	var rb_pend: int = game.rebirth_pending()
-	var rb_expect: int = game.rbp_for(game.run_gain() + game.claims_waiting())
+	var rb_expect: int = game.with_bonus(game.rbp_for(game.run_gain() + game.claims_waiting()))
 	var rb_got_rb: int = game.do_rebirth()
 	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 1100, "£10T gives 1,100 RBP; a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
 	var gift_ok: bool = game.biz.size() == Data.REBIRTH_GIFT
@@ -3503,35 +3503,57 @@ func _c2(game) -> void:
 	## and every rebirth opens the first companies.
 	_new_game(game, true)
 	var old_ok := true
-	for nw in [1.0e10, 3.3e10, 1.0e12, 4.7e14, 1.0e16, 2.0e17, 1.0e18, 6.7e21]:
-		# The curve before C2 (rebirth at £10B, x10, a tenth more), worked out here.
+	for nw in [1.0e10, 3.3e10, 1.0e12, 4.7e14, 6.3e14]:
+		# The curve before C2 (rebirth at £10B, x10, a tenth more), worked out
+		# here, up to the new soft cap (£640T; C2 lowered it from base 1,000 to 400).
 		var x: float = nw / 1.0e10
 		var base := 10.0 * pow(x, 1.0 / 3.0)
-		if base > Data.RBP_SOFT_CAP:
-			base = Data.RBP_SOFT_CAP * pow(x / pow(Data.RBP_SOFT_CAP / 10.0, 3.0), 1.0 / 9.0)
 		var old_v := int(minf(floorf(base * float(Data.RBP_SCALE) * Data.RBP_PAY + 1e-6), Data.RBP_MAX))
 		if game.rbp_for(nw) != old_v:
 			old_ok = false
 			_check(false, "c2: %s gives %d, before %d" % [game.money_short(nw), game.rbp_for(nw), old_v])
-	_check(old_ok and game.rbp_for(Data.RBP_REF) == 110, "c2: the same money gives the same points as before (£10B: %d)" % game.rbp_for(Data.RBP_REF))
+	_check(Data.RBP_SOFT_CAP == 400.0 and game.rbp_for(1.0e18) < 11000, "c2: past £640T points grow slowly sooner, so the tree takes its two months (£1Qi: %d)" % game.rbp_for(1.0e18))
+	_check(old_ok and game.rbp_for(Data.RBP_REF) == 110, "c2: up to the soft cap the same money gives the same points as before (£10B: %d)" % game.rbp_for(Data.RBP_REF))
 	var at_min: int = game.rbp_for(Data.REBIRTH_MIN)
 	_check(Data.REBIRTH_MIN < Data.RBP_REF and at_min > 0 and game.rbp_for(Data.REBIRTH_MIN * 0.999) == 0, "c2: a rebirth opens at %s (%d points)" % [game.money_short(Data.REBIRTH_MIN), at_min])
 	_check(int(RebirthTree.node("start_g")["cost"]) * 2 <= at_min, "c2: the first rebirth buys the start cash node with room to spare (%d of %d)" % [int(RebirthTree.node("start_g")["cost"]), at_min])
 	# The forecast: points now, and at the round net worth near 100 x the gain.
 	game.cash = Data.RBP_REF
 	game.recalc()
+	var n_bonus: int = Data.REBIRTH_BONUS.size()
+	game.rebirth["count"] = n_bonus   # past the first rebirths' bonus
 	var f: Dictionary = game.rebirth_forecast()
 	var pct := roundi(100.0 * float(game.rbp_for(1.0e12) - 110) / 110.0)
 	_check(int(f["now"]) == 110 and is_equal_approx(float(f["at"]), 1.0e12) and int(f["later"]) == game.rbp_for(1.0e12) and int(f["pct"]) == pct, "c2: forecast at £10B: now 110, at £1T %d (+%d%%)" % [int(f["later"]), int(f["pct"])])
-	var line: String = load("res://scripts/rebirth_page.gd").forecast_line()
+	var page = load("res://scripts/rebirth_page.gd")
+	var line: String = page.forecast_line()
 	_check(line == "Now: 110 points. At £1T: %s points (+%d%%)." % [game.group(game.rbp_for(1.0e12)), pct], "c2: the page says it (%s)" % line)
+	# The first rebirths' bonus (Data.REBIRTH_BONUS): in every number shown and
+	# paid, and said on the page; none from the third rebirth on.
+	for bi in n_bonus:
+		game.rebirth["count"] = bi
+		var bd: Dictionary = Data.REBIRTH_BONUS[bi]
+		var b_extra: int = mini(int(110.0 * (float(bd["x"]) - 1.0)), int(bd["cap"])) + int(bd["add"])
+		var b_now: int = game.rebirth_pending()
+		var b_line: String = page.forecast_line()
+		_check(b_extra > 0 and b_now == 110 + b_extra and int(game.rebirth_forecast()["now"]) == b_now and b_line.contains("Now: %s points" % game.group(b_now)) and b_line.contains("First rebirths bonus: +%s points." % game.group(b_extra)), "c2: rebirth %d at £10B pays %d with its bonus, and the page says so (%s)" % [bi + 1, b_now, b_line.replace("\n", " ")])
+	game.rebirth["count"] = n_bonus
+	_check(game.rebirth_pending() == 110 and not page.forecast_line().contains("bonus"), "c2: the third rebirth has no bonus")
+	game.cash = 1.0e21
+	game.recalc()
+	game.rebirth["count"] = 0
+	var cap0: int = int(Data.REBIRTH_BONUS[0]["cap"]) + int(Data.REBIRTH_BONUS[0]["add"])
+	_check(game.rebirth_pending() - game.rbp_for(game.run_gain()) == cap0, "c2: months of waiting get at most +%d from the first bonus" % cap0)
+	game.rebirth["count"] = 0
+	game.cash = Data.RBP_REF
+	game.recalc()
 	# Good time: at once while the tree is young...
 	_check(game.rebirth_good_time(), "c2: a first rebirth is a good time as soon as it opens")
 	game.cash = Data.REBIRTH_MIN * 0.5
 	game.recalc()
 	_check(not game.rebirth_good_time(), "c2: and never before it opens")
 	# ...then once waiting stops adding to points per day (a day ago from the history).
-	game.rebirth["earned"] = Data.RBP_YOUNG * 10
+	game.rebirth["count"] = Data.REBIRTH_BONUS.size()
 	var t: float = game.now()
 	var t0: float = t - 10.0 * 86400.0
 	game.counters["run_started"] = t0
@@ -3560,7 +3582,6 @@ func _c2(game) -> void:
 	_check(not game.rebirth_good_time(), "c2: back from a day off, the time away counts only as paid (trend %.2f)" % game.rebirth_rate_trend())
 	game.counters["run_started"] = t - 1.5 * 86400.0
 	_check(not game.rebirth_good_time(), "c2: and a run under two days old is too soon to say")
-	_check(game.rbp_for(Data.REBIRTH_MIN) < Data.RBP_YOUNG and Data.RBP_YOUNG <= 2 * game.rbp_for(Data.REBIRTH_MIN), "c2: the young tree is two rebirths at open (%d, %d)" % [game.rbp_for(Data.REBIRTH_MIN), Data.RBP_YOUNG])
 	var rs := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
 	_check(rs.contains("go = g.rebirth_good_time()"), "c2: the robot rebirths on the game's own Good time")
 	# The gift: the first companies open, under last run's names.
@@ -3633,12 +3654,12 @@ func _rbfix(game) -> void:
 	_check(game.rebirth_pending() == 0, "rbfix: just under %s earned still gives nothing" % game.money_short(Data.REBIRTH_MIN))
 	game.cash += Data.REBIRTH_MIN * 0.02
 	game.recalc()
-	_check(game.can_rebirth() and game.rebirth_pending() == game.rbp_for(game.run_gain()) and game.rebirth_pending() >= game.rbp_for(Data.REBIRTH_MIN), "rbfix: %s earned on top opens it again (%d RBP)" % [game.money_short(Data.REBIRTH_MIN), game.rebirth_pending()])
+	_check(game.can_rebirth() and game.rebirth_pending() == game.with_bonus(game.rbp_for(game.run_gain())) and game.rebirth_pending() >= game.rbp_for(Data.REBIRTH_MIN), "rbfix: %s earned on top opens it again (%d RBP)" % [game.money_short(Data.REBIRTH_MIN), game.rebirth_pending()])
 	# Honest play pays the same: no start nodes, so nothing is taken off.
 	_new_game(game, true)
 	game.cash = 1.0e13
 	game.recalc()
-	_check(game.run_start_worth() == 0.0 and game.rebirth_pending() == 1100, "rbfix: a run with no start cash still gets 1,100 RBP at £10T")
+	_check(game.run_start_worth() == 0.0 and game.rebirth_pending() == game.with_bonus(1100), "rbfix: a run with no start cash still gets 1,100 RBP at £10T (and the first bonus)")
 	# 2. Every count achievement asks for no more than exists in Data.
 	var most := {"biz": Data.BUSINESSES.size(), "props": Data.PROPERTIES.size(), "collections": Data.COLLECTIONS.size(),
 		"mergers": Data.MERGERS.size(), "home": Data.HOMES.size() - 1, "managers": Data.BUSINESSES.size(),
@@ -4419,7 +4440,7 @@ func _v16(game) -> void:
 	game.cash = 2.0e10
 	game.add_reward("v16_wait", "goal", "Waiting", 5.0e9)
 	game.recalc()
-	var rb_want: int = game.rbp_for(game.run_gain() + game.claims_waiting())
+	var rb_want: int = game.with_bonus(game.rbp_for(game.run_gain() + game.claims_waiting()))
 	var te1: float = game.total_earned
 	var rb_got: int = game.do_rebirth()
 	_check(rb_got == rb_want and rb_got > game.rbp_for(2.0e10 - 5.0e9) and game.payouts.is_empty() and game.rewards.is_empty() and game.total_earned >= te1 + 5.0e9 + 1300.0 - 1.0,

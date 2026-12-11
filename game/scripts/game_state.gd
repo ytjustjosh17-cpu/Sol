@@ -13730,7 +13730,23 @@ func rebirth_pending() -> int:
 	## run that starts above £10B can't be reborn again at once for free RBP.
 	## Rewards waiting to be claimed count too: a rebirth claims them first
 	## (p6 F11), so the points shown are the points given.
-	return rbp_for(run_gain() + claims_waiting())
+	return with_bonus(rbp_for(run_gain() + claims_waiting()))
+
+
+func rebirth_bonus(pts: int) -> int:
+	## C2: the extra points this rebirth pays on top of pts (Data.REBIRTH_BONUS,
+	## by the rebirth count: no saved field). 0 after the first rebirths.
+	var n := rebirths()
+	if pts <= 0 or n < 0 or n >= Data.REBIRTH_BONUS.size():
+		return 0
+	var b: Dictionary = Data.REBIRTH_BONUS[n]
+	var extra := minf(floorf(float(pts) * (float(b["x"]) - 1.0) + 1e-6), float(b["cap"]))
+	return int(maxf(0.0, extra)) + int(b["add"])
+
+
+func with_bonus(pts: int) -> int:
+	## Points with this rebirth's bonus, clamped like rbp_for.
+	return int(minf(float(pts + rebirth_bonus(pts)), Data.RBP_MAX))
 
 
 func claims_waiting() -> float:
@@ -13786,8 +13802,7 @@ static func _rbp_base(nw: float) -> float:
 # ==== rebirth forecast and Good time (C2) ===================================
 # The Rebirth page says what a rebirth gives now, what waiting for a round
 # net worth would give (from rbp_for, the number paid), and marks a Good time:
-# while the tree is young (under Data.RBP_YOUNG points earned in all, about two
-# early rebirths) as soon as a rebirth opens, since each one starts the next
+# for the first rebirths (they pay a bonus, Data.REBIRTH_BONUS) as soon as one opens, since each one starts the next
 # run quicker; after that once waiting has stopped adding to this run's points
 # per day (on its best net worth so far, against a day ago, so a dip from a big
 # buy can't set it off). The robot (SIM_REBIRTH=rate) rebirths on the same call.
@@ -13800,7 +13815,7 @@ func rebirth_forecast() -> Dictionary:
 	var gain := maxf(run_gain() + claims_waiting(), Data.REBIRTH_MIN)
 	var target := pow(10.0, roundf(log(gain * 100.0) / log(10.0)))
 	var now_pts := rebirth_pending()
-	var later := rbp_for(target)
+	var later := with_bonus(rbp_for(target))
 	var pct := roundi(100.0 * float(later - now_pts) / float(now_pts)) if now_pts > 0 else 0
 	return {"now": now_pts, "at": run_start_worth() + target, "later": later, "pct": pct}
 
@@ -13854,7 +13869,7 @@ func rebirth_good_time() -> bool:
 	## or waiting has stopped adding to this run's points per day.
 	if rebirth_pending() <= 0 or tree_complete():
 		return false
-	if int(rebirth.get("earned", 0)) < Data.RBP_YOUNG:
+	if rebirths() < Data.REBIRTH_BONUS.size():
 		return true
 	return rebirth_rate_trend() <= 1.0
 

@@ -883,14 +883,17 @@ const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you
 # money gives the same points as before: £10B gives 110, £1B gives 51.
 const REBIRTH_MIN := 1.0e9           # net worth a run must add to rebirth, on top of its start cash
 const RBP_REF := 1.0e10              # the points curve's anchor: 10 base points (110 shown) at this much added
-# Good time (C2, Game.rebirth_good_time): while fewer points than this have
-# been earned in all (about two early rebirths), a rebirth is a good time as
-# soon as it opens; after that, once waiting stops adding to points per day.
-const RBP_YOUNG := 100
+# First rebirths bonus (C2, owner: "bigger early rebirths"): rebirth N + 1
+# pays REBIRTH_BONUS[N] on top: x times its points (the extra at most cap,
+# so waiting months can't turn it into most of the tree), plus add. The first
+# makes the second run quicker; the second buys enough tree for a third run
+# of about ten days. Good time (Game.rebirth_good_time) shows as soon as each
+# of them opens; after that, once waiting stops adding to points per day.
+const REBIRTH_BONUS := [{"x": 4.0, "cap": 600, "add": 0}, {"x": 1.0, "cap": 0, "add": 10000}]
 # Every rebirth starts the new run with the first REBIRTH_GIFT companies open
 # (one unit each, free), so each run starts visibly quicker than the last.
 const REBIRTH_GIFT := 3
-const RBP_SOFT_CAP := 1000.0         # past this a rebirth's RBP grows much more slowly (1.2)
+const RBP_SOFT_CAP := 400.0          # past this a rebirth's RBP grows much more slowly (1.2; C2: was 1,000, so the tree takes its 60 to 90 days with the first rebirths' bonus)
 # 1.8.2 (owner: "10 is 100 ... it looks nicer", and "slightly more"): every
 # rebirth point and tree price is x RBP_SCALE; a rebirth pays RBP_PAY on top.
 # Old saves' points are scaled in _migrate_v37.
@@ -1275,6 +1278,8 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.8"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Rebirth opens at £1B, with a bonus on your first two and three companies open in every new run.",
+	"Casino night: a free casino visit with chips at your first £1B.",
 	"Coming back shows what stopped and one best buy. The posting streak gets a grace day.",
 	"Pip: the trading bot is now a little robot with its own PC app. Free in App Installer once you have Stocks.",
 	"Smoother on phones, and cleaner screens: fewer words, one banner, the right tab lit.",
