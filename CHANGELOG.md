@@ -2,6 +2,8 @@
 
 ## Casino night, and rebirths that feel worth it
 
+Released as v1.8.4.
+
 - Casino night: at your first £1B, one free casino visit with a pile of chips (about 10 minutes of income). Leftover chips come back as cash, up to the pile.
 - Rebirth now opens at £1B (about day 10), not £10B. The same money still gives the same points.
 - Every rebirth starts the new run with your first three companies open.
@@ -10,6 +12,8 @@
 - Very big runs give fewer points than before, so the whole tree still takes about two months.
 
 ## One thing at a time, and a better welcome back
+
+Released as v1.8.4.
 
 - New players meet one system at a time: the Bank opens at £50K net worth, Property at £5M, Goals and the calendar with 3 companies, the PC with your first company. Old saves keep everything open.
 - A "Next: Bank at £50K" chip on Earn shows what is coming once you are a third of the way there. Each new thing gets one short line ("Cash sitting idle? The Bank pays interest."), never a pop-up.
