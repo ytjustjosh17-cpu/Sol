@@ -17,9 +17,11 @@ You start with one shop. Every company has units to buy, a stage to expand to, u
 
 There are 19 companies in all. Alongside them you can buy property, and a PC of your own (Helios OS) with apps for shares, coins, crypto mining and making videos for VidTube. There's also a bank with savings, fixed terms and loans. Shares pay more the longer you hold them, and rent grows the longer you own a place. Daily, weekly and monthly goals, a daily gift calendar, golden suns, rivals and achievements keep things moving between visits.
 
-Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 12 games, including Sic Bo, all played with chips you buy with in-game cash, and you can run a casino company of your own. Nothing in it costs real money.
+Once you're worth £1B you can rebirth. That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 12 games, including Sic Bo, all played with chips you buy with in-game cash, and you can run a casino company of your own. Nothing in it costs real money.
 
 Since 1.8 there's a town map too: your companies as pins on the streets of your own area (you pick a rough square yourself, no GPS) or on a made-up town, and you can buy them from there. Map data © OpenStreetMap contributors.
+
+1.9 opens things one at a time for new players, adds run twists after a rebirth, megaprojects for the late game, a free Casino night at your first £1B, and cloud save: a short code carries your game to another phone, a PC or a web browser.
 
 On a phone it works upright or sideways, and there's a home screen widget that shows your income an hour.
 
