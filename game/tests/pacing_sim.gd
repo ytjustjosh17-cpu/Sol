@@ -370,7 +370,9 @@ func _spend() -> void:
 			if b["id"] == "gaming" and OS.get_environment("SIM_NOGAMING") == "1":
 				continue   # control: the Sol Casino node without its company
 			if not g.owns(b["id"]) and g.cash >= b["cost"]:
-				g.open_business(b["id"], b["names"][0]); bought = true
+				if not g.open_business(b["id"], b["names"][0]):
+					break   # never counted as a buy when refused (no endless loop)
+				bought = true
 				# The Casino company: the robot plays the worst case, a player
 				# who knows the save's sweet spot and sets it at once.
 				if b["id"] == "gaming":
@@ -572,6 +574,7 @@ func _maybe_rebirth() -> void:
 	var d: float = (g.sim_time - g.started_at) / 86400.0
 	var got: int = g.do_rebirth()
 	print("  REBIRTH %d on day %5.1f (run took %4.1f days): +%d RBP" % [g.rebirths(), d, d - run_start, got])
+	_pick_twist()
 	if g.rebirths() == 1:
 		print("FIRST_REBIRTH day %.2f (+%d RBP)" % [d, got])
 	elif g.rebirths() == 2:
@@ -587,6 +590,20 @@ func _maybe_rebirth() -> void:
 	if g.tree_owned_count() == owned_before and not g.tree_complete():
 		empty_rebirths += 1
 		print("EMPTY_REBIRTH %d: bought no node" % g.rebirths())
+
+
+func _pick_twist() -> void:
+	## C4: the next run's twist, from the three offered, as the game offers them.
+	## SIM_TWIST: "best" (default, the most extra points: the fastest tree) or
+	## "calm" (no twist). Only Game.pick_twist, the call the sheet makes.
+	var offer: Array = g.twist_offer()
+	var pick: int = 0
+	if OS.get_environment("SIM_TWIST") != "calm":
+		for i in offer:
+			if float(Data.RUN_TWISTS[i]["pts"]) > float(Data.RUN_TWISTS[pick]["pts"]):
+				pick = i
+	var ok: bool = g.pick_twist(pick)
+	print("    twist: %s%s" % [String(Data.RUN_TWISTS[pick]["id"]), "" if ok else " (refused)"])
 
 
 func _spend_rbp() -> void:

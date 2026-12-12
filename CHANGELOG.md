@@ -1,5 +1,14 @@
 # Changelog
 
+## Run twists
+
+- After each rebirth, pick a twist for the new run: Calm run and two others, in turn.
+- Crypto boom: mining pays x2, companies earn 15% less, +5% points at your next rebirth.
+- Landlord: rent x2.5, companies earn 15% less, +10% points.
+- Sprint: rebirth within 2 days for +20% points.
+- Calm run is always there, so nobody has to take a twist. The choice stays open for the run's first hour.
+- The Rebirth page shows this run's twist, and Sprint's time left.
+
 ## Casino night, and rebirths that feel worth it
 
 Released as v1.8.4.

@@ -183,6 +183,10 @@ func _run() -> void:
 		await _c1_shots()   # SHOT_ONLY=c1: just the unlock chip, New line and Property card (1.9)
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "c4":
+		await _c4_shots()   # SHOT_ONLY=c4: the run twist choice and the Rebirth page after it (1.9)
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "c5":
 		await _c5_shots()   # SHOT_ONLY=c5: the Casino night's offer, the Items row and the visit (1.9)
 		quit()
@@ -1075,6 +1079,39 @@ func _c1_shots() -> void:
 		await create_timer(0.8).timeout
 		await _shot("96_property_locked")
 	main.show_page(0)
+
+
+func _c4_shots() -> void:
+	## C4 (1.9): straight after a second rebirth, the twist choice; then the
+	## Rebirth page with a twist picked.
+	var g = root.get_node("Game")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	g.reset_game()
+	g.ui["guide_done"] = true
+	g.ui["seen_new"] = Data.RELEASE
+	g.unlock_all()
+	g.cash = 2.0e9
+	g.recalc()
+	g.do_rebirth()
+	g.cash = 1.0e6
+	g.recalc()
+	g.flush_changes()
+	main.push(RebirthPage.new())
+	await create_timer(1.0).timeout
+	await _shot("33g_rebirth_picking")
+	RebirthPage.pick_twist_sheet()
+	await create_timer(0.6).timeout
+	await _shot("33f_twist_pick")
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
+	g.pick_twist(int(g.twist_offer()[1]))
+	g.cash = 3.0e10
+	g.recalc()
+	g.flush_changes()
+	await create_timer(1.0).timeout
+	await _shot("33h_rebirth_twist")
 
 
 func _c5_shots() -> void:

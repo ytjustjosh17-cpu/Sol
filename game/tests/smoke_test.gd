@@ -2029,6 +2029,7 @@ func _test_v13(game) -> void:
 	_smartspend(game)
 	_rbfix(game)
 	_c2(game)
+	_c4(game)
 	_house(game)
 	_w2fix(game)
 	_v16(game)
@@ -3494,6 +3495,80 @@ func _desktop(game) -> void:
 	game._desk_seen_at = -1.0
 	game._desk_focus = true
 	game.sim_time = -1.0
+	_new_game(game, true)
+
+
+func _c4(game) -> void:
+	## C4 (1.9): run twists. Picked once, straight after a rebirth, from the
+	## three offered (Calm always one); each changes its own number in the one
+	## place it is paid, and its extra points are in every number shown and paid.
+	_new_game(game, true)
+	_check(game.run_twist_i() == 0 and not game.twist_picking() and not game.pick_twist(1), "c4: run 1 is Calm, with nothing to pick")
+	game.cash = Data.REBIRTH_MIN * 2.0
+	game.recalc()
+	_check(game.do_rebirth() > 0 and game.twist_picking() and game.run_twist_i() == 0, "c4: a rebirth opens the choice (Calm until picked)")
+	var offer: Array = game.twist_offer()
+	_check(offer.size() == 3 and int(offer[0]) == 0 and offer == [0] + Data.RUN_TWIST_OFFERS[0], "c4: three offered, Calm first (%s)" % str(offer))
+	var not_offered := -1
+	for i in Data.RUN_TWISTS.size():
+		if not i in offer:
+			not_offered = i
+	_check(not_offered < 0 or not game.pick_twist(not_offered), "c4: a twist not offered can't be picked")
+	_check(game.pick_twist(int(offer[1])) and game.run_twist_i() == int(offer[1]) and not game.twist_picking() and not game.pick_twist(int(offer[2])), "c4: one pick, once")
+	game.counters["twist_pick"] = 1.0
+	game.counters["run_started"] = game.now() - Data.RUN_TWIST_PICK_S - 1.0
+	_check(not game.twist_picking(), "c4: the choice closes after the run's first hour")
+	game.counters["run_started"] = game.now()
+	game.cash = 1.0e9
+	game.open_business("factory", "Test Works")
+	_check(not game.twist_picking(), "c4: and once a company past the gift is opened")
+	game.counters.erase("twist_pick")
+	# Each twist's numbers, in the one place each is paid.
+	var page = load("res://scripts/rebirth_page.gd")
+	game.rebirth["count"] = Data.REBIRTH_BONUS.size()   # past the first rebirths' bonus
+	game.counters["run_started"] = game.now() - 86400.0
+	for i in Data.RUN_TWISTS.size():
+		var t: Dictionary = Data.RUN_TWISTS[i]
+		game.counters["run_twist"] = 0.0
+		game.recalc()
+		var inc0: float = game.biz_income("shop")
+		var rent0: float = game.rent_quote(0)
+		var mine0: float = game._mine_boosted() * game._mine_scale()
+		game.cash = Data.RBP_REF * 100.0
+		game.recalc()
+		var pts0: int = game.rbp_for(game.run_gain() + game.claims_waiting())
+		game.counters["run_twist"] = float(i)
+		game.recalc()
+		var ok: bool = absf(game.biz_income("shop") - inc0 * float(t.get("biz", 1.0))) < inc0 * 1e-9 \
+			and absf(game.rent_quote(0) - rent0 * float(t.get("rent", 1.0))) < rent0 * 1e-9 + 1e-9 \
+			and absf(game.mining_value_per_hour() - mine0 * float(t.get("mine", 1.0))) < mine0 * 1e-9 + 1e-9
+		var want := int(floorf(float(pts0) * (1.0 + float(t["pts"])) + 1e-6))
+		ok = ok and game.rebirth_pending() == want and int(game.rebirth_forecast()["now"]) == want
+		var tl: String = page.twist_line()
+		ok = ok and (tl == "" if float(t["pts"]) <= 0.0 else tl.contains(String(t["name"])) and page.forecast_line().contains(tl))
+		_check(ok and float(t["pts"]) <= 0.2, "c4: %s pays as it says, and +%d%% points (%d, %s)" % [String(t["id"]), roundi(float(t["pts"]) * 100.0), game.rebirth_pending(), tl])
+		game.cash = 1.0e9
+	# Sprint: the extra points only within its days.
+	for i in Data.RUN_TWISTS.size():
+		var t: Dictionary = Data.RUN_TWISTS[i]
+		if not t.has("days"):
+			continue
+		game.counters["run_twist"] = float(i)
+		game.cash = Data.RBP_REF * 100.0
+		game.recalc()
+		var base: int = game.rbp_for(game.run_gain())
+		game.counters["run_started"] = game.now() - (float(t["days"]) + 0.5) * 86400.0
+		_check(game.rebirth_pending() == base and page.twist_line().contains("gone"), "c4: %s past its %d days gives no extra" % [String(t["id"]), int(t["days"])])
+		game.counters["run_started"] = game.now() - 86400.0
+	_check(Data.RUN_TWISTS[0]["pts"] == 0.0 and Data.RUN_TWIST_OFFERS.size() > 0, "c4: Calm is the plain choice")
+	# Saved with the game, and a new rebirth starts Calm again until picked.
+	game.counters["run_twist"] = 2.0
+	var back: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	_check(int((back["counters"] as Dictionary).get("run_twist", 0)) == 2, "c4: the twist is saved")
+	game.cash = Data.RBP_REF * 100.0
+	game.recalc()
+	game.do_rebirth()
+	_check(game.run_twist_i() == 0 and game.twist_picking(), "c4: each rebirth starts Calm with a new choice")
 	_new_game(game, true)
 
 

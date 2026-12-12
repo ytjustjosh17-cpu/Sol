@@ -183,7 +183,10 @@ func refresh() -> void:
 	_sub.text = "Tree complete" if done else "%d of %d nodes bought" % [owned, total]
 	# With the whole tree owned a rebirth still opens (never a dead end):
 	# its points are kept as spare points for any new nodes.
-	if pend > 0:
+	if Game.twist_picking():
+		_go.text = PICK_BTN   # C4: straight after a rebirth, the run's twist
+		Page.set_enabled(_go, true)
+	elif pend > 0:
 		_go.text = "Rebirth +%s" % Game.points_short(pend)
 		Page.set_enabled(_go, true)
 	else:
@@ -192,11 +195,14 @@ func refresh() -> void:
 	# What the points would buy (a6 #14), then the forecast: now against a
 	# round net worth later (C2), so waiting can be weighed on the page.
 	var ready := pend > 0
-	_wait.visible = ready or done
+	var tw := twist_line()
+	_wait.visible = ready or done or tw != ""
 	if done:
 		_wait.text = SPARE
 	elif ready:
 		_wait.text = buys_line(pend) + "\n" + forecast_line()
+	else:
+		_wait.text = tw
 	_good.visible = Game.rebirth_good_time()
 	if _view:
 		_view.queue_redraw()
@@ -219,17 +225,69 @@ static func forecast_line() -> String:
 	if int(f["now"]) <= 0:
 		return "Opens at %s: %s points" % [Game.money_short(Game.rebirth_at()), Game.group(Game.with_bonus(Game.rbp_for(Data.REBIRTH_MIN)))] + bonus_line()
 	return "Now: %s points. At %s: %s points (+%d%%)." % [Game.group(int(f["now"])), Game.money_short(float(f["at"])),
-		Game.group(int(f["later"])), int(f["pct"])] + bonus_line()
+		Game.group(int(f["later"])), int(f["pct"])] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
 
 
 static func bonus_line() -> String:
 	## C2: while the first rebirths pay a bonus, say how much of the points
 	## shown it is (Game.rebirth_bonus, the number paid). Empty after them.
 	var base := Game.rbp_for(maxf(Game.run_gain() + Game.claims_waiting(), Data.REBIRTH_MIN))
-	var extra := Game.rebirth_bonus(base)
+	var extra := Game.rebirth_bonus(Game.with_twist(base))
 	if extra <= 0:
 		return ""
 	return "\nFirst rebirths bonus: +%s points." % Game.group(extra)
+
+
+# ==== run twists (C4) ====================================================
+const PICK_BTN := "Pick a twist"
+const PICK_TITLE := "Pick this run's twist"
+
+
+static func twist_text(i: int) -> String:
+	## "Small empire · +15% points" (Data's numbers).
+	var t: Dictionary = Data.RUN_TWISTS[i]
+	if float(t["pts"]) <= 0.0:
+		return String(t["name"])
+	return "%s · +%d%% points" % [String(t["name"]), roundi(float(t["pts"]) * 100.0)]
+
+
+static func twist_line() -> String:
+	## What this run's twist does, for the page: "" on a Calm run.
+	var t := Game.run_twist()
+	if Game.twist_picking():
+		return "Pick a twist for this run (open for the first hour)."
+	if float(t.get("pts", 0.0)) <= 0.0:
+		return ""
+	var s := "This run: %s. %s" % [twist_text(Game.run_twist_i()), String(t["line"])]
+	if t.has("days"):
+		var left := float(t["days"]) * 86400.0 - (Game.now() - Game.run_start())
+		s += " Extra points gone." if left <= 0.0 else " %s left." % UI.dur(left)
+	return s
+
+
+static func pick_twist_sheet() -> void:
+	## The three twists offered, each with what it does and its extra points.
+	## Calm is always one, so nobody has to take a twist.
+	if not Game.twist_picking():
+		return
+	var lines: Array = []
+	var acts: Array = []
+	var calm: Dictionary = {}
+	for i in Game.twist_offer():
+		var t: Dictionary = Data.RUN_TWISTS[i]
+		lines.append("%s: %s" % [String(t["name"]), String(t["line"])])
+		var ii: int = i
+		var act := {"text": twist_text(i), "style": "secondary", "call": func():
+			if Game.pick_twist(ii):
+				Kit.tick()
+				Kit.toast(String(Data.RUN_TWISTS[ii]["name"]), true)}
+		if float(t["pts"]) <= 0.0:
+			act["style"] = "plain"
+			calm = act
+		else:
+			acts.append(act)
+	acts.append(calm)   # the plain choice last, as "Not yet" sits elsewhere
+	Kit.sheet(PICK_TITLE, "\n".join(lines) + "\nTwists pay extra points at your next rebirth.", acts)
 
 
 func _explain() -> void:
@@ -267,6 +325,9 @@ static func full_list() -> String:
 
 
 func _confirm() -> void:
+	if Game.twist_picking():
+		pick_twist_sheet()
+		return
 	var pend := Game.rebirth_pending()
 	if pend <= 0:
 		# Greyed, but a tap still says why (never a silent grey button).
@@ -397,6 +458,7 @@ func _do_rebirth() -> void:
 		var c := Confetti.new(Vector2(get_viewport_rect().size.x * 0.5, 200.0), 80)
 		get_tree().root.get_node("Kit").add_child(c)
 	refresh()
+	pick_twist_sheet()   # C4: the new run's twist, straight away (it follows the tap)
 
 
 func _on_node(id: String) -> void:
@@ -741,7 +803,10 @@ func _refresh_desk() -> void:
 	_d_pts.text = ("%s spare points" if done else "%s points") % Game.group(free)
 	_d_nodes.text = "Tree complete" if done else "%d of %d nodes" % [owned, total]
 	var pend := Game.rebirth_pending()
-	if pend > 0:   # the whole tree owned still opens it: points kept as spare points
+	if Game.twist_picking():
+		_go.text = PICK_BTN
+		Page.set_enabled(_go, true)
+	elif pend > 0:   # the whole tree owned still opens it: points kept as spare points
 		_go.text = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s points") % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
@@ -757,6 +822,8 @@ func _refresh_desk() -> void:
 		_wait.text = buys_line(pend) + "\n" + forecast_line()   # what the points would buy (a6 #14), then the forecast (C2)
 	else:
 		_wait.text = "%s points to spend" % Game.group(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
+		if twist_line() != "":
+			_wait.text += "\n" + twist_line()
 	_wait.visible = true
 	_good.visible = Game.rebirth_good_time()
 	var rows: Array = []

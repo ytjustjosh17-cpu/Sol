@@ -890,6 +890,24 @@ const RBP_REF := 1.0e10              # the points curve's anchor: 10 base points
 # of about ten days. Good time (Game.rebirth_good_time) shows as soon as each
 # of them opens; after that, once waiting stops adding to points per day.
 const REBIRTH_BONUS := [{"x": 4.0, "cap": 600, "add": 0}, {"x": 1.0, "cap": 0, "add": 10000}]
+# C4 (1.9): run twists. At each rebirth you pick one of three for the next
+# run: Calm (always offered) and two others, in turn by the rebirth count
+# (RUN_TWIST_OFFERS). pts: extra rebirth points at the run's end, on its own
+# points (not on a first rebirths' bonus). Each changes how the run plays:
+#   biz: company income x; rent: rent x; mine: mining pay x (after its cap);
+#   days: the extra points only if you rebirth within this many days of the
+#   run's start.
+const RUN_TWISTS := [
+	{"id": "calm", "name": "Calm run", "line": "No twist. Plays as always.", "pts": 0.0},
+	{"id": "crypto", "name": "Crypto boom", "line": "Mining pays x2. Companies earn 15% less.", "pts": 0.05, "mine": 2.0, "biz": 0.85},
+	{"id": "landlord", "name": "Landlord", "line": "Rent x2.5. Companies earn 15% less.", "pts": 0.10, "rent": 2.5, "biz": 0.85},
+	{"id": "sprint", "name": "Sprint", "line": "Rebirth within 2 days for the extra points.", "pts": 0.20, "days": 2.0},
+]
+const RUN_TWIST_PICK_S := 3600.0   # the choice stays open this long into a run
+const RUN_TWIST_OFFERS := [[1, 2], [2, 3], [3, 1]]   # indexes into RUN_TWISTS, with Calm (0)
+# (Small empire, 8 companies at most at x1.6, was tried and left out: the
+# later companies are most of a run's money, so its runs gave about a sixth
+# of the points.)
 # Every rebirth starts the new run with the first REBIRTH_GIFT companies open
 # (one unit each, free), so each run starts visibly quicker than the last.
 const REBIRTH_GIFT := 3
@@ -1278,6 +1296,7 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.8"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Run twists: after a rebirth, pick Crypto boom, Landlord, Sprint or a Calm run. Twists pay extra points.",
 	"Rebirth opens at £1B, with a bonus on your first two and three companies open in every new run.",
 	"Casino night: a free casino visit with chips at your first £1B.",
 	"Coming back shows what stopped and one best buy. The posting streak gets a grace day.",

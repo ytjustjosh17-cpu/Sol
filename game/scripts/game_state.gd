@@ -689,6 +689,7 @@ func biz_income(id: String, extras := true) -> float:
 	if extras:
 		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
 	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all")) * early_mult()
+	v *= run_twist_x("biz")   # C4: this run's twist
 	if extras and ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and int(s["stage"]) < Data.MAX_STAGE:
@@ -2917,7 +2918,7 @@ func mine_per_hour(sym: String) -> float:
 
 
 func mining_value_per_hour() -> float:
-	return _mine_boosted() * _mine_scale()
+	return _mine_boosted() * _mine_scale() * run_twist_x("mine")   # C4: Crypto boom pays after the cap
 
 
 func _mine_boosted() -> float:
@@ -6698,7 +6699,7 @@ func collections() -> Array:
 func rent_quote(i: int) -> float:
 	## Rent a property would pay with no improvements: what the shop shows
 	## before you buy it (includes tree bonuses, like prop_rent).
-	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all"))
+	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent")
 
 
 func prop_rent(i: int) -> float:
@@ -6709,7 +6710,7 @@ func prop_rent(i: int) -> float:
 	for k in range(imps.size()):
 		if imps[k]:
 			extra += float(Data.IMPROVEMENTS[k][2])
-	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all"))
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent")
 
 
 func prop_held_days(i: int) -> float:
@@ -13730,7 +13731,7 @@ func rebirth_pending() -> int:
 	## run that starts above £10B can't be reborn again at once for free RBP.
 	## Rewards waiting to be claimed count too: a rebirth claims them first
 	## (p6 F11), so the points shown are the points given.
-	return with_bonus(rbp_for(run_gain() + claims_waiting()))
+	return with_bonus(with_twist(rbp_for(run_gain() + claims_waiting())))
 
 
 func rebirth_bonus(pts: int) -> int:
@@ -13747,6 +13748,70 @@ func rebirth_bonus(pts: int) -> int:
 func with_bonus(pts: int) -> int:
 	## Points with this rebirth's bonus, clamped like rbp_for.
 	return int(minf(float(pts + rebirth_bonus(pts)), Data.RBP_MAX))
+
+
+# ==== run twists (C4) =======================================================
+# The run's twist is counters.run_twist, an index into Data.RUN_TWISTS (0,
+# Calm, for run 1 and old saves: no saved field of its own).
+# counters.twist_pick is 1 from a rebirth until the twist is chosen: a choice
+# is only taken then, once, and early in the run (twist_picking).
+
+func run_twist_i() -> int:
+	## This run's twist, as an index into Data.RUN_TWISTS (0, Calm, if unknown).
+	var i := int(counters.get("run_twist", 0.0)) if counters.get("run_twist", 0.0) is float else 0
+	return i if i >= 0 and i < Data.RUN_TWISTS.size() else 0
+
+
+func run_twist() -> Dictionary:
+	return Data.RUN_TWISTS[run_twist_i()]
+
+
+func run_twist_x(key: String) -> float:
+	## This run's twist's multiplier for key (biz, rent or mine); 1 without one.
+	return float(run_twist().get(key, 1.0))
+
+
+func twist_pts_on() -> bool:
+	## The twist's extra points still count: Sprint's only within its days.
+	var t := run_twist()
+	if float(t.get("pts", 0.0)) <= 0.0:
+		return false
+	return not t.has("days") or now() - run_start() <= float(t["days"]) * 86400.0
+
+
+func with_twist(pts: int) -> int:
+	## Points with this run's twist's extra (C4), clamped like rbp_for.
+	if pts <= 0 or not twist_pts_on():
+		return pts
+	return int(minf(floorf(float(pts) * (1.0 + float(run_twist()["pts"])) + 1e-6), Data.RBP_MAX))
+
+
+func twist_offer() -> Array:
+	## The three twists offered for the next run (indexes into Data.RUN_TWISTS):
+	## Calm, then two by the rebirth count, so the choice can't be re-rolled.
+	var pair: Array = Data.RUN_TWIST_OFFERS[maxi(0, rebirths() - 1) % Data.RUN_TWIST_OFFERS.size()]
+	return [0, int(pair[0]), int(pair[1])]
+
+
+func twist_picking() -> bool:
+	## The choice is open straight after a rebirth: for the run's first
+	## Data.RUN_TWIST_PICK_S and before a company past the gift is opened, so a
+	## twist can't be picked once the run has grown.
+	return float(counters.get("twist_pick", 0.0)) > 0.0 and now() - run_start() < Data.RUN_TWIST_PICK_S \
+		and biz.size() <= Data.REBIRTH_GIFT
+
+
+func pick_twist(i: int) -> bool:
+	## Sets this run's twist: only straight after a rebirth, once, and only one
+	## of the three offered.
+	if not twist_picking() or not i in twist_offer():
+		return false
+	counters["run_twist"] = float(i)
+	counters.erase("twist_pick")
+	GameLog.info("rebirth", "Twist: %s" % String(Data.RUN_TWISTS[i]["id"]))
+	recalc()
+	save_game()
+	return true
 
 
 func claims_waiting() -> float:
@@ -13815,7 +13880,7 @@ func rebirth_forecast() -> Dictionary:
 	var gain := maxf(run_gain() + claims_waiting(), Data.REBIRTH_MIN)
 	var target := pow(10.0, roundf(log(gain * 100.0) / log(10.0)))
 	var now_pts := rebirth_pending()
-	var later := with_bonus(rbp_for(target))
+	var later := with_bonus(with_twist(rbp_for(target)))
 	var pct := roundi(100.0 * float(later - now_pts) / float(now_pts)) if now_pts > 0 else 0
 	return {"now": now_pts, "at": run_start_worth() + target, "later": later, "pct": pct}
 
@@ -13927,6 +13992,8 @@ func do_rebirth() -> int:
 	rebirth["earned"] = int(rebirth.get("earned", 0)) + got
 	_rb_cache = {}
 	counters["run_started"] = now()
+	counters["run_twist"] = 0.0     # C4: Calm until a twist is picked
+	counters["twist_pick"] = 1.0
 	counters.erase("run_1b_s")     # this run's times start again (the bests stay)
 	counters.erase("run_10b_s")
 	counters["run_tracked"] = 1.0

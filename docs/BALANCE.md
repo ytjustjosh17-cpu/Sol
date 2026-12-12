@@ -484,6 +484,28 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2:
 
 Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
 
+## 1.9 C4: run twists (robot before and after)
+
+After each rebirth the player picks the run's twist from three: Calm (always) and two others in turn (`Data.RUN_TWISTS`, `RUN_TWIST_OFFERS`, by the rebirth count, so no re-roll). The twist is `counters.run_twist` (no new saved field; old saves and run 1 are Calm). The choice is open for the run's first hour and before a company past the gift opens, and taken once (`Game.pick_twist`). Each twist changes one number in the one place it is paid (`run_twist_x`: `biz_income`, `prop_rent` and `rent_quote`, `mining_value_per_hour` after the mining cap), and its extra points (`with_twist`) are on the run's own points, before a first rebirths' bonus, in every number shown and paid.
+
+| Twist | What it does | Extra points |
+|---|---|---|
+| Calm run | nothing | 0 |
+| Crypto boom | mining x2, companies x0.85 | +5% |
+| Landlord | rent x2.5, companies x0.85 | +10% |
+| Sprint | rebirth within 2 days of the run's start (wall clock) | +20% |
+
+Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2. `SIM_TWIST=best` (the default) takes the twist with the most extra points each time, the fastest a player can go; `SIM_TWIST=calm` takes no twist. Before is the C2 follow-up's run (before C4):
+
+| | Before C4 | After (best twist) |
+|---|---|---|
+| First rebirth | 9.75 / 9.94 | 9.75 / 9.94 |
+| Second run (days) | 8.0 / 8.0 | 8.8 / 9.0 (Crypto boom's x0.85) |
+| Third run (days) | 10.0 / 9.8 | 9.2 / 9.6 |
+| Whole tree | 64.8 / 65.8 | 63.8 / 65.8 (15 rebirths, none bought no node) |
+
+Tried and changed on the way: **Small empire** (8 companies at most, each x1.6, +15%) runs gave about 1,200 to 1,800 points against about 8,000 (the later companies are most of a run's money), so it is left out. Sprint at 3 days and Crypto boom at +10% put the tree at 62.8 / 61.8: late runs are 2 to 4 days, so 3 days was nearly free. Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
+
 ## 1.8.1: the pace curve, videos from day 1, promotions (robot before and after)
 
 Owner: "earn a bit more early, then stable out: easy at first, harder later" (drawn as a quick rise, a flat middle, then a steady climb).
