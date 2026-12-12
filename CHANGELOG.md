@@ -2,6 +2,8 @@
 
 ## Megaprojects
 
+Released as v1.8.5.
+
 - Own every company and five huge builds open, one after another: Space Port, Sea City, Sky Rail, Fusion Plant and Moon Mine.
 - Each has 4 stages. Pay for a stage, pick one of two perks (for example companies +3% or mining +10%), and it builds for 12 to 30 hours.
 - Finish one for a medal and a landmark on the skyline behind your tower.
@@ -9,6 +11,8 @@
 - They reset when you rebirth, like companies. The late game now always has a next step.
 
 ## Run twists
+
+Released as v1.8.5.
 
 - After each rebirth, pick a twist for the new run: Calm run and two others, in turn.
 - Crypto boom: mining pays x2, companies earn 15% less, +5% points at your next rebirth.
