@@ -36,6 +36,12 @@ Owner's ask: play Sol in a browser, hosted on Vercel, next to `Sol.apk` and `Sol
 - **Map:** OpenFreeMap and VersaTiles (tiles and place search) allow browser requests; Photon's search does not, so in a browser the search uses VersaTiles.
 - **Size:** `index.wasm` 43.7 MB, `index.pck` 4.2 MB, `index.js` 0.3 MB before compression; compressed (Vercel does it), about 13 MB to download the first time (engine 9.4 MB, game 3.9 MB with gzip). In headless Chromium with software WebGL it starts in about 6 s; a real phone on 4G will take longer the first time (the files are cached after).
 
+## Pictures and polish (12 Dec)
+
+`docs/screenshots/web/`: the loading screen (Sol's splash, a thin red bar on dark teal, from the export preset's head include), the phone design at 390 x 844 and the PC design in a 1440 x 900 browser window. A tablet (820 x 1180, touch) gets the phone design. Fixed on the way: the wide check never switched the PC design on (the browser bridge's answer compared as true/false failed; it now asks for 1 or 0, and asks "not touch" instead of "a mouse", which a browser without one never reports), and Quit is hidden in a browser.
+
+Known, not from the web: the PC design logs "String formatting error: not all arguments converted" about four times a second on a fresh game (also in the Windows build's `--desktop` mode on code from before the web work); the screen looks right. Handed to the 1.9 session.
+
 ## The owner's clicks (once)
 
 1. Vercel, the Sol project, Settings, General: Root Directory `server` (already done, if not: set it).

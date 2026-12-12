@@ -1,5 +1,11 @@
 # Changelog
 
+## Sol in your browser, polished
+
+- A wide browser window on a computer now really gets the PC design (sidebar, status bar, side panel). Phone and tablet browsers keep the phone design.
+- Loading in a browser shows Sol's sun with a thin red bar.
+- No Quit button in a browser: close the tab. The game saves as you play.
+
 ## Play test fixes
 
 Released as v1.9.0.

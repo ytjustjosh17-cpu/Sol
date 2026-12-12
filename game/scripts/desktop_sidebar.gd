@@ -139,6 +139,7 @@ func _ready() -> void:
 	outer.add_child(DeskUI.hairline())
 	outer.add_child(_item(SETTINGS))
 	outer.add_child(_quit())
+	quit_btn.visible = not WebHost.on()   # 1.9: a browser tab is closed by the browser (the game saves as it goes)
 	resized.connect(_fit_height)
 	set_active(0)
 	# Casino opens mid-game (the Rebirth tree): show it open within a second.

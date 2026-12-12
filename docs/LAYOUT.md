@@ -199,8 +199,9 @@ has the custom feature `desktop`, or the user arg `--desktop` is given after
 here runs, so phones and tablets look exactly as before.
 
 In a browser (1.9, the web build) the switch is decided once at start by
-`WebHost.wide()`: a window at least 900 CSS pixels across with a mouse gets
-the desktop design; a phone or tablet browser (touch) gets the phone design.
+`WebHost.wide()`: a window at least 900 CSS pixels across whose main pointer
+is not a finger gets the desktop design; a phone or tablet browser (touch)
+gets the phone design.
 It never switches while playing.
 
 ### Scale
