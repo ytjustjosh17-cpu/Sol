@@ -3651,6 +3651,12 @@ func _c4(game) -> void:
 		var base: int = game.rbp_for(game.run_gain())
 		game.counters["run_started"] = game.now() - (float(t["days"]) + 0.5) * 86400.0
 		_check(game.rebirth_pending() == base and page.twist_line().contains("gone"), "c4: %s past its %d days gives no extra" % [String(t["id"]), int(t["days"])])
+		# Clock set back to the run's first hour: the game has seen later, so no extra (1.9 play test).
+		var cs0 = game.counters.get("clock_seen", 0.0)
+		game.counters["run_started"] = game.now() - 3600.0
+		game.counters["clock_seen"] = game.now() + (float(t["days"]) + 0.5) * 86400.0
+		_check(game.rebirth_pending() == base and not game.twist_pts_on() and not game.twist_picking(), "c4: %s with the clock set back gives no extra and no new pick" % String(t["id"]))
+		game.counters["clock_seen"] = cs0
 		game.counters["run_started"] = game.now() - 86400.0
 	_check(Data.RUN_TWISTS[0]["pts"] == 0.0 and Data.RUN_TWIST_OFFERS.size() > 0, "c4: Calm is the plain choice")
 	# Saved with the game, and a new rebirth starts Calm again until picked.
@@ -6488,7 +6494,7 @@ func _c1(game, main) -> void:
 	var earn = main._pages[0]
 	main.show_page(0)
 	earn._refresh()
-	_check(earn._unl_box.visible and earn._unl_l.text == "Next: Bank at %s" % game.money_short(need_b), "c1: Earn's chip says \"%s\"" % earn._unl_l.text)
+	_check(earn._unl_box.visible and earn._unl_l.text == "Next: Bank at %s net worth" % game.money_short(need_b), "c1: Earn's chip says \"%s\"" % earn._unl_l.text)
 	_check(earn._unl_box.mouse_filter == Control.MOUSE_FILTER_IGNORE and not earn._tasks.visible, "c1: the chip lets taps through to the tower; no Goals glyph yet")
 	# The first company opens the PC; the Bank opens with net worth.
 	game.cash = 1.0e4
@@ -6500,8 +6506,12 @@ func _c1(game, main) -> void:
 	_check(earn._next.visible and earn._next_cap.text == "New" and earn._next_l.text == String(game.unlock_def("bank")["line"]) and earn._next_target == "unlock:bank",
 		"c1: Earn's Next row says the Bank's line once (%s)" % earn._next_l.text)
 	_check(game.deposit(100.0) and game.savings() == 100.0, "c1: once open, the Bank takes a deposit")
+	game.unlock_line_ms = -100000
 	game.unlock_play(Data.UNLOCK_NEW_S + 1.0)
-	_check(game.unlock_new() == "", "c1: an untapped New line counts as seen after its time")
+	_check(game.unlock_new() == "bank", "c1: a New line that isn't on screen keeps its time (1.9 play test)")
+	earn._note_new_shown()
+	game.unlock_play(Data.UNLOCK_NEW_S + 1.0)
+	_check(game.unlock_new() == "", "c1: an untapped New line counts as seen after its time on screen")
 	# The rescue rule: 30 minutes of play with no buy opens the next one.
 	game.unlocks["idle"] = 0.0
 	game.unlock_play(Data.UNLOCK_RESCUE_S - 60.0)

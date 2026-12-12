@@ -7230,7 +7230,7 @@ func _hint() -> Dictionary:
 		g["kind"] = "hint"
 		return g
 	if loan().is_empty() and cash >= 1000.0 and term_cap_left() >= 1000.0 and unlock_open("bank"):
-		return _ns_make("1-day term: +%d%%" % int(round(float(Data.TERMS[0][1]) * 100.0)), "hint", "bank")
+		return _ns_make("Lock cash for 1 day: +%d%%" % int(round(float(Data.TERMS[0][1]) * 100.0)), "hint", "bank")
 	if rebirth_good_time():
 		return _ns_make("Rebirth now for %s points" % group(rebirth_pending()), "hint", "rebirth")
 	return {}
@@ -10547,15 +10547,18 @@ func _unlock_step(dt: float) -> void:
 		unlock_tick()
 
 
+var unlock_line_ms := -100000   # not saved: when Earn last showed a New line (Time ticks)
+
+
 func unlock_play(dt: float) -> void:
 	## Play time (the phone's open time, a computer's active time; the
 	## robot's visits). The rescue rule: no buy for Data.UNLOCK_RESCUE_S of
 	## play and the next system opens anyway. A New line waits
-	## Data.UNLOCK_NEW_S of play, then counts as seen.
+	## Data.UNLOCK_NEW_S of play while it is on screen, then counts as seen.
 	if not (dt > 0.0) or not is_finite(dt):
 		return
 	var nw := unlock_new()
-	if nw != "":
+	if nw != "" and Time.get_ticks_msec() - unlock_line_ms < 2000:   # only while Earn shows it
 		unlocks["new_s"] = float(unlocks["new_s"]) + dt
 		if float(unlocks["new_s"]) >= Data.UNLOCK_NEW_S:
 			unlock_seen(nw)
@@ -13926,7 +13929,14 @@ func twist_pts_on() -> bool:
 	var t := run_twist()
 	if float(t.get("pts", 0.0)) <= 0.0:
 		return false
-	return not t.has("days") or now() - run_start() <= float(t["days"]) * 86400.0
+	return not t.has("days") or run_age() <= float(t["days"]) * 86400.0
+
+
+func run_age() -> float:
+	## Seconds since this run began, by the latest time the game has seen, so
+	## a clock set back can't make a run young again (Sprint's days, the
+	## twist's first hour; the 1.9 play test).
+	return maxf(0.0, maxf(now(), float(counters.get("clock_seen", 0.0))) - run_start())
 
 
 func with_twist(pts: int) -> int:
@@ -13947,7 +13957,7 @@ func twist_picking() -> bool:
 	## The choice is open straight after a rebirth: for the run's first
 	## Data.RUN_TWIST_PICK_S and before a company past the gift is opened, so a
 	## twist can't be picked once the run has grown.
-	return float(counters.get("twist_pick", 0.0)) > 0.0 and now() - run_start() < Data.RUN_TWIST_PICK_S \
+	return float(counters.get("twist_pick", 0.0)) > 0.0 and run_age() < Data.RUN_TWIST_PICK_S \
 		and biz.size() <= Data.REBIRTH_GIFT
 
 

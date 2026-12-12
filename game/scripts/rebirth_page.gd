@@ -260,7 +260,7 @@ static func twist_line() -> String:
 		return ""
 	var s := "This run: %s. %s" % [twist_text(Game.run_twist_i()), String(t["line"])]
 	if t.has("days"):
-		var left := float(t["days"]) * 86400.0 - (Game.now() - Game.run_start())
+		var left := float(t["days"]) * 86400.0 - Game.run_age()
 		s += " Extra points gone." if left <= 0.0 else " %s left." % UI.dur(left)
 	return s
 

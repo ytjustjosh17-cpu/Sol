@@ -101,7 +101,7 @@ var _pc_shown := -1         # what the phone showed last: 0 none, 1 the card, 2 
 var _pc_want := false       # the phone's card is wanted (it shows when the tower keeps PC_MIN_ART)
 const PC_MIN_ART := 180.0   # the PC card steps aside rather than squeeze the tower under this
 # C1 (1.9): one thing at a time. The next system to open shows as a chip on
-# the art ("Next: Bank at £50K" over a thin bar) from about a third of the
+# the art ("Next: Bank at £50K net worth" over a thin bar) from about a third of the
 # way; once it opens, the Next row says its line once ("New").
 var _unl_box: PanelContainer
 var _unl_l: Label
@@ -399,7 +399,8 @@ func _ready() -> void:
 		if _dirty:
 			_refresh()   # also runs _tick
 		else:
-			_tick())
+			_tick()
+		_note_new_shown())
 	add_child(t)
 	_layout()
 	_refresh()
@@ -668,7 +669,7 @@ func _layout_land() -> void:
 
 
 func _build_unlock_chip() -> void:
-	## C1: "Next: Bank at £50K" and a thin bar under it, on the art with the
+	## C1: "Next: Bank at £50K net worth" and a thin bar under it, on the art with the
 	## other chips (it lets taps through to the tower). One goal in view.
 	_unl_box = PanelContainer.new()
 	_unl_box.name = "UnlockChip"
@@ -705,7 +706,8 @@ func _refresh_unlock() -> void:
 		_unl_box.visible = show
 	if not show:
 		return
-	var t := "Next: %s at %s" % [String(nx["name"]), String(nx["need"])]
+	# Say what the number is (1.9 play test): "at £50K net worth", "with 3 companies".
+	var t := ("Next: %s at %s net worth" if String(Game.unlock_def(String(nx["id"]))["kind"]) == "worth" else "Next: %s with %s") % [String(nx["name"]), String(nx["need"])]
 	if _unl_l.text != t:
 		_unl_l.text = t
 	_unl_box.tooltip_text = "%d%% of the way" % int(floor(float(nx["progress"]) * 100.0))
@@ -871,6 +873,16 @@ func _long_gaps() -> bool:
 func _guide_on() -> bool:
 	## The first-time guide is on screen (it marks itself done when it ends).
 	return not bool(Game.ui.get("guide_done", false)) and is_inside_tree() and get_tree().get_first_node_in_group("guide") != null
+
+
+func _note_new_shown() -> void:
+	## A New line's time only runs while it is on screen (1.9 play test: one
+	## hidden behind a reward or another tab used to run out unseen).
+	if not is_visible_in_tree():
+		return
+	var on := (_dk_next_target.begins_with("unlock:")) if Kit.desktop else (_next.visible and _next_new != "" and _next_new != "night")
+	if on:
+		Game.unlock_line_ms = Time.get_ticks_msec()
 
 
 func _refresh_next() -> void:

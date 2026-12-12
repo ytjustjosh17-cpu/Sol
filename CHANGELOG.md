@@ -1,5 +1,12 @@
 # Changelog
 
+## Play test fixes
+
+- A new thing's "New" line now waits until you have actually seen it on Earn, instead of running out while you were on another tab.
+- The Next chip says what the number is: "Next: Bank at £50K net worth", "Next: Goals with 3 companies".
+- The Bank hint reads "Lock cash for 1 day: +30%".
+- Sprint's bonus can't be kept by setting the phone's clock back, and the twist choice can't be reopened that way.
+
 ## A roomier PC company page, and steadier tests
 
 - PC: a company page now shows Grow, Improve and Extras one under another, each with its heading, so the upgrades fill the space that used to sit empty.
