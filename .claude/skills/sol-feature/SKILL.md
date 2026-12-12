@@ -13,7 +13,7 @@ Replies: short, simple, British English, small chunks.
    `game_state.gd` (rules), `data.gd` (numbers), the page script for the screen.
 3. **Build** the smallest complete version. Follow CLAUDE.md rules
    (tokens only, 48 px buttons, Motion.d(), no print, no em dashes).
-   New saved field: default on load + `_migrate()` step + bump `SAVE_VERSION`
+   New saved field: default on load + `_migrate()` step (both in `game_save.gd`) + bump `SAVE_VERSION`
    + add it to `REBIRTH_RESET` or `REBIRTH_KEEP`.
 4. **Test while iterating:** `tools/check_all.sh --quick` (about 1 minute).
    Add a check to `tests/smoke_test.gd` (engine) or `tests/scroll_test.gd`

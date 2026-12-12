@@ -117,8 +117,8 @@ if 'package/unique_name="com.redsunholdings.game"' not in ep:
 
 # R7  Saves: every field written by to_dict() is read back in load_game(),
 #     and SAVE_VERSION has a matching step in _migrate().
-gs_path = os.path.join(GAME, "scripts", "game_state.gd")
-gs = read(gs_path)
+gs_path = os.path.join(GAME, "scripts", "game_save.gd")   # 1.9 D2: saving left game_state.gd
+gs = read(gs_path) + "\n" + read(os.path.join(GAME, "scripts", "game_state.gd"))
 m = re.search(r"func to_dict\(\).*?return \{(.*?)\n\t\}", gs, re.S)
 if m:
     keys = set(re.findall(r'"(\w+)":', m.group(1)))

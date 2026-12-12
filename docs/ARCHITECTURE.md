@@ -7,7 +7,8 @@ A map of the code, so you can find things fast and add features without breaking
 ```
 Autoloads (always running, in this order)
   GameLog  logging and the problem report        scripts/game_log.gd
-  Game     all game state and rules               scripts/game_state.gd
+  Game     all game state and rules               scripts/game_save.gd (saving),
+                                                  extends scripts/game_state.gd (rules)
   Kit      sheets, alerts, toasts, celebrations   scripts/ui_kit.gd
   Updater  finds and installs new versions        scripts/updater.gd
 
@@ -28,7 +29,7 @@ Money in: every pound earned (income, rent, dividends, taps, suns, deals, reward
 | Area | Files |
 |---|---|
 | Content and tuning | `data.gd` (companies, stocks, coins, properties, homes, collections, mergers, rivals, all numbers) |
-| Rules and state | `game_state.gd` (money, tapping and big taps, companies, milestones, partners, markets, miners, locking, deals, managers, golden sun buffs, goals, achievements, saving) |
+| Rules and state | `game_state.gd` (money, tapping and big taps, companies, milestones, partners, markets, miners, locking, deals, managers, golden sun buffs, goals, achievements). Saving is `game_save.gd` (1.9, D2): to_dict, save_game, load_game, `_migrate`, backup codes, save safety, save slots, rolling backups and the PC backup file. It extends `game_state.gd` and is the `Game` autoload, so it reads the state directly; the dozen calls the rules make into saving (`save_game`, `to_dict`, `_reset_state`, the restore guard, `auto_backup_now`, ...) are stubs in game_state.gd's "saving (game_save.gd)" section that game_save.gd overrides. New saved fields: default in game_state.gd, load and `_migrate` in game_save.gd |
 | Tabs | `earn_page.gd`, `business_page.gd`, `invest_page.gd`, `items_page.gd`, `profile_page.gd` |
 | Detail pages | `business_detail.gd`, `start_business_page.gd`, `mergers_page.gd`, `asset_detail.gd`, `news_page.gd`, `property_detail.gd`, `goals_page.gd`, `rivals_page.gd`, `achievements_page.gd`, `settings_page.gd`, `stats_page.gd`, `claim_list.gd` (rewards to claim), `trade_sheet.gd` (buy, sell, convert, lock), `head_office_page.gd`, `rebirth_page.gd` (rebirth card and the tree map, `RebirthPage.TreeView`), `ItemsPage.CollectionPage` |
 | Building blocks | `page.gd`, `row.gd`, `segmented.gd`, `icon.gd`, `icon_button.gd`, `glass_panel.gd`, `count_label.gd`, `asset_tile.gd`, `price_chip.gd` (`PriceChip`: every pay or claim chip, `READY` / `PICK` / `WAIT`; `PriceChip.row()` on a Row; the one filled pick per screen, a company's from `Game.smart_biz_opts()`) |
