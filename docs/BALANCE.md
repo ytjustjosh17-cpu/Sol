@@ -484,6 +484,25 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2:
 
 Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
 
+## 1.9 C3: megaprojects, the late wall (robot before and after)
+
+Five builds (`Data.MEGAPROJECTS`) open once every company is owned, one at a time. Stage j of the whole list (4 x project + stage) costs `MEGA_BASE` (£300B) x `MEGA_GROW` (1.6)^j, so £300B to about £2.3Qa, and builds for 12, 18, 24 and 30 hours (`MEGA_BUILD_H`). Buying a stage you pick one of the project's two perks (`MEGA_PERKS`: companies +3%, rent +12%, mining +10%, taps +25%), paid once built (`Game.mega_x`, in `biz_income`, `prop_rent` and `rent_quote`, `mining_value_per_hour`, `tap_value`). What was paid counts in net worth (`mega_value`), so building never lowers it or a rebirth's points. Reset by a rebirth; a finished project is a medal (`mega_1` to `mega_5`, they count in completion as medals do).
+
+The robot buys the next stage when it costs under 60% of cash, with the companies perk where offered, and now prints `DESERT`: the longest wall clock wait between real steps (an expansion, merger, property, item, synergy, head office upgrade or megaproject stage; not a unit or a level) after day 21, and the wait still open at the end.
+
+Normal robot, 40 days, seeds 1 / 2:
+
+| | Before | After |
+|---|---|---|
+| Longest wait after day 21 | 57.5 h / 43.5 h | 34.0 h / 24.0 h |
+| Wait still open on day 40 | 134.6 h / 178.1 h | 14.6 h / 28.6 h |
+| 90% complete | 21.9 / 21.3 | 22.3 / 21.5 (five more medals to count) |
+| All companies (megaprojects open) | 20.3 / 19.8 | 20.3 / 19.8 |
+| Last stage started | | day 39.3 (Moon Mine stage 3) / 39.3 |
+| Income per hour, day 34 | £39.2T / £70.9T | £99.2T / £98.5T (perks, late) |
+
+Rate rebirth robot (best twist), seeds 1 / 2: whole tree 65.8 / 66.8 (63.8 / 65.8 before); a run reaches every company only late, so few stages are built in a run.
+
 ## 1.9 C4: run twists (robot before and after)
 
 After each rebirth the player picks the run's twist from three: Calm (always) and two others in turn (`Data.RUN_TWISTS`, `RUN_TWIST_OFFERS`, by the rebirth count, so no re-roll). The twist is `counters.run_twist` (no new saved field; old saves and run 1 are Calm). The choice is open for the run's first hour and before a company past the gift opens, and taken once (`Game.pick_twist`). Each twist changes one number in the one place it is paid (`run_twist_x`: `biz_income`, `prop_rent` and `rent_quote`, `mining_value_per_hour` after the mining cap), and its extra points (`with_twist`) are on the run's own points, before a first rebirths' bonus, in every number shown and paid.

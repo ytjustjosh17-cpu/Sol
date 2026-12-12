@@ -945,6 +945,27 @@ const UNLOCKS := [
 	{"id": "goals", "name": "Goals", "kind": "firms", "need": 3.0, "go": "goals", "chip": true,
 		"line": "Want more for playing? Goals pay every day."},
 ]
+# C3 (1.9): megaprojects, the late game's next step. They open once you own
+# every company (Data.BUSINESSES), one at a time in this order, and reset on
+# a rebirth like companies. Each has MEGA_STAGES stages: stage j of the whole
+# list (j = 4 x project + stage) costs MEGA_BASE x MEGA_GROW^j and builds for
+# MEGA_BUILD_H[stage] hours. Buying a stage you pick one of the project's two
+# perks (stat: companies "biz", "rent", mining "mine", "tap"; added up, x(1 +
+# sum)), paid once the stage is built. A finished project is a medal and a
+# landmark on the skyline behind the tower. Made-up builds, no brands.
+const MEGA_STAGES := 4
+const MEGA_BASE := 3.0e11
+const MEGA_GROW := 1.6
+const MEGA_BUILD_H := [12.0, 18.0, 24.0, 30.0]
+const MEGA_PERKS := {"biz": ["Companies", 0.03], "rent": ["Rent", 0.12], "mine": ["Mining", 0.10], "tap": ["Taps", 0.25]}
+const MEGAPROJECTS := [
+	{"id": "port", "name": "Space Port", "perks": ["biz", "mine"]},
+	{"id": "sea", "name": "Sea City", "perks": ["rent", "biz"]},
+	{"id": "rail", "name": "Sky Rail", "perks": ["biz", "tap"]},
+	{"id": "fusion", "name": "Fusion Plant", "perks": ["mine", "biz"]},
+	{"id": "moon", "name": "Moon Mine", "perks": ["rent", "mine"]},
+]
+
 # C5 (1.9): the Casino night, one free visit in a first run: offered at this net
 # worth, with a pile of chips worth this many minutes of income. Leaving pays
 # out at most the pile.
@@ -1027,6 +1048,7 @@ const ACH_HOW := {
 	"dividends": "Hold shares", "stake_earned": "Lock coins",
 	"collections": "Finish a collection", "home": "Move to a better home",
 	"level": "Level up on Earn", "boosts": "Use the tap boost",
+	"megas": "Build megaprojects (Business, More)",
 	"recorded": "Record videos in Camera", "edited": "Edit videos in Video Editor",
 	"uploaded": "Upload videos to " + TUBE_NAME, "subs": "Gain subscribers on " + TUBE_NAME, "apps": "Install apps on your PC",
 }
@@ -1296,6 +1318,7 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.8"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Megaprojects: own every company, then build a Space Port, Sea City and more, picking a perk at each stage.",
 	"Run twists: after a rebirth, pick Crypto boom, Landlord, Sprint or a Calm run. Twists pay extra points.",
 	"Rebirth opens at £1B, with a bonus on your first two and three companies open in every new run.",
 	"Casino night: a free casino visit with chips at your first £1B.",

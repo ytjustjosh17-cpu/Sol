@@ -183,6 +183,10 @@ func _run() -> void:
 		await _c1_shots()   # SHOT_ONLY=c1: just the unlock chip, New line and Property card (1.9)
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "c3":
+		await _c3_shots()   # SHOT_ONLY=c3: megaprojects, the Business card and the skyline landmarks (1.9)
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "c4":
 		await _c4_shots()   # SHOT_ONLY=c4: the run twist choice and the Rebirth page after it (1.9)
 		quit()
@@ -1079,6 +1083,45 @@ func _c1_shots() -> void:
 		await create_timer(0.8).timeout
 		await _shot("96_property_locked")
 	main.show_page(0)
+
+
+func _c3_shots() -> void:
+	## C3 (1.9): every company owned, two projects built and the third under
+	## way: the Business page's card, the Megaprojects page and Earn's skyline.
+	var g = root.get_node("Game")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	g.reset_game()
+	g.ui["guide_done"] = true
+	g.ui["seen_new"] = Data.RELEASE
+	g.unlock_all()
+	g.counters["run_earned"] = Data.MID_TO
+	g.cash = 1.0e18
+	for b in Data.BUSINESSES:
+		g.open_business(String(b["id"]), String((b.get("names", [b["name"]]) as Array)[0]))
+	for pi in 2:
+		var p: Dictionary = Data.MEGAPROJECTS[pi]
+		for st in Data.MEGA_STAGES:
+			g.mega_buy(String(p["perks"][st % 2]))
+			g.mega[String(p["id"])]["until"] = g.now() - 1.0
+			g.mega_tick()
+	g.mega_buy(String(Data.MEGAPROJECTS[2]["perks"][0]))
+	g.cash = 2.0e13
+	g.recalc()
+	g.flush_changes()
+	main.show_page(0)
+	for tc in root.find_children("*", "TowerCard", true, false):
+		tc.set("_sky_t", 0.0)   # the sky checks for a new landmark twice a minute: now
+	await create_timer(1.5).timeout
+	await _shot("97_mega_skyline")
+	main.show_page(1)
+	await create_timer(1.0).timeout
+	await _shot("98_mega_business")
+	main.push(MegaPage.new())
+	await create_timer(1.0).timeout
+	await _shot("99_mega_page")
+	main.pop()
 
 
 func _c4_shots() -> void:

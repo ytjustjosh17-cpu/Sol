@@ -354,7 +354,7 @@ func _process(delta: float) -> void:
 	if _sky_t <= 0.0:
 		# Time of day, weather and the skyline of owned companies: check twice a minute.
 		_sky_t = 30.0
-		var k := "%s|%d|%d|%d" % [SkyTime.key(), Game.companies(), _stage_sum(), tier]   # 1.3: the city grows with stages
+		var k := "%s|%d|%d|%d|%d" % [SkyTime.key(), Game.companies(), _stage_sum(), tier, Game.megas_done()]   # 1.3: the city grows with stages; C3: landmarks
 		if k != _sky_key:
 			_sky_key = k
 			_sky.queue_redraw()
@@ -730,9 +730,47 @@ class TowerSky extends Control:
 		var sun_c := SkyTime.sun_center(w, h, Vector2(w * 0.78, h * 0.24))
 		Art.begin(self)   # sky, sun and city in one draw call (1.3 performance)
 		Art.backdrop(self, Rect2(Vector2.ZERO, size), clip, sun_c, minf(w * 0.42, h * 0.34), sun_col, 4401)
+		_landmarks(w, h)   # C3: finished megaprojects, far behind the city
 		_skyline(w, h)
 		Art.finish(self)   # the shade mixes fills and stars: drawn as before
 		SkyTime.shade(self, Rect2(Vector2.ZERO, size), clip)
+
+	func _landmarks(w: float, h: float) -> void:
+		## C3: one landmark for each finished megaproject (Data.MEGAPROJECTS
+		## order), in the far haze either side of the tower, behind the city.
+		var n := Game.megas_done()
+		if n <= 0:
+			return
+		var clip := UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), TowerCard.radius())
+		var base := h - 10.0
+		var col := UI.HAZE.lerp(UI.FAR, 0.2)   # lighter than the back row, so it reads against the sky
+		var xs := [0.07, 0.92, 0.17, 0.97, 0.24]
+		for i in mini(n, Data.MEGAPROJECTS.size()):
+			var x: float = w * float(xs[i])
+			var u := h * 0.075   # one unit of landmark: tall enough to rise over the street
+			var polys: Array = []
+			match String(Data.MEGAPROJECTS[i]["id"]):
+				"port":   # a rocket on its pad
+					polys.append(PackedVector2Array([Vector2(x - u * 0.5, base), Vector2(x - u * 0.5, base - u * 5.0), Vector2(x, base - u * 6.2), Vector2(x + u * 0.5, base - u * 5.0), Vector2(x + u * 0.5, base)]))
+					polys.append(UI.rect_poly(Rect2(x - u * 1.4, base - u * 0.6, u * 2.8, u * 0.6)))
+				"sea":   # a dome on the water
+					var dome := PackedVector2Array()
+					for k in 13:
+						var a := PI + PI * float(k) / 12.0
+						dome.append(Vector2(x + cos(a) * u * 2.2, base - u * 0.4 + sin(a) * u * 2.2))
+					polys.append(dome)
+					polys.append(UI.rect_poly(Rect2(x - u * 2.6, base - u * 0.4, u * 5.2, u * 0.4)))
+				"rail":   # two pylons and the deck
+					polys.append(UI.rect_poly(Rect2(x - u * 1.8, base - u * 4.2, u * 0.4, u * 4.2)))
+					polys.append(UI.rect_poly(Rect2(x + u * 1.4, base - u * 4.2, u * 0.4, u * 4.2)))
+					polys.append(UI.rect_poly(Rect2(x - u * 2.6, base - u * 3.4, u * 5.2, u * 0.35)))
+				"fusion":   # a cooling tower
+					polys.append(PackedVector2Array([Vector2(x - u * 1.6, base), Vector2(x - u * 0.9, base - u * 3.6), Vector2(x + u * 0.9, base - u * 3.6), Vector2(x + u * 1.6, base)]))
+				_:   # the Moon Mine's dish on a mast
+					polys.append(UI.rect_poly(Rect2(x - u * 0.2, base - u * 4.0, u * 0.4, u * 4.0)))
+					polys.append(PackedVector2Array([Vector2(x - u * 1.4, base - u * 5.0), Vector2(x + u * 1.4, base - u * 5.0), Vector2(x, base - u * 3.8)]))
+			for poly in polys:
+				Art._fill(self, poly, clip, col)
 
 	func _skyline(w: float, h: float) -> void:
 		## Your city (1.3): one building for each company you own, standing on

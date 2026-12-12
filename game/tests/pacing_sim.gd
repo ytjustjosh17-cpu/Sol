@@ -35,6 +35,12 @@ var run_peak := 0.0
 var run_rates: Array = []
 var run_opened := false
 var empty_rebirths := 0   # C2: rebirths that bought no tree node (should be none)
+# C3 (1.9): deserts. The play time between real steps (an expansion, merger,
+# property, item, synergy, head office upgrade or megaproject stage: not a
+# unit or a level), and the longest such wait after day 21 of the game.
+var step_n := -1
+var step_t := 0.0
+var desert := [0.0, 0.0]   # [longest wait in seconds, the day it ended]
 
 
 func _mark(key: String, label: String) -> void:
@@ -258,6 +264,7 @@ func _session(active_s: float) -> void:
 	var cash_pre: float = g.cash
 	var d1: Dictionary = _snap() if diary else {}
 	_spend()
+	_desert_mark()
 	if videos_on:
 		_vid_work()
 	g.claim_all()
@@ -361,6 +368,14 @@ func _spend() -> void:
 		var aw: Dictionary = g.away_steps()
 		if float(aw["next_price"]) > 0.0 and float(aw["next_price"]) <= g.cash * 0.2:
 			g.buy_away_step(); bought = true
+		# C3: the next megaproject stage when it costs under 60% of cash, with
+		# the companies perk where one is offered (Game.mega_buy, as the page).
+		var mnx: Dictionary = g.mega_next()
+		if not mnx.is_empty() and float(mnx["cost"]) <= g.cash * 0.6:
+			var mperks: Array = mnx["perks"]
+			if g.mega_buy("biz" if "biz" in mperks else String(mperks[0])):
+				bought = true
+				print("  MEGA %s stage %d on day %.1f" % [String(Data.MEGAPROJECTS[int(mnx["i"])]["id"]), int(mnx["stage"]) + 1, (g.sim_time - g.started_at) / 86400.0])
 		# Synergies when they pay back within about a day.
 		for sy in Data.SYNERGIES:
 			if g.synergy_ready(sy[0]) and g.cash >= float(sy[6]) and g.biz_income(sy[4]) * (float(sy[5]) - 1.0) * 24.0 >= float(sy[6]):
@@ -880,6 +895,8 @@ func _run() -> void:
 		print("Thorough: %d wheel spins, %d restocks, %d coin converts, dividends reinvested %s, %d goals done, %d calendar weeks, most rewards left unclaimed after a visit %d" % [
 			int(habit_log["wheel"]), int(habit_log["restock"]), int(habit_log["convert"]), g.money_short(float(g.counters.get("div_reinvested", 0.0))),
 			int(g.counters.get("goals_done", 0)), int(g.counters.get("cal_weeks", 0)), left_waiting])
+	var open_wait: float = g.sim_time - step_t if (g.sim_time - g.started_at) / 86400.0 > 21.0 else 0.0
+	print("DESERT longest wait between real steps after day 21: %.1f h (ended day %.1f); open now %.1f h" % [float(desert[0]) / 3600.0, float(desert[1]), open_wait / 3600.0])
 	if check_mode:
 		_check_ranges()
 		return
@@ -1027,6 +1044,35 @@ func _full_mopup() -> void:
 	for sy in Data.SYNERGIES:
 		if g.synergy_ready(sy[0]) and float(sy[6]) <= g.cash * 0.2:
 			g.buy_synergy(sy[0])
+
+
+func _steps() -> int:
+	## Real steps taken this run (see desert): stages, mergers, properties,
+	## items, synergies, head office upgrades and megaproject stages.
+	var n: int = g.mergers.size() + g.props.size() + g.items.size() + g.synergies.size() + g.upgrades.size()
+	for id in g.biz.keys():
+		n += int(g.biz[id]["stage"])
+	if "mega" in g:
+		for k in (g.get("mega") as Dictionary).keys():
+			n += int((g.get("mega")[k] as Dictionary).get("stage", 0))
+	return n
+
+
+func _desert_mark() -> void:
+	## After a visit's buys: a new real step ends a wait; after day 21 the
+	## longest wait is kept (a rebirth starts the count again).
+	var n := _steps()
+	var t: float = g.sim_time
+	if step_n < 0 or n < step_n:
+		step_n = n
+		step_t = t
+		return
+	if n > step_n:
+		var day: float = (t - g.started_at) / 86400.0
+		if day > 21.0 and t - step_t > float(desert[0]):
+			desert = [t - step_t, day]
+		step_n = n
+		step_t = t
 
 
 func _gaps() -> void:

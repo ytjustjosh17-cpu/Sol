@@ -13,6 +13,8 @@ var _actions: HBoxContainer
 var _more: Button
 var _deal_row: Row
 var _deal_card: Control
+var _mega_row: Row          # C3: megaprojects
+var _mega_card: Control
 
 signal deal_open
 var _boost_card: Control
@@ -103,6 +105,15 @@ func build() -> void:
 		deal_open.emit())
 	dc.add_child(_deal_row)
 	_deal_card = dc.get_parent()
+	# C3: megaprojects, once every company is owned.
+	var mc := card()
+	_mega_row = Row.new("star")
+	_mega_row.name = "MegaRow"
+	_mega_row.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(MegaPage.new()))
+	mc.add_child(_mega_row)
+	_mega_card = mc.get_parent()
 	_count = section("My companies")
 	_list = AdaptiveCols.new(3)
 	body.add_child(_list)
@@ -152,6 +163,9 @@ func refresh() -> void:
 		plain_value(_boost, "Ready in " + clk(Game.ibost_cooldown_left()))
 	_count.text = "%d of %d" % [Game.companies(), Game.businesses().size()]
 	_deal_card.visible = not Game.deal.is_empty()   # deals wait here, never pop up
+	_mega_card.visible = Game.mega_open()
+	if _mega_card.visible:
+		_mega_row.set_texts("Megaprojects", MegaPage.status_line())
 	if _deal_card.visible:
 		_deal_row.set_texts(String(Game.deal.get("title", "Deal")), String(Game.deal.get("text", "")))
 		plain_value(_deal_row, "Deal", UI.TEXT)
@@ -225,6 +239,8 @@ func _on_more() -> void:
 	if int(ex[0]) > 0:
 		opts.append(["expand", "Expand %d · %s" % [ex[0], Game.money_short(float(ex[1]))]])
 	opts.append(["mergers", "Mergers"])
+	if Game.mega_open():
+		opts.append(["mega", "Megaprojects"])
 	opts.append(["office", "Head office · %d/%d" % [Game.upgrades.size(), Data.UPGRADES.size()]])
 	Kit.pick("More", opts, "", _on_more_pick)
 
@@ -238,6 +254,8 @@ func _on_more_pick(v) -> void:
 		push_page.emit(MergersPage.new())
 	elif v == "office":
 		push_page.emit(HeadOfficePage.new())
+	elif v == "mega":
+		push_page.emit(MegaPage.new())
 
 
 func _on_fill() -> void:
@@ -1404,6 +1422,8 @@ func _d_on_more() -> void:
 		{"text": "Mergers", "call": func(): _d_show(1)},
 		{"text": "Head office", "call": func(): _d_show(2)},
 	])
+	if Game.mega_open():   # C3
+		items.append({"text": "Megaprojects", "tip": MegaPage.status_line(), "call": func(): push_page.emit(MegaPage.new())})
 	var r := _d_more.get_global_rect()
 	ContextMenu.open(Vector2(r.end.x - 250.0, r.end.y + 4.0), items, 250.0)
 

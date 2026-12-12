@@ -20,7 +20,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 42   # 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 43   # 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -204,7 +204,7 @@ func now() -> float:
 # ==== tapping and levels =================================================
 
 func tap_value() -> float:
-	return (Data.tap_base(level) + income_per_hour * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * (1.0 + rb("tap")) * early_mult()   # 1.8.1: the head start lifts taps too
+	return (Data.tap_base(level) + income_per_hour * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * (1.0 + rb("tap")) * early_mult() * mega_x("tap")   # 1.8.1: the head start lifts taps too
 
 
 static func combo_mult(combo: int) -> float:
@@ -689,7 +689,7 @@ func biz_income(id: String, extras := true) -> float:
 	if extras:
 		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
 	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all")) * early_mult()
-	v *= run_twist_x("biz")   # C4: this run's twist
+	v *= run_twist_x("biz") * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
 	if extras and ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and int(s["stage"]) < Data.MAX_STAGE:
@@ -2918,7 +2918,7 @@ func mine_per_hour(sym: String) -> float:
 
 
 func mining_value_per_hour() -> float:
-	return _mine_boosted() * _mine_scale() * run_twist_x("mine")   # C4: Crypto boom pays after the cap
+	return _mine_boosted() * _mine_scale() * run_twist_x("mine") * mega_x("mine")   # C4: Crypto boom pays after the cap
 
 
 func _mine_boosted() -> float:
@@ -6699,7 +6699,7 @@ func collections() -> Array:
 func rent_quote(i: int) -> float:
 	## Rent a property would pay with no improvements: what the shop shows
 	## before you buy it (includes tree bonuses, like prop_rent).
-	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent")
+	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent")
 
 
 func prop_rent(i: int) -> float:
@@ -6710,7 +6710,7 @@ func prop_rent(i: int) -> float:
 	for k in range(imps.size()):
 		if imps[k]:
 			extra += float(Data.IMPROVEMENTS[k][2])
-	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent")
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent")
 
 
 func prop_held_days(i: int) -> float:
@@ -7418,7 +7418,7 @@ func business_value() -> float:
 func net_worth() -> float:
 	## (A Casino night's chips count only up to the pile, so a win that can't
 	## be cashed is never wealth.)
-	return safe_money(cash + (minf(chips(), night_given()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value())
+	return safe_money(cash + (minf(chips(), night_given()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value() + mega_value())
 
 
 func terms_waiting() -> float:
@@ -7539,6 +7539,8 @@ func _build_achievements() -> Array:
 		a.append({"id": "goals_%d" % n, "title": "%d goals done" % n, "m": "goals", "goal": float(n)})
 	for n in [1, 4, 8]:
 		a.append({"id": "home_%d" % n, "title": Data.HOMES[n][0], "m": "home", "goal": float(n)})
+	for n in range(1, Data.MEGAPROJECTS.size() + 1):   # C3: each finished megaproject
+		a.append({"id": "mega_%d" % n, "title": "%d megaproject%s" % [n, "" if n == 1 else "s"], "m": "megas", "goal": float(n)})
 	for n in [1, 3, 6]:
 		a.append({"id": "merge_%d" % n, "title": "%d merger%s" % [n, "" if n == 1 else "s"], "m": "mergers", "goal": float(n)})
 	for n in [5, 10, 20, 25]:
@@ -7587,6 +7589,7 @@ func metric(m: String) -> float:
 	match m:
 		"taps": return float(taps)
 		"worth": return _nw_check if _nw_check >= 0.0 else net_worth()
+		"megas": return float(counters.get("megas_done", 0.0))   # C3: finished, in all runs
 		"biz": return float(biz.size() - (1 if biz.has(GAMING_ID) else 0))   # the Casino company is tree content: not a step to "17 companies"
 		"expansions": return float(counters.get("expansions", 0)) - float(counters.get("gaming_exp", 0))
 		"props": return float(props.size())
@@ -8594,6 +8597,7 @@ func advance(dt: float, earn_income := true) -> void:
 		_quiet = false
 		recalc()
 	_finish_expansions()
+	mega_tick()        # C3: a megaproject stage built
 	_unlock_step(dt)   # C1: open what has been reached
 	_hist_timer += dt
 	if _hist_timer >= HISTORY_EVERY_S:
@@ -10755,7 +10759,7 @@ func to_dict() -> Dictionary:
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
-		"bot": bot, "pip": pip.duplicate(), "unlocks": unlocks.duplicate(true),
+		"bot": bot, "pip": pip.duplicate(), "unlocks": unlocks.duplicate(true), "mega": mega.duplicate(true),
 		"recordings": recordings, "videos": _vids_saved(), "channel": channel, "map": map.duplicate(),
 		"sol_version": _app_version(), "rbp_x": rbp_x,
 	}
@@ -11705,6 +11709,10 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 				dc42["night"] = 0
 				dc42["night_given"] = 0.0
 		v = 42
+	if v < 43:
+		# v43 (1.9, C3): megaprojects, none started.
+		d["mega"] = {}
+		v = 43
 	d["version"] = v
 	return d
 
@@ -11844,6 +11852,7 @@ func _reset_state() -> void:
 	bot = bot_default()
 	pip = pip_default()
 	unlocks = unlocks_default()
+	mega = {}
 	recordings = []
 	videos = []
 	channel = channel_default()
@@ -12070,7 +12079,7 @@ const SAVE_FIELDS := {
 }
 # Fields each save version brought in (the newest one present says the save
 # is at least that version), for a save whose version number is damaged.
-const SAVE_MARKS := [[39, "unlocks"], [38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+const SAVE_MARKS := [[43, "mega"], [39, "unlocks"], [38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
 const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
@@ -13058,6 +13067,7 @@ func load_game() -> void:
 	mine_autosell = bool(_field(d, "mine_autosell", false))
 	bot = bot_clean(_field(d, "bot", {}))
 	pip = pip_clean(_field(d, "pip", {}))
+	mega = mega_clean(_field(d, "mega", {}))
 	unlocks = unlocks_clean(_field(d, "unlocks", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
 	videos = _vids_clean(_field(d, "videos", []))
@@ -13643,7 +13653,7 @@ func settle_jackpot() -> float:
 # achievements, settings, goal and streak timers, the tree). A test checks
 # every saved key is in exactly one of these lists.
 const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at",
-	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc", "bot", "recordings",
+	"biz", "mega", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc", "bot", "recordings",
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
@@ -13748,6 +13758,159 @@ func rebirth_bonus(pts: int) -> int:
 func with_bonus(pts: int) -> int:
 	## Points with this rebirth's bonus, clamped like rbp_for.
 	return int(minf(float(pts + rebirth_bonus(pts)), Data.RBP_MAX))
+
+
+# ==== megaprojects (C3) =====================================================
+# mega: project id -> {stage: stages built, perks: [stat per built stage],
+# until: when the stage being built is done (0: none), next: its perk}.
+# One build at a time, the projects in Data.MEGAPROJECTS order. Reset by a
+# rebirth (REBIRTH_RESET). What was paid counts in net worth (mega_value).
+
+var mega := {}
+
+
+func mega_open() -> bool:
+	## Megaprojects open once every company is owned.
+	for b in Data.BUSINESSES:
+		if not biz.has(String(b["id"])):
+			return false
+	return true
+
+
+func mega_stage(i: int) -> int:
+	return int((mega.get(String(Data.MEGAPROJECTS[i]["id"]), {}) as Dictionary).get("stage", 0))
+
+
+func mega_current() -> int:
+	## The project being built now (index), -1 when all are finished.
+	for i in Data.MEGAPROJECTS.size():
+		if mega_stage(i) < Data.MEGA_STAGES:
+			return i
+	return -1
+
+
+func mega_cost(i: int, st: int) -> float:
+	return Data.MEGA_BASE * pow(Data.MEGA_GROW, float(i * Data.MEGA_STAGES + st))
+
+
+func mega_build_s(st: int) -> float:
+	return float(Data.MEGA_BUILD_H[clampi(st, 0, Data.MEGA_BUILD_H.size() - 1)]) * 3600.0
+
+
+func mega_left() -> float:
+	## Seconds until the stage being built is done; 0 when none is building.
+	var i := mega_current()
+	if i < 0:
+		return 0.0
+	var u := float((mega.get(String(Data.MEGAPROJECTS[i]["id"]), {}) as Dictionary).get("until", 0.0))
+	return maxf(0.0, u - now()) if u > 0.0 else 0.0
+
+
+func mega_building() -> bool:
+	var i := mega_current()
+	return i >= 0 and float((mega.get(String(Data.MEGAPROJECTS[i]["id"]), {}) as Dictionary).get("until", 0.0)) > 0.0
+
+
+func mega_next() -> Dictionary:
+	## The next stage you can buy: {i, stage, cost, hours, perks}, or {} when
+	## none (not open, building, or all done).
+	var i := mega_current()
+	if i < 0 or not mega_open() or mega_building():
+		return {}
+	var st := mega_stage(i)
+	return {"i": i, "stage": st, "cost": mega_cost(i, st), "hours": mega_build_s(st) / 3600.0, "perks": Data.MEGAPROJECTS[i]["perks"]}
+
+
+func mega_buy(stat: String) -> bool:
+	## Pays for the next stage and starts it, with the perk chosen (one of the
+	## project's two), paid once the stage is built.
+	var nx := mega_next()
+	if nx.is_empty() or not stat in (nx["perks"] as Array) or cash < float(nx["cost"]):
+		return false
+	var id := String(Data.MEGAPROJECTS[int(nx["i"])]["id"])
+	var m: Dictionary = mega.get(id, {"stage": 0, "perks": [], "until": 0.0})
+	cash -= float(nx["cost"])
+	m["until"] = now() + mega_build_s(int(nx["stage"]))
+	m["next"] = stat
+	m["paid"] = float(m.get("paid", 0.0)) + float(nx["cost"])
+	mega[id] = m
+	GameLog.info("mega", "Stage %d of %s started (%s)" % [int(nx["stage"]) + 1, id, stat])
+	_unlock_bought()
+	recalc()
+	save_game()
+	return true
+
+
+func mega_tick() -> void:
+	## A stage whose build time is over is done: its perk is paid from now on;
+	## the last stage finishes the project (a medal).
+	var i := mega_current()
+	if i < 0:
+		return
+	var id := String(Data.MEGAPROJECTS[i]["id"])
+	var m: Dictionary = mega.get(id, {})
+	var u := float(m.get("until", 0.0))
+	if u <= 0.0 or now() < u:
+		return
+	m["until"] = 0.0
+	m["stage"] = int(m.get("stage", 0)) + 1
+	(m["perks"] as Array).append(String(m.get("next", "biz")))
+	m.erase("next")
+	if int(m["stage"]) >= Data.MEGA_STAGES:
+		counters["megas_done"] = float(counters.get("megas_done", 0.0)) + 1.0
+		GameLog.info("mega", "Finished %s" % id)
+	recalc()
+	save_game()
+
+
+func mega_x(stat: String) -> float:
+	## The built stages' perks for stat, added up: x(1 + sum).
+	var v := 0.0
+	for k in mega.keys():
+		for p in (mega[k] as Dictionary).get("perks", []):
+			if String(p) == stat:
+				v += float(Data.MEGA_PERKS[stat][1])
+	return 1.0 + v
+
+
+func mega_value() -> float:
+	## What was paid for megaprojects this run: it counts in net worth, as a
+	## company's value does, so building never lowers net worth.
+	var v := 0.0
+	for k in mega.keys():
+		v += float((mega[k] as Dictionary).get("paid", 0.0))
+	return v
+
+
+func megas_done() -> int:
+	var n := 0
+	for i in Data.MEGAPROJECTS.size():
+		if mega_stage(i) >= Data.MEGA_STAGES:
+			n += 1
+	return n
+
+
+static func mega_clean(v) -> Dictionary:
+	## A saved megaprojects record, kept only where it makes sense.
+	var out := {}
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	for p in Data.MEGAPROJECTS:
+		var id := String(p["id"])
+		var m = (v as Dictionary).get(id)
+		if typeof(m) != TYPE_DICTIONARY:
+			continue
+		var perks: Array = []
+		for x in (m.get("perks", []) if typeof(m.get("perks")) == TYPE_ARRAY else []):
+			if Data.MEGA_PERKS.has(str(x)) and perks.size() < Data.MEGA_STAGES:
+				perks.append(str(x))
+		var r := {"stage": perks.size(), "perks": perks,
+			"until": float(m["until"]) if _num(m.get("until")) and is_finite(float(m["until"])) else 0.0,
+			"paid": maxf(0.0, float(m["paid"])) if _num(m.get("paid")) and is_finite(float(m["paid"])) else 0.0}
+		if float(r["until"]) > 0.0:
+			r["next"] = str(m.get("next", "biz")) if Data.MEGA_PERKS.has(str(m.get("next", ""))) else "biz"
+		out[id] = r
+	return out
 
 
 # ==== run twists (C4) =======================================================

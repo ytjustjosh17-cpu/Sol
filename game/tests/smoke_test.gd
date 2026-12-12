@@ -2030,6 +2030,7 @@ func _test_v13(game) -> void:
 	_rbfix(game)
 	_c2(game)
 	_c4(game)
+	_c3(game)
 	_house(game)
 	_w2fix(game)
 	_v16(game)
@@ -3498,6 +3499,70 @@ func _desktop(game) -> void:
 	_new_game(game, true)
 
 
+func _c3(game) -> void:
+	## C3 (1.9): megaprojects. Shut until every company is owned; one stage at
+	## a time, paid then built, with the perk picked from the project's two
+	## and paid once built; the money counts in net worth; a finished project
+	## is a medal; saved, migrated and cleared by a rebirth.
+	_new_game(game, true)
+	_check(not game.mega_open() and game.mega_next().is_empty() and not game.mega_buy("biz"), "c3: shut before every company is owned")
+	game.cash = 1.0e18
+	for b in Data.BUSINESSES:
+		game.open_business(String(b["id"]), "Test %s" % String(b["id"]))
+	game.recalc()
+	var nx: Dictionary = game.mega_next()
+	_check(game.mega_open() and int(nx.get("i", -1)) == 0 and int(nx["stage"]) == 0 and is_equal_approx(float(nx["cost"]), Data.MEGA_BASE), "c3: opens with every company: %s stage 1 for %s" % [String(Data.MEGAPROJECTS[0]["name"]), game.money_short(float(nx.get("cost", 0.0)))])
+	var p0: Array = Data.MEGAPROJECTS[0]["perks"]
+	var other := ""
+	for k in Data.MEGA_PERKS.keys():
+		if not k in p0:
+			other = String(k)
+	_check(other == "" or not game.mega_buy(other), "c3: a perk the project doesn't offer can't be picked")
+	game.cash = float(nx["cost"]) * 0.5
+	game.recalc()
+	_check(not game.mega_buy(String(p0[0])), "c3: not without the money")
+	game.cash = float(nx["cost"]) * 2.0
+	game.recalc()
+	var nw0: float = game.net_worth()
+	var stat := "biz" if "biz" in p0 else String(p0[0])
+	var inc0: float = game.biz_income("shop")
+	_check(game.mega_buy(stat) and game.mega_building() and game.mega_next().is_empty() and not game.mega_buy(stat), "c3: one stage at a time")
+	_check(absf(game.net_worth() - nw0) < nw0 * 1e-9 and is_equal_approx(game.cash, float(nx["cost"])), "c3: what is paid counts in net worth (building never lowers it)")
+	_check(is_equal_approx(game.biz_income("shop"), inc0) and absf(game.mega_left() - Data.MEGA_BUILD_H[0] * 3600.0) < 5.0, "c3: the perk waits for the build (%s left)" % UI.dur(game.mega_left()))
+	var id0 := String(Data.MEGAPROJECTS[0]["id"])
+	game.mega[id0]["until"] = game.now() - 1.0
+	game.mega_tick()
+	game.recalc()
+	var amt := float(Data.MEGA_PERKS[stat][1])
+	_check(game.mega_stage(0) == 1 and not game.mega_building() and is_equal_approx(game.mega_x(stat), 1.0 + amt) and absf(game.biz_income("shop") - inc0 * (1.0 + amt if stat == "biz" else 1.0)) < inc0 * 1e-9, "c3: built: %s pays from now (shop %s to %s)" % [load("res://scripts/mega_page.gd").perk_text(stat), game.money_short(inc0), game.money_short(game.biz_income("shop"))])
+	for st in range(1, Data.MEGA_STAGES):
+		game.cash = game.mega_cost(0, st)
+		game.mega_buy(String(p0[1]))
+		game.mega[id0]["until"] = game.now() - 1.0
+		game.mega_tick()
+	game.recalc()
+	game._check_achievements()
+	_check(game.megas_done() == 1 and game.metric("megas") == 1.0 and game.achieved.has("mega_1") and game.mega_current() == 1, "c3: four stages finish it: a medal, and the next project opens")
+	_check(load("res://scripts/mega_page.gd").status_line().contains(String(Data.MEGAPROJECTS[1]["name"])), "c3: the page names the next one")
+	# Saved, cleaned and migrated.
+	var back: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	var clean: Dictionary = game.mega_clean(back["mega"])
+	_check(int((clean[id0] as Dictionary)["stage"]) == Data.MEGA_STAGES and (clean[id0]["perks"] as Array).size() == Data.MEGA_STAGES, "c3: saved and read back")
+	var junk: Dictionary = game.mega_clean({"port": {"perks": ["biz", "nope", 3], "until": "x", "paid": -5}, "evil": {}})
+	_check(junk.size() == 1 and int(junk["port"]["stage"]) == 1 and float(junk["port"]["until"]) == 0.0 and float(junk["port"]["paid"]) == 0.0, "c3: a damaged record is cleaned (%s)" % str(junk))
+	var old: Dictionary = back.duplicate(true)
+	old.erase("mega")
+	old["version"] = 42
+	game._migrate(old)
+	_check(int(old["version"]) == game.SAVE_VERSION and typeof(old.get("mega")) == TYPE_DICTIONARY and (old["mega"] as Dictionary).is_empty() and game._version_floor({"mega": {}}) >= 43, "c3: a v42 save gets none started")
+	# A rebirth clears them (the medal and the count stay).
+	game.cash = 1.0e18
+	game.recalc()
+	game.do_rebirth()
+	_check(game.mega.is_empty() and game.megas_done() == 0 and game.metric("megas") == 1.0 and game.achieved.has("mega_1"), "c3: a rebirth clears them; the medal stays")
+	_new_game(game, true)
+
+
 func _c4(game) -> void:
 	## C4 (1.9): run twists. Picked once, straight after a rebirth, from the
 	## three offered (Calm always one); each changes its own number in the one
@@ -3740,7 +3805,8 @@ func _rbfix(game) -> void:
 		"mergers": Data.MERGERS.size(), "home": Data.HOMES.size() - 1, "managers": Data.BUSINESSES.size(),
 		"level": Data.MAX_LEVEL, "synergies": Data.SYNERGIES.size(), "full50": Data.BUSINESSES.size(),
 		"upgrades": Data.UPGRADES.size(), "rivals": Data.RIVALS.size(), "expansions": Data.BUSINESSES.size() * Data.MAX_STAGE,
-		"apps": Data.PC_APPS.filter(func(x): return not bool(x["builtin"]) and int(x["step"]) <= Data.PC_STEP).size()}
+		"apps": Data.PC_APPS.filter(func(x): return not bool(x["builtin"]) and int(x["step"]) <= Data.PC_STEP).size(),
+		"megas": Data.MEGAPROJECTS.size()}
 	var open_ended := ["taps", "worth", "shares", "crypto_profit", "dividends", "stake_earned", "suns", "deals", "goals", "boosts",
 		"recorded", "edited", "uploaded", "subs"]
 	var bad: Array = []
