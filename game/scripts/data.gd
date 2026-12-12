@@ -1322,6 +1322,7 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.8"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Cloud save: Settings, Saves, Cloud. Get a short code and carry on on another device. Sol also plays in a web browser.",
 	"Megaprojects: own every company, then build a Space Port, Sea City and more, picking a perk at each stage.",
 	"Run twists: after a rebirth, pick Crypto boom, Landlord, Sprint or a Calm run. Twists pay extra points.",
 	"Rebirth opens at £1B, with a bonus on your first two and three companies open in every new run.",

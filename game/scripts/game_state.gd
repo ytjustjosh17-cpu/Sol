@@ -170,7 +170,7 @@ var _achievements: Array = []
 # Desktop (the Windows build): the same rule as Kit.desktop, kept here because
 # the rules can't depend on the screen code. Off on phones and in tests unless
 # a test or the robot turns it on. See "desktop: away while the PC is open".
-var desktop := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")
+var desktop := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop") or WebHost.on()   # 1.9 web: a hidden tab stops like a left PC
 var _desk_press_at := -1.0   # last click, key, wheel or touch (now() clock)
 var _desk_input_at := -1.0   # last input of any kind, mouse moves too
 var _desk_focus := true      # the window is in front

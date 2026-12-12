@@ -20,8 +20,13 @@ var _kind := ""
 
 
 static func on() -> bool:
-	## Shown only once the server's address is set (Data.CLOUD_URL).
-	return Data.CLOUD_URL != ""
+	## Shown only once the server's address is set (Data.CLOUD_URL), or in a
+	## browser, where the server is the page's own site (WebHost.origin()).
+	return base() != ""
+
+
+static func base() -> String:
+	return WebHost.origin() if WebHost.on() else Data.CLOUD_URL
 
 
 static func norm_code(text: String) -> String:
@@ -100,7 +105,7 @@ func _send(kind: String, payload: Dictionary) -> bool:
 	if busy() or not on():
 		return false
 	_kind = kind
-	var err := _http.request(Data.CLOUD_URL + "/api/" + kind, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(payload))
+	var err := _http.request(base() + "/api/" + kind, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(payload))
 	if err != OK:
 		_kind = ""
 		finished.emit.call_deferred(false, message(HTTPRequest.RESULT_CANT_CONNECT, 0, ""))

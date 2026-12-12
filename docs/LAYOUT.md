@@ -198,6 +198,11 @@ has the custom feature `desktop`, or the user arg `--desktop` is given after
 `--` (tests and renders). Never test the platform. With the switch off nothing
 here runs, so phones and tablets look exactly as before.
 
+In a browser (1.9, the web build) the switch is decided once at start by
+`WebHost.wide()`: a window at least 900 CSS pixels across with a mouse gets
+the desktop design; a phone or tablet browser (touch) gets the phone design.
+It never switches while playing.
+
 ### Scale
 
 - One unit is one pixel times the **UI scale** times Text size. The UI scale

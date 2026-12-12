@@ -1,0 +1,123 @@
+name: Deploy web
+
+# 1.9: Sol in the browser, and the cloud save server, on Vercel (one project:
+# the game at the main address, the server at /api). Runs after every release
+# (the Android APK workflow started by hand) and by hand here. It builds the
+# web version of the newest release (tools/build_web.sh), checks it in a
+# headless browser (tools/web_smoke.js), scans every file for private details
+# (R17), then deploys server/ with the web files in server/public.
+#
+# Vercel's own deploys from git are off (server/vercel.json), so this is the
+# only way anything reaches the site. It needs three repo Secrets:
+# VERCEL_TOKEN (Vercel, Account Settings, Tokens), VERCEL_ORG_ID and
+# VERCEL_PROJECT_ID (the project's Settings, General). Until they are set it
+# builds and checks, then says so and stops. The Vercel output is kept out of
+# this public log (it names the account's addresses).
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Android APK"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    # A release run that passed, or a run by hand: the newest release's tag.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.t.outputs.tag }}
+    steps:
+      - id: t
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
+          case "$TAG" in v[0-9]*) ;; *) echo "::error::No release found"; exit 1;; esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Deploying the web build of $TAG"
+
+  build:
+    needs: tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: barichello/godot-ci:4.4.1@sha256:274a9a1849ec64d0ce8577ccf698bd1b97f9994c150a8e9783e561533e568708
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+      - name: Export the web build
+        shell: bash
+        run: |
+          mkdir -p ~/.local/share/godot
+          cp -r /root/.local/share/godot/export_templates ~/.local/share/godot/ || true
+          tools/build_web.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Sol-web-release
+          path: game/build/web
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: [tag, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Sol-web-release
+          path: server/public
+
+      - name: The server's tests
+        run: node server/test/run.mjs
+
+      - name: Playwright and Chromium (pinned)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.48.2 >/dev/null
+          npx playwright install --with-deps chromium
+
+      - name: Boot, tap, save, reload (headless browser)
+        run: NODE_PATH=/tmp/pw/node_modules node tools/web_smoke.js server/public
+
+      - name: "Release check (R17): nothing private in the web files"
+        env:
+          SOL_PRIVATE_WORDS: ${{ secrets.SOL_PRIVATE_WORDS }}
+          SOL_REQUIRE_WORDS: "1"
+        run: python3 tools/check_release.py server/public/*
+
+      - name: Deploy to Vercel (server and web together)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::notice::Vercel Secrets are not set (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID): built and checked, not deployed."
+            exit 0
+          fi
+          npm install --global --no-audit --no-fund vercel@39.1.1 >/dev/null 2>&1
+          step() { "$@" >/tmp/vercel.log 2>&1 || { echo "::error::Vercel step failed: $1 $2 (its output is kept out of this public log)"; exit 1; }; }
+          step vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          step vercel build --prod --token="$VERCEL_TOKEN"
+          step vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+          rm -rf .vercel /tmp/vercel.log
+          echo "Deployed ${{ needs.tag.outputs.tag }} to the project's production address."

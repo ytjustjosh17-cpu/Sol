@@ -1,0 +1,106 @@
+// Sol's web build in a headless browser (1.9): it boots, draws, takes taps,
+// saves into the browser (IndexedDB) and still has the game after a reload,
+// with no script error. Phone-sized window, so the phone design.
+//
+//   node tools/web_smoke.js <folder with index.html> [screenshot.png]
+//
+// Uses the preinstalled Playwright and Chromium (software WebGL). Serves the
+// folder itself on a local port; touches no network beyond it.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const dir = path.resolve(process.argv[2] || 'game/build/web');
+const shot = process.argv[3] || '';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png' };
+const SAVE = '/userfs/godot/app_userdata/Sol/save.json';
+let fails = 0;
+function ok(cond, what) {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${what}`);
+  if (!cond) fails++;
+}
+
+function serve() {
+  return new Promise((res) => {
+    const srv = http.createServer((q, r) => {
+      const f = path.join(dir, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^([/\\])+/, '') || 'index.html');
+      if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); }
+      r.setHeader('Content-Type', TYPES[path.extname(f)] || 'application/octet-stream');
+      fs.createReadStream(f).pipe(r);
+    });
+    srv.listen(0, '127.0.0.1', () => res(srv));
+  });
+}
+
+async function readSave(page) {
+  // The save as the browser keeps it (Godot's user:// lives in IndexedDB).
+  return page.evaluate((key) => new Promise((res) => {
+    const q = indexedDB.open('/userfs');
+    q.onerror = () => res(null);
+    q.onsuccess = () => {
+      try {
+        const g = q.result.transaction('FILE_DATA').objectStore('FILE_DATA').get(key);
+        g.onsuccess = () => {
+          const v = g.result;
+          if (!v || !v.contents) return res(null);
+          try { res(JSON.parse(new TextDecoder().decode(v.contents))); } catch { res(null); }
+        };
+        g.onerror = () => res(null);
+      } catch { res(null); }
+    };
+  }), SAVE);
+}
+
+async function boot(page, url, logs) {
+  const t0 = Date.now();
+  await page.goto(url);
+  for (let i = 0; i < 180; i++) {
+    if (logs.some((l) => l.includes('Godot Engine v'))) break;
+    await page.waitForTimeout(500);
+  }
+  await page.waitForTimeout(5000);   // the first screens settle
+  return (Date.now() - t0) / 1000;
+}
+
+(async () => {
+  ok(fs.existsSync(path.join(dir, 'index.html')) && fs.existsSync(path.join(dir, 'index.wasm')) && fs.existsSync(path.join(dir, 'index.pck')), `the web build is there (${dir})`);
+  const srv = await serve();
+  const url = `http://127.0.0.1:${srv.address().port}/index.html`;
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const logs = [];
+  page.on('console', (m) => logs.push(m.text()));
+  page.on('pageerror', (e) => logs.push('PAGEERROR ' + e.message));
+  const secs = await boot(page, url, logs);
+  ok(logs.some((l) => l.includes('Godot Engine v4.4.1')), `the engine starts (${secs.toFixed(1)} s with software WebGL)`);
+  ok(logs.some((l) => l.includes('Compatibility')), 'it draws with WebGL 2 (Compatibility)');
+  // Tap the tower: it sits in the middle of the tap card on the phone design.
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.click(230, 420);
+    await page.waitForTimeout(150);
+  }
+  let save = null;
+  for (let i = 0; i < 50 && !(save && Number(save.taps) > 0); i++) {
+    await page.waitForTimeout(1000);
+    save = await readSave(page);
+  }
+  ok(save && Number(save.taps) > 0, `taps count and the game saves into the browser (${save ? save.taps : 'no save'} taps)`);
+  if (shot) await page.screenshot({ path: shot });
+  const taps = save ? Number(save.taps) : 0;
+  await page.reload();
+  logs.length = 0;
+  await boot(page, url, logs);
+  const back = await readSave(page);
+  ok(back && Number(back.taps) >= taps && taps > 0, `after a reload the game is still there (${back ? back.taps : 'none'} taps)`);
+  const bad = logs.filter((l) => l.startsWith('PAGEERROR') || l.includes('SCRIPT ERROR') || l.includes('Parse Error'));
+  ok(bad.length === 0, `no script errors${bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''}`);
+  await browser.close();
+  srv.close();
+  const sizes = ['index.wasm', 'index.pck', 'index.js'].map((f) => `${f} ${(fs.statSync(path.join(dir, f)).size / 1e6).toFixed(1)} MB`);
+  console.log(`Sizes (before compression): ${sizes.join(', ')}`);
+  console.log(`Failures: ${fails}`);
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log(`FAIL  ${e.message}`); process.exit(1); });

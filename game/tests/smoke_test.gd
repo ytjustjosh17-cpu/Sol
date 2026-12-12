@@ -3518,6 +3518,9 @@ func _cloud(game) -> void:
 	var junk: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 502, "Bad gateway".to_utf8_buffer(), "code")
 	_check(not bool(offline["ok"]) and String(offline["value"]).contains("Nothing changed") and String(gone["value"]).contains("No save with that code") and String(many["value"]).contains("Too many") and String(junk["value"]).contains("Nothing changed"), "cloud: offline, unknown code, too many tries and a broken answer all say so calmly")
 	_check(CS.on() == (Data.CLOUD_URL != "") and (Data.CLOUD_URL == "" or (Data.CLOUD_URL.begins_with("https://") and not Data.CLOUD_URL.ends_with("/"))), "cloud: on only with a server address (https, no slash at the end)")
+	# The web switches (1.9) are off everywhere but a browser: phones and the PC never change.
+	var WH = load("res://scripts/web_host.gd")
+	_check(not WH.on() and not WH.wide() and WH.origin() == "" and CS.base() == Data.CLOUD_URL, "web: off outside a browser (layout, away rules and cloud address unchanged)")
 	# What goes up is the backup code: never the town map's area.
 	var up: String = game.backup_code()
 	_check(up.begins_with(game.BACKUP_PREFIX) and up.length() < 900000, "cloud: the upload is the backup code, under the server's size limit (%d characters)" % up.length())

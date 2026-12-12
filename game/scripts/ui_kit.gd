@@ -83,7 +83,7 @@ var detail_pane := false
 # "desktop", and tests or renders pass the user arg `--desktop`. Never test
 # the platform (Linux test runs are PCs too). Pages read Kit.desktop to pick
 # their desktop design; the phone build never sees it on.
-var desktop := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")
+var desktop := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop") or WebHost.wide()   # 1.9: a wide browser window with a mouse
 ## Desktop frame (main.gd): a sidebar on the left (labels from SIDEBAR_AT
 ## units wide, an icon strip below that), a status bar along the top, the
 ## page area, and an inspector on the right for pushed pages.

@@ -23,8 +23,24 @@ Owner's ask: play Sol in a browser, hosted on Vercel, next to `Sol.apk` and `Sol
 
 ## Steps
 
-1. Owner picks 2 (A, B or C).
+1. Owner picks 2: one project (done, see below).
 2. Font licence check; web feature checks (`OS.has_feature("web")`) for the hidden rows; a `Web` export preset.
 3. `build_web` in CI; local web export and a headless browser smoke test (Playwright: loads, taps, saves, reloads).
 4. R17 scan of the web files; upload step (A) or set-up (B, C).
 5. Report size and load time; tell the owner what to click in Vercel.
+
+## What was decided and built (12 Dec, while the owner slept)
+
+- **Hosting:** one Vercel project (the owner's choice): the game at the main address, cloud save at `/api`. Godot is too heavy for Vercel's own build, and build files can't go in git (R8), so GitHub Actions deploys: `web.yml` runs after every release (and by hand), builds the newest release for the web, checks it in a headless browser, scans it (R17) and uploads `server/` with the game in `server/public` using Vercel's command line. `server/vercel.json` turns Vercel's own git deploys off, so a push never replaces the game with the server alone. `server/public/index.html` in git is only a placeholder page.
+- **Fonts:** the Fontshare licence page could not be read from here, so the web build ships only the OFL Inter fonts (`build_web.sh` fails if Switzer or Tanker get in). If the owner confirms the ITF Free Font License allows fonts inside a web game, they can be added back.
+- **Map:** OpenFreeMap and VersaTiles (tiles and place search) allow browser requests; Photon's search does not, so in a browser the search uses VersaTiles.
+- **Size:** `index.wasm` 43.7 MB, `index.pck` 4.2 MB, `index.js` 0.3 MB before compression; compressed (Vercel does it), about 13 MB to download the first time (engine 9.4 MB, game 3.9 MB with gzip). In headless Chromium with software WebGL it starts in about 6 s; a real phone on 4G will take longer the first time (the files are cached after).
+
+## The owner's clicks (once)
+
+1. Vercel, the Sol project, Settings, General: Root Directory `server` (already done, if not: set it).
+2. Vercel, Storage: add **Upstash for Redis** (free) and connect it to the project.
+3. Vercel, Account Settings, **Tokens**: create a token (scope: the team that owns Sol).
+4. GitHub, the repo, Settings, Secrets and variables, Actions, **New repository secret**, three times: `VERCEL_TOKEN` (the token), `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` (both in Vercel, the project's Settings, General).
+5. GitHub, Actions, **Deploy web**, Run workflow. In about 10 minutes the game is at the project's main address and cloud save at `/api/health`.
+6. Send the main address so the phone and PC apps' cloud save can be switched on (`Data.CLOUD_URL`).

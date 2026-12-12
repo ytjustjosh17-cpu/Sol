@@ -1,6 +1,6 @@
 class_name CasinoPage
 extends Page
-static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")   # PC: animate every frame
+static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop") or WebHost.wide()   # PC: animate every frame
 ## Sol Casino: the cage (buy chips, cash out), the table limits and the games.
 ## Opened by unlock nodes in the RBP tree: Sol Casino (slots) and High
 ## tables (roulette and blackjack). Tree nodes last through every rebirth.

@@ -1,12 +1,14 @@
 name: Android APK
 
 # A push runs the rules, the five test lanes side by side (like
-# tools/check_all.sh), builds a signed Sol.apk and the Windows Sol.exe, and
-# starts Sol.exe on a Windows runner. Nothing is published.
+# tools/check_all.sh), builds a signed Sol.apk, the Windows Sol.exe and the
+# web build, starts Sol.exe on a Windows runner and the web build in a
+# headless browser. Nothing is published.
 # A release is started by hand (Actions > Android APK > Run workflow). If
 # this exact commit already passed and built on a push, the release just
 # publishes those two files (about a minute). Otherwise it tests and builds
-# first. Every release carries both Sol.apk and Sol.exe.
+# first. Every release carries both Sol.apk and Sol.exe; then web.yml puts
+# the web build and the cloud save server live on Vercel (1.9).
 on:
   push:
     branches:
@@ -415,6 +417,57 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -Windowed
+
+  build_web:
+    # 1.9: the web build (tools/build_web.sh: Godot's single-threaded web
+    # export, the official template checked; the web uses the Inter fonts).
+    # Tested here; web.yml builds it again from the release and deploys it.
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: barichello/godot-ci:4.4.1@sha256:274a9a1849ec64d0ce8577ccf698bd1b97f9994c150a8e9783e561533e568708
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Export the web build
+        shell: bash
+        run: |
+          mkdir -p ~/.local/share/godot
+          cp -r /root/.local/share/godot/export_templates ~/.local/share/godot/ || true
+          tools/build_web.sh
+      - name: Upload the web build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Sol-web
+          path: game/build/web
+          if-no-files-found: error
+          retention-days: 1
+
+  smoke_web:
+    # The web build in headless Chromium: it boots, takes taps, saves into the
+    # browser and still has the game after a reload (tools/web_smoke.js).
+    needs: build_web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Sol-web
+          path: web
+      - name: Playwright and Chromium (pinned)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.48.2 >/dev/null
+          npx playwright install --with-deps chromium
+      - name: Boot, tap, save, reload
+        shell: bash
+        run: NODE_PATH=/tmp/pw/node_modules node tools/web_smoke.js web
 
   publish:
     # Releases only: the app from this run's build, or from the push build of

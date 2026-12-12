@@ -14,3 +14,9 @@ _agent*
 # Windows builds are made by CI and published as releases, never committed.
 *.exe
 __pycache__/
+
+# Cloud save server: the web build is copied in by CI only (web.yml), and the Vercel CLI link
+server/public/*
+!server/public/index.html
+.vercel/
+server/.vercel/

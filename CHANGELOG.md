@@ -1,5 +1,11 @@
 # Changelog
 
+## Sol in your browser, and cloud save
+
+- Play Sol in a web browser, on a phone or a computer. A phone browser gets the phone design; a wide window with a mouse gets the PC design.
+- Cloud save: Settings, Saves, Cloud. Save to cloud gives a short code; type it on another device (phone, PC or browser) to carry on there. Kept 90 days. No account, nothing personal sent, and your map area never leaves the device.
+- In a browser your game lives in that browser. Save to cloud to keep it safe.
+
 ## Megaprojects
 
 Released as v1.8.5.

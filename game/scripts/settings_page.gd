@@ -90,6 +90,7 @@ func build() -> void:
 
 	section("Game")
 	var hc := card()
+	var web_from := hc.get_child_count()
 	_upd_row = _row(hc, "update", true)
 	_upd_row.pressed.connect(_check_updates)
 	separator(hc, 50)
@@ -97,6 +98,9 @@ func build() -> void:
 	_switch_row(hc, "download", "Update automatically", Updater.auto_on(), func(on: bool):
 		Updater.set_auto(on))
 	separator(hc, 50)
+	if WebHost.on():   # 1.9: a browser always loads the newest Sol
+		for i in range(web_from, hc.get_child_count()):
+			(hc.get_child(i) as Control).visible = false
 	_report_row = _row(hc, "bug", true)
 	_report_row.pressed.connect(_on_report)
 	separator(hc, 50)
@@ -888,6 +892,9 @@ func _build_desk() -> void:
 	var of := _row(data.body, "storage", true)
 	of.name = "OpenFolder"
 	of.set_texts("Open save folder")
+	if WebHost.on():   # 1.9: a browser can't save, load or show files: the code and the cloud move a game
+		for r in [sv, ld, of]:
+			r.visible = false
 	of.pressed.connect(func():
 		Kit.tick()
 		_show_folder("user://"))
@@ -902,12 +909,16 @@ func _build_desk() -> void:
 	upd.name = "Updates"
 	upd.body.add_theme_constant_override("separation", 0)
 	_put(3, upd, "R")
+	var web_upd := upd.body.get_child_count()
 	_upd_row = _row(upd.body, "update", true)
 	_upd_row.pressed.connect(_check_updates)
 	# On: a new version downloads by itself; goes in on Restart.
 	_auto_upd = _switch_row(upd.body, "download", "Update automatically", Updater.auto_on(), func(on: bool):
 		Updater.set_auto(on))   # PC: it tells the window (window.cfg)
 	_auto_upd.name = "AutoUpdate"
+	if WebHost.on():   # 1.9: a browser always loads the newest Sol
+		for i in range(web_upd, upd.body.get_child_count()):
+			(upd.body.get_child(i) as Control).visible = false
 	_report_row = _row(upd.body, "bug", true)
 	_report_row.pressed.connect(_on_report)
 	_licences_row(upd.body)

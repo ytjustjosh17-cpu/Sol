@@ -1,6 +1,6 @@
 class_name SlotsPage
 extends CasinoGame
-static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")   # PC: animate every frame
+static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop") or WebHost.wide()   # PC: animate every frame
 ## One slot machine (theme: classic, neon or vault). 5 reels, 3 rows, 20
 ## lines. Each spin is settled first (stake taken, result worked out by
 ## SlotMath, win paid and saved), then the reels play it out, so closing the

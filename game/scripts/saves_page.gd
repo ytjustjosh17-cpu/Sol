@@ -11,12 +11,15 @@ var _copies: VBoxContainer
 var _cloud: CloudSave   # 1.9: cloud save (hidden until Data.CLOUD_URL is set)
 
 
+const WEB_NOTE := " In a browser, games live in this browser: clearing its site data deletes them. Save to cloud to keep one safe."
+
+
 func _init() -> void:
 	super("Saves", true)
 
 
 func build() -> void:
-	var intro := UI.label("Up to %d games on this device. Each is a whole game of its own." % Game.SLOT_MAX, Kit.fs_secondary(), UI.sub())
+	var intro := UI.label(("Up to %d games on this device. Each is a whole game of its own." % Game.SLOT_MAX) + (WEB_NOTE if WebHost.on() else ""), Kit.fs_secondary(), UI.sub())
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
 	section("Games")
