@@ -4,7 +4,7 @@
 import save from "../api/save.js";
 import load from "../api/load.js";
 import health from "../api/health.js";
-import { ALPHABET, CODE_LEN, LIMITS, MAX_SAVE, SAVE_DAYS, normCode } from "../lib/cloud.js";
+import { ALPHABET, CODE_LEN, LIMITS, MAX_SAVE, SAVE_DAYS, findStore, normCode } from "../lib/cloud.js";
 
 let fails = 0;
 function ok(cond, what) {
@@ -49,6 +49,12 @@ function res() {
   return r;
 }
 const SAVE = "SOL1:1234:" + "H4sIAAAAAAAA/6tWKkktLlGyUlAqS8wpTlWqBQBn1kD9EQAAAA==";
+
+// The store's keys under any of Vercel's names (a custom prefix too), never the read-only key.
+ok(findStore({ KV_REST_API_URL: "https://a.test", KV_REST_API_TOKEN: "t" })?.url === "https://a.test", "finds KV_REST_API_URL and its key");
+ok(findStore({ SOL_SAVES_KV_REST_API_URL: "https://b.test", SOL_SAVES_KV_REST_API_TOKEN: "t" })?.url === "https://b.test", "finds a prefixed pair (SOL_SAVES_KV_...)");
+ok(findStore({ UPSTASH_REDIS_REST_URL: "https://c.test/", UPSTASH_REDIS_REST_TOKEN: "t" })?.url === "https://c.test", "finds UPSTASH_REDIS_REST_URL");
+ok(findStore({ KV_REST_API_URL: "https://a.test", KV_REST_API_READ_ONLY_TOKEN: "r" }) === null && findStore({}) === null, "no key, or only the read-only key: not set up");
 
 // Not set up yet: says so, never pretends.
 let r = res();

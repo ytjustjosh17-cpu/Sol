@@ -9,6 +9,7 @@
 - A wide browser window on a computer now really gets the PC design (sidebar, status bar, side panel). Phone and tablet browsers keep the phone design.
 - Loading in a browser shows Sol's sun with a thin red bar.
 - No Quit button in a browser: close the tab. The game saves as you play.
+- Cloud save now works on the phone and PC apps too (Settings, Saves, Cloud).
 
 ## Play test fixes
 

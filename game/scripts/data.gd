@@ -947,7 +947,7 @@ const UNLOCKS := [
 ]
 # Cloud save (1.9, CloudSave): the address of Sol's server (server/, on
 # Vercel), with no slash at the end. Empty: the Cloud rows stay hidden.
-const CLOUD_URL := ""
+const CLOUD_URL := "https://sol-server-zeta.vercel.app"
 
 # C3 (1.9): megaprojects, the late game's next step. They open once you own
 # every company (Data.BUSINESSES), one at a time in this order, and reset on

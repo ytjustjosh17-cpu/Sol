@@ -18,10 +18,26 @@ export const PREFIX = "SOL1:";
 export const LIMITS = { save: 20, load: 30 };   // requests an hour from one address
 const HOUR = 3600;
 
+// The store's address and key, as Vercel named them: KV_REST_API_URL and
+// KV_REST_API_TOKEN, UPSTASH_REDIS_REST_URL and _TOKEN, or either with the
+// custom prefix chosen when connecting it (e.g. SOL_SAVES_KV_REST_API_URL).
+// Never the read-only key.
+export function findStore(env = process.env) {
+  const names = Object.keys(env).sort();
+  for (const [u, t] of [["KV_REST_API_URL", "KV_REST_API_TOKEN"], ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"]]) {
+    for (const n of names) {
+      if (n !== u && !n.endsWith("_" + u)) continue;
+      const tn = n.slice(0, n.length - u.length) + t;
+      const url = env[n] || "";
+      const token = env[tn] || "";
+      if (url.startsWith("https://") && token) return { url: url.replace(/\/$/, ""), token };
+    }
+  }
+  return null;
+}
+
 function store() {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
-  return url && token ? { url: url.replace(/\/$/, ""), token } : null;
+  return findStore();
 }
 
 export function storeReady() {
