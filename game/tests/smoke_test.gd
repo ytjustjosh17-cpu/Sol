@@ -2031,6 +2031,7 @@ func _test_v13(game) -> void:
 	_c2(game)
 	_c4(game)
 	_c3(game)
+	_cloud(game)
 	_house(game)
 	_w2fix(game)
 	_v16(game)
@@ -3497,6 +3498,29 @@ func _desktop(game) -> void:
 	game._desk_focus = true
 	game.sim_time = -1.0
 	_new_game(game, true)
+
+
+func _cloud(game) -> void:
+	## Cloud save (1.9): codes read as the server reads them; only a good
+	## answer counts (a backup code, or a code of the right shape); every
+	## failure says so calmly and changes nothing; hidden with no server set.
+	var CS = load("res://scripts/cloud_save.gd")
+	_check(CS.norm_code("abcde-fghjk") == "ABCDEFGHJK" and CS.norm_code(" oo1il uvwxy ") == "00111VVWXY" and CS.norm_code("short") == "" and CS.norm_code("ABCDE-FGHJK!") == "", "cloud: codes read the way people type them, as the server does")
+	_check(CS.pretty("ABCDEFGHJK") == "ABCDE-FGHJK", "cloud: shown as ABCDE-FGHJK")
+	var ok_save: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify({"code": "ABCDEFGHJK", "days": 90}).to_utf8_buffer(), "code")
+	var odd_code: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify({"code": "abc"}).to_utf8_buffer(), "code")
+	var ok_load: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify({"data": game.BACKUP_PREFIX + "1:AAAA"}).to_utf8_buffer(), "data")
+	var not_sol: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify({"data": "<html>"}).to_utf8_buffer(), "data")
+	_check(bool(ok_save["ok"]) and String(ok_save["value"]) == "ABCDEFGHJK" and not bool(odd_code["ok"]) and bool(ok_load["ok"]) and not bool(not_sol["ok"]), "cloud: only a code of the right shape or a Sol backup code is taken")
+	var offline: Dictionary = CS.read(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedByteArray(), "data")
+	var gone: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 404, JSON.stringify({"error": "not_found"}).to_utf8_buffer(), "data")
+	var many: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 429, JSON.stringify({"error": "too_many"}).to_utf8_buffer(), "data")
+	var junk: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 502, "Bad gateway".to_utf8_buffer(), "code")
+	_check(not bool(offline["ok"]) and String(offline["value"]).contains("Nothing changed") and String(gone["value"]).contains("No save with that code") and String(many["value"]).contains("Too many") and String(junk["value"]).contains("Nothing changed"), "cloud: offline, unknown code, too many tries and a broken answer all say so calmly")
+	_check(CS.on() == (Data.CLOUD_URL != "") and (Data.CLOUD_URL == "" or (Data.CLOUD_URL.begins_with("https://") and not Data.CLOUD_URL.ends_with("/"))), "cloud: on only with a server address (https, no slash at the end)")
+	# What goes up is the backup code: never the town map's area.
+	var up: String = game.backup_code()
+	_check(up.begins_with(game.BACKUP_PREFIX) and up.length() < 900000, "cloud: the upload is the backup code, under the server's size limit (%d characters)" % up.length())
 
 
 func _c3(game) -> void:

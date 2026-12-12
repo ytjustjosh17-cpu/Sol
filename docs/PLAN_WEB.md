@@ -1,0 +1,30 @@
+# Plan: Sol in the browser (web version)
+
+Owner's ask: play Sol in a browser, hosted on Vercel, next to `Sol.apk` and `Sol.exe`. Nothing paid, no ads, no tracking. The phone version must not change because of it.
+
+## Choices (the owner picks where marked)
+
+1. **Build.** Godot 4.4.1's web export, single-threaded (no SharedArrayBuffer, so no special COOP/COEP headers and it runs on every phone browser). The web template comes from the same official templates file CI already downloads and checks (SHA-512). A new `build_web` job in `android.yml`, beside Android and Windows.
+2. **Where the files go (owner: pick one).**
+   - **A (recommended): a second Vercel project, `sol-play`, fed by CI.** On each release, CI scans the web files (R17) and uploads them with Vercel's command line (`vercel deploy --prebuilt --prod`). It needs three repo Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. No build files ever go in git (R8). `sol-play` forwards `/api/*` to the cloud save project, so the game and the API share one address and need no cross-site rules. The existing `sol` project stays the API, deployed from `server/` on every push.
+   - B: one project serving both. A CI upload and Vercel's own deploy on push would overwrite each other, so Vercel's git deploys would have to be switched off and CI would deploy everything. More fragile.
+   - C: Vercel builds the game itself (downloads Godot, about 1 GB of templates, and the fonts each time). No token needed, but slow and close to Vercel's build limits.
+   - Not used: committing the built files to a branch (R8 forbids `.pck` and the history would grow by tens of MB each release).
+3. **Layout.** Picked once at start from the window: narrow (a phone browser, or a narrow window) uses the phone layout; wide uses the desktop design (`Kit.desktop`). No switch while playing. Phone builds are untouched (the web check is `OS.has_feature("web")`).
+4. **Saves.** In the browser's own storage (Godot's `user://` is kept in IndexedDB). Cloud save is how a game moves between the browser and a phone. Clearing site data deletes the game, so Settings says so once.
+5. **What changes on the web.**
+   - Update in Profile and Settings is hidden: the web is always the newest.
+   - The home screen widget and the PC's backup file and folder rows are hidden.
+   - The town map's online tiles (OpenFreeMap, VersaTiles) and place search need the browser's cross-site permission; if a source doesn't give it, the map uses the made-up town and says so calmly. To be tested.
+   - Vibration and haptics do nothing quietly.
+6. **Fonts.** Switzer and Tanker (Fontshare) are only used if their licence allows them inside a web app; to be checked before building. If not, the web build uses the OFL Inter fonts already in git.
+7. **Privacy.** The R17 scan (private words, emails, phone numbers, keys) runs on every published web file before upload, as for the APK and EXE. No analytics, no cookies, no third-party scripts: Vercel serves the files and nothing else.
+8. **Size and speed.** To measure on the first build and report: the download (Godot's engine is about 9 MB compressed plus the game's data) and the first load time on a mid-range phone over 4G. Vercel compresses the files itself.
+
+## Steps
+
+1. Owner picks 2 (A, B or C).
+2. Font licence check; web feature checks (`OS.has_feature("web")`) for the hidden rows; a `Web` export preset.
+3. `build_web` in CI; local web export and a headless browser smoke test (Playwright: loads, taps, saves, reloads).
+4. R17 scan of the web files; upload step (A) or set-up (B, C).
+5. Report size and load time; tell the owner what to click in Vercel.

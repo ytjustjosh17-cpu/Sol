@@ -10,7 +10,7 @@ const MAP := {
 	"trophy": "trophy", "dots": "dots-three", "plus": "plus", "gear": "gear", "bug": "bug",
 	"storage": "hard-drives", "update": "arrows-clockwise", "vibrate": "vibrate", "trash": "trash",
 	"close": "x", "coins": "coins", "clock": "clock", "sparkle": "sparkle", "pie": "chart-pie-slice",
-	"news": "newspaper", "gauge": "gauge", "unlock": "lock-simple-open", "copy": "copy", "download": "download-simple", "home": "house", "goal": "flag-checkered",
+	"news": "newspaper", "gauge": "gauge", "unlock": "lock-simple-open", "copy": "copy", "download": "download-simple", "upload": "upload-simple", "home": "house", "goal": "flag-checkered",
 	"sound": "speaker-high", "mute": "speaker-slash", "hash": "hash", "stats": "chart-bar", "cpu": "cpu", "info": "info", "star": "star", "fire": "fire",
 	# Town map (1.8)
 	"pin": "map-pin", "recentre": "crosshair-simple", "zoom_in": "plus", "zoom_out": "minus", "map": "map-trifold", "search": "magnifying-glass",

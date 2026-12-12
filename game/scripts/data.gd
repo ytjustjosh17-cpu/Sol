@@ -945,6 +945,10 @@ const UNLOCKS := [
 	{"id": "goals", "name": "Goals", "kind": "firms", "need": 3.0, "go": "goals", "chip": true,
 		"line": "Want more for playing? Goals pay every day."},
 ]
+# Cloud save (1.9, CloudSave): the address of Sol's server (server/, on
+# Vercel), with no slash at the end. Empty: the Cloud rows stay hidden.
+const CLOUD_URL := ""
+
 # C3 (1.9): megaprojects, the late game's next step. They open once you own
 # every company (Data.BUSINESSES), one at a time in this order, and reset on
 # a rebirth like companies. Each has MEGA_STAGES stages: stage j of the whole

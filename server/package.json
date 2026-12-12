@@ -1,0 +1,12 @@
+{
+  "name": "sol-cloud",
+  "private": true,
+  "description": "Sol's cloud save: store a backup code, get a short restore code.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node test/run.mjs"
+  }
+}

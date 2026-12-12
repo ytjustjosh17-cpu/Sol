@@ -47,6 +47,11 @@ else
 	RULES_OUT="$(mktemp)"
 	if ! python3 "$ROOT/tools/check_rules.py" >"$RULES_OUT" 2>&1; then cat "$RULES_OUT"; FAIL=1; else tail -1 "$RULES_OUT"; fi
 	rm -f "$RULES_OUT"
+	# The cloud save server (server/, 1.9): its own tests, with a pretend store.
+	if command -v node >/dev/null 2>&1; then
+		if ! node "$ROOT/server/test/run.mjs" >"$RULES_OUT" 2>&1; then cat "$RULES_OUT"; FAIL=1; else echo "Cloud server: $(tail -1 "$RULES_OUT")"; fi
+		rm -f "$RULES_OUT"
+	fi
 fi
 
 # Import once in the real project, then copy it per lane (fast: a few MB).

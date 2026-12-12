@@ -36,6 +36,7 @@ jobs:
           [ -n "$SOL_PRIVATE_WORDS" ] || { echo "::error::Repo Secret SOL_PRIVATE_WORDS is not set: names and emails can't be checked."; exit 1; }
           python3 tools/check_rules.py
           python3 tools/check_history.py --all
+          node server/test/run.mjs   # the cloud save server (1.9), with a pretend store
 
   find:
     # On a release: was this exact commit already tested and built?

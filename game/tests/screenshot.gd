@@ -183,6 +183,18 @@ func _run() -> void:
 		await _c1_shots()   # SHOT_ONLY=c1: just the unlock chip, New line and Property card (1.9)
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "cloud":
+		main._clear_stack()
+		var svp := SavesPage.new()
+		main.push(svp)   # SHOT_ONLY=cloud: the Saves page and its Cloud rows (1.9; shown once Data.CLOUD_URL is set)
+		await create_timer(0.8).timeout
+		var cr: Control = svp.find_child("CloudRestore", true, false)
+		if cr != null:
+			svp.scroll.ensure_control_visible(cr)
+			await create_timer(0.4).timeout
+		await _shot("23l_saves_cloud")
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "c3":
 		await _c3_shots()   # SHOT_ONLY=c3: megaprojects, the Business card and the skyline landmarks (1.9)
 		quit()
