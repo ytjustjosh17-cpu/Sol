@@ -121,7 +121,7 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 3. Part C, one piece at a time: C1, C2, C6, C5, C4, C3. Robot before and after each, all three robots (normal, keen creator, greedy miner) and the rebirth robot (two seeds).
 4. Part D2 to D4.
 5. A play test round: a beginner, a cheat finder, and a returning player with an old save.
-6. Release 1.9.0.
+6. Release 1.9.0. *Released 12 December 2026 (v1.9.0), with the web build and cloud save.*
 
 **Save safety:** new saved fields (unlocks seen, twist, megaprojects, Pip's looks) each get a load default, a migrate step and a save version bump. Old saves keep everything they have.
 

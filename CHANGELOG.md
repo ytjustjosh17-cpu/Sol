@@ -2,6 +2,8 @@
 
 ## Play test fixes
 
+Released as v1.9.0.
+
 - A new thing's "New" line now waits until you have actually seen it on Earn, instead of running out while you were on another tab.
 - The Next chip says what the number is: "Next: Bank at £50K net worth", "Next: Goals with 3 companies".
 - The Bank hint reads "Lock cash for 1 day: +30%".
@@ -9,12 +11,16 @@
 
 ## A roomier PC company page, and steadier tests
 
+Released as v1.9.0.
+
 - PC: a company page now shows Grow, Improve and Extras one under another, each with its heading, so the upgrades fill the space that used to sit empty.
 - PC: the smallest text is one size bigger (13 px, was 12). The phone is unchanged.
 - The town map stops a glide the moment you touch it, so a drag always moves it.
 - Under the hood: the tests show their times and run in better-balanced lanes (the longest lane about 9 minutes, was 16), the leak test waits until ready (4 times faster), two flaky checks are fixed, six unused functions are gone, old plans are archived, and ten real old saves (v24 to v42) are now test files that must load.
 
 ## Sol in your browser, and cloud save
+
+Released as v1.9.0.
 
 - Play Sol in a web browser, on a phone or a computer. A phone browser gets the phone design; a wide window with a mouse gets the PC design.
 - Cloud save: Settings, Saves, Cloud. Save to cloud gives a short code; type it on another device (phone, PC or browser) to carry on there. Kept 90 days. No account, nothing personal sent, and your map area never leaves the device.

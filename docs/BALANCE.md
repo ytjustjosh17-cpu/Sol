@@ -939,6 +939,8 @@ Owner: "how long would a normal player take to buy the whole tree and unlock eve
 
 - After the whole tree (around day 163 for the robot) RBP has nothing to buy. Options: repeatable nodes, a second tree ring.
 - The once-a-day player loses a lot to the 8-hour cap. Options: raise it, or pay a smaller rate beyond it.
+- 1.9 play test: Landlord (rent x2.5, companies x0.85, +10% points) beats Calm by about 3.7% income once every property is owned (rent 11% of income), so a property-heavy run always picks it. Harder earlier in a run, so kept for 1.9.0; a 1.9.x tune candidate (companies x0.75 or rent x2.0), robot before and after.
+- 1.9 play test: setting the phone's clock forward finishes a megaproject stage early, as it does a company expansion (timers run for real; away income stays capped at 8 hours). Kept to match expansions; counting build time in paid play time is the option if it should change.
 
 ## Time to £10B by how you play (1.3.x)
 
