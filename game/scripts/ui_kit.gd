@@ -537,8 +537,9 @@ func fs_secondary() -> int:
 
 
 func fs_caption() -> int:
-	## Captions, sub-lines, table headers: phone 13, desktop 12.
-	return 12 if desktop else UI.FS_CAPTION
+	## Captions, sub-lines, table headers: phone 13, desktop 13 (12 read too
+	## small on a PC screen at arm's length, 1.9).
+	return 13 if desktop else UI.FS_CAPTION
 
 
 func fs_section() -> int:

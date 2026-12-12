@@ -497,7 +497,9 @@ func _run() -> void:
 				while CrashMath.new(cs).roll() < 2.0 and cs < 200:
 					cs += 1
 				bp._cm = CrashMath.new(cs)
-			await _key(KEY_SPACE)
+			# The game's own Space, called directly (1.9): a key pushed through
+			# input on a loaded CI machine sometimes started nothing or two things.
+			bp.desk_key(KEY_SPACE)
 		var was_busy := false
 		var leaked := false
 		var cashed := false
@@ -516,7 +518,7 @@ func _run() -> void:
 				# Cash out; the curve runs on to its crash, and Space again skips it.
 				skipped = cashed
 				cashed = true
-				await _key(KEY_SPACE)
+				bp.desk_key(KEY_SPACE)
 			await _settle(0.05)
 		var t1 := Time.get_ticks_msec()
 		ps._tick()
@@ -526,7 +528,7 @@ func _run() -> void:
 		# A lost Tower climb changes nothing after its start (the stake was booked
 		# then), so the numbers only have to move when something was won.
 		var moved: bool = ps._sig != sig0 or (bid == "tower" and float(g.casino_game_stats(bid).get("won", 0.0)) == won0)
-		_ok(was_busy and not leaked and moved, "%s: busy while the round plays, the rail's numbers wait, then show it (busy %s, early %s, %s to %s, game %s)" % [bid, was_busy, leaked, sig0, ps._sig, g.casino_game])
+		_ok(was_busy and not leaked and moved, "%s: busy while the round plays, the rail's numbers wait, then show it (busy %s, early %s, %s to %s, game %s, still busy %s, %d ms)" % [bid, was_busy, leaked, sig0, ps._sig, g.casino_game, bp.is_busy(), Time.get_ticks_msec() - t0])
 		lobby.close_game()
 		await _settle(0.3)
 	g.reduce_motion = true

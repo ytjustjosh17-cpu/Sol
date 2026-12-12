@@ -34,11 +34,6 @@ static func accent_color(id: String) -> Color:
 	return TITLE_ON
 
 
-static func taskbar_color() -> Color:
-	## The taskbar's own colour: the accent chosen in Personalise.
-	return accent_color(PcStyle.accent())
-
-
 static func title_h() -> float:
 	return 32.0 if Kit.desktop else 52.0
 

@@ -54,7 +54,7 @@ const EDGE_1366_STRICT := true
 ## not the shell's file) and keeps no gutter yet. Turn off once it does.
 const EDGE_REBIRTH_PENDING := true
 const EDGE_GAP := 12.0         # the least room a section page keeps before the inspector
-const TEXT_MIN := 12
+const TEXT_MIN := 13
 const MIN_CLICK := 28.0        # desktop: a mouse, not a thumb (phones keep 48)
 const MIN_WINDOW := Vector2(1024, 640)
 const PORT_SPAN := 0.60        # the bulk of the page spans at least this share of the window width
@@ -1133,7 +1133,7 @@ func _page_edges(where: String) -> Array:
 
 func _one_edge() -> void:
 	## Review 1: one left edge and one content width for every section, at
-	## 1920 and 2560, and no text under 12 px on any section.
+	## 1920 and 2560, and no text under 13 px on any section.
 	var bad: Array = []
 	var small: Array = []
 	for dn in ["desk-1920", "desk-2560"]:

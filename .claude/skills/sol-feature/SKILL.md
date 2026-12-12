@@ -26,7 +26,7 @@ Replies: short, simple, British English, small chunks.
 7. **Docs in the same commit:** a line at the top of `CHANGELOG.md`, the area
    doc, `WHATS_NEW` in `data.gd` for big things, a fresh README picture if
    that screen is one of the ten in `docs/screenshots/readme/`.
-8. **Full check:** `tools/check_all.sh` (30 suites, 40 runs in 5 lanes, about 4 to 6 minutes). Must say ALL PASS.
+8. **Full check:** `tools/check_all.sh` (30 suites, 40 runs in 5 lanes, about 10 minutes). Must say ALL PASS.
 9. **Commit.** Tell the owner in a few lines what changed.
 10. **Push finished, tested work** with `tools/release.sh` (checks unless
     these exact files already passed, pushes, waits for the checks). A push

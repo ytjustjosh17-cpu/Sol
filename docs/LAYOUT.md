@@ -556,8 +556,8 @@ a real exception):
   look (the chosen filled one lightens a step); "tabs" and "bare" words get
   14 either side, so the target is more than the word. Phones keep theirs.
 - **Text**: secondary text `UI.sub()`, the faintest `UI.faint()`; money per
-  hour `UI.per_h(v, plus)` ("£9K/h"), `UI.per_h_unit()`. No text under 12
-  (`UI.label()` raises it; `desktop_test` checks).
+  hour `UI.per_h(v, plus)` ("£9K/h"), `UI.per_h_unit()`. No text under 13
+  (1.9; `UI.label()` raises it; `desktop_test` checks).
 - **`DeskSidebar.set_badge(i, on, why)`**: `why` joins the tooltip.
 - **`Segmented.set_label(i, text)`** changes one choice's words without a
   rebuild ("Mergers 2/6"); `button(i)` returns its button.

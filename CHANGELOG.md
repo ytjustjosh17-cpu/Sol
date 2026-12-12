@@ -1,5 +1,12 @@
 # Changelog
 
+## A roomier PC company page, and steadier tests
+
+- PC: a company page now shows Grow, Improve and Extras one under another, each with its heading, so the upgrades fill the space that used to sit empty.
+- PC: the smallest text is one size bigger (13 px, was 12). The phone is unchanged.
+- The town map stops a glide the moment you touch it, so a drag always moves it.
+- Under the hood: the tests show their times and run in better-balanced lanes (the longest lane about 9 minutes, was 16), the leak test waits until ready (4 times faster), two flaky checks are fixed, six unused functions are gone, old plans are archived, and ten real old saves (v24 to v42) are now test files that must load.
+
 ## Sol in your browser, and cloud save
 
 - Play Sol in a web browser, on a phone or a computer. A phone browser gets the phone design; a wide window with a mouse gets the PC design.

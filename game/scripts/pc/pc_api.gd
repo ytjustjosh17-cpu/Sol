@@ -62,10 +62,6 @@ static func app_price(id: String) -> float:
 	return Game.app_price(id)
 
 
-static func install_secs(id: String) -> float:
-	return Game.app_install_secs(id)
-
-
 static func block_reason(id: String) -> String:
 	## Why it can't be bought ("" = allowed if you can pay; cash is left out,
 	## compare Game.cash with app_price yourself).
@@ -103,10 +99,6 @@ static func parts() -> Dictionary:
 
 static func part_name(id: String) -> String:
 	return String((parts().get(id, {}) as Dictionary).get("name", id.capitalize()))
-
-
-static func part_what(id: String) -> String:
-	return String((parts().get(id, {}) as Dictionary).get("what", ""))
 
 
 static func part_level(id: String) -> int:

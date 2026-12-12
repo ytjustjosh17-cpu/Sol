@@ -336,15 +336,6 @@ static func outline(b: Button, fg: Color) -> void:
 		return
 	UI.paint_outline(b, fg, 24)
 
-static func set_outline(b: Button, on: bool, block := true) -> void:
-	## Outline button that can be "not yet": SUB label, and (block) a tap
-	## shakes instead of acting. The label stays readable either way.
-	b.disabled = false
-	if block:
-		b.set_meta("blocked", not on)
-	outline(b, UI.TEXT if on else UI.sub())
-
-
 static func plain_value(r: Row, text: String, color: Color = UI.SUB) -> void:
 	## Back to a plain value (Owned, Done, Sell ...).
 	var l := r.value_l

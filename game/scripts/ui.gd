@@ -259,9 +259,9 @@ static func text_btn(text: String, color: Color = SUB) -> Button:
 	return b
 
 
-const DESK_TEXT_MIN := 12   # desktop: no text under 12 px (review 1)
+const DESK_TEXT_MIN := 13   # desktop: no text under 13 px (review 1; one size up in 1.9)
 # The phone's type scale (DESIGN.md Type), the same numbers Kit.fs_*() gives a
-# phone. A UI.FS_* size stays the same on a computer (UI.label raises it to 12
+# phone. A UI.FS_* size stays the same on a computer (UI.label raises it to 13
 # at least); Kit.fs_*() takes the computer's denser scale. Rule R19.
 const FS_TITLE := 40       # page titles, the display size
 const FS_FIGURE := 28      # a big value

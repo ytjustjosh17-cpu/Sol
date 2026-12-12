@@ -429,7 +429,9 @@ func _gestures(pg, where: String) -> void:
 	# A drag that starts on a pin pans and opens nothing.
 	at = _global(pg, pg.view.pin_screen(id))
 	var pan0: Vector2 = pg.view.pan
-	await _drag(at, Vector2(40, 0))
+	# Towards the middle of what the map allows, so the drag never pushes on its
+	# edge (a pan already at its right limit gave "0 units" now and then).
+	await _drag(at, Vector2(-40.0 if pan0.x > 0.0 else 40.0, 0.0))
 	_ok(not pg.card_open(), "%s: a drag that starts on a pin opens nothing" % where)
 	_ok(pg.view.pan.distance_to(pan0) > 20.0, "%s: the drag pans the map (%d units)" % [where, int(pg.view.pan.distance_to(pan0))])
 	# The same with a real finger.

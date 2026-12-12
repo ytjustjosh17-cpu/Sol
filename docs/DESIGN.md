@@ -282,13 +282,18 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   "ready" dot. It is never a button colour. Primary buttons are the pale
   fill (`TEXT` with `INK` words, `UI.primary_btn()`, `DeskUI.button(t,
   "primary")`), one per view.
-- **Type**: denser. Body 14, secondary 13, captions and table headers 12
-  (only on a computer; phones keep 13 as the floor), panel titles 15, page
+- **Type**: denser. Body 14, secondary 13, captions and table headers 13
+  (12 until 1.9, one size up as it read small on a PC screen), panel titles 15, page
   titles 40 in Tanker under the horizon band (Goals, Stats, Settings,
   Profile: `HorizonBand.TITLE_SIZE`) and 28 on other pages (`fs_title()`),
   dashboard figures 24. Read them from Kit (`fs_body()`
-  ...), never type them. Nothing is under 12 px: `UI.label()` raises a
-  smaller size to 12 on a computer (`UI.DESK_TEXT_MIN`).
+  ...), never type them. Nothing is under 13 px: `UI.label()` raises a
+  smaller size to 13 on a computer (`UI.DESK_TEXT_MIN`).
+- **A company page** (inspector): the picture, the summary with the one best
+  next step, then Grow, Improve and Extras one under another, each under a
+  heading with where it stands ("Grow  15/15", "Improve  0/5"); no tabs since
+  1.9, so the upgrades fill the inspector's lower half. `show_group(i)`
+  scrolls a group's heading to the top.
 - **Secondary text** is read from further away: captions, table headers,
   helper lines and greyed values use `UI.sub()` (`SUB_DESK`, 8.2:1 on a
   panel), the quietest hints (key hints, "Not played") `UI.faint()`

@@ -10,7 +10,7 @@ Ship it in four parts (1.9.0 is all four). Each part is tested and pushed on its
 
 ## Part A: quick design fixes (from the screen review)
 
-Done in 1.8.2 apart from item 12 (PC text size and the PC company page), which moves to Part D.
+Done in 1.8.2 apart from item 12 (PC text size and the PC company page), which moved to Part D and is done in 1.9 (captions 13 px on a computer; a company page shows Grow, Improve and Extras one under another).
 
 1. **Keys sheet on phone** is broken (text wraps every 2 letters). Phones hide it; the PC keeps it.
 2. **What's new**: one bullet each, a bold first word, at most 7 lines, then "More".
@@ -109,8 +109,8 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 
 1. **Phone speed**: work that runs every frame (company wear, earnings bookkeeping, counting labels) runs a few times a second instead. Check on the slowest phone sizes.
 2. **Split game_state.gd** (13,400 lines): move the save and slot code into its own file first. No behaviour change; every test must pass.
-3. **Faster tests**: show each suite's time, rebalance the lanes, and replace fixed waits with "wait until ready". Fix the two flaky tests.
-4. **Tidy**: delete 6 unused functions, archive old plans, update the test-time docs, and add one old save per version as a test file.
+3. **Faster tests**: show each suite's time, rebalance the lanes, and replace fixed waits with "wait until ready". Fix the two flaky tests. *Done: each suite and lane shows its time, lanes rebalanced (longest 964 s to about 570 s), leak_test waits until ready (255 s to 65 s), the map drag and the casino rail checks no longer flake.*
+4. **Tidy**: delete 6 unused functions, archive old plans, update the test-time docs, and add one old save per version as a test file. *Done: 6 functions gone, plans 1.5 to 1.8 in docs/archive, ten real old saves (v24 to v42) in tests/fixtures/saves checked by saves_test.*
 
 ---
 

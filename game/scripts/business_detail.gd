@@ -1316,17 +1316,18 @@ func _on_expand() -> void:
 # ---- desktop (Kit.desktop) ----------------------------------------------------
 # The company in the inspector, calm: the picture, then one summary (income
 # an hour, the stage track and the single best next step as the one pale
-# button), then three groups behind tabs, one shown at a time: Grow (units
-# and the expansion), Improve (upgrades, condition and the manager) and
-# Extras (the company's own twist and partners, when it has any). Sell sits
-# quietly at the foot. Every group is built once and only shown or hidden,
+# button), then the groups one under another, each under its own heading
+# with where it stands: Grow (units and the expansion), Improve (upgrades,
+# condition and the manager) and Extras (the company's own twist and
+# partners, when it has any). 1.9: they were tabs, one at a time, which left
+# the lower half of the inspector empty; now the upgrades fill it and the
+# page scrolls when it runs long. Sell sits quietly at the foot. Every group is built once and only shown or hidden,
 # so refresh() fills the same fields as on a phone; tooltips carry the maths.
 # Wide (opened over the whole section, from Bank): the summary stands beside
 # the groups.
 
 const D_GROUPS := ["Grow", "Improve", "Extras"]
 const D_SPLIT_AT := 900.0   # page width from which the summary stands beside the groups
-static var _d_group := 0    # the group last chosen, kept from company to company
 
 var _desk := false
 var _pick := ""   # this page's one best buy (see _pick_kind)
@@ -1350,7 +1351,7 @@ var _d_main_pay: Label              # how fast it pays back, beside its caption
 var _d_main_sub: Label              # what it adds, or what is missing
 var _d_main_bar: ProgressBar        # an expansion's build
 var _d_main_what := ""              # the best next step's kind, once per refresh
-var _d_tabs: Array = []             # [Button, underline] per group
+var _d_heads: Array = []            # each group's heading ("Grow  15/15")
 var _d_groups: Array = []           # the three group columns
 var _d_has_extras := false
 var _d_units_bar: UnitBar           # the units filled, in one row
@@ -1392,21 +1393,19 @@ func _d_build() -> void:
 	_badge.offset_bottom = -12
 	ban.add_child(_badge)
 	_d_build_summary()
-	# The groups: tabs, then one group at a time.
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
-	_d_rest.add_child(tabs)
+	# The groups, one under another, each with its heading.
 	_d_has_extras = EXTRA_TITLE.has(id) or not Game.synergies_for(id).is_empty()
 	for i in D_GROUPS.size():
-		var gi := i
-		var tb: Array = BusinessPage.desk_tab(String(D_GROUPS[i]), func(): show_group(gi, true))
-		tabs.add_child(tb[0])
-		_d_tabs.append([tb[1], tb[2]])
-		(tb[0] as Control).visible = i < 2 or _d_has_extras
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 12)
+		col.visible = i < 2 or _d_has_extras
 		_d_rest.add_child(col)
 		_d_groups.append(col)
+		var head := UI.label(String(D_GROUPS[i]), Kit.fs_section(), UI.TEXT, true)
+		head.custom_minimum_size.y = 28
+		head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		col.add_child(head)
+		_d_heads.append(head)
 	# Grow: units and the expansion.
 	_d_into = _d_groups[0]
 	_d_build_units(b)
@@ -1425,13 +1424,13 @@ func _d_build() -> void:
 	_d_into = _d_groups[2]
 	_d_build_extras()
 	_d_build_partners()
-	# Sell: quiet, at the foot whatever group shows (it asks first).
+	# Sell: quiet, at the foot (it asks first).
 	var sell := UI.text_btn("Sell company")
 	sell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	sell.tooltip_text = "Sell for half its value; it asks first"
 	sell.pressed.connect(_on_sell)
 	_d_rest.add_child(sell)
-	show_group(_d_group)
+	refresh()
 	var t := Timer.new()
 	t.wait_time = 0.5
 	t.autostart = true
@@ -1533,18 +1532,24 @@ func _d_build_condition() -> void:
 	cp.body.add_child(_cond_note)
 
 
-func show_group(i: int, tick := false) -> void:
-	## Shows one group (Grow, Improve or Extras) and remembers the choice.
+func show_group(i: int) -> void:
+	## Brings one group (Grow, Improve or Extras) into view (a test or a
+	## picture; they all show, one under another, since 1.9).
 	if not _desk:
 		return
 	if i == 2 and not _d_has_extras:
 		i = 0
-	if tick and i != _d_group:
-		Kit.tick()
-	_d_group = i
-	for k in _d_groups.size():
-		(_d_groups[k] as Control).visible = k == i
 	refresh()
+	_d_scroll_to(_d_heads[i])
+
+
+func _d_scroll_to(head: Control) -> void:
+	## Its heading at the top of the view, once the layout has settled.
+	await get_tree().process_frame
+	if scroll == null or not is_instance_valid(head) or scroll.get_child_count() == 0:
+		return
+	var top := (scroll.get_child(0) as Control).get_global_rect().position.y
+	scroll.scroll_vertical = int(head.get_global_rect().position.y - top)
 
 
 func _d_fit() -> void:
@@ -1968,16 +1973,13 @@ func _d_refresh_stats() -> void:
 		var sq := _d_stage_track.get_child(i) as ColorRect
 		sq.color = UI.TEXT if i < stage else (UI.sub() if building and i == stage else UI.track())
 	_d_refresh_main()
-	# The tabs say where each group stands, so nothing waits unseen behind one.
+	# Each heading says where its group stands.
 	var ups := Data.biz_ups(id).size()
-	var tab_t := ["Grow  %d/%d" % [units, cap] if not building else "Grow  building",
+	var head_t := ["Grow  %d/%d" % [units, cap] if not building else "Grow  building",
 		"Improve  %d/%d" % [Game.biz_up_level(id), ups], "Extras"]
-	for i in _d_tabs.size():
-		var bt: Button = _d_tabs[i][0]
-		var on := i == _d_group
-		if bt.text != tab_t[i]:
-			bt.text = tab_t[i]
-		BusinessPage.paint_tab(bt, _d_tabs[i][1], on)
+	for i in _d_heads.size():
+		if (_d_heads[i] as Label).text != head_t[i]:
+			(_d_heads[i] as Label).text = head_t[i]
 	_scene.lit = 1 + stage / 4
 	_badge.set_stage(stage)
 	_boost_note.visible = false            # the income line says it

@@ -370,6 +370,13 @@ func _glide_to(p: Vector2, z: float) -> void:
 	t.tween_property(self, "zoom", z, Motion.d(Motion.STANDARD)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
+func _stop_glide() -> void:
+	if has_meta("tw_glide"):
+		var t = get_meta("tw_glide")
+		if t is Tween and (t as Tween).is_valid():
+			(t as Tween).kill()
+
+
 func _clamped(p: Vector2, z: float, e := -1.0) -> Vector2:
 	var ed := edge if e < 0.0 else e
 	if not fill:
@@ -516,6 +523,7 @@ func _gui_input(e: InputEvent) -> void:
 			if e.pressed:
 				if _on_controls(e.position):
 					return   # the button handles it; never a tap on the map
+				_stop_glide()   # a finger catches a gliding map, as on a phone
 				_press = true
 				_dragging = _touches.size() >= 2
 				_press_pos = e.position

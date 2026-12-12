@@ -76,12 +76,16 @@ RUN_ID="$$"
 rm -rf "$HOME/.local/share/sol-check-$RUN_ID-"* 2>/dev/null
 
 # lane name | touch emulation (1/0) | suites (with optional args after ':', '+' between two args)
+# The full lanes are balanced by measured time (each suite prints its seconds
+# and each lane its total; about 8 to 10 min a lane with all five on 4 cores,
+# 1.9). Touch suites stay in the touch lanes c and d. Re-balance when one drifts.
 if [ $QUICK = 1 ]; then
 	LANES=("a|0|smoke_test" "b|1|scroll_test")
 else
-	LANES=("a|0|smoke_test market_test:20 bot_test fit_test:land landscape_test devices_test:--only=phone,fold+--text=1.3" "b|0|stress_test casino_test forge_test fit_test rebirth_test pacing_sim:check map_test saves_test saves_test:--desktop" \
-		"c|1|scroll_test tables_ui_test bank_ui_test leak_test pc_test" "d|1|slots_ui_test forge_ui_test casino12_test leak_test:--desktop minigames_test pc_videos_test map_ui_test" \
-		"e|0|devices_test desktop_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop fastclick_test fastclick_test:--desktop casino_decor_test care_test care_test:--desktop pc_test:--desktop pc_videos_test:--desktop map_ui_test:--desktop")
+	LANES=("a|0|devices_test smoke_test fit_test:land landscape_test market_test:20 bot_test fastclick_test fastclick_test:--desktop" \
+		"b|0|devices_test:--only=phone,fold+--text=1.3 stress_test casino_test forge_test fit_test rebirth_test pacing_sim:check map_test saves_test saves_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop casino_decor_test care_test care_test:--desktop map_ui_test:--desktop" \
+		"c|1|scroll_test leak_test pc_test tables_ui_test bank_ui_test forge_ui_test pc_videos_test" "d|1|leak_test:--desktop casino12_test map_ui_test minigames_test slots_ui_test" \
+		"e|0|desktop_test:--desktop pc_test:--desktop pc_videos_test:--desktop")
 fi
 
 if [ -n "$ONLY" ]; then
@@ -106,8 +110,10 @@ run_lane() {
 		local key="${s//:/_}"
 		key="${key//--/}"
 		local log="$WORK/$key.log"
+		local t0=$(date +%s)
 		( cd "$dir" && timeout 900 "$G" --headless --path . -s "res://tests/$t.gd" $a >"$log" 2>&1 )
 		echo $? > "$WORK/$key.code"
+		echo $(( $(date +%s) - t0 )) > "$WORK/$key.time"
 	done
 }
 
@@ -120,10 +126,12 @@ wait
 ENGINE_ERRORS="Invalid polygon data|Lambda capture at index|does not have any 'meta' values|\"!is_inside_tree\(\)\" is true|\"p_size <= 0\" is true"
 for l in "${LANES[@]}"; do
 	IFS='|' read -r n tch su <<<"$l"
+	lane_s=0
 	for s in $su; do
 		t="${s//:/_}"
 		t="${t//--/}"
 		code=$(cat "$WORK/$t.code" 2>/dev/null || echo 1)
+		secs=$(cat "$WORK/$t.time" 2>/dev/null || echo "?")
 		res=$(grep -E "^Failures" "$WORK/$t.log" | tail -1)
 		# A run-time script error stops that check part-way without counting a
 		# failure (the casino celebrations check was silently skipped this way),
@@ -138,13 +146,15 @@ for l in "${LANES[@]}"; do
 		[ "$eerr" != 0 ] && res="$res, $eerr engine errors"
 		if [ "$code" != 0 ] || [ -z "$res" ] || [ "$res" != "Failures: 0" ]; then
 			FAIL=1
-			echo "FAIL $t ($res, exit $code)"
+			echo "FAIL $t ($res, exit $code, ${secs} s)"
 			# Each FAIL line with the detail lines printed just above it (indented), so a flake says why.
 			grep -E -B6 "^FAIL|SCRIPT ERROR|$ENGINE_ERRORS" "$WORK/$t.log" | grep -E "^FAIL|SCRIPT ERROR|$ENGINE_ERRORS|^  " | grep -v -E "Compile Error|^ +at: " | head -16 | sed 's/^/    /'
 		else
-			echo "ok   $t"
+			echo "ok   $t (${secs} s)"
 		fi
+		[ "$secs" != "?" ] && lane_s=$(( lane_s + secs ))
 	done
+	echo "  lane $n: ${lane_s} s"
 done
 rm -rf "$WORK" "$HOME/.local/share/sol-check-$RUN_ID-"* 2>/dev/null
 echo "== $( [ $FAIL = 0 ] && echo ALL PASS || echo FAILED ) in $(( $(date +%s) - START )) s"

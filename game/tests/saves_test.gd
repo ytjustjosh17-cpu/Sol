@@ -42,6 +42,7 @@ func _run() -> void:
 	_clock_guard()
 	_bad_slots()
 	await _file_cancel()
+	await _old_saves()
 	g.test_clock_s = 0.0
 	_fresh_device()
 	print("Failures: ", fails)
@@ -565,3 +566,55 @@ func _press(text: String) -> bool:
 			(b as Button).pressed.emit()
 			return true
 	return false
+
+
+func _old_saves() -> void:
+	## D4: real saves written by old versions of the game, one per version
+	## (tests/fixtures/saves/save_vNN.json, made by running that version).
+	## Each must load today with nothing lost, and survive a second round.
+	var files: Array = []
+	for f in DirAccess.get_files_at("res://tests/fixtures/saves/"):
+		if f.begins_with("save_v") and f.ends_with(".json"):
+			files.append(f)
+	files.sort_custom(func(a, b): return int(String(a).get_slice("_v", 1)) < int(String(b).get_slice("_v", 1)))
+	_ok(files.size() >= 10, "old saves: %d fixture files found" % files.size())
+	for f in files:
+		var ver := int(String(f).get_slice("_v", 1))
+		var fd: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/saves/" + String(f)))
+		var tag := "old v%d save" % ver
+		_ok(int(fd.get("version", -1)) == ver, "%s: the file says version %d" % [tag, ver])
+		_fresh_device()
+		fd["saved_at"] = g.now()   # no time away, so values can be compared
+		_put(g.SAVE_PATH, JSON.stringify(fd))
+		g.load_game()
+		var biz_keys: Array = (fd["biz"] as Dictionary).keys()
+		biz_keys.sort()
+		var have: Array = g.biz.keys()
+		have.sort()
+		var cash0 := float(fd["cash"])
+		var nprops: int = (fd["props"] as Dictionary).size()
+		_ok(g.load_notice == "" and have == biz_keys and not biz_keys.is_empty(), "%s: loads with its %d companies and no notice (%s)" % [tag, biz_keys.size(), g.load_notice])
+		_ok(absf(g.cash - cash0) <= cash0 * 0.01, "%s: keeps its cash (%.0f vs %.0f)" % [tag, g.cash, cash0])
+		_ok(g.props_owned() == nprops and nprops > 0, "%s: keeps its %d properties" % [tag, nprops])
+		_ok(int(g.to_dict()["version"]) == g.SAVE_VERSION, "%s: becomes version %d" % [tag, g.SAVE_VERSION])
+		var d2: Dictionary = g.to_dict()
+		var cash1: float = g.cash
+		_fresh_device()
+		d2["saved_at"] = g.now()
+		_put(g.SAVE_PATH, JSON.stringify(d2))
+		g.load_game()
+		var have2: Array = g.biz.keys()
+		have2.sort()
+		_ok(have2 == biz_keys and absf(g.cash - cash1) <= maxf(1.0, cash1 * 0.001) and g.props_owned() == nprops, "%s: saved and loaded again, the same companies, cash and properties" % tag)
+		var main = load("res://scenes/main.tscn").instantiate()
+		main.quit_fn = func(): pass
+		root.add_child(main)
+		for i in 3:
+			await process_frame
+		for ti in 5:
+			main.show_page(ti)
+			await process_frame
+		_ok(is_instance_valid(main) and g.biz.size() == biz_keys.size(), "%s: every tab opens" % tag)
+		main.queue_free()
+		await process_frame
+	_fresh_device()

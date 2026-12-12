@@ -51,21 +51,43 @@ func _wait(s: float) -> void:
 	await create_timer(s).timeout
 
 
+func _settle(most: float) -> void:
+	## Wait until ready (1.9, faster tests): the node and orphan counts the
+	## same for 4 frames in a row and 80 ms, or `most` seconds at the latest
+	## (the old fixed wait). A step's own NOTE is only a pointer; the pass or
+	## fail is each round's end, which still waits its full fixed time.
+	var t0 := Time.get_ticks_msec()
+	var calm := t0
+	var same := 0
+	var last := Vector2i(_orphans(), _nodes())
+	while Time.get_ticks_msec() - t0 < int(most * 1000.0):
+		await process_frame
+		var cur := Vector2i(_orphans(), _nodes())
+		if cur != last:
+			last = cur
+			same = 0
+			calm = Time.get_ticks_msec()
+		else:
+			same += 1
+		if same >= 4 and Time.get_ticks_msec() - calm >= 80:
+			return
+
+
 func _close_all() -> void:
 	var n := 0
 	while kit.close_top() and n < 20:
 		n += 1
-		await _wait(0.3)
+		await _settle(0.3)
 
 
 func _step(name: String, open: Callable, close: Callable) -> void:
 	var o0 := _orphans()
 	var n0 := _nodes()
 	await open.call()
-	await _wait(0.4)
+	await _settle(0.4)
 	await _close_all()
 	await close.call()
-	await _wait(0.5)
+	await _settle(0.5)
 	if _orphans() != o0 or _nodes() != n0:
 		print("NOTE  %s: orphans %+d, nodes %+d" % [name, _orphans() - o0, _nodes() - n0])
 

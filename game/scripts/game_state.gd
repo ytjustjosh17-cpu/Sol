@@ -3160,14 +3160,6 @@ func _tick_installs(dt: float) -> void:
 	_pc_done()
 
 
-func pc_installs_soonest_s() -> float:
-	## Seconds until the next download finishes (INF when none).
-	var best := INF
-	for it in pc.get("installs", []):
-		best = minf(best, app_install_left_s(String(it["id"])))
-	return best
-
-
 func trade_block_reason(kind: String) -> String:
 	## Why shares ("share") or coins ("coin") can't be bought, locked or
 	## swapped ("" when they can): they live in apps on the PC.
@@ -10018,11 +10010,6 @@ func bot_trades() -> Array:
 
 func bot_hist() -> Array:
 	return bot.get("hist", [])
-
-
-func bot_days() -> Array:
-	## The last trading days' changes, as shares of their start (0.012 = +1.2%).
-	return bot.get("days", [])
 
 
 func bot_status() -> String:
