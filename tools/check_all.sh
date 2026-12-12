@@ -123,7 +123,7 @@ for l in "${LANES[@]}"; do
 done
 wait
 
-ENGINE_ERRORS="Invalid polygon data|Lambda capture at index|does not have any 'meta' values|\"!is_inside_tree\(\)\" is true|\"p_size <= 0\" is true"
+ENGINE_ERRORS="Invalid polygon data|Lambda capture at index|does not have any 'meta' values|\"!is_inside_tree\(\)\" is true|\"p_size <= 0\" is true|String formatting error"
 for l in "${LANES[@]}"; do
 	IFS='|' read -r n tch su <<<"$l"
 	lane_s=0

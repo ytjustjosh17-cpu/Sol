@@ -632,6 +632,15 @@ func _unlock_taps(g, main) -> void:
 	## C1 (1.9): a fast double tap on Earn's New line opens one Bank page
 	## and the line goes; a wobbly tap on the Next unlock chip is a tap on
 	## the tower (the chip never takes it).
+	# Start on a clear Earn: a card or page left by the step before (Pip's)
+	# swallowed the taps now and then (1.9).
+	var kit = root.get_node("Kit")
+	var nk := 0
+	while kit.close_top() and nk < 10:
+		nk += 1
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	main.show_page(0)
 	await _settle(main)
 	g.unlocks = g.unlocks_default()
 	g.unlocks["open"]["bank"] = true   # just opened, not looked at yet

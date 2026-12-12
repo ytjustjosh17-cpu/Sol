@@ -1,5 +1,9 @@
 # Changelog
 
+## Small fixes
+
+- PC: the Level tile's tooltip no longer logs an error four times a second (it passed one number too many). The tests now fail on that kind of error.
+
 ## Sol in your browser, polished
 
 - A wide browser window on a computer now really gets the PC design (sidebar, status bar, side panel). Phone and tablet browsers keep the phone design.

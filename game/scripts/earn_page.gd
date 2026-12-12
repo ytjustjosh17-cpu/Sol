@@ -2181,7 +2181,7 @@ func _tick_level(tv: float, best: String) -> void:
 		tip += "\nReady to buy."
 	else:
 		var wait := afford(cost)
-		tip += "\n%s to go%s." % [Game.money_short(Game.cash), Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
+		tip += "\n%s to go%s." % [Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
 	# What the level adds a tap (from Game.tap_value, so it is the number
 	# paid); not yet, how far your cash is toward it too.
 	var prog := clampf(Game.level_progress(), 0.0, 1.0)
