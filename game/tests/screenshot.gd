@@ -519,6 +519,17 @@ func _run() -> void:
 	await _aim(_top(), _top()._month_box)
 	await _shot("15b_goals_month")
 	_top().scroll.scroll_vertical = 0
+	# 1.10 B4: a city event week (the 3rd of next month), one goal part done.
+	var d0 := Time.get_date_dict_from_unix_time(int(g._local_now()))
+	var nm := int(d0["month"]) % 12 + 1
+	var ny := int(d0["year"]) + (1 if nm == 1 else 0)
+	var keep_clock: float = g.test_clock_s
+	g.test_clock_s += float(Time.get_unix_time_from_datetime_dict({"year": ny, "month": nm, "day": 3, "hour": 12, "minute": 0, "second": 0})) - g.now()
+	g.city_tick()
+	g.counters["ev_b0"] = float(g.counters.get("ev_b0", 0.0)) - float(Data.CITY_EVENTS[nm - 1][1][0][1]) * 0.6
+	await create_timer(1.2).timeout
+	await _shot("15c_goals_event")
+	g.test_clock_s = keep_clock
 	root.get_node("Kit").celebrate("Daily goal done", "Tap your tower 300 times", "+£12.4K")
 	await create_timer(0.3).timeout
 	await _shot("16_confetti")

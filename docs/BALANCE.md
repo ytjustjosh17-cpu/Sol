@@ -486,6 +486,10 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2:
 
 Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
 
+## 1.10 B3 and B4: Past runs and City events (no money)
+
+Neither pays anything: Past runs is a list, and a City event's prize is a badge. Their goals count what you already do (taps, boosts, expansions, golden suns, deals, goals), so they add no income and need no robot run. Smoke checks that a badge pays no money.
+
 ## 1.10 B1: Mastery and B2: Spend points
 
 - **Spend points** buys the cheapest open nodes in order, the same rule the robot already plays (`_spend_rbp`), so no robot change.

@@ -3032,6 +3032,34 @@ func _fixwave(game) -> void:
 	var cl: Array = game.past_runs()
 	_check(cl.size() == 1 and int(cl[0]["tw"]) == Data.RUN_TWISTS.size() - 1, "1.10: damaged past runs are left out or clamped")
 	game.rebirth["runs"] = keep_runs
+	# 1.10 B4: City events. 3 April: the Harbour Festival week.
+	var keep_sim: float = game.sim_time
+	game.sim_time = float(Time.get_unix_time_from_datetime_dict({"year": 2027, "month": 4, "day": 3, "hour": 12, "minute": 0, "second": 0}))
+	var ev: Dictionary = game.city_event()
+	game.city_tick()
+	var key := int(ev.get("key", -1))
+	_check(String(ev.get("name", "")) == String(Data.CITY_EVENTS[3][0]) and float(ev["left_s"]) > 4.0 * 86400.0 and float(ev["left_s"]) < 5.0 * 86400.0 and game.city_have(0) == 0.0 and not game.city_won(key), "1.10: on 3 April the Harbour Festival runs, 4 days and a bit left, from nothing")
+	var goals: Array = ev["goals"]
+	for gi in goals.size():
+		var m := String(goals[gi][0])
+		var need := int(goals[gi][1])
+		match m:
+			"taps": game.taps += need
+			"boosts": game.boosts_used += need
+			"expansions": game.counters["expansions"] = float(game.counters.get("expansions", 0)) + need
+			_: game.counters[{"suns": "suns", "deals": "deals", "goals": "goals_done"}[m]] = float(game.counters.get({"suns": "suns", "deals": "deals", "goals": "goals_done"}[m], 0)) + need
+		if gi == 0:
+			game.city_tick()
+			_check(game.city_have(0) == float(need) and not game.city_won(key), "1.10: one goal met is not the badge yet")
+	game.city_tick()
+	var badges: Array = game.city_badges()
+	_check(game.city_won(key) and badges.size() >= 1 and String(badges[-1]["name"]) == String(Data.CITY_EVENTS[3][0]) and int(badges[-1]["year"]) == 2027, "1.10: all three win the badge (%s)" % str(badges))
+	var cash_e: float = game.cash
+	game.city_tick()
+	_check(game.cash == cash_e and game.city_badges().size() == badges.size(), "1.10: a badge pays no money and is won once")
+	game.sim_time = float(Time.get_unix_time_from_datetime_dict({"year": 2027, "month": 4, "day": 20, "hour": 12, "minute": 0, "second": 0}))
+	_check(game.city_event().is_empty() and String(game.city_next()["name"]) == String(Data.CITY_EVENTS[4][0]) and game.city_have(0) == 0.0, "1.10: after the week no event runs; the next is named")
+	game.sim_time = keep_sim
 	var junk_m: Dictionary = game.rebirth.duplicate(true)
 	game.rebirth["mastery"] = {"biz": "x", "tap": -4, "rent": INF}
 	game._rb_cache = {}

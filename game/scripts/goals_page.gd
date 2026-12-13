@@ -97,6 +97,8 @@ func build() -> void:
 	# Finished goals, season rewards, day milestones and old gifts wait here
 	# for a tap. Calendar gifts and monthly goals claim in their own cards.
 	_right.add_child(GoalsClaims.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
+	# 1.10 B4: the city event (or the next one), above today's goals.
+	padded(card(_right), 16, 12).add_child(CityEventCard.new())
 	var d := _header(_right)
 	_day_title = d[0]
 	_day_note = d[1]
@@ -501,6 +503,9 @@ func _build_desk() -> void:
 	_build_desk_medals()
 	_dk_claims = GoalsClaims.new(["goal", "streak", "season", "days", "term"])
 	_dk_right.add_child(_dk_claims)
+	var evp := DeskPanel.new("City event", true)   # 1.10 B4
+	evp.body.add_child(CityEventCard.new())
+	_dk_right.add_child(evp)
 	_build_desk_calendar()
 	_build_desk_season()
 	_build_desk_record()

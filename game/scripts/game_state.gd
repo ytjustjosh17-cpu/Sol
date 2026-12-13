@@ -8712,6 +8712,7 @@ func advance(dt: float, earn_income := true) -> void:
 		recalc()
 	_finish_expansions()
 	mega_tick()        # C3: a megaproject stage built
+	city_tick()        # 1.10 B4: a city event's goals
 	_unlock_step(dt)   # C1: open what has been reached
 	_hist_timer += dt
 	if _hist_timer >= HISTORY_EVERY_S:
@@ -11349,6 +11350,84 @@ func buy_nodes(ids: Array) -> int:
 		recalc()
 		save_game()
 	return got
+
+
+# ==== City events (1.10 B4) ================================================
+# Kept in counters (numbers only, kept by a rebirth, no save version):
+# ev_key = the month (year x 12 + month - 1) whose baselines are set,
+# ev_b0..2 = each goal's metric at the event's start, ev_won_<month> = 1 for
+# a badge won. Looks only: nothing here pays money.
+
+func _date_now() -> Dictionary:
+	return Time.get_date_dict_from_unix_time(int(_local_now()))
+
+
+func city_event() -> Dictionary:
+	## The event on now: {key, i, name, goals, left_s}, or {} outside its week.
+	var dt := _date_now()
+	var day := int(dt["day"])
+	if day > Data.CITY_EVENT_DAYS:
+		return {}
+	var i := int(dt["month"]) - 1
+	var ev: Array = Data.CITY_EVENTS[i]
+	var left := float(Data.CITY_EVENT_DAYS - day + 1) * 86400.0 - fposmod(_local_now(), 86400.0)
+	return {"key": int(dt["year"]) * 12 + i, "i": i, "name": String(ev[0]), "goals": ev[1], "left_s": left}
+
+
+func city_next() -> Dictionary:
+	## The next event to come (outside an event week): {i, name, month name}.
+	var dt := _date_now()
+	var i := int(dt["month"]) % 12   # next month (0-based)
+	return {"i": i, "name": String(Data.CITY_EVENTS[i][0]), "month": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][i]}
+
+
+func city_tick() -> void:
+	## Sets the goals' starting counts when an event week begins, and wins
+	## its badge once every goal is met. Cheap: one date read a call.
+	var ev := city_event()
+	if ev.is_empty():
+		return
+	var key := int(ev["key"])
+	if int(counters.get("ev_key", -1)) != key:
+		counters["ev_key"] = float(key)
+		for g in (ev["goals"] as Array).size():
+			counters["ev_b%d" % g] = metric(String(ev["goals"][g][0]))
+	if city_won(key):
+		return
+	for g in (ev["goals"] as Array).size():
+		if city_have(g) < float(ev["goals"][g][1]):
+			return
+	counters["ev_won_%d" % key] = 1.0
+	GameLog.info("event", "City event won: %s" % String(ev["name"]))
+
+
+func city_have(g: int) -> float:
+	## Progress on goal g of the event on now (0 outside an event).
+	var ev := city_event()
+	if ev.is_empty() or int(counters.get("ev_key", -1)) != int(ev["key"]) or g >= (ev["goals"] as Array).size():
+		return 0.0
+	var m := metric(String(ev["goals"][g][0]))
+	var b := float(counters.get("ev_b%d" % g, m))
+	if m < b:   # a count that went down (it shouldn't): start again from here
+		counters["ev_b%d" % g] = m
+		b = m
+	return minf(m - b, float(ev["goals"][g][1]))
+
+
+func city_won(key: int) -> bool:
+	return float(counters.get("ev_won_%d" % key, 0.0)) >= 1.0
+
+
+func city_badges() -> Array:
+	## Badges won, oldest first: [{key, name, year}].
+	var out: Array = []
+	for k in counters.keys():
+		var ks := String(k)
+		if ks.begins_with("ev_won_") and float(counters[k]) >= 1.0 and ks.substr(7).is_valid_int():
+			var key := int(ks.substr(7))
+			out.append({"key": key, "name": String(Data.CITY_EVENTS[posmod(key, 12)][0]), "year": int(floor(float(key) / 12.0))})
+	out.sort_custom(func(a, b): return int(a["key"]) < int(b["key"]))
+	return out
 
 
 # ==== Past runs (1.10) ====================================================

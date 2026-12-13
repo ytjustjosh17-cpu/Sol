@@ -972,6 +972,28 @@ const MEGA_STAGES := 4
 const MEGA_BASE := 3.0e11
 const MEGA_GROW := 1.6
 const MEGA_BUILD_H := [12.0, 18.0, 24.0, 30.0]
+# City events (1.10 B4): one small event a month, the 1st to the 7th (local
+# date), with three goals counted from what you do in that week. Finishing
+# all three wins that event's badge (looks only, never money). A missed one
+# comes back the same month next year. Names are made up. [name, goals]
+# where each goal is [metric (Game.metric, a lifetime count), amount, words].
+const CITY_EVENT_DAYS := 7
+const CITY_EVENTS := [
+	["New Year Lights", [["taps", 5000, "Tap %s times"], ["goals", 10, "Finish %s goals"], ["suns", 8, "Catch %s golden suns"]]],
+	["Lantern Week", [["boosts", 8, "Use %s boosts"], ["expansions", 15, "Finish %s expansions"], ["deals", 5, "Take %s deals"]]],
+	["Spring Fair", [["taps", 6000, "Tap %s times"], ["deals", 6, "Take %s deals"], ["goals", 12, "Finish %s goals"]]],
+	["Harbour Festival", [["expansions", 18, "Finish %s expansions"], ["suns", 10, "Catch %s golden suns"], ["boosts", 8, "Use %s boosts"]]],
+	["Garden Week", [["goals", 12, "Finish %s goals"], ["taps", 5000, "Tap %s times"], ["deals", 5, "Take %s deals"]]],
+	["Midsummer Market", [["suns", 10, "Catch %s golden suns"], ["expansions", 15, "Finish %s expansions"], ["taps", 6000, "Tap %s times"]]],
+	["Sea Days", [["deals", 6, "Take %s deals"], ["boosts", 10, "Use %s boosts"], ["goals", 10, "Finish %s goals"]]],
+	["Night Market", [["taps", 7000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"], ["expansions", 15, "Finish %s expansions"]]],
+	["Harvest Fair", [["expansions", 18, "Finish %s expansions"], ["goals", 12, "Finish %s goals"], ["deals", 5, "Take %s deals"]]],
+	["Fog Week", [["boosts", 10, "Use %s boosts"], ["taps", 6000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"]]],
+	["Bonfire Week", [["suns", 10, "Catch %s golden suns"], ["deals", 6, "Take %s deals"], ["expansions", 15, "Finish %s expansions"]]],
+	["Winter Lights", [["goals", 12, "Finish %s goals"], ["boosts", 8, "Use %s boosts"], ["taps", 7000, "Tap %s times"]]],
+]
+
+
 # Mastery (1.10 B1): once the whole tree is owned, spare points buy ranks in
 # five tracks, forever. Each rank adds a little to one tree stat (Game.rb, so
 # it is paid where the tree's own nodes are) and costs MASTERY_GROW times the

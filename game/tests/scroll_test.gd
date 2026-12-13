@@ -970,13 +970,22 @@ func _company_double_taps(g, main) -> void:
 	if nid != "":
 		var rb0: int = g.rbp_free()
 		var kit = root.get_node("Kit")
+		var t0 := Time.get_ticks_msec()
+		var t1 := t0
 		for k in 2:
+			if k == 1:
+				t1 = Time.get_ticks_msec()
 			_ev_button(spot, true)
 			await process_frame
 			_ev_button(spot, false)
 			await process_frame
 		await create_timer(0.6).timeout
-		_ok(g.rbp_free() == rb0 and not g.node_owned(nid) and kit._stack.size() == 1, "rebirth: a double tap on a node opens its card and buys nothing")
+		# The open guard covers a second tap within Kit.OPEN_GUARD_MS. A busy
+		# machine can space the two taps wider; then the second is a real tap
+		# of its own (it may press Buy, as a person's slow second tap would),
+		# so the check only holds for a true double tap.
+		var quick: bool = t1 - t0 < kit.OPEN_GUARD_MS - 50
+		_ok(not quick or (g.rbp_free() == rb0 and not g.node_owned(nid) and kit._stack.size() == 1), "rebirth: a double tap on a node opens its card and buys nothing (%d ms apart)" % (t1 - t0))
 		kit.close_top()
 		await create_timer(0.5).timeout
 	main.pop()

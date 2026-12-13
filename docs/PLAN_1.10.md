@@ -53,6 +53,7 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 - One small event a month for about a week (for example a Harbour Festival or a Night Market), with 3 to 5 event goals.
 - Rewards are looks only, and a missed event comes back next year.
 - Shown as a card on Goals, never a pop-up. Progress counts while you're away.
+- *Done: 12 made-up events, three goals each from lifetime counts (taps, boosts, expansions, golden suns, deals, goals), a badge per event and year, shown on Goals. A clock moved to another month could win a badge early; badges are looks only, so it is left alone.*
 
 ### B5. Phone reminders: dropped (owner, 13 Dec).
 

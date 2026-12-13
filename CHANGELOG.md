@@ -1,5 +1,10 @@
 # Changelog
 
+## City events
+
+- One small event a month, the 1st to the 7th: a New Year Lights, a Harbour Festival, a Night Market and more. Each has three goals for that week, shown on Goals.
+- Finish all three to win its badge. Badges are for show only, never money. Missed one? It comes back the same month next year.
+
 ## Sol loads faster in a browser, and works offline
 
 - The browser version downloads about 1.6 MB less (12.5 MB down to about 10.9 MB) and starts a little sooner. The phone and PC apps are unchanged.
