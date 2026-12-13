@@ -251,6 +251,10 @@ func _run() -> void:
 		await _c5_shots()   # SHOT_ONLY=c5: the Casino night's offer, the Items row and the visit (1.9)
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "bonus":
+		await _bonus_shots()   # SHOT_ONLY=bonus: the slots' and Sun Forge's Bonus buy and Jackpot sheets (1.9.x)
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "bot":
 		await _bot_shots()   # SHOT_ONLY=bot: just the Bot Trader (1.8)
 		quit()
@@ -1280,6 +1284,48 @@ func _c5_shots() -> void:
 	g.night_end()
 	main.show_page(0)
 	await create_timer(0.4).timeout
+
+
+func _bonus_shots() -> void:
+	## 1.9.x: the Bonus buy button and its sheet on Red Sun Classic and the
+	## Sun Forge, and each game's Jackpot sheet (what it pays, how to win it).
+	var g = root.get_node("Game")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	g.cash = 5.0e9
+	g.grant_node("u_casino")
+	g.buy_chips(2.5e6)
+	g.flush_changes()
+	if _desk():
+		_section(CasinoPage.new())
+	else:
+		main.show_page(3)
+		await create_timer(0.4).timeout
+		main.push(CasinoPage.new())
+	await create_timer(0.9).timeout
+	for spec in [["classic", "b1_slots"], ["forge", "b4_forge"]]:
+		var gid := String(spec[0])
+		var pg: Control = load("res://scripts/slots_page.gd").new("classic") if gid == "classic" else load("res://scripts/forge_page.gd").new()
+		var p = _game(gid, pg)
+		await create_timer(1.4).timeout
+		await _shot(String(spec[1]))
+		if p != null and p.has_method("_on_bonus"):
+			p._on_bonus()
+		elif p != null and p.has_method("_on_buy"):
+			p._on_buy()
+		await create_timer(0.8).timeout
+		await _shot(String(spec[1]) + "_bonus")
+		while root.get_node("Kit").close_top():
+			await create_timer(0.3).timeout
+		if p != null and p.has_method("show_jackpot"):
+			p.show_jackpot()
+			await create_timer(0.8).timeout
+			await _shot(String(spec[1]) + "_jackpot")
+			while root.get_node("Kit").close_top():
+				await create_timer(0.3).timeout
+		_game_close()
+		await create_timer(0.6).timeout
 
 
 func _bot_shots() -> void:

@@ -111,7 +111,9 @@ func _slots(spins: int) -> void:
 		print("  %-16s exact RTP %.2f%%, played %.2f%%  hit rate %.1f%%  free spins 1 in %d  biggest %.0fx" % [
 			SlotMath.THEMES[th]["name"], float(ex["rtp"]) * 100.0, rtp * 100.0, 100.0 * hits / spins, int(spins / maxi(1, triggers)), biggest])
 		_ok(float(ex["rtp"]) > 0.94 and float(ex["rtp"]) < 0.965, "%s exact return is 94 to 96.5%% (%.2f%%)" % [th, float(ex["rtp"]) * 100.0])
-		_ok(float(ex["bonus_rtp"]) < 0.96, "%s bonus buy exact return under 96%% (%.2f%%)" % [th, float(ex["bonus_rtp"]) * 100.0])
+		# 1.9.x: a buy returns about 98% exactly (it is outside the jackpot, so
+		# that is what it pays), never 100%: the house keeps an edge.
+		_ok(float(ex["bonus_rtp"]) > 0.97 and float(ex["bonus_rtp"]) < 0.99, "%s bonus buy exact return about 98%% (97 to 99%%: %.2f%%)" % [th, float(ex["bonus_rtp"]) * 100.0])
 		_ok(rtp > 0.92 and rtp < 0.98, "%s played return agrees: 92 to 98%% (%.2f%%)" % [th, rtp * 100.0])
 		_ok(not over_cap, "%s: no spin pays over %dx the bet" % [th, int(SlotMath.MAX_WIN_X)])
 		# Bonus buy: pay the price, play the free spins.
@@ -124,7 +126,7 @@ func _slots(spins: int) -> void:
 			back += _session(bm, bet)
 		var brtp := back / cost
 		print("  %-16s bonus buy (%.1fx) RTP %.2f%%" % [SlotMath.THEMES[th]["name"], bm.bonus_buy_cost_mult(), brtp * 100.0])
-		_ok(brtp < 1.0, "%s bonus buy pays back under 100%% (%.2f%%)" % [th, brtp * 100.0])
+		_ok(brtp < 1.0 and brtp > 0.9, "%s bonus buy played pays back under 100%% (%.2f%%)" % [th, brtp * 100.0])
 	# A capped spin really is capped.
 	var cm := SlotMath.new("vault", 5)
 	var forced := false

@@ -1,5 +1,12 @@
 # Changelog
 
+## Better casino bonus buys
+
+- Casino: Bonus buys pay a little more. On the slots, 10 free spins now cost 16.7, 16.1 or 16.2 times your bet (was 17.5, 17 and 17); on the Sun Forge, 15 free spins cost 97 times your bet (was 100). Bought spins are outside the jackpot, so their wins pay in full.
+- The Bonus button shows its price, and its card says what you get, what each spin bets and what it costs, in plain words.
+- Tap the Jackpot line on any game to see what the jackpot is: what it holds now, the chance (about 1 in 12,000 bets), the least bet that plays, and what your bet would win.
+- Fixed: a backup code made during free spins no longer brings them back after they were played.
+
 ## Spend points
 
 Released as v1.9.4.

@@ -63,6 +63,17 @@ func _wobble_tap(p: Vector2) -> void:
 	await process_frame
 
 
+func _sheet_text(kit) -> String:
+	## Every label's text on the top sheet, one per line ("" with none open).
+	var st: Array = kit.get("_stack")
+	if st.is_empty():
+		return ""
+	var parts: Array = []
+	for l in (st.back()["root"] as Node).find_children("*", "Label", true, false):
+		parts.append((l as Label).text)
+	return "\n".join(parts)
+
+
 func _slots() -> GDScript:
 	## Loaded at run time: naming the class here would compile it before the
 	## autoloads exist.
@@ -300,9 +311,45 @@ func _run() -> void:
 	bp._bet_i = 0
 	bp._refresh_bet()
 	var cost: float = bp.math.bonus_buy_cost(bp.line_bet())
+	# 1.9.x: the Bonus pill and card show the real price, the Jackpot card
+	# the real pot, chance, least bet and this bet's share (from Game and Data).
+	var price_l: Label = bp._bonus_b.get_meta("bonus_price")
+	_ok(price_l.text == g.money_short(cost), "the Bonus pill shows the buy's price (%s)" % price_l.text)
+	bp._on_bonus()
+	await create_timer(0.5).timeout
+	var bt := _sheet_text(kit)
+	_ok(bt.contains("%d FREE SPINS" % SlotMath.FREE_SPINS) and bt.contains(g.money_short(cost)) and bt.contains(CasinoGame._mult_text(bp.math.bonus_buy_cost_mult()) + "× your bet") and bt.contains(g.money_short(bp.total_bet())) and bt.contains("jackpot"), "the Bonus buy card says what you get, the price, each spin's bet and the jackpot rule")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	bp._bet_i = bp._ladder.size() - 1   # a bet that plays for it: the card says what it would win
+	bp._refresh_bet()
+	var jb: Control = bp.status._jp_block
+	await _wobble_tap(jb.get_global_rect().get_center())
+	await create_timer(0.5).timeout
+	var jt := _sheet_text(kit)
+	_ok(jt.begins_with("Jackpot\n"), "a wobbly tap on the Jackpot line opens the Jackpot card")
+	var want := [g.money_short(g.jackpot_pot()), "1 in " + g.group(int(round(1.0 / Data.JP_CHANCE))), g.money_short(g.jackpot_min_bet()) + " or more", g.money_short(g.casino_max_bet()),
+		g.money_short(g.jackpot_win_for(bp.total_bet())), g.money_short(g.jackpot_seed()), g.money_short(g.jackpot_cap()), "%d%%" % int(round(Data.JP_TRIM * 100.0))]
+	var missing: Array = want.filter(func(w): return not jt.contains(String(w)))
+	_ok(missing.is_empty(), "the Jackpot card's numbers are Game's and Data's (missing %s)" % str(missing))
+	_ok(bp.status.jp_l.text.begins_with("Jackpot " + g.money_short(g.jackpot_pot())), "the status line shows the live pot (%s)" % bp.status.jp_l.text)
+	_ok(bp.total_bet() >= g.jackpot_min_bet() and not jt.contains("Too small"), "at the top bet the card says what the bet would win")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	bp._bet_i = 0
+	bp._refresh_bet()
+	_ok(CasinoGame.jackpot_rows(g.jackpot_min_bet() * 0.5)[3][1] == "Too small to play", "a bet under the least one is told it can't win the jackpot")
 	var c0: float = g.chips()
+	# Cheat check: a bought feature never rolls for or feeds the jackpot (a
+	# forced roll stays unused), and its wins pay in full.
+	var pot0: float = g.jackpot_hours()
+	var jn0 := int(g.counters.get("jp_n", 0))
+	g.jp_force = 1
 	var bought: bool = await bp.buy_bonus()
+	var forced_left: int = g.jp_force
+	g.jp_force = 0
 	_ok(bought, "bonus buy goes through")
+	_ok(forced_left == 1 and g.jackpot_pending() <= 0.0 and int(g.counters.get("jp_n", 0)) == jn0 and absf(g.jackpot_hours() - pot0) < 1e-9, "a bonus buy neither rolls for nor feeds the jackpot")
 	await create_timer(0.2).timeout
 	var after_first: float = g.chips()
 	_ok(after_first <= c0 - cost + float(bp._free_won) + 0.01 and after_first >= c0 - cost - 0.01, "bonus buy costs %s and free spins take no stake" % g.money_short(cost))
@@ -312,10 +359,18 @@ func _run() -> void:
 		await create_timer(0.3).timeout
 		await _shot("slots_free_banner")
 	var guard := 0
+	var full_ok := true
+	var seen_win := false
 	while (bp._busy or bp._free_left > 0) and guard < 400:
+		var lr: Dictionary = bp._last
+		if bool(lr.get("free", false)) and float(lr.get("total", 0.0)) > 0.0:
+			seen_win = true
+			full_ok = full_ok and absf(float(lr["paid"]) - minf(float(lr["total"]), g.casino_max_win())) < 0.01
 		bp._machine.slam()
 		await create_timer(0.1).timeout
 		guard += 1
+	_ok(full_ok, "bought free spins pay their wins in full, no jackpot share (a win seen: %s)" % seen_win)
+	_ok(g.jackpot_pending() <= 0.0 and absf(g.jackpot_hours() - pot0) < 1e-9, "the bought spins left the jackpot alone")
 	_ok(bp._free_left == 0 and not g.ui.has("slots_free"), "the feature ends and clears its saved count")
 	# The paytable shows what a win really pays (after the jackpot's share).
 	var five: float = float(bp.math.paytable()["crown"][2]) * bp.line_bet()

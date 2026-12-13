@@ -73,7 +73,7 @@ func build_game() -> void:
 	_auto_b.set_meta("auto", true)   # A on a computer
 	_auto_b.custom_minimum_size = Vector2(72, PRIMARY_H)
 	_auto_b.size_flags_horizontal = Control.SIZE_FILL
-	_bonus_b = quiet("Bonus", _on_bonus)
+	_bonus_b = bonus_button(_on_bonus)
 	_bonus_b.custom_minimum_size = Vector2(72, PRIMARY_H)
 	_bonus_b.size_flags_horizontal = Control.SIZE_FILL
 	_spin_b = primary("SPIN", _on_spin_pressed)
@@ -157,6 +157,8 @@ func _refresh_bet() -> void:
 	var lb := line_bet() if _free_left <= 0 else _free_line
 	_bet.show_text(Game.money_short(math.total_bet(lb)), "%s a line" % Game.money_short(lb))
 	_machine.set_bet(Game.money_short(math.total_bet(lb)))
+	set_bonus_price(_bonus_b, math.bonus_buy_cost(line_bet()))
+	_bonus_b.tooltip_text = "Buy %d free spins for %s" % [SlotMath.FREE_SPINS, Game.money_short(math.bonus_buy_cost(line_bet()))] if Kit.desktop else ""
 
 
 func refresh() -> void:
@@ -246,7 +248,9 @@ func _free_spin() -> void:
 	_free_left -= 1
 	var res := math.spin(_free_line, true)
 	_save_free(res)   # the count and the win go to disk with the payout
-	var paid := Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	# Bought spins are outside the jackpot: their wins pay in full (won ones
+	# are part of the base game and keep its share).
+	var paid := Game.casino_pay(float(res["total"]), _free_cost <= 0.0) if float(res["total"]) > 0.0 else 0.0
 	res["paid"] = paid
 	_free_won += paid
 	_play(res)
@@ -407,22 +411,24 @@ func _on_bonus() -> void:
 		Motion.shake(_bonus_b)   # faded while a spin or free spins run, like the bet
 		return
 	Kit.tick()
-	var cost := math.bonus_buy_cost(line_bet())
-	var body := "%d free spins, wins ×%d.\nCost %s (%s× your bet)." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT), Game.money_short(cost), str(math.bonus_buy_cost_mult())]
-	var acts: Array = []
-	if Game.chips() >= cost:
-		acts.append({"text": "Buy · " + Game.money_short(cost), "style": "primary", "call": func(): buy_bonus()})
-	else:
-		body += "\nYou have %s." % Game.money_short(Game.chips())
-		acts.append({"text": "Buy chips", "style": "primary", "call": func(): TradeSheet.open("chips", "", "chips_in")})
-	acts.append({"text": "Not now", "style": "plain"})
-	Kit.sheet("Bonus buy", body, acts)
+	bonus_sheet(SlotMath.FREE_SPINS, "Every win pays ×%d." % int(SlotMath.FREE_MULT), "3 scatters: +%d" % SlotMath.FREE_SPINS,
+		math.bonus_buy_cost(line_bet()), math.bonus_buy_cost_mult(), total_bet(), func(): buy_bonus())
+
+
+func jackpot_stake() -> float:
+	return total_bet()
+
+
+func jackpot_extra() -> String:
+	return "Bought free spins don't play for it."
 
 
 func buy_bonus() -> bool:
 	var cost := math.bonus_buy_cost(line_bet())
 	var before := Game.chips()
-	if _busy or _free_left > 0 or not Game.casino_stake(cost, math.bonus_buy_cost_mult() + 1.0):
+	# Outside the jackpot (no roll, no share of its wins): the buy pays back
+	# exactly its worked-out return, whatever the pot holds.
+	if _busy or _free_left > 0 or not Game.casino_stake(cost, math.bonus_buy_cost_mult() + 1.0, false):
 		Kit.haptic("error")
 		Kit.toast("Can't buy the bonus now")
 		return false

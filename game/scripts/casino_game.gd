@@ -93,6 +93,7 @@ func build() -> void:
 	status = StatusRow.new()
 	if not in_jackpot():
 		status.hide_jackpot()
+	status.jackpot_pressed.connect(show_jackpot)
 	body.add_child(status)
 	area = VBoxContainer.new()
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1269,7 +1270,167 @@ func in_jackpot() -> bool:
 
 
 static func jackpot_note() -> Label:
-	return note("Jackpot: about 1 in %s bets. Max bet wins all.\nBets of %s or more only." % [Game.group(int(round(1.0 / Data.JP_CHANCE))), Game.money_short(Game.jackpot_min_bet())], UI.GOLD)
+	## The info sheet's jackpot lines: what it holds now and how to win it.
+	return note("Jackpot now %s. Each bet of %s or more has about a 1 in %s chance. A max bet wins it all, a smaller bet its share." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), jackpot_odds()], UI.GOLD)
+
+
+static func jackpot_odds() -> String:
+	## "12,000": the 1 in N chance a qualifying bet wins, from Data.
+	return Game.group(int(round(1.0 / Data.JP_CHANCE)))
+
+
+func jackpot_stake() -> float:
+	## The bet the jackpot sheet works its "your bet wins" line from: the
+	## page's own bet (slots and the forge say theirs); 0 leaves the line out.
+	return 0.0
+
+
+func jackpot_extra() -> String:
+	## A game's own line for the jackpot sheet ("Bought free spins ..."), or "".
+	return ""
+
+
+static func jackpot_rows(stake: float) -> Array:
+	## The Jackpot sheet's facts, every number from Game and Data (a test
+	## compares them): [[left, right], ...].
+	var rows: Array = [
+		["Your chance", "About 1 in %s bets" % jackpot_odds()],
+		["Bets that play", "%s or more" % Game.money_short(Game.jackpot_min_bet())],
+		["A max bet (%s) wins" % Game.money_short(Game.casino_max_bet()), "All of it"],
+	]
+	if stake > 0.0:
+		if stake < Game.jackpot_min_bet() - 0.001:
+			rows.append(["Your bet (%s) wins" % Game.money_short(stake), "Too small to play"])
+		else:
+			rows.append(["Your bet (%s) wins" % Game.money_short(stake), Game.money_short(Game.jackpot_win_for(stake))])
+	return rows
+
+
+static func jackpot_where() -> String:
+	## Where the pot comes from and where it starts and stops, from Data.
+	return "%d%% of every win here feeds it, and a little of each bet. After a win it starts again at %s, and it never grows past %s." % [int(round(Data.JP_TRIM * 100.0)), Game.money_short(Game.jackpot_seed()), Game.money_short(Game.jackpot_cap())]
+
+
+func show_jackpot() -> void:
+	## What the jackpot is, in one card: the live pot, how a bet wins it and
+	## what this bet would win. Opened by tapping the Jackpot line.
+	if not in_jackpot():
+		return
+	if Game.night_active():
+		Kit.toast("No jackpot on the house's chips")
+		return
+	Kit.tick()
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.add_child(_hero(Game.money_short(Game.jackpot_pot()), "In the pot now. A lucky bet wins it on top of its normal win."))
+	var facts := VBoxContainer.new()
+	facts.add_theme_constant_override("separation", 6)
+	for r in jackpot_rows(jackpot_stake()):
+		facts.add_child(pay_line(String(r[0]), String(r[1])))
+	box.add_child(facts)
+	var where := jackpot_where()
+	var ex := jackpot_extra()
+	if ex != "":
+		where += " " + ex
+	box.add_child(note(where))
+	Kit.sheet("Jackpot", "", [{"text": "Close", "style": "plain"}], true, box)
+
+
+# ---- bonus buy (slots and the Sun Forge) -------------------------------------------
+
+static func bonus_button(call: Callable) -> Button:
+	## The Bonus buy pill: "Bonus" with its price under it in gold and a thin
+	## gold edge, so the machine's one extra reads at a glance. Its price
+	## follows the bet (set_bonus_price). Faded like the bet while a round plays.
+	var b := quiet("", call)
+	b.set_meta("bonus", true)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var t := UI.label("Bonus", UI.FS_SECONDARY if not Kit.desktop else Kit.fs_body(), UI.TEXT, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var p := UI.label("", UI.FS_CAPTION if not Kit.desktop else Kit.fs_caption(), UI.GOLD)
+	p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(p)
+	b.add_child(v)
+	b.set_meta("bonus_price", p)
+	UI.paint(b, UI.RAISED, UI.TEXT, rad(24), Color(UI.GOLD, 0.45))
+	return b
+
+
+static func set_bonus_price(b: Button, price: float) -> void:
+	if b != null and b.has_meta("bonus_price"):
+		(b.get_meta("bonus_price") as Label).text = Game.money_short(price)
+
+
+func bonus_sheet(spins: int, what: String, more: String, cost: float, mult: float, spin_bet: float, buy: Callable) -> void:
+	## The Bonus buy card: what you get (big), the price, what each spin
+	## bets, and the plain truth about the jackpot and the return. No timer,
+	## no "only now": Not now is always there and costs nothing.
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.add_child(_hero("%d FREE SPINS" % spins, what))
+	var facts := VBoxContainer.new()
+	facts.add_theme_constant_override("separation", 6)
+	facts.add_child(pay_line("Price", "%s · %s× your bet" % [Game.money_short(cost), _mult_text(mult)], true))
+	facts.add_child(pay_line("Each spin plays", Game.money_short(spin_bet)))
+	if more != "":
+		facts.add_child(pay_line("More spins", more))
+	facts.add_child(pay_line("You have", Game.money_short(Game.chips())))
+	box.add_child(facts)
+	box.add_child(note(bonus_fine_print()))
+	var acts: Array = []
+	if Game.chips() >= cost - 0.001:
+		acts.append({"text": "Buy %d free spins · %s" % [spins, Game.money_short(cost)], "style": "primary", "call": buy})
+	else:
+		acts.append({"text": "Buy chips", "style": "primary", "call": func(): TradeSheet.open("chips", "", "chips_in")})
+	acts.append({"text": "Not now", "style": "plain"})
+	Kit.sheet("Bonus buy", "", acts, true, box)
+
+
+static func bonus_fine_print() -> String:
+	## Said on every Bonus buy card: bought spins are outside the jackpot, so
+	## their wins pay in full; and like every game they pay back a little
+	## less than they cost over time.
+	return "Bought spins don't play for the jackpot, so their wins pay in full (no %d%% share). Over time they pay back a little less than they cost, like every game here." % int(round(Data.JP_TRIM * 100.0))
+
+
+static func _mult_text(m: float) -> String:
+	## 100 or 16.7: whole numbers without a point.
+	return str(int(m)) if is_equal_approx(m, roundf(m)) else "%.1f" % m
+
+
+static func _hero(big: String, line: String) -> Control:
+	## A sheet's headline: a big gold figure on a quiet panel with one line
+	## under it.
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(UI.INK, 0.35)
+	sb.border_color = Color(UI.GOLD, 0.35)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(14 if not Kit.desktop else 8)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	p.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	p.add_child(v)
+	var b := UI.display(big, UI.FS_FIGURE if not Kit.desktop else Kit.fs_figure(), UI.GOLD)
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(b)
+	var l := UI.label(line, UI.FS_SECONDARY if not Kit.desktop else Kit.fs_secondary(), UI.TEXT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 260
+	v.add_child(l)
+	return p
 
 
 static func trim_text() -> String:
@@ -2001,6 +2162,9 @@ class StatusRow extends HBoxContainer:
 	var win_l: Label
 	var win_c: Label   # "Win", or "Back" when less came back than was bet
 	var buy_b: Button
+	signal jackpot_pressed
+	var _jp_down := Vector2(-999, -999)
+	var _jp_block: Control
 	var _tw: Tween
 	var _ctw: Tween
 	## A computer: the row sits in the rail's panel, so no panel of its own,
@@ -2031,6 +2195,16 @@ class StatusRow extends HBoxContainer:
 		lm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		add_child(lm)
+		# A tap on chips and jackpot opens the Jackpot card (what it is and how
+		# to win it): the whole block is the target, so it is a full 52 high.
+		lm.mouse_filter = Control.MOUSE_FILTER_STOP
+		lm.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+				if e.pressed:
+					_jp_down = e.global_position
+				elif _jp_down.distance_to(e.global_position) < 24.0 and not _no_jp:
+					jackpot_pressed.emit())
+		_jp_block = lm
 		var lv := VBoxContainer.new()
 		lv.add_theme_constant_override("separation", -2)
 		lm.add_child(lv)
@@ -2088,7 +2262,9 @@ class StatusRow extends HBoxContainer:
 
 	func set_jackpot(v: float) -> void:
 		if jp_l != null and not _no_jp:
-			jp_l.text = "Jackpot " + Game.money_short(v)
+			jp_l.text = "Jackpot " + Game.money_short(v) + " ›"
+			if _jp_block != null and _jp_block.tooltip_text == "":
+				_jp_block.tooltip_text = "What the jackpot is and how to win it"
 
 	var _no_jp := false
 
@@ -2096,6 +2272,9 @@ class StatusRow extends HBoxContainer:
 		## Blackjack and video poker are outside the jackpot. The third line
 		## stays (so the card is the same height on every game) and says so.
 		_no_jp = true
+		if _jp_block != null:
+			_jp_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_jp_block.tooltip_text = ""
 		if jp_l == null:
 			return
 		_no_jp_texts = ["No jackpot"]

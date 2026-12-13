@@ -34,7 +34,10 @@ const PAYLINES := [
 ## Per machine: name, a short line, how many of each symbol sit on each reel
 ## (in SYMBOLS order), what 3, 4 and 5 in a row pay (times the line bet),
 ## what 3, 4 and 5 scatters pay (times the total bet) and the bonus buy
-## price (times the total bet, for 10 free spins).
+## price (times the total bet, for 10 free spins). 1.9.x: the buy returns
+## about 98% exactly (theoretical()["bonus_rtp"]: 97.99 / 98.29 / 97.86%,
+## was 93.5 / 93.1 / 93.3%). Bought spins are outside the jackpot (no roll,
+## no share taken from their wins), so that is what they really pay.
 const THEMES := {
 	"classic": {
 		"name": "Red Sun Classic", "volatility": "Low",
@@ -48,7 +51,7 @@ const THEMES := {
 			"seven": [12, 40, 120], "bell": [11, 32, 100], "cherry": [5, 16, 45], "lemon": [3, 10, 30],
 		},
 		"scatter_pay": [2, 10, 50],
-		"bonus_buy": 17.5,
+		"bonus_buy": 16.7,
 	},
 	"neon": {
 		"name": "Neon Reef", "volatility": "Medium",
@@ -62,7 +65,7 @@ const THEMES := {
 			"seven": [15, 40, 150], "bell": [8, 25, 80], "cherry": [4, 12, 36], "lemon": [2, 7, 23],
 		},
 		"scatter_pay": [2, 12, 60],
-		"bonus_buy": 17.0,
+		"bonus_buy": 16.1,
 	},
 	"vault": {
 		"name": "Iron Vault", "volatility": "High",
@@ -76,7 +79,7 @@ const THEMES := {
 			"seven": [12, 40, 120], "bell": [6, 20, 60], "cherry": [3, 10, 30], "lemon": [2, 6, 20],
 		},
 		"scatter_pay": [3, 15, 80],
-		"bonus_buy": 17.0,
+		"bonus_buy": 16.2,
 	},
 }
 

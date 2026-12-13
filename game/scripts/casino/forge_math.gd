@@ -12,7 +12,8 @@ extends RefCounted
 ##   winning sequence adds to a total multiplier kept for the whole feature;
 ##   3+ sigils give 5 more spins.
 ## - Ante bet: +25% stake, about twice the chance of free spins.
-## - Buy free spins: 100x the bet.
+## - Buy free spins: 97x the bet (1.9.x, was 100x): about 98% back, outside
+##   the jackpot (forge_test measures it).
 ## - One round (spin plus any free spins) pays at most 5,000x the bet.
 ## Tuned by tests/forge_test.gd (Monte Carlo): about 96% back over time.
 
@@ -37,7 +38,7 @@ const W_FREE := [22.0, 20.0, 18.0, 16.0, 12.0, 10.0, 8.0, 6.0, 4.0]
 const SIGIL_W := {"base": 2.04, "ante": 2.51, "free": 1.6}
 const ORB_W := {"base": 1.15, "ante": 1.15, "free": 3.22}
 const ANTE_X := 1.25
-const BUY_X := 100.0
+const BUY_X := 97.0
 const MAX_WIN_X := 5000.0
 const FREE_SPINS := 15
 const RETRIGGER := 5

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Sun Forge page: real taps (with wobble), money settled and saved before the
 ## grid moves, bets and the ante inside the table limit, Buy free spins
-## charged 100x and paid as worked out, 48 px buttons, autoplay stops when
+## charged ForgeMath.BUY_X times the bet and paid in full as worked out, 48 px buttons, autoplay stops when
 ## you leave. Run with touch emulation and its own user folder:
 ##   printf '[application]\n\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="sol-forge-test"\n\n[input_devices]\n\npointing/emulate_touch_from_mouse=true\n' > override.cfg
 ##   godot --headless --path . -s res://tests/forge_ui_test.gd ; rm override.cfg
@@ -232,17 +232,28 @@ func _run() -> void:
 	_ok(started and busy and absf(disk - g.chips()) < 0.01, "the result is saved while the grid still moves (%.2f vs %.2f)" % [disk, g.chips()])
 	_ok(float(sp._last.get("paid", 0.0)) <= g.casino_max_win() + 0.01 and float(sp._last["x"]) <= ForgeMath.MAX_WIN_X + 1e-6, "win within the caps")
 	await _settle(sp)
-	# Buy free spins: 100x the bet, the whole feature paid at once.
+	# Buy free spins: BUY_X times the bet, the whole feature paid at once,
+	# outside the jackpot: no roll (even a forced one), no growth, no share
+	# taken from its win (1.9.x cheat check: the buy's return can't ride the pot).
 	sp._bet_i = maxi(0, sp._ladder.size() - 8)
 	sp._refresh_bet()
 	var bb: float = sp.bet()
 	var c0: float = g.chips()
+	var pot0: float = g.jackpot_hours()
+	var jn0 := int(g.counters.get("jp_n", 0))
+	g.jp_force = 1
 	var bought: bool = sp.buy_now()
+	var forced_left: int = g.jp_force
+	g.jp_force = 0
 	var br: Dictionary = sp._last
 	_ok(bought and bool(br.get("bought", false)), "buy free spins goes through")
 	var bpaid := float(br.get("paid", 0.0))
-	_ok(absf(g.chips() - (c0 - bb * 100.0 + bpaid)) < 0.01, "it costs 100x the bet (%s) and pays the worked-out feature (%s) at once" % [g.money_short(bb * 100.0), g.money_short(bpaid)])
-	_ok(absf(bpaid - minf(float(br["total"]) * (1.0 - Data.JP_TRIM), g.casino_max_win())) < 0.01 and (br["feature"]["spins"] as Array).size() >= ForgeMath.FREE_SPINS, "the feature has its %d+ spins and pays its total (less the jackpot share)" % ForgeMath.FREE_SPINS)
+	_ok(absf(g.chips() - (c0 - bb * ForgeMath.BUY_X + bpaid)) < 0.01, "it costs %sx the bet (%s) and pays the worked-out feature (%s) at once" % [str(ForgeMath.BUY_X), g.money_short(bb * ForgeMath.BUY_X), g.money_short(bpaid)])
+	_ok(absf(bpaid - minf(float(br["total"]), g.casino_max_win())) < 0.01 and (br["feature"]["spins"] as Array).size() >= ForgeMath.FREE_SPINS, "the feature has its %d+ spins and pays its total in full (no jackpot share)" % ForgeMath.FREE_SPINS)
+	_ok(forced_left == 1 and g.jackpot_pending() <= 0.0 and int(g.counters.get("jp_n", 0)) == jn0 and absf(g.jackpot_hours() - pot0) < 1e-9, "a bought feature neither rolls for nor feeds the jackpot")
+	# The Bonus pill shows the buy's price at this bet.
+	var price_l: Label = sp._buy_b.get_meta("bonus_price")
+	_ok(price_l.text == g.money_short(sp.math.buy_cost(sp.bet())), "the Bonus pill shows the price (%s)" % price_l.text)
 	_ok(absf(_disk_chips() - g.chips()) < 0.01, "the feature's pay is on disk before it plays")
 	_ok(absf(sp._net_k * float(br["total"]) - bpaid) < 0.01, "every amount the forge shows is scaled to what it paid (%.4f)" % sp._net_k)
 	if out != "":

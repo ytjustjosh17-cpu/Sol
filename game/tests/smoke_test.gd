@@ -2900,6 +2900,19 @@ func _fixwave(game) -> void:
 	_check(game.restore_code(game.backup_code()) and int(game.casino.get("jp_salt", 0.0)) != 0 and int(game.casino.get("jp_salt", 0.0)) != 12345 and game.ui.has("tower_round"), "a restore gives a fresh salt and keeps the live round")
 	game.ui.erase("tower_round")
 	game.ui.erase("crash_round")
+	# 1.9.x cheat check: free spins in play (a bonus buy) are never in a code,
+	# and a restore keeps the live count: a code made just after a buy can't
+	# hand back spins already played (play them, restore, play them again).
+	game.ui["slots_free"] = {"theme": "classic", "left": 10, "line": 5.0, "won": 0.0, "cost": 1670.0, "run": game.rebirths()}
+	var fcode: String = game.backup_code()
+	_check(not (_decode(fcode)["ui"] as Dictionary).has("slots_free") and game.ui.has("slots_free"), "a backup code leaves out free spins in play (and the live ones stay)")
+	game.ui.erase("slots_free")   # the spins are played
+	var dfree: Dictionary = game.to_dict().duplicate(true)
+	(dfree["ui"] as Dictionary)["slots_free"] = {"theme": "classic", "left": 10, "line": 5.0, "won": 0.0, "cost": 1670.0, "run": game.rebirths()}
+	_check(game.restore_code(_code_of(JSON.stringify(dfree))) and not game.ui.has("slots_free"), "a copy made mid-feature can't bring the played spins back")
+	game.ui["slots_free"] = {"theme": "classic", "left": 3, "line": 5.0, "won": 0.0, "cost": 1670.0, "run": game.rebirths()}
+	_check(game.restore_code(fcode) and int((game.ui.get("slots_free", {}) as Dictionary).get("left", 0)) == 3, "a restore keeps the free spins left now")
+	game.ui.erase("slots_free")
 	# Only bets of at least 1% of the max bet roll for the jackpot; the salt is never 0.
 	game.casino["jp_salt"] = 0.0
 	var jn0 := int(game.counters.get("jp_n", 0))

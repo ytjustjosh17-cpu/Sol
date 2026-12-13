@@ -425,6 +425,7 @@ func backup_code() -> String:
 	var dui: Dictionary = (d["ui"] as Dictionary).duplicate(true)
 	dui.erase("tower_round")
 	dui.erase("crash_round")
+	dui.erase("slots_free")   # 1.9.x: free spins in play (bought or won) stay here too, or a code replays them
 	d["ui"] = dui
 	var dc: Dictionary = (d["casino"] as Dictionary).duplicate(true)
 	dc.erase("jp_salt")
@@ -563,8 +564,10 @@ func restore_code(text: String) -> bool:
 		dcn["market_ticks"] = live["counters"].get("market_ticks", 0)
 	# Casino rounds in play stay as they are now: a backup made mid-round can't
 	# bring back a round whose outcome is already known.
+	# 1.9.x: free spins in play too (an older copy or a code made mid-feature
+	# brought back spins already played, to be played again for a better run).
 	var dui: Dictionary = d.get("ui", {})
-	for rk in ["tower_round", "crash_round"]:
+	for rk in ["tower_round", "crash_round", "slots_free"]:
 		if live["ui"].has(rk):
 			dui[rk] = live["ui"][rk]
 		else:
