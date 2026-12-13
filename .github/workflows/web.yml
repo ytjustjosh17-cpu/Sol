@@ -139,6 +139,12 @@ jobs:
           step() { "$@" >/tmp/vercel.log 2>&1 || { echo "::error::Vercel step failed: $1 $2. Reason: $(why)"; rm -f /tmp/vercel.log; exit 1; }; }
           step vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           step vercel build --prod --token="$VERCEL_TOKEN"
-          step vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+          # One compressed archive (the engine file alone is 44 MB, and single
+          # big uploads were cut off), tried up to three times.
+          for i in 1 2 3; do
+            if vercel deploy --prebuilt --prod --archive=tgz --token="$VERCEL_TOKEN" >/tmp/vercel.log 2>&1; then break; fi
+            [ "$i" = 3 ] && { echo "::error::Vercel step failed: vercel deploy. Reason: $(why)"; rm -f /tmp/vercel.log; exit 1; }
+            echo "Upload try $i did not finish: trying again."; sleep $((i * 15))
+          done
           rm -rf .vercel /tmp/vercel.log
           echo "Deployed ${{ needs.tag.outputs.tag }} to the project's production address."
