@@ -8,6 +8,7 @@
 - You can now see it work: a small ring on the tower where it taps. Turn it off in Settings, "Auto clicker taps".
 - PC: clicking a tile under the tower (Level, Boost, Auto clicker) many times quickly no longer shakes it off the screen.
 - Video takes: a near-perfect take now scores 100 on every game. In Steady shot the presenter starts inside the ring and the ring is a little bigger.
+- Property has two tabs: Buy (only what is for sale) and My properties (only what you own, with its upgrades and rent). A property you buy leaves Buy and joins My properties at once. It opens on My properties once you own one. Island estates sit in the same two lists.
 
 ## Clearer Rebirth page, a shorter away card, fairer twists
 
@@ -35,7 +36,6 @@
 - Profile has a Cloud save row (on a computer, a Cloud save button) with your code and when it last saved.
 - A brand-new game's first guide card offers "Have a code? Continue your game".
 - In a browser, a new Sol shows as Update ready in Profile: one tap saves your game and loads the new version.
-- Property has two tabs: Buy (only what is for sale) and My properties (only what you own, with its upgrades and rent). A property you buy leaves Buy and joins My properties at once. It opens on My properties once you own one. Island estates sit in the same two lists.
 
 ## Small fixes
 
