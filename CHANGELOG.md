@@ -2,16 +2,22 @@
 
 ## Browser games kept safe
 
+Released as v1.9.5.
+
 - In a browser, Saves has **Save to a file** (your game as a small file in Downloads) and **Load a file** (asks first, with the same checks as a backup code).
 - Sol asks the browser to keep its games when the computer or phone runs low on space.
 - A PC browser's Settings, About no longer talks about the Sol folder and Sol.exe.
 
 ## Mastery
 
+Released as v1.9.5.
+
 - Bought the whole tree? Your spare points now buy **Mastery** ranks: Companies, Taps, Rent, Dividends and Everything. Each rank adds a little for good (for example +2% company income) and costs a bit more than the last.
 - Open it from the Rebirth page's Mastery button once the tree is complete. Ranks stay through every rebirth.
 
 ## Cloud save never loses newer play
+
+Released as v1.9.5.
 
 - Two devices on one cloud code can no longer overwrite each other. If another phone, PC or browser saved newer play, Sol asks which game to keep and shows both: play time, net worth and rebirths. Nothing is replaced until you choose.
 - The game you don't keep stays as an older copy on its device (Saves, Older copies).
@@ -19,6 +25,8 @@
 - Saves: once your game has a cloud code, the Cloud rows sit at the top.
 
 ## Better casino bonus buys
+
+Released as v1.9.5.
 
 - Casino: Bonus buys pay a little more. On the slots, 10 free spins now cost 16.7, 16.1 or 16.2 times your bet (was 17.5, 17 and 17); on the Sun Forge, 15 free spins cost 97 times your bet (was 100). Bought spins are outside the jackpot, so their wins pay in full.
 - The Bonus button shows its price, and its card says what you get, what each spin bets and what it costs, in plain words.
