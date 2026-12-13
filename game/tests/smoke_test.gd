@@ -2939,6 +2939,17 @@ func _fixwave(game) -> void:
 	for k in ["t", "!", ""]:
 		game._guard.erase(str(int(game.started_at)) + k)
 	game._guard_write()
+	# 1.10 play test: 55 quick Start overs never push an old game's bet mark out.
+	var g_keep: Dictionary = game._guard.duplicate()
+	game._guard["1000!"] = 5.0   # an old game with a bet
+	game._guard["1000"] = 5.0
+	for i in 60:
+		game._guard[str(2000 + i)] = 1.0   # newer games, no marks
+	game._guard_write()
+	_check(game._guard.has("1000!") and not game._guard.has("2000"), "the restore guard keeps an old game's bet mark past 50 newer games")
+	game._guard = g_keep
+	game._guard_write()
+	_check(game.mastery_cost(200) > 0 and game.mastery_cost(200) >= game.mastery_cost(90), "a huge Mastery rank never wraps round to free (%d)" % game.mastery_cost(200))
 	game.restore_guard = false
 	# 3. Miner preview: what the next miner adds is what it really adds.
 	_new_game(game, true)

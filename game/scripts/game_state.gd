@@ -11388,8 +11388,9 @@ func mastery_rank(id: String) -> int:
 
 
 func mastery_cost(rank: int) -> int:
-	## Points for the next rank, from `rank` ranks owned.
-	return int(round(Data.MASTERY_BASE * pow(Data.MASTERY_GROW, float(rank))))
+	## Points for the next rank, from `rank` ranks owned (held under 1e18, so a
+	## huge rank can never wrap round to a free one; 1.10 play test).
+	return int(minf(round(Data.MASTERY_BASE * pow(Data.MASTERY_GROW, float(rank))), 1.0e18))
 
 
 func mastery_spent() -> int:

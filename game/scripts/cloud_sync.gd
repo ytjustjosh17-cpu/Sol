@@ -95,7 +95,10 @@ static func conflict() -> Dictionary:
 	## matched it: {n, play, worth, rb, at}; {} when there is no choice to make.
 	if link().is_empty():
 		return {}
-	var j = JSON.parse_string(String(_cfg().get_value(_sec(), "conflict", "")))
+	var txt := String(_cfg().get_value(_sec(), "conflict", ""))
+	if txt == "":
+		return {}   # no choice open (parsing "" logged an engine error every check; 1.10 play test)
+	var j = JSON.parse_string(txt)
 	return j if typeof(j) == TYPE_DICTIONARY else {}
 
 

@@ -375,14 +375,24 @@ static func _guard_game(k: String) -> String:
 
 func _guard_write() -> void:
 	## Keeps the records of the 50 newest games (it grew by one per new game,
-	## for ever). This game's records are always kept.
+	## for ever). This game's records are always kept, and so is every game
+	## with a bet, trade or video mark ("!", "t", "v"): 1.10 play test, 55
+	## quick Start overs pushed a game's bet mark out and an old code could
+	## then undo the bet. Marked games are few (one per game played), so the
+	## file stays small.
 	var games := {}
+	var marked := {}
 	for k in _guard.keys():
-		games[_guard_game(String(k))] = true
+		var ks := String(k)
+		var gid := _guard_game(ks)
+		games[gid] = true
+		if ks.ends_with("!") or ks.ends_with("t") or ks.ends_with("v"):
+			marked[gid] = true
 	if games.size() > 50:
 		var ids: Array = games.keys()
 		ids.sort_custom(func(a, b): return float(a) > float(b))
 		var keep := {str(int(started_at)): true}
+		keep.merge(marked)
 		for i in 50:
 			keep[ids[i]] = true
 		for k in _guard.keys():

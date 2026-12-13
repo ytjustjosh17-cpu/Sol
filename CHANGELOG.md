@@ -5,6 +5,7 @@
 - The browser version downloads about 1.6 MB less (12.5 MB down to about 10.9 MB) and starts a little sooner. The phone and PC apps are unchanged.
 - Install it: in a phone's browser, "Add to Home Screen" (or the browser's Install button on a computer) gives Sol its own icon, and it opens without the internet after the first visit.
 - A new version still always arrives: when one is out, the next visit loads it, and Update ready, Refresh does too.
+- Safer backups: a backup code made before a bet can't undo it, however many times you start over.
 
 ## Past runs
 
