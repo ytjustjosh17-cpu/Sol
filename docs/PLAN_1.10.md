@@ -54,15 +54,12 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 - Rewards are looks only, and a missed event comes back next year.
 - Shown as a card on Goals, never a pop-up. Progress counts while you're away.
 
-### B5. Phone reminders (off by default)
-- Opt in, in Settings. At most three kinds: companies full, a megaproject stage built, the daily gift ready.
-- At most one a day, a calm tone ("Your companies are full."), never at night.
-- Not on the web.
+### B5. Phone reminders: dropped (owner, 13 Dec).
 
 ## Part C: balance
 
-1. **Landlord:** rent x2.0 (was x2.5), so it no longer beats Calm late. Robot before and after.
-2. **Megaprojects and the clock:** a clock set forward moves a build on only as far as the away cap, like income (see Owner's questions).
+1. **Landlord:** rent x2.0 (was x2.5, owner: yes), so it no longer beats Calm late. Robot before and after.
+2. **Megaprojects and the clock:** a clock set forward moves a build on only as far as the away cap, like income (owner: yes).
 3. **Late runs:** check that B2's quick start keeps every run at 2 days or more, and the tree at 60 to 90 days.
 4. **Mastery:** tuned so 100% (and the final £100Qi run) does not come earlier than today.
 
@@ -71,7 +68,7 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 1. **No silent overwrites.** Each cloud save carries a save counter and play time. If the cloud copy is newer than the one this device last saw, Sol asks which to keep (plain facts: play time, net worth, rebirths), and keeps the other as an older copy in Saves.
 2. **Keep the browser save safe:** ask the browser for lasting storage (`navigator.storage.persist`), and add "Save to a file" and "Load a file" in a browser.
 3. **Install and play offline (PWA):** a small app manifest and an offline cache, so a phone can add Sol to its home screen. Update stays the calm "Update ready" row.
-4. **Fonts on the web:** if the owner confirms the Fontshare licence allows it, ship Switzer and Tanker in the web build too.
+4. **Fonts on the web:** not confirmed, so the web keeps Inter for now (owner).
 5. **First load:** measure on a mid-range phone; try to shrink the download (strip unused engine parts; the map's removal should help).
 
 ## Part E: under the hood
@@ -88,7 +85,7 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 1. Part A (quick fixes) and D1 (cloud conflict guard: it protects saves, so it comes first).
 2. Part C1 and C2 (Landlord, megaproject clock), robot before and after.
 3. B2 (fewer late chores), then B1 (Mastery), robot after each.
-4. B3 (Ledger), then B4 (City events), then B5 (reminders).
+4. B3 (Ledger), then B4 (City events).
 5. D2 to D5, then Part E.
 6. A play test round: a beginner, a cheat finder (clock, cloud and two devices), and a late-game player with an old save.
 7. Release 1.10.0. Small batches before that stay 1.9.x patches.
@@ -106,21 +103,23 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 
 ## Save safety
 
-- New saved fields: Mastery ranks, the tree plan, the Ledger, event progress, reminder settings. Each gets a load default, a `_migrate()` step and a `SAVE_VERSION` bump (R7).
+- New saved fields: Mastery ranks, the tree plan, the Ledger, event progress. Each gets a load default, a `_migrate()` step and a `SAVE_VERSION` bump (R7).
 - The cloud save counter lives in `cloud.cfg`, not the save. An old cloud copy without a counter counts as "unknown" and Sol asks before replacing it.
 - Old saves: everything they have stays; a save that already owns the whole tree opens Mastery at once.
 - Package name, Windows save folder and the web storage name never change (R6, R15).
 
 ---
 
-## Owner's questions
+## Owner's answers (13 Dec 2026)
 
-1. **After the tree:** Mastery ranks (endless, small, simple) or a whole second rebirth layer (bigger, months more)? *I recommend Mastery for 1.10.*
-2. **City events:** one a month, looks-only rewards, coming back each year. Yes? *I recommend yes.*
-3. **Phone reminders,** off by default, three kinds, at most one a day. Yes? *I recommend yes.*
-4. **Megaproject and a clock set forward:** count it only up to the away cap (like income), or leave it? *I recommend the away cap.*
-5. **Landlord:** rent x2.0, or companies x0.75? *I recommend rent x2.0 (simpler to read).*
-6. **Fonts in the browser:** can you check that the Fontshare licence allows Switzer and Tanker inside a web game? *If yes, I'll add them; if unsure, we keep Inter.*
+1. Mastery ranks after the tree: **yes**.
+2. City events, looks-only, coming back each year: **yes**.
+3. Phone reminders: **no** (B5 dropped).
+4. Megaproject and a clock set forward: **fix it** (away cap).
+5. Landlord: **rent x2.0**.
+6. Fonts in the browser: not confirmed, so **Inter stays on the web** for now.
+
+**Working together:** other sessions own cheaper PC parts and simpler videos (and releases for now), and the tap maths fix, map removal and cloud/web. Pull with rebase before every push, take the next free `SAVE_VERSION`, and only one session releases at a time.
 
 ---
 
