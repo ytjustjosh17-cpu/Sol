@@ -13,7 +13,7 @@ const KIND_ICON := {"taps": "earn", "boosts": "bolt", "level": "level", "worth":
 	"biz": "business", "expansions": "level", "managers": "profile", "mergers": "check", "deals": "coins",
 	"rivals": "goal", "props": "home", "shares": "invest", "crypto_profit": "coins", "dividends": "coins",
 	"stake_earned": "lock", "collections": "diamond", "suns": "star", "goals": "list", "synergies": "sparkle",
-	"full50": "business", "upgrades": "gear"}
+	"full50": "business", "upgrades": "gear", "secrets": "unlock"}
 const MONEY := ["worth", "shares", "crypto_profit", "dividends", "stake_earned"]
 ## How to earn a medal whose name doesn't say it, short enough for a medal
 ## row beside its "0 / 10". Profile's "Next" line reads Game.medal_how first.

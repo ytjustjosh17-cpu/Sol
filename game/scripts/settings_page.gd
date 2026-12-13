@@ -9,6 +9,7 @@ var _tap_vib: Switch
 var _sw_rows: Array = []   # [switch, row, title]: each switch row says On or Off in words
 var _motion: Switch
 var _news: Switch
+var _autofx: Switch
 var _awake: Switch
 var _rotate: Switch
 var _sound_row: Row
@@ -56,6 +57,11 @@ func build() -> void:
 	separator(st, 50)
 	_motion = _switch_row(st, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
 		Game.reduce_motion = on)
+	separator(st, 50)
+	# Rings on the tower where the auto clicker taps.
+	_autofx = _switch_row(st, "cpu", "Auto clicker taps", TowerCard.auto_fx_on(), func(on: bool):
+		Game.ui["auto_fx_off"] = not on)
+	_autofx.name = "AutoFx"
 	separator(st, 50)
 	# Two choices is a switch, not a sheet.
 	_sci = _switch_row(st, "hash", "Scientific numbers", Game.sci, func(on: bool):
@@ -124,6 +130,31 @@ func build() -> void:
 
 	# Reset: a quiet row of its own, with a confirm. Never next to the rest.
 	_reset_row(card())
+	_logo_foot()
+
+
+func _logo_foot() -> void:
+	## The phone's quiet sign-off: the Sol mark and the version, centred at
+	## the foot of Settings. Ten taps on it find a secret (LogoEgg).
+	var foot := VBoxContainer.new()
+	foot.name = "LogoFoot"
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 6)
+	foot.custom_minimum_size = Vector2(0, 84)
+	body.add_child(foot)
+	var mark := SunMark.new(9.0)
+	mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(mark)
+	var v := UI.label("Sol v" + Updater.current_version(), UI.FS_CAPTION, UI.SUB)
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(v)
+	var egg := LogoEgg.new()
+	egg.name = "LogoEgg"
+	egg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	foot.add_child(egg)
+	egg.top_level = false
 
 
 func _saves_row(parent: Control) -> Row:
@@ -403,6 +434,7 @@ func refresh() -> void:
 	_sync(_tap_vib, Kit.tap_buzz_on())
 	_sync(_motion, Game.reduce_motion)
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
+	_sync(_autofx, TowerCard.auto_fx_on())
 	_sync(_awake, bool(Game.ui.get("keep_awake", false)))
 	_sync(_rotate, bool(Game.ui.get("rotate", true)))
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
@@ -845,6 +877,9 @@ func _build_desk() -> void:
 	# that stops play: say so in its name.
 	_news = _switch_row(play.body, "news", "News toasts", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
 		Game.ui["news_quiet"] = not on)
+	_autofx = _switch_row(play.body, "cpu", "Auto clicker taps", TowerCard.auto_fx_on(), func(on: bool):
+		Game.ui["auto_fx_off"] = not on)
+	_autofx.name = "AutoFx"
 	if "desk_stay_on" in Game:
 		# On: a window left on screen keeps earning live up to the away cap,
 		# instead of going still after 5 minutes (window.cfg, not the save).
@@ -1348,6 +1383,7 @@ func _refresh_desk() -> void:
 	_sync(_motion, Game.reduce_motion)
 	_sync(_sci, Game.sci)
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
+	_sync(_autofx, TowerCard.auto_fx_on())
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
 	_report_row.set_texts("Report a problem")
 	if _about_l.has("room"):

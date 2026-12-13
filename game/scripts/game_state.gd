@@ -11,6 +11,7 @@ signal expansion_done(biz_id: String, stage: int)
 signal market_news(item: Dictionary)
 signal dividends_paid(amount: float)
 signal auto_tapped(count: int, amount: float)
+signal secret_found(name: String)   # an easter egg (Data.SECRETS): main says so in a toast
 signal desk_away_changed(away: bool)   # desktop only: the player left the PC (true) or came back (false)
 signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop what they remember of the old game
 
@@ -637,8 +638,12 @@ func synergies_for(id: String) -> Array:
 
 
 func ach_bonus() -> float:
-	## Small permanent income bonus from achievements, capped.
-	return minf(Data.ACH_BONUS_CAP, Data.ACH_BONUS * float(achieved.size()))
+	## Small permanent income bonus from achievements, capped. Secrets add none.
+	var n := 0
+	for k in achieved:
+		if not String(k).begins_with("secret_"):
+			n += 1
+	return minf(Data.ACH_BONUS_CAP, Data.ACH_BONUS * float(n))
 
 
 var _gm_live := -1.0   # global_mult worked out once while recalc() runs
@@ -6925,6 +6930,73 @@ func next_achievement() -> Dictionary:
 	return {"title": best["title"], "progress": best_p, "how": ach_how(String(best["m"]))}
 
 
+# ---- secrets (easter eggs) -------------------------------------------------
+
+func secrets_found() -> Dictionary:
+	## Secret id -> when found. Saved as numbers in counters ("secret_<id>"),
+	## so a rebirth keeps them and no save field is added.
+	var out := {}
+	for sd in Data.SECRETS:
+		var k := "secret_" + String(sd[0])
+		if float(counters.get(k, 0.0)) > 0.0:
+			out[String(sd[0])] = float(counters[k])
+	return out
+
+
+static func secret_name(id: String) -> String:
+	for s in Data.SECRETS:
+		if String(s[0]) == id:
+			return String(s[1])
+	return ""
+
+
+func find_secret(id: String) -> bool:
+	## Marks a secret found (once). True the first time. Unknown ids do nothing.
+	if secret_name(id) == "" or secrets_found().has(id):
+		return false
+	counters["secret_" + id] = maxf(1.0, now())
+	GameLog.info("game", "Secret found")
+	_save_soon = true
+	_mark()   # the Secrets medal climbs on the next achievement check
+	secret_found.emit(secret_name(id))
+	return true
+
+
+func logo_egg_ready() -> bool:
+	## The Sol logo's one-time gift: not yet taken in this save.
+	return float(counters.get("egg_logo", 0.0)) <= 0.0
+
+
+func logo_egg_amount() -> float:
+	return safe_money(maxf(0.0, net_worth()) * Data.EGG_LOGO_SHARE)
+
+
+func claim_logo_egg(shown := -1.0) -> float:
+	## Pays the gift once per save (a rebirth keeps the mark). 0 if taken.
+	## shown: the amount the sheet said, paid as shown (never more than a
+	## fifth over today's 5%, so an old sheet can't pay a bigger worth).
+	if not logo_egg_ready():
+		return 0.0
+	var v := logo_egg_amount()
+	if shown >= 0.0:
+		v = minf(shown, v * 1.2)
+	counters["egg_logo"] = 1.0
+	_pay(v)
+	_save_soon = true
+	GameLog.info("game", "Logo gift claimed (%s)" % money(v))
+	find_secret("logo")
+	return v
+
+
+func _secret_checks() -> void:
+	## Night owl: playing (a tap in the last minute) between 3 and 4 am.
+	if secrets_found().has("night") or now() - last_tap_at > 60.0:
+		return
+	var h := int(Time.get_datetime_dict_from_unix_time(int(_local_now()))["hour"])
+	if h >= int(Data.EGG_NIGHT[0]) and h < int(Data.EGG_NIGHT[1]):
+		find_secret("night")
+
+
 func medal_how(m: String) -> String:
 	## Same as ach_how (medals are achievements grouped by what they measure).
 	return ach_how(m)
@@ -7561,6 +7633,8 @@ func _build_achievements() -> Array:
 		a.append({"id": pair[0], "title": "%d head office upgrade%s" % [n, "" if n == 1 else "s"], "m": "upgrades", "goal": float(n)})
 	for n in [10, 100]:
 		a.append({"id": "boosts_%d" % n, "title": "%d boosts" % n, "m": "boosts", "goal": float(n)})
+	for n in range(1, Data.SECRETS.size() + 1):   # secrets: never says how (an extra)
+		a.append({"id": "secret_%d" % n, "title": "Secret #%d" % n, "m": "secrets", "goal": float(n)})
 	# 1.7: videos and apps (extras: completion() leaves them out, Data.MEDALS_EXTRA).
 	for n in [1, 25, 100, 500]:
 		a.append({"id": "rec_%d" % n, "title": "Record %d video%s" % [n, "" if n == 1 else "s"], "m": "recorded", "goal": float(n)})
@@ -7594,6 +7668,7 @@ func metric(m: String) -> float:
 		"taps": return float(taps)
 		"worth": return _nw_check if _nw_check >= 0.0 else net_worth()
 		"megas": return float(counters.get("megas_done", 0.0))   # C3: finished, in all runs
+		"secrets": return float(secrets_found().size())
 		"biz": return float(biz.size() - (1 if biz.has(GAMING_ID) else 0))   # the Casino company is tree content: not a step to "17 companies"
 		"expansions": return float(counters.get("expansions", 0)) - float(counters.get("gaming_exp", 0))
 		"props": return float(props.size())
@@ -7655,6 +7730,7 @@ static func medal_floor(a: Dictionary) -> float:
 
 
 func _check_achievements() -> void:
+	_secret_checks()
 	var got := false
 	_nw_check = net_worth()   # up to 16 worth goals read it; work it out once
 	_track_run(_nw_check)
@@ -7665,6 +7741,8 @@ func _check_achievements() -> void:
 			achieved[a["id"]] = true
 			got = true
 			GameLog.info("game", "Achievement: %s" % a["title"])
+			if String(a["m"]) == "secrets":
+				continue   # a secret is its own reward: no cash, no claim
 			var reward := maxf(maxf(500.0, reward_income() * 1.0), medal_floor(a))
 			add_reward("ach:" + String(a["id"]), "ach", String(a["title"]), reward)   # waits for a tap
 	_nw_check = -1.0
@@ -8935,6 +9013,8 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	## cap and the time shown, so a PC left open never earns more than a
 	## phone closed at the last touch. 0 on a phone.
 	var s := maxf(0.0, seconds)
+	if s >= Data.EGG_AWAY_S:
+		find_secret("away")   # a secret: back after a week away
 	var pre := clampf(since_input, 0.0, offline_cap_h() * 3600.0) if is_finite(since_input) else 0.0
 	# Roll today's goals first, so things that finish while away can't pay
 	# out on yesterday's list.

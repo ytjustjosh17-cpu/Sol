@@ -39,7 +39,12 @@ static func shake(c: Control) -> void:
 	Kit.haptic("error")
 	if reduced():
 		return
-	var x0 := c.position.x
+	# A shake that starts while one runs keeps the first one's home: reading
+	# position.x mid-shake walked a spam-clicked tile off screen.
+	var old = c.get_meta("tw_shake") if c.has_meta("tw_shake") else null
+	var running: bool = old is Tween and (old as Tween).is_valid() and (old as Tween).is_running()
+	var x0: float = c.get_meta("shake_x0", c.position.x) if running else c.position.x
+	c.set_meta("shake_x0", x0)
 	var t := tween(c, "shake")
 	for a in [10.0, -8.0, 5.0, -3.0, 0.0]:
 		t.tween_property(c, "position:x", x0 + a, 0.06).set_trans(Tween.TRANS_SINE)

@@ -816,7 +816,10 @@ const JP_MIN_FRAC := 0.01         # only bets of at least 1% of the max bet roll
 # speed it slows to AUTO_TIRED_RATE taps a second (levels 1 and 2 never tire).
 # 1.3.1: was a tap every 2 s up to every 0.5 s, which felt too slow to buy.
 # Each level pays back in about 10 to 30 minutes of play when bought.
-const AUTO_LEVELS := [[5.0e3, 1.0], [6.0e4, 2.0], [8.0e5, 3.0], [1.5e7, 4.0], [5.0e8, 5.0], [1.5e10, 6.0]]
+# 1.9.2 (owner: "not really worth its cost"): faster at every level (was 1 to
+# 6 a second); its heat per tap was cut so the top level still tires after
+# about 18 minutes, to the same 2 a second as before (long sittings barely move).
+const AUTO_LEVELS := [[5.0e3, 2.0], [6.0e4, 3.0], [8.0e5, 4.0], [1.5e7, 5.0], [5.0e8, 6.0], [1.5e10, 8.0]]
 const AUTO_TAP_SHARE := 0.5
 const AUTO_HEAT := 0.25           # heat each auto tap adds to its own heat (a1 M7: never the thumb's)
 const AUTO_COOL := 0.5            # its heat cools this much a second (by the clock between runs too)
@@ -1039,10 +1042,22 @@ const MEDALS := {"taps": "Tapper", "worth": "Fortune", "biz": "Owner", "expansio
 	"rivals": "Rival", "goals": "Goal getter", "suns": "Sun catcher", "props": "Landlord", "shares": "Shareholder",
 	"crypto_profit": "Crypto", "dividends": "Dividends", "stake_earned": "Locked coins", "collections": "Collector",
 	"home": "Homes", "level": "Level", "boosts": "Booster",
-	"recorded": "Camera", "edited": "Editor", "uploaded": "Uploader", "subs": "Creator awards", "apps": "Apps"}
+	"recorded": "Camera", "edited": "Editor", "uploaded": "Uploader", "subs": "Creator awards", "apps": "Apps", "secrets": "Secrets"}
 # 1.7: video and app medals are extras: completion() counts only the others,
 # so a player who never makes videos can still reach 100%.
-const MEDALS_EXTRA := ["recorded", "edited", "uploaded", "subs", "apps"]
+const MEDALS_EXTRA := ["recorded", "edited", "uploaded", "subs", "apps", "secrets"]
+# Secrets (easter eggs): each one found climbs the Secrets medal a tier
+# ("Secret #1", ...). The list never says how; a found one shows its name.
+# They are extras (never in completion) and add no income bonus.
+# [id, name once found]. Saved as counters "secret_<id>": never rename an id.
+const SECRETS := [["logo", "Knock knock"], ["night", "Night owl"], ["combo", "In the zone"],
+	["away", "Long way home"], ["tour", "Tourist"]]
+const EGG_LOGO_TAPS := 10       # taps on the Sol logo in a row...
+const EGG_LOGO_SHARE := 0.05    # ...for a one-time gift of this share of net worth (once per save)
+const EGG_COMBO := 300          # a tap combo this long
+const EGG_AWAY_S := 7.0 * 86400.0   # back after a week or more away
+const EGG_NIGHT := [3, 4]       # playing between 3 and 4 in the morning (local)
+const EGG_TOUR := 5             # this many different main sections in one sitting
 const SHOWCASE_MAX := 4
 # How to earn each kind of achievement, in a few plain words (by its measure).
 # %d in the suns line is the number of golden suns a day (Game.ach_how fills it).
@@ -1060,6 +1075,7 @@ const ACH_HOW := {
 	"megas": "Build megaprojects (Business, More)",
 	"recorded": "Record videos in Camera", "edited": "Edit videos in Video Editor",
 	"uploaded": "Upload videos to " + TUBE_NAME, "subs": "Gain subscribers on " + TUBE_NAME, "apps": "Install apps on your PC",
+	"secrets": "Hidden. Keep exploring",
 }
 const RUSH_S := 600.0                # +1× income for 10 minutes, only while playing
 const CRIT_BASE := 0.04              # chance of a critical tap, +0.2% per level

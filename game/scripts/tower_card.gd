@@ -73,6 +73,7 @@ func _ready() -> void:
 	add_child(_fx_top)
 	tier = _tier_now()
 	Game.changed.connect(_on_game_changed)
+	Game.auto_tapped.connect(_on_auto_tapped)
 	resized.connect(_reshape)
 
 
@@ -480,6 +481,62 @@ func key_tap(event: InputEvent) -> float:
 	return v
 
 
+# ---- the auto clicker's taps, seen ----------------------------------------
+# Each auto tap lights a window and leaves a small ring where it "clicked".
+# Off in Settings (Auto clicker taps) and with Less motion; at most
+# AUTO_FX_MAX rings a second, so a fast level never floods the tower.
+
+const AUTO_FX_MAX := 6.0
+var _auto_fx_ms := -10000
+
+
+static func auto_fx_on() -> bool:
+	return not bool(Game.ui.get("auto_fx_off", false))
+
+
+func _on_auto_tapped(n: int, _v: float) -> void:
+	if n <= 0 or not auto_fx_on() or Motion.reduced() or not is_visible_in_tree() or _rows == 0:
+		return
+	var ms := Time.get_ticks_msec()
+	if ms - _auto_fx_ms < int(1000.0 / AUTO_FX_MAX):
+		return
+	_auto_fx_ms = ms
+	var g := _geo()
+	var i := randi() % (COLS * _rows)
+	var r := _window_rect(i, g)
+	if r.end.y > size.y - 42.0:
+		return   # the lobby
+	_flash_index = i
+	_flash_time = 0.12
+	_flash_layer.queue_redraw()
+	var ring := AutoRing.new()
+	ring.position = r.get_center()
+	_top().add_child(ring)
+
+
+class AutoRing extends Control:
+	## One auto tap: a small ring that opens and fades where it clicked.
+	var t := 0.0
+	const LIFE := 0.4
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_meta("auto_ring", true)
+
+	func _process(delta: float) -> void:
+		t += delta
+		if t >= LIFE:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var k := clampf(t / LIFE, 0.0, 1.0)
+		var e := 1.0 - (1.0 - k) * (1.0 - k)
+		draw_arc(Vector2.ZERO, lerpf(3.0, 13.0, e), 0.0, TAU, 24, Color(UI.FLASH, 0.9 * (1.0 - k)), 1.5, true)
+		draw_circle(Vector2.ZERO, lerpf(2.5, 0.5, e), Color(UI.TEXT, 1.0 - k))
+
+
 func _key_pos() -> Vector2:
 	## Where a key tap shows: somewhere on the tower's face.
 	if size.x < 100.0 or size.y < 100.0:
@@ -572,6 +629,8 @@ func _combo_tick(pos: Vector2) -> void:
 	if _combo in COMBO_MARKS:
 		_combo_mark = true
 		_combo_pos = pos
+	if _combo == Data.EGG_COMBO:
+		Game.find_secret("combo")   # a secret: a long unbroken combo
 
 
 func _show_combo() -> void:

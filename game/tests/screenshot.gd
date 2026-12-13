@@ -212,6 +212,33 @@ func _run() -> void:
 		CloudSync.forget()
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "egg":
+		# SHOT_ONLY=egg (1.9.2): Settings' foot with the Sol mark, the gift's
+		# sheet, and the Secrets medal with one found.
+		main._clear_stack()
+		var stp := SettingsPage.new()
+		main.push(stp)
+		await create_timer(0.8).timeout
+		stp.scroll.scroll_vertical = 100000
+		await create_timer(0.5).timeout
+		await _shot("23o_settings_foot")
+		for i in Data.EGG_LOGO_TAPS:
+			LogoEgg.tap()
+		await create_timer(0.8).timeout
+		await _shot("23p_logo_gift")
+		root.get_node("Kit").close_top()
+		main._clear_stack()
+		g.find_secret("logo")
+		g._check_achievements()
+		AchievementsPage._filter = "other"
+		var ap := AchievementsPage.new()
+		main.push(ap)
+		await create_timer(1.0).timeout
+		ap.scroll.scroll_vertical = 100000
+		await create_timer(0.4).timeout
+		await _shot("23q_secrets_medal")
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "c3":
 		await _c3_shots()   # SHOT_ONLY=c3: megaprojects, the Business card and the skyline landmarks (1.9)
 		quit()

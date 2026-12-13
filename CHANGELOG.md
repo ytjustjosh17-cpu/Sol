@@ -1,5 +1,14 @@
 # Changelog
 
+## Secrets, a faster auto clicker and fairer video takes
+
+- Sol has a few secrets. Achievements has a new Secrets medal: "Secret #1", "Secret #2" and so on, with no clue how. They are extras and never count towards completion. One of them hides a one-time gift.
+- The phone's Settings now ends with the Sol mark and the version.
+- The auto clicker taps faster at every level: 2, 3, 4, 5, 6 and 8 taps a second (was 1 to 6). It still tires in long sittings.
+- You can now see it work: a small ring on the tower where it taps. Turn it off in Settings, "Auto clicker taps".
+- PC: clicking a tile under the tower (Level, Boost, Auto clicker) many times quickly no longer shakes it off the screen.
+- Video takes: a near-perfect take now scores 100 on every game. In Steady shot the presenter starts inside the ring and the ring is a little bigger.
+
 ## Clearer Rebirth page, a shorter away card, fairer twists
 
 - Rebirth: the forecast is two short lines, "Now: 2,796 points" and "At £10Qa: 6,150 points (+120%)". The header says the big number is points to spend.

@@ -1339,6 +1339,51 @@ func _min_window() -> void:
 	_soft(m.x >= MIN_WINDOW.x - 1.0 and m.y >= MIN_WINDOW.y - 1.0, "the window can't shrink below %dx%d (min size %dx%d)" % [int(MIN_WINDOW.x), int(MIN_WINDOW.y), int(m.x), int(m.y)])
 
 
+func _logo_egg_desk() -> void:
+	## A secret: ten quick clicks on the sidebar's Sol mark offer the
+	## one-time gift in a sheet (nothing paid until Claim).
+	await _close_all()
+	var egg: Control = _sidebar().find_child("LogoEgg", true, false) if _sidebar() != null else null
+	_ok(egg != null and egg.is_visible_in_tree(), "Sidebar: the Sol mark hides a secret")
+	if egg == null:
+		return
+	var p := egg.get_global_rect().get_center()
+	for i in Data.EGG_LOGO_TAPS:
+		await _click(p)
+	var st: Array = kit.get("_stack")
+	var title := String(st.back().get("title", "")) if not st.is_empty() else ""
+	_ok(title == "You found a secret" and g.logo_egg_ready(), "Sidebar: ten clicks on the mark offer the gift (%s)" % title)
+	await _close_all()
+
+
+func _tile_spam_desk() -> void:
+	## Spam-clicking a tile that says "not yet" shakes it each time, and the
+	## row stays put: a shake that read its home mid-shake once walked the
+	## tiles off screen.
+	await _set_size(_dev("desk-1920"))
+	await _close_all()
+	main.show_page(0)
+	await _settle(0.3)
+	var ep: Control = main._pages[0]
+	var tile: Control = ep.get("_dk_auto")
+	if tile == null:
+		_ok(false, "Earn: the Auto clicker tile is there")
+		return
+	var keep_cash: float = g.cash
+	var keep_rm: bool = g.reduce_motion
+	g.reduce_motion = false
+	g.cash = 0.0
+	await _settle(0.1)
+	var x0: float = tile.position.x
+	for i in 40:
+		ep.call("_on_auto_desk")
+		await create_timer(0.015).timeout
+	await _settle(0.8)
+	_ok(absf(tile.position.x - x0) < 0.5, "Earn: a spam-clicked tile shakes and comes back (%.1f to %.1f)" % [x0, tile.position.x])
+	g.cash = keep_cash
+	g.reduce_motion = keep_rm
+
+
 func _smart_spend_desk() -> void:
 	## Earn > Spend smart on a computer: the first click opens its settings
 	## (a small sheet), right-click and the gear open them too, and once
@@ -3157,6 +3202,8 @@ func _run() -> void:
 	await _map_joins()
 	await _review_focus()
 	await _review_quit_casino_backup()
+	await _tile_spam_desk()
+	await _logo_egg_desk()
 	await _smart_spend_desk()   # near the end: it spends, which moves later checks' numbers
 	await _quit_check()   # last: the close ends the visit
 	_ok(checked > 150 * maxi(1, ran), "the audit looked at enough text and buttons (%d on %d sizes)" % [checked, ran])

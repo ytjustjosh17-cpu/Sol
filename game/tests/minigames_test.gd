@@ -267,7 +267,7 @@ const PERSONA := {
 	"careless": {"lag": 0.4, "lag_sd": 0.1, "aim_px": 10.0, "time_sd": 0.1, "bias": 0.03, "gain": 3.5, "hand": 0.9, "predict": 0.2, "lapse": 0.12, "tol_px": 16.0},
 }
 const HUMAN_LO := 78           # a human's average, every game, both sizes: near the robot's 85
-const HUMAN_HI := 92
+const HUMAN_HI := 94           # 1.9.2: a near-perfect take reads as 100 (MiniGame.TOP), so a little higher
 const CARELESS_GAP := 10       # a careless player at least this far under a human
 const CARELESS_MIN := 25       # and still not hopeless
 const ROUND_MAX_S := 26.0      # Record's 3-2-1, play and the card
@@ -598,9 +598,11 @@ func _sizes() -> void:
 func _bonus() -> void:
 	var g := _new_game("steady", false, 2)
 	g.setup(false, 0.2)
-	_ok(g.final_score(0.5) == 60, "bonus: +20%% lifts 50 to 60 (%d)" % g.final_score(0.5))
+	_ok(g.final_score(0.5) == roundi(0.5 / K["TOP"] * 120.0), "bonus: +20%% lifts 50 to %d (%d)" % [roundi(0.5 / K["TOP"] * 120.0), g.final_score(0.5)])
 	_ok(g.final_score(0.0) == 0, "bonus: a blank take stays 0")
 	_ok(g.final_score(0.95) == 100, "bonus: never over 100")
+	g.bonus = 0.0
+	_ok(g.final_score(K["TOP"]) == 100 and g.final_score(0.9) == 92, "a take %d%% good or better is a 100; 90%% is a 92 (%d)" % [roundi(K["TOP"] * 100.0), g.final_score(0.9)])
 	g.queue_free()
 	await process_frame
 

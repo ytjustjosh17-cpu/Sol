@@ -276,9 +276,12 @@ func _end_play() -> void:
 	_sfx("buy" if score >= 65 else "tap")
 
 
+const TOP := 0.98   # 1.9.2: play this good (or better) is a 100: a near-perfect take reads as perfect
+
+
 func final_score(r: float) -> int:
 	## 0..100 from the play's 0..1, the bonus included.
-	return clampi(roundi(clampf(r, 0.0, 1.0) * 100.0 * (1.0 + bonus)), 0, 100)
+	return clampi(roundi(clampf(r / TOP, 0.0, 1.0) * 100.0 * (1.0 + bonus)), 0, 100)
 
 
 func _finish() -> void:

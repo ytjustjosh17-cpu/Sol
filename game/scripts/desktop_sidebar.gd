@@ -111,6 +111,11 @@ func _ready() -> void:
 	_word = UI.display("SOL", 22)
 	_word.position = Vector2(52, (Kit.TOPBAR_H - 30.0) * 0.5)
 	add_child(_word)
+	var egg := LogoEgg.new()   # a secret: ten clicks on the mark
+	egg.name = "LogoEgg"
+	egg.position = Vector2.ZERO
+	egg.size = Vector2(120, Kit.TOPBAR_H)
+	add_child(egg)
 	var outer := VBoxContainer.new()
 	outer.name = "Items"
 	outer.add_theme_constant_override("separation", 2)

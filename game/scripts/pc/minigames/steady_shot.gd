@@ -9,7 +9,7 @@ extends MiniGame
 ## Positions are in "frame units": 1 is half the stage's short side.
 
 const SPEED := 0.5          # frame units a second (calm: 60%)
-const FLAT := 0.13          # inside this, full marks (the ring)
+const FLAT := 0.14          # inside this, full marks (the ring; 1.9.2: was 0.13)
 const FALL := 0.3           # marks fall to nothing over this past the ring
 const WOBBLE := 0.03        # the hand-held shake on top of the walk
 const JOG_AT := 0.5         # the jog starts this far through the round
@@ -45,7 +45,7 @@ func _reset() -> void:
 	cam = Vector2.ZERO
 	_way_a = rng.randf_range(0.0, TAU)
 	_turn = 1.0 if rng.randf() < 0.5 else -1.0
-	subj = Vector2.from_angle(_way_a) * 0.75
+	subj = Vector2.ZERO   # 1.9.2: they start in the ring (it began out of it: a lost second every round)
 	_pick_way()
 	vel = Vector2.ZERO
 	jog = 0.0

@@ -8,6 +8,7 @@ var _laying := false
 var _pages: Array = []
 var _nav: NavBar
 var _current := 0
+var _toured := {}   # sections opened this sitting (a secret)
 var _back_armed := false
 var _stack: Array = []
 var back_btn: Button   # bottom right, under the thumb; shown while a page is open
@@ -48,6 +49,7 @@ func _ready() -> void:
 		set_process_unhandled_key_input(false)
 		return
 	add_child(CloudSync.new())   # 1.9.x: one cloud code per game, kept up to date (CloudSync.me)
+	Game.secret_found.connect(_on_secret)
 	# The Settings switch decides, both ways (the project default is off).
 	DisplayServer.screen_set_keep_on(bool(Game.ui.get("keep_awake", false)))
 	# Save trouble is said in a toast, never a pop-up: once at start (a
@@ -510,6 +512,10 @@ func tab_request(i: int) -> void:
 	show_page(i)
 
 
+func _on_secret(n: String) -> void:
+	Kit.toast("Secret found: " + n, true)
+
+
 func show_page(i: int) -> void:
 	if Kit.desktop and i == 2:
 		# Invest: Property, or My PC where Shares and Crypto live now.
@@ -522,6 +528,9 @@ func show_page(i: int) -> void:
 	if i >= _pages.size() or _pages[i] == null:
 		if not _ensure_section(i):
 			return
+	_toured[i] = true
+	if _toured.size() == Data.EGG_TOUR:
+		Game.find_secret("tour")   # a secret: every main part in one sitting
 	var leaving: Control = null   # an open detail page fades out with the tab
 	if not _stack.is_empty():
 		if i == _current:

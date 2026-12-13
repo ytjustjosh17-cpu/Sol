@@ -2032,6 +2032,7 @@ func _test_v13(game) -> void:
 	_c4(game)
 	_c3(game)
 	_cloud(game)
+	_secrets(game)
 	_house(game)
 	_w2fix(game)
 	_v16(game)
@@ -3500,6 +3501,48 @@ func _desktop(game) -> void:
 	_new_game(game, true)
 
 
+func _secrets(game) -> void:
+	## Secrets (easter eggs): the logo's gift is 5% of net worth, paid once
+	## per save (a rebirth and a reload keep the mark); each secret found once
+	## climbs the Secrets medal ("Secret #1", never how), which is an extra:
+	## not in completion, no income bonus.
+	_new_game(game, true)
+	game.cash = 1.0e6
+	game.recalc()
+	_check(game.logo_egg_ready() and game.secrets_found().is_empty(), "secrets: a new game has found none")
+	var want: float = game.net_worth() * Data.EGG_LOGO_SHARE
+	_check(absf(game.logo_egg_amount() - want) < 0.01 and is_equal_approx(Data.EGG_LOGO_SHARE, 0.05), "secrets: the logo gift is 5%% of net worth (%s)" % game.money_short(want))
+	var c0: float = game.cash
+	var got: float = game.claim_logo_egg(game.logo_egg_amount())
+	_check(absf(got - want) < 0.01 and absf(game.cash - c0 - got) < 0.01, "secrets: the gift pays what the sheet said")
+	_check(game.claim_logo_egg() == 0.0 and not game.logo_egg_ready(), "secrets: the gift pays once")
+	game._check_achievements()
+	_check(game.secrets_found().has("logo") and game.achieved.has("secret_1"), "secrets: the logo is a secret and climbs Secrets to Secret #1")
+	var plain := 0
+	for k in game.achieved:
+		if not String(k).begins_with("secret_"):
+			plain += 1
+	_check(is_equal_approx(game.ach_bonus(), minf(Data.ACH_BONUS_CAP, Data.ACH_BONUS * float(plain))) and "secrets" in Data.MEDALS_EXTRA and game.reward_for("ach:secret_1").is_empty(), "secrets: no income bonus, no cash, not in completion")
+	_check(not game.find_secret("logo") and not game.find_secret("nope"), "secrets: each counts once; unknown ids do nothing")
+	var ttl := ""
+	for a in game.achievements():
+		if String(a["m"]) == "secrets":
+			ttl += String(a["title"]) + "|"
+	_check(ttl.begins_with("Secret #1|Secret #2") and String(Data.ACH_HOW["secrets"]).find("logo") < 0, "secrets: the list says Secret #1, #2, ... and never how")
+	game.apply_offline(Data.EGG_AWAY_S + 60.0)
+	_check(game.secrets_found().has("away"), "secrets: back after a week away")
+	var back: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	var bc: Dictionary = back["counters"]
+	_check(float(bc.get("egg_logo", 0.0)) > 0.0 and float(bc.get("secret_logo", 0.0)) > 0.0 and float(bc.get("secret_away", 0.0)) > 0.0 and game.save_problem(back) == "", "secrets: saved as plain numbers in counters (no new field)")
+	game.cash = 1.0e15
+	game.recalc()
+	var rbn: int = game.rebirths()
+	game.do_rebirth()
+	var sf: Dictionary = game.secrets_found()
+	_check(game.rebirths() == rbn + 1 and not game.logo_egg_ready() and sf.has("logo") and sf.has("away"), "secrets: a rebirth keeps them (the gift stays taken; %d rebirths, %s)" % [game.rebirths(), str(sf.keys())])
+	_new_game(game, true)
+
+
 func _cloud(game) -> void:
 	## Cloud save (1.9): codes read as the server reads them; only a good
 	## answer counts (a backup code, or a code of the right shape); every
@@ -3871,7 +3914,7 @@ func _rbfix(game) -> void:
 		"level": Data.MAX_LEVEL, "synergies": Data.SYNERGIES.size(), "full50": Data.BUSINESSES.size(),
 		"upgrades": Data.UPGRADES.size(), "rivals": Data.RIVALS.size(), "expansions": Data.BUSINESSES.size() * Data.MAX_STAGE,
 		"apps": Data.PC_APPS.filter(func(x): return not bool(x["builtin"]) and int(x["step"]) <= Data.PC_STEP).size(),
-		"megas": Data.MEGAPROJECTS.size()}
+		"megas": Data.MEGAPROJECTS.size(), "secrets": Data.SECRETS.size()}
 	var open_ended := ["taps", "worth", "shares", "crypto_profit", "dividends", "stake_earned", "suns", "deals", "goals", "boosts",
 		"recorded", "edited", "uploaded", "subs"]
 	var bad: Array = []

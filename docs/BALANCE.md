@@ -776,7 +776,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Converting coins | sell at the usual 0.5% spread, then buy the other coin; nothing gained, so no loop | `convert_coin()` |
 | Mining | one pool of miners mining one coin you choose (switch free, any time); a miner earns 4% of its price an hour in £ for any coin (pays back in about a day), capped at 23% of company income after every bonus, the tree's too (never under £2K/h, 1.2; a quarter until 1.8 made power cheap: 5% of mining, see "1.8: cheaper mining power") because a buy-by-payback player let mining outrun companies; each miner costs ×1.7 more, 40 max, which keeps mining to roughly 10 to 25% of income. 1.5.x: a miner that would add nothing (at the cap) can't be bought (a3 M7), unless more miners open the next cooling level; the tree's mining lifts the cap a point for each +100% (a1 M13, whole tree about +10.6 points) | `RIG_*`, `MINE_*`, `miner_block_reason()` |
 | Head office | eight one-off upgrades: taps ×1.5, deals 25% sooner, expansions 15% quicker (twice), +1 golden sun a day, locked coins +25%, miners +25%, managers take 6%; plus Away time, six steps of +1 h on the away cap (£100K, £500K, £50M, £5B, £500B, £50T) | `UPGRADES`, `AWAY_STEP_PRICES` |
-| Auto clicker | 6 levels (1.3.x, owner: "isn't really worth it"): £5K, £60K, £800K, £15M, £500M, £15B for 1, 2, 3, 4, 5, 6 taps a second, each worth half a tap (no big taps or Frenzy); only while playing, pauses 2 min after the last touch. 1.5.x (a1 M7): it has its own heat (`AUTO_HEAT` 0.25 a tap, cooling `AUTO_COOL` 0.5 a second, saved); past 1,200 it slows to `AUTO_TIRED_RATE` (2 a second) at full pay, so levels 1 and 2 never tire, level 6 after about 20 minutes, a higher level never pays less, and it never tires the thumb; reset by rebirth | `AUTO_LEVELS`, `AUTO_HEAT`, `auto_tick()` |
+| Auto clicker | 6 levels (1.3.x, owner: "isn't really worth it"): £5K, £60K, £800K, £15M, £500M, £15B for 2, 3, 4, 5, 6, 8 taps a second (1.9.2; was 1 to 6), each worth half a tap (no big taps or Frenzy); only while playing, pauses 2 min after the last touch. 1.5.x (a1 M7): it has its own heat (`AUTO_HEAT` 0.25 a tap, cooling `AUTO_COOL` 0.5 a second, saved); past 1,200 it slows to `AUTO_TIRED_RATE` (2 a second) at full pay, so level 1 never tires, level 6 after about 13 minutes, a higher level never pays less, and it never tires the thumb; reset by rebirth | `AUTO_LEVELS`, `AUTO_HEAT`, `auto_tick()` |
 | Selling a company | half its value (value = 60% of what was spent), so always a loss; not while expanding | `sell_business()` |
 | Managers | can be switched off (no expanding, no cut) and on again. 1.5.x (a1 M6): while you are away they start an expansion at the moment the away pay would have covered it (pay comes in evenly), not only when you come back; one that would be done by now is done. They take their cut on the away pay too, so switching one on only for the time away pays the cut | `set_manager_on()`, `_managers_away()` |
 | Bank savings | 1.4: 0.8% an hour (was 0.2%), capped at 10% of base income (floor £100/h), so the first 12.5 hours of base income saved earn the full rate; nothing while you owe the bank; reset by rebirth | `BANK_*`, `savings_per_hour()`, `savings_rate_now()` |
@@ -1104,6 +1104,21 @@ Dividends an hour, normal seed 1 (`SIM_PARTS=1`; best share yield a day in brack
 Company income is about the same (£26T to £27T an hour at day 45), so after day 35 dividends still grow past it (see the open questions).
 
 New robot switches: `SIM_FULL=1` (the completionist, see "Whole game, 100%"), `SIM_CHASE=N` (a 1-minute visit every N minutes, 7am to 10pm), `SIM_SESS="hour:seconds,..."` (your own visits), `SIM_PARTS=1` (income parts and best dividend yield each day).
+
+## Faster auto clicker again (owner, 1.9.2)
+
+Owner: "make the auto clicker click more, it isn't really worth its cost". `AUTO_LEVELS` taps a second went from 1, 2, 3, 4, 5, 6 to 2, 3, 4, 5, 6, 8 at the same prices. Its heat (`AUTO_HEAT` 0.25) and tired rate (2 a second) are unchanged, so long sittings end up where they were. A first try that also cut the heat to 0.15 and kept 3 a second when tired made 8-hour PC days 18% quicker to £10B; it was dropped. Robot, seed 1, 30 days, £10B day / 90% day, before against after:
+
+| Player | Before | After |
+|---|---|---|
+| Normal | 13.52 / 22.3 | 13.34 / 22.3 |
+| Heavy (six 30 min) | 5.69 / 9.6 | 5.56 / 9.6 (heat 0.2 try; 0.25 is slower) |
+| At the PC 8 h a day (`SIM_DESK=active`) | 4.55 / 8.4 | 3.85 / 7.6 |
+| Open 4 x 30 min, 0.5 taps a second | 10.90 / 16.7 | 10.40 / 16.7 |
+
+The PC sitter, already the quickest persona, gains most (the cheap first level now taps twice as often); 90% moves less than a day for everyone.
+
+**Secrets (1.9.2).** Five hidden finds (`Data.SECRETS`) climb a Secrets medal. They pay no cash and add no income bonus (`ach_bonus()` skips `secret_` ids), so the robot is unchanged by them. One, ten taps on the Sol logo, offers a one-time gift of 5% of net worth (`EGG_LOGO_SHARE`), once per save: a rebirth keeps the mark, and a backup from before the claim also rolls back the money, so it can't be taken twice.
 
 ## Faster auto clicker (owner, 1.3.x)
 
