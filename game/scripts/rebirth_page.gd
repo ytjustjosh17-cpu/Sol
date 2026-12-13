@@ -448,13 +448,26 @@ static func spend_text(plan: Array) -> String:
 func _refresh_spend() -> void:
 	if _spend == null:
 		return
-	var plan := buy_plan(0) if not tree_complete() and not Game.twist_picking() else []
+	if tree_complete():
+		# 1.10 B1: the tree is done, so the same button opens Mastery.
+		_spend.visible = not Game.twist_picking()
+		_spend.text = mastery_text()
+		return
+	var plan := buy_plan(0) if not Game.twist_picking() else []
 	_spend.visible = plan.size() >= SPEND_MIN
 	if _spend.visible:
 		_spend.text = spend_text(plan)
 
 
+static func mastery_text() -> String:
+	return "Mastery · %s points" % Game.group(Game.rbp_free())
+
+
 func spend_sheet() -> void:
+	if tree_complete():
+		Kit.tick()
+		push_page.emit(MasteryPage.new())
+		return
 	var plan := buy_plan(0)
 	if plan.size() < 1:
 		Motion.shake(_spend)
@@ -485,7 +498,7 @@ func _do_spend(plan: Array) -> void:
 
 
 # The whole tree owned: what a rebirth gives then (a6 #2).
-const SPARE := "New points are kept as spare points."
+const SPARE := "New points buy Mastery ranks."
 
 
 static func buys_line(points: int) -> String:

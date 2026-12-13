@@ -11285,11 +11285,14 @@ func rb(stat: String) -> float:
 			var n := RebirthTree.node(String(id))
 			for k in (n.get("fx", {}) as Dictionary).keys():
 				_rb_cache[k] = float(_rb_cache.get(k, 0.0)) + float(n["fx"][k])
+		for tr in Data.MASTERY:   # 1.10 B1: Mastery ranks add to the same stats
+			var k := String(tr[2])
+			_rb_cache[k] = float(_rb_cache.get(k, 0.0)) + float(tr[3]) * mastery_rank(String(tr[0]))
 	return float(_rb_cache.get(stat, 0.0))
 
 
 func rbp_spent() -> int:
-	var t := 0
+	var t := mastery_spent()   # 1.10 B1
 	for id in (rebirth.get("nodes", {}) as Dictionary).keys():
 		t += int(RebirthTree.node(String(id)).get("cost", 0))
 	return t
@@ -11346,6 +11349,54 @@ func buy_nodes(ids: Array) -> int:
 		recalc()
 		save_game()
 	return got
+
+
+# ==== Mastery (1.10 B1) ===================================================
+# Ranks live in rebirth["mastery"] ({track id: rank}), kept by a rebirth like
+# the tree. An older save has none (read with a default, cleaned on read).
+
+func mastery_rank(id: String) -> int:
+	var m = rebirth.get("mastery", {})
+	if typeof(m) != TYPE_DICTIONARY:
+		return 0
+	var v = (m as Dictionary).get(id, 0)
+	return clampi(int(v), 0, 999) if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and is_finite(float(v)) else 0
+
+
+func mastery_cost(rank: int) -> int:
+	## Points for the next rank, from `rank` ranks owned.
+	return int(round(Data.MASTERY_BASE * pow(Data.MASTERY_GROW, float(rank))))
+
+
+func mastery_spent() -> int:
+	var t := 0
+	for tr in Data.MASTERY:
+		for r in mastery_rank(String(tr[0])):
+			t += mastery_cost(r)
+	return t
+
+
+func mastery_open() -> bool:
+	return tree_complete()
+
+
+func buy_mastery(id: String) -> bool:
+	var ok := false
+	for tr in Data.MASTERY:
+		ok = ok or String(tr[0]) == id
+	if not ok or not mastery_open():
+		return false
+	var r := mastery_rank(id)
+	if rbp_free() < mastery_cost(r):
+		return false
+	if typeof(rebirth.get("mastery")) != TYPE_DICTIONARY:
+		rebirth["mastery"] = {}
+	rebirth["mastery"][id] = r + 1
+	_rb_cache = {}
+	GameLog.info("rebirth", "Mastery %s rank %d" % [id, r + 1])
+	recalc()
+	save_game()
+	return true
 
 
 func tree_owned_count() -> int:

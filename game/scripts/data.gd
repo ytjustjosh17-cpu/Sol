@@ -972,6 +972,21 @@ const MEGA_STAGES := 4
 const MEGA_BASE := 3.0e11
 const MEGA_GROW := 1.6
 const MEGA_BUILD_H := [12.0, 18.0, 24.0, 30.0]
+# Mastery (1.10 B1): once the whole tree is owned, spare points buy ranks in
+# five tracks, forever. Each rank adds a little to one tree stat (Game.rb, so
+# it is paid where the tree's own nodes are) and costs MASTERY_GROW times the
+# last, so it never ends and never runs away. [id, name, stat, per rank].
+const MASTERY := [
+	["biz", "Companies", "income", 0.02],
+	["tap", "Taps", "tap", 0.05],
+	["rent", "Rent", "rent", 0.03],
+	["div", "Dividends", "div", 0.03],
+	["all", "Everything", "all", 0.01],
+]
+const MASTERY_BASE := 500.0
+const MASTERY_GROW := 1.5
+
+
 const MEGA_PERKS := {"biz": ["Companies", 0.03], "rent": ["Rent", 0.12], "mine": ["Mining", 0.10], "tap": ["Taps", 0.25]}
 const MEGAPROJECTS := [
 	{"id": "port", "name": "Space Port", "perks": ["biz", "mine"]},

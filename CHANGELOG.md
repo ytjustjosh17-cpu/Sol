@@ -1,5 +1,10 @@
 # Changelog
 
+## Mastery
+
+- Bought the whole tree? Your spare points now buy **Mastery** ranks: Companies, Taps, Rent, Dividends and Everything. Each rank adds a little for good (for example +2% company income) and costs a bit more than the last.
+- Open it from the Rebirth page's Mastery button once the tree is complete. Ranks stay through every rebirth.
+
 ## Cloud save never loses newer play
 
 - Two devices on one cloud code can no longer overwrite each other. If another phone, PC or browser saved newer play, Sol asks which game to keep and shows both: play time, net worth and rebirths. Nothing is replaced until you choose.

@@ -37,6 +37,7 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 - Each rank is small (for example +1% income on that branch's thing) and costs 1.5 times the last, so it never ends and never runs away.
 - Shown as a thin ring around the tree. A medal at ranks 10, 25 and 50.
 - Answers the open question in BALANCE.md ("after the whole tree RBP has nothing to buy").
+- *Done: five tracks (Companies, Taps, Rent, Dividends, Everything), so the stats with guard rails are left alone. Medals left out for now: they would count in completion.*
 
 ### B2. Fewer late chores
 - Tree nodes already stay forever, so the real chore is buying about 50 nodes one tap at a time after each late rebirth.

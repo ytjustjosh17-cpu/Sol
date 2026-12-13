@@ -486,6 +486,12 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2:
 
 Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
 
+## 1.10 B1: Mastery and B2: Spend points
+
+- **Spend points** buys the cheapest open nodes in order, the same rule the robot already plays (`_spend_rbp`), so no robot change.
+- **Mastery** opens only once the whole tree is owned (day 64.8 for the rate robot). Spare points buy ranks in five tracks (`Data.MASTERY`): companies +2%, taps +5%, rent +3%, dividends +3%, all income +1% a rank, added to `rb()` like nodes. Rank r costs 500 x 1.5^r points, so 6 ranks in a track cost about 10,000 (one late rebirth). It avoids the stats with guard rails (mining cap, away cap, speed, deals, start cash).
+- Pace: every milestone in the table is before the tree is complete, and the robot never rebirths after it (`SIM_TREE=all` plays one last run), so Mastery can't move any of them. It only rewards a player who keeps rebirthing after the tree, which restarts the run, so the final £100Qi run for 100% comes later, never earlier.
+
 ## 1.10: Landlord and the megaproject clock (robot before and after)
 
 - **Landlord** rent x2.5 to x2.0 (`Data.RUN_TWISTS`). With every property owned (rent about 11% of income) it now pays about 2% less than Calm (0.85 x 0.89 + 2.0 x 0.11 = 0.98), was about 3% more. Its +10% points stay, so it is a real trade.
@@ -987,7 +993,7 @@ Owner: "how long would a normal player take to buy the whole tree and unlock eve
 
 - 1.2: the rate robot waits until day 208 for its first rebirth and then buys 80% of the tree at once. A steeper cap or dearer deep nodes would spread the tree over more rebirths; not changed yet.
 
-- After the whole tree (around day 163 for the robot) RBP has nothing to buy. Options: repeatable nodes, a second tree ring.
+- After the whole tree RBP had nothing to buy. Done in 1.10: Mastery ranks (see "1.10 B1").
 - The once-a-day player loses a lot to the 8-hour cap. Options: raise it, or pay a smaller rate beyond it.
 - 1.9 play test: Landlord (rent x2.5, companies x0.85, +10% points) beat Calm by about 3% income once every property is owned (rent 11% of income). Done in 1.10: rent x2.0 (owner), see "1.10: Landlord and the megaproject clock".
 - 1.9 play test: setting the phone's clock forward finished a megaproject stage early. Done in 1.10 (owner): a build moves on by the away cap only, see below.

@@ -956,6 +956,15 @@ func _run() -> void:
 	await _shot("33d_tree_complete")
 	main.pop()
 	await create_timer(0.4).timeout
+	# 1.10 B1: Mastery, with a few ranks bought.
+	g.rebirth["earned"] = g.rbp_spent() + 6000
+	g.rebirth["mastery"] = {"biz": 3, "tap": 1}
+	g._rb_cache = {}
+	main.push(MasteryPage.new())
+	await create_timer(0.9).timeout
+	await _shot("33h_mastery")
+	main.pop()
+	await create_timer(0.4).timeout
 	g.rebirth = keep_rb
 	g._rb_cache = {}
 	g.recalc()

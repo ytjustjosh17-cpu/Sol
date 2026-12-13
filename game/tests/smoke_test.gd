@@ -2996,6 +2996,30 @@ func _fixwave(game) -> void:
 	var tc_got: int = game.do_rebirth() if game.tree_complete() and game.can_rebirth() else 0
 	_check(tc_pend > 0 and tc_got == tc_pend and game.rebirths() == tc_runs + 1 and game.rbp_free() == tc_free + tc_pend and game.tree_complete() and game.cash < 1.0e13,
 		"with the whole tree owned a rebirth still resets the run and keeps %d spare points" % tc_got)
+	# 1.10 B1: Mastery. Spare points buy ranks, each costlier, paid through rb().
+	game.rebirth["earned"] = game.rbp_spent() + 10000   # the tree above was filled without paying
+	var inc0: float = game.rb("income")
+	var free0: int = game.rbp_free()
+	var c0: int = game.mastery_cost(0)
+	var c1: int = game.mastery_cost(1)
+	_check(game.mastery_open() and game.mastery_rank("biz") == 0 and c0 == int(Data.MASTERY_BASE) and c1 > c0, "1.10: Mastery opens with the tree complete; rank 2 costs more (%d, %d)" % [c0, c1])
+	_check(game.buy_mastery("biz") and game.mastery_rank("biz") == 1 and game.rbp_free() == free0 - c0 and is_equal_approx(game.rb("income"), inc0 + float(Data.MASTERY[0][3])), "1.10: a rank is paid in points and adds its stat (income %.2f to %.2f)" % [inc0, game.rb("income")])
+	_check(not game.buy_mastery("nope") and game.mastery_rank("nope") == 0, "1.10: an unknown track buys nothing")
+	var keep_free: int = game.rbp_free()
+	game.rebirth["earned"] = int(game.rebirth["earned"]) - keep_free + c1 - 1
+	_check(not game.buy_mastery("biz") and game.mastery_rank("biz") == 1, "1.10: not without the points")
+	game.rebirth["earned"] = int(game.rebirth["earned"]) + keep_free - c1 + 1
+	var tc_runs2: int = game.rebirths()
+	game.cash = 1.0e13
+	game.recalc()
+	game.do_rebirth()
+	_check(game.rebirths() == tc_runs2 + 1 and game.mastery_rank("biz") == 1, "1.10: a rebirth keeps Mastery ranks")
+	var junk_m: Dictionary = game.rebirth.duplicate(true)
+	game.rebirth["mastery"] = {"biz": "x", "tap": -4, "rent": INF}
+	game._rb_cache = {}
+	_check(game.mastery_rank("biz") == 0 and game.mastery_rank("tap") == 0 and game.mastery_rank("rent") == 0 and game.mastery_spent() == 0, "1.10: damaged Mastery ranks read as none")
+	game.rebirth = junk_m
+	game._rb_cache = {}
 	# 6. Term cap: about a day of base income early on (floor £1K, was £10K).
 	_new_game(game, true)
 	game.cash = 1.0e6

@@ -999,8 +999,8 @@ func _company_double_taps(g, main) -> void:
 	var tc_pend: int = g.rebirth_pending()
 	_ok(g.tree_complete() and tc_pend > 0 and not bool(rp5._go.get_meta("blocked", true)) and rp5._go.text.contains(g.points_short(tc_pend)),
 		"rebirth: with the whole tree owned the button still offers +%d (%s)" % [tc_pend, rp5._go.text])
-	_ok(rp5._wait.visible and rp5._wait.text.contains("spare points") and rp5._sub.text == "Tree complete" and rp5._rbp.text.contains("spare"),
-		"rebirth: the page says the points are kept as spare points (%s)" % rp5._wait.text)
+	_ok(rp5._wait.visible and rp5._wait.text.contains("Mastery") and rp5._sub.text == "Tree complete" and rp5._rbp.text.contains("spare") and rp5._spend.visible and rp5._spend.text.contains("Mastery"),
+		"rebirth: the page says spare points buy Mastery, and its button opens it (%s)" % rp5._wait.text)
 	main.pop()
 	await create_timer(0.5).timeout
 	g.rebirth = tc_keep
