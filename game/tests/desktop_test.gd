@@ -1592,6 +1592,7 @@ func _tip_numbers() -> void:
 	var next_lv: int = g.level + 1
 	_ok(tip.contains("Level %d costs %s." % [next_lv, g.money_short(cost)]), "Level up's tooltip gives the price (%s): %s" % [g.money_short(cost), tip.get_slice("\n", 0)])
 	var shown_next := _between(tip, "now, ", " at level %d" % next_lv)
+	var promised: float = earn._tap_at(next_lv)   # what the tooltip was built from, read at the same moment
 	var bar = main.get("topbar")
 	if bar != null and bar.get("level") is Control:
 		var lvl_tip: String = (bar.get("level") as Control).tooltip_text
@@ -1611,7 +1612,10 @@ func _tip_numbers() -> void:
 	g.process_mode = pm
 	_ok(g.level == lv0 + 1, "a click on Level up buys the level (%d to %d)" % [lv0, g.level])
 	_ok(is_equal_approx(paid, cost), "Level up paid the price its tooltip showed (%s, paid %s)" % [g.money_short(cost), g.money_short(paid)])
-	_ok(shown_next != "" and shown_next == g.money_short(g.tap_value()), "the per tap it promised is the per tap now (%s, now %s)" % [shown_next, g.money_short(g.tap_value())])
+	# Income moves a little each second (a busy CI machine took a second
+	# between the tooltip and the click), so the tap now is within 1% of
+	# the promise; the words were the promise itself.
+	_ok(shown_next != "" and shown_next in [g.money_short(promised), g.money_short(promised * 0.995), g.money_short(promised * 1.005)] and absf(g.tap_value() - promised) <= promised * 0.01, "the per tap it promised is the per tap now (%s, now %s)" % [shown_next, g.money_short(g.tap_value())])
 
 
 func _table_cell(t: DeskTable, id, key: String) -> String:
