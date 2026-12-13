@@ -121,7 +121,7 @@ jobs:
           export VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_TELEMETRY_DISABLED=1
           case "$VERCEL_ORG_ID" in team_*) ;; *) echo "::warning::VERCEL_ORG_ID does not start with team_: use the Team ID (the project's owner), not the User ID";; esac
           case "$VERCEL_PROJECT_ID" in prj_*) ;; *) echo "::warning::VERCEL_PROJECT_ID does not start with prj_";; esac
-          npm install --global --no-audit --no-fund vercel@39.1.1 >/dev/null 2>&1
+          npm install --global --no-audit --no-fund vercel@68.0.0 >/dev/null 2>&1
           # On a failure, only a plain reason is shown: the CLI's own output
           # names the account's addresses and stays out of this public log.
           why() {
