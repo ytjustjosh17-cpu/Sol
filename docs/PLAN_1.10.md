@@ -69,7 +69,7 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 2. **Keep the browser save safe:** ask the browser for lasting storage (`navigator.storage.persist`), and add "Save to a file" and "Load a file" in a browser. *Done: `WebHost.keep_storage()` at start; Saves > File (web only).*
 3. **Install and play offline (PWA):** a small app manifest and an offline cache, so a phone can add Sol to its home screen. Update stays the calm "Update ready" row.
 4. **Fonts on the web:** not confirmed, so the web keeps Inter for now (owner).
-5. **First load:** measure on a mid-range phone; try to shrink the download (strip unused engine parts; the map's removal should help).
+5. **First load:** measure on a mid-range phone; try to shrink the download (strip unused engine parts; the map's removal should help). *Done: measured as sent (brotli): engine 8.7 MB, game data 3.75 MB. The web preset now exports scripts as text (`script_export_mode=0`): the data compresses to about 2.1 MB and boots about 2 s sooner in a test browser. Stripping the engine needs a custom Godot web build: not worth it now.*
 
 ## Part E: under the hood
 

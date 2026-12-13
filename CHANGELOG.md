@@ -1,5 +1,9 @@
 # Changelog
 
+## Sol loads faster in a browser
+
+- The browser version downloads about 1.6 MB less (12.5 MB down to about 10.9 MB) and starts a little sooner. The phone and PC apps are unchanged.
+
 ## Past runs
 
 - Records now ends with **Past runs**: each rebirth's run, newest first, with what it made, how many days it took, its twist and the points it gave. They are kept for good.
