@@ -642,7 +642,15 @@ func _unlock_taps(g, main) -> void:
 	main._clear_stack()
 	main.show_page(0)
 	await _settle(main)
+	var earn_p: Control = main._pages[0]
+	var tw := 0
+	while not earn_p.is_visible_in_tree() and tw < 30:   # wait until Earn is really on screen (a CI flake)
+		tw += 1
+		await create_timer(0.1).timeout
 	g.unlocks = g.unlocks_default()
+	for other in ["pc", "property", "goals"]:   # only the Bank is new (net worth had opened Property too)
+		g.unlocks["open"][other] = true
+		g.unlocks["seen"][other] = true
 	g.unlocks["open"]["bank"] = true   # just opened, not looked at yet
 	g.rewards.clear()   # a reward to claim would come first in the row
 	var earn = main._pages[0]
@@ -655,7 +663,8 @@ func _unlock_taps(g, main) -> void:
 	if main._stack.size() == n0:
 		# Nothing opened: on a loaded machine the taps can land before the row
 		# settles (a CI flake in 1.9). Try again once; two pages still fail.
-		print("NOTE  unlock: the double tap opened nothing, trying again")
+		var hov = root.gui_get_hovered_control()
+		print("NOTE  unlock: the double tap opened nothing, trying again (row %s at %s, earn shown %s, stack %d, hovered %s, sheet %s, away %s, target %s)" % [earn._next.visible, str(earn._next.get_global_rect()), earn.is_visible_in_tree(), main._stack.size(), str(hov.name) + " " + str(hov.get_path()) if hov != null else "none", str(root.get_node("Kit").get("pane_open")), str(earn._away.visible), earn._next_target])
 		await create_timer(0.5).timeout
 		main.set("_last_push_ms", -100000)
 		await double_tap(earn._next.get_global_rect().get_center())
