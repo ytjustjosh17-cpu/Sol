@@ -294,6 +294,10 @@ func _ready() -> void:
 	tv.add_theme_constant_override("separation", 2)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_away_top.add_child(tv)
+	# 1.10: on a phone the notes and the away-limit tip wait behind a tap
+	# on the words ("Away 1d 2h ›"), so the card stays three lines.
+	tv.mouse_filter = Control.MOUSE_FILTER_STOP
+	tv.gui_input.connect(_on_away_words)
 	_away_title = _away_line(tv, 15, UI.TEXT, true)
 	_away_body = _away_line(tv, 13 if Kit.desktop else 15, UI.SUB if Kit.desktop else UI.TEXT)   # phone: the main news reads first (a3 M15)
 	_away_notes = _away_line(tv, 13, UI.SUB)
@@ -404,6 +408,21 @@ func _ready() -> void:
 	add_child(t)
 	_layout()
 	_refresh()
+
+
+const MORE_MARK := "  ›"
+var _away_more := ""   # phone: the notes and tip, shown in a sheet on a tap (1.10)
+
+
+func _on_away_words(e: InputEvent) -> void:
+	if _away_more == "" or not (e is InputEventMouseButton or e is InputEventScreenTouch):
+		return
+	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
+		return
+	if e.is_pressed():
+		return
+	accept_event()
+	Kit.sheet(_away_title.text.trim_suffix(MORE_MARK), _away_more, [{"text": "OK", "style": "secondary", "call": func(): pass}])
 
 
 func _away_line(parent: Control, fs: int, col: Color, semi := false) -> Label:
@@ -1133,6 +1152,7 @@ func _refresh_away() -> void:
 		var rk := "refund|%s" % Game.money_short(Game.pc_refund())
 		if rk != _away_key:
 			_away_key = rk
+			_away_more = ""
 			_away_title.text = "Old miners refunded"
 			_away_body.text = "+%s in your cash" % Game.money_short(Game.pc_refund())
 			_away_body.visible = true
@@ -1179,13 +1199,14 @@ func _refresh_away() -> void:
 		var key := "|".join([title, body, notes, tip, wait, _waiting_text(cb) if count > 0 else "", str(refund)])
 		if key != _away_key:
 			_away_key = key
-			_away_title.text = title
+			_away_more = "\n".join([notes, tip]).strip_edges() if not Kit.desktop else ""
+			_away_title.text = title + (MORE_MARK if _away_more != "" else "")
 			_away_body.text = body
 			_away_body.visible = body != ""
 			_away_notes.text = notes
-			_away_notes.visible = notes != ""
+			_away_notes.visible = notes != "" and Kit.desktop
 			_away_tip.text = tip
-			_away_tip.visible = tip != ""
+			_away_tip.visible = tip != "" and Kit.desktop
 			_away_wait.text = wait if count > 0 else ""
 			_away_wait.visible = count > 0
 			_away_wait_sub.text = _waiting_text(cb) if count > 0 else ""

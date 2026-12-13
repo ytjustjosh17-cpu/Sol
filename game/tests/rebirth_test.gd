@@ -299,7 +299,7 @@ func _map() -> void:
 	var fc: Dictionary = g.rebirth_forecast()
 	var line: String = page_script.forecast_line()
 	_ok(pend > 0 and int(fc["now"]) == pend and int(fc["later"]) == g.rbp_for(float(fc["at"]) - g.run_start_worth()) and int(fc["later"]) > pend
-		and line == "Now: %s points. At %s: %s points (+%d%%)." % [g.group(pend), g.money_short(float(fc["at"])), g.group(int(fc["later"])), int(fc["pct"])],
+		and line == "Now: %s points\nAt %s: %s points (+%d%%)" % [g.group(pend), g.money_short(float(fc["at"])), g.group(int(fc["later"])), int(fc["pct"])],
 		"waiting is worded as the points paid later, read from the game (%s)" % line)
 	g.cash = keep_cash
 	var lost: String = page_script.LOST

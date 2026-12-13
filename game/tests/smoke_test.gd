@@ -3601,6 +3601,19 @@ func _c3(game) -> void:
 	old["version"] = 42
 	game._migrate(old)
 	_check(int(old["version"]) == game.SAVE_VERSION and typeof(old.get("mega")) == TYPE_DICTIONARY and (old["mega"] as Dictionary).is_empty() and game._version_floor({"mega": {}}) >= 43, "c3: a v42 save gets none started")
+	# 1.10 (owner): a clock set forward 3 days builds for the away cap only.
+	var nx1: Dictionary = game.mega_next()
+	game.cash = float(nx1["cost"])
+	game.mega_buy(String((nx1["perks"] as Array)[0]))
+	var left1: float = game.mega_left()
+	var cap_s: float = game.offline_cap_h() * 3600.0
+	if game.sim_time >= 0.0:
+		game.sim_time += 3.0 * 86400.0   # the clock moves on (left there: a clock set back is its own case)
+	else:
+		game.test_clock_s += 3.0 * 86400.0
+	game.apply_offline(3.0 * 86400.0)
+	var left2: float = game.mega_left()
+	_check(left1 > cap_s and game.mega_building() and absf(left2 - (left1 - cap_s)) < 120.0, "1.10: a clock 3 days on builds for the away cap only (%s left, was %s)" % [UI.dur(left2), UI.dur(left1)])
 	# A rebirth clears them (the medal and the count stay).
 	game.cash = 1.0e18
 	game.recalc()
@@ -3719,7 +3732,7 @@ func _c2(game) -> void:
 	_check(int(f["now"]) == 110 and is_equal_approx(float(f["at"]), 1.0e12) and int(f["later"]) == game.rbp_for(1.0e12) and int(f["pct"]) == pct, "c2: forecast at £10B: now 110, at £1T %d (+%d%%)" % [int(f["later"]), int(f["pct"])])
 	var page = load("res://scripts/rebirth_page.gd")
 	var line: String = page.forecast_line()
-	_check(line == "Now: 110 points. At £1T: %s points (+%d%%)." % [game.group(game.rbp_for(1.0e12)), pct], "c2: the page says it (%s)" % line)
+	_check(line == "Now: 110 points\nAt £1T: %s points (+%d%%)" % [game.group(game.rbp_for(1.0e12)), pct], "c2: the page says it (%s)" % line)
 	# The first rebirths' bonus (Data.REBIRTH_BONUS): in every number shown and
 	# paid, and said on the page; none from the third rebirth on.
 	for bi in n_bonus:

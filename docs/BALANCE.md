@@ -484,6 +484,24 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2:
 
 Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
 
+## 1.10: Landlord and the megaproject clock (robot before and after)
+
+- **Landlord** rent x2.5 to x2.0 (`Data.RUN_TWISTS`). With every property owned (rent about 11% of income) it now pays about 2% less than Calm (0.85 x 0.89 + 2.0 x 0.11 = 0.98), was about 3% more. Its +10% points stay, so it is a real trade.
+- **Megaproject clock**: time away past the away cap no longer builds a stage (`mega_hold()`, called by `apply_offline` before the timers run), so a clock set forward 3 days moves a 12-hour stage on by the away cap only (smoke `_c3`). Real visits under the cap build exactly as before. No saved field changes.
+
+Fresh baseline (13 Dec, v1.9.2 code) and after, seeds 1 / 2:
+
+| | Before | After |
+|---|---|---|
+| Normal: £10B / 90% / all companies | 13.5 / 22.3 / 20.3; 13.3 / 21.5 / 19.8 | 13.5 / 22.3 / 20.3 (seed 1, every megaproject stage on the same day) |
+| Keen creator, seed 1: 90% | 20.8 | (no change to its code paths) |
+| Greedy miner, seed 1: 90% | 22.3 | (no change to its code paths) |
+| Rate robot: first rebirth | 9.75 / 9.94 | 9.75 / 9.94 |
+| Rate robot: second run | 8.8 / 9.0 | 8.8 / 8.8 |
+| Rate robot: whole tree | 65.8 / 66.8 | 64.8 / 64.8 |
+
+The tree came a day or two earlier (still inside 60 to 90): the robot takes the twist with the most points whatever it pays, so a weaker Landlord ends its runs a little sooner by the rate rule and it rebirths a little more often. Watched; B2 and Mastery are measured on top of this.
+
 ## 1.9 C3: megaprojects, the late wall (robot before and after)
 
 Five builds (`Data.MEGAPROJECTS`) open once every company is owned, one at a time. Stage j of the whole list (4 x project + stage) costs `MEGA_BASE` (£300B) x `MEGA_GROW` (1.6)^j, so £300B to about £2.3Qa, and builds for 12, 18, 24 and 30 hours (`MEGA_BUILD_H`). Buying a stage you pick one of the project's two perks (`MEGA_PERKS`: companies +3%, rent +12%, mining +10%, taps +25%), paid once built (`Game.mega_x`, in `biz_income`, `prop_rent` and `rent_quote`, `mining_value_per_hour`, `tap_value`). What was paid counts in net worth (`mega_value`), so building never lowers it or a rebirth's points. Reset by a rebirth; a finished project is a medal (`mega_1` to `mega_5`, they count in completion as medals do).
@@ -511,7 +529,7 @@ After each rebirth the player picks the run's twist from three: Calm (always) an
 |---|---|---|
 | Calm run | nothing | 0 |
 | Crypto boom | mining x2, companies x0.85 | +5% |
-| Landlord | rent x2.5, companies x0.85 | +10% |
+| Landlord | rent x2.0 (x2.5 until 1.10), companies x0.85 | +10% |
 | Sprint | rebirth within 2 days of the run's start (wall clock) | +20% |
 
 Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2. `SIM_TWIST=best` (the default) takes the twist with the most extra points each time, the fastest a player can go; `SIM_TWIST=calm` takes no twist. Before is the C2 follow-up's run (before C4):
@@ -953,8 +971,8 @@ Owner: "how long would a normal player take to buy the whole tree and unlock eve
 
 - After the whole tree (around day 163 for the robot) RBP has nothing to buy. Options: repeatable nodes, a second tree ring.
 - The once-a-day player loses a lot to the 8-hour cap. Options: raise it, or pay a smaller rate beyond it.
-- 1.9 play test: Landlord (rent x2.5, companies x0.85, +10% points) beats Calm by about 3.7% income once every property is owned (rent 11% of income), so a property-heavy run always picks it. Harder earlier in a run, so kept for 1.9.0; a 1.9.x tune candidate (companies x0.75 or rent x2.0), robot before and after.
-- 1.9 play test: setting the phone's clock forward finishes a megaproject stage early, as it does a company expansion (timers run for real; away income stays capped at 8 hours). Kept to match expansions; counting build time in paid play time is the option if it should change.
+- 1.9 play test: Landlord (rent x2.5, companies x0.85, +10% points) beat Calm by about 3% income once every property is owned (rent 11% of income). Done in 1.10: rent x2.0 (owner), see "1.10: Landlord and the megaproject clock".
+- 1.9 play test: setting the phone's clock forward finished a megaproject stage early. Done in 1.10 (owner): a build moves on by the away cap only, see below.
 
 ## Time to £10B by how you play (1.3.x)
 

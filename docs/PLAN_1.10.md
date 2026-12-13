@@ -24,11 +24,11 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 
 ## Part A: quick fixes
 
-1. **Rebirth header:** one big number, the points you get now. The forecast becomes two labelled lines ("Now", "At £10Qa"). The tree legend gets clearer shapes, not four near-same circles.
-2. **Away card:** at most 3 lines (time away, money, the one best buy). The rest goes under "Details".
-3. **Claim all** on Achievements and the Waiting card: one tap, same rewards, one small celebration.
-4. **Earn hero money:** no pence once you pass £1M (the number jumps less).
-5. **Cloud row** in Saves moves up when linked, so it isn't below the fold.
+1. **Rebirth header:** one big number, the points you get now. The forecast becomes two labelled lines ("Now", "At £10Qa"). The tree legend gets clearer shapes, not four near-same circles. *Done: two labelled lines and "To spend" in the header; the legend stays (its swatches are the node looks themselves).*
+2. **Away card:** at most 3 lines (time away, money, the one best buy). The rest goes under "Details". *Done: on a phone the notes and the away-limit line open from "Away 1d 2h ›".*
+3. **Claim all** on Achievements and the Waiting card: one tap, same rewards, one small celebration. *Already there (ClaimList shows Claim all with two or more; the away card's Claim takes all).*
+4. **Earn hero money:** no pence once you pass £1M (the number jumps less). *Done: whole pounds from £100K.*
+5. **Cloud row** in Saves moves up when linked, so it isn't below the fold. *Offered to the cloud and web session.*
 
 ## Part B: new features
 
@@ -58,8 +58,8 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 
 ## Part C: balance
 
-1. **Landlord:** rent x2.0 (was x2.5, owner: yes), so it no longer beats Calm late. Robot before and after.
-2. **Megaprojects and the clock:** a clock set forward moves a build on only as far as the away cap, like income (owner: yes).
+1. **Landlord:** rent x2.0 (was x2.5, owner: yes), so it no longer beats Calm late. Robot before and after. *Done (BALANCE.md, 1.10).*
+2. **Megaprojects and the clock:** a clock set forward moves a build on only as far as the away cap, like income (owner: yes). *Done.*
 3. **Late runs:** check that B2's quick start keeps every run at 2 days or more, and the tree at 60 to 90 days.
 4. **Mastery:** tuned so 100% (and the final £100Qi run) does not come earlier than today.
 

@@ -2592,7 +2592,7 @@ func _fix_14() -> void:
 	## edge, scrolling or not; Settings > Sound has three sliders that set
 	## what plays; News is "News toasts"; Display has Monitor (two or more
 	## screens) and Resolution ("Desktop" in full screen).
-	var cases := [[240036.26, "240,036.26"], [999999.99, "999,999.99"], [999999.996, "1.00M"], [3.664e9, "3.66B"],
+	var cases := [[1385.62, "1,385.62"], [240036.26, "240,036"], [999999.99, "999,999"], [999999.996, "1.00M"], [3.664e9, "3.66B"],
 		[5.0e9, "5.00B"], [1.234e7, "12.3M"], [2.4e8, "240M"], [9.996e9, "10.0B"], [-2.5e6, "-£2.50M"]]
 	var bad: Array = []
 	var keep_sci: bool = g.sci
@@ -2603,7 +2603,7 @@ func _fix_14() -> void:
 		if got != want:
 			bad.append("%s gives %s, not %s" % [str(c[0]), got, want])
 	g.sci = keep_sci
-	_ok(bad.is_empty(), "the status bar's cash: pennies under £1M, then three figures with their zeros %s" % ", ".join(bad))
+	_ok(bad.is_empty(), "the status bar's cash: pennies under £100K, whole pounds to £1M (1.10), then three figures with their zeros %s" % ", ".join(bad))
 	await _close_all()
 	await _set_size(_dev("desk-1366"))
 	main.set("_last_tab_ms", -100000)

@@ -905,7 +905,7 @@ const REBIRTH_BONUS := [{"x": 4.0, "cap": 600, "add": 0}, {"x": 1.0, "cap": 0, "
 const RUN_TWISTS := [
 	{"id": "calm", "name": "Calm run", "line": "No twist. Plays as always.", "pts": 0.0},
 	{"id": "crypto", "name": "Crypto boom", "line": "Mining pays x2. Companies earn 15% less.", "pts": 0.05, "mine": 2.0, "biz": 0.85},
-	{"id": "landlord", "name": "Landlord", "line": "Rent x2.5. Companies earn 15% less.", "pts": 0.10, "rent": 2.5, "biz": 0.85},
+	{"id": "landlord", "name": "Landlord", "line": "Rent x2. Companies earn 15% less.", "pts": 0.10, "rent": 2.0, "biz": 0.85},
 	{"id": "sprint", "name": "Sprint", "line": "Rebirth within 2 days for the extra points.", "pts": 0.20, "days": 2.0},
 ]
 const RUN_TWIST_PICK_S := 3600.0   # the choice stays open this long into a run

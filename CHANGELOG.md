@@ -1,5 +1,13 @@
 # Changelog
 
+## Clearer Rebirth page, a shorter away card, fairer twists
+
+- Rebirth: the forecast is two short lines, "Now: 2,796 points" and "At £10Qa: 6,150 points (+120%)". The header says the big number is points to spend.
+- Coming back on a phone: the away card keeps to what matters (time away, money, the best buy). Tap "Away 1d 2h ›" for the rest.
+- Cash on Earn shows whole pounds from £100K, so the pence stop flickering.
+- Landlord twist: rent x2 (was x2.5), so it no longer beats a Calm run late on.
+- Megaprojects: a clock set forward builds for the away limit only, as it pays income.
+
 ## Cheaper PC parts
 
 - The processor, cooling, power supply, memory, storage and webcam now cost 45% less. Graphics cards keep their price.

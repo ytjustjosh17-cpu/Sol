@@ -8987,6 +8987,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	_hold_bank = true
 	_in_offline = true
 	_bot_park_at = now() - s + capped if s > capped + 60.0 else -1.0   # 1.8: past the away cap the Bot Trader waits in cash
+	mega_hold(s - capped)   # 1.10: a megaproject builds for the paid time only
 	advance(s, false)
 	_bot_park_at = -1.0
 	_in_offline = false
@@ -11482,6 +11483,18 @@ func mega_buy(stat: String) -> bool:
 	return true
 
 
+func mega_hold(sec: float) -> void:
+	## 1.10 (owner): time away past the away cap doesn't build a megaproject
+	## stage, as it pays no income, so a clock set forward a week moves a
+	## build on by the away cap only. Pushes the build's end back by `sec`.
+	var i := mega_current()
+	if i < 0 or not is_finite(sec) or sec <= 0.0:
+		return
+	var m: Dictionary = mega.get(String(Data.MEGAPROJECTS[i]["id"]), {})
+	if float(m.get("until", 0.0)) > 0.0:
+		m["until"] = float(m["until"]) + sec
+
+
 func mega_tick() -> void:
 	## A stage whose build time is over is done: its perk is paid from now on;
 	## the last stage finishes the project (a medal).
@@ -11906,14 +11919,20 @@ static func money(v: float) -> String:
 	return money_short(v)
 
 
+const CASH_WHOLE_FROM := 1e5   # cash_text drops the pence from here (1.10)
+
+
 static func cash_text(v: float) -> String:
-	## Cash to the penny while it fits on screen (£1,385.62). From ten million
-	## it switches to four figures, like £177.9M.
+	## Cash to the penny while small (£1,385.62), whole pounds from £100K
+	## (1.10: the pence only flickered there), and from ten million four
+	## figures, like £177.9M.
 	v = safe_money(v)
 	var a := absf(v)
 	if a >= 1e7:
 		return _short(v, 4)
 	var whole := floorf(a)
+	if a >= CASH_WHOLE_FROM:
+		return ("-" if v < 0.0 else "") + CUR + group(int(whole))
 	var pence := int(floor((a - whole) * 100.0 + 0.0001))
 	return ("-" if v < 0.0 else "") + CUR + group(int(whole)) + ".%02d" % pence
 

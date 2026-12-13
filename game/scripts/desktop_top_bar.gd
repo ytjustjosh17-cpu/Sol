@@ -316,8 +316,8 @@ func cash_center() -> Vector2:
 
 
 static func bar_cash(v: float) -> String:
-	## The status bar's cash, one rule: to the penny under £1M
-	## (£240,036.26), then three figures with their zeros (£3.66B, £5.00B,
+	## The status bar's cash, one rule: Game.cash_text under £1M (to the
+	## penny under £100K, then whole pounds, £240,036), then three figures with their zeros (£3.66B, £5.00B,
 	## £12.3M, £240M), so the figure never changes shape between shots.
 	## Scientific numbers keep their own form.
 	var a := absf(v)

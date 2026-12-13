@@ -178,9 +178,7 @@ func refresh() -> void:
 	var done := tree_complete()
 	_rbp.text = ("%s spare" if done else "%s points") % Game.points_short(Game.rbp_free(), 100000)
 	var pend := Game.rebirth_pending()
-	var owned := Game.tree_owned_count()
-	var total := RebirthTree.nodes().size() - 1
-	_sub.text = "Tree complete" if done else "%d of %d nodes bought" % [owned, total]
+	_sub.text = "Tree complete" if done else "To spend"   # 1.10: the big number is points to spend (the tree shows the nodes)
 	# With the whole tree owned a rebirth still opens (never a dead end):
 	# its points are kept as spare points for any new nodes.
 	if Game.twist_picking():
@@ -218,13 +216,13 @@ const GOOD_HOW := "Good time shows when a rebirth pays: your first ones as soon 
 
 
 static func forecast_line() -> String:
-	## C2: "Now: 110 points. At £1T: 506 points (+360%)." Both from
+	## C2, two labelled lines (1.10): "Now: 110 points", "At £1T: 506 points (+360%)". Both from
 	## Game.rebirth_forecast() (Game.rbp_for, the number paid). Before a
 	## rebirth opens: where it opens and what it gives there.
 	var f := Game.rebirth_forecast()
 	if int(f["now"]) <= 0:
 		return "Opens at %s: %s points" % [Game.money_short(Game.rebirth_at()), Game.group(Game.with_bonus(Game.rbp_for(Data.REBIRTH_MIN)))] + bonus_line()
-	return "Now: %s points. At %s: %s points (+%d%%)." % [Game.group(int(f["now"])), Game.money_short(float(f["at"])),
+	return "Now: %s points\nAt %s: %s points (+%d%%)" % [Game.group(int(f["now"])), Game.money_short(float(f["at"])),
 		Game.group(int(f["later"])), int(f["pct"])] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
 
 
