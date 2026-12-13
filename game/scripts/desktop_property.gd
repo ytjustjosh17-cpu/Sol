@@ -16,6 +16,7 @@ extends InvestPage
 ## Game functions only when the game has them (Game.has_method).
 
 var _sum_p: DeskPanel
+var _tabs: Plain.DeskTabs   # Buy | My properties
 var _extra_nodes: Array = []
 var _split: BoxContainer
 var _left: VBoxContainer
@@ -76,6 +77,14 @@ func _build_desk() -> void:
 	_dk_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sum_p.body.add_child(_dk_hint)
 	_hint = _dk_hint
+	# ---- Buy | My properties: what you could buy, or what you own and can improve ----
+	_tabs = Plain.DeskTabs.new(["Buy", "My properties"])
+	_tabs.name = "PropTabs"
+	_tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_tabs.changed.connect(func(_i: int):
+		_dk_frozen.clear()
+		refresh())
+	body.add_child(_tabs)
 	# ---- columns ----
 	_split = BoxContainer.new()
 	_split.add_theme_constant_override("separation", 16)
@@ -90,7 +99,7 @@ func _build_desk() -> void:
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 12)
 	_homes_p.body.add_child(_grid)
-	_empty_l = UI.label("No homes yet.", Kit.fs_secondary(), Plain.sub_col())
+	_empty_l = UI.label("None yet. Pick one in Buy.", Kit.fs_secondary(), Plain.sub_col())
 	_empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_homes_p.body.add_child(_empty_l)
 	# The one to buy next.
@@ -148,7 +157,7 @@ func _build_desk() -> void:
 	_dk_pups_t.row_clicked.connect(func(id): _open_prop(_dk_prop(String(id).get_slice(":", 0))))
 	_dk_pups.body.add_child(_dk_pups_t)
 	# Every property.
-	_list_p = DeskPanel.new("All property", true)
+	_list_p = DeskPanel.new("Buy property", true)
 	_prop_pill = Kit.drop_pill("")
 	_prop_pill.tooltip_text = "All, the ones you can buy now, or the ones still out of reach"
 	_prop_pill.pressed.connect(func():
@@ -159,6 +168,7 @@ func _build_desk() -> void:
 			refresh()))
 	_list_p.header_right.add_child(_prop_pill)
 	_paint_prop_pill()
+	_tabs.select(default_tab())   # My properties when you own one, else Buy
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
 
 
@@ -356,6 +366,18 @@ func refresh() -> void:
 	_refresh_next()
 	_refresh_list()
 	_dk_refresh_pups()
+	_apply_tab()
+
+
+func _apply_tab() -> void:
+	## Buy: the one to buy next and the list of what is for sale. My
+	## properties: your homes and their upgrades. A bought home leaves one and
+	## joins the other on the same refresh.
+	var mine: bool = _tabs.index == 1
+	_next_p.visible = not mine and _n_i >= 0
+	_list_p.visible = not mine
+	_homes_p.visible = mine
+	_dk_pups.visible = mine and _dk_pups.visible
 
 
 func _extra_stats() -> Array:
@@ -425,7 +447,7 @@ func _refresh_cards() -> void:
 
 func _refresh_next() -> void:
 	_n_i = _pick_next()
-	_next_p.visible = _n_i >= 0
+	_next_p.visible = _n_i >= 0 and _tabs.index == 0
 	if _n_i < 0:
 		return
 	var p: Array = Data.property(_n_i)
@@ -465,7 +487,9 @@ func _refresh_list() -> void:
 		var price := Game.prop_value(i) if own else Game.prop_price(i)
 		var rent := Game.prop_rent(i) if own else Game.rent_quote(i)
 		var can := Game.cash >= Game.prop_price(i)
-		if not own and not (_prop_filter == 0 or (_prop_filter == 1 and can) or (_prop_filter == 2 and not can)):
+		if own:
+			continue   # Buy lists only what is for sale; your homes are in My properties
+		if not (_prop_filter == 0 or (_prop_filter == 1 and can) or (_prop_filter == 2 and not can)):
 			continue
 		var back_h := Game.prop_payback_h(i)
 		var state := "Owned" if own else ("Can buy" if can else Plain.money(Game.prop_price(i) - Game.cash) + " to go")
@@ -476,6 +500,9 @@ func _refresh_list() -> void:
 			"sort": _dk_sort("p%d" % i, {"name": String(p[0]), "place": String(p[1]), "price": price, "rent": rent, "back": back_h, "state": 0 if own else (1 if can else 2)}),
 			"colors": {"state": UI.TEXT if own or can else Plain.sub_col(), "price": UI.TEXT if own or can else Plain.sub_col()}})
 	_dk_table.set_rows(rows)
+	var for_sale := Game.property_count() - Game.props_owned()
+	_dk_table.set_empty_text("You own every property" if for_sale <= 0 else "Nothing to show with this filter")
+	_list_p.set_title("Buy property · %d" % for_sale if for_sale > 0 else "Buy property")
 
 
 class HomeCard extends PanelContainer:

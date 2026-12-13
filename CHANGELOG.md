@@ -35,6 +35,7 @@
 - Profile has a Cloud save row (on a computer, a Cloud save button) with your code and when it last saved.
 - A brand-new game's first guide card offers "Have a code? Continue your game".
 - In a browser, a new Sol shows as Update ready in Profile: one tap saves your game and loads the new version.
+- Property has two tabs: Buy (only what is for sale) and My properties (only what you own, with its upgrades and rent). A property you buy leaves Buy and joins My properties at once. It opens on My properties once you own one. Island estates sit in the same two lists.
 
 ## Small fixes
 

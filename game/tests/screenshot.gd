@@ -370,6 +370,15 @@ func _run() -> void:
 	await _shot("06_invest_shares")
 	_inv_tab(1)
 	await _shot("07_invest_property")
+	# Property's two tabs: Buy and My properties (the phone's page, the PC's section).
+	var ipg = main._pages[main.SEC_PROPERTY] if _desk() else main._pages[2]
+	var ptabs = ipg._tabs if _desk() else ipg._psub
+	ptabs.select(0, true)
+	await create_timer(0.4).timeout
+	await _shot("07b_property_buy")
+	ptabs.select(1, true)
+	await create_timer(0.4).timeout
+	await _shot("07c_property_mine")
 	_inv_tab(2)
 	g.market["mood"] = "bull"   # 1.7 step 3: the mood banner shows a Bull run
 	g.market["since"] = g.now() - 5.0 * 3600.0

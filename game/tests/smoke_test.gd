@@ -478,10 +478,26 @@ func _run() -> void:
 		if not game.prop_owned(pi):
 			free_i = pi
 			break
+	# Property has two tabs: Buy (what is for sale) and My properties (what you own).
+	_check(InvestPage.default_tab() == (1 if game.props_owned() > 0 else 0), "Property opens on My properties when you own one, else Buy")
+	ivp._psub.select(0, true)
+	await create_timer(0.3).timeout
+	_check(ivp._buy_box.visible and not ivp._mine_box.visible and ivp._prop_rows[free_i].get_parent() == ivp._all_props, "Buy lists a property you do not own")
 	game.cash += game.prop_price(free_i) + 10.0
 	game.buy_property(free_i)
 	await create_timer(0.6).timeout
 	_check(ivp._prop_rows[free_i].get_parent() == ivp._my_props, "a bought home shows under Yours without leaving the page")
+	_check(ivp._prop_rows[free_i].get_parent() != ivp._all_props, "a bought home leaves the Buy list")
+	ivp._psub.select(1, true)
+	await create_timer(0.3).timeout
+	_check(ivp._mine_box.visible and not ivp._buy_box.visible and not ivp._mine_empty.visible, "My properties shows what you own")
+	var saved_props: Dictionary = game.props.duplicate(true)
+	game.props = {}
+	game.recalc()
+	ivp.refresh()
+	_check(ivp._mine_empty.visible and ivp._mine_empty.text.contains("None yet"), "My properties with none says None yet")
+	_check(InvestPage.default_tab() == 0, "no property: Property opens on Buy")
+	game.props = saved_props
 	game.props.erase(str(free_i))   # leave the rest of the test as it was
 	game.recalc()
 	ivp._seg.select(0, true)

@@ -14,8 +14,11 @@ var _my_props: VBoxContainer
 var _all_props_l: Label
 var _all_props: VBoxContainer
 var _prop_rows_s := {}
-var _isles_l: Label
-var _isles_card: Control
+var _psub: Segmented       # the Property tab's own Buy | My properties tabs
+var _buy_box: VBoxContainer
+var _mine_box: VBoxContainer
+var _buy_empty: Label
+var _mine_empty: Label
 var _sum_value: Label
 var _sum_sub: Label
 var _sum_right: Label
@@ -138,7 +141,7 @@ func build() -> void:
 		# tab shows one quiet card saying when, never an empty market.
 		_prop_lock = _prop_lock_card(pb)
 		_prop_in = [_half(pb), _half(pm)]
-		_build_props(_prop_in[0], _prop_in[1])
+		_build_props(_prop_in[0], _prop_in[1])   # the tabs under the summary, the lists beside or below
 		var cb0 := _half(tc.left)
 		cb0.add_child(_pc_card(2))
 		_views = [[sb0, _half(tc.right)], [pb, pm], [cb0, _half(tc.right)]]
@@ -203,14 +206,31 @@ func _build_shares(tc: TwoCol) -> Array:
 	return [shares_box, shares_mkt]
 
 
-func _build_props(props_box: VBoxContainer, props_mkt: VBoxContainer) -> void:
-	# "Yours" and "Market", like Shares and Crypto; the Market filter is a
-	# drop-down on the same line (filters are drop-downs everywhere).
+static func default_tab() -> int:
+	## The Property screen opens on My properties (1) once you own one, else
+	## on Buy (0).
+	return 1 if Game.props_owned() > 0 else 0
+
+
+func _build_props(tabs_box: VBoxContainer, lists_box: VBoxContainer) -> void:
+	# Two tabs: Buy (only what is for sale) and My properties (only what you
+	# own). A bought property leaves one list and joins the other at once.
+	_psub = Segmented.new(["Buy", "My properties"], "tabs")
+	_psub.name = "PropTabs"
+	tabs_box.add_child(_psub)
+	_psub.select(default_tab())
+	_psub.changed.connect(func(_i: int):
+		Kit.haptic("selection")
+		refresh())
+	# Buy: the list, its filter on the title line.
+	_buy_box = VBoxContainer.new()
+	_buy_box.add_theme_constant_override("separation", 12)
+	lists_box.add_child(_buy_box)
 	var prow := HBoxContainer.new()
 	prow.add_theme_constant_override("separation", 8)
-	props_box.add_child(prow)
-	_my_props_l = _head(prow, "Yours")
-	_my_props_l.get_parent().size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_buy_box.add_child(prow)
+	_all_props_l = _head(prow, "For sale")
+	_all_props_l.get_parent().size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var pgap := Control.new()
 	pgap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prow.add_child(pgap)
@@ -222,25 +242,31 @@ func _build_props(props_box: VBoxContainer, props_mkt: VBoxContainer) -> void:
 			_paint_prop_pill()
 			refresh()))
 	Kit.press_fx(_prop_pill)
-	var ppills := _pills(prow)
-	ppills.add_child(_prop_pill)
+	_pills(prow).add_child(_prop_pill)
 	_paint_prop_pill()
-	_my_props = card(props_box)
-	_all_props_l = _head(props_mkt, "Market")
-	_pill_lines.append([ppills, prow, _market_line(_all_props_l)])
-	_all_props = card(props_mkt)
-	for i in range(Data.PROPERTIES.size()):
-		var r := _prop_row(String(Data.PROPERTIES[i][3]), String(Data.PROPERTIES[i][0]), i)
+	_all_props = card(_buy_box)
+	_buy_empty = _empty_note(_buy_box, "You own every property.")
+	# My properties: what you own, to open, upgrade and manage.
+	_mine_box = VBoxContainer.new()
+	_mine_box.add_theme_constant_override("separation", 12)
+	lists_box.add_child(_mine_box)
+	_my_props_l = _head(_mine_box, "Yours")
+	_my_props = card(_mine_box)
+	_mine_empty = _empty_note(_mine_box, "None yet. Pick one in Buy.")
+	# Every row waits in the park until a list takes it. Island estates (a
+	# Rebirth tree unlock) are rows after the others and join once it is open.
+	for i in range(Data.PROPERTIES.size() + Data.ISLES.size()):
+		var src: Array = Data.PROPERTIES[i] if i < Data.PROPERTIES.size() else Data.ISLES[i - Data.PROPERTIES.size()]
+		var r := _prop_row(String(src[3]), String(src[0]), i)
 		_prop_rows_s[str(i)] = r
 		_park.add_child(r)
-	# Island estates: a tree unlock, shown once you own the node.
-	_isles_l = _head(props_mkt, "Island estates")
-	var isles_v := card(props_mkt)
-	_isles_card = isles_v.get_parent()
-	for k in range(Data.ISLES.size()):
-		if k > 0:
-			separator(isles_v)
-		isles_v.add_child(_prop_row(String(Data.ISLES[k][3]), String(Data.ISLES[k][0]), Data.PROPERTIES.size() + k))
+
+
+func _empty_note(parent: Control, text: String) -> Label:
+	var l := UI.label(text, UI.FS_SECONDARY, UI.SUB)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(l)
+	return l
 
 
 func _build_coins(tc: TwoCol) -> Array:
@@ -693,9 +719,6 @@ func refresh() -> void:
 					var dp := AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))
 					r.set_texts_change(st[1], _sub_fit(r, ["%s · Pays %s a day" % [st[0], dp], "%s · %s a day" % [st[0], dp], String(st[0])]), AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
 		1:
-			var isles := Game.rb("u_isles") > 0.0
-			_isles_l.get_parent().visible = isles
-			_isles_card.visible = isles
 			_sum_sub.text = "My property"
 			_sum_value.text = Game.money(Game.props_value())
 			_sum_line2.visible = true
@@ -711,21 +734,38 @@ func refresh() -> void:
 			var pmine: Array = []
 			var prest: Array = []
 			var powned := _props_owned()
-			for i in range(Data.PROPERTIES.size()):
+			for i in range(Game.property_count()):
 				if powned.has(i):
 					pmine.append([str(i)])
 				else:
-					# The Market filter: All / Can buy / Locked.
+					# The Buy filter: All / Can buy / Locked.
 					var can_buy := Game.cash >= Game.prop_price(i)
 					if _prop_filter == 0 or (_prop_filter == 1 and can_buy) or (_prop_filter == 2 and not can_buy):
 						prest.append([str(i)])
 			_place("props", pmine, prest, _prop_rows_s, _my_props, _all_props, _my_props_l, _all_props_l)
+			# One list at a time: Buy or My properties.
+			var buy_tab: bool = _psub.index == 0
+			_buy_box.visible = buy_tab
+			_mine_box.visible = not buy_tab
+			_all_props.get_parent().visible = not prest.is_empty()
+			_my_props.get_parent().visible = not pmine.is_empty()
+			_all_props_l.get_parent().visible = true
+			_my_props_l.get_parent().visible = not pmine.is_empty()
+			var for_sale := Game.property_count() - Game.props_owned()
+			_buy_empty.visible = prest.is_empty()
+			_buy_empty.text = "You own every property." if for_sale <= 0 else "Nothing to show with this filter."
+			_mine_empty.visible = pmine.is_empty()
 			for i in range(Game.property_count()):
 				var p: Array = Data.property(i)
 				var r: Row = _prop_rows[i]
 				if Game.prop_owned(i):
 					# Yours: what it's worth in bold, the rent it pays under it.
-					r.set_texts(p[0], p[1], Game.money_short(Game.prop_value(i)), "+%s /h" % Game.money_short(Game.prop_rent(i)))
+					# The place and how far its upgrades are; the rent in bold beside it.
+					var ups := 0
+					for done in Game.props[str(i)]["imps"]:
+						ups += 1 if done else 0
+					var up_t := "%d of %d upgrades" % [ups, Data.IMPROVEMENTS.size()] if ups < Data.IMPROVEMENTS.size() else "Fully upgraded"
+					r.set_texts(p[0], _sub_fit(r, ["%s · %s" % [p[1], up_t], up_t, String(p[1])]), Game.money_short(Game.prop_value(i)), "+%s /h" % Game.money_short(Game.prop_rent(i)))
 					r.set_locked(false)
 				else:
 					var price := Game.prop_price(i)
@@ -1028,7 +1068,7 @@ func _props_owned() -> Dictionary:
 	if _sorted.has("props_owned") and (_sorted["props_owned"] as Dictionary).size() == Game.props_owned():
 		return _sorted["props_owned"]
 	var out := {}
-	for i in range(Data.PROPERTIES.size()):
+	for i in range(Game.property_count()):
 		if Game.prop_owned(i):
 			out[i] = true
 	_sorted["props_owned"] = out
