@@ -1,6 +1,12 @@
 # Changelog
 
+## The town map is gone
+
+- The town map is gone: it was more confusing than useful. Your companies and saves are unchanged, and any area the map kept on your device is deleted.
+
 ## Secrets, a faster auto clicker and fairer video takes
+
+Released as v1.9.2.
 
 - Sol has a few secrets. Achievements has a new Secrets medal: "Secret #1", "Secret #2" and so on, with no clue how. They are extras and never count towards completion. One of them hides a one-time gift.
 - The phone's Settings now ends with the Sol mark and the version.
@@ -10,9 +16,10 @@
 - Video takes: a near-perfect take now scores 100 on every game. In Steady shot the presenter starts inside the ring and the ring is a little bigger.
 - Taps: "£X a tap" now leaves out the combo (it shows on its own, and a pause or a buy breaks it). On the PC, Level's "+£Y a tap" uses the same basis, Boost included, so the tap after buying pays exactly what it said.
 - Property has two tabs: Buy (only what is for sale) and My properties (only what you own, with its upgrades and rent). A property you buy leaves Buy and joins My properties at once. It opens on My properties once you own one. Island estates sit in the same two lists.
-- The town map is gone: it was more confusing than useful. Your companies and saves are unchanged, and any area the map kept on your device is deleted.
 
 ## Clearer Rebirth page, a shorter away card, fairer twists
+
+Released as v1.9.2.
 
 - Rebirth: the forecast is two short lines, "Now: 2,796 points" and "At £10Qa: 6,150 points (+120%)". The header says the big number is points to spend.
 - Coming back on a phone: the away card keeps to what matters (time away, money, the best buy). Tap "Away 1d 2h ›" for the rest.
@@ -22,9 +29,13 @@
 
 ## Cheaper PC parts
 
+Released as v1.9.2.
+
 - The processor, cooling, power supply, memory, storage and webcam now cost 45% less. Graphics cards keep their price.
 
 ## Easier video making
+
+Released as v1.9.2.
 
 - Camera: after a take, **Edit now** starts the edit straight away and says when it will be ready. A busy editor says when it frees up.
 - Storage full? One tap: **Edit oldest**, or **Upload one** when a video is ready.
@@ -32,6 +43,8 @@
 - VidTube: a video ready to upload now shows first, above your channel's numbers.
 
 ## One cloud code for your game, and easy browser updates
+
+Released as v1.9.2.
 
 - Cloud save now keeps one code for your game. Save once, and Sol keeps that cloud copy up to date by itself: when you leave, and every 30 minutes (Settings, Saves, Cloud, "Keep it up to date").
 - Restore the code on another phone, PC or browser, and that device keeps the same code up to date too.
