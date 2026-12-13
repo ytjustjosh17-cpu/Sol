@@ -3637,6 +3637,21 @@ func _cloud(game) -> void:
 	game.started_at = keep_start + 1000.0
 	_check(SY.link().is_empty(), "cloud: a new game in this slot isn't linked to the old game's code (never overwrites it)")
 	game.started_at = keep_start
+	# 1.10 D1: no silent overwrites. The device keeps the number of the cloud
+	# save it last matched; a "newer" answer keeps the cloud's facts as an
+	# open choice (status line says so) until a save or restore matches again.
+	var newer: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 409, JSON.stringify({"error": "newer", "cloud": {"n": 5}}).to_utf8_buffer(), "code")
+	_check(not bool(newer["ok"]) and String(newer["value"]) == CS.NEWER, "cloud: a newer cloud save is told apart from a failure")
+	SY.set_link("abcde-fghjk", true, 4)
+	_check(SY.seen() == 4 and SY.conflict().is_empty(), "cloud: the link keeps the save number this device matched (4)")
+	SY._set_conflict({"n": 5, "play": 7200, "worth": 3.0e9, "rb": 2, "at": 1.7e9, "name": "Sam"})
+	var cf: Dictionary = SY.conflict()
+	_check(int(cf.get("n", 0)) == 5 and not cf.has("name") and SY.status_line().contains("choose") and SY.facts_text(cf).contains("2 rebirths"), "cloud: the cloud's newer facts wait as a choice (%s)" % SY.facts_text(cf))
+	_check(not JSON.stringify(game.to_dict()).contains("conflict") and SY.facts_text({}).begins_with("Saved before"), "cloud: the choice lives beside the save, never in it; old saves say they have no details")
+	var fn: Dictionary = SY.facts_now()
+	_check(fn.keys().size() == 3 and (fn["worth"] is float) and (fn["rb"] is int) and (fn["play"] is int), "cloud: a save's facts are three numbers only")
+	SY.set_link("abcde-fghjk", true, 6)
+	_check(SY.conflict().is_empty() and SY.seen() == 6, "cloud: matching the cloud again closes the choice")
 	SY.forget()
 	_check(SY.link().is_empty(), "cloud: Stop using this code unlinks it")
 	var UP = load("res://scripts/updater.gd")

@@ -22,6 +22,10 @@ func build() -> void:
 	var intro := UI.label(("Up to %d games on this device. Each is a whole game of its own." % Game.SLOT_MAX) + (WEB_NOTE if WebHost.on() else ""), Kit.fs_secondary(), UI.sub())
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
+	# 1.10 A5: a linked game's cloud rows come first (they were below the fold).
+	var cloud_first := CloudSave.on() and not CloudSync.link().is_empty()
+	if cloud_first:
+		_cloud_rows()
 	section("Games")
 	_slots = card()
 	section("Older copies of this game")
@@ -29,7 +33,7 @@ func build() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(note)
 	_copies = card()
-	if CloudSave.on():
+	if CloudSave.on() and not cloud_first:
 		_cloud_rows()
 	_fill()
 	Game.game_reset.connect(_fill)
@@ -97,6 +101,15 @@ func _cloud_fill() -> void:
 	for c in _cloud_card.get_children():
 		c.queue_free()
 	var l := CloudSync.link()
+	if not CloudSync.conflict().is_empty():
+		# 1.10 D1: another device saved newer play; nothing is replaced until the player picks.
+		var ch := Row.new("update", "", true)
+		ch.name = "CloudChoose"
+		ch.set_texts("Choose which game to keep", "Another device saved newer play")
+		_wrap(ch)
+		ch.pressed.connect(func(): choose_sheet())
+		_cloud_card.add_child(ch)
+		separator(_cloud_card)
 	var up := Row.new("upload", "", true)
 	up.name = "CloudSave"
 	if l.is_empty():
@@ -135,6 +148,9 @@ static func save_sheet() -> void:
 		return
 	Kit.tick()
 	if CloudSync.me.save_now(func(ok: bool, value: String):
+		if not ok and value == CloudSave.NEWER:
+			choose_sheet()   # another device saved since: ask, never overwrite
+			return
 		if not ok:
 			Kit.haptic("error")
 			Kit.sheet("Cloud save", value, [{"text": "OK", "style": "primary"}])
@@ -148,6 +164,42 @@ static func save_sheet() -> void:
 			{"text": "Done", "style": "secondary"},
 		])):
 		Kit.toast("Saving to cloud…")
+
+
+static func choose_sheet() -> void:
+	## 1.10 D1: the cloud holds newer play than this device last saw. Plain
+	## facts for both; the one not kept stays as an older copy where it is.
+	var cl := CloudSync.conflict()
+	if cl.is_empty() or CloudSync.me == null or CloudSync.me.busy():
+		return
+	Kit.tick()
+	var code := String(CloudSync.link().get("code", ""))
+	Kit.sheet("Which game to keep?", "Another device saved to your cloud code since this one did.\n\nThis device: %s\nThe cloud: %s\n\nThe one you don't keep stays as an older copy on its device." % [
+		CloudSync.facts_text(CloudSync.facts_now()), CloudSync.facts_text(cl)], [
+		{"text": "Use the cloud's game", "style": "primary", "call": func():
+			Game.keep_copy_now()   # this game stays in Saves > Older copies
+			if CloudSync.me.restore(code, func(ok: bool, value: String):
+				if ok and Game.restore_code(value):
+					CloudSync.adopt(code)
+					Kit.haptic("success")
+					Kit.toast("The cloud's game is here. This one is in Older copies.", true)
+				else:
+					Kit.haptic("error")
+					Kit.toast(Game.restore_error if ok and Game.restore_error != "" else (value if not ok else "That save didn't work. Nothing changed."))
+				CloudSync.me.changed.emit()):
+				Kit.toast("Loading from cloud…")},
+		{"text": "Keep this device's game", "style": "secondary", "call": func():
+			if CloudSync.me.save_now(func(ok: bool, value: String):
+				if ok:
+					Kit.haptic("success")
+					Kit.toast("Saved. The cloud now has this device's game.", true)
+				else:
+					Kit.haptic("error")
+					Kit.toast(value)
+				CloudSync.me.changed.emit(), true):
+				Kit.toast("Saving to cloud…")},
+		{"text": "Not now", "style": "plain"},
+	])
 
 
 static func code_sheet(title := "Restore from cloud", lead := "The code from your other device.") -> void:

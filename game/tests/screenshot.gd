@@ -209,6 +209,17 @@ func _run() -> void:
 			prof.scroll.scroll_vertical = 100000
 			await create_timer(0.6).timeout
 		await _shot("23n_profile_cloud")
+		# 1.10 D1: another device saved newer play: the choice row, then its sheet.
+		CloudSync.set_link("ABCDE12345", true, 3)
+		CloudSync._set_conflict({"n": 4, "play": 93600, "worth": 4.2e9, "rb": 1, "at": 1.7e9})
+		main._clear_stack()
+		var svc := SavesPage.new()
+		main.push(svc)
+		await create_timer(0.8).timeout
+		await _shot("23r_saves_choose")
+		SavesPage.choose_sheet()
+		await create_timer(0.8).timeout
+		await _shot("23s_choose_sheet")
 		CloudSync.forget()
 		quit()
 		return

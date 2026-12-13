@@ -11,6 +11,14 @@ extends Node
 ## save, a backup code, the log or a report. It names the game it belongs to
 ## (its start time), so a new or reset game in that slot never overwrites the
 ## old game's cloud save. One instance (main.gd adds it): CloudSync.me.
+##
+## 1.10 D1, no silent overwrites: the link also keeps the number of the
+## cloud save this device last saw ("seen"). A save sends it; if another
+## device saved since, the server refuses and returns that save's plain facts
+## (play time, net worth, rebirths), kept here as "conflict" until the player
+## chooses in Saves: keep this device's game (sent with force) or use the
+## cloud's (restored; this game is kept as an older copy first). Automatic
+## saves wait while a choice is open, and never pop anything up.
 
 const CFG := "user://cloud.cfg"
 const AUTO_EVERY_S := 1800.0   # play time between quiet saves
@@ -62,14 +70,55 @@ static func link() -> Dictionary:
 	return {"code": code, "auto": bool(c.get_value(s, "auto", true)), "at": float(c.get_value(s, "at", 0.0))}
 
 
-static func set_link(code: String, auto := true) -> void:
+static func set_link(code: String, auto := true, seen_n := 0) -> void:
+	## Links this game to a code, as cloud save number `seen_n` (any open
+	## choice is closed: this device now matches the cloud).
 	var c := _cfg()
 	var s := _sec()
 	c.set_value(s, "code", CloudSave.norm_code(code))
 	c.set_value(s, "game", _game_id())
 	c.set_value(s, "auto", auto)
 	c.set_value(s, "at", Time.get_unix_time_from_system())
+	c.set_value(s, "seen", maxi(0, seen_n))
+	if c.has_section_key(s, "conflict"):
+		c.erase_section_key(s, "conflict")
 	c.save(CFG)
+
+
+static func seen() -> int:
+	## The number of the cloud save this device last matched (0: unknown).
+	return int(_cfg().get_value(_sec(), "seen", 0)) if not link().is_empty() else 0
+
+
+static func conflict() -> Dictionary:
+	## The cloud's newer save, when another device saved since this one last
+	## matched it: {n, play, worth, rb, at}; {} when there is no choice to make.
+	if link().is_empty():
+		return {}
+	var j = JSON.parse_string(String(_cfg().get_value(_sec(), "conflict", "")))
+	return j if typeof(j) == TYPE_DICTIONARY else {}
+
+
+static func _set_conflict(cloud: Dictionary) -> void:
+	var c := _cfg()
+	var d := {}
+	for k in ["n", "play", "worth", "rb", "at"]:
+		d[k] = float(cloud.get(k, 0.0)) if (cloud.get(k) is float or cloud.get(k) is int) else 0.0
+	c.set_value(_sec(), "conflict", JSON.stringify(d))
+	c.save(CFG)
+
+
+static func facts_now() -> Dictionary:
+	## This game's plain facts, sent with each save (numbers only).
+	return {"play": int(float(Game.counters.get("play_s", 0.0))), "worth": maxf(0.0, Game.net_worth()), "rb": Game.rebirths()}
+
+
+static func facts_text(d: Dictionary) -> String:
+	## "12h 30m played · £1.2B net worth · 2 rebirths" ("" facts: unknown).
+	if float(d.get("play", 0.0)) <= 0.0 and float(d.get("worth", 0.0)) <= 0.0:
+		return "Saved before Sol kept these details"
+	var rb := int(d.get("rb", 0))
+	return "%s played · %s net worth · %d rebirth%s" % [UI.dur(float(d.get("play", 0.0))), Game.money_short(float(d.get("worth", 0.0))), rb, "" if rb == 1 else "s"]
 
 
 static func set_auto(on: bool) -> void:
@@ -93,6 +142,8 @@ static func status_line() -> String:
 	var l := link()
 	if l.is_empty():
 		return "Not saved to the cloud yet"
+	if not conflict().is_empty():
+		return "Newer play in the cloud: choose which to keep"
 	var ago := Time.get_unix_time_from_system() - float(l["at"])
 	var when := "just now" if ago < 90.0 else "%s ago" % UI.dur(ago)
 	return "%s · saved %s" % [CloudSave.pretty(String(l["code"])), when]
@@ -104,14 +155,15 @@ func busy() -> bool:
 	return _net.busy()
 
 
-func save_now(then: Callable = Callable()) -> bool:
-	## Saves this game to the cloud, under its code when it has one.
+func save_now(then: Callable = Callable(), force := false) -> bool:
+	## Saves this game to the cloud, under its code when it has one. `force`
+	## (the player chose this device's game) replaces a newer cloud save.
 	if busy() or not CloudSave.on():
 		return false
 	Game.save_game()
 	_quiet = false
 	_then = then
-	return _net.upload(Game.backup_code(), String(link().get("code", "")))
+	return _net.upload(Game.backup_code(), String(link().get("code", "")), seen(), facts_now(), force)
 
 
 func restore(code: String, then: Callable) -> bool:
@@ -128,8 +180,13 @@ var _pending_code := ""
 
 
 static func adopt(code: String) -> void:
-	## After a restore from the cloud: this device now keeps that code up to date.
-	set_link(code, true)
+	## After a restore from the cloud: this device now keeps that code up to
+	## date, as the save number it just loaded.
+	var n := 0
+	if me != null:
+		var m = me._net.reply.get("meta", {})
+		n = int(m.get("n", 0)) if typeof(m) == TYPE_DICTIONARY else 0
+	set_link(code, true, n)
 
 
 func _on_finished(ok: bool, value: String) -> void:
@@ -140,7 +197,13 @@ func _on_finished(ok: bool, value: String) -> void:
 	if ok and value.begins_with(Game.BACKUP_PREFIX):
 		pass   # a restore: the page asks first, then calls adopt()
 	elif ok:
-		set_link(value, bool(link().get("auto", true)))
+		set_link(value, bool(link().get("auto", true)), int(_net.reply.get("n", 0)))
+		changed.emit()
+	elif value == CloudSave.NEWER:
+		# Another device saved since: keep its facts until the player chooses.
+		var cl = _net.reply.get("cloud", {})
+		_set_conflict(cl if typeof(cl) == TYPE_DICTIONARY else {})
+		GameLog.info("cloud", "The cloud has a newer save: waiting for the player to choose")
 		changed.emit()
 	elif quiet:
 		GameLog.info("cloud", "Automatic cloud save not done (it tries again later)")
@@ -153,14 +216,15 @@ func _on_finished(ok: bool, value: String) -> void:
 func _auto_due(min_gap: float) -> bool:
 	var l := link()
 	return not l.is_empty() and bool(l["auto"]) and CloudSave.on() and not busy() \
-		and Time.get_unix_time_from_system() - float(l["at"]) >= min_gap and Game.sim_time < 0.0
+		and Time.get_unix_time_from_system() - float(l["at"]) >= min_gap and Game.sim_time < 0.0 \
+		and conflict().is_empty()   # a choice is open: wait for the player
 
 
 func _auto_save() -> void:
 	Game.save_game()
 	_quiet = true
 	_then = Callable()
-	_net.upload(Game.backup_code(), String(link()["code"]))
+	_net.upload(Game.backup_code(), String(link()["code"]), seen(), facts_now())
 
 
 func _process(delta: float) -> void:

@@ -2039,6 +2039,16 @@ func ring_files() -> Array:
 static var _RING_NAME := RegEx.create_from_string("^save-(\\d+)\\.json$")
 
 
+func keep_copy_now() -> void:
+	## Saves, then keeps this game as an older copy (Saves > Older copies):
+	## 1.10 D1, before the cloud's game replaces it.
+	if sim_time >= 0.0:
+		return
+	save_game()
+	if FileAccess.file_exists(SAVE_PATH):
+		_ring_keep(SAVE_PATH)
+
+
 func _ring_keep(from: String) -> void:
 	## Copies a good save file into the ring, then keeps only what the ring
 	## holds (the newest RING_SESSIONS, and the newest of each of the last

@@ -30,3 +30,7 @@ Errors are `{"error": "..."}`: `bad_save`, `bad_code`, `not_found`, `too_many`, 
 ## Tests
 
 `node server/test/run.mjs` runs every rule against a pretend store in memory (no network). `tools/check_all.sh` and CI's rules job run it.
+
+## No silent overwrites (1.10 D1)
+
+Each save under a code is numbered, kept beside it as `m:CODE` (`{"n", "play", "worth", "rb", "at"}`: numbers only, the same 90 days). A save sends `base`, the number this device last saw. If the cloud's number is higher (another device saved since), or the save predates the numbers, the save is refused with `409 {"error": "newer", "cloud": {...}}` and nothing changes; the game asks the player, and `force: true` then replaces it. Load returns `meta` so the loading device knows the number it now has.

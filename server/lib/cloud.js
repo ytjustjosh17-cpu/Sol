@@ -77,6 +77,28 @@ export function normCode(text) {
   return c;
 }
 
+// A save's plain facts (1.10 D1), only numbers: play time in seconds, net
+// worth, rebirths. Shown when two devices disagree; nothing else is kept.
+function num(v, hi) {
+  const x = Number(v);
+  return Number.isFinite(x) && x >= 0 ? Math.min(x, hi) : 0;
+}
+export function cleanMeta(m) {
+  const o = m && typeof m === "object" ? m : {};
+  return { play: Math.floor(num(o.play, 1e10)), worth: num(o.worth, 1e300), rb: Math.floor(num(o.rb, 1e6)) };
+}
+export function readMeta(text) {
+  if (typeof text !== "string") return null;
+  try {
+    const j = JSON.parse(text);
+    const n = Number(j.n);
+    if (!Number.isInteger(n) || n < 1) return null;
+    return { n, ...cleanMeta(j), at: Math.floor(num(j.at, 1e11)) };
+  } catch {
+    return null;
+  }
+}
+
 export function goodSave(data) {
   return typeof data === "string" && data.startsWith(PREFIX) && data.length > PREFIX.length && data.length <= MAX_SAVE
     && /^[A-Za-z0-9+/=:]+$/.test(data);

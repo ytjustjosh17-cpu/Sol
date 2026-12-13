@@ -1,10 +1,18 @@
-// POST /api/save  {"data": "SOL1:...", "code"?: "ABCDE-12345"}  ->  {"code": "ABCDE12345", "days": 90, "kept": true|false}
+// POST /api/save  {"data": "SOL1:...", "code"?: "ABCDE-12345", "base"?: 3, "force"?: true,
+//                  "meta"?: {"play": s, "worth": £, "rb": n}}
+//   -> 200 {"code": "ABCDE12345", "days": 90, "kept": true|false, "n": 4}
+//   -> 409 {"error": "newer", "cloud": {"n", "play", "worth", "rb", "at"}}
 // Stores the game's backup code. With the code of a save still kept, that
 // save is replaced and kept another 90 days ("kept": true), so one code
 // follows a game across devices. Otherwise a new random code is made: a
 // player can never choose a code.
+// 1.10 D1, no silent overwrites: each save under a code is numbered ("n").
+// A device sends the number it last saw ("base"); if the cloud holds a later
+// one (another device saved since), nothing is replaced and the cloud's
+// plain facts come back, so the game can ask which to keep ("force" then
+// replaces it). A save from before the numbers counts as unknown: asked too.
 
-import { SAVE_DAYS, allowed, body, goodSave, newCode, normCode, redis, reply, storeReady } from "../lib/cloud.js";
+import { SAVE_DAYS, allowed, body, cleanMeta, goodSave, newCode, normCode, readMeta, redis, reply, storeReady } from "../lib/cloud.js";
 
 export default async function handler(req, res, fetcher = fetch) {
   if (req.method !== "POST") return reply(res, 405, { error: "post_only" });
@@ -15,17 +23,32 @@ export default async function handler(req, res, fetcher = fetch) {
     const data = b.data;
     if (!goodSave(data)) return reply(res, 400, { error: "bad_save" });
     const ex = String(SAVE_DAYS * 86400);
+    const meta = cleanMeta(b.meta);
+    const base = Number.isInteger(b.base) && b.base >= 0 ? b.base : 0;
     const old = b.code === undefined ? "" : normCode(b.code);
     if (old) {
-      // XX: only a save that is still there is replaced (an expired code gets a new one).
-      const [ok] = await redis([["SET", `s:${old}`, data, "EX", ex, "XX"]], fetcher);
-      if (ok === "OK") return reply(res, 200, { code: old, days: SAVE_DAYS, kept: true });
+      const [cur, m] = await redis([["GET", `s:${old}`], ["GET", `m:${old}`]], fetcher);
+      if (typeof cur === "string") {
+        const prev = readMeta(m);   // null: saved before the numbers
+        if (b.force !== true && (prev === null || prev.n > base)) {
+          return reply(res, 409, { error: "newer", cloud: prev || { n: 0, play: 0, worth: 0, rb: 0, at: 0 } });
+        }
+        const n = (prev ? prev.n : 0) + 1;
+        const mj = JSON.stringify({ n, ...meta, at: Math.floor(Date.now() / 1000) });
+        // XX: only a save that is still there is replaced (one that expired a moment ago gets a new code below).
+        const [ok] = await redis([["SET", `s:${old}`, data, "EX", ex, "XX"], ["SET", `m:${old}`, mj, "EX", ex]], fetcher);
+        if (ok === "OK") return reply(res, 200, { code: old, days: SAVE_DAYS, kept: true, n });
+      }
     }
+    const mj = JSON.stringify({ n: 1, ...meta, at: Math.floor(Date.now() / 1000) });
     for (let i = 0; i < 5; i++) {
       const code = newCode();
       // NX: a code is never reused while it is still stored.
       const [ok] = await redis([["SET", `s:${code}`, data, "EX", ex, "NX"]], fetcher);
-      if (ok === "OK") return reply(res, 200, { code, days: SAVE_DAYS, kept: false });
+      if (ok === "OK") {
+        await redis([["SET", `m:${code}`, mj, "EX", ex]], fetcher);
+        return reply(res, 200, { code, days: SAVE_DAYS, kept: false, n: 1 });
+      }
     }
     return reply(res, 500, { error: "try_again" });
   } catch {

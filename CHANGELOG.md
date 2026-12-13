@@ -1,5 +1,12 @@
 # Changelog
 
+## Cloud save never loses newer play
+
+- Two devices on one cloud code can no longer overwrite each other. If another phone, PC or browser saved newer play, Sol asks which game to keep and shows both: play time, net worth and rebirths. Nothing is replaced until you choose.
+- The game you don't keep stays as an older copy on its device (Saves, Older copies).
+- Automatic cloud saves wait while the choice is open. Profile's Cloud save row says so; nothing pops up.
+- Saves: once your game has a cloud code, the Cloud rows sit at the top.
+
 ## Better casino bonus buys
 
 - Casino: Bonus buys pay a little more. On the slots, 10 free spins now cost 16.7, 16.1 or 16.2 times your bet (was 17.5, 17 and 17); on the Sun Forge, 15 free spins cost 97 times your bet (was 100). Bought spins are outside the jackpot, so their wins pay in full.

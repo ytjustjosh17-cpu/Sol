@@ -13,7 +13,11 @@ const CODE_LEN := 10
 const ALPHABET := "0123456789ABCDEFGHJKMNPQRSTVWXYZ"   # as the server's: no I, L, O, U
 const DAYS := 90
 
-signal finished(ok: bool, value: String)   # value: the restore code or backup code, else the message to show
+signal finished(ok: bool, value: String)   # value: the restore code or backup code, else the message to show (NEWER: see reply)
+
+const NEWER := "newer"   # 1.10 D1: the cloud holds a later save of this game than this device saw
+
+var reply := {}   # the last answer's JSON (n, meta, cloud), {} when none
 
 var _http: HTTPRequest
 var _kind := ""
@@ -69,6 +73,8 @@ static func read(result: int, status: int, body: PackedByteArray, want: String) 
 	## the message to show.
 	var j = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS else null
 	var err := String(j.get("error", "")) if typeof(j) == TYPE_DICTIONARY else ""
+	if result == HTTPRequest.RESULT_SUCCESS and status == 409 and err == NEWER:
+		return {"ok": false, "value": NEWER}
 	if result == HTTPRequest.RESULT_SUCCESS and status == 200 and typeof(j) == TYPE_DICTIONARY and typeof(j.get(want)) == TYPE_STRING:
 		var v := String(j[want])
 		if want == "code" and norm_code(v) == v:
@@ -89,13 +95,18 @@ func busy() -> bool:
 	return _kind != ""
 
 
-func upload(data: String, code := "") -> bool:
+func upload(data: String, code := "", base := 0, meta := {}, force := false) -> bool:
 	## Sends a backup code; finished() brings the restore code. With this
-	## game's code, the server replaces that save (the same code comes back).
-	## False when another request is under way or there is no server.
-	var payload := {"data": data}
+	## game's code, the server replaces that save (the same code comes back)
+	## if it is still number `base` (the last this device saw), or with
+	## `force`; else finished() says NEWER and `reply.cloud` has its facts.
+	## `meta` is numbers only (play, worth, rb). False when another request is
+	## under way or there is no server.
+	var payload := {"data": data, "base": maxi(0, base), "meta": meta}
 	if norm_code(code) != "":
 		payload["code"] = norm_code(code)
+	if force:
+		payload["force"] = true
 	return _send("save", payload)
 
 
@@ -121,6 +132,8 @@ func _send(kind: String, payload: Dictionary) -> bool:
 func _done(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	var kind := _kind
 	_kind = ""
+	var j = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS else null
+	reply = j if typeof(j) == TYPE_DICTIONARY else {}
 	var r := read(result, status, body, "code" if kind == "save" else "data")
 	GameLog.info("cloud", "%s: %s (HTTP %d)" % [kind, "ok" if bool(r["ok"]) else "not done", status])
 	finished.emit(bool(r["ok"]), String(r["value"]))

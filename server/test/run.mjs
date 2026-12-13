@@ -77,7 +77,8 @@ await save(req("POST", { data: SAVE }), r, fakeFetch);
 const code = r.json().code;
 ok(r.statusCode === 200 && typeof code === "string" && code.length === CODE_LEN && [...code].every((c) => ALPHABET.includes(c)) && r.json().days === SAVE_DAYS, `save gives a ${CODE_LEN} character code (${code})`);
 ok(ttl.get(`s:${code}`) === SAVE_DAYS * 86400, `the save expires after ${SAVE_DAYS} days`);
-ok([...db.keys()].every((k) => k.startsWith("s:") || k.startsWith("rl:")) && ![...db.keys()].some((k) => k.includes("203.0.113.7")), "nothing stored but saves and hashed counters (no address)");
+ok([...db.keys()].every((k) => k.startsWith("s:") || k.startsWith("m:") || k.startsWith("rl:")) && ![...db.keys()].some((k) => k.includes("203.0.113.7")), "nothing stored but saves, their numbers and hashed counters (no address)");
+ok(JSON.parse(db.get(`m:${code}`)).n === 1 && r.json().n === 1, "a new save is number 1");
 const pretty = code.slice(0, 5).toLowerCase() + " - " + code.slice(5);
 r = res();
 await load(req("POST", JSON.stringify({ code: pretty }), "198.51.100.9"), r, fakeFetch);
@@ -91,8 +92,52 @@ ok(normCode("abcde-fghjk") === "ABCDEFGHJK" && normCode("oo1il-uvwxy") === "0011
 const SAVE2 = SAVE.replace("1234", "5678");
 ttl.set(`s:${code}`, 5);
 r = res();
-await save(req("POST", { data: SAVE2, code: pretty }, "198.51.100.20"), r, fakeFetch);
+await save(req("POST", { data: SAVE2, code: pretty, base: 1, meta: { play: 3600, worth: 5e6, rb: 1 } }, "198.51.100.20"), r, fakeFetch);
 ok(r.statusCode === 200 && r.json().code === code && r.json().kept === true && db.get(`s:${code}`) === SAVE2 && ttl.get(`s:${code}`) === SAVE_DAYS * 86400, "saving again with the code replaces that save and renews its 90 days");
+ok(r.json().n === 2 && ttl.get(`m:${code}`) === SAVE_DAYS * 86400, "it is number 2, and its number keeps as long as the save");
+
+// 1.10 D1: no silent overwrites. A device that last saw number 1 can't replace number 2.
+const SAVE3 = SAVE.replace("1234", "9999");
+r = res();
+await save(req("POST", { data: SAVE3, code, base: 1, meta: { play: 60, worth: 10, rb: 0 } }, "198.51.100.30"), r, fakeFetch);
+ok(r.statusCode === 409 && r.json().error === "newer" && r.json().cloud.n === 2 && r.json().cloud.play === 3600 && r.json().cloud.worth === 5e6 && r.json().cloud.rb === 1 && db.get(`s:${code}`) === SAVE2, "an older device gets the cloud's facts back and replaces nothing");
+r = res();
+await save(req("POST", { data: SAVE3, code, meta: {} }, "198.51.100.31"), r, fakeFetch);
+ok(r.statusCode === 409 && db.get(`s:${code}`) === SAVE2, "no number sent counts as 0: asked too");
+r = res();
+await save(req("POST", { data: SAVE3, code, base: 1, force: true, meta: { play: 60, worth: 10, rb: 0 } }, "198.51.100.32"), r, fakeFetch);
+ok(r.statusCode === 200 && r.json().n === 3 && db.get(`s:${code}`) === SAVE3, "after the player chooses, force replaces it (number 3)");
+r = res();
+await save(req("POST", { data: SAVE2, code, base: 3 }, "198.51.100.33"), r, fakeFetch);
+ok(r.statusCode === 200 && r.json().n === 4, "the device that saw number 3 saves in turn (number 4)");
+r = res();
+await load(req("POST", { code }, "198.51.100.34"), r, fakeFetch);
+ok(r.statusCode === 200 && r.json().meta.n === 4, "load gives the save's number, so the loading device knows what it saw");
+// Two devices saving in turn, each from what it last saw: neither ever loses the other's newer save.
+let seenA = 4, seenB = 4, lost = 0;
+for (let i = 0; i < 6; i++) {
+  r = res();
+  await save(req("POST", { data: SAVE, code, base: seenA }, `198.51.101.${i}`), r, fakeFetch);
+  if (r.statusCode === 200) seenA = r.json().n;
+  r = res();
+  await save(req("POST", { data: SAVE2, code, base: seenB }, `198.51.102.${i}`), r, fakeFetch);
+  if (r.statusCode === 200) seenB = r.json().n; else if (r.statusCode !== 409) lost++;
+  if (r.statusCode === 200 && seenB <= seenA) lost++;
+}
+ok(lost === 0 && seenB < seenA + 1, "two devices saving in turn: the one behind is always asked, never overwrites");
+// A save from before the numbers: unknown, so asked.
+db.set("s:AAAAABBBBB", SAVE);
+r = res();
+await save(req("POST", { data: SAVE2, code: "AAAAABBBBB", base: 5 }, "198.51.100.40"), r, fakeFetch);
+ok(r.statusCode === 409 && r.json().cloud.n === 0 && db.get("s:AAAAABBBBB") === SAVE, "a cloud save from before the numbers is unknown: asked before replacing");
+r = res();
+await load(req("POST", { code: "AAAAABBBBB" }, "198.51.100.41"), r, fakeFetch);
+ok(r.json().meta.n === 0, "and loads with number 0");
+// Facts are numbers only.
+r = res();
+await save(req("POST", { data: SAVE, meta: { play: "lots", worth: -5, rb: 2.7, name: "Sam" } }, "198.51.100.42"), r, fakeFetch);
+const mm = JSON.parse(db.get(`m:${r.json().code}`));
+ok(mm.play === 0 && mm.worth === 0 && mm.rb === 2 && !("name" in mm), "a save's facts are numbers only; anything else is dropped");
 r = res();
 await save(req("POST", { data: SAVE, code: "ZZZZZ-ZZZZZ" }, "198.51.100.21"), r, fakeFetch);
 ok(r.statusCode === 200 && r.json().code !== "ZZZZZZZZZZ" && r.json().kept === false && !db.has("s:ZZZZZZZZZZ"), "a code that isn't stored gets a new random one (nobody picks a code)");
