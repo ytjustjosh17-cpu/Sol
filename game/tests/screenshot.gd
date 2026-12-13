@@ -543,8 +543,17 @@ func _run() -> void:
 	g.counters["rivals"] = keep_riv
 	_view_done()
 	await create_timer(0.4).timeout
+	var keep_runs = g.rebirth.get("runs")
+	g.rebirth["runs"] = [{"n": 1, "days": 9.8, "gain": 3.1e10, "pts": 820, "tw": 0, "at": 1.0}, {"n": 2, "days": 8.8, "gain": 2.4e14, "pts": 10057, "tw": 2, "at": 2.0}, {"n": 3, "days": 9.2, "gain": 9.6e15, "pts": 7653, "tw": 1, "at": 3.0}]
 	await _view("records", func(): return RecordsPage.new())
 	await _shot("17b_records")
+	_view_page().scroll.scroll_vertical = 4000
+	await create_timer(0.5).timeout
+	await _shot("17c_records_runs")
+	if keep_runs == null:
+		g.rebirth.erase("runs")
+	else:
+		g.rebirth["runs"] = keep_runs
 	_view_done()
 	await create_timer(0.4).timeout
 	main.show_page(1)

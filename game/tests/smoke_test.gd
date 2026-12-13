@@ -3014,6 +3014,13 @@ func _fixwave(game) -> void:
 	game.recalc()
 	game.do_rebirth()
 	_check(game.rebirths() == tc_runs2 + 1 and game.mastery_rank("biz") == 1, "1.10: a rebirth keeps Mastery ranks")
+	var pr: Array = game.past_runs()
+	_check(not pr.is_empty() and int(pr[-1]["n"]) == game.rebirths() and int(pr[-1]["pts"]) > 0 and float(pr[-1]["gain"]) > 0.0 and load("res://scripts/records_page.gd").past_lines()[0][0].begins_with("Run %d" % game.rebirths()), "1.10: Past runs keeps each rebirth, newest first on Records (%s)" % str(pr[-1]))
+	var keep_runs = game.rebirth.get("runs")
+	game.rebirth["runs"] = [{"n": 1, "days": "x"}, 7, {"n": 2, "days": 1.0, "gain": 5.0, "pts": 3, "tw": 99, "at": 1.0}]
+	var cl: Array = game.past_runs()
+	_check(cl.size() == 1 and int(cl[0]["tw"]) == Data.RUN_TWISTS.size() - 1, "1.10: damaged past runs are left out or clamped")
+	game.rebirth["runs"] = keep_runs
 	var junk_m: Dictionary = game.rebirth.duplicate(true)
 	game.rebirth["mastery"] = {"biz": "x", "tap": -4, "rent": INF}
 	game._rb_cache = {}

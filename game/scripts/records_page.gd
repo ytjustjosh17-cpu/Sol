@@ -15,6 +15,11 @@ var _run_l: Label
 var _run_rows: Array = []
 var _grids: Array = []   # the row grids: one column on a phone, two when wide
 var _seps: Array = []    # the All time lines (hidden when the rows stand in two columns)
+var _past_l: Label       # 1.10: Past runs (phone)
+var _past_c: VBoxContainer
+var _past_n := -1
+var _dt_past: DeskTable  # 1.10: Past runs (computer)
+var _dp_past: Control
 
 
 func _init() -> void:
@@ -62,6 +67,9 @@ func build() -> void:
 	_days = Row.new("", "", false)
 	_days.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lc.add_child(_days)
+	# 1.10: Past runs, newest first (only once there is one).
+	_past_l = section("Past runs")
+	_past_c = card()
 	Kit.layout_changed.connect(func(_l: bool): _relayout())
 	_relayout()
 
@@ -119,6 +127,49 @@ func refresh() -> void:
 		r.set_texts(str(rec[0]), sub, value_text(v, str(rec[3])) if v > 0.0 else "Not yet")
 		r.value_l.add_theme_color_override("font_color", UI.TEXT if v > 0.0 else UI.SUB)
 	_days.set_texts("Days played", "", value_text(float(Game.days_played()), "days"))
+	_refresh_past()
+
+
+const PAST_SHOWN := 10
+
+
+static func past_lines() -> Array:
+	## The newest runs first: [title, sub, value], from Game.past_runs().
+	var out: Array = []
+	var runs: Array = Game.past_runs()
+	for i in range(runs.size() - 1, maxi(-1, runs.size() - 1 - PAST_SHOWN), -1):
+		var r: Dictionary = runs[i]
+		var tw := String(Data.RUN_TWISTS[int(r["tw"])]["name"])
+		out.append(["Run %d · %s" % [int(r["n"]), Game.money_short(float(r["gain"]))], "%s · %s" % [days_text(float(r["days"])), tw], "+%s points" % Game.group(int(r["pts"]))])
+	return out
+
+
+static func days_text(d: float) -> String:
+	return "1 day" if absf(d - 1.0) < 0.05 else ("%.1f days" % d if d < 10.0 else "%d days" % roundi(d))
+
+
+func _refresh_past() -> void:
+	if _past_c == null:
+		return
+	var lines := past_lines()
+	_past_l.visible = not lines.is_empty()
+	_past_c.get_parent().visible = not lines.is_empty()
+	if lines.size() != _past_n:
+		_past_n = lines.size()
+		for ch in _past_c.get_children():
+			ch.queue_free()
+		for i in lines.size():
+			if i > 0:
+				separator(_past_c, 16)
+			var r := Row.new("", "", false)
+			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_past_c.add_child(r)
+	var rows: Array = []
+	for ch in _past_c.get_children():
+		if ch is Row and not ch.is_queued_for_deletion():
+			rows.append(ch)
+	for i in mini(rows.size(), lines.size()):
+		(rows[i] as Row).set_texts(String(lines[i][0]), String(lines[i][1]), String(lines[i][2]))
 
 
 static func run_start() -> float:
@@ -236,6 +287,17 @@ func _build_desk() -> void:
 	], "", true)
 	_dt.selectable = false
 	tp.body.add_child(_dt)
+	# 1.10: Past runs, newest first.
+	var pp := DeskPanel.new("Past runs", true)
+	_dp_past = pp
+	body.add_child(pp)
+	_dt_past = DeskTable.new([
+		{"key": "run", "title": "Run", "min": 120, "semibold": true},
+		{"key": "how", "title": "Length and twist", "min": 120},
+		{"key": "pts", "title": "Points", "width": 124, "align": "right", "sortable": false},
+	], "", true)
+	_dt_past.selectable = false
+	pp.body.add_child(_dt_past)
 	# A tall window: net worth over every run so far fills the foot (a4 #7).
 	body.add_child(SpareChart.new(self, 1, "Net worth over time"))
 	resized.connect(_desk_fit)
@@ -304,3 +366,9 @@ func _refresh_desk() -> void:
 	rows.append({"id": "days", "tip": "Days you opened the game",
 		"cells": {"name": "Days played", "value": value_text(float(Game.days_played()), "days"), "when": ""}, "sort": {"when": -1.0}})
 	_dt.set_rows(rows)
+	var past := past_lines()
+	_dp_past.visible = not past.is_empty()
+	var prow: Array = []
+	for i in past.size():
+		prow.append({"id": "p%d" % i, "sort": {"run": -float(i)}, "cells": {"run": String(past[i][0]), "how": String(past[i][1]), "pts": String(past[i][2])}})
+	_dt_past.set_rows(prow)

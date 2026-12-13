@@ -11351,6 +11351,30 @@ func buy_nodes(ids: Array) -> int:
 	return got
 
 
+# ==== Past runs (1.10) ====================================================
+# One small record per rebirth in rebirth["runs"] (newest last, the last
+# PAST_RUNS_MAX), kept with the tree. Read with a default and cleaned on read.
+const PAST_RUNS_MAX := 50
+
+
+func past_runs() -> Array:
+	var out: Array = []
+	var v = rebirth.get("runs", [])
+	if typeof(v) != TYPE_ARRAY:
+		return out
+	for r in v:
+		if typeof(r) != TYPE_DICTIONARY:
+			continue
+		var ok := true
+		for k in ["n", "days", "gain", "pts", "tw", "at"]:
+			var x = (r as Dictionary).get(k)
+			ok = ok and (typeof(x) == TYPE_INT or typeof(x) == TYPE_FLOAT) and is_finite(float(x)) and float(x) >= 0.0
+		if ok:
+			out.append({"n": int(r["n"]), "days": float(r["days"]), "gain": float(r["gain"]), "pts": int(r["pts"]),
+				"tw": clampi(int(r["tw"]), 0, Data.RUN_TWISTS.size() - 1), "at": float(r["at"])})
+	return out
+
+
 # ==== Mastery (1.10 B1) ===================================================
 # Ranks live in rebirth["mastery"] ({track id: rank}), kept by a rebirth like
 # the tree. An older save has none (read with a default, cleaned on read).
@@ -11829,6 +11853,8 @@ func do_rebirth() -> int:
 		recalc()
 	got = maxi(got, rebirth_pending())
 	unlock_tick()   # C1: what this run reached stays open
+	# 1.10: Past runs (Records): this run, kept for good with the tree.
+	var past := {"n": rebirths() + 1, "days": maxf(0.0, now() - run_start()) / 86400.0, "gain": run_gain(), "pts": got, "tw": run_twist_i(), "at": now()}
 	var keep := {}
 	var d := to_dict()
 	for k in REBIRTH_KEEP:
@@ -11858,6 +11884,9 @@ func do_rebirth() -> int:
 	_videos_rebirth()   # the channel keeps 20% of its subscribers and half its skill
 	rebirth["count"] = int(rebirth.get("count", 0)) + 1
 	rebirth["earned"] = int(rebirth.get("earned", 0)) + got
+	var runs := past_runs()
+	runs.append(past)
+	rebirth["runs"] = runs.slice(maxi(0, runs.size() - PAST_RUNS_MAX))
 	_rb_cache = {}
 	counters["run_started"] = now()
 	counters["run_twist"] = 0.0     # C4: Calm until a twist is picked

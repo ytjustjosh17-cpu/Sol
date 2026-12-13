@@ -45,10 +45,9 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 - Dropped: "Quick start" (shorter runs would pull the tree under its 60 days) and "Same again" (twist offers change each rebirth).
 - Nothing happens by itself while you're away: these are buttons, not autopilot.
 
-### B3. The Ledger (a collection that never resets)
-- A page that fills in for good: every company run to its last stage, every coin mined, every megaproject, every twist won, every video milestone.
-- Rewards are **looks only**: skyline pieces, PC wallpapers, titles on Profile. No money, so no pace risk.
-- Survives rebirth; merges easily across devices (counts only go up).
+### B3. Past runs (was "the Ledger")
+- Records, achievements and Profile's net-worth titles already keep what never resets, so a Ledger would mostly repeat them.
+- Instead, Records ends with **Past runs**: each rebirth's run (what it made, its days, its twist and the points it gave), newest first, kept for good. *Done.*
 
 ### B4. City events (no fear of missing out)
 - One small event a month for about a week (for example a Harbour Festival or a Night Market), with 3 to 5 event goals.

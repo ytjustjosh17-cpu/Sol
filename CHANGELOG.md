@@ -1,5 +1,9 @@
 # Changelog
 
+## Past runs
+
+- Records now ends with **Past runs**: each rebirth's run, newest first, with what it made, how many days it took, its twist and the points it gave. They are kept for good.
+
 ## Browser games kept safe
 
 Released as v1.9.5.
