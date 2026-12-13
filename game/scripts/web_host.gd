@@ -4,6 +4,7 @@ class_name WebHost
 ##   on():     running in a browser.
 ##   wide():   a wide window not driven by touch: the PC design (Kit.desktop).
 ##             Phones and tablets in a browser keep the phone design.
+##   dpr():    window pixels per CSS pixel (a phone's sharp screen).
 ##   origin(): the page's own address (cloud save is at /api on the same
 ##             site, so no address is typed into the web build).
 
@@ -28,6 +29,22 @@ static func wide() -> bool:
 		var v = JavaScriptBridge.eval("(window.innerWidth >= %d && !window.matchMedia('(pointer: coarse)').matches) ? 1 : 0" % WIDE_MIN, true)
 		_wide = 1 if (v is int or v is float) and int(v) == 1 else 0
 	return _wide == 1
+
+
+static var _dpr := -1.0
+
+
+static func dpr() -> float:
+	## The browser's devicePixelRatio: window pixels per CSS pixel. A phone's
+	## browser hands the game its screen's real pixels (3 per CSS pixel on
+	## many phones), so the phone design must scale by this, as the app does
+	## by Android's density. 1 outside a browser. Read once, at start.
+	if not on():
+		return 1.0
+	if _dpr < 0.0:
+		var v = JavaScriptBridge.eval("window.devicePixelRatio || 1", true)
+		_dpr = clampf(float(v), 1.0, 4.0) if (v is int or v is float) else 1.0
+	return _dpr
 
 
 static func origin() -> String:

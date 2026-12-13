@@ -1905,6 +1905,8 @@ func _layout_desk() -> void:
 	_worth.position = Vector2(m - roundf(fs * 0.03), cy)
 	_worth.size = Vector2(cw - hw.x - 16.0, cash_h)
 	var ry := cy + cash_h - roundf(fs * 0.16)
+	if WebHost.on():
+		ry = cy + cash_h + 2.0   # 1.9.3: the web's Inter has a deeper comma than Tanker: keep the whole line clear
 	var rh := _dk_rate_row.get_combined_minimum_size().y
 	_dk_rate_row.position = Vector2(m, ry)
 	_dk_rate_row.size = Vector2(cw, rh)

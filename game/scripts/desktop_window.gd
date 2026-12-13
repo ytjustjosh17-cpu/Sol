@@ -73,7 +73,9 @@ static func auto_scale() -> float:
 	## it instead of stopping two thirds across.
 	var scr := DisplayServer.window_get_current_screen()
 	var dpi_k := 1.0
-	if OS.has_feature("macos"):
+	if WebHost.on():
+		dpi_k = WebHost.dpr()   # 1.9.3: a browser on a sharp screen (window pixels per CSS pixel)
+	elif OS.has_feature("macos"):
 		dpi_k = DisplayServer.screen_get_scale(scr)
 	else:
 		var dpi := DisplayServer.screen_get_dpi(scr)

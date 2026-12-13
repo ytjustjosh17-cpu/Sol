@@ -984,7 +984,7 @@ func _drop_row(parent: Control, icon: String, node_name: String, open: Callable)
 	## A row whose value opens a drop-down under it (a short list of choices).
 	var r := _row(parent, icon, false)
 	r.name = node_name
-	var caret := UI.label("▾", Kit.fs_body(), UI.faint())
+	var caret := UI.label(UI.DROP, Kit.fs_body(), UI.faint())
 	caret.name = "Caret"
 	caret.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	caret.mouse_filter = Control.MOUSE_FILTER_IGNORE

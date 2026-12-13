@@ -811,7 +811,7 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 		_d_units_bar.set_units(units, cap)
 	var nm := Game.next_milestone(id)
 	var mile_txt := "" if nm.is_empty() else "×%s at %d" % [str(nm[1]), int(nm[0])]
-	_model_pill.text = Game.model_name(id, Game.model_of(id)) + "  ▾"
+	_model_pill.text = Game.model_name(id, Game.model_of(id)) + "  " + UI.DROP
 	_model_row.visible = not full
 	_buy_row.visible = not full
 	if full:
@@ -974,7 +974,7 @@ func _refresh_extras() -> void:
 		var mode := Game.twist_mode(id)
 		for t in Data.TWISTS[id]:
 			if String(t[0]) == mode:
-				_tw_pill.text = String(t[1]) + "  ▾"
+				_tw_pill.text = String(t[1]) + "  " + UI.DROP
 				# Normal needs no note ("Normal pay." only repeated the pill); the lock wait still shows.
 				_tw_note.text = (String(t[2]) + "." + _lock_text()) if mode != "auto" else _lock_text().strip_edges()
 				_tw_note.visible = _tw_note.text != ""

@@ -339,7 +339,7 @@ func _max_value() -> float:
 func _paint_targets() -> void:
 	if _into == null:
 		return
-	_into.text = "          Into " + String(Data.coin(to_sym)[1]) + "  ▾"   # room for the logo
+	_into.text = "          Into " + String(Data.coin(to_sym)[1]) + "  " + UI.DROP   # room for the logo
 	_into_tile.sym = to_sym
 	_into_tile.col = UI.asset_color(to_sym)
 	_into_tile.queue_redraw()

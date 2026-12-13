@@ -92,7 +92,7 @@ func refresh() -> void:
 		return
 	if _list == null:
 		return
-	_pill.text = "Show: " + _label(_filter) + "  ▾"
+	_pill.text = "Show: " + _label(_filter) + "  " + UI.DROP
 	_bonus.text = "Medals pay +%.1f%% income, up to %d%%" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
 	# One medal per kind of achievement. Waiting rewards first, then the ones
 	# under way (closest first), finished medals last.
@@ -308,7 +308,7 @@ func _desk_fit() -> void:
 func _refresh_desk() -> void:
 	if _dt == null:
 		return
-	_filter_b.text = ("%s  ▾" if _dt_tiny else "Show: %s  ▾") % _label(_filter)
+	_filter_b.text = ("%s  " if _dt_tiny else "Show: %s  ") % _label(_filter) + UI.DROP
 	var total := 0.0
 	var n := 0
 	for r in Game.rewards:

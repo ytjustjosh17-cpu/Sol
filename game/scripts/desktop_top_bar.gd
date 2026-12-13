@@ -32,6 +32,7 @@ var fps: Label
 var upd: Button   # "Update ready · Restart": quiet, only while an update waits
 var on_earn := false   # Earn's own hero shows the cash: the bar leaves it out
 const CASH_SIZE := 30   # the cash figure (Tanker): the biggest thing on the bar
+const WEB_CASH_SIZE := 24   # the same in a browser (Inter)
 
 
 func _ready() -> void:
@@ -70,7 +71,9 @@ func _ready() -> void:
 	cbox.add_theme_constant_override("separation", 20)
 	cbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cash_block.add_child(cbox)
-	cash = DeskPanel.Stat.new("Cash", "What you can spend now", true, CASH_SIZE)
+	# 1.9.3: the web's Inter is taller than Tanker at the same size, so the
+	# browser's figure is smaller to keep the panel inside the bar.
+	cash = DeskPanel.Stat.new("Cash", "What you can spend now", true, WEB_CASH_SIZE if WebHost.on() else CASH_SIZE)
 	cash.name = "Cash"
 	cash.add_theme_constant_override("separation", -4)   # Tanker's tall line box: the figure sits close under its name
 	cbox.add_child(cash)

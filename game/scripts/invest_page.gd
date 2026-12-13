@@ -515,12 +515,12 @@ func set_prop_filter(i: int) -> void:
 
 func _paint_prop_pill() -> void:
 	if _prop_pill:
-		_prop_pill.text = "Show: " + ["All", "Can buy", "Locked"][_prop_filter] + "  ▾"
+		_prop_pill.text = "Show: " + ["All", "Can buy", "Locked"][_prop_filter] + "  " + UI.DROP
 
 
 func _paint_chips() -> void:
 	if _sector_pill:
-		_sector_pill.text = ("All sectors" if _sector == "" else _sector) + "  ▾"
+		_sector_pill.text = ("All sectors" if _sector == "" else _sector) + "  " + UI.DROP
 
 
 func _draw_mood() -> void:
@@ -1037,7 +1037,7 @@ func _paint_sort() -> void:
 		for s in SORTS:
 			if s[0] == mode and mode != "":
 				label = "Sort: " + String(s[1])
-		b.text = label + "  ▾"
+		b.text = label + "  " + UI.DROP
 
 
 func _ordered(list: Array, key: String) -> Array:

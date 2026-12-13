@@ -1,5 +1,10 @@
 # Changelog
 
+## Sol in a phone's browser looks right
+
+- Phones and tablets in a browser now get the proper phone design at the right size (it showed a tiny wide layout on sharp screens). A PC browser on a sharp screen scales up too.
+- Browser: drop-down arrows no longer show as an empty box, the PC cash figure no longer touches the income line under it, and the cash panel in the top bar fits the bar.
+
 ## Quicker videos
 
 Released as v1.9.3.

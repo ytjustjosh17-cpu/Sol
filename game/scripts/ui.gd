@@ -17,6 +17,10 @@ const SIDE := Color("#041717")
 const FAR := Color("#03201F")    # distant skyline, a step darker than the sky
 const HAZE := Color("#08403D")   # nearer haze layer and far windows
 const FLASH := Color("#FFC2B8")
+# The drop-down mark. The app's fonts lack "▾" and phones and PCs draw it
+# from the system's fonts; a browser has none, so the web build (Inter only)
+# uses "▼", which Inter has (1.9.3: it showed a box).
+static var DROP := "▼" if OS.has_feature("web") else "▾"
 # Desktop frame (1.4): the sidebar a step darker than the page, the
 # inspector a step lighter, and the washes for hover and the selected row.
 const DESK_SIDE := Color("#021111")

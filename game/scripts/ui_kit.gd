@@ -182,6 +182,10 @@ func _density() -> float:
 	## after `--`, SOL_DP_SCALE=2.625, or Kit.set_dp_scale(2.625).
 	if dp_scale > 0.0:
 		return dp_scale
+	if WebHost.on():
+		# 1.9.3: a phone or tablet browser gives real pixels; one CSS pixel
+		# is one dp (it showed the phone design at a third of its size).
+		return WebHost.dpr()
 	if OS.has_feature("mobile"):
 		# Android's densityDpi bucket (follows the phone's Display size choice).
 		var dpi := DisplayServer.screen_get_dpi()
@@ -1745,7 +1749,7 @@ static func _same(a, b) -> bool:
 static func drop_pill(text: String) -> Button:
 	## The button that opens a drop-down: the label and a small down arrow,
 	## no fill (a filter is not a badge). On a card, callers may paint it.
-	var b := UI.pill(text + "  ▾", Color(0, 0, 0, 0), UI.TEXT, 13 if Kit.desktop else 15, 8 if Kit.desktop else 24)
+	var b := UI.pill(text + "  " + UI.DROP, Color(0, 0, 0, 0), UI.TEXT, 13 if Kit.desktop else 15, 8 if Kit.desktop else 24)
 	# No fill, so no padding on the right: the arrow lines up with the page
 	# edge, and a little on the left keeps two drop-downs in a row apart.
 	for st in ["normal", "hover", "pressed", "disabled"]:
