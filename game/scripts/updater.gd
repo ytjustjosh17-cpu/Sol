@@ -343,11 +343,15 @@ func _on_web_checked(result: int, code: int, _headers: PackedStringArray, body: 
 	check_finished.emit(found)
 
 
+const REFRESH_JS := "(function(){var sw=navigator.serviceWorker;var p=sw?sw.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}):Promise.resolve();p.then(function(){return window.caches?caches.keys():[];}).then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}).then(function(){location.reload();});})()"
+
+
 func web_reload() -> void:
 	## Saves the game, then reloads the page (the new Sol loads).
 	_set_state(State.INSTALLING)
 	Game.save_game()
-	get_tree().create_timer(0.6).timeout.connect(func(): JavaScriptBridge.eval("window.location.reload()", true))
+	# 1.10 D3: drop the installed offline copy first, so the reload is the new Sol.
+	get_tree().create_timer(0.6).timeout.connect(func(): JavaScriptBridge.eval(REFRESH_JS, true))
 
 
 func has_update() -> bool:

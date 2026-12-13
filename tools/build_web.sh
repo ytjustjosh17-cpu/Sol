@@ -45,4 +45,12 @@ if grep -qaE "ext/(Switzer|Tanker)[A-Za-z-]*\.(bin|fontdata)" build/web/index.pc
 fi
 # The version the browser's Update check reads (Updater.WEB_VERSION).
 printf '{"version": "%s"}\n' "$VER" > build/web/version.json
+# 1.10 D3: the page knows its own version. With Sol installed (offline
+# copy), it checks version.json before the game loads and, on a newer one,
+# drops the offline copy and reloads once, so a release always arrives.
+sed -i "s/__SOL_VERSION__/$VER/" build/web/index.html
+grep -q "var V='$VER'" build/web/index.html || { echo "The page's version check is missing"; exit 1; }
+for f in index.service.worker.js index.manifest.json index.offline.html; do
+	test -s "build/web/$f" || { echo "The offline copy (PWA) is missing: $f"; exit 1; }
+done
 ls -la build/web
