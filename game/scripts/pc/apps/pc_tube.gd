@@ -26,6 +26,8 @@ var vids_cap: Label
 var vids_box: VBoxContainer
 var more_l: Label
 
+static var want := -1   # 1.9.2: Video Editor's Upload: this video is chosen when VidTube opens
+var up_cap: Label
 var sel := -1          # the edited video chosen to upload
 var title_i := 0
 var thumb_i := 0
@@ -92,7 +94,8 @@ func build_app() -> void:
 	best_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	cc.add_child(best_l)
 	# Upload.
-	content.add_child(VidKit.caption("Upload"))
+	up_cap = VidKit.caption("Upload")
+	content.add_child(up_cap)
 	up_box = VBoxContainer.new()
 	up_box.add_theme_constant_override("separation", 8)
 	content.add_child(up_box)
@@ -182,6 +185,16 @@ func _uploading() -> Array:
 func _refresh_upload() -> void:
 	var ed := _edited()
 	var ids: Array = ed.map(func(v): return int(v["id"]))
+	if want >= 0 and want in ids and want != sel:
+		sel = want
+		title_i = 0
+		thumb_i = first_thumb(sel)
+	want = -1
+	# 1.9.2: a video ready to upload comes first, above the channel's numbers.
+	var top := 0 if not ed.is_empty() else 1
+	if up_cap.get_index() != top:
+		content.move_child(up_cap, top)
+		content.move_child(up_box, top + 1)
 	if sel not in ids:
 		sel = best_edited(ed)
 		title_i = 0

@@ -1,5 +1,16 @@
 # Changelog
 
+## Cheaper PC parts
+
+- The processor, cooling, power supply, memory, storage and webcam now cost 45% less. Graphics cards keep their price.
+
+## Easier video making
+
+- Camera: after a take, **Edit now** starts the edit straight away and says when it will be ready. A busy editor says when it frees up.
+- Storage full? One tap: **Edit oldest**, or **Upload one** when a video is ready.
+- Video Editor: each finished video has an **Upload** button that opens VidTube with that video picked. Shorter lines ("Quality 61 → 70 · 7m").
+- VidTube: a video ready to upload now shows first, above your channel's numbers.
+
 ## One cloud code for your game, and easy browser updates
 
 - Cloud save now keeps one code for your game. Save once, and Sol keeps that cloud copy up to date by itself: when you leave, and every 30 minutes (Settings, Saves, Cloud, "Keep it up to date").

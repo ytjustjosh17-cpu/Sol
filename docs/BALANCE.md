@@ -525,6 +525,20 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2. `SIM_TWIST=be
 
 Tried and changed on the way: **Small empire** (8 companies at most, each x1.6, +15%) runs gave about 1,200 to 1,800 points against about 8,000 (the later companies are most of a run's money), so it is left out. Sprint at 3 days and Crypto boom at +10% put the tree at 62.8 / 61.8: late runs are 2 to 4 days, so 3 days was nearly free. Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
 
+## 1.9.2: PC parts cheaper (robot before and after)
+
+Owner: "make the PC parts cheaper". Every part but the graphics card (processor, cooling, power supply, memory, storage, webcam and mic) now costs `Data.PART_PRICE` (0.55) of its old price, through `part_price` and `miner_up_cost`. Tried first on every part, cards too (a card still mining its full value): the greedy miner then reached 90% on day 21.5 on both seeds, ahead of the normal robot (21.8, 21.9), which the rules forbid, so cards keep their price.
+
+90% day, seeds 7 / 99 (45-day robot):
+
+| Robot | Before | All parts 0.55 | Cards full price (shipped) |
+|---|---|---|---|
+| Normal | 21.8 / 20.9 | 21.8 / 21.9 | 22.5 / 22.3 |
+| Keen creator (`SIM_VIDEOS=1`) | 20.5 / 21.3 | 20.5 / 21.3 | 21.8 / 21.8 |
+| Greedy miner (`SIM_GREEDY=1`) | 22.3 / 21.3 | 21.5 / 21.5 | 22.8 / 22.3 |
+
+Nothing got faster: the robot buys cooling and the processor sooner (each under a tenth of cash), so it mines more (mining share about 15 to 21% from day 8, was 8 to 13%) and spends a little less on companies. The greedy miner stays behind the normal robot. The video flow changes in 1.9.2 (Edit now, Upload, Edit oldest) are buttons for what was already allowed: no pay or time changed.
+
 ## 1.8.1: the pace curve, videos from day 1, promotions (robot before and after)
 
 Owner: "earn a bit more early, then stable out: easy at first, harder later" (drawn as a quick rise, a flat middle, then a steady climb).

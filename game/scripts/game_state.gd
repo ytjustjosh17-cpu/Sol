@@ -2838,7 +2838,7 @@ func miner_up_cost(kind: String) -> float:
 	if k >= int(u["max"]):
 		return 0.0
 	var base := _part_mine_base() if kind == "speed" else float(_income_parts.get("biz", 0.0))
-	return maxf(float(u["min"]), base * float(u["hours"])) * pow(float(u["growth"]), k)
+	return maxf(float(u["min"]), base * float(u["hours"])) * pow(float(u["growth"]), k) * Data.PART_PRICE
 
 
 func miner_up_need(kind: String) -> int:
@@ -3267,7 +3267,7 @@ func part_price(id: String) -> float:
 			return miner_up_cost("cool")
 	var p: Dictionary = Data.PC_PARTS[id]
 	var base := _part_mine_base() if id == "psu" else reward_income()   # E6: the power supply like the processor
-	return maxf(float(p["min"]), base * float(p["hours"])) * pow(float(p["growth"]), part_level(id))
+	return maxf(float(p["min"]), base * float(p["hours"])) * pow(float(p["growth"]), part_level(id)) * Data.PART_PRICE
 
 
 func part_block_reason(id: String) -> String:
@@ -4153,6 +4153,18 @@ func edit_left_s(id: int) -> float:
 	if v.is_empty() or String(v["state"]) != "editing":
 		return 0.0
 	return float(v["left"]) / (edit_speed() * (editor_speed() if float(v.get("ed", 0.0)) > 0.0 else 1.0))
+
+
+func edit_free_in_s() -> float:
+	## Paid seconds until an edit slot frees (0 when one is free now): the
+	## soonest edit to finish (Camera's "the editor is busy", 1.9.2).
+	if editing_count() < edit_slots():
+		return 0.0
+	var best := INF
+	for v in videos:
+		if String(v["state"]) == "editing":
+			best = minf(best, edit_left_s(int(v["id"])))
+	return best if is_finite(best) else 0.0
 
 
 func _edit_done(v: Dictionary) -> void:

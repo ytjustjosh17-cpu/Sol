@@ -218,6 +218,7 @@ func _run() -> void:
 	await _mail()
 	await _studio()
 	await _double_taps()
+	await _flow192()
 	await _stats()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -365,7 +366,7 @@ func _camera_weak() -> void:
 	if cam.taking:
 		cam._on_round(80)
 	await _settle(0.3)
-	_ok(not cam.retry_b.visible and cam.result_sub.text.contains("Video Editor"), "a good take says edit it next (%s)" % cam.result_sub.text)
+	_ok(not cam.retry_b.visible and cam.result_sub.text.contains("Edit it next") and cam.edit_b.visible, "a good take says edit it next, with Edit now (%s)" % cam.result_sub.text)
 	await _close(cam)
 	# Two edited videos, a weak one first: VidTube picks the better one.
 	g.recordings = []
@@ -439,7 +440,7 @@ func _editor() -> void:
 	var good: Dictionary = g.recordings[0]
 	var gid := int(good["id"])
 	var row: Dictionary = ed._rec_btns.get(gid, {})
-	_ok(not row.is_empty() and (row["sub"] as Label).text.contains("edited %d" % g.final_quality(int(good["q"]))), "a recording shows what an edit gives (%s)" % ((row["sub"] as Label).text if not row.is_empty() else "none"))
+	_ok(not row.is_empty() and (row["sub"] as Label).text.contains("→ %d" % g.final_quality(int(good["q"]))), "a recording shows what an edit gives (%s)" % ((row["sub"] as Label).text if not row.is_empty() else "none"))
 	_ok(not row.is_empty() and not (row["sub"] as Label).text.contains(":"), "its time reads like 8m, not 8:00")
 	await _fit("Video Editor", ed)
 	var shown_q: int = g.final_quality(int(good["q"]))
@@ -799,6 +800,70 @@ func _double_tap(c: Control, gap_ms: int) -> int:
 
 func _count(state: String) -> int:
 	return g.videos.filter(func(v): return String(v["state"]) == state).size()
+
+
+func _flow192() -> void:
+	## 1.9.2 (owner: "video making easier"): one path, Record, Edit, Upload.
+	## Edit now on the take's card starts that edit; the editor's Upload
+	## opens VidTube with that video chosen; full storage offers one tap.
+	g.cash = 1.0e9
+	g.recordings = []
+	g.videos = []
+	g.pc["parts"]["ram"] = 0
+	g.pc["parts"]["storage"] = 0
+	var cam = await _open("camera")
+	cam.len_seg.select(0, true)
+	await _click(cam.rec_b)
+	if cam.taking:
+		cam._on_round(80)
+	await _settle(0.3)
+	var rid: int = int(g.recordings[-1]["id"]) if not g.recordings.is_empty() else -1
+	var want_s: float = g.edit_secs(rid)
+	_ok(cam.edit_b.visible and cam.result_sub.text.contains(UI.dur(want_s)), "flow: the take's card offers Edit now with the edit's real time (%s)" % cam.result_sub.text)
+	await _click(cam.edit_b)
+	await _settle(0.3)
+	var v: Dictionary = g.video_by_id(rid)
+	_ok(not v.is_empty() and String(v["state"]) == "editing" and g.editing_count() == 1 and not cam.edit_b.visible, "flow: Edit now starts that edit, once (%d editing)" % g.editing_count())
+	# A second take while the only slot is busy: the card says when it frees.
+	await _click(cam.rec_b)
+	if cam.taking:
+		cam._on_round(80)
+	await _settle(0.3)
+	_ok(not cam.edit_b.visible and cam.result_sub.text.contains("busy") and cam.result_sub.text.contains(UI.dur(g.edit_free_in_s())), "flow: a busy editor says when it frees (%s)" % cam.result_sub.text)
+	# Full storage: one tap edits the oldest once a slot is free.
+	g._tick_videos(24.0 * 3600.0)
+	while g.rec_room() > 0:
+		g.record_video("cars", 1, 60)
+	cam.refresh_app()
+	await _settle(0.2)
+	_ok(cam.fix_b.visible and cam.fix_b.text == "Edit oldest", "flow: full storage offers Edit oldest (%s)" % cam.fix_b.text)
+	var oldest: int = int(g.recordings[0]["id"])
+	await _click(cam.fix_b)
+	await _settle(0.3)
+	_ok(String(g.video_by_id(oldest).get("state", "")) == "editing", "flow: Edit oldest edits the oldest recording")
+	await _close(cam)
+	# The editor's Upload opens VidTube with that video chosen (not the best one).
+	g._tick_videos(24.0 * 3600.0)
+	var ready: Array = g.videos.filter(func(x): return String(x["state"]) == "edited")
+	_ok(ready.size() >= 2, "flow: two videos ready to upload (%d)" % ready.size())
+	if ready.size() < 2:
+		return
+	ready.sort_custom(func(a, b): return int(a["q"]) < int(b["q"]))
+	var low_id: int = int(ready[0]["id"])
+	var ed = await _open("editor")
+	var up: Control = ed.find_child("Ready_%d" % low_id, true, false)
+	up = up.find_child("Upload", true, false) if up != null else null
+	_ok(up != null, "flow: an edited video has an Upload button")
+	if up == null:
+		return
+	main.set("_last_push_ms", -100000)
+	await _click(up)
+	await _settle(0.6)
+	var tb = shell.window_of("tube").app if desk and shell.window_of("tube") != null else (_top().app if _top() != null and _top().get("app") != null else null)
+	_ok(tb != null and tb.app_id == "tube" and tb.sel == low_id and tb.up_cap.get_index() == 0, "flow: Upload opens %s with that video chosen, upload first (sel %d of %d)" % [Data.TUBE_NAME, tb.sel if tb != null else -1, low_id])
+	if tb != null:
+		await _close(tb)
+	await _close(ed)
 
 
 func _double_taps() -> void:

@@ -376,6 +376,11 @@ const PC_PARTS := {
 	"cam": {"name": "Webcam and mic", "icon": "webcam", "max": 5, "hours": 3.0, "growth": 1.9, "min": 40000.0, "what": "Better recording quality", "step": 2},
 }
 const PC_PART_ORDER := ["gpu", "cpu", "ram", "storage", "cool", "psu", "cam"]
+# 1.9.2 (owner: "make the PC parts cheaper"): every part but the graphics
+# card costs this share of its old price (processor, cooling, power supply,
+# memory, storage, webcam). Cheaper cards let the greedy miner robot beat the
+# normal one (BALANCE.md), so a card keeps its price.
+const PART_PRICE := 0.55
 # Power: this share of gross mining is taken off before the mining cap, by
 # power supply level (no separate bill). 1.8 (owner: "remove the power cost
 # or make it really low"): 5% at the base power supply (was 20%, 15%, 10%,

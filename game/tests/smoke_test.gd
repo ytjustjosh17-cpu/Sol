@@ -5970,7 +5970,7 @@ func _pc17(game, main) -> void:
 	game.miners["hash"] = Data.RIG_BASE
 	game.miners["speed"] = 0
 	game.recalc()
-	_check(absf(game.part_price("cpu") - maxf(float(Data.MINER_UPS["speed"]["min"]), float(Data.MINER_UPS["speed"]["hours"]) * maxf(game._mine_raw_value(), Data.PART_CAP_SHARE * game._mine_cap_value()))) < 0.01, "pc: the processor's price follows the mining cap, not one card (%s)" % game.money_short(game.part_price("cpu")))
+	_check(absf(game.part_price("cpu") - Data.PART_PRICE * maxf(float(Data.MINER_UPS["speed"]["min"]), float(Data.MINER_UPS["speed"]["hours"]) * maxf(game._mine_raw_value(), Data.PART_CAP_SHARE * game._mine_cap_value()))) < 0.01, "pc: the processor's price follows the mining cap, not one card (%s)" % game.money_short(game.part_price("cpu")))
 	# M2 (1.7 round 2): the coin you mine moves neither the processor's and
 	# power supply's prices nor "Adds nothing at the cap" (a switch to a
 	# coin slowed by news was half price, and lifted the cap for a moment).

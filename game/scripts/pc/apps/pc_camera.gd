@@ -48,6 +48,8 @@ var result_box: Control
 var result_l: Label
 var result_sub: Label
 var retry_b: Button
+var edit_b: Button                    # 1.9.2: Edit now, on the take's card (one path: Record, Edit, Upload)
+var fix_b: Button                     # 1.9.2: storage full: one tap edits the oldest or opens VidTube
 var keep_b: Button
 var _best_game := ""                  # the game of this take's best round (Keep this style)
 var _played: Array = []               # this take's games, in order
@@ -142,8 +144,13 @@ func build_app() -> void:
 	content.add_child(result_box)
 	result_l = AppWindow.line("", UI.TEXT)
 	rc.add_child(result_l)
-	result_sub = AppWindow.line("Edit it in Video Editor.", UI.sub(), Kit.fs_caption())
+	result_sub = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	rc.add_child(result_sub)
+	edit_b = VidKit.act_btn("Edit now", true)
+	edit_b.name = "EditNow"
+	edit_b.visible = false
+	edit_b.pressed.connect(_edit_now)
+	rc.add_child(edit_b)
 	retry_b = VidKit.act_btn("Try again")
 	retry_b.name = "TryAgain"
 	retry_b.visible = false
@@ -188,6 +195,12 @@ func _build_bar() -> void:
 	block_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	block_l.visible = false
 	line.add_child(block_l)
+	fix_b = VidKit.act_btn("Edit oldest")
+	fix_b.name = "StorageFix"
+	fix_b.visible = false
+	fix_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fix_b.pressed.connect(_storage_fix)
+	line.add_child(fix_b)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	col.add_child(row)
@@ -279,6 +292,10 @@ func refresh_app() -> void:
 	block_l.visible = why != ""
 	storage_l.visible = not why.begins_with("Storage")   # "Storage full" says it already
 	_paint_rec(rec_b, why == "", true)
+	var fix := storage_fix()
+	fix_b.visible = fix != ""
+	if fix != "":
+		fix_b.text = "Edit oldest" if fix == "edit" else "Upload one"
 	for id in topic_btns:
 		(topic_btns[id] as TopicBtn).set_down(id == topic)
 	var tr: Array = Game.trending_topics()
@@ -501,14 +518,81 @@ func _show_result(text: String, score: int) -> void:
 	_last_rec = int(Game.recordings[-1]["id"]) if not Game.recordings.is_empty() else -1
 	var low := score < LOW_TAKE and _last_rec >= 0
 	result_l.text = text
-	result_sub.text = "A weak take. Try again, or keep it." if low else "%s. Edit it in Video Editor." % MiniGame.word_for(score)
 	retry_b.visible = low
+	_paint_next(score, low)
 	keep_b.visible = score >= KEEP_MIN and _best_game != "" and not low
 	keep_b.text = "Keep this style"
 	keep_b.disabled = false
 	result_box.visible = true
 	Motion.pop(result_box, 1.02)
 	_scroll_to_result()
+
+
+func _paint_next(score: int, low: bool) -> void:
+	## The take's next step (1.9.2): Edit now when the editor can take it,
+	## else why not and when (never a bare "go to another app").
+	edit_b.visible = false
+	if low:
+		result_sub.text = "A weak take. Try again, or keep it."
+		return
+	var word := MiniGame.word_for(score)
+	if not PcApi.installed("editor"):
+		result_sub.text = "%s. Get Video Editor in App Installer to edit it." % word
+		return
+	if Game.recording_by_id(_last_rec).is_empty():
+		result_sub.text = "%s." % word
+		return
+	var why := Game.edit_block_reason(_last_rec)
+	if why == "":
+		result_sub.text = "%s. Edit it next: quality %d, ready in %s." % [word, Game.final_quality(int(Game.recording_by_id(_last_rec)["q"])), UI.dur(Game.edit_secs(_last_rec))]
+		edit_b.visible = true
+	else:
+		result_sub.text = "%s. The editor is busy: free in %s." % [word, UI.dur(Game.edit_free_in_s())]
+
+
+func _edit_now() -> void:
+	if not BusinessPage.once(self):
+		return   # a fast double tap starts one edit
+	var why := Game.edit_block_reason(_last_rec)
+	if why != "":
+		AppWindow.no(edit_b, why)
+		return
+	if Game.edit_video(_last_rec):
+		Kit.haptic("success")
+		edit_b.visible = false
+		var v := Game.video_by_id(_last_rec)
+		result_sub.text = "Editing. Ready to upload in %s." % UI.dur(Game.edit_left_s(_last_rec)) if not v.is_empty() else "Editing."
+		refresh_app()
+	else:
+		AppWindow.no(edit_b, "Can't edit that now")
+
+
+func storage_fix() -> String:
+	## Storage full: "edit" (the oldest recording can be edited now), "upload"
+	## (an edited video waits and VidTube is in) or "" (nothing to do but wait).
+	if Game.rec_room() > 0:
+		return ""
+	if not Game.recordings.is_empty() and Game.edit_block_reason(int(Game.recordings[0]["id"])) == "":
+		return "edit"
+	if PcApi.installed("tube"):
+		for v in Game.videos:
+			if String(v["state"]) == "edited":
+				return "upload"
+	return ""
+
+
+func _storage_fix() -> void:
+	if not BusinessPage.once(self):
+		return
+	match storage_fix():
+		"edit":
+			if Game.edit_video(int(Game.recordings[0]["id"])):
+				Kit.haptic("success")
+				Kit.toast("Editing your oldest recording")
+		"upload":
+			Kit.tick()
+			go_app("tube")
+	refresh_app()
 
 
 func _keep_style() -> void:

@@ -96,10 +96,11 @@ func refresh_app() -> void:
 	else:
 		next_l.text = "Next effect: %s at level %d (+%d quality)" % [String(nx["name"]), int(nx["level"]), int(nx["pts"])]
 	var fx: Array = Game.skill_effects().map(func(e): return String(e["name"]))
-	fx_l.text = "Effects: %s" % ", ".join(fx) if not fx.is_empty() else "A higher skill makes every edit better."
+	fx_l.text = "Effects: %s" % ", ".join(fx)
+	fx_l.visible = not fx.is_empty()
 	var n := Game.editing_count()
 	var cap := Game.edit_slots()
-	slots_l.text = "Editing %d of %d at once.%s" % [n, cap, " More memory (My Computer) edits more." if cap < 3 else ""]
+	slots_l.text = "Editing %d of %d.%s" % [n, cap, " More memory edits more." if cap < 3 else ""]
 	var sig := _signature()
 	if sig != _sig:
 		_sig = sig
@@ -195,17 +196,37 @@ func _rec_row(r: Dictionary) -> Control:
 
 
 func _ready_row(v: Dictionary) -> Control:
+	## An edited video: Upload opens VidTube with it chosen (1.9.2: one path).
+	var id := int(v["id"])
+	var h := HBoxContainer.new()
+	h.name = "Ready_%d" % id
+	h.add_theme_constant_override("separation", 8)
 	var col := VBoxContainer.new()
-	col.name = "Ready_%d" % int(v["id"])
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	col.add_theme_constant_override("separation", 0)
+	h.add_child(col)
 	col.add_child(UI.label(what(String(v["topic"]), int(v["len"])), Kit.fs_body(), UI.TEXT, true))
-	col.add_child(AppWindow.line("Quality %d. Upload it in %s." % [int(v["q"]), Data.TUBE_NAME], UI.sub(), Kit.fs_caption()))
-	return col
+	var has_tube := PcApi.installed("tube")
+	col.add_child(AppWindow.line(("Quality %d" % int(v["q"])) if has_tube else "Quality %d. Get %s to upload it." % [int(v["q"]), Data.TUBE_NAME], UI.sub(), Kit.fs_caption()))
+	if has_tube:
+		var up := VidKit.act_btn("Upload", true)
+		up.name = "Upload"
+		up.custom_minimum_size.x = 84.0 if Kit.desktop else 96.0
+		up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		up.pressed.connect(func():
+			if not BusinessPage.once(self):
+				return
+			Kit.tick()
+			PcTube.want = id
+			go_app("tube"))
+		h.add_child(up)
+	return h
 
 
 static func gives_text(r: Dictionary) -> String:
 	## A recording's line: its quality now, what an edit makes of it, how long.
-	return "Quality %d, edited %d. Takes %s." % [int(r["q"]), Game.final_quality(int(r["q"])), UI.dur(Game.edit_secs(int(r["id"])))]
+	return "Quality %d → %d · %s" % [int(r["q"]), Game.final_quality(int(r["q"])), UI.dur(Game.edit_secs(int(r["id"])))]
 
 
 func _tick_bars() -> void:

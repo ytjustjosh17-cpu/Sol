@@ -143,6 +143,17 @@ static func line(text: String, color: Color = UI.TEXT, fs := -1) -> Label:
 	return l
 
 
+func go_app(id: String) -> void:
+	## Opens another app, the next step of a flow (1.9.2: Camera's Edit now,
+	## Video Editor's Upload): a window on a computer, its page on a phone.
+	if not PcApi.installed(id):
+		return
+	if shell != null and is_instance_valid(shell):
+		(shell as PcShell).open_app(id)
+	else:
+		push_page.emit(PcAppPage.new(id))
+
+
 static func bought(price := 1.0) -> void:
 	## A buy went through: the success buzz, and a stale "Need £X more" goes.
 	## A free one (price 0: a free app or look) has nothing to celebrate.
