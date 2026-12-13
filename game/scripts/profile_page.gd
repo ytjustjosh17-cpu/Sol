@@ -254,6 +254,11 @@ func build() -> void:
 		_new_dot.visible = false)
 	lc.add_child(new_row)
 	separator(lc, 50)
+	if CloudSave.on():   # 1.9.x: one tap to your game's cloud code
+		_cloud_row = _link(lc, "upload", func(): return SavesPage.new())
+		_cloud_row.name = "CloudRow"
+		_cloud_row.set_texts("Cloud save", CloudSync.status_line())
+		separator(lc, 50)
 	var set_row := _link(lc, "gear", func(): return SettingsPage.new())
 	set_row.set_texts("Settings")
 	_split(shc.get_parent())
@@ -299,7 +304,14 @@ func _link(parent: Control, icon: String, make: Callable) -> Row:
 	return r
 
 
+var _cloud_row: Row   # 1.9.x: Cloud save, with the code and when it last saved
+
+
 func refresh() -> void:
+	if _cloud_row != null and is_instance_valid(_cloud_row):
+		var cl := CloudSync.status_line()
+		if _cloud_row.sub_l.text != cl:
+			_cloud_row.set_texts("Cloud save", cl)
 	if Kit.desktop:
 		_refresh_desk()
 		return
@@ -766,6 +778,13 @@ func _build_desk() -> void:
 	_d_new_dot.offset_bottom = 10.0
 	_new_b.add_child(_d_new_dot)
 	header_right.add_child(_new_b)
+	if CloudSave.on():   # 1.9.x: the computer's way to the cloud code (Saves)
+		var cb := DeskUI.button("Cloud save", "plain")
+		cb.name = "CloudButton"
+		cb.tooltip_text = CloudSync.status_line()
+		cb.pressed.connect(func(): push_page.emit(SavesPage.new()))
+		cb.mouse_entered.connect(func(): cb.tooltip_text = CloudSync.status_line())
+		header_right.add_child(cb)
 	_host = Control.new()
 	_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_host.clip_contents = true

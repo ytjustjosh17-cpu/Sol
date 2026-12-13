@@ -33,7 +33,7 @@ for i in $(seq 1 90); do
 	r=$(curl -s "https://api.github.com/repos/$REPO/actions/runs?per_page=5" | python3 -c "
 import sys,json
 for d in json.load(sys.stdin).get('workflow_runs',[]):
-    if d['head_sha'].startswith('$SHA'):
+    if d['head_sha'].startswith('$SHA') and d.get('name') == 'Android APK':   # the build, not Deploy web (skipped on a push)
         print(d['run_number'], d['status'], d['conclusion']); break" 2>/dev/null)
 	case "$r" in
 		*completed*success*) echo "Checks and build ok (run ${r%% *}). Not released: that needs \"release\"."; exit 0;;

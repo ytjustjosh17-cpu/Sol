@@ -47,6 +47,7 @@ func _ready() -> void:
 		set_process_input(false)
 		set_process_unhandled_key_input(false)
 		return
+	add_child(CloudSync.new())   # 1.9.x: one cloud code per game, kept up to date (CloudSync.me)
 	# The Settings switch decides, both ways (the project default is off).
 	DisplayServer.screen_set_keep_on(bool(Game.ui.get("keep_awake", false)))
 	# Save trouble is said in a toast, never a pop-up: once at start (a

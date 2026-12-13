@@ -25,6 +25,7 @@ async function fakeFetch(url, opts) {
   const out = cmds.map(([c, k, ...a]) => {
     if (c === "SET") {
       if (a.includes("NX") && db.has(k)) return { result: null };
+      if (a.includes("XX") && !db.has(k)) return { result: null };
       db.set(k, a[0]);
       const ex = a.indexOf("EX");
       if (ex >= 0) ttl.set(k, Number(a[ex + 1]));
@@ -85,6 +86,19 @@ r = res();
 await load(req("POST", { code: "0000000000" }), r, fakeFetch);
 ok(r.statusCode === 404 && r.json().error === "not_found", "an unknown code is not found");
 ok(normCode("abcde-fghjk") === "ABCDEFGHJK" && normCode("oo1il-uvwxy") === "00111VVWXY" && normCode("short") === "" && normCode(42) === "", "codes are read the way people type them");
+
+// One code follows a game: saving again with it replaces that save and keeps it 90 more days.
+const SAVE2 = SAVE.replace("1234", "5678");
+ttl.set(`s:${code}`, 5);
+r = res();
+await save(req("POST", { data: SAVE2, code: pretty }, "198.51.100.20"), r, fakeFetch);
+ok(r.statusCode === 200 && r.json().code === code && r.json().kept === true && db.get(`s:${code}`) === SAVE2 && ttl.get(`s:${code}`) === SAVE_DAYS * 86400, "saving again with the code replaces that save and renews its 90 days");
+r = res();
+await save(req("POST", { data: SAVE, code: "ZZZZZ-ZZZZZ" }, "198.51.100.21"), r, fakeFetch);
+ok(r.statusCode === 200 && r.json().code !== "ZZZZZZZZZZ" && r.json().kept === false && !db.has("s:ZZZZZZZZZZ"), "a code that isn't stored gets a new random one (nobody picks a code)");
+r = res();
+await save(req("POST", { data: SAVE, code: "bad!" }, "198.51.100.22"), r, fakeFetch);
+ok(r.statusCode === 200 && r.json().kept === false, "a malformed code just gets a new one");
 
 // Bad requests.
 for (const [what, body] of [["no data", {}], ["not a Sol code", { data: "hello" }], ["too big", { data: "SOL1:" + "A".repeat(MAX_SAVE) }], ["odd characters", { data: "SOL1:1:<script>" }], ["not JSON", "{oops"]]) {

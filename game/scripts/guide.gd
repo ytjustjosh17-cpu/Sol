@@ -77,13 +77,31 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(v)
+	# The count line; on a brand-new game's first card it also offers a cloud
+	# code (1.9.x), on the same line, so the card never grows over the tower.
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(top)
 	_count = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(_count)
+	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_count)
 	_text = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_text)
+	# 1.9.x: a new phone, PC or browser can pick up a game from the cloud at once.
+	_code = UI.text_btn(HAVE_CODE, UI.TEXT)
+	_code.name = "HaveCode"
+	_code.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_code.custom_minimum_size = Vector2.ZERO
+	_code.add_theme_font_size_override("font_size", UI.FS_CAPTION)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		_code.add_theme_stylebox_override(st, StyleBoxEmpty.new())   # no padding: the line keeps its height
+	_code.pressed.connect(func(): SavesPage.code_sheet(HAVE_CODE_TITLE, HAVE_CODE_LEAD))
+	Kit.press_fx(_code)
+	top.add_child(_code)
 	_skip = UI.pill("Skip", UI.PANEL, UI.TEXT, 15, 16)
 	_skip.custom_minimum_size = Vector2(72, Kit.ctrl_h())
 	_skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -189,7 +207,20 @@ static func _first_company_cost() -> float:
 	return best
 
 
+const HAVE_CODE := "Have a code?"
+const HAVE_CODE_TITLE := "Continue your game"  # the sheet: a cloud code from another device
+const HAVE_CODE_LEAD := "The cloud code from your other phone, PC or browser."
+var _code: Button
+
+
+static func offers_code() -> bool:
+	## The first card offers a cloud code only on a brand-new game.
+	return CloudSave.on() and Game.taps == 0 and Game.biz.is_empty() and CloudSync.link().is_empty()
+
+
 func _show_step() -> void:
+	if _code != null:
+		_code.visible = _step == 0 and offers_code()
 	_count.text = "Guide · %d/%d" % [_step + 1, STEPS.size()]
 	_text.text = _step_text()
 	Game.ui["guide_step"] = _step

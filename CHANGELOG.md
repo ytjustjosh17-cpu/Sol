@@ -1,5 +1,13 @@
 # Changelog
 
+## One cloud code for your game, and easy browser updates
+
+- Cloud save now keeps one code for your game. Save once, and Sol keeps that cloud copy up to date by itself: when you leave, and every 30 minutes (Settings, Saves, Cloud, "Keep it up to date").
+- Restore the code on another phone, PC or browser, and that device keeps the same code up to date too.
+- Profile has a Cloud save row (on a computer, a Cloud save button) with your code and when it last saved.
+- A brand-new game's first guide card offers "Have a code? Continue your game".
+- In a browser, a new Sol shows as Update ready in Profile: one tap saves your game and loads the new version.
+
 ## Small fixes
 
 Released as v1.9.1.

@@ -3521,6 +3521,25 @@ func _cloud(game) -> void:
 	# The web switches (1.9) are off everywhere but a browser: phones and the PC never change.
 	var WH = load("res://scripts/web_host.gd")
 	_check(not WH.on() and not WH.wide() and WH.origin() == "" and CS.base() == Data.CLOUD_URL, "web: off outside a browser (layout, away rules and cloud address unchanged)")
+	# One code per game (CloudSync): kept in its own file per slot, never in the save;
+	# a new game in the slot isn't linked; forget unlinks; the status line says when.
+	var SY = load("res://scripts/cloud_sync.gd")
+	SY.forget()
+	_check(SY.link().is_empty() and SY.status_line() == "Not saved to the cloud yet", "cloud: a game starts with no code")
+	SY.set_link("abcde-fghjk")
+	var lk: Dictionary = SY.link()
+	_check(String(lk.get("code", "")) == "ABCDEFGHJK" and bool(lk["auto"]) and SY.status_line().begins_with("ABCDE-FGHJK · saved"), "cloud: a code is kept for this game, kept up to date by default (%s)" % SY.status_line())
+	_check(not JSON.stringify(game.to_dict()).contains("ABCDEFGHJK") and not game.backup_code().contains("ABCDEFGHJK"), "cloud: the code is never in the save or a backup code")
+	SY.set_auto(false)
+	_check(not bool(SY.link()["auto"]), "cloud: Keep it up to date can be turned off")
+	var keep_start: float = game.started_at
+	game.started_at = keep_start + 1000.0
+	_check(SY.link().is_empty(), "cloud: a new game in this slot isn't linked to the old game's code (never overwrites it)")
+	game.started_at = keep_start
+	SY.forget()
+	_check(SY.link().is_empty(), "cloud: Stop using this code unlinks it")
+	var UP = load("res://scripts/updater.gd")
+	_check(UP.web_version_of('{"version": "1.9.2"}') == "1.9.2" and UP.web_version_of('{"version": "<b>"}') == "" and UP.web_version_of("oops") == "", "web: the version file is read only when it holds a version")
 	# What goes up is the backup code: never the town map's area.
 	var up: String = game.backup_code()
 	_check(up.begins_with(game.BACKUP_PREFIX) and up.length() < 900000, "cloud: the upload is the backup code, under the server's size limit (%d characters)" % up.length())

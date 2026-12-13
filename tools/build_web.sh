@@ -25,7 +25,14 @@ if [ "$(sha256sum "$T/web_nothreads_release.zip" 2>/dev/null | cut -d' ' -f1)" !
 fi
 echo "$WEB_TEMPLATE_SHA256  $T/web_nothreads_release.zip" | sha256sum -c -
 
+VER="$(tr -d ' \r\n' < "$ROOT/VERSION")"
+case "$VER" in [0-9]*.[0-9]*.[0-9]*) ;; *) echo "VERSION is not a version: $VER"; exit 1;; esac
 cd "$ROOT/game"
+# CI (SOL_STAMP_VERSION=1): the game says its real version, as the APK and
+# EXE builds do; by hand the checkout is left as it is.
+if [ "${SOL_STAMP_VERSION:-}" = "1" ]; then
+	sed -i "s|^config/version=.*|config/version=\"$VER\"|" project.godot
+fi
 "$G" --headless --path . --import >/dev/null 2>&1 || true
 rm -rf build/web
 mkdir -p build/web
@@ -36,4 +43,6 @@ done
 if grep -qaE "ext/(Switzer|Tanker)[A-Za-z-]*\.(bin|fontdata)" build/web/index.pck; then
 	echo "Fontshare fonts are in the web build"; exit 1
 fi
+# The version the browser's Update check reads (Updater.WEB_VERSION).
+printf '{"version": "%s"}\n' "$VER" > build/web/version.json
 ls -la build/web

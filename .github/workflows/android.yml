@@ -436,7 +436,7 @@ jobs:
         run: |
           mkdir -p ~/.local/share/godot
           cp -r /root/.local/share/godot/export_templates ~/.local/share/godot/ || true
-          tools/build_web.sh
+          SOL_STAMP_VERSION=1 tools/build_web.sh
       - name: Upload the web build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

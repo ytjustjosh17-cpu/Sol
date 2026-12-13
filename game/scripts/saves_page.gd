@@ -8,7 +8,7 @@ extends Page
 
 var _slots: VBoxContainer
 var _copies: VBoxContainer
-var _cloud: CloudSave   # 1.9: cloud save (hidden until Data.CLOUD_URL is set)
+var _cloud_card: VBoxContainer   # 1.9: cloud save (hidden until there is a server)
 
 
 const WEB_NOTE := " In a browser, games live in this browser: clearing its site data deletes them. Save to cloud to keep one safe."
@@ -74,7 +74,10 @@ func _fill() -> void:
 
 
 # ---- cloud save (1.9) ---------------------------------------------------------
-const CLOUD_NOTE := "Keep this game online for %d days and get a code. Type the code on another device to carry on there. No account."
+# One code follows the game (CloudSync): the page shows it, saves now, keeps
+# it up to date, and restores from another code. The sheets are static so
+# Profile and the first-run guide open the same ones.
+const CLOUD_NOTE := "Your game online for %d days under one code. Type the code on another phone, PC or browser to carry on there. No account."
 
 
 func _cloud_rows() -> void:
@@ -82,49 +85,74 @@ func _cloud_rows() -> void:
 	var note := UI.label(CLOUD_NOTE % CloudSave.DAYS, Kit.fs_secondary(), UI.sub())
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(note)
-	var c := card()
+	_cloud_card = card()
+	_cloud_fill()
+	if CloudSync.me != null:
+		CloudSync.me.changed.connect(_cloud_fill)
+
+
+func _cloud_fill() -> void:
+	if _cloud_card == null or not is_instance_valid(_cloud_card):
+		return
+	for c in _cloud_card.get_children():
+		c.queue_free()
+	var l := CloudSync.link()
 	var up := Row.new("upload", "", true)
 	up.name = "CloudSave"
-	up.set_texts("Save to cloud", "Get a code")
-	up.pressed.connect(_on_cloud_up)
-	c.add_child(up)
-	separator(c)
+	if l.is_empty():
+		up.set_texts("Save to cloud", "Get a code")
+	else:
+		up.set_texts("Save now", CloudSync.status_line())
+		_wrap(up)
+	up.pressed.connect(func(): save_sheet())
+	_cloud_card.add_child(up)
+	if not l.is_empty():
+		separator(_cloud_card)
+		var sw_row := Row.new("clock", "", false)
+		sw_row.name = "CloudAuto"
+		sw_row.set_texts("Keep it up to date", "When you leave, and every 30 min")
+		_wrap(sw_row)
+		var sw := Switch.new(bool(l["auto"]))
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE   # the row takes the tap (as in Settings)
+		sw_row._h.add_child(sw)
+		sw_row.pressed.connect(func():
+			Kit.tick()
+			sw.set_on(not sw.on)
+			CloudSync.set_auto(sw.on))
+		_cloud_card.add_child(sw_row)
+	separator(_cloud_card)
 	var dn := Row.new("download", "", true)
 	dn.name = "CloudRestore"
 	dn.set_texts("Restore from cloud", "Type a code")
-	dn.pressed.connect(_on_cloud_down)
-	c.add_child(dn)
-	_cloud = CloudSave.new()
-	add_child(_cloud)
+	dn.pressed.connect(func(): code_sheet())
+	_cloud_card.add_child(dn)
 
 
-func _on_cloud_up() -> void:
-	if _cloud.busy():
+static func save_sheet() -> void:
+	## Save to cloud (now), then show the code to keep.
+	if CloudSync.me == null or CloudSync.me.busy():
 		return
 	Kit.tick()
-	Game.save_game()
-	_cloud.finished.connect(_cloud_saved, CONNECT_ONE_SHOT)
-	if _cloud.upload(Game.backup_code()):
+	if CloudSync.me.save_now(func(ok: bool, value: String):
+		if not ok:
+			Kit.haptic("error")
+			Kit.sheet("Cloud save", value, [{"text": "OK", "style": "primary"}])
+			return
+		Kit.haptic("success")
+		var shown := CloudSave.pretty(value)
+		Kit.sheet("Your cloud code", "%s\nType it on another phone, PC or browser to carry on there. Sol keeps it up to date by itself. Anyone with this code can load this game, so keep it to yourself." % shown, [
+			{"text": "Copy code", "style": "primary", "call": func():
+				DisplayServer.clipboard_set(shown)
+				Kit.toast("Copied")},
+			{"text": "Done", "style": "secondary"},
+		])):
 		Kit.toast("Saving to cloud…")
 
 
-func _cloud_saved(ok: bool, value: String) -> void:
-	if not ok:
-		Kit.haptic("error")
-		Kit.sheet("Cloud save", value, [{"text": "OK", "style": "primary"}])
-		return
-	Kit.haptic("success")
-	var shown := CloudSave.pretty(value)
-	Kit.sheet("Your cloud code", "%s\nKept for %d days. Anyone with this code can load this game, so keep it to yourself." % [shown, CloudSave.DAYS], [
-		{"text": "Copy code", "style": "primary", "call": func():
-			DisplayServer.clipboard_set(shown)
-			Kit.toast("Copied")},
-		{"text": "Done", "style": "secondary"},
-	])
-
-
-func _on_cloud_down() -> void:
-	if _cloud.busy():
+static func code_sheet(title := "Restore from cloud", lead := "The code from your other device.") -> void:
+	## Type a code; the save under it replaces this game (asked once more).
+	if CloudSync.me == null or CloudSync.me.busy():
 		return
 	Kit.tick()
 	var box := LineEdit.new()
@@ -132,39 +160,37 @@ func _on_cloud_down() -> void:
 	box.max_length = 16
 	box.custom_minimum_size.y = Kit.ctrl_h()
 	box.add_theme_font_size_override("font_size", Kit.fs_body())
-	Kit.sheet("Restore from cloud", "The code from your other device.", [
-		{"text": "Restore", "style": "primary", "call": func(): _cloud_fetch(box.text)},
+	Kit.sheet(title, lead, [
+		{"text": "Continue", "style": "primary", "call": func(): _cloud_fetch(box.text)},
 		{"text": "Cancel", "style": "secondary"},
 	], true, box)
 
 
-func _cloud_fetch(text: String) -> void:
-	if CloudSave.norm_code(text) == "":
+static func _cloud_fetch(text: String) -> void:
+	var code := CloudSave.norm_code(text)
+	if code == "":
 		Kit.haptic("error")
 		Kit.toast(CloudSave.message(HTTPRequest.RESULT_SUCCESS, 400, "bad_code"))
 		return
-	_cloud.finished.connect(_cloud_loaded, CONNECT_ONE_SHOT)
-	if _cloud.download(text):
+	if CloudSync.me.restore(code, func(ok: bool, value: String):
+		if not ok:
+			Kit.haptic("error")
+			Kit.sheet("Restore from cloud", value, [{"text": "OK", "style": "primary"}])
+			return
+		# The same question and checks as a pasted backup code (the restore guard).
+		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.", [
+			{"text": "Cancel", "style": "secondary"},
+			{"text": "Restore", "style": "primary", "call": func():
+				if Game.restore_code(value):
+					CloudSync.adopt(code)   # this device now keeps the same code up to date
+					Kit.haptic("success")
+					Kit.toast("Progress restored", true)
+					CloudSync.me.changed.emit()
+				else:
+					Kit.haptic("error")
+					Kit.toast(Game.restore_error if Game.restore_error != "" else "That save didn't work. Nothing changed.")},
+		])):
 		Kit.toast("Loading from cloud…")
-
-
-func _cloud_loaded(ok: bool, value: String) -> void:
-	if not ok:
-		Kit.haptic("error")
-		Kit.sheet("Restore from cloud", value, [{"text": "OK", "style": "primary"}])
-		return
-	# The same question and checks as a pasted backup code (the restore guard).
-	Kit.alert("Restore?", "Replaces your progress.", [
-		{"text": "Cancel", "style": "secondary"},
-		{"text": "Restore", "style": "primary", "call": func():
-			if Game.restore_code(value):
-				Kit.haptic("success")
-				Kit.toast("Progress restored", true)
-				_fill()
-			else:
-				Kit.haptic("error")
-				Kit.toast(Game.restore_error if Game.restore_error != "" else "That save didn't work. Nothing changed.")},
-	])
 
 
 static func _wrap(r: Row) -> void:

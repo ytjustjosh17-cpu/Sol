@@ -89,10 +89,14 @@ func busy() -> bool:
 	return _kind != ""
 
 
-func upload(data: String) -> bool:
-	## Sends a backup code; finished() brings the restore code. False when
-	## another request is under way or there is no server.
-	return _send("save", {"data": data})
+func upload(data: String, code := "") -> bool:
+	## Sends a backup code; finished() brings the restore code. With this
+	## game's code, the server replaces that save (the same code comes back).
+	## False when another request is under way or there is no server.
+	var payload := {"data": data}
+	if norm_code(code) != "":
+		payload["code"] = norm_code(code)
+	return _send("save", payload)
 
 
 func download(code: String) -> bool:

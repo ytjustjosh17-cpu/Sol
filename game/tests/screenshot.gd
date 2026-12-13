@@ -193,6 +193,23 @@ func _run() -> void:
 			svp.scroll.ensure_control_visible(cr)
 			await create_timer(0.4).timeout
 		await _shot("23l_saves_cloud")
+		# Linked: the code, when it last saved, Keep it up to date (CloudSync).
+		CloudSync.set_link("ABCDE12345")
+		svp.call("_cloud_fill")
+		await create_timer(0.6).timeout
+		svp.scroll.scroll_vertical = 100000
+		await create_timer(0.4).timeout
+		await _shot("23m_saves_cloud_linked")
+		main.pop()
+		await create_timer(0.4).timeout
+		main.show_page(4)
+		await create_timer(1.0).timeout
+		var prof: Node = main.get("_pages")[4] if main.get("_pages") is Array else null
+		if prof != null and prof.get("scroll") != null:
+			prof.scroll.scroll_vertical = 100000
+			await create_timer(0.6).timeout
+		await _shot("23n_profile_cloud")
+		CloudSync.forget()
 		quit()
 		return
 	if OS.get_environment("SHOT_ONLY") == "c3":

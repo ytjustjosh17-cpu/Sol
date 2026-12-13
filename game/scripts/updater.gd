@@ -95,6 +95,9 @@ func _ready() -> void:
 	_sha.max_redirects = 10
 	add_child(_sha)
 	_sha.request_completed.connect(_on_sha)
+	if WebHost.on():
+		_web_start()   # 1.9.x: a browser learns of a new Sol from the site itself
+		return
 	_cleanup_old_download()
 	var args := OS.get_cmdline_user_args()
 	# CI-only flags: a player's copy ignores them (GitHub's runners set
@@ -152,6 +155,8 @@ func texts() -> PackedStringArray:
 	## Title and button words for the update card in the current state.
 	## The PC either restarts into the new version or, when it can't replace
 	## itself, saves the file to Downloads and shows it.
+	if WebHost.on():
+		return PackedStringArray(["Update ready", "Refresh"])   # a browser: save, then load the new Sol
 	var pc := Kit.desktop
 	match state:
 		State.DOWNLOADING:
@@ -278,6 +283,73 @@ static func backoff_until(code: int, headers: PackedStringArray, now: float) -> 
 	return minf(at, now + 86400.0)
 
 
+# ---- the browser (1.9.x) -------------------------------------------------------
+# The site serves version.json beside the game (tools/build_web.sh writes it
+# from VERSION). A newer version there is offered like any update: Update in
+# Profile saves the game and reloads the page, which loads the new Sol.
+
+const WEB_VERSION := "/version.json"
+const WEB_EVERY_S := 600.0
+var _web_http: HTTPRequest
+
+
+func _web_start() -> void:
+	_web_http = HTTPRequest.new()
+	_web_http.timeout = 10.0
+	add_child(_web_http)
+	_web_http.request_completed.connect(_on_web_checked)
+	get_tree().create_timer(20.0).timeout.connect(func(): check())
+	_timer = Timer.new()
+	_timer.wait_time = WEB_EVERY_S
+	_timer.autostart = true
+	_timer.timeout.connect(func(): check())
+	add_child(_timer)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and _web_http != null:
+		check()   # back to the tab: is there a newer Sol? (at most every 10 minutes)
+
+
+func _web_check() -> void:
+	var origin := WebHost.origin()
+	if origin == "":
+		return
+	_set_state(State.CHECKING)
+	# A fresh copy every time (the time in the address), never a cached one.
+	if _web_http.request("%s%s?t=%d" % [origin, WEB_VERSION, int(Time.get_unix_time_from_system())]) != OK:
+		_set_state(State.AVAILABLE if latest_version != "" else State.IDLE)
+		check_finished.emit(false)
+
+
+static func web_version_of(body: String) -> String:
+	## The version in version.json ({"version": "1.9.2"}), "" if it isn't one.
+	var d = JSON.parse_string(body)
+	var v := String(d.get("version", "")) if typeof(d) == TYPE_DICTIONARY else ""
+	return v if valid_tag("v" + v) else ""
+
+
+func _on_web_checked(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var v := web_version_of(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else ""
+	var found := v != "" and is_newer(v, current_version())
+	if found:
+		latest_version = v
+		_tag = "v" + v
+		_set_state(State.AVAILABLE)
+		update_available.emit(v)
+		GameLog.info("update", "Web: v%s is out (this is v%s)" % [v, current_version()])
+	else:
+		_set_state(State.AVAILABLE if has_update() else State.IDLE)
+	check_finished.emit(found)
+
+
+func web_reload() -> void:
+	## Saves the game, then reloads the page (the new Sol loads).
+	_set_state(State.INSTALLING)
+	Game.save_game()
+	get_tree().create_timer(0.6).timeout.connect(func(): JavaScriptBridge.eval("window.location.reload()", true))
+
+
 func has_update() -> bool:
 	## Only ever a newer version than this one: an older or equal one (a
 	## stale check, a rolled-back release) is never offered.
@@ -359,6 +431,9 @@ func check(force := false) -> void:
 	if not force and Time.get_unix_time_from_system() < _backoff_until:
 		return
 	_last = Time.get_ticks_msec() / 1000.0
+	if _web_http != null:
+		_web_check()
+		return
 	var before := state
 	_set_state(State.CHECKING)
 	var err := _http.request(API, ["User-Agent: Sol-game", "Accept: application/vnd.github+json"])
@@ -417,6 +492,10 @@ func _on_checked(result: int, code: int, headers: PackedStringArray, body: Packe
 func start_update(auto := false) -> void:
 	## A click on Update (or, with `auto`, the background fetch): download if
 	## needed, then install. A background fetch stops once the file is checked.
+	if WebHost.on():
+		if not auto and has_update():
+			web_reload()
+		return
 	if not auto:
 		_asked = true
 	if state == State.READY:

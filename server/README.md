@@ -13,7 +13,7 @@ A tiny Vercel app with no framework and no packages. The game sends its own back
 
 | | |
 |---|---|
-| `POST /api/save` `{"data": "SOL1:..."}` | `{"code": "ABCDE12345", "days": 90}` |
+| `POST /api/save` `{"data": "SOL1:...", "code"?: "ABCDE-12345"}` | `{"code": "ABCDE12345", "days": 90, "kept": true}`: with the code of a save still kept, that save is replaced and kept 90 more days (the same code comes back); otherwise a new random code (`"kept": false`). Nobody can pick a code. |
 | `POST /api/load` `{"code": "ABCDE-12345"}` | `{"data": "SOL1:..."}` |
 | `GET /api/health` | `{"ok": true, "store": true}` (`store` is false until the storage is connected) |
 
