@@ -1,6 +1,6 @@
 class_name PcPip
 extends AppWindow
-## Pip (1.9 Part B, docs/PLAN_1.9.md): the Bot Trader's own app. Pip trades
+## Pip (1.9 Part B, docs/archive/PLAN_1.9.md): the Bot Trader's own app. Pip trades
 ## shares for you while you're away. Useful first, cute second:
 ##   Home: Pip in the middle with its mood word, today's trading day as one
 ##   big number (UP green, or grey; never red), the balance, a line on what

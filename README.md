@@ -19,7 +19,7 @@ There are 19 companies in all. Alongside them you can buy property, and a PC of 
 
 Once you're worth £1B you can rebirth. That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 12 games, including Sic Bo, all played with chips you buy with in-game cash, and you can run a casino company of your own. Nothing in it costs real money.
 
-1.9 opens things one at a time for new players, adds run twists after a rebirth, megaprojects for the late game, a free Casino night at your first £1B, and cloud save: a short code carries your game to another phone, a PC or a web browser.
+1.9 opens things one at a time for new players, adds run twists after a rebirth, megaprojects for the late game, a free Casino night at your first £1B, and cloud save: one short code carries your game to another phone, a PC or a web browser, and keeps it up to date there.
 
 On a phone it works upright or sideways, and there's a home screen widget that shows your income an hour.
 
@@ -45,7 +45,7 @@ On a phone it works upright or sideways, and there's a home screen widget that s
 
 ## On a computer
 
-There's a Windows version too, `Sol.exe`, built from the same project, with its own layout for a mouse and keyboard: a sidebar with a section each for My PC (Shares, Crypto and mining are apps on it), Property, the Bank, Goals, Achievements, Stats and Rebirth, your cash big on the top bar, tables you can sort, a panel that opens beside the page, right-click menus and a key for nearly everything (1 to 9 for the sections, Space taps the tower, Esc goes back). It runs at your screen's full frame rate, with livelier scenes, and Settings has a frame rate limit, VSync, window mode, monitor and resolution, an FPS counter, an effects level and separate volume sliders. The casino is a lit casino floor with full-size tables, real sounds and a mute button, and Quit saves and closes the game. Your phone and computer saves are separate, but a backup code moves a save from one to the other.
+There's a Windows version too, `Sol.exe`, built from the same project, with its own layout for a mouse and keyboard: a sidebar with a section each for My PC (Shares, Crypto and mining are apps on it), Property, the Bank, Goals, Achievements, Stats and Rebirth, your cash big on the top bar, tables you can sort, a panel that opens beside the page, right-click menus and a key for nearly everything (1 to 9 for the sections, Space taps the tower, Esc goes back). It runs at your screen's full frame rate, with livelier scenes, and Settings has a frame rate limit, VSync, window mode, monitor and resolution, an FPS counter, an effects level and separate volume sliders. The casino is a lit casino floor with full-size tables, real sounds and a mute button, and Quit saves and closes the game. Your phone and computer saves are separate, but a cloud code (or a backup code) moves a save from one to the other.
 
 <p align="center">
   <img src="docs/screenshots/readme/desktop_01_earn.png" width="760" alt="Sol on a computer: the Earn page with the tower, the status bar and the goals column"><br>
@@ -60,6 +60,10 @@ There's a Windows version too, `Sol.exe`, built from the same project, with its 
 </table>
 
 What changed recently is in [CHANGELOG.md](CHANGELOG.md).
+
+## In a browser
+
+Sol also runs in a web browser: **https://sol-server-zeta.vercel.app**. A phone or tablet gets the phone design, a computer the PC design. It is the same game as the newest release, with nothing to install, though you can: "Add to Home Screen" on a phone, or the browser's Install button on a computer, gives it its own icon, and it then opens without the internet. A new version always arrives on your next visit (or tap Update ready, Refresh). Games live in the browser's own storage, so Saves has Save to a file and Load a file, and cloud save keeps a copy online for 90 days. If two devices share a cloud code, Sol never lets one overwrite newer play from the other: it asks which game to keep.
 
 ## Please read
 

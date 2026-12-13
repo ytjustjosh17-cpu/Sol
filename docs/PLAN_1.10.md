@@ -76,7 +76,7 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 1. **Split game_state.gd** further (11,956 lines): rebirth and tree, videos, and megaprojects into their own files. No behaviour change.
 2. **Text size:** a Settings choice (normal or large) built on `Kit.fs_*()`, checked by the device test on all 22 sizes.
 3. **Number style:** short (£12.3M) or scientific (1.23e7), one rounding rule.
-4. **Tidy:** archive PLAN_1.9.md and PLAN_WEB.md once done; refresh ARCHITECTURE.md for cloud and web.
+4. **Tidy:** archive PLAN_1.9.md and PLAN_WEB.md once done; refresh ARCHITECTURE.md for cloud and web. *Done: both in docs/archive; ARCHITECTURE, TESTING and README refreshed for cloud and web.*
 
 ---
 
