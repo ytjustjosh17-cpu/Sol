@@ -8,6 +8,7 @@
 - You can now see it work: a small ring on the tower where it taps. Turn it off in Settings, "Auto clicker taps".
 - PC: clicking a tile under the tower (Level, Boost, Auto clicker) many times quickly no longer shakes it off the screen.
 - Video takes: a near-perfect take now scores 100 on every game. In Steady shot the presenter starts inside the ring and the ring is a little bigger.
+- Taps: "£X a tap" now leaves out the combo (it shows on its own, and a pause or a buy breaks it). On the PC, Level's "+£Y a tap" uses the same basis, Boost included, so the tap after buying pays exactly what it said.
 - Property has two tabs: Buy (only what is for sale) and My properties (only what you own, with its upgrades and rent). A property you buy leaves Buy and joins My properties at once. It opens on My properties once you own one. Island estates sit in the same two lists.
 
 ## Clearer Rebirth page, a shorter away card, fairer twists

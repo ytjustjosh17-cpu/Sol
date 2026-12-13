@@ -2049,6 +2049,7 @@ func _test_v13(game) -> void:
 	_c3(game)
 	_cloud(game)
 	_secrets(game)
+	_tapnums(game)
 	_house(game)
 	_w2fix(game)
 	_v16(game)
@@ -3556,6 +3557,34 @@ func _secrets(game) -> void:
 	game.do_rebirth()
 	var sf: Dictionary = game.secrets_found()
 	_check(game.rebirths() == rbn + 1 and not game.logo_egg_ready() and sf.has("logo") and sf.has("away"), "secrets: a rebirth keeps them (the gift stays taken; %d rebirths, %s)" % [game.rebirths(), str(sf.keys())])
+	_new_game(game, true)
+
+
+func _tapnums(game) -> void:
+	## 1.9.2 (owner: "the upgrade said +£700, I only got £1,200"): the Level
+	## gain is shown on the chip's basis (boost on or off, no combo), so the
+	## tap after buying pays exactly before + gain. The chip no longer counts
+	## the combo, which a pause or a buy breaks.
+	for boosted in [false, true]:
+		_new_game(game, true)
+		game.cash = 1.0e9
+		game.recalc()
+		if boosted:
+			game.boost_until = game.now() + 60.0
+		var mult: float = game.BOOST_MULT if boosted else 1.0
+		var lv: int = game.level
+		var before: float = game.tap_value() * mult
+		game.level = lv + 1
+		var after: float = game.tap_value() * mult
+		game.level = lv
+		var gain := after - before
+		_check(game.level_up(), "taps: level up")
+		var v: float = game.tap(1.0)
+		if game.last_tap_crit:
+			v /= game.crit_mult()
+		_check(absf(v - (before + gain)) <= maxf(0.01, v * 1e-9), "taps: the next tap pays the shown %s + %s = %s (boost %s, paid %s)" % [game.money_short(before), game.money_short(gain), game.money_short(before + gain), "on" if boosted else "off", game.money_short(v)])
+	var src := FileAccess.get_file_as_string("res://scripts/earn_page.gd")
+	_check(src.contains("Game.money_short(shown) + \" a tap\"") and src.contains("var nv := _tap_at(lv + 1) * k"), "taps: the chip has no combo in it, and Level's gain uses the chip's basis")
 	_new_game(game, true)
 
 

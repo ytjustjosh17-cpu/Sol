@@ -1450,6 +1450,14 @@ func _best() -> String:
 	return ""
 
 
+func shown_tap(tv: float = -1.0) -> float:
+	## One tap as the chip says it: tap_value with the boost (or Frenzy) and
+	## tired hands, no combo. Every "a tap" number on Earn uses this basis.
+	if tv < 0.0:
+		tv = Game.tap_value()
+	return tv * _tap_mult() * (Data.TAP_TIRED_MULT if Game.tap_tired() else 1.0)
+
+
 func _tap_mult() -> float:
 	var m := Game.BOOST_MULT if Game.boost_active() else 1.0
 	if Game.frenzy_active():
@@ -1478,7 +1486,7 @@ func _tick() -> void:
 		_tick_desk()
 		return
 	var tired := Game.tap_tired()
-	_tick_chips(Game.tap_value() * _tap_mult() * (Data.TAP_TIRED_MULT if tired else 1.0), tired)
+	_tick_chips(shown_tap(), tired)
 	# One readiness language: each tile says its state in words and its own
 	# bar; only the single best action is filled (no red: the sun's).
 	var best := _best()
@@ -1514,11 +1522,13 @@ func _tick() -> void:
 func _tick_chips(shown: float, tired: bool) -> void:
 	## The chips on the art: "£246 a tap" (dim with a refilling bar while
 	## hands are tired, and the word "tired"), the combo once it pays more,
-	## golden sun buffs. The tap chip is what a tap pays right now, the
-	## combo's bonus included (the same product Game.tap pays).
+	## golden sun buffs. The tap chip is what a tap pays right now with no
+	## combo (boost and tired included): 1.9.2, it counted the combo, which a
+	## pause or a buy breaks, so "+£700 a tap" on Level read wrong against
+	## it. The combo shows on its own (the tower's counter, the PC's chip).
 	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
 	var cm := Game.combo_mult(combo)
-	var pt := Game.money_short(shown * cm) + " a tap" + (" · tired" if tired else "")
+	var pt := Game.money_short(shown) + " a tap" + (" · tired" if tired else "")
 	if _per_tap.text != pt:
 		_per_tap.text = pt
 	# Tired taps: the chip dims, says so, and a thin bar fills as they come
@@ -1577,7 +1587,7 @@ func _on_level_up() -> void:
 	if Game.level_up():
 		Kit.haptic("success")
 		_card.celebrate()
-		Kit.toast("Level %d · %s /tap" % [Game.level, Game.money_short(Game.tap_value())], true)
+		Kit.toast("Level %d · %s a tap" % [Game.level, Game.money_short(shown_tap())], true)
 		Game.flush_changes()
 	elif Game.level < Data.MAX_LEVEL:
 		Motion.shake(_level_btn)
@@ -2194,7 +2204,10 @@ func _tick_level(tv: float, best: String) -> void:
 			"Level %d is the top level. Each tap pays %s." % [lv, Game.money_short(tv)])
 		return
 	var cost := Game.level_cost()
-	var nv := _tap_at(lv + 1)
+	# The chip's basis (boost and tired, no combo), so now + gain = the next tap.
+	var k := shown_tap(tv) / tv if tv > 0.0 else 1.0
+	tv *= k
+	var nv := _tap_at(lv + 1) * k
 	var can := Game.can_level_up()
 	var tip := "Level %d costs %s.\nPer tap: %s now, %s at level %d (+%s)." % [lv + 1, Game.money_short(cost),
 		Game.money_short(tv), Game.money_short(nv), lv + 1, Game.money_short(nv - tv)]
