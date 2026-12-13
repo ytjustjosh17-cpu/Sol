@@ -48,6 +48,7 @@ func _ready() -> void:
 		set_process_unhandled_key_input(false)
 		return
 	add_child(CloudSync.new())   # 1.9.x: one cloud code per game, kept up to date (CloudSync.me)
+	WebHost.keep_storage()   # 1.10 D2: a browser keeps the games when space runs low
 	Game.secret_found.connect(_on_secret)
 	# The Settings switch decides, both ways (the project default is off).
 	DisplayServer.screen_set_keep_on(bool(Game.ui.get("keep_awake", false)))

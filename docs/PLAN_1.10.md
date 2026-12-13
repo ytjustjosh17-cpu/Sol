@@ -67,7 +67,7 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 ## Part D: web and cloud follow-ups
 
 1. **No silent overwrites.** Each cloud save carries a save counter and play time. If the cloud copy is newer than the one this device last saw, Sol asks which to keep (plain facts: play time, net worth, rebirths), and keeps the other as an older copy in Saves. *Done: the server numbers each save (`n`), a save sends the number it last saw and gets `newer` with the cloud's facts instead of replacing it; Saves shows "Choose which game to keep".*
-2. **Keep the browser save safe:** ask the browser for lasting storage (`navigator.storage.persist`), and add "Save to a file" and "Load a file" in a browser.
+2. **Keep the browser save safe:** ask the browser for lasting storage (`navigator.storage.persist`), and add "Save to a file" and "Load a file" in a browser. *Done: `WebHost.keep_storage()` at start; Saves > File (web only).*
 3. **Install and play offline (PWA):** a small app manifest and an offline cache, so a phone can add Sol to its home screen. Update stays the calm "Update ready" row.
 4. **Fonts on the web:** not confirmed, so the web keeps Inter for now (owner).
 5. **First load:** measure on a mid-range phone; try to shrink the download (strip unused engine parts; the map's removal should help).

@@ -3645,6 +3645,7 @@ func _cloud(game) -> void:
 	_check(CS.on() == (Data.CLOUD_URL != "") and (Data.CLOUD_URL == "" or (Data.CLOUD_URL.begins_with("https://") and not Data.CLOUD_URL.ends_with("/"))), "cloud: on only with a server address (https, no slash at the end)")
 	# The web switches (1.9) are off everywhere but a browser: phones and the PC never change.
 	var WH = load("res://scripts/web_host.gd")
+	_check(load("res://scripts/saves_page.gd").file_name({"year": 2026, "month": 3, "day": 7}) == "sol-game-2026-03-07.txt", "web: a game saved to a file is named by its date only (1.10 D2)")
 	_check(not WH.on() and not WH.wide() and WH.origin() == "" and CS.base() == Data.CLOUD_URL, "web: off outside a browser (layout, away rules and cloud address unchanged)")
 	# One code per game (CloudSync): kept in its own file per slot, never in the save;
 	# a new game in the slot isn't linked; forget unlinks; the status line says when.

@@ -11,7 +11,7 @@ var _copies: VBoxContainer
 var _cloud_card: VBoxContainer   # 1.9: cloud save (hidden until there is a server)
 
 
-const WEB_NOTE := " In a browser, games live in this browser: clearing its site data deletes them. Save to cloud to keep one safe."
+const WEB_NOTE := " In a browser, games live in this browser: clearing its site data deletes them. Save to cloud or to a file to keep one safe."
 
 
 func _init() -> void:
@@ -33,6 +33,8 @@ func build() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(note)
 	_copies = card()
+	if WebHost.on():
+		_file_rows()
 	if CloudSave.on() and not cloud_first:
 		_cloud_rows()
 	_fill()
@@ -75,6 +77,58 @@ func _fill() -> void:
 		r.pressed.connect(func():
 			Kit.tick()
 			_ask_copy(String(cp["path"]), float(cp["at"])))
+
+
+# ---- a game in a file (1.10 D2, a browser only) ------------------------------
+# A browser keeps games in its own storage, which clearing site data deletes.
+# The file holds the game's backup code; loading it asks first and passes the
+# same checks as a pasted code (the restore guard).
+
+func _file_rows() -> void:
+	section("File")
+	var c := card()
+	var sv := Row.new("download", "", true)
+	sv.name = "FileSave"
+	sv.set_texts("Save to a file", "Keep this game safe in your Downloads")
+	sv.pressed.connect(func():
+		Kit.tick()
+		Game.save_game()
+		WebHost.download_text(file_name(Time.get_datetime_dict_from_system()), Game.backup_code())
+		Kit.toast("Saved to a file"))
+	c.add_child(sv)
+	separator(c)
+	var ld := Row.new("upload", "", true)
+	ld.name = "FileLoad"
+	ld.set_texts("Load a file", "A game saved to a file before")
+	ld.pressed.connect(func():
+		Kit.tick()
+		WebHost.pick_text(func(text: String): _file_loaded(text)))
+	c.add_child(ld)
+
+
+static func file_name(t: Dictionary) -> String:
+	## "sol-game-2026-12-13.txt": the date only, nothing about the player.
+	return "sol-game-%04d-%02d-%02d.txt" % [int(t.get("year", 2026)), int(t.get("month", 1)), int(t.get("day", 1))]
+
+
+static func _file_loaded(text: String) -> void:
+	text = text.strip_edges()
+	if text == "":
+		return
+	if not text.begins_with(Game.BACKUP_PREFIX):
+		Kit.haptic("error")
+		Kit.toast("That file isn't a Sol game. Nothing changed.")
+		return
+	Kit.alert("Load this game?", "Replaces your progress here with the game in the file.", [
+		{"text": "Cancel", "style": "secondary"},
+		{"text": "Load", "style": "primary", "call": func():
+			if Game.restore_code(text):
+				Kit.haptic("success")
+				Kit.toast("Game loaded", true)
+			else:
+				Kit.haptic("error")
+				Kit.toast(Game.restore_error if Game.restore_error != "" else "That file didn't work. Nothing changed.")},
+	])
 
 
 # ---- cloud save (1.9) ---------------------------------------------------------

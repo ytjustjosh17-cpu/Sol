@@ -5,6 +5,8 @@ class_name WebHost
 ##   wide():   a wide window not driven by touch: the PC design (Kit.desktop).
 ##             Phones and tablets in a browser keep the phone design.
 ##   dpr():    window pixels per CSS pixel (a phone's sharp screen).
+##   keep_storage(), download_text(), pick_text(): the browser's games kept
+##             safe, and a game saved to or loaded from a file (1.10 D2).
 ##   origin(): the page's own address (cloud save is at /api on the same
 ##             site, so no address is typed into the web build).
 
@@ -45,6 +47,38 @@ static func dpr() -> float:
 		var v = JavaScriptBridge.eval("window.devicePixelRatio || 1", true)
 		_dpr = clampf(float(v), 1.0, 4.0) if (v is int or v is float) else 1.0
 	return _dpr
+
+
+static func keep_storage() -> void:
+	## 1.10 D2: asks the browser to keep this site's storage (the games)
+	## when space runs low. Browsers decide quietly; nothing is shown.
+	if on():
+		JavaScriptBridge.eval("navigator.storage && navigator.storage.persist && navigator.storage.persist()", true)
+
+
+static func download_text(file_name: String, text: String) -> void:
+	## Hands the browser a small text file to save (Downloads).
+	if on():
+		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), file_name, "text/plain")
+
+
+static var _pick_cb: JavaScriptObject   # kept alive while the file picker is open
+
+
+static func pick_text(done: Callable) -> void:
+	## Opens the browser's file picker; `done` gets the chosen file's text
+	## (at most 2 MB), or nothing if no file was picked.
+	if not on():
+		return
+	_pick_cb = JavaScriptBridge.create_callback(func(args: Array):
+		_pick_cb = null
+		done.call(String(args[0]) if args.size() > 0 and args[0] != null else ""))
+	var win := JavaScriptBridge.get_interface("window")
+	win.solPickDone = _pick_cb
+	JavaScriptBridge.eval("""(function(){var i=document.createElement('input');i.type='file';i.accept='.txt,text/plain';
+i.onchange=function(){var f=i.files&&i.files[0];if(!f||f.size>2000000){window.solPickDone('');return;}
+var r=new FileReader();r.onload=function(){window.solPickDone(String(r.result));};r.onerror=function(){window.solPickDone('');};r.readAsText(f);};
+i.click();})()""", true)
 
 
 static func origin() -> String:

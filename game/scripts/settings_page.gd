@@ -862,8 +862,12 @@ func _build_desk() -> void:
 	about.name = "About"
 	_put(3, about, "L")
 	_about_l = {}
-	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "In the Sol folder, on this computer."],
-		["Space used", ""], ["A new Sol.exe", "Windows may warn you the first time it starts. Choose More info, then Run anyway."]])
+	var about_rows := [["Version", "v" + Updater.current_version()], ["Your save", "In the Sol folder, on this computer."],
+		["Space used", ""], ["A new Sol.exe", "Windows may warn you the first time it starts. Choose More info, then Run anyway."]]
+	if WebHost.on():
+		# 1.10: a browser keeps the game in its own storage and has no Sol.exe.
+		about_rows = [about_rows[0], ["Your save", "In this browser. Saves can keep it in a file or the cloud."], about_rows[2]]
+	var ag := _pairs(about_rows)
 	about.body.add_child(ag)
 	_about_l["ver"] = ag.get_child(1)
 	_about_l["room"] = ag.get_child(5)

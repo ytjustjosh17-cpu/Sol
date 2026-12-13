@@ -1,5 +1,11 @@
 # Changelog
 
+## Browser games kept safe
+
+- In a browser, Saves has **Save to a file** (your game as a small file in Downloads) and **Load a file** (asks first, with the same checks as a backup code).
+- Sol asks the browser to keep its games when the computer or phone runs low on space.
+- A PC browser's Settings, About no longer talks about the Sol folder and Sol.exe.
+
 ## Mastery
 
 - Bought the whole tree? Your spare points now buy **Mastery** ranks: Companies, Taps, Rent, Dividends and Everything. Each rank adds a little for good (for example +2% company income) and costs a bit more than the last.
