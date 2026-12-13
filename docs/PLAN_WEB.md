@@ -15,7 +15,6 @@ Owner's ask: play Sol in a browser, hosted on Vercel, next to `Sol.apk` and `Sol
 5. **What changes on the web.**
    - Update in Profile and Settings is hidden: the web is always the newest.
    - The home screen widget and the PC's backup file and folder rows are hidden.
-   - The town map's online tiles (OpenFreeMap, VersaTiles) and place search need the browser's cross-site permission; if a source doesn't give it, the map uses the made-up town and says so calmly. To be tested.
    - Vibration and haptics do nothing quietly.
 6. **Fonts.** Switzer and Tanker (Fontshare) are only used if their licence allows them inside a web app; to be checked before building. If not, the web build uses the OFL Inter fonts already in git.
 7. **Privacy.** The R17 scan (private words, emails, phone numbers, keys) runs on every published web file before upload, as for the APK and EXE. No analytics, no cookies, no third-party scripts: Vercel serves the files and nothing else.
@@ -33,7 +32,6 @@ Owner's ask: play Sol in a browser, hosted on Vercel, next to `Sol.apk` and `Sol
 
 - **Hosting:** one Vercel project (the owner's choice): the game at the main address, cloud save at `/api`. Godot is too heavy for Vercel's own build, and build files can't go in git (R8), so GitHub Actions deploys: `web.yml` runs after every release (and by hand), builds the newest release for the web, checks it in a headless browser, scans it (R17) and uploads `server/` with the game in `server/public` using Vercel's command line. `server/vercel.json` turns Vercel's own git deploys off, so a push never replaces the game with the server alone. `server/public/index.html` in git is only a placeholder page.
 - **Fonts:** the Fontshare licence page could not be read from here, so the web build ships only the OFL Inter fonts (`build_web.sh` fails if Switzer or Tanker get in). If the owner confirms the ITF Free Font License allows fonts inside a web game, they can be added back.
-- **Map:** OpenFreeMap and VersaTiles (tiles and place search) allow browser requests; Photon's search does not, so in a browser the search uses VersaTiles.
 - **Size:** `index.wasm` 43.7 MB, `index.pck` 4.2 MB, `index.js` 0.3 MB before compression; compressed (Vercel does it), about 13 MB to download the first time (engine 9.4 MB, game 3.9 MB with gzip). In headless Chromium with software WebGL it starts in about 6 s; a real phone on 4G will take longer the first time (the files are cached after).
 
 ## Pictures and polish (12 Dec)

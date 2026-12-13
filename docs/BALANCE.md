@@ -51,7 +51,7 @@ Before any 1.6 money change (plan16 M7: the robot never used several daily butto
 - **Convert coins:** before locking, free coins go into the coin with the best lock rate (`convert_coin`), only while locks are under their cap (so the swap can pay) and only for coins with a lock rate under 80% of the best. Only for a player who locks coins: not `SIM_OLDECO=1` and not the greedy miner (who sells what it digs).
 - **Claims (no change):** the robot already claimed every daily, weekly and monthly goal, calendar gift and season reward: `claim_all()` (the Earn page's call) runs twice a visit and the calendar fills through `_check_streak()`. The check now proves it: no reward is left waiting after a visit's claim.
 
-`SIM_PLAIN=1` plays as before (its output matches the old robot byte for byte on seeds 1, 2 and 3); `SIM_SKIP=wheel,restock,reinvest,convert` turns single habits off. The `check` week also checks that each habit calls the same `Game` method as its button (wheel_sheet, trade_sheet, business_detail, invest_page, earn_page) and that the week claimed everything, filled a calendar box a day, restocked on Gadgets, reinvested dividends and had every coin swap counted by the game (`conversions`). It runs in about 4 s, as before. 1.8: it also checks the town map adds nothing: after the week, opening the map and every Settings > Map choice (made-up town, a new town, real area, forget) leave `to_dict()` the same (the map's own cosmetic field aside), and there is one pin per company (`_check_map`). The week itself plays byte for byte as before.
+`SIM_PLAIN=1` plays as before (its output matches the old robot byte for byte on seeds 1, 2 and 3); `SIM_SKIP=wheel,restock,reinvest,convert` turns single habits off. The `check` week also checks that each habit calls the same `Game` method as its button (wheel_sheet, trade_sheet, business_detail, invest_page, earn_page) and that the week claimed everything, filled a calendar box a day, restocked on Gadgets, reinvested dividends and had every coin swap counted by the game (`conversions`). It runs in about 4 s, as before.
 
 Before (`SIM_PLAIN=1`) and after, 40 days, £10B day / 90% day:
 
@@ -270,6 +270,8 @@ The owner's report: "Net worth £10B" and "Beat 13 rivals" paid £500 each while
 Thorough robot, seeds 1 / 2 / 3, 40 days: every milestone the same to the tenth of a day before and after (90% on days 20.9 / 20.9 / 20.8, £10B on 13.3 / 12.9 / 12.9). Income lines differ by under 1% from day 28 on (a late worth medal now meets the floor).
 
 ## 1.8: the town map (no money)
+
+The town map has since been removed (save v44). It never paid or cost anything, so the pace is unchanged; the notes below are its history.
 
 The map adds no money. Pins read the numbers Choose a company and the company page already use (`Game.map_pin`: the Data cost to open, `BusinessPage.next_buy` for the next step, `biz_income` or `open_income_preview` for pay), and a pin's Buy calls `open_business`, `buy_unit` or `start_expansion` itself. The saved `map` (seed, mode, town) only places pins and draws the made-up town; its seed comes from its own `RandomNumberGenerator` (a new game or reset) or from `house_seed` hashed with "map" (old saves), never from the shared random numbers. Changing area, choice or made-up town changes nothing else in the save (smoke_test `_map18`).
 

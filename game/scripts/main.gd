@@ -26,7 +26,7 @@ var _last_tab_ms := -10000
 var sidebar: DeskSidebar
 var topbar: DeskTopBar
 var _pane_bg: ColorRect
-const DESK_SECTIONS := ["Goals", "Casino", "Settings", "My PC", "Property", "Crypto", "Bank", "Achievements", "Stats", "Rebirth", "Map"]   # sections 5 to 15 (10 unused since 1.7)
+const DESK_SECTIONS := ["Goals", "Casino", "Settings", "My PC", "Property", "Crypto", "Bank", "Achievements", "Stats", "Rebirth"]   # sections 5 to 14 (10 unused since 1.7)
 const SEC_GOALS := 5
 const SEC_CASINO := 6
 const SEC_SETTINGS := 7
@@ -36,8 +36,7 @@ const SEC_BANK := 11
 const SEC_ACH := 12
 const SEC_STATS := 13
 const SEC_REBIRTH := 14
-const SEC_MAP := 15        # the town map (1.8)
-const SEC_LAST := 15
+const SEC_LAST := 14
 ## Desktop Quit: what ends the game once it is saved. A test swaps it for a stub.
 var quit_fn: Callable = func(): get_tree().quit()
 
@@ -363,7 +362,7 @@ static func _screen_name(p: Control) -> String:
 
 func _light_tab() -> void:
 	## The tab bar lights the tab the open page belongs to: a company page
-	## lights Business; any other page (a PC app, the map) the tab you came from.
+	## lights Business; any other page (a PC app) the tab you came from.
 	if sidebar != null:
 		return
 	var lit := _current
@@ -400,7 +399,7 @@ func _slide_into_pane(p: Control, prev: Control) -> void:
 
 
 func _back_used_first() -> bool:
-	## A page may use Back for something smaller first (the map closes an open pin card).
+	## A page may use Back for something smaller first (Page.back_first()).
 	var top: Control = _stack.back()
 	return top is Page and (top as Page).back_first()
 
@@ -1437,8 +1436,6 @@ func _ensure_section(i: int) -> bool:
 			p = PcDesktopPage.new()
 		SEC_PROPERTY:
 			p = InvestPage.desk_section("property")
-		SEC_MAP:
-			p = MapPage.desk_section()
 		_:
 			return false
 	p.set_meta("desk_section", i)
@@ -1481,25 +1478,6 @@ func open_pc(app := "") -> void:
 		push(PcAppPage.new(app), true)
 	else:
 		push(PcAppPage.of(PcInstaller.at(app)), true)
-
-
-func open_map(focus := "") -> void:
-	## Every way into the town map (1.8): the Business tab's Map button,
-	## Choose a company's "Show on map", Settings and the sidebar. A phone
-	## pushes the page (Back returns to where you were); a computer opens the
-	## Map section. focus: a company whose pin comes to the middle, card open.
-	var pg: MapPage = null
-	if Kit.desktop:
-		tab_request(SEC_MAP)
-		if SEC_MAP < _pages.size() and _pages[SEC_MAP] is MapPage:
-			pg = _pages[SEC_MAP]
-	else:
-		pg = MapPage.new()
-		push(pg, true)
-		if not pg.is_inside_tree():
-			return   # a quick second tap: the first page is already coming
-	if pg != null and focus != "":
-		pg.show_pin(focus)
 
 
 func _open_target(tg: String) -> void:

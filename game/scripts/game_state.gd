@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 43   # 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 44   # 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -108,7 +108,6 @@ var history: Array = []
 var vibrate := true
 var div_reinvest := false   # 1.3: dividends buy more of the same share
 var house_seed := 1   # v25: picks this save's casino sweet spot (never shown); kept by rebirth and backups
-var map := map_default()   # 1.8 (v32): the town map's own seed and the player's choice. No location here, ever.
 var auto_deposit := false   # 1.4.x (v24): every pound earned goes straight into savings
 var smart_spend := smart_defaults()   # 1.4.x (v26): what Spend smart may buy and how much (smart_clean)
 var last_banked := 0.0       # what the last earning put into savings (a tap's "+£" reads it; not saved)
@@ -193,6 +192,39 @@ func _ready() -> void:
 	_achievements = _build_achievements()
 	_open_saved_slot()   # 1.8: the game that was open last time
 	load_held()
+	forget_map_files()
+
+
+# The town map (1.8 to 1.9) kept the player's rough area and its baked
+# streets in files of its own (never the save). The map is gone, so they are
+# deleted at start; once they are gone this only checks that the folders are
+# missing. Nothing about them is logged but this fixed line.
+const OLD_MAP_DIRS := ["user://map"]
+
+
+static func old_map_dirs() -> Array:
+	## user://map everywhere; on Android the map kept its files in the cache
+	## folder instead (left out of Android's backup).
+	var out: Array = OLD_MAP_DIRS.duplicate()
+	if OS.get_name() == "Android":
+		out.append(OS.get_cache_dir().path_join("sol_map"))
+	return out
+
+
+static func forget_map_files(dirs: Array = []) -> int:
+	## Deletes the old map's files and folders; returns how many folders went.
+	var gone := 0
+	for d in (dirs if not dirs.is_empty() else old_map_dirs()):
+		var dir := String(d)
+		if dir == "" or not DirAccess.dir_exists_absolute(dir):
+			continue
+		for f in DirAccess.get_files_at(dir):
+			DirAccess.remove_absolute(dir.path_join(f))
+		if DirAccess.remove_absolute(dir) == OK:
+			gone += 1
+	if gone > 0:
+		GameLog.info("save", "Old town map files deleted")
+	return gone
 
 
 var test_clock_s := 0.0   # tests only: the device clock moved by this many seconds (never saved)
@@ -10681,144 +10713,6 @@ func unlock_block(id: String) -> String:
 	return ("Opens at %s net worth" if String(u["kind"]) == "worth" else "Opens with %s") % unlock_need_text(id)
 
 
-# ==== the town map (1.8) ===================================================
-# The map is a way to look at the companies, never a source of money: pins
-# are read from the same numbers Choose a company and the company page use,
-# and buying from a pin calls open_business, buy_unit or start_expansion
-# directly. Game keeps only the map's own seed (where pins sit and how the
-# made-up town looks), the player's choice and which made-up town. The area
-# itself lives in MapStore's own file, never in the save or a backup code.
-
-const MAP_MODES := ["", "real", "made"]   # not chosen yet, the player's area, the made-up town
-const MAP_FILTERS := ["all", "owned", "buyable", "locked"]
-
-
-static func map_default() -> Dictionary:
-	## seed: places pins and draws the made-up town (never money); mode: one
-	## of MAP_MODES; town: which made-up town (New made-up town adds 1).
-	return {"seed": 0, "mode": "", "town": 0}
-
-
-static func map_new_seed() -> int:
-	## A fresh seed for a new game or a reset. Its own generator: the shared
-	## random numbers (markets, taps, news) are never touched, so the pacing
-	## robot plays exactly as before.
-	var r := RandomNumberGenerator.new()
-	r.randomize()
-	return maxi(1, r.randi() & 0x7fffffff)
-
-
-static func _map_seed_for(hs: int) -> int:
-	## The seed an older save gets from its Casino seed: the same save
-	## (or backup code) always gets the same town.
-	return maxi(1, hash("map:%d" % hs) & 0x7fffffff)
-
-
-static func _map_seed_from(d: Dictionary) -> int:
-	## _map_seed_for a saved dictionary's house_seed (or the one its start
-	## time gives, as load_game works it out).
-	var hs := int(d["house_seed"]) if _num(d.get("house_seed")) and is_finite(float(d["house_seed"])) else 0
-	if hs <= 0:
-		var st = d.get("started_at", 0.0)
-		hs = _house_seed_for(float(st) if _num(st) and is_finite(float(st)) else 0.0)
-	return _map_seed_for(hs)
-
-
-static func map_clean(v, hs: int) -> Dictionary:
-	## The saved map, rebuilt from its three keys only (anything else, such
-	## as a place someone typed in, is dropped): whole numbers, a known mode.
-	var m: Dictionary = v if typeof(v) == TYPE_DICTIONARY else {}
-	var out := map_default()
-	var sd = m.get("seed")
-	out["seed"] = int(sd) if _num(sd) and is_finite(float(sd)) and float(sd) >= 1.0 and float(sd) <= 2147483647.0 else _map_seed_for(hs)
-	var md = m.get("mode")
-	out["mode"] = String(md) if typeof(md) == TYPE_STRING and String(md) in MAP_MODES else ""
-	var tw = m.get("town")
-	out["town"] = clampi(int(tw), 0, 1000000) if _num(tw) and is_finite(float(tw)) else 0
-	return out
-
-
-func map_mode() -> String:
-	return String(map.get("mode", ""))
-
-
-func map_seed() -> int:
-	return int(map.get("seed", 0))
-
-
-func map_town() -> int:
-	return int(map.get("town", 0))
-
-
-func map_set_mode(m: String) -> void:
-	## "real" (the player's area), "made" (the made-up town) or "" (Forget).
-	if not m in MAP_MODES or m == map_mode():
-		return
-	map["mode"] = m
-	_mark()
-
-
-func map_new_town() -> void:
-	## New made-up town: another look, the same companies and prices.
-	map["town"] = mini(map_town() + 1, 1000000)
-	_mark()
-
-
-func map_pins() -> Array:
-	## One pin per company in businesses() (17, plus the Casino and the
-	## Frontier companies when open), in that order. Never depends on the
-	## area, the mode or the town: {id, kind, name, state, cost, units, stage, per_h}.
-	var out: Array = []
-	for b in businesses():
-		out.append(map_pin(String(b["id"])))
-	return out
-
-
-func map_pin(id: String) -> Dictionary:
-	## state: "owned", "buyable" (cash covers the Data cost, the test Choose a
-	## company uses) or "locked". name: the company's own when owned, else the
-	## first name Choose a company offers (what open_business is given). cost:
-	## the Data cost to open, or the next step's price (BusinessPage.next_buy,
-	## the one source the company page uses). per_h: what it pays, or what
-	## its first unit would pay.
-	var b := Data.business(id)
-	if b.is_empty():
-		return {}
-	var owned := owns(id)
-	var s: Dictionary = biz.get(id, {})
-	var cost := float(BusinessPage.next_buy(id)["cost"]) if owned else float(b["cost"])
-	return {
-		"id": id, "kind": String(b["kind"]),
-		"name": String(s.get("name", "")) if owned else String((b["names"] as Array)[0]),
-		"state": "owned" if owned else ("buyable" if cash >= float(b["cost"]) else "locked"),
-		"cost": cost,
-		"units": int(s.get("units", 0)), "stage": int(s.get("stage", 0)),
-		"per_h": biz_income(id) if owned else open_income_preview(id),
-	}
-
-
-func map_pin_matches(id: String, f: String) -> bool:
-	## The chips: "all", "owned", "buyable" or "locked" (as map_pin's state).
-	if f == "all":
-		return true
-	if not f in MAP_FILTERS:
-		return false
-	var b := Data.business(id)
-	if b.is_empty():
-		return false
-	if owns(id):
-		return f == "owned"
-	return f == ("buyable" if cash >= float(b["cost"]) else "locked")
-
-
-func map_count(f: String) -> int:
-	var n := 0
-	for b in businesses():
-		if map_pin_matches(String(b["id"]), f):
-			n += 1
-	return n
-
-
 # ==== saving (game_save.gd) =================================================
 # The save, backup code, save slots and backups live in game_save.gd, which
 # extends this file and is the Game autoload (1.9, D2: game_state.gd keeps the
@@ -11380,7 +11274,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
-	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "map", "sol_version", "rbp_x", "pip", "unlocks"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "sol_version", "rbp_x", "pip", "unlocks"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:

@@ -65,7 +65,6 @@ The Bot Trader moves out of the Stocks app into its own app: **Pip**.
 | Coin Wallet bought | Crypto, then mining |
 | £5M | Property |
 | 3 companies | Goals and the calendar |
-| Any time | Map (it has no money) |
 
 - **Preview early** (research): the next unlock shows once you have about a third of the way, so you know what's coming. Never more than 2 or 3 goals in view, and never a wall of locks.
 - Each unlock arrives with one line in the form problem, then answer: "Cash sitting idle? The Bank pays interest." Then the button.

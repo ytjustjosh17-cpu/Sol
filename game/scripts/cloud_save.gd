@@ -1,7 +1,7 @@
 class_name CloudSave
 extends Node
-## Cloud save (1.9): sends the game's own backup code (Game.backup_code(),
-## which never holds the town map's area) to Sol's small server and gets a
+## Cloud save (1.9): sends the game's own backup code (Game.backup_code())
+## to Sol's small server and gets a
 ## short restore code back; on another device the code brings the backup
 ## code back, and Game.restore_code() checks it (the restore guard) as for a
 ## pasted code. No account, no name, no device id. Offline-first: when the

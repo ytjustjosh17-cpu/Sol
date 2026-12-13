@@ -375,15 +375,6 @@ func _device(d: Dictionary) -> void:
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("tube"),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("studio"),   # 1.8: VidTube Studio's Overview
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("mail"),
-			# 1.8: the town map (the first-time choice, then the made-up town),
-			# the area picker (offline here: tests fetch nothing) and Saves.
-			func():
-				g.map_set_mode("")
-				return load("res://scripts/map_page.gd").new(),
-			func():
-				g.map_set_mode("made")
-				return load("res://scripts/map_page.gd").new(),
-			func(): return load("res://scripts/map_picker.gd").new(),
 			func(): return load("res://scripts/saves_page.gd").new()]:
 		var pg: Control = mk.call()
 		await _push(pg)
@@ -634,7 +625,6 @@ func _run() -> void:
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.ui["guide_done"] = true
 	g.ui["text_size"] = text
-	MapStore.dir_override = "user://devices_test_map"   # 1.8: the town map keeps nothing of the player's here
 	g.reduce_motion = true
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)

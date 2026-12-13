@@ -31,7 +31,7 @@ func to_dict() -> Dictionary:
 		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
 		"bot": bot, "pip": pip.duplicate(), "unlocks": unlocks.duplicate(true), "mega": mega.duplicate(true),
-		"recordings": recordings, "videos": _vids_saved(), "channel": channel, "map": map.duplicate(),
+		"recordings": recordings, "videos": _vids_saved(), "channel": channel,
 		"sol_version": _app_version(), "rbp_x": rbp_x,
 	}
 
@@ -919,9 +919,8 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		_migrate_v31(d, _today())
 		v = 31
 	if v < 32:
-		# v32 (1.8): the town map, not chosen yet, with a seed of its own taken
-		# from the Casino seed, so the same old save always gets the same town.
-		d["map"] = {"seed": _map_seed_from(d), "mode": "", "town": 0}
+		# v32 (1.8) brought the town map's own field ("map"); the map is gone
+		# since v44, which drops it, so nothing is added here.
 		v = 32
 	if v < 33:
 		_migrate_v33(d)
@@ -971,6 +970,13 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# v43 (1.9, C3): megaprojects, none started.
 		d["mega"] = {}
 		v = 43
+	if v < 44:
+		# v44: the town map removed. Its field (a seed for where pins sat, the
+		# made-up or real choice, which made-up town) is dropped; nothing else
+		# read it. The area itself was never in the save (the map's own files,
+		# deleted once at start: Game.forget_map_files()).
+		d.erase("map")
+		v = 44
 	d["version"] = v
 	return d
 
@@ -1147,8 +1153,6 @@ func _reset_state() -> void:
 	away_earned = 0.0
 	started_at = now()
 	house_seed = _house_seed_for(started_at)
-	map = map_default()
-	map["seed"] = map_new_seed()
 
 
 func _pick_save() -> Dictionary:
@@ -1337,6 +1341,9 @@ const SAVE_FIELDS := {
 }
 # Fields each save version brought in (the newest one present says the save
 # is at least that version), for a save whose version number is damaged.
+# "map" stays: only a v32 to v43 save holds it (v44 drops it), so it still
+# says such a save is at least v32; _version_floor reads a v43 mark with no
+# map as v44.
 const SAVE_MARKS := [[43, "mega"], [39, "unlocks"], [38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
@@ -1383,6 +1390,8 @@ static func _version_floor(d: Dictionary) -> int:
 		best = maxi(best, 36)
 	if best >= 14 and typeof(d.get("casino")) == TYPE_DICTIONARY and (d["casino"] as Dictionary).has("night"):
 		best = maxi(best, 42)   # the Casino night's record (C5): its step never runs again over a finished night
+	if best >= 43 and not d.has("map"):
+		best = maxi(best, 44)   # every v32 to v43 save holds the town map's field; v44 dropped it
 	return best
 
 
@@ -2336,7 +2345,6 @@ func load_game() -> void:
 	house_seed = int(_field(d, "house_seed", 0.0))
 	if house_seed <= 0:
 		house_seed = _house_seed_for(started_at)
-	map = map_clean(_field(d, "map", {}), house_seed)
 	var sv = d.get("sol_version", "")
 	sol_version = String(sv) if typeof(sv) == TYPE_STRING and sv.length() <= 20 else ""
 	rbp_x = int(d.get("rbp_x", Data.RBP_SCALE)) if _num(d.get("rbp_x")) else Data.RBP_SCALE   # v37: _migrate brought older points up to this scale
@@ -2407,12 +2415,9 @@ func reset_game(fresh_market := false) -> void:
 		if ui.has(k):
 			keep_ui[k] = ui[k]
 	var keep_sci := sci
-	var keep_map := {"mode": map_mode(), "town": map_town()}   # 1.8: the map choice is a setting; the seed is new
 	_reset_state()
 	ui = keep_ui
 	sci = keep_sci
-	map["mode"] = keep_map["mode"]
-	map["town"] = keep_map["town"]
 	prices = keep["prices"]
 	price_hist = keep["price_hist"]
 	hist_q = keep["hist_q"]

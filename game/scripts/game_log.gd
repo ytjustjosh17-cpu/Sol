@@ -642,7 +642,7 @@ func clean_note(note: String) -> String:
 
 static var _path_res: Array = []
 static var _more_res: Array = []
-static var _map_res: Array = []    # the town map's places (1.8)
+static var _map_res: Array = []    # places: map tile paths, lat and lon (kept from the 1.8 town map)
 static var _name_res: Array = []   # the computer's user and device names, made once
 
 
@@ -687,9 +687,8 @@ static func scrub(text: String) -> String:
 
 
 static func scrub_map(text: String) -> String:
-	## The town map's places never reach the log or a report (1.8), whatever
-	## wrote the line (an engine error about a failed request or a cache
-	## file included): map tile paths (/13/4096/2722.pbf becomes /z/x/y),
+	## Places never reach the log or a report, whatever wrote the line (kept
+	## from the 1.8 town map as a cheap guard): map tile paths (/13/4096/2722.pbf becomes /z/x/y),
 	## the map folder's area files (area_x_y), search and place values in a
 	## link (q=, lat=, lon=, bbox= ...) and a latitude or longitude written out.
 	if _map_res.is_empty():

@@ -6,8 +6,8 @@ extends Control
 ## the first nine with the number key that opens them at the right; below
 ## that it is a strip of icons with tooltips. A short window tightens the
 ## rows, and a very short one scrolls the list (Settings and Quit stay put).
-## Keys 1 to 9 pick the same sections (main.gd, key_section()), 0, R, C and
-## P the rest (DeskKeys.SECTION_KEYS; 0 is the Map, 1.8), Ctrl+, opens Settings. Casino
+## Keys 1 to 9 pick the same sections (main.gd, key_section()), R, C and
+## P the rest (DeskKeys.SECTION_KEYS), Ctrl+, opens Settings. Casino
 ## shows from the start: dim with a lock until it opens, and a click then
 ## shows its locked page (as Items does). Quit asks first only while a
 ## casino round is in play or a window is open. It also brings the
@@ -18,10 +18,10 @@ signal quit_pressed
 
 # [heading, [[index (main.gd's section), icon, label], ...]]. Indices 0 to 4
 # are NavBar.TABS (2, Invest, has no item: My PC and Property stand in
-# for it), 5 Goals, 6 Casino, 7 Settings, 8 and up the 1.4 sections (10 unused),
-# 15 the Map (1.8: after Business, on 0, so 1 to 9 keep their sections).
+# for it), 5 Goals, 6 Casino, 7 Settings, 8 and up the 1.4 sections (10 unused;
+# 15 was the town map, 1.8 to 1.9).
 const GROUPS := [
-	["Play", [[0, "earn", "Earn"], [1, "business", "Business"], [15, "map", "Map"], [5, "goal", "Goals"]]],
+	["Play", [[0, "earn", "Earn"], [1, "business", "Business"], [5, "goal", "Goals"]]],
 	["Money", [[8, "desktop", "My PC"], [9, "home", "Property"],
 		[11, "bank", "Bank"], [3, "items", "Items"]]],
 	["You", [[12, "trophy", "Achievements"], [13, "stats", "Stats"], [14, "sparkle", "Rebirth"],
@@ -67,7 +67,7 @@ static func order() -> Array:
 
 static func numbered() -> Array:
 	## The sections keys 1 to 9 count through: the order shown, less those
-	## with a key of their own (the Map's 0, R, C and P).
+	## with a key of their own (R, C and P).
 	return order().filter(func(i): return not DeskKeys.SECTION_KEYS.has(int(i)))
 
 
@@ -78,7 +78,7 @@ static func key_section(n: int) -> int:
 
 
 static func key_of(i: int) -> String:
-	## The key shown beside a section ("1" to "9", "0", "R", "Ctrl+,"), or "".
+	## The key shown beside a section ("1" to "9", "R", "C", "P", "Ctrl+,"), or "".
 	if i == 7:
 		return "Ctrl+,"
 	if DeskKeys.SECTION_KEYS.has(i):

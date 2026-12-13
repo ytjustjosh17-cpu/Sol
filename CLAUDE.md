@@ -32,7 +32,7 @@ Read this file first, then the doc for the area you touch:
 ## Commands
 
 - `tools/check_all.sh --quick`: rules, smoke and touch tests (about 1 min) while working.
-- `tools/check_all.sh`: rules and all 30 suites, 40 runs in 5 lanes (about 10 min on 4 cores; each suite shows its time), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
+- `tools/check_all.sh`: rules and all 28 suites, 37 runs in 5 lanes (about 10 min on 4 cores; each suite shows its time), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
 - `tools/get_fonts.sh`: fetches Switzer and Tanker (pinned SHA-256) into a fresh worktree; CI uses the same step.
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
 - `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
@@ -65,7 +65,6 @@ Read this file first, then the doc for the area you touch:
 | R19 | Text sizes come from the type scale: the size given to `UI.label()` or a `font_size` override is `Kit.fs_*()`, a `UI.FS_*` constant (the phone's 40, 28, 17, 15, 13) or another named constant, never a number. Desktop-only sizes are fine (`desktop_*.gd`, `*_desk.gd`, `if Kit.desktop:` blocks, the desktop side of `a if Kit.desktop else b`, `# desktop-ok`); `# size-ok` for a real exception |
 | R20 | No `has_method()` on our autoloads (`Game`, `Kit`, `GameLog`, `Updater`): always the same answer, so it hides dead fallbacks and lets a typo skip a call silently. Call the function directly |
 | R21 | A one-shot spend on the PC acts once per tap: any function under `scripts/pc/` (not `pc_api.gd`) that buys an app, part, line, wallpaper or the PC, records, edits, uploads or takes an offer calls `BusinessPage.once()` (`# once-ok` on a call that isn't a tap) |
-| R22 | The town map never logs a place: in `map_*.gd` and `mvt_reader.gd` every log call (`_log()`, `GameLog.info/warn/error()`) takes one string literal with only `%d` numbers, never from a value named like a URL, path, cell, tile, query, search, name, lat, lon or `.x`/`.y`. `GameLog.scrub_map()` also cleans every log line and problem report (tile paths, area files, `q=`/`lat=`/`lon=`) |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 

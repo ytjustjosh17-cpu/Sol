@@ -487,8 +487,8 @@ func _save_safety(g) -> void:
 		var vx := _break(base, ["version"], bad_v)
 		vx["market"]["mood"] = "bull"
 		_load_case(g, JSON.stringify(vx))
-		_ok(int(g.map["seed"]) == int(base["map"]["seed"]) and g.coin_mood() == "bull" and g.channel.size() == (base["channel"] as Dictionary).size() and g.load_notice != "",
-			"1.8: a damaged version number (%s) never re-runs old upgrades over a new save (the town's seed, the market's mood and the channel stay) and says so" % str(bad_v))
+		_ok(g.coin_mood() == "bull" and g.channel.size() == (base["channel"] as Dictionary).size() and g.load_notice != "",
+			"1.8: a damaged version number (%s) never re-runs old upgrades over a new save (the market's mood and the channel stay) and says so" % str(bad_v))
 	# A damaged main with a good .bak: the good copy loads.
 	_clear_saves()
 	_put_text("user://save.json", JSON.stringify(_break(base, ["biz"], "x")))
@@ -539,7 +539,6 @@ func _save_safety(g) -> void:
 	_clear_saves()
 	var old: Dictionary = base.duplicate(true)
 	old["version"] = 31
-	old.erase("map")
 	old.erase("sol_version")
 	var old_text := JSON.stringify(old)
 	_put_text("user://save.v20.json", "{}")

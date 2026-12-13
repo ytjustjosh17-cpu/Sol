@@ -256,17 +256,6 @@ A late-90s desktop made our own, in Sol's tokens only (`PcLook`, `scripts/pc/`).
 - **Secrets (1.9.2)**: the phone's Settings ends with a quiet sign-off, the Sol mark (radius 9) over "Sol v1.9.x" in `SUB`, centred. It and the PC sidebar's mark hide `LogoEgg`, which is not a button: no hover, no press look, so the logo never gives the secret away. The Secrets medal's tiers read "Secret #1", "Secret #2" and its line "Hidden. Keep exploring"; a find says "Secret found: <name>" in a toast.
 - **Recording mini-games (1.8)**: each is its own scene in tokens: Steady shot a viewfinder (thirds, frame guides, a ring, lamp posts, an ISO read-out), Focus pull a lens with depth of field (every layer softens by its distance from the focus, city lights bloom, focus peaking in `UP`), Perfect take a slate (SCENE and TAKE chalked in Tanker, a clapper arm), Lighting a studio (paper backdrop, three lamps on stands with beams), Sound check a mixing desk (a VU dial, the bar meter, faders), Cut on the beat an editor's timeline (ruler, V1 clips, A1 wave with beat spikes, a playhead, a monitor that cuts on each hit). The REC dot stays the only red. Feedback is shared (`MiniGame.hit()`, `zone()`, `announce()`): a word pops where you hit (Perfect, Great, Good · late, Miss), a ring on great hits, a `Streak N` chip, a twist's banner outlined `WARN`; with Reduce motion they fade but never rise or grow. A computer shows its keys as small caps at the stage's top left (arrow keys drawn, the fonts have none). After a take of 80 or more, Keep this style opens the next take with the best round's game, once.
 
-## The town map (1.8)
-
-Sol draws the map itself, in its tokens only, from map data or its own made-up town. No shop, street or brand names, ever (names are skipped while reading and never kept).
-
-- **Look**: land deep teal, parks a shade lighter, water darker and calm, roads as thin pale lines (main roads a little brighter), buildings as faint blocks only when zoomed in. Your home is the red sun in the middle: the one red thing on the map (an owned pin has no red dot).
-- **Pins**: each carries its company's small icon. Owned: filled pale with its units; can buy now: an outlined pale pin that glows softly; locked: dim with a padlock. Pins that don't match the filter fade back, never vanish.
-- **Chips**: All, Owned, Buyable, Locked; the chosen one filled `RAISED`, the rest a 1 px `DIM` edge, a faint `HOVER` wash under the mouse on a computer.
-- **Credit**: "© OpenMapTiles © OpenStreetMap" bottom left on a real map, always shown, with an (i) for the full credit; the made-up town needs none. Settings > Licences lists every source.
-- **Words**: "Town map", "Choose my area", "Use a made-up town", "New made-up town", "Forget my area", "Show on map". Sol never says GPS except to say it never uses it.
-- **Loading**: the red sun turning slowly (a still sun with "Loading map" under Less motion). Offline: a quiet line, never a pop-up.
-
 ## Desktop (the Windows build)
 
 The same world on a bigger, mouse-driven screen. It must not read as a phone
