@@ -205,6 +205,11 @@ One word per idea, everywhere: "units" (not outlets, cars, lines or lorries; com
 - Wording: say what a bonus really does ("until you rebirth"), never
   "permanent" for something a rebirth resets.
 
+## Rebirth page (1.10)
+
+- The header: the points to spend as the big number ("20 POINTS", "To spend"), Rebirth and ? beside it. Under it, what the points buy and the forecast as two labelled lines ("Now: 2,796 points", "At £10Qa: 6,150 points (+120%)").
+- **Spend points** (B2): an outlined full-width pill under the lines, "Spend 2,816 points · 82 nodes", from two buyable nodes up; one sheet, then the cheapest open nodes are bought in order. Rebirth stays the one filled button. On a computer it is a secondary button in the header.
+
 ## Casino room
 
 The casino is one dark room with lit tables: classy Monte Carlo felt, walnut

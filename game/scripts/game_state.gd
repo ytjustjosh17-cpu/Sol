@@ -11329,6 +11329,25 @@ func buy_node(id: String) -> bool:
 	return true
 
 
+func buy_nodes(ids: Array) -> int:
+	## 1.10 B2: Spend points. Buys the nodes in order with buy_node()'s rules
+	## (open, affordable), one save at the end. Returns how many were bought.
+	var got := 0
+	for v in ids:
+		var id := String(v)
+		var n := RebirthTree.node(id)
+		if n.is_empty() or not node_open(id) or rbp_free() < int(n["cost"]):
+			continue
+		rebirth["nodes"][id] = true
+		got += 1
+	if got > 0:
+		_rb_cache = {}
+		GameLog.info("rebirth", "Spend points: %d nodes" % got)
+		recalc()
+		save_game()
+	return got
+
+
 func tree_owned_count() -> int:
 	return (rebirth.get("nodes", {}) as Dictionary).size()
 

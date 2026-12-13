@@ -958,12 +958,14 @@ func _company_double_taps(g, main) -> void:
 	var tv = rp4._view
 	var spot := Vector2.INF
 	var nid := ""
+	# The highest open node on the map: the card that opens sits at the
+	# bottom, so under a slow machine (two frames past Kit.OPEN_GUARD_MS)
+	# the second tap can't land on its Buy button.
 	for n in RebirthTree.nodes():
 		var at: Vector2 = tv.get_global_rect().position + tv.to_screen(n)
-		if g.node_open(String(n["id"])) and tv.get_global_rect().grow(-60.0).has_point(at) and not tv._on_buttons(at - tv.get_global_rect().position):
+		if g.node_open(String(n["id"])) and tv.get_global_rect().grow(-60.0).has_point(at) and not tv._on_buttons(at - tv.get_global_rect().position) and at.y < spot.y:
 			spot = at
 			nid = String(n["id"])
-			break
 	_ok(nid != "", "rebirth: a node to buy is on the map")
 	if nid != "":
 		var rb0: int = g.rbp_free()

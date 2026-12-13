@@ -39,9 +39,9 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 - Answers the open question in BALANCE.md ("after the whole tree RBP has nothing to buy").
 
 ### B2. Fewer late chores
-- **Saved tree plan:** mark the nodes you want; after a rebirth one tap buys them in order.
-- **Same again:** the rebirth sheet offers "Rebirth with last run's twist and plan" as one button.
-- **Quick start:** from the 5th rebirth, a run starts with its gift companies already at stage 2 (time saved, checked by the robot so runs never go under 2 days).
+- Tree nodes already stay forever, so the real chore is buying about 50 nodes one tap at a time after each late rebirth.
+- **Spend points:** one button on the Rebirth page ("Spend 2,816 points · 82 nodes") buys the cheapest open nodes in order, after one sheet. Same rule as the "With N points" line, so no pace change (the robot already buys this way). *Done.*
+- Dropped: "Quick start" (shorter runs would pull the tree under its 60 days) and "Same again" (twist offers change each rebirth).
 - Nothing happens by itself while you're away: these are buttons, not autopilot.
 
 ### B3. The Ledger (a collection that never resets)

@@ -900,6 +900,18 @@ func _run() -> void:
 		await create_timer(0.8).timeout
 		await _shot("33e_tree_far")
 		tmap.zoom = float(tmap.get("home_zoom"))
+	# 1.10 B2: points for several nodes, so Spend points shows.
+	g.rebirth["earned"] = int(g.rebirth["earned"]) + 400
+	g._rb_cache = {}
+	_view_page().refresh()
+	await create_timer(0.6).timeout
+	await _shot("33f_rebirth_spend")
+	_view_page().spend_sheet()
+	await create_timer(0.4).timeout
+	await _shot("33g_spend_sheet")
+	root.get_node("Kit").close_top()
+	g.rebirth["earned"] = int(g.rebirth["earned"]) - 400
+	g._rb_cache = {}
 	await create_timer(0.4).timeout
 	_view_done()
 	await create_timer(0.4).timeout

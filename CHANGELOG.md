@@ -1,5 +1,9 @@
 # Changelog
 
+## Spend points
+
+- Rebirth: **Spend points** buys the cheapest open nodes in one go ("Spend 2,816 points · 82 nodes"), after one check. No more tapping 50 nodes after each rebirth.
+
 ## Sol in a phone's browser looks right
 
 - Phones and tablets in a browser now get the proper phone design at the right size (it showed a tiny wide layout on sharp screens). A PC browser on a sharp screen scales up too.

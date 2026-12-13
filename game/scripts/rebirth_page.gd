@@ -9,6 +9,7 @@ var _sub: Label
 var _wait: Label   # what the points buy, and the forecast (C2)
 var _good: Label   # C2: "Good time", when Game.rebirth_good_time() says so
 var _go: Button
+var _spend: Button   # 1.10 B2: Spend points, cheapest nodes first, in one tap
 var _view: TreeView
 var _top_panel: Control
 var _head: HBoxContainer      # RBP and facts, then (upright) Rebirth and ? on the same line
@@ -77,6 +78,14 @@ func build() -> void:
 	_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_wait.visible = false
 	_head_v.add_child(_wait)
+	_spend = UI.pill("", UI.TEXT, UI.INK, 15, 24)
+	_spend.name = "SpendPoints"
+	UI.paint_outline(_spend, UI.TEXT, 24)   # Rebirth stays the card's one filled button
+	_spend.custom_minimum_size = Vector2(0, 48)
+	_spend.visible = false
+	_spend.pressed.connect(spend_sheet)
+	Kit.press_fx(_spend)
+	_head_v.add_child(_spend)
 	_view = TreeView.new()
 	_view.node_tapped.connect(_on_node)
 	body.add_child(_view)
@@ -202,6 +211,7 @@ func refresh() -> void:
 	else:
 		_wait.text = tw
 	_good.visible = Game.rebirth_good_time()
+	_refresh_spend()
 	if _view:
 		_view.queue_redraw()
 
@@ -420,6 +430,60 @@ static func buy_plan(points: int) -> Array:
 	return out
 
 
+# ==== Spend points (1.10 B2) ===============================================
+# Nodes stay forever, so a late run's chore was tapping 50 nodes one by one.
+# One button buys the cheapest open nodes in order (buy_plan, the same rule as
+# the "With N points" line), after one sheet. It shows from two nodes up.
+const SPEND_MIN := 2
+
+
+static func spend_text(plan: Array) -> String:
+	## "Spend 2,816 points · 82 nodes" (the points the plan really costs).
+	var cost := 0
+	for nid in plan:
+		cost += int(RebirthTree.node(String(nid))["cost"])
+	return "Spend %s points · %d nodes" % [Game.group(cost), plan.size()]
+
+
+func _refresh_spend() -> void:
+	if _spend == null:
+		return
+	var plan := buy_plan(0) if not tree_complete() and not Game.twist_picking() else []
+	_spend.visible = plan.size() >= SPEND_MIN
+	if _spend.visible:
+		_spend.text = spend_text(plan)
+
+
+func spend_sheet() -> void:
+	var plan := buy_plan(0)
+	if plan.size() < 1:
+		Motion.shake(_spend)
+		Kit.toast("Not enough for a node yet")
+		return
+	Kit.tick()
+	Kit.sheet(spend_text(plan) + "?", "Cheapest first, like %s. Nodes stay forever." % _plan_pick(plan),
+		[{"text": "Buy %d nodes" % plan.size(), "style": "primary", "call": func(): _do_spend(plan)},
+		 {"text": "Not yet", "style": "plain"}])
+
+
+static func _plan_pick(plan: Array) -> String:
+	var pick := String(plan[0])
+	for nid in plan:
+		if String(RebirthTree.node(String(nid))["kind"]) != "small":
+			pick = String(nid)
+			break
+	return String(RebirthTree.node(pick)["name"])
+
+
+func _do_spend(plan: Array) -> void:
+	var got := Game.buy_nodes(plan)
+	if got <= 0:
+		return
+	Kit.haptic("success")
+	Kit.toast("Bought %d nodes" % got, true)
+	refresh()
+
+
 # The whole tree owned: what a rebirth gives then (a6 #2).
 const SPARE := "New points are kept as spare points."
 
@@ -625,6 +689,11 @@ func _build_desk() -> void:
 	_d_info = info
 	info.pressed.connect(func(): _desk_select(""))
 	header_right.add_child(info)
+	_spend = DeskUI.button("", "secondary", "Buy the cheapest open nodes, in order")   # 1.10 B2
+	_spend.name = "SpendPoints"
+	_spend.visible = false
+	_spend.pressed.connect(spend_sheet)
+	header_right.add_child(_spend)
 	_go = DeskUI.button("", "primary")
 	_go.pressed.connect(_confirm)
 	header_right.add_child(_go)
@@ -814,6 +883,7 @@ func _refresh_desk() -> void:
 	_d_pend.set_value(("+%s points" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
 	_d_owned.set_value("%d / %d" % [owned, total])
 	_d_count.set_value(Game.group(Game.rebirths()))
+	_refresh_spend()
 	if done:
 		_wait.text = SPARE
 	elif pend > 0:

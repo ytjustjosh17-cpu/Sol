@@ -360,6 +360,18 @@ func _map() -> void:
 		if g.node_open(String(n["id"])) and int(n["cost"]) <= g.rbp_free():
 			more = true
 	_ok(not plan.is_empty() and bought == plan.size() and not more, "400 points: the preview's %d nodes all buy, and nothing more fits (%s)" % [plan.size(), line40])
+	# 1.10 B2: Spend points buys the same plan in one call, with the same rules.
+	g.rebirth["nodes"] = {}
+	g.rebirth["earned"] = 400
+	g._rb_cache = {}
+	var plan0: Array = page_script.buy_plan(0)
+	var label: String = page_script.spend_text(plan0)
+	var got: int = g.buy_nodes(plan0 + ["no_such_node", "core"])
+	var cost := 0
+	for nid in plan0:
+		cost += int(RebirthTree.node(String(nid))["cost"])
+	_ok(got == plan.size() and plan0 == plan and g.rbp_free() == 400 - cost and label == "Spend %s points · %d nodes" % [g.group(cost), plan.size()], "Spend points: %d nodes in one tap, the label's cost is the cost (%s)" % [got, label])
+	_ok(g.buy_nodes(plan0) == 0 and page_script.buy_plan(0).is_empty(), "Spend points twice buys nothing more")
 	g.rebirth["nodes"] = keep_nodes
 	g.rebirth["earned"] = keep_earned
 	g._rb_cache = {}
