@@ -114,8 +114,24 @@ jobs:
             echo "::notice::Vercel Secrets are not set (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID): built and checked, not deployed."
             exit 0
           fi
+          # A Secret pasted with a space or a new line around it still works.
+          VERCEL_TOKEN="$(printf '%s' "$VERCEL_TOKEN" | tr -d '[:space:]')"
+          VERCEL_ORG_ID="$(printf '%s' "$VERCEL_ORG_ID" | tr -d '[:space:]')"
+          VERCEL_PROJECT_ID="$(printf '%s' "$VERCEL_PROJECT_ID" | tr -d '[:space:]')"
+          export VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_TELEMETRY_DISABLED=1
+          case "$VERCEL_ORG_ID" in team_*) ;; *) echo "::warning::VERCEL_ORG_ID does not start with team_: use the Team ID (the project's owner), not the User ID";; esac
+          case "$VERCEL_PROJECT_ID" in prj_*) ;; *) echo "::warning::VERCEL_PROJECT_ID does not start with prj_";; esac
           npm install --global --no-audit --no-fund vercel@39.1.1 >/dev/null 2>&1
-          step() { "$@" >/tmp/vercel.log 2>&1 || { echo "::error::Vercel step failed: $1 $2 (its output is kept out of this public log)"; exit 1; }; }
+          # On a failure, only a plain reason is shown: the CLI's own output
+          # names the account's addresses and stays out of this public log.
+          why() {
+            local l=/tmp/vercel.log
+            if grep -qiE "invalid-token|token is not valid|not valid token|invalid token" "$l"; then echo "VERCEL_TOKEN is not a valid token (make a new one, paste it again)"
+            elif grep -qiE "not authorized|forbidden|do not have access|don.t have access|403" "$l"; then echo "VERCEL_TOKEN has no access to the project's team (its scope must be the team that owns sol-server)"
+            elif grep -qiE "project not found|could not find project|not_found|404" "$l"; then echo "VERCEL_PROJECT_ID or VERCEL_ORG_ID does not match the project"
+            else echo "unknown (not one of: bad token, no access, wrong project)"; fi
+          }
+          step() { "$@" >/tmp/vercel.log 2>&1 || { echo "::error::Vercel step failed: $1 $2. Reason: $(why)"; rm -f /tmp/vercel.log; exit 1; }; }
           step vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           step vercel build --prod --token="$VERCEL_TOKEN"
           step vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
