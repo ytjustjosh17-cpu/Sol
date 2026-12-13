@@ -487,7 +487,10 @@ func _save_safety(g) -> void:
 		var vx := _break(base, ["version"], bad_v)
 		vx["market"]["mood"] = "bull"
 		_load_case(g, JSON.stringify(vx))
-		_ok(g.coin_mood() == "bull" and g.channel.size() == (base["channel"] as Dictionary).size() and g.load_notice != "",
+		# A market minute during the load can end the mood by chance (more
+		# often on a busy machine): then "since" moved on with it.
+		var moved: bool = float(g.market.get("since", 0.0)) > float((vx["market"] as Dictionary).get("since", 0.0))
+		_ok((g.coin_mood() == "bull" or moved) and g.channel.size() == (base["channel"] as Dictionary).size() and g.load_notice != "",
 			"1.8: a damaged version number (%s) never re-runs old upgrades over a new save (the market's mood and the channel stay) and says so" % str(bad_v))
 	# A damaged main with a good .bak: the good copy loads.
 	_clear_saves()
