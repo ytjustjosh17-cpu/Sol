@@ -129,7 +129,12 @@ jobs:
             if grep -qiE "invalid-token|token is not valid|not valid token|invalid token" "$l"; then echo "VERCEL_TOKEN is not a valid token (make a new one, paste it again)"
             elif grep -qiE "not authorized|forbidden|do not have access|don.t have access|403" "$l"; then echo "VERCEL_TOKEN has no access to the project's team (its scope must be the team that owns sol-server)"
             elif grep -qiE "project not found|could not find project|not_found|404" "$l"; then echo "VERCEL_PROJECT_ID or VERCEL_ORG_ID does not match the project"
-            else echo "unknown (not one of: bad token, no access, wrong project)"; fi
+            else
+              # Vercel's own error line, with every address, id and account name blanked.
+              local e
+              e="$(grep -m1 -iE "error" "$l" | sed -E 's#https?://[^ ]+#<link>#g; s/[A-Za-z0-9.-]+\.vercel\.app/<site>/g; s/team_[A-Za-z0-9]+/<team id>/g; s/prj_[A-Za-z0-9]+/<project id>/g; s#[a-z0-9-]+/sol-server#<team>/sol-server#g' | cut -c1-200)"
+              echo "other: ${e:-no error line}"
+            fi
           }
           step() { "$@" >/tmp/vercel.log 2>&1 || { echo "::error::Vercel step failed: $1 $2. Reason: $(why)"; rm -f /tmp/vercel.log; exit 1; }; }
           step vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
