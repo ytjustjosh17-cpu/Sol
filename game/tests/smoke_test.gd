@@ -5166,7 +5166,8 @@ func _channel18(game) -> void:
 	var dial: int = int(game.recordings[-1]["id"])
 	game.edit_video(dial)
 	game.advance(game.edit_left_s(dial) + 1.0)
-	_check(game.upload_secs(dial) <= 15.0 * 60.0 and game.upload_mbps() == Data.VID_UP_MIN_MBPS, "ch: on Dial-up a Normal video uploads in %d minutes (was 4 hours)" % int(game.upload_secs(dial) / 60.0))
+	_check(game.upload_secs(dial) <= 4.0 * 60.0 and game.upload_mbps() == Data.VID_UP_MIN_MBPS, "ch: on Dial-up a Normal video uploads in %d minutes (was 4 hours, then 13)" % int(game.upload_secs(dial) / 60.0))
+	_check(game.edit_base_s(1) <= 120.0 and game.edit_base_s(3) <= 360.0, "1.9.3: editing takes minutes, not a chore (Short %d min, Long %d min with no parts)" % [int(game.edit_base_s(1) / 60.0), int(game.edit_base_s(3) / 60.0)])
 	game.delete_recording(dial)
 	game.videos.erase(game.video_by_id(dial))
 	game.pc["net"] = net_keep

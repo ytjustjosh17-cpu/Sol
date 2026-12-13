@@ -422,10 +422,12 @@ const VID_TOPIC_NAMES := {"crypto": "Crypto", "business": "Business", "gaming": 
 	"cars": "Cars", "tech": "Tech reviews", "vlogs": "Vlogs", "pranks": "Pranks"}
 # Lengths: rounds of the mini-game (1, 2, 3), editing minutes with no parts,
 # upload size (MB), and how views and pay scale (Long pays more per view).
+# 1.9.3 (owner: "we don't need it to be a chore to make a video"): editing
+# takes about a quarter of the old 8, 15 and 25 minutes.
 const VID_LENGTHS := [
-	{"name": "Short", "rounds": 1, "edit_min": 8.0, "mb": 40.0, "views": 0.8, "pay": 1.0, "sponsor": 0.5},
-	{"name": "Normal", "rounds": 2, "edit_min": 15.0, "mb": 100.0, "views": 1.0, "pay": 1.8, "sponsor": 0.8},
-	{"name": "Long", "rounds": 3, "edit_min": 25.0, "mb": 200.0, "views": 1.1, "pay": 2.7, "sponsor": 1.0},
+	{"name": "Short", "rounds": 1, "edit_min": 2.0, "mb": 40.0, "views": 0.8, "pay": 1.0, "sponsor": 0.5},
+	{"name": "Normal", "rounds": 2, "edit_min": 4.0, "mb": 100.0, "views": 1.0, "pay": 1.8, "sponsor": 0.8},
+	{"name": "Long", "rounds": 3, "edit_min": 6.0, "mb": 200.0, "views": 1.1, "pay": 2.7, "sponsor": 1.0},
 ]
 # Recording: the webcam and mic close this share of the gap to 100 per level.
 const VID_CAM_STEP := 0.05
@@ -495,8 +497,9 @@ const VID_TAU := 86400.0
 const VID_TAU_FAST := 3600.0
 const VID_FAST_SHARE := 0.2
 # Uploads never crawl slower than this (Mbps): Dial-up's 0.056 took 4 hours
-# for a Normal video, one at a time; now 13 minutes (Broadband: under 2).
-const VID_UP_MIN_MBPS := 1.0
+# for a Normal video, one at a time; 1.8: 13 minutes at 1 Mbps; 1.9.3: 4 Mbps,
+# a Normal video in about 3 minutes, a Long one in 7 (Broadband: under 2).
+const VID_UP_MIN_MBPS := 4.0
 const VID_DONE_TAU := 6.0
 const VID_SUB_RATE := [0.01, 0.03]   # new subscribers a view: base + extra x (quality/100)^2
 const VID_LIKE_RATE := [0.02, 0.04]  # likes a view: base + extra x quality/100

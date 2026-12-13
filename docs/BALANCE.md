@@ -545,6 +545,12 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2. `SIM_TWIST=be
 
 Tried and changed on the way: **Small empire** (8 companies at most, each x1.6, +15%) runs gave about 1,200 to 1,800 points against about 8,000 (the later companies are most of a run's money), so it is left out. Sprint at 3 days and Crypto boom at +10% put the tree at 62.8 / 61.8: late runs are 2 to 4 days, so 3 days was nearly free. Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
 
+## 1.9.3: quicker edits and uploads (robot before and after)
+
+Owner: "shorten the time to edit videos, we don't need it to be a chore". Editing with no parts is 2, 4 and 6 minutes (Short, Normal, Long; was 8, 15 and 25), the processor and graphics cards still speed it up, and uploads never crawl under 4 Mbps (was 1): a Normal video in about 3 minutes on Dial-up, a Long one in 7. Recording is the mini-game's own play. Pay per video is unchanged.
+
+90% day, seeds 7 / 99, before and after: normal 21.9 / 21.9 and 21.9 / 21.9; keen creator (`SIM_VIDEOS=1`) 21.3 / 21.8 and 21.3 / 21.8, 335 recorded and 331 uploaded either way (it edits at the end of a visit and uploads at the start of the next, hours later, and storage holds it back, not the edit); greedy miner 22.3 / 22.5 both. A player who stays to watch an edit gets a video out in minutes, not a quarter of an hour; the number of videos a day is still set by storage, memory and visits, so no pay trim was needed.
+
 ## 1.9.2: PC parts cheaper (robot before and after)
 
 Owner: "make the PC parts cheaper". Every part but the graphics card (processor, cooling, power supply, memory, storage, webcam and mic) now costs `Data.PART_PRICE` (0.55) of its old price, through `part_price` and `miner_up_cost`. Tried first on every part, cards too (a card still mining its full value): the greedy miner then reached 90% on day 21.5 on both seeds, ahead of the normal robot (21.8, 21.9), which the rules forbid, so cards keep their price.
