@@ -825,10 +825,21 @@ func _flow192() -> void:
 	var v: Dictionary = g.video_by_id(rid)
 	_ok(not v.is_empty() and String(v["state"]) == "editing" and g.editing_count() == 1 and not cam.edit_b.visible, "flow: Edit now starts that edit, once (%d editing)" % g.editing_count())
 	# A second take while the only slot is busy: the card says when it frees.
+	# Past the camera's one-tap guard first (Edit now was just tapped; a
+	# loaded machine took the Record tap inside it).
+	if cam.has_meta("once_ms"):
+		cam.remove_meta("once_ms")
+	var n_rec: int = g.recordings.size()
 	await _click(cam.rec_b)
 	if cam.taking:
 		cam._on_round(80)
 	await _settle(0.3)
+	var tw := 0
+	while g.recordings.size() == n_rec and tw < 20:   # the take's end lands a moment later under load
+		tw += 1
+		if cam.taking:
+			cam._on_round(80)
+		await _settle(0.1)
 	_ok(not cam.edit_b.visible and cam.result_sub.text.contains("busy") and cam.result_sub.text.contains(UI.dur(g.edit_free_in_s())), "flow: a busy editor says when it frees (%s)" % cam.result_sub.text)
 	# Full storage: one tap edits the oldest once a slot is free.
 	g._tick_videos(24.0 * 3600.0)
