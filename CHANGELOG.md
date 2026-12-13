@@ -2,10 +2,14 @@
 
 ## Quicker videos
 
+Released as v1.9.3.
+
 - Editing takes about a quarter of the time: 2 minutes for a Short video, 4 for a Normal one and 6 for a Long one, before any upgrades. The processor and graphics cards still make it faster.
 - Uploads on a slow connection are quicker too: a Normal video in about 3 minutes, a Long one in about 7.
 
 ## The town map is gone
+
+Released as v1.9.3.
 
 - The town map is gone: it was more confusing than useful. Your companies and saves are unchanged, and any area the map kept on your device is deleted.
 
