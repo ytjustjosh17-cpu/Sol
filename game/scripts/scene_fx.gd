@@ -271,22 +271,22 @@ func _streak(r: Rect2, c: Color) -> void:
 
 
 func _birds(night: float, scale_k: float) -> void:
-	## A flock in a loose V crossing now and then, plus two on their own.
-	var ink := Color(UI.INK, 0.8 - 0.3 * night)
-	var cyc := 26.0
-	var p := fmod(_t, cyc) / cyc
-	var n := 9 if _level >= 2 else 5
-	var lead := Vector2(lerpf(-80.0, size.x + 120.0, p), size.y * 0.2 + sin(_t * 0.25) * size.y * 0.03)
+	## A small flock in a loose V crosses now and then (14 s of every 40),
+	## high in the sky, wings beating out of step. Nothing in between: lone
+	## birds hanging still read as stray marks (1.10.x).
+	var cyc := 40.0
+	var p := fmod(_t + 30.0, cyc) / 14.0   # the first one comes some 13 s in
+	if p > 1.0:
+		return
+	var ink := Color(UI.INK, 0.75 - 0.3 * night)
+	var n := 7 if _level >= 2 else 5
+	var lead := Vector2(lerpf(-60.0, size.x + 90.0, p), size.y * 0.16 + sin(_t * 0.4) * size.y * 0.015)
 	lead += _mouse * Vector2(10.0, 4.0)
 	for i in n:
 		var row := (i + 1) / 2
 		var side := -1.0 if i % 2 == 1 else 1.0
-		var at := lead + Vector2(-row * 14.0, side * row * 7.0) * scale_k
-		_bird(at, (3.6 - 0.15 * float(row)) * scale_k, _t * 6.0 + float(i) * 0.9, ink)
-	for j in 2:
-		var span := size.x + 60.0
-		var x := fmod(_t * (12.0 + 5.0 * j) + j * span * 0.5, span) - 30.0
-		_bird(Vector2(x, size.y * (0.12 + 0.06 * j) + sin(_t * 0.7 + j) * 4.0) + _mouse * 6.0, 3.0 * scale_k, _t * 5.0 + j, ink)
+		var at := lead + Vector2(-row * 11.0, side * row * 5.5) * scale_k
+		_bird(at, (2.4 - 0.1 * float(row)) * scale_k, _t * 7.0 + float(i) * 1.3, ink)
 
 
 func _bird(at: Vector2, s: float, phase: float, c: Color) -> void:

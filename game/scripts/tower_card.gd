@@ -191,7 +191,7 @@ func _draw_tower() -> void:
 			var ang := -PI / 2.0 + (0.28 if k == 1 else -0.28)
 			var d := Vector2(cos(ang), sin(ang)) * h
 			var side := Vector2(-d.y, d.x).normalized() * h * 0.09
-			_fill_clipped(PackedVector2Array([o, o + d + side, o + d - side]), clip, Color(UI.TEXT, 0.09 + 0.05 * SkyTime.night()))
+			_fill_clipped(PackedVector2Array([o, o + d + side, o + d - side]), clip, Color(UI.TEXT, 0.05 + 0.05 * SkyTime.night()))
 	# Roof: plant room, water tank on legs, antenna with a red light.
 	_fill_clipped(UI.rect_poly(Rect2(tx + tw * 0.15, top - tw * 0.12, tw * 0.3, tw * 0.12)), clip, UI.INK)
 	var tank := Rect2(tx + tw * 0.62, top - tw * 0.16, tw * 0.18, tw * 0.1)
@@ -280,16 +280,45 @@ func _draw_tower() -> void:
 			if absf((1.0 - row_pos) - _wave) < 0.12:
 				c = UI.FLASH
 		_window(r, c)
-	var nb := Rect2(w * 0.86, h * 0.46, w * 0.2, h * 0.54 - 10.0)   # stands on the street
-	_fill_clipped(UI.rect_poly(nb), clip, UI.WINDOW)
-	_fill_clipped(UI.rect_poly(Rect2(nb.position + Vector2(10, 14), Vector2(8, 7))), clip, UI.RED)
-	# A tall red sign on the neighbour block, made-up marks.
-	var sign := Rect2(nb.position.x - w * 0.02, nb.position.y + h * 0.08, w * 0.05, h * 0.13)
-	_fill_clipped(UI.rect_poly(sign.grow(2.0)), clip, UI.INK)
+	_neighbour(w, h, clip)
+
+
+func _neighbour(w: float, h: float, clip: PackedVector2Array) -> void:
+	## The block next door on the right (1.10.x): concrete with one ribbon
+	## window a floor (two floors lit), a parapet and a plant room on the
+	## roof, the sun on its edges, and a slim blade sign on brackets. It
+	## stands on the street and runs out of the card.
+	var nb := Rect2(w * 0.86, h * 0.46, w * 0.2, h * 0.54 - 10.0)
+	_fill_clipped(UI.rect_poly(nb), clip, UI.WINDOW.lerp(UI.INK, 0.3))
+	_fill_clipped(UI.rect_poly(Rect2(nb.position.x - 3.0, nb.position.y, nb.size.x + 6.0, 5.0)), clip, UI.INK)
+	_fill_clipped(UI.rect_poly(Rect2(nb.position.x + nb.size.x * 0.3, nb.position.y - h * 0.035, nb.size.x * 0.32, h * 0.035)), clip, UI.INK)
+	_fill_clipped(UI.rect_poly(Rect2(nb.position.x - 3.0, nb.position.y, nb.size.x + 6.0, 1.5)), clip, Color(UI.RED, 0.5))
+	_fill_clipped(UI.rect_poly(Rect2(nb.position.x, nb.position.y + 5.0, 1.5, nb.size.y - 5.0)), clip, Color(UI.RED, 0.28))
+	var fh := clampf(h * 0.04, 12.0, 24.0)   # one floor
+	var y := nb.position.y + 5.0 + fh * 0.7
+	var f := 0
+	while y < h - 10.0 - fh * 0.9:
+		var band := Rect2(nb.position.x + 7.0, y, nb.size.x, fh * 0.4)
+		_fill_clipped(UI.rect_poly(band), clip, Color(UI.HAZE, 0.42))
+		if f == 3 or f == 4:   # two lit floors, side by side
+			_fill_clipped(UI.rect_poly(Rect2(band.position, Vector2(nb.size.x * (0.5 if f == 3 else 0.32), band.size.y))), clip, Color(UI.RED, 0.62))
+		var mx := band.position.x + fh * 0.9
+		while mx < w:
+			Art.quad(self, Rect2(mx, band.position.y, 1.0, band.size.y), Color(UI.INK, 0.55))   # mullions
+			mx += fh * 0.9
+		y += fh
+		f += 1
+	# The blade sign: made-up marks on red, held off the wall on two brackets.
+	var sw := maxf(12.0, w * 0.03)
+	var sign := Rect2(nb.position.x - sw - 4.0, nb.position.y + h * 0.07, sw, h * 0.15)
+	for by in [sign.position.y + 4.0, sign.end.y - 7.0]:
+		_fill_clipped(UI.rect_poly(Rect2(sign.end.x, by, 5.0, 3.0)), clip, UI.INK)
+	_fill_clipped(UI.rect_poly(sign.grow(4.0)), clip, Color(UI.RED, 0.1))
+	_fill_clipped(UI.rect_poly(sign.grow(1.5)), clip, UI.INK)
 	_fill_clipped(UI.rect_poly(sign), clip, Color(UI.RED, 0.85))
-	for m in 4:
-		var my := sign.position.y + 5.0 + m * sign.size.y * 0.23
-		_fill_clipped(UI.rect_poly(Rect2(sign.position.x + 3.0, my, sign.size.x - 6.0 - (m % 2) * 4.0, 2.0)), clip, UI.INK)
+	for m in 3:
+		var my := sign.position.y + sign.size.y * (0.18 + 0.26 * float(m))
+		_fill_clipped(UI.rect_poly(Rect2(sign.position.x + sw * 0.28, my, sw * 0.44, sign.size.y * 0.12)), clip, Color(UI.INK, 0.85))
 
 
 func _window(r: Rect2, c: Color, ci: CanvasItem = null) -> void:
@@ -803,11 +832,71 @@ class TowerSky extends Control:
 			sun_col = sun_col.lightened(0.12)
 		var sun_c := SkyTime.sun_center(w, h, Vector2(w * 0.78, h * 0.24))
 		Art.begin(self)   # sky, sun and city in one draw call (1.3 performance)
-		Art.backdrop(self, Rect2(Vector2.ZERO, size), clip, sun_c, minf(w * 0.42, h * 0.34), sun_col, 4401)
+		# The sky and the sun only: the city is this card's own, in calm
+		# layers (1.10.x): the further back, the closer to the sky's colour.
+		Art.backdrop(self, Rect2(Vector2.ZERO, size), clip, sun_c, minf(w * 0.42, h * 0.34), sun_col, 4401, {"sky": "none", "pylon": false, "birds": false})
+		var mine := _owned()
+		_far(w, h, clip, mine.size())
 		_landmarks(w, h)   # C3: finished megaprojects, far behind the city
-		_skyline(w, h)
+		_mid(w, h, clip, mine.size())
+		_pylon(w, h, clip)
+		_skyline(w, h, clip, mine)
 		Art.finish(self)   # the shade mixes fills and stars: drawn as before
 		SkyTime.shade(self, Rect2(Vector2.ZERO, size), clip)
+
+	func _owned() -> Array:
+		var mine: Array = []
+		for b in Game.businesses():
+			var bid := String(b["id"])
+			if Game.owns(bid):
+				mine.append([bid, String(b["kind"]), int(Game.biz[bid]["stage"])])
+		return mine
+
+	func _far(w: float, h: float, clip: PackedVector2Array, owned: int) -> void:
+		## The far city: a few broad, plain blocks a shade off the sky. No
+		## windows, so the tower stays the hero. It rises a little as you own more.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7302
+		var base := h - 10.0
+		var col := UI.SKY.lerp(UI.HAZE, 0.6)
+		var grow := 1.0 + 0.3 * minf(1.0, float(owned) / 16.0)
+		var x := -rng.randf_range(0.0, 0.04) * w
+		while x < w:
+			var bw := rng.randf_range(0.1, 0.17) * w
+			var bh := rng.randf_range(0.12, 0.24) * h * grow
+			var top := base - bh
+			Art._fill(self, UI.rect_poly(Rect2(x, top, bw, bh)), clip, col)
+			if rng.randf() < 0.45:   # a setback on top
+				var sw := bw * rng.randf_range(0.35, 0.6)
+				Art._fill(self, UI.rect_poly(Rect2(x + (bw - sw) * rng.randf(), top - bh * 0.14, sw, bh * 0.14)), clip, col)
+			x += bw + rng.randf_range(0.0, 0.04) * w
+
+	func _mid(w: float, h: float, clip: PackedVector2Array, owned: int) -> void:
+		## The middle distance: fewer, darker blocks with a parapet. No windows:
+		## lit windows belong to your own companies in front.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 9021
+		var base := h - 10.0
+		var col := UI.SKY.lerp(UI.FAR, 0.55)
+		var grow := 1.0 + 0.25 * minf(1.0, float(owned) / 16.0)
+		var u := clampf(h * 0.011, 3.0, 6.0)   # one window
+		var x := rng.randf_range(0.0, 0.05) * w
+		while x < w:
+			var bw := rng.randf_range(0.06, 0.1) * w
+			var bh := rng.randf_range(0.07, 0.15) * h * grow
+			var top := base - bh
+			Art._fill(self, UI.rect_poly(Rect2(x, top, bw, bh)), clip, col)
+			Art._fill(self, UI.rect_poly(Rect2(x - 1.0, top, bw + 2.0, maxf(2.0, u * 0.5))), clip, col)
+			x += bw + rng.randf_range(0.04, 0.1) * w
+
+	func _pylon(w: float, h: float, clip: PackedVector2Array) -> void:
+		## The pylon and its cables, in front of the far city, behind your own.
+		if w < 220.0:
+			return
+		var tips := Art.pylon(self, Vector2(w * 0.13, h - h * 0.02), h * 0.5, clip)
+		for t in tips:
+			Art._wire(self, t, t + Vector2(w * 1.1, -h * 0.02), h * 0.08, clip, UI.INK, maxf(1.0, h * 0.006))
+			Art._wire(self, t + Vector2(-w * 0.5, -h * 0.01), t, h * 0.05, clip, UI.INK, maxf(1.0, h * 0.006))
 
 	func _landmarks(w: float, h: float) -> void:
 		## C3: one landmark for each finished megaproject (Data.MEGAPROJECTS
@@ -846,86 +935,130 @@ class TowerSky extends Control:
 			for poly in polys:
 				Art._fill(self, poly, clip, col)
 
-	func _skyline(w: float, h: float) -> void:
-		## Your city (1.3): one building for each company you own, standing on
-		## the street behind the tower. Each has its own roof (a mast for TV, a
-		## dome for the bank, a crane for construction...), grows taller with
-		## its stage and lights more windows. Drawn once (the sky only redraws
-		## when a company opens or grows), clipped to the card.
-		var mine: Array = []
-		for b in Game.businesses():
-			var bid := String(b["id"])
-			if Game.owns(bid):
-				mine.append([bid, String(b["kind"]), int(Game.biz[bid]["stage"])])
+	# Each kind of company has its own building: [width, height] as shares of
+	# one plot (wide and low for a shop or a stadium, slim and tall for TV or
+	# IT), with its own roof in _roof().
+	const SHAPES := {
+		"shop": [1.3, 0.6], "van": [1.3, 0.5], "taxi": [1.0, 0.8], "ship": [1.4, 0.6],
+		"factory": [1.4, 0.62], "crane": [1.0, 0.85], "dealer": [1.4, 0.5], "gym": [1.15, 0.75],
+		"screen": [0.85, 1.35], "hotel": [1.0, 1.3], "mast": [0.8, 1.0], "bank": [1.25, 0.95],
+		"stadium": [1.6, 0.48], "mine": [1.0, 0.7], "rig": [1.1, 0.6], "plane": [0.9, 0.9],
+		"rocket": [0.8, 0.85], "fusion": [1.3, 0.8], "orbital": [1.0, 1.1], "gaming": [1.15, 1.05],
+	}
+
+	func _skyline(w: float, h: float, clip: PackedVector2Array, mine: Array) -> void:
+		## Your city (1.3; redrawn 1.10.x): one building for each company you
+		## own, in the gaps either side of the tower. Each kind has its own
+		## shape and roof (a mast for TV, a dome for the bank, a crane for
+		## construction), grows taller with its stage and lights whole floors as
+		## it grows, never scattered dots. The most grown stand in front; when
+		## the front is full a lighter row stands behind. Drawn once (the sky
+		## only redraws when a company opens or grows).
 		if mine.is_empty():
 			return
-		var clip := UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), TowerCard.radius())
+		mine.sort_custom(func(a, b): return int(a[2]) > int(b[2]) if int(a[2]) != int(b[2]) else String(a[0]) < String(b[0]))
 		var base := h - 10.0   # the street
-		# Only the gaps either side of the tower block can be seen: put the
-		# city there, a front row and (when it is crowded) a back row.
 		var zones: Array = [[4.0, w * 0.26], [w * 0.70, w * 0.85]]
 		var card := get_parent()
-		if card != null and card.has_method("_geo"):
+		if card is TowerCard:
 			var gg: Dictionary = card._geo()
 			var tx: float = gg["tx"]
 			var tw: float = gg["tw"]
-			var left_end: float = tx - tw * (0.62 if int(card.tier) >= 1 else 0.0) - 2.0
-			zones = [[4.0, maxf(40.0, left_end)], [tx + tw * 1.22, w * 0.85]]
-		var total_w := 0.0
-		for z in zones:
-			total_w += maxf(0.0, float(z[1]) - float(z[0]))
-		var bw := 15.0
-		var placed: Array = []   # [x, row, item]
-		var idx := 0
-		for z in zones:
-			var zw := maxf(0.0, float(z[1]) - float(z[0]))
-			var share := int(round(float(mine.size()) * zw / maxf(1.0, total_w)))
-			if z == zones[zones.size() - 1]:
-				share = mine.size() - idx
-			var fit := maxi(1, int(zw / (bw + 3.0)))
-			for k in range(share):
-				if idx >= mine.size():
+			var left_end: float = tx - tw * (0.62 if int(card.tier) >= 1 else 0.0) - 4.0
+			zones = [[6.0, maxf(40.0, left_end)], [tx + tw * 1.24, w * 0.85]]
+		if w >= 480.0:
+			# A wide card keeps its pylon clear: the city stands either side of it.
+			var pl := w * 0.13 - h * 0.09
+			var pr := w * 0.13 + h * 0.09
+			var l_end: float = zones[0][1]
+			zones = [[6.0, pl], [pr, l_end], zones[1]]
+		var plot := clampf(h * 0.068, 24.0, 44.0) if w >= 480.0 else clampf(h * 0.05, 18.0, 24.0)
+		var gap := plot * 0.3
+		# Rows of [zone, [items]]: fill the front first, then the row behind.
+		var rows: Array = [[], []]
+		var free: Array = [[], []]
+		for row in 2:
+			for z in zones:
+				rows[row].append([])
+				free[row].append(maxf(0.0, float(z[1]) - float(z[0])))
+		for item in mine:
+			var sh: Array = SHAPES.get(String(item[1]), [1.0, 1.0])
+			var bw: float = plot * float(sh[0])
+			var done := false
+			for row in 2:
+				var best := -1
+				for zi in zones.size():
+					var ratio: float = float(free[row][zi]) / maxf(1.0, float(zones[zi][1]) - float(zones[zi][0]))
+					if float(free[row][zi]) >= bw + gap and (best < 0 or ratio > float(free[row][best]) / maxf(1.0, float(zones[best][1]) - float(zones[best][0]))):
+						best = zi
+				if best >= 0:
+					free[row][best] = float(free[row][best]) - bw - gap
+					rows[row][best].append(item)
+					done = true
 					break
-				var row := 0 if k < fit else 1
-				var kk := k if row == 0 else k - fit
-				var cnt := mini(share, fit) if row == 0 else share - fit
-				var x := float(z[0]) + zw * (float(kk) + 0.5) / float(maxi(1, cnt)) + (bw * 0.45 if row == 1 else 0.0)
-				placed.append([x, row, mine[idx]])
-				idx += 1
+			if not done:
+				break   # the plots are full: the rest wait for a bigger card
 		var night := SkyTime.night() > 0.5
-		# Back row first (darker, behind), then the front row.
-		for pass_row in [1, 0]:
-			for pl in placed:
-				if int(pl[1]) != pass_row:
+		for row in [1, 0]:   # the row behind first
+			for zi in zones.size():
+				var items: Array = rows[row][zi]
+				if items.is_empty():
 					continue
-				var bid: String = pl[2][0]
-				var kind: String = pl[2][1]
-				var stage: int = pl[2][2]
-				var cx: float = pl[0]
-				var bh := h * (0.09 + 0.02 * float(stage)) * (1.25 if pass_row == 1 else 1.0)
-				var r := Rect2(cx - bw * 0.5, base - bh, bw, bh)
-				var body := UI.HAZE.lerp(UI.FAR, 0.35 if pass_row == 0 else 0.7)
-				Art._fill(self, UI.rect_poly(r), clip, body)
-				_roof(kind, r, clip, body)
-				var rows := int(bh / 9.0)
-				var lit_n := int(round(float(2 * rows) * (0.08 + 0.05 * float(stage))))
-				var k2 := 0
-				for wrow in range(rows):
-					for c in range(2):
-						var wx := r.position.x + 3.0 + (bw - 6.0) * (float(c) + 0.5) / 2.0 - 1.5
-						var wy := r.position.y + 5.0 + float(wrow) * 9.0
-						if wy > base - 6.0:
-							continue
-						var on := (hash(bid + str(k2)) % maxi(1, 2 * rows)) < lit_n
-						var a := 0.75 if night else 0.5
-						if pass_row == 1:
-							a *= 0.6
-						Art.quad(self, Rect2(wx, wy, 3.0, 4.0), Color(UI.RED, a) if on else Color(UI.FAR, 0.9))
-						k2 += 1
-				if stage >= Data.MAX_STAGE:
-					Art.disc(self, Vector2(cx, r.position.y - 3.0), 1.8, UI.RED)   # a beacon on a gold company
+				var z0 := float(zones[zi][0])
+				var zw := float(zones[zi][1]) - z0
+				var total := 0.0
+				for it in items:
+					total += plot * float((SHAPES.get(String(it[1]), [1.0, 1.0]) as Array)[0])
+				var sp := minf((zw - total) / float(items.size() + 1), plot * 1.2)
+				var x := z0 + (zw - total - sp * float(items.size() - 1)) * 0.5
+				if row == 1:
+					x += plot * 0.5   # half a plot over, so it shows between the front row
+				for it in items:
+					var sh: Array = SHAPES.get(String(it[1]), [1.0, 1.0])
+					var bw: float = plot * float(sh[0])
+					_company(String(it[0]), String(it[1]), int(it[2]), Rect2(x, 0, bw, float(sh[1])), base, h, row, clip, night)   # size.y: the height share
+					x += bw + sp
 		# Haze in front so the tower stays the hero.
-		Art._fill(self, UI.rect_poly(Rect2(0, base - h * 0.34, w, h * 0.34)), clip, Color(UI.HAZE, 0.06))
+		Art._fill(self, UI.rect_poly(Rect2(0, base - h * 0.34, w, h * 0.34)), clip, Color(UI.HAZE, 0.05))
+
+	func _company(bid: String, kind: String, stage: int, plot: Rect2, base: float, h: float, row: int, clip: PackedVector2Array, night: bool) -> void:
+		## One company's building: its body, roof, a rim of sunlight on top and
+		## a grid of windows whose lit floors sit together.
+		var bw := plot.size.x
+		var bh := h * (0.11 + 0.012 * float(stage)) * plot.size.y * (1.22 if row == 1 else 1.0)
+		var r := Rect2(plot.position.x, base - bh, bw, bh)
+		var body := UI.FAR.lerp(UI.SIDE, 0.6) if row == 0 else UI.HAZE.lerp(UI.FAR, 0.8)
+		Art._fill(self, UI.rect_poly(r), clip, body)
+		_roof(kind, r, clip, body)
+		Art._fill(self, UI.rect_poly(Rect2(r.position.x, r.position.y, bw, 1.0)), clip, Color(UI.RED, 0.32 if row == 0 else 0.18))
+		var cols := clampi(int(bw / 16.0), 2, 4)
+		var ww := maxf(3.0, bw / float(cols) * 0.46)
+		var wh := maxf(2.0, ww * 0.6)
+		var pitch := maxf(7.0, wh * 2.6)
+		var floors := int((bh - pitch * 1.4) / pitch)
+		if floors <= 0:
+			return
+		var lit_n := clampi(1 + stage / 4, 1, maxi(1, floors / 2))   # one to three lit floors, never most of them
+		var start := absi(hash(bid)) % maxi(1, floors - lit_n + 1)
+		var dim := Color(UI.HAZE, 0.3 if row == 0 else 0.2)
+		var lit := Color(UI.RED, (0.85 if night else 0.66) * (0.6 if row == 1 else 1.0))
+		for f in floors:
+			var wy := r.position.y + pitch * 0.9 + float(f) * pitch
+			var on := f >= start and f < start + lit_n
+			for c in cols:
+				var wx := r.position.x + bw * (float(c) + 0.5) / float(cols) - ww * 0.5
+				Art.quad(self, Rect2(wx, wy, ww, wh), lit if on else dim)
+		if stage >= Data.MAX_STAGE and row == 0:
+			Art.disc(self, Vector2(r.get_center().x, r.position.y - _roof_h(kind, bw) - 2.5), 1.8, UI.RED)   # a beacon on a gold company
+
+	func _roof_h(kind: String, bw: float) -> float:
+		## How far the roof rises above the body (for the gold beacon).
+		match kind:
+			"mast", "rocket", "crane": return bw * 1.1
+			"bank", "fusion": return bw * 0.32
+			"mine", "orbital", "plane": return bw * 0.6
+			"screen", "hotel", "gaming": return bw * 0.3
+		return 3.0
 
 	func _roof(kind: String, r: Rect2, clip: PackedVector2Array, col: Color) -> void:
 		var x0 := r.position.x
@@ -933,33 +1066,60 @@ class TowerSky extends Control:
 		var y := r.position.y
 		var cx := r.get_center().x
 		var bw := r.size.x
+		var t := maxf(1.5, bw * 0.06)   # a thin member: masts, booms, legs
+		var polys: Array = []
 		match kind:
-			"mast", "rocket":
-				Art._fill(self, UI.rect_poly(Rect2(cx - 1.0, y - bw * 0.9, 2.0, bw * 0.9)), clip, col)
-			"bank", "fusion", "stadium":
+			"mast":   # TV: a tall mast with two cross arms
+				polys.append(UI.rect_poly(Rect2(cx - t * 0.5, y - bw * 1.1, t, bw * 1.1)))
+				polys.append(UI.rect_poly(Rect2(cx - bw * 0.22, y - bw * 0.75, bw * 0.44, t)))
+				polys.append(UI.rect_poly(Rect2(cx - bw * 0.14, y - bw * 0.95, bw * 0.28, t)))
+			"rocket":   # a slim rocket on the roof
+				polys.append(PackedVector2Array([Vector2(cx - bw * 0.12, y), Vector2(cx - bw * 0.12, y - bw * 0.85), Vector2(cx, y - bw * 1.1), Vector2(cx + bw * 0.12, y - bw * 0.85), Vector2(cx + bw * 0.12, y)]))
+			"bank", "fusion":   # a dome on a drum
+				polys.append(UI.rect_poly(Rect2(cx - bw * 0.36, y - bw * 0.08, bw * 0.72, bw * 0.08)))
 				var pts := PackedVector2Array()
-				for k in 9:
-					var a := PI + PI * float(k) / 8.0
-					pts.append(Vector2(cx + cos(a) * bw * 0.42, y + sin(a) * bw * 0.32))
-				Art._fill(self, pts, clip, col)
-			"factory", "shop":
+				for k in 13:
+					var a := PI + PI * float(k) / 12.0
+					pts.append(Vector2(cx + cos(a) * bw * 0.3, y - bw * 0.07 + sin(a) * bw * 0.25))
+				polys.append(pts)
+			"stadium":   # floodlight masts at both ends
+				for fx in [x0 + t, x1 - t * 2.0]:
+					polys.append(UI.rect_poly(Rect2(fx, y - bw * 0.35, t, bw * 0.35)))
+					polys.append(UI.rect_poly(Rect2(fx - t, y - bw * 0.38, t * 3.0, t * 1.4)))
+			"factory", "shop":   # a sawtooth roof (and a chimney on the factory)
 				for k in 3:
 					var sx := x0 + bw * float(k) / 3.0
-					Art._fill(self, PackedVector2Array([Vector2(sx, y), Vector2(sx + bw / 3.0, y), Vector2(sx + bw / 3.0, y - bw * 0.22)]), clip, col)
-			"crane":
-				Art._fill(self, UI.rect_poly(Rect2(x1 - 3.0, y - bw * 1.1, 2.0, bw * 1.1)), clip, col)
-				Art._fill(self, UI.rect_poly(Rect2(x0 - bw * 0.3, y - bw * 1.1, bw * 1.3, 2.0)), clip, col)
-			"hotel", "screen":
-				Art._fill(self, UI.rect_poly(Rect2(x0 + bw * 0.2, y - bw * 0.3, bw * 0.6, bw * 0.3)), clip, col)
-			"rig", "mine":
-				Art._fill(self, PackedVector2Array([Vector2(cx - bw * 0.3, y), Vector2(cx, y - bw * 0.9), Vector2(cx + bw * 0.3, y)]), clip, col)
-			"plane", "orbital":
-				Art._fill(self, UI.rect_poly(Rect2(cx - bw * 0.5, y - 3.0, bw, 3.0)), clip, col)
-				Art.disc(self, Vector2(cx, y - 6.0), bw * 0.16, col)
-			"taxi", "van", "ship", "dealer":
-				Art._fill(self, UI.rect_poly(Rect2(x0 + 2.0, y - 4.0, bw - 4.0, 4.0)), clip, col)
-			_:
-				pass
+					polys.append(PackedVector2Array([Vector2(sx, y), Vector2(sx + bw / 3.0, y), Vector2(sx + bw / 3.0, y - bw * 0.16)]))
+				if kind == "factory":
+					polys.append(UI.rect_poly(Rect2(x1 - bw * 0.2, y - bw * 0.55, bw * 0.1, bw * 0.55)))
+			"van", "ship":   # a pitched depot roof
+				polys.append(PackedVector2Array([Vector2(x0, y), Vector2(cx, y - bw * 0.16), Vector2(x1, y)]))
+			"crane":   # a tower crane: mast, jib and counterweight
+				polys.append(UI.rect_poly(Rect2(x0 + bw * 0.7, y - bw * 1.1, t, bw * 1.1)))
+				polys.append(UI.rect_poly(Rect2(x0 - bw * 0.25, y - bw * 1.1, bw * 1.35, t)))
+				polys.append(UI.rect_poly(Rect2(x1 - bw * 0.05, y - bw * 1.1 + t, bw * 0.15, t * 2.0)))
+			"hotel", "gaming", "screen":   # a crown: a narrower top storey
+				polys.append(UI.rect_poly(Rect2(x0 + bw * 0.15, y - bw * 0.3, bw * 0.7, bw * 0.3)))
+				if kind == "gaming":
+					polys.append(UI.rect_poly(Rect2(x0 + bw * 0.3, y - bw * 0.5, bw * 0.4, bw * 0.2)))
+			"mine":   # a headframe
+				polys.append(PackedVector2Array([Vector2(cx - bw * 0.3, y), Vector2(cx - t * 0.5, y - bw * 0.6), Vector2(cx + t * 0.5, y - bw * 0.6), Vector2(cx - bw * 0.3 + t * 1.5, y)]))
+				polys.append(UI.rect_poly(Rect2(cx - t * 0.5, y - bw * 0.6, t, bw * 0.6)))
+				Art.disc(self, Vector2(cx, y - bw * 0.6), bw * 0.1, col)
+			"rig":   # a tank and a flare stack
+				polys.append(UI.rect_poly(Rect2(x0 + bw * 0.1, y - bw * 0.22, bw * 0.4, bw * 0.22)))
+				polys.append(UI.rect_poly(Rect2(x1 - bw * 0.25, y - bw * 0.75, t, bw * 0.75)))
+			"plane", "orbital":   # a control tower cab, or a dish
+				polys.append(UI.rect_poly(Rect2(cx - t * 0.6, y - bw * 0.45, t * 1.2, bw * 0.45)))
+				if kind == "plane":
+					polys.append(PackedVector2Array([Vector2(cx - bw * 0.3, y - bw * 0.45), Vector2(cx + bw * 0.3, y - bw * 0.45), Vector2(cx + bw * 0.22, y - bw * 0.6), Vector2(cx - bw * 0.22, y - bw * 0.6)]))
+				else:
+					polys.append(PackedVector2Array([Vector2(cx - bw * 0.4, y - bw * 0.62), Vector2(cx + bw * 0.4, y - bw * 0.62), Vector2(cx, y - bw * 0.38)]))
+			_:   # taxi, dealer, gym: a parapet with a plant box
+				polys.append(UI.rect_poly(Rect2(x0 - 1.0, y - t, bw + 2.0, t)))
+				polys.append(UI.rect_poly(Rect2(x0 + bw * 0.55, y - t - bw * 0.18, bw * 0.3, bw * 0.18)))
+		for poly in polys:
+			Art._fill(self, poly, clip, col)
 
 
 class StreetLife extends Control:

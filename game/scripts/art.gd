@@ -1045,8 +1045,8 @@ static func backdrop(ci: CanvasItem, rect: Rect2, clip: PackedVector2Array, sun_
 	_fill(ci, UI.circle_poly(sun_c, sun_r, 96), clip, sun_col)
 	var base_y := h - gh
 	var hero := w >= 220.0   # small thumbnails stay simple; big pictures get the detail
-	if hero:
-		# A few birds far off.
+	if hero and bool(opt.get("birds", true)):
+		# A few birds far off (not on Earn's tower: still birds there read as stray marks).
 		for k in 3:
 			var bp := o + Vector2(w * rng.randf_range(0.1, 0.6), h * rng.randf_range(0.1, 0.32))
 			var bs := h * rng.randf_range(0.012, 0.02)

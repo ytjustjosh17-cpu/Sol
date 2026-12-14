@@ -1,5 +1,12 @@
 # Changelog
 
+## A cleaner city behind the Earn tower
+
+- The city behind the tower on Earn is redrawn (phone and PC). The busy rows of thin towers covered in tiny red dots are gone: now a calm far city and a darker middle row stand behind, with no stray lights.
+- Each company you own is its own building in front: a shop has a sawtooth roof, TV a mast, the bank a dome, construction a crane, a stadium its floodlights. Lit windows sit together on whole floors, and more floors light up as a company grows. On a PC they stand clear of the pylon.
+- The block on the right has real detail now: ribbon windows, a roof plant room, the sun on its edge and a blade sign on brackets.
+- The two still birds hanging in the sky are gone. On a PC a small flock crosses now and then instead.
+
 ## More secrets to find
 
 - Eight new secrets hide around the game, on the phone and on the PC. Each shows a small toast with its name when found, then climbs the Secrets medal. No money, no income bonus, and the list never says how. Maintainers: see the comment above `SECRETS` in `data.gd`.
