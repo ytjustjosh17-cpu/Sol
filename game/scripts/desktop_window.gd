@@ -194,9 +194,9 @@ func set_auto_update(on: bool) -> void:
 
 func stay_on() -> bool:
 	## Settings > Game > Keep running when idle: a window left on screen
-	## keeps earning live (up to the away cap) instead of going still after
-	## 5 minutes. Off by default. Game reads it as Game.desk_stay_on.
-	return bool(_cfg.get_value("game", "stay_on", false))
+	## keeps earning live for as long as it stays open, instead of going
+	## still after 5 minutes. On by default (1.10.x). Game reads it as Game.desk_stay_on.
+	return bool(_cfg.get_value("game", "stay_on", true))
 
 
 func set_stay_on(on: bool) -> void:

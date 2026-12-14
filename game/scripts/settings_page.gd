@@ -10,6 +10,7 @@ var _sw_rows: Array = []   # [switch, row, title]: each switch row says On or Of
 var _motion: Switch
 var _news: Switch
 var _autofx: Switch
+var _autoidle: Switch   # Keep clicking while idle (1.10.x)
 var _awake: Switch
 var _rotate: Switch
 var _sound_row: Row
@@ -62,6 +63,11 @@ func build() -> void:
 	_autofx = _switch_row(st, "cpu", "Auto clicker taps", TowerCard.auto_fx_on(), func(on: bool):
 		Game.ui["auto_fx_off"] = not on)
 	_autofx.name = "AutoFx"
+	separator(st, 50)
+	# 1.10.x: the auto clicker keeps going (slowly) while the game is open.
+	_autoidle = _switch_row(st, "clock", "Keep clicking while idle", Game.auto_idle_on(), func(on: bool):
+		Game.ui["auto_idle"] = on)
+	_autoidle.name = "AutoIdle"
 	separator(st, 50)
 	# Two choices is a switch, not a sheet.
 	_sci = _switch_row(st, "hash", "Scientific numbers", Game.sci, func(on: bool):
@@ -336,6 +342,7 @@ func refresh() -> void:
 	_sync(_motion, Game.reduce_motion)
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
 	_sync(_autofx, TowerCard.auto_fx_on())
+	_sync(_autoidle, Game.auto_idle_on())
 	_sync(_awake, bool(Game.ui.get("keep_awake", false)))
 	_sync(_rotate, bool(Game.ui.get("rotate", true)))
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
@@ -781,10 +788,13 @@ func _build_desk() -> void:
 	_autofx = _switch_row(play.body, "cpu", "Auto clicker taps", TowerCard.auto_fx_on(), func(on: bool):
 		Game.ui["auto_fx_off"] = not on)
 	_autofx.name = "AutoFx"
+	_autoidle = _switch_row(play.body, "cpu", "Keep clicking while idle", Game.auto_idle_on(), func(on: bool):
+		Game.ui["auto_idle"] = on)
+	_autoidle.name = "AutoIdle"
 	if "desk_stay_on" in Game:
 		# On: a window left on screen keeps earning live up to the away cap,
 		# instead of going still after 5 minutes (window.cfg, not the save).
-		_stay_sw = _switch_row(play.body, "clock", "Keep running when idle", _win_bool("stay_on", false), func(on: bool):
+		_stay_sw = _switch_row(play.body, "clock", "Keep running when idle", _win_bool("stay_on", true), func(on: bool):
 			if Kit.window != null:
 				Kit.window.set_stay_on(on)
 			Game.set("desk_stay_on", on))
@@ -1283,6 +1293,7 @@ func _refresh_desk() -> void:
 	_sync(_sci, Game.sci)
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
 	_sync(_autofx, TowerCard.auto_fx_on())
+	_sync(_autoidle, Game.auto_idle_on())
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
 	_report_row.set_texts("Report a problem")
 	if _about_l.has("room"):

@@ -676,9 +676,16 @@ func _open_idle(length: float, play: float) -> void:
 	g._boost_play_tick(play)
 	var rest := length
 	while rest > 0.0:
-		var st2 := minf(3600.0, rest)
+		# Keep clicking while idle (1.10.x): the auto clicker taps through the
+		# open time by the game's own rule (auto_running, auto_tick and its
+		# heat), a minute at a time.
+		var clicking: bool = g.auto_running()
+		var st2 := minf(60.0 if clicking else 3600.0, rest)
 		g.sim_time += st2
 		g.advance(st2)
+		if clicking:
+			for i in int(st2):
+				g.auto_tick(1.0)
 		rest -= st2
 
 
@@ -746,6 +753,8 @@ func _run() -> void:
 		g.auto_deposit = true
 	if OS.get_environment("SIM_STAY") == "1":
 		g.desk_stay_on = true   # with SIM_DESK: the PC's Keep running when idle
+	# SIM_AUTOIDLE=0: Keep clicking while idle off (1.10.x; on by default).
+	g.ui["auto_idle"] = OS.get_environment("SIM_AUTOIDLE") != "0"
 	# SIM_SMART=1: the Spend smart player, the worst case for pace: every
 	# kind on and "All", pressed whenever it plays (the button's own call,
 	# Game.spend_smart_now). It stays set up through rebirths.

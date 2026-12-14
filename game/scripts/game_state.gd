@@ -267,8 +267,24 @@ func auto_interval() -> float:
 
 func auto_running() -> bool:
 	## While you play: up to AUTO_IDLE_S after the last tap (on a PC, also
-	## only while active, see desk_active).
-	return auto_level > 0 and now() - last_tap_at <= Data.AUTO_IDLE_S and (not desktop or desk_active())
+	## only while active, see desk_active). With Keep clicking while idle
+	## (1.10.x, on by default) it runs whenever the game is open and not away.
+	if auto_level <= 0:
+		return false
+	if auto_idle_on():
+		return not (desktop and desk_away())
+	return now() - last_tap_at <= Data.AUTO_IDLE_S and (not desktop or desk_active())
+
+
+func auto_idle() -> bool:
+	## Clicking on its own with nobody playing (Keep clicking while idle):
+	## past AUTO_IDLE_S since the last tap, or on a PC not active.
+	return auto_idle_on() and not (now() - last_tap_at <= Data.AUTO_IDLE_S and (not desktop or desk_active()))
+
+
+func auto_idle_on() -> bool:
+	## Settings: Keep clicking while idle (in ui, so it travels with the save).
+	return bool(ui.get("auto_idle", true))
 
 
 func buy_auto() -> bool:
@@ -303,6 +319,8 @@ func auto_tick(dt: float, _sim_tired := false) -> int:
 	var rate := auto_rate()
 	if _auto_heat > Data.TAP_HEAT_MAX:
 		rate = minf(rate, Data.AUTO_TIRED_RATE)
+	if auto_idle():
+		rate = minf(rate, Data.AUTO_IDLE_RATE)   # nobody there: the slow overnight pace
 	_auto_acc += minf(dt, 1.0)
 	var iv := 1.0 / rate
 	var n := int(_auto_acc / iv + 1e-9)
@@ -8757,7 +8775,7 @@ func _process(delta: float) -> void:
 	tick_deals(play)
 	_boost_play_tick(play)
 	tick_sun(play)
-	auto_tick(play)
+	auto_tick(delta if auto_idle_on() else play)   # Keep clicking while idle: every open second
 	unlock_play(play)   # C1: the rescue rule and the New line count play time
 	if was_boosting != ibost_active():
 		recalc()
@@ -8948,11 +8966,11 @@ func _note_live_idle() -> void:
 
 func desk_idle_limits() -> Array:
 	## [no input, mouse only moving, in the background] in seconds before a
-	## PC goes away. Keep running when idle: the away cap for all three (the
-	## live minutes then use up the cap, so the pay is the same).
+	## PC goes away. Keep running when idle (1.10.x, on by default): never,
+	## while the window stays open, so a PC left on overnight earns live as
+	## open play (1.5.x stopped at the away cap). The PC sleeping is still away.
 	if desk_stay_on:
-		var cap := offline_cap_h() * 3600.0
-		return [cap, cap, cap]
+		return [INF, INF, INF]
 	return [Data.DESK_IDLE_S, Data.DESK_MOVE_ONLY_S, Data.DESK_BLUR_S]
 
 

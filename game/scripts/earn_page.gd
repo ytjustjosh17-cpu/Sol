@@ -1621,11 +1621,20 @@ static func auto_name() -> String:
 	return "Auto clicker" if Kit.desktop else "Auto taps"
 
 
+static func idle_words(span: String) -> String:
+	## What the auto clicker does with nobody tapping: stops, or (Keep
+	## clicking while idle) slows to Data.AUTO_IDLE_RATE: "a tap every 4 s".
+	if Game.auto_idle_on():
+		return "After %s with no taps: a tap every %d s." % [span, int(round(1.0 / Data.AUTO_IDLE_RATE))]
+	return "Stops after %s with no taps." % span
+
+
 func _on_auto() -> void:
 	Kit.tick()
 	var lv := Game.auto_level
 	var maxed := Game.auto_cost() <= 0.0
-	var body := "Each auto tap: %s a tap.\nStops after %s idle." % [share_text(Data.AUTO_TAP_SHARE), UI.dur(Data.AUTO_IDLE_S) if Kit.desktop else "%d min" % int(Data.AUTO_IDLE_S / 60.0)]
+	var idle_t := UI.dur(Data.AUTO_IDLE_S) if Kit.desktop else "%d min" % int(Data.AUTO_IDLE_S / 60.0)
+	var body := "Each auto tap: %s a tap.\n%s" % [share_text(Data.AUTO_TAP_SHARE), idle_words(idle_t)]
 	if lv > 0:
 		body += "\nNow: level %d, %s" % [lv, auto_rate_text(auto_now(), true)]
 	var actions: Array = []
@@ -2250,7 +2259,7 @@ func _tick_auto(tv: float, best: String) -> void:
 	var tip := "Taps for you. Each is %s a tap: %s." % [share_text(Data.AUTO_TAP_SHARE), Game.money_short(each)]
 	if lv > 0:
 		tip += "\nNow %s: %s a second." % [auto_rate_text(Game.auto_rate(), true), Game.money_short(each * Game.auto_rate())]
-	tip += "\nStops %s after your last tap." % _span(Data.AUTO_IDLE_S)
+	tip += "\n" + idle_words(_span(Data.AUTO_IDLE_S))
 	if cost > 0.0:
 		var nr := float(Data.AUTO_LEVELS[lv][1])
 		tip += "\nLevel %d: %s (%s a second) for %s." % [lv + 1, auto_rate_text(nr, true), Game.money_short(each * nr), Game.money_short(cost)]

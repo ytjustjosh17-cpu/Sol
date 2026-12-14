@@ -3415,9 +3415,9 @@ func _desktop(game) -> void:
 	game.sim_time -= 7200.0
 	_check(not game._desk_tick() and not game.desk_away(), "desktop: the clock going back doesn't make you away")
 
-	# 4b. Keep running when idle (PC setting): no input for the away cap
-	# before going away, and those live hours use up the whole cap, so a day
-	# away then pays nothing more (never more than a phone closed at the last touch).
+	# 4b. Keep running when idle (PC setting, on by default since 1.10.x): an
+	# open window never goes away, and its live hours use up the whole cap,
+	# so the PC sleeping after then pays nothing more.
 	_desk_fresh(game, 3.35e9)
 	game.desk_stay_on = true
 	var st_cap: float = game.offline_cap_h() * 3600.0
@@ -3435,8 +3435,12 @@ func _desktop(game) -> void:
 		if game._desk_tick():
 			st_went = game.sim_time - st_t0
 			break
-	_check(absf(st_went - st_cap) <= 20.0 and absf(game._desk_grace - st_cap) <= 20.0, "desktop, keep running when idle: away only after the away cap (%.0f s of %.0f)" % [st_went, st_cap])
+	# 1.10.x: while the window stays open it never goes away (it stopped at the cap before).
+	_check(st_went < 0.0, "desktop, keep running when idle: never away while open, past the away cap (%.0f s)" % st_went)
+	# The PC sleeping is still time away: after a long open night it pays no
+	# more for the sleep (the live hours already used up the cap).
 	game.sim_time += 86400.0
+	_check(game._desk_tick() and game.desk_away() and absf(game._desk_grace - st_cap) <= 20.0, "desktop, keep running when idle: the PC sleeping is away, with the cap used (%.0f s of %.0f)" % [game._desk_grace, st_cap])
 	game.note_input()
 	_check(not game.desk_away() and float(game.away_parts.get("income", 0.0)) <= game.income_per_hour * 20.0 / 3600.0 + 0.01, "desktop, keep running when idle: the time away after it pays no more (%s)" % game.money(float(game.away_parts.get("income", 0.0))))
 	game.desk_stay_on = false
@@ -4808,6 +4812,41 @@ func _v16(game) -> void:
 	if String(sp3.get("kind", "")) == "cash":
 		_check(absf(float(sp3.get("banked", -1.0)) - game.last_banked) < 0.01, "1.10.1: a wheel cash prize says what Auto deposit banked (%s of %s)" % [game.money_short(float(sp3.get("banked", 0.0))), game.money_short(float(sp3["amount"]))])
 	game.auto_deposit = false
+	# 1.10.x Keep clicking while idle: the robot's open-time clicking calls
+	# the same auto_running / auto_tick. On (the default), with nobody tapping
+	# it slows to AUTO_IDLE_RATE; off, it stops after AUTO_IDLE_S as before.
+	_eco14_setup(game)
+	game.auto_level = Data.AUTO_LEVELS.size()
+	game.ui.erase("auto_idle")
+	_check(game.auto_idle_on(), "1.10.x: Keep clicking while idle is on by default")
+	game.last_tap_at = game.now() - Data.AUTO_IDLE_S - 5.0
+	var it0 := int(game.counters.get("auto_taps", 0))
+	for k in 600:
+		game.auto_tick(1.0)
+	var idle_n := int(game.counters.get("auto_taps", 0)) - it0
+	_check(game.auto_idle() and absf(float(idle_n) - 600.0 * Data.AUTO_IDLE_RATE) <= 2.0, "1.10.x: idle, the auto clicker taps at its slow pace (%d taps in 10 min)" % idle_n)
+	game.last_tap_at = game.now()
+	it0 = int(game.counters.get("auto_taps", 0))
+	for k in 10:
+		game.auto_tick(1.0)
+	_check(not game.auto_idle() and int(game.counters.get("auto_taps", 0)) - it0 >= int(game.auto_rate_now()) * 9, "1.10.x: right after a tap it runs at full speed")
+	game.ui["auto_idle"] = false
+	game.last_tap_at = game.now() - Data.AUTO_IDLE_S - 5.0
+	it0 = int(game.counters.get("auto_taps", 0))
+	for k in 60:
+		game.auto_tick(1.0)
+	_check(not game.auto_running() and int(game.counters.get("auto_taps", 0)) == it0, "1.10.x: with the switch off it stops after %d s idle, as before" % int(Data.AUTO_IDLE_S))
+	game.ui.erase("auto_idle")
+	# A PC away (asleep) never clicks; Keep running when idle never goes away while open.
+	game.desktop = true
+	game.desk_stay_on = true
+	_check(float(game.desk_idle_limits()[0]) == INF and float(game.desk_idle_limits()[2]) == INF, "1.10.x: Keep running when idle never goes away while the window is open")
+	game._desk_away_at = game.now()
+	_check(not game.auto_running(), "1.10.x: a PC that is away (asleep) never auto clicks")
+	game._desk_away_at = 0.0
+	game.desk_stay_on = false
+	game.desktop = false
+	game.auto_level = 0
 	# p1 H2: the monthly sun goal counts a caught sun.
 	_eco14_setup(game)
 	var sun_ok := false
