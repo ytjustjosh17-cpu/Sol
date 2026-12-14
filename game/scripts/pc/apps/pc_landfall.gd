@@ -10,7 +10,8 @@ extends AppWindow
 ##   The end: a card over the map with the place and what it paid.
 ## The rules are LfSim's, the pay and the boost Game's (Game.lf_*); every
 ## number shown is read from them. The sim runs in _process only while the
-## window shows and isn't paused (a minimised or covered window is paused).
+## window shows and isn't paused (a minimised or covered window is paused,
+## and losing focus or going away pauses the match until Play is tapped).
 ## Leaving mid-match (Back, closing the window) counts as played with no pay:
 ## Game.lf_abandon(), once, when the window goes (and when a window opens, for
 ## a match the app closed under). The first Easy match shows
@@ -163,6 +164,7 @@ func build_app() -> void:
 	Game.lf_abandon()
 	_build_home()
 	_build_match()
+	Game.desk_away_changed.connect(_on_away)   # a method, so it goes with the window
 	_show(phase)
 
 
@@ -830,6 +832,23 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and phase == "play" and not finished and is_instance_valid(Game):
 		finished = true
 		Game.lf_abandon()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		auto_pause()   # another window in front, the phone's shade, a call: the window still shows
+
+
+func _on_away(away: bool) -> void:
+	if away:
+		auto_pause()
+
+
+func auto_pause() -> void:
+	## The player looked away (the game lost focus, or the PC went away):
+	## the match pauses, so rivals never take land while nobody watches.
+	if phase != "play" or sim == null or sim.paused or sim.over():
+		return
+	sim.paused = true
+	_refresh_hud()
+	view.queue_redraw()
 
 
 ## The pause button: two bars, or a play triangle while paused. Drawn in code.

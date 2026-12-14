@@ -448,6 +448,27 @@ func _pause(app) -> void:
 		app.visible = true
 	await _settle(0.3)
 	_ok(sim.tick > t1, "showing again goes on")
+	# The game losing focus (another window in front, the phone's shade) pauses the match.
+	root.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await process_frame
+	var t2: int = sim.tick
+	await _settle(0.3)
+	_ok(sim.paused and app.paused_l.visible and sim.tick == t2, "losing focus pauses the match")
+	root.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	await _settle(0.3)
+	_ok(sim.paused, "and it stays paused until Play is tapped")
+	await _settle(0.3)
+	await _click(app.pause_b)
+	await _settle(0.3)
+	_ok(not sim.paused and sim.tick > t2, "Play goes on")
+	if desk:
+		g.desk_away_changed.emit(true)   # the PC went away (its veil)
+		await process_frame
+		_ok(sim.paused, "the PC going away pauses the match")
+		g.desk_away_changed.emit(false)
+		await _settle(0.3)
+		await _click(app.pause_b)
+		await _settle(0.2)
 
 
 func _finish(app) -> void:
