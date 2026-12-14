@@ -106,9 +106,7 @@ async function livePorts(cdp) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(watch);
-  // 1.10.5: the update check every second instead of every 10 minutes, so a
-  // few minutes run it hundreds of times: it must add nothing that stays.
-  await page.goto(`http://127.0.0.1:${srv.address().port}/index.html?sol_every=1`);
+  await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`);
   ok(await started(page), 'the game starts');
   await page.waitForTimeout(5000);
   const cdp = await ctx.newCDPSession(page);
@@ -139,15 +137,6 @@ async function livePorts(cdp) {
   const m = await page.evaluate(() => window.__solMem);
   const ports = await livePorts(cdp);
   const perS = (m.made - made1) / Math.max(1, (Date.now() - t1) / 1000);
-  // 1.10.5: a quiet minute (no taps, so nothing else makes nodes): the
-  // update check runs about once a second and adds nothing that stays.
-  await page.waitForTimeout(10000);
-  const upd1 = await page.evaluate(() => window.__solUpd || null);
-  const heap1 = await heapMB(cdp);
-  await page.waitForTimeout(60000);
-  const upd2 = await page.evaluate(() => window.__solUpd || null);
-  const heap2 = await heapMB(cdp);
-  console.log(`  quiet minute: ${JSON.stringify(upd1)} -> ${JSON.stringify(upd2)}, heap ${heap1.toFixed(1)} -> ${heap2.toFixed(1)} MB`);
   console.log(`  end: ${n} taps, JS heap ${last.toFixed(1)} MB, WebGL objects made ${m.made}, highest name ${m.maxName}, sound worklets ${m.worklets}, live ports ${ports}`);
 
   ok(m.made - made1 > 2000, `the renderer keeps making WebGL objects (${m.made - made1} since the first minute), so the check below means something`);
@@ -155,10 +144,6 @@ async function livePorts(cdp) {
   // 1.10.5: the PC's moving scene keeps its shapes as meshes (FxMesh) instead
   // of making new ones every frame: about 400 a second, was about 4,800.
   if (W >= 900) ok(perS < 1500, `the PC layout makes few WebGL objects: ${perS.toFixed(0)} a second (under 1,500; was about 4,800 before 1.10.5)`);
-  const checks = upd1 && upd2 ? upd2.checks - upd1.checks : 0;
-  ok(checks >= 40, `the update check ran ${checks} times in a quiet minute (every second, from ?sol_every=1)`);
-  ok(upd1 && upd2 && upd2.nodes === upd1.nodes && upd2.orphans <= upd1.orphans && upd2.objects - upd1.objects < 100 && heap2 - heap1 < 0.5,
-    `the checks add nothing that stays: nodes ${upd1 && upd1.nodes} -> ${upd2 && upd2.nodes}, orphans ${upd1 && upd1.orphans} -> ${upd2 && upd2.orphans}, objects ${upd1 && upd1.objects} -> ${upd2 && upd2.objects}, heap ${heap1.toFixed(1)} -> ${heap2.toFixed(1)} MB`);
   ok(m.worklets > 200, `tap sounds played (${m.worklets} worklets), so the port check means something`);
   ok(ports < 30, `sound ports are let go: ${ports} alive after ${m.worklets} sounds`);
   ok(last - base < 2.0, `the JS heap stays flat: ${base.toFixed(1)} MB at one minute, ${last.toFixed(1)} MB at the end`);

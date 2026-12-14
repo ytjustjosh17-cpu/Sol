@@ -286,29 +286,11 @@ static func backoff_until(code: int, headers: PackedStringArray, now: float) -> 
 # ---- the browser (1.9.x) -------------------------------------------------------
 # The site serves version.json beside the game (tools/build_web.sh writes it
 # from VERSION). A newer version there is offered like any update: Update in
-# Profile, the top bar's chip (PC design) or the band at the top (phone
-# design, 1.10.5) saves the game and reloads the page, which loads the new Sol.
-# 1.10.5: a tab left open updates by itself once nobody has pressed anything
-# for WEB_IDLE_S and nothing is under way (web_block). One try per version:
-# if the reload still brings the old Sol (a stale cache), the band stays and
-# it never reloads again for that version. The check itself is one reused
-# HTTPRequest and one Timer; it waits while the tab is in the background.
+# Profile saves the game and reloads the page, which loads the new Sol.
 
 const WEB_VERSION := "/version.json"
 const WEB_EVERY_S := 600.0
-const WEB_IDLE_S := 240.0          # 4 minutes with no press: update by itself
-const WEB_TICK_S := 5.0            # how often the idle rule looks
-const WEB_MARK := "user://web_update.cfg"   # the reload's version, page and whether it was automatic
 var _web_http: HTTPRequest
-var web_every_s := WEB_EVERY_S
-var web_idle_s := WEB_IDLE_S
-var web_checks := 0                # checks sent (tests read it)
-var force_web := false             # tests: act as the browser for the band and the idle rule
-var _web_tick := 0.0
-var _web_start_at := 0.0
-var _web_reloading := false
-var _web_dbg := false              # a test's timings: report to the page (window.__solUpd)
-var reload_fn: Callable = func(): JavaScriptBridge.eval(REFRESH_JS, true)   # tests swap it
 
 
 func _web_start() -> void:
@@ -316,92 +298,12 @@ func _web_start() -> void:
 	_web_http.timeout = 10.0
 	add_child(_web_http)
 	_web_http.request_completed.connect(_on_web_checked)
-	# Tests may shorten the timings from the address (?sol_every=2&sol_idle=5).
-	var e := WebHost.url_number("sol_every")
-	if e > 0.0:
-		web_every_s = maxf(1.0, e)
-	var i := WebHost.url_number("sol_idle")
-	if i > 0.0:
-		web_idle_s = maxf(2.0, i)
-	_web_dbg = e > 0.0 or i > 0.0
-	if _web_dbg:
-		state_changed.connect(_web_report)
-	get_tree().create_timer(minf(20.0, web_every_s)).timeout.connect(func(): check())
+	get_tree().create_timer(20.0).timeout.connect(func(): check())
 	_timer = Timer.new()
-	_timer.wait_time = web_every_s
+	_timer.wait_time = WEB_EVERY_S
 	_timer.autostart = true
 	_timer.timeout.connect(func(): check())
 	add_child(_timer)
-	_web_start_at = Game.now()
-	get_tree().create_timer(1.5).timeout.connect(_web_after_reload)
-
-
-func web_band() -> bool:
-	## The phone design in a browser: the "Update ready" band at the top.
-	return (WebHost.on() or force_web) and not Kit.desktop and has_update()
-
-
-func web_idle() -> float:
-	## Seconds since the last press (or since the game started).
-	return Game.now() - maxf(Game.last_press(), _web_start_at)
-
-
-func web_block() -> String:
-	## "" when a reload loses nothing now, else what is under way. Timed jobs
-	## (edits, uploads, downloads) are in the save and go on after it.
-	if Kit.has_open():
-		return "a sheet is open"
-	if Game.casino_round_live():
-		return "a casino round"
-	for n in get_tree().root.find_children("*", "MiniGame", true, false):
-		if (n as Node).is_inside_tree() and n.playing():
-			return "a recording"
-	for n in get_tree().root.find_children("*", "PcLandfall", true, false):
-		if (n as Node).is_inside_tree() and String(n.get("phase")) == "play":
-			return "a Landfall match"
-	return ""
-
-
-func _web_auto_tick(delta: float) -> void:
-	_web_tick += delta
-	if _web_tick < WEB_TICK_S:
-		return
-	_web_tick = 0.0
-	if _web_dbg:
-		_web_report()
-	if _web_reloading or not has_update() or state == State.INSTALLING or web_idle() < web_idle_s:
-		return
-	if _mark_get("version") == latest_version and bool(_mark_get("auto", false)):
-		return   # tried once for this version and still here: the band waits for a tap
-	if web_block() != "":
-		return
-	GameLog.info("update", "Web: updating to v%s by itself (idle %d s)" % [latest_version, int(web_idle())])
-	web_reload(true)
-
-
-func _mark_get(key: String, def: Variant = "") -> Variant:
-	var c := ConfigFile.new()
-	if c.load(WEB_MARK) != OK:
-		return def
-	return c.get_value("reload", key, def)
-
-
-func _web_after_reload() -> void:
-	## After a reload: the new Sol says so once and opens the tab you were
-	## on. Still the old one (a stale cache): keep the mark, so the idle rule
-	## never tries this version again.
-	var v := String(_mark_get("version"))
-	if v == "":
-		return
-	if is_newer(v, current_version()):
-		GameLog.warn("update", "Web: reloaded for v%s but this is still v%s; no more automatic tries" % [v, current_version()])
-		return
-	var page := int(_mark_get("page", 0))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(WEB_MARK))
-	var m := get_tree().current_scene
-	if m != null and m.has_method("show_page") and page > 0:
-		m.show_page(page)
-	Kit.toast("Updated to v%s" % current_version())
 
 
 func _notification(what: int) -> void:
@@ -411,10 +313,8 @@ func _notification(what: int) -> void:
 
 func _web_check() -> void:
 	var origin := WebHost.origin()
-	if origin == "" or WebHost.hidden():
-		_last = -1e9   # a tab in the background: check when it comes back
+	if origin == "":
 		return
-	web_checks += 1
 	_set_state(State.CHECKING)
 	# A fresh copy every time (the time in the address), never a cached one.
 	if _web_http.request("%s%s?t=%d" % [origin, WEB_VERSION, int(Time.get_unix_time_from_system())]) != OK:
@@ -429,15 +329,6 @@ static func web_version_of(body: String) -> String:
 	return v if valid_tag("v" + v) else ""
 
 
-func _web_report() -> void:
-	## Tests only (_web_dbg): what the check is doing, and whether it grows.
-	var d := {"checks": web_checks, "state": int(state), "latest": latest_version, "current": current_version(),
-		"band": web_band(), "idle": int(web_idle()), "block": web_block(), "nodes": get_tree().get_node_count(),
-		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
-		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))}
-	JavaScriptBridge.eval("window.__solUpd=%s;" % JSON.stringify(d), true)
-
-
 func _on_web_checked(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	var v := web_version_of(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else ""
 	var found := v != "" and is_newer(v, current_version())
@@ -449,33 +340,18 @@ func _on_web_checked(result: int, code: int, _headers: PackedStringArray, body: 
 		GameLog.info("update", "Web: v%s is out (this is v%s)" % [v, current_version()])
 	else:
 		_set_state(State.AVAILABLE if has_update() else State.IDLE)
-	if _web_dbg:
-		_web_report()
 	check_finished.emit(found)
 
 
 const REFRESH_JS := "(function(){var sw=navigator.serviceWorker;var p=sw?sw.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}):Promise.resolve();p.then(function(){return window.caches?caches.keys():[];}).then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}).then(function(){location.reload();});})()"
 
 
-func web_reload(auto := false) -> void:
-	## Saves the game, then reloads the page (the new Sol loads). Notes the
-	## version and the tab first (_web_after_reload).
-	if _web_reloading:
-		return
-	_web_reloading = true
+func web_reload() -> void:
+	## Saves the game, then reloads the page (the new Sol loads).
 	_set_state(State.INSTALLING)
-	# Once tried by itself for this version, always "tried": a tap on the
-	# band never earns another automatic try (no reload loop).
-	var tried := auto or (String(_mark_get("version")) == latest_version and bool(_mark_get("auto", false)))
-	var c := ConfigFile.new()
-	c.set_value("reload", "version", latest_version)
-	c.set_value("reload", "auto", tried)
-	var m := get_tree().current_scene
-	c.set_value("reload", "page", int(m.get("_current")) if m != null and m.get("_current") != null else 0)
-	c.save(WEB_MARK)
 	Game.save_game()
 	# 1.10 D3: drop the installed offline copy first, so the reload is the new Sol.
-	get_tree().create_timer(0.6).timeout.connect(func(): reload_fn.call())
+	get_tree().create_timer(0.6).timeout.connect(func(): JavaScriptBridge.eval(REFRESH_JS, true))
 
 
 func has_update() -> bool:
@@ -552,7 +428,7 @@ func check(force := false) -> void:
 		return
 	# At most one check every 10 minutes (resuming the app often shouldn't
 	# hit the network each time); the first check always runs.
-	if not force and _last > 0.0 and Time.get_ticks_msec() / 1000.0 - _last < (minf(MIN_GAP_S, web_every_s - 0.5) if _web_http != null else MIN_GAP_S):
+	if not force and _last > 0.0 and Time.get_ticks_msec() / 1000.0 - _last < MIN_GAP_S:
 		return
 	# GitHub refused us for asking too often: wait until its limit resets
 	# (a click still asks).
@@ -707,10 +583,7 @@ func _on_sha(result: int, code: int, _headers: PackedStringArray, body: PackedBy
 	GameLog.info("update", "Downloading v%s" % latest_version)
 
 
-func _process(delta: float) -> void:
-	if _web_http != null or force_web:
-		_web_auto_tick(delta)
-		return
+func _process(_delta: float) -> void:
 	if state == State.DOWNLOADING:
 		var total := _dl.get_body_size()
 		if total > 0:
