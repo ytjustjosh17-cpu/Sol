@@ -1005,7 +1005,7 @@ func _on_next() -> void:
 	match tg:
 		"night":
 			if Game.night_start():
-				push_page.emit(CasinoPage.new())
+				push_page.emit(Lazy.casino_page())
 		"goals":
 			push_page.emit(GoalsPage.new())
 		"achievements":

@@ -285,10 +285,7 @@ func _on_quit() -> void:
 
 func round_in_play() -> bool:
 	## A casino game on screen with a round going.
-	for n in get_tree().get_nodes_in_group(CasinoGame.SCREEN_GROUP):
-		if n is CasinoGame and (n as Control).is_visible_in_tree() and (n as CasinoGame).is_busy():
-			return true
-	return false
+	return Lazy.casino_game_shown(get_tree(), true)
 
 
 func _open_locked(i: int) -> void:
@@ -298,7 +295,7 @@ func _open_locked(i: int) -> void:
 	Kit.tick()
 	var m := get_parent()
 	if i == 6 and m != null and m.has_method("push"):
-		m.call("push", CasinoPage.new(), true)
+		m.call("push", Lazy.casino_page(), true)
 	elif _why.has(i):
 		Kit.toast("%s · %s" % [String((_labels[i] as Label).text), String(_why[i])])
 

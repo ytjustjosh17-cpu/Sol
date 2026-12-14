@@ -1,5 +1,20 @@
 # Changelog
 
+## The browser's Settings fit the browser
+
+- Settings in the browser no longer show things a browser can't do: Monitor, Resolution, Window mode and VSync on a computer, Keep screen on and Auto-rotate on a phone.
+- New: a Full screen switch in the browser (Graphics on a computer, Play on a phone). Esc, or the browser's own exit, turns it off again.
+- Updates is back in the browser's Settings: it checks now, or loads a waiting update (your game is saved first).
+- Interface size, Text size, Frame rate limit, Effects and Show FPS are now kept in the browser after a reload, and the frame rate limit works. Automatic interface size now suits a sharp screen (it was always 100%).
+
+## Smoother PC: faster start, nothing left behind
+
+- Sol starts about a third faster (on a test PC: about 4.7 s down to about 3 s). The casino games, Sun Forge and the PC's apps now load the first time you open them, not at start. The first open of each takes a moment longer instead.
+- The PC's Property page and the phone's Items page no longer leave 3 hidden bits behind for as long as they are open (they showed in the log as "orphan nodes").
+- Casino games free everything they build when you leave them: checked by opening and closing every game three times, with spins, on the phone and the PC.
+- Fixed: since 1.9 every start said "1 damaged values put right" and quietly lost each casino game's stats (rounds, wins, best win), and could load the backup copy instead of your latest save. The casino's per-game stats were taken for a damaged number. They now load and stay. A save that does need a value put right now names it in the log (for example "1 damaged value put right (bank.saved)").
+- Checked: every screen, the casino lobby and every casino game draw at tiny and zero window sizes and at 1920 x 1080 with no "Invalid polygon data" errors (the errors in an older log came from the Earn screen before its 1.11.0 redesign).
+
 ## Rakeback in the casino
 
 - Every bet now gives a little back: 20% of the house's edge on it, as some real casinos do. It builds up as you play.
@@ -7,7 +22,6 @@
 - It is paid in full on the Monday after you earn it. Want it now? Claim at any time for 90% of this week's part.
 - Claimed rakeback goes into your chips. A rebirth pays what is waiting into cash first. A Casino night's free chips earn none.
 - Every game still pays back less than it takes on average, rakeback included.
-
 
 ## Casino: clearer totals and stats
 

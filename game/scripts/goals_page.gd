@@ -872,7 +872,7 @@ func _desk_go(list: String, id: String) -> void:
 		Kit.tick()
 		main.show_page(int(GoalRow.TAB.get(id, 0)))
 		if id == "wheel" and main.has_method("push"):
-			main.push(CasinoPage.new())
+			main.push(Lazy.casino_page())
 
 
 class GoalsClaims extends ClaimList:
@@ -971,7 +971,7 @@ class GoalRow extends Button:
 				Kit.tick()
 				main.show_page(int(TAB.get(String(t["id"]), 0)))
 				if String(t["id"]) == "wheel" and main.has_method("push"):
-					main.push(CasinoPage.new()))   # the daily wheel is in the casino
+					main.push(Lazy.casino_page()))   # the daily wheel is in the casino
 		var done: bool = t["done"]
 		var ic := Icon.new("check" if done else "goal", UI.TEXT if done else UI.SUB, 22.0)
 		ic.set_style(UI.TEXT if done else UI.SUB, done)

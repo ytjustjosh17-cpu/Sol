@@ -64,6 +64,8 @@ func _build_desk() -> void:
 	Game.unlock_seen("property")   # C1: looked at, so no more New
 	_seg = Plain.DeskTabs.new(["x"])   # never shown; the base page's refresh() needs one
 	_seg.select(0)
+	_seg.visible = false
+	add_child(_seg)   # 1.11.2: in the tree (hidden), so it goes with the page: it was 3 orphan nodes
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
 			_dk_frozen.clear())

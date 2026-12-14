@@ -1,0 +1,110 @@
+class_name Lazy
+extends RefCounted
+## Scripts the app needs only once you open them (1.11.2, start-up time):
+## the casino lobby and games, Sun Forge and the PC's pages. Godot compiles
+## every script a starting script names before the first frame (about 60 µs
+## a line: the whole game took 4 to 6 s on a fast PC), so the pages that
+## start the app name these by path here, never by class: they compile the
+## first time they open. Keep this file free of class names.
+
+const CASINO_PAGE := "res://scripts/casino_page.gd"
+const CASINO_GAME := "res://scripts/casino_game.gd"
+const CASINO_SCREENS := "casino_screen"   # CasinoGame.SCREEN_GROUP: the lobby and every game
+const PC_DESKTOP := "res://scripts/pc/pc_desktop_page.gd"
+const PC_APP_PAGE := "res://scripts/pc/pc_app_page.gd"
+const PC_INSTALLER := "res://scripts/pc/pc_installer.gd"
+
+
+static func script(path: String) -> Script:
+	## The script at `path`, compiled. One left half-loaded in the cache (a
+	## test script that failed to compile before the autoloads existed
+	## names it, and only its outline is read) is compiled now.
+	var s: Script = load(path)
+	if s != null and not s.can_instantiate():
+		s.reload()
+	return s
+
+
+static func casino_page() -> Control:
+	## A new casino lobby (CasinoPage.new()).
+	return script(CASINO_PAGE).new()
+
+
+static func casino_art(kind: String, side: float) -> Control:
+	## The casino's picture (CasinoPage.CasinoArt).
+	return script(CASINO_PAGE).CasinoArt.new(kind, side)
+
+
+static func pc_desktop() -> Control:
+	return script(PC_DESKTOP).new()
+
+
+static func pc_app(app: String) -> Control:
+	return script(PC_APP_PAGE).new(app)
+
+
+static func pc_installer_at(app: String) -> Control:
+	## App Installer at an app's row, as a page (PcAppPage.of(PcInstaller.at(app))).
+	return script(PC_APP_PAGE).of(script(PC_INSTALLER).at(app))
+
+
+static func warm_cached(dir := "res://scripts") -> int:
+	## Test runs only (a -s script): every script a test named while it
+	## failed to compile (before the autoloads existed) is compiled now, as
+	## the whole game was at start before 1.11.2. Returns how many.
+	var n := 0
+	for f in DirAccess.get_files_at(dir):
+		var path := dir.path_join(f)
+		if f.ends_with(".gd") and ResourceLoader.has_cached(path):
+			var s: Script = load(path)
+			if s != null and not s.can_instantiate():
+				s.reload()
+				n += 1
+	for d in DirAccess.get_directories_at(dir):
+		n += warm_cached(dir.path_join(d))
+	return n
+
+
+static func is_a(o, path: String) -> bool:
+	## `o is <the class in path>`, without naming the class.
+	if not (o is Object) or not is_instance_valid(o):
+		return false
+	var s = (o as Object).get_script()
+	while s is Script:
+		if (s as Script).resource_path == path:
+			return true
+		s = (s as Script).get_base_script()
+	return false
+
+
+static func casino_game_shown(tree: SceneTree, busy := false) -> bool:
+	## A casino game on screen (with a round going, when `busy`).
+	for n in tree.get_nodes_in_group(CASINO_SCREENS):
+		if is_a(n, CASINO_GAME) and (n as Control).is_visible_in_tree() and (not busy or bool(n.call("is_busy"))):
+			return true
+	return false
+
+
+class Later extends Control:
+	## Holds the place of a picture from a script that compiles when first
+	## needed (the casino's): it is made the first time this shows, and fills
+	## this box. Square `side` units.
+	var _make: Callable
+	var made: Control = null
+
+	func _init(make: Callable, side: float) -> void:
+		_make = make
+		custom_minimum_size = Vector2(side, side)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _notification(what: int) -> void:
+		if (what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED) and made == null and is_visible_in_tree():
+			_build.call_deferred()
+
+	func _build() -> void:
+		if made != null or not is_instance_valid(self) or not is_visible_in_tree():
+			return
+		made = _make.call()
+		made.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		made.custom_minimum_size = Vector2.ZERO
+		add_child(made)

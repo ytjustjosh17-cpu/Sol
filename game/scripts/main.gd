@@ -302,7 +302,7 @@ func push(p: Control, from_tab := false) -> void:
 	var in_pane := Kit.detail_pane and not cover
 	var replace := in_pane and from_tab and not _stack.is_empty()
 	var same: bool = not _stack.is_empty() and _stack.back().get_script() == p.get_script()
-	if same and p is PcAppPage and String(_stack.back().get("app_id")) != (p as PcAppPage).app_id:
+	if same and Lazy.is_a(p, Lazy.PC_APP_PAGE) and String(_stack.back().get("app_id")) != String(p.get("app_id")):
 		same = false   # one PC app opening another (the Miner's Upgrade parts): a new page
 	if now_ms - _last_push_ms < 450 or (same and p.get_script() != AssetDetail and not replace and not (swap and not full)):
 		p.queue_free()
@@ -1064,7 +1064,7 @@ func _sync_fade() -> void:
 		return
 	var top: Control = _stack.back() if not _stack.is_empty() else null
 	# Earn never scrolls either: its tray sits right on the bar.
-	var pinned := (top is CasinoGame and is_instance_valid(top)) or (top == null and _current == 0)
+	var pinned := Lazy.is_a(top, Lazy.CASINO_GAME) or (top == null and _current == 0)
 	fade.offset_top = -((FADE_PINNED_H if pinned else FADE_H) + Kit.bottom_inset)
 
 
@@ -1462,7 +1462,7 @@ static func _desk_section_of(p: Control) -> int:
 		return -1
 	if p is GoalsPage:
 		return SEC_GOALS
-	if p is CasinoPage and Game.casino_open():
+	if Lazy.is_a(p, Lazy.CASINO_PAGE) and Game.casino_open():
 		return SEC_CASINO   # (a locked casino opens its locked page in the inspector, as on phones)
 	if p is SettingsPage:
 		return SEC_SETTINGS
@@ -1492,7 +1492,7 @@ func _ensure_section(i: int) -> bool:
 		SEC_GOALS:
 			p = GoalsPage.new()
 		SEC_CASINO:
-			p = CasinoPage.new()
+			p = Lazy.casino_page()
 		SEC_SETTINGS:
 			p = SettingsPage.new()
 		SEC_BANK:
@@ -1504,7 +1504,7 @@ func _ensure_section(i: int) -> bool:
 		SEC_REBIRTH:
 			p = RebirthPage.new()
 		SEC_PC:
-			p = PcDesktopPage.new()
+			p = Lazy.pc_desktop()
 		SEC_PROPERTY:
 			p = InvestPage.desk_section("property")
 		_:
@@ -1540,15 +1540,15 @@ func open_pc(app := "") -> void:
 	if Kit.desktop:
 		show_page(SEC_PC)
 		var pg = _pages[SEC_PC] if SEC_PC < _pages.size() else null
-		if pg is PcDesktopPage and app != "":
-			(pg as PcDesktopPage).show_app(app)
+		if Lazy.is_a(pg, Lazy.PC_DESKTOP) and app != "":
+			pg.call("show_app", app)
 		return
 	if not Game.pc_owned() or app == "":
-		push(PcDesktopPage.new(), true)
+		push(Lazy.pc_desktop(), true)
 	elif Game.app_installed(app):
-		push(PcAppPage.new(app), true)
+		push(Lazy.pc_app(app), true)
 	else:
-		push(PcAppPage.of(PcInstaller.at(app)), true)
+		push(Lazy.pc_installer_at(app), true)
 
 
 func _open_target(tg: String) -> void:

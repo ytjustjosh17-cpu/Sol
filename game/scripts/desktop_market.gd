@@ -114,6 +114,8 @@ func _content_w() -> float:
 
 func _build_desk() -> void:
 	_seg = Plain.DeskTabs.new(["x"])   # the base page's refresh() needs a tab bar; never shown
+	_seg.visible = false
+	add_child(_seg)   # 1.11.2: in the tree (hidden), so it is never counted as an orphan
 	_sector = String(Game.ui.get("sector", ""))
 	if _sector != "" and not Data.SECTORS.has(_sector):
 		_sector = ""

@@ -17,6 +17,7 @@ var _sound_row: Row
 var _text_row: Row
 var _sci: Switch
 var _upd_row: Row
+var _full_sw: Switch      # 1.11.2: a browser only: the page full screen
 var _auto_upd: Switch      # desktop: Update automatically (window.cfg)
 var _report_row: Row
 var _checking := false
@@ -36,6 +37,8 @@ func _init() -> void:
 
 func build() -> void:
 	_build_blocked()
+	if WebHost.on():
+		WebHost.watch_full(_on_window_size)   # full screen came or went (Esc, the browser's own exit)
 	if Kit.desktop:
 		_build_desk()
 		HorizonBand.attach(self)
@@ -87,6 +90,14 @@ func build() -> void:
 		Game.ui["rotate"] = on
 		Kit.apply_rotation_setting())
 	separator(st, 50)
+	if WebHost.on():
+		# 1.11.2: a browser can't hold the screen on or turn it; it can go full screen.
+		_hide_row(_awake)
+		_hide_row(_rotate)
+		_full_sw = _switch_row(st, "corners-out", "Full screen", DeskWindow.web_full(), func(on: bool):
+			_set_full(on))
+		_full_sw.name = "FullScreen"
+		separator(st, 50)
 	# Bigger text makes everything bigger, the same on every screen.
 	_text_row = _row(st, "list", true)
 	_text_row.pressed.connect(_on_text_size)
@@ -106,8 +117,8 @@ func build() -> void:
 	_switch_row(hc, "download", "Update automatically", Updater.auto_on(), func(on: bool):
 		Updater.set_auto(on))
 	separator(hc, 50)
-	if WebHost.on():   # 1.9: a browser always loads the newest Sol
-		for i in range(web_from, hc.get_child_count()):
+	if WebHost.on():   # 1.9: a browser always loads the newest Sol; 1.11.2: Updates checks now or loads it
+		for i in range(web_from + 2, hc.get_child_count()):
 			(hc.get_child(i) as Control).visible = false
 	_report_row = _row(hc, "bug", true)
 	_report_row.pressed.connect(_on_report)
@@ -346,6 +357,8 @@ func refresh() -> void:
 	_sync(_awake, bool(Game.ui.get("keep_awake", false)))
 	_sync(_rotate, bool(Game.ui.get("rotate", true)))
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
+	if _full_sw != null:
+		_sync(_full_sw, DeskWindow.web_full())
 	_report_row.set_texts("Report a problem")
 	for e in _sw_rows:
 		var v := _on_off((e[0] as Switch).on)
@@ -435,8 +448,44 @@ func _on_check_finished(found: bool) -> void:
 		refresh()
 
 
+func _hide_row(sw: Switch) -> void:
+	## A switch's row, and the line under it on a phone, out of sight.
+	var r: Node = sw
+	while r != null and not (r is Row):
+		r = r.get_parent()
+	if r == null:
+		return
+	(r as Control).visible = false
+	var p := r.get_parent()
+	var i := r.get_index() + 1
+	if i < p.get_child_count() and p.get_child(i) is MarginContainer and p.get_child(i).get_child_count() == 1 and p.get_child(i).get_child(0) is ColorRect:
+		(p.get_child(i) as Control).visible = false
+
+
+func _set_full(on: bool) -> void:
+	DeskWindow.set_web_full(on)
+	# A browser that says no (or is slow to): the switch shows what it did.
+	get_tree().create_timer(0.8).timeout.connect(_on_window_size)
+
+
+func _on_window_size() -> void:   # (a freed page's handler is never called: Callable.is_valid)
+	## A browser: full screen came or went (Esc, the browser's own exit).
+	if is_inside_tree() and _full_sw != null:
+		_sync(_full_sw, DeskWindow.web_full())
+
+
 func _check_updates() -> void:
 	Kit.tick()
+	if WebHost.on():
+		# 1.11.2: a browser: a waiting update loads now (the game is saved
+		# first), else one check right away (the regular check stays as it was).
+		if Updater.has_update():
+			Updater.start_update()
+			return
+		_checking = true
+		Kit.toast("Checking…")
+		Updater.check(true)
+		return
 	if not OS.has_feature("android") and not OS.has_feature("desktop"):
 		Kit.toast("Updates are checked on your phone")
 		return
@@ -692,6 +741,9 @@ func _build_desk() -> void:
 	_put(0, disp, "L")
 	_screen_row = _drop_row(disp.body, "copy", "Monitor", _on_screen)   # two screens
 	_res_row = _drop_row(disp.body, "corners-out", "Resolution", _on_resolution)
+	if WebHost.on():   # 1.11.2: the browser owns its screen and window size
+		_screen_row.visible = false
+		_res_row.visible = false
 	_auto_sw = _switch_row(disp.body, "magnifying-glass-plus", "Automatic interface size", _scale_pref() <= 0.0, func(on: bool):
 		Kit.set_ui_scale(0.0 if on else snappedf(DeskWindow.auto_scale(), 0.05))
 		refresh())
@@ -731,6 +783,14 @@ func _build_desk() -> void:
 	_vsync_sw = _switch_row(gfx.body, "cpu", "VSync", _win_bool("vsync", true), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_vsync(on))
+	if WebHost.on():
+		# 1.11.2: a browser has no window mode or VSync of its own; the page
+		# can go full screen (from a press: the browser's rule).
+		_mode_row.visible = false
+		_hide_row(_vsync_sw)
+		_full_sw = _switch_row(gfx.body, "corners-out", "Full screen", DeskWindow.web_full(), func(on: bool):
+			_set_full(on))
+		_full_sw.name = "FullScreen"
 	# What you see on top: effects and the frame counter, beside the window
 	# (under it in one column).
 	var look_g := DeskPanel.new("Effects and counter", true)
@@ -741,7 +801,7 @@ func _build_desk() -> void:
 	_showfps_sw = _switch_row(look_g.body, "stats", "Show FPS", _win_bool("show_fps", false), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_show_fps(on))
-	_put(1, _note("Effects: how much moves and glows. F11 or Alt+Enter for full screen."), "R")
+	_put(1, _note("Effects: how much moves and glows. " + ("Esc leaves full screen." if WebHost.on() else "F11 or Alt+Enter for full screen.")), "R")
 	Kit.graphics_changed.connect(func():
 		if is_inside_tree():
 			refresh())
@@ -856,8 +916,8 @@ func _build_desk() -> void:
 	_auto_upd = _switch_row(upd.body, "download", "Update automatically", Updater.auto_on(), func(on: bool):
 		Updater.set_auto(on))   # PC: it tells the window (window.cfg)
 	_auto_upd.name = "AutoUpdate"
-	if WebHost.on():   # 1.9: a browser always loads the newest Sol
-		for i in range(web_upd, upd.body.get_child_count()):
+	if WebHost.on():   # 1.9: a browser always loads the newest Sol; 1.11.2: Updates checks now or loads it
+		for i in range(web_upd + 1, upd.body.get_child_count()):
 			(upd.body.get_child(i) as Control).visible = false
 	_report_row = _row(upd.body, "bug", true)
 	_report_row.pressed.connect(_on_report)
@@ -1284,7 +1344,7 @@ func _refresh_desk() -> void:
 		if _stay_sw != null:
 			_sync(_stay_sw, Kit.window.stay_on())
 		var scr: Array = Kit.window.screen_sizes()
-		_screen_row.visible = scr.size() > 1
+		_screen_row.visible = scr.size() > 1 and not WebHost.on()
 		var si: int = Kit.window.screen_now()
 		if si < scr.size():
 			_screen_row.set_texts("Monitor", "", "Screen %d" % (si + 1))
@@ -1295,6 +1355,8 @@ func _refresh_desk() -> void:
 	_sync(_autofx, TowerCard.auto_fx_on())
 	_sync(_autoidle, Game.auto_idle_on())
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
+	if _full_sw != null:
+		_sync(_full_sw, DeskWindow.web_full())
 	_report_row.set_texts("Report a problem")
 	if _about_l.has("room"):
 		(_about_l["room"] as Label).text = _storage

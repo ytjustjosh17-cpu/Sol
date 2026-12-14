@@ -153,7 +153,7 @@ func build() -> void:
 	# The casino lives with your lifestyle.
 	var cc := card()
 	_casino_row = Row.new()
-	_casino_row.set_lead(CasinoPage.CasinoArt.new("roulette", 44.0))
+	_casino_row.set_lead(Lazy.Later.new(Lazy.casino_art.bind("roulette", 44.0), 44.0))   # the casino compiles when first shown
 	# Locked: a lock where the value goes, and the art dimmed.
 	_casino_lock = Icon.new("lock", UI.SUB, 18.0)
 	_casino_lock.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -163,7 +163,7 @@ func build() -> void:
 		Kit.tick()
 		if Game.night_offered() and not Game.night_start():
 			return   # C5: the Casino night starts here too
-		push_page.emit(CasinoPage.new()))
+		push_page.emit(Lazy.casino_page()))
 	cc.add_child(_casino_row)
 	# The Casino comes first on the tab, so it is easy to find (a3 H4).
 	body.move_child(cc.get_parent(), sc.get_parent().get_index())
@@ -720,7 +720,7 @@ func _build_desk() -> void:
 	_dk_left.add_child(_dk_casino)
 	var ch := Plain.desk_row(12)
 	_dk_casino.body.add_child(ch)
-	_dk_cas_art = CasinoPage.CasinoArt.new("roulette", 36.0)
+	_dk_cas_art = Lazy.Later.new(Lazy.casino_art.bind("roulette", 36.0), 36.0)   # the casino compiles when first shown
 	_dk_cas_art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ch.add_child(_dk_cas_art)
 	_dk_cas_sub = UI.label("", Kit.fs_secondary(), Plain.sub_col())
@@ -734,7 +734,7 @@ func _build_desk() -> void:
 		Kit.tick()
 		if Game.night_offered() and not Game.night_start():
 			return   # C5: the Casino night starts here too
-		push_page.emit(CasinoPage.new()))
+		push_page.emit(Lazy.casino_page()))
 	ch.add_child(_dk_cas_btn)
 
 

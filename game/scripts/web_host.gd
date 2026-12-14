@@ -106,3 +106,34 @@ static func origin() -> String:
 	var v = JavaScriptBridge.eval("window.location.origin", true)
 	var s := str(v) if v != null else ""
 	return s if s.begins_with("https://") or s.begins_with("http://") else ""
+
+
+# ---- full screen (1.11.2) -------------------------------------------------------
+# Settings > Full screen. The page asks through the engine (from a press: the
+# browser's rule); whether it is full screen, and when that changes (Esc, the
+# browser's own exit), come from the browser itself: one listener, no polling.
+
+static var _fs_cb: JavaScriptObject   # kept alive while the page runs
+static var full_changed := Callable()  # the open Settings page's handler (replaced by the next one)
+
+
+static func full() -> bool:
+	if not on():
+		return false
+	var v = JavaScriptBridge.eval("document.fullscreenElement ? 1 : 0", true)
+	return (v is int or v is float) and int(v) == 1
+
+
+static func watch_full(cb: Callable) -> void:
+	## `cb` runs whenever the page goes in or out of full screen.
+	if not on():
+		return
+	full_changed = cb
+	if _fs_cb != null:
+		return
+	_fs_cb = JavaScriptBridge.create_callback(func(_args: Array):
+		if full_changed.is_valid():
+			full_changed.call())
+	var win := JavaScriptBridge.get_interface("window")
+	win.solFullChanged = _fs_cb
+	JavaScriptBridge.eval("document.addEventListener('fullscreenchange', function(){ window.solFullChanged(); });", true)

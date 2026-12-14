@@ -339,3 +339,21 @@ class PinTable extends DeskTable:
 		for r in all:
 			(top if bool((r as Dictionary).get("pin", false)) else rest).append(r)
 		return top + rest
+
+
+static func icon_quiet(kind: String, call: Callable) -> Button:
+	## A 48 px quiet button with a drawn icon (minus, plus): never an ASCII
+	## dash. The casino's own (CasinoGame.icon_quiet) for pages that start the
+	## app: naming CasinoGame there would compile the whole casino at start.
+	var b := UI.pill("", UI.RAISED, UI.TEXT, 15, 8 if Kit.desktop else 24)
+	b.custom_minimum_size = Vector2(48, 48)
+	var ic := Icon.new(kind, UI.TEXT, 22.0 if not Kit.desktop else 18.0)
+	ic.position = Vector2(13, 13)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(ic)
+	if Kit.desktop:
+		b.resized.connect(func(): ic.position = ((b.size - ic.size) * 0.5).round())
+	if call.is_valid():
+		b.pressed.connect(call)
+	Kit.press_fx(b)
+	return b

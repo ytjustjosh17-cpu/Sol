@@ -43,6 +43,7 @@ func _run() -> void:
 	_bad_slots()
 	await _file_cancel()
 	await _old_saves()
+	_clean_reload()
 	g.test_clock_s = 0.0
 	_fresh_device()
 	print("Failures: ", fails)
@@ -76,6 +77,55 @@ func _rich() -> void:
 	g.cash = 5.0e11
 	g.recalc()
 	g.save_game()
+
+
+func _clean_reload() -> void:
+	## 1.11.2 (the owner's PC log: "save.json: 1 damaged values put right"
+	## at every start since v43, and the same for .bak). A rich game saved
+	## and loaded again three times puts nothing right; a repair names what
+	## it fixed, so the log says which field.
+	_fresh_device()
+	_rich()
+	g._pc_grant(["stocks", "wallet", "miner", "speed", "notes", "camera", "editor", "tube", "mail", "pip", "landfall"])
+	g.casino["chips"] = 1.0e6
+	g.ui["casino_last"] = {"crash": [["2.31×", true], ["1.02×", false]], "classic": [1.5, -2.0]}
+	# The cause (the parent's timeline: it came back after the Wheel or Sun
+	# Forge): the casino's stats per game live in counters.cg, a table in a
+	# map of numbers, and every load dropped them as damaged.
+	for nd in RebirthTree.nodes():
+		g.rebirth["nodes"][String(nd["id"])] = true   # the casino open, so the wheel turns
+	g._rb_cache = {}
+	g.casino["wheel_day"] = -1
+	_ok(not g.spin_wheel().is_empty(), "1.11.2: the daily wheel spins")
+	for gid in ["forge", "classic"]:
+		g.casino_game = gid
+		g._cg_stake(100.0, false)
+		g._cg_win(250.0)
+	g.casino_game = ""
+	for i in 3:
+		g.save_game()
+		g.save_game()   # the .bak too
+		g.load_game()
+		var r: Dictionary = g._read_save(g.SAVE_PATH)
+		g._reset_state()
+		r = g._migrate(r)
+		var n: int = g.tidy_save(r)
+		_ok(n == 0, "1.11.2: load %d of a rich game puts nothing right (%s)" % [i + 1, ", ".join(g.tidy_fixed)])
+		g.load_game()
+		_ok(g.load_notice == "", "1.11.2: load %d of a rich game is quiet (%s)" % [i + 1, g.load_notice])
+		_ok(float(g.casino_game_stats("forge").get("won", 0.0)) == 250.0 and float(g.casino_game_stats("classic").get("rounds", 0.0)) == 1.0,
+			"1.11.2: load %d keeps Sun Forge's and Red Sun Classic's stats (%s)" % [i + 1, str(g.casino_game_stats("forge"))])
+	var bad: Dictionary = g.to_dict()
+	bad["ui"]["probe"] = null
+	bad["bank"]["saved"] = "x"
+	bad["counters"]["cg"]["forge"]["won"] = "x"
+	g._reset_state()
+	bad = g._migrate(bad)
+	var fixed: int = g.tidy_save(bad)
+	var t: String = g.fixed_text(fixed, g.tidy_fixed)
+	_ok(fixed == 3 and t.contains("ui.probe") and t.contains("bank.saved") and t.contains("counters.cg.forge.won") and t.begins_with("3 damaged values"), "1.11.2: a repair names its fields (%s)" % t)
+	_ok(g.fixed_text(1, PackedStringArray(["lf.wins"])) == "1 damaged value put right (lf.wins)", "1.11.2: one value reads in the singular")
+	g.load_game()
 
 
 func _core() -> String:

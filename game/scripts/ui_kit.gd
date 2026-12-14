@@ -27,6 +27,9 @@ var sfx: Sfx
 
 
 func _ready() -> void:
+	var args := OS.get_cmdline_args()
+	if args.has("-s") or args.has("--script"):
+		Lazy.warm_cached()   # 1.11.2: a test run, see Lazy.warm_cached()
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	sfx = Sfx.new()
@@ -1511,9 +1514,9 @@ func _pc_toast_y() -> float:
 	## title bar (close stays seen), or on the desktop just above the
 	## taskbar (the icons down the left stay seen). -1 anywhere else.
 	for n in get_tree().get_nodes_in_group("pc_toast_window"):
-		var w := n as PcWindow
+		var w := n as Control   # a PcWindow (not named: the PC compiles when first opened)
 		if w != null and w.is_visible_in_tree():
-			return w.global_position.y + w.client_rect().position.y + 10.0
+			return w.global_position.y + (w.call("client_rect") as Rect2).position.y + 10.0
 	var tb := get_tree().get_first_node_in_group("pc_taskbar") as Control
 	if tb != null and tb.is_visible_in_tree():
 		return tb.get_global_rect().position.y - 44.0 - 12.0

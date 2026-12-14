@@ -641,7 +641,7 @@ func _edge_stepper() -> HBoxContainer:
 	h.name = "EdgeStepper"
 	h.add_theme_constant_override("separation", 4)
 	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var down := CasinoGame.icon_quiet("minus", func(): _edge_step(-1))
+	var down := Plain.icon_quiet("minus", func(): _edge_step(-1))
 	down.name = "EdgeDown"
 	h.add_child(down)
 	_edge_l = UI.label("", UI.FS_BODY, UI.TEXT, true)
@@ -649,7 +649,7 @@ func _edge_stepper() -> HBoxContainer:
 	_edge_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_edge_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(_edge_l)
-	var up := CasinoGame.icon_quiet("plus", func(): _edge_step(1))
+	var up := Plain.icon_quiet("plus", func(): _edge_step(1))
 	up.name = "EdgeUp"
 	h.add_child(up)
 	if Kit.desktop:

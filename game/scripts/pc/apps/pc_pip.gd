@@ -15,7 +15,7 @@ extends AppWindow
 ## Data. Moods and looks are pure functions of Game (mood(), looks()) so the
 ## tests can check them.
 
-const THINK_S := 90.0   # Pip looks busy this long after a trade
+const THINK_S := PipMood.THINK_S   # Pip looks busy this long after a trade
 
 var face: PipFace
 var _cols: BoxContainer   # Pip and its money on the left, the cards on the right (a wide window), else one column
@@ -58,48 +58,19 @@ func _init() -> void:
 # ---- who Pip is (pure: read from Game) ----------------------------------------
 
 static func mood() -> String:
-	## One of Data.PIP_MOODS: sleepy (no bot or no cash in), oops (the safety
-	## net paused it, or the day is down 2% or more), thinking (a trade in the
-	## last 90 seconds), happy (the day is up), else idle.
-	if not Game.bot_owned() or Game.bot_value() < 0.01:
-		return "sleepy"
-	if Game.bot_paused():
-		return "oops"
-	var tr: Array = Game.bot_trades()
-	if not tr.is_empty() and Game.now() - float((tr.back() as Dictionary).get("t", 0.0)) < THINK_S:
-		return "thinking"
-	var pc := Game.bot_day_pct()
-	if pc <= -2.0:
-		return "oops"
-	if pc >= 0.1 and Game.bot_day_change() >= 0.01:
-		return "happy"
-	return "idle"
+	return PipMood.mood()   # 1.11.2: in pip_mood.gd, so the Shares page's Pip link needn't compile this app at start
 
 
 static func mood_word(m: String) -> String:
-	return String(Data.PIP_MOODS.get(m, Data.PIP_MOODS["idle"]))
+	return PipMood.mood_word(m)
 
 
 static func _level_of(up: String) -> int:
-	return Game.bot_tier() if up == "tier" else Game.bot_up_level(up)
+	return PipMood.level_of(up)
 
 
 static func looks() -> Array:
-	## What Pip wears now, from the bot's upgrades: the best hat it has, then
-	## the rest in Data.PIP_LOOKS order. Looks only.
-	var out: Array = []
-	var hat := ""
-	for l in Data.PIP_LOOKS:
-		if _level_of(String(l["up"])) < int(l["lv"]):
-			continue
-		var id := String(l["id"])
-		if Data.PIP_HATS.has(id):
-			hat = id
-		else:
-			out.append(id)
-	if hat != "":
-		out.push_front(hat)
-	return out
+	return PipMood.looks()
 
 
 static func look_name(id: String) -> String:

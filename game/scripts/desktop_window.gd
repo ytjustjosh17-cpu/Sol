@@ -27,6 +27,7 @@ const FX_NAMES := ["Low", "Normal", "High"]
 signal graphics_changed   # a Graphics setting changed (Kit passes it on)
 
 var managed := false      # this run owns the real window (not a test or a render)
+var web := false          # 1.11.2: a wide browser (the PC design): settings kept, only the frame rate applied
 var _cfg := ConfigFile.new()
 var _last := {}
 var _poll := 0.0
@@ -38,9 +39,11 @@ func _ready() -> void:
 	# after `--` touches the window; `--desktop` renders and tests don't.
 	var own := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--manage-window")
 	managed = own and DisplayServer.get_name() != "headless"
-	if managed:
+	web = WebHost.on()
+	if managed or web:
 		_cfg.load(CFG)
 		apply_graphics()
+	if managed:
 		_place_window.call_deferred()
 	if "desk_stay_on" in Game:
 		Game.set("desk_stay_on", stay_on())   # Settings > Game > Keep running when idle
@@ -52,7 +55,7 @@ func scale_pref() -> float:
 	for a in OS.get_cmdline_user_args():
 		if String(a).begins_with("--ui-scale="):
 			return clampf(String(a).get_slice("=", 1).to_float(), 0.0, 3.0)
-	if not managed and not _cfg.has_section_key("display", "ui_scale"):
+	if not managed and not web and not _cfg.has_section_key("display", "ui_scale"):
 		return 1.0   # tests and renders: 100% unless a test sets it
 	return float(_cfg.get_value("display", "ui_scale", 0.0))
 
@@ -62,7 +65,7 @@ func scale_now() -> float:
 	var v := scale_pref()
 	if v > 0.0:
 		return v
-	return auto_scale() if managed else 1.0   # a test's "automatic" is 100%, whatever the machine
+	return auto_scale() if managed or web else 1.0   # a test's "automatic" is 100%, whatever the machine
 
 
 static func auto_scale() -> float:
@@ -71,11 +74,15 @@ static func auto_scale() -> float:
 	## 100%, 144 at 150%, 192 at 200%; macOS gives its own scale. A big screen
 	## at 100% (2560 x 1440, 3840 x 2160) grows the UI too, so the page fills
 	## it instead of stopping two thirds across.
+	if WebHost.on():
+		# 1.9.3: a browser on a sharp screen (window pixels per CSS pixel).
+		# 1.11.2: only that: the page is a window of any size, so the
+		# screen's size says nothing (and it was never used before: a
+		# browser's "automatic" was always 100%).
+		return clampf(snappedf(WebHost.dpr(), 0.25), 1.0, 2.5)
 	var scr := DisplayServer.window_get_current_screen()
 	var dpi_k := 1.0
-	if WebHost.on():
-		dpi_k = WebHost.dpr()   # 1.9.3: a browser on a sharp screen (window pixels per CSS pixel)
-	elif OS.has_feature("macos"):
+	if OS.has_feature("macos"):
 		dpi_k = DisplayServer.screen_get_scale(scr)
 	else:
 		var dpi := DisplayServer.screen_get_dpi(scr)
@@ -107,6 +114,9 @@ func set_ui_scale(v: float) -> void:
 func toggle_fullscreen() -> void:
 	## F11 and Alt+Enter: windowed, or the full screen mode last chosen
 	## (borderless unless Settings > Graphics says full screen).
+	if web:
+		set_web_full(not web_full())   # Alt+Enter in a browser: the page's own full screen
+		return
 	if window_mode() != "windowed":
 		set_window_mode("windowed")
 	else:
@@ -346,6 +356,9 @@ func _set_graphics(key: String, v) -> void:
 func apply_graphics() -> void:
 	## The frame rate limit and VSync, on the real PC build only. Away mode
 	## (Game.desk_go_away) drops the rate and puts this value back on return.
+	if web:
+		Engine.max_fps = fps_limit()   # a browser has no VSync switch or window of its own
+		return
 	if not managed:
 		return
 	Engine.max_fps = fps_limit()
@@ -441,5 +454,20 @@ func _notification(what: int) -> void:
 
 
 func _save() -> void:
-	if managed:
+	if managed or web:   # a browser keeps window.cfg in its own storage
 		_cfg.save(CFG)
+
+
+# ---- full screen in a browser (1.11.2) -----------------------------------------
+# A browser's page goes full screen only from a press (the browser's rule):
+# Settings > Full screen calls this from its switch. Esc, or the browser's own
+# exit, leaves it; WebHost.watch_full tells the page.
+
+static func web_full() -> bool:
+	return WebHost.full()
+
+
+static func set_web_full(on: bool) -> void:
+	if not WebHost.on():
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)

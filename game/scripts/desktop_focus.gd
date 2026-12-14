@@ -222,10 +222,7 @@ static func _first_in(root: Control) -> Control:
 
 func in_game() -> bool:
 	## A casino game is showing: its keys are its own.
-	for n in get_tree().get_nodes_in_group(CasinoGame.SCREEN_GROUP):
-		if n is CasinoGame and (n as Control).is_visible_in_tree():
-			return true
-	return false
+	return Lazy.casino_game_shown(get_tree())
 
 
 # ---- the drop-down and right-click menu (ContextMenu) ---------------------------

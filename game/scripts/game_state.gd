@@ -11369,7 +11369,7 @@ func night_tick() -> void:
 			_save_soon = true
 			_mark()
 	elif night_active() and is_inside_tree():
-		_night_gone = _night_gone + 1 if get_tree().get_nodes_in_group(CasinoGame.SCREEN_GROUP).is_empty() else 0
+		_night_gone = _night_gone + 1 if get_tree().get_nodes_in_group(Lazy.CASINO_SCREENS).is_empty() else 0
 		if _night_gone >= 3:
 			night_end()
 

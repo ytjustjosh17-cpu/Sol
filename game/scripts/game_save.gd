@@ -1251,7 +1251,7 @@ func _pick_save() -> Dictionary:
 			fixed += tidy_save(r)
 			why = save_problem(r)
 			if why == "" and fixed > 0:
-				why = "%d damaged values put right" % fixed
+				why = fixed_text(fixed, tidy_fixed if fixed == tidy_fixed.size() else PackedStringArray(["version"]) + tidy_fixed)
 		if why == "":
 			_main_good = path == SAVE_PATH
 			if damaged:
@@ -1490,21 +1490,31 @@ static func _fits(v, want: String) -> bool:
 	return _kind_of(v) == want
 
 
+var tidy_fixed: PackedStringArray = []   # what the last tidy_save put right, by path (for the log)
+
+
+func _fixed(path: String) -> int:
+	## One value put right by tidy_save: noted by its path, so the log can
+	## name it ("lf.claims[2]") instead of only counting.
+	tidy_fixed.append(path)
+	return 1
+
+
 func tidy_save(d: Dictionary) -> int:
 	## Puts right every value of the wrong kind before a save is read (S2).
 	## Returns how many it changed: 0 for a sound save. The new game's own
 	## fields (load_game resets the state first) say what kind each is.
 	var ref := to_dict()
+	tidy_fixed.clear()
 	var n := 0
 	for k in d.keys():
 		if ref.has(k) and not _same_kind(d[k], ref[k]):
 			d[k] = _copy_of(ref[k])
-			n += 1
-			GameLog.warn("save", "Field %s was damaged: set back" % k)
+			n += _fixed(String(k))
 			continue
 		if typeof(d[k]) == TYPE_NIL:
 			d.erase(k)
-			n += 1
+			n += _fixed(String(k))
 			continue
 		n += _tidy_in(d, k, ref.get(k), String(k), 1)
 	return n
@@ -1536,15 +1546,15 @@ func _tidy_dict(v: Dictionary, ref: Dictionary, path: String, depth: int) -> int
 		var r = ref.get(k)
 		if nums.has(k) and not _fits(v[k], _kind_of(nums[k])):
 			v[k] = _copy_of(nums[k])
-			n += 1
+			n += _fixed(path + "." + String(k))
 			continue
 		if typeof(r) != TYPE_NIL and not _same_kind(v[k], r):
 			v[k] = _copy_of(r)
-			n += 1
+			n += _fixed(path + "." + String(k))
 			continue
 		if typeof(v[k]) == TYPE_NIL:
 			v.erase(k)
-			n += 1
+			n += _fixed(path + "." + String(k))
 			continue
 		n += _tidy_in(v, k, r, path + "." + String(k), depth + 1)
 	return n
@@ -1600,7 +1610,7 @@ func _tidy_records(records: Array, nums: Dictionary, path: String, depth: int) -
 						rec.erase(f)
 					else:
 						rec[f] = like
-				n += 1
+				n += _fixed(path + ".*." + String(f))
 				continue
 			n += _tidy_in(rec, f, null, path + ".*." + String(f), depth + 2)
 	return n
@@ -1617,7 +1627,7 @@ func _tidy_map(v: Dictionary, kind: String, path: String, depth: int) -> int:
 			continue
 		if not _fits(v[id], kind):
 			v.erase(id)
-			n += 1
+			n += _fixed(path + "." + String(id))
 	if kind == "D":
 		n += _tidy_records(v.values(), SAVE_FIELDS.get(path, {}), path, depth)
 	elif kind == "A":
@@ -1633,32 +1643,34 @@ func _tidy_map(v: Dictionary, kind: String, path: String, depth: int) -> int:
 const COUNTER_LISTS := ["cg", "cas_day"]
 
 
-static func _tidy_counter_list(v: Dictionary, id: String) -> int:
+func _tidy_counter_list(v: Dictionary, id: String) -> int:
 	var x = v[id]
 	if id == "cg":
 		if typeof(x) != TYPE_DICTIONARY:
 			v.erase(id)
-			return 1
+			return _fixed("counters." + id)
 		var n := 0
 		for g in (x as Dictionary).keys():
 			var st = x[g]
 			if typeof(st) != TYPE_DICTIONARY:
 				x.erase(g)
-				n += 1
+				n += _fixed("counters.cg." + String(g))
 				continue
 			for k in (st as Dictionary).keys():
 				if not _fits(st[k], "n"):
 					st.erase(k)
-					n += 1
+					n += _fixed("counters.cg.%s.%s" % [String(g), String(k)])
 		return n
 	if typeof(x) != TYPE_ARRAY:
 		v.erase(id)
-		return 1
+		return _fixed("counters." + id)
 	var a: Array = x
 	var keep := a.filter(func(e): return typeof(e) == TYPE_ARRAY and (e as Array).size() == 3 and _fits(e[0], "n") and _fits(e[1], "n") and _fits(e[2], "n"))
 	var bad := a.size() - keep.size()
 	if bad > 0:
 		v[id] = keep
+		for i in bad:
+			_fixed("counters." + id)
 	return bad
 
 
@@ -1689,7 +1701,7 @@ func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) ->
 		while i >= 0:
 			if _kind_of(a[i]) != want:
 				a.remove_at(i)
-				n += 1
+				n += _fixed("%s[%d]" % [path, i])
 			i -= 1
 		if want == "D":
 			n += _tidy_records(a, {}, path, depth)
@@ -1704,7 +1716,7 @@ func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) ->
 			bad.append(i)
 	if bad.size() == a.size():
 		a.clear()
-		return 1
+		return _fixed(path)
 	for i in bad:
 		var j: int = i
 		while j >= 0 and bad.has(j):
@@ -1714,8 +1726,16 @@ func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) ->
 			while bad.has(j):
 				j += 1
 		a[i] = a[j]
-		n += 1
+		n += _fixed("%s[%d]" % [path, i])
 	return n
+
+
+static func fixed_text(n: int, paths: PackedStringArray) -> String:
+	## "1 damaged value put right (lf.claims)": the log names what was wrong,
+	## so a repair that comes back every load can be traced (1.11.2).
+	var shown := paths.slice(0, 6)
+	var more := "" if paths.size() <= 6 else ", +%d more" % (paths.size() - 6)
+	return "%d damaged value%s put right (%s%s)" % [n, "" if n == 1 else "s", ", ".join(shown), more]
 
 
 func _keep_old_save(path: String, ver: int) -> void:

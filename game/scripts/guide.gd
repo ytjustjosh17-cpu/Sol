@@ -328,8 +328,8 @@ func _target_rect(t: String) -> Rect2:
 		"mypc":
 			# My PC (Earn's glyph, or the sidebar), then App Installer on its desktop.
 			var top = main._stack.back() if not main._stack.is_empty() else main._pages[main._current]
-			if top is PcDesktopPage and (top as PcDesktopPage).shell != null:
-				c = (top as PcDesktopPage).shell.icon("installer")
+			if Lazy.is_a(top, Lazy.PC_DESKTOP) and top.get("shell") != null:
+				c = top.get("shell").icon("installer")
 			elif Kit.desktop and main.has_method("nav_button"):
 				c = main.nav_button(8)
 			elif main._current == 0 and main._stack.is_empty() and main._pages[0].get("_pc_btn") != null:

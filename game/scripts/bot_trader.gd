@@ -179,7 +179,7 @@ class PipLink extends Row:
 		BotPage._fit(self)
 
 	func refresh() -> void:
-		face.set_state(PcPip.mood(), PcPip.looks())
+		face.set_state(PipMood.mood(), PipMood.looks())
 		if not Game.app_installed("pip"):
 			set_texts("Pip, your trading bot", "Free in App Installer", "Get Pip")
 		elif not Game.bot_owned():

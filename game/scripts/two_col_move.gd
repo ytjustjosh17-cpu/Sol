@@ -36,12 +36,13 @@ func _init(body: VBoxContainer, left: Array, right: Array, left_ratio := 0.42) -
 	_rcol.size_flags_stretch_ratio = 1.0 - left_ratio
 	_split.add_child(_lcol)
 	_split.add_child(_rcol)
+	# Upright the split waits hidden at the end of the page's column (1.11.2:
+	# it used to wait outside the tree, 3 orphan nodes for as long as the
+	# page lived); it goes with the page.
+	_split.visible = false
+	body.add_child(_split)
 	Kit.layout_changed.connect(_on_layout)
-	# Upright the split sits outside the tree: free it with the page, so it
-	# never lingers as an orphan.
 	body.tree_exiting.connect(func():
-		if is_instance_valid(_split) and _split.get_parent() == null:
-			_split.free()
 		if Kit.layout_changed.is_connected(_on_layout):
 			Kit.layout_changed.disconnect(_on_layout))
 
@@ -54,8 +55,9 @@ func _on_layout(_l: bool) -> void:
 func apply(land: bool) -> void:
 	if not is_instance_valid(_split):
 		return
-	if land and _split.get_parent() == null:
+	if land and not _split.visible:
 		_order = _body.get_children()
+		_order.erase(_split)
 		var at := -1
 		for n in _left + _right:
 			if n != null and n.get_parent() == _body:
@@ -67,20 +69,23 @@ func apply(land: bool) -> void:
 			_move(n, _lcol)
 		for n in _right:
 			_move(n, _rcol)
-		_body.add_child(_split)
+		if _split.get_parent() != _body:
+			_move(_split, _body)
 		_body.move_child(_split, mini(at, _body.get_child_count() - 1))
-	elif not land and _split.get_parent() != null:
-		_body.remove_child(_split)
+		_split.visible = true
+	elif not land and _split.visible:
+		_split.visible = false
 		for n in _left + _right:
 			if n != null and is_instance_valid(n) and n.get_parent() != _body:
 				n.get_parent().remove_child(n)
 				_body.add_child(n)
-		# Back in the upright order.
+		# Back in the upright order, the hidden split last.
 		var i := 0
 		for n in _order:
 			if is_instance_valid(n) and n.get_parent() == _body:
 				_body.move_child(n, i)
 				i += 1
+		_body.move_child(_split, -1)
 
 
 func _move(n: Node, to: Container) -> void:
