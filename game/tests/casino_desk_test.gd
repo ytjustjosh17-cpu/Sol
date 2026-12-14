@@ -389,7 +389,11 @@ func _run() -> void:
 			_ok(keys_ok, "%s: the keys line keeps each key with its word" % tag)
 			var kt: String = gp._keys_l.tooltip_text
 			var line_keys: Array = gp._keys_l.get_children().map(func(pr): return String(((pr as Node).get_child(0) as Label).text))
-			_ok(line_keys.has("Space") and line_keys.has("I") and line_keys.has("M") and line_keys.has("Esc") and line_keys.size() == 4 and kt.contains("M mute") and kt.contains("Esc"), "%s: one keys line (Space, I, M, Esc), every key in its tooltip %s" % [tag, line_keys])
+			if gp.status_in_dock:
+				# The slot bar (1.11.x): Space spin, -/+ bet, Esc close; the rest in its tooltip.
+				_ok(line_keys == ["Space", "-/+", "Esc"] and kt.contains("M mute") and kt.contains("I rules") and kt.contains("Esc close"), "%s: the slot keys line (Space, -/+, Esc), every key in its tooltip %s" % [tag, line_keys])
+			else:
+				_ok(line_keys.has("Space") and line_keys.has("I") and line_keys.has("M") and line_keys.has("Esc") and line_keys.size() == 4 and kt.contains("M mute") and kt.contains("Esc"), "%s: one keys line (Space, I, M, Esc), every key in its tooltip %s" % [tag, line_keys])
 			var mi: int = gp.mute_b.get_index() if gp.mute_b != null else -1
 			_ok(gp.mute_b != null and gp.mute_b.get_parent() == gp.header_right and mi == gp.rules_b.get_index() + 1, "%s: the speaker sits right of Rules" % tag)
 			# The money sits just above the bet bar (no dead gap between them).

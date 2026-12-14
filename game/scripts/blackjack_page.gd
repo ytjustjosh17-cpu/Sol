@@ -67,8 +67,12 @@ var _stand_b: Button
 var _double_b: Button
 var _split_b: Button
 var _hint_b: Button
+var _total_b: RoulettePage.TotalPill   # the bet beside the chips: a tap types one
+var _fly: Control                      # chips sliding from the tray to the bet spot
 
 var _bet := 0.0
+var _bet_n := 0             # chips in the bet's stack (one per tap; a typed bet as few as make it)
+var _hand := 0              # bumped by each deal, so a late "Place your bets" stays quiet
 var _denoms: Array = []
 var _staked := 0.0          # stakes taken for the hand on the table
 var _settled := true        # the hand on the table has been paid
@@ -100,10 +104,12 @@ func build_game() -> void:
 	_chip_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_chip_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_idle_row.add_child(_chip_row)
+	_total_b = RoulettePage.TotalPill.new("Bet")
+	_total_b.pressed.connect(_on_total)
+	_idle_row.add_child(_total_b)
 	_clear_b = _btn(quiet("Clear", Callable()), _on_clear)
-	_clear_b.custom_minimum_size.x = 58
+	_clear_b.custom_minimum_size = Vector2(72, PRIMARY_H)
 	_clear_b.size_flags_horizontal = Control.SIZE_FILL
-	_idle_row.add_child(_clear_b)
 	# During a hand: Hint, Split, Double; then Hit and Stand (Stand nearest the thumb).
 	_play_row = HBoxContainer.new()
 	_play_row.add_theme_constant_override("separation", 8)
@@ -120,6 +126,7 @@ func build_game() -> void:
 	var pr := HBoxContainer.new()
 	pr.add_theme_constant_override("separation", 8)
 	dock.add_child(pr)
+	pr.add_child(_clear_b)   # before a hand: [Clear][Deal]
 	_deal_b = primary("Deal", _on_deal)
 	pr.add_child(_deal_b)
 	_hit_b = _btn(quiet("Hit", Callable()), _on_hit)
@@ -136,6 +143,9 @@ func build_game() -> void:
 		_hint_b.tooltip_text = "Show the best play"
 		_clear_b.tooltip_text = "Take the bet back  (C)"
 		_deal_b.tooltip_text = "Deal  (Space)"
+	_fly = RoulettePage.fly_layer(self)
+	# Bets are open: said once across the felt as the table comes up.
+	_table.banner.show_call("Place your bets", UI.IVORY, 1.1, 0.5, func() -> bool: return _bj.phase != "player")
 
 
 func in_jackpot() -> bool:
@@ -244,6 +254,59 @@ func _rebuild_chips() -> void:
 		_chip_row.add_child(cb)
 	if _bet <= 0.0 or _bet > Game.casino_max_bet():
 		_bet = CasinoGame.start_bet(game_id(), Game.casino_max_bet(), _denoms[1] if _denoms.size() > 1 else _denoms[0])
+		_bet_n = RoulettePage.chip_count(_bet, 0)
+
+
+func _on_total() -> void:
+	## The bet beside the chips: type an amount for the bet spot.
+	if _bj.phase == "player":
+		Kit.toast("Bets are in for this hand")
+		Motion.shake(_total_b)
+		return
+	if _revealing:
+		Motion.shake(_total_b)
+		return
+	Kit.tick()
+	var lo: float = _denoms[0] if not _denoms.is_empty() else 0.01
+	CasinoGame.bet_entry(_bet if _bet > 0.0 else lo, lo, full_pay_x(), _typed)
+
+
+func _typed(v: float) -> void:
+	## A typed bet goes on the spot as one stack, within the table limit.
+	if _bj.phase == "player" or _revealing or not is_inside_tree():
+		return
+	var mx := Game.casino_max_bet()
+	if v > mx + 0.001:
+		v = mx
+		Kit.toast("That's all your chips")
+	_bet = v
+	_bet_n = RoulettePage.chip_count(v, 0)
+	_table.stop_rebet()
+	_table.drop_all = true   # the spot is empty until the typed stack lands
+	_slide_to_spot(_total_b, v)
+	refresh()
+
+
+func _slide_to_spot(from: Control, value: float) -> void:
+	## A chip slides from the tray (or the typed bet) to the bet spot; the
+	## stack grows by one as it lands. Less motion: it is simply there.
+	var spot := _table.get_global_transform() * _table.stack_base(_table.bet_center(0, 1), _bet_n)
+	if from == null or not from.is_visible_in_tree() or Motion.reduced():   # reduced-checked
+		Kit.sound("chip")
+		_table.landed()
+		return
+	var g := BlackjackPage.ChipSprite.new()
+	g.r = _table.bet_r()
+	g.tier = CasinoGame.chip_tier(value)
+	g.text = CasinoGame.chip_text(value)
+	_fly.add_child(g)
+	g.size = Vector2(g.r * 2.4, g.r * 2.4)
+	g.position = from.get_global_rect().get_center() - g.size * 0.5 - _fly.global_position
+	var top := spot - Vector2(0, RoulettePage.stack_rise(g.r, mini(_bet_n, RoulettePage.STACK_MAX)))
+	_table.in_flight += 1
+	_table._hold_busy(Motion.d(0.4))
+	CasinoDecor.chip_slide(g, top - g.size * 0.5 - _fly.global_position, 0.0, "chip")
+	RoulettePage.land_later(g, Motion.d(0.33), _table.landed)
 
 
 func _add_bet(v: float, cb: Control) -> void:
@@ -260,9 +323,12 @@ func _add_bet(v: float, cb: Control) -> void:
 		Kit.toast("That's all your chips")
 		Motion.shake(cb)
 		return
+	_table.stop_rebet()   # the last bet's stack is back at once, under this chip
 	_bet += v
+	_bet_n += 1
+	_table.banner.hide_now()
 	Kit.haptic("selection")
-	_table.chip_in(v)   # slides in with its click
+	_slide_to_spot(cb, v)   # from the tray onto the stack, with its click
 	refresh()
 
 
@@ -274,6 +340,7 @@ func _on_clear() -> void:
 		return
 	Kit.tick()
 	_bet = 0.0
+	_bet_n = 0
 	refresh()
 
 
@@ -302,9 +369,13 @@ func _on_deal() -> void:
 	_staked = _bet
 	_settled = false
 	_paid = 0.0
+	_hand += 1
 	_table.outcomes = []
 	_table.clear_cards()
 	_bj.deal(_bet)
+	# The dealer's call across the felt, a beat before the first card.
+	_table.banner.show_call("No more bets", UI.GOLD, 0.6)
+	_table.deal_lead = Motion.d(0.45)
 	_after_move()
 
 
@@ -392,6 +463,7 @@ func _settle() -> void:
 func _show_result() -> void:
 	_revealing = false
 	_hidden_win = 0.0
+	_table.banner.hide_now()   # (a hand over at the deal: the call never outlives it)
 	var res := _bj.result()
 	var outs: Array = []
 	for h in res["hands"]:
@@ -406,6 +478,11 @@ func _show_result() -> void:
 	_table.queue_redraw()
 	# The tags on the felt say win, push or lose; the win counts up in the status row.
 	win_fx(_paid, _staked, 2.5 if outs.has("blackjack") else 99.0, _table.get_global_rect().get_center())
+	# Once the result has had its moment, bets are open again (unless the
+	# next hand came first).
+	var h := _hand
+	_table.banner.show_call("Place your bets", UI.IVORY, 1.0, 2.6, func() -> bool:
+		return h == _hand and _bj.phase != "player" and not _revealing)
 	refresh()
 
 
@@ -529,6 +606,16 @@ func refresh() -> void:
 	status.set_chips(Game.chips() - (_hidden_win if _revealing else 0.0))
 	var on := _staked if (playing or _revealing) else _bet
 	_table.bet_amount = on
+	# The stack: a chip per tap; a double (or the split's second stake)
+	# stands as tall again.
+	var n := RoulettePage.chip_count(_bet, _bet_n)
+	if on > 0.0 and _bet > 0.0 and absf(on - _bet) > 0.005:
+		n = maxi(1, roundi(float(n) * on / _bet))
+	_table.bet_n = n if on > 0.0 else 0
+	_table.hand_n = RoulettePage.chip_count(_bet, _bet_n) if _bet > 0.0 else 1
+	_total_b.show_amount(on)
+	_total_b.modulate.a = 0.4 if (playing or _revealing) else 1.0
+	_clear_b.visible = not playing
 	_table.set_limit(Game.casino_max_bet())
 	_table.queue_redraw()
 	_idle_row.visible = not playing
@@ -568,10 +655,19 @@ class TableView extends Control:
 	var _busy_until := 0       # msec: chips on the move until then (is_busy)
 	var _shoe: CardNode
 	var _art: TableArt
+	var banner: RoulettePage.CallBanner   # "Place your bets", "No more bets" across the felt
+	var bet_n := 0             # chips in the bet's stack
+	var hand_n := 1            # chips in each split hand's stack
+	var in_flight := 0         # chips still sliding to the spot (the stack shows them as they land)
+	var drop_all := false      # a typed bet: the whole stack lands at once
+	var deal_lead := 0.0       # the next deal's first card waits this long (the call is said first)
 
 	func _init() -> void:
 		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		banner = RoulettePage.CallBanner.new()
+		banner.z_index = 70   # over the cards dealt under it
+		add_child(banner)
 		if Kit.desktop:
 			_art = TableArt.new()
 			_art.table = self
@@ -594,9 +690,42 @@ class TableView extends Control:
 			BlackjackPage.CARD = geo["card"]
 			_art.size = size
 			_art.queue_redraw()
+			# Across the felt between the dealer's cards and yours.
+			var a_top := float(geo["dealer_y"]) + float(geo["card"].y) + 34.0
+			var p_top := (geo["spots"][0] as Vector2).y - float(geo["bet_r"]) - 40.0 - float(geo["card"].y)
+			var bw := float(geo["tw"]) * 0.78
+			banner.lay_across(size, (a_top + p_top) * 0.5, float(geo["cx"]) - bw * 0.5, bw)
 		else:
 			_shoe.position = shoe_pos()
 			BlackjackPage.fit_cards(size.y)
+			# Between the dealer's cards and the bet circle.
+			var d_bot := 34.0 + BlackjackPage.CARD.y
+			var c_top := bet_center(0, 1).y - 27.0
+			banner.lay_across(Vector2(size.x - 8.0, size.y), (d_bot + c_top) * 0.5, 8.0)
+
+	func landed() -> void:
+		## A chip has reached the spot: the stack takes it.
+		in_flight = maxi(0, in_flight - 1)
+		if in_flight == 0:
+			drop_all = false
+		queue_redraw()
+
+	func stop_rebet() -> bool:
+		## A chip tapped while the last bet is on its way back: it is back now.
+		if _stack_off:
+			_stack_off = false
+			queue_redraw()
+			return true
+		return false
+
+	func stack_base(c: Vector2, n: int) -> Vector2:
+		## Where a bet's bottom chip sits in its circle: a taller stack starts
+		## lower, so it stays in its spot and clear of the hand's total.
+		return c - Vector2(0, 4) + Vector2(0, roundf(RoulettePage.stack_rise(bet_r(), n) * 0.6))
+
+	func stack_n() -> int:
+		## The chips the bet's stack shows now (those still sliding come as they land).
+		return 0 if drop_all else maxi(0, bet_n - in_flight)
 
 	func set_limit(v: float) -> void:
 		if _art != null and v != limit:
@@ -699,7 +828,8 @@ class TableView extends Control:
 		clear_chips()
 
 	func place_cards(want: Array) -> float:
-		var delay := 0.0
+		var delay := deal_lead
+		deal_lead = 0.0
 		var step := Motion.d(0.2)
 		var keep: Array = []
 		var flips: Array = []
@@ -929,7 +1059,7 @@ class TableView extends Control:
 		draw_arc(bc, 27.0, 0.0, TAU, 48, Color(UI.GOLD, 0.55), 1.5, true)
 		draw_arc(bc, 23.0, 0.0, TAU, 48, Color(UI.GOLD, 0.25), 1.0, true)
 		if bet_amount > 0.0 and not _stack_off:
-			CasinoGame.draw_chip_stack(self, bc - Vector2(0, 4), 18.0, CasinoGame.chip_tier(bet_amount), CasinoGame.chip_text(bet_amount), 3)
+			RoulettePage.draw_bet_stack(self, stack_base(bc, bet_n), bet_r(), bet_amount, stack_n())
 			if _cards.is_empty():
 				# Before the deal the amount reads in words under the circle.
 				draw_string(f, Vector2(bc.x - 60, bc.y + 46), "Bet " + Game.money_short(bet_amount), HORIZONTAL_ALIGNMENT_CENTER, 120, 15, UI.GOLD)
@@ -968,9 +1098,10 @@ class TableView extends Control:
 			if hand_labels.size() > 1 and outcomes.is_empty():
 				for i in hand_labels.size():
 					var b := float(hand_labels[i]["bet"])
-					CasinoGame.draw_chip_stack(self, bet_center(i, n) - Vector2(0, 4), bet_r(), CasinoGame.chip_tier(b), CasinoGame.chip_text(b), 3)
+					var hn := hand_n * (2 if bool(hand_labels[i]["doubled"]) else 1)
+					RoulettePage.draw_bet_stack(self, stack_base(bet_center(i, n), hn), bet_r(), b, hn)
 			elif bet_amount > 0.0:
-				CasinoGame.draw_chip_stack(self, bet_center(0, 1) - Vector2(0, 4), bet_r(), CasinoGame.chip_tier(bet_amount), CasinoGame.chip_text(bet_amount), 3)
+				RoulettePage.draw_bet_stack(self, stack_base(bet_center(0, 1), bet_n), bet_r(), bet_amount, stack_n())
 		if bet_amount <= 0.0 and _cards.is_empty():
 			var bc := bet_center(0, 1)
 			draw_string(UI.DISPLAY, Vector2(bc.x - 40, bc.y + 8), "BET", HORIZONTAL_ALIGNMENT_CENTER, 80, 22, Color(UI.FELT_INK, 0.8))

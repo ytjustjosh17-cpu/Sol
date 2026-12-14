@@ -9,8 +9,8 @@ const GAMES := [
 	# id, title, subtitle, page script, arg, gate ("slots" = Sol Casino, "tables" = High tables)
 	["forge", "Sun Forge", "Tumbling gems", "res://scripts/forge_page.gd", "forge", "slots"],
 	["classic", "Red Sun Classic", "Steady wins", "res://scripts/slots_page.gd", "classic", "slots"],
-	["neon", "Neon Reef", "Medium wins", "res://scripts/slots_page.gd", "neon", "slots"],
-	["vault", "Iron Vault", "Rare, big wins", "res://scripts/slots_page.gd", "vault", "slots"],
+	["neon", "Neon Reef", "Tumbling multiplier", "res://scripts/slots_page.gd", "neon", "slots"],
+	["vault", "Iron Vault", "Sticky wilds", "res://scripts/slots_page.gd", "vault", "slots"],
 	["crash", "Crash", "Cash out before it crashes", "res://scripts/crash_page.gd", "", "slots"],
 	["plinko", "Plinko", "Drop a ball", "res://scripts/plinko_page.gd", "", "slots"],
 	["roulette", "Roulette", "One zero", "res://scripts/roulette_page.gd", "", "tables"],

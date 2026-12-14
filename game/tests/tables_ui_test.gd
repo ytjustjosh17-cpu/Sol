@@ -4,7 +4,9 @@ extends SceneTree
 ##   $G --headless --path . -s res://tests/tables_ui_test.gd [-- <screenshot folder>]
 ##   rm override.cfg
 ## Checks money is exact, every stake is saved before the animation ends,
-## the table limit holds, and leaving mid-hand settles the hand.
+## the table limit holds, and leaving mid-hand settles the hand. On the felt:
+## chips stack where they are tapped, the typed total puts its amount on the
+## table, and "No more bets" shows before the result, never eating a tap.
 
 var fails := 0
 var checked_n := 0
@@ -130,7 +132,9 @@ func _run() -> void:
 	main.show_page(3)
 	await create_timer(0.6).timeout
 	await _roulette(kit)
+	await _roulette_felt(kit)
 	await _blackjack(kit)
+	await _blackjack_felt(kit)
 	await _sicbo(kit)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -506,5 +510,154 @@ func _sicbo(_kit) -> void:
 	await _tap(sp._roll_b)
 	_ok(absf(_bets() - rb0 - total) < 0.01, "sic bo: a real tap on Roll rolls, the stake taken once")
 	await create_timer(3.0).timeout
+	main.pop()
+	await create_timer(0.6).timeout
+
+
+# ---- chips on the felt: the typed total, stacks, the croupier's calls ----------
+
+func _type_bet(kit, pill: Control, amount: float) -> bool:
+	## A real tap on the total beside the chips, then the amount typed into
+	## "Your bet" and sent. False when no box opened.
+	await _tap(pill)
+	await create_timer(0.4).timeout
+	var field: LineEdit = null
+	for f in root.find_children("*", "LineEdit", true, false):
+		if (f as LineEdit).is_visible_in_tree():
+			field = f
+	if field == null:
+		return false
+	field.text = str(int(amount))
+	field.text_submitted.emit(field.text)
+	await create_timer(0.5).timeout
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	return true
+
+
+func _cell_under(rp, p: Vector2) -> String:
+	for k in rp._cells.keys():
+		var b: Button = rp._cells[k]
+		if b.is_visible_in_tree() and b.get_global_rect().grow(-4.0).has_point(p):
+			return String(k)
+	return ""
+
+
+func _roulette_felt(kit) -> void:
+	main.show_page(3)
+	await create_timer(0.4).timeout
+	var rp = load("res://scripts/roulette_page.gd").new()
+	main.push(rp)
+	await create_timer(1.2).timeout
+	g.reduce_motion = false
+	var chip: float = rp._chip
+	# Stacks: four real taps on 17 make a stack four chips high; more taps
+	# stop at the stack's height and add a count, the total stays exact.
+	var c17: Button = await _show_cell(rp, "straight:17")
+	for i in 4:
+		await _tap(c17)
+	await create_timer(0.5).timeout   # the last chip has landed
+	var m17 = rp._marks["straight:17"]
+	_ok(int(rp._bets["straight:17"]["n"]) == 4 and m17.n == 4 and m17.visible and absf(m17.amount - chip * 4.0) < 0.01, "roulette: four taps on 17 stack four chips (%d, shows %s)" % [m17.n, g.money(m17.amount)])
+	_ok(absf(rp._table_total() - chip * 4.0) < 0.01 and rp._total_b._val.text == g.money_short(chip * 4.0), "roulette: the total beside the chips says what is on the table (%s)" % rp._total_b._val.text)
+	var cred: Button = await _show_cell(rp, "red")
+	await _tap(cred)
+	c17 = await _show_cell(rp, "straight:17")
+	for i in 3:
+		await _tap(c17)
+	await create_timer(0.5).timeout
+	_ok(m17.n == 7 and absf(m17.amount - chip * 7.0) < 0.01 and absf(rp._table_total() - chip * 8.0) < 0.01, "roulette: seven chips on 17 and one on Red, the total exact (%s)" % g.money(rp._table_total()))
+	var rise_5: float = rp.stack_rise(m17.r, 5)
+	_ok(is_equal_approx(rp.stack_rise(m17.r, 7), rise_5) and rp.stack_rise(m17.r, 4) < rise_5, "roulette: a stack grows to %d chips high, then a count" % rp.STACK_MAX)
+	await _tap(rp._undo_b)
+	await create_timer(0.4).timeout
+	_ok(m17.n == 6 and absf(rp._table_total() - chip * 7.0) < 0.01, "roulette: Undo takes one chip off the stack")
+	# The typed total: the amount goes on the spot used last, as one stack.
+	var typed := floorf(minf(g.casino_max_bet(), g.chips()) * 0.3 / 10.0) * 10.0
+	var on_red: float = rp._bets["red"]["amount"]
+	var opened: bool = await _type_bet(kit, rp._total_b, typed)
+	await create_timer(0.5).timeout
+	_ok(opened, "roulette: a tap on the total opens Your bet")
+	_ok(absf(float(rp._bets["straight:17"]["amount"]) - typed) < 0.01 and absf(rp._table_total() - (typed + on_red)) < 0.01, "roulette: the typed amount goes on 17, the spot used last (%s on 17, %s in all)" % [g.money(float(rp._bets["straight:17"]["amount"])), g.money(rp._table_total())])
+	_ok(m17.visible and absf(m17.amount - typed) < 0.01 and m17.n == rp.chip_count(typed, 0) and m17.n <= rp.STACK_MAX, "roulette: the typed bet stands as one stack of chips (%d high)" % m17.n)
+	await _tap(rp._clear_b)
+	cred = await _show_cell(rp, "red")
+	await _tap(cred)
+	await _type_bet(kit, rp._total_b, typed)
+	_ok(absf(rp._table_total() - typed) < 0.01, "roulette: typed on an otherwise empty table, the table holds exactly that (%s)" % g.money(rp._table_total()))
+	# The calls: "No more bets" across the felt once the spin starts, never
+	# taking a tap, and gone when the result shows.
+	var won0 := _won()
+	var before: float = g.chips()
+	var stake: float = rp._table_total()
+	var h0: int = rp._history.size()
+	await _tap(rp._spin_b)
+	var b = rp._banner
+	_ok(rp._spinning and b.visible and b.text == "No more bets" and b.mouse_filter == Control.MOUSE_FILTER_IGNORE and rp._history.size() == h0, "roulette: No more bets across the felt before the result")
+	var w := 0
+	while rp._spinning and w < 80:
+		await create_timer(0.1).timeout
+		w += 1
+	_ok(not rp._spinning and rp._history.size() == h0 + 1 and b.showing() != "No more bets", "roulette: the result shows and No more bets is gone")
+	_ok(absf(g.chips() - (before - stake + (_won() - won0))) < 0.01, "roulette: a typed bet pays like any other (chips exact)")
+	# Then "Place your bets" (still never a tap): a chip lands through it.
+	w = 0
+	while b.showing() != "Place your bets" and w < 50:
+		await create_timer(0.1).timeout
+		w += 1
+	var at: Vector2 = b.get_global_rect().get_center()
+	var key := ""
+	for d in [Vector2.ZERO, Vector2(24, 0), Vector2(24, 12), Vector2(-24, -12)]:   # (the middle can fall between two cells)
+		key = _cell_under(rp, at + d)
+		if key != "":
+			at += d
+			break
+	_ok(b.showing() == "Place your bets" and key != "", "roulette: Place your bets across the felt once the result has shown (over %s; showing '%s', at %s, tab %d)" % [key, b.showing(), str(at), rp._tabs.index])
+	if key != "":
+		await _wobble_tap(at)
+		_ok(rp._bets.has(key) and not b.visible, "roulette: a tap through the banner places a chip on %s, and the banner steps aside" % key)
+	await _shot("44_roulette_stacks")
+	main.pop()
+	await create_timer(0.6).timeout
+
+
+func _blackjack_felt(kit) -> void:
+	main.show_page(3)
+	await create_timer(0.4).timeout
+	var bp = load("res://scripts/blackjack_page.gd").new()
+	main.push(bp)
+	await create_timer(1.2).timeout
+	g.reduce_motion = false
+	await _tap(bp._clear_b)
+	var v: float = bp._denoms[1]
+	var cb: Control = bp._chip_row.get_child(1)
+	for i in 3:
+		await _tap(cb)
+	await create_timer(0.5).timeout
+	_ok(absf(bp._bet - v * 3.0) < 0.01 and bp._bet_n == 3 and bp._table.bet_n == 3 and bp._table.stack_n() == 3, "blackjack: three chips tapped stand three high in the bet circle (%d)" % bp._table.stack_n())
+	_ok(bp._total_b._val.text == g.money_short(v * 3.0), "blackjack: the bet beside the chips reads %s" % bp._total_b._val.text)
+	var typed := floorf(minf(g.casino_max_bet(), g.chips()) * 0.4 / 10.0) * 10.0
+	var opened: bool = await _type_bet(kit, bp._total_b, typed)
+	await create_timer(0.5).timeout
+	_ok(opened and absf(bp._bet - typed) < 0.01 and absf(bp._table.bet_amount - typed) < 0.01 and bp._table.stack_n() == load("res://scripts/roulette_page.gd").chip_count(typed, 0), "blackjack: the typed bet goes on the spot as a stack (%s, %d chips)" % [g.money(bp._bet), bp._table.stack_n()])
+	var before: float = g.chips()
+	var won0 := _won()
+	await _tap(bp._deal_b)
+	var b = bp._table.banner
+	_ok(b.visible and b.text == "No more bets" and b.mouse_filter == Control.MOUSE_FILTER_IGNORE and absf(bp._staked - typed) < 0.01, "blackjack: No more bets across the felt at the deal, the typed bet staked")
+	await create_timer(0.6).timeout
+	await _play_by_strategy(bp)
+	var w := 0
+	while (bp._revealing or bp._bj.phase == "player") and w < 60:
+		await create_timer(0.1).timeout
+		w += 1
+	_ok(bp._settled and not bp._revealing and b.showing() != "No more bets", "blackjack: the result shows and No more bets is gone")
+	_ok(absf(g.chips() - (before - bp._staked + (_won() - won0))) < 0.01, "blackjack: money exact with a typed bet")
+	w = 0
+	while b.showing() != "Place your bets" and w < 50:
+		await create_timer(0.1).timeout
+		w += 1
+	_ok(b.showing() == "Place your bets" and b.mouse_filter == Control.MOUSE_FILTER_IGNORE, "blackjack: Place your bets across the felt after the result, never a tap")
+	await _shot("45_blackjack_stack")
 	main.pop()
 	await create_timer(0.6).timeout

@@ -68,7 +68,8 @@ func build_game() -> void:
 		_grid.head_l = _head
 		_grid.fs_l = _fs_l
 		_grid.tm_l = _tm_l
-	# Dock: the bet, then Bonus (buy free spins) / 2× chance (the ante) / Auto, then SPIN.
+	# Dock: the one slot bar (CasinoGame.slot_bar): chips and win, the bet
+	# beside the Bonus buy box, then Auto, Spin and Quick.
 	_bet = BetBar.new()
 	_bet.external = true
 	_bet.stepped.connect(_step_bet)
@@ -89,17 +90,28 @@ func build_game() -> void:
 			if absf(stake() - v) > 0.005:
 				Kit.toast("Bet rounded to %s" % Game.money_short(stake()))
 			_refresh_bet()))
-	# Quick spins sit where the ½ and ×2 would be (the forge steps its own ladder).
-	_bet.add_child(quick_button(func(): _grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0))
-	dock.add_child(_bet)
 	_buy_b = bonus_button(_on_buy)
 	_ante_b = quiet("", func(): set_ante(not ante))
 	_auto_b = quiet("Auto", _on_auto)
 	_auto_b.set_meta("auto", true)   # A on a computer
-	dock_row([_buy_b, _ante_b, _auto_b])   # three equal pills
-	_spin_b = primary("SPIN", _on_spin_pressed)
+	_spin_b = primary("Spin", _on_spin_pressed)
 	_spin_b.add_theme_font_size_override("font_size", GO_FS)
-	dock.add_child(_spin_b)
+	var qb := quick_button(func(): _grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0)
+	if Kit.desktop:
+		slot_bar(_bet, _buy_b, _auto_b, _spin_b, qb, _ante_b)   # the rail has room for the 2× chance
+	else:
+		# A phone: the 2× chance switch sits by the grid, left of the tumble
+		# win (as the machine's own extra), so the bar matches the other slots.
+		slot_bar(_bet, _buy_b, _auto_b, _spin_b, qb)
+		_ante_b.custom_minimum_size = Vector2(56, 48)
+		_ante_b.text = "2× chance"
+		_ante_b.size_flags_horizontal = Control.SIZE_FILL
+		_ante_b.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
+		hh.add_child(_ante_b)
+		hh.move_child(_ante_b, 0)
+		hh.custom_minimum_size = Vector2(0, 48)
+		# A narrow header: the switch says just "2×", so the tumble win line fits.
+		hh.resized.connect(func(): _ante_b.text = "2× chance" if hh.size.x >= 330.0 else "2×")
 	_shown_chips = Game.chips()
 	_grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0
 	_build_ladder()
@@ -217,11 +229,12 @@ func _refresh_bet() -> void:
 	_bet.show_text(Game.money_short(stake()), cn if cn != "" else (("2× chance: bet ×%s" % str(ForgeMath.ANTE_X)) if ante else ""), cn != "")
 	_grid.bet_text = Game.money_short(stake())
 	# Named as on Red Sun: "Bonus" buys free spins, its price under it.
-	set_bonus_price(_buy_b, math.buy_cost(bet()))
+	set_bonus_price(_buy_b, math.buy_cost(bet()), ForgeMath.BUY_X)
 	_buy_b.tooltip_text = "Buy %d free spins for %s" % [ForgeMath.FREE_SPINS, Game.money_short(math.buy_cost(bet()))] if Kit.desktop else ""
 	# The ante, in plain words: a switch, gold and filled when on (the bet
 	# under it then says "2× chance" too, so it is never colour alone).
-	_ante_b.text = "2× chance"
+	if Kit.desktop:
+		_ante_b.text = "2× chance"   # a phone: the header's width picks the word (build_game)
 	_ante_b.tooltip_text = "Bet ×%s for about twice the chance of free spins" % str(ForgeMath.ANTE_X) if Kit.desktop else ""
 	if ante:
 		UI.paint(_ante_b, UI.GOLD, UI.INK, rad(24))
@@ -249,7 +262,8 @@ func refresh() -> void:
 func _update_buttons() -> void:
 	if _spin_b == null:
 		return
-	_spin_b.text = "SKIP" if _busy else ("STOP AUTO" if auto_on else "SPIN")
+	# The one button says what it does now: Spin, Skip (hurry the tumbles), Stop (autospin).
+	_spin_b.text = "Skip" if _busy else ("Stop" if auto_on else "Spin")
 	set_go(_spin_b, _busy or auto_on or Game.chips() >= stake())
 	_auto_b.text = ("%d left" % auto_left if auto_left > 0 else "Stop") if auto_on else "Auto"
 	UI.paint(_auto_b, UI.RAISED, UI.GOLD if auto_on else UI.TEXT, rad(24))
@@ -261,6 +275,8 @@ func _update_buttons() -> void:
 	var inf := _grid.in_feature()
 	_fs_box.visible = inf
 	_tm_box.visible = inf
+	if not Kit.desktop:
+		_ante_b.visible = not inf   # the switch can't change in a feature; its spins left show there
 
 
 # ---- playing ------------------------------------------------------------------

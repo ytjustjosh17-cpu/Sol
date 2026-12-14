@@ -43,6 +43,13 @@ func _run() -> void:
 	quit(1 if fails > 0 else 0)
 
 
+func _jp_show(kit: Node) -> Node:
+	for c in kit.get_children():
+		if c is JackpotShow and not c.is_queued_for_deletion():
+			return c
+	return null
+
+
 # ---- maths -------------------------------------------------------------------
 
 func _poker() -> void:
@@ -546,18 +553,24 @@ func _pages() -> void:
 	## Wait for the ball to land (slow when the lanes run side by side).
 	for _w in range(50):
 		await create_timer(0.2).timeout
-		if g.jackpot_pending() == 0.0 and kit._cele_open:
+		if g.jackpot_pending() == 0.0 and _jp_show(kit) != null:
 			break
 	g.reduce_motion = keep_rm
 	_ok(g.jackpot_pending() == 0.0 and g.chips() >= jc0 - g.casino_ref_bet() + jwin - 1.0, "jackpot: the plinko round pays the pot into chips, even in a losing bucket (%s)" % g.money_short(jwin))
-	_ok(kit._cele_open, "jackpot: a gold celebration shows")
+	_ok(_jp_show(kit) != null, "jackpot: the full-screen jackpot show plays")
 	# The "Last" strip shows the real net of that round: the win and the jackpot, less the bet.
 	var jlast: Array = g.ui.get("casino_last", {}).get("plinko", [])
 	var jnet := (float(g.counters.get("casino_won", 0.0)) - jw0) - (float(g.counters.get("casino_bet", 0.0)) - jb0)
 	_ok(not jlast.is_empty() and absf(float(jlast[0]) - jnet) < 0.02 and jnet > 0.0, "jackpot: the Last strip shows the real net with the jackpot (%s, paid net %s)" % [str(jlast[0]) if not jlast.is_empty() else "-", g.money_short(jnet)])
 	var jr0 := int(g.counters.get("casino_rounds", 0))
 	await _tap(jpp._go)
-	_ok(int(g.counters.get("casino_rounds", 0)) == jr0 + 1, "jackpot: a real tap on Drop plays while the celebration shows (it never blocks taps)")
+	await create_timer(0.4).timeout
+	_ok(int(g.counters.get("casino_rounds", 0)) == jr0 and _jp_show(kit) == null, "jackpot: a tap skips the show and goes no further (no round played under it)")
+	await _tap(jpp._go)
+	_ok(int(g.counters.get("casino_rounds", 0)) == jr0 + 1, "jackpot: the next tap on Drop plays")
+	var jshow := JackpotShow.debug_show(self)
+	await create_timer(JackpotShow.LIFE + 0.6).timeout
+	_ok(not is_instance_valid(jshow), "jackpot: the show frees itself after %.1f s, blocking nothing longer" % JackpotShow.LIFE)
 	while kit.close_top():
 		await create_timer(0.2).timeout
 	main.pop()
@@ -609,6 +622,11 @@ func _pages() -> void:
 	_ok(r_ok, "jackpot: roulette says so, Win shows %s and the chips are current (line '%s', win '%s', chips '%s' of %s)" % [g.money_short(rwon), jrp._win_l.text, jrp.status.win_l.text, jrp.status.chips_l.text, g.money(g.chips())])
 	main.pop()
 	await create_timer(0.5).timeout
+	# The jackpot shows from the rounds above have had their 3.6 s (they take taps while up).
+	for _w in range(30):
+		if _jp_show(root.get_node("Kit")) == null:
+			break
+		await create_timer(0.2).timeout
 	# Bets: a game opens at about 2% of the table limit, then at the last bet you chose.
 	var mb: float = g.casino_max_bet()
 	g.ui.erase("casino_bets")
@@ -655,10 +673,7 @@ func _pages() -> void:
 	var qp = load("res://scripts/slots_page.gd").new("classic")
 	main.push(qp)
 	await create_timer(0.6).timeout
-	var qb: Button = null
-	for b in qp._bet.get_children():
-		if b is Button and (b as Button).text == "Quick":
-			qb = b
+	var qb: Button = qp.find_meta_button("quick")   # 1.11.x: in the slot bar's Spin row
 	_ok(qb != null and qb.is_visible_in_tree() and qp._machine.speed == 1.0, "quick spins: the slots show a Quick switch, off at first")
 	if qb != null:
 		qb.pressed.emit()

@@ -1121,7 +1121,8 @@ func _run() -> void:
 	for jn in 200000:
 		if game._jackpot_roll(1000000 + jn):
 			hits += 1
-	_check(hits > 4 and hits < 40, "about 1 in %d bets wins (%d in 200,000)" % [int(1.0 / Data.JP_CHANCE), hits])
+	var jp_want := 200000.0 * Data.JP_CHANCE
+	_check(hits > jp_want * 0.25 and hits < jp_want * 2.4, "about 1 in %d bets wins (%d in 200,000)" % [int(1.0 / Data.JP_CHANCE), hits])
 	_check(float(game.records()[6][1]) >= jp_paid - 0.01, "Records keep the biggest jackpot")
 	game.cash = 2.0e10
 	game.do_rebirth()

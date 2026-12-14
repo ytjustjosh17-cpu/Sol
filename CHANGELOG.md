@@ -1,5 +1,33 @@
 # Changelog
 
+## Neon Reef tumbles, with a growing multiplier
+
+- Winning groups on Neon Reef now melt away and new symbols drop in, again and again while groups keep forming.
+- A meter beside the reels fills with every tumble win: each one adds ×0.5 to the next win in that spin (×1, ×1.5, ×2 and up, to ×20).
+- In free spins the meter keeps growing for the whole feature instead of a flat ×2.
+- The machine still pays back what it did on average. Its Bonus buy now costs 19.2 bets, as the free spins are worth more.
+
+## Iron Vault: sticky wilds in free spins
+
+- In Iron Vault's free spins, each wild that lands carries ×2, ×3 or ×5 and locks in place for the rest of the feature, marked with its badge.
+- A line through sticky wilds pays times their multipliers added together. The flat ×2 is gone. On average the feature pays what it did before.
+
+## One bar on every slot machine
+
+- All four slot machines share one bar: your chips and win, the bet with - and + (tap it to type an amount), a Buy bonus box with its price and how many bets that is, then Auto, a big Spin and Quick.
+- Spin says what it will do: Spin, Stop, or Free and the spins left. Sun Forge's 2× chance switch sits beside its grid on a phone.
+- PC: the keys line under the bar reads Space spin, -/+ bet, Esc close.
+
+## Chips on the table
+
+- Roulette and blackjack: a chip row with the total on the table beside it. Tap the total to type an amount.
+- Chips slide onto the spot you tap and stack up, with a ×N tag on tall stacks.
+- "Place your bets", then "No more bets" across the felt before the wheel stops or the cards come.
+
+## Jackpot: better odds and a big moment
+
+- The jackpot is now 1 in 8,000 bets (was 1 in 12,000). To keep every game fair to the house, 3% of wins feeds it (was 2%).
+- Hitting it is now a big moment, phone and PC: the screen dims, the red sun swells and bursts into gold rays, JACKPOT lands in huge letters, the amount counts up and coins shower down. About 3.5 seconds; tap to skip. With Less motion it is a calm fade.
 ## Faster start: the game is a bit easier
 
 - The first days go much quicker: companies earn up to four times as much at the start of every run, easing back to normal by £300M. A week in, a steady player is worth about £2B (it was about £200M).

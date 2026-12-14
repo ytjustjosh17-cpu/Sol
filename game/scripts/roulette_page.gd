@@ -46,6 +46,12 @@ var _undo_b: Button
 var _clear_b: Button
 var _again_b: Button
 var _spin_b: Button
+var _total_b: TotalPill   # the chips on the table, beside the chip row: a tap types a bet
+var _banner: CallBanner   # "Place your bets" and "No more bets" across the felt
+var _fly: Control         # chips sliding from the tray to the felt (over everything, never a tap)
+var _last_key := ""       # the spot the last chip went on: a typed bet goes there
+var _round := 0           # bumped by each spin, so a late "Place your bets" stays quiet
+var _said_result := false # the result line shows a result (the next chip says bets are open)
 
 var _cells := {}          # bet key -> Button
 var _marks := {}          # bet key -> ChipMark
@@ -183,7 +189,14 @@ func build_game() -> void:
 		_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_fx.z_index = 2
 		board.add_child(_fx)
-	# Dock, two rows: the chips and Clear, then [Undo][Spin][Rebet].
+	# "Place your bets" and "No more bets": a calm band across the felt
+	# (never takes a tap), over the wheel while it spins.
+	_banner = CallBanner.new()
+	_banner.z_index = 4
+	board.add_child(_banner)
+	board.resized.connect(func(): _banner.lay_across(board.size, board.size.y * 0.5))
+	# Dock, two rows: the chips and the total on the table (a tap types a
+	# bet), then [Clear][Undo][Spin][Rebet].
 	var rail := HBoxContainer.new()
 	rail.add_theme_constant_override("separation", 8)
 	rail.custom_minimum_size = Vector2(0, 52)
@@ -193,22 +206,26 @@ func build_game() -> void:
 	_chip_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_chip_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rail.add_child(_chip_row)
+	_total_b = TotalPill.new("Total")
+	_total_b.pressed.connect(_on_total)
+	rail.add_child(_total_b)
 	_clear_b = quiet("Clear", _on_clear)
-	_clear_b.size_flags_horizontal = Control.SIZE_FILL
-	_clear_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_clear_b.custom_minimum_size = Vector2(64, 48)
-	rail.add_child(_clear_b)
 	_undo_b = quiet("Undo", _on_undo)
 	_again_b = quiet("Rebet", _on_again)
 	_spin_b = primary("Spin", _on_spin)
-	for b in [_undo_b, _again_b]:
+	for b in [_clear_b, _undo_b, _again_b]:
 		(b as Button).size_flags_horizontal = Control.SIZE_FILL
-		(b as Button).custom_minimum_size = Vector2(72, PRIMARY_H)
-	dock_row([_undo_b, _spin_b, _again_b])
+		(b as Button).custom_minimum_size = Vector2(60, PRIMARY_H)
+		tight(b)
+	_spin_b.clip_text = true   # four buttons on the narrowest phone: Spin never widens the row
+	dock_row([_clear_b, _undo_b, _spin_b, _again_b])
+	_fly = fly_layer(self)
 	if Kit.desktop:
 		_undo_b.tooltip_text = "Undo the last chip  (Backspace)"
 		_clear_b.tooltip_text = "Take every chip off  (C)"
 		_again_b.tooltip_text = "Rebet the last spin, or double the table  (R)"
+	# Bets are open: said once across the felt as the table comes up.
+	_banner.show_call("Place your bets", UI.IVORY, 1.1, 0.5, func() -> bool: return not _spinning)
 
 
 func layout_changed_game(land: bool) -> void:
@@ -425,18 +442,19 @@ func _put(key: String, r: Rect2) -> void:
 	b.custom_minimum_size = r.size
 	var m: ChipMark = _marks[key]
 	m.z_index = 0
-	m.size = Vector2(26, 26)
-	m.home = Vector2(r.size.x - 28.0, r.size.y * 0.5 - 13.0)
-	if r.size.y > 120.0:   # the tall zero: the chip sits under the number
-		m.home = Vector2(r.size.x * 0.5 - 13.0, r.size.y * 0.5 + 18.0)
-	elif _full:
-		# The whole table: the chips sit in the cell's lower right, so the
-		# printed number or word stays readable.
-		var d := floorf(clampf(minf(r.size.x, r.size.y) * 0.44, 20.0, 34.0))
-		m.size = Vector2(d, d)
-		m.home = r.size - Vector2(d + 3.0, d + 5.0)
+	# The stack stands in the cell's lower right and grows up from there.
+	m.r = 13.0
+	var pad := Vector2(1.0, 1.0)
+	if _full:
+		# The whole table: sized to the cell, so the printed number or word
+		# stays readable.
+		m.r = floorf(clampf(minf(r.size.x, r.size.y) * 0.44, 20.0, 34.0)) * 0.5
+		pad = Vector2(2.0, 4.0)
 		m.z_index = 1
-	m.stack = _full
+	m.size = ChipMark.box(m.r)
+	m.home = r.size - m.size - pad
+	if r.size.y > 120.0:   # the tall zero: the stack sits under the number
+		m.home = Vector2((r.size.x - m.size.x) * 0.5, r.size.y * 0.5 + 6.0)
 	m.position = m.home
 
 
@@ -664,6 +682,8 @@ func _paint_cell(b: Button, bg: Color, win: bool) -> void:
 		if st == "hover" and Kit.desktop:
 			fill = bg.lightened(0.12)   # a computer: the cell under the mouse lifts
 		var sb := UI.box(fill, 8)
+		sb.content_margin_left = 8.0   # a number moved left for its chips keeps off the edge
+		sb.content_margin_right = 8.0
 		sb.border_color = UI.GOLD if win else bg.lightened(0.18).lerp(UI.FELT_LINE, 0.5)
 		sb.set_border_width_all(3 if win else 1)
 		if not win:
@@ -795,7 +815,11 @@ func _draw_print() -> void:
 			var col: Color = red_tone() if RouletteMath.color(n) == "red" else UI.ROUL_BLACK
 			_mat.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-3.0), 4.0), Color(col, 0.92))
 			_mat.draw_polyline(_top_line(r.grow(-3.0)), Color(UI.IVORY, 0.12), 1.0, true)
-			_print_text(f, str(n), r, nfs, UI.IVORY)
+			# Chips on it stand lower right: the number moves left of them.
+			var tr := r
+			if _bets.has(key):
+				tr.size.x = maxf(r.size.x * 0.45, (_marks[key] as Control).position.x + 2.0)
+			_print_text(f, str(n), tr, nfs, UI.IVORY)
 		elif key == "red" or key == "black":
 			# Red and black as diamonds, the way a real felt prints them.
 			var c := r.get_center()
@@ -859,45 +883,47 @@ func _place(key: String, type: String, arg) -> void:
 		Motion.shake(b)
 		return
 	_clear_winners()
+	_bets_open()
 	_undo.append(_bets.duplicate(true))
-	var fresh := not _bets.has(key)
-	if fresh:
-		_bets[key] = {"type": type, "arg": arg, "amount": 0.0}
-	_bets[key]["amount"] = float(_bets[key]["amount"]) + _chip
+	if not _bets.has(key):
+		_bets[key] = {"type": type, "arg": arg, "amount": 0.0, "n": 0}
+	var was := float(_bets[key]["amount"])
+	var was_n := int(_bets[key].get("n", 0))
+	_bets[key]["amount"] = was + _chip
+	_bets[key]["n"] = was_n + 1
+	_last_key = key
 	Kit.haptic("selection")
 	_update_marks()
-	if _full:
-		_slide_chip(key, fresh)   # the chip slides from your stack (its own sound)
-	else:
-		Kit.sound("chip")
+	_slide_in(key, _chosen_chip(), _chip, was, was_n)   # from the tray onto its stack (its own sound)
 	refresh()
 
 
-func _slide_chip(key: String, fresh: bool) -> void:
-	## A computer: a new bet's chip slides out of the chosen chip in the rail
-	## (a copy on the unclipped layer; the real one shows as it lands);
-	## another chip on a bet drops onto its stack.
-	var m: ChipMark = _marks[key]
-	m.position = m.home
-	var src: Control = null
+func _chosen_chip() -> Control:
 	for o in _chip_row.get_children():
 		if o is ChipButton and (o as ChipButton).selected:
-			src = o
-	if not fresh or src == null or Motion.reduced():   # reduced-checked (chip_slide just places it)
-		m.position = m.home - Vector2(0, 10)
-		CasinoDecor.chip_slide(m, m.home, 0.0, "chip" if fresh else "chip_stack")
+			return o
+	return null
+
+
+func _slide_in(key: String, from: Control, value: float, was: float, was_n: int) -> void:
+	## A chip slides from the tray (or the typed total) to the top of the
+	## spot's stack on the unclipped layer; the stack shows what it had
+	## until the chip lands, then grows by one.
+	var m: ChipMark = _marks[key]
+	var n := int(_bets[key].get("n", 1))
+	var to_cell: Control = _cells[key]
+	if from == null or not from.is_visible_in_tree() or not to_cell.is_visible_in_tree() or Motion.reduced():   # reduced-checked (it is simply there)
+		Kit.sound("chip" if was_n <= 0 else "chip_stack")
 		return
-	var g := FlyChip.new(_chip, m.size.x * 0.5)
+	m.set_amount(was, was_n)
+	m.visible = was_n > 0
+	var g := FlyChip.new(value, m.r)
 	g.single = true
-	g.position = src.get_global_rect().get_center() - _fx.global_position - g.size * 0.5
-	_fx.add_child(g)
-	m.modulate.a = 0.0
-	CasinoDecor.chip_slide(g, m.global_position - _fx.global_position, 0.0, "chip")
-	var gen := _fx_gen
-	_after(Motion.d(0.33), func():
-		if gen == _fx_gen:
-			m.modulate.a = 1.0
-			g.queue_free())
+	_fly.add_child(g)
+	g.position = from.get_global_rect().get_center() - g.size * 0.5 - _fly.global_position
+	var top := m.global_position + m.top_center(n) - _fly.global_position
+	CasinoDecor.chip_slide(g, top - g.size * 0.5, 0.0, "chip" if was_n <= 0 else "chip_stack")
+	land_later(g, Motion.d(0.33), _update_marks)
 
 
 func _update_marks() -> void:
@@ -906,8 +932,16 @@ func _update_marks() -> void:
 		var m: ChipMark = _marks[k]
 		var amt := float(_bets[k]["amount"]) if _bets.has(k) else 0.0
 		m.visible = amt > 0.0
-		m.set_amount(amt)
+		m.set_amount(amt, chip_count(amt, int(_bets[k].get("n", 0))) if amt > 0.0 else 0)
 		on[_tab_of(k)] += amt
+		# The stack stands on the cell's right: its number or word moves left
+		# so it stays readable (a computer prints it, see _draw_print).
+		var cell: Button = _cells[k]
+		cell.alignment = HORIZONTAL_ALIGNMENT_LEFT if amt > 0.0 and not _full and cell.size.y < 120.0 else HORIZONTAL_ALIGNMENT_CENTER
+	if _full:
+		_mat.queue_redraw()
+	if _total_b != null:
+		_total_b.show_amount(_table_total())
 	# Each tab says what's on it, so chips on the other half are never forgotten.
 	var names := ["Numbers", "Outside"]
 	for i in 2:
@@ -971,9 +1005,73 @@ func _on_again() -> void:
 	Kit.tick()
 	_again_until = Time.get_ticks_msec() + TAP_HOLD_MS   # its own hold: Spin right after stays quick
 	_clear_winners()
+	_bets_open()
 	_undo.append(_bets.duplicate(true))
+	if not _bets.is_empty():   # ×2: every stack twice as tall
+		for k in next.keys():
+			next[k]["n"] = chip_count(float(_bets[k]["amount"]), int(_bets[k].get("n", 0))) * 2
 	_bets = next
 	_update_marks()
+	refresh()
+
+
+func _bets_open() -> void:
+	## A chip goes down after a spin: the result line says bets are open again.
+	_banner.hide_now()
+	if _said_result:
+		_said_result = false
+		_win_l.text = "Place your bets"
+		_win_l.add_theme_color_override("font_color", UI.TEXT)
+		if _hboard != null:
+			_hboard.queue_redraw()
+
+
+func _spot_name(key: String) -> String:
+	var label := String((_cells[key] as Button).get_meta("label"))
+	return ("Number " + label) if key.begins_with("straight:") else label
+
+
+func _on_total() -> void:
+	## The total beside the chips: type a bet for the spot you last used.
+	## It goes down as one stack there (the spot's bet becomes the amount).
+	if _spinning:
+		Motion.shake(_total_b)
+		return
+	if _last_key == "" or not _cells.has(_last_key):
+		Kit.toast(("Click" if Kit.desktop else "Tap") + " a spot on the table first")
+		Motion.shake(_total_b)
+		return
+	Kit.tick()
+	var key := _last_key
+	var on := float(_bets[key]["amount"]) if _bets.has(key) else 0.0
+	var lo: float = _denoms[0] if not _denoms.is_empty() else 0.01
+	CasinoGame.bet_entry(on if on > 0.0 else _chip, lo, float(pays_x(key.get_slice(":", 0), _arg_of(key))), func(v: float):
+		_typed(key, v))
+
+
+func _typed(key: String, v: float) -> void:
+	## Puts a typed bet on `key`: the spot's chips become v, within the
+	## table limit and your chips (both as for a tapped chip).
+	if _spinning or not is_inside_tree():
+		return
+	var on := float(_bets[key]["amount"]) if _bets.has(key) else 0.0
+	var others := _table_total() - on
+	var room := minf(Game.casino_max_bet(), Game.chips()) - others
+	if v > room + 0.001:
+		v = floorf(room * 100.0) / 100.0
+		Kit.toast("That's all your chips" if Game.casino_max_bet() <= Game.chips() else "Not enough chips · tap Buy")
+	if v <= 0.0:
+		Motion.shake(_total_b)
+		return
+	_clear_winners()
+	_bets_open()
+	_undo.append(_bets.duplicate(true))
+	var was_n := int(_bets[key].get("n", 0)) if _bets.has(key) else 0
+	_bets[key] = {"type": key.get_slice(":", 0), "arg": _arg_of(key), "amount": v, "n": chip_count(v, 0)}
+	show_bet(key)
+	_update_marks()
+	_slide_in(key, _total_b, v, on, was_n if on > 0.0 else 0)
+	Kit.toast("%s on %s" % [Game.money_short(v), _spot_name(key)])
 	refresh()
 
 
@@ -1021,8 +1119,12 @@ func _on_spin() -> void:
 	hold_taps()
 	Kit.haptic("medium")
 	status.clear_win()
+	_round += 1
+	_said_result = false
 	_win_l.text = "No more bets"
 	_win_l.add_theme_color_override("font_color", UI.SUB)
+	# The croupier's call while the ball runs on the track, gone before it drops.
+	_banner.show_call("No more bets", UI.GOLD, 0.9)
 	_show_wheel(true)
 	refresh()
 	_wheel.spin_to(n, func(): _finish(n, paid, total))
@@ -1052,6 +1154,7 @@ func _finish(n: int, paid: float, total: float) -> void:
 	if not is_instance_valid(self):
 		return
 	_spinning = false
+	_banner.hide_now()   # (a skipped or Less motion spin: the call never outlives the ball)
 	hold_taps()   # a late tap on Spin mustn't land on Rebet's twin or a new spin
 	_shown_chips = -1.0
 	_history.push_front(n)
@@ -1107,6 +1210,12 @@ func _finish(n: int, paid: float, total: float) -> void:
 	if paid > 0.0 and not _full:
 		Kit.sound("chip_pay")    # a computer's pay fan plays it as the chips land
 	win_fx(paid, total, 10.0, at)
+	_said_result = true
+	# Once the result has had its moment, bets are open again (unless a
+	# chip or a spin came first).
+	var r := _round
+	_banner.show_call("Place your bets", UI.IVORY, 1.0, 2.6, func() -> bool:
+		return r == _round and not _spinning and _bets.is_empty() and _said_result)
 	_draw_history()
 	refresh()
 
@@ -1154,7 +1263,7 @@ func _sweep_and_pay(losers: Array, winners: Array, n: int) -> void:
 		var m: ChipMark = _marks[k]
 		if not m.visible:
 			continue
-		var g := FlyChip.new(m.amount, m.size.x * 0.5)
+		var g := FlyChip.new(m.amount, m.r, m.n)   # the stack as it stood
 		g.position = m.global_position - _fx.global_position
 		_fx.add_child(g)
 		if losers.has(k):
@@ -1169,11 +1278,11 @@ func _sweep_and_pay(losers: Array, winners: Array, n: int) -> void:
 		var x := RouletteMath.payout(String(k.get_slice(":", 0)), _arg_of(k), n)
 		var fan := clampi(int(round(sqrt(x))) + 1, 2, 6)
 		for i in fan:
-			var c := FlyChip.new(m.amount, m.size.x * 0.5)
+			var c := FlyChip.new(m.amount, m.r)
 			c.position = rack - c.size * 0.5
 			c.modulate.a = 0.0   # still in the rack until its turn
 			_fx.add_child(c)
-			var to := g.position + Vector2(-(float(i) + 1.0) * m.size.x * 0.42, -float(i % 2) * 3.0)
+			var to := g.position + m.base() - c.size * 0.5 + Vector2(-(float(i) + 1.0) * m.r * 0.84, -float(i % 2) * 3.0)
 			CasinoDecor.chip_slide(c, to, Motion.d(0.55 + float(i) * 0.04), "")
 			c.create_tween().tween_property(c, "modulate:a", 1.0, Motion.d(0.06)).set_delay(Motion.d(0.55 + float(i) * 0.04))
 	var gen := _fx_gen
@@ -1210,6 +1319,251 @@ func _after(s: float, call: Callable) -> void:
 			call.call())
 
 
+# ---- chips on the felt (blackjack's bet spot uses these too) ----------------
+
+const STACK_MAX := 5      # chips drawn in a stack; more shows a count beside it
+const STACK_STEP := 0.3   # each chip stands this share of its radius above the one under it
+
+
+static func stack_rise(r: float, n: int) -> float:
+	## How far the top chip of an n-chip stack sits above the bottom one.
+	return float(clampi(n, 1, STACK_MAX) - 1) * r * STACK_STEP
+
+
+static func chip_count(amount: float, n: int) -> int:
+	## The chips in a stack: n as placed, or (a typed or older bet) the
+	## fewest of the table's chips that make the amount, at least one and
+	## no taller than a full stack (a typed bet carries no count).
+	if n > 0:
+		return n
+	if amount <= 0.0:
+		return 0
+	var ds := CasinoGame.denoms(Game.casino_ref_bet())
+	var left := amount
+	var c := 0
+	for i in range(ds.size() - 1, -1, -1):
+		var v := float(ds[i])
+		while left >= v - 0.001 and c < STACK_MAX:
+			left -= v
+			c += 1
+		if c >= STACK_MAX:
+			break
+	return clampi(c, 1, STACK_MAX)
+
+
+static func draw_bet_stack(ci: CanvasItem, base: Vector2, r: float, amount: float, n: int) -> void:
+	## A bet's stack seen a little from the front: n chips of the amount's
+	## colour rising from `base` (the bottom chip's centre), the lower ones
+	## showing their striped edge, the amount on the top chip's face. Past
+	## STACK_MAX chips it stays that high and a small tag on its foot says
+	## how many.
+	if amount <= 0.0 or n <= 0:
+		return
+	var tier := CasinoGame.chip_tier(amount)
+	var nc: int = UI.CHIP_COL.size()
+	var col: Color = UI.CHIP_COL[tier % nc]
+	var stripe: Color = UI.INK if tier % nc == 0 else UI.IVORY
+	var shown := clampi(n, 1, STACK_MAX)
+	ci.draw_circle(base + Vector2(r * 0.1, r * 0.22), r * 1.05, Color(UI.INK, 0.4))   # the stack's shadow on the felt
+	for k in range(shown - 1):
+		var p := base - Vector2(0, float(k) * r * STACK_STEP)
+		ci.draw_circle(p, r, col.darkened(0.32))
+		ci.draw_arc(p, r * 0.99, 0.15, PI - 0.15, 16, col.darkened(0.12), r * 0.14, true)   # the lit side band
+		for i in 7:   # edge stripes, on the lower half that shows
+			var a := 0.3 + (PI - 0.6) * float(i) / 6.0 + (0.12 if k % 2 == 1 else 0.0)
+			ci.draw_arc(p, r * 0.97, a - 0.07, a + 0.07, 3, Color(stripe, 0.8), r * 0.16, true)
+		ci.draw_arc(p, r, 0.0, PI, 16, Color(UI.INK, 0.45), 1.0, true)   # the seam under the next chip
+	var top := base - Vector2(0, stack_rise(r, n))
+	CasinoGame.draw_chip(ci, top, r, tier, CasinoGame.chip_text(amount))
+	if n > STACK_MAX:
+		var t := "×%d" % n
+		var fs := UI.FS_CAPTION
+		var w := UI.SEMI.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 10.0
+		# On the stack's foot, over its edges: it covers nothing the stack doesn't.
+		var tr := Rect2(base + Vector2(-w * 0.5, r * 0.62 - 8.5), Vector2(w, 17.0))
+		ci.draw_colored_polygon(UI.rounded_rect_poly(tr, 8.5), Color(UI.INK, 0.88))
+		ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(tr, 8.5)), Color(UI.GOLD, 0.55), 1.0, true)
+		ci.draw_string(UI.SEMI, Vector2(tr.position.x, tr.position.y + 13.0), t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, UI.IVORY)
+
+
+static func fly_layer(page: Control) -> Control:
+	## A layer over the whole page for chips sliding from the tray to the
+	## felt (the felt clips its own children). Never takes a tap.
+	var l := Control.new()
+	l.name = "ChipFlight"
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.z_index = 50
+	page.add_child(l)
+	return l
+
+
+static func land_later(chip: Control, secs: float, then: Callable) -> void:
+	## When a sliding chip has landed: it goes and `then` runs (a tween on
+	## the chip, so a page closed mid-slide calls nothing).
+	var t := chip.create_tween()
+	t.tween_interval(secs)
+	t.tween_callback(then)
+	t.tween_callback(chip.queue_free)
+
+
+static func tight(b: Button) -> void:
+	## A quiet dock button with slimmer side padding, so four fit a narrow phone.
+	if Kit.desktop:
+		return
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := b.get_theme_stylebox(st) as StyleBoxFlat
+		if sb != null:
+			sb.content_margin_left = 8.0
+			sb.content_margin_right = 8.0
+
+
+class TotalPill extends Button:
+	## The chips on the table, beside the chip row, in a quiet field outline
+	## (as the bet bar's amount): a tap opens "Your bet" to type an amount.
+	var _cap: Label
+	var _val: Label
+	var _amount := -1.0
+
+	func _init(caption: String) -> void:
+		focus_mode = Control.FOCUS_NONE
+		set_meta("desk_sized", true)   # keeps its own size on a computer
+		size_flags_horizontal = Control.SIZE_FILL
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		custom_minimum_size = Vector2(64, 52) if not Kit.desktop else Vector2(60, 46)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			var a := {"normal": 0.35, "hover": 0.5, "pressed": 0.6, "disabled": 0.35}[st] as float
+			var sb := UI.box(Color(UI.INK, a), 10)
+			sb.set_border_width_all(1)
+			sb.border_color = Color(UI.GOLD, 0.45) if st == "hover" else Color(UI.TEXT, 0.16)
+			add_theme_stylebox_override(st, sb)
+		add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var vb := VBoxContainer.new()
+		vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", -2)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(vb)
+		_cap = UI.label(caption, Kit.fs_caption(), UI.sub())
+		_val = UI.label("", Kit.fs_secondary(), UI.TEXT, true)
+		for l in [_cap, _val]:
+			(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
+			(l as Label).clip_text = true
+			vb.add_child(l)
+		if Kit.desktop:
+			tooltip_text = "Type a bet"
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		Kit.press_fx(self)
+		show_amount(0.0)
+
+	func show_amount(v: float) -> void:
+		if is_equal_approx(v, _amount):
+			return
+		_amount = v
+		_val.text = Game.money_short(v)
+		# A long amount steps down a size rather than spill past the outline.
+		var fs := Kit.fs_secondary()
+		if UI.SEMI.get_string_size(_val.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > custom_minimum_size.x - 8.0:
+			fs = Kit.fs_caption()
+		_val.add_theme_font_size_override("font_size", fs)
+
+
+class CallBanner extends Control:
+	## The croupier's calls ("Place your bets", "No more bets") as a calm
+	## band across the felt: dark, fading out at both ends, a fine gold line
+	## above and below, the words in the display face. Never a pop-up and
+	## never a tap: it fades in and out (Motion.d), with Less motion it is
+	## simply shown, then hidden.
+	var text := ""
+	var col: Color = UI.IVORY
+	var _tw: Tween
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+
+	static func font_size() -> int:
+		return UI.FS_TITLE if Kit.desktop else UI.FS_FIGURE   # a computer's table is wide: the bigger display size
+
+	static func band_h() -> float:
+		return floorf(float(font_size()) * 1.9)
+
+	func lay_across(area: Vector2, mid_y: float, x0 := 0.0, w := -1.0) -> void:
+		## The band across `area` (its parent's size), centred on mid_y.
+		var h := band_h()
+		position = Vector2(x0, floorf(clampf(mid_y - h * 0.5, 0.0, maxf(0.0, area.y - h))))
+		size = Vector2(area.x - x0 if w < 0.0 else w, h)
+		queue_redraw()
+
+	func show_call(t: String, c: Color, hold: float, delay := 0.0, when := Callable()) -> void:
+		## Shows `t` for about `hold` seconds, after `delay` (and then only
+		## while when() is true, if given). A newer call replaces this one.
+		if _tw != null and _tw.is_valid():
+			_tw.kill()
+		if delay <= 0.0:
+			_start(t, c)
+		else:
+			visible = false
+		_tw = create_tween()
+		if delay > 0.0:
+			_tw.tween_interval(delay)
+			_tw.tween_callback(func():
+				if when.is_valid() and not bool(when.call()):
+					if _tw != null:
+						_tw.kill()
+					return
+				_start(t, c))
+		if Motion.reduced():   # reduced-checked: no fade, there and then gone
+			_tw.tween_interval(hold + 0.3)
+		else:
+			_tw.tween_property(self, "modulate:a", 1.0, Motion.d(0.18))
+			_tw.tween_interval(hold)
+			_tw.tween_property(self, "modulate:a", 0.0, Motion.d(0.3))
+		_tw.tween_callback(hide_now)
+
+	func _start(t: String, c: Color) -> void:
+		text = t
+		col = c
+		modulate.a = 1.0 if Motion.reduced() else 0.0
+		visible = true
+		queue_redraw()
+
+	func hide_now() -> void:
+		if _tw != null and _tw.is_valid():
+			_tw.kill()
+		_tw = null
+		visible = false
+		modulate.a = 1.0
+
+	func showing() -> String:
+		return text if visible else ""
+
+	func _draw() -> void:
+		if text == "" or size.x < 40.0:
+			return
+		var w := size.x
+		var h := size.y
+		var e := minf(w * 0.22, 90.0)   # the band fades over this at each end
+		var ink := Color(UI.INK, 0.9)
+		var clear := Color(UI.INK, 0.0)
+		draw_rect(Rect2(e, 0.0, w - e * 2.0, h), ink)
+		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(e, 0), Vector2(e, h), Vector2(0, h)]), PackedColorArray([clear, ink, ink, clear]))
+		draw_polygon(PackedVector2Array([Vector2(w - e, 0), Vector2(w, 0), Vector2(w, h), Vector2(w - e, h)]), PackedColorArray([ink, clear, clear, ink]))
+		var gl := Color(UI.GOLD, 0.6)
+		var gc := Color(UI.GOLD, 0.0)
+		for y in [0.5, h - 0.5]:
+			draw_polyline_colors(PackedVector2Array([Vector2(0, y), Vector2(e, y), Vector2(w - e, y), Vector2(w, y)]), PackedColorArray([gc, gl, gl, gc]), 1.0, true)
+		var f: Font = UI.DISPLAY
+		var t := text.to_upper()
+		var fs := font_size()
+		while fs > UI.FS_BODY and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w - 32.0:
+			fs -= 1
+		var y0 := h * 0.5 + (f.get_ascent(fs) - f.get_descent(fs)) * 0.5
+		draw_string(f, Vector2(0, y0 + 1.0), t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(UI.INK, 0.7))
+		draw_string(f, Vector2(0, y0), t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
+
+
 # ---- chips --------------------------------------------------------------------
 
 func _rebuild_chips() -> void:
@@ -1231,13 +1585,16 @@ func refresh() -> void:
 	_again_b.text = "Rebet" if _bets.is_empty() else "×2"
 	var total := _table_total()
 	var again := _rebet_total() if total <= 0.0 else 0.0
+	# The total beside the chips says what is on the table, so Spin is one word.
 	if _spinning:
 		_spin_b.text = "Spinning"
 	elif again > 0.0:
 		_spin_b.text = "Rebet · " + Game.money_short(again)
 	else:
-		_spin_b.text = "Spin · " + Game.money_short(total) if total > 0.0 else "Place a bet to spin"
+		_spin_b.text = "Spin"
 	set_go(_spin_b, not _spinning and (total > 0.0 or again > 0.0))
+	_total_b.show_amount(total)
+	_total_b.modulate.a = 0.4 if _spinning else 1.0
 	# A computer: while the main button says "Rebet · £X" it is the one
 	# Rebet on screen (R still rebets, see desk_key).
 	_again_b.visible = not (Kit.desktop and again > 0.0 and not _spinning)
@@ -1250,34 +1607,39 @@ func refresh() -> void:
 
 
 class ChipMark extends Control:
-	## The chips sitting on a bet, showing how much is on it. On a computer's
-	## table a short stack (more chips for more on it).
+	## The chips on a bet: a stack that grows a chip with each one placed
+	## (up to STACK_MAX high, then a count beside it), the amount on top.
 	var amount := 0.0
-	var tier := 0
-	var home := Vector2.ZERO   # where it sits in its cell (a slide ends here)
-	var stack := false
+	var n := 0
+	var r := 13.0              # a chip's radius
+	var home := Vector2.ZERO   # where it sits in its cell
+
+	static func box(rad: float) -> Vector2:
+		## Room for the tallest stack: the bottom chip, the rise above it.
+		return Vector2(rad * 2.0 + 4.0, ceilf(rad * 2.0 + RoulettePage.stack_rise(rad, RoulettePage.STACK_MAX) + 4.0))
 
 	func _init() -> void:
-		size = Vector2(26, 26)
+		size = box(r)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func set_amount(a: float) -> void:
+	func set_amount(a: float, count: int) -> void:
+		if is_equal_approx(a, amount) and count == n:
+			return
 		amount = a
-		tier = CasinoGame.chip_tier(a)
+		n = count
 		queue_redraw()
 
+	func base() -> Vector2:
+		## The bottom chip's centre.
+		return Vector2(size.x * 0.5, size.y - r - 2.0)
+
+	func top_center(count: int) -> Vector2:
+		return base() - Vector2(0, RoulettePage.stack_rise(r, count))
+
 	func _draw() -> void:
-		if amount <= 0.0:
+		if amount <= 0.0 or n <= 0:
 			return
-		var c := size * 0.5
-		var r := size.x * 0.5   # 13 (a smaller one on a computer's whole mat)
-		if stack:
-			var ds := CasinoGame.denoms(Game.casino_ref_bet())
-			var unit := float(ds[mini(tier, ds.size() - 1)]) if not ds.is_empty() else amount
-			CasinoGame.draw_chip_stack(self, c, r, tier, CasinoGame.chip_text(amount), clampi(int(amount / maxf(unit, 0.01)), 1, 4))
-			return
-		draw_circle(c + Vector2(0, 3), r, Color(UI.INK, 0.5))
-		CasinoGame.draw_chip(self, c, r, tier, CasinoGame.chip_text(amount))
+		RoulettePage.draw_bet_stack(self, base(), r, amount, n)
 
 
 class FlyChip extends Control:
@@ -1287,16 +1649,24 @@ class FlyChip extends Control:
 	var won := false
 	var single := false   # one chip in flight, not a stack
 	var r := 13.0
+	var count := 0        # > 0: the bet's whole stack (ChipMark's box), as it stood
 
-	func _init(a: float, rad: float) -> void:
+	func _init(a: float, rad: float, n := 0) -> void:
 		amount = a
 		tier = CasinoGame.chip_tier(a)
 		r = rad
-		size = Vector2(rad, rad) * 2.0
+		count = n
+		size = Vector2(rad, rad) * 2.0 if n <= 0 else ChipMark.box(rad)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
 		var c := size * 0.5
+		if count > 0:
+			var b := Vector2(size.x * 0.5, size.y - r - 2.0)
+			if won:
+				draw_circle(b, r + 3.0, Color(UI.BRASS_HI, 0.9))
+			RoulettePage.draw_bet_stack(self, b, r, amount, count)
+			return
 		if won:
 			draw_circle(c, r + 3.0, Color(UI.BRASS_HI, 0.9))
 		if single:
@@ -1348,9 +1718,16 @@ class NumberBoard extends Control:
 		var sfs := int(clampf(inner.size.x * 0.09, 12.0, 19.0))
 		while sfs > 10 and UI.SEMI.get_string_size(say, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x > inner.size.x:
 			sfs -= 1
+		# Still too wide on a narrow board ("Place your bets"): two lines.
+		var lines := [say]
+		var cut := say.rfind(" ")
+		if UI.SEMI.get_string_size(say, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x > inner.size.x and cut > 0:
+			lines = [say.substr(0, cut), say.substr(cut + 1)]
 		var y := inner.position.y + top_h + float(sfs) * 1.1
-		draw_string(UI.SEMI, Vector2(inner.position.x, y), say, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, sfs, sc)
-		y += float(sfs) * 0.9
+		for ln in lines:
+			draw_string(UI.SEMI, Vector2(inner.position.x, y), String(ln), HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, sfs, sc)
+			y += float(sfs) * 1.15
+		y -= float(sfs) * 0.25
 		draw_line(Vector2(inner.position.x + 6.0, y), Vector2(inner.end.x - 6.0, y), Color(UI.BRASS_LO, 0.9), 1.0)
 		y += 8.0
 		# The numbers before it, newest at the top: a scoreboard of the last

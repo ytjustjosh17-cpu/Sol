@@ -853,10 +853,12 @@ const WIN_TIERS := [[50.0, "Mega win"], [20.0, "Big win"], [5.0, "Nice win"]]
 ## back 99%): a pot kept in hours of base income, so it keeps pace as the
 ## empire grows. It starts at JP_SEED_H, every bet adds JP_SHARE of itself,
 ## and it stops at JP_CAP_H. Normal wins in jackpot games pay JP_TRIM less,
-## which funds it: return = base x (1 - JP_TRIM) + about JP_SEED_H / 1200.
+## which funds it: return = base x (1 - JP_TRIM) + about the average pot
+## (28 h) / (0.1 h x 8,000). 1.11.x (owner: "slightly better odds"): 1 in
+## 8,000 (was 12,000), so the cut is 3% (was 2%): a 99% game stays under 100%.
 const JP_SHARE := 0.005
-const JP_TRIM := 0.02
-const JP_CHANCE := 1.0 / 12000.0
+const JP_TRIM := 0.03
+const JP_CHANCE := 1.0 / 8000.0
 const JP_SEED_H := 24.0
 const JP_CAP_H := 72.0            # ...nor pays more than this (about 3 days)
 const JP_MIN_FRAC := 0.01         # only bets of at least 1% of the max bet roll for it
@@ -1548,7 +1550,7 @@ static func _whats_new_keep(desktop: bool) -> Array:
 # reel slots work theirs out from the reel strips: SlotMath.theoretical()).
 # Change a game's return and change it here too (casino_test checks the slots, Plinko and roulette).
 const CASINO_RETURN := {
-	"forge": 96.2, "classic": 95.8, "neon": 95.5, "vault": 95.7, "crash": 97.0, "plinko": 97.0,
+	"forge": 96.2, "classic": 95.8, "neon": 95.55, "vault": 95.7, "crash": 97.0, "plinko": 97.0,
 	"roulette": 97.3, "sicbo": 97.2, "blackjack": 99.5, "poker": 99.5, "races": 95.0, "tower": 97.0,
 }
 

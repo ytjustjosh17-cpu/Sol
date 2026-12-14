@@ -474,6 +474,7 @@ func _run() -> void:
 		await create_timer(0.1).timeout
 	main.pop()
 	await create_timer(0.6).timeout
+	await _feature_checks(main, g)
 	# Not enough chips: no spin, nothing taken.
 	main.push(_slots().new("vault"))
 	await create_timer(1.0).timeout
@@ -490,3 +491,199 @@ func _run() -> void:
 	g.reduce_motion = keep_motion
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _seed_for(th: String, want: Callable) -> int:
+	## A maths seed whose spins do what a check needs (the page's own maths
+	## is reseeded with it, so the real page plays those spins).
+	for sd in range(1, 4000):
+		if want.call(SlotMath.new(th, sd)):
+			return sd
+	return -1
+
+
+func _settle(sp) -> void:
+	## Plays out whatever is running (slamming the reels) until the page rests.
+	var gd := 0
+	while (sp._busy or sp._free_left > 0) and gd < 600:
+		sp._machine.slam()
+		await create_timer(0.1).timeout
+		gd += 1
+
+
+func _feature_checks(main, g) -> void:
+	## 1.11.x: Neon Reef's tumbles and meter, Iron Vault's sticky wilds, and
+	## the feature's state kept with the free spins on disk.
+	# ---- Neon Reef: a spin with two or more tumbles.
+	main.push(_slots().new("neon"))
+	await create_timer(1.0).timeout
+	var np = main._stack.back()
+	np._bet_i = 0
+	np._refresh_bet()
+	var sd := _seed_for("neon", func(m): var r: Dictionary = m.spin(1.0, false); return (r["steps"] as Array).size() >= 2 and int(r["free_spins_awarded"]) == 0)
+	_ok(sd > 0, "neon: a seed with tumbles found (%d)" % sd)
+	var m = np._machine
+	_ok(m.tumble and m.meter_rect().size.y > 0.0 and Rect2(Vector2.ZERO, m.size).encloses(m.meter_rect()), "neon: the meter sits inside the cabinet (%s in %s)" % [str(m.meter_rect()), str(m.size)])
+	np.math.rng.seed = sd
+	_ok(np.spin(), "neon: a tumbling spin starts")
+	var res: Dictionary = np._last
+	var landed_ok := false
+	var tum_seen := false
+	var fell := false
+	var meters: Array = []
+	var gd := 0
+	while np._busy and gd < 2000:
+		if m.tumbling() and not tum_seen:
+			tum_seen = true
+			landed_ok = m.cells == m._ids_grid(res["landing"]) and is_equal_approx(m.meter, float(res["meter_from"]))
+			if out != "":
+				await _shot("slots_neon_tumble_show")
+		if m._tum_phase == "fall":
+			fell = true
+		if meters.is_empty() or not is_equal_approx(float(meters.back()), m.meter):
+			meters.append(m.meter)
+		await process_frame
+		gd += 1
+	_ok(tum_seen and landed_ok, "neon: the reels land on the landing grid with the meter at %s, then tumble" % SlotsPage.SlotMachine.x_text(float(res["meter_from"])))
+	_ok(fell, "neon: the cells above fall into the gaps")
+	_ok(m.cells == res["grid"], "neon: after the tumbles the machine shows the final grid")
+	_ok(is_equal_approx(m.meter, float(res["meter"])) and float(res["meter"]) >= float(res["meter_from"]) + SlotMath.METER_STEP * 2.0 - 0.001, "neon: the meter ends at the result's %s (from %s)" % [SlotsPage.SlotMachine.x_text(float(res["meter"])), SlotsPage.SlotMachine.x_text(float(res["meter_from"]))])
+	_ok(meters.size() >= (res["steps"] as Array).size() + 1, "neon: the meter fills a notch per tumble win (%s)" % str(meters))
+	_ok(not m._is_hl(0, 0) or String(m.cells[0][0]) == "scatter", "neon: at rest no tumbled-away group stays lit")
+	# Slam: straight to the end state, mid-tumble too.
+	for when in ["reels", "tumble"]:
+		while np._busy:
+			await create_timer(0.1).timeout
+		np.math.rng.seed = sd
+		np.spin()
+		var r2: Dictionary = np._last
+		if when == "tumble":
+			var w := 0
+			while not m.tumbling() and w < 400:
+				await process_frame
+				w += 1
+		else:
+			await process_frame
+		np._on_spin_pressed()
+		_ok(not m.tumbling() and not m._spinning.has(true) and m.cells == r2["grid"] and is_equal_approx(m.meter, float(r2["meter"])), "neon: slam during the %s shows the final grid and %s at once" % [when, SlotsPage.SlotMachine.x_text(float(r2["meter"]))])
+	await _settle(np)
+	# Less motion: the tumbles swap with no fall, and still end at the result.
+	g.reduce_motion = true
+	np.math.rng.seed = sd
+	np.spin()
+	var r3: Dictionary = np._last
+	var fell2 := false
+	gd = 0
+	while np._busy and gd < 2000:
+		fell2 = fell2 or (m._tum_phase == "fall" and m._tum_dur > 0.0)
+		await process_frame
+		gd += 1
+	g.reduce_motion = false
+	_ok(not fell2 and m.cells == r3["grid"] and is_equal_approx(m.meter, float(r3["meter"])), "neon: with Less motion the tumbles swap without falling")
+	main.pop()
+	await create_timer(0.6).timeout
+	# The meter carries through free spins, and over a restart.
+	g.ui["slots_free"] = {"theme": "neon", "left": 2, "line": 1.0, "won": 0.0, "cost": 0.0, "run": g.rebirths(), "fs": {"meter": 3.5}}
+	main.push(_slots().new("neon"))
+	await create_timer(0.3).timeout
+	var rp = main._stack.back()
+	_ok(is_equal_approx(float(rp.math.fs["meter"]), 3.5) and is_equal_approx(rp._machine.meter, 3.5), "neon: free spins resumed from a save keep their meter (×3.5)")
+	gd = 0
+	while rp._last.is_empty() and gd < 100:
+		await create_timer(0.1).timeout
+		gd += 1
+	var fr: Dictionary = rp._last
+	_ok(is_equal_approx(float(fr.get("meter_from", 0.0)), 3.5), "neon: the next free spin starts at the saved meter (%s)" % str(fr.get("meter_from", "none")))
+	var saved: Dictionary = g.ui.get("slots_free", {})
+	_ok(saved.has("fs") and is_equal_approx(float(saved["fs"].get("meter", 0.0)), float(fr["meter"])), "neon: the save keeps the meter after that spin (%s)" % str(saved.get("fs", {})))
+	if out != "":
+		await _shot("slots_neon_free")
+	await _settle(rp)
+	_ok(not g.ui.has("slots_free") and is_equal_approx(rp._machine.meter, 1.0), "neon: when the feature ends the meter goes back to ×1")
+	main.pop()
+	await create_timer(0.6).timeout
+	# An old save (no "fs"): a fresh feature.
+	g.ui["slots_free"] = {"theme": "neon", "left": 1, "line": 1.0, "won": 0.0, "cost": 0.0, "run": g.rebirths()}
+	main.push(_slots().new("neon"))
+	await create_timer(0.3).timeout
+	var op = main._stack.back()
+	_ok(is_equal_approx(float(op.math.fs["meter"]), 1.0) and op._free_left == 1, "neon: free spins from an older save start the meter at ×1")
+	await _settle(op)
+	main.pop()
+	await create_timer(0.6).timeout
+	# ---- Iron Vault: a bought feature whose wilds land early and stay.
+	main.push(_slots().new("vault"))
+	await create_timer(1.0).timeout
+	var vp = main._stack.back()
+	vp._bet_i = 0
+	vp._refresh_bet()
+	var vsd := _seed_for("vault", func(mm):
+		mm.free_begin()
+		for i in 10:
+			var rr: Dictionary = mm.spin(1.0, true)
+			if not (rr["landed"] as Dictionary).is_empty():
+				return i <= 5 and int(rr["free_spins_awarded"]) == 0
+		return false)
+	_ok(vsd > 0, "vault: a seed with an early wild found (%d)" % vsd)
+	vp.math.rng.seed = vsd
+	var vm = vp._machine
+	var bought: bool = await vp.buy_bonus()
+	_ok(bought, "vault: the bonus buy goes through")
+	var kept_spinning := true
+	var match_ok := true
+	var most := 0
+	var prev: Dictionary = {}
+	var save_ok := false
+	var shot_done := false
+	gd = 0
+	while (vp._busy or vp._free_left > 0) and gd < 3000:
+		if vm._spinning.has(true):
+			for c in prev:
+				kept_spinning = kept_spinning and vm.sticky.has(c) and int(vm.sticky[c]) == int(prev[c])
+			if not prev.is_empty() and out != "" and not shot_done:
+				shot_done = true
+				await _shot("slots_vault_sticky_spinning")
+			vm.slam()
+		var lr: Dictionary = vp._last
+		if lr.has("sticky") and not vm._spinning.has(true) and vp._free_left > 0:
+			var sk: Dictionary = lr["sticky"]
+			var same: bool = sk.size() == vm.sticky.size()
+			for c in sk:
+				same = same and vm.sticky.has(int(c)) and int(vm.sticky[int(c)]) == int(sk[c]) and String(vm.cells[int(c) / 3][int(c) % 3]) == "wild"
+			match_ok = match_ok and same
+			most = maxi(most, sk.size())
+			prev = sk.duplicate()
+			var fsv: Dictionary = g.ui.get("slots_free", {}).get("fs", {})
+			save_ok = save_ok or (not sk.is_empty() and fsv == vp.math.free_state() and (fsv.get("sticky", {}) as Dictionary).size() == sk.size())
+		await create_timer(0.05).timeout
+		gd += 1
+	_ok(most > 0, "vault: wilds landed and stuck in free spins (%d at most)" % most)
+	_ok(match_ok, "vault: the machine shows every sticky wild the maths holds, as a wild")
+	_ok(kept_spinning, "vault: sticky wilds stay locked while the reels spin again")
+	_ok(save_ok, "vault: the save holds the sticky wilds (Game.ui.slots_free.fs)")
+	_ok(vm.sticky.is_empty() and not g.ui.has("slots_free"), "vault: the sticky wilds clear when the feature ends")
+	var wx := true
+	for wn in vp._last.get("wins", []):
+		wx = wx and wn.has("x")
+	_ok(wx, "vault: every free spin win says the multiplier it paid at")
+	main.pop()
+	await create_timer(0.6).timeout
+	# Resumed from a save: the wild is back on the reels and keeps its ×5.
+	g.ui["slots_free"] = {"theme": "vault", "left": 2, "line": 1.0, "won": 0.0, "cost": 0.0, "run": g.rebirths(), "fs": {"sticky": {"7": 5}}}
+	main.push(_slots().new("vault"))
+	await create_timer(0.3).timeout
+	var rv = main._stack.back()
+	_ok(int(rv.math.fs["sticky"].get(7, 0)) == 5 and int(rv._machine.sticky.get(7, 0)) == 5 and String(rv._machine.cells[2][1]) == "wild", "vault: free spins resumed from a save keep their sticky wild (×5 on reel 3)")
+	if out != "":
+		await _shot("slots_vault_resumed")
+	gd = 0
+	while rv._last.is_empty() and gd < 100:
+		await create_timer(0.1).timeout
+		gd += 1
+	_ok(int((rv._last.get("sticky", {}) as Dictionary).get(7, 0)) == 5, "vault: the next free spin plays with it")
+	await _settle(rv)
+	_ok(rv._machine.sticky.is_empty() and not g.ui.has("slots_free"), "vault: and it clears at the end")
+	# Every machine says how its own free spins pay.
+	_ok(rv.math.free_mult_text() != SlotMath.new("classic").free_mult_text() and SlotMath.new("neon").free_mult_text() != SlotMath.new("classic").free_mult_text(), "each machine's free spins rule is its own")
+	main.pop()
+	await create_timer(0.6).timeout

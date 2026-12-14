@@ -14,7 +14,7 @@ func _ok(c: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	create_timer(240.0).timeout.connect(func():
+	create_timer(360.0).timeout.connect(func():   # 1.11.x: Neon Reef tumbles take longer
 		print("FAIL  casino test took too long")
 		quit(1))
 	_run.call_deferred()
@@ -34,6 +34,8 @@ func _run() -> void:
 	print("  (slots %.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	_lobby_returns()
 	_clusters()
+	_tumbles()
+	_sticky()
 	_roulette()
 	_sicbo()
 	_tower()
@@ -101,6 +103,119 @@ func _clusters() -> void:
 	_ok(ok, "every Neon Reef spin is 8 x 6 and its groups add up to its pay")
 
 
+func _tumbles() -> void:
+	## Neon Reef (1.11.x): winning groups tumble away and the meter rises
+	## METER_STEP a win; a paid spin starts at x1, free spins keep it.
+	var m := SlotMath.new("neon", 21)
+	_ok(m.tumble and not m.sticky, "Neon Reef tumbles with a meter")
+	var ok_sum := true
+	var ok_meter := true
+	var ok_scat := true
+	var multi := 0
+	for i in 20000:
+		var r: Dictionary = m.spin(1.0)
+		var steps: Array = r["steps"]
+		if float(r["meter_from"]) != 1.0:
+			ok_meter = false
+		var sum := float(r["scatter_pay"])
+		for wn in r["wins"]:
+			sum += float(wn["pay"])
+			var want := minf(1.0 + SlotMath.METER_STEP * int(wn["step"]), SlotMath.METER_MAX)
+			if not is_equal_approx(float(wn["x"]), want):
+				ok_meter = false
+		if not bool(r["capped"]) and absf(sum - float(r["total"])) > 1e-6:
+			ok_sum = false
+		if steps.size() > 1:
+			multi += 1
+		if not is_equal_approx(float(r["meter"]), minf(1.0 + SlotMath.METER_STEP * steps.size(), SlotMath.METER_MAX)):
+			ok_meter = false
+		# Scatters count where the spin lands; tumbles never drop one in.
+		var n_land := 0
+		for c in (r["landing"] as PackedInt32Array):
+			if c == SlotMath.SCATTER:
+				n_land += 1
+		var n_end := 0
+		for col in r["grid"]:
+			for sym in col:
+				if String(sym) == "scatter":
+					n_end += 1
+		if n_land != int(r["scatter"]) or n_end != n_land:
+			ok_scat = false
+	_ok(ok_sum, "every Neon Reef spin's tumble wins add up to its pay")
+	_ok(ok_meter, "the meter starts at x1 on a paid spin and rises %.1f a tumble win" % SlotMath.METER_STEP)
+	_ok(ok_scat, "scatters count where the reels land; tumbles never drop one in")
+	_ok(multi > 0, "some spins tumble more than once (%d in 20,000)" % multi)
+	# Free spins: the meter carries from spin to spin, and survives a save.
+	m.free_begin()
+	var carry := true
+	var last := 1.0
+	var top := 1.0
+	for i in 400:
+		var r: Dictionary = m.spin(1.0, true)
+		if not is_equal_approx(float(r["meter_from"]), last):
+			carry = false
+		last = float(r["meter"])
+		top = maxf(top, last)
+	_ok(carry and top > 1.0 and top <= SlotMath.METER_MAX, "free spins keep the meter (reached x%.1f, never past x%d)" % [top, int(SlotMath.METER_MAX)])
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(m.free_state()))
+	var m2 := SlotMath.new("neon", 22)
+	m2.set_free_state(saved)
+	_ok(is_equal_approx(float(m2.fs["meter"]), last), "the meter comes back from a save (x%.1f)" % last)
+	m.free_begin()
+	_ok(float(m.fs["meter"]) == 1.0, "a new feature starts the meter at x1")
+
+
+func _sticky() -> void:
+	## Iron Vault (1.11.x): in free spins wilds stick with x2, x3 or x5, and a
+	## line win is times the sum of the multipliers on the wilds it uses.
+	var m := SlotMath.new("vault", 31)
+	_ok(m.sticky and not m.tumble, "Iron Vault has sticky wilds")
+	var ok_stay := true
+	var ok_x := true
+	var ok_line := true
+	var seen := 0
+	for f in 300:
+		m.free_begin()
+		var held := {}
+		for i in 10:
+			var r: Dictionary = m.spin(1.0, true)
+			var st: Dictionary = r["sticky"]
+			for c in held:
+				if not st.has(c) or int(st[c]) != int(held[c]) or String(r["grid"][int(c) / 3][int(c) % 3]) != "wild":
+					ok_stay = false
+			for c in st:
+				if not SlotMath.STICKY_X.has(int(st[c])):
+					ok_x = false
+			for wn in r["wins"]:
+				var line: Array = SlotMath.PAYLINES[int(wn["line"])]
+				var sum := 0
+				for k in int(wn["count"]):
+					var cc := k * 3 + int(line[k])
+					if String(r["grid"][k][int(line[k])]) == "wild":
+						sum += int(st.get(cc, 0))
+				if not is_equal_approx(float(wn["x"]), float(maxi(sum, 1))):
+					ok_line = false
+			held = st.duplicate()
+			seen += st.size()
+	_ok(ok_stay, "a sticky wild stays put with its multiplier for the rest of the feature")
+	_ok(ok_x and seen > 0, "every sticky wild carries x2, x3 or x5 (%d seen)" % seen)
+	_ok(ok_line, "a line pays times the sum of the multipliers on its wilds")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(m.free_state()))
+	var m2 := SlotMath.new("vault", 32)
+	m2.set_free_state(saved)
+	_ok(m2.fs["sticky"].size() == m.fs["sticky"].size(), "sticky wilds come back from a save (%d)" % m.fs["sticky"].size())
+	# Paid spins: no sticky wilds, no multipliers.
+	var plain := true
+	for i in 5000:
+		var r: Dictionary = m.spin(1.0)
+		if r.has("sticky"):
+			plain = false
+		for wn in r["wins"]:
+			if float(wn.get("x", 1.0)) != 1.0:
+				plain = false
+	_ok(plain, "paid spins on Iron Vault have no sticky wilds or multipliers")
+
+
 func _jackpot() -> void:
 	## The jackpot's chance and size (its effect on the return is measured
 	## in smoke_test with the real pot).
@@ -109,8 +224,12 @@ func _jackpot() -> void:
 	_ok(Data.JP_SEED_H >= 12.0 and Data.JP_CAP_H <= 72.0, "jackpot: starts at %d h of income, stops at %d h" % [int(Data.JP_SEED_H), int(Data.JP_CAP_H)])
 
 
-func _session(m: SlotMath, bet: float) -> float:
+func _session(m: SlotMath, bet: float, fresh := true) -> float:
 	## Plays a full free-spin round (10 spins, more if scatters come again).
+	## fresh: a bought feature starts its own meter / sticky wilds (a won one
+	## was started by the spin that won it).
+	if fresh:
+		m.free_begin()
 	var left := SlotMath.FREE_SPINS
 	var won := 0.0
 	var guard := 0
@@ -144,7 +263,7 @@ func _slots(spins: int) -> void:
 			biggest = maxf(biggest, won / tb)
 			if int(r["free_spins_awarded"]) > 0:
 				triggers += 1
-				var fs := _session(m, bet)
+				var fs := _session(m, bet, false)
 				biggest = maxf(biggest, fs / tb)
 				paid += fs
 			paid += won
@@ -160,7 +279,8 @@ func _slots(spins: int) -> void:
 		_ok(not over_cap, "%s: no spin pays over %dx the bet" % [th, int(SlotMath.MAX_WIN_X)])
 		# Bonus buy: pay the price, play the free spins.
 		var bm := SlotMath.new(th, 777)
-		var buys := maxi(2000, spins / 75)
+		# The meter kept through Neon Reef's features swings them far more: more buys.
+		var buys := maxi(2000, spins / 75) * (4 if m.tumble else 1)
 		var cost := 0.0
 		var back := 0.0
 		for i in range(buys):

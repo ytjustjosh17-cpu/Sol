@@ -46,6 +46,9 @@ var _gap: Control             # the page's 48 px top gap (room for the cash pill
 var _band := false            # portrait: title and "i" sit in that gap, left of the cash pill
 var _band_spacer: Control
 var auto_left := 0
+## The slot machines' one bar (1.11.x, slot_bar()): chips and win sit at the
+## top of the dock on a phone or tablet, right above the bet and Spin.
+var status_in_dock := false
 
 
 func _init(t := "", _back := true) -> void:   # pushed page: back in the bottom bar (R10)
@@ -337,6 +340,8 @@ func _apply_layout() -> void:
 			_move(area, split)
 			_move(side, split)
 		for n in [title_row, status, dock]:
+			if n == status and _status_docked():
+				continue
 			_move(n, side)
 		# The dock sits at the foot of the side column.
 		var spacer := side.get_node_or_null("DockSpacer")
@@ -362,7 +367,7 @@ func _apply_layout() -> void:
 		area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		split.visible = true
 	else:
-		var order := [title_row, status, area, dock]
+		var order := [title_row, area, dock] if _status_docked() else [title_row, status, area, dock]
 		for n in order:
 			_move(n, body)
 		var i := 1   # after the gap that keeps clear of the cash pill
@@ -371,6 +376,9 @@ func _apply_layout() -> void:
 				body.move_child(n, i)
 				i += 1
 		split.visible = false
+	if _status_docked():
+		_move(status, dock)
+		dock.move_child(status, 0)
 	if _keys_l != null:
 		_keys_l.visible = beside
 	layout_changed_game(beside)   # games move their own rows first: they count in the height
@@ -392,6 +400,46 @@ func _apply_layout() -> void:
 	_fit_title()
 	_fit_mute()
 	_fit_column()
+
+
+func _status_docked() -> bool:
+	## A computer keeps its own rail order (the chips already sit above the bet).
+	return status_in_dock and not Kit.desktop and status != null and dock != null
+
+
+func slot_bar(bet: BetBar, bonus: Button, auto_b: Button, go: Button, quick: Button, extra: Button = null) -> void:
+	## One bar for every slot machine (1.11.x, the same on all four):
+	##   chips | win | Buy             (the status row, moved into the dock)
+	##   - bet +  (tap it to type)  | Buy bonus box: price, "NN× bet"
+	##   Auto | the big Spin | Quick   (extra: a computer's 2× chance)
+	## The Info button stays top right; a computer adds the keys line under it.
+	status_in_dock = true
+	bet.mx.visible = false   # Max is in the typed bet (tap the amount)
+	bet.half.visible = false
+	bet.dbl.visible = false
+	var top := HBoxContainer.new()
+	top.name = "BetRow"
+	top.add_theme_constant_override("separation", 6 if not Kit.desktop else 4)
+	bet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bet.size_flags_stretch_ratio = 2.0
+	top.add_child(bet)
+	bonus.custom_minimum_size = Vector2(78, 52)
+	bonus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bonus.size_flags_stretch_ratio = 1.0
+	top.add_child(bonus)
+	dock.add_child(top)
+	var row: Array = [auto_b]
+	if extra != null:
+		row.append(extra)
+	row.append_array([go, quick])
+	for b in row:
+		if b != go:
+			(b as Control).custom_minimum_size = Vector2(64, PRIMARY_H)
+			(b as Control).size_flags_horizontal = Control.SIZE_FILL
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick.size_flags_vertical = Control.SIZE_FILL
+	var h := dock_row(row)
+	h.name = "GoRow"
 
 
 func _fit_mute() -> void:
@@ -583,11 +631,11 @@ func _desk_keys_line() -> void:
 	## and pays, and your own numbers at this game, in the rail's spare room
 	## (each shown only when it fits).
 	var all_keys := desk_keys_full()
-	_keys_l = keys_flow(desk_keys_short(all_keys), DESK_RAIL_W - 34.0)
+	_keys_l = keys_flow(desk_keys_short(all_keys, status_in_dock), DESK_RAIL_W - 34.0)
 	_keys_l.mouse_filter = Control.MOUSE_FILTER_PASS   # its tooltip lists every key
 	_keys_l.tooltip_text = all_keys.replace("  ·  ", "\n")
 	side.add_child(_keys_l)
-	_keys_more = KeysBlock.new(all_keys)
+	_keys_more = KeysBlock.new(all_keys, status_in_dock)
 	side.add_child(_keys_more)
 	_desk_play = PlayStats.new(self)
 	side.add_child(_desk_play)
@@ -718,10 +766,10 @@ class KeysBlock extends VBoxContainer:
 	## brighter type and what it does beside it. Shown only when it fits.
 	var _n := 0
 
-	func _init(full: String) -> void:
+	func _init(full: String, bets := false) -> void:
 		add_theme_constant_override("separation", 6)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var short := CasinoGame.desk_keys_short(full).split("  ·  ", false)
+		var short := CasinoGame.desk_keys_short(full, bets).split("  ·  ", false)
 		var rows: Array = []
 		for part in full.split("  ·  ", false):
 			var p := String(part).strip_edges()
@@ -883,13 +931,15 @@ class PlayStats extends VBoxContainer:
 func desk_keys_text() -> String:
 	## Games with other keys override this (and desk_key()).
 	var t := "Space %s" % go_word()
-	if find_bet_bar() != null:
+	if status_in_dock and find_bet_bar() != null:
+		t += "  ·  -/+ bet"   # the slot bar's strip (Up and Down work too)
+	elif find_bet_bar() != null:
 		t += "  ·  Up/Down bet"
 	if find_meta_button("auto") != null:
 		t += "  ·  A auto"
 	if find_meta_button("quick") != null:
 		t += "  ·  Q quick"
-	return t + "  ·  I rules  ·  Esc back"
+	return t + "  ·  I rules  ·  Esc %s" % ("close" if status_in_dock else "back")
 
 
 func desk_keys_full() -> String:
@@ -904,11 +954,11 @@ func desk_keys_full() -> String:
 	return "  ·  ".join(PackedStringArray(parts))
 
 
-static func desk_keys_short(full: String) -> String:
-	## The one line under the main button: Space, I, M and Esc. The rest of
-	## the keys are in its tooltip.
+static func desk_keys_short(full: String, bets := false) -> String:
+	## The one line under the main button: Space, I, M and Esc (the slot
+	## bar: Space, the bet keys and Esc). The rest are in its tooltip.
 	var keep: Array = []
-	for k in ["Space ", "I ", "M ", "Esc "]:
+	for k in (["Space ", "-/+ ", "Esc "] if bets else ["Space ", "I ", "M ", "Esc "]):
 		for p in full.split("  ·  ", false):
 			if String(p).strip_edges().begins_with(k):
 				keep.append(String(p).strip_edges())
@@ -1349,23 +1399,37 @@ static func bonus_button(call: Callable) -> Button:
 	v.add_theme_constant_override("separation", -3)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var t := UI.label("Bonus", UI.FS_SECONDARY if not Kit.desktop else Kit.fs_body(), UI.TEXT, true)
+	var t := UI.label("Buy bonus", UI.FS_CAPTION if not Kit.desktop else Kit.fs_caption(), UI.sub(), true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.clip_text = true
 	v.add_child(t)
-	var p := UI.label("", UI.FS_CAPTION if not Kit.desktop else Kit.fs_caption(), UI.GOLD)
+	var p := UI.label("", UI.FS_SECONDARY if not Kit.desktop else Kit.fs_body(), UI.GOLD, true)
 	p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.clip_text = true
 	v.add_child(p)
+	var xl := UI.label("", UI.FS_CAPTION if not Kit.desktop else Kit.fs_caption(), UI.sub())
+	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xl.clip_text = true
+	xl.visible = false
+	v.add_child(xl)
 	b.add_child(v)
 	b.set_meta("bonus_price", p)
+	b.set_meta("bonus_x", xl)
 	UI.paint(b, UI.RAISED, UI.TEXT, rad(24), Color(UI.GOLD, 0.45))
 	return b
 
 
-static func set_bonus_price(b: Button, price: float) -> void:
+static func set_bonus_price(b: Button, price: float, mult := 0.0) -> void:
+	## The price, and (mult > 0) what it is in bets: "16.7× bet".
 	if b != null and b.has_meta("bonus_price"):
 		(b.get_meta("bonus_price") as Label).text = Game.money_short(price)
+	if b != null and b.has_meta("bonus_x"):
+		var xl := b.get_meta("bonus_x") as Label
+		xl.visible = mult > 0.0
+		xl.text = "%s× bet" % _mult_text(mult) if mult > 0.0 else ""
 
 
 func bonus_sheet(spins: int, what: String, more: String, mult: float, now_bet: float, ladder: Array, buy: Callable) -> void:
@@ -1707,60 +1771,16 @@ func win_fx(paid: float, stake: float, big_x := CONFETTI_X, at := Vector2.INF) -
 		Kit.haptic("light")
 
 
-func jackpot_fx(amount: float, at := Vector2.INF) -> void:
-	## Gold "JACKPOT" over the game, confetti and the centred celebration card.
-	## Nothing here blocks a tap; the money is already in chips.
-	Kit.haptic("success")
-	Kit.celebrate("Jackpot", title, "+" + Game.money_short(amount))
-	var p := at if at != Vector2.INF else area.get_global_rect().get_center()
-	if not Motion.reduced():
-		get_tree().root.get_node("Kit").add_child(Confetti.new(p, 140))
-	var f := JackpotFlash.new()
-	area.add_child(f)
-	f.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+func jackpot_fx(amount: float, _at := Vector2.INF) -> void:
+	## The full-screen jackpot show (JackpotShow, 1.11.x: about 3.6 s, a tap
+	## skips it, a calm version with Less motion). The money is already in chips.
+	JackpotShow.play(self, amount, title)
 	refresh_jackpot()
 
 
 func refresh_jackpot() -> void:
 	if status != null:
 		status.set_jackpot(Game.jackpot_pot())
-
-
-class JackpotFlash extends Control:
-	## Rays and a big gold JACKPOT across the game for a moment.
-	var _t := 0.0
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		set_process(true)
-
-	func _process(d: float) -> void:
-		_t += d
-		if _t > 2.6 or Motion.reduced() and _t > 1.6:
-			queue_free()
-			return
-		queue_redraw()
-
-	func _draw() -> void:
-		var c := size * 0.5
-		var a := clampf(minf(_t / 0.25, (2.6 - _t) / 0.6), 0.0, 1.0)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(UI.INK, 0.45 * a))
-		var rays := 18
-		var r := maxf(size.x, size.y)
-		for i in rays:
-			var ang := TAU * float(i) / float(rays) + _t * 0.6
-			var p1 := c + Vector2(cos(ang - 0.06), sin(ang - 0.06)) * r
-			var p2 := c + Vector2(cos(ang + 0.06), sin(ang + 0.06)) * r
-			draw_colored_polygon(PackedVector2Array([c, p1, p2]), Color(UI.GOLD, 0.10 * a))
-		var f: Font = UI.DISPLAY
-		var fs := int(clampf(size.x / 6.0, 30.0, 64.0))
-		var w := f.get_string_size("JACKPOT", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var pos := Vector2(c.x - w * 0.5, c.y + fs * 0.35)
-		var pulse := 1.0 + 0.04 * sin(_t * 9.0)
-		draw_set_transform(c, 0.0, Vector2(pulse, pulse))
-		draw_string_outline(f, pos - c + Vector2(0, 3), "JACKPOT", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(UI.INK, 0.8 * a))
-		draw_string(f, pos - c, "JACKPOT", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.GOLD, a))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 # ---- the last results strip ---------------------------------------------------------

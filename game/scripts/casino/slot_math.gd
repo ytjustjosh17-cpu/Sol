@@ -15,9 +15,14 @@ extends RefCounted
 ## Neon Reef (1.11.x) is a bigger machine: 8 reels of 6 rows with cluster
 ## pays instead of lines. Each cell is drawn on its own (weights below), and
 ## 5 or more of one symbol touching side by side pay (the wild joins any
-## group). Its return can't be summed exactly like a line game: it was
-## measured (3 million spins, scaled to 95.52%, the same as its old 5 x 3
-## reels) and the free spin chance worked out exactly; casino_test plays it.
+## group). Winning groups tumble away and a meter grows with each tumble win
+## (see METER_STEP); in free spins the meter is kept for the whole feature.
+## Its return can't be summed exactly like a line game: it was measured
+## (cluster pays scaled so it stays 95.52%, as before the tumbles) and the
+## free spin chance worked out exactly; casino_test plays it.
+##
+## Iron Vault (1.11.x): free spins have sticky multiplier wilds instead of a
+## flat x2, tuned so a feature is worth what it was (measured, see "sticky").
 
 const SYMBOLS := ["sun", "crown", "bar", "seven", "bell", "cherry", "lemon", "wild", "scatter"]
 const WILD := 7
@@ -31,6 +36,19 @@ const MAX_WIN_X := 500.0      # no single spin pays more than 500 x the total be
 const CLUSTER_MIN := 5        # a cluster machine pays groups of this many or more
 ## A cluster's pay grows with its size: index 0 is 5 cells, the last 15 or more.
 const CLUSTER_GROW := [1.0, 1.5, 2.2, 3.0, 4.0, 5.5, 7.5, 10.0, 15.0, 25.0, 50.0]
+## Tumbles (a machine with "tumble": true, Neon Reef since 1.11.x): winning
+## groups vanish, the cells above fall and new ones drop in (never a
+## scatter), and it repeats while groups form. Every tumble win fills the
+## meter: the next win in the same spin pays METER_STEP more (x1, x1.5, x2 ...),
+## up to METER_MAX. A paid spin starts at x1; in free spins the meter is kept
+## for the whole feature.
+const METER_STEP := 0.5
+const METER_MAX := 20.0
+## Sticky multiplier wilds (a machine with "sticky", Iron Vault since
+## 1.11.x): in free spins each wild that lands carries one of STICKY_X and
+## stays where it landed for the rest of the feature. A line win is times the
+## sum of the multipliers on the wilds it uses (free spins pay no flat x2 then).
+const STICKY_X := [2, 3, 5]
 
 ## Paylines: the row (0 top, 1 middle, 2 bottom) on each of the 5 reels.
 const PAYLINES := [
@@ -73,13 +91,16 @@ const THEMES := {
 		# A cluster of 5, times the total bet; bigger ones times CLUSTER_GROW.
 		# The wild alone pays as the sun.
 		"cluster": {
-			"sun": 4.15, "wild": 4.15, "crown": 2.18, "bar": 1.34, "seven": 1.03,
-			"bell": 0.68, "cherry": 0.425, "lemon": 0.248,
+			"sun": 2.6722, "wild": 2.6722, "crown": 1.4037, "bar": 0.8628, "seven": 0.6632,
+			"bell": 0.4379, "cherry": 0.2737, "lemon": 0.1597,
 		},
 		"scatter_pay": [2, 12, 60],
-		"bonus_buy": 16.1,
+		"bonus_buy": 19.2,
+		"tumble": true,
 		# Measured (cluster pays) and exact (scatters, free spin chance).
-		"maths": {"rtp": 0.9552, "line": 0.53673, "scatter": 0.08540, "trigger": 0.021116, "session": 15.7733},
+		# 1.11.x tumbles: line is the cluster pays with tumbles and the meter
+		# (3.2M spins on 8 seeds), session a feature with the meter kept (640,000).
+		"maths": {"rtp": 0.95546, "line": 0.4733, "scatter": 0.08540, "trigger": 0.021116, "session": 18.79},
 	},
 	"vault": {
 		"name": "Iron Vault", "volatility": "High",
@@ -94,6 +115,12 @@ const THEMES := {
 		},
 		"scatter_pay": [3, 15, 80],
 		"bonus_buy": 16.2,
+		# Free spins: wilds on reels 2 to 4 of the free spin strips (the paid
+		# reels keep their own), and how often each of STICKY_X comes.
+		# Tuned (1.11.x) so the feature is worth what the old x2 spins were
+		# (15.85 bets): 240,000 features on 4 seeds averaged 15.848 (give or
+		# take 0.04), the session figure theoretical() uses.
+		"sticky": {"wilds": [0, 0, 2, 0, 0], "weights": [81.0, 12.0, 7.0], "session": 15.848},
 	},
 }
 
@@ -107,6 +134,14 @@ var strips: Array = []          # 5 PackedInt32Array reel strips
 var _pay: Array = []            # [symbol][count - 3] -> times line bet
 var _scatter_pay: Array = []
 var _lines := PackedInt32Array()  # flattened cell index (reel * 3 + row) per line
+var tumble := false             # cluster tumbles with a meter (Neon Reef)
+var sticky := false             # sticky multiplier wilds in free spins (Iron Vault)
+var free_strips: Array = []     # a sticky machine's free spin reel strips
+var _sticky_cum: Array = []     # running weights of STICKY_X
+## The free spins feature in play: {"meter": x} (tumbles) or {"sticky":
+## {cell: x}} (sticky wilds). A paid spin that wins free spins starts a fresh
+## one; a page that keeps spins over a restart saves and restores it.
+var fs := {}
 
 
 func _init(theme := "classic", rng_seed := -1) -> void:
@@ -118,6 +153,8 @@ func _init(theme := "classic", rng_seed := -1) -> void:
 	var t: Dictionary = THEMES[theme_id]
 	for v in t["scatter_pay"]:
 		_scatter_pay.append(float(v))
+	tumble = bool(t.get("tumble", false))
+	sticky = t.has("sticky")
 	if t.has("grid"):
 		cluster = true
 		reels = int(t["grid"][0])
@@ -131,6 +168,7 @@ func _init(theme := "classic", rng_seed := -1) -> void:
 			_cum.append(run)
 		for s in SYMBOLS:
 			_pay.append([float(t["cluster"].get(s, 0.0))])
+		free_begin()
 		return
 	for s in SYMBOLS:
 		var p: Array = t["pay"].get(s, [0, 0, 0])
@@ -140,6 +178,55 @@ func _init(theme := "classic", rng_seed := -1) -> void:
 			_lines.append(r * ROWS + int(line[r]))
 	for r in range(REELS):
 		strips.append(_build_strip(t["reels"][r], 1000 + r))
+	if sticky:
+		var sk: Dictionary = t["sticky"]
+		for r in range(REELS):
+			var cnt: Array = (t["reels"][r] as Array).duplicate()
+			cnt[WILD] = int(sk["wilds"][r])
+			free_strips.append(_build_strip(cnt, 2000 + r))
+		var run := 0.0
+		for w in sk["weights"]:
+			run += float(w)
+			_sticky_cum.append(run)
+	free_begin()
+
+
+func free_begin() -> void:
+	## A fresh free spins feature: the meter back to x1, no sticky wilds.
+	fs = {"meter": 1.0} if tumble else ({"sticky": {}} if sticky else {})
+
+
+func free_state() -> Dictionary:
+	## What a page saves with the spins left (JSON safe: cell keys as text).
+	var out := fs.duplicate(true)
+	if out.has("sticky"):
+		var d := {}
+		for k in out["sticky"]:
+			d[str(k)] = int(out["sticky"][k])
+		out["sticky"] = d
+	return out
+
+
+func set_free_state(d: Dictionary) -> void:
+	## Back from a save (cells come back as text or floats from JSON).
+	free_begin()
+	if tumble:
+		fs["meter"] = clampf(float(d.get("meter", 1.0)), 1.0, METER_MAX)
+	elif sticky:
+		var sk: Dictionary = d.get("sticky", {})
+		for k in sk:
+			var c := int(str(k))
+			if c >= 0 and c < REELS * ROWS:
+				fs["sticky"][c] = int(sk[k]) if STICKY_X.has(int(sk[k])) else int(STICKY_X[0])
+
+
+func free_mult_text() -> String:
+	## How free spins pay, for the intro, the Bonus card and the rules.
+	if tumble:
+		return "The meter keeps growing"
+	if sticky:
+		return "Wilds stick with ×%d to ×%d" % [int(STICKY_X[0]), int(STICKY_X[STICKY_X.size() - 1])]
+	return "Wins pay ×%d" % int(FREE_MULT)
 
 
 func total_bet(bet_per_line: float) -> float:
@@ -243,6 +330,8 @@ func theoretical() -> Dictionary:
 		trig += dist[k3]
 	var v := line_ev + sc_ev
 	var session := float(FREE_SPINS) * FREE_MULT * v / (1.0 - float(FREE_SPINS) * trig)
+	if sticky:
+		session = float(THEMES[theme_id]["sticky"]["session"])   # measured: sticky wilds build up over the feature
 	return {"rtp": v + trig * session, "line": line_ev, "scatter": sc_ev, "trigger": trig,
 		"session": session, "bonus_rtp": session / bonus_buy_cost_mult()}
 
@@ -280,26 +369,46 @@ func spin(bet_per_line: float, free := false) -> Dictionary:
 	cells.resize(REELS * ROWS)
 	var stops: Array = []
 	var scat := 0
+	var stick := sticky and free
+	var use: Array = free_strips if stick else strips
+	var landed := {}   # a sticky machine: wilds new this spin, cell -> x
 	for r in range(REELS):
-		var strip: PackedInt32Array = strips[r]
+		var strip: PackedInt32Array = use[r]
 		var n := strip.size()
 		var stop := rng.randi_range(0, n - 1)
 		stops.append(stop)
 		for row in range(ROWS):
 			var s := strip[(stop + row) % n]
-			cells[r * ROWS + row] = s
+			var ci := r * ROWS + row
+			if stick and fs["sticky"].has(ci):
+				s = WILD   # a sticky wild covers whatever the reel brings
+			elif stick and s == WILD:
+				landed[ci] = _sticky_x()
+			cells[ci] = s
 			if s == SCATTER:
 				scat += 1
-	var mult := FREE_MULT if free else 1.0
+	if stick:
+		for ci in landed:
+			fs["sticky"][ci] = landed[ci]
+	var mult := FREE_MULT if free and not stick else 1.0
 	var wins: Array = []
 	var total := 0.0
 	for li in range(LINES):
 		var base := li * REELS
 		var res := _line(cells, base)
 		if res.x > 0.0:
-			var pay := res.x * bet_per_line * mult
+			var lm := mult
+			if stick:
+				# The wilds this win uses: their multipliers add up.
+				var wx := 0
+				for k in range(int(res.z)):
+					var ci2 := _lines[base + k]
+					if cells[ci2] == WILD:
+						wx += int(fs["sticky"].get(ci2, 0))
+				lm = float(maxi(wx, 1))
+			var pay := res.x * bet_per_line * lm
 			total += pay
-			wins.append({"line": li, "symbol": SYMBOLS[int(res.y)], "count": int(res.z), "pay": pay})
+			wins.append({"line": li, "symbol": SYMBOLS[int(res.y)], "count": int(res.z), "pay": pay, "x": lm})
 	var tb := total_bet(bet_per_line)
 	var sp := 0.0
 	var awarded := 0
@@ -307,6 +416,8 @@ func spin(bet_per_line: float, free := false) -> Dictionary:
 		sp = _scatter_pay[mini(scat, 5) - 3] * tb * mult
 		total += sp
 		awarded = FREE_SPINS
+		if not free:
+			free_begin()
 	var capped := false
 	if total > MAX_WIN_X * tb:
 		total = MAX_WIN_X * tb
@@ -317,8 +428,20 @@ func spin(bet_per_line: float, free := false) -> Dictionary:
 		for row in range(ROWS):
 			col.append(SYMBOLS[cells[r * ROWS + row]])
 		grid.append(col)
-	return {"grid": grid, "stops": stops, "wins": wins, "scatter": scat, "scatter_pay": sp,
+	var out := {"grid": grid, "stops": stops, "wins": wins, "scatter": scat, "scatter_pay": sp,
 		"free_spins_awarded": awarded, "total": total, "capped": capped, "total_bet": tb, "free": free}
+	if stick:
+		out["sticky"] = (fs["sticky"] as Dictionary).duplicate()   # every sticky wild now, cell -> x
+		out["landed"] = landed                                       # the ones new this spin
+	return out
+
+
+func _sticky_x() -> int:
+	var u := rng.randf() * float(_sticky_cum[_sticky_cum.size() - 1])
+	for i in range(_sticky_cum.size()):
+		if u < float(_sticky_cum[i]):
+			return int(STICKY_X[i])
+	return int(STICKY_X[STICKY_X.size() - 1])
 
 
 func _rand_cell() -> int:
@@ -327,6 +450,16 @@ func _rand_cell() -> int:
 		if u < _cum[i]:
 			return i
 	return _cum.size() - 1
+
+
+func _rand_drop() -> int:
+	## A cell that drops in after a tumble: never a scatter (scatters count
+	## only where the spin lands, so the free spin chance stays exact).
+	while true:
+		var c := _rand_cell()
+		if c != SCATTER:
+			return c
+	return 0
 
 
 func _spin_cluster(bet_per_line: float, free: bool) -> Dictionary:
@@ -340,19 +473,55 @@ func _spin_cluster(bet_per_line: float, free: bool) -> Dictionary:
 		if s == SCATTER:
 			scat += 1
 	var tb := total_bet(bet_per_line)
-	var mult := FREE_MULT if free else 1.0
-	var wins := find_clusters(cells)
+	var mult := FREE_MULT if free and not tumble else 1.0
 	var total := 0.0
-	for wn in wins:
-		var pay := cluster_pay(String(wn["symbol"]), int(wn["count"])) * tb * mult
-		wn["pay"] = pay
-		total += pay
+	var wins: Array = []
+	# Tumbles: steps [{cells, wins (indices into wins), x (the meter it paid at)}].
+	var steps: Array = []
+	var landing := cells.duplicate()   # where the spin lands, before any tumble
+	var meter := float(fs.get("meter", 1.0)) if (tumble and free) else 1.0
+	var start_meter := meter
+	while true:
+		var sw := find_clusters(cells)
+		if sw.is_empty():
+			break
+		var step := {"cells": cells.duplicate(), "wins": [], "x": meter if tumble else mult}
+		var gone := PackedByteArray()
+		gone.resize(n)
+		for wn in sw:
+			var pay := cluster_pay(String(wn["symbol"]), int(wn["count"])) * tb * (meter if tumble else mult)
+			wn["pay"] = pay
+			wn["x"] = meter if tumble else mult
+			wn["step"] = steps.size()
+			total += pay
+			step["wins"].append(wins.size())
+			wins.append(wn)
+			for c in wn["cells"]:
+				gone[int(c)] = 1
+		steps.append(step)
+		if not tumble:
+			break
+		meter = minf(meter + METER_STEP, METER_MAX)
+		# Each reel: what didn't win falls to the bottom, new cells drop in on top.
+		for r in range(reels):
+			var keep: Array = []
+			for row in range(rows):
+				var i := r * rows + row
+				if not gone[i]:
+					keep.append(cells[i])
+			var need := rows - keep.size()
+			for row in range(rows):
+				cells[r * rows + row] = _rand_drop() if row < need else int(keep[row - need])
+	if tumble and free:
+		fs["meter"] = meter
 	var sp := 0.0
 	var awarded := 0
 	if scat >= 3:
 		sp = _scatter_pay[mini(scat, 5) - 3] * tb * mult
 		total += sp
 		awarded = FREE_SPINS
+		if not free:
+			free_begin()
 	var capped := false
 	if total > MAX_WIN_X * tb:
 		total = MAX_WIN_X * tb
@@ -364,7 +533,8 @@ func _spin_cluster(bet_per_line: float, free: bool) -> Dictionary:
 			col.append(SYMBOLS[cells[r * rows + row]])
 		grid.append(col)
 	return {"grid": grid, "stops": [], "wins": wins, "scatter": scat, "scatter_pay": sp,
-		"free_spins_awarded": awarded, "total": total, "capped": capped, "total_bet": tb, "free": free}
+		"free_spins_awarded": awarded, "total": total, "capped": capped, "total_bet": tb, "free": free,
+		"steps": steps, "landing": landing, "meter_from": start_meter, "meter": meter}
 
 
 func find_clusters(cells: PackedInt32Array) -> Array:
