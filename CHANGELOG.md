@@ -1,5 +1,9 @@
 # Changelog
 
+## More secrets to find
+
+- Eight new secrets hide around the game, on the phone and on the PC. Each shows a small toast with its name when found, then climbs the Secrets medal. No money, no income bonus, and the list never says how. Maintainers: see the comment above `SECRETS` in `data.gd`.
+
 ## The browser version no longer slowly uses more memory
 
 Released as v1.10.4.

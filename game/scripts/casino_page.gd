@@ -54,6 +54,8 @@ var _game_pg: Control   # a computer: the game being played, over the lobby (see
 func build() -> void:
 	wide = true   # wide screens: sign and wallet on the left, the games on the right
 	CasinoDecor.warm()   # the casino's textures, made on a worker while the lobby builds
+	if _title_label != null:
+		SecretSpot.over(_title_label, "casino", 7)   # a secret
 	if Kit.desktop and Game.casino_open():
 		_desk = DeskCasino.new(self)
 		body.add_child(_desk)

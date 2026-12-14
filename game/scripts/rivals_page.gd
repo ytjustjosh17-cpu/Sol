@@ -221,7 +221,9 @@ func _add_row(it: Dictionary, i: int, passed: bool, into: Control) -> void:
 		r.title_l.add_theme_font_override("font", UI.SEMI)
 		if into is VBoxContainer:
 			r.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 0))
-	elif passed:
+	else:
+		SecretSpot.over(r, "rival", 5)   # a secret: tap the names
+	if passed and not it["me"]:
 		r.modulate.a = 0.55  # already passed
 	if into is VBoxContainer:
 		into.add_child(r)

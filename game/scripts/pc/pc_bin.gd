@@ -47,6 +47,7 @@ func build_app() -> void:
 	empty.pressed.connect(func():
 		Kit.tick()
 		Motion.shake(empty)
+		SecretSpot.hit("bin", 5)   # a secret: it never leaves
 		Kit.toast("They won't go. They like it here."))
 	content.add_child(empty)
 

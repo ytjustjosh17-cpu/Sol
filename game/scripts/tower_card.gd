@@ -462,9 +462,24 @@ var _burst_frame := -1
 
 func _do_tap(pos: Vector2) -> void:
 	# The combo counts this tap first, so its bonus applies to it.
+	_secret_sun(pos)
 	_combo_tick(pos)
 	var v := Game.tap(Game.combo_mult(_combo))
 	_tap_fx(pos, v)
+
+
+func _secret_sun(pos: Vector2) -> void:
+	## Secrets: nine taps in a row on the sun (the moon at night).
+	var fx := fx_sun()
+	var inside := pos.distance_to(fx[0]) <= float(fx[1]) * 0.4
+	var night := float(fx[3]) > 0.5
+	if not inside:
+		SecretSpot.reset("sun")
+		SecretSpot.reset("moon")
+	elif night:
+		SecretSpot.hit("moon", 9)
+	else:
+		SecretSpot.hit("sun", 9)
 
 
 func key_tap(event: InputEvent) -> float:

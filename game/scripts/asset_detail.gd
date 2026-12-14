@@ -79,6 +79,7 @@ func build() -> void:
 	tile.cut = UI.BG
 	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(tile)
+	SecretSpot.over(tile, "coin", 8)   # a secret
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 0)
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL

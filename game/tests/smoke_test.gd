@@ -3645,6 +3645,42 @@ func _secrets(game) -> void:
 	game.do_rebirth()
 	var sf: Dictionary = game.secrets_found()
 	_check(game.rebirths() == rbn + 1 and not game.logo_egg_ready() and sf.has("logo") and sf.has("away"), "secrets: a rebirth keeps them (the gift stays taken; %d rebirths, %s)" % [game.rebirths(), str(sf.keys())])
+	# Hidden spots: N taps in a row find each once; slow taps and scrolls never do.
+	var spots := {"sun": 9, "moon": 9, "bin": 5, "corner": 5, "coin": 8, "casino": 7, "notes": 5, "rival": 5}
+	var found_all := true
+	for id in spots:
+		SecretSpot.reset(id)
+		var ok: bool = not game.secrets_found().has(id)
+		var t0 := 1000000
+		for i in range(int(spots[id]) - 1):
+			ok = ok and not SecretSpot.hit(id, int(spots[id]), t0 + i * 300)
+		ok = ok and not game.secrets_found().has(id) and SecretSpot.hit(id, int(spots[id]), t0 + 4000) == false   # a slow tap restarts
+		SecretSpot.reset(id)
+		for i in range(int(spots[id]) - 1):
+			SecretSpot.hit(id, int(spots[id]), t0 + 9000 + i * 300)
+		ok = ok and SecretSpot.hit(id, int(spots[id]), t0 + 9000 + (int(spots[id]) - 1) * 300) and game.secrets_found().has(id)
+		for i in range(int(spots[id])):   # never twice
+			ok = ok and not SecretSpot.hit(id, int(spots[id]), t0 + 20000 + i * 300)
+		found_all = found_all and ok
+	_check(found_all, "secrets: each hidden spot is found by its taps in a row, once, and never by slow taps")
+	var spot := SecretSpot.new()
+	spot.id = "bin"
+	spot.taps = 2
+	SecretSpot.reset("bin")
+	var before := int(SecretSpot._n.get("bin", 0))
+	var dn := InputEventMouseButton.new()
+	dn.button_index = MOUSE_BUTTON_LEFT
+	dn.pressed = true
+	dn.position = Vector2(5, 5)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = Vector2(5, 60)   # a scroll, not a tap
+	spot._gui_input(dn)
+	spot._gui_input(up)
+	_check(int(SecretSpot._n.get("bin", 0)) == before, "secrets: a scroll wobble over a hidden spot does not count")
+	spot.free()
+	_check(Data.SECRETS.size() == 13 and Data.SECRETS.size() >= 5, "secrets: thirteen in all (ids are never renamed)")
 	_new_game(game, true)
 
 

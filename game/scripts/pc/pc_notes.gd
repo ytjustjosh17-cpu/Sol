@@ -18,7 +18,9 @@ func _init() -> void:
 
 func build_app() -> void:
 	content.add_theme_constant_override("separation", 0)
-	content.add_child(AppWindow.heading("Tips"))
+	var head := AppWindow.heading("Tips")
+	content.add_child(head)
+	SecretSpot.over(head, "notes", 5)   # a secret
 	for t in TIPS:
 		var l := Ruled.new()
 		var tx := String(t)

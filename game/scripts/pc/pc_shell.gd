@@ -65,6 +65,15 @@ func _ready() -> void:
 	_sync_icons()
 	_sync_style()
 	_layout()
+	var corner := SecretSpot.new()   # a secret: five taps in the top right corner
+	corner.id = "corner"
+	corner.taps = 5
+	corner.name = "Secret_corner"
+	corner.mouse_filter = Control.MOUSE_FILTER_PASS
+	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	corner.offset_left = -44.0
+	corner.offset_bottom = 44.0
+	add_child(corner)
 
 
 func _layout() -> void:

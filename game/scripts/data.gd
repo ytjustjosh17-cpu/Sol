@@ -1097,7 +1097,19 @@ const MEDALS_EXTRA := ["recorded", "edited", "uploaded", "subs", "apps", "secret
 # They are extras (never in completion) and add no income bonus.
 # [id, name once found]. Saved as counters "secret_<id>": never rename an id.
 const SECRETS := [["logo", "Knock knock"], ["night", "Night owl"], ["combo", "In the zone"],
-	["away", "Long way home"], ["tour", "Tourist"]]
+	["away", "Long way home"], ["tour", "Tourist"],
+	["sun", "Sunburn"], ["moon", "Moonlight"], ["bin", "Hoarder"], ["corner", "Hidden corner"],
+	["coin", "Shiny"], ["casino", "Lucky sign"], ["notes", "Between the lines"], ["rival", "Fan mail"]]
+# MAINTAINERS ONLY (the list never says how, and neither does any player text).
+# Each is N taps in a row (SecretSpot, 1.5 s apart), no money, just the toast:
+#   sun: 9 taps on the red sun in the tower card by day (tower_card.gd _do_tap)
+#   moon: the same 9 taps at night (it is the moon then)
+#   bin: "Empty bin" 5 times in the PC Bin (pc_bin.gd)
+#   corner: 5 taps on the top right corner of the PC desktop (pc_shell.gd)
+#   coin: 8 taps on a coin or share's logo at the top of its page (asset_detail.gd)
+#   casino: 7 taps on the CASINO title (casino_page.gd)
+#   notes: 5 taps on the "Tips" heading in Notepad (pc_notes.gd)
+#   rival: 5 taps on rivals' names in the Rivals list (rivals_page.gd)
 const EGG_LOGO_TAPS := 10       # taps on the Sol logo in a row...
 const EGG_LOGO_SHARE := 0.05    # ...for a one-time gift of this share of net worth (once per save)
 const EGG_COMBO := 300          # a tap combo this long
@@ -1389,6 +1401,7 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.10"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"More secrets to find. Keep your eyes open.",
 	"Mastery: bought the whole tree? Spare points now buy ranks that add a little for good.",
 	"Spend points: one tap on the Rebirth page buys the cheapest nodes you can afford.",
 	"City events: one week a month with three goals and a badge. Missed one? It comes back next year.",
