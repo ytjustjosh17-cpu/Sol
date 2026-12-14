@@ -975,7 +975,7 @@ Owner's reference video: tumbles with a growing multiplier meter, sticky multipl
 | Bonus buy (16.2 bets) | 97.86% | 97.83% (played 97.30% on the test seed) |
 
 - **Jackpot odds** 1 in 8,000 (was 12,000), cut 3% (was 2%); see Jackpot above for the measured returns. All the anti-exploit rules stay (salt, `JP_MIN_FRAC`, decided when the bet is taken, the restore guard).
-- **Robot, before and after (seed 1, 30 days, 90% day; £10B day):** normal 20.5 and 20.5 (12.53, 12.53); keen creator (`SIM_VIDEOS=1`) 20.5 and 20.5 (12.75, 12.75); greedy 20.5 and 20.5 (13.75, 13.75): none of them gamble, so nothing moves. Gambler (`SIM_CASINO=1 SIM_GAMBLE=1`, Iron Vault at the reference bet), seeds 1 / 2 / 3: 90% day 20.3 / 20.5 / 21.9 before, 19.9 / 21.8 / 20.8 after (mean 20.9 both); its chips back 84.1 / 92.5 / 79.9% before, 69.2 / 111.0 / 98.7% after (40-spin sessions swing a lot; no shift either way). Luckiest persona (`SIM_JP=1`, a jackpot every 10th session): 9 jackpots both, 90% day 19.8 before, 18.8 after.
+- **Robot, before and after (seed 1, 30 days, 90% day; £10B day; measured on the 1.11.1 economy, before "Faster start"):** normal 20.5 and 20.5 (12.53, 12.53); keen creator (`SIM_VIDEOS=1`) 20.5 and 20.5 (12.75, 12.75); greedy 20.5 and 20.5 (13.75, 13.75): none of them gamble, so nothing moves. Gambler (`SIM_CASINO=1 SIM_GAMBLE=1`, Iron Vault at the reference bet), seeds 1 / 2 / 3: 90% day 20.3 / 20.5 / 21.9 before, 19.9 / 21.8 / 20.8 after (mean 20.9 both); its chips back 84.1 / 92.5 / 79.9% before, 69.2 / 111.0 / 98.7% after (40-spin sessions swing a lot; no shift either way). Luckiest persona (`SIM_JP=1`, a jackpot every 10th session): 9 jackpots both, 90% day 19.8 before, 18.8 after.
 
 ### No bet limit, typed bets, a bonus picker (1.11.x)
 
