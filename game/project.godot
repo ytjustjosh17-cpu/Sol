@@ -5,6 +5,7 @@ config_version=5
 [application]
 
 run/max_fps=60
+run/low_processor_mode=true
 
 config/name="Sol"
 config/version="1.5.0"

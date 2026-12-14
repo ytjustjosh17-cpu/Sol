@@ -233,7 +233,7 @@ func _licences() -> void:
 			var want := FileAccess.get_file_as_string(path).replace("\r\n", "\n")
 			_ok(want != "" and String(item["text"]) == want, "licences: the %s text matches %s" % [item["name"], path])
 		_ok(L.text_of(item).length() > 100, "licences: %s has its text" % item["name"])
-	for need in ["Godot Engine", "Inter", "Phosphor Icons", "Kenney Boardgame Pack", "Casino sounds", "Switzer and Tanker"]:
+	for need in ["Godot Engine", "Inter", "Phosphor Icons", "Casino sounds", "Switzer and Tanker"]:
 		_ok(names.has(need), "licences: %s is listed" % need)
 	_ok(L.text_of(L.LIST[0]).contains("Godot Engine contributors"), "licences: Godot's MIT text comes from the engine")
 	var parts: Array = L.engine_parts()

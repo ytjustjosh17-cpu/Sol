@@ -72,6 +72,10 @@ Money in: every pound earned (income, rent, dividends, taps, suns, deals, reward
 
 `Game._process` runs every frame, but income, company wear, expansions, bank, mining and the rest of `advance()` run in a slow tick, `SLOW_TICK_S` (0.1 s, about ten times a second). Each frame adds its time (at most 1 s) to `_slow_dt`; the tick pays the whole sum in one `advance(dt)`, so what is earned and worn over time is exactly the same, only in bigger steps. Saves and the app pause flush the waiting time first. Taps, buys, deals, the sun and the auto clicker still run every frame. The pacing robot calls `advance()` directly, so it is unaffected. A `CountLabel` with a `source` reads it ten times a second; its glide to the value still runs every frame, so counting stays smooth.
 
+## Drawing only what changed (1.10.2)
+
+`application/run/low_processor_mode` is on: the game runs every frame (60 a second, `run/max_fps`), but the screen is drawn again only when something on it changed (a label's text, a tween, a `queue_redraw()`). Nothing may depend on a steady draw rate: no shader uses `TIME`, and anything that moves asks for its own redraw. Pages refresh at most 4 times a second (`Page.REFRESH_MS`); a costly drawing redraws on a refresh only when its data changed (`RebirthMap.redraw_if_changed()`, `AssetDetail._redraw_chart()`). Scenes that animate throttle with `Kit.redraw_step()`. Measure with a scratch script under xvfb (software GL, a fair stand-in for a slow phone): CPU time from `/proc/<pid>/stat` and frames drawn from `RenderingServer.frame_post_draw`; numbers are in CHANGELOG 1.10.2. The smoke test (`_lean`) checks the setting and the map's guard.
+
 ## Signals from Game
 
 | Signal | Who listens | Meaning |

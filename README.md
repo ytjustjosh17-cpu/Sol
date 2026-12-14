@@ -101,7 +101,6 @@ Your progress is saved on your phone or computer and nowhere else. The app colle
 - [Inter](https://github.com/rsms/inter) as a fallback font (SIL Open Font License 1.1), see `game/assets/fonts/LICENSE.txt`
 - [Phosphor](https://github.com/phosphor-icons/core) icons (MIT), see `game/assets/icons/LICENSE-phosphor.txt`
 - Coin logos from [cryptocurrency-icons](https://github.com/spothq/cryptocurrency-icons) (CC0), see `game/assets/coins/LICENSE.txt`
-- Playing cards from Kenney's Boardgame Pack (CC0), see `game/assets/cards/LICENSE-kenney.txt`
 - Casino sounds from Kenney and OpenGameArt (CC0), see `game/assets/sounds/casino/LICENSE.txt`
 
 In the game, Settings > Licences lists all of these with their full licence texts, and the libraries inside Godot.

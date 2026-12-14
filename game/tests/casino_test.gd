@@ -277,7 +277,6 @@ func _blackjack(n_hands: int) -> void:
 	_ok(int(v["total"]) == 17 and bool(v["soft"]), "A+6 is soft 17")
 	v = BlackjackMath.hand_value([{"rank": "A", "suit": "hearts"}, {"rank": "A", "suit": "clubs"}, {"rank": "K", "suit": "clubs"}])
 	_ok(int(v["total"]) == 12 and not bool(v["soft"]), "A+A+K is hard 12")
-	_ok(BlackjackMath.card_file({"rank": "10", "suit": "diamonds"}) == "cardDiamonds10.png", "card file names match the Kenney pack")
 	# A natural pays 3 to 2; a split 21 pays even money.
 	var t := BlackjackMath.new(1)
 	t.dealer = [{"rank": "9", "suit": "hearts"}, {"rank": "7", "suit": "clubs"}]

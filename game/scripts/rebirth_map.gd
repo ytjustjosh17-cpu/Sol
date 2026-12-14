@@ -302,6 +302,18 @@ func _sync_tiles() -> void:
 			tile.queue_redraw()
 
 
+var _shown_sig := 0
+
+
+func redraw_if_changed() -> void:
+	## A page refresh (up to 4 a second) redraws the map only when the tree
+	## or the points to spend have changed: all the map shows of the game.
+	var s := hash([Game.rebirth.get("nodes", {}).hash(), Game.rbp_free()])
+	if s != _shown_sig:
+		_shown_sig = s
+		queue_redraw()
+
+
 func _far(z: float) -> bool:
 	return maxf(zoom / z, z / zoom) > ZOOM_STEP
 

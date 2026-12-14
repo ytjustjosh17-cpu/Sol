@@ -1,5 +1,11 @@
 # Changelog
 
+## Runs smoother on phones, PCs and browsers; old code removed
+
+- The screen is only drawn again when something on it changes. Before, every screen was drawn 60 times a second even when nothing moved. Measured on a slow (software) graphics chip: the Invest tab went from 95% to 19% of a processor core on a phone-sized screen, Profile from 112% to 32%, and on a PC-sized screen from about 270% to 12 to 40% on the quieter tabs. The game itself still runs every frame, so money, timers and animations are unchanged.
+- The rebirth map and the share and coin charts redraw only when what they show has changed (before: four times a second). The Rebirth page went from 168% to 39% on a phone-sized screen and from 181% to 17% on a PC-sized one.
+- Removed 53 playing-card pictures nothing used (about 0.4 MB off every download: phone, PC and browser).
+
 ## Smoother daily wheel
 
 - The daily wheel no longer stutters while it spins, on a PC and on a phone. Its pointer kept redrawing in a loop after every peg, holding up each frame.

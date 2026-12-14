@@ -213,7 +213,7 @@ func refresh() -> void:
 	_good.visible = Game.rebirth_good_time()
 	_refresh_spend()
 	if _view:
-		_view.queue_redraw()
+		_view.redraw_if_changed()
 
 
 static func tree_complete() -> bool:
@@ -921,7 +921,7 @@ func _refresh_desk() -> void:
 	rows.append_array(link_rows())
 	_d_branches.set_rows(rows)
 	_desk_node_panel()
-	_view.queue_redraw()
+	_view.redraw_if_changed()
 
 
 static func link_rows() -> Array:

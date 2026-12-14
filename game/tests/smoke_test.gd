@@ -1753,6 +1753,7 @@ func _run() -> void:
 	await _pip19(game, main)
 	await _c1(game, main)
 	await _c5(game, main)
+	await _lean(game)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -6848,3 +6849,30 @@ func _c5(game, main) -> void:
 	_check(cash5 > 0.0 and "casino" in game.REBIRTH_KEEP, "c5: the night's record is kept through a rebirth")
 	game.sim_time = -1.0
 	_new_game(game, true)
+
+
+func _lean(game) -> void:
+	## 1.10.2 (speed): the screen is drawn only when something on it changed
+	## (low-processor mode; the game still runs every frame), and the rebirth
+	## map redraws on a page refresh only when the tree or the points changed.
+	_check(bool(ProjectSettings.get_setting("application/run/low_processor_mode", false)), "lean: low-processor mode is on (an unchanged screen isn't drawn again)")
+	var map = RebirthPage.TreeView.new()
+	map.size = Vector2(360, 420)
+	root.add_child(map)
+	await process_frame
+	await process_frame
+	var draws := [0]
+	map.draw.connect(func(): draws[0] += 1)
+	map.redraw_if_changed()
+	await process_frame
+	var first: int = draws[0]
+	for i in 4:
+		map.redraw_if_changed()
+		await process_frame
+	var idle: int = draws[0] - first
+	game.rebirth["earned"] = int(game.rebirth.get("earned", 0)) + 50   # more points to spend: the map shows it
+	game._rb_cache = {}
+	map.redraw_if_changed()
+	await process_frame
+	_check(idle == 0 and draws[0] - first == 1, "lean: the rebirth map redraws on a refresh only when the points or tree change (%d idle, %d after)" % [idle, draws[0] - first])
+	map.free()

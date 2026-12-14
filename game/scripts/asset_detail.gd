@@ -369,6 +369,18 @@ static func change_text(pct: float) -> String:
 	return "%s%.2f%%" % ["▲ +" if pct >= 0.0 else "▼ −", absf(pct)]
 
 
+var _chart_key := 0
+
+
+func _redraw_chart() -> void:
+	## Pages refresh up to 4 times a second; the chart only changes with the
+	## price, a market step or a new range (a new chart), so redraw only then.
+	var k := hash([Game.price(sym), Game.counters.get("market_ticks", 0), _seg.index, _chart.get_instance_id()])
+	if k != _chart_key:
+		_chart_key = k
+		_chart.queue_redraw()
+
+
 func _on_scrub(p: float, i: int, n: int) -> void:
 	_scrubbing = p >= 0.0
 	if _scrubbing:
@@ -378,6 +390,7 @@ func _on_scrub(p: float, i: int, n: int) -> void:
 		_change.text = "now" if steps == 0 else "%s ago" % Plain.dur(float(steps * unit * 60))
 		_change.add_theme_color_override("font_color", UI.SUB)
 	else:
+		_chart_key = 0   # the scrub line goes: draw the chart afresh
 		refresh()
 
 
@@ -392,7 +405,7 @@ func refresh() -> void:
 		var move := Game.change_pct(sym, RANGE_MIN[_seg.index])
 		_change.text = "%s · %s" % [change_text(move), RANGE_PAST[_seg.index]]
 		_change.add_theme_color_override("font_color", UI.change_color(move))
-		_chart.queue_redraw()
+		_redraw_chart()
 	var book := _book()
 	var free := Game.holding(book, sym)
 	var locked := Game.staked(sym) if kind == "coin" else 0.0
@@ -859,7 +872,7 @@ func _refresh_desk() -> void:
 		var move := Game.change_pct(sym, RANGE_MIN[_seg.index])
 		_change.text = "%s · %s" % [change_text(move), RANGES[_seg.index]]
 		_change.add_theme_color_override("font_color", UI.change_color(move))
-		_chart.queue_redraw()
+		_redraw_chart()
 	var vals := _chart.values()
 	if vals.size() > 1:
 		_dk_hi.text = price_text(float(vals.max()))

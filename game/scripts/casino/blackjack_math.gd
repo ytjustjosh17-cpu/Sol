@@ -10,7 +10,7 @@ extends RefCounted
 ## double() / split() -> result(). double() and split() return the extra
 ## stake the player must put in (charge it before calling). Cards are
 ## {rank: "A", "2".."10", "J", "Q", "K", suit: "hearts", "diamonds",
-## "clubs", "spades"}, matching Kenney's card files (cardHeartsA.png).
+## "clubs", "spades"} (the table draws them; no card pictures).
 
 const DECKS := 6
 const RANKS := ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
@@ -33,11 +33,6 @@ func _init(rng_seed := -1) -> void:
 		rng.seed = rng_seed
 	else:
 		rng.randomize()
-
-
-static func card_file(c: Dictionary) -> String:
-	## Kenney file name for a card, e.g. "cardHeartsA.png".
-	return "card%s%s.png" % [String(c["suit"]).capitalize(), String(c["rank"])]
 
 
 static func card_value(c: Dictionary) -> int:
