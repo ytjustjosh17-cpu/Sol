@@ -8944,6 +8944,12 @@ func _input(event: InputEvent) -> void:
 		note_input(event)
 
 
+func last_press() -> float:
+	## The last click, key, touch or tap (now() clock): 1.10.5, the browser
+	## updates by itself only after a while with none (Updater).
+	return maxf(_desk_press_at, last_tap_at)
+
+
 func desk_active() -> bool:
 	## Desktop: in front, with input in the last DESK_ACTIVE_S (play time counts).
 	if not desktop:

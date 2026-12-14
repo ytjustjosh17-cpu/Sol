@@ -4,10 +4,16 @@
 //   1. the offline copy is made, and the game opens with the network off;
 //   2. after a new release is put on the server, the next visit is the new
 //      Sol (the page's own version check drops the old copy and reloads);
-//   3. the in-game Refresh (Updater.REFRESH_JS) also lands on the new Sol.
+//   3. the in-game Refresh (Updater.REFRESH_JS) also lands on the new Sol;
+//   4. (1.10.5) a tab left open shows the Update ready band, updates by
+//      itself once nobody has pressed anything for a while, only once per
+//      version (a copy whose game is still old must not reload for ever),
+//      and a tap on the band reloads. Short timings from the address
+//      (?sol_every=2&sol_idle=8) make it quick.
 // Releases are simulated by copying the build and changing its version.
 //
 //   node tools/web_update_test.js <folder with index.html>
+//   (SOL_WEB_THROTTLE=4 for a slow CPU)
 
 const http = require('http');
 const fs = require('fs');
@@ -82,12 +88,15 @@ async function landsOn(page, name, s = 60) {
   const relA = release('A', base);
   const relB = release('B', '99.0.0');
   const relC = release('C', '99.0.1');
+  const relD = release('D', '99.0.2');
   live = relA;
   const srv = await serve();
   const url = `http://127.0.0.1:${srv.address().port}/index.html`;
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
+  // SOL_WEB_THROTTLE=4 slows the CPU like a busy CI runner (how 1.11.0's loop was found again).
+  if (Number(process.env.SOL_WEB_THROTTLE || 1) > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SOL_WEB_THROTTLE) });
   await page.goto(url);
   ok(await started(page), 'release A starts');
   // The offline copy: the service worker controls the page and holds the game.
@@ -140,9 +149,39 @@ async function landsOn(page, name, s = 60) {
   await page.evaluate(js).catch(() => {});
   ok(await landsOn(page, 'C'), 'Refresh in the game lands on the newest Sol');
 
+  // 4. Left open: the band, one automatic update when idle, a tap on the band.
+  // Release D says 99.0.2, but the game inside these copies is still the
+  // base version, so after its reload it still sees an update: the guard
+  // must stop a second automatic reload.
+  live = relD;
+  const navs = [];
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) navs.push(Date.now()); });
+  await page.goto(url + '?sol_every=2&sol_idle=8').catch(() => {});
+  ok(await landsOn(page, 'D'), 'release D opens with short update timings');
+  const solUpd = async () => page.evaluate(() => window.__solUpd || null).catch(() => null);
+  const waitFor = async (cond, s) => { for (let i = 0; i < s * 2; i++) { if (await cond()) return true; await page.waitForTimeout(500); } return false; };
+  let st = null;
+  ok(await waitFor(async () => (st = await solUpd()) && st.band, 20), `the Update ready band shows while 99.0.2 waits (${JSON.stringify(st)})`);
+  const n0 = navs.length;
+  ok(await waitFor(async () => navs.length > n0, 40), 'left alone, the game updates by itself (one reload)');
+  ok(await started(page), 'and starts again after it');
+  // The one-try note must survive the reload (1.11.0's CI: kept in user://,
+  // it hadn't reached the browser's storage yet and the tab reloaded again
+  // and again). It lives in localStorage now.
+  const note = await page.evaluate(() => localStorage.getItem('sol_web_update')).catch(() => null);
+  ok(!!note && JSON.parse(note).auto === true && JSON.parse(note).version === '99.0.2', `the one-try note survives the reload (${note})`);
+  await page.waitForTimeout(30000);
+  st = await solUpd();
+  ok(navs.length === n0 + 1, `the same version never reloads by itself again (${navs.length - n0} reloads in 30 s)`);
+  ok(st && st.band, `the band still offers it, also while it checks again (${JSON.stringify(st)})`);
+  const n1 = navs.length;
+  await page.mouse.click(195, 20);
+  ok(await waitFor(async () => navs.length > n1, 15), 'a tap on the band reloads');
+  ok(await started(page), 'and the game starts again');
+
   await browser.close();
   srv.close();
-  for (const d of [relA, relB, relC]) fs.rmSync(d, { recursive: true, force: true });
+  for (const d of [relA, relB, relC, relD]) fs.rmSync(d, { recursive: true, force: true });
   console.log(`Failures: ${fails}`);
   process.exit(fails ? 1 : 0);
 })().catch((e) => {

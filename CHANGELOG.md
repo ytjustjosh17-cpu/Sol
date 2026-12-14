@@ -1,5 +1,11 @@
 # Changelog
 
+## The browser version updates itself when left open
+
+- Browser: while a new version waits, a band across the top says "Update ready · Tap to refresh" (the PC design keeps its Update ready chip in the top bar). One tap saves and loads the new Sol.
+- Left open with nobody pressing anything for 4 minutes, it updates by itself and comes back on the tab you were on, with a quiet "Updated to v..." once. Never with a sheet open, in a casino round, a recording or a Landfall match: it waits until it is safe. It tries this only once per version, so it can never reload over and over.
+- The check for a new version waits while the tab is in the background and adds nothing that builds up over time (checked running every second for a minute: no growth).
+
 ## Landfall: Back asks first, troop numbers easy to read
 
 - Pressing Back during a Landfall match no longer ends it straight away. The match pauses and asks "Leave match? You'll lose this match", with Leave and Keep playing. Back again leaves.

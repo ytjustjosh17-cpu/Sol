@@ -192,6 +192,7 @@ func _ready() -> void:
 	top_fade.name = "TopFade"
 	add_child(top_fade)
 	_build_top_strip()
+	_build_update_band()
 	add_child(_nav)
 	_nav.tab_selected.connect(_on_nav_tab)
 	# Back sits next to the tab bar on the right, where the thumb rests.
@@ -270,6 +271,7 @@ func _ready() -> void:
 	Updater.update_available.connect(_on_update)
 	Updater.update_ready.connect(_on_update_ready)
 	Updater.state_changed.connect(_update_badges)
+	Updater.state_changed.connect(_sync_update_band)
 	if OS.has_feature("android"):
 		get_tree().create_timer(3.0).timeout.connect(func(): Updater.check())
 	Guide.maybe_start.call_deferred(self)   # first-time guide for a brand-new game
@@ -675,7 +677,16 @@ func _apply_safe_area() -> void:
 		return
 	_laying = true
 	var ins := _read_insets() if not Kit.desktop else Vector4.ZERO
-	Kit.top_inset = ins.x
+	# 1.10.5: the browser's "Update ready" band sits under the safe area and
+	# counts as more of it, so every page, pill and rail moves down for it.
+	var band := _band_wanted(ins)
+	Kit.top_inset = ins.x + (UPDATE_BAND_H if band else 0.0)
+	if _update_band != null:
+		_update_band.visible = band
+		_update_band.offset_top = ins.x
+		_update_band.offset_bottom = ins.x + UPDATE_BAND_H
+		_update_band.offset_left = ins.z
+		_update_band.offset_right = -ins.w
 	Kit.bottom_inset = ins.y
 	Kit.left_inset = ins.z
 	Kit.right_inset = ins.w
@@ -879,6 +890,60 @@ var _strip: ColorRect
 var _strip_l: Label
 
 
+const UPDATE_BAND_H := 48.0
+var _update_band: Button   # phone design in a browser: "Update ready · Refresh" (1.10.5)
+
+
+func _build_update_band() -> void:
+	## A browser with the phone design: while a new Sol waits, a band across
+	## the top says so until it is tapped (one tap saves and reloads), never a
+	## pop-up. The PC design has the top bar's chip instead.
+	if Kit.desktop:
+		return
+	var b := Button.new()
+	b.name = "UpdateBand"
+	b.focus_mode = Control.FOCUS_NONE
+	b.anchor_right = 1.0
+	b.text = "Update ready · Tap to refresh"
+	b.add_theme_font_override("font", UI.SEMI)
+	b.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		b.add_theme_color_override(c, UI.TEXT)
+	b.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 0))
+	b.add_theme_stylebox_override("hover", UI.box(UI.RAISED, 0))
+	b.add_theme_stylebox_override("pressed", UI.box(UI.TRACK, 0))
+	b.add_theme_stylebox_override("disabled", UI.box(UI.RAISED, 0))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.visible = false
+	b.pressed.connect(func():
+		Kit.tick()
+		b.disabled = true
+		b.text = "Updating"
+		Updater.web_reload())
+	add_child(b)
+	_update_band = b
+
+
+func _band_wanted(ins := Vector4(-1, 0, 0, 0)) -> bool:
+	## Over Earn in a window too short for both (a split screen), the band
+	## waits for another tab: Earn's tower and tiles need the height. The
+	## browser still updates by itself when left alone (Updater).
+	if _update_band == null or not Updater.web_band():
+		return false
+	if _current != 0 or not _stack.is_empty():
+		return true
+	if ins.x < 0.0:
+		ins = Vector4(Kit.top_inset - (UPDATE_BAND_H if _update_band.visible else 0.0), Kit.bottom_inset, Kit.left_inset, Kit.right_inset)
+	var v := get_viewport_rect().size
+	var h := v.y - ins.x - ins.y - UPDATE_BAND_H
+	return h >= EarnPage.TINY_H or (v.x > v.y and (Kit.wide or Kit.short))
+
+
+func _sync_update_band() -> void:
+	if _update_band != null and _band_wanted() != _update_band.visible:
+		_apply_safe_area()
+
+
 func _build_top_strip() -> void:
 	_strip = ColorRect.new()
 	_strip.name = "TopStrip"
@@ -956,6 +1021,8 @@ func _update_cash() -> void:
 			topbar.set_on_earn(earn_shown())   # ...except on Earn, whose hero is the cash
 		return
 	cash_pill.visible = _current != 0 or not _stack.is_empty()
+	if _update_band != null and _band_wanted() != _update_band.visible:
+		_sync_update_band.call_deferred()   # a tab change: the band may come or go (short windows)
 	# Earn doesn't scroll, and the top fade dimmed its level pill and the
 	# Goals and Spend buttons: it only shows over pages that scroll.
 	var tf := get_node_or_null("TopFade")
