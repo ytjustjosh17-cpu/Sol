@@ -559,6 +559,8 @@ func _layout() -> void:
 		ch = cw * CARD_MAX_TALL
 		y0 = (room - ch) * 0.5
 	var gx := _place_glyphs(x0 - 4.0, y0 + 2.0)
+	if not _service.visible:
+		_spread_glyphs(x0 - 4.0, x0 + cw + 4.0)   # Service needs the right: then they stay packed
 	_place_service(maxf(gx + 6.0, x0 + 110.0) if _pc_btn.visible else x0 + 110.0, x0 + cw, y0 + 4.0)
 	_worth.position.y = y0 + cash_y
 	_worth.size.y = cash_h
@@ -750,6 +752,19 @@ func _place_glyphs(x: float, y: float) -> float:
 	return x
 
 
+func _spread_glyphs(left: float, right: float) -> void:
+	## Upright phone (1.10.x): the glyphs spread across the column, one at the
+	## left, one in the middle, one at the right (two: left and right).
+	var shown: Array = []
+	for g in [_tasks, _spend, _pc_btn]:
+		if (g as Control).visible:
+			shown.append(g)
+	if shown.size() < 2:
+		return
+	for i in shown.size():
+		(shown[i] as Control).position.x = roundf(left + (right - left - 52.0) * float(i) / float(shown.size() - 1))
+
+
 func _set_titles() -> void:
 	## Boost says how long it lasts where there is room (the sideways rows).
 	var bx := int(Game.BOOST_MULT)
@@ -863,7 +878,7 @@ func _refresh() -> void:
 	_refresh_away()
 	_refresh_next()
 	_refresh_unlock()
-	var sig := "%s%s%s" % [_tasks.visible, _spend.visible, _pc_btn.visible]
+	var sig := "%s%s%s%s" % [_tasks.visible, _spend.visible, _pc_btn.visible, _service.visible]
 	if sig != _glyph_sig:
 		_glyph_sig = sig
 		_layout.call_deferred()   # the glyphs close up (Goals opens, Spend shows)
@@ -2569,7 +2584,7 @@ class StageTile extends Button:
 		row = on
 		_title.add_theme_font_size_override("font_size", UI.FS_SECONDARY if on else UI.FS_CAPTION)
 		_title.add_theme_font_override("font", UI.SEMI if on else UI.REG)
-		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if on else HORIZONTAL_ALIGNMENT_LEFT
+		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if on else HORIZONTAL_ALIGNMENT_CENTER
 		_paint()
 		_lay()
 
@@ -2622,13 +2637,16 @@ class StageTile extends Button:
 			if _title.text != t:
 				_title.text = t
 			_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		else:
 			if _full != "" and _title.text != _full:
 				_title.text = _full
 			# Upright: the glyph at the top, the word and the value under it.
 			var pad := 14.0
 			var short := size.y < 86.0
-			_icon.position = Vector2(pad, 10.0 if short else 14.0)
+			_icon.position = Vector2(roundf((size.x - 22.0) * 0.5), 10.0 if short else 14.0)   # centred (1.10.x)
+			_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_title.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 			_value.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 			_title.position = Vector2(pad, size.y - (50.0 if short else 54.0))

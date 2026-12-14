@@ -202,7 +202,7 @@ One word per idea, everywhere: "units" (not outlets, cars, lines or lorries; com
   `PriceChip`, filled only for the one best next buy on the screen.
 - Summaries sit on the page (big number, quiet label beside it), not in a
   card. Groups are 28 px apart, cards in a group 12.
-- Earn's tray tiles are flat `PANEL` boxes with a bare glyph, the title, one value and a 3 px bar; only the one action worth taking is filled (pale).
+- Earn's tray tiles are flat `PANEL` boxes with a bare glyph, the title, one value and a 3 px bar; only the one action worth taking is filled (pale). On an upright phone the glyph, title and value are centred and the bar runs the tile's width. The top glyphs (Goals, Spend, My PC) spread across the column, left, middle and right; while Service shows at the top right they close up at the left.
 - Wording: say what a bonus really does ("until you rebirth"), never
   "permanent" for something a rebirth resets.
 

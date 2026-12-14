@@ -26,6 +26,7 @@
 - Each company you own is its own building in front: a shop has a sawtooth roof, TV a mast, the bank a dome, construction a crane, a stadium its floodlights. Lit windows sit together on whole floors, and more floors light up as a company grows. On a PC they stand clear of the pylon.
 - The block on the right has real detail now: ribbon windows, a roof plant room, the sun on its edge and a blade sign on brackets.
 - The two still birds hanging in the sky are gone. On a PC a small flock crosses now and then instead.
+- Phone: Goals, Spend and My PC now spread across the top of Earn (left, middle and right; they close up while Service shows at the top right), and the Level, Boost and Auto taps cards centre their icon, name and value.
 
 ## More secrets to find
 
