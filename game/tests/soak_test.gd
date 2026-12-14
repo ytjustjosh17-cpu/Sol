@@ -80,7 +80,9 @@ func _run() -> void:
 		last = now_us
 		frames += 1
 		# The device clock runs SPEED times faster too (frames see the same time).
-		g.test_clock_s += real_dt * (SPEED - 1.0)
+		# A stalled frame on a busy CI runner (0.75 s real is 30 game s, DESK_GAP_S)
+		# must not look like the PC sleeping: the clock moves at most 0.5 s real a frame.
+		g.test_clock_s += minf(real_dt, 0.5) * (SPEED - 1.0)
 		var ms := real_dt * 1000.0
 		if frames > 60:
 			worst_ms = maxf(worst_ms, ms)
