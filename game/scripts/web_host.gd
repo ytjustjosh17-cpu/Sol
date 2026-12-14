@@ -7,6 +7,8 @@ class_name WebHost
 ##   dpr():    window pixels per CSS pixel (a phone's sharp screen).
 ##   keep_storage(), download_text(), pick_text(): the browser's games kept
 ##             safe, and a game saved to or loaded from a file (1.10 D2).
+##   hidden(): the tab is in the background; url_number(): a test's
+##             setting from the address (1.10.5).
 ##   origin(): the page's own address (cloud save is at /api on the same
 ##             site, so no address is typed into the web build).
 
@@ -47,6 +49,23 @@ static func dpr() -> float:
 		var v = JavaScriptBridge.eval("window.devicePixelRatio || 1", true)
 		_dpr = clampf(float(v), 1.0, 4.0) if (v is int or v is float) else 1.0
 	return _dpr
+
+
+static func hidden() -> bool:
+	## The tab is in the background (1.10.5: update checks wait for it).
+	if not on():
+		return false
+	var v = JavaScriptBridge.eval("document.hidden ? 1 : 0", true)
+	return (v is int or v is float) and int(v) == 1
+
+
+static func url_number(key: String) -> float:
+	## A number from the page's address (?key=12), -1 when there is none.
+	## Only tests use one (tools/web_update_test.js: short update timings).
+	if not on() or not key.is_valid_identifier():
+		return -1.0
+	var v = JavaScriptBridge.eval("(function(){var x=parseFloat(new URLSearchParams(location.search).get('%s'));return isFinite(x)?x:-1;})()" % key, true)
+	return float(v) if (v is int or v is float) else -1.0
 
 
 static func keep_storage() -> void:

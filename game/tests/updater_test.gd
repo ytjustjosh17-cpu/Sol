@@ -170,6 +170,7 @@ func _run() -> void:
 		_in_place(up, kit, blob)
 	await _licences()
 	_downloads_words(up)
+	await _web_idle_rule(up, kit)
 	await _blocked_page(up, kit)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -437,6 +438,85 @@ func _downloads_words(up) -> void:
 	for n in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(n))
 	DirAccess.remove_absolute(dir)
+
+
+func _web_tick(up) -> void:
+	var g = root.get_node("Game")
+	if up.web_idle_s < 1.0e6 and up._web_start_at < g.now() - 1.0:
+		# Idle a minute (a sheet closing counts as a press on a PC).
+		g.last_tap_at = g.now() - 60.0
+		g._desk_press_at = g.now() - 60.0
+	up._web_tick = 99.0
+	up._web_auto_tick(0.0)
+
+
+func _close_all(kit) -> void:
+	## Every sheet closed and gone (a busy machine can take a while).
+	for i in 50:
+		if not kit.has_open():
+			return
+		kit.close_top()
+		await create_timer(0.1).timeout
+
+
+func _web_idle_rule(up, kit) -> void:
+	## 1.10.5: a browser left alone updates by itself, once per version, never
+	## with a sheet open or soon after a press; native builds never do.
+	var g = root.get_node("Game")
+	_ok(not up.web_band() and up._web_http == null, "native: no browser update band or check")
+	var calls := [0]
+	var keep_fn: Callable = up.reload_fn
+	var keep_state = up.state
+	var keep_v: String = up.latest_version
+	up.reload_fn = func(): calls[0] += 1
+	g.reset_game(true)   # a lane's save from other suites may hold a casino round
+	await _close_all(kit)   # nothing left open by earlier checks
+	up.force_web = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(up.WEB_MARK))
+	up.latest_version = "999.0.0"
+	up._set_state(up.State.AVAILABLE)
+	up.web_idle_s = 30.0
+	up._web_start_at = g.now()
+	_web_tick(up)
+	_ok(not up._web_reloading, "browser: nobody idle yet, no reload")
+	up._web_start_at = g.now() - 60.0
+	g.last_tap_at = g.now() - 60.0
+	var sh: Control = kit.sheet("Test sheet", "", [{"text": "Close", "style": "plain"}])
+	await process_frame
+	_ok(up.web_block() != "", "a sheet open blocks it (%s)" % up.web_block())
+	_web_tick(up)
+	_ok(not up._web_reloading, "browser: a sheet open, no reload by itself")
+	await _close_all(kit)
+	_ok(not kit.has_open() and sh != null, "the test sheet closed")
+	_web_tick(up)
+	_ok(up._web_reloading, "browser: idle and nothing under way, it updates by itself (block: '%s', idle %d s)" % [up.web_block(), int(up.web_idle())])
+	await create_timer(0.9).timeout
+	_ok(calls[0] == 1 and String(up._mark_get("version")) == "999.0.0" and bool(up._mark_get("auto", false)), "it saved, noted the version and reloaded once (%d)" % calls[0])
+	# The reload brought the old Sol back (a stale cache): never again for it.
+	up._web_reloading = false
+	up._set_state(up.State.AVAILABLE)
+	up._web_after_reload()
+	_ok(String(up._mark_get("version")) == "999.0.0", "still the old Sol after the reload: the note stays")
+	_web_tick(up)
+	_ok(not up._web_reloading, "no second automatic reload for the same version (no loop)")
+	up.web_reload()   # the band tapped: a reload, but it doesn't earn another automatic try
+	await create_timer(0.9).timeout
+	up._web_reloading = false
+	up._set_state(up.State.AVAILABLE)
+	_web_tick(up)
+	_ok(calls[0] == 2 and not up._web_reloading and bool(up._mark_get("auto", false)), "a tap reloads; still no automatic retry after it")
+	# The new Sol came up: the note goes.
+	var c := ConfigFile.new()
+	c.set_value("reload", "version", up.current_version())
+	c.set_value("reload", "auto", true)
+	c.save(up.WEB_MARK)
+	up._web_after_reload()
+	_ok(not FileAccess.file_exists(up.WEB_MARK), "on the new Sol the note is cleared (and it says Updated once)")
+	up.reload_fn = keep_fn
+	up.force_web = false
+	up.web_idle_s = up.WEB_IDLE_S
+	up.latest_version = keep_v
+	up._set_state(keep_state)
 
 
 func _blocked_page(up, kit) -> void:

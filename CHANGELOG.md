@@ -1,5 +1,11 @@
 # Changelog
 
+## The browser version updates itself when left open
+
+- Browser: while a new version waits, a band across the top says "Update ready · Tap to refresh" (the PC design keeps its Update ready chip in the top bar). One tap saves and loads the new Sol.
+- Left open with nobody pressing anything for 4 minutes, it updates by itself and comes back on the tab you were on, with a quiet "Updated to v..." once. Never with a sheet open, in a casino round, a recording or a Landfall match: it waits until it is safe. It tries this only once per version, so it can never reload over and over.
+- The check for a new version waits while the tab is in the background and adds nothing that builds up over time (checked running every second for a minute: no growth).
+
 ## Neon Reef is a big 8 by 6 machine
 
 - Neon Reef in the casino now has 8 reels of 6 rows instead of 5 by 3. Lines are gone: 5 or more of the same symbol touching side by side pay, and bigger groups pay much more (15 or more pay 50 times a group of 5). The wild joins any group.

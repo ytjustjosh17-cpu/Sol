@@ -340,6 +340,44 @@ func _pop_all() -> void:
 	await _settle(0.04)
 
 
+func _update_band(where: String) -> Array:
+	## 1.10.5: a browser with the phone design shows "Update ready" across
+	## the top while a new Sol waits. It fits every size: Earn and a tab
+	## that scrolls lay out under it with nothing cut off or covered.
+	var out: Array = []
+	var up = root.get_node("Updater")
+	var was_state = up.state
+	var was_v: String = up.latest_version
+	up.force_web = true
+	up.latest_version = "999.0.0"
+	up._set_state(up.State.AVAILABLE)
+	await _settle(0.05)
+	main.show_page(1)   # a tab that scrolls: the band shows on every size there
+	await _settle(0.05)
+	var band: Button = main.get_node_or_null("UpdateBand")
+	if band == null or not band.is_visible_in_tree():
+		out.append("%s: no Update ready band" % where)
+	else:
+		var br := band.get_global_rect()
+		if br.position.y < -0.5 or br.size.x < _view().x - 1.0 - kit.left_inset - kit.right_inset or br.size.y < MIN_TAP - 0.5:
+			out.append("%s: the update band is off screen or too small %s" % [where, br])
+		for ti in [0, 1]:
+			main.show_page(ti)
+			await _settle(0.05)
+			out.append_array(await _audit("%s update band tab %d" % [where, ti]))
+			if band.visible and (main._content as Control).get_global_rect().position.y < br.end.y - 0.5:
+				out.append("%s tab %d: the page starts under the update band" % [where, ti])
+			if ti == 1 and main.cash_pill.get_global_rect().position.y < br.end.y - 0.5:
+				out.append("%s: the cash pill is under the update band" % where)
+	up.force_web = false
+	up.latest_version = was_v
+	up._set_state(was_state)
+	await _settle(0.05)
+	if band != null and band.visible:
+		out.append("%s: the update band stays after the update is gone" % where)
+	return out
+
+
 func _device(d: Dictionary) -> void:
 	var where := "%s %dx%d" % [d["name"], int(d["w"]), int(d["h"])]
 	var strict: bool = STRICT_ALL or STRICT_GROUPS.has(d["group"])
@@ -356,6 +394,7 @@ func _device(d: Dictionary) -> void:
 	for ti in NavBar.TABS.size():
 		main.show_page(ti)
 		probs.append_array(await _audit("%s tab %d" % [where, ti]))
+	probs.append_array(await _update_band(where))
 	# 1.7: Earn with its PC card: no PC yet (Buy a PC), and the old miners'
 	# refund note.
 	# (With the away card showing, the PC card waits: pc_test checks that.)
