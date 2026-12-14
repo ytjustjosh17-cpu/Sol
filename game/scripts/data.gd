@@ -423,7 +423,8 @@ const LF_PAY_MIN := {
 }
 const LF_MIN_INCOME_H := 1000.0   # the floor a brand-new player is paid on (as the wheel's WHEEL_MIN_H)
 const LF_FULL_PER_DAY := 3        # matches started each day that pay in full...
-const LF_LATE_SHARE := 0.2        # ...then this share
+const LF_LATE_SHARE := 0.1        # ...then this share (a play test: a skilled player wins most Hard matches, so later ones must not farm)
+const LF_PAID_PER_DAY := 8        # from this many matches a day on, a match is practice and pays nothing
 # The first win of the day on each difficulty: a bonus of this many minutes.
 const LF_BONUS_MIN := {"easy": 5.0, "normal": 10.0, "hard": 20.0}
 # The first win of the day on any difficulty earns x2 income for 10 minutes,

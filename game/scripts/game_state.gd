@@ -12152,7 +12152,7 @@ static func lf_clean(v) -> Dictionary:
 				out[k][df] = int(float(src[df])) if _num(src.get(df)) and is_finite(float(src[df])) and float(src[df]) >= -1.0 else -1
 	var o = d.get("open")
 	if typeof(o) == TYPE_DICTIONARY and Data.LF_DIFFS.has(str(o.get("diff", ""))) and _num(o.get("seed")) and _num(o.get("at")) and is_finite(float(o["at"])):
-		out["open"] = {"diff": str(o["diff"]), "seed": int(float(o["seed"])), "at": float(o["at"]), "full": bool(o.get("full", false)) if typeof(o.get("full")) == TYPE_BOOL else false}
+		out["open"] = {"diff": str(o["diff"]), "seed": int(float(o["seed"])), "at": float(o["at"]), "full": bool(o.get("full", false)) if typeof(o.get("full")) == TYPE_BOOL else false, "late": bool(o.get("late", false)) if typeof(o.get("late")) == TYPE_BOOL else false}
 	return out
 
 
@@ -12215,8 +12215,17 @@ func lf_quote(diff: String, place: int, out := false) -> float:
 	var mins: Array = Data.LF_PAY_MIN[diff]
 	var m := float(mins[mini(place - 1, mins.size() - 1)])
 	var o: Dictionary = lf.get("open", {})
-	var full := bool(o.get("full", false)) if String(o.get("diff", "")) == diff else lf_full_left() > 0
-	return lf_income() * m / 60.0 * (1.0 if full else Data.LF_LATE_SHARE)
+	var share := lf_share_next()
+	if String(o.get("diff", "")) == diff:
+		share = 1.0 if bool(o.get("full", false)) else (Data.LF_LATE_SHARE if bool(o.get("late", false)) else 0.0)
+	return lf_income() * m / 60.0 * share
+
+
+func lf_share_next() -> float:
+	## The share of full pay the next match started today pays: 1 for the
+	## first LF_FULL_PER_DAY, LF_LATE_SHARE up to LF_PAID_PER_DAY, then 0.
+	var n := _lf_plays_today()
+	return 1.0 if n < Data.LF_FULL_PER_DAY else (Data.LF_LATE_SHARE if n < Data.LF_PAID_PER_DAY else 0.0)
 
 
 func lf_bonus_quote(diff: String) -> float:
@@ -12237,11 +12246,12 @@ func lf_start(diff: String) -> int:
 		lf["day"] = today
 		lf["plays"] = 0
 	var full := int(lf["plays"]) < Data.LF_FULL_PER_DAY
+	var late := not full and int(lf["plays"]) < Data.LF_PAID_PER_DAY
 	lf["plays"] = int(lf["plays"]) + 1
 	lf["played"] = int(lf.get("played", 0)) + 1
 	var sd := hash("lf:%d:%d:%s" % [int(started_at), int(lf["played"]), diff]) & 0x7fffffff
 	sd = maxi(1, sd)
-	lf["open"] = {"diff": diff, "seed": sd, "at": now(), "full": full}
+	lf["open"] = {"diff": diff, "seed": sd, "at": now(), "full": full, "late": late}
 	_save_soon = true
 	GameLog.info("landfall", "Match %d started (%s%s)" % [int(lf["played"]), diff, "" if full else ", late pay"])
 	_mark()

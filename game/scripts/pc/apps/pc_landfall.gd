@@ -520,7 +520,12 @@ func _refresh_home() -> void:
 	var bq := Game.lf_bonus_quote(diff)
 	VidKit.set_pair(bonus_l, "Claimed today" if Game.lf_daily_done(diff) or bq <= 0.0 else "+" + Game.money_short(bq))
 	var left := Game.lf_full_left()
-	VidKit.set_pair(full_l, ("%d %s left today" % [left, "match" if left == 1 else "matches"]) if left > 0 else "Used up today")
+	if left > 0:
+		VidKit.set_pair(full_l, "%d %s left today" % [left, "match" if left == 1 else "matches"])
+	elif Game.lf_share_next() > 0.0:
+		VidKit.set_pair(full_l, "Used up: %d%% pay now" % int(round(Data.LF_LATE_SHARE * 100.0)))
+	else:
+		VidKit.set_pair(full_l, "Practice only today")
 	boost_title.text = "x2 income"
 	if Game.lf_boost_active():
 		boost_l.text = "On: %s left" % clock(Game.lf_boost_left())

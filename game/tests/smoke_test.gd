@@ -3900,6 +3900,16 @@ func _lf111(game) -> void:
 	_check(not bool(game.lf_open()["full"]) and is_equal_approx(game.lf_quote("normal", 1), full_q * Data.LF_LATE_SHARE), "lf: the 4th match pays the late share (%d%%)" % int(Data.LF_LATE_SHARE * 100.0))
 	game.lf_abandon()
 	_check(game.lf_open().is_empty() and not bool(game.lf_finish("normal", 1, false, 4)["ok"]), "lf: an abandoned match can't be finished")
+	for _i in Data.LF_PAID_PER_DAY - Data.LF_FULL_PER_DAY - 1:
+		game.lf_start("normal")
+		game.lf_abandon()
+	_check(game.lf_share_next() == 0.0 and game.lf_quote("normal", 1) == 0.0, "lf: from match %d a day on, a match is practice and pays nothing" % (Data.LF_PAID_PER_DAY + 1))
+	game.lf_start("normal")
+	game.lf["open"]["at"] = float(game.lf["open"]["at"]) - Data.LF_MIN_S - 1.0
+	var c9: float = game.cash
+	var r9: Dictionary = game.lf_finish("normal", 1, false, 4)
+	_check(float(r9["pay"]) == 0.0 and game.cash >= c9, "lf: a practice win pays no match pay (bonus %s)" % game.money_short(float(r9["bonus"])))
+	game.lf_abandon()
 	# The x2.
 	var ip0: float = game.income_per_hour
 	var tap0: float = game.tap_value()
