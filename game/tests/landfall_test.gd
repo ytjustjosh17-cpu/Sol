@@ -461,15 +461,21 @@ func _speed() -> void:
 
 
 func _bots() -> void:
-	var bands := [["easy", "casual", 0.6, 0.97], ["hard", "casual", 0.05, 0.45]]
+	# [difficulty, style, lowest win, highest win, most knocked out]
+	var bands := [["easy", "casual", 0.6, 0.97, 1.0], ["hard", "casual", 0.05, 0.45, 1.0],
+		["easy", "eager", 0.35, 1.0, 0.2], ["hard", "skilled", 0.15, 0.65, 1.0]]
 	for b in bands:
 		var wins := 0
+		var outs := 0
 		for k in 40:
-			var s = _play_out(5000 + k, b[0], b[1])
-			if s.result().place == 1 and not s.result().out:
+			var r: Dictionary = _play_out(5000 + k, b[0], b[1]).result()
+			if r.place == 1 and not r.out:
 				wins += 1
+			if r.out:
+				outs += 1
 		var rate := wins / 40.0
-		_ok(rate >= b[2] and rate <= b[3], "%s %s wins %.0f%% of 40 fixed matches (band %.0f to %.0f%%)" % [b[0], b[1], rate * 100.0, b[2] * 100.0, b[3] * 100.0])
+		var out := outs / 40.0
+		_ok(rate >= b[2] and rate <= b[3] and out <= b[4], "%s %s wins %.0f%% of 40 fixed matches (band %.0f to %.0f%%), out %.0f%% (at most %.0f%%)" % [b[0], b[1], rate * 100.0, b[2] * 100.0, b[3] * 100.0, out * 100.0, b[4] * 100.0])
 	var top2 := 0
 	for k in 30:
 		var s = _play_out(6000 + k, "easy", "cautious")

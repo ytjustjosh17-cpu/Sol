@@ -7,8 +7,10 @@ extends RefCounted
 ## Builder: grows into empty land, keeps a deep store, fights only when far
 ## stronger. Raider: hits the weakest neighbour, sends big. Opportunist: hits
 ## whoever is busy fighting someone else. Easy rivals think slowly, slip up,
-## leave the human alone early and never gang up; Hard rivals think fast,
-## strike when a target is busy and pile on the leader.
+## leave the human alone early and never gang up; Normal and Hard rivals wait
+## for a store over half full (DIFF hold) so they grow at their best; Hard
+## rivals think fast, strike when a target is busy and pile on the leader.
+## Easy rivals never hit a human whose store is almost empty (DIFF mercy).
 
 const SEND := {"builder": 0.4, "raider": 0.6, "opportunist": 0.5}
 const MIN_FILL := {"builder": 0.5, "raider": 0.35, "opportunist": 0.42}
@@ -40,7 +42,8 @@ static func think(s: LfSim, p: int) -> void:
 			return
 		s.attack(p, opts[rng.randi_range(0, opts.size() - 1)], LfSim.SENDS[rng.randi_range(0, 2)])
 		return
-	if fill < float(MIN_FILL[kind]):
+	# Normal and Hard rivals keep their store over half full and send from there.
+	if fill < maxf(float(MIN_FILL[kind]), float(d.hold)):
 		return
 	var best := -1
 	var best_v := 0.0
@@ -96,6 +99,9 @@ static func _targets(s: LfSim, p: int, now: float) -> Array:
 		if q == p or not s.alive(q) or not s.borders(p, q) or s.truce_between(p, q):
 			continue
 		if q == 1 and now < float(s.diff.safe):
+			continue
+		# Easy: a human with an almost empty store is left to recover.
+		if q == 1 and s.troops(1) < s.cap(1) * float(s.diff.mercy):
 			continue
 		out.append(q)
 	return out

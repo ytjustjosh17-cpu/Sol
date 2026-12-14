@@ -9,6 +9,10 @@ extends RefCounted
 ##   greedy:   looks every second and throws 75% at whatever is nearest.
 ##   casual:   looks every 2 to 6 s, sends half at whatever looks good, and
 ##             sometimes picks badly.
+##   eager:    a new player tapping whenever it can: every 2 to 4 s it sends
+##             half at open land, else at the weakest bordering rival.
+##   skilled:  waits until the store is over 55% full, then sends a quarter
+##             or a half at open land or the weakest rival (the half-full rule).
 
 var style := "casual"
 var rng := RandomNumberGenerator.new()
@@ -31,6 +35,12 @@ func act(sim: LfSim) -> void:
 		"greedy":
 			_next = sim.tick + 10
 			_greedy(sim)
+		"eager":
+			_next = sim.tick + rng.randi_range(20, 40)
+			_eager(sim)
+		"skilled":
+			_next = sim.tick + rng.randi_range(20, 40)
+			_skilled(sim)
 		_:
 			_next = sim.tick + rng.randi_range(20, 60)
 			_casual(sim)
@@ -115,3 +125,24 @@ func _casual(sim: LfSim) -> void:
 		return
 	var q: int = qs[rng.randi_range(0, qs.size() - 1)] if (poor or rng.randf() < 0.25) else _weakest(sim, qs)
 	sim.attack(1, q, frac)
+
+
+func _eager(sim: LfSim) -> void:
+	if _can_neutral(sim):
+		sim.attack(1, 0, 0.5)
+		return
+	var q := _weakest(sim, _rivals(sim))
+	if q > 0:
+		sim.attack(1, q, 0.5)
+
+
+func _skilled(sim: LfSim) -> void:
+	if sim.troops(1) / maxf(1.0, sim.cap(1)) <= 0.55:
+		return
+	var frac := 0.25 if rng.randf() < 0.5 else 0.5
+	if _can_neutral(sim):
+		sim.attack(1, 0, frac)
+		return
+	var q := _weakest(sim, _rivals(sim))
+	if q > 0:
+		sim.attack(1, q, frac)

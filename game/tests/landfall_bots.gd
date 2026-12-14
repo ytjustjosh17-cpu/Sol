@@ -17,7 +17,7 @@ var Bot: GDScript
 func _initialize() -> void:
 	var n := 300
 	var diffs := ["easy", "normal", "hard"]
-	var styles := ["casual", "cautious", "greedy"]
+	var styles := ["casual", "cautious", "greedy", "eager", "skilled"]
 	var seed0 := 1000
 	var trace := false
 	var tune := {}

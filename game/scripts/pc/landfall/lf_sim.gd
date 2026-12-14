@@ -8,7 +8,7 @@ extends RefCounted
 ## same match. The view calls advance(dt) with real time; tests call step().
 ##
 ## Troops grow every second from land: best at a middle troop fill (logistic
-## in troops / cap) and with diminishing returns in cells, so a huge thin
+## in troops / cap, with a per-difficulty floor for the human) and with diminishing returns in cells, so a huge thin
 ## empire is not automatically best. Towns raise the cap. An attack sends a
 ## share of a player's troops across a shared border; it creeps a few cells
 ## a tick from the border inwards until its troops run out, paying more for
@@ -55,11 +55,17 @@ const KINDS := ["builder", "raider", "opportunist"]
 ## is a mistake; gang: rivals pile on the leader; safe: seconds the rivals
 ## leave the human alone; space: how far rivals start from the human (higher
 ## is farther); grow: rival growth; yes: truce acceptance shift; brk: chance a
-## rival breaks a truce when it sees an opening; hold: rival fill kept home.
+## rival breaks a truce when it sees an opening; hold: the store fill a rival
+## waits for before it sends (Normal and Hard play the half-full rule too);
+## floor: the human's growth at an empty store, as a share of the peak (a
+## softer curve where the rivals play the half-full rule, so a player who
+## sends often is not left far behind); mercy: rivals leave the human alone
+## while its store is under this fill (Easy: a new player who sends
+## everything is not finished off for it).
 const DIFF := {
-	"easy": {"think": 4.5, "slip": 0.35, "gang": false, "safe": 120.0, "space": 1.8, "grow": 0.88, "yes": 0.15, "brk": 0.0, "human_w": 0.6},
-	"normal": {"think": 2.2, "slip": 0.25, "gang": false, "safe": 45.0, "space": 1.0, "grow": 0.92, "yes": 0.0, "brk": 0.0, "human_w": 0.7},
-	"hard": {"think": 1.8, "slip": 0.25, "gang": true, "safe": 30.0, "space": 1.0, "grow": 0.93, "yes": -0.1, "brk": 0.12, "human_w": 0.85},
+	"easy": {"think": 4.5, "slip": 0.35, "gang": false, "safe": 120.0, "space": 1.8, "grow": 0.92, "yes": 0.15, "brk": 0.0, "human_w": 0.6, "hold": 0.0, "floor": 0.15, "mercy": 0.15},
+	"normal": {"think": 2.2, "slip": 0.25, "gang": false, "safe": 45.0, "space": 1.0, "grow": 0.92, "yes": 0.0, "brk": 0.0, "human_w": 0.7, "hold": 0.55, "floor": 0.3, "mercy": 0.0},
+	"hard": {"think": 1.8, "slip": 0.2, "gang": true, "safe": 30.0, "space": 1.0, "grow": 0.93, "yes": -0.1, "brk": 0.12, "human_w": 0.85, "hold": 0.7, "floor": 0.5, "mercy": 0.0},
 }
 
 
@@ -309,18 +315,21 @@ func cap(p: int) -> float:
 func growth(p: int) -> float:
 	if not alive(p) or _cells[p] <= 0:
 		return 0.0
-	return grow_rate(_cells[p], _tr[p], cap(p)) * (1.0 if p == 1 else float(diff.grow))
+	if p == 1:
+		return grow_rate(_cells[p], _tr[p], cap(p), float(diff.floor))
+	return grow_rate(_cells[p], _tr[p], cap(p)) * float(diff.grow)
 
 
-## The growth curve on its own: peaks at half the cap, with diminishing returns in cells.
-static func grow_rate(c: int, t: float, cp: float) -> float:
+## The growth curve on its own: peaks at half the cap, with diminishing returns
+## in cells. `base` is the share of the peak at an empty or full-ish store.
+static func grow_rate(c: int, t: float, cp: float, base := GROW_FLOOR) -> float:
 	if c <= 0 or cp <= 0.0:
 		return 0.0
 	var f := t / cp
 	if f >= 1.0:
 		return 0.0
 	f = maxf(f, 0.0)
-	return GROW_K * pow(float(c), GROW_EXP) * (GROW_FLOOR + (1.0 - GROW_FLOOR) * 4.0 * f * (1.0 - f))
+	return GROW_K * pow(float(c), GROW_EXP) * (base + (1.0 - base) * 4.0 * f * (1.0 - f))
 
 
 func share(p: int) -> float:
