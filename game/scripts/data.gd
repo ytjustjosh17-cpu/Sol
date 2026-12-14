@@ -1491,7 +1491,7 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"More secrets to find. Keep your eyes open.",
 	"Goals say plainly what to do and where. Tap one to go there.",
 	"A cleaner city behind the Earn tower, with a building for each company you own.",
-	"Casino: autospin plays on through small wins, and free spins show their running total.",
+	"Casino: Neon Reef is a big 8 by 6 machine where groups of 5 or more pay. Autospin plays on through small wins.",
 	"Cheaper video promotions that usually pay back more.",
 ]
 # Lines about something only a phone has (the home screen widget): a
