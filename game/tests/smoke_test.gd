@@ -2048,6 +2048,7 @@ func _test_v13(game) -> void:
 	_c2(game)
 	_c4(game)
 	_c3(game)
+	_lf111(game)
 	_cloud(game)
 	_secrets(game)
 	_tapnums(game)
@@ -3847,6 +3848,150 @@ func _c3(game) -> void:
 	game.recalc()
 	game.do_rebirth()
 	_check(game.mega.is_empty() and game.megas_done() == 0 and game.metric("megas") == 1.0 and game.achieved.has("mega_1"), "c3: a rebirth clears them; the medal stays")
+	_new_game(game, true)
+
+
+func _lf111(game) -> void:
+	## 1.11: Landfall's rewards and x2. A shown number is the number paid;
+	## full pay then the late share; one bonus a day per difficulty; out pays
+	## nothing; refused without an open match, on the wrong difficulty or too
+	## fast; the x2 earned on the day's first win, doubling income, taps and
+	## auto taps for LF_BOOST_S, never twice, gone at the day's end, and never
+	## more than the seconds it ran while away; a rebirth keeps the record.
+	_new_game(game, true)
+	var keep_sim: float = game.sim_time
+	game.sim_time = 1.8e9
+	var day0: int = game._today()
+	game.sim_time = float(day0) * 86400.0 + 43200.0 - float(game._tz_bias_min) * 60.0 + 86400.0   # noon tomorrow (local)
+	game.cash = 1.0e6
+	game.open_business("shop", "Sam's Shop")
+	game.recalc()
+	_check(game.lf_start("easy") == 0 and game.lf_open().is_empty(), "lf: no match without the app")
+	game._pc_grant(["landfall"])
+	_check(game.lf_start("tricky") == 0 and not bool(game.lf_finish("easy", 1, false, 4)["ok"]), "lf: an unknown difficulty, or a finish with no match open, is refused")
+	var inc: float = game.lf_income()
+	_check(inc >= Data.LF_MIN_INCOME_H and is_equal_approx(inc, maxf(game.reward_income(), Data.LF_MIN_INCOME_H)), "lf: pay is sized by reward income (%s/h)" % game.money_short(inc))
+	var sd1: int = game.lf_start("easy")
+	var c0: float = game.cash
+	_check(sd1 > 0 and String(game.lf_open().get("diff", "")) == "easy" and game.lf_full_left() == Data.LF_FULL_PER_DAY - 1 and int(game.lf_stats()["played"]) == 1, "lf: a start counts a play and opens the match (seed %d)" % sd1)
+	var fast: Dictionary = game.lf_finish("easy", 1, false, 4)
+	game.sim_time += Data.LF_MIN_S + 1.0
+	var wrong: Dictionary = game.lf_finish("normal", 1, false, 4)
+	_check(not bool(fast["ok"]) and not bool(wrong["ok"]) and game.cash == c0 and not game.lf_open().is_empty(), "lf: a finish too fast or on the wrong difficulty pays nothing (the match stays open)")
+	var q1: float = game.lf_quote("easy", 1)
+	var b1: float = game.lf_bonus_quote("easy")
+	var r1: Dictionary = game.lf_finish("easy", 1, false, 4)
+	_check(bool(r1["ok"]) and float(r1["pay"]) == q1 and float(r1["bonus"]) == b1 and absf(game.cash - c0 - q1 - b1) < 1e-6 * (q1 + b1) and bool(r1["boost"]),
+		"lf: the first win pays the quote %s and bonus %s (the numbers shown), and earns the x2" % [game.money(q1), game.money(b1)])
+	_check(is_equal_approx(q1, inc * float(Data.LF_PAY_MIN["easy"][0]) / 60.0) and is_equal_approx(b1, inc * float(Data.LF_BONUS_MIN["easy"]) / 60.0), "lf: Easy 1st is %d minutes, its bonus %d" % [int(Data.LF_PAY_MIN["easy"][0]), int(Data.LF_BONUS_MIN["easy"])])
+	_check(game.lf_open().is_empty() and game.lf_daily_done("easy") and game.lf_bonus_quote("easy") == 0.0 and not game.lf_daily_done("normal") and game.lf_bonus_quote("normal") > 0.0, "lf: Easy's bonus is claimed today; Normal's is still open")
+	game.lf_start("easy")
+	game.sim_time += 60.0
+	var r2: Dictionary = game.lf_finish("easy", 1, false, 4)
+	_check(bool(r2["ok"]) and float(r2["bonus"]) == 0.0 and not bool(r2["boost"]) and int(game.lf_stats()["wins"]["easy"]) == 2, "lf: a second win the same day: no bonus, no second x2")
+	_check(is_equal_approx(game.lf_quote("hard", 2), game.lf_quote("hard", 1) * float(Data.LF_PAY_MIN["hard"][1]) / float(Data.LF_PAY_MIN["hard"][0])) and game.lf_quote("hard", 9) == game.lf_quote("hard", 4) and game.lf_quote("hard", 2, true) == 0.0, "lf: lower places pay less, out pays nothing")
+	game.lf_start("normal")
+	game.sim_time += 60.0
+	var c3: float = game.cash
+	var r3: Dictionary = game.lf_finish("normal", 6, true, 6)
+	_check(bool(r3["ok"]) and float(r3["pay"]) == 0.0 and float(r3["bonus"]) == 0.0 and game.cash == c3 and game.lf_full_left() == 0, "lf: knocked out pays 0; three matches started use today's full pay")
+	var full_q: float = game.lf_quote("normal", 1) / Data.LF_LATE_SHARE
+	game.lf_start("normal")
+	_check(not bool(game.lf_open()["full"]) and is_equal_approx(game.lf_quote("normal", 1), full_q * Data.LF_LATE_SHARE), "lf: the 4th match pays the late share (%d%%)" % int(Data.LF_LATE_SHARE * 100.0))
+	game.lf_abandon()
+	_check(game.lf_open().is_empty() and not bool(game.lf_finish("normal", 1, false, 4)["ok"]), "lf: an abandoned match can't be finished")
+	# The x2.
+	var ip0: float = game.income_per_hour
+	var tap0: float = game.tap_value()
+	var base0: float = game.base_income()
+	var rw0: float = game.reward_income()
+	_check(game.lf_boost_have() and not game.lf_boost_active(), "lf: the x2 waits to be started")
+	_check(game.lf_boost_start() and game.lf_boost_active() and not game.lf_boost_have() and not game.lf_boost_start() and is_equal_approx(game.lf_boost_left(), Data.LF_BOOST_S), "lf: the x2 starts once (never stacks)")
+	_check(is_equal_approx(game.income_per_hour, ip0 * Data.LF_BOOST_MULT) and is_equal_approx(game.tap_value(), tap0 * Data.LF_BOOST_MULT), "lf: x2 income per hour (%s to %s) and taps" % [game.money_short(ip0), game.money_short(game.income_per_hour)])
+	_check(is_equal_approx(game.base_income(), base0) and is_equal_approx(game.reward_income(), rw0) and is_equal_approx(game.lf_income(), inc), "lf: rewards, caps and match pay don't see the x2")
+	var t_c: float = game.cash
+	var tv: float = game.tap(1.0)
+	var want: float = tap0 * Data.LF_BOOST_MULT * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(absf(tv - want) < want * 1e-9 and absf(game.cash - t_c - tv) < want * 1e-9, "lf: a tap pays x2 (%s)" % game.money(tv))
+	game.auto_level = 1
+	game.last_tap_at = game.now()
+	var a_c: float = game.cash
+	var n := 0
+	for k in 5:
+		n += game.auto_tick(1.0)
+	_check(n > 0 and absf(game.cash - a_c - tap0 * Data.LF_BOOST_MULT * Data.AUTO_TAP_SHARE * float(n)) < 1e-6 * tap0, "lf: an auto tap pays x2")
+	# How it combines (BALANCE.md): never on top of the business x2 or the tap boost (the robot found x4 and x6 far too quick).
+	game.start_ibost()
+	_check(is_equal_approx(game.income_per_hour, ip0 * 2.0), "lf: with the business x2 companies pay x2, not x4")
+	game.ibost_until = 0.0
+	game.recalc()
+	game.boost_until = game.now() + 30.0
+	var tb: float = game.tap(1.0)
+	var want_b: float = tap0 * game.BOOST_MULT * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(absf(tb - want_b) < want_b * 1e-9, "lf: with the tap boost a tap pays x%d (the bigger one, not both)" % int(game.BOOST_MULT))
+	game.boost_until = 0.0
+	game.auto_level = 0
+	# The robot's shortcut: one long advance() pays what the game's short
+	# ticks pay, x2 only for the seconds it ran (pacing_sim advances visits whole).
+	var flow0: float = ip0 - float(game._income_parts.get("div", 0.0))
+	game.lf["b_until"] = game.now() + 100.0
+	game.recalc()
+	var e0: float = game.total_earned
+	game.sim_time += 300.0
+	game.advance(300.0)
+	var one: float = game.total_earned - e0
+	_check(not game.lf_boost_active() and is_equal_approx(game.income_per_hour, ip0), "lf: income per hour back to x1 when it ends")
+	var t_end: float = game.sim_time
+	game.sim_time -= 300.0
+	game.lf["b_until"] = game.now() + 100.0
+	game.recalc()
+	var e1: float = game.total_earned
+	for k in 600:
+		game.sim_time += 0.5
+		game.advance(0.5)
+	var many: float = game.total_earned - e1
+	var formula: float = flow0 * (300.0 + 100.0) / 3600.0
+	_check(absf(one - many) < many * 0.005 and absf(one - formula) < formula * 0.01, "lf: one long step pays what short ticks pay (%s, %s; x2 for 100 s of 300: %s)" % [game.money(one), game.money(many), game.money(formula)])
+	game.sim_time = t_end
+	# Away: x2 for the seconds it ran, never the whole time away.
+	game.lf["b_until"] = game.now() + 600.0
+	game.recalc()
+	var w0: float = game.total_earned
+	game.sim_time += 3600.0
+	game.apply_offline(3600.0)
+	var away: float = game.total_earned - w0
+	var want_w: float = flow0 * (3600.0 + 600.0) / 3600.0
+	_check(absf(away - want_w) < want_w * 0.02 and not game.lf_boost_active(), "lf: an hour away with 10 min of x2 pays 70 min of income (%s, want %s)" % [game.money(away), game.money(want_w)])
+	# A new day: full pay, bonuses and the x2 open again; an unused x2 goes at the day's end.
+	game.sim_time += 86400.0
+	_check(game.lf_full_left() == Data.LF_FULL_PER_DAY and not game.lf_daily_done("easy") and game.lf_bonus_quote("easy") > 0.0 and not game.lf_boost_have(), "lf: a new day opens full pay and the bonuses again")
+	game.lf_start("hard")
+	game.sim_time += 120.0
+	_check(bool(game.lf_finish("hard", 1, false, 5)["boost"]) and game.lf_boost_have() and game.lf_daily_done("hard"), "lf: the day's first win (on Hard) earns the x2")
+	game.sim_time += 86400.0
+	_check(not game.lf_boost_have() and not game.lf_boost_start(), "lf: an unused x2 is gone when the day ends")
+	# Saved, cleaned, migrated, kept through a rebirth.
+	game.lf_set_tutorial_seen()
+	game.lf_start("easy")
+	game.sim_time += 60.0
+	game.lf_finish("easy", 1, false, 4)
+	game.lf_start("normal")
+	var back: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	var lc: Dictionary = game.lf_clean(back["lf"])
+	_check(int(lc["played"]) == int(game.lf["played"]) and int(lc["wins"]["easy"]) == 3 and bool(lc["tut"]) and String(lc["open"]["diff"]) == "normal" and int(lc["won"]["easy"]) == game._today(), "lf: saved and read back")
+	var junk: Dictionary = game.lf_clean({"played": "x", "wins": {"easy": -4, "evil": 9}, "won": [1], "b_until": INF, "open": {"diff": "nope", "seed": 1, "at": 0}, "tut": 1})
+	_check(junk == game.lf_default(), "lf: a damaged record is cleaned (%s)" % str(junk))
+	var old: Dictionary = back.duplicate(true)
+	old.erase("lf")
+	old["version"] = 44
+	game._migrate(old)
+	_check(int(old["version"]) == game.SAVE_VERSION and game.SAVE_VERSION == 45 and old.get("lf") == game.lf_default() and game._version_floor({"lf": {}}) >= 45, "lf: a v44 save gets Landfall never played")
+	game.cash = Data.REBIRTH_MIN * 2.0
+	game.recalc()
+	var played: int = int(game.lf["played"])
+	_check(game.do_rebirth() > 0 and "lf" in game.REBIRTH_KEEP and game.lf_daily_done("easy") and int(game.lf["played"]) == played and game.lf_tutorial_seen() and game.lf_open().is_empty() and game.lf_bonus_quote("easy") == 0.0,
+		"lf: a rebirth keeps the day's claims and stats (the open match goes)")
+	game.sim_time = keep_sim
 	_new_game(game, true)
 
 
@@ -6596,15 +6741,17 @@ func _map_gone(game) -> void:
 	game.cash = 123456.0
 	game.open_business("shop", "Sam's Shop")
 	game.recalc()
-	_check(game.SAVE_VERSION == 44 and not game.to_dict().has("map") and game.get("map") == null, "map gone: v44, and a save holds no map")
+	_check(game.SAVE_VERSION >= 44 and not game.to_dict().has("map") and game.get("map") == null, "map gone: v44 on, and a save holds no map")
 	# A v43 save with the map's field: _migrate drops it and changes nothing else.
 	var base: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	base.erase("lf")   # 1.11 (v45): a v43 or v44 save holds no Landfall record
 	var old: Dictionary = base.duplicate(true)
 	old["version"] = 43
 	old["map"] = {"seed": 4242, "mode": "made", "town": 2}
 	var mg: Dictionary = game._migrate(old.duplicate(true))
 	var want: Dictionary = base.duplicate(true)
 	want["version"] = game.SAVE_VERSION
+	want["lf"] = game.lf_default()   # v45: Landfall, never played
 	_check(int(mg["version"]) == game.SAVE_VERSION and not mg.has("map") and JSON.stringify(mg) == JSON.stringify(want), "map gone: a v43 save loses its map field and nothing else")
 	_check(game.save_version_of(old) == 43, "map gone: a v43 save still reads as v43")
 	var dmg: Dictionary = old.duplicate(true)

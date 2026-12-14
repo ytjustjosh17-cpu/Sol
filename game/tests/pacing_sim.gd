@@ -154,7 +154,15 @@ var heat_carry := 0.0
 var chunk_more := false
 
 
-func _session(active_s: float) -> void:
+func _session(visit_s: float) -> void:
+	# 1.11: Landfall's matches first (the visit was made longer by them). By
+	# default the match time earns nothing else: deals, suns, the auto clicker
+	# and taps get the visit's usual seconds, so the robot's daily play stays
+	# what the pace targets assume and only Landfall's own pay and x2 are
+	# measured. SIM_LF_EXT=1: the longer visit counts as play time too (the
+	# keen player who sits longer; BALANCE.md "Landfall (1.11)").
+	var lf_s := _lf_play()
+	var active_s := visit_s if OS.get_environment("SIM_LF_EXT") == "1" else maxf(0.0, visit_s - lf_s)
 	var d0: Dictionary = _snap() if diary else {}
 	var earned0: float = g.total_earned
 	if OS.get_environment("SIM_GAMBLE") == "1":
@@ -169,6 +177,10 @@ func _session(active_s: float) -> void:
 	# Tap for a while (3 taps a second), using the tap boost when ready.
 	if g.boost_ready():
 		g.start_boost()
+	# 1.11: Landfall's x2 at the start of a later visit's tapping, as a
+	# player would use it.
+	if _lf_on() and OS.get_environment("SIM_LF_X2") != "0" and sess_i == 2 % session_n and g.lf_boost_have() and g.lf_boost_start():
+		lf_log["boosts"] += 1
 	# Deals turn up while playing; the robot takes every one.
 	if trader != "nodeals":
 		g.tick_deals(active_s)
@@ -193,7 +205,7 @@ func _session(active_s: float) -> void:
 	var rec_s := _vid_record() if videos_on else 0.0
 	var tap_start: float = g.total_earned
 	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else ("1" if desk == "active" else "3"))
-	var taps := int(maxf(0.0, active_s - rec_s) * rate)
+	var taps := int(maxf(0.0, active_s - rec_s - (lf_s if visit_s == active_s else 0.0)) * rate)
 	# Tired hands, as in the game: heat rises one a tap, cools TAP_HEAT_COOL a
 	# second (and fully between visits); past TAP_HEAT_MAX taps pay a tenth.
 	# One heat value a second for the visit. The auto clicker has its own
@@ -806,12 +818,16 @@ func _run() -> void:
 		sessions = [[9.0, 7200.0], [13.0, 7200.0], [17.0, 7200.0], [20.0, 7200.0]]
 	g.desktop = desk != "" and not desk_old   # the old rules had no switch
 	var ten_b := false
+	session_n = sessions.size()
 	var t_prev: float = g.sim_time
 	print("Robot player: 4 sessions a day, about 15 minutes of play")
 	if desk != "":
 		print("Desktop: %s, %s" % [desk, "before the away switch" if desk_old else "with the away switch"])
+	lf_rng.seed = hash("landfall:%d" % g._tap_rng.seed)
 	for day in range(days):
-		for s in sessions:
+		for si in sessions.size():
+			var s: Array = sessions[si]
+			sess_i = si
 			var start: float = 1.7e9 + day * 86400.0 + float(s[0]) * 3600.0
 			var gap := start - t_prev
 			if desk != "" and gap > 0.0:
@@ -822,7 +838,9 @@ func _run() -> void:
 			g._check_streak()
 			# A long desktop sitting is played as back-to-back 11-minute
 			# stretches (a boost each, deals and suns as they come).
-			var left := float(s[1])
+			# 1.11: Landfall's matches make their visit longer (_lf_plan).
+			var lf_t := _lf_plan() if _lf_on() and si == 1 % sessions.size() else 0.0
+			var left := float(s[1]) + lf_t
 			while left > 0.0:
 				var part := minf(left, 660.0) if desk == "active" else left
 				left -= part
@@ -904,6 +922,11 @@ func _run() -> void:
 		print("Thorough: %d wheel spins, %d restocks, %d coin converts, dividends reinvested %s, %d goals done, %d calendar weeks, most rewards left unclaimed after a visit %d" % [
 			int(habit_log["wheel"]), int(habit_log["restock"]), int(habit_log["convert"]), g.money_short(float(g.counters.get("div_reinvested", 0.0))),
 			int(g.counters.get("goals_done", 0)), int(g.counters.get("cal_weeks", 0)), left_waiting])
+	if _lf_on():
+		print("LANDFALL %d matches, %d wins (stats: %d played), paid %s + bonus %s = %.2f%% of all earned; x2 earned %d, used %d; %.0f min played; quote mismatches %d, refused %d" % [
+			int(lf_log["matches"]), int(lf_log["wins"]), int(g.lf_stats()["played"]), g.money_short(float(lf_log["pay"])), g.money_short(float(lf_log["bonus"])),
+			100.0 * (float(lf_log["pay"]) + float(lf_log["bonus"])) / maxf(1.0, g.total_earned), int(lf_log["earned"]), int(lf_log["boosts"]), float(lf_log["secs"]) / 60.0,
+			int(lf_log["quote_bad"]), int(lf_log["refused"])])
 	var open_wait: float = g.sim_time - step_t if (g.sim_time - g.started_at) / 86400.0 > 21.0 else 0.0
 	print("DESERT longest wait between real steps after day 21: %.1f h (ended day %.1f); open now %.1f h" % [float(desert[0]) / 3600.0, float(desert[1]), open_wait / 3600.0])
 	if check_mode:
@@ -978,6 +1001,17 @@ func _check_habits() -> int:
 		var okv: bool = sim.contains("g." + m) and (m.begins_with("buy_part") or gs.contains("func " + m))
 		print("%s  habit videos: the robot calls Game.%s as the windows will" % ["PASS" if okv else "FAIL", m])
 		fails += 0 if okv else 1
+	# 1.11: Landfall. The robot calls the Game methods the app's buttons use,
+	# each defined once in game_state.gd; the app screen (when in this tree)
+	# calls them too. Its own clock hop is the one shortcut.
+	var lf_app := "res://scripts/pc/apps/pc_landfall.gd"
+	var app_code := FileAccess.get_file_as_string(lf_app) if FileAccess.file_exists(lf_app) else ""
+	for m in ["lf_start(", "lf_finish(", "lf_quote(", "lf_bonus_quote(", "lf_boost_have()", "lf_boost_start()"]:
+		var okl: bool = sim.contains("g." + m) and gs.contains("func " + m)
+		if app_code != "" and m in ["lf_start(", "lf_finish(", "lf_boost_start()"]:
+			okl = okl and app_code.contains(m)
+		print("%s  habit landfall: the robot calls Game.%s%s" % ["PASS" if okl else "FAIL", m, ", like the app" if app_code != "" else ""])
+		fails += 0 if okl else 1
 	# What the week must show for the habits a first run can use (the wheel
 	# needs the Sol Casino node, so only rebirth runs spin it).
 	var shows := [
@@ -990,6 +1024,10 @@ func _check_habits() -> int:
 		["the PC bought and Stocks, Coin Wallet and Crypto Miner installed", int(habit_log["pc"]) == 1 and g.app_installed("stocks") and g.app_installed("wallet") and g.app_installed("miner")],
 		["graphics cards bought through the PC", g.part_level("gpu") > 0],
 	]
+	if _lf_on():
+		shows.append(["Landfall bought, played and paid as quoted (every match counted by the game)", g.app_installed("landfall") and int(lf_log["matches"]) >= 3
+			and int(g.lf_stats()["played"]) == int(lf_log["matches"]) and int(lf_log["quote_bad"]) == 0 and int(lf_log["refused"]) == 0])
+		shows.append(["Landfall's x2 earned on a first win and used", int(lf_log["earned"]) > 0 and (int(lf_log["boosts"]) > 0 or OS.get_environment("SIM_LF_X2") == "0")])
 	for sh in shows:
 		print("%s  habit: %s" % ["PASS" if bool(sh[1]) else "FAIL", sh[0]])
 		fails += 0 if bool(sh[1]) else 1
@@ -1313,7 +1351,103 @@ func _pc_buys() -> bool:
 			any = true
 	if g.net_level() < 1 and g.net_block_reason() == "" and g.net_price() <= g.cash * 0.2 and g.buy_net():
 		any = true
+	# 1.11: Landfall, once it costs under half the cash.
+	if _lf_on() and g.app_block_reason("landfall") == "" and g.app_price("landfall") <= g.cash * 0.5 and g.buy_app("landfall"):
+		habit_log["apps"] += 1
+		any = true
 	return any
+
+
+# ---- Landfall (1.11) ---------------------------------------------------------
+# The robot owns Landfall once it can (above) and plays each difficulty it has
+# reached once a day in its second visit (that visit grows by the matches'
+# length): Easy first, Normal after LF_TO_NORMAL Easy wins, Hard after
+# LF_TO_HARD Normal wins. Outcomes come from its own seeded draws (LF_WIN, then
+# a place from LF_LOSS), and pay is the real Game.lf_start and lf_finish with
+# the robot's clock moved by each match (then put back: the visit's other
+# steps are instant at its start, as always). The x2 is used at the start of
+# the third visit's tapping. SIM_LF=0 or SIM_SKIP=landfall: no Landfall.
+const LF_WIN := {"easy": 0.8, "normal": 0.5, "hard": 0.25}
+# A lost match: [place (0 = knocked out), chance].
+const LF_LOSS := {"easy": [[2, 0.7], [3, 0.25], [0, 0.05]], "normal": [[2, 0.45], [3, 0.3], [4, 0.1], [0, 0.15]],
+	"hard": [[2, 0.3], [3, 0.3], [4, 0.15], [0, 0.25]]}
+const LF_TO_NORMAL := 5
+const LF_TO_HARD := 8
+var lf_rng := RandomNumberGenerator.new()
+var lf_plan: Array = []   # today's matches: [diff, won, place, out, players, seconds]
+var lf_log := {"matches": 0, "wins": 0, "pay": 0.0, "bonus": 0.0, "boosts": 0, "earned": 0, "quote_bad": 0, "refused": 0, "secs": 0.0}
+var sess_i := 0
+var session_n := 4
+
+
+func _lf_on() -> bool:
+	return _habit("landfall") and OS.get_environment("SIM_LF") != "0"
+
+
+func _lf_plan() -> float:
+	## Draws today's matches; returns the seconds they take.
+	lf_plan = []
+	if not g.app_installed("landfall"):
+		return 0.0
+	var st: Dictionary = g.lf_stats()
+	var diffs := ["easy"]
+	if int(st["wins"]["easy"]) >= LF_TO_NORMAL:
+		diffs.append("normal")
+	if int(st["wins"]["normal"]) >= LF_TO_HARD:
+		diffs.append("hard")
+	var total := 0.0
+	for df in diffs:
+		var players := 4 + lf_rng.randi_range(0, 2)
+		var won := lf_rng.randf() < float(LF_WIN[df])
+		var place := 1
+		var out := false
+		var secs := lf_rng.randf_range(180.0, 330.0)   # a win by the land share, before the clock ends
+		if not won:
+			var r := lf_rng.randf()
+			for pc in LF_LOSS[df]:
+				r -= float(pc[1])
+				if r < 0.0:
+					place = int(pc[0])
+					break
+			if place == 1:
+				place = 2
+			out = place == 0
+			place = players if out else mini(place, players)
+			secs = lf_rng.randf_range(120.0, 300.0) if out else 360.0
+		lf_plan.append([df, won, place, out, players, secs])
+		total += secs
+	return total
+
+
+func _lf_play() -> float:
+	## Plays the planned matches through the real calls; returns their seconds.
+	if lf_plan.is_empty():
+		return 0.0
+	var t0: float = g.sim_time
+	var total := 0.0
+	for m in lf_plan:
+		var df := String(m[0])
+		if g.lf_start(df) <= 0:
+			lf_log["refused"] += 1
+			continue
+		g.sim_time += float(m[5])
+		var quote: float = g.lf_quote(df, int(m[2]), bool(m[3])) + (g.lf_bonus_quote(df) if bool(m[1]) else 0.0)
+		var got: Dictionary = g.lf_finish(df, int(m[2]), bool(m[3]), int(m[4]))
+		if not bool(got.get("ok", false)):
+			lf_log["refused"] += 1
+			continue
+		if absf(float(got["pay"]) + float(got["bonus"]) - quote) > absf(quote) * 1e-9:
+			lf_log["quote_bad"] += 1
+		lf_log["matches"] += 1
+		lf_log["wins"] += 1 if bool(m[1]) else 0
+		lf_log["pay"] += float(got["pay"])
+		lf_log["bonus"] += float(got["bonus"])
+		lf_log["earned"] += 1 if bool(got["boost"]) else 0
+		total += float(m[5])
+	g.sim_time = t0
+	lf_log["secs"] += total
+	lf_plan = []
+	return total
 var left_waiting := 0
 
 

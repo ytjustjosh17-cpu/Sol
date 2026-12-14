@@ -486,6 +486,32 @@ Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 150 days), seeds 1 / 2:
 
 Normal, keen creator and greedy miner robots never rebirth, so they are unchanged.
 
+## Landfall (1.11): match pay, daily bonuses and the x2 (robot before and after)
+
+Landfall is a land-grab strategy app on the PC (PLAN_1.11.md). Its money, all in `Data.LF_*`, rules in `game_state.gd` ("Landfall (1.11)"):
+
+- **Match pay** is minutes of reward income (`Game.lf_income()`: `reward_income()`, plain company income plus rent with no short boosts, at least `LF_MIN_INCOME_H` £1,000 an hour, as the wheel). `LF_PAY_MIN` by place (1st, 2nd, 3rd, lower): Easy 8 / 4 / 2 / 1, Normal 16 / 8 / 4 / 2, Hard 30 / 15 / 7.5 / 3; knocked out pays nothing. The first `LF_FULL_PER_DAY` (3) matches started each day pay in full, then `LF_LATE_SHARE` (20%). A start counts, so quitting and starting again uses a full-pay match. A finish sooner than `LF_MIN_S` (45 s) after the start is refused.
+- **Daily bonus:** the first win of the day on each difficulty pays `LF_BONUS_MIN` once: Easy 5, Normal 10, Hard 20 minutes (halved from the brief's 10 / 20 / 40 after the robot, below).
+- **x2 for 10 minutes:** the first win of the day on any difficulty earns it (`LF_BOOST_MULT` 2, `LF_BOOST_S` 600), kept until used or the day ends, started with a button, never twice at once. It doubles companies and rent in income per hour (so the Earn figure shows it; dividends still come on the hour, unchanged), taps and auto clicker taps. Time away pays it only for the seconds it ran (`apply_offline`). It is **not on top of** the business x2 (companies already doubled get nothing more; rent still doubles) or the tap boost and Frenzy (x3 and x5 are bigger, so a tap pays the bigger one). Multiplying (x4 companies, x6 taps) put 90% 1.6 days sooner on the mean of three seeds (19.77 against 21.33 for the same robot without Landfall).
+- Rewards, caps, loans, deals, golden suns and earn goals never see the x2 (`base_income`, `reward_income`, `_ip_plain`), so it can't size its own pay.
+- A backup code can't bring a claim back: a finish and the x2's start mark the restore guard (as the wheel), and a rebirth keeps `lf`, so the day's bonuses and x2 stay used.
+
+**The robot** (`pacing_sim.gd`, on by default; `SIM_LF=0` or `SIM_SKIP=landfall` turns it off) buys Landfall once it costs under half the cash, then in its second visit plays each difficulty it has reached once a day: Easy, Normal after 5 Easy wins, Hard after 8 Normal wins (so 1 to 3 matches, always full pay). Wins are drawn from its own seeded numbers (Easy 80%, Normal 50%, Hard 25%; a lost match a place, or out 5 / 15 / 25%), and pay is the real `lf_start` and `lf_finish` with its clock moved by each match (3 to 6 minutes). The visit grows by the matches, but by default that time earns nothing else (deals, suns, the auto clicker and taps keep the visit's usual seconds), so only Landfall's own money is measured; `SIM_LF_EXT=1` counts it as play too. It starts the x2 at the start of its third (longest) visit. The `check` week checks every match was paid as quoted, counted by the game, and that the x2 was earned and used; the robot calls the same Game methods as the app (`_check_habits`). Smoke (`_lf111`) checks one long `advance()` pays what the game's short ticks pay across the x2's end.
+
+Robot, 40 days, without Landfall (`SIM_LF=0`; it plays byte for byte as the robot before, apart from the robot's own small run-to-run wobble) and with it (final numbers):
+
+| 90% complete, seed | 1 | 2 | 3 | 4 | 5 | 6 | Mean |
+|---|---|---|---|---|---|---|---|
+| Without Landfall | 21.8 | 20.9 | 21.3 | 20.8 | 20.5 | 21.9 | 21.20 |
+| With Landfall | 20.5 | 21.3 | 19.5 | 20.3 | 20.5 | 20.3 | 20.40 |
+| Longer visits count as play (`SIM_LF_EXT=1`) | 19.8 | 19.5 | 19.9 | | | | |
+
+Other milestones, mean of seeds 1 to 6, without then with: 25% 7.47 to 6.88, 50% 11.63 to 11.47, £10B 13.27 to 12.64, 75% 17.92 to 17.07, all companies 19.42 to 18.42. The check week (seed 1234, 7 days): net worth £164M to £217M to £222M (two runs).
+
+- 90% is 0.80 days sooner on the mean (3.8%), inside the brief's "about 5%". Nearly all of it is the x2 doubling one visit's taps: with the x2 never used (`SIM_LF_X2=0`, seed 1, the brief's bonus) 90% was 21.5; with the match time taken out of tapping and no x2, 22.5. Halving the daily bonus left seeds 1 to 3 the same within noise (mean 20.47 to 20.43); match pay and bonuses are about 1% of all money earned.
+- **Earlier than before, owner's call:** the first week is the most changed (25% about 0.6 days sooner, check week net worth +33%): early on taps are most of the money, and the x2 doubles a whole visit of them. To slow it further, the lever is the x2's reach on taps (match pay barely moves the pace).
+- A keen player who plays all three difficulties every day (about 11 minutes a day more) gets the extra play's deals, suns and auto clicker too: 90% about 1.5 days sooner on seeds 1 to 3. That is the price of any extra play, not of Landfall's rewards.
+
 ## 1.10 B3 and B4: Past runs and City events (no money)
 
 Neither pays anything: Past runs is a list, and a City event's prize is a badge. Their goals count what you already do (taps, boosts, expansions, golden suns, deals, goals), so they add no income and need no robot run. Smoke checks that a badge pays no money.

@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 44   # 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 45   # 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -237,7 +237,8 @@ func now() -> float:
 # ==== tapping and levels =================================================
 
 func tap_value() -> float:
-	return (Data.tap_base(level) + income_per_hour * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * (1.0 + rb("tap")) * early_mult() * mega_x("tap")   # 1.8.1: the head start lifts taps too
+	var v := (Data.tap_base(level) + _ip_plain() * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * (1.0 + rb("tap")) * early_mult() * mega_x("tap")   # 1.8.1: the head start lifts taps too
+	return v * Data.LF_BOOST_MULT if lf_boost_active() else v   # 1.11: Landfall's x2 (taps and the auto clicker)
 
 
 static func combo_mult(combo: int) -> float:
@@ -592,6 +593,8 @@ func tap(combo_bonus := 1.0) -> float:
 		mult = BOOST_MULT * tired
 	if frenzy_active():
 		mult = maxf(mult, Data.FRENZY_MULT * tired)   # the bigger one wins; they don't stack; tired stays tired
+	if mult != tired and lf_boost_active():
+		mult /= Data.LF_BOOST_MULT   # 1.11: Landfall's x2 (in tap_value) doesn't stack with them either (x3 and x5 are bigger)
 	last_tap_crit = _tap_rng.randf() < crit_chance()
 	if last_tap_crit:
 		mult *= crit_mult()
@@ -2207,7 +2210,7 @@ func roll_deal() -> Dictionary:
 	ids.shuffle()
 	var id: String = ids[0]
 	var name := String(biz[id]["name"])
-	var inc := maxf(income_per_hour, 100.0)
+	var inc := maxf(_ip_plain(), 100.0)
 	var kinds := ["order"]
 	# A buyer only if selling one unit doesn't drop you below a milestone.
 	var at_mile := false
@@ -2320,7 +2323,7 @@ func catch_sun() -> float:
 			mins = float(p[1])
 			break
 		r -= float(p[0])
-	var v := maxf(100.0, income_per_hour * mins / 60.0)
+	var v := maxf(100.0, _ip_plain() * mins / 60.0)
 	_pay(v)
 	return v
 
@@ -7586,7 +7589,9 @@ func recalc() -> void:
 	r = safe_money(r)
 	_income_parts = {"biz": b, "div": d, "rent": r, "plain": safe_money(plain)}
 	_div_cache.clear()
-	income_per_hour = safe_money(b + d + r)
+	_lf_x = lf_mult()   # 1.11: Landfall's x2 on companies and rent (dividends come on the hour)
+	_lf_e = _lf_extra_h()
+	income_per_hour = safe_money(b + d + r) if _lf_e == 0.0 else safe_money(b + d + r + _lf_e)
 	cash = safe_money(cash)   # 1.4: never NaN or past MONEY_MAX
 	_gm_live = -1.0
 	_mark()
@@ -8698,8 +8703,15 @@ func advance(dt: float, earn_income := true) -> void:
 		_managers_work()
 		var flow := income_per_hour - float(_income_parts.get("div", 0.0))   # dividends come on the hour
 		if flow > 0.0:
-			_earn(flow * dt / 3600.0)
-			_flow_note(flow * dt / 3600.0)
+			var fpay := flow * dt / 3600.0
+			var lf_s := _lf_on(now() - dt, now())
+			if _lf_e != 0.0 or lf_s > 0.0:
+				# 1.11: Landfall's x2 pays for the seconds of this step it ran
+				# (a long step past its end pays the rest at x1, even when a
+				# recalc earlier in this step already took it off).
+				fpay = ((flow - _lf_e) * dt + _lf_extra_h(true) * lf_s) / 3600.0
+			_earn(fpay)
+			_flow_note(fpay)
 		_accrue(dt)
 		_house_visitors(dt)   # after paying: a long step pays the visitors it started with, never more
 	if not held:
@@ -8736,6 +8748,8 @@ func advance(dt: float, earn_income := true) -> void:
 	if _hist_timer >= HISTORY_EVERY_S:
 		_hist_timer = 0.0
 		_record_history()
+	if _lf_x != lf_mult():
+		recalc()   # 1.11: Landfall's x2 ended (income per hour back to x1)
 
 
 func _process(delta: float) -> void:
@@ -8763,6 +8777,8 @@ func _process(delta: float) -> void:
 		for k in ["frenzy_until", "rush_until", "boost_until", "ibost_until"]:
 			if float(get(k)) > tnow:
 				set(k, float(get(k)) - back)
+		if float(lf.get("b_until", 0.0)) > tnow:
+			lf["b_until"] = float(lf["b_until"]) - back   # 1.11: Landfall's x2 too
 	_last_now = tnow
 	# The slow tick (D1): income, wear and the rest of advance() run about ten
 	# times a second, with every frame's time added up first, so what is paid
@@ -9081,9 +9097,17 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if ibost_until > 0.0:
 		var start := now() - s
 		ib_part = clampf(ibost_until - start, 0.0, capped)
+	# 1.11: Landfall's x2, the seconds of the paid time it ran.
+	var lf_part := _lf_on(now() - s, now() - s + capped)
+	var lf_ib := 0.0   # ...and of those, the seconds the business x2 ran too
+	if lf_part > 0.0 and ibost_until > 0.0:
+		var t0 := now() - s
+		lf_ib = clampf(minf(minf(ibost_until, float(lf["b_until"])), t0 + capped) - maxf(float(lf["b_until"]) - Data.LF_BOOST_S, t0), 0.0, capped)
 	# Work out income without the x2 boost, then add the boosted hours back.
 	var keep_ib := ibost_until
 	ibost_until = 0.0
+	var keep_lf := float(lf.get("b_until", 0.0))
+	lf["b_until"] = 0.0
 	recalc()
 	var base := income_per_hour
 	var biz_base := business_per_hour()
@@ -9098,7 +9122,12 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if biz.has(GAMING_ID) and hp > 0.0:
 		base += biz_income(GAMING_ID) * (house_avg(t_left, capped) / hp - 1.0)   # visitors move while away
 	ibost_until = keep_ib
+	lf["b_until"] = keep_lf
 	var gained := (base - dividends_per_hour()) * capped / 3600.0 + biz_base * ib_part / 3600.0   # dividends: paid by the hour
+	if lf_part > 0.0:
+		# The x2 doubles companies and rent for the seconds it ran, never
+		# more, and companies not again while the business x2 ran.
+		gained += (Data.LF_BOOST_MULT - 1.0) * ((base - dividends_per_hour()) * lf_part - biz_base * lf_ib) / 3600.0
 	var exp0 := int(counters.get("expansions", 0))
 	var mined0 := float(counters.get("mined_value", 0.0))
 	var sold0 := float(counters.get("mined_sold", 0.0))
@@ -9753,6 +9782,7 @@ func _days_to_today(t: float) -> void:
 	var month := int(dd["year"]) * 12 + int(dd["month"]) - 1
 	streak_day = mini(streak_day, today)
 	sun_day = mini(sun_day, today)
+	_lf_days_to(today)   # 1.11
 	if int(daily.get("day", -1)) > today:
 		daily["day"] = today
 	if int(weekly.get("week", -1)) > week:
@@ -10892,8 +10922,8 @@ func base_income() -> float:
 	var dr := float(_income_parts.get("div", 0.0)) + float(_income_parts.get("rent", 0.0))
 	var full := float(_income_parts.get("biz", 0.0)) + dr
 	if not _income_parts.has("plain") or full <= 0.0:
-		return income_per_hour / (2.0 if ibost_active() else 1.0)
-	return income_per_hour * (float(_income_parts["plain"]) + dr) / full
+		return _ip_plain() / (2.0 if ibost_active() else 1.0)
+	return _ip_plain() * (float(_income_parts["plain"]) + dr) / full
 
 
 func casino_max_bet() -> float:
@@ -11311,7 +11341,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
-	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "sol_version", "rbp_x", "pip", "unlocks"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed", "mine_autosell", "videos", "channel", "sol_version", "rbp_x", "pip", "unlocks", "lf"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:
@@ -11998,6 +12028,7 @@ func do_rebirth() -> int:
 			casino[ck] = kc[ck]
 	sci = keep_sci
 	_videos_rebirth()   # the channel keeps 20% of its subscribers and half its skill
+	lf["open"] = {}   # 1.11: a match in play doesn't carry into the new run (the day's claims and the x2 do)
 	rebirth["count"] = int(rebirth.get("count", 0)) + 1
 	rebirth["earned"] = int(rebirth.get("earned", 0)) + got
 	var runs := past_runs()
@@ -12063,7 +12094,251 @@ func _redo_earn_goals() -> void:
 
 
 func _earn_goal(hours: float, floor_v: float) -> float:
-	return maxf(floor_v, income_per_hour * hours)
+	return maxf(floor_v, _ip_plain() * hours)
+
+
+# ==== Landfall (1.11) ========================================================
+# A land-grab strategy match on the PC (scripts/pc/landfall/ is the game; the
+# app calls these). Pay is minutes of reward income (Data.LF_*), the first
+# LF_FULL_PER_DAY matches started each day in full, then LF_LATE_SHARE. The
+# first win of the day on each difficulty pays a bonus once; the first win of
+# the day on any difficulty earns x2 income for LF_BOOST_S, kept until used or
+# the day ends. One saved record, `lf` (v45, REBIRTH_KEEP: a rebirth never
+# reopens the day's rewards). The x2 lifts income per hour (companies and
+# rent; dividends come on the hour as before), taps and auto clicker taps.
+# Rewards, caps and loans never see it (base_income, reward_income, _ip_plain).
+
+var lf := lf_default()
+var _lf_x := 1.0   # the x2 recalc() last saw (1.0 when none)
+var _lf_e := 0.0   # what it added to income_per_hour (an hour)
+
+
+static func lf_default() -> Dictionary:
+	return {"played": 0, "wins": {"easy": 0, "normal": 0, "hard": 0}, "tut": false,
+		"day": -1, "plays": 0, "won": {"easy": -1, "normal": -1, "hard": -1},
+		"b_day": -1, "b_used": false, "b_until": 0.0, "open": {}}
+
+
+static func lf_clean(v) -> Dictionary:
+	## A saved Landfall record, kept only where it makes sense.
+	var out := lf_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	out["played"] = int(_fnum(d, "played"))
+	out["plays"] = int(_fnum(d, "plays"))
+	out["tut"] = bool(d.get("tut", false)) if typeof(d.get("tut")) == TYPE_BOOL else false
+	out["b_used"] = bool(d.get("b_used", false)) if typeof(d.get("b_used")) == TYPE_BOOL else false
+	out["b_until"] = _fnum(d, "b_until")
+	for k in ["day", "b_day"]:
+		out[k] = int(float(d[k])) if _num(d.get(k)) and is_finite(float(d[k])) and float(d[k]) >= -1.0 else -1
+	for k in ["wins", "won"]:
+		var src: Dictionary = d[k] if typeof(d.get(k)) == TYPE_DICTIONARY else {}
+		for df in Data.LF_DIFFS:
+			if k == "wins":
+				out[k][df] = int(_fnum(src, df))
+			else:
+				out[k][df] = int(float(src[df])) if _num(src.get(df)) and is_finite(float(src[df])) and float(src[df]) >= -1.0 else -1
+	var o = d.get("open")
+	if typeof(o) == TYPE_DICTIONARY and Data.LF_DIFFS.has(str(o.get("diff", ""))) and _num(o.get("seed")) and _num(o.get("at")) and is_finite(float(o["at"])):
+		out["open"] = {"diff": str(o["diff"]), "seed": int(float(o["seed"])), "at": float(o["at"]), "full": bool(o.get("full", false)) if typeof(o.get("full")) == TYPE_BOOL else false}
+	return out
+
+
+func lf_mult() -> float:
+	## Income's x2 now (1.0 when not running).
+	return Data.LF_BOOST_MULT if lf_boost_active() else 1.0
+
+
+func _ip_plain() -> float:
+	## Income per hour without the Landfall x2 (what rewards, deals, suns and
+	## taps' income share are sized by). The same number as before when off.
+	if _lf_e == 0.0:
+		return income_per_hour
+	return safe_money(float(_income_parts.get("biz", 0.0)) + float(_income_parts.get("div", 0.0)) + float(_income_parts.get("rent", 0.0)))
+
+
+func _lf_extra_h(running := false) -> float:
+	## What the x2 adds an hour now: companies and rent once more. Never on
+	## top of the business x2 (companies already doubled get nothing more).
+	## running: as if it ran (advance() pays a step's boosted seconds).
+	if not running and not lf_boost_active():
+		return 0.0
+	var b := 0.0 if ibost_active() else float(_income_parts.get("biz", 0.0))
+	return (Data.LF_BOOST_MULT - 1.0) * (b + float(_income_parts.get("rent", 0.0)))
+
+
+func _lf_on(t0: float, t1: float) -> float:
+	## Seconds of [t0, t1] the x2 ran.
+	var until := float(lf.get("b_until", 0.0))
+	if until <= 0.0:
+		return 0.0
+	return clampf(minf(until, t1) - maxf(until - Data.LF_BOOST_S, t0), 0.0, maxf(0.0, t1 - t0))
+
+
+func lf_income() -> float:
+	## What a match's minutes are worth: reward income (no short boosts, so
+	## the x2 never sizes its own pay), at least LF_MIN_INCOME_H an hour.
+	return maxf(reward_income(), Data.LF_MIN_INCOME_H)
+
+
+func _lf_plays_today() -> int:
+	return int(lf.get("plays", 0)) if int(lf.get("day", -1)) >= _today() else 0
+
+
+func lf_full_left() -> int:
+	## Matches that can still start today at full pay.
+	return maxi(0, Data.LF_FULL_PER_DAY - _lf_plays_today())
+
+
+func lf_daily_done(diff: String) -> bool:
+	## Today's first-win bonus on this difficulty is claimed.
+	return int((lf.get("won", {}) as Dictionary).get(diff, -1)) >= _today()
+
+
+func lf_quote(diff: String, place: int, out := false) -> float:
+	## What lf_finish would pay now for this place (labels use this). An open
+	## match of this difficulty keeps the full or late pay it started with.
+	if not Data.LF_PAY_MIN.has(diff) or out or place < 1:
+		return 0.0
+	var mins: Array = Data.LF_PAY_MIN[diff]
+	var m := float(mins[mini(place - 1, mins.size() - 1)])
+	var o: Dictionary = lf.get("open", {})
+	var full := bool(o.get("full", false)) if String(o.get("diff", "")) == diff else lf_full_left() > 0
+	return lf_income() * m / 60.0 * (1.0 if full else Data.LF_LATE_SHARE)
+
+
+func lf_bonus_quote(diff: String) -> float:
+	## The daily first-win bonus on this difficulty; 0 once claimed today.
+	if not Data.LF_BONUS_MIN.has(diff) or lf_daily_done(diff):
+		return 0.0
+	return lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0
+
+
+func lf_start(diff: String) -> int:
+	## Opens a match: counts a play (so quitting and starting again uses a
+	## full-pay match) and returns its seed (0 if refused). The seed comes from
+	## the game and the count, never the shared random numbers.
+	if not Data.LF_DIFFS.has(diff) or not app_installed("landfall"):
+		return 0
+	var today := _today()
+	if int(lf.get("day", -1)) < today:
+		lf["day"] = today
+		lf["plays"] = 0
+	var full := int(lf["plays"]) < Data.LF_FULL_PER_DAY
+	lf["plays"] = int(lf["plays"]) + 1
+	lf["played"] = int(lf.get("played", 0)) + 1
+	var sd := hash("lf:%d:%d:%s" % [int(started_at), int(lf["played"]), diff]) & 0x7fffffff
+	sd = maxi(1, sd)
+	lf["open"] = {"diff": diff, "seed": sd, "at": now(), "full": full}
+	_save_soon = true
+	GameLog.info("landfall", "Match %d started (%s%s)" % [int(lf["played"]), diff, "" if full else ", late pay"])
+	_mark()
+	return sd
+
+
+func lf_open() -> Dictionary:
+	## The open match {diff, seed, at, full} or {}.
+	return (lf.get("open", {}) as Dictionary).duplicate()
+
+
+func lf_abandon() -> void:
+	## Closes the open match with no pay (quit, or the app closed).
+	if not (lf.get("open", {}) as Dictionary).is_empty():
+		lf["open"] = {}
+		_save_soon = true
+		_mark()
+
+
+func lf_finish(diff: String, place: int, out: bool, players: int) -> Dictionary:
+	## Pays a finished match: {"ok", "pay", "bonus", "boost" (x2 earned now)}.
+	## Refused (ok false, nothing paid) without an open match of that
+	## difficulty, or sooner than LF_MIN_S after its start (the match stays
+	## open then).
+	var none := {"ok": false, "pay": 0.0, "bonus": 0.0, "boost": false}
+	var o: Dictionary = lf.get("open", {})
+	if o.is_empty() or String(o.get("diff", "")) != diff:
+		return none
+	var took := now() - float(o.get("at", 0.0))
+	if not (took >= Data.LF_MIN_S):
+		return none
+	place = clampi(place, 1, maxi(1, players))
+	var pay := lf_quote(diff, place, out)
+	var win := place == 1 and not out
+	var bonus := lf_bonus_quote(diff) if win else 0.0
+	var today := _today()
+	var boost := win and int(lf.get("b_day", -1)) < today
+	if sim_time < 0.0:
+		_guard_strict()   # an older backup can't come back to claim again
+	lf["open"] = {}
+	if win:
+		lf["wins"][diff] = int(lf["wins"].get(diff, 0)) + 1
+		lf["won"][diff] = maxi(int(lf["won"].get(diff, -1)), today)
+	if boost:
+		lf["b_day"] = today
+		lf["b_used"] = false
+	if pay + bonus > 0.0:
+		_pay(pay + bonus)   # a reward (Auto deposit banks it)
+		_bump("lf_paid", pay + bonus)
+	GameLog.info("landfall", "Match over (%s): place %d of %d%s, paid %s%s%s" % [diff, place, players, ", out" if out else "",
+		money(pay), (", bonus " + money(bonus)) if bonus > 0.0 else "", ", x2 earned" if boost else ""])
+	recalc()
+	save_game()
+	flush_changes()
+	return {"ok": true, "pay": pay, "bonus": bonus, "boost": boost}
+
+
+func lf_boost_have() -> bool:
+	## The x2 is earned today and not used yet (it goes when the day ends).
+	return int(lf.get("b_day", -1)) == _today() and not bool(lf.get("b_used", false))
+
+
+func lf_boost_active() -> bool:
+	var left := float(lf.get("b_until", 0.0)) - now()
+	return left > 0.0 and left <= Data.LF_BOOST_S + 1.0
+
+
+func lf_boost_left() -> float:
+	return clampf(float(lf.get("b_until", 0.0)) - now(), 0.0, Data.LF_BOOST_S) if lf_boost_active() else 0.0
+
+
+func lf_boost_start() -> bool:
+	## Starts the x2 for LF_BOOST_S. Never while one runs (it doesn't stack).
+	if not lf_boost_have() or lf_boost_active():
+		return false
+	if sim_time < 0.0:
+		_guard_strict()   # an older backup can't bring the x2 back
+	lf["b_used"] = true
+	lf["b_until"] = now() + Data.LF_BOOST_S
+	GameLog.info("landfall", "x2 income started")
+	recalc()
+	save_game()
+	flush_changes()
+	return true
+
+
+func lf_tutorial_seen() -> bool:
+	return bool(lf.get("tut", false))
+
+
+func lf_set_tutorial_seen() -> void:
+	if not lf_tutorial_seen():
+		lf["tut"] = true
+		_save_soon = true
+
+
+func lf_stats() -> Dictionary:
+	return {"played": int(lf.get("played", 0)), "wins": (lf.get("wins", {}) as Dictionary).duplicate()}
+
+
+func _lf_days_to(today: int) -> void:
+	## A clock pulled back: today's markers stay used, tomorrow's come on time.
+	for k in ["day", "b_day"]:
+		if int(lf.get(k, -1)) > today:
+			lf[k] = today
+	for df in Data.LF_DIFFS:
+		if int(lf["won"].get(df, -1)) > today:
+			lf["won"][df] = today
 
 
 # ==== number formatting ===================================================

@@ -348,6 +348,9 @@ const PC_APPS := [
 	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 1.5, "min_price": 750.0, "size_mb": 0.8, "builtin": false, "step": 2, "needs": "editor"},
 	{"id": "studio", "name": TUBE_NAME + " Studio", "blurb": "Your channel's home: charts, promote, team", "icon": "chart-bar", "price_h": 0.5, "min_price": 10000.0, "size_mb": 3.0, "builtin": false, "step": 2, "needs": "tube"},
 	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price_h": 0.0, "min_price": 0.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": "tube"},
+	# 1.11: Landfall, a land-grab strategy game (scripts/pc/landfall/). "medal":
+	# false: not counted for the apps medals, so they stay as hard as before.
+	{"id": "landfall", "name": "Landfall", "blurb": "Take the island", "icon": "flag-checkered", "price_h": 0.5, "min_price": 5000.0, "size_mb": 2.0, "builtin": false, "step": 1, "needs": "", "medal": false},
 	{"id": "watch", "name": "Market Watch", "blurb": "Live prices and alerts", "icon": "eye", "price_h": 2.0, "min_price": 50000.0, "size_mb": 3.0, "builtin": false, "step": 3, "needs": ""},
 	{"id": "installer", "name": "App Installer", "blurb": "Get new apps", "icon": "download-simple", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
 	{"id": "computer", "name": "My Computer", "blurb": "Your parts", "icon": "desktop", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
@@ -404,6 +407,32 @@ const NET_LEVELS := [
 ]
 # Shown hash rate: MH/s for each £ an hour of raw mining (display only).
 const HASH_PER_GBP_H := 0.01
+
+# ---- Landfall (1.11) ---------------------------------------------------------
+# A land-grab strategy match on the PC pays minutes of reward income
+# (Game.reward_income(): plain company income plus rent, no short boosts, so
+# the x2 below can never feed itself), at least LF_MIN_INCOME_H an hour.
+# BALANCE.md "Landfall (1.11)" has the robot before and after.
+const LF_DIFFS := ["easy", "normal", "hard"]
+# Minutes of income by difficulty and place: 1st, 2nd, 3rd, then any lower
+# place. Knocked out pays nothing.
+const LF_PAY_MIN := {
+	"easy": [8.0, 4.0, 2.0, 1.0],
+	"normal": [16.0, 8.0, 4.0, 2.0],
+	"hard": [30.0, 15.0, 7.5, 3.0],
+}
+const LF_MIN_INCOME_H := 1000.0   # the floor a brand-new player is paid on (as the wheel's WHEEL_MIN_H)
+const LF_FULL_PER_DAY := 3        # matches started each day that pay in full...
+const LF_LATE_SHARE := 0.2        # ...then this share
+# The first win of the day on each difficulty: a bonus of this many minutes.
+const LF_BONUS_MIN := {"easy": 5.0, "normal": 10.0, "hard": 20.0}
+# The first win of the day on any difficulty earns x2 income for 10 minutes,
+# kept until used or the day ends; it never stacks with itself.
+const LF_BOOST_MULT := 2.0
+const LF_BOOST_S := 600.0
+# A finish this soon after the start pays nothing (a match takes minutes: no
+# instant fake finish).
+const LF_MIN_S := 45.0
 
 
 static func pc_app(id: String) -> Dictionary:

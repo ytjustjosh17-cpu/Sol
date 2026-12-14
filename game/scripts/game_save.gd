@@ -32,7 +32,7 @@ func to_dict() -> Dictionary:
 		"pc": _pc_saved(), "mine_autosell": mine_autosell,
 		"bot": bot, "pip": pip.duplicate(), "unlocks": unlocks.duplicate(true), "mega": mega.duplicate(true),
 		"recordings": recordings, "videos": _vids_saved(), "channel": channel,
-		"sol_version": _app_version(), "rbp_x": rbp_x,
+		"sol_version": _app_version(), "rbp_x": rbp_x, "lf": lf.duplicate(true),
 	}
 
 
@@ -990,6 +990,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# deleted once at start: Game.forget_map_files()).
 		d.erase("map")
 		v = 44
+	if v < 45:
+		# v45 (1.11): Landfall, never played: no claims, no x2.
+		if typeof(d.get("lf")) != TYPE_DICTIONARY:
+			d["lf"] = lf_default()
+		v = 45
 	d["version"] = v
 	return d
 
@@ -1130,6 +1135,7 @@ func _reset_state() -> void:
 	pip = pip_default()
 	unlocks = unlocks_default()
 	mega = {}
+	lf = lf_default()
 	recordings = []
 	videos = []
 	channel = channel_default()
@@ -1357,7 +1363,7 @@ const SAVE_FIELDS := {
 # "map" stays: only a v32 to v43 save holds it (v44 drops it), so it still
 # says such a save is at least v32; _version_floor reads a v43 mark with no
 # map as v44.
-const SAVE_MARKS := [[43, "mega"], [39, "unlocks"], [38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+const SAVE_MARKS := [[45, "lf"], [43, "mega"], [39, "unlocks"], [38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
 const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
@@ -2357,6 +2363,7 @@ func load_game() -> void:
 	bot = bot_clean(_field(d, "bot", {}))
 	pip = pip_clean(_field(d, "pip", {}))
 	mega = mega_clean(_field(d, "mega", {}))
+	lf = lf_clean(_field(d, "lf", {}))   # 1.11 (before recalc: the x2 is in income)
 	unlocks = unlocks_clean(_field(d, "unlocks", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
 	videos = _vids_clean(_field(d, "videos", []))
