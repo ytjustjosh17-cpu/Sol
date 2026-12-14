@@ -3682,6 +3682,19 @@ func _secrets(game) -> void:
 	_check(int(SecretSpot._n.get("bin", 0)) == before, "secrets: a scroll wobble over a hidden spot does not count")
 	spot.free()
 	_check(Data.SECRETS.size() == 13 and Data.SECRETS.size() >= 5, "secrets: thirteen in all (ids are never renamed)")
+	# Goals say plainly what to do and where: every goal kind has a how line.
+	var gids: Array = ["taps", "boost", "invest", "units", "expand", "sun", "deal", "earn", "service", "job", "item", "level", "wheel", "record", "edit", "upload"]
+	for m in Data.MONTHLY_POOL:
+		gids.append(String(m[0]))
+	for ev in Data.CITY_EVENTS:
+		for cg in ev[1]:
+			gids.append(String(cg[0]))
+	var how_ok := true
+	for gid in gids:
+		var hw: String = Data.goal_how(String(gid))
+		how_ok = how_ok and hw != "" and hw.find("%") < 0 and hw.find("\u2014") < 0
+	_check(how_ok, "goals: every daily, weekly, monthly and city event goal has a plain how line")
+	_check(Data.goal_how("deal").find(str(int(Data.DEAL_EVERY_MIN[0]))) >= 0, "goals: the deal line reads its timing from Data")
 	_new_game(game, true)
 
 

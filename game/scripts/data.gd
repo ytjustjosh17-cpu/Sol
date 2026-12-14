@@ -1028,18 +1028,18 @@ const MEGA_BUILD_H := [12.0, 18.0, 24.0, 30.0]
 # where each goal is [metric (Game.metric, a lifetime count), amount, words].
 const CITY_EVENT_DAYS := 7
 const CITY_EVENTS := [
-	["New Year Lights", [["taps", 5000, "Tap %s times"], ["goals", 10, "Finish %s goals"], ["suns", 8, "Catch %s golden suns"]]],
-	["Lantern Week", [["boosts", 8, "Use %s boosts"], ["expansions", 15, "Finish %s expansions"], ["deals", 5, "Take %s deals"]]],
-	["Spring Fair", [["taps", 6000, "Tap %s times"], ["deals", 6, "Take %s deals"], ["goals", 12, "Finish %s goals"]]],
-	["Harbour Festival", [["expansions", 18, "Finish %s expansions"], ["suns", 10, "Catch %s golden suns"], ["boosts", 8, "Use %s boosts"]]],
-	["Garden Week", [["goals", 12, "Finish %s goals"], ["taps", 5000, "Tap %s times"], ["deals", 5, "Take %s deals"]]],
-	["Midsummer Market", [["suns", 10, "Catch %s golden suns"], ["expansions", 15, "Finish %s expansions"], ["taps", 6000, "Tap %s times"]]],
-	["Sea Days", [["deals", 6, "Take %s deals"], ["boosts", 10, "Use %s boosts"], ["goals", 10, "Finish %s goals"]]],
-	["Night Market", [["taps", 7000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"], ["expansions", 15, "Finish %s expansions"]]],
-	["Harvest Fair", [["expansions", 18, "Finish %s expansions"], ["goals", 12, "Finish %s goals"], ["deals", 5, "Take %s deals"]]],
-	["Fog Week", [["boosts", 10, "Use %s boosts"], ["taps", 6000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"]]],
-	["Bonfire Week", [["suns", 10, "Catch %s golden suns"], ["deals", 6, "Take %s deals"], ["expansions", 15, "Finish %s expansions"]]],
-	["Winter Lights", [["goals", 12, "Finish %s goals"], ["boosts", 8, "Use %s boosts"], ["taps", 7000, "Tap %s times"]]],
+	["New Year Lights", [["taps", 5000, "Tap %s times"], ["goals", 10, "Finish %s goals (Goals tab)"], ["suns", 8, "Catch %s golden suns"]]],
+	["Lantern Week", [["boosts", 8, "Press Boost on Earn %s times"], ["expansions", 15, "Finish %s expansions on Business"], ["deals", 5, "Take %s deals on Business"]]],
+	["Spring Fair", [["taps", 6000, "Tap %s times"], ["deals", 6, "Take %s deals on Business"], ["goals", 12, "Finish %s goals (Goals tab)"]]],
+	["Harbour Festival", [["expansions", 18, "Finish %s expansions on Business"], ["suns", 10, "Catch %s golden suns"], ["boosts", 8, "Press Boost on Earn %s times"]]],
+	["Garden Week", [["goals", 12, "Finish %s goals (Goals tab)"], ["taps", 5000, "Tap %s times"], ["deals", 5, "Take %s deals on Business"]]],
+	["Midsummer Market", [["suns", 10, "Catch %s golden suns"], ["expansions", 15, "Finish %s expansions on Business"], ["taps", 6000, "Tap %s times"]]],
+	["Sea Days", [["deals", 6, "Take %s deals on Business"], ["boosts", 10, "Press Boost on Earn %s times"], ["goals", 10, "Finish %s goals (Goals tab)"]]],
+	["Night Market", [["taps", 7000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"], ["expansions", 15, "Finish %s expansions on Business"]]],
+	["Harvest Fair", [["expansions", 18, "Finish %s expansions on Business"], ["goals", 12, "Finish %s goals (Goals tab)"], ["deals", 5, "Take %s deals on Business"]]],
+	["Fog Week", [["boosts", 10, "Press Boost on Earn %s times"], ["taps", 6000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"]]],
+	["Bonfire Week", [["suns", 10, "Catch %s golden suns"], ["deals", 6, "Take %s deals on Business"], ["expansions", 15, "Finish %s expansions on Business"]]],
+	["Winter Lights", [["goals", 12, "Finish %s goals (Goals tab)"], ["boosts", 8, "Press Boost on Earn %s times"], ["taps", 7000, "Tap %s times"]]],
 ]
 
 
@@ -1113,6 +1113,44 @@ const MONTHLY_POOL := [
 	["units", "Buy %d units", 150, "units"],
 	["expand", "Finish %d expansions", 30, "expand"],
 ]
+# What to do and where, one plain line under each goal (by goal id; the city
+# event metrics map to the same lines). Numbers come from Data, never typed.
+const GOAL_HOW := {
+	"taps": "Tap the tower on Earn.",
+	"boost": "Press the Boost button under the tower.",
+	"invest": "Buy any share, coin or property on Invest.",
+	"units": "Open a company on Business, buy units.",
+	"expand": "Press Expand in a company, then wait.",
+	"sun": "A golden sun drifts over Earn. Tap it.",
+	"deal": "Tap the Business offer. One per %d to %d min.",
+	"earn": "Income and taps both count.",
+	"service": "Press Service inside a company on Business.",
+	"job": "In a company on Business, start a contract.",
+	"item": "Buy anything from a collection on Items.",
+	"level": "Press Level up on Earn.",
+	"wheel": "Open Casino, then spin the daily wheel.",
+	"record": "Open Camera on your PC.",
+	"edit": "Open Video Editor on your PC.",
+	"upload": "Open " + TUBE_NAME + " on your PC.",
+	"days": "Come back and play on different days.",
+	"goals": "Complete the daily goals listed here.",
+	"weeklies": "Complete the weekly goals listed here.",
+}
+# City event goal metrics that read differently from their goal id.
+const GOAL_HOW_ALIAS := {"suns": "sun", "boosts": "boost", "expansions": "expand", "deals": "deal"}
+
+
+static func goal_how(id: String) -> String:
+	## The plain "what to do and where" line for a goal ("" if none).
+	var k := String(GOAL_HOW_ALIAS.get(id, id))
+	if not GOAL_HOW.has(k):
+		return ""
+	var s := String(GOAL_HOW[k])
+	if k == "deal":
+		s = s % [int(DEAL_EVERY_MIN[0]), int(DEAL_EVERY_MIN[1])]
+	return s
+
+
 # Next step on Earn: when the next useful buy is further away than this (and
 # nothing waits to claim), it shows a cheaper useful step instead. The time
 # adapts to how long your visits usually are (STUCK_PER_VISIT visits' worth),

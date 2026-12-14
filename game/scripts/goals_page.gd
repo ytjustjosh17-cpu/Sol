@@ -782,6 +782,8 @@ func _desk_rows(list: String, tasks: Array, reward: float) -> Array:
 			count = b
 		var stay := GoalRow.STAY.has(id)
 		var tip := "%s: %s of %s." % [String(t["text"]), GoalRow._n(p, money), GoalRow._n(g, money)]
+		if Data.goal_how(String(t["id"])) != "":
+			tip += "\n" + Data.goal_how(String(t["id"]))
 		if waiting >= 0.0:
 			tip += " Done: click to claim %s." % Game.money_short(waiting)
 		elif done:
@@ -950,7 +952,9 @@ class GoalRow extends Button:
 		t["done"] = finished(task)
 		var waiting := claim_amt >= 0.0 and on_claim.is_valid()
 		var stay := STAY.has(String(t["id"]))
-		custom_minimum_size = Vector2(0, 56 if t["done"] else 64)
+		var how := Data.goal_how(String(t["id"]))
+		var tall: bool = how != "" and not t["done"]
+		custom_minimum_size = Vector2(0, 56 if t["done"] else (84 if tall else 64))
 		focus_mode = Control.FOCUS_NONE
 		flat = true
 		for st in ["normal", "hover", "focus", "disabled"]:
@@ -978,6 +982,14 @@ class GoalRow extends Button:
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.position = Vector2(52, 17 if done else 12)
 		add_child(l)
+		var hl: Label = null
+		if tall:
+			hl = UI.label(how, UI.FS_CAPTION, UI.SUB)   # what to do and where
+			hl.name = "How"
+			hl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			hl.position = Vector2(52, 36)
+			hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(hl)
 		var g := float(t["goal"])
 		var p := minf(float(t["progress"]), g)
 		var money: bool = t.get("money", false)
@@ -1007,6 +1019,8 @@ class GoalRow extends Button:
 			cnt.size = Vector2(cw, chh)
 			cnt.position = Vector2(right - cw, (size.y - chh) / 2.0 if waiting else (17.0 if done else 14.0))
 			l.size = Vector2(maxf(0.0, right - cw - 12 - 52), 22)
+			if hl:
+				hl.size = Vector2(maxf(0.0, size.x - 16.0 - 52.0), 18)
 			if chev:
 				chev.position = Vector2(size.x - 14 - 16, 16.0)   # level with the count, not between the title and the bar
 			queue_redraw())
@@ -1019,7 +1033,7 @@ class GoalRow extends Button:
 		var p := clampf(float(t["progress"]) / g, 0.0, 1.0) if g > 0.0 else 1.0
 		var x0 := 52.0
 		var x1 := size.x - 16.0   # one right edge on every row
-		var y := size.y - 16.0
+		var y := size.y - (14.0 if size.y > 70.0 else 16.0)
 		if t["done"]:
 			return   # a finished goal has no bar
 		draw_line(Vector2(x0, y), Vector2(x1, y), UI.track(), 4.0, true)

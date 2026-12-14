@@ -1,5 +1,9 @@
 # Changelog
 
+## Goals say plainly what to do and where
+
+- Every goal on the Goals page (today, this week, this month) now has a small grey line saying what to do and where, for example "A deal waits on Business every 12 to 25 minutes of play." Tap a goal to jump to the right screen, as before. City event goals say where too. On the PC the line shows when you hover a goal. Goal ids and saves are unchanged.
+
 ## Autospin plays on, free spins show what you win
 
 - Autospin on the slots and the Sun Forge no longer stops for small wins. It keeps going until free spins, a win of 20 times your bet, no chips, its count of spins, or you tap Stop.
