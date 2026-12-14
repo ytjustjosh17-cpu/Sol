@@ -2,14 +2,20 @@
 
 ## Auto clicker keeps clicking while idle
 
+Released as v1.10.3.
+
 - Keep clicking while idle (Settings, on by default, phone and PC): the auto clicker keeps going while Sol is open, even when you're not there. With no taps for 2 minutes it slows to a tap every 10 seconds, so a night left open earns a bit more without rushing the game.
 
 ## Leave Sol open overnight on a PC
+
+Released as v1.10.3.
 
 - Keep running when idle is now on by default and no longer stops after the away limit: a window left open overnight keeps earning live. If the PC goes to sleep, that time still counts as away.
 - Checked for a long night: 12 hours open with the auto clicker on, with no growth in memory, save or log size, and no slowdown.
 
 ## Lighter Earn screen on phones and in a browser
+
+Released as v1.10.3.
 
 - Rain and fog over the tower now move 10 times a second on a phone or in a phone-sized browser (was 15), like the passing car. Each step redraws the whole screen, so the Earn tab draws about a third less while it rains.
 - The guide's pulsing ring for new players redraws 20 times a second instead of 60. It moves only 3 pixels, so it looks the same.
