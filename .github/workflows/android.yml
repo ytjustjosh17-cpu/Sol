@@ -450,7 +450,7 @@ jobs:
     # browser and still has the game after a reload (tools/web_smoke.js).
     needs: build_web
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -471,6 +471,9 @@ jobs:
       - name: Installed (offline copy), a release always arrives
         shell: bash
         run: NODE_PATH=/tmp/pw/node_modules node tools/web_update_test.js web
+      - name: Left open with an auto clicker, memory stays flat
+        shell: bash
+        run: NODE_PATH=/tmp/pw/node_modules node tools/web_memory_test.js web
 
   publish:
     # Releases only: the app from this run's build, or from the push build of

@@ -1,5 +1,9 @@
 # Changelog
 
+## The browser version no longer slowly uses more memory
+
+- The browser version left open with an auto clicker no longer slowly uses more and more memory until the browser runs out. Two leaks in the game engine's browser code are fixed: drawing kept a list entry for every graphics object ever made (about 230 MB an hour on a PC-sized window), and every tap sound kept a small audio channel open. Measured over long runs, memory now stays flat. The phone and PC apps were not affected.
+
 ## Auto clicker keeps clicking while idle
 
 Released as v1.10.3.

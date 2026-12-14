@@ -1,0 +1,151 @@
+// The browser version left open with an auto clicker keeps its memory flat
+// (1.10.4). A friend's browser ran out of memory after a night of it: the
+// engine's browser code kept every WebGL name and every sound's message port
+// it ever made (tools/web_engine_fixes.py now fixes both in the build).
+// Proves, in a headless Chromium at the PC size, tapping 15 times a second:
+//   1. the build has the fixes (build_web.sh applied them);
+//   2. WebGL names are reused: thousands of buffers and vertex arrays are
+//      made, but the highest name stays small (before: one new name each);
+//   3. sound ports are let go: after many tap sounds, almost none are alive;
+//   4. the JS heap (after a garbage collection) does not climb.
+// Without the fixes this fails within a minute (proven by hand, see TESTING.md).
+//
+//   node tools/web_memory_test.js <folder with index.html> [minutes]
+//   (default 3; a long manual run: SOL_WEB_SIZE=400x860 for the phone layout)
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const src = path.resolve(process.argv[2] || 'game/build/web');
+const MINUTES = Number(process.argv[3] || 3);
+const [W, H] = (process.env.SOL_WEB_SIZE || '1440x900').split('x').map(Number);
+const CPS = 15;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.json': 'application/json' };
+let fails = 0;
+function ok(cond, what) {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${what}`);
+  if (!cond) fails++;
+}
+
+function serve() {
+  return new Promise((res) => {
+    const srv = http.createServer((q, r) => {
+      const f = path.join(src, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^([/\\])+/, '') || 'index.html');
+      if (!f.startsWith(src) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); }
+      r.setHeader('Content-Type', TYPES[path.extname(f)] || 'application/octet-stream');
+      fs.createReadStream(f).pipe(r);
+    });
+    srv.listen(0, '127.0.0.1', () => res(srv));
+  });
+}
+
+// Runs in the page before the engine: counts the WebGL objects and sound
+// worklets made, and keeps a few recent ones to read the names the engine
+// gave them (GL.getNewId sets `.name` just after the object is made).
+function watch() {
+  const w = { made: 0, maxName: 0, worklets: 0 };
+  window.__solMem = w;
+  const recent = [];
+  for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
+    for (const fn of ['createBuffer', 'createVertexArray', 'createFramebuffer', 'createTexture']) {
+      const orig = C.prototype[fn];
+      if (!orig) continue;
+      C.prototype[fn] = function (...a) {
+        const o = orig.apply(this, a);
+        if (o) { w.made++; recent.push(o); if (recent.length > 256) recent.shift(); }
+        return o;
+      };
+    }
+  }
+  setInterval(() => { for (const o of recent) if (typeof o.name === 'number' && o.name > w.maxName) w.maxName = o.name; }, 200);
+  const AWN = window.AudioWorkletNode;
+  if (AWN) {
+    window.AudioWorkletNode = function (...a) { w.worklets++; return new AWN(...a); };
+    window.AudioWorkletNode.prototype = AWN.prototype;
+  }
+}
+
+async function started(page, s = 90) {
+  for (let i = 0; i < s * 4; i++) {
+    const done = await page.evaluate(() => {
+      const e = document.getElementById('status');
+      return !e || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden';
+    }).catch(() => false);
+    if (done) return true;
+    await page.waitForTimeout(250);
+  }
+  return false;
+}
+
+async function heapMB(cdp) {
+  await cdp.send('HeapProfiler.collectGarbage');
+  await cdp.send('HeapProfiler.collectGarbage');
+  const u = await cdp.send('Runtime.getHeapUsage');
+  return u.usedSize / 1048576;
+}
+
+async function livePorts(cdp) {
+  // Live MessagePorts (each sound's worklet has one), counted by the engine.
+  await cdp.send('HeapProfiler.collectGarbage');
+  const proto = await cdp.send('Runtime.evaluate', { expression: 'MessagePort.prototype' });
+  const q = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.result.objectId });
+  const n = await cdp.send('Runtime.callFunctionOn', { objectId: q.objects.objectId, functionDeclaration: 'function(){return this.length}', returnByValue: true });
+  return n.result.value;
+}
+
+(async () => {
+  const js = fs.readFileSync(path.join(src, 'index.js'), 'utf8');
+  ok(js.startsWith('/*sol-web-fixes*/'), 'the build has the engine memory fixes (tools/web_engine_fixes.py)');
+
+  const srv = await serve();
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: W, height: H } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(watch);
+  await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`);
+  ok(await started(page), 'the game starts');
+  await page.waitForTimeout(5000);
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('HeapProfiler.enable');
+
+  const t0 = Date.now();
+  let n = 0;
+  let base = null;
+  let made1 = 0;
+  let name1 = 0;
+  const end = MINUTES * 60000;
+  let next = 60000;
+  while (Date.now() - t0 < end) {
+    await page.mouse.click(W / 2 + (n % 5) - 2, H * 0.42 + (n % 3) - 1);
+    n++;
+    await page.waitForTimeout(1000 / CPS);
+    if (Date.now() - t0 >= next) {
+      next += 60000;
+      const mb = await heapMB(cdp);
+      const m = await page.evaluate(() => window.__solMem);
+      if (base === null) { base = mb; made1 = m.made; name1 = m.maxName; }
+      console.log(`  ${((Date.now() - t0) / 60000).toFixed(1)} min: ${n} taps, JS heap ${mb.toFixed(1)} MB, WebGL objects made ${m.made}, highest name ${m.maxName}, sound worklets ${m.worklets}`);
+    }
+  }
+  await page.waitForTimeout(1500);   // the last sounds end
+  const last = await heapMB(cdp);
+  const m = await page.evaluate(() => window.__solMem);
+  const ports = await livePorts(cdp);
+  console.log(`  end: ${n} taps, JS heap ${last.toFixed(1)} MB, WebGL objects made ${m.made}, highest name ${m.maxName}, sound worklets ${m.worklets}, live ports ${ports}`);
+
+  ok(m.made - made1 > 2000, `the renderer keeps making WebGL objects (${m.made - made1} since the first minute), so the check below means something`);
+  ok(m.maxName < 5000 && m.maxName - name1 < 1000, `WebGL names are reused: the highest is ${m.maxName} (was ${name1} at one minute) after ${m.made} made`);
+  ok(m.worklets > 200, `tap sounds played (${m.worklets} worklets), so the port check means something`);
+  ok(ports < 30, `sound ports are let go: ${ports} alive after ${m.worklets} sounds`);
+  ok(last - base < 2.0, `the JS heap stays flat: ${base.toFixed(1)} MB at one minute, ${last.toFixed(1)} MB at the end`);
+  ok(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+
+  await browser.close();
+  srv.close();
+  console.log(fails ? `${fails} FAILED` : 'ALL PASS (web memory)');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
