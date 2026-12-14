@@ -3634,6 +3634,52 @@ func _desktop(game) -> void:
 	_new_game(game, true)
 
 
+func _secret_gifts(game) -> void:
+	## 1.11.2: each secret but the logo pays about half an hour of reward
+	## income once ever; the toast says the number paid; the logo's 5% comes
+	## once a run; no gift moves rebirth points; the list shows each secret.
+	game.cash = 1.0e9
+	game.recalc()
+	var want: float = maxf(Data.SECRET_GIFT_FLOOR, game.reward_income() * Data.SECRET_GIFT_MIN / 60.0)
+	_check(absf(game.secret_gift() - want) < 0.01 and is_equal_approx(Data.SECRET_GIFT_MIN, 30.0), "secret gifts: half an hour of reward income (%s)" % game.money_short(want))
+	var got := [0.0]
+	var cb := func(_n: String, paid: float): got[0] = paid
+	game.secret_found.connect(cb)
+	var c0: float = game.cash
+	var rg0: float = game.run_gain()
+	var rp0: int = game.rebirth_pending()
+	_check(game.find_secret("combo"), "secret gifts: In the zone found")
+	var paid: float = got[0]
+	_check(paid > 0.0 and absf(game.cash - c0 - paid) < 0.01 and absf(game.secret_paid("combo") - paid) < 0.01, "secret gifts: the toast's number is the number paid (%s)" % game.money_short(paid))
+	_check(game.secret_toast("In the zone", paid) == "Secret found: In the zone. +" + game.money_short(paid), "secret gifts: the toast reads %s" % game.secret_toast("In the zone", paid))
+	_check(absf(game.run_gain() - rg0) < 1.0 and game.rebirth_pending() == rp0, "secret gifts: a gift adds no rebirth points")
+	c0 = game.cash
+	_check(not game.find_secret("combo") and absf(game.cash - c0) < 0.001, "secret gifts: a secret pays once")
+	# The logo: once a run, the secret counted once, rebirth points unmoved.
+	var lp0: float = game.secret_paid("logo")
+	rg0 = game.run_gain()
+	var lv: float = game.claim_logo_egg(game.logo_egg_amount())
+	_check(lv > 0.0 and not game.logo_egg_ready() and game.claim_logo_egg() == 0.0, "secret gifts: the logo pays once this run")
+	_check(absf(game.run_gain() - rg0) < 1.0 and absf(game.secret_paid("logo") - (maxf(0.0, lp0) + lv)) < 0.01, "secret gifts: the logo's gift adds no rebirth points and is added up")
+	game.secret_found.disconnect(cb)
+	# A save from before 1.11.2: found, nothing recorded, no back pay.
+	game.counters["secret_tour"] = 5.0
+	c0 = game.cash
+	game._check_achievements()
+	_check(game.secret_paid("tour") < 0.0 and absf(game.cash - c0) < 0.001, "secret gifts: an old find gets no back pay")
+	var rows: Array = AchievementsPage.secret_rows()
+	var by := {}
+	for r in rows:
+		by[String(r["id"])] = r
+	var night_n := 0
+	for i in range(Data.SECRETS.size()):
+		if String(Data.SECRETS[i][0]) == "night":
+			night_n = i + 1
+	_check(rows.size() == Data.SECRETS.size() and String(by["combo"]["title"]) == "In the zone" and String(by["combo"]["value"]) == "+" + game.money_short(game.secret_paid("combo")), "secret gifts: a found secret's row shows its name and what it paid")
+	_check(String(by["night"]["title"]) == "Secret #%d" % night_n and String(by["night"]["value"]) == "?????" and String(by["night"]["sub"]) == "", "secret gifts: an unfound one is Secret #N, ?????, no hint")
+	_check(String(by["tour"]["value"]) == "Found", "secret gifts: an old find shows Found")
+
+
 func _secrets(game) -> void:
 	## Secrets (easter eggs): the logo's gift is 5% of net worth, paid once
 	## per save (a rebirth and a reload keep the mark); each secret found once
@@ -3672,7 +3718,8 @@ func _secrets(game) -> void:
 	var rbn: int = game.rebirths()
 	game.do_rebirth()
 	var sf: Dictionary = game.secrets_found()
-	_check(game.rebirths() == rbn + 1 and not game.logo_egg_ready() and sf.has("logo") and sf.has("away"), "secrets: a rebirth keeps them (the gift stays taken; %d rebirths, %s)" % [game.rebirths(), str(sf.keys())])
+	_check(game.rebirths() == rbn + 1 and game.logo_egg_ready() and sf.has("logo") and sf.has("away"), "secrets: a rebirth keeps them found, and the logo's gift comes back for the new run (%d rebirths, %s)" % [game.rebirths(), str(sf.keys())])
+	_secret_gifts(game)
 	# Hidden spots: N taps in a row find each once; slow taps and scrolls never do.
 	var spots := {"sun": 9, "moon": 9, "bin": 5, "corner": 5, "coin": 8, "casino": 7, "notes": 5, "rival": 5}
 	var found_all := true
@@ -3709,6 +3756,7 @@ func _secrets(game) -> void:
 	_check(int(SecretSpot._n.get("bin", 0)) == before, "secrets: a scroll wobble over a hidden spot does not count")
 	spot.free()
 	_check(Data.SECRETS.size() == 13 and Data.SECRETS.size() >= 5, "secrets: thirteen in all (ids are never renamed)")
+	_check(Data.EGG_COMBO > Data.COMBO_FULL and Data.EGG_COMBO >= 400, "secrets: In the zone asks for a combo past full combo (%d)" % Data.EGG_COMBO)
 	# Goals say plainly what to do and where: every goal kind has a how line.
 	var gids: Array = ["taps", "boost", "invest", "units", "expand", "sun", "deal", "earn", "service", "job", "item", "level", "wheel", "record", "edit", "upload"]
 	for m in Data.MONTHLY_POOL:

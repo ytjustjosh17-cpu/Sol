@@ -156,6 +156,10 @@ func _run() -> void:
 	var tweens0 := get_processed_tweens().size()
 	var cash0: float = g.cash
 	var taps0: int = g.taps
+	# 1.11.2: a long combo finds "In the zone", which pays a gift; count it
+	# apart so this still compares the taps alone.
+	var gifts := [0.0]
+	g.secret_found.connect(func(_n: String, v: float): gifts[0] += v)
 	var paid := [0, 0.0]
 	card.tapped.connect(func(v: float, _crit: bool):
 		paid[0] += 1
@@ -248,7 +252,7 @@ func _run() -> void:
 	var n_paid: int = g.taps - taps0
 	_ok(n_paid == paid[0], "%s: one tapped signal per paid tap (%d, %d)" % [tag, paid[0], n_paid])
 	_ok(n_paid <= 7 + int(ceil(7.0 * secs)) + 1 and n_paid >= int(7.0 * secs * 0.85), "%s: paid taps are what 7 a second allows (%d in %.1f s)" % [tag, n_paid, secs])
-	var gained: float = g.cash - cash0
+	var gained: float = g.cash - cash0 - float(gifts[0])
 	_ok(absf(gained - float(paid[1])) < 0.01, "%s: the cash gained is the paid taps' sum (%s, %s)" % [tag, g.money_short(gained), g.money_short(paid[1])])
 	# What a click shows: capped, coalesced, and gone again afterwards.
 	_ok(redraws[0] <= int(REDRAWS_PER_S * secs), "%s: the tower is not redrawn per click (%d redraws in %.1f s)" % [tag, redraws[0], secs])

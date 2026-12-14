@@ -514,8 +514,8 @@ func tab_request(i: int) -> void:
 	show_page(i)
 
 
-func _on_secret(n: String) -> void:
-	Kit.toast("Secret found: " + n, true)
+func _on_secret(n: String, paid: float) -> void:
+	Kit.toast(Game.secret_toast(n, paid), true)
 
 
 func show_page(i: int) -> void:

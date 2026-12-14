@@ -240,6 +240,7 @@ func _run() -> void:
 		root.get_node("Kit").close_top()
 		main._clear_stack()
 		g.find_secret("logo")
+		g.find_secret("sun")   # 1.11.2: a found secret's row shows what it paid
 		g._check_achievements()
 		AchievementsPage._filter = "other"
 		var ap := AchievementsPage.new()
@@ -486,6 +487,12 @@ func _run() -> void:
 		g.add_reward("shot:" + ak, "ach", ak, 5970.0)
 	await _view("achievements", func(): return AchievementsPage.new())
 	await _shot("14_achievements")
+	if root.get_node("Kit").desktop:
+		g.find_secret("sun")   # 1.11.2: the Secrets panel under the medals, one found
+		_top().scroll.scroll_vertical = 100000
+		await create_timer(0.4).timeout
+		await _shot("14c_achievements_secrets")
+		_top().scroll.scroll_vertical = 0
 	for ak in ["Studio flat", "Net worth £1M", "3 companies"]:
 		g.rewards.erase(g.reward_for("shot:" + ak))
 	_view_done()

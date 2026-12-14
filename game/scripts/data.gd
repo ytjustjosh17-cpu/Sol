@@ -1195,14 +1195,16 @@ const MEDALS := {"taps": "Tapper", "worth": "Fortune", "biz": "Owner", "expansio
 const MEDALS_EXTRA := ["recorded", "edited", "uploaded", "subs", "apps", "secrets"]
 # Secrets (easter eggs): each one found climbs the Secrets medal a tier
 # ("Secret #1", ...). The list never says how; a found one shows its name.
-# They are extras (never in completion) and add no income bonus.
+# They are extras (never in completion) and add no income bonus. 1.11.2:
+# each one (but the logo) pays a one-time gift when first found, about
+# SECRET_GIFT_MIN minutes of reward income (never less than SECRET_GIFT_FLOOR).
 # [id, name once found]. Saved as counters "secret_<id>": never rename an id.
 const SECRETS := [["logo", "Knock knock"], ["night", "Night owl"], ["combo", "In the zone"],
 	["away", "Long way home"], ["tour", "Tourist"],
 	["sun", "Sunburn"], ["moon", "Moonlight"], ["bin", "Hoarder"], ["corner", "Hidden corner"],
 	["coin", "Shiny"], ["casino", "Lucky sign"], ["notes", "Between the lines"], ["rival", "Fan mail"]]
 # MAINTAINERS ONLY (the list never says how, and neither does any player text).
-# Each is N taps in a row (SecretSpot, 1.5 s apart), no money, just the toast:
+# Each is N taps in a row (SecretSpot, 1.5 s apart); the toast says the gift:
 #   sun: 9 taps on the red sun in the tower card by day (tower_card.gd _do_tap)
 #   moon: the same 9 taps at night (it is the moon then)
 #   bin: "Empty bin" 5 times in the PC Bin (pc_bin.gd)
@@ -1212,8 +1214,10 @@ const SECRETS := [["logo", "Knock knock"], ["night", "Night owl"], ["combo", "In
 #   notes: 5 taps on the "Tips" heading in Notepad (pc_notes.gd)
 #   rival: 5 taps on rivals' names in the Rivals list (rivals_page.gd)
 const EGG_LOGO_TAPS := 10       # taps on the Sol logo in a row...
-const EGG_LOGO_SHARE := 0.05    # ...for a one-time gift of this share of net worth (once per save)
-const EGG_COMBO := 300          # a tap combo this long
+const EGG_LOGO_SHARE := 0.05    # ...for a gift of this share of net worth (once per rebirth run; found once ever)
+const EGG_COMBO := 400          # a tap combo this long (above full combo, so it stays a feat)
+const SECRET_GIFT_MIN := 30.0   # minutes of reward income a secret pays when first found (not the logo)
+const SECRET_GIFT_FLOOR := 500.0
 const EGG_AWAY_S := 7.0 * 86400.0   # back after a week or more away
 const EGG_NIGHT := [3, 4]       # playing between 3 and 4 in the morning (local)
 const EGG_TOUR := 5             # this many different main sections in one sitting

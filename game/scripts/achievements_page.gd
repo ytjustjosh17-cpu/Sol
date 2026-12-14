@@ -37,6 +37,10 @@ var _bonus: Label
 var _list: VBoxContainer   # holds the medal card (phone) or the medal grid (wide)
 var _sig := ""
 var _rows: Array = []
+var _sec_box: VBoxContainer   # 1.11.2: every secret as its own row
+var _sec_count: Label
+var _sec_sig := "-"
+var _sec_hide: Array = []      # what the filter hides with it (the heading and the card or panel)
 
 
 func _init() -> void:
@@ -72,6 +76,9 @@ func build() -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 0)
 	body.add_child(_list)
+	_sec_count = section("Secrets")
+	_sec_box = card()
+	_sec_hide = [_sec_count.get_parent(), _sec_box.get_parent()]
 	# One card of rows on a phone, a grid of medal cards when wide: the rows
 	# are rebuilt (they only show the game's own numbers), nothing is lost.
 	Kit.layout_changed.connect(func(_l: bool):
@@ -131,6 +138,59 @@ func refresh() -> void:
 		# Same medals in the same order: just update their progress.
 		for i in range(mini(_rows.size(), gs.size())):
 			(_rows[i] as MedalRow).set_group(gs[i])
+	_refresh_secrets()
+
+
+static func secret_rows() -> Array:
+	## Every secret in list order: {"title", "sub", "value", "found"}. Unfound:
+	## "Secret #N" and "?????" (never a hint); found: its name and what it
+	## paid (read from the game; "Found" for a find from before 1.11.2).
+	var out: Array = []
+	var found := Game.secrets_found()
+	for i in range(Data.SECRETS.size()):
+		var id := String(Data.SECRETS[i][0])
+		if not found.has(id):
+			out.append({"id": id, "title": "Secret #%d" % (i + 1), "sub": "", "value": "?????", "found": false})
+			continue
+		var paid := Game.secret_paid(id)
+		out.append({"id": id, "title": String(Data.SECRETS[i][1]), "sub": "A gift each run" if id == "logo" else "",
+			"value": ("+" + Game.money_short(paid)) if paid > 0.0 else "Found", "found": true})
+	return out
+
+
+func _refresh_secrets() -> void:
+	## The Secrets list under the medals (All and Other only). Rebuilt only
+	## when a secret or what it paid changes.
+	var show := _filter == "all" or _filter == "other"
+	for c in _sec_hide:
+		(c as Control).visible = show
+	if not show:
+		return
+	var rows := secret_rows()
+	var sig := JSON.stringify(rows)
+	if sig == _sec_sig:
+		return
+	_sec_sig = sig
+	var n := 0
+	for ch in _sec_box.get_children():
+		_sec_box.remove_child(ch)
+		ch.queue_free()
+	for i in range(rows.size()):
+		var d: Dictionary = rows[i]
+		if i > 0 and not Kit.desktop:
+			separator(_sec_box, 52)
+		var on := bool(d["found"])
+		n += 1 if on else 0
+		var r := Row.new("", "", false)
+		r.set_lead(Icon.new("unlock" if on else "lock", UI.TEXT if on else UI.faint(), 18.0 if Kit.desktop else 22.0))
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE   # a list, not buttons (a scroll still drags)
+		r.set_texts(String(d["title"]), String(d["sub"]), String(d["value"]))
+		if not on:
+			r.title_l.add_theme_color_override("font_color", UI.sub())
+			r.value_l.add_theme_color_override("font_color", UI.faint())
+		_sec_box.add_child(r)
+	if _sec_count != null:
+		_sec_count.text = "%d of %d found" % [n, rows.size()]
 
 
 static func _waiting(grp: Dictionary) -> int:
@@ -256,6 +316,13 @@ func _build_desk() -> void:
 	var tp := DeskPanel.new("", true)
 	body.add_child(tp)
 	_desk_box = tp.body
+	var sp2 := DeskPanel.new("Secrets", true)
+	body.add_child(sp2)
+	_sec_box = sp2.body
+	_sec_box.add_theme_constant_override("separation", 0)
+	_sec_count = UI.label("", Kit.fs_caption(), UI.sub())
+	sp2.header_right.add_child(_sec_count)
+	_sec_hide = [sp2]
 	resized.connect(_desk_fit)
 	_desk_fit()
 
@@ -331,6 +398,7 @@ func _refresh_desk() -> void:
 			continue
 		rows.append(_desk_row(grp))
 	_dt.set_rows(rows)
+	_refresh_secrets()
 
 
 func _desk_row(grp: Dictionary) -> Dictionary:

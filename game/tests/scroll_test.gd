@@ -1245,7 +1245,7 @@ func _double_tap_checks(main, g) -> void:
 	var away_ok: bool = ab.is_visible_in_tree()
 	if away_ok:
 		await double_tap(ab.get_global_rect().get_center())
-	_ok(away_ok and g.rewards.is_empty() and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s)" % [main._stack.size(), kit.has_open()])
+	_ok(away_ok and g.rewards.is_empty() and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s, seen %s, %d left)" % [main._stack.size(), kit.has_open(), away_ok, g.rewards.size()])
 	await _settle(main)
 	# C6: the briefing's Buy: a double tap buys once and opens nothing.
 	g.rewards = []

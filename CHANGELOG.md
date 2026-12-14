@@ -1,5 +1,13 @@
 # Changelog
 
+## Secrets pay
+
+- Every secret now pays a one-time gift when you first find it: about half an hour of income. The toast says how much ("Secret found: Sunburn. +£1.2K").
+- The Sol logo's gift (5% of net worth) now comes back once each rebirth run. The secret still counts once.
+- Achievements lists every secret under the medals. Ones you haven't found say "Secret #N" and "?????"; found ones show their name and what they paid.
+- "In the zone" now needs a 400 tap combo, so it stays a real feat.
+- Secrets found before this update don't pay again.
+
 ## Loans: pick how long, pay back early
 
 - When you borrow, pick 1 day, 2 days or 4 days. Shorter is cheaper: held to the end a loan costs 10%, 20% or 38% extra. You see the total to pay back before you confirm.

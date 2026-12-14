@@ -1,8 +1,8 @@
 class_name LogoEgg
 extends Control
 ## The Sol logo as a quiet easter egg: ten taps in a row (each within
-## GAP_MS of the last) find a secret and offer a one-time gift of 5% of net
-## worth (Data.EGG_LOGO_*). Put one over a logo: the PC sidebar's mark, the
+## GAP_MS of the last) find a secret and offer a gift of 5% of net worth,
+## once per rebirth run (Data.EGG_LOGO_*). Put one over a logo: the PC sidebar's mark, the
 ## phone's mark at the foot of Settings. It is not a button (no hover, no
 ## press look): a logo that reacts would give the secret away.
 
@@ -40,10 +40,10 @@ static func tap() -> void:
 		return
 	_n = 0
 	if not Game.logo_egg_ready():
-		Kit.toast("You found this one already")
+		Kit.toast("Already claimed this run")
 		return
 	var v := Game.logo_egg_amount()
-	Kit.sheet("You found a secret", "A one-time gift: %d%% of your net worth." % int(roundf(Data.EGG_LOGO_SHARE * 100.0)), [
+	Kit.sheet("You found a secret", "A gift once a run: %d%% of your net worth." % int(roundf(Data.EGG_LOGO_SHARE * 100.0)), [
 		{"text": "Claim %s" % Game.money_short(v), "style": "primary", "call": func():
 			var got := Game.claim_logo_egg(v)
 			if got > 0.0:

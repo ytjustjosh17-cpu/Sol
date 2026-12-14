@@ -11,7 +11,7 @@ signal expansion_done(biz_id: String, stage: int)
 signal market_news(item: Dictionary)
 signal dividends_paid(amount: float)
 signal auto_tapped(count: int, amount: float)
-signal secret_found(name: String)   # an easter egg (Data.SECRETS): main says so in a toast
+signal secret_found(name: String, paid: float)   # an easter egg (Data.SECRETS) and the gift it paid (0: none): main says so in a toast
 signal desk_away_changed(away: bool)   # desktop only: the player left the PC (true) or came back (false)
 signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop what they remember of the old game
 
@@ -7033,19 +7033,56 @@ static func secret_name(id: String) -> String:
 
 
 func find_secret(id: String) -> bool:
-	## Marks a secret found (once). True the first time. Unknown ids do nothing.
+	## Marks a secret found (once ever: a rebirth keeps it). True the first
+	## time. Unknown ids do nothing. Each secret but the logo (its own gift,
+	## claim_logo_egg) pays secret_gift() then, once per save: the mark is
+	## in counters (kept by a rebirth), a clock change can't clear it, and
+	## the restore guard stops an older backup coming back to find it again.
 	if secret_name(id) == "" or secrets_found().has(id):
 		return false
 	counters["secret_" + id] = maxf(1.0, now())
+	var v := 0.0
+	if id != "logo":
+		v = secret_gift()
+		counters["egg_paid_" + id] = v
+		_gift_pay(v)
 	GameLog.info("game", "Secret found")
 	_save_soon = true
 	_mark()   # the Secrets medal climbs on the next achievement check
-	secret_found.emit(secret_name(id))
+	secret_found.emit(secret_name(id), v)
 	return true
 
 
+func secret_toast(n: String, paid: float) -> String:
+	## "Secret found: Sunburn. +£1.2K" (paid: the gift find_secret paid).
+	return "Secret found: %s. +%s" % [n, money_short(paid)] if paid > 0.0 else "Secret found: " + n
+
+
+func secret_gift() -> float:
+	## What a secret pays when first found: about half an hour of reward income.
+	return safe_money(maxf(Data.SECRET_GIFT_FLOOR, reward_income() * Data.SECRET_GIFT_MIN / 60.0))
+
+
+func secret_paid(id: String) -> float:
+	## What a found secret paid (the logo: every run's gift added up). -1 when
+	## unknown: found before 1.11.2, when secrets paid nothing (no back pay).
+	return float(counters.get("egg_paid_" + id, -1.0))
+
+
+func _gift_pay(v: float) -> void:
+	## A secret's gift: paid now, kept out of rebirth points (the run's start
+	## worth grows by it, like the rebirth gift's companies), and marked so an
+	## older backup can't come back to pay it again.
+	if v <= 0.0:
+		return
+	if sim_time < 0.0:
+		_guard_strict()
+	counters["run_start_cash"] = run_start_worth() + v
+	_pay(v)
+
+
 func logo_egg_ready() -> bool:
-	## The Sol logo's one-time gift: not yet taken in this save.
+	## The Sol logo's gift: not yet taken in this rebirth run (a rebirth clears the mark).
 	return float(counters.get("egg_logo", 0.0)) <= 0.0
 
 
@@ -7054,7 +7091,8 @@ func logo_egg_amount() -> float:
 
 
 func claim_logo_egg(shown := -1.0) -> float:
-	## Pays the gift once per save (a rebirth keeps the mark). 0 if taken.
+	## Pays the gift once per rebirth run (a rebirth clears the mark; the
+	## secret stays found). 0 if taken.
 	## shown: the amount the sheet said, paid as shown (never more than a
 	## fifth over today's 5%, so an old sheet can't pay a bigger worth).
 	if not logo_egg_ready():
@@ -7063,7 +7101,8 @@ func claim_logo_egg(shown := -1.0) -> float:
 	if shown >= 0.0:
 		v = minf(shown, v * 1.2)
 	counters["egg_logo"] = 1.0
-	_pay(v)
+	counters["egg_paid_logo"] = maxf(0.0, secret_paid("logo")) + safe_money(v)
+	_gift_pay(v)
 	_save_soon = true
 	GameLog.info("game", "Logo gift claimed (%s)" % money(v))
 	find_secret("logo")
@@ -12316,6 +12355,7 @@ func do_rebirth() -> int:
 	counters["run_twist"] = 0.0     # C4: Calm until a twist is picked
 	counters["twist_pick"] = 1.0
 	counters.erase("run_1b_s")     # this run's times start again (the bests stay)
+	counters.erase("egg_logo")     # 1.11.2: the logo's gift comes back each run
 	counters.erase("run_10b_s")
 	counters["run_tracked"] = 1.0
 	counters["run_best_day"] = 0.0
