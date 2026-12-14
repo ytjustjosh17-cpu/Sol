@@ -244,14 +244,6 @@ func spin() -> bool:
 	return true
 
 
-static func free_summary(won: float, bet: float) -> String:
-	## The end of free spins: "£1.2K · 24× your bet" (the bet each spin played for).
-	if won <= 0.0 or bet <= 0.0:
-		return Game.money_short(won)
-	var x := won / bet
-	return "%s · %s× your bet" % [Game.money_short(won), ("%.1f" % x) if x < 10.0 else str(int(floorf(x)))]
-
-
 func _free_spin() -> void:
 	_free_left -= 1
 	var res := math.spin(_free_line, true)
@@ -267,6 +259,7 @@ func _free_spin() -> void:
 func _play(res: Dictionary) -> void:
 	_last = res
 	_busy = true
+	hide_bonus_summary()
 	if bool(res.get("free", false)):
 		status.count_total(_free_won - float(res.get("paid", 0.0)), _free_won - float(res.get("paid", 0.0)), "Free spins total")   # the total so far stays up while the reels turn
 	else:
@@ -331,9 +324,8 @@ func _on_stopped() -> void:
 		# The feature is over: what it paid, and how many bets that is.
 		var fb := math.total_bet(_free_line)
 		var won := _free_cost <= 0.0 or _free_won > _free_cost
-		_machine.banner("FREE SPINS WON" if won else "FREE SPINS DONE", free_summary(_free_won, fb), 2.4)
+		bonus_summary(_machine, "%s · free spins" % String(SlotMath.THEMES[theme_id]["name"]) if won else String(SlotMath.THEMES[theme_id]["name"]), _free_won, fb)
 		status.win_c.text = "Free spins won"   # the total stays (its count-up runs on)
-		Kit.toast("Free spins won you %s" % Game.money_short(_free_won) if _free_won > 0.0 else "Free spins over: no win")
 		_clear_free()
 		wait = maxf(wait, 2.0)
 	if auto_on:

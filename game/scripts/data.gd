@@ -840,6 +840,9 @@ const CASINO_MIN_WIN_CAP := 1.0e5
 # spins" stops on free spins or a win of AUTO_STOP_HUGE_X times the bet.
 const AUTO_STOP_BIG_X := 20.0
 const AUTO_STOP_HUGE_X := 50.0
+# The end of free spins names its total by how many bets it paid (1.11.x):
+# the first tier it reaches, biggest first. Under the last one: no tag.
+const WIN_TIERS := [[50.0, "Mega win"], [20.0, "Big win"], [5.0, "Nice win"]]
 # Jackpot (1.2): one shared, growing pot. Every bet adds JP_SHARE of itself;
 # every normal win is trimmed by the same share, so the overall return stays
 # about 97%. Each bet has a tiny seeded chance to win it: the pot x your bet's

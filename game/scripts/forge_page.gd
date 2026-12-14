@@ -312,6 +312,7 @@ func _play_round(res: Dictionary) -> void:
 	_busy = true
 	_fast = Motion.reduced()
 	status.clear_win()
+	hide_bonus_summary()
 	status.set_chips(_shown_chips)
 	_update_buttons()
 	_run_round(res)
@@ -372,8 +373,7 @@ func _run_round(res: Dictionary) -> void:
 		_grid.set_feature(false)
 		# A bought feature that paid back no more than it cost is not a win.
 		var fcost := math.buy_cost(b) if bool(res.get("bought", false)) else 0.0
-		_grid.banner("FREE SPINS WON" if fcost <= 0.0 or fw > fcost else "FREE SPINS DONE", SlotsPage.free_summary(fw, b), 2.4)
-		Kit.toast("Free spins won you %s" % Game.money_short(fw) if fw > 0.0 else "Free spins over: no win")
+		bonus_summary(_grid, "Sun Forge · free spins", fw, b)
 		await _wait(1.6)
 		if not is_inside_tree():
 			return

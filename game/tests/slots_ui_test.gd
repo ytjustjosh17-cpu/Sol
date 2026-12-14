@@ -411,8 +411,15 @@ func _run() -> void:
 	var fs_paid: float = g.chips() - (c0 - cost)
 	_ok(absf(float(bp._free_won) - fs_paid) < 0.01, "the free spins total is what they paid (%s, paid %s)" % [g.money_short(bp._free_won), g.money_short(fs_paid)])
 	_ok(bp.status.win_l.text == g.money_short(bp._free_won) and bp.status.win_c.text == "Free spins won", "the status row shows the free spins total (%s, %s)" % [bp.status.win_l.text, bp.status.win_c.text])
-	var sm: String = _slots().free_summary(bp._free_won, bp.math.total_bet(bp._free_line))
-	_ok(sm.begins_with(g.money_short(bp._free_won)), "the end of free spins names the total won (%s)" % sm)
+	var bs = bp._bonus_sum
+	var fxb: float = float(bp._free_won) / bp.math.total_bet(bp._free_line)
+	_ok(bs != null and bs.amount == g.money_short(bp._free_won) and bs.xbet.begins_with(("%.1f" % fxb) if fxb < 100.0 else g.group(int(floorf(fxb)))) and bs.tier == CasinoGame.win_tier(fxb).to_upper(), "the end of free spins shows the total won, its bets and tier (%s, %s, %s)" % [bs.amount if bs else "", bs.xbet if bs else "", bs.tier if bs else ""])
+	_ok(bs != null and bs.mouse_filter == Control.MOUSE_FILTER_IGNORE, "the free spins summary never takes a tap")
+	_ok(CasinoGame.win_tier(Data.WIN_TIERS[0][0]) == Data.WIN_TIERS[0][1] and CasinoGame.win_tier(float(Data.WIN_TIERS[Data.WIN_TIERS.size() - 1][0]) - 0.01) == "", "win tiers come from Data")
+	if out != "":
+		bp.bonus_summary(bp._machine, "Red Sun Classic · free spins", bp.total_bet() * 24.3, bp.total_bet())
+		await create_timer(0.4).timeout
+		await _shot("slots_free_summary")
 	# The paytable shows what a win really pays (after the jackpot's share).
 	var five: float = float(bp.math.paytable()["crown"][2]) * bp.line_bet()
 	var real_paid: float = g.casino_pay(five)

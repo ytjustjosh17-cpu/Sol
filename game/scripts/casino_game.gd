@@ -1756,6 +1756,36 @@ static func auto_stop_reason(left: int, x: float, free_won: bool) -> String:
 	return ""
 
 
+static func win_tier(x: float) -> String:
+	## "Mega win", "Big win" or "Nice win" for a total of x bets (Data.WIN_TIERS), else "".
+	for t in Data.WIN_TIERS:
+		if x >= float(t[0]):
+			return String(t[1])
+	return ""
+
+
+var _bonus_sum: BonusSummary
+
+
+func bonus_summary(over: Control, feature: String, won: float, bet: float) -> void:
+	## The end of free spins over the machine: its name, the total won, how
+	## many bets that is and its tier. Never takes a tap, fades by itself.
+	if _bonus_sum == null or not is_instance_valid(_bonus_sum) or _bonus_sum.get_parent() != over:
+		_bonus_sum = BonusSummary.new()
+		over.add_child(_bonus_sum)
+		_bonus_sum.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bonus_sum.show_summary(feature, won, bet)
+	if won > 0.0:
+		Kit.sound("coin")
+		if win_tier(won / maxf(bet, 0.0001)) != "" and not Motion.reduced():
+			get_tree().root.get_node("Kit").add_child(Confetti.new(over.get_global_rect().get_center(), 50))
+
+
+func hide_bonus_summary() -> void:
+	if _bonus_sum != null and is_instance_valid(_bonus_sum):
+		_bonus_sum.fade_out()
+
+
 static func auto_sheet_text(per_spin: float) -> String:
 	## The Autospin sheet's line: what each spin costs and what stops it.
 	return "%s a spin. Small wins play on. Stops on free spins, a %d× win or no chips. Until free spins: only a %d× win stops it early." % [Game.money_short(per_spin), int(Data.AUTO_STOP_BIG_X), int(Data.AUTO_STOP_HUGE_X)]
@@ -2367,6 +2397,86 @@ class StatusRow extends HBoxContainer:
 		var whole := CasinoGame.is_whole(from) and CasinoGame.is_whole(to)
 		_tw = create_tween()
 		_tw.tween_method(func(f: float): win_l.text = Game.money_short(roundf(f) if whole else f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+
+
+class BonusSummary extends Control:
+	## The end of free spins (1.11.x): the feature's name in small caps, gold
+	## "FREE SPINS COMPLETE", "TOTAL WIN", the amount big, "24.3× BET" and
+	## its tier ("Big win"). Draws only (never takes a tap); it fades after a
+	## few seconds or when the next spin starts.
+	const HOLD := 3.6
+	var feature := ""
+	var amount := ""
+	var xbet := ""
+	var tier := ""
+	var _tw: Tween
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		z_index = 5
+		visible = false
+
+	func show_summary(f: String, won: float, bet: float) -> void:
+		feature = f.to_upper()
+		amount = Game.money_short(won)
+		var x := won / maxf(bet, 0.0001)
+		xbet = ("%.1f× BET" % x) if x < 100.0 else ("%s× BET" % Game.group(int(floorf(x))))
+		tier = CasinoGame.win_tier(x).to_upper()
+		if _tw and _tw.is_valid():
+			_tw.kill()
+		visible = true
+		modulate.a = 1.0
+		queue_redraw()
+		_tw = create_tween()
+		_tw.tween_interval(Motion.d(HOLD) if not Motion.reduced() else HOLD)
+		_tw.tween_property(self, "modulate:a", 0.0, Motion.d(0.5))
+		_tw.tween_callback(func(): visible = false)
+
+	func fade_out() -> void:
+		if not visible:
+			return
+		if _tw and _tw.is_valid():
+			_tw.kill()
+		_tw = create_tween()
+		_tw.tween_property(self, "modulate:a", 0.0, Motion.d(0.2))
+		_tw.tween_callback(func(): visible = false)
+
+	static func _closed(poly: PackedVector2Array) -> PackedVector2Array:
+		var o := poly.duplicate()
+		o.append(poly[0])
+		return o
+
+	func panel_rect() -> Rect2:
+		var w := minf(size.x * 0.88, 420.0)
+		var h := minf(size.y * 0.8, 230.0)
+		return Rect2((size - Vector2(w, h)) * 0.5, Vector2(w, h))
+
+	func _draw() -> void:
+		var r := panel_rect()
+		if r.size.x < 120.0 or r.size.y < 120.0:
+			return
+		var k := r.size.y / 230.0
+		draw_colored_polygon(UI.rounded_rect_poly(r.grow(6.0), 22.0), Color(UI.INK, 0.55))
+		draw_colored_polygon(UI.rounded_rect_poly(r, 18.0), Color(UI.INK, 0.94))
+		draw_polyline(_closed(UI.rounded_rect_poly(r, 18.0)), UI.GOLD, 2.0, true)
+		draw_polyline(_closed(UI.rounded_rect_poly(r.grow(-6.0), 13.0)), Color(UI.GOLD, 0.3), 1.0, true)
+		var x0 := r.position.x
+		var wd := r.size.x
+		var y := r.position.y + 30.0 * k
+		draw_string(UI.SEMI, Vector2(x0, y), feature, HORIZONTAL_ALIGNMENT_CENTER, wd, int(13.0 * k), UI.SUB)
+		y += 36.0 * k
+		draw_string(UI.DISPLAY, Vector2(x0, y), "FREE SPINS COMPLETE", HORIZONTAL_ALIGNMENT_CENTER, wd, int(26.0 * k), UI.GOLD)
+		y += 30.0 * k
+		draw_string(UI.SEMI, Vector2(x0, y), "TOTAL WIN", HORIZONTAL_ALIGNMENT_CENTER, wd, int(13.0 * k), UI.SUB)
+		y += 56.0 * k
+		var fs := int(56.0 * k)
+		var tw := UI.DISPLAY.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if tw > wd - 24.0:
+			fs = int(float(fs) * (wd - 24.0) / tw)
+		draw_string(UI.DISPLAY, Vector2(x0, y), amount, HORIZONTAL_ALIGNMENT_CENTER, wd, fs, UI.TEXT)
+		y += 32.0 * k
+		var line := xbet if tier == "" else "%s  ·  %s" % [xbet, tier]
+		draw_string(UI.SEMI, Vector2(x0, y), line, HORIZONTAL_ALIGNMENT_CENTER, wd, int(15.0 * k), UI.GOLD if tier != "" else UI.TEXT)
 
 
 class ResultStrip extends BoxContainer:
