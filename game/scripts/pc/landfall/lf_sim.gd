@@ -58,8 +58,8 @@ const KINDS := ["builder", "raider", "opportunist"]
 ## rival breaks a truce when it sees an opening; hold: rival fill kept home.
 const DIFF := {
 	"easy": {"think": 4.5, "slip": 0.35, "gang": false, "safe": 120.0, "space": 1.8, "grow": 0.88, "yes": 0.15, "brk": 0.0, "human_w": 0.6},
-	"normal": {"think": 2.2, "slip": 0.25, "gang": false, "safe": 45.0, "space": 1.0, "grow": 0.92, "yes": 0.0, "brk": 0.0, "human_w": 0.75},
-	"hard": {"think": 1.8, "slip": 0.23, "gang": true, "safe": 30.0, "space": 1.0, "grow": 0.93, "yes": -0.1, "brk": 0.12, "human_w": 0.85},
+	"normal": {"think": 2.2, "slip": 0.25, "gang": false, "safe": 45.0, "space": 1.0, "grow": 0.92, "yes": 0.0, "brk": 0.0, "human_w": 0.7},
+	"hard": {"think": 1.8, "slip": 0.25, "gang": true, "safe": 30.0, "space": 1.0, "grow": 0.93, "yes": -0.1, "brk": 0.12, "human_w": 0.85},
 }
 
 
