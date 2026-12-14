@@ -2,15 +2,21 @@
 
 ## Sol 1.10: play test fixes
 
+Released as v1.10.0.
+
 - Casino: a bonus buy can't go past the table's top bet times its price (it allowed a little more).
 - Records: an older game's Past runs says "Earlier runs weren't recorded" for rebirths from before 1.10.
 
 ## City events
 
+Released as v1.10.0.
+
 - One small event a month, the 1st to the 7th: a New Year Lights, a Harbour Festival, a Night Market and more. Each has three goals for that week, shown on Goals.
 - Finish all three to win its badge. Badges are for show only, never money. Missed one? It comes back the same month next year.
 
 ## Sol loads faster in a browser, and works offline
+
+Released as v1.10.0.
 
 - The browser version downloads about 1.6 MB less (12.5 MB down to about 10.9 MB) and starts a little sooner. The phone and PC apps are unchanged.
 - Install it: in a phone's browser, "Add to Home Screen" (or the browser's Install button on a computer) gives Sol its own icon, and it opens without the internet after the first visit.
@@ -18,6 +24,8 @@
 - Safer backups: a backup code made before a bet can't undo it, however many times you start over.
 
 ## Past runs
+
+Released as v1.10.0.
 
 - Records now ends with **Past runs**: each rebirth's run, newest first, with what it made, how many days it took, its twist and the points it gave. They are kept for good.
 
