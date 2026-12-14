@@ -834,6 +834,11 @@ const CASINO_MAX_BET_H := 0.1         # a bet is at most 6 minutes of income
 const CASINO_MAX_WIN_H := 24.0        # one payout is at most a day of income
 const CASINO_MIN_BET_CAP := 500.0     # early on you can still bet a little
 const CASINO_MIN_WIN_CAP := 1.0e5
+# Autospin on the slots: small and normal wins play on. A count of spins
+# stops on free spins or a win of AUTO_STOP_BIG_X times the bet; "Until free
+# spins" stops on free spins or a win of AUTO_STOP_HUGE_X times the bet.
+const AUTO_STOP_BIG_X := 20.0
+const AUTO_STOP_HUGE_X := 50.0
 # Jackpot (1.2): one shared, growing pot. Every bet adds JP_SHARE of itself;
 # every normal win is trimmed by the same share, so the overall return stays
 # about 97%. Each bet has a tiny seeded chance to win it: the pot x your bet's

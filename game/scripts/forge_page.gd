@@ -10,7 +10,6 @@ extends CasinoGame
 const BIG_X := 15.0
 const MEGA_X := 30.0
 const EPIC_X := 60.0
-const AUTO_STOP_X := 15.0
 const SKIP_HOLD_MS := 250   # after a spin starts, taps this soon are the same tap (not a skip)
 const HEAD_IDLE := "PAYS ANYWHERE · %d+" % ForgeMath.MIN_PAY
 
@@ -329,15 +328,14 @@ func _run_round(res: Dictionary) -> void:
 	var feat: Dictionary = res.get("feature", {})
 	if not feat.is_empty():
 		var sig_money := float(res["sigil_x"]) * b * _net_k
+		status.count_total(shown_win, shown_win + sig_money, "Win so far")
 		shown_win += sig_money
-		_win_l.text = Game.money_short(shown_win)
-		_win_l.add_theme_color_override("font_color", UI.GOLD)
 		Kit.sound("sun")
 		Kit.haptic("success")
 		_grid.banner("%d FREE SPINS" % ForgeMath.FREE_SPINS, "Orbs build a total multiplier", 1.8)
 		if auto_on:
 			stop_auto()
-			Kit.toast("Autoplay stopped for free spins")
+			Kit.toast("Autoplay stopped: free spins")
 		await _wait(1.6)
 		if not is_inside_tree():
 			return
@@ -364,16 +362,18 @@ func _run_round(res: Dictionary) -> void:
 				Kit.sound("sun")
 				await _wait(1.0)
 			fw += sx
+			# Each spin's win counts up into the round's total (never past what was paid).
+			var was := shown_win
 			shown_win = minf(shown_win + sx, float(res.get("paid", 0.0)))
-			_win_l.text = Game.money_short(shown_win)
-			_win_l.add_theme_color_override("font_color", UI.GOLD)
-			_head.text = "FEATURE WIN %s" % Game.money_short(fw)
+			status.count_total(was, shown_win, "Win so far")
+			_head.text = "FREE WIN %s" % Game.money_short(fw)
 			if money <= 0.0:
 				await _wait(0.15)
 		_grid.set_feature(false)
 		# A bought feature that paid back no more than it cost is not a win.
 		var fcost := math.buy_cost(b) if bool(res.get("bought", false)) else 0.0
-		_grid.banner("FREE SPINS WON" if fcost <= 0.0 or fw > fcost else "FREE SPINS DONE", Game.money_short(fw), 2.2)
+		_grid.banner("FREE SPINS WON" if fcost <= 0.0 or fw > fcost else "FREE SPINS DONE", SlotsPage.free_summary(fw, b), 2.4)
+		Kit.toast("Free spins won you %s" % Game.money_short(fw) if fw > 0.0 else "Free spins over: no win")
 		await _wait(1.6)
 		if not is_inside_tree():
 			return
@@ -440,6 +440,9 @@ func _finish(res: Dictionary) -> void:
 	var x := paid / maxf(b, 0.0001)
 	var st := math.buy_cost(b) if bool(res.get("bought", false)) else float(res.get("stake", b))
 	win_fx(paid, st, INF)   # the forge has its own big-win banner below
+	if not (res.get("feature", {}) as Dictionary).is_empty() and paid > 0.0:
+		# The round's total already counted up through the free spins: it stays.
+		status.count_total(paid, paid, "Win" if CasinoGame.is_real_win(paid, st) else "Back")
 	if paid > 0.0:
 		var big := CasinoGame.big_tier(paid, st, b, BIG_X)   # a bought round must beat its cost
 		if CasinoGame.is_real_win(paid, st):
@@ -473,13 +476,15 @@ func _finish(res: Dictionary) -> void:
 	_update_buttons()
 	_refresh_bet()
 	if auto_on:
-		if x >= AUTO_STOP_X:
+		# Small and normal wins play on; free spins (stopped above) or a big win stop it.
+		var why := CasinoGame.auto_stop_reason(auto_left, x, false)
+		if why != "":
 			stop_auto()
-			Kit.toast("Autoplay stopped on a big win")
+			Kit.toast("Autoplay stopped: " + why)
 			return
 		if auto_left > 0:
 			auto_left -= 1
-		if auto_left <= 0:
+		if auto_left == 0:
 			stop_auto()
 		elif is_visible_in_tree():
 			await _wait(0.35)
@@ -510,8 +515,9 @@ func _on_auto() -> void:
 	for n in [10, 25, 50, 100]:
 		var nn: int = n
 		acts.append({"text": "%d spins" % nn, "style": "secondary", "call": func(): _start_auto(nn)})
+	acts.append({"text": "Until free spins", "style": "secondary", "call": func(): _start_auto(CasinoGame.AUTO_TILL_FREE)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Autoplay", "%s a spin. Stops on free spins, a %d× win or no chips." % [Game.money_short(stake()), int(AUTO_STOP_X)], acts)
+	Kit.sheet("Autoplay", CasinoGame.auto_sheet_text(stake()), acts)
 
 
 func _on_buy() -> void:
@@ -729,7 +735,7 @@ class ForgeGrid extends Control:
 			left = ["TOTAL", tm_l.text.replace("TOTAL ", "")]
 			right = ["SPINS", fs_l.text.replace(" SPINS", "")]
 		var cap := "WIN"
-		for k in ["TUMBLE WIN ", "FEATURE WIN "]:
+		for k in ["TUMBLE WIN ", "FREE WIN "]:
 			if mid.begins_with(k):
 				cap = k.strip_edges()
 				mid = mid.substr(k.length())

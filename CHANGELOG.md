@@ -1,5 +1,12 @@
 # Changelog
 
+## Autospin plays on, free spins show what you win
+
+- Autospin on the slots and the Sun Forge no longer stops for small wins. It keeps going until free spins, a win of 20 times your bet, no chips, its count of spins, or you tap Stop.
+- New on the Sun Forge (the slots had it): "Until free spins". It keeps spinning until free spins, a huge win (50 times your bet), no chips, or Stop.
+- During free spins the win on the right of the chips is the running total ("Free spins total"), and each spin's win counts up into it.
+- When free spins end, the sign shows what they won you and how many bets that is ("£1.2K · 24× your bet"), and a short note says the same. Nothing blocks a tap.
+
 ## Cheaper video promotions
 
 - Promoting a video costs less late in the game and usually pays back more: about half the price it was, and on average ad pay brings back 140% of it (was about all of it). Luck still decides: some promotions lose, the lucky ones pay back over three times. Still three a day.

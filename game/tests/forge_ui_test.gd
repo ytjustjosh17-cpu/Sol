@@ -260,6 +260,9 @@ func _run() -> void:
 		await create_timer(2.6).timeout   # into the free spins
 		await _shot("forge_free_spins")
 	await _settle(sp)
+	await create_timer(0.8).timeout
+	_ok(sp.status.win_l.text == g.money_short(bpaid), "after free spins the win shown is what the round paid (%s, paid %s)" % [sp.status.win_l.text, g.money_short(bpaid)])
+	_ok(CasinoGame.auto_sheet_text(sp.stake()).contains("Until free spins"), "Autoplay offers Until free spins")
 	# The ante blocks the buy.
 	sp.set_ante(true)
 	_ok(not sp.buy_now(), "no buying free spins with the ante on")

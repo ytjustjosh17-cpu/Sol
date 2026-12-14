@@ -11,7 +11,7 @@ static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args()
 ## free spins (3+ scatters, wins x2, can retrigger, kept if the app closes),
 ## a bonus buy, autospin (10, 25, 50 or until free spins), and a paytable.
 
-const AUTO_STOP_X := 50.0       # autospin stops on a win this many times the bet
+const MEGA_X := 50.0            # a win this many times the bet is a MEGA WIN
 const BIG_WIN_X := 20.0
 const SLAM_HOLD_MS := 250      # after a spin starts, taps this soon are the same tap (not a slam)
 
@@ -244,6 +244,14 @@ func spin() -> bool:
 	return true
 
 
+static func free_summary(won: float, bet: float) -> String:
+	## The end of free spins: "£1.2K · 24× your bet" (the bet each spin played for).
+	if won <= 0.0 or bet <= 0.0:
+		return Game.money_short(won)
+	var x := won / bet
+	return "%s · %s× your bet" % [Game.money_short(won), ("%.1f" % x) if x < 10.0 else str(int(floorf(x)))]
+
+
 func _free_spin() -> void:
 	_free_left -= 1
 	var res := math.spin(_free_line, true)
@@ -278,6 +286,10 @@ func _on_stopped() -> void:
 	# The page's own win sounds (win_fx keeps the jackpot's): a big win rings
 	# out with coins and confetti, a real win chimes, a part refund clinks.
 	win_fx(paid, st_eff, INF, _machine.get_global_rect().get_center())
+	if bool(res.get("free", false)):
+		# Free spins: the status row keeps the running total, this spin's
+		# win counting up into it (_free_won already holds it: paid first).
+		status.count_total(_free_won - paid, _free_won, "Free spins total")
 	var real := CasinoGame.is_real_win(paid, st_eff)
 	var huge := real and paid >= st_eff * BIG_WIN_X
 	if huge:
@@ -292,7 +304,7 @@ func _on_stopped() -> void:
 	if paid > 0.0:
 		_machine.celebrate(paid, huge)
 	if CasinoGame.big_tier(paid, st_eff, tb, BIG_WIN_X):
-		_machine.banner("MEGA WIN" if x >= AUTO_STOP_X else "BIG WIN", Game.money_short(paid), 2.2, true)
+		_machine.banner("MEGA WIN" if x >= MEGA_X else "BIG WIN", Game.money_short(paid), 2.2, true)
 	var to := Game.chips()
 	status.tween_chips(_shown_chips, to)
 	_shown_chips = to
@@ -312,16 +324,21 @@ func _on_stopped() -> void:
 		Kit.haptic("success")
 		_machine.banner("%d FREE SPINS" % awarded if not was_free else "+%d FREE SPINS" % awarded, "Wins pay ×2", 1.8)
 		wait = maxf(wait, 1.9)
-		if auto_on and auto_left == -1:
-			stop_auto()   # "until free spins" got there
 	elif bool(res.get("free", false)) and _free_left <= 0:
-		# The feature is over: show what it paid, then back to normal.
-		_machine.banner("FREE SPINS WON" if _free_cost <= 0.0 or _free_won > _free_cost else "FREE SPINS DONE", Game.money_short(_free_won), 2.2)
+		# The feature is over: what it paid, and how many bets that is.
+		var fb := math.total_bet(_free_line)
+		var won := _free_cost <= 0.0 or _free_won > _free_cost
+		_machine.banner("FREE SPINS WON" if won else "FREE SPINS DONE", free_summary(_free_won, fb), 2.4)
+		status.win_c.text = "Free spins won"   # the total stays (its count-up runs on)
+		Kit.toast("Free spins won you %s" % Game.money_short(_free_won) if _free_won > 0.0 else "Free spins over: no win")
 		_clear_free()
 		wait = maxf(wait, 2.0)
-	if auto_on and x >= AUTO_STOP_X:
-		stop_auto()
-		Kit.toast("Autospin stopped on a big win")
+	if auto_on:
+		# Small and normal wins play on; free spins or a big win stop it.
+		var why := CasinoGame.auto_stop_reason(auto_left, x, awarded > 0)
+		if why != "":
+			stop_auto()
+			Kit.toast("Autospin stopped: " + why)
 	_machine.set_free(_free_left, _free_won)
 	await get_tree().create_timer(Motion.d(CasinoGame.quick_t(wait)) if paid > 0.0 or awarded > 0 else 0.05).timeout
 	if not is_inside_tree():
@@ -401,9 +418,9 @@ func _on_auto() -> void:
 	for n in [10, 25, 50]:
 		var nn: int = n
 		acts.append({"text": "%d spins" % nn, "style": "secondary", "call": func(): _start_auto(nn)})
-	acts.append({"text": "Until free spins", "style": "secondary", "call": func(): _start_auto(-1)})
+	acts.append({"text": "Until free spins", "style": "secondary", "call": func(): _start_auto(CasinoGame.AUTO_TILL_FREE)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Autospin", "%s a spin. Stops on a %d× win or when chips run out." % [Game.money_short(total_bet()), int(AUTO_STOP_X)], acts)
+	Kit.sheet("Autospin", CasinoGame.auto_sheet_text(total_bet()), acts)
 
 
 func _on_bonus() -> void:
@@ -1145,7 +1162,7 @@ class SlotMachine extends Control:
 		if _show_line == -2:
 			return "%d winning line%s" % [wins.size(), "" if wins.size() == 1 else "s"]
 		if _free_left > 0 and _free_won > 0.0:
-			return "Free spins · " + Game.money_short(_free_won)
+			return "Total won · " + Game.money_short(_free_won)
 		if not _res.is_empty() and float(_res.get("total", 0.0)) <= 0.0:
 			return "No win"
 		return "" if _desk else "%d lines" % SlotMath.LINES

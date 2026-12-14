@@ -289,10 +289,38 @@ func _run() -> void:
 		await _shot("slots_%s_idle" % th)
 		main.pop()
 		await create_timer(0.7).timeout
-	# Autospin stops when the page closes.
+	# Autospin's stop rules (Data's numbers): small wins play on, free spins
+	# or a big win stop it; "Until free spins" waits for a huge win.
+	var big_x: float = Data.AUTO_STOP_BIG_X
+	var huge_x: float = Data.AUTO_STOP_HUGE_X
+	var till: int = CasinoGame.AUTO_TILL_FREE
+	_ok(CasinoGame.auto_stop_reason(10, 1.5, false) == "" and CasinoGame.auto_stop_reason(10, big_x - 0.1, false) == "", "autospin plays on through small and normal wins")
+	_ok(CasinoGame.auto_stop_reason(10, big_x, false) != "" and CasinoGame.auto_stop_reason(10, 0.0, true) == "free spins", "a count of spins stops on a %d× win or free spins" % int(big_x))
+	_ok(CasinoGame.auto_stop_reason(till, big_x, false) == "" and CasinoGame.auto_stop_reason(till, huge_x - 0.1, false) == "", "Until free spins plays on through a %d× win" % int(big_x))
+	_ok(CasinoGame.auto_stop_reason(till, huge_x, false) != "" and CasinoGame.auto_stop_reason(till, 0.0, true) == "free spins", "Until free spins stops on free spins or a %d× win" % int(huge_x))
+	_ok(big_x >= 10.0 and huge_x > big_x, "the stop wins are well over the bet (%d×, %d×)" % [int(big_x), int(huge_x)])
 	main.push(_slots().new("neon"))
 	await create_timer(1.0).timeout
 	var ap = main._stack.back()
+	var sheet_t: String = CasinoGame.auto_sheet_text(ap.total_bet())
+	_ok(sheet_t.contains("%d×" % int(big_x)) and sheet_t.contains("%d×" % int(huge_x)), "the Autospin sheet names Data's stop wins")
+	# The real page: a round ends with a win of x times the bet (no money moves).
+	var cases := [[10, 3.0, 0, true, "a 3× win"], [10, big_x + 1.0, 0, false, "a big win"], [till, big_x + 1.0, 0, true, "a big win, until free spins"], [till, huge_x, 0, false, "a huge win, until free spins"], [10, 0.0, 10, false, "free spins"]]
+	for cs in cases:
+		var tbx: float = ap.total_bet()
+		ap.auto_on = true
+		ap.auto_left = int(cs[0])
+		ap._busy = true
+		ap._last = {"paid": tbx * float(cs[1]), "total": tbx * float(cs[1]), "total_bet": tbx, "free_spins_awarded": int(cs[2]), "wins": []}
+		ap._on_stopped()   # decides before its first pause
+		var still: bool = ap.auto_on
+		ap.stop_auto()
+		_ok(still == bool(cs[3]), "autospin %s after %s" % ["plays on" if bool(cs[3]) else "stops", String(cs[4])])
+		var gd := 0
+		while (ap._busy or ap._free_left > 0) and gd < 400:
+			ap._machine.slam()
+			await create_timer(0.1).timeout
+			gd += 1
 	ap._start_auto(25)
 	await create_timer(0.3).timeout
 	_ok(ap.is_auto(), "autospin runs")
@@ -364,6 +392,13 @@ func _run() -> void:
 	while (bp._busy or bp._free_left > 0) and guard < 400:
 		var lr: Dictionary = bp._last
 		if bool(lr.get("free", false)) and float(lr.get("total", 0.0)) > 0.0:
+			if not seen_win and out != "" and bp._free_left > 0:
+				var gw := 0
+				while bp._machine._spinning.has(true) and gw < 100:
+					await create_timer(0.1).timeout
+					gw += 1
+				await create_timer(0.8).timeout
+				await _shot("slots_free_total")
 			seen_win = true
 			full_ok = full_ok and absf(float(lr["paid"]) - minf(float(lr["total"]), g.casino_max_win())) < 0.01
 		bp._machine.slam()
@@ -372,6 +407,12 @@ func _run() -> void:
 	_ok(full_ok, "bought free spins pay their wins in full, no jackpot share (a win seen: %s)" % seen_win)
 	_ok(g.jackpot_pending() <= 0.0 and absf(g.jackpot_hours() - pot0) < 1e-9, "the bought spins left the jackpot alone")
 	_ok(bp._free_left == 0 and not g.ui.has("slots_free"), "the feature ends and clears its saved count")
+	await create_timer(0.8).timeout   # the total's count-up
+	var fs_paid: float = g.chips() - (c0 - cost)
+	_ok(absf(float(bp._free_won) - fs_paid) < 0.01, "the free spins total is what they paid (%s, paid %s)" % [g.money_short(bp._free_won), g.money_short(fs_paid)])
+	_ok(bp.status.win_l.text == g.money_short(bp._free_won) and bp.status.win_c.text == "Free spins won", "the status row shows the free spins total (%s, %s)" % [bp.status.win_l.text, bp.status.win_c.text])
+	var sm: String = _slots().free_summary(bp._free_won, bp.math.total_bet(bp._free_line))
+	_ok(sm.begins_with(g.money_short(bp._free_won)), "the end of free spins names the total won (%s)" % sm)
 	# The paytable shows what a win really pays (after the jackpot's share).
 	var five: float = float(bp.math.paytable()["crown"][2]) * bp.line_bet()
 	var real_paid: float = g.casino_pay(five)

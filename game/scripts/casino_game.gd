@@ -1740,6 +1740,27 @@ func auto_spin() -> bool:
 	return false
 
 
+const AUTO_TILL_FREE := -1   # auto_left for "Until free spins"
+
+
+static func auto_stop_reason(left: int, x: float, free_won: bool) -> String:
+	## Why autospin stops after a round, or "" to play on. Small and normal
+	## wins never stop it: only free spins, or a win of at least
+	## Data.AUTO_STOP_BIG_X times the bet (Data.AUTO_STOP_HUGE_X when it runs
+	## until free spins). No chips, the count and STOP are handled by the page.
+	if free_won:
+		return "free spins"
+	var cap: float = Data.AUTO_STOP_HUGE_X if left == AUTO_TILL_FREE else Data.AUTO_STOP_BIG_X
+	if x >= cap:
+		return "a %d× win" % int(cap)
+	return ""
+
+
+static func auto_sheet_text(per_spin: float) -> String:
+	## The Autospin sheet's line: what each spin costs and what stops it.
+	return "%s a spin. Small wins play on. Stops on free spins, a %d× win or no chips. Until free spins: only a %d× win stops it early." % [Game.money_short(per_spin), int(Data.AUTO_STOP_BIG_X), int(Data.AUTO_STOP_HUGE_X)]
+
+
 func _start_auto(n: int) -> void:
 	auto_on = true
 	auto_left = n
@@ -2331,6 +2352,21 @@ class StatusRow extends HBoxContainer:
 
 	func clear_win() -> void:
 		set_win(0.0)
+
+	func count_total(from: float, to: float, caption: String) -> void:
+		## Free spins: the running total, each spin's win counting up into it
+		## from the total before, under its own caption. Draws only.
+		if _tw and _tw.is_valid():
+			_tw.kill()
+		if win_c != null:
+			win_c.text = caption
+		win_l.add_theme_color_override("font_color", UI.GOLD if to > 0.0 else UI.sub())
+		if Motion.reduced() or absf(to - from) < 0.005:
+			win_l.text = Game.money_short(to)
+			return
+		var whole := CasinoGame.is_whole(from) and CasinoGame.is_whole(to)
+		_tw = create_tween()
+		_tw.tween_method(func(f: float): win_l.text = Game.money_short(roundf(f) if whole else f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
 class ResultStrip extends BoxContainer:
