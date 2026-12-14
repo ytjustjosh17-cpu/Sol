@@ -11903,15 +11903,21 @@ func run_gain() -> float:
 
 
 func rebirth_at() -> float:
-	## The net worth where a rebirth opens this run (Data.REBIRTH_MIN on top of the start cash).
-	return run_start_worth() + Data.REBIRTH_MIN
+	## The net worth where a rebirth opens this run (rebirth_min() on top of the start cash).
+	return run_start_worth() + rebirth_min()
+
+
+func rebirth_min() -> float:
+	## What this run must add before a rebirth opens: REBIRTH_MIN for the
+	## first run, REBIRTH_MIN_NEXT after.
+	return Data.REBIRTH_MIN if rebirths() == 0 else Data.REBIRTH_MIN_NEXT
 
 
 func rbp_for(nw: float) -> int:
 	## RBP a rebirth gives for this much net worth earned in a run (also used
-	## for the "later" preview). C2: opens at REBIRTH_MIN, but the curve is
+	## for the "later" preview). C2: opens at rebirth_min(), but the curve is
 	## anchored at RBP_REF as before, so the same money gives the same points.
-	if not (nw >= Data.REBIRTH_MIN):   # NaN too
+	if not (nw >= rebirth_min()):   # NaN too
 		return 0
 	var v := floorf(_rbp_base(nw) * float(Data.RBP_SCALE) * Data.RBP_PAY * (1.0 + minf(0.5, rb("rbp"))) + 1e-6)   # 1.8.2: x10, then a tenth more
 	if is_nan(v):
@@ -11942,7 +11948,7 @@ func rebirth_forecast() -> Dictionary:
 	## nearest a hundred times what this run added, plus the start cash) and
 	## the points a rebirth there gives; pct, how many per cent more that is.
 	## Rewards waiting to be claimed count as added, as in rebirth_pending().
-	var gain := maxf(run_gain() + claims_waiting(), Data.REBIRTH_MIN)
+	var gain := maxf(run_gain() + claims_waiting(), rebirth_min())
 	var target := pow(10.0, roundf(log(gain * 100.0) / log(10.0)))
 	var now_pts := rebirth_pending()
 	var later := with_bonus(with_twist(rbp_for(target)))

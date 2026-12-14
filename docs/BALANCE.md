@@ -7,27 +7,29 @@ All tuning numbers live in `game/scripts/data.gd`. The rules that use them live 
 
 ## Pace targets
 
-This is the one current table (1.5.x full review). Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a day, about 15 minutes of play, tapping 3 times a second, buying sensibly, taking deals and hiring managers, using the bank, shares, property and crypto as a sensible player would (see "1.4 economy"). Seeds 1, 2 and 3, 40 days. Since the 1.6 baseline the robot also plays every daily habit (the thorough robot, see "1.6 baseline" below); the 1.5.x column is the robot before that (`SIM_PLAIN=1`, unchanged to the byte).
+This is the one current table (1.5.x full review; targets and numbers from the 1.11.x faster start). Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a day, about 15 minutes of play, tapping 3 times a second, buying sensibly, taking deals and hiring managers, using the bank, shares, property and crypto as a sensible player would (see "1.4 economy"). Seeds 1, 2 and 3, 40 days. Since the 1.6 baseline the robot also plays every daily habit (the thorough robot, see "1.6 baseline" below); the 1.5.x column is the robot before that (`SIM_PLAIN=1`, unchanged to the byte).
 
-| Milestone | Target day | 1.5.x robot (seeds 1 / 2 / 3) | Thorough robot, 1.6 baseline |
+| Milestone | Target day (1.11.x faster start) | Before: 1.11.1 robot (seeds 1 / 2 / 3) | After: 1.11.x faster start |
 |---|---|---|---|
 | First company | under 0.5 | 0.3 | 0.3 |
-| £10B net worth | 12 to 14 | 13.3 / 13.5 / 12.5 | 12.3 / 12.5 / 12.5 |
-| 25% complete | 6.5 to 8.5 | 7.5 / 6.9 / 7.8 | 6.8 / 6.9 / 6.9 |
-| 50% complete | 10.5 to 12 | 10.9 / 10.8 / 11.3 | 11.8 / 10.5 / 10.9 |
-| 75% complete | 17 to 19.5 | 17.8 / 18.8 / 17.8 | **16.3** / 17.3 / 17.3 |
-| 90% complete | 20.5 to 22.5 | 21.3 / 21.9 / 20.8 | **19.5** / 20.8 / 20.5 |
-| All 6 mergers | 19.5 to 21.5 | 20.5 / 21.3 / 19.8 | **19.3** / 20.3 / 19.9 |
-| All 17 companies | 18.5 to 20.5 | 19.5 / 20.3 / 18.8 | **17.9** / 19.3 / 18.8 |
-| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 60 to 90 (owner: 2 to 3 months) | 78.8 / 77.5 (seeds 1 / 2); 79.8 on seed 1 now | 82.8 (seed 1); 1.9 C2: 82.5 / 83.3 / 82.5 (seeds 1 / 2 / 3); C2 bonus: 64.8 / 65.8 (seeds 1 / 2) |
-| First rebirth (rate robot, C2) | 9 to 10 (owner, 1.9) | (was about 21) | 1.9 C2: 9.75 / 9.94 / 9.75 |
-| Second run's length in days (rate robot, C2) | 7 to 9 (owner, 1.9) | | 1.9 C2: 9.0 / 8.8 / 8.8; C2 bonus: 8.0 / 8.0 |
+| £10B net worth | 7.5 to 9 | 12.5 / 12.9 / 12.3 | 8.3 / 8.3 / 8.3 |
+| 25% complete | 3 to 5.5 | 6.5 / 6.3 / 6.9 | 4.8 / 4.8 / 3.5 |
+| 50% complete | 7 to 9 | 11.9 / 11.3 / 11.5 | 7.5 / 7.3 / 8.3 |
+| 75% complete | 11 to 13.5 | 17.5 / 17.9 / 15.9 | 11.8 / 12.3 / 12.3 |
+| 90% complete | 14 to 16 | 20.5 / 21.3 / 19.5 | 14.9 / 14.9 / 14.8 |
+| All 6 mergers | 13 to 15 | 19.8 / 20.8 / 18.8 | 14.3 / 13.8 / 13.5 |
+| All 17 companies | 12 to 14 | 18.3 / 19.3 / 17.3 | 12.9 / 12.9 / 12.9 |
+| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 45 to 50 (owner, 1.11.x) | 60.75 / 60.75 / 61.75 | 47.75 / 47.75 / 47.75 |
+| First rebirth (rate robot) | 3 to 4 (owner, 1.11.x) | 9.34 / 9.34 / 9.75 | 3.75 / 3.53 / 3.75 |
+| Second run's length in days (rate robot) | 5 to 6.5 (owner, 1.11.x) | 8.42 / 8.42 / 8.00 | 5.58 / 5.81 / 5.58 |
 
-Bold: earlier than the range. The targets were set for the 1.5.x robot; the thorough robot is a fairer player, so 1.6's money changes are measured against its column (the targets themselves are the owner's call).
+1.11.x faster start (owner: "make the game a bit easier"): every target moved earlier on purpose; see "1.11.x: faster start" below for the change and the robots. The older columns (1.5.x robot, 1.6 baseline) and their targets are in that section's history and in git.
 
-Why these numbers (owner, 1.5.x): taps now pay half as much, so every milestone moved about 2 to 3 days later; the targets are set to what the robot shows now, with about a day of room. The old table mixed three eras (targets from 1.2, a "proposed" column and 1.4 numbers), and mergers and companies were far ahead of their 35 to 50 day targets; those old targets are gone. The first rebirth day was given five different ways in this file; it is now only in "Whole game, 100%", for one robot (rate rule).
+Targets before 1.11.x (1.5.x to 1.11.1): £10B 12 to 14, 25% 6.5 to 8.5, 50% 10.5 to 12, 75% 17 to 19.5, 90% 20.5 to 22.5, all mergers 19.5 to 21.5, all companies 18.5 to 20.5, whole tree 60 to 90, first rebirth 9 to 10, second run 7 to 9 days. They were set for the 1.5.x robot; the thorough robot (1.6) is a fairer player.
 
-A change that moves any milestone outside its range needs a reason, written in the commit message. Earlier than the range is not allowed (the game must never get easier); later is fine with a reason.
+Why the 1.5.x numbers (owner, 1.5.x): taps now pay half as much, so every milestone moved about 2 to 3 days later; the targets are set to what the robot shows now, with about a day of room. The old table mixed three eras (targets from 1.2, a "proposed" column and 1.4 numbers), and mergers and companies were far ahead of their 35 to 50 day targets; those old targets are gone. The first rebirth day was given five different ways in this file; it is now only in "Whole game, 100%", for one robot (rate rule).
+
+A change that moves any milestone outside its range needs a reason, written in the commit message. Earlier than the range is not allowed (the game must never get easier by accident; 1.11.x moved the ranges on the owner's call); later is fine with a reason.
 
 History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade paths, fixed terms, days played), measured on seeds 1234, 99, 7 and the greedy robot: 90% day 28.3, 27.3, 27.8, greedy 28.3, rate+gamble+loan 27.3 (before: 29.3, 29.3). Each feature was tuned down until no seed landed before day 27:
 - Weekly season bar: daily goal +10 points, weekly +25, golden sun +2, the day's first tap +5. Milestones 30 (1 h of income), 70 (Rush), 120 (2 h), 180 (Frenzy), 250 (4 h). Cash is fixed when reached and waits in the claim list. At 2/4/8 h it cost about half a day.
@@ -40,6 +42,40 @@ History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade pa
 Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from what mining makes) and Better cooling (+5 points on the mining cap a level, 3 levels, priced from company income). Kept in `miners`, so they reset on a rebirth. The greedy miner robot stays no faster than normal play (90% day 31.3).
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
+
+## 1.11.x: faster start (robot before and after)
+
+Owner: "the game is too slow, make it a bit easier". The brief: the first rebirth opens and feels worth it at about day 3 to 4 for the rate robot, made by a faster early game as well as a lower bar; the second run, normal 90% and the whole tree about 25 to 30% faster (tree about 45 to 50 days); no exploit faster than normal play. Numbers in `data.gd`, no saved field changes (no save version).
+
+- **Faster early game, every run:** the head start (`EARLY_X`, `EARLY_TO`, `Game.early_mult()`) is x4 falling to x1 at £300M of the run's earnings (was x2 falling to a 15% dip at £3M, back to x1 at £100B). `MID_DIP` is 0: the first run's slow middle is gone. Net worth after a week of the normal robot: £1.96B (was £213M).
+- **All company income x1.22:** `INCOME_SCALE` 2.2 (was 1.8), for the second half of the game.
+- **First rebirth at £100M** (`REBIRTH_MIN`, was £1B); later ones still at £1B (`REBIRTH_MIN_NEXT`, `Game.rebirth_min()`), so the second run is a real run, not another quick one (with £100M for all of them the second run took 3.2 to 3.6 days). Every page reads `rebirth_min()` (the Rebirth page's "Opens at" line, Profile's row, the forecast). The same money still gives the same points (£100M 23, £1B 51, £10B 110).
+- **First rebirth bonus x8** (`REBIRTH_BONUS[0]`, was x4, cap +600 as before): at £100M that is 184 to 192 points, about what the first rebirth gave before (216 at £1B with x4), so the first tree buys stay the same.
+- **Soft cap 490** (`RBP_SOFT_CAP`, was 400; base points, so past £1.2Qa added instead of £640T): later runs pay about 15% more. With 400 the tree took 49.75 / 51.75 days (seeds 2 / 1), with 490 47.75 on all three seeds. Up to £1.2Qa the same money gives the same points as before (smoke `_c2`).
+- **Casino night at £100M** (`NIGHT_NEED`, was £1B): it was offered when the first rebirth opened; a player who rebirths at £100M would never reach £1B in a first run.
+- Unlock steps (Bank £50K, Property £5M) are unchanged in money; they come sooner because the money does (Bank day 0.8, was 1.3; Property day 1.9, was 3.8).
+
+Robot, 40 days (normal, `SIM_VIDEOS=1` keen creator, `SIM_GREEDY=1` greedy miner), 90% complete:
+
+| Robot (seeds) | Before | After | Faster |
+|---|---|---|---|
+| Normal (1 / 2 / 3) | 20.5 / 21.3 / 19.5 (mean 20.43) | 14.9 / 14.9 / 14.8 (mean 14.87) | 27% |
+| Keen creator (1 / 2) | 20.5 / 20.3 | 14.5 / 14.9 | 28% |
+| Greedy miner (1 / 2) | 20.5 / 20.9 | 14.9 / 15.5 | 27% |
+
+Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 80 days), seeds 1 / 2 / 3:
+
+| | Before | After |
+|---|---|---|
+| First rebirth | 9.34 (+216) / 9.34 (+216) / 9.75 (+216) | 3.75 (+184) / 3.53 (+184) / 3.75 (+192) |
+| Second run (days) | 8.42 / 8.42 / 8.00 | 5.58 / 5.81 / 5.58 (31% faster) |
+| Third run (days, seed 1) | 8.8 | 8.2 |
+| Whole tree | 60.75 / 60.75 / 61.75 (15 rebirths) | 47.75 / 47.75 / 47.75 (13 rebirths, 22% faster) |
+
+- **Never easier than normal play:** the greedy miner stays later than normal (15.2 against 14.87 mean). Rebirth at every open (`SIM_REBIRTH=asap`, seed 1) takes 162 rebirths and 75.75 days to the tree (35 of them bought nothing), far slower than the rate robot's 47.75: the head start coming back every run does not pay for the points lost.
+- **Exploit hunt (seed 1234, its own normal 90% on day 14.3):** gambler and loan 14.5, news trader 14.5, dip trader 14.9 (both trade at a loss). Short rebirth loops that take the x4 head start again and again: 3-day runs finish the tree on day 51.75, 1.5-day runs about day 48 (661 of 669 nodes on day 46.3), so no loop beats the rate robot's 47.75: from run 3 a rebirth needs £1B, the head start is gone by £300M, and short runs lose on the cube-root points. Waiting for a bigger first rebirth is slower (at day 6: 512 points, tree 53.75; day 10: 798, 56.34; at once: 51.75 in the same schedule). A loan can't pump the first rebirth (the debt and its fee count in net worth). Casino night stays 10 minutes of income at most. The head start only follows what the run earned, which never goes down (selling pays cash, not earnings).
+- **Saves mid-first-run:** a player who updates between £3M and £300M earned gets the new curve at once (at £10M earned x0.87 becomes x1.81; at £100M x0.90 becomes x1.26), a one-off catch-up, the same as a new player at that point.
+- The tree came 22% sooner, a little under the brief's 25 to 30%, but inside its 45 to 50 days; the first rebirth's own speed-up is the largest (about 60%), as asked.
 
 ## 1.6 baseline: the thorough robot
 
@@ -904,7 +940,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 
 ## Casino
 
-- Opens with tree unlock nodes: Sol Casino (6 RBP, linked to the Empire and Hands gates, so a rebirth at £10B reaches it; since 1.9 C2 a first rebirth at £1B gives 51 of the 80 points it takes) for slots, High tables (20 RBP) for roulette and blackjack. Tree nodes last forever; chips do not (they are money). So the casino never touches the first run.
+- Opens with tree unlock nodes: Sol Casino (6 RBP, linked to the Empire and Hands gates, so a rebirth at £10B reaches it; since 1.9 C2 a first rebirth at £1B gives 51 of the 80 points it takes, with its bonus 204; since 1.11.x one at £100M gives 23, with its x8 bonus 184) for slots, High tables (20 RBP) for roulette and blackjack. Tree nodes last forever; chips do not (they are money). So the casino never touches the first run.
 - Chips: bought with cash at the cage, cashed out any time, counted in net worth.
 - Limits follow base income (without the x2 boost). 1.11.x (the owner's call): no bet limit, any bet up to your chips (`casino_max_bet()` is your chips). One payout is still at most 24 hours (`CASINO_MAX_WIN_H`, at least £100K; x2 with the "High roller" keystone). The old max bet, 6 minutes of income (`CASINO_MAX_BET_H`, at least £500, x2 with High roller), lives on as the reference bet (`casino_ref_bet()`): the jackpot counts bets against it (a bigger bet feeds the pot and wins it no more than the reference bet does), chip sizes and the robot's gambler use it. Under the bet a gold note says "Wins capped at £X" when the game's usual big win (`full_pay_x()`: 2x by default, 50x on the slots, 60x on the Forge) would pass the cap, and Max picks the biggest bet that is paid in full; all in is in the typed bet, named so.
 - Sun Forge (`tests/forge_test.gd`, 400k spins a mode): base 96.2%, ante 96.1% (free spins 1 in 188 vs 1 in 395), bought feature 98.7% at 97x on the test seed (was 95.7% at 100x; 600,000 features on other seeds average 95.0x, so 97.9%; 1.9.x). Hit rate 30%. Max 5,000x, plus the round cap.
@@ -963,10 +999,10 @@ Owner: the Bonus buy-ins "don't seem to pay really good, ... make them pay a lit
 
 ### Casino night (C5, 1.9)
 
-- At the first £1B of net worth (`Data.NIGHT_NEED`) in a first run with the casino not owned, one free visit is offered: a dot on Items, a Next line on Earn and the Items row all open it. Taking it gives a pile of chips worth 10 minutes of income (`Data.NIGHT_MIN`, `night_pile()` = the wheel's hour x 10 / 60, whole pounds, fixed at the tap in `casino.night_given`).
+- At the first £100M of net worth (`Data.NIGHT_NEED`; £1B before 1.11.x, where the first rebirth opened) in a first run with the casino not owned, one free visit is offered: a dot on Items, a Next line on Earn and the Items row all open it. Taking it gives a pile of chips worth 10 minutes of income (`Data.NIGHT_MIN`, `night_pile()` = the wheel's hour x 10 / 60, whole pounds, fixed at the tap in `casino.night_given`).
 - The chips are the house's. While it is on, `casino_open()` is true (the games play) but `casino_full()` is false: no Buy chips, no hand Cash out, no daily wheel, no Casino company, no High tables. Leaving (the back button, another section, or the casino screen gone for three ticks) or running out of chips ends it (`night_end()`): what is left comes back as cash, **never more than the pile**, and any Tower or Crash round in play is dropped. So the night is worth at most 10 minutes of income, once, and gambling can only lose some of it (the exploit check is smoke `_c5`: 50 times the pile still pays back the pile).
 - Once only: `casino.night` is 0 not yet, 1 offered, 2 in play, 3 done. It lives in the casino record (save v42), is kept by a rebirth (with `night_given`), and the offer needs `rebirths() == 0`, so a second run never has it. A rebirth during a night ends it first.
-- Old saves (v40 and older) load with no night; one still in its first run and past £1B is offered it once on the next tick, the same small gift. A save in a later run never is.
+- Old saves (v40 and older) load with no night; one still in its first run and past `NIGHT_NEED` is offered it once on the next tick, the same small gift. A save in a later run never is.
 - Robot (seeds 1 and 2, 40 days): the robot does not visit the night, so £10B and 90% days are the same before and after (13.52 / 21.9 and 13.34 / 21.3). The most a player gains is 10 minutes of income once, about 0.01 of a day at £1B.
 
 ## Casino company (house edge)
@@ -998,7 +1034,7 @@ Robot (the worst case: it sets the save's true sweet spot the moment it opens th
 
 ## Rebirth and the RBP tree
 
-- Rebirth once a run has added £1B to its net worth (`REBIRTH_MIN`; it was £10B until 1.9 C2). RBP = 10 × cube root of (net worth gained ÷ £10B, `RBP_REF`), +RBP nodes up to +50% (shown x10 and a tenth more since 1.8.2, so £1B gives 51, £10B 110). So £10B gives 10, £10T 100, £10Qa 1,000 (before the x10). Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2; 400 since the C2 bonus, so past £640T): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400 (before the x10). The first two rebirths pay a bonus (`REBIRTH_BONUS`, see 1.9 C2 below).
+- Rebirth once a run has added £1B to its net worth (`REBIRTH_MIN_NEXT`; it was £10B until 1.9 C2); the first run only £100M (`REBIRTH_MIN`, 1.11.x faster start). RBP = 10 × cube root of (net worth gained ÷ £10B, `RBP_REF`), +RBP nodes up to +50% (shown x10 and a tenth more since 1.8.2, so £1B gives 51, £10B 110). So £10B gives 10, £10T 100, £10Qa 1,000 (before the x10). Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2; 400 since the C2 bonus, so past £640T; 490 since 1.11.x, past £1.2Qa): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400 (before the x10). The first two rebirths pay a bonus (`REBIRTH_BONUS`, see 1.9 C2 below).
 - Only what the run adds counts (1.4.x fix): the tree's start cash (up to £728B with every "start" node) is taken off net worth before RBP are worked out (`run_gain()`, `run_start_worth()`; the start cash is kept in `counters["run_start_cash"]` at each rebirth, and an older save works it out from the tree). Before, a run that started above £10B could be reborn again at once for 39 to 62 RBP a tap. Honest play is unchanged: £10T earned still gives 100, and late runs end near £100Qi, so £728B is lost in the rounding. Smoke `_rbfix` checks no rebirth on the start cash alone, nor after spending all of it at once.
 - Rebirth clears money and assets (`REBIRTH_RESET`), including rewards not yet claimed, the waiting deal and the daily gift, so nothing is carried into a new run. It keeps the market, achievements, stats, settings, goal and streak timers and the tree (`REBIRTH_KEEP`). An unfinished "Earn £X" goal is set again from the new income (`_redo_earn_goals()`), and the day's wheel spin stays used.
 - Once the whole tree is owned (`tree_complete()`), rebirth still opens (1.5.x, a6 #2: with the cheaper tree an old save could own it all and hit a dead end). It resets the run as before; its points are kept as spare points for any nodes added later. Next step never suggests it then, and the robot doesn't take it (`SIM_TREE=all` stays one run that never ends). RBP is clamped before it becomes a whole number, so an edited huge net worth can't wrap below zero.

@@ -1,5 +1,14 @@
 # Changelog
 
+## Faster start: the game is a bit easier
+
+- The first days go much quicker: companies earn up to four times as much at the start of every run, easing back to normal by £300M. A week in, a steady player is worth about £2B (it was about £200M).
+- Companies earn a little more all game (about a fifth more).
+- Your first rebirth opens at £100M (it was £1B), about day 3 or 4 for a steady player. It pays eight times its points (was four), so it still gives about 190 points. Later rebirths still open at £1B.
+- Later rebirths give about 15% more points, so the whole tree takes about 7 weeks (it was about 9).
+- The free Casino night comes at your first £100M (it was £1B), so you still get it before your first rebirth.
+- Overall about a quarter quicker: 90% complete in about 15 days (was about 20).
+
 ## The browser version updates itself when left open
 
 Released as v1.11.1.

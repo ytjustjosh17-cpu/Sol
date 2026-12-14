@@ -53,7 +53,7 @@ func _run() -> void:
 	# 1.8.1 the pace curve: a head start, a dip in the middle, then x1; never rising past EARLY_TO.
 	var pace: Array = []
 	var pace_ok := true
-	for e in [0.0, 1.0e4, 1.0e5, Data.EARLY_TO, 1.0e8, 1.0e10, Data.MID_TO, 1.0e15]:
+	for e in [0.0, 1.0e4, 1.0e5, Data.EARLY_TO, Data.EARLY_TO * 10.0, 1.0e10, Data.MID_TO, 1.0e15]:
 		game.counters["run_earned"] = e
 		pace.append(snappedf(game.early_mult(), 0.001))
 	for k in range(4, pace.size()):
@@ -2162,7 +2162,13 @@ func _smartspend(game) -> void:
 			sh_y = game.dividend_rate_day(st[0])
 			sh_best = st[0]
 	game.spend_smart(0.001, _ss_allow(["shares"]))
-	_check(game.shares.size() == 1 and game.shares.has(sh_best), "smart spend: shares go to the best yield (%s)" % sh_best)
+	# Once the best is at the dividend cap, the last sliver (an hour of income
+	# at most) may go to the next best: the best still gets nearly all of it.
+	var sh_all := 0.0
+	for k in game.shares:
+		sh_all += float(game.shares[k]["cost"])
+	var sh_top: float = float(game.shares[sh_best]["cost"]) if game.shares.has(sh_best) else 0.0
+	_check(sh_top > 0.0 and sh_all - sh_top <= maxf(1.0, game.income_per_hour) * 1.01, "smart spend: shares go to the best yield (%s, %s of %s)" % [sh_best, game.money_short(sh_top), game.money_short(sh_all)])
 
 	# Share of cash: a quarter, half and all.
 	for f in [0.25, 0.5, 1.0]:
@@ -4106,18 +4112,22 @@ func _c2(game) -> void:
 	var old_ok := true
 	for nw in [1.0e10, 3.3e10, 1.0e12, 4.7e14, 6.3e14]:
 		# The curve before C2 (rebirth at £10B, x10, a tenth more), worked out
-		# here, up to the new soft cap (£640T; C2 lowered it from base 1,000 to 400).
+		# here, up to the soft cap (£1.2Qa; C2 lowered it from base 1,000 to 400, 1.11.x raised it to 490).
 		var x: float = nw / 1.0e10
 		var base := 10.0 * pow(x, 1.0 / 3.0)
 		var old_v := int(minf(floorf(base * float(Data.RBP_SCALE) * Data.RBP_PAY + 1e-6), Data.RBP_MAX))
 		if game.rbp_for(nw) != old_v:
 			old_ok = false
 			_check(false, "c2: %s gives %d, before %d" % [game.money_short(nw), game.rbp_for(nw), old_v])
-	_check(Data.RBP_SOFT_CAP == 400.0 and game.rbp_for(1.0e18) < 11000, "c2: past £640T points grow slowly sooner, so the tree takes its two months (£1Qi: %d)" % game.rbp_for(1.0e18))
+	_check(Data.RBP_SOFT_CAP == 490.0 and game.rbp_for(1.0e18) < 12000, "c2: past £1.2Qa points grow slowly, so the tree takes its seven weeks (£1Qi: %d)" % game.rbp_for(1.0e18))
 	_check(old_ok and game.rbp_for(Data.RBP_REF) == 110, "c2: up to the soft cap the same money gives the same points as before (£10B: %d)" % game.rbp_for(Data.RBP_REF))
 	var at_min: int = game.rbp_for(Data.REBIRTH_MIN)
 	_check(Data.REBIRTH_MIN < Data.RBP_REF and at_min > 0 and game.rbp_for(Data.REBIRTH_MIN * 0.999) == 0, "c2: a rebirth opens at %s (%d points)" % [game.money_short(Data.REBIRTH_MIN), at_min])
-	_check(int(RebirthTree.node("start_g")["cost"]) * 2 <= at_min, "c2: the first rebirth buys the start cash node with room to spare (%d of %d)" % [int(RebirthTree.node("start_g")["cost"]), at_min])
+	var at_min_paid: int = game.with_bonus(at_min)   # a first rebirth, with its bonus
+	_check(int(RebirthTree.node("start_g")["cost"]) * 2 <= at_min_paid, "c2: the first rebirth buys the start cash node with room to spare (%d of %d)" % [int(RebirthTree.node("start_g")["cost"]), at_min_paid])
+	game.rebirth["count"] = 1
+	_check(game.rebirth_min() == Data.REBIRTH_MIN_NEXT and game.rbp_for(Data.REBIRTH_MIN_NEXT * 0.999) == 0 and game.rbp_for(Data.REBIRTH_MIN_NEXT) > 0, "c2: later rebirths open at %s" % game.money_short(Data.REBIRTH_MIN_NEXT))
+	game.rebirth["count"] = 0
 	# The forecast: points now, and at the round net worth near 100 x the gain.
 	game.cash = Data.RBP_REF
 	game.recalc()
@@ -4216,10 +4226,10 @@ func _rbfix(game) -> void:
 	game.recalc()
 	_check(not game.tree_complete() and game.do_rebirth() > 0, "rbfix: rebirth with all but one node of the tree")
 	var start: float = game.cash
-	_check(start > Data.REBIRTH_MIN and is_equal_approx(start, RebirthTree.start_cash(game.rb("start"))), "rbfix: the full tree's start cash is above £10B (%s)" % game.money_short(start))
+	_check(start > game.rebirth_min() and is_equal_approx(start, RebirthTree.start_cash(game.rb("start"))), "rbfix: the full tree's start cash is above £10B (%s)" % game.money_short(start))
 	_check(game.rebirth_pending() == 0 and not game.can_rebirth() and game.do_rebirth() == 0, "rbfix: no rebirth again at once on the start cash alone")
 	var gift_v: float = game.business_value()
-	_check(is_equal_approx(game.rebirth_at(), start + gift_v + Data.REBIRTH_MIN) and is_equal_approx(float(game.counters.get("run_start_cash", -1.0)), start + gift_v), "rbfix: rebirth opens at the start cash (and the gift's companies) plus %s" % game.money_short(Data.REBIRTH_MIN))
+	_check(is_equal_approx(game.rebirth_at(), start + gift_v + game.rebirth_min()) and is_equal_approx(float(game.counters.get("run_start_cash", -1.0)), start + gift_v), "rbfix: rebirth opens at the start cash (and the gift's companies) plus %s" % game.money_short(game.rebirth_min()))
 	game.save_game()
 	game.counters.erase("run_start_cash")
 	game.load_game()
@@ -4246,16 +4256,16 @@ func _rbfix(game) -> void:
 	game.buy_asset("coin", String(Data.COINS[0][0]), game.cash * 0.3)
 	game.take_loan(game.loan_limit())
 	game.recalc()
-	spent_ok = game.run_gain() < Data.REBIRTH_MIN and game.rebirth_pending() == 0
+	spent_ok = game.run_gain() < game.rebirth_min() and game.rebirth_pending() == 0
 	_check(spent_ok, "rbfix: buying everything with the start cash gives no rebirth (gain %s, %d companies, %d properties)" % [game.money_short(game.run_gain()), game.biz.size(), game.props.size()])
 	game.cash = start
 	game.rewards.clear()   # goals the buys above finished would count too (a rebirth claims them)
-	game.cash += Data.REBIRTH_MIN * 0.99 - game.run_gain()
+	game.cash += game.rebirth_min() * 0.99 - game.run_gain()
 	game.recalc()
-	_check(game.rebirth_pending() == 0, "rbfix: just under %s earned still gives nothing" % game.money_short(Data.REBIRTH_MIN))
-	game.cash += Data.REBIRTH_MIN * 0.02
+	_check(game.rebirth_pending() == 0, "rbfix: just under %s earned still gives nothing" % game.money_short(game.rebirth_min()))
+	game.cash += game.rebirth_min() * 0.02
 	game.recalc()
-	_check(game.can_rebirth() and game.rebirth_pending() == game.with_bonus(game.rbp_for(game.run_gain())) and game.rebirth_pending() >= game.rbp_for(Data.REBIRTH_MIN), "rbfix: %s earned on top opens it again (%d RBP)" % [game.money_short(Data.REBIRTH_MIN), game.rebirth_pending()])
+	_check(game.can_rebirth() and game.rebirth_pending() == game.with_bonus(game.rbp_for(game.run_gain())) and game.rebirth_pending() >= game.rbp_for(game.rebirth_min()), "rbfix: %s earned on top opens it again (%d RBP)" % [game.money_short(game.rebirth_min()), game.rebirth_pending()])
 	# Honest play pays the same: no start nodes, so nothing is taken off.
 	_new_game(game, true)
 	game.cash = 1.0e13
@@ -6963,14 +6973,14 @@ func _c5(game, main) -> void:
 	game.unlock_all()
 	game.cash = 1.0e4
 	game.open_business("shop", "Night Test")
-	game.cash = 9.0e8
+	game.cash = Data.NIGHT_NEED * 0.9
 	game.recalc()
 	game.unlock_tick()
-	_check(game.night_state() == 0 and not game.night_offered() and not game.casino_open(), "c5: under £1B there is no Casino night")
-	game.cash = 1.0e9 + 1.0e6
+	_check(game.night_state() == 0 and not game.night_offered() and not game.casino_open(), "c5: under %s there is no Casino night" % game.money_short(Data.NIGHT_NEED))
+	game.cash = Data.NIGHT_NEED * 1.01
 	game.recalc()
 	game.unlock_tick()
-	_check(game.night_offered() and game.night_state() == 1 and not game.casino_open() and not game.casino_full(), "c5: the first £1B offers it, the casino still shut")
+	_check(game.night_offered() and game.night_state() == 1 and not game.casino_open() and not game.casino_full(), "c5: the first %s offers it, the casino still shut" % game.money_short(Data.NIGHT_NEED))
 	game.unlock_tick()
 	_check(game.night_state() == 1, "c5: the offer is made once")
 	var earn = main._pages[0]
@@ -7059,7 +7069,7 @@ func _c5(game, main) -> void:
 	game.load_game()
 	_check(game.night_state() == 0 and int(game.to_dict()["version"]) == game.SAVE_VERSION and game.load_notice == "", "c5: a v40 save loads with no night yet (%s)" % game.load_notice)
 	game.unlock_tick()
-	_check(game.night_offered(), "c5: a v40 save past £1B in its first run is offered it once")
+	_check(game.night_offered(), "c5: a v40 save past %s in its first run is offered it once" % game.money_short(Data.NIGHT_NEED))
 	game.casino["night"] = 0
 	game.rebirth["count"] = 1
 	game.unlock_tick()

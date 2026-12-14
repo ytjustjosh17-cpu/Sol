@@ -293,7 +293,7 @@ func _map() -> void:
 	_ok(sum == RebirthTree.nodes().size() - 1, "the branch rows add up to the whole tree (%d of %d)" % [sum, RebirthTree.nodes().size() - 1])
 	# The forecast's words: points now and at a round net worth later, read from the game (C2).
 	var keep_cash: float = g.cash
-	g.cash = load("res://scripts/data.gd").REBIRTH_MIN * 3.0
+	g.cash = g.rebirth_min() * 3.0
 	g.recalc()
 	var pend: int = g.rebirth_pending()
 	var fc: Dictionary = g.rebirth_forecast()

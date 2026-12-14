@@ -971,7 +971,7 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		v = 40
 	if v < 42:
 		# v42 (1.9, C5): the Casino night is not offered yet. A save already
-		# past the first £1B in its first run is offered it once, the same
+		# past the first Data.NIGHT_NEED in its first run is offered it once, the same
 		# small gift (the next tick); a later run never is.
 		if typeof(d.get("casino")) == TYPE_DICTIONARY:
 			var dc42: Dictionary = d["casino"]

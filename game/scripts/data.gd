@@ -785,17 +785,19 @@ const SYNERGIES := [
 	["launch_fuel", "Rocket fuel", "oil", 6, "space", 1.2, 1.5e12],
 ]
 # One dial for all company income, set so 1.1's new bonuses keep the same pace.
-const INCOME_SCALE := 1.8  # 1.4: owner targets £10B in 10-12 days for a normal player (1.35 gave 14 to 15; history 0.8, 0.85, 1.05, 1.35)
+const INCOME_SCALE := 2.2  # 1.11.x faster start (owner: "a bit easier"): was 1.8 (1.4: £10B in 10-12 days; history 0.8, 0.85, 1.05, 1.35)
 # Head start (1.8.1, owner: "easy at first, then harder", drawn as a quick
 # rise, a flat middle, then a steady climb): company income and taps are
 # x(1 + EARLY_X) at the start of a run, falling (by the log of what this run
 # has earned) to x(1 - MID_DIP) at EARLY_TO, then back to x1 at MID_TO.
 # Per run: a rebirth starts it again. It never rises once a run is past
 # EARLY_TO, and what a run earned only goes up, so it can't be held.
-const EARLY_X := 1.0
+# 1.11.x faster start: x4 falling to x1 at £300M, no dip (was x2 to a 15%
+# dip at £3M, back to x1 at MID_TO).
+const EARLY_X := 3.0
 const EARLY_FROM := 1000.0
-const EARLY_TO := 3.0e6
-const MID_DIP := 0.15
+const EARLY_TO := 3.0e8
+const MID_DIP := 0.0
 const MID_TO := 1.0e11
 const ACH_BONUS := 0.002      # each achievement adds 0.2% to all income (cap lands near the last ones)
 const ACH_BONUS_CAP := 0.15   # but never more than +15% in total
@@ -941,10 +943,13 @@ const TERMS := [[1, 0.30], [3, 0.95], [7, 2.40]]   # days, total interest (1.2: 
 const TERM_CAP_H := 24.0
 const TERM_CAP_MIN := 1000.0     # 1.3.x: was £10K, which early on let a day of locking pay about half a day of income
 const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you locked
-# C2 (1.9): a rebirth opens at REBIRTH_MIN added (about day 10 of a first
-# run; it was £10B, about day 13). Points still come from RBP_REF, so the same
-# money gives the same points as before: £10B gives 110, £1B gives 51.
-const REBIRTH_MIN := 1.0e9           # net worth a run must add to rebirth, on top of its start cash
+# C2 (1.9): a rebirth opens at REBIRTH_MIN added. Points still come from
+# RBP_REF, so the same money gives the same points as before: £10B gives
+# 110, £1B gives 51, £100M 23. 1.11.x faster start: the first rebirth opens
+# at £100M (about day 3.5; was £1B, about day 9.5), later ones at £1B as
+# before (Game.rebirth_min), so the second run still means something.
+const REBIRTH_MIN := 1.0e8           # net worth the first run must add to rebirth
+const REBIRTH_MIN_NEXT := 1.0e9      # and every later run, on top of its start cash
 const RBP_REF := 1.0e10              # the points curve's anchor: 10 base points (110 shown) at this much added
 # First rebirths bonus (C2, owner: "bigger early rebirths"): rebirth N + 1
 # pays REBIRTH_BONUS[N] on top: x times its points (the extra at most cap,
@@ -952,7 +957,8 @@ const RBP_REF := 1.0e10              # the points curve's anchor: 10 base points
 # makes the second run quicker; the second buys enough tree for a third run
 # of about ten days. Good time (Game.rebirth_good_time) shows as soon as each
 # of them opens; after that, once waiting stops adding to points per day.
-const REBIRTH_BONUS := [{"x": 4.0, "cap": 600, "add": 0}, {"x": 1.0, "cap": 0, "add": 10000}]
+# 1.11.x: the first is x8 (was x4), as it now opens at a tenth of the money.
+const REBIRTH_BONUS := [{"x": 8.0, "cap": 600, "add": 0}, {"x": 1.0, "cap": 0, "add": 10000}]
 # C4 (1.9): run twists. At each rebirth you pick one of three for the next
 # run: Calm (always offered) and two others, in turn by the rebirth count
 # (RUN_TWIST_OFFERS). pts: extra rebirth points at the run's end, on its own
@@ -974,7 +980,7 @@ const RUN_TWIST_OFFERS := [[1, 2], [2, 3], [3, 1]]   # indexes into RUN_TWISTS, 
 # Every rebirth starts the new run with the first REBIRTH_GIFT companies open
 # (one unit each, free), so each run starts visibly quicker than the last.
 const REBIRTH_GIFT := 3
-const RBP_SOFT_CAP := 400.0          # past this a rebirth's RBP grows much more slowly (1.2; C2: was 1,000, so the tree takes its 60 to 90 days with the first rebirths' bonus)
+const RBP_SOFT_CAP := 490.0          # past this a rebirth's RBP grows much more slowly (1.2; C2: was 1,000, so the tree takes its 60 to 90 days with the first rebirths' bonus; 1.11.x faster start: 490, was 400, so later runs pay about 15% more and the tree takes about 48 days)
 # 1.8.2 (owner: "10 is 100 ... it looks nicer", and "slightly more"): every
 # rebirth point and tree price is x RBP_SCALE; a rebirth pays RBP_PAY on top.
 # Old saves' points are scaled in _migrate_v37.
@@ -1072,8 +1078,9 @@ const MEGAPROJECTS := [
 
 # C5 (1.9): the Casino night, one free visit in a first run: offered at this net
 # worth, with a pile of chips worth this many minutes of income. Leaving pays
-# out at most the pile.
-const NIGHT_NEED := 1.0e9
+# out at most the pile. 1.11.x faster start: £100M (was £1B), where the first
+# rebirth now opens, so a player who rebirths at once still gets it.
+const NIGHT_NEED := 1.0e8
 const NIGHT_MIN := 10.0
 const NIGHT_LINE := "Casino night: free chips, one visit."
 const UNLOCK_PREVIEW := 1.0 / 3.0   # the chip shows from this far along
@@ -1494,6 +1501,7 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Casino: Neon Reef is a big 8 by 6 machine where groups of 5 or more pay. Autospin plays on through small wins.",
 	"Casino: bet any amount up to your chips, or tap the bet to type one. Pick the size of a Bonus buy.",
 	"Cheaper video promotions that usually pay back more.",
+	"A faster start: the first days go quicker and your first rebirth opens at £100M.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

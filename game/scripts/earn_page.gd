@@ -950,7 +950,7 @@ func _refresh_next() -> void:
 			col = UI.TEXT
 			target = "unlock:" + nw
 		elif Game.night_offered() and Game.rewards.is_empty():
-			txt = Data.NIGHT_LINE   # C5: the Casino night, once, at the first £1B
+			txt = Data.NIGHT_LINE   # C5: the Casino night, once, at the first Data.NIGHT_NEED
 			col = UI.TEXT
 			target = "night"
 		show = txt != ""
