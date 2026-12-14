@@ -231,8 +231,11 @@ func _session(visit_s: float) -> void:
 			g.boost_until = g.now()
 		# Taps come in bursts of about 40 s (120 taps), so combos build up and
 		# drop like a real thumb's would (1.2 combo pay).
-		var v: float = g.tap(g.combo_mult(i % 120 + 1))
-		if tired_s[mini(int(float(i) / rate), tired_s.size() - 1)]:
+		# Tired taps keep at most COMBO_TIRED_MAX of it, as tap() pays (combo_now).
+		var tired_now: bool = tired_s[mini(int(float(i) / rate), tired_s.size() - 1)]
+		var cb: float = g.combo_mult(i % 120 + 1)
+		var v: float = g.tap(minf(cb, Data.COMBO_TIRED_MAX) if tired_now else cb)
+		if tired_now:
 			g._earn(-v * (1.0 - Data.TAP_TIRED_MULT))
 	var tapped: float = g.total_earned - tap_start
 	if again > 0:
@@ -898,6 +901,8 @@ func _run() -> void:
 			int(eco_log["loans"]), g.money_short(float(eco_log["loan_amt"])), int(eco_log["deposits"]), int(eco_log["stakes"]),
 			g.money_short(float(g.counters.get("interest_earned", 0.0))), g.money_short(float(g.counters.get("dividends_earned", 0.0))),
 			g.money_short(float(g.counters.get("stake_earned", 0.0))), g.money_short(float(g.counters.get("mined_value", 0.0)))])
+		print("LOANS taken %d (game count %d), terms %s, paid early %d times, paid in all %s" % [int(eco_log["loans"]), int(g.counters.get("loans", 0)),
+			str(eco_log.get("terms", {})), int(eco_log.get("early_pays", 0)), g.money_short(float(g.counters.get("loan_paid", 0.0)))])
 	if smart_spend:
 		print("Spend smart: %d presses (counter %d), savings %s, terms %s, shares %s, props %d" % [smart_presses,
 			int(g.counters.get("spend_smart", 0)), g.money_short(g.savings()), g.money_short(g.terms_total()),
@@ -1263,7 +1268,12 @@ func _eco_start() -> void:
 			eco_log["loan_amt"] += la
 	if OS.get_environment("SIM_LOAN") != "1" and g.loan().is_empty() and g.cash >= 0.0 and g.loan_block_reason() == "":
 		var amt: float = g.loan_limit()
-		if g.loan_worth_it(amt) and g.take_loan(amt):
+		# 1.11.x: the cheapest term on which the loan pays for itself.
+		var lterm: int = g.loan_best_term(amt)
+		if lterm >= 0 and g.take_loan(amt, lterm):
+			var tl: Dictionary = eco_log.get("terms", {})
+			tl[lterm] = int(tl.get(lterm, 0)) + 1
+			eco_log["terms"] = tl
 			eco_log["loans"] += 1
 			eco_log["loan_amt"] += amt
 	if OS.get_environment("SIM_GREEDY") != "1":
@@ -1275,7 +1285,13 @@ func _eco_start() -> void:
 func _eco_end() -> void:
 	## End of a visit: spare cash goes into savings (it earns while away).
 	## (SIM_SMART: Spend smart banks what pays, up to the full-rate line.)
-	if smart_spend or not smart_eco or not g.loan().is_empty() or g.cash <= 1.0:
+	if smart_spend or not smart_eco or g.cash <= 1.0:
+		return
+	if not g.loan().is_empty():
+		# 1.11.x: cash left over pays the loan early when no company buy pays
+		# back sooner than its interest (as Spend smart weighs it).
+		if g.loan_interest_rate() > 0.0 and g.best_buy_payback_h() > 1.0 / g.loan_interest_rate() and g.pay_loan(g.cash) > 0.0:
+			eco_log["early_pays"] = int(eco_log.get("early_pays", 0)) + 1
 		return
 	if g.deposit(g.cash):
 		eco_log["deposits"] += 1
@@ -1313,7 +1329,7 @@ func _eco_line(day: int) -> void:
 	print("ECO day %2d  best buy %5.0f h | savings %.2f%%/h on up to %4.1f h of income, earns %4.1f%% of income | term 7d %.2f%%/h cap %4.1f h | loan %4.1f h of income, fee %.0f%% over %.0f h | shares best %.1f%%/day, div %4.1f%% of income | rent %4.1f%% of income, next property %4.0f h | miner %4.0f h, mining %4.1f%% | stake %4.1f%% of %4.1f%% | cash %4.1f h" % [
 		day, best, g.savings_rate_now()["rate_h"] * 100.0, g.savings_rate_now()["full_rate_up_to"] / inc,
 		g.savings_per_hour() / inc * 100.0, Data.TERMS[2][1] / (Data.TERMS[2][0] * 24.0) * 100.0, g.term_cap() / inc,
-		g.loan_limit() / inc, Data.LOAN_FEE * 100.0, Data.LOAN_PAYMENTS * Data.LOAN_EVERY_H,
+		g.loan_limit() / inc, float(g.loan_term(Data.LOAN_TERM_DEFAULT)["fee"]) * 100.0, g.loan_length_h(),
 		best_y * 100.0, float(g._income_parts.get("div", 0.0)) / inc * 100.0,
 		float(g._income_parts.get("rent", 0.0)) / inc * 100.0, next_prop, miner,
 		g.mining_value_per_hour() / inc * 100.0, g.staking_per_hour() / inc * 100.0, Data.STAKE_CAP * 100.0, g.cash / inc])

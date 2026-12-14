@@ -206,7 +206,7 @@ func _shown_is_paid() -> void:
 		_ok(absf(g.savings() - sv0 - amt) <= maxf(0.01, amt * 1e-9) and kit._stack.size() == under, "a double tap on Deposit saves once (%s, %s)" % [g.money_short(g.savings() - sv0), g.money_short(amt)])
 	while kit.close_top():
 		await create_timer(0.3).timeout
-	# Pay it all, tapped twice fast: pays the loan off and doesn't open Borrow.
+	# Pay back, tapped twice fast: one sheet; its button twice pays off once and doesn't open Borrow.
 	g.cash = 1.0e9
 	if g.loan().is_empty():
 		g.take_loan(minf(1000.0, g.loan_limit()))
@@ -215,7 +215,14 @@ func _shown_is_paid() -> void:
 	bp._loan_btn.pressed.emit()
 	bp._loan_btn.pressed.emit()
 	await create_timer(0.6).timeout
-	_ok(had_loan and g.loan().is_empty() and kit._stack.is_empty(), "a double tap on Pay it all pays off and opens nothing (sheets %d)" % kit._stack.size())
+	# 1.11.x: Pay back opens one sheet (any amount, All first), never two.
+	var pay_sheets: Array = kit.find_children("*", "TradeSheet", true, false).filter(func(n): return String(n.mode) == "loan_pay")
+	_ok(had_loan and kit._stack.size() == 1 and pay_sheets.size() == 1, "a double tap on Pay back opens one Pay back sheet (sheets %d)" % kit._stack.size())
+	if pay_sheets.size() == 1:
+		pay_sheets[0]._go.pressed.emit()
+		pay_sheets[0]._go.pressed.emit()
+	await create_timer(0.6).timeout
+	_ok(had_loan and g.loan().is_empty() and kit._stack.is_empty(), "a double tap on Pay back's button pays off once and closes (sheets %d)" % kit._stack.size())
 	while kit.close_top():
 		await create_timer(0.3).timeout
 	main.pop()

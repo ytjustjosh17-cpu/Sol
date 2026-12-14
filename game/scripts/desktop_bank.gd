@@ -13,10 +13,21 @@ static func project(start: float, hours: int) -> Array:
 	return Game.savings_projection(start, hours)
 
 
-static func loan_quote(amount: float) -> Dictionary:
-	## {payment, count, every_h, total} for a loan of `amount` (the same sums
-	## Game.take_loan uses).
-	return Game.loan_quote(amount)
+static func loan_quote(amount: float, term := Data.LOAN_TERM_DEFAULT) -> Dictionary:
+	## {payment (the first, the biggest), count, every_h, total, ...} for a
+	## loan of `amount` on this term (the same sums Game.take_loan uses).
+	return Game.loan_quote(amount, term)
+
+
+static func loan_schedule(l: Dictionary, t: float) -> Array:
+	## Each payment still to come on loan `l` from time t: [{t, amount}]
+	## (Game.loan_schedule, the same steps the game takes).
+	return Game.loan_schedule(l, t)
+
+
+static func quote_schedule(amount: float, term: int, t: float) -> Array:
+	## The payments a new loan of `amount` on this term would make from t.
+	return Game.loan_quote_schedule(amount, term, t)
 
 
 static func project_unpaused(start: float, hours: int, full: float) -> Array:
@@ -161,24 +172,27 @@ class LoanLine extends Control:
 		var pts: Array = []
 		var every := Game.loan_every_h() * 3600.0
 		if l.is_empty():
-			var q := DeskBank.loan_quote(Game.loan_limit())
-			every = float(q["every_h"]) * 3600.0
-			for k in int(q["count"]):
-				pts.append({"t": now + float(k + 1) * every, "amount": float(q["payment"]), "state": "preview"})
+			# What the biggest loan on the usual term would pay, each payment smaller.
+			for p in DeskBank.quote_schedule(Game.loan_limit(), Data.LOAN_TERM_DEFAULT, now):
+				pts.append({"t": float(p["t"]), "amount": float(p["amount"]), "state": "preview"})
 			_t0 = now
 		else:
 			var left := int(l["left"])
 			var count := Game.loan_payments()
 			var paid := count - left
 			var first := float(l["next"]) - float(paid) * every
-			for k in count:
-				var st := "paid" if k < paid else ("next" if k == paid else "later")
-				pts.append({"t": first + float(k) * every, "amount": float(l["payment"]), "state": st})
+			for k in paid:
+				pts.append({"t": first + float(k) * every, "amount": -1.0, "state": "paid"})   # paid: no amount kept
+			var sched := DeskBank.loan_schedule(l, now)
+			for k in sched.size():
+				# The next one is exactly what the game will take (Game.loan_next_payment()).
+				var amt := Game.loan_next_payment() if k == 0 else float(sched[k]["amount"])
+				pts.append({"t": float(sched[k]["t"]), "amount": amt, "state": "next" if k == 0 else "later"})
 			_t0 = first - every
 		_t1 = float(pts.back()["t"]) if not pts.is_empty() else _t0 + 1.0
 		_pts = pts
 		_now = now
-		var sig := "%d:%d:%s" % [pts.size(), int(now / 30.0), str(l.get("left", -1))]
+		var sig := "%d:%d:%s:%s" % [pts.size(), int(now / 30.0), str(l.get("left", -1)), str(l.get("owed", -1))]
 		if sig != _sig:
 			_sig = sig
 			queue_redraw()
@@ -213,7 +227,7 @@ class LoanLine extends Control:
 				_:
 					draw_circle(Vector2(x, y), 6.0, UI.PANEL)
 					draw_arc(Vector2(x, y), 5.0, 0.0, TAU, 20, UI.sub() if st == "later" else UI.faint(), 1.5, true)
-			var a := Plain.money(float(p["amount"]))
+			var a := Plain.money(float(p["amount"])) if float(p["amount"]) >= 0.0 else ""
 			var when := "Paid" if st == "paid" else ("in " + UI.dur(maxf(0.0, float(p["t"]) - _now)))
 			var show := gap >= 50.0 or st == "next"
 			if not show:

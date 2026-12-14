@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 45   # 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 46   # 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -243,11 +243,19 @@ func tap_value() -> float:
 
 static func combo_mult(combo: int) -> float:
 	## Keep tapping without a pause and each tap pays more: from a 10 combo it
-	## climbs to x2 at 100, and stops there (no endless scaling).
+	## climbs to x3 at 300 (x2 at 155), and stops there (no endless scaling).
 	if combo < Data.COMBO_START:
 		return 1.0
 	var t := clampf(float(combo - Data.COMBO_START) / float(Data.COMBO_FULL - Data.COMBO_START), 0.0, 1.0)
 	return 1.0 + (Data.COMBO_MAX_MULT - 1.0) * t
+
+
+func combo_now(combo: int) -> float:
+	## The combo bonus a tap gets now: combo_mult, but tired hands keep at
+	## most Data.COMBO_TIRED_MAX (an app tapping for hours can't hold x3).
+	## tap() pays exactly this; the counters on screen show it.
+	var m := combo_mult(combo)
+	return minf(m, Data.COMBO_TIRED_MAX) if tap_tired() else m
 
 
 # ---- auto clicker --------------------------------------------------------
@@ -588,6 +596,7 @@ func tap(combo_bonus := 1.0) -> float:
 		counters["tap_heat_at"] = now()
 		if _tap_heat > Data.TAP_HEAT_MAX:
 			mult *= Data.TAP_TIRED_MULT
+			combo_bonus = minf(combo_bonus, Data.COMBO_TIRED_MAX)   # combo_now()
 	var tired := mult   # x1, or the tired x0.1
 	if boost_active():
 		mult = BOOST_MULT * tired
@@ -1695,7 +1704,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	## `allow` switches on (empty: the saved settings). Returns what it bought:
 	## [{"text", "spent", "kind", "id"}], grouped (e.g. "Taxi company: 6 units").
 	## kind: "biz" (with the company id), "office", "shares", "crypto",
-	## "savings", "term", "prop" or "imp" (a property improvement).
+	## "savings", "term", "loan" (paid early), "prop" or "imp" (a property improvement).
 	# Smart spend only ever spends cash, never the bank (the owner's rule: to
 	# spend savings, withdraw them first). Every other buy works the same way.
 	smart_why = ""
@@ -1740,7 +1749,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 						fit.append(x)
 				elif float(x[3]) <= lim_o:
 					fit.append(x)
-				elif xk in ["shares", "crypto", "savings", "term"] and lim_o >= 1.0:
+				elif xk in ["shares", "crypto", "savings", "term", "loan"] and lim_o >= 1.0:
 					fit.append([x[0], x[1], x[2], lim_o])   # shrinks to the cash left
 			opts = fit
 		if opts.is_empty():
@@ -1791,7 +1800,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 					continue
 				if xk in ["prop", "imp"] and float(x[3]) > lim2:
 					continue
-				if xk in ["shares", "crypto", "savings", "term"] and float(x[3]) > lim2:
+				if xk in ["shares", "crypto", "savings", "term", "loan"] and float(x[3]) > lim2:
 					if lim2 < 1.0:
 						continue
 					x = [x[0], x[1], x[2], lim2]
@@ -1901,7 +1910,7 @@ static func smart_summary(got: Array, most := 4) -> String:
 		parts.append("%d compan%s" % [firms.size(), "y" if firms.size() == 1 else "ies"])
 	if seen.has("office"):
 		parts.append("head office")
-	for k in [["shares", "shares"], ["crypto", "crypto"], ["savings", "savings"], ["term", "a term"]]:
+	for k in [["shares", "shares"], ["crypto", "crypto"], ["savings", "savings"], ["term", "a term"], ["loan", "the loan"]]:
 		if seen.has(k[0]):
 			parts.append(String(k[1]))
 	if seen.has("prop"):
@@ -1968,7 +1977,7 @@ func _smart_synergies(limit: float) -> Array:
 	return out
 
 
-const SMART_GROUP := {"prop": "prop", "imp": "prop", "savings": "bank", "term": "bank", "crypto": "crypto", "shares": "shares", "gpu": "pc", "cool": "pc"}
+const SMART_GROUP := {"prop": "prop", "imp": "prop", "savings": "bank", "term": "bank", "loan": "bank", "crypto": "crypto", "shares": "shares", "gpu": "pc", "cool": "pc"}
 const SMART_FIRM := ["unit", "expand", "step", "office", "open", "synergy"]   # company buys: they may use the reserve
 
 
@@ -2002,6 +2011,12 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 		if tl >= 1.0 and clock_behind_s() <= 60.0 and not (loan_block_reason() == "" and loan_worth_it(loan_limit())):
 			for r in Data.TERMS:
 				out.append([float(r[0]) * 24.0 / float(r[1]), "term", str(int(r[0])), tl])
+	if bool(ok.get("bank", false)) and not loan().is_empty() and loan_interest_rate() > 0.0 and cash > 0.0 and limit >= 1.0:
+		# 1.11.x: paying the loan early saves its interest an hour on each
+		# pound, so it "pays back" in 1 / rate hours, like savings.
+		var lo := minf(limit, loan_owed())
+		if lo >= 1.0:
+			out.append([1.0 / loan_interest_rate(), "loan", "", lo])
 	if bool(ok.get("crypto", false)) and limit >= 1.0 and trade_block_reason("coin") == "":   # 1.7: only with Coin Wallet
 		var room_h := stake_room_left()   # £ an hour more locks can still earn
 		for c in Data.COINS:
@@ -2167,6 +2182,9 @@ func _smart_buy(o: Array) -> Array:
 		"term":
 			if open_term(int(id), amt):
 				return ["%s-day term" % id, "term", id]
+		"loan":
+			if pay_loan(amt) > 0.0:
+				return ["Loan paid early", "loan", ""]
 		"shares":
 			if buy_asset("share", id, amt):
 				return ["Shares", "shares", ""]
@@ -7558,7 +7576,7 @@ func business_value() -> float:
 func net_worth() -> float:
 	## (A Casino night's chips count only up to the pile, so a win that can't
 	## be cashed is never wealth.)
-	return safe_money(cash + (minf(chips(), night_given()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value() + mega_value())
+	return safe_money(cash + (minf(chips(), night_given()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_left_total() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value() + mega_value())
 
 
 func terms_waiting() -> float:
@@ -9155,7 +9173,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 		pay_amt0 += float(po.get("amount", 0.0))
 	var div0 := float(counters.get("dividends_earned", 0.0))
 	var int0 := float(counters.get("interest_earned", 0.0))
-	var owed0 := loan_owed()
+	var paid0 := float(counters.get("loan_paid", 0.0))
 	var banked0 := float(counters.get("auto_deposited", 0.0))
 	var vid0 := video_earned()
 	# Auto deposit: pay earned while away goes to the bank only after the
@@ -9180,7 +9198,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	# What came in, apart from loan payments taken while away (those are your
 	# own debt, not a loss of earnings), so a loan never hides the Away card.
 	# Pay that went to the bank (Auto deposit) counts too.
-	var repaid := maxf(0.0, owed0 - loan_owed())
+	var repaid := maxf(0.0, float(counters.get("loan_paid", 0.0)) - paid0)
 	var banked := float(counters.get("auto_deposited", 0.0)) - banked0
 	# a1 M6: managers start expansions during the time away, at the moment
 	# the away pay would have covered each one, not only once you are back.
@@ -9324,36 +9342,219 @@ func minus_most() -> float:
 	## has fallen since. Past this, the value is damaged.
 	var l := loan()
 	var biggest := maxf(2.0 * loan_limit(), float(l.get("amount", 0.0)) if _num(l.get("amount")) else 0.0)
-	return biggest * (1.0 + Data.LOAN_FEE)
+	return biggest * (1.0 + loan_fee_most())
+
+
+# ---- loans (1.11.x: terms, interest by the hour, pay back any time) ---------
+# bank["loan"] = {amount (borrowed), owed (still owed, before interest), rate_h
+# (interest an hour on owed), acc (interest run up to `at`, unpaid), at,
+# paid_int (interest paid so far), fee_min (the least interest in all), next
+# (the next payment's time), left (payments left), payments, every_h, term_h}.
+# Each payment is the interest so far plus owed / left; the last one also
+# tops interest up to fee_min. Paying early pays the interest so far first,
+# then what you owe, so later interest (and payments) drop at once. A loan
+# from before 1.11.x was moved over (game_save) with rate_h 0 and fee_min 0:
+# the same payments, the same total, as it was taken.
+
+static func loan_fee_most() -> float:
+	## The dearest term's interest held to the end (for limits on the minus).
+	var most := 0.0
+	for t in Data.LOAN_TERMS:
+		most = maxf(most, float(t[1]))
+	return most
+
+
+static func loan_term(i: int) -> Dictionary:
+	## Term i of Data.LOAN_TERMS: {i, hours, fee (interest held to the end),
+	## payments, every_h, rate_h (interest an hour on what is owed)}.
+	var t: Array = Data.LOAN_TERMS[clampi(i, 0, Data.LOAN_TERMS.size() - 1)]
+	var n := int(t[2])
+	var every := float(t[0]) / float(n)
+	# Held to the end the balance falls by owed/n each payment, so interest
+	# is rate * amount * every * (n + 1) / 2: that is the fee.
+	var rate := float(t[1]) / (every * float(n + 1) / 2.0)
+	return {"i": clampi(i, 0, Data.LOAN_TERMS.size() - 1), "hours": float(t[0]), "fee": float(t[1]), "payments": n, "every_h": every, "rate_h": rate}
+
+
+func _loan_new(amount: float, term: int, t: float) -> Dictionary:
+	var lt := loan_term(term)
+	return {"amount": amount, "owed": amount, "rate_h": float(lt["rate_h"]), "acc": 0.0, "at": t, "paid_int": 0.0,
+		"fee_min": amount * Data.LOAN_MIN_FEE, "next": t + float(lt["every_h"]) * 3600.0, "left": int(lt["payments"]),
+		"payments": int(lt["payments"]), "every_h": float(lt["every_h"]), "term_h": float(lt["hours"]), "term": int(lt["i"])}
+
+
+func _loan_now() -> float:
+	## The loan's clock: never behind the latest time the game has seen, so
+	## a clock set back stops neither interest nor payments.
+	return maxf(now(), float(counters.get("clock_seen", 0.0)))
+
+
+static func _loan_acc_at(l: Dictionary, t: float) -> float:
+	## Unpaid interest at time t (never less than at `at`: a clock moved back
+	## takes nothing off).
+	return float(l["acc"]) + float(l["rate_h"]) * float(l["owed"]) * maxf(0.0, t - float(l["at"])) / 3600.0
+
+
+static func _loan_topup(l: Dictionary, acc: float) -> float:
+	## What closing the loan now adds so its interest reaches fee_min.
+	return maxf(0.0, float(l.get("fee_min", 0.0)) - float(l.get("paid_int", 0.0)) - acc)
+
+
+static func loan_schedule(l: Dictionary, t: float) -> Array:
+	## Each payment still to come on loan `l` from time t if it runs to its
+	## end, as _bank_tick takes them: [{t, amount}] (the last with its top-up
+	## to fee_min). The PC's loan line draws these; they add up to
+	## loan_left_total() (or a quote's total).
+	var out: Array = []
+	if l.is_empty():
+		return out
+	var at := maxf(t, float(l["at"]))
+	var acc := _loan_acc_at(l, at)
+	var b := float(l["owed"])
+	var paid_int := float(l.get("paid_int", 0.0))
+	var left := int(l["left"])
+	var nx := float(l["next"])
+	var tp := at
+	for k in left:
+		acc += float(l["rate_h"]) * b * maxf(0.0, nx - tp) / 3600.0
+		var part := b / float(left - k)
+		out.append({"t": nx, "amount": acc + part})
+		paid_int += acc
+		acc = 0.0
+		b -= part
+		tp = maxf(tp, nx)
+		nx += float(l["every_h"]) * 3600.0
+	if not out.is_empty():
+		out.back()["amount"] = float(out.back()["amount"]) + maxf(0.0, float(l.get("fee_min", 0.0)) - paid_int)
+	return out
+
+
+static func _loan_outflow(l: Dictionary, t: float) -> float:
+	## Everything still to pay from time t if the loan runs to its end.
+	var total := 0.0
+	for p in loan_schedule(l, t):
+		total += float(p["amount"])
+	return total
+
+
+func loan_quote_schedule(amount: float, term: int, t: float) -> Array:
+	## The payments a new loan of `amount` on this term would make from t.
+	return loan_schedule(_loan_new(maxf(0.0, amount), term, t), t)
 
 
 func loan_owed() -> float:
+	## What paying the whole loan off now costs: what you owe, the interest so
+	## far, and the top-up to the 2% least. (Net worth takes this off.)
 	var l := loan()
-	return 0.0 if l.is_empty() else float(l["payment"]) * float(l["left"])
+	if l.is_empty():
+		return 0.0
+	var acc := _loan_acc_at(l, _loan_now())
+	return float(l["owed"]) + acc + _loan_topup(l, acc)
 
 
-func take_loan(amount: float) -> bool:
-	## One loan at a time; paid back in set payments, the first after 8 h
-	## (Data.LOAN_EVERY_H; a loan taken before 1.4 keeps its 4 h).
+func loan_left_total() -> float:
+	## Everything still to pay if the loan runs to its end.
+	return _loan_outflow(loan(), _loan_now())
+
+
+func loan_next_payment() -> float:
+	## The next payment's amount, as _bank_tick will take it.
+	var l := loan()
+	if l.is_empty():
+		return 0.0
+	var acc := _loan_acc_at(l, maxf(_loan_now(), float(l["next"])))
+	var pay := acc + float(l["owed"]) / float(maxi(1, int(l["left"])))
+	return pay + (_loan_topup(l, acc) if int(l["left"]) <= 1 else 0.0)
+
+
+func loan_interest_rate() -> float:
+	## The running loan's interest an hour on what you owe (0 for a loan from
+	## before 1.11.x, which kept its flat fee).
+	return float(loan().get("rate_h", 0.0))
+
+
+func take_loan(amount: float, term := Data.LOAN_TERM_DEFAULT) -> bool:
+	## One loan at a time, on one of Data.LOAN_TERMS; paid back in payments
+	## every 8 h, or early with pay_loan().
 	if not is_finite(amount) or loan_block_reason() != "" or amount < 1.0 or amount > loan_limit() + 0.01:
 		return false
-	var total := amount * (1.0 + Data.LOAN_FEE)
-	bank["loan"] = {"amount": amount, "payment": total / float(Data.LOAN_PAYMENTS),
-		"left": Data.LOAN_PAYMENTS, "next": now() + Data.LOAN_EVERY_H * 3600.0,
-		"payments": Data.LOAN_PAYMENTS, "every_h": Data.LOAN_EVERY_H}   # 1.4: kept, so a rule change never alters a running loan
+	if term < 0 or term >= Data.LOAN_TERMS.size():
+		return false
+	bank["loan"] = _loan_new(amount, term, _loan_now())   # its own terms: a rule change never alters a running loan
 	cash += amount
 	_bump("loans")
-	GameLog.info("bank", "Loan %s, %d payments of %s" % [money(amount), Data.LOAN_PAYMENTS, money(total / float(Data.LOAN_PAYMENTS))])
+	_guard_trade()   # a backup from before it can't come back
+	GameLog.info("bank", "Loan %s over %d h, %d payments" % [money(amount), int(loan_term(term)["hours"]), int(loan_term(term)["payments"])])
 	recalc()
 	save_game()
 	return true
 
 
-func loan_payments() -> int:
-	## Payments in all for the running loan (or a new one): a loan taken before
-	## 1.4 keeps its 5 payments.
+func pay_loan(amount: float) -> float:
+	## Pays `amount` of the loan now (from cash): the interest so far first,
+	## then what you owe, so later interest and payments drop at once. All
+	## of it (loan_owed()) closes the loan. Returns what was paid (0: none).
 	var l := loan()
-	return int(l.get("payments", 5)) if not l.is_empty() else Data.LOAN_PAYMENTS
+	if l.is_empty() or not is_finite(amount) or not (cash > 0.0):
+		return 0.0
+	var t := maxf(_loan_now(), float(l["at"]))
+	var acc := _loan_acc_at(l, t)
+	var all := float(l["owed"]) + acc + _loan_topup(l, acc)
+	amount = minf(amount, cash)
+	if amount >= all - 0.005:
+		if cash < all - 0.005:
+			return 0.0
+		cash -= all
+		counters["loan_paid"] = float(counters.get("loan_paid", 0.0)) + all
+		bank["loan"] = {}
+		GameLog.info("bank", "Loan paid off early: %s" % money(all))
+	else:
+		# Short of all: what you owe stays above zero (the top-up comes with the last pound).
+		amount = minf(amount, float(l["owed"]) + acc - 0.01)
+		if amount < 0.01:
+			return 0.0
+		var int_part := minf(amount, acc)
+		l["acc"] = acc - int_part
+		l["at"] = t
+		l["paid_int"] = float(l.get("paid_int", 0.0)) + int_part
+		l["owed"] = float(l["owed"]) - (amount - int_part)
+		cash -= amount
+		counters["loan_paid"] = float(counters.get("loan_paid", 0.0)) + amount
+		GameLog.info("bank", "Loan: paid %s early, %s owed" % [money(amount), money(float(l["owed"]))])
+		all = amount
+	_guard_trade()
+	recalc()
+	save_game()
+	return all
+
+
+func loan_pay_saves(amount: float) -> float:
+	## Interest that paying `amount` now saves against running the loan to its
+	## end (pay_loan's rules; 0 with no loan or nothing to pay).
+	var l := loan()
+	if l.is_empty() or not (amount > 0.0):
+		return 0.0
+	var t := maxf(_loan_now(), float(l["at"]))
+	var before := _loan_outflow(l, t)
+	var acc := _loan_acc_at(l, t)
+	var all := float(l["owed"]) + acc + _loan_topup(l, acc)
+	if amount >= all - 0.005:
+		return maxf(0.0, before - all)
+	amount = minf(amount, float(l["owed"]) + acc - 0.01)
+	var after := l.duplicate()
+	var int_part := minf(amount, acc)
+	after["acc"] = acc - int_part
+	after["at"] = t
+	after["paid_int"] = float(l.get("paid_int", 0.0)) + int_part
+	after["owed"] = float(l["owed"]) - (amount - int_part)
+	return maxf(0.0, before - amount - _loan_outflow(after, t))
+
+
+func loan_payments() -> int:
+	## Payments in all for the running loan (or a new one on the usual term):
+	## a loan taken before 1.4 keeps its 5 payments.
+	var l := loan()
+	return int(l.get("payments", 5)) if not l.is_empty() else int(loan_term(Data.LOAN_TERM_DEFAULT)["payments"])
 
 
 func loan_every_h() -> float:
@@ -9363,14 +9564,14 @@ func loan_every_h() -> float:
 	return float(l.get("every_h", 4.0)) if not l.is_empty() else Data.LOAN_EVERY_H
 
 
-func loan_length_h() -> float:
-	## Hours from taking a loan to its last payment.
-	return Data.LOAN_PAYMENTS * Data.LOAN_EVERY_H
+func loan_length_h(term := Data.LOAN_TERM_DEFAULT) -> float:
+	## Hours from taking a loan on this term to its last payment.
+	return float(loan_term(term)["hours"])
 
 
-func loan_total(amount: float) -> float:
-	## What a loan of `amount` costs in all (the fee included).
-	return maxf(0.0, amount) * (1.0 + Data.LOAN_FEE)
+func loan_total(amount: float, term := Data.LOAN_TERM_DEFAULT) -> float:
+	## What a loan of `amount` on this term costs in all if held to the end.
+	return float(loan_quote(amount, term)["total"])
 
 
 func loan_block_reason() -> String:
@@ -9381,6 +9582,8 @@ func loan_block_reason() -> String:
 		return "You have a loan"
 	if not (bank.get("terms", []) as Array).is_empty():
 		return "Not during a fixed term"   # borrow or save, never both
+	if clock_behind_s() > 60.0:
+		return "Clock is behind"   # as terms (short: it can sit on the phone's button)
 	return ""
 
 
@@ -9525,19 +9728,37 @@ func _bank_flush() -> void:
 		_bank_pot = 0.0
 
 
-func loan_payback_days(amount: float) -> float:
+func loan_payback_days(amount: float, term := -1) -> float:
 	## Days until what a loan of `amount` buys (at the best company buy's
-	## payback) has earned back everything you repay, fee included. INF when
+	## payback) has earned back everything you repay on this term (-1: the
+	## best term that pays, else the usual one), interest included. INF when
 	## there is nothing to buy.
 	if not (amount > 0.0):
 		return INF
-	return best_buy_payback_h() * (1.0 + Data.LOAN_FEE) / 24.0
+	if term < 0:
+		term = loan_best_term(amount)
+		if term < 0:
+			term = Data.LOAN_TERM_DEFAULT
+	return best_buy_payback_h() * loan_total(amount, term) / amount / 24.0
 
 
-func loan_worth_it(amount: float) -> bool:
+func loan_best_term(amount: float) -> int:
+	## The cheapest term (the shortest) on which a loan of `amount` spent on
+	## the best company buy pays for itself before its last payment, or -1.
+	if not (amount > 0.0):
+		return -1
+	for i in Data.LOAN_TERMS.size():
+		if loan_payback_days(amount, i) * 24.0 <= loan_length_h(i):
+			return i
+	return -1
+
+
+func loan_worth_it(amount: float, term := -1) -> bool:
 	## True when a loan spent on the best company buy pays for itself before
-	## the last payment is due.
-	return loan_payback_days(amount) * 24.0 <= loan_length_h()
+	## the last payment is due: on this term, or (-1) on any term.
+	if term < 0:
+		return loan_best_term(amount) >= 0
+	return loan_payback_days(amount, term) * 24.0 <= loan_length_h(term)
 
 
 func worth_it() -> Dictionary:
@@ -9587,12 +9808,20 @@ func savings_projection(start: float, hours: int) -> Array:
 	return out
 
 
-func loan_quote(amount: float) -> Dictionary:
-	## A new loan of `amount`: {payment: each payment, count: payments,
-	## every_h: hours between them, total: all you repay}.
-	var total := loan_total(amount)
-	return {"payment": total / float(Data.LOAN_PAYMENTS), "count": Data.LOAN_PAYMENTS,
-		"every_h": Data.LOAN_EVERY_H, "total": total}
+func loan_quote(amount: float, term := Data.LOAN_TERM_DEFAULT) -> Dictionary:
+	## A new loan of `amount` on this term, held to the end: {payment: the
+	## first payment (the biggest), count: payments, every_h: hours between
+	## them, total: all you repay, interest: total - amount, hours: the term,
+	## rate_h, fee: interest held to the end as a share, fee_min: the least
+	## interest however soon it is paid}. The same sums take_loan and
+	## _bank_tick use.
+	var lt := loan_term(term)
+	amount = maxf(0.0, amount)
+	var l := _loan_new(amount, term, 0.0)
+	var total := _loan_outflow(l, 0.0)
+	return {"payment": amount * float(lt["rate_h"]) * float(lt["every_h"]) + amount / float(lt["payments"]), "count": int(lt["payments"]),
+		"every_h": float(lt["every_h"]), "total": total, "interest": total - amount, "hours": float(lt["hours"]),
+		"rate_h": float(lt["rate_h"]), "fee": float(lt["fee"]), "fee_min": amount * Data.LOAN_MIN_FEE}
 
 
 func portfolio_bonus() -> float:
@@ -9629,15 +9858,11 @@ func prop_tenant_text(i: int) -> String:
 
 
 func repay_loan() -> bool:
-	## Pay off everything left now (no discount).
+	## Pay off everything left now (the interest only so far: pay_loan).
 	var owed := loan_owed()
 	if owed <= 0.0 or cash < owed:
 		return false
-	cash -= owed
-	bank["loan"] = {}
-	recalc()
-	save_game()
-	return true
+	return pay_loan(owed) > 0.0
 
 
 func _bank_tick(dt: float) -> void:
@@ -9649,14 +9874,33 @@ func _bank_tick(dt: float) -> void:
 		bank["saved"] = savings() + got
 		counters["interest_earned"] = float(counters.get("interest_earned", 0.0)) + got
 	var l := loan()
-	while not l.is_empty() and now() >= float(l["next"]):
-		cash -= float(l["payment"])
+	var lnow := _loan_now()
+	while not l.is_empty() and lnow >= float(l["next"]):
+		# The interest up to the payment's time, plus an equal part of what is
+		# owed; the last one also tops interest up to fee_min.
+		var due := float(l["next"])
+		var acc := _loan_acc_at(l, due)
+		var part := float(l["owed"]) / float(maxi(1, int(l["left"])))
+		var pay := acc + part
+		if int(l["left"]) <= 1:
+			pay += _loan_topup(l, acc)
+		cash -= pay
+		counters["loan_paid"] = float(counters.get("loan_paid", 0.0)) + pay
+		l["paid_int"] = float(l.get("paid_int", 0.0)) + pay - part
+		l["acc"] = 0.0
+		l["at"] = maxf(float(l["at"]), due)
+		l["owed"] = float(l["owed"]) - part
 		l["left"] = int(l["left"]) - 1
-		l["next"] = float(l["next"]) + loan_every_h() * 3600.0
-		GameLog.info("bank", "Loan payment %s, %d left" % [money(float(l["payment"])), int(l["left"])])
+		l["next"] = due + float(l["every_h"]) * 3600.0
+		GameLog.info("bank", "Loan payment %s, %d left" % [money(pay), int(l["left"])])
 		if int(l["left"]) <= 0:
 			bank["loan"] = {}
 			l = {}
+	if not l.is_empty() and lnow > float(l["at"]):
+		# Interest runs up by the clock and is kept: a clock moved back later
+		# never takes it off (at only moves forward, on the game's latest time).
+		l["acc"] = _loan_acc_at(l, lnow)
+		l["at"] = lnow
 
 
 # ---- fixed-term savings (1.2) -----------------------------------------------

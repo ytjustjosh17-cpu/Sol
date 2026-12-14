@@ -524,12 +524,14 @@ func _run() -> void:
 	var nm := int(d0["month"]) % 12 + 1
 	var ny := int(d0["year"]) + (1 if nm == 1 else 0)
 	var keep_clock: float = g.test_clock_s
+	var keep_seen: float = float(g.counters.get("clock_seen", 0.0))
 	g.test_clock_s += float(Time.get_unix_time_from_datetime_dict({"year": ny, "month": nm, "day": 3, "hour": 12, "minute": 0, "second": 0})) - g.now()
 	g.city_tick()
 	g.counters["ev_b0"] = float(g.counters.get("ev_b0", 0.0)) - float(Data.CITY_EVENTS[nm - 1][1][0][1]) * 0.6
 	await create_timer(1.2).timeout
 	await _shot("15c_goals_event")
 	g.test_clock_s = keep_clock
+	g.counters["clock_seen"] = keep_seen   # the month ahead was only for the shot: no "clock is behind" later (the loan shots)
 	root.get_node("Kit").celebrate("Daily goal done", "Tap your tower 300 times", "+£12.4K")
 	await create_timer(0.3).timeout
 	await _shot("16_confetti")

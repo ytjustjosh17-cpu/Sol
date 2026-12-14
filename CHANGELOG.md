@@ -1,5 +1,18 @@
 # Changelog
 
+## Loans: pick how long, pay back early
+
+- When you borrow, pick 1 day, 2 days or 4 days. Shorter is cheaper: held to the end a loan costs 10%, 20% or 38% extra. You see the total to pay back before you confirm.
+- Interest now builds by the hour on what you still owe, so paying early costs less. Pay back any amount, any time (type it, or Half or All). What you owe and the interest to come drop at once, and the sheet shows "Saves you" first.
+- Payments still come out by themselves every 8 hours. Each is the interest so far plus an equal part of what you owe, so they get smaller as you go.
+- Borrowing and paying back at once still costs a little (at least 2%), and moving the phone's clock back takes no interest off.
+- Spend smart (with the Bank on) can pay a loan early when nothing else pays back sooner.
+- A loan already running keeps its old payments.
+
+## Tap combo up to x3
+
+- Keep tapping and the combo now climbs to x3 (it was x2), but slower: x2 at 155 taps in a row, x3 at 300. Tired hands still get at most x2, so a tapping app gains nothing.
+
 ## Neon Reef tumbles, with a growing multiplier
 
 - Winning groups on Neon Reef now melt away and new symbols drop in, again and again while groups keep forming.

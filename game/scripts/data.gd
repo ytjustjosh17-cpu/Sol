@@ -879,8 +879,9 @@ const AUTO_COOL := 0.5            # its heat cools this much a second (by the cl
 const AUTO_TIRED_RATE := 2.0      # past TAP_HEAT_MAX it slows to this many taps a second (full pay)
 const TAP_INCOME_SHARE := 0.0006  # each tap also pays this many hours of income (owner 1.5.x: half of 0.0012)
 const COMBO_START := 10           # taps in a row before the combo pays
-const COMBO_FULL := 100           # combo where the bonus tops out...
-const COMBO_MAX_MULT := 2.0       # ...at x2 a tap
+const COMBO_FULL := 300           # combo where the bonus tops out (1.11.x owner: slower, was 100)...
+const COMBO_MAX_MULT := 3.0       # ...at x3 a tap (was x2; x2 now comes at 155)
+const COMBO_TIRED_MAX := 2.0      # tired taps keep at most x2, so a tapping app gains nothing on 1.11
 const TAP_HEAT_MAX := 1200.0     # tap "heat" before taps tire (about 3 min at 7 a second, 8 at 3)
 const TAP_HEAT_COOL := 0.5       # heat lost per second (1.2: was 2; 1.5.x a1 H2: was 1, a bot at 1 a second tired only after 3 h)
 const TAP_TIRED_MULT := 0.1      # tired taps pay a tenth (1.2: was a quarter)
@@ -934,9 +935,16 @@ const BANK_CAP_FLOOR := 100.0     # (and at least £100/h of room early on)
 # while you owe, never during a casino round, never a withdrawal.
 const LOAN_MAX_H := 12.0          # borrow up to 12 hours of base income (was 6)
 const LOAN_MIN := 5000.0          # or at least this much
-const LOAN_FEE := 0.20            # repay 120% of what you borrowed (was 125%)
-const LOAN_PAYMENTS := 6          # in 6 equal payments (was 5)...
-const LOAN_EVERY_H := 8.0         # ...one every 8 hours: two days in all (was 4 h)
+const LOAN_EVERY_H := 8.0         # a payment every 8 hours (was 4 h)
+# Loan terms (1.11.x, owner: "pay off early for less interest, pick how soon to
+# pay back for lower rates, pay off however much you want"). Interest runs by
+# the hour on what you still owe, so paying early costs less. Each term's rate
+# is set so a loan held to the end costs its "fee" (2 days at 20% is the old
+# loan exactly). Each payment is the interest so far plus an equal part of
+# what is still owed. [hours, interest if held to the end, payments]
+const LOAN_TERMS := [[24, 0.10, 3], [48, 0.20, 6], [96, 0.38, 12]]   # per hour on what is owed: 0.63%, 0.71%, 0.73% (longer never cheaper)
+const LOAN_TERM_DEFAULT := 1      # 2 days, as before
+const LOAN_MIN_FEE := 0.02        # at least 2% of the loan in interest, however soon it is paid (no free borrow-and-repay)
 # Fixed-term savings (1.2): lock cash for a set time at a set rate. Well
 # above savings, so locking money away is worth it; borrowing to lock is
 # ruled out (see above). The total locked is capped at TERM_CAP_H hours of

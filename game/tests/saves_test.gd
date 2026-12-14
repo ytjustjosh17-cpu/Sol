@@ -462,7 +462,8 @@ func _bad_slots() -> void:
 	# A save with no version number goes by its fields, not as v1.
 	var nov: Dictionary = JSON.parse_string(g.save_json())
 	nov.erase("version")
-	_ok(g.save_version_of(nov) == g.SAVE_VERSION, "pt4: a save with no version number is read by its fields (v%d)" % g.save_version_of(nov))
+	# (v46 adds no field of its own when no loan runs; its step is safe to run again, so v45 is fine.)
+	_ok(g.save_version_of(nov) >= 45, "pt4: a save with no version number is read by its fields (v%d)" % g.save_version_of(nov))
 	# Cash: a real minus (loan payments) stays; a damaged one is put right.
 	_fresh_device()
 	_rich()

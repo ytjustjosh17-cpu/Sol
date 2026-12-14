@@ -702,9 +702,12 @@ func save_problem(d: Dictionary) -> String:
 	var ln = (d.get("bank", {}) as Dictionary).get("loan", {}) if typeof(d.get("bank", {})) == TYPE_DICTIONARY else {}
 	if typeof(ln) == TYPE_DICTIONARY:
 		if not (ln as Dictionary).is_empty():
-			for f in ["amount", "payment", "left", "next"]:
+			# Before v46 a loan has its payment; from v46 what is owed and its interest.
+			for f in (["amount", "owed", "rate_h", "acc", "at", "left", "next"] if (ln as Dictionary).has("owed") else ["amount", "payment", "left", "next"]):
 				if not _num(ln.get(f)):
 					return "the loan is damaged"
+			if (ln as Dictionary).has("owed") and (float(ln["owed"]) < 0.0 or float(ln["rate_h"]) < 0.0 or float(ln["rate_h"]) > 1.0 or float(ln["acc"]) < 0.0):
+				return "the loan is damaged"
 		for f in ["payments", "every_h"]:
 			if (ln as Dictionary).has(f) and (not _num(ln[f]) or float(ln[f]) < 1.0 or float(ln[f]) > 100.0):
 				return "the loan has a bad %s" % f
@@ -995,8 +998,31 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		if typeof(d.get("lf")) != TYPE_DICTIONARY:
 			d["lf"] = lf_default()
 		v = 45
+	if v < 46:
+		# v46 (1.11.x): loans run interest by the hour and can be paid early.
+		# A loan running across the update keeps its own terms: its fee is
+		# already in the payments, so it moves over with no interest of its
+		# own (rate_h 0, no least fee), the same payments and the same total.
+		var bk46 = d.get("bank", {})
+		if typeof(bk46) == TYPE_DICTIONARY and typeof(bk46.get("loan")) == TYPE_DICTIONARY:
+			bk46["loan"] = loan_v46(bk46["loan"])
+		v = 46
 	d["version"] = v
 	return d
+
+
+static func loan_v46(ln: Dictionary) -> Dictionary:
+	## A loan saved before v46 ({amount, payment, left, next, payments,
+	## every_h}) as a v46 loan that pays the same: what is left to pay owed,
+	## no interest. An empty or already-moved loan comes back as it was.
+	if ln.is_empty() or ln.has("owed"):
+		return ln
+	var every := float(ln.get("every_h", 4.0))
+	var left := int(float(ln.get("left", 0)))
+	return {"amount": float(ln.get("amount", 0.0)), "owed": float(ln.get("payment", 0.0)) * float(left), "rate_h": 0.0,
+		"acc": 0.0, "at": float(ln.get("next", 0.0)) - every * 3600.0, "paid_int": 0.0, "fee_min": 0.0,
+		"next": float(ln.get("next", 0.0)), "left": left, "payments": int(float(ln.get("payments", 5))), "every_h": every,
+		"term_h": float(ln.get("payments", 5)) * every, "term": -1}
 
 
 const OLD_COUNTERS := ["auto_bought", "nodes_bought", "rigs_bought", "companies_sold"]
@@ -1319,8 +1345,10 @@ func _drop_unknown(d: Dictionary) -> void:
 	var bk = d.get("bank")
 	if typeof(bk) == TYPE_DICTIONARY:
 		var ln = bk.get("loan", {})
-		if typeof(ln) != TYPE_DICTIONARY or (not (ln as Dictionary).is_empty() and not (_num(ln.get("amount")) and _num(ln.get("payment")) and _num(ln.get("left")) and _num(ln.get("next")))):
+		if typeof(ln) != TYPE_DICTIONARY or (not (ln as Dictionary).is_empty() and not (_num(ln.get("amount")) and (_num(ln.get("payment")) or _num(ln.get("owed"))) and _num(ln.get("left")) and _num(ln.get("next")))):
 			bk["loan"] = {}
+		elif not (ln as Dictionary).is_empty():
+			bk["loan"] = loan_v46(ln)
 	for k in ["rewards", "payouts"]:
 		var list = d.get(k)
 		if typeof(list) == TYPE_ARRAY:
@@ -1411,6 +1439,9 @@ static func _version_floor(d: Dictionary) -> int:
 		best = maxi(best, 42)   # the Casino night's record (C5): its step never runs again over a finished night
 	if best >= 43 and not d.has("map"):
 		best = maxi(best, 44)   # every v32 to v43 save holds the town map's field; v44 dropped it
+	var bk_f = d.get("bank")
+	if best >= 45 and typeof(bk_f) == TYPE_DICTIONARY and typeof(bk_f.get("loan")) == TYPE_DICTIONARY and (bk_f["loan"] as Dictionary).has("owed"):
+		best = maxi(best, 46)   # a v46 loan (the v46 step leaves one alone anyway)
 	return best
 
 

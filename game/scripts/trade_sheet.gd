@@ -2,8 +2,10 @@ class_name TradeSheet
 extends VBoxContainer
 ## The buy / sell / convert pop-up: a slider, quick 25/50/75/Max chips and an
 ## amount box, with live numbers for what you have, what you get and what's
-## left. mode: "buy", "sell", "convert" or "lock" (coins only). Numbers stay
-## live while it is open, and a typed amount stays fixed in pounds.
+## left. mode: "buy", "sell", "convert" or "lock" (coins only), the bank's
+## moves, "loan" (borrow, with a term picker) and "loan_pay" (pay a loan back,
+## any amount). Numbers stay live while it is open, and a typed amount stays
+## fixed in pounds.
 
 var kind := "coin"
 var sym := ""
@@ -40,6 +42,8 @@ var _go_row: HBoxContainer
 var _into: Button          # convert: the coin to convert into (a drop-down)
 var _into_tile: AssetTile
 var _done := false         # traded: the sheet is sliding away, a second tap does nothing
+var _term := Data.LOAN_TERM_DEFAULT   # loan: the picked term (Data.LOAN_TERMS)
+var _term_seg: Segmented   # loan: 1 day / 2 days / 4 days
 # A fast double tap on Buy or Sell opens the sheet with its first tap; the
 # second lands on the trade button that slid in under the finger. The button
 # ignores taps this soon after the sheet opens (longer than Kit's own 350 ms
@@ -52,7 +56,7 @@ static func open(k: String, s: String, m: String) -> void:
 	ts.kind = k
 	ts.sym = s
 	ts.mode = m
-	var title: String = {"buy": "Buy ", "sell": "Sell ", "convert": "Convert ", "lock": "Lock ", "chips_in": "Buy chips", "chips_out": "Cash out", "bank_in": "Deposit", "bank_out": "Withdraw", "loan": "Borrow", "bot_in": "Deposit to the bot", "bot_out": "Withdraw from the bot"}[m] + s
+	var title: String = {"buy": "Buy ", "sell": "Sell ", "convert": "Convert ", "lock": "Lock ", "chips_in": "Buy chips", "chips_out": "Cash out", "bank_in": "Deposit", "bank_out": "Withdraw", "loan": "Borrow", "loan_pay": "Pay back", "bot_in": "Deposit to the bot", "bot_out": "Withdraw from the bot"}[m] + s
 	ts.set_meta("wide_sheet", true)   # Kit sizes the card with sheet_width(true): room for two columns
 	if Kit.desktop:
 		# A computer: the dialog carries its own buttons (the trade, Cancel);
@@ -72,6 +76,8 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 12)
 	_have = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_put("have", _have)
+	if mode == "loan":
+		_put("terms", _make_terms())
 	if mode == "convert":
 		# One drop-down for the coin to convert into (not a 12-tile grid that
 		# fills the screen): its logo, name and a down arrow; a tap lists them.
@@ -129,7 +135,7 @@ func _ready() -> void:
 	_put("chips", chips)
 	for p in [0.25, 0.5, 0.75, 1.0]:
 		var pv: float = p
-		var b := UI.pill("Max" if pv >= 1.0 else "%d%%" % int(pv * 100.0), UI.RAISED, UI.TEXT, 15, 16)
+		var b := UI.pill(_chip_text(pv), UI.RAISED, UI.TEXT, 15, 16)
 		b.custom_minimum_size = Vector2(0, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
@@ -188,7 +194,7 @@ func _ready() -> void:
 	_go.pressed.connect(_on_go)
 	Kit.press_fx(_go)
 	_put("go", _go)
-	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5, "bot_in": 0.5, "bot_out": 1.0}.get(mode, 0.5)
+	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5, "loan_pay": 1.0, "bot_in": 0.5, "bot_out": 1.0}.get(mode, 0.5)
 	_slider.set_value(frac)
 	_update()
 	Game.changed.connect(_update)   # cash and prices move while it is open
@@ -202,6 +208,32 @@ func _put(name: String, c: Control) -> void:
 	_parts[name] = c
 	_order.append(name)
 	add_child(c)
+
+
+func _chip_text(p: float) -> String:
+	## A quick amount: 25% / 50% / 75% / Max (paying a loan back: Half and All).
+	if mode == "loan_pay" and (p >= 1.0 or is_equal_approx(p, 0.5)):
+		return "All" if p >= 1.0 else "Half"
+	return "Max" if p >= 1.0 else "%d%%" % int(p * 100.0)
+
+
+func _make_terms() -> Segmented:
+	## Loan: how soon you pay it back. Each choice says its interest held to
+	## the end ("1 day · 10%"), from Game.loan_term(); 2 days is picked first.
+	var labels: Array = []
+	for i in Data.LOAN_TERMS.size():
+		labels.append("%s · %s" % [BankPage.term_name(i), BankPage.fee_pct(float(Game.loan_term(i)["fee"]))])
+	_term_seg = Segmented.new(labels)
+	_term_seg.name = "LoanTerms"
+	_term_seg.select(_term)
+	_term_seg.changed.connect(func(i: int):   # Segmented ticks by itself
+		_term = i
+		_update()
+		if Kit.desktop:
+			_focus_field()   # back to the amount box: type, then Enter
+		elif _field != null:
+			_field.release_focus())
+	return _term_seg
 
 
 func _on_layout(_l: bool) -> void:
@@ -244,7 +276,7 @@ func _arrange(land: bool) -> void:
 		return
 	# Converting puts the coins on top; what you own then joins the left column
 	# so the button still fits the short screen.
-	var top: Array = ["grid"] if mode == "convert" else ["have"]   # "Into" stays portrait only
+	var top: Array = ["grid"] if mode == "convert" else ["have", "terms"]   # "Into" stays portrait only; the loan's terms stay on top
 	var left: Array = ["have", "big", "sub", "after", "warn"] if mode == "convert" else ["big", "sub", "after", "warn"]   # "After" under the amount, as upright
 	for n in top:
 		if _parts.has(n):
@@ -333,6 +365,8 @@ func _max_value() -> float:
 		return Game.bot_value()
 	if mode == "loan":
 		return Game.loan_limit()
+	if mode == "loan_pay":
+		return maxf(0.0, minf(Game.cash, Game.loan_owed()))   # any amount, up to all of it
 	return Game.holding(_book(), sym) * Game.price(sym)
 
 
@@ -394,14 +428,29 @@ func _update() -> void:
 		_after.text = "After: %s in the bot · %s cash" % [Game.money_short(maxf(0.0, Game.bot_value() + (amount if inn else -amount))), Game.money_short(Game.cash + (-amount if inn else amount))]
 		_go.text = ("Deposit · " if inn else "Withdraw · ") + Game.money_short(amount)
 	elif mode == "loan":
-		var q := Game.loan_quote(amount)
+		# What this term costs, as take_loan will set it up (Game.loan_quote).
+		var q := Game.loan_quote(amount, _term)
 		_have.text = "Up to %s" % Game.money_short(Game.loan_limit())
 		_big.text = Game.money_short(amount)
-		_sub.text = "Pay back %d × %s, every %s" % [int(q["count"]), Game.money_short(float(q["payment"])), Plain.hours(float(q["every_h"]))]
-		_after.text = "Total %s (%d%% fee). Paid even into the minus." % [Game.money_short(float(q["total"])), int(round(Data.LOAN_FEE * 100.0))]
+		_sub.text = "Pay back %s in all: %d payments, every %s, first %s" % [Game.money_short(float(q["total"])), int(q["count"]), Plain.hours(float(q["every_h"])), Game.money_short(float(q["payment"]))]
+		_after.text = "Shorter is cheaper. Pay early any time for less."
 		if Game.savings() >= 0.01:
 			_after.text += " Savings earn nothing while you owe."
 		_go.text = "Borrow · " + Game.money_short(amount)
+	elif mode == "loan_pay":
+		# Paying back early: interest so far first, then what you owe (Game.pay_loan).
+		var owed := Game.loan_owed()
+		var all := amount >= owed - 0.005
+		var saves := Game.loan_pay_saves(amount)
+		_have.text = "Pay off now %s · Cash %s" % [Game.money_short(owed), Game.money_short(Game.cash)]
+		_big.text = Game.money_short(amount)
+		_sub.text = ("Saves you %s" % Game.money_short(saves)) if Game.loan_interest_rate() > 0.0 and saves >= 0.01 else ""
+		if all:
+			_after.text = "After: no loan · %s cash" % Game.money_short(Game.cash - amount)
+		else:
+			# Still to pay if held to the end: today's total less this and what it saves.
+			_after.text = "After: %s left to pay · %s cash" % [Game.money_short(maxf(0.0, Game.loan_left_total() - amount - saves)), Game.money_short(Game.cash - amount)]
+		_go.text = ("Pay it all · " if all else "Pay back · ") + Game.money_short(amount)
 	elif mode == "chips_in" or mode == "chips_out":
 		var inn := mode == "chips_in"
 		_have.text = "Cash %s · Chips %s" % [Game.money(Game.cash), Game.money(Game.chips())]
@@ -531,8 +580,14 @@ func _confirm() -> void:
 			ok = got > 0.0
 			msg = "Out of the bot · " + Game.money_short(got)
 		"loan":
-			ok = Game.take_loan(_amount)
+			ok = Game.take_loan(_amount, _term)
 			msg = "Borrowed " + Game.money_short(_amount)
+		"loan_pay":
+			# All (not typed): all your cash on offer, so it covers the interest
+			# to this second (pay_loan takes no more than the loan costs now).
+			var paid := Game.pay_loan(Game.cash if frac >= 0.9999 and _typed < 0.0 else _amount)
+			ok = paid > 0.0
+			msg = ("Loan paid off · " if Game.loan().is_empty() else "Paid back ") + Game.money_short(paid)
 		"chips_in":
 			ok = Game.buy_chips(_amount)
 			msg = "Chips · " + Game.money_short(_amount)
@@ -635,6 +690,8 @@ func _ready_desk() -> void:
 	_have = UI.label("", Kit.fs_secondary(), Plain.sub_col())
 	_have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_have)
+	if mode == "loan":
+		add_child(_make_terms())
 	if mode == "convert":
 		to_sym = "BTC" if sym != "BTC" else "ETH"
 		_into = Kit.drop_pill("")
@@ -702,7 +759,7 @@ func _ready_desk() -> void:
 	fh.add_child(_field)
 	for p in [0.25, 0.5, 0.75, 1.0]:
 		var pv: float = p
-		var b := DeskUI.button("Max" if pv >= 1.0 else "%d%%" % int(pv * 100.0), "secondary", "All of it" if pv >= 1.0 else "%d%% of the most you can" % int(pv * 100.0))
+		var b := DeskUI.button(_chip_text(pv), "secondary", "All of it" if pv >= 1.0 else "%d%% of the most you can" % int(pv * 100.0))
 		b.custom_minimum_size = Vector2(56, Kit.primary_h())
 		b.pressed.connect(func():
 			_field.release_focus()
@@ -768,7 +825,7 @@ func _ready_desk() -> void:
 		_on_go())
 	bh.add_child(_go)
 	bh.add_child(cancel)
-	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5, "bot_in": 0.5, "bot_out": 1.0}.get(mode, 0.5)
+	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5, "loan_pay": 1.0, "bot_in": 0.5, "bot_out": 1.0}.get(mode, 0.5)
 	_slider.set_value(frac)
 	_update()
 	Game.changed.connect(_update)

@@ -651,10 +651,10 @@ func _flush_float() -> void:
 	_spawn_float(_pend_pos, v, bk)
 
 
-# ---- tap combo: taps in a row pay more, up to x2.5 (Game.combo_mult) ------------
+# ---- tap combo: taps in a row pay more, up to x3 (Game.combo_now) ------------
 
 const COMBO_GAP_MS := 900
-const COMBO_MARKS := [50, 100, 250, 500, 1000]
+const COMBO_MARKS := [50, 100, 250, Data.COMBO_FULL, 500, 1000]
 var _combo := 0
 var _combo_ms := 0
 var _combo_l: Label
@@ -696,7 +696,7 @@ func _show_combo() -> void:
 	_combo_l.position = Vector2(size.x - 316, 10)
 	_combo_l.visible = _combo >= 10
 	_combo_l.modulate.a = 1.0
-	var cm := Game.combo_mult(_combo)
+	var cm := Game.combo_now(_combo)
 	_combo_l.text = ("%d combo  ×%.1f" % [_combo, cm]) if cm > 1.0 else "%d combo" % _combo
 	if _combo_mark:
 		_combo_mark = false

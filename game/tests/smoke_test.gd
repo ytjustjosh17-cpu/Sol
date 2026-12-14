@@ -114,13 +114,25 @@ func _run() -> void:
 	_check(game.level_up(), "level up")
 	_check(game.level == 2 and is_equal_approx(game.cash, before - 1000.0), "level 2, cost paid")
 
-	# Combo pay: nothing below 10 in a row, then up to x2.5, never more.
-	_check(game.combo_mult(9) == 1.0 and is_equal_approx(game.combo_mult(100), Data.COMBO_MAX_MULT) and is_equal_approx(game.combo_mult(100000), Data.COMBO_MAX_MULT), "combo pays from 10 in a row and stops at x2.5")
+	# Combo pay: nothing below 10 in a row, then up to x3 at 300 (x2 at 155), never more.
+	_check(game.combo_mult(9) == 1.0 and is_equal_approx(game.combo_mult(Data.COMBO_FULL), Data.COMBO_MAX_MULT) and is_equal_approx(game.combo_mult(100000), Data.COMBO_MAX_MULT), "combo pays from 10 in a row and stops at its top")
+	_check(Data.COMBO_MAX_MULT == 3.0 and Data.COMBO_FULL == 300 and absf(game.combo_mult(155) - 2.0) < 0.01 and game.combo_mult(100) < 1.7, "1.11.x combo: x3 at 300, x2 only at 155 (slower than x2 at 100)")
+	# Tired hands keep at most x2 of the combo: tap() pays what combo_now() shows.
+	var heat0: float = game._tap_heat
+	game._tap_heat = Data.TAP_HEAT_MAX + 600.0
+	game._heat_ms = Time.get_ticks_msec()
+	_check(game.tap_tired() and game.combo_now(400) == Data.COMBO_TIRED_MAX and game.combo_now(5) == 1.0, "a tired tap's combo shows at most x2")
+	var tired_e0: float = game.total_earned
+	game.tap(game.combo_mult(400))
+	var tired_x: float = Data.TAP_TIRED_MULT * Data.COMBO_TIRED_MAX * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(is_equal_approx(game.total_earned - tired_e0, game.tap_value() * tired_x), "a tired tap is paid at most the x2 combo (no x3 for a tapping app)")
+	game._tap_heat = heat0
+	game.counters["tap_heat"] = heat0
 	# Boost.
 	_check(game.start_boost(), "boost starts")
 	var c0: float = game.cash
 	card._do_tap(Vector2(250, 100))
-	var want_x: float = 3.0 * (Data.CRIT_MULT if game.last_tap_crit else 1.0) * game.combo_mult(card._combo)   # 1 in 25 taps crits; earlier taps may have built a combo
+	var want_x: float = 3.0 * (Data.CRIT_MULT if game.last_tap_crit else 1.0) * game.combo_now(card._combo)   # 1 in 25 taps crits; earlier taps may have built a combo
 	_check(is_equal_approx(game.cash - c0, game.tap_value() * want_x), "boosted tap is x3 (x15 on a crit)")
 	_check(not game.start_boost(), "boost on cooldown")
 
@@ -1385,18 +1397,21 @@ func _run() -> void:
 	var bk_lim: float = game.loan_limit()
 	_check(not game.take_loan(bk_lim * 2.0), "can't borrow over the limit")
 	_check(game.take_loan(4000.0) and absf(game.cash - 4000.0) < 0.01 and not game.take_loan(100.0), "a £4K loan, one at a time")
-	var bk_tot: float = 4000.0 * (1.0 + Data.LOAN_FEE)
-	var bk_pay: float = bk_tot / float(Data.LOAN_PAYMENTS)
-	_check(absf(game.loan_owed() - bk_tot) < 0.01 and absf(game.loan_total(4000.0) - bk_tot) < 0.01 and game.net_worth() < game.cash + game.savings() + 0.01 - 4000.0 * Data.LOAN_FEE + 1.0, "owing counts against net worth")
+	var bk_q: Dictionary = game.loan_quote(4000.0)
+	var bk_tot: float = float(bk_q["total"])
+	var bk_pay: float = float(bk_q["payment"])
+	var bk_n: int = int(bk_q["count"])
+	_check(absf(bk_tot - 4000.0 * 1.2) < 0.01 and absf(game.loan_left_total() - bk_tot) < 0.01 and absf(game.loan_owed() - 4000.0 * (1.0 + Data.LOAN_MIN_FEE)) < 0.01 and game.net_worth() < game.cash + game.savings() + 0.01 - 4000.0 * Data.LOAN_MIN_FEE + 1.0, "owing counts against net worth (the 2-day term held to the end is the old 20%)")
 	_check(bk_tot > 4000.0, "repaying always costs more than borrowing gives")
 	game.cash = 0.0
 	game.sim_time += Data.LOAN_EVERY_H * 3600.0 + 1.0
 	game._bank_tick(0.0)
-	_check(absf(game.cash + bk_pay) < 0.01 and int(game.loan()["left"]) == Data.LOAN_PAYMENTS - 1, "a payment falls due and puts cash in the minus")
+	_check(absf(game.cash + bk_pay) < 0.01 and int(game.loan()["left"]) == bk_n - 1, "a payment falls due and puts cash in the minus (the first payment as quoted)")
 	_check(not game.buy_chips(1.0) and not game.deposit(1.0), "in the minus, nothing can be bought")
-	game.sim_time += Data.LOAN_EVERY_H * 3600.0 * float(Data.LOAN_PAYMENTS - 1) + 1.0
+	game.sim_time += Data.LOAN_EVERY_H * 3600.0 * float(bk_n - 1) + 1.0
 	game._bank_tick(0.0)
-	_check(game.loan().is_empty() and absf(game.cash + bk_tot) < 0.01, "all payments taken, loan done")
+	_check(game.loan().is_empty() and absf(game.cash + bk_tot) < 0.01, "all payments taken, loan done: the quoted total is what was paid")
+	_loan_terms_check(game)
 	var bk_old: Dictionary = game.to_dict()
 	bk_old["version"] = 16
 	bk_old.erase("bank")
@@ -2206,7 +2221,8 @@ func _smartspend(game) -> void:
 	var ow: float = game.loan_owed()
 	var sv: float = game.savings()
 	game.spend_smart(1.0, _ss_allow(["bank"]))
-	_check(game.savings() == sv and game.terms().is_empty() and game.loan_owed() == ow, "smart spend: never deposits or locks a term while you owe the bank")
+	_check(game.loan().is_empty() or (game.savings() == sv and game.terms().is_empty() and game.loan_owed() <= ow), "smart spend: never deposits or locks a term while you owe the bank (paid off first, then it may)")
+	_check(game.loan().is_empty() or game.loan_owed() < ow, "1.11.x smart spend: with only the bank on, spare cash pays the loan early")
 	_eco14_setup(game)
 	game.buy_asset("share", "NRV", 1.0e6)
 	var nq: float = game.holding(game.shares, "NRV")
@@ -2476,7 +2492,7 @@ func _eco14(game) -> void:
 	game._bank_tick(3600.0)
 	_check(game.savings() == sv0 + 5.0e8, "1.4 bank: cash put in while you owe earns nothing either")
 	_check(not game.open_term(1, 1000.0), "1.4 bank: no fixed term while you owe")
-	_check(game.loan_total(lim) > lim and absf(game.loan_owed() - game.loan_total(lim)) < 1.0, "1.4 bank: repaying costs more than you borrowed (%s for %s)" % [game.money_short(game.loan_total(lim)), game.money_short(lim)])
+	_check(game.loan_total(lim) > lim and absf(game.loan_left_total() - game.loan_total(lim)) < 1.0, "1.4 bank: repaying costs more than you borrowed (%s for %s)" % [game.money_short(game.loan_total(lim)), game.money_short(lim)])
 	game.cash = 1.0e12
 	game.repay_loan()
 	game._bank_tick(3600.0)
@@ -2486,7 +2502,7 @@ func _eco14(game) -> void:
 	game._bank_tick(3600.0)
 	_check(proj.size() == 3 and absf(float(proj[2]) - game.savings()) < 0.01, "1.4 pages: the savings projection is what two hours pay (%s)" % game.money_short(float(proj[2])))
 	var lq: Dictionary = game.loan_quote(1000.0)
-	_check(int(lq["count"]) == Data.LOAN_PAYMENTS and absf(float(lq["payment"]) * float(lq["count"]) - float(lq["total"])) < 1e-6 and absf(float(lq["total"]) - game.loan_total(1000.0)) < 1e-9, "1.4 pages: a loan quote adds up")
+	_check(int(lq["count"]) == game.loan_payments() and absf(float(lq["total"]) - 1200.0) < 1e-6 and absf(float(lq["total"]) - game.loan_total(1000.0)) < 1e-9 and absf(float(lq["interest"]) - 200.0) < 1e-6, "1.4 pages: a loan quote adds up")
 	game.open_term(1, 1000.0)
 	_check(game.loan_block_reason() != "" and not game.take_loan(1000.0), "1.4 bank: no loan while a fixed term runs (no lock-then-borrow loop)")
 	game.break_term(0)
@@ -2498,14 +2514,16 @@ func _eco14(game) -> void:
 	game.recalc()
 	var amt: float = game.loan_limit()
 	var promise_h: float = game.loan_payback_days(amt) * 24.0
-	_check(absf(promise_h - game.best_buy_payback_h() * (1.0 + Data.LOAN_FEE)) < 1e-6 and game.loan_worth_it(amt) == (promise_h <= game.loan_length_h()), "1.4 bank: loan payback = best buy payback x what you repay (%.1f h)" % promise_h)
+	var bt: int = game.loan_best_term(amt)
+	var ut: int = bt if bt >= 0 else Data.LOAN_TERM_DEFAULT
+	_check(absf(promise_h - game.best_buy_payback_h() * game.loan_total(amt, ut) / amt) < 1e-6 and game.loan_worth_it(amt) == (promise_h <= game.loan_length_h(ut)), "1.4 bank: loan payback = best buy payback x what you repay (%.1f h)" % promise_h)
 	var wi: Dictionary = game.worth_it()
 	_check(float(wi["best_buy_h"]) == game.best_buy_payback_h() and absf(float(wi["loan_h"]) - promise_h) < 1e-6 and absf(float(wi["savings_h"]) - 1.0 / Data.BANK_RATE_H) < 1e-6 and absf(float(wi["property_h"]) - game.prop_payback_h(7)) < game.prop_payback_h(7) * 1e-9 and game.prop_payback_h(7) < game.prop_payback_h(6) * 0.8 and float((wi["term_h"] as Dictionary)[7]) < float(wi["savings_h"]), "1.4: the worth-it table reads the game's own figures (best buy %.0f h, savings %.0f h, 7-day term %.0f h)" % [float(wi["best_buy_h"]), float(wi["savings_h"]), float((wi["term_h"] as Dictionary)[7])])
 	var inc0: float = game.income_per_hour
-	game.take_loan(amt)
+	game.take_loan(amt, ut)
 	game.spend_smart(1.0)
 	var gained: float = game.income_per_hour - inc0
-	var real_h: float = game.loan_total(amt) / maxf(1e-9, gained)
+	var real_h: float = game.loan_total(amt, ut) / maxf(1e-9, gained)
 	# (Unit milestones can make it a little quicker than the figure, never much.)
 	_check(gained > 0.0 and real_h >= promise_h * 0.85 and real_h <= promise_h * 2.0, "1.4 bank: spent on companies, the loan pays back in %.1f h (figure %.1f h)" % [real_h, promise_h])
 	game.repay_loan()
@@ -2637,7 +2655,8 @@ func _eco14(game) -> void:
 	game._bank_tick(0.0)
 	_check(int(game.loan()["left"]) == 3 and game.loan_payments() == 5 and game.loan_every_h() == 4.0 and absf(game.loan_owed() - 750.0) < 0.01, "1.4 saves: and its payments still fall due every 4 hours")
 	game.bank = {"saved": 0.0, "loan": {}}
-	_check(game.loan_payments() == Data.LOAN_PAYMENTS and game.loan_every_h() == Data.LOAN_EVERY_H, "1.4: a new loan uses today's terms")
+	_check(game.loan_payments() == int(game.loan_term(Data.LOAN_TERM_DEFAULT)["payments"]) and game.loan_every_h() == Data.LOAN_EVERY_H, "1.4: a new loan uses today's terms")
+	_check(float(olm["bank"]["loan"]["rate_h"]) == 0.0 and absf(float(olm["bank"]["loan"]["owed"]) - 750.0) < 0.01 and float(olm["bank"]["loan"]["fee_min"]) == 0.0, "1.11.x saves: an old loan moves over with no interest of its own: the same 250 a payment (750 left after two)")
 	var bad: Dictionary = JSON.parse_string(game.save_json())
 	bad["shares"]["NRV"]["held"] = "lots"
 	_check(game.save_problem(bad) != "", "1.4 saves: a backup with bad days kept is refused")
@@ -2831,6 +2850,7 @@ func _comeback(game) -> void:
 	game.away_lv = 0
 	game.cash = 0.0
 	game.recalc()
+	game.counters["clock_seen"] = game.sim_time   # (earlier checks ran on the real clock: a loan waits for a clock behind)
 	game.take_loan(game.loan_limit())
 	game.cash = 0.0
 	game.add_reward("test:away", "goal", "Test", 100.0)
@@ -4015,7 +4035,7 @@ func _lf111(game) -> void:
 	old.erase("lf")
 	old["version"] = 44
 	game._migrate(old)
-	_check(int(old["version"]) == game.SAVE_VERSION and game.SAVE_VERSION == 45 and old.get("lf") == game.lf_default() and game._version_floor({"lf": {}}) >= 45, "lf: a v44 save gets Landfall never played")
+	_check(int(old["version"]) == game.SAVE_VERSION and game.SAVE_VERSION >= 45 and old.get("lf") == game.lf_default() and game._version_floor({"lf": {}}) >= 45, "lf: a v44 save gets Landfall never played")
 	game.cash = Data.REBIRTH_MIN * 2.0
 	game.recalc()
 	var played: int = int(game.lf["played"])
@@ -4258,7 +4278,7 @@ func _rbfix(game) -> void:
 	game.take_loan(game.loan_limit())
 	game.recalc()
 	spent_ok = game.run_gain() < game.rebirth_min() and game.rebirth_pending() == 0
-	_check(spent_ok, "rbfix: buying everything with the start cash gives no rebirth (gain %s, %d companies, %d properties)" % [game.money_short(game.run_gain()), game.biz.size(), game.props.size()])
+	_check(spent_ok, "rbfix: buying everything with the start cash gives no rebirth (gain %s, %d companies, %d properties, pending %d, waiting %s, min %s)" % [game.money_short(game.run_gain()), game.biz.size(), game.props.size(), game.rebirth_pending(), game.money_short(game.claims_waiting()), game.money_short(game.rebirth_min())])
 	game.cash = start
 	game.rewards.clear()   # goals the buys above finished would count too (a rebirth claims them)
 	game.cash += game.rebirth_min() * 0.99 - game.run_gain()
@@ -7094,7 +7114,7 @@ func _c5(game, main) -> void:
 	# A damaged version number: the record's mark says v42, so a finished night stays finished.
 	var fl: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
 	fl.erase("version")
-	_check(game.save_version_of(fl) == game.SAVE_VERSION and int(fl["casino"]["night"]) == 3, "c5: a save with no version number is read as v%d from the night's record" % game.save_version_of(fl))
+	_check(game.save_version_of(fl) >= 45 and int(fl["casino"]["night"]) == 3, "c5: a save with no version number is read as v%d from the night's record" % game.save_version_of(fl))
 	var fm: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
 	fm["version"] = 40
 	var mg: Dictionary = game._migrate(fm)
@@ -7141,3 +7161,90 @@ func _lean(game) -> void:
 	await process_frame
 	_check(idle == 0 and draws[0] - first == 1, "lean: the rebirth map redraws on a refresh only when the points or tree change (%d idle, %d after)" % [idle, draws[0] - first])
 	map.free()
+
+
+func _loan_terms_check(game) -> void:
+	## 1.11.x loans: pick a term (shorter is cheaper), interest by the hour on
+	## what you owe, pay back any amount any time; what is shown is paid.
+	_new_game(game, true)
+	game.sim_time = 1.7e9
+	game.counters["clock_seen"] = 0.0   # (earlier checks ran on the real clock)
+	game.cash = 0.0
+	var q0: Dictionary = game.loan_quote(3000.0, 0)
+	var q1: Dictionary = game.loan_quote(3000.0, 1)
+	var q2: Dictionary = game.loan_quote(3000.0, 2)
+	var ok := true
+	for i in Data.LOAN_TERMS.size():
+		var qi: Dictionary = game.loan_quote(3000.0, i)
+		ok = ok and absf(float(qi["total"]) - 3000.0 * (1.0 + float(Data.LOAN_TERMS[i][1]))) < 1e-6 and int(qi["count"]) == int(Data.LOAN_TERMS[i][2])
+	_check(ok and float(q0["total"]) < float(q1["total"]) and float(q1["total"]) < float(q2["total"]), "1.11.x loans: each term held to the end costs its rate; shorter is cheaper (%s / %s / %s)" % [game.money_short(float(q0["total"])), game.money_short(float(q1["total"])), game.money_short(float(q2["total"]))])
+	# A 1-day loan: every payment as shown, the total as quoted.
+	_check(game.take_loan(3000.0, 0) and float(game.loan()["term_h"]) == 24.0, "1.11.x loans: a 1-day loan")
+	game.cash = 0.0
+	var shown: Array = []
+	var paid: Array = []
+	for k in int(q0["count"]):
+		shown.append(game.loan_next_payment())
+		var c0: float = game.cash
+		game.sim_time = float(game.loan()["next"]) + 1.0
+		game._bank_tick(1.0)
+		paid.append(c0 - game.cash)
+	var same := true
+	for k in shown.size():
+		same = same and absf(float(shown[k]) - float(paid[k])) < 0.01
+	_check(same and game.loan().is_empty() and absf(game.cash + float(q0["total"])) < 0.01 and absf(float(paid[0]) - float(q0["payment"])) < 0.01, "1.11.x loans: each payment is the one shown, and all of them the quoted total (%s)" % str(paid))
+	# Borrow and repay at once: never free (the 2% least).
+	game.cash = 1.0e6
+	var why0: String = game.loan_block_reason()
+	game.take_loan(4000.0, 0)
+	var all0: float = game.loan_owed()
+	_check(not game.loan().is_empty(), "1.11.x loans: a second loan after the first (%s)" % why0)
+	_check(absf(all0 - 4000.0 * (1.0 + Data.LOAN_MIN_FEE)) < 0.01 and game.pay_loan(all0) > 0.0 and game.loan().is_empty() and absf(game.cash - 1.0e6 + 4000.0 * Data.LOAN_MIN_FEE) < 0.01, "1.11.x loans: borrowing and paying back at once costs the 2% least")
+	# Pay part early: interest so far first, then what you owe; it saves what it says.
+	game.cash = 1.0e6
+	game.take_loan(4000.0, 1)
+	game.sim_time += 3.0 * 3600.0
+	game._bank_tick(1.0)
+	var left0: float = game.loan_left_total()
+	var next0: float = game.loan_next_payment()
+	var sv: float = game.loan_pay_saves(2000.0)
+	var c1: float = game.cash
+	var p: float = game.pay_loan(2000.0)
+	_check(absf(p - 2000.0) < 0.01 and absf(c1 - game.cash - 2000.0) < 0.01 and sv > 0.0 and absf(game.loan_left_total() + 2000.0 - (left0 - sv)) < 0.01 and game.loan_next_payment() < next0, "1.11.x loans: paying part early saves what it says (%s) and the next payment drops" % game.money_short(sv))
+	# All of it early costs less than holding to the end, by what it says.
+	game.sim_time += 10.0 * 3600.0
+	game._bank_tick(1.0)
+	var lt: float = game.loan_left_total()
+	var all1: float = game.loan_owed()
+	var sv_all: float = game.loan_pay_saves(all1)
+	var c2: float = game.cash
+	_check(all1 < lt and absf(sv_all - (lt - all1)) < 0.01 and game.pay_loan(1.0e12) > 0.0 and game.loan().is_empty() and absf(c2 - game.cash - all1) < 0.01, "1.11.x loans: paying all early costs %s, not %s (saves %s)" % [game.money_short(all1), game.money_short(lt), game.money_short(sv_all)])
+	# A clock moved back takes no interest off.
+	game.take_loan(4000.0, 2)
+	game.sim_time += 5.0 * 3600.0
+	game._bank_tick(1.0)
+	var ow5: float = game.loan_owed()
+	game.sim_time -= 4.0 * 3600.0
+	game._bank_tick(1.0)
+	_check(game.loan_owed() >= ow5 - 0.001, "1.11.x loans: moving the clock back takes no interest off")
+	# Set back below the latest time seen, interest and payments still run on that time.
+	game.counters["clock_seen"] = game.sim_time + 9.0 * 3600.0
+	var left_cb: int = int(game.loan()["left"])
+	var cash_cb: float = game.cash
+	game._bank_tick(1.0)
+	_check(int(game.loan()["left"]) < left_cb and cash_cb - game.cash + game.loan_owed() > ow5 + 1.0, "1.11.x loans: a clock set back stops neither payments nor interest (exploit hunt)")
+	game.cash = 1.0e6
+	game.pay_loan(1.0e12)
+	_check(game.loan_block_reason() == "Clock is behind" and not game.take_loan(1000.0), "1.11.x loans: no loan while the clock is behind (as terms)")
+	game.counters["clock_seen"] = 0.0
+	# Paying back over the minus or with no cash does nothing.
+	game.cash = -5.0
+	_check(game.pay_loan(100.0) == 0.0, "1.11.x loans: no paying back from the minus")
+	game.cash = 1.0e6
+	game.pay_loan(1.0e12)
+	# A loan never pays by itself: the longest term, held, costs more than any fixed term earns
+	# on the same money over the same days (borrow or save, never both, stays too).
+	game.take_loan(game.loan_limit(), 2)
+	_check(not game.open_term(1, 1000.0) and game.savings_paused(), "1.11.x loans: no fixed term and no interest on savings while you owe")
+	game.pay_loan(1.0e15)
+
