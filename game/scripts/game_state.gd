@@ -10917,8 +10917,24 @@ func wheel_ready() -> bool:
 	return casino_full() and int(casino.get("wheel_day", -1)) < _today()
 
 
+func wheel_next_s() -> float:
+	## Seconds until the next free spin (0 while one is ready): it comes at
+	## local midnight, like every daily thing.
+	if wheel_ready():
+		return 0.0
+	var days := maxi(1, int(casino.get("wheel_day", -1)) - _today() + 1)
+	return maxf(0.0, float(days) * 86400.0 - fmod(_local_now(), 86400.0))
+
+
+static func wait_words(s: float) -> String:
+	## A wait in words, the Next row's style: "3 h 12 min" on a phone,
+	## "3h 12m" on a computer.
+	return _wait_text(s)
+
+
 func spin_wheel() -> Dictionary:
-	## Spins the free wheel: {index, kind ("cash"/"chips"), amount}. Saved at once.
+	## Spins the free wheel: {index, kind ("cash"/"chips"), amount, banked
+	## (the part Auto deposit put in savings)}. Saved at once.
 	if not wheel_ready():
 		return {}
 	if sim_time < 0.0:
@@ -10935,10 +10951,12 @@ func spin_wheel() -> Dictionary:
 			break
 	var seg: Array = Data.WHEEL[idx]
 	var amount := wheel_hour() * float(seg[1]) / 60.0
+	var banked := 0.0
 	if String(seg[0]) == "chips":
 		casino["chips"] = chips() + amount
 	else:
 		_pay(amount)   # a gift, like every reward (Auto deposit banks it)
+		banked = last_banked if auto_deposit else 0.0
 	casino["wheel_day"] = _today()
 	_bump("wheel_spins")
 	_task_progress("wheel", 1)
@@ -10946,7 +10964,7 @@ func spin_wheel() -> Dictionary:
 	recalc()
 	save_game()
 	flush_changes()
-	return {"index": idx, "kind": String(seg[0]), "amount": amount}
+	return {"index": idx, "kind": String(seg[0]), "amount": amount, "banked": banked}
 
 
 # ---- Casino night (C5, 1.9) -------------------------------------------------

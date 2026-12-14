@@ -7,6 +7,8 @@ const PRIZE_FS := 32   # the prize once the wheel stops (off the scale, named: R
 var _view: WheelView
 var _btn: Button
 var _prize: Label
+var _where: Label   # after a spin: where the prize went
+var _won := {}      # the last spin's result (Game.spin_wheel), shown once the wheel stops
 
 
 static func open() -> void:
@@ -44,6 +46,11 @@ func _ready() -> void:
 	_prize.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prize.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(_prize)
+	_where = UI.label("", UI.FS_BODY, UI.TEXT)
+	_where.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_where.visible = false
+	_right.add_child(_where)
 	# What the slices mean, as a small key: a slice wins that much time of
 	# your income, paid as cash, or as casino chips where it shows a chip.
 	var cap := HBoxContainer.new()
@@ -97,15 +104,46 @@ func _layout() -> void:
 func _show() -> void:
 	var ready := Game.wheel_ready()
 	_rate.text = "Each slice pays that much of your income.\n1 h is %s" % Game.money_short(hour_value())
-	_btn.text = "Spin · free" if ready else "Next spin tomorrow"
+	_btn.text = "Spin for free" if ready else next_words()
 	Page.set_enabled(_btn, ready)
 	if Kit.desktop and ready:
 		UI.paint(_btn, UI.TEXT, UI.INK, 8)
 	elif Kit.desktop:
 		UI.paint_off(_btn, 8)
-	if _prize.text == "":
-		_prize.text = "1 free spin a day" if ready else "Come back tomorrow"
+	if not _won.is_empty():
+		# The result, once: the prize big, where it went under it, and the
+		# button says when the next free spin comes.
+		_prize.add_theme_font_size_override("font_size", PRIZE_FS)
+		_prize.add_theme_color_override("font_color", UI.GOLD)
+		_prize.text = won_words(_won)
+		_where.text = where_words(_won)
+		_where.visible = true
+	elif _prize.text == "":
+		_prize.text = "Free spin ready" if ready else "Spun today"
 		_prize.add_theme_font_size_override("font_size", UI.FS_BODY)   # a quiet line, not a second title
+
+
+static func won_words(res: Dictionary) -> String:
+	## "You won £1.2M": the amount Game.spin_wheel() paid.
+	return "You won %s" % Game.money_short(float(res.get("amount", 0.0)))
+
+
+static func where_words(res: Dictionary) -> String:
+	## Where the prize went: chips, cash, or savings (Auto deposit).
+	if String(res.get("kind", "")) == "chips":
+		return "Added to your casino chips"
+	var amount := float(res.get("amount", 0.0))
+	var banked := float(res.get("banked", 0.0))
+	if banked >= amount - 0.005 and banked > 0.0:
+		return "Paid into your savings (Auto deposit)"
+	if banked > 0.0:
+		return "Added to your cash, %s into savings" % Game.money_short(banked)
+	return "Added to your cash"
+
+
+static func next_words() -> String:
+	## "Next free spin in 3 h 12 min" (at local midnight).
+	return "Next free spin in %s" % Game.wait_words(Game.wheel_next_s())
 
 
 func _input(e: InputEvent) -> void:
@@ -142,9 +180,7 @@ func _spin() -> void:
 	t.tween_property(_view, "angle", target, Motion.d(3.2)).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func():
 		_view.win(seg)
-		var what := "in chips" if String(res["kind"]) == "chips" else "cash"
-		_prize.add_theme_font_size_override("font_size", PRIZE_FS)
-		_prize.text = "+%s %s" % [Game.money_short(float(res["amount"])), what]
+		_won = res
 		Kit.haptic("success")
 		Kit.sound("fanfare")
 		_show())
@@ -395,5 +431,14 @@ class Pointer extends Control:
 		draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), UI.IVORY, 1.5, true)   # an ivory edge: it reads on every slice
 		draw_set_transform(Vector2.ZERO, 0.0)
 		CasinoGame.draw_ball(self, pin, 6.5, UI.BRASS_HI)
-		if since < WheelView.KICK_MS:
-			queue_redraw.call_deferred()   # let the flap fall back
+		# Let the flap fall back: one redraw a frame from _process. (This once
+		# asked for the next redraw from inside _draw, deferred, which ran in
+		# the same frame again and again until the kick was over: up to 140 ms
+		# a frame after every peg, the wheel's lag on a PC.)
+		set_process(since < WheelView.KICK_MS)
+
+	func _ready() -> void:
+		set_process(false)
+
+	func _process(_dt: float) -> void:
+		queue_redraw()

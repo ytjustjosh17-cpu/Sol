@@ -681,6 +681,7 @@ func _pages() -> void:
 	_ok(not got.is_empty() and absf(g.cash + g.chips() - cash0 - float(got["amount"])) < 0.01, "wheel: the prize is paid")
 	_ok(not got.is_empty() and absf(float(got["amount"]) - WheelSheet.prize(int(got["index"]))) < 0.01, "wheel: the sheet's figure (%s) is what it paid" % g.money_short(float(got.get("amount", 0.0))))
 	_ok(not g.wheel_ready() and g.spin_wheel().is_empty(), "wheel: only once a day")
+	await _wheel_clear(main, g)
 	g.reduce_motion = false
 	g.reset_game(true)
 
@@ -759,3 +760,67 @@ func _pages() -> void:
 	await create_timer(0.5).timeout
 	_ok(not lkit.landscape, "portrait again after turning back")
 	await _double_taps(main, g)
+
+
+func _find_sheet(n: Node) -> Node:
+	if n is WheelSheet:
+		return n
+	for c in n.get_children():
+		var r := _find_sheet(c)
+		if r != null:
+			return r
+	return null
+
+
+func _wheel_clear(main, g) -> void:
+	## 1.10.1: a free spin shows plainly (a dot on Items, the lobby's card),
+	## the result says what was won and where it went, and the spin never
+	## stalls a frame (the pointer once redrew in a loop for 140 ms a peg).
+	var kit = root.get_node("Kit")
+	main.tab_request(0)
+	await create_timer(0.2).timeout
+	main._update_badges()   # (the 1 s timer's job) the day's spin is used: no dot
+	g.casino["wheel_day"] = -1
+	main._update_badges()
+	_ok(main._nav._badges[3].visible, "wheel: a free spin puts a dot on Items")
+	var ip = ItemsPage.new()
+	main.push(ip)
+	await create_timer(0.4).timeout
+	_ok(ip._casino_row.sub_l.text == "Free spin ready", "wheel: the Items casino row says Free spin ready (%s)" % ip._casino_row.sub_l.text)
+	main.pop()
+	await create_timer(0.4).timeout
+	_ok(WheelSheet.where_words({"kind": "chips", "amount": 50.0}) == "Added to your casino chips"
+		and WheelSheet.where_words({"kind": "cash", "amount": 50.0, "banked": 0.0}) == "Added to your cash"
+		and WheelSheet.where_words({"kind": "cash", "amount": 50.0, "banked": 50.0}).begins_with("Paid into your savings"),
+		"wheel: the result says where the prize went (cash, chips or savings)")
+	g.reduce_motion = false
+	WheelSheet.open()
+	await create_timer(0.6).timeout
+	var ws = _find_sheet(root)
+	_ok(ws != null and ws._prize.text == "Free spin ready" and ws._btn.text == "Spin for free", "wheel: the sheet says a free spin is ready")
+	if ws == null:
+		return
+	var chips0: float = g.chips()
+	var te0: float = g.total_earned
+	ws._spin()
+	var worst := 0.0
+	var t0 := Time.get_ticks_msec()
+	var last := t0
+	while Time.get_ticks_msec() - t0 < 3800:
+		await process_frame
+		var now := Time.get_ticks_msec()
+		worst = maxf(worst, float(now - last))
+		last = now
+	await create_timer(0.3).timeout
+	var won: Dictionary = ws._won
+	var paid: float = (g.chips() - chips0) if String(won.get("kind", "")) == "chips" else (g.total_earned - te0)
+	_ok(not won.is_empty() and absf(paid - float(won["amount"])) < 0.01 and ws._prize.text == "You won " + g.money_short(paid),
+		"wheel: the big line is the prize paid (%s, paid %s)" % [ws._prize.text, g.money_short(paid)])
+	_ok(ws._where.visible and ws._where.text == WheelSheet.where_words(won), "wheel: and where it went (%s)" % ws._where.text)
+	_ok(ws._btn.text.begins_with("Next free spin in ") and not g.wheel_ready() and g.wheel_next_s() > 0.0 and g.wheel_next_s() <= 86400.0,
+		"wheel: the button says when the next free spin comes (%s)" % ws._btn.text)
+	_ok(worst < 100.0, "wheel: no frame stalls while it spins (longest %d ms)" % int(worst))
+	kit.close_top()
+	await create_timer(0.4).timeout
+	main._update_badges()
+	_ok(not main._nav._badges[3].visible, "wheel: the Items dot goes once the spin is used")

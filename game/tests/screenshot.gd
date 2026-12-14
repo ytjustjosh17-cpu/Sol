@@ -822,6 +822,12 @@ func _run() -> void:
 	WheelSheet.open()
 	await create_timer(0.8).timeout
 	await _shot("39b_wheel")
+	# The result: what was won and where it went (Less motion: the wheel stops at once).
+	g.reduce_motion = true
+	_wheel_sheet(root)._spin()
+	await create_timer(0.4).timeout
+	await _shot("39c_wheel_won")
+	g.reduce_motion = false
 	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
 	var vp = _game("poker", load("res://scripts/video_poker_page.gd").new())
@@ -2064,3 +2070,13 @@ func _back() -> void:
 		main.show_page(_home)
 		return
 	main.pop()
+
+
+func _wheel_sheet(n: Node) -> Node:
+	if n is WheelSheet:
+		return n
+	for c in n.get_children():
+		var r := _wheel_sheet(c)
+		if r != null:
+			return r
+	return null

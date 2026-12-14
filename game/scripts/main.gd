@@ -1096,9 +1096,9 @@ static func whats_new_unseen() -> bool:
 
 func _update_badges() -> void:
 	## Few dots: only a reward to claim (Earn: goals and the daily gift,
-	## Profile: achievements) or an update. Opening the tab clears its dot
+	## Profile: achievements, Items or Casino: the free daily spin) or an update. Opening the tab clears its dot
 	## until something new arrives.
-	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 3: (0 if Kit.desktop or not Game.night_offered() else 1), 4: (0 if Kit.desktop else Game.unclaimed("ach")) + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
+	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 3: (0 if Kit.desktop or not Game.night_offered() else 1) + (0 if Kit.desktop or not Game.wheel_ready() else 1), 4: (0 if Kit.desktop else Game.unclaimed("ach")) + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
 	# C1: a system that just opened marks where it lives (Goals on Earn,
 	# Property on Invest, the Bank on Profile) until it is looked at. A
 	# computer marks their own sections instead (_gate_sidebar).
@@ -1118,7 +1118,7 @@ func _update_badges() -> void:
 		# A computer: rewards to claim mark Goals, where they are claimed,
 		# and medals to claim mark Achievements (Profile keeps updates and
 		# what's new).
-		var extra := {SEC_GOALS: int(counts.get(0, 0)), SEC_ACH: Game.unclaimed("ach")}
+		var extra := {SEC_GOALS: int(counts.get(0, 0)), SEC_ACH: Game.unclaimed("ach"), SEC_CASINO: (1 if Game.wheel_ready() else 0)}
 		for si in extra.keys():
 			var n := int(extra[si])
 			var key := str(si)
@@ -1161,6 +1161,9 @@ static func _dot_why(i: int) -> String:
 			var n := Game.unclaimed("goal") + Game.unclaimed("streak")
 			if n > 0:
 				parts.append("%d %s to claim" % [n, "reward" if n == 1 else "rewards"])
+		6:
+			if Game.wheel_ready():
+				parts.append("a free spin")
 		12:
 			var a := Game.unclaimed("ach")
 			if a > 0:

@@ -133,7 +133,10 @@ func build() -> void:
 	_left.add_child(_wallet())
 	# The free daily wheel: a banner only while a spin is waiting.
 	_wheel_card = PanelContainer.new()
-	_wheel_card.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
+	var wbox := UI.box(UI.PANEL, 16)
+	wbox.border_color = Color(UI.GOLD, 0.6)   # a gold edge: a free spin waits
+	wbox.set_border_width_all(1)
+	_wheel_card.add_theme_stylebox_override("panel", wbox)
 	_left.add_child(_wheel_card)
 	_wheel_row = Row.new("", "", true)
 	_wheel_row.set_lead(CasinoArt.new("wheel", 40.0))
@@ -696,7 +699,7 @@ func refresh() -> void:
 	if night:
 		_night_l.text = "Casino night: these chips are on the house. Leave any time; up to %s comes back as cash." % Game.money_short(Game.night_given())
 	_wheel_card.visible = Game.wheel_ready()
-	_wheel_row.set_texts("Daily wheel", "A free spin is ready", "Spin")
+	_wheel_row.set_texts("Free spin ready", "Daily wheel", "Spin")
 	_refresh_recent()
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var won := float(Game.counters.get("casino_won", 0.0))

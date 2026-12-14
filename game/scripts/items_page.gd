@@ -209,7 +209,8 @@ func refresh() -> void:
 	elif open:
 		# A very narrow row (a fold's cover): the amount without "Chips".
 		var narrow := Kit.narrow()
-		_casino_row.set_texts("Casino", "", (("" if narrow else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
+		_casino_row.set_texts("Casino", "Free spin ready" if Game.wheel_ready() else "", (("" if narrow else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
+		_casino_row.sub_l.add_theme_color_override("font_color", UI.GOLD if Game.wheel_ready() else UI.SUB)
 		_casino_row.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
 	else:
 		_casino_row.set_texts("Casino", "Opens in Rebirth tree", "")

@@ -279,7 +279,7 @@ func _top_row() -> void:
 	var wart := CasinoPage.CasinoArt.new("wheel", 34.0)
 	wart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wrow.add_child(wart)
-	_wheel_b = DeskUI.button("Spin", "secondary", "1 free spin a day: each slice pays your income for that time")
+	_wheel_b = DeskUI.button("Free spin", "secondary", "1 free spin a day: each slice pays your income for that time")
 	_wheel_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_wheel_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wheel_b.custom_minimum_size.x = 64.0
@@ -419,8 +419,9 @@ func refresh() -> void:
 		_result_l.add_theme_color_override("font_color", UI.sub())
 	var ready := Game.wheel_ready()
 	_wheel_b.visible = ready
-	_wheel_l.visible = not ready
-	_wheel_l.text = "Full casino" if Game.night_active() else "Tomorrow"   # C5: not on a Casino night
+	_wheel_l.text = "Ready" if ready else ("Full casino" if Game.night_active() else "Tomorrow")   # C5: not on a Casino night
+	_wheel_l.add_theme_color_override("font_color", UI.GOLD if ready else UI.sub())
+	_wheel_l.tooltip_text = "" if ready or Game.night_active() else WheelSheet.next_words()
 	# A group whose games wait on High tables says its price on its header.
 	for gname in _groups.keys():
 		var gd: Dictionary = _groups[gname]

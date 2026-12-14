@@ -1,5 +1,14 @@
 # Changelog
 
+## Smoother daily wheel
+
+- The daily wheel no longer stutters while it spins, on a PC and on a phone. Its pointer kept redrawing in a loop after every peg, holding up each frame.
+
+## Free daily spin, easier to see
+
+- A free spin waiting now shows plainly: a dot on Items (on a PC, on Casino), "Free spin ready" on the Items casino row, and a gold-edged "Free spin ready" card in the casino. On a PC the casino's top panel says Ready beside a Free spin button.
+- After the spin you get one clear result: "You won £1.2M" in big gold text, where it went (your cash, your casino chips, or savings with Auto deposit), and when the next free spin comes.
+
 ## Sol 1.10: play test fixes
 
 Released as v1.10.0.

@@ -4791,6 +4791,22 @@ func _v16(game) -> void:
 	game.casino["wheel_day"] = -1
 	var sp2: Dictionary = game.spin_wheel()
 	_check(not sp2.is_empty() and float(sp2["amount"]) >= Data.WHEEL_MIN_H * 5.0 / 60.0 - 0.01, "p6 F10: the wheel pays on at least %s an hour with no company (%s)" % [game.money_short(Data.WHEEL_MIN_H), game.money_short(float(sp2.get("amount", 0.0)))])
+	# 1.10.1: the next free spin is at local midnight, and the result says
+	# what Auto deposit put in savings (the sheet's "where it went").
+	_check(not game.wheel_ready() and game.wheel_next_s() > 0.0 and game.wheel_next_s() <= 86400.0 and absf(fmod(game._local_now() + game.wheel_next_s(), 86400.0)) < 1.0,
+		"1.10.1: the next free spin comes at local midnight (in %s)" % game.wait_words(game.wheel_next_s()))
+	game.casino["wheel_day"] = -1
+	_check(game.wheel_next_s() == 0.0, "1.10.1: no wait while a free spin is ready")
+	game.auto_deposit = true
+	var sp3: Dictionary = {}
+	for k in 40:   # until a cash slice comes up
+		game.casino["wheel_day"] = -1
+		sp3 = game.spin_wheel()
+		if String(sp3.get("kind", "")) == "cash":
+			break
+	if String(sp3.get("kind", "")) == "cash":
+		_check(absf(float(sp3.get("banked", -1.0)) - game.last_banked) < 0.01, "1.10.1: a wheel cash prize says what Auto deposit banked (%s of %s)" % [game.money_short(float(sp3.get("banked", 0.0))), game.money_short(float(sp3["amount"]))])
+	game.auto_deposit = false
 	# p1 H2: the monthly sun goal counts a caught sun.
 	_eco14_setup(game)
 	var sun_ok := false
