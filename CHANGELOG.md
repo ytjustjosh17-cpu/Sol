@@ -2,16 +2,22 @@
 
 ## The browser version updates itself when left open
 
+Released as v1.11.1.
+
 - Browser: while a new version waits, a band across the top says "Update ready · Tap to refresh" (the PC design keeps its Update ready chip in the top bar). One tap saves and loads the new Sol.
 - Left open with nobody pressing anything for 4 minutes, it updates by itself and comes back on the tab you were on, with a quiet "Updated to v..." once. Never with a sheet open, in a casino round, a recording or a Landfall match: it waits until it is safe. It tries this only once per version, so it can never reload over and over.
 - The check for a new version waits while the tab is in the background and adds nothing that builds up over time (checked running every second for a minute: no growth).
 
 ## Landfall: Back asks first, troop numbers easy to read
 
+Released as v1.11.1.
+
 - Pressing Back during a Landfall match no longer ends it straight away. The match pauses and asks "Leave match? You'll lose this match", with Leave and Keep playing. Back again leaves.
 - Troop numbers on the map sit on a small dark pill, so they read on every land colour (your own red number used to vanish on your red land).
 
 ## Bet what you like
+
+Released as v1.11.1.
 
 - No bet limit in the casino: bet any amount up to the chips you hold. Tables and machines you unlock stay the same.
 - Tap the bet to type one. Shorthand works: 5000, 2.5M, 1T, or Max, Half and All in. A line under the box says if something is wrong.
@@ -21,6 +27,8 @@
 - Stocks and Crypto: a change of 100% or more reads "+123%" so it no longer runs off its row on a PC.
 
 ## Slots feel more like a real machine
+
+Released as v1.11.1.
 
 - Free spins start with a short card over the machine: "Bonus", how many free spins, "Get ready". It goes by itself and never blocks a tap.
 - During free spins the top of the machine shows the spins left and the total won so far, updated every spin.
