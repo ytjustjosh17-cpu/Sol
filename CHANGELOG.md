@@ -18,6 +18,8 @@
 
 ## Neon Reef is a big 8 by 6 machine
 
+Released as v1.11.0.
+
 - Neon Reef in the casino now has 8 reels of 6 rows instead of 5 by 3. Lines are gone: 5 or more of the same symbol touching side by side pay, and bigger groups pay much more (15 or more pay 50 times a group of 5). The wild joins any group.
 - It pays back the same as before over time, wins about as often (nearly half of spins) and gives free spins about as often (1 spin in 48). Free spins, the Bonus buy (same price) and the jackpot work as before.
 - The paytable shows what groups of 5, 8, 12 and 15 or more pay at your bet.
@@ -25,14 +27,20 @@
 
 ## Lighter PC scene, news caption never cut off
 
+Released as v1.11.0.
+
 - PC and browser: the moving scene on Earn (light, clouds, birds, dust and traffic) and the small birds, cars and boats on company pictures now keep their shapes instead of rebuilding them every frame. The browser version makes about 400 graphics objects a second instead of about 4,800, with the same look. Phones are unchanged.
 - The Stocks and Coin Wallet news card's small caption ("News · Transport · Huge") now spans the whole card, so it is never cut off on a small or sideways screen, whatever the headline.
 
 ## Goals say plainly what to do and where
 
+Released as v1.11.0.
+
 - Every goal on the Goals page (today, this week, this month) now has a small grey line saying what to do and where, for example "A deal waits on Business every 12 to 25 minutes of play." Tap a goal to jump to the right screen, as before. City event goals say where too. On the PC the line shows when you hover a goal. Goal ids and saves are unchanged.
 
 ## Autospin plays on, free spins show what you win
+
+Released as v1.11.0.
 
 - Autospin on the slots and the Sun Forge no longer stops for small wins. It keeps going until free spins, a win of 20 times your bet, no chips, its count of spins, or you tap Stop.
 - New on the Sun Forge (the slots had it): "Until free spins". It keeps spinning until free spins, a huge win (50 times your bet), no chips, or Stop.
@@ -41,9 +49,13 @@
 
 ## Cheaper video promotions
 
+Released as v1.11.0.
+
 - Promoting a video costs less late in the game and usually pays back more: about half the price it was, and on average ad pay brings back 140% of it (was about all of it). Luck still decides: some promotions lose, the lucky ones pay back over three times. Still three a day.
 
 ## Landfall: a new strategy game on the PC
+
+Released as v1.11.0.
 
 - Landfall, a new app on the PC (App Installer): take a small island from 3 to 5 computer rivals in 6-minute matches. Pick how many troops to send (25, 50 or 75%) and tap a neighbour's land. Hills and towns are harder to take; towns raise your troop cap. Ask one rival at a time for a short truce. Win by holding 70% of the island or being the biggest when time runs out. Pause any time; a match also pauses itself when you switch away. Works on phone and PC, touch and mouse.
 - Easy, Normal and Hard, each with its own rivals: Builders, Raiders and Opportunists. On Hard they team up on the leader.
@@ -54,6 +66,8 @@
 
 ## A cleaner city behind the Earn tower
 
+Released as v1.11.0.
+
 - The city behind the tower on Earn is redrawn (phone and PC). The busy rows of thin towers covered in tiny red dots are gone: now a calm far city and a darker middle row stand behind, with no stray lights.
 - Each company you own is its own building in front: a shop has a sawtooth roof, TV a mast, the bank a dome, construction a crane, a stadium its floodlights. Lit windows sit together on whole floors, and more floors light up as a company grows. On a PC they stand clear of the pylon.
 - The block on the right has real detail now: ribbon windows, a roof plant room, the sun on its edge and a blade sign on brackets.
@@ -61,6 +75,8 @@
 - Phone: Goals, Spend and My PC now spread across the top of Earn (left, middle and right; they close up while Service shows at the top right), and the Level, Boost and Auto taps cards centre their icon, name and value.
 
 ## More secrets to find
+
+Released as v1.11.0.
 
 - Eight new secrets hide around the game, on the phone and on the PC. Each shows a small toast with its name when found, then climbs the Secrets medal. No money, no income bonus, and the list never says how. Maintainers: see the comment above `SECRETS` in `data.gd`.
 

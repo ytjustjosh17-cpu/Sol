@@ -62,4 +62,4 @@ Full check ALL PASS, then release as **1.11.0** after 1.10.5 is out.
 
 ## Status
 
-Planned 14 Dec 2026.
+Released as **1.11.0** (14 Dec 2026) with Landfall and the other work on main (Neon Reef, secrets, goals text, Earn city, PC scene). Measured: a casual player wins Easy about 81%, Normal 51%, Hard 29%; a skilled one Hard about 50%; a new player who taps a lot still wins Easy about 63%. Pacing robot Completion 90% 0.8 days sooner (3.8%). Play test fixes in (auto-pause, stale match closed, clearer tips, later matches capped). Left for later: Back during a match ends it without asking; your troop number on red land is hard to read; the browser self-update (held from 1.11.0, its reload test failed on CI).
