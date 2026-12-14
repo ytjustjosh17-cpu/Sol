@@ -1,7 +1,7 @@
 // The browser version left open with an auto clicker keeps its memory flat
 // (1.10.4). A friend's browser ran out of memory after a night of it: the
 // engine's browser code kept every WebGL name and every sound's message port
-// it ever made (tools/web_engine_fixes.py now fixes both in the build).
+// it ever made (tools/web_engine_fixes.sh now fixes both in the build).
 // Proves, in a headless Chromium at the PC size, tapping 15 times a second:
 //   1. the build has the fixes (build_web.sh applied them);
 //   2. WebGL names are reused: thousands of buffers and vertex arrays are
@@ -97,7 +97,7 @@ async function livePorts(cdp) {
 
 (async () => {
   const js = fs.readFileSync(path.join(src, 'index.js'), 'utf8');
-  ok(js.startsWith('/*sol-web-fixes*/'), 'the build has the engine memory fixes (tools/web_engine_fixes.py)');
+  ok(js.startsWith('/*sol-web-fixes*/'), 'the build has the engine memory fixes (tools/web_engine_fixes.sh)');
 
   const srv = await serve();
   const browser = await chromium.launch();

@@ -42,7 +42,7 @@ for f in index.html index.js index.wasm index.pck; do
 done
 # 1.10.4: the engine's browser code kept every WebGL name and sound port
 # ever made, so a night left open ran the browser out of memory.
-python3 -I "$ROOT/tools/web_engine_fixes.py" build/web/index.js
+"$ROOT/tools/web_engine_fixes.sh" build/web/index.js
 if grep -qaE "ext/(Switzer|Tanker)[A-Za-z-]*\.(bin|fontdata)" build/web/index.pck; then
 	echo "Fontshare fonts are in the web build"; exit 1
 fi
