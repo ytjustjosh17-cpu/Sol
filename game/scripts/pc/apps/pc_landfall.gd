@@ -740,6 +740,10 @@ func _on_truce() -> void:
 	if tw > 0 and not truce_mode:
 		AppWindow.no(truce_b, "Truce with %s for %ds more" % [player_name(tw), int(ceil(sim.truce_left(1)))])
 		return
+	var cd := sim.truce_cooldown(1)
+	if cd > 0.0 and not truce_mode:
+		AppWindow.no(truce_b, "Ask for a truce again in %ds" % int(ceil(cd)))   # a tap on a rival would only be refused unasked
+		return
 	Kit.tick()
 	truce_mode = not truce_mode
 	_say("Tap a rival to ask for a truce" if truce_mode else "")

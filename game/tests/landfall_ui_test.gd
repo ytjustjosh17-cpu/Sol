@@ -404,6 +404,13 @@ func _words(app) -> void:
 	_ok(_toasted("%d attacks at once at most" % sim.ATTACK_CAP), "a fourth attack says why (not 'too few troops')")
 	sim._atk = keep
 	await _settle(0.1)
+	# Truce right after one was refused (or ended): it says when, instead of
+	# a tap on a rival reading "refused" when nobody was asked.
+	sim._truce_cd[1] = sim.tick + 100
+	await _click(app.truce_b)
+	_ok(not app.truce_mode and _toasted("Ask for a truce again in %ds" % int(ceil(sim.truce_cooldown(1)))) or _toasted("Ask for a truce again in %ds" % (int(ceil(sim.truce_cooldown(1))) + 1)), "Truce in its wait says when you can ask again")
+	sim._truce_cd[1] = 0
+	await _settle(0.1)
 
 
 func _stale() -> void:
