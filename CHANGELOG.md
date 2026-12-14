@@ -7,6 +7,7 @@
 - What one round pays is still capped (it grows with your income). When a big win could pass it, a gold line right under your bet says so. Max now picks the biggest bet whose wins are paid in full.
 - Bonus buy: pick the spin bet from a row of sizes you can afford (or type one). The price for each is shown. It no longer depends on your spin bet.
 - Casino wording is shorter and plainer in many places.
+- Stocks and Crypto: a change of 100% or more reads "+123%" so it no longer runs off its row on a PC.
 
 ## Slots feel more like a real machine
 

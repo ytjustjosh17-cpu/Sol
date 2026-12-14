@@ -205,7 +205,7 @@ func _rules() -> void:
 	var outside: Array = CasinoPage.NO_JACKPOT.map(func(gid): return String(CasinoPage._game(String(gid))[1]))
 	var lines: PackedStringArray = [
 		"Chips: 1 to 1 with cash, no fee.",
-		"Bet as much as you like · wins up to %s a round." % Game.money_short(Game.casino_max_win()),
+		"Any bet · max win %s a round." % Game.money_short(Game.casino_max_win()),
 		"The win limit grows with income.",
 		"Jackpot %s · bet %s+ · 1 in %s · %s+ wins it all" % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), Game.group(int(round(1.0 / Data.JP_CHANCE))), Game.money_short(Game.casino_ref_bet())],
 		"Smaller bets win a share. %d%% of wins feeds the jackpot." % int(round(Data.JP_TRIM * 100.0)),
@@ -243,7 +243,8 @@ func _top_row() -> void:
 	var lim := HBoxContainer.new()
 	lim.add_theme_constant_override("separation", 18)
 	wv.add_child(lim)
-	_bet_l = _mini(lim, "Jackpot bet", "A bet this big or more wins the whole jackpot. Grows with your income.")
+	_bet_l = _mini(lim, "Max bet", "")
+	_bet_l.get_parent().visible = false   # 1.11.x: no bet limit (the rules line names the jackpot bet)
 	_win_l = _mini(lim, "Max win", "The most one round can pay. Grows with your income.")
 	# The sign: the casino's name in neon, the jackpot under it.
 	_sign = Sign.new()

@@ -127,7 +127,10 @@ func set_texts_change(t: String, s: String, v: String, pct: float) -> void:
 
 
 static func change_text(pct: float) -> String:
-	return ("▲ +" if pct >= 0.0 else "▼ −") + "%.2f%%" % absf(pct)
+	## Fewer decimals for a big move ("+123%", "+12.3%", "+1.23%"), so the
+	## note keeps its width (a +123.48% day once ran off a Stocks row).
+	var a := absf(pct)
+	return ("▲ +" if pct >= 0.0 else "▼ −") + (("%.0f%%" % a) if a >= 100.0 else (("%.1f%%" % a) if a >= 10.0 else "%.2f%%" % a))
 
 
 var _note_col := Color(0, 0, 0, 0)

@@ -2966,17 +2966,36 @@ class BetBar extends HBoxContainer:
 			_chose())
 
 	func show_text(t: String, sub := "", warn := false) -> void:
-		## warn: the line under the amount is the cap note (gold).
+		## warn: the line under the amount is the cap note (gold). A cap note
+		## too wide for its slot says less ("Max win £887B", then "Capped").
 		_l.text = t
-		_sub.text = sub
+		_sub_raw = sub
+		_warn = warn
+		_fit_sub()
 		_sub.visible = sub != ""
 		_sub.add_theme_color_override("font_color", UI.GOLD if warn else UI.sub())
 		_fit_value()
+
+	var _sub_raw := ""
+	var _warn := false
+
+	func _fit_sub() -> void:
+		var sub := _sub_raw
+		if _warn and _mid != null and _mid.size.x > 0.0:
+			var f := _sub.get_theme_font("font")
+			var fs := _sub.get_theme_font_size("font_size")
+			for alt in [_sub_raw, _sub_raw.replace("Wins capped at", "Max win"), "Capped"]:
+				sub = String(alt)
+				if f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= _mid.size.x - 4.0:
+					break
+		if _sub.text != sub:
+			_sub.text = sub
 
 	func _fit_value() -> void:
 		## The amount shrinks (24 down to 15) rather than run out of its slot.
 		if _l == null or _mid == null or _mid.size.x <= 0.0:
 			return
+		_fit_sub()
 		var fs := 24 if not Kit.desktop else 20
 		while fs > 15 and UI.DISPLAY.get_string_size(_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > _mid.size.x - 2.0:
 			fs -= 1
