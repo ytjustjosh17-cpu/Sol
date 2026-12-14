@@ -1,5 +1,11 @@
 # Changelog
 
+## Lighter Earn screen on phones and in a browser
+
+- Rain and fog over the tower now move 10 times a second on a phone or in a phone-sized browser (was 15), like the passing car. Each step redraws the whole screen, so the Earn tab draws about a third less while it rains.
+- The guide's pulsing ring for new players redraws 20 times a second instead of 60. It moves only 3 pixels, so it looks the same.
+- Measured in the browser (headless Chrome, software graphics, phone size): the quiet tabs use about 4% of the main thread (16 to 27% with the processor slowed 4 times, like a cheap phone); a full load downloads 10.5 MB and takes about 7 s (27 s slowed 4 times).
+
 ## Runs smoother on phones, PCs and browsers; old code removed
 
 Released as v1.10.2.

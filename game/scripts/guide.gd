@@ -372,7 +372,18 @@ func _process(delta: float) -> void:
 		_place_slim()
 	else:
 		_place_card()
-	queue_redraw()
+	# The ring's pulse is 3 px: 20 redraws a second look the same as 60 on a
+	# phone, and each one redraws the whole screen. A moved ring draws at once.
+	_redraw_acc += delta
+	if _ring != _drawn_ring or _redraw_acc >= Kit.redraw_step(REDRAW_S):
+		_redraw_acc = 0.0
+		_drawn_ring = _ring
+		queue_redraw()
+
+
+const REDRAW_S := 0.05
+var _redraw_acc := 0.0
+var _drawn_ring := Rect2()
 
 
 func _set_slim(on: bool) -> void:

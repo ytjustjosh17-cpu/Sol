@@ -94,7 +94,7 @@ static func shade(ci: CanvasItem, rect: Rect2, clip: PackedVector2Array) -> void
 
 class Layer extends Control:
 	## Rain streaks or drifting fog over a scene. Cheap: a few lines and bands,
-	## redrawn at about 15 frames a second only while it rains or fogs, and
+	## redrawn at about 10 frames a second only while it rains or fogs, and
 	## never with Less motion (then it is drawn once, still).
 	var _kind := ""
 	var _t := 0.0
@@ -132,7 +132,7 @@ class Layer extends Control:
 			return
 		_t += delta
 		_acc += delta
-		if _acc >= 1.0 / 15.0 or SkyTime._DESK:
+		if _acc >= 0.1 or SkyTime._DESK:   # phones: 10 a second, like the street's car (each one redraws the whole screen)
 			_acc = 0.0
 			queue_redraw()
 
