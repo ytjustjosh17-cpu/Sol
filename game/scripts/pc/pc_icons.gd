@@ -162,6 +162,17 @@ static func paint(ci: CanvasItem, id: String, r: Rect2, fallback_icon := "") -> 
 			line.call(Vector2(11, 16), Vector2(15, 19), L, 1.5)
 			line.call(Vector2(15, 19), Vector2(20, 14), L, 1.5)
 			line.call(Vector2(20, 14), Vector2(26, 17), L, 1.5)
+		"landfall":
+			# A little island with a flag on its hill: Landfall (1.11).
+			poly.call([Vector2(2, 24), Vector2(7, 19), Vector2(13, 17), Vector2(18, 12), Vector2(24, 15), Vector2(30, 23), Vector2(27, 27), Vector2(5, 27)], O)
+			poly.call([Vector2(4, 24.5), Vector2(8, 20.5), Vector2(13.5, 18.5), Vector2(18, 13.8), Vector2(23.5, 16.4), Vector2(28, 23), Vector2(26, 25.6), Vector2(6, 25.6)], F)
+			poly.call([Vector2(18, 13.8), Vector2(23.5, 16.4), Vector2(28, 23), Vector2(26, 25.6), Vector2(19, 25.6), Vector2(21, 19)], D)
+			poly.call([Vector2(8, 20.5), Vector2(13.5, 18.5), Vector2(18, 13.8), Vector2(15, 19.5), Vector2(10, 21.5)], L)
+			b.call(1, 28, 30, 2, S)
+			b.call(5, 30, 22, 1.5, Color(S, 0.6))
+			line.call(Vector2(18, 13.5), Vector2(18, 2.5), O, 1.6)
+			poly.call([Vector2(18.6, 2.5), Vector2(27, 5), Vector2(18.6, 8)], O)
+			poly.call([Vector2(19.4, 3.6), Vector2(24.6, 5), Vector2(19.4, 6.7)], L)
 		"personalise":
 			# A framed picture on an easel: a little red sun over hills.
 			line.call(Vector2(8, 30), Vector2(12, 22), O, 2.0)
