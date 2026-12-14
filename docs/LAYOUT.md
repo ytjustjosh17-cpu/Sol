@@ -298,6 +298,16 @@ Scene code reads these through Kit:
   on phones (and at Low), 0 (every frame) on a computer. Animate from
   `delta` in `_process`, never in fixed steps:
   `_acc += delta; if _acc >= Kit.redraw_step(0.1): _acc = 0.0; queue_redraw()`.
+- Something redrawn every frame on a computer draws its shapes with `FxMesh`
+  (1.10.5), not `draw_colored_polygon`, `draw_circle` or a wide `draw_line`:
+  each of those makes new GPU buffers every time it is drawn (Earn's moving
+  scene made about 4,800 a second in the browser, a phone about 180).
+  `FxMesh.poly(key, pts)`, `circle(r)` and `line(key, pts, width)` build a white
+  shape once; `FxMesh.at(ci, mesh, pos, colour)` moves and tints it. Shapes
+  that only sway slowly go on a layer that redraws less often (`SceneFx`'s
+  light shafts and glow: 10 a second). `desktop_test` checks Earn's scene makes
+  no new shapes while it plays; `web_memory_test.js` caps WebGL objects at the
+  PC size (under 1,500 a second; about 400 now).
 - Only the real PC build (feature `desktop`) or `--manage-window` touches the
   window or the file; `--desktop` renders and tests never do.
 

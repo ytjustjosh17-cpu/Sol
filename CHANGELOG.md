@@ -1,5 +1,10 @@
 # Changelog
 
+## Lighter PC scene, news caption never cut off
+
+- PC and browser: the moving scene on Earn (light, clouds, birds, dust and traffic) and the small birds, cars and boats on company pictures now keep their shapes instead of rebuilding them every frame. The browser version makes about 400 graphics objects a second instead of about 4,800, with the same look. Phones are unchanged.
+- The Stocks and Coin Wallet news card's small caption ("News · Transport · Huge") now spans the whole card, so it is never cut off on a small or sideways screen, whatever the headline.
+
 ## Goals say plainly what to do and where
 
 - Every goal on the Goals page (today, this week, this month) now has a small grey line saying what to do and where, for example "A deal waits on Business every 12 to 25 minutes of play." Tap a goal to jump to the right screen, as before. City event goals say where too. On the PC the line shows when you hover a goal. Goal ids and saves are unchanged.

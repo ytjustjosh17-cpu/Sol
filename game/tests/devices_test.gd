@@ -68,6 +68,49 @@ func _soft(c: bool, what: String, strict: bool) -> void:
 		print("WARN  " + what)
 
 
+func news_worst(coin: bool) -> Dictionary:
+	## The news item whose caption and move need the most room together (the
+	## card's caption gets what the move leaves), so the layout check never
+	## depends on which headline happens to be showing (1.10.5: it once failed
+	## on one size only for "News · Energy · Small").
+	var f: Font = main.get_theme_font("font")
+	var syms: Array = []
+	var items: Array = []
+	if coin:
+		for c in Data.COINS:
+			syms.append(String(c[0]))
+		for m in Data.MOODS.keys():
+			items.append({"text": "x", "sym": "", "mood": m, "pct": 0.0})
+		for s in syms:
+			for up in [true, false]:
+				items.append({"text": "x", "sym": s, "mine": up, "pct": 50.0 if up else -50.0})
+	else:
+		for c in Data.STOCKS:
+			syms.append(String(c[0]))
+		syms.append_array(Data.SECTORS)
+	for s in syms:
+		for pct in [7.99, -7.99, 24.99, -24.99, 99.99, -99.99, 199.99]:
+			items.append({"text": "x", "sym": s, "pct": pct})
+	var best := {}
+	var best_w := -1.0
+	for it in items:
+		var cap: String = load("res://scripts/invest_page.gd").news_caption(it)
+		var w := f.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, kit.fs_caption()).x \
+			+ f.get_string_size(load("res://scripts/news_page.gd").move_text(it), HORIZONTAL_ALIGNMENT_LEFT, -1, load("res://scripts/ui.gd").FS_SECONDARY).x
+		if w > best_w:
+			best_w = w
+			best = it
+	return best
+
+
+func _worst_news(g) -> void:
+	for coin in [false, true]:
+		var it: Dictionary = news_worst(coin).duplicate()
+		it["text"] = "Shares slide as a long headline about the market wraps onto a second line"
+		it["t"] = g.now()
+		g.news.append(it)
+
+
 func _settle(t := 0.02) -> void:
 	## Layout needs frames more than time (motion is reduced: tweens take 0.01 s).
 	for i in 4:
@@ -350,6 +393,7 @@ func _device(d: Dictionary) -> void:
 	main._pages[0].refresh()
 	main.show_page(1)
 	await _settle(0.05)
+	_worst_news(g)   # 1.10.5: the news cards show their longest caption, never a random one
 	# 1.8: a Bot Trader with money in and a few trades, for its card and page.
 	g.buy_bot()
 	g.buy_bot_up("strat")

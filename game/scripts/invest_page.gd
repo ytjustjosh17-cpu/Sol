@@ -608,12 +608,15 @@ func _set_news(r: Row, it: Dictionary) -> void:
 	r.get_parent().visible = not it.is_empty()   # no empty "No news" card
 	if it.is_empty():
 		return
-	var pct := float(it["pct"])
-	var move := NewsPage.move_text(it)
+	r.set_texts(String(it["text"]), news_caption(it), NewsPage.move_text(it))
+	r.value_l.add_theme_color_override("font_color", NewsPage.move_color(it))
+
+
+static func news_caption(it: Dictionary) -> String:
+	## The news card's caption: "News · DPW · Small" ("Crypto" for the mood).
 	var tag := Game.news_size(it)
 	var sym := String(it["sym"]) if String(it["sym"]) != "" else "Crypto"
-	r.set_texts(String(it["text"]), "News · " + sym + (" · " + tag if tag != "" else ""), move)
-	r.value_l.add_theme_color_override("font_color", NewsPage.move_color(it))
+	return "News · " + sym + (" · " + tag if tag != "" else "")
 
 
 static func qty_short(q: float) -> String:

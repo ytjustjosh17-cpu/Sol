@@ -21,6 +21,9 @@ enum { BACK, FRONT }
 # redrawn every frame cost the owner's PC a quarter of its frame rate (1.8).
 const HERO_W := 420.0
 const SMALL_FPS := 15.0
+# The light shafts and the sun's glow sway and breathe slowly: their own layer
+# redraws this often, not every frame (1.10.5; the steps are under a pixel).
+const SLOW_FPS := 10.0
 
 static var force_level := -2   # tests and renders: pin the effects level (-2 = read Kit)
 
@@ -28,7 +31,11 @@ var layer := BACK
 var host: Control
 var radius := 16.0
 var traffic := true     # the host has a street along its foot
-var sky_on_top := false  # FRONT only: no BACK layer, so the light and birds go here
+var sky_on_top := false:  # FRONT only: no BACK layer, so the light and birds go here
+	set(v):
+		sky_on_top = v
+		if v:
+			_add_slow()
 var _t := 37.0          # starts mid-way, so the first frame already has life on it
 var _level := -1
 var _check := 0.0
@@ -38,6 +45,8 @@ var _motes := PackedVector2Array()
 var _sun: Array = []
 var _sun_t := 0.0
 var _acc := 0.0
+var _slow: Control      # the shafts and the glow, behind this layer's own drawing
+var _slow_acc := 0.0
 
 
 func _init(h: Control = null, l := BACK, r := 16.0) -> void:
@@ -54,11 +63,30 @@ func _init(h: Control = null, l := BACK, r := 16.0) -> void:
 	for i in 48:
 		_motes.append(Vector2(rng.randf(), rng.randf()))
 	resized.connect(_on_resized)
+	if l == BACK or sky_on_top:
+		_add_slow()
+
+
+func _add_slow() -> void:
+	if _slow != null:
+		return
+	_slow = Control.new()
+	_slow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_slow.show_behind_parent = true   # under the clouds and birds, as before
+	_slow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_slow.draw.connect(_slow_draw)
+	add_child(_slow)
+
+
+func _redraw() -> void:
+	queue_redraw()
+	if _slow != null:
+		_slow.queue_redraw()
 
 
 func _on_resized() -> void:
 	_sun = []
-	queue_redraw()
+	_redraw()
 
 
 # ---- run-time look-ups (no autoload names at parse time) -------------------
@@ -106,7 +134,7 @@ func _process(delta: float) -> void:
 		var lv := level()
 		if lv != _level:
 			_level = lv
-			queue_redraw()
+			_redraw()
 	if _level < 1 or not on_screen():
 		return
 	_sun_t -= delta
@@ -115,7 +143,7 @@ func _process(delta: float) -> void:
 		var fresh: Array = host.call("fx_sun") if host != null and host.has_method("fx_sun") else []
 		if fresh != _sun:
 			_sun = fresh
-			queue_redraw()
+			_redraw()
 	if still():
 		if not _sparks.is_empty():
 			_sparks.clear()
@@ -141,6 +169,10 @@ func _process(delta: float) -> void:
 	if size.x >= HERO_W or _acc >= 1.0 / SMALL_FPS:
 		_acc = 0.0
 		queue_redraw()
+	_slow_acc += delta
+	if _slow != null and _slow_acc >= 1.0 / SLOW_FPS:
+		_slow_acc = 0.0
+		_slow.queue_redraw()
 
 
 func burst(at: Vector2, big: bool) -> void:
@@ -162,29 +194,40 @@ func burst(at: Vector2, big: bool) -> void:
 
 # ---- drawing ----------------------------------------------------------------
 
-func _draw() -> void:
+func _ready_sun() -> bool:
 	if _level < 1 or size.x < 100.0 or size.y < 60.0:
-		return
+		return false
 	if _sun.is_empty():
 		_sun = host.call("fx_sun") if host != null and host.has_method("fx_sun") else []
-	if _sun.size() < 5:
+	return _sun.size() >= 5
+
+
+func _night() -> float:
+	# Rain or fog dims the sun's light and the dust in it.
+	var clear: float = float(_sun[6]) if _sun.size() > 6 else 1.0
+	return 1.0 - (1.0 - float(_sun[3])) * clear
+
+
+func _slow_draw() -> void:
+	## The slow layer: light shafts and the glow (drawn first, as before).
+	if _ready_sun():
+		_shafts(_slow, _sun[0], _sun[1], _sun[2], _night())
+
+
+func _draw() -> void:
+	if not _ready_sun():
 		return
 	var sc: Vector2 = _sun[0]
 	var sr: float = _sun[1]
-	var scol: Color = _sun[2]
-	var night: float = _sun[3]
+	var night := _night()
 	var street: float = _sun[4]
-	# Rain or fog dims the sun's light and the dust in it.
-	var clear: float = float(_sun[6]) if _sun.size() > 6 else 1.0
-	night = 1.0 - (1.0 - night) * clear
 	if layer == BACK:
-		_shafts(sc, sr, scol, night)
 		_clouds(sc, sr, night)
 		_birds(night, 1.0)
 	else:
 		if sky_on_top:
-			# A picture with no back layer: the light and the birds go on top.
-			_shafts(sc, sr, scol, night)
+			# A picture with no back layer: the light and the birds go on top
+			# (the shafts on the slow layer, under these).
 			_clouds(sc, sr, night, 0.32)
 			_birds(night, 0.8)
 		_motes_draw(sc, sr, night)
@@ -197,7 +240,7 @@ func _clip_poly() -> PackedVector2Array:
 	return UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), radius)
 
 
-func _shafts(sc: Vector2, sr: float, scol: Color, night: float) -> void:
+func _shafts(ci: CanvasItem, sc: Vector2, sr: float, scol: Color, night: float) -> void:
 	## Long faint rays fanning out from the sun, swaying slowly; and a glow
 	## that breathes. Gone at night.
 	var day := 1.0 - night
@@ -216,13 +259,13 @@ func _shafts(sc: Vector2, sr: float, scol: Color, night: float) -> void:
 		var alpha := (0.035 + 0.02 * (0.5 + 0.5 * sin(_t * 0.3 + float(i) * 2.3))) * day
 		for piece in Geometry2D.intersect_polygons(PackedVector2Array([p0, p1, p2]), clip):
 			if piece.size() >= 3:
-				Art.tri(self, piece, Color(UI.FLASH.lerp(scol, 0.5), alpha))   # a clipped piece can be a sliver: Art.tri skips it
+				Art.tri(ci, piece, Color(UI.FLASH.lerp(scol, 0.5), alpha))   # a clipped piece can be a sliver: Art.tri skips it
 	if sky_on_top:
 		return   # over a finished picture the glow would tint what stands in front of the sun
 	var breath := 0.5 + 0.5 * sin(_t * 0.6)
 	for k in 3:
 		var rr := sr * (1.04 + 0.07 * float(k) + 0.03 * breath)
-		draw_circle(sc, rr, Color(scol, (0.05 - 0.013 * float(k)) * day), true, -1.0, true)
+		ci.draw_circle(sc, rr, Color(scol, (0.05 - 0.013 * float(k)) * day), true, -1.0, true)
 
 
 func _clouds(sc: Vector2, sr: float, night: float, alpha_k := 1.0) -> void:
@@ -245,29 +288,35 @@ func _clouds(sc: Vector2, sr: float, night: float, alpha_k := 1.0) -> void:
 		var speed := 3.0 + 6.0 * depth
 		var x := fmod(rng.randf() * span + _t * speed, span) - bw * 1.3 - 20.0
 		x += _mouse.x * 16.0 * depth
-		y += _mouse.y * 5.0 * depth
+		var my := _mouse.y * 5.0 * depth
 		var bars: int = 3 if depth > 0.6 else 2
 		for b in bars:
 			var w := bw * (1.0 - 0.3 * float(b))
 			var bx := x + bw * (0.1 * float(b) + (0.22 if b == 1 else 0.0))
 			var by := y + float(b) * th * 1.9
-			_streak(Rect2(bx, by - 1.0, w, th), edge)
-			_streak(Rect2(bx, by, w, th), body)
+			_streak(Rect2(bx, by - 1.0 + my, w, th), by - 1.0, edge)
+			_streak(Rect2(bx, by + my, w, th), by, body)
 
 
-func _streak(r: Rect2, c: Color) -> void:
+func _streak(r: Rect2, ph: float, c: Color) -> void:
 	## One flat cloud: a level base, a soft hump on top, long tapering ends.
+	## Its shape (ph: the hump's phase, its height before the mouse moved it)
+	## is made once and moved (FxMesh).
 	if r.end.x < 0.0 or r.position.x > size.x:
 		return
-	var pts := PackedVector2Array()
-	var n := 14
-	for i in n + 1:
-		var t := float(i) / float(n)
-		var hump := pow(sin(PI * t), 0.6) * (0.75 + 0.25 * sin(t * 9.0 + r.position.y))
-		pts.append(Vector2(r.position.x + r.size.x * t, r.end.y - r.size.y * hump))
-	pts.append(Vector2(r.end.x - r.size.x * 0.04, r.end.y))
-	pts.append(Vector2(r.position.x + r.size.x * 0.04, r.end.y))
-	draw_colored_polygon(pts, c)
+	var key := "cl%.2f|%.2f|%.2f" % [r.size.x, r.size.y, ph]
+	var m := FxMesh.cached(key)
+	if not FxMesh.has(key):
+		var pts := PackedVector2Array()
+		var n := 14
+		for i in n + 1:
+			var t := float(i) / float(n)
+			var hump := pow(sin(PI * t), 0.6) * (0.75 + 0.25 * sin(t * 9.0 + ph))
+			pts.append(Vector2(r.size.x * t, r.size.y - r.size.y * hump))
+		pts.append(Vector2(r.size.x * 0.96, r.size.y))
+		pts.append(Vector2(r.size.x * 0.04, r.size.y))
+		m = FxMesh.poly(key, pts)
+	FxMesh.at(self, m, r.position, c)
 
 
 func _birds(night: float, scale_k: float) -> void:
@@ -292,8 +341,14 @@ func _birds(night: float, scale_k: float) -> void:
 func _bird(at: Vector2, s: float, phase: float, c: Color) -> void:
 	if at.x < -10.0 or at.x > size.x + 10.0:
 		return
-	var flap := sin(phase) * 0.8
-	draw_polyline(PackedVector2Array([at + Vector2(-s * 1.6, -s * flap), at + Vector2(-s * 0.4, s * 0.15), at, at + Vector2(s * 0.4, s * 0.15), at + Vector2(s * 1.6, -s * flap)]), c, 1.4, true)
+	# The wing beat in 32 steps, each shape made once (FxMesh).
+	var f := int(posmod(phase, TAU) / TAU * 32.0) % 32
+	var key := "bd%.3f|%d" % [s, f]
+	var m := FxMesh.cached(key)
+	if not FxMesh.has(key):
+		var flap := sin(float(f) / 32.0 * TAU) * 0.8
+		m = FxMesh.line(key, PackedVector2Array([Vector2(-s * 1.6, -s * flap), Vector2(-s * 0.4, s * 0.15), Vector2.ZERO, Vector2(s * 0.4, s * 0.15), Vector2(s * 1.6, -s * flap)]), 1.4)
+	FxMesh.at(self, m, at, c)
 
 
 func _motes_draw(sc: Vector2, sr: float, night: float) -> void:
@@ -310,7 +365,7 @@ func _motes_draw(sc: Vector2, sr: float, night: float) -> void:
 		var a := (0.08 + 0.5 * near) * (0.5 + 0.5 * sin(_t * 1.3 + float(i) * 2.1)) * day
 		if a < 0.03 or x < radius * 0.5 or x > size.x - radius * 0.5:
 			continue
-		draw_circle(Vector2(x, y), (1.1 + float(i % 3) * 0.35) * (1.0 if size.y >= 300.0 else 0.6), Color(UI.FLASH, a), true, -1.0, true)
+		FxMesh.at(self, FxMesh.circle((1.1 + float(i % 3) * 0.35) * (1.0 if size.y >= 300.0 else 0.6)), Vector2(x, y), Color(UI.FLASH, a))
 
 
 func _traffic(street: float, night: float, scale_k := 1.0) -> void:
@@ -345,7 +400,11 @@ func _car(x: float, y: float, dir: float, k: float, bus: bool, night: float) -> 
 	# The headlights' throw on the road ahead.
 	var beam := 46.0 * k * (1.0 + night)
 	var tip := front + beam * dir
-	draw_colored_polygon(PackedVector2Array([Vector2(front, y - ch * 0.5), Vector2(tip, y - ch * 0.15), Vector2(tip, y), Vector2(front, y - ch * 0.3)]), Color(UI.FLASH, (0.14 + 0.14 * night) * a))
+	var bk := "bm%.3f|%.2f|%.2f" % [ch, beam * dir, tip - front]
+	var bm := FxMesh.cached(bk)
+	if not FxMesh.has(bk):
+		bm = FxMesh.poly(bk, PackedVector2Array([Vector2(0.0, -ch * 0.5), Vector2(tip - front, -ch * 0.15), Vector2(tip - front, 0.0), Vector2(0.0, -ch * 0.3)]))
+	FxMesh.at(self, bm, Vector2(front, y), Color(UI.FLASH, (0.14 + 0.14 * night) * a))
 	if bus:
 		draw_rect(Rect2(x0, y - ch, cw, ch), body, true)
 		var wx := x0 + 4.0
@@ -353,16 +412,20 @@ func _car(x: float, y: float, dir: float, k: float, bus: bool, night: float) -> 
 			draw_rect(Rect2(wx, y - ch * 0.82, cw * 0.09, ch * 0.34), Color(UI.FLASH, (0.35 + 0.3 * night) * a), true)
 			wx += cw * 0.13
 	else:
-		var pts := PackedVector2Array()
-		for q in [[0.0, 1.0], [0.0, 0.5], [0.22, 0.0], [0.7, 0.0], [1.0, 0.45], [1.0, 1.0]]:
-			var fx: float = q[0] if dir > 0.0 else 1.0 - q[0]
-			pts.append(Vector2(x0 + cw * fx, y - ch + ch * float(q[1])))
-		draw_colored_polygon(pts, body)
+		var ck := "car%.3f|%.3f|%d" % [cw, ch, int(dir)]
+		var cm := FxMesh.cached(ck)
+		if not FxMesh.has(ck):
+			var pts := PackedVector2Array()
+			for q in [[0.0, 1.0], [0.0, 0.5], [0.22, 0.0], [0.7, 0.0], [1.0, 0.45], [1.0, 1.0]]:
+				var fx: float = q[0] if dir > 0.0 else 1.0 - q[0]
+				pts.append(Vector2(cw * fx, -ch + ch * float(q[1])))
+			cm = FxMesh.poly(ck, pts)
+		FxMesh.at(self, cm, Vector2(x0, y), body)
 		draw_rect(Rect2(x0 + cw * (0.28 if dir > 0.0 else 0.36), y - ch * 0.85, cw * 0.36, ch * 0.3), Color(UI.WINDOW, a), true)
 	draw_rect(Rect2(front - (2.5 if dir > 0.0 else 0.0), y - ch * 0.45, 2.5, 2.0), Color(UI.FLASH, a), true)
 	draw_rect(Rect2(back - (0.0 if dir > 0.0 else 2.0), y - ch * 0.45, 2.0, 2.0), Color(UI.RED, a), true)
 	for wf in [0.2, 0.8]:
-		draw_circle(Vector2(x0 + cw * wf, y), 3.5 * k, Color(UI.INK, a), true, -1.0, true)
+		FxMesh.at(self, FxMesh.circle(3.5 * k), Vector2(x0 + cw * wf, y), Color(UI.INK, a))
 
 
 func _sparks_draw() -> void:

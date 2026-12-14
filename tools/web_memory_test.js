@@ -117,6 +117,7 @@ async function livePorts(cdp) {
   let base = null;
   let made1 = 0;
   let name1 = 0;
+  let t1 = 0;
   const end = MINUTES * 60000;
   let next = 60000;
   while (Date.now() - t0 < end) {
@@ -127,7 +128,7 @@ async function livePorts(cdp) {
       next += 60000;
       const mb = await heapMB(cdp);
       const m = await page.evaluate(() => window.__solMem);
-      if (base === null) { base = mb; made1 = m.made; name1 = m.maxName; }
+      if (base === null) { base = mb; made1 = m.made; name1 = m.maxName; t1 = Date.now(); }
       console.log(`  ${((Date.now() - t0) / 60000).toFixed(1)} min: ${n} taps, JS heap ${mb.toFixed(1)} MB, WebGL objects made ${m.made}, highest name ${m.maxName}, sound worklets ${m.worklets}`);
     }
   }
@@ -135,10 +136,14 @@ async function livePorts(cdp) {
   const last = await heapMB(cdp);
   const m = await page.evaluate(() => window.__solMem);
   const ports = await livePorts(cdp);
+  const perS = (m.made - made1) / Math.max(1, (Date.now() - t1) / 1000);
   console.log(`  end: ${n} taps, JS heap ${last.toFixed(1)} MB, WebGL objects made ${m.made}, highest name ${m.maxName}, sound worklets ${m.worklets}, live ports ${ports}`);
 
   ok(m.made - made1 > 2000, `the renderer keeps making WebGL objects (${m.made - made1} since the first minute), so the check below means something`);
   ok(m.maxName < 5000 && m.maxName - name1 < 1000, `WebGL names are reused: the highest is ${m.maxName} (was ${name1} at one minute) after ${m.made} made`);
+  // 1.10.5: the PC's moving scene keeps its shapes as meshes (FxMesh) instead
+  // of making new ones every frame: about 400 a second, was about 4,800.
+  if (W >= 900) ok(perS < 1500, `the PC layout makes few WebGL objects: ${perS.toFixed(0)} a second (under 1,500; was about 4,800 before 1.10.5)`);
   ok(m.worklets > 200, `tap sounds played (${m.worklets} worklets), so the port check means something`);
   ok(ports < 30, `sound ports are let go: ${ports} alive after ${m.worklets} sounds`);
   ok(last - base < 2.0, `the JS heap stays flat: ${base.toFixed(1)} MB at one minute, ${last.toFixed(1)} MB at the end`);

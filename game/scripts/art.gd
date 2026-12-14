@@ -1378,6 +1378,14 @@ class Life extends Control:
 			var y := h * (0.16 + 0.07 * i) + sin(_t * 0.8 + i) * 3.0
 			var flap := 0.6 if int(_t * 4.0 + i) % 2 == 0 else -0.1
 			var bs := 3.2 + i
+			if _desk():
+				# A computer redraws this every frame: the shape is made once (1.10.5).
+				var bk := "lb%d|%.1f" % [i, flap]
+				var bm := FxMesh.cached(bk)
+				if not FxMesh.has(bk):
+					bm = FxMesh.line(bk, PackedVector2Array([Vector2(-bs * 1.6, -bs * flap), Vector2.ZERO, Vector2(bs * 1.6, -bs * flap)]), 1.3)
+				FxMesh.at(self, bm, Vector2(x, y), Color(UI.INK, 0.75))
+				continue
 			draw_polyline(PackedVector2Array([Vector2(x - bs * 1.6, y - bs * flap), Vector2(x, y), Vector2(x + bs * 1.6, y - bs * flap)]), Color(UI.INK, 0.75), 1.3, true)
 		var ground := String(opt.get("ground", ""))
 		if ground == "street" or ground == "runway":
@@ -1390,11 +1398,23 @@ class Life extends Control:
 				var cw := 22.0 * maxf(0.8, s * 0.6)
 				var ch := cw * 0.32
 				var a := clampf(minf(x - rad, w - rad - x) / 20.0, 0.0, 1.0)
-				if a > 0.0:
+				if a > 0.0 and _desk():
+					# A computer redraws this every frame: shapes made once (1.10.5).
+					var ck := "lc%.3f|%.3f" % [cw, ch]
+					var cm := FxMesh.cached(ck)
+					if not FxMesh.has(ck):
+						cm = FxMesh.poly(ck, PackedVector2Array([Vector2(0, 0), Vector2(0, -ch * 0.6), Vector2(cw * 0.25, -ch), Vector2(cw * 0.7, -ch), Vector2(cw, -ch * 0.5), Vector2(cw, 0)]))
+					FxMesh.at(self, cm, Vector2(x, y), Color(UI.INK, a))
+				elif a > 0.0:
 					draw_colored_polygon(PackedVector2Array([Vector2(x, y), Vector2(x, y - ch * 0.6), Vector2(x + cw * 0.25, y - ch), Vector2(x + cw * 0.7, y - ch), Vector2(x + cw, y - ch * 0.5), Vector2(x + cw, y)]), Color(UI.INK, a))
+				if a > 0.0:
 					# A lit roof line and wheels, so it reads as a car and not a stray blob.
 					draw_line(Vector2(x + cw * 0.25, y - ch), Vector2(x + cw * 0.7, y - ch), Color(UI.SUB, 0.55 * a), 1.0)
 					for wx in [x + cw * 0.22, x + cw * 0.78]:
+						if _desk():
+							FxMesh.at(self, FxMesh.circle(ch * 0.22, false), Vector2(wx, y), Color(UI.INK, a))
+							FxMesh.at(self, FxMesh.circle(ch * 0.09, false), Vector2(wx, y), Color(UI.SUB, 0.6 * a))
+							continue
 						draw_circle(Vector2(wx, y), ch * 0.22, Color(UI.INK, a))
 						draw_circle(Vector2(wx, y), ch * 0.09, Color(UI.SUB, 0.6 * a))
 					draw_rect(Rect2(x + cw - 2.0, y - ch * 0.45, 2.0, 2.0), Color(UI.FLASH, a), true)
@@ -1405,9 +1425,18 @@ class Life extends Control:
 			var bx := fmod(_t * 6.0, span2) - 40.0
 			var by := h - h * 0.07
 			var a2 := clampf(minf(bx - rad, w - rad - bx) / 20.0, 0.0, 1.0)
-			if a2 > 0.0:
+			if a2 > 0.0 and _desk():
+				# A computer redraws this every frame: shapes made once (1.10.5).
+				if not FxMesh.has("lhull"):
+					FxMesh.poly("lhull", PackedVector2Array([Vector2(0, 0), Vector2(18.0, 0), Vector2(14.0, 4.0), Vector2(3.0, 4.0)]))
+					FxMesh.poly("lsail", PackedVector2Array([Vector2(7.5, -12.0), Vector2(7.5, -2.0), Vector2(15.0, -2.0)]))
+				FxMesh.at(self, FxMesh.cached("lhull"), Vector2(bx, by), Color(UI.INK, a2))
+				draw_rect(Rect2(bx + 6.0, by - 12.0, 1.2, 12.0), Color(UI.INK, a2), true)
+				FxMesh.at(self, FxMesh.cached("lsail"), Vector2(bx, by), Color(UI.INK, a2))
+			elif a2 > 0.0:
 				draw_colored_polygon(PackedVector2Array([Vector2(bx, by), Vector2(bx + 18.0, by), Vector2(bx + 14.0, by + 4.0), Vector2(bx + 3.0, by + 4.0)]), Color(UI.INK, a2))
 				draw_rect(Rect2(bx + 6.0, by - 12.0, 1.2, 12.0), Color(UI.INK, a2), true)
 				draw_colored_polygon(PackedVector2Array([Vector2(bx + 7.5, by - 12.0), Vector2(bx + 7.5, by - 2.0), Vector2(bx + 15.0, by - 2.0)]), Color(UI.INK, a2))
+			if a2 > 0.0:
 				draw_rect(Rect2(bx - 4.0, by + 5.0, 26.0, 1.0), Color(UI.HAZE, 0.8 * a2), true)
 

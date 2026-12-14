@@ -3078,6 +3078,36 @@ static func _longest(list: Array) -> String:
 	return String(best[0])
 
 
+func _fx_meshes() -> void:
+	## 1.10.5: Earn's moving scene (SceneFx) keeps its shapes as meshes
+	## (FxMesh) and only moves them: once every wing beat has been seen, no
+	## new shapes are made while it plays (it made about 40 a frame before).
+	var sf = load("res://scripts/scene_fx.gd")
+	var fm = load("res://scripts/fx_mesh.gd")
+	var was_level: int = sf.force_level
+	var was_rm: bool = g.reduce_motion
+	sf.force_level = 2
+	g.reduce_motion = false
+	main.show_page(0)
+	await _settle(0.1)
+	var layers: Array = main.find_children("*", "Control", true, false).filter(func(c): return c.get_script() == sf)
+	for c in layers:
+		c._t = 14.2   # the flock is a third of the way across (it crosses 14 s of every 40)
+	await _settle(3.0)
+	var draws := [0]
+	for c in layers:
+		c.draw.connect(func(): draws[0] += 1)
+	var n0: int = fm.size()
+	await _settle(1.5)
+	var n1: int = fm.size()
+	# A bird entering for the first time may add a wing beat or two: a few
+	# new shapes at most, against about 40 a redraw before.
+	_ok(n0 > 10 and draws[0] >= 20 and n1 - n0 <= 8, "Earn's moving scene reuses its shapes: %d cached, %d new in %d redraws" % [n0, n1 - n0, draws[0]])
+	sf.force_level = was_level
+	g.reduce_motion = was_rm
+	await _settle(0.1)
+
+
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	Engine.max_fps = 0
@@ -3189,6 +3219,7 @@ func _run() -> void:
 	await _settings_14()
 	_cash_first()
 	await _earn_hero()
+	await _fx_meshes()
 	await _guide_rings_desk()
 	await _fix_14()
 	await _orphans()

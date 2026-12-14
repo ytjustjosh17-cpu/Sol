@@ -187,4 +187,13 @@ func _grow() -> void:
 
 func caption_on_top() -> void:
 	## The second line moves above the title, as a small caption ("News · DPW").
-	_left.move_child(sub_l, 0)
+	## It spans the whole row (1.10.5): the space above the value is free, so
+	## a long caption ("News · Transport · Huge") is never cut off by the move.
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_m.remove_child(_h)
+	_m.add_child(v)
+	_left.remove_child(sub_l)
+	v.add_child(sub_l)
+	v.add_child(_h)
