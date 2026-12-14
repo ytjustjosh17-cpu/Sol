@@ -299,11 +299,35 @@ func _run() -> void:
 	_ok(CasinoGame.auto_stop_reason(till, big_x, false) == "" and CasinoGame.auto_stop_reason(till, huge_x - 0.1, false) == "", "Until free spins plays on through a %d× win" % int(big_x))
 	_ok(CasinoGame.auto_stop_reason(till, huge_x, false) != "" and CasinoGame.auto_stop_reason(till, 0.0, true) == "free spins", "Until free spins stops on free spins or a %d× win" % int(huge_x))
 	_ok(big_x >= 10.0 and huge_x > big_x, "the stop wins are well over the bet (%d×, %d×)" % [int(big_x), int(huge_x)])
+	# 1.11.x: no bet limit (your chips), typed bets, the payout cap said
+	# under the bet, and the Bonus card's bet sizes.
+	var ch0: float = g.chips()
+	_ok(g.casino_max_bet() >= ch0 - 0.001 and g.casino_ref_bet() > 0.0, "no bet limit: the most you can bet is your chips (%s)" % g.money_short(ch0))
+	var full: float = CasinoGame.full_pay_bet(2.0)
+	_ok(CasinoGame.parse_bet("5000", full) == 5000.0 and is_equal_approx(CasinoGame.parse_bet("2.5M", full), 2.5e6) and is_equal_approx(CasinoGame.parse_bet("1t", full), 1.0e12) and CasinoGame.parse_bet("£1,200", full) == 1200.0, "typed bets: 5000, 2.5M, 1t and £1,200 read right")
+	_ok(is_equal_approx(CasinoGame.parse_bet("max", full), minf(full, ch0)) and is_equal_approx(CasinoGame.parse_bet("half", full), ch0 * 0.5) and is_equal_approx(CasinoGame.parse_bet("All", full), ch0) and CasinoGame.parse_bet("lots", full) == -1.0, "typed bets: max (paid in full), half, all in; nonsense is refused")
+	_ok(CasinoGame.bet_problem(-1.0, 1.0) != "" and CasinoGame.bet_problem(ch0 * 2.0, 1.0).contains(g.money_short(ch0)) and CasinoGame.bet_problem(0.5, 1.0) != "" and CasinoGame.bet_problem(ch0 * 0.5, 1.0) == "", "typed bets: a clear line for no amount, too much or too little")
+	_ok(CasinoGame.cap_note(CasinoGame.full_pay_bet(50.0) * 1.01, 50.0).contains(g.money_short(g.casino_max_win())) and CasinoGame.cap_note(CasinoGame.full_pay_bet(50.0) * 0.99, 50.0) == "", "the cap note shows only when a big win could pass the round's cap")
+	var lad: Array = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 1.0e4, 1.0e9]
+	var st: Array = CasinoGame.bonus_steps(lad, 16.0, 20.0)
+	var st_ok: bool = st.size() <= 6 and st.size() >= 2 and st.has(20.0)
+	for i in st.size():
+		st_ok = st_ok and float(st[i]) * 16.0 <= g.chips() + 0.001 and (i == 0 or float(st[i]) > float(st[i - 1]))
+	_ok(st_ok, "the Bonus card offers up to 6 bets you can afford, small to large, yours among them %s" % str(st))
 	main.push(_slots().new("neon"))
 	await create_timer(1.0).timeout
 	var ap = main._stack.back()
+	# A bet typed past the old limit goes down (and is a step of the ladder).
+	var big: float = g.casino_ref_bet() * 4.0
+	if g.chips() >= big:
+		ap._bet_i = ap._ladder_at(big)
+		ap._refresh_bet()
+		_ok(ap.total_bet() > g.casino_ref_bet() and ap.total_bet() <= big + 0.001, "a slot bet can pass the old max bet (%s, old %s)" % [g.money_short(ap.total_bet()), g.money_short(g.casino_ref_bet())])
+		_ok(ap._bet._sub.text == CasinoGame.cap_note(ap.total_bet(), ap.full_pay_x()) or CasinoGame.cap_note(ap.total_bet(), ap.full_pay_x()) == "", "the cap note sits right under the bet (%s)" % ap._bet._sub.text)
+		ap._bet_i = ap._ladder_at(g.casino_ref_bet() * 0.05)
+		ap._refresh_bet()
 	var sheet_t: String = CasinoGame.auto_sheet_text(ap.total_bet())
-	_ok(sheet_t.contains("%d×" % int(big_x)) and sheet_t.contains("%d×" % int(huge_x)), "the Autospin sheet names Data's stop wins")
+	_ok(sheet_t.contains("%d×" % int(big_x)), "the Autospin sheet names Data's stop win (%s)" % sheet_t)
 	# The real page: a round ends with a win of x times the bet (no money moves).
 	var cases := [[10, 3.0, 0, true, "a 3× win"], [10, big_x + 1.0, 0, false, "a big win"], [till, big_x + 1.0, 0, true, "a big win, until free spins"], [till, huge_x, 0, false, "a huge win, until free spins"], [10, 0.0, 10, false, "free spins"]]
 	for cs in cases:
@@ -345,10 +369,17 @@ func _run() -> void:
 	_ok(price_l.text == g.money_short(cost), "the Bonus pill shows the buy's price (%s)" % price_l.text)
 	bp._on_bonus()
 	await create_timer(0.5).timeout
+	await _shot("slots_bonus_picker")
 	var bt := _sheet_text(kit)
-	_ok(bt.contains("%d FREE SPINS" % SlotMath.FREE_SPINS) and bt.contains(g.money_short(cost)) and bt.contains(CasinoGame._mult_text(bp.math.bonus_buy_cost_mult()) + "× your bet") and bt.contains(g.money_short(bp.total_bet())) and bt.contains("jackpot"), "the Bonus buy card says what you get, the price, each spin's bet and the jackpot rule")
+	_ok(bt.contains("%d FREE SPINS" % SlotMath.FREE_SPINS) and bt.contains(g.money_short(cost)) and bt.contains(CasinoGame._mult_text(bp.math.bonus_buy_cost_mult()) + "× the bet") and bt.contains(g.money_short(bp.total_bet())) and bt.contains("jackpot"), "the Bonus buy card says what you get, the price, each spin's bet and the jackpot rule")
 	while kit.close_top():
 		await create_timer(0.3).timeout
+	if out != "":
+		bp._bet.type_pressed.emit()
+		await create_timer(0.6).timeout
+		await _shot("slots_bet_entry")
+		while kit.close_top():
+			await create_timer(0.3).timeout
 	bp._bet_i = bp._ladder.size() - 1   # a bet that plays for it: the card says what it would win
 	bp._refresh_bet()
 	var jb: Control = bp.status._jp_block
@@ -356,7 +387,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	var jt := _sheet_text(kit)
 	_ok(jt.begins_with("Jackpot\n"), "a wobbly tap on the Jackpot line opens the Jackpot card")
-	var want := [g.money_short(g.jackpot_pot()), "1 in " + g.group(int(round(1.0 / Data.JP_CHANCE))), g.money_short(g.jackpot_min_bet()) + " or more", g.money_short(g.casino_max_bet()),
+	var want := [g.money_short(g.jackpot_pot()), "1 in " + g.group(int(round(1.0 / Data.JP_CHANCE))), g.money_short(g.jackpot_min_bet()) + " or more", g.money_short(g.casino_ref_bet()),
 		g.money_short(g.jackpot_win_for(bp.total_bet())), g.money_short(g.jackpot_seed()), g.money_short(g.jackpot_cap()), "%d%%" % int(round(Data.JP_TRIM * 100.0))]
 	var missing: Array = want.filter(func(w): return not jt.contains(String(w)))
 	_ok(missing.is_empty(), "the Jackpot card's numbers are Game's and Data's (missing %s)" % str(missing))

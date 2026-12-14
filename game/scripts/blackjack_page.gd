@@ -231,7 +231,7 @@ func _pick(b: Button, on: bool) -> void:
 # ---- chips and bet ----------------------------------------------------------
 
 func _rebuild_chips() -> void:
-	var d := CasinoGame.denoms(Game.casino_max_bet())
+	var d := CasinoGame.denoms(Game.casino_ref_bet())
 	if d == _denoms:
 		return
 	_denoms = d
@@ -257,7 +257,7 @@ func _add_bet(v: float, cb: Control) -> void:
 		return
 	var mx := Game.casino_max_bet()
 	if _bet + v > mx + 0.001:
-		Kit.toast("Table limit %s" % Game.money_short(mx))
+		Kit.toast("That's all your chips")
 		Motion.shake(cb)
 		return
 	_bet += v
@@ -294,7 +294,7 @@ func _on_deal() -> void:
 		Motion.shake(_deal_b)
 		return
 	if not Game.casino_stake(_bet, 1.0, false):
-		Kit.toast("Table limit %s" % Game.money_short(Game.casino_max_bet()))
+		Kit.toast("That's all your chips")
 		Motion.shake(_deal_b)
 		return
 	Kit.haptic("medium")

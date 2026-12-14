@@ -62,6 +62,7 @@ func build_game() -> void:
 		_rows.append(b)
 	_bet = BetBar.new()
 	_bet.key = game_id()
+	_bet.pay_x = full_pay_x()
 	dock.add_child(_bet)
 	_go = primary("Race", _on_go)
 	dock.add_child(_go)

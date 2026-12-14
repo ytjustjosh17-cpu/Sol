@@ -10938,6 +10938,15 @@ func base_income() -> float:
 
 
 func casino_max_bet() -> float:
+	## 1.11.x (the owner's call): no bet limit. Any bet up to the chips you
+	## hold (never under the reference bet, so a ladder has room). What one
+	## round pays stays capped (casino_max_win).
+	return maxf(chips(), casino_ref_bet())
+
+
+func casino_ref_bet() -> float:
+	## The old max bet (6 minutes of income, x2 with High roller): the jackpot
+	## counts bets against it, chip sizes and the robot's gambler use it.
 	var m := maxf(Data.CASINO_MIN_BET_CAP, base_income() * Data.CASINO_MAX_BET_H)
 	return m * (2.0 if rb("casino") > 0.0 else 1.0)
 
@@ -11260,13 +11269,14 @@ func jackpot_win_for(stake: float) -> float:
 
 
 func _jackpot_frac(stake: float) -> float:
-	return clampf(stake / maxf(casino_max_bet(), 0.01), 0.0, 1.0)
+	return clampf(stake / maxf(casino_ref_bet(), 0.01), 0.0, 1.0)
 
 
 func _jackpot_bet(amount: float) -> void:
 	# Counted against the max bet, not income: at the £500 floor a small
 	# empire can't pump the pot, and a grown one adds the same hours.
-	var h := jackpot_hours() + amount / maxf(casino_max_bet(), 0.01) * Data.CASINO_MAX_BET_H * Data.JP_SHARE
+	# (A bet over the reference bet feeds it no more than the reference bet.)
+	var h := jackpot_hours() + minf(amount, casino_ref_bet()) / maxf(casino_ref_bet(), 0.01) * Data.CASINO_MAX_BET_H * Data.JP_SHARE
 	casino["pot_h"] = minf(h, Data.JP_CAP_H)
 	# Only a real bet rolls (at least JP_MIN_FRAC of the max bet): penny bets
 	# can't walk the counter to a known winning roll and then bet big.
@@ -11288,7 +11298,7 @@ func _jackpot_bet(amount: float) -> void:
 
 func jackpot_min_bet() -> float:
 	## The smallest bet that can win the jackpot (and counts towards its rolls).
-	return casino_max_bet() * Data.JP_MIN_FRAC
+	return casino_ref_bet() * Data.JP_MIN_FRAC
 
 
 static func _new_salt() -> float:

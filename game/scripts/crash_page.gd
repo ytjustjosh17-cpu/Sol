@@ -60,6 +60,7 @@ func build_game() -> void:
 	pin_results(_graph)   # the last crash points ride the screen's top edge
 	_bet = BetBar.new()
 	_bet.key = game_id()
+	_bet.pay_x = full_pay_x()
 	dock.add_child(_bet)
 	# Auto cash-out target: - and + step through the choices.
 	_auto_row = HBoxContainer.new()

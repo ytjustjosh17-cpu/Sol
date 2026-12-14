@@ -851,7 +851,7 @@ func _place(key: String, type: String, arg) -> void:
 	var total := _table_total()
 	var mx := Game.casino_max_bet()
 	if total + _chip > mx + 0.001:
-		Kit.toast("Table limit %s" % Game.money_short(mx))
+		Kit.toast("That's all your chips")
 		Motion.shake(b)
 		return
 	if total + _chip > Game.chips() + 0.001:
@@ -1008,7 +1008,7 @@ func _on_spin() -> void:
 	var before := Game.chips()
 	# Take the bet and pay the result now (both saved), then show it.
 	if not Game.casino_stake(total):
-		Kit.toast("Table limit %s" % Game.money_short(Game.casino_max_bet()))
+		Kit.toast("That's all your chips")
 		Motion.shake(_spin_b)
 		return
 	var n := _math.spin()
@@ -1213,7 +1213,7 @@ func _after(s: float, call: Callable) -> void:
 # ---- chips --------------------------------------------------------------------
 
 func _rebuild_chips() -> void:
-	var d := CasinoGame.denoms(Game.casino_max_bet())
+	var d := CasinoGame.denoms(Game.casino_ref_bet())
 	if d == _denoms:
 		return
 	_denoms = d
@@ -1272,7 +1272,7 @@ class ChipMark extends Control:
 		var c := size * 0.5
 		var r := size.x * 0.5   # 13 (a smaller one on a computer's whole mat)
 		if stack:
-			var ds := CasinoGame.denoms(Game.casino_max_bet())
+			var ds := CasinoGame.denoms(Game.casino_ref_bet())
 			var unit := float(ds[mini(tier, ds.size() - 1)]) if not ds.is_empty() else amount
 			CasinoGame.draw_chip_stack(self, c, r, tier, CasinoGame.chip_text(amount), clampi(int(amount / maxf(unit, 0.01)), 1, 4))
 			return

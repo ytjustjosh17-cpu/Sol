@@ -75,9 +75,20 @@ func build_game() -> void:
 	_bet.maxed.connect(func():
 		if _busy:
 			return
-		_bet_i = _ladder.size() - 1
+		# Max: the biggest bet whose epic win (EPIC_X) is paid in full.
+		_bet_i = _ladder_at(minf(CasinoGame.full_pay_bet(full_pay_x()), Game.chips()))
 		CasinoGame.save_bet(game_id(), bet())
+		Kit.toast("Max bet: %s" % Game.money_short(stake()))
 		_refresh_bet())
+	_bet.type_pressed.connect(func():
+		if _busy:
+			return
+		CasinoGame.bet_entry(stake(), math.stake(float(_ladder[0]), ante), full_pay_x(), func(v: float):
+			_bet_i = _ladder_at(v)   # Forge bets go in steps: the nearest at or under it
+			CasinoGame.save_bet(game_id(), bet())
+			if absf(stake() - v) > 0.005:
+				Kit.toast("Bet rounded to %s" % Game.money_short(stake()))
+			_refresh_bet()))
 	# Quick spins sit where the ½ and ×2 would be (the forge steps its own ladder).
 	_bet.add_child(quick_button(func(): _grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0))
 	dock.add_child(_bet)
@@ -142,6 +153,19 @@ func go_word() -> String:
 	return "spin"
 
 
+func full_pay_x() -> float:
+	return EPIC_X   # an epic win
+
+
+func _ladder_at(total: float) -> int:
+	## The biggest step whose stake is at most total (the smallest if none).
+	var i := 0
+	for k in range(_ladder.size()):
+		if math.stake(float(_ladder[k]), ante) <= total + 0.001:
+			i = k
+	return i
+
+
 func game_id() -> String:
 	return "forge"
 
@@ -168,7 +192,7 @@ func _step_bet(d: int) -> void:
 	if ni == _bet_i:
 		Motion.shake(_bet.plus if d > 0 else _bet.minus)
 		if d > 0:
-			Kit.toast("Table limit: %s a spin" % Game.money_short(Game.casino_max_bet()))
+			Kit.toast("That's all your chips")
 		return
 	Kit.haptic("selection")
 	_bet_i = ni
@@ -189,7 +213,8 @@ func set_ante(on: bool) -> void:
 
 
 func _refresh_bet() -> void:
-	_bet.show_text(Game.money_short(stake()), ("2× chance: bet ×%s" % str(ForgeMath.ANTE_X)) if ante else "")
+	var cn := CasinoGame.cap_note(stake(), full_pay_x())
+	_bet.show_text(Game.money_short(stake()), cn if cn != "" else (("2× chance: bet ×%s" % str(ForgeMath.ANTE_X)) if ante else ""), cn != "")
 	_grid.bet_text = Game.money_short(stake())
 	# Named as on Red Sun: "Bonus" buys free spins, its price under it.
 	set_bonus_price(_buy_b, math.buy_cost(bet()))
@@ -282,11 +307,13 @@ func spin() -> bool:
 	return true
 
 
-func buy_now() -> bool:
-	## Buy free spins: ForgeMath.BUY_X times the bet, the whole feature settled at once.
+func buy_now(at := -1.0) -> bool:
+	## Buy free spins: ForgeMath.BUY_X times the bet (the Bonus card's pick;
+	## your spin bet by default), the whole feature settled at once.
 	if _busy or ante:
 		return false
-	var cost := math.buy_cost(bet())
+	var b := at if at > 0.0 else bet()
+	var cost := math.buy_cost(b)
 	var before := Game.chips()
 	# Outside the jackpot (no roll, no share of its wins): the buy pays back
 	# its worked-out return, whatever the pot holds.
@@ -294,7 +321,7 @@ func buy_now() -> bool:
 		Kit.haptic("error")
 		Kit.toast("Can't buy free spins now")
 		return false
-	var res := math.buy(bet(), true)
+	var res := math.buy(b, true)
 	res["paid"] = Game.casino_pay(float(res["total"]), false) if float(res["total"]) > 0.0 else 0.0
 	res["limit_cut"] = float(res["total"]) > 0.0 and Game.casino_capped
 	_shown_chips = before - cost
@@ -515,7 +542,7 @@ func _on_auto() -> void:
 	for n in [10, 25, 50, 100]:
 		var nn: int = n
 		acts.append({"text": "%d spins" % nn, "style": "secondary", "call": func(): _start_auto(nn)})
-	acts.append({"text": "Until free spins", "style": "secondary", "call": func(): _start_auto(CasinoGame.AUTO_TILL_FREE)})
+	acts.append({"text": "Until free spins (or a %d× win)" % int(Data.AUTO_STOP_HUGE_X), "style": "secondary", "call": func(): _start_auto(CasinoGame.AUTO_TILL_FREE)})
 	acts.append({"text": "Close", "style": "plain"})
 	Kit.sheet("Autoplay", CasinoGame.auto_sheet_text(stake()), acts)
 
@@ -529,8 +556,8 @@ func _on_buy() -> void:
 		Kit.toast("Turn 2× chance off to buy the bonus")
 		Motion.shake(_buy_b)
 		return
-	bonus_sheet(ForgeMath.FREE_SPINS, "Sun orbs add up to one total that multiplies every win.", "3 sigils: +%d" % ForgeMath.RETRIGGER,
-		math.buy_cost(bet()), ForgeMath.BUY_X, bet(), func(): buy_now())
+	bonus_sheet(ForgeMath.FREE_SPINS, "Sun orbs add up to one total that multiplies every win.", "3 sigils win +%d spins" % ForgeMath.RETRIGGER,
+		ForgeMath.BUY_X, bet(), _ladder.duplicate(), func(b: float): buy_now(b))
 
 
 func jackpot_stake() -> float:
@@ -556,7 +583,7 @@ func _show_info() -> void:
 		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b)), Game.money_short(Game.casino_net(float(p[1]) * b)), Game.money_short(Game.casino_net(float(p[2]) * b))]))
 	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
 	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a win"))
-	box.add_child(details(details_text("2× chance: bet costs %s×, free spins twice as often. Buy free spins for %s× the bet. Max win %s× the bet." % [str(ForgeMath.ANTE_X), _mult_text(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
+	box.add_child(details(details_text("2× chance: bet ×%s, free spins twice as often. Bonus: %s× the bet. Max win %s× the bet." % [str(ForgeMath.ANTE_X), _mult_text(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
 	box.add_child(jackpot_note())
 	Kit.sheet("Sun Forge", "", [{"text": "Close", "style": "plain"}], true, box)
 

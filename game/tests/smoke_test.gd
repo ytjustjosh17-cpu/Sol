@@ -1023,8 +1023,8 @@ func _run() -> void:
 	var cs_nw: float = game.net_worth()
 	_check(game.buy_chips(2.0e5) and absf(game.chips() - 2.0e5) < 0.01 and absf(game.net_worth() - cs_nw) < 1.0, "chips count in net worth")
 	var cs_max: float = game.casino_max_bet()
-	_check(not game.casino_stake(cs_max * 1.5), "a bet over the limit is refused")
-	_check(game.casino_stake(cs_max), "a bet at the limit is taken")
+	_check(not game.casino_stake(cs_max * 1.5), "a bet over your chips is refused")
+	_check(game.casino_stake(cs_max), "a bet of all your chips is taken")
 	var cs_after: float = game.chips()
 	game.load_game()
 	_check(absf(game.chips() - cs_after) < 0.01, "a bet is saved at once (closing the app can't undo it)")
@@ -1044,7 +1044,7 @@ func _run() -> void:
 	# Jackpot: a shared pot in hours of income, won by a rare seeded roll.
 	game.income_per_hour = 1.0e9   # a grown empire, so the pot is above its floor
 	game.casino["chips"] = 1.0e12
-	var jm: float = game.casino_max_bet()
+	var jm: float = game.casino_ref_bet()
 	var jp_seed: float = game.jackpot_seed()
 	game.casino.erase("pot_h")   # an old save has no pot
 	_check(absf(game.jackpot_hours() - Data.JP_SEED_H) < 0.001 and absf(jp_seed - game._jackpot_money(Data.JP_SEED_H)) < 0.01, "an old save shows the seed pot (%d h of income)" % int(Data.JP_SEED_H))
@@ -1087,7 +1087,7 @@ func _run() -> void:
 	game.income_per_hour = 0.0
 	game.casino["pot_h"] = Data.JP_SEED_H
 	for jb in 20:
-		game._jackpot_bet(game.casino_max_bet())
+		game._jackpot_bet(game.casino_ref_bet())
 	game.casino["jp_due"] = 0.0
 	_check(game.jackpot_hours() < Data.JP_SEED_H + 0.02, "20 floor bets on a new empire barely move the pot (%.3f h)" % game.jackpot_hours())
 	game.income_per_hour = jp_inc_keep
@@ -2919,7 +2919,7 @@ func _fixwave(game) -> void:
 	game.casino["jp_salt"] = 0.0
 	var jn0 := int(game.counters.get("jp_n", 0))
 	var tiny: float = game.jackpot_min_bet() * 0.5
-	_check(is_equal_approx(game.jackpot_min_bet(), game.casino_max_bet() * Data.JP_MIN_FRAC) and Data.JP_MIN_FRAC >= 0.01, "the jackpot's smallest bet is 1% of the max bet")
+	_check(is_equal_approx(game.jackpot_min_bet(), game.casino_ref_bet() * Data.JP_MIN_FRAC) and Data.JP_MIN_FRAC >= 0.01, "the jackpot's smallest bet is 1% of the max bet")
 	_check(game.casino_stake(tiny) and int(game.counters.get("jp_n", 0)) == jn0, "a bet under 1% of the max bet doesn't count towards the jackpot rolls")
 	_check(game.casino_stake(game.jackpot_min_bet()) and int(game.counters.get("jp_n", 0)) == jn0 + 1 and int(game.casino.get("jp_salt", 0.0)) != 0, "a 1% bet counts, and the rolls get a secret salt")
 	# 2. Restore as undo: a code from before a trade can't come back into this game.

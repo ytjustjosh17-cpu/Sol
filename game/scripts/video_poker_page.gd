@@ -102,6 +102,7 @@ func build_game() -> void:
 	dock.add_child(_hold_l)
 	_bet = BetBar.new()
 	_bet.key = game_id()
+	_bet.pay_x = full_pay_x()
 	dock.add_child(_bet)
 	_go = primary("Deal", _on_go)
 	dock.add_child(_go)

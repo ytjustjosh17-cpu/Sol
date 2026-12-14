@@ -603,7 +603,7 @@ func _place(key: String, kind: String, arg) -> void:
 		Motion.shake(b)
 		return
 	if total + _chip > mx + 0.001:
-		Kit.toast("Table limit %s" % Game.money_short(mx))
+		Kit.toast("That's all your chips")
 		Motion.shake(b)
 		return
 	if total + _chip > Game.chips() + 0.001:
@@ -722,7 +722,7 @@ func _on_roll() -> void:
 		return
 	var before := Game.chips()
 	if not Game.casino_stake(total):
-		Kit.toast("Table limit %s" % Game.money_short(Game.casino_max_bet()))
+		Kit.toast("That's all your chips")
 		Motion.shake(_roll_b)
 		return
 	var dice := _math.roll()
@@ -880,7 +880,7 @@ func _draw_history() -> void:
 # ---- chips and the dock -------------------------------------------------------------
 
 func _rebuild_chips() -> void:
-	var d := CasinoGame.denoms(Game.casino_max_bet())
+	var d := CasinoGame.denoms(Game.casino_ref_bet())
 	if d == _denoms:
 		return
 	_denoms = d
@@ -1193,7 +1193,7 @@ class ChipMark extends Control:
 		var r := size.x * 0.5
 		if won:
 			draw_circle(c, r + 3.0, UI.GOLD)
-		CasinoGame.draw_chip_stack(self, c, r, tier, CasinoGame.chip_text(amount), 2 if amount >= 2.0 * float(CasinoGame.denoms(Game.casino_max_bet())[0]) else 1)
+		CasinoGame.draw_chip_stack(self, c, r, tier, CasinoGame.chip_text(amount), 2 if amount >= 2.0 * float(CasinoGame.denoms(Game.casino_ref_bet())[0]) else 1)
 
 
 class DiceRow extends Control:

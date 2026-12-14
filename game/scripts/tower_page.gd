@@ -40,6 +40,7 @@ func build_game() -> void:
 		results.visible = false   # a computer: the rail's own rounds list says it once
 	_bet = BetBar.new()
 	_bet.key = game_id()
+	_bet.pay_x = full_pay_x()
 	dock.add_child(_bet)
 	_seg = Segmented.new(["Easy", "Medium", "Hard"])
 	_seg.index = clampi(int(Game.ui.get("tower_mode", 0)), 0, 2)

@@ -59,9 +59,21 @@ func build_game() -> void:
 	_bet.maxed.connect(func():
 		if _busy or _free_left > 0:
 			return
-		_bet_i = _ladder.size() - 1
+		# Max: the biggest bet whose big win (Data.AUTO_STOP_HUGE_X) is paid in full.
+		_bet_i = _ladder_at(minf(CasinoGame.full_pay_bet(full_pay_x()), Game.chips()))
 		CasinoGame.save_bet(game_id(), line_bet())
+		Kit.toast("Max bet: %s" % Game.money_short(total_bet()))
 		_refresh_bet())
+	_bet.type_pressed.connect(func():
+		if _busy or _free_left > 0:
+			return
+		CasinoGame.bet_entry(total_bet(), math.total_bet(float(_ladder[0])), full_pay_x(), func(v: float):
+			# Slot bets go in steps: the nearest step at or under what was typed.
+			_bet_i = _ladder_at(v)
+			CasinoGame.save_bet(game_id(), line_bet())
+			if absf(total_bet() - v) > 0.005:
+				Kit.toast("Bet rounded to %s" % Game.money_short(total_bet()))
+			_refresh_bet()))
 	# Quick spins sit where the ½ and ×2 would be (slots step their own ladder).
 	_bet.add_child(quick_button(func(): _machine.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0))
 	_machine.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0
@@ -97,6 +109,19 @@ func info_content() -> Control:
 func desk_board_max() -> Vector2:
 	## A computer: the cabinet stands in its own room across the whole stage.
 	return Vector2(8192, 8192)
+
+
+func full_pay_x() -> float:
+	return Data.AUTO_STOP_HUGE_X   # a mega win
+
+
+func _ladder_at(total: float) -> int:
+	## The biggest step whose total bet is at most total (the smallest if none).
+	var i := 0
+	for k in range(_ladder.size()):
+		if math.total_bet(float(_ladder[k])) <= total + 0.001:
+			i = k
+	return i
 
 
 func auto_spin() -> bool:
@@ -145,7 +170,7 @@ func _step_bet(d: int) -> void:
 	if ni == _bet_i:
 		Motion.shake(_bet.plus if d > 0 else _bet.minus)
 		if d > 0:
-			Kit.toast("Table limit: %s a spin" % Game.money_short(Game.casino_max_bet()))
+			Kit.toast("That's all your chips")
 		return
 	Kit.haptic("selection")
 	_bet_i = ni
@@ -155,7 +180,8 @@ func _step_bet(d: int) -> void:
 
 func _refresh_bet() -> void:
 	var lb := line_bet() if _free_left <= 0 else _free_line
-	_bet.show_text(Game.money_short(math.total_bet(lb)), "%d × %d grid" % [math.reels, math.rows] if math.cluster else "%s a line" % Game.money_short(lb))
+	var cn := CasinoGame.cap_note(math.total_bet(lb), full_pay_x())
+	_bet.show_text(Game.money_short(math.total_bet(lb)), cn if cn != "" else ("%d × %d grid" % [math.reels, math.rows] if math.cluster else "%s a line" % Game.money_short(lb)), cn != "")
 	_machine.set_bet(Game.money_short(math.total_bet(lb)))
 	set_bonus_price(_bonus_b, math.bonus_buy_cost(line_bet()))
 	_bonus_b.tooltip_text = "Buy %d free spins for %s" % [SlotMath.FREE_SPINS, Game.money_short(math.bonus_buy_cost(line_bet()))] if Kit.desktop else ""
@@ -416,7 +442,7 @@ func _on_auto() -> void:
 	for n in [10, 25, 50]:
 		var nn: int = n
 		acts.append({"text": "%d spins" % nn, "style": "secondary", "call": func(): _start_auto(nn)})
-	acts.append({"text": "Until free spins", "style": "secondary", "call": func(): _start_auto(CasinoGame.AUTO_TILL_FREE)})
+	acts.append({"text": "Until free spins (or a %d× win)" % int(Data.AUTO_STOP_HUGE_X), "style": "secondary", "call": func(): _start_auto(CasinoGame.AUTO_TILL_FREE)})
 	acts.append({"text": "Close", "style": "plain"})
 	Kit.sheet("Autospin", CasinoGame.auto_sheet_text(total_bet()), acts)
 
@@ -426,8 +452,9 @@ func _on_bonus() -> void:
 		Motion.shake(_bonus_b)   # faded while a spin or free spins run, like the bet
 		return
 	Kit.tick()
-	bonus_sheet(SlotMath.FREE_SPINS, "Every win pays ×%d." % int(SlotMath.FREE_MULT), "3 scatters: +%d" % SlotMath.FREE_SPINS,
-		math.bonus_buy_cost(line_bet()), math.bonus_buy_cost_mult(), total_bet(), func(): buy_bonus())
+	var totals: Array = _ladder.map(func(l): return math.total_bet(float(l)))
+	bonus_sheet(SlotMath.FREE_SPINS, "Every win pays ×%d." % int(SlotMath.FREE_MULT), "3 scatters win +%d spins" % SlotMath.FREE_SPINS,
+		math.bonus_buy_cost_mult(), total_bet(), totals, func(tb: float): buy_bonus(tb / float(SlotMath.LINES)))
 
 
 func jackpot_stake() -> float:
@@ -438,8 +465,10 @@ func jackpot_extra() -> String:
 	return "Bought free spins don't play for it."
 
 
-func buy_bonus() -> bool:
-	var cost := math.bonus_buy_cost(line_bet())
+func buy_bonus(line := -1.0) -> bool:
+	## Free spins at this line bet (the Bonus card's pick; your spin bet by default).
+	var lb := line if line > 0.0 else line_bet()
+	var cost := math.bonus_buy_cost(lb)
 	var before := Game.chips()
 	# Outside the jackpot (no roll, no share of its wins): the buy pays back
 	# exactly its worked-out return, whatever the pot holds.
@@ -450,7 +479,7 @@ func buy_bonus() -> bool:
 	_shown_chips = before - cost
 	status.set_chips(_shown_chips)
 	status.clear_win()
-	_free_line = line_bet()
+	_free_line = lb
 	_free_won = 0.0
 	_free_cost = cost
 	_free_left = SlotMath.FREE_SPINS
@@ -471,7 +500,7 @@ func _show_paytable() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	if math.cluster:
-		box.add_child(how_to(["%d × %d grid. %d+ of a kind touching pay." % [math.reels, math.rows, SlotMath.CLUSTER_MIN], "Wild joins any group.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]]))
+		box.add_child(how_to(["%d × %d grid. %d or more matching symbols touching win." % [math.reels, math.rows, SlotMath.CLUSTER_MIN], "Wild joins any group.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]]))
 	else:
 		box.add_child(how_to(["%d lines, left to right." % SlotMath.LINES, "Wild = any symbol except the scatter.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]]))
 	for sym in ["sun", "wild", "crown", "bar", "seven", "bell", "cherry", "lemon"]:
@@ -974,7 +1003,7 @@ class SlotMachine extends Control:
 		var title := "%s SWINGS · %s" % [String(SlotMath.THEMES[theme_id]["volatility"]).to_upper(), "CLUSTERS" if cluster else "%d LINES" % SlotMath.LINES]
 		if _free_left > 0:
 			# Free spins: what is left and the total so far, updated every spin.
-			title = ("%d LEFT · WON %s" % [_free_left, Game.money_short(_free_won)]) if _free_won > 0.0 else "FREE SPINS · %d LEFT · ×2" % _free_left
+			title = ("%d SPINS LEFT · WON %s" % [_free_left, Game.money_short(_free_won)]) if _free_won > 0.0 else "FREE SPINS · %d LEFT · ×2" % _free_left
 		var tcol: Color = UI.GOLD if _free_left > 0 else UI.TEXT
 		draw_string(UI.DISPLAY, Vector2(1, 43), title, HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, Color(UI.INK, 0.9))
 		draw_string(UI.DISPLAY, Vector2(0, 42), title, HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, tcol)

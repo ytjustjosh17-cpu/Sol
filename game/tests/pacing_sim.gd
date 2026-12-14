@@ -117,8 +117,8 @@ func _gamble() -> void:
 		return   # opens with the Sol Casino node after a rebirth
 	if _slot == null:
 		_slot = SlotMath.new("vault", 4242 + int(OS.get_environment("SIM_SEED")))
-	var line: float = g.casino_max_bet() / float(SlotMath.LINES)
-	var need: float = g.casino_max_bet() * 40.0
+	var line: float = g.casino_ref_bet() / float(SlotMath.LINES)
+	var need: float = g.casino_ref_bet() * 40.0
 	if g.cash < need * 2.0:
 		return
 	var c0: float = g.cash

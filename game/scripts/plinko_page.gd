@@ -36,6 +36,7 @@ func build_game() -> void:
 		area.add_child(trim_line())   # the slots' pays are before the jackpot's share (a computer: in the rail)
 	_bet = BetBar.new()
 	_bet.key = game_id()
+	_bet.pay_x = full_pay_x()
 	dock.add_child(_bet)
 	_seg = Segmented.new(RISK_NAMES)
 	_seg.index = clampi(int(Game.ui.get("plinko_risk", 1)), 0, 2)

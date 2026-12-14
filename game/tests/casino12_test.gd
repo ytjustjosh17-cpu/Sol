@@ -531,12 +531,12 @@ func _pages() -> void:
 	var kit = root.get_node("Kit")
 	var jpp = load("res://scripts/plinko_page.gd").new()
 	g.settle_jackpot()
-	g.casino["chips"] = maxf(g.chips(), g.casino_max_bet() * 3.0)   # earlier suites may have spent them
+	g.casino["chips"] = maxf(g.chips(), g.casino_ref_bet() * 3.0)   # earlier suites may have spent them
 	main.push(jpp)
 	await create_timer(0.8).timeout
-	jpp._bet.value = g.casino_max_bet()
+	jpp._bet.value = g.casino_ref_bet()
 	var jc0: float = g.chips()
-	var jwin: float = g.jackpot_win_for(g.casino_max_bet())
+	var jwin: float = g.jackpot_win_for(g.casino_ref_bet())
 	var jb0 := float(g.counters.get("casino_bet", 0.0))
 	var jw0 := float(g.counters.get("casino_won", 0.0))
 	g.jp_force = 1
@@ -549,7 +549,7 @@ func _pages() -> void:
 		if g.jackpot_pending() == 0.0 and kit._cele_open:
 			break
 	g.reduce_motion = keep_rm
-	_ok(g.jackpot_pending() == 0.0 and g.chips() >= jc0 - g.casino_max_bet() + jwin - 1.0, "jackpot: the plinko round pays the pot into chips, even in a losing bucket (%s)" % g.money_short(jwin))
+	_ok(g.jackpot_pending() == 0.0 and g.chips() >= jc0 - g.casino_ref_bet() + jwin - 1.0, "jackpot: the plinko round pays the pot into chips, even in a losing bucket (%s)" % g.money_short(jwin))
 	_ok(kit._cele_open, "jackpot: a gold celebration shows")
 	# The "Last" strip shows the real net of that round: the win and the jackpot, less the bet.
 	var jlast: Array = g.ui.get("casino_last", {}).get("plinko", [])
@@ -616,6 +616,23 @@ func _pages() -> void:
 	main.push(dp)
 	await create_timer(0.6).timeout
 	_ok(is_equal_approx(dp._bet.value, CasinoGame.default_bet(mb)) and dp._bet.value <= mb * 0.02 + 0.01 and dp._bet.value >= mb * 0.005, "bets: a new game starts near 2%% of the max bet (%s of %s)" % [g.money_short(dp._bet.value), g.money_short(mb)])
+	# 1.11.x: tap the amount to type a bet; shorthand works; Bet sets it.
+	var kit_t = root.get_node("Kit")
+	await _tap(dp._bet._mid)
+	await create_timer(0.5).timeout
+	var fields: Array = kit_t.find_children("*", "LineEdit", true, false)
+	_ok(kit_t.has_open() and fields.size() >= 1, "bets: a tap on the amount opens Your bet with a box to type in")
+	var want_t: float = minf(2500.0, g.chips())
+	if fields.size() >= 1:
+		var fld: LineEdit = fields[fields.size() - 1]
+		fld.text = "2.5K" if want_t >= 2500.0 else str(want_t)
+		fld.text_changed.emit(fld.text)
+		fld.text_submitted.emit(fld.text)
+		await create_timer(0.5).timeout
+	_ok(absf(dp._bet.value - want_t) < 0.01 and not kit_t.has_open(), "bets: typing 2.5K sets the bet to %s (%s)" % [g.money_short(want_t), g.money_short(dp._bet.value)])
+	while kit_t.close_top():
+		await create_timer(0.3).timeout
+	dp._bet.value = CasinoGame.default_bet(mb)
 	dp._bet.plus.pressed.emit()
 	var chose: float = dp._bet.value
 	main.pop()

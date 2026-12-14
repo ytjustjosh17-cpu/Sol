@@ -1,5 +1,13 @@
 # Changelog
 
+## Bet what you like
+
+- No bet limit in the casino: bet any amount up to the chips you hold. Tables and machines you unlock stay the same.
+- Tap the bet to type one. Shorthand works: 5000, 2.5M, 1T, or Max, Half and All in. A line under the box says if something is wrong.
+- What one round pays is still capped (it grows with your income). When a big win could pass it, a gold line right under your bet says so. Max now picks the biggest bet whose wins are paid in full.
+- Bonus buy: pick the spin bet from a row of sizes you can afford (or type one). The price for each is shown. It no longer depends on your spin bet.
+- Casino wording is shorter and plainer in many places.
+
 ## Slots feel more like a real machine
 
 - Free spins start with a short card over the machine: "Bonus", how many free spins, "Get ready". It goes by itself and never blocks a tap.
