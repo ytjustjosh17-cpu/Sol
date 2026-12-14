@@ -1,5 +1,10 @@
 # Changelog
 
+## Landfall: Back asks first, troop numbers easy to read
+
+- Pressing Back during a Landfall match no longer ends it straight away. The match pauses and asks "Leave match? You'll lose this match", with Leave and Keep playing. Back again leaves.
+- Troop numbers on the map sit on a small dark pill, so they read on every land colour (your own red number used to vanish on your red land).
+
 ## Bet what you like
 
 - No bet limit in the casino: bet any amount up to the chips you hold. Tables and machines you unlock stay the same.

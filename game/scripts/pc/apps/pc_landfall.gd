@@ -73,6 +73,8 @@ var tip_panel: PanelContainer
 var tip_l: Label
 var tip_n: Label
 var paused_l: Label
+var leave_box: PanelContainer   # Back mid-match: "Leave match?" with Leave and Keep playing
+var _leaving := false
 var card: PanelContainer
 var place_l: Label
 var reason_l: Label
@@ -340,6 +342,7 @@ func _build_match() -> void:
 	paused_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	paused_l.visible = false
 	stage.add_child(paused_l)
+	_build_leave()
 	_build_tip()
 	_build_card()
 	stage.resized.connect(_fit_overlays)
@@ -383,6 +386,79 @@ func _build_match() -> void:
 	truce_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	truce_b.pressed.connect(_on_truce)
 	bot.add_child(truce_b)
+
+
+func _build_leave() -> void:
+	## Back mid-match (1.11.1) pauses and asks here, over the map: one line
+	## and two buttons, nothing else. Back again leaves.
+	leave_box = PanelContainer.new()
+	leave_box.name = "LeaveBox"
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(UI.INK, 0.94)
+	sb.border_color = Color(UI.TEXT, 0.12)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(14 if not Kit.desktop else 8)
+	for k in ["left", "right", "top", "bottom"]:
+		sb.set("content_margin_" + k, 14)
+	leave_box.add_theme_stylebox_override("panel", sb)
+	leave_box.visible = false
+	leave_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	leave_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	leave_box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	stage.add_child(leave_box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	leave_box.add_child(v)
+	var l := UI.label("Leave match? You'll lose this match.", Kit.fs_body(), UI.TEXT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 240
+	v.add_child(l)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	var go := _btn("Leave", false)
+	go.name = "Leave"
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.pressed.connect(leave_match)
+	h.add_child(go)
+	var stay := _btn("Keep playing", true)
+	stay.name = "Stay"
+	stay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stay.pressed.connect(keep_playing)
+	h.add_child(stay)
+
+
+func back_first() -> bool:
+	## Back (or the window's close) mid-match pauses and asks first. Back
+	## again, or Leave, leaves: the match counts as played with no pay.
+	if _leaving or phase != "play" or sim == null or finished or sim.over():
+		return false
+	if leave_box != null and leave_box.visible:
+		return false
+	sim.paused = true
+	leave_box.visible = true
+	_refresh_hud()
+	view.queue_redraw()
+	return true
+
+
+func keep_playing() -> void:
+	if leave_box == null or not leave_box.visible:
+		return
+	Kit.tick()
+	leave_box.visible = false
+	if sim != null and not sim.over():
+		sim.paused = false
+	_refresh_hud()
+	view.queue_redraw()
+
+
+func leave_match() -> void:
+	Kit.tick()
+	_leaving = true
+	leave_box.visible = false
+	close_requested.emit()
 
 
 func _build_tip() -> void:
@@ -638,7 +714,7 @@ func _refresh_hud() -> void:
 	growth_l.text = "+%s a second" % rate(sim.growth(1))
 	land_l.text = "%d%% land" % int(floor(sim.share(1) * 100.0))
 	pause_b.set_play(sim.paused)
-	paused_l.visible = sim.paused and phase == "play"
+	paused_l.visible = sim.paused and phase == "play" and not leave_box.visible
 	view.dim = phase == "end" or (sim.paused and phase == "play")
 	var tw := sim.truce_with(1)
 	if truce_mode:
@@ -663,6 +739,9 @@ func _say(t: String) -> void:
 
 
 func _on_pause() -> void:
+	if leave_box.visible:
+		keep_playing()   # the play button answers "Leave match?" too
+		return
 	if phase != "play" or sim == null or held():
 		return
 	Kit.tick()

@@ -324,7 +324,7 @@ func labels() -> void:
 				break
 			at.y += lh * (1.0 if k % 2 == 0 else -2.0)
 		taken.append(Rect2(at - Vector2(lw * 0.5, lh * 0.5), Vector2(lw, lh)))
-		out.append({"pos": at, "name": String(pl.get("name", "")), "troops": PcLandfall.short(sim.troops(p)), "col": LfLook.color(p)})
+		out.append({"pos": at, "name": String(pl.get("name", "")), "troops": PcLandfall.short(sim.troops(p)), "col": LfLook.color(p), "me": p == 1})
 	if out != _labels:
 		_labels = out
 		queue_redraw()
@@ -354,8 +354,12 @@ func _draw() -> void:
 		var y1 := p.y + float(fs) - 1.0
 		draw_string_outline(f, Vector2(p.x - nw * 0.5, y0), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, outline, UI.BG)
 		draw_string(f, Vector2(p.x - nw * 0.5, y0), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
-		draw_string_outline(UI.REG, Vector2(p.x - tw * 0.5, y1), tr, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, outline, UI.BG)
-		draw_string(UI.REG, Vector2(p.x - tw * 0.5, y1), tr, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, l["col"])
+		# The troops on a dark pill so they read on every land colour (1.11.1:
+		# your own red number vanished on your red land); yours in white.
+		var pill := Rect2(Vector2(p.x - tw * 0.5 - 6.0, y1 - float(fs) * 0.86), Vector2(tw + 12.0, float(fs) * 1.18))
+		draw_colored_polygon(UI.rounded_rect_poly(pill, pill.size.y * 0.5), Color(UI.INK, 0.82))
+		var tc: Color = UI.TEXT if bool(l.get("me", false)) else (l["col"] as Color).lightened(0.25)
+		draw_string(UI.REG, Vector2(p.x - tw * 0.5, y1), tr, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 
 
 # ---- taps ---------------------------------------------------------------------------

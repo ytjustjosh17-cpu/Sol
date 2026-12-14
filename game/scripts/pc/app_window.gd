@@ -21,6 +21,12 @@ signal close_requested
 signal push_page(page: Control)
 signal pop_page
 
+
+func back_first() -> bool:
+	## Back or the window's close asks the app first: true when it used it
+	## (Landfall asks before leaving a match) and the window stays.
+	return false
+
 var app_id := ""
 var app_title := ""                    # "" = the app's name from PC_APPS
 var pref_size := Vector2(440, 520)     # a computer's window size (clamped to the desktop)

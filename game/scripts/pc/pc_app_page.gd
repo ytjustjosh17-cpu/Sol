@@ -23,6 +23,11 @@ static func of(a: AppWindow) -> PcAppPage:
 	return p
 
 
+func back_first() -> bool:
+	## The app may use Back first (Landfall: "Leave match?").
+	return app != null and app.back_first()
+
+
 func build() -> void:
 	PcDesktopPage.fill(self, "My PC")   # the window carries the app's name
 	if app == null:
@@ -31,6 +36,8 @@ func build() -> void:
 	frame = PcWindow.new(app, false)
 	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	frame.close_pressed.connect(func(): pop_page.emit())
+	frame.close_pressed.connect(func():
+		if not back_first():
+			pop_page.emit())
 	frame.add_to_group("pc_toast_window")   # a phone's toasts sit under its title bar (Kit._pc_toast_y)
 	body.add_child(frame)

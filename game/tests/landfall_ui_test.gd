@@ -518,7 +518,25 @@ func _leave() -> void:
 	var cash0: float = g.cash
 	await _click(app.play_b)
 	_ok(app.phase == "play" and _played() == p0 + 1, "a new match")
-	await _close(app)
+	if desk:
+		await _close(app)
+	else:
+		# 1.11.1: Back mid-match pauses and asks first, over the map.
+		var top0 = _top()
+		main._on_back()
+		await _settle(0.3)
+		_ok(_top() == top0 and app.leave_box.visible and app.sim.paused and not app.paused_l.visible, "Back mid-match pauses and asks \"Leave match?\" (the match stays)")
+		_ok((g.lf_open() as Dictionary).size() > 0, "asking doesn't end the match")
+		await _shot("leave_ask")
+		await _click(app.leave_box.find_child("Stay", true, false))
+		_ok(not app.leave_box.visible and not app.sim.paused, "Keep playing goes on")
+		main._on_back()
+		await _settle(0.3)
+		_ok(app.leave_box.visible, "Back asks again")
+		await _click(app.leave_box.find_child("Leave", true, false))
+		await _settle(0.6)
+		_ok(_top() != top0, "Leave closes the match")
+		main.set("_last_push_ms", -100000)
 	_ok((g.lf_open() as Dictionary).is_empty(), "leaving mid-match closes it (lf_abandon)")
 	_ok(_played() == p0 + 1, "it still counts as played")
 	_ok(g.cash < cash0 + maxf(1.0, g.lf_quote("easy", 1) * 0.5), "and pays nothing")
