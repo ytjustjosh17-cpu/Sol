@@ -396,6 +396,7 @@ func _pause(app) -> void:
 func _finish(app) -> void:
 	var sim = app.sim
 	var cash0: float = g.cash
+	g.lf["open"]["at"] = float(g.lf["open"]["at"]) - Data.LF_MIN_S - 1.0   # the steps below take no real time; a real match takes minutes (moving the clock would wake a PC's away veil)
 	for i in 5000:
 		if sim.over():
 			break

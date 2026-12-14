@@ -1428,19 +1428,12 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.10"
+const RELEASE := "1.11"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Landfall: a new strategy game on the PC. Take the island from 3 to 5 computer rivals in 6-minute matches.",
+	"Landfall pays cash on Easy, Normal and Hard, with a bonus for the first win each day on each.",
+	"Your first Landfall win of the day earns x2 income for 10 minutes: income, taps and auto clicker. Start it when you like.",
 	"More secrets to find. Keep your eyes open.",
-	"Mastery: bought the whole tree? Spare points now buy ranks that add a little for good.",
-	"Spend points: one tap on the Rebirth page buys the cheapest nodes you can afford.",
-	"City events: one week a month with three goals and a badge. Missed one? It comes back next year.",
-	"Records shows your past runs: what each made, its days, its twist and its points.",
-	"Cloud save never loses newer play: if another device saved newer, Sol asks which game to keep.",
-	"In a browser: Save to a file, Load a file, faster loading, and it works offline once added to your home screen.",
-	"Casino: bonus buys pay a little more, with a clearer Bonus card and a Jackpot card.",
-	"A clearer Rebirth page, a shorter away card on phones, and fairer Landlord and megaproject timing.",
-	"Cheaper PC parts and quicker videos: edits take minutes, and Edit now and Upload are one tap each.",
-	"The town map is gone; your companies and saves are unchanged.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

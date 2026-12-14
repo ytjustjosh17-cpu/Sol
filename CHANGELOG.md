@@ -1,5 +1,14 @@
 # Changelog
 
+## Landfall: a new strategy game on the PC
+
+- Landfall, a new app on the PC (App Installer): take a small island from 3 to 5 computer rivals in 6-minute matches. Pick how many troops to send (25, 50 or 75%) and tap a neighbour's land. Hills and towns are harder to take; towns raise your troop cap. Ask one rival at a time for a short truce. Win by holding 70% of the island or being the biggest when time runs out. Pause any time. Works on phone and PC, touch and mouse.
+- Easy, Normal and Hard, each with its own rivals: Builders, Raiders and Opportunists. On Hard they team up on the leader.
+- Pays cash in minutes of your income: about 8 for a win on Easy, 16 on Normal and 30 on Hard, less for lower places. The first 3 matches a day pay in full, later ones a fifth.
+- Daily rewards: the first win each day on each difficulty pays a bonus.
+- x2 income for 10 minutes: your first win of the day earns it. Start it when you like (it lasts until the day ends). It doubles your income, taps and auto clicker, with a countdown. It does not stack with the other boosts.
+- The first Easy match shows four short tips.
+
 ## A cleaner city behind the Earn tower
 
 - The city behind the tower on Earn is redrawn (phone and PC). The busy rows of thin towers covered in tiny red dots are gone: now a calm far city and a darker middle row stand behind, with no stray lights.
