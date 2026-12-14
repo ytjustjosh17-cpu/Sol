@@ -5634,14 +5634,14 @@ func _channel18(game) -> void:
 	_check(game.promo_block_reason(prid, 1) == "" and game.promo_block_reason(9999, 1) != "", "ch: a live video can be promoted")
 	var pp: Dictionary = game.promo_preview(prid, 1)
 	var pfl := Data.VID_PROMO_MIN * float(Data.VID_PROMO[1]["h"]) / float(Data.VID_PROMO[0]["h"])
-	var pexp := clampf(float(pp["views"]) * float(game.video_by_id(prid)["rpm"]) / 1000.0, pfl, maxf(pfl, float(Data.VID_PROMO[1]["h"]) * game.reward_income()))
+	var pexp := clampf(Data.VID_PROMO_SHARE * float(pp["views"]) * float(game.video_by_id(prid)["rpm"]) / 1000.0, pfl, maxf(pfl, float(Data.VID_PROMO[1]["h"]) * game.reward_income()))
 	_check(absf(float(pp["price"]) - pexp) < 0.01 and float(pp["lo"]) < float(pp["views"]) and float(pp["views"]) < float(pp["hi"]), "ch: a Medium promotion costs %s for %s to %s extra views" % [game.money_short(float(pp["price"])), game.group(int(pp["lo"])), game.group(int(pp["hi"]))])
 	var pcode: String = game.backup_code()
 	var c0: float = game.cash
 	var sh0: float = game.video_share()
 	_check(game.promote(prid, 1) and absf(c0 - game.cash - float(pp["price"])) < 0.01 and game.promo_block_reason(prid, 0) == "Already promoted", "ch: Promote pays the price shown; one at a time a video")
 	var pr: Dictionary = game.video_by_id(prid)
-	_check(absf(game.video_share() - sh0) < 1e-12 and absf(float(pr["pr_p"]) - float(pp["pay"]) * float(pr["pr_luck"])) < 0.01 and absf(float(pp["pay"]) - float(pp["price"]) * Data.VID_PROMO_PAY) < 0.01,
+	_check(absf(game.video_share() - sh0) < 1e-12 and absf(float(pr["pr_p"]) - float(pp["pay"]) * float(pr["pr_luck"])) < 0.01 and absf(float(pp["pay"]) - clampf(game._promo_worth(game.video_by_id(prid), 1), float(pp["price"]), float(pp["price"]) * Data.VID_PROMO_PAY)) < 0.01,
 		"ch: a promotion's ad pay is outside the share limit: never cut by it, never cutting the next upload")
 	var luck1: float = float(pr["pr_luck"])
 	_check(luck1 >= float(Data.VID_PROMO_LUCK[0]) and luck1 <= float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1]) and absf(float(pr["pr_v"]) - float(pp["views"]) * luck1) < 0.01, "ch: its result is luck x%.2f, inside the range shown" % luck1)
@@ -5661,8 +5661,9 @@ func _channel18(game) -> void:
 	var pch: Dictionary = game.video_chart(prid)
 	var step: float = 3600.0 if String(pch["unit"]) == "hour" else 86400.0
 	_check((pch["promo"] as Array).size() == 2 and int(pch["promo"][0]) == int(floor(float(pr["pr_a0"]) / step)), "ch: its chart shades the window from the age it was promoted (%s %d)" % [String(pch["unit"]), int(pch["promo"][0]) if (pch["promo"] as Array).size() == 2 else -1])
-	# 1.8 play test (pt2 2): the average promotion pays its price back as ad
-	# pay over its day (some far less, some over twice), never a money printer.
+	# 1.8 play test (pt2 2), 1.10.5 (owner: "fine if they profit"): the average
+	# promotion pays back a little more than its price as ad pay over its day
+	# (some far less, some over three times), never a money printer.
 	var mean := 0.0
 	var under := 0
 	for k in 4000:
@@ -5671,8 +5672,16 @@ func _channel18(game) -> void:
 		under += 1 if lk * Data.VID_PROMO_PAY < 1.0 else 0
 	mean /= 4000.0
 	var pay_back := Data.VID_PROMO_PAY * mean
-	_check(pay_back >= 0.95 and pay_back <= 1.05 and under > 2000 and Data.VID_PROMO_PAY * (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1])) >= 2.0,
-		"ch: on average a promotion pays back %d%% of its price as ad pay; most a little less, the lucky ones over twice (%d%% below)" % [int(pay_back * 100.0), int(under / 40.0)])
+	_check(pay_back >= 1.2 and pay_back <= 1.6 and under > 1000 and under < 2400 and Data.VID_PROMO_PAY * (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1])) >= 2.0,
+		"ch: on average a promotion pays back %d%% of its price as ad pay (at most 160%%); some lose, the lucky ones over twice (%d%% below the price)" % [int(pay_back * 100.0), int(under / 40.0)])
+	_check(PcStudio.promo_intro().contains("on average up to about %d%%" % int(round(pay_back * 10.0) * 10.0)), "ch: Promote's intro says the average paid back: " + PcStudio.promo_intro())
+	# 1.10.5 (owner: "too expensive on the higher income levels"): the most a
+	# promotion costs is a small share of a day's reward income, so three Big
+	# a day gain at most a few percent of it on average.
+	var big_h := float(Data.VID_PROMO[2]["h"])
+	var gain_day := Data.VID_PROMO_DAY * big_h * (pay_back - 1.0) / 24.0
+	_check(big_h <= 1.0 and absf(game.promo_price(2) - maxf(Data.VID_PROMO_MIN * big_h / float(Data.VID_PROMO[0]["h"]), big_h * game.reward_income())) < 0.01 and gain_day <= 0.06,
+		"ch: a Big promotion costs at most %.1f h of reward income; three a day gain at most %.1f%% of a day's on average" % [big_h, gain_day * 100.0])
 	# The real seeded luck of 300 promotions averages near the same.
 	var lsum := 0.0
 	for k in 300:

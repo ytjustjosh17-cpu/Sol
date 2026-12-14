@@ -512,6 +512,24 @@ Other milestones, mean of seeds 1 to 6, without then with: 25% 7.47 to 6.88, 50%
 - **Earlier than before, owner's call:** the first week is the most changed (25% about 0.6 days sooner, check week net worth +33%): early on taps are most of the money, and the x2 doubles a whole visit of them. To slow it further, the lever is the x2's reach on taps (match pay barely moves the pace).
 - A keen player who plays all three difficulties every day (about 11 minutes a day more) gets the extra play's deals, suns and auto clicker too: 90% about 1.5 days sooner on seeds 1 to 3. That is the price of any extra play, not of Landfall's rewards.
 
+## 1.10.5: cheaper promotions that pay a little (robot before and after)
+
+Owner: "On the higher income levels, promoting videos is too expensive, lower it. Since it's 3 a day, it's fine if they profit from it." Numbers are `Data.VID_PROMO*`; the rules are `Game.promo_price()` and `promo_preview()`.
+
+- **What it cost (measured, keen robot seed 1).** The price was what the extra views are worth at the video's own pay per 1,000 views. The h hours cap (0.5, 1.5, 4) never bit: a Medium cost about 2 to 3% of a day's reward income all game (about half an hour of income), a Big about 1.2 hours. Ad pay was the price x luck, so on average it only came back (the robot got 89% back).
+- **Now.** The price is `VID_PROMO_SHARE` 0.5 of that worth, at most h hours of income with h a quarter of before (0.125, 0.375, 1; the floors stay £500, £1.5K, £4K). Ad pay is `VID_PROMO_PAY` 1.4 x the price x luck, but never more than the extra views are worth and never under the price, so a floor price breaks even on average, as before (a stress test found 1.4 x a floor price paid far more than the views on a tiny income). Luck is unchanged: 44% of promotions still bring back less than they cost.
+- **Prices, Medium, keen robot seed 1 (old to new):** day 5 (about £12M a day) £150K to £76K; day 13 (about £3B a day) £76M to £38M; day 33 (about £1Qa a day) £25T to £12T. About 1.1 to 1.5% of a day's reward income now. A Big is about 0.6 hours (was 1.2).
+- **How much it pays:** on average 140% of the price comes back (was 100%). Three Big a day gain about 0.66 hours of reward income on average, under 3% of a day; the cap holds the most to 3 x 1 h x 0.4 = 1.2 hours (5%), checked in the smoke test. The robot (a Medium a visit) gained £74T to £96T in 40 days (was a loss of £70T to £90T), about 1.4% of a late day's income a day.
+- **No money machine.** Still one promotion a video, three a day of paid time (rebirths, deleting or re-uploading don't reset it), outside the share limit, a backup can't re-roll luck, a clock set forward brings nothing. The stress test's three Big a day at the floor gain 0.0% on average (checked at most 6%).
+
+| Robot, 90% day (seed) | 1 | 2 | 3 | 4 | 5 | 6 | Mean |
+|---|---|---|---|---|---|---|---|
+| Keen creator (`SIM_VIDEOS=1`), before | 20.5 | 21.3 | 21.5 | 20.8 | 21.8 | 21.9 | 21.30 |
+| Keen creator, after | 21.3 | 20.9 | 19.9 | 20.5 | 20.5 | 20.9 | 20.67 |
+| Keen creator, no promotions (`SIM_VID_PROMO=0`) | 21.3 | 20.3 | 20.9 | 20.8 | 21.8 | 20.5 | 20.93 |
+
+- 0.63 days sooner (3.0%), but most of it is the old loss going: against no promotions at all, before was 1.8% later and after is 1.3% sooner. £10B: 13.18 to 13.11 (mean of six). The plain robot (21.8 / 20.9 / 21.3) and the greedy miner (22.5 / 22.5) are unchanged (no promotions).
+
 ## 1.10 B3 and B4: Past runs and City events (no money)
 
 Neither pays anything: Past runs is a list, and a City event's prize is a badge. Their goals count what you already do (taps, boosts, expansions, golden suns, deals, goals), so they add no income and need no robot run. Smoke checks that a badge pays no money.

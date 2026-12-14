@@ -625,34 +625,42 @@ const VID_TOPIC_LEN := {"crypto": 2, "business": 3, "gaming": 3, "cooking": 2, "
 # with them (pay stays as it was). A big channel barely notices it, so a
 # rebirth (which gives it again) can't farm it. Entry 0 is the largest.
 const VID_START_BOOST := [5.0, 4.6, 4.3, 4.0, 3.7, 3.4, 3.2, 3.0, 2.8, 2.6, 2.45, 2.3, 2.15, 2.0, 1.9, 1.8, 1.7, 1.6, 1.55, 1.5]
-# Promote (Studio): in-game cash only. Price h hours of reward income (at
-# least VID_PROMO_MIN x h / the Small's h, so a bigger one always costs more).
+# Promote (Studio): in-game cash only. Price at most h hours of reward
+# income (at least VID_PROMO_MIN x h / the Small's h, so a bigger one always
+# costs more).
 # Extra views: views x what the video reaches on its own (its base views
 # with its quality), times luck, spread evenly over VID_PROMO_S of paid time.
 # Luck is seeded per promotion: a + b x r^2 with r 0..1 (mean 1, from 0.3 to
 # 2.4). Ad pay from those views: VID_PROMO_PAY of the price x luck (only once
-# the channel is paid), so the average promotion pays its price back in a
-# day, some far less, some over twice; the subscribers it brings are the
-# gain (1.8 play test: at half back, and less under the share limit, it never
-# paid). The ad pay is the price coming back, so it is not video income: it
+# the channel is paid), so the average promotion pays back a little more
+# than its price in a day, some far less, some over three times. The ad pay
+# is the price coming back, so it is not video income: it
 # is outside the share limit both ways (never cut by it, never cutting a
 # next upload). One at a time a video, at most VID_PROMO_DAY a day of paid
 # time. Only videos still getting views, once each.
+# 1.10.5 (owner: "on the higher income levels promoting is too expensive";
+# "3 a day, fine if they profit"): h was 0.5, 1.5, 4 hours (a quarter now,
+# so the floors stay), VID_PROMO_PAY 1.0 and VID_PROMO_SHARE 1. Three Big a
+# day gain at most 3 x 1 h x 0.4 = 1.2 h of reward income a day on average,
+# about 0.6 h in play (BALANCE.md).
 const VID_PROMO := [
-	{"name": "Small", "h": 0.5, "views": 0.4},
-	{"name": "Medium", "h": 1.5, "views": 1.0},
-	{"name": "Big", "h": 4.0, "views": 2.2},
+	{"name": "Small", "h": 0.125, "views": 0.4},
+	{"name": "Medium", "h": 0.375, "views": 1.0},
+	{"name": "Big", "h": 1.0, "views": 2.2},
 ]
-const VID_PROMO_MIN := 500.0   # 1.8.1: was 5000
+const VID_PROMO_MIN := 500.0   # 1.8.1: was 5000 (the Small's floor; Medium and Big scale by h)
 # 1.8.1 (owner: "£200M to promote a 300-subscriber channel is useless"): a
 # promotion costs what its extra views are worth at the video's own pay per
 # 1,000 views (its rpm), never more than h hours of income and never under
-# the floor. Before pay starts that is the floor. Ad pay is still the price x
-# luck, so on average it comes back, as before.
+# the floor. Before pay starts that is the floor. Ad pay is the price x
+# luck x VID_PROMO_PAY. 1.10.5: the price is VID_PROMO_SHARE of that worth
+# (it was all of it; h hours never bit in the robot: a Medium was about half
+# an hour of income, a Big about one).
 const VID_PROMO_S := 86400.0
 const VID_PROMO_DAY := 3
 const VID_PROMO_LUCK := [0.3, 2.1]
-const VID_PROMO_PAY := 1.0
+const VID_PROMO_PAY := 1.4   # 1.10.5: was 1.0 (break-even on average)
+const VID_PROMO_SHARE := 0.5   # 1.10.5: the price is half what its extra views are worth (was all)
 const VID_PROMO_HIT := 1.5   # a luck this high counts as "a promoted hit" (channel goal)
 # Hire an editor (Studio, Team): one at a time, they edit recordings that
 # have waited VID_ED_WAIT_S for an edit while a slot is free, at their own skill level (never closer than

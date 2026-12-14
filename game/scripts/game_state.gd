@@ -5160,7 +5160,8 @@ func _promo_on(v: Dictionary) -> bool:
 
 func promo_price(size: int, id := -1) -> float:
 	## 1.8.1: what the extra views are worth at the video's own pay per 1,000
-	## views (Data.VID_PROMO_MIN), between the floor and h hours of income.
+	## views, x Data.VID_PROMO_SHARE (1.10.5), between the floor
+	## (Data.VID_PROMO_MIN) and h hours of income.
 	## No video (id -1): the most it can cost.
 	var si := clampi(size, 0, Data.VID_PROMO.size() - 1)
 	var p: Dictionary = Data.VID_PROMO[si]
@@ -5170,8 +5171,15 @@ func promo_price(size: int, id := -1) -> float:
 	var v := video_by_id(id) if id >= 0 else {}
 	if v.is_empty():
 		return safe_money(top)
-	var worth := float(p["views"]) * _promo_reach(v) * maxf(0.0, float(v.get("rpm", 0.0))) / 1000.0 if monetised() else 0.0
-	return safe_money(clampf(worth, floor_p, top))
+	return safe_money(clampf(Data.VID_PROMO_SHARE * _promo_worth(v, si), floor_p, top))
+
+
+func _promo_worth(v: Dictionary, size: int) -> float:
+	## What a promotion's extra views are worth at the video's own pay per
+	## 1,000 views (0 before pay starts).
+	if not monetised():
+		return 0.0
+	return float(Data.VID_PROMO[size]["views"]) * _promo_reach(v) * maxf(0.0, float(v.get("rpm", 0.0))) / 1000.0
 
 
 func promos_today() -> int:
@@ -5225,7 +5233,10 @@ func promo_preview(id: int, size: int) -> Dictionary:
 	var price := promo_price(size, id)
 	var views := float(p["views"]) * _promo_reach(v)
 	var qf := float(v["q"]) / 100.0
-	var pay := safe_money(price * Data.VID_PROMO_PAY) if monetised() else 0.0   # never cut by the share limit (it is your price coming back)
+	# 1.10.5: VID_PROMO_PAY of the price, never more than the extra views are
+	# worth, but never under the price (a floor price breaks even on average,
+	# as before). Never cut by the share limit (it is your price coming back).
+	var pay := safe_money(clampf(_promo_worth(v, size), price, price * Data.VID_PROMO_PAY)) if monetised() else 0.0
 	var a := float(Data.VID_PROMO_LUCK[0])
 	var b := a + float(Data.VID_PROMO_LUCK[1])
 	return {"price": price, "views": views, "lo": views * a, "hi": views * b,

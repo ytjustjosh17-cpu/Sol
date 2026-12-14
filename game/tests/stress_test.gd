@@ -286,6 +286,7 @@ func _videos_batch(g) -> void:
 	var ri: float = g.reward_income()
 	var shares: Array = []
 	var pr_paid := 0.0
+	var pr_avg := 0.0
 	var pr_spent0: float = float(g.counters.get("promo_spent", 0.0))
 	for day in 12:
 		g.sim_time += 86400.0
@@ -322,6 +323,7 @@ func _videos_batch(g) -> void:
 				g.cash = maxf(g.cash, g.promo_price(2))
 				if g.promote(int(v["id"]), 2):
 					pr_paid += float(v["pr_p"])
+					pr_avg += float(v["pr_p"]) / float(v["pr_luck"])   # its ad pay at average luck
 		g.advance(maxf(1.0, 86400.0 - (float(g.channel["t"]) - t0)))   # 24 h of paid time a round
 		for sp in g.deals_ready():
 			g.claim_deal(int(sp["id"]))   # 1.8: deal money is claimed in Mail
@@ -336,7 +338,8 @@ func _videos_batch(g) -> void:
 		late = maxf(late, float(shares[i]))
 	print("   video pay a day as a share of a day's reward income: ", shares.map(func(x): return snappedf(x, 0.01)))
 	var pr_spent: float = float(g.counters.get("promo_spent", 0.0)) - pr_spent0
-	_ok(pr_spent > 0.0 and pr_paid <= pr_spent * 1.3, "1.8: three Big promotions a day pay back %d%% of their price as ad pay (never a money printer: at most 130%%)" % int(pr_paid / maxf(1.0, pr_spent) * 100.0))
+	var pr_gain := (pr_avg - pr_spent) / (12.0 * 24.0 * ri)   # on average: luck only spreads it
+	_ok(pr_spent > 0.0 and pr_paid <= pr_spent * 1.7 and pr_gain <= 0.06, "1.10.5: three Big promotions a day pay back %d%% of their price as ad pay (%d%% at average luck), on average a gain of %.1f%% of a day's reward income (never a money printer: at most 170%%, 6%%)" % [int(pr_paid / maxf(1.0, pr_spent) * 100.0), int(pr_avg / maxf(1.0, pr_spent) * 100.0), pr_gain * 100.0])
 	_ok(absf(g.reward_income() - ri) < ri * 0.01 and late <= VID_BATCH_MAX, "1.7: eight perfect videos a day, every sponsor, three Big promotions (1.8) and merch settle at %d%% of a day's reward income (at most %d%%)" % [int(late * 100.0), int(VID_BATCH_MAX * 100.0)])
 	g.reset_game(true)
 	g._pc_grant(["stocks", "wallet", "miner"])

@@ -1,5 +1,9 @@
 # Changelog
 
+## Cheaper video promotions
+
+- Promoting a video costs less late in the game and usually pays back more: about half the price it was, and on average ad pay brings back 140% of it (was about all of it). Luck still decides: some promotions lose, the lucky ones pay back over three times. Still three a day.
+
 ## Landfall: a new strategy game on the PC
 
 - Landfall, a new app on the PC (App Installer): take a small island from 3 to 5 computer rivals in 6-minute matches. Pick how many troops to send (25, 50 or 75%) and tap a neighbour's land. Hills and towns are harder to take; towns raise your troop cap. Ask one rival at a time for a short truce. Win by holding 70% of the island or being the biggest when time runs out. Pause any time. Works on phone and PC, touch and mouse.

@@ -907,8 +907,8 @@ func _run() -> void:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
 	if videos_on:
 		print("VIRAL %d of %d uploads, mean chance %.2f%%" % [int(vid_log["vir"]), int(vid_log["up"]), 100.0 * float(vid_log["ch"]) / maxf(1.0, float(vid_log["up"]))])
-		print("STUDIO deals claimed %d, promotions %d (spent %s, %d hits), editors hired %d (wages %s, now %s), goals claimed %d, best streak %d" % [int(vid_log["claimed"]), int(vid_log["promo"]),
-			g.money_short(float(vid_log["promo_spent"])), int(g.channel.get("promo_hits", 0)), int(vid_log["hired"]), g.money_short(float(g.counters.get("editor_paid", 0.0))),
+		print("STUDIO deals claimed %d, promotions %d (spent %s, back %s, %d hits), editors hired %d (wages %s, now %s), goals claimed %d, best streak %d" % [int(vid_log["claimed"]), int(vid_log["promo"]),
+			g.money_short(float(vid_log["promo_spent"])), g.money_short(float(vid_log["promo_back"])), int(g.channel.get("promo_hits", 0)), int(vid_log["hired"]), g.money_short(float(g.counters.get("editor_paid", 0.0))),
 			String(Data.VID_EDITORS[g.editor_tier()]["name"]) if g.editor_tier() >= 0 else "none", int(vid_log["goals"]), int(g.channel.get("st_best", 0))])
 		print("Videos: %d recorded (%d quick), %d edited, %d uploaded, %d sponsors taken; %s subscribers, %s views, skill %d; paid %s (views %s, sponsors %s, merch %s) = %.1f%% of all earned; webcam %d, storage %d, memory %d" % [
 			int(g.channel["recorded"]), int(vid_log["quick"]), int(g.channel["edited"]), int(g.channel["uploaded"]), int(vid_log["sp"]),
@@ -1462,7 +1462,7 @@ var left_waiting := 0
 var videos_on := OS.get_environment("SIM_VIDEOS") == "1"
 const VID_SCORE := 85
 const VID_ROUND_S := 30.0
-var vid_log := {"quick": 0, "sp": 0, "up": 0, "ch": 0.0, "vir": 0, "claimed": 0, "promo": 0, "promo_spent": 0.0, "hired": 0, "goals": 0}
+var vid_log := {"quick": 0, "sp": 0, "up": 0, "ch": 0.0, "vir": 0, "claimed": 0, "promo": 0, "promo_spent": 0.0, "promo_back": 0.0, "hired": 0, "goals": 0}
 
 
 func _vid_topic() -> String:
@@ -1559,6 +1559,7 @@ func _vid_studio() -> void:
 				if g.promote(int(v["id"]), 1):
 					vid_log["promo"] += 1
 					vid_log["promo_spent"] += pr
+					vid_log["promo_back"] += float(v["pr_p"])
 			break
 	if OS.get_environment("SIM_VID_ED") != "0":
 		for t in range(Data.VID_EDITORS.size() - 1, -1, -1):

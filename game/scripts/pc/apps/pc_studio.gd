@@ -438,10 +438,12 @@ static func promo_texts(pre: Dictionary) -> Dictionary:
 
 static func promo_intro() -> String:
 	## Promote's first line, from Data (pt2 2: the words must be what is paid).
-	var a := float(Data.VID_PROMO_LUCK[0]) * Data.VID_PROMO_PAY
+	# Ad pay is 1 to VID_PROMO_PAY x the price (1.10.5: never more than the views are worth), x luck.
+	var a := float(Data.VID_PROMO_LUCK[0])
 	var b := (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1])) * Data.VID_PROMO_PAY
-	return "Pay to reach more people. Over %d hours ad pay returns %d%% to %d%% of the price, on average about all of it. No ad pay before %s subscribers." % [
-		int(round(Data.VID_PROMO_S / 3600.0)), int(round(a * 100.0)), int(round(b * 100.0)), Game.group(int(Data.VID_PAY_SUBS_MIN))]
+	var m := (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1]) / 3.0) * Data.VID_PROMO_PAY   # luck a + b r^2: mean a + b / 3
+	return "Pay to reach more people. Over %d hours ad pay returns %d%% to %d%% of the price, on average up to about %d%%. No ad pay before %s subscribers." % [
+		int(round(Data.VID_PROMO_S / 3600.0)), int(round(a * 100.0)), int(round(b * 100.0)), int(round(m * 10.0)) * 10, Game.group(int(Data.VID_PAY_SUBS_MIN))]
 
 
 func _build_promote() -> void:
