@@ -1489,6 +1489,10 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Landfall pays cash on Easy, Normal and Hard, with a bonus for the first win each day on each.",
 	"Your first Landfall win of the day earns x2 income for 10 minutes: income, taps and auto clicker. Start it when you like.",
 	"More secrets to find. Keep your eyes open.",
+	"Goals say plainly what to do and where. Tap one to go there.",
+	"A cleaner city behind the Earn tower, with a building for each company you own.",
+	"Casino: autospin plays on through small wins, and free spins show their running total.",
+	"Cheaper video promotions that usually pay back more.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
