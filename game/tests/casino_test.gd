@@ -33,6 +33,7 @@ func _run() -> void:
 	_slots(spins)
 	print("  (slots %.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	_lobby_returns()
+	_clusters()
 	_roulette()
 	_sicbo()
 	_tower()
@@ -57,6 +58,47 @@ func _lobby_returns() -> void:
 		lo = minf(lo, PlinkoMath.rtp(String(risk)) * 100.0)
 	_ok(absf(float(Data.CASINO_RETURN["plinko"]) - floorf(lo)) < 0.01, "lobby Plinko figure is its lowest return, rounded down (%.2f%%)" % lo)
 	_ok(absf(float(Data.CASINO_RETURN["roulette"]) - 3600.0 / 37.0) < 0.05, "lobby roulette figure is 36/37")
+
+
+func _clusters() -> void:
+	## Neon Reef (1.11.x): an 8 x 6 grid, cluster pays. Hand-made grids check
+	## the rule: 5 touching pay, 4 don't, diagonals don't join, a wild joins.
+	var m := SlotMath.new("neon", 3)
+	_ok(m.cluster and m.reels == 8 and m.rows == 6, "Neon Reef is an 8 x 6 cluster machine")
+	var lemon := SlotMath.SYMBOLS.find("lemon")
+	var bell := SlotMath.SYMBOLS.find("bell")
+	var cells := PackedInt32Array()
+	cells.resize(48)
+	# A chessboard of sun and crown never makes a group.
+	for i in 48:
+		cells[i] = SlotMath.SYMBOLS.find("sun") if ((i / 6) + (i % 6)) % 2 == 0 else SlotMath.SYMBOLS.find("crown")
+	_ok(m.find_clusters(cells).is_empty(), "no group on a chessboard (diagonals don't join)")
+	var base := cells.duplicate()
+	for c in [0, 1, 2, 3]:   # 4 lemons down reel 1
+		cells[c] = lemon
+	_ok(m.find_clusters(cells).is_empty(), "4 touching don't pay")
+	cells[6] = lemon          # a 5th beside the first (reel 2, top)
+	var w := m.find_clusters(cells)
+	_ok(w.size() == 1 and int(w[0]["count"]) == 5 and String(w[0]["symbol"]) == "lemon", "5 touching pay as one group (%s)" % str(w))
+	cells = base.duplicate()
+	for c in [0, 1, 2, 3]:
+		cells[c] = bell
+	cells[4] = SlotMath.WILD
+	w = m.find_clusters(cells)
+	_ok(w.size() == 1 and int(w[0]["count"]) == 5 and String(w[0]["symbol"]) == "bell", "a wild joins a group of 4 to make 5")
+	_ok(is_equal_approx(m.cluster_pay("lemon", 5), float(SlotMath.THEMES["neon"]["cluster"]["lemon"])) and m.cluster_pay("lemon", 4) == 0.0 and m.cluster_pay("lemon", 30) == m.cluster_pay("lemon", 15), "cluster pays: 5 is the base, under 5 nothing, 15 and up the top")
+	# A spin's wins add up to what it pays (before the cap).
+	var ok := true
+	for i in 3000:
+		var r: Dictionary = m.spin(1.0)
+		var sum := float(r["scatter_pay"])
+		for wn in r["wins"]:
+			sum += float(wn["pay"])
+		if not bool(r["capped"]) and absf(sum - float(r["total"])) > 1e-6:
+			ok = false
+		if (r["grid"] as Array).size() != 8 or (r["grid"][0] as Array).size() != 6:
+			ok = false
+	_ok(ok, "every Neon Reef spin is 8 x 6 and its groups add up to its pay")
 
 
 func _jackpot() -> void:

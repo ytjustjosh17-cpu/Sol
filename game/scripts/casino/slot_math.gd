@@ -11,6 +11,13 @@ extends RefCounted
 ##   classic  "Red Sun Classic"  low swings     95.8%
 ##   neon     "Neon Reef"        medium swings  95.5%
 ##   vault    "Iron Vault"       high swings    95.7%
+##
+## Neon Reef (1.11.x) is a bigger machine: 8 reels of 6 rows with cluster
+## pays instead of lines. Each cell is drawn on its own (weights below), and
+## 5 or more of one symbol touching side by side pay (the wild joins any
+## group). Its return can't be summed exactly like a line game: it was
+## measured (3 million spins, scaled to 95.52%, the same as its old 5 x 3
+## reels) and the free spin chance worked out exactly; casino_test plays it.
 
 const SYMBOLS := ["sun", "crown", "bar", "seven", "bell", "cherry", "lemon", "wild", "scatter"]
 const WILD := 7
@@ -21,6 +28,9 @@ const REELS := 5
 const FREE_SPINS := 10        # given by 3 or more scatters
 const FREE_MULT := 2.0        # free spins pay double
 const MAX_WIN_X := 500.0      # no single spin pays more than 500 x the total bet
+const CLUSTER_MIN := 5        # a cluster machine pays groups of this many or more
+## A cluster's pay grows with its size: index 0 is 5 cells, the last 15 or more.
+const CLUSTER_GROW := [1.0, 1.5, 2.2, 3.0, 4.0, 5.5, 7.5, 10.0, 15.0, 25.0, 50.0]
 
 ## Paylines: the row (0 top, 1 middle, 2 bottom) on each of the 5 reels.
 const PAYLINES := [
@@ -55,17 +65,21 @@ const THEMES := {
 	},
 	"neon": {
 		"name": "Neon Reef", "volatility": "Medium",
-		"blurb": "More wilds in the middle. Bigger top prize.",
-		"reels": [
-			[2, 3, 4, 5, 6, 9, 11, 1, 2], [2, 3, 4, 5, 6, 9, 11, 2, 2], [2, 3, 4, 5, 6, 9, 11, 3, 2],
-			[2, 3, 4, 5, 6, 9, 11, 2, 2], [2, 3, 4, 5, 6, 9, 11, 1, 2],
-		],
-		"pay": {
-			"sun": [50, 250, 1000], "wild": [50, 250, 1000], "crown": [30, 100, 400], "bar": [20, 60, 200],
-			"seven": [15, 40, 150], "bell": [8, 25, 80], "cherry": [4, 12, 36], "lemon": [2, 7, 23],
+		"blurb": "A big 8 x 6 reef. Clusters of 5 or more pay.",
+		# 8 reels of 6 rows, cluster pays (1.11.x; was 5 x 3 with 20 lines).
+		"grid": [8, 6],
+		# Each cell's chance, in SYMBOLS order (sun ... lemon, wild, scatter).
+		"weights": [4.0, 5.0, 6.0, 7.0, 9.0, 10.0, 9.6, 1.0, 0.64],
+		# A cluster of 5, times the total bet; bigger ones times CLUSTER_GROW.
+		# The wild alone pays as the sun.
+		"cluster": {
+			"sun": 4.15, "wild": 4.15, "crown": 2.18, "bar": 1.34, "seven": 1.03,
+			"bell": 0.68, "cherry": 0.425, "lemon": 0.248,
 		},
 		"scatter_pay": [2, 12, 60],
 		"bonus_buy": 16.1,
+		# Measured (cluster pays) and exact (scatters, free spin chance).
+		"maths": {"rtp": 0.9552, "line": 0.53673, "scatter": 0.08540, "trigger": 0.021116, "session": 15.7733},
 	},
 	"vault": {
 		"name": "Iron Vault", "volatility": "High",
@@ -85,6 +99,10 @@ const THEMES := {
 
 var theme_id := "classic"
 var rng := RandomNumberGenerator.new()
+var reels := REELS              # this machine's reels (columns) and rows
+var rows := ROWS
+var cluster := false            # cluster pays on a bigger grid (Neon Reef)
+var _cum := PackedFloat32Array()  # a cluster machine: each symbol's running chance
 var strips: Array = []          # 5 PackedInt32Array reel strips
 var _pay: Array = []            # [symbol][count - 3] -> times line bet
 var _scatter_pay: Array = []
@@ -98,11 +116,25 @@ func _init(theme := "classic", rng_seed := -1) -> void:
 	else:
 		rng.randomize()
 	var t: Dictionary = THEMES[theme_id]
+	for v in t["scatter_pay"]:
+		_scatter_pay.append(float(v))
+	if t.has("grid"):
+		cluster = true
+		reels = int(t["grid"][0])
+		rows = int(t["grid"][1])
+		var tot := 0.0
+		for w in t["weights"]:
+			tot += float(w)
+		var run := 0.0
+		for w in t["weights"]:
+			run += float(w) / tot
+			_cum.append(run)
+		for s in SYMBOLS:
+			_pay.append([float(t["cluster"].get(s, 0.0))])
+		return
 	for s in SYMBOLS:
 		var p: Array = t["pay"].get(s, [0, 0, 0])
 		_pay.append([float(p[0]), float(p[1]), float(p[2])])
-	for v in t["scatter_pay"]:
-		_scatter_pay.append(float(v))
 	for line in PAYLINES:
 		for r in range(REELS):
 			_lines.append(r * ROWS + int(line[r]))
@@ -126,16 +158,39 @@ func bonus_buy_cost(bet_per_line: float) -> float:
 func paytable() -> Dictionary:
 	## {symbol: [3, 4, 5 in a row, times the line bet]} plus "scatter" (times
 	## the total bet), for the paytable sheet.
+	## A cluster machine: {symbol: [5, 8, 12, 15+ cells, times the total bet]}.
 	var t: Dictionary = THEMES[theme_id]
+	if cluster:
+		var outc := {}
+		for s in t["cluster"]:
+			var b := float(t["cluster"][s])
+			outc[s] = [b * CLUSTER_GROW[0], b * CLUSTER_GROW[3], b * CLUSTER_GROW[7], b * CLUSTER_GROW[10]]
+		outc["scatter"] = (t["scatter_pay"] as Array).duplicate()
+		return outc
 	var out: Dictionary = (t["pay"] as Dictionary).duplicate(true)
 	out["scatter"] = (t["scatter_pay"] as Array).duplicate()
 	return out
+
+
+func cluster_pay(sym: String, n: int) -> float:
+	## What a cluster of n of sym pays, times the total bet (0 under CLUSTER_MIN).
+	if not cluster or n < CLUSTER_MIN:
+		return 0.0
+	var i := SYMBOLS.find(sym)
+	if i < 0 or i == SCATTER:
+		return 0.0
+	return float(_pay[i][0]) * float(CLUSTER_GROW[mini(n, CLUSTER_MIN + CLUSTER_GROW.size() - 1) - CLUSTER_MIN])
 
 
 func theoretical() -> Dictionary:
 	## The exact maths of this machine, worked out from the reel strips:
 	## {rtp, line, scatter, trigger (chance of free spins per spin),
 	## session (what a free-spin round pays, in total bets), bonus_rtp}.
+	if cluster:
+		var mt: Dictionary = THEMES[theme_id]["maths"]
+		var outm := mt.duplicate()
+		outm["bonus_rtp"] = float(mt["session"]) / bonus_buy_cost_mult()
+		return outm
 	var probs: Array = []   # per reel: [[symbol, chance], ...]
 	for r in range(REELS):
 		var strip: PackedInt32Array = strips[r]
@@ -217,6 +272,10 @@ func spin(bet_per_line: float, free := false) -> Dictionary:
 	## One spin. Returns {grid: [reel][row] symbol ids, stops: [5], wins:
 	## [{line, symbol, count, pay}], scatter: n, scatter_pay, free_spins_awarded,
 	## total (money paid, already capped), capped: bool, total_bet, free}.
+	## A cluster machine's wins are {cells: [reel * rows + row, ...], symbol,
+	## count, pay, line: -1}.
+	if cluster:
+		return _spin_cluster(bet_per_line, free)
 	var cells := PackedInt32Array()
 	cells.resize(REELS * ROWS)
 	var stops: Array = []
@@ -260,6 +319,104 @@ func spin(bet_per_line: float, free := false) -> Dictionary:
 		grid.append(col)
 	return {"grid": grid, "stops": stops, "wins": wins, "scatter": scat, "scatter_pay": sp,
 		"free_spins_awarded": awarded, "total": total, "capped": capped, "total_bet": tb, "free": free}
+
+
+func _rand_cell() -> int:
+	var u := rng.randf()
+	for i in range(_cum.size()):
+		if u < _cum[i]:
+			return i
+	return _cum.size() - 1
+
+
+func _spin_cluster(bet_per_line: float, free: bool) -> Dictionary:
+	var n := reels * rows
+	var cells := PackedInt32Array()
+	cells.resize(n)
+	var scat := 0
+	for i in range(n):
+		var s := _rand_cell()
+		cells[i] = s
+		if s == SCATTER:
+			scat += 1
+	var tb := total_bet(bet_per_line)
+	var mult := FREE_MULT if free else 1.0
+	var wins := find_clusters(cells)
+	var total := 0.0
+	for wn in wins:
+		var pay := cluster_pay(String(wn["symbol"]), int(wn["count"])) * tb * mult
+		wn["pay"] = pay
+		total += pay
+	var sp := 0.0
+	var awarded := 0
+	if scat >= 3:
+		sp = _scatter_pay[mini(scat, 5) - 3] * tb * mult
+		total += sp
+		awarded = FREE_SPINS
+	var capped := false
+	if total > MAX_WIN_X * tb:
+		total = MAX_WIN_X * tb
+		capped = true
+	var grid: Array = []
+	for r in range(reels):
+		var col: Array = []
+		for row in range(rows):
+			col.append(SYMBOLS[cells[r * rows + row]])
+		grid.append(col)
+	return {"grid": grid, "stops": [], "wins": wins, "scatter": scat, "scatter_pay": sp,
+		"free_spins_awarded": awarded, "total": total, "capped": capped, "total_bet": tb, "free": free}
+
+
+func find_clusters(cells: PackedInt32Array) -> Array:
+	## Every paying group: CLUSTER_MIN or more of one symbol touching side by
+	## side (the wild joins any group, so one wild can serve two). A group of
+	## wilds alone pays as wilds. Cells are reel * rows + row.
+	var out: Array = []
+	var n := reels * rows
+	var count := PackedInt32Array()
+	count.resize(SYMBOLS.size())
+	for c in cells:
+		count[c] += 1
+	var seen := PackedByteArray()
+	seen.resize(n)
+	var stack := PackedInt32Array()
+	stack.resize(n)
+	for s in range(SYMBOLS.size()):
+		if s == SCATTER or count[s] == 0 or count[s] + (count[WILD] if s != WILD else 0) < CLUSTER_MIN:
+			continue   # too few of it (and wilds) to make a group
+		seen.fill(0)
+		for start in range(n):
+			if seen[start] or cells[start] != s:
+				continue
+			# Flood fill over s and wild from a real s (wild-only groups: s == WILD).
+			var group: Array = []
+			var top := 0
+			stack[0] = start
+			top = 1
+			seen[start] = 1
+			while top > 0:
+				top -= 1
+				var c: int = stack[top]
+				group.append(c)
+				var row := c % rows
+				var nb: Array = []
+				if c >= rows:
+					nb.append(c - rows)
+				if c + rows < n:
+					nb.append(c + rows)
+				if row > 0:
+					nb.append(c - 1)
+				if row < rows - 1:
+					nb.append(c + 1)
+				for nc in nb:
+					if not seen[nc] and (cells[nc] == s or cells[nc] == WILD):
+						seen[nc] = 1
+						stack[top] = nc
+						top += 1
+			if group.size() >= CLUSTER_MIN:
+				group.sort()
+				out.append({"cells": group, "symbol": SYMBOLS[s], "count": group.size(), "pay": 0.0, "line": -1})
+	return out
 
 
 func _line(cells: PackedInt32Array, base: int) -> Vector3:

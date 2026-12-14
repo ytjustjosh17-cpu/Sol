@@ -155,7 +155,7 @@ func _step_bet(d: int) -> void:
 
 func _refresh_bet() -> void:
 	var lb := line_bet() if _free_left <= 0 else _free_line
-	_bet.show_text(Game.money_short(math.total_bet(lb)), "%s a line" % Game.money_short(lb))
+	_bet.show_text(Game.money_short(math.total_bet(lb)), "%d × %d grid" % [math.reels, math.rows] if math.cluster else "%s a line" % Game.money_short(lb))
 	_machine.set_bet(Game.money_short(math.total_bet(lb)))
 	set_bonus_price(_bonus_b, math.bonus_buy_cost(line_bet()))
 	_bonus_b.tooltip_text = "Buy %d free spins for %s" % [SlotMath.FREE_SPINS, Game.money_short(math.bonus_buy_cost(line_bet()))] if Kit.desktop else ""
@@ -267,7 +267,10 @@ func _free_spin() -> void:
 func _play(res: Dictionary) -> void:
 	_last = res
 	_busy = true
-	status.clear_win()
+	if bool(res.get("free", false)):
+		status.count_total(_free_won - float(res.get("paid", 0.0)), _free_won - float(res.get("paid", 0.0)), "Free spins total")   # the total so far stays up while the reels turn
+	else:
+		status.clear_win()
 	status.set_chips(_shown_chips)
 	_update_buttons()
 	_machine.spin_to(res)
@@ -472,15 +475,18 @@ func buy_bonus() -> bool:
 func _show_paytable() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
-	box.add_child(how_to(["%d lines, left to right." % SlotMath.LINES, "Wild = any symbol except the scatter.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]]))
+	if math.cluster:
+		box.add_child(how_to(["%d × %d grid. %d+ of a kind touching pay." % [math.reels, math.rows, SlotMath.CLUSTER_MIN], "Wild joins any group.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]]))
+	else:
+		box.add_child(how_to(["%d lines, left to right." % SlotMath.LINES, "Wild = any symbol except the scatter.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]]))
 	for sym in ["sun", "wild", "crown", "bar", "seven", "bell", "cherry", "lemon"]:
 		box.add_child(_pay_row(sym, pay_text(sym)))
 	box.add_child(_pay_row("scatter", pay_text("scatter")))
 	box.add_child(details(details_text("One spin pays at most %s× the bet. Free spins can come again." % Game.group(int(SlotMath.MAX_WIN_X)))))
 	box.add_child(jackpot_note())
-	Kit.sheet("Paytable", "", [
-		{"text": "See the %d lines" % SlotMath.LINES, "style": "secondary", "keep_open": false, "call": _show_lines},
-		{"text": "Close", "style": "plain"}], true, box)
+	var acts: Array = [] if math.cluster else [{"text": "See the %d lines" % SlotMath.LINES, "style": "secondary", "keep_open": false, "call": _show_lines}]
+	acts.append({"text": "Close", "style": "plain"})
+	Kit.sheet("Paytable", "", acts, true, box)
 
 
 func pay_text(sym: String) -> String:
@@ -489,6 +495,10 @@ func pay_text(sym: String) -> String:
 	var pt := math.paytable()
 	var lb := line_bet() if _free_left <= 0 else _free_line
 	var p: Array = pt[sym]
+	if math.cluster and sym != "scatter":
+		# Clusters pay on the whole bet: 5, 8, 12 and 15 or more touching.
+		var tb := math.total_bet(lb)
+		return "5 %s · 8 %s · 12 %s · 15+ %s" % [Game.money_short(Game.casino_net(float(p[0]) * tb)), Game.money_short(Game.casino_net(float(p[1]) * tb)), Game.money_short(Game.casino_net(float(p[2]) * tb)), Game.money_short(Game.casino_net(float(p[3]) * tb))]
 	var per := math.total_bet(lb) if sym == "scatter" else lb   # scatters pay on the whole bet
 	var t := "5 %s · 4 %s · 3 %s" % [Game.money_short(Game.casino_net(float(p[2]) * per)), Game.money_short(Game.casino_net(float(p[1]) * per)), Game.money_short(Game.casino_net(float(p[0]) * per))]
 	return ("Anywhere: " + t + " + free spins") if sym == "scatter" else t
@@ -564,8 +574,9 @@ class SlotMachine extends Control:
 	## The cabinet, the reels and everything drawn on them.
 	signal reels_stopped
 	signal reel_landed(i: int)
-	const ROWS := 3
-	const REELS := 5
+	var ROWS := 3                   # this machine's rows and reels (Neon Reef: 6 x 8)
+	var REELS := 5
+	var cluster := false            # cluster pays (Neon Reef): wins are groups of cells, no lines
 	const PAD := 14.0
 	var theme_id := "classic"
 	var cells: Array = []          # [reel] -> Array of 3 symbols (what shows at rest)
@@ -606,6 +617,11 @@ class SlotMachine extends Control:
 
 	func _init(t := "classic") -> void:
 		theme_id = t
+		var th: Dictionary = SlotMath.THEMES.get(t, {})
+		if th.has("grid"):
+			cluster = true
+			REELS = int(th["grid"][0])
+			ROWS = int(th["grid"][1])
 		custom_minimum_size = Vector2(0, 250)   # grows to fill the page; shorter screens get shorter reels
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_rng.randomize()
@@ -639,7 +655,7 @@ class SlotMachine extends Control:
 			_ban.draw.connect(func(): SlotsPage.Cab.win_banner(_ban, _banner_rect(), _banner, _banner_sub, _t, _banner_big, _st["neon"]))
 		resized.connect(func():
 			if _desk:
-				_L = SlotsPage.Cab.layout(size, ASPECT)
+				_L = SlotsPage.Cab.layout(size, float(REELS) / float(ROWS) * 0.9 if cluster else ASPECT, not cluster)
 				_bg.size = size
 				_lights.position = (_L["top"] as Rect2).position
 				_lights.size = (_L["top"] as Rect2).size
@@ -708,7 +724,7 @@ class SlotMachine extends Control:
 		_meter_at = 0.0
 		_lit = 0.0
 		for r in REELS:
-			var dur := base + 0.17 / speed * r + extra
+			var dur := base + (0.68 / float(REELS - 1)) / speed * r + extra   # the last reel lands when a 5 reel machine's would
 			# Anticipation: two scatters already down, so the next reels slow and glow.
 			_hot[r] = scat_seen >= 2
 			if _hot[r]:
@@ -960,7 +976,7 @@ class SlotMachine extends Control:
 			else:
 				draw_circle(bc, 2.8, Color(UI.INK, 0.8))
 				draw_circle(bc, 2.2, UI.TRACK)
-		var title := "%s SWINGS · %d LINES" % [String(SlotMath.THEMES[theme_id]["volatility"]).to_upper(), SlotMath.LINES]
+		var title := "%s SWINGS · %s" % [String(SlotMath.THEMES[theme_id]["volatility"]).to_upper(), "CLUSTERS" if cluster else "%d LINES" % SlotMath.LINES]
 		if _free_left > 0:
 			title = "FREE SPINS · %d LEFT · ×2" % _free_left
 		var tcol: Color = UI.GOLD if _free_left > 0 else UI.TEXT
@@ -979,7 +995,7 @@ class SlotMachine extends Control:
 				draw_circle(Vector2(cx - 0.7, cy - 0.7), 0.9, Color(UI.FLASH, 0.8))
 		# Info strip under the reels, on its own little plate.
 		var info := _info_text()
-		var hot := info.begins_with("Line") or info.begins_with("Scatter")
+		var hot := info.begins_with("Line") or info.begins_with("Scatter") or info.begins_with("Cluster")
 		var ir := Rect2(Vector2(s.x * 0.18, s.y - 36.0), Vector2(s.x * 0.64, 26.0))
 		draw_colored_polygon(UI.rounded_rect_poly(ir, 13.0), Color(UI.INK, 0.55))
 		if hot:
@@ -1027,7 +1043,7 @@ class SlotMachine extends Control:
 			else:
 				for row in ROWS:
 					var cell := _cell(r, row)
-					var cr := cell.grow(-5.0)
+					var cr := cell.grow(-minf(5.0, minf(cell.size.x, cell.size.y) * 0.09))
 					var sym := String(cells[r][row])
 					var hl := _is_hl(r, row)
 					if hl:
@@ -1111,6 +1127,8 @@ class SlotMachine extends Control:
 		## line and any banner, all over the cabinet.
 		var list := _shown_lines() if _banner_t <= 0.0 else []   # the lines wait under a banner
 		var on := {}
+		if cluster:
+			list = []   # a cluster's cells light up on the reels: no lamps, no lines
 		for wn in list:
 			on[int(wn["line"])] = true
 		var blink := 1.0 if Motion.reduced() else 0.7 + 0.3 * sin(_pulse * 9.0)
@@ -1134,7 +1152,7 @@ class SlotMachine extends Control:
 			ci.draw_polyline(pts, Color(UI.BRASS_GLINT, 0.85), 1.4, true)
 		# The meter: bet, the win (Tanker, counting up), lines or free spins.
 		var win_t := Game.money_short(_meter_at) if _meter_to > 0.0 else "0"
-		var right := ["FREE", str(_free_left)] if _free_left > 0 else ["LINES", str(SlotMath.LINES)]
+		var right := ["FREE", str(_free_left)] if _free_left > 0 else (["GRID", "%d×%d" % [REELS, ROWS]] if cluster else ["LINES", str(SlotMath.LINES)])
 		SlotsPage.Cab.meter_values(ci, _L, _st, ["BET", bet_text], ["WIN", win_t], right, _lit)
 		# The belly: what just happened, in one short line.
 		var be: Rect2 = _L["belly"]
@@ -1145,26 +1163,32 @@ class SlotMachine extends Control:
 			ci.draw_string(UI.DISPLAY, Vector2(be.position.x, be.get_center().y + float(vs) * 0.36), SlotsPage.Cab.lobby_sub(theme_id), HORIZONTAL_ALIGNMENT_CENTER, be.size.x, vs, Color(_st["trim_hi"], 0.55))
 		else:
 			var fs := int(clampf(be.size.y * 0.34, 12.0, 26.0))
-			var hot := info.begins_with("Line") or info.begins_with("Scatter")
+			var hot := info.begins_with("Line") or info.begins_with("Scatter") or info.begins_with("Cluster")
 			ci.draw_string(UI.SEMI, Vector2(be.position.x, be.get_center().y + float(fs) * 0.36), info, HORIZONTAL_ALIGNMENT_CENTER, be.size.x, fs, UI.GOLD if hot else Color(UI.TEXT, 0.8))
 
 	func _info_text() -> String:
 		if _spinning.has(true):
 			return "Good luck"
 		var wins: Array = _res.get("wins", [])
+		var what := "cluster" if cluster else "winning line"
 		if _banner_t > 0.0 and wins.size() > 0:
-			return "%d winning line%s" % [wins.size(), "" if wins.size() == 1 else "s"]   # the lines wait under the sign
+			return "%d %s%s" % [wins.size(), what, "" if wins.size() == 1 else "s"]   # the lines wait under the sign
+		if _show_line >= 0 and _show_line < wins.size() and cluster:
+			var wc: Dictionary = wins[_show_line]
+			return "Cluster · %d × %s · %s" % [int(wc["count"]), String(wc["symbol"]).capitalize(), Game.money_short(line_paid(wc))]
 		if _show_line >= 0 and _show_line < wins.size():
 			var wn: Dictionary = wins[_show_line]
 			return "Line %d · %d × %s · %s" % [int(wn["line"]) + 1, int(wn["count"]), String(wn["symbol"]).capitalize(), Game.money_short(line_paid(wn))]
 		if _show_line == -2 and int(_res.get("scatter", 0)) >= 3 and wins.is_empty():
 			return "Scatter · %d anywhere" % int(_res.get("scatter", 0))
 		if _show_line == -2:
-			return "%d winning line%s" % [wins.size(), "" if wins.size() == 1 else "s"]
+			return "%d %s%s" % [wins.size(), what, "" if wins.size() == 1 else "s"]
 		if _free_left > 0 and _free_won > 0.0:
 			return "Total won · " + Game.money_short(_free_won)
 		if not _res.is_empty() and float(_res.get("total", 0.0)) <= 0.0:
 			return "No win"
+		if cluster:
+			return "" if _desk else "Clusters of %d+" % SlotMath.CLUSTER_MIN
 		return "" if _desk else "%d lines" % SlotMath.LINES
 
 	func line_paid(wn: Dictionary) -> float:
@@ -1186,14 +1210,18 @@ class SlotMachine extends Control:
 		var wins: Array = _res.get("wins", [])
 		var list: Array = wins if _show_line == -2 else ([wins[_show_line]] if _show_line < wins.size() else [])
 		for wn in list:
+			if cluster:
+				if (wn["cells"] as Array).has(r * ROWS + row):
+					return true
+				continue
 			var rows: Array = SlotMath.PAYLINES[int(wn["line"])]
 			if r < int(wn["count"]) and int(rows[r]) == row:
 				return true
 		return false
 
 	func _draw_lines(ci: CanvasItem, w: Rect2) -> void:
-		if _show_line == -1 or _res.is_empty():
-			return
+		if _show_line == -1 or _res.is_empty() or cluster:
+			return   # (a cluster's cells light up on the reels instead)
 		var wins: Array = _res.get("wins", [])
 		var list: Array = []
 		if _show_line == -2:
@@ -1234,7 +1262,8 @@ class SlotMachine extends Control:
 				continue
 			# Tape runs downwards: later symbols come in from the top.
 			var y := col_r.position.y + (float(ROWS - 1 - k) + frac) * ch
-			var cell := Rect2(Vector2(col_r.position.x + 4.0, y + 6.0), Vector2(col_r.size.x - 8.0, ch - 12.0))
+			var ins := minf(6.0, ch * 0.1)
+			var cell := Rect2(Vector2(col_r.position.x + ins * 0.66, y + ins), Vector2(col_r.size.x - ins * 1.33, ch - ins * 2.0))
 			if cell.end.y < col_r.position.y or cell.position.y > col_r.end.y:
 				continue
 			var stretch := 1.0 + 0.45 * fast

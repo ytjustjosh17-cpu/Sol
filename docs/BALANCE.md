@@ -915,6 +915,25 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 - Jackpot (every game but blackjack and video poker, which pay back about 99% already): the pot is kept in hours of base income (`casino.pot_h`), so it keeps pace with the empire. It starts at `JP_SEED_H` (24 h, never under £100K), each bet adds bet / max bet x 6 min x `JP_SHARE` (0.5%), so a max bet adds 0.0005 h and small bets at the £500 floor can't pump it, and it stops at `JP_CAP_H` (72 h). Chance `JP_CHANCE` 1 in 12,000 bets. A bet wins pot x (bet / max bet), so a max bet empties it back to the seed. Wins in jackpot games pay `JP_TRIM` (2%) less (1.9.x: not a bought feature's, which is outside the jackpot); the Crash and Tower cash-out buttons show the real figure (`casino_net`) and every info sheet says so. Return = base x 0.98 + jackpot share, measured in `smoke_test` with the real pot: a 96.7% game returns 96.8% over 2,320 max bets (the robot's 90 days) and 97.3% over 24,000; a 98.3% game 98.4% to 98.8%; a 99% game (Tower's best mode) 99.1% to 99.5%. Normal play stays near the seed: the robot's pot was 25.2 h after 90 days, so a max-bet jackpot is about a day of income and 3 days is a ceiling. Average pot over 24,000 max bets: 30 h of income. The roll is seeded by the game start, a bet counter (`counters.jp_n`) and a secret salt (`casino.jp_salt`: set on the first bet, never 0, never in a backup code, re-rolled on every restore, kept through a rebirth), so nobody can work out which bet wins. Only bets of at least 1% of the max bet (`JP_MIN_FRAC`) roll or move the counter, so penny bets can't walk it to a winning roll. The roll is decided when the bet is taken and saved with it, so closing the app can't re-roll it. A won jackpot (`casino.jp_due`) is paid past the 24 h cap when the round ends, or when the lobby opens. The pot goes back to the seed on a rebirth.
 - Jackpot robot (seed 1234, rate rebirths, gambler and loan, 90 days): 90% on day 28.3 and 80.5 (run 2) before and after. The gambler made 2,320 bets, so no jackpot. Luckiest persona (`SIM_JP=1`, a jackpot every 10th session: 6 jackpots worth £2.5Qa, about 30 times normal luck): still 28.3 and 80.5. The casino can't skip weeks.
 
+### Neon Reef: 8 x 6 with cluster pays (1.11.x)
+
+Owner: "Change Neon Reef in the casino from 5 wide by 3 high to bigger, maybe 8 by 6."
+
+- 8 reels of 6 rows; no lines. Each of the 48 cells is drawn on its own from `SlotMath.THEMES["neon"]["weights"]` (sun 4, crown 5, bar 6, seven 7, bell 9, cherry 10, lemon 9.6, wild 1, scatter 0.64). 5 or more of one symbol touching side by side pay `cluster[symbol]` x the total bet x `CLUSTER_GROW` (5 cells x1 up to 15+ x50); a wild joins any group. Scatters, 10 free spins at x2, retriggers, the 500x cap and the bonus buy (16.1 bets) are unchanged.
+- Tuned in a numpy model (3 million spins) and checked in the game's own code (`casino_test`, 300,000 spins, seed 1234):
+
+| Neon Reef | 5 x 3, 20 lines (before) | 8 x 6, clusters (after) |
+|---|---|---|
+| Return | 95.52% (exact) | 95.52% (cluster pays measured, scatters and free spin chance exact) |
+| Played (casino_test) | 95.53% | 94.26% (free spin luck; Classic reads 96.46% on the same run) |
+| Hit rate | 48.7% | 47.0% |
+| Free spins | 1 in 48 | 1 in 48 (exactly 1 in 47.4) |
+| Bonus buy return | 98.29% | 97.97% |
+| Biggest in the run | 206x | 208x |
+
+- Saves: nothing new is saved. Its bet is still stored as a line bet (a twentieth of the total), so a saved bet and free spins in play load as before.
+- The robot plays Iron Vault only, so the pace is unchanged.
+
 ### Autospin stops only for big things (1.10.x)
 
 Owner: autospin should only stop on free spins or a win "quite a lot more than the bet", with an "Auto till free spins" option.

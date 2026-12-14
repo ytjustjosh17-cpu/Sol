@@ -1,5 +1,12 @@
 # Changelog
 
+## Neon Reef is a big 8 by 6 machine
+
+- Neon Reef in the casino now has 8 reels of 6 rows instead of 5 by 3. Lines are gone: 5 or more of the same symbol touching side by side pay, and bigger groups pay much more (15 or more pay 50 times a group of 5). The wild joins any group.
+- It pays back the same as before over time, wins about as often (nearly half of spins) and gives free spins about as often (1 spin in 48). Free spins, the Bonus buy (same price) and the jackpot work as before.
+- The paytable shows what groups of 5, 8, 12 and 15 or more pay at your bet.
+- On a PC the cabinet is taller to fit the grid.
+
 ## Lighter PC scene, news caption never cut off
 
 - PC and browser: the moving scene on Earn (light, clouds, birds, dust and traffic) and the small birds, cars and boats on company pictures now keep their shapes instead of rebuilding them every frame. The browser version makes about 400 graphics objects a second instead of about 4,800, with the same look. Phones are unchanged.
