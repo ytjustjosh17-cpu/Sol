@@ -383,7 +383,7 @@ func _run() -> void:
 	_ok(after_first <= c0 - cost + float(bp._free_won) + 0.01 and after_first >= c0 - cost - 0.01, "bonus buy costs %s and free spins take no stake" % g.money_short(cost))
 	_ok(g.ui.has("slots_free") or bp._free_left == 0, "free spins left are kept in the save")
 	if out != "":
-		bp._machine.banner("10 FREE SPINS", "Wins pay ×2", 3.0)
+		bp.bonus_intro(bp._machine, "Red Sun Classic · wins pay ×2", 10)
 		await create_timer(0.3).timeout
 		await _shot("slots_free_banner")
 	var guard := 0

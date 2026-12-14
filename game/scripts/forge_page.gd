@@ -333,7 +333,7 @@ func _run_round(res: Dictionary) -> void:
 		shown_win += sig_money
 		Kit.sound("sun")
 		Kit.haptic("success")
-		_grid.banner("%d FREE SPINS" % ForgeMath.FREE_SPINS, "Orbs build a total multiplier", 1.8)
+		bonus_intro(_grid, "Sun Forge · orbs build a total", ForgeMath.FREE_SPINS)
 		if auto_on:
 			stop_auto()
 			Kit.toast("Autoplay stopped: free spins")

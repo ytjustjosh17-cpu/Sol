@@ -1781,6 +1781,16 @@ func bonus_summary(over: Control, feature: String, won: float, bet: float) -> vo
 			get_tree().root.get_node("Kit").add_child(Confetti.new(over.get_global_rect().get_center(), 50))
 
 
+func bonus_intro(over: Control, feature: String, spins: int) -> void:
+	## Free spins start: "BONUS", "10 FREE SPINS", "Get ready" over the
+	## machine for about 1.5 s. Never takes a tap.
+	if _bonus_sum == null or not is_instance_valid(_bonus_sum) or _bonus_sum.get_parent() != over:
+		_bonus_sum = BonusSummary.new()
+		over.add_child(_bonus_sum)
+		_bonus_sum.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bonus_sum.show_intro(feature, spins)
+
+
 func hide_bonus_summary() -> void:
 	if _bonus_sum != null and is_instance_valid(_bonus_sum):
 		_bonus_sum.fade_out()
@@ -2400,15 +2410,22 @@ class StatusRow extends HBoxContainer:
 
 
 class BonusSummary extends Control:
-	## The end of free spins (1.11.x): the feature's name in small caps, gold
-	## "FREE SPINS COMPLETE", "TOTAL WIN", the amount big, "24.3× BET" and
-	## its tier ("Big win"). Draws only (never takes a tap); it fades after a
-	## few seconds or when the next spin starts.
+	## Free spins over the machine (1.11.x). The end: the feature's name in
+	## small caps, gold "FREE SPINS COMPLETE", "TOTAL WIN", the amount
+	## counting up from 0 (about 1.6 s), then "24.3× BET" and its tier
+	## ("Big win"). The start (show_intro): "BONUS", "10 FREE SPINS", "Get
+	## ready", for about 1.5 s. Draws only (never takes a tap); it fades by
+	## itself or when the next spin starts. One tween drives the count.
 	const HOLD := 3.6
+	const COUNT_S := 1.6
 	var feature := ""
-	var amount := ""
+	var amount := ""        # the total, as shown once counted
 	var xbet := ""
 	var tier := ""
+	var intro := false
+	var spins := 0
+	var _won := 0.0
+	var _at := 0.0          # the amount shown now (counts up to _won)
 	var _tw: Tween
 
 	func _init() -> void:
@@ -2417,20 +2434,42 @@ class BonusSummary extends Control:
 		visible = false
 
 	func show_summary(f: String, won: float, bet: float) -> void:
+		intro = false
 		feature = f.to_upper()
+		_won = won
 		amount = Game.money_short(won)
 		var x := won / maxf(bet, 0.0001)
 		xbet = ("%.1f× BET" % x) if x < 100.0 else ("%s× BET" % Game.group(int(floorf(x))))
 		tier = CasinoGame.win_tier(x).to_upper()
+		var count := COUNT_S if not Motion.reduced() and won > 0.0 else 0.0
+		_play(HOLD + count, count)
+
+	func show_intro(f: String, n: int) -> void:
+		intro = true
+		feature = f.to_upper()
+		spins = n
+		_play(1.5, 0.0)
+
+	func _play(hold: float, count: float) -> void:
 		if _tw and _tw.is_valid():
 			_tw.kill()
 		visible = true
 		modulate.a = 1.0
+		_at = 0.0 if count > 0.0 else _won
 		queue_redraw()
 		_tw = create_tween()
-		_tw.tween_interval(Motion.d(HOLD) if not Motion.reduced() else HOLD)
+		if count > 0.0:
+			_tw.tween_method(func(v: float):
+				_at = v
+				queue_redraw(), 0.0, _won, count).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+			_tw.tween_interval(maxf(0.0, hold - count))
+		else:
+			_tw.tween_interval(hold)
 		_tw.tween_property(self, "modulate:a", 0.0, Motion.d(0.5))
 		_tw.tween_callback(func(): visible = false)
+
+	func counted() -> bool:
+		return _at >= _won - 0.0001
 
 	func fade_out() -> void:
 		if not visible:
@@ -2464,16 +2503,27 @@ class BonusSummary extends Control:
 		var wd := r.size.x
 		var y := r.position.y + 30.0 * k
 		draw_string(UI.SEMI, Vector2(x0, y), feature, HORIZONTAL_ALIGNMENT_CENTER, wd, int(13.0 * k), UI.SUB)
+		if intro:
+			y += 64.0 * k
+			draw_string(UI.DISPLAY, Vector2(x0, y), "BONUS", HORIZONTAL_ALIGNMENT_CENTER, wd, int(56.0 * k), UI.GOLD)
+			y += 44.0 * k
+			draw_string(UI.DISPLAY, Vector2(x0, y), "%d FREE SPINS" % spins, HORIZONTAL_ALIGNMENT_CENTER, wd, int(28.0 * k), UI.TEXT)
+			y += 34.0 * k
+			draw_string(UI.SEMI, Vector2(x0, y), "Get ready", HORIZONTAL_ALIGNMENT_CENTER, wd, int(15.0 * k), UI.SUB)
+			return
 		y += 36.0 * k
 		draw_string(UI.DISPLAY, Vector2(x0, y), "FREE SPINS COMPLETE", HORIZONTAL_ALIGNMENT_CENTER, wd, int(26.0 * k), UI.GOLD)
 		y += 30.0 * k
 		draw_string(UI.SEMI, Vector2(x0, y), "TOTAL WIN", HORIZONTAL_ALIGNMENT_CENTER, wd, int(13.0 * k), UI.SUB)
 		y += 56.0 * k
 		var fs := int(56.0 * k)
+		var shown := amount if counted() else Game.money_short(_at)
 		var tw := UI.DISPLAY.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if tw > wd - 24.0:
 			fs = int(float(fs) * (wd - 24.0) / tw)
-		draw_string(UI.DISPLAY, Vector2(x0, y), amount, HORIZONTAL_ALIGNMENT_CENTER, wd, fs, UI.TEXT)
+		draw_string(UI.DISPLAY, Vector2(x0, y), shown, HORIZONTAL_ALIGNMENT_CENTER, wd, fs, UI.TEXT)
+		if not counted():
+			return   # the bets and the tier come once the count is done
 		y += 32.0 * k
 		var line := xbet if tier == "" else "%s  ·  %s" % [xbet, tier]
 		draw_string(UI.SEMI, Vector2(x0, y), line, HORIZONTAL_ALIGNMENT_CENTER, wd, int(15.0 * k), UI.GOLD if tier != "" else UI.TEXT)

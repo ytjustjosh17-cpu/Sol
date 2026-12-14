@@ -318,7 +318,10 @@ func _on_stopped() -> void:
 		_save_free({})
 		Kit.sound("sun")
 		Kit.haptic("success")
-		_machine.banner("%d FREE SPINS" % awarded if not was_free else "+%d FREE SPINS" % awarded, "Wins pay ×2", 1.8)
+		if was_free:
+			_machine.banner("+%d FREE SPINS" % awarded, "Wins pay ×2", 1.8)
+		else:
+			bonus_intro(_machine, "%s · wins pay ×%d" % [String(SlotMath.THEMES[theme_id]["name"]), int(SlotMath.FREE_MULT)], awarded)
 		wait = maxf(wait, 1.9)
 	elif bool(res.get("free", false)) and _free_left <= 0:
 		# The feature is over: what it paid, and how many bets that is.
@@ -454,7 +457,7 @@ func buy_bonus() -> bool:
 	_save_free({})
 	Kit.sound("sun")
 	_machine.set_free(_free_left, 0.0)
-	_machine.banner("%d FREE SPINS" % SlotMath.FREE_SPINS, "Wins pay ×2", 1.6)
+	bonus_intro(_machine, "%s · wins pay ×%d" % [String(SlotMath.THEMES[theme_id]["name"]), int(SlotMath.FREE_MULT)], SlotMath.FREE_SPINS)
 	_update_buttons()
 	_busy = true
 	await get_tree().create_timer(Motion.d(1.5)).timeout
@@ -970,7 +973,8 @@ class SlotMachine extends Control:
 				draw_circle(bc, 2.2, UI.TRACK)
 		var title := "%s SWINGS · %s" % [String(SlotMath.THEMES[theme_id]["volatility"]).to_upper(), "CLUSTERS" if cluster else "%d LINES" % SlotMath.LINES]
 		if _free_left > 0:
-			title = "FREE SPINS · %d LEFT · ×2" % _free_left
+			# Free spins: what is left and the total so far, updated every spin.
+			title = ("%d LEFT · WON %s" % [_free_left, Game.money_short(_free_won)]) if _free_won > 0.0 else "FREE SPINS · %d LEFT · ×2" % _free_left
 		var tcol: Color = UI.GOLD if _free_left > 0 else UI.TEXT
 		draw_string(UI.DISPLAY, Vector2(1, 43), title, HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, Color(UI.INK, 0.9))
 		draw_string(UI.DISPLAY, Vector2(0, 42), title, HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, tcol)
@@ -1086,6 +1090,7 @@ class SlotMachine extends Control:
 			return
 		if _banner_t <= 0.0:
 			_draw_lines(ci, w)   # the lines wait under a banner
+			_draw_win_tag(ci)
 		if _banner_t > 0.0:
 			var a := clampf(_banner_t * 3.0, 0.0, 1.0)
 			var br := Rect2(Vector2(PAD - 2.0, w.get_center().y - 50.0), Vector2(s.x - PAD * 2.0 + 4.0, 100.0))
@@ -1104,6 +1109,38 @@ class SlotMachine extends Control:
 			ci.draw_string(UI.DISPLAY, Vector2(2, br.position.y + 52.0), _banner, HORIZONTAL_ALIGNMENT_CENTER, s.x, 36, Color(UI.INK, a))
 			ci.draw_string(UI.DISPLAY, Vector2(0, br.position.y + 50.0), _banner, HORIZONTAL_ALIGNMENT_CENTER, s.x, 36, Color(UI.GOLD, a))
 			ci.draw_string(UI.SEMI, Vector2(0, br.position.y + 80.0), _banner_sub, HORIZONTAL_ALIGNMENT_CENTER, s.x, 17, Color(UI.TEXT, a))
+
+	func _draw_win_tag(ci: CanvasItem) -> void:
+		## The win shown right now, as an amount on its own cells (a cluster's
+		## middle, a line's middle reel). One at a time: when the lines cycle,
+		## or a spin with a single win.
+		if _show_line == -1 or _res.is_empty() or _banner_t > 0.0:
+			return
+		var wins: Array = _res.get("wins", [])
+		var wn: Dictionary = {}
+		if _show_line >= 0 and _show_line < wins.size():
+			wn = wins[_show_line]
+		elif _show_line == -2 and wins.size() == 1:
+			wn = wins[0]
+		if wn.is_empty():
+			return
+		var at := Vector2.ZERO
+		if cluster:
+			var cs: Array = wn["cells"]
+			for c in cs:
+				at += _cell(int(c) / ROWS, int(c) % ROWS).get_center()
+			at /= float(maxi(1, cs.size()))
+		else:
+			var rows: Array = SlotMath.PAYLINES[int(wn["line"])]
+			var mid := mini(int(wn["count"]) - 1, 2)
+			at = _cell(mid, int(rows[mid])).get_center()
+		var t := Game.money_short(line_paid(wn))
+		var fs := int(clampf(_cell(0, 0).size.y * 0.32, 15.0, 30.0))
+		var tw := UI.DISPLAY.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var r := Rect2(at - Vector2(tw * 0.5 + 10.0, fs * 0.5 + 5.0), Vector2(tw + 20.0, fs + 10.0))
+		ci.draw_colored_polygon(UI.rounded_rect_poly(r, r.size.y * 0.5), Color(UI.INK, 0.88))
+		ci.draw_polyline(closed(UI.rounded_rect_poly(r, r.size.y * 0.5)), UI.GOLD, 1.5, true)
+		ci.draw_string(UI.DISPLAY, Vector2(r.position.x, r.get_center().y + float(fs) * 0.36), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UI.GOLD)
 
 	func _shown_lines() -> Array:
 		## The win lines lit right now (all of them, or the one being shown).
@@ -1142,6 +1179,8 @@ class SlotMachine extends Control:
 			ci.draw_polyline(pts, Color(UI.GOLD, 0.32), 8.0, true)
 			ci.draw_polyline(pts, UI.GOLD, 4.0, true)
 			ci.draw_polyline(pts, Color(UI.BRASS_GLINT, 0.85), 1.4, true)
+		if _banner_t <= 0.0:
+			_draw_win_tag(ci)
 		# The meter: bet, the win (Tanker, counting up), lines or free spins.
 		var win_t := Game.money_short(_meter_at) if _meter_to > 0.0 else "0"
 		var right := ["FREE", str(_free_left)] if _free_left > 0 else (["GRID", "%d×%d" % [REELS, ROWS]] if cluster else ["LINES", str(SlotMath.LINES)])

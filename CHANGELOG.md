@@ -1,5 +1,12 @@
 # Changelog
 
+## Slots feel more like a real machine
+
+- Free spins start with a short card over the machine: "Bonus", how many free spins, "Get ready". It goes by itself and never blocks a tap.
+- During free spins the top of the machine shows the spins left and the total won so far, updated every spin.
+- The win of each line or cluster shows as an amount right on its symbols.
+- The end-of-free-spins panel counts the total up from zero, then shows how many bets it is and a Nice, Big or Mega win tag.
+
 ## Neon Reef is a big 8 by 6 machine
 
 - Neon Reef in the casino now has 8 reels of 6 rows instead of 5 by 3. Lines are gone: 5 or more of the same symbol touching side by side pay, and bigger groups pay much more (15 or more pay 50 times a group of 5). The wild joins any group.
