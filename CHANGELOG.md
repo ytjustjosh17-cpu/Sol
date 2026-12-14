@@ -18,7 +18,7 @@
 - Pays cash in minutes of your income: about 8 for a win on Easy, 16 on Normal and 30 on Hard, less for lower places. The first 3 matches a day pay in full, later ones a fifth.
 - Daily rewards: the first win each day on each difficulty pays a bonus.
 - x2 income for 10 minutes: your first win of the day earns it. Start it when you like (it lasts until the day ends). It doubles your income, taps and auto clicker, with a countdown. It does not stack with the other boosts.
-- The first Easy match shows four short tips.
+- The first Easy match shows four short tips, including the one that matters most: troops grow fastest about half full, so let them build before you send. The status line reminds you when a send leaves you low.
 
 ## A cleaner city behind the Earn tower
 

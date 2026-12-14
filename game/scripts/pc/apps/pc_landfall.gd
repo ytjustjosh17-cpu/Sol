@@ -12,7 +12,8 @@ extends AppWindow
 ## number shown is read from them. The sim runs in _process only while the
 ## window shows and isn't paused (a minimised or covered window is paused).
 ## Leaving mid-match (Back, closing the window) counts as played with no pay:
-## Game.lf_abandon(), once, when the window goes. The first Easy match shows
+## Game.lf_abandon(), once, when the window goes (and when a window opens, for
+## a match the app closed under). The first Easy match shows
 ## four short tips over the map, one at a time; nothing else pops up.
 
 const DIFFS := ["easy", "normal", "hard"]
@@ -20,12 +21,13 @@ const DIFF_NAMES := ["Easy", "Normal", "Hard"]
 const TIPS := [
 	"You're red. Take the island.",
 	"Pick how many troops to send: 25, 50 or 75%.",
-	"Tap grey land or a rival next to yours to attack.",
-	"Troops grow back. Towns raise your cap. Hold %d%% of the land to win.",
+	"Tap open land or a rival next to yours to attack.",
+	"Troops grow fastest about half full: let them build, then send. Hold %d%% of the land to win.",
 ]
 const HUD_S := 0.25          # the bar, names and troops: 4 times a second at most
 const CARD_W := 360.0        # the end card's widest
 const HOME_W := 520.0        # the home column's widest (a big computer window centres it)
+const LOW_FILL := 0.25        # under this share of the cap the status line says growth is slow
 const HOLD_MS := 400         # after the screen changes under the finger, its new buttons wait this long
 
 var diff := "easy"
@@ -104,6 +106,11 @@ static func short(v: float) -> String:
 	return "%d" % int(a)
 
 
+static func rate(v: float) -> String:
+	## Troops a second: 0.8, 2.4, then as short() from 10 (a slow start never reads +0).
+	return "%.1f" % maxf(0.0, v) if v < 9.95 else short(v)
+
+
 static func clock(s: float) -> String:
 	var t := int(ceil(maxf(0.0, s)))
 	return "%d:%02d" % [t / 60, t % 60]
@@ -150,6 +157,10 @@ func build_app() -> void:
 	if diff not in DIFFS:
 		diff = "easy"
 	content.add_theme_constant_override("separation", 0)
+	# A match still open in Game with no window running it was cut off (the
+	# app closed mid-match without the window going): played, no pay, so
+	# Home's pay reads today's real full or late pay again.
+	Game.lf_abandon()
 	_build_home()
 	_build_match()
 	_show(phase)
@@ -617,7 +628,7 @@ func _refresh_hud() -> void:
 		return
 	time_l.text = clock(sim.time_left())
 	troops_l.text = "%s / %s" % [short(sim.troops(1)), short(sim.cap(1))]
-	growth_l.text = "+%s a second" % short(sim.growth(1))
+	growth_l.text = "+%s a second" % rate(sim.growth(1))
 	land_l.text = "%d%% land" % int(floor(sim.share(1) * 100.0))
 	pause_b.set_play(sim.paused)
 	paused_l.visible = sim.paused and phase == "play"
@@ -688,8 +699,11 @@ func _on_map(cell: int, at: Vector2) -> void:
 		return
 	if sim.attack(1, target, send_frac()):
 		Kit.tick()
-		_say("Sending %d%% at %s" % [int(round(send_frac() * 100.0)), player_name(target)])
+		var low := sim.troops(1) < sim.cap(1) * LOW_FILL
+		_say("Sending %d%% at %s%s" % [int(round(send_frac() * 100.0)), player_name(target), ". Low troops grow slowly" if low else ""])
 		_refresh_hud()
+	elif sim.attack_count(1) >= LfSim.ATTACK_CAP and not sim.attacking(1, target):
+		AppWindow.no(view, "%d attacks at once at most" % LfSim.ATTACK_CAP)
 	else:
 		AppWindow.no(view, "Too few troops to send")
 

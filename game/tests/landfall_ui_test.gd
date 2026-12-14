@@ -227,9 +227,11 @@ func _run() -> void:
 	await _shot("match")
 	await _repaint(app)
 	await _attack(app)
+	await _words(app)
 	await _pause(app)
 	await _finish(app)
 	await _leave()
+	await _stale()
 	await _narrow()
 	await _leaks()
 	print("Failures: ", fails)
@@ -360,6 +362,61 @@ func _attack(app) -> void:
 	var sent: bool = not sim.attacks_of(1).is_empty() or sim.troops(1) < tr1 * 0.9
 	_ok(sent, "a tap (with wobble) on a neighbouring cell sends troops (%s)" % app.status_l.text)
 	_ok(app.status_l.text.begins_with("Sending 50%"), "the status line says so (%s)" % app.status_l.text)
+
+
+func _toasted(t: String) -> bool:
+	if kit._toast != null and is_instance_valid(kit._toast) and String(kit._toast.get_meta("text", "")) == t:
+		return true
+	for q in kit._toast_q:
+		if String(q[0]) == t:
+			return true
+	return false
+
+
+func _words(app) -> void:
+	## Play-test fixes: a slow start reads its real growth, the tips name
+	## land by what it is (a rival can be grey too), and a fourth attack says
+	## why it can't go.
+	var sim = app.sim
+	_ok(app.rate(0.87) == "0.9" and app.rate(0.0) == "0.0" and app.rate(42.0) == "42", "growth under 10 a second shows a decimal (%s, %s)" % [app.rate(0.87), app.rate(42.0)])
+	app._refresh_hud()
+	_ok(sim.growth(1) <= 0.05 or app.growth_l.text != "+0 a second", "a growing store never reads +0 a second (%s)" % app.growth_l.text)
+	var all := ""
+	for i in app.TIPS.size():
+		all += app.tip_text(i) + " "
+	_ok(not all.to_lower().contains("grey") and all.contains("open land"), "the tips call empty land open land, as the status line does")
+	_ok(all.contains("half full"), "the tips say troops grow fastest about half full")
+	var t := _neighbour_target(sim)
+	if t < 0:
+		return
+	var own := int(sim.owner[t])
+	var Atk = load("res://scripts/pc/landfall/lf_sim.gd").Atk
+	var fake: Array = []
+	for k in sim.ATTACK_CAP:
+		var a = Atk.new()
+		a.from = 1
+		a.to = 99 if own != 99 else 98   # nobody: dropped at the next step
+		fake.append(a)
+	var keep: Array = sim._atk.duplicate()
+	sim._atk = fake
+	sim._tr[1] = maxf(sim._tr[1], 50.0)
+	app._on_map(t, app.view.cell_pos(t))   # no frame between: the fakes are still there
+	_ok(_toasted("%d attacks at once at most" % sim.ATTACK_CAP), "a fourth attack says why (not 'too few troops')")
+	sim._atk = keep
+	await _settle(0.1)
+
+
+func _stale() -> void:
+	## A match left open by an app that closed mid-match (no window to
+	## abandon it): opening Landfall closes it, so Home quotes today's real pay.
+	var today: int = g._today()
+	g.lf["day"] = today
+	g.lf["plays"] = Data.LF_FULL_PER_DAY
+	g.lf["open"] = {"diff": "easy", "seed": 7, "at": g.now(), "full": true}
+	var app = await _open()
+	_ok((g.lf_open() as Dictionary).is_empty(), "opening Landfall closes a match left open")
+	_ok(app.pay_ls[0].text == "1st " + g.money_short(g.lf_income() * float(Data.LF_PAY_MIN["easy"][0]) / 60.0 * Data.LF_LATE_SHARE), "Home then shows the late pay a new match pays (%s)" % app.pay_ls[0].text)
+	await _close(app)
 
 
 func _pause(app) -> void:
