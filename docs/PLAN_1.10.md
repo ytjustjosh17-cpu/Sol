@@ -9,6 +9,10 @@ Nothing paid. No ads. No real brands. The game still takes weeks. Every money ch
 
 ---
 
+## Status (14 Dec 2026)
+
+Released as **1.10.0**. Done: Part A, B1 to B4 (B5 dropped), Part C, Part D (D4: Inter stays on the web), E4 (docs tidy) and a play test round (cheat finder and a returning player with old saves; fixes in). Skipped for 1.10.0 (owner, to go sooner): E1 (split game_state.gd further), E2 (text size) and E3 (number style). Left for 1.10.x: the two-device casino fork and the jackpot salt in the PC save (BALANCE.md, open questions).
+
 ## What the review found (13 Dec 2026, v1.9.2)
 
 - **Pace is on target early.** Normal robot, seed 1: first company day 0.3, £10B day 13.5, 90% day 22.3, every company day 20.3.

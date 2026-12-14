@@ -291,7 +291,7 @@ func buy_now() -> bool:
 	var before := Game.chips()
 	# Outside the jackpot (no roll, no share of its wins): the buy pays back
 	# its worked-out return, whatever the pot holds.
-	if not Game.casino_stake(cost, ForgeMath.BUY_X + 1.0, false):
+	if not Game.casino_stake(cost, ForgeMath.BUY_X * (1.0 + 1e-9), false):
 		Kit.haptic("error")
 		Kit.toast("Can't buy free spins now")
 		return false

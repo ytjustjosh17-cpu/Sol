@@ -428,7 +428,7 @@ func buy_bonus() -> bool:
 	var before := Game.chips()
 	# Outside the jackpot (no roll, no share of its wins): the buy pays back
 	# exactly its worked-out return, whatever the pot holds.
-	if _busy or _free_left > 0 or not Game.casino_stake(cost, math.bonus_buy_cost_mult() + 1.0, false):
+	if _busy or _free_left > 0 or not Game.casino_stake(cost, math.bonus_buy_cost_mult() * (1.0 + 1e-9), false):
 		Kit.haptic("error")
 		Kit.toast("Can't buy the bonus now")
 		return false

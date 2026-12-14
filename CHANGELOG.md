@@ -1,5 +1,10 @@
 # Changelog
 
+## Sol 1.10: play test fixes
+
+- Casino: a bonus buy can't go past the table's top bet times its price (it allowed a little more).
+- Records: an older game's Past runs says "Earlier runs weren't recorded" for rebirths from before 1.10.
+
 ## City events
 
 - One small event a month, the 1st to the 7th: a New Year Lights, a Harbour Festival, a Night Market and more. Each has three goals for that week, shown on Goals.

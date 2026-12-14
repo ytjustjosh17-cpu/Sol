@@ -1381,18 +1381,18 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.9"
+const RELEASE := "1.10"
 const WHATS_NEW := [   # one change a line, in plain sentences
-	"Cloud save: Settings, Saves, Cloud. Get a short code and carry on on another device. Sol also plays in a web browser.",
-	"Megaprojects: own every company, then build a Space Port, Sea City and more, picking a perk at each stage.",
-	"Run twists: after a rebirth, pick Crypto boom, Landlord, Sprint or a Calm run. Twists pay extra points.",
-	"Rebirth opens at £1B, with a bonus on your first two and three companies open in every new run.",
-	"Casino night: a free casino visit with chips at your first £1B.",
-	"Coming back shows what stopped and one best buy. The posting streak gets a grace day.",
-	"Pip: the trading bot is now a little robot with its own PC app. Free in App Installer once you have Stocks.",
-	"New games open one thing at a time: the Bank, Property and Goals arrive as you grow.",
-	"PC: a company page shows Grow, Improve and Extras together, and the smallest text is a size bigger.",
-	"Smoother on phones, and cleaner screens: fewer words, one banner, the right tab lit.",
+	"Mastery: bought the whole tree? Spare points now buy ranks that add a little for good.",
+	"Spend points: one tap on the Rebirth page buys the cheapest nodes you can afford.",
+	"City events: one week a month with three goals and a badge. Missed one? It comes back next year.",
+	"Records shows your past runs: what each made, its days, its twist and its points.",
+	"Cloud save never loses newer play: if another device saved newer, Sol asks which game to keep.",
+	"In a browser: Save to a file, Load a file, faster loading, and it works offline once added to your home screen.",
+	"Casino: bonus buys pay a little more, with a clearer Bonus card and a Jackpot card.",
+	"A clearer Rebirth page, a shorter away card on phones, and fairer Landlord and megaproject timing.",
+	"Cheaper PC parts and quicker videos: edits take minutes, and Edit now and Upload are one tap each.",
+	"The town map is gone; your companies and saves are unchanged.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

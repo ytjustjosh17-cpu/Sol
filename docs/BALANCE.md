@@ -998,6 +998,8 @@ Owner: "how long would a normal player take to buy the whole tree and unlock eve
 - 1.2: the rate robot waits until day 208 for its first rebirth and then buys 80% of the tree at once. A steeper cap or dearer deep nodes would spread the tree over more rebirths; not changed yet.
 
 - After the whole tree RBP had nothing to buy. Done in 1.10: Mastery ranks (see "1.10 B1").
+- 1.10 play test, left for 1.10.x (owner): (1) two devices on one cloud code can each gamble and keep the luckier game (the conflict guard asks which to keep); stopping it needs dice fixed per saved state, which clashes with re-salting on restore. (2) PC only: `casino.jp_salt` sits as plain text in save.json, so a script could tell when the next jackpot bet wins; the fix is to keep the salt out of the save.
+- 1.10 play test, fixed: a bonus buy (slots, Sun Forge) is held to exactly its price in max bets (it allowed one bet more, about 6% over).
 - The once-a-day player loses a lot to the 8-hour cap. Options: raise it, or pay a smaller rate beyond it.
 - 1.9 play test: Landlord (rent x2.5, companies x0.85, +10% points) beat Calm by about 3% income once every property is owned (rent 11% of income). Done in 1.10: rent x2.0 (owner), see "1.10: Landlord and the megaproject clock".
 - 1.9 play test: setting the phone's clock forward finished a megaproject stage early. Done in 1.10 (owner): a build moves on by the away cap only, see below.

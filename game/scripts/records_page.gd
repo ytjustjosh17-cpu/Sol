@@ -141,7 +141,14 @@ static func past_lines() -> Array:
 		var r: Dictionary = runs[i]
 		var tw := String(Data.RUN_TWISTS[int(r["tw"])]["name"])
 		out.append(["Run %d · %s" % [int(r["n"]), Game.money_short(float(r["gain"]))], "%s · %s" % [days_text(float(r["days"])), tw], "+%s points" % Game.group(int(r["pts"]))])
+	# Rebirths from before 1.10 left no record: one line says so (play test).
+	var first := int((runs[0] as Dictionary)["n"]) if not runs.is_empty() else Game.rebirths() + 1
+	if first > 1 and runs.size() < PAST_SHOWN:
+		out.append([EARLIER, "", ""])
 	return out
+
+
+const EARLIER := "Earlier runs weren't recorded"
 
 
 static func days_text(d: float) -> String:
