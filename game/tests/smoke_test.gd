@@ -1785,6 +1785,7 @@ func _run() -> void:
 	await _c1(game, main)
 	await _c5(game, main)
 	await _lean(game)
+	await _service_all_tab(game)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -7316,3 +7317,37 @@ func _loan_terms_check(game) -> void:
 	_check(not game.open_term(1, 1000.0) and game.savings_paused(), "1.11.x loans: no fixed term and no interest on savings while you owe")
 	game.pay_loan(1.0e15)
 
+
+
+func _service_all_tab(game) -> void:
+	## 1.11.2 (the owner serviced companies one by one): the Business tab
+	## always shows Service all; the price on it is what Game charges, and
+	## with nothing due it stays, greyed, as "All serviced".
+	_new_game(game)
+	game.cash = 1.0e12
+	var n := 0
+	for b in game.businesses():
+		if n >= 3:
+			break
+		game.open_business(String(b["id"]), String(b["names"][0]))
+		n += 1
+	var bp = BusinessPage.new()
+	root.add_child(bp)
+	await process_frame
+	bp.refresh()
+	var btn: Button = bp.find_child("ServiceAll", true, false)
+	_check(btn != null and btn.visible and btn.disabled and btn.text == "All serviced", "service all: on the Business tab, greyed with nothing due (%s)" % (btn.text if btn != null else "none"))
+	for id in game.biz.keys():
+		game.biz[id]["svc"] = true
+		game.biz[id]["cond"] = 0.3
+	var due: Array = game.needs_service()
+	var cost: float = game.service_all_cost()
+	bp.refresh()
+	_check(not due.is_empty() and cost > 0.0 and not btn.disabled and btn.text == "Service all · " + game.money_short(cost), "service all: the button shows Game's price (%s, %d due)" % [btn.text, due.size()])
+	var before: float = game.cash
+	btn.pressed.emit()
+	var paid: float = before - game.cash   # measured at once (income comes in every frame)
+	await process_frame
+	_check(game.needs_service().is_empty() and absf(paid - cost) < maxf(0.01, cost * 1.0e-9) and btn.text == "All serviced", "service all: a press pays exactly the price shown (%.2f of %.2f)" % [paid, cost])
+	bp.queue_free()
+	await process_frame

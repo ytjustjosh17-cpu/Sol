@@ -10,6 +10,7 @@ var _list: AdaptiveCols   # one column on phones, two or three when wide
 var _cards := {}
 var _empty: Control
 var _actions: HBoxContainer
+var _svc_btn: Button   # 1.11.2: Service all, always shown (greyed when nothing needs it), so it is easy to find
 var _more: Button
 var _deal_row: Row
 var _deal_card: Control
@@ -94,6 +95,9 @@ func build() -> void:
 	_more.pressed.connect(_on_more)
 	Kit.press_fx(_more)
 	_actions.add_child(_more)
+	_svc_btn = button("", false, _on_service_all)
+	_svc_btn.name = "ServiceAll"
+	body.add_child(_svc_btn)
 	# A deal waiting quietly (when deal pop-ups are turned off).
 	var dc := card()
 	_deal_row = Row.new("sparkle")
@@ -139,6 +143,7 @@ func refresh() -> void:
 	_boost_card.visible = has
 	_head.visible = has
 	_actions.visible = has
+	_paint_service(_svc_btn, has)
 	_count.get_parent().visible = has
 	if Game.ibost_active():
 		_boost.set_texts("×2 income on", "", "")
@@ -421,6 +426,7 @@ const ACT_W := 84.0        # a row's buy button: "Expand"
 var _desk := false
 var _d_boost_btn: Button
 var _d_more: Button
+var _d_svc_btn: Button   # 1.11.2: Service all in the header
 var _d_new: Button
 var _d_strip_panel: DeskPanel
 var _d_strip: HBoxContainer
@@ -463,6 +469,12 @@ func _build_desk() -> void:
 	_d_boost_btn = DeskUI.button("×2 income", "secondary")
 	_d_boost_btn.pressed.connect(_on_boost)
 	header_right.add_child(_d_boost_btn)
+	_d_svc_btn = DeskUI.button("", "secondary", "Services every company whose upkeep is due (under %d%%), as far as your cash goes" % roundi(Data.SERVICE_AT * 100.0))
+	_d_svc_btn.name = "ServiceAll"
+	_d_svc_btn.pressed.connect(func():
+		Kit.tick()
+		_on_service_all())
+	header_right.add_child(_d_svc_btn)
 	_d_more = Kit.drop_pill("More")
 	UI.paint_outline(_d_more, UI.TEXT, 8)
 	_d_more.custom_minimum_size = Vector2(88, Kit.ctrl_h())
@@ -790,6 +802,7 @@ func _d_refresh() -> void:
 	# Header.
 	_d_fit_head()
 	_d_more.visible = has
+	_paint_service(_d_svc_btn, has)
 	var boost_tip := "Doubles every company's income for %s, then rests %s" % [UI.dur(Game.IBOOST_LEN_S), UI.dur(Game.IBOOST_COOLDOWN_S)]
 	if Game.ibost_active():
 		_d_boost_btn.text = "×2 on · %s" % clk(Game.ibost_left())
@@ -1531,3 +1544,42 @@ class BizCard extends Button:
 			_income.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if tall else HORIZONTAL_ALIGNMENT_RIGHT
 			_income.position = Vector2(x, 60.0) if tall else Vector2(size.x - 16.0 - 110.0, 16.0)
 			_hint.position.y = 63.0 if tall else 43.0
+
+
+# ---- Service all (1.11.2) -----------------------------------------------------------
+# The same as Earn's: Game.service_all() services every company that needs it
+# (Game.needs_service) as far as cash goes; the price shown is
+# Game.service_all_cost(), what that costs. Always on the tab, greyed when
+# nothing is due, so it is easy to find (the owner serviced one by one).
+
+static func service_text() -> String:
+	if Game.needs_service().is_empty():
+		return "All serviced"
+	return "Service all · " + Game.money_short(Game.service_all_cost())
+
+
+func _paint_service(b: Button, has: bool) -> void:
+	if b == null:
+		return
+	b.visible = has
+	if not has:
+		return
+	var due := not Game.needs_service().is_empty()
+	var t := service_text()
+	if b.text != t:
+		b.text = t
+	b.disabled = not due
+	b.modulate.a = 1.0 if due else 0.5
+
+
+func _on_service_all() -> void:
+	if Game.needs_service().is_empty():
+		return
+	var n := Game.service_all()
+	if n > 0:
+		Kit.haptic("success")
+		Kit.toast("Serviced %d compan%s" % [n, "y" if n == 1 else "ies"])
+		Game.flush_changes()
+	else:
+		Kit.toast("Not enough cash")
+	refresh()

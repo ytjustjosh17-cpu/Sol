@@ -1,5 +1,9 @@
 # Changelog
 
+## Service all on the Business tab
+
+- The Business tab now has a Service all button at the top of your companies (on a computer, in the page's header). It shows what it costs and services every company whose upkeep is due. When none is due it stays, greyed, as "All serviced", so it is always easy to find. Earn's Service all stays too.
+
 ## The browser's Settings fit the browser
 
 - Settings in the browser no longer show things a browser can't do: Monitor, Resolution, Window mode and VSync on a computer, Keep screen on and Auto-rotate on a phone.
