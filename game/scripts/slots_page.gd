@@ -35,6 +35,8 @@ var _free_won := 0.0
 var _free_jp := 0.0   # jackpots won inside these free spins (in the pay-out line)
 var _free_line := 0.0
 var _free_cost := 0.0   # what a bought feature cost (0 when spins were won): its spins must beat it to be a "win"
+var _free_n := SlotMath.FREE_SPINS   # how many spins a bought feature gave (its price is spread over them)
+var _reveal := false   # the reels are landing a bought feature's scatters
 var _last: Dictionary = {}      # last result, for tests
 var _stop_frame := -1           # the frame a reel last clunked to a stop
 
@@ -182,18 +184,21 @@ func _refresh_bet() -> void:
 	_bet.show_text(Game.money_short(math.total_bet(lb)), cn if cn != "" else ("%d × %d grid" % [math.reels, math.rows] if math.cluster else "%s a line" % Game.money_short(lb)), cn != "")
 	_machine.set_bet(Game.money_short(math.total_bet(lb)))
 	set_bonus_price(_bonus_b, math.bonus_buy_cost(line_bet()), math.bonus_buy_cost_mult())
-	_bonus_b.tooltip_text = "Buy %d free spins for %s" % [SlotMath.FREE_SPINS, Game.money_short(math.bonus_buy_cost(line_bet()))] if Kit.desktop else ""
+	_bonus_b.tooltip_text = "Buy %d or more free spins for %s" % [SlotMath.FREE_SPINS, Game.money_short(math.bonus_buy_cost(line_bet()))] if Kit.desktop else ""
 
 
 func refresh() -> void:
 	if _spin_b == null:
 		return
 	var keep := line_bet() if not _ladder.is_empty() else 0.0
-	_build_ladder()
-	# Income moved the limit: keep the same bet if still allowed.
-	var idx := _ladder.find(keep)
-	if idx >= 0:
-		_bet_i = idx
+	# (1.11.x fix) Not while a round or autospin runs: the chips are down by
+	# the stake then, and a ladder built from them cut your bet mid-autospin.
+	if not (_busy or auto_on):
+		_build_ladder()
+		# Income moved the limit: keep the same bet if still allowed.
+		var idx := _ladder.find(keep)
+		if idx >= 0:
+			_bet_i = idx
 	if not _busy:
 		_shown_chips = Game.chips()
 		status.set_chips(_shown_chips)
@@ -241,12 +246,8 @@ func spin() -> bool:
 		_free_spin()
 		return true
 	var tb := total_bet()
-	if tb > Game.casino_max_bet() + 0.001:
-		_build_ladder()
-		_refresh_bet()
-		Kit.toast("Bet lowered to the table limit")
-		return false
 	if Game.chips() < tb - 0.001:
+		# Out of chips (checked first: past your chips is also past the limit).
 		stop_auto()
 		Motion.shake(_spin_b)
 		Kit.toast("Not enough chips · buy more in the casino")
@@ -257,6 +258,8 @@ func spin() -> bool:
 		Motion.shake(_spin_b)
 		Kit.toast("That bet isn't allowed")
 		return false
+	if auto_on:
+		auto_bet += tb
 	# Settled now (saved), shown after.
 	var res := math.spin(line_bet(), false)
 	var paid := Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
@@ -270,9 +273,9 @@ func _free_spin() -> void:
 	_free_left -= 1
 	var res := math.spin(_free_line, true)
 	_save_free(res)   # the count and the win go to disk with the payout
-	# Bought spins are outside the jackpot: their wins pay in full (won ones
-	# are part of the base game and keep its share).
-	var paid := Game.casino_pay(float(res["total"]), _free_cost <= 0.0) if float(res["total"]) > 0.0 else 0.0
+	# Every free spin is part of the jackpot game (1.11.x: bought ones too,
+	# their buy rolled for the pot): wins pay its share.
+	var paid := Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
 	res["paid"] = paid
 	_free_won += paid
 	_play(res)
@@ -282,6 +285,7 @@ func _play(res: Dictionary) -> void:
 	_last = res
 	_busy = true
 	hide_bonus_summary()
+	hide_free_card()
 	if bool(res.get("free", false)):
 		status.count_total(_free_won - float(res.get("paid", 0.0)), _free_won - float(res.get("paid", 0.0)), "Free spins total")   # the total so far stays up while the reels turn
 	else:
@@ -293,6 +297,10 @@ func _play(res: Dictionary) -> void:
 
 
 func _on_stopped() -> void:
+	if _reveal:
+		_reveal = false
+		_after_reveal()
+		return
 	var res := _last
 	var paid := float(res.get("paid", 0.0))
 	var tb := float(res.get("total_bet", total_bet()))
@@ -300,7 +308,7 @@ func _on_stopped() -> void:
 	# small win there is not dressed up as a big one.
 	var st_eff := tb
 	if bool(res.get("free", false)) and _free_cost > 0.0:
-		st_eff = _free_cost / float(SlotMath.FREE_SPINS)
+		st_eff = _free_cost / float(maxi(_free_n, 1))
 	var x := paid / maxf(tb, 0.0001)
 	# The page's own win sounds (win_fx keeps the jackpot's): a big win rings
 	# out with coins and confetti, a real win chimes, a part refund clinks.
@@ -365,12 +373,17 @@ func _on_stopped() -> void:
 		status.win_c.text = "Free spins won"   # the total stays (its count-up runs on)
 		_clear_free()
 		wait = maxf(wait, 2.0)
+	# Autospin landed free spins: they wait for the card's button (or Spin).
+	var from_auto := auto_on and awarded > 0 and not bool(res.get("free", false))
+	if auto_on and not bool(res.get("free", false)):
+		auto_won += paid + last_jp
 	if auto_on:
 		# Small and normal wins play on; free spins or a big win stop it.
 		var why := CasinoGame.auto_stop_reason(auto_left, x, awarded > 0)
 		if why != "":
 			stop_auto()
-			Kit.toast("Autospin stopped: " + why)
+			if not from_auto:   # (free spins: the card says it)
+				Kit.toast("Autospin stopped: " + why)
 	_machine.set_free(_free_left, _free_won)
 	await get_tree().create_timer(Motion.d(CasinoGame.quick_t(wait)) if paid > 0.0 or awarded > 0 else 0.05).timeout
 	if not is_inside_tree():
@@ -379,7 +392,11 @@ func _on_stopped() -> void:
 	_update_buttons()
 	_refresh_bet()
 	if _free_left > 0:
-		if is_visible_in_tree():
+		if from_auto:
+			auto_free_card(_machine, func():
+				if not _busy and _free_left > 0 and is_inside_tree():
+					_free_spin())
+		elif is_visible_in_tree():
 			_free_spin()
 		return
 	if auto_on:
@@ -400,7 +417,7 @@ func _on_stopped() -> void:
 func _save_free(_res: Dictionary) -> void:
 	## Free spins survive closing the app (they were paid for or won), with
 	## the feature's state: the meter (Neon Reef) or the sticky wilds (Iron Vault).
-	Game.ui["slots_free"] = {"theme": theme_id, "left": _free_left, "line": _free_line, "won": _free_won, "jp": _free_jp, "cost": _free_cost, "run": Game.rebirths(), "fs": math.free_state()}
+	Game.ui["slots_free"] = {"theme": theme_id, "left": _free_left, "line": _free_line, "won": _free_won, "jp": _free_jp, "cost": _free_cost, "n": _free_n, "run": Game.rebirths(), "fs": math.free_state()}
 	Game.save_game()
 
 
@@ -436,6 +453,7 @@ func _resume_free() -> void:
 	_free_won = float(f.get("won", 0.0))
 	_free_jp = float(f.get("jp", 0.0))
 	_free_cost = float(f.get("cost", 0.0))
+	_free_n = int(f.get("n", SlotMath.FREE_SPINS))
 	if _free_left <= 0:
 		Game.ui.erase("slots_free")
 		return
@@ -481,7 +499,7 @@ func _on_bonus() -> void:
 		return
 	Kit.tick()
 	var totals: Array = _ladder.map(func(l): return math.total_bet(float(l)))
-	bonus_sheet(SlotMath.FREE_SPINS, math.free_mult_text() + ".", "3 scatters win +%d spins" % SlotMath.FREE_SPINS,
+	bonus_sheet(SlotMath.BUY_SPINS, math.free_mult_text() + ".", "3 scatters win +%d spins" % SlotMath.FREE_SPINS,
 		math.bonus_buy_cost_mult(), total_bet(), totals, func(tb: float): buy_bonus(tb / float(SlotMath.LINES)))
 
 
@@ -490,20 +508,22 @@ func jackpot_stake() -> float:
 
 
 func jackpot_extra() -> String:
-	return "Bought free spins don't play for it."
+	return "A bonus buy plays for it like a spin of its price."
 
 
 func buy_bonus(line := -1.0) -> bool:
-	## Free spins at this line bet (the Bonus card's pick; your spin bet by default).
+	## Free spins at this line bet (the Bonus card's pick; your spin bet by
+	## default). The price plays for the jackpot like a spin (rolled and fed
+	## by casino_stake); how many spins it gives is decided now and saved.
+	## The reels then spin and land the scatters, and the spins start.
 	var lb := line if line > 0.0 else line_bet()
 	var cost := math.bonus_buy_cost(lb)
 	var before := Game.chips()
-	# Outside the jackpot (no roll, no share of its wins): the buy pays back
-	# exactly its worked-out return, whatever the pot holds.
-	if _busy or _free_left > 0 or not Game.casino_stake(cost, math.bonus_buy_cost_mult() * (1.0 + 1e-9), false):
+	if _busy or _free_left > 0 or not Game.casino_stake(cost, math.bonus_buy_cost_mult() * (1.0 + 1e-9)):
 		Kit.haptic("error")
 		Kit.toast("Can't buy the bonus now")
 		return false
+	var pick := Game.bonus_buy_pick()
 	_shown_chips = before - cost
 	status.set_chips(_shown_chips)
 	status.clear_win()
@@ -512,21 +532,42 @@ func buy_bonus(line := -1.0) -> bool:
 	_free_won = 0.0
 	_free_jp = 0.0
 	_free_cost = cost
+	_free_n = int(SlotMath.BUY_SPINS[pick])
+	_free_left = _free_n
 	_machine.total.count(0.0, 0.0)
-	_free_left = SlotMath.FREE_SPINS
 	math.free_begin()   # a fresh feature (a won one starts inside the maths)
-	_machine.sync_free(math.fs)
-	_save_free({})
-	Kit.sound("sun")
-	_machine.set_free(_free_left, 0.0)
-	bonus_intro(_machine, _feature_words(), SlotMath.FREE_SPINS)
-	_update_buttons()
+	_save_free({})      # the spins are on disk before the reels move
 	_busy = true
-	await get_tree().create_timer(Motion.d(1.5)).timeout
-	_busy = false
-	if is_inside_tree():
-		_free_spin()
+	_reveal = true
+	hide_bonus_summary()
+	_update_buttons()
+	_last = {"free": false, "paid": 0.0}
+	_machine.spin_to(math.trigger_result(lb, 3 + pick))   # STOP lands them at once
 	return true
+
+
+func _after_reveal() -> void:
+	## The scatters are down: a jackpot the buy won, then the intro, then the spins.
+	Kit.sound("sun")
+	Kit.haptic("success")
+	var jp := Game.settle_jackpot()
+	if jp > 0.0:
+		_free_jp += jp
+		_save_free({})
+		jackpot_fx(jp)
+		_shown_chips = Game.chips()
+		status.set_chips(_shown_chips)
+	_machine.sync_free(math.fs)
+	_machine.set_free(_free_left, 0.0)
+	bonus_intro(_machine, _feature_words(), _free_n)
+	await get_tree().create_timer(Motion.d(1.5 + (3.6 if jp > 0.0 else 0.0))).timeout   # (the jackpot show first)
+	if not is_inside_tree():
+		return
+	_busy = false
+	if _free_left > 0 and is_visible_in_tree():
+		_free_spin()
+	else:
+		_update_buttons()
 
 
 func _show_paytable() -> void:
@@ -550,7 +591,7 @@ func _show_paytable() -> void:
 	for sym in ["sun", "wild", "crown", "bar", "seven", "bell", "cherry", "lemon"]:
 		box.add_child(_pay_row(sym, pay_text(sym)))
 	box.add_child(_pay_row("scatter", pay_text("scatter")))
-	box.add_child(details(details_text((extra + " " if extra != "" else "") + "One spin pays at most %s× the bet. Free spins can come again." % Game.group(int(SlotMath.MAX_WIN_X)))))
+	box.add_child(details(details_text((extra + " " if extra != "" else "") + "One spin pays at most %s× the bet. Free spins can come again. Bonus buy: %s× the bet for %s free spins." % [Game.group(int(SlotMath.MAX_WIN_X)), _mult_text(math.bonus_buy_cost_mult()), spins_text(SlotMath.BUY_SPINS)])))
 	box.add_child(jackpot_note())
 	var acts: Array = [] if math.cluster else [{"text": "See the %d lines" % SlotMath.LINES, "style": "secondary", "keep_open": false, "call": _show_lines}]
 	acts.append({"text": "Close", "style": "plain"})
@@ -900,15 +941,17 @@ class SlotMachine extends Control:
 			set_meter(float(res.get("meter_from", 1.0)))
 		var grid: Array = _land_grid
 		var scat_seen := 0
-		var base := 0.55 / speed
+		var calm := bool(res.get("calm", false))
+		var spd := speed / (1.4 if calm else 1.0)   # a bought trigger takes about 1.7 s
+		var base := 0.55 / spd
 		var extra := 0.0
 		_meter_to = 0.0
 		_meter_at = 0.0
 		_lit = 0.0
 		for r in REELS:
-			var dur := base + (0.68 / float(REELS - 1)) / speed * r + extra   # the last reel lands when a 5 reel machine's would
+			var dur := base + (0.68 / float(REELS - 1)) / spd * r + extra   # the last reel lands when a 5 reel machine's would
 			# Anticipation: two scatters already down, so the next reels slow and glow.
-			_hot[r] = scat_seen >= 2
+			_hot[r] = scat_seen >= 2 and not bool(res.get("calm", false))   # a bought trigger lands steadily
 			if _hot[r]:
 				extra += 0.55 / speed
 				dur += 0.55 / speed

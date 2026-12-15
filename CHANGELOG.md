@@ -1,5 +1,14 @@
 # Changelog
 
+## Casino: bonus buys and autospin
+
+- Bonus buy shows the real price as the big figure (for example £1.61M), with the spin bet and the multiple small under it ("£80K · 18.8× bet"), on the button and the Bonus card. That is exactly what is taken.
+- A bonus buy now plays for the jackpot like a spin of its price, and its wins pay the jackpot share, like every spin. A buy that wins the jackpot shows the jackpot show.
+- Buying spins the reels first: they land the scatters (about 1.7 s, tap Spin to skip; calm with Less motion), then the free spins start.
+- A buy gives 10 free spins most of the time, 15 now and then and 20 rarely, with more scatters landing to match (Sun Forge: 15, 20 or 25, with 4, 5 or 6 sigils paying to match). The price went up to match, so a buy pays back what it did on average.
+- Fixed: autospin could stop or change your bet after a small win. The bet stays as set, and autospin stops only on free spins, a big win (20× for a count, 50× until free spins), running out of chips, or a tap.
+- When autospin wins free spins it stops and shows "Free spins! Spent to get here: £X" with what you bet and won. Tap Start free spins (or Spin) when you are ready.
+
 ## Service all on the Business tab
 
 - The Business tab now has a Service all button at the top of your companies (on a computer, in the page's header). It shows what it costs and services every company whose upkeep is due. When none is due it stays, greyed, as "All serviced", so it is always easy to find. Earn's Service all stays too.

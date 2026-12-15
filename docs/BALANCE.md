@@ -1043,6 +1043,24 @@ Owner: autospin should only stop on free spins or a win "quite a lot more than t
 - `Data.AUTO_STOP_BIG_X` (20): a count of spins (10 to 100) stops on free spins or a win of 20x the total bet (was 50x on the slots and 15x on the Forge; free spins stopped only "Until free spins" on the slots). `Data.AUTO_STOP_HUGE_X` (50): "Until free spins" (now on the Forge too) stops only on free spins or a 50x win. Both stop on no chips or Stop. `CasinoGame.auto_stop_reason()`, checked in `slots_ui_test` and `forge_ui_test`.
 - No odds, prices or payouts change: autospin plays the same paid spins a tap does, so the casino maths tests and the robot (which never autospins) are unchanged. No new saved field: the mode is picked from the Autospin sheet each time, as before.
 
+### Bonus buys: more spins sometimes, and the jackpot (1.11.x)
+
+Owner: show the real price, let buys win and feed the jackpot like a base bet, spin the reels to land the scatters, and sometimes give more spins.
+
+- **Spins decided at the buy.** `Game.bonus_buy_pick()`: the usual count 80%, the next 15%, the top 5% (`Data.BUY_SPIN_ODDS`). Slots `SlotMath.BUY_SPINS` 10 / 15 / 20 (3, 4 or 5 scatters land; a buy pays no scatter pay, as before); Sun Forge `ForgeMath.BUY_SPINS` 15 / 20 / 25 (4, 5 or 6 sigils land and pay 3x / 5x / 100x, as in play). Seeded by the game start, a buy counter (`counters.buy_n`) and the jackpot's secret salt, rolled after the price is taken and saved with the spins (`Game.ui.slots_free.left` and `.n`), so closing the app, a backup code or a restore can't roll it again (a code still leaves free spins out; the restore guard still covers the bet).
+- **Prices re-tuned so each buy pays back what it did before the jackpot** (about 98%): what a feature of each length pays, in total bets, x2 spins exact and in proportion to their count, tumbles and sticky wilds measured (40,000 Neon Reef and 80,000 Iron Vault and Sun Forge features of each length on 4 seeds):
+
+| Machine | 10 / 15 / 20 spins (Forge 15 / 20 / 25, with sigil pay) | Average buy | Price, before the jackpot |
+|---|---|---|---|
+| Red Sun Classic | 16.36 / 24.54 / 32.72 | 18.40 | 18.8 bets (was 16.7), 97.9% (was 98.0%) |
+| Neon Reef | 18.79 / 35.57 / 57.10 | 23.22 | 23.8 bets (was 19.2), 97.6% (was 97.9%) |
+| Iron Vault | 15.85 / 28.18 / 41.96 | 19.00 | 19.4 bets (was 16.2), 97.9% (was 97.9%) |
+| Sun Forge | 95.0 / 156.0 / 323.0 | 115.6 | 118 bets (was 97), 97.9% (was 97.9%) |
+
+- **The jackpot, like a base bet.** The price is staked as one bet of its size (`casino_stake(cost, mult)`, jackpot on): it rolls (if at least `JP_MIN_FRAC` of the reference bet), feeds the pot by the reference-bet rule (no more than a reference bet does), and wins pot x min(price / reference bet, 1). Its free spins' wins pay `JP_TRIM` (3%) less, like every spin. A roll is worth pot hours / 800 of each pound staked up to one reference bet (1 in 8,000, per 0.1 h of income). So a buy pays (worked out, printed by `casino_test`): 97.9% x 0.97 + 3.0% = **about 98.0% at the 24 h seed**, 98.4% at the 27 h average pot, 100% at about 40 h, and **about 104% at the 72 h cap** (Neon Reef 97.6 / 103.6%). The owner accepted a buy going a little over 100% near the cap; every jackpot game does the same (a 99% game is about 105% there) and normal play keeps the pot near the seed (25 h after the robot's 90 days). `casino_test` fails a buy over 99% at the seed or 105% at the cap. A bigger buy than the reference bet wins no more of the pot, so its share drops.
+- Shown = paid: the Bonus button and card show the price (spin bet x the multiple from `SlotMath`/`ForgeMath`), and `slots_ui_test` checks the price taken is that figure.
+- Robot: it never buys a bonus or autospins, so the pace can't move (seeded week in `check_all.sh` unchanged).
+
 ### Bonus buys pay a little more (1.9.x)
 
 Owner: the Bonus buy-ins "don't seem to pay really good, ... make them pay a little more".

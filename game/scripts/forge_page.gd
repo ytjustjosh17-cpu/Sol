@@ -30,6 +30,8 @@ var _ladder: Array = []
 var _bet_i := 0
 var ante := false
 var _busy := false
+signal free_go   # the free spins card's button (or Spin): the waiting feature plays
+var _free_wait := false   # autoplay landed free spins: they wait for free_go
 var _fast := false        # tap Spin while playing: hurry the rest
 var _shown_chips := 0.0
 var _real_win := false    # this round pays back more than it cost (orb sounds wait for that)
@@ -230,7 +232,7 @@ func _refresh_bet() -> void:
 	_grid.bet_text = Game.money_short(stake())
 	# Named as on Red Sun: "Bonus" buys free spins, its price under it.
 	set_bonus_price(_buy_b, math.buy_cost(bet()), ForgeMath.BUY_X)
-	_buy_b.tooltip_text = "Buy %d free spins for %s" % [ForgeMath.FREE_SPINS, Game.money_short(math.buy_cost(bet()))] if Kit.desktop else ""
+	_buy_b.tooltip_text = "Buy %d or more free spins for %s" % [ForgeMath.FREE_SPINS, Game.money_short(math.buy_cost(bet()))] if Kit.desktop else ""
 	# The ante, in plain words: a switch, gold and filled when on (the bet
 	# under it then says "2× chance" too, so it is never colour alone).
 	if Kit.desktop:
@@ -247,10 +249,13 @@ func refresh() -> void:
 	if _spin_b == null:
 		return
 	var keep := bet() if not _ladder.is_empty() else 0.0
-	_build_ladder()
-	var idx := _ladder.find(keep)
-	if idx >= 0:
-		_bet_i = idx
+	# (1.11.x fix) Not while a round or autospin runs: the chips are down by
+	# the stake then, and a ladder built from them cut your bet mid-autospin.
+	if not (_busy or auto_on):
+		_build_ladder()
+		var idx := _ladder.find(keep)
+		if idx >= 0:
+			_bet_i = idx
 	if not _busy:
 		_shown_chips = Game.chips()
 		status.set_chips(_shown_chips)
@@ -282,6 +287,10 @@ func _update_buttons() -> void:
 # ---- playing ------------------------------------------------------------------
 
 func _on_spin_pressed() -> void:
+	if _free_wait:
+		hide_free_card()   # Spin starts the waiting free spins too
+		free_go.emit()
+		return
 	if _busy:
 		_fast = true
 		_grid.hurry()
@@ -299,12 +308,8 @@ func spin() -> bool:
 	if _busy:
 		return false
 	var st := stake()
-	if st > Game.casino_max_bet() + 0.001:
-		_build_ladder()
-		_refresh_bet()
-		Kit.toast("Bet lowered to the table limit")
-		return false
 	if Game.chips() < st - 0.001:
+		# Out of chips (checked first: past your chips is also past the limit).
 		stop_auto()
 		Motion.shake(_spin_b)
 		Kit.toast("Not enough chips")
@@ -315,6 +320,8 @@ func spin() -> bool:
 		Motion.shake(_spin_b)
 		Kit.toast("That bet isn't allowed")
 		return false
+	if auto_on:
+		auto_bet += st
 	var res := math.base_spin(bet(), ante, true)
 	res["paid"] = Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
 	res["limit_cut"] = float(res["total"]) > 0.0 and Game.casino_capped
@@ -331,14 +338,14 @@ func buy_now(at := -1.0) -> bool:
 	var b := at if at > 0.0 else bet()
 	var cost := math.buy_cost(b)
 	var before := Game.chips()
-	# Outside the jackpot (no roll, no share of its wins): the buy pays back
-	# its worked-out return, whatever the pot holds.
-	if not Game.casino_stake(cost, ForgeMath.BUY_X * (1.0 + 1e-9), false):
+	# The price plays for the jackpot like a spin (rolled and fed by
+	# casino_stake) and the wins pay its share; the spins are decided now.
+	if not Game.casino_stake(cost, ForgeMath.BUY_X * (1.0 + 1e-9)):
 		Kit.haptic("error")
 		Kit.toast("Can't buy free spins now")
 		return false
-	var res := math.buy(b, true)
-	res["paid"] = Game.casino_pay(float(res["total"]), false) if float(res["total"]) > 0.0 else 0.0
+	var res := math.buy(b, true, Game.bonus_buy_pick())
+	res["paid"] = Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
 	res["limit_cut"] = float(res["total"]) > 0.0 and Game.casino_capped
 	_shown_chips = before - cost
 	_play_round(res)
@@ -369,6 +376,14 @@ func _run_round(res: Dictionary) -> void:
 		shown_win += spin_money
 		if not is_inside_tree():
 			return
+	elif res.has("spin"):
+		# A buy: the grid drops in and lands its sigils (STOP skips it).
+		await _play_spin(res["spin"], b, 0, false)
+		if not is_inside_tree():
+			return
+		await _wait(0.8)   # the sigils glow a moment: about 1.5 s in all
+		if not is_inside_tree():
+			return
 	var feat: Dictionary = res.get("feature", {})
 	if not feat.is_empty():
 		var sig_money := float(res["sigil_x"]) * b * _net_k
@@ -376,17 +391,26 @@ func _run_round(res: Dictionary) -> void:
 		shown_win += sig_money
 		Kit.sound("sun")
 		Kit.haptic("success")
-		bonus_intro(_grid, "Sun Forge · orbs build a total", ForgeMath.FREE_SPINS)
+		bonus_intro(_grid, "Sun Forge · orbs build a total", int(res.get("free_spins", ForgeMath.FREE_SPINS)))
+		var held := auto_on   # autoplay landed them: stop, and wait for the card's button
 		if auto_on:
 			stop_auto()
-			Kit.toast("Autoplay stopped: free spins")
 		await _wait(1.6)
 		if not is_inside_tree():
 			return
+		if held:
+			auto_won += shown_win
+			_free_wait = true
+			auto_free_card(_grid, func(): free_go.emit())
+			_update_buttons()
+			await free_go
+			_free_wait = false
+			if not is_inside_tree():
+				return
 		_grid.set_feature(true)
 		var fw := 0.0
 		var spins: Array = feat["spins"]
-		var left := ForgeMath.FREE_SPINS
+		var left := int(res.get("free_spins", ForgeMath.FREE_SPINS))
 		var tm := 0
 		_update_buttons()
 		for fs in spins:
@@ -485,13 +509,15 @@ func _finish(res: Dictionary) -> void:
 	var bought := bool(res.get("bought", false))
 	note_rounds = not bought   # "This visit": a bought feature is its price, then its pay-out
 	win_fx(paid, st, INF)   # the forge has its own big-win banner below
+	if auto_on:
+		auto_won += paid + last_jp
 	note_rounds = true
 	if bought:
 		note_line("Bonus", -st)
 		note_line("Bonus pay-out", paid + last_jp)
 	if not (res.get("feature", {}) as Dictionary).is_empty() and paid > 0.0:
 		# The round's total already counted up through the free spins: it stays.
-		status.count_total(paid, paid, "Win" if CasinoGame.is_real_win(paid, st) else "Back")
+		status.count_total(paid + last_jp, paid + last_jp, "Win" if CasinoGame.is_real_win(paid + last_jp, st) else "Back")   # (a jackpot the round won too)
 	if paid > 0.0:
 		var big := CasinoGame.big_tier(paid, st, b, BIG_X)   # a bought round must beat its cost
 		if CasinoGame.is_real_win(paid, st):
@@ -578,7 +604,7 @@ func _on_buy() -> void:
 		Kit.toast("Turn 2× chance off to buy the bonus")
 		Motion.shake(_buy_b)
 		return
-	bonus_sheet(ForgeMath.FREE_SPINS, "Sun orbs add up to one total that multiplies every win.", "3 sigils win +%d spins" % ForgeMath.RETRIGGER,
+	bonus_sheet(ForgeMath.BUY_SPINS, "Sun orbs add up to one total that multiplies every win.", "3 sigils win +%d spins" % ForgeMath.RETRIGGER,
 		ForgeMath.BUY_X, bet(), _ladder.duplicate(), func(b: float): buy_now(b))
 
 
@@ -587,7 +613,7 @@ func jackpot_stake() -> float:
 
 
 func jackpot_extra() -> String:
-	return "Bought free spins don't play for it."
+	return "A bonus buy plays for it like a spin of its price."
 
 
 func _show_info() -> void:
@@ -605,7 +631,7 @@ func _show_info() -> void:
 		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b)), Game.money_short(Game.casino_net(float(p[1]) * b)), Game.money_short(Game.casino_net(float(p[2]) * b))]))
 	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
 	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a win"))
-	box.add_child(details(details_text("2× chance: bet ×%s, free spins twice as often. Bonus: %s× the bet. Max win %s× the bet." % [str(ForgeMath.ANTE_X), _mult_text(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
+	box.add_child(details(details_text("2× chance: bet ×%s, free spins twice as often. Bonus: %s× the bet for %s spins. Max win %s× the bet." % [str(ForgeMath.ANTE_X), _mult_text(ForgeMath.BUY_X), spins_text(ForgeMath.BUY_SPINS), Game.group(int(ForgeMath.MAX_WIN_X))])))
 	box.add_child(jackpot_note())
 	Kit.sheet("Sun Forge", "", [{"text": "Close", "style": "plain"}], true, box)
 

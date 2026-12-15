@@ -862,6 +862,11 @@ const JP_CHANCE := 1.0 / 8000.0
 const JP_SEED_H := 24.0
 const JP_CAP_H := 72.0            # ...nor pays more than this (about 3 days)
 const JP_MIN_FRAC := 0.01         # only bets of at least 1% of the max bet roll for it
+## Bonus buys (1.11.x): how many free spins a buy gives is decided when it
+## is bought (salted and saved, like the jackpot roll): the machine's usual
+## count (SlotMath.BUY_SPINS, ForgeMath.BUY_SPINS) most of the time, the next
+## one about 15% and the top one about 5%. More scatters land to match.
+const BUY_SPIN_ODDS := [0.80, 0.15, 0.05]
 # Auto clicker (Earn): [cost, taps a second]. Each auto tap is worth half a
 # normal tap, it only runs while you play (pauses after AUTO_IDLE_S without a
 # touch), and each auto tap adds AUTO_HEAT to its own heat (a1 M7: not the
@@ -1514,6 +1519,7 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"A cleaner city behind the Earn tower, with a building for each company you own.",
 	"Casino: Neon Reef is a big 8 by 6 machine where groups of 5 or more pay. Autospin plays on through small wins.",
 	"Casino: bet any amount up to your chips, or tap the bet to type one. Pick the size of a Bonus buy.",
+	"Casino: a Bonus buy can win the jackpot, spins the reels to land its scatters, and sometimes gives 15 or 20 spins.",
 	"Cheaper video promotions that usually pay back more.",
 	"A faster start: the first days go quicker and your first rebirth opens at £100M.",
 ]

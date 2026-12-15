@@ -232,15 +232,16 @@ func _run() -> void:
 	_ok(started and busy and absf(disk - g.chips()) < 0.01, "the result is saved while the grid still moves (%.2f vs %.2f)" % [disk, g.chips()])
 	_ok(float(sp._last.get("paid", 0.0)) <= g.casino_max_win() + 0.01 and float(sp._last["x"]) <= ForgeMath.MAX_WIN_X + 1e-6, "win within the caps")
 	await _settle(sp)
-	# Buy free spins: BUY_X times the bet, the whole feature paid at once,
-	# outside the jackpot: no roll (even a forced one), no growth, no share
-	# taken from its win (1.9.x cheat check: the buy's return can't ride the pot).
+	# Buy free spins: BUY_X times the bet, the whole feature paid at once.
+	# 1.11.x: it plays for the jackpot like a spin of its price (here a
+	# forced roll wins, paid when the round ends), its win pays the share,
+	# and its spins (15, 20 or 25, sigils to match) are decided at the buy.
 	sp._bet_i = maxi(0, sp._ladder.size() - 8)
 	sp._refresh_bet()
 	var bb: float = sp.bet()
 	var c0: float = g.chips()
-	var pot0: float = g.jackpot_hours()
 	var jn0 := int(g.counters.get("jp_n", 0))
+	var bn0 := int(g.counters.get("buy_n", 0))
 	g.jp_force = 1
 	var bought: bool = sp.buy_now()
 	var forced_left: int = g.jp_force
@@ -249,8 +250,12 @@ func _run() -> void:
 	_ok(bought and bool(br.get("bought", false)), "buy free spins goes through")
 	var bpaid := float(br.get("paid", 0.0))
 	_ok(absf(g.chips() - (c0 - bb * ForgeMath.BUY_X + bpaid)) < 0.01, "it costs %sx the bet (%s) and pays the worked-out feature (%s) at once" % [str(ForgeMath.BUY_X), g.money_short(bb * ForgeMath.BUY_X), g.money_short(bpaid)])
-	_ok(absf(bpaid - minf(float(br["total"]), g.casino_max_win())) < 0.01 and (br["feature"]["spins"] as Array).size() >= ForgeMath.FREE_SPINS, "the feature has its %d+ spins and pays its total in full (no jackpot share)" % ForgeMath.FREE_SPINS)
-	_ok(forced_left == 1 and g.jackpot_pending() <= 0.0 and int(g.counters.get("jp_n", 0)) == jn0 and absf(g.jackpot_hours() - pot0) < 1e-9, "a bought feature neither rolls for nor feeds the jackpot")
+	var bn := int(br.get("free_spins", 0))
+	var bk := ForgeMath.BUY_SPINS.find(bn)
+	_ok(absf(bpaid - minf(float(br["total"]) * (1.0 - Data.JP_TRIM), g.casino_max_win())) < 0.01 and bk >= 0 and (br["feature"]["spins"] as Array).size() >= bn and int(br["spin"]["sigils"]) == 4 + bk and float(br["sigil_x"]) == float(ForgeMath.SIGIL_PAY[4 + bk]), "the feature has its %d+ spins, %d sigils land and pay, the total pays the jackpot share" % [bn, 4 + bk])
+	_ok(int(g.counters.get("buy_n", 0)) == bn0 + 1, "the spins were decided at the buy (counted)")
+	_ok(forced_left == 0 and g.jackpot_pending() > 0.0 and int(g.counters.get("jp_n", 0)) == jn0 + 1, "a bought feature rolls for the jackpot like a spin of its price")
+	var jp_due: float = g.jackpot_pending()
 	# The Bonus pill shows the buy's price at this bet.
 	var price_l: Label = sp._buy_b.get_meta("bonus_price")
 	_ok(price_l.text == g.money_short(sp.math.buy_cost(sp.bet())), "the Bonus pill shows the price (%s)" % price_l.text)
@@ -261,7 +266,34 @@ func _run() -> void:
 		await _shot("forge_free_spins")
 	await _settle(sp)
 	await create_timer(0.8).timeout
-	_ok(sp.status.win_l.text == g.money_short(bpaid), "after free spins the win shown is what the round paid (%s, paid %s)" % [sp.status.win_l.text, g.money_short(bpaid)])
+	_ok(sp.status.win_l.text == g.money_short(bpaid + jp_due) and g.jackpot_pending() <= 0.0, "after free spins the win shown is what the round paid, its jackpot too (%s, paid %s + %s)" % [sp.status.win_l.text, g.money_short(bpaid), g.money_short(jp_due)])
+	# 1.11.x: autoplay lands free spins: it stops, the card says what getting
+	# there cost, and the feature waits for Start free spins.
+	var fsd := -1
+	for k in range(1, 30000):
+		var fm := ForgeMath.new(k)
+		if int(fm.grid_spin("base", false)["sigils"]) >= 4:
+			fsd = k
+			break
+	_ok(fsd > 0, "a seed whose first spin wins free spins (%d)" % fsd)
+	if fsd > 0:
+		sp._bet_i = maxi(sp._ladder.find(1.0), 0)
+		sp._refresh_bet()
+		sp.math.rng.seed = fsd
+		sp._start_auto(CasinoGame.AUTO_TILL_FREE)
+		var t1 := Time.get_ticks_msec()
+		while not sp.free_card_up() and Time.get_ticks_msec() - t1 < 20000:
+			await create_timer(0.05).timeout
+		await create_timer(1.5).timeout
+		var card_t := ""
+		if sp.free_card_up():
+			for l in sp._free_card.find_children("*", "Label", true, false):
+				card_t += (l as Label).text + " | "
+		_ok(sp.free_card_up() and not sp.auto_on and sp._free_wait and not sp._grid.in_feature() and card_t.begins_with("Free spins!") and card_t.contains("Bet " + g.money_short(sp.stake())), "autoplay stops on free spins, they wait, the card says the cost (%s)" % card_t)
+		sp._on_spin_pressed()   # Spin starts them too
+		await create_timer(0.3).timeout
+		_ok(not sp.free_card_up() and not sp._free_wait, "Spin starts the waiting free spins")
+		await _settle(sp)
 	# The ante blocks the buy.
 	sp.set_ante(true)
 	_ok(not sp.buy_now(), "no buying free spins with the ante on")

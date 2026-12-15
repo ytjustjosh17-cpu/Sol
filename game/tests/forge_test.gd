@@ -57,13 +57,23 @@ func _run() -> void:
 	var f_sum := 0.0
 	var f_max := 0.0
 	var tm_max := 0
+	var pr := RandomNumberGenerator.new()
+	pr.seed = 99
+	var f15 := 0.0
+	var n15 := 0
 	for i in range(n_feat):
-		var b: Dictionary = fb.buy(1.0, false)
+		# 1.11.x: a buy gives 15, 20 or 25 spins (Data.BUY_SPIN_ODDS).
+		var u := pr.randf()
+		var pick := 0 if u < float(Data.BUY_SPIN_ODDS[0]) else (1 if u < float(Data.BUY_SPIN_ODDS[0]) + float(Data.BUY_SPIN_ODDS[1]) else 2)
+		var b: Dictionary = fb.buy(1.0, false, pick)
+		if pick == 0:
+			f15 += float(b["x"])
+			n15 += 1
 		var x := float(b["x"])
 		f_sum += x
 		f_max = maxf(f_max, x)
 		tm_max = maxi(tm_max, int(b["feature"]["total_mult"]))
-	var feat_avg: float = f_sum / float(n_feat) - float(fm.SIGIL_PAY[4])
+	var feat_avg: float = f15 / float(maxi(n15, 1)) - float(fm.SIGIL_PAY[4])   # a 15 spin feature
 	var buy_rtp: float = (f_sum / float(n_feat)) / fm.BUY_X
 
 	# Spins: base and ante, without paying out features (counted by rate).
@@ -113,9 +123,12 @@ func _run() -> void:
 	for k in ["base", "ante"]:
 		var v := float(res[k]["rtp"])
 		_ok(v > 0.935 and v < 0.97, "%s RTP %.2f%% is under 97%% (target about 96%%)" % [k, v * 100.0])
-	# 1.9.x: the buy pays about 98% (BUY_X 97, outside the jackpot, so no
-	# share is taken); 600,000 features on three other seeds averaged 95.0x,
-	# 97.9% of the price. Never 100%: the house keeps its edge.
+	# 1.9.x: the buy pays about 98% (BUY_X 97 for 15 spins: 600,000 features
+	# on three other seeds averaged 95.0x, 97.9% of the price). 1.11.x: 15,
+	# 20 or 25 spins with 4, 5 or 6 sigils (80,000 features each on 4 seeds:
+	# 15 spins 91.2x, 20 spins 149.7x, 25 spins 221.2x, scaled to the 95.0x
+	# above), so BUY_X 118 pays 115.6x on average, 97.9%, before the jackpot
+	# (it plays for it now, BALANCE.md). Never 100%: the house keeps its edge.
 	_ok(buy_rtp > 0.97 and buy_rtp < 0.99, "bonus buy RTP %.2f%% is about 98%% (97 to 99%%, under 100%%)" % (buy_rtp * 100.0))
 	var ratio := float(a_r["rate"]) / maxf(float(b_r["rate"]), 1e-9)
 	_ok(ratio > 1.7 and ratio < 2.4, "ante bet roughly doubles the free spins chance (x%.2f)" % ratio)

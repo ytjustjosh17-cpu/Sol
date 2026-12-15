@@ -357,6 +357,7 @@ func _run() -> void:
 	var chips_b: float = g.chips()
 	await create_timer(2.5).timeout
 	_ok(absf(g.chips() - chips_b) < 0.01, "no more spins after leaving (%s then %s)" % [g.money_short(chips_a), g.money_short(chips_b)])
+	await _auto_checks(main, g)
 	# Bonus buy: costs the shown price, gives free spins; free spins cost nothing.
 	main.push(_slots().new("classic"))
 	await create_timer(1.0).timeout
@@ -367,12 +368,14 @@ func _run() -> void:
 	# 1.9.x: the Bonus pill and card show the real price, the Jackpot card
 	# the real pot, chance, least bet and this bet's share (from Game and Data).
 	var price_l: Label = bp._bonus_b.get_meta("bonus_price")
-	_ok(price_l.text == g.money_short(cost), "the Bonus pill shows the buy's price (%s)" % price_l.text)
+	var sub_l: Label = bp._bonus_b.get_meta("bonus_x")
+	_ok(price_l.text == g.money_short(cost) and price_l.get_theme_font_size("font_size") > sub_l.get_theme_font_size("font_size"), "the Bonus pill's main figure is the buy's real price (%s)" % price_l.text)
+	_ok(sub_l.visible and sub_l.text == g.money_short(bp.total_bet()) + " · " + CasinoGame._mult_text(bp.math.bonus_buy_cost_mult()) + "× bet", "under it, small: the spin bet and the multiple (%s)" % sub_l.text)
 	bp._on_bonus()
 	await create_timer(0.5).timeout
 	await _shot("slots_bonus_picker")
 	var bt := _sheet_text(kit)
-	_ok(bt.contains("%d FREE SPINS" % SlotMath.FREE_SPINS) and bt.contains(g.money_short(cost)) and bt.contains(CasinoGame._mult_text(bp.math.bonus_buy_cost_mult()) + "× the bet") and bt.contains(g.money_short(bp.total_bet())) and bt.contains("jackpot"), "the Bonus buy card says what you get, the price, each spin's bet and the jackpot rule")
+	_ok(bt.contains(CasinoGame.spins_text(SlotMath.BUY_SPINS)) and bt.contains(g.money_short(cost)) and bt.contains(CasinoGame.bonus_sub(bp.total_bet(), bp.math.bonus_buy_cost_mult())) and bt.contains("jackpot"), "the Bonus buy card says the price (big), the spin bet and multiple, the spins and the jackpot rule")
 	while kit.close_top():
 		await create_timer(0.3).timeout
 	if out != "":
@@ -399,17 +402,31 @@ func _run() -> void:
 	bp._bet_i = 0
 	bp._refresh_bet()
 	_ok(CasinoGame.jackpot_rows(g.jackpot_min_bet() * 0.5)[3][1] == "Too small to play", "a bet under the least one is told it can't win the jackpot")
+	# 1.11.x: a buy plays for the jackpot like a spin of its price: it rolls
+	# (here forced to win) and feeds the pot, its wins pay the share, and
+	# the jackpot show plays once the reels land the scatters.
+	bp._bet_i = bp._ladder_at(g.casino_ref_bet() * 0.05)
+	bp._refresh_bet()
+	cost = bp.math.bonus_buy_cost(bp.line_bet())
 	var c0: float = g.chips()
-	# Cheat check: a bought feature never rolls for or feeds the jackpot (a
-	# forced roll stays unused), and its wins pay in full.
-	var pot0: float = g.jackpot_hours()
+	g.casino["pot_h"] = 30.0
 	var jn0 := int(g.counters.get("jp_n", 0))
+	var bn0 := int(g.counters.get("buy_n", 0))
+	var jps0 := int(g.counters.get("jackpots", 0))
+	var jp_want: float = g.jackpot_pot() * minf(cost / g.casino_ref_bet(), 1.0)
 	g.jp_force = 1
-	var bought: bool = await bp.buy_bonus()
+	var bought: bool = bp.buy_bonus()
 	var forced_left: int = g.jp_force
 	g.jp_force = 0
 	_ok(bought, "bonus buy goes through")
-	_ok(forced_left == 1 and g.jackpot_pending() <= 0.0 and int(g.counters.get("jp_n", 0)) == jn0 and absf(g.jackpot_hours() - pot0) < 1e-9, "a bonus buy neither rolls for nor feeds the jackpot")
+	_ok(cost >= g.jackpot_min_bet() and forced_left == 0 and int(g.counters.get("jp_n", 0)) == jn0 + 1 and g.jackpot_pending() > 0.0, "a bonus buy rolls for the jackpot like a spin of its price")
+	_ok(int(g.counters.get("buy_n", 0)) == bn0 + 1 and SlotMath.BUY_SPINS.has(bp._free_n) and int(g.ui.get("slots_free", {}).get("left", 0)) == bp._free_n and int(g.ui["slots_free"].get("n", 0)) == bp._free_n, "its spins (%d) are decided at the buy and saved before the reels move" % bp._free_n)
+	_ok(bp._reveal and bp._machine._spinning.has(true) and bp._busy, "the reels spin to land the scatters")
+	var land_sc := 0
+	for col in bp._machine._land_grid:
+		for sy in col:
+			land_sc += 1 if String(sy) == "scatter" else 0
+	_ok(land_sc == 3 + SlotMath.BUY_SPINS.find(bp._free_n), "%d scatters land for %d spins" % [land_sc, bp._free_n])
 	await create_timer(0.2).timeout
 	var after_first: float = g.chips()
 	_ok(after_first <= c0 - cost + float(bp._free_won) + 0.01 and after_first >= c0 - cost - 0.01, "bonus buy costs %s and free spins take no stake" % g.money_short(cost))
@@ -432,16 +449,16 @@ func _run() -> void:
 				await create_timer(0.8).timeout
 				await _shot("slots_free_total")
 			seen_win = true
-			full_ok = full_ok and absf(float(lr["paid"]) - minf(float(lr["total"]), g.casino_max_win())) < 0.01
+			full_ok = full_ok and absf(float(lr["paid"]) - minf(float(lr["total"]) * (1.0 - Data.JP_TRIM), g.casino_max_win())) < 0.01
 		bp._machine.slam()
 		await create_timer(0.1).timeout
 		guard += 1
-	_ok(full_ok, "bought free spins pay their wins in full, no jackpot share (a win seen: %s)" % seen_win)
-	_ok(g.jackpot_pending() <= 0.0 and absf(g.jackpot_hours() - pot0) < 1e-9, "the bought spins left the jackpot alone")
+	_ok(full_ok, "bought free spins pay the jackpot share like every spin (a win seen: %s)" % seen_win)
+	_ok(g.jackpot_pending() <= 0.0 and int(g.counters.get("jackpots", 0)) == jps0 + 1 and absf(float(bp._free_jp) - jp_want) < jp_want * 0.01 + 0.01, "the buy's jackpot was paid (%s, want %s)" % [g.money_short(bp._free_jp), g.money_short(jp_want)])
 	_ok(bp._free_left == 0 and not g.ui.has("slots_free"), "the feature ends and clears its saved count")
 	await create_timer(0.8).timeout   # the total's count-up
 	var fs_paid: float = g.chips() - (c0 - cost)
-	_ok(absf(float(bp._free_won) - fs_paid) < 0.01, "the free spins total is what they paid (%s, paid %s)" % [g.money_short(bp._free_won), g.money_short(fs_paid)])
+	_ok(absf(float(bp._free_won) + float(bp._free_jp) - fs_paid) < 0.01, "the free spins total and the jackpot are what they paid (%s + %s, paid %s)" % [g.money_short(bp._free_won), g.money_short(bp._free_jp), g.money_short(fs_paid)])
 	_ok(bp.status.win_l.text == g.money_short(bp._free_won) and bp.status.win_c.text == "Free spins won", "the status row shows the free spins total (%s, %s)" % [bp.status.win_l.text, bp.status.win_c.text])
 	# The big "Current total" across the top of the machine ends on the same
 	# number, and "This visit" holds the buy as two lines: its price, then
@@ -497,6 +514,159 @@ func _run() -> void:
 	g.reduce_motion = keep_motion
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _small_wins(th: String, n: int) -> Callable:
+	## A seed check: the next n paid spins have no free spins and no win of
+	## Data.AUTO_STOP_BIG_X or more, at least two wins, one of them about
+	## the bet back (the owner's v1.11.1 stop came after a 1× win).
+	return func(m) -> bool:
+		var wins := 0
+		var near_one := false
+		for i in n:
+			var r: Dictionary
+			var x := 0.0
+			if th == "forge":
+				r = m.base_spin(1.0, false, false)
+				x = float(r["x"])
+				if not (r["feature"] as Dictionary).is_empty():
+					return false
+			else:
+				r = m.spin(0.05, false)
+				x = float(r["total"])
+				if int(r["free_spins_awarded"]) > 0:
+					return false
+			if x >= Data.AUTO_STOP_BIG_X:
+				return false
+			if x > 0.0:
+				wins += 1
+				near_one = near_one or (x >= 0.6 and x <= 1.6)
+		return wins >= 2 and near_one
+
+
+func _auto_checks(main, g) -> void:
+	## 1.11.x (owner's bug): autospin stops only on free spins, a big win,
+	## no chips or a tap. Every slot, both modes, real autospin over spins
+	## seeded to win small (one about the bet back): it plays on, the bet
+	## never changes under it, and a round's refresh doesn't cut the bet.
+	var forge_s: GDScript = load("res://scripts/forge_page.gd")
+	for th in ["classic", "neon", "vault", "forge"]:
+		var rounds := 6
+		var sd := -1
+		for k in range(1, 6000):
+			var mm = ForgeMath.new(k) if th == "forge" else SlotMath.new(th, k)
+			if _small_wins(th, rounds).call(mm):
+				sd = k
+				break
+		_ok(sd > 0, "%s: a seed of small wins found (%d)" % [th, sd])
+		if sd < 0:
+			continue
+		for mode in [10, CasinoGame.AUTO_TILL_FREE]:
+			if g.chips() < 1.0e7:
+				g.buy_chips(1.0e7 - g.chips())
+			main.push(forge_s.new() if th == "forge" else _slots().new(th))
+			await create_timer(1.0).timeout
+			var ap = main._stack.back()
+			if th == "forge":
+				ap._bet_i = maxi(ap._ladder.find(1.0), 0)
+				ap.math.rng.seed = sd
+			else:
+				ap._bet_i = ap._ladder_at(1.0)
+				ap._machine.speed = 20.0
+				ap.math.rng.seed = sd
+			ap._refresh_bet()
+			var b0: float = ap.stake() if th == "forge" else ap.total_bet()
+			var r0 := int(g.counters.get("casino_rounds", 0))
+			ap._start_auto(mode)
+			var t0 := Time.get_ticks_msec()
+			var bet_same := true
+			while ap.auto_on and int(g.counters.get("casino_rounds", 0)) < r0 + rounds and Time.get_ticks_msec() - t0 < 30000:
+				if th == "forge" and ap._busy:
+					ap._on_spin_pressed()   # hurry the tumbles (a tap while playing: not a stop)
+				await create_timer(0.05).timeout
+				bet_same = bet_same and absf((ap.stake() if th == "forge" else ap.total_bet()) - b0) < 1e-6
+			var played := int(g.counters.get("casino_rounds", 0)) - r0
+			_ok(ap.auto_on and played >= rounds and bet_same, "%s autospin (%s) plays on through %d small wins at the same bet (%d played, on %s)" % [th, "until free spins" if mode < 0 else "10 spins", rounds, played, ap.auto_on])
+			ap.stop_auto()
+			var gd := 0
+			while ap._busy and gd < 300:
+				if th != "forge":
+					ap._machine.slam()
+				else:
+					ap._on_spin_pressed()
+				await create_timer(0.1).timeout
+				gd += 1
+			# A round's refresh (the chips down by its stake) keeps your bet.
+			if th != "forge" and mode == 10:
+				g.casino["chips"] = b0 * 1.5
+				ap.refresh()
+				var keep: float = ap.total_bet()
+				ap.spin()
+				ap.refresh()
+				_ok(absf(ap.total_bet() - keep) < 1e-6, "%s: a refresh mid-round keeps the bet (%s)" % [th, g.money_short(ap.total_bet())])
+				gd = 0
+				while (ap._busy or ap._free_left > 0) and gd < 300:
+					ap._machine.slam()
+					await create_timer(0.1).timeout
+					gd += 1
+			main.pop()
+			await create_timer(0.4).timeout
+	# Autospin lands free spins: it stops, a card says what getting there
+	# cost, and the spins wait for its button (nothing starts by itself).
+	var fsd := -1
+	for k in range(1, 20000):
+		var mm := SlotMath.new("classic", k)
+		var ok := true
+		for i in 2:
+			ok = ok and int(mm.spin(0.05, false)["free_spins_awarded"]) == 0
+		if ok and int(mm.spin(0.05, false)["free_spins_awarded"]) > 0:
+			fsd = k
+			break
+	_ok(fsd > 0, "a seed where the third spin wins free spins (%d)" % fsd)
+	if fsd < 0:
+		return
+	if g.chips() < 1.0e7:
+		g.buy_chips(1.0e7 - g.chips())
+	main.push(_slots().new("classic"))
+	await create_timer(1.0).timeout
+	var cp = main._stack.back()
+	cp._bet_i = cp._ladder_at(1.0)
+	cp._refresh_bet()
+	cp._machine.speed = 20.0
+	cp.math.rng.seed = fsd
+	var c0: float = g.chips()
+	cp._start_auto(CasinoGame.AUTO_TILL_FREE)
+	var t1 := Time.get_ticks_msec()
+	while not cp.free_card_up() and Time.get_ticks_msec() - t1 < 20000:
+		await create_timer(0.05).timeout
+	var left0: int = cp._free_left
+	await create_timer(2.5).timeout
+	await _shot("slots_auto_free_card")
+	var tb: float = cp.total_bet()
+	var won: float = g.chips() - c0 + 3.0 * tb
+	var want := CasinoGame.auto_free_lines(3.0 * tb, won)
+	var card_t := ""
+	if cp.free_card_up():
+		for l in cp._free_card.find_children("*", "Label", true, false):
+			card_t += (l as Label).text + "\n"
+	_ok(cp.free_card_up() and not cp.auto_on and left0 > 0 and cp._free_left == left0 and not cp._busy, "autospin stops on free spins and they wait (%d left)" % cp._free_left)
+	_ok(absf(cp.auto_bet - 3.0 * tb) < 0.01 and absf(cp.auto_won - won) < 0.01 and card_t.contains(String(want[1])) and card_t.contains(String(want[2])) and card_t.begins_with("Free spins!"), "the card says what getting there cost (%s)" % card_t.replace("\n", " | "))
+	var go_b: Button = null
+	for b in cp._free_card.find_children("*", "Button", true, false):
+		if (b as Button).has_meta("free_go"):
+			go_b = b
+	_ok(go_b != null and go_b.size.y >= 48.0 and go_b.text == "Start free spins", "a big Start free spins button")
+	if go_b != null:
+		go_b.pressed.emit()
+		await create_timer(0.3).timeout
+		_ok(not cp.free_card_up() and (cp._free_left < left0 or cp._busy), "Start free spins starts them")
+	var gd2 := 0
+	while (cp._busy or cp._free_left > 0) and gd2 < 400:
+		cp._machine.slam()
+		await create_timer(0.1).timeout
+		gd2 += 1
+	main.pop()
+	await create_timer(0.4).timeout
 
 
 func _seed_for(th: String, want: Callable) -> int:

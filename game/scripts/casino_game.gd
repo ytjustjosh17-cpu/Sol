@@ -1423,7 +1423,7 @@ static func bonus_button(call: Callable) -> Button:
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	t.clip_text = true
 	v.add_child(t)
-	var p := UI.label("", UI.FS_SECONDARY if not Kit.desktop else Kit.fs_body(), UI.GOLD, true)
+	var p := UI.label("", UI.FS_BODY if not Kit.desktop else Kit.fs_body(), UI.GOLD, true)   # the real price, the main figure
 	p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.clip_text = true
@@ -1442,27 +1442,46 @@ static func bonus_button(call: Callable) -> Button:
 
 
 static func set_bonus_price(b: Button, price: float, mult := 0.0) -> void:
-	## The price, and (mult > 0) what it is in bets: "16.7× bet".
+	## The price you pay (the main figure: spin bet x mult), and under it
+	## small the spin bet and the multiple: "£80K · 16.7× bet".
 	if b != null and b.has_meta("bonus_price"):
 		(b.get_meta("bonus_price") as Label).text = Game.money_short(price)
 	if b != null and b.has_meta("bonus_x"):
 		var xl := b.get_meta("bonus_x") as Label
 		xl.visible = mult > 0.0
-		xl.text = "%s× bet" % _mult_text(mult) if mult > 0.0 else ""
+		xl.text = bonus_sub(price / mult, mult) if mult > 0.0 else ""
 
 
-func bonus_sheet(spins: int, what: String, more: String, mult: float, now_bet: float, ladder: Array, buy: Callable) -> void:
-	## The Bonus buy card (1.11.x): what you get (big), a row of spin bets to
-	## buy at (small to large, the ones you can afford; Other types one), the
-	## price of the one picked (bet x mult), and the plain truth about the
-	## jackpot and the return. Not tied to your spin bet. No timer, no "only
-	## now": Not now is always there and costs nothing.
+static func bonus_sub(spin_bet: float, mult: float) -> String:
+	return "%s · %s× bet" % [Game.money_short(spin_bet), _mult_text(mult)]
+
+
+static func spins_text(spins: Array) -> String:
+	## "10, sometimes 15 or 20" (the usual count first).
+	if spins.size() < 2:
+		return str(spins[0]) if not spins.is_empty() else ""
+	var more: Array = spins.slice(1).map(func(v): return str(v))
+	return "%s, sometimes %s" % [str(spins[0]), " or ".join(PackedStringArray(more))]
+
+
+func bonus_sheet(spins: Array, what: String, more: String, mult: float, now_bet: float, ladder: Array, buy: Callable) -> void:
+	## The Bonus buy card (1.11.x): the price of the spin bet picked (big:
+	## bet x mult, what you pay), a row of spin bets to buy at (small to
+	## large, the ones you can afford; Other types one), how many spins
+	## (spins: the usual count, then the rarer bigger ones) and the plain
+	## truth about the jackpot and the return. Not tied to your spin bet. No
+	## timer, no "only now": Not now is always there and costs nothing.
 	## ladder: every spin bet the game allows, small to large.
 	var steps := bonus_steps(ladder, mult, now_bet)
 	var pick := [now_bet if steps.has(now_bet) else float(steps[steps.size() - 1])]
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	box.add_child(_hero("%d FREE SPINS" % spins, what))
+	var hero := _hero("", "")
+	box.add_child(hero)
+	var hv: Node = hero.get_child(0)
+	var what_l := note(what)
+	what_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(what_l)
 	var grid := GridContainer.new()
 	grid.columns = 4 if Kit.sheet_width(true) >= 360.0 else 3
 	grid.add_theme_constant_override("h_separation", 6)
@@ -1480,8 +1499,9 @@ func bonus_sheet(spins: int, what: String, more: String, mult: float, now_bet: f
 			UI.paint(bb, UI.GOLD if on else UI.RAISED, UI.INK if on else UI.TEXT, 14)
 		for c in facts.get_children():
 			c.queue_free()
-		facts.add_child(pay_line("Price", "%s · %s× the bet" % [Game.money_short(cost), _mult_text(mult)], true))
-		facts.add_child(pay_line("Each spin plays", Game.money_short(b)))
+		(hv.get_child(0) as Label).text = Game.money_short(cost)   # what you pay, the main figure
+		(hv.get_child(1) as Label).text = bonus_sub(b, mult)
+		facts.add_child(pay_line("Free spins", spins_text(spins), true))
 		if more != "":
 			facts.add_child(pay_line("More spins", more))
 		var have := pay_line("You have", Game.money_short(Game.chips()))
@@ -1527,7 +1547,7 @@ func bonus_sheet(spins: int, what: String, more: String, mult: float, now_bet: f
 		buy.call(pick[0])
 	var acts: Array = []
 	if Game.chips() >= float(steps[0]) * mult - 0.001:
-		acts.append({"text": "Buy %d free spins" % spins, "style": "primary", "keep_open": true, "call": go})
+		acts.append({"text": "Buy free spins", "style": "primary", "keep_open": true, "call": go})
 	else:
 		acts.append({"text": "Buy chips", "style": "primary", "call": func(): TradeSheet.open("chips", "", "chips_in")})
 	acts.append({"text": "Not now", "style": "plain"})
@@ -1557,10 +1577,10 @@ static func bonus_steps(ladder: Array, mult: float, now_bet: float) -> Array:
 
 
 static func bonus_fine_print() -> String:
-	## Said on every Bonus buy card: bought spins are outside the jackpot, so
-	## their wins pay in full; and like every game they pay back a little
-	## less than they cost over time.
-	return "No jackpot share (%d%%), so wins pay in full. Over time they pay back a little less than the price." % int(round(Data.JP_TRIM * 100.0))
+	## Said on every Bonus buy card: a buy plays for the jackpot like a spin
+	## of its price, its wins pay the jackpot share, and like every game it
+	## pays back a little less than it costs over time.
+	return "Plays for the jackpot like a spin of its price; wins pay its %d%% share. Over time a buy pays back a little less than the price." % int(round(Data.JP_TRIM * 100.0))
 
 
 static func _mult_text(m: float) -> String:
@@ -1921,9 +1941,76 @@ static func auto_sheet_text(per_spin: float) -> String:
 	return "%s a spin. Stops on free spins or a %d× win." % [Game.money_short(per_spin), int(Data.AUTO_STOP_BIG_X)]
 
 
+var auto_bet := 0.0   # staked since autospin started (the free spins card)
+var auto_won := 0.0   # paid back since autospin started
+var _free_card: Control
+
+
+static func auto_free_lines(bet: float, won: float) -> Array:
+	## The card when autospin lands free spins: [title, what it cost to get
+	## here (staked less won, never under 0), the two figures small].
+	return ["Free spins!", "Spent to get here: %s" % Game.money_short(maxf(bet - won, 0.0)),
+		"Bet %s · Won %s" % [Game.money_short(bet), Game.money_short(won)]]
+
+
+func auto_free_card(over: Control, start: Callable) -> void:
+	## Autospin won free spins: it has stopped, and this card over the machine
+	## says what getting here cost. The spins wait for "Start free spins" (or
+	## Spin); nothing starts by itself. Not a pop-up: it never blocks the page.
+	hide_free_card()
+	var lines := auto_free_lines(auto_bet, auto_won)
+	var wrap := CenterContainer.new()
+	wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.z_index = 6
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(UI.INK, 0.94)
+	sb.border_color = UI.GOLD
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(18)
+	sb.set_content_margin_all(18)
+	p.add_theme_stylebox_override("panel", sb)
+	wrap.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	var t := UI.display(String(lines[0]), UI.FS_FIGURE, UI.GOLD)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var sp := UI.label(String(lines[1]), UI.FS_BODY, UI.TEXT, true)
+	sp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sp)
+	var sm := UI.label(String(lines[2]), UI.FS_CAPTION, UI.sub())
+	sm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sm)
+	var go := UI.pill("Start free spins", UI.GOLD, UI.INK, UI.FS_BODY, 28)
+	go.custom_minimum_size = Vector2(minf(260.0, maxf(over.size.x - 80.0, 200.0)), PRIMARY_H)   # width-ok: a button inside the machine
+	go.set_meta("free_go", true)
+	go.pressed.connect(func():
+		hide_free_card()
+		start.call())
+	Kit.press_fx(go)
+	v.add_child(go)
+	over.add_child(wrap)
+	_free_card = wrap
+
+
+func hide_free_card() -> void:
+	if _free_card != null and is_instance_valid(_free_card):
+		_free_card.queue_free()
+	_free_card = null
+
+
+func free_card_up() -> bool:
+	return _free_card != null and is_instance_valid(_free_card) and not _free_card.is_queued_for_deletion()
+
+
 func _start_auto(n: int) -> void:
 	auto_on = true
 	auto_left = n
+	auto_bet = 0.0
+	auto_won = 0.0
 	refresh()
 	if not is_busy() and not auto_spin():
 		stop_auto()
@@ -1947,7 +2034,11 @@ func is_auto() -> bool:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		# The app went to the background. (1.11.x fix: not on focus out, which
+		# a phone's notification shade or a pop-up from the system also sends,
+		# so autospin stopped by itself. Autospin stops only on free spins, a
+		# big win, no chips, a tap, or leaving the machine.)
 		stop_auto()
 	elif what == NOTIFICATION_PREDELETE:
 		# The side column is only in the tree when beside: free it with the

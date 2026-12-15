@@ -11624,6 +11624,26 @@ func _jackpot_bet(amount: float) -> void:
 		GameLog.info("casino", "Jackpot rolled: %s" % money(win))
 
 
+func bonus_buy_pick() -> int:
+	## Which of a machine's bought spin counts this buy gets (0 usual, 1 more,
+	## 2 most: Data.BUY_SPIN_ODDS). Seeded by the game, a buy counter and the
+	## jackpot's secret salt, and called once the price is taken (which saves),
+	## so closing the app or restoring a backup can't roll it again.
+	if int(casino.get("jp_salt", 0.0)) == 0 and sim_time < 0.0:
+		casino["jp_salt"] = _new_salt()
+	var n := int(counters.get("buy_n", 0)) + 1
+	counters["buy_n"] = float(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("buy:%d:%d:%d" % [int(started_at), n, int(casino.get("jp_salt", 0.0))])
+	var u := rng.randf()
+	var run := 0.0
+	for i in Data.BUY_SPIN_ODDS.size():
+		run += float(Data.BUY_SPIN_ODDS[i])
+		if u < run:
+			return i
+	return 0
+
+
 func jackpot_min_bet() -> float:
 	## The smallest bet that can win the jackpot (and counts towards its rolls).
 	return casino_ref_bet() * Data.JP_MIN_FRAC

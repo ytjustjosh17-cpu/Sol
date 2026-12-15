@@ -224,13 +224,13 @@ func _jackpot() -> void:
 	_ok(Data.JP_SEED_H >= 12.0 and Data.JP_CAP_H <= 72.0, "jackpot: starts at %d h of income, stops at %d h" % [int(Data.JP_SEED_H), int(Data.JP_CAP_H)])
 
 
-func _session(m: SlotMath, bet: float, fresh := true) -> float:
+func _session(m: SlotMath, bet: float, fresh := true, spins := SlotMath.FREE_SPINS) -> float:
 	## Plays a full free-spin round (10 spins, more if scatters come again).
 	## fresh: a bought feature starts its own meter / sticky wilds (a won one
 	## was started by the spin that won it).
 	if fresh:
 		m.free_begin()
-	var left := SlotMath.FREE_SPINS
+	var left := spins
 	var won := 0.0
 	var guard := 0
 	while left > 0 and guard < 2000:
@@ -283,12 +283,50 @@ func _slots(spins: int) -> void:
 		var buys := maxi(2000, spins / 75) * (4 if m.tumble else 1)
 		var cost := 0.0
 		var back := 0.0
+		var pr := RandomNumberGenerator.new()
+		pr.seed = 5
 		for i in range(buys):
+			# 1.11.x: 10, 15 or 20 spins, picked as Game.bonus_buy_pick does.
+			var u := pr.randf()
+			var pick := 0 if u < float(Data.BUY_SPIN_ODDS[0]) else (1 if u < float(Data.BUY_SPIN_ODDS[0]) + float(Data.BUY_SPIN_ODDS[1]) else 2)
 			cost += bm.bonus_buy_cost(bet)
-			back += _session(bm, bet)
+			back += _session(bm, bet, true, int(SlotMath.BUY_SPINS[pick]))
 		var brtp := back / cost
 		print("  %-16s bonus buy (%.1fx) RTP %.2f%%" % [SlotMath.THEMES[th]["name"], bm.bonus_buy_cost_mult(), brtp * 100.0])
 		_ok(brtp < 1.0 and brtp > 0.9, "%s bonus buy played pays back under 100%% (%.2f%%)" % [th, brtp * 100.0])
+	# 1.11.x: a buy's reels land 3, 4 or 5 scatters (10, 15, 20 spins) and
+	# nothing that pays, so nothing is shown that isn't paid.
+	for th in SlotMath.THEMES.keys():
+		var tm := SlotMath.new(th, 3)
+		var t_ok := SlotMath.BUY_SPINS.size() == Data.BUY_SPIN_ODDS.size()
+		for i in 300:
+			var want := 3 + i % 3
+			var tr: Dictionary = tm.trigger_result(0.05, want)
+			var cells := PackedInt32Array()
+			var sc := 0
+			for c in tm.reels:
+				for row in tm.rows:
+					var sid := SlotMath.SYMBOLS.find(String(tr["grid"][c][row]))
+					cells.append(sid)
+					sc += 1 if sid == SlotMath.SCATTER else 0
+			t_ok = t_ok and sc == want and float(tr["total"]) == 0.0
+			if tm.cluster:
+				t_ok = t_ok and tm.find_clusters(cells).is_empty()
+			else:
+				for li in SlotMath.LINES:
+					var lc := PackedInt32Array()
+					for k in SlotMath.REELS:
+						lc.append(cells[k * SlotMath.ROWS + int(SlotMath.PAYLINES[li][k])])
+					t_ok = t_ok and tm._pay_cells(lc) == 0.0
+		_ok(t_ok, "%s: a bought trigger lands 3 to 5 scatters and nothing that pays" % th)
+		# The buy plays for the jackpot (BALANCE.md): its return with the
+		# pot's share, at the seed and at the cap. The owner accepts a buy
+		# going a little over 100% near the cap (so does a 99% game).
+		var ex2: Dictionary = tm.theoretical()
+		var at_seed := float(ex2["bonus_rtp"]) * (1.0 - Data.JP_TRIM) + Data.JP_CHANCE * Data.JP_SEED_H / Data.CASINO_MAX_BET_H
+		var at_cap := float(ex2["bonus_rtp"]) * (1.0 - Data.JP_TRIM) + Data.JP_CHANCE * Data.JP_CAP_H / Data.CASINO_MAX_BET_H
+		print("  %-16s bonus buy %.1fx: %.2f%% before the jackpot, %.2f%% at the seed, %.2f%% at the cap" % [SlotMath.THEMES[th]["name"], tm.bonus_buy_cost_mult(), float(ex2["bonus_rtp"]) * 100.0, at_seed * 100.0, at_cap * 100.0])
+		_ok(at_seed < 0.99 and at_cap < 1.05, "%s: a buy with the jackpot pays %.2f%% at the seed (under 99%%), %.2f%% at the cap (under 105%%)" % [th, at_seed * 100.0, at_cap * 100.0])
 	# A capped spin really is capped.
 	var cm := SlotMath.new("vault", 5)
 	var forced := false

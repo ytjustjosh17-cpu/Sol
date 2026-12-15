@@ -31,6 +31,9 @@ const LINES := 20
 const ROWS := 3
 const REELS := 5
 const FREE_SPINS := 10        # given by 3 or more scatters
+## A bonus buy's spins (1.11.x): usually the first, sometimes more
+## (Data.BUY_SPIN_ODDS, decided at the buy); 3, 4 or 5 scatters land to match.
+const BUY_SPINS := [10, 15, 20]
 const FREE_MULT := 2.0        # free spins pay double
 const MAX_WIN_X := 500.0      # no single spin pays more than 500 x the total bet
 const CLUSTER_MIN := 5        # a cluster machine pays groups of this many or more
@@ -62,10 +65,10 @@ const PAYLINES := [
 ## Per machine: name, a short line, how many of each symbol sit on each reel
 ## (in SYMBOLS order), what 3, 4 and 5 in a row pay (times the line bet),
 ## what 3, 4 and 5 scatters pay (times the total bet) and the bonus buy
-## price (times the total bet, for 10 free spins). 1.9.x: the buy returns
-## about 98% exactly (theoretical()["bonus_rtp"]: 97.99 / 98.29 / 97.86%,
-## was 93.5 / 93.1 / 93.3%). Bought spins are outside the jackpot (no roll,
-## no share taken from their wins), so that is what they really pay.
+## price (times the total bet). 1.11.x: a buy gives 10, 15 or 20 spins
+## (BUY_SPINS), so the prices went up to keep each buy's return about 98%
+## (theoretical()["bonus_rtp"]); the buy also plays for the jackpot like a
+## spin of its price and its wins pay the jackpot share (BALANCE.md).
 const THEMES := {
 	"classic": {
 		"name": "Red Sun Classic", "volatility": "Low",
@@ -79,7 +82,7 @@ const THEMES := {
 			"seven": [12, 40, 120], "bell": [11, 32, 100], "cherry": [5, 16, 45], "lemon": [3, 10, 30],
 		},
 		"scatter_pay": [2, 10, 50],
-		"bonus_buy": 16.7,
+		"bonus_buy": 18.8,
 	},
 	"neon": {
 		"name": "Neon Reef", "volatility": "Medium",
@@ -95,12 +98,15 @@ const THEMES := {
 			"bell": 0.4379, "cherry": 0.2737, "lemon": 0.1597,
 		},
 		"scatter_pay": [2, 12, 60],
-		"bonus_buy": 19.2,
+		"bonus_buy": 23.8,
 		"tumble": true,
 		# Measured (cluster pays) and exact (scatters, free spin chance).
 		# 1.11.x tumbles: line is the cluster pays with tumbles and the meter
 		# (3.2M spins on 8 seeds), session a feature with the meter kept (640,000).
 		"maths": {"rtp": 0.95546, "line": 0.4733, "scatter": 0.08540, "trigger": 0.021116, "session": 18.79},
+		# A bought feature of 15 and 20 spins (the meter kept longer grows
+		# more): 40,000 features each on 4 seeds, 35.57 and 57.10 bets.
+		"buy_sessions": [18.79, 35.57, 57.10],
 	},
 	"vault": {
 		"name": "Iron Vault", "volatility": "High",
@@ -114,13 +120,16 @@ const THEMES := {
 			"seven": [12, 40, 120], "bell": [6, 20, 60], "cherry": [3, 10, 30], "lemon": [2, 6, 20],
 		},
 		"scatter_pay": [3, 15, 80],
-		"bonus_buy": 16.2,
+		"bonus_buy": 19.4,
 		# Free spins: wilds on reels 2 to 4 of the free spin strips (the paid
 		# reels keep their own), and how often each of STICKY_X comes.
 		# Tuned (1.11.x) so the feature is worth what the old x2 spins were
 		# (15.85 bets): 240,000 features on 4 seeds averaged 15.848 (give or
 		# take 0.04), the session figure theoretical() uses.
 		"sticky": {"wilds": [0, 0, 2, 0, 0], "weights": [81.0, 12.0, 7.0], "session": 15.848},
+		# A bought feature of 15 and 20 spins (more sticky wilds build up):
+		# 80,000 features each on 4 seeds, 28.18 and 41.96 bets.
+		"buy_sessions": [15.848, 28.18, 41.96],
 	},
 }
 
@@ -242,6 +251,49 @@ func bonus_buy_cost(bet_per_line: float) -> float:
 	return bonus_buy_cost_mult() * total_bet(bet_per_line)
 
 
+func trigger_result(bet_per_line: float, scatters: int) -> Dictionary:
+	## What the reels land on when free spins are bought: this many scatters
+	## and nothing that pays (no two neighbours alike on a cluster machine;
+	## the first two reels share no symbol on a line machine), so nothing is
+	## shown that isn't paid. Looks only: its own random, the maths' stream
+	## is left alone.
+	var r := RandomNumberGenerator.new()
+	r.randomize()
+	var n := reels * rows
+	var cells := PackedInt32Array()
+	cells.resize(n)
+	var pool := [0, 1, 2, 3, 4, 5, 6]   # sun ... lemon: never a wild or a scatter
+	var first: Array = pool.slice(0, 3) if r.randf() < 0.5 else pool.slice(4, 7)
+	for c in range(reels):
+		for row in range(rows):
+			var i := c * rows + row
+			var opts: Array = pool.duplicate()
+			if cluster:
+				if c > 0:
+					opts.erase(cells[i - rows])
+				if row > 0:
+					opts.erase(cells[i - 1])
+			elif c == 0:
+				opts = first
+			elif c == 1:
+				opts = pool.filter(func(v): return not first.has(v))
+			cells[i] = int(opts[r.randi_range(0, opts.size() - 1)])
+	# The scatters: on different reels, at random rows.
+	var cols: Array = range(reels)
+	cols.shuffle()
+	for k in range(mini(scatters, reels)):
+		cells[int(cols[k]) * rows + r.randi_range(0, rows - 1)] = SCATTER
+	var grid: Array = []
+	for c in range(reels):
+		var col: Array = []
+		for row in range(rows):
+			col.append(SYMBOLS[cells[c * rows + row]])
+		grid.append(col)
+	return {"grid": grid, "stops": [], "wins": [], "scatter": scatters, "scatter_pay": 0.0,
+		"free_spins_awarded": 0, "total": 0.0, "capped": false, "total_bet": total_bet(bet_per_line),
+		"free": false, "steps": [], "calm": true, "reveal": true}
+
+
 func paytable() -> Dictionary:
 	## {symbol: [3, 4, 5 in a row, times the line bet]} plus "scatter" (times
 	## the total bet), for the paytable sheet.
@@ -276,7 +328,8 @@ func theoretical() -> Dictionary:
 	if cluster:
 		var mt: Dictionary = THEMES[theme_id]["maths"]
 		var outm := mt.duplicate()
-		outm["bonus_rtp"] = float(mt["session"]) / bonus_buy_cost_mult()
+		outm["buy_session"] = buy_session(float(mt["session"]))
+		outm["bonus_rtp"] = float(outm["buy_session"]) / bonus_buy_cost_mult()
 		return outm
 	var probs: Array = []   # per reel: [[symbol, chance], ...]
 	for r in range(REELS):
@@ -332,8 +385,23 @@ func theoretical() -> Dictionary:
 	var session := float(FREE_SPINS) * FREE_MULT * v / (1.0 - float(FREE_SPINS) * trig)
 	if sticky:
 		session = float(THEMES[theme_id]["sticky"]["session"])   # measured: sticky wilds build up over the feature
+	var bs := buy_session(session)
 	return {"rtp": v + trig * session, "line": line_ev, "scatter": sc_ev, "trigger": trig,
-		"session": session, "bonus_rtp": session / bonus_buy_cost_mult()}
+		"session": session, "buy_session": bs, "bonus_rtp": bs / bonus_buy_cost_mult()}
+
+
+func buy_session(session10: float) -> float:
+	## What a bought feature pays on average, in total bets, over its spin
+	## counts (BUY_SPINS at Data.BUY_SPIN_ODDS). x2 spins pay in proportion to
+	## their count; the meter and sticky wilds were measured ("buy_sessions").
+	var per: Array = THEMES[theme_id].get("buy_sessions", [])
+	var out := 0.0
+	for i in BUY_SPINS.size():
+		var v := session10 * float(BUY_SPINS[i]) / float(FREE_SPINS)
+		if i < per.size():
+			v = float(per[i])
+		out += float(Data.BUY_SPIN_ODDS[i]) * v
+	return out
 
 
 func _pay_cells(c: PackedInt32Array) -> float:
