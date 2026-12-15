@@ -6871,6 +6871,8 @@ func _map_gone(game) -> void:
 	# A v43 save with the map's field: _migrate drops it and changes nothing else.
 	var base: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
 	base.erase("lf")   # 1.11 (v45): a v43 or v44 save holds no Landfall record
+	for rk in ["rk", "rk_ready", "rk_wk"]:
+		(base["casino"] as Dictionary).erase(rk)   # v46: nor rakeback
 	var old: Dictionary = base.duplicate(true)
 	old["version"] = 43
 	old["map"] = {"seed": 4242, "mode": "made", "town": 2}
@@ -6880,6 +6882,7 @@ func _map_gone(game) -> void:
 	want["lf"] = game.lf_default()   # v45: Landfall, never played
 	if not (want["counters"] as Dictionary).has("cas_day"):
 		want["counters"]["cas_day"] = []   # v47: the casino's day-by-day result, empty
+	(want["casino"] as Dictionary).merge({"rk": 0.0, "rk_ready": 0.0, "rk_wk": -1.0})   # v48: no rakeback yet
 	_check(int(mg["version"]) == game.SAVE_VERSION and not mg.has("map") and JSON.stringify(mg) == JSON.stringify(want), "map gone: a v43 save loses its map field and nothing else")
 	_check(game.save_version_of(old) == 43, "map gone: a v43 save still reads as v43")
 	var dmg: Dictionary = old.duplicate(true)

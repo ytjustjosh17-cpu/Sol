@@ -53,6 +53,8 @@ var _jp_l: Label             # the jackpot in the chips plaque when the sign is 
 var _result_l: Label
 var _wheel_b: Button
 var _wheel_l: Label
+var _rk_box: Control
+var _rk_l: Label
 var _recent_wrap: VBoxContainer
 var _recent_box: HBoxContainer
 var _recent_sig := "-"
@@ -246,6 +248,15 @@ func _top_row() -> void:
 	_bet_l = _mini(lim, "Max bet", "")
 	_bet_l.get_parent().visible = false   # 1.11.x: no bet limit (the rules line names the jackpot bet)
 	_win_l = _mini(lim, "Max win", "The most one round can pay. Grows with your income.")
+	# Rakeback (1.11.x): what has built up; a click opens its card (Claim).
+	_rk_l = _mini(wv, "Rakeback", RakebackSheet.info_text() + " Click to claim.")
+	_rk_l.add_theme_color_override("font_color", UI.UP)
+	_rk_box = _rk_l.get_parent() as Control
+	_rk_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	_rk_box.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_rk_box.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+			RakebackSheet.open())
 	# The sign: the casino's name in neon, the jackpot under it.
 	_sign = Sign.new()
 	_sign.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -423,6 +434,8 @@ func refresh() -> void:
 	_wheel_l.text = "Ready" if ready else ("Full casino" if Game.night_active() else "Tomorrow")   # C5: not on a Casino night
 	_wheel_l.add_theme_color_override("font_color", UI.GOLD if ready else UI.sub())
 	_wheel_l.tooltip_text = "" if ready or Game.night_active() else WheelSheet.next_words()
+	_rk_box.visible = Game.casino_full() and not night
+	_rk_l.text = Game.money_short(Game.rake_total()) + (" · Claim ›" if RakebackSheet.can_claim() else " ›")
 	# A group whose games wait on High tables says its price on its header.
 	for gname in _groups.keys():
 		var gd: Dictionary = _groups[gname]

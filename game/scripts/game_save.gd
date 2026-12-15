@@ -1014,6 +1014,14 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		if typeof(cn47) == TYPE_DICTIONARY and typeof(cn47.get("cas_day")) != TYPE_ARRAY:
 			cn47["cas_day"] = []
 		v = 47
+	if v < 48:
+		# v48 (1.11.x): rakeback, none earned yet (its week starts at the first bet).
+		if typeof(d.get("casino")) == TYPE_DICTIONARY:
+			var dc48: Dictionary = d["casino"]
+			dc48["rk"] = 0.0
+			dc48["rk_ready"] = 0.0
+			dc48["rk_wk"] = -1.0
+		v = 48
 	d["version"] = v
 	return d
 
@@ -1444,6 +1452,8 @@ static func _version_floor(d: Dictionary) -> int:
 		best = maxi(best, 36)
 	if best >= 14 and typeof(d.get("casino")) == TYPE_DICTIONARY and (d["casino"] as Dictionary).has("night"):
 		best = maxi(best, 42)   # the Casino night's record (C5): its step never runs again over a finished night
+	if best >= 14 and typeof(d.get("casino")) == TYPE_DICTIONARY and (d["casino"] as Dictionary).has("rk_wk"):
+		best = maxi(best, 48)   # rakeback's record
 	if best >= 43 and not d.has("map"):
 		best = maxi(best, 44)   # every v32 to v43 save holds the town map's field; v44 dropped it
 	var bk_f = d.get("bank")
@@ -2410,6 +2420,10 @@ func load_game() -> void:
 	casino = _field(d, "casino", {"open": false, "chips": 0.0})
 	casino["night"] = night_state()   # C5: a damaged record reads as not offered
 	casino["night_given"] = night_given() if is_finite(night_given()) else 0.0
+	casino["rk"] = _rk("rk")   # rakeback: a damaged amount reads as none
+	casino["rk_ready"] = _rk("rk_ready")
+	var rkw := float(casino.get("rk_wk", -1.0))
+	casino["rk_wk"] = rkw if is_finite(rkw) and rkw >= 0.0 else -1.0
 	_night_gone = 0
 	if not mine_target.is_empty() and _coin(mine_target).is_empty():
 		mine_target = ""

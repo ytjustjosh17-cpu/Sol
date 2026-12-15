@@ -1,5 +1,14 @@
 # Changelog
 
+## Rakeback in the casino
+
+- Every bet now gives a little back: 20% of the house's edge on it, as some real casinos do. It builds up as you play.
+- See it on every game's bar ("Rakeback £1,234") and in the casino lobby. Tap it for the card with Claim.
+- It is paid in full on the Monday after you earn it. Want it now? Claim at any time for 90% of this week's part.
+- Claimed rakeback goes into your chips. A rebirth pays what is waiting into cash first. A Casino night's free chips earn none.
+- Every game still pays back less than it takes on average, rakeback included.
+
+
 ## Casino: clearer totals and stats
 
 - Slots, "This visit" (PC): a bonus buy is now two lines, "Bonus" with its price and "Bonus pay-out" with what all its free spins paid, not one line a spin. Free spins won in play add one "Free spins pay-out" line. Sun Forge's bought free spins show the same way.
