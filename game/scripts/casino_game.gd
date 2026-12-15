@@ -2441,6 +2441,8 @@ class StatusRow extends HBoxContainer:
 	var chips_l: Label
 	var max_l: Label
 	var jp_l: Label
+	var rk_l: Label   # "Rakeback £1,234 ›" (hidden on a Casino night)
+	var _rk_down := Vector2(-999, -999)
 	var win_l: Label
 	var win_c: Label   # "Win", or "Back" when less came back than was bet
 	var buy_b: Button
@@ -2472,8 +2474,8 @@ class StatusRow extends HBoxContainer:
 		# Room above and below the three lines, so the jackpot line never
 		# sits on the panel's bottom edge.
 		var lm := MarginContainer.new()
-		lm.add_theme_constant_override("margin_top", 4)
-		lm.add_theme_constant_override("margin_bottom", 5)
+		lm.add_theme_constant_override("margin_top", 2)   # (1.11.x: 4 and 5 before the rakeback line)
+		lm.add_theme_constant_override("margin_bottom", 3)
 		lm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		add_child(lm)
@@ -2488,7 +2490,7 @@ class StatusRow extends HBoxContainer:
 					jackpot_pressed.emit())
 		_jp_block = lm
 		var lv := VBoxContainer.new()
-		lv.add_theme_constant_override("separation", -2)
+		lv.add_theme_constant_override("separation", -3)
 		lm.add_child(lv)
 		chips_l = UI.display("", 22)
 		lv.add_child(chips_l)
@@ -2499,6 +2501,22 @@ class StatusRow extends HBoxContainer:
 		jp_l.clip_text = true
 		jp_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lv.add_child(jp_l)
+		# Rakeback (1.11.x): what has built up, one update per bet (set_chips);
+		# a tap opens its card with Claim.
+		rk_l = UI.label("", UI.FS_CAPTION, UI.UP)
+		rk_l.clip_text = true
+		rk_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		rk_l.mouse_filter = Control.MOUSE_FILTER_STOP
+		rk_l.tooltip_text = "Rakeback: what it is, and Claim"
+		rk_l.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+				if e.pressed:
+					_rk_down = e.global_position
+				elif _rk_down.distance_to(e.global_position) < 24.0:
+					rk_l.accept_event()
+					RakebackSheet.open())
+		rk_l.resized.connect(set_rake)
+		lv.add_child(rk_l)
 		var rv := VBoxContainer.new()
 		rv.add_theme_constant_override("separation", -2)
 		rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -2541,6 +2559,24 @@ class StatusRow extends HBoxContainer:
 		chips_l.text = CasinoGame.chips_text(v)
 		max_l.text = "Chips · wins up to " + Game.money_short(Game.casino_max_win())
 		set_jackpot(Game.jackpot_pot())
+		set_rake()
+
+	func set_rake() -> void:
+		## The full amount when it fits, else the short form.
+		if rk_l == null:
+			return
+		rk_l.visible = Game.casino_full() and not Game.night_active()
+		if not rk_l.visible:
+			return
+		var full := RakebackSheet.short_text() + " ›"
+		var pick := full
+		if rk_l.size.x > 0.0:
+			var f := rk_l.get_theme_font("font")
+			var fs := rk_l.get_theme_font_size("font_size")
+			if f.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rk_l.size.x + 0.5:
+				pick = "Rakeback " + Game.money_short(Game.rake_total()) + " ›"
+		if rk_l.text != pick:
+			rk_l.text = pick
 
 	func set_jackpot(v: float) -> void:
 		if jp_l != null and not _no_jp:
@@ -2582,6 +2618,7 @@ class StatusRow extends HBoxContainer:
 
 	func tween_chips(from: float, to: float) -> void:
 		## The chips glide to their new value (slots, after the reels stop).
+		set_rake()
 		max_l.text = "Chips · wins up to " + Game.money_short(Game.casino_max_win())
 		if Motion.reduced() or absf(to - from) < 0.005:
 			set_chips(to)

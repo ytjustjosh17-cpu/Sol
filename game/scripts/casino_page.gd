@@ -146,6 +146,14 @@ func build() -> void:
 		Kit.tick()
 		WheelSheet.open())
 	_wheel_card.add_child(_wheel_row)
+	# Rakeback (1.11.x): what has built up, when it is paid in full, Claim.
+	var rkc := PanelContainer.new()
+	rkc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
+	_left.add_child(rkc)
+	_rake_row = Row.new("", "", true)
+	_rake_row.pressed.connect(RakebackSheet.open)
+	rkc.add_child(_rake_row)
+	_rake_card = rkc
 	# Stats under the wallet when wide, under the games on a phone (so the
 	# games are near the top of the page).
 	_extra = VBoxContainer.new()
@@ -199,6 +207,8 @@ const GROUPS := [
 ]
 
 var _wheel_card: PanelContainer
+var _rake_card: PanelContainer
+var _rake_row: Row
 var _desk_lock: VBoxContainer   # a computer, casino shut: the lobby dimmed under a padlock plate
 var _recent_head: Label
 var _recent: HBoxContainer
@@ -702,6 +712,9 @@ func refresh() -> void:
 		_night_l.text = "Casino night: these chips are on the house. Leave any time; up to %s comes back as cash." % Game.money_short(Game.night_given())
 	_wheel_card.visible = Game.wheel_ready()
 	_wheel_row.set_texts("Free spin ready", "Daily wheel", "Spin")
+	_rake_card.visible = Game.casino_full() and not night
+	if _rake_card.visible:
+		_rake_row.set_texts(RakebackSheet.short_text(), RakebackSheet.when_text(), "Claim" if RakebackSheet.can_claim() else "")
 	_refresh_recent()
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var won := float(Game.counters.get("casino_won", 0.0))

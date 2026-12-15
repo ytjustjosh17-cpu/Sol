@@ -107,6 +107,7 @@ var gamble_gross := 0.0
 var gamble_got := 0.0
 var gamble_paid := 0.0
 var gamble_jp_total := 0.0
+var gamble_rake := 0.0   # rakeback claimed into chips
 var _slot: SlotMath
 
 
@@ -126,6 +127,10 @@ func _gamble() -> void:
 	if OS.get_environment("SIM_JP") == "1" and gamble_sessions % 10 == 1:
 		g.jp_force = 1   # luckiest-ever persona: a jackpot every 10th session
 	g.buy_chips(need)
+	g.casino_game = "vault"   # the lobby sets it as the game opens: rakeback reads its edge
+	# Rakeback: what is paid in full is claimed every session (Claim);
+	# SIM_RAKE=now also takes this week's at 90% (Claim all now).
+	gamble_rake += g.rake_claim(OS.get_environment("SIM_RAKE") == "now")
 	var free := 0
 	for i in 40:
 		if not g.casino_stake(line * SlotMath.LINES):
@@ -894,6 +899,7 @@ func _run() -> void:
 		print("Gambler jackpots: %d, worth %s, %d bets counted" % [gamble_jackpots, g.money_short(gamble_jp_total), int(g.counters.get("jp_n", 0))])
 		print("Gambler slot wins before caps and cut %s, paid %s (%.1f%% after the jackpot cut and the round cap)" % [g.money_short(gamble_gross), g.money_short(gamble_got), 100.0 * gamble_got / maxf(gamble_gross, 1.0)])
 		print("Gambler return: %.2f%% (staked %s, paid %s); pot now %.1f h of income" % [100.0 * gamble_paid / maxf(gamble_staked, 1.0), g.money_short(gamble_staked), g.money_short(gamble_paid), g.jackpot_hours()])
+		print("Gambler rakeback: claimed %s (%.2f%% of stakes), %s still waiting" % [g.money_short(gamble_rake), 100.0 * gamble_rake / maxf(gamble_staked, 1.0), g.money_short(g.rake_total())])
 	if desk != "":
 		print("Desktop: went away %d times" % desk_aways)
 	if smart_eco:
@@ -973,6 +979,7 @@ func _check_habits() -> int:
 	var pairs := [
 		["wheel", "spin_wheel()", "spin_wheel()"],
 		["cash out", "cash_out(g.chips())", "cash_out("],
+		["rakeback", "rake_claim(", "rake_claim("],
 		["restock", "restock(\"shop\")", "restock(id)"],
 		["convert", "convert_coin(", "convert_coin("],
 		["reinvest", "div_reinvest = true", "div_reinvest = on"],

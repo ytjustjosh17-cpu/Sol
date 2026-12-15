@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 46   # 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 47   # 47: rakeback (casino.rk, rk_wk, rk_ready); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -11429,6 +11429,7 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 	counters["casino_bet"] = float(counters.get("casino_bet", 0.0)) + amount
 	counters["casino_rounds"] = int(counters.get("casino_rounds", 0)) + 1
 	_cg_stake(amount, extra)
+	_rake_add(amount, limit_mult > 1.0 and not extra)   # a bonus buy: a stake past one bet that isn't a double or split
 	if jackpot and not night_active():
 		_jackpot_bet(amount)   # (a Casino night's chips are outside the jackpot)
 	_guard_strict()
@@ -11638,6 +11639,122 @@ func settle_jackpot() -> float:
 	save_game()
 	flush_changes()
 	return due
+
+
+# ---- rakeback (1.11.x) --------------------------------------------------------
+# A share of the house edge on every bet comes back (Data.RAKE_*). Saved in the
+# casino record (v46): casino.rk (this week's, still waiting), casino.rk_wk (the
+# week it belongs to; weeks start on Monday, the weekly goals' calendar) and
+# casino.rk_ready (from earlier weeks: paid in full). The week only moves
+# forward, so setting the clock back never brings a free claim round again.
+# Claim pays the ready part in full; Claim now adds this week's at RAKE_NOW. A claim, like a bet, keeps
+# any older backup from coming back (_guard_strict), so a restore can't claim
+# twice. A Casino night's chips earn none (they are the house's). A rebirth
+# pays what is waiting into cash first, in full (like the Bot Trader).
+
+func rake_edge(game: String, buy := false) -> float:
+	## The house edge (a fraction) that this game's rakeback is a share of.
+	if buy:
+		return Data.RAKE_BUY_EDGE / 100.0
+	return float(Data.RAKE_EDGE.get(game, Data.RAKE_MIN_EDGE)) / 100.0
+
+
+func rake_for(stake: float, game: String, buy := false) -> float:
+	## The rakeback one bet earns.
+	return maxf(0.0, stake) * rake_edge(game, buy) * Data.RAKE_SHARE
+
+
+func _rake_roll() -> void:
+	## A new week: what was waiting is ready (paid in full).
+	var w := _week()
+	if not casino.has("rk_wk") or int(casino.get("rk_wk", -1)) < 0:
+		casino["rk_wk"] = float(w)
+		return
+	if w > int(casino["rk_wk"]):
+		casino["rk_ready"] = _rk("rk_ready") + _rk("rk")
+		casino["rk"] = 0.0
+		casino["rk_wk"] = float(w)
+
+
+func _rk(k: String) -> float:
+	var v := float(casino.get(k, 0.0))
+	return v if is_finite(v) and v > 0.0 else 0.0
+
+
+func _rake_add(stake: float, buy: bool) -> void:
+	if not casino_full() or night_active():
+		return   # a Casino night's chips are the house's: no rakeback
+	_rake_roll()
+	casino["rk"] = _rk("rk") + rake_for(stake, casino_game, buy)
+
+
+func rake_total() -> float:
+	## All the rakeback not yet claimed.
+	_rake_roll()
+	return _rk("rk") + _rk("rk_ready")
+
+
+func rake_waiting() -> float:
+	## The part earned this week: in full from next Monday, or RAKE_NOW now.
+	_rake_roll()
+	return _rk("rk")
+
+
+func rake_ready() -> float:
+	## The part from earlier weeks: Claim pays it in full.
+	_rake_roll()
+	return _rk("rk_ready")
+
+
+func rake_claim_value(early := false) -> float:
+	## What a claim pays now (the number on its button): the ready part in
+	## full, plus with early this week's part at RAKE_NOW.
+	_rake_roll()
+	return _rk("rk_ready") + (_rk("rk") * Data.RAKE_NOW if early else 0.0)
+
+
+func rake_full_in() -> float:
+	## Seconds until this week's rakeback is paid in full (0 when none waits).
+	if rake_waiting() <= 0.0:
+		return 0.0
+	return maxf(0.0, float(int(casino.get("rk_wk", _week())) + 1) * 7.0 * 86400.0 - 3.0 * 86400.0 - _local_now())
+
+
+func rake_claim(early := false) -> float:
+	## Pays rake_claim_value(early) into chips and returns it: the ready part
+	## in full; with early, this week's part too, less its RAKE_NOW cut (gone).
+	## 0 when there is nothing or the casino isn't yours.
+	if not casino_full() or night_active():
+		return 0.0
+	var pay := rake_claim_value(early)
+	if pay < 0.01:
+		return 0.0
+	if sim_time < 0.0:
+		_guard_strict()   # an older backup can't come back to claim again
+	if early:
+		var cut := _rk("rk") - _rk("rk") * Data.RAKE_NOW
+		if cut > 0.0:
+			_bump("rake_cut", cut)
+		casino["rk"] = 0.0
+	casino["rk_ready"] = 0.0
+	casino["chips"] = chips() + pay
+	_bump("rake_paid", pay)
+	GameLog.info("casino", "Rakeback claimed: %s%s" % [money(pay), " (early)" if early else ""])
+	recalc()
+	save_game()
+	flush_changes()
+	return pay
+
+
+func _rake_rebirth() -> void:
+	## A rebirth: what is waiting comes to cash first, in full.
+	var due := rake_total()
+	casino["rk"] = 0.0
+	casino["rk_ready"] = 0.0
+	if due >= 0.01:
+		cash += due
+		_bump("rake_paid", due)
+		GameLog.info("casino", "Rakeback paid for the rebirth: %s" % money(due))
 
 
 # ==== rebirth and the RBP tree ===========================================
@@ -12310,6 +12427,7 @@ func do_rebirth() -> int:
 	# claimed, so they count in this run's net worth (rebirth_pending did).
 	_pay_out(true)
 	_bot_rebirth()   # 1.8: the Bot Trader's balance comes back to cash first
+	_rake_rebirth()   # 1.11.x: rakeback waiting comes to cash first, in full
 	if not rewards.is_empty():
 		claim_all()
 		recalc()

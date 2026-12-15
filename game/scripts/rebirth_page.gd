@@ -308,7 +308,7 @@ func _explain() -> void:
 # What a rebirth takes, as Game.do_rebirth() does it: the bank is reset
 # (savings and fixed terms go, an open loan is wiped), locked coins go with
 # the coins, and unclaimed rewards (finished terms among them) are cleared.
-const LOST := "You lose: cash, savings, terms, companies, mergers, head office, property, shares, coins (locked too), your PC (its apps, parts and miners), chips, items, level, auto clicker, rewards to claim, brand-deal pay not claimed yet (it goes with the cash). An open loan is wiped."
+const LOST := "You lose: cash, savings, terms, companies, mergers, head office, property, shares, coins (locked too), your PC (its apps, parts and miners), chips, items, level, auto clicker, rewards to claim, brand-deal pay and casino rakeback not claimed yet (they go with the cash). An open loan is wiped."
 const KEPT := "You keep: tree, points, achievements, settings."
 
 
