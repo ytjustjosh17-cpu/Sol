@@ -10,9 +10,13 @@
 - Autospin now also stops on a jackpot (it used to keep spinning behind the jackpot show). Blackjack's brass plaque and the lobby's stats line now show the most one round can pay, not a max bet (there is no bet limit).
 - When autospin wins free spins it stops and shows "Free spins! Spent to get here: £X" with what you bet and won. Tap Start free spins (or Spin) when you are ready.
 
+Released as v1.11.3.
+
 ## Service all on the Business tab
 
 - The Business tab now has a Service all button at the top of your companies (on a computer, in the page's header). It shows what it costs and services every company whose upkeep is due. When none is due it stays, greyed, as "All serviced", so it is always easy to find. Earn's Service all stays too.
+
+Released as v1.11.3.
 
 ## The browser's Settings fit the browser
 
@@ -20,6 +24,8 @@
 - New: a Full screen switch in the browser (Graphics on a computer, Play on a phone). Esc, or the browser's own exit, turns it off again.
 - Updates is back in the browser's Settings: it checks now, or loads a waiting update (your game is saved first).
 - Interface size, Text size, Frame rate limit, Effects and Show FPS are now kept in the browser after a reload, and the frame rate limit works. Automatic interface size now suits a sharp screen (it was always 100%).
+
+Released as v1.11.3.
 
 ## Smoother PC: faster start, nothing left behind
 
@@ -29,6 +35,8 @@
 - Fixed: since 1.9 every start said "1 damaged values put right" and quietly lost each casino game's stats (rounds, wins, best win), and could load the backup copy instead of your latest save. The casino's per-game stats were taken for a damaged number. They now load and stay. A save that does need a value put right now names it in the log (for example "1 damaged value put right (bank.saved)").
 - Checked: every screen, the casino lobby and every casino game draw at tiny and zero window sizes and at 1920 x 1080 with no "Invalid polygon data" errors (the errors in an older log came from the Earn screen before its 1.11.0 redesign).
 
+Released as v1.11.3.
+
 ## Rakeback in the casino
 
 - Every bet now gives a little back: 20% of the house's edge on it, as some real casinos do. It builds up as you play.
@@ -37,12 +45,17 @@
 - Claimed rakeback goes into your chips. A rebirth pays what is waiting into cash first. A Casino night's free chips earn none.
 - Every game still pays back less than it takes on average, rakeback included.
 
+Released as v1.11.3.
+
 ## Casino: clearer totals and stats
 
 - Slots, "This visit" (PC): a bonus buy is now two lines, "Bonus" with its price and "Bonus pay-out" with what all its free spins paid, not one line a spin. Free spins won in play add one "Free spins pay-out" line. Sun Forge's bought free spins show the same way.
 - During free spins, bought or won, a big "Current total" sits across the top of the machine and counts up as each spin pays. The spins left stay beside it, small.
 - Casino stats: each game shows what you bet, what you won, its result (green up, red down), its rounds and its biggest win. A new chart shows your casino result day by day (the last 14 days on a phone, 30 on a PC).
 - Fixed: the per-game casino stats were wiped each time the game loaded. They are kept from now on.
+
+Released as v1.11.3.
+
 ## Secrets pay
 
 - Every secret now pays a one-time gift when you first find it: about half an hour of income. The toast says how much ("Secret found: Sunburn. +£1.2K").
@@ -50,6 +63,8 @@
 - Achievements lists every secret under the medals. Ones you haven't found say "Secret #N" and "?????"; found ones show their name and what they paid.
 - "In the zone" now needs a 400 tap combo, so it stays a real feat.
 - Secrets found before this update don't pay again.
+
+Released as v1.11.3.
 
 ## Loans: pick how long, pay back early
 
@@ -60,9 +75,13 @@
 - Spend smart (with the Bank on) can pay a loan early when nothing else pays back sooner.
 - A loan already running keeps its old payments.
 
+Released as v1.11.3.
+
 ## Tap combo up to x3
 
 - Keep tapping and the combo now climbs to x3 (it was x2), but slower: x2 at 155 taps in a row, x3 at 300. Tired hands still get at most x2, so a tapping app gains nothing.
+
+Released as v1.11.3.
 
 ## Neon Reef tumbles, with a growing multiplier
 
