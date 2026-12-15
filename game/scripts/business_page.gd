@@ -639,6 +639,8 @@ func _d_narrow() -> bool:
 func _d_fit_head() -> void:
 	if _d_boost_btn != null:
 		_d_boost_btn.visible = Game.companies() > 0 and not _d_narrow()
+	if _d_svc_btn != null:
+		_d_svc_btn.visible = Game.companies() > 0 and not _d_narrow()   # beside the inspector: the boost and this make way for the title
 	if _d_count != null:
 		# Beside the inspector the strip keeps income and the next step (the
 		# table lists the companies).
@@ -1561,7 +1563,8 @@ static func service_text() -> String:
 func _paint_service(b: Button, has: bool) -> void:
 	if b == null:
 		return
-	b.visible = has
+	if b != _d_svc_btn:
+		b.visible = has   # a computer: _d_fit_head() decides
 	if not has:
 		return
 	var due := not Game.needs_service().is_empty()

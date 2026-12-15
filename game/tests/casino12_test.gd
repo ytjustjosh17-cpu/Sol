@@ -523,6 +523,10 @@ func _pages() -> void:
 	main.push(bp)
 	await create_timer(0.8).timeout
 	var bb = bp._bet
+	# A known pile (1.11.2): the ladder's lowest step is chips / 500, so the
+	# chips left by the rounds above (about 495K, but it moved with timing)
+	# could make it 1,000 and ½ had nowhere to go.
+	g.casino["chips"] = 2.0e5
 	bb.value = 1000.0
 	bb.half.pressed.emit()
 	var v_half: float = bb.value
