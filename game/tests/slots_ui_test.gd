@@ -298,6 +298,7 @@ func _run() -> void:
 	_ok(CasinoGame.auto_stop_reason(10, big_x, false) != "" and CasinoGame.auto_stop_reason(10, 0.0, true) == "free spins", "a count of spins stops on a %d× win or free spins" % int(big_x))
 	_ok(CasinoGame.auto_stop_reason(till, big_x, false) == "" and CasinoGame.auto_stop_reason(till, huge_x - 0.1, false) == "", "Until free spins plays on through a %d× win" % int(big_x))
 	_ok(CasinoGame.auto_stop_reason(till, huge_x, false) != "" and CasinoGame.auto_stop_reason(till, 0.0, true) == "free spins", "Until free spins stops on free spins or a %d× win" % int(huge_x))
+	_ok(CasinoGame.auto_stop_reason(10, 0.0, false, true) == "the jackpot" and CasinoGame.auto_stop_reason(till, 0.0, false, true) == "the jackpot", "autospin always stops on a jackpot")
 	_ok(big_x >= 10.0 and huge_x > big_x, "the stop wins are well over the bet (%d×, %d×)" % [int(big_x), int(huge_x)])
 	# 1.11.x: no bet limit (your chips), typed bets, the payout cap said
 	# under the bet, and the Bonus card's bet sizes.
@@ -414,6 +415,12 @@ func _run() -> void:
 	var bn0 := int(g.counters.get("buy_n", 0))
 	var jps0 := int(g.counters.get("jackpots", 0))
 	var jp_want: float = g.jackpot_pot() * minf(cost / g.casino_ref_bet(), 1.0)
+	# The lobby names the game (stats and rakeback follow it); the same here.
+	var gid0: String = g.casino_game
+	g.casino_game = bp.game_id()
+	var cg0: Dictionary = g.casino_game_stats(bp.game_id()).duplicate()
+	var day0: Array = g.casino_days(1)[0]
+	var rk0: float = g.rake_waiting()
 	g.jp_force = 1
 	var bought: bool = bp.buy_bonus()
 	var forced_left: int = g.jp_force
@@ -465,6 +472,15 @@ func _run() -> void:
 	# one pay-out line for all its free spins (never a line a spin).
 	_ok(bp._machine.total.visible and absf(bp._machine.total.shown - float(bp._free_won)) < 0.01, "the current total on the machine is what the spins paid (%s)" % g.money(bp._machine.total.shown))
 	var vis: Array = CasinoGame._recent.get(bp.game_id(), [])
+	# Stats, the day chart and rakeback agree with the chips: a buy is one
+	# round of its price, its spins and jackpot are that round's win.
+	var cg1: Dictionary = g.casino_game_stats(bp.game_id())
+	var day1: Array = g.casino_days(1)[0]
+	_ok(absf(float(cg1.get("bet", 0.0)) - float(cg0.get("bet", 0.0)) - cost) < 0.01 and absf(float(cg1.get("won", 0.0)) - float(cg0.get("won", 0.0)) - fs_paid) < 0.01 and int(cg1.get("rounds", 0)) == int(cg0.get("rounds", 0)) + 1 and int(cg1.get("jackpots", 0)) == int(cg0.get("jackpots", 0)) + 1, "a bought bonus with a jackpot: the game's stats say one round, its price bet and what it paid (%s)" % str(cg1))
+	_ok(absf(float(day1[1]) - float(day0[1]) - cost) < 0.01 and absf(float(day1[2]) - float(day0[2]) - fs_paid) < 0.01, "the casino's day chart counts the same bet and win")
+	var rk_want: float = g.rake_for(cost, bp.game_id(), true) if g.casino_full() else 0.0
+	_ok(absf(g.rake_waiting() - rk0 - rk_want) < 0.001, "rakeback grows by the buy's rate on its price (%s, want %s)" % [g.money(g.rake_waiting() - rk0), g.money(rk_want)])
+	g.casino_game = gid0
 	_ok(vis.size() >= 2 and (vis[0] as Array).size() > 2 and (vis[1] as Array).size() > 2 and String(vis[0][2]) == "Bonus pay-out" and absf(float(vis[0][1]) - fs_paid) < 0.01 and String(vis[1][2]) == "Bonus" and absf(float(vis[1][1]) + cost) < 0.01, "This visit: a bonus buy is two lines, Bonus and Bonus pay-out (%s)" % str(vis.slice(0, 3)))
 	var bs = bp._bonus_sum
 	var fxb: float = float(bp._free_won) / bp.math.total_bet(bp._free_line)

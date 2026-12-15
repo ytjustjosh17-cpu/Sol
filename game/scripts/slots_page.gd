@@ -379,7 +379,7 @@ func _on_stopped() -> void:
 		auto_won += paid + last_jp
 	if auto_on:
 		# Small and normal wins play on; free spins or a big win stop it.
-		var why := CasinoGame.auto_stop_reason(auto_left, x, awarded > 0)
+		var why := CasinoGame.auto_stop_reason(auto_left, x, awarded > 0, last_jp > 0.0)
 		if why != "":
 			stop_auto()
 			if not from_auto:   # (free spins: the card says it)

@@ -616,7 +616,7 @@ func refresh() -> void:
 	_total_b.show_amount(on)
 	_total_b.modulate.a = 0.4 if (playing or _revealing) else 1.0
 	_clear_b.visible = not playing
-	_table.set_limit(Game.casino_max_bet())
+	_table.set_limit(Game.casino_max_win())   # no bet limit (1.11.x): the plaque names the payout cap
 	_table.queue_redraw()
 	_idle_row.visible = not playing
 	_play_row.visible = playing
@@ -1441,13 +1441,13 @@ class TableArt extends Control:
 		draw_line(r.position + Vector2(5, 3), Vector2(r.end.x - 5.0, r.position.y + 3.0), Color(UI.TEXT, 0.35), 1.0, true)
 
 	func _plaque(r: Rect2) -> void:
-		## The table's limit on a small engraved brass plaque.
+		## The table's payout cap (24 h of income) on a small engraved brass plaque.
 		if table.limit <= 0.0 or r.position.x < float(table.geo["disc"].end.x) + 8.0:
 			return
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(1, 3), r.size), 5.0), Color(UI.INK, 0.45))
 		draw_colored_polygon(UI.rounded_rect_poly(r, 5.0), UI.BRASS)
 		CasinoDecor.brass_rect(self, r, 5.0, 2.0)
-		draw_string(UI.SEMI, Vector2(r.position.x, r.position.y + 14.0), "MAX BET", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color(UI.INK, 0.75))
+		draw_string(UI.SEMI, Vector2(r.position.x, r.position.y + 14.0), "MAX WIN", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color(UI.INK, 0.75))
 		draw_string(UI.DISPLAY, Vector2(r.position.x, r.position.y + 29.0), Game.money_short(table.limit), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, UI.INK)
 
 	func _dashes(pts: PackedVector2Array, dash: float, gap: float, col: Color, w: float) -> void:

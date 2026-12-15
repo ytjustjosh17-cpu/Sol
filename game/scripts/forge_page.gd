@@ -552,7 +552,7 @@ func _finish(res: Dictionary) -> void:
 	_refresh_bet()
 	if auto_on:
 		# Small and normal wins play on; free spins (stopped above) or a big win stop it.
-		var why := CasinoGame.auto_stop_reason(auto_left, x, false)
+		var why := CasinoGame.auto_stop_reason(auto_left, x, false, last_jp > 0.0)
 		if why != "":
 			stop_auto()
 			Kit.toast("Autoplay stopped: " + why)

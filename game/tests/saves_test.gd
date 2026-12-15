@@ -666,6 +666,37 @@ func _old_saves() -> void:
 			main.show_page(ti)
 			await process_frame
 		_ok(is_instance_valid(main) and g.biz.size() == biz_keys.size(), "%s: every tab opens" % tag)
+		var cas_ok := false
+		if ver >= 38:
+			# The casino on an old save: its lobby, a slot and a table open, a
+			# bet and a pay-out land, and a save and load repairs nothing.
+			g.grant_node("u_casino")
+			g.grant_node("u_tables")
+			g.casino["chips"] = 1.0e6
+			# The lobby picks each game (as on a phone; on a computer main.push
+			# would swap it for the Casino section, so it is held here).
+			var cp: Control = load("res://scripts/casino_page.gd").new()
+			root.add_child(cp)
+			cp.push_page.connect(main.push)
+			await create_timer(0.6).timeout
+			var rk_ok: bool = is_finite(g.rake_total()) and g.rake_total() >= 0.0 and g.casino_days(7).size() == 7
+			for gid in ["classic", "roulette"]:
+				cp._open_game(gid, "res://scripts/%s.gd" % ("slots_page" if gid == "classic" else "roulette_page"), "classic" if gid == "classic" else "")
+				await create_timer(0.6).timeout
+				var bet: float = g.casino_ref_bet()
+				rk_ok = rk_ok and g.casino_stake(bet) and g.casino_pay(bet * 2.0) > 0.0
+				main.pop()
+				await create_timer(0.6).timeout
+			cas_ok = rk_ok and cp.is_inside_tree()
+			cp.queue_free()
 		main.queue_free()
 		await process_frame
+		if ver >= 38:
+			g.casino_game = ""
+			var cd: Dictionary = g.to_dict()
+			_fresh_device()
+			cd["saved_at"] = g.now()
+			_put(g.SAVE_PATH, JSON.stringify(cd))
+			g.load_game()
+			_ok(cas_ok and g.load_notice == "" and float(g.casino_game_stats("classic").get("rounds", 0.0)) == 1.0 and g.rake_total() > 0.0, "%s: the casino opens, plays and saves with no repair (%s)" % [tag, g.load_notice])
 	_fresh_device()

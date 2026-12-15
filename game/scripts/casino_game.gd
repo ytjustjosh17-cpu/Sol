@@ -656,7 +656,7 @@ func _desk_keys_line() -> void:
 var _desk_info: VBoxContainer
 var _desk_play: PlayStats
 var _keys_more: KeysBlock   # a computer: the game's other keys, in the rail
-var _rail_trim: Label   # "2% of wins feeds the jackpot", under the chips
+var _rail_trim: Label   # "3% of wins feeds the jackpot" (trim_text()), under the chips
 var _desk_recent: RecentRounds
 # A computer: the rounds played at each game since the app opened (game id ->
 # [[stake, net], ...], newest first; a named line is [0, net, "Bonus"]).
@@ -1344,7 +1344,7 @@ static func jackpot_note() -> Label:
 
 
 static func jackpot_odds() -> String:
-	## "12,000": the 1 in N chance a qualifying bet wins, from Data.
+	## "8,000": the 1 in N chance a qualifying bet wins, from Data.
 	return Game.group(int(round(1.0 / Data.JP_CHANCE)))
 
 
@@ -1883,11 +1883,13 @@ func auto_spin() -> bool:
 const AUTO_TILL_FREE := -1   # auto_left for "Until free spins"
 
 
-static func auto_stop_reason(left: int, x: float, free_won: bool) -> String:
+static func auto_stop_reason(left: int, x: float, free_won: bool, jackpot := false) -> String:
 	## Why autospin stops after a round, or "" to play on. Small and normal
-	## wins never stop it: only free spins, or a win of at least
+	## wins never stop it: only a jackpot, free spins, or a win of at least
 	## Data.AUTO_STOP_BIG_X times the bet (Data.AUTO_STOP_HUGE_X when it runs
 	## until free spins). No chips, the count and STOP are handled by the page.
+	if jackpot:
+		return "the jackpot"
 	if free_won:
 		return "free spins"
 	var cap: float = Data.AUTO_STOP_HUGE_X if left == AUTO_TILL_FREE else Data.AUTO_STOP_BIG_X

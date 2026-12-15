@@ -719,7 +719,7 @@ func refresh() -> void:
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var won := float(Game.counters.get("casino_won", 0.0))
 	var net := won - bet
-	_stats.set_texts("Your stats", "Wins up to %s a round · biggest win %s" % [Game.money_short(Game.casino_max_win()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 and float(Game.counters.get("casino_best", 0.0)) > 0.0 else "Max bet %s" % Game.money_short(Game.casino_max_bet()), Plain.signed(net) if bet > 0.0 else "")
+	_stats.set_texts("Your stats", "Wins up to %s a round · biggest win %s" % [Game.money_short(Game.casino_max_win()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 and float(Game.counters.get("casino_best", 0.0)) > 0.0 else "Wins up to %s a round" % Game.money_short(Game.casino_max_win()), Plain.signed(net) if bet > 0.0 else "")
 
 
 func _desk_teaser() -> VBoxContainer:

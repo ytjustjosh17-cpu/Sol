@@ -7,6 +7,7 @@
 - Buying spins the reels first: they land the scatters (about 1.7 s, tap Spin to skip; calm with Less motion), then the free spins start.
 - A buy gives 10 free spins most of the time, 15 now and then and 20 rarely, with more scatters landing to match (Sun Forge: 15, 20 or 25, with 4, 5 or 6 sigils paying to match). The price went up to match, so a buy pays back what it did on average.
 - Fixed: autospin could stop or change your bet after a small win. The bet stays as set, and autospin stops only on free spins, a big win (20× for a count, 50× until free spins), running out of chips, or a tap.
+- Autospin now also stops on a jackpot (it used to keep spinning behind the jackpot show). Blackjack's brass plaque and the lobby's stats line now show the most one round can pay, not a max bet (there is no bet limit).
 - When autospin wins free spins it stops and shows "Free spins! Spent to get here: £X" with what you bet and won. Tap Start free spins (or Spin) when you are ready.
 
 ## Service all on the Business tab
