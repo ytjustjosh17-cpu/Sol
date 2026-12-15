@@ -1007,6 +1007,13 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		if typeof(bk46) == TYPE_DICTIONARY and typeof(bk46.get("loan")) == TYPE_DICTIONARY:
 			bk46["loan"] = loan_v46(bk46["loan"])
 		v = 46
+	if v < 47:
+		# v47: the casino's day-by-day result (counters.cas_day) starts empty;
+		# the all-time and per-game totals already recorded stay as they are.
+		var cn47 = d.get("counters", {})
+		if typeof(cn47) == TYPE_DICTIONARY and typeof(cn47.get("cas_day")) != TYPE_ARRAY:
+			cn47["cas_day"] = []
+		v = 47
 	d["version"] = v
 	return d
 
@@ -1442,6 +1449,8 @@ static func _version_floor(d: Dictionary) -> int:
 	var bk_f = d.get("bank")
 	if best >= 45 and typeof(bk_f) == TYPE_DICTIONARY and typeof(bk_f.get("loan")) == TYPE_DICTIONARY and (bk_f["loan"] as Dictionary).has("owed"):
 		best = maxi(best, 46)   # a v46 loan (the v46 step leaves one alone anyway)
+	if best >= 46 and typeof(d.get("counters")) == TYPE_DICTIONARY and (d["counters"] as Dictionary).has("cas_day"):
+		best = maxi(best, 47)   # the casino's day-by-day result (its step only fills a missing list)
 	return best
 
 
@@ -1593,6 +1602,9 @@ func _tidy_map(v: Dictionary, kind: String, path: String, depth: int) -> int:
 	## price or its start).
 	var n := 0
 	for id in v.keys():
+		if path == "counters" and COUNTER_LISTS.has(id):
+			n += _tidy_counter_list(v, String(id))
+			continue
 		if not _fits(v[id], kind):
 			v.erase(id)
 			n += 1
@@ -1602,6 +1614,42 @@ func _tidy_map(v: Dictionary, kind: String, path: String, depth: int) -> int:
 		for id in v.keys():
 			n += _tidy_list(v[id], [0.0], path + ".*", depth + 1, true)
 	return n
+
+
+# The two counters that are not plain numbers: the casino's per-game stats
+# ("cg": game id -> {rounds, bet, won, ...}) and its day-by-day result
+# ("cas_day": [[day, bet, won], ...]). Before 1.11.x the number check took
+# "cg" out on every load, so the per-game stats started again each visit.
+const COUNTER_LISTS := ["cg", "cas_day"]
+
+
+static func _tidy_counter_list(v: Dictionary, id: String) -> int:
+	var x = v[id]
+	if id == "cg":
+		if typeof(x) != TYPE_DICTIONARY:
+			v.erase(id)
+			return 1
+		var n := 0
+		for g in (x as Dictionary).keys():
+			var st = x[g]
+			if typeof(st) != TYPE_DICTIONARY:
+				x.erase(g)
+				n += 1
+				continue
+			for k in (st as Dictionary).keys():
+				if not _fits(st[k], "n"):
+					st.erase(k)
+					n += 1
+		return n
+	if typeof(x) != TYPE_ARRAY:
+		v.erase(id)
+		return 1
+	var a: Array = x
+	var keep := a.filter(func(e): return typeof(e) == TYPE_ARRAY and (e as Array).size() == 3 and _fits(e[0], "n") and _fits(e[1], "n") and _fits(e[2], "n"))
+	var bad := a.size() - keep.size()
+	if bad > 0:
+		v[id] = keep
+	return bad
 
 
 func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) -> int:

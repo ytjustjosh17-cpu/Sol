@@ -482,7 +482,13 @@ func _finish(res: Dictionary) -> void:
 	var b := float(res["bet"])
 	var x := paid / maxf(b, 0.0001)
 	var st := math.buy_cost(b) if bool(res.get("bought", false)) else float(res.get("stake", b))
+	var bought := bool(res.get("bought", false))
+	note_rounds = not bought   # "This visit": a bought feature is its price, then its pay-out
 	win_fx(paid, st, INF)   # the forge has its own big-win banner below
+	note_rounds = true
+	if bought:
+		note_line("Bonus", -st)
+		note_line("Bonus pay-out", paid + last_jp)
 	if not (res.get("feature", {}) as Dictionary).is_empty() and paid > 0.0:
 		# The round's total already counted up through the free spins: it stays.
 		status.count_total(paid, paid, "Win" if CasinoGame.is_real_win(paid, st) else "Back")

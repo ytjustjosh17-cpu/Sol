@@ -32,6 +32,7 @@ var _shown_chips := 0.0         # what the status row shows (lags while reels sp
 var _busy := false              # reels moving or a result still playing out
 var _free_left := 0
 var _free_won := 0.0
+var _free_jp := 0.0   # jackpots won inside these free spins (in the pay-out line)
 var _free_line := 0.0
 var _free_cost := 0.0   # what a bought feature cost (0 when spins were won): its spins must beat it to be a "win"
 var _last: Dictionary = {}      # last result, for tests
@@ -285,6 +286,7 @@ func _play(res: Dictionary) -> void:
 		status.count_total(_free_won - float(res.get("paid", 0.0)), _free_won - float(res.get("paid", 0.0)), "Free spins total")   # the total so far stays up while the reels turn
 	else:
 		status.clear_win()
+		_machine.total.stop()   # a paid spin: the last feature's total goes
 	status.set_chips(_shown_chips)
 	_update_buttons()
 	_machine.spin_to(res)
@@ -302,11 +304,17 @@ func _on_stopped() -> void:
 	var x := paid / maxf(tb, 0.0001)
 	# The page's own win sounds (win_fx keeps the jackpot's): a big win rings
 	# out with coins and confetti, a real win chimes, a part refund clinks.
+	# A free spin isn't its own line in "This visit": the feature is one pay-out line.
+	note_rounds = not bool(res.get("free", false))
 	win_fx(paid, st_eff, INF, _machine.get_global_rect().get_center())
+	note_rounds = true
 	if bool(res.get("free", false)):
+		_free_jp += last_jp
 		# Free spins: the status row keeps the running total, this spin's
-		# win counting up into it (_free_won already holds it: paid first).
+		# win counting up into it (_free_won already holds it: paid first),
+		# and so does the big total across the top of the machine.
 		status.count_total(_free_won - paid, _free_won, "Free spins total")
+		_machine.total.count(_free_won - paid, _free_won)
 	var real := CasinoGame.is_real_win(paid, st_eff)
 	var huge := real and paid >= st_eff * BIG_WIN_X
 	if huge:
@@ -334,7 +342,9 @@ func _on_stopped() -> void:
 		if not was_free:
 			_free_line = line_bet()
 			_free_won = 0.0
+			_free_jp = 0.0
 			_free_cost = 0.0   # won, not bought
+			_machine.total.count(0.0, 0.0)
 		_free_left += awarded
 		_save_free({})
 		Kit.sound("sun")
@@ -350,6 +360,8 @@ func _on_stopped() -> void:
 		var fb := math.total_bet(_free_line)
 		var won := _free_cost <= 0.0 or _free_won > _free_cost
 		bonus_summary(_machine, "%s · free spins" % String(SlotMath.THEMES[theme_id]["name"]) if won else String(SlotMath.THEMES[theme_id]["name"]), _free_won, fb)
+		# "This visit": the whole feature as one line, what its spins really paid.
+		note_line("Bonus pay-out" if _free_cost > 0.0 else "Free spins pay-out", _free_won + _free_jp)
 		status.win_c.text = "Free spins won"   # the total stays (its count-up runs on)
 		_clear_free()
 		wait = maxf(wait, 2.0)
@@ -388,7 +400,7 @@ func _on_stopped() -> void:
 func _save_free(_res: Dictionary) -> void:
 	## Free spins survive closing the app (they were paid for or won), with
 	## the feature's state: the meter (Neon Reef) or the sticky wilds (Iron Vault).
-	Game.ui["slots_free"] = {"theme": theme_id, "left": _free_left, "line": _free_line, "won": _free_won, "cost": _free_cost, "run": Game.rebirths(), "fs": math.free_state()}
+	Game.ui["slots_free"] = {"theme": theme_id, "left": _free_left, "line": _free_line, "won": _free_won, "jp": _free_jp, "cost": _free_cost, "run": Game.rebirths(), "fs": math.free_state()}
 	Game.save_game()
 
 
@@ -422,6 +434,7 @@ func _resume_free() -> void:
 	_free_left = int(f.get("left", 0))
 	_free_line = float(f.get("line", 0.0))
 	_free_won = float(f.get("won", 0.0))
+	_free_jp = float(f.get("jp", 0.0))
 	_free_cost = float(f.get("cost", 0.0))
 	if _free_left <= 0:
 		Game.ui.erase("slots_free")
@@ -431,6 +444,7 @@ func _resume_free() -> void:
 	math.set_free_state(fsd if fsd is Dictionary else {})
 	_machine.sync_free(math.fs)
 	_machine.set_free(_free_left, _free_won)
+	_machine.total.count(_free_won, _free_won)
 	await get_tree().create_timer(0.8).timeout
 	if is_inside_tree() and not _busy:
 		_machine.banner("FREE SPINS", "%d left" % _free_left, 1.4)
@@ -493,9 +507,12 @@ func buy_bonus(line := -1.0) -> bool:
 	_shown_chips = before - cost
 	status.set_chips(_shown_chips)
 	status.clear_win()
+	note_line("Bonus", -cost)   # "This visit": the price, then one pay-out line at the end
 	_free_line = lb
 	_free_won = 0.0
+	_free_jp = 0.0
 	_free_cost = cost
+	_machine.total.count(0.0, 0.0)
 	_free_left = SlotMath.FREE_SPINS
 	math.free_begin()   # a fresh feature (a won one starts inside the maths)
 	_machine.sync_free(math.fs)
@@ -652,6 +669,7 @@ class SlotMachine extends Control:
 	var _rng := RandomNumberGenerator.new()
 	var _reels: Control             # clipped layer for the reels
 	var _over: Control              # lines and banners on top
+	var total: CasinoGame.TotalTag  # free spins: "Current total" across the top
 	var _ban: Control               # a computer: the win sign over everything (fades as a whole)
 	# A computer: a whole cabinet in its own room (SlotsPage.Cab).
 	var _desk := false
@@ -722,6 +740,8 @@ class SlotMachine extends Control:
 		_over.clip_contents = true   # banner rays stay inside the cabinet
 		add_child(_over)
 		_over.draw.connect(_draw_over)
+		total = CasinoGame.TotalTag.new()
+		add_child(total)
 		if _desk:
 			_ban = Control.new()
 			_ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -746,6 +766,7 @@ class SlotMachine extends Control:
 			_reels.size = w.size
 			_over.position = Vector2.ZERO
 			_over.size = size
+			_place_total()
 			if _ban != null:
 				_ban.size = size
 			_redraw())
@@ -1116,7 +1137,19 @@ class SlotMachine extends Control:
 	func set_free(left: int, won: float) -> void:
 		_free_left = left
 		_free_won = won
+		total.left = left
 		_redraw()
+
+	func _place_total() -> void:
+		## Over the marquee's plate (a phone) or inside the topper's sign (a computer).
+		var r := Rect2(Vector2(12, 7), Vector2(size.x - 24.0, 40.0))
+		if _desk and not _L.is_empty():
+			var t: Rect2 = _L["top"]
+			r = t.grow(-(float(_L["ft"]) + 2.0))   # inside the frame, over the bulbs: big enough to read
+			r.size.y = minf(r.size.y, 64.0)
+			r.position.y = t.get_center().y - r.size.y * 0.5
+		total.position = r.position
+		total.size = r.size
 
 	func _process(delta: float) -> void:
 		_t += delta
@@ -1255,8 +1288,9 @@ class SlotMachine extends Control:
 			var fx := "" if (tumble or sticky_on) else " · ×%d" % int(SlotMath.FREE_MULT)   # the Reef and the Vault pay their own way
 			title = ("%d SPINS LEFT · WON %s" % [_free_left, Game.money_short(_free_won)]) if _free_won > 0.0 else "FREE SPINS · %d LEFT%s" % [_free_left, fx]
 		var tcol: Color = UI.GOLD if _free_left > 0 else UI.TEXT
-		draw_string(UI.DISPLAY, Vector2(1, 43), title, HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, Color(UI.INK, 0.9))
-		draw_string(UI.DISPLAY, Vector2(0, 42), title, HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, tcol)
+		if not total.visible:   # free spins: the current total covers the plate
+			draw_string(UI.DISPLAY, Vector2(1, 43), title, HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, Color(UI.INK, 0.9))
+			draw_string(UI.DISPLAY, Vector2(0, 42), title, HORIZONTAL_ALIGNMENT_CENTER, s.x, 20, tcol)
 		# Reel window: a recessed bezel with a gold lip and four studs.
 		var w := _window()
 		draw_colored_polygon(UI.rounded_rect_poly(w.grow(9.0), 10.0), Color(UI.INK, 0.65))

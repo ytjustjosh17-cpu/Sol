@@ -659,7 +659,8 @@ var _keys_more: KeysBlock   # a computer: the game's other keys, in the rail
 var _rail_trim: Label   # "2% of wins feeds the jackpot", under the chips
 var _desk_recent: RecentRounds
 # A computer: the rounds played at each game since the app opened (game id ->
-# [[stake, net], ...], newest first). Not saved: the rail's "This visit".
+# [[stake, net], ...], newest first; a named line is [0, net, "Bonus"]).
+# Not saved: the rail's "This visit".
 static var _recent := {}
 const RECENT_KEEP := 10
 
@@ -746,13 +747,29 @@ func _fit_rail_info() -> void:
 			_desk_recent.visible = on
 
 
+## win_fx adds each round to "This visit" unless a page turns this off
+## (free spins: the page notes the feature as one pay-out line instead).
+var note_rounds := true
+var last_jp := 0.0   # the jackpot the last win_fx paid (0 for none)
+
+
+func note_line(what: String, net: float) -> void:
+	## A computer: a named line in "This visit" ("Bonus", "Bonus pay-out").
+	_note(0.0, net, what)
+
+
 func _note_round(stake: float, net: float) -> void:
 	## A computer: a round ended (win_fx), so the rail's list gains it.
-	if not Kit.desktop or stake <= 0.0:
+	if not note_rounds or stake <= 0.0:
 		return
+	_note(stake, net, "")
+
+
+func _note(stake: float, net: float, what: String) -> void:
+	## Kept on a phone too (ten small entries a game; only the PC rail shows them).
 	var gid := game_id()
 	var list: Array = _recent.get(gid, [])
-	list.push_front([stake, net])
+	list.push_front([stake, net, what] if what != "" else [stake, net])
 	if list.size() > RECENT_KEEP:
 		list.resize(RECENT_KEEP)
 	_recent[gid] = list
@@ -838,15 +855,17 @@ class RecentRounds extends VBoxContainer:
 		for i in n:
 			var stake := float(list[i][0])
 			var net := float(list[i][1])
+			var what := String(list[i][2]) if (list[i] as Array).size() > 2 else ""
 			var r := HBoxContainer.new()
 			r.custom_minimum_size.y = ROW_H
 			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var l := UI.label("Bet " + Game.money_short(stake), Kit.fs_secondary(), UI.sub())
+			var l := UI.label(what if what != "" else "Bet " + Game.money_short(stake), Kit.fs_secondary(), UI.sub())
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			r.add_child(l)
 			var won := net > 0.004
-			var t := ("+" if won else ("-" if net < -0.004 else "")) + Game.money_short(absf(net))
+			var amt := Game.money(absf(net)) if what != "" else Game.money_short(absf(net))   # a named line in full: "Bonus  -£1,000,000"
+			var t := ("+" if won else ("-" if net < -0.004 else "")) + amt
 			var v := UI.label(t, Kit.fs_secondary(), UI.GOLD if won else UI.sub(), won)
 			v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			r.add_child(v)
@@ -1748,6 +1767,7 @@ func win_fx(paid: float, stake: float, big_x := CONFETTI_X, at := Vector2.INF) -
 	## a big one throws confetti, a loss gives a soft tap. Never blocks a tap.
 	## A jackpot won on this round is paid here and gets its own celebration.
 	var jp := Game.settle_jackpot()
+	last_jp = jp
 	_note_round(stake, paid + jp - stake)   # a computer: the rail's "This visit"
 	if room != null and (jp > 0.0 or is_real_win(paid, stake)):
 		room.flash(jp > 0.0 or paid >= stake * big_x)   # the room's lights answer a win
@@ -2628,6 +2648,78 @@ class StatusRow extends HBoxContainer:
 		var whole := CasinoGame.is_whole(from) and CasinoGame.is_whole(to)
 		_tw = create_tween()
 		_tw.tween_method(func(f: float): win_l.text = Game.money_short(roundf(f) if whole else f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+
+
+class TotalTag extends Control:
+	## Free spins (bought or won): "Current total" and the amount, big in
+	## GOLD, on a dark plate across the top of the machine, with the spins
+	## left small at its right. Each spin's pay counts up into it (one tween
+	## on `shown`, which only redraws this small plate). Never takes a tap.
+	const BIG := 28.0     # the amount at most (UI.FS_FIGURE)
+	const SMALL := 13.0   # the caption and the spins left (UI.FS_CAPTION)
+	var shown := 0.0:
+		set(v):
+			shown = v
+			queue_redraw()
+	var left := 0:
+		set(v):
+			if v != left:
+				left = v
+				queue_redraw()
+	var _tw: Tween
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+
+	func count(from: float, to: float) -> void:
+		## The total so far, counting up from `from` to `to` (0.6 s, quint out).
+		visible = true
+		if _tw and _tw.is_valid():
+			_tw.kill()
+		if Motion.reduced() or absf(to - from) < 0.005:
+			shown = to
+			return
+		shown = from
+		_tw = create_tween()
+		_tw.tween_property(self, "shown", to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+
+	func stop() -> void:
+		if _tw and _tw.is_valid():
+			_tw.kill()
+		visible = false
+
+	func _draw() -> void:
+		if size.x < 60.0 or size.y < 16.0:
+			return
+		var r := Rect2(Vector2.ZERO, size)
+		var rad := minf(r.size.y * 0.5, 14.0)
+		draw_colored_polygon(UI.rounded_rect_poly(r, rad), UI.INK)
+		var edge := UI.rounded_rect_poly(r.grow(-0.5), rad)
+		edge.append(edge[0])
+		draw_polyline(edge, Color(UI.GOLD, 0.6), 1.0, true)
+		var cap := "Current total"
+		var amt := Game.money(shown)
+		var lt := ("%d LEFT" % left) if left > 0 else ""
+		var sm := int(SMALL)
+		var big := int(clampf(r.size.y * 0.66, SMALL, BIG))
+		var lw := UI.SEMI.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, sm).x + 14.0 if lt != "" else 0.0
+		var room := r.size.x - 24.0 - lw * 2.0   # kept centred: the same room either side
+		var cw := UI.SEMI.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, sm).x
+		var aw := UI.DISPLAY.get_string_size(amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+		while big > sm and cw + 10.0 + aw > room:
+			big -= 1
+			aw = UI.DISPLAY.get_string_size(amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+		var show_cap := cw + 10.0 + aw <= room
+		var gw := (cw + 10.0 + aw) if show_cap else aw
+		var x := (r.size.x - gw) * 0.5
+		var base := r.size.y * 0.5 + float(big) * 0.36
+		if show_cap:
+			draw_string(UI.SEMI, Vector2(x, r.size.y * 0.5 + float(sm) * 0.36), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, sm, UI.SUB)
+			x += cw + 10.0
+		draw_string(UI.DISPLAY, Vector2(x, base), amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big, UI.GOLD)
+		if lt != "":
+			draw_string(UI.SEMI, Vector2(r.size.x - lw - 4.0, r.size.y * 0.5 + float(sm) * 0.36), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, sm, UI.SUB)
 
 
 class BonusSummary extends Control:

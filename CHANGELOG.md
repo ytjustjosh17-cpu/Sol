@@ -1,5 +1,11 @@
 # Changelog
 
+## Casino: clearer totals and stats
+
+- Slots, "This visit" (PC): a bonus buy is now two lines, "Bonus" with its price and "Bonus pay-out" with what all its free spins paid, not one line a spin. Free spins won in play add one "Free spins pay-out" line. Sun Forge's bought free spins show the same way.
+- During free spins, bought or won, a big "Current total" sits across the top of the machine and counts up as each spin pays. The spins left stay beside it, small.
+- Casino stats: each game shows what you bet, what you won, its result (green up, red down), its rounds and its biggest win. A new chart shows your casino result day by day (the last 14 days on a phone, 30 on a PC).
+- Fixed: the per-game casino stats were wiped each time the game loaded. They are kept from now on.
 ## Secrets pay
 
 - Every secret now pays a one-time gift when you first find it: about half an hour of income. The toast says how much ("Secret found: Sunburn. +£1.2K").

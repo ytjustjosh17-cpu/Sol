@@ -1053,6 +1053,21 @@ func _run() -> void:
 	var cg: Dictionary = game.casino_game_stats("blackjack")
 	_check(float(cg["rounds"]) == cg_n + 1.0 and float(cg["bet"]) >= 200.0 and float(cg["wins"]) >= 1.0 and float(cg["best"]) >= 400.0, "casino stats: a hand with a double is one round, its wins and best are kept (%s)" % str(cg))
 	game.casino_game = ""
+	# The per-game stats and the day-by-day result survive a reload (the save
+	# check once took "cg" out of counters on every load), and today's bar is
+	# what was really bet and paid.
+	var cd_today: Array = game.casino_days(14)[-1]
+	_check(game.casino_days(14).size() == 14 and float(cd_today[1]) >= 300.0 and float(cd_today[2]) >= 410.0, "casino stats: today's bet and won are kept day by day (%s)" % str(cd_today))
+	game.save_game()
+	game.load_game()
+	var cg2: Dictionary = game.casino_game_stats("blackjack")
+	var cd2: Array = game.casino_days(14)[-1]
+	_check(float(cg2.get("rounds", 0.0)) == float(cg["rounds"]) and absf(float(cd2[2]) - float(cd_today[2])) < 0.01, "casino stats: per game and per day survive a reload (%s)" % str(cg2))
+	var old46 = JSON.parse_string(JSON.stringify(game.to_dict()))
+	old46["version"] = 46
+	(old46["counters"] as Dictionary).erase("cas_day")
+	var mig46: Dictionary = game._migrate(old46)
+	_check(typeof(mig46["counters"].get("cas_day")) == TYPE_ARRAY and (mig46["counters"]["cas_day"] as Array).is_empty() and mig46["counters"].has("casino_bet"), "v46 save: the day-by-day result starts empty, the totals stay")
 	# Jackpot: a shared pot in hours of income, won by a rare seeded roll.
 	game.income_per_hour = 1.0e9   # a grown empire, so the pot is above its floor
 	game.casino["chips"] = 1.0e12
@@ -6863,6 +6878,8 @@ func _map_gone(game) -> void:
 	var want: Dictionary = base.duplicate(true)
 	want["version"] = game.SAVE_VERSION
 	want["lf"] = game.lf_default()   # v45: Landfall, never played
+	if not (want["counters"] as Dictionary).has("cas_day"):
+		want["counters"]["cas_day"] = []   # v47: the casino's day-by-day result, empty
 	_check(int(mg["version"]) == game.SAVE_VERSION and not mg.has("map") and JSON.stringify(mg) == JSON.stringify(want), "map gone: a v43 save loses its map field and nothing else")
 	_check(game.save_version_of(old) == 43, "map gone: a v43 save still reads as v43")
 	var dmg: Dictionary = old.duplicate(true)

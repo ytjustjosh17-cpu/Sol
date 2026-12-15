@@ -1,9 +1,10 @@
 class_name CasinoStatsPage
 extends Page
 ## Casino stats, pushed from the casino lobby: the all-time result in big
-## type, the totals in two columns, then each game you've played with its
-## rounds, its best win and its result (no percentages: the owner keeps
-## return figures off the casino screens).
+## type, the result day by day (a bar a day, last 14 days on a phone, 30 on
+## a computer), the totals, then each game you've played with its rounds,
+## what you bet and won there, its result and its best win (no percentages:
+## the owner keeps return figures off the casino screens).
 
 const TOTALS := [
 	["rounds", "Rounds played"],
@@ -23,6 +24,8 @@ var _net_sub: Label
 var _cells := {}
 var _games: VBoxContainer
 var _sig := ""
+var _days: DayBars
+var _days_l: Label   # the days' result, "▲ +£1.2M"
 
 
 func _init() -> void:
@@ -45,6 +48,11 @@ func build() -> void:
 	_net_sub = UI.label("", UI.FS_CAPTION, UI.sub())
 	_net_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hp.add_child(_net_sub)
+	var dc := card()
+	var dp := padded(dc, 16, 8)
+	dp.add_child(_days_head("Last %d days" % PHONE_DAYS, UI.FS_CAPTION))
+	_days = DayBars.new(PHONE_DAYS)
+	dp.add_child(_days)
 	var tc := card()
 	var tp := padded(tc, 16, 0)
 	var grid := GridContainer.new()
@@ -90,6 +98,10 @@ func _build_desk() -> void:
 	_net_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_net_sub)
 	p.body.add_child(DeskUI.hairline())
+	p.body.add_child(_days_head("Last %d days" % DESK_DAYS, Kit.fs_caption()))
+	_days = DayBars.new(DESK_DAYS)
+	p.body.add_child(_days)
+	p.body.add_child(DeskUI.hairline())
 	_grid = GridContainer.new()
 	_grid.columns = 3 if Kit.inspector_width() >= 480.0 or not Kit.pane_open else 2
 	_grid.add_theme_constant_override("h_separation", 16)
@@ -105,6 +117,8 @@ func _build_desk() -> void:
 	_table = DeskTable.new([
 		{"key": "name", "title": "Game", "min": 96, "semibold": true},
 		{"key": "rounds", "title": "Rounds", "width": 60, "align": "right"},
+		{"key": "bet", "title": "Bet", "width": 72, "align": "right", "tip": "Bet in total"},
+		{"key": "won", "title": "Won", "width": 72, "align": "right", "tip": "Won in total"},
 		{"key": "best", "title": "Best", "width": 64, "align": "right", "tip": "Biggest win"},
 		{"key": "net", "title": "Result", "width": 72, "align": "right", "tip": "Won less bet"},
 	], "rounds", false)
@@ -135,7 +149,13 @@ func _fit_table() -> void:
 	if _grid.columns != cols:
 		_grid.columns = cols
 	var need := 24.0 + 12.0 + 96.0 + 60.0 + 72.0 + 3.0 * 12.0   # picture, name, Rounds, Result
-	_table.set_column_visible("best", room >= need + 64.0 + 12.0)
+	# Then Best, Won and Bet, as the room allows (Bet goes first).
+	var best_on := room >= need + 64.0 + 12.0
+	var won_on := best_on and room >= need + 64.0 + 72.0 + 24.0
+	var bet_on := won_on and room >= need + 64.0 + 144.0 + 36.0
+	_table.set_column_visible("best", best_on)
+	_table.set_column_visible("won", won_on)
+	_table.set_column_visible("bet", bet_on)
 
 
 func _desk_rows() -> void:
@@ -158,10 +178,11 @@ func _desk_rows() -> void:
 				(", %d jackpot%s" % [jps, "" if jps == 1 else "s"]) if jps > 0 else "",
 				(" Last played " + DeskCasino.last_text(float(st.get("last", 0.0))).to_lower() + ".") if float(st.get("last", 0.0)) > 0.0 else ""],
 			"cells": {"name": String(gm[1]), "rounds": Game.group(int(rounds)),
+				"bet": Game.money_short(g_bet), "won": Game.money_short(float(st.get("won", 0.0))),
 				"best": Game.money_short(float(st.get("best", 0.0))) if float(st.get("best", 0.0)) > 0.0 else "None",
 				"net": Plain.signed(g_net)},
 			"colors": {"net": UI.UP if g_net >= 0.0 else UI.DOWN},
-			"sort": {"rounds": rounds, "best": float(st.get("best", 0.0)), "net": g_net}})
+			"sort": {"rounds": rounds, "bet": g_bet, "won": float(st.get("won", 0.0)), "best": float(st.get("best", 0.0)), "net": g_net}})
 	_table.set_rows(rows)
 
 
@@ -191,6 +212,7 @@ func refresh() -> void:
 	}
 	for k in vals.keys():
 		(_cells[k] as Label).text = String(vals[k])
+	_paint_days()
 	if _table != null:
 		_desk_rows()
 		return
@@ -234,9 +256,124 @@ func _games_list() -> void:
 		var r := Row.new("", "", false)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.set_lead(CasinoPage.CasinoArt.new(String(gm[0]), 40.0))
-		var sub := rounds_text(int(rounds))
+		var sub := "%s · Bet %s · Won %s" % [rounds_text(int(rounds)), Game.money_short(g_bet), Game.money_short(g_won)]
 		if float(st.get("jackpots", 0.0)) > 0.0:
 			sub += " · %d jackpot%s" % [int(st["jackpots"]), "" if int(st["jackpots"]) == 1 else "s"]
 		var best := ("Biggest win " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""
-		r.set_texts(String(gm[1]), sub, Plain.signed(g_net), best)
+		r.set_texts(String(gm[1]), sub, updown(g_net), best)
+		r.value_l.add_theme_color_override("font_color", UI.UP if g_net >= 0.0 else UI.DOWN)
 		_games.add_child(r)
+
+
+const PHONE_DAYS := 14
+const DESK_DAYS := 30
+const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+static func updown(v: float) -> String:
+	## "▲ +£1.2K", "▼ -£40", "£0": never colour alone.
+	var t := Plain.signed(v)
+	if t == Game.money_short(0.0):
+		return t
+	return ("▲ " if v > 0.0 else "▼ ") + t
+
+
+static func day_text(day: int) -> String:
+	## A local day number as "14 Dec".
+	var d := Time.get_date_dict_from_unix_time(day * 86400)
+	return "%d %s" % [int(d["day"]), MONTHS[clampi(int(d["month"]) - 1, 0, 11)]]
+
+
+func _days_head(text: String, fs: int) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	var l := UI.label(text, fs, UI.sub())
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	_days_l = UI.label("", fs, UI.TEXT, true)
+	h.add_child(_days_l)
+	return h
+
+
+func _paint_days() -> void:
+	if _days == null:
+		return
+	var list: Array = Game.casino_days(_days.n)
+	var net := 0.0
+	for e in list:
+		net += float(e[2]) - float(e[1])
+	_days_l.text = updown(net)
+	_days_l.add_theme_color_override("font_color", UI.sub() if Plain.signed(net) == Game.money_short(0.0) else (UI.UP if net > 0.0 else UI.DOWN))
+	_days.set_days(list)
+
+
+class DayBars extends Control:
+	## The casino's result a day at a time: a bar up (UP) for a day that came
+	## out ahead, down (DOWN) for one behind, nothing on a day with no play,
+	## about a zero line, with round figures at the right and the first day
+	## and Today under it. Draws once per change of the numbers.
+	var n := 14
+	var _list: Array = []
+	var _sig := ""
+
+	func _init(days: int) -> void:
+		n = days
+		custom_minimum_size = Vector2(0, 132 if not Kit.desktop else 150)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	func set_days(list: Array) -> void:
+		var sig := str(list)
+		if sig == _sig:
+			return
+		_sig = sig
+		_list = list
+		queue_redraw()
+
+	func _draw() -> void:
+		if size.x < 60.0 or _list.is_empty():
+			return
+		var fs := Kit.fs_caption()
+		var foot := float(fs) + 8.0
+		var nets: Array = []
+		var lo := 0.0
+		var hi := 0.0
+		var any := false
+		for e in _list:
+			var played := float(e[1]) > 0.0 or float(e[2]) > 0.0
+			var v := float(e[2]) - float(e[1])
+			nets.append(v if played else NAN)
+			if played:
+				any = true
+				lo = minf(lo, v)
+				hi = maxf(hi, v)
+		var plot := Rect2(Vector2(0, 6), Vector2(size.x, size.y - foot - 6.0))
+		if not any:
+			ChartKit.empty(self, plot, "No casino play in these days")
+		else:
+			var sp := ChartKit.span(lo, hi, 0.08)
+			lo = minf(sp.x, 0.0) if lo < 0.0 else 0.0
+			hi = maxf(sp.y, 0.0) if hi > 0.0 else 0.0
+			if hi - lo <= 0.0:
+				hi = 1.0
+			var tk := ChartKit.ticks(lo, hi, 4)   # 3 often gave only the zero line
+			var fmt := func(v: float) -> String: return Plain.signed(v)
+			var lw := ChartKit.label_w(tk, fmt, fs) + 8.0
+			plot.size.x -= lw
+			ChartKit.grid(self, plot, tk, lo, hi, fmt, fs, plot.end.x + 8.0)
+			var zy := ChartKit.y_of(0.0, lo, hi, plot)
+			draw_line(Vector2(plot.position.x, zy), Vector2(plot.end.x, zy), Color(UI.TEXT, 0.22), 1.0)
+			var step := plot.size.x / float(nets.size())
+			var bw := maxf(2.0, step * 0.62)
+			for i in nets.size():
+				var v: float = nets[i]
+				if is_nan(v):
+					continue
+				var x := plot.position.x + step * (float(i) + 0.5) - bw * 0.5
+				var y := ChartKit.y_of(v, lo, hi, plot)
+				var h := maxf(absf(y - zy), 2.0)
+				var r := Rect2(Vector2(x, minf(y, zy) if absf(y - zy) >= 2.0 else zy - 1.0), Vector2(bw, h))
+				draw_rect(r, UI.UP if v >= 0.0 else UI.DOWN)
+		var col: Color = Plain.sub_col() if Kit.desktop else UI.SUB
+		var by := size.y - 4.0
+		draw_string(UI.REG, Vector2(0, by), CasinoStatsPage.day_text(int(_list[0][0])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		draw_string(UI.REG, Vector2(0, by), "Today", HORIZONTAL_ALIGNMENT_RIGHT, plot.size.x, fs, col)

@@ -787,6 +787,17 @@ func _run() -> void:
 			lobby.refresh()
 		await create_timer(0.6).timeout
 		await _shot("36c_casino_played")
+	# A few weeks of play for the day-by-day chart (a mix of good and bad days).
+	var cdays: Array = []
+	var td: int = g._today()
+	for i in range(29, 0, -1):
+		if i % 4 == 3:
+			continue   # a day off
+		var bet_d := 4000.0 + float((i * 37) % 9) * 900.0
+		cdays.append([td - i, bet_d, bet_d * (0.55 + float((i * 53) % 11) * 0.09)])
+	var cd_now: Array = g.casino_days(1)[0]
+	cdays.append([td, float(cd_now[1]), float(cd_now[2])])
+	g.counters["cas_day"] = cdays
 	main.push(CasinoStatsPage.new())
 	await create_timer(0.4).timeout
 	await _shot("36b_casino_stats")

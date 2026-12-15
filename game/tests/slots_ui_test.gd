@@ -443,6 +443,12 @@ func _run() -> void:
 	var fs_paid: float = g.chips() - (c0 - cost)
 	_ok(absf(float(bp._free_won) - fs_paid) < 0.01, "the free spins total is what they paid (%s, paid %s)" % [g.money_short(bp._free_won), g.money_short(fs_paid)])
 	_ok(bp.status.win_l.text == g.money_short(bp._free_won) and bp.status.win_c.text == "Free spins won", "the status row shows the free spins total (%s, %s)" % [bp.status.win_l.text, bp.status.win_c.text])
+	# The big "Current total" across the top of the machine ends on the same
+	# number, and "This visit" holds the buy as two lines: its price, then
+	# one pay-out line for all its free spins (never a line a spin).
+	_ok(bp._machine.total.visible and absf(bp._machine.total.shown - float(bp._free_won)) < 0.01, "the current total on the machine is what the spins paid (%s)" % g.money(bp._machine.total.shown))
+	var vis: Array = CasinoGame._recent.get(bp.game_id(), [])
+	_ok(vis.size() >= 2 and (vis[0] as Array).size() > 2 and (vis[1] as Array).size() > 2 and String(vis[0][2]) == "Bonus pay-out" and absf(float(vis[0][1]) - fs_paid) < 0.01 and String(vis[1][2]) == "Bonus" and absf(float(vis[1][1]) + cost) < 0.01, "This visit: a bonus buy is two lines, Bonus and Bonus pay-out (%s)" % str(vis.slice(0, 3)))
 	var bs = bp._bonus_sum
 	var fxb: float = float(bp._free_won) / bp.math.total_bet(bp._free_line)
 	_ok(bs != null and bs.amount == g.money_short(bp._free_won) and bs.xbet.begins_with(("%.1f" % fxb) if fxb < 100.0 else g.group(int(floorf(fxb)))) and bs.tier == CasinoGame.win_tier(fxb).to_upper(), "the end of free spins shows the total won, its bets and tier (%s, %s, %s)" % [bs.amount if bs else "", bs.xbet if bs else "", bs.tier if bs else ""])

@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 46   # 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 47   # 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -11429,6 +11429,7 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 	counters["casino_bet"] = float(counters.get("casino_bet", 0.0)) + amount
 	counters["casino_rounds"] = int(counters.get("casino_rounds", 0)) + 1
 	_cg_stake(amount, extra)
+	_cas_day(amount, 0.0)
 	if jackpot and not night_active():
 		_jackpot_bet(amount)   # (a Casino night's chips are outside the jackpot)
 	_guard_strict()
@@ -11460,6 +11461,7 @@ func casino_pay(amount: float, jackpot := true) -> float:
 	casino["chips"] = chips() + amount
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + amount
 	_cg_win(amount)
+	_cas_day(0.0, amount)
 	if amount > float(counters.get("casino_best", 0.0)):
 		counters["casino_best"] = amount
 		counters["casino_best_at"] = now()
@@ -11511,6 +11513,42 @@ func _cg_win(amount: float) -> void:
 		_cg_paid = true
 	if amount > float(g.get("best", 0.0)):
 		g["best"] = amount
+
+
+# counters["cas_day"]: the casino's result day by day, [[day, bet, won], ...]
+# oldest first, local days (_today()), at most CAS_DAYS kept (save v47).
+const CAS_DAYS := 30
+
+
+func _cas_day(bet: float, won: float) -> void:
+	if typeof(counters.get("cas_day")) != TYPE_ARRAY:
+		counters["cas_day"] = []
+	var list: Array = counters["cas_day"]
+	var day := _today()
+	if list.is_empty() or typeof(list[-1]) != TYPE_ARRAY or int(list[-1][0]) != day:
+		list.append([day, 0.0, 0.0])
+		while list.size() > CAS_DAYS:
+			list.pop_front()
+	var e: Array = list[-1]
+	e[1] = float(e[1]) + bet
+	e[2] = float(e[2]) + won
+
+
+func casino_days(n: int) -> Array:
+	## The last n days, oldest first, each [day, bet, won] (zeros on a day
+	## with no play), today last. Read by the Casino stats chart.
+	var by := {}
+	var raw = counters.get("cas_day", [])
+	if typeof(raw) == TYPE_ARRAY:
+		for e in raw:
+			if typeof(e) == TYPE_ARRAY and (e as Array).size() >= 3:
+				by[int(e[0])] = [int(e[0]), float(e[1]), float(e[2])]
+	var today := _today()
+	var out: Array = []
+	for i in range(n - 1, -1, -1):
+		var d := today - i
+		out.append(by.get(d, [d, 0.0, 0.0]))
+	return out
 
 
 func casino_game_stats(id: String) -> Dictionary:
@@ -11626,6 +11664,7 @@ func settle_jackpot() -> float:
 	casino["chips"] = chips() + due
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + due
 	_cg_win(due)
+	_cas_day(0.0, due)
 	var gj = _cg()
 	if gj != null:
 		gj["jackpots"] = float(gj.get("jackpots", 0.0)) + 1.0
