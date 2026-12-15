@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-An idle tycoon game for Android and Windows that I made for myself. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. A normal run to £10B takes about eleven days.
+An idle tycoon game for Android and Windows that I made for myself. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. Your first rebirth comes after about three and a half days of steady play, and the whole upgrade tree takes about seven weeks.
 
 <p align="center">
   <img src="docs/screenshots/readme/hero.png" width="760" alt="Three screens of Sol: the tower on Earn, a taxi company, and the casino lobby">
@@ -17,7 +17,7 @@ You start with one shop. Every company has units to buy, a stage to expand to, u
 
 There are 19 companies in all. Alongside them you can buy property, and a PC of your own (Helios OS) with apps for shares, coins, crypto mining and making videos for VidTube. There's also a bank with savings, fixed terms and loans. Shares pay more the longer you hold them, and rent grows the longer you own a place. Daily, weekly and monthly goals, a daily gift calendar, golden suns, rivals and achievements keep things moving between visits.
 
-Once you're worth £100M you can rebirth (£1B for later rebirths). That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 12 games, including Sic Bo, all played with chips you buy with in-game cash, and you can run a casino company of your own. Nothing in it costs real money.
+Once you're worth £100M you can rebirth (£1B for later rebirths). That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 12 games, all played with chips you buy with in-game cash, and you can run a casino company of your own. Neon Reef tumbles, with a multiplier meter that grows with every tumble win; Iron Vault's free spins have sticky wilds worth ×2 to ×5; every slot shares one bar with the bet, a Buy bonus box and a big Spin; chips stack on the roulette and blackjack felt; and a jackpot (1 in 8,000 bets) gets a full-screen moment. Nothing in it costs real money.
 
 1.9 opens things one at a time for new players, adds run twists after a rebirth, megaprojects for the late game, a free Casino night at your first £100M, and cloud save: one short code carries your game to another phone, a PC or a web browser, and keeps it up to date there.
 
