@@ -132,7 +132,7 @@ func refresh() -> void:
 		var p := Game.pc_price()
 		var can := Game.cash >= p
 		title_l.text = "Buy a PC"
-		sub_l.text = "Shares, crypto, mining and videos"
+		sub_l.text = "Shares, crypto, mining, videos" if not Kit.desktop else "Shares, crypto, mining and videos"   # a phone: one line
 		chip.text = Game.money_short(p) if can else PriceChip.wait_text(Game.money_short(p), p)
 		PriceChip.paint(chip, PriceChip.state(can))
 	var st := 2 if refund > 0.0 else int(own)

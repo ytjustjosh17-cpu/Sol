@@ -134,7 +134,7 @@ func _row(a: Dictionary) -> Control:
 	top.add_child(chip)
 	var state_l := UI.label("", Kit.fs_secondary(), UI.sub(), true)
 	state_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	state_l.custom_minimum_size.x = 84.0 if not Kit.desktop else 72.0
+	state_l.custom_minimum_size.x = 0.0 if not Kit.desktop else 72.0   # a phone: as wide as its word, so the line beside it fits
 	state_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top.add_child(state_l)
 	var bar := PcTransfer.new("down", true)

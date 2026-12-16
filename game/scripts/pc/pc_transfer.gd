@@ -52,7 +52,7 @@ static func faster_hint(in_installer := false) -> String:
 		return ""
 	if not PcApi.installed("speed"):
 		return "Faster with Speed Test, below." if in_installer else "Faster with Speed Test (in App Installer)."
-	return "Faster with a Speed Test upgrade."
+	return "Faster with a Speed Test upgrade." if Kit.desktop else "Upgrade in Speed Test."   # a phone: one line
 
 
 static func left_text(s: float) -> String:

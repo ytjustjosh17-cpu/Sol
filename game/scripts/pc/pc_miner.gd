@@ -166,11 +166,17 @@ func refresh_app() -> void:
 		coin_box.add_child(AssetTile.new(sym))
 	var c := Data.coin(sym)
 	var n := Game.rigs_total()
-	coin_title.text = "Mining " + String(c[1])
-	coin_sub.text = ("%s %s%s" % [coin_text(Game.mine_per_hour(sym)), sym, UI.per_h_unit()]) if Game.mining_on() else "Not mining yet"
+	var rate := ("%s %s%s" % [coin_text(Game.mine_per_hour(sym)), sym, UI.per_h_unit()]) if Game.mining_on() else "Not mining yet"
+	if Kit.desktop:
+		coin_title.text = "Mining " + String(c[1])
+		coin_sub.text = rate
+	else:
+		# A phone: the coin's name alone on its line (the rig says ON), its rate under it.
+		coin_title.text = String(c[1])
+		coin_sub.text = rate
 	(figs["hash"] as Label).text = hash_text(Game.mine_hashrate())
 	# At the cap the output is the cap whatever the power would cost: nothing is taken, so the line says so.
-	(figs["power"] as Label).text = "none at the cap" if Game.mining_capped() and Game.mine_power_cost_h() >= 0.01 else (("−" + UI.per_h(Game.mine_power_cost_h())) if Game.mine_power_cost_h() >= 0.01 else UI.per_h(0.0))
+	(figs["power"] as Label).text = ("none at the cap" if Kit.desktop else "None") if Game.mining_capped() and Game.mine_power_cost_h() >= 0.01 else (("−" + UI.per_h(Game.mine_power_cost_h())) if Game.mine_power_cost_h() >= 0.01 else UI.per_h(0.0))
 	(figs["net"] as Label).text = UI.per_h(Game.mine_net_h())
 	(figs["heat"] as Label).text = "%d%%%s" % [int(round(Game.pc_heat() * 100.0)), " · hot" if Game.pc_hot() else ""]
 	(figs["heat"] as Label).add_theme_color_override("font_color", UI.WARN if Game.pc_hot() else UI.TEXT)
@@ -192,7 +198,8 @@ func refresh_app() -> void:
 static func halving_text() -> String:
 	## "Bitcoin halving in 9d 4h · Bitcoin mining pays ×1.12 now": counted on
 	## play and paid time away, so the clock can't bring it closer.
-	return "Bitcoin halving in %s · Bitcoin mining pays ×%s now" % [UI.dur(Game.halving_left_s()), str(snappedf(Game.btc_mine_mult(), 0.01))]
+	var f := "Bitcoin halving in %s · Bitcoin mining pays ×%s now" if Kit.desktop else "Bitcoin halving in %s · pays ×%s"   # a phone: one line
+	return f % [UI.dur(Game.halving_left_s()), str(snappedf(Game.btc_mine_mult(), 0.01))]
 
 
 static func cap_text() -> String:
@@ -202,6 +209,8 @@ static func cap_text() -> String:
 	var cap := Game._mine_cap_value()
 	if cap <= Data.MINE_CAP_FLOOR + 0.005:
 		return "At the cap: %s. Rises with company income (%d%%)." % [UI.per_h(cap), pct]
+	if not Kit.desktop:
+		return "Capped at %s (%d%% of income)." % [UI.per_h(cap), pct]   # a phone: shorter
 	return "At the cap: %s (%d%% of company income)." % [UI.per_h(cap), pct]
 
 
@@ -216,7 +225,8 @@ static func why_text() -> String:
 		if Game.miner_up_level("cool") < Game.miner_up_max("cool"):
 			var need := Game.miner_up_need("cool")
 			if Game.rigs_total() < need:
-				why += " Better cooling lifts it, from %d cards (you have %d)." % [need, Game.rigs_total()]
+				var cf := " Better cooling lifts it, from %d cards (you have %d)." if Kit.desktop else " Better cooling from %d cards (%d now)."
+				why += cf % [need, Game.rigs_total()]
 			else:
 				why += " Better cooling lifts it."
 		return why
