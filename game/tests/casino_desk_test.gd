@@ -390,6 +390,13 @@ func _run() -> void:
 			var kt: String = gp._keys_l.tooltip_text
 			var line_keys: Array = gp._keys_l.get_children().map(func(pr): return String(((pr as Node).get_child(0) as Label).text))
 			if gp.status_in_dock:
+				# The slots' rail (1.11.x): the controls first (chips, the bet, a
+				# full-width Buy bonus row, Spin), the stats under them, no Keys block.
+				var brow: Node = gp.dock.get_node_or_null("BonusRow")
+				var play_i: int = gp._desk_play.get_index() if gp._desk_play != null else 99
+				var keys_off: bool = gp._keys_more == null or not gp._keys_more.visible
+				_ok(gp.status.get_index() == 0 and gp.dock.get_index() < play_i and brow != null and keys_off and gp._rail.size_flags_vertical == Control.SIZE_SHRINK_BEGIN,
+					"%s: the slot rail leads with the controls, Buy bonus on its own row, the stats under them (status %d, dock %d, stats %d, bonus row %s, keys block off %s)" % [tag, gp.status.get_index(), gp.dock.get_index(), play_i, brow != null, keys_off])
 				# The slot bar (1.11.x): Space spin, -/+ bet, Esc close; the rest in its tooltip.
 				_ok(line_keys == ["Space", "-/+", "Esc"] and kt.contains("M mute") and kt.contains("I rules") and kt.contains("Esc close"), "%s: the slot keys line (Space, -/+, Esc), every key in its tooltip %s" % [tag, line_keys])
 			else:

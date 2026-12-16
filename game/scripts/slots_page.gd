@@ -2053,20 +2053,22 @@ class Cab:
 		## Where every part goes in a stage of size s. aspect is the reel
 		## window's width over its height. The cabinet takes the stage's
 		## height and is never wider than most of its width.
-		var m := clampf(s.y * 0.022, 6.0, 26.0)
+		## (1.11.x: slimmer chrome, so the reels take about two thirds of the
+		## height, up from just over half.)
+		var m := clampf(s.y * 0.016, 6.0, 18.0)
 		var h := s.y - m * 2.0
-		const K_TOP := 0.16
-		const K_GAP := 0.018
-		const K_METER := 0.085
-		const K_BELLY := 0.075
-		const K_DECK := 0.05
+		const K_TOP := 0.115
+		const K_GAP := 0.012
+		const K_METER := 0.07
+		const K_BELLY := 0.06
+		const K_DECK := 0.035
 		var k_win := 1.0 - K_TOP - K_GAP * 4.0 - K_METER - K_BELLY - K_DECK
 		var hw := h * k_win
 		var ft := clampf(h * 0.02, 7.0, 20.0)                  # the body's edge
 		var lamp := clampf(hw * 0.085, 20.0, 44.0) if lamps else 0.0
 		var side := ft * 1.6 + lamp + ft * 0.9                  # body edge to the reels, each side
 		var ww := hw * aspect
-		var maxw := s.x * 0.9
+		var maxw := s.x * 0.96
 		if ww + side * 2.0 > maxw:
 			ww = maxw - side * 2.0
 			hw = ww / aspect
@@ -2253,7 +2255,9 @@ class Cab:
 			# Scaled by k about the origin, then moved beside this cabinet, feet on the floor.
 			var nx := body.position.x - gap - b2.end.x * k if sd < 0 else body.end.x + gap - b2.position.x * k
 			var y := fl - float(L2["floor"]) * k - float(L["h"]) * 0.015
-			if (sd < 0 and nx + b2.end.x * k < 16.0) or (sd > 0 and nx + b2.position.x * k > s.x - 16.0):
+			# Only a whole neighbour stands there: one cut by the stage's edge
+			# read as a glitch, so a tight stage shows the bare room instead.
+			if (sd < 0 and nx + b2.position.x * k < 8.0) or (sd > 0 and nx + b2.end.x * k > s.x - 8.0):
 				continue
 			ci.draw_set_transform(Vector2(nx, y), 0.0, Vector2(k, k))
 			var t2: Rect2 = L2["top"]
@@ -2404,13 +2408,13 @@ class Cab:
 		# The sign: dark glass inside the bulbs, the art, then the name in neon.
 		var ins := bulb_inset(L) + ft * 0.95
 		var pane := top.grow(-ins)
-		if pane.size.x < 20.0 or pane.size.y < 12.0:
+		if pane.size.x < 20.0 or pane.size.y < 8.0:
 			return
 		ci.draw_colored_polygon(UI.rounded_rect_poly(pane, minf(8.0, pane.size.y * 0.2)), UI.VIGNETTE)
 		SlotsPage.SlotMachine.vgrad(ci, Rect2(Vector2(pane.position.x, pane.get_center().y), Vector2(pane.size.x, pane.size.y * 0.5)), Color(st["neon"], 0.0), Color(st["neon"], 0.12))
 		_art(ci, pane, st, 1.0, false)
 		var f: Font = UI.DISPLAY
-		var fs := int(clampf(pane.size.y * 0.56, 14.0, 110.0))
+		var fs := int(clampf(pane.size.y * 0.7, 14.0, 110.0))   # (the slimmer sign keeps its name big)
 		var room := pane.size.x * 0.8
 		var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if tw > room:

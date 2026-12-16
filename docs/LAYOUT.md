@@ -610,6 +610,16 @@ a real exception):
   boxes, cars, auto) are listed one per row under "Keys" in the rail when it
   has the height (`CasinoGame.KeysBlock`). Every game sits in one frame
   family: walnut with a brass bezel (the slots keep their own cabinets).
+- **The slots** (1.11.x, all four, `CasinoGame.slot_bar` and `_desk_rail_order`):
+  the rail is a control panel first: chips and win, the bet on its own row,
+  Buy bonus as a full-width row (`DESK_BONUS_H`, the price in `GOLD` on the
+  right; Sun Forge's 2× chance beside it), Auto, Spin and Quick, the keys
+  line; then "This game" and "This visit", the jackpot's share at the foot.
+  The panel ends at its content (it grows as rounds come in); no Keys block.
+  The cabinet (`SlotsPage.Cab.layout`) keeps its chrome slim (topper 11.5%,
+  meter 7%, belly 6%, deck 3.5%), so the reels take about two thirds of the
+  stage height, up to 96% of its width. Neighbour cabinets in the room show
+  only when they fit whole.
 - **Header**: the game's title on the left; "Rules" (how it plays, the pays,
   limits and the jackpot, in a sheet) and the speaker on the right. The
   speaker (or M) mutes every casino sound and the room's hum.

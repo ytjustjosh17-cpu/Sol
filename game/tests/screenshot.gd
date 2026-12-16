@@ -267,6 +267,10 @@ func _run() -> void:
 		await _bonus_shots()   # SHOT_ONLY=bonus: the slots' and Sun Forge's Bonus buy and Jackpot sheets (1.9.x)
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "casino":
+		await _casino_shots()   # SHOT_ONLY=casino: the lobby, every slot (free spins, bonus buy, autospin, jackpot show) and the tables
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "bot":
 		await _bot_shots()   # SHOT_ONLY=bot: just the Bot Trader (1.8)
 		quit()
@@ -1400,6 +1404,85 @@ func _bonus_shots() -> void:
 				await create_timer(0.3).timeout
 		_game_close()
 		await create_timer(0.6).timeout
+
+
+func _casino_shots() -> void:
+	## The casino in one quick run (for checking a casino layout change): the
+	## lobby, the four slots, free spins, the bonus buy sheet, autospin, the
+	## jackpot show, roulette, blackjack, plinko and Casino stats.
+	var g = root.get_node("Game")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	g.cash = 5.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.buy_chips(2.5e6)
+	g.flush_changes()
+	if _desk():
+		_section(CasinoPage.new())
+	else:
+		main.show_page(3)
+		await create_timer(0.4).timeout
+		main.push(CasinoPage.new())
+	await create_timer(0.9).timeout
+	await _shot("k00_lobby")
+	for spec in [["classic", "k01_classic"], ["neon", "k02_neon"], ["vault", "k03_vault"], ["forge", "k04_forge"]]:
+		var gid := String(spec[0])
+		var pg: Control = load("res://scripts/forge_page.gd").new() if gid == "forge" else load("res://scripts/slots_page.gd").new(gid)
+		var p = _game(gid, pg)
+		await create_timer(1.2).timeout
+		if p != null and p.has_method("spin"):
+			p.spin()
+		await create_timer(3.4).timeout
+		await _shot(String(spec[1]))
+		_game_close()
+		await create_timer(0.6).timeout
+	# Neon Reef: the bonus buy sheet, autospin running, free spins, the jackpot show.
+	var np = _game("neon", load("res://scripts/slots_page.gd").new("neon"))
+	await create_timer(1.2).timeout
+	np._on_bonus()
+	await create_timer(0.8).timeout
+	await _shot("k05_neon_bonus")
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	np._start_auto(25)
+	await create_timer(1.0).timeout
+	await _shot("k06_neon_auto")
+	np.stop_auto()
+	await create_timer(3.0).timeout
+	np.jackpot_fx(1.25e6)
+	await create_timer(1.2).timeout
+	await _shot("k07_jackpot")
+	await create_timer(3.4).timeout
+	_game_close()
+	await create_timer(0.6).timeout
+	g.ui["slots_free"] = {"theme": "neon", "left": 7, "line": 50.0, "won": 18400.0, "jp": 0.0, "cost": 0.0, "n": 10, "run": g.rebirths(), "fs": {}}
+	np = _game("neon", load("res://scripts/slots_page.gd").new("neon"))
+	await create_timer(1.3).timeout
+	await _shot("k08_neon_free")
+	await create_timer(3.4).timeout
+	_game_close()
+	g.ui.erase("slots_free")
+	await create_timer(0.6).timeout
+	for spec in [["roulette", "roulette_page", "k09_roulette"], ["blackjack", "blackjack_page", "k10_blackjack"]]:
+		var tp = _game(String(spec[0]), load("res://scripts/%s.gd" % spec[1]).new())
+		await create_timer(1.0).timeout
+		await _play_rounds(tp, String(spec[0]))
+		await _shot(String(spec[2]))
+		_game_close()
+		await create_timer(0.6).timeout
+	var pp = _game("plinko", load("res://scripts/plinko_page.gd").new())
+	await create_timer(0.9).timeout
+	for k in 4:
+		pp._on_drop()
+		await create_timer(0.25).timeout
+	await _shot("k11_plinko")
+	_game_close()
+	await create_timer(0.6).timeout
+	main.push(CasinoStatsPage.new())
+	await create_timer(0.6).timeout
+	await _shot("k12_stats")
 
 
 func _bot_shots() -> void:

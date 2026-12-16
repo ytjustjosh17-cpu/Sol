@@ -1,5 +1,14 @@
 # Changelog
 
+## Computer: tighter slots and a cleaner side panel
+
+- The four slot machines on a computer (Red Sun Classic, Neon Reef, Iron Vault, Sun Forge) have slimmer cabinets, so the reels are about a quarter bigger in the same window. Neon Reef no longer sits small in a big dark room.
+- Machines cut off by the window's edge are gone from the room behind a slot; only whole ones stand there.
+- The side panel now starts with what you play with: chips and win, the bet, a full-width Buy bonus row (the price in gold on the right, the spin bet and multiple under "Buy bonus"), then Auto, Spin and Quick. Your numbers at the game and this visit's rounds come under them, and the panel ends where its content does. The long keys list is gone (every key is still in the keys line's tooltip).
+- Fixed: the Buy bonus box's small line ran out of its box. Sun Forge's 2× chance sits beside Buy bonus, so Spin keeps its width.
+- The minus and plus on the bet are drawn sharp on a small window (800 x 600 lost them).
+- Phones and tablets are unchanged.
+
 ## Faster start, honest loan advice and safer numbers
 
 - The game starts about a quarter faster (a typical start went from 3.0 s to 2.3 s on a test PC, phone and computer layouts). Invest, Items and Profile, and pages such as Settings, the Bank and Rebirth, are now prepared the first time you open them instead of at start.

@@ -52,6 +52,15 @@ func _draw() -> void:
 		"down":
 			draw_colored_polygon(PackedVector2Array([Vector2(12, 20) * s, Vector2(21, 6) * s, Vector2(3, 6) * s]), color)
 			return
+		"minus", "plus":
+			if Kit.desktop:
+				# A computer: drawn as strokes, so a window scaled down (800 x 600)
+				# can't drop the icon's thin texture line between two pixels.
+				var w := maxf(1.5, 1.6 * s)
+				draw_line(Vector2(4.5, 12) * s, Vector2(19.5, 12) * s, color, w, true)
+				if kind == "plus":
+					draw_line(Vector2(12, 4.5) * s, Vector2(12, 19.5) * s, color, w, true)
+				return
 	var tex := texture(MAP.get(kind, kind), filled)
 	if tex == null:
 		tex = texture(MAP.get(kind, kind), false)

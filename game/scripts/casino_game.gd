@@ -426,8 +426,29 @@ func slot_bar(bet: BetBar, bonus: Button, auto_b: Button, go: Button, quick: But
 	bonus.custom_minimum_size = Vector2(78, 52)
 	bonus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bonus.size_flags_stretch_ratio = 1.0
-	top.add_child(bonus)
-	dock.add_child(top)
+	if Kit.desktop:
+		# A computer's rail: the bet has the row to itself, then the Bonus
+		# buy (with a game's extra, Sun Forge's 2× chance) on its own row,
+		# so its price and "NN× bet" read on one line each and never clip.
+		dock.add_child(top)
+		var brow := HBoxContainer.new()
+		brow.name = "BonusRow"
+		brow.add_theme_constant_override("separation", 8)
+		bonus.custom_minimum_size = Vector2(0, DESK_BONUS_H)
+		bonus.set_meta("desk_sized", true)
+		bonus.size_flags_stretch_ratio = 2.0
+		brow.add_child(bonus)
+		if extra != null:
+			extra.custom_minimum_size = Vector2(0, DESK_BONUS_H)
+			extra.set_meta("desk_sized", true)
+			extra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			extra.size_flags_stretch_ratio = 1.0
+			brow.add_child(extra)
+			extra = null
+		dock.add_child(brow)
+	else:
+		top.add_child(bonus)
+		dock.add_child(top)
 	var row: Array = [auto_b]
 	if extra != null:
 		row.append(extra)
@@ -465,6 +486,17 @@ func _desk_rail_order() -> void:
 	## room, then chips and win just above the bet bar and the main button,
 	## the keys at the foot. No gap between the money and the button that bets it.
 	var tail: Array = [_desk_info, _desk_play, _keys_more, _desk_recent, side.get_node_or_null("DockSpacer"), status, _rail_trim, dock, _keys_l]
+	if status_in_dock:
+		# The slots (1.11.x): a control panel first, as a PC slot is played:
+		# chips and win, the bet, the Bonus buy, Auto, Spin and Quick, the
+		# keys line; then your numbers here and this visit's rounds, which
+		# grow into the room under them; the jackpot's share is a quiet
+		# line at the foot. The other keys are in the keys line's tooltip.
+		tail = [status, dock, _keys_l, _desk_info, _desk_play, _desk_recent, side.get_node_or_null("DockSpacer"), _rail_trim, _keys_more]
+		status.queue_redraw()
+		# The panel ends at its content (it grows as this visit's rounds
+		# come in), so no empty box hangs under the stats.
+		_rail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var head: Array = []
 	for c in side.get_children():
 		if not tail.has(c):
@@ -554,6 +586,8 @@ const DESK_BOARD_K := 1.5    # the board's cap: board_max() times this (the stag
 const DESK_STRETCH := 1.25   # a filling stage may make the board this much wider than its cap's shape
 const DESK_GO_H := 44.0      # the main button
 const DESK_BTN_H := 34.0     # every other button in the rail
+const DESK_BONUS_H := 48.0   # the slots' Bonus buy row (two lines of type)
+const DESK_PRICE_FS := 18    # the Bonus buy's price on a computer
 var _stage: Stage
 var _rail: PanelContainer
 var _rail_box: MarginContainer
@@ -721,7 +755,10 @@ func _fit_rail_info() -> void:
 	var room := _page_size().y - HEADER_H - 24.0 - _bottom_m() - 32.0
 	if _desk_recent != null and _desk_recent.visible:
 		rest -= _desk_recent.get_combined_minimum_size().y + sep
-	var keys_h := (_keys_more.get_combined_minimum_size().y + sep) if _keys_more != null and _keys_more.has_keys() else 0.0
+	if status_in_dock:
+		if _keys_more != null and _keys_more.visible:
+			_keys_more.visible = false   # the slots: every key is in the keys line's tooltip
+	var keys_h := (_keys_more.get_combined_minimum_size().y + sep) if _keys_more != null and _keys_more.has_keys() and not status_in_dock else 0.0
 	if _keys_more != null and _keys_more.visible:
 		rest -= _keys_more.get_combined_minimum_size().y + sep
 	var info_on := _desk_info != null and rest + info_h <= room
@@ -1413,6 +1450,9 @@ static func bonus_button(call: Callable) -> Button:
 	## follows the bet (set_bonus_price). Faded like the bet while a round plays.
 	var b := quiet("", call)
 	b.set_meta("bonus", true)
+	if Kit.desktop:
+		_desk_bonus_face(b)
+		return b
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", -3)
@@ -1439,6 +1479,46 @@ static func bonus_button(call: Callable) -> Button:
 	b.set_meta("bonus_x", xl)
 	UI.paint(b, UI.RAISED, UI.TEXT, rad(24), Color(UI.GOLD, 0.45))
 	return b
+
+
+static func _desk_bonus_face(b: Button) -> void:
+	## A computer's Bonus buy, a full row of the rail: "Buy bonus" over the
+	## spin bet and multiple on the left, the real price in gold on the right.
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(h)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	var t := UI.label("Buy bonus", Kit.fs_body(), UI.TEXT, true)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.clip_text = true
+	v.add_child(t)
+	var xl := UI.label("", Kit.fs_caption(), UI.sub())
+	xl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xl.clip_text = true
+	xl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	xl.visible = false
+	v.add_child(xl)
+	var p := UI.label("", DESK_PRICE_FS, UI.GOLD, true)   # the real price, the main figure
+	p.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	p.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	p.size_flags_vertical = Control.SIZE_FILL
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(p)
+	b.add_child(m)
+	b.set_meta("bonus_price", p)
+	b.set_meta("bonus_x", xl)
+	UI.paint(b, UI.RAISED, UI.TEXT, rad(24), Color(UI.GOLD, 0.45))
 
 
 static func set_bonus_price(b: Button, price: float, mult := 0.0) -> void:
@@ -2661,6 +2741,8 @@ class StatusRow extends HBoxContainer:
 		# A quiet panel behind chips, limits and win, so they read as one unit.
 		var r := Rect2(Vector2.ZERO, size)
 		if desk:   # it sits just above the bet bar: the line parts it from the rail above
+			if get_index() == 0:
+				return   # the top of the rail (the slots): nothing above to part it from
 			draw_line(Vector2(0, 0.5), Vector2(size.x, 0.5), UI.DESK_LINE, 1.0)
 			return
 		draw_colored_polygon(UI.rounded_rect_poly(r, 16.0), UI.PANEL)
