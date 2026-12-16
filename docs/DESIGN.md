@@ -77,6 +77,9 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 - Rows are 56 px, or 60 px with a sub-line. `Row` sets this itself; pages don't set their own row heights.
 - Buttons: `UI.primary_btn()` (52 px, one per screen), `UI.secondary_btn()` (48 px, no fill, a 1 px `DIM` edge: `UI.paint_outline()`; one filled shape per screen), `UI.text_btn()` for quiet actions (Close, Not now, Sell company). Anything that pays or claims is a `PriceChip` (below). On/off settings use `Switch` (`switch.gd`); chevrons are only for rows that open something.
 - Every pressable thing is at least 48 x 48 px. The touch test measures what is on screen on each tab and the main detail pages.
+- Phone pop-ups (1.11.5) are solid (no see-through) and sit between the cash pill and the tab bar when they fit; when they don't, the foot clears the bar first. A card whose text scrolls shows a short fade at its foot while there is more below. On a tablet the dim behind a pop-up is a step darker.
+- A row's chevron sits at the row's right edge, after its price, never straight after the title. When a company upgrade can't be afforded yet, the wait goes under the name ("Can buy in 12 min"), so the price chip stays short and the name keeps one line.
+- Small phones: text never ends in "..." where the player needs the whole of it (prices, needs, names on the podium). Shorten the words, let it take two lines, or fall back to a short form ("38 rewards", "£121K to go"), in that order; never a smaller font.
 
 ## Components (use these, don't rebuild them)
 
@@ -191,7 +194,7 @@ One word per idea, everywhere: "units" (not outlets, cars, lines or lorries; com
 
 ## Before calling a screen done
 
-1. Take screenshots at 390 × 844 and on the other devices (`tools/shots.sh --devices`, TESTING.md) and look at every one.
+1. Take screenshots at 390 × 844 and on the other devices (`tools/shots.sh --devices`, TESTING.md, and the review sizes in `game/tests/review_sizes.json`) and look at every one, with small money and huge money (`fit_test -- fresh`, `-- cash=9.99e17 size=320x568`).
 2. Check: one clear main thing, 16 px gutters, nothing clipped, nothing under the tab bar, text readable on its background.
 3. Check with Reduce motion on.
 4. Run `python3 tools/check_rules.py`.

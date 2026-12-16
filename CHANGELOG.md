@@ -1,5 +1,17 @@
 # Changelog
 
+## Phone and tablet: every screen looked over
+
+- Every phone screen was checked by eye at 320 x 568, 390 x 844 and 430 x 932 (and tablets at 768 x 1024 and an 800 x 600 window), every size in the device list by the device test, and with £0, £736 billion and £999 quadrillion. About 100 problems were fixed.
+- Small phones: the Rebirth page's header fits (Rebirth moves under the points when needed), Rivals podium names show whole on two lines, the Profile Rebirth row, Head office lines, partner needs, deals and Earn's Next step no longer end in "...". Earn's Away card says "38 rewards" when its list doesn't fit.
+- Company pages: the upgrade row's chevron sits at the right edge, and the wait to afford it moves under the name, so names like "Route planner" keep one line. Mergers show a dash for a need not met yet. Shorter manager, night shift and shop lines.
+- Invest: the Stocks window fits small phones (the sort chip just says "Rising"), property rows keep their town, locked homes show how far off they are, sector news has a coloured mark, Sell and Convert say why they are off ("Sell · Locked", "All locked"), and "Kept 0 days +0%" is gone.
+- Pop-ups on a phone are solid and sit between the cash pill and the tab bar when they fit; a tall one fades at its foot while there is more to read. The title strip that stays at the top fades into the page.
+- Rebirth: the confirm says it in one line, Details reads as short headed blocks, Spend asks "Spend N points?", a node you can't afford says "Need N more points", and zoomed-out branch names keep off the nodes and the zoom buttons.
+- My PC on a phone: the Start menu goes two across when it won't fit, My Computer and Speed Test leave room for their buttons, the Miner's lines are shorter, one window frame instead of two, and "Pip, trading bot" fits beside Get Pip.
+- Videos on a phone: a take's result and its button scroll fully into view, Studio's posting streak and Promote titles show whole, and thumbnails say "Best reach" instead of a long range.
+- Settings on a tablet use two columns. Home shows the first On show rows without scrolling. Collection rows are one height. Rivals' pinned You row shows only when your own row is out of sight (it showed twice).
+
 ## Boosts add up
 
 - Every boost now adds to the others instead of the biggest winning: the x3 boost, a sun's x5, Landfall's x2 and the x3 combo together make taps x13.
