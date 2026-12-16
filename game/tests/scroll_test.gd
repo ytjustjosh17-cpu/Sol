@@ -1243,6 +1243,16 @@ func _double_tap_checks(main, g) -> void:
 	await create_timer(0.3).timeout
 	var ab: Button = earn._away_btn
 	var away_ok: bool = ab.is_visible_in_tree()
+	# A slow machine (a loaded CI runner) can still be laying the card out:
+	# tap only once the button has held its place for a few frames.
+	var held := 0
+	var last_r := Rect2()
+	for i in 120:
+		if held >= 3:
+			break
+		await process_frame
+		held = held + 1 if ab.get_global_rect() == last_r else 0
+		last_r = ab.get_global_rect()
 	if away_ok:
 		await double_tap(ab.get_global_rect().get_center())
 	_ok(away_ok and g.rewards.is_empty() and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s, seen %s, %d left)" % [main._stack.size(), kit.has_open(), away_ok, g.rewards.size()])

@@ -1243,6 +1243,8 @@ func _refresh_away() -> void:
 				UI.paint_outline(_away_btn, UI.TEXT, ar)
 			if show == _away_was:
 				_layout()   # the card's height may have changed
+		if not _away_was:
+			_away_brief_ms = -10000   # the card coming up reads its rows now, so they can't move its button a second later
 		if _refresh_brief() and show == _away_was:
 			_layout()   # the briefing's rows came or went
 		# The calendar gift is in the claim list (and named here), so nothing
