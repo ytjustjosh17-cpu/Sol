@@ -6,6 +6,7 @@ extends Page
 var _rows := {}
 var _away: Row   # Away time: +1 h a step (1.3.x), not a one-off upgrade
 var _dv: DeskView   # desktop: the upgrades table, Away time and a summary
+var _cols: TwoColMove   # wide: the groups in two balanced columns
 const ICONS := {"tap": "earn", "deals": "coins", "fast1": "level", "sun": "star",
 	"lock": "lock", "mine": "cpu", "fast2": "gauge", "mgr": "profile"}
 const GROUPS := [
@@ -30,12 +31,16 @@ func build() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
 	# Each group (heading and card) is one block; blocks go one under another
-	# on a phone and two across when the screen is wide.
-	var cols := AdaptiveCols.new(2)
-	body.add_child(cols)
+	# on a phone. Wide: two balanced columns (Taps and luck over While away,
+	# beside Companies over Crypto), each column as tall as its own groups.
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", int(Kit.gap()))
+	body.add_child(list)
 	var placed := {}
+	var blocks := {}
 	for g in GROUPS:
-		var c := _group(cols, g[0])
+		var c := _group(list, g[0])
+		blocks[g[0]] = c.get_parent().get_parent()
 		var first := true
 		for uid in g[1]:
 			if uid == "away":
@@ -56,12 +61,16 @@ func build() -> void:
 	for u in Data.UPGRADES:
 		if not placed.has(u[0]):
 			others.append(u[0])
+	var left: Array = [blocks["Taps and luck"], blocks["While away"]]
 	if not others.is_empty():
-		var c2 := _group(cols, "More")
+		var c2 := _group(list, "More")
+		left.append(c2.get_parent().get_parent())
 		for i in range(others.size()):
 			if i > 0:
 				separator(c2, 50)
 			_add_row(c2, others[i])
+	_cols = TwoColMove.new(list, left, [blocks["Companies"], blocks["Crypto"]], 0.5)
+	_cols.apply(Kit.wide)
 
 
 func _group(cols: Container, head: String) -> VBoxContainer:
