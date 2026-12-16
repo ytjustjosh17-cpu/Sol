@@ -966,6 +966,28 @@ func _build_top_strip() -> void:
 	line.anchor_right = 1.0
 	line.offset_top = -1.0
 	_strip.add_child(line)
+	# A short fade under it, so a picture scrolling up (a company's hero)
+	# slips away under the strip instead of showing a hard sliver.
+	var under := TextureRect.new()
+	var ug := Gradient.new()
+	ug.set_color(0, Color(UI.BG, 0.9))
+	ug.set_color(1, Color(UI.BG, 0.0))
+	var ut := GradientTexture2D.new()
+	ut.gradient = ug
+	ut.fill_from = Vector2(0, 0)
+	ut.fill_to = Vector2(0, 1)
+	ut.width = 4
+	ut.height = 32
+	under.texture = ut
+	under.stretch_mode = TextureRect.STRETCH_SCALE
+	under.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	under.name = "StripFade"
+	under.anchor_top = 1.0
+	under.anchor_bottom = 1.0
+	under.anchor_right = 1.0
+	under.offset_bottom = 16.0
+	_strip.add_child(under)
 	add_child(_strip)
 
 

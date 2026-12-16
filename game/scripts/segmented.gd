@@ -53,6 +53,10 @@ func _init(labels: Array, style := "fill") -> void:
 			"tabs":
 				b.custom_minimum_size.x = 48   # a short word ("All") still gets a full target
 				b.add_theme_font_size_override("font_size", UI.FS_BODY)
+				if i == 0 and not Kit.desktop:
+					# A phone: the first word starts at the content edge, even a
+					# short one ("Buy") that its 48 px target would centre.
+					b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			_:
 				b.custom_minimum_size.x = 48
 				b.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
@@ -139,7 +143,7 @@ func _draw() -> void:
 	else:
 		# Under the word itself, not the whole tap target.
 		var tw := b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
-		x += (w - tw) * 0.5
+		x += 0.0 if b.alignment == HORIZONTAL_ALIGNMENT_LEFT else (w - tw) * 0.5
 		w = tw
 	draw_rect(Rect2(x, size.y - BAR_H - (0.0 if look == "tabs" else 6.0), w, BAR_H), UI.TEXT)
 

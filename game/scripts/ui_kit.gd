@@ -677,7 +677,11 @@ func _restore() -> void:
 func dim_alpha() -> float:
 	## How dark the page goes behind a dialog: a computer a step darker, so
 	## table rows don't read through beside the card.
-	return 0.74 if desktop else DIM.a
+	if desktop:
+		return 0.74
+	# A tablet: much more of the page shows round the centred card, so it
+	# goes a step darker and the card stands out (a phone as before).
+	return DIM.a if size_class == COMPACT or short else 0.72
 
 
 func screen() -> Vector2:
@@ -985,7 +989,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 	col.add_child(gap)
 	var closing := [false]
 	var buttons: Array = []   # the action buttons, in order (pinned on a tall card)
-	var panel: Control = _desk_dialog_panel() if desktop else GlassPanel.new(28.0, SHEET_TINT, 10.0)
+	var panel: Control = _desk_dialog_panel() if desktop else GlassPanel.new(28.0, Color(SHEET_TINT, 1.0), 10.0)   # a phone: opaque, nothing reads through
 	var default_btn: Array = [null]   # desktop: Enter presses this (the first live primary)
 	panel.set_meta("wide_sheet", wide_card)
 	var close := func(after: Callable = Callable()):
@@ -1207,12 +1211,33 @@ func _present_sheet(root: Control, panel: Control, col: Control, dim: ColorRect,
 	panel.size = Vector2(sw, h)
 	panel.position.x = (scr.x - sw) * 0.5
 	# Centred; a tall card starts under the status bar and stays on screen.
-	geo["rest"] = maxf(top_inset + 12.0, (scr.y - h) * 0.5)
+	geo["rest"] = _sheet_rest(h, scr)
 	panel.position.y = float(geo["rest"]) + (8.0 if desktop else 24.0)
 	var tw := root.create_tween().set_parallel(true)
 	tw.tween_property(panel, "position:y", geo["rest"], Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tw.tween_property(panel, "modulate:a", 1.0, Motion.d(0.2))
 	tw.tween_property(dim, "color:a", dim_alpha(), Motion.d(0.25))
+
+
+const SHEET_PILL_CLEAR := 52.0   # a phone: the cash pill's 8 + 36, and 8 under it
+const SHEET_BAR_CLEAR := 80.0    # a phone: the tab bar's 64 and the 12 under it, and 4 over it
+
+
+func _sheet_rest(h: float, scr: Vector2) -> float:
+	## Where a pop-up card sits. A phone with the bottom tab bar: centred
+	## between the cash pill and the bar when it fits there; a taller one
+	## keeps its foot clear of the bar first. Otherwise (a computer, the
+	## side rail, a very tall card) centred, starting under the status bar.
+	var lo := top_inset + 12.0
+	if desktop or rail:
+		return maxf(lo, (scr.y - h) * 0.5)
+	var top := top_inset + SHEET_PILL_CLEAR
+	var bot := scr.y - bottom_inset - SHEET_BAR_CLEAR
+	if h <= bot - top:
+		return top + (bot - top - h) * 0.5
+	if h <= bot - lo:
+		return bot - h
+	return maxf(lo, (scr.y - h) * 0.5)
 
 
 func _refit_sheets() -> void:
@@ -1251,7 +1276,7 @@ func _refit_sheets() -> void:
 			h = avail
 		panel.size = Vector2(sw, h)
 		panel.position.x = (scr.x - sw) * 0.5
-		geo["rest"] = maxf(top_inset + 12.0, (scr.y - h) * 0.5)
+		geo["rest"] = _sheet_rest(h, scr)
 		panel.position.y = float(geo["rest"])
 
 
