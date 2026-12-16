@@ -44,6 +44,7 @@ func build() -> void:
 		HorizonBand.attach(self)
 		return
 	# On/off settings use switches; rows with a chevron open a choice.
+	var play_from := body.get_child_count()
 	section("Play")
 	var st := card()
 	_sound_row = _row(st, "sound", true)
@@ -54,7 +55,7 @@ func build() -> void:
 	_vib = _switch_row(st, "vibrate", "Buzz", Game.vibrate, func(on: bool):
 		Game.vibrate = on)
 	separator(st, 50)
-	_tap_vib = _switch_row(st, "vibrate", "Tap buzz", Kit.tap_buzz_on(), func(on: bool):
+	_tap_vib = _switch_row(st, "hand-tap", "Tap buzz", Kit.tap_buzz_on(), func(on: bool):
 		Game.ui["tap_buzz"] = on
 		if on:
 			Kit.tap_buzz())
@@ -68,7 +69,7 @@ func build() -> void:
 	_autofx.name = "AutoFx"
 	separator(st, 50)
 	# 1.10.x: the auto clicker keeps going (slowly) while the game is open.
-	_autoidle = _switch_row(st, "clock", "Keep clicking while idle", Game.auto_idle_on(), func(on: bool):
+	_autoidle = _switch_row(st, "clock", "Auto clicks when idle", Game.auto_idle_on(), func(on: bool):
 		Game.ui["auto_idle"] = on)
 	_autoidle.name = "AutoIdle"
 	separator(st, 50)
@@ -82,7 +83,7 @@ func build() -> void:
 	_news = _switch_row(st, "news", "News pop-ups", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
 		Game.ui["news_quiet"] = not on)
 	separator(st, 50)
-	_awake = _switch_row(st, "clock", "Keep screen on", bool(Game.ui.get("keep_awake", false)), func(on: bool):
+	_awake = _switch_row(st, "eye", "Keep screen on", bool(Game.ui.get("keep_awake", false)), func(on: bool):
 		Game.ui["keep_awake"] = on
 		DisplayServer.screen_set_keep_on(on))
 	separator(st, 50)
@@ -99,10 +100,11 @@ func build() -> void:
 		_full_sw.name = "FullScreen"
 		separator(st, 50)
 	# Bigger text makes everything bigger, the same on every screen.
-	_text_row = _row(st, "list", true)
+	_text_row = _row(st, "magnifying-glass-plus", true)
 	_text_row.pressed.connect(_on_text_size)
 
 	# What the Spend button on Earn may buy, and how much each press spends.
+	var rest_from := body.get_child_count()
 	section("Smart spend")
 	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
 	card().add_child(_smart)
@@ -143,7 +145,21 @@ func build() -> void:
 
 	# Reset: a quiet row of its own, with a confirm. Never next to the rest.
 	_reset_row(card())
+	# Wide (a tablet, a phone sideways): Play on the left, the rest beside it,
+	# so a switch is never a long way from its name. Nodes move, nothing is rebuilt.
+	var all := body.get_children()
+	_cols = TwoColMove.new(body, all.slice(play_from, rest_from), all.slice(rest_from), 0.5)
+	_fit_cols.call_deferred()
+	Kit.layout_changed.connect(_fit_cols)   # after TwoColMove's own Kit.wide
+	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)
 	_logo_foot()
+
+
+var _cols: TwoColMove   # phone and tablet only: Play beside the rest when wide
+
+
+func _fit_cols(_l := false) -> void:
+	_cols.apply(Plain.two_cols())
 
 
 func _logo_foot() -> void:

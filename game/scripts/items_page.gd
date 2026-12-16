@@ -339,7 +339,8 @@ class CollectionPage extends Page:
 			var r := Row.new("", "", false)
 			var idx := i
 			r.set_lead(ItemArt.new(cid, i, 48.0))   # each item has its own picture
-			r.custom_minimum_size.y = 62   # every row the same height, with or without a sub-line
+			r.set_meta("fixed_h", true)   # set_texts would reset it to 56 or 60 by its sub-line
+			r.custom_minimum_size.y = 64   # every row the same height, with or without a sub-line (as tall as the 48 px art needs)
 			r.pressed.connect(func(): _tap(idx))
 			list.add_child(r)
 			_rows.append(r)

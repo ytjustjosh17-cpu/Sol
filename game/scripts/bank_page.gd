@@ -51,9 +51,16 @@ func build() -> void:
 	_pause_card = pcv.get_parent()
 	_pause_card.name = "PausedBanner"
 	var pb := padded(pcv, 16, 12)
-	_pause_l = UI.label(PAUSED + ". Savings and terms resume when it is paid off.", UI.FS_SECONDARY, UI.TEXT)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 12)
+	pb.add_child(prow)
+	var pic := Icon.new("lock", UI.WARN, 20.0)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	prow.add_child(pic)
+	_pause_l = UI.label("Savings and fixed terms are paused until your loan is paid off.", UI.FS_SECONDARY, UI.TEXT)
 	_pause_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pb.add_child(_pause_l)
+	_pause_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prow.add_child(_pause_l)
 	_pause_card.visible = false
 	var sc := card()
 	var sp := padded(sc, 16, 14)

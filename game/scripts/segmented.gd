@@ -26,7 +26,13 @@ func _init(labels: Array, style := "fill") -> void:
 	var h := HBoxContainer.new()
 	add_child(h)
 	if look == "fill":
-		add_theme_stylebox_override("panel", UI.box(UI.PANEL, 10, 2, 2))
+		var track := UI.box(UI.PANEL, 10, 2, 2)
+		if not Kit.desktop:
+			# A phone: a hairline round the track, so the choices read as one
+			# control on a sheet or card of the same colour (not loose words).
+			track.set_border_width_all(1)
+			track.border_color = UI.RAISED
+		add_theme_stylebox_override("panel", track)
 		custom_minimum_size = Vector2(0, 52)
 		h.add_theme_constant_override("separation", 2)
 	else:

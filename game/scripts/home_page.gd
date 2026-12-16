@@ -65,7 +65,10 @@ func refresh() -> void:
 			parts.append([String(col["id"]), String(col["name"]), n])
 	_shown.visible = parts.is_empty()
 	# Nothing on show yet: the room takes the space instead of a big gap.
-	_room.custom_minimum_size.y = 400.0 if not parts.is_empty() else 540.0
+	# Upright, the room takes about a third of the screen, so the first rows
+	# of On show are in view too (400 left them under the bar on most phones).
+	var vh := get_viewport_rect().size.y
+	_room.custom_minimum_size.y = clampf(vh * 0.36, 200.0, 400.0) if not parts.is_empty() else clampf(vh * 0.6, 300.0, 540.0)
 	if Kit.wide:
 		# Wide, the room has its own column: as tall as fits under the title
 		# (220 on a phone held sideways, up to 540 on a tall screen).

@@ -136,11 +136,12 @@ static func _file_loaded(text: String) -> void:
 # it up to date, and restores from another code. The sheets are static so
 # Profile and the first-run guide open the same ones.
 const CLOUD_NOTE := "Your game online for %d days under one code. Type the code on another phone, PC or browser to carry on there. No account."
+const CLOUD_NOTE_PHONE := "One code carries your game to another phone, PC or browser for %d days. No account."   # shorter on a phone
 
 
 func _cloud_rows() -> void:
 	section("Cloud")
-	var note := UI.label(CLOUD_NOTE % CloudSave.DAYS, Kit.fs_secondary(), UI.sub())
+	var note := UI.label((CLOUD_NOTE if Kit.desktop else CLOUD_NOTE_PHONE) % CloudSave.DAYS, Kit.fs_secondary(), UI.sub())
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(note)
 	_cloud_card = card()
@@ -319,8 +320,10 @@ static func slot_words(s: Dictionary) -> String:
 		return "From a newer Sol"
 	if bool(s.get("damaged", false)):
 		return "Damaged: Sol can't read it"
-	return "Cash %s · worth %s · %s" % [Game.money_short(float(s["cash"])), Game.money_short(float(s["worth"])),
-		"playing now" if bool(s["open"]) else when_words(float(s["played"]))]
+	var base := "Cash %s · worth %s" % [Game.money_short(float(s["cash"])), Game.money_short(float(s["worth"]))]
+	if bool(s["open"]) and not Kit.desktop:
+		return base   # a phone: the title already says "open"
+	return base + " · " + ("playing now" if bool(s["open"]) else when_words(float(s["played"])))
 
 
 static func when_words(t: float) -> String:

@@ -646,7 +646,10 @@ func _run() -> void:
 	# 1.4.x: the Smart spend section, scrolled into view.
 	var ssf = _top().get("_smart")
 	if ssf != null:
-		_top().scroll.ensure_control_visible(ssf)
+		# The section's title at the top, so the whole form (its last line
+		# too) is on screen, not cut by the bar.
+		var sc0: ScrollContainer = _top().scroll
+		sc0.scroll_vertical = int(ssf.global_position.y - sc0.get_child(0).global_position.y) - 110
 		await create_timer(0.4).timeout
 		await _shot("23a_settings_smart")
 		_top().scroll.scroll_vertical = 0
@@ -663,8 +666,12 @@ func _run() -> void:
 	while root.get_node("Kit").close_top():
 		await create_timer(0.3).timeout
 	if not _desk():   # a computer already has its week (set up at the start)
+		# Growth that ends at today's real figures, so the line meets "now"
+		# (a made-up week above them read as a sudden drop to the last point).
+		var nw0: float = g.net_worth()
+		var ip0: float = g.income_per_hour
 		for k in 60:
-			g.history.append([g.now() - (60 - k) * 1800.0, 2.0e6 * pow(1.06, k), 3.0e4 * pow(1.05, k)])
+			g.history.append([g.now() - (60 - k) * 1800.0, nw0 * pow(1.06, k - 60), ip0 * pow(1.05, k - 60)])
 	await _view("stats", func(): return load("res://scripts/stats_page.gd").new())
 	await _shot("23c_stats")
 	await create_timer(0.4).timeout
