@@ -2409,7 +2409,7 @@ class Cab:
 		# The sign: dark glass inside the bulbs, the art, then the name in neon.
 		var ins := bulb_inset(L) + ft * 0.95
 		var pane := top.grow(-ins)
-		if pane.size.x < 20.0 or pane.size.y < 8.0:
+		if pane.size.x < 20.0 or pane.size.y < 12.0:
 			return
 		ci.draw_colored_polygon(UI.rounded_rect_poly(pane, minf(8.0, pane.size.y * 0.2)), UI.VIGNETTE)
 		SlotsPage.SlotMachine.vgrad(ci, Rect2(Vector2(pane.position.x, pane.get_center().y), Vector2(pane.size.x, pane.size.y * 0.5)), Color(st["neon"], 0.0), Color(st["neon"], 0.12))
