@@ -49,34 +49,40 @@ Owner's brief: pay for views only (equal views pay the same at any subscriber co
 
 - **Views:** reach (`VID_BASE_VIEWS` + `VID_VIEWS_PER_SUB` a subscriber) x quality x length x choices (title fit, thumbnail fit and style, the pair, a trend) x the day's soft limit x the video's seeded luck (`VID_LUCK_SD` 0.25, log-normal, clamped to `VID_LUCK_CLAMP`; one roll a video, fixed by the game and its id) x the viral roll. The upload screen shows each choice's likely range (10th to 90th percentile of luck, `VID_RANGE_Z`).
 - **Thumbnail styles trade** views for subscribers (`VID_THUMB_STYLE`: Shocked face x1.08 views, x0.8 subscribers; Big text even; Clean x0.94 views, x1.25 subscribers).
-- **Pay** is `Game.views_pay(views, length)`: `VID_RPM_H` (0.34) hours of reward income a 1,000 views x the length's `rpm` (0.7, 1, 1.35), bending towards `VID_PAY_CAP_H` (1.4 h) for one video: raw / sqrt(1 + (raw / cap)^2). Paid from the first view (the 1,000-subscriber gate is gone for views; brand deals and promotion ad pay still open at 1,000). A viral hit's views pay like any others (the old `VID_VIRAL_PAY` cut is gone; the cap holds a hit back). Both soft limits (uploads a day, video money over 18% of income) are unchanged.
+- **Pay** is `Game.views_pay(views, length)`: `VID_RPM_H` (0.34) hours of reward income a 1,000 views x the length's `rpm` (0.7, 1, 1.35), bending towards `VID_PAY_CAP_H` (1.4 h) x that rpm for one video (raw / sqrt(1 + (raw / cap)^2)), then a slow tail (x (1 + `VID_PAY_TAIL` 0.15 x ln(1 + raw / cap)): 10 times the cap's views pay about 1.35 times the cap), so a better, longer or viral video still pays more on a big channel. Paid from the first view (the 1,000-subscriber gate is gone for views). A viral hit's views pay like any others (the old `VID_VIRAL_PAY` cut is gone). Both soft limits are unchanged and each counts once (`Game.upload_pay`): the day's upload limit cuts the views, and past the bend the pay as much, so many uploads a day never pay many big videos; the share limit (video money over 18% of income) cuts pay.
+- **Exceptions to "equal views, equal pay"**, both conditions, not subscribers: the length (a Long video carries more adverts) and the two soft limits (the nth upload of the day, the share). Brand deals and a promotion's ad pay still open at 1,000 subscribers: neither is pay for views (ad pay is the promotion's price coming back).
+- **Starter boost:** it lifts the first 20 uploads' views, and views pay now, so it lifts their pay too (the keen creator robot plays it; `video_sim` leaves it out).
 - **Edits** take half the time (1, 2 and 3 minutes before parts).
 
 Seeded sim (`tests/video_sim.gd`, 400 videos, quality 50 to 90, all lengths, the Best reach pick, no starter boost, no soft limit; pay in hours of reward income):
 
 | Subscribers | Views p50 | Views p90 | Pay p50 (h) | Pay p90 (h) |
 |---|---|---|---|---|
-| 0 | 1,666 | 3,031 | 0.53 | 0.93 |
-| 100 | 1,699 | 3,091 | 0.54 | 0.94 |
-| 1,000 | 1,999 | 3,637 | 0.61 | 1.02 |
-| 5,000 | 3,333 | 6,062 | 0.88 | 1.22 |
-| 50,000 | 18,314 | 33,314 | 1.37 | 1.39 |
+| 0 | 1,634 | 3,074 | 0.55 | 1.04 |
+| 100 | 1,667 | 3,136 | 0.57 | 1.06 |
+| 1,000 | 1,961 | 3,689 | 0.65 | 1.18 |
+| 5,000 | 3,268 | 6,149 | 0.97 | 1.58 |
+| 50,000 | 17,960 | 33,522 | 1.70 | 2.41 |
+
+At 50,000 subscribers, one video (same luck): Short quality 50 pays 1.04 h, Short 90 1.18 h, Long 50 2.19 h, Long 90 2.40 h.
 
 Viral hits: 6% of these videos.
 
-Before (1.11.3), a Normal quality-70 video paid about 0.45 h at 1,000 subscribers and 0.6 h at 50,000, nothing under 1,000. The same video always gets more views at 5,000 subscribers than at 1,000; random pairs 81% of the time. Checks: `video_sim.gd` (equal views pay the same at every size, the cap) and `smoke_test.gd` (`vid:`, `p1114:`).
+Before (1.11.3), a Normal quality-70 video paid about 0.45 h at 1,000 subscribers and 0.6 h at 50,000, nothing under 1,000. The same video always gets more views at 5,000 subscribers than at 1,000; random pairs 83% of the time. Checks: `video_sim.gd` (equal views pay the same at every size, the cap) and `smoke_test.gd` (`vid:`, `p1114:`).
 
 Robot, 40 days, 90% complete (keen creator `SIM_VIDEOS=1` seeds 1 / 2 / 3; full tree `SIM_FULL=1 SIM_REBIRTH=rate`, 80 days):
 
 | Robot | Before | After |
 |---|---|---|
 | Normal | 14.5 | 14.5 |
-| Keen creator | 14.5 / 14.8 / 14.9 (14.73) | 14.8 / 14.3 / 14.5 (14.53) |
-| Keen creator: video money, share of all earned | 8.1% / 8.0% / 8.0% | 6.8% / 6.8% / 6.9% |
+| Keen creator | 14.5 / 14.8 / 14.9 (14.73) | 14.5 / 15.3 / 15.3 (15.03) |
+| Keen creator: video money, share of all earned | 8.1% / 8.0% / 8.0% | 8.3% / 8.3% / 8.2% |
 | Greedy miner (`SIM_GREEDY=1`) | 16.3 | 16.3 |
 | Whole tree (rate robot) | 49.8 | 49.8 |
 
-The first try (`VID_RPM_H` 0.28, cap 1.2 h) left the keen creator 0.4 days slower on the mean (6.7% video share: the robot picks Shocked face for views, so fewer subscribers); 0.34 and 1.4 h put it back in line. Video money stays under a tenth of everything earned, so videos help without carrying the game.
+Tuning path: the first try (`VID_RPM_H` 0.28, a flat cap of 1.2 h) left video money at 6.7% of all earned; 0.34 and 1.4 h put it at 6.8%. The independent review then found the day's upload limit counted twice on pay and a flat cap that made a quality-50 Short pay like a quality-90 Long on a big channel; with those fixed (the cap x the length's rpm, the slow tail, the limit once) video money is 8.3%, as before, and the keen creator is 0.3 days slower on the mean, inside the 14 to 16 target. The greedy miner and the whole tree did not move (measured before the review fixes; neither makes videos, and the normal robot gives the same 14.5 after them). The keen creator now picks like a player on the screen: the title marked Best reach, then the thumbnail, twice over.
+
+Video money stays under a tenth of everything earned, so videos help without carrying the game.
 
 ## 1.11.x: loan terms, early payback and a slower x3 combo (robot before and after)
 
