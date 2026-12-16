@@ -194,7 +194,7 @@ func refresh() -> void:
 	var won := float(c.get("casino_won", 0.0))
 	var net := won - bet
 	# The same up/down marks and colours as shares and coins.
-	_net.text = Plain.signed(net)   # colour says up or down (the display font has no arrows)
+	UI.set_display(_net, Plain.signed(net))   # colour says up or down (the display font has no arrows)
 	_net.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)
 	_net_sub.text = "Won %s of %s" % [Game.money_short(won), Game.money_short(bet)]
 	var none := "None"

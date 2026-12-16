@@ -1579,7 +1579,7 @@ func bonus_sheet(spins: Array, what: String, more: String, mult: float, now_bet:
 			UI.paint(bb, UI.GOLD if on else UI.RAISED, UI.INK if on else UI.TEXT, 14)
 		for c in facts.get_children():
 			c.queue_free()
-		(hv.get_child(0) as Label).text = Game.money_short(cost)   # what you pay, the main figure
+		UI.set_display(hv.get_child(0) as Label, Game.money_short(cost))   # what you pay, the main figure
 		(hv.get_child(1) as Label).text = bonus_sub(b, mult)
 		facts.add_child(pay_line("Free spins", spins_text(spins), true))
 		if more != "":
@@ -2751,7 +2751,7 @@ class StatusRow extends HBoxContainer:
 	func set_chips(v: float) -> void:
 		if _ctw and _ctw.is_valid():
 			_ctw.kill()
-		chips_l.text = CasinoGame.chips_text(v)
+		UI.set_display(chips_l, CasinoGame.chips_text(v))
 		max_l.text = "Chips · wins up to " + Game.money_short(Game.casino_max_win())
 		set_jackpot(Game.jackpot_pot())
 		set_rake()
@@ -2822,7 +2822,7 @@ class StatusRow extends HBoxContainer:
 			_ctw.kill()
 		_ctw = create_tween()
 		var whole := CasinoGame.is_whole(from) and CasinoGame.is_whole(to)
-		_ctw.tween_method(func(f: float): chips_l.text = CasinoGame.chips_text(roundf(f) if whole else f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_ctw.tween_method(func(f: float): UI.set_display(chips_l, CasinoGame.chips_text(roundf(f) if whole else f)), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 	func set_win(v: float, gold := true) -> void:
 		## Counts up; gold only when more came back than was staked, and then
@@ -2832,16 +2832,16 @@ class StatusRow extends HBoxContainer:
 		if win_c != null:
 			win_c.text = "Back" if v > 0.0 and not gold else "Win"
 		if v <= 0.0:
-			win_l.text = Game.money_short(0.0)
+			UI.set_display(win_l, Game.money_short(0.0))
 			win_l.add_theme_color_override("font_color", UI.sub())
 			return
 		win_l.add_theme_color_override("font_color", UI.GOLD if gold else UI.TEXT)
 		if Motion.reduced():
-			win_l.text = Game.money_short(v)
+			UI.set_display(win_l, Game.money_short(v))
 			return
 		var whole := CasinoGame.is_whole(v)   # a whole amount counts up in whole pounds
 		_tw = create_tween()
-		_tw.tween_method(func(f: float): win_l.text = Game.money_short(roundf(f) if whole else f), 0.0, v, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_tw.tween_method(func(f: float): UI.set_display(win_l, Game.money_short(roundf(f) if whole else f)), 0.0, v, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 	func clear_win() -> void:
 		set_win(0.0)
@@ -2855,11 +2855,11 @@ class StatusRow extends HBoxContainer:
 			win_c.text = caption
 		win_l.add_theme_color_override("font_color", UI.GOLD if to > 0.0 else UI.sub())
 		if Motion.reduced() or absf(to - from) < 0.005:
-			win_l.text = Game.money_short(to)
+			UI.set_display(win_l, Game.money_short(to))
 			return
 		var whole := CasinoGame.is_whole(from) and CasinoGame.is_whole(to)
 		_tw = create_tween()
-		_tw.tween_method(func(f: float): win_l.text = Game.money_short(roundf(f) if whole else f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_tw.tween_method(func(f: float): UI.set_display(win_l, Game.money_short(roundf(f) if whole else f)), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
 class TotalTag extends Control:
@@ -2918,10 +2918,11 @@ class TotalTag extends Control:
 		var lw := UI.SEMI.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, sm).x + 14.0 if lt != "" else 0.0
 		var room := r.size.x - 24.0 - lw * 2.0   # kept centred: the same room either side
 		var cw := UI.SEMI.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, sm).x
-		var aw := UI.DISPLAY.get_string_size(amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+		var af := UI.caps_font(amt)   # "£1.2Qa" in Semibold (Tanker would read "£1.2QA")
+		var aw := af.get_string_size(amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
 		while big > sm and cw + 10.0 + aw > room:
 			big -= 1
-			aw = UI.DISPLAY.get_string_size(amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
+			aw = af.get_string_size(amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x
 		var show_cap := cw + 10.0 + aw <= room
 		var gw := (cw + 10.0 + aw) if show_cap else aw
 		var x := (r.size.x - gw) * 0.5
@@ -2929,7 +2930,7 @@ class TotalTag extends Control:
 		if show_cap:
 			draw_string(UI.SEMI, Vector2(x, r.size.y * 0.5 + float(sm) * 0.36), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, sm, UI.SUB)
 			x += cw + 10.0
-		draw_string(UI.DISPLAY, Vector2(x, base), amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big, UI.GOLD)
+		draw_string(af, Vector2(x, base), amt, HORIZONTAL_ALIGNMENT_LEFT, -1, big, UI.GOLD)
 		if lt != "":
 			draw_string(UI.SEMI, Vector2(r.size.x - lw - 4.0, r.size.y * 0.5 + float(sm) * 0.36), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, sm, UI.SUB)
 
@@ -3043,10 +3044,11 @@ class BonusSummary extends Control:
 		y += 56.0 * k
 		var fs := int(56.0 * k)
 		var shown := amount if counted() else Game.money_short(_at)
-		var tw := UI.DISPLAY.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var af := UI.caps_font(amount)
+		var tw := af.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if tw > wd - 24.0:
 			fs = int(float(fs) * (wd - 24.0) / tw)
-		draw_string(UI.DISPLAY, Vector2(x0, y), shown, HORIZONTAL_ALIGNMENT_CENTER, wd, fs, UI.TEXT)
+		draw_string(UI.caps_font(shown), Vector2(x0, y), shown, HORIZONTAL_ALIGNMENT_CENTER, wd, fs, UI.TEXT)
 		if not counted():
 			return   # the bets and the tier come once the count is done
 		y += 32.0 * k
@@ -3292,7 +3294,7 @@ class BetBar extends HBoxContainer:
 	func show_text(t: String, sub := "", warn := false) -> void:
 		## warn: the line under the amount is the cap note (gold). A cap note
 		## too wide for its slot says less ("Max win £887B", then "Capped").
-		_l.text = t
+		UI.set_display(_l, t)
 		_sub_raw = sub
 		_warn = warn
 		_fit_sub()
@@ -3321,7 +3323,7 @@ class BetBar extends HBoxContainer:
 			return
 		_fit_sub()
 		var fs := 24 if not Kit.desktop else 20
-		while fs > 15 and UI.DISPLAY.get_string_size(_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > _mid.size.x - 2.0:
+		while fs > 15 and UI.caps_font(_l.text).get_string_size(_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > _mid.size.x - 2.0:
 			fs -= 1
 		_l.add_theme_font_size_override("font_size", fs)
 

@@ -136,6 +136,16 @@ static func display(text: String, size: int, color: Color = TEXT) -> Label:
 	return l
 
 
+static func set_display(l: Label, text: String) -> void:
+	## A display label's new text, with the font caps_font() picks for it:
+	## "£962Qa" in Tanker would read "£962QA" (a label made empty keeps Tanker).
+	if l.text != text:
+		l.text = text
+	var f := caps_font(text)
+	if l.get_theme_font("font") != f:
+		l.add_theme_font_override("font", f)
+
+
 static func caps_font(text: String) -> Font:
 	## Tanker is all caps, so "£3Qi" would read "£3QI". Money with small
 	## letters (suffixes Qa, Qi, Sx...) uses Switzer Semibold instead; other

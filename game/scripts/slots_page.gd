@@ -1631,11 +1631,12 @@ class SlotMachine extends Control:
 		if float(wn.get("x", 1.0)) > 1.0:
 			t += " " + x_text(float(wn["x"]))
 		var fs := int(clampf(_cell(0, 0).size.y * 0.32, 15.0, 30.0))
-		var tw := UI.DISPLAY.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var tf := UI.caps_font(t)
+		var tw := tf.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var r := Rect2(at - Vector2(tw * 0.5 + 10.0, fs * 0.5 + 5.0), Vector2(tw + 20.0, fs + 10.0))
 		ci.draw_colored_polygon(UI.rounded_rect_poly(r, r.size.y * 0.5), Color(UI.INK, 0.88))
 		ci.draw_polyline(closed(UI.rounded_rect_poly(r, r.size.y * 0.5)), UI.GOLD, 1.5, true)
-		ci.draw_string(UI.DISPLAY, Vector2(r.position.x, r.get_center().y + float(fs) * 0.36), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UI.GOLD)
+		ci.draw_string(tf, Vector2(r.position.x, r.get_center().y + float(fs) * 0.36), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UI.GOLD)
 
 	func _shown_lines() -> Array:
 		## The win lines lit right now (all of them, or the one being shown).
@@ -2516,7 +2517,6 @@ class Cab:
 		## in Tanker, the centre one big. mid_lit 0..1 brightens the centre.
 		var cells := meter_cells(L)
 		var led: Color = st["led"]
-		var f: Font = UI.DISPLAY
 		var parts := [left, mid, right]
 		for i in 3:
 			var r: Rect2 = cells[i]
@@ -2525,6 +2525,7 @@ class Cab:
 				continue
 			var cap := String(pr[0])
 			var val := String(pr[1])
+			var f: Font = UI.caps_font(val)   # Tanker, or Semibold for "£40Qa" (Tanker reads it "£40QA")
 			var cs := int(clampf(r.size.y * 0.21, 10.0, 18.0))
 			var vs := int(clampf(r.size.y * (0.62 if i == 1 else 0.46), 12.0, 80.0))
 			var room := r.size.x - 12.0 - (f.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x + 10.0 if i == 1 else 0.0)

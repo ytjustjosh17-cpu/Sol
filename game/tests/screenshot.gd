@@ -1418,6 +1418,14 @@ func _casino_shots() -> void:
 	g.grant_node("u_casino")
 	g.grant_node("u_tables")
 	g.buy_chips(2.5e6)
+	if OS.get_environment("SHOT_CHIPS") != "":
+		# SHOT_CHIPS=0, 7.36e11 or 9.99e17: the same screens with that many chips
+		# (and as much cash), to check the numbers fit.
+		var amt := float(OS.get_environment("SHOT_CHIPS"))
+		g.casino["chips"] = amt
+		g.cash = maxf(amt, 1.0)
+		if amt > 0.0:   # and a bet near the top, so the bet boxes show the long amounts too
+			g.ui["casino_bets"] = {"blackjack": amt * 0.3, "plinko": amt * 0.3, "classic": amt * 0.01, "neon": amt * 0.01, "vault": amt * 0.01, "forge": amt * 0.3}
 	g.flush_changes()
 	if _desk():
 		_section(CasinoPage.new())

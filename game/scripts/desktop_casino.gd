@@ -413,7 +413,10 @@ func refresh() -> void:
 	var jn := Game.night_active()   # C5: no jackpot on the house's chips
 	_sign.set_jackpot("" if jn else jp)
 	_jp_l.text = "" if jn else "Jackpot " + jp
-	_chips_l.text = Game.money(Game.chips())
+	var full := Game.money(Game.chips())
+	var cfs := _chips_l.get_theme_font_size("font_size")
+	var fits := _chips_l.size.x <= 0.0 or UI.caps_font(full).get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x <= _chips_l.size.x
+	UI.set_display(_chips_l, full if fits else Game.money_short(Game.chips()))   # never "£1,790,0..."
 	_chips_l.tooltip_text = "Chips to play with. Cash %s." % Game.money_short(Game.cash)
 	var night := Game.night_active()   # C5: the house's chips: no buying or cashing; leaving pays back
 	_out_b.visible = not night

@@ -7,7 +7,8 @@
 - The side panel now starts with what you play with: chips and win, the bet, a full-width Buy bonus row (the price in gold on the right, the spin bet and multiple under "Buy bonus"), then Auto, Spin and Quick. Your numbers at the game and this visit's rounds come under them, and the panel ends where its content does. The long keys list is gone (every key is still in the keys line's tooltip).
 - Fixed: the Buy bonus box's small line ran out of its box. Sun Forge's 2× chance sits beside Buy bonus, so Spin keeps its width.
 - The minus and plus on the bet are drawn sharp on a small window (800 x 600 lost them).
-- Phones and tablets are unchanged.
+- Phones and tablets keep their layout.
+- Casino amounts in the big type now read "£40Qa", not "£40QA", on every screen (chips, win, bet, Buy bonus price, the reels' win tag, the free spins total, the summary, Casino stats). The lobby's chips get a size smaller rather than cut to "£999Q", and the computer lobby's chips switch to the short form rather than end in "...". Checked at £0, £736B and £999Qa on a 320-wide phone and an 800 x 600 window.
 
 ## Faster start, honest loan advice and safer numbers
 

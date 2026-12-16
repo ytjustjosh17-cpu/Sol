@@ -329,15 +329,25 @@ static func _fit_name(l: Label, base: int, gid: String) -> void:
 		l.add_theme_font_size_override("font_size", fs)
 
 
+const CHIPS_FS := 24      # the lobby's chips figure
+const CHIPS_FS_MIN := 17
+
+
 func _fit_chips() -> void:
 	## The full amount when it fits beside the two buttons, else the short form.
 	if _chips == null:
 		return
 	var full := Game.money(Game.chips())
 	var room := _chips.size.x if _chips.size.x > 0.0 else 140.0
-	var t := full if UI.DISPLAY.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x <= room else Game.money_short(Game.chips())
-	if _chips.text != t:
-		_chips.text = t
+	var t := full if UI.caps_font(full).get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, CHIPS_FS).x <= room else Game.money_short(Game.chips())
+	UI.set_display(_chips, t)
+	# The short form in Semibold ("£999Qa") is wider than in Tanker: a size
+	# smaller (never under 17) rather than cut to "£999Q".
+	var fs := CHIPS_FS
+	while fs > CHIPS_FS_MIN and UI.caps_font(t).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		fs -= 1
+	if _chips.get_theme_font_size("font_size") != fs:
+		_chips.add_theme_font_size_override("font_size", fs)
 
 
 var _wallet_top: BoxContainer
