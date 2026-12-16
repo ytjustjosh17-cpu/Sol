@@ -322,12 +322,15 @@ static func paused() -> bool:
 static func loan_hint() -> String:
 	## When borrowing pays: a loan spent on a company buy that pays back
 	## within the loan's own time earns more than it costs.
-	## "Your best buy earns it back in 13h · Worth it over 2 days ✓" (✗ when too slow on every term, from Game).
-	var best := Game.best_buy_payback_h()
-	if best == INF:
+	## "On companies it earns back in 13h · Worth it over 2 days ✓" (✗ when
+	## too slow on every term): the most you can borrow, spent on company
+	## units, earning back all you repay (Game.loan_payback_days).
+	var lim := Game.loan_limit()
+	var bt := Game.loan_best_term(lim)
+	var h := Game.loan_payback_days(lim, bt) * 24.0
+	if h == INF:
 		return "Worth it on buys that earn it back in %s" % Plain.dur(loan_worth_h() * 3600.0)
-	var bt := Game.loan_best_term(Game.loan_limit())
-	var back := "Your best buy earns it back in %s" % Plain.dur(best * 3600.0)
+	var back := "On companies it earns back in %s" % Plain.dur(h * 3600.0)
 	return back + (" · Worth it over %s ✓" % term_name(bt) if bt >= 0 else " ✗")
 
 

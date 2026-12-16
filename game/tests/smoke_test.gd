@@ -1441,6 +1441,8 @@ func _run() -> void:
 	game._bank_tick(0.0)
 	_check(game.loan().is_empty() and absf(game.cash + bk_tot) < 0.01, "all payments taken, loan done: the quoted total is what was paid")
 	_loan_terms_check(game)
+	_loan_advice_check(game)
+	_number_safety(game)
 	var bk_old: Dictionary = game.to_dict()
 	bk_old["version"] = 16
 	bk_old.erase("bank")
@@ -2562,7 +2564,7 @@ func _eco14(game) -> void:
 	var promise_h: float = game.loan_payback_days(amt) * 24.0
 	var bt: int = game.loan_best_term(amt)
 	var ut: int = bt if bt >= 0 else Data.LOAN_TERM_DEFAULT
-	_check(absf(promise_h - game.best_buy_payback_h() * game.loan_total(amt, ut) / amt) < 1e-6 and game.loan_worth_it(amt) == (promise_h <= game.loan_length_h(ut)), "1.4 bank: loan payback = best buy payback x what you repay (%.1f h)" % promise_h)
+	_check(promise_h < INF and promise_h >= game.best_buy_payback_h() * game.loan_total(amt, ut) / amt - 1e-6 and game.loan_worth_it(amt) == (promise_h <= game.loan_length_h(ut)), "1.4 bank: loan payback is what you repay over what the loan's buys earn, never quicker than the best buy alone (%.1f h)" % promise_h)
 	var wi: Dictionary = game.worth_it()
 	_check(float(wi["best_buy_h"]) == game.best_buy_payback_h() and absf(float(wi["loan_h"]) - promise_h) < 1e-6 and absf(float(wi["savings_h"]) - 1.0 / Data.BANK_RATE_H) < 1e-6 and absf(float(wi["property_h"]) - game.prop_payback_h(7)) < game.prop_payback_h(7) * 1e-9 and game.prop_payback_h(7) < game.prop_payback_h(6) * 0.8 and float((wi["term_h"] as Dictionary)[7]) < float(wi["savings_h"]), "1.4: the worth-it table reads the game's own figures (best buy %.0f h, savings %.0f h, 7-day term %.0f h)" % [float(wi["best_buy_h"]), float(wi["savings_h"]), float((wi["term_h"] as Dictionary)[7])])
 	var inc0: float = game.income_per_hour
@@ -7354,6 +7356,109 @@ func _lean(game) -> void:
 	await process_frame
 	_check(idle == 0 and draws[0] - first == 1, "lean: the rebirth map redraws on a refresh only when the points or tree change (%d idle, %d after)" % [idle, draws[0] - first])
 	map.free()
+
+
+func _number_safety(game) -> void:
+	## The speed pass: money stays right from £0 to £999 quadrillion and far
+	## beyond: no "nan", "inf", "-£0" or 1.2e18 shown, the sums never
+	## overflow, and the big figures read as they should.
+	var sci0: bool = game.sci
+	game.sci = false
+	var vals := [0.0, -0.0, 0.001, -0.001, -0.004, 0.004, 0.5, -0.5, 999.4, 999.6, 1.0e5, 7.36e11, -7.36e11, 9.99e17, 9.996e17, 1.0e18, 9.2e18, 1.0e21, 1.0e30, 9.99e35, 1.0e300, INF, -INF, NAN]
+	var bad: Array = []
+	for v in vals:
+		var texts := [game.money(v), game.money_short(v), game.cash_text(v), Plain.money(v), Plain.signed(v), UI.per_h(v, true)]
+		for t in texts:
+			var low := String(t).to_lower()
+			if low.contains("nan") or low.contains("inf") or String(t).begins_with("-£0") and not String(t).begins_with("-£0.") or String(t).contains("-£0.00") or String(t).contains("+£0/") or String(t).contains("+£0 /"):
+				bad.append("%s: %s" % [str(v), t])
+			elif absf(v) < 9.99e35 and String(t).contains("e"):
+				bad.append("%s: %s" % [str(v), t])
+	_check(bad.is_empty(), "numbers: no nan, inf, -£0, +£0 or e-notation shown from £0 to £999 decillion %s" % str(bad))
+	var exp_ok: bool = game.money_short(0.0) == "£0" and game.money(0.0) == "£0.00" and game.cash_text(-0.001) == "£0.00" and game.money_short(7.36e11) == "£736B" \
+		and game.money_short(-7.36e11) == "-£736B" and game.money_short(9.99e17) == "£999Qa" and game.money_short(9.996e17) == "£1Qi" and game.money(7.36e11) == "£736B" \
+		and game.cash_text(7.36e11) == "£736B" and game.money_short(1.0e33 * 999.0) == "£999Dc" and Plain.change(-0.001) == "▲ +0.00%" and game.money_short(NAN) == "£0"
+	_check(exp_ok, "numbers: £0, £736B, £999Qa and £999Dc read right (%s, %s, %s, %s, %s)" % [game.money_short(0.0), game.money_short(7.36e11), game.cash_text(7.36e11), game.money_short(9.99e17), game.money_short(9.996e17)])
+	# The sums: earning, paying and net worth stay finite and exact enough at the top.
+	_new_game(game, true)
+	game.cash = 9.99e17
+	game._earn(1.0e18)
+	var c1: float = game.cash
+	game.cash = game.MONEY_MAX
+	game._earn(game.MONEY_MAX)
+	game._earn(INF)
+	game._earn(NAN)
+	var c2: float = game.cash
+	game.recalc()
+	_check(absf(c1 - 1.999e18) < 1.0e4 and is_finite(c2) and c2 == game.MONEY_MAX and is_finite(game.net_worth()) and is_finite(game.total_earned) and is_finite(game.income_per_hour), "numbers: £999Qa plus £1Qi is £1.999Qi, and money stops at the top, never inf or NaN (%s, %s)" % [game.money_short(c1), game.money_short(c2)])
+	game.sci = true
+	_check(game.money_short(7.36e11) == "£7.36e11" and game.money_short(500.0) == "£500", "numbers: the Scientific setting still writes 7.36e11 when asked (%s)" % game.money_short(7.36e11))
+	game.sci = sci0
+	_new_game(game, true)
+
+
+func _loan_advice_build(game, stage: int, flat: bool) -> void:
+	## A run with `stage` companies opened and filled from their own money,
+	## no cash, the pace curve where it is (or flat at MID_TO).
+	seed(7 + stage)
+	_new_game(game, true)
+	game.sim_time = 1.7e9
+	game.counters["clock_seen"] = 0.0
+	game.counters["run_earned"] = Data.MID_TO if flat else 0.0
+	for k in stage:
+		var b: Dictionary = Data.BUSINESSES[k]
+		game.cash = float(b["cost"])
+		game.open_business(String(b["id"]), String(b["id"]))
+		game.cash = float(b["cost"]) * 40.0
+		game.spend_smart(1.0, {"set": true, "biz": true})
+	game.cash = 0.0
+	game.recalc()
+
+
+func _loan_advice_check(game) -> void:
+	## The speed pass: the Bank's loan advice ("On companies it earns back in
+	## 13h · Worth it over 1 day ✓") matches what is paid. For runs at six
+	## stages, early in the pace curve and flat: the same run played through
+	## the term twice (10-minute steps, the real tick), once without the loan
+	## and once borrowing the most and spending it on companies. A term the
+	## advice calls worth it leaves you better off by its last payment.
+	var said_ok := 0
+	var wrong_yes: Array = []
+	var wrong_no := 0
+	var text_ok := true
+	for flat in [false, true]:
+		for stage in [2, 4, 6, 8, 10, 12]:
+			_loan_advice_build(game, stage, flat)
+			var lim: float = game.loan_limit()
+			var bt: int = game.loan_best_term(lim)
+			var hint: String = BankPage.loan_hint()
+			var h: float = game.loan_payback_days(lim, bt) * 24.0
+			if h < INF:
+				text_ok = text_ok and hint.contains(Plain.dur(h * 3600.0)) and (hint.contains("Worth it over %s ✓" % BankPage.term_name(bt)) if bt >= 0 else hint.ends_with("✗"))
+			var term: int = bt if bt >= 0 else Data.LOAN_TERMS.size() - 1
+			var ends: Array = []
+			for with_loan in [false, true]:
+				_loan_advice_build(game, stage, flat)
+				seed(99)
+				if with_loan:
+					game.take_loan(lim, term)
+					game.spend_smart(1.0, {"set": true, "biz": true})
+				var t := 0.0
+				while t < game.loan_length_h(term) * 3600.0 + 1.0:
+					game.sim_time += 600.0
+					game.advance(600.0)
+					t += 600.0
+				ends.append(game.cash + game.savings())
+			var diff: float = float(ends[1]) - float(ends[0])
+			if bt >= 0:
+				said_ok += 1
+				if diff < 0.0:
+					wrong_yes.append("%d%s %s" % [stage, "f" if flat else "", game.money_short(diff)])
+			elif diff >= 0.0:
+				wrong_no += 1
+	_check(text_ok, "loan advice: the line shows the game's own payback and term")
+	_check(said_ok >= 4 and wrong_yes.is_empty(), "loan advice: every loan it calls worth it (%d of 12 runs) leaves you better off by its last payment %s" % [said_ok, str(wrong_yes)])
+	_check(wrong_no <= 3, "loan advice: it rarely says no to a loan that would pay (%d of %d)" % [wrong_no, 12 - said_ok])
 
 
 func _loan_terms_check(game) -> void:

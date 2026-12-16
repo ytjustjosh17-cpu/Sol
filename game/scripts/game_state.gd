@@ -729,7 +729,11 @@ func early_mult() -> float:
 	## The run's pace curve (1.8.1, Data.EARLY_X): a head start that falls, by
 	## the log of what this run has earned, to a dip at EARLY_TO, then climbs
 	## back to x1 at MID_TO (a rebirth starts it again).
-	var e := float(counters.get("run_earned", 0.0))
+	return early_mult_at(float(counters.get("run_earned", 0.0)))
+
+
+func early_mult_at(e: float) -> float:
+	## The pace curve once this run has earned `e` (early_mult).
 	if not (e < Data.MID_TO):
 		return 1.0
 	# 1.8.1 review: the slower middle is the first run's only. A run after a
@@ -9898,17 +9902,135 @@ func _bank_flush() -> void:
 
 
 func loan_payback_days(amount: float, term := -1) -> float:
-	## Days until what a loan of `amount` buys (at the best company buy's
-	## payback) has earned back everything you repay on this term (-1: the
-	## best term that pays, else the usual one), interest included. INF when
-	## there is nothing to buy.
+	## Days until what a loan of `amount` buys has earned back everything you
+	## repay on this term (-1: the best term that pays, else the usual one),
+	## interest included. What it buys: `amount` spent on companies, best
+	## payback first (loan_spend_gain: units, steps and built expansions), at
+	## the pace the run will be at halfway through the term (the pace curve
+	## falls as a run earns). It was the best single
+	## buy's payback for the whole loan, but each unit costs more than the
+	## last, so a "worth it" loan could leave you worse off by its last
+	## payment. INF when there is nothing to buy.
 	if not (amount > 0.0):
 		return INF
 	if term < 0:
 		term = loan_best_term(amount)
 		if term < 0:
 			term = Data.LOAN_TERM_DEFAULT
-	return best_buy_payback_h() * loan_total(amount, term) / amount / 24.0
+	var gain := loan_spend_gain(amount, loan_length_h(term))
+	if not (gain > 0.0):
+		return INF
+	var e := float(counters.get("run_earned", 0.0))
+	var m_now := early_mult()
+	if m_now > 0.0:
+		gain *= early_mult_at(e + (income_per_hour + gain) * loan_length_h(term) * 0.5) / m_now
+	return loan_total(amount, term) / maxf(gain, 1e-12) / 24.0
+
+
+var _lsg_key := []
+var _lsg_val := 0.0
+
+
+func loan_spend_gain(amount: float, hours := 24.0) -> float:
+	## Income an hour that `amount` spent on companies adds, on average over
+	## the next `hours`: units, steps and expansions (an expansion counts only
+	## for the part of `hours` after it is built), quickest payback first as
+	## Smart spend ranks them, until the money or the room runs out. Worked
+	## out on copies; the game is not changed. Kept for a second.
+	if not (amount > 0.0):
+		return 0.0
+	var key := [amount, hours, income_per_hour, biz.size(), Time.get_ticks_msec() / 1000]
+	if key == _lsg_key:
+		return _lsg_val
+	var extra := {}   # id -> units added in the plan
+	var inc := {}     # id -> its plain income with them (before planned steps)
+	var mul := {}     # id -> planned steps' factor on that income
+	var done := {}    # id -> [stepped, expanded]
+	for id in biz.keys():
+		extra[id] = 0
+		inc[id] = biz_income(id)
+		mul[id] = 1.0
+		done[id] = [false, false]
+	var left := amount
+	var gain := 0.0
+	var opened := false   # the next company, opened with what its first stage's units the money covers
+	for _step in 400:
+		var best: Array = []   # [payback, price, gain an hour, id, kind, new income]
+		for id in biz.keys():
+			var k: int = extra[id]
+			var units := int(biz[id]["units"]) + k
+			var m := model_of(id)
+			if units < capacity(id):
+				var p := Data.unit_price(Data.business(id), units - 1) * _model_price(id)
+				if p <= left:
+					var v := _income_if(id, func(d: Dictionary):
+						d["units"] = int(d["units"]) + k + 1
+						if m == 0:
+							d["mb"] = int(d.get("mb", 0)) + k + 1
+						elif m == 2:
+							d["mp"] = int(d.get("mp", 0)) + k + 1)
+					var g := (v - float(inc[id])) * float(mul[id])
+					if g > 0.0 and (best.is_empty() or p / g < float(best[0])):
+						best = [p / g, p, g, id, "unit", v]
+			elif not expanding(id) and not bool(done[id][1]) and int(biz[id]["stage"]) < Data.MAX_STAGE:
+				var ec := expansion_cost(id)
+				var built := maxf(0.0, 1.0 - expansion_seconds(id) / 3600.0 / maxf(hours, 1e-6))
+				var eg := expand_gain(id, false) * float(mul[id]) * built
+				if ec <= left and eg > 0.0 and (best.is_empty() or ec / eg < float(best[0])):
+					best = [ec / eg, ec, eg, id, "expand", float(inc[id])]
+			if not bool(done[id][0]) and not expanding(id):
+				var nx := biz_up_next(id)
+				if not nx.is_empty() and bool(nx["ready"]) and float(nx["cost"]) <= left:
+					var sg := float(inc[id]) * float(mul[id]) * Data.BIZ_UP_STEP / (1.0 + Data.BIZ_UP_STEP * float(nx["index"]))
+					if sg > 0.0 and (best.is_empty() or float(nx["cost"]) / sg < float(best[0])):
+						best = [float(nx["cost"]) / sg, float(nx["cost"]), sg, id, "step", float(inc[id])]
+		if not opened:
+			var oo := _plan_open(left)
+			if not oo.is_empty() and (best.is_empty() or float(oo[0]) < float(best[0])):
+				best = oo
+		if best.is_empty():
+			break
+		var id: String = best[3]
+		left -= float(best[1])
+		gain += float(best[2])
+		match String(best[4]):
+			"unit":
+				inc[id] = float(best[5])
+				extra[id] = int(extra[id]) + 1
+			"expand":
+				done[id][1] = true
+			"open":
+				opened = true
+			"step":
+				done[id][0] = true
+				mul[id] = float(mul[id]) * (1.0 + Data.BIZ_UP_STEP * (float(biz_up_level(id)) + 1.0)) / (1.0 + Data.BIZ_UP_STEP * float(biz_up_level(id)))
+	_lsg_key = key
+	_lsg_val = gain
+	return gain
+
+
+func _plan_open(budget: float) -> Array:
+	## loan_spend_gain's option to open the next company with as many of its
+	## first stage's units as `budget` covers (as _smart_open_opt prices it):
+	## [payback, price, gain an hour, id, "open", 0.0], or [].
+	for b in businesses():
+		var id := String(b["id"])
+		if biz.has(id):
+			continue
+		var c := float(b["cost"])
+		if c > budget:
+			return []
+		biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": c, "cond": Data.SERVICE_AT}
+		var n := 1
+		var spent := c
+		while n < capacity(id) and spent + Data.unit_price(b, n - 1) * _model_price(id) <= budget:
+			spent += Data.unit_price(b, n - 1) * _model_price(id)
+			n += 1
+		biz[id]["units"] = n
+		var inc := biz_income(id)
+		biz.erase(id)
+		return [spent / inc, spent, inc, id, "open", 0.0] if inc > 0.0 else []
+	return []
 
 
 func loan_best_term(amount: float) -> int:
@@ -13017,7 +13139,7 @@ static var sci := false   # number format setting: true shows 1.23e9 instead of 
 
 static func money(v: float) -> String:
 	## £12.50 under 1,000; £19,284 up to a billion; then £1.25B and £3.4T.
-	v = safe_money(v)
+	v = _shown(safe_money(v), 0.005)
 	var a := absf(v)
 	var sign := "-" if v < 0.0 else ""
 	if a < 1000.0:
@@ -13034,7 +13156,7 @@ static func cash_text(v: float) -> String:
 	## Cash to the penny while small (£1,385.62), whole pounds from £100K
 	## (1.10: the pence only flickered there), and from ten million four
 	## figures, like £177.9M.
-	v = safe_money(v)
+	v = _shown(safe_money(v), 0.005)
 	var a := absf(v)
 	if a >= 1e7:
 		return _short(v, 4)
@@ -13045,9 +13167,14 @@ static func cash_text(v: float) -> String:
 	return ("-" if v < 0.0 else "") + CUR + group(int(whole)) + ".%02d" % pence
 
 
+static func _shown(v: float, least: float) -> float:
+	## A figure that would show as zero is zero: never "-£0" or "-£0.00".
+	return 0.0 if absf(v) < least else v
+
+
 static func money_short(v: float) -> String:
 	## Three figures, no trailing zeros: £32K, £1.2M, £12.27M, £383K.
-	v = safe_money(v)
+	v = _shown(safe_money(v), 0.005)
 	var a := absf(v)
 	var sign := "-" if v < 0.0 else ""
 	if a < 999.5:

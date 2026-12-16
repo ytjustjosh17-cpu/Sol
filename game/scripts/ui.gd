@@ -163,7 +163,8 @@ static func track() -> Color:
 static func per_h(v: float, plus := false) -> String:
 	## Money per hour, one format: "£9K/h" on a computer, "£9K /h" on phones
 	## (as they always were). `plus` puts "+" before a gain ("+£2.5K/h").
-	return ("+" if plus and v > 0.0 else "") + Game.money_short(v) + per_h_unit()
+	var t := Game.money_short(v)
+	return ("+" if plus and v > 0.0 and t != Game.money_short(0.0) else "") + t + per_h_unit()   # never "+£0/h"
 
 
 static func per_h_unit() -> String:

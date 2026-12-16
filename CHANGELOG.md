@@ -3,6 +3,8 @@
 ## Faster start, honest loan advice and safer numbers
 
 - The game starts about a quarter faster (a typical start went from 3.0 s to 2.3 s on a test PC, phone and computer layouts). Invest, Items and Profile, and pages such as Settings, the Bank and Rebirth, are now prepared the first time you open them instead of at start.
+- The Bank's loan advice now matches what a loan really earns. It counts what the whole loan buys (each unit costs more than the last) and the run's pace, so "Worth it ✓" means the loan has paid for itself by its last payment. It reads "On companies it earns back in 13h".
+- Money never shows "-£0", "-£0.00" or "+£0/h", and a price that hardly moved reads "▲ +0.00%". Checked from £0 to £999 decillion.
 
 ## Clearer next steps, fixes and a lighter game
 

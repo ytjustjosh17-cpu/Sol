@@ -175,7 +175,7 @@ static func signed(v: float) -> String:
 
 static func change(pct: float) -> String:
 	## A price move: "▲ +1.25%" or "▼ −0.50%" (AssetDetail.change_text).
-	return "%s%.2f%%" % ["▲ +" if pct >= 0.0 else "▼ −", absf(pct)]
+	return "%s%.2f%%" % ["▲ +" if pct > -0.005 else "▼ −", absf(pct)]   # a move under 0.005% is +0.00%, never "▼ −0.00%"
 
 
 static func money(v: float) -> String:
