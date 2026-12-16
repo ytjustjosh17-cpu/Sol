@@ -297,10 +297,6 @@ func cells(p: int) -> int:
 	return _cells[p] if p >= 0 and p < _np else 0
 
 
-func towns(p: int) -> int:
-	return _towns[p] if p >= 0 and p < _np else 0
-
-
 func alive(p: int) -> bool:
 	return p > 0 and p < _np and bool(players[p].alive)
 

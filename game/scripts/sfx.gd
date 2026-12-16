@@ -117,11 +117,6 @@ func _notification(what: int) -> void:
 				_amb_task = -1
 
 
-func volume() -> float:
-	## The master volume.
-	return clampf(float(Game.ui.get("vol", 0.5)), 0.0, 1.0)
-
-
 static func group_of(name: String) -> String:
 	## "ui" for interface clicks, "fx" for the rest.
 	return "ui" if name == "tap" or name == "click" else "fx"

@@ -9,8 +9,7 @@ extends Control
 ## amount, no swell, rays or coins.
 ## One Control drawn in _draw from fixed arrays (no nodes per frame, no
 ## GPU particles), driven by ONE tween on its clock, so it redraws only while
-## it plays. Every particle's place is worked out from the clock alone, so
-## hold_at(t) can freeze any moment for a test or a screenshot.
+## it plays. Every particle's place is worked out from the clock alone.
 ##   JackpotShow.play(self, amount, title)        from a casino game
 ##   JackpotShow.debug_show(get_tree(), 1.0e9)     tests and shots
 
@@ -46,7 +45,6 @@ var game_title := ""
 var _t := 0.0
 var _out := 1.0            # the skip fade (1 = shown)
 var _calm := false
-var _held := false         # hold_at(): frozen, silent
 var _leaving := false
 var _burst_done := false
 var _tw: Tween
@@ -93,16 +91,6 @@ func _ready() -> void:
 
 func life() -> float:
 	return LIFE_CALM if _calm else LIFE
-
-
-func hold_at(t: float) -> void:
-	## Freeze the show at t seconds (tests, screenshots). Silent; a tap still
-	## skips it.
-	_held = true
-	_burst_done = true
-	if _tw != null and _tw.is_valid():
-		_tw.kill()
-	_set_t(clampf(t, 0.0, life()))
 
 
 func skip() -> void:
