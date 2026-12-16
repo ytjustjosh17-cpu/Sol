@@ -180,7 +180,11 @@ func _arrange() -> void:
 				body.add_child(n)
 		_split.remove_child(_view)
 		body.add_child(_view)
-	_view.show_legend = not land
+	# A short sideways phone has no height to spare for the key's card: the
+	# key stays on the map there, so the map still fits the screen.
+	var key_card := land and not Kit.short
+	_key_card.visible = key_card
+	_view.show_legend = not key_card
 	_fit_map.call_deferred()
 
 
