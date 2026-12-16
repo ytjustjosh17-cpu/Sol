@@ -1114,6 +1114,18 @@ func _waiting_text(cb: Dictionary) -> String:
 	return ", ".join(out)
 
 
+func _fit_wait_sub(count: int) -> void:
+	## Phone: a list too long for its line becomes a count ("38 rewards"),
+	## never cut short.
+	await get_tree().process_frame
+	if not is_instance_valid(_away_wait_sub) or _away_wait_sub.size.x <= 0.0:
+		return
+	var l := _away_wait_sub
+	var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+	if w > l.size.x + 1.0:
+		l.text = _n(count, "reward", "rewards")
+
+
 func _away_notes_lines(a: Dictionary, lines_max := 2) -> String:
 	## Short notes, two facts a line at most (one where two don't fit the
 	## card's width), `lines_max` lines at most.
@@ -1250,6 +1262,8 @@ func _refresh_away() -> void:
 			_away_wait.visible = count > 0
 			_away_wait_sub.text = _waiting_text(cb) if count > 0 else ""
 			_away_wait_sub.visible = count > 0
+			if count > 0 and not Kit.desktop:
+				_fit_wait_sub.call_deferred(count)
 			_away_sep.get_parent().visible = count > 0
 			_away_wrow.visible = count > 0 or refund   # the refund's line takes the width: Got it goes under
 			# The button sits by what it does: Claim by what waits, Got it

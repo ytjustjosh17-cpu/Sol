@@ -30,7 +30,7 @@ func refresh() -> void:
 			(ic as Node).queue_free()
 		_icons.clear()
 		for m in ms:
-			var ic := Icon.new(_kind_icon(String(m["kind"])), UI.SUB, 18.0)
+			var ic := Icon.new(_kind_icon(String(m["kind"])), UI.SUB, _side())
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(ic)
 			_icons.append(ic)
@@ -45,9 +45,21 @@ func refresh() -> void:
 			ic.set_style(UI.TEXT, true)
 		else:
 			ic.kind = _kind_icon(String(m["kind"]))
-			ic.set_style(UI.SUB, false)
+			ic.set_style(UI.TEXT if i == _next_i(ms) and not Kit.desktop else UI.SUB, false)   # phone: the next reward stands out
 	_place()
 	queue_redraw()
+
+
+static func _side() -> float:
+	return 18.0 if Kit.desktop else 20.0
+
+
+static func _next_i(ms: Array) -> int:
+	## The first milestone not reached yet (-1 when all are).
+	for i in ms.size():
+		if not ms[i]["reached"]:
+			return i
+	return -1
 
 
 static func _kind_icon(k: String) -> String:
@@ -67,7 +79,7 @@ func _place() -> void:
 	var ms: Array = Data.SEASON
 	for i in range(mini(_icons.size(), ms.size())):
 		var ic: Icon = _icons[i]
-		ic.position = Vector2(_x(float(ms[i][0])) - 9.0, 2.0)
+		ic.position = Vector2(_x(float(ms[i][0])) - _side() * 0.5, 2.0 if Kit.desktop else 0.0)
 	queue_redraw()
 
 
@@ -80,14 +92,17 @@ func _draw() -> void:
 	var px := _x(Game.season_pts())
 	if px > x0:
 		draw_line(Vector2(x0, y), Vector2(px, y), UI.TEXT, 6.0, true)
-	var f: Font = UI.REG
-	for m in ms:
+	var nx := -1 if Kit.desktop else _next_i(ms)   # phone: the next reward stands out
+	for i in ms.size():
+		var m: Dictionary = ms[i]
 		var x := _x(float(m["pts"]))
 		var lit: bool = m["reached"]
+		var nxt := i == nx
 		draw_circle(Vector2(x, y), 7.0, UI.TEXT if lit else UI.PANEL)
 		if not lit:
-			draw_arc(Vector2(x, y), 7.0, 0.0, TAU, 24, UI.TRACK, 2.0, true)
+			draw_arc(Vector2(x, y), 7.0, 0.0, TAU, 24, UI.TEXT if nxt else UI.TRACK, 2.0, true)
+		var f: Font = UI.SEMI if nxt else UI.REG
 		var t := str(int(m["pts"]))
 		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		var tx := clampf(x - tw * 0.5, 0.0, size.x - tw)
-		draw_string(f, Vector2(tx, y + 30.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.TEXT if lit else UI.SUB)
+		draw_string(f, Vector2(tx, y + 30.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.TEXT if lit or nxt else UI.SUB)

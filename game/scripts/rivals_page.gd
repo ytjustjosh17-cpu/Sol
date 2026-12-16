@@ -111,7 +111,8 @@ func _place_pin() -> void:
 		var r := _me.get_global_rect()
 		var view := scroll.get_global_rect()
 		view.size.y -= low + 60.0   # the part the pin would cover
-		show = not view.encloses(r)
+		# Your own row in sight above the pin (even part of it): no second copy.
+		show = r.position.y >= view.end.y - 8.0 or r.end.y <= view.position.y + 8.0
 		# Never over the podium or the rank at the top (a short landscape view
 		# would otherwise lay the pin across them): wait until they scroll away.
 		var pin_top := view.end.y

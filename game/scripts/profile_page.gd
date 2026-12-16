@@ -6,6 +6,7 @@ extends Page
 var _fortune: CountLabel
 var _stats: Label
 var _chart: NetChart
+var _chart_cap: Label
 var _pct: Label
 var _bar: ProgressBar
 var _money: Array = []   # [part key, row, name label, value label, pct label]
@@ -76,6 +77,10 @@ func build() -> void:
 	_rank_next.clip_text = true
 	rk.add_child(_rank_next)
 	# Past week, only once there is a week to show (2+ saved points).
+	# A caption says what the line is (a bare line read as a broken chart).
+	_chart_cap = UI.label("Net worth, past week", UI.FS_CAPTION, UI.sub())
+	_chart_cap.visible = false
+	body.add_child(_chart_cap)
 	_chart = NetChart.new()
 	_chart.custom_minimum_size = Vector2(0, 56)   # a glance; the full charts live in Stats
 	body.add_child(_chart)
@@ -335,6 +340,7 @@ func refresh() -> void:
 	_days_row.set_texts("Days played", ("Reward on day %d" % nd) if nd > 0 else "All reached", Game.group(Game.days_played()))
 	_fill_showcase()
 	_chart.visible = NetChart.week_points() >= 2
+	_chart_cap.visible = _chart.visible
 	var slow := _slow_due()
 	if slow:
 		var c := clampf(Game.completion(), 0.0, 1.0)
@@ -521,6 +527,8 @@ static func _show_whats_new() -> void:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 8)
 	var extra: Array = []
+	# A short screen shows fewer before More, so Done stays in easy reach.
+	var shown: int = mini(Data.WHATS_NEW_SHOWN, 4) if Kit.short or Kit.units.y < 600.0 else Data.WHATS_NEW_SHOWN
 	for i in lines.size():
 		var words := String(lines[i]).split(" ", true, 1)
 		var rt := RichTextLabel.new()
@@ -537,7 +545,7 @@ static func _show_whats_new() -> void:
 		var first := String(words[0]).replace("[", "[lb]")
 		var rest := (" " + String(words[1]).replace("[", "[lb]")) if words.size() > 1 else ""
 		rt.text = "[b][color=#%s]%s[/color][/b]%s" % [UI.TEXT.to_html(false), first, rest]
-		if i >= Data.WHATS_NEW_SHOWN:
+		if i >= shown:
 			rt.visible = false
 			extra.append(rt)
 		list.add_child(rt)
