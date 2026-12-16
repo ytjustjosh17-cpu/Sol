@@ -28,6 +28,10 @@ func _ready() -> void:
 		Game.changed.connect(refresh)
 		refresh()
 		return
+	# A turn or resize can change one column of rows to two (or back).
+	Kit.layout_changed.connect(func(_l: bool):
+		_sig = "-"
+		refresh())
 	var head := HBoxContainer.new()
 	add_child(head)
 	_title = UI.label("To claim", UI.FS_BODY, UI.TEXT, true)
@@ -132,7 +136,11 @@ func refresh() -> void:
 			get_tree().create_timer(float(CLAIM_GAP_MS - since) / 1000.0 + 0.02).timeout.connect(_after_wait)
 		return
 	var list := _mine()
-	var sig := str(_more) + ":"
+	# Wide (a tablet): the rows stand two across, like the medals below, so
+	# a Claim pill isn't hundreds of units from its title. A computer has
+	# its own panel.
+	var two := Kit.wide and not Kit.desktop
+	var sig := str(_more) + str(two) + ":"
 	for r in list:
 		sig += String(r["key"]) + ","
 	if sig == _sig:
@@ -164,11 +172,26 @@ func refresh() -> void:
 		Kit.press_fx(all)
 		top.add_child(all)
 		_card.add_child(top)
-	var n := list.size() if _more else mini(list.size(), SHOWN)
-	for i in range(n):
-		if i > 0:
-			_card.add_child(_sep())
-		_card.add_child(_row(list[i]))
+	var n := list.size() if _more else mini(list.size(), SHOWN + 1 if two else SHOWN)   # two across: three full lines
+	if two:
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 0)
+		g.add_theme_constant_override("v_separation", 0)
+		_card.add_child(g)
+		for i in range(n):
+			var cell := VBoxContainer.new()
+			cell.add_theme_constant_override("separation", 0)
+			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if i >= 2:
+				cell.add_child(_sep())
+			cell.add_child(_row(list[i]))
+			g.add_child(cell)
+	else:
+		for i in range(n):
+			if i > 0:
+				_card.add_child(_sep())
+			_card.add_child(_row(list[i]))
 	if list.size() > n:
 		_card.add_child(_sep())
 		var more := Row.new("", "", false)   # opens nothing (the list grows in place): no chevron
