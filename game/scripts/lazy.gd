@@ -13,6 +13,20 @@ const CASINO_SCREENS := "casino_screen"   # CasinoGame.SCREEN_GROUP: the lobby a
 const PC_DESKTOP := "res://scripts/pc/pc_desktop_page.gd"
 const PC_APP_PAGE := "res://scripts/pc/pc_app_page.gd"
 const PC_INSTALLER := "res://scripts/pc/pc_installer.gd"
+# Tabs and pages that are not on screen at start (speed pass): main.gd makes
+# the Invest, Items and Profile tabs the first time they open.
+const INVEST_PAGE := "res://scripts/invest_page.gd"
+const ITEMS_PAGE := "res://scripts/items_page.gd"
+const PROFILE_PAGE := "res://scripts/profile_page.gd"
+const SETTINGS_PAGE := "res://scripts/settings_page.gd"
+const BANK_PAGE := "res://scripts/bank_page.gd"
+const ACHIEVEMENTS_PAGE := "res://scripts/achievements_page.gd"
+const STATS_PAGE := "res://scripts/stats_page.gd"
+const REBIRTH_PAGE := "res://scripts/rebirth_page.gd"
+const ASSET_DETAIL := "res://scripts/asset_detail.gd"
+const PROPERTY_DETAIL := "res://scripts/property_detail.gd"
+const SAVES_PAGE := "res://scripts/saves_page.gd"
+const STATS_CHART := "res://scripts/stats_chart.gd"
 
 
 static func script(path: String) -> Script:
@@ -33,6 +47,25 @@ static func casino_page() -> Control:
 static func casino_art(kind: String, side: float) -> Control:
 	## The casino's picture (CasinoPage.CasinoArt).
 	return script(CASINO_PAGE).CasinoArt.new(kind, side)
+
+
+static func page(path: String) -> Control:
+	## A new page from one of the paths above (e.g. BankPage.new()).
+	return script(path).new()
+
+
+static func is_inner(o, path: String, inner: String) -> bool:
+	## `o is <class in path>.<inner>`, without naming it. A script not loaded
+	## yet has made nothing, so the answer is no and it stays unloaded.
+	if not (o is Object) or not is_instance_valid(o) or not ResourceLoader.has_cached(path):
+		return false
+	var want = script(path).get(inner)
+	var s = (o as Object).get_script()
+	while s is Script:
+		if s == want:
+			return true
+		s = (s as Script).get_base_script()
+	return false
 
 
 static func pc_desktop() -> Control:

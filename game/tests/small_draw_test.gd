@@ -141,6 +141,11 @@ func _run() -> void:
 	await _frames(6)
 	for path in [Lazy.CASINO_PAGE, Lazy.CASINO_GAME, Lazy.PC_DESKTOP, Lazy.PC_APP_PAGE, "res://scripts/forge_page.gd", "res://scripts/slots_page.gd", "res://scripts/pc/apps/pc_pip.gd"]:
 		_ok(not ResourceLoader.has_cached(path), "%s is not compiled at start" % path.get_file())
+	# The speed pass: Invest, Items and Profile are made when first opened,
+	# and the pages only they (or a tap) open compile with them.
+	for path in [Lazy.INVEST_PAGE, Lazy.ITEMS_PAGE, Lazy.PROFILE_PAGE, Lazy.SETTINGS_PAGE, Lazy.BANK_PAGE, Lazy.ACHIEVEMENTS_PAGE, Lazy.STATS_PAGE, Lazy.REBIRTH_PAGE, Lazy.ASSET_DETAIL, Lazy.SAVES_PAGE, Lazy.STATS_CHART]:
+		_ok(not ResourceLoader.has_cached(path), "%s is not compiled at start" % path.get_file())
+	_ok(main._pages[2] == null and main._pages[3] == null and main._pages[4] == null, "Invest, Items and Profile are not made before they open")
 	for i in ([0, 1, 4] if desk else [0, 1, 2, 4]):
 		main.show_page(i)
 		await _frames(2)

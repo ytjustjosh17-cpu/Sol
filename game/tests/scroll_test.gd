@@ -200,7 +200,7 @@ func _run() -> void:
 	g.recalc()
 	main.show_page(3)
 	await create_timer(0.8).timeout
-	var items = main._pages[3]
+	var items = main.page(3)
 	items.refresh()
 	await process_frame
 	await _wobble_tap(items._move.get_global_rect().get_center())
@@ -521,7 +521,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	main.show_page(2)
 	await create_timer(0.4).timeout
-	var ivp = main._pages[2]
+	var ivp = main.page(2)
 	ivp._seg.select(1, true)
 	await create_timer(0.4).timeout
 	ivp.set_prop_filter(2)
@@ -561,7 +561,7 @@ func _run() -> void:
 	await create_timer(0.6).timeout
 	main.show_page(4)
 	await create_timer(0.5).timeout
-	var pp3 = main._pages[4]
+	var pp3 = main.page(4)
 	_ok(pp3._rank_l.text == String(g.rank_title()["title"]) and pp3._show_box.get_child_count() == Data.SHOWCASE_MAX and pp3._days_row.title_l.text == "Days played", "profile: rank title, four showcase slots and days played")
 	await _company_double_taps(g, main)
 	await _casino_edge(g, main)
@@ -1175,12 +1175,12 @@ func _double_tap_checks(main, g) -> void:
 	main.show_page(4)
 	await create_timer(0.6).timeout
 	var set_row: Control = null
-	for n in main._pages[4].find_children("*", "Row", true, false):
+	for n in main.page(4).find_children("*", "Row", true, false):
 		if n.title_l.text == "Settings" and n.is_visible_in_tree():
 			set_row = n
 	var set_row_found := set_row != null
 	if set_row:
-		await _bring(main._pages[4].scroll, set_row)
+		await _bring(main.page(4).scroll, set_row)
 		await double_tap(set_row.get_global_rect().get_center())
 	_ok(set_row_found and main._stack.size() == 1, "double tap on a row opens one page (%d)" % main._stack.size())
 	# Settings > Reset game: one alert.
@@ -1301,7 +1301,7 @@ func _double_tap_checks(main, g) -> void:
 	g.cash = 1.0e12
 	main.show_page(3)
 	await create_timer(0.8).timeout
-	var items_p = main._pages[3]
+	var items_p = main.page(3)
 	items_p.refresh()
 	await process_frame
 	var home0: int = g.home

@@ -532,7 +532,7 @@ func _build_desk_medals() -> void:
 	t.set_header_visible(false)
 	t.row_clicked.connect(func(_id):
 		Kit.tick()
-		push_page.emit(AchievementsPage.new()))   # opens the Achievements section
+		push_page.emit(Lazy.page(Lazy.ACHIEVEMENTS_PAGE)))   # opens the Achievements section
 	_dk_medals.body.add_child(t)
 	_dk_tables["medals"] = t
 	_dk_left.add_child(_dk_medals)

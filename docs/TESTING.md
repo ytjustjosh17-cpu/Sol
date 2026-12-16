@@ -188,6 +188,10 @@ README pictures live in `docs/screenshots/readme/`. Render the screens at twice 
 
 Lines saying `Identifier not found: Game` at the start are harmless (scripts compiling before the autoloads load).
 
+## Speed numbers
+
+- Start-up: `tools/startup_time.sh [runs] [--desktop]` starts the game under a virtual display on a fresh user folder each run and reads "Ready in N ms" (engine start to the first frames drawn) from the game log; it prints each run and the median. Run it on a quiet machine: a check run beside it doubles the numbers.
+
 ## Writing tests
 
 - Tests are `SceneTree` scripts. Get the game with `root.get_node("Game")`, the UI kit with `root.get_node("Kit")`.

@@ -173,6 +173,11 @@ static func signed(v: float) -> String:
 	return ("+" if v > 0.0 else "-") + t
 
 
+static func change(pct: float) -> String:
+	## A price move: "▲ +1.25%" or "▼ −0.50%" (AssetDetail.change_text).
+	return "%s%.2f%%" % ["▲ +" if pct >= 0.0 else "▼ −", absf(pct)]
+
+
 static func money(v: float) -> String:
 	## Money in a table or a line beside other money. On a computer, one rule:
 	## three figures (money_short) from £1K, whole pounds from £10, pence only

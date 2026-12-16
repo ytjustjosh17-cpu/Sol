@@ -99,7 +99,7 @@ func _ready() -> void:
 	_code.add_theme_font_size_override("font_size", UI.FS_CAPTION)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		_code.add_theme_stylebox_override(st, StyleBoxEmpty.new())   # no padding: the line keeps its height
-	_code.pressed.connect(func(): SavesPage.code_sheet(HAVE_CODE_TITLE, HAVE_CODE_LEAD))
+	_code.pressed.connect(func(): Lazy.script(Lazy.SAVES_PAGE).code_sheet(HAVE_CODE_TITLE, HAVE_CODE_LEAD))
 	Kit.press_fx(_code)
 	top.add_child(_code)
 	_skip = UI.pill("Skip", UI.PANEL, UI.TEXT, 15, 16)

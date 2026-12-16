@@ -10,7 +10,9 @@ extends DeskPanel
 
 const MIN_H := 180.0
 
-var chart: StatsChart
+var chart: Control   # a StatsChart once first shown (start-up: Stats compiles then)
+var _field := 0
+var _span := 0.0
 var _page: Page
 
 
@@ -18,8 +20,9 @@ func _init(page: Page, field: int, title: String, span := 0.0) -> void:
 	super(title, false)
 	name = "SpareChart"
 	_page = page
-	chart = StatsChart.new(field)
-	chart.span = span
+	_field = field
+	_span = span
+	chart = Control.new()
 	chart.custom_minimum_size.y = MIN_H
 	body.add_child(chart)
 	visible = false
@@ -46,6 +49,13 @@ func fit() -> void:
 		marg = float(_page._margin.get_theme_constant("margin_top") + _page._margin.get_theme_constant("margin_bottom"))
 	var room := _page.scroll.size.y - marg - rest - sep - (own - chart.custom_minimum_size.y)
 	var show := room >= MIN_H and _page.scroll.size.y > 0.0
+	if show and not Lazy.is_a(chart, Lazy.STATS_CHART):
+		var real: Control = Lazy.script(Lazy.STATS_CHART).new(_field)
+		real.set("span", _span)
+		real.custom_minimum_size.y = chart.custom_minimum_size.y
+		chart.replace_by(real)
+		chart.free()
+		chart = real
 	if show:
 		var h := floorf(room) - 2.0
 		if absf(chart.custom_minimum_size.y - h) > 1.0:

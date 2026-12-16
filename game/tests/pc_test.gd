@@ -977,7 +977,7 @@ func _wiring() -> void:
 	if not desk:
 		main.show_page(2)
 		await _settle(0.5)
-		var ip = main._pages[2]
+		var ip = main.page(2)
 		ip._seg.select(0, true)
 		await _settle(0.4)
 		var ob: Button = ip._pc_cards[0]["btn"]

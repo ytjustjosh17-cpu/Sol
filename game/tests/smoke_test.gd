@@ -496,7 +496,7 @@ func _run() -> void:
 	# Buying a home from the Property list moves it to "Yours" at once.
 	main.show_page(2)
 	await create_timer(0.4).timeout
-	var ivp = main._pages[2]
+	var ivp = main.page(2)
 	ivp._seg.select(1, true)
 	await create_timer(0.5).timeout
 	var free_i := -1
@@ -530,16 +530,16 @@ func _run() -> void:
 	# Opening a page and backing out very fast must not leave a blank tab.
 	main.show_page(2)
 	await create_timer(0.5).timeout
-	main._pages[2]._open("share", "OSB")
+	main.page(2)._open("share", "OSB")
 	await create_timer(0.1).timeout
 	main._on_back()
 	await create_timer(1.0).timeout
-	_check(main._pages[2].visible and main._pages[2].modulate.a > 0.95, "fast back leaves the tab visible")
-	main._pages[2]._open("share", "OSB")
+	_check(main.page(2).visible and main.page(2).modulate.a > 0.95, "fast back leaves the tab visible")
+	main.page(2)._open("share", "OSB")
 	await create_timer(0.15).timeout
 	main.show_page(2)
 	await create_timer(1.0).timeout
-	_check(main._pages[2].modulate.a > 0.95 and absf(main._pages[2].position.x) < 1.0, "tapping the same tab mid-slide leaves it clean")
+	_check(main.page(2).modulate.a > 0.95 and absf(main.page(2).position.x) < 1.0, "tapping the same tab mid-slide leaves it clean")
 	# Spam: fast tab switching, repeated pushes, back hammering.
 	for k in 30:
 		main.show_page(k % 3)
@@ -573,9 +573,9 @@ func _run() -> void:
 	main.show_page(2)
 	await create_timer(0.4).timeout
 	for i in 3:
-		main._pages[2]._seg.select(i, true)
+		main.page(2)._seg.select(i, true)
 		await process_frame
-	main._pages[2]._seg.select(0, true)
+	main.page(2)._seg.select(0, true)
 	var inv = await _market_page(main, "stocks")
 	inv._sector = "Tech"
 	inv.refresh()
@@ -728,7 +728,7 @@ func _run() -> void:
 	main.show_page(4)
 	await create_timer(0.4).timeout
 	main._update_badges()
-	var prof = main._pages[4]
+	var prof = main.page(4)
 	_check(prof._upd_card.visible and prof._upd_btn.text == "Update", "update card shows on Profile")
 	_check(not main._nav._badges[4].visible, "no dot on the tab you're on")
 	main.show_page(0)
@@ -7202,7 +7202,7 @@ func _c5(game, main) -> void:
 	game.rewards.clear()
 	earn._refresh()
 	_check(earn._next.visible and earn._next_cap.text == "New" and earn._next_l.text == Data.NIGHT_LINE and earn._next_target == "night", "c5: Earn's Next row offers it (%s)" % earn._next_l.text)
-	var items = main._pages[3]
+	var items = main.page(3)
 	items.refresh()
 	_check(items._casino_row.title_l.text == "Casino night" and items._casino_chev.visible and not items._casino_lock.visible, "c5: the Items row says Casino night, not locked")
 	main._update_badges()

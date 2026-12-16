@@ -379,7 +379,7 @@ func _run() -> void:
 	g.flush_changes()
 	main.show_page(2)
 	if not _desk():
-		main._pages[2]._seg.select(0, true)
+		main.page(2)._seg.select(0, true)
 	await _shot("06a_invest_pc_card")
 	_inv_tab(0)
 	await create_timer(0.6).timeout
@@ -387,7 +387,7 @@ func _run() -> void:
 	_inv_tab(1)
 	await _shot("07_invest_property")
 	# Property's two tabs: Buy and My properties (the phone's page, the PC's section).
-	var ipg = main._pages[main.SEC_PROPERTY] if _desk() else main._pages[2]
+	var ipg = main._pages[main.SEC_PROPERTY] if _desk() else main.page(2)
 	var ptabs = ipg._tabs if _desk() else ipg._psub
 	ptabs.select(0, true)
 	await create_timer(0.4).timeout
@@ -480,9 +480,9 @@ func _run() -> void:
 	g.set_showcase(["watches:0", "watches:1"])
 	main.show_page(4)
 	await _shot("13_profile")
-	main._pages[4].scroll.scroll_vertical = 900
+	main.page(4).scroll.scroll_vertical = 900
 	await _shot("13b_profile_end")
-	main._pages[4].scroll.scroll_vertical = 0
+	main.page(4).scroll.scroll_vertical = 0
 	for ak in ["Studio flat", "Net worth £1M", "3 companies"]:
 		g.add_reward("shot:" + ak, "ach", ak, 5970.0)
 	await _view("achievements", func(): return AchievementsPage.new())
@@ -1729,7 +1729,7 @@ func _pc_wired_shots() -> void:
 	# The Invest tab's Shares card (a phone).
 	if not _desk():
 		main.show_page(2)
-		main._pages[2]._seg.select(0, true)
+		main.page(2)._seg.select(0, true)
 		await _shot("85_invest_pc_card")
 	# No PC yet: Earn's Buy a PC card, then My PC's buy screen.
 	g.pc["owned"] = false
@@ -2006,14 +2006,14 @@ func _inv():
 	## Property section), or since 1.7 the Shares or Crypto page hosted in
 	## the Stocks or Coin Wallet app.
 	if _inv_k == 1:
-		return main._pages[main._current] if _desk() else main._pages[2]
+		return main._pages[main._current] if _desk() else main.page(2)
 	var app := "stocks" if _inv_k == 0 else "wallet"
 	if _desk():
 		var pcp = main._pages[main.SEC_PC] if main._pages.size() > main.SEC_PC else null
 		var w = pcp.shell.window_of(app) if pcp != null and pcp.shell != null else null
 		return w.app.hosted_page() if w != null else main._pages[main._current]
 	var top = main._stack.back() if not main._stack.is_empty() else null
-	return top.app.hosted_page() if top != null and top.get("app") != null and top.app.hosted_page() != null else main._pages[2]
+	return top.app.hosted_page() if top != null and top.get("app") != null and top.app.hosted_page() != null else main.page(2)
 
 
 func _inv_tab(k: int) -> void:
@@ -2032,7 +2032,7 @@ func _inv_tab(k: int) -> void:
 			main.open_pc("stocks" if k == 0 else "wallet")
 	else:
 		main.show_page(2)
-		main._pages[2]._seg.select(k, true)
+		main.page(2)._seg.select(k, true)
 		if k != 1:
 			main.set("_last_push_ms", -100000)
 			main.open_pc("stocks" if k == 0 else "wallet")
@@ -2055,7 +2055,7 @@ func _view_page():
 	if _desk():
 		if main._current != 4:
 			return main._pages[main._current]
-		var h = main._pages[4].get("_hosted")
+		var h = main.page(4).get("_hosted")
 		if h != null:
 			return h
 	return _top()
@@ -2065,7 +2065,7 @@ func _view_done() -> void:
 	if _desk():
 		if main._current != 4:
 			main.show_page(4)
-		main._pages[4].open_view("overview")
+		main.page(4).open_view("overview")
 	else:
 		main.pop()
 

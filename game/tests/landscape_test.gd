@@ -150,7 +150,7 @@ func _run() -> void:
 	for ti in [1, 2, 3, 4]:
 		main.show_page(ti)
 		await _audit("tab %d" % ti)
-	var inv = main._pages[2]
+	var inv = main.page(2)
 	for seg in 3:
 		main.show_page(2)
 		inv._seg.select(seg, true)

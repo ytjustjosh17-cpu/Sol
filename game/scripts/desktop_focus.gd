@@ -122,7 +122,7 @@ func _walk(n: Node) -> void:
 static func wants_focus(n: Node) -> bool:
 	## A button that answers the mouse but takes no focus of its own.
 	if not n is BaseButton:
-		return n is SettingsPage.DeskSlider and (n as Control).focus_mode == Control.FOCUS_NONE
+		return Lazy.is_inner(n, Lazy.SETTINGS_PAGE, "DeskSlider") and (n as Control).focus_mode == Control.FOCUS_NONE
 	var b := n as BaseButton
 	return b.focus_mode == Control.FOCUS_NONE and b.mouse_filter != Control.MOUSE_FILTER_IGNORE \
 		and not b.has_meta("no_key_focus")

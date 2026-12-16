@@ -367,7 +367,7 @@ static func lock_limit_text() -> String:
 
 
 static func change_text(pct: float) -> String:
-	return "%s%.2f%%" % ["▲ +" if pct >= 0.0 else "▼ −", absf(pct)]
+	return Plain.change(pct)
 
 
 var _chart_key := 0

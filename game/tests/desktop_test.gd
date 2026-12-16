@@ -671,7 +671,7 @@ func _profile(open: bool) -> Control:
 	if open:
 		main.show_page(4)
 		await _settle(0.1)
-	var p = main._pages[4]
+	var p = main.page(4)
 	return p if p is Control and (p as Control).has_method("open_view") else null
 
 
@@ -993,7 +993,7 @@ func _horizon_band() -> void:
 	_ok(missing.is_empty(), "Goals, Stats, Settings and Profile have the horizon band, a 40 title and the game done line %s" % str(missing))
 	main._open_profile_view("rivals")
 	await _settle(0.3)
-	var rp = main._pages[4].get("_hosted")
+	var rp = main.page(4).get("_hosted")
 	_ok(rp is RivalsPage and (rp as Node).get_node_or_null("HorizonBand") == null, "a page hosted in Profile has no band of its own")
 	var strip := Rect2(0, 60, 1000, 52)
 	var s0 := Art.horizon_sun(strip, 600.0, 0.0, HorizonBand.SUN_R)
@@ -2176,7 +2176,7 @@ func _desk_words() -> void:
 	await _close_all()
 	main._open_profile_view("rivals")
 	await _settle(0.3)
-	var rp = main._pages[4].get("_hosted")
+	var rp = main.page(4).get("_hosted")
 	if rp is RivalsPage:
 		var keep_all: bool = RivalsPage.desk_all
 		RivalsPage.desk_all = false
@@ -2193,7 +2193,7 @@ func _desk_words() -> void:
 		rp.refresh()
 	else:
 		_ok(false, "Profile hosts the Rivals view")
-	main._pages[4].open_view("overview")
+	main.page(4).open_view("overview")
 	await _settle(0.1)
 
 
@@ -2241,9 +2241,9 @@ func _edge_1366() -> void:
 			cur[cur.size() - 1] = str(int(cur[cur.size() - 1]) + 1)
 			up.latest_version = ".".join(cur)
 			up._set_state(up.State.AVAILABLE)
-			main._pages[4].open_view("rebirth")
+			main.page(4).open_view("rebirth")
 			await _settle(0.3)
-			main._pages[4].open_view("overview")
+			main.page(4).open_view("overview")
 			await _settle(0.2)
 		await _push((c[2] as Callable).call())
 		await _settle(0.3)

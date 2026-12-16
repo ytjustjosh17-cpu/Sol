@@ -1,5 +1,9 @@
 # Changelog
 
+## Faster start, honest loan advice and safer numbers
+
+- The game starts about a quarter faster (a typical start went from 3.0 s to 2.3 s on a test PC, phone and computer layouts). Invest, Items and Profile, and pages such as Settings, the Bank and Rebirth, are now prepared the first time you open them instead of at start.
+
 ## Clearer next steps, fixes and a lighter game
 
 - Earn's Next line now points at a merger that is ready and at the next megaproject stage, so late in a run it no longer falls back to "Tap the tower".

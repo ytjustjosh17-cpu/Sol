@@ -146,7 +146,7 @@ func _ready() -> void:
 		var mb := e as InputEventMouseButton
 		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking() and not Kit.dragged:
 			Kit.tick()
-			push_page.emit(BankPage.new()))
+			push_page.emit(Lazy.page(Lazy.BANK_PAGE)))
 	add_child(_rate_row)
 	# Auto deposit: a small bank icon starts the line while earnings go to
 	# the bank, so the cash above staying still reads as meant.
@@ -984,7 +984,7 @@ func _open_unlock(id: String) -> void:
 	Game.unlock_seen(id)
 	match String(Game.unlock_def(id).get("go", "")):
 		"bank":
-			push_page.emit(BankPage.new())
+			push_page.emit(Lazy.page(Lazy.BANK_PAGE))
 		"goals":
 			push_page.emit(GoalsPage.new())
 		"property":
@@ -1009,15 +1009,15 @@ func _on_next() -> void:
 		"goals":
 			push_page.emit(GoalsPage.new())
 		"achievements":
-			push_page.emit(AchievementsPage.new())
+			push_page.emit(Lazy.page(Lazy.ACHIEVEMENTS_PAGE))
 		"business":
 			open_tab.emit(1)
 		"office":
 			push_page.emit(HeadOfficePage.new())
 		"bank":
-			push_page.emit(BankPage.new())
+			push_page.emit(Lazy.page(Lazy.BANK_PAGE))
 		"rebirth":
-			push_page.emit(RebirthPage.new())
+			push_page.emit(Lazy.page(Lazy.REBIRTH_PAGE))
 		_:
 			if Game.biz.has(tg):
 				push_page.emit(BusinessDetail.new(tg))

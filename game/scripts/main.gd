@@ -97,7 +97,9 @@ func _ready() -> void:
 
 	var earn := EarnPage.new()
 	# A computer has no Invest tab: Shares, Property and Crypto are sections.
-	_pages = [earn, BusinessPage.new(), null if Kit.desktop else InvestPage.new(), ItemsPage.new(), ProfilePage.new()]
+	# Invest, Items and Profile are made the first time they open (page(i),
+	# start-up speed): their scripts compile then, not before the first frame.
+	_pages = [earn, BusinessPage.new(), null, null, null]
 	for p in _pages:
 		if p == null:
 			continue
@@ -140,7 +142,7 @@ func _ready() -> void:
 			if item.has("mine"):
 				Kit.toast("%s · mining ×%s" % [item["text"], str(snappedf(1.0 + float(item["pct"]) / 100.0, 0.1))], bool(item["mine"]))
 			else:
-				Kit.toast("%s · %s" % [item["text"], AssetDetail.change_text(float(item["pct"]))], float(item["pct"]) >= 0.0))
+				Kit.toast("%s · %s" % [item["text"], Plain.change(float(item["pct"]))], float(item["pct"]) >= 0.0))
 	Game.expansion_done.connect(func(id: String, stage: int):
 		Kit.haptic("success")
 		Kit.toast("%s · stage %d" % [Game.biz[id]["name"], stage], true))
@@ -304,7 +306,7 @@ func push(p: Control, from_tab := false) -> void:
 	var same: bool = not _stack.is_empty() and _stack.back().get_script() == p.get_script()
 	if same and Lazy.is_a(p, Lazy.PC_APP_PAGE) and String(_stack.back().get("app_id")) != String(p.get("app_id")):
 		same = false   # one PC app opening another (the Miner's Upgrade parts): a new page
-	if now_ms - _last_push_ms < 450 or (same and p.get_script() != AssetDetail and not replace and not (swap and not full)):
+	if now_ms - _last_push_ms < 450 or (same and not Lazy.is_a(p, Lazy.ASSET_DETAIL) and not replace and not (swap and not full)):
 		p.queue_free()
 		return
 	_last_push_ms = now_ms
@@ -1410,9 +1412,9 @@ func _home_name(p: Control) -> String:
 	## The crumb for a page opened straight from a section: the section it
 	## belongs to. A coin opened from Earn's mining reads "Crypto", a share
 	## "Shares", a property "Property"; anything else names the section on show.
-	if p is AssetDetail:
-		return Data.pc_app("wallet" if (p as AssetDetail).kind == "coin" else "stocks").get("name", "My PC")
-	if p is PropertyDetail:
+	if Lazy.is_a(p, Lazy.ASSET_DETAIL):
+		return Data.pc_app("wallet" if String(p.get("kind")) == "coin" else "stocks").get("name", "My PC")
+	if Lazy.is_a(p, Lazy.PROPERTY_DETAIL):
 		return _tab_name(SEC_PROPERTY)
 	return _tab_name(_current)
 
@@ -1464,22 +1466,31 @@ static func _desk_section_of(p: Control) -> int:
 		return SEC_GOALS
 	if Lazy.is_a(p, Lazy.CASINO_PAGE) and Game.casino_open():
 		return SEC_CASINO   # (a locked casino opens its locked page in the inspector, as on phones)
-	if p is SettingsPage:
+	if Lazy.is_a(p, Lazy.SETTINGS_PAGE):
 		return SEC_SETTINGS
-	if p is BankPage:
+	if Lazy.is_a(p, Lazy.BANK_PAGE):
 		return SEC_BANK
-	if p is AchievementsPage:
+	if Lazy.is_a(p, Lazy.ACHIEVEMENTS_PAGE):
 		return SEC_ACH
-	if p is StatsPage:
+	if Lazy.is_a(p, Lazy.STATS_PAGE):
 		return SEC_STATS
-	if p is RebirthPage:
+	if Lazy.is_a(p, Lazy.REBIRTH_PAGE):
 		return SEC_REBIRTH
 	return -1
 
 
+func page(i: int) -> Control:
+	## Tab or section i, made now if it has not opened yet (null if it can't be).
+	if (i >= _pages.size() or _pages[i] == null) and not _ensure_section(i):
+		return null
+	return _pages[i]
+
+
 func _ensure_section(i: int) -> bool:
-	## Desktop: makes a section from 5 up the first time it opens.
-	if not Kit.desktop or i < NavBar.TABS.size() or i > SEC_LAST:
+	## Makes a tab (Invest, Items, Profile) or, on a computer, a section from
+	## 5 up the first time it opens.
+	var tab := i >= 2 and i < NavBar.TABS.size() and not (Kit.desktop and i == 2)
+	if not tab and (not Kit.desktop or i < NavBar.TABS.size() or i > SEC_LAST):
 		return false
 	if i == SEC_CASINO and not Game.casino_open():
 		return false
@@ -1494,28 +1505,36 @@ func _ensure_section(i: int) -> bool:
 		SEC_CASINO:
 			p = Lazy.casino_page()
 		SEC_SETTINGS:
-			p = SettingsPage.new()
+			p = Lazy.page(Lazy.SETTINGS_PAGE)
 		SEC_BANK:
-			p = BankPage.desk_section()
+			p = Lazy.script(Lazy.BANK_PAGE).desk_section()
 		SEC_ACH:
-			p = AchievementsPage.new()
+			p = Lazy.page(Lazy.ACHIEVEMENTS_PAGE)
 		SEC_STATS:
-			p = StatsPage.new()
+			p = Lazy.page(Lazy.STATS_PAGE)
 		SEC_REBIRTH:
-			p = RebirthPage.new()
+			p = Lazy.page(Lazy.REBIRTH_PAGE)
 		SEC_PC:
 			p = Lazy.pc_desktop()
 		SEC_PROPERTY:
-			p = InvestPage.desk_section("property")
+			p = Lazy.script(Lazy.INVEST_PAGE).desk_section("property")
+		2:
+			p = Lazy.page(Lazy.INVEST_PAGE)
+		3:
+			p = Lazy.page(Lazy.ITEMS_PAGE)
+		4:
+			p = Lazy.page(Lazy.PROFILE_PAGE)
 		_:
 			return false
-	p.set_meta("desk_section", i)
+	if not tab:
+		p.set_meta("desk_section", i)
 	_pages[i] = p
 	p.visible = false
 	_content.add_child(p)
 	if p.has_signal("push_page"):
 		p.push_page.connect(func(q: Control): push(q, true))
-	_crumb(p, "", "none")
+	if Kit.desktop:
+		_crumb(p, "", "none")
 	_sync_invest_tab(i)
 	return true
 
@@ -1591,7 +1610,7 @@ func _open_profile_view(v: String) -> void:
 			tab_request(SEC_REBIRTH)
 			return
 	tab_request(4)
-	var prof: Control = _pages[4]
+	var prof: Control = page(4)
 	if prof != null and prof.has_method("open_view"):
 		prof.call("open_view", v)
 
