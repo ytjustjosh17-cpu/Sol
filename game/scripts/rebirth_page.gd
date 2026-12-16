@@ -217,7 +217,7 @@ func refresh() -> void:
 	# round net worth later (C2), so waiting can be weighed on the page.
 	var ready := pend > 0
 	var tw := twist_line()
-	_wait.visible = ready or done or tw != ""
+	_wait.visible = ready or (done and not _compact()) or tw != ""   # a small phone: the Mastery button says it
 	if done:
 		_wait.text = SPARE
 	elif ready:
@@ -324,7 +324,7 @@ static func pick_twist_sheet() -> void:
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("Rebirth",
-		"Start again for tree points. Richer pays more.\n%s\n%s\nNodes stay forever." % [forecast_line(), GOOD_HOW],
+		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s\n%s" % [forecast_line(), GOOD_HOW],
 		[{"text": "Details", "style": "secondary", "call": details_sheet},
 		 {"text": "Got it", "style": "plain"}])
 
@@ -412,7 +412,38 @@ static func full_list() -> String:
 
 static func details_sheet() -> void:
 	Kit.tick()
-	Kit.sheet("What a rebirth takes", full_list(), [{"text": "Close", "style": "plain"}])
+	if Kit.desktop:
+		Kit.sheet("What a rebirth takes", full_list(), [{"text": "Close", "style": "plain"}])
+		return
+	Kit.sheet("What a rebirth takes", "", [{"text": "Close", "style": "plain"}], true, details_blocks())
+
+
+static func details_blocks() -> Control:
+	## full_list() as short headed blocks (You lose, You keep, Paid first,
+	## Good time, Channel): a bold lead word over each, not one long paragraph.
+	var box := VBoxContainer.new()
+	box.name = "DetailsBlocks"
+	box.add_theme_constant_override("separation", 12)
+	var parts: Array = [lost_text(), kept_text(), paid_text(), good_detail()]
+	if has_channel():
+		parts.append(channel_line())
+	for t in parts:
+		var s := String(t)
+		var cut := s.find(": ")
+		var head := s.substr(0, cut) if cut > 0 else ""
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		box.add_child(v)
+		if head != "":
+			v.add_child(UI.label(head, UI.FS_SECONDARY, UI.TEXT, true))
+		var l := UI.label(_first_up(s.substr(cut + 2) if cut > 0 else s), UI.FS_SECONDARY, UI.sub())
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	return box
+
+
+static func _first_up(s: String) -> String:
+	return s.substr(0, 1).to_upper() + s.substr(1) if s != "" else s
 
 
 func _confirm() -> void:
@@ -426,9 +457,13 @@ func _confirm() -> void:
 		Kit.toast("Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 		return
 	Kit.tick()
-	var head := buys_line(pend) + "\n" + forecast_line()
-	if Game.rebirth_good_time():
-		head += "\n" + GOOD
+	# One summary line (the forecast is on the page and behind ?), and the
+	# Good time rule in words when it applies.
+	var head := buys_line(pend)
+	if Kit.desktop:
+		head += "\n" + forecast_line() + ("\n" + GOOD if Game.rebirth_good_time() else "")
+	elif Game.rebirth_good_time():
+		head += "\n" + GOOD_HOW
 	Kit.sheet("Rebirth for %s points?" % Game.group(pend), head,
 		[{"text": "Rebirth · +%s points" % Game.group(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
@@ -550,7 +585,7 @@ func spend_sheet() -> void:
 		Kit.toast("Not enough for a node yet")
 		return
 	Kit.tick()
-	Kit.sheet(spend_text(plan) + "?", "Cheapest first, like %s. Nodes stay forever." % _plan_pick(plan),
+	Kit.sheet((spend_text(plan) if Kit.desktop else spend_text(plan).get_slice(" · ", 0)) + "?", "Cheapest first, like %s. Nodes stay forever." % _plan_pick(plan),
 		[{"text": "Buy %d nodes" % plan.size(), "style": "primary", "call": func(): _do_spend(plan)},
 		 {"text": "Not yet", "style": "plain"}])
 
@@ -649,6 +684,9 @@ func _on_node(id: String) -> void:
 				Kit.toast(String(n["name"]) + " bought", true)
 				_view.flash(id)
 				refresh()})
+	elif not Game.node_owned(id) and Game.node_open(id):
+		# Can't afford it yet: say how many more, on a greyed Buy (never a missing button).
+		actions.append({"text": "Need %s more points" % Game.group(cost - Game.rbp_free()), "style": "primary", "disabled": true})
 	actions.append({"text": "Close", "style": "plain"})
 	Kit.sheet(String(n["name"]), body, actions)
 

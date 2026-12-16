@@ -1174,7 +1174,9 @@ func _labels_phone(c: Control, clear: Clear) -> void:
 			if (done as Rect2).grow(4.0).intersects(best):
 				clash = true
 				break
-		if clash:
+		# Never under the zoom buttons, and zoomed out a name that would sit
+		# on nodes is left out too (the tree is too dense for it there).
+		if clash or best.intersects(keep_out) or (zoom < home_zoom * 0.75 and clear.gap(best, 10.0) < 0.0):
 			continue
 		label_rects.append(best)
 		var tp := Vector2(best.position.x, best.end.y - 2.0)

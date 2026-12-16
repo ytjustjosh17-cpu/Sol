@@ -53,7 +53,14 @@ func build() -> void:
 		refresh())
 	# Your own row, pinned above the tab bar while the real one is scrolled away.
 	_pin = PanelContainer.new()
-	_pin.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 16))
+	# A floating band: an edge and a soft shadow so the rows passing under it
+	# read as under it, not overlapped.
+	var pin_box := UI.box(UI.RAISED, 16)
+	pin_box.set_border_width_all(1)
+	pin_box.border_color = UI.TRACK
+	pin_box.shadow_color = UI.BG
+	pin_box.shadow_size = 14
+	_pin.add_theme_stylebox_override("panel", pin_box)
 	_pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pin.visible = false
 	add_child(_pin)

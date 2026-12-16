@@ -755,7 +755,7 @@ func _spawn_crit(pos: Vector2, v: float, banked := false) -> void:
 	# well as the dark sky.
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 8)
-	l.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.55), 12, 12, 4))
+	l.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.55 if Kit.desktop else 0.8), 12, 12, 4))   # phone: a clear backing, not a faint smear
 	_top().add_child(l)
 	# Clear of the small "+£" numbers: those near the tap fade out at once,
 	# new ones wait a moment, and the big one sits higher, kept on the card.
@@ -798,9 +798,14 @@ func _spawn_float(pos: Vector2, v: float, banked := false) -> void:
 	l.set_meta("tap_float", true)
 	_top().add_child(l)
 	l.position = pos + Vector2(-30, -40)
+	# Under the combo counter, never through it (the counter sits in the
+	# card's top band while a combo runs).
+	var top_y := 58.0 if _combo_l != null and _combo_l.visible and not Kit.desktop else -1.0e6
+	l.position.y = maxf(l.position.y, top_y)
+	var rise := minf(70.0, l.position.y - top_y)
 	_float_count += 1
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - 70.0, 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)  # reduced-checked
+	tw.tween_property(l, "position:y", l.position.y - rise, 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)  # reduced-checked
 	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(func():
 		_float_count -= 1

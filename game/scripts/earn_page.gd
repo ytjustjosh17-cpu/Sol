@@ -809,6 +809,30 @@ func _fit_next() -> void:
 	_next_l.position = Vector2(x, 0)
 	_next_l.size = Vector2(maxf(0.0, _next.size.x - x - chev), nh)
 	_next_chev.position = Vector2(_next.size.x - 14.0 - 16.0, (nh - 16.0) * 0.5)
+	if not Kit.desktop and _next_l.autowrap_mode == TextServer.AUTOWRAP_OFF and _next_text != "":
+		var t := price_kept(_next_text, _next_l.size.x, _next_text_w)
+		if _next_l.text != t:
+			_next_l.text = t
+
+
+static func price_kept(txt: String, room: float, width: Callable) -> String:
+	## A step too long for the Next row keeps its price, the useful part:
+	## "Buy a unit for Ironmere Works · £13K" becomes "Unit for Ironmere
+	## Works · £13K", then "Unit for Ironmere W... · £13K".
+	if room <= 0.0 or float(width.call(txt)) <= room:
+		return txt
+	var cut := txt.rfind(" · ")
+	if cut < 0:
+		return txt
+	var head := txt.substr(0, cut)
+	var tail := txt.substr(cut)
+	if head.begins_with("Buy a unit for "):
+		head = "Unit for " + head.substr(15)
+	if float(width.call(head + tail)) <= room:
+		return head + tail
+	while head.length() > 4 and float(width.call(head + "..." + tail)) > room:
+		head = head.substr(0, head.length() - 1)
+	return head.strip_edges() + "..." + tail
 
 
 func refresh() -> void:
