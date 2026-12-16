@@ -24,10 +24,21 @@ func build() -> void:
 	body.add_child(intro)
 	# 1.10 A5: a linked game's cloud rows come first (they were below the fold).
 	var cloud_first := CloudSave.on() and not CloudSync.link().is_empty()
+	# A phone or tablet: Games on the left, the copies (and file, cloud) on
+	# the right when wide (one stretched column read thin); one column on a
+	# phone, the same as before. A computer keeps its one column.
+	var outer := body
+	var tc: TwoCol = null
+	if not Kit.desktop:
+		tc = TwoCol.new()
+		outer.add_child(tc)
+		body = tc.left
 	if cloud_first:
 		_cloud_rows()
 	section("Games")
 	_slots = card()
+	if tc != null:
+		body = tc.right
 	section("Older copies of this game")
 	var note := UI.label("Sol keeps copies itself. None undo a bet or trade.", Kit.fs_secondary(), UI.sub())
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -37,6 +48,7 @@ func build() -> void:
 		_file_rows()
 	if CloudSave.on() and not cloud_first:
 		_cloud_rows()
+	body = outer
 	_fill()
 	Game.game_reset.connect(_fill)
 

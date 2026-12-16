@@ -13,6 +13,7 @@ var _tap_ms := -100000   # one rank per tap: a fast double tap buys once
 
 func _init() -> void:
 	super("Mastery", true)
+	reading_max = 560.0   # a tablet: five short rows, not 720 wide
 
 
 func build() -> void:

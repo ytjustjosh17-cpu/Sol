@@ -133,6 +133,10 @@ func hosted() -> bool:
 
 var _margin: MarginContainer
 var wide := false   # opt-in: use the page's full width instead of the reading column (e.g. the rebirth tree)
+## Opt-in (phones and tablets): a short list page caps its column at this
+## many units, centred, so a tablet doesn't stretch a row's title and its
+## price hundreds apart (Mastery). 0 = Kit.column_max(). Phones are narrower.
+var reading_max := 0.0
 ## Opt-in: a smaller 28 px title when the window is short (a phone held
 ## sideways), so the first card shows sooner.
 var compact_title_land := false
@@ -165,6 +169,8 @@ func _fit_column() -> void:
 		var most := Kit.column_max()
 		if wide:
 			most = INF if Kit.short else float(Kit.COLS_MAX[clampi(Kit.cols, 1, 3) - 1])
+		elif reading_max > 0.0:
+			most = minf(most, reading_max)
 		side = maxf(side, (_scroll_room() - most) * 0.5)
 	_margin.add_theme_constant_override("margin_left", int(side))
 	_margin.add_theme_constant_override("margin_right", int(side))
