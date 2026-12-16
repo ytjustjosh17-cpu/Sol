@@ -356,7 +356,7 @@ class DeskView extends VBoxContainer:
 		add_child(_split)
 		_list_panel = DeskPanel.new("Mergers", true)
 		_list_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		_count = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+		_count = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 		DeskUI.tip(_count, "Bonuses stay until you rebirth")
 		_list_panel.header_right.add_child(_count)
 		_detail = DeskPanel.new("")
@@ -366,7 +366,7 @@ class DeskView extends VBoxContainer:
 		_hero.custom_minimum_size.y = 112
 		_hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_detail.body.add_child(_hero)
-		_lifts = UI.label("", Kit.fs_body(), BusinessPage.dsub())
+		_lifts = UI.label("", Kit.fs_body(), UI.SUB_DESK)
 		_lifts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail.body.add_child(_lifts)
 		_needs = VBoxContainer.new()
@@ -467,7 +467,7 @@ class DeskView extends VBoxContainer:
 					"needs": "Done" if done else "%d of %d" % [met, (m["needs"] as Array).size()],
 					"cost": "Merged" if done else Game.money_short(float(m["cost"]))},
 				"sort": {"mult": float(m["mult"]), "needs": (2.0 if done else float(met) / float(maxi(1, (m["needs"] as Array).size()))), "cost": float(m["cost"])},
-				"colors": {"needs": UI.TEXT if ready else BusinessPage.dsub(), "cost": UI.TEXT if ready and Game.cash >= float(m["cost"]) else BusinessPage.dsub()}})
+				"colors": {"needs": UI.TEXT if ready else UI.SUB_DESK, "cost": UI.TEXT if ready and Game.cash >= float(m["cost"]) else UI.SUB_DESK}})
 		_table.set_rows(rows)
 		_table.select(cur)
 		_count.text = "%d of %d merged" % [Game.mergers.size(), Data.MERGERS.size()]
@@ -517,7 +517,7 @@ class DeskView extends VBoxContainer:
 			var txt := MergersPage._need(n)
 			(r[1] as MergersPage.Tick).set_done(ok)
 			(r[2] as Label).text = txt[0]
-			(r[2] as Label).add_theme_color_override("font_color", UI.TEXT if ok else BusinessPage.dsub())
+			(r[2] as Label).add_theme_color_override("font_color", UI.TEXT if ok else UI.SUB_DESK)
 			(r[3] as Label).text = "Done" if done else txt[1]
 			DeskUI.tip(r[2] as Label, "" if ok else MergersPage._todo(n))
 		_btn.visible = not done
@@ -526,7 +526,7 @@ class DeskView extends VBoxContainer:
 		Page.set_enabled(_btn, can)
 		_btn.tooltip_text = "Pay once; the bonus stays until you rebirth" if can else ""
 		_reason.text = "Merged" if done else MergersPage._short_reason(m)
-		_reason.add_theme_color_override("font_color", BusinessPage.dsub() if done else UI.TEXT)
+		_reason.add_theme_color_override("font_color", UI.SUB_DESK if done else UI.TEXT)
 		_reason.visible = _reason.text != ""
 
 	func _list_row(n: Array, lifted: bool, x: String) -> Array:
@@ -546,12 +546,12 @@ class DeskView extends VBoxContainer:
 			tick = MergersPage.Tick.new()
 			tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(tick)
-		var l := UI.label("", Kit.fs_body(), UI.TEXT if String(n[0]) != "lift" else BusinessPage.dsub())
+		var l := UI.label("", Kit.fs_body(), UI.TEXT if String(n[0]) != "lift" else UI.SUB_DESK)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.mouse_filter = Control.MOUSE_FILTER_PASS
 		r.add_child(l)
-		var have := UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+		var have := UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
 		have.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		r.add_child(have)
 		var mark := UI.label(x if lifted else "", Kit.fs_secondary(), UI.TEXT, true)

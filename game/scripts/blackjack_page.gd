@@ -22,21 +22,6 @@ static func fit_cards(table_h: float) -> void:
 	CARD = BIG_CARD if table_h >= 470.0 else SMALL_CARD
 
 
-# The dealer stands on all of these (BlackjackMath._advance plays to it).
-const STANDS_FALLBACK := 17
-
-
-static var _stands := 0
-
-
-static func stands_on() -> int:
-	## The total the dealer stands on, from the maths when it names it.
-	if _stands == 0:
-		var m: Dictionary = (load("res://scripts/casino/blackjack_math.gd") as GDScript).get_script_constant_map()
-		_stands = int(m.get("DEALER_STANDS", STANDS_FALLBACK))
-	return _stands
-
-
 static func pays_ratio() -> String:
 	## Blackjack's pay as the felt prints it, from BlackjackMath.BJ_PAYS:
 	## 1.5 reads "3 to 2".
@@ -53,7 +38,7 @@ static func pays_text() -> String:
 
 
 static func stands_text() -> String:
-	return "Dealer stands on all %ds" % stands_on()
+	return "Dealer stands on all %ds" % BlackjackMath.DEALER_STANDS
 
 var _bj := BlackjackMath.new()
 var _table: TableView
@@ -204,7 +189,7 @@ func details_text(_extra := "") -> String:
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
-	box.add_child(how_to(["Beat the dealer. Over 21 loses.", "Dealer stands on %d. Double any two cards. Split once." % stands_on(), ("Click" if Kit.desktop else "Tap") + " ? for the best play."]))
+	box.add_child(how_to(["Beat the dealer. Over 21 loses.", "Dealer stands on %d. Double any two cards. Split once." % BlackjackMath.DEALER_STANDS, ("Click" if Kit.desktop else "Tap") + " ? for the best play."]))
 	var gap := Control.new()   # a small gap before the pays
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)

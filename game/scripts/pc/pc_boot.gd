@@ -8,8 +8,6 @@ extends Control
 ## (the desktop's icons are where they always are), so it never costs the
 ## first tap. With Less motion the bar fills in four steps, no glide.
 
-signal done
-
 const SECS := 1.2
 const HOLD_S := 0.35   # the tap that opened My PC (a double tap) can't open an app under it
 const BLOCKS := 14
@@ -78,9 +76,7 @@ func finish() -> void:
 	set_process(false)
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 0.0, Motion.QUICK)
-	tw.tween_callback(func():
-		done.emit()
-		queue_free())
+	tw.tween_callback(queue_free)
 
 
 func _draw() -> void:

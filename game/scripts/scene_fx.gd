@@ -110,7 +110,7 @@ static func level() -> int:
 		return -1
 	if force_level > -2:
 		return force_level
-	return int(k.call("fx_level")) if k.has_method("fx_level") else 1
+	return int(k.call("fx_level"))
 
 
 static func still() -> bool:

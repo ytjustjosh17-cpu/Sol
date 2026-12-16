@@ -1455,7 +1455,7 @@ func _d_build_summary() -> void:
 	top.add_child(lv)
 	_d_inc = DeskPanel.Stat.new("Income", "", true, 32)
 	lv.add_child(_d_inc)
-	_d_inc_note = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_d_inc_note = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	lv.add_child(_d_inc_note)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 6)
@@ -1476,7 +1476,7 @@ func _d_build_summary() -> void:
 		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_d_stage_track.add_child(sq)
-	_stage_cap = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_stage_cap = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	_stage_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_stage_cap.visible = false   # the next badge is in the stage's tooltip
 	rv.add_child(_stage_cap)
@@ -1496,7 +1496,7 @@ func _d_build_summary() -> void:
 	sp.body.add_child(nv)
 	# No caption: the button names the step, one line under it the payback
 	# or what is missing (what it adds is in its tooltip).
-	_d_main_pay = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_d_main_pay = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	_d_main_pay.visible = false
 	nv.add_child(_d_main_pay)
 	_d_main = DeskUI.button("", "primary")
@@ -1506,7 +1506,7 @@ func _d_build_summary() -> void:
 	nv.add_child(_d_main)
 	_d_main_bar = _thin_bar(1.0)
 	nv.add_child(_d_main_bar)
-	_d_main_sub = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_d_main_sub = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	_d_main_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nv.add_child(_d_main_sub)
 
@@ -1523,11 +1523,11 @@ func _d_build_condition() -> void:
 	cp.body.add_child(ch)
 	_cond_val = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	ch.add_child(_cond_val)
-	_cond_cap = UI.label("", Kit.fs_body(), BusinessPage.dsub())
+	_cond_cap = UI.label("", Kit.fs_body(), UI.SUB_DESK)
 	ch.add_child(_cond_cap)
 	_cond_bar = _thin_bar(1.0)
 	cp.body.add_child(_cond_bar)
-	_cond_note = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_cond_note = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	_cond_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cp.body.add_child(_cond_note)
 
@@ -1675,7 +1675,7 @@ func _d_build_units(b: Dictionary) -> void:
 	# squares are never made here, so the shared refresh skips them.
 	_d_units_bar = UnitBar.new()
 	up.body.add_child(_d_units_bar)
-	_unit_note = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+	_unit_note = UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
 	_unit_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	up.body.add_child(_unit_note)
 	# Buy, how many, and which model new units are, in one row.
@@ -1699,7 +1699,7 @@ func _d_build_units(b: Dictionary) -> void:
 	seg.add_theme_constant_override("separation", 2)
 	_buy_row.add_child(seg)
 	for i in MULTS.size():
-		var q := UI.pill(MULT_TEXT[i], Color(0, 0, 0, 0), BusinessPage.dsub(), Kit.fs_secondary(), 6)
+		var q := UI.pill(MULT_TEXT[i], Color(0, 0, 0, 0), UI.SUB_DESK, Kit.fs_secondary(), 6)
 		q.custom_minimum_size = Vector2(44, Kit.primary_h())
 		q.tooltip_text = "Buy as many as cash covers" if MULTS[i] == 0 else "Buy %d at a time" % MULTS[i]
 		var qi := i
@@ -1715,7 +1715,7 @@ func _d_build_units(b: Dictionary) -> void:
 	_model_row = HBoxContainer.new()
 	_model_row.add_theme_constant_override("separation", 8)
 	up.body.add_child(_model_row)
-	var ml := UI.label("New units", Kit.fs_secondary(), BusinessPage.dsub())
+	var ml := UI.label("New units", Kit.fs_secondary(), UI.SUB_DESK)
 	ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_model_row.add_child(ml)
@@ -1737,7 +1737,7 @@ func _d_build_units(b: Dictionary) -> void:
 	_exp_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	_exp_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	et.add_child(_exp_title)
-	_exp_body = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+	_exp_body = UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
 	_exp_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	et.add_child(_exp_body)
 	# The build time and the two gains, each kept whole: a narrow inspector
@@ -1747,8 +1747,8 @@ func _d_build_units(b: Dictionary) -> void:
 	_d_exp_flow.add_theme_constant_override("v_separation", 0)
 	et.add_child(_d_exp_flow)
 	for i in 3:
-		_d_exp_flow.add_child(UI.label("", Kit.fs_secondary(), BusinessPage.dsub()))
-	_exp_eta = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+		_d_exp_flow.add_child(UI.label("", Kit.fs_secondary(), UI.SUB_DESK))
+	_exp_eta = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	et.add_child(_exp_eta)
 	_exp_btn = button("Expand", false, _on_expand)
 	_exp_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1765,7 +1765,7 @@ func _d_paint_qty() -> void:
 		if i == _mult_i:
 			UI.paint(q, UI.RAISED, UI.TEXT, 6)
 		else:
-			UI.paint_outline(q, BusinessPage.dsub(), 6)
+			UI.paint_outline(q, UI.SUB_DESK, 6)
 
 
 func _d_build_upgrades() -> void:
@@ -1787,12 +1787,12 @@ func _d_build_upgrades() -> void:
 	_up_change = UI.label("", Kit.fs_secondary(), UI.TEXT)
 	_up_change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nv.add_child(_up_change)
-	_up_note = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_up_note = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	nv.add_child(_up_note)
 	# The phone's labels (refresh() fills them); the table shows the steps.
-	_up_title = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_up_title = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	_up_name = UI.label("", Kit.fs_body(), UI.TEXT, true)
-	_up_line = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_up_line = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	for n in [_up_title, _up_name, _up_line]:
 		n.visible = false
 		nv.add_child(n)
@@ -1831,7 +1831,7 @@ func _d_refresh_upgrade() -> void:
 		elif i == k and not nx.is_empty():
 			var cost := float(nx["cost"])
 			cells["cost"] = Game.money_short(cost) if bool(nx["ready"]) else "Stage %d" % int(nx["need_stage"])
-			row["colors"] = {"cost": UI.TEXT if bool(nx["ready"]) and Game.cash >= cost else BusinessPage.dsub()}
+			row["colors"] = {"cost": UI.TEXT if bool(nx["ready"]) and Game.cash >= cost else UI.SUB_DESK}
 			row["tip"] = String(steps[i][1]) + "\n" + BusinessPage.change_text(inc, Game.biz_income_after_up(id)) + ("\nClick to buy" if bool(nx["ready"]) else "\nOpens at stage %d" % int(nx["need_stage"]))
 		rows.append(row)
 	_d_up_table.set_rows(rows)
@@ -1886,7 +1886,7 @@ func _d_build_extras() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	m.add_child(v)
-	_tw_note = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+	_tw_note = UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
 	_tw_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_tw_note)
 	if id == "shop":

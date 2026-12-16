@@ -378,28 +378,6 @@ static func eta(cost: float) -> String:
 	return ("%s of tapping" if bool(plan["tap"]) else "%s") % UI.dur(s)
 
 
-static var _desk_cols := {}
-
-
-static func dsub() -> Color:
-	## Desktop secondary text: the shell's lighter SUB_DESK token once it is
-	## in ui.gd (UI.sub()), else SUB. Only desktop code calls this.
-	return _desk_col("SUB_DESK", UI.sub())
-
-
-static func dfaint() -> Color:
-	## Desktop quietest text (a greyed menu line): DIM_DESK once it is in
-	## ui.gd (UI.faint()), else DIM.
-	return _desk_col("DIM_DESK", UI.DIM)
-
-
-static func _desk_col(token: String, fallback: Color) -> Color:
-	if not _desk_cols.has(token):
-		var m: Dictionary = (load("res://scripts/ui.gd") as Script).get_script_constant_map()
-		_desk_cols[token] = m.get(token, fallback)
-	return _desk_cols[token]
-
-
 static func unit_gain(id: String, n: int) -> float:
 	## This company's income per hour with n more units (milestones included),
 	## from the game's own sum (Game.unit_gain): the game is unchanged.
@@ -505,12 +483,12 @@ func _build_desk() -> void:
 	var nh := HBoxContainer.new()
 	nh.add_theme_constant_override("separation", 8)
 	nx.add_child(nh)
-	_d_next_cap = UI.label("", Kit.fs_caption(), dsub())
+	_d_next_cap = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	_d_next_cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_d_next_cap.clip_text = true
 	_d_next_cap.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nh.add_child(_d_next_cap)
-	_d_next_pay = UI.label("", Kit.fs_caption(), dsub())
+	_d_next_pay = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	nh.add_child(_d_next_pay)
 	_d_next_btn = DeskUI.button("", "primary")
 	_d_next_btn.name = "BestNextStep"
@@ -526,7 +504,7 @@ func _build_desk() -> void:
 		Kit.tick()
 		deal_open.emit())
 	_d_deal.header_right.add_child(open_deal)
-	_d_deal_l = UI.label("", Kit.fs_body(), dsub())
+	_d_deal_l = UI.label("", Kit.fs_body(), UI.SUB_DESK)
 	_d_deal_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_deal.body.add_child(_d_deal_l)
 	body.add_child(_d_deal)
@@ -559,7 +537,7 @@ func _build_desk() -> void:
 	_d_panel.body.add_child(em)
 	var first: Dictionary = Data.BUSINESSES[0]
 	_d_empty.add_child(UI.label("No companies yet", Kit.fs_section(), UI.TEXT, true))
-	var et := UI.label("The first costs %s." % Game.money_short(float(first["cost"])), Kit.fs_body(), dsub())
+	var et := UI.label("The first costs %s." % Game.money_short(float(first["cost"])), Kit.fs_body(), UI.SUB_DESK)
 	et.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_empty.add_child(et)
 	_d_first_btn = DeskUI.button("Choose a company", "secondary")
@@ -614,7 +592,7 @@ static func desk_tab(text: String, on_press: Callable) -> Array:
 
 static func paint_tab(b: Button, bar: ColorRect, on: bool) -> void:
 	for k in ["font_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(k, UI.TEXT if on else dsub())
+		b.add_theme_color_override(k, UI.TEXT if on else UI.SUB_DESK)
 	bar.color = UI.TEXT if on else Color(0, 0, 0, 0)
 
 
@@ -942,7 +920,7 @@ func _d_row(id: String) -> Dictionary:
 	# marked ▼. Never serviced is never flagged (ignoring it costs nothing).
 	var fading := _d_worn.has(id)
 	var cond_t := "%d%%" % int(round(cond * 100.0))
-	var cond_col := dsub()
+	var cond_col := UI.SUB_DESK
 	if fading:
 		cond_t = "▼ " + cond_t
 	if cond_worn(cond) or fading:
@@ -969,8 +947,8 @@ func _d_row(id: String) -> Dictionary:
 		"cells": {"name": String(s["name"]), "type": kind, "stage": str(stage), "units": units_t, "cond": cond_t,
 			"inc": Game.money_short(inc), "next": next_t, "act": _d_act(id, nb, can), "pay": pay_t},
 		"sort": {"stage": stage, "units": float(stage) + float(units) / float(maxi(cap, 1)), "cond": cond, "inc": inc, "next": next_sort, "pay": pay_sort},
-		"colors": {"type": dsub(), "cond": cond_col, "next": UI.TEXT if can else dsub(), "pay": dsub(),
-			"units": dsub() if String(nb["what"]) == "building" else UI.TEXT}}
+		"colors": {"type": UI.SUB_DESK, "cond": cond_col, "next": UI.TEXT if can else UI.SUB_DESK, "pay": UI.SUB_DESK,
+			"units": UI.SUB_DESK if String(nb["what"]) == "building" else UI.TEXT}}
 
 
 func _d_act(id: String, nb: Dictionary, can: bool):
@@ -1099,7 +1077,7 @@ func _d_key_line(mark: Control, word: String, text: String) -> Control:
 		slot.add_child(mark)
 	else:
 		slot.add_child(UI.label(word, Kit.fs_secondary(), UI.TEXT, true))
-	var l := UI.label(text, Kit.fs_secondary(), dsub())
+	var l := UI.label(text, Kit.fs_secondary(), UI.SUB_DESK)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
@@ -1286,12 +1264,12 @@ class SplitRow extends HBoxContainer:
 		add_child(_dot)
 		_name = UI.label("", Kit.fs_secondary(), UI.TEXT, true)
 		add_child(_name)
-		_type = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+		_type = UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
 		_type.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_type.clip_text = true
 		_type.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		add_child(_type)
-		_pct = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+		_pct = UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
 		_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_pct.custom_minimum_size.x = 44
 		add_child(_pct)

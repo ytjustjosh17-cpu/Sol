@@ -255,7 +255,7 @@ class DeskView extends VBoxContainer:
 		_side.add_child(_sum)
 		# Away time: a ladder of steps, not a one-off.
 		_away = DeskPanel.new("Away time")
-		_away_val = UI.label("", Kit.fs_body(), BusinessPage.dsub())
+		_away_val = UI.label("", Kit.fs_body(), UI.SUB_DESK)
 		_away.header_right.add_child(_away_val)
 		_away_bar = ProgressBar.new()
 		_away_bar.show_percentage = false
@@ -337,7 +337,7 @@ class DeskView extends VBoxContainer:
 			bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var nm := UI.label("", Kit.fs_body(), UI.TEXT, true)
-			var dl := UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+			var dl := UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
 			for l in [nm, dl]:
 				(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
 				bx.add_child(l)
@@ -346,7 +346,7 @@ class DeskView extends VBoxContainer:
 
 	func _icon(uid: String) -> Control:
 		if not _icons.has(uid):
-			var ic := Icon.new(String(HeadOfficePage.ICONS.get(uid, "sparkle")), BusinessPage.dsub(), 16.0)
+			var ic := Icon.new(String(HeadOfficePage.ICONS.get(uid, "sparkle")), UI.SUB_DESK, 16.0)
 			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_icons[uid] = ic
 		return _icons[uid]
@@ -382,16 +382,16 @@ class DeskView extends VBoxContainer:
 			if _set != "full":
 				var c := _cell(uid)
 				(c[1] as Label).text = String(u[1])
-				(c[1] as Label).add_theme_color_override("font_color", BusinessPage.dsub() if has else UI.TEXT)
+				(c[1] as Label).add_theme_color_override("font_color", UI.SUB_DESK if has else UI.TEXT)
 				(c[2] as Label).text = does
 				name_cell = c[0]
 			rows.append({"id": uid, "lead": _icon(uid), "dim": has, "tip": tip,
 				"cells": {"name": name_cell, "group": String(group_of.get(uid, "More")), "does": does, "cost": "Owned" if has else Game.money_short(cost)},
 				"sort": {"name": String(u[1]), "cost": cost if not has else -1.0},
-				"colors": {"does": BusinessPage.dsub(), "cost": UI.TEXT if Game.cash >= cost else BusinessPage.dsub()}})
+				"colors": {"does": UI.SUB_DESK, "cost": UI.TEXT if Game.cash >= cost else UI.SUB_DESK}})
 		_table.set_rows(rows)
 		_owned.set_value("%d of %d" % [owned, Data.UPGRADES.size()])
-		_left.set_value(Game.money_short(rest) if rest > 0.0 else "Nothing left", UI.TEXT if rest > 0.0 else BusinessPage.dsub())
+		_left.set_value(Game.money_short(rest) if rest > 0.0 else "Nothing left", UI.TEXT if rest > 0.0 else UI.SUB_DESK)
 		var st := Game.away_steps()
 		var hn := int(st["hours_now"])
 		var full := int(st["level"]) >= int(st["max"])

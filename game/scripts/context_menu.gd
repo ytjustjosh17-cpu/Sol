@@ -73,7 +73,7 @@ func _item(d: Dictionary) -> Button:
 	b.add_theme_font_size_override("font_size", Kit.fs_body())
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, UI.TEXT)
-	b.add_theme_color_override("font_disabled_color", BusinessPage.dfaint())
+	b.add_theme_color_override("font_disabled_color", UI.DIM_DESK)
 	var base := UI.box(Color(0, 0, 0, 0), 6, 12, 0)
 	b.add_theme_stylebox_override("normal", base)
 	b.add_theme_stylebox_override("disabled", base)

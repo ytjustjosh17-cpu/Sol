@@ -8,8 +8,6 @@ extends PanelContainer
 ## Once after the 1.7 update, an old save that had miners sees "Your old
 ## miners were refunded: £X" here (Got it clears it: Game.pc_refund_seen()).
 
-signal opened
-
 var pic: PcIcons.View
 var title_l: Label
 var sub_l: Label
@@ -82,7 +80,6 @@ func _on_chip() -> void:
 		return
 	if Game.pc_owned():
 		Kit.tick()
-		opened.emit()
 		PcRoute.open(self, "")
 		return
 	if not Game.can_buy_pc():
@@ -93,7 +90,6 @@ func _on_chip() -> void:
 		Kit.haptic("success")   # AppWindow.bought(), not named: the PC compiles when first opened
 		Kit.drop_stale_toasts()
 		Game.flush_changes()
-		opened.emit()
 		PcRoute.open(self, "")   # turn it on
 
 
