@@ -44,6 +44,8 @@ func build() -> void:
 	if Kit.desktop:
 		_build_desk()
 		return
+	visibility_changed.connect(_slow_now)   # back in view: the slow rows at once (before Page's refresh)
+	Game.game_reset.connect(_slow_now)
 	# Identity first: net worth, then one quiet line under it.
 	var id := VBoxContainer.new()
 	id.add_theme_constant_override("separation", 0)
@@ -317,13 +319,14 @@ func refresh() -> void:
 		return
 	if _fortune == null:
 		return
-	_fortune.set_value(Game.net_worth())
-	var ff := caps_font(Game.money_short(Game.net_worth()))
+	var nw := Game.net_worth()   # once a refresh (it was worked out three times)
+	_fortune.set_value(nw)
+	var ff := caps_font(Game.money_short(nw))
 	if _fortune.get_theme_font("font") != ff:
 		_fortune.add_theme_font_override("font", ff)
 	_new_dot.visible = whats_new_unseen()
 	_stats.text = "Level %d  ·  %s taps" % [Game.level, Game.group(Game.taps)]
-	var rk: Dictionary = Game.rank_title()
+	var rk: Dictionary = Game.rank_title(nw)
 	_rank_l.text = String(rk["title"])
 	_rank_bar.value = float(rk["progress"]) * 1000.0
 	_rank_bar.visible = String(rk["next_title"]) != ""
@@ -332,9 +335,11 @@ func refresh() -> void:
 	_days_row.set_texts("Days played", ("Reward on day %d" % nd) if nd > 0 else "All reached", Game.group(Game.days_played()))
 	_fill_showcase()
 	_chart.visible = NetChart.week_points() >= 2
-	var c := clampf(Game.completion(), 0.0, 1.0)
-	_pct.text = "%d%%" % int(c * 100.0)
-	_bar.value = c * 1000.0
+	var slow := _slow_due()
+	if slow:
+		var c := clampf(Game.completion(), 0.0, 1.0)
+		_pct.text = "%d%%" % int(c * 100.0)
+		_bar.value = c * 1000.0
 	var vals := {
 		"biz": Game.business_value(), "props": Game.props_value(), "shares": Game.book_value(Game.shares),
 		"coins": Game.book_value(Game.coins), "items": Game.items_value() + Game.home_value(), "cash": Game.cash,
@@ -358,19 +363,8 @@ func refresh() -> void:
 		(m[3] as Label).text = ("%d%%" % roundi(maxf(0.0, v) / total * 100.0)) if total > 0.0 else "0%"
 		if (m[1] as Control).get_index() != i:
 			_money_box.move_child(m[1], i)
-	var na := Game.next_achievement()
-	var na_txt := next_medal_text(na)
-	var waiting := Game.unclaimed("ach")
-	var done_txt := "%d of %d done" % [Game.achieved.size(), Game.achievements().size()]
-	if waiting > 0:
-		# The thing to act on is the bright value on the right.
-		# A very narrow row (a fold's cover): the number alone, so the title fits.
-		_ach_row.set_texts("Achievements", done_txt, str(waiting) if Kit.narrow() else "%d to claim" % waiting)
-	else:
-		var sub := na_txt if na_txt != "" else "All done"
-		if Kit.narrow():
-			sub = sub.trim_prefix("Next: ")   # a very narrow row (a fold's cover)
-		_ach_row.set_texts("Achievements", sub, "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
+	if slow:
+		_refresh_ach()
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()
 	var sub := ("+%s spare points" if Game.tree_complete() else "+%s points ready") % Game.points_short(pend) if pend > 0 else "Tree complete" if Game.tree_complete() else ("Opens at %s net worth" % Game.money_short(Game.rebirth_min()) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Game.rebirth_at()))
@@ -390,9 +384,47 @@ func refresh() -> void:
 	_bank_row.set_locked(not bopen)
 	_bank_row.set_texts("Bank", bank_sub, Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
 	_reb_row.set_texts("Rebirth", sub, ("%s to spend" % Game.group(free)) if free > 0 else "")
-	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())
+	var rt := rivals_text(nw, Game.rivals_beaten())
 	_rival_row.set_texts("Rivals", rt[0], rt[1])
 	_rec_row.set_texts("Records")
+
+
+# The slow rows (completion, the next medal: about 0.6 ms together) follow
+# the game once a second, and at once when a medal is won or claimed, the
+# room changes or the page comes back into view. Pages refresh 4 times a second.
+const SLOW_MS := 1000
+var _slow_ms := -100000
+var _slow_key := ""
+
+
+func _slow_now() -> void:
+	_slow_ms = -100000
+
+
+func _slow_due() -> bool:
+	var key := "%d:%d:%s" % [Game.achieved.size(), Game.unclaimed("ach"), Kit.narrow()]
+	var t := Time.get_ticks_msec()
+	if key == _slow_key and t - _slow_ms < SLOW_MS:
+		return false
+	_slow_key = key
+	_slow_ms = t
+	return true
+
+
+func _refresh_ach() -> void:
+	var na := Game.next_achievement()
+	var na_txt := next_medal_text(na)
+	var waiting := Game.unclaimed("ach")
+	var done_txt := "%d of %d done" % [Game.achieved.size(), Game.achievements().size()]
+	if waiting > 0:
+		# The thing to act on is the bright value on the right.
+		# A very narrow row (a fold's cover): the number alone, so the title fits.
+		_ach_row.set_texts("Achievements", done_txt, str(waiting) if Kit.narrow() else "%d to claim" % waiting)
+	else:
+		var sub := na_txt if na_txt != "" else "All done"
+		if Kit.narrow():
+			sub = sub.trim_prefix("Next: ")   # a very narrow row (a fold's cover)
+		_ach_row.set_texts("Achievements", sub, "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 
 
 func _refresh_update() -> void:

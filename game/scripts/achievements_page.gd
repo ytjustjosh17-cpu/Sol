@@ -50,6 +50,7 @@ func _init() -> void:
 
 
 func build() -> void:
+	visibility_changed.connect(_medals_now)   # back in view: fresh medals (before Page's refresh)
 	if Kit.desktop:
 		_build_desk()
 		return
@@ -101,10 +102,12 @@ func refresh() -> void:
 		return
 	_pill.text = "Show: " + _label(_filter) + "  " + UI.DROP
 	_bonus.text = "Medals pay +%.1f%% income, up to %d%%" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
+	if not _medals_due() and _sig != "":
+		return   # nothing won or claimed, and the bars moved under a second ago
 	# One medal per kind of achievement. Waiting rewards first, then the ones
 	# under way (closest first), finished medals last.
 	var gs: Array = []
-	for grp in Game.medal_groups():
+	for grp in _groups:
 		if _filter != "all" and String(GROUP.get(grp["metric"], "other")) != _filter:
 			continue
 		gs.append(grp)
@@ -139,6 +142,31 @@ func refresh() -> void:
 		for i in range(mini(_rows.size(), gs.size())):
 			(_rows[i] as MedalRow).set_group(gs[i])
 	_refresh_secrets()
+
+
+# Game.medal_groups() costs about 0.7 ms and pages refresh 4 times a second:
+# the medals are worked out again once a second (their bars), and at once
+# when a medal is won or claimed or the page comes back into view.
+const MEDALS_MS := 1000
+var _groups: Array = []
+var _groups_ms := -100000
+var _groups_key := ""
+
+
+func _medals_due() -> bool:
+	## True when _groups was just worked out again.
+	var key := "%d:%d" % [Game.achieved.size(), Game.unclaimed("ach")]
+	var t := Time.get_ticks_msec()
+	if key == _groups_key and t - _groups_ms < MEDALS_MS and not _groups.is_empty():
+		return false
+	_groups_key = key
+	_groups_ms = t
+	_groups = Game.medal_groups()
+	return true
+
+
+func _medals_now() -> void:
+	_groups_ms = -100000
 
 
 static func secret_rows() -> Array:
@@ -384,15 +412,16 @@ func _refresh_desk() -> void:
 			n += 1
 	_all_b.visible = n > 0
 	_all_b.text = "Claim all" if _dt_tiny else "Claim all · %s" % Game.money_short(total)
+	_medals_due()
 	var tiers := 0
-	for grp in Game.medal_groups():
+	for grp in _groups:
 		tiers += (grp["tiers"] as Array).size()
 	_s_tiers.set_value("%d of %d" % [Game.achieved.size(), tiers])
 	_s_bonus.set_value("+%.1f%%" % (Game.ach_bonus() * 100.0))
 	_s_bonus.tooltip_text = "+%.1f%% on all income (max %d%%)" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
 	_s_wait.set_value(("%d · %s" % [n, Game.money_short(total)]) if n > 0 else "None", UI.TEXT if n > 0 else UI.SUB)
 	var rows: Array = []
-	for grp in Game.medal_groups():
+	for grp in _groups:
 		var m := String(grp["metric"])
 		if _filter != "all" and String(GROUP.get(m, "other")) != _filter:
 			continue
