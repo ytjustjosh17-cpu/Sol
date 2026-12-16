@@ -2628,6 +2628,7 @@ class StageTile extends Button:
 	var _filled := false
 	var _dim := false
 	var _full := ""   # the whole title; a narrow row drops what follows " · "
+	var _full_v := ""   # the whole value; a narrow row drops the wait after " · " (never the price)
 	var _sb_on: StyleBoxFlat
 	var _sb_off: StyleBoxFlat
 	var _sb_down: StyleBoxFlat
@@ -2679,7 +2680,8 @@ class StageTile extends Button:
 	func set_state(title: String, value: String, prog: float, filled: bool, dim := false) -> void:
 		## Called four times a second: only what changed is redrawn.
 		set_title(title)
-		if _value.text != value:
+		if _full_v != value:
+			_full_v = value
 			_value.text = value
 			if row:
 				_lay()
@@ -2707,7 +2709,15 @@ class StageTile extends Button:
 			_icon.position = Vector2(14.0, roundf((size.y - 22.0) * 0.5) - 2.0)
 			var x := 50.0
 			var vf: Font = _value.get_theme_font("font")
-			var vw := minf(vf.get_string_size(_value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _value.get_theme_font_size("font_size")).x + 2.0, size.x * 0.55)
+			var vfs := _value.get_theme_font_size("font_size")
+			# Too long for its room: keep the price, drop the wait after it
+			# ("£1K · under a minute" was cut to "£1K · under a minute ...").
+			var v := _full_v
+			if v.contains(" · ") and vf.get_string_size(v, HORIZONTAL_ALIGNMENT_LEFT, -1, vfs).x + 2.0 > size.x * 0.55:
+				v = v.get_slice(" · ", 0)
+			if _value.text != v:
+				_value.text = v
+			var vw := minf(vf.get_string_size(_value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, vfs).x + 2.0, size.x * 0.55)
 			_value.position = Vector2(size.x - 16.0 - vw, 0.0)
 			_value.size = Vector2(vw, size.y - 4.0)
 			_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2724,6 +2734,8 @@ class StageTile extends Button:
 		else:
 			if _full != "" and _title.text != _full:
 				_title.text = _full
+			if _value.text != _full_v:
+				_value.text = _full_v
 			# Upright: the glyph at the top, the word and the value under it.
 			var pad := 14.0
 			var short := size.y < 86.0

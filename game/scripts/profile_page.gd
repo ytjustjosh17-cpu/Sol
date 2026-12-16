@@ -554,8 +554,16 @@ static func _show_whats_new() -> void:
 			extra.append(rt)
 		list.add_child(rt)
 	if not extra.is_empty():
-		var more := UI.text_btn("More", UI.TEXT)
+		# "Show 3 more" at the list's left edge, under its last line (a
+		# centred "More" floated alone between the notes and Done).
+		var more := UI.text_btn("Show %d more" % extra.size(), UI.TEXT)
 		more.name = "More"
+		more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		more.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			var sb := more.get_theme_stylebox(st).duplicate() as StyleBox
+			sb.content_margin_left = 0.0   # its words start where the lines do
+			more.add_theme_stylebox_override(st, sb)
 		more.pressed.connect(func():
 			Kit.tick()
 			for r in extra:
