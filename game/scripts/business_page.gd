@@ -1489,6 +1489,8 @@ class BizCard extends Button:
 		refresh()
 
 	var _fit_key := ""
+	var _st_key := ""
+	var _st_short := false
 
 	func refresh() -> void:
 		if not Game.biz.has(id):
@@ -1527,6 +1529,18 @@ class BizCard extends Button:
 			_bar_tw.tween_property(_fill, "size:x", want, Motion.d(0.35)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		else:
 			_fill.size.x = want
+		# 1.11.4 (visual QA, 320 dp): the status and the Well kept hint share
+		# a line; when both don't fit, the status drops its "units" word.
+		if _hint.text != "" and _status.text.ends_with(" " + unit_word) and size.x > 1.0:
+			var sk := "%s|%s|%d" % [_status.text, _hint.text, int(size.x)]
+			if sk != _st_key:   # measured only when the words or the width change
+				_st_key = sk
+				var cf := _status.get_theme_font("font")
+				var cs := _status.get_theme_font_size("font_size")
+				var need := cf.get_string_size(_status.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x + cf.get_string_size(_hint.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x + 12.0
+				_st_short = need > size.x - 16.0 - (ART_W + 26.0)
+			if _st_short:
+				_status.text = _status.text.trim_suffix(" " + unit_word)
 		# Name gets all the room the income doesn't need.
 		# Measuring text is slow: only when the income text or width changed.
 		var key := "%s|%s|%d" % [_income.text, _name.text, int(size.x)]

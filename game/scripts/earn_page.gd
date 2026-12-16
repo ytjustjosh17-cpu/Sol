@@ -2564,6 +2564,7 @@ class StageTile extends Button:
 		_icon = Icon.new(kind, UI.TEXT, 22.0)
 		add_child(_icon)
 		_title = UI.label(title, UI.FS_CAPTION, UI.SUB)
+		_full = title   # 1.11.4 (visual QA): a row with no set_title (Auto taps) kept no word at all
 		_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_title.clip_text = true
 		_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2621,6 +2622,7 @@ class StageTile extends Button:
 		pivot_offset = size * 0.5
 		if row:
 			# Sideways: glyph | word ............ value, the bar under the words.
+			_icon.visible = true
 			_icon.position = Vector2(14.0, roundf((size.y - 22.0) * 0.5) - 2.0)
 			var x := 50.0
 			var vf: Font = _value.get_theme_font("font")
@@ -2644,6 +2646,9 @@ class StageTile extends Button:
 			# Upright: the glyph at the top, the word and the value under it.
 			var pad := 14.0
 			var short := size.y < 86.0
+			# 1.11.4 (visual QA, a 400 dp split screen): a tile too short for
+			# the glyph above its words shows the words only (never on top).
+			_icon.visible = size.y >= 84.0 or size.y <= 1.0
 			_icon.position = Vector2(roundf((size.x - 22.0) * 0.5), 10.0 if short else 14.0)   # centred (1.10.x)
 			_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
