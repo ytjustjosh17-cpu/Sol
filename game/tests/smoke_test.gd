@@ -3994,6 +3994,24 @@ func _p1114(game) -> void:
 			_check(after == before, "p1114: buying and selling an item leaves an item goal where it was (%s, %s)" % [str(before), str(after)])
 
 
+	# Save v49: an upgraded save's videos keep their views and pay (luck 1)
+	# and a running edit needs half the time left; a reload keeps the luck.
+	_new_game(game, true)
+	var old48 = JSON.parse_string(JSON.stringify(game.to_dict()))
+	old48["version"] = 48
+	old48["videos"] = [{"id": 7, "topic": "gaming", "len": 2, "q": 70, "state": "editing", "work": 240.0, "left": 120.0},
+		{"id": 8, "topic": "tech", "len": 1, "q": 60, "state": "live", "pot": 5000.0, "rpm": 2.0, "views": 100.0}]
+	var mig49: Dictionary = game._migrate(old48)
+	var ve: Dictionary = mig49["videos"][0]
+	var vl: Dictionary = mig49["videos"][1]
+	_check(int(mig49["version"]) == game.SAVE_VERSION and float(ve["lk"]) == 1.0 and float(ve["left"]) == 60.0 and float(ve["work"]) == 120.0 and float(vl["lk"]) == 1.0 and float(vl["pot"]) == 5000.0 and float(vl["rpm"]) == 2.0,
+		"p1114: v48 to v49: luck 1 on old videos, views and pay kept, a running edit's time halved")
+	var cleaned: Array = game._vids_clean(mig49["videos"])
+	_check(cleaned.size() == 2 and float(cleaned[1]["lk"]) == 1.0, "p1114: the upgraded videos pass the save's clean-up")
+	var junk_lk: Array = game._vids_clean([{"id": 9, "topic": "tech", "len": 1, "q": 60, "state": "live", "lk": 99.0}, {"id": 10, "topic": "tech", "len": 1, "q": 60, "state": "live"}])
+	_check(float(junk_lk[0]["lk"]) == float(Data.VID_LUCK_CLAMP[1]) and float(junk_lk[1]["lk"]) == 1.0, "p1114: a damaged luck is clamped, a missing one loads as 1")
+
+
 func _lf111(game) -> void:
 	## 1.11: Landfall's rewards and x2. A shown number is the number paid;
 	## full pay then the late share; one bonus a day per difficulty; out pays
