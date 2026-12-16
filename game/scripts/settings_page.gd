@@ -69,7 +69,7 @@ func build() -> void:
 	_autofx.name = "AutoFx"
 	separator(st, 50)
 	# 1.10.x: the auto clicker keeps going (slowly) while the game is open.
-	_autoidle = _switch_row(st, "clock", "Auto clicks when idle", Game.auto_idle_on(), func(on: bool):
+	_autoidle = _switch_row(st, "clock", "Keep clicking while idle", Game.auto_idle_on(), func(on: bool):
 		Game.ui["auto_idle"] = on)
 	_autoidle.name = "AutoIdle"
 	separator(st, 50)
