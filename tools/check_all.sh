@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 34 test suites, 46 runs (5 lanes in parallel)
+#   tools/check_all.sh          rules + all 34 test suites, 50 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
@@ -82,10 +82,10 @@ rm -rf "$HOME/.local/share/sol-check-$RUN_ID-"* 2>/dev/null
 if [ $QUICK = 1 ]; then
 	LANES=("a|0|smoke_test" "b|1|scroll_test")
 else
-	LANES=("a|0|devices_test smoke_test fit_test:land landscape_test market_test:20 bot_test fastclick_test fastclick_test:--desktop small_draw_test casino_leak_test" \
-		"b|0|devices_test:--only=phone,fold+--text=1.3 stress_test casino_test forge_test fit_test rebirth_test pacing_sim:check saves_test saves_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop casino_decor_test care_test care_test:--desktop landfall_test" \
+	LANES=("a|0|devices_test smoke_test fit_test:land fit_test:fresh landscape_test market_test:20 bot_test fastclick_test fastclick_test:--desktop small_draw_test casino_leak_test" \
+		"b|0|devices_test:--only=phone,fold+--text=1.3 stress_test casino_test forge_test fit_test fit_test:cash=7.36e11 rebirth_test pacing_sim:check saves_test saves_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop casino_decor_test care_test care_test:--desktop landfall_test" \
 		"c|1|scroll_test leak_test pc_test tables_ui_test bank_ui_test forge_ui_test pc_videos_test landfall_ui_test" "d|1|leak_test:--desktop landfall_ui_test:--desktop casino12_test minigames_test slots_ui_test soak_test:--desktop+--hours=2" \
-		"e|0|desktop_test:--desktop pc_test:--desktop pc_videos_test:--desktop small_draw_test:--desktop casino_leak_test:--desktop rakeback_test")
+		"e|0|desktop_test:--desktop fit_test:cash=9.99e17+size=320x568 fit_test:fresh+size=320x568 pc_test:--desktop pc_videos_test:--desktop small_draw_test:--desktop casino_leak_test:--desktop rakeback_test")
 fi
 
 if [ -n "$ONLY" ]; then
