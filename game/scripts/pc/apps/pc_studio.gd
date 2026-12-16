@@ -179,7 +179,20 @@ func _build_overview() -> void:
 	nc.add_child(_pair("PayWeek", "Video pay, last 7 play days"))
 	nc.add_child(_pair("Views", "Total views"))
 	nc.add_child(_pair("Trend", "Trending today"))
-	nc.add_child(_pair("Streak", "Posting streak"))
+	if Kit.desktop:
+		nc.add_child(_pair("Streak", "Posting streak"))
+	else:
+		# A phone: the long value goes under its label, never squeezing it to a letter a line.
+		var stk := VBoxContainer.new()
+		stk.name = "Streak"
+		stk.add_theme_constant_override("separation", 0)
+		stk.add_child(UI.label("Posting streak", Kit.fs_secondary(), UI.sub()))
+		var sv := UI.label("", Kit.fs_secondary(), UI.TEXT, true)
+		sv.name = "Value"
+		sv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		stk.add_child(sv)
+		_nums["Streak"] = sv
+		nc.add_child(stk)
 	nc.add_child(_pair("Viral", "Viral hits"))
 	nc.add_child(_num("Best", AppWindow.line("", UI.sub(), Kit.fs_caption())))
 	nc.add_child(AppWindow.line(PLAY_DAY_TIP, UI.sub(), Kit.fs_caption()))
@@ -459,16 +472,24 @@ func _build_promote() -> void:
 		return
 	pane.add_child(VidKit.caption("Video"))
 	var rows: Array = []
+	var box := VBoxContainer.new()   # a phone: whole titles, two lines if need be
+	box.add_theme_constant_override("separation", 4)
 	for v in live.slice(0, 8):
 		var vid := int(v["id"])
-		var b := Kit.list_row(String(v["title"]), "Promoted" if Game._promo_on(v) else VidKit.count(Game.video_views(v)), null, vid == pr_vid)
+		var state := "Promoted" if Game._promo_on(v) else VidKit.count(Game.video_views(v))
+		var b: Button
+		if Kit.desktop:
+			b = Kit.list_row(String(v["title"]), state, null, vid == pr_vid)
+		else:
+			b = VidKit.option_row(String(v["title"]), state if Game._promo_on(v) else state + " views", vid == pr_vid)
+			box.add_child(b)
 		b.name = "PickVid_%d" % vid
 		b.pressed.connect(func():
 			Kit.tick()
 			pr_vid = vid
 			refresh_app())
 		rows.append(b)
-	pane.add_child(Kit.list_block(rows))
+	pane.add_child(Kit.list_block(rows) if Kit.desktop else box)
 	pane.add_child(VidKit.caption("Size"))
 	var sz := Segmented.new(Data.VID_PROMO.map(func(p): return String(p["name"])))
 	sz.name = "Size"
@@ -609,6 +630,9 @@ func _tick_team() -> void:
 		_put("Lv_%d" % t, tx["level"])
 		_put("Sp_%d" % t, tx["speed"])
 		_put("Q_%d" % t, "%s (yours: %d)" % [tx["q"], Game.final_quality(80)])
+		if not Kit.desktop and _nums.has("Q_%d" % t) and is_instance_valid(_nums["Q_%d" % t]):
+			# A phone: the line only when this editor changes a take (80 becomes 80 says nothing).
+			((_nums["Q_%d" % t] as Label).get_parent() as Control).visible = tx["q"] != str(Game.final_quality(80))
 		_put("Wage_%d" % t, tx["wage"])
 	var warn := ""
 	if not Game.app_installed("editor"):

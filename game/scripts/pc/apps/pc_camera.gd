@@ -34,6 +34,7 @@ var calm := false
 var storage_l: Label
 var block_l: Label
 var bar: PanelContainer               # Record's bar, held at the window's foot (never scrolled away)
+var _bar_fade: Control = null         # a phone: the soft edge over the scroll's foot
 var topic_btns := {}                  # topic id -> TopicBtn
 var trend_l: Label
 var len_seg: Segmented
@@ -214,6 +215,12 @@ func _build_bar() -> void:
 	quick_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quick_b.pressed.connect(_quick)
 	row.add_child(quick_b)
+	if not Kit.desktop:
+		# A phone: the list melts into the bar, so more above reads as "scroll".
+		_bar_fade = PcWindow.Fade.new()
+		_bar_fade.name = "BarFade"
+		_bar_fade.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		add_child(_bar_fade)
 	bar.resized.connect(_fit_bar)
 	bar.minimum_size_changed.connect(_fit_bar)
 	_fit_bar.call_deferred()
@@ -227,6 +234,10 @@ func _fit_bar() -> void:
 	bar.offset_top = -h
 	bar.offset_bottom = 0.0
 	scroll.offset_bottom = -h if bar.visible else 0.0
+	if _bar_fade != null:
+		_bar_fade.offset_bottom = scroll.offset_bottom
+		_bar_fade.offset_top = scroll.offset_bottom - PcWindow.Fade.H
+		_bar_fade.visible = scroll.visible
 
 
 static func calm_text() -> String:
@@ -300,7 +311,8 @@ func refresh_app() -> void:
 		(topic_btns[id] as TopicBtn).set_down(id == topic)
 	var tr: Array = Game.trending_topics()
 	var tn: Array = tr.map(func(t): return Game.topic_name(String(t)))
-	trend_l.text = "Trending today: %s (more views)." % " and ".join(tn) if not tn.is_empty() else ""
+	var tf := "Trending today: %s (more views)." if Kit.desktop else "Trending: %s (more views)."   # a phone: one line
+	trend_l.text = tf % (" and " if Kit.desktop else ", ").join(tn) if not tn.is_empty() else ""
 	var n := rounds_for(length)
 	len_l.text = "%d round%s of mini-games%s" % [n, "" if n == 1 else "s", ", more pay a view" if length == 3 else ""]
 	tip_l.visible = first_take()
@@ -614,6 +626,13 @@ func _scroll_to_result() -> void:
 	await get_tree().process_frame
 	if is_instance_valid(self) and is_instance_valid(result_box) and result_box.is_visible_in_tree():
 		scroll.ensure_control_visible(result_box)
+		if not Kit.desktop:
+			# A phone: the result and its button sit last, so show the very foot
+			# (ensure_control_visible can stop a few units short of the bar).
+			await get_tree().process_frame
+			if is_instance_valid(self) and scroll != null:
+				var vb := scroll.get_v_scroll_bar()
+				scroll.scroll_vertical = int(vb.max_value - vb.page)
 
 
 func _process(_d: float) -> void:

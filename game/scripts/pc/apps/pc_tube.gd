@@ -308,6 +308,16 @@ func _build_upload(ed: Array) -> void:
 		rg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(rg)
 		_opt["h%d" % i] = rg
+		if not Kit.desktop:
+			# A phone: three narrow columns can't hold a range (it ran to five
+			# lines); the views show in the card below, and the best says so.
+			rg.visible = false
+			var bl := UI.label("Best reach", Kit.fs_caption(), UI.TEXT, true)
+			bl.name = "Best%d" % i
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bl.visible = false
+			col.add_child(bl)
+			_opt["b%d" % i] = bl
 	if not ch.is_empty():
 		_tick_options(ch)
 	# What it gets: a likely range, never a promise.
@@ -382,6 +392,9 @@ func _tick_options(ch: Dictionary) -> void:
 		var l = _opt.get("h%d" % i)
 		if l is Label:
 			_set_option(l as Label, ch["thumbs"][i])
+		var bl = _opt.get("b%d" % i)
+		if bl is Label:
+			(bl as Label).visible = bool((ch["thumbs"][i] as Dictionary).get("best", false))
 
 
 static func _set_option(l: Label, o: Dictionary) -> void:
