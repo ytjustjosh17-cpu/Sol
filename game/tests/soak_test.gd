@@ -8,6 +8,9 @@ extends SceneTree
 ## the game never went away, and that the money paid matches income plus the
 ## auto clicker's own taps (no drift).
 ##   $G --headless --path . -s res://tests/soak_test.gd [-- --desktop] [-- --hours=12]
+## With --switch (speed pass) the player is there and moves between screens
+## every few game minutes instead (every tab or section, pushed pages, a
+## company, the casino and a game, the PC's apps), the same checks after.
 
 var fails := 0
 var g
@@ -54,6 +57,18 @@ func _run() -> void:
 	g.auto_level = Data.AUTO_LEVELS.size()   # the top level: the most taps a second
 	g.ui["auto_idle"] = true
 	g.desk_stay_on = true
+	if OS.get_cmdline_user_args().has("--switch"):
+		# Something on every screen: companies, the PC's apps, the casino open.
+		for b in g.businesses().slice(1, 5):
+			g.open_business(b["id"], String(b["names"][0]))
+		g._pc_grant(["stocks", "wallet", "miner", "speed", "notes", "camera", "editor", "tube", "mail"])
+		load("res://scripts/pc/pc_boot.gd").shown = true
+		for nd in RebirthTree.nodes():
+			g.rebirth["nodes"][String(nd["id"])] = true
+		g.rebirth["count"] = 3
+		g._rb_cache = {}
+		g.casino["chips"] = 1.0e6
+		g.cash = 5.0e9
 	g.recalc()
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -72,6 +87,9 @@ func _run() -> void:
 	var slow_frames := 0
 	var worst_ms := 0.0
 	var away := false
+	var switch := OS.get_cmdline_user_args().has("--switch")
+	var next_switch := 0.0
+	var step := 0
 	Engine.time_scale = SPEED
 	while true:
 		await process_frame
@@ -88,6 +106,11 @@ func _run() -> void:
 			worst_ms = maxf(worst_ms, ms)
 			if ms > 50.0:
 				slow_frames += 1
+		if switch and g.now() - t_game0 >= next_switch:
+			g.note_input()   # someone is playing
+			_switch(main, desk, step)
+			step += 1
+			next_switch += SWITCH_S
 		if desk and g.desk_away():
 			away = true
 		var game_h: float = (g.now() - t_game0) / 3600.0
@@ -110,6 +133,51 @@ func _run() -> void:
 	_checks(samples, desk, away, game_s, earned0, taps0)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+const SWITCH_S := 60.0   # game seconds between screen changes (1.5 s real): every screen seen within the first 72 minutes
+const PUSHED := ["rebirth_page", "stats_page", "goals_page", "achievements_page", "settings_page", "records_page",
+	"news_page", "mergers_page", "head_office_page", "rivals_page", "home_page", "bank_page"]
+
+
+func _switch(main, desk: bool, step: int) -> void:
+	## The next screen in a fixed round: a tab or section, then a pushed
+	## page, a company, the casino lobby and a game, a PC app.
+	var kit_open: bool = kit.has_open()
+	if kit_open:
+		kit._stack.back()["close"].call()
+	main.set("_last_push_ms", -100000)
+	main.set("_last_tab_ms", -100000)
+	match step % 6:
+		0:
+			var tabs: Array = [0, 1, 3, 4] + ([5, 7, 9, 11, 12, 13, 14] if desk else [2])
+			main.show_page(int(tabs[(step / 6) % tabs.size()]))
+		1:
+			main.show_page(0)
+			main.push(load("res://scripts/%s.gd" % PUSHED[(step / 6) % PUSHED.size()]).new())
+		2:
+			main.pop()
+			var ids: Array = g.biz.keys()
+			main.push(load("res://scripts/business_detail.gd").new(String(ids[(step / 6) % ids.size()])))
+		3:
+			main.pop()
+			if desk:
+				main.show_page(main.SEC_CASINO)
+			else:
+				main.push(Lazy.casino_page())
+		4:
+			var games := ["neon", "classic", "forge", "roulette", "blackjack", "crash"]
+			var lobby = main.page(main.SEC_CASINO) if desk else (main._stack.back() if not main._stack.is_empty() else null)
+			if lobby != null and lobby.has_method("_on_game"):
+				lobby.call("_on_game", games[(step / 6) % games.size()])
+		5:
+			if desk:
+				main.page(main.SEC_CASINO).call("close_game")
+			else:
+				while not main._stack.is_empty():
+					main.pop()
+			var apps := ["stocks", "wallet", "miner", "camera", "editor", "tube", "mail", "notes"]
+			main.open_pc(apps[(step / 6) % apps.size()])
 
 
 func _checks(samples: Array, desk: bool, away: bool, game_s: float, earned0: float, taps0: int) -> void:
