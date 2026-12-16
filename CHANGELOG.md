@@ -1,5 +1,14 @@
 # Changelog
 
+## Tablets and wide windows: no more stretched phone pages
+
+- Every phone screen was looked at again on a 768 x 1024 tablet and an 800 x 600 window; 34 layout problems were fixed.
+- Invest: the tabs run over both columns, Property puts Buy | My properties at the head of the list it switches, the My PC row sits beside the app's card, and titles line up with their rows. Buy, sell, convert and lock are a centred card in one column.
+- Business: Mergers sit in one list under their pictures, Head office stands in two balanced columns, Sell company is a proper button beside the company, and long partner needs wrap instead of cutting. The new company grid keeps one tile width.
+- Profile: Achievements to claim stand two across, Records and Stats fill their rows, Saves shows games beside older copies, Mastery is a narrower list, and the rebirth tree's key has its own card instead of covering nodes.
+- My PC: the Crypto Miner puts the rig beside the numbers and ends under its content, Speed Test's dial sits beside its buttons, a take's twist note no longer hides the instruction, and two "Miss" words never stack.
+- Smart spend in a low window shows "Each press spends" above Save. Wide Earn keeps the Level price. A big tap's number stays clear, then fades quickly.
+
 ## Plinko: drop as fast as you like
 
 - Every tap or click on Drop drops a ball at once, so you can tap as fast as you like (an auto clicker too). On a computer, holding Space keeps dropping.
