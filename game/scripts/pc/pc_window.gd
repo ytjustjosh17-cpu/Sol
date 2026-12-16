@@ -152,7 +152,9 @@ func _draw() -> void:
 	draw_rect(bar, PcLook.TITLE_ON if active else PcLook.TITLE_OFF, true)
 	# A fine line of light along the bar's top: the glass of an old screen.
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x, 1.0)), Color(UI.TEXT, 0.18 if active else 0.08), true)
-	draw_rect(r, UI.DIM if active else Color(UI.DIM, 0.6), false, 1.0)
+	if Kit.desktop:
+		draw_rect(r, UI.DIM if active else Color(UI.DIM, 0.6), false, 1.0)
+	# A phone: no outline (with the inset title bar it read as two frames).
 
 
 func _gui_input(e: InputEvent) -> void:

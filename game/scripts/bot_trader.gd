@@ -180,10 +180,12 @@ class PipLink extends Row:
 
 	func refresh() -> void:
 		face.set_state(PipMood.mood(), PipMood.looks())
+		# A phone: a short name, so it stays on one line beside the button.
+		var nm := "Pip, your trading bot" if Kit.desktop else "Pip, trading bot"
 		if not Game.app_installed("pip"):
-			set_texts("Pip, your trading bot", "Free in App Installer", "Get Pip")
+			set_texts(nm, "Free in App Installer", "Get Pip")
 		elif not Game.bot_owned():
-			set_texts("Pip, your trading bot", "Trades shares for you", "Open Pip")
+			set_texts(nm, "Trades shares for you", "Open Pip")
 		elif Game.bot_value() < 0.01:
 			set_texts("Pip", "Deposit cash and it starts trading", "Open Pip")
 		else:
