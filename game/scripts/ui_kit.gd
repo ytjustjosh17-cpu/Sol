@@ -1303,7 +1303,42 @@ func _scroll_tall(panel: Control, col: Control, geo: Dictionary, width: float, a
 				col.remove_child(b)
 				acts.add_child(b)
 		geo["acts"] = acts
+	if not desktop:
+		# A phone: a short fade at the foot of the scroll while more is below,
+		# so a cut line reads as "scrolls", not as the end of the card.
+		var fade := TextureRect.new()
+		var g := Gradient.new()
+		g.set_color(0, Color(SHEET_TINT, 0.0))
+		g.set_color(1, Color(SHEET_TINT, 1.0))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(0, 1)
+		gt.width = 4
+		gt.height = 32
+		fade.texture = gt
+		fade.stretch_mode = TextureRect.STRETCH_SCALE
+		fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fade.name = "ScrollFade"
+		panel.add_child(fade)
+		sc.set_meta("fade", fade)
+		sc.get_v_scroll_bar().value_changed.connect(func(_v: float): _sync_tall_fade(sc))
+		sc.get_v_scroll_bar().changed.connect(func(): _sync_tall_fade(sc))
 	_size_tall(sc, acts, width, avail)
+
+
+func _sync_tall_fade(sc: ScrollContainer) -> void:
+	if not is_instance_valid(sc) or not sc.has_meta("fade"):
+		return
+	var fade := sc.get_meta("fade") as Control
+	if not is_instance_valid(fade):
+		return
+	var fh := 32.0
+	fade.position = Vector2(sc.position.x, sc.position.y + sc.size.y - fh)
+	fade.size = Vector2(sc.size.x, fh)
+	var bar := sc.get_v_scroll_bar()
+	fade.visible = bar.max_value - bar.page - bar.value > 2.0
 
 
 func _size_tall(sc: ScrollContainer, acts: Control, width: float, h: float) -> void:
@@ -1314,6 +1349,7 @@ func _size_tall(sc: ScrollContainer, acts: Control, width: float, h: float) -> v
 	if ah > 0.0:
 		acts.position = Vector2(sc.position.x, sc.position.y + sc.size.y + 12.0)
 		acts.size = Vector2(width, ah - 12.0)
+	_sync_tall_fade(sc)
 
 
 # ---- money flies to your cash (1.2) -------------------------------------------
