@@ -326,7 +326,7 @@ func _explain() -> void:
 	Kit.sheet("Rebirth",
 		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s\n%s" % [forecast_line(), GOOD_HOW],
 		[{"text": "Details", "style": "secondary", "call": details_sheet},
-		 {"text": "Got it", "style": "plain"}])
+		 {"text": "Got it", "style": "primary"}])
 
 
 # What a rebirth takes, as Game.do_rebirth() does it. One plain label per
