@@ -62,7 +62,7 @@ func _draw() -> void:
 	var axis := ChartKit.label_w(marks, _fmt, fs) + 12.0
 	_plot = Rect2(Vector2(0, 8), Vector2(w - axis - 4.0, h - 14.0))
 	if _log:
-		draw_string(UI.REG, Vector2(0, float(fs) + 2.0), log_note(marks) if Kit.desktop else "Each line is ×10", HORIZONTAL_ALIGNMENT_LEFT, _plot.size.x - 8.0, fs, Plain.sub_col() if Kit.desktop else UI.SUB)
+		draw_string(UI.REG, Vector2(0, float(fs) + 2.0), log_note(marks), HORIZONTAL_ALIGNMENT_LEFT, _plot.size.x - 8.0, fs, Plain.sub_col() if Kit.desktop else UI.SUB)
 	# Time across: the oldest point on the left, now on the right.
 	_x0 = float(_ser[0][0])
 	_x1 = float(_ser[_ser.size() - 1][0])
