@@ -125,26 +125,33 @@ func build() -> void:
 	# on the left, the market on the right, so both lists show at once.
 	var tc := TwoCol.new(0.5, 0.5)
 	_tc = tc
+	body.add_child(_seg)   # above both columns, so a tab's two halves share a top edge
 	body.add_child(tc)
-	tc.left.add_child(_seg)
 	_seg.visible = only < 0   # an app shows one market: no tabs
 	_summary_card(tc.left)
 	_park = VBoxContainer.new()
 	_park.visible = false
 	if only < 0:
 		# The Invest tab: Property, and a card each for the apps.
+		# Shares and Crypto: the app's card on the left; wide, the My PC row
+		# moves beside it (_fit_cols), so the page is not one column on a tablet.
 		var sb0 := _half(tc.left)
 		sb0.add_child(_pc_card(0))
-		var pb := _half(tc.left)
+		var sr0 := _half(tc.right)
 		var pm := _half(tc.right)
 		# C1: Property opens at a net worth (Data.UNLOCKS); until then the
-		# tab shows one quiet card saying when, never an empty market.
-		_prop_lock = _prop_lock_card(pb)
-		_prop_in = [_half(pb), _half(pm)]
-		_build_props(_prop_in[0], _prop_in[1])   # the tabs under the summary, the lists beside or below
+		# tab shows one quiet card saying when, never an empty market. Wide,
+		# the summary is on the left and Buy | My properties heads the right
+		# column, over the list it switches.
+		_prop_lock = _prop_lock_card(pm)
+		_prop_in = [_half(pm)]
+		_build_props(_prop_in[0], _prop_in[0])
 		var cb0 := _half(tc.left)
 		cb0.add_child(_pc_card(2))
-		_views = [[sb0, _half(tc.right)], [pb, pm], [cb0, _half(tc.right)]]
+		var cr0 := _half(tc.right)
+		_pc_cards[0]["side"] = sr0
+		_pc_cards[2]["side"] = cr0
+		_views = [[sb0, sr0], [pm], [cb0, cr0]]
 	elif only == 0:
 		_views = [_build_shares(tc), [_half(tc.left), _half(tc.right)], [_half(tc.left), _half(tc.right)]]
 	else:
@@ -321,6 +328,14 @@ func _fit_cols(_l := false) -> void:
 	_tc.vertical = not _two
 	_tc.add_theme_constant_override("separation", 20 if _two else 12)
 	_place_pills()
+	for c in _pc_cards.values():
+		# Wide: the My PC row beside the app's card; narrow: under it.
+		var rc: Control = c["rc"]
+		var to: Control = c["side"] if _two else c["box"]
+		if c.has("side") and rc.get_parent() != to:
+			rc.get_parent().remove_child(rc)
+			to.add_child(rc)
+	_tidy_cols()
 	if was != _two and _seg != null and _views.size() == 3:
 		refresh()
 
@@ -656,6 +671,34 @@ func refresh() -> void:
 	if Kit.desktop:
 		_refresh_desk()
 		return
+	_refresh_tab()
+	_tidy_cols()
+
+
+func _tidy_cols() -> void:
+	## The Invest tab: a column with nothing in it hides, so the other one
+	## takes the width (wide: the locked Property card, Shares before a PC)
+	## and no empty column leaves a gap (narrow).
+	if only >= 0 or _tc == null:
+		return
+	for col in [_tc.left, _tc.right]:
+		var any := false
+		for half in (col as Control).get_children():
+			if (half as Control).visible and (half is not VBoxContainer or _shows(half)):
+				any = true
+				break
+		if (col as Control).visible != any:
+			(col as Control).visible = any
+
+
+static func _shows(box: Control) -> bool:
+	for ch in box.get_children():
+		if (ch as Control).visible:
+			return true
+	return false
+
+
+func _refresh_tab() -> void:
 	var pc_tab: bool = only < 0 and _seg.index != 1   # the Invest tab's Shares or Crypto: the app's card
 	_sum_card.visible = not pc_tab
 	if pc_tab:
@@ -896,7 +939,7 @@ func _pc_card(tab: int) -> Control:
 		Kit.tick()
 		PcRoute.open(self, ""))
 	rc.add_child(r)
-	_pc_cards[tab] = {"line": line, "btn": b, "row": r, "worth": worth}
+	_pc_cards[tab] = {"line": line, "btn": b, "row": r, "worth": worth, "rc": rc.get_parent(), "box": box}
 	return box
 
 
@@ -931,6 +974,7 @@ func _refresh_pc_card(tab: int) -> void:
 	worth.text = Game.money(v)
 	worth.get_parent().visible = v > 0.0
 	r.visible = Game.pc_owned()
+	(c["rc"] as Control).visible = r.visible   # no empty card (wide, it has a column of its own)
 	if not Game.pc_owned():
 		line.text = "Needs a PC · %s" % Game.money_short(Game.pc_price())
 		b.text = "Buy a PC · %s" % Game.money_short(Game.pc_price())
