@@ -938,6 +938,8 @@ Robot, 40 days (the rate robot 80), seed 1, 90% day before / after:
 | Whole tree (`SIM_FULL=1 SIM_REBIRTH=rate`) | 48.75 | 48.75 |
 | Smart spend, every kind, All (`SIM_SMART=1`), seeds 1 / 2 | 19.8 / 20.5 | 20.3 / 21.8 |
 
+On main with "boosts add up" (seed 1, 90% day): normal 14.5 (boosts alone: 14.5), greedy miner 14.8 (boosts alone: 15.3), Smart spend 21.5. All inside the 14 to 16 target and within 0.5 days of the boosts table above.
+
 The game did not get faster: the normal robots moved by at most 0.4 days (the greedy miner, which reads the company ranking through `best_buy`), inside the targets, so nothing was retuned. Smart spend is a little later: it no longer buys Fast builders and Express permits (quicker expansions) by itself.
 
 ### Open questions for the owner
