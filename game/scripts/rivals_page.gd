@@ -268,6 +268,11 @@ class Podium extends PanelContainer:
 	func _init() -> void:
 		add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16, 12, 12))
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not Kit.desktop:
+			resized.connect(func():
+				if absf(size.x - _w) > 1.0:
+					_w = size.x
+					_even_names.call_deferred())   # a new width can wrap a name differently
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -279,8 +284,15 @@ class Podium extends PanelContainer:
 			row.add_child(col)
 			var nm := UI.label("", UI.FS_CAPTION, UI.TEXT, true)
 			nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			nm.clip_text = true
-			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			if Kit.desktop:
+				nm.clip_text = true
+				nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			else:
+				# A long name wraps to two lines on a small phone, never "...".
+				nm.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+				nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				nm.max_lines_visible = 2
+				nm.custom_minimum_size.x = 40
 			col.add_child(nm)
 			var w := UI.label("", UI.FS_CAPTION, UI.SUB)
 			w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -293,7 +305,7 @@ class Podium extends PanelContainer:
 			col.add_child(gap)
 			var blk := PanelContainer.new()
 			blk.add_theme_stylebox_override("panel", UI.box(UI.RAISED if place != 1 else UI.TEXT, 10))
-			blk.custom_minimum_size = Vector2(0, [0, 64, 46, 34][place])
+			blk.custom_minimum_size = Vector2(0, ([0, 64, 46, 34] if Kit.desktop else [0, 72, 52, 34])[place])
 			col.add_child(blk)
 			var rk := UI.display(str(place), 22, UI.INK if place == 1 else UI.TEXT)
 			rk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -317,6 +329,29 @@ class Podium extends PanelContainer:
 				(c[3] as Label).tooltip_text = "Net worth " + RivalsPage.long_worth(float(it["worth"]))
 				(c[3] as Label).mouse_filter = Control.MOUSE_FILTER_PASS
 			(c[2] as Label).add_theme_color_override("font_color", UI.TEXT)
+		var names := "|".join(_cols.map(func(c): return (c[2] as Label).text))
+		if not Kit.desktop and names != _names:
+			_names = names
+			_even_names.call_deferred()
+
+	var _names := ""
+	var _w := 0.0
+
+	func _even_names() -> void:
+		## Names keep one baseline: each takes the height of the tallest
+		## (a two-line name), sitting at the bottom of it.
+		if not is_inside_tree():
+			return
+		var h := 0.0
+		for c in _cols:
+			(c[2] as Label).custom_minimum_size.y = 0.0
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		for c in _cols:
+			h = maxf(h, (c[2] as Label).get_minimum_size().y)
+		for c in _cols:
+			(c[2] as Label).custom_minimum_size.y = h
 
 
 var _units_key: Label

@@ -367,7 +367,8 @@ func refresh() -> void:
 		_refresh_ach()
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()
-	var sub := ("+%s spare points" if Game.tree_complete() else "+%s points ready") % Game.points_short(pend) if pend > 0 else "Tree complete" if Game.tree_complete() else ("Opens at %s net worth" % Game.money_short(Game.rebirth_min()) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Game.rebirth_at()))
+	# Beside "123K to spend" the sub drops "points" so a 320 phone keeps it whole.
+	var sub := (("+%s spare" if Game.tree_complete() else "+%s ready") if free > 0 else ("+%s spare points" if Game.tree_complete() else "+%s points ready")) % Game.points_short(pend) if pend > 0 else "Tree complete" if Game.tree_complete() else ("Opens at %s net worth" % Game.money_short(Game.rebirth_min()) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Game.rebirth_at()))
 	var bank_sub := ""
 	if not Game.loan().is_empty():
 		bank_sub = "Loan: %s left" % Game.money_short(Game.loan_owed())
@@ -383,7 +384,7 @@ func refresh() -> void:
 		bank_sub = Game.unlock_block("bank")
 	_bank_row.set_locked(not bopen)
 	_bank_row.set_texts("Bank", bank_sub, Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
-	_reb_row.set_texts("Rebirth", sub, ("%s to spend" % Game.group(free)) if free > 0 else "")
+	_reb_row.set_texts("Rebirth", sub, ("%s to spend" % Game.points_short(free)) if free > 0 else "")
 	var rt := rivals_text(nw, Game.rivals_beaten())
 	_rival_row.set_texts("Rivals", rt[0], rt[1])
 	_rec_row.set_texts("Records")

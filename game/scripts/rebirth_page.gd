@@ -110,6 +110,20 @@ func _notification(what: int) -> void:
 			_split.free()
 
 
+static func _compact() -> bool:
+	## A small phone (320 x 568 class): the header keeps to its short lines
+	## so the map gets the room.
+	return Kit.units.y < 700.0
+
+
+func _head_tight() -> bool:
+	## The points, Rebirth and ? don't fit on one line (a big number on a
+	## 320 phone): Rebirth goes under the points.
+	var w := _head_v.size.x if _head_v.size.x > 0.0 else Kit.column_width() - 48.0
+	var need := _rbp.get_minimum_size().x + _go.get_combined_minimum_size().x + 48.0 + 20.0
+	return need > w
+
+
 const LEFT_MIN := 250.0   # the hero column beside the map (wider on big screens)
 const LEFT_MAX := 320.0
 
@@ -132,7 +146,7 @@ func _arrange() -> void:
 	# The Rebirth button sits beside the RBP upright; under it in the narrow
 	# sideways column.
 	# A fold's cover (Kit.narrow) has no room beside the RBP either.
-	var under := land or Kit.narrow()
+	var under := land or Kit.narrow() or _head_tight()
 	var go_to: Container = _head_v if under else _head
 	if _go.get_parent() != go_to:
 		_go.get_parent().remove_child(_go)
@@ -168,7 +182,7 @@ func _fit_map() -> void:
 	_left.custom_minimum_size.x = clampf(Kit.page_width() * 0.24, LEFT_MIN, LEFT_MAX)
 	var used := _view.global_position.y - global_position.y + scroll.scroll_vertical
 	var room := size.y - used - (24.0 if Kit.rail else 104.0)
-	var floor_h := 240.0 if Kit.short else 320.0   # a short window still shows a usable map
+	var floor_h := 240.0 if Kit.short or _compact() else 320.0   # a short window still shows a usable map
 	var want := maxf(floor_h, room)
 	if absf(_view.custom_minimum_size.y - want) > 0.5:
 		_view.custom_minimum_size.y = want
@@ -207,10 +221,13 @@ func refresh() -> void:
 	if done:
 		_wait.text = SPARE
 	elif ready:
-		_wait.text = buys_line(pend) + "\n" + forecast_line()
+		# A small phone keeps one line; the forecast is behind ? (its sheet).
+		_wait.text = buys_line(pend) if _compact() else buys_line(pend) + "\n" + forecast_line()
 	else:
 		_wait.text = tw
 	_good.visible = Game.rebirth_good_time()
+	if not Kit.wide and _go.get_parent() == _head and _head_tight():
+		_arrange.call_deferred()   # a longer number no longer fits beside the button
 	_refresh_spend()
 	if _view:
 		_view.redraw_if_changed()
