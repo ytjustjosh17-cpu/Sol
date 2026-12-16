@@ -529,7 +529,9 @@ func _refresh_videos() -> void:
 			continue
 		var r: Dictionary = _vid_rows[id]
 		(r["views"] as Label).text = "%s views" % VidKit.count(Game.video_views(v))
-		(r["money"] as Label).text = result_pay_text(v)
+		var rt := result_pay_text(v)
+		(r["money"] as Label).text = String(rt[0])
+		(r["rpm"] as Label).text = String(rt[1])
 		var extra := "%s likes, %s new subscribers" % [VidKit.count(float(v["likes"])), VidKit.count(float(v["subs"]))]
 		if float(v.get("sb", 1.0)) > 1.0:
 			extra += ". New channel boost"
@@ -539,10 +541,11 @@ func _refresh_videos() -> void:
 		(r["spark"] as VidKit.Spark).set_points(Game.video_curve(int(id)))
 
 
-static func result_pay_text(v: Dictionary) -> String:
-	## A video's results line (1.11.4): earned so far and its pay per 1,000
-	## views, both read from what the game pays (v.earned, v.rpm).
-	return "%s earned, %s per 1,000 views" % [Game.money_short(float(v["earned"])), Game.money_short(float(v["rpm"]))]
+static func result_pay_text(v: Dictionary) -> Array:
+	## A video's results (1.11.4): [earned so far, its pay per 1,000 views],
+	## both read from what the game pays (v.earned, v.rpm). Two labels, so a
+	## narrow row wraps between them.
+	return ["%s earned" % Game.money_short(float(v["earned"])), "%s per 1,000 views" % Game.money_short(float(v["rpm"]))]
 
 
 const NARROW_ROW := 360.0   # a page narrower than this (units): a video row's chart sits under its words
@@ -580,6 +583,9 @@ func _vid_row(v: Dictionary) -> Control:
 	var money := UI.label("", Kit.fs_caption(), UI.TEXT)
 	money.name = "Earned"
 	nums.add_child(money)
+	var rpm := UI.label("", Kit.fs_caption(), UI.sub())
+	rpm.name = "PerK"
+	nums.add_child(rpm)
 	if bool(v["viral"]):
 		nums.add_child(UI.label("Going viral" if String(v["state"]) == "live" else "Viral", Kit.fs_caption(), UI.TEXT, true))
 	var extra := AppWindow.line("", UI.sub(), Kit.fs_caption())
@@ -594,5 +600,5 @@ func _vid_row(v: Dictionary) -> Control:
 		col.add_child(sp)
 	else:
 		h.add_child(sp)
-	_vid_rows[id] = {"views": views, "money": money, "extra": extra, "spark": sp}
+	_vid_rows[id] = {"views": views, "money": money, "rpm": rpm, "extra": extra, "spark": sp}
 	return h

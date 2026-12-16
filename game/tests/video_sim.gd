@@ -49,6 +49,7 @@ func _run() -> void:
 	await process_frame
 	g = root.get_node("Game")
 	g.reset_game(true)
+	g.started_at = 1.7e9   # a fixed game, so every seeded roll is the same each run
 	g.cash = 1.0e6
 	g.open_business("shop", "Sam's Shop")   # some income, so pay reads in hours of it
 	g.recalc()

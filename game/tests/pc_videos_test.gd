@@ -577,6 +577,7 @@ func _tube() -> void:
 	v = g.video_by_id(vid)
 	if not r.is_empty():
 		_ok((r["views"] as Label).text == "%s views" % VK.count(g.video_views(v)), "its views are the game's (%s)" % (r["views"] as Label).text)
+		_ok((r["money"] as Label).text == "%s earned" % g.money_short(float(v["earned"])) and (r["rpm"] as Label).text == "%s per 1,000 views" % g.money_short(float(v["rpm"])), "its results show earned and pay per 1,000 views, as paid (%s, %s)" % [(r["money"] as Label).text, (r["rpm"] as Label).text])
 		tb.refresh_app()
 		_ok((r["spark"].pts as Array) == g.video_curve(vid), "its curve is video_curve")
 	tb.name_f.text = "Sam makes films"
