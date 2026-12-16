@@ -1265,8 +1265,16 @@ func _double_tap_checks(main, g) -> void:
 		# was under the finger and try the pair once more: "claims once" is
 		# still checked by that pair.
 		if g.rewards.size() == 1 and main._stack.is_empty() and not kit.has_open():
-			print("  note: the Away Claim pair missed (button at %s); one more try" % ab.get_global_rect())
-			await create_timer(0.5).timeout
+			print("  note: the Away Claim pair missed (button at %s, shown %s); one more try" % [ab.get_global_rect(), ab.is_visible_in_tree()])
+			# Seen: the card's refresh moved the button between its two slots
+			# just as the pair landed. Wait for it to be shown and still again.
+			held = 0
+			for i in 180:
+				if held >= 3:
+					break
+				await process_frame
+				held = held + 1 if ab.is_visible_in_tree() and ab.get_global_rect() == last_r else 0
+				last_r = ab.get_global_rect()
 			await double_tap(ab.get_global_rect().get_center())
 	_ok(away_ok and g.rewards.is_empty() and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s, seen %s, %d left)" % [main._stack.size(), kit.has_open(), away_ok, g.rewards.size()])
 	await _settle(main)
