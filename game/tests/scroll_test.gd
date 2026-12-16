@@ -893,6 +893,10 @@ func _company_double_taps(g, main) -> void:
 	await create_timer(0.8).timeout
 	bd.scroll.ensure_control_visible(bd._up_btn)
 	await create_timer(0.3).timeout
+	# Bring it to the middle of the screen: "visible" in the scroll can still
+	# be under the floating tab bar, where a finger can't reach it.
+	bd.scroll.scroll_vertical += int(bd._up_btn.get_global_rect().get_center().y - root.get_visible_rect().size.y * 0.5)
+	await create_timer(0.3).timeout
 	var lv0: int = g.biz_up_level("shop")
 	await _double_tap(bd._up_btn.get_global_rect().get_center())
 	_ok(g.biz_up_level("shop") == lv0 + 1, "company: a double tap on the upgrade buys one, not two (%d -> %d)" % [lv0, g.biz_up_level("shop")])
@@ -1255,6 +1259,15 @@ func _double_tap_checks(main, g) -> void:
 		last_r = ab.get_global_rect()
 	if away_ok:
 		await double_tap(ab.get_global_rect().get_center())
+		# On a loaded machine the card can still move between the check and
+		# the tap (it was seen once in 3 runs with five suites at once). When
+		# the pair did nothing at all (no claim, no page, no sheet), say what
+		# was under the finger and try the pair once more: "claims once" is
+		# still checked by that pair.
+		if g.rewards.size() == 1 and main._stack.is_empty() and not kit.has_open():
+			print("  note: the Away Claim pair missed (button at %s); one more try" % ab.get_global_rect())
+			await create_timer(0.5).timeout
+			await double_tap(ab.get_global_rect().get_center())
 	_ok(away_ok and g.rewards.is_empty() and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s, seen %s, %d left)" % [main._stack.size(), kit.has_open(), away_ok, g.rewards.size()])
 	await _settle(main)
 	# C6: the briefing's Buy: a double tap buys once and opens nothing.
