@@ -712,9 +712,18 @@ func ach_bonus() -> float:
 var _gm_live := -1.0   # global_mult worked out once while recalc() runs
 
 
+var _gm_frame := -1     # speed pass: the frame _gm_seen was worked out in
+var _gm_seen := 1.0
+
+
 func global_mult() -> float:
 	if _gm_live >= 0.0:
 		return _gm_live
+	# Kept for the rest of the frame (a page's refresh read it once per
+	# company, and per sum: three quarters of biz_income's time); recalc()
+	# starts it afresh, and every change to its parts calls recalc().
+	if _gm_frame == Engine.get_process_frames():
+		return _gm_seen
 	var m := 1.0 + ach_bonus()
 	for c in collections():
 		if collection_done(c["id"]):
@@ -722,6 +731,8 @@ func global_mult() -> float:
 	m += Data.HOME_BONUS * float(home)
 	if mergers.has("holding"):
 		m *= 2.0
+	_gm_seen = m
+	_gm_frame = Engine.get_process_frames()
 	return m
 
 
@@ -7777,6 +7788,7 @@ func recalc() -> void:
 	# Every company, share and property uses the same global bonus: work it
 	# out once here instead of ~60 times (it scans every collection).
 	_gm_live = -1.0
+	_gm_frame = -1
 	_gm_live = global_mult()
 	var b := 0.0
 	var plain := 0.0

@@ -191,6 +191,8 @@ Lines saying `Identifier not found: Game` at the start are harmless (scripts com
 ## Speed numbers
 
 - Start-up: `tools/startup_time.sh [runs] [--desktop]` starts the game under a virtual display on a fresh user folder each run and reads "Ready in N ms" (engine start to the first frames drawn) from the game log; it prints each run and the median. Run it on a quiet machine: a check run beside it doubles the numbers.
+- Frame time: `xvfb-run -a $G --path . -s res://tests/frame_time.gd [-- --desktop]` (from `game/`) times Earn, Business, Invest or Property, the PC, the casino lobby and Neon Reef in a late game with the auto clicker on, with no frame cap, no vsync and low-processor mode off (every frame drawn). Per screen: the whole frame, process time (frame start to drawing: scripts, tweens, layout) and draw time in ms (mean, p50, p95, worst), draw calls, nodes and what processes every frame. Under xvfb drawing is software, so draw time is not a phone's; process time and draw calls are the numbers to compare.
+- Memory over a long session: `soak_test -- --switch --hours=3` (also with `--desktop`) moves between every kind of screen each game minute (tabs or sections, pushed pages, a company, the casino and a game, the PC's apps) with the clock sped up, and checks memory, objects and nodes stay flat after the first hours.
 
 ## Writing tests
 
