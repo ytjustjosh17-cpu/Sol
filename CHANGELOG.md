@@ -10,6 +10,8 @@
 - Small screens: the Auto taps row on a sideways or wide Earn page has its name back; very short Earn tiles (a split screen) no longer draw the icon over the words; a narrow company row no longer runs "units" into "Well kept".
 - Less work in the background: an animated picture scrolled off a phone screen stops redrawing, the computer's focus ring only redraws when it moves, Profile and Achievements update their slow rows once a second, and the golden sun's glow redraws less often.
 
+Released as v1.11.4.
+
 ## Videos: every view pays, clearer uploads
 
 - Views now pay from your very first video, and the same number of views pays the same whatever your subscriber count. A bigger channel earns more because it gets more views.
@@ -17,6 +19,8 @@
 - The preview shows likely views and pay as a range, pay per 1,000 views and the new subscribers to expect. These are estimates, not promises: each video has its own luck, and viral hits still happen now and then.
 - Your videos list shows what each one has earned and its pay per 1,000 views.
 - Editing takes half as long (1, 2 or 3 minutes before upgrades), with the same progress bar and time left. An edit already running finishes sooner too.
+
+Released as v1.11.4.
 
 ## Casino: bonus buys and autospin
 
