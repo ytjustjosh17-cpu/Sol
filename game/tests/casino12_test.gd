@@ -366,6 +366,35 @@ func _dt_plinko(main, g) -> void:
 	var risk0: int = pp._seg.index
 	pp._seg.select((risk0 + 1) % 3, true)
 	_ok(pp._seg.index == risk0 and pp._board.risk == ["low", "medium", "high"][risk0], "plinko: the risk can't change under balls still falling")
+	# Spam (1.11.x, the owner: an auto clicker drops hundreds): 500 drops in a
+	# few frames, every one bet and paid exactly once, a full board landing
+	# the rest at once; then every ball lands and the chips are exact.
+	var keep_rm: bool = g.reduce_motion
+	g.reduce_motion = false
+	await create_timer(4.0).timeout   # the two balls above land
+	g.cash = maxf(g.cash, pp._bet.value * 700.0)
+	g.buy_chips(pp._bet.value * 600.0)   # room for every drop
+	pp.refresh()
+	var c0: float = g.chips()
+	var bet0 := _bets(g)
+	var won0 := float(g.counters.get("casino_won", 0.0))
+	var t0 := Time.get_ticks_msec()
+	for f in 5:
+		for k in 100:
+			pp._go.pressed.emit()
+		await process_frame
+	var flying: int = pp._board.balls.size()
+	var bets := _bets(g) - bet0
+	var spam_ms := Time.get_ticks_msec() - t0
+	for i in 200:
+		if pp._board.balls.is_empty():
+			break
+		await create_timer(0.1).timeout
+	var won := float(g.counters.get("casino_won", 0.0)) - won0
+	_ok(absf(bets - 500.0 * pp._bet.value) < 0.01, "plinko: 500 spammed drops each bet once (%s in %d ms)" % [g.money_short(bets), spam_ms])
+	_ok(flying == PlinkoPage.MAX_BALLS, "plinko: up to %d balls in the air, the rest land at once (%d flying)" % [PlinkoPage.MAX_BALLS, flying])
+	_ok(pp._board.balls.is_empty() and absf(g.chips() - (c0 - bets + won)) < 0.01 and absf(pp._hidden_win) < 0.01, "plinko: after 500 drops the chips are exact (start - bets + wins)")
+	g.reduce_motion = keep_rm
 	main.pop()
 	await create_timer(0.6).timeout
 

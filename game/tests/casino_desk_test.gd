@@ -314,7 +314,10 @@ func _run() -> void:
 		_ok(absf(bet1 - bet0 - bb.value) < 0.01, "Space plays one round (stake %s)" % (bet1 - bet0))
 		await _settle(0.5)
 		await _key(KEY_SPACE, true)
-		_ok(absf(float(g.counters.get("casino_bet", 0.0)) - bet1) < 0.001, "a held Space (key repeat) plays nothing")
+		# Plinko's Drop repeats while Space is held (1.11.x, key_repeat); other
+		# games ignore a key repeat (CasinoGame.key_repeat is off by default).
+		_ok(absf(float(g.counters.get("casino_bet", 0.0)) - bet1 - bb.value) < 0.01, "plinko: a held Space (key repeat) drops again")
+		bet1 = float(g.counters.get("casino_bet", 0.0))
 		kit.alert("Test", "A pop-up", [{"text": "OK", "style": "plain"}])
 		await _settle(0.2)
 		await _key(KEY_SPACE)

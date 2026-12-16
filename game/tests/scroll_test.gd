@@ -1248,38 +1248,23 @@ func _double_tap_checks(main, g) -> void:
 	var ab: Button = earn._away_btn
 	var away_ok: bool = ab.is_visible_in_tree()
 	# A slow machine (a loaded CI runner) can still be laying the card out:
-	# tap only once the button has held its place for a few frames.
-	var held := 0
-	var last_r := Rect2()
-	for i in 120:
-		if held >= 3:
+	# tap only once the button has held its place for a second of real time
+	# (its briefing rows can come a refresh later).
+	var last_r := ab.get_global_rect()
+	var since := Time.get_ticks_msec()
+	for i in 600:
+		if Time.get_ticks_msec() - since >= 1000:
 			break
 		await process_frame
-		held = held + 1 if ab.get_global_rect() == last_r else 0
-		last_r = ab.get_global_rect()
+		if ab.get_global_rect() != last_r:
+			last_r = ab.get_global_rect()
+			since = Time.get_ticks_msec()
 	if away_ok:
 		await double_tap(ab.get_global_rect().get_center())
-		# On a loaded machine the card can still move between the check and
-		# the tap (it was seen once in 3 runs with five suites at once). When
-		# the pair did nothing at all (no claim, no page, no sheet), say what
-		# was under the finger and try the pair once more: "claims once" is
-		# still checked by that pair.
-		if g.rewards.any(func(r): return String(r.get("key", "")) == "dt_away") and main._stack.is_empty() and not kit.has_open():
-			print("  note: the Away Claim pair missed (button at %s, shown %s); one more try" % [ab.get_global_rect(), ab.is_visible_in_tree()])
-			# Seen: the card's refresh moved the button between its two slots
-			# just as the pair landed. Wait for it to be shown and still again.
-			held = 0
-			for i in 180:
-				if held >= 3:
-					break
-				await process_frame
-				held = held + 1 if ab.is_visible_in_tree() and ab.get_global_rect() == last_r else 0
-				last_r = ab.get_global_rect()
-			await double_tap(ab.get_global_rect().get_center())
-	# The test reward is gone (a medal earned meanwhile on a slow runner may
-	# wait in the list after the card has closed: seen on CI as "1 left").
-	var dt_left: bool = g.rewards.any(func(r): return String(r.get("key", "")) == "dt_away")
-	_ok(away_ok and not dt_left and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s, seen %s, %d left: %s)" % [main._stack.size(), kit.has_open(), away_ok, g.rewards.size(), ",".join(g.rewards.map(func(r): return String(r.get("key", ""))))])
+	# The test's own reward is what must go: a daily goal can finish while the
+	# test runs (a loaded runner: the earning ticks on) and add one of its own.
+	var left: int = g.rewards.filter(func(r): return String(r.get("key", "")) == "dt_away").size()
+	_ok(away_ok and left == 0 and not g.away_unseen and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s, seen %s, %d left)" % [main._stack.size(), kit.has_open(), away_ok, left])
 	await _settle(main)
 	# C6: the briefing's Buy: a double tap buys once and opens nothing.
 	g.rewards = []

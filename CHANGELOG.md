@@ -1,5 +1,11 @@
 # Changelog
 
+## Plinko: drop as fast as you like
+
+- Every tap or click on Drop drops a ball at once, so you can tap as fast as you like (an auto clicker too). On a computer, holding Space keeps dropping.
+- Up to 300 balls fall at once; drops past that land straight away, still bet and paid. Each ball is bet when it drops and pays once, and the chips stay exact.
+- With a crowd of balls the board draws them simply and plays one landing sound at a time, and big wins skip the confetti so it never piles up.
+
 ## Smart spend: you see what each press adds
 
 - Smart spend now shows what it does to your income. The settings sheet says what the next press would spend and add ("Next press: £1.2B for +£12.4M/h"), and the message after a press shows the real change ("Spent £1.2B: +£12.4M/h"). An expansion's income comes when it is built, so it reads "+£3M/h when built".

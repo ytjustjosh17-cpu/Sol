@@ -3,10 +3,14 @@ extends CasinoGame
 ## Plinko: drop a ball through 12 rows of pegs into a slot. Each drop is bet,
 ## worked out (PlinkoMath) and paid at once; the ball then falls along that
 ## path. Several balls can be in the air; the chips shown catch up as they land.
+## Drops can be spammed (1.11.x): every tap drops a ball at once, up to
+## MAX_BALLS in the air; past that a drop is paid and shown at once.
 
 const RISKS := ["low", "medium", "high"]
 const RISK_NAMES := ["Low", "Medium", "High"]
-const MAX_BALLS := 8
+const MAX_BALLS := 300   # in the air at once; more drops land at once (still bet and paid)
+const CROWD := 12        # more balls than this in the air: lighter drawing and feedback
+const SOUND_GAP_MS := 60 # landing sounds closer than this play once
 const DESK_MAX := Vector2(1500, 1100)   # a computer: the cabinet fills the stage
 
 var _pm := PlinkoMath.new()
@@ -15,10 +19,12 @@ var _bet: BetBar
 var _go: Button
 var _seg: Segmented
 var _hidden_win := 0.0
+var _snd_ms := -1000
 
 
 func _init() -> void:
 	super("Plinko", true)
+	key_repeat = true   # hold Space to keep dropping
 
 
 func play_button() -> Button:
@@ -104,9 +110,6 @@ func refresh() -> void:
 
 
 func _on_drop() -> void:
-	if _board.balls.size() >= MAX_BALLS:
-		Motion.shake(_go)
-		return
 	_bet.refresh()
 	var bet := _bet.value
 	if bet > Game.chips() + 0.001:
@@ -123,8 +126,8 @@ func _on_drop() -> void:
 	var m := PlinkoMath.mult(risk, int(d["slot"]))
 	var paid := Game.casino_pay(bet * m) if m > 0.0 else 0.0   # paid and saved before it falls
 	Kit.sound("tap")
-	if Motion.reduced():
-		_on_landed(int(d["slot"]), paid, bet)
+	if Motion.reduced() or _board.balls.size() >= MAX_BALLS:
+		_on_landed(int(d["slot"]), paid, bet)   # (a full board: this one lands at once)
 		return
 	_hidden_win += paid
 	_board.add_ball(d["path"], int(d["slot"]), paid, bet, Game.jackpot_pending() > 0.0)
@@ -142,15 +145,20 @@ func _win_feedback(slot: int, paid: float, bet: float) -> void:
 	## Everything a landing shows and plays, in one place: the bucket pulses,
 	## the win counts up, big multipliers burst. Never blocks taps.
 	var m := paid / maxf(bet, 0.0001)
-	Kit.sound("ball_drop")
-	if is_real_win(paid, bet) and paid < bet * 10.0 and Game.jackpot_pending() <= 0.0:
-		Kit.sound("win_small")   # a big win gets win_fx's fanfare instead
+	var ms := Time.get_ticks_msec()
+	if ms - _snd_ms >= SOUND_GAP_MS:   # a stream of balls: one sound per moment, not one each
+		_snd_ms = ms
+		Kit.sound("ball_drop")
+		if is_real_win(paid, bet) and paid < bet * 10.0 and Game.jackpot_pending() <= 0.0:
+			Kit.sound("win_small")   # a big win gets win_fx's fanfare instead
 	_board.flash(slot, m >= 10.0)
 	# Balls land quickly one after another: only a real win gets a buzz.
 	status.set_win(paid, paid > bet * 1.001)
 	# A jackpot is paid even on a losing bucket.
 	if paid > bet * 1.01 or Game.jackpot_pending() > 0.0:
-		win_fx(paid, bet, 10.0, _board.slot_center(slot))
+		# A crowd of balls: no confetti for each big one (it would pile up);
+		# the bucket still flares and the win still shows.
+		win_fx(paid, bet, 10.0 if _board.balls.size() <= CROWD else INF, _board.slot_center(slot))
 
 
 class Board extends Control:
@@ -350,9 +358,13 @@ class Board extends Control:
 			draw_circle(p, pr, UI.BRASS.lerp(UI.BRASS_GLINT, h))
 		# Balls with a fading trail and a little squash as they strike each peg.
 		var br_r := ball_r(g)
+		var light := balls.size() > PlinkoPage.CROWD   # many balls: no trails or squash, one circle each
 		for b in balls:
 			var fade := ball_fade(b)
 			if fade <= 0.0:
+				continue
+			if light:
+				draw_circle(_ball_pos(b, g), br_r, Color(UI.GOLD if bool(b.get("gold", false)) else UI.IVORY, fade))
 				continue
 			for i in range(4, 0, -1):
 				var tb: Dictionary = b.duplicate()

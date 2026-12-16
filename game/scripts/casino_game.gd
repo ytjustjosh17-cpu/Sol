@@ -1078,8 +1078,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if not Kit.desktop or not is_visible_in_tree():
 		return
 	var k := e as InputEventKey
-	if k == null or not k.pressed or k.echo:
-		return   # holding a key never plays round after round
+	if k == null or not k.pressed:
+		return
+	if k.echo and not (key_repeat and k.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]):
+		return   # holding a key never plays round after round (Plinko's Drop does: key_repeat)
 	if k.ctrl_pressed or k.alt_pressed or k.meta_pressed or Kit.has_open():
 		return
 	var f := get_viewport().gui_get_focus_owner()
@@ -1087,6 +1089,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	if desk_key(k.keycode):
 		get_viewport().set_input_as_handled()
+
+
+## A game whose main button may repeat while its key is held (Plinko's Drop).
+var key_repeat := false
 
 
 func desk_key(code: Key) -> bool:
