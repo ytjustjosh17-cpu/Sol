@@ -5,6 +5,7 @@ extends SceneTree
 var out := "/tmp"
 var main
 var _home := 0   # desktop: the section to go back to from Goals, Casino or Settings
+var _money := -1.0   # --money=<n>: every shot with this much cash, saved and earned (big-number checks)
 
 
 func _initialize() -> void:
@@ -40,6 +41,11 @@ func _shot(name: String) -> void:
 		# A long render on a slow machine counts as away on a PC: say the
 		# player is here, so no "Click to continue" veil covers the shot.
 		root.get_node("Game").note_input()
+	if _money >= 0.0:
+		var gm = root.get_node("Game")
+		gm.cash = _money
+		gm.bank["saved"] = _money
+		gm.total_earned = maxf(_money, 1.0) * 3.0
 	if _desk() and name != "16_confetti":
 		# A goal finished by the set-up's cash shows its card; let it go, so
 		# the page is not under it (the computer layout only; phones as before).
@@ -63,6 +69,9 @@ func _shot(name: String) -> void:
 func _run() -> void:
 	if OS.get_cmdline_user_args().size() > 0:
 		out = OS.get_cmdline_user_args()[0]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--money="):
+			_money = a.trim_prefix("--money=").to_float()
 	var g = root.get_node("Game")
 	# Pin the time and weather so pictures don't change with the clock (1.2).
 	SkyTime.force_hour = 15.0
