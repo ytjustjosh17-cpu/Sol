@@ -446,7 +446,9 @@ static func details_blocks() -> Control:
 		v.add_theme_constant_override("separation", 2)
 		box.add_child(v)
 		if head != "":
-			v.add_child(UI.label(head, UI.FS_SECONDARY, UI.TEXT, true))
+			var hl := UI.label(head, UI.FS_SECONDARY, UI.TEXT, true)
+			hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # "Paid to cash first, ..." is longer than a 320 sheet
+			v.add_child(hl)
 		var l := UI.label(_first_up(s.substr(cut + 2) if cut > 0 else s), UI.FS_SECONDARY, UI.sub())
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)

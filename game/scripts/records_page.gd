@@ -146,6 +146,8 @@ func refresh() -> void:
 		for rp in _run_rows:
 			shown += 1 if (rp[1] as Row).visible else 0
 		(_grids[0] as GridContainer).columns = 3 if shown == 3 else clampi(shown, 1, 2)
+		# A clear gap between the pairs, so "Not yet" reads with its own name.
+		(_grids[0] as GridContainer).add_theme_constant_override("h_separation", 40)
 	for i in range(_rows.size()):
 		var rec: Array = recs[i + 1]
 		var r: Row = _rows[i]

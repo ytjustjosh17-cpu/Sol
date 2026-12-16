@@ -253,7 +253,8 @@ static func wants_wide() -> bool:
 	## A wide two-column card only where the screen is short (a phone held
 	## sideways) or on a computer. A tablet or a tall window has the height
 	## for the centred 520 card in one column, the amount by its controls.
-	return Kit.desktop or Kit.short
+	## A low window (an 800 x 600 browser) is short enough to need two.
+	return Kit.desktop or Kit.short or Kit.units.y < 720.0
 
 
 static func two_cols() -> bool:
