@@ -2428,6 +2428,8 @@ class Cab:
 	static func _art(ci: CanvasItem, r: Rect2, st: Dictionary, a: float, belly: bool) -> void:
 		## Each machine's emblem: Classic a rising red sun, Reef neon waves,
 		## Vault two safe dials, Forge a molten glow with sparks.
+		if r.size.x < 12.0 or r.size.y < 8.0:
+			return   # a narrow window's slim belly: no room (a dial would be an invalid polygon)
 		var col: Color = st["neon"]
 		match String(st["art"]):
 			"sun":
