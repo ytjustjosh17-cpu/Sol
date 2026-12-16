@@ -1218,6 +1218,9 @@ func _run() -> void:
 	game.div_hour = -1
 	game.buy_asset("share", "NRV", 5.0e5)
 	game.advance(1.0)
+	# Above its base price, so the rate is on the base (in a dip it is on the
+	# lower live price, so a random start below base made this check flaky).
+	game.prices["NRV"] = float(game._stock("NRV")[2]) * 1.5
 	var dv_rate: float = game.dividend_rate("NRV")
 	game.prices["NRV"] = game.price("NRV") * 3.0
 	_check(absf(game.dividend_rate("NRV") - dv_rate) < 1e-9 and dv_rate > 0.0, "a share's dividend is a set rate (doesn't move with the price)")
