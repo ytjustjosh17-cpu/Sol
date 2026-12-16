@@ -10,6 +10,12 @@ var g
 var problems: Array = []
 var checked := 0
 var land := false   # `-- land`: the same checks with the phone held sideways (844 x 390)
+# Money states (1.11.5): `-- fresh` audits a new save at £0 (nothing unlocked,
+# empty states); `-- cash=7.36e11` puts that much cash (and savings) into the
+# rich game; `-- size=320x568` audits at another phone size in units.
+var fresh := false
+var cash_override := -1.0
+var size_override := Vector2i.ZERO
 
 
 func _initialize() -> void:
@@ -28,6 +34,11 @@ func _ok(c: bool, what: String) -> void:
 
 func _audit(where: String) -> void:
 	await create_timer(0.7).timeout
+	# SOL_FIT_SHOTS=<dir> (run under xvfb-run, not --headless) saves each audited screen.
+	var shots := OS.get_environment("SOL_FIT_SHOTS")
+	if shots != "" and DisplayServer.get_name() != "headless":
+		await process_frame
+		root.get_texture().get_image().save_png(shots.path_join(where.validate_filename() + ".png"))
 	var roots: Array = []
 	if not main._stack.is_empty():
 		roots.append(main._stack.back())
@@ -68,6 +79,34 @@ func _audit(where: String) -> void:
 				problems.append("%s: spills off '%s'" % [where, l.text.left(40)])
 
 
+func _run_fresh() -> void:
+	## A new save at £0: only what a first-day player sees, with its empty states.
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.ui["guide_done"] = true
+	g.reduce_motion = true
+	g.cash = 0.0
+	g.streak_unseen = []
+	g.away_unseen = false
+	g.recalc()
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	for ti in 5:
+		main.show_page(ti)
+		await _audit("fresh tab %d" % ti)
+	for path in ["res://scripts/start_business_page.gd", "res://scripts/settings_page.gd", "res://scripts/goals_page.gd",
+			"res://scripts/stats_page.gd", "res://scripts/bank_page.gd", "res://scripts/achievements_page.gd",
+			"res://scripts/rivals_page.gd", "res://scripts/records_page.gd", "res://scripts/news_page.gd"]:
+		await _push(load(path).new(), "fresh " + path.get_file().get_basename())
+	_ok(checked > 60, "the fresh audit looked at enough text (%d labels)" % checked)
+	for p in problems:
+		print("  ", p)
+	_ok(problems.is_empty(), "a fresh save at £0: nothing is cut off or off screen (%d problems)" % problems.size())
+	print("Failures: ", fails)
+	quit(1 if fails > 0 else 0)
+
+
 func _push(p: Control, where: String) -> void:
 	main.push(p)
 	await create_timer(0.9).timeout
@@ -79,8 +118,20 @@ func _push(p: Control, where: String) -> void:
 func _run() -> void:
 	g = root.get_node("Game")
 	land = OS.get_cmdline_user_args().has("land")
+	fresh = OS.get_cmdline_user_args().has("fresh")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("cash="):
+			cash_override = float(a.substr(5))
+		elif a.begins_with("size="):
+			var p := a.substr(5).split("x")
+			size_override = Vector2i(int(p[0]), int(p[1]))
 	root.size = Vector2i(844, 390) if land else Vector2i(390, 844)   # the phone's screen in game units
+	if size_override != Vector2i.ZERO:
+		root.size = size_override
 	g.reset_game(true)
+	if fresh:
+		await _run_fresh()
+		return
 	g.unlock_all()   # C1: everything open, as in a game past each unlock
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	main = load("res://scenes/main.tscn").instantiate()
@@ -112,6 +163,11 @@ func _run() -> void:
 	g.deposit(1.23456e13)
 	g.take_loan(g.loan_limit())
 	g.buy_miner()
+	if cash_override >= 0.0:
+		g.cash = cash_override
+		g.deposit(cash_override * 0.5)
+		g.cash = cash_override
+		g.total_earned = maxf(g.total_earned, cash_override * 3.0)
 	g.streak_unseen = []
 	g.away_unseen = false
 	g.recalc()

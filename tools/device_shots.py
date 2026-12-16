@@ -47,13 +47,13 @@ def is_desktop(dev):
     return dev.get("group") == "desktop"
 
 
-def load_devices(only):
-    with open(DEVICES, encoding="utf-8") as f:
+def load_devices(only, path=None):
+    with open(path or DEVICES, encoding="utf-8") as f:
         devs = json.load(f)["devices"]
     if only:
         want = set(only)
         devs = [d for d in devs if d["group"] in want or d["name"] in want]
-    else:
+    elif not path:
         devs = [d for d in devs if not is_desktop(d)]
     return devs
 
@@ -152,8 +152,9 @@ def main():
     ap.add_argument("--only", default="", help="groups or device names, comma separated")
     ap.add_argument("--jobs", type=int, default=2)   # more at once slows each run and screens get caught mid-slide
     ap.add_argument("--dp-scale", type=float, default=1.0, help="pixels per dp (1 = render at the dp size)")
+    ap.add_argument("--devices-file", default="", help="another size list in the devices.json shape (game/tests/review_sizes.json)")
     a = ap.parse_args()
-    devs = load_devices([x for x in a.only.split(",") if x])
+    devs = load_devices([x for x in a.only.split(",") if x], a.devices_file or None)
     if not devs:
         print("No device matches --only %s" % a.only)
         return 2

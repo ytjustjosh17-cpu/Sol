@@ -1,0 +1,35 @@
+{
+  "note": "Extra phone and tablet sizes for the design review (tools/shots.sh --devices DIR --devices-file game/tests/review_sizes.json), in dp. web-800x600 is a browser window too narrow for the PC design.",
+  "devices": [
+    {
+      "name": "r-320x568",
+      "group": "phone",
+      "w": 320,
+      "h": 568
+    },
+    {
+      "name": "r-390x844",
+      "group": "phone",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "r-430x932",
+      "group": "phone",
+      "w": 430,
+      "h": 932
+    },
+    {
+      "name": "r-768x1024",
+      "group": "tablet",
+      "w": 768,
+      "h": 1024
+    },
+    {
+      "name": "web-800x600",
+      "group": "land",
+      "w": 800,
+      "h": 600
+    }
+  ]
+}
