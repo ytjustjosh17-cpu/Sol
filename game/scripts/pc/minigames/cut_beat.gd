@@ -156,6 +156,12 @@ func cut_point() -> Vector2:
 	return stage_rect.position + Vector2(tl.position.x + tl.size.x * 0.28, tl.position.y + 40.0)
 
 
+func word_at(at: Vector2) -> Vector2:
+	## A word for a cut sits just above the timeline (cut_point is 40 into
+	## it; a word is drawn 28 over its spot), clear of the ruler and playhead.
+	return at - Vector2(0.0, 18.0)
+
+
 func _draw_stage(cv: Control, r: Rect2) -> void:
 	cv.draw_rect(r, UI.BG)
 	var parts := _parts(r)

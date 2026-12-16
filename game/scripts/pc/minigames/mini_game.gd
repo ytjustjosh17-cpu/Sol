@@ -388,9 +388,22 @@ func zone(in_now: bool, dt: float, at: Vector2) -> void:
 
 
 func pop(txt: String, at: Vector2, col: Color, big := false) -> void:
+	## A word where something landed. A phone: a new word in the same spot
+	## takes the old one's place, so two never stack ("Miss" over "Miss").
+	if not Kit.desktop:   # a computer keeps its own look
+		at = word_at(at)
+		for i in range(_pops.size() - 1, -1, -1):
+			if ((_pops[i][1] as Vector2) - at).length() < 40.0:
+				_pops.remove_at(i)
 	_pops.append([txt, at, t, col, big])
 	if _pops.size() > 6:
 		_pops.pop_front()
+
+
+func word_at(at: Vector2) -> Vector2:
+	## Where a popped word for a hit at `at` sits; a game moves it off its
+	## play (Cut on the beat: above the timeline, off the playhead).
+	return at
 
 
 func ring(at: Vector2, r: float, col: Color) -> void:
@@ -419,10 +432,30 @@ func banner_rect() -> Rect2:
 	var fs := Kit.fs_body()
 	var bw := UI.SEMI.get_string_size(_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 36.0
 	if banner_low():
+		var bx := size.x * 0.5 - minf(bw, size.x - 24.0) * 0.5
+		if _pair_x() >= 0.0:
+			bx = _pair_x() + _hint_row.size.x + PAIR_GAP   # beside the instruction, which stays
 		bw = minf(bw, size.x - 24.0)
-		return Rect2(size.x * 0.5 - bw * 0.5, _hint_row.position.y + _hint_row.size.y * 0.5 - (fs + 14.0) * 0.5, bw, fs + 14.0)
+		return Rect2(bx, _hint_row.position.y + _hint_row.size.y * 0.5 - (fs + 14.0) * 0.5, bw, fs + 14.0)
 	bw = minf(bw, stage_rect.size.x - 16.0)
 	return Rect2(stage_rect.get_center().x - bw * 0.5, stage_rect.position.y + 8.0, bw, fs + 22.0)
+
+
+const PAIR_GAP := 16.0
+const PAIR_EDGE := 130.0   # REC on the left and the timecode on the right keep this much
+
+
+func _pair_x() -> float:
+	## A low banner on a wide top line (a phone on its side): where the
+	## instruction starts when it and the banner fit side by side between
+	## REC and the timecode, or -1 (a phone upright: the line steps aside).
+	if Kit.desktop or _hint_row == null or _banner == "":
+		return -1.0   # a computer keeps its own layout
+	var bw := UI.SEMI.get_string_size(_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_body()).x + 36.0
+	var total := _hint_row.size.x + PAIR_GAP + bw
+	if total > size.x - PAIR_EDGE * 2.0:
+		return -1.0
+	return (size.x - total) * 0.5
 
 
 func banner_on() -> bool:
@@ -725,7 +758,10 @@ func _sync_overlay() -> void:
 		_count_lbl.text = str(clampi(ceili(COUNT_S - t), 1, 3))
 	_hint_lbl.add_theme_color_override("font_color", UI.TEXT if state == COUNT else UI.SUB)
 	# A short game's twist banner sits over the instruction line, so the line steps aside.
-	_hint_row.modulate.a = 0.0 if banner_on() and banner_low() and state == PLAY else 1.0
+	var low := banner_on() and banner_low() and state == PLAY
+	var px := _pair_x() if low else -1.0
+	_hint_row.modulate.a = 0.0 if low and px < 0.0 else 1.0
+	_hint_row.position.x = px if px >= 0.0 else (size.x - _hint_row.size.x) * 0.5
 	_hint_icon.set_style(UI.TEXT if state == COUNT else UI.SUB)
 	var show_card := state == RESULT or state == DONE
 	if show_card and not _card.visible:
