@@ -84,6 +84,7 @@ func build_game() -> void:
 	_idle_row.add_theme_constant_override("separation", 8)
 	_idle_row.custom_minimum_size = Vector2(0, 52)
 	dock.add_child(_idle_row)
+	dock.resized.connect(func(): _fit_chip_row.call_deferred())
 	_chip_row = HBoxContainer.new()
 	_chip_row.add_theme_constant_override("separation", 4)   # 5 chips + Clear fit the narrowest phone column (358)
 	_chip_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -240,6 +241,20 @@ func _rebuild_chips() -> void:
 	if _bet <= 0.0 or _bet > Game.casino_max_bet():
 		_bet = CasinoGame.start_bet(game_id(), Game.casino_max_bet(), _denoms[1] if _denoms.size() > 1 else _denoms[0])
 		_bet_n = RoulettePage.chip_count(_bet, 0)
+
+
+func _fit_chip_row() -> void:
+	## A narrow phone with a long bet ("£300Qa"): the biggest chips step aside
+	## (two always stay) so the Bet pill never runs off the screen.
+	if dock == null or dock.size.x <= 0.0:
+		return
+	var chips: Array = _chip_row.get_children().filter(func(c): return c is ChipButton and not c.is_queued_for_deletion())
+	for c in chips:
+		(c as Control).visible = true
+	var i := chips.size() - 1
+	while i >= 2 and _idle_row.get_combined_minimum_size().x > dock.size.x + 0.5:
+		(chips[i] as Control).visible = false
+		i -= 1
 
 
 func _on_total() -> void:
@@ -599,6 +614,7 @@ func refresh() -> void:
 	_table.bet_n = n if on > 0.0 else 0
 	_table.hand_n = RoulettePage.chip_count(_bet, _bet_n) if _bet > 0.0 else 1
 	_total_b.show_amount(on)
+	_fit_chip_row()
 	_total_b.modulate.a = 0.4 if (playing or _revealing) else 1.0
 	_clear_b.visible = not playing
 	_table.set_limit(Game.casino_max_win())   # no bet limit (1.11.x): the plaque names the payout cap

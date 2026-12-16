@@ -5,6 +5,8 @@
 - Every tap or click on Drop drops a ball at once, so you can tap as fast as you like (an auto clicker too). On a computer, holding Space keeps dropping.
 - Up to 300 balls fall at once; drops past that land straight away, still bet and paid. Each ball is bet when it drops and pays once, and the chips stay exact.
 - With a crowd of balls the board draws them simply and plays one landing sound at a time, and big wins skip the confetti so it never piles up.
+- Blackjack on a narrow phone with a very long bet: the biggest chips step aside so the Bet box stays on screen.
+- The slot machines on a computer draw nothing while their space is tiny (a window shrunk to almost nothing), instead of broken shapes.
 
 ## Smart spend: you see what each press adds
 
