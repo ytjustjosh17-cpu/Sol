@@ -1,5 +1,16 @@
 # Changelog
 
+## Computer: a tidier look on every screen
+
+- On a computer or a wide browser window, a page with a panel open beside it keeps at least 560 wide. Smaller (an 800 x 600 window) the panel covers the page fully, so Business, Earn and My PC are never half hidden under it.
+- Earn with a panel open: the cash no longer runs into the Keys hint, and Level, Boost and Auto clicker keep their names (they stack when narrow). The away card's waiting line wraps instead of cutting off, and its Buy is the same size as Claim.
+- Bank: the savings chart's labels no longer print over each other, and the fixed terms line up in columns with Lock on the right.
+- Stocks and Coin Wallet show every day's change in full (no more "+24.8..."); News shows its When column whole.
+- My PC: two-line icon names no longer touch the icon below, and a wide window covers the icon column cleanly. The Speed Test's 10 reads over the needle.
+- The status bar's cash sits inside the bar with all four labels on one line; the locked Casino shows a clear lock.
+- Rebirth keeps its title and buttons whole with Mastery open, and the key says "Can't afford" in full. The net worth chart's note matches its lines ("Each line is ×1,000" when they are that far apart), and a huge rise on Profile reads as times over, not a 15-digit percent.
+- Goals' City event rows sit inside their card; a company's panel shows an edge under its header when scrolled, and Sell company lines up.
+- Business: the Next buy column shows just the price beside an Expand button.
 ## Computer: tighter slots and a cleaner side panel
 
 - The four slot machines on a computer (Red Sun Classic, Neon Reef, Iron Vault, Sun Forge) have slimmer cabinets, so the reels are about a quarter bigger in the same window. Neon Reef no longer sits small in a big dark room.
