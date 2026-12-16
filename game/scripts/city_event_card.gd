@@ -101,4 +101,4 @@ func refresh() -> void:
 		(r[1] as Label).text = "%s / %s" % [Game.group(int(have)), Game.group(int(need))]
 		var bar: Control = r[3]
 		(r[2] as ColorRect).size = Vector2(bar.size.x * clampf(have / maxf(1.0, need), 0.0, 1.0), bar.size.y)
-	_foot.text = "Badge won. It comes back next year." if Game.city_won(int(ev["key"])) else "Finish all three for its badge (looks only). %s." % badges_text()
+	_foot.text = "Badge won. It comes back next year." if Game.city_won(int(ev["key"])) else "Finish all three to win the badge."
