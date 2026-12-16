@@ -1,5 +1,12 @@
 # Changelog
 
+## Boosts add up
+
+- Every boost now adds to the others instead of the biggest winning: the x3 boost, a sun's x5, Landfall's x2 and the x3 combo together make taps x13.
+- Income boosts add up too: the business x2, Landfall's x2 and a sun's Rush give companies x6.
+- Tired taps keep their combo (it dropped to x2 before); they still pay a tenth until you rest.
+- With more than one boost on, the tap chip and the combo counter show the total (for example "all boosts ×13").
+
 ## Computer: a tidier look on every screen
 
 - On a computer or a wide browser window, a page with a panel open beside it keeps at least 560 wide. Smaller (an 800 x 600 window) the panel covers the page fully, so Business, Earn and My PC are never half hidden under it.

@@ -698,6 +698,11 @@ func _show_combo() -> void:
 	_combo_l.modulate.a = 1.0
 	var cm := Game.combo_now(_combo)
 	_combo_l.text = ("%d combo  ×%.1f" % [_combo, cm]) if cm > 1.0 else "%d combo" % _combo
+	# Other boosts on too: they add up, and the second line says the total a tap gets.
+	var tot := Game.tap_stack(cm)
+	if tot > maxf(cm, 1.0) + 0.01:
+		_combo_l.text += "\nall boosts " + Game.x_text(tot)
+		_combo_l.size = Vector2(300, 80)
 	if _combo_mark:
 		_combo_mark = false
 		# Stays TEXT: red would vanish against the sun behind it.

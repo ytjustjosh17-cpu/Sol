@@ -252,11 +252,43 @@ static func combo_mult(combo: int) -> float:
 
 
 func combo_now(combo: int) -> float:
-	## The combo bonus a tap gets now: combo_mult, but tired hands keep at
-	## most Data.COMBO_TIRED_MAX (an app tapping for hours can't hold x3).
+	## The combo bonus a tap gets now (combo_mult).
 	## tap() pays exactly this; the counters on screen show it.
-	var m := combo_mult(combo)
-	return minf(m, Data.COMBO_TIRED_MAX) if tap_tired() else m
+	return combo_mult(combo)   # owner 1.11.x: tired taps keep their combo too (they already pay a tenth)
+
+
+func tap_boosts(combo_x := 1.0) -> Array:
+	## Every boost on a tap now, as [name, multiplier] (owner 1.11.x: they add up).
+	var out: Array = []
+	if boost_active():
+		out.append(["Boost", BOOST_MULT])
+	if frenzy_active():
+		out.append(["Sun", Data.FRENZY_MULT])
+	if lf_boost_active():
+		out.append(["Landfall", Data.LF_BOOST_MULT])
+	var c := clampf(combo_x, 1.0, Data.COMBO_MAX_MULT)
+	if c > 1.0:
+		out.append(["Combo", c])
+	return out
+
+
+func tap_stack(combo_x := 1.0) -> float:
+	## The total tap boost: the sum of every boost on (x3 + x5 + x2 + x3 = x13), x1 with none.
+	var sum := 0.0
+	for b in tap_boosts(combo_x):
+		sum += float(b[1])
+	return maxf(1.0, sum)
+
+
+static func x_text(m: float) -> String:
+	## A multiplier as the screens say it: ×13, ×4.5.
+	return "×%d" % roundi(m) if absf(m - roundf(m)) < 0.05 else "×%.1f" % m
+
+
+func tap_boost_x(combo_x := 1.0) -> float:
+	## What a tap multiplies tap_value() by: tap_stack, less the Landfall x2
+	## tap_value() already holds (so the total is the sum, never x2 twice).
+	return tap_stack(combo_x) / (Data.LF_BOOST_MULT if lf_boost_active() else 1.0)
 
 
 # ---- auto clicker --------------------------------------------------------
@@ -596,20 +628,14 @@ func tap(combo_bonus := 1.0) -> float:
 		counters["tap_heat"] = _tap_heat
 		counters["tap_heat_at"] = now()
 		if _tap_heat > Data.TAP_HEAT_MAX:
-			mult *= Data.TAP_TIRED_MULT
-			combo_bonus = minf(combo_bonus, Data.COMBO_TIRED_MAX)   # combo_now()
-	var tired := mult   # x1, or the tired x0.1
-	if boost_active():
-		mult = BOOST_MULT * tired
-	if frenzy_active():
-		mult = maxf(mult, Data.FRENZY_MULT * tired)   # the bigger one wins; they don't stack; tired stays tired
-	if mult != tired and lf_boost_active():
-		mult /= Data.LF_BOOST_MULT   # 1.11: Landfall's x2 (in tap_value) doesn't stack with them either (x3 and x5 are bigger)
+			mult *= Data.TAP_TIRED_MULT   # tired hands pay a tenth of everything (the guard against tapping apps)
 	last_tap_crit = _tap_rng.randf() < crit_chance()
 	if last_tap_crit:
 		mult *= crit_mult()
 		_bump("crits")
-	var v := tap_value() * mult * clampf(combo_bonus, 1.0, Data.COMBO_MAX_MULT)
+	# Boosts add up (owner 1.11.x): the boost x3, a sun's x5, Landfall's x2 and
+	# the combo pay their sum (x3 + x5 + x2 + x3 = x13), never the biggest only.
+	var v := tap_value() * mult * tap_boost_x(combo_bonus)
 	_record("best_tap", v)
 	if float(counters.get("tap_day", -1.0)) != float(_today()):
 		counters["tap_day"] = float(_today())   # the day's first tap: a few season points, once
@@ -9031,7 +9057,7 @@ func _slow_tick() -> void:
 	_slow_dt = 0.0
 	advance(d)
 	if rush_active():
-		var rush_v := (income_per_hour - float(_income_parts.get("div", 0.0))) * d / 3600.0
+		var rush_v := rush_per_hour() * d / 3600.0   # boosts add up (rush_per_hour)
 		_earn(rush_v)
 		_flow_note(rush_v)
 
@@ -9319,7 +9345,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 		ib_part = clampf(ibost_until - start, 0.0, capped)
 	# 1.11: Landfall's x2, the seconds of the paid time it ran.
 	var lf_part := _lf_on(now() - s, now() - s + capped)
-	var lf_ib := 0.0   # ...and of those, the seconds the business x2 ran too
+	var lf_ib := 0.0   # ...and of those, the seconds the business x2 ran too (they add: x4)
 	if lf_part > 0.0 and ibost_until > 0.0:
 		var t0 := now() - s
 		lf_ib = clampf(minf(minf(ibost_until, float(lf["b_until"])), t0 + capped) - maxf(float(lf["b_until"]) - Data.LF_BOOST_S, t0), 0.0, capped)
@@ -9345,9 +9371,9 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	lf["b_until"] = keep_lf
 	var gained := (base - dividends_per_hour()) * capped / 3600.0 + biz_base * ib_part / 3600.0   # dividends: paid by the hour
 	if lf_part > 0.0:
-		# The x2 doubles companies and rent for the seconds it ran, never
-		# more, and companies not again while the business x2 ran.
-		gained += (Data.LF_BOOST_MULT - 1.0) * ((base - dividends_per_hour()) * lf_part - biz_base * lf_ib) / 3600.0
+		# The x2 doubles companies and rent for the seconds it ran; with the
+		# business x2 too, companies pay x2 + x2 = x4 (boosts add up).
+		gained += ((Data.LF_BOOST_MULT - 1.0) * (base - dividends_per_hour()) * lf_part + biz_base * lf_ib) / 3600.0
 	var exp0 := int(counters.get("expansions", 0))
 	var mined0 := float(counters.get("mined_value", 0.0))
 	var sold0 := float(counters.get("mined_sold", 0.0))
@@ -12932,8 +12958,42 @@ func _lf_extra_h(running := false) -> float:
 	## running: as if it ran (advance() pays a step's boosted seconds).
 	if not running and not lf_boost_active():
 		return 0.0
-	var b := 0.0 if ibost_active() else float(_income_parts.get("biz", 0.0))
-	return (Data.LF_BOOST_MULT - 1.0) * (b + float(_income_parts.get("rent", 0.0)))
+	# Boosts add up (owner 1.11.x): with the business x2 on, companies pay
+	# x2 + x2 = x4, so the x2 adds its whole x2 of their plain income.
+	var ib: Array = [2.0] if ibost_active() else []
+	var bb := float(_income_parts.get("biz", 0.0)) / (2.0 if ibost_active() else 1.0)
+	return bb * (boost_sum(ib + [Data.LF_BOOST_MULT]) - boost_sum(ib)) + (Data.LF_BOOST_MULT - 1.0) * float(_income_parts.get("rent", 0.0))
+
+
+static func boost_sum(ms: Array) -> float:
+	## Boosts add up (owner 1.11.x): x3 and x5 on together pay x8. x1 with none.
+	var sum := 0.0
+	for m in ms:
+		sum += float(m)
+	return maxf(1.0, sum)
+
+
+func rush_per_hour() -> float:
+	## What a sun's Rush adds an hour: its x2 on companies and rent, added to
+	## the business x2 and Landfall's x2 when they run (x2 + x2 + x2 = x6),
+	## never dividends.
+	var ib: Array = [2.0] if ibost_active() else []
+	var lfx: Array = [Data.LF_BOOST_MULT] if lf_boost_active() else []
+	var bb := float(_income_parts.get("biz", 0.0)) / (2.0 if ibost_active() else 1.0)
+	var r := float(_income_parts.get("rent", 0.0))
+	return safe_money(bb * (boost_sum(ib + lfx + [2.0]) - boost_sum(ib + lfx)) + r * (boost_sum(lfx + [2.0]) - boost_sum(lfx)))
+
+
+func income_boosts() -> Array:
+	## Every income boost on now, as [name, multiplier on companies].
+	var out: Array = []
+	if ibost_active():
+		out.append(["Business", 2.0])
+	if lf_boost_active():
+		out.append(["Landfall", Data.LF_BOOST_MULT])
+	if rush_active():
+		out.append(["Rush", 2.0])
+	return out
 
 
 func _lf_on(t0: float, t1: float) -> float:

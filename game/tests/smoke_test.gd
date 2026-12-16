@@ -131,23 +131,24 @@ func _run() -> void:
 	# Combo pay: nothing below 10 in a row, then up to x3 at 300 (x2 at 155), never more.
 	_check(game.combo_mult(9) == 1.0 and is_equal_approx(game.combo_mult(Data.COMBO_FULL), Data.COMBO_MAX_MULT) and is_equal_approx(game.combo_mult(100000), Data.COMBO_MAX_MULT), "combo pays from 10 in a row and stops at its top")
 	_check(Data.COMBO_MAX_MULT == 3.0 and Data.COMBO_FULL == 300 and absf(game.combo_mult(155) - 2.0) < 0.01 and game.combo_mult(100) < 1.7, "1.11.x combo: x3 at 300, x2 only at 155 (slower than x2 at 100)")
-	# Tired hands keep at most x2 of the combo: tap() pays what combo_now() shows.
+	# Tired hands keep their combo (owner 1.11.x); the tenth is the guard: tap() pays what combo_now() shows.
 	var heat0: float = game._tap_heat
 	game._tap_heat = Data.TAP_HEAT_MAX + 600.0
 	game._heat_ms = Time.get_ticks_msec()
-	_check(game.tap_tired() and game.combo_now(400) == Data.COMBO_TIRED_MAX and game.combo_now(5) == 1.0, "a tired tap's combo shows at most x2")
+	_check(game.tap_tired() and is_equal_approx(game.combo_now(400), Data.COMBO_MAX_MULT) and game.combo_now(5) == 1.0, "a tired tap keeps its x3 combo")
 	var tired_e0: float = game.total_earned
 	game.tap(game.combo_mult(400))
-	var tired_x: float = Data.TAP_TIRED_MULT * Data.COMBO_TIRED_MAX * (game.crit_mult() if game.last_tap_crit else 1.0)
-	_check(is_equal_approx(game.total_earned - tired_e0, game.tap_value() * tired_x), "a tired tap is paid at most the x2 combo (no x3 for a tapping app)")
+	var tired_x: float = Data.TAP_TIRED_MULT * Data.COMBO_MAX_MULT * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(is_equal_approx(game.total_earned - tired_e0, game.tap_value() * tired_x), "a tired tap is paid a tenth of the x3 combo")
 	game._tap_heat = heat0
 	game.counters["tap_heat"] = heat0
 	# Boost.
 	_check(game.start_boost(), "boost starts")
 	var c0: float = game.cash
 	card._do_tap(Vector2(250, 100))
-	var want_x: float = 3.0 * (Data.CRIT_MULT if game.last_tap_crit else 1.0) * game.combo_now(card._combo)   # 1 in 25 taps crits; earlier taps may have built a combo
-	_check(is_equal_approx(game.cash - c0, game.tap_value() * want_x), "boosted tap is x3 (x15 on a crit)")
+	var cmb: float = game.combo_now(card._combo)   # earlier taps may have built a combo
+	var want_x: float = (3.0 + (cmb if cmb > 1.0 else 0.0)) * (Data.CRIT_MULT if game.last_tap_crit else 1.0)   # boosts add up; 1 in 25 taps crits
+	_check(is_equal_approx(game.cash - c0, game.tap_value() * want_x), "boosted tap is x3 plus the combo (x%.2f)" % want_x)
 	_check(not game.start_boost(), "boost on cooldown")
 
 	# Businesses, using the simulator clock.
@@ -842,7 +843,7 @@ func _run() -> void:
 		var got: float = game.tap()
 		if not game.last_tap_crit:
 			ftop = maxf(ftop, got)
-	_check(absf(ftop / tv - Data.FRENZY_MULT) < 0.01, "Frenzy and the x3 boost don't stack (x%.2f)" % (ftop / tv))
+	_check(absf(ftop / tv - (Data.FRENZY_MULT + game.BOOST_MULT)) < 0.01, "Frenzy and the x3 boost add up to x8 (x%.2f)" % (ftop / tv))
 	game.frenzy_until = 0.0
 	game.boost_until = 0.0
 	var kinds := {}
@@ -4124,15 +4125,38 @@ func _lf111(game) -> void:
 	for k in 5:
 		n += game.auto_tick(1.0)
 	_check(n > 0 and absf(game.cash - a_c - tap0 * Data.LF_BOOST_MULT * Data.AUTO_TAP_SHARE * float(n)) < 1e-6 * tap0, "lf: an auto tap pays x2")
-	# How it combines (BALANCE.md): never on top of the business x2 or the tap boost (the robot found x4 and x6 far too quick).
+	# How it combines (owner 1.11.x, BALANCE.md): boosts add up, x2 + x2 on companies.
+	var ib_b: float = float(game._income_parts.get("biz", 0.0))   # companies plain (the x2 is added on top)
+	var ib_r: float = float(game._income_parts.get("rent", 0.0))
 	game.start_ibost()
-	_check(is_equal_approx(game.income_per_hour, ip0 * 2.0), "lf: with the business x2 companies pay x2, not x4")
+	_check(absf(game.income_per_hour - (ib_b * 4.0 + ib_r * 2.0 + float(game._income_parts.get("div", 0.0)))) < 1e-6 * maxf(1.0, ip0), "lf: with the business x2 companies pay x2 + x2 = x4")
+	# The owner's four tap boosts at once (boost x3, a sun's x5, the x3 combo,
+	# Landfall's x2) add up to x13, and the shown total is the total paid.
+	game.boost_until = game.now() + 30.0
+	game.frenzy_until = game.now() + 20.0
+	var heat_o: float = game._tap_heat
+	game._tap_heat = 0.0
+	var o_p: float = game.tap_value() / Data.LF_BOOST_MULT   # one plain tap now (the business x2 moved its income share)
+	var o_c: float = game.cash
+	var o_t: float = game.tap(game.combo_mult(Data.COMBO_FULL))
+	var o_want: float = o_p * (game.BOOST_MULT + Data.FRENZY_MULT + Data.COMBO_MAX_MULT + Data.LF_BOOST_MULT) * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(is_equal_approx(game.tap_stack(Data.COMBO_MAX_MULT), 13.0) and game.x_text(game.tap_stack(Data.COMBO_MAX_MULT)) == "×13" and absf(o_t - o_want) < o_want * 1e-9 and absf(game.cash - o_c - o_t) < o_want * 1e-9,
+		"boosts add up: x3 boost + x5 sun + x3 combo + x2 Landfall pay x13 a tap (%s, want %s)" % [game.money(o_t), game.money(o_want)])
+	_check(game.tap_boosts(Data.COMBO_MAX_MULT).size() == 4 and is_equal_approx(game.tap_value() * game.tap_boost_x(Data.COMBO_MAX_MULT), o_p * 13.0), "boosts add up: every boost is listed and the shown total is what a tap pays (%s, %s)" % [str(game.tap_boosts(Data.COMBO_MAX_MULT)), game.x_text(game.tap_stack(Data.COMBO_MAX_MULT))])
+	# Income: the business x2, Landfall's x2 and a sun's Rush x2 add up on companies (x6), rent x4.
+	game.rush_until = game.now() + 60.0
+	var o_r: float = game.rush_per_hour()
+	_check(absf(game.income_per_hour + o_r - (ib_b * 6.0 + ib_r * 4.0 + float(game._income_parts.get("div", 0.0)))) < 1e-6 * maxf(1.0, ip0) and game.income_boosts().size() == 3,
+		"boosts add up: business x2 + Landfall x2 + Rush x2 pay companies x6 (%s an hour)" % game.money_short(game.income_per_hour + o_r))
+	game.rush_until = 0.0
+	game.frenzy_until = 0.0
+	game._tap_heat = heat_o
 	game.ibost_until = 0.0
 	game.recalc()
 	game.boost_until = game.now() + 30.0
 	var tb: float = game.tap(1.0)
-	var want_b: float = tap0 * game.BOOST_MULT * (game.crit_mult() if game.last_tap_crit else 1.0)
-	_check(absf(tb - want_b) < want_b * 1e-9, "lf: with the tap boost a tap pays x%d (the bigger one, not both)" % int(game.BOOST_MULT))
+	var want_b: float = tap0 * (game.BOOST_MULT + Data.LF_BOOST_MULT) * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(absf(tb - want_b) < want_b * 1e-9, "lf: with the tap boost a tap pays x%d + x%d" % [int(game.BOOST_MULT), int(Data.LF_BOOST_MULT)])
 	game.boost_until = 0.0
 	game.auto_level = 0
 	# The robot's shortcut: one long advance() pays what the game's short
@@ -5549,8 +5573,8 @@ func _price_chips(game, main) -> void:
 	_check(aw_txt == "+%d h" % (int(aw_st["next_hours"]) - int(aw_st["hours_now"])), "head office: the Away time step reads Game.away_steps() (%s)" % aw_txt)
 	var ct: String = EarnPage.combo_tip(0, false)
 	var ct_t: String = EarnPage.combo_tip(7, true)
-	_check(ct == "Tap fast for a combo: up to ×%s at %d in a row." % [EarnPage._num(Data.COMBO_MAX_MULT), Data.COMBO_FULL] and ct_t.contains("×" + EarnPage._num(Data.COMBO_TIRED_MAX)) and ct_t.contains("Now 7 in a row") and not ct.contains("Tired"),
-		"earn: the combo tooltip reads Data, the tired cap only while tired (%s | %s)" % [ct, ct_t])
+	_check(ct == "Tap fast for a combo: up to ×%s at %d in a row. It adds to other boosts." % [EarnPage._num(Data.COMBO_MAX_MULT), Data.COMBO_FULL] and ct_t.contains("Now 7 in a row") and not ct_t.contains("Tired"),
+		"earn: the combo tooltip reads Data (%s | %s)" % [ct, ct_t])
 	var wc: float = game.cash + maxf(1.0, game.income_per_hour) * 5.0
 	var we: String = PriceChip.short_eta(wc)
 	_check(we == "" or PriceChip.wait_text("£5", wc) == "£5 · in " + we, "PriceChip: a wait to afford reads \"in 6 d\", never like a download time (%s)" % PriceChip.wait_text("£5", wc))

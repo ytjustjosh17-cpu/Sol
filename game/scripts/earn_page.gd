@@ -1476,10 +1476,8 @@ func shown_tap(tv: float = -1.0) -> float:
 
 
 func _tap_mult() -> float:
-	var m := Game.BOOST_MULT if Game.boost_active() else 1.0
-	if Game.frenzy_active():
-		m = maxf(m, Data.FRENZY_MULT)
-	return m
+	## The boosts on top of tap_value(), no combo: they add up (Game.tap_boost_x).
+	return Game.tap_boost_x()
 
 
 static func afford(cost: float) -> String:
@@ -1545,7 +1543,8 @@ func _tick_chips(shown: float, tired: bool) -> void:
 	## it. The combo shows on its own (the tower's counter, the PC's chip).
 	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
 	var cm := Game.combo_now(combo)
-	var pt := Game.money_short(shown) + " a tap" + (" · tired" if tired else "")
+	var st := Game.tap_stack()   # boosts on (no combo): they add up, so the chip says the total
+	var pt := Game.money_short(shown) + " a tap" + ((" · " + Game.x_text(st)) if st > 1.0 else "") + (" · tired" if tired else "")
 	if _per_tap.text != pt:
 		_per_tap.text = pt
 	# Tired taps: the chip dims, says so, and a thin bar fills as they come
@@ -2228,9 +2227,9 @@ func _tick_desk() -> void:
 
 
 static func combo_tip(combo: int, tired: bool) -> String:
-	## The combo chip's tooltip, read from Data; the tired cap only while tired.
-	return "Tap fast for a combo: up to ×%s at %d in a row.%s%s" % [_num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
-		(" Tired: up to ×%s." % _num(Data.COMBO_TIRED_MAX)) if tired else "", (" Now %d in a row." % combo) if combo > 0 else ""]
+	## The combo chip's tooltip, read from Data (tired taps keep it: owner 1.11.x).
+	return "Tap fast for a combo: up to ×%s at %d in a row. It adds to other boosts.%s" % [_num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
+		(" Now %d in a row." % combo) if combo > 0 else ""]
 
 
 func _pertap_tip(tv: float, tired: bool) -> String:

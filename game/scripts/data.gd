@@ -908,7 +908,6 @@ const TAP_INCOME_SHARE := 0.0006  # each tap also pays this many hours of income
 const COMBO_START := 10           # taps in a row before the combo pays
 const COMBO_FULL := 300           # combo where the bonus tops out (1.11.x owner: slower, was 100)...
 const COMBO_MAX_MULT := 3.0       # ...at x3 a tap (was x2; x2 now comes at 155)
-const COMBO_TIRED_MAX := 2.0      # tired taps keep at most x2, so a tapping app gains nothing on 1.11
 const TAP_HEAT_MAX := 1200.0     # tap "heat" before taps tire (about 3 min at 7 a second, 8 at 3)
 const TAP_HEAT_COOL := 0.5       # heat lost per second (1.2: was 2; 1.5.x a1 H2: was 1, a bot at 1 a second tired only after 3 h)
 const TAP_TIRED_MULT := 0.1      # tired taps pay a tenth (1.2: was a quarter)
@@ -1028,7 +1027,7 @@ const SUN_PER_DAY := 4                # never more than this a day
 # What a caught sun gives: chance of a cash prize, else a short buff (1.1).
 const SUN_CASH_CHANCE := 0.5
 const SUN_FRENZY_CHANCE := 0.3       # the rest is a Rush
-const FRENZY_MULT := 5.0             # taps ×5 (instead of the ×3 boost, not on top)
+const FRENZY_MULT := 5.0             # taps ×5, added to other boosts (x3 boost + x5 = x8)
 const FRENZY_S := 20.0
 # Weekly season bar (1.2): points per thing done, and the milestones.
 # cash = hours of income fixed when reached; rush / frenzy start when claimed.

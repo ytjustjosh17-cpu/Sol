@@ -201,10 +201,10 @@ func _session(visit_s: float) -> void:
 			# over their real length (20 s of taps at 3 a second, 10 min of Rush).
 			if g.last_sun == "frenzy":
 				g.frenzy_until = 0.0
-				g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * Data.FRENZY_S * 3.0)
+				g._earn(_frenzy_tap() * Data.FRENZY_S * 3.0)
 			elif g.last_sun == "rush":
 				g.rush_until = 0.0
-				g._earn((g.income_per_hour - float(g._income_parts.get("div", 0.0))) * Data.RUSH_S / 3600.0)
+				g._earn(g.rush_per_hour() * Data.RUSH_S / 3600.0)   # boosts add up, as the game pays it
 	# SIM_VIDEOS=1: record a video first; the mini-game's rounds are time
 	# not spent tapping.
 	var rec_s := _vid_record() if videos_on else 0.0
@@ -236,10 +236,9 @@ func _session(visit_s: float) -> void:
 			g.boost_until = g.now()
 		# Taps come in bursts of about 40 s (120 taps), so combos build up and
 		# drop like a real thumb's would (1.2 combo pay).
-		# Tired taps keep at most COMBO_TIRED_MAX of it, as tap() pays (combo_now).
 		var tired_now: bool = tired_s[mini(int(float(i) / rate), tired_s.size() - 1)]
 		var cb: float = g.combo_mult(i % 120 + 1)
-		var v: float = g.tap(minf(cb, Data.COMBO_TIRED_MAX) if tired_now else cb)
+		var v: float = g.tap(cb)
 		if tired_now:
 			g._earn(-v * (1.0 - Data.TAP_TIRED_MULT))
 	var tapped: float = g.total_earned - tap_start
@@ -269,10 +268,10 @@ func _session(visit_s: float) -> void:
 	# Season boosts start on claim; the robot's taps are instant, so pay what
 	# they'd give over their real length (as for the golden sun's buffs).
 	if g.rush_active():
-		g._earn((g.income_per_hour - float(g._income_parts.get("div", 0.0))) * maxf(0.0, g.rush_until - g.now()) / 3600.0)
+		g._earn(g.rush_per_hour() * maxf(0.0, g.rush_until - g.now()) / 3600.0)
 		g.rush_until = 0.0
 	if g.frenzy_active():
-		g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * maxf(0.0, g.frenzy_until - g.now()) * 3.0)
+		g._earn(_frenzy_tap() * maxf(0.0, g.frenzy_until - g.now()) * 3.0)
 		g.frenzy_until = 0.0
 	_v13()
 	if OS.get_environment("SIM_FULL") == "1":
@@ -731,6 +730,13 @@ func _desk_gap(t0: float, t1: float) -> void:
 		g.note_input()   # back at the PC: the game pays the time away (capped) as a phone does
 	else:
 		g.sim_time = t1
+
+
+func _frenzy_tap() -> float:
+	## What a sun's x5 adds to one tap: boosts add up, and the robot's bursts
+	## almost always hold a combo, so the x5 is added whole (tap_stack).
+	var plain: float = g.tap_value() / (Data.LF_BOOST_MULT if g.lf_boost_active() else 1.0)
+	return plain * Data.FRENZY_MULT
 
 
 func _run() -> void:
@@ -1573,10 +1579,10 @@ func _vid_studio() -> void:
 			vid_log["goals"] += 1   # (its golden sun is caught for you: a buff pays as the robot's caught suns do)
 			if g.last_sun == "frenzy":
 				g.frenzy_until = 0.0
-				g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * Data.FRENZY_S * 3.0)
+				g._earn(_frenzy_tap() * Data.FRENZY_S * 3.0)
 			elif g.last_sun == "rush":
 				g.rush_until = 0.0
-				g._earn((g.income_per_hour - float(g._income_parts.get("div", 0.0))) * Data.RUSH_S / 3600.0)
+				g._earn(g.rush_per_hour() * Data.RUSH_S / 3600.0)   # boosts add up, as the game pays it
 	if OS.get_environment("SIM_VID_PROMO") != "0":
 		for i in range(g.videos.size() - 1, -1, -1):
 			var v: Dictionary = g.videos[i]
