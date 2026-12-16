@@ -1,5 +1,9 @@
 # Changelog
 
+## Stats chart: the scale note is true
+
+- On a phone, the Stats chart's note says how far apart its lines really are ("Each line is ×100" on a wide span), as on a computer.
+
 ## Tablets and wide windows: no more stretched phone pages
 
 - Every phone screen was looked at again on a 768 x 1024 tablet and an 800 x 600 window; 34 layout problems were fixed.
