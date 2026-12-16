@@ -547,10 +547,9 @@ func _build_upgrade() -> void:
 	_up_btn.custom_minimum_size = Vector2(104, 48)
 	h.add_child(_up_btn)
 	# The chevron at the row's right edge, after the price, as on the Manager
-	# row below (beside the name it floated mid-row). A tap on it opens the sheet.
-	var chev := _tap_area(_chev(), _upgrade_info, "UpgradeChev")
-	chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(chev)
+	# row below (beside the name it floated mid-row). A mark only: the name and
+	# its lines are the 48 px tap that opens the sheet.
+	h.add_child(_chev())
 
 
 # ---- extras: each early company's own twist ---------------------------------

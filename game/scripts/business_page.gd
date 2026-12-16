@@ -45,7 +45,7 @@ func _arrange() -> void:
 	var land := Kit.wide
 	if land and _actions.get_parent() != _head:
 		_actions.get_parent().remove_child(_actions)
-		_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL | Control.SIZE_SHRINK_END
+		_actions.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 		_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_head.add_child(_actions)
 	elif not land and _actions.get_parent() == _head:
