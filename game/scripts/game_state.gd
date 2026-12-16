@@ -2292,7 +2292,7 @@ func roll_deal() -> Dictionary:
 				"yes": "Sell for " + money_short(price)}
 		"supplier":
 			return {"kind": "supplier", "id": id, "value": expansion_cost(id) * 0.25,
-				"title": "Supplier discount", "text": "%s · expansion 25%% off" % name,
+				"title": "Expansion discount", "text": "%s · 25%% off" % name,
 				"yes": "Take it"}
 	var cost := inc / 6.0  # ten minutes of income
 	return {"kind": "order", "id": id, "value": cost,

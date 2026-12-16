@@ -528,9 +528,13 @@ static func _show_whats_new() -> void:
 	list.add_theme_constant_override("separation", 8)
 	var extra: Array = []
 	# A short screen shows fewer before More, so Done stays in easy reach.
-	var shown: int = mini(Data.WHATS_NEW_SHOWN, 4) if Kit.short or Kit.units.y < 600.0 else Data.WHATS_NEW_SHOWN
+	var shown: int = mini(Data.WHATS_NEW_SHOWN, 4) if Kit.short or Kit.units.y < 700.0 else Data.WHATS_NEW_SHOWN
 	for i in lines.size():
-		var words := String(lines[i]).split(" ", true, 1)
+		# The topic before a colon is bold ("Casino: ..."); a line with no
+		# topic has no bold word (a bold "Your" or "A" read as a heading).
+		var line := String(lines[i])
+		var cut := line.find(":")
+		var words: PackedStringArray = [line.substr(0, cut + 1), line.substr(cut + 1).strip_edges()] if cut > 0 and cut < 24 else ["", line]
 		var rt := RichTextLabel.new()
 		rt.bbcode_enabled = true
 		rt.fit_content = true
@@ -543,8 +547,8 @@ static func _show_whats_new() -> void:
 		rt.add_theme_font_size_override("bold_font_size", Kit.fs_body())
 		rt.add_theme_color_override("default_color", UI.SUB)
 		var first := String(words[0]).replace("[", "[lb]")
-		var rest := (" " + String(words[1]).replace("[", "[lb]")) if words.size() > 1 else ""
-		rt.text = "[b][color=#%s]%s[/color][/b]%s" % [UI.TEXT.to_html(false), first, rest]
+		var rest := String(words[1]).replace("[", "[lb]")
+		rt.text = ("[b][color=#%s]%s[/color][/b] %s" % [UI.TEXT.to_html(false), first, rest]) if first != "" else rest
 		if i >= shown:
 			rt.visible = false
 			extra.append(rt)

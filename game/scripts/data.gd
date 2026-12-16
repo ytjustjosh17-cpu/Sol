@@ -263,8 +263,8 @@ const COIN_SWING_X := 9.2     # typical 24 h move (root mean square) = volatilit
 # 1.8 wording fix (play test): moods are a modest nudge, so the words promise little
 const MOODS := {
 	"calm": {"name": "Calm", "blurb": "A little quieter than usual.", "vol": 0.55, "lift": 0.0, "hours": 36.0, "weight": 0.4},
-	"bull": {"name": "Bull run", "blurb": "Coins lean up for a while. It can end in a drop.", "vol": 0.7, "lift": 0.15, "hours": 24.0, "weight": 0.3},
-	"crash": {"name": "Crash", "blurb": "Coins lean down for a while. It can end in a bounce.", "vol": 0.85, "lift": -0.175, "hours": 12.0, "weight": 0.15},
+	"bull": {"name": "Bull run", "blurb": "Coins lean up for now, then may drop.", "vol": 0.7, "lift": 0.15, "hours": 24.0, "weight": 0.3},
+	"crash": {"name": "Crash", "blurb": "Coins lean down for now, then may bounce.", "vol": 0.85, "lift": -0.175, "hours": 12.0, "weight": 0.15},
 	"frenzy": {"name": "Frenzy", "blurb": "A little livelier than usual, both ways.", "vol": 1.2, "lift": 0.0, "hours": 8.0, "weight": 0.15},
 }
 const MOOD_ORDER := ["calm", "bull", "crash", "frenzy"]
@@ -1151,7 +1151,7 @@ const MONTHLY_REWARD_MIN := 5000.0
 const MONTHLY_POOL := [
 	["days", "Play on %d days", 12, ""],
 	["goals", "Finish %d daily goals", 30, ""],
-	["weeklies", "Finish %d weekly goals", 6, ""],
+	["weeklies", "Do %d weekly goals", 6, ""],
 	["taps", "Tap %s times", 20000, ""],
 	["invest", "Invest %d times", 40, ""],
 	["sun", "Catch %d golden suns", 12, ""],
