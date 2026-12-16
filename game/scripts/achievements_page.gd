@@ -63,7 +63,9 @@ func build() -> void:
 			_sig = ""
 			refresh()))
 	Kit.press_fx(_pill)
-	body.add_child(ClaimList.new(["ach"]))   # earned achievements wait here for a tap
+	var claims := ClaimList.new(["ach"])   # earned achievements wait here for a tap
+	claims.two_across = true   # a tablet: two across, like the medals under it
+	body.add_child(claims)
 	# What medals pay, with the filter on the same line (it floated alone).
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)

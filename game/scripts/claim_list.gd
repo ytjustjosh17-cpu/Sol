@@ -139,7 +139,7 @@ func refresh() -> void:
 	# Wide (a tablet): the rows stand two across, like the medals below, so
 	# a Claim pill isn't hundreds of units from its title. A computer has
 	# its own panel.
-	var two := Kit.wide and not Kit.desktop
+	var two := _two()
 	var sig := str(_more) + str(two) + ":"
 	for r in list:
 		sig += String(r["key"]) + ","
@@ -202,6 +202,17 @@ func refresh() -> void:
 			_more = true
 			refresh())
 		_card.add_child(more)
+
+
+## Opt-in (a page whose list spans the page, Achievements): rows two
+## across on a wide screen. Lists in a page's column (Goals) keep one: a
+## two-across list there would widen its column and squeeze the other.
+var two_across := false
+const TWO_MIN := 600.0   # each row keeps about 300
+
+
+func _two() -> bool:
+	return two_across and Kit.wide and not Kit.desktop and Kit.column_width() >= TWO_MIN
 
 
 func _after_wait() -> void:
