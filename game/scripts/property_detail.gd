@@ -72,6 +72,24 @@ func build() -> void:
 	_sell.pressed.connect(_on_sell)
 	Kit.press_fx(_sell)
 	tc.right.add_child(_sell)
+	Kit.layout_changed.connect(func(_l: bool): _place_sell.call_deferred())
+	_place_sell.call_deferred()
+
+
+func _place_sell() -> void:
+	## Upright: Sell is quiet and last, under the upgrades. Side by side it
+	## joins the home it sells, under the rent on the left, as an outlined button.
+	if not is_instance_valid(_sell) or _tc == null:
+		return
+	var to: Control = _tc.right if _tc.vertical else _tc.left
+	if _sell.get_parent() == to:
+		return
+	_sell.get_parent().remove_child(_sell)
+	to.add_child(_sell)
+	if _tc.vertical:
+		UI.paint(_sell, Color(0, 0, 0, 0), UI.SUB, 24)   # UI.text_btn's look
+	else:
+		UI.paint_outline(_sell, UI.TEXT, 24)
 
 
 func refresh() -> void:
@@ -86,6 +104,7 @@ func refresh() -> void:
 	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
 	if _sell.text != st:
 		_sell.text = st
+	_place_sell()
 	var imps: Array = Game.props[str(index)]["imps"]
 	var pick := pick_imp()
 	for k in range(_imps.size()):
