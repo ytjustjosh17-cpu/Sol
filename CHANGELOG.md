@@ -11,6 +11,8 @@
 - Rebirth keeps its title and buttons whole with Mastery open, and the key says "Can't afford" in full. The net worth chart's note matches its lines ("Each line is ×1,000" when they are that far apart), and a huge rise on Profile reads as times over, not a 15-digit percent.
 - Goals' City event rows sit inside their card; a company's panel shows an edge under its header when scrolled, and Sell company lines up.
 - Business: the Next buy column shows just the price beside an Expand button.
+Released as v1.11.5.
+
 ## Computer: tighter slots and a cleaner side panel
 
 - The four slot machines on a computer (Red Sun Classic, Neon Reef, Iron Vault, Sun Forge) have slimmer cabinets, so the reels are about a quarter bigger in the same window. Neon Reef no longer sits small in a big dark room.
@@ -21,6 +23,8 @@
 - Phones and tablets keep their layout.
 - Casino amounts in the big type now read "£40Qa", not "£40QA", on every screen (chips, win, bet, Buy bonus price, the reels' win tag, the free spins total, the summary, Casino stats). The lobby's chips get a size smaller rather than cut to "£999Q", and the computer lobby's chips switch to the short form rather than end in "...". Checked at £0, £736B and £999Qa on a 320-wide phone and an 800 x 600 window.
 
+Released as v1.11.5.
+
 ## Faster start, honest loan advice and safer numbers
 
 - The game starts about a quarter faster (a typical start went from 3.0 s to 2.3 s on a test PC, phone and computer layouts). Invest, Items and Profile, and pages such as Settings, the Bank and Rebirth, are now prepared the first time you open them instead of at start.
@@ -28,6 +32,8 @@
 - Computer: the Business and Property pages do their update in about half the time (Business 10 ms to 4.5 ms on a test PC): the shared income bonus is worked out once a frame instead of once per company and per sum.
 - The Away card reads its briefing rows the moment it comes up, so its Claim button can no longer move under your finger a second later.
 - Money never shows "-£0", "-£0.00" or "+£0/h", and a price that hardly moved reads "▲ +0.00%". Checked from £0 to £999 decillion.
+
+Released as v1.11.5.
 
 ## Clearer next steps, fixes and a lighter game
 
