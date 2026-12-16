@@ -1,5 +1,15 @@
 # Changelog
 
+## Clearer next steps, fixes and a lighter game
+
+- Earn's Next line now points at a merger that is ready and at the next megaproject stage, so late in a run it no longer falls back to "Tap the tower".
+- The service hint shows what a service really adds now (it always said +20%).
+- Rebirth: the confirm sheet says it in one short line, with the full list behind Details, built from what a rebirth really resets and keeps. It says what is paid to cash first, and Good time is one short line.
+- A jackpot rolled just before a rebirth is now paid, never dropped. Selling a collection item takes back its count on an item goal, so buying and selling the same item no longer finishes it.
+- Phone labels for Rush, Frenzy and Away time read their numbers from the game, like the computer's. Shorter Casino night and combo text.
+- Small screens: the Auto taps row on a sideways or wide Earn page has its name back; very short Earn tiles (a split screen) no longer draw the icon over the words; a narrow company row no longer runs "units" into "Well kept".
+- Less work in the background: an animated picture scrolled off a phone screen stops redrawing, the computer's focus ring only redraws when it moves, Profile and Achievements update their slow rows once a second, and the golden sun's glow redraws less often.
+
 ## Videos: every view pays, clearer uploads
 
 - Views now pay from your very first video, and the same number of views pays the same whatever your subscriber count. A bigger channel earns more because it gets more views.
