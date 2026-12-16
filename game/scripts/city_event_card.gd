@@ -9,6 +9,7 @@ var _right: Label
 var _rows: Array = []   # [Label words, Label count, ColorRect fill, Control bar]
 var _foot: Label
 var _lines: Array = []   # each goal's line (hidden with its bar outside an event)
+var _head: HBoxContainer
 
 
 func _init() -> void:
@@ -17,6 +18,7 @@ func _init() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	add_child(head)
+	_head = head
 	_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.clip_text = true
@@ -77,7 +79,12 @@ func refresh() -> void:
 			(_lines[i] as Control).visible = false
 			(_rows[i][3] as Control).visible = false
 		_foot.text = "Next: %s, 1 to %d %s. Win its badge." % [String(nx["name"]), Data.CITY_EVENT_DAYS, String(nx["month"])]
+		if Kit.desktop:
+			# The panel's own title already says City event: no second heading.
+			_head.visible = false
+			_foot.text += " " + badges_text() + "."
 		return
+	_head.visible = true
 	_title.text = String(ev["name"])
 	_right.text = "%s left" % UI.dur(float(ev["left_s"]))
 	var goals: Array = ev["goals"]

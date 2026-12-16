@@ -509,7 +509,8 @@ func _refresh_spend() -> void:
 	if tree_complete():
 		# 1.10 B1: the tree is done, so the same button opens Mastery.
 		_spend.visible = not Game.twist_picking()
-		_spend.text = mastery_text()
+		if not _d_spend_short:
+			_spend.text = mastery_text()
 		return
 	var plan := buy_plan(0) if not Game.twist_picking() else []
 	_spend.visible = plan.size() >= SPEND_MIN
@@ -663,7 +664,11 @@ class KeyStrip extends Control:
 		resized.connect(_fit)
 
 	func _cols() -> int:
-		return clampi(int(size.x / COL_W), 1, 4)
+		## As many columns as fit the longest word ("Can't afford") whole.
+		var need := COL_W
+		for it in Legend.ITEMS + SHAPES:
+			need = maxf(need, 7.0 + 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, Legend.FS).x + 12.0)
+		return clampi(int(size.x / need), 1, 4)
 
 	func _fit() -> void:
 		## The states fill the first row(s), the shapes start a new one.
@@ -708,6 +713,9 @@ var _d_nodes: Label
 var _d_pts_box: VBoxContainer
 var _d_sel := ""
 var _d_info: Button
+var _d_fit: Button
+var _d_spend_short := false   # the header is tight: Mastery shows without its points
+var _d_sep: Control
 var _d_title: Label
 var _d_kind: Label
 var _d_fx: Label
@@ -747,6 +755,7 @@ func _build_desk() -> void:
 	sep.custom_minimum_size.y = 24
 	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header_right.add_child(sep)
+	_d_sep = sep
 	var zo := DeskUI.icon_button("minus", "Zoom out")
 	zo.pressed.connect(func(): _view.zoom_step(0.8))
 	header_right.add_child(zo)
@@ -755,6 +764,7 @@ func _build_desk() -> void:
 	header_right.add_child(zi)
 	var fit := DeskUI.button("Fit", "plain", "Show the whole tree")
 	fit.pressed.connect(func(): _view.fit())
+	_d_fit = fit
 	header_right.add_child(fit)
 	var info := DeskUI.icon_button("info", "How rebirth works")
 	_d_info = info
@@ -922,6 +932,68 @@ func _desk_fit() -> void:
 	(_d_pts_box.get_parent().get_child(_d_pts_box.get_index() + 1) as Control).visible = _d_pts_box.visible
 
 
+func _desk_head_fit(go_full: String, go_short: String) -> void:
+	## The header keeps its title whole: when its row runs out of room (the
+	## inspector open beside the page at 1366), the buttons take their short
+	## words ("Mastery", "Rebirth +18,485"), then the points go (the side
+	## panel has them), then Fit and the info button.
+	var pts_on := size.x >= 640.0
+	var info_on := size.x >= 560.0
+	var sp_full := mastery_text() if tree_complete() else _spend.text
+	var sp_short := "Mastery" if tree_complete() else sp_full
+	var level := 0
+	if not _d_hosted and _title_label != null and size.x > 0.0:
+		var room := size.x - header.offset_left + header.offset_right
+		var font := _title_label.get_theme_font("font")
+		var title_w := font.get_string_size(_title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _title_label.get_theme_font_size("font_size")).x + 16.0
+		var gap := float(header.get_theme_constant("separation"))
+		var gap_r := float(header_right.get_theme_constant("separation"))
+		var others := 0.0   # the back button and the crumb, when shown
+		for c in header.get_children():
+			if c is Control and (c as Control).visible and c != header_right and c != _title_label:
+				others += (c as Control).get_combined_minimum_size().x + gap
+		var avail := room - title_w - gap - others
+		level = 3
+		for lv in 3:
+			var w := 0.0
+			var n := 0
+			for c in header_right.get_children():
+				var cc := c as Control
+				var on := cc.visible
+				if cc == _d_pts_box or cc == _d_sep:
+					on = pts_on and lv < 2
+				elif cc == _d_info:
+					on = info_on
+				if not on:
+					continue
+				n += 1
+				if cc == _go:
+					w += _btn_w(_go, go_full if lv == 0 else go_short)
+				elif cc == _spend:
+					w += _btn_w(_spend, sp_full if lv == 0 else sp_short)
+				else:
+					w += cc.get_combined_minimum_size().x
+			if w + gap_r * float(maxi(0, n - 1)) <= avail:
+				level = lv
+				break
+	_go.text = go_short if level >= 1 else go_full
+	_d_spend_short = level >= 1 and tree_complete()
+	_spend.text = sp_short if level >= 1 else sp_full   # (_refresh_spend leaves Mastery short while _d_spend_short)
+	_spend.tooltip_text = ("Mastery: %s spare points to spend on ranks" % Game.group(Game.rbp_free())) if tree_complete() else "Buy the cheapest open nodes, in order"
+	_d_pts_box.visible = pts_on and level < 2
+	_d_sep.visible = _d_pts_box.visible
+	_d_info.visible = info_on and level < 3
+	_d_fit.visible = level < 3
+
+
+func _btn_w(b: Button, t: String) -> float:
+	## A text button's width with these words, without setting them.
+	var sb := b.get_theme_stylebox("normal")
+	var m := sb.get_minimum_size().x if sb != null else 0.0
+	var tw := b.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+	return maxf(b.custom_minimum_size.x, ceilf(tw + m))
+
+
 func _desk_pad() -> void:
 	## The cards end _d_right in from the edge whether or not the scroll bar
 	## shows (it takes its width out of the gutter, not the cards).
@@ -941,20 +1013,24 @@ func _refresh_desk() -> void:
 	_d_pts.text = ("%s spare points" if done else "%s points") % Game.group(free)
 	_d_nodes.text = "Tree complete" if done else "%d of %d nodes" % [owned, total]
 	var pend := Game.rebirth_pending()
+	var go_full := PICK_BTN
+	var go_short := PICK_BTN
 	if Game.twist_picking():
-		_go.text = PICK_BTN
 		Page.set_enabled(_go, true)
 	elif pend > 0:   # the whole tree owned still opens it: points kept as spare points
-		_go.text = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s points") % Game.group(pend)
+		go_full = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s points") % Game.group(pend)
+		go_short = "Rebirth +%s" % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
-		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Game.rebirth_at())
+		go_full = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Game.rebirth_at())
+		go_short = "Rebirth"
 		Page.set_enabled(_go, false)
 	_go.tooltip_text = ("You keep: tree, points, achievements, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 	_d_pend.set_value(("+%s points" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
 	_d_owned.set_value("%d / %d" % [owned, total])
 	_d_count.set_value(Game.group(Game.rebirths()))
 	_refresh_spend()
+	_desk_head_fit(go_full, go_short)
 	if done:
 		_wait.text = SPARE
 	elif pend > 0:

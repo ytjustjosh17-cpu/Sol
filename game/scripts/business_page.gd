@@ -896,7 +896,7 @@ func _d_row(id: String) -> Dictionary:
 			tip_next = "Next unit %s adds %s" % [Game.money_short(float(nb["cost"])), UI.per_h(float(nb["gain"]))]
 		"expand":
 			can = Game.cash >= float(nb["cost"])
-			next_t = "Expand · " + Game.money_short(float(nb["cost"]))
+			next_t = Game.money_short(float(nb["cost"]))
 			next_sort = float(nb["cost"])
 			pay_t = payback_text(float(nb["cost"]), float(nb["gain"]))
 			tip_next = "Expand to stage %d for %s: +%s at once" % [stage + 1, Game.money_short(float(nb["cost"])), UI.per_h(float(nb["gain"]))]

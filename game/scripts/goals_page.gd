@@ -503,7 +503,7 @@ func _build_desk() -> void:
 	_build_desk_medals()
 	_dk_claims = GoalsClaims.new(["goal", "streak", "season", "days", "term"])
 	_dk_right.add_child(_dk_claims)
-	var evp := DeskPanel.new("City event", true)   # 1.10 B4
+	var evp := DeskPanel.new("City event")   # 1.10 B4 (padded: the card has no rows of its own padding)
 	evp.body.add_child(CityEventCard.new())
 	_dk_right.add_child(evp)
 	_build_desk_calendar()

@@ -1171,6 +1171,8 @@ func _refresh_desk() -> void:
 	var d := nw - first
 	if _d_chart.has_span() and absf(d) >= 0.005 * maxf(first, 1.0):
 		var pct := (" (%s%s%%)" % ["+" if d >= 0.0 else "-", Game.group(int(round(absf(d) / first * 100.0)))]) if first > 0.0 else ""
+		if first > 0.0 and absf(d) / first >= 100.0:
+			pct = " (×%s)" % Game.money_short(nw / first).substr(1)   # past +10,000%: how many times over (×814B), not 15 digits
 		_d_change.text = ("+" if d >= 0.0 else "-") + Game.money_short(absf(d)) + pct
 		_d_change.add_theme_color_override("font_color", UI.UP if d >= 0.0 else UI.DOWN)
 	else:

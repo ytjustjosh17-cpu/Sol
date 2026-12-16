@@ -1429,7 +1429,14 @@ func _d_build() -> void:
 	sell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	sell.tooltip_text = "Sell for half its value; it asks first"
 	sell.pressed.connect(_on_sell)
-	_d_rest.add_child(sell)
+	# Its words start on the cards' text line (DeskPanel.PAD in), not the button's own padding.
+	var sb := sell.get_theme_stylebox("normal")
+	var sm := MarginContainer.new()
+	sm.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	sm.add_theme_constant_override("margin_left", maxi(0, DeskPanel.PAD - int(sb.content_margin_left if sb != null else 0.0)))
+	sm.add_child(sell)
+	_d_rest.add_child(sm)
+	_d_build_edge()
 	refresh()
 	var t := Timer.new()
 	t.wait_time = 0.5
@@ -1541,6 +1548,21 @@ func show_group(i: int) -> void:
 		i = 0
 	refresh()
 	_d_scroll_to(_d_heads[i])
+
+
+func _d_build_edge() -> void:
+	## A 1 px edge under the fixed header once the page is scrolled, so the
+	## cards slide under a line rather than vanishing mid-row.
+	if scroll == null:
+		return
+	var edge := DeskUI.hairline()
+	edge.name = "HeaderEdge"
+	edge.anchor_right = 1.0
+	edge.offset_top = HEADER_H
+	edge.offset_bottom = HEADER_H + 1.0
+	edge.visible = false
+	add_child(edge)
+	scroll.get_v_scroll_bar().value_changed.connect(func(v: float): edge.visible = v > 0.5)
 
 
 func _d_scroll_to(head: Control) -> void:

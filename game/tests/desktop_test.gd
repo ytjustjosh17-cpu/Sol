@@ -1742,7 +1742,7 @@ func _next_buy_paid() -> void:
 	if int(g.biz[id]["stage"]) < Data.MAX_STAGE and not g.expanding(id):
 		var ec: float = g.expansion_cost(id)
 		var shown_e := _table_cell(t, id, "next")
-		_ok(shown_e == "Expand · " + g.money_short(ec), "a full company's Next buy is the expansion (%s, Game.expansion_cost %s)" % [shown_e, g.money_short(ec)])
+		_ok(shown_e == g.money_short(ec), "a full company's Next buy is the expansion (%s, Game.expansion_cost %s)" % [shown_e, g.money_short(ec)])
 		g.process_mode = Node.PROCESS_MODE_DISABLED
 		g.cash = ec * 3.0
 		row = (t as DeskTable).row_button(id)

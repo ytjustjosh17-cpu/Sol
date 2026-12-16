@@ -62,7 +62,7 @@ func _draw() -> void:
 	var axis := ChartKit.label_w(marks, _fmt, fs) + 12.0
 	_plot = Rect2(Vector2(0, 8), Vector2(w - axis - 4.0, h - 14.0))
 	if _log:
-		draw_string(UI.REG, Vector2(0, float(fs) + 2.0), "Each line is ×10", HORIZONTAL_ALIGNMENT_LEFT, _plot.size.x - 8.0, fs, Plain.sub_col() if Kit.desktop else UI.SUB)
+		draw_string(UI.REG, Vector2(0, float(fs) + 2.0), log_note(marks) if Kit.desktop else "Each line is ×10", HORIZONTAL_ALIGNMENT_LEFT, _plot.size.x - 8.0, fs, Plain.sub_col() if Kit.desktop else UI.SUB)
 	# Time across: the oldest point on the left, now on the right.
 	_x0 = float(_ser[0][0])
 	_x1 = float(_ser[_ser.size() - 1][0])
@@ -78,6 +78,15 @@ func _draw() -> void:
 	ChartKit.fill(self, _pts, h, _plot.position.y, UI.TEXT)
 	ChartKit.line(self, _pts, UI.TEXT)
 	ChartKit.marker(self, _pts[_pts.size() - 1], UI.TEXT)
+
+
+static func log_note(marks: Array) -> String:
+	## The log scale's caption, true to the lines drawn: _ticks() spaces
+	## them ×10, ×100 or more apart when the span is wide (£10M, £10B, £10T).
+	var step := 1
+	if marks.size() >= 2 and float(marks[0]) > 0.0:
+		step = maxi(1, roundi(log(float(marks[1]) / float(marks[0])) / log(10.0)))
+	return "Each line is ×%s" % Game.group(int(pow(10.0, float(mini(step, 15)))))
 
 
 func _paint_over(ci: Control) -> void:
