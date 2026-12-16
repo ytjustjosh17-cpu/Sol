@@ -189,7 +189,7 @@ func _process(delta: float) -> void:
 	if _sec_timer >= 1.0:
 		_sec_timer = 0.0
 		_fps_tick()
-		poll_engine_log()
+		poll_engine_log(false)
 	_perf_timer += delta
 	if _perf_timer >= PERF_EVERY_S:
 		_perf_timer = 0.0
@@ -350,10 +350,28 @@ func where() -> String:
 	return s if s != "" else "?"
 
 
-func poll_engine_log() -> void:
-	## Reads what the engine has added to its log since last time.
+# The once-a-second poll opens the log only when its time stamp moved (one
+# stat instead of a stat, an open and a read), and anyway every ENGINE_FORCE_S.
+const ENGINE_FORCE_S := 10
+var _eng_mtime := -1    # the log's time stamp at the last read (-1: no log then)
+var _eng_read_s := 0    # when (unix seconds) it was last read
+
+
+func poll_engine_log(force := true) -> void:
+	## Reads what the engine has added to its log since last time. The
+	## once-a-second timer passes force = false: a log whose time stamp is
+	## the same as at the last read, and older than that read, has nothing
+	## new (a write would have moved it). Reports and tests always read.
+	var now_s := int(Time.get_unix_time_from_system())
+	if not force and _eng_mtime >= 0 and now_s - _eng_read_s < ENGINE_FORCE_S:
+		var m := int(FileAccess.get_modified_time(ENGINE_LOG))
+		if m == _eng_mtime and m < _eng_read_s:
+			return
 	if not FileAccess.file_exists(ENGINE_LOG):
+		_eng_mtime = -1
 		return
+	_eng_mtime = int(FileAccess.get_modified_time(ENGINE_LOG))   # before the read: a write during it moves the stamp again
+	_eng_read_s = now_s
 	var f := FileAccess.open(ENGINE_LOG, FileAccess.READ)
 	if f == null:
 		return

@@ -7,6 +7,7 @@ var _t := 0.0
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
 var _caught := false
+var _acc := 0.0
 
 
 func _init() -> void:
@@ -44,7 +45,12 @@ func _process(dt: float) -> void:
 	position = _from.lerp(_to, k) + Vector2(0.0, sin(_t * 2.2) * 8.0 * (0.0 if Motion.reduced() else 1.0))
 	if k > 0.85:
 		modulate.a = (1.0 - k) / 0.15
-	queue_redraw()
+	# Its glow and rays turn at the scene rate (20 a second on a phone, every
+	# frame on a computer); the drift above stays smooth every frame.
+	_acc += dt
+	if _acc >= Kit.redraw_step(0.05):
+		_acc = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:

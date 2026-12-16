@@ -164,15 +164,21 @@ func _process(_d: float) -> void:
 		return
 	var f := get_viewport().gui_get_focus_owner()
 	var show := on and f != null and f.is_visible_in_tree() and not has_own_ring(f)
-	_ring.visible = show
+	if _ring.visible != show:
+		_ring.visible = show
+		if show:
+			_ring.queue_redraw()
 	if show:
-		var r := f.get_global_rect()
 		var ct := f.get_global_transform_with_canvas()
-		r.position = ct.origin
-		r.size = f.size * ct.get_scale()
-		_ring.position = (r.position - Vector2(RING_PAD, RING_PAD)).round()
-		_ring.size = (r.size + Vector2(RING_PAD, RING_PAD) * 2.0).round()
-		_ring.queue_redraw()
+		var r := Rect2(ct.origin, f.size * ct.get_scale())
+		var pos := (r.position - Vector2(RING_PAD, RING_PAD)).round()
+		var sz := (r.size + Vector2(RING_PAD, RING_PAD) * 2.0).round()
+		# Only when it moved or changed size: a redraw every frame kept a
+		# still computer drawing at 60 a second while the keyboard was on.
+		if _ring.position != pos or _ring.size != sz:
+			_ring.position = pos
+			_ring.size = sz
+			_ring.queue_redraw()
 
 
 static func has_own_ring(c: Control) -> bool:

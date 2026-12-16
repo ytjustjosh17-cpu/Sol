@@ -1355,11 +1355,12 @@ class Life extends Control:
 		_acc += delta
 		# 8 frames a second on a phone; on a computer (1.4) every frame for a
 		# big picture and SceneFx.SMALL_FPS for a card in a grid (1.8: a dozen
-		# at once cost a quarter of the frame rate), only while on screen.
+		# at once cost a quarter of the frame rate). Only while on screen, on
+		# a phone too: a hero scrolled away asked for 8 whole-screen redraws a second.
 		var step := 1.0 / FPS
 		if _desk():
 			step = 0.0 if size.x >= SceneFx.HERO_W else 1.0 / SceneFx.SMALL_FPS
-		if _acc >= step and (not _desk() or get_global_rect().intersects(get_viewport_rect())):
+		if _acc >= step and get_global_rect().intersects(get_viewport_rect()):
 			_acc = 0.0
 			queue_redraw()
 
