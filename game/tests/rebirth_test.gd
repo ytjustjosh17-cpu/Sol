@@ -302,17 +302,41 @@ func _map() -> void:
 		and line == "Now: %s points\nAt %s: %s points (+%d%%)" % [g.group(pend), g.money_short(float(fc["at"])), g.group(int(fc["later"])), int(fc["pct"])],
 		"waiting is worded as the points paid later, read from the game (%s)" % line)
 	g.cash = keep_cash
-	var lost: String = page_script.LOST
+	var D0 = load("res://scripts/data.gd")
+	var lost: String = page_script.lost_text()
 	_ok(lost.contains("savings") and lost.contains("loan") and lost.contains("locked"), "the Lost list says what happens to savings, a loan and locked coins")
-	_ok(lost.contains("brand-deal pay") and String(page_script.channel_line()).contains("brand-deal pay"), "1.8: the sheet says unclaimed brand-deal pay goes with the cash")
-	var kept: String = page_script.KEPT
-	for w in ["cash", "terms", "companies", "mergers", "head office", "property", "shares", "coins", "miners", "chips", "items", "level", "auto clicker", "rewards"]:
+	_ok(String(page_script.channel_line()).contains("brand-deal pay"), "1.8: the sheet says unclaimed brand-deal pay goes")
+	var kept: String = page_script.kept_text()
+	var paid: String = page_script.paid_text()
+	# One label per saved field, so the lists can't drift from the game's.
+	var rl: Dictionary = page_script.RESET_LABELS
+	var kl: Dictionary = page_script.KEEP_LABELS
+	var miss: Array = []
+	for k in g.REBIRTH_RESET:
+		if not rl.has(k) or kl.has(k):
+			miss.append(k)
+		elif String(rl[k]) != "":
+			_ok(lost.contains(String(rl[k])) and not kept.contains(String(rl[k])), "the rebirth sheet lists %s (%s) as lost" % [rl[k], k])
+	for k in g.REBIRTH_KEEP:
+		if not kl.has(k) or rl.has(k):
+			miss.append(k)
+		elif String(kl[k]) != "":
+			_ok(kept.contains(String(kl[k])), "the rebirth sheet lists %s (%s) as kept" % [kl[k], k])
+	for k in rl.keys() + kl.keys():
+		if not (k in g.REBIRTH_RESET or k in g.REBIRTH_KEEP):
+			miss.append(k)
+	_ok(miss.is_empty() and rl.size() + kl.size() == g.REBIRTH_RESET.size() + g.REBIRTH_KEEP.size(), "every REBIRTH_RESET and REBIRTH_KEEP key has exactly one label on the page %s" % str(miss))
+	for w in ["cash", "companies", "megaprojects", "partners", "the Bot Trader", "your home", "Away time steps", "head office", "property", "shares", "coins", "miners", "casino chips", "items", "level", "auto clicker"]:
 		_ok(lost.contains(w) and not kept.contains(w), "the rebirth sheet lists %s as lost" % w)
-	for w in ["tree", "points", "achievements", "settings"]:
-		_ok(kept.contains(w) and not lost.contains(w), "the rebirth sheet lists %s as kept" % w)
-	# a3 H3: the confirm's short Keep row names every kept thing; Lose says "everything from this run".
-	var ks: String = page_script.KEEP_SHORT
-	_ok(ks.to_lower().contains("tree") and ks.to_lower().contains("points") and ks.to_lower().contains("achievements") and ks.to_lower().contains("settings") and String(page_script.LOSE_SHORT).begins_with("Everything from this run"), "the short Lose and Keep rows stay complete")
+	for w in ["tree", "points", "achievements", "goals", "settings"]:
+		_ok(kept.contains(w) and not lost.contains(w) and String(page_script.KEEP_SHORT).to_lower().contains(w), "the rebirth sheet and the short Keep row list %s as kept" % w)
+	# Waiting money is paid first (do_rebirth), never said to be lost.
+	_ok(paid.contains("rewards to claim") and paid.contains("order deals") and paid.contains("rakeback") and paid.contains("Bot Trader") and not lost.contains("rewards") and not lost.contains("rakeback"),
+		"the sheet says waiting rewards, order deals, the bot's balance and rakeback are paid first (%s)" % paid)
+	var full: String = page_script.full_list()
+	_ok(full.contains(lost) and full.contains(paid) and full.contains(kept) and full.contains(page_script.good_detail()) and page_script.good_detail().contains("first %d rebirths" % D0.REBIRTH_BONUS.size()),
+		"Details holds the whole list and the Good time rule, its count read from Data")
+	_ok(String(page_script.LOSE_SHORT).begins_with("Everything you own resets") and String(page_script.GOOD_HOW).length() < 60, "the short Lose row and the Good time line stay short")
 	var lk_box: Control = page_script.lose_keep()
 	_ok(lk_box.find_child("FullList", true, false) != null, "the full list is one tap away on the confirm")
 	lk_box.free()
@@ -322,7 +346,7 @@ func _map() -> void:
 	var sub_pct := "%d%%" % roundi(D.VID_REBIRTH_SUBS * 100.0)
 	var sk_pct := "%d%%" % roundi(D.VID_REBIRTH_SKILL * 100.0)
 	_ok(cl.contains(sub_pct + " of its subscribers") and cl.contains(sk_pct + " of its editing skill") and cl.contains("pay still to come") and cl.contains("recordings"), "the full list says what a channel keeps and loses (%s)" % cl)
-	_ok(String(page_script.full_list()).contains(cl), "and it is in the Full list")
+	_ok(String(page_script.full_list()).contains(cl), "and it is in Details")
 	var ch_keep: Dictionary = (g.channel as Dictionary).duplicate(true)
 	g.channel["subs"] = 1234.0
 	var lk2: Control = page_script.lose_keep()

@@ -983,8 +983,16 @@ func _run() -> void:
 	main.push(RebirthPage.new())
 	await create_timer(1.0).timeout
 	await _shot("33b_rebirth_first")
+	_top()._explain()   # the ? sheet: Good time in short, Details for the rest
+	await _shot("33j_rebirth_help")
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
 	_top()._confirm()
 	await _shot("33c_rebirth_confirm")
+	RebirthPage.details_sheet()   # the confirm's Details: the full list
+	await _shot("33i_rebirth_details")
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
 	root.get_node("Kit").close_top()
 	await create_timer(0.4).timeout
 	main.pop()

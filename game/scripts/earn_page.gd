@@ -2177,9 +2177,7 @@ func _tick_desk() -> void:
 	(_per_tap.get_parent() as Control).tooltip_text = _pertap_tip(tv, tired)
 	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
 	var cm := Game.combo_now(combo)
-	(_dk_combo.get_parent() as Control).tooltip_text = "Quick taps (within %s s): from %d in a row each pays more, up to ×%s at %d. Tired taps: up to ×%s.%s" % [
-		str(snappedf(TowerCard.COMBO_GAP_MS / 1000.0, 0.1)), Data.COMBO_START, _num(Data.COMBO_MAX_MULT), Data.COMBO_FULL, _num(Data.COMBO_TIRED_MAX),
-		(" Now %d in a row." % combo) if combo > 0 else ""]
+	(_dk_combo.get_parent() as Control).tooltip_text = combo_tip(combo, tired)
 	var best := _best()
 	_tick_level(tv, best)
 	_tick_boost(tv, best)
@@ -2187,6 +2185,12 @@ func _tick_desk() -> void:
 	_dk_log.refresh_session()
 	_dk_log.render()
 	_fit_rcol()
+
+
+static func combo_tip(combo: int, tired: bool) -> String:
+	## The combo chip's tooltip, read from Data; the tired cap only while tired.
+	return "Tap fast for a combo: up to ×%s at %d in a row.%s%s" % [_num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
+		(" Tired: up to ×%s." % _num(Data.COMBO_TIRED_MAX)) if tired else "", (" Now %d in a row." % combo) if combo > 0 else ""]
 
 
 func _pertap_tip(tv: float, tired: bool) -> String:

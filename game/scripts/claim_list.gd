@@ -200,6 +200,15 @@ func _sep() -> ColorRect:
 	return sep
 
 
+static func boost_text(boost: String) -> String:
+	## A Rush or Frenzy reward's line, read from Data (a Rush adds one more
+	## income, so x2): "×2 income · 10 min" on a phone, "· 10m" on a computer.
+	var rush := boost == "rush"
+	var s := Data.RUSH_S if rush else Data.FRENZY_S
+	var t := UI.dur(s) if Kit.desktop else ("%d s" % roundi(s) if s < 60.0 else "%d min" % roundi(s / 60.0))
+	return ("×2 income · " if rush else "×%d taps · " % int(Data.FRENZY_MULT)) + t
+
+
 func _row(r: Dictionary) -> Control:
 	var kind := String(r.get("kind", ""))
 	var row := Row.new({"ach": "trophy", "goal": "goal", "streak": "star", "season": "sparkle", "days": "clock", "term": "lock", "job": "business"}.get(kind, "star"), "", false)
@@ -209,10 +218,8 @@ func _row(r: Dictionary) -> Control:
 	row.title_l.clip_text = true
 	var boost := String(r.get("boost", ""))
 	var val := "+" + Game.money_short(float(r.get("amount", 0.0)))
-	if boost == "rush":
-		val = ("×2 income · " + UI.dur(Data.RUSH_S)) if Kit.desktop else "×2 income · 10 min"
-	elif boost == "frenzy":
-		val = ("×%d taps · %s" % [int(Data.FRENZY_MULT), UI.dur(Data.FRENZY_S)]) if Kit.desktop else "×5 taps · 20 s"
+	if boost != "":
+		val = boost_text(boost)
 	# The amount sits under the title and the Claim pill on its own at the
 	# right, so the edge isn't crammed with a stacked amount and button.
 	row.set_texts(String(r.get("title", "")), val)

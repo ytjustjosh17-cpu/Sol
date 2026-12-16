@@ -5507,6 +5507,17 @@ func _price_chips(game, main) -> void:
 	_check(sb.bg_color == UI.TEXT and b.get_theme_color("font_color") == UI.INK and not bool(b.get_meta("blocked", true)), "PriceChip: the pick is the TEXT fill")
 	b.queue_free()
 	_check(ClaimList.claim_pill_box().bg_color.a == 0.0 and ClaimList.claim_pill_box().border_color == UI.DIM, "Claim pills use the PriceChip ready look")
+	# Labels read their numbers from Data and Game (a number shown is the number paid).
+	var bt_r: String = ClaimList.boost_text("rush")
+	var bt_f: String = ClaimList.boost_text("frenzy")
+	_check(bt_r == "×2 income · %d min" % roundi(Data.RUSH_S / 60.0) and bt_f == "×%d taps · %d s" % [int(Data.FRENZY_MULT), roundi(Data.FRENZY_S)], "claim rows: Rush and Frenzy read Data (%s, %s)" % [bt_r, bt_f])
+	var aw_st: Dictionary = game.away_steps()
+	var aw_txt: String = HeadOfficePage.away_step(aw_st)
+	_check(aw_txt == "+%d h" % (int(aw_st["next_hours"]) - int(aw_st["hours_now"])), "head office: the Away time step reads Game.away_steps() (%s)" % aw_txt)
+	var ct: String = EarnPage.combo_tip(0, false)
+	var ct_t: String = EarnPage.combo_tip(7, true)
+	_check(ct == "Tap fast for a combo: up to ×%s at %d in a row." % [EarnPage._num(Data.COMBO_MAX_MULT), Data.COMBO_FULL] and ct_t.contains("×" + EarnPage._num(Data.COMBO_TIRED_MAX)) and ct_t.contains("Now 7 in a row") and not ct.contains("Tired"),
+		"earn: the combo tooltip reads Data, the tired cap only while tired (%s | %s)" % [ct, ct_t])
 	var wc: float = game.cash + maxf(1.0, game.income_per_hour) * 5.0
 	var we: String = PriceChip.short_eta(wc)
 	_check(we == "" or PriceChip.wait_text("£5", wc) == "£5 · in " + we, "PriceChip: a wait to afford reads \"in 6 d\", never like a download time (%s)" % PriceChip.wait_text("£5", wc))
@@ -7200,7 +7211,7 @@ func _c5(game, main) -> void:
 	main.push(pg, true)
 	await process_frame
 	pg.refresh()
-	_check(pg._night_l.visible and not pg._wallet_btns.visible and pg._night_l.text.contains(game.money_short(game.night_given())), "c5: the lobby hides Buy and Cash out and says what leaving pays (%s)" % pg._night_l.text)
+	_check(pg._night_l.visible and not pg._wallet_btns.visible and pg._night_l.text == "Free chips tonight. Leave any time and keep up to %s." % game.money_short(game.night_given()), "c5: the lobby hides Buy and Cash out and says what leaving pays (%s)" % pg._night_l.text)
 	main.pop()
 	await create_timer(0.6).timeout   # the page slides away, then leaves the tree
 	_check(game.night_state() == 3 and not game.casino_open(), "c5: leaving the lobby ends the night")

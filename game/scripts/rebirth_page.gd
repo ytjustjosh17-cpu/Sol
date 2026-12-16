@@ -222,7 +222,13 @@ static func tree_complete() -> bool:
 
 
 const GOOD := "Good time"
-const GOOD_HOW := "Good time shows when a rebirth pays: your first ones as soon as they open (each run starts quicker), later once waiting stops adding to your points per day."
+const GOOD_HOW := "Good time: waiting won't give you more points per day."
+
+
+static func good_detail() -> String:
+	## The Good time rule in full (Game.rebirth_good_time()): the first
+	## rebirths (while Data.REBIRTH_BONUS pays) as soon as they open.
+	return "Good time: your first %d rebirths as soon as they open (each run starts quicker), then once waiting stops adding to your points per day." % Data.REBIRTH_BONUS.size()
 
 
 static func forecast_line() -> String:
@@ -302,14 +308,69 @@ func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("Rebirth",
 		"Start again for tree points. Richer pays more.\n%s\n%s\nNodes stay forever." % [forecast_line(), GOOD_HOW],
-		[{"text": "Got it", "style": "plain"}])
+		[{"text": "Details", "style": "secondary", "call": details_sheet},
+		 {"text": "Got it", "style": "plain"}])
 
 
-# What a rebirth takes, as Game.do_rebirth() does it: the bank is reset
-# (savings and fixed terms go, an open loan is wiped), locked coins go with
-# the coins, and unclaimed rewards (finished terms among them) are cleared.
-const LOST := "You lose: cash, savings, terms, companies, mergers, head office, property, shares, coins (locked too), your PC (its apps, parts and miners), chips, items, level, auto clicker, rewards to claim, brand-deal pay and casino rakeback not claimed yet (they go with the cash). An open loan is wiped."
-const KEPT := "You keep: tree, points, achievements, settings."
+# What a rebirth takes, as Game.do_rebirth() does it. One plain label per
+# saved field, so the list can't drift: a test checks every REBIRTH_RESET and
+# REBIRTH_KEEP key has one here. "" means nothing a player owns or sees.
+const RESET_LABELS := {"cash": "cash", "level": "level", "boost_until": "boosts", "boost_ready_at": "boosts",
+	"ibost_until": "boosts", "ibost_ready_at": "boosts", "biz": "companies", "mega": "megaprojects",
+	"shares": "shares", "coins": "coins (locked ones too)", "props": "property", "items": "items",
+	"mergers": "mergers", "synergies": "partners", "miners": "miners", "mine_target": "miners",
+	"pc": "your PC (apps and parts)", "bot": "the Bot Trader", "recordings": "recordings",
+	"upgrades": "head office", "away_lv": "Away time steps", "auto_level": "auto clicker",
+	"bank": "the bank (savings, terms)", "home": "your home", "deal": "the deal on offer", "history": "",
+	"rewards": "", "payouts": ""}
+# Reset, but paid to cash first (do_rebirth: claim_all, _pay_out, _bot_rebirth,
+# _rake_rebirth), so they count in this rebirth's points.
+const PAID_FIRST := ["rewards to claim", "order deals", "the Bot Trader's balance", "casino rakeback"]
+const KEEP_LABELS := {"total_earned": "stats", "taps": "stats", "boosts_used": "stats", "prices": "", "price_hist": "",
+	"hist_q": "", "hist_h": "", "hist_m": "", "market": "", "moods": "", "coin_shift": "", "trends": "", "fair_log": "",
+	"news": "", "mine_eff": "", "achieved": "achievements", "counters": "stats", "daily": "goals", "weekly": "goals",
+	"season": "goals", "calendar": "goals", "monthly": "goals", "visits": "", "deal_wait": "", "div_hour": "",
+	"ui": "settings", "streak": "streak", "streak_day": "streak", "sun_wait": "", "sun_day": "", "sun_count": "",
+	"vibrate": "settings", "div_reinvest": "settings", "auto_deposit": "settings", "smart_spend": "settings",
+	"reduce_motion": "settings", "started_at": "", "rebirth": "the tree and points", "casino": "the casino unlock",
+	"house_seed": "", "mine_autosell": "settings", "videos": "your channel", "channel": "your channel",
+	"sol_version": "", "rbp_x": "", "pip": "settings", "unlocks": "pages you've opened", "lf": "Landfall progress"}
+
+# The confirm's two short rows (a3 H3); the full list is behind Details.
+const LOSE_SHORT := "Everything you own resets: money, companies, investments, PC and casino chips. Your loan is cleared."
+const KEEP_SHORT := "The tree, points, achievements, goals and settings."
+
+
+static func _labels(keys: Array, names: Dictionary) -> Array:
+	## The labels for keys, in order, each once, blanks left out.
+	var out: Array = []
+	for k in keys:
+		var l := String(names.get(k, ""))
+		if l != "" and not out.has(l):
+			out.append(l)
+	return out
+
+
+static func _and_list(parts: Array) -> String:
+	## "a, b and c".
+	if parts.size() < 2:
+		return "".join(parts)
+	return ", ".join(parts.slice(0, parts.size() - 1)) + " and " + String(parts.back())
+
+
+static func lost_text() -> String:
+	## Chips go too: the casino itself is kept (its unlock), its chips are not.
+	return "You lose: %s. An open loan is wiped." % _and_list(_labels(Game.REBIRTH_RESET, RESET_LABELS) + ["casino chips"])
+
+
+static func paid_text() -> String:
+	return "Paid to cash first, so they count in your points: %s. A Casino night ends first, as if you left." % _and_list(PAID_FIRST)
+
+
+static func kept_text() -> String:
+	var keep := _labels(Game.REBIRTH_KEEP, KEEP_LABELS)
+	keep.erase("the tree and points")
+	return "You keep: %s." % _and_list(["the tree and points"] + keep)
 
 
 static func channel_line() -> String:
@@ -329,7 +390,12 @@ static func has_channel() -> bool:
 
 
 static func full_list() -> String:
-	return LOST + "\n\n" + channel_line() + "\n\n" + KEPT
+	return "\n\n".join([lost_text(), kept_text(), paid_text(), good_detail(), channel_line()])
+
+
+static func details_sheet() -> void:
+	Kit.tick()
+	Kit.sheet("What a rebirth takes", full_list(), [{"text": "Close", "style": "plain"}])
 
 
 func _confirm() -> void:
@@ -349,12 +415,6 @@ func _confirm() -> void:
 	Kit.sheet("Rebirth for %s points?" % Game.group(pend), head,
 		[{"text": "Rebirth · +%s points" % Game.group(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
-
-
-# The confirm's two short rows (a3 H3). Each sums up its full list above in
-# a few words and stays true: "everything from this run" is what LOST names.
-const LOSE_SHORT := "Everything from this run: money, companies, investments, items"
-const KEEP_SHORT := "Tree, points, achievements, settings"
 
 
 static func lose_keep() -> Control:
@@ -381,7 +441,7 @@ static func lose_keep() -> Control:
 		var l := UI.label(String(spec[2]), UI.FS_SECONDARY, UI.sub())
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
-	var more := UI.text_btn("Full list")
+	var more := UI.text_btn("Details")
 	more.name = "FullList"
 	more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	more.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -389,9 +449,7 @@ static func lose_keep() -> Control:
 		var sb := more.get_theme_stylebox(st)
 		if sb is StyleBoxFlat:
 			(sb as StyleBoxFlat).content_margin_left = 34   # lines up with the rows' text
-	more.pressed.connect(func():
-		Kit.tick()
-		Kit.sheet("What a rebirth takes", full_list(), [{"text": "Close", "style": "plain"}]))
+	more.pressed.connect(details_sheet)
 	Kit.press_fx(more)
 	box.add_child(more)
 	return box

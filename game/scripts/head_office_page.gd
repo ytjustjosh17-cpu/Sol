@@ -182,6 +182,11 @@ static func _on_tap(id: String) -> void:
 	])
 
 
+static func away_step(st: Dictionary) -> String:
+	## What the next Away time step adds, from Game.away_steps(): "+1 h".
+	return "+" + hrs(int(st["next_hours"]) - int(st["hours_now"]))
+
+
 static func _on_away() -> void:
 	## Away time: each step lets companies earn one more hour while you're away.
 	Kit.tick()
@@ -195,7 +200,7 @@ static func _on_away() -> void:
 	var can := Game.cash >= price
 	var wait := BusinessPage.eta(price)
 	Kit.sheet("Away time", "Earn while away for up to %s.\nNext: %s. Resets when you rebirth." % [hrs(hn), hrs(int(st["next_hours"]))], [
-		{"text": ("Buy +%s · %s" % [hrs(int(st["next_hours"]) - hn) if Kit.desktop else "1 h", Game.money_short(price)]) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
+		{"text": ("Buy %s · %s" % [away_step(st), Game.money_short(price)]) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_away_step():
 				Kit.haptic("success")
 				Kit.toast("Away time %s" % hrs(int(Game.away_steps()["hours_now"])), true)
