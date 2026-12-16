@@ -174,7 +174,8 @@ func _arrange() -> void:
 			body.move_child(n, -1)
 		if _split != null and _split.get_parent() != null:
 			body.remove_child(_split)
-		_scene.custom_minimum_size.y = 150 if short else 180
+		# A 320 wide phone gets the lower picture too, so the cards start higher.
+		_scene.custom_minimum_size.y = 150 if short or Kit.narrow() else 180
 
 
 func _fit_art() -> void:
@@ -529,7 +530,6 @@ func _build_upgrade() -> void:
 	_up_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_up_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nh.add_child(_up_name)
-	nh.add_child(_chev())
 	_up_title = UI.label("", UI.FS_CAPTION, UI.sub())
 	_up_title.visible = false   # "Upgrade 1 of 5" is in the sheet: one fact per block
 	tx.add_child(_up_title)
@@ -546,6 +546,11 @@ func _build_upgrade() -> void:
 	_up_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_up_btn.custom_minimum_size = Vector2(104, 48)
 	h.add_child(_up_btn)
+	# The chevron at the row's right edge, after the price, as on the Manager
+	# row below (beside the name it floated mid-row). A tap on it opens the sheet.
+	var chev := _tap_area(_chev(), _upgrade_info, "UpgradeChev")
+	chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(chev)
 
 
 # ---- extras: each early company's own twist ---------------------------------
@@ -961,7 +966,12 @@ func _refresh_upgrade() -> void:
 	_up_note.text = "" if ready else "Opens at stage %d" % int(nx["need_stage"])
 	_up_note.visible = _up_note.text != ""
 	if ready and Game.cash < cost:
-		_up_btn.text = PriceChip.wait_text(_up_btn.text, cost)
+		# The wait goes on the line under the name, so the chip stays short
+		# and the name keeps one line on a phone ("Route planner").
+		var eta := PriceChip.short_eta(cost)
+		if eta != "":
+			_up_note.text = "Can buy in " + eta
+			_up_note.visible = true
 	PriceChip.paint(_up_btn, PriceChip.state(ready and Game.cash >= cost, _pick == "step"))
 
 
@@ -982,7 +992,7 @@ func _refresh_extras() -> void:
 		if _night.on != Game.night_on(id):
 			_night.set_on(Game.night_on(id))
 		var np := int(round((Data.NIGHT_MULT - 1.0) * Data.TWIST_BOOST * 100.0))
-		_tw_note.text = ("+%d%% pay %s to %s. Wears faster, expands slower." % [np, _clock_word(Data.NIGHT_FROM), _clock_word(Data.NIGHT_TO)]) + _lock_text()
+		_tw_note.text = ("+%d%% %s to %s. Wears faster, expands slower." % [np, _clock_word(Data.NIGHT_FROM), _clock_word(Data.NIGHT_TO)]) + _lock_text()
 	if _tw_btn != null:
 		var gadgets := Game.twist_mode(id) == "gadgets"
 		_tw_btn.visible = gadgets
@@ -992,7 +1002,7 @@ func _refresh_extras() -> void:
 		_tw_btn.text = ("Stocked for %s" % BusinessPage.clk(left)) if stocked else ("Restock · " + Game.money_short(Game.restock_cost(id)))
 		PriceChip.paint(_tw_btn, PriceChip.state(not stocked and Game.cash >= Game.restock_cost(id)), false)   # a tap explains why not
 		if gadgets:
-			if left > 0.0:
+			if left > 0.0 and not stocked:   # stocked: the button already says how long
 				_tw_note.text = "Bonus %s left." % BusinessPage.clk(left) + _lock_text()
 			# else: the gadgets line from Data (set above) says what a restock pays
 	if _job_box != null:
@@ -1142,7 +1152,9 @@ static func _span(sec: float) -> String:
 func _manager_text() -> String:
 	var cut := int(round(Game.manager_cut() * 100.0))
 	var t := "Expands for you, even while away."
-	t += ("\nTakes %d%% of income until fully expanded." % cut) if cut > 0 else "\nFree (Loyal staff)."
+	# A phone's sheet keeps each line to one line at 320 ("of income" is clear from the row).
+	var take := "\nTakes %d%% of income until fully expanded." if Kit.desktop else "\nTakes %d%% until fully expanded."
+	t += (take % cut) if cut > 0 else "\nFree (Loyal staff)."
 	return t
 
 
@@ -1205,7 +1217,8 @@ func _refresh_synergies() -> void:
 			r.set_texts(sy[1], pct)
 			BusinessPage.plain_value(r, "Owned")
 		elif not Game.synergy_ready(sid):
-			r.set_texts(sy[1], "Needs %s at stage %d" % [src_name, int(sy[3])])
+			# The stage first: a 320 wide row can cut the name, never the stage.
+			r.set_texts(sy[1], "Needs stage %d · %s" % [int(sy[3]), src_name])
 			BusinessPage.plain_value(r, price)
 		else:
 			r.set_texts(sy[1], pct)

@@ -45,13 +45,21 @@ func _arrange() -> void:
 	var land := Kit.wide
 	if land and _actions.get_parent() != _head:
 		_actions.get_parent().remove_child(_actions)
-		_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL | Control.SIZE_SHRINK_END
 		_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_head.add_child(_actions)
 	elif not land and _actions.get_parent() == _head:
 		_head.remove_child(_actions)
+		_actions.size_flags_horizontal = Control.SIZE_FILL
 		body.add_child(_actions)
 		body.move_child(_actions, _boost_card.get_index() + 1)
+	# Wide: two buttons of a set width at the right, not two 300 px slabs.
+	for ch in _actions.get_children():
+		(ch as Control).size_flags_horizontal = Control.SIZE_FILL if land else Control.SIZE_EXPAND_FILL
+		(ch as Control).custom_minimum_size.x = ACTION_W if land else 0.0
+
+
+const ACTION_W := 168.0   # + New and More beside the income on a wide screen
 
 
 func build() -> void:
@@ -1449,7 +1457,7 @@ class BizCard extends Button:
 	func _layout() -> void:
 		_scene.position = Vector2(12, (size.y - ART_H) / 2.0)
 		_scene.size = Vector2(ART_W, ART_H)
-		_badge.position = _scene.position + Vector2(ART_W - 14.0, ART_H - 14.0)
+		_badge.position = _scene.position + Vector2(ART_W - 22.0, ART_H - 22.0)   # inside the picture's corner, 2 px in
 		_badge.size = Vector2(20, 20)
 		var x := ART_W + 26.0
 		var right := size.x - 16.0

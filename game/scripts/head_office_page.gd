@@ -94,7 +94,7 @@ func refresh() -> void:
 		var hn := int(st["hours_now"])
 		_away.set_texts("Away time", "Up to %s" % hrs(hn))
 		if int(st["level"]) >= int(st["max"]):
-			BusinessPage.plain_value(_away, "Full: %s" % hrs(hn))
+			BusinessPage.plain_value(_away, "Full", UI.TEXT)   # the line under says how many hours
 		else:
 			var price := float(st["next_price"])
 			var step := "+%s · %s" % [hrs(int(st["next_hours"]) - hn), Game.money_short(price)]
@@ -108,9 +108,19 @@ func refresh() -> void:
 			r.set_texts(u[1], u[2])
 			BusinessPage.plain_value(r, "Owned")
 		else:
-			r.set_texts(u[1], change_line(String(u[0]), String(u[2])))
+			var uid := String(u[0])
+			r.set_texts(u[1], (String(PHONE_LINE[uid]) % _pct(uid)) if PHONE_LINE.has(uid) else change_line(uid, String(u[2])))
 			var can := Game.cash >= cost
 			PriceChip.row(r, Game.money_short(cost) if can else PriceChip.wait_text(Game.money_short(cost), cost), PriceChip.state(can, pick == String(u[0])))
+
+
+# Short lines on a phone, so they fit a 320 wide row without "..." (the sheet
+# says the whole sentence).
+const PHONE_LINE := {"deals": "Deals %d%% sooner", "lock": "Locked coins +%d%%"}
+
+
+static func _pct(uid: String) -> int:
+	return int((Data.UP_DEALS if uid == "deals" else Data.UP_LOCK) * 100.0 + 0.5)
 
 
 static func pick_id() -> String:

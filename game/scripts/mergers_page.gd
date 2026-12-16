@@ -61,6 +61,7 @@ func build() -> void:
 			r.add_theme_constant_override("separation", 10)
 			p.add_child(r)
 			var tick := Tick.new()
+			tick.ring = false   # a phone: a dash for "not yet", so it never reads as a radio button
 			tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(tick)
 			var l := UI.label("", UI.FS_SECONDARY)
@@ -257,6 +258,7 @@ func _merge(id: String) -> void:
 class Tick extends Control:
 	## Done: a filled TEXT check. Not yet: an empty ring. Easy to tell apart.
 	var done := false
+	var ring := true   # not yet: an empty ring (computer) or a short dash (phone)
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(20, 20)
@@ -272,8 +274,10 @@ class Tick extends Control:
 		if done:
 			draw_circle(c, 10.0, UI.TEXT)
 			draw_polyline(PackedVector2Array([c + Vector2(-4.5, 0.5), c + Vector2(-1.2, 3.8), c + Vector2(5.0, -3.2)]), UI.INK, 2.2, true)
-		else:
+		elif ring:
 			draw_arc(c, 9.0, 0.0, TAU, 40, UI.SUB, 1.5, true)
+		else:
+			draw_line(c + Vector2(-5.0, 0.0), c + Vector2(5.0, 0.0), UI.SUB, 2.0, true)
 
 
 class Stack extends Control:
