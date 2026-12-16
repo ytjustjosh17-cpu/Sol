@@ -491,9 +491,9 @@ func refresh() -> void:
 		# Plain words (a3 M13): "Kept 3 days +3%", "More sectors +8%".
 		# Nothing yet (day 0, no bonus) says nothing: "Kept 0 days +0%" was noise.
 		var parts: Array = []
-		if hd > 0 or Game.hold_bonus(sym) > 0.0:
+		if hd > 0 or bonus_text(Game.hold_bonus(sym)) != "+0%":
 			parts.append("Kept %d day%s %s" % [hd, "" if hd == 1 else "s", bonus_text(Game.hold_bonus(sym))])
-		if Game.portfolio_bonus() > 0.0:
+		if bonus_text(Game.portfolio_bonus()) != "+0%":
 			parts.append("More sectors %s" % bonus_text(Game.portfolio_bonus()))
 		why = " · ".join(parts)
 	_why.text = why
