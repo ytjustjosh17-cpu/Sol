@@ -731,12 +731,16 @@ class ForgeGrid extends Control:
 				SlotsPage.Cab.cabinet(_bg, _L, _st, "SUN FORGE"))
 			_win_layer = _layer(true)
 			_win_layer.draw.connect(func():
+				if size.x < 160.0 or size.y < 160.0:
+					return   # too small for the cabinet (as _bg): nothing that can't be filled
 				_win_layer.draw_set_transform(-_win_layer.position)
 				_paint_window(_win_layer))
 			_lights = CasinoDecor.Lights.new(20.0, 8.0, _st["bulb"])
 			add_child(_lights)
 			_fx_layer = _layer(true)   # rays stay on the stage
 			_fx_layer.draw.connect(func():
+				if size.x < 160.0 or size.y < 160.0:
+					return
 				_paint_meter(_fx_layer)
 				_paint_fx(_fx_layer))
 			_ban_layer = _layer(false)
@@ -1022,6 +1026,8 @@ class ForgeGrid extends Control:
 			_lights.flash(_big_life)
 
 	static func _vg(ci: CanvasItem, r: Rect2, top: Color, bot: Color) -> void:
+		if r.size.x < 0.5 or r.size.y < 0.5:
+			return
 		ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 			PackedColorArray([top, top, bot, bot]))
 
@@ -1126,6 +1132,8 @@ class ForgeGrid extends Control:
 	func _paint_sign(ci: CanvasItem = null) -> void:
 		## A computer: the big win (or a free spins message) as a lit sign
 		## over the window, its bulbs flashing on a big win.
+		if size.x < 160.0 or size.y < 160.0:
+			return
 		if ci == null:
 			ci = _ban_layer
 		if _L.is_empty():
@@ -1198,8 +1206,8 @@ class ForgeGrid extends Control:
 	static func draw_symbol(ci: CanvasItem, sym: int, val: int, c: Vector2, s: float, alpha: float, k: float) -> void:
 		## Every symbol drawn in code, centred on c, in a box of side s.
 		var r := s * 0.38 * k
-		if r <= 0.5:
-			return
+		if r <= 2.0:
+			return   # (popping in or out: its small facets would be polygons that can't be filled)
 		var A := func(col: Color) -> Color: return Color(col, col.a * alpha)
 		match sym:
 			0:   # teal shard: a hexagon gem

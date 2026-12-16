@@ -789,7 +789,7 @@ class SlotMachine extends Control:
 			_ban.visible = false
 			_ban.clip_contents = true
 			add_child(_ban)
-			_ban.draw.connect(func(): SlotsPage.Cab.win_banner(_ban, _banner_rect(), _banner, _banner_sub, _t, _banner_big, _st["neon"]))
+			_ban.draw.connect(func(): if not _tiny(): SlotsPage.Cab.win_banner(_ban, _banner_rect(), _banner, _banner_sub, _t, _banner_big, _st["neon"]))
 		resized.connect(func():
 			if _desk:
 				# The Reef keeps the lamps' room either side for its meter tubes.
@@ -1256,15 +1256,24 @@ class SlotMachine extends Control:
 		return {"top": UI.SIDE.lerp(UI.RAISED, 0.55), "bot": UI.INK, "trim": UI.GOLD, "trim2": UI.GOLD, "plate": UI.INK}
 
 	static func vgrad(ci: CanvasItem, r: Rect2, top: Color, bot: Color) -> void:
+		if r.size.x < 0.5 or r.size.y < 0.5:
+			return   # nothing to see, and a flat quad is a polygon that can't be filled
 		ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 			PackedColorArray([top, top, bot, bot]))
 
 	static func hgrad(ci: CanvasItem, r: Rect2, left: Color, right: Color) -> void:
+		if r.size.x < 0.5 or r.size.y < 0.5:
+			return
 		ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 			PackedColorArray([left, right, right, left]))
 
 	static func rgrad(ci: CanvasItem, poly: PackedVector2Array, top_y: float, bot_y: float, top: Color, bot: Color) -> void:
 		## A polygon shaded top to bottom (cabinet bodies, plates).
+		var bb := Rect2(poly[0], Vector2.ZERO) if poly.size() > 0 else Rect2()
+		for p in poly:
+			bb = bb.expand(p)
+		if poly.size() < 3 or bb.size.x < 0.5 or bb.size.y < 0.5:
+			return   # a collapsed shape (a first frame, a squash at nothing)
 		var cols := PackedColorArray()
 		for p in poly:
 			cols.append(top.lerp(bot, clampf((p.y - top_y) / maxf(1.0, bot_y - top_y), 0.0, 1.0)))
@@ -1281,6 +1290,12 @@ class SlotMachine extends Control:
 			return
 		SlotsPage.Cab.room(_bg, size, _L, _st)
 		SlotsPage.Cab.cabinet(_bg, _L, _st, String(SlotMath.THEMES[theme_id]["name"]).to_upper())
+
+	func _tiny() -> bool:
+		## A computer: a stage too small for the cabinet (a first frame or a
+		## window shrunk to almost nothing) draws nothing at all, as _bg does:
+		## its parts would make polygons that can't be filled.
+		return size.x < 160.0 or size.y < 160.0
 
 	func _draw() -> void:
 		if size.x < 40.0 or size.y < 40.0 or _desk:
@@ -1413,6 +1428,8 @@ class SlotMachine extends Control:
 
 	func _draw_reels() -> void:
 		## Drawn in _reels, which clips: spinning symbols never spill out.
+		if _desk and _tiny():
+			return
 		var ci: Control = _reels
 		var w := _window()
 		ci.draw_set_transform(-w.position)
@@ -1560,6 +1577,8 @@ class SlotMachine extends Control:
 
 	func _draw_over() -> void:
 		## Win lines and banners, above the reels. Never takes a tap.
+		if _desk and _tiny():
+			return
 		var ci: Control = _over
 		var s := size
 		var w := _window()
