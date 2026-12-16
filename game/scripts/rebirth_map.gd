@@ -37,6 +37,12 @@ var pan := Vector2.ZERO:      # screen offset of the centre from the view middle
 var home_pan := Vector2.ZERO   # phone: the start view centres the tree left of the zoom buttons (a3 M12)
 var home_zoom := 0.62   # the starting zoom: smaller on a short (sideways) map so names have room
 var desk := false       # a computer: search, minimap, keys, a card under the pointer
+## Phone: the key panel in the map's bottom left. Off when the page shows
+## the key beside the map (wide), so it never sits over nodes on a short map.
+var show_legend := true:
+	set(v):
+		show_legend = v
+		queue_redraw()
 var selected := ""      # desktop: the node shown in the panel
 var label_rects: Array = []   # where the branch names went (for the tests)
 
@@ -928,7 +934,8 @@ func _paint_over(c: Control) -> void:
 	taken.append_array(label_rects)
 	_names(c, vis, clear, taken)
 	if not desk:
-		_draw_legend(c)
+		if show_legend:
+			_draw_legend(c)
 		_round_corners(c, 16.0)
 	if _mini != null and _mini.visible:
 		_mini_frame(c)
@@ -952,7 +959,7 @@ func _names(c: Control, vis: Array, clear: Clear, taken: Array) -> void:
 	var keep_out: Array = []
 	if _btns != null:
 		keep_out.append(_btns.get_rect().grow(6.0))
-	if not desk:
+	if not desk and show_legend:
 		keep_out.append(_legend_rect().grow(6.0))
 	if _mini != null and _mini.visible:
 		keep_out.append(_mini.get_rect().grow(6.0))

@@ -98,6 +98,12 @@ func build() -> void:
 	_left.add_theme_constant_override("separation", 12)
 	_left.custom_minimum_size.x = LEFT_MIN
 	_split.add_child(_left)
+	# Wide: the map's key stands in its own card under the hero (on the map
+	# it sat over nodes and names on a short window, and the column was
+	# empty under the card).
+	var kc := card(_left)
+	_key_card = kc.get_parent()
+	padded(kc, 12, 0).add_child(KeyStrip.new())
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
 	resized.connect(func(): _fit_map.call_deferred())   # a resized window gives the map its new room
 
@@ -135,6 +141,9 @@ func _ready() -> void:
 	_arrange()
 
 
+var _key_card: Control   # wide: the map's key under the hero card
+
+
 func _arrange() -> void:
 	## One column: title, hero card, legend and the map one under another.
 	## Wide: title, hero and legend in a left column; the map fills the
@@ -162,6 +171,7 @@ func _arrange() -> void:
 		_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_split.add_child(_view)
 		body.add_child(_split)
+		_left.move_child(_key_card, -1)
 	elif not land and _split.get_parent() != null:
 		body.remove_child(_split)
 		for n in nodes:
@@ -170,6 +180,7 @@ func _arrange() -> void:
 				body.add_child(n)
 		_split.remove_child(_view)
 		body.add_child(_view)
+	_view.show_legend = not land
 	_fit_map.call_deferred()
 
 
