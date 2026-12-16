@@ -11,6 +11,7 @@ var level_l: Label
 var run_b: Button
 var next_l: Label
 var buy_b: Button
+var cols: BoxContainer   # a phone or tablet: the dial beside the rest on a low, wide window
 
 
 func _init() -> void:
@@ -19,12 +20,28 @@ func _init() -> void:
 
 
 func build_app() -> void:
+	var side: VBoxContainer = content
+	if not Kit.desktop:
+		# A low, wide window (a phone on its side): the dial on the left at its
+		# full size, the level, Run test and the next level on the right.
+		# Otherwise one column, as it always was.
+		cols = BoxContainer.new()
+		cols.name = "SpeedCols"
+		cols.vertical = true
+		cols.add_theme_constant_override("separation", 12)
+		content.add_child(cols)
+		side = VBoxContainer.new()
+		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		side.add_theme_constant_override("separation", 12)
 	dial = Dial.new()
-	content.add_child(dial)
+	(cols if cols != null else content).add_child(dial)
+	if cols != null:
+		cols.add_child(side)
+		resized.connect(_arrange)
 	level_l = UI.label("", Kit.fs_figure(), UI.TEXT)
 	level_l.add_theme_font_override("font", UI.DISPLAY)
 	level_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(level_l)
+	side.add_child(level_l)
 	run_b = UI.secondary_btn("Run test")
 	run_b.name = "RunTest"
 	run_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -32,10 +49,10 @@ func build_app() -> void:
 	run_b.pressed.connect(func():
 		Kit.tick()
 		run())
-	content.add_child(run_b)
+	side.add_child(run_b)
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 6 if Kit.desktop else 10, 14, 12))
-	content.add_child(card)
+	side.add_child(card)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	card.add_child(row)
@@ -48,6 +65,18 @@ func build_app() -> void:
 	buy_b.pressed.connect(_buy)
 	row.add_child(buy_b)
 	run.call_deferred()
+
+
+func _arrange() -> void:
+	## Two columns once the window is wide and low (wider than 1.3 times its
+	## height); the dial then may take most of the window's height.
+	var two := size.x >= 520.0 and size.x > size.y * 1.3
+	if cols.vertical != two:
+		return
+	cols.vertical = not two
+	(cols.get_child(1) as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER if two else Control.SIZE_FILL
+	dial.share = 0.85 if two else Dial.SHARE
+	dial._fit()
 
 
 static func mbps_text(v: float) -> String:
@@ -111,6 +140,8 @@ class Dial:
 	var _from := 0.0
 	var _t := 1.0
 	const SECS := 1.4
+	const SHARE := 0.46   # a phone: the most of the window's height the dial takes
+	var share := SHARE
 
 	func _init() -> void:
 		name = "Dial"
@@ -124,7 +155,7 @@ class Dial:
 
 	func radius() -> float:
 		# A phone: the dial takes under half the window, so the next line shows.
-		return clampf(minf(size.x * 0.40, (AppWindow.art_cap(self, 0.46) - 24.0) * 0.5), 72.0, 120.0)
+		return clampf(minf(size.x * 0.40, (AppWindow.art_cap(self, share) - 24.0) * 0.5), 72.0, 120.0)
 
 	func _fit() -> void:
 		var h := radius() * 2.0 + 24.0
