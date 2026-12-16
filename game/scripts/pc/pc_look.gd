@@ -48,8 +48,9 @@ static func btn() -> Vector2:
 
 
 static func icon_cell() -> Vector2:
-	## A desktop icon: picture and its name under it.
-	return Vector2(84, 76) if Kit.desktop else Vector2(88, 92)
+	## A desktop icon: picture and its name under it. A computer's cell holds
+	## a two-line name ("Crypto Miner") clear of the icon below.
+	return Vector2(84, 88) if Kit.desktop else Vector2(88, 92)
 
 
 static func bevel(ci: CanvasItem, r: Rect2, raised := true, face: Color = FACE) -> void:

@@ -159,6 +159,15 @@ class Dial:
 			return 0.0
 		return pow(10.0, LO + clampf(shown, 0.0, 1.0) * (HI - LO)) if _t < 1.0 else mbps
 
+	func _mark(f: Font, fs: int, at: Vector2, t: String, rim: bool) -> void:
+		## A dial number centred on `at`; `rim` rings it in the dish's colour.
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var p := at + Vector2(-tw * 0.5, fs * 0.35)
+		if rim:
+			draw_string_outline(f, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, UI.BG)
+		draw_string(f, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+
+
 	func _draw() -> void:
 		var rad := radius()
 		var c := Vector2(size.x * 0.5, rad + 12.0)
@@ -177,12 +186,18 @@ class Dial:
 			var a: float = a0 + sweep * pos_of(float(m[0]))
 			var dir := Vector2(cos(a), sin(a))
 			draw_line(c + dir * (rad - 18.0), c + dir * (rad - 26.0), UI.SUB, 2.0, true)
-			var tw := f.get_string_size(String(m[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			draw_string(f, c + dir * (rad - 40.0) + Vector2(-tw * 0.5, fs * 0.35), String(m[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+			if not Kit.desktop:
+				_mark(f, fs, c + dir * (rad - 40.0), String(m[1]), false)
 		# The needle.
 		var na := a0 + sweep * clampf(shown, -0.02, 1.02)
 		var nd := Vector2(cos(na), sin(na))
 		draw_line(c - nd * 10.0, c + nd * (rad - 14.0), UI.TEXT, 3.0, true)
+		if Kit.desktop:
+			# On a computer the numbers sit over the needle, ringed in the
+			# dish's colour, so the one it points at still reads ("10").
+			for m in marks:
+				var a: float = a0 + sweep * pos_of(float(m[0]))
+				_mark(f, fs, c + Vector2(cos(a), sin(a)) * (rad - 40.0), String(m[1]), true)
 		draw_circle(c, 7.0, PcLook.FACE)
 		draw_circle(c, 3.0, UI.INK)
 		# The speed, counting with the needle.

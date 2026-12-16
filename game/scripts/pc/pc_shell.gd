@@ -418,10 +418,13 @@ func _open_rects() -> Array:
 
 
 func _start_spot(sz: Vector2) -> Vector2:
-	## Right of the icons when the window fits there, else as far right as it can go.
+	## Right of the icons when the window fits there; else it covers the
+	## icon column whole (no slivers of names peeking out at its left edge).
 	var fit_x := maxf(0.0, layer.size.x - sz.x - 8.0)
-	var ir := icons_right() + 12.0
-	return Vector2(minf(maxf(ir, 8.0), fit_x), 16.0)
+	var ir := maxf(icons_right() + 12.0, 8.0)
+	if fit_x < ir:
+		return Vector2(minf(fit_x, ICON_PAD - 2.0), 16.0)
+	return Vector2(ir, 16.0)
 
 
 func _narrowed(a: AppWindow, sz: Vector2) -> Vector2:
@@ -805,7 +808,7 @@ class DeskIcon:
 		if _dot != null:
 			_dot.position = pic.position + Vector2(side - 6.0, -3.0)
 		pic.size = Vector2(side, side)
-		var top := pic.position.y + side + 4.0
+		var top := pic.position.y + side + (2.0 if Kit.desktop else 4.0)
 		name_l.position = Vector2(2.0, top)
 		name_l.size = Vector2(size.x - 4.0, maxf(0.0, size.y - top))
 		pivot_offset = size * 0.5
