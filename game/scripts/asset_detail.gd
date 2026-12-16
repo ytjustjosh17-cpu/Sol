@@ -32,6 +32,8 @@ var _news_box: VBoxContainer
 var _news_count := -1
 var _scrubbing := false
 var _tc: TwoCol
+const CHART_H := 180.0        # the chart in one column
+const CHART_H_WIDE := 320.0   # ...beside the buttons on a wide page
 var _kind_btn: Control     # 1.7: line or candles
 var _ath: Label            # coins: the all-time high and how far under it
 var _alert_row: Row        # coins: price alerts
@@ -44,6 +46,9 @@ func _fit_cols(_l := false) -> void:
 	## Kit.wide, which is too tight for the buttons and what you own).
 	_tc.vertical = not Plain.two_cols()
 	_tc.add_theme_constant_override("separation", 12 if _tc.vertical else 20)
+	# Side by side, the chart grows to meet the column beside it (no empty half).
+	if _chart != null:
+		_chart.custom_minimum_size.y = CHART_H if _tc.vertical else (CHART_H_WIDE if not Kit.short else CHART_H)
 
 
 func _init(k := "share", s := "") -> void:
@@ -100,9 +105,10 @@ func build() -> void:
 	var rcol := tc.right
 	_chart = PriceChart.new(sym, "1H", true)
 	_chart.show_range = true
-	_chart.custom_minimum_size = Vector2(0, 180)
+	_chart.custom_minimum_size = Vector2(0, CHART_H)
 	_chart.scrub.connect(_on_scrub)
 	lcol.add_child(_chart)
+	_fit_cols()
 	_seg = Segmented.new(RANGE_WORDS, "bare")
 	var r := clampi(int(Game.ui.get("range", 1)), 0, RANGES.size() - 1)  # default 1D, the lists' window
 	_seg.select(r)
@@ -145,7 +151,7 @@ func build() -> void:
 	buy.custom_minimum_size.y = UI.BTN_PRIMARY_H
 	h.add_child(buy)
 	# Shares: what one pays; or why there is nothing to sell yet.
-	_why = UI.label("", UI.FS_CAPTION, UI.SUB)
+	_why = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bv.add_child(_why)
@@ -467,12 +473,13 @@ func refresh() -> void:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate.get_slice(" · Earns back", 0), Plain.dur(left))   # the timer sits beside it: no second time
 		else:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · Can unlock", "Unlock")
-		_convert.modulate.a = 1.0 if free > 0.0 else 0.55
+		# All locked: the row says so in words, not a faded grey row.
+		_convert.set_texts("Convert", "%s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1)) if free > 0.0 else "All locked")
 	Page.set_enabled(_sell, free > 0.0, false)
 	# Why Sell can't be used goes on the button itself, so it can't be missed.
 	var sell_t := "Sell"
 	if free <= 0.0 and locked > 0.0:
-		sell_t = ("Sell · Locked " + Plain.dur(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "Sell · Unlock first"
+		sell_t = "Sell · Locked" if Game.stake_left(sym) > 0.0 else "Sell · Unlock first"   # the time left is on the Locked row
 	if _sell.text != sell_t:
 		_sell.text = sell_t
 	var why := ""
@@ -482,9 +489,13 @@ func refresh() -> void:
 		# 1.4: dividends grow the longer you keep a holding (the pay shown includes it).
 		var hd := int(Game.share_held_days(sym))
 		# Plain words (a3 M13): "Kept 3 days +3%", "More sectors +8%".
-		why = "Kept %d day%s %s" % [hd, "" if hd == 1 else "s", bonus_text(Game.hold_bonus(sym))]
+		# Nothing yet (day 0, no bonus) says nothing: "Kept 0 days +0%" was noise.
+		var parts: Array = []
+		if hd > 0 or Game.hold_bonus(sym) > 0.0:
+			parts.append("Kept %d day%s %s" % [hd, "" if hd == 1 else "s", bonus_text(Game.hold_bonus(sym))])
 		if Game.portfolio_bonus() > 0.0:
-			why += " · More sectors %s" % bonus_text(Game.portfolio_bonus())
+			parts.append("More sectors %s" % bonus_text(Game.portfolio_bonus()))
+		why = " · ".join(parts)
 	_why.text = why
 	_why.visible = why != ""
 	var news_n := int(Game.counters.get("news_total", 0))

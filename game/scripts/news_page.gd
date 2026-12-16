@@ -129,10 +129,11 @@ static func news_row(item: Dictionary, chevron: bool, keep_gap := false) -> Row:
 	var move := move_text(item)
 	# The company's or coin's logo at the start, so a headline is easy to place.
 	var sym := String(item.get("sym", ""))
-	if not Game._stock(sym).is_empty() or not Game._coin(sym).is_empty():
+	if not Game._stock(sym).is_empty() or not Game._coin(sym).is_empty() or UI.SECTOR_COL.has(sym):
+		# Sector-wide news gets a disc in its sector's tone with the first letter, never a blank hole.
 		r.set_lead(AssetTile.new(sym, 32.0))
 	else:
-		# Sector-wide news has no logo: an empty space keeps the headlines in line.
+		# The crypto mood has no mark: an empty space keeps the headlines in line.
 		var sp := Control.new()
 		sp.custom_minimum_size = Vector2(32, 32)
 		r.set_lead(sp)

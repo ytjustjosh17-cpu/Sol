@@ -8,6 +8,7 @@ var _rent: Label
 var _sell: Button
 var _imps: Array = []
 var _tenant: Label
+var _tc: TwoCol
 
 
 func _init(i := 0) -> void:
@@ -25,6 +26,7 @@ func build() -> void:
 	_place = UI.label(p[1], UI.FS_SECONDARY, UI.SUB)
 	body.add_child(_place)
 	var tc := TwoCol.new(0.45, 0.55)
+	_tc = tc
 	body.add_child(tc)
 	var sc := Art.Scene.new(p[3], 16.0)
 	sc.seed_id = String(p[0])
@@ -79,7 +81,8 @@ func refresh() -> void:
 	if _rent == null or not Game.prop_owned(index):
 		return
 	_rent.text = Game.money_short(Game.prop_rent(index))
-	_tenant.text = "%s · Pays back in %s" % [_tenant_short(), Plain.dur(Game.prop_payback_h(index) * 3600.0)]
+	# Side by side the column is narrow: two set lines, never a lone "10h" wrapped under.
+	_tenant.text = ("%s\nPays back in %s" if not _tc.vertical else "%s · Pays back in %s") % [_tenant_short(), Plain.dur(Game.prop_payback_h(index) * 3600.0)]
 	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
 	if _sell.text != st:
 		_sell.text = st
@@ -97,9 +100,13 @@ func refresh() -> void:
 			r.set_texts(imp[0], BusinessPage.change_text(Game.prop_rent(index), _rent_with(k)))
 		if imps[k]:
 			BusinessPage.plain_value(r, "Done")
+			r.value_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT   # one right edge with the waits
 		else:
 			var can := Game.cash >= cost
-			PriceChip.row(r, Game.money_short(cost) if can else PriceChip.wait_text(Game.money_short(cost), cost), PriceChip.state(can, k == pick))
+			var cst := PriceChip.state(can, k == pick)
+			PriceChip.row(r, Game.money_short(cost) if can else PriceChip.wait_text(Game.money_short(cost), cost), cst)
+			# A chip sits centred in its pill; plain words (a wait) line up on the right.
+			r.value_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if cst == PriceChip.WAIT else HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _tenant_short() -> String:

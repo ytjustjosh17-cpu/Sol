@@ -369,7 +369,7 @@ func _head(parent: Control, text: String) -> Label:
 	parent.add_child(h)
 	var l := UI.label(text, UI.FS_BODY, UI.TEXT, true)
 	h.add_child(l)
-	var n := UI.label("", UI.FS_CAPTION, UI.SUB)
+	var n := UI.label("", UI.FS_SECONDARY, UI.SUB)
 	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(n)
 	_counts[l] = n
@@ -434,7 +434,7 @@ func _summary_card(parent: Control) -> void:
 	rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_reinvest_box.add_child(rv)
 	rv.add_child(UI.label("Reinvest dividends", UI.FS_SECONDARY, UI.TEXT))
-	var rsub := UI.label("Buys more shares with each payout", UI.FS_CAPTION, UI.SUB)
+	var rsub := UI.label("Payouts buy more shares", UI.FS_CAPTION, UI.SUB)
 	rsub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rv.add_child(rsub)
 	_reinvest_sw = Switch.new(Game.div_reinvest)
@@ -768,13 +768,17 @@ func refresh() -> void:
 					for done in Game.props[str(i)]["imps"]:
 						ups += 1 if done else 0
 					var up_t := "%d of %d upgrades" % [ups, Data.IMPROVEMENTS.size()] if ups < Data.IMPROVEMENTS.size() else "Fully upgraded"
-					r.set_texts(p[0], _sub_fit(r, ["%s · %s" % [p[1], up_t], up_t, String(p[1])]), Game.money_short(Game.prop_value(i)), "+%s /h" % Game.money_short(Game.prop_rent(i)))
+					var up_s := "%d/%d upgrades" % [ups, Data.IMPROVEMENTS.size()] if ups < Data.IMPROVEMENTS.size() else "Upgraded"
+					# Narrow rows keep the place with a shorter count, so every row says the same things.
+					r.set_texts(p[0], _sub_fit(r, ["%s · %s" % [p[1], up_t], "%s · %s" % [p[1], up_s], up_s, String(p[1])]), Game.money_short(Game.prop_value(i)), "+%s /h" % Game.money_short(Game.prop_rent(i)))
 					r.set_locked(false)
 				else:
 					var price := Game.prop_price(i)
 					var can := Game.cash >= price
 					# Not affordable yet: a lock and how far off it is, not a faded row.
-					var sub: String = p[1] if can else "%s · %s to go" % [p[1], Game.money_short(price - Game.cash)]
+					var togo := "%s to go" % Game.money_short(price - Game.cash)
+					# Narrow: how far off it is matters more than the town (never "£121K t...").
+					var sub: String = p[1] if can else _sub_fit(r, ["%s · %s" % [p[1], togo], togo])
 					r.set_texts(p[0], sub, Game.money_short(price), "%s /h" % Game.money_short(Game.rent_quote(i)))
 					r.set_locked(not can)
 		2:
@@ -1039,7 +1043,7 @@ func _paint_sort() -> void:
 		var label := "Sort"
 		for s in SORTS:
 			if s[0] == mode and mode != "":
-				label = "Sort: " + String(s[1])
+				label = String(s[1])   # the chosen order alone ("Rising ▾"): it fits a narrow app window
 		b.text = label + "  " + UI.DROP
 
 

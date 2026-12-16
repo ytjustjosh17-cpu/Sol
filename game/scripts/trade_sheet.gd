@@ -102,7 +102,8 @@ func _ready() -> void:
 		Kit.press_fx(_into)
 		_put("grid", _into)
 		_paint_targets()
-	_big = UI.display("", 40)
+	# A fold's cover or a 320 phone: the figure a step smaller, so the sheet stays clear of the top.
+	_big = UI.display("", UI.FS_FIGURE if Kit.narrow() else UI.FS_TITLE)
 	_put("big", _big)
 	_sub = UI.label("", UI.FS_SECONDARY, UI.TEXT)
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -116,10 +117,10 @@ func _ready() -> void:
 	wh.visible = false
 	_put("warn", wh)
 	_warn = wh
-	var wi := Icon.new("clock", UI.TEXT, 18.0)
+	var wi := Icon.new("clock", UI.WARN, 18.0)   # it resets a timer: the warning tone
 	wi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wh.add_child(wi)
-	_warn_l = UI.label("", UI.FS_SECONDARY, UI.TEXT)
+	_warn_l = UI.label("", UI.FS_SECONDARY, UI.WARN, true)
 	_warn_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_warn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	wh.add_child(_warn_l)
@@ -638,7 +639,7 @@ class AmountSlider extends Control:
 			_set_from(e.position.x)
 			accept_event()
 
-	const PAD := 20.0   # the knob (14 px) stays inside the sheet at Max
+	const PAD := 14.0   # the knob's radius: it stays inside the sheet at Max, the track lines up with the chips
 
 	func _pad() -> float:
 		return 8.0 if slim else PAD
