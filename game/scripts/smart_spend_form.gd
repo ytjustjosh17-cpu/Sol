@@ -15,6 +15,7 @@ const GATED := {"bank": "bank", "prop": "property"}   # C1: switch -> the unlock
 var value: Dictionary          # the settings as chosen here (Game.smart_clean form)
 var live := false              # true: every change saves at once (Settings)
 var seg: Segmented
+var preview: Label             # "Next press: £1.2B for +£12.4M/h"
 var _sw := {}                  # key -> [Switch, Row]
 
 
@@ -87,12 +88,23 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 		Kit.haptic("selection")
 		_changed())
 	col.add_child(seg)
+	# 1.11.x: what the next press would buy and add an hour (the press's own sums).
+	preview = UI.label("", Kit.fs_caption(), UI.sub())
+	preview.name = "SmartPreview"
+	preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(preview)
 	_gate()
+	_preview()
+
+
+func _preview() -> void:
+	preview.text = Game.smart_preview_text(float(value["frac"]), value)
 
 
 func _changed() -> void:
 	if live:
 		Game.set_smart_spend(value)
+	_preview()
 	changed.emit()
 
 
@@ -109,6 +121,7 @@ func sync(v: Dictionary) -> void:
 	if i >= 0 and seg.index != i:
 		seg.select(i)
 	_gate()
+	_preview()
 
 
 func _gate() -> void:

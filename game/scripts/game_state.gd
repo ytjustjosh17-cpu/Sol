@@ -1567,6 +1567,13 @@ const SMART_KINDS := ["biz", "shares", "crypto", "bank", "prop"]
 const SMART_FRACS := [0.25, 0.5, 1.0]
 const SMART_NOTHING_H := 100000.0   # payback past this (about 11 years) counts as paying nothing
 const SMART_FULL := 200             # a2 M4: company buys between full re-ranks (and one more at the end)
+# 1.11.x (owner: "you spend £1 billion and your income doesn't change"): the
+# bank, coin locks and graphics cards keep or grow money but add nothing to
+# income an hour, so they only take cash once no buy that raises income pays
+# back within SMART_PARK_H. Before, savings (125 h) and terms (70 h) beat
+# late company buys and took most of a late press.
+const SMART_PARK := ["savings", "term", "loan", "crypto", "gpu", "cool"]
+const SMART_PARK_H := 168.0
 
 
 static func smart_defaults() -> Dictionary:
@@ -1693,12 +1700,24 @@ func _smart_biz_opts(id: String, limit: float) -> Array:
 
 
 func _smart_office(limit: float) -> Array:
+	## 1.11.x: only the head office upgrade that raises income (Better
+	## managers), by what it adds. The rest (taps, deals, quicker builds,
+	## locks, cards) add nothing an hour, so Smart spend leaves them to the
+	## player (it bought them first, at "payback 0", up to a tenth of a press).
 	var out: Array = []
 	for u in Data.UPGRADES:
-		# Head office upgrades have no plain income, so only cheap ones (a
-		# tenth of the budget) are bought, first.
-		if not has_up(u[0]) and float(u[3]) <= limit * 0.1:
-			out.append([0.0, "office", String(u[0]), float(u[3])])
+		if String(u[0]) != "mgr" or has_up(u[0]) or float(u[3]) > limit:
+			continue
+		var b0 := 0.0
+		for id in biz.keys():
+			b0 += biz_income(id)
+		upgrades["mgr"] = true
+		var b1 := 0.0
+		for id in biz.keys():
+			b1 += biz_income(id)
+		upgrades.erase("mgr")
+		if b1 > b0:
+			out.append([float(u[3]) / (b1 - b0), "office", "mgr", float(u[3])])
 	return out
 
 
@@ -1710,8 +1729,25 @@ func _smart_unit_opt(id: String, limit: float, now_inc := -1.0) -> Array:
 	var p := unit_price(id)
 	if p > limit:
 		return []
+	if now_inc < 0.0:
+		now_inc = biz_income(id)
 	var gain := unit_gain(id, 1, now_inc)
-	return [p / gain, "unit", id, p] if gain > 0.0 else []
+	var pb := p / gain if gain > 0.0 else INF
+	# 1.11.x: a unit on the way to a milestone (5, 25, 50 units) is worth
+	# the run of units that reaches it: their price over what they add with
+	# the milestone, when that pays back sooner than the unit alone.
+	var nm := next_milestone(id)
+	var u := int(biz[id]["units"])
+	if not nm.is_empty() and int(nm[0]) - u > 1 and int(nm[0]) <= capacity(id):
+		var n := int(nm[0]) - u
+		var b := Data.business(id)
+		var tot := 0.0
+		for k in n:
+			tot += Data.unit_price(b, u - 1 + k) * _model_price(id)
+		var g2 := unit_gain(id, n, now_inc)
+		if g2 > 0.0:
+			pb = minf(pb, tot / g2)
+	return [pb, "unit", id, p] if pb < INF else []
 
 
 func smart_reserve() -> float:
@@ -1739,6 +1775,88 @@ func smart_reserve() -> float:
 
 var smart_ranks := 0   # full re-ranks in the last press (a2 M4; the robot and smoke read it)
 var smart_why := ""    # p6 F3: why the last press bought nothing ("" when it bought something)
+var smart_gain_h := 0.0   # the shown income an hour the last press really added (income_shown_h after less before)
+var smart_later_h := 0.0  # what its expansions add once built (income_if, as the press ranked them)
+var _smart_dry := false   # smart_preview: buys only change the records, then all is put back
+var _smart_dry_park := {}  # kind -> what a preview has parked there (its caps don't move in a preview)
+
+
+static func _smart_pick(opts: Array) -> Array:
+	## The option a press buys next: the quickest payback among buys that
+	## raise income an hour; parking (SMART_PARK) only when none of those
+	## pays back within SMART_PARK_H, or one parks faster than all of them.
+	var best: Array = []
+	var park: Array = []
+	for x in opts:
+		if String(x[1]) in SMART_PARK:
+			if park.is_empty() or float(x[0]) < float(park[0]):
+				park = x
+		elif best.is_empty() or float(x[0]) < float(best[0]):
+			best = x
+	if park.is_empty() or (not best.is_empty() and float(best[0]) <= SMART_PARK_H):
+		return best
+	if best.is_empty() or float(park[0]) < float(best[0]):
+		return park
+	return best
+
+
+func smart_preview(frac := -1.0, allow: Dictionary = {}) -> Dictionary:
+	## What a press would do now, without buying anything: {"spend", "gain_h",
+	## "later_h"}. It runs the press itself with buys that only change the
+	## records (no medals, goals, log or save), then puts every record back,
+	## so the sheet's number is the press's own (smoke compares the two).
+	var ok := smart_spend if allow.is_empty() else allow
+	if frac < 0.0:
+		frac = float(ok.get("frac", 0.5))
+	var keep := {"cash": cash, "biz": biz.duplicate(true), "shares": shares.duplicate(true), "props": props.duplicate(true),
+		"synergies": synergies.duplicate(true), "upgrades": upgrades.duplicate(true), "why": smart_why, "ranks": smart_ranks,
+		"gain": smart_gain_h, "later": smart_later_h, "save": _save_soon}
+	_smart_dry = true
+	_smart_dry_park = {}
+	var got: Array = []
+	got = spend_smart(frac, ok)
+	var out := {"spend": 0.0, "gain_h": smart_gain_h, "later_h": smart_later_h}
+	for g in got:
+		out["spend"] = float(out["spend"]) + float(g["spent"])
+	_smart_dry = false
+	cash = float(keep["cash"])
+	_put_back(biz, keep["biz"])
+	_put_back(shares, keep["shares"])
+	_put_back(props, keep["props"])
+	_put_back(synergies, keep["synergies"])
+	_put_back(upgrades, keep["upgrades"])
+	smart_why = String(keep["why"])
+	smart_ranks = int(keep["ranks"])
+	smart_gain_h = float(keep["gain"])
+	smart_later_h = float(keep["later"])
+	_save_soon = bool(keep["save"])
+	recalc()
+	return out
+
+
+func smart_preview_text(frac := -1.0, allow: Dictionary = {}) -> String:
+	## The sheet's line: "Next press: £1.2B for +£12.4M/h", from smart_preview.
+	var p := smart_preview(frac, allow)
+	if float(p["spend"]) < 1.0:
+		return "Next press: nothing to buy now"
+	var gt := smart_gain_text(float(p["gain_h"]), float(p["later_h"]))
+	if gt == "Income the same":
+		return "Next press: %s. Income the same" % money_short(float(p["spend"]))
+	return "Next press: %s for %s" % [money_short(float(p["spend"])), gt]
+
+
+static func _put_back(live: Dictionary, was: Dictionary) -> void:
+	## Puts a record back in place, keeping each inner Dictionary the same
+	## object (a page holding biz[id] keeps the live record).
+	for k in live.keys():
+		if not was.has(k):
+			live.erase(k)
+	for k in was.keys():
+		if live.has(k) and live[k] is Dictionary and was[k] is Dictionary:
+			(live[k] as Dictionary).clear()
+			(live[k] as Dictionary).merge(was[k])
+		else:
+			live[k] = was[k]
 
 
 func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
@@ -1750,6 +1868,10 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	# Smart spend only ever spends cash, never the bank (the owner's rule: to
 	# spend savings, withdraw them first). Every other buy works the same way.
 	smart_why = ""
+	smart_gain_h = 0.0
+	smart_later_h = 0.0
+	recalc()   # income now (a boost may have ended since the last recalc), so the change is the press's alone
+	var inc0 := income_shown_h()
 	if not (frac > 0.0) or not (cash > 0.0):
 		smart_why = "No cash to spend yet"
 		return []
@@ -1799,11 +1921,9 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 				since_full = SMART_FULL   # nothing left from the last ranking: rank afresh once
 				continue
 			break
-		var o: Array = opts[0]
-		for x in opts:
-			if float(x[0]) < float(o[0]):
-				o = x
+		var o: Array = _smart_pick(opts)
 		var c0 := cash
+		var eg := expand_gain(String(o[2])) if String(o[1]) == "expand" else 0.0
 		var bought := _smart_buy(o)
 		if _gm_live < 0.0:
 			_gm_live = global_mult()   # a buy's recalc() cleared it
@@ -1813,6 +1933,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 			since_full = SMART_FULL
 			continue
 		buys += 1
+		smart_later_h += eg
 		var label := String(bought[0])
 		if not got.has(label):
 			got[label] = [0, 0.0, String(o[1]) == "unit", String(bought[1]), String(bought[2])]
@@ -1858,16 +1979,20 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 			since_full = SMART_FULL
 	_gm_live = -1.0
 	recalc()
-	_save_soon = true
+	smart_gain_h = income_shown_h() - inc0
+	if not _smart_dry:
+		_save_soon = true
 	var out: Array = []
 	for label in order:
 		var n := int(got[label][0])
 		# Units read "Food trucks: 15 units", "Car dealer: 1 unit" (never "15 Food trucks units").
 		var txt := ("%s: %d unit%s" % [label, n, "" if n == 1 else "s"]) if bool(got[label][2]) else String(label)
 		out.append({"text": txt, "spent": float(got[label][1]), "kind": String(got[label][3]), "id": String(got[label][4])})
-	if not out.is_empty():
+	if _smart_dry:
+		pass
+	elif not out.is_empty():
 		_bump("spend_smart")
-		GameLog.info("game", "Spend smart: %d buys" % out.size())
+		GameLog.info("game", "Spend smart: %d buys, %s spent, %s/h now, %s/h when built" % [out.size(), money_short(cash_spent_sum(out)), money_short(smart_gain_h), money_short(smart_later_h)])
 	else:
 		smart_why = _smart_why_text(cash - keep, ok_kinds)
 	return out
@@ -1924,6 +2049,13 @@ func _smart_name(o: Array) -> String:
 	return String(o[1])
 
 
+static func cash_spent_sum(got: Array) -> float:
+	var t := 0.0
+	for g in got:
+		t += float(g["spent"])
+	return t
+
+
 func smart_spendable() -> float:
 	## What Spend smart can use: cash only (savings must be withdrawn first).
 	return maxf(cash, 0.0)
@@ -1934,19 +2066,28 @@ func spend_smart_now() -> Array:
 	return spend_smart(float(smart_spend.get("frac", 0.5)), smart_spend)
 
 
-static func smart_summary(got: Array, most := 4) -> String:
+static func smart_summary(got: Array, most := 4, gain_h := NAN, later_h := 0.0) -> String:
 	## One short line for the toast, from what was really bought:
-	## "Spent £4.2M: 3 companies, shares". At most `most` parts (the last
-	## then reads "more"), so it fits a narrow phone.
+	## "Spent £4.2M: 3 companies, shares. +£12.4M/h". At most `most` parts
+	## (the last then reads "more"), so it fits a narrow phone; 2 or fewer
+	## (a phone) with the income change: just "Spent £4.2M: +£12.4M/h".
+	## Only savings, a term or the loan: "Banked".
 	var total := 0.0
 	var firms := {}
 	var seen := {}
+	var banked := true
 	for g in got:
 		total += float(g["spent"])
 		var k := String(g.get("kind", "biz"))
 		if k == "biz":
 			firms[String(g.get("id", ""))] = true
 		seen[k] = int(seen.get(k, 0)) + 1
+		if not k in ["savings", "term", "loan"]:
+			banked = false
+	var head := "%s %s" % ["Banked" if banked and not got.is_empty() else "Spent", money_short(total)]
+	var gt := smart_gain_text(gain_h, later_h, most <= 2)
+	if most <= 2 and gt != "":
+		return "%s. %s" % [head, gt] if gt == "Income the same" else "%s: %s" % [head, gt]
 	var parts: Array = []
 	if not firms.is_empty():
 		parts.append("%d compan%s" % [firms.size(), "y" if firms.size() == 1 else "ies"])
@@ -1964,7 +2105,24 @@ static func smart_summary(got: Array, most := 4) -> String:
 		parts.append("PC parts")
 	if parts.size() > most:
 		parts = parts.slice(0, maxi(1, most - 1)) + ["more"]
-	return "Spent %s: %s" % [money_short(total), ", ".join(parts)]
+	var line := "%s: %s" % [head, ", ".join(parts)]
+	# 1.11.x: and what it did to income an hour (the press's real change).
+	return line if gt == "" else "%s. %s" % [line, gt]
+
+
+static func smart_gain_text(gain_h: float, later_h := 0.0, short := false) -> String:
+	## "+£12.4M/h", "+£12.4M/h, +£3M/h when built", "+£3M/h when built" or
+	## "Income the same" (NAN: nothing to say). short (a phone's toast):
+	## "+£12.4M/h" (the now part alone) and "+£3M/h later".
+	if is_nan(gain_h):
+		return ""
+	var now_s := "+%s/h" % money_short(gain_h) if gain_h >= 0.01 else ""
+	var later_s := ("+%s/h %s" % [money_short(later_h), "later" if short else "when built"]) if later_h >= 0.01 else ""
+	if now_s != "" and later_s != "":
+		return now_s if short else "%s, %s" % [now_s, later_s]   # a phone's toast: one number
+	if now_s == "" and later_s == "":
+		return "Income the same"
+	return now_s + later_s
 
 
 func _smart_all(limit: float, ok: Dictionary) -> Array:
@@ -2073,6 +2231,14 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 			out.append(sh)
 	if pc_ok and limit >= 1.0:
 		out.append_array(_smart_pc(limit))
+	if _smart_dry:
+		# A preview's caps don't move: take off what it has put in already.
+		var left: Array = []
+		for o in out:
+			var room := float(o[3]) - float(_smart_dry_park.get(String(o[1]), 0.0))
+			if room >= 1.0:
+				left.append([o[0], o[1], o[2], room])
+		out = left
 	# Never what pays (next to) nothing: over SMART_NOTHING_H to pay back.
 	return out.filter(func(o): return float(o[0]) <= SMART_NOTHING_H)
 
@@ -2192,6 +2358,11 @@ func _smart_share(limit: float) -> Array:
 func _smart_buy(o: Array) -> Array:
 	## Makes one buy from _smart_all. Returns [label, kind, id] or [] when
 	## it could not be made.
+	if _smart_dry:
+		var r := _smart_dry_buy(o)
+		if not r.is_empty() and not String(o[1]) in ["unit", "expand"] and not String(o[1]) in SMART_PARK:
+			recalc()   # as the real buy does (dividends and rent read fresh)
+		return r
 	var id := String(o[2])
 	var amt := float(o[3])
 	match String(o[1]):
@@ -2249,6 +2420,113 @@ func _smart_buy(o: Array) -> Array:
 			if improve_property(int(ik[0]), int(ik[1])):
 				return ["%s: %s" % [String(Data.property(int(ik[0]))[0]), String(Data.IMPROVEMENTS[int(ik[1])][0])], "imp", ik[0]]
 	return []
+
+
+func _smart_dry_buy(o: Array) -> Array:
+	## smart_preview's buy: the same change to the records the real buy makes
+	## (cash, units, stage timer, steps, synergies, shares, property), with no
+	## medals, goals, log or save. Parking only takes the cash.
+	var id := String(o[2])
+	var amt := float(o[3])
+	var k := String(o[1])
+	var label := k
+	var kind := k
+	match k:
+		"unit":
+			if not biz.has(id) or int(biz[id]["units"]) >= capacity(id) or cash < unit_price(id):
+				return []
+			var p := unit_price(id)
+			var s: Dictionary = biz[id]
+			cash -= p
+			s["units"] = int(s["units"]) + 1
+			match model_of(id):
+				0:
+					s["mb"] = int(s.get("mb", 0)) + 1
+				2:
+					s["mp"] = int(s.get("mp", 0)) + 1
+			s["invested"] = float(s["invested"]) + p
+			return [String(Data.business(id)["name"]), "biz", id]
+		"expand":
+			if not can_expand(id):
+				return []
+			cash -= expansion_cost(id)
+			biz[id]["exp_until"] = now() + expansion_seconds(id)
+			return ["%s to stage %d" % [String(Data.business(id)["name"]), int(biz[id]["stage"]) + 1], "biz", id]
+		"step":
+			var nx := biz_up_next(id)
+			if nx.is_empty() or not bool(nx["ready"]) or cash < float(nx["cost"]):
+				return []
+			cash -= float(nx["cost"])
+			biz[id]["ups"] = biz_up_level(id) + 1
+			return ["%s: %s" % [String(Data.business(id)["name"]), String(nx["name"])], "biz", id]
+		"office":
+			var u := upgrade(id)
+			if u.is_empty() or has_up(id) or cash < float(u[3]):
+				return []
+			cash -= float(u[3])
+			upgrades[id] = true
+			return ["Head office: %s" % String(u[1]), "office", id]
+		"open":
+			var b := Data.business(id)
+			if b.is_empty() or biz.has(id) or cash < float(b["cost"]):
+				return []
+			cash -= float(b["cost"])
+			biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}
+			if id == GAMING_ID:
+				biz[id]["edge"] = Data.EDGE_START
+				biz[id]["lv"] = house_target()
+			return ["Opened %s" % String(b["name"]), "biz", id]
+		"synergy":
+			var sy := Data.synergy(id)
+			if not synergy_ready(id) or cash < float(sy[6]):
+				return []
+			cash -= float(sy[6])
+			synergies[id] = true
+			return ["Synergy: %s" % String(sy[1]), "biz", String(sy[4])]
+		"shares":
+			var p := price(id)
+			amt = minf(amt, cash)
+			if p <= 0.0 or not (amt > 0.0):
+				return []
+			if not shares.has(id):
+				shares[id] = {"qty": 0.0, "cost": 0.0}
+			var q0 := float(shares[id]["qty"])
+			var add := amt / p
+			shares[id]["held"] = _held_s(shares[id], Data.SHARE_HOLD_DAYS) * (q0 / (q0 + add))
+			shares[id]["qty"] = q0 + add
+			shares[id]["cost"] = float(shares[id]["cost"]) + amt
+			cash -= amt
+			return ["Shares", "shares", ""]
+		"prop":
+			var i := int(id)
+			if prop_owned(i) or cash < prop_price(i):
+				return []
+			cash -= prop_price(i)
+			props[str(i)] = {"imps": [false, false, false, false, false], "held": 0.0}
+			return [String(Data.property(i)[0]), "prop", id]
+		"imp":
+			var ik := id.split(":")
+			var i := int(ik[0])
+			var c := prop_price(i) * float(Data.IMPROVEMENTS[int(ik[1])][1])
+			var imps: Array = props[str(i)]["imps"]
+			if imps[int(ik[1])] or cash < c:
+				return []
+			cash -= c
+			imps[int(ik[1])] = true
+			return ["%s: %s" % [String(Data.property(i)[0]), String(Data.IMPROVEMENTS[int(ik[1])][0])], "imp", ik[0]]
+		"gpu", "cool":
+			amt = part_price(k)
+			kind = "pc"
+	# Parking (savings, a term, the loan, coin locks, PC parts): the cash
+	# goes, nothing an hour changes, and that kind is full for the preview.
+	amt = minf(amt, cash)
+	if not (amt > 0.0):
+		return []
+	cash -= amt
+	# Cards and cooling: one a preview; the rest share one cap each (savings,
+	# terms, the loan, coin locks), so what went in comes off the next quote.
+	_smart_dry_park[k] = INF if k in ["gpu", "cool"] else float(_smart_dry_park.get(k, 0.0)) + amt
+	return [label, kind, ""]
 
 
 # ==== deals ================================================================

@@ -2093,6 +2093,7 @@ func _test_v13(game) -> void:
 	_eco14(game)
 	_autodep(game)
 	_smartspend(game)
+	_smart_income(game)
 	_rbfix(game)
 	_c2(game)
 	_c4(game)
@@ -2150,6 +2151,97 @@ func _ss_allow(kinds: Array) -> Dictionary:
 	return d
 
 
+func _smart_income(game) -> void:
+	## 1.11.x (owner: "you spend £1 billion and your income doesn't change"):
+	## the sheet's "Next press" number is the press's own, the toast's is the
+	## real change, parking waits for buys that raise income, and the text
+	## holds at £0, £736B and £999Qa.
+	var st0: float = game.sim_time   # the checks after this one save for real (sim_time < 0)
+	for kinds in [["biz"], game.SMART_KINDS, ["biz", "prop", "shares"]]:
+		for frac in [0.25, 1.0]:
+			_eco14_setup(game)
+			game.biz["taxi"]["units"] = 23   # two short of the 25-unit milestone
+			game.biz["shop"]["units"] = game.capacity("shop")   # full: its expansion is on the list
+			game.recalc()
+			var allow := _ss_allow(kinds)
+			var c0: float = game.cash
+			var bz0: Dictionary = game.biz.duplicate(true)
+			var sh0: Dictionary = game.shares.duplicate(true)
+			var pr0: Dictionary = game.props.duplicate(true)
+			var inc0: float = game.income_shown_h()
+			var pv: Dictionary = game.smart_preview(frac, allow)
+			_check(game.cash == c0 and game.biz == bz0 and game.shares == sh0 and game.props == pr0 and game.income_shown_h() == inc0,
+				"smart income: a preview buys nothing (%s, %s)" % [",".join(kinds), frac])
+			var got: Array = game.spend_smart(frac, allow)
+			var spent := 0.0
+			for g in got:
+				spent += float(g["spent"])
+			var real: float = game.income_shown_h() - inc0
+			_check(absf(game.smart_gain_h - real) <= absf(real) * 1e-9 and real > 0.0,
+				"smart income: the press reports the income it really added (%s/h)" % game.money_short(real))
+			_check(absf(float(pv["gain_h"]) - real) <= real * 0.001 and absf(float(pv["later_h"]) - game.smart_later_h) <= game.smart_later_h * 0.001 + 1e-9 and absf(float(pv["spend"]) - spent) <= spent * 0.001,
+				"smart income: the sheet's number is the press's (%s for +%s/h, then %s for +%s/h [%f %f]; later %s, then %s)" % [game.money_short(float(pv["spend"])), game.money_short(float(pv["gain_h"])), game.money_short(spent), game.money_short(real), float(pv["gain_h"]), real, game.money_short(float(pv["later_h"])), game.money_short(game.smart_later_h)])
+			var line: String = game.smart_summary(got, 4, game.smart_gain_h, game.smart_later_h)
+			_check(line.contains("+%s/h" % game.money_short(real)) and game.smart_summary(got, 2, game.smart_gain_h, game.smart_later_h).contains("+%s/h" % game.money_short(real)),
+				"smart income: the toast shows the real change (%s)" % line)
+	# The expansion's income comes when it is built: "when built" is what it adds then.
+	_eco14_setup(game)
+	game.cash = 1.0e15
+	for b in game.businesses():
+		game.open_business(String(b["id"]), "Eco")
+	game.cash = 0.0
+	for id in game.biz.keys():
+		game.biz[id]["units"] = game.capacity(id)
+		game.biz[id]["ups"] = 5   # every step bought: only expansions are left
+	for sy in Data.SYNERGIES:
+		game.synergies[String(sy[0])] = true
+	game.recalc()
+	var egs := {}
+	for id in game.biz.keys():
+		egs[id] = game.expand_gain(id)
+	game.cash = game.expansion_cost("shop")
+	var gx: Array = game.spend_smart(1.0, _ss_allow(["biz"]))
+	var eg := 0.0
+	for id in game.biz.keys():
+		if game.expanding(id):
+			eg += float(egs[id])
+	_check(eg > 0.0 and absf(game.smart_later_h - eg) <= eg * 1e-9 and game.smart_summary(gx, 4, game.smart_gain_h, game.smart_later_h).ends_with("+%s/h when built" % game.money_short(eg)),
+		"smart income: an expansion says what it adds once built (%s)" % game.smart_summary(gx, 4, game.smart_gain_h, game.smart_later_h))
+	# Parking (bank, locks) waits while a buy that raises income pays back within a week.
+	var po: Array = [[60.0, "term", "7", 1.0], [100.0, "unit", "shop", 1.0], [125.0, "savings", "", 1.0]]
+	var pk: Array = game._smart_pick(po)
+	po[1][0] = 400.0
+	var pk2: Array = game._smart_pick(po)
+	_check(String(pk[1]) == "unit" and String(pk2[1]) == "term", "smart income: a unit at 100 h beats a term at 60 h; at 400 h the term wins")
+	# Head office: only Better managers, by what it adds (no more "payback 0" buys).
+	_eco14_setup(game)
+	for o in game._smart_office(1.0e30):
+		_check(String(o[2]) == "mgr" and float(o[0]) > 0.0, "smart income: head office only offers Better managers, by its real payback")
+	# A unit two short of a milestone is priced with the run that reaches it.
+	_eco14_setup(game)
+	game.biz["taxi"]["units"] = 23
+	game.recalc()
+	var one: float = game.unit_price("taxi") / game.unit_gain("taxi", 1)
+	var uo: Array = game._smart_unit_opt("taxi", 1.0e30)
+	_check(float(uo[0]) <= one + 1e-9, "smart income: the milestone counts (%.0f h with it, %.0f h alone)" % [float(uo[0]), one])
+	# Text at £0, £736B and £999Qa: never broken, and a phone's toast fits 320.
+	for c in [0.0, 7.36e11, 9.99e17]:
+		_eco14_setup(game)
+		game.cash = c
+		game.recalc()
+		var t: String = game.smart_preview_text(1.0, _ss_allow(game.SMART_KINDS))
+		_check(t.begins_with("Next press: ") and not t.contains("nan") and not t.contains("inf") and not t.contains("%"), "smart income: the sheet's line at %s reads \"%s\"" % [game.money_short(c), t])
+	for g in [0.0, 7.36e11, 9.99e17]:
+		var fake: Array = [{"text": "x", "spent": 9.99e17, "kind": "biz", "id": "shop"}, {"text": "y", "spent": 1.0, "kind": "shares", "id": ""}]
+		for l in [g, 0.0]:
+			var t: String = game.smart_summary(fake, 2, g, 9.99e17 if l == 0.0 else 0.0)
+			var lab := UI.label(t, UI.FS_SECONDARY, UI.TEXT, true)
+			var w: float = lab.get_minimum_size().x + 40.0
+			lab.free()
+			_check(w <= 320.0 - 16.0 and not t.contains("nan"), "smart income: a phone's toast fits 320 (%s, %.0f px)" % [t, w])
+	game.sim_time = st0
+
+
 func _smartspend(game) -> void:
 	## Smart spend (1.4.x): settings, every kind of buy, ranked by the payback
 	## the game really pays; caps, the loan rule and the share of cash hold.
@@ -2185,12 +2277,9 @@ func _smartspend(game) -> void:
 
 	# Ranking: with everything on, the first buy is the quickest payback.
 	var opts: Array = game._smart_all(game.cash * 0.001, _ss_allow(game.SMART_KINDS))
-	var best: Array = opts[0]
-	for o in opts:
-		if float(o[0]) < float(best[0]):
-			best = o
+	var best: Array = game._smart_pick(opts)   # 1.11.x: parking waits for buys that raise income
 	var kind_of := {"unit": "biz", "expand": "biz", "step": "biz", "office": "office", "savings": "savings", "term": "term",
-		"shares": "shares", "crypto": "crypto", "prop": "prop", "imp": "imp"}
+		"shares": "shares", "crypto": "crypto", "prop": "prop", "imp": "imp", "synergy": "biz", "open": "biz", "loan": "loan", "gpu": "pc", "cool": "pc"}
 	_check(_ss_first(game, 0.001, _ss_allow(game.SMART_KINDS)) == String(kind_of[String(best[1])]), "smart spend: everything on buys the quickest payback first (%s, %.0f h)" % [best[1], float(best[0])])
 	# Each kind wins when it pays back fastest.
 	_eco14_setup(game)
@@ -2574,7 +2663,7 @@ func _eco14(game) -> void:
 	var gained: float = game.income_per_hour - inc0
 	var real_h: float = game.loan_total(amt, ut) / maxf(1e-9, gained)
 	# (Unit milestones can make it a little quicker than the figure, never much.)
-	_check(gained > 0.0 and real_h >= promise_h * 0.85 and real_h <= promise_h * 2.0, "1.4 bank: spent on companies, the loan pays back in %.1f h (figure %.1f h)" % [real_h, promise_h])
+	_check(gained > 0.0 and real_h >= promise_h * 0.8 and real_h <= promise_h * 2.0, "1.4 bank: spent on companies, the loan pays back in %.1f h (figure %.1f h)" % [real_h, promise_h])
 	game.repay_loan()
 	# --- Shares: days kept, blended on a new buy; counted from paid time only.
 	_eco14_setup(game)

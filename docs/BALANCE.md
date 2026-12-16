@@ -908,6 +908,38 @@ Never faster than a careful player. With shares and All on, spare cash goes into
 
 Exploits checked: buying and selling at once loses the 0.5% spread (smoke); topping up a 10-day holding just before the hourly payout and selling the top-up after pays at best 0.31% for that hour (every sector held, full bonus), under the 0.5% spread (smoke); savings interest is paid every second, so there is no tick to time; a term's rate is fixed and its cap holds; cash under £1 or in the minus buys nothing; the settings survive a rebirth but nothing else does. Known cost, not an exploit: adding to a coin's lock restarts that coin's 24 hours (the lock rule since 1.4).
 
+### Smart spend shows its income (1.11.x)
+
+Owner: "sometimes it feels like you spend like £1 billion and your income doesn't change at all." Measured with `SIM_SMART=1 SIM_SMART_LOG=1` (one line a press: spent, shown income before and after, money by kind; `SIM_SMART_LOG_ITEMS=1` lists the buys), seed 1, 40 days, and the rate robot through rebirths. Why it happened:
+
+- **Parking ranked above income.** Savings (125 h) and a 7-day term (70 h) beat company and share buys that paid back in 100 to 300 h, and coin locks and graphics cards rode along. None of them moves the income an hour Earn shows. Before: of £52Qa pressed in 40 days, £45Qa went to savings, terms and shares, and 54 of 159 presses added nothing an hour (day 17.9: £6.89T into a term, +£0/h; day 19.5: £24.7T for +£25B/h, 985 h).
+- **Head office upgrades at "payback 0".** Up to a tenth of every press went first on upgrades that add no income (day 7.75: Better vault, £100M).
+- **Expansions pay after their timer**, so a press that started one looked wasted.
+- **Steps and late units are slow by design** (90 h and more): £1.2B on a £1.3B/h income added £15M/h (day 9.75), real but too small to notice without a number.
+- **Milestones**: units on the way to 5, 25 or 50 were priced one at a time, so the run that reaches the milestone looked worse than it is.
+
+The fix (`game_state.gd`, Smart spend):
+
+- `_smart_pick()`: the bank, coin locks and PC parts (`SMART_PARK`) only take cash once no affordable buy that raises income pays back within `SMART_PARK_H` (168 h), or when one parks faster than every income buy. Otherwise the quickest payback, as before.
+- `_smart_office()`: only Better managers, priced by the income it adds.
+- `_smart_unit_opt()`: the next unit's payback is the better of the unit alone and the run of units to the next milestone (their prices over what they add with it).
+- `smart_gain_h` (the shown income after less before, `income_shown_h()`) and `smart_later_h` (what started expansions add once built, `expand_gain()`) after every press; the toast reads them (`smart_summary()`, `smart_gain_text()`): "Spent £1.2B: +£12.4M/h" on a phone, "... 3 companies, shares. +£12.4M/h, +£3M/h when built" wider, "Banked £5T. Income the same" when it only parked.
+- `smart_preview()`: the press itself in a dry mode (buys change only the records, parking only takes cash off its cap), then every record is put back. The sheet's "Next press: £1.2B for +£12.4M/h" reads it. Smoke `_smart_income` compares it with the real press (within 0.1%; equal on every case tried), checks the preview changes nothing, the expansion's "when built" number, the pick rule, the milestone run, and the text at £0, £736B and £999Qa (a phone's toast at most 304 px).
+
+After (seed 1; the run plays differently, so it is not the same presses): 45 of 155 presses added nothing an hour, and 41 of those had no buy that raises income at all (every company full or building, shares at their cap), so they only banked and said so. Day 17.9: £2.45T for +£74.8B/h (33 h); day 9.75: £970M for +£114M/h.
+
+Robot, 40 days (the rate robot 80), seed 1, 90% day before / after:
+
+| Player | Before | After |
+|---|---|---|
+| Normal | 14.8 | 14.9 |
+| Keen creator (`SIM_VIDEOS=1`) | 14.3 | 14.5 |
+| Greedy miner (`SIM_GREEDY=1`) | 15.9 | 15.5 |
+| Whole tree (`SIM_FULL=1 SIM_REBIRTH=rate`) | 48.75 | 48.75 |
+| Smart spend, every kind, All (`SIM_SMART=1`), seeds 1 / 2 | 19.8 / 20.5 | 20.3 / 21.8 |
+
+The game did not get faster: the normal robots moved by at most 0.4 days (the greedy miner, which reads the company ranking through `best_buy`), inside the targets, so nothing was retuned. Smart spend is a little later: it no longer buys Fast builders and Express permits (quicker expansions) by itself.
+
 ### Open questions for the owner
 
 - (Answered in 1.5.x, a1 M13) The tree's mining nodes (+1,058% in all) now also lift the mining cap a point per +100%.

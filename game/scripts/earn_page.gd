@@ -1418,7 +1418,7 @@ func _do_spend() -> void:
 	Kit.haptic("success")
 	Game.flush_changes()
 	# A phone toast is one line: at most two parts there ("3 companies, more").
-	Kit.toast(Game.smart_summary(got, 4 if Kit.desktop or Kit.wide else 2))
+	Kit.toast(Game.smart_summary(got, 4 if Kit.desktop or Kit.wide else 2, Game.smart_gain_h, Game.smart_later_h))
 	_refresh()
 
 

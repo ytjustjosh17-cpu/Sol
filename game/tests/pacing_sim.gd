@@ -428,7 +428,10 @@ func _spend() -> void:
 			if OS.get_environment("SIM_SMART_BENCH") == "1":
 				_smart_bench()
 			var t_us := Time.get_ticks_usec()
+			var inc0: float = g.income_shown_h()
 			var sm_got: Array = g.spend_smart_now()
+			if OS.get_environment("SIM_SMART_LOG") == "1" and not sm_got.is_empty():
+				_smart_log(sm_got, inc0)
 			var t_ms := float(Time.get_ticks_usec() - t_us) / 1000.0
 			smart_ms_max = maxf(smart_ms_max, t_ms)
 			smart_ms_sum += t_ms
@@ -502,6 +505,33 @@ func _spend() -> void:
 
 
 var bench_worst := 0.0
+
+
+func _smart_log(got: Array, inc0: float) -> void:
+	## SIM_SMART_LOG=1: one line a press: day, spent, shown income before and
+	## after, and what each kind took (money that adds no shown income at once).
+	var spent := 0.0
+	var by := {}
+	for x in got:
+		spent += float(x["spent"])
+		var k := String(x["kind"])
+		by[k] = float(by.get(k, 0.0)) + float(x["spent"])
+	var inc1: float = g.income_shown_h()
+	var parts: Array = []
+	for k in by.keys():
+		parts.append("%s=%s" % [k, g.money_short(by[k])])
+	var bi := 1e30
+	var bk := ""
+	for o in g._smart_all(1e30, {"biz": true, "shares": true, "prop": true}):
+		if float(o[0]) < bi:
+			bi = float(o[0])
+			bk = String(o[1])
+	parts.append("best_income_h=%d(%s)" % [int(minf(bi, 1e9)), bk])
+	if OS.get_environment("SIM_SMART_LOG_ITEMS") == "1":
+		for x in got:
+			parts.append("[%s %s]" % [x["text"], g.money_short(x["spent"])])
+		parts.append("later=%s/h" % g.money_short(g.smart_later_h))
+	print("SMARTLOG day=%.2f run=%d spent=%s inc0=%s inc1=%s cash=%s %s" % [(g.sim_time - g.started_at) / 86400.0, run, String.num_scientific(spent), String.num_scientific(inc0), String.num_scientific(inc1), String.num_scientific(g.cash), " ".join(parts)])
 
 
 func _smart_bench() -> void:

@@ -1,5 +1,12 @@
 # Changelog
 
+## Smart spend: you see what each press adds
+
+- Smart spend now shows what it does to your income. The settings sheet says what the next press would spend and add ("Next press: £1.2B for +£12.4M/h"), and the message after a press shows the real change ("Spent £1.2B: +£12.4M/h"). An expansion's income comes when it is built, so it reads "+£3M/h when built".
+- Money no longer goes into the bank, coin locks or graphics cards while a company, property or share buy would raise your income within a week. Those only take what is left, and the message says "Banked £5T. Income the same" when that is all it did.
+- Smart spend no longer buys head office upgrades that add no income (Better vault, Card coolers, Fast builders and the rest). Better managers is still bought when it pays back.
+- A unit on the way to 5, 25 or 50 units now counts the milestone it reaches, so Smart spend finishes the run of units instead of stopping one short.
+
 ## Phone and tablet: every screen looked over
 
 - Every phone screen was checked by eye at 320 x 568, 390 x 844 and 430 x 932 (and tablets at 768 x 1024 and an 800 x 600 window), every size in the device list by the device test, and with £0, £736 billion and £999 quadrillion. About 100 problems were fixed.
