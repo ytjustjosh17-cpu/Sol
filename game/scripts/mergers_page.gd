@@ -10,6 +10,7 @@ var _hero: Stack
 var _hero_id := "-"
 var _merged_ms := -100000   # when the last merge went through
 var _dv: DeskView           # desktop: the table and the chosen merger's panel
+var _pins: Array = []       # the pictures and intro: a fixed left column on a phone held sideways
 
 
 func _init() -> void:
@@ -26,8 +27,7 @@ func build() -> void:
 	var intro := UI.label("Bonuses last until you rebirth.", UI.FS_SECONDARY, UI.SUB)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
-	pin_left(_hero)   # sideways: pictures and intro stand on the left, the list scrolls
-	pin_left(intro)
+	_pins = [_hero, intro]   # sideways: pictures and intro stand on the left, the list scrolls
 	# One list, like Head office: the open merger unfolds in place.
 	var c := card()
 	for m in Data.MERGERS:
@@ -80,6 +80,30 @@ func build() -> void:
 		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		p.add_child(reason)
 		_cards.append([m, row, p.get_parent(), rows, btn, chip, reason])
+
+
+func _apply_split() -> void:
+	## Only a phone held sideways (Kit.short) pins the pictures and intro on
+	## the left: there the height is what's short. A tablet or a big window
+	## keeps one column (the list alone on the right left the left side empty).
+	if Kit.short and _left_nodes.is_empty():
+		for n in _pins:
+			pin_left(n)
+	elif not Kit.short and not _left_nodes.is_empty():
+		var back: Array = _left_nodes.duplicate()
+		back.sort_custom(func(a, b): return int(a[1]) < int(b[1]))
+		for it in back:
+			var n: Control = it[0]
+			if _left_box != null and n.get_parent() == _left_box:
+				_left_box.remove_child(n)
+				body.add_child(n)
+				if int(it[1]) >= 0:
+					body.move_child(n, mini(int(it[1]), body.get_child_count() - 1))
+		_left_nodes.clear()
+		if _left_box != null:
+			_left_box.visible = false
+		scroll.offset_left = 0.0
+	super()
 
 
 func _effect(m: Dictionary) -> String:
