@@ -57,7 +57,8 @@ static func open(k: String, s: String, m: String) -> void:
 	ts.sym = s
 	ts.mode = m
 	var title: String = {"buy": "Buy ", "sell": "Sell ", "convert": "Convert ", "lock": "Lock ", "chips_in": "Buy chips", "chips_out": "Cash out", "bank_in": "Deposit", "bank_out": "Withdraw", "loan": "Borrow", "loan_pay": "Pay back", "bot_in": "Deposit to the bot", "bot_out": "Withdraw from the bot"}[m] + s
-	ts.set_meta("wide_sheet", true)   # Kit sizes the card with sheet_width(true): room for two columns
+	if wants_wide():
+		ts.set_meta("wide_sheet", true)   # Kit sizes the card with sheet_width(true): room for two columns
 	if Kit.desktop:
 		# A computer: the dialog carries its own buttons (the trade, Cancel);
 		# Enter presses the trade even when the amount box hasn't the keyboard.
@@ -238,12 +239,26 @@ func _make_terms() -> Segmented:
 
 
 func _on_layout(_l: bool) -> void:
+	# Kit re-sizes the card a frame later from its "wide_sheet" flag: set it
+	# for the new size first (a tablet turned to a short window, or back).
+	var p := get_parent()
+	while p != null and not p.has_meta("wide_sheet"):
+		p = p.get_parent()
+	if p != null:
+		p.set_meta("wide_sheet", wants_wide())
 	_arrange(two_cols())   # the card's width decides, not the signal's flag
+
+
+static func wants_wide() -> bool:
+	## A wide two-column card only where the screen is short (a phone held
+	## sideways) or on a computer. A tablet or a tall window has the height
+	## for the centred 520 card in one column, the amount by its controls.
+	return Kit.desktop or Kit.short
 
 
 static func two_cols() -> bool:
 	## Two columns when the card Kit gives this sheet is wide enough for them.
-	return Kit.sheet_width(true) >= TWO_COL_W
+	return Kit.sheet_width(wants_wide()) >= TWO_COL_W
 
 
 func _arrange(land: bool) -> void:
