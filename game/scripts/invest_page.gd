@@ -52,6 +52,7 @@ var _sorted := {}   # list -> [mode, order]; kept until the player asks again
 const SORTS := [["", "Sort"], ["up", "Rising"], ["down", "Falling"], ["pays", "Pays most"]]   # "Pays most": shares only
 var _news_rows: Array = []   # one news Row per tab that has one
 var _tc: TwoCol
+var _head_pads: Array = []   # wide only: insets the section titles to the rows (_head)
 var _two := false   # two columns now (Plain.two_cols())
 var _pill_lines: Array = []   # [drop-downs, "Yours" line, "Market" line] per tab
 var _mood_box: Control
@@ -328,6 +329,8 @@ func _fit_cols(_l := false) -> void:
 	_tc.vertical = not _two
 	_tc.add_theme_constant_override("separation", 20 if _two else 12)
 	_place_pills()
+	for pad in _head_pads:
+		(pad as Control).visible = Kit.wide
 	for c in _pc_cards.values():
 		# Wide: the My PC row beside the app's card; narrow: under it.
 		var rc: Control = c["rc"]
@@ -382,6 +385,13 @@ func _head(parent: Control, text: String) -> Label:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	parent.add_child(h)
+	# Wide: the title lines up with the rows' inset under it (8 + the 8 gap = 16).
+	var pad := Control.new()
+	pad.custom_minimum_size = Vector2(8, 0)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.visible = Kit.wide
+	h.add_child(pad)
+	_head_pads.append(pad)
 	var l := UI.label(text, UI.FS_BODY, UI.TEXT, true)
 	h.add_child(l)
 	var n := UI.label("", UI.FS_SECONDARY, UI.SUB)
