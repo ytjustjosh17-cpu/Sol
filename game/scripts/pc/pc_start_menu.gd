@@ -36,13 +36,24 @@ func build(apps: Array, at_bottom: float) -> void:
 	for id in apps:
 		items.append([id, PcApi.app_name(id)])
 	items.append(["", "Turn off"])
+	# A small phone: one column would run past the desktop's top, so the
+	# apps go two across the desktop's width (Turn off keeps its own row).
+	var cols := 1
+	if not Kit.desktop and y + 9.0 + row_h * items.size() + 6.0 > at_bottom and get_parent() is Control:
+		cols = 2
+		w = maxf(w, (get_parent() as Control).size.x - 4.0)
+	var col_w := (w - 12.0) / float(cols)
+	var k := 0
 	for it in items:
 		var id: String = it[0]
 		if id == "":
+			if k % cols != 0:
+				y += row_h   # finish the last row of apps
 			y += 9.0   # the rule above Turn off
+			k = 0
 		var b := Item.new(it[1], id)
-		b.position = Vector2(6.0, y)
-		b.size = Vector2(w - 12.0, row_h)
+		b.position = Vector2(6.0 + col_w * float(k % cols), y)
+		b.size = Vector2(col_w if id != "" else w - 12.0, row_h)
 		b.pressed.connect(func():
 			Kit.tick()
 			if id == "":
@@ -51,7 +62,9 @@ func build(apps: Array, at_bottom: float) -> void:
 				picked.emit(id))
 		panel.add_child(b)
 		rows.append(b)
-		y += row_h
+		k += 1
+		if id == "" or k % cols == 0:
+			y += row_h
 	var h := y + 6.0
 	panel.size = Vector2(w, h)
 	panel.position = Vector2(2.0, maxf(0.0, at_bottom - h))

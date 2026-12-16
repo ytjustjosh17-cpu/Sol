@@ -91,6 +91,33 @@ static func pad() -> int:
 	return 12 if Kit.desktop else 16
 
 
+static func of(c: Node) -> AppWindow:
+	## The app window a control sits in (null outside one).
+	var n := c
+	while n != null and not (n is AppWindow):
+		n = n.get_parent()
+	return n as AppWindow
+
+
+static func art_cap(c: Control, share: float) -> float:
+	## A phone: the most height a picture may take, a share of the window it
+	## sits in, so the controls under it show on a small screen. A computer
+	## (or no window yet): no cap. Call watch_art() so it refits.
+	if Kit.desktop:
+		return INF
+	var a := AppWindow.of(c)
+	if a == null or a.size.y < 1.0:
+		return INF
+	return a.size.y * share
+
+
+static func watch_art(c: Control, fit: Callable) -> void:
+	## Refits a picture when its window's height changes (a phone).
+	var a := AppWindow.of(c)
+	if a != null and not Kit.desktop and not a.resized.is_connected(fit):
+		a.resized.connect(fit)
+
+
 func build_app() -> void:
 	pass
 

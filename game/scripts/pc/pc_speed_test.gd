@@ -119,8 +119,12 @@ class Dial:
 		custom_minimum_size = Vector2(0, 200)
 		resized.connect(_fit)
 
+	func _enter_tree() -> void:
+		AppWindow.watch_art(self, _fit)
+
 	func radius() -> float:
-		return clampf(size.x * 0.40, 60.0, 120.0)
+		# A phone: the dial takes under half the window, so the next line shows.
+		return clampf(minf(size.x * 0.40, (AppWindow.art_cap(self, 0.46) - 24.0) * 0.5), 72.0, 120.0)
 
 	func _fit() -> void:
 		var h := radius() * 2.0 + 24.0

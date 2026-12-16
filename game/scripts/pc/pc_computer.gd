@@ -192,8 +192,12 @@ class CaseArt:
 			add_child(b)
 			_hits[id] = b
 
+	func _enter_tree() -> void:
+		AppWindow.watch_art(self, _fit)
+
 	func scale_k() -> float:
-		return minf(size.x / PLAN.x, 1.5)
+		# A phone: at most half the window high, so a part's card shows under it.
+		return minf(minf(size.x / PLAN.x, 1.5), AppWindow.art_cap(self, 0.5) / PLAN.y)
 
 	func origin() -> Vector2:
 		return Vector2((size.x - PLAN.x * scale_k()) * 0.5, 0.0)
