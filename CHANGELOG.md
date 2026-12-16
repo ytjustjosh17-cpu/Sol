@@ -1,5 +1,13 @@
 # Changelog
 
+## Videos: every view pays, clearer uploads
+
+- Views now pay from your very first video, and the same number of views pays the same whatever your subscriber count. A bigger channel earns more because it gets more views.
+- Uploading shows each title and each thumbnail with the views it is likely to get, and marks the one with the best reach. Thumbnails trade views for subscribers: Shocked face gets more views but fewer subscribers, Clean the other way round.
+- The preview shows likely views and pay as a range, pay per 1,000 views and the new subscribers to expect. These are estimates, not promises: each video has its own luck, and viral hits still happen now and then.
+- Your videos list shows what each one has earned and its pay per 1,000 views.
+- Editing takes half as long (1, 2 or 3 minutes before upgrades), with the same progress bar and time left. An edit already running finishes sooner too.
+
 ## Casino: bonus buys and autospin
 
 - Bonus buy shows the real price as the big figure (for example £1.61M), with the spin bet and the multiple small under it ("£80K · 18.8× bet"), on the button and the Bonus card. That is exactly what is taken.

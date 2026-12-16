@@ -1540,6 +1540,7 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Casino: bet any amount up to your chips, or tap the bet to type one. Pick the size of a Bonus buy.",
 	"Casino: a Bonus buy can win the jackpot, spins the reels to land its scatters, and sometimes gives 15 or 20 spins.",
 	"Cheaper video promotions that usually pay back more.",
+	"Videos: every view pays from your first video, and uploading shows each choice's likely views.",
 	"A faster start: the first days go quicker and your first rebirth opens at £100M.",
 ]
 # Lines about something only a phone has (the home screen widget): a

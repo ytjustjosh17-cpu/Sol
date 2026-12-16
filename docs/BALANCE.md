@@ -43,6 +43,41 @@ Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from w
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
 
+## 1.11.4: videos pay for views (robot before and after)
+
+Owner's brief: pay for views only (equal views pay the same at any subscriber count), subscriber reach as the baseline for views, then quality, upload choices and seeded luck; rare viral hits stay; every tuning value in one place in `data.gd` ("video views and pay (1.11.4)").
+
+- **Views:** reach (`VID_BASE_VIEWS` + `VID_VIEWS_PER_SUB` a subscriber) x quality x length x choices (title fit, thumbnail fit and style, the pair, a trend) x the day's soft limit x the video's seeded luck (`VID_LUCK_SD` 0.25, log-normal, clamped to `VID_LUCK_CLAMP`; one roll a video, fixed by the game and its id) x the viral roll. The upload screen shows each choice's likely range (10th to 90th percentile of luck, `VID_RANGE_Z`).
+- **Thumbnail styles trade** views for subscribers (`VID_THUMB_STYLE`: Shocked face x1.08 views, x0.8 subscribers; Big text even; Clean x0.94 views, x1.25 subscribers).
+- **Pay** is `Game.views_pay(views, length)`: `VID_RPM_H` (0.34) hours of reward income a 1,000 views x the length's `rpm` (0.7, 1, 1.35), bending towards `VID_PAY_CAP_H` (1.4 h) for one video: raw / sqrt(1 + (raw / cap)^2). Paid from the first view (the 1,000-subscriber gate is gone for views; brand deals and promotion ad pay still open at 1,000). A viral hit's views pay like any others (the old `VID_VIRAL_PAY` cut is gone; the cap holds a hit back). Both soft limits (uploads a day, video money over 18% of income) are unchanged.
+- **Edits** take half the time (1, 2 and 3 minutes before parts).
+
+Seeded sim (`tests/video_sim.gd`, 400 videos, quality 50 to 90, all lengths, the Best reach pick, no starter boost, no soft limit; pay in hours of reward income):
+
+| Subscribers | Views p50 | Views p90 | Pay p50 (h) | Pay p90 (h) |
+|---|---|---|---|---|
+| 0 | 1,666 | 3,031 | 0.53 | 0.93 |
+| 100 | 1,699 | 3,091 | 0.54 | 0.94 |
+| 1,000 | 1,999 | 3,637 | 0.61 | 1.02 |
+| 5,000 | 3,333 | 6,062 | 0.88 | 1.22 |
+| 50,000 | 18,314 | 33,314 | 1.37 | 1.39 |
+
+Viral hits: 6% of these videos.
+
+Before (1.11.3), a Normal quality-70 video paid about 0.45 h at 1,000 subscribers and 0.6 h at 50,000, nothing under 1,000. The same video always gets more views at 5,000 subscribers than at 1,000; random pairs 81% of the time. Checks: `video_sim.gd` (equal views pay the same at every size, the cap) and `smoke_test.gd` (`vid:`, `p1114:`).
+
+Robot, 40 days, 90% complete (keen creator `SIM_VIDEOS=1` seeds 1 / 2 / 3; full tree `SIM_FULL=1 SIM_REBIRTH=rate`, 80 days):
+
+| Robot | Before | After |
+|---|---|---|
+| Normal | 14.5 | 14.5 |
+| Keen creator | 14.5 / 14.8 / 14.9 (14.73) | 14.8 / 14.3 / 14.5 (14.53) |
+| Keen creator: video money, share of all earned | 8.1% / 8.0% / 8.0% | 6.8% / 6.8% / 6.9% |
+| Greedy miner (`SIM_GREEDY=1`) | 16.3 | 16.3 |
+| Whole tree (rate robot) | 49.8 | 49.8 |
+
+The first try (`VID_RPM_H` 0.28, cap 1.2 h) left the keen creator 0.4 days slower on the mean (6.7% video share: the robot picks Shocked face for views, so fewer subscribers); 0.34 and 1.4 h put it back in line. Video money stays under a tenth of everything earned, so videos help without carrying the game.
+
 ## 1.11.x: loan terms, early payback and a slower x3 combo (robot before and after)
 
 **Loans** (owner: "pay off early for less interest, pick how soon to pay back for lower rates, pay off however much you want"). A term of 1, 2 or 4 days (`LOAN_TERMS`): held to the end 10%, 20% or 38% (2 days is the old loan exactly). Interest runs by the hour on what is still owed, so paying early costs less; any amount can be paid back any time (`pay_loan()`, interest so far first). Each 8-hourly payment is the interest so far plus owed / payments left, so payments shrink. Anti-exploit: at least 2% interest in all (`LOAN_MIN_FEE`, so borrow-and-repay at once is never free); interest is kept every tick, so a clock moved back takes nothing off; a take or an early payment marks the restore guard; borrow or save, never both, as before. Per hour on what you owe a longer term never costs less (0.63%, 0.71%, 0.73%), so a long term paid early on a shorter one's schedule is never cheaper (the exploit hunt found 4 days at 35%, 0.67% an hour, beat 2 days that way: 18.85% against 20%). A clock set back stops nothing: the loan's clock is the latest time the game has seen (`clock_seen`), and no loan starts while the clock is behind (as terms). Old saves' running loans keep their payments (moved over with no interest of their own, v46). `loan_worth_it()` is now true when any term pays (`loan_best_term()`: the shortest term the best company buy pays back within: about 22 h, 40 h or 70 h). Spend smart (Bank on) can pay a loan early, ranked at 1 / its hourly rate (about 140 h). The robot takes the shortest term that pays and, at the end of a visit, pays spare cash into the loan when no company buy pays back sooner than its interest.
