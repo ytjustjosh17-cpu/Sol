@@ -25,6 +25,16 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 	live = save_live
 	add_theme_constant_override("separation", 0)
 	var desk := Kit.desktop
+	# A wide but low window (a sideways phone, an 800x600 window): the sheet's
+	# switches in two columns, so "Each press spends" shows above Save.
+	var into: Container = self
+	if not in_card and not desk and Kit.sheet_width() >= 480.0 and Kit.units.y < 720.0:
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 16)
+		g.add_theme_constant_override("v_separation", 0)
+		add_child(g)
+		into = g
 	for k in KINDS:
 		var key := String(k[0])
 		var ln: Control = null
@@ -33,6 +43,9 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 			add_child(ln)
 		var r := Row.new(String(k[1]), "", false)
 		r.name = String(k[3])
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if into != self and r.lead != null:
+			r.lead.visible = false   # two columns: the name needs the room ("Companies" in full)
 		if desk:
 			r.set_meta("fixed_h", true)
 			r.custom_minimum_size.y = Kit.row_h(true)
@@ -58,7 +71,7 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 			var show: bool = Kit.desktop and Lazy.script(Lazy.SETTINGS_PAGE).switch_word_fits(r, sw)
 			if r.value_l.visible != show:
 				r.value_l.visible = show)
-		add_child(r)
+		into.add_child(r)
 		_sw[key] = [sw, r, ln]
 		var title := String(k[2])
 		r.pressed.connect(func():
