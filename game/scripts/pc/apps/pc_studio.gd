@@ -373,6 +373,9 @@ func _build_videos() -> void:
 		return
 	var sg := Segmented.new(SORTS, "bare")
 	sg.name = "Sort"
+	if not Kit.desktop and tabs.look == "tabs":
+		# A tablet: the page tabs start at the content edge, so the sort words do too.
+		(sg.get_child(0) as HBoxContainer).alignment = BoxContainer.ALIGNMENT_BEGIN
 	sg.select(sort_i)
 	sg.changed.connect(func(i: int):
 		Kit.tick()
