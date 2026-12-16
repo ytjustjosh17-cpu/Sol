@@ -1702,19 +1702,26 @@ const DESK_RCOL_MIN := 320.0
 const DESK_RCOL_MAX := 400.0
 const DESK_LOG_ROWS := 3     # Recent keeps at least this many lines
 const DESK_TOP := 12.0       # the hero and the column start this far under the status bar
+const DESK_HERO_MIN := 280.0   # the hero column's least width before the right column gives
+const DESK_RCOL_TIGHT := 280.0  # the right column's least width when it must give
+const DESK_KEYS_W := 600.0      # the hero's width the Keys hint needs to show
+const DESK_GEAR_W := 420.0      # ... and the gear beside Spend smart
+const DESK_CASH_MIN := 150.0    # the cash's least room beside the actions (else they go under it)
+const DESK_TILES_ROW_W := 540.0 # the hero's width three tiles need side by side (else they stack)
 
 var _dk_head: HBoxContainer   # the page's actions, at the right of the cash row
 var _dk_spend: Button
 var _dk_spend_set: Button   # the gear beside Spend smart
 var _dk_service: Button
 var _dk_keys_btn: Button
+var _dk_gear_room := true   # false: the hero is too narrow for the gear (a side pane open)
 var _dk_rate_row: HBoxContainer
 var _dk_rate_sub: Label
 var _dk_bank_l: Label
 var _dk_combo: Label        # the combo chip on the art
 var _dk_rcol: ScrollContainer
 var _dk_rbox: VBoxContainer
-var _dk_tiles: HBoxContainer
+var _dk_tiles: BoxContainer   # a row of three, or one a row in a narrow column
 var _dk_level: EarnDesk.Tile
 var _dk_boost: EarnDesk.Tile
 var _dk_auto: EarnDesk.Tile
@@ -1828,7 +1835,7 @@ func _build_desk() -> void:
 	for c in [_per_tap.get_parent(), _dk_combo.get_parent()]:
 		(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
 	# The three tiles under the tower.
-	_dk_tiles = HBoxContainer.new()
+	_dk_tiles = BoxContainer.new()
 	_dk_tiles.name = "DeskTiles"
 	_dk_tiles.add_theme_constant_override("separation", 12)
 	_dk_tiles.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1871,6 +1878,14 @@ func _build_desk() -> void:
 	for l in [_away_body, _away_notes, _away_tip, _away_wait_sub]:
 		(l as Label).add_theme_font_size_override("font_size", Kit.fs_secondary())
 	_away_wait.add_theme_font_size_override("font_size", Kit.fs_body())
+	# What waits ("3 goals, 48 achievements, 1 season prize") wraps, never cut.
+	_away_wait_sub.clip_text = false
+	_away_wait_sub.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_away_wait_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Buy in the briefing: the same compact control as Claim.
+	_away_buy_btn.custom_minimum_size = Vector2(88, Kit.ctrl_h())
+	_away_buy_btn.add_theme_font_size_override("font_size", Kit.fs_body())
+	UI.paint_outline(_away_buy_btn, UI.TEXT, 8)
 	_away_sep.color = UI.DESK_LINE
 	remove_child(_away)
 	_dk_rbox.add_child(_away)
@@ -1913,7 +1928,10 @@ func _layout_desk() -> void:
 	var bot := h - 24.0
 	var rw := clampf(w * 0.3, DESK_RCOL_MIN, DESK_RCOL_MAX)
 	var gap := 16.0
-	var cw := maxf(160.0, w - m * 2.0 - rw - gap)
+	var avail := w - m * 2.0 - gap
+	if avail - rw < DESK_HERO_MIN:
+		rw = maxf(DESK_RCOL_TIGHT, avail - DESK_HERO_MIN)   # a side pane open on a small window: the column gives a little, never runs under the pane
+	var cw := maxf(60.0, avail - rw)
 	# The hero row: the cash on the left, the actions on the right.
 	var fs := _dk_cash_size(h + Kit.TOPBAR_H)
 	if fs != _dk_cash_fs:
@@ -1923,24 +1941,44 @@ func _layout_desk() -> void:
 		_worth.text = ""
 		_worth.set_value(Game.cash, true)
 	var cash_h := UI.DISPLAY.get_height(fs)
+	# A narrow hero (a side pane open): the Keys hint goes first (F1 still
+	# works), then the gear (right-click Spend smart sets it up), so the cash
+	# keeps its room. Narrower still, the actions take a line of their own.
+	_dk_keys_btn.visible = cw >= DESK_KEYS_W
+	_dk_gear_room = cw >= DESK_GEAR_W
+	_dk_spend_set.visible = _dk_spend.visible and _dk_gear_room
 	var hw := _dk_head.get_combined_minimum_size()
-	_refit_cash(maxf(160.0, cw - hw.x - 24.0))
+	var head_below := cw - hw.x - 24.0 < DESK_CASH_MIN
+	_refit_cash(maxf(60.0, cw - 8.0) if head_below else cw - hw.x - 24.0)
 	# Tanker sits low in its line box: pull the figure up so its caps line
 	# up with the column's first panel.
 	var cy := DESK_TOP - roundf(fs * 0.12)
 	_worth.position = Vector2(m - roundf(fs * 0.03), cy)
-	_worth.size = Vector2(cw - hw.x - 16.0, cash_h)
+	_worth.size = Vector2(cw - (0.0 if head_below else hw.x + 16.0), cash_h)
 	var ry := cy + cash_h - roundf(fs * 0.16)
 	if WebHost.on():
 		ry = cy + cash_h + 2.0   # 1.9.3: the web's Inter has a deeper comma than Tanker: keep the whole line clear
 	var rh := _dk_rate_row.get_combined_minimum_size().y
 	_dk_rate_row.position = Vector2(m, ry)
 	_dk_rate_row.size = Vector2(cw, rh)
-	_dk_head.position = Vector2(m + cw - hw.x, DESK_TOP + maxf(0.0, (cash_h * 0.78 - hw.y) * 0.5))
-	_dk_head.size = hw
-	# The tower, then the tiles at the foot.
 	var top := ry + rh + 16.0
-	var th := float(EarnDesk.Tile.H)
+	if head_below:
+		_dk_head.alignment = BoxContainer.ALIGNMENT_BEGIN
+		_dk_head.position = Vector2(m, ry + rh + 8.0)
+		_dk_head.size = Vector2(cw, hw.y)
+		top += hw.y + 8.0
+	else:
+		_dk_head.alignment = BoxContainer.ALIGNMENT_END
+		_dk_head.position = Vector2(m + cw - hw.x, DESK_TOP + maxf(0.0, (cash_h * 0.78 - hw.y) * 0.5))
+		_dk_head.size = hw
+	# The tower, then the tiles at the foot: side by side, or one a row when
+	# the column is too narrow for three titles.
+	var stack := cw < DESK_TILES_ROW_W
+	var tgap := float(_dk_tiles.get_theme_constant("separation"))
+	for t in [_dk_level, _dk_boost, _dk_auto]:
+		(t as EarnDesk.Tile).set_stacked(stack)
+	_dk_tiles.vertical = stack
+	var th := float(EarnDesk.Tile.H_STACKED * 3) + tgap * 2.0 if stack else float(EarnDesk.Tile.H)
 	_dk_tiles.position = Vector2(m, bot - th)
 	_dk_tiles.size = Vector2(cw, th)
 	_card.position = Vector2(m, top)
@@ -2006,7 +2044,7 @@ func _refresh_desk() -> void:
 			worn.size(), "y" if worn.size() == 1 else "ies"]
 	var was_spend := _dk_spend.visible
 	_dk_spend.visible = not Game.biz.is_empty()
-	_dk_spend_set.visible = _dk_spend.visible
+	_dk_spend_set.visible = _dk_spend.visible and _dk_gear_room
 	if was_service != _dk_service.visible or was_spend != _dk_spend.visible:
 		_layout_desk.call_deferred()   # the actions changed width: the cash gets the rest
 	_refresh_rate_desk()

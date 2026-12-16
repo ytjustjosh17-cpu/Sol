@@ -60,6 +60,7 @@ class Tile extends Button:
 	## look: "main" (the one action worth taking: the pale fill), "line" (can
 	## do it now), "off" (not yet: still clickable, it says why).
 	const H := 76
+	const H_STACKED := 60   # stacked in a narrow column (a side pane open): one tile a row, shorter
 	var glyph: Icon
 	var title_l: Label
 	var value_l: Label
@@ -67,6 +68,8 @@ class Tile extends Button:
 	var bar: Bar
 	var _look := ""
 	var _wants_glyph := true
+	var _m: MarginContainer
+	var stacked := false
 
 	func _init(kind: String, title: String) -> void:
 		focus_mode = Control.FOCUS_NONE   # Space taps the tower, never a tile that kept focus
@@ -82,6 +85,7 @@ class Tile extends Button:
 		m.add_theme_constant_override("margin_top", 14)
 		m.add_theme_constant_override("margin_bottom", 12)
 		add_child(m)
+		_m = m
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -120,6 +124,16 @@ class Tile extends Button:
 		v.add_child(bar)
 		_paint("line")
 		resized.connect(_fit)
+
+	func set_stacked(on: bool) -> void:
+		## A narrow column (a side pane open) stacks the tiles, one a row: each
+		## gets the column's width, so its title is never cut to a letter.
+		if on == stacked:
+			return
+		stacked = on
+		custom_minimum_size.y = H_STACKED if on else H
+		_m.add_theme_constant_override("margin_top", 9 if on else 14)
+		_m.add_theme_constant_override("margin_bottom", 8 if on else 12)
 
 	func _fit() -> void:
 		## On a narrow window the glyph steps aside before the title would
