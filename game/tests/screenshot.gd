@@ -590,7 +590,7 @@ func _run() -> void:
 	_view_done()
 	await create_timer(0.4).timeout
 	main.show_page(1)
-	g.deal = {"kind": "supplier", "id": "taxi", "value": 1.0, "title": "Supplier discount", "text": "Halden Taxis · next expansion 25% off", "yes": "Take it"}
+	g.deal = {"kind": "supplier", "id": "taxi", "value": 1.0, "title": "Supplier discount", "text": "Halden Taxis · expansion 25% off", "yes": "Take it"}
 	main._show_deal()
 	await _shot("18_deal")
 	root.get_node("Kit").close_top()
