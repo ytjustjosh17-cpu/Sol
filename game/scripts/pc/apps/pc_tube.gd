@@ -377,15 +377,24 @@ func _tick_options(ch: Dictionary) -> void:
 	for i in (ch["titles"] as Array).size():
 		var b = _opt.get("t%d" % i)
 		if b is Button:
-			var sl := (b as Button).find_child("Sub", true, false) as Label
-			if sl != null:
-				sl.text = option_text(ch["titles"][i])
-				sl.add_theme_color_override("font_color", UI.TEXT if bool(ch["titles"][i]["best"]) else UI.sub())
+			_set_option(((b as Button).find_child("Sub", true, false)) as Label, ch["titles"][i])
 	for i in (ch["thumbs"] as Array).size():
 		var l = _opt.get("h%d" % i)
 		if l is Label:
-			(l as Label).text = option_text(ch["thumbs"][i])
-			(l as Label).add_theme_color_override("font_color", UI.TEXT if bool(ch["thumbs"][i]["best"]) else UI.sub())
+			_set_option(l as Label, ch["thumbs"][i])
+
+
+static func _set_option(l: Label, o: Dictionary) -> void:
+	## Text and colour only when they change (a theme override relays out).
+	if l == null:
+		return
+	var t := option_text(o)
+	if l.text != t:
+		l.text = t
+	var best := bool(o.get("best", false))
+	if not l.has_meta("best") or bool(l.get_meta("best")) != best:
+		l.set_meta("best", best)
+		l.add_theme_color_override("font_color", UI.TEXT if best else UI.sub())
 
 
 static func pct(x: float) -> String:
@@ -440,7 +449,6 @@ func _tick_upload() -> void:
 		notes.append("New channel boost: x%s views and subscribers." % str(snappedf(float(pre["boost"]), 0.1)))
 	VidKit.set_pair(_pre["viral"], tx["viral"])
 	_tick_parts()
-	# (Before pay starts the channel card above already says when: once is enough.)
 	if float(pre.get("sponsor", 0.0)) > 0.0:
 		notes.append("Sponsor pays %s." % Game.money_short(float(pre["sponsor"])))
 	if bool(pre["trend"]):

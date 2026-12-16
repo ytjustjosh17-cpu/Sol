@@ -559,7 +559,7 @@ func _tube() -> void:
 	var vx := float(v["vx"])
 	var lk := float(v["lk"])
 	_ok(absf(float(v["pot"]) - float(pre["views"]) * lk * vx) < 0.01 and lk >= float(Data.VID_LUCK_CLAMP[0]) and lk <= float(Data.VID_LUCK_CLAMP[1]), "the views fixed are the middle shown x its luck (x%.2f) x viral (x%.1f)" % [lk, vx])
-	_ok(absf(float(v["rpm"]) * float(v["pot"]) / 1000.0 - g.views_pay(float(v["pot"]), int(v["len"]), float(pre["soft"]))) < 0.01, "its pay is views_pay for its own views")
+	_ok(absf(float(v["rpm"]) * float(v["pot"]) / 1000.0 - g.upload_pay(float(v["pot"]), int(v["len"]), float(pre["day_soft"]), float(pre["pay_soft"]))) < 0.01, "its pay is views_pay for its own views")
 	tb.refresh_app()
 	await _settle(0.1)
 	var trn = tb._transfers.get(vid)

@@ -331,7 +331,7 @@ func _map() -> void:
 	for w in ["tree", "points", "achievements", "goals", "settings"]:
 		_ok(kept.contains(w) and not lost.contains(w) and String(page_script.KEEP_SHORT).to_lower().contains(w), "the rebirth sheet and the short Keep row list %s as kept" % w)
 	# Waiting money is paid first (do_rebirth), never said to be lost.
-	_ok(paid.contains("rewards to claim") and paid.contains("order deals") and paid.contains("rakeback") and paid.contains("Bot Trader") and not lost.contains("rewards") and not lost.contains("rakeback"),
+	_ok(paid.contains("rewards to claim") and paid.contains("order deals") and paid.contains("rakeback") and paid.contains("Bot Trader") and paid.contains("jackpot") and not lost.contains("rewards") and not lost.contains("rakeback"),
 		"the sheet says waiting rewards, order deals, the bot's balance and rakeback are paid first (%s)" % paid)
 	var full: String = page_script.full_list()
 	_ok(full.contains(lost) and full.contains(paid) and full.contains(kept) and full.contains(page_script.good_detail()) and page_script.good_detail().contains("first %d rebirths" % D0.REBIRTH_BONUS.size()),

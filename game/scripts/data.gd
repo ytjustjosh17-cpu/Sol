@@ -564,11 +564,13 @@ const VID_THUMB_STYLE := [
 # Pay is for views only (owner, 1.11.4): equal views pay the same whatever
 # the subscriber count, from the first view. Pay per 1,000 views is
 # VID_RPM_H hours of reward income (x the length's "rpm"). A big video's pay
-# bends towards VID_PAY_CAP_H hours whatever its length (raw / sqrt(1 + (raw / cap)^2)), so one
+# bends towards VID_PAY_CAP_H hours x the length's rpm (raw / sqrt(1 + (raw / cap)^2)),
+# with a slow tail (x (1 + VID_PAY_TAIL x ln(1 + raw / cap))), so one
 # huge or viral video never outearns companies. Both soft limits (below,
 # fixed at upload) still apply, so the pay shown is the pay paid.
 const VID_RPM_H := 0.34
 const VID_PAY_CAP_H := 1.4
+const VID_PAY_TAIL := 0.15   # past the bend, pay still grows slowly (x1.35 at 10 times the cap)
 # Brand deals still grow with the channel (1 + VID_PAY_SUBS x
 # log10(subs / 1,000)) and open at VID_PAY_SUBS_MIN subscribers; so does a
 # promotion's ad pay. The soft limits: the first VID_FULL_DAY uploads a day
@@ -642,7 +644,8 @@ const VID_TOPIC_LEN := {"crypto": 2, "business": 3, "gaming": 3, "cooking": 2, "
 # Starter boost (1.8.1, owner: "the first 20 videos need a boost"): the first
 # uploads of a run lift the video's base views (VID_BASE_VIEWS, the part that
 # doesn't come from subscribers) by these, so likes and new subscribers rise
-# with them (pay stays as it was). A big channel barely notices it, so a
+# with them; 1.11.4: views pay, so the boost lifts pay too (the share limit
+# still holds it, and the keen creator robot plays it). A big channel barely notices it, so a
 # rebirth (which gives it again) can't farm it. Entry 0 is the largest.
 const VID_START_BOOST := [5.0, 4.6, 4.3, 4.0, 3.7, 3.4, 3.2, 3.0, 2.8, 2.6, 2.45, 2.3, 2.15, 2.0, 1.9, 1.8, 1.7, 1.6, 1.55, 1.5]
 # Promote (Studio): in-game cash only. Price at most h hours of reward

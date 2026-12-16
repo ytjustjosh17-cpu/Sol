@@ -104,8 +104,23 @@ func _run() -> void:
 	_ok(float(wins) / float(SIM_N) >= 0.6, "5,000 subscribers usually beat 1,000 for random videos (%d%%)" % int(round(100.0 * float(wins) / float(SIM_N))))
 	var cap := true
 	for v in vids:
-		cap = cap and g.views_pay(1.0e9, int(v["len"]), 1.0) <= inc * Data.VID_PAY_CAP_H + 0.01
-	_ok(cap, "no video pays past %s h of income, however many views" % str(Data.VID_PAY_CAP_H))
+		var rr := float(Data.VID_LENGTHS[int(v["len"]) - 1]["rpm"])
+		var bv := 10.0 * Data.VID_PAY_CAP_H / Data.VID_RPM_H * 1000.0   # raw 10 times the length's cap
+		var okc: bool = g.views_pay(bv, int(v["len"]), 1.0) <= inc * Data.VID_PAY_CAP_H * rr * (1.0 + Data.VID_PAY_TAIL * log(11.0)) + 0.01
+		cap = cap and okc
+	_ok(cap, "past the bend pay grows slowly: 10 times the cap's views pay under %.2f x the cap" % (1.0 + Data.VID_PAY_TAIL * log(11.0)))
+	# Effort still pays at 50,000 subscribers: Long over Short, quality 90 over 50 (same video id, so the same luck).
+	g.channel["subs"] = 50000.0
+	var vt: Dictionary = vids[0]
+	var row := []
+	for ln in [1, 3]:
+		for q in [50, 90]:
+			vt["len"] = ln
+			vt["q"] = q
+			var pr: Dictionary = g.upload_preview(int(vt["id"]), 0, 1)
+			row.append(g.views_pay(float(pr["views"]), ln, 1.0) / inc)
+	print("50,000 subs, pay (h): Short q50 %.2f, Short q90 %.2f, Long q50 %.2f, Long q90 %.2f" % row)
+	_ok(float(row[3]) > float(row[2]) and float(row[2]) > float(row[1]) and float(row[1]) > float(row[0]), "at 50,000 subscribers a Long beats a Short and better quality pays more")
 	g.videos = []
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

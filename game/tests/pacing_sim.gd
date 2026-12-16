@@ -1535,11 +1535,23 @@ func _vid_work() -> void:
 		var id := int(v["id"])
 		if g.upload_block_reason(id) != "":
 			continue
-		# 1.11.4: the pair the upload screen marks "Best reach" (its title
-		# and thumbnail with the most expected views), as a careful player picks.
-		var bp: Array = g.best_reach(id)
-		var bt := int(bp[0])
-		var bh := int(bp[1])
+		# 1.11.4: as a careful player on the upload screen: from the first
+		# title and the first thumbnail shown, tap the title marked "Best
+		# reach", then the thumbnail marked so, twice over (upload_choices
+		# is what the screen shows).
+		var bt := 0
+		var bh := int(g.thumb_order(id)[0])
+		for rnd in 2:
+			var ch: Dictionary = g.upload_choices(id, bt, bh)
+			for i in 3:
+				if bool(ch["titles"][i]["best"]):
+					bt = i
+					break
+			ch = g.upload_choices(id, bt, bh)
+			for i in 3:
+				if bool(ch["thumbs"][i]["best"]):
+					bh = i
+					break
 		if g.upload_video(id, bt, bh):
 			var nv: Dictionary = g.video_by_id(id)
 			vid_log["up"] += 1

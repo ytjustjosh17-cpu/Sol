@@ -1024,7 +1024,9 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		v = 48
 	if v < 49:
 		# v49 (1.11.4): videos already out keep their views and pay (luck 1,
-		# no roll); an edit running now needs half the time left, as new ones.
+		# no roll; one uploaded under 1,000 subscribers now pays its stored
+		# rate too, as views pay from the first); an edit running now needs
+		# half the time left, as new ones.
 		var vids49 = d.get("videos", [])
 		if typeof(vids49) == TYPE_ARRAY:
 			for vd in vids49:

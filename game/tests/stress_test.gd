@@ -223,6 +223,7 @@ func _videos_huge(g) -> void:
 	var spam_ok := true
 	var hours_promised := 0.0
 	var t_day: float = float(g.channel["t"])
+	var v_top := 0.0
 	for i in 300:
 		if not g.quick_record("pranks", 3):
 			break
@@ -231,13 +232,14 @@ func _videos_huge(g) -> void:
 		g.advance(3600.0)
 		g.channel["t"] = t_day   # E2: the day counts paid time; all 300 go into one 24 h
 		var pre: Dictionary = g.upload_preview(rid, 0, 0)
+		v_top = maxf(v_top, float(pre.get("views", 0.0)))
 		hours_promised += float(pre.get("pay", 0.0)) / maxf(1.0, g.reward_income())
 		spam_ok = spam_ok and g.upload_video(rid, 0, 0)
 		g.advance(60.0)
 	# The most one full video can promise: Long, quality 100, the best title
 	# on a trending day, the best thumbnail. (The channel's paid clock is
 	# held at one moment for the uploads, so all 300 are one day's.)
-	var full_h: float = Data.VID_PAY_CAP_H   # 1.11.4: one video's pay bends under the cap
+	var full_h: float = g.views_pay_h(v_top * float(Data.VID_LUCK_CLAMP[1]), 3)   # 1.11.4: the most views one upload could get, as pay
 	_ok(spam_ok and hours_promised > 0.0 and hours_promised <= full_h * float(Data.VID_FULL_DAY) * 2.2, "1.7: 300 uploads in a day promise at most about twice VID_FULL_DAY full videos (%.1f h of income, one is at most %.1f h)" % [hours_promised, full_h])
 	_ok(float(g.channel["subs"]) <= Data.VID_SUBS_MAX and g.videos.size() <= Data.VID_KEEP, "1.7: subscribers stay at the ceiling (%s), the list stays short (%d)" % [g.money_short(float(g.channel["subs"])), g.videos.size()])
 	for w in 52:

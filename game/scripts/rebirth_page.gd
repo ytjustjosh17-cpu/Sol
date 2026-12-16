@@ -325,7 +325,7 @@ const RESET_LABELS := {"cash": "cash", "level": "level", "boost_until": "boosts"
 	"rewards": "", "payouts": ""}
 # Reset, but paid to cash first (do_rebirth: claim_all, _pay_out, _bot_rebirth,
 # _rake_rebirth), so they count in this rebirth's points.
-const PAID_FIRST := ["rewards to claim", "order deals", "the Bot Trader's balance", "casino rakeback"]
+const PAID_FIRST := ["rewards to claim", "order deals", "the Bot Trader's balance", "a waiting jackpot", "casino rakeback"]
 const KEEP_LABELS := {"total_earned": "stats", "taps": "stats", "boosts_used": "stats", "prices": "", "price_hist": "",
 	"hist_q": "", "hist_h": "", "hist_m": "", "market": "", "moods": "", "coin_shift": "", "trends": "", "fair_log": "",
 	"news": "", "mine_eff": "", "achieved": "achievements", "counters": "stats", "daily": "goals", "weekly": "goals",

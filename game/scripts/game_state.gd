@@ -122,6 +122,7 @@ var away_seconds := 0.0
 var away_unseen := false  # show the welcome-back card once
 var last_tap_at := 0.0
 var tap_cap := true  # tests switch this off to tap in bulk
+var night_owl := true   # tests switch this off: a run between 3 and 4 am local found the Night owl secret (+£500) and broke cash checks
 var _tap_tokens := 7.0
 var _tap_heat := 0.0      # paid taps, cooling TAP_HEAT_COOL a second: long non-stop tapping tires
 var _heat_ms := 0         # 0 until the first tap of this start (then the saved heat is read)
@@ -4665,17 +4666,32 @@ static func thumb_style(style: int) -> Dictionary:
 static func views_pay_h(views: float, length: int) -> float:
 	## Hours of reward income these views pay (1.11.4: pay is for views only,
 	## so equal views pay the same whatever the subscribers): VID_RPM_H a
-	## 1,000 views x the length's rpm, bending towards VID_PAY_CAP_H.
-	var raw := maxf(0.0, views) / 1000.0 * Data.VID_RPM_H * float(Data.VID_LENGTHS[clampi(length, 1, 3) - 1]["rpm"])
-	return raw / sqrt(1.0 + pow(raw / Data.VID_PAY_CAP_H, 2.0))
+	## 1,000 views x the length's rpm, bending towards VID_PAY_CAP_H x that
+	## rpm, then a slow tail (VID_PAY_TAIL x ln) so more views, a better
+	## video or a viral hit still pay a little more.
+	var r := float(Data.VID_LENGTHS[clampi(length, 1, 3) - 1]["rpm"])
+	var raw := maxf(0.0, views) / 1000.0 * Data.VID_RPM_H * r
+	var cap := Data.VID_PAY_CAP_H * r
+	return raw / sqrt(1.0 + pow(raw / cap, 2.0)) * (1.0 + Data.VID_PAY_TAIL * log(1.0 + raw / cap))
 
 
 func views_pay(views: float, length: int, soft := -1.0) -> float:
-	## What these views pay in all today (soft: both soft limits together,
-	## -1 for the next upload's). The one formula the preview, the upload and
-	## the tests use.
-	var sf := upload_soft() * video_rate_soft() if soft < 0.0 else soft
+	## What these views pay in all today (soft: the share limit,
+	## video_rate_soft, -1 for today's; the day's upload limit is already in
+	## the views). The one formula the preview, the upload and the tests use.
+	var sf := video_rate_soft() if soft < 0.0 else soft
 	return safe_money(reward_income() * views_pay_h(views, length) * sf)
+
+
+func upload_pay(views: float, length: int, day_soft: float, rate_soft: float) -> float:
+	## What an upload's views pay (1.11.4): views_pay of the views before the
+	## day's upload limit, times both limits. Below the bend this is just
+	## views_pay of the views (the limit cut the views already); past it the
+	## limit cuts pay as much as views, so ten uploads a day never pay ten
+	## big videos. Same conditions (the same upload of the day, the same
+	## share), equal views pay the same, whatever the subscribers.
+	var d := clampf(day_soft, 1.0e-6, 1.0)
+	return views_pay(views / d, length, d * rate_soft)
 
 
 func _reach(subs: float) -> float:
@@ -4711,15 +4727,16 @@ func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	var boost := 1.0 + (starter_boost() - 1.0) * Data.VID_BASE_VIEWS / reach
 	var views := reach * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft * boost
 	var lr := luck_range()
-	var sf := soft * rate_soft
-	var pay := views_pay(views, int(v["len"]), sf)
+	var sf := soft * rate_soft   # both limits together (sponsor pay, the "soft" shown)
+	# The views already carry the day's limit: upload_pay counts it once (1.11.4 review).
+	var pay := upload_pay(views, int(v["len"]), soft, rate_soft)
 	var sub_rate := (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf) * float(st["subs"])
 	# An accepted deal it meets: its offer x how good the video is x both soft limits.
 	var sp := _sponsor_for(v)
 	var sp_pay := 0.0 if sp.is_empty() else safe_money(float(sp["pay"]) * sponsor_fit(int(v["len"]), int(v["q"])) * sf)
 	return {"views": views, "lo": views * float(lr[0]), "hi": views * float(lr[1]),
-		"pay": pay, "pay_lo": views_pay(views * float(lr[0]), int(v["len"]), sf), "pay_hi": views_pay(views * float(lr[1]), int(v["len"]), sf),
-		"rpm": pay / maxf(1.0, views) * 1000.0, "subs": views * sub_rate, "paid": true, "trend": trend, "soft": sf,
+		"pay": pay, "pay_lo": upload_pay(views * float(lr[0]), int(v["len"]), soft, rate_soft), "pay_hi": upload_pay(views * float(lr[1]), int(v["len"]), soft, rate_soft),
+		"rpm": pay / maxf(1.0, views) * 1000.0, "subs": views * sub_rate, "paid": true, "trend": trend, "soft": sf, "day_soft": soft, "pay_soft": rate_soft,
 		"sponsor": sp_pay, "viral": viral_chance(id, title_i, thumb_i), "boost": boost, "fit": pf, "style": float(st["views"])}
 
 
@@ -4727,8 +4744,8 @@ func upload_choices(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	## Each upload option's likely views (1.11.4, the upload screen): titles
 	## with today's thumbnail, thumbnails with today's title. {titles: [{lo,
 	## hi, views, best}], thumbs: [... by style, with subs]}. best: the most
-	## expected views in its group (ties all say so).
-	var out := {"titles": [], "thumbs": [], "best": []}
+	## expected views in its row (ties all say so), as the screen marks it.
+	var out := {"titles": [], "thumbs": []}
 	if video_by_id(id).is_empty():
 		return out
 	var tb := -1.0
@@ -4805,7 +4822,7 @@ func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 	v["pot"] = float(pre["views"]) * lk * vx
 	# 1.11.4: pay is for views only: these views at today's rate and soft
 	# limits (equal views, equal pay), kept as its pay per 1,000 views.
-	v["rpm"] = views_pay(float(v["pot"]), int(v["len"]), float(pre["soft"])) / maxf(1.0, float(v["pot"])) * 1000.0
+	v["rpm"] = upload_pay(float(v["pot"]), int(v["len"]), float(pre["day_soft"]), float(pre["pay_soft"])) / maxf(1.0, float(v["pot"])) * 1000.0
 	v["subs_pot"] = float(v["pot"]) * (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf) * float(thumb_style(thumb_i)["subs"])
 	v["likes_pot"] = float(v["pot"]) * (float(Data.VID_LIKE_RATE[0]) + float(Data.VID_LIKE_RATE[1]) * qf)
 	v["mb"] = upload_mb(int(v["len"]))
@@ -7201,7 +7218,7 @@ func claim_logo_egg(shown := -1.0) -> float:
 
 func _secret_checks() -> void:
 	## Night owl: playing (a tap in the last minute) between 3 and 4 am.
-	if secrets_found().has("night") or now() - last_tap_at > 60.0:
+	if not night_owl or secrets_found().has("night") or now() - last_tap_at > 60.0:
 		return
 	var h := int(Time.get_datetime_dict_from_unix_time(int(_local_now()))["hour"])
 	if h >= int(Data.EGG_NIGHT[0]) and h < int(Data.EGG_NIGHT[1]):
@@ -11791,11 +11808,22 @@ func jackpot_pending() -> float:
 func settle_jackpot() -> float:
 	## Pays a waiting jackpot into chips (past the normal win cap) and returns
 	## it, so the page can celebrate. 0 when nothing is waiting.
+	var due := _jackpot_take()
+	if due <= 0.0:
+		return 0.0
+	casino["chips"] = chips() + due
+	save_game()
+	flush_changes()
+	return due
+
+
+func _jackpot_take() -> float:
+	## Takes a waiting jackpot off the casino and records it (stats, bests,
+	## the log); the caller puts the money somewhere. 0 when none waits.
 	var due := float(casino.get("jp_due", 0.0))
 	if due <= 0.0:
 		return 0.0
 	casino["jp_due"] = 0.0
-	casino["chips"] = chips() + due
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + due
 	_cg_win(due)
 	_cas_day(0.0, due)
@@ -11808,8 +11836,6 @@ func settle_jackpot() -> float:
 		counters["casino_best"] = due
 		counters["casino_best_at"] = now()
 	GameLog.info("casino", "Jackpot paid: %s" % money(due))
-	save_game()
-	flush_changes()
 	return due
 
 
@@ -12599,7 +12625,7 @@ func do_rebirth() -> int:
 	# claimed, so they count in this run's net worth (rebirth_pending did).
 	_pay_out(true)
 	_bot_rebirth()   # 1.8: the Bot Trader's balance comes back to cash first
-	settle_jackpot()   # 1.11.4 (audit): a jackpot rolled but not yet paid is paid, never dropped
+	cash += _jackpot_take()   # 1.11.4 (review): a jackpot rolled but not yet paid comes to cash (and so to points), never dropped; no save mid-rebirth
 	_rake_rebirth()   # 1.11.x: rakeback waiting comes to cash first, in full
 	if not rewards.is_empty():
 		claim_all()

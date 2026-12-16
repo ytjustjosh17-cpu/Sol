@@ -62,10 +62,10 @@ static func set_pair(h: HBoxContainer, right: String) -> void:
 	(h.get_node("Value") as Label).text = right
 
 
-static func option_row(title: String, sub: String, chosen := false, best := false) -> Button:
+static func option_row(title: String, sub: String, chosen := false) -> Button:
 	## An upload option (1.11.4): its name over a short line (its likely
-	## views and trade-off). The chosen one sits on a raised fill in bold; the
-	## best expected reach says so in full text colour. The labels ignore the
+	## views and trade-off). The chosen one sits on a raised fill in bold
+	## (the caller colours the best reach's line). The labels ignore the
 	## mouse, so the whole row is one tap target (at least 56 units high).
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
@@ -94,7 +94,7 @@ static func option_row(title: String, sub: String, chosen := false, best := fals
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(t)
-	var s := UI.label(sub, Kit.fs_caption(), UI.TEXT if best else UI.sub(), best)
+	var s := UI.label(sub, Kit.fs_caption(), UI.sub())
 	s.name = "Sub"
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE

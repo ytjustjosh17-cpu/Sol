@@ -49,6 +49,20 @@ func _initialize() -> void:
 func _run() -> void:
 	var game = root.get_node("Game")
 	game.tap_cap = false  # tests tap hundreds of times in one frame
+	# 1.11.4: the Night owl secret pays when a tap comes between 3 and 4 am
+	# local, so a run at that hour failed cash checks. Checked once here at
+	# a set hour, then off for the rest.
+	_new_game(game, true)
+	game.sim_time = 1.8e9
+	game._tz_bias_min = 0
+	var h3: int = int(Time.get_datetime_dict_from_unix_time(int(game.sim_time))["hour"])
+	game.sim_time += float((int(Data.EGG_NIGHT[0]) - h3 + 24) % 24) * 3600.0 + 60.0   # 3:01 am local
+	game.last_tap_at = game.now()
+	game._secret_checks()
+	_check(game.secrets_found().has("night"), "the Night owl secret is found by a tap between %d and %d am" % [int(Data.EGG_NIGHT[0]), int(Data.EGG_NIGHT[1])])
+	game.sim_time = -1.0
+	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
+	game.night_owl = false
 	_new_game(game)
 	# 1.8.1 the pace curve: a head start, a dip in the middle, then x1; never rising past EARLY_TO.
 	var pace: Array = []
@@ -2088,9 +2102,24 @@ func _test_v13(game) -> void:
 	_house(game)
 	_w2fix(game)
 	_v16(game)
+	_p1114_rebirth(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	_new_game(game, true)
+
+
+func _p1114_rebirth(game) -> void:
+	## Last on purpose: a real rebirth leaves its tree and records behind.
+	_new_game(game, true)
+	game.sim_time = 2.0e9
+	# A real rebirth with a jackpot waiting: it is taken (counted as won) and
+	# goes to cash before the reset, so it counts in the run's points.
+	game.cash = 1.0e15
+	game.recalc()
+	game.casino["jp_due"] = 7.0e12
+	var won0: float = float(game.counters.get("casino_won", 0.0))
+	var got: int = game.do_rebirth()
+	_check(got > 0 and float(game.casino.get("jp_due", 0.0)) == 0.0 and absf(float(game.counters.get("casino_won", 0.0)) - won0 - 7.0e12) < 1.0, "p1114: a rebirth takes a waiting jackpot to cash first (counted as won, %d points)" % got)
 
 
 func _eco14_setup(game) -> void:
@@ -3971,10 +4000,12 @@ func _p1114(game) -> void:
 	game.casino["jp_due"] = 500.0
 	var chips0: float = game.chips()
 	game.settle_jackpot()
-	_check(absf(game.chips() - chips0 - 500.0) < 0.01 and float(game.casino["jp_due"]) == 0.0, "p1114: settle_jackpot pays what is waiting (do_rebirth calls it first)")
+	_check(absf(game.chips() - chips0 - 500.0) < 0.01 and float(game.casino["jp_due"]) == 0.0, "p1114: settle_jackpot pays what is waiting into chips")
 	var src: String = FileAccess.get_file_as_string("res://scripts/game_state.gd")
 	var rb_at := src.find("func do_rebirth() -> int:")
-	_check(rb_at > 0 and src.find("settle_jackpot()", rb_at) > 0 and src.find("settle_jackpot()", rb_at) < src.find("_rake_rebirth()", rb_at), "p1114: a rebirth pays a waiting jackpot before anything resets")
+	_check(rb_at > 0 and src.find("_jackpot_take()", rb_at) > 0 and src.find("_jackpot_take()", rb_at) < src.find("_rake_rebirth()", rb_at), "p1114: the jackpot comes to cash before anything resets")
+	_new_game(game, true)
+	game.cash = 1.0e6
 	var col: String = String(Data.COLLECTIONS[0]["id"]) if typeof(Data.COLLECTIONS[0]) == TYPE_DICTIONARY else ""
 	if col != "":
 		game.cash = 1.0e12
@@ -6246,8 +6277,8 @@ func _videos17(game) -> void:
 	_check(game.upload_video(rid, 1, 2) and String(game.video_by_id(rid)["title"]) == String(titles[1]) and absf(game.upload_left_s(rid) - up_s) < 0.5, "vid: an upload starts (%s on Broadband)" % game.clock(up_s))
 	var v: Dictionary = game.video_by_id(rid)
 	var lk: float = game.video_luck(rid)
-	_check(absf(float(v["pot"]) - float(pre["views"]) * lk * vx) < 0.01 and absf(float(v["rpm"]) * float(v["pot"]) / 1000.0 - game.views_pay(float(v["pot"]), int(v["len"]), float(pre["soft"]))) < 0.01 and bool(pre["paid"]), "vid: views are the preview's middle x luck (x%.2f) x viral (x%.1f) and pay is views_pay of them" % [lk, vx])
-	_check(float(pre["lo"]) < float(pre["views"]) and float(pre["hi"]) > float(pre["views"]) and absf(float(pre["pay"]) - game.views_pay(float(pre["views"]), int(v["len"]), float(pre["soft"]))) < 0.01, "vid: the preview gives a range around its middle, and the middle's pay")
+	_check(absf(float(v["pot"]) - float(pre["views"]) * lk * vx) < 0.01 and absf(float(v["rpm"]) * float(v["pot"]) / 1000.0 - game.upload_pay(float(v["pot"]), int(v["len"]), float(pre["day_soft"]), float(pre["pay_soft"]))) < 0.01 and bool(pre["paid"]), "vid: views are the preview's middle x luck (x%.2f) x viral (x%.1f) and pay is views_pay of them" % [lk, vx])
+	_check(float(pre["lo"]) < float(pre["views"]) and float(pre["hi"]) > float(pre["views"]) and absf(float(pre["pay"]) - game.upload_pay(float(pre["views"]), int(v["len"]), float(pre["day_soft"]), float(pre["pay_soft"]))) < 0.01, "vid: the preview gives a range around its middle, and the middle's pay")
 	game.sim_time += 86400.0
 	_check(game.upload_progress(rid) == 0.0, "vid: a clock set forward uploads nothing")
 	game.advance(up_s * 0.5)
@@ -6295,7 +6326,17 @@ func _videos17(game) -> void:
 		var pk: float = game.views_pay(pow(10.0, float(k) / 5.0), 3, 1.0)
 		mono = mono and pk >= last - 1e-9
 		last = pk
-	_check(mono and last <= game.reward_income() * Data.VID_PAY_CAP_H + 0.01, "vid: more views never pay less, and pay bends under %s h of income" % str(Data.VID_PAY_CAP_H))
+	# Past the bend pay grows only slowly: views worth 10 times the cap pay
+	# under (1 + VID_PAY_TAIL x ln 11) x the cap, never 10 times.
+	var r3: float = float(Data.VID_LENGTHS[2]["rpm"])
+	var bend_v: float = 10.0 * Data.VID_PAY_CAP_H / Data.VID_RPM_H * 1000.0   # raw 10 times the Long cap
+	var p10: float = game.views_pay(bend_v, 3, 1.0) / maxf(1.0, game.reward_income())
+	_check(mono and p10 <= Data.VID_PAY_CAP_H * r3 * (1.0 + Data.VID_PAY_TAIL * log(11.0)) + 0.001 and p10 > Data.VID_PAY_CAP_H * r3, "vid: more views never pay less; past the bend pay grows slowly (%.2f h at 10 times the cap)" % p10)
+	# The day's upload limit counts once: below the bend pay follows the
+	# views it already cut; past the bend (a huge channel) it cuts the pay
+	# too, so many uploads a day never pay many times over (1.11.4 review).
+	var day: float = 0.25
+	_check(absf(game.upload_pay(1000.0 * day, 2, day, 1.0) - game.views_pay(1000.0, 2, 1.0) * day) < 0.01 and game.upload_pay(1.0e9 * day, 2, day, 1.0) <= game.views_pay(1.0e9, 2, 1.0) * day + 0.01, "vid: the day's upload limit counts once, on views and pay alike")
 	game.channel["subs"] = 10.0
 	var low: Dictionary = game.upload_preview(rid3, 0, 0)
 	_check(bool(low.get("paid", false)) and float(low.get("pay", 0.0)) > 0.0, "vid: a new channel's views pay too")
