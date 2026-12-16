@@ -9,6 +9,8 @@ const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", 
 
 var _hero_v: Label
 var _hero_when: Label
+var _hero_days: VBoxContainer   # wide: Days played sits in the hero, beside the number
+var _hero_days_v: Label
 var _rows: Array = []
 var _days: Row
 var _run_l: Label
@@ -34,11 +36,28 @@ func build() -> void:
 		return
 	# A compact hero: one line of label and date, then the number.
 	var hc := card()
-	var hp := padded(hc, 16, 2)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 16)
+	padded(hc, 16, 2).add_child(hrow)
+	var hp := VBoxContainer.new()
+	hp.add_theme_constant_override("separation", 2)
+	hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow.add_child(hp)
 	_hero_when = UI.label("", UI.FS_CAPTION, UI.SUB)
 	hp.add_child(_hero_when)
 	_hero_v = UI.display("", 40, UI.TEXT)
 	hp.add_child(_hero_v)
+	# Wide: Days played moves up here, so the hero's right side isn't
+	# empty and All time keeps an even number of rows (no odd cell).
+	_hero_days = VBoxContainer.new()
+	_hero_days.add_theme_constant_override("separation", 2)
+	hrow.add_child(_hero_days)
+	var dl := UI.label("Days played", UI.FS_CAPTION, UI.SUB)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hero_days.add_child(dl)
+	_hero_days_v = UI.display("", 40, UI.TEXT)
+	_hero_days_v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hero_days.add_child(_hero_days_v)
 	# This run: times and the best day since the last rebirth.
 	_run_l = section("This run", " ")
 	var rc := _grid(card())
@@ -93,6 +112,9 @@ func _relayout() -> void:
 			(ch as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for sep in _seps:
 		(sep as Control).visible = n == 1
+	if _hero_days != null:
+		_hero_days.visible = n == 2
+		_days.visible = n == 1
 	refresh()
 
 
@@ -117,6 +139,13 @@ func refresh() -> void:
 			(_run_rows[i][0] as Control).visible = rr.visible and Kit.cols < 2
 		rr.set_texts(String(ln[0]), String(ln[1]), String(ln[2]))
 		rr.value_l.add_theme_color_override("font_color", UI.TEXT if bool(ln[3]) else UI.SUB)
+	# Wide: three This run rows stand in three columns (two left Best day
+	# alone with an empty half beside it).
+	if Kit.cols >= 2:
+		var shown := 0
+		for rp in _run_rows:
+			shown += 1 if (rp[1] as Row).visible else 0
+		(_grids[0] as GridContainer).columns = 3 if shown == 3 else clampi(shown, 1, 2)
 	for i in range(_rows.size()):
 		var rec: Array = recs[i + 1]
 		var r: Row = _rows[i]
@@ -127,6 +156,7 @@ func refresh() -> void:
 		r.set_texts(str(rec[0]), sub, value_text(v, str(rec[3])) if v > 0.0 else "Not yet")
 		r.value_l.add_theme_color_override("font_color", UI.TEXT if v > 0.0 else UI.SUB)
 	_days.set_texts("Days played", "", value_text(float(Game.days_played()), "days"))
+	_hero_days_v.text = str(Game.days_played())
 	_refresh_past()
 
 
