@@ -36,6 +36,24 @@ func _game_close() -> void:
 		main.pop()
 
 
+func _pushes_done() -> void:
+	## A pushed page's slide (main.gd "push_tw") can still run on a slow
+	## render: the page under it ghosts through. Wait for it (3 s at most).
+	if main == null or not is_instance_valid(main):
+		return
+	for i in 180:
+		var busy := false
+		for p in main._stack:
+			if is_instance_valid(p) and p.has_meta("push_tw"):
+				var t = p.get_meta("push_tw")
+				if t is Tween and t.is_valid():   # valid until it ends (paused until the page is built)
+					busy = true
+		if not busy:
+			return
+		await process_frame
+	await process_frame
+
+
 func _shot(name: String) -> void:
 	if _desk():
 		# A long render on a slow machine counts as away on a PC: say the
@@ -55,6 +73,7 @@ func _shot(name: String) -> void:
 				break
 			await create_timer(0.1).timeout
 	await create_timer(0.6).timeout
+	await _pushes_done()
 	if name != "16_confetti":
 		# No pop-ups in any shot (phones too): a goal card, a celebration or a
 		# news toast that came up during the set-up goes, right before the
