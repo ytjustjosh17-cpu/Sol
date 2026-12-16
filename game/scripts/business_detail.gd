@@ -72,6 +72,7 @@ var _edge_draft := -1
 var _mgr: Row
 var _mgr_sep: Control
 var _syn_rows := {}
+var _sell_b: Button   # Sell company (phone build)
 # Layout: every block in portrait order, and which column it takes sideways.
 var _blocks: Array = []        # [node, "left" | "right"]
 var _split: HBoxContainer
@@ -164,6 +165,8 @@ func _arrange() -> void:
 					n.get_parent().remove_child(n)
 				col.add_child(n)
 		_scene.custom_minimum_size.y = 150 if short else 180
+		if _sell_b != null:
+			UI.paint_outline(_sell_b, UI.SUB)   # two columns: a real button, not text floating in the left column
 	else:
 		for bl in _blocks:
 			var n: Control = bl[0]
@@ -174,6 +177,8 @@ func _arrange() -> void:
 			body.move_child(n, -1)
 		if _split != null and _split.get_parent() != null:
 			body.remove_child(_split)
+		if _sell_b != null:
+			UI.paint(_sell_b, Color(0, 0, 0, 0), UI.SUB)   # one column: the quiet text button (UI.text_btn)
 		# A 320 wide phone gets the lower picture too, so the cards start higher.
 		_scene.custom_minimum_size.y = 150 if short or Kit.narrow() else 180
 
@@ -744,6 +749,10 @@ func _build_rest() -> void:
 			var sy: Array = syns[i]
 			var r := Row.new("", String(Data.business(sy[2])["kind"]), false)   # the partner company's picture
 			(r.lead as Art.Scene).muted = true
+			# "Needs stage 3 · Port Ellis Freight" takes a second line rather than "...".
+			r.sub_l.clip_text = false
+			r.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			r.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			(r.lead as Art.Scene).seed_id = String(sy[2])
 			var sid: String = sy[0]
 			r.pressed.connect(func(): _on_synergy(sid, r))
@@ -754,6 +763,7 @@ func _build_rest() -> void:
 	sell.pressed.connect(_on_sell)
 	Kit.press_fx(sell)
 	_add(sell, "left")
+	_sell_b = sell
 
 
 # ---- refresh ----------------------------------------------------------------
@@ -1216,12 +1226,17 @@ func _refresh_synergies() -> void:
 			r.set_texts(sy[1], pct)
 			BusinessPage.plain_value(r, "Owned")
 		elif not Game.synergy_ready(sid):
-			# The stage first: a 320 wide row can cut the name, never the stage.
+			# The stage first; a narrow row wraps the name to a second line.
 			r.set_texts(sy[1], "Needs stage %d · %s" % [int(sy[3]), src_name])
 			BusinessPage.plain_value(r, price)
 		else:
 			r.set_texts(sy[1], pct)
 			PriceChip.row(r, price, PriceChip.state(Game.cash >= float(sy[6])))
+		# The row is a button that doesn't grow with its text: room for a
+		# second line under the name when the line wraps (a narrow column).
+		var more := maxi(0, r.sub_l.get_line_count() - 1) * r.sub_l.get_line_height()
+		if r.custom_minimum_size.y != 60.0 + float(more):
+			r.custom_minimum_size.y = 60.0 + float(more)
 
 
 func _on_synergy(sid: String, r: Row) -> void:
