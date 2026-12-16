@@ -9,6 +9,8 @@
 - My PC: the Crypto Miner puts the rig beside the numbers and ends under its content, Speed Test's dial sits beside its buttons, a take's twist note no longer hides the instruction, and two "Miss" words never stack.
 - Smart spend in a low window shows "Each press spends" above Save. Wide Earn keeps the Level price. A big tap's number stays clear, then fades quickly.
 
+Released as v1.11.7.
+
 ## Plinko: drop as fast as you like
 
 - Every tap or click on Drop drops a ball at once, so you can tap as fast as you like (an auto clicker too). On a computer, holding Space keeps dropping.
@@ -17,12 +19,16 @@
 - Blackjack on a narrow phone with a very long bet: the biggest chips step aside so the Bet box stays on screen.
 - The slot machines on a computer draw nothing while their space is tiny (a window shrunk to almost nothing), instead of broken shapes.
 
+Released as v1.11.7.
+
 ## Smart spend: you see what each press adds
 
 - Smart spend now shows what it does to your income. The settings sheet says what the next press would spend and add ("Next press: £1.2B for +£12.4M/h"), and the message after a press shows the real change ("Spent £1.2B: +£12.4M/h"). An expansion's income comes when it is built, so it reads "+£3M/h when built".
 - Money no longer goes into the bank, coin locks or graphics cards while a company, property or share buy would raise your income within a week. Those only take what is left, and the message says "Banked £5T. Income the same" when that is all it did.
 - Smart spend no longer buys head office upgrades that add no income (Better vault, Card coolers, Fast builders and the rest). Better managers is still bought when it pays back.
 - A unit on the way to 5, 25 or 50 units now counts the milestone it reaches, so Smart spend finishes the run of units instead of stopping one short.
+
+Released as v1.11.7.
 
 ## Phone and tablet: every screen looked over
 
