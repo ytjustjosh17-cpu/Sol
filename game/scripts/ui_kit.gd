@@ -98,6 +98,7 @@ const DESK_MIN := Vector2(960, 600)   # the window in units never lays out small
 const DESK_HEADLESS := Vector2i(1440, 900)   # a headless --desktop test lays out at this size
 const INSPECTOR_MIN := 400.0
 const INSPECTOR_MAX := 560.0
+const DESK_MAIN_MIN := 560.0   # a computer: the page beside the inspector keeps this much, else the inspector covers it
 ## Desktop content rule (review 1): every section page starts at the same
 ## left edge (the sidebar plus DESK_GUTTER) and fills the room to its right
 ## up to DESK_CONTENT_MAX, left-aligned, never centred. Page applies it;
@@ -351,7 +352,7 @@ func _update_classes(u: Vector2) -> bool:
 	var full := u.x - left_inset - right_inset - _nav_space_for(r)
 	var dp := cls >= EXPANDED and not sh and full >= PANE_MIN * 2.0 + 24.0
 	if desktop:
-		dp = full >= PANE_MIN + INSPECTOR_MIN
+		dp = full >= DESK_MAIN_MIN + INSPECTOR_MIN
 	var area := full
 	if dp and pane_open:
 		area = minf(pane_widths(full).x, pane_widths(full).y)

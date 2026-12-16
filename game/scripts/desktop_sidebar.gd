@@ -404,13 +404,13 @@ func set_shown(i: int, on: bool, why := "Opens in the Rebirth tree") -> void:
 	_tips[i] = String((_labels[i] as Label).text) + ("  (%s)" % k if on and k != "" else ("\n" + why if not on else ""))
 	b.tooltip_text = _tips[i]
 	(_keys[i] as Label).text = k if on else ""
-	var lk: Icon = b.get_node_or_null("Lock")
+	var lk: Control = b.get_node_or_null("Lock")
 	if lk == null and not on:
-		lk = Icon.new("lock", UI.faint(), 13.0)
+		lk = LockMark.new()
 		lk.name = "Lock"
-		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(lk)
-		var place := func(): lk.position = Vector2(b.size.x - 12.0 - 13.0, (b.size.y - 13.0) * 0.5).round()
+		# Right-aligned in the key column, centred on the row like the letters.
+		var place := func(): lk.position = Vector2(b.size.x - 12.0 - lk.size.x, (b.size.y - lk.size.y) * 0.5).round()
 		b.resized.connect(place)
 		place.call()
 	if lk != null:
@@ -452,3 +452,21 @@ func set_full(on: bool) -> void:
 	_quit_label.visible = on
 	_quit_icon.position.x = ix
 	quit_btn.tooltip_text = "Quit (saves first)" if on else "Quit"
+
+
+class LockMark:
+	extends Control
+	## A shut section's lock where its key goes, drawn in lines and a block
+	## so it stays crisp at key size (the 256 px lock picture lost its strokes
+	## shrunk to 13 px and read as a stray glyph).
+	func _init() -> void:
+		size = Vector2(10, 13)
+		custom_minimum_size = size
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := UI.faint()
+		draw_rect(Rect2(0, 6, 10, 7), c, true)
+		draw_arc(Vector2(5, 4.5), 3.0, PI, TAU, 12, c, 1.5, true)
+		draw_line(Vector2(2, 4.5), Vector2(2, 6), c, 1.5)
+		draw_line(Vector2(8, 4.5), Vector2(8, 6), c, 1.5)

@@ -32,6 +32,10 @@ var fps: Label
 var upd: Button   # "Update ready · Restart": quiet, only while an update waits
 var on_earn := false   # Earn's own hero shows the cash: the bar leaves it out
 const CASH_SIZE := 30   # the cash figure (Tanker): the biggest thing on the bar
+const CASH_INSET := 3.0   # the cash panel's gap to the bar's top and to its bottom line
+const CASH_SEP := -8   # caption to figure until _fit_cash measures the fonts
+const CASH_GAP := 3.0   # from the caption's baseline to the top of the figure's digits
+var cash_box: MarginContainer
 const WEB_CASH_SIZE := 24   # the same in a browser (Inter)
 
 
@@ -66,6 +70,7 @@ func _ready() -> void:
 	cash_block.add_theme_stylebox_override("panel", cb)
 	cash_block.mouse_filter = Control.MOUSE_FILTER_PASS
 	cash_block.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # a panel inside the bar, never touching its edges
+	cash_block.custom_minimum_size.y = Kit.TOPBAR_H - 1.0 - CASH_INSET * 2.0
 	row.add_child(cash_block)
 	var cbox := HBoxContainer.new()
 	cbox.add_theme_constant_override("separation", 20)
@@ -75,8 +80,17 @@ func _ready() -> void:
 	# browser's figure is smaller to keep the panel inside the bar.
 	cash = DeskPanel.Stat.new("Cash", "What you can spend now", true, WEB_CASH_SIZE if WebHost.on() else CASH_SIZE)
 	cash.name = "Cash"
-	cash.add_theme_constant_override("separation", -4)   # Tanker's tall line box: the figure sits close under its name
-	cbox.add_child(cash)
+	cash.add_theme_constant_override("separation", CASH_SEP)   # the figure's tall line box: it sits close under its name
+	# The panel sits inset in the bar (CASH_INSET above and below) and "Cash"
+	# shares one line with Income, Net worth and Level: a margin puts the
+	# caption there, and the figure's empty space under its baseline hangs
+	# below the margin so it never pushes the panel to the bar's edges.
+	cash_box = MarginContainer.new()
+	cash_box.name = "CashBox"
+	cash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cbox.add_child(cash_box)
+	cash_box.add_child(cash)
+	cash.val.minimum_size_changed.connect(_fit_cash)
 	# Auto deposit: a small bank icon after "Cash" while earnings go to the
 	# bank, so a figure that stays still reads as meant.
 	cash_bank = Icon.new("bank", UI.TEXT, 14.0)   # the money is going to the bank (TEXT: gold is the casino's)
@@ -114,6 +128,7 @@ func _ready() -> void:
 	_lv_pct.custom_minimum_size.x = UI.REG.get_string_size("100%", HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x + 2.0
 	lv_row.add_child(_lv_pct)
 	_fix_slots()
+	_fit_cash()
 	var spring := Control.new()
 	spring.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spring.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -214,6 +229,29 @@ func _ready() -> void:
 	_tick_fps()
 	_on_update_state()
 	refresh()
+
+
+func _fit_cash() -> void:
+	## "Cash" lines up with the other captions (Income, Net worth and Level
+	## sit centred in the bar), the figure's digits start a few px under it
+	## whatever its font (Tanker or Semibold), and the panel keeps its inset.
+	if cash_box == null or income == null:
+		return
+	var inner := cash_block.custom_minimum_size.y - 2.0   # inside the panel's 1 px border
+	var cap_h := cash.cap.get_combined_minimum_size().y
+	var small_h := cap_h + income.val.get_combined_minimum_size().y
+	var top := int((inner - small_h) * 0.5)
+	var cf: Font = cash.cap.get_theme_font("font")
+	var cfs := cash.cap.get_theme_font_size("font_size")
+	var vf: Font = cash.val.get_theme_font("font")
+	var vfs := cash.val.get_theme_font_size("font_size")
+	# Digits rise about 0.72 of the size above the baseline.
+	var val_top := cf.get_ascent(cfs) + CASH_GAP - (vf.get_ascent(vfs) - 0.72 * vfs)
+	var sep := int(roundf(val_top - cap_h))
+	cash.add_theme_constant_override("separation", sep)
+	var stat_h := cap_h + sep + cash.val.get_combined_minimum_size().y
+	cash_box.add_theme_constant_override("margin_top", top)
+	cash_box.add_theme_constant_override("margin_bottom", int(minf(0.0, inner - top - stat_h)))
 
 
 func _on_update_state() -> void:
