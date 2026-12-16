@@ -62,6 +62,53 @@ static func set_pair(h: HBoxContainer, right: String) -> void:
 	(h.get_node("Value") as Label).text = right
 
 
+static func option_row(title: String, sub: String, chosen := false, best := false) -> Button:
+	## An upload option (1.11.4): its name over a short line (its likely
+	## views and trade-off). The chosen one sits on a raised fill in bold; the
+	## best expected reach says so in full text colour. The labels ignore the
+	## mouse, so the whole row is one tap target (at least 56 units high).
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 48 if Kit.desktop else 56)
+	var bg := UI.box(UI.RAISED if chosen else Color(0, 0, 0, 0), 6 if Kit.desktop else 10)
+	var down := UI.box(Color(UI.RAISED, 0.6), 6 if Kit.desktop else 10)
+	for st in ["normal", "hover", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st, bg)
+	b.add_theme_stylebox_override("pressed", down)
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in ["margin_left", "margin_right"]:
+		m.add_theme_constant_override(k, 10)
+	for k in ["margin_top", "margin_bottom"]:
+		m.add_theme_constant_override(k, 6)
+	b.add_child(m)
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 0)
+	m.add_child(col)
+	var t := UI.label(title, Kit.fs_secondary(), UI.TEXT, chosen)
+	t.name = "Title"
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(t)
+	var s := UI.label(sub, Kit.fs_caption(), UI.TEXT if best else UI.sub(), best)
+	s.name = "Sub"
+	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(s)
+	# The row grows with its words (a narrow phone wraps a long title).
+	m.minimum_size_changed.connect(func(): b.custom_minimum_size.y = maxf(48.0 if Kit.desktop else 56.0, m.get_combined_minimum_size().y))
+	return b
+
+
+static func range_text(lo: float, hi: float) -> String:
+	## A likely range of views: "2,140 to 3,020".
+	return "%s to %s" % [count(lo), count(hi)]
+
+
 static func act_btn(text: String, primary := false) -> Button:
 	var b := UI.primary_btn(text) if primary else UI.secondary_btn(text)
 	b.focus_mode = Control.FOCUS_NONE

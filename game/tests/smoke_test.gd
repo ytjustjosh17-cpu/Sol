@@ -2081,6 +2081,7 @@ func _test_v13(game) -> void:
 	_c4(game)
 	_c3(game)
 	_lf111(game)
+	_p1114(game)
 	_cloud(game)
 	_secrets(game)
 	_tapnums(game)
@@ -3955,6 +3956,44 @@ func _c3(game) -> void:
 	_new_game(game, true)
 
 
+func _p1114(game) -> void:
+	## 1.11.4 audit fixes: the service hint says what a service adds now;
+	## a merger and a megaproject stage read as next steps; a jackpot rolled
+	## but not paid is paid by a rebirth, never dropped; selling an item takes
+	## its goal count back.
+	_new_game(game, true)
+	game.cash = 1.0e6
+	game.open_business("shop", "Sam's Shop")
+	game.recalc()
+	var full: int = game.service_gain_pct("shop")
+	_check(full == int(round(Data.WELL_KEPT * (1.0 - game.well_kept("shop")) * 100.0)) and full <= int(round(Data.WELL_KEPT * 100.0)), "p1114: the service hint's gain is the well-kept bonus still missing (+%d%%)" % full)
+	_check(game._buy_text([0.0, "merge", "holding", 1.0]) == "Merge into Sol Holdings", "p1114: a ready merger reads as a next step (%s)" % game._buy_text([0.0, "merge", "holding", 1.0]))
+	game.casino["jp_due"] = 500.0
+	var chips0: float = game.chips()
+	game.settle_jackpot()
+	_check(absf(game.chips() - chips0 - 500.0) < 0.01 and float(game.casino["jp_due"]) == 0.0, "p1114: settle_jackpot pays what is waiting (do_rebirth calls it first)")
+	var src: String = FileAccess.get_file_as_string("res://scripts/game_state.gd")
+	var rb_at := src.find("func do_rebirth() -> int:")
+	_check(rb_at > 0 and src.find("settle_jackpot()", rb_at) > 0 and src.find("settle_jackpot()", rb_at) < src.find("_rake_rebirth()", rb_at), "p1114: a rebirth pays a waiting jackpot before anything resets")
+	var col: String = String(Data.COLLECTIONS[0]["id"]) if typeof(Data.COLLECTIONS[0]) == TYPE_DICTIONARY else ""
+	if col != "":
+		game.cash = 1.0e12
+		if not game.daily.has("tasks"):
+			game.daily["tasks"] = []
+		(game.daily["tasks"] as Array).append({"id": "item", "text": "Buy 3 items", "progress": 0.0, "goal": 3.0, "done": false})
+		var before := -1.0
+		for t in game.daily.get("tasks", []):
+			if String(t["id"]) == "item" and not bool(t["done"]):
+				before = float(t["progress"])
+		if game.buy_item(col, 0):
+			game.sell_item(col, 0)
+			var after := -2.0
+			for t in game.daily.get("tasks", []):
+				if String(t["id"]) == "item" and not bool(t["done"]):
+					after = float(t["progress"])
+			_check(after == before, "p1114: buying and selling an item leaves an item goal where it was (%s, %s)" % [str(before), str(after)])
+
+
 func _lf111(game) -> void:
 	## 1.11: Landfall's rewards and x2. A shown number is the number paid;
 	## full pay then the late share; one bonus a day per difficulty; out pays
@@ -5688,7 +5727,7 @@ func _channel18(game) -> void:
 	_check(float(pre["views"]) > float(pre2["views"]) and absf(float(pre["views"]) / float(pre2["views"]) - game.pick_fit(pid, int(pk[0]), int(pk[1])) / game.pick_fit(pid, (int(pk[0]) + 1) % 3, int(pk[1]))) < 1e-6, "ch: the preview's views follow the pick (best x%.2f)" % game.pick_fit(pid, int(pk[0]), int(pk[1])))
 	game.upload_video(pid, int(pk[0]), int(pk[1]))
 	var pv: Dictionary = game.video_by_id(pid)
-	_check(absf(float(pv["pot"]) / float(pv["vx"]) - float(pre["views"])) < 0.01 and absf(float(pv["vc"]) - float(pre["viral"])) < 1e-9, "ch: the upload gets the views and viral chance the preview showed")
+	_check(absf(float(pv["pot"]) / float(pv["vx"]) / float(pv["lk"]) - float(pre["views"])) < 0.01 and absf(float(pv["vc"]) - float(pre["viral"])) < 1e-9, "ch: the upload gets the views (x its luck) and viral chance the preview showed")
 	# ---- viral chance: fair numbers, a hard cap, the parts add up ----
 	_ch18_game(game)
 	game.channel["boost_n"] = Data.VID_START_BOOST.size()
@@ -6177,7 +6216,9 @@ func _videos17(game) -> void:
 	var vx: float = game._viral_x(rid, float(pre["viral"]))
 	_check(game.upload_video(rid, 1, 2) and String(game.video_by_id(rid)["title"]) == String(titles[1]) and absf(game.upload_left_s(rid) - up_s) < 0.5, "vid: an upload starts (%s on Broadband)" % game.clock(up_s))
 	var v: Dictionary = game.video_by_id(rid)
-	_check(absf(float(v["pot"]) - float(pre["views"]) * vx) < 0.01 and absf(float(v["rpm"]) - float(pre["rpm"]) * (1.0 + (vx - 1.0) * Data.VID_VIRAL_PAY) / vx) < 1e-6 and bool(pre["paid"]), "vid: views and pay per 1,000 views as the preview showed (x%.1f viral)" % vx)
+	var lk: float = game.video_luck(rid)
+	_check(absf(float(v["pot"]) - float(pre["views"]) * lk * vx) < 0.01 and absf(float(v["rpm"]) * float(v["pot"]) / 1000.0 - game.views_pay(float(v["pot"]), int(v["len"]), float(pre["soft"]))) < 0.01 and bool(pre["paid"]), "vid: views are the preview's middle x luck (x%.2f) x viral (x%.1f) and pay is views_pay of them" % [lk, vx])
+	_check(float(pre["lo"]) < float(pre["views"]) and float(pre["hi"]) > float(pre["views"]) and absf(float(pre["pay"]) - game.views_pay(float(pre["views"]), int(v["len"]), float(pre["soft"]))) < 0.01, "vid: the preview gives a range around its middle, and the middle's pay")
 	game.sim_time += 86400.0
 	_check(game.upload_progress(rid) == 0.0, "vid: a clock set forward uploads nothing")
 	game.advance(up_s * 0.5)
@@ -6210,12 +6251,25 @@ func _videos17(game) -> void:
 		if game._viral_x(100000 + i, 0.04) > 1.0:
 			hits += 1
 	_check(hits > 40 and hits < 120, "vid: a 4%% viral chance hits about 4%% of videos (%d of 2,000)" % hits)
-	# Under 1,000 subscribers views pay nothing, and the preview says so.
+	# 1.11.4: pay is for views only. Equal views pay the same at any
+	# subscriber count, from the first view; more views never pay less.
+	var p_small: float = 0.0
+	var p_big: float = 0.0
+	game.channel["subs"] = 10.0
+	p_small = game.views_pay(5000.0, 2, 1.0)
+	game.channel["subs"] = 5.0e6
+	p_big = game.views_pay(5000.0, 2, 1.0)
+	_check(p_small > 0.0 and absf(p_small - p_big) < 0.01, "vid: 5,000 views pay the same at 10 and 5M subscribers (%s)" % game.money_short(p_small))
+	var mono := true
+	var last := 0.0
+	for k in 40:
+		var pk: float = game.views_pay(pow(10.0, float(k) / 5.0), 3, 1.0)
+		mono = mono and pk >= last - 1e-9
+		last = pk
+	_check(mono and last <= game.reward_income() * Data.VID_PAY_CAP_H + 0.01, "vid: more views never pay less, and pay bends under %s h of income" % str(Data.VID_PAY_CAP_H))
 	game.channel["subs"] = 10.0
 	var low: Dictionary = game.upload_preview(rid3, 0, 0)
-	paid_a = float(game.counters.get("video_earned", 0.0))
-	game.advance(3600.0)
-	_check(not bool(low.get("paid", true)) and float(low.get("pay", -1.0)) == 0.0 and float(game.counters.get("video_earned", 0.0)) == paid_a, "vid: no video pay under %s subscribers" % game.group(int(Data.VID_PAY_SUBS_MIN)))
+	_check(bool(low.get("paid", false)) and float(low.get("pay", 0.0)) > 0.0, "vid: a new channel's views pay too")
 	# Sponsors: Mail after the first upload; the offer's pay is paid on the upload.
 	game.channel["subs"] = 5000.0
 	_check(game.app_block_reason("mail") == "" and game.app_price("mail") == 0.0, "vid: Mail opens after the first upload, free")

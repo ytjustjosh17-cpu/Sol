@@ -1022,6 +1022,20 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 			dc48["rk_ready"] = 0.0
 			dc48["rk_wk"] = -1.0
 		v = 48
+	if v < 49:
+		# v49 (1.11.4): videos already out keep their views and pay (luck 1,
+		# no roll); an edit running now needs half the time left, as new ones.
+		var vids49 = d.get("videos", [])
+		if typeof(vids49) == TYPE_ARRAY:
+			for vd in vids49:
+				if typeof(vd) != TYPE_DICTIONARY:
+					continue
+				vd["lk"] = 1.0
+				if String(vd.get("state", "")) == "editing":
+					for k49 in ["work", "left"]:
+						if typeof(vd.get(k49)) in [TYPE_INT, TYPE_FLOAT]:
+							vd[k49] = float(vd[k49]) * 0.5
+		v = 49
 	d["version"] = v
 	return d
 

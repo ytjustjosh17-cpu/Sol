@@ -502,8 +502,8 @@ func _tube() -> void:
 	var UIs = load("res://scripts/ui.gd")
 	g.channel["subs"] = 0.0
 	tb.refresh_app()
-	_ok(tb.pay_l.text == "Pay starts at %s subscribers." % g.group(int(Data.VID_PAY_SUBS_MIN)) and not tb.merch_l.visible, "no pay before %s subscribers (%s)" % [g.group(int(Data.VID_PAY_SUBS_MIN)), tb.pay_l.text])
-	_ok(tb._pre.has("notes") and not (tb._pre["notes"] as Label).text.contains("Pay starts"), "\"Pay starts at\" shows once (the channel card), not again in the preview (%s)" % (tb._pre["notes"] as Label).text if tb._pre.has("notes") else "")
+	_ok(tb.pay_l.text.begins_with("Views pay ") and not tb.merch_l.visible, "1.11.4: views pay from the first subscriber (%s)" % tb.pay_l.text)
+	_ok(tb._pre.has("notes") and not (tb._pre["notes"] as Label).text.contains("Pay starts"), "no \"Pay starts at\" anywhere (%s)" % (tb._pre["notes"] as Label).text if tb._pre.has("notes") else "")
 	var tt: String = (tb._pre["time"] as Label).text if tb._pre.has("time") else ""
 	_ok(tt.begins_with("Upload takes ") and not tt.contains(":"), "the upload time reads like 8m, not 8:00 (%s)" % tt)
 	_ok(g.upload_secs(tb.sel) < tb.SLOW_S or tt.contains("Speed Test"), "a slow upload says where faster internet comes from (%s)" % tt)
@@ -530,7 +530,23 @@ func _tube() -> void:
 	var shown_r: String = tb._pre["rpm"].get_node("Value").text
 	var shown_p: String = tb._pre["pay"].get_node("Value").text
 	var VK = load("res://scripts/pc/apps/vid_kit.gd")
-	_ok(shown_v == VK.count(float(pre["views"])) and shown_r == g.money_short(float(pre["rpm"])) and shown_p == g.money_short(float(pre["pay"])), "the preview shows upload_preview exactly (%s views, %s a 1,000, %s)" % [shown_v, shown_r, shown_p])
+	var ptx: Dictionary = tb.preview_texts(pre)
+	_ok(shown_v == VK.range_text(float(pre["lo"]), float(pre["hi"])) and shown_r == g.money_short(float(pre["rpm"])) and shown_p == ptx["pay"], "the preview shows upload_preview exactly (%s views, %s a 1,000, %s)" % [shown_v, shown_r, shown_p])
+	_ok(tb._pre["subs"].get_node("Value").text == VK.count(float(pre["subs"])), "and the new subscribers it expects")
+	# 1.11.4: every option shows its likely views, the best reach marked.
+	var ch: Dictionary = g.upload_choices(vid, 2, st)
+	var best_t := -1
+	for i in 3:
+		var row = _named(tb, "Title%d" % i)
+		var sub_l: Label = row.find_child("Sub", true, false) if row != null else null
+		_ok(sub_l != null and sub_l.text == tb.option_text(ch["titles"][i]), "title %d shows its range (%s)" % [i, sub_l.text if sub_l != null else "none"])
+		if bool(ch["titles"][i]["best"]):
+			best_t = i
+	_ok(best_t >= 0 and tb.option_text(ch["titles"][best_t]).begins_with("Best reach"), "the best title says Best reach")
+	for h in 3:
+		var rl: Label = tb._opt.get("h%d" % h)
+		_ok(rl != null and rl.text == tb.option_text(ch["thumbs"][h]), "thumbnail %s shows its range" % String(Data.VID_THUMBS[h]))
+	_ok(_named(tb, "Tag0") != null and (_named(tb, "Tag0") as Label).text == String(Data.VID_THUMB_STYLE[0]["tag"]), "each thumbnail has its trade-off from Data")
 	var shown_vc: String = tb._pre["viral"].get_node("Value").text
 	_ok(shown_vc == tb.pct(g.viral_chance(vid, 2, st)) and (tb._pre["parts"] as Node).get_child_count() == g.viral_parts(vid, 2, st).size(), "the viral chance shown is viral_chance, with its %d parts (%s)" % [g.viral_parts(vid, 2, st).size(), shown_vc])
 	var boost_n0 := int(g.channel.get("boost_n", 0))
@@ -541,8 +557,9 @@ func _tube() -> void:
 	_ok(absf(float(v["vc"]) - float(pre["viral"])) < 1e-9 and float(v["sb"]) == float(pre["boost"]) and int(g.channel["boost_n"]) == boost_n0 + (1 if float(pre["boost"]) > 1.0 else 0), "the upload rolls against the chance shown (%s) and takes the boost shown" % shown_vc)
 	# What the upload fixed is what was shown (a viral hit's extra is never shown before).
 	var vx := float(v["vx"])
-	var rpm_shown_basis := float(v["rpm"]) * vx / (1.0 + (vx - 1.0) * Data.VID_VIRAL_PAY)
-	_ok(VK.count(float(v["pot"]) / vx) == shown_v and g.money_short(rpm_shown_basis) == shown_r, "the views and pay a 1,000 fixed are the ones shown (x%.1f viral)" % vx)
+	var lk := float(v["lk"])
+	_ok(absf(float(v["pot"]) - float(pre["views"]) * lk * vx) < 0.01 and lk >= float(Data.VID_LUCK_CLAMP[0]) and lk <= float(Data.VID_LUCK_CLAMP[1]), "the views fixed are the middle shown x its luck (x%.2f) x viral (x%.1f)" % [lk, vx])
+	_ok(absf(float(v["rpm"]) * float(v["pot"]) / 1000.0 - g.views_pay(float(v["pot"]), int(v["len"]), float(pre["soft"]))) < 0.01, "its pay is views_pay for its own views")
 	tb.refresh_app()
 	await _settle(0.1)
 	var trn = tb._transfers.get(vid)
@@ -652,14 +669,14 @@ func _mail() -> void:
 	_ok(not g._sponsor(idc).is_empty(), "Keep it keeps it")
 	g.claim_deal(idc)
 	var titles: Array = ml.notes().map(func(n): return String(n[0]))
-	_ok(titles.has("Video pay is on") and not titles.has("Your first video is up") and not titles.has("Welcome to Mail"), "notes come from the channel; once pay is on the first-video and welcome notes have gone %s" % str(titles))
+	_ok(titles.has("Brand deals are open") and not titles.has("Your first video is up") and not titles.has("Welcome to Mail"), "notes come from the channel; once brands write the first-video and welcome notes have gone %s" % str(titles))
 	ml.refresh_app()
 	await _settle(0.1)
-	var nd = _named(ml, "Note_pay")
+	var nd = _named(ml, "Note_deals")
 	var nb: Control = nd.get_node_or_null("Delete") if nd != null else null
 	if nb != null:
 		await _click(nb)
-	_ok(g.note_deleted("pay") and not ml.notes().map(func(n): return String(n[2])).has("pay"), "a note can be deleted")
+	_ok(g.note_deleted("deals") and not ml.notes().map(func(n): return String(n[2])).has("deals"), "a note can be deleted")
 	await _click(ml.clear_b)
 	_ok(ml.notes().is_empty() and g.sponsors().filter(func(sp): return String(sp["state"]) in ["done", "gone"]).is_empty(), "Clear old takes claimed deals and notes away")
 	await _close(ml)

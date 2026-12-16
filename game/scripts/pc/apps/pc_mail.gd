@@ -70,11 +70,11 @@ static func notes() -> Array:
 	if Game.merch_open():
 		out.append(["Your merch shop is open", "It earns %s while the channel grows." % UI.per_h(Game.merch_per_hour()), "merch"])
 	if Game.monetised():
-		out.append(["Video pay is on", "%s subscribers: your views now pay." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "pay"])
-	# The first-video and welcome notes say what happens before pay starts:
-	# once it has, they are out of date and go (pt1 8, pt2 5).
+		out.append(["Brand deals are open", "%s subscribers: brands can write to you now." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "deals"])
+	# 1.11.4: views pay from the first, so the first-video note says so; it
+	# goes once brands write (pt1 8, pt2 5).
 	if int(Game.channel.get("uploaded", 0)) > 0 and not Game.monetised():
-		out.append(["Your first video is up", "Views arrive over a few days. Pay starts at %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "first"])
+		out.append(["Your first video is up", "Views arrive over a few days, and every view pays.", "first"])
 	if not Game.monetised():
 		out.append(["Welcome to Mail", "Brands write here once your channel has %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)), "welcome"])
 	return out.filter(func(n): return not Game.note_deleted(String(n[2])))

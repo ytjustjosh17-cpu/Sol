@@ -1507,7 +1507,7 @@ func _vid_topic() -> String:
 
 func _vid_record() -> float:
 	if g.monetised():
-		_mark("vid1k", "1,000 subscribers (video pay)")
+		_mark("vid1k", "1,000 subscribers (brand deals)")
 	_vid_work()   # uploads first: an upload frees its storage
 	# 1.8: brand deals: claim what is ready (Mail's Claim), take every offer.
 	for sp in g.deals_ready():
@@ -1535,18 +1535,11 @@ func _vid_work() -> void:
 		var id := int(v["id"])
 		if g.upload_block_reason(id) != "":
 			continue
-		# 1.8: the best title and thumbnail pair, read from the upload
-		# screen's own preview (its views), as a careful player tries them.
-		var bt := 0
-		var bh := 0
-		var hi := -1.0
-		for ti in 3:
-			for hs in 3:
-				var vw := float(g.upload_preview(id, ti, hs)["views"])
-				if vw > hi + 1e-6:
-					hi = vw
-					bt = ti
-					bh = hs
+		# 1.11.4: the pair the upload screen marks "Best reach" (its title
+		# and thumbnail with the most expected views), as a careful player picks.
+		var bp: Array = g.best_reach(id)
+		var bt := int(bp[0])
+		var bh := int(bp[1])
 		if g.upload_video(id, bt, bh):
 			var nv: Dictionary = g.video_by_id(id)
 			vid_log["up"] += 1

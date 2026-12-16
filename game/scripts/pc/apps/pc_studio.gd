@@ -303,7 +303,7 @@ func _tick_overview() -> void:
 		var need := maxf(0.0, float(nx[1]) - floor(float(Game.channel.get("subs", 0.0))))
 		_put("AwardLine", "%s award at %s: %s to go." % [String(nx[0]), VidKit.count(float(nx[1])), VidKit.count(need)])
 	_put("ViewsToday", VidKit.count(Game.views_today()))
-	_put("PayToday", Game.money_short(Game.pay_days(1)) if Game.monetised() else "From %s subscribers" % Game.group(int(Data.VID_PAY_SUBS_MIN)))
+	_put("PayToday", Game.money_short(Game.pay_days(1)))
 	_put("PayWeek", Game.money_short(Game.pay_days(7)))
 	_put("Views", VidKit.count(float(Game.channel.get("views", 0.0))))
 	_put("Trend", ", ".join(Game.trending_topics().map(func(t): return Game.topic_name(String(t)))))

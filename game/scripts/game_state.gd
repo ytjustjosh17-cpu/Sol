@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 48   # 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 49   # 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -3830,7 +3830,7 @@ const VID_STATES := ["editing", "edited", "uploading", "live", "done"]
 # t_up the channel clock when it went live; pr_a0 its age when promoted
 # (where its chart shades the window).
 const VID_NUMS := ["work", "left", "age", "views", "likes", "subs", "pot", "rpm", "subs_pot", "likes_pot", "vx", "earned", "mb", "sp_pay", "sp_amt",
-	"sb", "vc", "pr_t0", "pr_v", "pr_s", "pr_l", "pr_p", "pr_f", "pr_k", "pr_luck", "pv", "pr_n", "ed", "t_up", "pr_a0"]
+	"sb", "vc", "lk", "pr_t0", "pr_v", "pr_s", "pr_l", "pr_p", "pr_f", "pr_k", "pr_luck", "pv", "pr_n", "ed", "t_up", "pr_a0"]
 const DEAL_STATES := ["offer", "deal", "up", "ready", "done", "gone"]   # up: its video is uploading
 
 
@@ -3851,12 +3851,13 @@ static func _vids_clean(v) -> Array:
 			"title": String(r.get("title", "")) if typeof(r.get("title")) == TYPE_STRING else "",
 			"trend": _flag(r.get("trend")), "viral": _flag(r.get("viral")), "sponsor": int(_fnum(r, "sponsor"))}
 		for k in VID_NUMS:
-			o[k] = _fnum(r, k, 1.0 if k in ["vx", "sb"] else 0.0)
+			o[k] = _fnum(r, k, 1.0 if k in ["vx", "sb", "lk"] else 0.0)
 		o["views"] = minf(float(o["views"]), float(o["pot"]))
 		o["sb"] = clampf(float(o["sb"]), 1.0, float(Data.VID_START_BOOST[0]))
 		o["pr_f"] = clampf(float(o["pr_f"]), 0.0, 1.0)
 		o["pr_k"] = clampi(int(o["pr_k"]), 0, Data.VID_PROMO.size())
 		o["vc"] = clampf(float(o["vc"]), 0.0, Data.VID_VIRAL_MAX)
+		o["lk"] = clampf(float(o["lk"]), float(Data.VID_LUCK_CLAMP[0]), float(Data.VID_LUCK_CLAMP[1]))
 		out.append(o)
 	return out
 
@@ -4201,7 +4202,7 @@ func _start_edit(r: Dictionary, q: int, by_editor: bool) -> void:
 		"state": "editing", "work": base, "left": base, "title_i": 0, "thumb_i": 0, "title": "", "trend": false, "viral": false, "sponsor": 0}
 	for k in VID_NUMS:
 		if not v.has(k):
-			v[k] = 1.0 if k in ["vx", "sb"] else 0.0
+			v[k] = 1.0 if k in ["vx", "sb", "lk"] else 0.0
 	v["ed"] = 1.0 if by_editor else 0.0
 	videos.append(v)
 	GameLog.info("video", "Editing video %d (%s)%s" % [int(r["id"]), clock(base / edit_speed()), " by your editor" if by_editor else ""])
@@ -4642,14 +4643,56 @@ func starter_boost() -> float:
 	return float(Data.VID_START_BOOST[n]) if n < Data.VID_START_BOOST.size() else 1.0
 
 
+func video_luck(id: int) -> float:
+	## The video's seeded luck (1.11.4): one roll a video, fixed by the game
+	## and its id (a restored backup, another title or a second look can't
+	## re-roll it). Log-normal around 1 (Data.VID_LUCK_SD), clamped.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("luck:%d:%d" % [int(started_at), id])
+	return clampf(exp(rng.randfn(0.0, Data.VID_LUCK_SD)), float(Data.VID_LUCK_CLAMP[0]), float(Data.VID_LUCK_CLAMP[1]))
+
+
+static func luck_range() -> Array:
+	## The middle of the luck the upload screen shows as a range: [low, high].
+	return [maxf(float(Data.VID_LUCK_CLAMP[0]), exp(-Data.VID_RANGE_Z * Data.VID_LUCK_SD)),
+		minf(float(Data.VID_LUCK_CLAMP[1]), exp(Data.VID_RANGE_Z * Data.VID_LUCK_SD))]
+
+
+static func thumb_style(style: int) -> Dictionary:
+	return Data.VID_THUMB_STYLE[clampi(style, 0, Data.VID_THUMB_STYLE.size() - 1)]
+
+
+static func views_pay_h(views: float, length: int) -> float:
+	## Hours of reward income these views pay (1.11.4: pay is for views only,
+	## so equal views pay the same whatever the subscribers): VID_RPM_H a
+	## 1,000 views x the length's rpm, bending towards VID_PAY_CAP_H.
+	var raw := maxf(0.0, views) / 1000.0 * Data.VID_RPM_H * float(Data.VID_LENGTHS[clampi(length, 1, 3) - 1]["rpm"])
+	return raw / sqrt(1.0 + pow(raw / Data.VID_PAY_CAP_H, 2.0))
+
+
+func views_pay(views: float, length: int, soft := -1.0) -> float:
+	## What these views pay in all today (soft: both soft limits together,
+	## -1 for the next upload's). The one formula the preview, the upload and
+	## the tests use.
+	var sf := upload_soft() * video_rate_soft() if soft < 0.0 else soft
+	return safe_money(reward_income() * views_pay_h(views, length) * sf)
+
+
+func _reach(subs: float) -> float:
+	## Views a video reaches from the channel (before quality and choices).
+	return Data.VID_BASE_VIEWS + maxf(0.0, subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT))
+
+
 func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
-	## What an upload with these choices would get, as upload_video fixes it:
-	## {views (expected, without a viral hit, with the starter boost), rpm
-	## (pay per 1,000 views, paid while the channel has VID_PAY_SUBS_MIN
-	## subscribers), paid (it has them now), pay (in all when paid, else 0),
-	## trend, soft (both soft limits together, 1 = full: upload_soft and
-	## video_rate_soft), sponsor (a deal's pay), viral (the chance), boost
-	## (the starter boost, 1 = none), fit (title x thumbnail x pair)}.
+	## What an upload with these choices would get, as upload_video fixes it
+	## (1.11.4): {views (the middle estimate, luck 1, no viral hit, with the
+	## starter boost), lo and hi (the range shown, Game.luck_range()), pay
+	## (what the middle estimate pays), pay_lo, pay_hi, rpm (pay per 1,000
+	## views at the middle), subs (new subscribers, middle), paid (always:
+	## views pay from the first), trend, soft (both soft limits together, 1 =
+	## full), sponsor (a deal's pay), viral (the chance), boost (the starter
+	## boost on the views, 1 = none), fit (title x thumbnail x pair), style
+	## (the thumbnail style's views factor)}.
 	var v := video_by_id(id)
 	if v.is_empty():
 		return {}
@@ -4658,20 +4701,66 @@ func upload_preview(id: int, title_i: int, thumb_i: int) -> Dictionary:
 	var subs := float(channel.get("subs", 0.0))
 	var trend := is_trending(String(v["topic"]))
 	var pf := pick_fit(id, title_i, thumb_i)
-	var fit := pf * (Data.VID_TREND_X if trend else 1.0)
+	var st := thumb_style(thumb_i)
+	var fit := pf * float(st["views"]) * (Data.VID_TREND_X if trend else 1.0)
 	var soft := upload_soft()
+	var rate_soft := video_rate_soft()
 	# 1.8.1: the starter boost lifts the base views only (not the subscribers'
 	# share), so it is the whole boost on a new channel and next to none on a big one.
-	var sub_v := maxf(0.0, subs * Data.VID_VIEWS_PER_SUB / (1.0 + subs / Data.VID_SUB_SAT))
-	var boost := 1.0 + (starter_boost() - 1.0) * Data.VID_BASE_VIEWS / (Data.VID_BASE_VIEWS + sub_v)
-	var views := (Data.VID_BASE_VIEWS + sub_v) * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft
-	var all := safe_money(Data.VID_PAY_H * reward_income() * float(lv["pay"]) * qf * qf * fit * subs_factor() * soft * video_rate_soft())
-	var rpm := all / maxf(1.0, views * boost) * 1000.0   # the boost adds views, not pay
+	var reach := _reach(subs)
+	var boost := 1.0 + (starter_boost() - 1.0) * Data.VID_BASE_VIEWS / reach
+	var views := reach * (0.3 + 0.7 * qf * qf) * float(lv["views"]) * fit * soft * boost
+	var lr := luck_range()
+	var sf := soft * rate_soft
+	var pay := views_pay(views, int(v["len"]), sf)
+	var sub_rate := (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf) * float(st["subs"])
 	# An accepted deal it meets: its offer x how good the video is x both soft limits.
 	var sp := _sponsor_for(v)
-	var sp_pay := 0.0 if sp.is_empty() else safe_money(float(sp["pay"]) * sponsor_fit(int(v["len"]), int(v["q"])) * soft * video_rate_soft())
-	return {"views": views * boost, "pay": all if monetised() else 0.0, "rpm": rpm, "paid": monetised(), "trend": trend, "soft": soft * video_rate_soft(),
-		"sponsor": sp_pay, "viral": viral_chance(id, title_i, thumb_i), "boost": boost, "fit": pf}
+	var sp_pay := 0.0 if sp.is_empty() else safe_money(float(sp["pay"]) * sponsor_fit(int(v["len"]), int(v["q"])) * sf)
+	return {"views": views, "lo": views * float(lr[0]), "hi": views * float(lr[1]),
+		"pay": pay, "pay_lo": views_pay(views * float(lr[0]), int(v["len"]), sf), "pay_hi": views_pay(views * float(lr[1]), int(v["len"]), sf),
+		"rpm": pay / maxf(1.0, views) * 1000.0, "subs": views * sub_rate, "paid": true, "trend": trend, "soft": sf,
+		"sponsor": sp_pay, "viral": viral_chance(id, title_i, thumb_i), "boost": boost, "fit": pf, "style": float(st["views"])}
+
+
+func upload_choices(id: int, title_i: int, thumb_i: int) -> Dictionary:
+	## Each upload option's likely views (1.11.4, the upload screen): titles
+	## with today's thumbnail, thumbnails with today's title. {titles: [{lo,
+	## hi, views, best}], thumbs: [... by style, with subs]}. best: the most
+	## expected views in its group (ties all say so).
+	var out := {"titles": [], "thumbs": [], "best": []}
+	if video_by_id(id).is_empty():
+		return out
+	var tb := -1.0
+	for t in 3:
+		var p := upload_preview(id, t, thumb_i)
+		out["titles"].append({"lo": float(p["lo"]), "hi": float(p["hi"]), "views": float(p["views"])})
+		tb = maxf(tb, float(p["views"]))
+	for t in out["titles"]:
+		t["best"] = float(t["views"]) >= tb - 1e-6
+	var hb := -1.0
+	for h in 3:
+		var p := upload_preview(id, title_i, h)
+		out["thumbs"].append({"lo": float(p["lo"]), "hi": float(p["hi"]), "views": float(p["views"]), "subs": float(p["subs"])})
+		hb = maxf(hb, float(p["views"]))
+	for h in out["thumbs"]:
+		h["best"] = float(h["views"]) >= hb - 1e-6
+	return out
+
+
+func best_reach(id: int) -> Array:
+	## The title and thumbnail style with the most expected views: [title, style].
+	var best := [0, 0]
+	var hi := -1.0
+	if video_by_id(id).is_empty():
+		return best
+	for t in 3:
+		for h in 3:
+			var vw := float(upload_preview(id, t, h)["views"])
+			if vw > hi + 1e-6:
+				hi = vw
+				best = [t, h]
+	return best
 
 
 func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
@@ -4702,18 +4791,22 @@ func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 	if starter_boost() > 1.0:
 		channel["boost_n"] = int(channel.get("boost_n", 0)) + 1   # counted now: queued uploads each take the next
 	var vx := _viral_x(id, float(pre["viral"]))
+	var lk := video_luck(id)
 	v["state"] = "uploading"
 	v["title_i"] = title_i
 	v["thumb_i"] = thumb_i
 	v["title"] = String(title_options(id)[title_i])
 	v["trend"] = bool(pre["trend"])
-	v["rpm"] = float(pre["rpm"]) * (1.0 + (vx - 1.0) * Data.VID_VIRAL_PAY) / vx   # a viral hit's extra views pay less (Data.VID_VIRAL_PAY)
 	v["vx"] = vx
 	v["viral"] = vx > 1.0
 	v["vc"] = float(pre["viral"])
 	v["sb"] = boost
-	v["pot"] = float(pre["views"]) * vx
-	v["subs_pot"] = float(v["pot"]) * (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf)
+	v["lk"] = lk
+	v["pot"] = float(pre["views"]) * lk * vx
+	# 1.11.4: pay is for views only: these views at today's rate and soft
+	# limits (equal views, equal pay), kept as its pay per 1,000 views.
+	v["rpm"] = views_pay(float(v["pot"]), int(v["len"]), float(pre["soft"])) / maxf(1.0, float(v["pot"])) * 1000.0
+	v["subs_pot"] = float(v["pot"]) * (float(Data.VID_SUB_RATE[0]) + float(Data.VID_SUB_RATE[1]) * qf * qf) * float(thumb_style(thumb_i)["subs"])
 	v["likes_pot"] = float(v["pot"]) * (float(Data.VID_LIKE_RATE[0]) + float(Data.VID_LIKE_RATE[1]) * qf)
 	v["mb"] = upload_mb(int(v["len"]))
 	v["left"] = float(v["mb"])
@@ -4810,8 +4903,6 @@ func video_curve(id: int, points := 24) -> Array:
 
 func video_pay_per_hour() -> float:
 	## What videos pay an hour now (views pay and merch), for Stats.
-	if not monetised():
-		return merch_per_hour() + _promo_pay_h()
 	var h := _promo_pay_h()
 	for v in videos:
 		if String(v["state"]) == "live":
@@ -4883,7 +4974,6 @@ func _tick_videos(dt: float) -> void:
 				else:
 					v["left"] = float(v["left"]) - budget * rate
 					budget = 0.0
-		var paid_on := monetised()
 		var pay := _tick_promos(float(channel["t"]))
 		var best: Dictionary = channel.get("best", {})
 		for v in videos:
@@ -4905,11 +4995,9 @@ func _tick_videos(dt: float) -> void:
 			channel["views"] = float(channel.get("views", 0.0)) + dv
 			channel["likes"] = float(channel.get("likes", 0.0)) + float(v["likes_pot"]) * frac
 			channel["subs"] = minf(Data.VID_SUBS_MAX, float(channel.get("subs", 0.0)) + float(v["subs_pot"]) * frac)
-			var p := 0.0
-			if paid_on:
-				p = dv * float(v["rpm"]) / 1000.0
-				v["earned"] = float(v["earned"]) + p
-				pay += p
+			var p := dv * float(v["rpm"]) / 1000.0   # 1.11.4: views pay from the first
+			v["earned"] = float(v["earned"]) + p
+			pay += p
 			_vday_add(dv, p)
 		for v in videos:
 			if String(v["state"]) in ["live", "done"] and video_views(v) > float(best.get("views", 0.0)):
@@ -6861,7 +6949,7 @@ func buy_property(i: int) -> bool:
 
 func improve_property(i: int, k: int) -> bool:
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
-	if not prop_owned(i):
+	if not prop_owned(i) or k < 0 or k >= Data.IMPROVEMENTS.size():
 		return false
 	var imps: Array = props[str(i)]["imps"]
 	var c := prop_price(i) * float(Data.IMPROVEMENTS[k][1])
@@ -6952,6 +7040,8 @@ func sell_item(col: String, i: int) -> float:
 	var got: float = float(collection(col)["items"][i][1]) * Data.ITEM_RESALE
 	items.erase("%s:%d" % [col, i])
 	cash += got
+	_task_undo("item")   # 1.11.4 (audit): buy, sell and buy again never counts twice for a goal
+	_save_soon = true
 	recalc()
 	return got
 
@@ -7295,6 +7385,14 @@ func _buy_text(o: Array) -> String:
 			return "Open %s" % String(Data.business(id)["name"])
 		"away":
 			return "Away time %s" % _hours_text(float(away_steps()["next_hours"]))
+		"merge":
+			for m in Data.MERGERS:
+				if String(m["id"]) == id:
+					return "Merge into %s" % String(m["name"])
+		"mega":
+			var nx := mega_next()
+			if not nx.is_empty():
+				return "Build %s stage %d" % [String(Data.MEGAPROJECTS[int(nx["i"])]["name"]), int(nx["stage"]) + 1]
 	return ""
 
 
@@ -7365,13 +7463,21 @@ func _work_out_next_step() -> Dictionary:
 	var aw := away_steps()
 	if float(aw["next_price"]) > 0.0:
 		cand.append([INF, "away", "away", float(aw["next_price"])])
+	# 1.11.4 (audit): a merger that is ready and the next megaproject stage
+	# are steps too, so late game never falls back to "Tap the tower".
+	for m in Data.MERGERS:
+		if not mergers.has(String(m["id"])) and merger_ready(m):
+			cand.append([INF, "merge", String(m["id"]), float(m["cost"])])
+	var mx := mega_next()
+	if not mx.is_empty():
+		cand.append([INF, "mega", "mega", float(mx["cost"])])
 	var best: Array = []
 	for o in cand:
 		if best.is_empty() or float(o[3]) < float(best[3]):
 			best = o
 	var wait_s := _afford_s(float(best[3])) if not best.is_empty() else INF
 	if not best.is_empty() and float(best[3]) <= cash:
-		var tg := "office" if String(best[1]) == "away" else ("business" if String(best[1]) == "open" else String(best[2]))
+		var tg := "office" if String(best[1]) == "away" else ("business" if String(best[1]) in ["open", "merge", "mega"] else String(best[2]))
 		return _ns_make("%s · %s" % [_buy_text(best), money_short(float(best[3]))], "ready", tg, float(best[3]))
 	# 4. Stuck: the next buy is far off. Offer a cheaper useful step.
 	if wait_s > stuck_after_s():
@@ -7379,7 +7485,7 @@ func _work_out_next_step() -> Dictionary:
 		if not h.is_empty():
 			return h
 	if not best.is_empty() and wait_s < INF:
-		var tg2 := "office" if String(best[1]) == "away" else ("business" if String(best[1]) == "open" else String(best[2]))
+		var tg2 := "office" if String(best[1]) == "away" else ("business" if String(best[1]) in ["open", "merge", "mega"] else String(best[2]))
 		return _ns_make("%s in %s" % [_buy_text(best), _wait_words(float(best[3]), wait_s)], "wait", tg2, float(best[3]), wait_s)
 	# 5. Nothing left to buy: a daily goal, then what a rebirth would give.
 	var g := _goal_step()
@@ -7417,6 +7523,13 @@ func _goal_step() -> Dictionary:
 	return _ns_make("Daily goals %d of %d · %s" % [done, tasks.size(), open], "goal", "goals")
 
 
+func service_gain_pct(id: String) -> int:
+	## What a service adds now, in whole percent (1.11.4, audit: the hint said
+	## the full WELL_KEPT whatever the condition): the well-kept bonus still
+	## missing.
+	return int(round(Data.WELL_KEPT * (1.0 - well_kept(id)) * 100.0))
+
+
 func _hint() -> Dictionary:
 	## The cheapest useful step while the next buy is far off ({} if none).
 	# Service the biggest worn company you can pay for.
@@ -7426,7 +7539,7 @@ func _hint() -> Dictionary:
 		if condition(id) < 0.9 and c > 0.0 and c <= cash and (sid == "" or biz_income(id) > biz_income(sid)):
 			sid = id
 	if sid != "":
-		return _ns_make("Service %s: +%d%% · %s" % [String(biz[sid]["name"]), int(round(Data.WELL_KEPT * 100.0)), money_short(service_cost(sid))], "hint", sid, service_cost(sid))
+		return _ns_make("Service %s: +%d%% · %s" % [String(biz[sid]["name"]), service_gain_pct(sid), money_short(service_cost(sid))], "hint", sid, service_cost(sid))
 	var jid := _job_free()
 	if jid != "":
 		return _ns_make("Start a contract at %s" % String(biz[jid]["name"]), "hint", jid)
@@ -12486,6 +12599,7 @@ func do_rebirth() -> int:
 	# claimed, so they count in this run's net worth (rebirth_pending did).
 	_pay_out(true)
 	_bot_rebirth()   # 1.8: the Bot Trader's balance comes back to cash first
+	settle_jackpot()   # 1.11.4 (audit): a jackpot rolled but not yet paid is paid, never dropped
 	_rake_rebirth()   # 1.11.x: rakeback waiting comes to cash first, in full
 	if not rewards.is_empty():
 		claim_all()

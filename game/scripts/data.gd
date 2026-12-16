@@ -453,11 +453,13 @@ const VID_TOPIC_NAMES := {"crypto": "Crypto", "business": "Business", "gaming": 
 # Lengths: rounds of the mini-game (1, 2, 3), editing minutes with no parts,
 # upload size (MB), and how views and pay scale (Long pays more per view).
 # 1.9.3 (owner: "we don't need it to be a chore to make a video"): editing
-# takes about a quarter of the old 8, 15 and 25 minutes.
+# takes about a quarter of the old 8, 15 and 25 minutes; 1.11.4 halves it
+# again (1, 2 and 3 minutes). "rpm" is pay per view against a Normal video
+# (VID_RPM_H): a Long one carries more adverts.
 const VID_LENGTHS := [
-	{"name": "Short", "rounds": 1, "edit_min": 2.0, "mb": 40.0, "views": 0.8, "pay": 1.0, "sponsor": 0.5},
-	{"name": "Normal", "rounds": 2, "edit_min": 4.0, "mb": 100.0, "views": 1.0, "pay": 1.8, "sponsor": 0.8},
-	{"name": "Long", "rounds": 3, "edit_min": 6.0, "mb": 200.0, "views": 1.1, "pay": 2.7, "sponsor": 1.0},
+	{"name": "Short", "rounds": 1, "edit_min": 1.0, "mb": 40.0, "views": 0.8, "rpm": 0.7, "sponsor": 0.5},
+	{"name": "Normal", "rounds": 2, "edit_min": 2.0, "mb": 100.0, "views": 1.0, "rpm": 1.0, "sponsor": 0.8},
+	{"name": "Long", "rounds": 3, "edit_min": 3.0, "mb": 200.0, "views": 1.1, "rpm": 1.35, "sponsor": 1.0},
 ]
 # Recording: the webcam and mic close this share of the gap to 100 per level.
 const VID_CAM_STEP := 0.05
@@ -540,25 +542,42 @@ const VID_SUBS_MAX := 1.0e12
 # three times as often (it does things right), so a hit is a little smaller
 # and the extra views a video can expect stay as in 1.7 (BALANCE.md).
 const VID_VIRAL_X := [3.0, 7.0]
-# A viral hit's extra views pay at this share of the usual rate (pay x 1.4
-# to 2.2 for views x 3 to 7), so one lucky video never outearns companies.
-const VID_VIRAL_PAY := 0.2
-# Pay (owner: effort pays, scaled to the game so videos stay worth it, never
-# replacing companies): a video's pay, fixed at upload, is VID_PAY_H hours of
-# reward income x length pay x (quality/100)^2 x trend x title x thumbnail x
-# subscribers (1 + VID_PAY_SUBS x log10(subs / 1,000)), shown and paid as pay
-# per 1,000 views. Paid only from VID_PAY_SUBS_MIN subscribers. Two soft
-# limits, both fixed at upload (so the pay shown is the pay paid): the
-# first VID_FULL_DAY uploads a day get
-# full views and pay, upload n (VID_FULL_DAY / n)^2 of them (a day is 24 h
-# of paid time, never the calendar: VID_DAY_S); and while video money (views
-# pay, sponsor pay spread over each video's views, and merch) is more than
-# VID_SOFT_SHARE of reward income an hour, a new upload's pay and sponsor pay,
-# and merch now, are (VID_SOFT_SHARE / that share)^2 of theirs. The worst
-# case (perfect Long videos on a trending topic, every sponsor, 1M or 10M
-# subscribers, four or eight a day) settles at 31 to 34% of reward income
+# ---- video views and pay (1.11.4): every tuning value in one place ----
+# Views: reach first (VID_BASE_VIEWS plus VID_VIEWS_PER_SUB a subscriber,
+# shrinking near VID_SUB_SAT), then quality (0.3 + 0.7 x (q/100)^2), length,
+# the upload choices (title fit, thumbnail fit and style, the pair, a trend),
+# the day's soft limit, then seeded luck (VID_LUCK_*: one roll a video, fixed
+# by the game and the video, so a backup or another pick can't re-roll it)
+# and the rare viral roll. The upload screen shows each choice's likely range
+# (VID_RANGE_Z either side of the middle: about 8 in 10 videos land inside).
+const VID_LUCK_SD := 0.25            # spread of luck (log): x0.73 to x1.38 for 8 in 10
+const VID_LUCK_CLAMP := [0.55, 1.8]  # luck never outside these
+const VID_RANGE_Z := 1.2816          # the range shown: the 10th to the 90th percentile
+# Thumbnail styles trade views for subscribers (the upload screen's labels):
+# each multiplies views and new subscribers a view (on top of how well the
+# style suits this video, VID_THUMB_FITS).
+const VID_THUMB_STYLE := [
+	{"views": 1.08, "subs": 0.8, "tag": "More views, fewer subs"},
+	{"views": 1.0, "subs": 1.0, "tag": "Balanced"},
+	{"views": 0.94, "subs": 1.25, "tag": "More subs, fewer views"},
+]
+# Pay is for views only (owner, 1.11.4): equal views pay the same whatever
+# the subscriber count, from the first view. Pay per 1,000 views is
+# VID_RPM_H hours of reward income (x the length's "rpm"). A big video's pay
+# bends towards VID_PAY_CAP_H hours whatever its length (raw / sqrt(1 + (raw / cap)^2)), so one
+# huge or viral video never outearns companies. Both soft limits (below,
+# fixed at upload) still apply, so the pay shown is the pay paid.
+const VID_RPM_H := 0.34
+const VID_PAY_CAP_H := 1.4
+# Brand deals still grow with the channel (1 + VID_PAY_SUBS x
+# log10(subs / 1,000)) and open at VID_PAY_SUBS_MIN subscribers; so does a
+# promotion's ad pay. The soft limits: the first VID_FULL_DAY uploads a day
+# get full views and pay, upload n (VID_FULL_DAY / n)^2 of them (a day is
+# 24 h of paid time, never the calendar: VID_DAY_S); and while video money
+# (views pay, sponsor pay spread over each video's views, and merch) is more
+# than VID_SOFT_SHARE of reward income an hour, a new upload's pay and
+# sponsor pay, and merch now, are (VID_SOFT_SHARE / that share)^2 of theirs
 # (stress test, all video money, at most 40%).
-const VID_PAY_H := 0.5
 const VID_PAY_SUBS := 0.2
 const VID_PAY_SUBS_MIN := 1000.0
 const VID_FULL_DAY := 4

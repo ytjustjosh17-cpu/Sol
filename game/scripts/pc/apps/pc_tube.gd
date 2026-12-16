@@ -37,6 +37,7 @@ var _transfers := {}   # video id -> PcTransfer
 var _vid_rows := {}    # video id -> {views, money, extra, spark}
 var _pre := {}         # the preview's labels: views, rpm, pay, notes
 var thumbs: Array = []
+var _opt := {}   # upload options: "t0".."t2" title rows, "h0".."h2" thumbnail range labels
 var upload_b: Button
 
 
@@ -138,9 +139,7 @@ static func views_pay_h() -> float:
 
 
 static func pay_text() -> String:
-	if Game.monetised():
-		return "Views pay %s now." % UI.per_h(views_pay_h())
-	return "Pay starts at %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN))
+	return "Views pay %s now." % UI.per_h(views_pay_h())
 
 
 func refresh_app() -> void:
@@ -258,21 +257,24 @@ func _build_upload(ed: Array) -> void:
 		up_box.add_child(Kit.list_block(rows))
 	else:
 		up_box.add_child(AppWindow.line("%s, quality %d" % [PcEditor.what(String(v["topic"]), int(v["len"])), int(v["q"])], UI.TEXT, Kit.fs_body()))
-	# Title.
+	# Title (1.11.4: each option with its likely views; the best reach says so).
 	up_box.add_child(VidKit.caption("Title"))
+	var ch := Game.upload_choices(sel, title_i, thumb_i)
+	_opt.clear()
 	var trows: Array = []
 	var opts: Array = Game.title_options(sel)
 	for i in opts.size():
 		var ii := i
-		var b := Kit.list_row(String(opts[i]), "", null, i == title_i)
+		var b := VidKit.option_row(String(opts[i]), "", i == title_i)
 		b.name = "Title%d" % i
 		b.pressed.connect(func():
 			Kit.tick()
 			title_i = ii
 			refresh_app())
 		trows.append(b)
+		_opt["t%d" % i] = b
 	up_box.add_child(Kit.list_block(trows))
-	# Thumbnail.
+	# Thumbnail: each style trades views for subscribers (Data.VID_THUMB_STYLE).
 	up_box.add_child(VidKit.caption("Thumbnail"))
 	var th := HBoxContainer.new()
 	th.add_theme_constant_override("separation", 8)
@@ -295,16 +297,32 @@ func _build_upload(ed: Array) -> void:
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(tl)
-	# What it gets.
+		var tg := UI.label(String(Game.thumb_style(i)["tag"]), Kit.fs_caption(), UI.sub())
+		tg.name = "Tag%d" % i
+		tg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(tg)
+		var rg := UI.label("", Kit.fs_caption(), UI.sub())
+		rg.name = "Range%d" % i
+		rg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(rg)
+		_opt["h%d" % i] = rg
+	if not ch.is_empty():
+		_tick_options(ch)
+	# What it gets: a likely range, never a promise.
 	var pc := VidKit.card()
 	pc.name = "Preview"
 	up_box.add_child(VidKit.wrap(pc))
-	_pre["views"] = VidKit.pair("Views, about", "")
+	_pre["views"] = VidKit.pair("Views, likely", "")
 	pc.add_child(_pre["views"])
+	_pre["pay"] = VidKit.pair("Pay, likely", "")
+	pc.add_child(_pre["pay"])
 	_pre["rpm"] = VidKit.pair("Pay per 1,000 views", "")
 	pc.add_child(_pre["rpm"])
-	_pre["pay"] = VidKit.pair("Pay in all, about", "")
-	pc.add_child(_pre["pay"])
+	_pre["subs"] = VidKit.pair("New subscribers, about", "")
+	pc.add_child(_pre["subs"])
+	pc.add_child(AppWindow.line("Estimates, not guaranteed: luck moves every video.", UI.sub(), Kit.fs_caption()))
 	_pre["fit"] = AppWindow.line("", UI.TEXT, Kit.fs_caption())
 	pc.add_child(_pre["fit"])
 	_pre["notes"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
@@ -320,7 +338,7 @@ func _build_upload(ed: Array) -> void:
 	parts.add_theme_constant_override("separation", 2)
 	vc.add_child(parts)
 	_pre["parts"] = parts
-	vc.add_child(AppWindow.line("Luck decides. A viral hit brings many more views, which pay less.", UI.sub(), Kit.fs_caption()))
+	vc.add_child(AppWindow.line("Luck decides. A viral hit brings many more views.", UI.sub(), Kit.fs_caption()))
 	upload_b = VidKit.act_btn("Upload", true)
 	upload_b.name = "Upload"
 	upload_b.pressed.connect(_upload)
@@ -337,13 +355,37 @@ static func first_thumb(id: int) -> int:
 
 static func preview_texts(pre: Dictionary) -> Dictionary:
 	## The words shown for Game.upload_preview (a test compares them with
-	## what the upload fixes).
+	## what the upload fixes and pays).
 	return {
-		"views": VidKit.count(float(pre.get("views", 0.0))),
+		"views": VidKit.range_text(float(pre.get("lo", 0.0)), float(pre.get("hi", 0.0))),
+		"pay": "%s to %s" % [Game.money_short(float(pre.get("pay_lo", 0.0))), Game.money_short(float(pre.get("pay_hi", 0.0)))],
 		"rpm": Game.money_short(float(pre.get("rpm", 0.0))),
-		"pay": Game.money_short(float(pre.get("pay", 0.0))),
+		"subs": VidKit.count(float(pre.get("subs", 0.0))),
 		"viral": pct(float(pre.get("viral", 0.0))),
 	}
+
+
+static func option_text(o: Dictionary) -> String:
+	## An upload option's line: its likely views, and "Best reach" on the best.
+	var r := "%s views" % VidKit.range_text(float(o["lo"]), float(o["hi"]))
+	return "Best reach: " + r if bool(o.get("best", false)) else r
+
+
+func _tick_options(ch: Dictionary) -> void:
+	## Each title's and thumbnail's likely views, kept fresh (subscribers,
+	## trends and the day's limit move them).
+	for i in (ch["titles"] as Array).size():
+		var b = _opt.get("t%d" % i)
+		if b is Button:
+			var sl := (b as Button).find_child("Sub", true, false) as Label
+			if sl != null:
+				sl.text = option_text(ch["titles"][i])
+				sl.add_theme_color_override("font_color", UI.TEXT if bool(ch["titles"][i]["best"]) else UI.sub())
+	for i in (ch["thumbs"] as Array).size():
+		var l = _opt.get("h%d" % i)
+		if l is Label:
+			(l as Label).text = option_text(ch["thumbs"][i])
+			(l as Label).add_theme_color_override("font_color", UI.TEXT if bool(ch["thumbs"][i]["best"]) else UI.sub())
 
 
 static func pct(x: float) -> String:
@@ -388,12 +430,10 @@ func _tick_upload() -> void:
 		return
 	var tx := preview_texts(pre)
 	VidKit.set_pair(_pre["views"], tx["views"])
-	var paid := bool(pre["paid"])
-	(_pre["rpm"] as Control).visible = paid
-	(_pre["pay"] as Control).visible = paid
-	if paid:
-		VidKit.set_pair(_pre["rpm"], tx["rpm"])
-		VidKit.set_pair(_pre["pay"], tx["pay"])
+	VidKit.set_pair(_pre["pay"], tx["pay"])
+	VidKit.set_pair(_pre["rpm"], tx["rpm"])
+	VidKit.set_pair(_pre["subs"], tx["subs"])
+	_tick_options(Game.upload_choices(sel, title_i, thumb_i))
 	var notes: Array = []
 	(_pre["fit"] as Label).text = fit_text(sel, title_i, thumb_i)
 	if float(pre.get("boost", 1.0)) > 1.0:
@@ -489,7 +529,7 @@ func _refresh_videos() -> void:
 			continue
 		var r: Dictionary = _vid_rows[id]
 		(r["views"] as Label).text = "%s views" % VidKit.count(Game.video_views(v))
-		(r["money"] as Label).text = "%s earned" % Game.money_short(float(v["earned"])) if float(v["earned"]) > 0.0 else (("Pays from %s subscribers" % Game.group(int(Data.VID_PAY_SUBS_MIN))) if not Game.monetised() else "")
+		(r["money"] as Label).text = result_pay_text(v)
 		var extra := "%s likes, %s new subscribers" % [VidKit.count(float(v["likes"])), VidKit.count(float(v["subs"]))]
 		if float(v.get("sb", 1.0)) > 1.0:
 			extra += ". New channel boost"
@@ -497,6 +537,12 @@ func _refresh_videos() -> void:
 			extra += ". All views in"
 		(r["extra"] as Label).text = extra
 		(r["spark"] as VidKit.Spark).set_points(Game.video_curve(int(id)))
+
+
+static func result_pay_text(v: Dictionary) -> String:
+	## A video's results line (1.11.4): earned so far and its pay per 1,000
+	## views, both read from what the game pays (v.earned, v.rpm).
+	return "%s earned, %s per 1,000 views" % [Game.money_short(float(v["earned"])), Game.money_short(float(v["rpm"]))]
 
 
 const NARROW_ROW := 360.0   # a page narrower than this (units): a video row's chart sits under its words
