@@ -143,6 +143,8 @@ func refresh() -> void:
 		else:
 			# How far: what's still missing (the time to afford it is in the sheet).
 			(parts[2] as Label).text = "%s · %s to go" % [Game.money_short(float(b["cost"])), Game.money_short(float(b["cost"]) - Game.cash)]
+	_pad(_grid)
+	_pad(_grid_lock)
 
 
 func _pick(id: String) -> void:
@@ -211,6 +213,41 @@ func _fit_cols() -> void:
 	for gr in [_grid, _grid_lock]:
 		if gr != null and gr.columns != n:
 			gr.columns = n
+	_pad(_grid)
+	_pad(_grid_lock)
+
+
+func _pad(gr: GridContainer) -> void:
+	## Empty cells after the last tile fill a short last row, so its tiles
+	## (or the one "Not yet" tile) keep the width of the columns above
+	## instead of stretching. Hidden tiles (owned) take no cell.
+	if gr == null:
+		return
+	if not gr.has_meta("pads"):
+		var made: Array = []
+		for i in range(3):   # at most 4 across, so 3 empty cells at most
+			var sp := Control.new()
+			sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			gr.add_child(sp)
+			made.append(sp)
+		gr.set_meta("pads", made)
+	var pads: Array = gr.get_meta("pads")
+	var shown := 0
+	for ch in gr.get_children():
+		if ch is Button and (ch as Control).visible:
+			shown += 1
+	var need := (gr.columns - shown % gr.columns) % gr.columns if shown > 0 else 0
+	var at := gr.get_child_count() - pads.size()
+	var last := true
+	for i in range(pads.size()):
+		last = last and gr.get_child(at + i) == pads[i]
+	for i in range(pads.size()):
+		var sp: Control = pads[i]
+		if not last:
+			gr.move_child(sp, -1)   # after the tiles (refresh moves tiles to the end)
+		if sp.visible != (i < need):
+			sp.visible = i < need
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
