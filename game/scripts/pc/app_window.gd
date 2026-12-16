@@ -32,6 +32,7 @@ var app_title := ""                    # "" = the app's name from PC_APPS
 var pref_size := Vector2(440, 520)     # a computer's window size (clamped to the desktop)
 var min_size := Vector2(320, 260)      # a computer: the least a resize can make it (PcApps.MIN_SIZE per app)
 var scrolls := true
+var hug := false                       # a phone or tablet: the window is no taller than its content (PcAppPage)
 var scroll: ScrollContainer
 var content: VBoxContainer
 var shell: Control = null              # the PcShell on a computer (null on a phone)

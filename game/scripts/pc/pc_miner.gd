@@ -22,9 +22,11 @@ var autosell_sub: Label
 var why_l: Label
 var halve_l: Label        # 1.7 step 3: the Bitcoin halving countdown
 var parts_b: Button
+var cols: BoxContainer    # a phone or tablet: the rig and coin beside the numbers when the window is wide
 var _coin_sym := ""
 static var blocks := 0    # blocks shown this session (a picture: nothing is paid per block)
-const BLOCK_S := 6.0      # a block every few seconds while the cards run
+const BLOCK_S := 6.0
+const TWO_COLS_AT := 600.0   # a phone or tablet window this wide puts the rig beside the numbers      # a block every few seconds while the cards run
 
 
 func _init() -> void:
@@ -33,13 +35,31 @@ func _init() -> void:
 
 
 func build_app() -> void:
+	var left: VBoxContainer = content
+	var right: VBoxContainer = content
+	if not Kit.desktop:
+		# A phone: one column. A wide window (a tablet, a phone on its side):
+		# the rig, the coin and its lines on the left, the numbers, Auto-sell
+		# and Upgrade parts on the right, so nothing sits stretched or far
+		# below, and the window is no taller than that.
+		cols = BoxContainer.new()
+		cols.name = "MinerCols"
+		cols.vertical = true
+		cols.add_theme_constant_override("separation", 12)
+		content.add_child(cols)
+		left = VBoxContainer.new()
+		right = VBoxContainer.new()
+		for v in [left, right]:
+			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			v.add_theme_constant_override("separation", 12)
+			cols.add_child(v)
 	room = Room.new()
 	room.block_found.connect(_on_block)
-	content.add_child(room)
+	left.add_child(room)
 	# The coin: its logo, what it brings an hour, Change.
 	var ch := HBoxContainer.new()
 	ch.add_theme_constant_override("separation", 12)
-	content.add_child(ch)
+	left.add_child(ch)
 	coin_box = Control.new()
 	coin_box.custom_minimum_size = Vector2(40, 40)
 	coin_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -69,7 +89,7 @@ func build_app() -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
-	content.add_child(grid)
+	right.add_child(grid)
 	for spec in [["hash", "Hash rate"], ["power", "Power"], ["net", "You get"], ["heat", "Heat"]]:
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -84,17 +104,22 @@ func build_app() -> void:
 		val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a very narrow cell wraps, never cuts
 		v.add_child(val)
 		figs[spec[0]] = val
-	resized.connect(func(): grid.columns = 4 if size.x >= 600.0 else (2 if size.x >= 260.0 else 1))
+	resized.connect(func():
+		var two := cols != null and size.x >= TWO_COLS_AT
+		if cols != null and cols.vertical == two:
+			_arrange(two)
+		var w := size.x * (0.5 if two else 1.0)
+		grid.columns = 4 if w >= 600.0 else (2 if w >= 260.0 else 1))
 	blocks_l = UI.label("", Kit.fs_caption(), UI.sub())
 	blocks_l.name = "Blocks"
-	content.add_child(blocks_l)
+	right.add_child(blocks_l)
 	halve_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	halve_l.name = "Halving"
-	content.add_child(halve_l)
+	right.add_child(halve_l)
 	# Auto-sell.
 	var ar := HBoxContainer.new()
 	ar.add_theme_constant_override("separation", 12)
-	content.add_child(ar)
+	right.add_child(ar)
 	var av := VBoxContainer.new()
 	av.add_theme_constant_override("separation", 0)
 	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -112,13 +137,30 @@ func build_app() -> void:
 	ar.add_child(autosell)
 	why_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	why_l.name = "Why"
-	content.add_child(why_l)
+	right.add_child(why_l)
 	parts_b = UI.secondary_btn("Upgrade parts")
 	parts_b.name = "UpgradeParts"
 	parts_b.pressed.connect(func():
 		Kit.tick()
 		_open_parts())
-	content.add_child(parts_b)
+	right.add_child(parts_b)
+
+
+func _arrange(two: bool) -> void:
+	## One column (a phone): rig, coin, numbers, blocks, halving, Auto-sell.
+	## Two: the blocks and halving lines move under the coin, so the sides
+	## come out about as tall as each other.
+	cols.vertical = not two
+	hug = two   # two columns end under their content (PcAppPage), not in a tall empty card
+	var left := cols.get_child(0) as VBoxContainer
+	var right := cols.get_child(1) as VBoxContainer
+	for l in [blocks_l, halve_l]:
+		l.get_parent().remove_child(l)
+		if two:
+			left.add_child(l)
+		else:
+			right.add_child(l)
+			right.move_child(l, 1 if l == blocks_l else 2)
 
 
 func _open_parts() -> void:

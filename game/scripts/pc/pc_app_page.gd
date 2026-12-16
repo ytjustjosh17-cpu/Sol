@@ -41,3 +41,27 @@ func build() -> void:
 			pop_page.emit())
 	frame.add_to_group("pc_toast_window")   # a phone's toasts sit under its title bar (Kit._pc_toast_y)
 	body.add_child(frame)
+	if not Kit.desktop:
+		_watch_hug.call_deferred()
+
+
+func _watch_hug() -> void:
+	## An app that asks to hug (the Miner's two columns): on a tall screen its window ends
+	## under its content instead of a tall empty card; when the content is
+	## taller than the room, it fills the page and scrolls as before.
+	if app.content == null or app.scroll == null:
+		return
+	var fit := func():
+		if not is_instance_valid(frame) or not is_instance_valid(app):
+			return
+		if not app.hug and frame.custom_minimum_size.y == 0.0:
+			return   # most apps (and a phone's Miner): the window fills the page
+		var chrome := frame.size.y - app.size.y   # the title bar and frame
+		var want := app.content.get_combined_minimum_size().y + AppWindow.pad() * 2.0 + chrome
+		var room := body.size.y - frame.position.y
+		var hugs := app.hug and want < room - 1.0
+		frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if hugs else Control.SIZE_EXPAND_FILL
+		frame.custom_minimum_size.y = ceilf(want) if hugs else 0.0
+	app.content.minimum_size_changed.connect(fit, CONNECT_DEFERRED)
+	body.resized.connect(fit, CONNECT_DEFERRED)
+	fit.call()
