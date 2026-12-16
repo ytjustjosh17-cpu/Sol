@@ -236,10 +236,10 @@ func _market_cols(w: float) -> Array:
 	if w >= 600.0:
 		c.append({"key": "spark", "title": "7 days", "min": 60, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
 	c.append({"key": "price", "title": "Price", "width": 96 if _coins() else 88, "align": "right"})
-	c.append({"key": "ch", "title": "1D", "width": 86 if _coins() else 78, "align": "right", "tip": "How far the price moved in the last day"})
+	c.append({"key": "ch", "title": "1D", "width": ch_col_w(), "align": "right", "tip": "How far the price moved in the last day"})
 	if w >= 520.0:
 		if _coins():
-			c.append({"key": "risk", "title": "Risk", "width": 96, "align": "right", "tip": "How much the price typically moves in a day"})
+			c.append({"key": "risk", "title": "Risk", "width": _text_w("Medium 99%", 80.0), "align": "right", "tip": "How much the price typically moves in a day"})
 		else:
 			c.append({"key": "pays", "title": "Pays/day", "width": 80, "align": "right", "tip": "Dividends a day as a share of today's price, paid every hour"})
 	if w >= 1120.0:
@@ -251,6 +251,17 @@ func _market_cols(w: float) -> Array:
 			break
 		c = c.filter(func(x): return String(x["key"]) != k)
 	return c
+
+
+static func ch_col_w() -> float:
+	## The 1D column: room for the widest move it can show ("▲ +999.99%"),
+	## in the table's own type, so a big day never ends in "...".
+	return maxf(_text_w(AssetDetail.change_text(999.99), 78.0), _text_w(AssetDetail.change_text(-999.99), 78.0))
+
+
+static func _text_w(t: String, least: float) -> float:
+	## A fixed column just wide enough for `t` in the table's cell type.
+	return maxf(least, ceilf(UI.REG.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_body()).x) + 4.0)
 
 
 static func cols_min(cols: Array, lead := true) -> float:

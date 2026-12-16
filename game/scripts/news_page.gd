@@ -210,7 +210,9 @@ func _desk_fit() -> void:
 	cols.append({"key": "move", "title": "Move", "width": 84 if tiny else 104, "align": "right", "tip": "What the news did to the price (mining news changes how fast coins are mined)"})
 	if not tiny:
 		cols.append({"key": "size", "title": "Size", "width": 56, "tip": "How big the news was: Small, Big or Huge"})
-	cols.append({"key": "when", "title": "When", "width": 52, "align": "right"})
+	# "When" keeps its whole name with the sort arrow beside it ("▼  When").
+	var when_w := ceilf(UI.SEMI.get_string_size("▼  When", HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x) + 4.0
+	cols.append({"key": "when", "title": "When", "width": maxf(52.0, when_w), "align": "right"})
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
 	_dt.selectable = false
 	if narrow:

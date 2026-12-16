@@ -80,11 +80,6 @@ func _draw() -> void:
 		for i in range(mp.size() - 1):
 			if i % 2 == 0:
 				draw_line(mp[i], mp[i + 1], mc, 1.5, true)
-		if _paused and mp.size() > 1:
-			var gt := "Would be " + Plain.money(float(_more.back()))
-			var gw := f.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var gp := mp[mp.size() - 1]
-			draw_string(f, Vector2(clampf(gp.x - gw, 0.0, _plot.end.x - gw), maxf(float(fs), gp.y - 8.0)), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, sub)
 	# Your savings.
 	for i in n:
 		_pts.append(to_xy.call(i, float(_main[i])))
@@ -95,7 +90,22 @@ func _draw() -> void:
 	ChartKit.marker(self, ep, UI.TEXT)
 	var et := Plain.money(float(_main.back()))
 	var ew := UI.SEMI.get_string_size(et, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string(UI.SEMI, Vector2(clampf(ep.x - ew - 4.0, 0.0, _plot.end.x - ew), maxf(float(fs) + 2.0, ep.y - 12.0)), et, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+	var e_at := Vector2(clampf(ep.x - ew - 4.0, 0.0, _plot.end.x - ew), maxf(float(fs) + 2.0, ep.y - 12.0))
+	draw_string(UI.SEMI, e_at, et, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+	# "Would be ..." by the ghost line's end, never over the end value: moved
+	# above it when they meet, left out when it would say the same figure.
+	if _paused and not _more.is_empty() and n > 1:
+		var gv := Plain.money(float(_more.back()))
+		if gv != et:
+			var gt := "Would be " + gv
+			var gw := f.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var gp: Vector2 = to_xy.call(n - 1, float(_more.back()))
+			var g_at := Vector2(clampf(gp.x - gw, 0.0, _plot.end.x - gw), maxf(float(fs), gp.y - 8.0))
+			var e_box := Rect2(e_at - Vector2(0.0, float(fs)), Vector2(ew, float(fs) + 4.0)).grow(3.0)
+			if Rect2(g_at - Vector2(0.0, float(fs)), Vector2(gw, float(fs) + 4.0)).intersects(e_box):
+				g_at.y = e_box.position.y - 4.0
+			if g_at.y >= float(fs):
+				draw_string(f, g_at, gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, sub)
 
 
 func _paint_over(ci: Control) -> void:

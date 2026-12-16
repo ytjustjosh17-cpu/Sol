@@ -764,7 +764,7 @@ func _dk_term_row(offer: bool) -> Dictionary:
 	(_dk_ladder if offer else _dk_run_box).add_child(h)
 	var nv := VBoxContainer.new()
 	nv.add_theme_constant_override("separation", 0)
-	nv.custom_minimum_size.x = 104
+	nv.custom_minimum_size.x = TERM_NAME_W
 	nv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(nv)
 	var nl := UI.label("", Kit.fs_body(), UI.TEXT, true)
@@ -776,24 +776,28 @@ func _dk_term_row(offer: bool) -> Dictionary:
 	bar.custom_minimum_size.x = _dk_bar_w()
 	h.add_child(bar)
 	var gl := UI.label("", Kit.fs_secondary(), UI.TEXT)
-	gl.custom_minimum_size.x = 168
+	gl.custom_minimum_size.x = TERM_GET_W
 	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	gl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(gl)
+	var sp := Control.new()   # the spare room goes before the button: buttons line up at the right
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(sp)
 	var btn := DeskUI.button("Lock" if offer else "Break", "secondary" if offer else "plain", "")
 	btn.custom_minimum_size.x = 76
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(btn)
-	var sp := Control.new()   # the spare room goes after the button
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(sp)
 	return {"row": h, "bar": bar, "name": nl, "sub": sub, "get": gl, "btn": btn}
 
 
 const HOW_CAP_W := 140.0      # "How the bank works": the label column
-const TERM_BAR_MAX := 520.0   # a term's bar on a wide window
-const TERM_ROW_FIXED := 104.0 + 168.0 + 76.0 + 16.0 * 4.0   # name, payout, button and the gaps
+const TERM_BAR_MAX := 760.0   # a term's bar on a wide window
+const TERM_NAME_W := 150.0    # the term and its rate ("+240% · 34% a day")
+const TERM_GET_W := 200.0     # what it gets you, or why not
+const TERM_ROW_GAPS := 76.0 + 16.0 * 4.0   # the button and the gaps
+var _dk_name_w := TERM_NAME_W   # the ladder's columns now (_dk_align_cols)
+var _dk_get_w := TERM_GET_W
 
 
 func _dk_bar_w() -> float:
@@ -801,7 +805,7 @@ func _dk_bar_w() -> float:
 	## From the page's content width (never the ladder's own, which the bars
 	## hold open), less the panel's padding.
 	var lw := Plain.desk_width() - 48.0
-	return clampf(lw - TERM_ROW_FIXED, 120.0, TERM_BAR_MAX)
+	return clampf(lw - _dk_name_w - _dk_get_w - TERM_ROW_GAPS, 120.0, TERM_BAR_MAX)
 
 
 func _dk_fit_bars() -> void:
@@ -813,6 +817,33 @@ func _dk_fit_bars() -> void:
 			for c in (h as Control).get_children():
 				if c is DeskBank.TermBar and absf((c as Control).custom_minimum_size.x - bw) > 0.5:
 					(c as Control).custom_minimum_size.x = bw
+
+
+func _dk_align_cols() -> void:
+	## Every ladder row on the same columns: the name and payout columns take
+	## the widest text any row shows (never less than their set width), so the
+	## bars and the buttons line up whatever the figures.
+	var nw := TERM_NAME_W
+	var gw := TERM_GET_W
+	var rows: Array = []
+	for it in _dk_offer + _dk_runs:
+		if not (it["row"] as Control).visible and not _dk_offer.has(it):
+			continue
+		rows.append(it)
+		for k in ["name", "sub"]:
+			nw = maxf(nw, ceilf((it[k] as Label).get_minimum_size().x))
+		gw = maxf(gw, ceilf((it["get"] as Label).get_minimum_size().x))
+	if nw != _dk_name_w or gw != _dk_get_w:
+		_dk_name_w = nw
+		_dk_get_w = gw
+		_dk_fit_bars()
+	for it in rows:
+		var nv := (it["name"] as Control).get_parent() as Control
+		if absf(nv.custom_minimum_size.x - nw) > 0.5:
+			nv.custom_minimum_size.x = nw
+		var gl: Control = it["get"]
+		if absf(gl.custom_minimum_size.x - gw) > 0.5:
+			gl.custom_minimum_size.x = gw
 
 
 func _dk_arrange() -> void:
@@ -889,6 +920,7 @@ func _dk_refresh_terms() -> void:
 		var b: Button = it["btn"]
 		b.visible = not ready
 		b.tooltip_text = "%s back now (%s%%), no interest" % [Plain.money(float(t["amount"]) * (1.0 - Data.TERM_BREAK_FEE)), back_pct()]
+	_dk_align_cols()
 	_dk_refresh_more()
 
 
