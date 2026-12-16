@@ -103,8 +103,9 @@ func build() -> void:
 	_income_chart.custom_minimum_size = Vector2(0, 100)
 	ip.add_child(_income_chart)
 	_axis(ip)
-	# Where income comes from.
-	var mc := _card_in(charts)
+	# Where income comes from: the full width under the charts (alone in a
+	# half it left the other half empty when wide); its legend goes four across.
+	var mc := _card_in(body)
 	var mp := padded(mc, 16, 8)
 	mp.add_child(UI.label("Income from", UI.FS_CAPTION, UI.SUB))
 	_mix = IncomeMix.new()
@@ -362,11 +363,18 @@ class HistoryChart extends Control:
 
 class IncomeMix extends Control:
 	## A single stacked bar of all seven flows (companies, rent, dividends,
-	## mining, locked coins, savings interest, videos), with a legend in two columns.
+	## mining, locked coins, savings interest, videos), with a legend in two
+	## columns (four when there is room, a wide screen).
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 122)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resized.connect(queue_redraw)
+		resized.connect(func():
+			var rows := ceili(7.0 / float(_across()))
+			custom_minimum_size.y = 34.0 + 22.0 * float(rows)
+			queue_redraw())
+
+	func _across() -> int:
+		return 4 if size.x >= 560.0 else 2
 
 	func _parts() -> Array:
 		return parts()
@@ -399,15 +407,17 @@ class IncomeMix extends Control:
 				if pw > 0.5:
 					draw_rect(Rect2(x, 4, pw, 12), pt[2])
 				x += pw
-		# Legend in two columns.
+		# Legend in two columns (four when wide).
 		var f: Font = UI.REG
+		var n := _across()
+		var cw := w / float(n)
 		for i in range(parts.size()):
 			var pt: Array = parts[i]
-			var cx := (w * 0.5) * float(i % 2)
-			var cy := 34.0 + 22.0 * float(i / 2)
+			var cx := cw * float(i % n)
+			var cy := 34.0 + 22.0 * float(i / n)
 			draw_circle(Vector2(cx + 5.0, cy - 4.0), 4.0, pt[2], true, -1.0, true)
 			var pct := 0 if total <= 0.0 else int(round(float(pt[1]) / total * 100.0))
-			draw_string(f, Vector2(cx + 14.0, cy), "%s %d%%" % [pt[0], pct], HORIZONTAL_ALIGNMENT_LEFT, w * 0.5 - 16.0, 13, UI.SUB)
+			draw_string(f, Vector2(cx + 14.0, cy), "%s %d%%" % [pt[0], pct], HORIZONTAL_ALIGNMENT_LEFT, cw - 16.0, 13, UI.SUB)
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
