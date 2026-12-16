@@ -617,8 +617,9 @@ func _run() -> void:
 	await create_timer(0.6).timeout
 	_section(SettingsPage.new())
 	await _shot("23_settings")
-	# A computer: Settings' other tabs (Graphics, Sound, Game, Keys).
-	if _top().has_method("show_tab"):
+	# A computer: Settings' other tabs (Graphics, Sound, Game, Keys). The
+	# phone has no tabs (one long list), so it takes none of these shots.
+	if _desk() and _top().has_method("show_tab"):
 		for ti in [[1, "23d_settings_graphics"], [2, "23e_settings_sound"], [3, "23f_settings_game"], [4, "23g_settings_keys"]]:
 			_top().show_tab(ti[0])
 			await create_timer(0.4).timeout
@@ -651,7 +652,7 @@ func _run() -> void:
 		_top().scroll.scroll_vertical = 0
 	_top()._on_backup_menu()
 	await _shot("23b_backup")
-	if _top().has_method("show_tab"):
+	if _desk() and _top().has_method("show_tab"):
 		_top().show_tab(0)
 	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
