@@ -264,21 +264,21 @@ static func good_detail() -> String:
 
 
 static func forecast_line() -> String:
-	## C2, two labelled lines (1.10): "Now: 110 points", "At £1T: 506 points (+360%)". Both from
+	## C2, two labelled lines (1.10): "Now: 100 pts · Wait to £20B: 141 pts (+41%)" (1.11.x, one line). Both from
 	## Game.rebirth_forecast() (Game.rbp_for, the number paid). Before a
 	## rebirth opens: where it opens and what it gives there.
 	var f := Game.rebirth_forecast()
 	if int(f["now"]) <= 0:
-		return "Opens at %s: %s points" % [Game.money_short(Game.rebirth_at()), Game.group(Game.with_bonus(Game.rbp_for(Game.rebirth_min())))] + bonus_line()
-	return "Now: %s points\nAt %s: %s points (+%d%%)" % [Game.group(int(f["now"])), Game.money_short(float(f["at"])),
+		return "Opens at %s: %s points" % [Game.money_short(Game.rebirth_at()), Game.group(Game.with_bonus(Game.rbp_for(Game.rebirth_min()), Game.rebirth_min()))] + bonus_line()
+	return "Now: %s pts · Wait to %s: %s pts (+%d%%)" % [Game.group(int(f["now"])), Game.money_short(float(f["at"])),
 		Game.group(int(f["later"])), int(f["pct"])] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
 
 
 static func bonus_line() -> String:
 	## C2: while the first rebirths pay a bonus, say how much of the points
 	## shown it is (Game.rebirth_bonus, the number paid). Empty after them.
-	var base := Game.rbp_for(maxf(Game.run_gain() + Game.claims_waiting(), Game.rebirth_min()))
-	var extra := Game.rebirth_bonus(Game.with_twist(base))
+	var g := maxf(Game.run_gain() + Game.claims_waiting(), Game.rebirth_min())
+	var extra := Game.rebirth_bonus(Game.with_twist(Game.rbp_for(g)), g)
 	if extra <= 0:
 		return ""
 	return "\nFirst rebirths bonus: +%s points." % Game.group(extra)

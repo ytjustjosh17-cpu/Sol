@@ -107,9 +107,9 @@ func _tree() -> void:
 		if float(n["cost"]) / float(mult[n["kind"]]) + 0.5 < float(pn["cost"]) / float(mult[pn["kind"]]):
 			cheap.append(id)
 	_ok(cheap.is_empty(), "no new node is cheaper than the node it hangs from %s" % str(cheap.slice(0, 5)))
-	# 1.5.x (owner): the whole tree in about 2 to 3 months for the pacing
-	# robot (BALANCE.md "Whole game, 100%": 12,253 RBP took 78 days).
-	_ok(total > 100000 and total < 200000, "the whole tree is a 2 to 3 month goal (%d RBP)" % total)
+	# 1.5.x (owner): the whole tree in weeks, not days, for the pacing robot
+	# (1.11.x square-root points: prices x RBP_TREE_X, about 29,000 in all).
+	_ok(total > 20000 and total < 60000, "the whole tree is a 2 to 3 month goal (%d RBP)" % total)
 	# Effects: whole percents (describe() shows whole percents), and the
 	# capped stats gain nothing new.
 	var tot := {}
@@ -299,7 +299,7 @@ func _map() -> void:
 	var fc: Dictionary = g.rebirth_forecast()
 	var line: String = page_script.forecast_line()
 	_ok(pend > 0 and int(fc["now"]) == pend and int(fc["later"]) == g.rbp_for(float(fc["at"]) - g.run_start_worth()) and int(fc["later"]) > pend
-		and line == "Now: %s points\nAt %s: %s points (+%d%%)" % [g.group(pend), g.money_short(float(fc["at"])), g.group(int(fc["later"])), int(fc["pct"])],
+		and line == "Now: %s pts · Wait to %s: %s pts (+%d%%)" % [g.group(pend), g.money_short(float(fc["at"])), g.group(int(fc["later"])), int(fc["pct"])],
 		"waiting is worded as the points paid later, read from the game (%s)" % line)
 	g.cash = keep_cash
 	var D0 = load("res://scripts/data.gd")

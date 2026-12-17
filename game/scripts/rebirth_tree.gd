@@ -199,6 +199,14 @@ static func nodes() -> Array:
 	return _nodes
 
 
+static func total_cost() -> int:
+	## Every node's price added up (the whole tree).
+	var t := 0
+	for n in nodes():
+		t += int(n.get("cost", 0))
+	return t
+
+
 static func node(id: String) -> Dictionary:
 	if _nodes.is_empty():
 		_build()
@@ -328,8 +336,11 @@ static func _build() -> void:
 		_link(pa + "_t3", id)
 		_link(id, pb + "_t3")
 	_build_outer()
-	for n in _nodes:   # 1.8.2: points and prices x10 (Data.RBP_SCALE)
-		n["cost"] = int(n["cost"]) * Data.RBP_SCALE
+	var tx := Data.RBP_TREE_X
+	for n in _nodes:   # 1.8.2: prices x10; 1.11.x: x RBP_TREE_X (whole points, at least 1)
+		n["base_cost"] = int(n["cost"])   # the price before scaling (v50 migrate reads 1.8.2's: x RBP_SCALE)
+		if int(n["cost"]) > 0:
+			n["cost"] = maxi(1, roundi(float(n["cost"]) * tx))
 
 
 static func _path(p: String, letter: String, spec: Array, o: Dictionary, icon: String, from: String, n: int,

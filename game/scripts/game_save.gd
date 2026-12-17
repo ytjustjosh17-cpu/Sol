@@ -1038,8 +1038,41 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 						if typeof(vd.get(k49)) in [TYPE_INT, TYPE_FLOAT]:
 							vd[k49] = float(vd[k49]) * 0.5
 		v = 49
+	if v < 50:
+		_migrate_v50(d)
+		v = 50
 	d["version"] = v
 	return d
+
+
+func _migrate_v50(d: Dictionary) -> void:
+	## v50 (1.11.x, owner: about 100 points at £10B, not 10,000): points and
+	## prices are rescaled. Every node and Mastery rank owned stays owned, and
+	## spare points become spare points at the new prices, rounded up, so
+	## nobody loses: earned = spent at the new prices + spare x RBP_TREE_X / RBP_SCALE.
+	if typeof(d.get("rebirth")) != TYPE_DICTIONARY:
+		return
+	var r: Dictionary = d["rebirth"]
+	if not _num(r.get("earned")):
+		return
+	var old_spent := 0.0
+	var new_spent := 0
+	var nodes = r.get("nodes", {})
+	if typeof(nodes) == TYPE_DICTIONARY:
+		for id in (nodes as Dictionary).keys():
+			var n := RebirthTree.node(String(id))
+			if not n.is_empty():
+				old_spent += float(n.get("base_cost", 0)) * float(Data.RBP_SCALE)
+				new_spent += int(n.get("cost", 0))
+	var m = r.get("mastery", {})
+	if typeof(m) == TYPE_DICTIONARY:
+		for tr in Data.MASTERY:
+			var v = (m as Dictionary).get(String(tr[0]), 0)
+			for k in (int(v) if _num(v) else 0):
+				old_spent += round(Data.MASTERY_BASE_V49 * pow(Data.MASTERY_GROW, float(k)))
+				new_spent += int(round(Data.MASTERY_BASE * pow(Data.MASTERY_GROW, float(k))))
+	var spare := maxf(0.0, float(r["earned"]) - old_spent)
+	r["earned"] = new_spent + int(ceilf(spare * Data.RBP_TREE_X / float(Data.RBP_SCALE) - 1e-9))
 
 
 static func loan_v46(ln: Dictionary) -> Dictionary:

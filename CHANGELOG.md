@@ -1,5 +1,12 @@
 # Changelog
 
+## Rebirth points grow as you wait
+
+- Rebirth points now follow your run's net worth on a square root: £10B gives 100, £40B 200, £90B 300, £1T 1,000. Waiting always pays, a bit less per pound as you go.
+- Points are about a hundredth the size they were. Prices in the tree and Mastery changed to match, and your nodes, ranks and spare points carry over (spare points rounded up).
+- The second rebirth's flat +10,000 is gone: it's part of the curve now, so you can see what waiting adds.
+- The Rebirth page shows what you get now and at the next step: "Now: 100 pts · Wait to £20B: 141 pts".
+
 ## Stats chart: the scale note is true
 
 - On a phone, the Stats chart's note says how far apart its lines really are ("Each line is ×100" on a wide span), as on a computer.

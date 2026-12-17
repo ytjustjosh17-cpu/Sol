@@ -88,10 +88,18 @@ func _run() -> void:
 	_new_game(game)
 	var v37 := {"version": 36, "rebirth": {"count": 2, "earned": 61, "nodes": {}}}
 	game._migrate(v37)
-	_check(int(v37["rebirth"]["earned"]) == 61 * Data.RBP_SCALE and int(v37["rbp_x"]) == Data.RBP_SCALE and game.rbp_for(Data.RBP_REF) == 110, "v37: rebirth points x10 (61 -> %d), and £10B now gives %d" % [int(v37["rebirth"]["earned"]), game.rbp_for(Data.RBP_REF)])
+	var v50_want := int(ceilf(61.0 * float(Data.RBP_SCALE) * Data.RBP_TREE_X / float(Data.RBP_SCALE) - 1e-9))   # v37 x10, then v50's rescale
+	_check(int(v37["rebirth"]["earned"]) == v50_want and int(v37["rbp_x"]) == Data.RBP_SCALE and game.rbp_for(Data.RBP_REF) == 100, "v37 and v50: rebirth points x10, then rescaled (61 -> %d), and £10B now gives %d" % [int(v37["rebirth"]["earned"]), game.rbp_for(Data.RBP_REF)])
 	var v37b := {"version": 37, "rbp_x": 10, "rebirth": {"count": 2, "earned": 610, "nodes": {}}}
 	game._migrate(v37b)
-	_check(int(v37b["rebirth"]["earned"]) == 610, "v37: a save already at the new scale is left alone")
+	_check(int(v37b["rebirth"]["earned"]) == int(ceilf(610.0 * Data.RBP_TREE_X / float(Data.RBP_SCALE) - 1e-9)), "v37: a save already at x10 is not scaled again (only v50's rescale)")
+	# v50 (1.11.x): every node and Mastery rank stays owned, spare points rescale rounded up.
+	var n50: Dictionary = RebirthTree.node("start_g")
+	var v50 := {"version": 49, "rbp_x": 10, "rebirth": {"count": 3, "earned": int(n50["base_cost"]) * Data.RBP_SCALE + int(Data.MASTERY_BASE_V49) + 1001, "nodes": {"start_g": true}, "mastery": {String(Data.MASTERY[0][0]): 1}}}
+	game._migrate(v50)
+	var e50: int = int(v50["rebirth"]["earned"])
+	_check(e50 == int(n50["cost"]) + game.mastery_cost(0) + int(ceilf(1001.0 * Data.RBP_TREE_X / float(Data.RBP_SCALE))) and int(v50["version"]) == game.SAVE_VERSION,
+		"v50: the node and the Mastery rank stay paid for, 1,001 spare become %d (%d in all)" % [int(ceilf(1001.0 * Data.RBP_TREE_X / float(Data.RBP_SCALE))), e50])
 	var v36 := {"version": 35, "counters": {"taps_x": 1.0}, "channel": {"uploaded": 7, "boost_n": 3}}
 	game._migrate(v36)
 	_check(float(v36["counters"]["run_earned"]) == Data.MID_TO and int(v36["channel"]["boost_n"]) == 7 and int(v36["version"]) == game.SAVE_VERSION, "v36: a run under way is past the head start; a channel with 7 uploads gets the boost from its 8th")
@@ -979,7 +987,7 @@ func _run() -> void:
 	var rb_pend: int = game.rebirth_pending()
 	var rb_expect: int = game.with_bonus(game.rbp_for(game.run_gain() + game.claims_waiting()))
 	var rb_got_rb: int = game.do_rebirth()
-	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 1100, "£10T gives 1,100 RBP; a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
+	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 1258, "£10T gives 1,258 RBP (past the soft cap); a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
 	var gift_ok: bool = game.biz.size() == Data.REBIRTH_GIFT
 	for gi in Data.REBIRTH_GIFT:
 		var gb: Dictionary = game.biz.get(String(Data.BUSINESSES[gi]["id"]), {})
@@ -992,7 +1000,7 @@ func _run() -> void:
 	var cash_keep: float = game.cash
 	game.cash = 6.7e21   # months of waiting: the old formula gave 87,000 RBP
 	var huge: int = game.rebirth_pending()
-	_check(huge > 1000 * Data.RBP_SCALE and huge < 6000 * Data.RBP_SCALE, "a huge fortune can't buy the whole tree in one rebirth (%d RBP)" % huge)
+	_check(huge > 1000 and huge < RebirthTree.total_cost() / 3, "a huge fortune can't buy the whole tree in one rebirth (%d RBP)" % huge)
 	game.cash = cash_keep
 	game._guard[str(int(game.started_at))] = game.now() + 3600.0
 	_check(not game.restore_code(rb_code), "a backup from before a rebirth can't undo it")
@@ -4400,18 +4408,11 @@ func _c2(game) -> void:
 	## same points as before, the forecast and Good time read from the game,
 	## and every rebirth opens the first companies.
 	_new_game(game, true)
-	var old_ok := true
-	for nw in [1.0e10, 3.3e10, 1.0e12, 4.7e14, 6.3e14]:
-		# The curve before C2 (rebirth at £10B, x10, a tenth more), worked out
-		# here, up to the soft cap (£1.2Qa; C2 lowered it from base 1,000 to 400, 1.11.x raised it to 490).
-		var x: float = nw / 1.0e10
-		var base := 10.0 * pow(x, 1.0 / 3.0)
-		var old_v := int(minf(floorf(base * float(Data.RBP_SCALE) * Data.RBP_PAY + 1e-6), Data.RBP_MAX))
-		if game.rbp_for(nw) != old_v:
-			old_ok = false
-			_check(false, "c2: %s gives %d, before %d" % [game.money_short(nw), game.rbp_for(nw), old_v])
-	_check(Data.RBP_SOFT_CAP == 490.0 and game.rbp_for(1.0e18) < 12000, "c2: past £1.2Qa points grow slowly, so the tree takes its seven weeks (£1Qi: %d)" % game.rbp_for(1.0e18))
-	_check(old_ok and game.rbp_for(Data.RBP_REF) == 110, "c2: up to the soft cap the same money gives the same points as before (£10B: %d)" % game.rbp_for(Data.RBP_REF))
+	# 1.11.x (owner): the square root of what the run added, £10B 100, £40B
+	# 200, £90B 300, £1T 1,000; past the soft cap (£1T) far more slowly.
+	var sq_ok: bool = game.rbp_for(1.0e10) == 100 and game.rbp_for(4.0e10) == 200 and game.rbp_for(9.0e10) == 300 and game.rbp_for(1.0e12) == 1000
+	_check(sq_ok, "c2: points are the square root: £10B %d, £40B %d, £90B %d, £1T %d" % [game.rbp_for(1.0e10), game.rbp_for(4.0e10), game.rbp_for(9.0e10), game.rbp_for(1.0e12)])
+	_check(Data.RBP_SOFT_CAP == 1000.0 and game.rbp_for(2.0e12) < 1100 and game.rbp_for(1.0e18) < RebirthTree.total_cost() / 4, "c2: past £1T points grow slowly, so the tree takes its seven weeks (£2T: %d, £1Qi: %d)" % [game.rbp_for(2.0e12), game.rbp_for(1.0e18)])
 	var at_min: int = game.rbp_for(Data.REBIRTH_MIN)
 	_check(Data.REBIRTH_MIN < Data.RBP_REF and at_min > 0 and game.rbp_for(Data.REBIRTH_MIN * 0.999) == 0, "c2: a rebirth opens at %s (%d points)" % [game.money_short(Data.REBIRTH_MIN), at_min])
 	var at_min_paid: int = game.with_bonus(at_min)   # a first rebirth, with its bonus
@@ -4425,22 +4426,25 @@ func _c2(game) -> void:
 	var n_bonus: int = Data.REBIRTH_BONUS.size()
 	game.rebirth["count"] = n_bonus   # past the first rebirths' bonus
 	var f: Dictionary = game.rebirth_forecast()
-	var pct := roundi(100.0 * float(game.rbp_for(1.0e12) - 110) / 110.0)
-	_check(int(f["now"]) == 110 and is_equal_approx(float(f["at"]), 1.0e12) and int(f["later"]) == game.rbp_for(1.0e12) and int(f["pct"]) == pct, "c2: forecast at £10B: now 110, at £1T %d (+%d%%)" % [int(f["later"]), int(f["pct"])])
+	var pct := roundi(100.0 * float(game.rbp_for(2.0e10) - 100) / 100.0)
+	_check(int(f["now"]) == 100 and is_equal_approx(float(f["at"]), 2.0e10) and int(f["later"]) == game.rbp_for(2.0e10) and int(f["later"]) == 141 and int(f["pct"]) == pct, "c2: forecast at £10B: now 100, wait to £20B %d (+%d%%)" % [int(f["later"]), int(f["pct"])])
 	var page = load("res://scripts/rebirth_page.gd")
 	var line: String = page.forecast_line()
-	_check(line == "Now: 110 points\nAt £1T: %s points (+%d%%)" % [game.group(game.rbp_for(1.0e12)), pct], "c2: the page says it (%s)" % line)
+	_check(line == "Now: 100 pts · Wait to £20B: 141 pts (+41%)", "c2: the page says it (%s)" % line)
 	# The first rebirths' bonus (Data.REBIRTH_BONUS): in every number shown and
 	# paid, and said on the page; none from the third rebirth on.
 	for bi in n_bonus:
 		game.rebirth["count"] = bi
 		var bd: Dictionary = Data.REBIRTH_BONUS[bi]
-		var b_extra: int = mini(int(110.0 * (float(bd["x"]) - 1.0)), int(bd["cap"])) + int(bd["add"])
+		var b_extra: int = mini(int(100.0 * (float(bd["x"]) - 1.0)), int(bd["cap"])) + int(bd["add"])
 		var b_now: int = game.rebirth_pending()
 		var b_line: String = page.forecast_line()
-		_check(b_extra > 0 and b_now == 110 + b_extra and int(game.rebirth_forecast()["now"]) == b_now and b_line.contains("Now: %s points" % game.group(b_now)) and b_line.contains("First rebirths bonus: +%s points." % game.group(b_extra)), "c2: rebirth %d at £10B pays %d with its bonus, and the page says so (%s)" % [bi + 1, b_now, b_line.replace("\n", " ")])
+		if b_extra == 0:   # 1.11.x: the second rebirth's flat bonus is folded into the curve
+			_check(b_now == 100 and not b_line.contains("bonus"), "c2: rebirth %d pays the curve alone (%d)" % [bi + 1, b_now])
+			continue
+		_check(b_now == 100 + b_extra and int(game.rebirth_forecast()["now"]) == b_now and b_line.contains("Now: %s pts" % game.group(b_now)) and b_line.contains("First rebirths bonus: +%s points." % game.group(b_extra)), "c2: rebirth %d at £10B pays %d with its bonus, and the page says so (%s)" % [bi + 1, b_now, b_line.replace("\n", " ")])
 	game.rebirth["count"] = n_bonus
-	_check(game.rebirth_pending() == 110 and not page.forecast_line().contains("bonus"), "c2: the third rebirth has no bonus")
+	_check(game.rebirth_pending() == 100 and not page.forecast_line().contains("bonus"), "c2: the third rebirth has no bonus")
 	game.cash = 1.0e21
 	game.recalc()
 	game.rebirth["count"] = 0
@@ -4561,7 +4565,7 @@ func _rbfix(game) -> void:
 	_new_game(game, true)
 	game.cash = 1.0e13
 	game.recalc()
-	_check(game.run_start_worth() == 0.0 and game.rebirth_pending() == game.with_bonus(1100), "rbfix: a run with no start cash still gets 1,100 RBP at £10T (and the first bonus)")
+	_check(game.run_start_worth() == 0.0 and game.rebirth_pending() == game.with_bonus(1258), "rbfix: a run with no start cash still gets 1,258 RBP at £10T (and the first bonus)")
 	# 2. Every count achievement asks for no more than exists in Data.
 	var most := {"biz": Data.BUSINESSES.size(), "props": Data.PROPERTIES.size(), "collections": Data.COLLECTIONS.size(),
 		"mergers": Data.MERGERS.size(), "home": Data.HOMES.size() - 1, "managers": Data.BUSINESSES.size(),
@@ -7126,6 +7130,7 @@ func _map_gone(game) -> void:
 	if not (want["counters"] as Dictionary).has("cas_day"):
 		want["counters"]["cas_day"] = []   # v47: the casino's day-by-day result, empty
 	(want["casino"] as Dictionary).merge({"rk": 0.0, "rk_ready": 0.0, "rk_wk": -1.0})   # v48: no rakeback yet
+	game._migrate_v50(want)   # v50: rebirth points rescaled
 	_check(int(mg["version"]) == game.SAVE_VERSION and not mg.has("map") and JSON.stringify(mg) == JSON.stringify(want), "map gone: a v43 save loses its map field and nothing else")
 	_check(game.save_version_of(old) == 43, "map gone: a v43 save still reads as v43")
 	var dmg: Dictionary = old.duplicate(true)

@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 49   # 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 50   # 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -12652,18 +12652,18 @@ func can_rebirth() -> bool:
 
 
 func rebirth_pending() -> int:
-	## RBP a rebirth would give now: 10 at £10B earned this run, then the cube
-	## root (100 at £10T, 1,000 at £10Q). Past 1,000 it grows far more slowly, so
-	## waiting months can't buy the whole tree in one go (1.5.x: it costs 12,301 over 669 nodes;
-	## 1.8.2: every point x10 and a rebirth pays a tenth more, so 110 at £10B and the tree 123,010).
+	## RBP a rebirth would give now (rbp_for: 1.11.x, the square root, 100 at
+	## £10B earned this run, 1,000 at £1T, then far more slowly, so waiting
+	## months can't buy the whole tree in one go), with the first bonus.
 	## Only what the run added counts: the tree's start cash is taken off, so a
 	## run that starts above £10B can't be reborn again at once for free RBP.
 	## Rewards waiting to be claimed count too: a rebirth claims them first
 	## (p6 F11), so the points shown are the points given.
-	return with_bonus(with_twist(rbp_for(run_gain() + claims_waiting())))
+	var g := run_gain() + claims_waiting()
+	return with_bonus(with_twist(rbp_for(g)), g)
 
 
-func rebirth_bonus(pts: int) -> int:
+func rebirth_bonus(pts: int, gain: float = NAN) -> int:
 	## C2: the extra points this rebirth pays on top of pts (Data.REBIRTH_BONUS,
 	## by the rebirth count: no saved field). 0 after the first rebirths.
 	var n := rebirths()
@@ -12671,12 +12671,14 @@ func rebirth_bonus(pts: int) -> int:
 		return 0
 	var b: Dictionary = Data.REBIRTH_BONUS[n]
 	var extra := minf(floorf(float(pts) * (float(b["x"]) - 1.0) + 1e-6), float(b["cap"]))
+	if is_nan(gain):
+		gain = run_gain() + claims_waiting()
 	return int(maxf(0.0, extra)) + int(b["add"])
 
 
-func with_bonus(pts: int) -> int:
-	## Points with this rebirth's bonus, clamped like rbp_for.
-	return int(minf(float(pts + rebirth_bonus(pts)), Data.RBP_MAX))
+func with_bonus(pts: int, gain: float = NAN) -> int:
+	## Points with this rebirth's bonus at this run gain (now when NAN), clamped like rbp_for.
+	return int(minf(float(pts + rebirth_bonus(pts, gain)), Data.RBP_MAX))
 
 
 # ==== megaprojects (C3) =====================================================
@@ -12951,14 +12953,26 @@ func rebirth_min() -> float:
 
 func rbp_for(nw: float) -> int:
 	## RBP a rebirth gives for this much net worth earned in a run (also used
-	## for the "later" preview). C2: opens at rebirth_min(), but the curve is
-	## anchored at RBP_REF as before, so the same money gives the same points.
+	## for the "Wait to" preview). Owner 1.11.x: what the old curve gave at the
+	## opening (rebirth_min()), times the square root of how far net worth has
+	## climbed past it (rbp_growth), so waiting always pays, less and less per pound.
 	if not (nw >= rebirth_min()):   # NaN too
 		return 0
-	var v := floorf(_rbp_base(nw) * float(Data.RBP_SCALE) * Data.RBP_PAY * (1.0 + minf(0.5, rb("rbp"))) + 1e-6)   # 1.8.2: x10, then a tenth more
+	var v := floorf(rbp_curve(nw) * (1.0 + minf(0.5, rb("rbp"))) + 1e-6)
 	if is_nan(v):
 		return 0
 	return int(minf(v, Data.RBP_MAX))   # clamped before the cast: a huge net worth can't wrap below zero
+
+
+func rbp_curve(nw: float) -> float:
+	## The points curve before the tree's bonus (rbp_for): RBP_A x the square
+	## root of nw / RBP_REF (owner 1.11.x: £10B 100, £40B 200, £1T 1,000),
+	## then past RBP_SOFT_CAP much more slowly, so months can't buy the tree.
+	var soft := Data.RBP_SOFT_CAP
+	var base := Data.RBP_A * sqrt(maxf(0.0, nw) / Data.RBP_REF)
+	if soft > 0.0 and base > soft:
+		base = soft * pow(base / soft, 0.2)   # x2 net worth gives about x1.07 past the cap
+	return base
 
 
 static func _rbp_base(nw: float) -> float:
@@ -12980,16 +12994,30 @@ static func _rbp_base(nw: float) -> float:
 # buy can't set it off). The robot (SIM_REBIRTH=rate) rebirths on the same call.
 
 func rebirth_forecast() -> Dictionary:
-	## {now, at, later, pct}: points now; the net worth `at` (the power of ten
-	## nearest a hundred times what this run added, plus the start cash) and
-	## the points a rebirth there gives; pct, how many per cent more that is.
+	## {now, at, later, pct}: points now; the next step of net worth `at`
+	## (owner 1.11.x "Wait to £20B": the first 1, 2, 3 or 5 x a power of ten
+	## at least twice net worth now) and the points a rebirth there gives
+	## (rbp_for and with_bonus, the numbers paid); pct, how many per cent more.
 	## Rewards waiting to be claimed count as added, as in rebirth_pending().
 	var gain := maxf(run_gain() + claims_waiting(), rebirth_min())
-	var target := pow(10.0, roundf(log(gain * 100.0) / log(10.0)))
+	var nw := run_start_worth() + gain
+	var at := worth_step(nw * 2.0)
+	var target := at - run_start_worth()
 	var now_pts := rebirth_pending()
-	var later := with_bonus(with_twist(rbp_for(target)))
+	var later := with_bonus(with_twist(rbp_for(target)), target)
 	var pct := roundi(100.0 * float(later - now_pts) / float(now_pts)) if now_pts > 0 else 0
-	return {"now": now_pts, "at": run_start_worth() + target, "later": later, "pct": pct}
+	return {"now": now_pts, "at": at, "later": later, "pct": pct}
+
+
+static func worth_step(v: float) -> float:
+	## The first 1, 2, 3 or 5 x a power of ten at or above v (£20B, £30B, £50B, £100B).
+	if not (v > 0.0) or is_inf(v):
+		return v
+	var p := pow(10.0, floorf(log(v) / log(10.0)))
+	for m in [1.0, 2.0, 3.0, 5.0, 10.0]:
+		if m * p >= v * (1.0 - 1e-9):
+			return m * p
+	return 10.0 * p
 
 
 func rebirth_rate_trend() -> float:
@@ -13030,8 +13058,8 @@ func rebirth_rate_trend() -> float:
 		return INF
 	# The prestige optimum: points gained over the last paid day (marginal)
 	# against points per paid day of the whole run so far (average).
-	var p_now := _rbp_base(best)
-	var marginal := (p_now - _rbp_base(best_ago)) * 86400.0 / maxf(1.0, paid - p_ago)
+	var p_now := rbp_curve(best)
+	var marginal := (p_now - rbp_curve(best_ago)) * 86400.0 / maxf(1.0, paid - p_ago)
 	var average := p_now * 86400.0 / paid
 	return marginal / average if average > 0.0 else INF
 

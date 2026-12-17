@@ -19,7 +19,7 @@ This is the one current table (1.5.x full review; targets and numbers from the 1
 | 90% complete | 14 to 16 | 20.5 / 21.3 / 19.5 | 14.9 / 14.9 / 14.8 |
 | All 6 mergers | 13 to 15 | 19.8 / 20.8 / 18.8 | 14.3 / 13.8 / 13.5 |
 | All 17 companies | 12 to 14 | 18.3 / 19.3 / 17.3 | 12.9 / 12.9 / 12.9 |
-| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 45 to 50 (owner, 1.11.x) | 60.75 / 60.75 / 61.75 | 47.75 / 47.75 / 47.75 |
+| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 45 to 50 (owner, 1.11.x) | 60.75 / 60.75 / 61.75 | 47.75 / 47.75 / 47.75 (1.11.x square root: 48.75 / 48.75 / 47.75) |
 | First rebirth (rate robot) | 3 to 4 (owner, 1.11.x) | 9.34 / 9.34 / 9.75 | 3.75 / 3.53 / 3.75 |
 | Second run's length in days (rate robot) | 5 to 6.5 (owner, 1.11.x) | 8.42 / 8.42 / 8.00 | 5.58 / 5.81 / 5.58 |
 
@@ -42,6 +42,28 @@ History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade pa
 Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from what mining makes) and Better cooling (+5 points on the mining cap a level, 3 levels, priced from company income). Kept in `miners`, so they reset on a rebirth. The greedy miner robot stays no faster than normal play (90% day 31.3).
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
+
+## 1.11.x: rebirth points on a square root, a hundredth the size (robot before and after)
+
+Owner: "as you get higher net worth it should creep up", then "about 100 points, not 10,000". Points were 10 x the cube root of what the run added over £10B (x10, a tenth more), and 9th root past base 490; the second rebirth's flat +10,000 bonus was most of it, so waiting from £10B to £80B added about 2%. Now (`Game.rbp_curve`, `rbp_for`):
+
+- **Points = `RBP_A` (100) x the square root of what the run added / £10B**: £10B 100, £40B 200, £90B 300, £1T 1,000, x the tree's points bonus (up to +50%). Past `RBP_SOFT_CAP` (1,000, about £1T) they grow by the 0.2 power of that (x2 net worth, about x1.07), so months without a rebirth still can't buy the tree (£1.33Qi gives about a third). No `RBP_PAY` or x10 any more; whole points.
+- **The second rebirth's flat +10,000 is gone** (folded into the curve; its Good time at the opening stays). The first rebirth's bonus is x4.2, at most +138 (it was x8, at most +600 on the old scale), so it still buys what it did.
+- **Tree prices** are each node's base price x `RBP_TREE_X` (2.35; 1.8.2 charged x10), whole points, at least 1: about 29,000 for the whole tree (was 123,010). Mastery ranks start at 118 (was 500), the same ratio. Points per run are now about ten times what a hundredth would give, so prices are a little over a fifth, not a hundredth, to keep the seven weeks.
+- **Old saves (v50, `_migrate_v50`)**: every node and Mastery rank owned stays owned; spare points become spare points at the new prices (x `RBP_TREE_X` / `RBP_SCALE`), rounded up, so nobody loses.
+- **The Rebirth page** says "Now: 100 pts · Wait to £20B: 141 pts (+41%)": the next step is the first 1, 2, 3 or 5 x a power of ten at least twice net worth now (`Game.worth_step`), the number from `rbp_for` (the number paid).
+
+Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 80 days), seeds 1 / 2 / 3, before / after:
+
+| Measure | Before | After |
+|---|---|---|
+| Whole tree, day | 46.75 / 47.75 / 47.75 | 48.75 / 48.75 / 47.75 |
+| First rebirth, day | 3.53 / 3.53 / 3.53 | 3.53 / 3.53 / 3.53 |
+| Second run, days | 5.2 / 5.8 / 5.8 | 5.8 / 5.8 / 5.8 |
+| Third run, days | 7.8 / about 7 / about 7 | about 16 (it waits: points grow with net worth) |
+| Rebirths to the tree | 13 | 11 to 12 |
+
+Exploit and other players, seed 1: greedy miner 49.75 to 46.75; rebirth at every opening (`asap`) 77.75 before, after only 156 of 669 nodes by day 80 (far slower than the rate robot); `patient` 559 to 629 of 669 nodes by day 80 (both short of the tree); the old rule (`old`) 53.94 after. Normal, keen, greedy and tapping robots without rebirths are unchanged (no rebirth in 40 days). Tried and dropped (asked of the owner first): points in proportion to net worth, or x8 net worth giving x5 points, let a third run wait 26 days for the whole tree, or made rebirth-at-every-opening finish on day 39.
 
 ## 1.11.x: boosts add up (robot before and after)
 

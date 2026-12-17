@@ -986,7 +986,7 @@ const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you
 # before (Game.rebirth_min), so the second run still means something.
 const REBIRTH_MIN := 1.0e8           # net worth the first run must add to rebirth
 const REBIRTH_MIN_NEXT := 1.0e9      # and every later run, on top of its start cash
-const RBP_REF := 1.0e10              # the points curve's anchor: 10 base points (110 shown) at this much added
+const RBP_REF := 1.0e10              # the points curve's anchor: RBP_A points at this much added (1.11.x)
 # First rebirths bonus (C2, owner: "bigger early rebirths"): rebirth N + 1
 # pays REBIRTH_BONUS[N] on top: x times its points (the extra at most cap,
 # so waiting months can't turn it into most of the tree), plus add. The first
@@ -994,7 +994,8 @@ const RBP_REF := 1.0e10              # the points curve's anchor: 10 base points
 # of about ten days. Good time (Game.rebirth_good_time) shows as soon as each
 # of them opens; after that, once waiting stops adding to points per day.
 # 1.11.x: the first is x8 (was x4), as it now opens at a tenth of the money.
-const REBIRTH_BONUS := [{"x": 8.0, "cap": 600, "add": 0}, {"x": 1.0, "cap": 0, "add": 10000}]
+# 1.11.x square-root curve: the second's flat +10,000 is folded into the curve (it hid the growth; its Good time at the opening stays), the first is x4.2 so it still buys what it did (cap 600 x RBP_TREE_X / RBP_SCALE).
+const REBIRTH_BONUS := [{"x": 4.2, "cap": 138, "add": 0}, {"x": 1.0, "cap": 0, "add": 0}]
 # C4 (1.9): run twists. At each rebirth you pick one of three for the next
 # run: Calm (always offered) and two others, in turn by the rebirth count
 # (RUN_TWIST_OFFERS). pts: extra rebirth points at the run's end, on its own
@@ -1016,11 +1017,13 @@ const RUN_TWIST_OFFERS := [[1, 2], [2, 3], [3, 1]]   # indexes into RUN_TWISTS, 
 # Every rebirth starts the new run with the first REBIRTH_GIFT companies open
 # (one unit each, free), so each run starts visibly quicker than the last.
 const REBIRTH_GIFT := 3
-const RBP_SOFT_CAP := 490.0          # past this a rebirth's RBP grows much more slowly (1.2; C2: was 1,000, so the tree takes its 60 to 90 days with the first rebirths' bonus; 1.11.x faster start: 490, was 400, so later runs pay about 15% more and the tree takes about 48 days)
+const RBP_SOFT_CAP := 1000.0         # owner 1.11.x: past this (about £1T added) points grow much more slowly (x2 net worth, about x1.07), so months can't buy the tree (was 490 base points on the old cube root)
 # 1.8.2 (owner: "10 is 100 ... it looks nicer", and "slightly more"): every
 # rebirth point and tree price is x RBP_SCALE; a rebirth pays RBP_PAY on top.
 # Old saves' points are scaled in _migrate_v37.
 const RBP_SCALE := 10
+const RBP_A := 100.0                 # owner 1.11.x: points = RBP_A x the square root of what the run added / RBP_REF (£10B 100, £40B 200, £1T 1,000)
+const RBP_TREE_X := 2.35              # owner 1.11.x: a node costs its base price x this (1.8.2 charged x10; points are now about a hundredth, prices tuned so the tree still takes its seven weeks)
 const RBP_PAY := 1.1
 const RBP_MAX := 1.0e7               # a rebirth never gives more (p2 M2: a real run gives under 10,000; the tree costs 12,301)
 const SUN_PER_DAY := 4                # never more than this a day
@@ -1099,7 +1102,8 @@ const MASTERY := [
 	["div", "Dividends", "div", 0.03],
 	["all", "Everything", "all", 0.01],
 ]
-const MASTERY_BASE := 500.0
+const MASTERY_BASE := 118.0         # 1.11.x: 500 x RBP_TREE_X / RBP_SCALE (117.5), whole points, as the tree's prices (save v50)
+const MASTERY_BASE_V49 := 500.0     # the price before (v50 migrate)
 const MASTERY_GROW := 1.5
 
 
