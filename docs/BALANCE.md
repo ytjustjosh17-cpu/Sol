@@ -43,6 +43,26 @@ Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from w
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
 
+## 1.11.x: tired taps removed (robot before and after)
+
+Owner: "Please remove the Tired feature when you spam click a lot. Just remove it." Taps no longer tire: no heat, no x0.1 pay, no "tired" chip or bar. Every paid tap pays in full with the combo and every boost. The only limit left is the old silent one: at most `TAP_CAP_S` (7) paid taps a second (`tap()`'s token bucket); faster taps light the tower and pay nothing, with no message. The thumb's saved heat (`counters.tap_heat`, `tap_heat_at`) is dropped by `_migrate` (v51). The auto clicker upgrade keeps its own heat (a1 M7: past `AUTO_HEAT_MAX` it slows to 2 a second at full pay); it is not shown as "tired" and never touched the thumb. A tapping wait (`afford_plan`) is shown as tapping time up to `TAP_PLAN_S` (800 s, what the old heat allowed at 2 a second). The robot now pays every tap in full and, like the game, counts at most `TAP_CAP_S` taps a second (`SIM_TAPS=50` taps 7). Smoke checks 12 taps a second: 7 paid, each in full, and an hour of it with no drop.
+
+Seed 1 unless named, 40 days, before / after:
+
+| Robot | £10B day | 90% day |
+|---|---|---|
+| Normal, seeds 1 / 2 | 7.94 / 8.34, 8.34 / 8.34 | 14.5 / 15.3, 15.3 / 15.3 |
+| Keen creator (`SIM_VIDEOS=1`), seeds 1 / 2 | 8.75 / 8.34, 8.53 / 8.53 | 14.5 / 13.9, 14.3 / 14.3 |
+| Greedy miner (`SIM_GREEDY=1`), seeds 1 / 2 | 8.75 / 8.75, 8.94 / 8.94 | 14.5 / 15.3, 14.9 / 14.8 |
+| Tapping app, 7 a second all visit (`SIM_TAPS=7`), seeds 1 / 2 | 6.53 / 6.53, 6.94 / 6.34 | 12.3 / 12.3, 12.8 / 11.8 |
+| Heavy human, 3 a second, six 30-minute visits (`SIM_SCHED=heavy`) | 3.69 / 2.69 | 7.4 / 6.3 |
+| Auto clicker at 12, 20 or 50 a second, six 30-minute visits (all paid as 7) | 3.44 / 1.81 | 6.9 / 5.3 |
+| Auto clicker at 50 a second, four 2-hour PC sittings (`SIM_DESK=active`) | 1.84 / 0.73 | 5.4 / 4.4 |
+| PC sitter, 1 a second, four 2-hour sittings | 2.42 / 1.75 | 6.4 / 5.4 |
+| Whole tree (`SIM_FULL=1 SIM_REBIRTH=rate`, 80 days) | tree 49.8 / 47.8 | |
+
+The normal, keen and greedy players move by noise only (their 3 to 5 minute visits rarely tired), all inside the 14 to 16 target. Long sittings gain about a day: tiring was what slowed them. An outside auto clicker gains most (1.6 days on six half-hour visits) but is never faster than a person tapping 7 a second for the same hours, because the 7 a second cap was already there (stricter than a 15 a second cap). Tired was not brought back (owner's call).
+
 ## 1.11.x: rebirth points on a square root, a hundredth the size (robot before and after)
 
 Owner: "as you get higher net worth it should creep up", then "about 100 points, not 10,000". Points were 10 x the cube root of what the run added over £10B (x10, a tenth more), and 9th root past base 490; the second rebirth's flat +10,000 bonus was most of it, so waiting from £10B to £80B added about 2%. Now (`Game.rbp_curve`, `rbp_for`):
@@ -1010,7 +1030,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 
 | Source | Rule | Lever |
 |---|---|---|
-| Tapping | `tap_base(level) + 0.06% of an hour's income` per tap (1.5.x, owner: half of 0.12%; base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, ready again after an hour or after 10 minutes of play, whichever comes first (1.3.x: was 10 minutes of clock; see the boost-chaser below) | `tap_value()`, `boost_cooldown_left()` |
+| Tapping | `tap_base(level) + 0.06% of an hour's income` per tap (1.5.x, owner: half of 0.12%; base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, ready again after an hour or after 10 minutes of play, whichever comes first (1.3.x: was 10 minutes of clock; see the boost-chaser below). At most `TAP_CAP_S` (7) paid taps a second, extra taps silently pay nothing; taps never tire (1.11.x, owner: "Tired" removed) | `tap_value()`, `boost_cooldown_left()` |
 | Companies | units × unit income × stage multiplier × merger × global bonus | `BUSINESSES`, `stage_mult` |
 | Expansions | real-time timers, doubling each stage, max 48 h | `expansion_minutes()` |
 | Property | 2.2% of price per hour on average (1.4: 0.8 to 1.2 times that by kind, `RENT_KIND`), improvements add more; 1.4: rent grows 4% for each day you own it (up to double at 25 days) and value 1% a day (up to +25%); days count paid time only | `RENT_PER_H`, `IMPROVEMENTS`, `PROP_*`, `property_rent_growth()` |
@@ -1056,7 +1076,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 13. Mining pays at most 23% of company income (1.8, was 25%; floor £2K/h; Better cooling lifts it 5 points a level and the power supply 2 points a level, to 44% with both at the top, and the tree's mining a point per +100%, about +10.6 with the whole tree), after every bonus, the tree's included; a miner that would add nothing isn't sold (unless more miners open the next cooling level); its other limit is price (×1.7 per miner, 40 max). It, counts at most 8 hours while away, and a restore mines nothing.
 14. A reset keeps the live market, so reset then restore can't re-roll prices.
 15. Setting the clock back pulls short buffs (Frenzy, Rush, x3 tap boost, x2 income boost) back with it, starts no fixed term while the clock is behind, and pays no time away until it catches up (the latest time seen is pulled back to a week ahead at most once per 30 days played, so a phone once set years ahead isn't stuck for ever, and moving the clock back and forth can't farm it).
-16. Desktop: open is not playing. No input for 5 minutes (20 with the mouse only moving, 5 in the background or minimised, or a PC that slept) is time away, paid on return under the away cap like a closed phone; the minutes open since the last input count towards that cap. Deals, golden suns, the boost's play wait and the auto clicker count only active time (in front, input in the last minute). A key that taps goes through `key_tap()`: key repeat pays nothing, and keys share the 7 a second, tired hands and the boost with the mouse.
+16. Desktop: open is not playing. No input for 5 minutes (20 with the mouse only moving, 5 in the background or minimised, or a PC that slept) is time away, paid on return under the away cap like a closed phone; the minutes open since the last input count towards that cap. Deals, golden suns, the boost's play wait and the auto clicker count only active time (in front, input in the last minute). A key that taps goes through `key_tap()`: key repeat pays nothing, and keys share the 7 a second and the boost with the mouse.
 6. Goals only ask for things that are still possible (no "buy units" when every company is full).
 7. Deals and the welcome-back card only appear while the app is open.
 8. Rivals stay beaten once passed.
@@ -1505,7 +1525,7 @@ A phone closes Sol when you put it down; a PC is often left open all day. Before
 - After `DESK_IDLE_S` (5 min) with no input, `DESK_MOVE_ONLY_S` (20 min) with the mouse only moving (no click, key or wheel: a mouse jiggler), `DESK_BLUR_S` (5 min) in the background or minimised, or a frame more than `DESK_GAP_S` (30 s) late (the PC slept).
 - While away nothing is paid live (saves and screen updates still run, for a casino autospin). A click, key or wheel comes back; the window coming to the front by itself does not (a window closing elsewhere can hand focus back with nobody there). `apply_offline` pays the time under the away cap and Away time steps, and the away card shows. The open minutes since the last input (or since going to the background) were already paid live, so they use up that much of the cap (`apply_offline(seconds, since_input)`): a PC left open earns what a phone closed at the last touch earns. Known edge: closing the window while away and reopening later pays from the moment it went away with a full cap, so up to 5 minutes more (20 with only the mouse moving).
 - Play time (deals, suns, the boost's play wait, the auto clicker) counts only while active: window in front, input in the last `DESK_ACTIVE_S` (1 min). `auto_running()` says the same.
-- Key repeat, releases and the mouse only moving never bring you back. A tower key goes through `Game.key_tap()`: only a fresh press taps, through `tap()` itself (7 a second shared with the mouse, tired hands, boost, Frenzy).
+- Key repeat, releases and the mouse only moving never bring you back. A tower key goes through `Game.key_tap()`: only a fresh press taps, through `tap()` itself (7 a second shared with the mouse, boost, Frenzy; taps never tire since 1.11.x).
 - Saves: no new field. While away, `saved_at` is the moment you left, so closing the window then loses nothing and pays nothing twice. A backup code moves between phone and PC both ways (smoke checks it).
 - The phone is unchanged: every phone persona's log is identical before and after, line for line (normal seeds 1 and 2, once, heavy, the 11-minute boost-chaser).
 

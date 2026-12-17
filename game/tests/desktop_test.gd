@@ -1568,7 +1568,6 @@ func _earn_keys() -> void:
 	await _set_size(_dev("desk-1440"))
 	main.show_page(0)
 	await _settle(0.4)
-	g.set("_tap_heat", 0.0)
 	await create_timer(1.2).timeout   # the tap allowance fills again
 	var t0: int = g.taps
 	var c0: float = g.cash

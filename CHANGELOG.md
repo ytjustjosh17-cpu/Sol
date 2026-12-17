@@ -1,5 +1,11 @@
 # Changelog
 
+## No more tired taps
+
+- Tapping fast never gets tired now. Tap as fast and as long as you like: every tap pays in full, with the combo and every boost.
+- The "tired" word, the dim tap chip and its refill bar are gone from Earn, and the computer's tap tooltip no longer talks about resting.
+- Taps still count up to 7 a second, as before; faster taps just light the tower.
+
 ## Rebirth points grow as you wait
 
 - Rebirth points now follow your run's net worth on a square root: £10B gives 100, £40B 200, £90B 300, £1T 1,000. Waiting always pays, a bit less per pound as you go.

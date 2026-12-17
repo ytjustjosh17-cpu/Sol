@@ -139,17 +139,12 @@ func _run() -> void:
 	# Combo pay: nothing below 10 in a row, then up to x3 at 300 (x2 at 155), never more.
 	_check(game.combo_mult(9) == 1.0 and is_equal_approx(game.combo_mult(Data.COMBO_FULL), Data.COMBO_MAX_MULT) and is_equal_approx(game.combo_mult(100000), Data.COMBO_MAX_MULT), "combo pays from 10 in a row and stops at its top")
 	_check(Data.COMBO_MAX_MULT == 3.0 and Data.COMBO_FULL == 300 and absf(game.combo_mult(155) - 2.0) < 0.01 and game.combo_mult(100) < 1.7, "1.11.x combo: x3 at 300, x2 only at 155 (slower than x2 at 100)")
-	# Tired hands keep their combo (owner 1.11.x); the tenth is the guard: tap() pays what combo_now() shows.
-	var heat0: float = game._tap_heat
-	game._tap_heat = Data.TAP_HEAT_MAX + 600.0
-	game._heat_ms = Time.get_ticks_msec()
-	_check(game.tap_tired() and is_equal_approx(game.combo_now(400), Data.COMBO_MAX_MULT) and game.combo_now(5) == 1.0, "a tired tap keeps its x3 combo")
-	var tired_e0: float = game.total_earned
+	# tap() pays what combo_now() shows.
+	_check(is_equal_approx(game.combo_now(400), Data.COMBO_MAX_MULT) and game.combo_now(5) == 1.0, "a tap at 400 in a row gets the x3 combo")
+	var cb_e0: float = game.total_earned
 	game.tap(game.combo_mult(400))
-	var tired_x: float = Data.TAP_TIRED_MULT * Data.COMBO_MAX_MULT * (game.crit_mult() if game.last_tap_crit else 1.0)
-	_check(is_equal_approx(game.total_earned - tired_e0, game.tap_value() * tired_x), "a tired tap is paid a tenth of the x3 combo")
-	game._tap_heat = heat0
-	game.counters["tap_heat"] = heat0
+	var cb_x: float = game.tap_boost_x(Data.COMBO_MAX_MULT) * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(is_equal_approx(game.total_earned - cb_e0, game.tap_value() * cb_x), "a tap with the x3 combo is paid in full")
 	# Boost.
 	_check(game.start_boost(), "boost starts")
 	var c0: float = game.cash
@@ -842,7 +837,6 @@ func _run() -> void:
 		game.tap()
 	var crits: int = int(game.counters.get("crits", 0)) - cr0
 	_check(crits > 100 and crits < 260, "about 4%% of taps are critical (%d of 4000)" % crits)
-	game._tap_heat = 0.0   # rested hands (4000 taps just now)
 	game.frenzy_until = game.now() + 20.0
 	game.boost_until = game.now() + 60.0
 	var tv: float = game.tap_value()
@@ -1256,7 +1250,6 @@ func _run() -> void:
 	game.tap()
 	var ac_cash: float = game.cash
 	var ac_n := 0
-	game._tap_heat = 0.0
 	for k in 10:
 		ac_n += game.auto_tick(1.0)
 	var ac_tv: float = game.tap_value() * Data.AUTO_TAP_SHARE
@@ -1267,7 +1260,6 @@ func _run() -> void:
 	while game.auto_cost() > 0.0:
 		game.buy_auto()
 		game.tap()
-		game._tap_heat = 0.0
 		game._auto_acc = 0.0
 		var nn := 0
 		for k in 10:
@@ -1275,22 +1267,18 @@ func _run() -> void:
 		ac_ok = ac_ok and nn == int(round(game.auto_rate() * 10.0)) and is_equal_approx(game.auto_rate(), float(Data.AUTO_LEVELS[game.auto_level - 1][1]))
 	_check(ac_ok and game.auto_level == Data.AUTO_LEVELS.size(), "every auto clicker level taps as fast as shown (%d levels, top %s a second)" % [game.auto_level, str(game.auto_rate())])
 	# a1 M7: the auto clicker has its own heat (AUTO_HEAT a tap, cooling
-	# AUTO_COOL a second). Tired, it slows to AUTO_TIRED_RATE taps a second at
-	# full pay; it never tires the thumb, and tired hands never slow it.
+	# AUTO_COOL a second). Past AUTO_HEAT_MAX it slows to AUTO_TIRED_RATE taps
+	# a second at full pay. Your own taps never tire (owner 1.11.x).
 	game.tap()
-	game._tap_heat = Data.TAP_HEAT_MAX + 50.0
-	game._heat_ms = Time.get_ticks_msec()
 	game._auto_heat = 0.0
 	game._auto_heat_at = game.now()
 	game._auto_acc = 0.0
 	var tc: float = game.cash
 	var tn: int = game.auto_tick(1.0)
 	var full_one: float = game.tap_value() * Data.AUTO_TAP_SHARE
-	_check(tn == int(game.auto_rate()) and absf(game.cash - tc - full_one * float(tn)) < 0.01, "a1 M7: tired hands don't slow the auto clicker (%d taps at full pay)" % tn)
-	var hand0: float = game._hand_heat_now()
-	_check(absf(game._auto_heat - Data.AUTO_HEAT * float(tn)) < 0.05 and hand0 <= Data.TAP_HEAT_MAX + 50.0, "each auto tap adds %s to its own heat, none to the thumb's (%d taps, heat %.2f)" % [str(Data.AUTO_HEAT), tn, game._auto_heat])
-	game._tap_heat = 0.0
-	game._auto_heat = Data.TAP_HEAT_MAX + 50.0
+	_check(tn == int(game.auto_rate()) and absf(game.cash - tc - full_one * float(tn)) < 0.01, "a1 M7: a fresh auto clicker taps at its full rate (%d taps at full pay)" % tn)
+	_check(absf(game._auto_heat - Data.AUTO_HEAT * float(tn)) < 0.05 and not game.counters.has("tap_heat"), "each auto tap adds %s to its own heat, and taps keep no heat (%d taps, heat %.2f)" % [str(Data.AUTO_HEAT), tn, game._auto_heat])
+	game._auto_heat = Data.AUTO_HEAT_MAX + 50.0
 	game._auto_heat_at = game.now()
 	game._auto_acc = 0.0
 	tc = game.cash
@@ -1368,47 +1356,49 @@ func _run() -> void:
 	var sl_price: float = game.sell_price("shop")
 	var sl_got: float = game.sell_business("shop")
 	_check(absf(sl_got - game.biz_value("shop") * 0.5) < 0.01 or (absf(sl_got - sl_price) < 0.01 and not game.owns("shop") and absf(game.cash - sl_cash - sl_got) < 0.01), "selling pays half the company's value and removes it")
-	# Tired taps: a tapping app can't farm for hours at full pay.
+	# No tired taps (owner 1.11.x: "just remove it"): fast tapping pays in
+	# full with the combo and every boost, however long it goes on. 12 taps a
+	# second: the game pays TAP_CAP_S (7) of them, silently, each in full.
 	_new_game(game, true)
 	game.cash = 0.0
-	game._tap_heat = 0.0
-	game._heat_ms = Time.get_ticks_msec()
-	game._tap_tokens = 7.0
-	var tt_c0: float = game.cash
+	game.boost_until = game.now() + 30.0
 	game._tap_rng.seed = 1
-	game.tap()
-	var tt_full: float = game.cash - tt_c0
-	game._tap_heat = Data.TAP_HEAT_MAX + 50.0
-	game._heat_ms = Time.get_ticks_msec()
-	game._tap_tokens = 7.0
-	var tt_c1: float = game.cash
-	game.tap()
-	var tt_tired: float = game.cash - tt_c1
-	_check(game.tap_tired() and tt_tired < tt_full * 0.5 and tt_tired > 0.0, "after a long non-stop run taps pay a tenth (%.2f vs %.2f)" % [tt_tired, tt_full])
-	# a1 H2: tired hands survive a restart (the heat is in counters, which are saved).
-	_check(float(game.counters.get("tap_heat", 0.0)) > Data.TAP_HEAT_MAX, "a1 H2: a tap keeps its heat in the save")
-	var hd: Dictionary = game.to_dict()
-	_check(float((hd["counters"] as Dictionary).get("tap_heat", 0.0)) > Data.TAP_HEAT_MAX, "a1 H2: the save holds it")
-	game._tap_heat = 0.0
-	game._heat_ms = 0   # a fresh start: the first look reads the saved heat
-	_check(game.tap_tired() and game.tap_rest_s() > 0.0, "a1 H2: after a restart taps are still tired (rest %.0f s)" % game.tap_rest_s())
-	game.counters["tap_heat_at"] = game.now() - 3600.0
-	game._heat_ms = 0
-	_check(not game.tap_tired(), "a1 H2: an hour later they are rested")
-	# A bot at 1 tap a second now tires (it took about 3 hours before).
-	game._tap_heat = 0.0
-	game._heat_ms = Time.get_ticks_msec()
-	var bot_h := 0.0
-	var bot_s := 0
-	while bot_s < 4 * 3600 and bot_h <= Data.TAP_HEAT_MAX:
-		bot_h = maxf(0.0, bot_h - Data.TAP_HEAT_COOL) + 1.0
-		bot_s += 1
-	_check(bot_s <= 45 * 60, "a1 H2: a bot tapping once a second tires within 45 minutes (%d min)" % (bot_s / 60))
-	game._tap_heat = 0.0
+	var nt_cap0: bool = game.tap_cap
+	game.tap_cap = true   # tests tap in bulk; the cap is on in play
+	game._tap_tokens = Data.TAP_CAP_S
+	game._tap_ms = Time.get_ticks_msec()
+	var nt_paid := 0
+	var nt_ok := true
+	for k in 12:
+		var nt_v: float = game.tap(game.combo_mult(Data.COMBO_FULL))
+		if nt_v > 0.0:
+			nt_paid += 1
+			var nt_want: float = game.tap_value() * game.tap_boost_x(Data.COMBO_MAX_MULT) * (game.crit_mult() if game.last_tap_crit else 1.0)
+			nt_ok = nt_ok and absf(nt_v - nt_want) <= nt_want * 1e-9
+	_check(nt_ok and nt_paid >= 7 and nt_paid <= 8, "12 taps in a second: %d paid, each in full with the combo and boost (the rest pay nothing, no message)" % nt_paid)
+	# An hour of 12 taps a second (43,200 taps, counted as the cap allows):
+	# the last tap pays what the first did, so nothing ever tires.
+	game.tap_cap = false   # counted as the cap allows: 12 a second over an hour
+	var nt_first := 0.0
+	var nt_last := 0.0
+	var nt_min := INF
+	for k in 12 * 3600:
+		var v12: float = game.tap(game.combo_mult(Data.COMBO_FULL))
+		var base12: float = v12 / (game.crit_mult() if game.last_tap_crit else 1.0)
+		if k == 0:
+			nt_first = base12
+		nt_last = base12
+		nt_min = minf(nt_min, base12)
+	game.tap_cap = nt_cap0
+	_check(nt_first > 0.0 and absf(nt_last - nt_first) <= nt_first * 0.05 and nt_min >= nt_first * 0.95 and not game.counters.has("tap_heat"), "no tired penalty: after an hour at 12 taps a second a tap still pays in full (%s vs %s)" % [game.money(nt_last), game.money(nt_first)])
+	game.boost_until = 0.0
+	# v51: an old save's thumb heat is dropped on load, and the save still loads.
+	var v51 := {"version": 50, "counters": {"tap_heat": 5000.0, "tap_heat_at": 1.7e9, "taps": 9}}
+	game._migrate(v51)
+	_check(int(v51["version"]) == game.SAVE_VERSION and not (v51["counters"] as Dictionary).has("tap_heat") and not (v51["counters"] as Dictionary).has("tap_heat_at") and int(v51["counters"]["taps"]) == 9, "v51: tired taps' saved heat is dropped, other counters kept")
 	# Robot parity (1.3 lesson): a tap the pacing robot makes (sim clock on)
 	# pays exactly what the same tap pays in play, boosted or not.
 	for boosted in [false, true]:
-		game._tap_heat = 0.0
 		game._tap_tokens = 7.0
 		game.sim_time = -1.0
 		game.boost_until = game.now() + 30.0 if boosted else 0.0
@@ -1421,7 +1411,6 @@ func _run() -> void:
 		_check(absf(tp_real - tp_sim) <= tp_real * 1e-9, "robot tap pays what a real tap pays (boost %s: %.4f vs %.4f)" % [str(boosted), tp_sim, tp_real])
 	game.sim_time = -1.0
 	game.boost_until = 0.0
-	game._tap_heat = 0.0
 	_new_game(game, true)
 	# Bank: savings earn capped interest; a loan is repaid in set payments and
 	# can push cash into the minus.
@@ -3260,14 +3249,13 @@ func _fixwave(game) -> void:
 	_check(bool(plan["tap"]) and absf(float(plan["s"]) - want_s) < 0.01 and game.afford_text(need) == "%d min of tapping" % int(ceil(want_s / 60.0)) and game.eta(need) == game.afford_text(need), "a day-1 wait is tapping time (%s)" % game.afford_text(need))
 	# Paid through the real path: that many seconds of plain taps at the pace
 	# (no combo; crits only add) plus the income meanwhile cover the cost.
-	game._tap_heat = 0.0
 	var c_tap0: float = game.cash
 	for ti in int(ceil(float(plan["s"]) * Data.TAP_PACE)):
 		game.tap(1.0)
 	game.advance(float(plan["s"]))
 	_check(game.cash - c_tap0 >= need - 0.01, "the tapping wait is honest: real taps reach the price (%s of %s)" % [game.money(game.cash - c_tap0), game.money(need)])
 	game.cash = 0.0
-	var far: float = game.tap_pace_per_s() * game.tap_fresh_s() * 3.0
+	var far: float = game.tap_pace_per_s() * Data.TAP_PLAN_S * 3.0
 	_check(not game.afford_text(far).contains("tapping"), "never promises more tapping than a hand lasts (%s)" % game.afford_text(far))
 	game.income_per_hour = 1.0e9
 	_check(not game.tapping_beats_income() and game.afford_text(game.income_per_hour * 3.0) == "3 h", "with real income the wait is income time (%s)" % game.afford_text(game.income_per_hour * 3.0))
@@ -3451,11 +3439,6 @@ func _fixwave(game) -> void:
 	game.sim_time += game.BOOST_LEN_S + game.BOOST_COOLDOWN_S
 	_check(game.boost_ready(), "or an hour on the clock")
 	game.sim_time = -1.0
-	game._tap_heat = Data.TAP_HEAT_MAX + 30.0 * Data.TAP_HEAT_COOL
-	game._heat_ms = Time.get_ticks_msec()
-	_check(absf(game.tap_rest_s() - 30.0) < 1.0, "tired taps: about 30 s of rest left (%.1f)" % game.tap_rest_s())
-	game._tap_heat = 0.0
-	_check(game.tap_rest_s() == 0.0, "fresh taps need no rest")
 	_new_game(game, true)
 
 
@@ -3696,7 +3679,6 @@ func _desktop(game) -> void:
 	game.tap_cap = true
 	game.boost_until = 0.0
 	game.frenzy_until = 0.0
-	game._tap_heat = 0.0
 	var taps0: int = game.taps
 	var cash0: float = game.cash
 	var echo := _key(true, true)
@@ -3721,12 +3703,9 @@ func _desktop(game) -> void:
 			both += 1
 	_check(both <= 8, "key taps share the 7 a second with the mouse (%d paid of 20)" % both)
 	game._tap_tokens = 7.0
-	game._tap_heat = Data.TAP_HEAT_MAX + 100.0
-	game._heat_ms = Time.get_ticks_msec()
-	var v_tired: float = game.key_tap(_key())
-	var want: float = game.tap_value() * Data.TAP_TIRED_MULT * (game.crit_mult() if game.last_tap_crit else 1.0)
-	_check(absf(v_tired - want) <= want * 1e-6, "key taps tire like a thumb (%s vs %s)" % [game.money(v_tired), game.money(want)])
-	game._tap_heat = 0.0
+	var v_key: float = game.key_tap(_key())
+	var want: float = game.tap_value() * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(absf(v_key - want) <= want * 1e-6, "key taps pay like a thumb, in full (%s vs %s)" % [game.money(v_key), game.money(want)])
 	game._tap_tokens = 7.0
 	game.boost_ready_at = 0.0
 	game.start_boost()
@@ -4234,8 +4213,6 @@ func _lf111(game) -> void:
 	# Landfall's x2) add up to x13, and the shown total is the total paid.
 	game.boost_until = game.now() + 30.0
 	game.frenzy_until = game.now() + 20.0
-	var heat_o: float = game._tap_heat
-	game._tap_heat = 0.0
 	var o_p: float = game.tap_value() / Data.LF_BOOST_MULT   # one plain tap now (the business x2 moved its income share)
 	var o_c: float = game.cash
 	var o_t: float = game.tap(game.combo_mult(Data.COMBO_FULL))
@@ -4250,7 +4227,6 @@ func _lf111(game) -> void:
 		"boosts add up: business x2 + Landfall x2 + Rush x2 pay companies x6 (%s an hour)" % game.money_short(game.income_per_hour + o_r))
 	game.rush_until = 0.0
 	game.frenzy_until = 0.0
-	game._tap_heat = heat_o
 	game.ibost_until = 0.0
 	game.recalc()
 	game.boost_until = game.now() + 30.0
@@ -5667,8 +5643,8 @@ func _price_chips(game, main) -> void:
 	var aw_st: Dictionary = game.away_steps()
 	var aw_txt: String = HeadOfficePage.away_step(aw_st)
 	_check(aw_txt == "+%d h" % (int(aw_st["next_hours"]) - int(aw_st["hours_now"])), "head office: the Away time step reads Game.away_steps() (%s)" % aw_txt)
-	var ct: String = EarnPage.combo_tip(0, false)
-	var ct_t: String = EarnPage.combo_tip(7, true)
+	var ct: String = EarnPage.combo_tip(0)
+	var ct_t: String = EarnPage.combo_tip(7)
 	_check(ct == "Tap fast for a combo: up to ×%s at %d in a row. It adds to other boosts." % [EarnPage._num(Data.COMBO_MAX_MULT), Data.COMBO_FULL] and ct_t.contains("Now 7 in a row") and not ct_t.contains("Tired"),
 		"earn: the combo tooltip reads Data (%s | %s)" % [ct, ct_t])
 	var wc: float = game.cash + maxf(1.0, game.income_per_hour) * 5.0

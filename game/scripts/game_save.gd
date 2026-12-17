@@ -1041,6 +1041,13 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	if v < 50:
 		_migrate_v50(d)
 		v = 50
+	if v < 51:
+		# v51 (1.11.x, owner): tired taps are gone, so the thumb's saved heat goes too.
+		var c51: Variant = d.get("counters")
+		if typeof(c51) == TYPE_DICTIONARY:
+			(c51 as Dictionary).erase("tap_heat")
+			(c51 as Dictionary).erase("tap_heat_at")
+		v = 51
 	d["version"] = v
 	return d
 

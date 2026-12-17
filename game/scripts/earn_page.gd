@@ -49,10 +49,6 @@ var _chips: VBoxContainer
 var _chip_row: HBoxContainer   # per tap and the combo, side by side
 var _per_tap: Label
 var _combo: Label
-var _energy: ColorRect      # tired taps: a thin bar in the per tap chip that refills as you rest
-var _energy_fill: ColorRect
-var _tired_peak := 0.0
-const TIRED_FLOOR := 30.0   # seconds of rest: the bar never jumps from empty to full
 var _buff_row: HBoxContainer
 var _frenzy: Label
 var _rush: Label
@@ -201,25 +197,6 @@ func _ready() -> void:
 	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chips.add_child(_chip_row)
 	_per_tap = _chip(_chip_row, 15)
-	# Tired taps: the chip dims and a thin bar under the number refills as
-	# the hand rests (no words: it just shows the taps coming back).
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 3)
-	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pc := _per_tap.get_parent()
-	_chip_row.remove_child(pc)
-	_chip_row.add_child(pv)
-	pv.add_child(pc)
-	_energy = ColorRect.new()
-	_energy.color = UI.TRACK
-	_energy.custom_minimum_size = Vector2(0, 3)
-	_energy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_energy.visible = false
-	pv.add_child(_energy)
-	_energy_fill = ColorRect.new()
-	_energy_fill.color = UI.TEXT
-	_energy_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_energy.add_child(_energy_fill)
 	_combo = _chip(_chip_row, 15)
 	_combo.get_parent().visible = false
 	_buff_row = HBoxContainer.new()
@@ -1506,11 +1483,11 @@ func _best() -> String:
 
 
 func shown_tap(tv: float = -1.0) -> float:
-	## One tap as the chip says it: tap_value with the boost (or Frenzy) and
-	## tired hands, no combo. Every "a tap" number on Earn uses this basis.
+	## One tap as the chip says it: tap_value with the boost (or Frenzy), no
+	## combo. Every "a tap" number on Earn uses this basis.
 	if tv < 0.0:
 		tv = Game.tap_value()
-	return tv * _tap_mult() * (Data.TAP_TIRED_MULT if Game.tap_tired() else 1.0)
+	return tv * _tap_mult()
 
 
 func _tap_mult() -> float:
@@ -1526,20 +1503,13 @@ static func afford(cost: float) -> String:
 	return Game.afford_text(cost)
 
 
-static func tap_excess() -> float:
-	## How far tap "heat" is over the tired line (0 = not tired). Heat cools
-	## Data.TAP_HEAT_COOL a second; past TAP_HEAT_MAX taps pay a tenth.
-	return Game.tap_heat_excess()
-
-
 func _tick() -> void:
 	if _boost_btn == null or not is_visible_in_tree():
 		return
 	if Kit.desktop:
 		_tick_desk()
 		return
-	var tired := Game.tap_tired()
-	_tick_chips(shown_tap(), tired)
+	_tick_chips(shown_tap())
 	# One readiness language: each tile says its state in words and its own
 	# bar; only the single best action is filled (no red: the sun's).
 	var best := _best()
@@ -1572,32 +1542,18 @@ func _tick() -> void:
 		au.set_state("", "Paused", 0.0, false, true)
 
 
-func _tick_chips(shown: float, tired: bool) -> void:
-	## The chips on the art: "£246 a tap" (dim with a refilling bar while
-	## hands are tired, and the word "tired"), the combo once it pays more,
+func _tick_chips(shown: float) -> void:
+	## The chips on the art: "£246 a tap", the combo once it pays more,
 	## golden sun buffs. The tap chip is what a tap pays right now with no
-	## combo (boost and tired included): 1.9.2, it counted the combo, which a
+	## combo (boost included): 1.9.2, it counted the combo, which a
 	## pause or a buy breaks, so "+£700 a tap" on Level read wrong against
 	## it. The combo shows on its own (the tower's counter, the PC's chip).
 	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
 	var cm := Game.combo_now(combo)
 	var st := Game.tap_stack()   # boosts on (no combo): they add up, so the chip says the total
-	var pt := Game.money_short(shown) + " a tap" + ((" · " + Game.x_text(st)) if st > 1.0 else "") + (" · tired" if tired else "")
+	var pt := Game.money_short(shown) + " a tap" + ((" · " + Game.x_text(st)) if st > 1.0 else "")
 	if _per_tap.text != pt:
 		_per_tap.text = pt
-	# Tired taps: the chip dims, says so, and a thin bar fills as they come
-	# back. It fills from the most tired point since tiring to fresh again.
-	var ex := tap_excess() if tired else 0.0
-	if tired:
-		_tired_peak = maxf(maxf(_tired_peak, ex), TIRED_FLOOR)
-	else:
-		_tired_peak = 0.0
-	_per_tap.add_theme_color_override("font_color", UI.sub() if tired else UI.TEXT)
-	_energy.visible = tired
-	if tired:
-		_energy_fill.size = Vector2(_energy.size.x * clampf(1.0 - ex / _tired_peak, 0.0, 1.0), 3)
-	if not Kit.desktop and tired:
-		(_per_tap.get_parent() as Control).tooltip_text = "Tired: rest a bit and taps pay in full again"
 	var cp := _combo.get_parent() as Control
 	# A phone's big combo counter on the tower already says the multiplier; the small chip would sit under it.
 	cp.visible = cm > 1.0 and Kit.desktop
@@ -2247,14 +2203,11 @@ func _point_at(p: Control) -> void:
 
 func _tick_desk() -> void:
 	var tv := Game.tap_value()
-	var tired := Game.tap_tired()
-	var mult := _tap_mult()
-	var shown := tv * mult * (Data.TAP_TIRED_MULT if tired else 1.0)
-	_tick_chips(shown, tired)
-	(_per_tap.get_parent() as Control).tooltip_text = _pertap_tip(tv, tired)
+	_tick_chips(shown_tap(tv))
+	(_per_tap.get_parent() as Control).tooltip_text = _pertap_tip(tv)
 	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
 	var cm := Game.combo_now(combo)
-	(_dk_combo.get_parent() as Control).tooltip_text = combo_tip(combo, tired)
+	(_dk_combo.get_parent() as Control).tooltip_text = combo_tip(combo)
 	var best := _best()
 	_tick_level(tv, best)
 	_tick_boost(tv, best)
@@ -2264,13 +2217,13 @@ func _tick_desk() -> void:
 	_fit_rcol()
 
 
-static func combo_tip(combo: int, tired: bool) -> String:
-	## The combo chip's tooltip, read from Data (tired taps keep it: owner 1.11.x).
+static func combo_tip(combo: int) -> String:
+	## The combo chip's tooltip, read from Data.
 	return "Tap fast for a combo: up to ×%s at %d in a row. It adds to other boosts.%s" % [_num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
 		(" Now %d in a row." % combo) if combo > 0 else ""]
 
 
-func _pertap_tip(tv: float, tired: bool) -> String:
+func _pertap_tip(tv: float) -> String:
 	var base := Data.tap_base(Game.level)
 	var inc := Game.income_per_hour * Data.TAP_INCOME_SHARE
 	var lines: Array = ["Level %d: %s a tap, plus %s of an hour's income (%s)." % [Game.level, Game.money_short(base),
@@ -2281,9 +2234,6 @@ func _pertap_tip(tv: float, tired: bool) -> String:
 	lines.append("Big taps: a %s%% chance each tap to pay ×%d (%s)." % [_pct(Game.crit_chance()), int(Game.crit_mult()), Game.money_short(tv * Game.crit_mult())])
 	lines.append("Boost ×%d or Frenzy ×%d (the bigger one). Combo up to ×%s." % [
 		int(Game.BOOST_MULT), int(Data.FRENZY_MULT), _num(Data.COMBO_MAX_MULT)])
-	if tired:
-		var rest := tap_excess() / Data.TAP_HEAT_COOL
-		lines.append("Tired: taps pay %s%% until you rest (%s)." % [_pct(Data.TAP_TIRED_MULT), BusinessPage.clk(rest)])
 	lines.append("Click the tower or press Space to tap.")
 	return "\n".join(lines)
 
@@ -2311,7 +2261,7 @@ func _tick_level(tv: float, best: String) -> void:
 			"Level %d is the top level. Each tap pays %s." % [lv, Game.money_short(tv)])
 		return
 	var cost := Game.level_cost()
-	# The chip's basis (boost and tired, no combo), so now + gain = the next tap.
+	# The chip's basis (boost, no combo), so now + gain = the next tap.
 	var k := shown_tap(tv) / tv if tv > 0.0 else 1.0
 	tv *= k
 	var nv := _tap_at(lv + 1) * k

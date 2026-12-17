@@ -155,8 +155,6 @@ func _gamble() -> void:
 	gamble_net += g.cash - c0
 
 
-var heat_carry := 0.0
-var chunk_more := false
 
 
 func _session(visit_s: float) -> void:
@@ -210,17 +208,11 @@ func _session(visit_s: float) -> void:
 	var rec_s := _vid_record() if videos_on else 0.0
 	var tap_start: float = g.total_earned
 	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else ("1" if desk == "active" else "3"))
+	rate = minf(rate, Data.TAP_CAP_S)   # the game pays at most TAP_CAP_S taps a second (an auto clicker at 50 a second gets 7)
 	var taps := int(maxf(0.0, active_s - rec_s - (lf_s if visit_s == active_s else 0.0)) * rate)
-	# Tired hands, as in the game: heat rises one a tap, cools TAP_HEAT_COOL a
-	# second (and fully between visits); past TAP_HEAT_MAX taps pay a tenth.
-	# One heat value a second for the visit. The auto clicker has its own
-	# heat inside the game (a1 M7), so the robot just calls auto_tick.
-	var heat := heat_carry
-	var tired_s: Array = []
-	for k in int(active_s) + 1:
-		heat = maxf(0.0, heat - Data.TAP_HEAT_COOL) + rate
-		tired_s.append(heat > Data.TAP_HEAT_MAX)
-	heat_carry = heat if chunk_more else 0.0   # a long desktop sitting goes on: the thumb stays warm
+	# Taps never tire (owner 1.11.x removed "Tired"): every tap pays in full,
+	# as tap() does. The auto clicker has its own heat inside the game (a1
+	# M7), so the robot just calls auto_tick.
 	# The tap boost lasts BOOST_LEN_S of real time, so only that many seconds
 	# of taps get it (the robot's taps are instant, so end it by count).
 	var boosted := int(g.BOOST_LEN_S * rate) if g.boost_active() else 0
@@ -236,11 +228,8 @@ func _session(visit_s: float) -> void:
 			g.boost_until = g.now()
 		# Taps come in bursts of about 40 s (120 taps), so combos build up and
 		# drop like a real thumb's would (1.2 combo pay).
-		var tired_now: bool = tired_s[mini(int(float(i) / rate), tired_s.size() - 1)]
 		var cb: float = g.combo_mult(i % 120 + 1)
-		var v: float = g.tap(cb)
-		if tired_now:
-			g._earn(-v * (1.0 - Data.TAP_TIRED_MULT))
+		g.tap(cb)
 	var tapped: float = g.total_earned - tap_start
 	if again > 0:
 		g.boosts_used += again
@@ -888,7 +877,6 @@ func _run() -> void:
 			while left > 0.0:
 				var part := minf(left, 660.0) if desk == "active" else left
 				left -= part
-				chunk_more = left > 0.0
 				if desk != "" and not desk_old:
 					g.note_input()
 				_session(part)
@@ -901,8 +889,6 @@ func _run() -> void:
 					if OS.get_environment("SIM_STOP10") == "1":
 						quit()
 						return
-			chunk_more = false
-			heat_carry = 0.0
 			t_prev = g.sim_time
 			_maybe_rebirth()
 		print("day %2d  worth %10s  income/h %10s  companies %2d  stages %3d  props %2d  items %2d  mergers %d  done %4.1f%%  rigs %2d mine %4.1f%%" % [

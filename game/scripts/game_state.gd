@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 50   # 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 51   # 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -124,8 +124,6 @@ var last_tap_at := 0.0
 var tap_cap := true  # tests switch this off to tap in bulk
 var night_owl := true   # tests switch this off: a run between 3 and 4 am local found the Night owl secret (+£500) and broke cash checks
 var _tap_tokens := 7.0
-var _tap_heat := 0.0      # paid taps, cooling TAP_HEAT_COOL a second: long non-stop tapping tires
-var _heat_ms := 0         # 0 until the first tap of this start (then the saved heat is read)
 var _auto_heat := 0.0     # a1 M7: the auto clicker's own tiredness (never the thumb's)
 var _auto_heat_at := -1.0 # now() when it last moved (-1: not read from the save yet)
 var _tap_ms := 0
@@ -254,7 +252,7 @@ static func combo_mult(combo: int) -> float:
 func combo_now(combo: int) -> float:
 	## The combo bonus a tap gets now (combo_mult).
 	## tap() pays exactly this; the counters on screen show it.
-	return combo_mult(combo)   # owner 1.11.x: tired taps keep their combo too (they already pay a tenth)
+	return combo_mult(combo)
 
 
 func tap_boosts(combo_x := 1.0) -> Array:
@@ -340,18 +338,18 @@ func buy_auto() -> bool:
 	return true
 
 
-func auto_tick(dt: float, _sim_tired := false) -> int:
+func auto_tick(dt: float) -> int:
 	## Taps for you while you play. Each tap is half a normal tap (no big
 	## taps, no Frenzy). It tires on its own (see auto_tired); the pacing
-	## robot calls this same code each second (_sim_tired is no longer used).
+	## robot calls this same code each second.
 	## Returns how many taps it made.
 	if not auto_running() or dt <= 0.0:
 		_auto_acc = 0.0
 		return 0
 	# a1 M7: its own heat (AUTO_HEAT a tap, cooling AUTO_COOL a second, by the
-	# clock between runs too). Past TAP_HEAT_MAX it slows to AUTO_TIRED_RATE
+	# clock between runs too). Past AUTO_HEAT_MAX it slows to AUTO_TIRED_RATE
 	# taps a second at full pay, so a higher level never pays less than a
-	# lower one, and it never tires your thumb.
+	# lower one. Your own taps never tire.
 	var t := now()
 	if _auto_heat_at < 0.0:
 		_auto_heat = _saved_heat("auto_heat", Data.AUTO_COOL)
@@ -359,7 +357,7 @@ func auto_tick(dt: float, _sim_tired := false) -> int:
 		_auto_heat = maxf(0.0, _auto_heat - maxf(minf(dt, 1.0), t - _auto_heat_at) * Data.AUTO_COOL)
 	_auto_heat_at = t
 	var rate := auto_rate()
-	if _auto_heat > Data.TAP_HEAT_MAX:
+	if _auto_heat > Data.AUTO_HEAT_MAX:
 		rate = minf(rate, Data.AUTO_TIRED_RATE)
 	if auto_idle():
 		rate = minf(rate, Data.AUTO_IDLE_RATE)   # nobody there: the slow overnight pace
@@ -556,21 +554,6 @@ func start_ibost() -> bool:
 	return true
 
 
-func tap_rest_s() -> float:
-	## Seconds until tired taps pay in full again (0 when they already do).
-	return maxf(0.0, (_hand_heat_now() - Data.TAP_HEAT_MAX) / Data.TAP_HEAT_COOL)
-
-
-func tap_tired() -> bool:
-	return _hand_heat_now() > Data.TAP_HEAT_MAX
-
-
-func tap_heat_excess() -> float:
-	## How far the thumb's heat is over the tired line (0 when not tired),
-	## for the Earn page's rest bar (it read _tap_heat and _heat_ms itself).
-	return maxf(0.0, _hand_heat_now() - Data.TAP_HEAT_MAX)
-
-
 func auto_rate_now() -> float:
 	## Taps a second the auto clicker really makes now: its level's rate, or
 	## AUTO_TIRED_RATE once it is tired (a1 M7).
@@ -584,51 +567,33 @@ func auto_tired() -> bool:
 		h = _saved_heat("auto_heat", Data.AUTO_COOL)
 	else:
 		h = maxf(0.0, h - maxf(0.0, now() - _auto_heat_at) * Data.AUTO_COOL)
-	return h > Data.TAP_HEAT_MAX
+	return h > Data.AUTO_HEAT_MAX
 
 
 func _saved_heat(key: String, cool: float) -> float:
-	## a1 H2: heat kept in counters (saved), cooled by the clock since. A
-	## clock set back cools nothing, so a restart never rests tired hands.
+	## a1 H2: the auto clicker's heat kept in counters (saved), cooled by the
+	## clock since. A clock set back cools nothing, so a restart never rests it.
 	var h := float(counters.get(key, 0.0))
 	if not is_finite(h) or h <= 0.0:
 		return 0.0
 	var gap := now() - float(counters.get(key + "_at", 0.0))
 	if not is_finite(gap) or gap < 0.0:
 		gap = 0.0
-	return clampf(h - gap * cool, 0.0, Data.TAP_HEAT_MAX * 4.0)
-
-
-func _hand_heat_now() -> float:
-	## The thumb's heat now. The first look after a start reads the saved heat.
-	if _heat_ms == 0:
-		_tap_heat = _saved_heat("tap_heat", Data.TAP_HEAT_COOL)
-		_heat_ms = maxi(1, Time.get_ticks_msec())
-	return maxf(0.0, _tap_heat - float(Time.get_ticks_msec() - _heat_ms) / 1000.0 * Data.TAP_HEAT_COOL)
+	return clampf(h - gap * cool, 0.0, Data.AUTO_HEAT_MAX * 4.0)
 
 
 func tap(combo_bonus := 1.0) -> float:
-	## At most 7 paid taps a second (faster than any thumb); extra taps still
-	## light the tower but earn nothing. combo_bonus comes from the tower's
-	## combo counter (real taps only; the auto clicker never gets it).
+	## At most TAP_CAP_S (7) paid taps a second (faster than any thumb); extra
+	## taps still light the tower but earn nothing, silently. Fast tapping
+	## never tires: every paid tap pays in full (owner 1.11.x removed "Tired").
+	## combo_bonus comes from the tower's combo counter (real taps only; the auto clicker never gets it).
 	var t := Time.get_ticks_msec()
-	_tap_tokens = minf(7.0, _tap_tokens + float(t - _tap_ms) / 1000.0 * 7.0)
+	_tap_tokens = minf(Data.TAP_CAP_S, _tap_tokens + float(t - _tap_ms) / 1000.0 * Data.TAP_CAP_S)
 	_tap_ms = t
 	if _tap_tokens < 1.0 and sim_time < 0.0 and tap_cap:
 		return 0.0
 	_tap_tokens -= 1.0
 	var mult := 1.0
-	if sim_time < 0.0:
-		# Tired hands: tapping (or a tapping app) can go on for ever, but after
-		# about 3 minutes non-stop at full speed (8 at 3 a second) taps pay a
-		# tenth until you rest. a1 H2: the heat is saved (in counters), so a
-		# restart doesn't rest the thumb, and it cools half a tap a second.
-		_tap_heat = _hand_heat_now() + 1.0
-		_heat_ms = maxi(1, t)
-		counters["tap_heat"] = _tap_heat
-		counters["tap_heat_at"] = now()
-		if _tap_heat > Data.TAP_HEAT_MAX:
-			mult *= Data.TAP_TIRED_MULT   # tired hands pay a tenth of everything (the guard against tapping apps)
 	last_tap_crit = _tap_rng.randf() < crit_chance()
 	if last_tap_crit:
 		mult *= crit_mult()
@@ -7571,7 +7536,7 @@ func afford_text(cost: float) -> String:
 	## Roughly how long until you can afford something. Early on, when tapping
 	## for a couple of minutes beats an hour of company income, it says how
 	## long to tap ("4 min of tapping"), but only if a steady pace gets there
-	## before your hand tires; otherwise it's the wait from income alone.
+	## within TAP_PLAN_S (about 13 minutes); otherwise it's the wait from income alone.
 	## Empty if you can already afford it, or there's no way to say.
 	var plan := afford_plan(cost)
 	var s := float(plan["s"])
@@ -7598,11 +7563,6 @@ func tap_pace_per_s() -> float:
 	return tap_value() * Data.TAP_PACE
 
 
-func tap_fresh_s() -> float:
-	## How long tapping at that pace lasts before taps tire.
-	return Data.TAP_HEAT_MAX / maxf(0.01, Data.TAP_PACE - Data.TAP_HEAT_COOL)
-
-
 func tapping_beats_income() -> bool:
 	## Companies earn less in an hour than TAP_BEATS_S seconds of steady tapping.
 	return income_per_hour < tap_pace_per_s() * Data.TAP_BEATS_S
@@ -7616,7 +7576,7 @@ func afford_plan(cost: float) -> Dictionary:
 		return {"s": 0.0, "tap": false}
 	if tapping_beats_income():
 		var ts := need / (tap_pace_per_s() + maxf(0.0, income_per_hour) / 3600.0)
-		if ts <= tap_fresh_s():
+		if ts <= Data.TAP_PLAN_S:
 			return {"s": ts, "tap": true}
 	if income_per_hour <= 0.0:
 		return {"s": INF, "tap": false}
@@ -9585,7 +9545,7 @@ func key_tap(event: InputEvent, combo_bonus := 1.0) -> float:
 	## Desktop: a key that taps the tower goes through here. Only a fresh press
 	## taps: key repeat (holding the key) and releases pay nothing and count as
 	## nothing. The rest is tap() itself, shared with the mouse: at most 7 paid
-	## taps a second, tired hands, the boost, Frenzy and crits.
+	## taps a second, the boost, Frenzy and crits.
 	if not key_tap_ok(event):
 		return 0.0
 	return tap(combo_bonus)

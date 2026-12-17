@@ -903,14 +903,13 @@ const AUTO_LEVELS := [[5.0e3, 2.0], [6.0e4, 3.0], [8.0e5, 4.0], [1.5e7, 5.0], [5
 const AUTO_TAP_SHARE := 0.5
 const AUTO_HEAT := 0.25           # heat each auto tap adds to its own heat (a1 M7: never the thumb's)
 const AUTO_COOL := 0.5            # its heat cools this much a second (by the clock between runs too)
-const AUTO_TIRED_RATE := 2.0      # past TAP_HEAT_MAX it slows to this many taps a second (full pay)
+const AUTO_TIRED_RATE := 2.0      # past AUTO_HEAT_MAX it slows to this many taps a second (full pay)
 const TAP_INCOME_SHARE := 0.0006  # each tap also pays this many hours of income (owner 1.5.x: half of 0.0012)
 const COMBO_START := 10           # taps in a row before the combo pays
 const COMBO_FULL := 300           # combo where the bonus tops out (1.11.x owner: slower, was 100)...
 const COMBO_MAX_MULT := 3.0       # ...at x3 a tap (was x2; x2 now comes at 155)
-const TAP_HEAT_MAX := 1200.0     # tap "heat" before taps tire (about 3 min at 7 a second, 8 at 3)
-const TAP_HEAT_COOL := 0.5       # heat lost per second (1.2: was 2; 1.5.x a1 H2: was 1, a bot at 1 a second tired only after 3 h)
-const TAP_TIRED_MULT := 0.1      # tired taps pay a tenth (1.2: was a quarter)
+const TAP_CAP_S := 7.0          # paid taps a second at most (faster than any thumb); extra taps light the tower and pay nothing
+const AUTO_HEAT_MAX := 1200.0    # the auto clicker's heat before it slows to AUTO_TIRED_RATE (your own taps never tire: owner 1.11.x removed "Tired")
 const AUTO_IDLE_S := 120.0
 # Keep clicking while idle (1.10.x): with nobody tapping for AUTO_IDLE_S (on a
 # PC: not active), the auto clicker keeps going at this slower pace, so a game
@@ -938,6 +937,7 @@ const DESK_GAP_S := 30.0
 # TAP_PACE taps a second (no combo, crits or boost, so it is never optimistic).
 const TAP_PACE := 2.0
 const TAP_BEATS_S := 120.0
+const TAP_PLAN_S := 800.0         # a wait longer than this much steady tapping is shown as income time instead
 # Free daily wheel in the casino: [kind, minutes of income, weight].
 # Average about 26 minutes of income a day (2,610 / 100), so it's a treat, not a shortcut.
 const WHEEL := [
