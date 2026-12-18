@@ -12,9 +12,9 @@ extends RefCounted
 ## rivals think fast, strike when a target is busy and pile on the leader.
 ## Easy rivals never hit a human whose store is almost empty (DIFF mercy).
 
-const SEND := {"builder": 0.4, "raider": 0.6, "opportunist": 0.5}
-const MIN_FILL := {"builder": 0.5, "raider": 0.35, "opportunist": 0.42}
-const FIGHT := {"builder": 0.6, "raider": 1.5, "opportunist": 1.0}
+const SEND := {"builder": 0.4, "raider": 0.6, "schemer": 0.5, "seafarer": 0.5}
+const MIN_FILL := {"builder": 0.5, "raider": 0.35, "schemer": 0.42, "seafarer": 0.42}
+const FIGHT := {"builder": 0.6, "raider": 1.5, "schemer": 1.0, "seafarer": 1.0}
 
 
 static func think(s: LfSim, p: int) -> void:
@@ -68,7 +68,7 @@ static func think(s: LfSim, p: int) -> void:
 				continue
 			if kind == "raider":
 				v *= 1.0 + 0.6 * _weakness(s, p, q)
-			if kind == "opportunist" and s.attack_count(q) > 0:
+			if kind == "schemer" and s.attack_count(q) > 0:
 				v *= 1.8
 			if s.last_hit_by(p) == q:
 				v *= 1.25          # hit back
