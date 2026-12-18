@@ -1048,6 +1048,14 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 			(c51 as Dictionary).erase("tap_heat")
 			(c51 as Dictionary).erase("tap_heat_at")
 		v = 51
+	if v < 52:
+		# v52 (1.11.x): Landfall remembers the troop share and the map size;
+		# older saves start at the default share on the small map.
+		var lf52: Variant = d.get("lf")
+		if typeof(lf52) == TYPE_DICTIONARY:
+			(lf52 as Dictionary)["send"] = Data.LF_SEND_DEFAULT
+			(lf52 as Dictionary)["size"] = "small"
+		v = 52
 	d["version"] = v
 	return d
 

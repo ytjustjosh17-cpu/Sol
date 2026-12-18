@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 51   # 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 52   # 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -13176,7 +13176,33 @@ var _lf_e := 0.0   # what it added to income_per_hour (an hour)
 static func lf_default() -> Dictionary:
 	return {"played": 0, "wins": {"easy": 0, "normal": 0, "hard": 0}, "tut": false,
 		"day": -1, "plays": 0, "won": {"easy": -1, "normal": -1, "hard": -1},
-		"b_day": -1, "b_used": false, "b_until": 0.0, "open": {}}
+		"b_day": -1, "b_used": false, "b_until": 0.0, "open": {},
+		"send": Data.LF_SEND_DEFAULT, "size": "small"}
+
+
+static func lf_send_clean(v: int) -> int:
+	## The troop share to send, in percent: a step of Data.LF_SEND_STEP between min and 100.
+	var st := Data.LF_SEND_STEP
+	return clampi(int(round(float(v) / st)) * st, Data.LF_SEND_MIN, 100)
+
+
+func lf_send() -> int:
+	## The troop share Landfall's slider sits at (remembered between matches).
+	return int(lf.get("send", Data.LF_SEND_DEFAULT))
+
+
+func lf_set_send(v: int) -> void:
+	lf["send"] = lf_send_clean(v)
+
+
+func lf_size() -> String:
+	## The map size picked on Landfall's home: "small" or "large".
+	return str(lf.get("size", "small"))
+
+
+func lf_set_size(s: String) -> void:
+	if Data.LF_SIZES.has(s):
+		lf["size"] = s
 
 
 static func lf_clean(v) -> Dictionary:
@@ -13190,6 +13216,10 @@ static func lf_clean(v) -> Dictionary:
 	out["tut"] = bool(d.get("tut", false)) if typeof(d.get("tut")) == TYPE_BOOL else false
 	out["b_used"] = bool(d.get("b_used", false)) if typeof(d.get("b_used")) == TYPE_BOOL else false
 	out["b_until"] = _fnum(d, "b_until")
+	if _num(d.get("send")) and is_finite(float(d["send"])):
+		out["send"] = lf_send_clean(int(float(d["send"])))
+	if Data.LF_SIZES.has(str(d.get("size", ""))):
+		out["size"] = str(d["size"])
 	for k in ["day", "b_day"]:
 		out[k] = int(float(d[k])) if _num(d.get(k)) and is_finite(float(d[k])) and float(d[k]) >= -1.0 else -1
 	for k in ["wins", "won"]:

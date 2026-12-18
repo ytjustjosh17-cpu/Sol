@@ -429,6 +429,10 @@ const LF_PAID_PER_DAY := 8        # from this many matches a day on, a match is 
 const LF_BONUS_MIN := {"easy": 5.0, "normal": 10.0, "hard": 20.0}
 # The first win of the day on any difficulty earns x2 income for 10 minutes,
 # kept until used or the day ends; it never stacks with itself.
+const LF_SIZES := ["small", "large"]   # Landfall maps: the island (6 min) and the archipelago (10 min)
+const LF_SEND_MIN := 5            # the troop slider, percent (OpenFront-style share of troops sent)
+const LF_SEND_STEP := 5
+const LF_SEND_DEFAULT := 30
 const LF_BOOST_MULT := 2.0
 const LF_BOOST_S := 600.0
 # A finish this soon after the start pays nothing (a match takes minutes: no
