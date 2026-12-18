@@ -439,6 +439,8 @@ func _glide(d: Dictionary, dt: float) -> bool:
 
 
 func _glide_boats(dt: float) -> bool:
+	if _boats.is_empty() and sim._boats.is_empty():
+		return false        # nothing at sea: no new arrays, no redraw
 	var now := {}
 	for b in sim.boats():
 		var key := int(b.get("from", 0)) * 100000 + int(b.get("cell", 0))
@@ -450,7 +452,7 @@ func _glide_boats(dt: float) -> bool:
 		now[key] = e
 	var changed := now.size() != _boats.size()
 	_boats = now
-	return _glide(_boats, dt) or changed or not _boats.is_empty()
+	return _glide(_boats, dt) or changed
 
 
 func _glide_fronts(dt: float) -> bool:

@@ -1540,6 +1540,8 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.11"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Landfall: a troop slider, borders that grow as a wave, and numbers on every attack. Pull an attack back if it goes badly.",
+	"Landfall: the Archipelago map with boats, gold for Camps and Forts, truce offers from rivals, and an end card with a land chart.",
 	"Landfall: a new strategy game on the PC. Take the island from 3 to 5 computer rivals in 6-minute matches.",
 	"Landfall pays cash on Easy, Normal and Hard, with a bonus for the first win each day on each.",
 	"Your first Landfall win of the day earns x2 income for 10 minutes: income, taps and auto clicker. Start it when you like.",

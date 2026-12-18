@@ -32,7 +32,7 @@ const SIZE_NAMES := ["Island", "Archipelago"]   # Data.LF_SIZES in order
 const KIND_NAMES := {"builder": "Builder", "raider": "Raider", "schemer": "Schemer", "seafarer": "Seafarer"}
 const BUILD_NAMES := {"camp": "Camp", "fort": "Fort"}
 const TIPS := [
-	"You're red. Take the island.",
+	"You're red. Take the land.",
 	"Slide to pick how many of your troops a tap sends.",
 	"Tap open land or a rival next to yours to attack.",
 	"Troops grow fastest about half full: let them build, then send. Hold %d%% of the land to win.",
@@ -1243,6 +1243,14 @@ func _truce_at(at: Vector2) -> void:
 		AppWindow.no(view, "Tap a rival's land")
 		return
 	truce_mode = false
+	if sim.distrusted(1):
+		_say("Nobody trusts you yet: you broke a truce")
+		_refresh_hud()
+		return
+	if sim.truce_with(rival) != 0:
+		_say("%s is in a truce with someone else" % who(rival))
+		_refresh_hud()
+		return
 	if sim.truce_ask(1, rival):
 		Kit.tick()
 		_say("Truce with %s for %ds" % [who(rival), int(ceil(sim.truce_left(1)))])
@@ -1317,6 +1325,8 @@ func chip(key: String) -> Chip:
 func _on_chip(c: Chip) -> void:
 	if phase != "play" or sim == null or held() or not c.has_meta("spec"):
 		return
+	if sim.paused or (leave_box != null and leave_box.visible):
+		return        # paused or asking to leave: the chips wait, as the map does
 	var sp: Dictionary = c.get_meta("spec")
 	var p := int(sp.get("p", 0))
 	match String(sp.get("kind", "")):
@@ -1446,7 +1456,8 @@ func finish() -> void:
 	place_l.text = "OUT" if out else ordinal(place).to_upper()
 	match String(res.get("reason", "")):
 		"share":
-			reason_l.text = ("You hold %d%% of the island" % int(round(LfSim.WIN_SHARE * 100.0))) if place == 1 else "%s took the island" % player_name(int(res.get("winner", 0)))
+			var where := "the islands" if sim.size == "large" else "the island"
+			reason_l.text = ("You hold %d%% of %s" % [int(round(LfSim.WIN_SHARE * 100.0)), where]) if place == 1 else "%s took %s" % [player_name(int(res.get("winner", 0))), where]
 		"out":
 			reason_l.text = "You lost all your land"
 		_:
@@ -1478,7 +1489,7 @@ func _story(_n: int) -> void:
 		legend.add_child(l)
 	var st: Dictionary = sim.stats(1)
 	var b: int = int(st.get("built", 0))
-	story_l.text = "Peak land %d%% · Took %d cells · Beat %d · Built %d · %s" % [int(round(float(st.get("peak", 0.0)) * 100.0)), int(st.get("taken", 0)), int(st.get("beaten", 0)), b, clock(sim.elapsed())]
+	story_l.text = "Peak land %d%% · Took %d cells · Knocked out %d · Built %d · %s long" % [int(round(float(st.get("peak", 0.0)) * 100.0)), int(st.get("taken", 0)), int(st.get("beaten", 0)), b, clock(sim.elapsed())]
 
 
 func _notification(what: int) -> void:

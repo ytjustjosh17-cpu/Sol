@@ -1,5 +1,22 @@
 # Changelog
 
+## Landfall: islands, boats and buildings
+
+- A second map, the Archipelago: a bigger main island, small islands only boats can reach, 5 to 7 rivals and 10-minute matches. Pick Island or Archipelago on Landfall's home; it is remembered.
+- Tap a far shore to send a boat with your share of troops (2 boats at a time). Rivals sail too.
+- Gold comes in from your land. Build a Camp for more troop room, or a Fort that makes land near it dear and slow to take. Each one costs more than the last.
+- Truces last 90 seconds. Rivals offer you one now (a chip with Accept, never a pop-up) and make truces with each other. Break yours and you are marked for 30 seconds: everyone hits you cheaply and nobody trusts you for 2 minutes.
+- Rivals have clearer personalities (Builder, Raider, Schemer, and the Seafarer on the Archipelago): they keep a reserve, strike back, and pick on the weak.
+- The end card tells the story: a land chart for every player and your peak land, cells taken, rivals beaten and buildings.
+- Pay, daily bonuses and the x2 are the same as before.
+
+## Landfall: a troop slider and living borders
+
+- Send any share of your troops from 5% to 100% with a slider (it is remembered). On a computer, keys 1 to 0, Q and E, or the mouse wheel set it.
+- Borders grow as an even wave, new land fades in, and land cut off by one rival falls to it.
+- Every attack shows its troops on the map. Chips show your attacks and the ones coming at you; tap one of yours to pull back (a quarter is lost).
+- Before you send, the bar says how many troops go and about how many cells they will take.
+
 ## No more tired taps
 
 - Tapping fast never gets tired now. Tap as fast and as long as you like: every tap pays in full, with the combo and every boost.

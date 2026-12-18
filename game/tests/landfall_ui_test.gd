@@ -381,12 +381,19 @@ func _clear_toasts() -> void:
 
 
 func _toasted(t: String) -> bool:
-	if kit._toast != null and is_instance_valid(kit._toast) and String(kit._toast.get_meta("text", "")) == t:
+	## A toast with this text (one ending in "You have" matches any amount:
+	## gold keeps coming while the tap lands).
+	var pre := t.ends_with("You have")
+	if kit._toast != null and is_instance_valid(kit._toast) and _same(String(kit._toast.get_meta("text", "")), t, pre):
 		return true
 	for q in kit._toast_q:
-		if String(q[0]) == t:
+		if _same(String(q[0]), t, pre):
 			return true
 	return false
+
+
+func _same(got: String, t: String, pre: bool) -> bool:
+	return got.begins_with(t) if pre else got == t
 
 
 func _words(app) -> void:
@@ -739,7 +746,7 @@ func _build(app) -> void:
 	if sim.gold(1) < cost:
 		_clear_toasts()
 		await _click(app.camp_b)
-		_ok(app.build_kind == "" and _toasted("A camp costs %s gold. You have %s" % [app.short(cost), app.short(sim.gold(1))]), "Camp you can't pay for says its cost")
+		_ok(app.build_kind == "" and _toasted("A camp costs %s gold. You have" % app.short(cost)), "Camp you can't pay for says its cost")
 		await _settle(0.1)
 	sim._gold[1] = cost * 3.0 + 10.0   # a rich moment (gold comes slowly)
 	v.pull()
@@ -747,7 +754,7 @@ func _build(app) -> void:
 	if sim.gold(1) < cost:
 		_clear_toasts()
 		await _click(app.camp_b)
-		_ok(app.build_kind == "" and _toasted("A camp costs %s gold. You have %s" % [app.short(cost), app.short(sim.gold(1))]), "Camp you can't pay for says its cost")
+		_ok(app.build_kind == "" and _toasted("A camp costs %s gold. You have" % app.short(cost)), "Camp you can't pay for says its cost")
 		print("NOTE  never enough gold for a camp here; skipped the build tap")
 		return
 	await _click(app.camp_b)
