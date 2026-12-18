@@ -59,3 +59,7 @@ Missing or weak, next to OpenFront:
 | Engine helper | `lf_sim.gd`, `lf_map.gd`, `lf_ai.gd`, `lf_player_bot.gd`, `landfall_test.gd`, `landfall_bots.gd` |
 | Screen helper | `pc_landfall.gd`, `lf_view.gd`, `lf_look.gd`, `landfall_ui_test.gd` |
 | Lead | prefs (`lf.send`, `lf.size`, save v52), smoke, docs, CHANGELOG, merge, checks |
+
+## Result
+
+Released as **1.11.10**. All 8 built. Bot win rates (casual / skilled, 300 matches): Island Easy 78 / 94, Normal 59 / 74, Hard 26 / 55; Archipelago Easy 69 / 93, Normal 59 / 83, Hard 18 / 52 (BALANCE.md). Large map frame time about 0.5 ms on average. Left for later: pinch zoom on the phone's Archipelago (its cells are small; taps are forgiving).

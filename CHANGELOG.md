@@ -10,6 +10,8 @@
 - The end card tells the story: a land chart for every player and your peak land, cells taken, rivals beaten and buildings.
 - Pay, daily bonuses and the x2 are the same as before.
 
+Released as v1.11.10.
+
 ## Landfall: a troop slider and living borders
 
 - Send any share of your troops from 5% to 100% with a slider (it is remembered). On a computer, keys 1 to 0, Q and E, or the mouse wheel set it.
