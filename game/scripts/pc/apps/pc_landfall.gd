@@ -695,14 +695,26 @@ func _fit_overlays() -> void:
 		legend.visible = true
 		chart.custom_minimum_size.y = clampf(s.y * 0.2, 64.0, 120.0)
 		card.reset_size()
-		if card.size.y > s.y - m:
-			legend.visible = false
-			card.reset_size()
-		if card.size.y > s.y - m:
-			chart.visible = false
-			card.reset_size()
 		card.position = ((s - card.size) * 0.5).max(Vector2(m, m * 0.5))
+		# Wrapped lines know their height only once laid out: measure again then.
+		if is_inside_tree() and not get_tree().process_frame.is_connected(_fit_card_late):
+			get_tree().process_frame.connect(_fit_card_late, CONNECT_ONE_SHOT)
 	chips.offset_top = 4
+
+
+func _fit_card_late() -> void:
+	if card == null or not card.visible or stage == null:
+		return
+	var s := stage.size
+	var m := 12.0
+	card.reset_size()
+	if card.size.y > s.y - m:
+		legend.visible = false
+		card.reset_size()
+	if card.size.y > s.y - m:
+		chart.visible = false
+		card.reset_size()
+	card.position = ((s - card.size) * 0.5).max(Vector2(m, m * 0.5))
 
 
 func held() -> bool:

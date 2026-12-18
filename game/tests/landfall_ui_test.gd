@@ -510,7 +510,7 @@ func _finish(app) -> void:
 	app.finish()
 	await _settle(0.2)
 	_ok(g.cash <= cash1 + absf(pay) * 0.01 + 1.0, "finishing again pays nothing more")
-	_ok(app.chart.is_visible_in_tree() and app.chart.lines() == app.sim.players.size() - 1, "the end card charts every player's land (%d lines)" % app.chart.lines())
+	_ok(app.chart.is_visible_in_tree() and app.chart.lines() == app.sim.players.size() - 1, "the end card charts every player's land (%d lines, %d players, %d series)" % [app.chart.lines(), app.sim.players.size() - 1, app.chart.series.size()])
 	_ok(app.legend.get_child_count() == app.sim.players.size() - 1 and app.story_l.text.contains("Peak land"), "and names them, with your numbers (%s)" % app.story_l.text)
 	await _fit("End card", app)
 	await _shot("end")
@@ -731,10 +731,12 @@ func _build(app) -> void:
 	app._refresh_hud()
 	var cost: float = sim.build_cost(1, "camp")
 	_ok(app.camp_b.text.contains(app.short(cost)), "Camp shows its cost (%s)" % app.camp_b.text)
-	for i in 300:
-		if sim.gold(1) >= cost or sim.gold_rate(1) <= 0.0:
-			break
-		sim.step()
+	if sim.gold(1) < cost:
+		_clear_toasts()
+		await _click(app.camp_b)
+		_ok(app.build_kind == "" and _toasted("A camp costs %s gold. You have %s" % [app.short(cost), app.short(sim.gold(1))]), "Camp you can't pay for says its cost")
+		await _settle(0.1)
+	sim._gold[1] = cost * 3.0 + 10.0   # a rich moment (gold comes slowly)
 	v.pull()
 	app._refresh_hud()
 	if sim.gold(1) < cost:
@@ -766,10 +768,9 @@ func _offer(app) -> void:
 		if sim.alive(p) and sim.truce_with(p) == 0:
 			rival = p
 			break
-	if rival < 0 or not sim.has_method("debug_offer"):
-		print("NOTE  no way to make an offer here; skipped the offer chip")
+	_ok(rival > 0 and sim.offer_truce(rival), "a rival can offer a truce")
+	if rival < 0:
 		return
-	sim.debug_offer(rival)
 	app._refresh_hud()
 	await _settle()
 	var c = app.chip("offer%d" % rival)
