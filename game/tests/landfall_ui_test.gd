@@ -339,7 +339,7 @@ func _attack(app) -> void:
 		var o := int(sim.owner[i])
 		if sim.terrain[i] != 0 and o >= 2 and not sim.borders(1, o):
 			var ok := true
-			for c in v.cells_near(v.cell_pos(i), 1.3):
+			for c in v.cells_near(v.cell_pos(i), v.reach(1.3)):
 				var oc := int(sim.owner[int(c)])
 				if oc != 1 and sim.terrain[int(c)] != 0 and sim.borders(1, oc):
 					ok = false
@@ -731,8 +731,8 @@ func _build(app) -> void:
 	app._refresh_hud()
 	var cost: float = sim.build_cost(1, "camp")
 	_ok(app.camp_b.text.contains(app.short(cost)), "Camp shows its cost (%s)" % app.camp_b.text)
-	for i in 1200:
-		if sim.gold(1) >= cost:
+	for i in 300:
+		if sim.gold(1) >= cost or sim.gold_rate(1) <= 0.0:
 			break
 		sim.step()
 	v.pull()
