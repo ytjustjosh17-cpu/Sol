@@ -68,7 +68,7 @@ const GOLD_EXP := 0.7
 const GOLD_TOWN := 0.6         # gold a second for each town
 const BUILD_KINDS := ["camp", "fort"]
 const BUILD_BASE := {"camp": 150.0, "fort": 200.0}
-const BUILD_RISE := 1.0        # each one a player owns adds this many times the base
+const BUILD_RISE := 1.0        # each one of a kind a player owns makes the next (1 + this) times dearer
 const FORT_R := 2              # steps a fort covers
 const FORT_COST := 2.5         # cost of a covered cell (and the attack moves at half speed)
 
@@ -98,9 +98,17 @@ const KINDS := ["builder", "raider", "schemer", "seafarer"]
 ## everything is not finished off for it); min_hit: the least share of a
 ## rival's troops a send at it may be (Hard never sends a token force).
 const DIFF := {
-	"easy": {"think": 4.5, "slip": 0.35, "gang": false, "safe": 120.0, "space": 1.8, "grow": 0.92, "yes": 0.15, "brk": 0.0, "human_w": 0.6, "hold": 0.0, "floor": 0.15, "mercy": 0.15, "min_hit": 0.0, "build": 0.4},
-	"normal": {"think": 2.2, "slip": 0.25, "gang": false, "safe": 45.0, "space": 1.0, "grow": 0.92, "yes": 0.0, "brk": 0.0, "human_w": 0.7, "hold": 0.55, "floor": 0.3, "mercy": 0.0, "min_hit": 0.0, "build": 0.8},
-	"hard": {"think": 1.8, "slip": 0.2, "gang": true, "safe": 30.0, "space": 1.0, "grow": 0.93, "yes": -0.1, "brk": 0.12, "human_w": 0.85, "hold": 0.6, "floor": 0.5, "mercy": 0.0, "min_hit": 0.2, "build": 1.0},
+	"easy": {"think": 4.5, "slip": 0.35, "gang": false, "safe": 120.0, "space": 1.8, "grow": 0.92, "yes": 0.15, "brk": 0.0, "human_w": 0.6, "hold": 0.0, "floor": 0.15, "mercy": 0.15, "min_hit": 0.0, "build": 0.4, "counter": 1.6, "pile_h": false},
+	"normal": {"think": 2.2, "slip": 0.25, "gang": false, "safe": 45.0, "space": 1.0, "grow": 0.92, "yes": 0.0, "brk": 0.0, "human_w": 0.6, "hold": 0.55, "floor": 0.35, "mercy": 0.0, "min_hit": 0.0, "build": 0.8, "counter": 1.3, "pile_h": false},
+	"hard": {"think": 1.8, "slip": 0.2, "gang": true, "safe": 30.0, "space": 1.0, "grow": 0.93, "yes": -0.1, "brk": 0.12, "human_w": 0.85, "hold": 0.6, "floor": 0.35, "mercy": 0.0, "min_hit": 0.2, "build": 1.0, "counter": 1.6, "pile_h": true},
+}
+
+## The Archipelago's changes to DIFF (more rivals fight each other there, so
+## Hard rivals grow at full speed to keep the same bite).
+const DIFF_LARGE := {
+	"easy": {},
+	"normal": {},
+	"hard": {"grow": 1.0},
 }
 
 
@@ -252,6 +260,8 @@ func _init(seed: int, difficulty_: String = "normal", rivals := -1, size_ := "sm
 	size = "large" if size_ == "large" else "small"
 	difficulty = difficulty_ if DIFF.has(difficulty_) else "normal"
 	diff = (DIFF[difficulty] as Dictionary).duplicate()
+	if size == "large":
+		diff.merge(DIFF_LARGE[difficulty], true)
 	diff.merge(tune, true)
 	rng.seed = seed
 	var large := size == "large"
@@ -801,7 +811,7 @@ func build_cost(p: int, kind: String) -> float:
 	var have := 0
 	if p > 0 and p < _np:
 		have = _camps[p] if kind == "camp" else _forts[p]
-	return float(BUILD_BASE[kind]) * (1.0 + BUILD_RISE * have)
+	return float(BUILD_BASE[kind]) * pow(1.0 + BUILD_RISE, have)
 
 
 func can_build(p: int, kind: String, cell: int) -> bool:
@@ -1558,9 +1568,12 @@ func on_islet(i: int) -> bool:
 
 ## One of p's cells for a building: a fort goes on the border with `facing`
 ## (any rival when -1, none when 0: inland), a camp inland. -1 if none.
-func build_spot(p: int, facing: int) -> int:
+## Bots pass their own generator so the match's is not disturbed.
+func build_spot(p: int, facing: int, r: RandomNumberGenerator = null) -> int:
 	if p <= 0 or p >= _np or _cells[p] <= 0:
 		return -1
+	if r == null:
+		r = rng
 	var pick := -1
 	var seen := 0
 	var i := _head[p]
@@ -1573,7 +1586,7 @@ func build_spot(p: int, facing: int) -> int:
 				ok = _surrounded(i, p) if facing == 0 else not _surrounded(i, p)
 			if ok:
 				seen += 1
-				if rng.randi_range(1, seen) == 1:
+				if r.randi_range(1, seen) == 1:
 					pick = i
 		i = _nx[i]
 	return pick
