@@ -350,6 +350,13 @@ func _upload() -> void:
 		tex.update(img)
 
 
+func flush() -> void:
+	## The texture catches up with the image: once a frame at most (_draw).
+	if _need_upload and img != null:
+		_need_upload = false
+		_upload()
+
+
 func pull() -> int:
 	## Paints the cells that changed hands since the last call (and the
 	## cells round them, whose edges depend on them), starting each one's
@@ -531,9 +538,7 @@ func _draw() -> void:
 		return
 	if _need_full:
 		pull()   # a new size: repaint before this frame shows it (taps need the new radius too)
-	if _need_upload and img != null:
-		_need_upload = false
-		_upload()
+	flush()
 	if tex == null:
 		return
 	draw_texture(tex, origin, Color(1, 1, 1, 0.55) if dim else Color(1, 1, 1, 1))
