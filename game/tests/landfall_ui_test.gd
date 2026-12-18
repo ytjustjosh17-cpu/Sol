@@ -11,7 +11,12 @@ extends SceneTree
 ## Easy match shows its tips once, the end calls Game.lf_finish once and
 ## shows the card, leaving mid-match closes the match with no pay, the map
 ## repaints only changed cells, and opening and closing 20 times leaves no
-## orphan nodes. Only the contract's names are used (LfSim, Game.lf_*).
+## orphan nodes. Since the OpenFront-like pass: the troop slider (tap, drag,
+## wheel, keys 1 to 0, Q and E, saved), the retreat chip, a camp built by a
+## tap, a rival's offer chip accepted and the truce broken in two taps, the
+## keys (Space, T, B, C, F, Esc), fades that repaint only fading cells, the
+## Archipelago picked and saved and played, the end chart, and the frame time
+## of a large match with 7 rivals (printed as a NOTE). Only the contract's names are used (LfSim, Game.lf_*).
 ## With --shots=<dir> (and a display: xvfb-run) it saves Home, a tip, a
 ## match and the end card.
 ## Scripts are loaded by path: a class name here would compile before the

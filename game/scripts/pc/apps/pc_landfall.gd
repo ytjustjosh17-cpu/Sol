@@ -1053,11 +1053,9 @@ func _on_map(cell: int, at: Vector2) -> void:
 		return
 	# Your truce partner's land: a first tap warns, a second breaks the truce.
 	var tw := sim.truce_with(1)
-	if tw > 0:
-		for c in view.cells_near(at, view.reach(1.0)):
-			if int(sim.owner[int(c)]) == tw:
-				_break_tap(view)
-				return
+	if tw > 0 and cell >= 0 and int(sim.owner[cell]) == tw:
+		_break_tap(view)
+		return
 	var target := _target_at(cell, at, false)
 	if target < 0:
 		if _boat_at(cell, at):
