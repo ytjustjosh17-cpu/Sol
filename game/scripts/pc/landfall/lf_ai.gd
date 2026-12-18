@@ -95,13 +95,13 @@ static func think(s: LfSim, p: int) -> void:
 			if kind == "schemer" and s.attack_count(q) > 0:
 				v *= 1.8
 			if s.last_hit_by(p) == q:
-				v *= 1.25 if s.since_hit(p) > 20.0 else 1.6     # strike back
+				v *= 1.25 if s.since_hit(p) > 20.0 else float(d.counter)     # strike back
 			if s.oath_left(q) > 0.0:
 				v *= 1.6           # everyone hits a truce breaker
-			if q != 1 or float(d.mercy) <= 0.0:
+			if q != 1 or bool(d.pile_h):
 				if s.incoming(q) > s.troops(q) * 0.6 or s.troops(q) < s.cap(q) * 0.15:
 					v *= 1.4       # pile on a rival already in trouble
-			if bool(d.gang) and q == lead and s.share(q) > 0.25:
+			if bool(d.gang) and q == lead and s.share(q) > minf(0.25, 1.4 / s.player_count()):
 				v *= 1.8 + s.share(q) * 2.0
 			if bool(d.gang) and s.attack_count(q) > 0:
 				v *= 1.25          # smart timing: hit while busy
