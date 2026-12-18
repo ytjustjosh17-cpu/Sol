@@ -3,7 +3,8 @@ extends SceneTree
 ## it prints win rates and how the matches went. Not a suite (no _test name).
 ##   $G --headless --path game -s res://tests/landfall_bots.gd -- --n=300 --diff=easy --style=casual
 ## With no --diff or --style it plays every difficulty and style.
-## --seed=N starts the seeds elsewhere (default 1000).
+## --seed=N starts the seeds elsewhere (default 1000). --size=small|large picks
+## the map (default small; both: --size=small,large).
 ##
 ## Columns: win (1st), top2, out (knocked out), early (over before 60 s),
 ## lead (the steady leader changed at least once after 60 s), still (matches
@@ -21,6 +22,7 @@ func _initialize() -> void:
 	var seed0 := 1000
 	var trace := false
 	var tune := {}
+	var sizes := ["small"]
 	for a in OS.get_cmdline_user_args():
 		var s := String(a)
 		if s.begins_with("--n="):
@@ -29,6 +31,8 @@ func _initialize() -> void:
 			diffs = Array(s.get_slice("=", 1).split(","))
 		elif s.begins_with("--style="):
 			styles = Array(s.get_slice("=", 1).split(","))
+		elif s.begins_with("--size="):
+			sizes = Array(s.get_slice("=", 1).split(","))
 		elif s.begins_with("--seed="):
 			seed0 = int(s.get_slice("=", 1))
 		elif s.begins_with("--tune="):
@@ -41,20 +45,21 @@ func _initialize() -> void:
 	Bot = load("res://scripts/pc/landfall/lf_player_bot.gd")
 	Sim.set("tune", tune)
 	if trace:
-		_trace(String(diffs[0]), String(styles[0]), seed0)
+		_trace(String(diffs[0]), String(styles[0]), seed0, String(sizes[0]))
 		quit(0)
 		return
-	print("diff    style     n    win   top2  out   early lead  still end   ms")
-	for d in diffs:
-		for st in styles:
-			var r := run(String(d), String(st), n, seed0)
-			print("%-7s %-8s %4d  %4.0f%% %4.0f%% %3.0f%%  %3.0f%%  %3.0f%%  %3.0f%%  %4.0fs %4.0f" % [d, st, n,
-				r.win * 100.0, r.top2 * 100.0, r.out * 100.0, r.early * 100.0, r.lead * 100.0, r.still * 100.0, r.end, r.ms])
+	print("size  diff    style     n    win   top2  out   early lead  still end   ms")
+	for sz in sizes:
+		for d in diffs:
+			for st in styles:
+				var r := run(String(d), String(st), n, seed0, String(sz))
+				print("%-5s %-7s %-8s %4d  %4.0f%% %4.0f%% %3.0f%%  %3.0f%%  %3.0f%%  %3.0f%%  %4.0fs %4.0f" % [sz, d, st, n,
+					r.win * 100.0, r.top2 * 100.0, r.out * 100.0, r.early * 100.0, r.lead * 100.0, r.still * 100.0, r.end, r.ms])
 	quit(0)
 
 
-static func play(Sim_: GDScript, Bot_: GDScript, diff: String, style: String, seed: int) -> Dictionary:
-	var sim = Sim_.new(seed, diff)
+static func play(Sim_: GDScript, Bot_: GDScript, diff: String, style: String, seed: int, size := "small") -> Dictionary:
+	var sim = Sim_.new(seed, diff, -1, size)
 	var bot = Bot_.new(style, seed)
 	var stable := 0
 	var cand := 0
@@ -65,7 +70,7 @@ static func play(Sim_: GDScript, Bot_: GDScript, diff: String, style: String, se
 		bot.act(sim)
 		sim.step()
 		var dirty: PackedInt32Array = sim.take_dirty()
-		if sim.tick > sim.MATCH_TICKS - 1200:
+		if sim.tick > sim.match_ticks() - 1200:
 			late_moves += dirty.size()
 		if sim.tick % 50 == 0 and sim.tick >= 600:
 			var ld: int = sim.leader()
@@ -86,7 +91,7 @@ static func play(Sim_: GDScript, Bot_: GDScript, diff: String, style: String, se
 	return res
 
 
-func run(diff: String, style: String, n: int, seed0: int) -> Dictionary:
+func run(diff: String, style: String, n: int, seed0: int, size := "small") -> Dictionary:
 	var win := 0
 	var top2 := 0
 	var out := 0
@@ -97,7 +102,7 @@ func run(diff: String, style: String, n: int, seed0: int) -> Dictionary:
 	var end_sum := 0.0
 	var t0 := Time.get_ticks_usec()
 	for k in n:
-		var r := play(Sim, Bot, diff, style, seed0 + k)
+		var r := play(Sim, Bot, diff, style, seed0 + k, size)
 		if int(r.place) == 1 and not bool(r.out):
 			win += 1
 		if int(r.place) <= 2 and not bool(r.out):
@@ -119,8 +124,8 @@ func run(diff: String, style: String, n: int, seed0: int) -> Dictionary:
 
 
 ## --trace: one match, a line every 10 s (cells/troops/cap per player).
-func _trace(diff: String, style: String, seed: int) -> void:
-	var sim = Sim.new(seed, diff)
+func _trace(diff: String, style: String, seed: int, size := "small") -> void:
+	var sim = Sim.new(seed, diff, -1, size)
 	var bot = Bot.new(style, seed)
 	print("land ", sim.land_cells(), " players ", sim.player_count())
 	for p in range(1, sim.player_count() + 1):
@@ -135,7 +140,7 @@ func _trace(diff: String, style: String, seed: int) -> void:
 		if sim.tick % 100 == 0:
 			var line := "t=%3d n=%3d " % [int(sim.elapsed()), sim.neutral_left()]
 			for p in range(1, sim.player_count() + 1):
-				line += "| %d:%3d %4.0f/%4.0f %s " % [p, sim.cells(p), sim.troops(p), sim.cap(p), str(sim.attacks_of(p).size())]
+				line += "| %d:%3d %4.0f/%4.0f %s%s " % [p, sim.cells(p), sim.troops(p), sim.cap(p), str(sim.attacks_of(p).size()), str(sim.buildings_of(p).values())]
 			line += " in1=%.0f hit=%d" % [sim.incoming(1), sim.last_hit_by(1)]
 			print(line)
 	print(sim.result())
