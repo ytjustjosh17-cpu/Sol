@@ -2099,6 +2099,7 @@ func _test_v13(game) -> void:
 	_c4(game)
 	_c3(game)
 	_lf111(game)
+	_lf_prefs(game)
 	_p1114(game)
 	_cloud(game)
 	_secrets(game)
@@ -4123,6 +4124,25 @@ func _p1114(game) -> void:
 	_check(cleaned.size() == 2 and float(cleaned[1]["lk"]) == 1.0, "p1114: the upgraded videos pass the save's clean-up")
 	var junk_lk: Array = game._vids_clean([{"id": 9, "topic": "tech", "len": 1, "q": 60, "state": "live", "lk": 99.0}, {"id": 10, "topic": "tech", "len": 1, "q": 60, "state": "live"}])
 	_check(float(junk_lk[0]["lk"]) == float(Data.VID_LUCK_CLAMP[1]) and float(junk_lk[1]["lk"]) == 1.0, "p1114: a damaged luck is clamped, a missing one loads as 1")
+
+
+func _lf_prefs(game) -> void:
+	## Landfall remembers the troop share (5 to 100%, steps of 5) and the map
+	## size; a save keeps both, junk is cleaned, an old save gets the defaults.
+	_new_game(game, true)
+	_check(game.lf_send() == Data.LF_SEND_DEFAULT and game.lf_size() == "small", "lf prefs: defaults")
+	game.lf_set_send(47)
+	game.lf_set_size("large")
+	_check(game.lf_send() == 45 and game.lf_size() == "large", "lf prefs: send rounds to a step, size kept")
+	game.lf_set_send(0)
+	_check(game.lf_send() == Data.LF_SEND_MIN, "lf prefs: never under the least share")
+	game.lf_set_size("huge")
+	_check(game.lf_size() == "large", "lf prefs: an unknown size is ignored")
+	var c: Dictionary = game.lf_clean({"send": 300, "size": "tiny"})
+	_check(int(c.send) == 100 and str(c.size) == "small", "lf prefs: a bad saved record is cleaned")
+	var old := {"version": 51, "lf": {"played": 2}}
+	var m: Dictionary = game._migrate(old)
+	_check(int(m.lf.send) == Data.LF_SEND_DEFAULT and str(m.lf.size) == "small", "lf prefs: v51 save gets the defaults")
 
 
 func _lf111(game) -> void:
