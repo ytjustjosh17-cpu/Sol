@@ -49,7 +49,24 @@ const SPEED_PER := 0.004       # ...plus this per troop still in it
 const SPEED_MAX := 1.5
 
 const NAMES := ["Ash", "Brine", "Cinder", "Dune", "Ember", "Fern", "Gale", "Heath"]
-const KINDS := ["builder", "raider", "opportunist"]
+const KINDS := ["builder", "raider", "schemer", "seafarer"]
+
+const MATCH_LARGE_S := 600.0   # 10 minutes on the Archipelago
+const SEND_MIN := 0.05
+const SEND_DEFAULT := 0.3
+const RETREAT_LOSS := 0.25
+const BUILD_KINDS := ["camp", "fort"]
+const CAP_CAMP := 40.0
+const FORT_R := 2
+const FORT_COST := 2.5
+const START_GOLD := 30.0
+const BOATS := 2
+const BOAT_SPEED := 5.0        # sea cells a second
+const OFFER_S := 15.0
+const OATH_S := 30.0
+const OATH_COST := 0.6
+const DISTRUST_S := 120.0
+const HIST_S := 5.0
 
 ## Per difficulty. think: seconds between rival choices; slip: chance a choice
 ## is a mistake; gang: rivals pile on the leader; safe: seconds the rivals
@@ -118,8 +135,12 @@ var _winner := 0
 var _leader := 0
 
 
-func _init(seed: int, difficulty_: String = "normal", rivals := -1) -> void:
+var size := "small"
+
+
+func _init(seed: int, difficulty_: String = "normal", rivals := -1, size_ := "small") -> void:
 	seed_n = seed
+	size = "large" if size_ == "large" else "small"
 	difficulty = difficulty_ if DIFF.has(difficulty_) else "normal"
 	diff = (DIFF[difficulty] as Dictionary).duplicate()
 	diff.merge(tune, true)
@@ -285,8 +306,12 @@ func elapsed() -> float:
 	return tick * TICK_S
 
 
+func match_s() -> float:
+	return MATCH_LARGE_S if size == "large" else MATCH_S
+
+
 func time_left() -> float:
-	return maxf(0.0, MATCH_S - elapsed())
+	return maxf(0.0, match_s() - elapsed())
 
 
 func troops(p: int) -> float:
@@ -792,3 +817,113 @@ func last_hit_by(p: int) -> int:
 
 func neutral_left() -> int:
 	return _cells[0]
+
+
+# ---- contract additions (skeleton) ------------------------------------------
+
+func attacks() -> Array:
+	var out := []
+	for a in _atk:
+		if a.from > 0 and a.from < _np and a.to >= 0 and a.to < _np:
+			out.append({"from": a.from, "to": a.to, "troops": a.pool, "at": _front_at(a)})
+	return out
+
+
+func _front_at(a: Atk) -> Vector2:
+	var s := Vector2.ZERO
+	var n := 0
+	for k in range(a.qi, mini(a.q.size(), a.qi + 6)):
+		s += LfMap.center(a.q[k], w)
+		n += 1
+	return s / n if n > 0 else Vector2.ZERO
+
+
+func retreat(p: int, target: int) -> bool:
+	for k in _atk.size():
+		var a: Atk = _atk[k]
+		if a.from == p and a.to == target:
+			a.pool *= 1.0 - RETREAT_LOSS
+			_end_attack(k, true)
+			_events.append({"t": "retreat", "p": p, "to": target})
+			return true
+	return false
+
+
+func estimate(p: int, target: int, frac: float) -> int:
+	if p <= 0 or p >= _np or target < 0 or target >= _np:
+		return 0
+	var send := _tr[p] * clampf(frac, 0.0, 1.0)
+	if target == 0:
+		return mini(_cells[0], int(send / NEUTRAL_COST))
+	return int(send / (1.25 * (COST_BASE + COST_DENS * density(target))))
+
+
+func gold(_p: int) -> float:
+	return START_GOLD
+
+
+func gold_rate(_p: int) -> float:
+	return 0.0
+
+
+func build_cost(_p: int, kind: String) -> float:
+	return 100.0 if kind == "camp" else 120.0
+
+
+func can_build(_p: int, _kind: String, _cell: int) -> bool:
+	return false
+
+
+func build(_p: int, _kind: String, _cell: int) -> bool:
+	return false
+
+
+func building(_cell: int) -> int:
+	return 0
+
+
+func buildings_of(_p: int) -> Dictionary:
+	return {"camp": 0, "fort": 0}
+
+
+func can_boat(_p: int, _cell: int) -> bool:
+	return false
+
+
+func boat(_p: int, _cell: int, _frac: float) -> bool:
+	return false
+
+
+func boats() -> Array:
+	return []
+
+
+func offer() -> int:
+	return 0
+
+
+func offer_left() -> float:
+	return 0.0
+
+
+func accept_offer() -> bool:
+	return false
+
+
+func decline_offer() -> void:
+	pass
+
+
+func oath_left(_p: int) -> float:
+	return 0.0
+
+
+func history() -> Array:
+	var out := [PackedFloat32Array()]
+	for p in range(1, _np):
+		out.append(PackedFloat32Array([share(p)]))
+	return out
+
+
+func stats(p: int) -> Dictionary:
+	return {"taken": 0, "lost": 0, "peak": share(p), "beaten": 0, "built": 0, "boats": 0}
