@@ -41,6 +41,25 @@ const WANT := {
 const STRIKE_CHANCE := {"raider": 0.95, "schemer": 0.55, "seafarer": 0.45, "builder": 0.4}
 const STRIKE_MIN := 5.0        # the least a shell must be worth (about four cells)
 const BUILD_FORT_MAX := 3
+## Balance knobs by map (".t" after it in a team game) and difficulty, found with
+## tests/landfall_bots.gd (docs/BALANCE.md): hold scales the store fill a rival
+## waits for, send its send shares, human how keen it is on the human, fight how
+## much it prefers a rival over open land, ally the extra hold of the human's
+## own allies (above 1 they are slower). Missing means 1.
+const KNOBS := {}
+
+## Balance tool only: values that replace the knobs above for every match.
+static var tune := {}
+
+
+## A balance knob for this match's map, mode and difficulty (1 if none).
+static func _k(s: LfSim, key: String) -> float:
+	if tune.has(key):
+		return float(tune[key])
+	var mk := s.map_kind() + (".t" if s.teams() > 0 else "")
+	var by_map: Dictionary = KNOBS.get(mk, {})
+	var by_diff: Dictionary = by_map.get(s.difficulty, {})
+	return float(by_diff.get(key, 1.0))
 
 
 static func think(s: LfSim, p: int) -> void:
@@ -75,10 +94,16 @@ static func think(s: LfSim, p: int) -> void:
 	if s.attack_count(p) >= LfSim.ATTACK_CAP:
 		return
 	# Wait for a store over half full and send from there (a reserve stays home).
-	if fill < maxf(float(MIN_FILL[kind]), float(d.hold)):
+	var hold_k := _k(s, "hold")
+	if p != 1 and s.allied(p, 1):
+		hold_k *= _k(s, "ally")       # a friend of the human: slower or sharper by difficulty
+	if fill < maxf(float(MIN_FILL[kind]), float(d.hold)) * hold_k:
 		return
 	var opts := _targets(s, p, now)
-	var send: float = SEND[kind]
+	var send: float = minf(1.0, float(SEND[kind]) * _k(s, "send"))
+	var human_k := _k(s, "human")
+	var human_team := s.teams() > 0
+	var fight_k := _k(s, "fight")
 	var inc := s.incoming(p)
 	var pressed := inc > t * 0.5
 	if pressed:
@@ -121,7 +146,7 @@ static func think(s: LfSim, p: int) -> void:
 			var attacker := s.attacking(q, p)
 			if inc > t * 0.9 and not attacker and not _helps_mate(s, p, q):
 				continue           # hit hard: answer the one hitting me, not a bystander
-			v = 1.0 / per * float(FIGHT[kind])
+			v = 1.0 / per * float(FIGHT[kind]) * fight_k
 			if kind == "builder" and t < s.troops(q) * 1.5:
 				continue
 			if kind == "raider":
@@ -147,6 +172,8 @@ static func think(s: LfSim, p: int) -> void:
 					v *= 1.7       # relief for a mate under attack
 			if q == 1 and float(d.human_w) != 1.0:
 				v *= float(d.human_w)
+			if q == 1 or (human_team and s.team_of(q) == 1):
+				v *= human_k
 		v *= 0.9 + 0.2 * rng.randf()
 		if v > best_v:
 			best_v = v

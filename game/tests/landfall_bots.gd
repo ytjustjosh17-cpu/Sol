@@ -3,6 +3,8 @@ extends SceneTree
 ## it prints win rates and how the matches went. Not a suite (no _test name).
 ##   $G --headless --path game -s res://tests/landfall_bots.gd -- --n=300 --diff=easy --style=casual
 ## With no --diff or --style it plays every difficulty and style.
+## --ai=hold:0.9,send:1.1,human:1.2,fight:1.0 sets LfAi's balance knobs for the
+## run (LfAi.tune); --tune=key:val sets LfSim.tune (DIFF values).
 ## --seed=N starts the seeds elsewhere (default 1000). --size=small|large picks
 ## the map the old way (default small; both: --size=small,large).
 ## 1.12: --map=island,archipelago,continent,river,daily picks maps by name
@@ -26,6 +28,7 @@ func _initialize() -> void:
 	var seed0 := 1000
 	var trace := false
 	var tune := {}
+	var ai_tune := {}
 	var sizes := ["small"]
 	var maps := []
 	var modes := ["ffa"]
@@ -52,11 +55,15 @@ func _initialize() -> void:
 			for kv in s.get_slice("=", 1).split(","):
 				var v := kv.get_slice(":", 1)
 				tune[kv.get_slice(":", 0)] = (v == "true") if v in ["true", "false"] else float(v)
+		elif s.begins_with("--ai="):
+			for kv in s.get_slice("=", 1).split(","):
+				ai_tune[kv.get_slice(":", 0)] = float(kv.get_slice(":", 1))
 		elif s.begins_with("--trace"):
 			trace = true
 	Sim = load("res://scripts/pc/landfall/lf_sim.gd")
 	Bot = load("res://scripts/pc/landfall/lf_player_bot.gd")
 	Sim.set("tune", tune)
+	load("res://scripts/pc/landfall/lf_ai.gd").set("tune", ai_tune)
 	if maps.is_empty():
 		for sz in sizes:
 			maps.append("island" if String(sz) == "small" else "archipelago")
@@ -84,6 +91,8 @@ static func opts_for(map: String, mode: String, seed: int, pick := false) -> Dic
 		var k := seed % 4
 		o["teams"] = 2 if k < 2 else 3
 		o["allies"] = 1 + (k % 2)
+		# Even teams: every team has your team's size (you and your allies).
+		o["rivals"] = (int(o["allies"]) + 1) * int(o["teams"]) - 1
 	return o
 
 
