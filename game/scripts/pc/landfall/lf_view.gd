@@ -990,7 +990,7 @@ func _draw_labels(fs: int) -> void:
 	var outline := maxi(3, int(fs * 0.3))
 	var lh := float(fs) * 2.1
 	var lw := float(fs) * 4.5
-	var taken: Array = []   # label boxes so far: one that would overlap moves down a line pair
+	var taken: Array = []   # label boxes so far: one that would overlap moves up or down a line or two, or waits
 	var vis := Rect2(Vector2.ZERO, size).grow(-2.0)
 	for l in _labels:
 		var p := hex_pos(l["u"])
@@ -999,14 +999,21 @@ func _draw_labels(fs: int) -> void:
 				continue
 		else:
 			p = p.clamp(Vector2(lw, lh) * 0.5, (size - Vector2(lw, lh) * 0.5).max(Vector2(lw, lh) * 0.5))
-		for k in 4:
+		var home := p
+		var placed := false
+		for off in [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0]:
+			p = home + Vector2(0.0, lh * off)
 			var box := Rect2(p - Vector2(lw * 0.5, lh * 0.5), Vector2(lw, lh))
 			var hit := false
 			for t in taken:
 				hit = hit or (t as Rect2).intersects(box)
 			if not hit:
+				placed = true
 				break
-			p.y += lh * (1.0 if k % 2 == 0 else -2.0)
+		if not placed and not bool(l.get("me", false)):
+			continue   # a crowded continent: a name that has no room waits for a zoom
+		if not placed:
+			p = home
 		taken.append(Rect2(p - Vector2(lw * 0.5, lh * 0.5), Vector2(lw, lh)))
 		var name := String(l["name"])
 		var tr := String(l["troops"])
