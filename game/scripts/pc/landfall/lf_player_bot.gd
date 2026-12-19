@@ -314,12 +314,14 @@ func _skilled(sim: LfSim) -> void:
 		return
 	var qs := _rivals(sim)
 	var q := _weakest(sim, qs)
-	if sim.teams() > 0 or sim.ally_with(1) != 0:
+	if q > 0 and (sim.teams() > 0 or sim.ally_with(1) != 0):
+		# With mates: the enemy they hit, or one hitting a mate, unless it is much dearer than the weakest.
+		var cap_d := sim.density(q) * 1.4 + 1.0
 		var f := LfAi._focus(sim, 1)
-		if f > 0 and qs.has(f):
+		if f > 0 and qs.has(f) and sim.density(f) <= cap_d:
 			q = f
 		for r in qs:
-			if LfAi._helps_mate(sim, 1, r):
+			if LfAi._helps_mate(sim, 1, r) and sim.density(r) <= cap_d:
 				q = r
 	if q > 0:
 		sim.attack(1, q, frac)

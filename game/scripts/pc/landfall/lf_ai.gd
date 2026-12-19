@@ -45,8 +45,18 @@ const BUILD_FORT_MAX := 3
 ## tests/landfall_bots.gd (docs/BALANCE.md): hold scales the store fill a rival
 ## waits for, send its send shares, human how keen it is on the human, fight how
 ## much it prefers a rival over open land, ally the extra hold of the human's
-## own allies (above 1 they are slower). Missing means 1.
-const KNOBS := {}
+## own allies in a team game (above 1 they wait for a fuller store, so they
+## help less; the other teams play the same on every difficulty). Missing means 1.
+const KNOBS := {
+	"island": {"hard": {"human": 0.9}},
+	"archipelago": {"easy": {"human": 1.2}, "normal": {"human": 0.87}, "hard": {"human": 0.8}},
+	"continent": {"easy": {"human": 1.2}, "normal": {"human": 1.2}, "hard": {"human": 0.73}},
+	"river": {"easy": {"human": 1.4}, "normal": {"human": 1.65}, "hard": {"human": 1.55}},
+	"island.t": {"easy": {"ally": 0.7}, "normal": {"human": 1.5, "ally": 1.5}, "hard": {"human": 1.5, "ally": 1.35}},
+	"archipelago.t": {"easy": {"ally": 0.75}, "normal": {"human": 1.5, "ally": 1.55}, "hard": {"human": 1.5, "ally": 1.4}},
+	"continent.t": {"easy": {"ally": 0.9}, "normal": {"human": 1.5, "ally": 2.0}, "hard": {"human": 1.5, "ally": 1.6}},
+	"river.t": {"easy": {"ally": 1.0}, "normal": {"human": 1.5, "ally": 1.75}, "hard": {"human": 1.5, "ally": 1.5}},
+}
 
 ## Balance tool only: values that replace the knobs above for every match.
 static var tune := {}
@@ -95,12 +105,13 @@ static func think(s: LfSim, p: int) -> void:
 		return
 	# Wait for a store over half full and send from there (a reserve stays home).
 	var hold_k := _k(s, "hold")
-	if p != 1 and s.allied(p, 1):
-		hold_k *= _k(s, "ally")       # a friend of the human: slower or sharper by difficulty
+	var send_k := _k(s, "send")
+	if s.teams() > 0 and p != 1 and s.allied(p, 1):
+		hold_k *= _k(s, "ally")           # a friend of the human: slower or sharper by difficulty
 	if fill < maxf(float(MIN_FILL[kind]), float(d.hold)) * hold_k:
 		return
 	var opts := _targets(s, p, now)
-	var send: float = minf(1.0, float(SEND[kind]) * _k(s, "send"))
+	var send: float = minf(1.0, float(SEND[kind]) * send_k)
 	var human_k := _k(s, "human")
 	var human_team := s.teams() > 0
 	var fight_k := _k(s, "fight")
@@ -251,6 +262,22 @@ static func _gang_k(s: LfSim) -> float:
 ## A player of the leading side when that side runs away with it (0 if none
 ## or p's own side leads).
 static func _runaway(s: LfSim, p: int) -> int:
+	var best := _leading_side(s)
+	if best == 0 or _same_side(s, p, best):
+		return 0
+	return best
+
+
+## The player of the leading side when that side runs away with the land (0 if
+## none). Worked out once a second of play and kept for the next rivals.
+static var _lead_cache := {"id": 0, "at": -1, "best": 0}
+
+
+static func _leading_side(s: LfSim) -> int:
+	var at := s.tick / 10
+	var id := s.get_instance_id()
+	if int(_lead_cache.id) == id and int(_lead_cache.at) == at:
+		return int(_lead_cache.best)
 	var best := 0
 	var bs := 0.0
 	var alive_n := 0
@@ -262,9 +289,12 @@ static func _runaway(s: LfSim, p: int) -> int:
 		if sh > bs:
 			bs = sh
 			best = q
-	if best == 0 or _same_side(s, p, best):
-		return 0
-	return best if bs > minf(0.28, 1.4 / float(maxi(2, alive_n))) else 0
+	if bs <= minf(0.28, 1.4 / float(maxi(2, alive_n))):
+		best = 0
+	_lead_cache.id = id
+	_lead_cache.at = at
+	_lead_cache.best = best
+	return best
 
 
 ## The enemy p's mates are hitting hardest; else the weakest enemy any of them
@@ -397,26 +427,30 @@ static func _sink(s: LfSim, p: int, now: float) -> void:
 			chance = 0.7
 	if s.rng.randf() >= chance:
 		return
-	var bs := s.boats()
+	var n: int = s._boats.size()
+	if n == 0:
+		return
 	var pick := -1
 	var pv := 0.0
-	for i in bs.size():
-		var b: Dictionary = bs[i]
+	for i in n:
 		if not s.can_sink(p, i):
 			continue
-		var owner_q: int = b.from
-		if owner_q == 1 and not _human_ok(s, now):
+		var b = s._boats[i]
+		if b.from == 1 and not _human_ok(s, now):
 			continue
-		var v := 1.0 + float(b.troops) / 20.0
-		if not bool(b.trade):
+		var v := 1.0 + float(b.pool) / 20.0
+		if not b.trade:
 			v += 1.0
-			if int(b.to) == p:
+			if b.to == p:
 				v += 3.0       # a landing aimed at me
 		if v > pv:
 			pv = v
 			pick = i
 	if pick >= 0:
 		s.sink(p, pick)
+
+
+static var _scan_wait := {}
 
 
 ## Bombards shell the densest enemy border in reach: worth the most troops,
@@ -433,9 +467,15 @@ static func _strike(s: LfSim, p: int, kind: String, now: float) -> void:
 			sk = 1.0
 	if s.rng.randf() >= float(STRIKE_CHANCE[kind]) * sk:
 		return
+	# A scan that found nothing worth a shell is not repeated for a few seconds.
+	var key := s.get_instance_id() * 16 + p
+	if int(_scan_wait.get(key, -1)) > s.tick:
+		return
 	var c := best_shell(s, p, now)
 	if c >= 0:
 		s.strike(p, c)
+	else:
+		_scan_wait[key] = s.tick + 60
 
 
 ## The best cell for p to shell now (-1 if nothing is worth it). Also used by
@@ -446,6 +486,7 @@ static func best_shell(s: LfSim, p: int, now: float) -> int:
 	var lead := s.leader()
 	var hitter := s.last_hit_by(p)
 	var dens := {}
+	var cls := (s.tick / 10 + p) % 7
 	for b in s._bomb_list:
 		if s.owner[b] != p:
 			continue
@@ -460,11 +501,25 @@ static func best_shell(s: LfSim, p: int, now: float) -> int:
 				var col := bx + dx + (r - (r & 1)) / 2
 				if col < 0 or col >= s.w:
 					continue
+				# Centres on a lattice that tiles the map with seven-cell shells (a
+				# different shift each look): a seventh of the work, the same reach.
+				if posmod(bx + dx + 3 * r - cls, 7) != 0:
+					continue
 				var c := r * s.w + col
 				var o := s.owner[c]
 				if o == 0 or o == p or s.terrain[c] == LfSim.SEA or s.allied(p, o) or s.truce_between(p, o):
 					continue
 				if o == 1 and not _human_ok(s, now):
+					continue
+				# Cheap cut first: a shell needs about three enemy cells under it.
+				var enemy := 1
+				for k in 6:
+					var j := s.nb[c * 6 + k]
+					if j >= 0:
+						var oj := s.owner[j]
+						if oj != 0 and oj != p and not s.allied(p, oj):
+							enemy += 1
+				if enemy < 3:
 					continue
 				var v := _shell_value(s, p, c, dens, lead, hitter, now)
 				if v > bv:
@@ -537,6 +592,8 @@ static func _build(s: LfSim, p: int, kind: String, fill: float, now: float) -> v
 			continue
 		var n: int = own[k]
 		var v := w * pow(0.5, n)
+		if v <= bv:
+			continue
 		match k:
 			"city":
 				if fill < 0.45 and n > 0:
