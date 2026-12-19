@@ -5,6 +5,8 @@
 - With Auto deposit on, mining's Auto-sell now puts its money in the bank, like all other earnings. Before, it always went to cash.
 - The Crypto Miner's Auto-sell line says where the money goes: "the bank" or "cash".
 
+Released as v1.11.11.
+
 ## Landfall: islands, boats and buildings
 
 - A second map, the Archipelago: a bigger main island, small islands only boats can reach, 5 to 7 rivals and 10-minute matches. Pick Island or Archipelago on Landfall's home; it is remembered.
