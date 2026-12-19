@@ -1056,6 +1056,20 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 			(lf52 as Dictionary)["send"] = Data.LF_SEND_DEFAULT
 			(lf52 as Dictionary)["size"] = "small"
 		v = 52
+	if v < 53:
+		# v53 (1.12): Landfall levels. The map replaces the size (small is the
+		# island, large the archipelago); XP, rank, challenges, looks, mode
+		# and totals start at their defaults (lf_clean fills them in).
+		var lf53: Variant = d.get("lf")
+		if typeof(lf53) == TYPE_DICTIONARY:
+			var l53: Dictionary = lf53
+			l53["map"] = "archipelago" if str(l53.get("size", "small")) == "large" else "island"
+			l53.erase("size")
+			var base53 := lf_default()
+			for k in ["mode", "xp", "rp", "xw", "ch", "look", "tot"]:
+				if not l53.has(k):
+					l53[k] = base53[k]
+		v = 53
 	d["version"] = v
 	return d
 

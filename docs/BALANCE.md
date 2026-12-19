@@ -688,6 +688,49 @@ Other milestones, mean of seeds 1 to 6, without then with: 25% 7.47 to 6.88, 50%
 - **Earlier than before, owner's call:** the first week is the most changed (25% about 0.6 days sooner, check week net worth +33%): early on taps are most of the money, and the x2 doubles a whole visit of them. To slow it further, the lever is the x2's reach on taps (match pay barely moves the pace).
 - A keen player who plays all three difficulties every day (about 11 minutes a day more) gets the extra play's deals, suns and auto clicker too: 90% about 1.5 days sooner on seeds 1 to 3. That is the price of any extra play, not of Landfall's rewards.
 
+
+## Landfall levels (1.12): XP, ranks, perks and the income bonus
+
+Landfall has a level (1 to 100), a rank, daily and weekly challenges and looks. All numbers are `Data.LF_*`, rules in `game_state.gd` ("Landfall 1.12"). Nothing here is paid in money except one small thing: the income bonus below, which is why the pacing robot ran before and after.
+
+**The curve.** Total XP to reach level L is `300 x (L - 1) ^ 1.27` (`Game.lf_xp_for`, `lf_level_for` is its inverse). Level 10 needs 4,887 XP, level 50 42,041, level 100 102,702. A level costs 300 XP at the start and about 1,700 at the end.
+
+**XP for a match** (`lf_xp_quote`, and `lf_finish` adds exactly that number; a smoke check compares them):
+
+- Place: 60 / 35 / 20 / 10 for 1st, 2nd, 3rd, lower; 5 knocked out.
+- Land taken: 1 for each 10 cells, at most 50. Knockouts: 15 each, at most 60. Buildings: 3 each, at most 30. A win: 40.
+- Times the difficulty (Easy 0.6, Normal 1, Hard 1.6), the map (island 1, archipelago 1.2, continent 1.4, river 1.3, daily 1.2), rivals (+3% for each over 4, 0.9 to 1.3) and team games (1.1).
+- A match gives at most 400 XP. The first win of the day adds a flat 100. A practice match (the 9th a day on, no money) gives a quarter of the total. A match `lf_finish` refuses gives nothing.
+- A typical Normal win on the island (2 knockouts, 400 land, 6 buildings) is 188 XP, plus 100 the first time that day; a second place about 90.
+
+**The pace this aims at** (a keen player, 3 to 5 matches a day, a mix of wins and losses, about 100 XP a match, plus the day's first win and about half the challenges: about 650 XP a day):
+
+| Level | XP | Days at 650 a day |
+|---|---|---|
+| 10 | 4,887 | 7.5 (about a week) |
+| 50 | 42,041 | 65 (about two months) |
+| 100 | 102,702 | 158 (about 5 months; 6 at 550 a day) |
+
+Challenges add 40 to 120 XP each daily (3 a day) and 200 to 300 weekly (3 a week), paid once, in `lf_finish`, when the match finishes them. All six done is about 180 + 110 XP a day on average.
+
+**Unlocks and perks.** Ports 2, Continent 3, Factories 4, Daily map 5, River 6, Team games 8, Bombards 10 (`Data.LF_UNLOCKS`). Perks at match start: troops +1% per 5 levels (10% at level 50), gold +1% per 10 levels (5% at level 50), both halved on Hard, so Hard stays the test.
+
+**Rank.** Bronze 0, Silver 200, Gold 500, Platinum 1,000, Diamond 1,800, Champion 3,000 points. A win: Easy 8, Normal 20, Hard 32; second place 3 / 8 / 14; last place (3 or more players) or knocked out: 0 / -6 / -10; all times the map (island and daily 1, archipelago and river 1.25, continent 1.5). Points never go under 0 and a rank can drop. Practice matches change nothing.
+
+**The income bonus (the one main-game number).** +1% on companies and rent per full 10 levels, 10% at level 100 (`Game.lf_income_bonus()`). It is folded into income per hour in `recalc()` as a separate part (`_lf_b`) next to the Landfall x2 (`_lf_e`), on plain company income and rent only (never dividends, never doubled by the x2: with both on, companies pay x2 plus 10% of plain). `base_income()`, `reward_income()`, `_ip_plain()`, taps, rewards, caps and loans never see it (they read the parts, as with the x2; smoke checks all of them at level 100). Time away pays it for the whole time (`apply_offline`).
+
+Pacing robot, 40 days, seeds 1 to 3 (it plays 1 to 3 matches a day, never uses the new places or challenges; its matches pass `info` from how they went: a win 400 land, 2 knockouts, 8 buildings). Before is the 1.11.x robot; "no bonus" is this code with the bonus set to 0 (shows the robot's own wobble); after is the shipped +1% per 10 levels:
+
+| Completion 90%, day | Seed 1 | Seed 2 | Seed 3 | Mean |
+|---|---|---|---|---|
+| Before | 14.9 | 14.9 | 15.5 | 15.10 |
+| No bonus (same code) | 14.3 | 15.5 | 14.8 | 14.87 |
+| After (+1% per 10 levels) | 14.5 | 14.8 | 14.8 | 14.70 |
+
+The mean moves 0.40 days against before and 0.17 against no bonus, inside the 0.5 day limit; the seed differences in both directions are the robot's wobble (a buy a few minutes earlier or later), not the bonus. At 90% the robot is about level 14 (+1%) for the last few days only. Other milestones (after): 25% day 3.9 / 4.8 / 4.9, 50% 8.8 / 7.5 / 7.5, 10B day 8.34 / 8.34 / 7.94. By day 40 the robot reaches level 28 to 31 (+2% to +3%, rank Gold or Platinum), about 21,000 XP with the challenges it happens to finish. Landfall's own pay is unchanged: 0.80% to 0.83% of all money earned, no quote mismatches (money or XP).
+
+The bonus at its cap (+10%) is deliberately small next to one rebirth or a merger; it takes about 5 months of keen play. If a later pacing run moves 90% by more than half a day, lower `LF_INCOME_PER` (for example +1% per 20 levels).
+
 ## 1.10.5: cheaper promotions that pay a little (robot before and after)
 
 Owner: "On the higher income levels, promoting videos is too expensive, lower it. Since it's 3 a day, it's fine if they profit from it." Numbers are `Data.VID_PROMO*`; the rules are `Game.promo_price()` and `promo_preview()`.

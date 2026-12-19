@@ -2100,6 +2100,7 @@ func _test_v13(game) -> void:
 	_c3(game)
 	_lf111(game)
 	_lf_prefs(game)
+	_lf112(game)
 	_p1114(game)
 	_cloud(game)
 	_secrets(game)
@@ -4139,10 +4140,283 @@ func _lf_prefs(game) -> void:
 	game.lf_set_size("huge")
 	_check(game.lf_size() == "large", "lf prefs: an unknown size is ignored")
 	var c: Dictionary = game.lf_clean({"send": 300, "size": "tiny"})
-	_check(int(c.send) == 100 and str(c.size) == "small", "lf prefs: a bad saved record is cleaned")
+	_check(int(c.send) == 100 and str(c.map) == "island", "lf prefs: a bad saved record is cleaned")
 	var old := {"version": 51, "lf": {"played": 2}}
 	var m: Dictionary = game._migrate(old)
-	_check(int(m.lf.send) == Data.LF_SEND_DEFAULT and str(m.lf.size) == "small", "lf prefs: v51 save gets the defaults")
+	_check(int(m.lf.send) == Data.LF_SEND_DEFAULT and str(m.lf.map) == "island" and not m.lf.has("size"), "lf prefs: v51 save gets the defaults")
+
+
+func _lf_play(game, diff: String, place: int, out: bool, players: int, info := {}, new_day := true) -> Dictionary:
+	## One match through the real calls (a new day first unless told not to).
+	if new_day:
+		game.sim_time += 86400.0
+	game.lf_start(diff)
+	game.sim_time += Data.LF_MIN_S + 1.0
+	return game.lf_finish(diff, place, out, players, info)
+
+
+func _lf112(game) -> void:
+	## 1.12: Landfall's levels. The curve rises from level 1 to 100; the XP
+	## quoted is the XP paid (parts add up); the first win of the day adds its
+	## bonus once; a practice match gives a quarter; locked maps, modes and
+	## looks are refused; perks and the income bonus are capped (perks halved
+	## on Hard) and the income bonus never reaches rewards, caps or loans;
+	## ranks rise and fall (never under 0); challenges finish once and pay
+	## once; an old v52 save migrates; a rebirth keeps the lot; a refused
+	## finish gives nothing.
+	_new_game(game, true)
+	var keep_sim: float = game.sim_time
+	game.sim_time = 1.8e9
+	var day0: int = game._today()
+	game.sim_time = float(day0) * 86400.0 + 43200.0 - float(game._tz_bias_min) * 60.0 + 86400.0
+	game.cash = 1.0e6
+	game.open_business("shop", "Sam's Shop")
+	game.recalc()
+	game._pc_grant(["landfall"])
+	# The curve.
+	var mono := true
+	var exact := true
+	for lv in range(1, Data.LF_MAX_LEVEL):
+		if game.lf_xp_for(lv + 1) <= game.lf_xp_for(lv):
+			mono = false
+		if game.lf_level_for(game.lf_xp_for(lv)) != lv or game.lf_level_for(maxi(0, game.lf_xp_for(lv + 1) - 1)) != lv:
+			exact = false
+	_check(mono and exact and game.lf_xp_for(1) == 0 and game.lf_level_for(0) == 1 and game.lf_level_for(2000000000) == Data.LF_MAX_LEVEL and game.lf_xp_for(Data.LF_MAX_LEVEL) == game.lf_xp_for(Data.LF_MAX_LEVEL + 5),
+		"lf 1.12: the level curve rises from 1 to %d, each level starts where it says" % Data.LF_MAX_LEVEL)
+	_check(game.lf_xp_for(10) > 3000 and game.lf_xp_for(10) < 7000 and game.lf_xp_for(50) > 30000 and game.lf_xp_for(50) < 55000 and game.lf_xp_for(100) > 80000 and game.lf_xp_for(100) < 130000,
+		"lf 1.12: the curve's pace (level 10 %d, 50 %d, 100 %d XP)" % [game.lf_xp_for(10), game.lf_xp_for(50), game.lf_xp_for(100)])
+	var pr0: Dictionary = game.lf_level_progress()
+	_check(int(pr0["level"]) == 1 and int(pr0["into"]) == 0 and int(pr0["need"]) == game.lf_xp_for(2) and int(pr0["total"]) == 0, "lf 1.12: a new player is level 1 with none")
+	# A shown number is the number paid.
+	var info := {"map": "island", "mode": "ffa", "taken": 420, "kos": 2, "builds": 6, "rivals": 4, "won": true}
+	game.lf_start("normal")
+	var xq: Dictionary = game.lf_xp_quote("normal", 1, false, 5, info)
+	var ps := 0
+	for pt in xq["parts"]:
+		ps += int(pt[1])
+	var x0: int = game.lf_xp()
+	game.sim_time += Data.LF_MIN_S + 1.0
+	var fr: Dictionary = game.lf_finish("normal", 1, false, 5, info)
+	_check(bool(fr["ok"]) and int(fr["xp"]) == int(xq["xp"]) and ps == int(xq["xp"]) and game.lf_xp() - x0 == int(fr["xp"]) + int(fr.get("challenge_xp", 0)) and int(xq["xp"]) > 0 and int(xq["xp"]) <= Data.LF_XP_CAP + Data.LF_XP_FIRST_WIN,
+		"lf 1.12: the XP quoted (%d) is the XP paid, its parts add up" % int(xq["xp"]))
+	var has_first := false
+	for pt in xq["parts"]:
+		if str(pt[0]) == "First win today":
+			has_first = true
+	_check(has_first and int(fr["level_from"]) == 1 and int(fr["level_to"]) == game.lf_level(), "lf 1.12: the first win of the day adds its bonus")
+	# ...once a day.
+	var q2: Dictionary = game.lf_xp_quote("normal", 1, false, 5, info)
+	var has2 := false
+	for pt in q2["parts"]:
+		if str(pt[0]) == "First win today":
+			has2 = true
+	_check(not has2, "lf 1.12: no second first-win bonus the same day")
+	game.lf_start("normal")
+	game.sim_time += Data.LF_MIN_S + 1.0
+	var x1: int = game.lf_xp()
+	var fr2: Dictionary = game.lf_finish("normal", 1, false, 5, info)
+	_check(int(fr2["xp"]) == int(q2["xp"]) and game.lf_xp() - x1 >= int(q2["xp"]) and int(fr2["xp"]) < int(fr["xp"]), "lf 1.12: the second win that day pays its quote, less")
+	game.sim_time += 86400.0
+	var q3: Dictionary = game.lf_xp_quote("normal", 1, false, 5, info)
+	_check(int(q3["xp"]) == int(fr["xp"]), "lf 1.12: the bonus is back the next day")
+	# Weights: harder, bigger, more rivals and teams pay more; a match is capped.
+	var base := {"map": "island", "mode": "ffa", "taken": 200, "kos": 1, "builds": 3, "rivals": 4}
+	var ex: int = game.lf_xp_quote("easy", 2, false, 5, base)["xp"]
+	var nx: int = game.lf_xp_quote("normal", 2, false, 5, base)["xp"]
+	var hx: int = game.lf_xp_quote("hard", 2, false, 5, base)["xp"]
+	var cont := base.duplicate()
+	cont["map"] = "continent"
+	var tm := base.duplicate()
+	tm["mode"] = "team"
+	var big := {"map": "continent", "mode": "team", "taken": 99999, "kos": 99, "builds": 999, "rivals": 12, "won": true}
+	_check(ex < nx and nx < hx and int(game.lf_xp_quote("normal", 2, false, 5, cont)["xp"]) > nx and int(game.lf_xp_quote("normal", 2, false, 5, tm)["xp"]) > nx,
+		"lf 1.12: harder, bigger and team matches give more XP (%d, %d, %d)" % [ex, nx, hx])
+	_check(int(game.lf_xp_quote("hard", 1, false, 8, big)["xp"]) <= Data.LF_XP_CAP + Data.LF_XP_FIRST_WIN and game.lf_xp_quote("nope", 1, false, 5, base)["xp"] == 0 and int(game.lf_xp_quote("normal", 5, true, 5, {})["xp"]) >= 0,
+		"lf 1.12: one match never gives over %d (+ the day's first win)" % Data.LF_XP_CAP)
+	# Practice: a quarter.
+	var full_q: int = game.lf_xp_quote("normal", 3, false, 5, base)["xp"]
+	for _i in Data.LF_PAID_PER_DAY:
+		game.lf_start("easy")
+		game.lf_abandon()
+	var pr_q: int = game.lf_xp_quote("normal", 3, false, 5, base)["xp"]
+	_check(game.lf_share_next() == 0.0 and pr_q == int(round(float(full_q) * Data.LF_XP_PRACTICE)) and pr_q > 0, "lf 1.12: a practice match gives a quarter of the XP (%d of %d)" % [pr_q, full_q])
+	game.lf_start("normal")
+	game.sim_time += Data.LF_MIN_S + 1.0
+	var x2: int = game.lf_xp()
+	var pq: int = game.lf_xp_quote("normal", 3, false, 5, base)["xp"]
+	var pf: Dictionary = game.lf_finish("normal", 3, false, 5, base)
+	_check(int(pf["xp"]) == pq and game.lf_xp() - x2 >= pq, "lf 1.12: the practice XP quoted is the practice XP paid")
+	# A refused finish gives nothing.
+	game.sim_time += 86400.0
+	game.lf_abandon()
+	var x3: int = game.lf_xp()
+	var rp3: int = int(game.lf["rp"])
+	var rf1: Dictionary = game.lf_finish("normal", 1, false, 5, info)
+	game.lf_start("normal")
+	var rf2: Dictionary = game.lf_finish("normal", 1, false, 5, info)
+	var rf3: Dictionary = game.lf_finish("hard", 1, false, 5, info)
+	_check(not bool(rf1["ok"]) and not bool(rf2["ok"]) and not bool(rf3["ok"]) and int(rf1["xp"]) == 0 and int(rf2["xp"]) == 0 and game.lf_xp() == x3 and int(game.lf["rp"]) == rp3 and not game.lf_open().is_empty(),
+		"lf 1.12: a refused finish (none open, too fast, wrong difficulty) gives no XP or rank points")
+	game.lf_abandon()
+	# Unlocks and looks.
+	_new_game(game, true)
+	game.sim_time = float(day0) * 86400.0 + 43200.0 - float(game._tz_bias_min) * 60.0 + 3.0 * 86400.0
+	game.cash = 1.0e6
+	game.open_business("shop", "Sam's Shop")
+	game.recalc()
+	game._pc_grant(["landfall"])
+	var refused: bool = not game.lf_set_map("continent") and not game.lf_set_map("river") and not game.lf_set_map("daily") and not game.lf_set_mode("team") and not game.lf_set_map("nowhere") and not game.lf_set_mode("duel")
+	_check(refused and game.lf_map() == "island" and game.lf_mode() == "ffa" and not game.lf_unlocked("port") and not game.lf_unlocked("bombard") and game.lf_unlocked("city") and game.lf_unlock_level("bombard") == Data.LF_UNLOCKS["bombard"],
+		"lf 1.12: locked maps and modes are refused at level 1")
+	_check(game.lf_set_map("archipelago") and game.lf_size() == "large" and game.lf_set_map("island") and game.lf_size() == "small", "lf 1.12: the island and archipelago are open from the start")
+	var lk0: Dictionary = game.lf_look()
+	var looks_ok := true
+	for slot in Data.LF_LOOK_SLOTS:
+		looks_ok = looks_ok and int(Data.LF_LOOKS[slot][0]["lvl"]) == 1 and str(lk0[slot]) == str(Data.LF_LOOKS[slot][0]["id"])
+	_check(looks_ok and Data.LF_LOOKS["border"].size() >= 8 and Data.LF_LOOKS["pattern"].size() >= 4 and Data.LF_LOOKS["flag"].size() >= 10 and Data.LF_LOOKS["title"].size() >= 12,
+		"lf 1.12: level 1 has a default of each look")
+	_check(not game.lf_set_look("border", "gold") and not game.lf_set_look("flag", "nope") and not game.lf_set_look("shape", "sun") and game.lf_set_look("flag", "sun") and str(game.lf_look()["border"]) == "ivory",
+		"lf 1.12: a locked or unknown look is refused")
+	game.lf["xp"] = game.lf_xp_for(10)
+	_check(game.lf_level() == 10 and game.lf_unlocked("port") and game.lf_unlocked("team") and game.lf_unlocked("bombard") and game.lf_unlocked("daily") and game.lf_set_map("river") and game.lf_set_map("continent") and game.lf_set_mode("team") and game.lf_mode() == "team" and game.lf_set_look("flag", "peak") and game.lf_set_look("title", "settler"),
+		"lf 1.12: level 10 opens the maps, team games, bombards and early looks")
+	game.lf["xp"] = 0
+	_check(game.lf_map() == "island" and game.lf_mode() == "ffa" and str(game.lf_look()["flag"]) == "sun", "lf 1.12: a pick the level no longer reaches reads as the default")
+	# Perks.
+	game.lf["xp"] = game.lf_xp_for(5)
+	var pk5: Dictionary = game.lf_perks("normal")
+	game.lf["xp"] = game.lf_xp_for(50)
+	var pk50: Dictionary = game.lf_perks("normal")
+	game.lf["xp"] = game.lf_xp_for(100)
+	var pk100: Dictionary = game.lf_perks("normal")
+	var pkh: Dictionary = game.lf_perks("hard")
+	_check(is_equal_approx(float(pk5["troops"]), 0.01) and float(pk5["gold"]) == 0.0 and is_equal_approx(float(pk50["troops"]), 0.10) and is_equal_approx(float(pk50["gold"]), 0.05)
+		and is_equal_approx(float(pk100["troops"]), 0.10) and is_equal_approx(float(pk100["gold"]), 0.05) and is_equal_approx(float(pkh["troops"]), 0.05) and is_equal_approx(float(pkh["gold"]), 0.025),
+		"lf 1.12: perks grow by level, stop at 10% troops and 5% gold, and halve on Hard")
+	# The income bonus.
+	game.lf["xp"] = 0
+	game.recalc()
+	var ip_a: float = game.income_per_hour
+	var base_a: float = game.base_income()
+	var rew_a: float = game.reward_income()
+	var plain_a: float = game._ip_plain()
+	var tap_a: float = game.tap_value()
+	var lfi_a: float = game.lf_income()
+	game.lf["xp"] = game.lf_xp_for(9)
+	_check(game.lf_income_bonus() == 0.0, "lf 1.12: no income bonus under level 10")
+	game.lf["xp"] = game.lf_xp_for(10)
+	_check(is_equal_approx(game.lf_income_bonus(), 0.01), "lf 1.12: +1% income at level 10")
+	game.lf["xp"] = game.lf_xp_for(100)
+	game.recalc()
+	_check(is_equal_approx(game.lf_income_bonus(), 0.10) and game.lf_income_bonus() <= Data.LF_INCOME_MAX, "lf 1.12: the income bonus stops at 10%")
+	var dvd: float = float(game._income_parts.get("div", 0.0))
+	_check(absf(game.income_per_hour - (ip_a + (ip_a - dvd) * 0.10)) < 1e-6 * maxf(1.0, ip_a) and game.base_income() == base_a and game.reward_income() == rew_a and game._ip_plain() == plain_a and game.tap_value() == tap_a and game.lf_income() == lfi_a,
+		"lf 1.12: the bonus lifts income (%s to %s) but never rewards, caps, loans or taps" % [game.money_short(ip_a), game.money_short(game.income_per_hour)])
+	# With the x2 too: the x2 doubles the plain income only, the bonus stays 10%.
+	game.lf["b_day"] = game._today()
+	game.lf["b_used"] = false
+	game.lf_boost_start()
+	var parts_b: float = float(game._income_parts.get("biz", 0.0))
+	var parts_r: float = float(game._income_parts.get("rent", 0.0))
+	_check(absf(game.income_per_hour - ((parts_b + parts_r) * 2.0 + (parts_b + parts_r) * 0.10 + dvd)) < 1e-6 * maxf(1.0, ip_a) and game.base_income() == base_a and game.reward_income() == rew_a,
+		"lf 1.12: the bonus and the x2 add (x2 on the plain income, +10% on top), rewards still see neither")
+	game.lf["b_until"] = 0.0
+	game.lf["xp"] = 0
+	game.recalc()
+	# Ranks.
+	game.lf["rp"] = 0
+	var w1: Dictionary = _lf_play(game, "normal", 1, false, 5, {"won": true})
+	_check(str(w1["rank_from"]) == "Bronze" and int(game.lf["rp"]) == Data.LF_RP_WIN["normal"] and int(w1["rp"]) == Data.LF_RP_WIN["normal"] and str(w1["rank_to"]) == "Bronze", "lf 1.12: a Normal win earns %d rank points" % int(Data.LF_RP_WIN["normal"]))
+	game.lf["rp"] = int(Data.LF_RANK_PTS[1]) - 1
+	var w2: Dictionary = _lf_play(game, "normal", 1, false, 5, {"won": true})
+	_check(str(w2["rank_from"]) == "Bronze" and str(w2["rank_to"]) == "Silver" and str(game.lf_rank()["name"]) == "Silver" and int(game.lf_rank()["i"]) == 1 and int(game.lf_rank()["floor"]) == Data.LF_RANK_PTS[1] and int(game.lf_rank()["next"]) == Data.LF_RANK_PTS[2], "lf 1.12: rank up to Silver")
+	game.lf["rp"] = int(Data.LF_RANK_PTS[1])
+	var l1: Dictionary = _lf_play(game, "hard", 5, false, 5, {"won": false})
+	_check(str(l1["rank_from"]) == "Silver" and str(l1["rank_to"]) == "Bronze" and int(l1["rp"]) < 0, "lf 1.12: a last place on Hard can drop a rank")
+	game.lf["rp"] = 3
+	_lf_play(game, "hard", 5, true, 5, {"won": false})
+	var easy_l: int = int(game.lf["rp"])
+	game.lf["rp"] = 50
+	_lf_play(game, "easy", 5, true, 5, {"won": false})
+	_check(easy_l == 0 and int(game.lf["rp"]) == 50, "lf 1.12: rank points never go under 0; Easy takes none off")
+	game.lf["rp"] = int(Data.LF_RANK_PTS[5])
+	_check(str(game.lf_rank()["name"]) == "Champion" and int(game.lf_rank()["next"]) == -1, "lf 1.12: Champion is the top rank")
+	game.lf["rp"] = 0
+	# Challenges.
+	game.sim_time += 86400.0
+	var chs: Dictionary = game.lf_challenges()
+	var ids := {}
+	var distinct := true
+	for lst in ["daily", "weekly"]:
+		for e in chs[lst]:
+			distinct = distinct and not ids.has(e["id"]) and str(e["text"]) != "" and int(e["need"]) > 0 and int(e["xp"]) > 0 and (lst == "weekly" or (not bool(e["done"]) and int(e["have"]) == 0))
+			ids[e["id"]] = true
+	_check((chs["daily"] as Array).size() == 3 and (chs["weekly"] as Array).size() == 3 and distinct, "lf 1.12: 3 daily and 3 weekly challenges, all different")
+	var same: bool = str(game.lf_challenges()) == str(chs)
+	var differ := false
+	var first_ids := str(chs["daily"])
+	var keep_t: float = game.sim_time
+	for k in range(1, 12):
+		game.sim_time = keep_t + float(k) * 86400.0
+		if str(game.lf_challenges()["daily"]) != first_ids:
+			differ = true
+	game.sim_time = keep_t
+	_check(same and differ and Data.LF_CHALLENGES.size() >= 26, "lf 1.12: a day's picks stay the same and change from day to day")
+	game.lf["xp"] = 0
+	game.lf["ch"]["daily"] = [{"id": "d_win1", "have": 0, "done": false}, {"id": "d_land300", "have": 0, "done": false}, {"id": "d_build5", "have": 0, "done": false}]
+	game.lf["ch"]["weekly"] = [{"id": "w_play10", "have": 0, "done": false}, {"id": "w_land3000", "have": 0, "done": false}, {"id": "w_ko15", "have": 0, "done": false}]
+	game.lf["ch"]["d"] = game._today()
+	game.lf["ch"]["w"] = game._lf_week(game._today())
+	var cx0: int = game.lf_xp()
+	var cf: Dictionary = _lf_play(game, "easy", 1, false, 4, {"won": true, "taken": 400, "builds": 6, "kos": 1, "map": "island"}, false)
+	var want_cx: int = 60 + 50 + 40
+	_check((cf["challenges"] as Array).size() == 3 and int(cf["challenge_xp"]) == want_cx and game.lf_xp() - cx0 == int(cf["xp"]) + want_cx and "Win a match" in cf["challenges"] and "Take 300 land" in cf["challenges"] and "Build 5 buildings" in cf["challenges"],
+		"lf 1.12: finished challenges are named and their XP (%d) given with the match" % want_cx)
+	var after: Dictionary = game.lf_challenges()
+	var all_done := true
+	for e in after["daily"]:
+		all_done = all_done and bool(e["done"]) and int(e["have"]) == int(e["need"])
+	_check(all_done and int((after["weekly"] as Array)[0]["have"]) == 1 and int((after["weekly"] as Array)[1]["have"]) == 400, "lf 1.12: progress is kept (weekly 1 of 10 matches, 400 of 3,000 land)")
+	var cx1: int = game.lf_xp()
+	var cf2: Dictionary = _lf_play(game, "easy", 1, false, 4, {"won": true, "taken": 400, "builds": 6, "map": "island"}, false)
+	_check((cf2["challenges"] as Array).is_empty() and int(cf2["challenge_xp"]) == 0 and game.lf_xp() - cx1 == int(cf2["xp"]), "lf 1.12: a finished challenge pays once")
+	# Stats.
+	var st: Dictionary = game.lf_stats()
+	_check(int(st["kos"]) >= 1 and int(st["taken"]) >= 800 and int(st["builds"]) >= 12 and int(st["by_map"].get("island", 0)) >= 2 and int(st["best"].get("island", 0)) == 1 and st["wins"] is Dictionary and int(st["played"]) >= 2,
+		"lf 1.12: stats count kos, land, buildings, matches by map and the best place")
+	# Saves: new fields round-trip and junk is cleaned.
+	game.lf_set_look("flag", "sun")
+	var back: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	var lc: Dictionary = game.lf_clean(back["lf"])
+	_check(int(lc["xp"]) == game.lf_xp() and int(lc["rp"]) == int(game.lf["rp"]) and int(lc["xw"]) == int(game.lf["xw"]) and str(lc["map"]) == str(game.lf["map"]) and lc["tot"] == game.lf["tot"] and lc["look"] == game.lf["look"] and str(lc["ch"]) == str(game.lf_ch_clean(game.lf["ch"])),
+		"lf 1.12: XP, rank, first-win day, challenges, looks, map and totals are saved and read back")
+	var junk: Dictionary = game.lf_clean({"xp": "x", "rp": -5, "xw": "y", "map": "moon", "mode": 4, "look": {"border": "nope", "flag": 3}, "tot": {"kos": -1, "by_map": {"island": "z"}, "best": {"river": 99}}, "ch": {"d": 5, "w": 1, "daily": [{"id": "w_win5"}], "weekly": 7}})
+	_check(int(junk["xp"]) == 0 and int(junk["rp"]) == 0 and int(junk["xw"]) == -1 and str(junk["map"]) == "island" and str(junk["mode"]) == "ffa" and junk["look"] == game.lf_look_default() and int(junk["tot"]["best"].get("river", 0)) == 12 and junk["ch"] == game.lf_ch_default(),
+		"lf 1.12: junk XP, rank, map, mode, looks, totals and challenges fall back")
+	# An old v52 save.
+	var v52a := {"version": 52, "lf": {"played": 4, "send": 60, "size": "large", "wins": {"easy": 2, "normal": 1, "hard": 0}}}
+	var v52b := {"version": 52, "lf": {"played": 1, "send": 30, "size": "small"}}
+	game._migrate(v52a)
+	game._migrate(v52b)
+	var ma: Dictionary = game.lf_clean(v52a["lf"])
+	var mb: Dictionary = game.lf_clean(v52b["lf"])
+	_check(int(v52a["version"]) == game.SAVE_VERSION and game.SAVE_VERSION >= 53 and str(ma["map"]) == "archipelago" and str(mb["map"]) == "island" and not v52a["lf"].has("size") and int(ma["xp"]) == 0 and str(ma["mode"]) == "ffa" and int(ma["played"]) == 4 and int(ma["send"]) == 60 and int(ma["wins"]["easy"]) == 2,
+		"lf 1.12: a v52 save migrates (large is the archipelago, small the island; the rest kept, XP none)")
+	# A rebirth keeps XP and level; the clock going back keeps today's claims.
+	game.lf["xp"] = game.lf_xp_for(12)
+	game.lf["rp"] = 321
+	game.cash = Data.REBIRTH_MIN * 2.0
+	game.recalc()
+	var lv_b: int = game.lf_level()
+	var xp_b: int = game.lf_xp()
+	_check(game.do_rebirth() > 0 and game.lf_xp() == xp_b and game.lf_level() == lv_b and lv_b == 12 and int(game.lf["rp"]) == 321 and game.lf_income_bonus() == 0.01,
+		"lf 1.12: a rebirth keeps the XP, level and rank")
+	game.lf["xw"] = game._today() + 5
+	game.lf["ch"]["d"] = game._today() + 5
+	game._lf_days_to(game._today())
+	_check(int(game.lf["xw"]) == game._today() and int(game.lf["ch"]["d"]) == game._today(), "lf 1.12: a clock pulled back keeps today's markers used")
+	game.sim_time = keep_sim
+	_new_game(game, true)
 
 
 func _lf111(game) -> void:
