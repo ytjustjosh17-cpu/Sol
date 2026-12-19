@@ -184,10 +184,17 @@ const RINGS := [1.6, 4.9, 6.6, 12.1, 14.9, RIM_R, 27.4]
 
 # "start" amounts: each step of `start` is worth more than the last, so the
 # head start keeps mattering in later runs. start total -> cash.
+# 1.12 (owner: "pretty easy after the second rebirth"): past START_SOFT the
+# head start grows only by the START_SOFT_POW power, so the full branch opens a
+# run with about £30M, not £184B and more: every run starts far under the £1B
+# a rebirth needs and still has its companies to build.
+const START_SOFT := 1.0e6
+const START_SOFT_POW := 0.25
 static func start_cash(total: float) -> float:
 	if total <= 0.0:
 		return 0.0
-	return 2.0e4 * pow(2.5, total - 1.0)
+	var raw := 2.0e4 * pow(2.5, total - 1.0)
+	return raw if raw <= START_SOFT else START_SOFT * pow(raw / START_SOFT, START_SOFT_POW)
 
 static var _nodes: Array = []
 static var _by_id: Dictionary = {}

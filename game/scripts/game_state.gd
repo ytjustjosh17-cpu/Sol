@@ -13054,7 +13054,14 @@ func rebirth_good_time() -> bool:
 
 
 func start_level() -> int:
-	return clampi(1 + int(rb("level")), 1, Data.MAX_LEVEL)
+	## 1.12: the tree's first 4 levels as before, then the square root of the
+	## rest (the full branch starts at level 9, not 22: a level-22 start with
+	## the x6 taps made run 6 on reach £10B within hours).
+	var lv := rb("level")
+	return clampi(1 + int(lv if lv <= START_LEVEL_SOFT else START_LEVEL_SOFT + sqrt(lv - START_LEVEL_SOFT)), 1, Data.MAX_LEVEL)
+
+
+const START_LEVEL_SOFT := 4.0
 
 
 func do_rebirth() -> int:

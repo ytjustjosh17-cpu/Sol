@@ -4791,7 +4791,8 @@ func _rbfix(game) -> void:
 	game.recalc()
 	_check(not game.tree_complete() and game.do_rebirth() > 0, "rbfix: rebirth with all but one node of the tree")
 	var start: float = game.cash
-	_check(start > game.rebirth_min() and is_equal_approx(start, RebirthTree.start_cash(game.rb("start"))), "rbfix: the full tree's start cash is above £10B (%s)" % game.money_short(start))
+	_check(start < game.rebirth_min() and start > 1.0e6 and is_equal_approx(start, RebirthTree.start_cash(game.rb("start"))), "rbfix: the full tree's start cash helps but stays under what a rebirth needs (1.12 soft cap: %s)" % game.money_short(start))
+	_check(RebirthTree.start_cash(20.0) < 1.0e9 and RebirthTree.start_cash(5.0) == 2.0e4 * pow(2.5, 4.0), "1.12: the head start grows past £1M only slowly (20 steps %s), early steps as before" % game.money_short(RebirthTree.start_cash(20.0)))
 	_check(game.rebirth_pending() == 0 and not game.can_rebirth() and game.do_rebirth() == 0, "rbfix: no rebirth again at once on the start cash alone")
 	var gift_v: float = game.business_value()
 	_check(is_equal_approx(game.rebirth_at(), start + gift_v + game.rebirth_min()) and is_equal_approx(float(game.counters.get("run_start_cash", -1.0)), start + gift_v), "rbfix: rebirth opens at the start cash (and the gift's companies) plus %s" % game.money_short(game.rebirth_min()))
@@ -4801,7 +4802,7 @@ func _rbfix(game) -> void:
 	_check(is_equal_approx(game.run_start_worth(), start + gift_v), "rbfix: the run's start cash survives a save and load")
 	# Old saves have no run_start_cash: it is worked out from the tree, so they can't chain either.
 	game.counters.erase("run_start_cash")
-	game.rewards.clear()   # this test game's first medals (net worth £100K to £1B: £1.1B in all, crossed at once on the £728B start cash) wait to claim; once ever, so a real player had them in run 1
+	game.rewards.clear()   # this test game's first medals (net worth £100K to £1B: £1.1B in all, some crossed at once on the start cash) wait to claim; once ever, so a real player had them in run 1
 	_check(is_equal_approx(game.run_start_worth(), RebirthTree.start_cash(game.rb("start"))) and game.rebirth_pending() == 0, "rbfix: an old save without the run's start cash uses the tree's (no free rebirth; gain %s, %d)" % [game.money_short(game.run_gain()), game.rebirth_pending()])
 	game.counters["run_start_cash"] = start + gift_v
 	# Spending the start cash on everything at once can't lift net worth past it.

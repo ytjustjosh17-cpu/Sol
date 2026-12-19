@@ -22,6 +22,7 @@ This is the one current table (1.5.x full review; targets and numbers from the 1
 | Whole rebirth tree (rate robot, `SIM_FULL=1`) | 45 to 50 (owner, 1.11.x) | 60.75 / 60.75 / 61.75 | 47.75 / 47.75 / 47.75 (1.11.x square root: 48.75 / 48.75 / 47.75) |
 | First rebirth (rate robot) | 3 to 4 (owner, 1.11.x) | 9.34 / 9.34 / 9.75 | 3.75 / 3.53 / 3.75 |
 | Second run's length in days (rate robot) | 5 to 6.5 (owner, 1.11.x) | 8.42 / 8.42 / 8.00 | 5.58 / 5.81 / 5.58 |
+| Every run from the third (rate robot, 1.12) | at least 2.5 days (`pacing_sim -- rebirths`) | 2.0 from run 6 (1.11.x) | 3.0 or more (seeds 1 / 2); whole tree 56.75 / 58.75 |
 
 1.11.x faster start (owner: "make the game a bit easier"): every target moved earlier on purpose; see "1.11.x: faster start" below for the change and the robots. The older columns (1.5.x robot, 1.6 baseline) and their targets are in that section's history and in git.
 
@@ -42,6 +43,31 @@ History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade pa
 Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from what mining makes) and Better cooling (+5 points on the mining cap a level, 3 levels, priced from company income). Kept in `miners`, so they reset on a rebirth. The greedy miner robot stays no faster than normal play (90% day 31.3).
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
+
+## 1.12: later runs stay a real game (robot before and after)
+
+Owner: "the game seems pretty easy after the second rebirth". Measured with the rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 80 days) and its smart, greedy and keen (`SIM_VIDEOS=1`) versions. From the fourth run on, every run started past £10B: the Head start branch gave x2.5 cash a step (£184B at the start of run 6) and up to 21 levels (a level-22 start, with the tree's x6 taps). Runs 6 on took the robot's 2-day minimum and reached £10B within hours; the tree's income and tap sums (x8 at run 6) mattered far less (capping them moved the tree 2 days; taking the head start away moved it 13).
+
+Change (nothing owned is taken away; no saved field, so no save version):
+
+- **Start cash** (`RebirthTree.start_cash`): as before up to £1M (`START_SOFT`), then it grows by the 0.25 power (`START_SOFT_POW`): the full branch starts a run with about £30M, not £184B.
+- **Start level** (`Game.start_level`): the tree's first 4 levels as before (`START_LEVEL_SOFT`), then the square root of the rest: the full branch starts at level 9, not 22.
+
+Robot, run lengths in days (run 1 / 2 / 3 / 4 / 5 / 6 / 7 / 8), before then after:
+
+| Robot, seed | Before | After | Whole tree, day |
+|---|---|---|---|
+| Rate, 1 | 3.5 / 5.2 / 12.0 / 8.0 / 4.0 / 2.0 / 2.0 / 2.0 | 3.5 / 5.2 / 12.0 / 8.0 / 5.0 / 3.0 / 3.0 / 3.0 | 44.75 to 56.75 |
+| Rate, 2 | 3.8 / 5.8 / 15.2 / 6.0 / 2.8 / 2.2 / 2.0 / 2.0 | 3.8 / 5.8 / 16.0 / 6.0 / 5.0 / 3.2 / 3.0 / 3.0 | 47.75 to 58.75 |
+| Smart, 1 | 3.8 / 5.6 / 17.2 / 6.2 / 2.8 / 2.2 / 2.0 / 2.0 | 3.8 / 6.0 / 22.8 / 6.2 / 4.0 / 3.0 / 3.0 / 3.0 | 49.75 to 65.75 |
+| Greedy, 1 | 4.3 / 6.6 / 15.6 / 6.2 / 2.8 / 2.2 | 4.3 / 6.6 / 15.6 / 7.0 / 5.0 / 3.2 / 3.0 / 3.8 | 59.53 after |
+| Keen, 1 | 3.9 / 6.0 / 15.6 / 8.2 / 3.0 | 3.9 / 6.0 / 17.8 / 6.8 / 6.0 / 5.2 / 3.8 / 5.2 | 65.75 after |
+
+Time to £10B inside a run (rate, seed 1), before then after: run 4 3.0 / 3.0 days, run 5 1.7 / 2.0, run 6 on 0.1 to 0.3 / 1.1 to 1.5. Each run is still a little faster than the one before, never a few hours. First rebirth and the second run do not move (the head start only buys from the third run). Robots without rebirths are unchanged (no rebirth in 40 days; `pacing_sim:check` passes).
+
+The whole tree now lands on day 57 to 66, past the 45 to 50 target the owner set in 1.11.x: later on purpose (owner's call to keep or move the target). Tried: the start cash soft cap alone (£1M to the 0.25 power, or £10M to the 0.3) left runs 6 on at 2 days and the tree on day 49.75 (the level-22 start did it); a hard £125K start with the same level rule gave the same runs as the soft cap within a day.
+
+Check: `pacing_sim -- rebirths` (check_all lane c, so CI) plays the rate robot 40 days and fails if any run from the third lasts under 2.5 days (`REB_MIN_RUN`; before 1.12 runs 6 on took 2.0). smoke_test checks the full branch's start cash stays under what a rebirth needs and that early steps are as before.
 
 ## 1.11.x: tired taps removed (robot before and after)
 

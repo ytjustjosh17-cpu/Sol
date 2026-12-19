@@ -1,5 +1,10 @@
 # Changelog
 
+## Later runs stay a real game
+
+- The rebirth tree's Head start still helps, but past the first steps its start cash and start level grow much more slowly. Late runs no longer start at level 22 with billions: £10B takes a day or more again, not a few hours.
+- Nothing you own is taken away: every node stays, only how much later steps add has changed.
+
 ## Landfall: levels, ranks and challenges
 
 - Landfall now has its own level, 1 to 100, kept through a rebirth. XP comes from Landfall only: land taken, knockouts, buildings, your place and wins. Harder matches and bigger maps give more, and the first win of the day gives a bonus. Practice matches (after the day's paid ones) give a quarter.

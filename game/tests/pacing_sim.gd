@@ -26,6 +26,13 @@ const CHECK_DAYS := 7
 # purpose: the aim is to catch a pace that is several times off, not to pin
 # today's numbers (seed 1234, thorough robot, 1.5.3: £1M day 2.9, £10M day 4.9).
 const CHECK_RANGES := [["biz1", 0.0, 1.0], ["biz3", 0.2, 3.0], ["nw6", 1.0, 6.0], ["nw7", 2.0, 7.0]]
+# "rebirths" (check_all, so CI too; 1.12, owner: "pretty easy after the second
+# rebirth"): the rate robot plays REB_DAYS with every rebirth, and from the
+# third run on, every run until the whole tree must last REB_MIN_RUN days.
+const REB_DAYS := 40
+const REB_MIN_RUN := 2.5   # the rate robot waits at least 2 paid days; before 1.12 runs 6 on took 2.0
+var reb_mode := false
+var run_lengths: Array = []   # [run number, days] for every finished run
 const CHECK_WORTH := [2.0e7, 5.0e9]   # net worth after the week (1.5.3: £148M; SIM_PLAIN=1 £120M)
 var run := 1
 var run_start := 0.0
@@ -627,6 +634,7 @@ func _maybe_rebirth() -> void:
 	var d: float = (g.sim_time - g.started_at) / 86400.0
 	var got: int = g.do_rebirth()
 	print("  REBIRTH %d on day %5.1f (run took %4.1f days): +%d RBP" % [g.rebirths(), d, d - run_start, got])
+	run_lengths.append([g.rebirths(), d - run_start])
 	_pick_twist()
 	if g.rebirths() == 1:
 		print("FIRST_REBIRTH day %.2f (+%d RBP)" % [d, got])
@@ -766,6 +774,12 @@ func _run() -> void:
 		check_mode = true
 		days = CHECK_DAYS
 		args = args.slice(1)
+	elif args.size() > 0 and args[0] == "rebirths":
+		reb_mode = true
+		days = REB_DAYS
+		args = args.slice(1)
+		OS.set_environment("SIM_FULL", "1")
+		OS.set_environment("SIM_REBIRTH", "rate")
 	elif args.size() > 0:
 		days = int(args[0])
 	if args.size() > 1:
@@ -965,7 +979,28 @@ func _run() -> void:
 	if check_mode:
 		_check_ranges()
 		return
+	if reb_mode:
+		_check_runs()
+		return
 	quit()
+
+
+func _check_runs() -> void:
+	## Every run from the third until the whole tree lasts REB_MIN_RUN days.
+	var fails := 0
+	var n := 0
+	for r in run_lengths:
+		if int(r[0]) >= 3:
+			n += 1
+			var ok: bool = float(r[1]) >= REB_MIN_RUN
+			print("%s  run %d took %.1f days (at least %.1f)" % ["PASS" if ok else "FAIL", int(r[0]), float(r[1]), REB_MIN_RUN])
+			if not ok:
+				fails += 1
+	if n == 0:
+		print("FAIL  no third run finished in %d days" % REB_DAYS)
+		fails += 1
+	print("Failures: %d" % fails)
+	quit(1 if fails > 0 else 0)
 
 
 func _check_ranges() -> void:
