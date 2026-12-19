@@ -19,6 +19,15 @@ const ARCH_MAIN_MIN := 760
 const ARCH_MAIN_MAX := 880
 const ISLET_MIN := 22
 const ISLET_MAX := 46
+const CW := 64                 # the Continent (1.12)
+const CH := 54
+const CONT_MIN := 1950         # before the bays; about 1,800 to 2,300 cells stay
+const CONT_MAX := 2150
+const RW := 48                 # the River valley (1.12)
+const RH := 40
+const RIVER_MIN := 1000
+const RIVER_MAX := 1150
+const RING := [1, 5, 4, 0, 2, 3]   # neighbour indices in turn order (for ridges)
 const SEA := 0
 const PLAIN := 1
 const HILL := 2
@@ -67,13 +76,13 @@ static func make(rng: RandomNumberGenerator, w: int, h: int, nb: PackedInt32Arra
 ## gently lobed outline. With a `mass` map and `gap` > 0 it never comes within
 ## `gap` steps of land from another mass (islets stay apart).
 static func _grow(rng: RandomNumberGenerator, t: PackedByteArray, nb: PackedInt32Array, w: int, h: int,
-		start: int, target: int, mass: PackedByteArray, id: int, gap := 0) -> int:
+		start: int, target: int, mass: PackedByteArray, id: int, gap := 0, squash := Vector2.ONE, lobe := 1.0) -> int:
 	var mid := center(start, w)
 	var rad := sqrt(target * 2.6 / PI)          # the radius a round island of that size would have
 	# A gentle wobble in the outline: three random lobes.
 	var lobes := []
 	for k in 3:
-		lobes.append(Vector3(rng.randf_range(0.0, TAU), rng.randf_range(0.15, 0.35), float(k + 2)))
+		lobes.append(Vector3(rng.randf_range(0.0, TAU), rng.randf_range(0.15, 0.35) * lobe, float(k + 2)))
 	t[start] = PLAIN
 	if gap > 0:
 		mass[start] = id
@@ -93,6 +102,8 @@ static func _grow(rng: RandomNumberGenerator, t: PackedByteArray, nb: PackedInt3
 				continue
 			var d := center(c, w) - mid
 			var ang := atan2(d.y, d.x)
+			if squash != Vector2.ONE:
+				d = Vector2(d.x / squash.x, d.y / squash.y)
 			var shape := 1.0
 			for lb in lobes:
 				shape += lb.y * sin(lb.z * ang + lb.x)
@@ -394,3 +405,196 @@ static func _hex_steps(a: int, b: int, w: int) -> int:
 	var ay := -ax - az
 	var by := -bx - bz
 	return maxi(absi(ax - bx), maxi(absi(ay - by), absi(az - bz)))
+
+
+# ---- 1.12: the Continent and the River valley ---------------------------------
+
+## What the last make_river() laid down (for tests and the screen's art):
+## "river" the sea cells of the channel inside the land, "fords" the land
+## cells that cross it, "path" the channel's centre line from edge to edge.
+static var last_river := {}
+
+
+## The Continent: one big landmass of about 1,800 to 2,300 cells with a ragged
+## coast, a few bays cut into it, hill ranges and up to 14 towns spread well
+## apart. One piece always (bays never cut it in two). Seeded like make().
+static func make_continent(rng: RandomNumberGenerator, w: int, h: int, nb: PackedInt32Array) -> PackedByteArray:
+	var n := w * h
+	var t := PackedByteArray()
+	var mass := PackedByteArray()
+	for attempt in 8:
+		t = PackedByteArray()
+		t.resize(n)
+		mass = PackedByteArray()
+		mass.resize(n)
+		var target := rng.randi_range(CONT_MIN, CONT_MAX)
+		var start := (h / 2 + rng.randi_range(-2, 2)) * w + w / 2 + rng.randi_range(-3, 3)
+		_grow(rng, t, nb, w, h, start, target, mass, 0, 0, Vector2(1.22, 1.0 / 1.22), 0.5)
+		# Bays: sea channels from the coast towards the middle.
+		var mid := center(start, w)
+		var coast := PackedInt32Array()
+		for i in n:
+			if t[i] != SEA and _coastal(i, t, nb):
+				coast.append(i)
+		for k in rng.randi_range(3, 5):
+			var c := coast[rng.randi_range(0, coast.size() - 1)]
+			for s in rng.randi_range(6, 12):
+				if t[c] == SEA and s > 0:
+					break
+				t[c] = SEA
+				var best := -1
+				var best_d := INF
+				for m in 6:
+					var j := nb[c * 6 + m]
+					if j < 0 or t[j] == SEA:
+						continue
+					var dd := center(j, w).distance_to(mid) + rng.randf() * 1.4
+					if dd < best_d:
+						best_d = dd
+						best = j
+				if best < 0:
+					break
+				c = best
+		_fill_lakes(t, nb, w, h)
+		_keep_largest(t, nb, mass)
+		var land := _land_list(t).size()
+		if land >= 1800 and land <= 2300:
+			break
+	_ranges(rng, t, nb, rng.randi_range(9, 12), 22, 40)
+	_towns(rng, t, nb, w, 14)
+	return t
+
+
+## Ridges of hills: a few random walks that turn gently, one or two cells wide.
+static func _ranges(rng: RandomNumberGenerator, t: PackedByteArray, nb: PackedInt32Array, count: int, len_min: int, len_max: int) -> void:
+	var lands := _land_list(t)
+	for k in count:
+		var c := lands[rng.randi_range(0, lands.size() - 1)]
+		var d := rng.randi_range(0, 5)
+		for s in rng.randi_range(len_min, len_max):
+			if t[c] == PLAIN:
+				t[c] = HILL
+			if rng.randf() < 0.7:
+				var side := nb[c * 6 + RING[(d + 1) % 6]]
+				if side >= 0 and t[side] == PLAIN:
+					t[side] = HILL
+				var side2 := nb[c * 6 + RING[(d + 5) % 6]]
+				if rng.randf() < 0.3 and side2 >= 0 and t[side2] == PLAIN:
+					t[side2] = HILL
+			var roll := rng.randf()
+			if roll < 0.18:
+				d = (d + 1) % 6
+			elif roll < 0.36:
+				d = (d + 5) % 6
+			var j := nb[c * 6 + RING[d]]
+			if j < 0 or t[j] == SEA:
+				break
+			c = j
+
+
+## The River valley: one landmass cut in two by a winding river of sea cells
+## (1 to 2 wide) from the top edge to the bottom edge, crossed by 2 to 4 land
+## fords. The river joins the open sea at both ends, so it counts as sea (boats
+## sail it). The land stays one piece. Details land in last_river.
+static func make_river(rng: RandomNumberGenerator, w: int, h: int, nb: PackedInt32Array) -> PackedByteArray:
+	var n := w * h
+	var t := PackedByteArray()
+	var mass := PackedByteArray()
+	mass.resize(n)
+	for attempt in 16:
+		t = PackedByteArray()
+		t.resize(n)
+		var target := rng.randi_range(RIVER_MIN, RIVER_MAX)
+		var start := (h / 2) * w + w / 2 + rng.randi_range(-2, 2)
+		_grow(rng, t, nb, w, h, start, target, mass, 0, 0, Vector2(1.18, 1.0 / 1.18), 0.55)
+		_fill_lakes(t, nb, w, h)
+		var snap := t.duplicate()
+		# The centre line, top row to bottom row, one hex step down each time.
+		var c0 := w * rng.randf_range(0.36, 0.64)
+		var c1 := w * rng.randf_range(0.36, 0.64)
+		var amp := rng.randf_range(2.5, 5.0)
+		var freq := rng.randf_range(0.28, 0.45)
+		var ph := rng.randf_range(0.0, TAU)
+		var cur := int(c0)
+		var path := PackedInt32Array([cur])
+		for r in range(1, h):
+			var want := lerpf(c0, c1, float(r) / float(h - 1)) + amp * sin(r * freq + ph)
+			var dl := nb[cur * 6 + 4]
+			var dr := nb[cur * 6 + 5]
+			var cl := absf(float(dl % w) - want)
+			var cr := absf(float(dr % w) - want)
+			cur = dl if (cl < cr or (cl == cr and rng.randf() < 0.5)) else dr
+			path.append(cur)
+		var river := PackedInt32Array()
+		var wide := PackedByteArray()
+		wide.resize(h)
+		var run_w := rng.randf() < 0.5
+		for r in h:
+			if rng.randf() < 0.2:
+				run_w = not run_w
+			wide[r] = 1 if run_w else 0
+			var c := path[r]
+			river.append(c)
+			if wide[r] == 1:
+				var e := nb[c * 6 + 1]
+				if e >= 0 and e / w == r:
+					river.append(e)
+		for c in river:
+			t[c] = SEA
+		# Fords: rows where both banks are land, kept apart.
+		var rows := []
+		for r in range(3, h - 3):
+			var c := path[r]
+			var left := nb[c * 6]
+			var rc := c if wide[r] == 0 else nb[c * 6 + 1]
+			var right := nb[rc * 6 + 1]
+			if left >= 0 and right >= 0 and snap[left] != SEA and snap[right] != SEA and snap[c] != SEA and snap[rc] != SEA:
+				rows.append(r)
+		var want_f := rng.randi_range(2, 4)
+		var fords := PackedInt32Array()
+		var used := PackedInt32Array()
+		var guard := 0
+		while used.size() < want_f and not rows.is_empty() and guard < 60:
+			guard += 1
+			var r: int = rows[rng.randi_range(0, rows.size() - 1)]
+			var far := true
+			for u in used:
+				if absi(u - r) < 6:
+					far = false
+			if not far:
+				continue
+			used.append(r)
+		if used.size() < 2:
+			continue
+		for r in used:
+			for rr in [r, r + 1]:
+				if rr >= h - 1 or (rr == r + 1 and not rows.has(rr)):
+					continue
+				var c := path[rr]
+				fords.append(c)
+				t[c] = PLAIN
+				if wide[rr] == 1:
+					var e := nb[c * 6 + 1]
+					fords.append(e)
+					t[e] = PLAIN
+		_keep_largest(t, nb, mass)
+		var land := _land_list(t)
+		if land.size() < 750:
+			continue
+		# Both banks need real land.
+		var west := 0
+		for i in land:
+			var r := i / w
+			if (i % w) < (path[r] % w):
+				west += 1
+		if west < land.size() * 3 / 10 or west > land.size() * 7 / 10:
+			continue
+		var sea_river := PackedInt32Array()
+		for c in river:
+			if t[c] == SEA:
+				sea_river.append(c)
+		last_river = {"river": sea_river, "fords": fords, "path": path}
+		break
+	_hills(rng, t, nb)
+	_towns(rng, t, nb, w, 10)
+	return t
