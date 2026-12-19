@@ -20,11 +20,27 @@
 - Ask a truce partner to be your ally and share the win. Break it and you are named a traitor.
 - Rivals gang up on a runaway leader, guard their weak borders and use every building.
 - A live feed of what happens, a clearer troop bar, and a short replay of the match at the end.
+## Speed: pages open at once
+
+- Invest, the PC, Roulette, Blackjack and the other later pages are now got ready quietly in the background a moment after the game starts. Opening one the first time no longer stalls (Invest took over a second on a fast PC; now about 30 ms).
+- Loading a save is about 4 times quicker: a save with nothing wrong in it skips the slow repair checks.
+- New speed bench (`tools/bench.sh`, docs/PERFORMANCE.md) and a speed check in every test run.
+
+## Stress test fixes
+
+- Setting the phone's clock back while Sol was shut no longer keeps the x2 business boost (or its wait) running for days.
+- A typed bet of "1,5M" is no longer read as £15M; only thousands commas like "1,200" are read.
+- Buy a PC before it opens says why ("Opens with 1 company"), not "Need -£200 more".
+- The Level tile shows the new price straight after a level up, so a quick second tap pays what it shows.
+- A game's name drops hidden and right-to-left characters, as channel names already did.
+- Updates and cloud save cope with odd replies (wrong types, huge bodies) instead of stopping, and the web host sends safer headers.
 
 ## Auto-sell honours Auto deposit
 
 - With Auto deposit on, mining's Auto-sell now puts its money in the bank, like all other earnings. Before, it always went to cash.
 - The Crypto Miner's Auto-sell line says where the money goes: "the bank" or "cash".
+
+Released as v1.11.11.
 
 ## Landfall: islands, boats and buildings
 

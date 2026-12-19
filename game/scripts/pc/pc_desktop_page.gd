@@ -138,7 +138,7 @@ func _buy() -> void:
 		return
 	if not Game.can_buy_pc():
 		Motion.shake(buy_b)
-		Kit.toast("Need %s more" % Game.money_short(Game.pc_price() - Game.cash))
+		Kit.toast(Game.pc_buy_problem())
 		return
 	if Game.buy_pc():
 		AppWindow.bought()

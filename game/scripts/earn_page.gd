@@ -1599,6 +1599,7 @@ func _on_level_up() -> void:
 		_card.celebrate()
 		Kit.toast("Level %d · %s a tap" % [Game.level, Game.money_short(shown_tap())], true)
 		Game.flush_changes()
+		_tick()   # the tile shows the new price at once: a quick second tap must see what it pays
 	elif Game.level < Data.MAX_LEVEL:
 		Motion.shake(_level_btn)
 		var wait := afford(Game.level_cost())

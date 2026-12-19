@@ -78,6 +78,10 @@ func save_json() -> String:
 	return light.substr(0, light.length() - 1) + tail + "}"
 
 
+# Any number that could be 1e60 or more: an exponent of 60 or more, or a run of
+# 60 digits. With none, every number is finite and under _too_big's limit.
+static var _big_num := RegEx.create_from_string("[eE]\\+?0*([6-9][0-9]|[0-9]{3,})|[0-9]{60,}")
+var _read_clean := false   # the last _read_save's text had no such number
 static var _bad_num := RegEx.create_from_string("[:\\[,]-?(inf|nan)[,\\]}]")
 
 
@@ -621,7 +625,7 @@ static func _all_finite(v, depth := 0) -> bool:
 	return true
 
 
-func save_problem(d: Dictionary) -> String:
+func save_problem(d: Dictionary, numbers_ok := false) -> String:
 	## Why a backup code's data can't be used ("" when it's fine): every field
 	## this version knows must have the type it saves, and no number may be
 	## inf or NaN. Checked before anything is written.
@@ -631,13 +635,20 @@ func save_problem(d: Dictionary) -> String:
 			return "field %s has the wrong type" % k
 	if not _num(d.get("version")) or not _num(d.get("cash")):
 		return "no version or cash"
-	if not _all_finite(d):
+	# numbers_ok: the text had no number of 1e60 or more (_read_clean) and
+	# nothing changed it since, so both walks would pass.
+	if not numbers_ok and not _all_finite(d):
 		return "a number is not finite"
-	if _too_big(d):
+	if not numbers_ok and _too_big(d):
 		return "a number is far too big"
 	var ver := float(d.get("version"))
 	if ver < 1.0 or ver > float(SAVE_VERSION):
 		return "unknown save version"
+	# Savings and chips are never below zero in play (cash can be, a little, by a loan).
+	for pair in [["bank", "saved"], ["casino", "chips"]]:
+		var box = d.get(pair[0], {})
+		if typeof(box) == TYPE_DICTIONARY and _num(box.get(pair[1], 0.0)) and float(box.get(pair[1], 0.0)) < 0.0:
+			return "%s is below zero" % pair[1]
 	var lv := float(d.get("level", 1))
 	if lv < 1.0 or lv > 1000.0:
 		return "level out of range"
@@ -749,9 +760,16 @@ func _read_save(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {}
-	var parsed = JSON.parse_string(f.get_as_text())
+	var text := f.get_as_text()
 	f.close()
+	var parsed = JSON.parse_string(text)
 	# 1.4: a number too big for a float (1e999 in the text) reads as inf; repair it.
+	# Speed pass: a text with no number of 1e60 or more (the usual save) has
+	# nothing to repair, so the walk is skipped (_read_clean also lets
+	# save_problem skip its number walks). Same result, about 10 ms less.
+	_read_clean = typeof(parsed) == TYPE_DICTIONARY and _big_num.search(text) == null
+	if _read_clean:
+		return parsed
 	return _finite(parsed) if typeof(parsed) == TYPE_DICTIONARY else {}
 
 
@@ -1306,6 +1324,7 @@ func _pick_save() -> Dictionary:
 			continue
 		seen = true
 		var r := _read_save(path)
+		var clean := _read_clean
 		var why := "it can't be read" if r.is_empty() else ""
 		if why == "" and save_version_of(r) > SAVE_VERSION:
 			# An older Sol (an old Sol.exe in Downloads) must not load and
@@ -1327,7 +1346,7 @@ func _pick_save() -> Dictionary:
 				_keep_old_save(path, ver)   # S3: the file as it was, once, before the upgrade
 			r = _migrate(r)
 			fixed += tidy_save(r)
-			why = save_problem(r)
+			why = save_problem(r, clean and ver == SAVE_VERSION)   # an upgraded save is walked in full
 			if why == "" and fixed > 0:
 				why = fixed_text(fixed, tidy_fixed if fixed == tidy_fixed.size() else PackedStringArray(["version"]) + tidy_fixed)
 		if why == "":
@@ -1759,6 +1778,12 @@ func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) ->
 	## its neighbour's value, so lists of prices and flags keep their length.
 	if a.is_empty():
 		return 0
+	if _tidy_fast and _all_plain_nums(a):
+		# Speed pass: a list of finite numbers (price histories, most lists)
+		# has nothing to put right whatever kind is wanted of it: its own kind
+		# is the majority, and a number fits a number. Same answer as below.
+		if ref.is_empty() or _kind_of(ref[0]) == "n" or _kind_of(ref[0]) == "?" or _kind_of(ref[0]) == "":
+			return 0
 	var want := ""
 	if not ref.is_empty():
 		want = _kind_of(ref[0])
@@ -1806,6 +1831,21 @@ func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) ->
 		a[i] = a[j]
 		n += _fixed("%s[%d]" % [path, i])
 	return n
+
+
+static var _tidy_fast := true   # bench_test turns it off to check both give the same
+
+
+static func _all_plain_nums(a: Array) -> bool:
+	## Every item a finite number (the usual list in a save).
+	for x in a:
+		var t := typeof(x)
+		if t == TYPE_FLOAT:
+			if not is_finite(x):
+				return false
+		elif t != TYPE_INT:
+			return false
+	return true
 
 
 static func fixed_text(n: int, paths: PackedStringArray) -> String:
@@ -1950,7 +1990,9 @@ func rename_slot(n: int, name: String) -> String:
 	## the name kept.
 	var clean := ""
 	for ch in name.strip_edges():
-		if ch.unicode_at(0) >= 32 and ch.unicode_at(0) != 127:
+		var c := ch.unicode_at(0)
+		# No control, zero-width or direction-flipping characters (as channel names).
+		if c >= 32 and c != 127 and not (c >= 0x200B and c <= 0x200F) and not (c >= 0x2028 and c <= 0x202E) and c != 0xFEFF:
 			clean += ch
 	clean = clean.substr(0, SLOT_NAME_MAX).strip_edges()
 	var d := _slots_read()
@@ -2555,6 +2597,7 @@ func load_game() -> void:
 	pip = pip_clean(_field(d, "pip", {}))
 	mega = mega_clean(_field(d, "mega", {}))
 	lf = lf_clean(_field(d, "lf", {}))   # 1.11 (before recalc: the x2 is in income)
+	clamp_buffs()
 	unlocks = unlocks_clean(_field(d, "unlocks", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
 	videos = _vids_clean(_field(d, "videos", []))
@@ -2599,6 +2642,19 @@ func load_game() -> void:
 	_start_visit()
 	if not counters.has("rivals"):
 		counters["rivals"] = float(rivals_beaten())
+
+
+func clamp_buffs() -> void:
+	## After a load: no buff or wait runs past its own length from now. The clock
+	## set back while Sol was shut (so the in-play pull-back never saw it) once
+	## kept a 4 h x2 running, and its wait, for as long as the clock stayed back.
+	var t := now()
+	boost_until = minf(boost_until, t + BOOST_LEN_S)
+	boost_ready_at = minf(boost_ready_at, boost_until + BOOST_COOLDOWN_S)
+	ibost_until = minf(ibost_until, t + IBOOST_LEN_S)
+	ibost_ready_at = minf(ibost_ready_at, ibost_until + IBOOST_COOLDOWN_S)
+	if lf.has("b_until") and _num(lf["b_until"]):
+		lf["b_until"] = minf(float(lf["b_until"]), t + Data.LF_BOOST_S)
 
 
 # The ui keys that are settings (Settings page, casino mute, backup reminder).

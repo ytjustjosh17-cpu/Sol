@@ -84,7 +84,7 @@ func _on_chip() -> void:
 		return
 	if not Game.can_buy_pc():
 		Motion.shake(chip)
-		Kit.toast("Need %s more" % Game.money_short(Game.pc_price() - Game.cash))
+		Kit.toast(Game.pc_buy_problem())
 		return
 	if Game.buy_pc():
 		Kit.haptic("success")   # AppWindow.bought(), not named: the PC compiles when first opened

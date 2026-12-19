@@ -72,7 +72,7 @@ static func read(result: int, status: int, body: PackedByteArray, want: String) 
 	## {ok, value}: value is the field wanted ("code" or "data"), checked, or
 	## the message to show.
 	var j = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS else null
-	var err := String(j.get("error", "")) if typeof(j) == TYPE_DICTIONARY else ""
+	var err := Updater.text_of(j, "error")   # any other type is no error word (it once stopped the reply)
 	if result == HTTPRequest.RESULT_SUCCESS and status == 409 and err == NEWER:
 		return {"ok": false, "value": NEWER}
 	if result == HTTPRequest.RESULT_SUCCESS and status == 200 and typeof(j) == TYPE_DICTIONARY and typeof(j.get(want)) == TYPE_STRING:
@@ -87,6 +87,7 @@ static func read(result: int, status: int, body: PackedByteArray, want: String) 
 func _ready() -> void:
 	_http = HTTPRequest.new()
 	_http.timeout = TIMEOUT
+	_http.body_size_limit = 2 << 20   # a backup code is well under the server's 900K
 	add_child(_http)
 	_http.request_completed.connect(_done)
 
