@@ -1,5 +1,11 @@
 # Changelog
 
+## Speed: pages open at once
+
+- Invest, the PC, Roulette, Blackjack and the other later pages are now got ready quietly in the background a moment after the game starts. Opening one the first time no longer stalls (Invest took over a second on a fast PC; now about 30 ms).
+- Loading a save is about 4 times quicker: a save with nothing wrong in it skips the slow repair checks.
+- New speed bench (`tools/bench.sh`, docs/PERFORMANCE.md) and a speed check in every test run.
+
 ## Stress test fixes
 
 - Setting the phone's clock back while Sol was shut no longer keeps the x2 business boost (or its wait) running for days.

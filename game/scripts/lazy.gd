@@ -29,6 +29,51 @@ const SAVES_PAGE := "res://scripts/saves_page.gd"
 const STATS_CHART := "res://scripts/stats_chart.gd"
 
 
+# Speed pass (bench, 1.11.12): the pages above compile on a worker thread a
+# moment after start, most likely first, one at a time, so the first tap on
+# Invest (1.3 s of compiling on a fast PC) or the PC opens at once. A page
+# opened before its turn waits for its own load (the loader shares it), never
+# for the whole list. Not on the web (no threads there) and not in test runs
+# (a -s script), which keep the old first-open path; tests call warm() itself.
+const WARM := [INVEST_PAGE, PROFILE_PAGE, ITEMS_PAGE, PC_DESKTOP, PC_APP_PAGE, CASINO_PAGE,
+	SETTINGS_PAGE, BANK_PAGE, REBIRTH_PAGE, ACHIEVEMENTS_PAGE, STATS_PAGE, ASSET_DETAIL,
+	PROPERTY_DETAIL, SAVES_PAGE, CASINO_GAME, "res://scripts/roulette_page.gd",
+	"res://scripts/blackjack_page.gd", "res://scripts/slots_page.gd", "res://scripts/forge_page.gd",
+	"res://scripts/plinko_page.gd", "res://scripts/crash_page.gd", "res://scripts/sicbo_page.gd",
+	"res://scripts/video_poker_page.gd", "res://scripts/race_page.gd", "res://scripts/tower_page.gd"]
+const WARM_DELAY_S := 1.5   # after the first frames: start-up stays as fast as before
+static var warm_left: Array = []
+static var _warm_cur := ""
+
+
+static func warm_wanted() -> bool:
+	## The real game on a device with threads (not the web, not a test run).
+	var tree := Engine.get_main_loop() as SceneTree
+	return not OS.has_feature("web") and tree != null and tree.get_script() == null and OS.get_processor_count() > 1
+
+
+static func warm(tree: SceneTree, delay := WARM_DELAY_S) -> void:
+	## Compiles every page in WARM on a worker thread, one after another.
+	if not warm_left.is_empty() or _warm_cur != "":
+		return
+	warm_left = WARM.duplicate()
+	if delay > 0.0:
+		await tree.create_timer(delay).timeout
+	var t0 := Time.get_ticks_msec()
+	while not warm_left.is_empty():
+		_warm_cur = String(warm_left.pop_front())
+		if not ResourceLoader.has_cached(_warm_cur) and ResourceLoader.load_threaded_request(_warm_cur, "", false) == OK:
+			while ResourceLoader.load_threaded_get_status(_warm_cur) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await tree.process_frame
+			ResourceLoader.load_threaded_get(_warm_cur)   # done: hand it to the cache
+	_warm_cur = ""
+	GameLog.info("app", "Pages ready in the background in %d ms" % (Time.get_ticks_msec() - t0))
+
+
+static func warm_done() -> bool:
+	return warm_left.is_empty() and _warm_cur == ""
+
+
 static func script(path: String) -> Script:
 	## The script at `path`, compiled. One left half-loaded in the cache (a
 	## test script that failed to compile before the autoloads existed

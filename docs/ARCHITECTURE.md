@@ -83,6 +83,10 @@ Money in: every pound earned (income, rent, dividends, taps, suns, deals, reward
 
 `application/run/low_processor_mode` is on: the game runs every frame (60 a second, `run/max_fps`), but the screen is drawn again only when something on it changed (a label's text, a tween, a `queue_redraw()`). Nothing may depend on a steady draw rate: no shader uses `TIME`, and anything that moves asks for its own redraw. Pages refresh at most 4 times a second (`Page.REFRESH_MS`); a costly drawing redraws on a refresh only when its data changed (`RebirthMap.redraw_if_changed()`, `AssetDetail._redraw_chart()`). Scenes that animate throttle with `Kit.redraw_step()`. Measure with a scratch script under xvfb (software GL, a fair stand-in for a slow phone): CPU time from `/proc/<pid>/stat` and frames drawn from `RenderingServer.frame_post_draw`; numbers are in CHANGELOG 1.10.2. The smoke test (`_lean`) checks the setting and the map's guard.
 
+## Pages compiled in the background (1.11.12)
+
+`Lazy.warm()` compiles the later pages' scripts (`Lazy.WARM`: Invest, Profile, Items, the PC, the casino and its games, ...) on a worker thread, one at a time, 1.5 s after start (`main.gd` `_ready`, only when `Lazy.warm_wanted()`: not the web, not a test run). A page opened first waits for its own load only. Loading skips the number walks for a save text with no number of 1e60 or more (`_big_num`, `_read_clean`, `save_problem(d, numbers_ok)`), and `tidy_save` skips lists of plain numbers. Numbers and proof: docs/PERFORMANCE.md, `bench_test -- check`.
+
 ## Signals from Game
 
 | Signal | Who listens | Meaning |

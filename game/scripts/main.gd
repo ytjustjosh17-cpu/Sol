@@ -47,6 +47,8 @@ func _ready() -> void:
 		set_process_input(false)
 		set_process_unhandled_key_input(false)
 		return
+	if Lazy.warm_wanted():
+		Lazy.warm(get_tree())   # speed pass: later pages compile on a worker thread
 	add_child(CloudSync.new())   # 1.9.x: one cloud code per game, kept up to date (CloudSync.me)
 	WebHost.keep_storage()   # 1.10 D2: a browser keeps the games when space runs low
 	Game.secret_found.connect(_on_secret)
