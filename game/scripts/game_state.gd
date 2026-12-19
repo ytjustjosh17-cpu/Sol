@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 52   # 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 53   # 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -8069,7 +8069,8 @@ func recalc() -> void:
 	_div_cache.clear()
 	_lf_x = lf_mult()   # 1.11: Landfall's x2 on companies and rent (dividends come on the hour)
 	_lf_e = _lf_extra_h()
-	income_per_hour = safe_money(b + d + r) if _lf_e == 0.0 else safe_money(b + d + r + _lf_e)
+	_lf_b = lf_income_bonus() * (b / (2.0 if ibost_active() else 1.0) + r)   # 1.12: the level bonus, on plain companies and rent (like the x2)
+	income_per_hour = safe_money(b + d + r) if _lf_e == 0.0 and _lf_b == 0.0 else safe_money(b + d + r + _lf_e + _lf_b)
 	cash = safe_money(cash)   # 1.4: never NaN or past MONEY_MAX
 	_gm_live = -1.0
 	_mark()
@@ -9594,6 +9595,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	lf["b_until"] = 0.0
 	recalc()
 	var base := income_per_hour
+	var lf_lvl_h := _lf_b   # the level bonus runs the whole time (never doubled by the x2)
 	var biz_base := business_per_hour()
 	# 1.3: time-window twists (weekend, lunch, night) pay by when the time
 	# away happened, not by the rate at the moment you come back.
@@ -9611,7 +9613,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if lf_part > 0.0:
 		# The x2 doubles companies and rent for the seconds it ran; with the
 		# business x2 too, companies pay x2 + x2 = x4 (boosts add up).
-		gained += ((Data.LF_BOOST_MULT - 1.0) * (base - dividends_per_hour()) * lf_part + biz_base * lf_ib) / 3600.0
+		gained += ((Data.LF_BOOST_MULT - 1.0) * (base - dividends_per_hour() - lf_lvl_h) * lf_part + biz_base * lf_ib) / 3600.0
 	var exp0 := int(counters.get("expansions", 0))
 	var mined0 := float(counters.get("mined_value", 0.0))
 	var sold0 := float(counters.get("mined_sold", 0.0))
@@ -13171,13 +13173,15 @@ func _earn_goal(hours: float, floor_v: float) -> float:
 var lf := lf_default()
 var _lf_x := 1.0   # the x2 recalc() last saw (1.0 when none)
 var _lf_e := 0.0   # what it added to income_per_hour (an hour)
+var _lf_b := 0.0   # 1.12: what the level bonus added (an hour); never in rewards, caps or loans
 
 
 static func lf_default() -> Dictionary:
 	return {"played": 0, "wins": {"easy": 0, "normal": 0, "hard": 0}, "tut": false,
 		"day": -1, "plays": 0, "won": {"easy": -1, "normal": -1, "hard": -1},
 		"b_day": -1, "b_used": false, "b_until": 0.0, "open": {},
-		"send": Data.LF_SEND_DEFAULT, "size": "small"}
+		"send": Data.LF_SEND_DEFAULT, "map": "island", "mode": "ffa",
+		"xp": 0, "rp": 0, "xw": -1, "ch": lf_ch_default(), "look": lf_look_default(), "tot": lf_tot_default()}
 
 
 static func lf_send_clean(v: int) -> int:
@@ -13196,13 +13200,42 @@ func lf_set_send(v: int) -> void:
 
 
 func lf_size() -> String:
-	## The map size picked on Landfall's home: "small" or "large".
-	return str(lf.get("size", "small"))
+	## The old two-size view of the map: "small" (island, daily) or "large".
+	var m := lf_map()
+	return "small" if m == "island" or m == "daily" else "large"
 
 
 func lf_set_size(s: String) -> void:
+	## Old callers: "small" is the island, "large" the archipelago.
 	if Data.LF_SIZES.has(s):
-		lf["size"] = s
+		lf_set_map("island" if s == "small" else "archipelago")
+
+
+func lf_map() -> String:
+	## The map picked on Landfall's home (a locked one reads as the island).
+	var m := str(lf.get("map", "island"))
+	return m if Data.LF_MAPS.has(m) and lf_unlocked(m) else "island"
+
+
+func lf_set_map(kind: String) -> bool:
+	## Refused for an unknown or locked map.
+	if not Data.LF_MAPS.has(kind) or not lf_unlocked(kind):
+		return false
+	lf["map"] = kind
+	return true
+
+
+func lf_mode() -> String:
+	## "ffa" (free for all) or "team" (once its level is reached).
+	var m := str(lf.get("mode", "ffa"))
+	return m if Data.LF_MODES.has(m) and (m == "ffa" or lf_unlocked("team")) else "ffa"
+
+
+func lf_set_mode(m: String) -> bool:
+	if not Data.LF_MODES.has(m) or (m == "team" and not lf_unlocked("team")):
+		return false
+	lf["mode"] = m
+	return true
 
 
 static func lf_clean(v) -> Dictionary:
@@ -13218,8 +13251,19 @@ static func lf_clean(v) -> Dictionary:
 	out["b_until"] = _fnum(d, "b_until")
 	if _num(d.get("send")) and is_finite(float(d["send"])):
 		out["send"] = lf_send_clean(int(float(d["send"])))
-	if Data.LF_SIZES.has(str(d.get("size", ""))):
-		out["size"] = str(d["size"])
+	var sz := str(d.get("size", ""))
+	if Data.LF_SIZES.has(sz):
+		out["map"] = "island" if sz == "small" else "archipelago"   # an older record
+	if Data.LF_MAPS.has(str(d.get("map", ""))):
+		out["map"] = str(d["map"])
+	if Data.LF_MODES.has(str(d.get("mode", ""))):
+		out["mode"] = str(d["mode"])
+	out["xp"] = mini(1000000000, int(_fnum(d, "xp")))
+	out["rp"] = mini(1000000, int(_fnum(d, "rp")))
+	out["xw"] = int(float(d["xw"])) if _num(d.get("xw")) and is_finite(float(d["xw"])) and float(d["xw"]) >= -1.0 else -1
+	out["look"] = lf_look_clean(d.get("look"))
+	out["tot"] = lf_tot_clean(d.get("tot"))
+	out["ch"] = lf_ch_clean(d.get("ch"))
 	for k in ["day", "b_day"]:
 		out[k] = int(float(d[k])) if _num(d.get(k)) and is_finite(float(d[k])) and float(d[k]) >= -1.0 else -1
 	for k in ["wins", "won"]:
@@ -13243,7 +13287,7 @@ func lf_mult() -> float:
 func _ip_plain() -> float:
 	## Income per hour without the Landfall x2 (what rewards, deals, suns and
 	## taps' income share are sized by). The same number as before when off.
-	if _lf_e == 0.0:
+	if _lf_e == 0.0 and _lf_b == 0.0:
 		return income_per_hour
 	return safe_money(float(_income_parts.get("biz", 0.0)) + float(_income_parts.get("div", 0.0)) + float(_income_parts.get("rent", 0.0)))
 
@@ -13384,12 +13428,17 @@ func lf_abandon() -> void:
 		_mark()
 
 
-func lf_finish(diff: String, place: int, out: bool, players: int) -> Dictionary:
-	## Pays a finished match: {"ok", "pay", "bonus", "boost" (x2 earned now)}.
-	## Refused (ok false, nothing paid) without an open match of that
-	## difficulty, or sooner than LF_MIN_S after its start (the match stays
-	## open then).
-	var none := {"ok": false, "pay": 0.0, "bonus": 0.0, "boost": false}
+func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) -> Dictionary:
+	## Pays a finished match: {"ok", "pay", "bonus", "boost" (x2 earned now)}
+	## and, from 1.12, "xp", "parts", "level_from", "level_to", "unlocked"
+	## (names), "rank_from", "rank_to", "rp" (points changed), "challenges"
+	## (texts finished now). info (all optional): map, mode, taken, kos,
+	## builds, rivals, won. Refused (ok false, nothing paid, no XP) without an
+	## open match of that difficulty, or sooner than LF_MIN_S after its start
+	## (the match stays open then).
+	var none := {"ok": false, "pay": 0.0, "bonus": 0.0, "boost": false, "xp": 0, "parts": [],
+		"level_from": lf_level(), "level_to": lf_level(), "unlocked": [], "rank_from": str(lf_rank()["name"]),
+		"rank_to": str(lf_rank()["name"]), "rp": 0, "challenges": []}
 	var o: Dictionary = lf.get("open", {})
 	if o.is_empty() or String(o.get("diff", "")) != diff:
 		return none
@@ -13402,6 +13451,13 @@ func lf_finish(diff: String, place: int, out: bool, players: int) -> Dictionary:
 	var bonus := lf_bonus_quote(diff) if win else 0.0
 	var today := _today()
 	var boost := win and int(lf.get("b_day", -1)) < today
+	# 1.12: XP, rank and challenges, quoted before anything changes.
+	var inf := _lf_info(diff, place, out, players, info)
+	var xq := lf_xp_quote(diff, place, out, players, inf)
+	var practice := _lf_practice(diff)
+	var lvl0 := lf_level()
+	var rank0 := lf_rank()
+	var rp_d := 0 if practice else _lf_rp_delta(diff, place, out, players, inf)
 	if sim_time < 0.0:
 		_guard_strict()   # an older backup can't come back to claim again
 	lf["open"] = {}
@@ -13414,12 +13470,45 @@ func lf_finish(diff: String, place: int, out: bool, players: int) -> Dictionary:
 	if pay + bonus > 0.0:
 		_pay(pay + bonus)   # a reward (Auto deposit banks it)
 		_bump("lf_paid", pay + bonus)
-	GameLog.info("landfall", "Match over (%s): place %d of %d%s, paid %s%s%s" % [diff, place, players, ", out" if out else "",
-		money(pay), (", bonus " + money(bonus)) if bonus > 0.0 else "", ", x2 earned" if boost else ""])
+	lf["xp"] = mini(1000000000, int(lf.get("xp", 0)) + int(xq["xp"]))
+	if bool(inf["won"]) and int(lf.get("xw", -1)) < today:
+		lf["xw"] = today
+	lf["rp"] = maxi(0, int(lf.get("rp", 0)) + rp_d)
+	var tot: Dictionary = lf["tot"]
+	tot["kos"] = int(tot["kos"]) + int(inf["kos"])
+	tot["taken"] = int(tot["taken"]) + int(inf["taken"])
+	tot["builds"] = int(tot["builds"]) + int(inf["builds"])
+	var mk := str(inf["map"])
+	(tot["by_map"] as Dictionary)[mk] = int((tot["by_map"] as Dictionary).get(mk, 0)) + 1
+	var bp: int = 0 if out else place
+	var prev_best := int((tot["best"] as Dictionary).get(mk, 0))
+	if bp > 0 and (prev_best == 0 or bp < prev_best):
+		(tot["best"] as Dictionary)[mk] = bp
+	var done := _lf_ch_progress(diff, place, out, inf)
+	var ch_xp: int = done["xp"]
+	if ch_xp > 0:
+		lf["xp"] = mini(1000000000, int(lf["xp"]) + ch_xp)
+	var lvl1 := lf_level()
+	var un: Array[String] = []
+	var pairs: Array = []
+	for id in Data.LF_UNLOCKS.keys():
+		var need := int(Data.LF_UNLOCKS[id])
+		if need > lvl0 and need <= lvl1:
+			pairs.append([need, str(Data.LF_UNLOCK_NAMES.get(id, id))])
+	pairs.sort_custom(func(x, y): return int(x[0]) < int(y[0]))
+	for pr in pairs:
+		un.append(str(pr[1]))
+	var texts: Array[String] = []
+	for t in done["texts"]:
+		texts.append(str(t))
+	GameLog.info("landfall", "Match over (%s): place %d of %d%s, paid %s%s%s, %d XP%s" % [diff, place, players, ", out" if out else "",
+		money(pay), (", bonus " + money(bonus)) if bonus > 0.0 else "", ", x2 earned" if boost else "", int(xq["xp"]), (", level %d" % lvl1) if lvl1 != lvl0 else ""])
 	recalc()
 	save_game()
 	flush_changes()
-	return {"ok": true, "pay": pay, "bonus": bonus, "boost": boost}
+	return {"ok": true, "pay": pay, "bonus": bonus, "boost": boost, "xp": int(xq["xp"]), "parts": xq["parts"],
+		"level_from": lvl0, "level_to": lvl1, "unlocked": un, "rank_from": str(rank0["name"]),
+		"rank_to": str(lf_rank()["name"]), "rp": rp_d, "challenges": texts, "challenge_xp": ch_xp}
 
 
 func lf_boost_have() -> bool:
@@ -13462,7 +13551,359 @@ func lf_set_tutorial_seen() -> void:
 
 
 func lf_stats() -> Dictionary:
-	return {"played": int(lf.get("played", 0)), "wins": (lf.get("wins", {}) as Dictionary).duplicate()}
+	var tot: Dictionary = lf.get("tot", lf_tot_default())
+	return {"played": int(lf.get("played", 0)), "wins": (lf.get("wins", {}) as Dictionary).duplicate(),
+		"kos": int(tot.get("kos", 0)), "taken": int(tot.get("taken", 0)), "builds": int(tot.get("builds", 0)),
+		"best": (tot.get("best", {}) as Dictionary).duplicate(), "by_map": (tot.get("by_map", {}) as Dictionary).duplicate()}
+
+
+# ---- Landfall 1.12: XP, levels, rank, challenges, looks -------------------------
+
+static func lf_tot_default() -> Dictionary:
+	return {"kos": 0, "taken": 0, "builds": 0, "by_map": {}, "best": {}}
+
+
+static func lf_tot_clean(v) -> Dictionary:
+	var out := lf_tot_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	for k in ["kos", "taken", "builds"]:
+		out[k] = mini(1000000000, int(_fnum(d, k)))
+	for k in ["by_map", "best"]:
+		var src: Dictionary = d[k] if typeof(d.get(k)) == TYPE_DICTIONARY else {}
+		for m in Data.LF_MAPS:
+			if _num(src.get(m)) and is_finite(float(src[m])) and float(src[m]) >= 1.0:
+				out[k][m] = mini(1000000000, int(float(src[m]))) if k == "by_map" else clampi(int(float(src[m])), 1, 12)
+	return out
+
+
+static func lf_look_default() -> Dictionary:
+	var out := {}
+	for slot in Data.LF_LOOK_SLOTS:
+		out[slot] = str(Data.LF_LOOKS[slot][0]["id"])
+	return out
+
+
+static func lf_look_clean(v) -> Dictionary:
+	## Known ids only (whether a level opens one is checked when it is read).
+	var out := lf_look_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	for slot in Data.LF_LOOK_SLOTS:
+		var id := str((v as Dictionary).get(slot, ""))
+		for e in Data.LF_LOOKS[slot]:
+			if str(e["id"]) == id:
+				out[slot] = id
+	return out
+
+
+static func lf_ch_default() -> Dictionary:
+	return {"d": -1, "w": -1, "daily": [], "weekly": []}
+
+
+static func _lf_ch_spec(id: String) -> Dictionary:
+	for c in Data.LF_CHALLENGES:
+		if str(c["id"]) == id:
+			return c
+	return {}
+
+
+static func lf_ch_clean(v) -> Dictionary:
+	## Saved challenge progress: each entry must name a pool challenge of its
+	## period; anything else rolls again.
+	var out := lf_ch_default()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	for pair in [["d", "daily", Data.LF_CH_DAILY], ["w", "weekly", Data.LF_CH_WEEKLY]]:
+		var key := str(pair[0])
+		var lst := str(pair[1])
+		if not (_num(d.get(key)) and is_finite(float(d[key])) and float(d[key]) >= 0.0 and typeof(d.get(lst)) == TYPE_ARRAY):
+			continue
+		var items: Array = []
+		var seen := {}
+		for e in d[lst]:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var id := str(e.get("id", ""))
+			var spec := _lf_ch_spec(id)
+			if spec.is_empty() or str(spec["kind"]) != lst or seen.has(id):
+				continue
+			seen[id] = true
+			items.append({"id": id, "have": mini(int(_fnum(e, "have")), int(spec["need"])), "done": bool(e.get("done", false)) if typeof(e.get("done")) == TYPE_BOOL else false})
+		if items.size() == pair[2]:
+			out[key] = int(float(d[key]))
+			out[lst] = items
+	return out
+
+
+static func lf_xp_for(level: int) -> int:
+	## Total XP to reach a level (level 1 is 0).
+	if level <= 1:
+		return 0
+	return int(round(Data.LF_XP_A * pow(float(mini(level, Data.LF_MAX_LEVEL) - 1), Data.LF_XP_P)))
+
+
+static func lf_level_for(xp: int) -> int:
+	var lo := 1
+	var hi := Data.LF_MAX_LEVEL
+	while lo < hi:
+		var mid := (lo + hi + 1) / 2
+		if lf_xp_for(mid) <= xp:
+			lo = mid
+		else:
+			hi = mid - 1
+	return lo
+
+
+func lf_xp() -> int:
+	return maxi(0, int(lf.get("xp", 0)))
+
+
+func lf_level() -> int:
+	return lf_level_for(lf_xp())
+
+
+func lf_level_progress() -> Dictionary:
+	## {"level", "into" (XP past this level's start), "need" (XP this level takes, 0 at the top), "total"}.
+	var xp := lf_xp()
+	var lv := lf_level_for(xp)
+	if lv >= Data.LF_MAX_LEVEL:
+		return {"level": lv, "into": 0, "need": 0, "total": xp}
+	var start := lf_xp_for(lv)
+	return {"level": lv, "into": xp - start, "need": lf_xp_for(lv + 1) - start, "total": xp}
+
+
+func lf_unlocked(id: String) -> bool:
+	return lf_level() >= lf_unlock_level(id)
+
+
+func lf_unlock_level(id: String) -> int:
+	return int(Data.LF_UNLOCKS.get(id, 1))
+
+
+func lf_perks(diff: String) -> Dictionary:
+	## The head start a match begins with: troops +1% per 5 levels (10% at
+	## most), gold +1% per 10 (5% at most); half of both on Hard.
+	var lv := lf_level()
+	var t := minf(Data.LF_PERK_TROOPS_MAX, 0.01 * float(lv / Data.LF_PERK_TROOPS_STEP))
+	var g := minf(Data.LF_PERK_GOLD_MAX, 0.01 * float(lv / Data.LF_PERK_GOLD_STEP))
+	var k := Data.LF_PERK_HARD if diff == "hard" else 1.0
+	return {"troops": t * k, "gold": g * k}
+
+
+func lf_income_bonus() -> float:
+	## +1% on companies and rent per full 10 levels, at most 10% (folded into
+	## income per hour by recalc(); rewards, caps and loans never see it).
+	return minf(Data.LF_INCOME_MAX, Data.LF_INCOME_PER * float(lf_level() / Data.LF_INCOME_STEP))
+
+
+func lf_look() -> Dictionary:
+	## The four picks; one a level no longer reaches reads as the default.
+	var out := lf_look_default()
+	var saved: Dictionary = lf.get("look", {})
+	var lv := lf_level()
+	for slot in Data.LF_LOOK_SLOTS:
+		for e in Data.LF_LOOKS[slot]:
+			if str(e["id"]) == str(saved.get(slot, "")) and int(e["lvl"]) <= lv:
+				out[slot] = str(e["id"])
+	return out
+
+
+func lf_set_look(slot: String, id: String) -> bool:
+	if not Data.LF_LOOKS.has(slot):
+		return false
+	for e in Data.LF_LOOKS[slot]:
+		if str(e["id"]) == id and int(e["lvl"]) <= lf_level():
+			(lf["look"] as Dictionary)[slot] = id
+			_save_soon = true
+			return true
+	return false
+
+
+func lf_rank() -> Dictionary:
+	var pts := maxi(0, int(lf.get("rp", 0)))
+	var i := 0
+	for k in Data.LF_RANK_PTS.size():
+		if pts >= int(Data.LF_RANK_PTS[k]):
+			i = k
+	var nxt := int(Data.LF_RANK_PTS[i + 1]) if i + 1 < Data.LF_RANK_PTS.size() else -1
+	return {"name": str(Data.LF_RANKS[i]), "i": i, "pts": pts, "floor": int(Data.LF_RANK_PTS[i]), "next": nxt}
+
+
+func _lf_practice(diff: String) -> bool:
+	## The match being finished pays no money (past LF_PAID_PER_DAY a day).
+	var o: Dictionary = lf.get("open", {})
+	if String(o.get("diff", "")) == diff:
+		return not bool(o.get("full", false)) and not bool(o.get("late", false))
+	return lf_share_next() <= 0.0
+
+
+func _lf_info(diff: String, place: int, out: bool, players: int, info: Dictionary) -> Dictionary:
+	## A match's facts, cleaned (every number a whole one inside its cap).
+	var win := place == 1 and not out
+	var rv := int(_fnum(info, "rivals", float(maxi(1, players - 1))))
+	var mp := str(info.get("map", lf_map()))
+	var md := str(info.get("mode", lf_mode()))
+	return {"map": mp if Data.LF_MAPS.has(mp) else "island", "mode": md if Data.LF_MODES.has(md) else "ffa",
+		"taken": mini(Data.LF_TAKEN_MAX, int(_fnum(info, "taken"))), "kos": mini(Data.LF_KOS_MAX, int(_fnum(info, "kos"))),
+		"builds": mini(Data.LF_BUILDS_MAX, int(_fnum(info, "builds"))), "rivals": clampi(rv, 1, 12),
+		"won": bool(info.get("won", win)) if typeof(info.get("won", win)) == TYPE_BOOL else win}
+
+
+func lf_xp_quote(diff: String, place: int, out: bool, players: int, info := {}) -> Dictionary:
+	## What lf_finish would add now: {"xp", "parts": [[label, XP], ...]} (the
+	## parts add up to xp). A practice match (no money) gives a quarter; the
+	## first win of the day adds a flat bonus; a match never gives over
+	## LF_XP_CAP before those. Challenge XP comes on top, when one finishes.
+	var parts: Array = []
+	if not Data.LF_XP_DIFF.has(diff):
+		return {"xp": 0, "parts": parts}
+	place = clampi(place, 1, maxi(1, players))
+	var inf := _lf_info(diff, place, out, players, info)
+	var sub := 0
+	var pl: int = Data.LF_XP_OUT if out else int(Data.LF_XP_PLACE[mini(place - 1, Data.LF_XP_PLACE.size() - 1)])
+	parts.append(["Place", pl])
+	var land := mini(Data.LF_XP_LAND_MAX, int(float(inf["taken"]) * Data.LF_XP_LAND_PER))
+	parts.append(["Land taken", land])
+	var kos := mini(Data.LF_XP_KO_MAX, int(inf["kos"]) * Data.LF_XP_KO)
+	parts.append(["Knockouts", kos])
+	var bld := mini(Data.LF_XP_BUILD_MAX, int(inf["builds"]) * Data.LF_XP_BUILD)
+	parts.append(["Buildings", bld])
+	var wn: int = Data.LF_XP_WIN if bool(inf["won"]) else 0
+	parts.append(["Win", wn])
+	sub = pl + land + kos + bld + wn
+	var m := float(Data.LF_XP_DIFF[diff]) * float(Data.LF_XP_MAP.get(str(inf["map"]), 1.0))
+	m *= clampf(1.0 + Data.LF_XP_RIVAL_STEP * float(int(inf["rivals"]) - 4), 0.9, 1.3)
+	if str(inf["mode"]) == "team":
+		m *= Data.LF_XP_TEAM
+	var scaled := int(round(float(sub) * m))
+	if scaled != sub:
+		parts.append(["Difficulty and map", scaled - sub])
+	var total := scaled
+	if total > Data.LF_XP_CAP:
+		parts.append(["Match limit", Data.LF_XP_CAP - total])
+		total = Data.LF_XP_CAP
+	if bool(inf["won"]) and int(lf.get("xw", -1)) < _today():
+		parts.append(["First win today", Data.LF_XP_FIRST_WIN])
+		total += Data.LF_XP_FIRST_WIN
+	if _lf_practice(diff):
+		var q := int(round(float(total) * Data.LF_XP_PRACTICE))
+		parts.append(["Practice match", q - total])
+		total = q
+	return {"xp": total, "parts": parts}
+
+
+func _lf_rp_delta(diff: String, place: int, out: bool, players: int, inf: Dictionary) -> int:
+	## Rank points: a win earns most (more on Hard and bigger maps), second a
+	## little, the last place or a knockout loses some on Normal and Hard.
+	var mm := float(Data.LF_RP_MAP.get(str(inf["map"]), 1.0))
+	if bool(inf["won"]) and not out:
+		return int(round(float(Data.LF_RP_WIN[diff]) * mm))
+	if out or (place == players and place > 2):
+		return -int(round(float(Data.LF_RP_LOSS[diff]) * mm))
+	if place == 2:
+		return int(round(float(Data.LF_RP_SECOND[diff]) * mm))
+	return 0
+
+
+# Challenges: picked when a day (or week) starts, from the pool for that
+# period, by a generator seeded with the day (or week) number, skipping ones
+# whose map or mode the level hasn't opened.
+
+static func _lf_week(day: int) -> int:
+	return (day + 3) / 7   # weeks start on a Monday (day 0 was a Thursday)
+
+
+func _lf_ch_open(spec: Dictionary) -> bool:
+	var mp := str(spec.get("map", ""))
+	if mp != "" and not lf_unlocked(mp):
+		return false
+	return not (str(spec.get("mode", "")) == "team" and not lf_unlocked("team"))
+
+
+func _lf_ch_roll(kind: String, key: int) -> Array:
+	var pool: Array = []
+	for c in Data.LF_CHALLENGES:
+		if str(c["kind"]) == kind and _lf_ch_open(c):
+			pool.append(str(c["id"]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("lfch:%s:%d" % [kind, key])
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	var n := Data.LF_CH_DAILY if kind == "daily" else Data.LF_CH_WEEKLY
+	var out: Array = []
+	for i in mini(n, pool.size()):
+		out.append({"id": pool[i], "have": 0, "done": false})
+	return out
+
+
+func _lf_ch_ensure() -> void:
+	var ch: Dictionary = lf["ch"]
+	var today := _today()
+	if int(ch.get("d", -1)) < today or (ch.get("daily", []) as Array).size() != Data.LF_CH_DAILY:
+		ch["d"] = today
+		ch["daily"] = _lf_ch_roll("daily", today)
+		_save_soon = true
+	var wk := _lf_week(today)
+	if int(ch.get("w", -1)) < wk or (ch.get("weekly", []) as Array).size() != Data.LF_CH_WEEKLY:
+		ch["w"] = wk
+		ch["weekly"] = _lf_ch_roll("weekly", wk)
+		_save_soon = true
+
+
+func lf_challenges() -> Dictionary:
+	## Today's 3 and this week's 3: [{"id", "text", "need", "have", "xp", "done"}].
+	_lf_ch_ensure()
+	var out := {"daily": [], "weekly": []}
+	for lst in ["daily", "weekly"]:
+		for e in (lf["ch"] as Dictionary)[lst]:
+			var spec := _lf_ch_spec(str(e["id"]))
+			out[lst].append({"id": str(e["id"]), "text": str(spec["text"]), "need": int(spec["need"]),
+				"have": mini(int(e["have"]), int(spec["need"])), "xp": int(spec["xp"]), "done": bool(e["done"])})
+	return out
+
+
+func _lf_ch_progress(diff: String, place: int, out: bool, inf: Dictionary) -> Dictionary:
+	## Counts a finished match towards the open challenges; returns the XP of
+	## those that finish now (once each) and their texts.
+	_lf_ch_ensure()
+	var xp := 0
+	var texts: Array = []
+	for lst in ["daily", "weekly"]:
+		for e in (lf["ch"] as Dictionary)[lst]:
+			if bool(e["done"]):
+				continue
+			var spec := _lf_ch_spec(str(e["id"]))
+			var dsp := str(spec.get("diff", ""))
+			if dsp == "normal+" and diff == "easy":
+				continue
+			if dsp != "" and dsp != "normal+" and dsp != diff:
+				continue
+			if str(spec.get("map", "")) != "" and str(spec["map"]) != str(inf["map"]):
+				continue
+			if str(spec.get("mode", "")) != "" and str(spec["mode"]) != str(inf["mode"]):
+				continue
+			var add := 0
+			match str(spec["stat"]):
+				"played": add = 1
+				"win": add = 1 if bool(inf["won"]) else 0
+				"taken": add = int(inf["taken"])
+				"kos": add = int(inf["kos"])
+				"builds": add = int(inf["builds"])
+				"top3": add = 1 if (not out and place <= 3) else 0
+			if add <= 0:
+				continue
+			e["have"] = mini(int(e["have"]) + add, int(spec["need"]))
+			if int(e["have"]) >= int(spec["need"]):
+				e["done"] = true
+				xp += int(spec["xp"])
+				texts.append(str(spec["text"]))
+	return {"xp": xp, "texts": texts}
 
 
 func _lf_days_to(today: int) -> void:
@@ -13473,6 +13914,14 @@ func _lf_days_to(today: int) -> void:
 	for df in Data.LF_DIFFS:
 		if int(lf["won"].get(df, -1)) > today:
 			lf["won"][df] = today
+	if int(lf.get("xw", -1)) > today:
+		lf["xw"] = today   # 1.12: the first-win XP stays used
+	var ch: Dictionary = lf.get("ch", {})
+	if not ch.is_empty():
+		if int(ch.get("d", -1)) > today:
+			ch["d"] = today   # today's challenges stay as they are (done ones can't pay twice)
+		if int(ch.get("w", -1)) > _lf_week(today):
+			ch["w"] = _lf_week(today)
 
 
 # ==== number formatting ===================================================

@@ -439,6 +439,120 @@ const LF_BOOST_S := 600.0
 # instant fake finish).
 const LF_MIN_S := 45.0
 
+# ---- Landfall 1.12: levels, ranks, challenges, looks --------------------------
+# BALANCE.md "Landfall levels (1.12)" has the maths. Maps and modes:
+const LF_MAPS := ["island", "archipelago", "continent", "river", "daily"]
+const LF_MODES := ["ffa", "team"]
+const LF_MAP_NAMES := {"island": "Island", "archipelago": "Archipelago", "continent": "Continent", "river": "River", "daily": "Daily"}
+const LF_MAX_LEVEL := 100
+# Total XP to reach level L is LF_XP_A * (L - 1) ^ LF_XP_P (level 1 is 0): about 4,900 for level 10,
+# 42,000 for 50 and 102,000 for 100.
+const LF_XP_A := 300.0
+const LF_XP_P := 1.27
+# One match's XP: place (1st, 2nd, 3rd, lower; knocked out last), then land,
+# knockouts, buildings and a win, all by caps, times the multipliers below.
+const LF_XP_PLACE := [60, 35, 20, 10]
+const LF_XP_OUT := 5
+const LF_XP_LAND_PER := 0.1       # a point for each 10 cells taken...
+const LF_XP_LAND_MAX := 50        # ...up to this many
+const LF_XP_KO := 15
+const LF_XP_KO_MAX := 60
+const LF_XP_BUILD := 3
+const LF_XP_BUILD_MAX := 30
+const LF_XP_WIN := 40
+const LF_XP_FIRST_WIN := 100      # the first win of each day (flat, after the multipliers)
+const LF_XP_DIFF := {"easy": 0.6, "normal": 1.0, "hard": 1.6}
+const LF_XP_MAP := {"island": 1.0, "archipelago": 1.2, "continent": 1.4, "river": 1.3, "daily": 1.2}
+const LF_XP_TEAM := 1.1
+const LF_XP_RIVAL_STEP := 0.03    # each rival over 4 adds this (0.9 to 1.3 in all)
+const LF_XP_CAP := 400            # most one match gives (before the practice quarter)
+const LF_XP_PRACTICE := 0.25      # a match past LF_PAID_PER_DAY pays no money: a quarter of the XP
+const LF_TAKEN_MAX := 3000        # what one match may report (a cheap guard, never reached)
+const LF_KOS_MAX := 12
+const LF_BUILDS_MAX := 60
+# What each level opens (level needed).
+const LF_UNLOCKS := {"port": 2, "factory": 4, "continent": 3, "river": 6, "team": 8, "bombard": 10, "daily": 5}
+const LF_UNLOCK_NAMES := {"port": "Ports", "factory": "Factories", "continent": "Continent map", "river": "River map", "team": "Team games", "bombard": "Bombards", "daily": "Daily map"}
+# Perks at the start of a match: troops +1% per 5 levels (10% at most), gold +1% per 10 (5% at most), halved on Hard.
+const LF_PERK_TROOPS_STEP := 5
+const LF_PERK_TROOPS_MAX := 0.10
+const LF_PERK_GOLD_STEP := 10
+const LF_PERK_GOLD_MAX := 0.05
+const LF_PERK_HARD := 0.5
+# Income bonus in the main game: +1% on companies and rent per full 10 levels, 10% at most.
+const LF_INCOME_STEP := 10
+const LF_INCOME_PER := 0.01
+const LF_INCOME_MAX := 0.10
+# Ranks: floors in points. A win on a map's bigger size and a harder difficulty earns more.
+const LF_RANKS := ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion"]
+const LF_RANK_PTS := [0, 200, 500, 1000, 1800, 3000]
+const LF_RP_WIN := {"easy": 8, "normal": 20, "hard": 32}
+const LF_RP_SECOND := {"easy": 3, "normal": 8, "hard": 14}
+const LF_RP_LOSS := {"easy": 0, "normal": 6, "hard": 10}   # last place, or knocked out (taken off)
+const LF_RP_MAP := {"island": 1.0, "archipelago": 1.25, "continent": 1.5, "river": 1.25, "daily": 1.0}
+# Challenges: a pool for each period; 3 daily and 3 weekly are picked by the day / week number.
+# stat: played | win | taken | kos | builds | top3 (a match in the first three). diff "normal+" means Normal or Hard.
+# map and mode narrow what counts ("" any).
+const LF_CHALLENGES := [
+	{"id": "d_play2", "kind": "daily", "text": "Play 2 matches", "stat": "played", "need": 2, "xp": 40},
+	{"id": "d_play3", "kind": "daily", "text": "Play 3 matches", "stat": "played", "need": 3, "xp": 60},
+	{"id": "d_win1", "kind": "daily", "text": "Win a match", "stat": "win", "need": 1, "xp": 60},
+	{"id": "d_winn", "kind": "daily", "text": "Win a match on Normal", "stat": "win", "need": 1, "diff": "normal+", "xp": 80},
+	{"id": "d_winh", "kind": "daily", "text": "Win a match on Hard", "stat": "win", "need": 1, "diff": "hard", "xp": 120},
+	{"id": "d_land300", "kind": "daily", "text": "Take 300 land", "stat": "taken", "need": 300, "xp": 50},
+	{"id": "d_land600", "kind": "daily", "text": "Take 600 land", "stat": "taken", "need": 600, "xp": 80},
+	{"id": "d_ko1", "kind": "daily", "text": "Knock out a rival", "stat": "kos", "need": 1, "xp": 40},
+	{"id": "d_ko3", "kind": "daily", "text": "Knock out 3 rivals", "stat": "kos", "need": 3, "xp": 80},
+	{"id": "d_build5", "kind": "daily", "text": "Build 5 buildings", "stat": "builds", "need": 5, "xp": 40},
+	{"id": "d_build10", "kind": "daily", "text": "Build 10 buildings", "stat": "builds", "need": 10, "xp": 70},
+	{"id": "d_team", "kind": "daily", "text": "Win a team game", "stat": "win", "need": 1, "mode": "team", "xp": 90},
+	{"id": "d_daily", "kind": "daily", "text": "Play the Daily map", "stat": "played", "need": 1, "map": "daily", "xp": 50},
+	{"id": "d_arch", "kind": "daily", "text": "Win on the Archipelago", "stat": "win", "need": 1, "map": "archipelago", "xp": 90},
+	{"id": "d_top3", "kind": "daily", "text": "Finish in the top 3 twice", "stat": "top3", "need": 2, "xp": 50},
+	{"id": "d_isle", "kind": "daily", "text": "Win on the Island", "stat": "win", "need": 1, "map": "island", "xp": 50},
+	{"id": "w_play10", "kind": "weekly", "text": "Play 10 matches", "stat": "played", "need": 10, "xp": 200},
+	{"id": "w_win5", "kind": "weekly", "text": "Win 5 matches", "stat": "win", "need": 5, "xp": 250},
+	{"id": "w_winh2", "kind": "weekly", "text": "Win 2 matches on Hard", "stat": "win", "need": 2, "diff": "hard", "xp": 300},
+	{"id": "w_land3000", "kind": "weekly", "text": "Take 3,000 land", "stat": "taken", "need": 3000, "xp": 220},
+	{"id": "w_ko15", "kind": "weekly", "text": "Knock out 15 rivals", "stat": "kos", "need": 15, "xp": 250},
+	{"id": "w_build40", "kind": "weekly", "text": "Build 40 buildings", "stat": "builds", "need": 40, "xp": 200},
+	{"id": "w_team3", "kind": "weekly", "text": "Win 3 team games", "stat": "win", "need": 3, "mode": "team", "xp": 300},
+	{"id": "w_daily3", "kind": "weekly", "text": "Play the Daily map 3 times", "stat": "played", "need": 3, "map": "daily", "xp": 200},
+	{"id": "w_cont", "kind": "weekly", "text": "Win on the Continent", "stat": "win", "need": 1, "map": "continent", "xp": 260},
+	{"id": "w_river", "kind": "weekly", "text": "Win on the River", "stat": "win", "need": 1, "map": "river", "xp": 260},
+]
+const LF_CH_DAILY := 3
+const LF_CH_WEEKLY := 3
+# Looks: ids and names; the screen owns the colours and pictures (UI.LF_BORDER_*). Level 1 has a default of each.
+const LF_LOOKS := {
+	"border": [
+		{"id": "ivory", "name": "Ivory", "lvl": 1}, {"id": "sky", "name": "Sky", "lvl": 8},
+		{"id": "mint", "name": "Mint", "lvl": 16}, {"id": "coral", "name": "Coral", "lvl": 24},
+		{"id": "amber", "name": "Amber", "lvl": 34}, {"id": "violet", "name": "Violet", "lvl": 46},
+		{"id": "gold", "name": "Gold", "lvl": 62}, {"id": "ember", "name": "Ember", "lvl": 80},
+	],
+	"pattern": [
+		{"id": "solid", "name": "Solid", "lvl": 1}, {"id": "stripes", "name": "Stripes", "lvl": 12},
+		{"id": "checks", "name": "Checks", "lvl": 30}, {"id": "rays", "name": "Rays", "lvl": 55},
+	],
+	"flag": [
+		{"id": "sun", "name": "Sun", "lvl": 1}, {"id": "wave", "name": "Wave", "lvl": 3},
+		{"id": "peak", "name": "Peak", "lvl": 7}, {"id": "tower", "name": "Tower", "lvl": 13},
+		{"id": "star", "name": "Star", "lvl": 20}, {"id": "leaf", "name": "Leaf", "lvl": 28},
+		{"id": "crown", "name": "Crown", "lvl": 38}, {"id": "anchor", "name": "Anchor", "lvl": 50},
+		{"id": "comet", "name": "Comet", "lvl": 66}, {"id": "phoenix", "name": "Phoenix", "lvl": 85},
+	],
+	"title": [
+		{"id": "recruit", "name": "Recruit", "lvl": 1}, {"id": "scout", "name": "Scout", "lvl": 5},
+		{"id": "settler", "name": "Settler", "lvl": 10}, {"id": "captain", "name": "Captain", "lvl": 15},
+		{"id": "warden", "name": "Warden", "lvl": 25}, {"id": "marshal", "name": "Marshal", "lvl": 35},
+		{"id": "admiral", "name": "Admiral", "lvl": 45}, {"id": "tactician", "name": "Tactician", "lvl": 55},
+		{"id": "warlord", "name": "Warlord", "lvl": 65}, {"id": "sovereign", "name": "Sovereign", "lvl": 75},
+		{"id": "legend", "name": "Legend", "lvl": 90}, {"id": "champion", "name": "Sol Champion", "lvl": 100},
+	],
+}
+const LF_LOOK_SLOTS := ["border", "pattern", "flag", "title"]
+
 
 static func pc_app(id: String) -> Dictionary:
 	for a in PC_APPS:

@@ -956,10 +956,10 @@ func _run() -> void:
 			int(habit_log["wheel"]), int(habit_log["restock"]), int(habit_log["convert"]), g.money_short(float(g.counters.get("div_reinvested", 0.0))),
 			int(g.counters.get("goals_done", 0)), int(g.counters.get("cal_weeks", 0)), left_waiting])
 	if _lf_on():
-		print("LANDFALL %d matches, %d wins (stats: %d played), paid %s + bonus %s = %.2f%% of all earned; x2 earned %d, used %d; %.0f min played; quote mismatches %d, refused %d" % [
+		print("LANDFALL %d matches, %d wins (stats: %d played), paid %s + bonus %s = %.2f%% of all earned; x2 earned %d, used %d; %.0f min played; quote mismatches %d, refused %d; level %d (%d XP), +%.0f%% income, rank %s" % [
 			int(lf_log["matches"]), int(lf_log["wins"]), int(g.lf_stats()["played"]), g.money_short(float(lf_log["pay"])), g.money_short(float(lf_log["bonus"])),
 			100.0 * (float(lf_log["pay"]) + float(lf_log["bonus"])) / maxf(1.0, g.total_earned), int(lf_log["earned"]), int(lf_log["boosts"]), float(lf_log["secs"]) / 60.0,
-			int(lf_log["quote_bad"]), int(lf_log["refused"])])
+			int(lf_log["quote_bad"]), int(lf_log["refused"]), g.lf_level(), g.lf_xp(), 100.0 * g.lf_income_bonus(), str(g.lf_rank()["name"])])
 	var open_wait: float = g.sim_time - step_t if (g.sim_time - g.started_at) / 86400.0 > 21.0 else 0.0
 	print("DESERT longest wait between real steps after day 21: %.1f h (ended day %.1f); open now %.1f h" % [float(desert[0]) / 3600.0, float(desert[1]), open_wait / 3600.0])
 	if check_mode:
@@ -1420,7 +1420,7 @@ const LF_TO_NORMAL := 5
 const LF_TO_HARD := 8
 var lf_rng := RandomNumberGenerator.new()
 var lf_plan: Array = []   # today's matches: [diff, won, place, out, players, seconds]
-var lf_log := {"matches": 0, "wins": 0, "pay": 0.0, "bonus": 0.0, "boosts": 0, "earned": 0, "quote_bad": 0, "refused": 0, "secs": 0.0}
+var lf_log := {"matches": 0, "wins": 0, "pay": 0.0, "bonus": 0.0, "boosts": 0, "earned": 0, "quote_bad": 0, "refused": 0, "secs": 0.0, "xp": 0}
 var sess_i := 0
 var session_n := 4
 
@@ -1477,12 +1477,24 @@ func _lf_play() -> float:
 			continue
 		g.sim_time += float(m[5])
 		var quote: float = g.lf_quote(df, int(m[2]), bool(m[3])) + (g.lf_bonus_quote(df) if bool(m[1]) else 0.0)
-		var got: Dictionary = g.lf_finish(df, int(m[2]), bool(m[3]), int(m[4]))
+		# 1.12: the match's facts, from how it went (the robot plays no real
+		# map): a win takes a lot of land and knocks out rivals, a second
+		# place some, a knock-out almost none. Island, free for all.
+		var won := bool(m[1])
+		var place := int(m[2])
+		var info := {"map": "island", "mode": "ffa", "won": won, "rivals": int(m[4]) - 1,
+			"kos": 2 if won else (1 if place == 2 and not bool(m[3]) else 0),
+			"taken": 400 if won else (250 if place <= 2 else 120), "builds": 8 if won else 4}
+		var xq: Dictionary = g.lf_xp_quote(df, place, bool(m[3]), int(m[4]), info)
+		var got: Dictionary = g.lf_finish(df, place, bool(m[3]), int(m[4]), info)
 		if not bool(got.get("ok", false)):
 			lf_log["refused"] += 1
 			continue
 		if absf(float(got["pay"]) + float(got["bonus"]) - quote) > absf(quote) * 1e-9:
 			lf_log["quote_bad"] += 1
+		if int(got.get("xp", -1)) != int(xq["xp"]):
+			lf_log["quote_bad"] += 1
+		lf_log["xp"] += int(got.get("xp", 0)) + int(got.get("challenge_xp", 0))
 		lf_log["matches"] += 1
 		lf_log["wins"] += 1 if bool(m[1]) else 0
 		lf_log["pay"] += float(got["pay"])
