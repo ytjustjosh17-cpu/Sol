@@ -4,7 +4,11 @@ extends SceneTree
 ##   $G --headless --path game -s res://tests/landfall_bots.gd -- --n=300 --diff=easy --style=casual
 ## With no --diff or --style it plays every difficulty and style.
 ## --seed=N starts the seeds elsewhere (default 1000). --size=small|large picks
-## the map (default small; both: --size=small,large).
+## the map the old way (default small; both: --size=small,large).
+## 1.12: --map=island,archipelago,continent,river,daily picks maps by name
+## (wins over --size), --mode=ffa,team plays free for all or teams (teams 2 or
+## 3 with 1 or 2 bot allies, cycling by seed) and --pick starts every match in
+## the spawn pick phase (the bot must pick or begin).
 ##
 ## Columns: win (1st), top2, out (knocked out), early (over before 60 s),
 ## lead (the steady leader changed at least once after 60 s), still (matches
@@ -23,6 +27,9 @@ func _initialize() -> void:
 	var trace := false
 	var tune := {}
 	var sizes := ["small"]
+	var maps := []
+	var modes := ["ffa"]
+	var pick := false
 	for a in OS.get_cmdline_user_args():
 		var s := String(a)
 		if s.begins_with("--n="):
@@ -33,6 +40,12 @@ func _initialize() -> void:
 			styles = Array(s.get_slice("=", 1).split(","))
 		elif s.begins_with("--size="):
 			sizes = Array(s.get_slice("=", 1).split(","))
+		elif s.begins_with("--map="):
+			maps = Array(s.get_slice("=", 1).split(","))
+		elif s.begins_with("--mode="):
+			modes = Array(s.get_slice("=", 1).split(","))
+		elif s.begins_with("--pick"):
+			pick = true
 		elif s.begins_with("--seed="):
 			seed0 = int(s.get_slice("=", 1))
 		elif s.begins_with("--tune="):
@@ -44,22 +57,38 @@ func _initialize() -> void:
 	Sim = load("res://scripts/pc/landfall/lf_sim.gd")
 	Bot = load("res://scripts/pc/landfall/lf_player_bot.gd")
 	Sim.set("tune", tune)
+	if maps.is_empty():
+		for sz in sizes:
+			maps.append("island" if String(sz) == "small" else "archipelago")
 	if trace:
-		_trace(String(diffs[0]), String(styles[0]), seed0, String(sizes[0]))
+		_trace(String(diffs[0]), String(styles[0]), seed0, String(maps[0]), String(modes[0]), pick)
 		quit(0)
 		return
-	print("size  diff    style     n    win   top2  out   early lead  still end   ms")
-	for sz in sizes:
-		for d in diffs:
-			for st in styles:
-				var r := run(String(d), String(st), n, seed0, String(sz))
-				print("%-5s %-7s %-8s %4d  %4.0f%% %4.0f%% %3.0f%%  %3.0f%%  %3.0f%%  %3.0f%%  %4.0fs %4.0f" % [sz, d, st, n,
-					r.win * 100.0, r.top2 * 100.0, r.out * 100.0, r.early * 100.0, r.lead * 100.0, r.still * 100.0, r.end, r.ms])
+	print("map         mode diff    style     n    win   top2  out   early lead  still end    ms")
+	for mp in maps:
+		for md in modes:
+			for d in diffs:
+				for st in styles:
+					var r := run(String(d), String(st), n, seed0, String(mp), String(md), pick)
+					print("%-11s %-4s %-7s %-8s %4d  %4.0f%% %4.0f%% %3.0f%%  %3.0f%%  %3.0f%%  %3.0f%%  %4.0fs %5.0f" % [mp, md, d, st, n,
+						r.win * 100.0, r.top2 * 100.0, r.out * 100.0, r.early * 100.0, r.lead * 100.0, r.still * 100.0, r.end, r.ms])
 	quit(0)
 
 
-static func play(Sim_: GDScript, Bot_: GDScript, diff: String, style: String, seed: int, size := "small") -> Dictionary:
-	var sim = Sim_.new(seed, diff, -1, size)
+## The match options for a map and mode (team games cycle 2 or 3 teams with 1 or 2 allies by seed).
+static func opts_for(map: String, mode: String, seed: int, pick := false) -> Dictionary:
+	var o := {"map": map, "pick": pick}
+	if map == "daily":
+		o["day"] = seed
+	if mode == "team":
+		var k := seed % 4
+		o["teams"] = 2 if k < 2 else 3
+		o["allies"] = 1 + (k % 2)
+	return o
+
+
+static func play(Sim_: GDScript, Bot_: GDScript, diff: String, style: String, seed: int, map := "island", mode := "ffa", pick := false) -> Dictionary:
+	var sim = Sim_.new(seed, diff, -1, "small", opts_for(map, mode, seed, pick))
 	var bot = Bot_.new(style, seed)
 	var stable := 0
 	var cand := 0
@@ -68,6 +97,8 @@ static func play(Sim_: GDScript, Bot_: GDScript, diff: String, style: String, se
 	var late_moves := 0
 	while not sim.over():
 		bot.act(sim)
+		if sim.picking():
+			sim.begin()          # a bot that did not pick must not hang the match
 		sim.step()
 		var dirty: PackedInt32Array = sim.take_dirty()
 		if sim.tick > sim.match_ticks() - 1200:
@@ -91,7 +122,7 @@ static func play(Sim_: GDScript, Bot_: GDScript, diff: String, style: String, se
 	return res
 
 
-func run(diff: String, style: String, n: int, seed0: int, size := "small") -> Dictionary:
+func run(diff: String, style: String, n: int, seed0: int, map := "island", mode := "ffa", pick := false) -> Dictionary:
 	var win := 0
 	var top2 := 0
 	var out := 0
@@ -102,7 +133,7 @@ func run(diff: String, style: String, n: int, seed0: int, size := "small") -> Di
 	var end_sum := 0.0
 	var t0 := Time.get_ticks_usec()
 	for k in n:
-		var r := play(Sim, Bot, diff, style, seed0 + k, size)
+		var r := play(Sim, Bot, diff, style, seed0 + k, map, mode, pick)
 		if int(r.place) == 1 and not bool(r.out):
 			win += 1
 		if int(r.place) <= 2 and not bool(r.out):
@@ -124,14 +155,16 @@ func run(diff: String, style: String, n: int, seed0: int, size := "small") -> Di
 
 
 ## --trace: one match, a line every 10 s (cells/troops/cap per player).
-func _trace(diff: String, style: String, seed: int, size := "small") -> void:
-	var sim = Sim.new(seed, diff, -1, size)
+func _trace(diff: String, style: String, seed: int, map := "island", mode := "ffa", pick := false) -> void:
+	var sim = Sim.new(seed, diff, -1, "small", opts_for(map, mode, seed, pick))
 	var bot = Bot.new(style, seed)
 	print("land ", sim.land_cells(), " players ", sim.player_count())
 	for p in range(1, sim.player_count() + 1):
 		print("  ", p, " ", sim.players[p].name, " ", sim.players[p].kind)
 	while not sim.over():
 		bot.act(sim)
+		if sim.picking():
+			sim.begin()
 		sim.step()
 		sim.take_dirty()
 		for e in sim.events():
