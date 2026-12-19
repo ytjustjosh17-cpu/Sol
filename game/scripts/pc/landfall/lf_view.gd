@@ -29,8 +29,6 @@ extends Control
 ## Taps: the nearest hex to where the finger went down, if the finger moved
 ## less than TAP_SLOP (a thumb wobbles), reported by `tapped`; once zoomed in a
 ## drag of DRAG_SLOP pans instead. A mouse with no button down reports `hovered`.
-## The sim is untyped on purpose: 1.12's methods (picking, shells, feed ...)
-## are looked up when the view is given a sim (`_has`).
 
 signal tapped(cell: int, at: Vector2)
 signal hovered(cell: int, at: Vector2)
@@ -49,7 +47,7 @@ const GLIDE := 14.0          # how fast fronts and boats catch up with the sim (
 const BOOM_S := 0.6          # a shell's landing ring
 const BOAT_TAP_PX := 20.0    # a tap this near a trade boat means the boat
 
-var sim = null               # LfSim
+var sim: LfSim = null
 var img: Image = null
 var tex: ImageTexture = null
 var painted := 0             # cells painted since the sim was set (tests read it)
@@ -112,10 +110,6 @@ var _drag_btn := false       # a right or middle drag is panning
 var _touches := {}           # screen touch index -> position
 var _pinch_d := 0.0
 var _pinch_c := Vector2.ZERO
-var _has_shells := false
-var _has_sink := false
-var _has_pick := false
-var _consts := {}
 
 
 func _init() -> void:
@@ -128,18 +122,6 @@ func _init() -> void:
 		if hover_cell != -1:
 			hover_cell = -1
 			queue_redraw())
-
-
-func _sc(name: String, fallback):
-	## A constant of LfSim by name (1.12 adds some; an older engine falls back).
-	if _consts.is_empty():
-		var gs: GDScript = LfSim
-		_consts = gs.get_script_constant_map()
-	return _consts.get(name, fallback)
-
-
-func _has(m: String) -> bool:
-	return sim != null and sim.has_method(m)
 
 
 func set_sim(s) -> void:
@@ -164,9 +146,6 @@ func set_sim(s) -> void:
 	_pan = Vector2.ZERO
 	_touches = {}
 	_nb = PackedInt32Array()
-	_has_shells = _has("shells")
-	_has_sink = _has("can_sink")
-	_has_pick = _has("picking")
 	if sim == null:
 		img = null
 		tex = null
@@ -625,7 +604,7 @@ func pull() -> int:
 				_fade_t[i] = _clock
 				_fading[i] = true
 			_shown[i] = o
-	if not dirty.is_empty() and (_has_pick and sim.picking() or _capital < 0):
+	if not dirty.is_empty() and (sim.picking() or _capital < 0):
 		_find_capital()   # the spawn pick moves your land
 	if _need_full or img == null:
 		_need_full = false
@@ -772,7 +751,7 @@ func _glide_boats(dt: float) -> bool:
 		e["from"] = int(b.get("from", 0))
 		e["trade"] = trade
 		e["idx"] = idx
-		e["sink"] = trade and _has_sink and int(b.get("from", 0)) != 1 and bool(sim.can_sink(1, idx))
+		e["sink"] = trade and int(b.get("from", 0)) != 1 and bool(sim.can_sink(1, idx))
 		now[key] = e
 		idx += 1
 	var changed := now.size() != _boats.size()
@@ -785,8 +764,6 @@ func _glide_fronts(dt: float) -> bool:
 
 
 func _tick_shells() -> bool:
-	if not _has_shells:
-		return false
 	var s: Array = sim.shells()
 	if s.is_empty() and _shells.is_empty():
 		return false
@@ -872,21 +849,21 @@ func labels() -> void:
 			bestd[o] = d
 			best[o] = i
 	var out: Array = []
-	var teamed: bool = _has("team_of") and int(sim.teams()) > 0
+	var teamed: bool = int(sim.teams()) > 0
 	for p in range(1, sim.players.size()):
 		var pl: Dictionary = sim.players[p]
 		if not bool(pl.get("alive", false)) or not best.has(p):
 			continue
 		var tag := ""
 		var tm := 0
-		if p > 1 and _has("traitor_left") and float(sim.traitor_left(p)) > 0.0:
+		if p > 1 and float(sim.traitor_left(p)) > 0.0:
 			tag = "traitor"
 		elif teamed:
 			tm = int(sim.team_of(p))
 			tag = "team"
-		elif p > 1 and _has("allied") and bool(sim.allied(1, p)):
+		elif p > 1 and bool(sim.allied(1, p)):
 			tag = "ally"
-		elif p == 1 and _has("ally_with") and int(sim.ally_with(1)) > 0:
+		elif p == 1 and int(sim.ally_with(1)) > 0:
 			tag = "ally"
 		out.append({"u": LfSim.hex_center(int(best[p]), sim.w), "name": String(pl.get("name", "")), "troops": PcLandfall.short(sim.troops(p)), "col": LfLook.color(p), "me": p == 1, "tag": tag, "team": tm})
 	if out != _labels:
@@ -955,7 +932,7 @@ func _draw_hex_outline(i: int, col: Color) -> void:
 
 func _draw_rings() -> void:
 	## The strike's reach: a gold ring round each of your bombards.
-	var rad := float(_sc("STRIKE_R", 10)) * sqrt(3.0) * r
+	var rad := float(LfSim.STRIKE_R) * sqrt(3.0) * r
 	for i in _bombards:
 		var c := cell_pos(int(i))
 		var pts := PackedVector2Array()
@@ -971,7 +948,7 @@ func _draw_start() -> void:
 	if _capital < 0 or int(sim.owner[_capital]) != 1:
 		return
 	var c := cell_pos(_capital)
-	if _has_pick and sim.picking():
+	if sim.picking():
 		var k := 0.5 if Motion.reduced() else 0.5 + 0.5 * sin(_clock * 4.0)
 		draw_arc(c, r * (1.6 + 0.4 * k), 0.0, TAU, 36, Color(LfLook.GOLD, 0.9 - 0.4 * k), 2.0, true)
 	var id := String(look.get("flag", "none"))
@@ -1140,7 +1117,7 @@ func _draw_boats(fs: int) -> void:
 func _draw_shells() -> void:
 	## A shell in flight: a dark dot on an arc from the bombard to the target,
 	## a faint ring where it will land. A landing ring grows for BOOM_S.
-	var fly := float(_sc("STRIKE_FLY_S", 4.0))
+	var fly := float(LfSim.STRIKE_FLY_S)
 	for sh in _shells:
 		var a := cell_pos(int(sh.get("from", 0)))
 		var b := cell_pos(int(sh.get("to", 0)))

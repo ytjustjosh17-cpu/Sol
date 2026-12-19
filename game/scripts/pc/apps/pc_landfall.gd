@@ -26,9 +26,8 @@ extends AppWindow
 ## truce, B arms a build (C a city, F a fort, P a port, G a factory, M a
 ## bombard), S arms a strike, + and - zoom the map (so does the wheel over it,
 ## and a pinch), Esc cancels, then asks to leave. Right or middle drag pans.
-## The rules are LfSim's, the pay and the boost Game's (Game.lf_*), reached
-## through LfGame (guards for what isn't merged yet); every number shown is
-## read from them. The sim runs in _process only while the window shows and
+## The rules are LfSim's, the pay, the levels and the boost Game's (Game.lf_*);
+## every number shown is read from them. The sim runs in _process only while the window shows and
 ## isn't paused (a minimised or covered window is paused, and losing focus or
 ## going away pauses the match until Play is tapped).
 ## Leaving mid-match (Back, closing the window) counts as played with no pay:
@@ -36,8 +35,6 @@ extends AppWindow
 ## a match the app closed under). The first Easy match shows
 ## a few short tips over the map, one at a time; nothing else pops up (a
 ## rival's truce offer is a chip, never a pop-up).
-## `sim` is untyped on purpose: 1.12's methods are looked up with has_method
-## where a guard is still needed (`_sim_has`).
 
 const DIFFS := ["easy", "normal", "hard"]
 const DIFF_NAMES := ["Easy", "Normal", "Hard"]
@@ -48,16 +45,15 @@ const MAP_WHERE := {"island": "the island", "archipelago": "the islands", "conti
 const MODE_IDS := ["ffa", "team"]
 const MODE_NAMES := {"ffa": "Free for all", "team": "Team"}
 const KIND_NAMES := {"builder": "Builder", "raider": "Raider", "schemer": "Schemer", "seafarer": "Seafarer"}
-const BUILD_NAMES := {"camp": "Camp", "city": "City", "fort": "Fort", "port": "Port", "factory": "Factory", "bombard": "Bombard"}
+const BUILD_NAMES := {"city": "City", "fort": "Fort", "port": "Port", "factory": "Factory", "bombard": "Bombard"}
 const BUILD_TIPS := {
-	"camp": "Camp: more room for troops",
 	"city": "City: more room for troops and a little faster growth",
 	"fort": "Fort: land near it is dear and slow to take",
 	"port": "Port: a coast cell. One more boat, faster boats, trade boats for gold",
 	"factory": "Factory: gold every second",
 	"bombard": "Bombard: a slow long-range shell (arm Strike to fire it)",
 }
-const BUILD_KEYS := {"city": KEY_C, "camp": KEY_C, "fort": KEY_F, "port": KEY_P, "factory": KEY_G, "bombard": KEY_M}
+const BUILD_KEYS := {"city": KEY_C, "fort": KEY_F, "port": KEY_P, "factory": KEY_G, "bombard": KEY_M}
 const TIPS := [
 	"You're red. Take the land.",
 	"Slide to pick how many of your troops a tap sends.",
@@ -79,7 +75,7 @@ const PICK_S := 12.0         # the spawn pick phase's length (LfSim.PICK_S)
 var diff := "easy"
 var map_kind := "island"
 var mode := "ffa"            # "ffa" or "team"
-var sim = null               # LfSim (untyped: see the header)
+var sim: LfSim = null
 var match_diff := ""
 var phase := "home"          # "home", "profile", "play" or "end"
 var send_pct := 30           # the troop slider, percent (Game.lf_send)
@@ -92,7 +88,7 @@ var paid := {}               # what lf_finish returned
 var status := ""
 var aim := -1                # who the hovered or last tapped land belongs to (-1 none)
 var aim_cell := -1
-var replaying := false       # the end's replay is on the map
+var replaying:= false       # the end's replay is on the map
 var replay := LfReplay.new()
 
 # Home.
@@ -265,20 +261,16 @@ static func map_minutes(kind: String) -> int:
 	return int(MAP_MIN.get(kind, 10))
 
 
-func _sim_has(m: String) -> bool:
-	return sim != null and sim.has_method(m)
-
-
 func _picking() -> bool:
-	return _sim_has("picking") and bool(sim.picking())
+	return sim != null and sim.picking()
 
 
 func _unlocked_map(id: String) -> bool:
-	return id == "island" or id == "archipelago" or LfGame.unlocked(id)
+	return Game.lf_unlocked(id) or id == "island" or id == "archipelago"
 
 
 func _unlocked_mode(m: String) -> bool:
-	return m == "ffa" or LfGame.unlocked("team")
+	return m == "ffa" or Game.lf_unlocked("team")
 
 
 func _size_of(kind: String) -> String:
@@ -292,7 +284,7 @@ func build_kinds() -> Array:
 	if sim == null:
 		return out
 	for k in sim.BUILD_KINDS:
-		if k == "camp" or k == "city" or k == "fort" or LfGame.unlocked(String(k)):
+		if k == "city" or k == "fort" or Game.lf_unlocked(String(k)):
 			out.append(String(k))
 	return out
 
@@ -302,13 +294,13 @@ func build_btn(kind: String) -> Button:
 
 
 func first_kind() -> String:
-	## The first build button's kind: the city (the camp on an older engine).
+	## The first build button's kind: the city.
 	var ks := build_kinds()
 	return String(ks[0]) if not ks.is_empty() else ""
 
 
 func team_pips(p: int) -> int:
-	return int(sim.team_of(p)) if _sim_has("team_of") and int(sim.teams()) > 0 else 0
+	return int(sim.team_of(p)) if int(sim.teams()) > 0 else 0
 
 
 func _btn(text: String, primary: bool) -> Button:
@@ -325,11 +317,10 @@ func build_app() -> void:
 	diff = String(Game.ui.get("lf_diff", "easy"))
 	if diff not in DIFFS:
 		diff = "easy"
-	var old_kind := "island" if Game.lf_size() == "small" else "archipelago"
-	map_kind = String(LfGame.call_g("lf_map", [], old_kind))
+	map_kind = Game.lf_map()
 	if map_kind not in MAP_IDS or not _unlocked_map(map_kind):
 		map_kind = "island"
-	mode = String(LfGame.call_g("lf_mode", [], "ffa"))
+	mode = Game.lf_mode()
 	if mode not in MODE_IDS or not _unlocked_mode(mode):
 		mode = "ffa"
 	send_pct = Game.lf_send()
@@ -1097,14 +1088,13 @@ func _on_pick_map(id: String) -> void:
 	if held():
 		return
 	if not _unlocked_map(id):
-		AppWindow.no(map_chips[id], "%s unlocks at level %d" % [MAP_NAMES[id], LfGame.unlock_level(id)])
+		AppWindow.no(map_chips[id], "%s unlocks at level %d" % [MAP_NAMES[id], Game.lf_unlock_level(id)])
+		return
+	if not Game.lf_set_map(id):
+		AppWindow.no(map_chips[id], "Can't pick %s yet" % MAP_NAMES[id])
 		return
 	Kit.tick()
 	map_kind = id
-	if LfGame.has("lf_set_map"):
-		LfGame.call_g("lf_set_map", [id])
-	elif id == "island" or id == "archipelago":
-		Game.lf_set_size(_size_of(id))
 	refresh_app()
 
 
@@ -1115,21 +1105,19 @@ func _on_pick_mode(id: String) -> void:
 		AppWindow.no(mode_chips[id], "The daily map sets its own mode")
 		return
 	if not _unlocked_mode(id):
-		AppWindow.no(mode_chips[id], "Team games unlock at level %d" % LfGame.unlock_level("team"))
+		AppWindow.no(mode_chips[id], "Team games unlock at level %d" % Game.lf_unlock_level("team"))
+		return
+	if not Game.lf_set_mode(id):
+		AppWindow.no(mode_chips[id], "Can't pick that mode yet")
 		return
 	Kit.tick()
 	mode = id
-	LfGame.call_g("lf_set_mode", [id])
 	refresh_app()
 
 
 func _daily_opts() -> Dictionary:
 	## Today's map, rivals and teams (LfSim.daily_opts, the same for everyone that day).
-	var gs: GDScript = LfSim
-	for m in gs.get_script_method_list():
-		if String(m["name"]) == "daily_opts":
-			return gs.callv("daily_opts", [Game._today()])
-	return {}
+	return LfSim.daily_opts(Game._today())
 
 
 func _refresh_home() -> void:
@@ -1143,7 +1131,7 @@ func _refresh_home() -> void:
 		var locked := not _unlocked_map(String(id))
 		c.locked = locked
 		c.selected = id == map_kind
-		c.sub = "Level %d" % LfGame.unlock_level(String(id)) if locked else ("%d min" % map_minutes(String(id)) if map_minutes(String(id)) > 0 else "Today")
+		c.sub = "Level %d" % Game.lf_unlock_level(String(id)) if locked else ("%d min" % map_minutes(String(id)) if map_minutes(String(id)) > 0 else "Today")
 		c.queue_redraw()
 	var daily := map_kind == "daily"
 	for id in MODE_IDS:
@@ -1151,11 +1139,10 @@ func _refresh_home() -> void:
 		var locked := not _unlocked_mode(String(id))
 		c.locked = locked or (daily and id != _daily_mode())
 		c.selected = id == (_daily_mode() if daily else mode)
-		c.sub = ("Level %d" % LfGame.unlock_level("team") if locked else ("Alone" if id == "ffa" else "With bots"))
+		c.sub = ("Level %d" % Game.lf_unlock_level("team") if locked else ("Alone" if id == "ffa" else "With bots"))
 		c.queue_redraw()
 	mode_note.text = "Today's map sets the teams." if daily else ("You and bot allies against other teams. Allies share the win." if mode == "team" else "Everyone for themselves.")
-	var rk: Dictionary = LfGame.call_g("lf_rank", [], {})
-	profile_b.text = "Profile  ·  Level %d%s" % [LfGame.level(), ("  ·  " + String(rk.get("name", ""))) if rk.has("name") else ""]
+	profile_b.text = "Profile  ·  Level %d  ·  %s" % [Game.lf_level(), String(Game.lf_rank()["name"])]
 	VidKit.set_pair(pay_l, Game.money_short(Game.lf_quote(diff, 1)))
 	var bq := Game.lf_bonus_quote(diff)
 	VidKit.set_pair(bonus_l, "Claimed today" if Game.lf_daily_done(diff) or bq <= 0.0 else "+" + Game.money_short(bq))
@@ -1219,29 +1206,17 @@ func match_opts() -> Dictionary:
 		var big := map_kind == "continent"
 		o["teams"] = 3 if big else 2
 		o["allies"] = 2 if big else 1
-	var perk = LfGame.call_g("lf_perks", [diff], {})
-	if perk is Dictionary and not (perk as Dictionary).is_empty():
-		o["perk"] = perk
+	o["perk"] = Game.lf_perks(diff)
 	var builds: Array = []
 	for k in ["city", "fort", "port", "factory", "bombard"]:
-		if k == "city" or k == "fort" or LfGame.unlocked(String(k)):
+		if k == "city" or k == "fort" or Game.lf_unlocked(String(k)):
 			builds.append(k)
 	o["builds"] = builds
 	return o
 
 
-func _new_sim(seed: int, d: String, opts: Dictionary):
-	## LfSim.new with the opts when this engine takes them.
-	var gs: GDScript = LfSim
-	var takes := 4
-	for m in gs.get_script_method_list():
-		if String(m["name"]) == "_init":
-			takes = (m["args"] as Array).size()
-	var size := _size_of(map_kind)
-	var args: Array = [int(opts.get("seed", seed)), d, -1, size]
-	if takes >= 5:
-		args.append(opts)
-	return gs.callv("new", args)
+func _new_sim(seed: int, d: String, opts: Dictionary) -> LfSim:
+	return LfSim.new(int(opts.get("seed", seed)), d, -1, _size_of(map_kind), opts)
 
 
 func start_match(d: String, from: Control) -> void:
@@ -1388,8 +1363,7 @@ func _refresh_hud() -> void:
 	_send_troops()
 	_refresh_acts()
 	_refresh_chips()
-	if _sim_has("feed"):
-		feed.set_feed(sim.feed(), sim.elapsed(), _name_of)
+	feed.set_feed(sim.feed(), sim.elapsed(), _name_of)
 	_update_pick()
 	if Time.get_ticks_msec() - _say_ms > SAY_MS:
 		_hint()
@@ -1399,7 +1373,7 @@ func _update_pick() -> void:
 	## The spawn pick banner: "Tap land to pick your start" and the seconds left.
 	var on := phase == "play" and _picking()
 	if on:
-		var left := int(ceil(float(sim.pick_left()))) if _sim_has("pick_left") else 0
+		var left := int(ceil(sim.pick_left()))
 		pick_l.text = ("Tap to pick your start\nStarts in %ds" % left) if left > 0 else "Tap to pick your start"
 	if pick_box.visible != on:
 		pick_box.visible = on
@@ -1608,11 +1582,10 @@ func _on_map(cell: int, at: Vector2) -> void:
 		_truce_at(at)
 		return
 	# A trade boat of a rival, in reach of your port: a tap sinks it.
-	if _sim_has("can_sink"):
-		var bi := view.boat_index_at(at, false)
-		if bi >= 0:
-			_sink(bi)
-			return
+	var bi := view.boat_index_at(at, false)
+	if bi >= 0:
+		_sink(bi)
+		return
 	# Your truce partner's land: a first tap warns, a second breaks the truce.
 	var tw: int = sim.truce_with(1)
 	if tw > 0 and cell >= 0 and int(sim.owner[cell]) == tw:
@@ -1624,8 +1597,8 @@ func _on_map(cell: int, at: Vector2) -> void:
 			return
 		_target_at(cell, at, true)   # says why nothing went
 		return
-	if target > 0 and _sim_has("allied") and bool(sim.allied(1, target)):
-		AppWindow.no(view, "%s is your %s" % [player_name(target), "teammate" if _sim_has("teams") and int(sim.teams()) > 0 else "ally"])
+	if target > 0 and sim.allied(1, target):
+		AppWindow.no(view, "%s is your %s" % [player_name(target), "teammate" if sim.teams() > 0 else "ally"])
 		return
 	var est := aim_words(target, cell)
 	if sim.attack(1, target, send_frac()):
@@ -1699,7 +1672,7 @@ func _strike_at(cell: int, at: Vector2) -> void:
 		AppWindow.no(view, "Reloading: %ds" % int(ceil(float(sim.strike_reload(1)))))
 	elif sim.gold(1) < strike_cost():
 		AppWindow.no(view, "A strike costs %s gold" % short(strike_cost()))
-	elif int(sim.owner[c]) == 1 or (_sim_has("allied") and bool(sim.allied(1, int(sim.owner[c])))):
+	elif int(sim.owner[c]) == 1 or sim.allied(1, int(sim.owner[c])):
 		AppWindow.no(view, "That's yours or an ally's")
 	else:
 		AppWindow.no(view, "Out of range: tap inside the ring")
@@ -1928,17 +1901,16 @@ func chip_specs() -> Array:
 	var tw: int = sim.truce_with(1)
 	if tw > 0:
 		out.append({"key": "truce", "text": ("Break the truce?" if _break_armed() else "Truce %s %ds" % [player_name(tw), int(ceil(sim.truce_left(1)))]), "kind": "truce", "p": tw})
-	var ally := int(sim.ally_with(1)) if _sim_has("ally_with") else 0
-	if ally > 0 and not (_sim_has("teams") and int(sim.teams()) > 0):
+	var ally: int = sim.ally_with(1)
+	if ally > 0 and sim.teams() == 0:
 		out.append({"key": "ally", "text": ("Break the alliance?" if _ally_break_armed() else "Allied with %s" % player_name(ally)), "kind": "ally", "p": ally})
-	elif tw > 0 and ally == 0 and _sim_has("ally_ask") and not (_sim_has("teams") and int(sim.teams()) > 0):
+	elif tw > 0 and ally == 0 and sim.teams() == 0:
 		out.append({"key": "ally_ask", "text": "Ask %s to ally" % player_name(tw), "kind": "ally_ask", "p": tw})
 	if sim.oath_left(1) > 0.0:
 		out.append({"key": "marked", "text": "Marked %ds" % int(ceil(sim.oath_left(1))), "kind": "marked", "p": 1})
-	if _sim_has("traitor_left"):
-		for p in range(1, sim.players.size()):
-			if float(sim.traitor_left(p)) > 0.0:
-				out.append({"key": "traitor%d" % p, "text": "%s: traitor %ds" % [_name_of(p), int(ceil(float(sim.traitor_left(p))))], "kind": "marked", "p": p})
+	for p in range(1, sim.players.size()):
+		if sim.traitor_left(p) > 0.0:
+			out.append({"key": "traitor%d" % p, "text": "%s: traitor %ds" % [_name_of(p), int(ceil(sim.traitor_left(p)))], "kind": "marked", "p": p})
 	if _has_bombard():
 		var rl := float(sim.strike_reload(1))
 		out.append({"key": "strike", "text": ("Strike %s" % short(strike_cost())) if rl <= 0.0 and not strike_mode else ("Cancel strike" if strike_mode else "Reload %ds" % int(ceil(rl))), "kind": "strike", "p": 1})
@@ -1957,7 +1929,7 @@ func chip_specs() -> Array:
 
 func _has_bombard() -> bool:
 	## You own a bombard (the Strike chip shows).
-	return _sim_has("buildings_of") and _sim_has("strike_reload") and int((sim.buildings_of(1) as Dictionary).get("bombard", 0)) > 0
+	return int((sim.buildings_of(1) as Dictionary).get("bombard", 0)) > 0
 
 
 func _refresh_chips() -> void:
@@ -2155,22 +2127,11 @@ func next_tip() -> void:
 
 # ---- the end --------------------------------------------------------------------------
 
-func _count(v) -> int:
-	## A stats entry that may be a number or a count per kind.
-	if v is Dictionary:
-		var t := 0
-		for k in v:
-			t += int(v[k])
-		return t
-	return int(v)
-
-
-func finish_info(res: Dictionary, place: int, out: bool) -> Dictionary:
+func finish_info(_res: Dictionary, place: int, out: bool) -> Dictionary:
 	## What Game.lf_finish needs for the XP (docs: lf_xp_quote).
 	var st: Dictionary = sim.stats(1)
-	var kind := String(sim.map_kind()) if _sim_has("map_kind") else map_kind
-	var teamed: bool = _sim_has("teams") and int(sim.teams()) > 0
-	return {"map": kind, "mode": "team" if teamed else "ffa", "taken": int(st.get("taken", 0)), "kos": int(st.get("kos", st.get("beaten", 0))), "builds": _count(st.get("builds", st.get("built", 0))), "rivals": sim.players.size() - 2, "won": place == 1 and not out}
+	return {"map": sim.map_kind(), "mode": "team" if sim.teams() > 0 else "ffa", "taken": int(st["taken"]), "kos": int(st["kos"]),
+		"builds": int(st["builds"]), "rivals": sim.player_count() - 1, "won": place == 1 and not out}
 
 
 func finish() -> void:
@@ -2182,11 +2143,11 @@ func finish() -> void:
 	var place := int(res.get("place", 0))
 	var out := bool(res.get("out", false))
 	var n := int(res.get("players", sim.players.size() - 1))
-	paid = LfGame.call_g("lf_finish", [match_diff, place, out, n, finish_info(res, place, out)], {})   # once-ok: the match ended, not a tap
+	paid = Game.lf_finish(match_diff, place, out, n, finish_info(res, place, out))   # once-ok: the match ended, not a tap
 	view.pull()
 	view.labels()
 	place_l.text = "OUT" if out else ordinal(place).to_upper()
-	var where := String(MAP_WHERE.get(String(sim.map_kind()) if _sim_has("map_kind") else map_kind, "the island"))
+	var where := String(MAP_WHERE.get(String(sim.map_kind()), "the island"))
 	var shared := bool(res.get("shared", false))
 	match String(res.get("reason", "")):
 		"share":
@@ -2208,7 +2169,7 @@ func finish() -> void:
 	if place == 1 and not out:
 		Kit.haptic("success")
 	_show("end")
-	replay_b.visible = _sim_has("replay")
+	replay_b.visible = true
 	Motion.pop(place_l)
 
 
@@ -2230,12 +2191,12 @@ func _xp_lines() -> void:
 	parts_l.visible = parts_l.text != ""
 	var l0 := int(paid.get("level_from", 1))
 	var l1 := int(paid.get("level_to", l0))
-	var prog: Dictionary = LfGame.call_g("lf_level_progress", [], {})
+	var prog: Dictionary = Game.lf_level_progress()
 	var into := int(prog.get("into", 0))
 	var need := maxi(1, int(prog.get("need", 1)))
-	level_bar.value = clampf(float(into) / float(need), 0.0, 1.0) if prog.has("into") else 0.0
+	level_bar.value = 1.0 if int(prog["level"]) >= Data.LF_MAX_LEVEL else clampf(float(into) / float(need), 0.0, 1.0)
 	level_bar.queue_redraw()
-	level_l.text = ("Level %d to %d" % [l0, l1]) if l1 > l0 else ("Level %d · %s of %s XP" % [l1, Game.group(into), Game.group(need)] if prog.has("into") else "Level %d" % l1)
+	level_l.text = ("Level %d to %d" % [l0, l1]) if l1 > l0 else ("Level %d · %s of %s XP" % [l1, Game.group(into), Game.group(need)] if int(prog["need"]) > 0 else "Level %d · top level" % l1)
 	var r0 := String(paid.get("rank_from", ""))
 	var r1 := String(paid.get("rank_to", r0))
 	rank_l.text = ("Rank %s to %s" % [r0, r1]) if r1 != r0 and r0 != "" else (("Rank %s" % r1) if r1 != "" else "")
@@ -2254,7 +2215,7 @@ func _story(_n: int) -> void:
 	for c in legend.get_children():
 		legend.remove_child(c)
 		c.queue_free()
-	var title := LfGame.title_name(String(LfGame.look().get("title", "none")))
+	var title := LfProfile.title_name(String(Game.lf_look()["title"]))
 	for p in range(1, sim.players.size()):
 		var t := ("You" + (", " + title if title != "" else "")) if p == 1 else who(p)
 		var h := HBoxContainer.new()
@@ -2263,16 +2224,16 @@ func _story(_n: int) -> void:
 		var tm := team_pips(p)
 		if tm > 0:
 			h.add_child(TeamMark.new("team", tm))
-		elif _sim_has("allied") and p > 1 and bool(sim.allied(1, p)):
+		elif p > 1 and sim.allied(1, p):
 			h.add_child(TeamMark.new("ally", 0))
-		elif _sim_has("traitor_left") and p > 1 and float(sim.traitor_left(p)) > 0.0:
+		elif p > 1 and sim.traitor_left(p) > 0.0:
 			h.add_child(TeamMark.new("traitor", 0))
 		var l := UI.label(t, Kit.fs_caption(), LfLook.color(p), p == 1)
 		h.add_child(l)
 		legend.add_child(h)
 	var st: Dictionary = sim.stats(1)
-	var b: int = _count(st.get("builds", st.get("built", 0)))
-	var kos := int(st.get("kos", st.get("beaten", 0)))
+	var b := int(st["builds"])
+	var kos := int(st["kos"])
 	story_l.text = "Peak land %d%% · Took %d cells · Knocked out %d · Built %d · %s long" % [int(round(float(st.get("peak", 0.0)) * 100.0)), int(st.get("taken", 0)), kos, b, clock(sim.elapsed())]
 
 
@@ -2281,7 +2242,7 @@ func _story(_n: int) -> void:
 func start_replay() -> void:
 	## Watch replay: the match's frames on the map in about 11 seconds. With
 	## Reduce motion the last frame shows and the scrubber moves through the rest.
-	if sim == null or phase != "end" or replaying or not _sim_has("replay"):
+	if sim == null or phase != "end" or replaying:
 		return
 	if not replay.setup(sim.replay(), LfSim.HIST_S):
 		AppWindow.no(replay_b, "Nothing to replay")

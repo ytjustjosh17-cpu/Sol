@@ -4,8 +4,7 @@ extends ScrollContainer
 ## app, reached from Home, Back returns. Level and its XP bar, rank and the
 ## points to the next, the next three unlocks, today's and this week's
 ## challenges with their progress, your looks (border colour, pattern, flag,
-## title; locked ones show their level) and your stats. Everything is Game's
-## (through LfGame); `sample` shows a made-up record instead (tests, shots).
+## title; locked ones show their level) and your stats. Everything is Game's.
 ## Also holds Pick, the chip the home's map and mode pickers and the looks
 ## share, and Bar, a thin progress bar.
 
@@ -15,10 +14,8 @@ const UNLOCK_NAMES := {"port": "Port", "factory": "Factory", "continent": "Conti
 const SLOT_NAMES := {"border": "Border colour", "pattern": "Pattern", "flag": "Flag", "title": "Title"}
 const MAP_NAMES := {"island": "Island", "archipelago": "Archipelago", "continent": "Continent", "river": "River", "daily": "Daily"}
 
-var sample := {}            # a made-up record (tests and shots); empty: Game's
 var col: VBoxContainer
 var _m: MarginContainer
-var _local_look := {}       # picked looks while Game can't keep them yet
 
 
 func _init() -> void:
@@ -48,21 +45,15 @@ func _fit() -> void:
 # ---- the record -------------------------------------------------------------------
 
 func data() -> Dictionary:
-	## Everything the page shows, from Game (or `sample`).
-	if not sample.is_empty():
-		return sample
-	var lvl := LfGame.level()
-	var prog: Dictionary = LfGame.call_g("lf_level_progress", [], {"level": lvl, "into": 0, "need": 100, "total": 0})
-	var look: Dictionary = LfGame.look()
-	for k in _local_look:
-		look[k] = _local_look[k]
+	## Everything the page shows, from Game.
+	var prog: Dictionary = Game.lf_level_progress()
 	return {
-		"level": int(prog.get("level", lvl)), "into": int(prog.get("into", 0)), "need": maxi(1, int(prog.get("need", 100))),
-		"rank": LfGame.call_g("lf_rank", [], {"name": "Bronze", "i": 0, "pts": 0, "floor": 0, "next": -1}),
-		"unlocks": LfGame.dconst("LF_UNLOCKS", LfGame.FALLBACK_UNLOCKS),
-		"challenges": LfGame.call_g("lf_challenges", [], {"daily": [], "weekly": []}),
-		"looks": LfGame.looks(), "look": look,
-		"stats": LfGame.call_g("lf_stats", [], {}),
+		"level": int(prog["level"]), "into": int(prog["into"]), "need": maxi(1, int(prog["need"])),
+		"rank": Game.lf_rank(),
+		"unlocks": Data.LF_UNLOCKS,
+		"challenges": Game.lf_challenges(),
+		"looks": Data.LF_LOOKS, "look": Game.lf_look(),
+		"stats": Game.lf_stats(),
 	}
 
 
@@ -109,17 +100,18 @@ func _head(d: Dictionary) -> void:
 	var t := UI.display("LEVEL %d" % lvl, Kit.fs_figure())
 	t.name = "Level"
 	hero.add_child(t)
-	var title := LfGame.title_name(String((d.get("look", {}) as Dictionary).get("title", "none")))
+	var title := title_name(String((d.get("look", {}) as Dictionary).get("title", "")))
 	var sub := AppWindow.line(title if title != "" else "Landfall", UI.sub(), Kit.fs_caption())
 	sub.name = "TitleLine"
 	hero.add_child(sub)
 	var into := int(d.get("into", 0))
+	var top := lvl >= Data.LF_MAX_LEVEL
 	var need := maxi(1, int(d.get("need", 100)))
 	var bar := Bar.new()
 	bar.name = "XpBar"
-	bar.value = clampf(float(into) / float(need), 0.0, 1.0)
+	bar.value = 1.0 if top else clampf(float(into) / float(need), 0.0, 1.0)
 	col.add_child(bar)
-	var l := AppWindow.line("%s of %s XP to level %d" % [Game.group(into), Game.group(need), lvl + 1], UI.sub(), Kit.fs_caption())
+	var l := AppWindow.line("Top level" if top else "%s of %s XP to level %d" % [Game.group(into), Game.group(need), lvl + 1], UI.sub(), Kit.fs_caption())
 	l.name = "XpLine"
 	col.add_child(l)
 
@@ -129,7 +121,7 @@ func _rank(d: Dictionary) -> void:
 	var rk: Dictionary = d.get("rank", {})
 	var pts := int(rk.get("pts", 0))
 	var nxt := int(rk.get("next", -1))
-	var names: Array = LfGame.dconst("LF_RANKS", ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion"])
+	var names: Array = Data.LF_RANKS
 	var i := int(rk.get("i", 0))
 	var pr := VidKit.pair(String(rk.get("name", "Bronze")), "%s points" % Game.group(pts))
 	pr.name = "RankLine"
@@ -221,17 +213,20 @@ func _on_look(p: Pick, slot: String, id: String, need: int, nm: String) -> void:
 	if int(data().get("level", 1)) < need:
 		AppWindow.no(p, "%s unlocks at level %d" % [nm, need])
 		return
-	if not sample.is_empty():
-		(sample["look"] as Dictionary)[slot] = id
-	elif LfGame.has("lf_set_look"):
-		if not bool(LfGame.call_g("lf_set_look", [slot, id], false)):
-			AppWindow.no(p, "Can't use that yet")
-			return
-	else:
-		_local_look[slot] = id
+	if not Game.lf_set_look(slot, id):
+		AppWindow.no(p, "Can't use that yet")
+		return
 	Kit.tick()
 	refresh()
 	looked.emit()
+
+
+static func title_name(id: String) -> String:
+	## The name Data gives a title id ("" for an unknown one).
+	for e in Data.LF_LOOKS["title"]:
+		if String(e["id"]) == id:
+			return String(e["name"])
+	return ""
 
 
 func current_look() -> Dictionary:

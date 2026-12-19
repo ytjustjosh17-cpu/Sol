@@ -526,21 +526,19 @@ const LF_CH_WEEKLY := 3
 # Looks: ids and names; the screen owns the colours and pictures (UI.LF_BORDER_*). Level 1 has a default of each.
 const LF_LOOKS := {
 	"border": [
-		{"id": "ivory", "name": "Ivory", "lvl": 1}, {"id": "sky", "name": "Sky", "lvl": 8},
-		{"id": "mint", "name": "Mint", "lvl": 16}, {"id": "coral", "name": "Coral", "lvl": 24},
-		{"id": "amber", "name": "Amber", "lvl": 34}, {"id": "violet", "name": "Violet", "lvl": 46},
-		{"id": "gold", "name": "Gold", "lvl": 62}, {"id": "ember", "name": "Ember", "lvl": 80},
+		{"id": "sun", "name": "Sun", "lvl": 1}, {"id": "ember", "name": "Ember", "lvl": 8},
+		{"id": "gold", "name": "Gold", "lvl": 16}, {"id": "ice", "name": "Ice", "lvl": 26},
+		{"id": "moss", "name": "Moss", "lvl": 38}, {"id": "sand", "name": "Sand", "lvl": 52},
+		{"id": "rose", "name": "Rose", "lvl": 66}, {"id": "steel", "name": "Steel", "lvl": 80},
 	],
 	"pattern": [
-		{"id": "solid", "name": "Solid", "lvl": 1}, {"id": "stripes", "name": "Stripes", "lvl": 12},
-		{"id": "checks", "name": "Checks", "lvl": 30}, {"id": "rays", "name": "Rays", "lvl": 55},
+		{"id": "none", "name": "Plain", "lvl": 1}, {"id": "stripes", "name": "Stripes", "lvl": 12},
+		{"id": "dots", "name": "Dots", "lvl": 30}, {"id": "checks", "name": "Checks", "lvl": 55},
 	],
 	"flag": [
-		{"id": "sun", "name": "Sun", "lvl": 1}, {"id": "wave", "name": "Wave", "lvl": 3},
-		{"id": "peak", "name": "Peak", "lvl": 7}, {"id": "tower", "name": "Tower", "lvl": 13},
-		{"id": "star", "name": "Star", "lvl": 20}, {"id": "leaf", "name": "Leaf", "lvl": 28},
-		{"id": "crown", "name": "Crown", "lvl": 38}, {"id": "anchor", "name": "Anchor", "lvl": 50},
-		{"id": "comet", "name": "Comet", "lvl": 66}, {"id": "phoenix", "name": "Phoenix", "lvl": 85},
+		{"id": "none", "name": "None", "lvl": 1}, {"id": "pennant", "name": "Pennant", "lvl": 6},
+		{"id": "banner", "name": "Banner", "lvl": 15}, {"id": "ring", "name": "Ring", "lvl": 28},
+		{"id": "star", "name": "Star", "lvl": 45}, {"id": "chevron", "name": "Chevron", "lvl": 70},
 	],
 	"title": [
 		{"id": "recruit", "name": "Recruit", "lvl": 1}, {"id": "scout", "name": "Scout", "lvl": 5},

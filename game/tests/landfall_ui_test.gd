@@ -22,9 +22,7 @@ extends SceneTree
 ## keys, a drag pans and never attacks, taps map through the zoom, Fit), the
 ## spawn pick banner and Start, the event feed, the build buttons, a strike
 ## and a trade boat, the end card's XP lines and the replay (plays, skips,
-## scrubs, Reduce motion). Engine and Game parts that other helpers add at the
-## same time are driven through a small stand-in sim (`_fake_script`) only
-## where the real one lacks them.
+## scrubs, Reduce motion), all against the real engine and the real Game.
 ## With --shots=<dir> (and a display: xvfb-run) it saves Home, a tip, a
 ## match and the end card.
 ## Scripts are loaded by path: a class name here would compile before the
@@ -258,6 +256,7 @@ func _run() -> void:
 	await _pause(app)
 	await _finish(app)
 	await _leave()
+	await _big_match()
 	await _size_and_speed()
 	await _stale()
 	await _narrow()
@@ -306,6 +305,11 @@ func _start(app) -> void:
 
 
 func _tips(app) -> void:
+	_ok(app.sim.picking() and app.pick_box.is_visible_in_tree() and not app.tip_panel.visible, "a match opens on the spawn pick, the tips wait")
+	await _settle(0.5)
+	await _click(app.pick_start_b)
+	await _settle(0.1)
+	_ok(not app.sim.picking() and not app.pick_box.visible, "Start begins the match")
 	_ok(app.tip_i == 0 and app.tip_panel.is_visible_in_tree(), "the first Easy match shows a tip over the map")
 	var t0: int = app.sim.tick
 	await _settle(0.3)
@@ -534,6 +538,14 @@ func _finish(app) -> void:
 	var pay := float(app.paid.get("pay", 0.0))
 	_ok(g.cash >= cash0 + pay * 0.999, "the pay reached cash (%s)" % g.money_short(pay))
 	_ok(app.won_l.text == ("+" + g.money_short(pay) if pay > 0.0 else "No pay"), "the card shows what was paid (%s)" % app.won_l.text)
+	var xp: int = int(app.paid.get("xp", -1))
+	var psum := 0
+	for e in app.paid.get("parts", []):
+		psum += int(e[1])
+	_ok(xp > 0 and psum == xp and app.xp_box.visible and app.xp_l.text == "+%s XP" % g.group(xp), "Game's XP shows on the card and its parts add up (%d = %d, %s)" % [xp, psum, app.xp_l.text])
+	_ok(g.lf_xp() == xp and int(app.paid["level_from"]) == 1 and String(app.paid["rank_from"]) == "Bronze" and app.level_l.text.begins_with("Level %d" % int(app.paid["level_to"])), "it is in Game's total and the card's level line follows (%s)" % app.level_l.text)
+	var inf: Dictionary = app.finish_info(app.sim.result(), 1, false)
+	_ok(inf["map"] == "island" and inf["mode"] == "ffa" and int(inf["rivals"]) == app.sim.player_count() - 1 and int(inf["builds"]) == int(app.sim.stats(1)["builds"]), "lf_finish was given the map, mode, rivals and builds (%s)" % str(inf))
 	var cash1: float = g.cash
 	app.finish()
 	await _settle(0.2)
@@ -584,6 +596,54 @@ func _leave() -> void:
 	_ok((g.lf_open() as Dictionary).is_empty(), "leaving mid-match closes it (lf_abandon)")
 	_ok(_played() == p0 + 1, "it still counts as played")
 	_ok(g.cash < cash0 + maxf(1.0, g.lf_quote("easy", 1) * 0.5), "and pays nothing")
+
+
+func _big_match() -> void:
+	## Level 25 through the real screen: the Continent in a team game, with
+	## your perk, your unlocked buildings, then zoomed in, then finished.
+	var app = await _open()
+	var keep: Dictionary = g.lf.duplicate(true)
+	g.lf["xp"] = g.lf_xp_for(25)
+	app.refresh_app()
+	await _settle(0.3)
+	await _click_vis(app, app.map_chips["continent"])
+	await _click_vis(app, app.mode_chips["team"])
+	_ok(g.lf_map() == "continent" and g.lf_mode() == "team" and app.map_kind == "continent" and app.mode == "team", "Continent and Team are picked and kept by Game (%s, %s)" % [g.lf_map(), g.lf_mode()])
+	var o: Dictionary = app.match_opts()
+	_ok(int(o["teams"]) == 3 and int(o["allies"]) == 2 and o["builds"] == ["city", "fort", "port", "factory", "bombard"] and float(o["perk"]["troops"]) > 0.0, "it asks for three teams, two allies, every building and your perk (%s)" % str(o))
+	await _fit("Home at level 25", app)
+	await _click(app.play_b)
+	var sim: LfSim = app.sim
+	_ok(app.phase == "play" and sim.map_kind() == "continent" and sim.teams() == 3 and sim.allied(1, 2) and sim.allied(1, 3) and sim.player_count() >= 8, "Play starts a Continent team game (%d players, %d teams)" % [sim.player_count(), sim.teams()])
+	_ok(sim.troops(1) > LfSim.START_TROOPS * 1.0 and app.pick_box.is_visible_in_tree(), "your level's troop perk is in (%.0f) and the pick banner shows" % sim.troops(1))
+	_ok(app.build_kinds() == ["city", "fort", "port", "factory", "bombard"] and app.build_btns.size() == 5, "all five build buttons are there")
+	await _fit("Continent pick", app)
+	await _shot("continent_pick")
+	app.view.zoom_at(2.5, app.view.cell_pos(app.view.capital()))
+	await _settle(0.5)
+	app.view.tick(0.4)
+	await _shot("continent_zoom")
+	app.view.fit_view()
+	await _settle(0.3)
+	await _settle(0.5)
+	await _click(app.pick_start_b)
+	await _settle(0.4)
+	await _fit("Continent match", app)
+	await _shot("continent")
+	var seen := {}
+	for p in range(2, sim.player_count() + 1):
+		seen[LfLook.color(p).to_html()] = true
+	_ok(seen.size() == sim.player_count() - 1, "every rival of the continent has its own colour (%d)" % seen.size())
+	var inf: Dictionary = app.finish_info({}, 1, false)
+	_ok(inf["map"] == "continent" and inf["mode"] == "team" and int(inf["rivals"]) == sim.player_count() - 1, "the XP info says Continent, team (%s)" % str(inf))
+	g.lf_abandon()
+	g.lf = keep
+	if desk:
+		await _close(app)
+	else:
+		main.pop()
+		await _settle(0.6)
+		main.set("_last_push_ms", -100000)
 
 
 func _narrow() -> void:
@@ -933,18 +993,13 @@ func _click_vis(app, c: Control) -> void:
 	await _click(c)
 
 
-func _lg():
-	return load("res://scripts/pc/landfall/lf_game.gd")
-
-
 func _maps_modes(app) -> void:
-	var LG = _lg()
-	var lvl: int = LG.level()
+	var lvl: int = g.lf_level()
 	_ok(app.map_chips.size() == 5 and app.mode_chips.size() == 2, "Home has five maps and two modes")
 	_ok(app.map_chips["island"].selected and not app.map_chips["island"].locked and not app.map_chips["archipelago"].locked, "Island and Archipelago are open from the start")
 	await _fit("Home with pickers", app)
 	for id in ["continent", "river", "daily"]:
-		var need: int = LG.unlock_level(id)
+		var need: int = g.lf_unlock_level(id)
 		var c = app.map_chips[id]
 		if lvl >= need:
 			continue
@@ -952,7 +1007,7 @@ func _maps_modes(app) -> void:
 		_clear_toasts()
 		await _click_vis(app, c)
 		_ok(app.map_kind == "island" and _toasted("%s unlocks at level %d" % [app.MAP_NAMES[id], need]), "a tap on locked %s picks nothing and says why" % id)
-	var tneed: int = LG.unlock_level("team")
+	var tneed: int = g.lf_unlock_level("team")
 	if lvl < tneed:
 		_ok(app.mode_chips["team"].locked and app.mode_chips["team"].sub == "Level %d" % tneed, "Team is locked and says its level")
 		_clear_toasts()
@@ -972,49 +1027,33 @@ func _maps_modes(app) -> void:
 	app.refresh_app()
 
 
-func _sample_profile() -> Dictionary:
-	return {
-		"level": 7, "into": 340, "need": 900,
-		"rank": {"name": "Silver", "i": 1, "pts": 240, "floor": 200, "next": 300},
-		"unlocks": {"port": 2, "factory": 4, "continent": 3, "river": 6, "team": 8, "bombard": 10, "daily": 5},
-		"challenges": {
-			"daily": [{"id": "d1", "text": "Take 200 land in one match", "need": 200, "have": 120, "xp": 40, "done": false}, {"id": "d2", "text": "Knock out a rival", "need": 1, "have": 1, "xp": 30, "done": true}, {"id": "d3", "text": "Build three buildings", "need": 3, "have": 0, "xp": 25, "done": false}],
-			"weekly": [{"id": "w1", "text": "Win a Hard match", "need": 1, "have": 0, "xp": 150, "done": false}, {"id": "w2", "text": "Play ten matches", "need": 10, "have": 4, "xp": 100, "done": false}, {"id": "w3", "text": "Take 3000 land", "need": 3000, "have": 900, "xp": 120, "done": false}],
-		},
-		"looks": {
-			"border": [{"id": "sun", "name": "Sun", "lvl": 1}, {"id": "ember", "name": "Ember", "lvl": 3}, {"id": "gold", "name": "Gold", "lvl": 6}, {"id": "ice", "name": "Ice", "lvl": 9}, {"id": "moss", "name": "Moss", "lvl": 13}, {"id": "sand", "name": "Sand", "lvl": 17}, {"id": "rose", "name": "Rose", "lvl": 22}, {"id": "steel", "name": "Steel", "lvl": 28}],
-			"pattern": [{"id": "none", "name": "Plain", "lvl": 1}, {"id": "stripes", "name": "Stripes", "lvl": 5}, {"id": "dots", "name": "Dots", "lvl": 12}, {"id": "checks", "name": "Checks", "lvl": 20}],
-			"flag": [{"id": "none", "name": "None", "lvl": 1}, {"id": "pennant", "name": "Pennant", "lvl": 4}, {"id": "banner", "name": "Banner", "lvl": 10}, {"id": "ring", "name": "Ring", "lvl": 16}],
-			"title": [{"id": "none", "name": "None", "lvl": 1}, {"id": "settler", "name": "Settler", "lvl": 2}, {"id": "pioneer", "name": "Pioneer", "lvl": 8}],
-		},
-		"look": {"border": "sun", "pattern": "none", "flag": "none", "title": "settler"},
-		"stats": {"played": 31, "wins": {"easy": 9, "normal": 4, "hard": 1}, "kos": 22, "taken": 4100, "best": {"island": 1, "archipelago": 2}, "by_map": {"island": 20, "archipelago": 11}},
-	}
-
-
 func _profile_page(app) -> void:
 	_ok(app.profile_b.is_visible_in_tree() and app.profile_b.text.begins_with("Profile"), "Home has a Profile button (%s)" % app.profile_b.text)
 	await _click_vis(app, app.profile_b)
 	_ok(app.phase == "profile" and app.profile.is_visible_in_tree() and app.profile_back_b.is_visible_in_tree() and not app.play_b.is_visible_in_tree(), "Profile opens as a page of the window")
-	app.profile.sample = _sample_profile()
+	var keep_lf: Dictionary = g.lf.duplicate(true)
+	g.lf["xp"] = g.lf_xp_for(7) + 340
+	g.lf["rp"] = 240
+	var need7: int = g.lf_xp_for(8) - g.lf_xp_for(7)
 	app.profile.refresh()
 	await _settle(0.2)
 	_ok(app.profile.find_child("Level", true, false).text == "LEVEL 7", "the profile shows the level (%s)" % app.profile.find_child("Level", true, false).text)
-	_ok(app.profile.find_child("XpLine", true, false).text.begins_with("340 of 900 XP to level 8"), "and its XP to the next (%s)" % app.profile.find_child("XpLine", true, false).text)
-	_ok(app.profile.find_child("RankLine", true, false).get_child(0).text == "Silver" and app.profile.find_child("RankNext", true, false).text.contains("60 points to Gold"), "the rank and the points to the next (%s)" % app.profile.find_child("RankNext", true, false).text)
+	_ok(app.profile.find_child("XpLine", true, false).text.begins_with("340 of %s XP to level 8" % g.group(need7)), "and its XP to the next (%s)" % app.profile.find_child("XpLine", true, false).text)
+	_ok(app.profile.find_child("RankLine", true, false).get_child(0).text == "Silver" and app.profile.find_child("RankNext", true, false).text.contains("260 points to Gold"), "the rank and the points to the next (%s)" % app.profile.find_child("RankNext", true, false).text)
 	var d1: Dictionary = app.profile.data().duplicate()
 	d1["level"] = 1
 	var nx: Array = app.profile.next_unlocks(d1)
 	_ok(nx.size() == 3 and nx[0][0] == "port" and nx[1][0] == "continent" and nx[2][0] == "factory", "the next three unlocks, nearest first (%s)" % str(nx))
 	_ok(app.profile.find_child("Unlock_team", true, false) != null and app.profile.find_child("Unlock_bombard", true, false) != null and app.profile.find_child("Unlock_port", true, false) == null, "at level 7 it lists what is still to come")
+	_ok(app.profile.find_child("TitleLine", true, false).text == "Recruit", "the default title is Data's (%s)" % app.profile.find_child("TitleLine", true, false).text)
 	var chs := 0
 	for c in app.profile.find_children("Ch_*", "VBoxContainer", true, false):
 		chs += 1
 	_ok(chs == 6, "three daily and three weekly challenges show (%d)" % chs)
 	var ember = app.profile.find_child("Look_border_ember", true, false)
 	var steel = app.profile.find_child("Look_border_steel", true, false)
-	_ok(ember != null and not ember.locked and steel != null and steel.locked and steel.sub == "Level 28", "looks you can't use yet show their level (%s)" % (steel.sub if steel != null else "none"))
-	_ok(app.profile.find_child("Stat_Played", true, false).get_node("Value").text == "31" and app.profile.find_child("BestPlaces", true, false).text.contains("Island 1st"), "the stats show (%s)" % app.profile.find_child("BestPlaces", true, false).text)
+	_ok(ember != null and ember.locked and ember.sub == "Level 8" and steel != null and steel.locked and steel.sub == "Level 80", "looks you can't use yet show their level (%s)" % (steel.sub if steel != null else "none"))
+	_ok(app.profile.find_child("Stat_Played", true, false).get_node("Value").text == str(g.lf_stats()["played"]) and app.profile.find_child("BestPlaces", true, false).text.begins_with("Best place"), "the stats show (%s)" % app.profile.find_child("BestPlaces", true, false).text)
 	await _settle(0.3)
 	for v in [0, 100000]:
 		app.profile.scroll_vertical = v
@@ -1022,14 +1061,22 @@ func _profile_page(app) -> void:
 		_buttons_ok("Profile (scroll %d)" % v, app, _area(app))
 	app.profile.scroll_vertical = 0
 	await _settle(0.1)
+	var dirty: Dictionary = g.lf_clean({"look": {"border": "violet", "pattern": "rays", "flag": "sun", "title": "nobody"}})["look"]
+	_ok(dirty == g.lf_look_default() and dirty["border"] == "sun" and dirty["pattern"] == "none" and dirty["flag"] == "none", "a saved look id the game doesn't know goes back to its default (%s)" % str(dirty))
 	await _click_vis(app, steel)
-	_ok(app.profile.sample["look"]["border"] == "sun", "a locked look can't be picked")
-	await _click_vis(app, app.profile.find_child("Look_border_ember", true, false))
-	_ok(app.profile.sample["look"]["border"] == "ember" and app.profile.find_child("Look_border_ember", true, false).selected, "an open look is picked and marked")
+	_ok(g.lf_look()["border"] == "sun", "a locked look can't be picked")
+	await _click_vis(app, ember)
+	_ok(g.lf_look()["border"] == "sun" and _toasted("Ember unlocks at level 8"), "a look a level short says why")
+	g.lf["xp"] = g.lf_xp_for(9)
+	app.profile.refresh()
+	await _settle(0.3)
+	ember = app.profile.find_child("Look_border_ember", true, false)
+	await _click_vis(app, ember)
+	_ok(g.lf_look()["border"] == "ember" and app.profile.find_child("Look_border_ember", true, false).selected, "an open look is picked, kept in Game and marked")
 	await _click_vis(app, app.profile.find_child("Look_pattern_none", true, false))
 	await _shot("profile")
-	app.profile.sample = {}
 	await _settle(0.4)
+	g.lf = keep_lf
 	await _click(app.profile_back_b)
 	_ok(app.phase == "home" and app.play_b.is_visible_in_tree(), "Back returns Home")
 	await _settle(0.5)
@@ -1247,73 +1294,9 @@ func _feed(app) -> void:
 	f.clear()
 
 
-func _fake_script():
-	## The real sim when it has the 1.12 pieces; else a stand-in that adds the
-	## ones the screen needs (the pick phase, a strike, a trade boat, the replay).
-	var Sim = load("res://scripts/pc/landfall/lf_sim.gd")
-	var have := {}
-	for m in Sim.get_script_method_list():
-		have[String(m["name"])] = true
-	if have.has("picking") and have.has("shells") and have.has("replay") and have.has("can_sink"):
-		return Sim
-	var src := "extends \"res://scripts/pc/landfall/lf_sim.gd\"\n"
-	src += "var _fk_pick := false\nvar _fk_left := 12.0\nvar _fk_shells: Array = []\nvar _fk_reload := 0.0\nvar _fk_sunk: Array = []\nvar _fk_feed: Array = []\nvar _fk_bombard := false\nvar _fk_allied := 0\nvar _fk_trait := {}\nvar _fk_bcell := -1\nvar _fk_teams := 0\n"
-	var parts := {
-		"building": "func building(i: int) -> int:\n\treturn 5 if i == _fk_bcell else super.building(i)\n",
-		"picking": "func picking() -> bool:\n\treturn _fk_pick\n",
-		"pick_left": "func pick_left() -> float:\n\treturn _fk_left\n",
-		"begin": "func begin() -> void:\n\t_fk_pick = false\n",
-		"can_spawn": "func can_spawn(c: int) -> bool:\n\treturn terrain[c] != 0 and int(owner[c]) == 0\n",
-		"move_spawn": "func move_spawn(c: int) -> bool:\n\tif not _fk_pick or not can_spawn(c):\n\t\treturn false\n\tfor i in w * h:\n\t\tif int(owner[i]) == 1:\n\t\t\t_set_owner(i, 0)\n\t\t\n\t_set_owner(c, 1)\n\tfor j in neighbours(c):\n\t\tif terrain[j] != 0 and int(owner[j]) == 0:\n\t\t\t_set_owner(j, 1)\n\treturn true\n",
-		"feed": "func feed() -> Array:\n\treturn _fk_feed\n",
-		"shells": "func shells() -> Array:\n\treturn _fk_shells\n",
-		"strike_reload": "func strike_reload(p: int) -> float:\n\treturn _fk_reload\n",
-		"can_strike": "func can_strike(p: int, c: int) -> bool:\n\treturn _fk_bombard and _fk_reload <= 0.0 and terrain[c] != 0 and int(owner[c]) != p and gold(p) >= 1.0\n",
-		"strike": "func strike(p: int, c: int) -> bool:\n\tif not can_strike(p, c):\n\t\treturn false\n\t_fk_shells.append({\"from\": 0, \"to\": c, \"t\": 0.0, \"p\": p})\n\t_fk_reload = 8.0\n\treturn true\n",
-		"can_sink": "func can_sink(p: int, i: int) -> bool:\n\treturn i == 0\n",
-		"sink": "func sink(p: int, i: int) -> bool:\n\t_fk_sunk.append(i)\n\treturn true\n",
-		"map_kind": "func map_kind() -> String:\n\treturn \"island\"\n",
-		"ally_with": "func ally_with(p: int) -> int:\n\treturn _fk_allied\n",
-		"ally_ask": "func ally_ask(p: int, q: int) -> bool:\n\t_fk_allied = q\n\treturn true\n",
-		"break_ally": "func break_ally(p: int) -> bool:\n\t_fk_trait[p] = 60.0\n\t_fk_allied = 0\n\treturn true\n",
-		"traitor_left": "func traitor_left(p: int) -> float:\n\treturn float(_fk_trait.get(p, 0.0))\n",
-		"allied": "func allied(a: int, b: int) -> bool:\n\treturn a == b or (_fk_allied > 0 and (a == _fk_allied or b == _fk_allied) and (a == 1 or b == 1))\n",
-		"teams": "func teams() -> int:\n\treturn _fk_teams\n",
-		"team_of": "func team_of(p: int) -> int:\n\treturn 0 if _fk_teams == 0 else (1 if p <= 2 else 2)\n",
-		"replay": "func replay() -> Dictionary:\n\tvar land := PackedInt32Array()\n\tfor i in w * h:\n\t\tif terrain[i] != 0:\n\t\t\tland.append(i)\n\tvar frames: Array = []\n\tfor k in 6:\n\t\tvar f := PackedByteArray()\n\t\tf.resize(land.size())\n\t\tfor n in land.size():\n\t\t\tf[n] = int(owner[land[n]]) if (n * 7919) % 100 < 20 * (k + 1) else 0\n\t\tframes.append(f)\n\treturn {\"land\": land, \"frames\": frames}\n",
-	}
-	for k in parts:
-		if not have.has(k) or k == "building":
-			src += "\n" + String(parts[k])
-	if not have.has("buildings_of") or true:
-		src += "\nfunc buildings_of(p: int) -> Dictionary:\n\tvar d: Dictionary = super.buildings_of(p)\n\td[\"bombard\"] = 1 if _fk_bombard and p == 1 else int(d.get(\"bombard\", 0))\n\treturn d\n"
-	src += "\nfunc advance(dt: float) -> void:\n\tif _fk_pick:\n\t\t_fk_left -= dt\n\t\tif _fk_left <= 0.0:\n\t\t\t_fk_pick = false\n\t\treturn\n\tsuper.advance(dt)\n\t_fk_reload = maxf(0.0, _fk_reload - dt)\n\tfor s in _fk_shells:\n\t\ts[\"t\"] = float(s[\"t\"]) + dt / 4.0\n\tvar keep: Array = []\n\tfor s in _fk_shells:\n\t\tif float(s[\"t\"]) >= 1.0:\n\t\t\t_events.append({\"t\": \"struck\", \"p\": int(s[\"p\"]), \"cell\": int(s[\"to\"]), \"hit\": int(owner[int(s[\"to\"])])})\n\t\telse:\n\t\t\tkeep.append(s)\n\t_fk_shells = keep\n"
-	var gs := GDScript.new()
-	gs.source_code = src
-	var err := gs.reload()
-	if err != OK:
-		print("FAIL  the stand-in sim did not compile (%d)" % err)
-		fails += 1
-		return Sim
-	return gs
-
-
-func _make_sim(seed: int, opts: Dictionary):
-	## A sim for these tests: the real one when it takes opts, else the stand-in.
-	var S = _fake_script()
-	var takes := 4
-	for m in load("res://scripts/pc/landfall/lf_sim.gd").get_script_method_list():
-		if String(m["name"]) == "_init":
-			takes = (m["args"] as Array).size()
-	var sim
-	if takes >= 5:
-		sim = S.new(seed, "easy", -1, "small", opts)
-	else:
-		sim = S.new(seed, "easy", -1, "small")
-		if bool(opts.get("pick", false)) and "_fk_pick" in sim:
-			sim._fk_pick = true
-			sim._fk_left = 12.0
-	return sim
+func _make_sim(seed: int, opts: Dictionary) -> LfSim:
+	## A real engine sim for these tests (small island unless opts say more).
+	return LfSim.new(seed, "easy", -1, "small", opts)
 
 
 func _attach(app, sim) -> void:
@@ -1395,23 +1378,19 @@ func _pick(app) -> void:
 func _strike_and_boats(app) -> void:
 	var sim = _make_sim(8, {})
 	_attach(app, sim)
-	var gs = sim
-	if "_fk_bombard" in sim:
-		sim._fk_bombard = true
-		for i in sim.w * sim.h:
-			if int(sim.owner[i]) == 1:
-				sim._fk_bcell = i
-				break
-		app.view.pull()
-	elif "bombard" in sim.BUILD_KINDS:
-		sim._gold[1] = 1.0e6
-		var oc := -1
-		for i in sim.w * sim.h:
-			if int(sim.owner[i]) == 1 and sim.building(i) == 0 and sim.can_build(1, "bombard", i):
+	sim._gold[1] = 1.0e6
+	# A bombard on your own cell nearest a rival (the engine's own build()).
+	var rival_cell := -1
+	for i in sim.w * sim.h:
+		if int(sim.owner[i]) >= 2:
+			rival_cell = i
+			break
+	var oc := -1
+	for i in sim.w * sim.h:
+		if int(sim.owner[i]) == 1 and sim.can_build(1, "bombard", i):
+			if oc < 0 or app.view.cell_pos(i).distance_to(app.view.cell_pos(rival_cell)) < app.view.cell_pos(oc).distance_to(app.view.cell_pos(rival_cell)):
 				oc = i
-				break
-		if oc >= 0:
-			sim.build(1, "bombard", oc)
+	_ok(oc >= 0 and sim.build(1, "bombard", oc) and sim.building(oc) == 5 and int(sim.buildings_of(1)["bombard"]) == 1, "the engine builds you a bombard (cell %d)" % oc)
 	sim._gold[1] = maxf(sim._gold[1], 1.0e6)
 	app._chip_keys = []
 	app._refresh_hud()
@@ -1427,9 +1406,10 @@ func _strike_and_boats(app) -> void:
 	# A target the engine allows.
 	var tgt := -1
 	for i in sim.w * sim.h:
-		if sim.terrain[i] != 0 and int(sim.owner[i]) >= 2 and sim.can_strike(1, i):
+		if sim.terrain[i] != 0 and sim.can_strike(1, i) and (tgt < 0 or int(sim.owner[i]) >= 2):
 			tgt = i
-			break
+			if int(sim.owner[i]) >= 2:
+				break
 	_ok(tgt >= 0, "a target in range")
 	if tgt < 0:
 		app._arm_strike(false)
@@ -1473,44 +1453,134 @@ func _strike_and_boats(app) -> void:
 	gv._boats[key]["sink"] = false
 	_ok(gv.boat_index_at(spot) == -1 and gv.boat_index_at(spot, false) == 0, "one you can't sink is left alone unless asked")
 	gv._boats[key]["sink"] = true
-	if "_fk_sunk" in sim:
-		app._on_map(-1, spot)
-		_ok(sim._fk_sunk == [0] and app.status_l.text.contains("sank"), "a tap sinks it (%s)" % app.status_l.text)
 	gv._boats = {}
 	await _settle(0.1)
+	await _trade_sink(app)
 	_attach(app, _make_sim(9, {}))
 
 
+func _port_for(sim: LfSim, p: int) -> int:
+	## Builds p a port on its first coastal cell; the cell, -1 if none.
+	sim._gold[p] = 1.0e6
+	for i in sim.w * sim.h:
+		if int(sim.owner[i]) == p and sim.can_build(p, "port", i):
+			if sim.build(p, "port", i):
+				return i
+	return -1
+
+
+func _trade_sink(app) -> void:
+	## End to end with the real engine: a rival's trade boat runs port to port,
+	## passes your port, a tap on it sinks it, you are paid and the feed says so.
+	var sim: LfSim = null
+	var bi := -1
+	for sd in range(21, 61):
+		sim = _make_sim(sd, {"pick": true})
+		# Start on the coast (the pick phase's own move_spawn) with a port, and a rival with one.
+		var c := -1
+		for i in sim.w * sim.h:
+			if sim.can_spawn(i) and sim.terrain[i] != LfSim.SEA:
+				for j in sim.neighbours(i):
+					if sim.terrain[j] == LfSim.SEA:
+						c = i
+						break
+			if c >= 0:
+				break
+		if c < 0 or not sim.move_spawn(c):
+			continue
+		sim.begin()
+		if _port_for(sim, 1) < 0 or _port_for(sim, 2) < 0:
+			continue
+		for k in 900:
+			sim.advance(0.5)
+			sim._tr[1] = sim.cap(1)
+			if sim.over():
+				break
+			var bs := sim.boats()
+			for i in bs.size():
+				if bool(bs[i]["trade"]) and int(bs[i]["from"]) != 1 and sim.can_sink(1, i):
+					bi = i
+					break
+			if bi >= 0:
+				break
+		if bi >= 0:
+			print("NOTE  trade boat to sink found on seed %d at %.0f s" % [sd, sim.elapsed()])
+			break
+	_ok(bi >= 0, "a rival's trade boat comes within reach of your port")
+	if bi < 0:
+		return
+	_attach(app, sim)
+	app.sim.events()
+	var gold0: float = sim.gold(1)
+	var n0: int = sim.boats().size()
+	var from: int = int(sim.boats()[bi]["from"])
+	app.view.pull()
+	app.view.tick(1.0)
+	var at: Vector2 = app.view.hex_pos(sim.boats()[bi]["at"])
+	_ok(app.view.boat_index_at(at) == bi, "the view marks it as one you can sink (index %d)" % bi)
+	await _tap_at(app.view.get_global_transform() * at)
+	await _settle(0.2)
+	_ok(sim.boats().size() == n0 - 1 and sim.gold(1) > gold0, "a tap on it sinks it and pays gold (%.0f to %.0f)" % [gold0, sim.gold(1)])
+	app.view.pull()
+	app._refresh_hud()
+	_ok(app.feed.texts().has("You sank %s's trade boat" % app.player_name(from)), "and the feed says so (%s)" % str(app.feed.texts()))
+
+
+func _team_game(app) -> void:
+	## A real team game: two teams, one bot ally for you.
+	var sim := _make_sim(11, {"teams": 2, "allies": 1})
+	_attach(app, sim)
+	await _settle(0.3)
+	_ok(sim.teams() == 2 and sim.team_of(1) == 1 and sim.allied(1, 2) and not sim.allied(1, 3), "a team game puts you with one bot (team of 2: %d)" % sim.team_of(2))
+	app.view.labels()
+	var tm: Array = app.view.label_marks()
+	var okt := tm.size() >= 3
+	for m in tm:
+		var pn := -1
+		for p in range(1, sim.players.size()):
+			if (app.player_name(p) == m["name"]) or (p == 1 and m["name"] == "You"):
+				pn = p
+		okt = okt and pn > 0 and m["tag"] == "team" and int(m["team"]) == sim.team_of(pn)
+	_ok(okt, "every name carries its team (%s)" % str(tm))
+	app._story(0)
+	var marks := 0
+	for h in app.legend.get_children():
+		for c in h.get_children():
+			marks += 1 if c.get_class() == "Control" and c.get("tag") != null else 0
+	_ok(marks >= 3, "and so does the end card's list (%d marks)" % marks)
+	_ok(not sim.ally_ask(1, 3) and app.chip("ally_ask") == null, "no alliance to ask for in a team game")
+	var mate := -1   # a teammate's cell on your border (made by the engine's own owner set)
+	for i in sim.w * sim.h:
+		if int(sim.owner[i]) == 0 and sim.terrain[i] != LfSim.SEA and mate < 0:
+			for j in sim.neighbours(i):
+				if int(sim.owner[j]) == 1:
+					mate = i
+					break
+	sim._set_owner(mate, 2)
+	app.view.pull()
+	_clear_toasts()
+	await _tap_at(app.view.get_global_transform() * app.view.cell_pos(mate))
+	_ok(_toasted("%s is your teammate" % app.player_name(2)), "a tap on a teammate's land says so and sends nothing")
+	await _shot("teams")
+	_attach(app, _make_sim(10, {}))
+
+
 func _alliance_chips(app) -> void:
-	var sim = app.sim
-	if "_fk_teams" in sim:
-		sim._fk_teams = 2
-		app.view.labels()
-		var tm: Array = app.view.label_marks()
-		var okt := tm.size() >= 3
-		for m in tm:
-			okt = okt and m["tag"] == "team" and m["team"] == (1 if m["name"] in [app.player_name(1), app.player_name(2)] else 2) or m["name"] == "You" and m["team"] == 1
-		_ok(okt, "in a team game every name carries its team (%s)" % str(tm))
-		app._story(0)
-		var marks := 0
-		for h in app.legend.get_children():
-			for c in h.get_children():
-				marks += 1 if c.get_class() == "Control" and c.get("tag") != null else 0
-		_ok(marks >= 3, "and so does the end card's list (%d marks)" % marks)
-		await _shot("teams")
-		sim._fk_teams = 0
-		app.view.labels()
+	await _team_game(app)
+	await _alliance_chips2(app)
+
+
+func _alliance_chips2(app) -> void:
+	var sim := _make_sim(12, {})
+	_attach(app, sim)
 	var rival := -1
 	for p in range(2, sim.players.size()):
-		if sim.alive(p) and sim.truce_with(p) == 0:
+		if sim.alive(p):
 			rival = p
 			break
-	if rival < 0 or not sim.has_method("ally_ask"):
-		print("NOTE  no alliance in this engine yet; chips untested")
-		return
+	_ok(not sim.ally_ask(1, rival), "an alliance needs a truce first (refused without one)")
 	sim._truce_cd[1] = 0
-	sim.truce_ask(1, rival) if sim.truce_with(1) == 0 else null
-	sim._start_truce(1, rival) if sim.truce_with(1) == 0 else null
+	sim._start_truce(1, rival)
 	app._chip_keys = []
 	app._refresh_hud()
 	await _settle(0.3)
@@ -1518,8 +1588,27 @@ func _alliance_chips(app) -> void:
 	_ok(ask != null and ask.text == "Ask %s to ally" % app.player_name(rival), "a truce partner can be asked to ally (%s)" % (ask.text if ask != null else "none"))
 	if ask == null:
 		return
-	await _click(ask)
-	_ok(sim.ally_with(1) == rival, "a tap asks and the partner agrees (%d)" % sim.ally_with(1))
+	# The partner answers by chance (and a refusal has a pause): ask until it says yes.
+	var tries := 0
+	var refused := false
+	while sim.ally_with(1) != rival and tries < 25:
+		tries += 1
+		sim._ally_cd[1] = 0
+		var ak = app.chip("ally_ask")
+		if ak == null:
+			break
+		await _click(ak)
+		app.sim.events()
+		if sim.ally_with(1) != rival:
+			refused = true
+			if sim.truce_with(1) != rival:
+				sim._start_truce(1, rival)
+			app._chip_keys = []
+			app._refresh_hud()
+			await _settle(0.1)
+	_ok(sim.ally_with(1) == rival and sim.allied(1, rival) and not sim.truce_between(1, rival), "a tap asks and the partner agrees (%d, after %d asks)" % [sim.ally_with(1), tries])
+	if refused:
+		print("NOTE  the partner refused %d times first" % (tries - 1))
 	app._chip_keys = []
 	app._refresh_hud()
 	await _settle(0.3)

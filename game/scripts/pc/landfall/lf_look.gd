@@ -31,7 +31,6 @@ const PATTERNS := ["none", "stripes", "dots", "checks"]
 const PATTERN_NAMES := {"none": "Plain", "stripes": "Stripes", "dots": "Dots", "checks": "Checks"}
 const FLAGS := ["none", "pennant", "banner", "ring", "star", "chevron"]
 const FLAG_NAMES := {"none": "None", "pennant": "Pennant", "banner": "Banner", "ring": "Ring", "star": "Star", "chevron": "Chevron"}
-const TITLE_NAMES := {"none": "None", "settler": "Settler", "pioneer": "Pioneer", "warden": "Warden", "admiral": "Admiral", "marshal": "Marshal", "sovereign": "Sovereign"}
 const FILL_DARK := 0.52    # how far a player's land sinks towards the sea (its edge stays full colour)
 const HILL_DARK := 0.32    # hills: a darker hatch over the fill
 const TOWN := UI.TEXT

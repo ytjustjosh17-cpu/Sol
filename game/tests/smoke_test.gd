@@ -4273,15 +4273,15 @@ func _lf112(game) -> void:
 	var looks_ok := true
 	for slot in Data.LF_LOOK_SLOTS:
 		looks_ok = looks_ok and int(Data.LF_LOOKS[slot][0]["lvl"]) == 1 and str(lk0[slot]) == str(Data.LF_LOOKS[slot][0]["id"])
-	_check(looks_ok and Data.LF_LOOKS["border"].size() >= 8 and Data.LF_LOOKS["pattern"].size() >= 4 and Data.LF_LOOKS["flag"].size() >= 10 and Data.LF_LOOKS["title"].size() >= 12,
+	_check(looks_ok and Data.LF_LOOKS["border"].size() >= 8 and Data.LF_LOOKS["pattern"].size() >= 4 and Data.LF_LOOKS["flag"].size() >= 6 and Data.LF_LOOKS["title"].size() >= 12,
 		"lf 1.12: level 1 has a default of each look")
-	_check(not game.lf_set_look("border", "gold") and not game.lf_set_look("flag", "nope") and not game.lf_set_look("shape", "sun") and game.lf_set_look("flag", "sun") and str(game.lf_look()["border"]) == "ivory",
+	_check(not game.lf_set_look("border", "gold") and not game.lf_set_look("flag", "nope") and not game.lf_set_look("shape", "sun") and game.lf_set_look("flag", "none") and str(game.lf_look()["border"]) == "sun",
 		"lf 1.12: a locked or unknown look is refused")
 	game.lf["xp"] = game.lf_xp_for(10)
-	_check(game.lf_level() == 10 and game.lf_unlocked("port") and game.lf_unlocked("team") and game.lf_unlocked("bombard") and game.lf_unlocked("daily") and game.lf_set_map("river") and game.lf_set_map("continent") and game.lf_set_mode("team") and game.lf_mode() == "team" and game.lf_set_look("flag", "peak") and game.lf_set_look("title", "settler"),
+	_check(game.lf_level() == 10 and game.lf_unlocked("port") and game.lf_unlocked("team") and game.lf_unlocked("bombard") and game.lf_unlocked("daily") and game.lf_set_map("river") and game.lf_set_map("continent") and game.lf_set_mode("team") and game.lf_mode() == "team" and game.lf_set_look("flag", "pennant") and game.lf_set_look("title", "settler"),
 		"lf 1.12: level 10 opens the maps, team games, bombards and early looks")
 	game.lf["xp"] = 0
-	_check(game.lf_map() == "island" and game.lf_mode() == "ffa" and str(game.lf_look()["flag"]) == "sun", "lf 1.12: a pick the level no longer reaches reads as the default")
+	_check(game.lf_map() == "island" and game.lf_mode() == "ffa" and str(game.lf_look()["flag"]) == "none", "lf 1.12: a pick the level no longer reaches reads as the default")
 	# Perks.
 	game.lf["xp"] = game.lf_xp_for(5)
 	var pk5: Dictionary = game.lf_perks("normal")
@@ -4385,7 +4385,7 @@ func _lf112(game) -> void:
 	_check(int(st["kos"]) >= 1 and int(st["taken"]) >= 800 and int(st["builds"]) >= 12 and int(st["by_map"].get("island", 0)) >= 2 and int(st["best"].get("island", 0)) == 1 and st["wins"] is Dictionary and int(st["played"]) >= 2,
 		"lf 1.12: stats count kos, land, buildings, matches by map and the best place")
 	# Saves: new fields round-trip and junk is cleaned.
-	game.lf_set_look("flag", "sun")
+	game.lf_set_look("flag", "none")
 	var back: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
 	var lc: Dictionary = game.lf_clean(back["lf"])
 	_check(int(lc["xp"]) == game.lf_xp() and int(lc["rp"]) == int(game.lf["rp"]) and int(lc["xw"]) == int(game.lf["xw"]) and str(lc["map"]) == str(game.lf["map"]) and lc["tot"] == game.lf["tot"] and lc["look"] == game.lf["look"] and str(lc["ch"]) == str(game.lf_ch_clean(game.lf["ch"])),
