@@ -75,7 +75,7 @@ var synergies := {}    # id -> true (v8)
 var miners := {"n": 0, "hash": 0.0}   # all your miners and the cash paid for them (v10)
 var mine_target := ""  # the one coin every miner digs up (v10); change it any time
 var pc := pc_default()   # 1.7 (v28): the PC, its apps, parts, internet and downloads (see "the PC")
-var mine_autosell := false   # 1.7 (v28): mined coins go straight to cash (a setting: kept by rebirth)
+var mine_autosell := false   # 1.7 (v28): mined coins are sold as they come (to cash, or the bank with Auto deposit; a setting: kept by rebirth)
 var upgrades := {}     # head office upgrades bought: id -> true (v11)
 var away_lv := 0       # Away time steps bought (v22): +1 h on the away cap each
 var auto_level := 0    # auto clicker level, 0 = none (v16)
@@ -3836,14 +3836,16 @@ func set_mine_autosell(on: bool) -> void:
 
 
 func _mine_pay(sym: String, got: float) -> void:
-	## Mined coins go to the wallet, or straight to cash with Auto-sell (at
-	## the same spread as a sale, booked as crypto profit like one).
+	## Mined coins go to the wallet, or are sold with Auto-sell (at the same
+	## spread as a sale, booked as crypto profit like one). The sale is pay
+	## that comes in by itself, so with Auto deposit on it goes to the bank
+	## like every other earning (_bank_in), else to cash.
 	counters["mined_value"] = float(counters.get("mined_value", 0.0)) + got * price(sym)
 	if mine_autosell:
 		var v := safe_money(got * price(sym) * (1.0 - Data.SELL_SPREAD))
-		cash = safe_money(cash + v)
+		cash = safe_money(cash + (_bank_in(v) if auto_deposit else v))
 		_bump("crypto_profit", v)
-		_bump("mined_sold", v)   # the cash part of mining (the away card: already in what came in)
+		_bump("mined_sold", v)   # the sold part of mining (the away card: already in what came in, cash or bank)
 		_mark()
 		return
 	if not coins.has(sym):

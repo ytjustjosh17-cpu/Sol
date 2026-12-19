@@ -226,7 +226,7 @@ func refresh_app() -> void:
 	blocks_l.visible = Game.mining_on()
 	halve_l.text = halving_text()
 	var sh := int(round(Data.SELL_SPREAD * 100.0))
-	autosell_sub.text = ("Coins go straight to cash, less a %d%% fee" % sh) if Game.mine_autosell else "Coins go to Coin Wallet"
+	autosell_sub.text = autosell_text(sh)
 	if autosell.button_pressed != Game.mine_autosell:
 		autosell.set_on(Game.mine_autosell)
 	why_l.text = why_text()
@@ -466,3 +466,11 @@ class Room:
 			var py := maxf(float(f[2]), TOP + float(cap) + 3.0)   # never above the shelves: the title row stays clear
 			draw_rect(Rect2(px - 4.0, py - float(cap) + 1.0, tw + 8.0, float(cap) + 5.0), Color(UI.BG, 0.85 * a2), true)
 			draw_string(UI.SEMI, Vector2(px, py), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.GOLD, a2))
+
+
+static func autosell_text(fee_pct: int) -> String:
+	## Where Auto-sell's money goes now: the bank while Auto deposit takes
+	## earnings (Game.banking()), else cash; or the wallet when it is off.
+	if not Game.mine_autosell:
+		return "Coins go to Coin Wallet"
+	return "Coins are sold into %s, less a %d%% fee" % ["the bank" if Game.banking() else "cash", fee_pct]

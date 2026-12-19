@@ -6855,6 +6855,27 @@ func _pc17(game, main) -> void:
 	game.apply_offline(2.0 * 3600.0)
 	var ap2: Dictionary = game.away_parts
 	_check(float(ap2.get("mined_sold", 0.0)) > 0.0 and absf(float(ap2["mined_sold"]) - float(ap2["mined"]) * (1.0 - Data.SELL_SPREAD)) < maxf(1.0, float(ap2["mined"]) * 0.001), "pc: away with Auto-sell, the card's mined part says how much is already in the cash (%s of %s)" % [game.money_short(float(ap2.get("mined_sold", 0.0))), game.money_short(float(ap2.get("mined", 0.0)))])
+	# Owner (1.11.11): with Auto deposit on, Auto-sell's money goes to the
+	# bank like every other earning; off, to cash. The Miner's line says which.
+	var keep_ad: bool = game.auto_deposit
+	game.set_auto_deposit(true)
+	var bank_free: bool = game.banking()
+	c0 = game.cash
+	var sv0: float = game.savings()
+	var sold0: float = float(game.counters.get("mined_sold", 0.0))
+	game._mine_pay("BTC", 0.01)
+	var sold_b: float = float(game.counters.get("mined_sold", 0.0)) - sold0
+	_check(bank_free and sold_b > 0.0 and game.cash == c0 and absf(game.savings() - sv0 - sold_b) < 0.01, "pc: Auto-sell with Auto deposit on pays the bank, not cash (%s)" % game.money_short(sold_b))
+	_check(PcMiner.autosell_text(2).contains("the bank"), "pc: Auto-sell's line says the bank while Auto deposit takes earnings")
+	game.set_auto_deposit(false)
+	c0 = game.cash
+	sv0 = game.savings()
+	sold0 = float(game.counters.get("mined_sold", 0.0))
+	game._mine_pay("BTC", 0.01)
+	var sold_c: float = float(game.counters.get("mined_sold", 0.0)) - sold0
+	_check(sold_c > 0.0 and absf(game.cash - c0 - sold_c) < 0.01 and game.savings() == sv0, "pc: Auto-sell with Auto deposit off pays cash, not the bank")
+	_check(PcMiner.autosell_text(2).contains("cash"), "pc: Auto-sell's line says cash while Auto deposit is off")
+	game.set_auto_deposit(keep_ad)
 	# Rebirth: the PC goes; buying it again is cheap and quick.
 	game.cash = 3.0e10
 	game.recalc()
