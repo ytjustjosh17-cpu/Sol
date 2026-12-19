@@ -1,5 +1,26 @@
 # Changelog
 
+## Landfall: levels, ranks and challenges
+
+- Landfall now has its own level, 1 to 100, kept through a rebirth. XP comes from Landfall only: land taken, knockouts, buildings, your place and wins. Harder matches and bigger maps give more, and the first win of the day gives a bonus. Practice matches (after the day's paid ones) give a quarter.
+- Levels open new maps, buildings and team games, border colours, patterns, flags and titles, and small match perks (a few more troops and gold at the start, halved on Hard).
+- Every 10 levels add 1% to your income, up to 10% at level 100.
+- Ranks against the bots, from Bronze to Champion. Good places on Hard move you up fastest.
+- Three daily and three weekly challenges. Finish one and its XP is yours at once.
+- A Landfall profile: level, XP bar, rank, challenges, looks and stats. The end card shows the XP you earned and what it was for.
+
+## Landfall: bigger maps, teams and new buildings
+
+- Pick your start: tap land before the clock runs, or tap Start to keep the one given.
+- New maps: Continent (up to 12 rivals), River valley (a river with a few fords) and a Daily map that changes every day. Island and Archipelago stay.
+- Pinch to zoom and drag to look around on a phone. On a computer, the wheel over the map zooms and a right drag moves it.
+- Team games: you and 1 or 2 allies against other teams. A team wins together.
+- New buildings: Port (more and faster boats, trade), City (more troops, replaces the Camp), Factory (gold) and Bombard (a slow shell that clears a small area).
+- Ports send trade boats that pay both ends. Rivals with a port nearby can sink them, and so can you.
+- Ask a truce partner to be your ally and share the win. Break it and you are named a traitor.
+- Rivals gang up on a runaway leader, guard their weak borders and use every building.
+- A live feed of what happens, a clearer troop bar, and a short replay of the match at the end.
+
 ## Auto-sell honours Auto deposit
 
 - With Auto deposit on, mining's Auto-sell now puts its money in the bank, like all other earnings. Before, it always went to cash.

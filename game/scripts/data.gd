@@ -1650,22 +1650,16 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.11"
+const RELEASE := "1.12"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Landfall: a level from 1 to 100, kept through a rebirth. Levels open maps, buildings, team games and new looks.",
+	"Landfall: every 10 levels add 1% to your income, up to 10%.",
+	"Landfall: ranks from Bronze to Champion, and three daily and three weekly challenges.",
+	"Landfall: pick your start, then play the new Continent, River valley or Daily map. Pinch to zoom on a phone.",
+	"Landfall: team games with bot allies, alliances, and a traitor mark for whoever breaks one.",
+	"Landfall: Ports with trade boats, Cities, Factories and the Bombard. A live feed and a replay at the end.",
 	"Landfall: a troop slider, borders that grow as a wave, and numbers on every attack. Pull an attack back if it goes badly.",
-	"Landfall: the Archipelago map with boats, gold for Camps and Forts, truce offers from rivals, and an end card with a land chart.",
-	"Landfall: a new strategy game on the PC. Take the island from 3 to 5 computer rivals in 6-minute matches.",
-	"Landfall pays cash on Easy, Normal and Hard, with a bonus for the first win each day on each.",
-	"Your first Landfall win of the day earns x2 income for 10 minutes: income, taps and auto clicker. Start it when you like.",
-	"More secrets to find. Keep your eyes open.",
-	"Goals say plainly what to do and where. Tap one to go there.",
-	"A cleaner city behind the Earn tower, with a building for each company you own.",
-	"Casino: Neon Reef is a big 8 by 6 machine where groups of 5 or more pay. Autospin plays on through small wins.",
-	"Casino: bet any amount up to your chips, or tap the bet to type one. Pick the size of a Bonus buy.",
-	"Casino: a Bonus buy can win the jackpot, spins the reels to land its scatters, and sometimes gives 15 or 20 spins.",
-	"Cheaper video promotions that usually pay back more.",
-	"Videos: every view pays from your first video, and uploading shows each choice's likely views.",
-	"A faster start: the first days go quicker and your first rebirth opens at £100M.",
+	"Landfall: a new strategy game on the PC. Take the land from computer rivals in short matches.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
