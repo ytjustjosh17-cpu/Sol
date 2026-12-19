@@ -75,6 +75,7 @@ var _bmin := Vector2.ZERO    # the island's top-left in hex units
 var _bsize := Vector2.ONE    # its size in hex units
 var _nb := PackedInt32Array()   # 6 per cell: the neighbour on each side (-1 none), side k faces k * 60 degrees
 var _stamp_key := ""
+var _stamp_cache := {}       # stamp key -> the stamps made for it (a zoom back to a size costs nothing)
 var _sw := 0
 var _sh := 0
 var _m_hex: Image
@@ -398,6 +399,26 @@ func _stamps(rad: float) -> void:
 		return
 	_stamp_key = key
 	_solid.clear()
+	if _stamp_cache.has(key):
+		var c: Array = _stamp_cache[key]
+		_sw = c[0]
+		_sh = c[1]
+		_m_hex = c[2]
+		_m_hatch = c[3]
+		_m_town_ring = c[4]
+		_m_town = c[5]
+		_m_pat = c[6]
+		_m_mark = c[7]
+		_m_edge = c[8]
+		_scratch = _blank()
+		return
+	_build_stamps(rad, pat)
+	if _stamp_cache.size() >= 6:
+		_stamp_cache.clear()
+	_stamp_cache[key] = [_sw, _sh, _m_hex, _m_hatch, _m_town_ring, _m_town, _m_pat, _m_mark, _m_edge]
+
+
+func _build_stamps(rad: float, pat: String) -> void:
 	_sw = int(ceil(sqrt(3.0) * rad)) + 3
 	_sh = int(ceil(2.0 * rad)) + 3
 	var ap := rad * sqrt(3.0) * 0.5          # apothem
@@ -427,17 +448,15 @@ func _stamps(rad: float) -> void:
 		for x in _sw:
 			var p := Vector2(x + 0.5, y + 0.5) - c
 			var inside := true
-			var gaps: Array = []
 			for k in 6:
-				var g := ap + 0.5 - p.dot(normals[k])   # 0.5 px over: no seams between neighbours
-				gaps.append(g)
-				if g < 0.0:
+				if ap + 0.5 - p.dot(normals[k]) < 0.0:   # 0.5 px over: no seams between neighbours
 					inside = false
+					break
 			if not inside:
 				continue
 			_m_hex.set_pixel(x, y, on)
 			for k in 6:
-				if float(gaps[k]) < bw + 0.5:
+				if ap + 0.5 - p.dot(normals[k]) < bw + 0.5:
 					(_m_edge[k] as Image).set_pixel(x, y, on)
 			if (x + y) % 4 == 0 and p.length() < ap * 0.8:
 				_m_hatch.set_pixel(x, y, on)
@@ -459,6 +478,11 @@ func _stamps(rad: float) -> void:
 						hit = ((x / chk) + (y / chk)) % 2 == 0
 				if hit:
 					_m_pat.set_pixel(x, y, on)
+	# The building marks: only the box round the middle is looked at.
+	var half := int(ceil(mark * 1.5)) + 2
+	for y in range(maxi(0, _sh / 2 - half), mini(_sh, _sh / 2 + half + 1)):
+		for x in range(maxi(0, _sw / 2 - half), mini(_sw, _sw / 2 + half + 1)):
+			var p := Vector2(x + 0.5, y + 0.5) - c
 			for kind in range(1, 6):
 				var pair: Array = _m_mark[kind]
 				if _in_mark(kind, p, mark, 1.2):

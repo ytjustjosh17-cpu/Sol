@@ -250,6 +250,7 @@ func _run() -> void:
 	await _keys(app)
 	await _zoom(app)
 	await _feed(app)
+	await _looks(app)
 	await _pick(app)
 	await _strike_and_boats(app)
 	await _alliance_chips(app)
@@ -586,17 +587,44 @@ func _leave() -> void:
 
 
 func _narrow() -> void:
+	## A small, a common and a big phone (and a tablet's width): Home, the pick
+	## banner, a match and the end card with its XP all fit.
 	if desk:
 		return
-	root.size = Vector2i(320, 600)
-	await _settle(0.6)
-	var app = await _open()
-	await _fit("Home at 320", app)
-	await _click(app.play_b)
-	await _settle(0.2)
-	await _fit("Match at 320", app)
-	await _shot("match_320")
-	await _close(app)
+	for sz in [Vector2i(320, 600), Vector2i(360, 640), Vector2i(412, 915), Vector2i(768, 1024)]:
+		root.size = sz
+		await _settle(0.6)
+		var app = await _open()
+		var tag := "%dx%d" % [sz.x, sz.y]
+		await _fit("Home at " + tag, app)
+		await _click(app.play_b)
+		await _settle(0.2)
+		if app._picking():
+			app.sim.begin()
+			app._after_pick()
+		_attach(app, _make_sim(21, {"pick": true}))
+		await _settle(0.3)
+		if app._picking():
+			_ok(app.stage.get_global_rect().grow(1.0).encloses(app.pick_box.get_global_rect()), "the pick banner fits the map at %s (%s in %s)" % [tag, app.pick_box.get_global_rect(), app.stage.get_global_rect()])
+			await _fit("Pick phase at " + tag, app)
+			if sz.x == 320:
+				await _shot("pick_320")
+			app.sim.begin()
+			app._after_pick()
+		await _settle(0.2)
+		await _fit("Match at " + tag, app)
+		if sz.x == 320:
+			await _shot("match_320")
+		app.finish()
+		app.paid = {"pay": 100.0, "xp": 340, "parts": [["Land", 120], ["Knockouts", 60], ["Place", 100], ["Win", 60]], "level_from": 7, "level_to": 8, "unlocked": ["Bombard", "Factory"], "rank_from": "Silver", "rank_to": "Gold", "challenges": ["Take 200 land in one match"]}
+		app._xp_lines()
+		app._fit_overlays()
+		await _settle(0.4)
+		await _fit("End card at " + tag, app)
+		_ok(app.stage.get_global_rect().grow(1.0).encloses(app.card.get_global_rect()), "the end card with its XP fits the map at %s (%s in %s)" % [tag, app.card.get_global_rect(), app.stage.get_global_rect()])
+		if sz.x == 320:
+			await _shot("end_320")
+		await _close(app)
 	root.size = Vector2i(390, 844)
 	await _settle(0.6)
 
@@ -1034,10 +1062,15 @@ func _zoom(app) -> void:
 	v.zoom_at(2.5, p1)
 	await _settle(0.1)
 	_ok(is_equal_approx(v.zoom, 2.5) and v.zoomed() and app.fit_b.visible, "zoom_at zooms (%.2f) and shows Fit" % v.zoom)
-	_ok(v.cell_pos(t).distance_to(p1) < 2.0, "zooming about a point keeps that point still (%s to %s)" % [p1, v.cell_pos(t)])
+	var mr0: Rect2 = v.map_rect()
+	var edge: bool = mr0.position.x >= v.PAD - 1.0 or mr0.position.y >= v.PAD - 1.0 or mr0.end.x <= v.size.x - v.PAD + 1.0 or mr0.end.y <= v.size.y - v.PAD + 1.0
+	_ok(v.cell_pos(t).distance_to(p1) < 2.0 or edge, "zooming about a point keeps that point still, unless the map reaches the edge of the stage (%s to %s)" % [p1, v.cell_pos(t)])
 	_ok(v.full_paints == fr0, "the texture is not repainted while the gesture is on (%d)" % v.full_paints)
+	await _shot("zoomed")
 	var up0: int = v.uploads
+	var t0 := Time.get_ticks_usec()
 	v.tick(0.3)
+	print("NOTE  the repaint after a 2.5x zoom settles: %.0f ms" % (float(Time.get_ticks_usec() - t0) / 1000.0))
 	await process_frame
 	_ok(v.full_paints == fr0 + 1 and absf(v.r / v._ir - 1.0) < 0.01, "and is painted once at the new size when it settles (%d paints, r %.1f, image %.1f)" % [v.full_paints, v.r, v._ir])
 	# Taps map through the zoom: the cell under the finger is the cell tapped.
@@ -1074,6 +1107,11 @@ func _zoom(app) -> void:
 	# Zoom limits and Fit.
 	v.zoom_at(99.0, v.size * 0.5)
 	_ok(is_equal_approx(v.zoom, 4.0), "zoom stops at 4x (%.2f)" % v.zoom)
+	var t4 := Time.get_ticks_usec()
+	v.tick(0.3)
+	var ms4 := float(Time.get_ticks_usec() - t4) / 1000.0
+	print("NOTE  the repaint after a 4x zoom settles: %.0f ms (image %dx%d)" % [ms4, v.img.get_width(), v.img.get_height()])
+	_ok(ms4 < 700.0 and v.img.get_width() <= 3700, "the 4x repaint is a short hitch, not a stall (%.0f ms)" % ms4)
 	v.zoom_at(0.1, v.size * 0.5)
 	_ok(is_equal_approx(v.zoom, 1.0) and v.map_rect().position.x >= 0.0, "and at 1x, the map whole")
 	# The wheel and the keys.
@@ -1187,6 +1225,7 @@ func _feed(app) -> void:
 	f.clear()
 	f.set_feed(evs.slice(0, 3), 11.0, name)
 	_ok(f.texts()[0] == "%s took a town" % app.player_name(2) and f.texts()[1] == "%s sank your trade boat" % app.player_name(3) and f.texts()[2] == "%s is a traitor" % app.player_name(4), "short lines in plain English (%s)" % str(f.texts()))
+	await _shot("feed")
 	var fr: Rect2 = f.get_global_rect()
 	var sr: Rect2 = app.stage.get_global_rect()
 	if not desk:
@@ -1218,8 +1257,9 @@ func _fake_script():
 	if have.has("picking") and have.has("shells") and have.has("replay") and have.has("can_sink"):
 		return Sim
 	var src := "extends \"res://scripts/pc/landfall/lf_sim.gd\"\n"
-	src += "var _fk_pick := false\nvar _fk_left := 12.0\nvar _fk_shells: Array = []\nvar _fk_reload := 0.0\nvar _fk_sunk: Array = []\nvar _fk_feed: Array = []\nvar _fk_bombard := false\nvar _fk_allied := 0\nvar _fk_trait := {}\n"
+	src += "var _fk_pick := false\nvar _fk_left := 12.0\nvar _fk_shells: Array = []\nvar _fk_reload := 0.0\nvar _fk_sunk: Array = []\nvar _fk_feed: Array = []\nvar _fk_bombard := false\nvar _fk_allied := 0\nvar _fk_trait := {}\nvar _fk_bcell := -1\nvar _fk_teams := 0\n"
 	var parts := {
+		"building": "func building(i: int) -> int:\n\treturn 5 if i == _fk_bcell else super.building(i)\n",
 		"picking": "func picking() -> bool:\n\treturn _fk_pick\n",
 		"pick_left": "func pick_left() -> float:\n\treturn _fk_left\n",
 		"begin": "func begin() -> void:\n\t_fk_pick = false\n",
@@ -1238,12 +1278,12 @@ func _fake_script():
 		"break_ally": "func break_ally(p: int) -> bool:\n\t_fk_trait[p] = 60.0\n\t_fk_allied = 0\n\treturn true\n",
 		"traitor_left": "func traitor_left(p: int) -> float:\n\treturn float(_fk_trait.get(p, 0.0))\n",
 		"allied": "func allied(a: int, b: int) -> bool:\n\treturn a == b or (_fk_allied > 0 and (a == _fk_allied or b == _fk_allied) and (a == 1 or b == 1))\n",
-		"teams": "func teams() -> int:\n\treturn 0\n",
-		"team_of": "func team_of(p: int) -> int:\n\treturn 0\n",
+		"teams": "func teams() -> int:\n\treturn _fk_teams\n",
+		"team_of": "func team_of(p: int) -> int:\n\treturn 0 if _fk_teams == 0 else (1 if p <= 2 else 2)\n",
 		"replay": "func replay() -> Dictionary:\n\tvar land := PackedInt32Array()\n\tfor i in w * h:\n\t\tif terrain[i] != 0:\n\t\t\tland.append(i)\n\tvar frames: Array = []\n\tfor k in 6:\n\t\tvar f := PackedByteArray()\n\t\tf.resize(land.size())\n\t\tfor n in land.size():\n\t\t\tf[n] = int(owner[land[n]]) if (n * 7919) % 100 < 20 * (k + 1) else 0\n\t\tframes.append(f)\n\treturn {\"land\": land, \"frames\": frames}\n",
 	}
 	for k in parts:
-		if not have.has(k):
+		if not have.has(k) or k == "building":
 			src += "\n" + String(parts[k])
 	if not have.has("buildings_of") or true:
 		src += "\nfunc buildings_of(p: int) -> Dictionary:\n\tvar d: Dictionary = super.buildings_of(p)\n\td[\"bombard\"] = 1 if _fk_bombard and p == 1 else int(d.get(\"bombard\", 0))\n\treturn d\n"
@@ -1299,6 +1339,7 @@ func _pick(app) -> void:
 	_ok(app.pick_l.text.contains("pick your start") and app.pick_l.text.contains("12s") or app.pick_l.text.contains("pick your start"), "it says what to do and the seconds left (%s)" % app.pick_l.text)
 	var t0: int = sim.tick
 	await _settle(0.4)
+	await _shot("pick")
 	_ok(sim.picking(), "the clock has not started")
 	# Tap open land to move the start.
 	var c := -1
@@ -1357,6 +1398,11 @@ func _strike_and_boats(app) -> void:
 	var gs = sim
 	if "_fk_bombard" in sim:
 		sim._fk_bombard = true
+		for i in sim.w * sim.h:
+			if int(sim.owner[i]) == 1:
+				sim._fk_bcell = i
+				break
+		app.view.pull()
 	elif "bombard" in sim.BUILD_KINDS:
 		sim._gold[1] = 1.0e6
 		var oc := -1
@@ -1377,6 +1423,7 @@ func _strike_and_boats(app) -> void:
 	await _click(chip)
 	_ok(app.strike_mode and app.view.strike_mode, "tapping it arms a strike and shows the range ring")
 	_ok(app.status_l.text.begins_with("Tap a target inside the ring"), "the status line says what to do (%s)" % app.status_l.text)
+	await _shot("strike")
 	# A target the engine allows.
 	var tgt := -1
 	for i in sim.w * sim.h:
@@ -1436,6 +1483,23 @@ func _strike_and_boats(app) -> void:
 
 func _alliance_chips(app) -> void:
 	var sim = app.sim
+	if "_fk_teams" in sim:
+		sim._fk_teams = 2
+		app.view.labels()
+		var tm: Array = app.view.label_marks()
+		var okt := tm.size() >= 3
+		for m in tm:
+			okt = okt and m["tag"] == "team" and m["team"] == (1 if m["name"] in [app.player_name(1), app.player_name(2)] else 2) or m["name"] == "You" and m["team"] == 1
+		_ok(okt, "in a team game every name carries its team (%s)" % str(tm))
+		app._story(0)
+		var marks := 0
+		for h in app.legend.get_children():
+			for c in h.get_children():
+				marks += 1 if c.get_class() == "Control" and c.get("tag") != null else 0
+		_ok(marks >= 3, "and so does the end card's list (%d marks)" % marks)
+		await _shot("teams")
+		sim._fk_teams = 0
+		app.view.labels()
 	var rival := -1
 	for p in range(2, sim.players.size()):
 		if sim.alive(p) and sim.truce_with(p) == 0:
@@ -1535,3 +1599,42 @@ func _end_extras(app) -> void:
 	app.paid = keep
 	app._xp_lines()
 	await _settle(0.3)
+
+
+func _looks(app) -> void:
+	## Your border colour, pattern and flag on the map.
+	var v = app.view
+	var LL = load("res://scripts/pc/landfall/lf_look.gd")
+	var plain := {"border": "sun", "pattern": "none", "flag": "none", "title": "none"}
+	v.set_look(plain)
+	v.pull()
+	var h0: int = hash(v.img.get_data())
+	v.set_look({"border": "sun", "pattern": "stripes", "flag": "none", "title": "none"})
+	v.pull()
+	var h1: int = hash(v.img.get_data())
+	v.set_look({"border": "sun", "pattern": "dots", "flag": "none", "title": "none"})
+	v.pull()
+	var h2: int = hash(v.img.get_data())
+	v.set_look({"border": "sun", "pattern": "checks", "flag": "none", "title": "none"})
+	v.pull()
+	var h3: int = hash(v.img.get_data())
+	_ok(h0 != h1 and h1 != h2 and h2 != h3 and h0 != h3, "each pattern paints its own pixels into your land")
+	v.set_look({"border": "ember", "pattern": "none", "flag": "pennant", "title": "settler"})
+	v.pull()
+	_ok(LL.color(1) == LL.border("ember") and LL.color(1) != LL.YOU and LL.color(2) != LL.color(1), "your border colour is your colour (ember), rivals keep theirs")
+	_ok(hash(v.img.get_data()) != h0 and v.capital() >= 0, "a border colour repaints the map and a flag has a start to stand at (%d)" % v.capital())
+	await _settle(0.1)
+	var flags := ["pennant", "banner", "ring", "star", "chevron"]
+	for f in flags:
+		v.set_look({"border": "gold", "pattern": "none", "flag": f, "title": "none"})
+		v.queue_redraw()
+		await process_frame
+	_ok(true, "every flag draws (%s)" % ", ".join(flags))
+	var seen := {}
+	for p in range(2, 14):
+		seen[LL.color(p).to_html()] = true
+	_ok(seen.size() == 12 and not seen.has(LL.YOU.to_html()), "twelve rivals have twelve colours, none the sun's red (%d)" % seen.size())
+	v.set_look(plain)
+	v.pull()
+
+

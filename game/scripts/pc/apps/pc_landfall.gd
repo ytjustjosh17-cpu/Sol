@@ -507,7 +507,7 @@ func _on_looked() -> void:
 func _apply_look() -> void:
 	## Your border colour, pattern and flag onto the map (the end card too).
 	if view != null:
-		view.set_look(LfGame.look())
+		view.set_look(profile.current_look())
 
 
 func _fit_home() -> void:
@@ -1001,6 +1001,8 @@ func _fit_overlays() -> void:
 		legend.visible = true
 		parts_l.visible = parts_l.text != ""
 		rank_l.visible = rank_l.text != ""
+		unlock_l.visible = unlock_l.text != ""
+		chal_l.visible = chal_l.text != ""
 		story_l.visible = true
 		chart.custom_minimum_size.y = clampf(s.y * 0.2, 64.0, 120.0)
 		card.reset_size()
@@ -1035,7 +1037,7 @@ func _fit_card_late() -> void:
 	var m := 12.0
 	card.reset_size()
 	# Too tall for the stage: the least important lines go first.
-	for hide in [legend, chart, parts_l, rank_l, story_l]:
+	for hide in [legend, chart, story_l, parts_l, chal_l, unlock_l, rank_l]:
 		if card.size.y <= s.y - m:
 			break
 		(hide as Control).visible = false
@@ -1062,6 +1064,7 @@ func _show(p: String) -> void:
 	profile_foot.visible = prof
 	match_box.visible = not home and not prof
 	pause_b.visible = p == "play"
+	fit_b.visible = p == "play" and view.zoomed() and not replaying
 	match_foot.visible = p == "play"
 	chips.visible = p == "play"
 	feed.visible = p == "play"
@@ -1263,7 +1266,7 @@ func start_match(d: String, from: Control) -> void:
 	_ally_break_ms = -100000
 	_hud_acc = HUD_S
 	_chip_keys = []
-	view.set_look(LfGame.look())
+	view.set_look(profile.current_look())
 	view.set_sim(sim)
 	feed.clear()
 	_rebuild_acts(build_kinds())
@@ -1397,7 +1400,7 @@ func _update_pick() -> void:
 	var on := phase == "play" and _picking()
 	if on:
 		var left := int(ceil(float(sim.pick_left()))) if _sim_has("pick_left") else 0
-		pick_l.text = "Tap land to pick your start · %ds" % left if left > 0 else "Tap land to pick your start"
+		pick_l.text = ("Tap to pick your start\nStarts in %ds" % left) if left > 0 else "Tap to pick your start"
 	if pick_box.visible != on:
 		pick_box.visible = on
 		_fit_overlays.call_deferred()
@@ -1466,7 +1469,7 @@ func _hint() -> void:
 	if _picking():
 		t = "Tap open land to move your start, or press Start"
 	elif strike_mode:
-		t = "Tap a target inside the ring (%s gold)" % short(strike_cost())
+		t = "Tap a target inside the ring" + ((" (%s gold)" % short(strike_cost())) if strike_cost() > 0.0 else "")
 	elif build_kind != "":
 		t = "Tap your land to build a %s (%s gold)" % [String(BUILD_NAMES.get(build_kind, build_kind)).to_lower(), short(sim.build_cost(1, build_kind))]
 	elif truce_mode:
@@ -2201,6 +2204,7 @@ func finish() -> void:
 	boost_won_l.visible = bool(paid.get("boost", false))
 	_xp_lines()
 	_story(n)
+	view.fit_view()   # the card sits over the whole map
 	if place == 1 and not out:
 		Kit.haptic("success")
 	_show("end")
