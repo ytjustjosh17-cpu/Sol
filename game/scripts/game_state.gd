@@ -3370,6 +3370,17 @@ func can_buy_pc() -> bool:
 	return not pc_owned() and cash >= pc_price() and unlock_open("pc")   # C1: with the first company
 
 
+func pc_buy_problem() -> String:
+	## Why Buy a PC does nothing now ("" when it can buy): the unlock first,
+	## then the money. A failed buy once always said "Need -£200 more".
+	if pc_owned():
+		return ""
+	var lock := unlock_block("pc")
+	if lock != "":
+		return lock
+	return "Need %s more" % money_short(pc_price() - cash) if cash < pc_price() else ""
+
+
 func buy_pc() -> bool:
 	if not can_buy_pc():
 		return false
@@ -7314,20 +7325,24 @@ func collection(col: String) -> Dictionary:
 
 func collection_count(col: String) -> int:
 	var n := 0
-	for i in range(collection(col)["items"].size()):
+	for i in range(collection(col).get("items", []).size()):
 		if item_owned(col, i):
 			n += 1
 	return n
 
 
 func collection_done(col: String) -> bool:
-	return collection_count(col) == collection(col)["items"].size()
+	var all: Array = collection(col).get("items", [])
+	return not all.is_empty() and collection_count(col) == all.size()
 
 
 func buy_item(col: String, i: int) -> bool:
 	if col == "relics" and rb("u_relics") <= 0.0:
 		return false
-	var p: float = collection(col)["items"][i][1]
+	var all: Array = collection(col).get("items", [])
+	if i < 0 or i >= all.size():
+		return false   # no such item
+	var p: float = all[i][1]
 	if item_owned(col, i) or cash < p:
 		return false
 	cash -= p

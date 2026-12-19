@@ -638,6 +638,11 @@ func save_problem(d: Dictionary) -> String:
 	var ver := float(d.get("version"))
 	if ver < 1.0 or ver > float(SAVE_VERSION):
 		return "unknown save version"
+	# Savings and chips are never below zero in play (cash can be, a little, by a loan).
+	for pair in [["bank", "saved"], ["casino", "chips"]]:
+		var box = d.get(pair[0], {})
+		if typeof(box) == TYPE_DICTIONARY and _num(box.get(pair[1], 0.0)) and float(box.get(pair[1], 0.0)) < 0.0:
+			return "%s is below zero" % pair[1]
 	var lv := float(d.get("level", 1))
 	if lv < 1.0 or lv > 1000.0:
 		return "level out of range"
@@ -1936,7 +1941,9 @@ func rename_slot(n: int, name: String) -> String:
 	## the name kept.
 	var clean := ""
 	for ch in name.strip_edges():
-		if ch.unicode_at(0) >= 32 and ch.unicode_at(0) != 127:
+		var c := ch.unicode_at(0)
+		# No control, zero-width or direction-flipping characters (as channel names).
+		if c >= 32 and c != 127 and not (c >= 0x200B and c <= 0x200F) and not (c >= 0x2028 and c <= 0x202E) and c != 0xFEFF:
 			clean += ch
 	clean = clean.substr(0, SLOT_NAME_MAX).strip_edges()
 	var d := _slots_read()
@@ -2541,6 +2548,7 @@ func load_game() -> void:
 	pip = pip_clean(_field(d, "pip", {}))
 	mega = mega_clean(_field(d, "mega", {}))
 	lf = lf_clean(_field(d, "lf", {}))   # 1.11 (before recalc: the x2 is in income)
+	clamp_buffs()
 	unlocks = unlocks_clean(_field(d, "unlocks", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
 	videos = _vids_clean(_field(d, "videos", []))
@@ -2585,6 +2593,19 @@ func load_game() -> void:
 	_start_visit()
 	if not counters.has("rivals"):
 		counters["rivals"] = float(rivals_beaten())
+
+
+func clamp_buffs() -> void:
+	## After a load: no buff or wait runs past its own length from now. The clock
+	## set back while Sol was shut (so the in-play pull-back never saw it) once
+	## kept a 4 h x2 running, and its wait, for as long as the clock stayed back.
+	var t := now()
+	boost_until = minf(boost_until, t + BOOST_LEN_S)
+	boost_ready_at = minf(boost_ready_at, boost_until + BOOST_COOLDOWN_S)
+	ibost_until = minf(ibost_until, t + IBOOST_LEN_S)
+	ibost_ready_at = minf(ibost_ready_at, ibost_until + IBOOST_COOLDOWN_S)
+	if lf.has("b_until") and _num(lf["b_until"]):
+		lf["b_until"] = minf(float(lf["b_until"]), t + Data.LF_BOOST_S)
 
 
 # The ui keys that are settings (Settings page, casino mute, backup reminder).

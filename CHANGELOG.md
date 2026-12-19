@@ -1,5 +1,14 @@
 # Changelog
 
+## Stress test fixes
+
+- Setting the phone's clock back while Sol was shut no longer keeps the x2 business boost (or its wait) running for days.
+- A typed bet of "1,5M" is no longer read as £15M; only thousands commas like "1,200" are read.
+- Buy a PC before it opens says why ("Opens with 1 company"), not "Need -£200 more".
+- The Level tile shows the new price straight after a level up, so a quick second tap pays what it shows.
+- A game's name drops hidden and right-to-left characters, as channel names already did.
+- Updates and cloud save cope with odd replies (wrong types, huge bodies) instead of stopping, and the web host sends safer headers.
+
 ## Auto-sell honours Auto deposit
 
 - With Auto deposit on, mining's Auto-sell now puts its money in the bank, like all other earnings. Before, it always went to cash.

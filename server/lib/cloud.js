@@ -106,7 +106,9 @@ export function goodSave(data) {
 
 // The address only as a hash, kept for an hour, to count requests.
 function who(req) {
-  const fwd = String((req.headers && req.headers["x-forwarded-for"]) || "").split(",")[0].trim();
+  // Vercel's own header first: it can't be set by the caller, unlike a plain x-forwarded-for.
+  const h = (req.headers || {});
+  const fwd = String(h["x-vercel-forwarded-for"] || h["x-real-ip"] || h["x-forwarded-for"] || "").split(",")[0].trim();
   const ip = fwd || (req.socket && req.socket.remoteAddress) || "unknown";
   return createHash("sha256").update("sol-cloud:" + ip).digest("hex").slice(0, 24);
 }

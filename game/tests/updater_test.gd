@@ -187,8 +187,18 @@ func _tags_and_backoff(up) -> void:
 		_ok(up.valid_tag(tg), "tag %s is used" % tg)
 	for tg in ["1.6.0", "v1", "v1.6.0-beta", "v1.6.0/../x", "v1.6.0.0.0", "v1..6", "vx.y", "", "v1.6.0 ", "v1.6.0\n"]:
 		_ok(not up.valid_tag(tg), "tag '%s' is refused" % tg)
+	_ok(not up.valid_tag("v99999999999999999999.0") and not up.valid_tag("v1.12345.0"), "a version part of 5+ digits is refused (no number overflow)")
+	_ok(up.web_version_of('{"version": 1}') == "" and up.web_version_of('{"version": ["1.2.0"]}') == "" and up.web_version_of('{"version": "1.2.0"}') == "1.2.0",
+		"version.json with a number or a list as its version is no version, and doesn't stop the script")
+	_ok(not load("res://scripts/cloud_save.gd").read(HTTPRequest.RESULT_SUCCESS, 400, '{"error": ["a"]}'.to_utf8_buffer(), "code").ok and not load("res://scripts/cloud_save.gd").read(HTTPRequest.RESULT_SUCCESS, 200, '{"data": 5}'.to_utf8_buffer(), "data").ok,
+		"a cloud reply with odd types is a calm failure")
+	_ok(up._http.body_size_limit > 0 and up._sha.body_size_limit > 0 and up._dl.body_size_limit > 0, "every update request has a size cap")
 	var before_state = up.state
 	var before_ver: String = up.latest_version
+	up.latest_version = ""
+	up._set_state(up.State.CHECKING)
+	up._on_checked(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), '{"tag_name": 5, "assets": 7}'.to_utf8_buffer())
+	_ok(up.state == up.State.IDLE, "a release whose tag is a number ends the check (it once stuck it on Checking for good)")
 	up.latest_version = ""
 	up._set_state(up.State.CHECKING)
 	var odd := {"tag_name": "v9.9.9/../../Sam", "assets": [{"name": "Sol.apk"}, {"name": "Sol.exe"}]}

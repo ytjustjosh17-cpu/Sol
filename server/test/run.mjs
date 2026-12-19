@@ -4,7 +4,7 @@
 import save from "../api/save.js";
 import load from "../api/load.js";
 import health from "../api/health.js";
-import { ALPHABET, CODE_LEN, LIMITS, MAX_SAVE, SAVE_DAYS, findStore, normCode } from "../lib/cloud.js";
+import { ALPHABET, CODE_LEN, LIMITS, MAX_SAVE, SAVE_DAYS, allowed, findStore, normCode } from "../lib/cloud.js";
 
 let fails = 0;
 function ok(cond, what) {
@@ -173,6 +173,15 @@ r = res();
 await save(req("POST", { data: SAVE }, "192.0.2.60"), r, fakeFetch);
 ok(r.statusCode === 503 && r.json().error === "store_down", "store down: save says so");
 down = false;
+
+// The rate limit counts by Vercel's own address header first: a made-up
+// x-forwarded-for on each request can't buy fresh tries.
+{
+  const spoof = (i) => ({ method: "POST", headers: { "x-vercel-forwarded-for": "198.51.100.9", "x-forwarded-for": `10.0.0.${i}` }, socket: {} });
+  let last = true;
+  for (let i = 0; i <= LIMITS.load; i++) last = await allowed(spoof(i), "load", fakeFetch);
+  ok(last === false, "a changing x-forwarded-for doesn't dodge the limit");
+}
 
 console.log(`Failures: ${fails}`);
 process.exit(fails ? 1 : 0);

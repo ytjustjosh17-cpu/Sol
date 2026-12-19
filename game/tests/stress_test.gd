@@ -156,13 +156,20 @@ func _run() -> void:
 	_endless(g)
 	_videos_huge(g)
 	_videos_batch(g)
+	_review_dec(g)
 	g.save_game()
 	g.load_game()
 	_ok(_sane() and g.news.size() <= g.NEWS_MAX, "save and load after stress")
 	g.sim_time = -1.0
 	_save_safety(g)
 	g.reset_game()
-	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
+	# A fresh game with the money for a PC but no company yet: the reason is the
+	# unlock, never "Need -£200 more".
+	g.cash = g.pc_price() + 200.0
+	var why_pc: String = g.pc_buy_problem()
+	_ok(not g.can_buy_pc() and why_pc.begins_with("Opens") and not why_pc.contains("-"), "Buy a PC before it opens says why (%s)" % why_pc)
+	g.cash = 0.0
+	_pc_grant_safe(g)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -564,3 +571,57 @@ func _save_safety(g) -> void:
 	g.load_game()
 	_ok(FileAccess.get_file_as_string("user://save.v31.json") == old_text, "1.8: a save already upgraded makes no new copy")
 	_clear_saves()
+
+
+func _pc_grant_safe(g) -> void:
+	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
+
+
+func _review_dec(g) -> void:
+	## 1.12 stress review: what the testers broke, each now held.
+	# Buffs after the clock went back while Sol was shut.
+	g.ibost_until = g.now() + 1.0e9
+	g.ibost_ready_at = g.now() + 2.0e9
+	g.boost_until = g.now() + 3.0e8
+	g.boost_ready_at = g.now() + 4.0e8
+	g.lf["b_until"] = g.now() + 1.0e9
+	g.clamp_buffs()
+	_ok(g.ibost_left() <= g.IBOOST_LEN_S + 1.0 and g.ibost_cooldown_left() <= g.IBOOST_LEN_S + g.IBOOST_COOLDOWN_S + 1.0
+		and g.boost_until <= g.now() + g.BOOST_LEN_S + 1.0 and g.boost_ready_at <= g.boost_until + g.BOOST_COOLDOWN_S + 1.0
+		and float(g.lf["b_until"]) <= g.now() + Data.LF_BOOST_S + 1.0, "a buff and its wait never run past their length from now after a load")
+	var keep: float = g.sim_time
+	g.ibost_until = g.now() + g.IBOOST_LEN_S
+	g.ibost_ready_at = g.ibost_until + g.IBOOST_COOLDOWN_S
+	g.save_game()
+	g.sim_time = keep - 86400.0 * 365.0   # the clock a year back, then Sol opens
+	g.load_game()
+	_ok(g.ibost_left() <= g.IBOOST_LEN_S + 1.0 and g.ibost_cooldown_left() <= g.IBOOST_LEN_S + g.IBOOST_COOLDOWN_S + 1.0,
+		"the clock set back while shut can't stretch the x2 (%.0f h left)" % (g.ibost_left() / 3600.0))
+	g.sim_time = keep
+	g.ibost_until = 0.0
+	g.ibost_ready_at = 0.0
+	g.boost_until = 0.0
+	g.boost_ready_at = 0.0
+	g.lf["b_until"] = 0.0
+	# Typed bets: a decimal comma is refused, a thousands comma is read.
+	_ok(is_equal_approx(load("res://scripts/casino_game.gd").parse_bet("1,200", 1e9), 1200.0) and is_equal_approx(load("res://scripts/casino_game.gd").parse_bet("1,200,000", 1e9), 1.2e6)
+		and load("res://scripts/casino_game.gd").parse_bet("1,5M", 1e9) < 0.0 and load("res://scripts/casino_game.gd").parse_bet("1,2,3", 1e9) < 0.0,
+		"a bet of 1,5M is not read as 15M; 1,200 is 1200")
+	# Backup codes: savings or chips below zero are refused.
+	var d: Dictionary = g.to_dict().duplicate(true)   # to_dict shares the live bank and casino
+	d["bank"]["saved"] = -5.0
+	_ok(g.save_problem(d) != "", "a code with savings below zero is refused")
+	d = g.to_dict().duplicate(true)
+	d["casino"]["chips"] = -5.0
+	_ok(g.save_problem(d) != "", "a code with chips below zero is refused")
+	var why: String = g.save_problem(g.to_dict())
+	_ok(why == "", "the game's own code still passes (%s)" % why)
+	# Odd ids are refused, not a script error.
+	var c0: float = g.cash
+	_ok(not g.buy_item("relics", 9999) and not g.buy_item("nope", 0) and not g.collection_done("nope") and g.collection_count("nope") == 0 and g.cash == c0,
+		"an item or collection that doesn't exist buys nothing")
+	# A game's name keeps no hidden or direction-flipping characters.
+	var was: String = g.slot_name(1)
+	var kept: String = g.rename_slot(1, "Sam\u200b\u202e\ufeffs game")
+	g.rename_slot(1, was)
+	_ok(kept == "Sams game", "a game's name drops zero-width and right-to-left characters (%s)" % kept.c_escape())

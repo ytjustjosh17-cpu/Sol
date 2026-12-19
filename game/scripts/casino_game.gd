@@ -2258,7 +2258,13 @@ static func parse_bet(text: String, full: float) -> float:
 	## A typed bet: "5000", "£2.5M", "1t", "1,200", or "max" (the biggest bet
 	## paid in full, never past your chips), "half" or "all" (your chips).
 	## -1 when it can't be read.
-	var t := text.to_lower().replace(Game.CUR, "").replace(",", "").replace(" ", "").strip_edges()
+	var t := text.to_lower().replace(Game.CUR, "").replace(" ", "").strip_edges()
+	# A comma only splits thousands ("1,200"): "1,5M" (a decimal comma) would
+	# otherwise read as 15M, ten times the bet meant, so it isn't read at all.
+	if t.contains(","):
+		if RegEx.create_from_string("^\\d{1,3}(,\\d{3})+(\\.\\d+)?[a-z]*\\z").search(t) == null:
+			return -1.0
+		t = t.replace(",", "")
 	var chips := Game.chips()
 	match t:
 		"max":

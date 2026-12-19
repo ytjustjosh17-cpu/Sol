@@ -82,17 +82,20 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_http = HTTPRequest.new()
 	_http.timeout = 10.0
+	_http.body_size_limit = 1 << 20   # a release's JSON is a few KB
 	add_child(_http)
 	_http.request_completed.connect(_on_checked)
 	_dl = HTTPRequest.new()
 	_dl.timeout = 120.0
 	_dl.max_redirects = 10
 	_dl.download_chunk_size = 262144
+	_dl.body_size_limit = 400 << 20   # Sol.apk and Sol.exe are far smaller
 	add_child(_dl)
 	_dl.request_completed.connect(_on_downloaded)
 	_sha = HTTPRequest.new()
 	_sha.timeout = 20.0
 	_sha.max_redirects = 10
+	_sha.body_size_limit = 4096   # one line: the hash and the file name
 	add_child(_sha)
 	_sha.request_completed.connect(_on_sha)
 	if WebHost.on():
@@ -254,11 +257,20 @@ static func is_newer(a: String, b: String) -> bool:
 	return false
 
 
+static func text_of(d, key: String) -> String:
+	## d[key] when d is a dictionary and that is text, else "". JSON from the
+	## network can hold any type there; a typed assignment would stop the script.
+	if typeof(d) != TYPE_DICTIONARY:
+		return ""
+	var v = d.get(key, "")
+	return v if typeof(v) == TYPE_STRING else ""
+
+
 static func valid_tag(tag: String) -> bool:
 	## A release tag Sol uses: "v" and two to four whole numbers ("v1.6.0").
 	## Anything else (it goes into file names and links) is ignored. Ends at \z, not
 	## $: "$" would also pass a tag ending in a newline.
-	var re := RegEx.create_from_string("^v\\d+(\\.\\d+){1,3}\\z")
+	var re := RegEx.create_from_string("^v\\d{1,4}(\\.\\d{1,4}){1,3}\\z")   # 1 to 4 digits a part: no 64-bit overflow
 	return re.search(tag) != null
 
 
@@ -319,6 +331,7 @@ var reload_fn: Callable = func(): JavaScriptBridge.eval(REFRESH_JS, true)   # te
 func _web_start() -> void:
 	_web_http = HTTPRequest.new()
 	_web_http.timeout = 10.0
+	_web_http.body_size_limit = 65536
 	add_child(_web_http)
 	_web_http.request_completed.connect(_on_web_checked)
 	# Tests may shorten the timings from the address (?sol_every=2&sol_idle=5).
@@ -454,7 +467,7 @@ func _web_check() -> void:
 static func web_version_of(body: String) -> String:
 	## The version in version.json ({"version": "1.9.2"}), "" if it isn't one.
 	var d = JSON.parse_string(body)
-	var v := String(d.get("version", "")) if typeof(d) == TYPE_DICTIONARY else ""
+	var v := text_of(d, "version")
 	return v if valid_tag("v" + v) else ""
 
 
@@ -611,7 +624,7 @@ func _on_checked(result: int, code: int, headers: PackedStringArray, body: Packe
 		check_finished.emit(false)
 		return
 	var data = JSON.parse_string(body.get_string_from_utf8())
-	var tag: String = data.get("tag_name", "") if typeof(data) == TYPE_DICTIONARY else ""
+	var tag := text_of(data, "tag_name")   # a number or a list here is no tag (it once stopped checking for good)
 	# Only a release that carries this build's file counts (an older release
 	# has no Sol.exe for the PC).
 	if tag != "" and not valid_tag(tag):
