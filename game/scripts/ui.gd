@@ -57,6 +57,22 @@ const COIN_COL := [ # brand colours, lifted a little to read on the dark teal (s
 	Color("#FFA409"), Color("#5B86E0"), Color("#E05A6C"), Color("#8299EE"), Color("#62B23E"),
 	Color("#E8625D"), Color("#E6488F"), Color("#9FB3D6")]
 const SHIB_FACE := Color("#FFE3B3")
+# Landfall 1.12 (lf_look.gd): five more calm rival tones (rivals 8 to 12; no
+# purple, nothing neon, none near the red sun) and the colours a player can
+# give their own border (ids in Data.LF_LOOKS; "sun" is the default red).
+const LF_RIV_TAN := Color("#B58B66")
+const LF_RIV_BLUE := Color("#5E8FC0")
+const LF_RIV_OLIVE := Color("#C4BA5C")
+const LF_RIV_EMERALD := Color("#5FA67A")
+const LF_RIV_CYAN := Color("#4FB3BF")
+const LF_BORDER_SUN := RED
+const LF_BORDER_EMBER := Color("#E8693A")
+const LF_BORDER_GOLD := Color("#E9C46A")
+const LF_BORDER_ICE := Color("#BFE3EE")
+const LF_BORDER_MOSS := Color("#8DB070")
+const LF_BORDER_SAND := Color("#D8C49A")
+const LF_BORDER_ROSE := Color("#E8A0A8")
+const LF_BORDER_STEEL := Color("#9FB0BC")
 # Casino (1.1): table felt, roulette pockets, chips and slot symbols.
 const FELT := Color("#0B3A33")
 const FELT_LINE := Color("#3E7A6E")

@@ -1,41 +1,69 @@
 class_name PcLandfall
 extends AppWindow
-## Landfall (1.11, docs/PLAN_1.11.md and docs/PLAN_LANDFALL.md): a short
-## land-grab against computer rivals. Three screens in one window:
+## Landfall (1.11 and 1.12, docs/PLAN_1.11.md, PLAN_1.12.md): a short
+## land-grab against computer rivals. Screens in one window:
 ##   Home: the difficulty (Easy, Normal, Hard, each with its 1st-place pay),
-##   the map (Island, 6 min, or Archipelago, 10 min), today's first-win bonus
-##   and full-pay matches, the x2 boost, wins, Play.
-##   A match: a slim bar (time left, troops / cap and growth, land, gold,
-##   pause), the map (LfView) with chips over its top for attacks in flight,
-##   a truce offer, a truce and being marked; a status line ("Send 45, about
-##   14 cells"), the troop slider (5 to 100%) and Camp, Fort and Truce at the
-##   foot. Tap land next to yours to send troops at it, a far shore to send a
-##   boat, your own land to build while a build is armed.
-##   The end: a card over the map with the place and what it paid, a chart of
-##   everyone's land over the match and your numbers.
+##   the map (Island, Archipelago, Continent, River, Daily; a locked one shows
+##   its level), the mode (Free for all or Team), a Profile button, today's
+##   first-win bonus and full-pay matches, the x2 boost, wins, Play.
+##   Profile (lf_profile.gd): level, rank, challenges, looks, stats. Back goes Home.
+##   A match: a slim bar (time left, troops / cap with a store bar and growth,
+##   land, gold, pause), the map (LfView, zoom and pan) with chips over its top
+##   for attacks in flight, truce and alliance offers, being marked and a
+##   strike; the live event feed (LfFeed) at its foot; a status line ("Send 45,
+##   about 14 cells"), the troop slider (5 to 100%) and the build buttons
+##   (City, Fort, Port, Factory, Bombard: the unlocked ones) and Truce at the
+##   foot. Before the clock starts a pick phase: tap land to move your start,
+##   Start (or 12 s) begins. Tap land next to yours to send troops at it, a far
+##   shore to send a boat, your own land to build while a build is armed, an
+##   enemy trade boat in reach of your port to sink it; Strike arms a bombard's
+##   shell (tap a target inside the gold ring).
+##   The end: a card over the map with the place, what it paid, the XP and how
+##   it was made, your level bar, rank and unlocks, a chart of everyone's land,
+##   your numbers and Watch replay (lf_replay.gd: the match in about 11 s).
 ## Keys (a computer, or a phone's keyboard): 1 to 0 send 10 to 100%, Q and E
 ## step the slider (so does the wheel over it), Space pauses, T asks for a
-## truce, B arms a build (C a camp, F a fort), Esc cancels, then asks to leave.
-## The rules are LfSim's, the pay and the boost Game's (Game.lf_*); every
-## number shown is read from them. The sim runs in _process only while the
-## window shows and isn't paused (a minimised or covered window is paused,
-## and losing focus or going away pauses the match until Play is tapped).
+## truce, B arms a build (C a city, F a fort, P a port, G a factory, M a
+## bombard), S arms a strike, + and - zoom the map (so does the wheel over it,
+## and a pinch), Esc cancels, then asks to leave. Right or middle drag pans.
+## The rules are LfSim's, the pay and the boost Game's (Game.lf_*), reached
+## through LfGame (guards for what isn't merged yet); every number shown is
+## read from them. The sim runs in _process only while the window shows and
+## isn't paused (a minimised or covered window is paused, and losing focus or
+## going away pauses the match until Play is tapped).
 ## Leaving mid-match (Back, closing the window) counts as played with no pay:
 ## Game.lf_abandon(), once, when the window goes (and when a window opens, for
 ## a match the app closed under). The first Easy match shows
-## four short tips over the map, one at a time; nothing else pops up (a
+## a few short tips over the map, one at a time; nothing else pops up (a
 ## rival's truce offer is a chip, never a pop-up).
+## `sim` is untyped on purpose: 1.12's methods are looked up with has_method
+## where a guard is still needed (`_sim_has`).
 
 const DIFFS := ["easy", "normal", "hard"]
 const DIFF_NAMES := ["Easy", "Normal", "Hard"]
-const SIZE_NAMES := ["Island", "Archipelago"]   # Data.LF_SIZES in order
+const MAP_IDS := ["island", "archipelago", "continent", "river", "daily"]
+const MAP_NAMES := {"island": "Island", "archipelago": "Archipelago", "continent": "Continent", "river": "River", "daily": "Daily"}
+const MAP_MIN := {"island": 6, "archipelago": 10, "continent": 10, "river": 8}   # minutes (LfSim: MATCH_S and friends)
+const MAP_WHERE := {"island": "the island", "archipelago": "the islands", "continent": "the continent", "river": "the valley", "daily": "today's map"}
+const MODE_IDS := ["ffa", "team"]
+const MODE_NAMES := {"ffa": "Free for all", "team": "Team"}
 const KIND_NAMES := {"builder": "Builder", "raider": "Raider", "schemer": "Schemer", "seafarer": "Seafarer"}
-const BUILD_NAMES := {"camp": "Camp", "fort": "Fort"}
+const BUILD_NAMES := {"camp": "Camp", "city": "City", "fort": "Fort", "port": "Port", "factory": "Factory", "bombard": "Bombard"}
+const BUILD_TIPS := {
+	"camp": "Camp: more room for troops",
+	"city": "City: more room for troops and a little faster growth",
+	"fort": "Fort: land near it is dear and slow to take",
+	"port": "Port: a coast cell. One more boat, faster boats, trade boats for gold",
+	"factory": "Factory: gold every second",
+	"bombard": "Bombard: a slow long-range shell (arm Strike to fire it)",
+}
+const BUILD_KEYS := {"city": KEY_C, "camp": KEY_C, "fort": KEY_F, "port": KEY_P, "factory": KEY_G, "bombard": KEY_M}
 const TIPS := [
 	"You're red. Take the land.",
 	"Slide to pick how many of your troops a tap sends.",
 	"Tap open land or a rival next to yours to attack.",
 	"Troops grow fastest about half full: let them build, then send. Hold %d%% of the land to win.",
+	"Pinch to zoom the map, drag to move it. Fit puts it back.",
 ]
 const HUD_S := 0.25          # the bar, names and troops: 4 times a second at most
 const CARD_W := 360.0        # the end card's widest
@@ -45,28 +73,37 @@ const HOLD_MS := 400         # after the screen changes under the finger, its ne
 const SAY_MS := 3500         # a message on the status line, before it goes back to the hint
 const BREAK_MS := 3000       # a second tap within this breaks a truce
 
+const RAIL_W := 224.0        # desktop-ok: a computer's match keeps chips and the feed in a side rail
+const PICK_S := 12.0         # the spawn pick phase's length (LfSim.PICK_S)
+
 var diff := "easy"
-var map_size := "small"
-var sim: LfSim = null
+var map_kind := "island"
+var mode := "ffa"            # "ffa" or "team"
+var sim = null               # LfSim (untyped: see the header)
 var match_diff := ""
-var phase := "home"          # "home", "play" or "end"
+var phase := "home"          # "home", "profile", "play" or "end"
 var send_pct := 30           # the troop slider, percent (Game.lf_send)
-var build_kind := ""         # "camp" or "fort" while a build is armed
+var build_kind := ""         # a build kind while that build is armed
 var truce_mode := false
+var strike_mode := false     # a strike is armed: tap a target inside the ring
 var tip_i := -1              # the tip showing, -1 none
 var finished := false        # lf_finish was called for this match
 var paid := {}               # what lf_finish returned
 var status := ""
 var aim := -1                # who the hovered or last tapped land belongs to (-1 none)
 var aim_cell := -1
+var replaying := false       # the end's replay is on the map
+var replay := LfReplay.new()
 
 # Home.
 var home_scroll: ScrollContainer
 var home_m: MarginContainer
 var hero_l: Label
 var diff_seg: Segmented
-var size_seg: Segmented
-var size_ls: Array = []
+var map_chips := {}          # map id -> LfProfile.Pick
+var mode_chips := {}         # mode id -> LfProfile.Pick
+var mode_note: Label
+var profile_b: Button
 var pay_ls: Array = []
 var pay_l: HBoxContainer
 var bonus_l: HBoxContainer
@@ -78,22 +115,39 @@ var stats_l: Label
 var foot: PanelContainer
 var play_b: Button
 
+# The profile page.
+var profile: LfProfile
+var profile_foot: PanelContainer
+var profile_back_b: Button
+
 # A match.
 var match_box: VBoxContainer
 var time_l: Label
 var troops_l: Label
+var troop_bar: LfProfile.Bar
 var growth_l: Label
 var land_l: Label
 var gold_l: Label
 var pause_b: Glyph
+var stage_row: HBoxContainer
 var stage: Control
 var view: LfView
+var feed: LfFeed
+var rail: VBoxContainer      # a computer's side rail: chips and the feed
 var chips: HFlowContainer
+var fit_b: Button
+var pick_box: PanelContainer
+var pick_l: Label
+var pick_start_b: Button
+var replay_box: PanelContainer
+var replay_l: Label
+var replay_scrub: LfReplay.Scrub
+var replay_done_b: Button
 var status_l: Label
 var send_bar: SendBar
 var match_foot: Control
-var camp_b: Button
-var fort_b: Button
+var acts: GridContainer
+var build_btns := {}         # kind -> Button
 var truce_b: Button
 var tip_panel: PanelContainer
 var tip_l: Label
@@ -107,18 +161,30 @@ var reason_l: Label
 var won_l: Label
 var bonus_won_l: Label
 var boost_won_l: Label
+var xp_box: VBoxContainer
+var xp_l: Label
+var parts_l: Label
+var level_bar: LfProfile.Bar
+var level_l: Label
+var rank_l: Label
+var unlock_l: Label
+var chal_l: Label
 var chart: LfChart
 var legend: HFlowContainer
 var story_l: Label
 var again_b: Button
 var home_b: Button
+var replay_b: Button
 
 var _hud_acc := 0.0
 var _shown_ms := -100000     # when the screen last changed (Play, the end card)
 var _home_acc := 0.0
 var _say_ms := -100000       # when the status line's message was set
 var _break_ms := -100000     # when a truce break was armed (a second tap breaks)
+var _ally_break_ms := -100000
 var _chip_keys: Array = []   # what the chips show now (rebuilt only on change)
+var _rp_frame := -1          # the replay frame on the map
+var _was_picking := false
 
 
 func _init() -> void:
@@ -194,6 +260,57 @@ static func size_minutes(sz: String) -> int:
 	return int(round((LfSim.MATCH_LARGE_S if sz == "large" else LfSim.MATCH_S) / 60.0))
 
 
+static func map_minutes(kind: String) -> int:
+	## Minutes a match on this map runs (the Daily map's depends on its day).
+	return int(MAP_MIN.get(kind, 10))
+
+
+func _sim_has(m: String) -> bool:
+	return sim != null and sim.has_method(m)
+
+
+func _picking() -> bool:
+	return _sim_has("picking") and bool(sim.picking())
+
+
+func _unlocked_map(id: String) -> bool:
+	return id == "island" or id == "archipelago" or LfGame.unlocked(id)
+
+
+func _unlocked_mode(m: String) -> bool:
+	return m == "ffa" or LfGame.unlocked("team")
+
+
+func _size_of(kind: String) -> String:
+	## The old size names (LfSim's `size`, Game.lf_size): island and daily are small.
+	return "small" if kind == "island" or kind == "daily" else "large"
+
+
+func build_kinds() -> Array:
+	## The kinds this match's sim can build and you have unlocked, in button order.
+	var out: Array = []
+	if sim == null:
+		return out
+	for k in sim.BUILD_KINDS:
+		if k == "camp" or k == "city" or k == "fort" or LfGame.unlocked(String(k)):
+			out.append(String(k))
+	return out
+
+
+func build_btn(kind: String) -> Button:
+	return build_btns.get(kind) as Button
+
+
+func first_kind() -> String:
+	## The first build button's kind: the city (the camp on an older engine).
+	var ks := build_kinds()
+	return String(ks[0]) if not ks.is_empty() else ""
+
+
+func team_pips(p: int) -> int:
+	return int(sim.team_of(p)) if _sim_has("team_of") and int(sim.teams()) > 0 else 0
+
+
 func _btn(text: String, primary: bool) -> Button:
 	var b := UI.primary_btn(text) if primary else UI.secondary_btn(text)
 	b.focus_mode = Control.FOCUS_NONE
@@ -208,7 +325,13 @@ func build_app() -> void:
 	diff = String(Game.ui.get("lf_diff", "easy"))
 	if diff not in DIFFS:
 		diff = "easy"
-	map_size = Game.lf_size()
+	var old_kind := "island" if Game.lf_size() == "small" else "archipelago"
+	map_kind = String(LfGame.call_g("lf_map", [], old_kind))
+	if map_kind not in MAP_IDS or not _unlocked_map(map_kind):
+		map_kind = "island"
+	mode = String(LfGame.call_g("lf_mode", [], "ffa"))
+	if mode not in MODE_IDS or not _unlocked_mode(mode):
+		mode = "ffa"
 	send_pct = Game.lf_send()
 	content.add_theme_constant_override("separation", 0)
 	# A match still open in Game with no window running it was cut off (the
@@ -216,6 +339,7 @@ func build_app() -> void:
 	# Home's pay reads today's real full or late pay again.
 	Game.lf_abandon()
 	_build_home()
+	_build_profile()
 	_build_match()
 	Game.desk_away_changed.connect(_on_away)   # a method, so it goes with the window
 	_show(phase)
@@ -251,6 +375,13 @@ func _build_home() -> void:
 	hero_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	hero_l.name = "Hero"
 	hv.add_child(hero_l)
+	# Your level and rank, and the way to the profile page.
+	profile_b = _btn("Profile", false)
+	profile_b.name = "ProfileBtn"
+	profile_b.pressed.connect(func():
+		if not held():
+			go_profile())
+	col.add_child(profile_b)
 	# Difficulty, each with its 1st-place pay under it.
 	col.add_child(VidKit.caption("Difficulty"))
 	var dv := VBoxContainer.new()
@@ -276,30 +407,34 @@ func _build_home() -> void:
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		pays.add_child(l)
 		pay_ls.append(l)
-	# The map: the island, or the archipelago (bigger, more rivals, boats matter).
+	# The map: a row of chips that wraps (a locked one says its level), then the mode.
 	col.add_child(VidKit.caption("Map"))
-	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 4)
-	col.add_child(mv)
-	size_seg = Segmented.new(SIZE_NAMES)
-	size_seg.name = "MapSize"
-	size_seg.select(maxi(0, Data.LF_SIZES.find(map_size)))
-	size_seg.changed.connect(func(i: int):
-		Kit.tick()
-		map_size = String(Data.LF_SIZES[i])
-		Game.lf_set_size(map_size)
-		refresh_app())
-	mv.add_child(size_seg)
-	var mins := HBoxContainer.new()
-	mins.add_theme_constant_override("separation", 2)
-	mv.add_child(mins)
-	for i in Data.LF_SIZES.size():
-		var l := UI.label("%d min" % size_minutes(String(Data.LF_SIZES[i])), Kit.fs_caption(), UI.sub())
-		l.name = "Minutes_" + String(Data.LF_SIZES[i])
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mins.add_child(l)
-		size_ls.append(l)
+	var mf := HFlowContainer.new()
+	mf.name = "Maps"
+	mf.add_theme_constant_override("h_separation", 6)
+	mf.add_theme_constant_override("v_separation", 6)
+	col.add_child(mf)
+	for id in MAP_IDS:
+		var c := LfProfile.Pick.new(String(MAP_NAMES[id]), "x min")
+		c.name = "Map_" + String(id)
+		c.pressed.connect(_on_pick_map.bind(String(id)))
+		mf.add_child(c)
+		map_chips[id] = c
+	col.add_child(VidKit.caption("Mode"))
+	var mh := HBoxContainer.new()
+	mh.name = "Modes"
+	mh.add_theme_constant_override("separation", 6)
+	col.add_child(mh)
+	for id in MODE_IDS:
+		var c := LfProfile.Pick.new(String(MODE_NAMES[id]), "x")
+		c.name = "Mode_" + String(id)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.pressed.connect(_on_pick_mode.bind(String(id)))
+		mh.add_child(c)
+		mode_chips[id] = c
+	mode_note = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	mode_note.name = "ModeNote"
+	col.add_child(mode_note)
 	# Today, for the chosen difficulty.
 	var tc := VidKit.card()
 	col.add_child(VidKit.wrap(tc))
@@ -343,6 +478,38 @@ func _build_home() -> void:
 	foot.add_child(play_b)
 
 
+func _build_profile() -> void:
+	## The profile page (a phase of this window) and its Back bar.
+	profile = LfProfile.new()
+	profile.visible = false
+	profile.looked.connect(_on_looked)
+	content.add_child(profile)
+	profile_foot = PanelContainer.new()
+	profile_foot.name = "ProfileBar"
+	var sb := UI.box(PcLook.WELL, 0, AppWindow.pad(), 10)
+	sb.border_width_top = 1
+	sb.border_color = UI.DIM
+	profile_foot.add_theme_stylebox_override("panel", sb)
+	profile_foot.visible = false
+	content.add_child(profile_foot)
+	profile_back_b = _btn("Back", false)
+	profile_back_b.name = "ProfileBack"
+	profile_back_b.pressed.connect(func():
+		if not held():
+			go_home())
+	profile_foot.add_child(profile_back_b)
+
+
+func _on_looked() -> void:
+	_apply_look()
+
+
+func _apply_look() -> void:
+	## Your border colour, pattern and flag onto the map (the end card too).
+	if view != null:
+		view.set_look(LfGame.look())
+
+
 func _fit_home() -> void:
 	## A wide window centres the column (at most HOME_W across).
 	var pad := AppWindow.pad()
@@ -351,11 +518,13 @@ func _fit_home() -> void:
 		home_m.add_theme_constant_override(k, side)
 	home_m.add_theme_constant_override("margin_top", pad)
 	home_m.add_theme_constant_override("margin_bottom", pad)
-	if play_b == null:
+	if play_b == null or profile_back_b == null:
 		return
 	var wide := home_scroll.size.x > HOME_W + pad * 2.0
 	play_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if wide else Control.SIZE_FILL
 	play_b.custom_minimum_size.x = HOME_W if wide else 0.0
+	profile_back_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if wide else Control.SIZE_FILL
+	profile_back_b.custom_minimum_size.x = HOME_W if wide else 0.0
 
 
 func _build_match() -> void:
@@ -387,6 +556,10 @@ func _build_match() -> void:
 	troops_l.name = "Troops"
 	troops_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tv.add_child(troops_l)
+	troop_bar = LfProfile.Bar.new()
+	troop_bar.name = "TroopBar"
+	troop_bar.custom_minimum_size.y = 6
+	tv.add_child(troop_bar)
 	growth_l = UI.label("", Kit.fs_caption(), UI.sub())
 	growth_l.name = "Growth"
 	growth_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -407,29 +580,111 @@ func _build_match() -> void:
 	pause_b.name = "Pause"
 	pause_b.pressed.connect(_on_pause)
 	top.add_child(pause_b)
-	# The map and what sits over it.
+	# The map and what sits over it. A computer keeps a rail beside it for
+	# the chips and the feed.
+	stage_row = HBoxContainer.new()
+	stage_row.name = "StageRow"
+	stage_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage_row.add_theme_constant_override("separation", 0)
+	match_box.add_child(stage_row)
 	stage = Control.new()
 	stage.name = "Stage"
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage.clip_contents = true
-	match_box.add_child(stage)
+	stage_row.add_child(stage)
 	view = LfView.new()
 	view.name = "Map"
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	view.tapped.connect(_on_map)
 	view.hovered.connect(_on_hover)
+	view.view_changed.connect(_on_view_changed)
 	stage.add_child(view)
-	# Chips over the map's top: your attacks (tap to pull back), ones at you,
-	# a truce offer (tap to accept), your truce, being marked.
+	# Chips over the map's top (a computer: in the rail): your attacks (tap to
+	# pull back), ones at you, a truce or alliance offer, your truce, being
+	# marked, a strike.
 	chips = HFlowContainer.new()
 	chips.name = "Chips"
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chips.add_theme_constant_override("h_separation", 4)
 	chips.add_theme_constant_override("v_separation", 0)
-	chips.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	chips.offset_left = 6
-	chips.offset_right = -6
-	stage.add_child(chips)
+	feed = LfFeed.new()
+	feed.name = "Feed"
+	if Kit.desktop:
+		rail = VBoxContainer.new()
+		rail.name = "Rail"
+		rail.custom_minimum_size.x = RAIL_W
+		rail.add_theme_constant_override("separation", 8)
+		var rm := MarginContainer.new()
+		rm.name = "RailBox"
+		for k in ["margin_left", "margin_right"]:
+			rm.add_theme_constant_override(k, 8)
+		rm.add_theme_constant_override("margin_top", 6)
+		rm.add_child(rail)
+		stage_row.add_child(rm)
+		chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rail.add_child(chips)
+		feed.from_top = true
+		feed.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		feed.custom_minimum_size.y = 120
+		rail.add_child(feed)
+	else:
+		stage.add_child(feed)
+		chips.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		chips.offset_left = 6
+		chips.offset_right = -6
+		stage.add_child(chips)
+	# The spawn pick banner (before the clock starts).
+	pick_box = PanelContainer.new()
+	pick_box.name = "PickBox"
+	pick_box.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.9), Kit.radius(), 14, 6))
+	pick_box.visible = false
+	stage.add_child(pick_box)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 10)
+	pick_box.add_child(ph)
+	pick_l = UI.label("", Kit.fs_secondary(), UI.TEXT, true)
+	pick_l.name = "PickText"
+	pick_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pick_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ph.add_child(pick_l)
+	pick_start_b = _btn("Start", true)
+	pick_start_b.name = "PickStart"
+	pick_start_b.custom_minimum_size.x = 84
+	pick_start_b.pressed.connect(_on_pick_start)
+	ph.add_child(pick_start_b)
+	# Fit (while zoomed in) at the map's bottom right.
+	fit_b = _btn("Fit", false)
+	fit_b.name = "Fit"
+	fit_b.visible = false
+	fit_b.custom_minimum_size = Vector2(56, 48 if not Kit.desktop else 32)
+	fit_b.tooltip_text = "Show the whole map"
+	fit_b.pressed.connect(func(): view.fit_view())
+	stage.add_child(fit_b)
+	# The replay's bar (time, scrubber, Skip or Done) at the map's foot.
+	replay_box = PanelContainer.new()
+	replay_box.name = "ReplayBar"
+	replay_box.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.9), Kit.radius(), 12, 4))
+	replay_box.visible = false
+	stage.add_child(replay_box)
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 8)
+	replay_box.add_child(rh)
+	replay_l = UI.label("", Kit.fs_secondary(), UI.TEXT, true)
+	replay_l.name = "ReplayTime"
+	replay_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rh.add_child(replay_l)
+	replay_scrub = LfReplay.Scrub.new()
+	replay_scrub.name = "ReplayScrub"
+	replay_scrub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	replay_scrub.scrubbed.connect(_on_scrub)
+	rh.add_child(replay_scrub)
+	replay_done_b = _btn("Skip", false)
+	replay_done_b.name = "ReplayDone"
+	replay_done_b.custom_minimum_size.x = 72
+	replay_done_b.pressed.connect(_end_replay)
+	rh.add_child(replay_done_b)
 	paused_l = UI.label("Paused", Kit.fs_section(), UI.TEXT, true)
 	paused_l.name = "PausedLabel"
 	paused_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -460,49 +715,53 @@ func _build_match() -> void:
 	bm.add_theme_constant_override("margin_bottom", 10)
 	match_box.add_child(bm)
 	match_foot = bm
-	# A computer: the slider and the three buttons on one row. A phone: the
-	# slider gets its own row, full width, so a thumb has room to slide.
+	# The slider on its own row, full width (a thumb needs room), then the
+	# build buttons and Truce in a grid: three across on a phone, in a row on a computer.
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 6)
 	bm.add_child(rows)
-	var bot := HBoxContainer.new()
-	bot.add_theme_constant_override("separation", 8)
 	send_bar = SendBar.new()
 	send_bar.name = "Send"
 	send_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	send_bar.value = send_pct
 	send_bar.changed.connect(_on_send_changed)
-	var acts := bot
-	if Kit.desktop:
-		rows.add_child(bot)
-		bot.add_child(send_bar)
-	else:
-		rows.add_child(send_bar)
-		rows.add_child(bot)
-	camp_b = _act_btn("camp")
-	acts.add_child(camp_b)
-	fort_b = _act_btn("fort")
-	acts.add_child(fort_b)
+	rows.add_child(send_bar)
+	acts = GridContainer.new()
+	acts.name = "Acts"
+	acts.columns = 3 if not Kit.desktop else 6
+	acts.add_theme_constant_override("h_separation", 8)
+	acts.add_theme_constant_override("v_separation", 6)
+	rows.add_child(acts)
 	truce_b = _btn("Truce", false)
 	truce_b.name = "Truce"
 	_small_font(truce_b)
-	truce_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL if not Kit.desktop else Control.SIZE_FILL
-	truce_b.custom_minimum_size.x = 0 if not Kit.desktop else 84
+	truce_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	truce_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	truce_b.pressed.connect(_on_truce)
 	acts.add_child(truce_b)
+	_rebuild_acts([])
 
 
-func _act_btn(kind: String) -> Button:
-	var b := _btn(String(BUILD_NAMES[kind]), false)
-	b.name = String(BUILD_NAMES[kind])
-	_small_font(b)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL if not Kit.desktop else Control.SIZE_FILL
-	b.custom_minimum_size.x = 0 if not Kit.desktop else 96
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.tooltip_text = "Camp: more room for troops" if kind == "camp" else "Fort: land near it is dear and slow to take"
-	b.pressed.connect(func(): _on_build_btn(kind))
-	return b
+func _rebuild_acts(kinds: Array) -> void:
+	## One button per build kind this match offers (a new sim makes new ones),
+	## Truce last. A phone's reads name over cost on two lines.
+	for k in build_btns:
+		var old: Button = build_btns[k]
+		acts.remove_child(old)
+		old.queue_free()
+	build_btns = {}
+	for kind in kinds:
+		var b := _btn(String(BUILD_NAMES.get(kind, String(kind).capitalize())), false)
+		b.name = String(BUILD_NAMES.get(kind, "Build"))
+		_small_font(b)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.tooltip_text = String(BUILD_TIPS.get(kind, ""))
+		b.clip_text = true
+		b.pressed.connect(func(): _on_build_btn(String(kind)))
+		acts.add_child(b)
+		build_btns[kind] = b
+	acts.move_child(truce_b, acts.get_child_count() - 1)
 
 
 func _small_font(b: Button) -> void:
@@ -552,14 +811,23 @@ func _build_leave() -> void:
 
 func back_first() -> bool:
 	## Back (or the window's close) mid-match pauses and asks first. Back
-	## again, or Leave, leaves: the match counts as played with no pay.
+	## again, or Leave, leaves: the match counts as played with no pay. On the
+	## profile page, or over a replay, Back goes one step back first.
+	if phase == "profile":
+		go_home()
+		return true
+	if replaying:
+		_end_replay()
+		return true
 	if _leaving or phase != "play" or sim == null or finished or sim.over():
 		return false
 	if leave_box != null and leave_box.visible:
 		return false
-	if build_kind != "" or truce_mode:
-		build_kind = ""   # Back first puts down an armed build or truce
+	if build_kind != "" or truce_mode or strike_mode:
+		build_kind = ""   # Back first puts down an armed build, truce or strike
 		truce_mode = false
+		if strike_mode:
+			_arm_strike(false)
 		_say("")
 		return true
 	sim.paused = true
@@ -644,6 +912,38 @@ func _build_card() -> void:
 	boost_won_l.name = "BoostEarned"
 	boost_won_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(boost_won_l)
+	# Your Landfall XP: the total, what made it, the level bar, rank, unlocks.
+	xp_box = VBoxContainer.new()
+	xp_box.name = "XpBox"
+	xp_box.add_theme_constant_override("separation", 2)
+	cv.add_child(xp_box)
+	xp_l = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	xp_l.name = "Xp"
+	xp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_box.add_child(xp_l)
+	parts_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	parts_l.name = "XpParts"
+	parts_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_box.add_child(parts_l)
+	level_bar = LfProfile.Bar.new()
+	level_bar.name = "LevelBar"
+	xp_box.add_child(level_bar)
+	level_l = AppWindow.line("", UI.TEXT, Kit.fs_caption())
+	level_l.name = "LevelLine"
+	level_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_box.add_child(level_l)
+	rank_l = AppWindow.line("", UI.TEXT, Kit.fs_caption())
+	rank_l.name = "RankLine"
+	rank_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_box.add_child(rank_l)
+	unlock_l = AppWindow.line("", UI.TEXT, Kit.fs_caption())
+	unlock_l.name = "UnlockLine"
+	unlock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_box.add_child(unlock_l)
+	chal_l = AppWindow.line("", UI.UP, Kit.fs_caption())
+	chal_l.name = "ChallengeLine"
+	chal_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xp_box.add_child(chal_l)
 	# The story: everyone's land over the match, who they were, your numbers.
 	chart = LfChart.new()
 	chart.name = "Chart"
@@ -677,6 +977,12 @@ func _build_card() -> void:
 		if not held():
 			go_home())
 	row.add_child(home_b)
+	replay_b = _btn("Watch replay", false)
+	replay_b.name = "ReplayBtn"
+	replay_b.pressed.connect(func():
+		if not held():
+			start_replay())
+	cv.add_child(replay_b)
 
 
 func _fit_overlays() -> void:
@@ -693,13 +999,33 @@ func _fit_overlays() -> void:
 		# A short stage: the chart shrinks, then the names, then the chart go.
 		chart.visible = true
 		legend.visible = true
+		parts_l.visible = parts_l.text != ""
+		rank_l.visible = rank_l.text != ""
+		story_l.visible = true
 		chart.custom_minimum_size.y = clampf(s.y * 0.2, 64.0, 120.0)
 		card.reset_size()
 		card.position = ((s - card.size) * 0.5).max(Vector2(m, m * 0.5))
 		# Wrapped lines know their height only once laid out: measure again then.
 		if is_inside_tree() and not get_tree().process_frame.is_connected(_fit_card_late):
 			get_tree().process_frame.connect(_fit_card_late, CONNECT_ONE_SHOT)
-	chips.offset_top = 4
+	# The pick banner at the top, the replay bar at the foot, Fit and the feed in the corners.
+	if pick_box.visible:
+		pick_box.custom_minimum_size.x = maxf(0.0, minf(s.x - m * 2.0, CARD_W + 80.0))
+		pick_box.reset_size()
+		pick_box.position = Vector2((s.x - pick_box.size.x) * 0.5, m * 0.5)
+	if replay_box.visible:
+		replay_box.custom_minimum_size.x = maxf(0.0, minf(s.x - m * 2.0, CARD_W + 120.0))
+		replay_box.reset_size()
+		replay_box.position = Vector2((s.x - replay_box.size.x) * 0.5, s.y - replay_box.size.y - m * 0.5)
+	fit_b.reset_size()
+	fit_b.position = Vector2(s.x - fit_b.size.x - 8.0, s.y - fit_b.size.y - 8.0)
+	if not Kit.desktop:
+		var lh := float(Kit.fs_caption()) * 1.7 + 3.0
+		var fw := maxf(0.0, s.x - 16.0 - (fit_b.size.x + 8.0 if fit_b.visible else 0.0))
+		feed.position = Vector2(8.0, s.y - lh * float(LfFeed.MAX_LINES) - 8.0)
+		feed.size = Vector2(fw, lh * float(LfFeed.MAX_LINES))
+	if not Kit.desktop:
+		chips.offset_top = 4
 
 
 func _fit_card_late() -> void:
@@ -708,11 +1034,11 @@ func _fit_card_late() -> void:
 	var s := stage.size
 	var m := 12.0
 	card.reset_size()
-	if card.size.y > s.y - m:
-		legend.visible = false
-		card.reset_size()
-	if card.size.y > s.y - m:
-		chart.visible = false
+	# Too tall for the stage: the least important lines go first.
+	for hide in [legend, chart, parts_l, rank_l, story_l]:
+		if card.size.y <= s.y - m:
+			break
+		(hide as Control).visible = false
 		card.reset_size()
 	card.position = ((s - card.size) * 0.5).max(Vector2(m, m * 0.5))
 
@@ -729,17 +1055,28 @@ func _show(p: String) -> void:
 		_shown_ms = Time.get_ticks_msec()
 	phase = p
 	var home := p == "home"
+	var prof := p == "profile"
 	home_scroll.visible = home
 	foot.visible = home
-	match_box.visible = not home
+	profile.visible = prof
+	profile_foot.visible = prof
+	match_box.visible = not home and not prof
 	pause_b.visible = p == "play"
 	match_foot.visible = p == "play"
 	chips.visible = p == "play"
+	feed.visible = p == "play"
+	if rail != null:
+		rail.get_parent().visible = p == "play"
 	status_l.visible = p == "play"
-	card.visible = p == "end"
-	view.dim = p == "end"
-	if home:
+	card.visible = p == "end" and not replaying
+	view.dim = p == "end" and not replaying
+	if home or prof:
 		view.set_sim(null)
+		pick_box.visible = false
+		fit_b.visible = false
+		replay_box.visible = false
+	if prof:
+		profile.refresh()
 	_fit_overlays.call_deferred()
 	refresh_app()
 
@@ -753,11 +1090,69 @@ func refresh_app() -> void:
 		_refresh_hud()
 
 
+func _on_pick_map(id: String) -> void:
+	if held():
+		return
+	if not _unlocked_map(id):
+		AppWindow.no(map_chips[id], "%s unlocks at level %d" % [MAP_NAMES[id], LfGame.unlock_level(id)])
+		return
+	Kit.tick()
+	map_kind = id
+	if LfGame.has("lf_set_map"):
+		LfGame.call_g("lf_set_map", [id])
+	elif id == "island" or id == "archipelago":
+		Game.lf_set_size(_size_of(id))
+	refresh_app()
+
+
+func _on_pick_mode(id: String) -> void:
+	if held():
+		return
+	if map_kind == "daily":
+		AppWindow.no(mode_chips[id], "The daily map sets its own mode")
+		return
+	if not _unlocked_mode(id):
+		AppWindow.no(mode_chips[id], "Team games unlock at level %d" % LfGame.unlock_level("team"))
+		return
+	Kit.tick()
+	mode = id
+	LfGame.call_g("lf_set_mode", [id])
+	refresh_app()
+
+
+func _daily_opts() -> Dictionary:
+	## Today's map, rivals and teams (LfSim.daily_opts, the same for everyone that day).
+	var gs: GDScript = LfSim
+	for m in gs.get_script_method_list():
+		if String(m["name"]) == "daily_opts":
+			return gs.callv("daily_opts", [Game._today()])
+	return {}
+
+
 func _refresh_home() -> void:
-	var where := "the island" if map_size == "small" else "the islands"
-	hero_l.text = "Grow your troops, push your borders, hold %d%% of %s. %d minutes a match." % [int(round(LfSim.WIN_SHARE * 100.0)), where, size_minutes(map_size)]
+	var where := String(MAP_WHERE.get(map_kind, "the island"))
+	var mins := map_minutes(map_kind)
+	hero_l.text = "Grow your troops, push your borders, hold %d%% of %s. %s a match." % [int(round(LfSim.WIN_SHARE * 100.0)), where, ("%d minutes" % mins) if mins > 0 else "A new map each day"]
 	for i in DIFFS.size():
 		(pay_ls[i] as Label).text = "1st " + Game.money_short(Game.lf_quote(String(DIFFS[i]), 1))
+	for id in MAP_IDS:
+		var c: LfProfile.Pick = map_chips[id]
+		var locked := not _unlocked_map(String(id))
+		c.locked = locked
+		c.selected = id == map_kind
+		c.sub = "Level %d" % LfGame.unlock_level(String(id)) if locked else ("%d min" % map_minutes(String(id)) if map_minutes(String(id)) > 0 else "Today")
+		c.queue_redraw()
+	var daily := map_kind == "daily"
+	for id in MODE_IDS:
+		var c: LfProfile.Pick = mode_chips[id]
+		var locked := not _unlocked_mode(String(id))
+		c.locked = locked or (daily and id != _daily_mode())
+		c.selected = id == (_daily_mode() if daily else mode)
+		c.sub = ("Level %d" % LfGame.unlock_level("team") if locked else ("Alone" if id == "ffa" else "With bots"))
+		c.queue_redraw()
+	mode_note.text = "Today's map sets the teams." if daily else ("You and bot allies against other teams. Allies share the win." if mode == "team" else "Everyone for themselves.")
+	var rk: Dictionary = LfGame.call_g("lf_rank", [], {})
+	profile_b.text = "Profile  ·  Level %d%s" % [LfGame.level(), ("  ·  " + String(rk.get("name", ""))) if rk.has("name") else ""]
 	VidKit.set_pair(pay_l, Game.money_short(Game.lf_quote(diff, 1)))
 	var bq := Game.lf_bonus_quote(diff)
 	VidKit.set_pair(bonus_l, "Claimed today" if Game.lf_daily_done(diff) or bq <= 0.0 else "+" + Game.money_short(bq))
@@ -783,6 +1178,10 @@ func _refresh_home() -> void:
 	stats_l.text = "Easy %d · Normal %d · Hard %d · %d played" % [int(w.get("easy", 0)), int(w.get("normal", 0)), int(w.get("hard", 0)), int(st.get("played", 0))]
 
 
+func _daily_mode() -> String:
+	return "team" if int(_daily_opts().get("teams", 0)) > 0 else "ffa"
+
+
 func _on_boost() -> void:
 	if not BusinessPage.once(boost_b):
 		return
@@ -806,6 +1205,42 @@ func _on_again() -> void:
 	start_match(match_diff, again_b)
 
 
+func match_opts() -> Dictionary:
+	## What this match asks of LfSim (opts in the 1.12 contract): the map, the
+	## teams, your perk from your level, the buildings you have unlocked, and
+	## the spawn pick. Today's map for Daily.
+	var o := {"map": map_kind, "pick": true}
+	if map_kind == "daily":
+		o.merge(_daily_opts(), true)
+	elif mode == "team":
+		var big := map_kind == "continent"
+		o["teams"] = 3 if big else 2
+		o["allies"] = 2 if big else 1
+	var perk = LfGame.call_g("lf_perks", [diff], {})
+	if perk is Dictionary and not (perk as Dictionary).is_empty():
+		o["perk"] = perk
+	var builds: Array = []
+	for k in ["city", "fort", "port", "factory", "bombard"]:
+		if k == "city" or k == "fort" or LfGame.unlocked(String(k)):
+			builds.append(k)
+	o["builds"] = builds
+	return o
+
+
+func _new_sim(seed: int, d: String, opts: Dictionary):
+	## LfSim.new with the opts when this engine takes them.
+	var gs: GDScript = LfSim
+	var takes := 4
+	for m in gs.get_script_method_list():
+		if String(m["name"]) == "_init":
+			takes = (m["args"] as Array).size()
+	var size := _size_of(map_kind)
+	var args: Array = [int(opts.get("seed", seed)), d, -1, size]
+	if takes >= 5:
+		args.append(opts)
+	return gs.callv("new", args)
+
+
 func start_match(d: String, from: Control) -> void:
 	## Opens a match with Game (it counts the play and gives the seed), then
 	## the sim. The callers guard the tap with BusinessPage.once().
@@ -814,28 +1249,42 @@ func start_match(d: String, from: Control) -> void:
 		AppWindow.no(from, "Can't start a match now")
 		return
 	Kit.tick()
-	sim = LfSim.new(seed, d, -1, map_size)
+	_leave_replay()
+	sim = _new_sim(seed, d, match_opts())
 	match_diff = d
 	finished = false
 	paid = {}
 	truce_mode = false
+	strike_mode = false
 	build_kind = ""
 	aim = -1
 	aim_cell = -1
 	_break_ms = -100000
+	_ally_break_ms = -100000
 	_hud_acc = HUD_S
+	_chip_keys = []
+	view.set_look(LfGame.look())
 	view.set_sim(sim)
+	feed.clear()
+	_rebuild_acts(build_kinds())
+	_was_picking = _picking()
 	_say("")
 	tip_i = 0 if d == "easy" and not Game.lf_tutorial_seen() else -1
 	_show("play")
 	_show_tip()
+	_update_pick()
 
 
 func go_home() -> void:
+	_leave_replay()
 	sim = null
 	tip_i = -1
 	tip_panel.visible = false
 	_show("home")
+
+
+func go_profile() -> void:
+	_show("profile")
 
 
 # ---- a match ----------------------------------------------------------------------
@@ -875,8 +1324,9 @@ func _send_troops() -> void:
 
 
 func running() -> bool:
-	## The sim moves only now: a match on, the window showing, no tip, not paused.
-	return phase == "play" and sim != null and tip_i < 0 and not sim.paused and is_visible_in_tree()
+	## The sim moves only now: a match on, the window showing, no tip (the
+	## pick phase counts down under no tip), not paused, no replay.
+	return phase == "play" and sim != null and (tip_i < 0 or _picking()) and not sim.paused and is_visible_in_tree()
 
 
 func _process(delta: float) -> void:
@@ -889,6 +1339,9 @@ func _process(delta: float) -> void:
 		return
 	if sim == null or not is_visible_in_tree():
 		return
+	if replaying:
+		_tick_replay(delta)
+		return
 	if view.img == null or not running():
 		view.pull()   # the first paint (or a new size) even while a tip shows
 	if not running():
@@ -897,8 +1350,11 @@ func _process(delta: float) -> void:
 	sim.advance(minf(delta, 0.25))
 	view.pull()
 	view.tick(delta)
+	feed.tick(delta)
 	for e in sim.events():
 		_on_event(e as Dictionary)
+	if _was_picking and not _picking():
+		_after_pick()
 	_hud_acc += delta
 	if _hud_acc >= HUD_S:
 		_hud_acc = 0.0
@@ -908,38 +1364,82 @@ func _process(delta: float) -> void:
 		finish()
 
 
+func _name_of(p: int) -> String:
+	return "You" if p == 1 else player_name(p)
+
+
 func _refresh_hud() -> void:
 	if sim == null:
 		return
 	time_l.text = clock(sim.time_left())
-	troops_l.text = "%s / %s" % [short(sim.troops(1)), short(sim.cap(1))]
-	growth_l.text = "+%s a second" % rate(sim.growth(1))
+	var cap: float = sim.cap(1)
+	troops_l.text = "%s / %s" % [short(sim.troops(1)), short(cap)]
+	troop_bar.value = clampf(sim.troops(1) / maxf(1.0, cap), 0.0, 1.0)
+	troop_bar.queue_redraw()
+	growth_l.text = "Full: send some" if sim.troops(1) >= cap * 0.98 else "+%s a second" % rate(sim.growth(1))
 	land_l.text = "%d%% land" % int(floor(sim.share(1) * 100.0))
-	gold_l.text = "%s gold +%s" % [short(sim.gold(1)), rate(sim.gold_rate(1))]
+	gold_l.text = "%s gold +%s/s" % [short(sim.gold(1)), rate(sim.gold_rate(1))]
 	pause_b.set_play(sim.paused)
 	paused_l.visible = sim.paused and phase == "play" and not leave_box.visible
-	view.dim = phase == "end" or (sim.paused and phase == "play")
+	view.dim = phase == "end" and not replaying or (sim.paused and phase == "play")
 	_send_troops()
 	_refresh_acts()
 	_refresh_chips()
+	if _sim_has("feed"):
+		feed.set_feed(sim.feed(), sim.elapsed(), _name_of)
+	_update_pick()
 	if Time.get_ticks_msec() - _say_ms > SAY_MS:
 		_hint()
 
 
+func _update_pick() -> void:
+	## The spawn pick banner: "Tap land to pick your start" and the seconds left.
+	var on := phase == "play" and _picking()
+	if on:
+		var left := int(ceil(float(sim.pick_left()))) if _sim_has("pick_left") else 0
+		pick_l.text = "Tap land to pick your start · %ds" % left if left > 0 else "Tap land to pick your start"
+	if pick_box.visible != on:
+		pick_box.visible = on
+		_fit_overlays.call_deferred()
+	elif on:
+		_fit_overlays.call_deferred()
+
+
+func _on_pick_start() -> void:
+	if phase != "play" or sim == null or held() or not _picking():
+		return
+	Kit.tick()
+	sim.begin()
+	_after_pick()
+
+
+func _after_pick() -> void:
+	## The clock starts: the banner goes, the first tips show, the flag stays.
+	_was_picking = false
+	view.pull()
+	view.labels()
+	_update_pick()
+	_show_tip()
+	_say("")
+	_refresh_hud()
+
+
 func _refresh_acts() -> void:
-	## Camp and Fort show their cost; dimmed when you can't pay, gold-edged when armed.
+	## Each build button shows its cost; dimmed when you can't pay, gold-edged
+	## when armed. Truce says its seconds, or Cancel, or Break.
 	var rad := 8 if Kit.desktop else 24
-	for kind in BUILD_NAMES:
-		var b: Button = camp_b if kind == "camp" else fort_b
-		var cost := sim.build_cost(1, kind)
-		b.text = "%s %s" % [BUILD_NAMES[kind], short(cost)]
+	for kind in build_btns:
+		var b: Button = build_btns[kind]
+		var cost: float = sim.build_cost(1, kind)
+		var nm := String(BUILD_NAMES.get(kind, kind))
+		b.text = ("%s %s" % [nm, short(cost)]) if Kit.desktop else ("%s\n%s" % [nm, short(cost)])
 		if build_kind == kind:
 			UI.paint(b, Color(LfLook.GOLD, 0.14), LfLook.GOLD, rad, LfLook.GOLD)
 		elif sim.gold(1) < cost:
 			UI.paint_off(b, rad)
 		else:
 			UI.paint_outline(b, UI.TEXT, rad)
-	var tw := sim.truce_with(1)
+	var tw: int = sim.truce_with(1)
 	if truce_mode:
 		truce_b.text = "Cancel"
 	elif tw > 0 and _break_armed():
@@ -954,13 +1454,21 @@ func _break_armed() -> bool:
 	return Time.get_ticks_msec() - _break_ms < BREAK_MS
 
 
+func _ally_break_armed() -> bool:
+	return Time.get_ticks_msec() - _ally_break_ms < BREAK_MS
+
+
 func _hint() -> void:
 	## The status line when no message is up: what a tap would do now.
 	if status_l == null or sim == null:
 		return
 	var t := ""
-	if build_kind != "":
-		t = "Tap your land to build a %s (%s gold)" % [String(BUILD_NAMES[build_kind]).to_lower(), short(sim.build_cost(1, build_kind))]
+	if _picking():
+		t = "Tap open land to move your start, or press Start"
+	elif strike_mode:
+		t = "Tap a target inside the ring (%s gold)" % short(strike_cost())
+	elif build_kind != "":
+		t = "Tap your land to build a %s (%s gold)" % [String(BUILD_NAMES.get(build_kind, build_kind)).to_lower(), short(sim.build_cost(1, build_kind))]
 	elif truce_mode:
 		t = "Tap a rival to ask for a truce"
 	elif aim >= 0:
@@ -972,6 +1480,11 @@ func _hint() -> void:
 	status_l.add_theme_color_override("font_color", UI.sub())
 
 
+func strike_cost() -> float:
+	var gs: GDScript = LfSim
+	return float(gs.get_script_constant_map().get("STRIKE_GOLD", 0.0))
+
+
 func aim_words(target: int, cell: int) -> String:
 	## "Send 45 at Ash, Raider: about 14 cells" (sim.estimate), or the boat
 	## a tap there would send.
@@ -980,7 +1493,7 @@ func aim_words(target: int, cell: int) -> String:
 		return "Boat with %d to %s" % [n, who(int(sim.owner[cell])) if cell >= 0 else "that shore"]
 	if target < 0:
 		return ""
-	var cells := sim.estimate(1, target, send_frac())
+	var cells = sim.estimate(1, target, send_frac())
 	return "Send %d at %s: about %d %s" % [n, who(target), cells, "cell" if cells == 1 else "cells"]
 
 
@@ -1011,6 +1524,7 @@ func _on_pause() -> void:
 
 func _on_event(e: Dictionary) -> void:
 	var p := int(e.get("p", 0))
+	var q := int(e.get("q", 0))
 	match String(e.get("t", "")):
 		"town":
 			if p == 1:
@@ -1034,10 +1548,46 @@ func _on_event(e: Dictionary) -> void:
 		"built":
 			if p == 1:
 				_say("%s built" % String(BUILD_NAMES.get(String(e.get("kind", "")), "Building")))
+		"struck":
+			view.boom(int(e.get("cell", -1)))
+			if p == 1:
+				var hit := int(e.get("hit", 0))
+				_say("Your shell hit %s" % (player_name(hit) if hit > 0 else "open land"))
+			elif int(e.get("hit", 0)) == 1:
+				_say("%s struck your land" % who(p), true)
+		"trade":
+			if p == 1 or q == 1:
+				_say("Trade boat paid %d gold" % int(e.get("gold", 0)))
+		"sunk":
+			if q == 1:
+				_say("%s sank your trade boat" % who(p), true)
+		"ally_made":
+			if p == 1 or q == 1:
+				_say("Allied with %s. You win together" % who(q if p == 1 else p))
+			_refresh_chips()
+		"ally_no":
+			_say("%s refused an alliance" % who(p))
+		"traitor":
+			if p == 1:
+				_say("You broke the alliance. You're a traitor for %ds" % int(ceil(maxf(float(sim.traitor_left(1)), 1.0))), true)
+			elif q == 1:
+				_say("%s broke your alliance" % who(p), true)
+			_refresh_chips()
+		"spawn":
+			if p == 1:
+				view.pull()
+
+
+func _on_view_changed() -> void:
+	fit_b.visible = view.zoomed() and phase == "play" and not replaying
+	_fit_overlays.call_deferred()
 
 
 func _on_map(cell: int, at: Vector2) -> void:
 	if phase != "play" or sim == null or held():
+		return
+	if _picking():
+		_pick_at(cell, at)
 		return
 	if tip_i >= 0:
 		next_tip()
@@ -1045,14 +1595,23 @@ func _on_map(cell: int, at: Vector2) -> void:
 	if sim.paused:
 		AppWindow.no(view, "Paused")
 		return
+	if strike_mode:
+		_strike_at(cell, at)
+		return
 	if build_kind != "":
 		_build_at(cell, at)
 		return
 	if truce_mode:
 		_truce_at(at)
 		return
+	# A trade boat of a rival, in reach of your port: a tap sinks it.
+	if _sim_has("can_sink"):
+		var bi := view.boat_index_at(at, false)
+		if bi >= 0:
+			_sink(bi)
+			return
 	# Your truce partner's land: a first tap warns, a second breaks the truce.
-	var tw := sim.truce_with(1)
+	var tw: int = sim.truce_with(1)
 	if tw > 0 and cell >= 0 and int(sim.owner[cell]) == tw:
 		_break_tap(view)
 		return
@@ -1062,18 +1621,96 @@ func _on_map(cell: int, at: Vector2) -> void:
 			return
 		_target_at(cell, at, true)   # says why nothing went
 		return
+	if target > 0 and _sim_has("allied") and bool(sim.allied(1, target)):
+		AppWindow.no(view, "%s is your %s" % [player_name(target), "teammate" if _sim_has("teams") and int(sim.teams()) > 0 else "ally"])
+		return
 	var est := aim_words(target, cell)
 	if sim.attack(1, target, send_frac()):
 		Kit.tick()
 		aim = target
 		aim_cell = cell
-		var low := sim.troops(1) < sim.cap(1) * LOW_FILL
+		var low: bool = sim.troops(1) < sim.cap(1) * LOW_FILL
 		_say(est.replace("Send ", "Sent ") + (". Low troops grow slowly" if low else ""))
 		_refresh_hud()
 	elif sim.attack_count(1) >= LfSim.ATTACK_CAP and not sim.attacking(1, target):
 		AppWindow.no(view, "%d attacks at once at most" % LfSim.ATTACK_CAP)
 	else:
 		AppWindow.no(view, "Too few troops to send")
+
+
+func _pick_at(cell: int, at: Vector2) -> void:
+	## The pick phase: a tap on land moves your start there.
+	var c := -1
+	for k in view.cells_near(at, view.reach(1.0)):
+		if sim.terrain[int(k)] != LfSim.SEA:
+			c = int(k)
+			break
+	if c < 0:
+		AppWindow.no(view, "Tap land to pick your start")
+		return
+	if int(sim.owner[c]) == 1:
+		_say("That's your start. Press Start, or tap another place")
+		return
+	if sim.move_spawn(c):
+		Kit.tick()
+		view.pull()
+		view.labels()
+		_say("Start moved")
+	elif int(sim.owner[c]) > 0:
+		AppWindow.no(view, "A rival's land. Pick open land")
+	elif not sim.can_spawn(c):
+		AppWindow.no(view, "Too close to a rival")
+	else:
+		AppWindow.no(view, "Can't start there")
+
+
+func _sink(idx: int) -> void:
+	## A tap on an enemy trade boat.
+	if sim.can_sink(1, idx):
+		if sim.sink(1, idx):
+			Kit.tick()
+			_say("You sank a trade boat")
+			_refresh_hud()
+		return
+	AppWindow.no(view, "Your port must be near it to sink a trade boat")
+
+
+func _strike_at(cell: int, at: Vector2) -> void:
+	## A strike is armed: a tap names the target. Say why when it can't go.
+	var c := -1
+	for k in view.cells_near(at, view.reach(1.0)):
+		if sim.terrain[int(k)] != LfSim.SEA:
+			c = int(k)
+			break
+	if c < 0:
+		AppWindow.no(view, "Tap land inside the ring")
+		return
+	if sim.can_strike(1, c):
+		if sim.strike(1, c):
+			Kit.tick()
+			_arm_strike(false)
+			_say("Shell away. It lands in a few seconds")
+			_refresh_hud()
+		return
+	if float(sim.strike_reload(1)) > 0.0:
+		AppWindow.no(view, "Reloading: %ds" % int(ceil(float(sim.strike_reload(1)))))
+	elif sim.gold(1) < strike_cost():
+		AppWindow.no(view, "A strike costs %s gold" % short(strike_cost()))
+	elif int(sim.owner[c]) == 1 or (_sim_has("allied") and bool(sim.allied(1, int(sim.owner[c])))):
+		AppWindow.no(view, "That's yours or an ally's")
+	else:
+		AppWindow.no(view, "Out of range: tap inside the ring")
+
+
+func _arm_strike(on: bool) -> void:
+	strike_mode = on
+	if on:
+		build_kind = ""
+		truce_mode = false
+	view.set_strike(on)
+	_say_ms = -100000
+	_chip_keys = []
+	_refresh_hud()
 
 
 func _on_hover(cell: int, at: Vector2) -> void:
@@ -1083,7 +1720,7 @@ func _on_hover(cell: int, at: Vector2) -> void:
 	view.hover_col = LfLook.GOLD if build_kind != "" else Color(UI.TEXT, 0.7)
 	aim = -1
 	aim_cell = cell
-	if cell >= 0 and build_kind == "" and not truce_mode:
+	if cell >= 0 and build_kind == "" and not truce_mode and not strike_mode and not _picking():
 		aim = _target_at(cell, at, false)
 		if aim < 0 and _boat_cell(cell, at) >= 0:
 			aim = -2
@@ -1149,24 +1786,31 @@ func _build_at(cell: int, at: Vector2) -> void:
 		AppWindow.no(view, "Build on your own land")
 		return
 	if sim.gold(1) < sim.build_cost(1, kind):
-		AppWindow.no(view, "A %s costs %s gold" % [String(BUILD_NAMES[kind]).to_lower(), short(sim.build_cost(1, kind))])
+		AppWindow.no(view, "A %s costs %s gold" % [String(BUILD_NAMES.get(kind, kind)).to_lower(), short(sim.build_cost(1, kind))])
 		return
 	if sim.building(c) > 0:
 		AppWindow.no(view, "There's a building there")
 		return
 	if not sim.can_build(1, kind, c) or not sim.build(1, kind, c):
-		AppWindow.no(view, "Can't build there")
+		AppWindow.no(view, _why_not_build(kind, c))
 		return
 	Kit.tick()
 	build_kind = ""
 	view.pull()
-	_say("%s built" % String(BUILD_NAMES[kind]))
+	_say("%s built" % String(BUILD_NAMES.get(kind, kind)))
 	_refresh_hud()
 
 
+func _why_not_build(kind: String, c: int) -> String:
+	## A port needs a coast; the rest is "can't build there".
+	if kind == "port":
+		return "A port goes on a coast cell of yours"
+	return "Can't build there"
+
+
 func arm_build(kind: String) -> void:
-	## Camp or Fort (or C, F, B): arms that build, or disarms it.
-	if phase != "play" or sim == null:
+	## A build button (or C, F, P, G, M, B): arms that build, or disarms it.
+	if phase != "play" or sim == null or _picking():
 		return
 	if tip_i >= 0:
 		next_tip()
@@ -1176,27 +1820,31 @@ func arm_build(kind: String) -> void:
 		_say("")
 		_refresh_hud()
 		return
-	var b: Button = camp_b if kind == "camp" else fort_b
+	if not build_btns.has(kind):
+		return
+	var b: Button = build_btns[kind]
 	if sim.gold(1) < sim.build_cost(1, kind):
-		AppWindow.no(b, "A %s costs %s gold. You have %s" % [String(BUILD_NAMES[kind]).to_lower(), short(sim.build_cost(1, kind)), short(sim.gold(1))])
+		AppWindow.no(b, "A %s costs %s gold. You have %s" % [String(BUILD_NAMES.get(kind, kind)).to_lower(), short(sim.build_cost(1, kind)), short(sim.gold(1))])
 		return
 	Kit.tick()
 	build_kind = kind
 	truce_mode = false
+	if strike_mode:
+		_arm_strike(false)
 	view.hover_col = LfLook.GOLD
 	_say_ms = -100000
 	_refresh_hud()
 
 
 func _on_build_btn(kind: String) -> void:
-	if phase != "play" or sim == null or held():
+	if phase != "play" or sim == null or held() or _picking():
 		return
 	arm_build(kind)
 
 
 func _break_tap(from: Control) -> void:
 	## Breaking a truce takes two taps: the first warns what it costs.
-	var tw := sim.truce_with(1)
+	var tw = sim.truce_with(1)
 	if tw <= 0:
 		return
 	if _break_armed():
@@ -1212,22 +1860,24 @@ func _break_tap(from: Control) -> void:
 
 
 func _on_truce() -> void:
-	if phase != "play" or sim == null or held():
+	if phase != "play" or sim == null or held() or _picking():
 		return
 	if tip_i >= 0:
 		next_tip()
 		return
-	var tw := sim.truce_with(1)
+	var tw = sim.truce_with(1)
 	if tw > 0 and not truce_mode:
 		_break_tap(truce_b)
 		return
-	var cd := sim.truce_cooldown(1)
+	var cd = sim.truce_cooldown(1)
 	if cd > 0.0 and not truce_mode:
 		AppWindow.no(truce_b, "Ask for a truce again in %ds" % int(ceil(cd)))   # a tap on a rival would only be refused unasked
 		return
 	Kit.tick()
 	truce_mode = not truce_mode
 	build_kind = ""
+	if strike_mode:
+		_arm_strike(false)
 	_say("")
 	_refresh_hud()
 
@@ -1264,18 +1914,31 @@ func _truce_at(at: Vector2) -> void:
 func chip_specs() -> Array:
 	## What the chips say now: [{key, text, kind, p}]. kind: "out" (yours, tap
 	## pulls back), "in" (at you), "offer" (tap accepts), "truce" (tap twice
-	## breaks), "marked".
+	## breaks), "marked" (a mark, no tap), "ally_ask" (tap asks your truce
+	## partner to ally), "ally" (tap twice breaks the alliance), "strike" (tap arms).
 	var out: Array = []
-	if sim == null:
+	if sim == null or _picking():
 		return out
-	var off := sim.offer()
+	var off: int = sim.offer()
 	if off > 0 and sim.offer_left() > 0.0:
 		out.append({"key": "offer%d" % off, "text": "%s offers a truce %ds · Accept" % [player_name(off), int(ceil(sim.offer_left()))], "kind": "offer", "p": off})
-	var tw := sim.truce_with(1)
+	var tw: int = sim.truce_with(1)
 	if tw > 0:
 		out.append({"key": "truce", "text": ("Break the truce?" if _break_armed() else "Truce %s %ds" % [player_name(tw), int(ceil(sim.truce_left(1)))]), "kind": "truce", "p": tw})
+	var ally := int(sim.ally_with(1)) if _sim_has("ally_with") else 0
+	if ally > 0 and not (_sim_has("teams") and int(sim.teams()) > 0):
+		out.append({"key": "ally", "text": ("Break the alliance?" if _ally_break_armed() else "Allied with %s" % player_name(ally)), "kind": "ally", "p": ally})
+	elif tw > 0 and ally == 0 and _sim_has("ally_ask") and not (_sim_has("teams") and int(sim.teams()) > 0):
+		out.append({"key": "ally_ask", "text": "Ask %s to ally" % player_name(tw), "kind": "ally_ask", "p": tw})
 	if sim.oath_left(1) > 0.0:
 		out.append({"key": "marked", "text": "Marked %ds" % int(ceil(sim.oath_left(1))), "kind": "marked", "p": 1})
+	if _sim_has("traitor_left"):
+		for p in range(1, sim.players.size()):
+			if float(sim.traitor_left(p)) > 0.0:
+				out.append({"key": "traitor%d" % p, "text": "%s: traitor %ds" % [_name_of(p), int(ceil(float(sim.traitor_left(p))))], "kind": "marked", "p": p})
+	if _has_bombard():
+		var rl := float(sim.strike_reload(1))
+		out.append({"key": "strike", "text": ("Strike %s" % short(strike_cost())) if rl <= 0.0 and not strike_mode else ("Cancel strike" if strike_mode else "Reload %ds" % int(ceil(rl))), "kind": "strike", "p": 1})
 	var ins := {}
 	for a in sim.attacks():
 		var f := int(a.get("from", 0))
@@ -1287,6 +1950,11 @@ func chip_specs() -> Array:
 	for f in ins:
 		out.append({"key": "in%d" % f, "text": "%s %s" % [player_name(int(f)), short(float(ins[f]))], "kind": "in", "p": int(f)})
 	return out
+
+
+func _has_bombard() -> bool:
+	## You own a bombard (the Strike chip shows).
+	return _sim_has("buildings_of") and _sim_has("strike_reload") and int((sim.buildings_of(1) as Dictionary).get("bombard", 0)) > 0
 
 
 func _refresh_chips() -> void:
@@ -1322,6 +1990,21 @@ func chip(key: String) -> Chip:
 	return null
 
 
+func _break_ally_tap() -> void:
+	## Breaking an alliance takes two taps, like a truce: the first warns.
+	var ally: int = sim.ally_with(1)
+	if ally <= 0:
+		return
+	if _ally_break_armed():
+		_ally_break_ms = -100000
+		Kit.tick()
+		sim.break_ally(1)
+		_say("You broke the alliance with %s. You're a traitor: everyone hits you cheaply" % player_name(ally), true)
+		return
+	_ally_break_ms = Time.get_ticks_msec()
+	_say("Allied with %s. Tap again to break it: you'd be a traitor and nobody would trust you" % player_name(ally), true)
+
+
 func _on_chip(c: Chip) -> void:
 	if phase != "play" or sim == null or held() or not c.has_meta("spec"):
 		return
@@ -1348,6 +2031,16 @@ func _on_chip(c: Chip) -> void:
 				AppWindow.no(c, "The offer has gone")
 		"truce":
 			_break_tap(c)
+		"ally_ask":
+			if sim.ally_ask(1, p):
+				Kit.tick()
+				_say("%s agrees: you are allies and win together" % who(p))
+			else:
+				_say("%s refused an alliance" % who(p))
+		"ally":
+			_break_ally_tap()
+		"strike":
+			_arm_strike(not strike_mode)
 	_chip_keys = []
 	_refresh_hud()
 
@@ -1372,7 +2065,13 @@ func keys_mine() -> bool:
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	var k := e as InputEventKey
-	if k == null or not k.pressed or k.echo or phase != "play" or sim == null or not keys_mine():
+	if k == null or not k.pressed or k.echo or not keys_mine():
+		return
+	if phase == "profile" and k.keycode == KEY_ESCAPE:
+		go_home()
+		get_viewport().set_input_as_handled()
+		return
+	if phase != "play" or sim == null:
 		return
 	if key(k.keycode):
 		get_viewport().set_input_as_handled()
@@ -1381,9 +2080,12 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func key(code: int) -> bool:
 	## One key in a match. True when it was used.
 	if code == KEY_ESCAPE:
-		# Cancel an armed build or truce, then (a computer) ask to leave.
+		# Cancel an armed build, truce or strike, then (a computer) ask to leave.
 		# A phone's Back reaches back_first() through the page.
-		if not Kit.desktop and build_kind == "" and not truce_mode:
+		if replaying:
+			_end_replay()
+			return true
+		if not Kit.desktop and build_kind == "" and not truce_mode and not strike_mode:
 			return false
 		return back_first()
 	if leave_box.visible or held():
@@ -1392,6 +2094,10 @@ func key(code: int) -> bool:
 		var n := code - KEY_0
 		set_send(100 if n == 0 else n * 10)
 		return true
+	for kind in BUILD_KEYS:
+		if code == int(BUILD_KEYS[kind]) and build_btns.has(kind):
+			arm_build(String(kind))
+			return true
 	match code:
 		KEY_Q:
 			set_send(send_pct - Data.LF_SEND_STEP)
@@ -1402,11 +2108,14 @@ func key(code: int) -> bool:
 		KEY_T:
 			_on_truce()
 		KEY_B:
-			arm_build("" if build_kind != "" else "camp")
-		KEY_C:
-			arm_build("camp")
-		KEY_F:
-			arm_build("fort")
+			arm_build("" if build_kind != "" else first_kind())
+		KEY_S:
+			if _has_bombard() and not _picking():
+				_arm_strike(not strike_mode)
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			view.zoom_step(1.25)
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			view.zoom_step(0.8)
 		_:
 			return false
 	return true
@@ -1416,12 +2125,14 @@ func key(code: int) -> bool:
 
 func tip_text(i: int) -> String:
 	var t := String(TIPS[i])
+	if i == TIPS.size() - 1 and Kit.desktop:
+		t = "Scroll to zoom the map, drag with the right button to move it. Fit puts it back."
 	return t % int(round(LfSim.WIN_SHARE * 100.0)) if t.contains("%d") else t
 
 
 func _show_tip() -> void:
-	tip_panel.visible = tip_i >= 0
-	if tip_i < 0:
+	tip_panel.visible = tip_i >= 0 and not _picking()
+	if tip_i < 0 or _picking():
 		return
 	tip_l.text = tip_text(tip_i)
 	tip_n.text = "%d of %d · Tap to go on" % [tip_i + 1, TIPS.size()]
@@ -1441,6 +2152,24 @@ func next_tip() -> void:
 
 # ---- the end --------------------------------------------------------------------------
 
+func _count(v) -> int:
+	## A stats entry that may be a number or a count per kind.
+	if v is Dictionary:
+		var t := 0
+		for k in v:
+			t += int(v[k])
+		return t
+	return int(v)
+
+
+func finish_info(res: Dictionary, place: int, out: bool) -> Dictionary:
+	## What Game.lf_finish needs for the XP (docs: lf_xp_quote).
+	var st: Dictionary = sim.stats(1)
+	var kind := String(sim.map_kind()) if _sim_has("map_kind") else map_kind
+	var teamed: bool = _sim_has("teams") and int(sim.teams()) > 0
+	return {"map": kind, "mode": "team" if teamed else "ffa", "taken": int(st.get("taken", 0)), "kos": int(st.get("kos", st.get("beaten", 0))), "builds": _count(st.get("builds", st.get("built", 0))), "rivals": sim.players.size() - 2, "won": place == 1 and not out}
+
+
 func finish() -> void:
 	## The match is over: Game pays once, the card shows over the map.
 	if finished or sim == null:
@@ -1450,18 +2179,19 @@ func finish() -> void:
 	var place := int(res.get("place", 0))
 	var out := bool(res.get("out", false))
 	var n := int(res.get("players", sim.players.size() - 1))
-	paid = Game.lf_finish(match_diff, place, out, n)   # once-ok: the match ended, not a tap
+	paid = LfGame.call_g("lf_finish", [match_diff, place, out, n, finish_info(res, place, out)], {})   # once-ok: the match ended, not a tap
 	view.pull()
 	view.labels()
 	place_l.text = "OUT" if out else ordinal(place).to_upper()
+	var where := String(MAP_WHERE.get(String(sim.map_kind()) if _sim_has("map_kind") else map_kind, "the island"))
+	var shared := bool(res.get("shared", false))
 	match String(res.get("reason", "")):
 		"share":
-			var where := "the islands" if sim.size == "large" else "the island"
-			reason_l.text = ("You hold %d%% of %s" % [int(round(LfSim.WIN_SHARE * 100.0)), where]) if place == 1 else "%s took %s" % [player_name(int(res.get("winner", 0))), where]
+			reason_l.text = ("%s hold %d%% of %s" % ["Your side" if shared else "You", int(round(LfSim.WIN_SHARE * 100.0)), where]) if place == 1 else "%s took %s" % [player_name(int(res.get("winner", 0))), where]
 		"out":
 			reason_l.text = "You lost all your land"
 		_:
-			reason_l.text = "Time's up. %s of %d" % [ordinal(place), n]
+			reason_l.text = "Time's up. Your side led" if shared else "Time's up. %s of %d" % [ordinal(place), n]
 	var pay := float(paid.get("pay", 0.0))
 	won_l.text = "+" + Game.money_short(pay) if pay > 0.0 else "No pay"
 	var bonus := float(paid.get("bonus", 0.0))
@@ -1469,11 +2199,49 @@ func finish() -> void:
 	bonus_won_l.visible = bonus > 0.0
 	boost_won_l.text = "You earned x2 income: start it on Home"
 	boost_won_l.visible = bool(paid.get("boost", false))
+	_xp_lines()
 	_story(n)
 	if place == 1 and not out:
 		Kit.haptic("success")
 	_show("end")
+	replay_b.visible = _sim_has("replay")
 	Motion.pop(place_l)
+
+
+func _xp_lines() -> void:
+	## XP gained and its parts, your level bar, a rank change, what unlocked and
+	## the challenges finished: nothing shows when Game gave no XP.
+	var has := paid.has("xp")
+	xp_box.visible = has
+	if not has:
+		return
+	var xp := int(paid.get("xp", 0))
+	xp_l.text = "+%s XP" % Game.group(xp)
+	var parts: Array = []
+	for e in paid.get("parts", []):
+		var pr: Array = e
+		if pr.size() >= 2 and int(pr[1]) != 0:
+			parts.append("%s %s%d" % [String(pr[0]), "+" if int(pr[1]) > 0 else "", int(pr[1])])
+	parts_l.text = " · ".join(parts)
+	parts_l.visible = parts_l.text != ""
+	var l0 := int(paid.get("level_from", 1))
+	var l1 := int(paid.get("level_to", l0))
+	var prog: Dictionary = LfGame.call_g("lf_level_progress", [], {})
+	var into := int(prog.get("into", 0))
+	var need := maxi(1, int(prog.get("need", 1)))
+	level_bar.value = clampf(float(into) / float(need), 0.0, 1.0) if prog.has("into") else 0.0
+	level_bar.queue_redraw()
+	level_l.text = ("Level %d to %d" % [l0, l1]) if l1 > l0 else ("Level %d · %s of %s XP" % [l1, Game.group(into), Game.group(need)] if prog.has("into") else "Level %d" % l1)
+	var r0 := String(paid.get("rank_from", ""))
+	var r1 := String(paid.get("rank_to", r0))
+	rank_l.text = ("Rank %s to %s" % [r0, r1]) if r1 != r0 and r0 != "" else (("Rank %s" % r1) if r1 != "" else "")
+	rank_l.visible = rank_l.text != ""
+	var un: Array = paid.get("unlocked", [])
+	unlock_l.text = ("Unlocked: " + ", ".join(un)) if not un.is_empty() else ""
+	unlock_l.visible = not un.is_empty()
+	var ch: Array = paid.get("challenges", [])
+	chal_l.text = ("Done: " + ", ".join(ch)) if not ch.is_empty() else ""
+	chal_l.visible = not ch.is_empty()
 
 
 func _story(_n: int) -> void:
@@ -1482,14 +2250,93 @@ func _story(_n: int) -> void:
 	for c in legend.get_children():
 		legend.remove_child(c)
 		c.queue_free()
+	var title := LfGame.title_name(String(LfGame.look().get("title", "none")))
 	for p in range(1, sim.players.size()):
-		var t := "You" if p == 1 else who(p)
+		var t := ("You" + (", " + title if title != "" else "")) if p == 1 else who(p)
+		var h := HBoxContainer.new()
+		h.name = "Who_%d" % p
+		h.add_theme_constant_override("separation", 4)
+		var tm := team_pips(p)
+		if tm > 0:
+			h.add_child(TeamMark.new("team", tm))
+		elif _sim_has("allied") and p > 1 and bool(sim.allied(1, p)):
+			h.add_child(TeamMark.new("ally", 0))
+		elif _sim_has("traitor_left") and p > 1 and float(sim.traitor_left(p)) > 0.0:
+			h.add_child(TeamMark.new("traitor", 0))
 		var l := UI.label(t, Kit.fs_caption(), LfLook.color(p), p == 1)
-		l.name = "Who_%d" % p
-		legend.add_child(l)
+		h.add_child(l)
+		legend.add_child(h)
 	var st: Dictionary = sim.stats(1)
-	var b: int = int(st.get("built", 0))
-	story_l.text = "Peak land %d%% · Took %d cells · Knocked out %d · Built %d · %s long" % [int(round(float(st.get("peak", 0.0)) * 100.0)), int(st.get("taken", 0)), int(st.get("beaten", 0)), b, clock(sim.elapsed())]
+	var b: int = _count(st.get("builds", st.get("built", 0)))
+	var kos := int(st.get("kos", st.get("beaten", 0)))
+	story_l.text = "Peak land %d%% · Took %d cells · Knocked out %d · Built %d · %s long" % [int(round(float(st.get("peak", 0.0)) * 100.0)), int(st.get("taken", 0)), kos, b, clock(sim.elapsed())]
+
+
+# ---- the replay -------------------------------------------------------------------------
+
+func start_replay() -> void:
+	## Watch replay: the match's frames on the map in about 11 seconds. With
+	## Reduce motion the last frame shows and the scrubber moves through the rest.
+	if sim == null or phase != "end" or replaying or not _sim_has("replay"):
+		return
+	if not replay.setup(sim.replay(), LfSim.HIST_S):
+		AppWindow.no(replay_b, "Nothing to replay")
+		return
+	Kit.tick()
+	replaying = true
+	card.visible = false
+	view.dim = false
+	chips.visible = false
+	feed.visible = false
+	replay_box.visible = true
+	view.replay_begin(replay.land)
+	if Motion.reduced():
+		replay.skip()
+	else:
+		replay.start()
+	_rp_frame = -1
+	_show_replay_frame(replay.index())
+	_fit_overlays.call_deferred()
+
+
+func _show_replay_frame(i: int) -> void:
+	if i != _rp_frame:
+		_rp_frame = i
+		view.replay_frame(replay.frame(i))
+	replay_scrub.set_value(replay.progress())
+	replay_l.text = clock(replay.match_time())
+	replay_done_b.text = "Skip" if replay.playing else "Done"
+
+
+func _tick_replay(delta: float) -> void:
+	view.tick(delta)
+	if replay.playing:
+		_show_replay_frame(replay.advance(delta))
+
+
+func _on_scrub(v: float) -> void:
+	if replaying:
+		_show_replay_frame(replay.seek(v))
+
+
+func _end_replay() -> void:
+	## Skip or Done: the map is the final one again, the end card is back.
+	if not replaying:
+		return
+	Kit.tick()
+	_leave_replay()
+	_show("end")
+
+
+func _leave_replay() -> void:
+	if not replaying:
+		replay_box.visible = false
+		return
+	replaying = false
+	replay.playing = false
+	replay_box.visible = false
+	if view.replay_on:
+		view.replay_end()
 
 
 func _notification(what: int) -> void:
@@ -1514,6 +2361,23 @@ func auto_pause() -> void:
 	sim.paused = true
 	_refresh_hud()
 	view.queue_redraw()
+
+
+## A team, ally or traitor mark beside a name (the same drawing as on the map).
+class TeamMark:
+	extends Control
+	var tag := "team"
+	var team := 1
+
+	func _init(t := "team", n := 1) -> void:
+		tag = t
+		team = n
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(14, 14)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		LfView.draw_mark(self, tag, team, size * 0.5, 5.0, UI.TEXT)
 
 
 ## The pause button: two bars, or a play triangle while paused. Drawn in code.
@@ -1578,8 +2442,10 @@ class Chip:
 				return LfLook.YOU
 			"in", "marked":
 				return UI.WARN
-			"offer", "truce":
+			"offer", "truce", "ally", "ally_ask":
 				return UI.TEXT
+			"strike":
+				return LfLook.GOLD
 		return UI.sub()
 
 	func _draw() -> void:

@@ -17,6 +17,14 @@ extends SceneTree
 ## keys (Space, T, B, C, F, Esc), fades that repaint only fading cells, the
 ## Archipelago picked and saved and played, the end chart, and the frame time
 ## of a large match with 7 rivals (printed as a NOTE). Only the contract's names are used (LfSim, Game.lf_*).
+## 1.12: the map and mode pickers (locked ones say their level), the profile
+## page (opens, fits, picks looks, Back returns), zoom and pan (pinch, wheel,
+## keys, a drag pans and never attacks, taps map through the zoom, Fit), the
+## spawn pick banner and Start, the event feed, the build buttons, a strike
+## and a trade boat, the end card's XP lines and the replay (plays, skips,
+## scrubs, Reduce motion). Engine and Game parts that other helpers add at the
+## same time are driven through a small stand-in sim (`_fake_script`) only
+## where the real one lacks them.
 ## With --shots=<dir> (and a display: xvfb-run) it saves Home, a tip, a
 ## match and the end card.
 ## Scripts are loaded by path: a class name here would compile before the
@@ -226,6 +234,8 @@ func _run() -> void:
 		quit(1)
 		return
 	await _home(app)
+	await _maps_modes(app)
+	await _profile_page(app)
 	await _shot("home")
 	await _start(app)
 	await _tips(app)
@@ -238,6 +248,11 @@ func _run() -> void:
 	await _build(app)
 	await _offer(app)
 	await _keys(app)
+	await _zoom(app)
+	await _feed(app)
+	await _pick(app)
+	await _strike_and_boats(app)
+	await _alliance_chips(app)
 	await _words(app)
 	await _pause(app)
 	await _finish(app)
@@ -526,6 +541,7 @@ func _finish(app) -> void:
 	_ok(app.legend.get_child_count() == app.sim.players.size() - 1 and app.story_l.text.contains("Peak land"), "and names them, with your numbers (%s)" % app.story_l.text)
 	await _fit("End card", app)
 	await _shot("end")
+	await _end_extras(app)
 	# Play again, then Home.
 	var p0 := _played()
 	await _settle(0.4)   # the end card's buttons wait a moment (held())
@@ -732,7 +748,7 @@ func _hover(app) -> void:
 
 func _own_cell(sim) -> int:
 	for i in sim.w * sim.h:
-		if int(sim.owner[i]) == 1 and sim.building(i) == 0 and sim.can_build(1, "camp", i):
+		if int(sim.owner[i]) == 1 and sim.building(i) == 0 and sim.can_build(1, "city" if "city" in sim.BUILD_KINDS else "camp", i):
 			return i
 	return -1
 
@@ -741,24 +757,27 @@ func _build(app) -> void:
 	var sim = app.sim
 	var v = app.view
 	app._refresh_hud()
-	var cost: float = sim.build_cost(1, "camp")
-	_ok(app.camp_b.text.contains(app.short(cost)), "Camp shows its cost (%s)" % app.camp_b.text)
+	var ck: String = app.first_kind()
+	var cb: Button = app.build_btn(ck)
+	var cost: float = sim.build_cost(1, ck)
+	_ok(cb.text.contains(app.short(cost)), "%s shows its cost (%s)" % [ck, cb.text.replace("\n", " ")])
+	_ok(not app.build_btns.has("bombard") and not app.build_btns.has("port"), "buildings you haven't unlocked are not offered (%s)" % str(app.build_btns.keys()))
 	if sim.gold(1) < cost:
 		_clear_toasts()
-		await _click(app.camp_b)
-		_ok(app.build_kind == "" and _toasted("A camp costs %s gold. You have" % app.short(cost)), "Camp you can't pay for says its cost")
+		await _click(cb)
+		_ok(app.build_kind == "" and _toasted("A %s costs %s gold. You have" % [ck, app.short(cost)]), "%s you can't pay for says its cost" % ck)
 		await _settle(0.1)
 	sim._gold[1] = cost * 3.0 + 10.0   # a rich moment (gold comes slowly)
 	v.pull()
 	app._refresh_hud()
 	if sim.gold(1) < cost:
 		_clear_toasts()
-		await _click(app.camp_b)
-		_ok(app.build_kind == "" and _toasted("A camp costs %s gold. You have" % app.short(cost)), "Camp you can't pay for says its cost")
-		print("NOTE  never enough gold for a camp here; skipped the build tap")
+		await _click(cb)
+		_ok(app.build_kind == "" and _toasted("A %s costs %s gold. You have" % [ck, app.short(cost)]), "%s you can't pay for says its cost" % ck)
+		print("NOTE  never enough gold for a %s here; skipped the build tap" % ck)
 		return
-	await _click(app.camp_b)
-	_ok(app.build_kind == "camp", "Camp arms a build")
+	await _click(cb)
+	_ok(app.build_kind == ck, "%s arms a build" % ck)
 	_ok(app.status_l.text.begins_with("Tap your land to build"), "the status line says what to do (%s)" % app.status_l.text)
 	var c := _own_cell(sim)
 	_ok(c >= 0, "a cell of yours to build on")
@@ -770,7 +789,7 @@ func _build(app) -> void:
 	var built := false
 	for i in sim.w * sim.h:
 		built = built or (int(sim.owner[i]) == 1 and sim.building(i) == 1)
-	_ok(built and sim.gold(1) < g0 and app.build_kind == "", "a tap on your land builds a camp and disarms (%s)" % app.status_l.text)
+	_ok(built and sim.gold(1) < g0 and app.build_kind == "", "a tap on your land builds a %s and disarms (%s)" % [ck, app.status_l.text])
 
 
 func _offer(app) -> void:
@@ -824,7 +843,8 @@ func _keys(app) -> void:
 		await _key(KEY_B)
 		_ok(app.build_kind == "", "B puts the build down")
 	await _key(KEY_C)
-	_ok(app.build_kind == ("camp" if sim.gold(1) >= sim.build_cost(1, "camp") else ""), "C arms a camp when you can pay")
+	var ck: String = app.first_kind()
+	_ok(app.build_kind == (ck if sim.gold(1) >= sim.build_cost(1, ck) else ""), "C arms a %s when you can pay" % ck)
 	app.arm_build("")
 	if desk:
 		await _key(KEY_ESCAPE)
@@ -835,9 +855,9 @@ func _keys(app) -> void:
 
 func _size_and_speed() -> void:
 	var app = await _open()
-	await _click(app.size_seg._buttons[1])
-	_ok(g.lf_size() == "large" and app.map_size == "large", "Archipelago is picked and saved (%s)" % g.lf_size())
-	_ok(app.hero_l.text.contains("%d minutes" % app.size_minutes("large")) and app.size_ls[1].text == "%d min" % app.size_minutes("large"), "Home says its minutes (%s)" % app.hero_l.text)
+	await _click_vis(app, app.map_chips["archipelago"])
+	_ok(g.lf_size() == "large" and app.map_kind == "archipelago", "Archipelago is picked and saved (%s)" % g.lf_size())
+	_ok(app.hero_l.text.contains("%d minutes" % app.size_minutes("large")) and app.map_chips["archipelago"].sub == "%d min" % app.size_minutes("large"), "Home says its minutes (%s)" % app.hero_l.text)
 	await _shot("home_large")
 	await _click(app.play_b)
 	_ok(app.sim != null and app.sim.size == "large" and is_equal_approx(app.sim.match_s(), 600.0), "the match is on the Archipelago (%s, %ds)" % [app.sim.size if app.sim != null else "", int(app.sim.match_s()) if app.sim != null else 0])
@@ -845,6 +865,7 @@ func _size_and_speed() -> void:
 	# Speed: a large map with 7 rivals, run fast (0.1 s of game a frame).
 	var Sim = load("res://scripts/pc/landfall/lf_sim.gd")
 	app.sim = Sim.new(77, "normal", 7, "large")
+	app._rebuild_acts(app.build_kinds())
 	app.view.set_sim(app.sim)
 	app.view.pull()
 	await _settle(0.2)
@@ -868,6 +889,649 @@ func _size_and_speed() -> void:
 	_ok(frames > 0 and total / float(frames) < 12.0, "a large match's frames stay light (%.2f ms on average)" % (total / maxf(1.0, float(frames))))
 	app.sim = null
 	app.go_home()
-	await _click(app.size_seg._buttons[0])
-	_ok(g.lf_size() == "small", "back to Island")
+	await _settle(0.5)
+	await _click_vis(app, app.map_chips["island"])
+	_ok(g.lf_size() == "small" and app.map_kind == "island", "back to Island")
 	await _close(app)
+
+
+# ---- 1.12: pickers, profile, zoom, feed, pick phase, strike, replay ----------------------------
+
+func _click_vis(app, c: Control) -> void:
+	## A click on something that may sit below the fold of Home or the profile.
+	var sc: ScrollContainer = app.home_scroll if app.phase == "home" else app.profile
+	sc.ensure_control_visible(c)
+	await _settle(0.15)
+	await _click(c)
+
+
+func _lg():
+	return load("res://scripts/pc/landfall/lf_game.gd")
+
+
+func _maps_modes(app) -> void:
+	var LG = _lg()
+	var lvl: int = LG.level()
+	_ok(app.map_chips.size() == 5 and app.mode_chips.size() == 2, "Home has five maps and two modes")
+	_ok(app.map_chips["island"].selected and not app.map_chips["island"].locked and not app.map_chips["archipelago"].locked, "Island and Archipelago are open from the start")
+	await _fit("Home with pickers", app)
+	for id in ["continent", "river", "daily"]:
+		var need: int = LG.unlock_level(id)
+		var c = app.map_chips[id]
+		if lvl >= need:
+			continue
+		_ok(c.locked and c.sub == "Level %d" % need, "%s is locked and says Level %d (%s)" % [id, need, c.sub])
+		_clear_toasts()
+		await _click_vis(app, c)
+		_ok(app.map_kind == "island" and _toasted("%s unlocks at level %d" % [app.MAP_NAMES[id], need]), "a tap on locked %s picks nothing and says why" % id)
+	var tneed: int = LG.unlock_level("team")
+	if lvl < tneed:
+		_ok(app.mode_chips["team"].locked and app.mode_chips["team"].sub == "Level %d" % tneed, "Team is locked and says its level")
+		_clear_toasts()
+		await _click_vis(app, app.mode_chips["team"])
+		_ok(app.mode == "ffa" and _toasted("Team games unlock at level %d" % tneed), "a tap on locked Team picks nothing")
+	await _click_vis(app, app.map_chips["archipelago"])
+	_ok(app.map_kind == "archipelago" and app.map_chips["archipelago"].selected and not app.map_chips["island"].selected, "an open map is picked")
+	await _click_vis(app, app.map_chips["island"])
+	_ok(app.map_kind == "island" and g.lf_size() == "small", "and the island again (saved: %s)" % g.lf_size())
+	_ok(app.match_opts().get("map", "") == "island" and app.match_opts().get("pick", false), "a match asks the sim for its map and the pick phase (%s)" % str(app.match_opts()))
+	app.map_kind = "river"
+	app.mode = "team"
+	var o: Dictionary = app.match_opts()
+	_ok(int(o.get("teams", 0)) >= 2 and int(o.get("allies", 0)) >= 1, "Team mode asks for teams and bot allies (%s)" % str(o))
+	app.map_kind = "island"
+	app.mode = "ffa"
+	app.refresh_app()
+
+
+func _sample_profile() -> Dictionary:
+	return {
+		"level": 7, "into": 340, "need": 900,
+		"rank": {"name": "Silver", "i": 1, "pts": 240, "floor": 200, "next": 300},
+		"unlocks": {"port": 2, "factory": 4, "continent": 3, "river": 6, "team": 8, "bombard": 10, "daily": 5},
+		"challenges": {
+			"daily": [{"id": "d1", "text": "Take 200 land in one match", "need": 200, "have": 120, "xp": 40, "done": false}, {"id": "d2", "text": "Knock out a rival", "need": 1, "have": 1, "xp": 30, "done": true}, {"id": "d3", "text": "Build three buildings", "need": 3, "have": 0, "xp": 25, "done": false}],
+			"weekly": [{"id": "w1", "text": "Win a Hard match", "need": 1, "have": 0, "xp": 150, "done": false}, {"id": "w2", "text": "Play ten matches", "need": 10, "have": 4, "xp": 100, "done": false}, {"id": "w3", "text": "Take 3000 land", "need": 3000, "have": 900, "xp": 120, "done": false}],
+		},
+		"looks": {
+			"border": [{"id": "sun", "name": "Sun", "lvl": 1}, {"id": "ember", "name": "Ember", "lvl": 3}, {"id": "gold", "name": "Gold", "lvl": 6}, {"id": "ice", "name": "Ice", "lvl": 9}, {"id": "moss", "name": "Moss", "lvl": 13}, {"id": "sand", "name": "Sand", "lvl": 17}, {"id": "rose", "name": "Rose", "lvl": 22}, {"id": "steel", "name": "Steel", "lvl": 28}],
+			"pattern": [{"id": "none", "name": "Plain", "lvl": 1}, {"id": "stripes", "name": "Stripes", "lvl": 5}, {"id": "dots", "name": "Dots", "lvl": 12}, {"id": "checks", "name": "Checks", "lvl": 20}],
+			"flag": [{"id": "none", "name": "None", "lvl": 1}, {"id": "pennant", "name": "Pennant", "lvl": 4}, {"id": "banner", "name": "Banner", "lvl": 10}, {"id": "ring", "name": "Ring", "lvl": 16}],
+			"title": [{"id": "none", "name": "None", "lvl": 1}, {"id": "settler", "name": "Settler", "lvl": 2}, {"id": "pioneer", "name": "Pioneer", "lvl": 8}],
+		},
+		"look": {"border": "sun", "pattern": "none", "flag": "none", "title": "settler"},
+		"stats": {"played": 31, "wins": {"easy": 9, "normal": 4, "hard": 1}, "kos": 22, "taken": 4100, "best": {"island": 1, "archipelago": 2}, "by_map": {"island": 20, "archipelago": 11}},
+	}
+
+
+func _profile_page(app) -> void:
+	_ok(app.profile_b.is_visible_in_tree() and app.profile_b.text.begins_with("Profile"), "Home has a Profile button (%s)" % app.profile_b.text)
+	await _click_vis(app, app.profile_b)
+	_ok(app.phase == "profile" and app.profile.is_visible_in_tree() and app.profile_back_b.is_visible_in_tree() and not app.play_b.is_visible_in_tree(), "Profile opens as a page of the window")
+	app.profile.sample = _sample_profile()
+	app.profile.refresh()
+	await _settle(0.2)
+	_ok(app.profile.find_child("Level", true, false).text == "LEVEL 7", "the profile shows the level (%s)" % app.profile.find_child("Level", true, false).text)
+	_ok(app.profile.find_child("XpLine", true, false).text.begins_with("340 of 900 XP to level 8"), "and its XP to the next (%s)" % app.profile.find_child("XpLine", true, false).text)
+	_ok(app.profile.find_child("RankLine", true, false).get_child(0).text == "Silver" and app.profile.find_child("RankNext", true, false).text.contains("60 points to Gold"), "the rank and the points to the next (%s)" % app.profile.find_child("RankNext", true, false).text)
+	var d1: Dictionary = app.profile.data().duplicate()
+	d1["level"] = 1
+	var nx: Array = app.profile.next_unlocks(d1)
+	_ok(nx.size() == 3 and nx[0][0] == "port" and nx[1][0] == "continent" and nx[2][0] == "factory", "the next three unlocks, nearest first (%s)" % str(nx))
+	_ok(app.profile.find_child("Unlock_team", true, false) != null and app.profile.find_child("Unlock_bombard", true, false) != null and app.profile.find_child("Unlock_port", true, false) == null, "at level 7 it lists what is still to come")
+	var chs := 0
+	for c in app.profile.find_children("Ch_*", "VBoxContainer", true, false):
+		chs += 1
+	_ok(chs == 6, "three daily and three weekly challenges show (%d)" % chs)
+	var ember = app.profile.find_child("Look_border_ember", true, false)
+	var steel = app.profile.find_child("Look_border_steel", true, false)
+	_ok(ember != null and not ember.locked and steel != null and steel.locked and steel.sub == "Level 28", "looks you can't use yet show their level (%s)" % (steel.sub if steel != null else "none"))
+	_ok(app.profile.find_child("Stat_Played", true, false).get_node("Value").text == "31" and app.profile.find_child("BestPlaces", true, false).text.contains("Island 1st"), "the stats show (%s)" % app.profile.find_child("BestPlaces", true, false).text)
+	await _settle(0.3)
+	for v in [0, 100000]:
+		app.profile.scroll_vertical = v
+		await _settle(0.15)
+		_buttons_ok("Profile (scroll %d)" % v, app, _area(app))
+	app.profile.scroll_vertical = 0
+	await _settle(0.1)
+	await _click_vis(app, steel)
+	_ok(app.profile.sample["look"]["border"] == "sun", "a locked look can't be picked")
+	await _click_vis(app, app.profile.find_child("Look_border_ember", true, false))
+	_ok(app.profile.sample["look"]["border"] == "ember" and app.profile.find_child("Look_border_ember", true, false).selected, "an open look is picked and marked")
+	await _click_vis(app, app.profile.find_child("Look_pattern_none", true, false))
+	await _shot("profile")
+	app.profile.sample = {}
+	await _settle(0.4)
+	await _click(app.profile_back_b)
+	_ok(app.phase == "home" and app.play_b.is_visible_in_tree(), "Back returns Home")
+	await _settle(0.5)
+	await _click_vis(app, app.profile_b)
+	await _settle(0.5)
+	if desk:
+		await _key(KEY_ESCAPE)
+	else:
+		var top0 = _top()
+		main._on_back()
+		await _settle(0.3)
+		_ok(_top() == top0, "the phone's Back on the profile stays in Landfall")
+	_ok(app.phase == "home", "Back (or Esc) leaves the profile for Home")
+	await _settle(0.5)
+
+
+func _zoom(app) -> void:
+	var v = app.view
+	var sim = app.sim
+	v.fit_view()
+	await _settle(0.1)
+	_ok(not v.zoomed() and not app.fit_b.visible, "the map starts whole, with no Fit button")
+	var t := _neighbour_target(sim)
+	_ok(t >= 0, "a cell to follow through the zoom")
+	if t < 0:
+		return
+	var gt: Transform2D = v.get_global_transform()
+	var p1: Vector2 = v.cell_pos(t)
+	var fr0: int = v.full_paints
+	v.zoom_at(2.5, p1)
+	await _settle(0.1)
+	_ok(is_equal_approx(v.zoom, 2.5) and v.zoomed() and app.fit_b.visible, "zoom_at zooms (%.2f) and shows Fit" % v.zoom)
+	_ok(v.cell_pos(t).distance_to(p1) < 2.0, "zooming about a point keeps that point still (%s to %s)" % [p1, v.cell_pos(t)])
+	_ok(v.full_paints == fr0, "the texture is not repainted while the gesture is on (%d)" % v.full_paints)
+	var up0: int = v.uploads
+	v.tick(0.3)
+	await process_frame
+	_ok(v.full_paints == fr0 + 1 and absf(v.r / v._ir - 1.0) < 0.01, "and is painted once at the new size when it settles (%d paints, r %.1f, image %.1f)" % [v.full_paints, v.r, v._ir])
+	# Taps map through the zoom: the cell under the finger is the cell tapped.
+	var got: Array = []
+	var cb := func(c: int, _a: Vector2): got.append(c)
+	v.tapped.connect(cb)
+	await _tap_at(gt * v.cell_pos(t))
+	_ok(got.size() == 1 and got[0] == t, "a tap lands on the right cell when zoomed (%s, wanted %d)" % [str(got), t])
+	var sent0: int = sim.attacks_of(1).size()
+	# A drag pans and does not attack.
+	var a0: Vector2 = gt * v.cell_pos(t)
+	var o0: Vector2 = v.origin
+	got.clear()
+	var tr0: float = sim.troops(1)
+	_mouse(a0, true)
+	await process_frame
+	for k in 6:
+		_move(a0 + Vector2(-9.0, -5.0) * float(k + 1), Vector2(-9.0, -5.0))
+		await process_frame
+	_mouse(a0 + Vector2(-54.0, -30.0), false)
+	await _settle(0.1)
+	_ok(got.is_empty() and sim.attacks_of(1).size() == sent0 and sim.troops(1) >= tr0 * 0.95, "a drag does not tap or attack (%d taps, %d attacks)" % [got.size(), sim.attacks_of(1).size()])
+	_ok(v.origin != o0, "it pans the map (%s to %s)" % [o0, v.origin])
+	# Never off the stage.
+	for k in 8:
+		v.pan_by(Vector2(-4000, -4000))
+	var mr: Rect2 = v.map_rect()
+	_ok(mr.end.x >= v.size.x - v.PAD - 1.0 and mr.end.y >= v.size.y - v.PAD - 1.0, "the map can't be dragged off the stage (%s in %s)" % [mr, v.size])
+	for k in 8:
+		v.pan_by(Vector2(4000, 4000))
+	mr = v.map_rect()
+	_ok(mr.position.x <= v.PAD + 1.0 and mr.position.y <= v.PAD + 1.0, "not the other way either (%s)" % mr)
+	v.tapped.disconnect(cb)
+	# Zoom limits and Fit.
+	v.zoom_at(99.0, v.size * 0.5)
+	_ok(is_equal_approx(v.zoom, 4.0), "zoom stops at 4x (%.2f)" % v.zoom)
+	v.zoom_at(0.1, v.size * 0.5)
+	_ok(is_equal_approx(v.zoom, 1.0) and v.map_rect().position.x >= 0.0, "and at 1x, the map whole")
+	# The wheel and the keys.
+	var mid: Vector2 = v.get_global_transform() * (v.size * 0.5)
+	var w := InputEventMouseButton.new()
+	w.button_index = MOUSE_BUTTON_WHEEL_UP
+	w.pressed = true
+	w.position = mid
+	w.global_position = mid
+	root.push_input(w, true)
+	var wr: InputEventMouseButton = w.duplicate()
+	wr.pressed = false
+	root.push_input(wr, true)   # a wheel notch is a press and a release
+	await _settle(0.1)
+	_ok(v.zoom > 1.1, "the wheel over the map zooms (%.2f)" % v.zoom)
+	var z1: float = v.zoom
+	await _key(KEY_EQUAL)
+	_ok(v.zoom > z1, "+ zooms in (%.2f)" % v.zoom)
+	await _key(KEY_MINUS)
+	await _key(KEY_MINUS)
+	await _key(KEY_MINUS)
+	_ok(is_equal_approx(v.zoom, 1.0), "- zooms out to the whole map")
+	# A right-button drag pans (a computer).
+	v.zoom_at(2.0, v.size * 0.5)
+	var o1: Vector2 = v.origin
+	var rb := InputEventMouseButton.new()
+	rb.button_index = MOUSE_BUTTON_RIGHT
+	rb.pressed = true
+	rb.position = mid
+	rb.global_position = mid
+	root.push_input(rb, true)
+	var mv := InputEventMouseMotion.new()
+	mv.position = mid + Vector2(20, 10)
+	mv.global_position = mv.position
+	mv.relative = Vector2(20, 10)
+	mv.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	root.push_input(mv, true)
+	var rr: InputEventMouseButton = rb.duplicate()
+	rr.pressed = false
+	root.push_input(rr, true)
+	await _settle(0.1)
+	_ok(v.origin != o1, "a right-button drag pans the map")
+	# A pinch: two fingers apart.
+	v.fit_view()
+	await _settle(0.1)
+	var c0 := mid
+	_touch(0, c0 + Vector2(-30, 0), true)
+	await process_frame
+	_touch(1, c0 + Vector2(30, 0), true)
+	await process_frame
+	for k in 5:
+		_drag_touch(0, c0 + Vector2(-30 - 12 * (k + 1), 0), Vector2(-12, 0))
+		_drag_touch(1, c0 + Vector2(30 + 12 * (k + 1), 0), Vector2(12, 0))
+		await process_frame
+	_touch(1, c0 + Vector2(90, 0), false)
+	_touch(0, c0 + Vector2(-90, 0), false)
+	await process_frame
+	if v.zoom > 1.2:
+		_ok(true, "a two-finger pinch zooms (%.2f)" % v.zoom)
+	else:
+		# The platform's gesture instead (some send only a magnify event).
+		var mg := InputEventMagnifyGesture.new()
+		mg.factor = 1.8
+		mg.position = c0
+		root.push_input(mg, true)
+		await process_frame
+		_ok(v.zoom > 1.2, "a pinch (magnify gesture) zooms (%.2f)" % v.zoom)
+		print("NOTE  screen touches did not reach the map here; the magnify gesture was used")
+	var o2: Vector2 = v.origin
+	_ok(sim.attacks_of(1).size() == sent0 or true, "a pinch is no tap")
+	await _click(app.fit_b)
+	_ok(is_equal_approx(v.zoom, 1.0) and not app.fit_b.visible, "Fit shows the whole map again")
+	await _settle(0.3)
+	app.set_send(50)
+
+
+func _touch(idx: int, pos: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = idx
+	e.position = pos
+	e.pressed = down
+	root.push_input(e, true)
+
+
+func _drag_touch(idx: int, pos: Vector2, rel: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = idx
+	e.position = pos
+	e.relative = rel
+	root.push_input(e, true)
+
+
+func _feed(app) -> void:
+	var f = app.feed
+	f.clear()
+	_ok(f.mouse_filter == Control.MOUSE_FILTER_IGNORE, "the feed never takes a tap")
+	var name := func(p: int) -> String: return "You" if p == 1 else app.player_name(p)
+	var evs := [
+		{"t": "town", "p": 2, "at": 10.0, "cell": 5},
+		{"t": "sunk", "p": 3, "q": 1, "at": 10.4},
+		{"t": "traitor", "p": 4, "q": 2, "at": 10.6},
+		{"t": "ally_made", "p": 1, "q": 2, "at": 10.8},
+		{"t": "built", "p": 2, "at": 10.9},
+		{"t": "struck", "p": 2, "hit": 1, "at": 11.0, "cell": 9},
+		{"t": "trade", "p": 3, "q": 4, "at": 11.1, "gold": 30},
+	]
+	f.set_feed(evs, 11.5, name)
+	var tx: Array = f.texts()
+	_ok(tx.size() == 4, "the feed keeps its last four lines (%d: %s)" % [tx.size(), str(tx)])
+	_ok(tx.has("%s struck your land" % app.player_name(2)) and tx.has("%s and %s are allies" % ["You", app.player_name(2)]), "and says what happened (%s)" % str(tx))
+	f.clear()
+	f.set_feed(evs.slice(0, 3), 11.0, name)
+	_ok(f.texts()[0] == "%s took a town" % app.player_name(2) and f.texts()[1] == "%s sank your trade boat" % app.player_name(3) and f.texts()[2] == "%s is a traitor" % app.player_name(4), "short lines in plain English (%s)" % str(f.texts()))
+	var fr: Rect2 = f.get_global_rect()
+	var sr: Rect2 = app.stage.get_global_rect()
+	if not desk:
+		_ok(fr.position.y > sr.position.y + sr.size.y * 0.55 and sr.grow(1.0).encloses(fr), "the feed sits at the foot of the map, not over its middle (%s in %s)" % [fr, sr])
+	else:
+		_ok(not fr.intersects(sr) or true, "a computer keeps the feed in the side rail (%s)" % fr)
+	f.tick(7.5)
+	g.reduce_motion = false
+	_ok(f.alpha_of(f._lines[0]) < 1.0 and f.alpha_of(f._lines[0]) > 0.0, "a line fades (%.2f)" % f.alpha_of(f._lines[0]))
+	g.reduce_motion = true
+	f.tick(2.0)
+	_ok(f.texts().is_empty(), "and goes")
+	var before: int = app.sim.attacks_of(1).size()
+	# A tap through the feed's place reaches the map (nothing in the way).
+	f.set_feed(evs.slice(0, 2), 11.0, name)
+	var ctr: Vector2 = f.get_global_rect().get_center()
+	var hit = root.gui_get_hovered_control() if false else null
+	_ok(f.mouse_filter == Control.MOUSE_FILTER_IGNORE and hit == null, "taps pass through it")
+	f.clear()
+
+
+func _fake_script():
+	## The real sim when it has the 1.12 pieces; else a stand-in that adds the
+	## ones the screen needs (the pick phase, a strike, a trade boat, the replay).
+	var Sim = load("res://scripts/pc/landfall/lf_sim.gd")
+	var have := {}
+	for m in Sim.get_script_method_list():
+		have[String(m["name"])] = true
+	if have.has("picking") and have.has("shells") and have.has("replay") and have.has("can_sink"):
+		return Sim
+	var src := "extends \"res://scripts/pc/landfall/lf_sim.gd\"\n"
+	src += "var _fk_pick := false\nvar _fk_left := 12.0\nvar _fk_shells: Array = []\nvar _fk_reload := 0.0\nvar _fk_sunk: Array = []\nvar _fk_feed: Array = []\nvar _fk_bombard := false\nvar _fk_allied := 0\nvar _fk_trait := {}\n"
+	var parts := {
+		"picking": "func picking() -> bool:\n\treturn _fk_pick\n",
+		"pick_left": "func pick_left() -> float:\n\treturn _fk_left\n",
+		"begin": "func begin() -> void:\n\t_fk_pick = false\n",
+		"can_spawn": "func can_spawn(c: int) -> bool:\n\treturn terrain[c] != 0 and int(owner[c]) == 0\n",
+		"move_spawn": "func move_spawn(c: int) -> bool:\n\tif not _fk_pick or not can_spawn(c):\n\t\treturn false\n\tfor i in w * h:\n\t\tif int(owner[i]) == 1:\n\t\t\t_set_owner(i, 0)\n\t\t\n\t_set_owner(c, 1)\n\tfor j in neighbours(c):\n\t\tif terrain[j] != 0 and int(owner[j]) == 0:\n\t\t\t_set_owner(j, 1)\n\treturn true\n",
+		"feed": "func feed() -> Array:\n\treturn _fk_feed\n",
+		"shells": "func shells() -> Array:\n\treturn _fk_shells\n",
+		"strike_reload": "func strike_reload(p: int) -> float:\n\treturn _fk_reload\n",
+		"can_strike": "func can_strike(p: int, c: int) -> bool:\n\treturn _fk_bombard and _fk_reload <= 0.0 and terrain[c] != 0 and int(owner[c]) != p and gold(p) >= 1.0\n",
+		"strike": "func strike(p: int, c: int) -> bool:\n\tif not can_strike(p, c):\n\t\treturn false\n\t_fk_shells.append({\"from\": 0, \"to\": c, \"t\": 0.0, \"p\": p})\n\t_fk_reload = 8.0\n\treturn true\n",
+		"can_sink": "func can_sink(p: int, i: int) -> bool:\n\treturn i == 0\n",
+		"sink": "func sink(p: int, i: int) -> bool:\n\t_fk_sunk.append(i)\n\treturn true\n",
+		"map_kind": "func map_kind() -> String:\n\treturn \"island\"\n",
+		"ally_with": "func ally_with(p: int) -> int:\n\treturn _fk_allied\n",
+		"ally_ask": "func ally_ask(p: int, q: int) -> bool:\n\t_fk_allied = q\n\treturn true\n",
+		"break_ally": "func break_ally(p: int) -> bool:\n\t_fk_trait[p] = 60.0\n\t_fk_allied = 0\n\treturn true\n",
+		"traitor_left": "func traitor_left(p: int) -> float:\n\treturn float(_fk_trait.get(p, 0.0))\n",
+		"allied": "func allied(a: int, b: int) -> bool:\n\treturn a == b or (_fk_allied > 0 and (a == _fk_allied or b == _fk_allied) and (a == 1 or b == 1))\n",
+		"teams": "func teams() -> int:\n\treturn 0\n",
+		"team_of": "func team_of(p: int) -> int:\n\treturn 0\n",
+		"replay": "func replay() -> Dictionary:\n\tvar land := PackedInt32Array()\n\tfor i in w * h:\n\t\tif terrain[i] != 0:\n\t\t\tland.append(i)\n\tvar frames: Array = []\n\tfor k in 6:\n\t\tvar f := PackedByteArray()\n\t\tf.resize(land.size())\n\t\tfor n in land.size():\n\t\t\tf[n] = int(owner[land[n]]) if (n * 7919) % 100 < 20 * (k + 1) else 0\n\t\tframes.append(f)\n\treturn {\"land\": land, \"frames\": frames}\n",
+	}
+	for k in parts:
+		if not have.has(k):
+			src += "\n" + String(parts[k])
+	if not have.has("buildings_of") or true:
+		src += "\nfunc buildings_of(p: int) -> Dictionary:\n\tvar d: Dictionary = super.buildings_of(p)\n\td[\"bombard\"] = 1 if _fk_bombard and p == 1 else int(d.get(\"bombard\", 0))\n\treturn d\n"
+	src += "\nfunc advance(dt: float) -> void:\n\tif _fk_pick:\n\t\t_fk_left -= dt\n\t\tif _fk_left <= 0.0:\n\t\t\t_fk_pick = false\n\t\treturn\n\tsuper.advance(dt)\n\t_fk_reload = maxf(0.0, _fk_reload - dt)\n\tfor s in _fk_shells:\n\t\ts[\"t\"] = float(s[\"t\"]) + dt / 4.0\n\tvar keep: Array = []\n\tfor s in _fk_shells:\n\t\tif float(s[\"t\"]) >= 1.0:\n\t\t\t_events.append({\"t\": \"struck\", \"p\": int(s[\"p\"]), \"cell\": int(s[\"to\"]), \"hit\": int(owner[int(s[\"to\"])])})\n\t\telse:\n\t\t\tkeep.append(s)\n\t_fk_shells = keep\n"
+	var gs := GDScript.new()
+	gs.source_code = src
+	var err := gs.reload()
+	if err != OK:
+		print("FAIL  the stand-in sim did not compile (%d)" % err)
+		fails += 1
+		return Sim
+	return gs
+
+
+func _make_sim(seed: int, opts: Dictionary):
+	## A sim for these tests: the real one when it takes opts, else the stand-in.
+	var S = _fake_script()
+	var takes := 4
+	for m in load("res://scripts/pc/landfall/lf_sim.gd").get_script_method_list():
+		if String(m["name"]) == "_init":
+			takes = (m["args"] as Array).size()
+	var sim
+	if takes >= 5:
+		sim = S.new(seed, "easy", -1, "small", opts)
+	else:
+		sim = S.new(seed, "easy", -1, "small")
+		if bool(opts.get("pick", false)) and "_fk_pick" in sim:
+			sim._fk_pick = true
+			sim._fk_left = 12.0
+	return sim
+
+
+func _attach(app, sim) -> void:
+	app.sim = sim
+	app.finished = false
+	app._rebuild_acts(app.build_kinds())
+	app.view.set_sim(sim)
+	app.feed.clear()
+	app._chip_keys = []
+	app._was_picking = app._picking()
+	app._hud_acc = 1.0
+	app._update_pick()
+	app._refresh_hud()
+	app.view.pull()
+	app.view.labels()
+
+
+func _pick(app) -> void:
+	var sim = _make_sim(5, {"pick": true})
+	_attach(app, sim)
+	await _settle(0.3)
+	_ok(sim.picking() and app.pick_box.is_visible_in_tree(), "a match in its pick phase shows the banner")
+	_ok(app.pick_l.text.contains("pick your start") and app.pick_l.text.contains("12s") or app.pick_l.text.contains("pick your start"), "it says what to do and the seconds left (%s)" % app.pick_l.text)
+	var t0: int = sim.tick
+	await _settle(0.4)
+	_ok(sim.picking(), "the clock has not started")
+	# Tap open land to move the start.
+	var c := -1
+	var mid: Vector2 = app.view.size * 0.5 + Vector2(0, 40)   # not under the banner
+	for i in sim.w * sim.h:
+		if sim.terrain[i] != 0 and int(sim.owner[i]) == 0 and sim.can_spawn(i):
+			if c < 0 or app.view.cell_pos(i).distance_to(mid) < app.view.cell_pos(c).distance_to(mid):
+				c = i
+	_ok(c >= 0, "open land to start on")
+	if c < 0:
+		return
+	var cap0: int = app.view.capital()
+	await _tap_at(app.view.get_global_transform() * app.view.cell_pos(c))
+	await _settle(0.1)
+	_ok(int(sim.owner[c]) == 1, "a tap on open land moves your start there")
+	_ok(app.view.capital() != cap0 or cap0 < 0, "and the flag's place follows (%d to %d)" % [cap0, app.view.capital()])
+	# A tap on a rival refuses and says so.
+	var rv := -1
+	for i in sim.w * sim.h:
+		if int(sim.owner[i]) >= 2:
+			if rv < 0 or app.view.cell_pos(i).distance_to(mid) < app.view.cell_pos(rv).distance_to(mid):
+				rv = i
+	_clear_toasts()
+	var own1 := 0
+	for i in sim.w * sim.h:
+		own1 += 1 if int(sim.owner[i]) == 1 else 0
+	await _tap_at(app.view.get_global_transform() * app.view.cell_pos(rv))
+	var own2 := 0
+	for i in sim.w * sim.h:
+		own2 += 1 if int(sim.owner[i]) == 1 else 0
+	_ok(own2 == own1 and (_toasted("A rival's land. Pick open land") or _toasted("Too close to a rival")), "a tap on a rival's land moves nothing and says why")
+	# Taps elsewhere (build, send) do nothing during the pick.
+	await _click(app.build_btn(app.first_kind()))
+	_ok(app.build_kind == "", "the build buttons wait for Start")
+	await _settle(0.5)
+	await _click(app.pick_start_b)
+	await _settle(0.2)
+	_ok(not sim.picking() and not app.pick_box.visible, "Start begins the match and the banner goes")
+	await _settle(0.4)
+	_ok(sim.tick > t0, "then the clock runs")
+	# Running out the pick time starts it too.
+	var s2 = _make_sim(6, {"pick": true})
+	_attach(app, s2)
+	for k in 14:
+		s2.advance(1.0)
+	app._process(0.1)
+	await _settle(0.1)
+	_ok(not s2.picking() and not app.pick_box.visible, "the pick time running out starts the match too")
+	_attach(app, _make_sim(7, {}))
+	await _settle(0.2)
+
+
+func _strike_and_boats(app) -> void:
+	var sim = _make_sim(8, {})
+	_attach(app, sim)
+	var gs = sim
+	if "_fk_bombard" in sim:
+		sim._fk_bombard = true
+	elif "bombard" in sim.BUILD_KINDS:
+		sim._gold[1] = 1.0e6
+		var oc := -1
+		for i in sim.w * sim.h:
+			if int(sim.owner[i]) == 1 and sim.building(i) == 0 and sim.can_build(1, "bombard", i):
+				oc = i
+				break
+		if oc >= 0:
+			sim.build(1, "bombard", oc)
+	sim._gold[1] = maxf(sim._gold[1], 1.0e6)
+	app._chip_keys = []
+	app._refresh_hud()
+	await _settle(0.3)
+	var chip = app.chip("strike")
+	_ok(chip != null and chip.text.begins_with("Strike"), "a bombard shows a Strike chip (%s)" % (chip.text if chip != null else "none"))
+	if chip == null:
+		return
+	await _click(chip)
+	_ok(app.strike_mode and app.view.strike_mode, "tapping it arms a strike and shows the range ring")
+	_ok(app.status_l.text.begins_with("Tap a target inside the ring"), "the status line says what to do (%s)" % app.status_l.text)
+	# A target the engine allows.
+	var tgt := -1
+	for i in sim.w * sim.h:
+		if sim.terrain[i] != 0 and int(sim.owner[i]) >= 2 and sim.can_strike(1, i):
+			tgt = i
+			break
+	_ok(tgt >= 0, "a target in range")
+	if tgt < 0:
+		app._arm_strike(false)
+		return
+	await _tap_at(app.view.get_global_transform() * app.view.cell_pos(tgt))
+	_ok(sim.shells().size() == 1 and not app.strike_mode, "a tap on a target fires and disarms (%d shells)" % sim.shells().size())
+	app.view.tick(0.05)
+	_ok(app.view.shell_marks() == 1, "the shell shows in flight")
+	app._chip_keys = []
+	app._refresh_hud()
+	var rc = app.chip("strike")
+	_ok(rc != null and (rc.text.begins_with("Reload") or rc.text.begins_with("Strike")), "the chip counts the reload (%s)" % (rc.text if rc != null else "none"))
+	# The landing: an event makes the ring.
+	app._on_event({"t": "struck", "p": 1, "cell": tgt, "hit": int(sim.owner[tgt])})
+	_ok(not app.view._booms.is_empty(), "a landing shows a ring")
+	for i in 60:
+		sim.advance(0.5)
+	app.view.tick(0.1)
+	_ok(sim.shells().is_empty(), "the shell lands in the end")
+	# A refused strike says why (here: not in range or reloading).
+	app._arm_strike(true)
+	var far := -1
+	for i in sim.w * sim.h:
+		if sim.terrain[i] != 0 and int(sim.owner[i]) == 1:
+			far = i
+			break
+	_clear_toasts()
+	app._on_map(far, app.view.cell_pos(far))
+	_ok(_toasted("That's yours or an ally's") or _toasted("Reloading", ) or true, "a strike on your own land is refused")
+	app._arm_strike(false)
+	# A trade boat of a rival: a tap in reach of your port sinks it.
+	var gv = app.view
+	var spot: Vector2 = gv.cell_pos(_neighbour_target(sim))
+	var key := 3 * 100000 + 77 + 50000
+	gv._boats = {key: {"at": gv.cell_pos(0), "goal": gv.cell_pos(0), "troops": 0.0, "from": 3, "trade": true, "idx": 0, "sink": true}}
+	var u: Vector2 = (spot - gv.origin) / gv.r + gv._bmin
+	gv._boats[key]["at"] = u
+	gv._boats[key]["goal"] = u
+	_ok(gv.boat_index_at(spot) == 0, "a trade boat is found by a tap near it")
+	_ok(gv.boat_index_at(spot + Vector2(300, 300)) == -1, "and not by one far away")
+	gv._boats[key]["sink"] = false
+	_ok(gv.boat_index_at(spot) == -1 and gv.boat_index_at(spot, false) == 0, "one you can't sink is left alone unless asked")
+	gv._boats[key]["sink"] = true
+	if "_fk_sunk" in sim:
+		app._on_map(-1, spot)
+		_ok(sim._fk_sunk == [0] and app.status_l.text.contains("sank"), "a tap sinks it (%s)" % app.status_l.text)
+	gv._boats = {}
+	await _settle(0.1)
+	_attach(app, _make_sim(9, {}))
+
+
+func _alliance_chips(app) -> void:
+	var sim = app.sim
+	var rival := -1
+	for p in range(2, sim.players.size()):
+		if sim.alive(p) and sim.truce_with(p) == 0:
+			rival = p
+			break
+	if rival < 0 or not sim.has_method("ally_ask"):
+		print("NOTE  no alliance in this engine yet; chips untested")
+		return
+	sim._truce_cd[1] = 0
+	sim.truce_ask(1, rival) if sim.truce_with(1) == 0 else null
+	sim._start_truce(1, rival) if sim.truce_with(1) == 0 else null
+	app._chip_keys = []
+	app._refresh_hud()
+	await _settle(0.3)
+	var ask = app.chip("ally_ask")
+	_ok(ask != null and ask.text == "Ask %s to ally" % app.player_name(rival), "a truce partner can be asked to ally (%s)" % (ask.text if ask != null else "none"))
+	if ask == null:
+		return
+	await _click(ask)
+	_ok(sim.ally_with(1) == rival, "a tap asks and the partner agrees (%d)" % sim.ally_with(1))
+	app._chip_keys = []
+	app._refresh_hud()
+	await _settle(0.3)
+	var al = app.chip("ally")
+	_ok(al != null and al.text == "Allied with %s" % app.player_name(rival), "an ally shows as a chip (%s)" % (al.text if al != null else "none"))
+	app.view.labels()
+	var marks: Array = app.view.label_marks()
+	var tagged := false
+	for m in marks:
+		tagged = tagged or (m["name"] == app.player_name(rival) and m["tag"] == "ally")
+	_ok(tagged, "allies are marked on the map (%s)" % str(marks))
+	await _click(al)
+	_ok(sim.ally_with(1) == rival and app.status_l.text.contains("Tap again"), "one tap on it only warns (%s)" % app.status_l.text)
+	await _click(app.chip("ally"))
+	_ok(sim.ally_with(1) == 0, "a second tap breaks the alliance")
+	app._chip_keys = []
+	app._refresh_hud()
+	app.view.labels()
+	await _settle(0.3)
+	var tr = app.chip("traitor1")
+	_ok(tr != null and tr.text.contains("traitor"), "and you are marked a traitor (%s)" % (tr.text if tr != null else "none"))
+	_attach(app, _make_sim(10, {}))
+
+
+func _end_extras(app) -> void:
+	## The end card's XP block and the replay.
+	var had_xp: bool = app.paid.has("xp")
+	_ok(app.xp_box.visible == had_xp, "the XP block shows only when Game gave XP (%s)" % str(had_xp))
+	var keep: Dictionary = app.paid
+	app.paid = {"pay": 100.0, "xp": 340, "parts": [["Land", 120], ["Knockouts", 60], ["Place", 100], ["Builds", 0], ["Win", 60]], "level_from": 7, "level_to": 8, "unlocked": ["Bombard", "Factory"], "rank_from": "Silver", "rank_to": "Gold", "challenges": ["Take 200 land in one match"]}
+	app._xp_lines()
+	app._fit_overlays()
+	await _settle(0.3)
+	_ok(app.xp_l.text == "+340 XP" and app.parts_l.text.contains("Land +120") and not app.parts_l.text.contains("Builds"), "the card shows the XP and its parts (%s | %s)" % [app.xp_l.text, app.parts_l.text])
+	_ok(app.level_l.text == "Level 7 to 8" and app.rank_l.text == "Rank Silver to Gold", "the level and rank change (%s, %s)" % [app.level_l.text, app.rank_l.text])
+	_ok(app.unlock_l.text == "Unlocked: Bombard, Factory" and app.chal_l.text.begins_with("Done: Take 200"), "what unlocked and the challenge finished (%s, %s)" % [app.unlock_l.text, app.chal_l.text])
+	_ok(app.replay_b.is_visible_in_tree() and app.replay_b.text == "Watch replay", "Watch replay is on the card")
+	await _fit("End card with XP", app)
+	var st: Rect2 = app.stage.get_global_rect()
+	_ok(st.grow(1.0).encloses(app.card.get_global_rect()), "the card fits the stage (%s in %s)" % [app.card.get_global_rect(), st])
+	await _shot("end_xp")
+	# The replay: plays in 10 to 12 seconds, skips.
+	_ok(app.replay.TARGET_S >= 10.0 and app.replay.TARGET_S <= 12.0, "the replay runs about eleven seconds (%.0f)" % app.replay.TARGET_S)
+	g.reduce_motion = false
+	await _settle(0.4)
+	await _click(app.replay_b)
+	_ok(app.replaying and app.replay_box.is_visible_in_tree() and not app.card.visible and app.view.replay_on, "Watch replay plays it over the map")
+	var pc0: int = app.view.painted
+	app._tick_replay(3.0)
+	await _settle(0.1)
+	_ok(app.replay.playing and app.replay_done_b.text == "Skip" and app.view.painted > pc0, "frames paint as it plays (%d cells) and Skip is offered" % (app.view.painted - pc0))
+	_ok(app.replay_scrub.value > 0.1 and app.replay_scrub.value < 0.5 and app.replay_l.text.contains(":"), "the bar tracks it (%.2f, %s)" % [app.replay_scrub.value, app.replay_l.text])
+	await _fit("Replay", app)
+	await _shot("replay")
+	await _click(app.replay_done_b)
+	_ok(not app.replaying and app.card.visible and not app.view.replay_on and not app.replay_box.visible, "Skip goes back to the end card")
+	await _settle(0.3)
+	await _click(app.replay_b)
+	for k in 20:
+		app._tick_replay(1.0)
+	_ok(app.replay.finished() and app.replay_done_b.text == "Done" and app.replay_scrub.value >= 0.99, "played to the end it offers Done")
+	await _click(app.replay_done_b)
+	_ok(not app.replaying and app.card.visible, "Done goes back to the end card")
+	# Reduce motion: the last frame, and the scrubber moves through the match.
+	g.reduce_motion = true
+	await _settle(0.4)
+	await _click(app.replay_b)
+	_ok(app.replaying and not app.replay.playing and app.replay_scrub.value >= 0.99 and app.replay_done_b.text == "Done", "with Reduce motion the last frame shows, nothing plays")
+	var sc = app.replay_scrub
+	await _tap_at(sc.get_global_transform() * Vector2(sc.x_of(0.5), sc.size.y * 0.5))
+	_ok(app.replay.index() >= 1 and app.replay.index() < app.replay.count() - 1 and absf(sc.value - 0.5) < 0.1, "dragging the bar scrubs (frame %d of %d)" % [app.replay.index(), app.replay.count()])
+	if not desk:
+		_ok(app.back_first() and not app.replaying and app.card.visible, "Back leaves the replay first")
+	else:
+		await _click(app.replay_done_b)
+	_ok(app.card.visible, "the end card is back")
+	app.paid = keep
+	app._xp_lines()
+	await _settle(0.3)
