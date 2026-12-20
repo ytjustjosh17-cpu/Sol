@@ -341,7 +341,7 @@ func open_window(a: AppWindow) -> PcWindow:
 		return null
 	a.shell = self
 	var w := PcWindow.new(a, true)
-	w.close_pressed.connect(func(): close_window(w))
+	w.close_pressed.connect(func(): request_close(w))
 	w.minimise_pressed.connect(func(): minimise(w))
 	w.drag_started.connect(func(): focus_window(w))
 	w.moved.connect(_update_cover)
@@ -559,6 +559,13 @@ static func covered_by(r: Rect2, above: Array) -> bool:
 	return true
 
 
+func request_close(w: PcWindow) -> void:
+	## The close X and Esc ask the app first (Landfall: "Leave match?"), as a
+	## phone's Back does; only an app that doesn't need it lets the window go.
+	if is_instance_valid(w) and not w.app.back_first():
+		close_window(w)
+
+
 func close_window(w: PcWindow) -> void:
 	if not _wins.has(w):
 		return
@@ -638,10 +645,15 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if Kit.has_open() or not is_visible_in_tree():
 		return
 	Game.note_input(e)
+	var f := get_viewport().gui_get_focus_owner()
+	if (f is LineEdit or f is TextEdit) and f.is_visible_in_tree():
+		f.release_focus()   # Esc leaves a text box first; the next one closes the window
+		get_viewport().set_input_as_handled()
+		return
 	if focused == null:
 		leave.emit()   # every window minimised (or none open): Esc leaves My PC
 	else:
-		close_window(focused)
+		request_close(focused)
 	get_viewport().set_input_as_handled()
 
 

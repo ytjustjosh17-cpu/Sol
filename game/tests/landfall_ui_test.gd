@@ -260,6 +260,7 @@ func _run() -> void:
 	await _size_and_speed()
 	await _stale()
 	await _narrow()
+	await _sideways()
 	await _leaks()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -429,6 +430,10 @@ func _words(app) -> void:
 		all += app.tip_text(i) + " "
 	_ok(not all.to_lower().contains("grey") and all.contains("open land"), "the tips call empty land open land, as the status line does")
 	_ok(all.contains("half full"), "the tips say troops grow fastest about half full")
+	if desk:
+		_ok(not all.contains("Tap ") and not all.contains(" tap ") and all.contains("Click open land") and app.tx("Tap land to pick your start") == "Click land to pick your start", "a computer's tips and lines say click, not tap (%s)" % all)
+	else:
+		_ok(app.tx("Tap land") == "Tap land", "a phone keeps tap")
 	var t := _neighbour_target(sim)
 	if t < 0:
 		return
@@ -576,7 +581,16 @@ func _leave() -> void:
 	await _click(app.play_b)
 	_ok(app.phase == "play" and _played() == p0 + 1, "a new match")
 	if desk:
-		await _close(app)
+		# The window's close X asks "Leave match?" first, like a phone's Back.
+		await _settle(0.5)
+		var w0 = shell.window_of("landfall")
+		await _click(w0.close_b)
+		await _settle(0.3)
+		_ok(shell.window_of("landfall") == w0 and app.leave_box.visible and app.sim.paused, "the window's close X asks Leave match? and the match stays")
+		_ok(app.leave_l.text.contains("Leave match?"), "the box says what it costs (%s)" % app.leave_l.text)
+		await _click(app.leave_box.find_child("Leave", true, false))
+		await _settle(0.6)
+		_ok(shell.window_of("landfall") == null, "Leave closes the window")
 	else:
 		# 1.11.1: Back mid-match pauses and asks first, over the map.
 		var top0 = _top()
@@ -685,6 +699,63 @@ func _narrow() -> void:
 		_ok(app.stage.get_global_rect().grow(1.0).encloses(app.card.get_global_rect()), "the end card with its XP fits the map at %s (%s in %s)" % [tag, app.card.get_global_rect(), app.stage.get_global_rect()])
 		if sz.x == 320:
 			await _shot("end_320")
+		await _close(app)
+	root.size = Vector2i(390, 844)
+	await _settle(0.6)
+
+
+func _sideways() -> void:
+	## A phone held sideways (844x390) and the smallest tall one (320x568): the
+	## map keeps room (200 tall sideways), every tip is readable and a tap on
+	## its centre goes on, the pick banner fits, and the end card's buttons sit
+	## inside the window (1.12.x hunt E1, E2).
+	if desk:
+		return
+	for sz in [Vector2i(844, 390), Vector2i(320, 568)]:
+		root.size = sz
+		await _settle(0.6)
+		var app = await _open()
+		var tag := "%dx%d" % [sz.x, sz.y]
+		await _click(app.play_b)
+		await _settle(0.2)
+		if app._picking():
+			app.sim.begin()
+			app._after_pick()
+		_attach(app, _make_sim(21, {"pick": true}))
+		await _settle(0.3)
+		if app._picking():
+			_ok(app.stage.get_global_rect().grow(1.0).encloses(app.pick_box.get_global_rect()), "the pick banner fits the map at %s (%s in %s)" % [tag, app.pick_box.get_global_rect(), app.stage.get_global_rect()])
+			_ok(app.chips.offset_top >= app.pick_box.size.y, "the chips sit under the pick banner at %s (%d, banner %d)" % [tag, int(app.chips.offset_top), int(app.pick_box.size.y)])
+			app.sim.begin()
+			app._after_pick()
+		await _settle(0.2)
+		await _fit("Match at " + tag, app)
+		var want := 200.0 if sz.y < 480 else 160.0
+		_ok(app.view.size.y >= want, "the map is at least %d tall at %s (%d)" % [int(want), tag, int(app.view.size.y)])
+		_ok(_area(app).grow(1.0).encloses(app.send_bar.get_global_rect()) and _area(app).grow(1.0).encloses(app.acts.get_global_rect()), "the slider and the build buttons sit inside the window at %s" % tag)
+		# Every tip fits the map, and a tap on its centre goes on.
+		for i in app.TIPS.size():
+			app.tip_i = i
+			app._show_tip()
+			await _settle(0.15)
+			var r: Rect2 = app.tip_panel.get_global_rect()
+			_ok(app.stage.get_global_rect().grow(1.0).encloses(r) and app.tip_l.get_global_rect().size.y >= 10.0, "tip %d fits the map at %s (%s in %s)" % [i + 1, tag, r, app.stage.get_global_rect()])
+			app._shown_ms = -100000
+			await _tap_at(r.get_center())
+			await _settle(0.1)
+			_ok(app.tip_i != i, "a tap on the centre of tip %d goes on at %s" % [i + 1, tag])
+		app.tip_i = -1
+		app.tip_panel.visible = false
+		# The end card, with every line, keeps its buttons on screen.
+		app.finish()
+		app.paid = {"pay": 100.0, "xp": 340, "parts": [["Land", 120], ["Knockouts", 60], ["Place", 100], ["Win", 60]], "level_from": 7, "level_to": 8, "unlocked": ["Bombard", "Factory"], "rank_from": "Silver", "rank_to": "Gold", "challenges": ["Take 200 land in one match"]}
+		app._xp_lines()
+		app._fit_overlays()
+		await _settle(0.4)
+		var win := _area(app).grow(1.0)
+		for b in [app.again_b, app.home_b, app.replay_b]:
+			_ok(win.encloses(b.get_global_rect()) and b.is_visible_in_tree(), "the end card's %s is on screen at %s (%s)" % [b.text, tag, b.get_global_rect()])
+		_ok(app.unlock_l.is_visible_in_tree() and app.chal_l.is_visible_in_tree(), "the end card keeps the Unlocked and Done lines at %s (card %s in stage %s)" % [tag, app.card.get_global_rect(), app.stage.get_global_rect()])
 		await _close(app)
 	root.size = Vector2i(390, 844)
 	await _settle(0.6)
@@ -867,7 +938,7 @@ func _build(app) -> void:
 		return
 	await _click(cb)
 	_ok(app.build_kind == ck, "%s arms a build" % ck)
-	_ok(app.status_l.text.begins_with("Tap your land to build"), "the status line says what to do (%s)" % app.status_l.text)
+	_ok(app.status_l.text.begins_with(app.tx("Tap your land to build")), "the status line says what to do (%s)" % app.status_l.text)
 	var c := _own_cell(sim)
 	_ok(c >= 0, "a cell of yours to build on")
 	if c < 0:
@@ -905,7 +976,7 @@ func _offer(app) -> void:
 	_ok(tc != null, "the truce shows as a chip")
 	if tc != null:
 		await _click(tc)
-		_ok(sim.truce_with(1) == rival and app.status_l.text.contains("Tap again"), "one tap on it only warns (%s)" % app.status_l.text)
+		_ok(sim.truce_with(1) == rival and app.status_l.text.contains(app.tx("Tap again")), "one tap on it only warns (%s)" % app.status_l.text)
 		tc = app.chip("truce")
 		await _click(tc)
 		_ok(sim.truce_with(1) == 0, "a second tap breaks the truce")
@@ -1402,7 +1473,7 @@ func _strike_and_boats(app) -> void:
 		return
 	await _click(chip)
 	_ok(app.strike_mode and app.view.strike_mode, "tapping it arms a strike and shows the range ring")
-	_ok(app.status_l.text.begins_with("Tap a target inside the ring"), "the status line says what to do (%s)" % app.status_l.text)
+	_ok(app.status_l.text.begins_with(app.tx("Tap a target inside the ring")), "the status line says what to do (%s)" % app.status_l.text)
 	await _shot("strike")
 	# A target the engine allows.
 	var tgt := -1
@@ -1622,7 +1693,7 @@ func _alliance_chips2(app) -> void:
 		tagged = tagged or (m["name"] == app.player_name(rival) and m["tag"] == "ally")
 	_ok(tagged, "allies are marked on the map (%s)" % str(marks))
 	await _click(al)
-	_ok(sim.ally_with(1) == rival and app.status_l.text.contains("Tap again"), "one tap on it only warns (%s)" % app.status_l.text)
+	_ok(sim.ally_with(1) == rival and app.status_l.text.contains(app.tx("Tap again")), "one tap on it only warns (%s)" % app.status_l.text)
 	await _click(app.chip("ally"))
 	_ok(sim.ally_with(1) == 0, "a second tap breaks the alliance")
 	app._chip_keys = []
