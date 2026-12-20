@@ -19,6 +19,8 @@ How: real input, not pictures. `tests/reach_test.gd` (see TESTING.md, Reachabili
 | 9 | Rename a game and Restore from cloud: the button under the phone keyboard, and Enter did nothing | phones | Enter (`text_submitted`) is Save or Continue |
 | 10 | Rivals: the pinned "You" row covered the last one or two rivals | sideways, small phones | Room under the list for the pin |
 | 11 | The jackpot show: Android Back left the game behind it | phones | The show is on Kit's pop-up stack: Back and Esc skip it |
+| 12 | Head office hard to find (only inside More) | phones | A Head office row on Business, always in view, with the next price as a chip when affordable |
+| 13 | Greyed buttons only shook when tapped: company +1 at full, Expand, the next upgrade, a coin's Sell when all locked | phones, low cash | `Page.button` says why in a toast (`Page.say_why`, meta `why`); the pages give their reasons |
 
 ## Checked and fine
 

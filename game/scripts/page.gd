@@ -500,11 +500,25 @@ func button(text: String, primary := true, call: Callable = Callable()) -> Butto
 		b.pressed.connect(func():
 			if b.get_meta("blocked", false):
 				Motion.shake(b)
+				say_why(b)
 				return
 			Kit.tick()
 			call.call())
 	Kit.press_fx(b)
 	return b
+
+
+static func say_why(b: Button) -> void:
+	## A greyed button's tap says why in a toast (with Less motion and Buzz
+	## off a shake alone says nothing, 1.12.x). The page sets meta "why": a
+	## Callable that returns the words (or shows them itself and returns "").
+	if b.has_meta("why"):
+		var w = b.get_meta("why")
+		var t: String = String(w.call()) if w is Callable else String(w)
+		if t != "":
+			Kit.toast(t)
+		return
+	Kit.toast("Not enough cash yet" if b.text.contains(Game.CUR) else "Not yet")
 
 
 static func set_enabled(b: Button, on: bool, primary := true) -> void:

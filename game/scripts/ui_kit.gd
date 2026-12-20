@@ -13,6 +13,7 @@ var right_inset := 0.0
 
 var _stack: Array = []  # [{"root": Control, "close": Callable}]
 var _toast: Control
+var toasts_asked := 0           # every toast() call (tests: a greyed button's tap says why)
 var _toast_q: Array = []     # waiting toasts: each gets its full time on screen
 # Drag-versus-tap handling, so lists scroll even when the finger starts on a button.
 const DRAG_PX := 14.0
@@ -1533,6 +1534,7 @@ func _present_alert(root: Control, card: Control, col: Control, dim: ColorRect) 
 
 func toast(text: String, red_mark := false) -> void:
 	## Toasts queue: a new one never cuts the last one short.
+	toasts_asked += 1
 	if _toast != null and is_instance_valid(_toast):
 		if String(_toast.get_meta("text", "")) == text:
 			return   # the same message is already showing

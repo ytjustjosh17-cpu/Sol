@@ -1,5 +1,10 @@
 # Changelog
 
+## Head office in plain sight
+
+- Business now has a Head office row under + New and More: how many upgrades you own, and the next one's price as a bright chip once you can afford it. Tap it to open Head office. (It used to hide inside More.)
+- Every greyed button says why when you tap it ("Need £2.1M more", "Opens at stage 4", "All locked"), not just a shake.
+
 ## Move your game to another device
 
 - New in Profile: Move to another device. Send shows a 10-letter move code, big and easy to read, with a Copy button. On the other device, Get a game here takes the code.

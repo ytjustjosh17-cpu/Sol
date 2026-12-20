@@ -436,6 +436,7 @@ func _build_units(b: Dictionary) -> void:
 	_buy_row.add_theme_constant_override("separation", 8)
 	up.add_child(_buy_row)
 	_buy = button("+1", true, _on_buy)
+	_buy.set_meta("why", func(): return buy_why_not(id, _buy_n()))
 	_buy.custom_minimum_size.y = UI.BTN_PRIMARY_H
 	_hold = Timer.new()
 	_hold.one_shot = true
@@ -504,6 +505,7 @@ func _build_expand() -> void:
 	_exp_bar.custom_minimum_size.y = 6
 	ep.add_child(_exp_bar)
 	_exp_btn = button("Expand", false, _on_expand)
+	_exp_btn.set_meta("why", _expand_why)
 	BusinessPage.outline(_exp_btn, UI.TEXT)
 	ep.add_child(_exp_btn)
 	_exp_eta = UI.label("", UI.FS_CAPTION, UI.sub())
@@ -547,6 +549,7 @@ func _build_upgrade() -> void:
 	_up_note = UI.label("", UI.FS_CAPTION, UI.sub())
 	tx.add_child(_up_note)
 	_up_btn = button("", false, _on_upgrade)
+	_up_btn.set_meta("why", _upgrade_why)
 	_up_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_up_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_up_btn.custom_minimum_size = Vector2(104, 48)
@@ -1125,6 +1128,22 @@ func _on_job(idx: int) -> void:
 
 # ---- actions ----------------------------------------------------------------
 
+func _expand_why() -> String:
+	if Game.expanding(id) or int(Game.biz[id]["stage"]) >= Data.MAX_STAGE:
+		return "Already expanding" if Game.expanding(id) else "Fully expanded"
+	var cost := Game.expansion_cost(id)
+	return ("Need %s more" % Game.money_short(cost - Game.cash)) if Game.cash < cost else "Can't expand right now"
+
+
+func _upgrade_why() -> String:
+	var nx: Dictionary = Game.biz_up_next(id)
+	if nx.is_empty():
+		return "Every upgrade bought"
+	if not bool(nx["ready"]):
+		return "Opens at stage %d" % int(nx["need_stage"])
+	return "Need %s more" % Game.money_short(maxf(0.0, float(nx["cost"]) - Game.cash))
+
+
 func _on_upgrade() -> void:
 	var nx: Dictionary = Game.biz_up_next(id)
 	if nx.is_empty():
@@ -1334,10 +1353,9 @@ func _on_expand() -> void:
 		Motion.pop(_exp_title, 1.06)
 		Game.flush_changes()
 		refresh()   # the button goes at once, so a second tap finds nothing
-	elif not Game.expanding(id) and int(Game.biz[id]["stage"]) < Data.MAX_STAGE:
+	else:
 		Motion.shake(_exp_btn)
-		var cost := Game.expansion_cost(id)
-		Kit.toast(("Need %s more" % Game.money_short(cost - Game.cash)) if Game.cash < cost else "Can't expand right now")
+		Kit.toast(_expand_why())   # never a silent tap (1.12.x)
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
@@ -1732,6 +1750,7 @@ func _d_build_units(b: Dictionary) -> void:
 	_buy_row.add_theme_constant_override("separation", 8)
 	up.body.add_child(_buy_row)
 	_buy = button("+1", false, _on_buy)   # the summary's next step is the one pale button
+	_buy.set_meta("why", func(): return buy_why_not(id, _buy_n()))
 	_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_buy.tooltip_text = "Hold on ×1 to keep buying"
 	_hold = Timer.new()
@@ -1800,6 +1819,7 @@ func _d_build_units(b: Dictionary) -> void:
 	_exp_eta = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
 	et.add_child(_exp_eta)
 	_exp_btn = button("Expand", false, _on_expand)
+	_exp_btn.set_meta("why", _expand_why)
 	_exp_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_exp_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	eh.add_child(_exp_btn)

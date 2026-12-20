@@ -140,7 +140,8 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - The game remembers screen choices (`Game.ui`): Invest tab, sector filter, chart range.
 - The Away card on Earn says how many hours were paid, that the money is already in your cash, short notes on what happened, and what waits to claim by name (its own Claim). A rewards calendar on Goals gives a gift each day you play; a missed day just waits.
 - Long names end in "..." rather than running into art.
-- Business tab: one row, "+ New" and a "More ▾" drop-down (Fill all, Expand N, Mergers).
+- Business tab: one row, "+ New" and a "More ▾" drop-down (Fill all, Expand N, Mergers, Head office). Under it a Head office row is always in view (owner, 1.12.x: "I can never find it"): how many upgrades are bought, and the next one's price as a filled chip once you can pay it. On a computer Head office is a tab on the Business section.
+- A greyed button (`Page.set_enabled`, a WAIT `PriceChip`) is still tappable and its tap always says why in a toast (`Page.say_why`, meta `why`; never a shake alone). `reach_test` taps every greyed button it explores and fails on a silent one.
 - Tap a goal to go where you can do it.
 - Settings live on their own page (Profile > Settings): Less motion, Pop-ups drop-down (All / Deals only / None), Keep screen on, Backup, Reset.
 - Tap combo counter on the tower ("25 COMBO"): keep tapping without a pause and from a 10 combo each tap pays a little more, up to `Data.COMBO_MAX_MULT` (x3) at a 300 combo, x2 at 155 (`Game.combo_mult()`). Taps never tire (1.11.9); the counters show `Game.combo_now()`, which is what `Game.tap()` pays. The auto clicker never gets it.

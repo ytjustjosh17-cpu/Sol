@@ -23,6 +23,7 @@ var explore_all := false
 var explore_none := false
 var desktop := false
 var touch := false
+var poor := false   # --poor: the rich game with no cash, so buttons grey out
 var probs: Array = []
 var checked := 0
 var tapped := 0
@@ -415,12 +416,26 @@ func explore(r: Node, where: String, depth: int) -> void:
 		if vis.size.y < 4.0:
 			continue
 		var lbl := _label_of(b)
+		var greyed: bool = b.get_meta("blocked", false)
+		var b_go: bool = b.get_meta("go", false)   # a casino's main button: busy means "hurry", the page's call
+		var toasts0: int = kit.toasts_asked
 		main.set("_last_push_ms", -100000)
+		var hit0c: Control = await _hit(vis.get_center())
+		var hit0: String = ("%s %s" % [hit0c.get_class(), _path_tail(hit0c)]) if is_instance_valid(hit0c) else "nothing"
+		if not is_instance_valid(b):
+			continue
+		var fired := [false]
+		var on_fire := func(): fired[0] = true
+		b.pressed.connect(on_fire, CONNECT_ONE_SHOT)
 		await _wobble_tap(vis.get_center())
 		n += 1
 		tapped += 1
 		await _settle(0.12)
 		var st: Array = kit.get("_stack")
+		# A greyed button (Page.set_enabled off) is still tappable so it can
+		# say why: a toast, or a sheet or page that explains.
+		if greyed and not b_go and kit.toasts_asked == toasts0 and st.size() <= sheets and main._stack.size() <= pages:
+			probs.append("%s: greyed '%s' says nothing when tapped (%s, %s)" % [where, lbl, _path_tail(b) if is_instance_valid(b) else "gone", "pressed" if fired[0] else "the tap never pressed it; under the finger: %s" % hit0])
 		if st.size() > sheets:
 			var top: Node = st.back()["root"]
 			var key := where + ">" + lbl
@@ -434,6 +449,7 @@ func explore(r: Node, where: String, depth: int) -> void:
 				if not kit.close_top():
 					break
 				await _settle(0.05)
+			await _settle(0.3)   # a closing sheet takes taps while it fades (the double-tap guard)
 		elif main._stack.size() > pages:
 			var pg: Control = main._stack.back()
 			var key := where + ">" + lbl
@@ -481,6 +497,8 @@ func _pages() -> Array:
 		["Coin", func(): return AssetDetail.new("coin", "SHIB")],
 		["PC", func(): return load("res://scripts/pc/pc_desktop_page.gd").new()],
 	]
+	if poor:
+		return out   # --poor checks greyed buttons on the main pages only (time)
 	# Every casino game as a phone page (a computer hosts them in the Casino section).
 	for gm in ([] if desktop else CasinoPage.GAMES):
 		var path := String(gm[3])
@@ -687,6 +705,8 @@ func _run() -> void:
 			explore_all = true
 		elif a == "--explore=none":
 			explore_none = true
+		elif a == "--poor":
+			poor = true
 		elif a == "--desktop":
 			desktop = true
 	touch = bool(ProjectSettings.get_setting("input_devices/pointing/emulate_touch_from_mouse", false))
@@ -726,6 +746,8 @@ func _run() -> void:
 	# The owner's case: a Landfall x2 earned today, waiting to be started.
 	g.lf["b_day"] = g._today()
 	g.lf["b_used"] = false
+	if poor:
+		g.cash = 0.0
 	g.recalc()
 	while kit.close_top():
 		await _settle(0.1)

@@ -12,6 +12,8 @@ var _empty: Control
 var _actions: HBoxContainer
 var _svc_btn: Button   # 1.11.2: Service all, always shown (greyed when nothing needs it), so it is easy to find
 var _more: Button
+var _office_row: Row
+var _office_card: Control
 var _deal_row: Row
 var _deal_card: Control
 var _mega_row: Row          # C3: megaprojects
@@ -123,6 +125,16 @@ func build() -> void:
 		push_page.emit(MegaPage.new()))
 	mc.add_child(_mega_row)
 	_mega_card = mc.get_parent()
+	# Head office, always in view (1.12.x, the owner: "I can never seem to
+	# find it"; it lived only in More).
+	var oc := card()
+	_office_row = Row.new("business")
+	_office_row.name = "OfficeRow"
+	_office_row.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(HeadOfficePage.new()))
+	oc.add_child(_office_row)
+	_office_card = oc.get_parent()
 	_count = section("My companies")
 	_list = AdaptiveCols.new(3)
 	body.add_child(_list)
@@ -167,6 +179,9 @@ func refresh() -> void:
 	_mega_card.visible = Game.mega_open()
 	if _mega_card.visible:
 		_mega_row.set_texts("Megaprojects", MegaPage.status_line())
+	_office_card.visible = has
+	if has:
+		_paint_office()
 	if _deal_card.visible:
 		_deal_row.set_texts(String(Game.deal.get("title", "Deal")), String(Game.deal.get("text", "")))
 		plain_value(_deal_row, "Deal", UI.TEXT)
@@ -228,6 +243,29 @@ func _expand_plan() -> Array:
 		total += c
 		n += 1
 	return [n, total]
+
+
+static func office_next() -> Array:
+	## The cheapest Head office upgrade not bought yet ([] when all are).
+	var best: Array = []
+	for u in Data.UPGRADES:
+		if not Game.has_up(String(u[0])) and (best.is_empty() or float(u[3]) < float(best[3])):
+			best = u
+	return best
+
+
+func _paint_office() -> void:
+	var nx := office_next()
+	var done := "%d of %d bought" % [Game.upgrades.size(), Data.UPGRADES.size()]
+	if nx.is_empty():
+		_office_row.set_texts("Head office", "Every upgrade bought", "")
+		plain_value(_office_row, "", UI.TEXT)
+	elif Game.cash >= float(nx[3]):
+		_office_row.set_texts("Head office", String(nx[1]), "")   # the next upgrade, its price in the chip
+		price_pill(_office_row, Game.money_short(float(nx[3])), true)
+	else:
+		_office_row.set_texts("Head office", done, "")
+		plain_value(_office_row, "Next " + Game.money_short(float(nx[3])))
 
 
 func _on_more() -> void:

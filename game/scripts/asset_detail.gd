@@ -145,6 +145,10 @@ func build() -> void:
 	h.add_theme_constant_override("separation", 8)
 	bv.add_child(h)
 	_sell = button("Sell", false, _on_sell)
+	_sell.set_meta("why", func():
+		if not _blocked_sell():
+			Kit.toast("Nothing to sell yet")
+		return "")
 	_sell.custom_minimum_size.y = UI.BTN_PRIMARY_H
 	h.add_child(_sell)
 	var buy := button("Buy", true, _on_buy)
