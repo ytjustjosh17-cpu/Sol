@@ -1803,6 +1803,8 @@ func _run() -> void:
 	await _pip19(game, main)
 	await _c1(game, main)
 	await _c5(game, main)
+	_nights(game)
+	_side_weight(game)
 	await _lean(game)
 	await _service_all_tab(game)
 	_new_game(game)
@@ -2662,7 +2664,11 @@ func _eco14(game) -> void:
 	var ut: int = bt if bt >= 0 else Data.LOAN_TERM_DEFAULT
 	_check(promise_h < INF and promise_h >= game.best_buy_payback_h() * game.loan_total(amt, ut) / amt - 1e-6 and game.loan_worth_it(amt) == (promise_h <= game.loan_length_h(ut)), "1.4 bank: loan payback is what you repay over what the loan's buys earn, never quicker than the best buy alone (%.1f h)" % promise_h)
 	var wi: Dictionary = game.worth_it()
-	_check(float(wi["best_buy_h"]) == game.best_buy_payback_h() and absf(float(wi["loan_h"]) - promise_h) < 1e-6 and absf(float(wi["savings_h"]) - 1.0 / Data.BANK_RATE_H) < 1e-6 and absf(float(wi["property_h"]) - game.prop_payback_h(7)) < game.prop_payback_h(7) * 1e-9 and game.prop_payback_h(7) < game.prop_payback_h(6) * 0.8 and float((wi["term_h"] as Dictionary)[7]) < float(wi["savings_h"]), "1.4: the worth-it table reads the game's own figures (best buy %.0f h, savings %.0f h, 7-day term %.0f h)" % [float(wi["best_buy_h"]), float(wi["savings_h"]), float((wi["term_h"] as Dictionary)[7])])
+	var best_ph := INF   # 1.12.x: with leases the quickest unowned property may be any of them
+	for pq in range(game.property_count()):
+		if not game.prop_owned(pq):
+			best_ph = minf(best_ph, game.prop_payback_h(pq))
+	_check(float(wi["best_buy_h"]) == game.best_buy_payback_h() and absf(float(wi["loan_h"]) - promise_h) < 1e-6 and absf(float(wi["savings_h"]) - 1.0 / Data.BANK_RATE_H) < 1e-6 and absf(float(wi["property_h"]) - best_ph) < best_ph * 1e-9 and game.prop_price(7) / (game.rent_quote(7) - game.prop_lease()) < game.prop_price(6) / (game.rent_quote(6) - game.prop_lease()) * 0.8 and float((wi["term_h"] as Dictionary)[7]) < float(wi["savings_h"]), "1.4: the worth-it table reads the game's own figures (best buy %.0f h, savings %.0f h, 7-day term %.0f h)" % [float(wi["best_buy_h"]), float(wi["savings_h"]), float((wi["term_h"] as Dictionary)[7])])
 	var inc0: float = game.income_per_hour
 	game.take_loan(amt, ut)
 	game.spend_smart(1.0)
@@ -2739,7 +2745,8 @@ func _eco14(game) -> void:
 	game._accrue(3600.0)
 	_check(pvg > 0.0 and absf(game.props_value() - pv0 - pvg) < pvg * 1e-6 and game.prop_tenant_text(pi) != "", "1.4 pages: property value grows %s an hour, as shown" % game.money_short(pvg))
 	game._accrue(10.0 * day - 3600.0)
-	_check(absf(game.prop_rent(pi) - r0 * (1.0 + 10.0 * Data.PROP_RENT_GROW)) < r0 * 1e-6 and absf(game.prop_value(pi) - v0 * (1.0 + 10.0 * Data.PROP_VALUE_GROW)) < v0 * 1e-6, "1.4 property: 10 days owned, rent +%d%%, value +%d%%" % [int(round(game.property_rent_growth(pi) * 100.0)), int(round(game.property_value_growth(pi) * 100.0))])
+	var ls: float = game.prop_lease()   # 1.12.x: the lease part doesn't grow with the days
+	_check(absf(game.prop_rent(pi) - ls - (r0 - ls) * (1.0 + 10.0 * Data.PROP_RENT_GROW)) < r0 * 1e-6 and absf(game.prop_value(pi) - v0 * (1.0 + 10.0 * Data.PROP_VALUE_GROW)) < v0 * 1e-6, "1.4 property: 10 days owned, rent +%d%%, value +%d%%" % [int(round(game.property_rent_growth(pi) * 100.0)), int(round(game.property_value_growth(pi) * 100.0))])
 	game._accrue(100.0 * day)
 	var r_full: float = game.prop_rent(pi)
 	_check(absf(game.property_rent_growth(pi) - Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS) < 1e-9 and absf(game.property_rent_full(pi) - r_full) < r_full * 1e-9, "1.4 property: growth stops at +%d%%" % int(round(Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS * 100.0)))
@@ -4786,7 +4793,7 @@ func _c4(game) -> void:
 		game.counters["run_twist"] = 0.0
 		game.recalc()
 		var inc0: float = game.biz_income("shop")
-		var rent0: float = game.rent_quote(0)
+		var rent0: float = game.rent_quote(0) - game.prop_lease()   # the rent part (1.12.x: the lease follows company income)
 		var mine0: float = game._mine_boosted() * game._mine_scale()
 		game.cash = Data.RBP_REF * 100.0
 		game.recalc()
@@ -4794,7 +4801,7 @@ func _c4(game) -> void:
 		game.counters["run_twist"] = float(i)
 		game.recalc()
 		var ok: bool = absf(game.biz_income("shop") - inc0 * float(t.get("biz", 1.0))) < inc0 * 1e-9 \
-			and absf(game.rent_quote(0) - rent0 * float(t.get("rent", 1.0))) < rent0 * 1e-9 + 1e-9 \
+			and absf(game.rent_quote(0) - game.prop_lease() - rent0 * float(t.get("rent", 1.0))) < rent0 * 1e-9 + 1e-9 \
 			and absf(game.mining_value_per_hour() - mine0 * float(t.get("mine", 1.0))) < mine0 * 1e-9 + 1e-9
 		var want := int(floorf(float(pts0) * (1.0 + float(t["pts"])) + 1e-6))
 		ok = ok and game.rebirth_pending() == want and int(game.rebirth_forecast()["now"]) == want
@@ -7583,6 +7590,11 @@ func _map_gone(game) -> void:
 		want["counters"]["cas_day"] = []   # v47: the casino's day-by-day result, empty
 	(want["casino"] as Dictionary).merge({"rk": 0.0, "rk_ready": 0.0, "rk_wk": -1.0})   # v48: no rakeback yet
 	game._migrate_v50(want)   # v50: rebirth points rescaled
+	var c55: Dictionary = want["casino"]   # v55: Casino nights counted
+	var st55 := int(c55.get("night", 0))
+	c55["night_n"] = 1 if st55 == 3 else 0
+	if st55 == 3 and int((want["rebirth"] as Dictionary).get("count", 0)) == 0:
+		c55["night"] = 0
 	_check(int(mg["version"]) == game.SAVE_VERSION and not mg.has("map") and JSON.stringify(mg) == JSON.stringify(want), "map gone: a v43 save loses its map field and nothing else")
 	_check(game.save_version_of(old) == 43, "map gone: a v43 save still reads as v43")
 	var dmg: Dictionary = old.duplicate(true)
@@ -7749,6 +7761,104 @@ func _c1(game, main) -> void:
 	_new_game(game, true)
 
 
+func _nights(game) -> void:
+	## 1.12.x: a casino taster in the first run: a night at each of
+	## Data.NIGHT_NEEDS in turn, then never again; a rebirth ends them; a v54
+	## save that had its night gets the next ones in its first run.
+	game.restore_guard = false
+	game.sim_time = 1.95e9
+	game.reset_game(true)
+	game.counters["run_earned"] = Data.MID_TO
+	game.unlock_all()
+	game.cash = 1.0e4
+	game.open_business("shop", "Night Test")
+	for i in Data.NIGHT_NEEDS.size():
+		game.cash = float(Data.NIGHT_NEEDS[i]) * 0.9
+		game.recalc()
+		game.unlock_tick()
+		_check(not game.night_offered() and game.night_n() == i, "nights: none before %s (night %d)" % [game.money_short(float(Data.NIGHT_NEEDS[i])), i + 1])
+		game.cash = float(Data.NIGHT_NEEDS[i]) * 1.01
+		game.recalc()
+		game.unlock_tick()
+		_check(game.night_offered() and game.night_start(), "nights: night %d at %s" % [i + 1, game.money_short(float(Data.NIGHT_NEEDS[i]))])
+		var g0: float = game.night_given()
+		game.casino["chips"] = g0 * 1.5
+		var c0: float = game.cash
+		var back: float = game.night_end()
+		_check(is_equal_approx(back, g0 * 1.5) and is_equal_approx(game.cash, c0 + back), "nights: a small win is kept (%s from a %s pile)" % [game.money_short(back), game.money_short(g0)])
+	_check(game.night_state() == 3 and game.night_n() == Data.NIGHT_NEEDS.size(), "nights: after %d nights, no more" % Data.NIGHT_NEEDS.size())
+	game.cash = 1.0e15
+	game.recalc()
+	game.unlock_tick()
+	_check(not game.night_offered(), "nights: not offered again")
+	# A save from before: its one night counts as the first.
+	var d: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	d["version"] = 54
+	d["casino"]["night"] = 3
+	d.erase("night_n")
+	(d["casino"] as Dictionary).erase("night_n")
+	var m: Dictionary = game._migrate(d)
+	_check(int(m["casino"]["night_n"]) == 1 and int(m["casino"]["night"]) == 0 and int(m["version"]) >= 55, "nights: a v54 save that had its night gets the next ones (night_n 1)")
+	d = JSON.parse_string(JSON.stringify(game.to_dict()))
+	d["version"] = 54
+	d["casino"]["night"] = 3
+	(d["casino"] as Dictionary).erase("night_n")
+	d["rebirth"]["count"] = 2
+	m = game._migrate(d)
+	_check(int(m["casino"]["night"]) == 3, "nights: a later run's v54 save stays done")
+	game.casino["night"] = 0
+	game.casino["night_n"] = 1
+	game.rebirth["count"] = 1
+	game.unlock_tick()
+	_check(not game.night_offered(), "nights: never after a rebirth")
+	game.rebirth["count"] = 0
+	game.sim_time = -1.0
+
+
+func _side_weight(game) -> void:
+	## 1.12.x: side systems that matter. Tenants: each property pays
+	## Data.PROP_LEASE of plain company income on top of its rent, shown in
+	## the quote and the rent; improvements and days don't grow that part.
+	_eco14_setup(game)
+	game.demand_hold = true
+	var plain: float = game._income_parts["plain"]
+	_check(plain > 0.0 and is_equal_approx(game.prop_lease(), Data.PROP_LEASE * plain), "side: leases pay %.1f%% of plain company income a property" % (Data.PROP_LEASE * 100.0))
+	var q: float = game.rent_quote(0)
+	game.cash = 1.0e15
+	game.buy_property(0)
+	game.recalc()
+	_check(absf(game.prop_rent(0) - q) <= q * 1e-9, "side: the rent shown before a buy is the rent paid (%s/h)" % game.money_short(q))
+	var r0: float = game.rent_per_hour()
+	_check(absf(game._income_parts["rent"] - r0) <= r0 * 1e-9 and r0 >= game.prop_lease(), "side: income counts the leases")
+	game.buy_property(1)
+	game.recalc()
+	_check(absf(game.rent_per_hour() - game.prop_rent(0) - game.prop_rent(1)) < 1e-6 * game.rent_per_hour(), "side: each property pays its lease")
+	var full: float = game.property_rent_full(0)
+	var t: float = game.prop_lease()
+	_check(full > game.prop_rent(0) and absf((full - t) - (game.prop_rent(0) - t) * (1.0 + Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS)) < full * 1e-9, "side: only the rent part grows with the days")
+	# Landfall: a day's match pay and bonuses stop at Data.LF_DAY_CAP_H hours of reward income.
+	game._pc_grant(["landfall"])
+	game.sim_time = 2.0e9 + 3600.0
+	var inc: float = game.lf_income()
+	var total := 0.0
+	var last := -1.0
+	for k in 5:
+		var lq: float = game.lf_quote("hard", 1)
+		game.lf_start("hard")
+		game.sim_time += 120.0
+		var r: Dictionary = game.lf_finish("hard", 1, false, 4)
+		var got := float(r["pay"]) + float(r["bonus"])
+		_check(bool(r["ok"]) and absf(float(r["pay"]) - lq) <= lq * 1e-9 + 1e-6, "side: Landfall match %d pays what it quoted (%s)" % [k + 1, game.money_short(got)])
+		total += got
+		last = got
+	_check(total <= inc * Data.LF_DAY_CAP_H * 1.000001 and total >= inc * Data.LF_DAY_CAP_H * 0.999 and last == 0.0 and game.lf_quote("hard", 1) == 0.0, "side: a day of Hard wins stops at %d h of income (%s)" % [int(Data.LF_DAY_CAP_H), game.money_short(total)])
+	game.sim_time += 86400.0
+	_check(game.lf_quote("hard", 1) > 0.0, "side: the next day pays again")
+	game.demand_hold = false
+	# Landfall: the quote is Data's minutes of reward income.
+	_check(is_equal_approx(game.lf_quote("hard", 1), game.lf_income() * float(Data.LF_PAY_MIN["hard"][0]) / 60.0 * game.lf_share_next()), "side: Landfall Hard 1st pays %d minutes of income" % int(Data.LF_PAY_MIN["hard"][0]))
+
+
 func _c5(game, main) -> void:
 	## C5 (1.9): the Casino night. Offered once, at the first £1B of a first
 	## run; a free pile of about 10 minutes of income; the house's chips
@@ -7793,13 +7903,14 @@ func _c5(game, main) -> void:
 	_check(not game.wheel_ready() and not game.buy_chips(1000.0) and not game.cash_out(want) and game.chips() == want and game.cash == cash0, "c5: no wheel, no buying, no cashing out by hand")
 	game.open_business(game.GAMING_ID, "Night Casino")
 	_check(not game.biz.has(game.GAMING_ID) and not game.tables_open(), "c5: the Casino company and High tables stay shut")
-	# Play: a win beyond the pile still pays back no more than the pile.
+	# Play: a win beyond the keep (1.12.x: x2 the pile) pays back no more than it.
+	game.casino["night_n"] = Data.NIGHT_NEEDS.size() - 1   # this is the last night (_nights checks the others)
 	var bet := minf(want, game.casino_max_bet())
 	_check(game.casino_stake(bet) and absf(game.chips() - (want - bet)) < 0.01, "c5: the games take bets from the pile")
 	game.casino["chips"] = want * 50.0
 	var back: float = game.night_end()
-	_check(back == want and absf(game.cash - (cash0 + want)) < 0.01 and game.chips() == 0.0 and game.night_state() == 3 and not game.casino_open(),
-		"c5: leaving with 50x the pile pays back exactly the pile (%s)" % game.money(back))
+	_check(back == want * Data.NIGHT_KEEP_X and absf(game.cash - (cash0 + want * Data.NIGHT_KEEP_X)) < 0.01 and game.chips() == 0.0 and game.night_state() == 3 and not game.casino_open(),
+		"c5: leaving with 50x the pile pays back %dx the pile (%s)" % [int(Data.NIGHT_KEEP_X), game.money(back)])
 	_check(not game.night_offered() and not game.night_start() and game.night_end() == 0.0, "c5: once only: no second start, no second payout")
 	game.unlock_tick()
 	_check(game.night_state() == 3 and not game.casino_open(), "c5: it is not offered again")
@@ -7827,7 +7938,7 @@ func _c5(game, main) -> void:
 	main.push(pg, true)
 	await process_frame
 	pg.refresh()
-	_check(pg._night_l.visible and not pg._wallet_btns.visible and pg._night_l.text == "Free chips tonight. Leave any time and keep up to %s." % game.money_short(game.night_given()), "c5: the lobby hides Buy and Cash out and says what leaving pays (%s)" % pg._night_l.text)
+	_check(pg._night_l.visible and not pg._wallet_btns.visible and pg._night_l.text == "Free chips tonight. Leave any time and keep up to %s." % game.money_short(game.night_keep()), "c5: the lobby hides Buy and Cash out and says what leaving pays (%s)" % pg._night_l.text)
 	main.pop()
 	await create_timer(0.6).timeout   # the page slides away, then leaves the tree
 	_check(game.night_state() == 3 and not game.casino_open(), "c5: leaving the lobby ends the night")
@@ -7863,6 +7974,7 @@ func _c5(game, main) -> void:
 	game.rebirth["count"] = 1
 	game.unlock_tick()
 	_check(game.night_state() == 0 and not game.night_offered(), "c5: a later run is never offered it")
+	game.casino["night_n"] = Data.NIGHT_NEEDS.size() - 1   # the nights below are the last one (1.12.x: _nights checks the rest)
 	# Value that can't escape the pile: net worth counts only the pile, no jackpot
 	# rolls on the house's chips, free spins won on them are dropped.
 	game.rebirth["count"] = 0
@@ -7870,7 +7982,7 @@ func _c5(game, main) -> void:
 	game.night_start()
 	var w0: float = game.net_worth()
 	game.casino["chips"] = game.night_given() * 40.0
-	_check(absf(game.net_worth() - w0) < 1.0, "c5: a win over the pile is not net worth until it is cashed (and it never can be)")
+	_check(absf(game.net_worth() - w0 - game.night_given() * (Data.NIGHT_KEEP_X - 1.0)) < 1.0, "c5: a win over the keep is not net worth (it can never be cashed)")
 	var jn0: float = float(game.counters.get("jp_n", 0.0))
 	game.jp_force = 1
 	var bigbet: float = minf(game.chips(), game.casino_max_bet())
@@ -7886,7 +7998,7 @@ func _c5(game, main) -> void:
 	var fm: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
 	fm["version"] = 40
 	var mg: Dictionary = game._migrate(fm)
-	_check(int(mg["casino"]["night"]) == 3 and int(mg["version"]) == game.SAVE_VERSION, "c5: the v42 step leaves a night's record that is already there")
+	_check(int(mg["casino"]["night_n"]) == 1 and int(mg["version"]) == game.SAVE_VERSION, "c5: the v42 step leaves a night's record that is already there (it counts as had)")
 	# A rebirth: an offer left alone is gone for good; a night in play ends first.
 	game.rebirth["count"] = 0
 	game.casino["night"] = 1

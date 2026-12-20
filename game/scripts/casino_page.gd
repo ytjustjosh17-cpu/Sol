@@ -719,7 +719,7 @@ func refresh() -> void:
 	_wallet_btns.visible = not night
 	_night_l.visible = night
 	if night:
-		_night_l.text = "Free chips tonight. Leave any time and keep up to %s." % Game.money_short(Game.night_given())
+		_night_l.text = "Free chips tonight. Leave any time and keep up to %s." % Game.money_short(Game.night_keep())
 	_wheel_card.visible = Game.wheel_ready()
 	_wheel_row.set_texts("Free spin ready", "Daily wheel", "Spin")
 	_rake_card.visible = Game.casino_full() and not night

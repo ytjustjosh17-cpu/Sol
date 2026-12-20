@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 54   # 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 55   # 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -7349,7 +7349,13 @@ func collections() -> Array:
 func rent_quote(i: int) -> float:
 	## Rent a property would pay with no improvements: what the shop shows
 	## before you buy it (includes tree bonuses, like prop_rent).
-	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent")
+	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
+
+
+func prop_lease() -> float:
+	## What your companies pay a property an hour to lease space (1.12.x): Data.PROP_LEASE of plain
+	## company income (no boosts, twists or demand), the same for each one.
+	return Data.PROP_LEASE * maxf(0.0, float(_income_parts.get("plain", 0.0)))
 
 
 func prop_rent(i: int) -> float:
@@ -7360,7 +7366,7 @@ func prop_rent(i: int) -> float:
 	for k in range(imps.size()):
 		if imps[k]:
 			extra += float(Data.IMPROVEMENTS[k][2])
-	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent")
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
 
 
 func prop_held_days(i: int) -> float:
@@ -7382,9 +7388,10 @@ func property_value_growth(i: int) -> float:
 func property_rent_full(i: int) -> float:
 	## The rent this property will pay once fully grown, with today's
 	## improvements and bonuses (what it is heading for).
+	var t := prop_lease()   # 1.12.x: the lease doesn't grow with the days
 	if not prop_owned(i):
-		return rent_quote(i) * (1.0 + Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS)
-	return prop_rent(i) / (1.0 + property_rent_growth(i)) * (1.0 + Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS)
+		return (rent_quote(i) - t) * (1.0 + Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS) + t
+	return (prop_rent(i) - t) / (1.0 + property_rent_growth(i)) * (1.0 + Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS) + t
 
 
 func prop_payback_h(i: int) -> float:
@@ -8198,7 +8205,7 @@ func business_value() -> float:
 func net_worth() -> float:
 	## (A Casino night's chips count only up to the pile, so a win that can't
 	## be cashed is never wealth.)
-	return safe_money(cash + (minf(chips(), night_given()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_left_total() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value() + mega_value())
+	return safe_money(cash + (minf(chips(), night_keep()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_left_total() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value() + mega_value())
 
 
 func terms_waiting() -> float:
@@ -8234,6 +8241,7 @@ func recalc() -> void:
 		b += biz_income(id)
 		plain += biz_income(id, false)
 	_income_parts["biz"] = b   # the share bonus cap reads this company income
+	_income_parts["plain"] = safe_money(plain)   # 1.12.x: leases read plain company income
 	var d := dividends_per_hour()
 	var r := rent_per_hour()
 	b = safe_money(b)
@@ -12063,6 +12071,22 @@ func night_given() -> float:
 	return maxf(0.0, float(casino.get("night_given", 0.0)))
 
 
+func night_n() -> int:
+	## Casino nights had so far (1.12.x: up to Data.NIGHT_NEEDS.size() in a first run).
+	var v = casino.get("night_n", 0)
+	return clampi(int(v), 0, Data.NIGHT_NEEDS.size()) if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and is_finite(float(v)) else 0
+
+
+func night_need() -> float:
+	## The net worth the next night is offered at (INF once they are all had).
+	return float(Data.NIGHT_NEEDS[night_n()]) if night_n() < Data.NIGHT_NEEDS.size() else INF
+
+
+func night_keep() -> float:
+	## The most a night in play can pay back on leaving.
+	return night_given() * Data.NIGHT_KEEP_X
+
+
 func night_pile() -> float:
 	## The pile a night would give now: Data.NIGHT_MIN minutes of income (the
 	## wheel's hour, so boosts don't move it), in whole pounds.
@@ -12073,7 +12097,7 @@ func night_tick() -> void:
 	## Offers the night once (unlock_tick calls this about once a second), and
 	## closes one that nobody is at (a game loaded mid-night, a screen lost).
 	if night_state() == 0:
-		if rebirths() == 0 and not casino_full() and net_worth() >= Data.NIGHT_NEED:
+		if rebirths() == 0 and not casino_full() and net_worth() >= night_need():
 			casino["night"] = 1
 			GameLog.info("casino", "Casino night offered")
 			_save_soon = true
@@ -12105,9 +12129,10 @@ func night_end() -> float:
 	if not night_active():
 		return 0.0
 	settle_jackpot()
-	var pay := clampf(chips(), 0.0, night_given())
+	var pay := clampf(chips(), 0.0, night_keep())
 	casino["chips"] = 0.0
-	casino["night"] = 3
+	casino["night_n"] = night_n() + 1
+	casino["night"] = 0 if night_n() < Data.NIGHT_NEEDS.size() and rebirths() == 0 else 3   # 1.12.x: the next night waits for its net worth
 	cash += pay
 	for rk in ["tower_round", "crash_round", "slots_free"]:
 		ui.erase(rk)   # a stake or free spins won on the house's chips: nothing carries on
@@ -13271,9 +13296,10 @@ func do_rebirth() -> int:
 	# and the jackpot salt stay, so a rebirth never gives a second spin that day.
 	var kc: Dictionary = keep["casino"]
 	casino = {"open": false, "chips": 0.0}
-	for ck in ["wheel_day", "jp_salt", "night", "night_given"]:   # a Casino night comes once, ever
+	for ck in ["wheel_day", "jp_salt", "night", "night_given", "night_n"]:   # Casino nights come in the first run only
 		if kc.has(ck):
 			casino[ck] = kc[ck]
+	casino["night"] = 3   # 1.12.x: nights not had yet never come after a rebirth
 	sci = keep_sci
 	_videos_rebirth()   # the channel keeps 20% of its subscribers and half its skill
 	lf["open"] = {}   # 1.11: a match in play doesn't carry into the new run (the day's claims and the x2 do)
@@ -13368,7 +13394,8 @@ static func lf_default() -> Dictionary:
 		"day": -1, "plays": 0, "won": {"easy": -1, "normal": -1, "hard": -1},
 		"b_day": -1, "b_used": false, "b_until": 0.0, "open": {},
 		"send": Data.LF_SEND_DEFAULT, "map": "island", "mode": "ffa",
-		"xp": 0, "rp": 0, "xw": -1, "ch": lf_ch_default(), "look": lf_look_default(), "tot": lf_tot_default()}
+		"xp": 0, "rp": 0, "xw": -1, "ch": lf_ch_default(), "look": lf_look_default(), "tot": lf_tot_default(),
+		"ph": 0.0, "ph_day": -1}
 
 
 static func lf_send_clean(v: int) -> int:
@@ -13451,8 +13478,9 @@ static func lf_clean(v) -> Dictionary:
 	out["look"] = lf_look_clean(d.get("look"))
 	out["tot"] = lf_tot_clean(d.get("tot"))
 	out["ch"] = lf_ch_clean(d.get("ch"))
-	for k in ["day", "b_day"]:
+	for k in ["day", "b_day", "ph_day"]:
 		out[k] = int(float(d[k])) if _num(d.get(k)) and is_finite(float(d[k])) and float(d[k]) >= -1.0 else -1
+	out["ph"] = minf(Data.LF_DAY_CAP_H, _fnum(d, "ph"))   # 1.12.x: hours of pay taken today
 	for k in ["wins", "won"]:
 		var src: Dictionary = d[k] if typeof(d.get(k)) == TYPE_DICTIONARY else {}
 		for df in Data.LF_DIFFS:
@@ -13562,7 +13590,14 @@ func lf_quote(diff: String, place: int, out := false) -> float:
 	var share := lf_share_next()
 	if String(o.get("diff", "")) == diff:
 		share = 1.0 if bool(o.get("full", false)) else (Data.LF_LATE_SHARE if bool(o.get("late", false)) else 0.0)
-	return lf_income() * m / 60.0 * share
+	return minf(lf_income() * m / 60.0 * share, lf_cap_left())
+
+
+func lf_cap_left() -> float:
+	## What today's Landfall pay can still add, in money: Data.LF_DAY_CAP_H
+	## hours of lf_income(), less what today's matches and bonuses took.
+	var used := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) == _today() else 0.0
+	return lf_income() * maxf(0.0, Data.LF_DAY_CAP_H - used)
 
 
 func lf_share_next() -> float:
@@ -13576,7 +13611,7 @@ func lf_bonus_quote(diff: String) -> float:
 	## The daily first-win bonus on this difficulty; 0 once claimed today.
 	if not Data.LF_BONUS_MIN.has(diff) or lf_daily_done(diff):
 		return 0.0
-	return lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0
+	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, lf_cap_left())
 
 
 func lf_start(diff: String) -> int:
@@ -13642,7 +13677,7 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	place = clampi(place, 1, maxi(1, players))
 	var pay := lf_quote(diff, place, out)
 	var win := place == 1 and not out
-	var bonus := lf_bonus_quote(diff) if win else 0.0
+	var bonus := minf(lf_bonus_quote(diff), lf_cap_left() - pay) if win else 0.0
 	var today := _today()
 	var boost := win and int(lf.get("b_day", -1)) < today
 	# 1.12: XP, rank and challenges, quoted before anything changes.
@@ -13662,6 +13697,9 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 		lf["b_day"] = today
 		lf["b_used"] = false
 	if pay + bonus > 0.0:
+		var ph0 := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) == today else 0.0
+		lf["ph"] = minf(Data.LF_DAY_CAP_H, ph0 + (pay + bonus) / lf_income())   # 1.12.x: the day's cap
+		lf["ph_day"] = today
 		_pay(pay + bonus)   # a reward (Auto deposit banks it)
 		_bump("lf_paid", pay + bonus)
 	lf["xp"] = mini(1000000000, int(lf.get("xp", 0)) + int(xq["xp"]))

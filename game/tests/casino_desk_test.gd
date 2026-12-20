@@ -218,7 +218,7 @@ func _run() -> void:
 	_ok(g.night_active(), "night: still in play a moment later")
 	main.show_page(0)
 	await _settle(0.6)
-	_ok(not g.night_active() and g.night_state() == 3 and not g.casino_open() and g.chips() == 0.0 and not main.sidebar.is_shown(6), "night: another section ends it and the Casino leaves the sidebar")
+	_ok(not g.night_active() and g.night_state() != 2 and not g.casino_open() and g.chips() == 0.0 and not main.sidebar.is_shown(6), "night: another section ends it and the Casino leaves the sidebar")
 	g.cash = 5.0e9
 	g.grant_node("u_casino")
 	g.grant_node("u_tables")

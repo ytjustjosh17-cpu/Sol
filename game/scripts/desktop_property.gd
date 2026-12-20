@@ -303,7 +303,7 @@ static func next_upgrade(i: int) -> Dictionary:
 	for k in range(imps.size()):
 		if imps[k]:
 			extra += float(Data.IMPROVEMENTS[k][2])
-	var base := Game.prop_rent(i) / (1.0 + extra)
+	var base := (Game.prop_rent(i) - Game.prop_lease()) / (1.0 + extra)   # the lease never grows with improvements
 	var best := {}
 	for k in range(imps.size()):
 		if imps[k]:

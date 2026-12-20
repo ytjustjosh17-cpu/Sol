@@ -1,5 +1,13 @@
 # Changelog
 
+## Side games that pay, and Casino nights in your first run
+
+- Landfall pays far more: Easy and Normal 8 times as much, Hard 6 times (a won Hard match is 3 hours of income), and the daily first-win bonuses grow too. Full pay is still the first 3 matches a day, and a day's Landfall pay stops at 6 hours of income.
+- Videos pay more: about twice as much a view, with a higher top for a big video.
+- Company leases: your companies rent space in the property you own. Each property now also pays 0.8% of your company income an hour, so rent still matters late in the game.
+- Casino nights: three free visits in your first run (at £1M, £100M and £10B net worth, was one at £100M). Leave with up to twice the free chips: a small win is yours to keep. Nothing to buy.
+- Companies earn a little less (about 11%), so the game keeps the same pace with the bigger side games.
+
 ## Compare and demand: the best buy changes
 
 - New on Business: Compare. It lists the six buys that pay for themselves quickest (units, expansions, steps, the next company, synergies, Better managers and, once open, property), with each one's price and payback time. Tap one to see what it adds an hour and buy it.

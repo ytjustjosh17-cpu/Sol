@@ -45,6 +45,26 @@ Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from w
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
 
+## 1.12.x: side systems that matter (robot before and after)
+
+Fun score gap 2: companies and dividends made 98% of income; Landfall under 1%, rent 0% late, videos about 3%, and the casino shut for the whole first run. Target: each side system 5 to 15% of income for a player who uses it, at the same pace.
+
+- **Landfall** x8 on Easy and Normal, x6 on Hard (`LF_PAY_MIN`, `LF_BONUS_MIN`): Hard 1st is 180 minutes of reward income. Still 3 full-pay matches a day, then a tenth, then practice, and a day's match pay and bonuses stop at `LF_DAY_CAP_H` (6) hours of reward income (`lf.ph`, `lf.ph_day`; the quotes show the capped number). The exploit check: three Hard wins a day paid about 15 h at x8 with no cap; now at most 6 h. Normal robot (about 2.4 matches a day, wins Hard a quarter of the time): 0.84% of all earned before, 4.9% after.
+- **Videos**: `VID_RPM_H` 0.34 to 0.9, `VID_PAY_CAP_H` 1.4 to 2.5 (the soft limits stay; 3.5 put the stress test's perfect creator at 42% of reward income, over its 40%). Keen creator, seed 1: video pay an hour is about 13 to 14% of income from day 20 on (was 10 to 12%), £9.6Qa paid by day 40 (was £8.1Qa).
+- **Company leases** (`PROP_LEASE`, `Game.prop_lease()`): each property also pays 0.8% of plain company income an hour (no boosts, twists or demand), in `rent_quote` and `prop_rent`, so the shown rent is the paid rent. Improvements and the days owned grow only the rent part. Every property: +16% of plain company income as rent.
+- **Casino nights** (`NIGHT_NEEDS`, `NIGHT_KEEP_X`): three in a first run, at £1M, £100M and £10B net worth (was one at £100M); leaving keeps up to x2 the pile (was x1). A rebirth ends them. Save v55: `casino.night_n` (a v54 save's one night counts as the first).
+- **Same pace**: `INCOME_SCALE` 2.2 to 1.95 (companies about 11% less).
+
+Robot, 40 days, Completion 90% day, seeds 1 to 6, before (1.12.2) / after:
+
+| Robot | Before | After | Mean |
+|---|---|---|---|
+| Normal | 14.3 15.3 15.3 14.9 14.9 15.3 | 14.9 15.5 14.5 15.3 14.9 14.5 | 15.0 / 14.9 |
+| Keen creator (`SIM_VIDEOS=1`) | 14.5 14.3 14.9 14.8 14.5 14.9 | 14.8 14.3 14.5 15.3 14.3 14.5 | 14.65 / 14.6 |
+| Greedy miner (`SIM_GREEDY=1`) | 14.9 14.8 15.5 15.8 14.9 15.3 | 15.5 15.8 15.3 16.3 15.8 15.5 | 15.2 / 15.7 |
+
+Tuning path (means, normal / keen / greedy): the side changes alone (x5 Landfall, x1.8 videos, 0.4% leases) 14.5 / 14.05 / 14.5; with `INCOME_SCALE` 2.05, 15.1 / 14.7 / 15.25 but the side systems only 2.5 to 4%; the final side numbers with 1.9 gave 15.6 / 14.65 / 15.9, so 1.95 (Hard x8 and no cap then; the cap and Hard x6 moved the means by 0.25 days or less). The greedy miner stays later than normal play. Rate robot (seed 1, 80 days): 399 of 669 nodes (406 before), first rebirth opens day 3.75 (3.53). Fun score, measured half (two runs; the probe plays with rebirths and videos): income from Landfall 0.6% to 4.7%, rent 0% to 5.1%, videos 3.4% to 4.7%; variety 3.8 to 4.5 points; total 38.4 and 40.2 with Hard x8 and no cap, 38.9 with the cap (39.5 after part 1; the rebirth curve moves 1.2 to 2.5 points between runs, noise).
+
 ## 1.12.x: demand and Compare (real choices, robot before and after)
 
 Fun score gap 1 (docs/FUN_SCORE.md): "the best buy is usually obvious", only 21 to 27% of visits had two buys within 20% of the best payback. Paybacks were far apart (seed 1 mid-game: the best unit at 1.0, the next at 1.3 to 5 times it).

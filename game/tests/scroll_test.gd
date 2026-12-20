@@ -763,7 +763,7 @@ func _night_taps(g, main) -> void:
 	_ok(not pg._wallet_btns.visible and pg._night_l.visible and pg._night_l.get_global_rect().size.y >= 14.0, "night: the lobby shows the Casino night line and no Buy or Cash out")
 	main.pop()
 	await create_timer(0.7).timeout
-	_ok(not g.night_active() and g.night_state() == 3 and g.chips() == 0.0 and g.cash - cash0 >= g.night_given() - 0.01 and g.cash - cash0 < g.night_given() * 1.5, "night: leaving ends it and pays back the pile (%s)" % g.money_short(g.cash - cash0))
+	_ok(not g.night_active() and g.night_state() != 2 and g.chips() == 0.0 and g.cash - cash0 >= g.night_given() - 0.01 and g.cash - cash0 < g.night_given() * 1.5, "night: leaving ends it and pays back the pile (%s)" % g.money_short(g.cash - cash0))
 	g.rebirth["count"] = rb0
 	g.casino["night"] = 3
 	await _settle(main)

@@ -416,17 +416,22 @@ const HASH_PER_GBP_H := 0.01
 const LF_DIFFS := ["easy", "normal", "hard"]
 # Minutes of income by difficulty and place: 1st, 2nd, 3rd, then any lower
 # place. Knocked out pays nothing.
+# 1.12.x fun pass (side systems that matter): x8, so a player who plays
+# Landfall most days gets about 5% of their money from it (was under 1%).
 const LF_PAY_MIN := {
-	"easy": [8.0, 4.0, 2.0, 1.0],
-	"normal": [16.0, 8.0, 4.0, 2.0],
-	"hard": [30.0, 15.0, 7.5, 3.0],
+	"easy": [64.0, 32.0, 16.0, 8.0],
+	"normal": [128.0, 64.0, 32.0, 16.0],
+	"hard": [180.0, 90.0, 45.0, 18.0],   # x6 (Hard is won most by a skilled player)
 }
 const LF_MIN_INCOME_H := 1000.0   # the floor a brand-new player is paid on (as the wheel's WHEEL_MIN_H)
 const LF_FULL_PER_DAY := 3        # matches started each day that pay in full...
 const LF_LATE_SHARE := 0.1        # ...then this share (a play test: a skilled player wins most Hard matches, so later ones must not farm)
 const LF_PAID_PER_DAY := 8        # from this many matches a day on, a match is practice and pays nothing
 # The first win of the day on each difficulty: a bonus of this many minutes.
-const LF_BONUS_MIN := {"easy": 5.0, "normal": 10.0, "hard": 20.0}
+const LF_BONUS_MIN := {"easy": 40.0, "normal": 80.0, "hard": 120.0}   # with the pay (1.12.x)
+# ...and all of a day's match pay and bonuses together stop at this many hours
+# of reward income (1.12.x exploit check: three Hard wins paid about 15 h a day).
+const LF_DAY_CAP_H := 6.0
 # The first win of the day on any difficulty earns x2 income for 10 minutes,
 # kept until used or the day ends; it never stacks with itself.
 const LF_SIZES := ["small", "large"]   # Landfall maps: the island (6 min) and the archipelago (10 min)
@@ -685,8 +690,8 @@ const VID_THUMB_STYLE := [
 # with a slow tail (x (1 + VID_PAY_TAIL x ln(1 + raw / cap))), so one
 # huge or viral video never outearns companies. Both soft limits (below,
 # fixed at upload) still apply, so the pay shown is the pay paid.
-const VID_RPM_H := 0.34
-const VID_PAY_CAP_H := 1.4
+const VID_RPM_H := 0.9     # 1.12.x fun pass: was 0.34 (video money about 3% of all earned for a keen creator)
+const VID_PAY_CAP_H := 2.5 # was 1.4
 const VID_PAY_TAIL := 0.15   # past the bend, pay still grows slowly (x1.35 at 10 times the cap)
 # Brand deals still grow with the channel (1 + VID_PAY_SUBS x
 # log10(subs / 1,000)) and open at VID_PAY_SUBS_MIN subscribers; so does a
@@ -866,6 +871,11 @@ const PROPERTIES := [
 	["The Spire", "Port Ellis", 2.0e10, "spire"], ["Crown Sphere", "Redmoor", 2.8e10, "sphere"],
 ]
 const RENT_PER_H := 0.022  # share of price paid as rent each hour
+# Company leases (1.12.x fun pass): your companies lease space in what you own, so
+# each property also pays PROP_LEASE of plain company income an hour (with
+# every property, PROP_LEASE x their count; rent stays a few percent of
+# income all game instead of falling to nothing late).
+const PROP_LEASE := 0.008
 # 1.4: rent differs by kind, so the choice matters (owner review: every
 # property paid back in the same 1d 18h). Offices, flats and arenas let best;
 # villas, resorts and islands are for show. Averages about 1.0 over the list.
@@ -924,7 +934,7 @@ const SYNERGIES := [
 	["launch_fuel", "Rocket fuel", "oil", 6, "space", 1.2, 1.5e12],
 ]
 # One dial for all company income, set so 1.1's new bonuses keep the same pace.
-const INCOME_SCALE := 2.2  # 1.11.x faster start (owner: "a bit easier"): was 1.8 (1.4: £10B in 10-12 days; history 0.8, 0.85, 1.05, 1.35)
+const INCOME_SCALE := 1.95  # 1.12.x fun pass: side systems pay more (Landfall, videos, leases), companies a little less, the same pace (was 2.2); 1.11.x faster start (owner: "a bit easier"): was 1.8 (1.4: £10B in 10-12 days; history 0.8, 0.85, 1.05, 1.35)
 # Head start (1.8.1, owner: "easy at first, then harder", drawn as a quick
 # rise, a flat middle, then a steady climb): company income and taps are
 # x(1 + EARLY_X) at the start of a run, falling (by the log of what this run
@@ -1242,7 +1252,12 @@ const MEGAPROJECTS := [
 # worth, with a pile of chips worth this many minutes of income. Leaving pays
 # out at most the pile. 1.11.x faster start: £100M (was £1B), where the first
 # rebirth now opens, so a player who rebirths at once still gets it.
-const NIGHT_NEED := 1.0e8
+# 1.12.x fun pass (a casino taster in the first run): three nights, at each of
+# NIGHT_NEEDS in turn, and leaving keeps up to NIGHT_KEEP_X times the pile (a
+# small win is possible; nothing to buy). NIGHT_NEED is the first.
+const NIGHT_NEEDS := [1.0e6, 1.0e8, 1.0e10]
+const NIGHT_NEED := 1.0e6
+const NIGHT_KEEP_X := 2.0
 const NIGHT_MIN := 10.0
 const NIGHT_LINE := "Casino night: free chips, one visit."
 const UNLOCK_PREVIEW := 1.0 / 3.0   # the chip shows from this far along

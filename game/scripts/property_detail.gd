@@ -167,8 +167,8 @@ func _rent_without(k: int) -> float:
 	for j in range(imps.size()):
 		if imps[j]:
 			extra += float(Data.IMPROVEMENTS[j][2])
-	var now := Game.prop_rent(index)
-	return now / (1.0 + extra) * (1.0 + extra - float(Data.IMPROVEMENTS[k][2]))
+	var now := Game.prop_rent(index) - Game.prop_lease()   # the lease (1.12.x) never grows with improvements
+	return now / (1.0 + extra) * (1.0 + extra - float(Data.IMPROVEMENTS[k][2])) + Game.prop_lease()
 
 
 func _rent_with(k: int) -> float:
@@ -179,8 +179,8 @@ func _rent_with(k: int) -> float:
 	for j in range(imps.size()):
 		if imps[j]:
 			extra += float(Data.IMPROVEMENTS[j][2])
-	var now := Game.prop_rent(index)
-	return now / (1.0 + extra) * (1.0 + extra + float(Data.IMPROVEMENTS[k][2]))
+	var now := Game.prop_rent(index) - Game.prop_lease()
+	return now / (1.0 + extra) * (1.0 + extra + float(Data.IMPROVEMENTS[k][2])) + Game.prop_lease()
 
 
 func _on_sell() -> void:

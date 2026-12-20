@@ -1127,6 +1127,19 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 						up += int(n54.get("cost", 0)) - int(n54.get("cost_v53", n54.get("cost", 0)))
 			(r54 as Dictionary)["earned"] = int(float((r54 as Dictionary)["earned"])) + up
 		v = 54
+	if v < 55:
+		# v55 (1.12.x): up to three Casino nights in a first run (casino.night_n,
+		# nights had). A night already had counts as the first; in a first run
+		# the next one then waits for its net worth.
+		if typeof(d.get("casino")) == TYPE_DICTIONARY:
+			var c55: Dictionary = d["casino"]
+			var st := int(c55.get("night", 0)) if _num(c55.get("night", 0)) else 0
+			c55["night_n"] = 1 if st == 3 else 0
+			var r55: Variant = d.get("rebirth")
+			var first := typeof(r55) != TYPE_DICTIONARY or not _num((r55 as Dictionary).get("count", 0)) or int(float((r55 as Dictionary).get("count", 0))) == 0
+			if st == 3 and first:
+				c55["night"] = 0
+		v = 55
 	d["version"] = v
 	return d
 
@@ -1597,6 +1610,8 @@ static func _version_floor(d: Dictionary) -> int:
 		best = maxi(best, 46)   # a v46 loan (the v46 step leaves one alone anyway)
 	if best >= 46 and typeof(d.get("counters")) == TYPE_DICTIONARY and (d["counters"] as Dictionary).has("cas_day"):
 		best = maxi(best, 47)   # the casino's day-by-day result (its step only fills a missing list)
+	if best >= 42 and typeof(d.get("casino")) == TYPE_DICTIONARY and (d["casino"] as Dictionary).has("night_n"):
+		best = maxi(best, 55)   # 1.12.x: Casino nights counted (its step never runs over them again)
 	return best
 
 
@@ -2599,6 +2614,7 @@ func load_game() -> void:
 	casino = _field(d, "casino", {"open": false, "chips": 0.0})
 	casino["night"] = night_state()   # C5: a damaged record reads as not offered
 	casino["night_given"] = night_given() if is_finite(night_given()) else 0.0
+	casino["night_n"] = night_n()   # 1.12.x: nights had (v55)
 	casino["rk"] = _rk("rk")   # rakeback: a damaged amount reads as none
 	casino["rk_ready"] = _rk("rk_ready")
 	var rkw := float(casino.get("rk_wk", -1.0))
