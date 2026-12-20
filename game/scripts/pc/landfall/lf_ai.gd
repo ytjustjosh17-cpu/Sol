@@ -48,13 +48,13 @@ const BUILD_FORT_MAX := 3
 ## own allies in a team game (above 1 they wait for a fuller store, so they
 ## help less; the other teams play the same on every difficulty). Missing means 1.
 const KNOBS := {
-	"island": {"hard": {"human": 0.9}},
+	"island": {"hard": {"human": 1.2}},
 	"archipelago": {"easy": {"human": 1.2}, "normal": {"human": 0.87}, "hard": {"human": 0.8}},
-	"continent": {"easy": {"human": 1.2}, "normal": {"human": 1.2}, "hard": {"human": 0.73}},
-	"river": {"easy": {"human": 1.4}, "normal": {"human": 1.65}, "hard": {"human": 1.55}},
-	"island.t": {"easy": {"ally": 0.7}, "normal": {"human": 1.5, "ally": 1.5}, "hard": {"human": 1.5, "ally": 1.35}},
-	"archipelago.t": {"easy": {"ally": 0.75}, "normal": {"human": 1.5, "ally": 1.55}, "hard": {"human": 1.5, "ally": 1.4}},
-	"continent.t": {"easy": {"ally": 0.9}, "normal": {"human": 1.5, "ally": 2.0}, "hard": {"human": 1.5, "ally": 1.6}},
+	"continent": {"easy": {"human": 1.1}, "normal": {"human": 1.2}, "hard": {"human": 0.73}},
+	"river": {"easy": {"human": 1.7}, "normal": {"human": 1.65}, "hard": {"human": 1.55}},
+	"island.t": {"easy": {"ally": 0.7}, "normal": {"human": 1.5, "ally": 1.5}, "hard": {"human": 1.5, "ally": 1.6}},
+	"archipelago.t": {"easy": {"human": 0.6, "ally": 0.6}, "normal": {"human": 1.5, "ally": 1.55}, "hard": {"human": 1.5, "ally": 1.4}},
+	"continent.t": {"easy": {"ally": 0.8}, "normal": {"human": 1.5, "ally": 1.78}, "hard": {"human": 1.5, "ally": 1.55}},
 	"river.t": {"easy": {"ally": 1.0}, "normal": {"human": 1.5, "ally": 1.75}, "hard": {"human": 1.5, "ally": 1.5}},
 }
 
