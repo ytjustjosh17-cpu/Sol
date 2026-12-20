@@ -13,6 +13,13 @@
 - Profile's money list includes the Bank. Rebirth: honest wording on Good time and Sprint, and a double tap can't pick a twist.
 - Toasts wrap on small screens and sit at the foot, clear of the cash and titles. The browser's Back button closes sheets and pages in the web game.
 - Computer: number keys match the sidebar you see; the window's X asks before leaving a Landfall match; Landfall says Click, not Tap.
+- Loans: each loan makes the next one dearer for a while (twice the interest the next day, easing back over 3 days), so borrowing every day no longer always wins. The Borrow sheet says so, and says the 2% minimum.
+- Better managers costs £200M (was £2T) and makes every manager work for free.
+- Phone: Invest shows the share and coin price lists once you have Stocks or Coin Wallet; a row opens its trade page.
+- The Miner says how soon the next graphics card pays back.
+- After Claim, the away card keeps its Buy offer until you use it, and suggests a new company you can afford.
+- Earn's skyline grows as you get richer: more lit windows, a new block, then stars.
+- Records show the date for Rebirths and Golden suns.
 ## Set prices on the PC and the Bot Trader
 
 - The PC, every app, internet levels, PC parts, wallpapers, the Bot Trader's bots and its upgrades now cost one set price (a set price a level for parts and upgrades). They no longer get dearer as you get richer. Later levels and better bots are fixed goals spread across the game. The full list is in docs/PRICES.md.

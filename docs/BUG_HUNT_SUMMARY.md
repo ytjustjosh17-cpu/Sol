@@ -119,13 +119,13 @@ Left (why):
 Fixed:
 - Clearer words on Level, Boost, the away card and Rebirth.
 
-Being built now (approved):
-- Taking the biggest loan every day becomes a real choice.
-- Better managers becomes worth buying.
-- The phone's Invest tab shows the share prices.
+Fixed in round 2 (approved changes):
+- Borrowing every day costs more, so a loan is a real choice.
+- Better managers costs £200M and makes managers free.
+- The phone's Invest tab shows the share and coin prices.
 - Graphics cards show how fast they pay back.
 - The away card keeps its Buy offer after Claim, and suggests a new company.
-- Earn's picture grows as you get richer.
+- Earn's skyline grows as you get richer.
 
 Left (why):
 - Tapping pays far more than idle income: the owner is deciding.
