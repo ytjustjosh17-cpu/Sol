@@ -620,6 +620,29 @@ func _review_dec(g) -> void:
 	var c0: float = g.cash
 	_ok(not g.buy_item("relics", 9999) and not g.buy_item("nope", 0) and not g.collection_done("nope") and g.collection_count("nope") == 0 and g.cash == c0,
 		"an item or collection that doesn't exist buys nothing")
+	# v54 (1.12): tree prices grow with depth; an older save keeps every node
+	# owned and exactly its spare points.
+	var d53: Dictionary = g.to_dict().duplicate(true)
+	var own := {}
+	var old_cost := 0
+	var new_cost := 0
+	for n in RebirthTree.nodes():
+		if int(n["cost"]) > 0 and own.size() < 40 and (int(n.get("depth", 0)) % 3 == 0 or int(n.get("depth", 0)) > 20):
+			own[String(n["id"])] = true
+			old_cost += int(n["cost_v53"])
+			new_cost += int(n["cost"])
+	d53["version"] = 53
+	d53["rebirth"]["nodes"] = own
+	d53["rebirth"]["earned"] = old_cost + 123
+	d53["rebirth"]["mastery"] = {}
+	var m54: Dictionary = g._migrate(d53)
+	_ok(int(m54["version"]) >= 54 and (m54["rebirth"]["nodes"] as Dictionary).size() == own.size() and int(m54["rebirth"]["earned"]) - new_cost == 123 and new_cost > old_cost,
+		"v54: deeper nodes cost more (%d to %d for %d owned), owned nodes and 123 spare points stay" % [old_cost, new_cost, own.size()])
+	var deep_ok := true
+	for n in RebirthTree.nodes():
+		if int(n["cost"]) > 0 and int(n["cost"]) != RebirthTree.depth_price(float(n["base_cost"]), int(n.get("depth", 1))):
+			deep_ok = false
+	_ok(deep_ok and RebirthTree.depth_price(10.0, 1) == roundi(10.0 * Data.RBP_TREE_X), "every node's price is its base x RBP_TREE_X x the depth curve (depth 1 as before)")
 	# A game's name keeps no hidden or direction-flipping characters.
 	var was: String = g.slot_name(1)
 	var kept: String = g.rename_slot(1, "Sam\u200b\u202e\ufeffs game")

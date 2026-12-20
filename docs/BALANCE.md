@@ -22,7 +22,8 @@ This is the one current table (1.5.x full review; targets and numbers from the 1
 | Whole rebirth tree (rate robot, `SIM_FULL=1`) | 45 to 50 (owner, 1.11.x) | 60.75 / 60.75 / 61.75 | 47.75 / 47.75 / 47.75 (1.11.x square root: 48.75 / 48.75 / 47.75) |
 | First rebirth (rate robot) | 3 to 4 (owner, 1.11.x) | 9.34 / 9.34 / 9.75 | 3.75 / 3.53 / 3.75 |
 | Second run's length in days (rate robot) | 5 to 6.5 (owner, 1.11.x) | 8.42 / 8.42 / 8.00 | 5.58 / 5.81 / 5.58 |
-| Every run from the third (rate robot, 1.12) | at least 2.5 days (`pacing_sim -- rebirths`) | 2.0 from run 6 (1.11.x) | 3.0 or more (seeds 1 / 2); whole tree 56.75 / 58.75 |
+| Every run from the third (rate robot, 1.12) | at least 2.5 days (`pacing_sim -- rebirths`) | 2.0 from run 6 (1.11.x) | 4.8 or more (seeds 1 / 2, with depth prices) |
+| Half the rebirth tree (rate robot, 1.12) | about 2 months (owner's call) | about day 30 | day 61.75 / 63.5 (whole tree: a long goal, 88% on day 160) |
 
 1.11.x faster start (owner: "make the game a bit easier"): every target moved earlier on purpose; see "1.11.x: faster start" below for the change and the robots. The older columns (1.5.x robot, 1.6 baseline) and their targets are in that section's history and in git.
 
@@ -68,6 +69,27 @@ Time to £10B inside a run (rate, seed 1), before then after: run 4 3.0 / 3.0 da
 The whole tree now lands on day 57 to 66, past the 45 to 50 target the owner set in 1.11.x: later on purpose (owner's call to keep or move the target). Tried: the start cash soft cap alone (£1M to the 0.25 power, or £10M to the 0.3) left runs 6 on at 2 days and the tree on day 49.75 (the level-22 start did it); a hard £125K start with the same level rule gave the same runs as the soft cap within a day.
 
 Check: `pacing_sim -- rebirths` (check_all lane c, so CI) plays the rate robot 40 days and fails if any run from the third lasts under 2.5 days (`REB_MIN_RUN`; before 1.12 runs 6 on took 2.0). smoke_test checks the full branch's start cash stays under what a rebirth needs and that early steps are as before.
+
+## 1.12: tree prices grow with depth (robot before and after)
+
+Owner: "the price of items in the rebirth tree need to increase further away from the start middle. Or you rebirth a 2nd time and you can claim 60% of the tree." Their game after about 14 days: a rebirth worth 1,184 points would buy 92 nodes.
+
+Change: every node costs its base price x `RBP_TREE_X` x `RBP_DEPTH_G` (1.12) for each step past the first ring (`RebirthTree.depth_price`; depth 1 as before). The whole tree is about 413,000 points (was 28,874). Points per rebirth are unchanged (about 100 at £10B). Save v54: every node owned stays owned and spare points stay exactly spare ("earned" rises by what the owned nodes now cost more; `cost_v53` keeps the old price for this and for the v50 step). Tried 1.08, 1.12 and 1.16 on the rate robot, 160 days.
+
+Share of the tree's 669 nodes owned after each rebirth (rate robot, seed 1, with the softer head start above), before (1.11.x prices) then after:
+
+| After rebirth | 1 | 2 | 3 | 5 | Half the tree | Whole tree |
+|---|---|---|---|---|---|---|
+| Before | 1% | 2% | 20% | 52% (day 32.75) | about day 30 | day 44.75 |
+| x1.08 a step | 1% | 2% | 19% | 36% | day 52.5 | day 154.75 |
+| **x1.12 a step (chosen)** | 1% | 2% | 18% | 32% (day 39.75) | day 61.75 | 88% on day 160 |
+| x1.16 a step | 1% | 2% | 16% | 29% | day 78.75 | 70% on day 160 |
+
+x1.12 on other robots (80 days): rate seed 2 13% after rebirth 3, half on day 63.5; smart 16%, half on day 67.75; greedy 18%, half on day 65.5. Run lengths, rate seed 1: 3.5 / 5.8 / 16.2 / 7.2 / 7.0 / 4.8 / 6.2 / 5.8 days (seed 2: 3.5 / 5.8 / 12.2 / 10.2 / 7.8 / 5.2 / 6.8 / 6.2): the tree grows slower, so later runs are longer and richer, never a few hours.
+
+The owner's case, modelled on the nodes in depth order (about 70 cheap centre nodes owned, then 1,184 points): before 92 nodes, after 46. The centre nodes stay cheap (5 to 12 points), so a big rebirth still buys a run of them; making that "a handful" would need dearer centre nodes too, which makes the first rebirths (42 and 36 points) buy almost nothing (owner's call).
+
+The 1.11.x target for the whole tree (45 to 50 days) no longer applies: half the tree in about two months of play is the new mark, the whole tree a long goal (owner's call to set a number). rebirth_test checks the total (300,000 to 600,000) and stress_test the v54 step and every node's price.
 
 ## 1.11.x: tired taps removed (robot before and after)
 

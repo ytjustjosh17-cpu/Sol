@@ -1088,6 +1088,21 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 				if not l53.has(k):
 					l53[k] = base53[k]
 		v = 53
+	if v < 54:
+		# v54 (1.12): tree prices grow with depth. Every node owned stays owned
+		# and spare points stay spare: "earned" rises by what the owned nodes
+		# cost now over what they cost before.
+		var r54: Variant = d.get("rebirth")
+		if typeof(r54) == TYPE_DICTIONARY and _num((r54 as Dictionary).get("earned")):
+			var nodes54: Variant = (r54 as Dictionary).get("nodes", {})
+			var up := 0
+			if typeof(nodes54) == TYPE_DICTIONARY:
+				for id in (nodes54 as Dictionary).keys():
+					var n54 := RebirthTree.node(String(id))
+					if not n54.is_empty():
+						up += int(n54.get("cost", 0)) - int(n54.get("cost_v53", n54.get("cost", 0)))
+			(r54 as Dictionary)["earned"] = int(float((r54 as Dictionary)["earned"])) + up
+		v = 54
 	d["version"] = v
 	return d
 
@@ -1110,7 +1125,7 @@ func _migrate_v50(d: Dictionary) -> void:
 			var n := RebirthTree.node(String(id))
 			if not n.is_empty():
 				old_spent += float(n.get("base_cost", 0)) * float(Data.RBP_SCALE)
-				new_spent += int(n.get("cost", 0))
+				new_spent += int(n.get("cost_v53", n.get("cost", 0)))   # 1.12: v54 adds the depth curve after
 	var m = r.get("mastery", {})
 	if typeof(m) == TYPE_DICTIONARY:
 		for tr in Data.MASTERY:

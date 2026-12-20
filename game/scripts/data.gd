@@ -1140,6 +1140,11 @@ const RBP_SOFT_CAP := 1000.0         # owner 1.11.x: past this (about £1T added
 const RBP_SCALE := 10
 const RBP_A := 100.0                 # owner 1.11.x: points = RBP_A x the square root of what the run added / RBP_REF (£10B 100, £40B 200, £1T 1,000)
 const RBP_TREE_X := 2.35              # owner 1.11.x: a node costs its base price x this (1.8.2 charged x10; points are now about a hundredth, prices tuned so the tree still takes its seven weeks)
+# 1.12 (owner: "the price of items in the rebirth tree need to increase further
+# away from the start"): each step out from the centre multiplies a node's
+# price by RBP_DEPTH_G (depth 1 as before). Owned nodes and spare points stay
+# as they were (save v54 raises "earned" by what the owned nodes now cost more).
+const RBP_DEPTH_G := 1.12
 const RBP_PAY := 1.1
 const RBP_MAX := 1.0e7               # a rebirth never gives more (p2 M2: a real run gives under 10,000; the tree costs 12,301)
 const SUN_PER_DAY := 4                # never more than this a day
