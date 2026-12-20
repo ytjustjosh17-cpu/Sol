@@ -108,8 +108,10 @@ func _tree() -> void:
 			cheap.append(id)
 	_ok(cheap.is_empty(), "no new node is cheaper than the node it hangs from %s" % str(cheap.slice(0, 5)))
 	# 1.5.x (owner): the whole tree in weeks, not days, for the pacing robot
-	# (1.11.x square-root points: prices x RBP_TREE_X, about 29,000 in all).
-	_ok(total > 20000 and total < 60000, "the whole tree is a 2 to 3 month goal (%d RBP)" % total)
+	# (1.11.x square-root points: prices x RBP_TREE_X, about 29,000 in all;
+	# 1.12 owner: dearer further out, x RBP_DEPTH_G a step, about 413,000:
+	# half the tree in about two months of play, the whole of it a long goal).
+	_ok(total > 300000 and total < 600000, "the whole tree is a long goal: half in about two months (%d RBP)" % total)
 	# Effects: whole percents (describe() shows whole percents), and the
 	# capped stats gain nothing new.
 	var tot := {}

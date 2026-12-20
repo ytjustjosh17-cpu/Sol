@@ -190,6 +190,12 @@ const RINGS := [1.6, 4.9, 6.6, 12.1, 14.9, RIM_R, 27.4]
 # a rebirth needs and still has its companies to build.
 const START_SOFT := 1.0e6
 const START_SOFT_POW := 0.25
+static func depth_price(base: float, depth: int) -> int:
+	## A node's price: its base x RBP_TREE_X x RBP_DEPTH_G per step past the
+	## first ring (1.12), whole points, at least 1.
+	return maxi(1, roundi(base * Data.RBP_TREE_X * pow(Data.RBP_DEPTH_G, maxf(0.0, float(depth) - 1.0))))
+
+
 static func start_cash(total: float) -> float:
 	if total <= 0.0:
 		return 0.0
@@ -347,7 +353,8 @@ static func _build() -> void:
 	for n in _nodes:   # 1.8.2: prices x10; 1.11.x: x RBP_TREE_X (whole points, at least 1)
 		n["base_cost"] = int(n["cost"])   # the price before scaling (v50 migrate reads 1.8.2's: x RBP_SCALE)
 		if int(n["cost"]) > 0:
-			n["cost"] = maxi(1, roundi(float(n["cost"]) * tx))
+			n["cost_v53"] = maxi(1, roundi(float(n["cost"]) * tx))   # the price before 1.12's depth curve (v50 and v54 migrations)
+			n["cost"] = depth_price(float(n["cost"]), int(n.get("depth", 1)))
 
 
 static func _path(p: String, letter: String, spec: Array, o: Dictionary, icon: String, from: String, n: int,

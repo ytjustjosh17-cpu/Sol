@@ -3,7 +3,8 @@
 ## Later runs stay a real game
 
 - The rebirth tree's Head start still helps, but past the first steps its start cash and start level grow much more slowly. Late runs no longer start at level 22 with billions: £10B takes a day or more again, not a few hours.
-- Nothing you own is taken away: every node stays, only how much later steps add has changed.
+- Rebirth tree nodes cost more the further they are from the centre (about x1.12 for each step out). The centre stays cheap; half the tree is now a couple of months of play and the whole tree a long goal.
+- Nothing you own is taken away: every node you bought stays, and your spare points stay exactly as they were.
 
 ## Landfall: levels, ranks and challenges
 
