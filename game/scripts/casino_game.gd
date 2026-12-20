@@ -2368,9 +2368,9 @@ static func bet_entry(now: float, lo: float, x: float, apply: Callable) -> void:
 	# The shown text is rounded (money_short), so the exact amount is kept
 	# behind it until the player types: All in always works, an unedited box
 	# keeps the bet.
-	var exact := [now]
+	var exact := [now, field.text]   # the exact amount and the text shown for it
 	var value := func(t: String) -> float:
-		return float(exact[0]) if float(exact[0]) >= 0.0 else parse_bet(t, full)
+		return float(exact[0]) if float(exact[0]) >= 0.0 and t == String(exact[1]) else parse_bet(t, full)
 	var check := func(t: String) -> void:
 		var v: float = value.call(t)
 		var why := bet_problem(v, lo)
@@ -2396,6 +2396,7 @@ static func bet_entry(now: float, lo: float, x: float, apply: Callable) -> void:
 			var v := parse_bet(word, full)
 			exact[0] = v
 			field.text = Game.money_short(v).replace(Game.CUR, "")
+			exact[1] = field.text
 			check.call(field.text))
 		Kit.press_fx(b)
 		quick.add_child(b)

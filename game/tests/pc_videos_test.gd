@@ -858,7 +858,8 @@ func _flow192() -> void:
 		if cam.taking:
 			cam._on_round(80)
 		await _settle(0.1)
-	_ok(not cam.edit_b.visible and cam.result_sub.text.contains("busy") and cam.result_sub.text.contains(UI.dur(g.edit_free_in_s())), "flow: a busy editor says when it frees (%s)" % cam.result_sub.text)
+	# A frame pays real time (1.12.x), so the wait can tick past a minute mark between the text and this check.
+	_ok(not cam.edit_b.visible and cam.result_sub.text.contains("busy") and (cam.result_sub.text.contains(UI.dur(g.edit_free_in_s())) or cam.result_sub.text.contains(UI.dur(g.edit_free_in_s() + 3.0))), "flow: a busy editor says when it frees (%s)" % cam.result_sub.text)
 	# Full storage: one tap edits the oldest once a slot is free.
 	g._tick_videos(24.0 * 3600.0)
 	while g.rec_room() > 0:

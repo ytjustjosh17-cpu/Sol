@@ -1,5 +1,18 @@
 # Changelog
 
+## Bug hunt: 25 play-testers, about 80 fixes
+
+- Landfall works held sideways: the map sits beside the controls (it was a thin strip), and the end card fits with all its buttons.
+- Casino: All in, Half and Max always place the bet (they could round above your chips); the smallest bet never sits above what a win can pay; a capped win says so; leaving video poker keeps the hand as dealt; autospin stops by itself when chips run out (no sheet pops up) and keeps a steady pace with Reduce motion on; big text fits on small phones (Sic Bo, the bet bar, the daily wheel, Tower, Crash).
+- Away card: the loan's share is shown ("+£40.6M earned · £7.9M to your loan"), the 8 hour limit is on the card, and the wait to the next buy stays current.
+- Earn: the Level tile says "Level up · +19% a tap"; the Boost tile says Ready, On or Ready in; a new Bank or Goals shows even with rewards waiting.
+- A claimed Rush or Frenzy survives closing the app. A running shipping or building job is paid at rebirth. Medal rewards no longer finish "Earn" goals.
+- Moving the clock no longer pays dividends twice or finishes expansions early.
+- A slow phone or a short freeze earns for the real time.
+- Business: Fill all shows the true price with Budget or Premium units; Head office hides Better managers once the tree makes it free; the company page fits with Service showing.
+- Profile's money list includes the Bank. Rebirth: honest wording on Good time and Sprint, and a double tap can't pick a twist.
+- Toasts wrap on small screens and sit at the foot, clear of the cash and titles. The browser's Back button closes sheets and pages in the web game.
+- Computer: number keys match the sidebar you see; the window's X asks before leaving a Landfall match; Landfall says Click, not Tap.
 ## Set prices on the PC and the Bot Trader
 
 - The PC, every app, internet levels, PC parts, wallpapers, the Bot Trader's bots and its upgrades now cost one set price (a set price a level for parts and upgrades). They no longer get dearer as you get richer. Later levels and better bots are fixed goals spread across the game. The full list is in docs/PRICES.md.
