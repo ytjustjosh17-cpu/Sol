@@ -590,6 +590,14 @@ func _run() -> void:
 	g.counters["ev_b0"] = float(g.counters.get("ev_b0", 0.0)) - float(Data.CITY_EVENTS[nm - 1][1][0][1]) * 0.6
 	await create_timer(1.2).timeout
 	await _shot("15c_goals_event")
+	# 1.12.x: day 5 played, the Trade fair, one goal part done.
+	var keep_dp: float = float(g.counters.get("days_played", 0.0))
+	g.counters["days_played"] = 5.0
+	g.week_tick()
+	g.counters["w1_b0"] = float(g.counters.get("w1_b0", 0.0)) - 2.0
+	await create_timer(1.2).timeout
+	await _shot("15d_goals_week_one")
+	g.counters["days_played"] = keep_dp
 	g.test_clock_s = keep_clock
 	g.counters["clock_seen"] = keep_seen   # the month ahead was only for the shot: no "clock is behind" later (the loan shots)
 	root.get_node("Kit").celebrate("Daily goal done", "Tap your tower 300 times", "+£12.4K")

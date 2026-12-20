@@ -1,5 +1,9 @@
 # Changelog
 
+## Something new on days 5, 6 and 7
+
+- Your 5th, 6th and 7th days of play each bring a one-day event on Goals: the Trade fair, the Rivals' race and Founders' day. Each has three small goals (expansions, a deal, a rival, a property, taps). Finish all three that day for 2 hours of income.
+
 ## Side games that pay, and Casino nights in your first run
 
 - Landfall pays far more: Easy and Normal 8 times as much, Hard 6 times (a won Hard match is 3 hours of income), and the daily first-win bonuses grow too. Full pay is still the first 3 matches a day, and a day's Landfall pay stops at 6 hours of income.

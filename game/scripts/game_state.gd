@@ -9404,6 +9404,7 @@ func advance(dt: float, earn_income := true) -> void:
 	_finish_expansions()
 	mega_tick()        # C3: a megaproject stage built
 	city_tick()        # 1.10 B4: a city event's goals
+	week_tick()        # 1.12.x: days 5 to 7's events
 	_unlock_step(dt)   # C1: open what has been reached
 	_hist_timer += dt
 	if _hist_timer >= HISTORY_EVERY_S:
@@ -12695,6 +12696,63 @@ func city_tick() -> void:
 			return
 	counters["ev_won_%d" % key] = 1.0
 	GameLog.info("event", "City event won: %s" % String(ev["name"]))
+
+
+# ==== Week one (1.12.x fun pass) =========================================
+# Days 5, 6 and 7 played: a one-day event each (Data.WEEK_ONE). Kept in
+# counters (numbers only, kept by a rebirth, no save version): w1_day = the
+# day played whose baselines are set, w1_b0..2 = each goal's metric then,
+# w1_won_<i> = 1 once all three were met (its reward is then in the claims).
+
+func week_event() -> Dictionary:
+	## The event on today: {i, name, goals, left_s, won}, or {}.
+	var dp := days_played()
+	for i in Data.WEEK_ONE.size():
+		var ev: Dictionary = Data.WEEK_ONE[i]
+		if int(ev["day"]) == dp:
+			return {"i": i, "name": String(ev["name"]), "goals": ev["goals"], "left_s": 86400.0 - fposmod(_local_now(), 86400.0),
+				"won": float(counters.get("w1_won_%d" % i, 0.0)) >= 1.0}
+	return {}
+
+
+func week_reward() -> float:
+	## What finishing today's three pays (the number the card shows).
+	return maxf(Data.DAILY_REWARD_MIN, reward_income() * Data.WEEK_ONE_REWARD_H)
+
+
+func week_tick() -> void:
+	## Sets the day's starting counts, and pays once every goal is met.
+	var ev := week_event()
+	if ev.is_empty():
+		return
+	if int(counters.get("w1_day", -1)) != days_played():
+		counters["w1_day"] = float(days_played())
+		for g in (ev["goals"] as Array).size():
+			counters["w1_b%d" % g] = metric(String(ev["goals"][g][0]))
+	if bool(ev["won"]):
+		return
+	for g in (ev["goals"] as Array).size():
+		if week_have(g) < float(ev["goals"][g][1]):
+			return
+	var i := int(ev["i"])
+	counters["w1_won_%d" % i] = 1.0
+	var r := week_reward()
+	add_reward("week1:%d" % i, "goal", "%s: all three done" % String(ev["name"]), r)
+	GameLog.info("event", "Week one event won: %s" % String(ev["name"]))
+	goal_done.emit("week", String(ev["name"]), r)
+
+
+func week_have(g: int) -> float:
+	## Progress on goal g of today's week-one event (0 outside one).
+	var ev := week_event()
+	if ev.is_empty() or int(counters.get("w1_day", -1)) != days_played() or g >= (ev["goals"] as Array).size():
+		return 0.0
+	var m := metric(String(ev["goals"][g][0]))
+	var b := float(counters.get("w1_b%d" % g, m))
+	if m < b:
+		counters["w1_b%d" % g] = m
+		b = m
+	return minf(m - b, float(ev["goals"][g][1]))
 
 
 func city_have(g: int) -> float:

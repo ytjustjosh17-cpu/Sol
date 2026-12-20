@@ -1206,6 +1206,16 @@ const MEGA_BUILD_H := [12.0, 18.0, 24.0, 30.0]
 # all three wins that event's badge (looks only, never money). A missed one
 # comes back the same month next year. Names are made up. [name, goals]
 # where each goal is [metric (Game.metric, a lifetime count), amount, words].
+# Week one (1.12.x fun pass, "days 5 to 7 feel samey"): your 5th, 6th and 7th
+# days played each bring a one-day event, three goals counted from that day
+# (the same metrics as city events). All three pay WEEK_ONE_REWARD_H hours of
+# reward income, once, through the Goals claims. Made-up names.
+const WEEK_ONE := [
+	{"day": 5, "name": "Trade fair", "goals": [["expansions", 3, "Finish %s expansions on Business"], ["deals", 1, "Take %s deal on Business"], ["boosts", 2, "Press Boost on Earn %s times"]]},
+	{"day": 6, "name": "Rivals' race", "goals": [["rivals", 1, "Pass %s rival (Rivals on Profile)"], ["goals", 1, "Finish %s goal (Goals tab)"], ["taps", 200, "Tap %s times"]]},
+	{"day": 7, "name": "Founders' day", "goals": [["props", 1, "Buy %s property (Invest)"], ["expansions", 4, "Finish %s expansions on Business"], ["taps", 300, "Tap %s times"]]},
+]
+const WEEK_ONE_REWARD_H := 2.0
 const CITY_EVENT_DAYS := 7
 const CITY_EVENTS := [
 	["New Year Lights", [["taps", 5000, "Tap %s times"], ["goals", 10, "Finish %s goals (Goals tab)"], ["suns", 8, "Catch %s golden suns"]]],

@@ -70,6 +70,8 @@ static func badges_text() -> String:
 
 
 func refresh() -> void:
+	if _week():
+		return
 	var ev := Game.city_event()
 	if ev.is_empty():
 		var nx := Game.city_next()
@@ -102,3 +104,29 @@ func refresh() -> void:
 		var bar: Control = r[3]
 		(r[2] as ColorRect).size = Vector2(bar.size.x * clampf(have / maxf(1.0, need), 0.0, 1.0), bar.size.y)
 	_foot.text = "Badge won. It comes back next year." if Game.city_won(int(ev["key"])) else "Finish all three to win the badge."
+
+
+func _week() -> bool:
+	## 1.12.x: on days 5, 6 and 7 played, that day's event takes the card.
+	var ev := Game.week_event()
+	if ev.is_empty():
+		return false
+	_head.visible = true
+	_title.text = "Day %d: %s" % [Game.days_played(), String(ev["name"])]
+	_right.text = "%s left" % UI.dur(float(ev["left_s"]))
+	var goals: Array = ev["goals"]
+	for i in _rows.size():
+		var r: Array = _rows[i]
+		var on := i < goals.size()
+		(_lines[i] as Control).visible = on
+		(r[3] as Control).visible = on
+		if not on:
+			continue
+		var need := float(goals[i][1])
+		var have := Game.week_have(i)
+		(r[0] as Label).text = String(goals[i][2]) % Game.group(int(need))
+		(r[1] as Label).text = "%s / %s" % [Game.group(int(have)), Game.group(int(need))]
+		var bar: Control = r[3]
+		(r[2] as ColorRect).size = Vector2(bar.size.x * clampf(have / maxf(1.0, need), 0.0, 1.0), bar.size.y)
+	_foot.text = "Done. Collect it above." if bool(ev["won"]) else "Finish all three today for %s." % Game.money_short(Game.week_reward())
+	return true

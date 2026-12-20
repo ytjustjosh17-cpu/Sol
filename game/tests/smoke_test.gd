@@ -1805,6 +1805,7 @@ func _run() -> void:
 	await _c5(game, main)
 	_nights(game)
 	_side_weight(game)
+	_week_one(game)
 	await _lean(game)
 	await _service_all_tab(game)
 	_new_game(game)
@@ -7857,6 +7858,55 @@ func _side_weight(game) -> void:
 	game.demand_hold = false
 	# Landfall: the quote is Data's minutes of reward income.
 	_check(is_equal_approx(game.lf_quote("hard", 1), game.lf_income() * float(Data.LF_PAY_MIN["hard"][0]) / 60.0 * game.lf_share_next()), "side: Landfall Hard 1st pays %d minutes of income" % int(Data.LF_PAY_MIN["hard"][0]))
+
+
+func _week_one(game) -> void:
+	## 1.12.x: days 5, 6 and 7 played each bring a one-day event; all three
+	## goals pay the shown reward once, through the claims; none after day 7.
+	_eco14_setup(game)
+	game.counters["days_played"] = 4.0
+	game.week_tick()
+	_check(game.week_event().is_empty(), "week one: nothing on day 4")
+	for i in Data.WEEK_ONE.size():
+		var ev0: Dictionary = Data.WEEK_ONE[i]
+		game.counters["days_played"] = float(int(ev0["day"]))
+		game.week_tick()
+		var ev: Dictionary = game.week_event()
+		_check(not ev.is_empty() and String(ev["name"]) == String(ev0["name"]) and not bool(ev["won"]) and game.week_have(0) == 0.0, "week one: day %d is %s" % [int(ev0["day"]), String(ev0["name"])])
+		var shown: float = game.week_reward()
+		var n0: int = game.rewards.size()
+		for g in (ev0["goals"] as Array).size():
+			var k := String(ev0["goals"][g][0])
+			var need := float(ev0["goals"][g][1])
+			match k:
+				"taps":
+					game.taps += int(need)
+				"boosts":
+					game.boosts_used += int(need)
+				"rivals":
+					game.cash += 1.0e15
+					game.recalc()
+				"goals":
+					game.counters["goals_done"] = float(game.counters.get("goals_done", 0)) + need
+				"props":
+					game.cash += 1.0e15
+					for pq in range(game.property_count()):
+						if not game.prop_owned(pq):
+							game.buy_property(pq)
+							break
+				_:
+					game.counters[k] = float(game.counters.get(k, 0)) + need
+			if g < 2:
+				game.week_tick()
+				_check(game.rewards.size() == n0, "week one: %s not paid with goal %d of 3" % [String(ev0["name"]), g + 1])
+		shown = game.week_reward()   # the card's number at the moment the last goal is met (a property buy raises rent, so income)
+		game.week_tick()
+		var r: Dictionary = game.reward_for("week1:%d" % i)
+		_check(not r.is_empty() and is_equal_approx(float(r["amount"]), shown) and bool(game.week_event()["won"]), "week one: all three pay the %s shown" % game.money_short(shown))
+		game.week_tick()
+		_check(game.rewards.size() == n0 + 1, "week one: paid once")
+	game.counters["days_played"] = 8.0
+	_check(game.week_event().is_empty(), "week one: nothing after day 7")
 
 
 func _c5(game, main) -> void:

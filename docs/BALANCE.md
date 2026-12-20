@@ -45,6 +45,12 @@ Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from w
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
 
+## 1.12.x: week one, days 5 to 7 (robot before and after)
+
+Fun score gap 3: days 5 to 8 repeated the same buys, with only Property and the Bank new in days 4 to 8. Now the 5th, 6th and 7th days played each bring a one-day event on Goals (`Data.WEEK_ONE`): three goals from the city events' metrics, and `WEEK_ONE_REWARD_H` (2) hours of reward income for all three. The goals are ones a normal visit meets (expansions, a deal, boosts, a rival, a goal, a property, taps); the robot wins two or three of the three days (seed 1: Trade fair and Rivals' race; seed 2: Rivals' race). At most 6 hours of income in all, once ever.
+
+Robot, 40 days, Completion 90% day, seeds 1 to 6 (after part 2 / after this): normal 14.9 / 15.0, keen 14.6 / 14.5, greedy 15.7 / 15.6 (this: 15.3 14.8 14.8 15.3 14.9 14.8; 14.5 14.5 14.5 14.5 14.3 14.5; 15.3 15.9 15.5 15.9 15.5 15.5). Fun score, measured half: 38.6 (the probe's beats count goals, but its "first-ever things" don't include events; the rebirth curve's noise is larger than this change).
+
 ## 1.12.x: side systems that matter (robot before and after)
 
 Fun score gap 2: companies and dividends made 98% of income; Landfall under 1%, rent 0% late, videos about 3%, and the casino shut for the whole first run. Target: each side system 5 to 15% of income for a player who uses it, at the same pace.
