@@ -217,7 +217,7 @@ func _my_pc_top() -> Control:
 
 func _in_my_pc() -> bool:
 	var top := _my_pc_top()
-	return top is PcAppPage or (top != null and Lazy.is_a(top, Lazy.PC_DESKTOP))
+	return Lazy.is_a(top, Lazy.PC_APP_PAGE) or (top != null and Lazy.is_a(top, Lazy.PC_DESKTOP))
 
 
 func _installer_open() -> bool:
@@ -225,8 +225,8 @@ func _installer_open() -> bool:
 	var top := _my_pc_top()
 	if top == null:
 		return false
-	if top is PcAppPage:
-		return (top as PcAppPage).app_id == "installer"
+	if Lazy.is_a(top, Lazy.PC_APP_PAGE):   # Lazy: naming the class would compile the PC at start
+		return str(top.get("app_id")) == "installer"
 	if Lazy.is_a(top, Lazy.PC_DESKTOP) and top.get("shell") != null:
 		return top.get("shell").window_of("installer") != null
 	return false

@@ -766,7 +766,7 @@ func _hunt_c(g, main) -> void:
 	earn._tick()
 	_ok(String(earn._level_btn._full).begins_with("Level up"), "level tile: says Level up, not the next level's number (%s)" % earn._level_btn._full)
 	if g.boost_ready() and not g.boost_active():
-		_ok(String(earn._boost_btn._full_v) == "Tap tower first", "boost tile: before 20 taps it says to tap the tower (%s)" % earn._boost_btn._full_v)
+		_ok(String(earn._boost_btn._full_v) == "Tap first", "boost tile: before 20 taps it says to tap the tower (%s)" % earn._boost_btn._full_v)
 		g.taps = 25
 		earn._tick()
 		_ok(String(earn._boost_btn._full_v) == "Ready", "boost tile: ready says Ready (%s)" % earn._boost_btn._full_v)

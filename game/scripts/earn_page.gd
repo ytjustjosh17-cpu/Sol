@@ -1562,7 +1562,7 @@ func _tick() -> void:
 	if Game.boost_active():
 		bo.set_state("", "On · " + BusinessPage.clk(Game.boost_left()), Game.boost_left() / Game.BOOST_LEN_S, false)
 	elif Game.boost_ready() and Game.taps < 20:
-		bo.set_state("", "Tap tower first", 1.0, false, true)   # a press only says so (don't waste it before the player knows to tap)
+		bo.set_state("", "Tap first", 1.0, false, true)   # a press only says so (don't waste it before the player knows to tap)
 	elif Game.boost_ready():
 		bo.set_state("", "Ready", 1.0, best == "boost")
 	else:
