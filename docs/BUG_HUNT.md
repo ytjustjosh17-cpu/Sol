@@ -1,0 +1,119 @@
+# Bug hunt (1.12.2)
+
+The owner asked: "there are a lot of issues with the game; find them and fix them all so there are none", then "I don't just mean bugs, but how the gameplay works and other stuff".
+
+Zero bugs can't be proven. This page lists what play-testers found, how bad it is, how to see it, and what happened to it. The IDs (A1, B2 ...) match the fix groups: A rules and saves (`game_state.gd`, `game_save.gd`), B casino, C Earn, away card and guide, D pages (Business, Profile, Bank, Rebirth), E Landfall, PC shell and keys, F Kit, toasts and web.
+
+Status: **open** (found, not fixed yet), **fixed** (with a test), **left** (with the reason), **proposal** (a design change for the owner).
+
+## Wave 1: 25 testers
+
+How they played: real headless runs of the game with scripted taps (touch with a few pixels of wobble), Game calls, time skips, saves and reloads, screenshots they looked at, and the web build in Chromium. Sizes: 320 x 568, 390 x 844, 844 x 390, 768 x 1024, the PC design at 1024 x 640, 1366 x 768 and 1920 x 1080. Money from £0 to £1e44.
+
+- Bug areas (8): Earn, Business, Invest, Casino, PC, Landfall, Rebirth and saves, Web.
+- Players (17): brand new, day 3, day 10 after 2 rebirths, after 5 rebirths, day 25, 2-minute check-ins, back after a week, binge, never reads, old slow phone, optimiser, exploit hunter, three gamblers (high roller, grinder, chaser on tilt), Landfall fan, PC only, big text and Reduce motion, bored friend on day 5.
+
+Counts after removing repeats: 6 high, 55 medium, about 70 low, plus feel notes and proposals.
+
+## High
+
+| ID | Area | Bug | How to see it | Status |
+|---|---|---|---|---|
+| E1 | Landfall | Held sideways the map is a 586 x 44 strip: you can't see the island or aim | 844 x 390, open Landfall, Play | fixed |
+| A1 | Invest | Clock back then forward pays 8 h of dividends again, over and over | Own shares; set the clock back 8 h, then forward | fixed |
+| A2 | Business | Moving the clock forward finishes company expansions (up to 48 h) at once | Start an expansion, clock +7 days | fixed (expansions; coin locks and the boost wait still follow the clock, accepted) |
+| B1 | Casino | All in, Half and Max fill a rounded amount; half the time it is above your chips and Bet refuses | Chips £141,795,312,101: All in shows 142B, Bet says "You have £142B in chips" | fixed |
+| B8 | Casino | At Extra text on 320 wide, Roulette and Sic Bo run off the right (Buy, Rebet cut off); the daily wheel's result text runs off its sheet | Settings, Text size Extra, 320 x 568 | fixed (Classic slots Spin needs a scroll at Extra on 568 high) |
+
+## Medium
+
+| ID | Area | Bug | How to see it | Status |
+|---|---|---|---|---|
+| A3 | Earn | A claimed Rush or Frenzy is lost on close (not saved) | Claim a Rush, close and reopen | fixed |
+| A4 | Earn | Claiming a medal counts as earned: it finishes "Earn £X" goals and fades the head start | Claim a medal reward with an earn goal open | fixed |
+| A5 | Rebirth | A running shipping or building job is lost at rebirth, unpaid | Start a job, rebirth | fixed |
+| A6 | All | A slow phone or a hitch pays less than real time (5 fps pays 0.67x; a 4 s hitch pays 8%); the game drops to 5 fps when the shade is pulled down | Engine at 5 fps, compare cash with income | fixed (up to 5 s a frame; the shade drops to 10 fps, was 5) |
+| A7 | Web | On a phone browser nothing pays after the tab comes back until the first tap | Hide the tab, come back | fixed (no browser test here) |
+| B2 | Casino | With many chips the smallest bet is above the most a win can pay, so every bet loses | Plinko with chips 1e15 against income | fixed |
+| B3 | Casino | "Max" is only paid in full for even-money wins on table games; capped rounds say nothing | Blackjack natural at Max | fixed |
+| B4 | Casino | Buy chips opens with a negative amount when cash is in the minus | Loan payments take cash below £0, Buy chips | fixed |
+| B5 | Casino | Autospin with Reduce motion runs 14 spins a second | Reduce motion on, Auto 10 | fixed |
+| B6 | Casino | Autospin out of chips opens the Buy chips sheet by itself | Autospin with almost no chips | fixed |
+| B7 | Casino | Leaving video poker mid-hand redraws all 5 cards, losing a made hand | Deal a pair, press Back | fixed (settles as dealt) |
+| C1 | Earn | Away card says "+£40.6M in your cash" while £7.9M went to the loan; the loan line is hidden | Return after a long gap with a loan | fixed |
+| C2 | Earn | The 8 h away limit is hidden behind the small arrow | Away 11 h | fixed |
+| C3 | Earn | The away Buy row's "8 h" wait goes stale | Pause and resume with the page open | fixed |
+| C4 | Earn | "New: Bank" and "New: Goals" never show while a reward waits | Unlock Bank without claiming | fixed |
+| C5 | Earn | "Level 13 £254M" reads as your level; it is the next level's price | Earn tray | fixed |
+| C6 | Earn | Boost tile "8:00" doesn't say ready, running or cooling down | Earn tray | fixed |
+| C7 | Earn | PC: a double click on the away Claim opens another page | PC design, double click Claim | fixed |
+| C8 | Guide | Step 9 has no ring off Earn; step 10's ring is off screen; PC steps 5 to 7 name phone sections | New game, follow the guide | fixed |
+| D1 | Business | "Fill all" quotes the wrong price and count with Budget or Premium units | Premium shop, More | fixed |
+| D2 | Business | PC: a second click within 0.45 s is dropped, even on another row | PC design, click two rows fast | fixed |
+| D3 | Business | Company page 36 px too wide at 390 when Service shows | Company at 78% condition | fixed |
+| D4 | Business | Head office sells "Better managers" for £2T when the tree already made it 0%; "Stronger taps" cut at 320 | Late game, Head office | fixed |
+| D6 | Profile | Money breakdown leaves out Bank savings, so it doesn't add up | Savings in the bank, Profile | fixed (chips and deals still have no row) |
+| D7 | Invest | Miner Auto-sell says a 1% fee; it is 0.5% | My PC, Crypto Miner | fixed |
+| D8 | Bank | PC "How it works" line about Auto deposit is wrong; with a loan, terms look live but are paused; Break uses a list position | Bank page | fixed |
+| D9 | Rebirth | "Waiting won't give more points" shows when waiting gives +49%; Sprint (2 days) can't be met in a 5-day run; a double tap picks a twist | Rebirth 1 or 2, double tap Rebirth | fixed |
+| D10 | Rivals | Your row shows twice | Rivals page | fixed |
+| E2 | Landfall | Sideways end card: Play again and Home off screen; small screens hide unlocks and challenges | Finish a match at 844 x 390 | fixed |
+| E3 | Landfall | A match left open when the app was closed counts as a loss next time, silently | Close mid-match, reopen Landfall | fixed |
+| E4 | PC | The window's X ends a Landfall match without asking; Esc while typing closes the window | PC design | fixed |
+| E5 | PC | Landfall on PC says "Tap" everywhere | PC design, Landfall | fixed |
+| E6 | PC | Number keys don't match the icons you can see | Fresh PC game, press 3 | fixed |
+| E7 | PC | 1024 x 640: Stocks and Coin Wallet market list below the fold | PC design, Stocks | fixed (a "Market below" cue) |
+| F1 | All | Long toasts wider than the phone, cut on both sides | Enter a bad code | fixed |
+| F2 | All | Toasts sit over the cash figure and page titles | Level up, pass a rival | fixed |
+| F3 | Web | The browser Back button leaves the game | Open a sheet, press browser Back | fixed (home tab: a second Back stays in the game) |
+
+## Low (fix if cheap)
+
+| ID | Area | Bug | Status |
+|---|---|---|---|
+| A8 | Earn | Clock set back in play: the x3 boost's "ready in" grows | fixed |
+| A9 | Saves | Name filter lets 5 invisible direction marks through | fixed |
+| A10 | Saves | A damaged long backup code gets a vague message and an engine error | fixed (damage deep inside a code still logs an engine line) |
+| A11 | Earn | Away notes call a matured term "Interest"; reinvested dividends missing from the away total | fixed |
+| A12 | Bank | Breaking a term by list position | fixed |
+| A13 | Landfall | Rebirth closes an open match without the quit loss | fixed |
+| A14 | Landfall | Restoring an old code can re-roll a match | fixed |
+| B9 | Casino | Wording: auto stop says 20x for every choice; rakeback is paid in chips; jackpot restart line; "Over the table limit"; a jackpot on a huge stake shown as a win | fixed |
+| C9 | Earn | Rush claim row says "x2 income" (it doubles companies and rent) | fixed |
+| C10 | Wording | Phone goals say "Press"; PC strings say "Tap"; a wrong rates comment | fixed |
+| C11 | Earn | "Away 11:01" looks like a clock | fixed |
+| C12 | Earn | "Cash sitting idle? The Bank pays interest" while a loan pauses savings | fixed |
+| D5 | Business | Megaprojects perks line cut at 320 | fixed |
+| D11 | Profile | "Game done 7%" after every rebirth; two records without a date; Stats chart caption under the line | fixed ("Done this run"; record dates for Rebirths and suns left) |
+| D12 | Business | Service all with short cash; Sell sheet says "half its value" (it's 30% of what you put in) | fixed |
+| E8 | PC | Stocks and Coin Wallet row labels cut at 320 and sideways | not reproduced (a defensive refit added) |
+| E9 | Landfall | Start banner's icon clipped | fixed |
+| F4 | All | Rare engine error from a freed control during long autospin | fixed |
+| F5 | PC | Rare error when the top bar updates after closing | fixed |
+| F6 | PC | The guide bar sits over content bottom-left | left: the guide shows in the first minutes only, and any spot covers something |
+| - | All | Money past £999Dc shows as £1e36 with one figure; £999,999 shows as £1M | left: past normal play; the rounding is the short style |
+| - | Casino | At 1e29 chips small wins can't move the total (float) | left: unreachable in play |
+| - | Invest | Coins unlock early with the clock moved forward (no money gained) | open |
+| - | Invest | Holdings under a penny can't be sold | left: worth under 1p |
+| - | Web | AudioContext warning before the first tap | left: browser rule, sound starts on the first tap |
+
+## Gameplay and feel
+
+| Sev | Kind | Note | Status |
+|---|---|---|---|
+| medium | confusing | Rebirth 2 is slower than rebirth 1 and pays fewer points; runs 2 to 5 feel the same | proposal (owner is deciding tree prices and run speed) |
+| medium | unbalanced | Tapping at 7 a second pays 15 to 35 times idle income; BALANCE.md still described the removed tap heat | owner deciding; doc line fixed |
+| medium | unfair | Clock forward while paused pays 8 h each time | left: accepted by the coordinator (single player; it only helps a cheater) |
+| medium | unbalanced | The biggest loan every day is the best move all game | proposal |
+| medium | unbalanced | Graphics cards are the best buy days 3 to 15, but their payback is never shown | open |
+| medium | pointless | "Better managers" pays back in 454 days; managers lose money for active players | proposal |
+| medium | unbalanced | Savings and 7-day terms beat the best listed buy late on, but Compare never lists them | passed to the Compare helper |
+| medium | pointless | Phone Invest > Shares is one "Open in My PC" card | proposal |
+| medium | samey | Earn looks the same from £0 to £500M | proposal |
+| medium | tedious | Landfall pays 10% from the 4th match a day and nothing from the 9th; challenges reward practice matches fully | proposal |
+| medium | confusing | Times written six ways ("3h 27m", "1 h 4 min", "in 12 h") | open (cheap ones) |
+| low | clunky | Claim hides the away Buy offer; the card never suggests a new company | proposal |
+| low | confusing | Tap value falls just after "£19 a tap" (the head start fading) | proposal |
+| low | tedious | Head office and Away steps rebought every run late on | proposal |
+| low | pointless | Late game: full tree, spare points buy little; rivals end at £6.9Qi | proposal |
+| low | feedback | Achievements show two counters; Settings options lack a line of help | open (cheap) |
