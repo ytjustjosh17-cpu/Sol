@@ -82,7 +82,11 @@ func _seed_for_test() -> void:
 
 func build() -> void:
 	_seed_for_test()
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # the table never scrolls while you play
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # the table never scrolls while you play...
+	# ...unless it can't fit (a 320 x 568 phone at Large or Extra text, 1.11.12:
+	# Spin sat under the tab bar with no way to reach it): then it scrolls.
+	resized.connect(_fit_scroll, CONNECT_DEFERRED)
+	scroll.get_child(0).minimum_size_changed.connect(_fit_scroll, CONNECT_DEFERRED)
 	if body.get_child_count() > 0 and not (body.get_child(0) is Label):
 		_gap = body.get_child(0) as Control
 	# Fill the screen, so the dock sits on the bottom bar on every game.
@@ -1020,6 +1024,19 @@ static func desk_keys_short(full: String, bets := false) -> String:
 				keep.append(String(p).strip_edges())
 				break
 	return "  ·  ".join(PackedStringArray(keep))
+
+
+func _fit_scroll() -> void:
+	if not is_instance_valid(scroll) or scroll.get_child_count() == 0:
+		return
+	# The page's own height is the room (a scroll that can't scroll grows to
+	# its content and runs off the screen instead).
+	var need := (scroll.get_child(0) as Control).get_combined_minimum_size().y
+	var room := size.y - scroll.offset_top
+	if need > room + 0.5:
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if Kit.desktop else ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	else:
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 
 
 func go_word() -> String:
@@ -3267,6 +3284,22 @@ class BetBar extends HBoxContainer:
 			Kit.toast("Max bet: %s" % Game.money_short(value))
 			_chose())
 		add_child(mx)
+		if not Kit.desktop:
+			_fit_narrow()
+			Kit.layout_changed.connect(func(_l: bool): _fit_narrow())
+
+	func _fit_narrow() -> void:
+		## A narrow phone (320 units at Extra text, 1.11.12): the bar was wider
+		## than the screen and Max ran off it. Tighter gaps and side padding.
+		var tight := Kit.column_width() < 320.0
+		add_theme_constant_override("separation", 4 if tight else 6)
+		for b in [half, dbl, mx]:
+			for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+				if (b as Button).has_theme_stylebox_override(st):
+					var sb := (b as Button).get_theme_stylebox(st).duplicate() as StyleBox
+					sb.content_margin_left = 4.0 if tight else 14.0
+					sb.content_margin_right = 4.0 if tight else 14.0
+					(b as Button).add_theme_stylebox_override(st, sb)
 
 	func _icon_b(kind: String, w: float) -> Button:
 		## Minus and plus as drawn icons (an ASCII "-" read as a dash).

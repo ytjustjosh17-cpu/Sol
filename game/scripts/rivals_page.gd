@@ -46,6 +46,10 @@ func build() -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 12)
 	body.add_child(_list)
+	var under_pin := Control.new()   # the last rivals scroll clear of the pinned "You" row (1.11.12)
+	under_pin.custom_minimum_size.y = 68.0
+	under_pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(under_pin)
 	# One card on a phone, a grid of rows when wide. Only the rows are
 	# rebuilt; which groups are open stays as it was.
 	Kit.layout_changed.connect(func(_l: bool):

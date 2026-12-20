@@ -283,6 +283,10 @@ static func code_sheet(title := "Restore from cloud", lead := "The code from you
 		{"text": "Continue", "style": "primary", "call": func(): _cloud_fetch(box.text)},
 		{"text": "Cancel", "style": "secondary"},
 	], true, box)
+	# The keyboard's Enter is Continue (its button can sit under the keyboard).
+	box.text_submitted.connect(func(t: String):
+		Kit.close_top()
+		_cloud_fetch(t))
 
 
 static func _cloud_fetch(text: String) -> void:
@@ -416,6 +420,10 @@ func _rename(n: int) -> void:
 			_fill()},
 		{"text": "Cancel", "style": "secondary"},
 	], true, box)
+	box.text_submitted.connect(func(t: String):   # the keyboard's Enter is Save
+		Game.rename_slot(n, t)
+		_fill()
+		Kit.close_top())
 
 
 func _ask_copy(path: String, at: float) -> void:

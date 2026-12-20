@@ -480,6 +480,11 @@ func _pages() -> Array:
 		["Coin", func(): return AssetDetail.new("coin", "SHIB")],
 		["PC", func(): return load("res://scripts/pc/pc_desktop_page.gd").new()],
 	]
+	# Every casino game as a phone page (a computer hosts them in the Casino section).
+	for gm in ([] if desktop else CasinoPage.GAMES):
+		var path := String(gm[3])
+		var arg := String(gm[4])
+		out.append(["game " + String(gm[0]), func(): return load(path).new(arg) if arg != "" else load(path).new()])
 	for a in ([] if desktop else Data.PC_APPS):   # a computer opens apps as windows on the PC section
 		var id := String(a["id"])
 		out.append(["app " + id, func(): return load("res://scripts/pc/pc_app_page.gd").new(id)])

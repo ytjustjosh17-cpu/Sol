@@ -1,5 +1,13 @@
 # Changelog
 
+## Big text and small phones: every button in reach
+
+- Sun Forge on a small phone at Large or Extra text: Auto, Spin and Quick sat under the tab bar. A casino table that can't fit now scrolls, so Spin is always in reach.
+- Video poker at Extra text on a small phone: the cards and the bet bar were wider than the screen and Max ran off it. The cards and the bar now fit.
+- Rename a game and Restore from cloud: the keyboard's Enter now does Save or Continue (the button could sit under the keyboard).
+- Rivals: the last rivals no longer hide under your pinned "You" row.
+- The jackpot show: Back skips it, like a tap, instead of leaving the game behind it.
+
 ## Every list scrolls with a finger
 
 - On a phone, PC apps and pages now scroll wherever your finger starts. Before, a drag that began on a card, a choice bar or a picture did nothing, so some apps (Landfall, Coin Wallet, Stocks, the Miner, Camera, Studio, Pip) felt stuck and Landfall's "Start x2" could not be reached.

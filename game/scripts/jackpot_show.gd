@@ -87,6 +87,9 @@ func _ready() -> void:
 	_tw = create_tween()
 	_tw.tween_method(_set_t, 0.0, life(), life())
 	_tw.tween_callback(queue_free)
+	# Back (Android) or Esc skips the show, like a tap, instead of leaving
+	# the game behind it (1.11.12).
+	Kit.add_overlay(self, skip)
 
 
 func life() -> float:

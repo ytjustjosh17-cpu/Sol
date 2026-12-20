@@ -114,7 +114,20 @@ func build_game() -> void:
 		_result.add_theme_font_size_override("font_size", UI.FS_FIGURE)
 		_hint.custom_minimum_size = Vector2(168, 40)
 		under.custom_minimum_size.y = 40
+	else:
+		# A narrow phone (320 units at Extra text, 1.11.12): five 64 cards
+		# made the page wider than the screen and Max ran off it.
+		_fit_phone_cards()
+		Kit.layout_changed.connect(func(_l: bool): _fit_phone_cards())
 	_show_idle_line()
+
+
+func _fit_phone_cards() -> void:
+	var room := Kit.column_width() - 36.0 - 16.0   # the cabinet's insets and the gaps between cards
+	var cw := floorf(clampf(room / 5.0, 44.0, CARD.x))
+	var sz := Vector2(cw, floorf(cw * CARD.y / CARD.x))
+	for c in _cards:
+		(c as CardSlot).set_card(sz)
 
 
 func in_jackpot() -> bool:
