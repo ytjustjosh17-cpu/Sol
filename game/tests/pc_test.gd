@@ -846,6 +846,21 @@ func _wiring() -> void:
 		_ok(not sp._seg.visible and (sp._title_label == null or not sp._title_label.visible), "hosted on a phone: no tabs, no big title")
 		_ok(sp._margin.get_theme_constant("margin_bottom") <= 16 and sp.body.get_child(0).custom_minimum_size.y <= 8.0, "hosted on a phone: no top gap or room for the tab bar")
 		_buttons_ok("Stocks", _top(), _top().get_global_rect())
+		for sz in [Vector2i(320, 568), Vector2i(844, 390)]:
+			root.size = sz
+			await _settle(0.6)
+			sp.refresh()
+			await _settle(0.3)
+			var cut: Array = []
+			for sym in sp._share_rows:
+				var rr = sp._share_rows[sym]
+				if rr.is_visible_in_tree() and rr.sub_l.visible:
+					var fnt: Font = rr.sub_l.get_theme_font("font")
+					if fnt.get_string_size(rr.sub_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, rr.sub_l.get_theme_font_size("font_size")).x > rr.sub_l.size.x + 0.5:
+						cut.append("%s '%s' %d > %d" % [sym, rr.sub_l.text, int(fnt.get_string_size(rr.sub_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, rr.sub_l.get_theme_font_size("font_size")).x), int(rr.sub_l.size.x)])
+			_ok(cut.is_empty(), "Stocks market rows are never cut with ... at %dx%d %s" % [sz.x, sz.y, str(cut.slice(0, 2))])
+		root.size = Vector2i(390, 844)
+		await _settle(0.6)
 		var r: Control = sp._share_rows["NRV"]
 		sp.scroll.ensure_control_visible(r)
 		await _settle(0.3)
@@ -864,6 +879,17 @@ func _wiring() -> void:
 		_ok(sp._title_label == null or not sp._title_label.visible, "hosted on a computer: the window's title bar is the title")
 		var win = main._pages[main.SEC_PC].shell.window_of("stocks")
 		_ok(win != null and win.size.x >= minf(900.0, main._pages[main.SEC_PC].shell.layer.size.x - 40.0), "Stocks opens wide (%s)" % (str(win.size) if win != null else "none"))
+		# A laptop's window (1024x640) is one column: the cue shows, where the Market list is; room for two columns and it goes.
+		root.size = Vector2i(1024, 640)
+		await _settle(0.8)
+		var one: bool = sp._content_w() < sp.TWO_MIN
+		_ok(one and sp._mkt_cue != null and sp._mkt_cue.is_visible_in_tree() and sp._mkt_cue.get_parent() == sp._right and sp._mkt_cue.get_index() == 0, "a one-column Stocks window says where the Market list is (cue on top, content %d wide)" % int(sp._content_w()))
+		sp._mkt_cue.pressed.emit()
+		await _settle(0.3)
+		_ok(sp.scroll.scroll_vertical > 0 or sp._mkt.get_global_rect().position.y < sp.scroll.get_global_rect().end.y, "and the cue goes to it")
+		root.size = Vector2i(1440, 900)
+		await _settle(0.8)
+		sp.scroll.scroll_vertical = 0
 		sp._details("NRV")
 		await _settle(0.7)
 		var insp = main._stack.back() if not main._stack.is_empty() else null

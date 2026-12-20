@@ -804,6 +804,7 @@ func _apply_short() -> void:
 		match_box.add_child(match_foot)
 	side.visible = on and phase == "play"
 	growth_l.visible = not on
+	status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if on else TextServer.AUTOWRAP_OFF   # two lines beside the map
 	top_m.add_theme_constant_override("margin_top", 2 if on else 4)
 	top_m.add_theme_constant_override("margin_bottom", 2 if on else 4)
 	status_m.add_theme_constant_override("margin_top", 0 if on else 6)

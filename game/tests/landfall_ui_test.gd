@@ -256,6 +256,7 @@ func _run() -> void:
 	await _pause(app)
 	await _finish(app)
 	await _leave()
+	await _abandoned()
 	await _big_match()
 	await _size_and_speed()
 	await _stale()
@@ -613,6 +614,29 @@ func _leave() -> void:
 	_ok(g.cash < cash0 + maxf(1.0, g.lf_quote("easy", 1) * 0.5), "and pays nothing")
 
 
+func _abandoned() -> void:
+	## A match left open by a killed app: the next Landfall says it counted as a
+	## loss (and the rank points); the Leave box names the cost on Normal.
+	g.lf["rp"] = 40
+	g.lf_start("normal")
+	(g.lf["open"] as Dictionary)["at"] = g.now() - Data.LF_MIN_S - 5.0
+	_ok(g.lf_open().get("diff", "") == "normal", "a Normal match is open with no window")
+	_clear_toasts()
+	var app = await _open()
+	var lost: int = int(Data.LF_RP_LOSS["normal"])
+	_ok(g.lf_open().is_empty() and _toasted("Your last match was left open: it counted as a loss (-%d rank points)" % lost), "opening Landfall says the cut-off match counted as a loss and the points")
+	_ok(int(g.lf_rank()["pts"]) == 40 - lost, "and the points were taken (%d)" % int(g.lf_rank()["pts"]))
+	app.diff = "normal"
+	g.lf_start("normal")
+	(g.lf["open"] as Dictionary)["at"] = g.now() - Data.LF_MIN_S - 5.0
+	_ok(app.leave_cost() == lost, "the Leave box would cost %d points on Normal after %d s (%d)" % [lost, int(Data.LF_MIN_S), app.leave_cost()])
+	(g.lf["open"] as Dictionary)["at"] = g.now()
+	_ok(app.leave_cost() == 0, "and nothing in the first %d s" % int(Data.LF_MIN_S))
+	g.lf_abandon()
+	g.lf["rp"] = 0
+	await _close(app)
+
+
 func _big_match() -> void:
 	## Level 25 through the real screen: the Continent in a team game, with
 	## your perk, your unlocked buildings, then zoomed in, then finished.
@@ -730,6 +754,7 @@ func _sideways() -> void:
 			app._after_pick()
 		await _settle(0.2)
 		await _fit("Match at " + tag, app)
+		await _shot("side_" + tag)
 		var want := 200.0 if sz.y < 480 else 160.0
 		_ok(app.view.size.y >= want, "the map is at least %d tall at %s (%d)" % [int(want), tag, int(app.view.size.y)])
 		_ok(_area(app).grow(1.0).encloses(app.send_bar.get_global_rect()) and _area(app).grow(1.0).encloses(app.acts.get_global_rect()), "the slider and the build buttons sit inside the window at %s" % tag)
@@ -752,6 +777,7 @@ func _sideways() -> void:
 		app._xp_lines()
 		app._fit_overlays()
 		await _settle(0.4)
+		await _shot("side_end_" + tag)
 		var win := _area(app).grow(1.0)
 		for b in [app.again_b, app.home_b, app.replay_b]:
 			_ok(win.encloses(b.get_global_rect()) and b.is_visible_in_tree(), "the end card's %s is on screen at %s (%s)" % [b.text, tag, b.get_global_rect()])

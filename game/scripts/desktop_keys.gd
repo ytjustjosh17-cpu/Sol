@@ -8,7 +8,7 @@ extends RefCounted
 ## [group, [[key, what it does], ...]]
 const GROUPS := [
 	["Sections", [
-		["1 to 9", "Earn, Business, Goals, My PC, Property, Bank, Items, Achievements, Stats"],
+		["1 to 9", "The sections showing in the sidebar, in order (the number is beside each)"],
 		["R", "Rebirth"],
 		["C", "Casino"],
 		["P", "Profile"],

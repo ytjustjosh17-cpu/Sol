@@ -768,12 +768,12 @@ func _refresh_tab() -> void:
 					# A narrow row (a fold's cover, an app window) drops the word "shares", then the price.
 					var q := qty_short(held)
 					var pt := AssetDetail.price_text(p)
-					r.set_texts_change(st[1], _sub_fit(r, ["%s shares · %s" % [q, pt], "%s · %s" % [q, pt], "%s shares" % q, q]), Game.money_short(held * p), Game.change_pct(st[0], 1440))
+					r.set_texts_change(st[1], _sub_alts(r, ["%s shares · %s" % [q, pt], "%s · %s" % [q, pt], "%s shares" % q, q]), Game.money_short(held * p), Game.change_pct(st[0], 1440))
 				else:
 					# Its ticker (news names it) and what it pays, so shares compare without
 					# opening each one. How much it swings is on its own page.
 					var dp := AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))
-					r.set_texts_change(st[1], _sub_fit(r, ["%s · Pays %s a day" % [st[0], dp], "%s · %s a day" % [st[0], dp], String(st[0])]), AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
+					r.set_texts_change(st[1], _sub_alts(r, ["%s · Pays %s a day" % [st[0], dp], "%s · %s a day" % [st[0], dp], String(st[0])]), AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
 		1:
 			_sum_sub.text = "My property"
 			_sum_value.text = Game.money(Game.props_value())
@@ -823,7 +823,7 @@ func _refresh_tab() -> void:
 					var up_t := "%d of %d upgrades" % [ups, Data.IMPROVEMENTS.size()] if ups < Data.IMPROVEMENTS.size() else "Fully upgraded"
 					var up_s := "%d/%d upgrades" % [ups, Data.IMPROVEMENTS.size()] if ups < Data.IMPROVEMENTS.size() else "Upgraded"
 					# Narrow rows keep the place with a shorter count, so every row says the same things.
-					r.set_texts(p[0], _sub_fit(r, ["%s · %s" % [p[1], up_t], "%s · %s" % [p[1], up_s], up_s, String(p[1])]), Game.money_short(Game.prop_value(i)), "+%s /h" % Game.money_short(Game.prop_rent(i)))
+					r.set_texts(p[0], _sub_alts(r, ["%s · %s" % [p[1], up_t], "%s · %s" % [p[1], up_s], up_s, String(p[1])]), Game.money_short(Game.prop_value(i)), "+%s /h" % Game.money_short(Game.prop_rent(i)))
 					r.set_locked(false)
 				else:
 					var price := Game.prop_price(i)
@@ -831,7 +831,7 @@ func _refresh_tab() -> void:
 					# Not affordable yet: a lock and how far off it is, not a faded row.
 					var togo := "%s to go" % Game.money_short(price - Game.cash)
 					# Narrow: how far off it is matters more than the town (never "£121K t...").
-					var sub: String = p[1] if can else _sub_fit(r, ["%s · %s" % [p[1], togo], togo])
+					var sub: String = _sub_alts(r, [String(p[1])]) if can else _sub_alts(r, ["%s · %s" % [p[1], togo], togo])
 					r.set_texts(p[0], sub, Game.money_short(price), "%s /h" % Game.money_short(Game.rent_quote(i)))
 					r.set_locked(not can)
 		2:
@@ -869,10 +869,10 @@ func _refresh_tab() -> void:
 				var cp := Game.price(c[0])
 				if held > 0.0:
 					var cq := "%s %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0]]
-					r.set_texts_change(c[1], _sub_fit(r, ["%s · %s" % [cq, AssetDetail.price_text(cp)], cq, AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])])]), Game.money_short(held * cp), Game.change_pct(c[0], 1440))
+					r.set_texts_change(c[1], _sub_alts(r, ["%s · %s" % [cq, AssetDetail.price_text(cp)], cq, AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])])]), Game.money_short(held * cp), Game.change_pct(c[0], 1440))
 				else:
 					var sw := "%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))]
-					r.set_texts_change(c[1], _sub_fit(r, [sw if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])], sw, String(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
+					r.set_texts_change(c[1], _sub_alts(r, [sw if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])], sw, String(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
 
 
 # ---- the Invest tab's app cards (1.7) ---------------------------------------
@@ -1004,6 +1004,21 @@ func _refresh_pc_card(tab: int) -> void:
 		if not bool(a["builtin"]) and Game.app_installed(String(a["id"])):
 			apps += 1
 	r.set_texts("My PC", "%s · %d app%s" % [Data.OS_NAME, apps, "" if apps == 1 else "s"])
+
+
+func _sub_alts(r: Row, texts: Array) -> String:
+	## _sub_fit, and again whenever the row's second line changes width (a
+	## window opened, turned or resized after the row was first filled), so a
+	## line that no longer fits takes its shorter words instead of a "...".
+	r.set_meta("sub_alts", texts)
+	if not r.has_meta("sub_alts_hooked"):
+		r.set_meta("sub_alts_hooked", true)
+		r.sub_l.resized.connect(func():
+			if is_instance_valid(r) and r.sub_l.visible:
+				var t := _sub_fit(r, r.get_meta("sub_alts"))
+				if r.sub_l.text != t:
+					r.sub_l.text = t)
+	return _sub_fit(r, texts)
 
 
 static func _sub_fit(r: Row, texts: Array) -> String:

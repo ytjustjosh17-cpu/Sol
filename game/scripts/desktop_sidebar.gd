@@ -52,6 +52,7 @@ var quit_btn: Button
 var _quit_icon: Icon
 var _quit_label: Label
 var _locked := {}    # index -> true while the section is shut (Casino before it opens)
+var _badge_why := {}   # index -> the dot's reason (kept for the tooltip when keys renumber)
 var _why := {}       # index -> when a shut section opens (C1: "Opens at £50K net worth")
 var key_focus: DeskFocus
 
@@ -65,10 +66,14 @@ static func order() -> Array:
 	return out
 
 
+static var _live: Array = []   # the sections showing open now (a hidden or locked one has no number); empty until a sidebar knows
+
+
 static func numbered() -> Array:
-	## The sections keys 1 to 9 count through: the order shown, less those
-	## with a key of their own (R, C and P).
-	return order().filter(func(i): return not DeskKeys.SECTION_KEYS.has(int(i)))
+	## The sections keys 1 to 9 count through: the ones showing open, in the
+	## order shown, less those with a key of their own (R, C and P). A hidden
+	## or locked section takes no number, so the icons and the keys agree.
+	return order().filter(func(i): return not DeskKeys.SECTION_KEYS.has(int(i)) and (_live.is_empty() or _live.has(int(i))))
 
 
 static func key_section(n: int) -> int:
@@ -147,6 +152,7 @@ func _ready() -> void:
 	quit_btn.visible = not WebHost.on()   # 1.9: a browser tab is closed by the browser (the game saves as it goes)
 	resized.connect(_fit_height)
 	set_active(0)
+	_renumber()
 	# Casino opens mid-game (the Rebirth tree): show it open within a second.
 	var t := Timer.new()
 	t.wait_time = 1.0
@@ -367,6 +373,7 @@ func set_badge(i: int, on: bool, why := "") -> void:
 	## the dot is never a riddle.
 	if _btns.has(i):
 		_want_dot[i] = on
+		_badge_why[i] = why
 		(_dots[i] as Panel).visible = on and i != _active
 		(_btns[i] as Button).tooltip_text = String(_tips[i]) + ("\n" + why if on and why != "" else "")
 
@@ -384,6 +391,7 @@ func set_gate(i: int, open: bool, near: bool, why: String) -> void:
 	else:
 		_why.erase(i)
 	set_shown(i, open, why)
+	_renumber()
 
 
 func set_shown(i: int, on: bool, why := "Opens in the Rebirth tree") -> void:
@@ -416,6 +424,27 @@ func set_shown(i: int, on: bool, why := "Opens in the Rebirth tree") -> void:
 	if lk != null:
 		lk.visible = not on and _full
 	_paint(i, b.is_hovered())
+	_renumber()
+
+
+func _renumber() -> void:
+	## Keys 1 to 9 count only the sections showing open: when that set changes,
+	## every key beside a section and its tooltip are written again.
+	var live: Array = []
+	for i in order():
+		if is_shown(int(i)):
+			live.append(int(i))
+	if live == _live:
+		return
+	_live = live
+	for i in _btns.keys():
+		if _locked.has(i) or not _keys.has(i):
+			continue
+		var k := key_of(int(i))
+		(_keys[i] as Label).text = k
+		_tips[i] = String((_labels[i] as Label).text) + ("  (%s)" % k if k != "" else "")
+		var b: Button = _btns[i]
+		b.tooltip_text = _tips[i] + ("\n" + String(_badge_why.get(i, "")) if bool(_want_dot.get(i, false)) and String(_badge_why.get(i, "")) != "" else "")
 
 
 func is_shown(i: int) -> bool:

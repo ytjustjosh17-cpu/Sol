@@ -55,6 +55,7 @@ var _stake_note: Label
 var _mkt_w := -1.0
 var _bot_p: DeskPanel        # Shares (1.8): the Bot Trader's panel; 1.9: a small link to Pip (the base page's _pip_link)
 var _cols2 := -1
+var _mkt_cue: Button         # a hosted window in one column: the way down to the Market list
 
 const RANGES := AssetDetail.RANGES      # 1.7: 1H, 1D, 1W and 1M
 const RANGE_MIN := AssetDetail.RANGE_MIN
@@ -616,6 +617,21 @@ func _arrange() -> void:
 		for n in right:
 			_place_in(n, _right)
 		_left.visible = not left.is_empty()
+	# A narrow app window shows the chart first and the Market list far below:
+	# say so, and one click goes there.
+	if hosted() and not two:
+		if _mkt_cue == null:
+			_mkt_cue = DeskUI.button("Market below: pick a name", "plain", "Go to the list of names to pick from")
+			_mkt_cue.name = "MarketCue"
+			_mkt_cue.pressed.connect(func():
+				if scroll != null and is_instance_valid(_mkt):
+					scroll.ensure_control_visible(_mkt)
+					scroll.scroll_vertical = int(_mkt.global_position.y - scroll.global_position.y + scroll.scroll_vertical - 8.0))
+		if _mkt_cue.get_parent() != _right:
+			_right.add_child(_mkt_cue)
+		_right.move_child(_mkt_cue, 0)
+	if _mkt_cue != null:
+		_mkt_cue.visible = hosted() and not two
 	var mw := (cw - sw - 16.0) if two else cw
 	if absf(mw - _mkt_w) >= 1.0:
 		_mkt_w = mw
