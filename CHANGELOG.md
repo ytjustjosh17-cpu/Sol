@@ -7,6 +7,8 @@
 - Backup codes are far shorter: about 300 characters for a new game (was about 2,900) and about 6,300 after weeks of play (was about 13,000). They start with S2. Old SOL1 codes still work, and a typo is caught before anything changes.
 - In a phone browser: the keyboard now opens for codes, bets and names, pasting a code works (a box you paste into), the game saves when you switch apps, and a long press no longer selects the page. Full screen is hidden where the browser can't do it.
 
+Released as v1.12.0.
+
 ## Big text and small phones: every button in reach
 
 - Sun Forge on a small phone at Large or Extra text: Auto, Spin and Quick sat under the tab bar. A casino table that can't fit now scrolls, so Spin is always in reach.

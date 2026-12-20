@@ -70,3 +70,7 @@ bots. Nothing paid.
 - 1.12.0: the match (A), with bots balanced.
 - 1.12.1: levels, ranks, challenges, profile (B), robot checked.
 - 1.12.2: fixes from the review and play.
+
+## Result
+
+Released as **1.12.0** (20 Dec 2026), with everything else on main (speed, stress fixes, rebirth tree prices, usability sweep, move codes). Both parts (the match and the levels) went out together: they were ready at the same time. Engine 0.12 ms a tick on a 12-rival Continent; on screen about 0.9 ms a frame (phone) and 0.8 ms (PC) for Landfall's own work. Bot win rates in BALANCE.md "Landfall rivals (1.12)" (casual Easy 72 to 83%, Normal 52 to 58%, Hard 22 to 34%). Pacing robot Completion 90%: 15.10 days before, 14.70 after (inside 0.5). Left for later: the PC match leaves the side rail empty until chips or feed lines appear; skilled players are only a little better than casual in Continent team games.
