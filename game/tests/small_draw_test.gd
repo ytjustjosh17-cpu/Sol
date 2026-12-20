@@ -164,5 +164,47 @@ func _run() -> void:
 		_ok(now == before, "%dx%d: every page%s drawn with no polygon the engine can't fill (%d)" % [sz.x, sz.y, " and casino game" if _games_at(sz) else "", now - before])
 		before = now
 	_ok(drawn > 100, "screens drawn (%d)" % drawn)
+	await _long_toast()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _long_toast() -> void:
+	## F1/F2: a very long toast wraps inside the screen (at most 3 lines) and,
+	## on a phone, sits at the foot clear of the top title and cash area.
+	root.size = Vector2i(1280, 720) if desk else Vector2i(320, 640)
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await _frames(4)
+	kit.clear_passing()
+	var txt := "t doesn't look like a code. It has 10 letters and numbers, a Sol backup code is much longer than that, so check the whole code was copied and try again."
+	kit.toast(txt)
+	await _frames(6)
+	var pill: Control = kit._toast
+	_ok(pill != null and is_instance_valid(pill), "a long toast shows")
+	if pill != null and is_instance_valid(pill):
+		var scr: Vector2 = kit.screen()
+		var r := pill.get_global_rect()
+		_ok(r.size.x <= scr.x - 31.0, "long toast is narrower than the screen less gutters (%d of %d)" % [r.size.x, scr.x])
+		var lab: Label
+		for c in pill.get_children():
+			if c is Label:
+				lab = c
+		_ok(lab != null and lab.autowrap_mode != TextServer.AUTOWRAP_OFF and lab.max_lines_visible == 3, "long toast wraps to at most 3 lines")
+		await create_timer(0.7).timeout
+		r = pill.get_global_rect()
+		_ok(r.position.x >= 0.0 and r.end.x <= scr.x, "long toast is inside the screen sideways")
+		_ok(r.end.y <= scr.y, "long toast is inside the screen downwards")
+		if not desk:
+			_ok(r.position.y > scr.y * 0.5, "phone toast sits low, clear of the title and the cash (y %d of %d)" % [r.position.y, scr.y])
+	kit.clear_passing()
+	if not desk:
+		# F3: the browser's Back reaches the game as the phone's back request.
+		main.show_page(0)
+		await _frames(2)
+		main._back_armed = false
+		kit.back_pressed()
+		_ok(main._back_armed, "Kit.back_pressed() is the phone's back: on Earn it arms 'Swipe again to exit'")
+		kit.clear_passing()
+	main.queue_free()
+	await _frames(2)

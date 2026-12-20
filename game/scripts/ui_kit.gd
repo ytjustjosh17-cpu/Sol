@@ -37,6 +37,8 @@ func _ready() -> void:
 	add_child(sfx)
 	get_tree().node_added.connect(_on_node_added)
 	_read_dp_override()
+	if OS.has_feature("web"):
+		_hook_browser_back()
 	if desktop:
 		window = DeskWindow.new()
 		window.name = "DeskWindow"
@@ -624,13 +626,16 @@ func _on_node_added(n: Node) -> void:
 		_let_drags_through.call_deferred(n)
 
 
-static func _let_drags_through(c: Control) -> void:
+static func _let_drags_through(o: Variant) -> void:
 	## 1.11.12: a plain Control or panel takes every touch by default (STOP),
 	## so a drag that started on one (a card, a spacer, a Segmented, a header)
 	## never reached the list behind it: on a phone half of a PC app or a
 	## page could not be scrolled. Inside a scroll view, let it pass through
 	## (it still gets its own input first). meta "keep_stop" opts out.
-	if not is_instance_valid(c) or not c.is_inside_tree() or c.mouse_filter != Control.MOUSE_FILTER_STOP:
+	if not is_instance_valid(o):
+		return   # freed before the deferred call (a typed Control argument errors then)
+	var c := o as Control
+	if c == null or not c.is_inside_tree() or c.mouse_filter != Control.MOUSE_FILTER_STOP:
 		return
 	if c is ScrollContainer or c is Slider or c is ScrollBar or c is SpinBox or c is LineEdit or c is TextEdit or c.has_meta("keep_stop"):
 		return
@@ -1530,6 +1535,26 @@ func _present_alert(root: Control, card: Control, col: Control, dim: ColorRect) 
 	tw.tween_property(dim, "color:a", dim_alpha(), 0.2)
 
 
+# ---- browser Back (F3) -------------------------------------------------------
+
+var _back_cb: JavaScriptObject   # kept alive while the page runs
+
+
+func _hook_browser_back() -> void:
+	## The page keeps one history entry of its own (export_presets.cfg
+	## head_include) and puts it back on every Back press, then calls
+	## window.solBack: the same back request Android sends, so a sheet
+	## closes, a page pops, a tab goes home, and on Earn "Swipe again to exit"
+	## shows (a browser tab itself is closed by the browser).
+	_back_cb = JavaScriptBridge.create_callback(func(_a: Array): back_pressed())
+	JavaScriptBridge.get_interface("window").solBack = _back_cb
+
+
+func back_pressed() -> void:
+	## A back request to every node, as the phone's back gesture does.
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+
+
 # ---- toast ------------------------------------------------------------------
 
 func toast(text: String, red_mark := false) -> void:
@@ -1550,7 +1575,7 @@ func toast(text: String, red_mark := false) -> void:
 		pill = _desk_dialog_panel()
 		pill.add_theme_stylebox_override("panel", _desk_toast_box())
 	else:
-		pill = GlassPanel.new(22.0, Color(0.035, 0.133, 0.145, 0.88), 10.0)
+		pill = GlassPanel.new(22.0, SHEET_TINT, 10.0)   # F2: solid, so the cash never ghosts through
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.modulate.a = 0.0
 	pill.position = Vector2(-1000, -1000)
@@ -1576,16 +1601,37 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 	if not is_instance_valid(pill):
 		return
 	var scr := screen()
-	var w := l.get_minimum_size().x + (52.0 if red_mark else 40.0)
-	pill.size = Vector2(w, 44)
+	# F1: wrap inside the page (never wider than the screen less gutters),
+	# at most 3 lines; a short note stays one line.
+	var pad := 52.0 if red_mark else 40.0
+	var max_w := maxf(120.0, minf(scr.x - 32.0, 440.0 if desktop else maxf(column_width(), 288.0)))
+	var w := l.get_minimum_size().x + pad
+	var ph := 44.0
+	if w > max_w:
+		w = max_w
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.max_lines_visible = 3
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.custom_minimum_size.x = w - pad
+		l.size = Vector2(w - pad, 0)
+		await get_tree().process_frame
+		if not is_instance_valid(pill):
+			return
+		ph = maxf(44.0, l.get_minimum_size().y + 24.0)
+	pill.size = Vector2(w, ph)
 	if desktop:
 		_present_corner_toast(pill, l, w, scr)
 		return
-	var y := top_inset + 62.0   # under the cash pill, never on top of it
+	# F2: the phone's lane is the foot of the screen, just above the tab bar
+	# (a side rail: above the bottom edge), so the title, the cash and the
+	# hero stay seen. Slides up from below.
+	var y := scr.y - bottom_inset - (16.0 if rail else 104.0) - ph
+	var dir := 1.0
 	var pc_y := _pc_toast_y()
 	if pc_y >= 0.0:
 		y = pc_y   # 1.7: My PC's window title bars and desktop icons stay clear
-	pill.position = Vector2((scr.x - w) / 2.0, y - 60.0)
+		dir = -1.0
+	pill.position = Vector2((scr.x - w) / 2.0, y + (40.0 if dir > 0.0 else -60.0))
 	# In, wait, out: one step after another (parallel() pairs each fade with
 	# its slide). A parallel tween here once ran the way out during the wait.
 	var tw := pill.create_tween()
@@ -1593,7 +1639,7 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 	tw.parallel().tween_property(pill, "modulate:a", 1.0, 0.2)
 	# Long enough to read: at least 2.6 s, longer for longer messages.
 	tw.tween_interval(toast_time(l.text))
-	tw.tween_property(pill, "position:y", y - 40.0, Motion.d(0.3)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(pill, "position:y", y + 40.0 * dir, Motion.d(0.3)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(pill, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(func():
 		pill.queue_free()
@@ -1650,11 +1696,11 @@ func _present_corner_toast(pill: Control, l: Label, w: float, scr: Vector2) -> v
 	## Desktop: a small note in the bottom-right corner that slides in from
 	## the right and leaves the same way; it never covers the page header.
 	var x := scr.x - w - 24.0
-	var y := scr.y - 44.0 - 24.0
+	var y := scr.y - pill.size.y - 24.0
 	# 1.7: over My PC it sits above the taskbar (its clock and heat stay seen).
 	var tb := get_tree().get_first_node_in_group("pc_taskbar") as Control
 	if tb != null and tb.is_visible_in_tree():
-		y = minf(y, tb.get_global_rect().position.y - 44.0 - 12.0)
+		y = minf(y, tb.get_global_rect().position.y - pill.size.y - 12.0)
 	pill.position = Vector2(x + 24.0, y)
 	# One step after another; parallel() pairs the fade with each slide.
 	var tw := pill.create_tween()

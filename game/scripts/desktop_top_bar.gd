@@ -328,7 +328,7 @@ func _on_changed() -> void:
 	if now - _last_ms >= 250:
 		_last_ms = now
 		refresh()
-	elif not _queued:
+	elif not _queued and is_inside_tree():   # F5: Game.changed can fire after the bar left the tree
 		_queued = true
 		get_tree().create_timer(0.26).timeout.connect(func():
 			_queued = false

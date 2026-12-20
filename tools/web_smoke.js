@@ -89,6 +89,13 @@ async function boot(page, url, logs) {
   }
   ok(save && Number(save.taps) > 0, `taps count and the game saves into the browser (${save ? save.taps : 'no save'} taps)`);
   if (shot) await page.screenshot({ path: shot });
+  // Browser Back stays in the game: the page holds a history entry and puts it
+  // back on every Back press, then tells the game (window.solBack).
+  ok(await page.evaluate(() => !!(history.state && history.state.sol)), 'the page holds its own history entry (Back does not leave)');
+  ok(await page.evaluate(() => typeof window.solBack === 'function'), 'the game listens for the browser Back (window.solBack)');
+  await page.evaluate(() => { window.__backs = 0; const f = window.solBack; window.solBack = () => { window.__backs++; return f(); }; history.back(); });
+  await page.waitForTimeout(800);
+  ok(await page.evaluate(() => window.__backs === 1 && !!(history.state && history.state.sol)), 'Back reaches the game once and the entry comes back');
   // 1.12: phones get the soft keyboard for text boxes, and a hidden tab saves at once.
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   ok(html.includes('"experimentalVK":true'), 'phones get the soft keyboard (experimental_virtual_keyboard)');
