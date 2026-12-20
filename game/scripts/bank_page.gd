@@ -555,7 +555,7 @@ func _on_break(i: int) -> void:
 	Kit.sheet("Break this term?", "Now: %s (%s%%), no interest.\nWait %s: %s." % [Game.money_short(float(t["amount"]) * (1.0 - Data.TERM_BREAK_FEE)), back_pct(), Plain.dur(float(t["left_s"])), Game.money_short(float(t["payout"]))], [
 		{"text": "Keep it", "style": "primary"},
 		{"text": "Break", "style": "plain", "call": func():
-			var got: float = Game.call("break_term_id", tid)   # owner A adds it (dynamic call so this branch parses alone); after the merge call it directly
+			var got: float = Game.break_term_id(tid)   # by id: a term that ends while the sheet is open can't shift which one breaks
 			if got > 0.0:
 				Kit.toast("%s back" % Game.money_short(got), true)
 				Game.flush_changes()},
