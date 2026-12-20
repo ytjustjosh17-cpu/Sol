@@ -316,6 +316,7 @@ func _ready() -> void:
 	_away_buy_sub = _away_line(bv, 13, UI.SUB)
 	_away_open_l = _away_line(bv, 13, UI.SUB)
 	_away_open_l.visible = false
+	_away_open_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long company name wraps (big text, narrow phones)
 	_away_buy_btn = UI.pill("Buy", UI.TEXT, UI.INK, 15, 24)
 	_away_buy_btn.name = "AwayBuy"
 	UI.paint_outline(_away_buy_btn, UI.TEXT, 24)   # Claim stays the card's one filled button

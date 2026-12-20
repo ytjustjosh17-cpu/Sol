@@ -1092,7 +1092,7 @@ func _wiring() -> void:
 		await _settle(0.4)
 		earn.refresh()
 		await _settle(0.4)
-		_ok(g.pc_refund() == 0.0 and not earn._away.visible, "Got it marks it seen and the card goes")
+		_ok(g.pc_refund() == 0.0 and (not earn._away.visible or earn._away_kept), "Got it marks it seen and the card goes (or stays as the kept buy offer)")
 	else:
 		g.away_unseen = false
 		earn.refresh()
