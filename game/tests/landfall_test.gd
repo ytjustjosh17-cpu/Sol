@@ -1909,11 +1909,11 @@ func _perks_and_daily() -> void:
 		var d: Dictionary = Sim.daily_opts(day)
 		maps[d.map] = true
 		teams[d.teams] = true
-		ok = ok and (d.map in ["island", "archipelago", "continent", "river"]) and d.rivals >= 3 and d.rivals <= 12 and d.seed >= 0 and (d.teams == 0 or d.teams == 2)
-		ok = ok and (d.teams == 0 and d.allies == 0 or d.teams == 2 and d.allies == 1 and d.rivals >= 3)
+		ok = ok and (d.map in ["island", "archipelago", "continent", "river"]) and d.rivals >= 3 and d.rivals <= 12 and d.seed >= 0 and (d.teams == 0 or d.teams == (2 if d.map == "island" else 3))
+		ok = ok and (d.teams == 0 and d.allies == 0 or d.teams > 0 and d.allies == (2 if d.map == "continent" else 1) and d.rivals == (d.allies + 1) * d.teams - 1)
 		if d.map == "continent":
 			ok = ok and d.rivals >= 8
-	_ok(ok and maps.size() == 4 and teams.size() == 2, "90 days: every map kind comes up, teams sometimes, rivals in range")
+	_ok(ok and maps.size() == 4 and teams.size() >= 2, "90 days: every map kind comes up, teams sometimes, rivals in range")
 	var days_differ: bool = Sim.daily_opts(1) != Sim.daily_opts(2) or Sim.daily_opts(2) != Sim.daily_opts(3)
 	_ok(days_differ and Sim.daily_opts(5).seed != Sim.daily_opts(6).seed, "another day, another mix and seed")
 	# map "daily" through the constructor gives the day's mix.

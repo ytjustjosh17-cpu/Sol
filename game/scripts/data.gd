@@ -466,6 +466,7 @@ const LF_XP_MAP := {"island": 1.0, "archipelago": 1.2, "continent": 1.4, "river"
 const LF_XP_TEAM := 1.1
 const LF_XP_RIVAL_STEP := 0.03    # each rival over 4 adds this (0.9 to 1.3 in all)
 const LF_XP_CAP := 400            # most one match gives (before the practice quarter)
+const LF_PRACTICE_XP_N := 6        # practice matches a day that give XP; later ones give none
 const LF_XP_PRACTICE := 0.25      # a match past LF_PAID_PER_DAY pays no money: a quarter of the XP
 const LF_TAKEN_MAX := 3000        # what one match may report (a cheap guard, never reached)
 const LF_KOS_MAX := 12

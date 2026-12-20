@@ -1647,3 +1647,5 @@ Win rates, `tests/landfall_bots.gd`, n = 200 a cell, casual / skilled (cautious 
 | Daily (n = 100) | mixed | 76 / 92 | 53 / 73 | 26 / 43 |
 
 No match ended in the first minute and none stalled. Average end on Normal (casual): Island 301 s (team 247), Archipelago 440 (358), Continent 536 (439), River 416 (333). A Continent match runs headless in about 0.5 to 0.9 s.
+
+1.12 review: practice matches give a quarter of the XP for `LF_PRACTICE_XP_N` (6) a day, then none, and a practice win never takes the first-win bonus. Leaving a paid Normal or Hard match after `LF_MIN_S` takes off the last place's rank points (`LF_RP_LOSS`). Challenge XP shows as its own part on the end card.

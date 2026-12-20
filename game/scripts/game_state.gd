@@ -13445,8 +13445,15 @@ func lf_open() -> Dictionary:
 
 
 func lf_abandon() -> void:
-	## Closes the open match with no pay (quit, or the app closed).
-	if not (lf.get("open", {}) as Dictionary).is_empty():
+	## Closes the open match with no pay (quit, or the app closed). Leaving a
+	## paid Normal or Hard match after LF_MIN_S costs the last place's rank
+	## points (1.12 review: quitting a lost match must not dodge the loss).
+	var o: Dictionary = lf.get("open", {})
+	if not o.is_empty():
+		var df := String(o.get("diff", ""))
+		var paid_match := bool(o.get("full", false)) or bool(o.get("late", false))
+		if paid_match and now() - float(o.get("at", 0.0)) >= Data.LF_MIN_S:
+			lf["rp"] = maxi(0, int(lf.get("rp", 0)) - int(Data.LF_RP_LOSS.get(df, 0)))
 		lf["open"] = {}
 		_save_soon = true
 		_mark()
@@ -13495,7 +13502,7 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 		_pay(pay + bonus)   # a reward (Auto deposit banks it)
 		_bump("lf_paid", pay + bonus)
 	lf["xp"] = mini(1000000000, int(lf.get("xp", 0)) + int(xq["xp"]))
-	if bool(inf["won"]) and int(lf.get("xw", -1)) < today:
+	if bool(inf["won"]) and not practice and int(lf.get("xw", -1)) < today:
 		lf["xw"] = today
 	lf["rp"] = maxi(0, int(lf.get("rp", 0)) + rp_d)
 	var tot: Dictionary = lf["tot"]
@@ -13809,12 +13816,15 @@ func lf_xp_quote(diff: String, place: int, out: bool, players: int, info := {}) 
 	if total > Data.LF_XP_CAP:
 		parts.append(["Match limit", Data.LF_XP_CAP - total])
 		total = Data.LF_XP_CAP
-	if bool(inf["won"]) and int(lf.get("xw", -1)) < _today():
+	var practice := _lf_practice(diff)
+	if bool(inf["won"]) and not practice and int(lf.get("xw", -1)) < _today():
 		parts.append(["First win today", Data.LF_XP_FIRST_WIN])
 		total += Data.LF_XP_FIRST_WIN
-	if _lf_practice(diff):
-		var q := int(round(float(total) * Data.LF_XP_PRACTICE))
-		parts.append(["Practice match", q - total])
+	if practice:
+		# A quarter, and nothing after LF_PRACTICE_XP_N practice matches a day (no farming).
+		var late := int(lf.get("day", -1)) == _today() and int(lf.get("plays", 0)) > Data.LF_PAID_PER_DAY + Data.LF_PRACTICE_XP_N
+		var q := 0 if late else int(round(float(total) * Data.LF_XP_PRACTICE))
+		parts.append(["Practice limit" if late else "Practice match", q - total])
 		total = q
 	return {"xp": total, "parts": parts}
 

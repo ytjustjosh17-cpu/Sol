@@ -12,6 +12,7 @@
 - Every 10 levels add 1% to your income, up to 10% at level 100.
 - Ranks against the bots, from Bronze to Champion. Good places on Hard move you up fastest.
 - Three daily and three weekly challenges. Finish one and its XP is yours at once.
+- Leaving a Normal or Hard match after the first 45 seconds counts as a loss for your rank. Practice matches give XP for 6 matches a day, then none.
 - A Landfall profile: level, XP bar, rank, challenges, looks and stats. The end card shows the XP you earned and what it was for.
 
 ## Landfall: bigger maps, teams and new buildings

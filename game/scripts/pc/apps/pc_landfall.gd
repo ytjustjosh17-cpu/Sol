@@ -2178,17 +2178,22 @@ func finish() -> void:
 func _xp_lines() -> void:
 	## XP gained and its parts, your level bar, a rank change, what unlocked and
 	## the challenges finished: nothing shows when Game gave no XP.
-	var has := paid.has("xp")
+	var has := paid.has("xp") and bool(paid.get("ok", true))
 	xp_box.visible = has
 	if not has:
 		return
-	var xp := int(paid.get("xp", 0))
+	# Challenge XP is paid on top of the match's: shown as its own part so the
+	# total is what was added (a number shown is the number paid).
+	var cx := int(paid.get("challenge_xp", 0))
+	var xp := int(paid.get("xp", 0)) + cx
 	xp_l.text = "+%s XP" % Game.group(xp)
 	var parts: Array = []
 	for e in paid.get("parts", []):
 		var pr: Array = e
 		if pr.size() >= 2 and int(pr[1]) != 0:
 			parts.append("%s %s%d" % [String(pr[0]), "+" if int(pr[1]) > 0 else "", int(pr[1])])
+	if cx > 0:
+		parts.append("Challenges +%d" % cx)
 	parts_l.text = " · ".join(parts)
 	parts_l.visible = parts_l.text != ""
 	var l0 := int(paid.get("level_from", 1))

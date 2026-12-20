@@ -4415,6 +4415,23 @@ func _lf112(game) -> void:
 	game.lf["ch"]["d"] = game._today() + 5
 	game._lf_days_to(game._today())
 	_check(int(game.lf["xw"]) == game._today() and int(game.lf["ch"]["d"]) == game._today(), "lf 1.12: a clock pulled back keeps today's markers used")
+	# Review fixes: leaving a paid Normal or Hard match after LF_MIN_S costs rank points; a
+	# quick leave does not; practice XP stops after LF_PRACTICE_XP_N practice matches a day.
+	game.lf["rp"] = 50
+	game.lf["open"] = {"diff": "hard", "seed": 1, "at": game.now() - Data.LF_MIN_S - 5.0, "full": true, "late": false}
+	game.lf_abandon()
+	var rp_left: int = int(game.lf["rp"])
+	game.lf["open"] = {"diff": "hard", "seed": 1, "at": game.now() - 5.0, "full": true, "late": false}
+	game.lf_abandon()
+	_check(rp_left == 50 - int(Data.LF_RP_LOSS["hard"]) and int(game.lf["rp"]) == rp_left, "lf 1.12: leaving a paid Hard match late costs rank points, a quick leave does not")
+	game.lf["day"] = game._today()
+	game.lf["plays"] = Data.LF_PAID_PER_DAY + Data.LF_PRACTICE_XP_N + 1
+	game.lf["open"] = {"diff": "easy", "seed": 1, "at": game.now() - 60.0, "full": false, "late": false}
+	var late_q: Dictionary = game.lf_xp_quote("easy", 1, false, 4, {"taken": 200})
+	game.lf["plays"] = Data.LF_PAID_PER_DAY + 1
+	var early_q: Dictionary = game.lf_xp_quote("easy", 1, false, 4, {"taken": 200})
+	game.lf["open"] = {}
+	_check(int(late_q["xp"]) == 0 and int(early_q["xp"]) > 0, "lf 1.12: practice XP stops after the day's practice allowance (%d, %d)" % [int(late_q["xp"]), int(early_q["xp"])])
 	game.sim_time = keep_sim
 	_new_game(game, true)
 

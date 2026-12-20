@@ -539,11 +539,12 @@ func _finish(app) -> void:
 	_ok(g.cash >= cash0 + pay * 0.999, "the pay reached cash (%s)" % g.money_short(pay))
 	_ok(app.won_l.text == ("+" + g.money_short(pay) if pay > 0.0 else "No pay"), "the card shows what was paid (%s)" % app.won_l.text)
 	var xp: int = int(app.paid.get("xp", -1))
+	var cxp: int = int(app.paid.get("challenge_xp", 0))
 	var psum := 0
 	for e in app.paid.get("parts", []):
 		psum += int(e[1])
-	_ok(xp > 0 and psum == xp and app.xp_box.visible and app.xp_l.text == "+%s XP" % g.group(xp), "Game's XP shows on the card and its parts add up (%d = %d, %s)" % [xp, psum, app.xp_l.text])
-	_ok(g.lf_xp() == xp and int(app.paid["level_from"]) == 1 and String(app.paid["rank_from"]) == "Bronze" and app.level_l.text.begins_with("Level %d" % int(app.paid["level_to"])), "it is in Game's total and the card's level line follows (%s)" % app.level_l.text)
+	_ok(xp > 0 and psum == xp and app.xp_box.visible and app.xp_l.text == "+%s XP" % g.group(xp + cxp), "Game's XP shows on the card and its parts add up (%d = %d, %s)" % [xp, psum, app.xp_l.text])
+	_ok(g.lf_xp() == xp + cxp and int(app.paid["level_from"]) == 1 and String(app.paid["rank_from"]) == "Bronze" and app.level_l.text.begins_with("Level %d" % int(app.paid["level_to"])), "it is in Game's total and the card's level line follows (%s)" % app.level_l.text)
 	var inf: Dictionary = app.finish_info(app.sim.result(), 1, false)
 	_ok(inf["map"] == "island" and inf["mode"] == "ffa" and int(inf["rivals"]) == app.sim.player_count() - 1 and int(inf["builds"]) == int(app.sim.stats(1)["builds"]), "lf_finish was given the map, mode, rivals and builds (%s)" % str(inf))
 	var cash1: float = g.cash
@@ -1635,7 +1636,7 @@ func _alliance_chips2(app) -> void:
 
 func _end_extras(app) -> void:
 	## The end card's XP block and the replay.
-	var had_xp: bool = app.paid.has("xp")
+	var had_xp: bool = app.paid.has("xp") and bool(app.paid.get("ok", true))
 	_ok(app.xp_box.visible == had_xp, "the XP block shows only when Game gave XP (%s)" % str(had_xp))
 	var keep: Dictionary = app.paid
 	app.paid = {"pay": 100.0, "xp": 340, "parts": [["Land", 120], ["Knockouts", 60], ["Place", 100], ["Builds", 0], ["Win", 60]], "level_from": 7, "level_to": 8, "unlocked": ["Bombard", "Factory"], "rank_from": "Silver", "rank_to": "Gold", "challenges": ["Take 200 land in one match"]}
