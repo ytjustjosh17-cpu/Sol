@@ -566,6 +566,37 @@ func _x2_by_finger() -> void:
 	await _pop_all()
 
 
+func _start_menu_stays() -> void:
+	## A tap on the Start menu's own header (not a row) keeps it open; a tap
+	## outside closes it. (Panels inside a page let drags through since
+	## 1.11.12; the menu's panel must still keep its taps.)
+	await _pop_all()
+	root.size = Vector2i(390, 844)
+	await _settle(0.1)
+	if desktop:
+		main.open_pc("")
+	else:
+		await _push(load("res://scripts/pc/pc_desktop_page.gd").new())
+	await _settle(0.3)
+	var shell: Node = main.find_child("PcShell", true, false)
+	if shell == null:
+		_ok(false, "the PC desktop opens")
+		return
+	shell.toggle_menu()
+	await _settle(0.2)
+	var m = shell.menu
+	var head: Vector2 = (m.panel as Control).get_global_rect().position + Vector2(60, 12)
+	await _wobble_tap(head)
+	await _settle(0.2)
+	_ok(is_instance_valid(m) and not m.is_queued_for_deletion(), "a tap on the Start menu's header keeps it open")
+	if is_instance_valid(m) and not m.is_queued_for_deletion():
+		var out: Vector2 = root.get_visible_rect().size * Vector2(0.9, 0.3)
+		await _wobble_tap(out)
+		await _settle(0.2)
+		_ok(not is_instance_valid(m) or m.is_queued_for_deletion(), "a tap outside the Start menu closes it")
+	await _pop_all()
+
+
 func _max_window_close() -> void:
 	## A computer: a maximised PC window's Close (top right) takes the click
 	## (the corner secret used to sit over it and swallow it).
@@ -695,6 +726,7 @@ func _run() -> void:
 	await _self_checks()
 	if touch and not desktop:
 		await _x2_by_finger()
+	await _start_menu_stays()
 	if desktop:
 		await _max_window_close()
 	for d in (DESK_SIZES if desktop else PHONE_SIZES):

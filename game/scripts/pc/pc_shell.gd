@@ -746,9 +746,17 @@ class DeskIcon:
 		get_parent().move_child(self, -1)   # over the other icons
 		scale = Vector2(1.08, 1.08)
 		modulate.a = 0.85
+		_hold_scroll(true)
+
+	func _hold_scroll(on: bool) -> void:
+		## A held icon moves; the desktop under it must not scroll (1.11.12).
+		var sc := get_parent().get_parent() as ScrollContainer
+		if sc != null:
+			sc.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_PASS
 
 	func _end_drag() -> void:
 		dragging = false
+		_hold_scroll(false)
 		scale = Vector2.ONE
 		modulate.a = 1.0
 		dropped.emit()

@@ -17,6 +17,7 @@ var rows: Array = []   # the row buttons, in order
 func _init() -> void:
 	name = "StartMenu"
 	mouse_filter = Control.MOUSE_FILTER_STOP   # the catcher: a press outside closes
+	set_meta("keep_stop", true)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
@@ -29,6 +30,7 @@ func build(apps: Array, at_bottom: float) -> void:
 	panel = Control.new()
 	panel.name = "Panel"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.set_meta("keep_stop", true)   # a press on the panel never reaches the catcher (it would close)
 	panel.draw.connect(_draw_panel)
 	add_child(panel)
 	var y := 3.0 + head_h + 6.0
