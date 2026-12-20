@@ -3,6 +3,7 @@
 ## Set prices on the PC and the Bot Trader
 
 - The PC, every app, internet levels, PC parts, wallpapers, the Bot Trader's bots and its upgrades now cost one set price (a set price a level for parts and upgrades). They no longer get dearer as you get richer. Later levels and better bots are fixed goals spread across the game. The full list is in docs/PRICES.md.
+- The guide's "install an app" step now says how much to save for the cheapest app (the Camera, £1K), or to install Notepad free, so it never leaves you in App Installer with nothing to buy.
 
 ## Something new on days 5, 6 and 7
 

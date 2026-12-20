@@ -7104,6 +7104,8 @@ func _fixed_prices(game) -> void:
 		return d
 	var small: Dictionary = got.call()
 	_check(small == want.call(), "prices: every PC, app, part, wallpaper and bot price is its Data number")
+	var cheap: String = Guide._cheapest_app()
+	_check(cheap != "" and game.app_price(cheap) <= 2.0 * Data.PC_PRICE, "prices: the guide's app step names a paid app about as cheap as the PC (%s, %s)" % [cheap, game.money_short(game.app_price(cheap))])
 	game.cash = 1.0e9
 	game.open_business("shop", "Sam's Shop")
 	if game.biz.has("shop"):

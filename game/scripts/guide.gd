@@ -134,6 +134,12 @@ func _step_text() -> String:
 		"pc":
 			if not Game.pc_owned() and Game.cash < Game.pc_price():
 				return "Save %s for a PC: shares and crypto live on it" % Game.money_short(Game.pc_price())
+		"app":
+			# 1.12.x: set prices. Name the cheapest paid app while it is out of
+			# reach, so the step never ends where nothing can be bought.
+			var cheap := _cheapest_app()
+			if cheap != "" and Game.cash < Game.app_price(cheap):
+				return "%s to %s for %s, or install Notepad free" % [tap, Game.money_short(Game.app_price(cheap)), String(Data.pc_app(cheap)["name"])]
 		# C1: name only what is open (the Bank and Property open later).
 		"invest":
 			if not Game.unlock_open("property"):
@@ -170,6 +176,17 @@ func _step_target() -> String:
 	if key == "goals" and main != null and main._current != 0 and not Kit.desktop:
 		return "tab0"   # a computer has Goals in the sidebar wherever you are
 	return String(STEPS[_step][2])
+
+
+static func _cheapest_app() -> String:
+	## The cheapest paid app App Installer offers now ("" with none).
+	var best := ""
+	for a in Data.PC_APPS:
+		var id := String(a["id"])
+		var p := Game.app_price(id)
+		if p > 0.0 and Game.app_block_reason(id) == "" and (best == "" or p < Game.app_price(best)):
+			best = id
+	return best
 
 
 static func _first_unit_cost() -> float:
