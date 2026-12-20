@@ -643,6 +643,59 @@ func _review_dec(g) -> void:
 		if int(n["cost"]) > 0 and int(n["cost"]) != RebirthTree.depth_price(float(n["base_cost"]), int(n.get("depth", 1))):
 			deep_ok = false
 	_ok(deep_ok and RebirthTree.depth_price(10.0, 1) == roundi(10.0 * Data.RBP_TREE_X), "every node's price is its base x RBP_TREE_X x the depth curve (depth 1 as before)")
+	# The owner's case: about £3T, about 90 nodes owned near the centre and a
+	# rebirth worth 1,184 points. After v54 the same nodes and spare points,
+	# and those 1,184 points buy far fewer of the next nodes.
+	var d_own: Dictionary = g.to_dict().duplicate(true)
+	var own90 := {"core": true}
+	var v53_spent := 0
+	while own90.size() < 91:
+		var pick := ""
+		for n in RebirthTree.nodes():
+			var id := String(n["id"])
+			if own90.has(id) or int(n["cost"]) <= 0:
+				continue
+			var linked := false
+			for l in n.get("links", []):
+				linked = linked or own90.has(String(l))
+			if linked and (pick == "" or int(n["cost_v53"]) < int(RebirthTree.node(pick)["cost_v53"])):
+				pick = id
+		own90[pick] = true
+		v53_spent += int(RebirthTree.node(pick)["cost_v53"])
+	d_own["version"] = 53
+	d_own["cash"] = 3.0e12
+	d_own["rebirth"]["nodes"] = own90.duplicate()
+	d_own["rebirth"]["earned"] = v53_spent + 40
+	d_own["rebirth"]["mastery"] = {}
+	var m_own: Dictionary = g._migrate(d_own)
+	var new_spent := 0
+	for id in own90.keys():
+		new_spent += int(RebirthTree.node(String(id)).get("cost", 0))
+	_ok((m_own["rebirth"]["nodes"] as Dictionary).size() == 91 and int(m_own["rebirth"]["earned"]) - new_spent == 40 and float(m_own["cash"]) == 3.0e12,
+		"v54, a save like the owner's (90 nodes, £3T): every node kept and 40 spare points stay 40")
+	var buys := []
+	for key in ["cost_v53", "cost"]:
+		var have := own90.duplicate()
+		var pts := 1184
+		var k := 0
+		while true:
+			var best := ""
+			for n in RebirthTree.nodes():
+				var id := String(n["id"])
+				if have.has(id) or int(n["cost"]) <= 0:
+					continue
+				var ok_l := false
+				for l in n.get("links", []):
+					ok_l = ok_l or have.has(String(l))
+				if ok_l and (best == "" or int(n[key]) < int(RebirthTree.node(best)[key])):
+					best = id
+			if best == "" or int(RebirthTree.node(best)[key]) > pts:
+				break
+			pts -= int(RebirthTree.node(best)[key])
+			have[best] = true
+			k += 1
+		buys.append(k)
+	_ok(int(buys[1]) * 3 <= int(buys[0]) * 2, "1,184 points after 90 nodes buy %d nodes now, %d at the old prices (at most two thirds)" % [buys[1], buys[0]])
 	# A game's name keeps no hidden or direction-flipping characters.
 	var was: String = g.slot_name(1)
 	var kept: String = g.rename_slot(1, "Sam\u200b\u202e\ufeffs game")

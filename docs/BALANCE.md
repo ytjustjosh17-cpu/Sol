@@ -89,6 +89,8 @@ x1.12 on other robots (80 days): rate seed 2 13% after rebirth 3, half on day 63
 
 The owner's case, modelled on the nodes in depth order (about 70 cheap centre nodes owned, then 1,184 points): before 92 nodes, after 46. The centre nodes stay cheap (5 to 12 points), so a big rebirth still buys a run of them; making that "a handful" would need dearer centre nodes too, which makes the first rebirths (42 and 36 points) buy almost nothing (owner's call).
 
+Fun score (`tools/fun_score.py`, seeds 1 to 3, 60 days), before (ce53021) then after: 35.9 to 38.7 of 50; rebirth 1.8 to 2.9 of 7 (late runs alike 0.75 to 0.4; run lengths 3.9 / 6.0 / 15.6 / 8.3 / 3.0 / 2.0 x6 to 3.9 / 6.0 / 15.6 / 7.0 / 8.3 / 5.7 / 7.3 / 6.0), dead visits after day 40 22.5% to 0%, choice 2.2 to 3.5. Run 2 is still no faster than run 1 in money terms (ratio 1.0: the head start only buys from run 3); left for a later change. The owner-like save check (stress_test): 90 cheap nodes owned, then 1,184 points buy 38 nodes, 86 at the old prices. `Game.loan_spend_gain` now keys its one-second cache on the game's clock, not the wall clock, so robot runs with rebirths repeat.
+
 The 1.11.x target for the whole tree (45 to 50 days) no longer applies: half the tree in about two months of play is the new mark, the whole tree a long goal (owner's call to set a number). rebirth_test checks the total (300,000 to 600,000) and stress_test the v54 step and every node's price.
 
 ## 1.11.x: tired taps removed (robot before and after)
