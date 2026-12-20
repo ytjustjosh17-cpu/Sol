@@ -201,7 +201,9 @@ func build_game() -> void:
 	_roll_b = primary("Roll", _on_roll)
 	for b in [_undo_b, _again_b]:
 		(b as Button).size_flags_horizontal = Control.SIZE_FILL
-		(b as Button).custom_minimum_size = Vector2(72, PRIMARY_H)
+		(b as Button).custom_minimum_size = Vector2(60, PRIMARY_H)
+		RoulettePage.tight(b)
+	_roll_b.clip_text = true   # three buttons on the narrowest phone at Extra text: Roll never widens the row
 	dock_row([_undo_b, _roll_b, _again_b])
 	if Kit.desktop:
 		_undo_b.tooltip_text = "Undo the last chip  (Backspace)"
@@ -903,7 +905,7 @@ func refresh() -> void:
 	elif again > 0.0:
 		_roll_b.text = "Rebet · " + Game.money_short(again)
 	else:
-		_roll_b.text = "Roll · " + Game.money_short(total) if total > 0.0 else "Place a bet to roll"
+		_roll_b.text = "Roll · " + Game.money_short(total) if total > 0.0 else "Place a bet"
 	set_go(_roll_b, not _rolling and (total > 0.0 or again > 0.0))
 	# A computer: while the main button says "Rebet · £X" it is the one
 	# Rebet on screen (R still rebets, see desk_key).

@@ -92,13 +92,18 @@ func _layout() -> void:
 	## its side): the wheel on the left, prize and button beside it. Height
 	## decides, not width: a tablet held upright keeps the tall card.
 	var short := Kit.screen().y < 620.0
-	vertical = not short
-	_view.custom_minimum_size = Vector2(190, 190) if short else Vector2(0, 260)
+	# Beside the wheel only when the card is wide enough for the prize column
+	# too (a 320 unit phone at Extra text ran the result off the right edge):
+	# else the wheel sits above, smaller, and the sheet scrolls.
+	var beside := short and Kit.sheet_width() >= 380.0
+	vertical = not beside
+	_view.custom_minimum_size = Vector2(190, 190) if beside else (Vector2(0, 140) if short else Vector2(0, 260))
 	if Kit.desktop and Kit.screen().y >= 900.0:
 		_view.custom_minimum_size = Vector2(0, 360)   # a computer: a bigger wheel on a tall window
 	# Beside the wheel the key takes the room there (a fixed 240 ran off the card).
 	_cap.custom_minimum_size.x = 0.0 if short else 240.0
 	_rate.custom_minimum_size.x = 0.0 if short else 240.0
+	_prize.custom_minimum_size.x = 0.0
 
 
 func _show() -> void:

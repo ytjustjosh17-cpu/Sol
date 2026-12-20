@@ -53,6 +53,8 @@ func build_game() -> void:
 	# The screen sits in its bezel (drawn once); only the curve redraws.
 	_cab = Cabinet.new()
 	_cab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if not Kit.desktop:
+		_cab.custom_minimum_size.y = 200.0   # the ladder's labels never overlap on a short phone at Extra text: the page scrolls instead
 	area.add_child(_cab)
 	_graph = Graph.new()
 	_cab.add_child(_graph)
@@ -205,7 +207,7 @@ func _on_go() -> void:
 	Game.ui["crash_round"] = _round   # saved with the stake, so it can't re-roll
 	if not Game.casino_stake(bet):
 		Game.ui.erase("crash_round")
-		Kit.toast("Over the table limit")
+		Kit.toast("That bet isn't allowed")
 		Motion.shake(_go)
 		return
 	Kit.sound("tap")

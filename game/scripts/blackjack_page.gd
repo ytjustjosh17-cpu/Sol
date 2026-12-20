@@ -252,7 +252,10 @@ func _fit_chip_row() -> void:
 	for c in chips:
 		(c as Control).visible = true
 	var i := chips.size() - 1
-	while i >= 2 and _idle_row.get_combined_minimum_size().x > dock.size.x + 0.5:
+	# The frame's width, not the dock's: a dock wider than its room (the content
+	# pushed it) would always say it fits.
+	var room := minf(dock.size.x, _frame_w()) if not Kit.desktop else dock.size.x
+	while i >= 2 and _idle_row.get_combined_minimum_size().x > room + 0.5:
 		(chips[i] as Control).visible = false
 		i -= 1
 

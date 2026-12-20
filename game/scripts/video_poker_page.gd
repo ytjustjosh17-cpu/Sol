@@ -369,7 +369,7 @@ func _on_go() -> void:
 		offer_chips()
 		return
 	if not Game.casino_stake(bet, 1.0, false):
-		Kit.toast("Over the table limit")
+		Kit.toast("That bet isn't allowed")
 		Motion.shake(_go)
 		return
 	Kit.sound("tap")
@@ -428,8 +428,13 @@ func _draw_now(animate: bool) -> void:
 
 
 func _settle_on_leave() -> void:
-	## Leaving mid-hand draws with the cards held and pays the result.
+	## Leaving mid-hand draws with the cards held and pays the result. With
+	## nothing held the hand is settled as dealt (no draw): leaving never throws
+	## away a made hand.
 	if _phase == "hold":
+		if not _holds.has(true):
+			for i in _holds.size():
+				_holds[i] = true
 		_draw_now(false)
 
 

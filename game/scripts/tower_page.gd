@@ -34,6 +34,8 @@ func build_game() -> void:
 	area.add_child(_hint)
 	_board = Board.new()
 	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if not Kit.desktop:
+		_board.custom_minimum_size.y = 264.0   # eight floors never smear on a short phone at Extra text: the page scrolls instead
 	_board.picked.connect(_on_pick)
 	area.add_child(_board)
 	if Kit.desktop:
@@ -241,7 +243,7 @@ func _on_go() -> void:
 	Game.ui["tower_round"] = r   # saved with the stake, so it can't re-roll
 	if not Game.casino_stake(bet):
 		Game.ui.erase("tower_round")
-		Kit.toast("Over the table limit")
+		Kit.toast("That bet isn't allowed")
 		Motion.shake(_go)
 		return
 	Kit.sound("tap")

@@ -39,6 +39,7 @@ func _run() -> void:
 	_plinko()
 	_races()
 	await _pages()
+	await _fixes_b()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -889,3 +890,117 @@ func _wheel_clear(main, g) -> void:
 	await create_timer(0.4).timeout
 	main._update_badges()
 	_ok(not main._nav._badges[3].visible, "wheel: the Items dot goes once the spin is used")
+
+
+func _find_btn(n: Node, text: String) -> Button:
+	if n is Button and (n as Button).text == text and (n as Button).is_visible_in_tree():
+		return n
+	for c in n.get_children():
+		var r := _find_btn(c, text)
+		if r != null:
+			return r
+	return null
+
+
+func _find_class(n: Node, cls: Script) -> Node:
+	if n.get_script() == cls:
+		return n
+	for c in n.get_children():
+		var r := _find_class(c, cls)
+		if r != null:
+			return r
+	return null
+
+
+func _fixes_b() -> void:
+	## The casino hunt fixes (B1 to B9): typed-bet buttons keep the exact amount,
+	## the ladder's floor can win, capped rounds say so, chips sheets in the
+	## minus, autoplay waits and never opens a sheet, a made poker hand stays.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	g.reset_game(true)
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.reduce_motion = true
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.buy_chips(5.0e5)
+	g.recalc()
+	# B1: All in puts the exact chips behind the rounded text; Bet takes them.
+	g.casino["chips"] = 7777777.0   # money_short rounds this UP (7.78M)
+	var got := [-1.0]
+	CasinoGame.bet_entry(1234567.0, 1.0, 2.0, func(v: float): got[0] = v)
+	await create_timer(0.4).timeout
+	_find_btn(kit, "Bet").pressed.emit()
+	await create_timer(0.2).timeout
+	_ok(absf(got[0] - 1234567.0) < 0.01, "B1: an unedited box keeps the bet exactly (%s)" % str(got[0]))
+	got[0] = -1.0
+	CasinoGame.bet_entry(1000.0, 1.0, 2.0, func(v: float): got[0] = v)
+	await create_timer(0.4).timeout
+	_find_btn(kit, "All in").pressed.emit()
+	_find_btn(kit, "Bet").pressed.emit()
+	await create_timer(0.2).timeout
+	_ok(absf(got[0] - 7777777.0) < 0.01, "B1: All in bets every chip, never over them (%s)" % str(got[0]))
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	# B2: the smallest rung is never above the full-pay bet; Max is a full-pay rung.
+	g.casino["chips"] = 5.0e14   # huge against income
+	var pp = load("res://scripts/plinko_page.gd").new()
+	main.push(pp)
+	await create_timer(0.8).timeout
+	var bb = pp._bet
+	bb.refresh()
+	var fp: float = maxf(1.0, CasinoGame.full_pay_bet(bb.pay_x))
+	_ok(float(bb._ladder[0]) <= fp + 0.01, "B2: the ladder's floor (%s) is not above the full-pay bet (%s)" % [str(bb._ladder[0]), str(fp)])
+	bb.mx.pressed.emit()
+	_ok(bb.value <= fp + 0.01, "B2: Max is a full-pay rung (%s)" % str(bb.value))
+	main.pop()
+	await create_timer(0.5).timeout
+	# B3/B9: the stale "table limit" toast is gone; a capped win says so.
+	_ok(not FileAccess.get_file_as_string("res://scripts/plinko_page.gd").contains("Over the table limit"), "B9: no stale table-limit toast")
+	# B4: Buy chips with cash in the minus: nothing to spend, never a negative amount.
+	g.cash = -250.0
+	TradeSheet.open("chips", "", "chips_in")
+	await create_timer(0.5).timeout
+	var ts = _find_class(kit, load("res://scripts/trade_sheet.gd"))
+	_ok(ts != null and ts._max_value() == 0.0 and ts._amount >= 0.0, "B4: Buy chips in the minus has nothing to spend (max %s)" % str(ts._max_value() if ts != null else "none"))
+	_ok(ts != null and ts._sub.text.contains("minus"), "B4: and says cash is in the minus (%s)" % (ts._sub.text if ts != null else ""))
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	g.cash = 1.0e9
+	# B5: Reduce motion keeps a wait between autoplay rounds.
+	_ok(CasinoGame.auto_gap(Motion.d(0.3)) >= CasinoGame.AUTO_MIN_GAP - 0.001, "B5: autoplay waits at least %s s under Reduce motion" % str(CasinoGame.AUTO_MIN_GAP))
+	# B6: autospin out of chips stops and toasts; it never opens the Trade sheet.
+	g.casino["chips"] = 0.0
+	var sp = load("res://scripts/slots_page.gd").new("classic")
+	main.push(sp)
+	await create_timer(0.8).timeout
+	sp.auto_on = true
+	sp.auto_left = 5
+	sp.spin()
+	await create_timer(0.4).timeout
+	_ok(not sp.auto_on and not kit.has_open(), "B6: autospin out of chips stops and opens no sheet")
+	sp.spin()   # a manual tap does offer chips
+	await create_timer(0.4).timeout
+	_ok(kit.has_open(), "B6: a manual spin out of chips opens the Trade sheet")
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	main.pop()
+	await create_timer(0.5).timeout
+	# B7: leaving mid-hand with nothing held keeps the dealt hand.
+	g.casino["chips"] = 5.0e5
+	var vp = load("res://scripts/video_poker_page.gd").new()
+	main.push(vp)
+	await create_timer(0.8).timeout
+	vp._on_go()
+	var dealt: Array = vp._pm.hand.duplicate(true)
+	vp._settle_on_leave()
+	_ok(vp._pm.hand == dealt, "B7: leaving with nothing held settles the hand as dealt")
+	main.pop()
+	await create_timer(0.5).timeout
+	# B9: wording.
+	_ok(CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_HUGE_X)) and CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_BIG_X)), "B9: the auto sheet names both stop wins")
+	_ok(RakebackSheet.info_text().contains("chips"), "B9: the rakeback sheet says it pays in chips")

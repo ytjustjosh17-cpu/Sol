@@ -369,7 +369,7 @@ func _book() -> Dictionary:
 func _max_value() -> float:
 	## The most this trade can move, in £.
 	if mode == "buy" or mode == "chips_in":
-		return Game.cash
+		return maxf(0.0, Game.cash)   # cash in the minus: nothing to spend, never a negative amount
 	if mode == "chips_out":
 		return Game.chips()
 	if mode == "bank_in":
@@ -462,6 +462,10 @@ func _update() -> void:
 		_have.text = "Pay off now %s · Cash %s" % [Game.money_short(owed), Game.money_short(Game.cash)]
 		_big.text = Game.money_short(amount)
 		_sub.text = ("Saves you %s" % Game.money_short(saves)) if Game.loan_interest_rate() > 0.0 and saves >= 0.01 else ""
+		if Game.cash < 0.01:
+			_sub.text = "Cash is in the minus" if Game.cash < 0.0 else "No cash to pay with"
+			if Game.chips() >= 0.01:
+				_sub.text += ". Cash out some chips first."
 		if all:
 			_after.text = "After: no loan · %s cash" % Game.money_short(Game.cash - amount)
 		else:
@@ -472,7 +476,7 @@ func _update() -> void:
 		var inn := mode == "chips_in"
 		_have.text = "Cash %s · Chips %s" % [Game.money(Game.cash), Game.money(Game.chips())]
 		_big.text = Game.money_short(amount)
-		_sub.text = ""
+		_sub.text = "Cash is in the minus" if inn and Game.cash < 0.0 else ""
 		_after.text = "After: %s chips · %s cash" % [Game.money_short(Game.chips() + (amount if inn else -amount)), Game.money_short(Game.cash + (-amount if inn else amount))]
 		_go.text = ("Buy chips · " if inn else "Cash out · ") + Game.money_short(amount)
 	elif mode == "buy":
@@ -481,6 +485,8 @@ func _update() -> void:
 		var lk := Game.staked(sym) if kind == "coin" else 0.0
 		_have.text = "Cash %s · You own %s %s" % [Game.money(Game.cash), AssetDetail.qty_sum([free, lk]), sym]
 		_after.text = "After: %s %s · %s cash" % [AssetDetail.qty_sum([free, lk, units]), sym, Game.money_short(Game.cash - amount)]
+		if Game.cash < 0.0:
+			_sub.text = "Cash is in the minus"
 		_go.text = "Buy · " + Game.money_short(amount)
 	else:
 		var got := amount * (1.0 - Data.SELL_SPREAD)

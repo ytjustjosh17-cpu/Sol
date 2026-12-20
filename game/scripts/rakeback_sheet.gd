@@ -10,7 +10,7 @@ const TITLE := "Rakeback"
 
 static func info_text() -> String:
 	## How it works, in plain words, with the numbers from Data.
-	return "Every bet gives back %d%% of the house's edge on it. A week's rakeback is paid in full from the Monday after. Or take it now for %d%% of it." % [int(round(Data.RAKE_SHARE * 100.0)), int(round(Data.RAKE_NOW * 100.0))]
+	return "Every bet gives back %d%% of the house's edge on it. A week's rakeback is paid in full from the Monday after. Or take it now for %d%% of it. It is paid in chips; a rebirth pays what waits into cash instead." % [int(round(Data.RAKE_SHARE * 100.0)), int(round(Data.RAKE_NOW * 100.0))]
 
 
 static func short_text() -> String:

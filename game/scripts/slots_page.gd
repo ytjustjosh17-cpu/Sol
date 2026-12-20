@@ -248,10 +248,11 @@ func spin() -> bool:
 	var tb := total_bet()
 	if Game.chips() < tb - 0.001:
 		# Out of chips (checked first: past your chips is also past the limit).
+		var was_auto := auto_on
 		stop_auto()
 		Motion.shake(_spin_b)
-		Kit.toast("Not enough chips · buy more in the casino")
-		offer_chips()
+		Kit.toast("Autospin stopped: out of chips" if was_auto else "Not enough chips · buy more in the casino")
+		offer_chips(was_auto)
 		return false
 	var before := Game.chips()
 	if not Game.casino_stake(tb):
@@ -405,7 +406,7 @@ func _on_stopped() -> void:
 		if auto_left == 0:
 			stop_auto()
 		elif is_visible_in_tree():
-			await get_tree().create_timer(Motion.d(CasinoGame.quick_t(0.3))).timeout
+			await get_tree().create_timer(CasinoGame.auto_gap(Motion.d(CasinoGame.quick_t(0.3)))).timeout
 			if auto_on and not _busy and is_inside_tree():
 				if not spin():
 					stop_auto()

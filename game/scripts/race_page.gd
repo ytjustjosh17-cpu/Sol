@@ -160,7 +160,7 @@ func _on_go() -> void:
 		offer_chips()
 		return
 	if not Game.casino_stake(bet):
-		Kit.toast("Over the table limit")
+		Kit.toast("That bet isn't allowed")
 		Motion.shake(_go)
 		return
 	var order := _rm.run()

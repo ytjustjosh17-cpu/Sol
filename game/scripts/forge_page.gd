@@ -310,10 +310,11 @@ func spin() -> bool:
 	var st := stake()
 	if Game.chips() < st - 0.001:
 		# Out of chips (checked first: past your chips is also past the limit).
+		var was_auto := auto_on
 		stop_auto()
 		Motion.shake(_spin_b)
-		Kit.toast("Not enough chips")
-		offer_chips()
+		Kit.toast("Autoplay stopped: out of chips" if was_auto else "Not enough chips")
+		offer_chips(was_auto)
 		return false
 	var before := Game.chips()
 	if not Game.casino_stake(st):
@@ -532,8 +533,6 @@ func _finish(res: Dictionary) -> void:
 			if not Motion.reduced():
 				var c := Confetti.new(Vector2(Kit.screen().x * 0.5, _grid.global_position.y + 140.0), 80)
 				get_tree().root.get_node("Kit").add_child(c)
-		if bool(res.get("limit_cut", false)):
-			Kit.toast("Round capped at the casino limit, %s" % Game.money_short(Game.casino_max_win()))
 		if bool(res.get("capped", false)):
 			Kit.toast("Max win reached: 5,000× the bet")
 	var to := Game.chips()
@@ -562,7 +561,7 @@ func _finish(res: Dictionary) -> void:
 		if auto_left == 0:
 			stop_auto()
 		elif is_visible_in_tree():
-			await _wait(0.35)
+			await get_tree().create_timer(CasinoGame.auto_gap(0.01 if _fast else Motion.d(CasinoGame.quick_t(0.35)))).timeout
 			if auto_on and not _busy and is_inside_tree():
 				if not spin():
 					stop_auto()
