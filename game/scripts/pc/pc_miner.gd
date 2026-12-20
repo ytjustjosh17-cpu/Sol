@@ -22,6 +22,7 @@ var autosell_sub: Label
 var why_l: Label
 var halve_l: Label        # 1.7 step 3: the Bitcoin halving countdown
 var parts_b: Button
+var payback_l: Label      # "Next card pays back in 5h": the best early buy, said out loud
 var cols: BoxContainer    # a phone or tablet: the rig and coin beside the numbers when the window is wide
 var _coin_sym := ""
 static var blocks := 0    # blocks shown this session (a picture: nothing is paid per block)
@@ -138,6 +139,9 @@ func build_app() -> void:
 	why_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	why_l.name = "Why"
 	right.add_child(why_l)
+	payback_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	payback_l.name = "Payback"
+	right.add_child(payback_l)
 	parts_b = UI.secondary_btn("Upgrade parts")
 	parts_b.name = "UpgradeParts"
 	parts_b.pressed.connect(func():
@@ -230,6 +234,8 @@ func refresh_app() -> void:
 		autosell.set_on(Game.mine_autosell)
 	why_l.text = why_text()
 	why_l.visible = why_l.text != ""
+	payback_l.text = payback_text()
+	payback_l.visible = payback_l.text != ""
 	room.cards = n
 	room.heat = Game.pc_heat()
 	room.on = Game.mining_on()
@@ -253,6 +259,15 @@ static func cap_text() -> String:
 	if not Kit.desktop:
 		return "Capped at %s (%d%% of income)." % [UI.per_h(cap), pct]   # a phone: shorter
 	return "At the cap: %s (%d%% of company income)." % [UI.per_h(cap), pct]
+
+
+static func payback_text() -> String:
+	## "Next card £X · pays back in 5h" from Game.miner_payback_h ("" when it
+	## would add nothing: the cap is reached, all bought, or no PC).
+	var h := Game.miner_payback_h()
+	if is_inf(h) or not Game.pc_owned():
+		return ""
+	return "Next card %s · pays back in %s" % [Game.money_short(Game.rig_price()), UI.dur(h * 3600.0)]
 
 
 static func why_text() -> String:

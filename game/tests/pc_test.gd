@@ -993,6 +993,15 @@ func _wiring() -> void:
 		await _click(mn.parts_b)
 		await _settle(0.6)
 		_ok(_is(_top_app(), "pc/pc_computer.gd"), "Upgrade parts opens My Computer (%s)" % str(_top_app()))
+		mn.refresh_app()
+		_ok(mn.payback_l.visible == not is_inf(g.miner_payback_h()) and (is_inf(g.miner_payback_h()) or mn.payback_l.text.contains("pays back in " + load("res://scripts/ui.gd").dur(g.miner_payback_h() * 3600.0))), "the Miner says when the next card pays back (%s, %s h)" % [mn.payback_l.text, g.miner_payback_h()])
+		var keep_m: Dictionary = g.miners.duplicate()
+		g.miners = {"n": 0, "hash": 0.0}
+		g.recalc()
+		mn.refresh_app()
+		_ok(not is_inf(g.miner_payback_h()) and mn.payback_l.visible and mn.payback_l.text == mn.payback_text() and mn.payback_l.text.contains("pays back in"), "a first card shows its payback (%s, %s h)" % [mn.payback_l.text, g.miner_payback_h()])
+		g.miners = keep_m
+		g.recalc()
 		g.miners["hash"] = 1.0e30
 		mn.refresh_app()
 		_ok(mn.why_text() != "" and mn.why_l.visible, "a capped Miner says why (%s)" % mn.why_l.text)
@@ -1008,7 +1017,23 @@ func _wiring() -> void:
 		await _settle(0.4)
 		var ob: Button = ip._pc_cards[0]["btn"]
 		_ok(ob.is_visible_in_tree() and ob.text == "Open in My PC", "the Invest tab's Shares card says Open in My PC")
+		var ml: Control = ip._pc_cards[0]["list"]
+		ml.visible = false   # its rows run past the screen edge (scrolling); the card is checked alone
 		_buttons_ok("Invest tab card", ip, ip.get_global_rect())
+		ml.visible = true
+		# The market is listed right on the phone's Invest tab once Stocks is installed.
+		_ok(g.app_installed("stocks") and ml.is_visible_in_tree(), "the Invest tab lists the shares once Stocks is installed")
+		var nrows := 0
+		for sym in ip._pc_cards[0]["rows"]:
+			var mrow: Row = ip._pc_cards[0]["rows"][sym]
+			nrows += 1 if mrow.is_visible_in_tree() and mrow.title_l.text != "" else 0
+		_ok(nrows == Data.STOCKS.size(), "every share has a priced row there (%d)" % nrows)
+		var first_sym: String = Data.STOCKS[0][0]
+		ip._pc_cards[0]["rows"][first_sym].pressed.emit()
+		await _settle(0.5)
+		_ok(_top() is AssetDetail, "a row opens the share's trade page")
+		main.show_page(2)
+		await _settle(0.3)
 		await _click(ob)
 		await _settle(0.7)
 		_ok(_top_app() != null and _top_app().app_id == "stocks", "it opens Stocks")

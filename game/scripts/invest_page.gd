@@ -949,7 +949,20 @@ func _pc_card(tab: int) -> Control:
 		Kit.tick()
 		PcRoute.open(self, ""))
 	rc.add_child(r)
-	_pc_cards[tab] = {"line": line, "btn": b, "row": r, "worth": worth, "rc": rc.get_parent(), "box": box}
+	# Installed: the market right here, so a phone buys without opening My PC.
+	var lc := card(box)
+	lc.get_parent().name = "MarketList"
+	var rows := {}
+	for it in (Data.STOCKS if tab == 0 else Data.COINS):
+		var sym: String = it[0]
+		var mr := Row.new()
+		mr.set_lead(AssetTile.new(sym))
+		mr.set_bold()
+		_wrap(mr)
+		mr.pressed.connect(func(): _open("share" if tab == 0 else "coin", sym))
+		lc.add_child(mr)
+		rows[sym] = mr
+	_pc_cards[tab] = {"line": line, "btn": b, "row": r, "worth": worth, "rc": rc.get_parent(), "box": box, "list": lc.get_parent(), "rows": rows}
 	return box
 
 
@@ -999,11 +1012,35 @@ func _refresh_pc_card(tab: int) -> void:
 			line.text = "Not installed · %s in App Installer" % Game.money_short(Game.app_price(app))
 		b.text = "Open in My PC"
 		Page.set_enabled(b, true)
+	_refresh_market_list(tab, c)
 	var apps := 0
 	for a in Data.PC_APPS:
 		if not bool(a["builtin"]) and Game.app_installed(String(a["id"])):
 			apps += 1
 	r.set_texts("My PC", "%s · %d app%s" % [Data.OS_NAME, apps, "" if apps == 1 else "s"])
+
+
+func _refresh_market_list(tab: int, c: Dictionary) -> void:
+	## The price list under the app's card once the app is installed: name,
+	## price, day change, what a share pays (a coin: how far it swings), what you own.
+	var show := Game.app_installed(String(TAB_APP[tab]))
+	(c["list"] as Control).visible = show
+	if not show:
+		return
+	var rows: Dictionary = c["rows"]
+	for it in (Data.STOCKS if tab == 0 else Data.COINS):
+		var sym: String = it[0]
+		var r: Row = rows[sym]
+		var p := Game.price(sym)
+		var held := Game.holding(Game.shares, sym) if tab == 0 else Game.holding(Game.coins, sym) + Game.staked(sym)
+		var tail := ("Pays %s a day" % AssetDetail.pct_text(AssetDetail.div_pct_day(sym))) if tab == 0 else ("%d%% a day" % int(round(Game.coin_day_swing(sym))))
+		var alts: Array
+		if held > 0.0:
+			var q := qty_short(held)
+			alts = ["%s · %s · %s owned" % [sym, tail, q], "%s · %s owned" % [sym, q], "%s owned" % q]
+		else:
+			alts = ["%s · %s" % [sym, tail], String(sym)]
+		r.set_texts_change(it[1], _sub_alts(r, alts), AssetDetail.price_text(p), Game.change_pct(sym, 1440))
 
 
 func _sub_alts(r: Row, texts: Array) -> String:
