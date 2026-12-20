@@ -552,9 +552,10 @@ static func daily_opts(day: int) -> Dictionary:
 	var teams := 0
 	var allies := 0
 	if r.randf() < 0.35:
-		teams = 2
-		allies = 1
-		riv = maxi(riv, 3)
+		# Even teams (the bots are balanced for them): your side's size on every side.
+		teams = 3 if mk != "island" else 2
+		allies = 2 if mk == "continent" else 1
+		riv = (allies + 1) * teams - 1
 	return {"map": mk, "rivals": riv, "teams": teams, "allies": allies, "seed": (day * 1000003 + 17) & 0x7fffffff}
 
 

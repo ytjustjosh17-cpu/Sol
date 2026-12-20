@@ -1206,6 +1206,8 @@ func match_opts() -> Dictionary:
 		var big := map_kind == "continent"
 		o["teams"] = 3 if big else 2
 		o["allies"] = 2 if big else 1
+		# Even teams: every side is the size of yours (the bots are balanced for it).
+		o["rivals"] = (int(o["allies"]) + 1) * int(o["teams"]) - 1
 	o["perk"] = Game.lf_perks(diff)
 	var builds: Array = []
 	for k in ["city", "fort", "port", "factory", "bombard"]:

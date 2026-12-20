@@ -1627,3 +1627,23 @@ Robot (`SIM_DESK=open`: Sol left open between the visits all day and night; `SIM
 ### 1.8 merge: the mining cap and the power supply (lead)
 
 Merged with every 1.8 part, power at 5% (`POWER_SHARE`) and the power supply's cap lift (`PSU_CAP_STEP` 0.02) let the greedy miner reach 90% before the normal robot (seed 2: 20.5 against 20.9), which the guard rail forbids. The cap lift is gone (`PSU_CAP_STEP` 0, the owner asked for cheaper power, not a higher cap) and `MINE_CAP` is 23%. Seeds 1 / 2 / 3, 40 days, 90% day: normal 21.3 / 20.9 / 20.3, greedy miner (seeds 1 / 2) 21.5 / 21.3; £10B 12.75 / 12.94 / 12.75. With the cap at 25% and no lift: greedy 20.8 / 20.5 against normal 20.8 / 20.9 (too soon).
+
+## Landfall rivals (1.12)
+
+Rivals skip allies, focus their team's target, gang up on a leading side (Hard strongly, Normal mildly, Easy never on you), fortify the border facing their top attacker, keep a reserve when pressed, use every building by personality, shell the best area in reach and sink boats. Balance knobs per map, mode and difficulty are in `LfAi.KNOBS` (`human`: keenness on you; `ally`: how full your allies' store must be before they send). Team games are always even (every side your side's size: `rivals = (allies + 1) x teams - 1`), on Home and on the Daily map.
+
+Win rates, `tests/landfall_bots.gd`, n = 200 a cell, casual / skilled (cautious on Normal in brackets). Targets for casual: Easy 75 to 85%, Normal 45 to 65%, Hard 20 to 35%.
+
+| Map | Mode | Easy | Normal | Hard |
+|---|---|---|---|---|
+| Island | ffa | 83 / 94 | 56 / 72 (68) | 26 / 47 |
+| Island | team | 80 / 92 | 56 / 62 (72) | 32 / 42 |
+| Archipelago | ffa | 76 / 94 | 58 / 74 (66) | 24 / 44 |
+| Archipelago | team | 72 / 85 | 52 / 66 (64) | 23 / 37 |
+| Continent | ffa | 77 / 97 | 54 / 71 (76) | 29 / 41 |
+| Continent | team | 76 / 89 | 52 / 56 (60) | 22 / 22 |
+| River | ffa | 82 / 92 | 56 / 74 (74) | 22 / 29 |
+| River | team | 79 / 92 | 52 / 64 (62) | 34 / 38 |
+| Daily (n = 100) | mixed | 76 / 92 | 53 / 73 | 26 / 43 |
+
+No match ended in the first minute and none stalled. Average end on Normal (casual): Island 301 s (team 247), Archipelago 440 (358), Continent 536 (439), River 416 (333). A Continent match runs headless in about 0.5 to 0.9 s.
