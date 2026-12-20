@@ -1,5 +1,13 @@
 # Changelog
 
+## Every list scrolls with a finger
+
+- On a phone, PC apps and pages now scroll wherever your finger starts. Before, a drag that began on a card, a choice bar or a picture did nothing, so some apps (Landfall, Coin Wallet, Stocks, the Miner, Camera, Studio, Pip) felt stuck and Landfall's "Start x2" could not be reached.
+- The PC desktop on a small phone: icons that did not fit used to run off the right edge; now the desktop scrolls down to them. The Start menu scrolls too, with Turn off always at its foot (phone, sideways and computer).
+- My Computer held sideways: CPU, RAM and the camera each take their own tap again.
+- Autoplay's pop-up on a phone held sideways: Close was off the screen; the buttons now scroll with the rest.
+- On a computer, a maximised PC window's Close works (a hidden corner spot sat on top of it), and the mouse wheel no longer closes the Start menu.
+
 ## Later runs stay a real game
 
 - The rebirth tree's Head start still helps, but past the first steps its start cash and start level grow much more slowly. Late runs no longer start at level 22 with billions: £10B takes a day or more again, not a few hours.

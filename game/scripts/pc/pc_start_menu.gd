@@ -17,6 +17,7 @@ var rows: Array = []   # the row buttons, in order
 func _init() -> void:
 	name = "StartMenu"
 	mouse_filter = Control.MOUSE_FILTER_STOP   # the catcher: a press outside closes
+	set_meta("keep_stop", true)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
@@ -29,6 +30,7 @@ func build(apps: Array, at_bottom: float) -> void:
 	panel = Control.new()
 	panel.name = "Panel"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.set_meta("keep_stop", true)   # a press on the panel never reaches the catcher (it would close)
 	panel.draw.connect(_draw_panel)
 	add_child(panel)
 	var y := 3.0 + head_h + 6.0
@@ -43,28 +45,56 @@ func build(apps: Array, at_bottom: float) -> void:
 		cols = 2
 		w = maxf(w, (get_parent() as Control).size.x - 4.0)
 	var col_w := (w - 12.0) / float(cols)
+	# 1.11.12: still too tall (a 320 x 568 phone): the apps scroll in their
+	# own list and Turn off stays pinned at the foot, so every row is reachable.
+	var y0 := y
+	var app_rows := ceili(float(items.size() - 1) / float(cols))
+	var list := Control.new()
+	list.name = "List"
+	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	list.custom_minimum_size = Vector2(w - 6.0, row_h * app_rows)
+	# At least one row shows (sideways at Extra text the header and Turn off
+	# leave less): the list still scrolls to every app.
+	var room := maxf(at_bottom - y0 - 9.0 - row_h - 6.0, row_h)
+	var scroll: ScrollContainer = null
+	if row_h * app_rows > room:
+		scroll = ScrollContainer.new()
+		scroll.name = "Scroll"
+		scroll.scroll_deadzone = 10   # a finger wobbling on a tap is not a scroll
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if Kit.desktop else ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+		scroll.position = Vector2(0.0, y0)
+		scroll.size = Vector2(w - 6.0, room)
+		scroll.clip_contents = true
+		panel.add_child(scroll)
+		scroll.add_child(list)
+	else:
+		list.position = Vector2(0.0, y0)
+		list.size = list.custom_minimum_size
+		panel.add_child(list)
 	var k := 0
 	for it in items:
 		var id: String = it[0]
-		if id == "":
-			if k % cols != 0:
-				y += row_h   # finish the last row of apps
-			y += 9.0   # the rule above Turn off
-			k = 0
 		var b := Item.new(it[1], id)
-		b.position = Vector2(6.0 + col_w * float(k % cols), y)
-		b.size = Vector2(col_w if id != "" else w - 12.0, row_h)
+		if id == "":
+			y = y0 + (scroll.size.y if scroll != null else row_h * app_rows) + 9.0   # the rule above Turn off
+			b.position = Vector2(6.0, y)
+			b.size = Vector2(w - 12.0, row_h)
+			panel.add_child(b)
+			y += row_h
+		else:
+			b.position = Vector2(6.0 + col_w * float(k % cols), row_h * float(k / cols))
+			b.size = Vector2(col_w, row_h)
+			list.add_child(b)
+			k += 1
 		b.pressed.connect(func():
 			Kit.tick()
 			if id == "":
 				turn_off.emit()
 			else:
 				picked.emit(id))
-		panel.add_child(b)
 		rows.append(b)
-		k += 1
-		if id == "" or k % cols == 0:
-			y += row_h
 	var h := y + 6.0
 	panel.size = Vector2(w, h)
 	panel.position = Vector2(2.0, maxf(0.0, at_bottom - h))
@@ -72,7 +102,7 @@ func build(apps: Array, at_bottom: float) -> void:
 
 func _gui_input(e: InputEvent) -> void:
 	var mb := e as InputEventMouseButton
-	if mb != null and mb.pressed:
+	if mb != null and mb.pressed and mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:   # a wheel scrolls, it doesn't close
 		close()
 		accept_event()
 	var st := e as InputEventScreenTouch

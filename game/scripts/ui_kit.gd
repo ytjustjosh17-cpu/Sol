@@ -619,6 +619,26 @@ func _on_node_added(n: Node) -> void:
 			b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))
 		if desktop:
 			_desk_hook(b)
+	elif n is Control and (n as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+		_let_drags_through.call_deferred(n)
+
+
+static func _let_drags_through(c: Control) -> void:
+	## 1.11.12: a plain Control or panel takes every touch by default (STOP),
+	## so a drag that started on one (a card, a spacer, a Segmented, a header)
+	## never reached the list behind it: on a phone half of a PC app or a
+	## page could not be scrolled. Inside a scroll view, let it pass through
+	## (it still gets its own input first). meta "keep_stop" opts out.
+	if not is_instance_valid(c) or not c.is_inside_tree() or c.mouse_filter != Control.MOUSE_FILTER_STOP:
+		return
+	if c is ScrollContainer or c is Slider or c is ScrollBar or c is SpinBox or c is LineEdit or c is TextEdit or c.has_meta("keep_stop"):
+		return
+	var n := c.get_parent()
+	while n != null:
+		if n is ScrollContainer:
+			c.mouse_filter = Control.MOUSE_FILTER_PASS
+			return
+		n = n.get_parent()
 
 
 func _desk_hook(b: BaseButton) -> void:
@@ -1302,7 +1322,17 @@ func _scroll_tall(panel: Control, col: Control, geo: Dictionary, width: float, a
 			if is_instance_valid(b) and (b as Node).get_parent() == col:
 				col.remove_child(b)
 				acts.add_child(b)
-		geo["acts"] = acts
+		if acts.get_combined_minimum_size().y + 12.0 > avail - 42.0 - 120.0:
+			# Too many buttons to pin (Autoplay's counts on a phone held
+			# sideways, 1.11.12: Close ran off the screen): they stay at the
+			# foot of the scroll instead, every one reachable.
+			for b in acts.get_children():
+				acts.remove_child(b)
+				col.add_child(b)
+			acts.queue_free()
+			acts = null
+		else:
+			geo["acts"] = acts
 	if not desktop:
 		# A phone: a short fade at the foot of the scroll while more is below,
 		# so a cut line reads as "scrolls", not as the end of the card.

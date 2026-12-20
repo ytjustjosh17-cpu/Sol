@@ -10234,7 +10234,7 @@ func loan_spend_gain(amount: float, hours := 24.0) -> float:
 	## out on copies; the game is not changed. Kept for a second.
 	if not (amount > 0.0):
 		return 0.0
-	var key := [amount, hours, income_per_hour, biz.size(), Time.get_ticks_msec() / 1000]
+	var key := [amount, hours, income_per_hour, biz.size(), int(now())]   # the game's clock (sim time in the robot), so robot runs repeat
 	if key == _lsg_key:
 		return _lsg_val
 	var extra := {}   # id -> units added in the plan
