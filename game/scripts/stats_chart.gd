@@ -60,7 +60,8 @@ func _draw() -> void:
 		hi = rng.y
 		marks = ChartKit.ticks(lo, hi, 3)
 	var axis := ChartKit.label_w(marks, _fmt, fs) + 12.0
-	_plot = Rect2(Vector2(0, 8), Vector2(w - axis - 4.0, h - 14.0))
+	var head := float(fs) + 6.0 if _log else 0.0   # D11: the log caption gets its own band above the plot
+	_plot = Rect2(Vector2(0, 8.0 + head), Vector2(w - axis - 4.0, h - 14.0 - head))
 	if _log:
 		draw_string(UI.REG, Vector2(0, float(fs) + 2.0), log_note(marks), HORIZONTAL_ALIGNMENT_LEFT, _plot.size.x - 8.0, fs, Plain.sub_col() if Kit.desktop else UI.SUB)
 	# Time across: the oldest point on the left, now on the right.

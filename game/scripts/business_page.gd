@@ -230,7 +230,7 @@ func _fill_plan() -> Array:
 		var best_p := INF
 		for id in units.keys():
 			if int(units[id]) < Game.capacity(id):
-				var p := Data.unit_price(Data.business(id), int(units[id]) - 1)
+				var p := Data.unit_price(Data.business(id), int(units[id]) - 1) * float(Data.MODELS[Game.model_of(id)][0])  # same model price as Game.fill_all
 				if p < best_p:
 					best = id
 					best_p = p
@@ -356,6 +356,16 @@ static func once(n: Object, ms := ONCE_MS) -> bool:
 	if n.has_meta("once_ms") and t - int(n.get_meta("once_ms")) < ms:
 		return false
 	n.set_meta("once_ms", t)
+	return true
+
+
+static func once_key(n: Object, key: String, ms := ONCE_MS) -> bool:
+	## once() for one action of one row: a different row or action is never held back.
+	var k := "once_" + key
+	var t := Time.get_ticks_msec()
+	if n.has_meta(k) and t - int(n.get_meta(k)) < ms:
+		return false
+	n.set_meta(k, t)
 	return true
 
 
@@ -1253,7 +1263,7 @@ func _d_refresh_next(picks: Array) -> void:
 
 func _d_buy_next(id: String) -> void:
 	## A row's buy button and the strip's: whatever the company's next buy is now.
-	if not Game.owns(id) or not once(_d_table):   # one guard for the table: a double click never buys twice
+	if not Game.owns(id):
 		return
 	var nb := next_buy(id)
 	var cost := float(nb["cost"])
@@ -1262,9 +1272,10 @@ func _d_buy_next(id: String) -> void:
 		return
 	match String(nb["what"]):
 		"unit":
-			_d_buy_unit(id)
+			_d_buy_unit(id)   # a repeatable spend: every click buys, as taps do on the phone
 		"expand":
-			_d_expand(id)
+			if once_key(_d_table, "expand_" + id):   # a double click starts it once; other rows are unaffected
+				_d_expand(id)
 
 
 static func split_col(i: int) -> Color:
@@ -1634,11 +1645,16 @@ func _paint_service(b: Button, has: bool) -> void:
 func _on_service_all() -> void:
 	if Game.needs_service().is_empty():
 		return
+	var due := Game.needs_service().size()
 	var n := Game.service_all()
+	var short := maxf(0.0, Game.service_all_cost() - Game.cash)   # D12: what the rest would still need
 	if n > 0:
 		Kit.haptic("success")
-		Kit.toast("Serviced %d compan%s" % [n, "y" if n == 1 else "ies"])
+		if n < due and short > 0.0:
+			Kit.toast("Serviced %d of %d · need %s more" % [n, due, Game.money_short(short)])
+		else:
+			Kit.toast("Serviced %d compan%s" % [n, "y" if n == 1 else "ies"])
 		Game.flush_changes()
 	else:
-		Kit.toast("Not enough cash")
+		Kit.toast("Serviced 0 of %d · need %s more" % [due, Game.money_short(short)] if short > 0.0 else "Not enough cash")
 	refresh()

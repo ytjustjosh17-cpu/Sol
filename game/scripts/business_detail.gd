@@ -277,6 +277,8 @@ func _build_summary() -> void:
 	_cond_val = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	ch.add_child(_cond_val)
 	_cond_cap = UI.label("", UI.FS_SECONDARY, UI.sub())
+	_cond_cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # D3: wraps beside the Service button instead of widening the page
+	_cond_cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch.add_child(_cond_cap)
 	ch.add_child(_chev())
 	_cond_bar = _thin_bar(1.0)
@@ -1192,7 +1194,7 @@ func _on_sell() -> void:
 		Kit.toast("Wait for the expansion to finish")
 		return
 	var p := Game.sell_price(id)
-	Kit.sheet("Sell %s?" % String(Game.biz[id]["name"]), "Half its value. Units, stage and manager go.", [
+	Kit.sheet("Sell %s?" % String(Game.biz[id]["name"]), "You get back %d%% of what you put in. Units, stage and manager go." % [int(round(p / maxf(1.0, float(Game.biz[id]["invested"])) * 100.0))], [
 		{"text": "Not now", "style": "plain"},
 		{"text": "Sell · " + Game.money_short(p), "style": "secondary", "call": func():
 			var got := Game.sell_business(id)
@@ -1690,10 +1692,10 @@ func _d_refresh_main() -> void:
 
 func _d_on_main() -> void:
 	## The best next step: the same calls the groups use, so it is the same buy.
-	if not BusinessPage.once(_d_main):
-		return
 	var nx := _d_next()
 	var what := String(nx["what"])
+	if what != "unit" and not BusinessPage.once_key(_d_main, what):   # units are repeatable; one-shots act once per tap
+		return
 	var cost := float(nx["cost"])
 	if what in ["building", "none"]:
 		Kit.toast(String(nx["text"]) if what == "building" else "Nothing left to build here")

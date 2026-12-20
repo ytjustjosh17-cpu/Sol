@@ -12,7 +12,7 @@ var _bar: ProgressBar
 var _money: Array = []   # [part key, row, name label, value label, pct label]
 var _money_box: VBoxContainer
 var _mbar: MoneyBar
-const PARTS := [["biz", "Businesses"], ["props", "Property"], ["shares", "Shares"], ["coins", "Crypto"], ["items", "Items"], ["cash", "Cash"]]
+const PARTS := [["biz", "Businesses"], ["props", "Property"], ["shares", "Shares"], ["coins", "Crypto"], ["items", "Items"], ["cash", "Cash"], ["bank", "Bank"]]
 var _reb_row: Row
 var _bank_row: Row
 var _bank_sep: Control   # the line under the Bank row (hidden with it, C1)
@@ -148,6 +148,7 @@ func build() -> void:
 	# Rebirth, Bank and the rest near the top, so they are easy to find (a3 H4).
 	var ac := card()
 	_reb_row = _link(ac, "sparkle", func(): return RebirthPage.new())
+	_reb_row.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # D6: "+2.46K ready" wraps beside "N to spend" at 320 wide
 	separator(ac, 50)
 	_bank_row = Row.new("bank")
 	_bank_row.pressed.connect(func():
@@ -173,7 +174,7 @@ func build() -> void:
 	var cp := padded(cc, 16, 10)
 	var ch := HBoxContainer.new()
 	cp.add_child(ch)
-	var cl := UI.label("Game done", UI.FS_BODY, UI.TEXT, true)
+	var cl := UI.label("Done this run", UI.FS_BODY, UI.TEXT, true)
 	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch.add_child(cl)
 	_pct = UI.label("", UI.FS_BODY, UI.TEXT, true)
@@ -355,6 +356,7 @@ func refresh() -> void:
 	var vals := {
 		"biz": Game.business_value(), "props": Game.props_value(), "shares": Game.book_value(Game.shares),
 		"coins": Game.book_value(Game.coins), "items": Game.items_value() + Game.home_value(), "cash": Game.cash,
+		"bank": Game.savings() + Game.terms_total() + Game.terms_waiting(),   # D6: savings and fixed terms are part of net worth
 	}
 	var parts: Array = []
 	var total := 0.0
@@ -582,7 +584,7 @@ static func _show_whats_new() -> void:
 
 class MoneyBar extends Control:
 	## One bar split by where your money is.
-	const COLS := [UI.TEXT, UI.SUB, UI.FLASH, UI.UP, UI.DIM, UI.TRACK]   # six that stand apart on a card; shares FLASH and coins UP as on Stats (gold is the casino's)
+	const COLS := [UI.TEXT, UI.SUB, UI.FLASH, UI.UP, UI.DIM, UI.TRACK, UI.WARN]   # seven that stand apart on a card; shares FLASH and coins UP as on Stats (gold is the casino's)
 	var parts: Array = []
 	var cols: Array = []   # desktop: a colour per part (ProfilePage.ramp_cols), drawn biggest first
 
@@ -1108,7 +1110,7 @@ func _build_dash() -> void:
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 16)
 	rp.body.add_child(sr)
-	_d_done = DeskPanel.Stat.new("Game done", "Medals, companies, property, items, the tree and more")
+	_d_done = DeskPanel.Stat.new("Done this run", "Medals, companies, property, items, the tree and more: starts over at a rebirth")
 	_d_done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sr.add_child(_d_done)
 	_d_level = DeskPanel.Stat.new("Level")
@@ -1229,10 +1231,11 @@ func _refresh_desk() -> void:
 	var vals := {
 		"biz": Game.business_value(), "props": Game.props_value(), "shares": Game.book_value(Game.shares),
 		"coins": Game.book_value(Game.coins), "items": Game.items_value() + Game.home_value(), "cash": Game.cash,
+		"bank": Game.savings() + Game.terms_total() + Game.terms_waiting(),   # D6: savings and fixed terms are part of net worth
 	}
 	var tips := {"biz": "What your companies would sell for", "props": "Your buildings at today's prices",
 		"shares": "Your shares at today's prices", "coins": "Your coins, locked ones too",
-		"items": "Collections and your home", "cash": "Money in hand"}
+		"items": "Collections and your home", "cash": "Money in hand", "bank": "Savings and fixed terms"}
 	var parts: Array = []
 	var total := 0.0
 	for p in PARTS:

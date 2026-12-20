@@ -30,6 +30,7 @@ func _run() -> void:
 	g = root.get_node("Game")
 	_tree()
 	await _map()
+	await _fixes_d()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -404,3 +405,104 @@ func _map() -> void:
 	tv.queue_free()
 	g.rebirth = keep
 	g._rb_cache = {}
+
+
+# ---- owner D's fixes (pages) ----------------------------------------------------
+func _fixes_d() -> void:
+	var BusinessPage = load("res://scripts/business_page.gd")
+	var HeadOfficePage = load("res://scripts/head_office_page.gd")
+	var ProfilePage = load("res://scripts/profile_page.gd")
+	var PcMiner = load("res://scripts/pc/pc_miner.gd")
+	var BankPage = load("res://scripts/bank_page.gd")
+	var RebirthPage = load("res://scripts/rebirth_page.gd")
+	g.reset_game(true)
+	# D1: Fill all's quote is what fill_all takes, with Budget and Premium units too.
+	g.unlock_all()
+	g.cash = 1.0e12
+	var ids: Array = []
+	for b in Data.BUSINESSES.slice(0, 3):
+		ids.append(String(b["id"]))
+	for id in ids:
+		g.open_business(id, Data.business(id)["names"][0])
+		g.biz[id]["stage"] = 2
+		g.biz[id]["units"] = 1
+	g.biz[ids[0]]["model"] = 0   # Budget x0.55
+	g.biz[ids[1]]["model"] = 2   # Premium x1.8
+	g.recalc()
+	g.cash = g.unit_price(ids[0]) * 9.5
+	var bp = BusinessPage.new()
+	var plan: Array = bp._fill_plan()
+	var cash0: float = g.cash
+	var got: int = g.fill_all()
+	_ok(int(plan[0]) > 1 and int(plan[0]) == got and absf(cash0 - g.cash - float(plan[1])) < 0.01,
+		"D1: Fill all's quote (%d units, %s) is what fill_all took (%d, %s)" % [int(plan[0]), g.money_short(float(plan[1])), got, g.money_short(cash0 - g.cash)])
+	bp.free()
+	# D2: the desktop table's guard is per row and action.
+	var holder := Node.new()
+	_ok(BusinessPage.once_key(holder, "expand_a") and not BusinessPage.once_key(holder, "expand_a") and BusinessPage.once_key(holder, "expand_b"),
+		"D2: a quick second click on another row is not dropped, on the same one it is")
+	holder.free()
+	# D4: Better managers is not for sale (and not picked) once the tree's managers are free.
+	var loyal := ""
+	for n in RebirthTree.nodes():
+		if float((n.get("fx", {}) as Dictionary).get("mgr0", 0.0)) > 0.0:
+			loyal = String(n["id"])
+	g.rebirth["nodes"] = {loyal: true}
+	g._rb_cache = {}
+	_ok(loyal != "" and g.manager_cut() == 0.0 and HeadOfficePage.moot("mgr"), "D4: with free managers, Better managers is marked not needed")
+	g.rebirth["nodes"] = {}
+	g._rb_cache = {}
+	_ok(not HeadOfficePage.moot("mgr"), "D4: otherwise it sells as before")
+	# D6: the money breakdown has a Bank row and its colour.
+	var has_bank := false
+	for p in ProfilePage.PARTS:
+		has_bank = has_bank or String(p[0]) == "bank"
+	_ok(has_bank and ProfilePage.MoneyBar.COLS.size() >= ProfilePage.PARTS.size(), "D6: the money breakdown lists the Bank")
+	# D7: Auto-sell's line shows the game's own fee.
+	var was: bool = g.mine_autosell
+	g.mine_autosell = true
+	_ok(PcMiner.autosell_text(Data.SELL_SPREAD * 100.0).contains("0.5% fee"), "D7: Auto-sell says 0.5%% (%s)" % PcMiner.autosell_text(Data.SELL_SPREAD * 100.0))
+	g.mine_autosell = was
+	# D9: the Good time sentence, the points word, the paid-first list and the unspent point.
+	g.rebirth["count"] = 0
+	_ok(RebirthPage.good_how() == RebirthPage.GOOD_YOUNG and not RebirthPage.good_how().contains("won't give you more"), "D9: a young tree's Good time does not say waiting pays nothing")
+	g.rebirth["count"] = Data.REBIRTH_BONUS.size()
+	_ok(RebirthPage.good_how() == RebirthPage.GOOD_HOW, "D9: later the old sentence stands")
+	g.rebirth["count"] = 0
+	_ok(RebirthPage.pts(1) == "1 point" and RebirthPage.pts(47) == "47 points", "D9: 1 point, 47 points")
+	_ok(RebirthPage.PAID_FIRST.has("running jobs"), "D9: running jobs are listed as paid first")
+	g.rebirth["nodes"] = {}
+	g.rebirth["earned"] = 1
+	g._rb_cache = {}
+	_ok(RebirthPage.buys_line(400).begins_with("With 400 + 1 unspent"), "D9: the unspent point is said apart (%s)" % RebirthPage.buys_line(400))
+	g.rebirth["earned"] = 0
+	g._rb_cache = {}
+	# D9: the twist sheet ignores a second tap of the double tap that opened it.
+	var kit = root.get_node("Kit")
+	var hit := [0]
+	var sh: Control = kit.sheet("Twist test", "", [{"text": "Crypto boom", "style": "secondary", "call": func(): hit[0] += 1}, {"text": "Calm", "style": "plain"}])
+	RebirthPage.hold_taps(sh)
+	await create_timer(0.5).timeout
+	var btn: Button = null
+	for n in sh.find_children("*", "Button", true, false):
+		if (n as Button).text == "Crypto boom":
+			btn = n
+	var tapped := func():
+		var pt := btn.get_global_rect().get_center()
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = pt
+			e.global_position = pt
+			root.push_input(e, true)
+			await process_frame
+	await tapped.call()
+	await create_timer(0.1).timeout
+	_ok(btn != null and hit[0] == 0, "D9: a tap 0.5 s after the twist sheet opened picks nothing")
+	await create_timer(0.6).timeout
+	await tapped.call()
+	await create_timer(0.1).timeout
+	_ok(hit[0] == 1, "D9: later taps work")
+	while kit.close_top():
+		await create_timer(0.3).timeout

@@ -189,6 +189,7 @@ func refresh() -> void:
 		_full.visible = true
 	if not Kit.desktop and _pause_card != null:
 		_pause_card.visible = paused()
+	_dim_paused()
 	var l := Game.loan()
 	var has := not l.is_empty()
 	var count := Game.loan_payments()
@@ -230,6 +231,21 @@ func refresh() -> void:
 	_minus.text = "%s in the minus. Buying waits for income." % Game.money_short(-Game.cash)
 	if Kit.desktop and not has:
 		_loan_title.text = "No loan running"   # the panel is already called Loan
+
+
+func _dim_paused() -> void:
+	## D8: while a loan runs the new-term choices and Auto deposit are greyed, as the page says they are paused.
+	var a := 0.45 if paused() else 1.0
+	for o in _opt_rows:
+		if o[0] is Control:
+			(o[0] as Control).modulate.a = a
+	for it in _dk_offer:
+		if it.get("btn") is Control:
+			(it["btn"] as Control).modulate.a = a
+	if _auto_l != null:
+		_auto_l.modulate.a = a
+	if _auto_sw != null:
+		_auto_sw.modulate.a = a
 
 
 const BTN_WHY_MAX := 24   # longer reasons than this go in the loan's line, not on its button
@@ -535,10 +551,11 @@ func _on_break(i: int) -> void:
 	if float(t["left_s"]) <= 0.0:
 		Kit.toast("Claim it at the top")
 		return
+	var tid := int(t["id"])   # D8: the sheet stays open while terms end or are claimed, so break by id, not by list place
 	Kit.sheet("Break this term?", "Now: %s (%s%%), no interest.\nWait %s: %s." % [Game.money_short(float(t["amount"]) * (1.0 - Data.TERM_BREAK_FEE)), back_pct(), Plain.dur(float(t["left_s"])), Game.money_short(float(t["payout"]))], [
 		{"text": "Keep it", "style": "primary"},
 		{"text": "Break", "style": "plain", "call": func():
-			var got := Game.break_term(i)
+			var got: float = Game.call("break_term_id", tid)   # owner A adds it (dynamic call so this branch parses alone); after the merge call it directly
 			if got > 0.0:
 				Kit.toast("%s back" % Game.money_short(got), true)
 				Game.flush_changes()},
@@ -741,7 +758,7 @@ func _build_desk() -> void:
 		["Fixed terms", "All running terms together"], ["Loan interest", "Held to the end, by term. Less if you pay early."],
 		["Break early", "Back now, no interest"], ["Payment due", "Paid even if cash runs out"],
 		["Borrow or save", "While you owe: no interest, no terms. While a term runs: no loan."], ["Loan worth it", "A company buy that pays back in time"],
-		["Auto deposit", "Earnings go to cash while you owe, in a casino round, or past the full rate"]]
+		["Auto deposit", "Earnings go to cash while you owe or in a casino round; otherwise to savings"]]
 	for spec in specs:
 		var ln: Array = Plain.desk_line(String(spec[0]), "", String(spec[1]))
 		(ln[0] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL

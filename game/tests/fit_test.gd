@@ -194,6 +194,22 @@ func _run() -> void:
 			continue
 		var pg = load(path_arg[0]).new(path_arg[1]) if path_arg[1] != "" else load(path_arg[0]).new()
 		await _push(pg, path_arg[0].get_file().get_basename())
+	# D3: a worn company shows its Service button; the condition row and the button must both fit the width.
+	g.biz["shop"]["cond"] = 0.4
+	g.biz["shop"]["svc"] = true
+	g.recalc()
+	var wd = load("res://scripts/business_detail.gd").new("shop")
+	main.push(wd)
+	await create_timer(0.9).timeout
+	var vw := root.get_visible_rect().size.x
+	var svc: Button = wd._service_btn
+	var info: Control = wd.find_child("ConditionInfo", true, false)
+	_ok(svc.is_visible_in_tree() and info != null, "the company page shows Service on a worn company")
+	_ok(svc.get_global_rect().end.x <= vw + 1.0 and info.get_global_rect().end.x <= vw + 1.0 and svc.get_global_rect().position.x >= -1.0,
+		"the condition row with Service fits the width (service ends at %.0f, row at %.0f, screen %.0f)" % [svc.get_global_rect().end.x, info.get_global_rect().end.x, vw])
+	await _audit("company with Service")
+	main.pop()
+	await create_timer(0.6).timeout
 	# 1.7: the PC's money apps (Shares and Crypto hosted in their windows, the Miner).
 	for app in ["stocks", "wallet", "miner"]:
 		await _push(PcAppPage.new(app), "app " + app)

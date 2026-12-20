@@ -116,6 +116,9 @@ func refresh() -> void:
 		if Game.has_up(u[0]):
 			r.set_texts(u[1], u[2])
 			BusinessPage.plain_value(r, "Owned")
+		elif moot(String(u[0])):
+			r.set_texts(u[1], "Managers are already free")
+			BusinessPage.plain_value(r, "Not needed")
 		else:
 			var uid := String(u[0])
 			r.set_texts(u[1], (String(PHONE_LINE[uid]) % _pct(uid)) if PHONE_LINE.has(uid) else change_line(uid, String(u[2])))
@@ -126,6 +129,11 @@ func refresh() -> void:
 # Short lines on a phone, so they fit a 320 wide row without "..." (the sheet
 # says the whole sentence).
 const PHONE_LINE := {"deals": "Deals %d%% sooner", "lock": "Locked coins +%d%%"}
+
+
+static func moot(uid: String) -> bool:
+	## Better managers does nothing once the tree's managers are free (manager_cut is 0).
+	return uid == "mgr" and not Game.has_up(uid) and Game.rb("mgr0") > 0.0
 
 
 static func _pct(uid: String) -> int:
@@ -140,7 +148,7 @@ static func pick_id() -> String:
 	var best_cost := INF
 	for u in Data.UPGRADES:
 		var c := float(u[3])
-		if not Game.has_up(u[0]) and c <= Game.cash and c < best_cost:
+		if not Game.has_up(u[0]) and not moot(String(u[0])) and c <= Game.cash and c < best_cost:
 			best = String(u[0])
 			best_cost = c
 	var st := Game.away_steps()
@@ -161,7 +169,7 @@ static func change_line(uid: String, fallback: String) -> String:
 	## be worked out ("£379 → £569 a tap"). Otherwise the plain description.
 	match uid:
 		"tap":
-			return BusinessPage.change_text(Game.tap_value(), _with_up(uid, func(): return Game.tap_value()), " a tap")
+			return BusinessPage.change_text(Game.tap_value(), _with_up(uid, func(): return Game.tap_value()), " a tap", Kit.desktop)   # phone: no (+50%), it is cut at 320 wide
 		"mine":
 			var m := Game.mining_value_per_hour()
 			if m > 0.0:
@@ -188,6 +196,9 @@ static func _on_tap(id: String) -> void:
 	if Game.has_up(id):
 		return
 	var u := Game.upgrade(id)
+	if moot(id):
+		Kit.sheet(u[1], "Not needed: your managers are already free.", [{"text": "Close", "style": "plain"}])
+		return
 	var cost := float(u[3])
 	var can := Game.cash >= cost
 	var wait := BusinessPage.eta(cost)
@@ -389,15 +400,18 @@ class DeskView extends VBoxContainer:
 			var uid := String(u[0])
 			var cost := float(u[3])
 			var has := Game.has_up(uid)
+			var not_needed := HeadOfficePage.moot(uid)
 			if has:
 				owned += 1
-			else:
+			elif not not_needed:
 				rest += cost
-			var does := String(u[2]) if has else HeadOfficePage.change_line(uid, String(u[2]))
+			var does := String(u[2]) if has else ("Managers are already free" if not_needed else HeadOfficePage.change_line(uid, String(u[2])))
 			var wait := BusinessPage.eta(cost)
 			var tip := String(u[2]) + "."
 			if has:
 				tip += "\nOwned until you rebirth"
+			elif not_needed:
+				tip += "\nNot needed: your managers are free"
 			elif Game.cash < cost:
 				tip += "\nNeed %s more" % Game.money_short(cost - Game.cash) + ("" if wait == "" else " · " + wait)
 			else:
@@ -406,12 +420,12 @@ class DeskView extends VBoxContainer:
 			if _set != "full":
 				var c := _cell(uid)
 				(c[1] as Label).text = String(u[1])
-				(c[1] as Label).add_theme_color_override("font_color", UI.SUB_DESK if has else UI.TEXT)
+				(c[1] as Label).add_theme_color_override("font_color", UI.SUB_DESK if has or not_needed else UI.TEXT)
 				(c[2] as Label).text = does
 				name_cell = c[0]
-			rows.append({"id": uid, "lead": _icon(uid), "dim": has, "tip": tip,
-				"cells": {"name": name_cell, "group": String(group_of.get(uid, "More")), "does": does, "cost": "Owned" if has else Game.money_short(cost)},
-				"sort": {"name": String(u[1]), "cost": cost if not has else -1.0},
+			rows.append({"id": uid, "lead": _icon(uid), "dim": has or not_needed, "tip": tip,
+				"cells": {"name": name_cell, "group": String(group_of.get(uid, "More")), "does": does, "cost": "Owned" if has else ("Not needed" if not_needed else Game.money_short(cost))},
+				"sort": {"name": String(u[1]), "cost": cost if not (has or not_needed) else -1.0},
 				"colors": {"does": UI.SUB_DESK, "cost": UI.TEXT if Game.cash >= cost else UI.SUB_DESK}})
 		_table.set_rows(rows)
 		_owned.set_value("%d of %d" % [owned, Data.UPGRADES.size()])

@@ -255,6 +255,18 @@ static func tree_complete() -> bool:
 
 const GOOD := "Good time"
 const GOOD_HOW := "Good time: waiting won't give you more points per day."
+const GOOD_YOUNG := "Good time: early rebirths start the next run quicker. Waiting would give more points."
+
+
+static func good_how() -> String:
+	## The sentence that matches why it is a Good time (Game.rebirth_good_time):
+	## the young-tree rule for the first rebirths, else waiting has stopped paying.
+	return GOOD_YOUNG if Game.rebirths() < Data.REBIRTH_BONUS.size() else GOOD_HOW
+
+
+static func pts(n: int) -> String:
+	## "1 point", "47 points".
+	return "%s point%s" % [Game.group(n), "" if n == 1 else "s"]
 
 
 static func good_detail() -> String:
@@ -311,6 +323,40 @@ static func twist_line() -> String:
 	return s
 
 
+static func sprint_note() -> String:
+	## D9: an honest line for Sprint, with how long the last run really took.
+	var lim := 0.0
+	for i in Game.twist_offer():
+		if Data.RUN_TWISTS[i].has("days"):
+			lim = float(Data.RUN_TWISTS[i]["days"])
+	var runs := Game.past_runs()
+	if lim <= 0.0 or runs.is_empty():
+		return ""
+	var d := float(runs.back()["days"])
+	return "Your last run took %s. Sprint pays only if this one ends within %s." % [UI.dur(d * 86400.0), UI.dur(lim * 86400.0)]
+
+
+static func hold_taps(root: Control, ms := 800) -> void:
+	## D9: the twist sheet opens under the finger, so a second tap of the same
+	## double tap must not pick whatever sits there: its buttons ignore touches
+	## for a moment (the card still takes them, so nothing falls through).
+	if root == null or not is_instance_valid(root) or Time.get_ticks_msec() - int(root.get_meta("opened_ms", 0)) > 2000:   # an older sheet returned by the dedupe is left alone
+		return
+	var held: Array = []
+	for b in root.find_children("*", "BaseButton", true, false):
+		held.append([b, (b as Control).mouse_filter])
+		(b as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if held.is_empty():
+		return
+	root.set_meta("taps_held", true)
+	Kit.get_tree().create_timer(float(ms) / 1000.0).timeout.connect(func():
+		if is_instance_valid(root):
+			root.set_meta("taps_held", false)
+		for h in held:
+			if is_instance_valid(h[0]):
+				(h[0] as Control).mouse_filter = h[1])
+
+
 static func pick_twist_sheet() -> void:
 	## The three twists offered, each with what it does and its extra points.
 	## Calm is always one, so nobody has to take a twist.
@@ -333,13 +379,15 @@ static func pick_twist_sheet() -> void:
 		else:
 			acts.append(act)
 	acts.append(calm)   # the plain choice last, as "Not yet" sits elsewhere
-	Kit.sheet(PICK_TITLE, "\n".join(lines) + "\nTwists pay extra points at your next rebirth.", acts)
+	var note := sprint_note()
+	var root := Kit.sheet(PICK_TITLE, "\n".join(lines) + ("\n" + note if note != "" else "") + "\nTwists pay extra points at your next rebirth.", acts)
+	hold_taps(root)
 
 
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("Rebirth",
-		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s\n%s" % [forecast_line(), GOOD_HOW],
+		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s\n%s" % [forecast_line(), good_how()],
 		[{"text": "Details", "style": "secondary", "call": details_sheet},
 		 {"text": "Got it", "style": "primary"}])
 
@@ -348,7 +396,7 @@ func _explain() -> void:
 # saved field, so the list can't drift: a test checks every REBIRTH_RESET and
 # REBIRTH_KEEP key has one here. "" means nothing a player owns or sees.
 const RESET_LABELS := {"cash": "cash", "level": "level", "boost_until": "boosts", "boost_ready_at": "boosts",
-	"ibost_until": "boosts", "ibost_ready_at": "boosts", "biz": "companies", "mega": "megaprojects",
+	"ibost_until": "boosts", "ibost_ready_at": "boosts", "frenzy_until": "boosts", "rush_until": "boosts", "biz": "companies", "mega": "megaprojects",
 	"shares": "shares", "coins": "coins (locked ones too)", "props": "property", "items": "items",
 	"mergers": "mergers", "synergies": "partners", "miners": "miners", "mine_target": "miners",
 	"pc": "your PC (apps and parts)", "bot": "the Bot Trader", "recordings": "recordings",
@@ -357,7 +405,7 @@ const RESET_LABELS := {"cash": "cash", "level": "level", "boost_until": "boosts"
 	"rewards": "", "payouts": ""}
 # Reset, but paid to cash first (do_rebirth: claim_all, _pay_out, _bot_rebirth,
 # _rake_rebirth), so they count in this rebirth's points.
-const PAID_FIRST := ["rewards to claim", "order deals", "the Bot Trader's balance", "a waiting jackpot", "casino rakeback"]
+const PAID_FIRST := ["rewards to claim", "order deals", "running jobs", "the Bot Trader's balance", "a waiting jackpot", "casino rakeback"]
 const KEEP_LABELS := {"total_earned": "stats", "taps": "stats", "boosts_used": "stats", "prices": "", "price_hist": "",
 	"hist_q": "", "hist_h": "", "hist_m": "", "market": "", "moods": "", "coin_shift": "", "trends": "", "fair_log": "",
 	"news": "", "mine_eff": "", "achieved": "achievements", "counters": "stats", "daily": "goals", "weekly": "goals",
@@ -480,9 +528,9 @@ func _confirm() -> void:
 	if Kit.desktop:
 		head += "\n" + forecast_line() + ("\n" + GOOD if Game.rebirth_good_time() else "")
 	elif Game.rebirth_good_time():
-		head += "\n" + GOOD_HOW
-	Kit.sheet("Rebirth for %s points?" % Game.group(pend), head,
-		[{"text": "Rebirth · +%s points" % Game.group(pend), "style": "primary", "call": _do_rebirth},
+		head += "\n" + good_how()
+	Kit.sheet("Rebirth for %s?" % pts(pend), head,
+		[{"text": "Rebirth · +%s" % pts(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
 
 
@@ -569,7 +617,7 @@ static func spend_text(plan: Array) -> String:
 	var cost := 0
 	for nid in plan:
 		cost += int(RebirthTree.node(String(nid))["cost"])
-	return "Spend %s points · %d nodes" % [Game.group(cost), plan.size()]
+	return "Spend %s · %d nodes" % [pts(cost), plan.size()]
 
 
 func _refresh_spend() -> void:
@@ -588,7 +636,7 @@ func _refresh_spend() -> void:
 
 
 static func mastery_text() -> String:
-	return "Mastery · %s points" % Game.group(Game.rbp_free())
+	return "Mastery · %s" % pts(Game.rbp_free())
 
 
 func spend_sheet() -> void:
@@ -644,10 +692,13 @@ static func buys_line(points: int) -> String:
 	var nm := String(RebirthTree.node(pick)["name"])
 	# The points you would have then (these plus the ones not spent yet),
 	# so it never reads as what the new points alone buy.
-	var total := Game.rbp_free() + maxi(0, points)
+	var free := Game.rbp_free()
+	var total := free + maxi(0, points)
+	# D9: the confirm says "Rebirth for 47 points", so show the unspent one apart: "47 + 1 unspent".
+	var who := ("With %s" % pts(total)) if free <= 0 or points <= 0 else "With %s + %s unspent" % [Game.group(points), Game.group(free)]
 	if plan.size() == 1:
-		return "With %s points: 1 node, %s" % [Game.group(total), nm]
-	return "With %s points: %d nodes, like %s" % [Game.group(total), plan.size(), nm]
+		return "%s: 1 node, %s" % [who, nm]
+	return "%s: %d nodes, like %s" % [who, plan.size(), nm]
 
 
 func _do_rebirth() -> void:
@@ -656,7 +707,7 @@ func _do_rebirth() -> void:
 		return
 	Kit.haptic("success")
 	Kit.sound("fanfare")
-	Kit.toast("Reborn · +%s points" % Game.group(got), true)
+	Kit.toast("Reborn · +%s" % pts(got), true)
 	if not Motion.reduced():
 		var c := Confetti.new(Vector2(get_viewport_rect().size.x * 0.5, 200.0), 80)
 		get_tree().root.get_node("Kit").add_child(c)

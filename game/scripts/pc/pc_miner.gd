@@ -225,8 +225,7 @@ func refresh_app() -> void:
 	blocks_l.text = "Blocks found this session: %s" % Game.group(blocks)
 	blocks_l.visible = Game.mining_on()
 	halve_l.text = halving_text()
-	var sh := int(round(Data.SELL_SPREAD * 100.0))
-	autosell_sub.text = autosell_text(sh)
+	autosell_sub.text = autosell_text(Data.SELL_SPREAD * 100.0)
 	if autosell.button_pressed != Game.mine_autosell:
 		autosell.set_on(Game.mine_autosell)
 	why_l.text = why_text()
@@ -468,9 +467,9 @@ class Room:
 			draw_string(UI.SEMI, Vector2(px, py), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.GOLD, a2))
 
 
-static func autosell_text(fee_pct: int) -> String:
+static func autosell_text(fee_pct: float) -> String:
 	## Where Auto-sell's money goes now: the bank while Auto deposit takes
 	## earnings (Game.banking()), else cash; or the wallet when it is off.
 	if not Game.mine_autosell:
 		return "Coins go to Coin Wallet"
-	return "Coins are sold into %s, less a %d%% fee" % ["the bank" if Game.banking() else "cash", fee_pct]
+	return "Coins are sold into %s, less a %s%% fee" % ["the bank" if Game.banking() else "cash", String.num(fee_pct, 1).trim_suffix(".0")]

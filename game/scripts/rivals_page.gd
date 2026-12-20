@@ -114,12 +114,12 @@ func _place_pin() -> void:
 	if is_instance_valid(_me) and _me.size.y > 0.0 and not _me.is_queued_for_deletion():
 		var r := _me.get_global_rect()
 		var view := scroll.get_global_rect()
-		view.size.y -= low + 60.0   # the part the pin would cover
-		# Your own row in sight above the pin (even part of it): no second copy.
-		show = r.position.y >= view.end.y - 8.0 or r.end.y <= view.position.y + 8.0
+		view.size.y -= low   # D10: what shows above the tab bar; the pin only stands in while the real row is wholly out of it
+		show = r.position.y >= view.end.y - 2.0 or r.end.y <= view.position.y + 2.0
+		var pin_top_y := view.end.y - 60.0   # the pin covers this band
 		# Never over the podium or the rank at the top (a short landscape view
 		# would otherwise lay the pin across them): wait until they scroll away.
-		var pin_top := view.end.y
+		var pin_top := pin_top_y
 		if show and is_instance_valid(_podium) and _podium.get_global_rect().end.y > pin_top - 4.0:
 			show = false
 	_pin.visible = show
