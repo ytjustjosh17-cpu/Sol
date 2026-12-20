@@ -156,7 +156,14 @@ async function livePorts(cdp) {
   // of making new ones every frame: about 400 a second, was about 4,800.
   if (W >= 900) ok(perS < 1500, `the PC layout makes few WebGL objects: ${perS.toFixed(0)} a second (under 1,500; was about 4,800 before 1.10.5)`);
   const checks = upd1 && upd2 ? upd2.checks - upd1.checks : 0;
-  ok(checks >= 40, `the update check ran ${checks} times in a quiet minute (every second, from ?sol_every=1)`);
+  // The check's Timer runs on the game's own seconds, and a slow runner
+  // gives fewer of them than real ones (a frame's time is capped). So the
+  // floor is measured against the game seconds this same minute had: a slow
+  // runner passes, a check that stops or runs too seldom still fails.
+  const gt = upd1 && upd2 && upd2.gt !== undefined ? upd2.gt - upd1.gt : 0;
+  const every = upd2 && upd2.every ? upd2.every : 1;
+  const want = Math.floor(0.7 * gt / every);
+  ok(gt >= 15 && checks >= want, `the update check ran ${checks} times in a quiet minute: ${gt.toFixed(1)} game seconds passed, so at least ${want} were due (every ${every} s, from ?sol_every=1)`);
   ok(upd1 && upd2 && upd2.nodes === upd1.nodes && upd2.orphans <= upd1.orphans && upd2.objects - upd1.objects < 100 && heap2 - heap1 < 0.5,
     `the checks add nothing that stays: nodes ${upd1 && upd1.nodes} -> ${upd2 && upd2.nodes}, orphans ${upd1 && upd1.orphans} -> ${upd2 && upd2.orphans}, objects ${upd1 && upd1.objects} -> ${upd2 && upd2.objects}, heap ${heap1.toFixed(1)} -> ${heap2.toFixed(1)} MB`);
   ok(m.worklets > 200, `tap sounds played (${m.worklets} worklets), so the port check means something`);

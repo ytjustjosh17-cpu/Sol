@@ -322,6 +322,7 @@ var web_idle_s := WEB_IDLE_S
 var web_checks := 0                # checks sent (tests read it)
 var force_web := false             # tests: act as the browser for the band and the idle rule
 var _web_tick := 0.0
+var _web_gt := 0.0   # game seconds since start: a slow machine counts fewer than real seconds
 var _web_start_at := 0.0
 var _web_reloading := false
 var _web_dbg := false              # a test's timings: report to the page (window.__solUpd)
@@ -382,6 +383,7 @@ func web_block() -> String:
 
 func _web_auto_tick(delta: float) -> void:
 	_web_tick += delta
+	_web_gt += delta   # the game's own seconds (what the check Timer counts), for the tests
 	if _web_tick < WEB_TICK_S:
 		return
 	_web_tick = 0.0
@@ -473,7 +475,7 @@ static func web_version_of(body: String) -> String:
 
 func _web_report() -> void:
 	## Tests only (_web_dbg): what the check is doing, and whether it grows.
-	var d := {"checks": web_checks, "state": int(state), "latest": latest_version, "current": current_version(),
+	var d := {"checks": web_checks, "gt": snappedf(_web_gt, 0.01), "every": web_every_s, "state": int(state), "latest": latest_version, "current": current_version(),
 		"band": web_band(), "idle": int(web_idle()), "block": web_block(), "nodes": get_tree().get_node_count(),
 		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))}
