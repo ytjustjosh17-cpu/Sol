@@ -1328,10 +1328,10 @@ func _style() -> void:
 	var chip: Button = app._cards[id]["chip"]
 	app.refresh_app()
 	var p: float = st.price(id)
-	_ok(p >= float(Data.pc_wallpaper(id)["min"]) and chip.text == g.money_short(p), "a wallpaper's chip shows its price (%s, %s)" % [chip.text, g.money_short(p)])
+	_ok(p == float(Data.pc_wallpaper(id)["price"]) and chip.text == g.money_short(p), "a wallpaper's chip shows its price (%s, %s)" % [chip.text, g.money_short(p)])
 	var dearer := true
 	for i in range(1, Data.PC_WALLPAPERS.size()):
-		dearer = dearer and float(Data.PC_WALLPAPERS[i]["min"]) >= float(Data.PC_WALLPAPERS[i - 1]["min"]) and float(Data.PC_WALLPAPERS[i]["price_h"]) >= float(Data.PC_WALLPAPERS[i - 1]["price_h"])
+		dearer = dearer and float(Data.PC_WALLPAPERS[i]["price"]) >= float(Data.PC_WALLPAPERS[i - 1]["price"])
 	_ok(dearer, "fancier wallpapers cost more")
 	app.scroll.ensure_control_visible(chip)
 	await _settle(0.6)   # past the once-a-tap guard of the last tap

@@ -32,7 +32,7 @@ static func wall_name(id: String) -> String:
 
 static func is_free(id: String) -> bool:
 	var w := Data.pc_wallpaper(id)
-	return not w.is_empty() and float(w["price_h"]) <= 0.0 and float(w["min"]) <= 0.0
+	return not w.is_empty() and float(w["price"]) <= 0.0
 
 
 static func price(id: String) -> float:
@@ -40,7 +40,7 @@ static func price(id: String) -> float:
 	var w := Data.pc_wallpaper(id)
 	if w.is_empty() or is_free(id):
 		return 0.0
-	return maxf(float(w["min"]), float(w["price_h"]) * Game.reward_income())
+	return float(w["price"])   # 1.12.x: one set price
 
 
 static func _owned_list() -> Array:

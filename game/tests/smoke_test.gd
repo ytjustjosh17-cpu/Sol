@@ -1793,6 +1793,7 @@ func _run() -> void:
 		await process_frame
 	_check(true, "every tab opens with the old save")
 	await _pc17(game, main)
+	_fixed_prices(game)
 	await _videos17(game)
 	_channel18(game)
 	_away_c6(game)
@@ -7058,6 +7059,78 @@ func _videos17(game) -> void:
 	game.sim_time = -1.0
 
 
+
+func _fixed_prices(game) -> void:
+	## 1.12.x (owner: "the PC apps should just be one set price"): every PC,
+	## app, internet, part, wallpaper, bot and bot upgrade price is its Data
+	## number, the same on a tiny income and a huge one, and a buy pays
+	## exactly the price shown (docs/PRICES.md).
+	_new_game(game)
+	game.pc["owned"] = true
+	var want := func() -> Dictionary:
+		var d := {"pc": Data.PC_PRICE}
+		for a in Data.PC_APPS:
+			if not bool(a["builtin"]):
+				d["app:" + String(a["id"])] = float(a["price"])
+		d["net"] = float(Data.NET_LEVELS[game.net_level() + 1]["price"])
+		for id in ["psu", "ram", "storage", "cam"]:
+			d["part:" + id] = float(Data.PC_PARTS[id]["prices"][game.part_level(id)])
+		for k in ["speed", "cool"]:
+			d["mup:" + k] = float(Data.MINER_UPS[k]["prices"][game.miner_up_level(k)])
+		for w in Data.PC_WALLPAPERS:
+			d["wall:" + String(w["id"])] = float(w["price"])
+		d["bot"] = float(Data.BOTS[game.bot_tier()]["price"])
+		for k in Data.BOT_UP_ORDER:
+			d["botup:" + k] = float(Data.BOT_UPS[k]["prices"][game.bot_up_level(k)])
+		return d
+	var got := func() -> Dictionary:
+		var keep_pc: bool = game.pc["owned"]
+		game.pc["owned"] = false
+		var d := {"pc": game.pc_price()}
+		game.pc["owned"] = keep_pc
+		for a in Data.PC_APPS:
+			if not bool(a["builtin"]):
+				d["app:" + String(a["id"])] = game.app_price(String(a["id"]))
+		d["net"] = game.net_price()
+		for id in ["psu", "ram", "storage", "cam"]:
+			d["part:" + id] = game.part_price(id)
+		for k in ["speed", "cool"]:
+			d["mup:" + k] = game.miner_up_cost(k)
+		for w in Data.PC_WALLPAPERS:
+			d["wall:" + String(w["id"])] = PcStyle.price(String(w["id"]))
+		d["bot"] = game.bot_price()
+		for k in Data.BOT_UP_ORDER:
+			d["botup:" + k] = game.bot_up_price(k)
+		return d
+	var small: Dictionary = got.call()
+	_check(small == want.call(), "prices: every PC, app, part, wallpaper and bot price is its Data number")
+	game.cash = 1.0e9
+	game.open_business("shop", "Sam's Shop")
+	if game.biz.has("shop"):
+		game.biz["shop"]["units"] = 400
+	game.recalc()
+	var big: Dictionary = got.call()
+	_check(game.reward_income() > 1000.0 and big == small, "prices: a far bigger income moves none of them (income %s an hour)" % game.money_short(game.reward_income()))
+	# A buy pays exactly the price shown.
+	game.cash = 1.0e12   # small enough that a £2K buy shows to the penny
+	var paid := func(price: float, buy: Callable) -> bool:
+		var c0: float = game.cash
+		return bool(buy.call()) and absf((c0 - game.cash) - price) < 0.01
+	var bad: Array = []
+	for id in ["speed", "camera", "landfall", "pip"]:
+		if not paid.call(game.app_price(id), func(): return game.buy_app(id)):
+			bad.append(id)
+	game._pc_grant(["speed"])   # a download on Dial-up takes minutes; the internet needs it done
+	if not paid.call(game.net_price(), func(): return game.buy_net()):
+		bad.append("net")
+	if not paid.call(game.bot_price(), func(): return game.buy_bot()):
+		bad.append("bot %s" % game.bot_block_reason())
+	for i in 2:
+		if not paid.call(game.bot_up_price("res"), func(): return game.buy_bot_up("res")):
+			bad.append("res")
+	_check(bad.is_empty() and game.bot_up_level("res") == 2 and game.net_level() == 1, "prices: apps, internet, a bot and two upgrade levels each pay the price shown %s" % str(bad))
+	_check(got.call() == want.call(), "prices: the next level's price is its own Data number")
+
 func _pc17(game, main) -> void:
 	## 1.7 step 1: the PC. Shares, coins and mining live in its apps; parts,
 	## downloads on paid time, internet levels, heat, power, Auto-sell and the
@@ -7066,7 +7139,7 @@ func _pc17(game, main) -> void:
 	game.sim_time = 1.8e9
 	game.reset_game(true)
 	game.counters["run_earned"] = Data.MID_TO   # 1.8.1: the pace curve flat (its own checks set it)
-	_check(not game.pc_owned() and game.pc_price() == maxf(Data.PC_MIN, Data.PC_PRICE_H * game.reward_income()), "pc: a new game has no PC; it costs %s" % game.money_short(game.pc_price()))
+	_check(not game.pc_owned() and game.pc_price() == Data.PC_PRICE, "pc: a new game has no PC; it costs %s" % game.money_short(game.pc_price()))
 	_check(Data.OS_NAME == "Helios OS" and Data.TUBE_NAME == "VidTube" and Data.pc_app("tube")["name"] == Data.TUBE_NAME, "pc: the system and video site names live in Data")
 	# Gating: no PC, no shares or coins, with the reason the page shows.
 	game.cash = 1.0e6
@@ -7215,12 +7288,12 @@ func _pc17(game, main) -> void:
 	game.miners["n"] = 5
 	game.recalc()
 	_check(game.part_gain_text("gpu").begins_with("At the cap · cooling opens at 5 more cards") and game.part_block_reason("gpu") == "", "pc: under 10 cards at the cap a card still sells and says it opens cooling (%s)" % game.part_gain_text("gpu"))
-	# E6: bought first with one card, the processor is priced from at least a share of the cap.
+	# 1.12.x: the processor costs its set price, whatever mining makes.
 	game.miners["n"] = 1
 	game.miners["hash"] = Data.RIG_BASE
 	game.miners["speed"] = 0
 	game.recalc()
-	_check(absf(game.part_price("cpu") - Data.PART_PRICE * maxf(float(Data.MINER_UPS["speed"]["min"]), float(Data.MINER_UPS["speed"]["hours"]) * maxf(game._mine_raw_value(), Data.PART_CAP_SHARE * game._mine_cap_value()))) < 0.01, "pc: the processor's price follows the mining cap, not one card (%s)" % game.money_short(game.part_price("cpu")))
+	_check(game.part_price("cpu") == float(Data.MINER_UPS["speed"]["prices"][0]), "pc: the processor costs its set price (%s)" % game.money_short(game.part_price("cpu")))
 	# M2 (1.7 round 2): the coin you mine moves neither the processor's and
 	# power supply's prices nor "Adds nothing at the cap" (a switch to a
 	# coin slowed by news was half price, and lifted the cap for a moment).
@@ -7236,7 +7309,7 @@ func _pc17(game, main) -> void:
 	game.mine_eff = {"SOL": 0.5}
 	game.set_mine_target("SOL")
 	game.recalc()
-	_check(p_cpu > float(Data.MINER_UPS["speed"]["min"]) * 2.0 and absf(game.part_price("cpu") - p_cpu) < 1e-6 * p_cpu and absf(game.part_price("psu") - p_psu) < 1e-6 * p_psu,
+	_check(p_cpu == float(Data.MINER_UPS["speed"]["prices"][game.miner_up_level("speed")]) and absf(game.part_price("cpu") - p_cpu) < 1e-6 * p_cpu and absf(game.part_price("psu") - p_psu) < 1e-6 * p_psu,
 		"pc: a coin slowed by news costs the processor and power supply the same (%s and %s)" % [game.money_short(p_cpu), game.money_short(p_psu)])
 	game.mine_eff = {}
 	game.set_mine_target("BTC")

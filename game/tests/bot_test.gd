@@ -78,7 +78,8 @@ func _rules() -> void:
 	var c0: float = g.cash
 	_ok(g.buy_bot() and g.bot_tier() == 1 and absf(c0 - g.cash - p) < 0.01 and g.bot_name() == "Starter", "bot: the Starter costs what it shows (%s)" % g.money_short(p))
 	_ok(g.bot_price() > p * 10.0 and g.bot_price(3) > g.bot_price(2) * 10.0 and g.bot_price(4) > g.bot_price(3) * 10.0, "bot: better bots cost much more (%s, %s, %s)" % [g.money_short(g.bot_price(2)), g.money_short(g.bot_price(3)), g.money_short(g.bot_price(4))])
-	# Upgrades: dearer at each level, paid as shown.
+	# Upgrades: dearer at each level, paid as shown (1.12.x: set prices, up to £100B).
+	g.cash = 1.0e12
 	var ups_ok := true
 	for k in Data.BOT_UP_ORDER:
 		var last := 0.0

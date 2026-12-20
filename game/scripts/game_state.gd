@@ -160,7 +160,7 @@ var _hist_timer := 0.0
 var _market_timer := 0.0
 var _tick_t := -1.0      # time stamp used for news made while fast-forwarding
 var _quiet := false       # no news signals while catching up
-var _coin_neutral := false   # M2: mining read as if the coin paid normal speed (no news, no halving): parts' prices and "adds nothing"
+var _coin_neutral := false   # M2: mining read as if the coin paid normal speed (no news, no halving): "adds nothing"
 var _check_timer := 0.0
 var _paused_at := 0.0
 var _change_pending := false
@@ -3347,16 +3347,13 @@ func miner_up_max(kind: String) -> int:
 
 
 func miner_up_cost(kind: String) -> float:
-	## Faster chips (the processor): priced from mining now, but never from
-	## less than PART_CAP_SHARE of the most mining can pay (E6: bought first
-	## with one card it was almost free). Cooling: from what companies make
-	## (it raises mining's share of that). Each level dearer.
+	## Faster chips (the processor) and cooling: a set price for each level
+	## (1.12.x, docs/PRICES.md; it was hours of mining or company income).
 	var u: Dictionary = Data.MINER_UPS[kind]
 	var k := miner_up_level(kind)
 	if k >= int(u["max"]):
 		return 0.0
-	var base := _part_mine_base() if kind == "speed" else float(_income_parts.get("biz", 0.0))
-	return maxf(float(u["min"]), base * float(u["hours"])) * pow(float(u["growth"]), k) * Data.PART_PRICE
+	return float(u["prices"][k])
 
 
 func miner_up_need(kind: String) -> int:
@@ -3405,18 +3402,6 @@ func _mine_scale() -> float:
 
 func _mine_cap_value() -> float:
 	return maxf(Data.MINE_CAP_FLOOR, mine_cap() * float(_income_parts.get("biz", 0.0)))
-
-
-func _part_mine_base() -> float:
-	## What the processor and power supply are priced from (E6): mining now,
-	## but never less than at the coin's normal speed (M2: a switch to a coin
-	## slowed by news, or to Bitcoin just after a halving, made them up to
-	## half price). A coin sped up still prices them from its real speed, as
-	## before, so nobody pays less than before.
-	_coin_neutral = true
-	var raw := _mine_raw_value()
-	_coin_neutral = false
-	return maxf(maxf(raw, _mine_raw_value()), Data.PART_CAP_SHARE * _mine_cap_value())
 
 
 func mine_cap() -> float:
@@ -3520,7 +3505,7 @@ func pc_price() -> float:
 	## Cheap, so it comes on day 1; after a rebirth a small flat price.
 	if rebirths() > 0:
 		return Data.PC_REBIRTH_PRICE
-	return maxf(Data.PC_MIN, Data.PC_PRICE_H * reward_income())
+	return Data.PC_PRICE
 
 
 func can_buy_pc() -> bool:
@@ -3594,9 +3579,7 @@ func app_price(id: String) -> float:
 	var a := Data.pc_app(id)
 	if a.is_empty() or bool(a["builtin"]):
 		return 0.0
-	if float(a["price_h"]) <= 0.0 and float(a["min_price"]) <= 0.0:
-		return 0.0
-	return maxf(float(a["min_price"]), float(a["price_h"]) * reward_income())
+	return float(a["price"])   # 1.12.x: one set price (docs/PRICES.md)
 
 
 func _app_mb(id: String) -> float:
@@ -3729,8 +3712,7 @@ func net_price() -> float:
 	var n := net_level() + 1
 	if n >= Data.NET_LEVELS.size():
 		return 0.0
-	var l: Dictionary = Data.NET_LEVELS[n]
-	return maxf(float(l["min"]), float(l["price_h"]) * reward_income())
+	return float(Data.NET_LEVELS[n]["price"])
 
 
 func net_block_reason() -> String:
@@ -3794,9 +3776,7 @@ func part_price(id: String) -> float:
 			return miner_up_cost("speed")
 		"cool":
 			return miner_up_cost("cool")
-	var p: Dictionary = Data.PC_PARTS[id]
-	var base := _part_mine_base() if id == "psu" else reward_income()   # E6: the power supply like the processor
-	return maxf(float(p["min"]), base * float(p["hours"])) * pow(float(p["growth"]), part_level(id)) * Data.PART_PRICE
+	return float(Data.PC_PARTS[id]["prices"][part_level(id)])   # 1.12.x: a set price a level
 
 
 func part_block_reason(id: String) -> String:
@@ -10959,13 +10939,12 @@ func bot_block_reason() -> String:
 
 
 func bot_price(tier := -1) -> float:
-	## A bot's price (the next one by default; 0 past Quant): hours of base
-	## income, never under its floor, so better bots stay a later goal.
+	## A bot's price (the next one by default; 0 past Quant): one set price
+	## each (1.12.x), so better bots stay a later goal.
 	var t := bot_tier() + 1 if tier < 0 else tier
 	if t < 1 or t > Data.BOTS.size():
 		return 0.0
-	var b: Dictionary = Data.BOTS[t - 1]
-	return maxf(float(b["min"]), float(b["price_h"]) * reward_income())
+	return float(Data.BOTS[t - 1]["price"])
 
 
 func buy_bot() -> bool:
@@ -10998,8 +10977,7 @@ func bot_up_price(k: String) -> float:
 	## The next level's price (0 at the top): dearer at each level.
 	if not Data.BOT_UPS.has(k) or bot_up_level(k) >= bot_up_max(k):
 		return 0.0
-	var u: Dictionary = Data.BOT_UPS[k]
-	return maxf(float(u["min"]), float(u["price_h"]) * reward_income()) * pow(float(u["growth"]), bot_up_level(k))
+	return float(Data.BOT_UPS[k]["prices"][bot_up_level(k)])   # 1.12.x: a set price a level
 
 
 func buy_bot_up(k: String) -> bool:

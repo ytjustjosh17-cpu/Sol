@@ -165,13 +165,14 @@ const STOCK_GROWTH := 0.000004  # slow long-run rise per minute
 # deposit (Game "the Bot Trader"). Its average comes from ONE term, its edge:
 # a share a day of what it has invested, paid on paid time only (play, and
 # time away up to the away cap), and only on money inside its size limit. The
-# market adds the ups and downs. Prices: max(min, price_h x base income) for
-# a bot; upgrades the same x growth ^ level. Names are plain words.
+# market adds the ups and downs. Prices (1.12.x, owner: "one set price"): a
+# fixed price for each bot and for each upgrade level (docs/PRICES.md), never
+# tied to income or net worth. Names are plain words.
 const BOTS := [
-	{"name": "Starter", "price_h": 1.0, "min": 25000.0, "edge": 0.002, "picks": 5, "every_h": 6.0},
-	{"name": "Pro", "price_h": 6.0, "min": 2.0e6, "edge": 0.005, "picks": 6, "every_h": 8.0},
-	{"name": "Elite", "price_h": 24.0, "min": 1.0e9, "edge": 0.008, "picks": 8, "every_h": 12.0},
-	{"name": "Quant", "price_h": 80.0, "min": 1.0e12, "edge": 0.011, "picks": 10, "every_h": 12.0},
+	{"name": "Starter", "price": 1.0e6, "edge": 0.002, "picks": 5, "every_h": 6.0},
+	{"name": "Pro", "price": 1.0e9, "edge": 0.005, "picks": 6, "every_h": 8.0},
+	{"name": "Elite", "price": 1.0e12, "edge": 0.008, "picks": 8, "every_h": 12.0},
+	{"name": "Quant", "price": 1.0e14, "edge": 0.011, "picks": 10, "every_h": 12.0},
 ]
 # Strategy: how much of the balance is in shares (the rest waits as cash),
 # how many names it holds on top of the bot's own, and which sectors. mkt:
@@ -184,10 +185,10 @@ const BOT_STRATS := [
 	{"name": "Bold", "invest": 0.85, "picks": 1, "sectors": [], "mkt": 0.017},
 ]
 const BOT_UPS := {
-	"strat": {"name": "Strategy", "max": 2, "price_h": 2.0, "min": 50000.0, "growth": 4.0},
-	"net": {"name": "Safety net", "max": 3, "price_h": 2.0, "min": 50000.0, "growth": 3.0},
-	"res": {"name": "Research", "max": 3, "price_h": 4.0, "min": 100000.0, "growth": 4.0},
-	"size": {"name": "Size", "max": 3, "price_h": 3.0, "min": 75000.0, "growth": 4.0},
+	"strat": {"name": "Strategy", "max": 2, "prices": [5.0e6, 1.0e9]},
+	"net": {"name": "Safety net", "max": 3, "prices": [5.0e6, 1.0e8, 5.0e9]},
+	"res": {"name": "Research", "max": 3, "prices": [1.0e7, 1.0e9, 1.0e11]},
+	"size": {"name": "Size", "max": 3, "prices": [1.0e7, 1.0e9, 1.0e11]},
 }
 const BOT_UP_ORDER := ["strat", "net", "res", "size"]
 const BOT_NET := [0.10, 0.08, 0.06, 0.04]   # by Safety net level: the most a trading day may lose before it sells all and pauses
@@ -311,51 +312,49 @@ const MINE_YIELD := 0.04         # a miner earns 4% of its price an hour (pays b
 const MINE_CAP := 0.23           # all mining pays at most 23% of company income (1.2: 25%; 1.8: 23%, as power fell to 5%, so a greedy miner never beats the normal robot)
 const MINE_CAP_FLOOR := 2000.0   # ...but never less than £2K an hour, so early miners still pay
 const MINE_CAP_TREE := 0.01      # a1 M13: each +100% of the tree's mining lifts the cap a point (whole tree: about +10.6)
-# E6: the processor and power supply are priced from mining now, but never
-# from less than this share of the mining cap (the most mining can pay), so
-# buying them first with one card is no longer nearly free.
-const PART_CAP_SHARE := 0.25
 # Miner upgrades (1.2): faster chips add mining speed, cooling lifts the cap.
-# Cost = max(min, hours x what it scales from) x growth ^ level.
+# prices: a fixed price for each level (1.12.x, docs/PRICES.md). min, hours
+# and growth are the old 1.6 price, kept only for the 1.7 refund of old saves.
 const MINER_UPS := {
-	"speed": {"name": "Faster chips", "step": 0.15, "max": 5, "hours": 8.0, "growth": 1.8, "min": 50000.0},
-	"cool": {"name": "Better cooling", "step": 0.05, "max": 3, "hours": 3.0, "growth": 2.0, "min": 100000.0},
+	"speed": {"name": "Faster chips", "step": 0.15, "max": 5, "hours": 8.0, "growth": 1.8, "min": 50000.0, "prices": [2.5e4, 5.0e4, 1.0e5, 1.0e9, 1.0e12]},
+	"cool": {"name": "Better cooling", "step": 0.05, "max": 3, "hours": 3.0, "growth": 2.0, "min": 100000.0, "prices": [2.5e8, 5.0e12, 1.0e14]},
 }
 # ---- the PC (1.7) ---------------------------------------------------------
 # The only place these two names are typed.
 const OS_NAME := "Helios OS"
 const TUBE_NAME := "VidTube"
-# The PC itself: hours of base income (reward_income), never under min. After
-# a rebirth it costs PC_REBIRTH_PRICE (the plan: Shares and Crypto back in minutes).
-const PC_PRICE_H := 0.5
-const PC_MIN := 500.0   # 1.8.1: videos from the start (was 5000)
+# The PC itself: a fixed price (1.12.x; it was half an hour of income, at
+# least £500). After a rebirth it costs PC_REBIRTH_PRICE (the plan: Shares
+# and Crypto back in minutes).
+const PC_PRICE := 500.0   # 1.8.1: videos from the start
 const PC_REBIRTH_PRICE := 2000.0
-# Apps, in the order the App Installer lists them. price_h: hours of base
-# income (0 with min_price 0 = free). step > 1: listed, "Coming soon" until
+# Apps, in the order the App Installer lists them. price: one set price
+# (1.12.x, owner: "the PC apps to install should just be one set price";
+# it was hours of income with a floor; 0 = free). step > 1: listed, "Coming soon" until
 # that build step lands. needs: another app that must be installed first.
 const PC_APPS := [
-	{"id": "stocks", "name": "Stocks", "blurb": "Buy and sell shares", "icon": "chart-line-up", "price_h": 1.0, "min_price": 15000.0, "size_mb": 3.0, "builtin": false, "step": 1, "needs": ""},
+	{"id": "stocks", "name": "Stocks", "blurb": "Buy and sell shares", "icon": "chart-line-up", "price": 1.5e4, "size_mb": 3.0, "builtin": false, "step": 1, "needs": ""},
 	# 1.9 Part B: Pip, the Bot Trader's own app. Free, and it needs Stocks,
 	# as the bot does. "medal": false: not counted for the apps medals, so
 	# they stay exactly as hard as before (a free extra app would bring them on).
-	{"id": "pip", "name": "Pip", "blurb": "Your trading bot", "icon": "cpu", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": "stocks", "medal": false},
-	{"id": "wallet", "name": "Coin Wallet", "blurb": "Buy, sell and lock coins", "icon": "wallet", "price_h": 1.0, "min_price": 15000.0, "size_mb": 4.0, "builtin": false, "step": 1, "needs": ""},
-	{"id": "miner", "name": "Crypto Miner", "blurb": "Mine coins with your parts", "icon": "cpu", "price_h": 2.0, "min_price": 40000.0, "size_mb": 6.0, "builtin": false, "step": 1, "needs": "wallet"},
-	{"id": "speed", "name": "Speed Test", "blurb": "Test and upgrade your internet", "icon": "gauge", "price_h": 0.25, "min_price": 2000.0, "size_mb": 1.0, "builtin": false, "step": 1, "needs": ""},
-	{"id": "notes", "name": "Notepad", "blurb": "Your notes on goals and tips", "icon": "note", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": ""},
-	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price_h": 1.0, "min_price": 500.0, "size_mb": 1.0, "builtin": false, "step": 2, "needs": ""},
-	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price_h": 1.5, "min_price": 750.0, "size_mb": 1.5, "builtin": false, "step": 2, "needs": "camera"},
-	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price_h": 1.5, "min_price": 750.0, "size_mb": 0.8, "builtin": false, "step": 2, "needs": "editor"},
-	{"id": "studio", "name": TUBE_NAME + " Studio", "blurb": "Your channel's home: charts, promote, team", "icon": "chart-bar", "price_h": 0.5, "min_price": 10000.0, "size_mb": 3.0, "builtin": false, "step": 2, "needs": "tube"},
-	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price_h": 0.0, "min_price": 0.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": "tube"},
+	{"id": "pip", "name": "Pip", "blurb": "Your trading bot", "icon": "cpu", "price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": "stocks", "medal": false},
+	{"id": "wallet", "name": "Coin Wallet", "blurb": "Buy, sell and lock coins", "icon": "wallet", "price": 1.5e4, "size_mb": 4.0, "builtin": false, "step": 1, "needs": ""},
+	{"id": "miner", "name": "Crypto Miner", "blurb": "Mine coins with your parts", "icon": "cpu", "price": 4.0e4, "size_mb": 6.0, "builtin": false, "step": 1, "needs": "wallet"},
+	{"id": "speed", "name": "Speed Test", "blurb": "Test and upgrade your internet", "icon": "gauge", "price": 2000.0, "size_mb": 1.0, "builtin": false, "step": 1, "needs": ""},
+	{"id": "notes", "name": "Notepad", "blurb": "Your notes on goals and tips", "icon": "note", "price": 0.0, "size_mb": 0.5, "builtin": false, "step": 1, "needs": ""},
+	{"id": "camera", "name": "Camera", "blurb": "Record videos", "icon": "camera", "price": 1000.0, "size_mb": 1.0, "builtin": false, "step": 2, "needs": ""},
+	{"id": "editor", "name": "Video Editor", "blurb": "Edit recordings into videos", "icon": "film-strip", "price": 2500.0, "size_mb": 1.5, "builtin": false, "step": 2, "needs": "camera"},
+	{"id": "tube", "name": TUBE_NAME, "blurb": "Upload videos and earn", "icon": "play-circle", "price": 5000.0, "size_mb": 0.8, "builtin": false, "step": 2, "needs": "editor"},
+	{"id": "studio", "name": TUBE_NAME + " Studio", "blurb": "Your channel's home: charts, promote, team", "icon": "chart-bar", "price": 1.0e4, "size_mb": 3.0, "builtin": false, "step": 2, "needs": "tube"},
+	{"id": "mail", "name": "Mail", "blurb": "Sponsor deals and fan mail", "icon": "envelope", "price": 0.0, "size_mb": 2.0, "builtin": false, "step": 2, "needs": "tube"},
 	# 1.11: Landfall, a land-grab strategy game (scripts/pc/landfall/). "medal":
 	# false: not counted for the apps medals, so they stay as hard as before.
-	{"id": "landfall", "name": "Landfall", "blurb": "Take the island", "icon": "flag-checkered", "price_h": 0.5, "min_price": 5000.0, "size_mb": 2.0, "builtin": false, "step": 1, "needs": "", "medal": false},
-	{"id": "watch", "name": "Market Watch", "blurb": "Live prices and alerts", "icon": "eye", "price_h": 2.0, "min_price": 50000.0, "size_mb": 3.0, "builtin": false, "step": 3, "needs": ""},
-	{"id": "installer", "name": "App Installer", "blurb": "Get new apps", "icon": "download-simple", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
-	{"id": "computer", "name": "My Computer", "blurb": "Your parts", "icon": "desktop", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
-	{"id": "bin", "name": "Bin", "blurb": "A joke file or two", "icon": "trash", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
-	{"id": "personalise", "name": "Personalise", "blurb": "Wallpapers, colours and icons", "icon": "sparkle", "price_h": 0.0, "min_price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},   # 1.8 part 6 (helper W)
+	{"id": "landfall", "name": "Landfall", "blurb": "Take the island", "icon": "flag-checkered", "price": 5000.0, "size_mb": 2.0, "builtin": false, "step": 1, "needs": "", "medal": false},
+	{"id": "watch", "name": "Market Watch", "blurb": "Live prices and alerts", "icon": "eye", "price": 5.0e4, "size_mb": 3.0, "builtin": false, "step": 3, "needs": ""},
+	{"id": "installer", "name": "App Installer", "blurb": "Get new apps", "icon": "download-simple", "price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
+	{"id": "computer", "name": "My Computer", "blurb": "Your parts", "icon": "desktop", "price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
+	{"id": "bin", "name": "Bin", "blurb": "A joke file or two", "icon": "trash", "price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},
+	{"id": "personalise", "name": "Personalise", "blurb": "Wallpapers, colours and icons", "icon": "sparkle", "price": 0.0, "size_mb": 0.0, "builtin": true, "step": 1, "needs": ""},   # 1.8 part 6 (helper W)
 ]
 # After a rebirth step-1 apps download this many times faster (6 MB on
 # Dial-up: under a minute).
@@ -366,24 +365,19 @@ const PC_STEP := 2
 # Parts. gpu, cpu and cool ARE the mining hardware (game_state keeps them in
 # `miners`, so the mining cap, the tree's mining nodes and the Head office
 # bonus all still apply): gpu = a miner (priced RIG_BASE x RIG_GROWTH^level,
-# max RIG_MAX), cpu = MINER_UPS speed, cool = MINER_UPS cool. hours: the
-# price in hours of what it scales from (mining for cpu and psu, at least
-# PART_CAP_SHARE of the mining cap; company income for cool). step > 1: "Coming soon".
+# max RIG_MAX), cpu = MINER_UPS speed, cool = MINER_UPS cool (their prices
+# live there). prices: a fixed price for each level (1.12.x, docs/PRICES.md;
+# it was hours of income or mining). step > 1: "Coming soon".
 const PC_PARTS := {
-	"gpu": {"name": "Graphics card", "icon": "graphics-card", "max": 40, "hours": 0.0, "growth": 1.7, "min": 25000.0, "what": "Mining speed", "step": 1},
-	"cpu": {"name": "Processor", "icon": "cpu", "max": 5, "hours": 8.0, "growth": 1.8, "min": 50000.0, "what": "+15% mining a level", "step": 1},
-	"cool": {"name": "Cooling", "icon": "fan", "max": 3, "hours": 3.0, "growth": 2.0, "min": 100000.0, "what": "Keeps the PC cool, lifts the mining cap", "step": 1},
-	"psu": {"name": "Power supply", "icon": "lightning", "max": 3, "hours": 6.0, "growth": 2.0, "min": 80000.0, "what": "Lowers the power cost of mining", "step": 1},
-	"ram": {"name": "Memory", "icon": "memory", "max": 2, "hours": 4.0, "growth": 2.0, "min": 50000.0, "what": "Edit more videos at once", "step": 2},
-	"storage": {"name": "Storage", "icon": "hard-drives", "max": 5, "hours": 2.0, "growth": 1.8, "min": 30000.0, "what": "Keep more recordings", "step": 2},
-	"cam": {"name": "Webcam and mic", "icon": "webcam", "max": 5, "hours": 3.0, "growth": 1.9, "min": 40000.0, "what": "Better recording quality", "step": 2},
+	"gpu": {"name": "Graphics card", "icon": "graphics-card", "max": 40, "what": "Mining speed", "step": 1},
+	"cpu": {"name": "Processor", "icon": "cpu", "max": 5, "prices": [], "what": "+15% mining a level", "step": 1},
+	"cool": {"name": "Cooling", "icon": "fan", "max": 3, "prices": [], "what": "Keeps the PC cool, lifts the mining cap", "step": 1},
+	"psu": {"name": "Power supply", "icon": "lightning", "max": 3, "prices": [1.0e6, 1.0e8, 1.0e10], "what": "Lowers the power cost of mining", "step": 1},
+	"ram": {"name": "Memory", "icon": "memory", "max": 2, "prices": [2.5e4, 1.0e5], "what": "Edit more videos at once", "step": 2},
+	"storage": {"name": "Storage", "icon": "hard-drives", "max": 5, "prices": [1.5e4, 5.0e4, 2.5e5, 5.0e5, 1.0e9], "what": "Keep more recordings", "step": 2},
+	"cam": {"name": "Webcam and mic", "icon": "webcam", "max": 5, "prices": [2.5e4, 7.5e4, 5.0e5, 1.0e9, 1.0e11], "what": "Better recording quality", "step": 2},
 }
 const PC_PART_ORDER := ["gpu", "cpu", "ram", "storage", "cool", "psu", "cam"]
-# 1.9.2 (owner: "make the PC parts cheaper"): every part but the graphics
-# card costs this share of its old price (processor, cooling, power supply,
-# memory, storage, webcam). Cheaper cards let the greedy miner robot beat the
-# normal one (BALANCE.md), so a card keeps its price.
-const PART_PRICE := 0.55
 # Power: this share of gross mining is taken off before the mining cap, by
 # power supply level (no separate bill). 1.8 (owner: "remove the power cost
 # or make it really low"): 5% at the base power supply (was 20%, 15%, 10%,
@@ -397,13 +391,13 @@ const PSU_CAP_STEP := 0.0   # 1.8 tried 0.02: a greedy miner then beat the norma
 const HEAT_ROOM := [14, 24, 34, 44]
 const HOT_AT := 0.85
 const HOT_SLOW := 0.25
-# Internet levels: download speed (Mbps) and the price of the level.
+# Internet levels: download speed (Mbps) and the fixed price of the level (1.12.x).
 const NET_LEVELS := [
-	{"name": "Dial-up", "mbps": 0.056, "price_h": 0.0, "min": 0.0},
-	{"name": "Broadband", "mbps": 8.0, "price_h": 0.5, "min": 5000.0},
-	{"name": "Fibre", "mbps": 80.0, "price_h": 2.0, "min": 50000.0},
-	{"name": "Full fibre", "mbps": 300.0, "price_h": 6.0, "min": 500000.0},
-	{"name": "Gigabit", "mbps": 1000.0, "price_h": 12.0, "min": 5000000.0},
+	{"name": "Dial-up", "mbps": 0.056, "price": 0.0},
+	{"name": "Broadband", "mbps": 8.0, "price": 5000.0},
+	{"name": "Fibre", "mbps": 80.0, "price": 5.0e4},
+	{"name": "Full fibre", "mbps": 300.0, "price": 5.0e5},
+	{"name": "Gigabit", "mbps": 1000.0, "price": 5.0e6},
 ]
 # Shown hash rate: MH/s for each £ an hour of raw mining (display only).
 const HASH_PER_GBP_H := 0.01
@@ -1774,18 +1768,18 @@ const RAKE_MIN_EDGE := 0.4   # a bet outside a known game (tests): the smallest 
 
 # ---- 1.8 part 6: make the PC yours (helper W) --------------------------------
 # Personalise's wallpapers, in the order it lists them: cosmetic only (no money
-# or speed). A free one has price_h 0 and min 0; the rest cost price_h hours of
-# reward income, at least `min`, so they stay a treat at every stage. Fancier
-# ones cost more. PcStyle draws them (made-up scenes, one red sun each).
+# or speed). A free one has price 0; the rest cost one set price each
+# (1.12.x, docs/PRICES.md), spread from early to late game so there is always
+# one to aim for. Fancier ones cost more. PcStyle draws them (made-up scenes, one red sun each).
 const PC_WALLPAPERS := [
-	{"id": "dusk", "name": "City at dusk", "price_h": 0.0, "min": 0.0},
-	{"id": "plain", "name": "Quiet teal", "price_h": 0.0, "min": 0.0},
-	{"id": "hills", "name": "Hills", "price_h": 0.0, "min": 0.0},
-	{"id": "harbour", "name": "Harbour", "price_h": 0.5, "min": 25000.0},
-	{"id": "towers", "name": "Towers", "price_h": 1.0, "min": 75000.0},
-	{"id": "night", "name": "Starry night", "price_h": 2.0, "min": 200000.0},
-	{"id": "grid", "name": "Sun grid", "price_h": 4.0, "min": 600000.0},
-	{"id": "eclipse", "name": "Eclipse", "price_h": 8.0, "min": 2000000.0},
+	{"id": "dusk", "name": "City at dusk", "price": 0.0},
+	{"id": "plain", "name": "Quiet teal", "price": 0.0},
+	{"id": "hills", "name": "Hills", "price": 0.0},
+	{"id": "harbour", "name": "Harbour", "price": 5.0e4},
+	{"id": "towers", "name": "Towers", "price": 1.0e6},
+	{"id": "night", "name": "Starry night", "price": 5.0e7},
+	{"id": "grid", "name": "Sun grid", "price": 5.0e9},
+	{"id": "eclipse", "name": "Eclipse", "price": 5.0e11},
 ]
 # The taskbar's accent (free): ids PcLook maps to colour tokens. No red: red
 # is the sun's.

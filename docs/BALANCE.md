@@ -45,6 +45,30 @@ Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from w
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
 
+## 1.12.x: fixed prices (robot before and after)
+
+Owner: "Too much stuff's price scales with the value of everything else. The PC apps to install should just be one set price." Every price tied to income or mining is now a fixed number in `data.gd`: the PC, every PC app, internet levels, the PC parts (processor, cooling, power supply, memory, storage, webcam; the graphics card was already by count), wallpapers, the Bot Trader's bots and its upgrades. Things with levels have a set price a level. The full list, the old formula and what each cost at £0, £1M, £1B, £1T and £1Qa, and the new price: docs/PRICES.md. Kept on purpose (also in PRICES.md): promotions (half what the views bought are worth), service and restock (that company's own income), editor wages (a cut of income, like a manager's), casino bet sizes, rewards and limits.
+
+How the numbers were picked: the instrumented robot's day of first buy and the price it paid (normal, keen creator, greedy miner, seed 1). Early buys keep about what the robot paid (mostly the old floor). Late levels that used to run away with income (processor 4 and 5, cooling, webcam 4 and 5, storage 5, better bots) got a few round tiers spread across the game, so there is always a next one to aim for.
+
+No saved field changes (prices were never saved), so no save version.
+
+Completion 90% day, 40 days, seeds 1 to 6, on top of "side systems that matter" (the robot is not repeatable to a visit; the same code gave seed 1 normal 14.5 and 14.8 on two runs), before / after:
+
+| Robot | Before | After | Mean |
+|---|---|---|---|
+| Normal | 15.5 15.3 14.8 15.3 15.3 14.5 | 15.3 15.5 15.3 14.9 15.3 15.3 | 15.12 / 15.27 |
+| Keen creator (`SIM_VIDEOS=1`) | 14.5 14.9 14.8 15.3 14.3 14.5 | 14.5 14.5 14.5 15.3 14.9 14.9 | 14.72 / 14.77 |
+| Greedy miner (`SIM_GREEDY=1`) | 15.3 15.8 15.3 15.8 15.8 15.8 | 15.5 15.3 15.8 15.8 14.9 15.3 | 15.63 / 15.43 |
+
+(Measured first on the code before the side systems: normal 14.83 / 14.75, keen 14.48 / 14.67, greedy 15.13 / 15.03.)
+
+Every mean moves 0.2 days or less, and the greedy miner stays later than normal play.
+
+Rebirths (same base). Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 80 days), seeds 1 / 2: tree nodes 405 / 403 before, 406 / 396 after; 13 / 13 rebirths before, 13 / 12 after; runs 3.8, 5.8, 15.2, 8.0 ... 4.0 before and 3.5, 6.0, 16.0, 8.2 ... 4.0 after (every run from the third at least 4 days). `SIM_REBIRTH=rate` 35 days, seeds 1 to 3: run 3 reaches 90% on day 21.9 / 22.3 / 22.5 before, 22.3 / 21.8 / 21.9 after; tree 174 / 172 / 125 nodes before, 180 / 176 / 170 after. Rebirth at every opening (`asap`, seed 1, 80 days): 69 nodes before, 71 after, far behind the rate robot.
+
+Exploits: nothing bought here can be sold back or counts in net worth (the bot's balance counts, its price never did), so a cheap late price can't loop. After a rebirth with a big head start the PC kit is cheap again, a one-off spend each run. The bot's size limit still follows base income, so a cheap Elite can't manage more than before.
+
 ## 1.12.x: week one, days 5 to 7 (robot before and after)
 
 Fun score gap 3: days 5 to 8 repeated the same buys, with only Property and the Bank new in days 4 to 8. Now the 5th, 6th and 7th days played each bring a one-day event on Goals (`Data.WEEK_ONE`): three goals from the city events' metrics, and `WEEK_ONE_REWARD_H` (2) hours of reward income for all three. The goals are ones a normal visit meets (expansions, a deal, boosts, a rival, a goal, a property, taps); the robot wins two or three of the three days (seed 1: Trade fair and Rivals' race; seed 2: Rivals' race). At most 6 hours of income in all, once ever.
@@ -623,12 +647,14 @@ The owner: a bot you deposit money into that trades shares for you, with upgrade
 
 **How it earns.** Its own book of real shares (never your `shares`: no dividends, hold days or sector bonus), bought at the price and sold at the price less the usual 0.5% spread; its balance is what selling everything pays now (so a withdrawal pays the balance shown, and net worth and a rebirth's points are the same in or out). Its average comes from two things only: the share market's own drift on the part in shares (measured: about 1.3% a day for the calm sectors, 1.7% for all; `BOT_STRATS` `mkt`), and one engineered term, its **edge** (`BOTS` `edge` plus Research), a share a day of what it holds, paid on paid time only (play, and time away up to the away cap) and only inside its size limit. With the edge taken off, a bot earns the market and no more (the "no edge" line). Ups and downs are the real prices, every market step. It picks names with its own seeded random numbers (never news, never the shared numbers, so the robot's market is untouched and a restart can't re-roll a pick).
 
-| Bot | Price (base income, at least) | Edge a day | Names | Trades every |
+| Bot | Price (fixed since 1.12.x; was hours of base income, at least a floor) | Edge a day | Names | Trades every |
 |---|---|---|---|---|
-| Starter | 1 h, £25K | 0.2% | 5 | 6 h |
-| Pro | 6 h, £2M | 0.5% | 6 | 8 h |
-| Elite | 24 h, £1B | 0.8% | 8 | 12 h |
-| Quant | 80 h, £1T | 1.1% | 10 | 12 h |
+| Starter | £1M (was 1 h, £25K) | 0.2% | 5 | 6 h |
+| Pro | £1B (was 6 h, £2M) | 0.5% | 6 | 8 h |
+| Elite | £1T (was 24 h, £1B) | 0.8% | 8 | 12 h |
+| Quant | £100T (was 80 h, £1T) | 1.1% | 10 | 12 h |
+
+Upgrades cost a fixed price a level too (docs/PRICES.md). The size limit still grows with base income: it is how much the bot may manage, not a price.
 
 Strategy (bought in order, then switched freely; from the next trade): Careful 40% in shares, 2 more names, Food, Finance, Industry and Retail only; Balanced 60%; Bold 85%, 1 more name (with fewer names a Starter on Bold fired its net so often it averaged less than Balanced). Upgrades (price x growth per level): Strategy 2 h (£50K) x4, Safety net 2 h (£50K) x3: a day may lose 10%, 8%, 6%, 4%; Research 4 h (£100K) x4: +0.25% edge a level; Size 3 h (£75K) x4: it manages 12, 24, 48 or 96 hours of base income (at least £50K). Deposits stop at the limit; over it (by gains) the rest waits as cash, earning nothing. No deposits while you owe (borrow or save, never both).
 

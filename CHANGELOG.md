@@ -1,5 +1,9 @@
 # Changelog
 
+## Set prices on the PC and the Bot Trader
+
+- The PC, every app, internet levels, PC parts, wallpapers, the Bot Trader's bots and its upgrades now cost one set price (a set price a level for parts and upgrades). They no longer get dearer as you get richer. Later levels and better bots are fixed goals spread across the game. The full list is in docs/PRICES.md.
+
 ## Something new on days 5, 6 and 7
 
 - Your 5th, 6th and 7th days of play each bring a one-day event on Goals: the Trade fair, the Rivals' race and Founders' day. Each has three small goals (expansions, a deal, a rival, a property, taps). Finish all three that day for 2 hours of income.
