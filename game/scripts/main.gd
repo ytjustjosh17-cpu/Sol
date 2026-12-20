@@ -643,6 +643,9 @@ func _on_back() -> void:
 		return
 	if _back_armed:
 		Game.save_game()
+		if OS.has_feature("web"):
+			Kit.back_wants_exit = true   # the page lets the browser go back (quit does nothing there)
+			return
 		get_tree().quit()
 		return
 	_back_armed = true

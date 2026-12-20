@@ -1546,8 +1546,15 @@ func _hook_browser_back() -> void:
 	## window.solBack: the same back request Android sends, so a sheet
 	## closes, a page pops, a tab goes home, and on Earn "Swipe again to exit"
 	## shows (a browser tab itself is closed by the browser).
-	_back_cb = JavaScriptBridge.create_callback(func(_a: Array): back_pressed())
+	_back_cb = JavaScriptBridge.create_callback(func(_a: Array):
+		back_wants_exit = false
+		back_pressed()   # synchronous: main sets back_wants_exit on a second Back at home
+		JavaScriptBridge.get_interface("window").solExit = back_wants_exit   # read by the page (a callback's return value may not reach JS)
+		return back_wants_exit)
 	JavaScriptBridge.get_interface("window").solBack = _back_cb
+
+
+var back_wants_exit := false   # web: the game asked to leave (the page then lets the browser go back)
 
 
 func back_pressed() -> void:
