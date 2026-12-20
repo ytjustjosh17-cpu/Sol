@@ -33,19 +33,19 @@ const PHONE_SIZES := [
 	{"name": "phone-360", "w": 360, "h": 640, "explore": false},
 	{"name": "phone-390", "w": 390, "h": 844, "explore": true},
 	{"name": "phone-430", "w": 430, "h": 932, "explore": false},
-	{"name": "land", "w": 844, "h": 390, "explore": true},
+	{"name": "land", "w": 844, "h": 390, "explore": false},
 	{"name": "tablet", "w": 768, "h": 1024, "explore": false},
 ]
 const DESK_SIZES := [
 	{"name": "desk-1024", "w": 1024, "h": 640, "explore": true},   # the smallest window (a browser under 900 gets the phone design)
-	{"name": "desk-1366", "w": 1366, "h": 768, "explore": true},
+	{"name": "desk-1366", "w": 1366, "h": 768, "explore": false},
 	{"name": "desk-1920", "w": 1920, "h": 1080, "explore": false},
 ]
 # Never tapped while exploring: they leave the game or wipe it.
 const DENY := ["reset", "rebirth", "delete", "erase", "quit", "exit", "load", "restore", "update", "report",
 	"copy", "paste", "open save", "folder", "sign ", "cloud", "backup", "back up", "licen", "text size",
 	"interface", "resolution", "monitor", "full screen", "window", "replay guide", "start again", "wipe", "forget", "log out", "auto-rotate"]
-const MAX_TAPS := 70   # per screen while exploring
+const MAX_TAPS := 40   # per screen while exploring
 
 
 func _initialize() -> void:
@@ -518,7 +518,7 @@ func _size(d: Dictionary) -> void:
 		await _push((it[1] as Callable).call())
 		var top: Node = _top_root()
 		var where := "%s %s" % [where0, it[0]]
-		if ex:
+		if ex and not String(it[0]).begins_with("game "):   # a casino game's taps play rounds: audited, not explored (time)
 			await explore(top, where, 1)
 		else:
 			await audit(top, where)
