@@ -6,6 +6,8 @@ How: real input, not pictures. `tests/reach_test.gd` (see TESTING.md, Reachabili
 
 ## Found and fixed
 
+Shipped in v1.12.0 (1 to 11) and v1.12.1 (12 and 13).
+
 | # | Bug | Where / size | Fix |
 |---|---|---|---|
 | 1 | A drag that started on a card, a Segmented, a header or a spacer did not scroll the list: Landfall's home (so "Start x2" could not be reached), Coin Wallet, Stocks, Miner, Camera, Studio, Pip, My Computer, Speed Test, and pages (Goals, Bank, Settings, Saves, Casino, Achievements, Rivals, Records, Stats, a company, a coin, Items, Megaprojects) | every phone size | Godot's plain Control and PanelContainer take every touch (mouse_filter STOP). Kit now switches them to PASS inside any ScrollContainer (`Kit._let_drags_through`, meta `keep_stop` opts out); they still get their own input first |
