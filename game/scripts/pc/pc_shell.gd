@@ -22,6 +22,7 @@ signal leave                       # Esc with no window up (all minimised or non
 
 var wall: PcStyle.Wall
 var icons: Control
+var icon_scroll: ScrollContainer   # 1.11.12: more icons than the desktop holds scroll (a short phone)
 var layer: Control              # the windows (computer only)
 var taskbar: PcTaskbar
 var menu: PcStartMenu = null
@@ -44,7 +45,15 @@ func _init() -> void:
 	icons = Control.new()
 	icons.name = "Icons"
 	icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(icons)
+	icon_scroll = ScrollContainer.new()
+	icon_scroll.name = "IconScroll"
+	icon_scroll.scroll_deadzone = 10   # a finger wobbling on a tap is not a scroll
+	icon_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	icon_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	icon_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(icon_scroll)
+	icons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	icon_scroll.add_child(icons)
 	layer = Control.new()
 	layer.name = "Windows"
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -74,6 +83,7 @@ func _ready() -> void:
 	corner.offset_left = -44.0
 	corner.offset_bottom = 44.0
 	add_child(corner)
+	move_child(corner, layer.get_index())   # under the windows: a maximised window's Close sits there (1.11.12)
 
 
 func _layout() -> void:
@@ -84,8 +94,9 @@ func _layout() -> void:
 	var desk := Rect2(inner.position, Vector2(inner.size.x, inner.size.y - th))
 	wall.position = desk.position
 	wall.size = desk.size
-	icons.position = desk.position
-	icons.size = desk.size
+	icon_scroll.position = desk.position
+	icon_scroll.size = desk.size
+	icons.size = desk.size   # _place_icons sets its height (taller when the icons need it)
 	layer.position = desk.position
 	layer.size = desk.size
 	_place_icons()
@@ -167,8 +178,11 @@ const ICON_GAP := 4.0   # between columns
 func icon_grid() -> Vector2i:
 	## Columns and rows of icon cells the desktop holds now.
 	var cell := PcLook.icon_cell()
-	var rows := maxi(1, int(floor((icons.size.y - ICON_PAD * 2.0) / cell.y)))
-	var cols := maxi(1, int(floor((icons.size.x - ICON_PAD * 2.0 + ICON_GAP) / (cell.x + ICON_GAP))))
+	var rows := maxi(1, int(floor((icon_scroll.size.y - ICON_PAD * 2.0) / cell.y)))
+	var cols := maxi(1, int(floor((icon_scroll.size.x - ICON_PAD * 2.0 + ICON_GAP) / (cell.x + ICON_GAP))))
+	# More icons than the desktop holds (a short phone): the columns grow
+	# down and the desktop scrolls, so none sits off the right edge.
+	rows = maxi(rows, ceili(float(_shown_ids.size()) / float(cols)))
 	return Vector2i(cols, rows)
 
 
@@ -191,6 +205,8 @@ func _place_icons() -> void:
 	## cell (PcStyle) while that cell is on the desktop and free; the rest
 	## fill the first free cells in order. An icon being dragged is left be.
 	var g := icon_grid()
+	var tall := ICON_PAD * 2.0 + g.y * PcLook.icon_cell().y
+	icons.custom_minimum_size.y = maxf(tall, icon_scroll.size.y)   # at least the desktop: drops land anywhere on it
 	var saved := PcStyle.icon_cells()
 	var taken := {}
 	_cells = {}

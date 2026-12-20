@@ -197,7 +197,9 @@ class CaseArt:
 
 	func scale_k() -> float:
 		# A phone: at most half the window high, so a part's card shows under it.
-		return minf(minf(size.x / PLAN.x, 1.5), AppWindow.art_cap(self, 0.5) / PLAN.y)
+		# Never under 0.8 (a phone held sideways): smaller, the 48 unit tap
+		# areas overlapped and RAM, the CPU and the camera took the wrong taps.
+		return minf(minf(size.x / PLAN.x, 1.5), maxf(AppWindow.art_cap(self, 0.5) / PLAN.y, 0.8))
 
 	func origin() -> Vector2:
 		return Vector2((size.x - PLAN.x * scale_k()) * 0.5, 0.0)

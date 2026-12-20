@@ -33,7 +33,7 @@ Read this file first, then the doc for the area you touch:
 ## Commands
 
 - `tools/check_all.sh --quick`: rules, smoke and touch tests (about 1 min) while working.
-- `tools/check_all.sh`: rules and all 36 suites, 53 runs in 5 lanes (about 10 min on 4 cores; each suite shows its time), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
+- `tools/check_all.sh`: rules and all 37 suites, 57 runs in 5 lanes (about 10 min on 4 cores; each suite shows its time), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
 - `tools/get_fonts.sh`: fetches Switzer and Tanker (pinned SHA-256) into a fresh worktree; CI uses the same step.
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
 - `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
@@ -81,6 +81,7 @@ Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 - The pacing robot must play like the game. Its shortcuts once gave the tap boost to every tap of a visit and never tired, so tapping looked three times stronger than it is. Any robot shortcut needs a matching smoke check against the real code.
 - A number shown to the player must be the number paid. Labels read their values from `Data` (never typed by hand), and a test compares the two.
 - A test once used the owner's first name as an example path and it was pushed: R13 silently skipped its word list in worktrees. R13 and R16 now find the list through git's common dir, the hooks stop when the list is missing, and CI and the release check read it from a repo Secret. Never put a real name in an example.
+- A plain `Control` or `PanelContainer` takes every touch by default (STOP), so a drag that began on one never scrolled its list: PC apps felt stuck on phones (1.11.12). Kit now lets them through inside any ScrollContainer (`_let_drags_through`; meta `keep_stop` opts out) and `reach_test` drags every list from each kind of thing in it.
 - Helpers report a "Changed from the brief" section. Twice a helper changed a rule of the plan without saying so.
 
 ## Docs stay current
