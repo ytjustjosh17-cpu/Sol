@@ -46,7 +46,7 @@ func _run() -> void:
 	_pick_phase()
 	_win_band()
 	print("landfall_ai_test: %d s" % ((Time.get_ticks_msec() - t0) / 1000))
-	print("ALL PASS" if fails == 0 else "%d FAILED" % fails)
+	print("Failures: %d" % fails)
 	quit(0 if fails == 0 else 1)
 
 
