@@ -95,10 +95,11 @@ func build() -> void:
 		# 1.11.2: a browser can't hold the screen on or turn it; it can go full screen.
 		_hide_row(_awake)
 		_hide_row(_rotate)
-		_full_sw = _switch_row(st, "corners-out", "Full screen", DeskWindow.web_full(), func(on: bool):
-			_set_full(on))
-		_full_sw.name = "FullScreen"
-		separator(st, 50)
+		if WebHost.can_full():   # 1.12: an iPhone's browser has no full screen for a page
+			_full_sw = _switch_row(st, "corners-out", "Full screen", DeskWindow.web_full(), func(on: bool):
+				_set_full(on))
+			_full_sw.name = "FullScreen"
+			separator(st, 50)
 	# Bigger text makes everything bigger, the same on every screen.
 	_text_row = _row(st, "magnifying-glass-plus", true)
 	_text_row.pressed.connect(_on_text_size)
@@ -608,7 +609,7 @@ func _on_backup_menu() -> void:
 
 func _on_backup() -> void:
 	Game.save_game()
-	DisplayServer.clipboard_set(Game.backup_code())
+	DisplayServer.clipboard_set(Game.short_code())   # 1.12: the short code (S2)
 	_mark_backup()
 	refresh()
 	Kit.haptic("success")
@@ -618,14 +619,20 @@ func _on_backup() -> void:
 
 
 func _on_restore() -> void:
-	_ask_restore(DisplayServer.clipboard_get().strip_edges(), "Copy your code first. It starts with SOL1.")
+	if WebHost.on():
+		# 1.12: a browser can't read the clipboard from a game: a box the
+		# player pastes into (long press, Paste) instead.
+		MoveDevice.get_sheet()
+		return
+	_ask_restore(DisplayServer.clipboard_get().strip_edges(), "Copy your code first. It starts with S2 or SOL1.")
 
 
 func _ask_restore(code: String, no_code: String, file := "") -> void:
 	## A backup code (pasted or from a file): one question, then it replaces
 	## the game. A file's path becomes the one kept up to date (PC) only once
 	## it is restored (pt6: Cancel changes nothing).
-	if not code.begins_with(Game.BACKUP_PREFIX):
+	code = MoveDevice.code_in(code)   # 1.12: a link's "#" part, spaces from a chat app
+	if not code.begins_with(Game.BACKUP_PREFIX) and not code.begins_with(SaveCode.PREFIX):
 		Kit.haptic("error")
 		Kit.sheet("No code found", no_code, [
 			{"text": "OK", "style": "primary"},
@@ -1204,7 +1211,7 @@ func load_backup_from(path: String) -> void:
 				return
 			code = f.get_as_text().strip_edges()
 			f.close()
-	_ask_restore(code, "No backup in that file. A backup starts with SOL1." if path != "" else "No backup file found in Downloads.", path)
+	_ask_restore(code, "No backup in that file. A backup starts with S2 or SOL1." if path != "" else "No backup file found in Downloads.", path)
 
 
 static func _pairs(list: Array) -> GridContainer:

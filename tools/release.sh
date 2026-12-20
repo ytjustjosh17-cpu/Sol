@@ -23,10 +23,13 @@ else
 	"$ROOT/tools/check_all.sh" || { echo "Checks failed: not pushing."; exit 1; }
 fi
 
+PUSHED=0
 for i in 1 2 3 4; do
-	git push -q origin "$BRANCH" && break
+	git push -q origin "$BRANCH" && { PUSHED=1; break; }
 	echo "push failed, retrying"; sleep $((2 ** i))
 done
+# 1.12: it once said "Pushed" after every try was refused (main had moved on).
+[ "$PUSHED" = 1 ] || { echo "Not pushed: the remote refused every try. Rebase on origin/$BRANCH, check again, push."; exit 1; }
 SHA="$(git rev-parse --short=7 HEAD)"
 echo "Pushed $SHA, waiting for the checks..."
 for i in $(seq 1 90); do

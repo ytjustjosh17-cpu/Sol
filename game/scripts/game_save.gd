@@ -422,6 +422,19 @@ var restore_error := ""
 
 
 func backup_code() -> String:
+	## The long code ("SOL1:"): backup files and the cloud. Players copy
+	## short_code().
+	var raw := JSON.stringify(_code_dict()).to_utf8_buffer()
+	var packed := raw.compress(FileAccess.COMPRESSION_GZIP)
+	return BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(packed)
+
+
+func short_code() -> String:
+	## 1.12: the same backup, much shorter ("S2", SaveCode), to copy by hand.
+	return SaveCode.encode(_code_dict())
+
+
+func _code_dict() -> Dictionary:
 	var d := to_dict()
 	# pt3 D, G: the code's time is the guard's (never back, later than any
 	# mark before it), so a bet after it always refuses it and a code made
@@ -454,9 +467,7 @@ func backup_code() -> String:
 	# M1: a take under way stays on this device too: the live Camera records
 	# it once, so a code carries none (restored mid-take, it was a copy).
 	d["channel"] = _no_take(d.get("channel"))
-	var raw := JSON.stringify(d).to_utf8_buffer()
-	var packed := raw.compress(FileAccess.COMPRESSION_GZIP)
-	return BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(packed)
+	return d
 
 
 static func _no_take(ch):
@@ -486,22 +497,35 @@ static func _thin(list: Array, most: int) -> Array:
 func restore_code(text: String) -> bool:
 	## Checks the code fully before touching the current save.
 	restore_error = ""
-	text = text.strip_edges().replace("\n", "").replace(" ", "")
-	if not text.begins_with(BACKUP_PREFIX):
-		return false
-	var parts := text.substr(BACKUP_PREFIX.length()).split(":", false, 1)
-	if parts.size() != 2 or not parts[0].is_valid_int():
-		return false
-	var n := int(parts[0])
-	if n <= 0 or n > 5000000:
-		return false
-	var packed := Marshalls.base64_to_raw(parts[1])
-	if packed.is_empty():
-		return false
-	var raw := packed.decompress(n, FileAccess.COMPRESSION_GZIP)
-	if raw.size() != n:
-		return false
-	var d = JSON.parse_string(raw.get_string_from_utf8())
+	text = SaveCode.clean(text)
+	var d = null
+	var n := text.length()
+	if text.begins_with(SaveCode.PREFIX):
+		d = SaveCode.decode(text)   # 1.12 short code
+		if typeof(d) != TYPE_DICTIONARY:
+			restore_error = "That code has a typo. Copy it again."
+			return false
+		# The market isn't in a short code: today's is kept below anyway.
+		var now_d := to_dict()
+		for k in SaveCode.MARKET_KEYS:
+			if not d.has(k):
+				d[k] = now_d[k]
+	else:
+		if not text.begins_with(BACKUP_PREFIX):
+			return false
+		var parts := text.substr(BACKUP_PREFIX.length()).split(":", false, 1)
+		if parts.size() != 2 or not parts[0].is_valid_int():
+			return false
+		n = int(parts[0])
+		if n <= 0 or n > 5000000:
+			return false
+		var packed := Marshalls.base64_to_raw(parts[1])
+		if packed.is_empty():
+			return false
+		var raw := packed.decompress(n, FileAccess.COMPRESSION_GZIP)
+		if raw.size() != n:
+			return false
+		d = JSON.parse_string(raw.get_string_from_utf8())
 	if typeof(d) != TYPE_DICTIONARY or not d.has("version") or not d.has("cash"):
 		return false
 	if _num(d["version"]) and float(d["version"]) > float(SAVE_VERSION) and float(d["version"]) < 1.0e6:

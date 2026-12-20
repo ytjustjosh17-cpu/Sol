@@ -573,6 +573,7 @@ func _run() -> void:
 	await _bot_taps(g, main)
 	await _unlock_taps(g, main)
 	await _night_taps(g, main)
+	await _move_taps(g, main)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -684,6 +685,55 @@ func _unlock_taps(g, main) -> void:
 	await create_timer(0.3).timeout
 	_ok(shown and g.taps > t0 and main._stack.size() == n1, "unlock: a tap on the Next unlock chip taps the tower (%d taps)" % (g.taps - t0))
 	g.unlock_all()
+	await _settle(main)
+
+
+func _kit_button(kit, words: String) -> Button:
+	for n in kit.find_children("*", "Button", true, false):
+		if n.is_visible_in_tree() and String(n.text) == words:
+			return n
+	return null
+
+
+func _move_taps(g, main) -> void:
+	## 1.12 Move to another device: a wobbly tap on Profile's row opens one
+	## picker; Get a game here takes a pasted code and asks before replacing;
+	## Cancel keeps the game.
+	var kit = root.get_node("Kit")
+	await _settle(main)
+	main.show_page(4)
+	await create_timer(0.6).timeout
+	var row: Control = main.page(4).find_child("MoveRow", true, false)
+	_ok(row != null and row.is_visible_in_tree(), "move: Profile has a Move to another device row")
+	if row == null:
+		return
+	await _bring(main.page(4).scroll, row)
+	await double_tap(row.get_global_rect().get_center())
+	await create_timer(0.5).timeout
+	_ok(kit._stack.size() == 1, "move: a double tap on the row opens one picker (%d)" % kit._stack.size())
+	var code: String = g.short_code()
+	var cash0: float = g.cash
+	var get_b := _kit_button(kit, "Get a game here")
+	_ok(get_b != null, "move: the picker offers Get a game here")
+	if get_b == null:
+		await _settle(main)
+		return
+	await _wobble_tap(get_b.get_global_rect().get_center())
+	await create_timer(0.5).timeout
+	var box: LineEdit = kit.find_child("MoveBox", true, false)
+	_ok(box != null and box.is_visible_in_tree(), "move: Get a game here shows a box for the code")
+	if box != null:
+		box.text = "  " + MoveDevice.link(code) + "\n"
+		var cont := _kit_button(kit, "Continue")
+		if cont:
+			await _wobble_tap(cont.get_global_rect().get_center())
+			await create_timer(0.5).timeout
+		var cancel := _kit_button(kit, "Cancel")
+		var asked := _kit_button(kit, "Replace") != null
+		if cancel:
+			await _wobble_tap(cancel.get_global_rect().get_center())
+			await create_timer(0.5).timeout
+		_ok(asked and is_equal_approx(g.cash, cash0), "move: a pasted link asks before it replaces the game, and Cancel keeps it")
 	await _settle(main)
 
 

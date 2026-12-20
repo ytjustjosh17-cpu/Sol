@@ -100,6 +100,54 @@ var r=new FileReader();r.onload=function(){window.solPickDone(String(r.result));
 i.click();})()""", true)
 
 
+static func can_share() -> bool:
+	## A phone browser's own Share sheet (navigator.share). Never on a PC page.
+	if not on() or wide():
+		return false
+	return str(JavaScriptBridge.eval("(navigator.share ? 1 : 0)", true)) == "1"
+
+
+static func share_text(text: String) -> void:
+	## From a press (the browser's rule). Text only, nothing else is sent.
+	if not on():
+		return
+	JavaScriptBridge.eval("navigator.share && navigator.share({text: %s}).catch(function(){})" % JSON.stringify(text), true)
+
+
+static func can_full() -> bool:
+	## The page can go full screen (an iPhone's browser can't).
+	return on() and str(JavaScriptBridge.eval("(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) ? 1 : 0", true)) == "1"
+
+
+static var _hide_cb: JavaScriptObject   # kept alive while the page runs
+
+
+static func watch_hide(cb: Callable) -> void:
+	## 1.12: the tab hidden or the page closing (a phone switching apps, a
+	## swipe away): `cb` saves, so a phone browser loses no play.
+	if not on() or _hide_cb != null:
+		return
+	_hide_cb = JavaScriptBridge.create_callback(func(_args: Array): cb.call())
+	var win := JavaScriptBridge.get_interface("window")
+	win.solHidden = _hide_cb
+	JavaScriptBridge.eval("""document.addEventListener('visibilitychange', function(){ if (document.hidden) window.solHidden(); });
+window.addEventListener('pagehide', function(){ window.solHidden(); });""", true)
+
+
+static func take_hash() -> String:
+	## 1.12 Move: the "#..." part of the address (a backup code in a link),
+	## then cleared from the address bar so history and bookmarks don't keep it.
+	if not on():
+		return ""
+	# The page's head script moves it to sessionStorage before the game loads
+	# (so a reload on the way, an update or the offline copy, keeps it).
+	var v = JavaScriptBridge.eval("""(function(){var h='';try{h=sessionStorage.getItem('solMove')||'';sessionStorage.removeItem('solMove');}catch(e){}
+if(!h){h=decodeURIComponent((location.hash||'').substring(1));}
+if(location.hash){try{history.replaceState(null,'',location.pathname+location.search);}catch(e){location.hash='';}}
+return h.length<4000000?h:'';})()""", true)
+	return str(v) if v != null else ""
+
+
 static func origin() -> String:
 	if not on():
 		return ""

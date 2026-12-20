@@ -44,7 +44,8 @@ const DESK_SIZES := [
 # Never tapped while exploring: they leave the game or wipe it.
 const DENY := ["reset", "rebirth", "delete", "erase", "quit", "exit", "load", "restore", "update", "report",
 	"copy", "paste", "open save", "folder", "sign ", "cloud", "backup", "back up", "licen", "text size",
-	"interface", "resolution", "monitor", "full screen", "window", "replay guide", "start again", "wipe", "forget", "log out", "auto-rotate"]
+	"interface", "resolution", "monitor", "full screen", "window", "replay guide", "start again", "wipe", "forget", "log out", "auto-rotate",
+	"send this game"]   # 1.12 Move: Send saves to the real cloud
 const MAX_TAPS := 40   # per screen while exploring
 
 

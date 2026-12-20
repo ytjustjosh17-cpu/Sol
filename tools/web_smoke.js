@@ -89,6 +89,24 @@ async function boot(page, url, logs) {
   }
   ok(save && Number(save.taps) > 0, `taps count and the game saves into the browser (${save ? save.taps : 'no save'} taps)`);
   if (shot) await page.screenshot({ path: shot });
+  // 1.12: phones get the soft keyboard for text boxes, and a hidden tab saves at once.
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  ok(html.includes('"experimentalVK":true'), 'phones get the soft keyboard (experimental_virtual_keyboard)');
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.click(230, 420);
+    await page.waitForTimeout(150);
+  }
+  const before = await readSave(page);
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  let hid = null;
+  for (let i = 0; i < 8; i++) {
+    await page.waitForTimeout(500);
+    hid = await readSave(page);
+    if (hid && before && Number(hid.taps) > Number(before.taps)) break;
+  }
+  ok(hid && before && Number(hid.taps) > Number(before.taps), `a hidden tab saves at once (${before ? before.taps : '?'} to ${hid ? hid.taps : '?'} taps)`);
+  await page.evaluate(() => { delete document.hidden; });
+  save = hid || save;
   const taps = save ? Number(save.taps) : 0;
   await page.reload();
   logs.length = 0;
@@ -97,6 +115,22 @@ async function boot(page, url, logs) {
   ok(back && Number(back.taps) >= taps && taps > 0, `after a reload the game is still there (${back ? back.taps : 'none'} taps)`);
   const bad = logs.filter((l) => l.startsWith('PAGEERROR') || l.includes('SCRIPT ERROR') || l.includes('Parse Error'));
   ok(bad.length === 0, `no script errors${bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''}`);
+  // 1.12 Move: a link with a backup code after "#" asks before replacing, and
+  // the code leaves the address bar (fresh browser storage each time).
+  let asked = 0;
+  let cleared = 0;
+  for (let i = 0; i < 3; i++) {
+    const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const p2 = await c2.newPage();
+    const l2 = [];
+    p2.on('console', (m) => l2.push(m.text()));
+    await boot(p2, url + '#S2AAAAAAAAAAAA', l2);
+    for (let w = 0; w < 10 && !(await p2.evaluate(() => window.solMoveAsked || 0)); w++) await p2.waitForTimeout(500);
+    if (await p2.evaluate(() => window.solMoveAsked || 0)) asked++;
+    if ((await p2.evaluate(() => location.hash)) === '') cleared++;
+    await c2.close();
+  }
+  ok(asked === 3 && cleared === 3, `a link with a code asks first and leaves the address bar (${asked}/3 asked, ${cleared}/3 cleared)`);
   await browser.close();
   srv.close();
   const sizes = ['index.wasm', 'index.pck', 'index.js'].map((f) => `${f} ${(fs.statSync(path.join(dir, f)).size / 1e6).toFixed(1)} MB`);

@@ -653,6 +653,7 @@ func _run() -> void:
 	_check(absf(game.cash - keep_cash) <= maxf(1.0, keep_cash * 1e-6) and game.props_owned() == keep_props and absf(game.staked("XRP") - keep_staked) <= keep_staked * 1e-6, "restore brings back cash, property and staking (%.2f/%.2f %d/%d %.6f/%.6f)" % [game.cash, keep_cash, game.props_owned(), keep_props, game.staked("XRP"), keep_staked])
 	_check(game.hist_h["NRV"].size() >= 160, "charts rebuilt after restore")
 	_check(int(game.casino.get("jp_salt", 0.0)) != 0 or game.restore_code(code) and int(game.casino.get("jp_salt", 0.0)) != 0, "a restore gives fresh jackpot luck")
+	_short_codes(game, code)
 
 	# 1.3 security: a damaged backup code never replaces the save; the game
 	# before a restore is kept apart; saves never hold inf or NaN.
@@ -2805,6 +2806,50 @@ func _eco14(game) -> void:
 	_new_game(game, true)
 
 
+func _short_codes(game, long_code: String) -> void:
+	## 1.12: short codes (S2, SaveCode). Much shorter than SOL1, the same game
+	## back, typos caught, and every old code still reads.
+	var short: String = game.short_code()
+	_check(short.begins_with("S2") and short.length() * 3 < long_code.length() * 2, "a short code is far shorter (%d vs %d chars, a test game with everything open)" % [short.length(), long_code.length()])
+	_check(SaveCode.encode(SaveCode.base()).length() < 80, "a game like the base is a code of a few characters (%d: only the changes are kept)" % SaveCode.encode(SaveCode.base()).length())
+	_check(SaveCodeBase.JSON_TEXT.sha256_text() == "760561212e3a39271e268f67c415c119253b91a253669b5757ae156f59877dd4", "the short code's base game never changes (every S2 code needs it)")
+	var keep_cash: float = game.cash
+	var keep_props: int = game.props_owned()
+	game.cash = 1.0
+	_check(game.restore_code(short) and absf(game.cash - keep_cash) <= maxf(1.0, keep_cash * 1e-6) and game.props_owned() == keep_props, "a short code restores the game (%.2f/%.2f)" % [game.cash, keep_cash])
+	var cash_now: float = game.cash
+	var typos := 0
+	for i in [3, short.length() / 2, short.length() - 2]:
+		var ch := "A" if short[i] != "A" else "B"
+		if not game.restore_code(short.left(i) + ch + short.substr(i + 1)) and game.restore_error.contains("typo"):
+			typos += 1
+	_check(typos == 3 and not game.restore_code(short.left(short.length() - 5)) and game.cash == cash_now, "a mistyped or cut-off short code is refused and changes nothing")
+	_check(game.restore_code("  " + short.left(40) + "\n" + short.substr(40) + " "), "spaces and line breaks from a chat app are ignored")
+	# Codes made by older and current Sols decode to the same game, always.
+	var s2: String = FileAccess.get_file_as_string("res://tests/fixtures/codes/s2_v53.txt")
+	var want = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/codes/s2_v53.json"))
+	_check(JSON.stringify(JSON.parse_string(JSON.stringify(SaveCode.decode(s2))), "", true) == JSON.stringify(want, "", true), "a saved S2 code (v53) still decodes to the same game")
+	# A SOL1 code exactly as older Sols made it (gzip + base64 of the save), built
+	# here from the v42 save fixture (a stored one trips R12's key check).
+	var v42_text: String = FileAccess.get_file_as_string("res://tests/fixtures/saves/save_v42.json")
+	var sol1: String = _code_of(v42_text)
+	var v42 = JSON.parse_string(v42_text)
+	_check(game.restore_code(sol1) and absf(game.cash - float(v42["cash"])) <= maxf(1.0, float(v42["cash"]) * 1e-3) and game.biz.size() == (v42["biz"] as Dictionary).size(), "an old SOL1 code (v42) still restores")
+	_check(game.restore_code(s2) and absf(game.cash - float(want["cash"])) <= maxf(1.0, float(want["cash"]) * 1e-3), "the saved S2 code restores")
+	# Charts survive at about 1%; the market stays today's.
+	var h: Array = SaveCode._chart_unpack(SaveCode._chart_pack([[600, 1.5e12, 2.0e9], [1200, 1.52e12, 0.0], [1800, -3.0e6, 12.5]]))
+	_check(h.size() == 3 and h[2][0] == 1800 and absf(h[1][1] - 1.52e12) < 1.52e10 and h[1][2] == 0.0 and absf(h[2][1] + 3.0e6) < 3.0e4, "the Stats chart packs to about 1%")
+	_check(not short.contains("price_hist") and SaveCode.decode(short) != null and not (SaveCode.decode(short) as Dictionary).has("prices"), "a short code carries no market")
+	# Move to another device: one box takes a move code, a backup code or a link.
+	var lk: String = MoveDevice.link(short)
+	_check(MoveDevice.kind(lk) == "backup" and MoveDevice.code_in(lk) == short and MoveDevice.kind(short) == "backup" and MoveDevice.kind(long_code) == "backup"
+		and MoveDevice.kind("abcde-12345") == "cloud" and MoveDevice.kind(" ABCDE 12345 ") == "cloud" and MoveDevice.kind("hello") == "" and MoveDevice.kind("") == "",
+		"Move: the box tells a move code, a backup code and a link apart")
+	_check(lk.begins_with(Data.CLOUD_URL + "/#S2") and not lk.contains("?"), "Move: the link keeps the code after # (never sent to a server)")
+	_check(game.restore_code(MoveDevice.code_in("Sol game:\n" + lk + "\n")), "Move: a link pasted with words around it restores")
+	game.restore_code(long_code)
+
+
 func _code_of(json_text: String) -> String:
 	## A backup code for raw JSON (tests: damaged codes).
 	var raw := json_text.to_utf8_buffer()
@@ -3990,6 +4035,13 @@ func _cloud(game) -> void:
 	# What goes up is the backup code.
 	var up: String = game.backup_code()
 	_check(up.begins_with(game.BACKUP_PREFIX) and up.length() < 900000, "cloud: the upload is the backup code, under the server's size limit (%d characters)" % up.length())
+	# 1.12: the cloud keeps the SOL1 code (its server takes only that); what
+	# comes back from it still restores, after short codes came in.
+	var got: Dictionary = CS.read(HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify({"data": up}).to_utf8_buffer(), "data")
+	var guard_was: bool = game.restore_guard
+	game.restore_guard = false
+	_check(bool(got["ok"]) and String(got["value"]) == up and game.restore_code(String(got["value"])), "cloud: a save that comes back from the cloud restores (round trip)")
+	game.restore_guard = guard_was
 
 
 func _c3(game) -> void:

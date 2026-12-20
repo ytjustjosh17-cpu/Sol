@@ -249,6 +249,22 @@ func _run() -> void:
 		await create_timer(0.8).timeout
 		await _shot("23s_choose_sheet")
 		CloudSync.forget()
+		# 1.12 Move to another device: the move code, the backup code, the box.
+		root.get_node("Kit").close_top()
+		await create_timer(0.5).timeout
+		MoveDevice._code_sheet("ABCDE-12345")
+		await create_timer(0.8).timeout
+		await _shot("23t_move_code")
+		root.get_node("Kit").close_top()
+		await create_timer(0.5).timeout
+		MoveDevice.backup_sheet("Can't reach the cloud. Nothing changed.")
+		await create_timer(0.8).timeout
+		await _shot("23u_move_backup")
+		root.get_node("Kit").close_top()
+		await create_timer(0.5).timeout
+		MoveDevice.get_sheet()
+		await create_timer(0.8).timeout
+		await _shot("23v_move_get")
 		quit()
 		return
 	if OS.get_environment("SHOT_ONLY") == "egg":

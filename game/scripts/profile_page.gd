@@ -266,6 +266,12 @@ func build() -> void:
 		_cloud_row.name = "CloudRow"
 		_cloud_row.set_texts("Cloud save", CloudSync.status_line())
 		separator(lc, 50)
+	var mv := Row.new("upload", "", true)   # 1.12: one place to carry the game to another device
+	mv.name = "MoveRow"
+	mv.set_texts(MoveDevice.TITLE)
+	mv.pressed.connect(MoveDevice.open)
+	lc.add_child(mv)
+	separator(lc, 50)
 	var set_row := _link(lc, "gear", func(): return SettingsPage.new())
 	set_row.set_texts("Settings")
 	_split(shc.get_parent())
@@ -838,6 +844,11 @@ func _build_desk() -> void:
 		cb.pressed.connect(func(): push_page.emit(SavesPage.new()))
 		cb.mouse_entered.connect(func(): cb.tooltip_text = CloudSync.status_line())
 		header_right.add_child(cb)
+	var mb := DeskUI.button("Move", "plain")   # 1.12: Move to another device
+	mb.name = "MoveButton"
+	mb.tooltip_text = MoveDevice.TITLE
+	mb.pressed.connect(MoveDevice.open)
+	header_right.add_child(mb)
 	_host = Control.new()
 	_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_host.clip_contents = true

@@ -1,0 +1,531 @@
+{
+	"achieved": {
+		"biz_1": true,
+		"biz_3": true,
+		"props_1": true,
+		"rec_1": true,
+		"rivals_1": true,
+		"rivals_5": true,
+		"shares_4": true,
+		"worth_4": true,
+		"worth_5": true,
+		"worth_6": true,
+		"worth_7": true
+	},
+	"auto_deposit": false,
+	"auto_level": 0.0,
+	"away_lv": 0.0,
+	"bank": {
+		"loan": {
+
+		},
+		"saved": 20000.0017749786
+	},
+	"biz": {
+		"food": {
+			"cond": 0.749999963021278,
+			"exp_until": 0.0,
+			"invested": 20778.4316,
+			"name": "Hatch & Ladle",
+			"stage": 1.0,
+			"units": 5.0
+		},
+		"shop": {
+			"cond": 0.749999963021278,
+			"exp_until": 0.0,
+			"invested": 9203.7361,
+			"name": "Kettle & Co.",
+			"stage": 1.0,
+			"units": 5.0
+		},
+		"taxi": {
+			"cond": 0.749999963021278,
+			"exp_until": 0.0,
+			"invested": 36308.0662,
+			"name": "Halden Taxis",
+			"stage": 1.0,
+			"units": 5.0
+		}
+	},
+	"boost_ready_at": 0.0,
+	"boost_until": 0.0,
+	"boosts_used": 0.0,
+	"bot": {
+		"cash": 0.0,
+		"clock": 0.0,
+		"day": 0.0,
+		"day_v": 0.0,
+		"days": [],
+		"dep": 0.0,
+		"edge_paid": 0.0,
+		"hist": [],
+		"hold": {
+
+		},
+		"nets": 0.0,
+		"next": 0.0,
+		"paused": false,
+		"seed": 0.0,
+		"steps": 0.0,
+		"strat": 0.0,
+		"tier": 0.0,
+		"trades": [],
+		"ups": {
+			"net": 0.0,
+			"res": 0.0,
+			"size": 0.0,
+			"strat": 0.0
+		},
+		"wd": 0.0
+	},
+	"calendar": {
+		"box": 1.0,
+		"day": 20807.0,
+		"key": "cal:0:0",
+		"week": 0.0
+	},
+	"cash": 49712691.4088394,
+	"casino": {
+		"chips": 0.0,
+		"night": 0.0,
+		"night_given": 0.0,
+		"open": false,
+		"rk": 0.0,
+		"rk_ready": 0.0,
+		"rk_wk": -1.0
+	},
+	"channel": {
+		"best": {
+
+		},
+		"boost_n": 0.0,
+		"days": [],
+		"ed": -1.0,
+		"ed_paid": 0.0,
+		"edited": 0.0,
+		"goals": [],
+		"hired": 0.0,
+		"likes": 0.0,
+		"mail_del": [],
+		"mg_n": 1.0,
+		"mg_sum": 70.0,
+		"name": "",
+		"next_id": 2.0,
+		"pr_n": 0.0,
+		"pr_pday": -1.0,
+		"promo_hits": 0.0,
+		"promos": 0.0,
+		"recorded": 1.0,
+		"sp_wait": 43200.0,
+		"sponsors": [],
+		"st_best": 0.0,
+		"st_day": -1.0,
+		"st_g": -1.0,
+		"st_n": 0.0,
+		"subs": 0.0,
+		"t": 0.0399370193481445,
+		"tday": -1.0,
+		"up_n": 0.0,
+		"up_pday": -1.0,
+		"uploaded": 0.0,
+		"vd_best": 0.0,
+		"views": 0.0,
+		"viral_n": 0.0,
+		"xp": 0.0
+	},
+	"coins": {
+		"SOL": {
+			"cost": 30000.0,
+			"qty": 214.285714285714
+		}
+	},
+	"counters": {
+		"best_day": 103.243757647059,
+		"best_day_at": 1797048271.81941,
+		"best_streak": 1.0,
+		"best_streak_at": 1797728898.87658,
+		"best_tap": 14.7491082352941,
+		"best_tap_at": 1797048271.81929,
+		"biz_earned": 0.185241208076477,
+		"cas_day": [],
+		"day_earned": 0.198981761455536,
+		"day_key": 20807.0,
+		"days_played": 1.0,
+		"interest_earned": 0.00177497863769531,
+		"jobs_seen": 1797728898.87722,
+		"market_ticks": 10200.0,
+		"rent_earned": 0.0137405533790588,
+		"rivals": 9.0,
+		"run_best_day": 103.243757647059,
+		"run_best_day_at": 1797048271.81941,
+		"run_earned": 103.442739408515,
+		"run_tracked": 1.0,
+		"tap_day": 20799.0,
+		"units_bought": 12.0,
+		"worth_saved": 49889465.3501976
+	},
+	"daily": {
+		"day": 20807.0,
+		"tasks": [
+			{
+				"done": false,
+				"goal": 1.0,
+				"id": "sun",
+				"money": false,
+				"progress": 0.0,
+				"text": "Catch a golden sun"
+			},
+			{
+				"done": false,
+				"goal": 1.0,
+				"id": "record",
+				"money": false,
+				"progress": 0.0,
+				"text": "Record a video"
+			},
+			{
+				"done": false,
+				"goal": 5.0,
+				"id": "units",
+				"money": false,
+				"progress": 0.0,
+				"text": "Buy 5 units"
+			}
+		]
+	},
+	"div_hour": 499369.0,
+	"div_reinvest": false,
+	"history": [
+		[
+			1797048240,
+			0.0,
+			0.0
+		]
+	],
+	"home": 0.0,
+	"house_seed": 660449361.0,
+	"ibost_ready_at": 0.0,
+	"ibost_until": 0.0,
+	"items": {
+
+	},
+	"level": 1.0,
+	"lf": {
+		"b_day": -1.0,
+		"b_until": 0.0,
+		"b_used": false,
+		"ch": {
+			"d": -1.0,
+			"daily": [],
+			"w": -1.0,
+			"weekly": []
+		},
+		"day": -1.0,
+		"look": {
+			"border": "sun",
+			"flag": "none",
+			"pattern": "none",
+			"title": "recruit"
+		},
+		"map": "island",
+		"mode": "ffa",
+		"open": {
+
+		},
+		"played": 0.0,
+		"plays": 0.0,
+		"rp": 0.0,
+		"send": 30.0,
+		"tot": {
+			"best": {
+
+			},
+			"builds": 0.0,
+			"by_map": {
+
+			},
+			"kos": 0.0,
+			"taken": 0.0
+		},
+		"tut": false,
+		"wins": {
+			"easy": 0.0,
+			"hard": 0.0,
+			"normal": 0.0
+		},
+		"won": {
+			"easy": -1.0,
+			"hard": -1.0,
+			"normal": -1.0
+		},
+		"xp": 0.0,
+		"xw": -1.0
+	},
+	"mega": {
+
+	},
+	"mergers": {
+
+	},
+	"mine_autosell": false,
+	"mine_target": "",
+	"miners": {
+		"hash": 0.0,
+		"n": 0.0
+	},
+	"monthly": {
+		"month": 24323.0,
+		"tasks": [
+			{
+				"done": false,
+				"goal": 12.0,
+				"id": "days",
+				"progress": 1.0,
+				"text": "Play on 12 days"
+			},
+			{
+				"done": false,
+				"goal": 12.0,
+				"id": "sun",
+				"progress": 0.0,
+				"text": "Catch 12 golden suns"
+			},
+			{
+				"done": false,
+				"goal": 10.0,
+				"id": "deal",
+				"progress": 0.0,
+				"text": "Take 10 deals"
+			}
+		]
+	},
+	"payouts": [],
+	"pc": {
+		"apps": {
+			"camera": true,
+			"miner": true,
+			"speed": true,
+			"stocks": true,
+			"wallet": true
+		},
+		"heat": 0.1,
+		"installs": [],
+		"net": 0.0,
+		"owned": true,
+		"parts": {
+
+		}
+	},
+	"pip": {
+		"best": 0.0,
+		"best_d": -1.0,
+		"quiet": false,
+		"seen_p": 0.0,
+		"seen_r": -1.0,
+		"seen_t": 0.0
+	},
+	"props": {
+		"0": {
+			"held": 0.0399370193481445,
+			"imps": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		},
+		"1": {
+			"held": 0.0399370193481445,
+			"imps": [
+				false,
+				false,
+				false,
+				false,
+				false
+			]
+		}
+	},
+	"rbp_x": 10.0,
+	"rebirth": {
+		"count": 0.0,
+		"earned": 0.0,
+		"nodes": {
+
+		}
+	},
+	"recordings": [
+		{
+			"id": 1.0,
+			"len": 1.0,
+			"q": 70.0,
+			"quick": false,
+			"rt": 0.0,
+			"score": 70.0,
+			"topic": "tech"
+		}
+	],
+	"reduce_motion": false,
+	"rewards": [
+		{
+			"amount": 4484.15,
+			"key": "cal:0:0",
+			"kind": "streak",
+			"title": "Day 1 gift"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:worth_4",
+			"kind": "ach",
+			"title": "Net worth £10K"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:worth_5",
+			"kind": "ach",
+			"title": "Net worth £100K"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:worth_6",
+			"kind": "ach",
+			"title": "Net worth £1M"
+		},
+		{
+			"amount": 100000.0,
+			"key": "ach:worth_7",
+			"kind": "ach",
+			"title": "Net worth £10M"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:biz_1",
+			"kind": "ach",
+			"title": "1 company"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:biz_3",
+			"kind": "ach",
+			"title": "3 companies"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:props_1",
+			"kind": "ach",
+			"title": "1 property"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:shares_4",
+			"kind": "ach",
+			"title": "Shares worth £10K"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:rivals_1",
+			"kind": "ach",
+			"title": "Beat 1 rival"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:rivals_5",
+			"kind": "ach",
+			"title": "Beat 5 rivals"
+		},
+		{
+			"amount": 17936.6,
+			"key": "ach:rec_1",
+			"kind": "ach",
+			"title": "Record 1 video"
+		}
+	],
+	"saved_at": 1797728898.87915,
+	"season": {
+		"got": [],
+		"pts": 5.0,
+		"week": 2971.0
+	},
+	"shares": {
+		"NRV": {
+			"cost": 30000.0,
+			"held": 0.0399370193481445,
+			"qty": 398.30058417419
+		}
+	},
+	"smart_spend": {
+		"bank": false,
+		"biz": true,
+		"crypto": false,
+		"frac": 0.5,
+		"prop": false,
+		"set": false,
+		"shares": false
+	},
+	"sol_version": "1.5.0",
+	"started_at": 1797048271.79569,
+	"streak": 1.0,
+	"streak_day": 20807.0,
+	"sun_count": 0.0,
+	"sun_day": -1.0,
+	"sun_wait": 900.0,
+	"synergies": {
+
+	},
+	"taps": 7.0,
+	"total_earned": 103.442739408515,
+	"ui": {
+
+	},
+	"unlocks": {
+		"idle": 0.0,
+		"new_s": 0.0,
+		"open": {
+			"bank": true,
+			"casino": true,
+			"crypto": true,
+			"pc": true,
+			"property": true,
+			"stocks": true
+		},
+		"seen": {
+
+		}
+	},
+	"upgrades": {
+
+	},
+	"version": 53.0,
+	"vibrate": true,
+	"videos": [],
+	"visits": [],
+	"weekly": {
+		"tasks": [
+			{
+				"done": false,
+				"goal": 800.0,
+				"id": "taps",
+				"money": false,
+				"progress": 0.0,
+				"text": "Tap 800 times"
+			},
+			{
+				"done": false,
+				"goal": 539737.705882353,
+				"id": "earn",
+				"money": true,
+				"progress": 0.198981761455536,
+				"text": "Earn £540K"
+			},
+			{
+				"done": false,
+				"goal": 30.0,
+				"id": "units",
+				"money": false,
+				"progress": 0.0,
+				"text": "Buy 30 units"
+			}
+		],
+		"week": 2972.0
+	}
+}

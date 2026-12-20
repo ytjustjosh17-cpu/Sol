@@ -51,6 +51,9 @@ func _ready() -> void:
 		Lazy.warm(get_tree())   # speed pass: later pages compile on a worker thread
 	add_child(CloudSync.new())   # 1.9.x: one cloud code per game, kept up to date (CloudSync.me)
 	WebHost.keep_storage()   # 1.10 D2: a browser keeps the games when space runs low
+	WebHost.watch_hide(func():   # 1.12: a phone browser saves when it hides the tab
+		if Game.sim_time < 0.0:
+			Game.save_game())
 	Game.secret_found.connect(_on_secret)
 	# The Settings switch decides, both ways (the project default is off).
 	DisplayServer.screen_set_keep_on(bool(Game.ui.get("keep_awake", false)))
@@ -60,6 +63,9 @@ func _ready() -> void:
 		Game.save_trouble.connect(Kit.toast)
 	if Game.load_notice != "":
 		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind(Game.load_notice))
+	if WebHost.on():   # 1.12 Move: a link with a backup code opened the game
+		# Loaded by path: naming the class here would compile Settings and Saves at start (small_draw_test).
+		get_tree().create_timer(1.2).timeout.connect(func(): load("res://scripts/move_device.gd").from_link())
 	PcNews.start()   # 1.7: a toast and a dot when a download or upload finishes
 	# Default font for everything, including overlays.
 	var th := Theme.new()
