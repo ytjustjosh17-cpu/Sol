@@ -3700,9 +3700,15 @@ func _desktop(game) -> void:
 	var rc0: float = game.cash
 	var dw0: float = game.deal_wait
 	var sw0: float = game.sun_wait
+	# Income is paid on the slow tick (SLOW_TICK_S), so wait for real time to
+	# pass two of them, not a fixed count of frames: fast frames (CI) once
+	# added up to less than one tick and paid nothing yet.
+	var t_idle := Time.get_ticks_msec()
 	for i in 3:
 		await process_frame
-	_check(not game.desk_away() and game.cash > rc0 and game.deal_wait == dw0 and game.sun_wait == sw0, "desktop frames: idle a minute, income still comes but deals and suns wait")
+	while Time.get_ticks_msec() - t_idle < int(game.SLOW_TICK_S * 2000.0) + 20 and not game.desk_away():
+		await process_frame
+	_check(not game.desk_away() and game.cash > rc0 and game.deal_wait == dw0 and game.sun_wait == sw0, "desktop frames: idle a minute, income still comes but deals and suns wait (%s %s %s %s)" % [game.desk_away(), game.cash > rc0, game.deal_wait == dw0, game.sun_wait == sw0])
 	game.note_input()
 	for i in 3:
 		await process_frame
