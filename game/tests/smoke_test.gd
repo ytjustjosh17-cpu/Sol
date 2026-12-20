@@ -6104,7 +6104,7 @@ func _price_chips(game, main) -> void:
 	# Labels read their numbers from Data and Game (a number shown is the number paid).
 	var bt_r: String = ClaimList.boost_text("rush")
 	var bt_f: String = ClaimList.boost_text("frenzy")
-	_check(bt_r == "×2 income · %d min" % roundi(Data.RUSH_S / 60.0) and bt_f == "×%d taps · %d s" % [int(Data.FRENZY_MULT), roundi(Data.FRENZY_S)], "claim rows: Rush and Frenzy read Data (%s, %s)" % [bt_r, bt_f])
+	_check(bt_r == "×2 companies, rent · %d min" % roundi(Data.RUSH_S / 60.0) and bt_f == "×%d taps · %d s" % [int(Data.FRENZY_MULT), roundi(Data.FRENZY_S)], "claim rows: Rush and Frenzy read Data (%s, %s)" % [bt_r, bt_f])
 	var aw_st: Dictionary = game.away_steps()
 	var aw_txt: String = HeadOfficePage.away_step(aw_st)
 	_check(aw_txt == "+%d h" % (int(aw_st["next_hours"]) - int(aw_st["hours_now"])), "head office: the Away time step reads Game.away_steps() (%s)" % aw_txt)

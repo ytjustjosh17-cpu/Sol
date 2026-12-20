@@ -817,10 +817,14 @@ func refresh() -> void:
 	_refresh()
 
 
-static func away_body(earned: float, banked: float) -> String:
+static func away_body(earned: float, banked: float, repaid := 0.0) -> String:
 	## The Away card's line: where the pay went (Auto deposit banks it).
+	## A loan that took a big share says so ("+£40.6M earned · £7.9M to your
+	## loan"): the pay counted is before the loan's payments (C1).
 	if earned < 1.0:
 		return ""
+	if repaid >= 1.0 and repaid >= earned * 0.1:
+		return "+%s earned · %s to your loan" % [Game.money_short(earned), Game.money_short(minf(repaid, earned))]
 	if banked >= earned - 0.5:
 		return "+%s in your bank" % Game.money_short(earned)
 	if banked >= 1.0:
@@ -945,8 +949,8 @@ func _refresh_next() -> void:
 			target = "business"
 		# C1: a system just opened says its line once, here (never a pop-up).
 		# A reward to claim still comes first.
-		var nw := Game.unlock_new()
-		if nw != "" and Game.rewards.is_empty():
+		var nw := fresh_unlock()
+		if nw != "":   # C4: fresh news shows even while a reward waits (it is still in the claim list)
 			txt = unlock_line(nw)
 			col = UI.TEXT
 			target = "unlock:" + nw
@@ -973,6 +977,15 @@ func _refresh_next() -> void:
 		_layout()
 	elif show:
 		_fit_next()
+
+
+static func fresh_unlock() -> String:
+	## The system to announce: Game.unlock_new, except the Bank's "pays
+	## interest" line while a loan pauses savings (C12: it would not).
+	var nw := Game.unlock_new()
+	if nw == "bank" and Game.savings_paused():
+		return ""
+	return nw
 
 
 static func unlock_line(id: String) -> String:
@@ -1119,11 +1132,15 @@ func _away_notes_lines(a: Dictionary, lines_max := 2) -> String:
 		var ms := int(p.get("managers_started", 0))
 		if ms > 0:
 			notes.append("Managers: %s" % _n(ms, "expansion", "expansions"))
-		for k in [["videos", "Videos"], ["dividends", "Dividends"], ["mined", "Mined"], ["staking", "Locked coins"], ["interest", "Interest"], ["deals", "Deals paid"], ["loan_repaid", "Loan repaid"]]:
+		for k in [["loan_repaid", "Loan repaid"], ["videos", "Videos"], ["dividends", "Dividends"], ["mined", "Mined"], ["staking", "Locked coins"], ["interest", "Interest"], ["deals", "Deals paid"]]:
 			var v := float(p.get(k[0], 0.0))
 			if v >= 1.0:
 				notes.append("%s %s" % [k[1], Game.money_short(v)])
 	notes = PcNews.away_notes() + notes   # 1.7: "Camera installed", "Video uploaded" first (the card keeps 2 lines)
+	var lr := notes.filter(func(x): return String(x).begins_with("Loan repaid"))
+	if not lr.is_empty():
+		notes.erase(lr[0])
+		notes.push_front(lr[0])   # C1: a loan that took pay is never the note that gets cut
 	var room := _notes_room()
 	var f: Font = _away_notes.get_theme_font("font")
 	var fs: int = _away_notes.get_theme_font_size("font_size")
@@ -1205,26 +1222,29 @@ func _refresh_away() -> void:
 		var a: Dictionary = Game.away_summary()
 		var p: Dictionary = a.get("parts", {})
 		var capped := float(a.get("capped_h", 0.0)) > 0.01
-		var title := "Away %s" % BusinessPage.clk(float(a.get("seconds", 0.0)))
+		var away_s := float(a.get("seconds", 0.0))
+		var title := "Away %s" % (BusinessPage.clk(away_s) if Kit.desktop or away_s >= 3600.0 else UI.dur(away_s))   # C11: "Away 11m", not a clock time
 		var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
 		if capped and Kit.desktop:
 			title += "  ·  paid for %s" % UI.dur(roundf(cap_h) * 3600.0)   # "8h", like "Away 1d 2h" beside it
 		var earned := float(a.get("earned", 0.0))
-		var body := away_body(earned, float(p.get("banked", 0.0)))
+		var body := away_body(earned, float(p.get("banked", 0.0)), float(p.get("loan_repaid", 0.0)))
 		var notes := _away_notes_lines(a, 1 if refund else 2)
 		if refund:
 			# Its own line, first; the notes keep one line (two at most).
 			notes = refund_line(Game.pc_refund()) + ("\n" + notes if notes != "" else "")
 		var tip := String(a.get("cap_tip", "")) if capped else ""
+		var face_tip := ""
 		if capped and not Kit.desktop:
 			tip = cap_line(cap_h)   # phone: why only 8h paid, and Head office as an offer (a3 M15)
+			face_tip = "Paid for %s, the away limit" % UI.dur(roundf(cap_h) * 3600.0)   # C2: said on the card face too
 		var cb: Dictionary = a.get("claim", {})
 		var count := int(cb.get("count", a.get("count", 0)))
 		var total := float(cb.get("total", a.get("rewards", 0.0)))
 		var wait := ""
 		if count > 0:
 			wait = ("Waiting %s" % Game.money_short(total)) if total >= 0.01 else "Waiting: %s" % _n(count, "reward", "rewards")
-		var key := "|".join([title, body, notes, tip, wait, _waiting_text(cb) if count > 0 else "", str(refund)])
+		var key := "|".join([title, body, notes, tip, face_tip, wait, _waiting_text(cb) if count > 0 else "", str(refund)])
 		if key != _away_key:
 			_away_key = key
 			_away_more = "\n".join([notes, tip]).strip_edges() if not Kit.desktop else ""
@@ -1233,8 +1253,8 @@ func _refresh_away() -> void:
 			_away_body.visible = body != ""
 			_away_notes.text = notes
 			_away_notes.visible = notes != "" and Kit.desktop
-			_away_tip.text = tip
-			_away_tip.visible = tip != "" and Kit.desktop
+			_away_tip.text = tip if Kit.desktop else face_tip
+			_away_tip.visible = (tip != "" and Kit.desktop) or face_tip != ""
 			_away_wait.text = wait if count > 0 else ""
 			_away_wait.visible = count > 0
 			_away_wait_sub.text = _waiting_text(cb) if count > 0 else ""
@@ -1336,6 +1356,7 @@ func _on_away() -> void:
 	if not Game.away_unseen:
 		return   # already taken: a quick second tap
 	_away_shut_ms = Time.get_ticks_msec()
+	_guard_tower()
 	Kit.tick()
 	var from := _away_btn.get_global_rect().get_center()
 	Game.away_unseen = false
@@ -1345,6 +1366,18 @@ func _on_away() -> void:
 		Kit.fly_money(from, got)
 	Game.flush_changes()
 	_refresh()
+
+
+func _guard_tower() -> void:
+	## C7: the card that closes lets the tower slide up under a double tap on
+	## Claim; the tower ignores touches for the same 450 ms the Next row does.
+	if Kit.desktop or _card == null or _card.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		return
+	var keep := _card.mouse_filter
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_tree().create_timer(0.45).timeout.connect(func():
+		if is_instance_valid(_card):
+			_card.mouse_filter = keep)
 
 
 # ---- spend smart ---------------------------------------------------------------
@@ -1523,14 +1556,17 @@ func _tick() -> void:
 			var wait := afford(Game.level_cost())
 			if wait != "":
 				price += " · " + wait   # the wide layout's rows have room for when
-		lv.set_state("Level %d" % (Game.level + 1), price, Game.level_progress(), best == "level")
+		# C5: the tile is the next level's price, so it says "Level up", not a level number
+		lv.set_state(level_tile_title(side), price, Game.level_progress(), best == "level")
 	var bo := _boost_btn as StageTile
 	if Game.boost_active():
-		bo.set_state("", BusinessPage.clk(Game.boost_left()), Game.boost_left() / Game.BOOST_LEN_S, false)
+		bo.set_state("", "On · " + BusinessPage.clk(Game.boost_left()), Game.boost_left() / Game.BOOST_LEN_S, false)
+	elif Game.boost_ready() and Game.taps < 20:
+		bo.set_state("", "Tap tower first", 1.0, false, true)   # a press only says so (don't waste it before the player knows to tap)
 	elif Game.boost_ready():
-		bo.set_state("", "Start", 1.0, best == "boost")
+		bo.set_state("", "Ready", 1.0, best == "boost")
 	else:
-		bo.set_state("", BusinessPage.clk(Game.boost_cooldown_left()), Game.boost_wait_progress(), false, true)
+		bo.set_state("", ("Ready in " if side else "In ") + BusinessPage.clk(Game.boost_cooldown_left()), Game.boost_wait_progress(), false, true)
 	# Auto clicker: the bar fills towards its price, then towards the next auto tap.
 	var au := _auto_btn as StageTile
 	if Game.auto_level == 0:
@@ -1540,6 +1576,18 @@ func _tick() -> void:
 		au.set_state("", auto_rate_text(auto_now(), side), clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false)
 	else:
 		au.set_state("", "Paused", 0.0, false, true)
+
+
+func level_tile_title(wide: bool) -> String:
+	## "Level up", and in a wide row what it adds ("Level up · +19% a tap"),
+	## from Game.tap_value at the next level (the number paid).
+	if not wide:
+		return "Level up"
+	var now := Game.tap_value()
+	if now <= 0.0 or Game.level >= Data.MAX_LEVEL:
+		return "Level up"
+	var pct := roundi((_tap_at(Game.level + 1) / now - 1.0) * 100.0)
+	return "Level up · +%d%% a tap" % pct if pct > 0 else "Level up"
 
 
 func _tick_chips(shown: float) -> void:
@@ -1670,7 +1718,7 @@ func _on_boost() -> void:
 	if Game.boost_ready() and Game.taps < 20:
 		# Don't waste the boost before the player knows to tap.
 		Motion.shake(_boost_btn)
-		Kit.toast("Tap the tower first")
+		Kit.toast("Click the tower first" if Kit.desktop else "Tap the tower first")
 		return
 	if Game.start_boost():
 		Kit.haptic("medium")   # no bounce: Boost is pressed again every hour
@@ -2121,9 +2169,9 @@ func _refresh_next_desk() -> void:
 	if words != String(st.get("text", "")):
 		tg = "gift" if gift_waits() else "claims"
 	if words == "":
-		words = "Tap the tower to earn"
-	var nw := Game.unlock_new()   # C1: a system just opened says its line once
-	var fresh := nw != "" and Game.rewards.is_empty()
+		words = Game.tap_words()
+	var nw := fresh_unlock()   # C1: a system just opened says its line once
+	var fresh := nw != ""   # C4: also while rewards wait (To claim stays in view below)
 	if fresh:
 		words = unlock_line(nw)
 		tg = "unlock:" + nw
@@ -2152,6 +2200,8 @@ func _refresh_next_desk() -> void:
 func _on_next_desk() -> void:
 	if _dk_waking() or _dk_next_target == "":
 		return
+	if Time.get_ticks_msec() - _away_shut_ms < 450:
+		return   # C7: the away card just closed (a double click on Claim) and this card slid under the pointer
 	Kit.tick()
 	match _dk_next_target:
 		"night":
@@ -2220,7 +2270,7 @@ func _tick_desk() -> void:
 
 static func combo_tip(combo: int) -> String:
 	## The combo chip's tooltip, read from Data.
-	return "Tap fast for a combo: up to ×%s at %d in a row. It adds to other boosts.%s" % [_num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
+	return "%s fast for a combo: up to ×%s at %d in a row. It adds to other boosts.%s" % ["Click" if Kit.desktop else "Tap", _num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
 		(" Now %d in a row." % combo) if combo > 0 else ""]
 
 
@@ -2291,11 +2341,13 @@ func _tick_boost(tv: float, best: String) -> void:
 	if Game.boost_active():
 		_dk_boost.set_state(title, BusinessPage.clk(Game.boost_left()), "On: every tap ×%d" % int(bm),
 			Game.boost_left() / Game.BOOST_LEN_S, "line", tip)
+	elif Game.boost_ready() and Game.taps < 20:
+		_dk_boost.set_state(title, "Ready", "Click the tower first", 1.0, "off", tip)   # a click only says so (_on_boost)
 	elif Game.boost_ready():
 		_dk_boost.set_state(title, "Start", "%s of ×%d taps" % [_dur(Game.BOOST_LEN_S), int(bm)], 1.0,
 			"main" if best == "boost" else "line", tip)
 	else:
-		_dk_boost.set_state(title, BusinessPage.clk(Game.boost_cooldown_left()), "Ready again soon",
+		_dk_boost.set_state(title, BusinessPage.clk(Game.boost_cooldown_left()), "Cooling down",
 			Game.boost_wait_progress(), "off", tip, EarnDesk.sub())
 
 
@@ -2317,7 +2369,7 @@ func _tick_auto(tv: float, best: String) -> void:
 			clampf(Game.cash / cost, 0.0, 1.0) if cost > 0.0 else 0.0, look, tip)
 		return
 	var title := "Auto clicker · Lv %d" % lv
-	var sub := auto_rate_text(auto_now(), true) if Game.auto_running() else "Paused: tap to start it"
+	var sub := auto_rate_text(auto_now(), true) if Game.auto_running() else "Paused: click to start it"
 	if cost <= 0.0:
 		_dk_auto.set_state(title, "Max", sub, 1.0, "off", tip)
 	else:

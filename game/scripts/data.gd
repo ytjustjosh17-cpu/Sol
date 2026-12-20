@@ -1096,7 +1096,7 @@ const LOAN_MIN_FEE := 0.02        # at least 2% of the loan in interest, however
 # above savings, so locking money away is worth it; borrowing to lock is
 # ruled out (see above). The total locked is capped at TERM_CAP_H hours of
 # base income. 1.4: rates up by about half (1.25% to 1.4% an hour).
-const TERMS := [[1, 0.30], [3, 0.95], [7, 2.40]]   # days, total interest (1.2: 20%, 66%, 170%)
+const TERMS := [[1, 0.30], [3, 0.95], [7, 2.40]]   # days, total interest (1.2 had 20%, 66%, 170%; now 30%, 95%, 240%)
 const TERM_CAP_H := 24.0
 const TERM_CAP_MIN := 1000.0     # 1.3.x: was £10K, which early on let a day of locking pay about half a day of income
 const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you locked
@@ -1213,17 +1213,17 @@ const WEEK_ONE_REWARD_H := 2.0
 const CITY_EVENT_DAYS := 7
 const CITY_EVENTS := [
 	["New Year Lights", [["taps", 5000, "Tap %s times"], ["goals", 10, "Finish %s goals (Goals tab)"], ["suns", 8, "Catch %s golden suns"]]],
-	["Lantern Week", [["boosts", 8, "Press Boost on Earn %s times"], ["expansions", 15, "Finish %s expansions on Business"], ["deals", 5, "Take %s deals on Business"]]],
+	["Lantern Week", [["boosts", 8, "Tap Boost on Earn %s times"], ["expansions", 15, "Finish %s expansions on Business"], ["deals", 5, "Take %s deals on Business"]]],
 	["Spring Fair", [["taps", 6000, "Tap %s times"], ["deals", 6, "Take %s deals on Business"], ["goals", 12, "Finish %s goals (Goals tab)"]]],
-	["Harbour Festival", [["expansions", 18, "Finish %s expansions on Business"], ["suns", 10, "Catch %s golden suns"], ["boosts", 8, "Press Boost on Earn %s times"]]],
+	["Harbour Festival", [["expansions", 18, "Finish %s expansions on Business"], ["suns", 10, "Catch %s golden suns"], ["boosts", 8, "Tap Boost on Earn %s times"]]],
 	["Garden Week", [["goals", 12, "Finish %s goals (Goals tab)"], ["taps", 5000, "Tap %s times"], ["deals", 5, "Take %s deals on Business"]]],
 	["Midsummer Market", [["suns", 10, "Catch %s golden suns"], ["expansions", 15, "Finish %s expansions on Business"], ["taps", 6000, "Tap %s times"]]],
-	["Sea Days", [["deals", 6, "Take %s deals on Business"], ["boosts", 10, "Press Boost on Earn %s times"], ["goals", 10, "Finish %s goals (Goals tab)"]]],
+	["Sea Days", [["deals", 6, "Take %s deals on Business"], ["boosts", 10, "Tap Boost on Earn %s times"], ["goals", 10, "Finish %s goals (Goals tab)"]]],
 	["Night Market", [["taps", 7000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"], ["expansions", 15, "Finish %s expansions on Business"]]],
 	["Harvest Fair", [["expansions", 18, "Finish %s expansions on Business"], ["goals", 12, "Finish %s goals (Goals tab)"], ["deals", 5, "Take %s deals on Business"]]],
-	["Fog Week", [["boosts", 10, "Press Boost on Earn %s times"], ["taps", 6000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"]]],
+	["Fog Week", [["boosts", 10, "Tap Boost on Earn %s times"], ["taps", 6000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"]]],
 	["Bonfire Week", [["suns", 10, "Catch %s golden suns"], ["deals", 6, "Take %s deals on Business"], ["expansions", 15, "Finish %s expansions on Business"]]],
-	["Winter Lights", [["goals", 12, "Finish %s goals (Goals tab)"], ["boosts", 8, "Press Boost on Earn %s times"], ["taps", 7000, "Tap %s times"]]],
+	["Winter Lights", [["goals", 12, "Finish %s goals (Goals tab)"], ["boosts", 8, "Tap Boost on Earn %s times"], ["taps", 7000, "Tap %s times"]]],
 ]
 
 
@@ -1308,17 +1308,17 @@ const MONTHLY_POOL := [
 # event metrics map to the same lines). Numbers come from Data, never typed.
 const GOAL_HOW := {
 	"taps": "Tap the tower on Earn.",
-	"boost": "Press the Boost button under the tower.",
+	"boost": "Tap the Boost button under the tower.",
 	"invest": "Buy any share, coin or property on Invest.",
 	"units": "Open a company on Business, buy units.",
-	"expand": "Press Expand in a company, then wait.",
+	"expand": "Tap Expand in a company, then wait.",
 	"sun": "A golden sun drifts over Earn. Tap it.",
 	"deal": "Tap the Business offer. One per %d to %d min.",
 	"earn": "Income and taps both count.",
-	"service": "Press Service inside a company on Business.",
+	"service": "Tap Service inside a company on Business.",
 	"job": "In a company on Business, start a contract.",
 	"item": "Buy anything from a collection on Items.",
-	"level": "Press Level up on Earn.",
+	"level": "Tap Level up on Earn.",
 	"wheel": "Open Casino, then spin the daily wheel.",
 	"record": "Open Camera on your PC.",
 	"edit": "Open Video Editor on your PC.",
@@ -1331,6 +1331,12 @@ const GOAL_HOW := {
 const GOAL_HOW_ALIAS := {"suns": "sun", "boosts": "boost", "expansions": "expand", "deals": "deal"}
 
 
+static func act_words(s: String) -> String:
+	## C10: the phone's "Tap ..." lines read "Click ..." on a computer. Goal and
+	## event texts are written with Tap; every place that shows one passes it here.
+	return s.replace("Tap ", "Click ") if Kit.desktop else s
+
+
 static func goal_how(id: String) -> String:
 	## The plain "what to do and where" line for a goal ("" if none).
 	var k := String(GOAL_HOW_ALIAS.get(id, id))
@@ -1339,7 +1345,7 @@ static func goal_how(id: String) -> String:
 	var s := String(GOAL_HOW[k])
 	if k == "deal":
 		s = s % [int(DEAL_EVERY_MIN[0]), int(DEAL_EVERY_MIN[1])]
-	return s
+	return act_words(s)
 
 
 # Next step on Earn: when the next useful buy is further away than this (and

@@ -572,6 +572,7 @@ func _run() -> void:
 	await _double_tap_checks(main, g)
 	await _bot_taps(g, main)
 	await _unlock_taps(g, main)
+	await _hunt_c(g, main)
 	await _night_taps(g, main)
 	await _move_taps(g, main)
 	print("Failures: ", fails)
@@ -735,6 +736,63 @@ func _move_taps(g, main) -> void:
 			await create_timer(0.5).timeout
 		_ok(asked and is_equal_approx(g.cash, cash0), "move: a pasted link asks before it replaces the game, and Cancel keeps it")
 	await _settle(main)
+
+
+func _hunt_c(g, main) -> void:
+	## Hunt C: the away card's loan words and limit, the briefing's wait, the
+	## Level and Boost tiles' words, the Rush claim line and the guide's rings.
+	await _settle(main)
+	main.show_page(0)
+	await create_timer(0.4).timeout
+	var earn = main._pages[0]
+	# C1: a loan that took pay is said, first, and the body gives the net
+	_ok(EarnPage.away_body(40.0e6, 0.0, 8.0e6).contains("earned") and EarnPage.away_body(40.0e6, 0.0, 8.0e6).contains("to your loan") and not EarnPage.away_body(40.0e6, 0.0, 8.0e6).contains("in your cash"),
+		"away card: with a loan the body says the net, not 'in your cash' (%s)" % EarnPage.away_body(40.0e6, 0.0, 8.0e6))
+	_ok(EarnPage.away_body(1000.0, 0.0, 0.0).ends_with("in your cash"), "away card: no loan, the same words as before")
+	var notes: String = earn._away_notes_lines({"parts": {"loan_repaid": 100.0, "videos": 50.0, "dividends": 10.0, "mined": 5.0, "interest": 3.0}}, 2)
+	_ok(notes.split("\n")[0].contains("Loan repaid"), "away card: Loan repaid is the first note (%s)" % notes.replace("\n", " / "))
+	# C3: the briefing's wait is part of its key
+	var b1 := {"name": "Shop", "what": "One more", "price": 5000.0, "can": false, "wait": "5 min"}
+	var b2 := b1.duplicate()
+	b2["wait"] = "4 min"
+	_ok(AwayBrief.key([], b1) != AwayBrief.key([], b2), "away brief: a changed wait changes the key, so the row is rewritten")
+	# C9: a Rush claim row says what the Earn chip says
+	_ok(ClaimList.boost_text("rush").begins_with("×2 companies, rent"), "claim row: Rush says companies and rent (%s)" % ClaimList.boost_text("rush"))
+	# C10: the goal lines say Tap on a phone
+	_ok(not Data.goal_how("boost").contains("Press") and not Data.goal_how("expand").contains("Press") and not Data.goal_how("level").contains("Press"), "goal lines: Tap, not Press, on a phone")
+	# C5 / C6: the tiles
+	var keep_taps: int = g.taps
+	g.taps = 5
+	earn._tick()
+	_ok(String(earn._level_btn._full).begins_with("Level up"), "level tile: says Level up, not the next level's number (%s)" % earn._level_btn._full)
+	if g.boost_ready() and not g.boost_active():
+		_ok(String(earn._boost_btn._full_v) == "Tap tower first", "boost tile: before 20 taps it says to tap the tower (%s)" % earn._boost_btn._full_v)
+		g.taps = 25
+		earn._tick()
+		_ok(String(earn._boost_btn._full_v) == "Ready", "boost tile: ready says Ready (%s)" % earn._boost_btn._full_v)
+	g.taps = keep_taps
+	# C7: Claim shuts the card and the tower ignores touches for the same moment
+	g.rewards = []
+	g.add_reward("hc_away", "goal", "Away test", 10.0)
+	g.away_unseen = true
+	var keep_mf: int = earn._card.mouse_filter
+	earn._on_away()
+	_ok(earn._card.mouse_filter == Control.MOUSE_FILTER_IGNORE, "away card: the tower ignores touches just after Claim")
+	await create_timer(0.7).timeout
+	_ok(earn._card.mouse_filter == keep_mf, "away card: and takes them again after")
+	g.rewards = []
+	# C8: the guide's ring for Buy a PC off Earn, and its words in My PC
+	var gd := Guide.new()
+	gd.main = main
+	gd._step = 8
+	main.show_page(1)
+	await create_timer(0.3).timeout
+	_ok(gd._step_target() == "tab0", "guide: step 9 off Earn points at the Earn tab (%s)" % gd._step_target())
+	gd._step = 9
+	_ok(gd._step_text() != "" and not gd._installer_open(), "guide: step 10 has words and the installer is not open")
+	gd.free()
+	main.show_page(0)
+	await create_timer(0.3).timeout
 
 
 func _night_taps(g, main) -> void:

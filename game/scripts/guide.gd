@@ -134,19 +134,35 @@ func _step_text() -> String:
 		"pc":
 			if not Game.pc_owned() and Game.cash < Game.pc_price():
 				return "Save %s for a PC: shares and crypto live on it" % Game.money_short(Game.pc_price())
+		# C1: name only what is open (the Bank and Property open later).
+		# C8: a computer has Bank, Rebirth, Casino and Property as sidebar
+		# sections of their own, so its words name those, not the phone's tabs.
+		"invest":
+			if not Game.unlock_open("property"):
+				return "Invest: shares and crypto, on My PC" if not Kit.desktop else "My PC: shares and crypto"
+			if Kit.desktop:
+				return "Property and My PC: steady pay, shares, crypto"
+		"profile":
+			if Kit.desktop:
+				if not Game.unlock_open("bank"):
+					return "Profile: your records. Rebirth is in the sidebar"
+				return "Profile: your records. Bank and Rebirth are in the sidebar"
+			if not Game.unlock_open("bank"):
+				return "Profile: Rebirth, records, settings"
+		"items":
+			if Kit.desktop:
+				return "Items: homes and collections"
 		"app":
 			# 1.12.x: set prices. Name the cheapest paid app while it is out of
 			# reach, so the step never ends where nothing can be bought.
 			var cheap := _cheapest_app()
 			if cheap != "" and Game.cash < Game.app_price(cheap):
 				return "%s to %s for %s, or install Notepad free" % [tap, Game.money_short(Game.app_price(cheap)), String(Data.pc_app(cheap)["name"])]
-		# C1: name only what is open (the Bank and Property open later).
-		"invest":
-			if not Game.unlock_open("property"):
-				return "Invest: shares and crypto, on My PC"
-		"profile":
-			if not Game.unlock_open("bank"):
-				return "Profile: Rebirth, records, settings"
+			# C8: the words follow where the player is (they went stale once the installer was open)
+			if _installer_open():
+				return "Pick an app and install it"
+			if _in_my_pc():
+				return "Open App Installer, then install an app"
 	return String(STEPS[_step][1])
 
 
@@ -175,6 +191,10 @@ func _step_target() -> String:
 			return "first_biz"
 	if key == "goals" and main != null and main._current != 0 and not Kit.desktop:
 		return "tab0"   # a computer has Goals in the sidebar wherever you are
+	if key == "pc" and main != null and not Kit.desktop and main._current != 0:
+		return "tab0"   # C8: the Buy a PC card is on Earn (a computer has My PC in the sidebar)
+	if key == "app" and _installer_open():
+		return ""   # C8: the installer is open: nothing left to point at but its own list
 	return String(STEPS[_step][2])
 
 
@@ -187,6 +207,29 @@ static func _cheapest_app() -> String:
 		if p > 0.0 and Game.app_block_reason(id) == "" and (best == "" or p < Game.app_price(best)):
 			best = id
 	return best
+
+
+func _my_pc_top() -> Control:
+	if main == null:
+		return null
+	return main._stack.back() if not main._stack.is_empty() else main._pages[main._current]
+
+
+func _in_my_pc() -> bool:
+	var top := _my_pc_top()
+	return top is PcAppPage or (top != null and Lazy.is_a(top, Lazy.PC_DESKTOP))
+
+
+func _installer_open() -> bool:
+	## App Installer is open (a pushed page on a phone, a window on a computer).
+	var top := _my_pc_top()
+	if top == null:
+		return false
+	if top is PcAppPage:
+		return (top as PcAppPage).app_id == "installer"
+	if Lazy.is_a(top, Lazy.PC_DESKTOP) and top.get("shell") != null:
+		return top.get("shell").window_of("installer") != null
+	return false
 
 
 static func _first_unit_cost() -> float:
@@ -362,7 +405,11 @@ func _target_rect(t: String) -> Rect2:
 	if c == null or not c.is_visible_in_tree():
 		return Rect2()
 	var g := c.get_global_rect()
-	return Rect2(g.position - global_position, g.size)
+	var r := Rect2(g.position - global_position, g.size)
+	# C8: a ring whose thing is not on the screen (a desktop icon scrolled or laid out beyond it) is no ring
+	if not Rect2(Vector2.ZERO, size).has_point(r.get_center()):
+		return Rect2()
+	return r
 
 
 func _process(delta: float) -> void:

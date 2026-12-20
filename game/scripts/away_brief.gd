@@ -60,5 +60,5 @@ static func key(stops_now: Array, best_now: Dictionary) -> String:
 	var parts: Array = []
 	for st in stops_now:
 		parts.append(String(st["text"]))
-	parts.append("-" if best_now.is_empty() else "%s|%s|%s|%s" % [best_now["name"], best_now["what"], Game.money_short(float(best_now["price"])), str(best_now["can"])])
+	parts.append("-" if best_now.is_empty() else "%s|%s|%s|%s|%s" % [best_now["name"], best_now["what"], Game.money_short(float(best_now["price"])), str(best_now["can"]), "" if bool(best_now["can"]) else String(best_now.get("wait", ""))])
 	return "|".join(parts)

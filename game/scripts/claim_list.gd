@@ -236,11 +236,12 @@ func _sep() -> ColorRect:
 
 static func boost_text(boost: String) -> String:
 	## A Rush or Frenzy reward's line, read from Data (a Rush adds one more
-	## income, so x2): "×2 income · 10 min" on a phone, "· 10m" on a computer.
+	## income, so x2): "×2 companies, rent · 10 min" on a phone, "· 10m" on a
+	## computer. A Rush doubles companies and rent, not dividends (as Earn's chip says).
 	var rush := boost == "rush"
 	var s := Data.RUSH_S if rush else Data.FRENZY_S
 	var t := UI.dur(s) if Kit.desktop else ("%d s" % roundi(s) if s < 60.0 else "%d min" % roundi(s / 60.0))
-	return ("×2 income · " if rush else "×%d taps · " % int(Data.FRENZY_MULT)) + t
+	return ("×2 companies, rent · " if rush else "×%d taps · " % int(Data.FRENZY_MULT)) + t
 
 
 func _row(r: Dictionary) -> Control:
@@ -256,7 +257,7 @@ func _row(r: Dictionary) -> Control:
 		val = boost_text(boost)
 	# The amount sits under the title and the Claim pill on its own at the
 	# right, so the edge isn't crammed with a stacked amount and button.
-	row.set_texts(String(r.get("title", "")), val)
+	row.set_texts(Data.act_words(String(r.get("title", ""))), val)
 	# A visible "Claim" pill; the whole row is still the button.
 	var pill := PanelContainer.new()
 	pill.add_theme_stylebox_override("panel", claim_pill_box())
