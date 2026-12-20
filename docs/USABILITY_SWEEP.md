@@ -32,4 +32,5 @@ How: real input, not pictures. `tests/reach_test.gd` (see TESTING.md, Reachabili
 
 - A tap straight after a pop-up closes lands on its fading shadow (about 0.2 s) and does nothing. Kept on purpose: it is the double-tap guard (a second tap on an alert's Keep must not hit Reset game under it; `scroll_test`).
 - A computer with 14 or more PC windows open: the taskbar buttons at their least width no longer fit at 1024 x 640 (Esc and Start still reach every window). Rare; noted for later.
+- The phone trade sheet's amount box: the keyboard's Enter doesn't buy or sell (a trade stays one deliberate tap on its button; the sheet already lifts above the keyboard).
 - A PC window dragged low can hang under the taskbar until dragged back (as on a real desktop; a resize or a new desktop size brings it back).

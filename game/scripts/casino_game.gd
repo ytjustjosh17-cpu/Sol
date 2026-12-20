@@ -1037,6 +1037,7 @@ func _fit_scroll() -> void:
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if Kit.desktop else ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	else:
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.scroll_vertical = 0   # fits again (turned upright, smaller text): back to the top
 
 
 func go_word() -> String:
