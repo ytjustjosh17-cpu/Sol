@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 56   # 56: Rush and Frenzy timers saved (frenzy_until, rush_until); 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 57   # 57: the date of the last golden sun (counters.suns_at, loads as 0 = unknown), loan_heat and loan_heat_at (recent borrowing, load as 0: none); 56: Rush and Frenzy timers saved (frenzy_until, rush_until); 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -2776,6 +2776,7 @@ func catch_sun() -> float:
 	if sim_time < 0.0:
 		_guard_strict()   # an older backup can't come back to catch it again
 	_bump("suns")
+	counters["suns_at"] = now()   # R2: Records shows when the last one was caught
 	counters["suns_today"] = float(suns_caught_today() + 1)
 	counters["suns_today_day"] = float(_today())
 	_task_progress("sun", 1)
@@ -9327,9 +9328,15 @@ func records() -> Array:
 		["Biggest jackpot", float(c.get("best_jackpot", 0.0)), float(c.get("best_jackpot_at", 0.0)), "money"],
 		["Best trade", float(c.get("best_trade", 0.0)), float(c.get("best_trade_at", 0.0)), "money"],
 		["Longest streak", float(c.get("best_streak", float(streak))), float(c.get("best_streak_at", 0.0)), "days"],
-		["Rebirths", float(rebirth.get("count", 0)), 0.0, "count"],
-		["Golden suns caught", float(c.get("suns", 0.0)), 0.0, "count"],
+		["Rebirths", float(rebirth.get("count", 0)), _last_rebirth_at(), "count"],
+		["Golden suns caught", float(c.get("suns", 0.0)), float(c.get("suns_at", 0.0)), "count"],
 	]
+
+
+func _last_rebirth_at() -> float:
+	## When the latest rebirth was (the newest past run's "at"; 0 with none).
+	var runs := past_runs()
+	return float(runs.back()["at"]) if not runs.is_empty() else 0.0
 
 
 func _mark() -> void:
@@ -10014,7 +10021,7 @@ func minus_most() -> float:
 	## has fallen since. Past this, the value is damaged.
 	var l := loan()
 	var biggest := maxf(2.0 * loan_limit(), float(l.get("amount", 0.0)) if _num(l.get("amount")) else 0.0)
-	return biggest * (1.0 + loan_fee_most())
+	return biggest * (1.0 + loan_fee_most() * (1.0 + Data.LOAN_HEAT_X * Data.LOAN_HEAT_MAX))
 
 
 # ---- loans (1.11.x: terms, interest by the hour, pay back any time) ---------
@@ -10048,9 +10055,35 @@ static func loan_term(i: int) -> Dictionary:
 	return {"i": clampi(i, 0, Data.LOAN_TERMS.size() - 1), "hours": float(t[0]), "fee": float(t[1]), "payments": n, "every_h": every, "rate_h": rate}
 
 
+func loan_heat() -> float:
+	## Recent borrowing, in loans: each loan adds 1, and it falls by 1 every
+	## Data.LOAN_HEAT_DAYS days (never under 0, never past LOAN_HEAT_MAX).
+	var h := float(counters.get("loan_heat", 0.0))
+	if h <= 0.0:
+		return 0.0
+	var gone := maxf(0.0, _loan_now() - float(counters.get("loan_heat_at", 0.0))) / (Data.LOAN_HEAT_DAYS * 86400.0)
+	return clampf(h - gone, 0.0, Data.LOAN_HEAT_MAX)
+
+
+func loan_heat_mult() -> float:
+	## What a new loan's interest is multiplied by now (1 with no recent loan).
+	return 1.0 + Data.LOAN_HEAT_X * loan_heat()
+
+
+func loan_fee_now(term: int) -> float:
+	## A term's interest held to the end for a loan taken now (its price x the
+	## recent-borrowing multiplier).
+	return float(loan_term(term)["fee"]) * loan_heat_mult()
+
+
+static func loan_fee_of(l: Dictionary) -> float:
+	## The interest a running loan pays if held to the end, as a share.
+	return float(l.get("rate_h", 0.0)) * float(l.get("every_h", 0.0)) * float(int(l.get("payments", 0)) + 1) / 2.0
+
+
 func _loan_new(amount: float, term: int, t: float) -> Dictionary:
 	var lt := loan_term(term)
-	return {"amount": amount, "owed": amount, "rate_h": float(lt["rate_h"]), "acc": 0.0, "at": t, "paid_int": 0.0,
+	return {"amount": amount, "owed": amount, "rate_h": float(lt["rate_h"]) * loan_heat_mult(), "acc": 0.0, "at": t, "paid_int": 0.0,
 		"fee_min": amount * Data.LOAN_MIN_FEE, "next": t + float(lt["every_h"]) * 3600.0, "left": int(lt["payments"]),
 		"payments": int(lt["payments"]), "every_h": float(lt["every_h"]), "term_h": float(lt["hours"]), "term": int(lt["i"])}
 
@@ -10153,6 +10186,8 @@ func take_loan(amount: float, term := Data.LOAN_TERM_DEFAULT) -> bool:
 	if term < 0 or term >= Data.LOAN_TERMS.size():
 		return false
 	bank["loan"] = _loan_new(amount, term, _loan_now())   # its own terms: a rule change never alters a running loan
+	counters["loan_heat"] = loan_heat() + 1.0   # the next loan costs more for a while
+	counters["loan_heat_at"] = _loan_now()
 	cash += amount
 	_bump("loans")
 	_guard_trade()   # a backup from before it can't come back
@@ -10609,9 +10644,9 @@ func loan_quote(amount: float, term := Data.LOAN_TERM_DEFAULT) -> Dictionary:
 	amount = maxf(0.0, amount)
 	var l := _loan_new(amount, term, 0.0)
 	var total := _loan_outflow(l, 0.0)
-	return {"payment": amount * float(lt["rate_h"]) * float(lt["every_h"]) + amount / float(lt["payments"]), "count": int(lt["payments"]),
+	return {"payment": amount * float(l["rate_h"]) * float(lt["every_h"]) + amount / float(lt["payments"]), "count": int(lt["payments"]),
 		"every_h": float(lt["every_h"]), "total": total, "interest": total - amount, "hours": float(lt["hours"]),
-		"rate_h": float(lt["rate_h"]), "fee": float(lt["fee"]), "fee_min": amount * Data.LOAN_MIN_FEE}
+		"rate_h": float(l["rate_h"]), "fee": loan_fee_now(term), "heat": loan_heat_mult(), "fee_min": amount * Data.LOAN_MIN_FEE}
 
 
 func portfolio_bonus() -> float:

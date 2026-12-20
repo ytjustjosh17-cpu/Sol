@@ -1175,6 +1175,10 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# v56: Rush and Frenzy timers are saved (frenzy_until, rush_until load
 		# as 0, so an older save has none running).
 		v = 56
+	if v < 57:
+		# v57 (R2): counters.suns_at, loan_heat and loan_heat_at are new and
+		# read with defaults (no date, no recent loans); nothing to move.
+		v = 57
 	d["version"] = v
 	return d
 

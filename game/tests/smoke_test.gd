@@ -1428,8 +1428,8 @@ func _run() -> void:
 	game.cash = 0.0
 	var bk_lim: float = game.loan_limit()
 	_check(not game.take_loan(bk_lim * 2.0), "can't borrow over the limit")
+	var bk_q: Dictionary = game.loan_quote(4000.0)   # R2: quoted before the loan, which makes the next one dearer
 	_check(game.take_loan(4000.0) and absf(game.cash - 4000.0) < 0.01 and not game.take_loan(100.0), "a £4K loan, one at a time")
-	var bk_q: Dictionary = game.loan_quote(4000.0)
 	var bk_tot: float = float(bk_q["total"])
 	var bk_pay: float = float(bk_q["payment"])
 	var bk_n: int = int(bk_q["count"])
@@ -1763,7 +1763,7 @@ func _run() -> void:
 	game.buy_upgrade("fast2")
 	_check(absf(game.expansion_seconds("shop") / ex0 - pow(1.0 - Data.UP_FAST, 2.0)) < 0.001, "Express permits: another 15% quicker, as Head office says")
 	game.buy_upgrade("mgr")
-	_check(Data.UP_MGR_CUT == 0.06 and is_equal_approx(game.manager_cut(), Data.UP_MGR_CUT), "Better managers take 6%, as Head office says")
+	_check(Data.UP_MGR_CUT == 0.0 and game.manager_cut() == 0.0 and Data.MANAGER_CUT == 0.10, "Better managers work for free (was 6%), as Head office says")
 	var sun0: int = game.sun_per_day()
 	game.buy_upgrade("sun")
 	_check(game.sun_per_day() - sun0 == Data.UP_SUN, "Lucky skies: the suns Head office promises")
@@ -2102,6 +2102,7 @@ func _test_v13(game) -> void:
 	_smartspend(game)
 	_smart_income(game)
 	_rbfix(game)
+	_r2_econ(game)
 	_c2(game)
 	_c4(game)
 	_c3(game)
@@ -2632,6 +2633,7 @@ func _eco14(game) -> void:
 	game.deposit(1.0e9)
 	var lim: float = game.loan_limit()
 	game.cash = 0.0
+	var lim_tot: float = game.loan_total(lim)   # R2: before the loan (the next one costs more)
 	_check(game.loan_block_reason() == "" and game.take_loan(lim), "1.4 bank: a loan can be taken with savings in the bank")
 	var sv0: float = game.savings()
 	game._bank_tick(3600.0)
@@ -2641,7 +2643,7 @@ func _eco14(game) -> void:
 	game._bank_tick(3600.0)
 	_check(game.savings() == sv0 + 5.0e8, "1.4 bank: cash put in while you owe earns nothing either")
 	_check(not game.open_term(1, 1000.0), "1.4 bank: no fixed term while you owe")
-	_check(game.loan_total(lim) > lim and absf(game.loan_left_total() - game.loan_total(lim)) < 1.0, "1.4 bank: repaying costs more than you borrowed (%s for %s)" % [game.money_short(game.loan_total(lim)), game.money_short(lim)])
+	_check(lim_tot > lim and absf(game.loan_left_total() - lim_tot) < 1.0, "1.4 bank: repaying costs more than you borrowed (%s for %s)" % [game.money_short(game.loan_total(lim)), game.money_short(lim)])
 	game.cash = 1.0e12
 	game.repay_loan()
 	game._bank_tick(3600.0)
@@ -2650,6 +2652,7 @@ func _eco14(game) -> void:
 	game._bank_tick(3600.0)
 	game._bank_tick(3600.0)
 	_check(proj.size() == 3 and absf(float(proj[2]) - game.savings()) < 0.01, "1.4 pages: the savings projection is what two hours pay (%s)" % game.money_short(float(proj[2])))
+	game.counters["loan_heat"] = 0.0   # R2: the loans above made the next dearer; start plain
 	var lq: Dictionary = game.loan_quote(1000.0)
 	_check(int(lq["count"]) == game.loan_payments() and absf(float(lq["total"]) - 1200.0) < 1e-6 and absf(float(lq["total"]) - game.loan_total(1000.0)) < 1e-9 and absf(float(lq["interest"]) - 200.0) < 1e-6, "1.4 pages: a loan quote adds up")
 	game.open_term(1, 1000.0)
@@ -4938,6 +4941,73 @@ func _c2(game) -> void:
 	_check(game.do_rebirth() > 0 and String(game.biz.get("shop", {}).get("name", "")) == "Corner Test" and String(game.biz.get("food", {}).get("name", "")) == String(Data.BUSINESSES[1]["names"][0]) and game.biz.has("taxi"), "c2: a rebirth opens shop, food and taxi (last run's name kept)")
 	_check(game.income_per_hour > 0.0 and game.rebirth_pending() == 0 and game.do_rebirth() == 0, "c2: they earn from the start, and a second rebirth straight after gives nothing")
 	_new_game(game, true)
+
+
+func _r2_econ(game) -> void:
+	## R2 economy: loans cost more the more often you borrow; Better managers
+	## pay for themselves; Records dates for Rebirths and golden suns.
+	_new_game(game, true)
+	game.sim_time = 1.7e9
+	game.cash = 0.0
+	var lim: float = game.loan_limit()
+	var f0: float = game.loan_fee_now(0)
+	_check(is_equal_approx(f0, float(game.loan_term(0)["fee"])) and game.loan_heat() == 0.0, "R2 loans: with no recent loan a term costs its plain price")
+	_check(game.take_loan(lim, 0), "R2 loans: the first loan is taken")
+	var q1: Dictionary = game.loan_quote(lim, 0)
+	_check(absf(game.loan_heat() - 1.0) < 0.001 and is_equal_approx(float(game.loan_quote(lim, 0)["fee"]), f0 * 2.0), "R2 loans: the next one costs double (x2 interest) right after")
+	_check(absf(game.loan_fee_of(game.loan()) - f0) < 1.0e-6, "R2 loans: the running loan keeps the price it was taken at")
+	game.cash = 1.0e30
+	game.pay_loan(game.loan_owed())
+	game.cash = 0.0
+	game.sim_time += 3.0 * 86400.0
+	_check(game.loan_heat() < 0.001, "R2 loans: three days later the heat has gone")
+	_check(is_equal_approx(game.loan_fee_now(0), f0), "R2 loans: three days later the price is the plain one again")
+	# Borrowing every day: the price keeps climbing (capped), never back to plain.
+	var fee_prev := f0
+	var climbed := true
+	for d in 8:
+		var okd: bool = game.take_loan(lim, 0)
+		var fnow: float = game.loan_fee_now(0)
+		climbed = climbed and okd and fnow >= fee_prev - 1.0e-9
+		fee_prev = fnow
+		game.cash = 1.0e30
+		game.pay_loan(1.0e30)
+		game.cash = 0.0
+		game.sim_time += 86400.0
+	_check(climbed and game.loan_fee_now(0) > f0 * 1.9 and game.loan_heat_mult() <= 1.0 + Data.LOAN_HEAT_X * Data.LOAN_HEAT_MAX + 1.0e-9, "R2 loans: a loan every day costs more than twice the plain price (now x%.1f)" % game.loan_heat_mult())
+	_check(BankPage.loan_rule_text().find("2%") >= 0 and BankPage.loan_rule_text().find("Recent loans") >= 0, "R2 loans: the Borrow sheet states the rule, the heat now and the 2% least")
+	var old_save: Dictionary = JSON.parse_string(game.save_json())
+	old_save["version"] = 56
+	(old_save["counters"] as Dictionary).erase("loan_heat")
+	var mig: Dictionary = game._migrate(old_save)
+	_check(int(mig["version"]) == game.SAVE_VERSION and game.SAVE_VERSION >= 57, "R2: a v56 save migrates to the new version")
+	# Better managers.
+	_new_game(game, true)
+	game.cash = 1.0e9
+	game.open_business("shop", "R2 Test")
+	game.biz["shop"]["units"] = 2
+	game.hire_manager("shop")
+	game.recalc()
+	var inc0: float = game.biz_income("shop")
+	game.upgrades["mgr"] = true
+	game.recalc()
+	var inc1: float = game.biz_income("shop")
+	game.upgrades.erase("mgr")
+	game.recalc()
+	_check(absf(inc1 / inc0 - 1.0 / (1.0 - Data.MANAGER_CUT)) < 0.001, "R2 managers: Better managers lift a managed company's pay by %.1f%% (the whole 10%% cut)" % ((inc1 / inc0 - 1.0) * 100.0))
+	_check(float(game.upgrade("mgr")[3]) == Data.UP_MGR_PRICE and Data.UP_MGR_PRICE <= 1.0e9, "R2 managers: Better managers is a mid-game price (%s)" % game.money_short(Data.UP_MGR_PRICE))
+	# Records dates.
+	_new_game(game, true)
+	var r0: Array = game.records()
+	_check(float(r0[9][2]) == 0.0 and float(r0[10][2]) == 0.0, "R2 records: no dates before a rebirth or a sun")
+	game.rebirth["runs"] = [{"n": 1, "days": 3.0, "gain": 1.0, "pts": 5.0, "tw": 1.0, "at": 1.7e9}]
+	game.sim_time = 1.7e9 + 100.0
+	game.catch_sun()
+	var r1: Array = game.records()
+	_check(String(r1[9][0]) == "Rebirths" and float(r1[9][2]) == 1.7e9, "R2 records: Rebirths shows the date of the last one")
+	_check(String(r1[10][0]) == "Golden suns caught" and float(r1[10][2]) > 0.0, "R2 records: Golden suns caught shows when the last was caught")
+	game.sim_time = -1.0
+	_new_game(game, true)   # leave a clean game for the next group
 
 
 func _rbfix(game) -> void:

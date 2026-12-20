@@ -953,7 +953,8 @@ const UP_FAST := 0.15        # Fast builders and Express permits: each 15% quick
 const UP_SUN := 1            # Lucky skies: +1 golden sun a day
 const UP_LOCK := 0.25        # Better vault: locked coins earn 25% more
 const UP_MINE := 0.25        # Card coolers: mining earns 25% more
-const UP_MGR_CUT := 0.06     # Better managers: they take 6% (MANAGER_CUT without it)
+const UP_MGR_CUT := 0.0      # Better managers: they work for free (MANAGER_CUT without it); R2: was 6% for £2T, worth under £1 an hour
+const UP_MGR_PRICE := 2.0e8   # cheap enough that it frees more than it costs inside a few days (smoke checks the numbers)
 const MANAGER_CUT := 0.10        # share of that company's income they keep
 # id, name, what it does, cost
 const UPGRADES := [
@@ -964,7 +965,7 @@ const UPGRADES := [
 	["lock", "Better vault", "Locked coins earn %d%% more" % int(UP_LOCK * 100.0 + 0.5), 1.0e8],
 	["mine", "Card coolers", "Graphics cards mine %d%% more" % int(UP_MINE * 100.0 + 0.5), 1.0e9],
 	["fast2", "Express permits", "Expansions %d%% quicker again" % int(UP_FAST * 100.0 + 0.5), 2.0e11],
-	["mgr", "Better managers", ("Managers take %d%%, " % int(UP_MGR_CUT * 100.0 + 0.5)) + ("not %d%%" % int(MANAGER_CUT * 100.0 + 0.5)), 2.0e12],
+	["mgr", "Better managers", "Managers work for free, not for %d%% of their company" % int(MANAGER_CUT * 100.0 + 0.5), UP_MGR_PRICE],
 ]
 # Away time (1.3.x, Head office): each step lets companies earn one more hour
 # while you're away, from OFFLINE_CAP_H (8 h) up to 14 h. The price of each
@@ -1091,6 +1092,13 @@ const LOAN_EVERY_H := 8.0         # a payment every 8 hours (was 4 h)
 # what is still owed. [hours, interest if held to the end, payments]
 const LOAN_TERMS := [[24, 0.10, 3], [48, 0.20, 6], [96, 0.38, 12]]   # per hour on what is owed: 0.63%, 0.71%, 0.73% (longer never cheaper)
 const LOAN_TERM_DEFAULT := 1      # 2 days, as before
+# R2 (borrow every day was the best move all game): each loan adds LOAN_HEAT_X
+# of extra interest to the next one, falling back by 1 every LOAN_HEAT_DAYS
+# days (so one well-timed loan is as cheap as ever; a daily borrower pays x2,
+# x3 ... on the same terms), at most LOAN_HEAT_MAX loans' worth.
+const LOAN_HEAT_X := 1.0
+const LOAN_HEAT_DAYS := 3.0
+const LOAN_HEAT_MAX := 6.0
 const LOAN_MIN_FEE := 0.02        # at least 2% of the loan in interest, however soon it is paid (no free borrow-and-repay)
 # Fixed-term savings (1.2): lock cash for a set time at a set rate. Well
 # above savings, so locking money away is worth it; borrowing to lock is

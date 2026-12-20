@@ -389,7 +389,17 @@ static func loan_fee_text() -> String:
 	var term := int(Game.loan().get("term", -1))
 	if term < 0 or Game.loan_interest_rate() <= 0.0:
 		return "fee included"
-	return "%s if held to the end" % fee_pct(float(Game.loan_term(term)["fee"]))
+	return "%s if held to the end" % fee_pct(Game.loan_fee_of(Game.loan()))
+
+
+static func loan_rule_text() -> String:
+	## The Borrow sheet's plain rule: recent loans cost more, and the 2% least.
+	var days := int(Data.LOAN_HEAT_DAYS)
+	var up := int(round(Data.LOAN_HEAT_X * 100.0))
+	var head := "Each loan adds %d%% to the next one's interest for about %d days." % [up, days]
+	if Game.loan_heat() >= 0.05:
+		head = "Recent loans: interest x%s now, falling back over %d days." % [String.num(Game.loan_heat_mult(), 1), days]
+	return "%s At least %s interest, however soon you repay." % [head, fee_pct(Data.LOAN_MIN_FEE)]
 
 
 static func loan_owe_text() -> String:

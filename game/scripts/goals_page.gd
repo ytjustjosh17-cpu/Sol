@@ -781,7 +781,7 @@ func _desk_rows(list: String, tasks: Array, reward: float) -> Array:
 			b.text = "Claim " + Game.money_short(waiting)
 			count = b
 		var stay := GoalRow.STAY.has(id)
-		var tip := "%s: %s of %s." % [String(t["text"]), GoalRow._n(p, money), GoalRow._n(g, money)]
+		var tip := "%s: %s of %s." % [Data.act_words(String(t["text"])), GoalRow._n(p, money), GoalRow._n(g, money)]
 		if Data.goal_how(String(t["id"])) != "":
 			tip += "\n" + Data.goal_how(String(t["id"]))
 		if waiting >= 0.0:
@@ -790,8 +790,8 @@ func _desk_rows(list: String, tasks: Array, reward: float) -> Array:
 			tip += " Done."
 		else:
 			tip += " Pays %s when done.%s" % [Game.money_short(reward), "" if stay else " Click to go there."]
-		rows.append({"id": id, "cells": {"goal": String(t["text"]), "prog": bar, "count": count},
-			"sort": {"goal": "%d%s" % [int(done), String(t["text"])], "prog": frac},
+		rows.append({"id": id, "cells": {"goal": Data.act_words(String(t["text"])), "prog": bar, "count": count},
+			"sort": {"goal": "%d%s" % [int(done), Data.act_words(String(t["text"]))], "prog": frac},
 			"lead": lead, "dim": done and waiting < 0.0, "tip": tip, "order": i})
 		i += 1
 	# Still to do first, finished ones after (as on a phone).
@@ -978,7 +978,7 @@ class GoalRow extends Button:
 		ic.position = Vector2(16, 17 if done else 14)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(ic)
-		var l := UI.label(String(t["text"]), UI.FS_SECONDARY, UI.TEXT if not done else UI.SUB)
+		var l := UI.label(Data.act_words(String(t["text"])), UI.FS_SECONDARY, UI.TEXT if not done else UI.SUB)
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.position = Vector2(52, 17 if done else 12)
 		add_child(l)

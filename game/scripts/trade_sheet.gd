@@ -224,7 +224,7 @@ func _make_terms() -> Segmented:
 	## the end ("1 day · 10%"), from Game.loan_term(); 2 days is picked first.
 	var labels: Array = []
 	for i in Data.LOAN_TERMS.size():
-		labels.append("%s · %s" % [BankPage.term_name(i), BankPage.fee_pct(float(Game.loan_term(i)["fee"]))])
+		labels.append("%s · %s" % [BankPage.term_name(i), BankPage.fee_pct(Game.loan_fee_now(i))])
 	_term_seg = Segmented.new(labels)
 	_term_seg.name = "LoanTerms"
 	_term_seg.select(_term)
@@ -450,7 +450,7 @@ func _update() -> void:
 		_have.text = "Up to %s" % Game.money_short(Game.loan_limit())
 		_big.text = Game.money_short(amount)
 		_sub.text = "Pay back %s in all: %d payments, every %s, first %s" % [Game.money_short(float(q["total"])), int(q["count"]), Plain.hours(float(q["every_h"])), Game.money_short(float(q["payment"]))]
-		_after.text = "Shorter is cheaper. Pay early any time for less."
+		_after.text = BankPage.loan_rule_text() + " Shorter is cheaper. Pay early any time for less."
 		if Game.savings() >= 0.01:
 			_after.text += " Savings earn nothing while you owe."
 		_go.text = "Borrow · " + Game.money_short(amount)
