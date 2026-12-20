@@ -2113,7 +2113,7 @@ func _dur_scan() -> void:
 			await _scan_page("profile %s" % String(it[0]), hits)
 		prof.call("open_view", "overview")
 	var pushes := [[1, func(): return BusinessDetail.new("shop")], [1, func(): return BusinessDetail.new("taxi")],
-		[1, func(): return load("res://scripts/head_office_page.gd").new()], [1, func(): return MergersPage.new()],
+		[1, func(): return load("res://scripts/head_office_page.gd").new()], [1, func(): return ComparePage.new()], [1, func(): return MergersPage.new()],
 		[1, func(): return StartBusinessPage.new()], [2, func(): return AssetDetail.new("coin", "SHIB")],
 		[2, func(): return AssetDetail.new("share", String(Data.STOCKS[0][0]))], [2, func(): return PropertyDetail.new(0)],
 		[2, func(): return NewsPage.new()], [3, func(): return ItemsPage.CollectionPage.new("watches")],

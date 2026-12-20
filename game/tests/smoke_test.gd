@@ -23,6 +23,7 @@ static func _new_game(game, fresh := false) -> void:
 	game.recalc()
 	game._pc_grant(["stocks", "wallet", "miner"])
 	game.unlock_all()   # C1 (1.9): the Bank, Property and Goals open, so checks test them, not the gates (_c1 checks those)
+	game.demand_hold = false   # 1.12.x: demand on (checks that span hours pin it off)
 
 
 func _market_page(main, app: String):
@@ -2099,6 +2100,7 @@ func _test_v13(game) -> void:
 	_c2(game)
 	_c4(game)
 	_c3(game)
+	_choices(game)
 	_lf111(game)
 	_lf_prefs(game)
 	_lf112(game)
@@ -2582,6 +2584,7 @@ func _autodep(game) -> void:
 	for on in [false, true]:
 		seed(7)
 		_eco14_setup(game)
+		game.demand_hold = true   # hours away: demand would move under it
 		game.set_auto_deposit(on)
 		game.withdraw(game.savings())
 		game.deposit(5.0e5)   # some savings already in, so interest is paid while away
@@ -2760,7 +2763,7 @@ func _eco14(game) -> void:
 	_eco14_setup(game)
 	game.buy_asset("coin", "PEPE", 1.0e11)
 	game.stake("PEPE", 1.0)
-	_check(game.staking_per_hour() <= Data.STAKE_CAP * maxf(game.cap_income(), 200.0) * 1.0001 and game.stake_room_left() < 1.0 and game.cap_income() <= game.base_income(), "1.4 crypto: all locks pay at most %d%% of company income and rent (never of dividends)" % int(Data.STAKE_CAP * 100.0))
+	_check(game.staking_per_hour() <= Data.STAKE_CAP * maxf(game.cap_income(), 200.0) * 1.0001 and game.stake_room_left() < 1.0 and game.cap_income() <= game.base_income() * (1.0 + 1e-9), "1.4 crypto: all locks pay at most %d%% of company income and rent (never of dividends)" % int(Data.STAKE_CAP * 100.0))
 	_check(not game.unstake("PEPE") and game.stake_left("PEPE") > 23.0 * 3600.0, "1.4 crypto: locked coins stay locked for a day")
 	var stk0: float = game.staking_per_hour()
 	game.ibost_until = game.now() + 3600.0
@@ -4048,6 +4051,87 @@ func _cloud(game) -> void:
 	game.restore_guard = false
 	_check(bool(got["ok"]) and String(got["value"]) == up and game.restore_code(String(got["value"])), "cloud: a save that comes back from the cloud restores (round trip)")
 	game.restore_guard = guard_was
+
+
+func _choices(game) -> void:
+	## 1.12.x fun pass, real choices: demand (a few owned companies earn more
+	## or less for a few hours, chosen by the clock and the save's seed) and
+	## Compare (the quickest paybacks, from Smart spend's numbers; the row's
+	## price is the price paid and its payback is price / the income added).
+	_new_game(game, true)
+	game.cash = 1.0e15
+	var ids: Array = []
+	for b in Data.BUSINESSES.slice(0, Data.DEMAND_MIN - 1):
+		game.open_business(String(b["id"]), "Test")
+		ids.append(String(b["id"]))
+	game.recalc()
+	_check(game.demand().is_empty() and game.demand_tag(ids[0]) == "", "choices: no demand below %d companies" % Data.DEMAND_MIN)
+	for b in Data.BUSINESSES.slice(Data.DEMAND_MIN - 1, 8):
+		game.open_business(String(b["id"]), "Test")
+	game.sim_time = 1.8e9
+	game.recalc()
+	var dm: Dictionary = game.demand()
+	var hot := 0
+	var slow := 0
+	for id in dm.keys():
+		_check(game.biz.has(id), "choices: demand only picks owned companies")
+		if float(dm[id]) > 1.0:
+			hot += 1
+		else:
+			slow += 1
+	_check(hot == Data.DEMAND_HOT_N and slow == Data.DEMAND_SLOW_N, "choices: %d in demand and %d quiet (%s)" % [hot, slow, str(dm)])
+	var qid := ""
+	var qbest := INF
+	for id in game.biz.keys():
+		game.demand_hold = true
+		for o in game.smart_biz_opts(id, game.MONEY_MAX):
+			if float(o[0]) < qbest:
+				qbest = float(o[0])
+				qid = String(id)
+		game.demand_hold = false
+	_check(game.demand_tag(qid) == "Quiet", "choices: the quickest-paying company (%s) is the quiet one" % qid)
+	var hid := ""
+	for id in dm.keys():
+		if float(dm[id]) > 1.0:
+			hid = String(id)
+	var plain: float = game.biz_income(hid) / Data.DEMAND_HOT
+	_check(is_equal_approx(game.demand_mult(hid), Data.DEMAND_HOT) and game.demand_tag(hid) == "In demand", "choices: in demand pays x%.1f" % Data.DEMAND_HOT)
+	game.sim_time += game.demand_left_s() - 1.0
+	_check(str(game.demand()) == str(dm), "choices: the same picks until the window ends")
+	var changed := false
+	for k in 8:
+		game.sim_time += Data.DEMAND_H * 3600.0
+		game.recalc()
+		if str(game.demand()) != str(dm):
+			changed = true
+	_check(changed, "choices: demand moves through the day")
+	_check(game.demand_left_s() > 0.0 and game.demand_left_s() <= Data.DEMAND_H * 3600.0, "choices: the next change is within %d h" % int(Data.DEMAND_H))
+	_check(plain > 0.0, "choices: the plain income is there")
+	# Compare: sorted, and the shown numbers are the paid numbers.
+	var opts: Array = game.compare_options(6)
+	var sorted := opts.size() >= 2
+	for i in range(1, opts.size()):
+		sorted = sorted and float(opts[i]["hours"]) >= float(opts[i - 1]["hours"])
+	_check(sorted, "choices: Compare lists %d buys, quickest first" % opts.size())
+	var unit_ok := false
+	for d in opts:
+		var o: Array = d["o"]
+		_check(is_equal_approx(float(d["hours"]) * float(d["gain"]), float(d["price"])), "choices: %s's payback is its price / its gain" % String(d["name"]))
+		if String(o[1]) == "unit" and not unit_ok:
+			var id := String(o[2])
+			_check(is_equal_approx(float(d["price"]), game.unit_price(id)), "choices: a unit row shows the unit's price")
+			var c0: float = game.cash
+			var i0: float = game.biz_income(id)
+			_check(game.compare_buy(o), "choices: Compare buys the row")
+			_check(is_equal_approx(c0 - game.cash, float(d["price"])), "choices: the price shown is the price paid (%s)" % game.money_short(float(d["price"])))
+			_check(absf((game.biz_income(id) - i0) - float(d["gain"])) <= float(d["gain"]) * 1e-6, "choices: the income added is the gain shown (%s/h)" % game.money_short(float(d["gain"])))
+			unit_ok = true
+	_check(unit_ok, "choices: a unit was among the best buys")
+	game.cash = 0.0
+	var o0: Array = game.compare_options(1)
+	_check(o0.size() == 1 and not bool(o0[0]["can"]) and not game.compare_buy(o0[0]["o"]), "choices: no buy without the money")
+	game.sim_time = -1.0
+	game.recalc()
 
 
 func _c3(game) -> void:
@@ -5713,6 +5797,7 @@ func _v16(game) -> void:
 	_check(sun_ok and float(game.monthly["tasks"][0]["progress"]) == 1.0, "p1 H2: the monthly golden sun goal moves when a sun is caught")
 	# p1 M1: the expansion gain shown is what the stage pays (milestones and the manager's cut too).
 	_eco14_setup(game)
+	game.demand_hold = true   # the build takes hours: demand would move under it
 	for id in ["shop", "food"]:
 		game.biz[id]["stage"] = Data.MAX_STAGE - 1
 		game.biz[id]["units"] = game.capacity(id)
@@ -7890,6 +7975,7 @@ func _loan_advice_build(game, stage: int, flat: bool) -> void:
 	## no cash, the pace curve where it is (or flat at MID_TO).
 	seed(7 + stage)
 	_new_game(game, true)
+	game.demand_hold = true   # a term of days: the advice reads income now, demand moves every few hours
 	game.sim_time = 1.7e9
 	game.counters["clock_seen"] = 0.0
 	game.counters["run_earned"] = Data.MID_TO if flat else 0.0

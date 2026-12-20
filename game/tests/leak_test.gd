@@ -128,7 +128,7 @@ func _round(open_casino: bool) -> void:
 		await _step("page %d %s" % [i, main._tab_name(i)], func(): main.show_page(i), func(): main.show_page(0))
 	for id in g.biz.keys():
 		await _step("company " + id, func(): main.push(BusinessDetail.new(id)), func(): main.pop())
-	for nm in ["rebirth_page", "stats_page", "casino_page", "head_office_page", "casino_stats_page", "mergers_page",
+	for nm in ["rebirth_page", "stats_page", "casino_page", "head_office_page", "compare_page", "casino_stats_page", "mergers_page",
 			"rivals_page", "records_page", "news_page", "goals_page", "achievements_page", "settings_page",
 			"home_page", "start_business_page", "licences_page"]:
 		await _step("push " + nm, func(): main.push(load("res://scripts/%s.gd" % nm).new()),

@@ -1005,6 +1005,26 @@ func _company_double_taps(g, main) -> void:
 	await _sheet_double_tap(ho, ho._rows["deals"], "a head office upgrade", func(): return not g.has_up("deals"))
 	main.pop()
 	await create_timer(0.5).timeout
+	# 1.12.x: Compare's rows open a card; a double tap buys nothing.
+	var cmp = ComparePage.new()
+	main.push(cmp)
+	await create_timer(0.8).timeout
+	_ok(cmp._rows.size() > 0, "compare: rows to tap (%d)" % cmp._rows.size())
+	if cmp._rows.size() > 0:
+		var owned := func() -> String:   # cash ticks up on its own: compare what is owned
+			var t := ""
+			for id in g.biz.keys():
+				t += "%s:%d:%d:%d," % [id, int(g.biz[id]["units"]), int(g.biz[id]["stage"]), int(g.biz[id].get("ups", 0))]
+			return "%s|%s|%s|%s" % [t, str(g.props.keys()), str(g.synergies.keys()), str(g.upgrades.keys())]
+		var o0: String = owned.call()
+		await _sheet_double_tap(cmp, cmp._rows[0], "a Compare row", func(): return owned.call() == o0)
+		await _wobble_tap(cmp._rows[0].get_global_rect().get_center())
+		var kit2 = root.get_node("Kit")
+		_ok(kit2._stack.size() == 1, "compare: a wobbly tap opens the card")
+		kit2.close_top()
+		await create_timer(0.5).timeout
+	main.pop()
+	await create_timer(0.5).timeout
 	g.rebirth["earned"] = int(g.rebirth.get("earned", 0)) + 100000
 	var rp4 = RebirthPage.new()
 	main.push(rp4)

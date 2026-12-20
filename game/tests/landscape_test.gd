@@ -158,7 +158,7 @@ func _run() -> void:
 	for path_arg in [["res://scripts/business_detail.gd", "shop"], ["res://scripts/business_detail.gd", "gaming"], ["res://scripts/start_business_page.gd", ""],
 			["res://scripts/settings_page.gd", ""], ["res://scripts/goals_page.gd", ""], ["res://scripts/stats_page.gd", ""],
 			["res://scripts/bank_page.gd", ""], ["res://scripts/achievements_page.gd", ""], ["res://scripts/rivals_page.gd", ""],
-			["res://scripts/records_page.gd", ""], ["res://scripts/mergers_page.gd", ""], ["res://scripts/head_office_page.gd", ""],
+			["res://scripts/records_page.gd", ""], ["res://scripts/mergers_page.gd", ""], ["res://scripts/head_office_page.gd", ""], ["res://scripts/compare_page.gd", ""],
 			["res://scripts/news_page.gd", ""]]:
 		var pg = load(path_arg[0]).new(path_arg[1]) if path_arg[1] != "" else load(path_arg[0]).new()
 		await _push(pg, path_arg[0].get_file().get_basename())

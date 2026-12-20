@@ -45,6 +45,23 @@ Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from w
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
 
+## 1.12.x: demand and Compare (real choices, robot before and after)
+
+Fun score gap 1 (docs/FUN_SCORE.md): "the best buy is usually obvious", only 21 to 27% of visits had two buys within 20% of the best payback. Paybacks were far apart (seed 1 mid-game: the best unit at 1.0, the next at 1.3 to 5 times it).
+
+- **Demand** (`Data.DEMAND_*`, `Game.demand()`): with 4 or more companies, every 6 hours (`DEMAND_H`, UTC windows so a time zone change can't pick another set), the company that pays back quickest goes quiet (income x0.8, `DEMAND_SLOW`) and two others, picked by the clock and the save's seed, are in demand (x1.3, `DEMAND_HOT`). Picked once a window from the real state, never saved, so it can't be held; it sits with the twist and the well-kept bonus (not in base income, caps, loans or rewards). Time away is paid at no demand (x1), so coming back at a good moment doesn't price every hour away. The exploit persona found no serious exploit; with 8 companies in play, demand averages about +8% on company income while you play (the quiet company is often a small one), and it washes out by 17 companies. Quieting the best buy is what brings the others close; the clock's picks move the best buy through the day. Tried first: two in demand and two quiet by the clock alone: choice depth 29% (no better), and seed 2 0.8 days sooner.
+- **Compare** (`Game.compare_options()`, `compare_page.gd`): the six quickest paybacks from Smart spend's own lists (units, expansions, steps, the next company, synergies, Better managers, property once open) with price and hours; `compare_buy()` makes Smart spend's buy. Smoke `_choices` checks the price shown is the price paid and the income added is the gain shown.
+
+Robot, 40 days, Completion 90% day, seeds 1 to 6 (one run each; the robot is not repeatable to a visit, see FUN_SCORE.md), before / after:
+
+| Robot | Before | After | Mean |
+|---|---|---|---|
+| Normal | 14.3 15.3 15.3 14.9 14.9 15.3 | 14.9 14.8 14.8 15.3 14.9 14.8 | 15.0 / 14.9 |
+| Keen creator (`SIM_VIDEOS=1`) | 14.5 14.3 14.9 14.8 14.5 14.9 | 14.8 14.5 14.3 14.8 14.5 15.3 | 14.65 / 14.7 |
+| Greedy miner (`SIM_GREEDY=1`) | 14.9 14.8 15.5 15.8 14.9 15.3 | 15.3 15.5 14.8 15.8 14.9 15.5 | 15.2 / 15.3 |
+
+Every mean moves 0.2 days or less, and the greedy miner stays later than normal play. Rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, seed 1, 80 days): 406 of 669 nodes before and after (the tree is not finished in 80 days since 1.12's prices). Fun score, measured half: 38.3 before, 39.5 after (choice depth 27% to 35%, 1.43 to 1.53 buys near the best).
+
 ## 1.12: later runs stay a real game (robot before and after)
 
 Owner: "the game seems pretty easy after the second rebirth". Measured with the rate robot (`SIM_FULL=1 SIM_REBIRTH=rate`, 80 days) and its smart, greedy and keen (`SIM_VIDEOS=1`) versions. From the fourth run on, every run started past £10B: the Head start branch gave x2.5 cash a step (£184B at the start of run 6) and up to 21 levels (a level-22 start, with the tree's x6 taps). Runs 6 on took the robot's 2-day minimum and reached £10B within hours; the tree's income and tap sums (x8 at run 6) mattered far less (capping them moved the tree 2 days; taking the head start away moved it 13).

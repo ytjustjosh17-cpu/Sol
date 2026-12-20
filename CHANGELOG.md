@@ -1,5 +1,10 @@
 # Changelog
 
+## Compare and demand: the best buy changes
+
+- New on Business: Compare. It lists the six buys that pay for themselves quickest (units, expansions, steps, the next company, synergies, Better managers and, once open, property), with each one's price and payback time. Tap one to see what it adds an hour and buy it.
+- Demand: with 4 or more companies, every 6 hours (while you play; time away pays as normal) two of them are in demand (they earn x1.3) and the one that pays back quickest goes quiet (x0.8). Company cards say "In demand" or "Quiet", and Compare shows what changes when. So the best buy moves through the day.
+
 ## Head office in plain sight
 
 - Business now has a Head office row under + New and More: how many upgrades you own, and the next one's price as a bright chip once you can afford it. Tap it to open Head office. (It used to hide inside More.)

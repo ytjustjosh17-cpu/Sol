@@ -14,6 +14,8 @@ var _svc_btn: Button   # 1.11.2: Service all, always shown (greyed when nothing 
 var _more: Button
 var _office_row: Row
 var _office_card: Control
+var _compare_row: Row   # 1.12.x: Compare
+var _compare_card: Control
 var _deal_row: Row
 var _deal_card: Control
 var _mega_row: Row          # C3: megaprojects
@@ -135,6 +137,15 @@ func build() -> void:
 		push_page.emit(HeadOfficePage.new()))
 	oc.add_child(_office_row)
 	_office_card = oc.get_parent()
+	# 1.12.x: Compare, the best buys side by side by payback.
+	var cc := card()
+	_compare_row = Row.new("stats")
+	_compare_row.name = "CompareRow"
+	_compare_row.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(ComparePage.new()))
+	cc.add_child(_compare_row)
+	_compare_card = cc.get_parent()
 	_count = section("My companies")
 	_list = AdaptiveCols.new(3)
 	body.add_child(_list)
@@ -182,6 +193,10 @@ func refresh() -> void:
 	_office_card.visible = has
 	if has:
 		_paint_office()
+	_compare_card.visible = has
+	if has:
+		_compare_row.set_texts("Compare", ComparePage.status_line())
+		plain_value(_compare_row, "", UI.TEXT)
 	if _deal_card.visible:
 		_deal_row.set_texts(String(Game.deal.get("title", "Deal")), String(Game.deal.get("text", "")))
 		plain_value(_deal_row, "Deal", UI.TEXT)
@@ -1435,6 +1450,7 @@ func _d_on_more() -> void:
 		{"sep": true},
 		{"text": "Mergers", "call": func(): _d_show(1)},
 		{"text": "Head office", "call": func(): _d_show(2)},
+		{"text": "Compare", "tip": ComparePage.status_line(), "call": func(): push_page.emit(ComparePage.new())},
 	])
 	if Game.mega_open():   # C3
 		items.append({"text": "Megaprojects", "tip": MegaPage.status_line(), "call": func(): push_page.emit(MegaPage.new())})
@@ -1541,6 +1557,8 @@ class BizCard extends Button:
 		else:
 			_status.text = "Stage %d · %d/%d %s" % [s["stage"], units, cap, unit_word]
 			_hint.text = ""   # the bar already says there's room; words only for bigger news
+		if _hint.text == "":
+			_hint.text = Game.demand_tag(id)   # 1.12.x: in demand or quiet for these few hours
 		if _hint.text == "" and Game.well_kept(id) > 0.0:
 			_hint.text = "Well kept +%d%%" % int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))   # 1.3: a reward, never a warning
 		# The bar glides to its new length instead of jumping.

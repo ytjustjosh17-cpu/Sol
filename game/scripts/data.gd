@@ -1566,6 +1566,17 @@ const TWISTS := {
 # timed choices don't). A trade: more pay now, slower growth.
 const TWIST_SLOW_EXP := 1.5
 const TWIST_STEADY := ["snacks", "market", "parts", "electronics"]
+# Demand (1.12.x fun pass: "the best buy is usually obvious"). Each
+# DEMAND_H hours of local time (night, morning, afternoon, evening) two owned
+# companies, picked by the clock, are in demand, and the one that pays back
+# quickest is quiet (its market is the busiest), so the best buy moves through
+# the day and other buys come close to it. Only with DEMAND_MIN companies owned.
+const DEMAND_H := 6.0
+const DEMAND_MIN := 4
+const DEMAND_HOT := 1.3      # in demand: income x1.3
+const DEMAND_HOT_N := 2
+const DEMAND_SLOW := 0.8     # quiet: income x0.8
+const DEMAND_SLOW_N := 1
 const TWIST_BOOST := 2.0     # scales every twist's upside (tuning: effort pays)
 const JOB_PAY_SCALE := 2.0   # scales contract and project pay (tuning)
 const NIGHT_MULT := 1.20     # taxi night shift: pay NIGHT_FROM to NIGHT_TO
@@ -1658,6 +1669,7 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.12"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Business: Compare lists the buys that pay back quickest. Companies go in and out of demand every 6 hours.",
 	"Landfall: a level from 1 to 100, kept through a rebirth. Levels open maps, buildings, team games and new looks.",
 	"Landfall: every 10 levels add 1% to your income, up to 10%.",
 	"Landfall: ranks from Bronze to Champion, and three daily and three weekly challenges.",

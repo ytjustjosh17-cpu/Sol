@@ -425,6 +425,11 @@ func _run() -> void:
 	await _shot("05c_head_office_away_full")
 	g.away_lv = 0
 	g.flush_changes()
+	main.pop()
+	await create_timer(0.4).timeout
+	main.push(ComparePage.new())   # 1.12.x: the best buys side by side, and demand
+	await create_timer(0.5).timeout
+	await _shot("05d_compare")
 	main.show_page(2)
 	if not _desk():
 		main.page(2)._seg.select(0, true)

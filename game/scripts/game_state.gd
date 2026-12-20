@@ -762,6 +762,7 @@ func biz_income(id: String, extras := true) -> float:
 	v *= 1.0 + Data.BIZ_UP_STEP * float(s.get("ups", 0))
 	if extras:
 		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
+		v *= demand_mult(id)   # 1.12.x: in demand or quiet for these few hours
 	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all")) * early_mult()
 	v *= run_twist_x("biz") * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
 	if extras and ibost_active():
@@ -1144,15 +1145,103 @@ func _twist_raw(id: String) -> float:
 	return 1.0
 
 
+# ---- demand (1.12.x fun pass) ----------------------------------------------
+# Every Data.DEMAND_H hours of local time, DEMAND_HOT_N owned companies are in
+# demand (income x DEMAND_HOT) and DEMAND_SLOW_N are quiet (x DEMAND_SLOW),
+# picked by the window and this save's seed. Nothing is saved: the clock
+# decides, so it can't be held, and the hourly recalc (_twist_clock) moves it.
+
+var _demand_w := -1   # the window _demand was picked for
+var _demand := {}
+var _demand_calc := false   # demand() is weighing paybacks: no demand inside
+var demand_hold := false   # tests only: no demand, for checks that span hours (never saved)
+
+
+func demand_window() -> int:
+	## UTC windows, not local: moving the time zone can't pick another set.
+	return int(floor(now() / (Data.DEMAND_H * 3600.0)))
+
+
+func demand_left_s() -> float:
+	## Seconds until the next demand change.
+	var w := Data.DEMAND_H * 3600.0
+	return w - fposmod(now(), w)
+
+
+func demand() -> Dictionary:
+	## id -> multiplier for the companies in demand or quiet now ({} with fewer
+	## than Data.DEMAND_MIN companies). Picked once a window, from the real
+	## state (never inside a preview or a what-if), and kept until it ends.
+	if biz.size() < Data.DEMAND_MIN or demand_hold or _demand_calc:
+		return {}
+	var w := demand_window()
+	var stale := w != _demand_w or _demand.is_empty()
+	for id in _demand.keys():
+		stale = stale or not biz.has(id)   # a reset or a rebirth since: pick again
+	if stale and not _smart_dry:
+		_demand_w = w
+		_demand = _demand_pick(w)
+	return _demand
+
+
+func _demand_pick(w: int) -> Dictionary:
+	var owned: Array = []
+	for b in Data.BUSINESSES:
+		if biz.has(String(b["id"])):
+			owned.append(String(b["id"]))
+	# The quickest-paying company is the busiest market: it goes quiet. The
+	# ones in demand are picked by the clock from the rest. So the best buy
+	# moves, and other buys come close to it.
+	_demand_calc = true
+	var pay := {}
+	for id in owned:
+		var best := INF
+		for o in _smart_biz_opts(id, MONEY_MAX):
+			best = minf(best, float(o[0]))
+		pay[id] = best
+	_demand_calc = false
+	var by_pay := owned.duplicate()
+	by_pay.sort_custom(func(a, b): return float(pay[a]) < float(pay[b]) or (float(pay[a]) == float(pay[b]) and String(a) < String(b)))
+	var out := {}
+	for i in mini(Data.DEMAND_SLOW_N, by_pay.size()):
+		if is_finite(float(pay[by_pay[i]])):
+			out[by_pay[i]] = Data.DEMAND_SLOW
+	var rest: Array = owned.filter(func(id): return not out.has(id))
+	var rank := {}
+	for id in rest:
+		rank[id] = hash("%d:%s:%d" % [w, id, house_seed])
+	rest.sort_custom(func(a, b): return int(rank[a]) < int(rank[b]))
+	for i in mini(Data.DEMAND_HOT_N, rest.size()):
+		out[rest[i]] = Data.DEMAND_HOT
+	return out
+
+
+func demand_mult(id: String) -> float:
+	return float(demand().get(id, 1.0))
+
+
+func demand_tag(id: String) -> String:
+	## "In demand", "Quiet" or "" for a company now (the card and Compare say it).
+	var m := demand_mult(id)
+	if m > 1.0:
+		return "In demand"
+	if m < 1.0:
+		return "Quiet"
+	return ""
+
+
 var _twist_hour := -1
+var _demand_seen_w := -1
 
 
 func _twist_clock() -> void:
 	## Twists change with the local hour and day: recalc when the hour turns.
 	_tz_refresh()
 	var hw := int(floor(_local_now() / 3600.0))
-	if hw != _twist_hour:
+	var dw := demand_window()
+	if hw != _twist_hour or dw != _demand_seen_w:
 		_twist_hour = hw
+		_demand_seen_w = dw   # demand turns on UTC windows (a half-hour time zone's hour doesn't line up)
 		recalc()
 
 
@@ -1993,6 +2082,71 @@ func _smart_why_text(budget: float, ok: Dictionary) -> String:
 	return "Saving for %s, %s" % [_smart_name(best), money_short(float(best[3]))]
 
 
+# ---- Compare (1.12.x fun pass) ---------------------------------------------
+# The best buys side by side: company units, expansions and steps, the next
+# company, synergies, Head office's Better managers and (once it opens)
+# property, by how many hours each takes to pay for itself. The numbers are
+# Smart spend's own ([payback h, kind, id, price]) and compare_buy() makes
+# exactly that buy, so what the list says is what is paid.
+
+func compare_options(n := 5) -> Array:
+	## The n quickest paybacks, affordable or not: [{o, name, what, price,
+	## gain, hours, can, tag}], quickest first.
+	var cand: Array = _smart_options(MONEY_MAX)
+	cand.append_array(_smart_open_opt(MONEY_MAX))
+	cand.append_array(_smart_synergies(MONEY_MAX))
+	if unlock_open("property"):
+		cand.append_array(_smart_props(MONEY_MAX))
+	cand = cand.filter(func(o): return is_finite(float(o[0])) and float(o[0]) > 0.0 and float(o[3]) > 0.0)
+	cand.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+	var out: Array = []
+	for o in cand.slice(0, n):
+		var k := String(o[1])
+		var id := String(o[2])
+		var nm := _smart_name(o)
+		if k in ["unit", "expand", "step"] and String(biz[id].get("name", "")) != "":
+			nm = String(biz[id]["name"])   # the player's own name for it, as on its card
+		out.append({"o": o, "name": nm, "what": _compare_what(o), "price": float(o[3]),
+			"gain": float(o[3]) / float(o[0]), "hours": float(o[0]), "can": cash >= float(o[3]),
+			"tag": demand_tag(id) if k in ["unit", "expand", "step"] else ""})
+	return out
+
+
+func _compare_what(o: Array) -> String:
+	var id := String(o[2])
+	match String(o[1]):
+		"unit":
+			return "Unit"
+		"expand":
+			return "Stage %d" % (int(biz[id]["stage"]) + 1)
+		"step":
+			return String(biz_up_next(id).get("name", "Step"))
+		"open":
+			return "New company"
+		"synergy":
+			return "Synergy"
+		"office":
+			return "Head office"
+		"prop":
+			return "Property"
+		"imp":
+			return String(Data.IMPROVEMENTS[int(id.split(":")[1])][0])
+	return ""
+
+
+func compare_buy(o: Array) -> bool:
+	## Makes one Compare row's buy (the same call Smart spend makes). False
+	## when it can't be made now (cash, room, a build under way).
+	if cash < float(o[3]):
+		return false
+	var r := _smart_buy(o)
+	if r.is_empty():
+		return false
+	recalc()
+	save_game()
+	return true
+
+
 func _smart_name(o: Array) -> String:
 	## What an option buys, in a word or two ("Laundry", "shares").
 	var id := String(o[2])
@@ -2118,6 +2272,8 @@ func _smart_open_opt(limit: float) -> Array:
 		if float(b["cost"]) > limit:
 			return []
 		var c := float(b["cost"])
+		var dc := _demand_calc
+		_demand_calc = true   # a what-if company: demand is never picked from it
 		biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": c, "cond": Data.SERVICE_AT}
 		var cap := capacity(id)
 		var fill := 0.0
@@ -2126,6 +2282,7 @@ func _smart_open_opt(limit: float) -> Array:
 		biz[id]["units"] = cap
 		var inc := biz_income(id)
 		biz.erase(id)
+		_demand_calc = dc
 		return [[(c + fill) / inc, "open", id, c]] if inc > 0.0 else []
 	return []
 
@@ -9624,6 +9781,12 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	var hp := house_pay(GAMING_ID)
 	if biz.has(GAMING_ID) and hp > 0.0:
 		base += biz_income(GAMING_ID) * (house_avg(t_left, capped) / hp - 1.0)   # visitors move while away
+	# 1.12.x: time away is paid at no demand (x1): the moment you come back
+	# must not set the rate for every hour away.
+	for id in demand().keys():
+		var dmx := demand_mult(id)
+		if dmx > 0.0 and biz.has(id):
+			base += biz_income(id) * (1.0 / dmx - 1.0)
 	ibost_until = keep_ib
 	lf["b_until"] = keep_lf
 	var gained := (base - dividends_per_hour()) * capped / 3600.0 + biz_base * ib_part / 3600.0   # dividends: paid by the hour
