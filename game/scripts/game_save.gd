@@ -18,7 +18,7 @@ func to_dict() -> Dictionary:
 		"version": SAVE_VERSION, "saved_at": at,
 		"cash": cash, "total_earned": total_earned, "level": level, "taps": taps,
 		"boost_until": boost_until, "boost_ready_at": boost_ready_at, "boosts_used": boosts_used,
-		"ibost_until": ibost_until, "ibost_ready_at": ibost_ready_at,
+		"ibost_until": ibost_until, "ibost_ready_at": ibost_ready_at, "frenzy_until": frenzy_until, "rush_until": rush_until,
 		"biz": biz, "shares": shares, "coins": coins, "prices": prices, "price_hist": price_hist,
 		"hist_q": hist_q, "hist_h": hist_h, "hist_m": hist_m, "market": market, "moods": moods, "coin_shift": coin_shift, "trends": trends, "fair_log": fair_log, "news": news,
 		"props": props, "items": items, "mergers": mergers, "synergies": synergies, "miners": miners, "mine_target": mine_target, "upgrades": upgrades, "away_lv": away_lv, "auto_level": auto_level, "bank": bank, "rewards": rewards, "rebirth": rebirth, "casino": casino, "mine_eff": mine_eff, "achieved": achieved, "home": home,
@@ -494,6 +494,22 @@ static func _thin(list: Array, most: int) -> Array:
 	return out
 
 
+static func _base64_ok(t: String) -> bool:
+	## Only base64's own characters, in whole groups of four (padding last).
+	if t.length() < 8 or t.length() % 4 != 0:
+		return false
+	var pad := 0
+	for i in range(t.length()):
+		var c := t.unicode_at(i)
+		if c == 61:   # =
+			if i < t.length() - 2:
+				return false
+			pad += 1
+		elif pad > 0 or not ((c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 43 or c == 47):
+			return false
+	return true
+
+
 func restore_code(text: String) -> bool:
 	## Checks the code fully before touching the current save.
 	restore_error = ""
@@ -513,17 +529,32 @@ func restore_code(text: String) -> bool:
 	else:
 		if not text.begins_with(BACKUP_PREFIX):
 			return false
+		var typo := "That code has a typo. Copy it again."
 		var parts := text.substr(BACKUP_PREFIX.length()).split(":", false, 1)
 		if parts.size() != 2 or not parts[0].is_valid_int():
+			restore_error = typo
 			return false
 		n = int(parts[0])
 		if n <= 0 or n > 5000000:
+			restore_error = typo
+			return false
+		# A10: check the text before decoding it (a damaged code made the
+		# engine log an error from base64 and from the decompressor).
+		if not _base64_ok(parts[1]):
+			restore_error = typo
 			return false
 		var packed := Marshalls.base64_to_raw(parts[1])
-		if packed.is_empty():
+		# gzip: its magic bytes, and the size it says it holds (its last 4 bytes)
+		if packed.size() < 18 or packed[0] != 0x1f or packed[1] != 0x8b:
+			restore_error = typo
+			return false
+		var k := packed.size()
+		if (int(packed[k - 4]) | (int(packed[k - 3]) << 8) | (int(packed[k - 2]) << 16) | (int(packed[k - 1]) << 24)) != n:
+			restore_error = typo
 			return false
 		var raw := packed.decompress(n, FileAccess.COMPRESSION_GZIP)
 		if raw.size() != n:
+			restore_error = typo
 			return false
 		d = JSON.parse_string(raw.get_string_from_utf8())
 	if typeof(d) != TYPE_DICTIONARY or not d.has("version") or not d.has("cash"):
@@ -1140,6 +1171,10 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 			if st == 3 and first:
 				c55["night"] = 0
 		v = 55
+	if v < 56:
+		# v56: Rush and Frenzy timers are saved (frenzy_until, rush_until load
+		# as 0, so an older save has none running).
+		v = 56
 	d["version"] = v
 	return d
 
@@ -2046,7 +2081,7 @@ func rename_slot(n: int, name: String) -> String:
 	for ch in name.strip_edges():
 		var c := ch.unicode_at(0)
 		# No control, zero-width or direction-flipping characters (as channel names).
-		if c >= 32 and c != 127 and not (c >= 0x200B and c <= 0x200F) and not (c >= 0x2028 and c <= 0x202E) and c != 0xFEFF:
+		if c >= 32 and c != 127 and not (c >= 0x200B and c <= 0x200F) and not (c >= 0x2028 and c <= 0x202E) and not (c >= 0x2060 and c <= 0x2069) and c != 0xFEFF:
 			clean += ch
 	clean = clean.substr(0, SLOT_NAME_MAX).strip_edges()
 	var d := _slots_read()
@@ -2577,6 +2612,8 @@ func load_game() -> void:
 	boosts_used = int(_field(d, "boosts_used", 0))
 	ibost_until = float(_field(d, "ibost_until", 0.0))
 	ibost_ready_at = float(_field(d, "ibost_ready_at", 0.0))
+	frenzy_until = float(_field(d, "frenzy_until", 0.0))
+	rush_until = float(_field(d, "rush_until", 0.0))
 	biz = _field(d, "biz", {})
 	shares = _field(d, "shares", {})
 	coins = _field(d, "coins", {})
@@ -2708,6 +2745,8 @@ func clamp_buffs() -> void:
 	boost_ready_at = minf(boost_ready_at, boost_until + BOOST_COOLDOWN_S)
 	ibost_until = minf(ibost_until, t + IBOOST_LEN_S)
 	ibost_ready_at = minf(ibost_ready_at, ibost_until + IBOOST_COOLDOWN_S)
+	frenzy_until = minf(frenzy_until, t + Data.FRENZY_S * 3.0)   # claims stack, never past a few
+	rush_until = minf(rush_until, t + Data.RUSH_S * 3.0)
 	if lf.has("b_until") and _num(lf["b_until"]):
 		lf["b_until"] = minf(float(lf["b_until"]), t + Data.LF_BOOST_S)
 

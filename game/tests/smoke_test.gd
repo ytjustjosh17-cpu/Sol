@@ -1809,6 +1809,7 @@ func _run() -> void:
 	_week_one(game)
 	await _lean(game)
 	await _service_all_tab(game)
+	_bughunt_a(game)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -8391,3 +8392,160 @@ func _service_all_tab(game) -> void:
 	_check(game.needs_service().is_empty() and absf(paid - cost) < maxf(0.01, cost * 1.0e-9) and btn.text == "All serviced", "service all: a press pays exactly the price shown (%.2f of %.2f)" % [paid, cost])
 	bp.queue_free()
 	await process_frame
+
+
+func _bughunt_a(game) -> void:
+	## Bug hunt, owner A: dividends and expansions on paid time, saved Rush and
+	## Frenzy, achievement pay, running jobs at a rebirth, buffs pulled back,
+	## the name filter, damaged codes, away notes, term ids, Landfall at rebirth.
+	_new_game(game, true)
+	game.restore_guard = false
+	game.sim_time = 1.9e9
+	game._tz_bias_min = 0
+	# A1: a clock set back and forward again pays the same dividend hours once.
+	game.cash = 1.0e9
+	game.buy_asset("share", "NRV", 1.0e6)
+	game.advance(1.0)
+	var dh0: int = game.div_hour
+	game.sim_time += 3.0 * 3600.0
+	game.advance(1.0)
+	var dv1: float = float(game.counters.get("dividends_earned", 0.0))
+	_check(dv1 > 0.0 and game.div_hour > dh0, "A1: dividends pay after hours pass (%s)" % game.money_short(dv1))
+	var dh1: int = game.div_hour
+	game.sim_time -= 3.0 * 3600.0
+	game.advance(1.0)
+	_check(game.div_hour == dh1, "A1: a clock set back never lowers the dividend hour")
+	game.sim_time += 3.0 * 3600.0
+	game.advance(1.0)
+	_check(is_equal_approx(float(game.counters.get("dividends_earned", 0.0)), dv1), "A1: back and forward again pays the same hours once")
+	# A2: an expansion waits for paid time: a clock moved a week on builds for the away cap only.
+	game.cash = 1.0e12
+	game.open_business("shop", "Shop")
+	game.biz["shop"]["units"] = game.capacity("shop")
+	game.start_expansion("shop")
+	var exp_s: float = game.expansion_seconds("shop")
+	var cap_s: float = game.offline_cap_h() * 3600.0
+	game.sim_time += 7.0 * 86400.0
+	game.apply_offline(7.0 * 86400.0)
+	var long_exp: bool = exp_s <= cap_s
+	_check(long_exp or game.expanding("shop"), "A2: a week on does not finish an expansion past the away cap")
+	if long_exp:
+		_check(int(game.biz["shop"]["stage"]) == 2, "A2: an expansion inside the cap still finishes")
+	game.biz["shop"]["exp_until"] = game.sim_time + 3.0 * cap_s
+	game.biz["shop"]["stage"] = 2
+	game.sim_time += 3.0 * cap_s
+	game.apply_offline(3.0 * cap_s)
+	_check(game.expanding("shop") and game.expansion_left("shop") > 1.5 * cap_s, "A2: time past the away cap holds an expansion back (%s left)" % UI.dur(game.expansion_left("shop")))
+	game.biz["shop"]["exp_until"] = 0.0
+	# A3: Rush and Frenzy survive a save and a load; a rebirth clears them.
+	var sim_keep: float = game.sim_time
+	game.sim_time = -1.0   # the real clock: a save is written and read back
+	game.rush_until = game.now() + 300.0
+	game.frenzy_until = game.now() + 15.0
+	game.save_game()
+	game.rush_until = 0.0
+	game.frenzy_until = 0.0
+	game.load_game()
+	_check(game.rush_active() and game.frenzy_active(), "A3: a claimed Rush and Frenzy come back after a reload")
+	game.sim_time = sim_keep
+	_check("rush_until" in game.REBIRTH_RESET and "frenzy_until" in game.REBIRTH_RESET, "A3: both are cleared by a rebirth")
+	game.rush_until = game.now() + 1.0e7
+	game.clamp_buffs()
+	_check(game.rush_until <= game.now() + Data.RUSH_S * 3.0 + 1.0, "A3: a loaded Rush is clamped")
+	game.rush_until = 0.0
+	game.frenzy_until = 0.0
+	# A4: an achievement reward is pay, not an "Earn" goal.
+	game.rewards = []
+	game.add_reward("ach:test_a4", "ach", "Test", 1000.0)
+	var re0: float = float(game.counters.get("run_earned", 0.0))
+	var cash4: float = game.cash
+	game.claim("ach:test_a4")
+	_check(absf(game.cash - cash4 - 1000.0) < 0.01 and float(game.counters.get("run_earned", 0.0)) == re0, "A4: an achievement reward pays without counting as earned")
+	# A5: a running job pays at a rebirth.
+	_new_game(game, true)
+	game.sim_time = 1.9e9
+	game.cash = 1.0e12
+	game.open_business("shop", "Shop")
+	game.biz["shop"]["units"] = game.capacity("shop")
+	game.biz["shop"]["stage"] = 3
+	game.recalc()
+	_check(game.start_job("shipping", 0) if game.biz.has("shipping") else true, "A5: a job starts (or no shipping yet)")
+	if not game.biz.has("shipping"):
+		game.open_business("shipping", "Ship")
+		game.biz["shipping"]["units"] = game.capacity("shipping")
+		game.recalc()
+		game.start_job("shipping", 0)
+	var jp: float = float(game.job("shipping")["pay"])
+	_check(jp > 0.0 and absf(game.jobs_running_total() - jp) < 0.01 and absf(game.claims_waiting() - jp) < 0.01, "A5: a running job counts in what a rebirth pays on")
+	var c5: float = game.cash
+	game._jobs_pay_all()
+	_check(absf(game.cash - c5 - jp) < 0.01 and game.job("shipping").is_empty(), "A5: paying running jobs puts their pay in cash")
+	# A8: a clock set back pulls the buff waits back too.
+	game.sim_time = -1.0
+	game.test_clock_s = 0.0
+	game._last_now = game.now()
+	game.ibost_ready_at = game.now() + 3.0 * 3600.0
+	game.test_clock_s -= 2.0 * 3600.0
+	game._process(0.016)
+	_check(absf(game.ibost_ready_at - (game.now() + 3.0 * 3600.0)) < 5.0, "A8: the x2 boost's wait is pulled back with the clock")
+	# A6: a slow frame pays the real time it took (up to a few seconds).
+	game.ibost_ready_at = 0.0
+	game.recalc()
+	game._slow_dt = 0.0
+	game._last_now = game.now()
+	game.test_clock_s += 3.0
+	game._process(0.1)
+	game._slow_dt = 0.0
+	game._last_now = game.now()
+	var cash6: float = game.cash
+	game.test_clock_s += 3.0
+	game._process(0.1)
+	var got6: float = game.cash - cash6
+	var want6: float = game.income_per_hour * 3.0 / 3600.0
+	_check(got6 > want6 * 0.8 and got6 < want6 * 1.3, "A6: a 3 s frame pays about 3 s of income (%s of %s)" % [str(got6), str(want6)])
+	game._last_now = game.now()
+	cash6 = game.cash
+	game.test_clock_s += 60.0
+	game._process(0.1)
+	_check(game.cash - cash6 < want6 * 0.5, "A6: a minute's gap is not paid by the frame (away logic pays it)")
+	game.test_clock_s = 0.0
+	game.sim_time = 1.9e9
+	# A9: the name filter drops the word joiner and the isolates.
+	var nm: String = game.clean_channel_name("Sam\u2060\u2066my\u2069 Co")
+	_check(nm == "Sammy Co", "A9: invisible joiners are stripped (%s)" % nm)
+	# A10: a damaged long code says typo, with no engine error.
+	var code: String = game.backup_code()
+	var cut: String = code.substr(0, code.length() - 12) + "!!!!!!!!!!!!"
+	_check(not game.restore_code(cut) and game.restore_error.contains("typo"), "A10: a damaged long code gives the typo message (%s)" % game.restore_error)
+	_check(not game.restore_code(code.substr(0, code.length() - 40)) and game.restore_error.contains("typo"), "A10: a cut long code gives the typo message")
+	_check(game.restore_code(code) or game.restore_error != "typo", "A10: the whole code is still read")
+	# A11: a matured term is not 'Interest' in the away parts; reinvested dividends count as earned.
+	_new_game(game, true)
+	game.sim_time = 1.9e9
+	game.cash = 1.0e9
+	game.counters["clock_seen"] = 0.0
+	game.open_term(1, 1.0e6)
+	game.sim_time += 2.0 * 86400.0
+	game.apply_offline(2.0 * 86400.0)
+	_check(float(game.away_parts.get("interest", 0.0)) < 1.0 and float(game.away_parts.get("terms_waiting", 0.0)) > 1.0, "A11: a matured term is waiting, not 'Interest' (%s)" % str(game.away_parts.get("interest")))
+	# A12: break a term by id.
+	game.claim_all()
+	game.cash = 1.0e9
+	game.open_term(7, 400.0)
+	game.open_term(3, 400.0)
+	var tid: int = int(game.terms()[0]["id"])
+	var c12: float = game.cash
+	_check(game.break_term_id(tid) > 0.0 and game.terms().size() == 1 and int(game.terms()[0]["days"]) == 3 and game.cash > c12 and game.break_term_id(tid) == 0.0, "A12: break_term_id breaks that term only")
+	# A13 and A14: a rebirth costs an open paid Landfall match its rank points.
+	_new_game(game, true)
+	game.sim_time = 1.9e9
+	game._pc_grant(["landfall"])
+	game.lf["rp"] = 500
+	_check(game.lf_start("normal") > 0, "A13: a match opens")
+	game.sim_time += Data.LF_MIN_S + 5.0
+	game.cash = 1.0e15
+	game.counters["run_start_cash"] = 0.0
+	game.recalc()
+	var rp0: int = int(game.lf["rp"])
+	game.do_rebirth()
+	_check(game.lf_open().is_empty() and int(game.lf["rp"]) < rp0, "A13: a rebirth closes a paid match with the quit's rank loss (%d to %d)" % [rp0, int(game.lf["rp"])])

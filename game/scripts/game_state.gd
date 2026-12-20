@@ -21,7 +21,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 55   # 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 56   # 56: Rush and Frenzy timers saved (frenzy_until, rush_until); 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -1310,6 +1310,19 @@ func job_left(id: String) -> float:
 	return maxf(0.0, float(j.get("ends", 0.0)) - now()) if not j.is_empty() else 0.0
 
 
+func _hold_timers(sec: float) -> void:
+	## A2: time that paid nothing (past the away cap, or a clock set forward)
+	## never finishes a company expansion: it is pushed back by that time, as
+	## jobs are and as apply_offline's mega_hold does for a megaproject. (Coin
+	## stake locks and the x2 boost's wait still run on the clock: holding them
+	## would keep a player's own 25 hours away from counting.)
+	if not (sec > 0.0) or not is_finite(sec):
+		return
+	for id in biz.keys():
+		if float(biz[id].get("exp_until", 0.0)) > 0.0:
+			biz[id]["exp_until"] = float(biz[id]["exp_until"]) + sec
+
+
 func _tick_jobs() -> void:
 	var t := now()
 	var cs_old := float(counters.get("clock_seen", 0.0))
@@ -1323,6 +1336,8 @@ func _tick_jobs() -> void:
 	var fresh := maxf(0.0, t - maxf(seen, cs_old))
 	var excess := reseen + maxf(0.0, fresh - offline_cap_h() * 3600.0)
 	counters["jobs_seen"] = t
+	if excess > 0.0:
+		_hold_timers(excess)
 	for id in biz.keys():
 		var j := job(id)
 		if j.is_empty():
@@ -4171,7 +4186,7 @@ static func clean_channel_name(s: String) -> String:
 	var out := ""
 	for ch in s.strip_edges():
 		var c := ch.unicode_at(0)
-		if c >= 32 and c != 127 and not (c >= 0x200B and c <= 0x200F) and not (c >= 0x2028 and c <= 0x202E) and c != 0xFEFF:
+		if c >= 32 and c != 127 and not (c >= 0x200B and c <= 0x200F) and not (c >= 0x2028 and c <= 0x202E) and not (c >= 0x2060 and c <= 0x2069) and c != 0xFEFF:
 			out += ch
 	return out.substr(0, 24).strip_edges()
 
@@ -6555,9 +6570,12 @@ func next_dividend_in() -> float:
 func _pay_dividends() -> void:
 	## Shares pay once an hour, on the hour, for the shares you hold then.
 	## Time away pays the hours missed, up to the away cap.
-	var h := int(floor(now() / 3600.0))
+	# Paid time, like loans and terms: a clock set back never lowers the hour
+	# marker, so setting it back and forward again can't pay the same hours twice.
+	var h := int(floor(maxf(now(), float(counters.get("clock_seen", 0.0))) / 3600.0))
 	if div_hour < 0 or h < div_hour:
-		div_hour = h   # first run, or the clock went back: start counting from now
+		if div_hour < 0 or div_hour > h + 1:
+			div_hour = h   # first run, or the trusted clock itself was pulled back (_see_clock)
 		return
 	if h == div_hour:
 		return
@@ -6570,11 +6588,13 @@ func _pay_dividends() -> void:
 	counters["dividends_earned"] = float(counters.get("dividends_earned", 0.0)) + v
 	if div_reinvest:
 		# Each share's dividend buys more of that share (at the usual price).
+		var reinvested := 0.0
 		for sym in shares.keys():
 			var part := float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours)
-			if part > 0.0 and cash >= part:
-				buy_asset("share", sym, part, false)   # automatic: not an "invest" goal
-		_bump("div_reinvested", v)
+			if part > 0.0 and cash >= part and buy_asset("share", sym, part, false):   # automatic: not an "invest" goal
+				reinvested += part
+		if reinvested > 0.0:
+			_bump("div_reinvested", reinvested)   # only what was really bought
 	if not _in_offline:
 		dividends_paid.emit(v)
 
@@ -9153,9 +9173,7 @@ func claim(key: String) -> float:
 					rush_until = maxf(rush_until, now()) + Data.RUSH_S
 				"frenzy":
 					frenzy_until = maxf(frenzy_until, now()) + Data.FRENZY_S
-			if String(r.get("kind", "")) == "ach":
-				_earn(v)
-			elif String(r.get("kind", "")) == "term":
+			if String(r.get("kind", "")) == "term":
 				cash += v   # your own money back plus interest: not "earned"
 				_mark()
 			else:
@@ -9394,6 +9412,9 @@ func advance(dt: float, earn_income := true) -> void:
 		recalc()   # 1.11: Landfall's x2 ended (income per hour back to x1)
 
 
+const WALL_PAY_MAX_S := 5.0   # A6: the longest frame gap paid by the wall clock
+
+
 func _process(delta: float) -> void:
 	if sim_time >= 0.0:
 		return
@@ -9413,19 +9434,24 @@ func _process(delta: float) -> void:
 		flush_changes()
 	var was_boosting := ibost_active()
 	var tnow := now()
+	var wall_gap := tnow - _last_now if _last_now > 0.0 else 0.0   # A6: real time since the last frame
 	if _last_now > 0.0 and tnow < _last_now - 1.0:
 		# Clock set back: pull short buffs back too, so they can't run longer.
 		var back := _last_now - tnow
-		for k in ["frenzy_until", "rush_until", "boost_until", "ibost_until"]:
+		for k in ["frenzy_until", "rush_until", "boost_until", "ibost_until", "boost_ready_at", "ibost_ready_at"]:
 			if float(get(k)) > tnow:
 				set(k, float(get(k)) - back)
 		if float(lf.get("b_until", 0.0)) > tnow:
 			lf["b_until"] = float(lf["b_until"]) - back   # 1.11: Landfall's x2 too
 	_last_now = tnow
+	# A6: a slow frame pays the real time it took (the engine caps delta, so
+	# at 5 fps income was 0.67x and a 4 s hitch paid 8%). Up to WALL_PAY_MAX_S;
+	# a longer gap is time away (apply_offline) or a freeze and counts 1 s.
+	var pay_dt := wall_gap if (wall_gap > delta and wall_gap <= WALL_PAY_MAX_S) else delta
 	# The slow tick (D1): income, wear and the rest of advance() run about ten
 	# times a second, with every frame's time added up first, so what is paid
 	# over time is exactly the same as before.
-	_slow_dt += delta
+	_slow_dt += pay_dt
 	if _slow_dt >= SLOW_TICK_S:
 		_slow_tick()
 	# Play time: all open time on a phone; on a PC only while you're active.
@@ -9509,13 +9535,17 @@ func _notification(what: int) -> void:
 			# only a few frames a second to spare the battery.
 			if sim_time < 0.0:
 				save_game()
-				Engine.max_fps = 5
+				Engine.max_fps = 10   # A6: 5 made the game (and its pay) crawl
 		NOTIFICATION_APPLICATION_FOCUS_IN:
 			if desktop:
 				# In front again (a click or key that did it comes back from
 				# away; focus alone doesn't: a window closing elsewhere can
 				# hand it back with nobody there).
 				_desk_focus = true
+				if _web_phone() and desk_away():
+					_desk_input_at = now()   # A7: a phone's browser tab back in front is play, as a phone app resuming
+					_desk_press_at = _desk_input_at
+					desk_come_back()
 				return
 			Engine.max_fps = 60
 		NOTIFICATION_APPLICATION_RESUMED:
@@ -9614,6 +9644,8 @@ func _desk_idle_due() -> bool:
 	if t < _desk_blur_at:
 		_desk_blur_at = t
 	var lim := desk_idle_limits()
+	if _web_phone():
+		return not _desk_focus and t - _desk_blur_at >= lim[2]   # A7: a phone isn't idle while its tab is in front
 	return t - _desk_input_at >= lim[0] or t - _desk_press_at >= lim[1] \
 		or (not _desk_focus and t - _desk_blur_at >= lim[2])
 
@@ -9638,11 +9670,23 @@ func desk_idle_limits() -> Array:
 	return [Data.DESK_IDLE_S, Data.DESK_MOVE_ONLY_S, Data.DESK_BLUR_S]
 
 
+func _web_phone() -> bool:
+	## A7: a phone or tablet in a browser (the web build with the phone design).
+	## It has no mouse to wait for: it comes back from away as a phone does,
+	## when the tab is in front again.
+	return WebHost.on() and not WebHost.wide()
+
+
 func _desk_tick() -> bool:
 	## Each frame on a PC: true while away (the frame then does nothing).
 	if not desktop:
 		return false
 	if desk_away():
+		if sim_time < 0.0 and _web_phone() and _desk_focus and not WebHost.hidden():
+			_desk_input_at = now()
+			_desk_press_at = _desk_input_at
+			desk_come_back()   # A7: no press needed on a phone's browser
+			return false
 		return true
 	var t := now()
 	if sim_time < 0.0 and _desk_focus and DisplayServer.get_name() != "headless" \
@@ -9793,6 +9837,8 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 		pay_amt0 += float(po.get("amount", 0.0))
 	var div0 := float(counters.get("dividends_earned", 0.0))
 	var int0 := float(counters.get("interest_earned", 0.0))
+	var tm0 := float(counters.get("term_matured", 0.0))
+	var reinv0 := float(counters.get("div_reinvested", 0.0))
 	var paid0 := float(counters.get("loan_paid", 0.0))
 	var banked0 := float(counters.get("auto_deposited", 0.0))
 	var vid0 := video_earned()
@@ -9824,7 +9870,8 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	# the away pay would have covered each one, not only once you are back.
 	var mgr: Array = _managers_away(now() - s, capped, before, maxf(0.0, cash - before + repaid))
 	var started := int(mgr[0])
-	away_earned = maxf(0.0, cash - before + repaid + banked + float(mgr[1]))
+	var reinv := float(counters.get("div_reinvested", 0.0)) - reinv0   # A11: dividends bought into shares were earned too
+	away_earned = maxf(0.0, cash - before + repaid + banked + float(mgr[1]) + reinv)
 	away_seconds = s + pre
 	away_notes = []
 	var done := int(counters.get("expansions", 0)) - exp0
@@ -9846,11 +9893,14 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 		away_notes.append("Videos earned %s" % money_short(vid_got))
 	if s + pre > offline_cap_h() * 3600.0:
 		away_notes.append("Capped at %s" % _hours_text(offline_cap_h()))
+	var term_got := float(counters.get("term_matured", 0.0)) - tm0   # A11: a matured term waits in the claim list
+	if term_got >= 1.0:
+		away_notes.append("Fixed term ended: money waiting to claim")
 	var pay_amt1 := 0.0
 	for po in payouts:
 		pay_amt1 += float(po.get("amount", 0.0))
 	away_parts = {"income": gained, "dividends": div_got, "mined": mined, "staking": lock_got,
-		"interest": float(counters.get("interest_earned", 0.0)) - int0, "deals": maxf(0.0, pay_amt0 - pay_amt1),
+		"interest": maxf(0.0, float(counters.get("interest_earned", 0.0)) - int0 - term_got), "terms_waiting": term_got, "deals": maxf(0.0, pay_amt0 - pay_amt1),
 		"loan_repaid": repaid, "banked": banked, "expansions": done, "mined_sold": float(counters.get("mined_sold", 0.0)) - sold0, "away_h": (s + pre) / 3600.0, "cap_h": offline_cap_h(),
 		"capped_h": maxf(0.0, (s + pre) / 3600.0 - offline_cap_h())}
 	if started > 0:
@@ -9868,6 +9918,8 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 		away_unseen = true
 	if s > 60.0:
 		GameLog.info("game", "Away for %s, earned %s (income %s/h)" % [clock(s), money(away_earned), money(income_per_hour)])
+	if now() >= _last_now:
+		_last_now = now()   # A6: the first frame back doesn't pay the gap again (a clock set back is left for _process to see)
 	_ensure_daily()
 	_ensure_weekly()
 	_check_achievements()
@@ -10656,7 +10708,7 @@ func terms() -> Array:
 	for i in range(list.size()):
 		var d: Dictionary = list[i]
 		var span := maxf(1.0, float(d["ends"]) - float(d["start"]))
-		out.append({"index": i, "amount": float(d["amount"]), "days": int(d["days"]), "rate": float(d["rate"]),
+		out.append({"index": i, "id": int(d.get("id", i)), "amount": float(d["amount"]), "days": int(d["days"]), "rate": float(d["rate"]),
 			"payout": float(d["amount"]) * (1.0 + float(d["rate"])), "start": float(d["start"]), "ends": float(d["ends"]),
 			"left_s": maxf(0.0, float(d["ends"]) - t), "progress": clampf((t - float(d["start"])) / span, 0.0, 1.0)})
 	return out
@@ -10726,6 +10778,17 @@ func break_term(i: int) -> float:
 	return back
 
 
+func break_term_id(id: int) -> float:
+	## A12: breaks the term with this id (term(i)["id"], as the claim key uses
+	## it: an old term without one counts by its place) so a page that went
+	## stale can't break the wrong one. 0 when there is no such term.
+	var list: Array = bank.get("terms", [])
+	for i in range(list.size()):
+		if int((list[i] as Dictionary).get("id", i)) == id:
+			return break_term(i)
+	return 0.0
+
+
 func _tick_terms() -> void:
 	var list: Array = bank.get("terms", [])
 	var t := now()
@@ -10737,6 +10800,7 @@ func _tick_terms() -> void:
 			var pay := float(d["amount"]) * (1.0 + float(d["rate"]))
 			var gain := pay - float(d["amount"])
 			counters["interest_earned"] = float(counters.get("interest_earned", 0.0)) + gain
+			counters["term_matured"] = float(counters.get("term_matured", 0.0)) + gain
 			add_reward("term:%d:%d" % [int(d["start"]), int(d.get("id", i))], "term", "%d-day term" % int(d["days"]), pay)
 
 
@@ -12544,7 +12608,7 @@ func _rake_rebirth() -> void:
 # What a rebirth clears. Everything else in the save is kept (market, stats,
 # achievements, settings, goal and streak timers, the tree). A test checks
 # every saved key is in exactly one of these lists.
-const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at",
+const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at", "frenzy_until", "rush_until",
 	"biz", "mega", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc", "bot", "recordings",
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",
@@ -13120,15 +13184,40 @@ func pick_twist(i: int) -> bool:
 	return true
 
 
+func jobs_running_total() -> float:
+	## A5: the fixed pay of shipping and construction jobs still running. A
+	## rebirth pays them to cash first, so they count in its points.
+	var v := 0.0
+	for id in biz.keys():
+		var j := job(id)
+		if not j.is_empty():
+			v += float(j.get("pay", 0.0))
+	return safe_money(v)
+
+
+func _jobs_pay_all() -> float:
+	## A5: pays every running job's fixed pay now (a rebirth would lose them).
+	var v := 0.0
+	for id in biz.keys():
+		var j := job(id)
+		if j.is_empty():
+			continue
+		v += float(j.get("pay", 0.0))
+		biz[id].erase("job")
+	if v > 0.0:
+		_pay(v)
+	return v
+
+
 func claims_waiting() -> float:
 	## Money waiting in the claim list that net worth doesn't count yet (ended
-	## fixed terms are already in it). A rebirth claims it first, so it adds
-	## to the run's RBP (rebirth_pending).
+	## fixed terms are already in it), and running jobs' pay. A rebirth claims
+	## it first, so it adds to the run's RBP (rebirth_pending).
 	var v := 0.0
 	for r in rewards:
 		if String(r.get("kind", "")) != "term":
 			v += float(r.get("amount", 0.0))
-	return safe_money(v)
+	return safe_money(v + jobs_running_total())
 
 
 func run_start_worth() -> float:
@@ -13300,6 +13389,7 @@ func do_rebirth() -> int:
 	# Nothing owed is lost: order deals pay now and waiting rewards are
 	# claimed, so they count in this run's net worth (rebirth_pending did).
 	_pay_out(true)
+	_jobs_pay_all()   # A5: a running shipping or construction job pays its fixed pay first
 	_bot_rebirth()   # 1.8: the Bot Trader's balance comes back to cash first
 	cash += _jackpot_take()   # 1.11.4 (review): a jackpot rolled but not yet paid comes to cash (and so to points), never dropped; no save mid-rebirth
 	_rake_rebirth()   # 1.11.x: rakeback waiting comes to cash first, in full
@@ -13338,7 +13428,7 @@ func do_rebirth() -> int:
 	casino["night"] = 3   # 1.12.x: nights not had yet never come after a rebirth
 	sci = keep_sci
 	_videos_rebirth()   # the channel keeps 20% of its subscribers and half its skill
-	lf["open"] = {}   # 1.11: a match in play doesn't carry into the new run (the day's claims and the x2 do)
+	lf_abandon()   # 1.11: a match in play doesn't carry into the new run (the day's claims and the x2 do); A13: a paid one costs its rank points like a quit
 	rebirth["count"] = int(rebirth.get("count", 0)) + 1
 	rebirth["earned"] = int(rebirth.get("earned", 0)) + got
 	var runs := past_runs()
@@ -13667,6 +13757,8 @@ func lf_start(diff: String) -> int:
 	var sd := hash("lf:%d:%d:%s" % [int(started_at), int(lf["played"]), diff]) & 0x7fffffff
 	sd = maxi(1, sd)
 	lf["open"] = {"diff": diff, "seed": sd, "at": now(), "full": full, "late": late}
+	if sim_time < 0.0:
+		_guard_strict()   # A14: an older backup can't come back and re-roll this match
 	_save_soon = true
 	GameLog.info("landfall", "Match %d started (%s%s)" % [int(lf["played"]), diff, "" if full else ", late pay"])
 	_mark()
@@ -13689,6 +13781,8 @@ func lf_abandon() -> void:
 		if paid_match and now() - float(o.get("at", 0.0)) >= Data.LF_MIN_S:
 			lf["rp"] = maxi(0, int(lf.get("rp", 0)) - int(Data.LF_RP_LOSS.get(df, 0)))
 		lf["open"] = {}
+		if sim_time < 0.0:
+			_guard_strict()   # A14
 		_save_soon = true
 		_mark()
 
