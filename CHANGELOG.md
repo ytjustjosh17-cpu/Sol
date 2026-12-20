@@ -8,6 +8,8 @@
 - Casino nights: three free visits in your first run (at £1M, £100M and £10B net worth, was one at £100M). Leave with up to twice the free chips: a small win is yours to keep. Nothing to buy.
 - Companies earn a little less (about 11%), so the game keeps the same pace with the bigger side games.
 
+Released as v1.12.3.
+
 ## Compare and demand: the best buy changes
 
 - New on Business: Compare. It lists the six buys that pay for themselves quickest (units, expansions, steps, the next company, synergies, Better managers and, once open, property), with each one's price and payback time. Tap one to see what it adds an hour and buy it.
