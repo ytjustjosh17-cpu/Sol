@@ -27,6 +27,11 @@ var _beacon_on := true
 var tier := 0          # wealth tier 0-5, from net worth (see _tier_now)
 var _tier_t := 0.0
 const TIERS := [1.0e6, 1.0e8, 1.0e10, 1.0e12, 1.0e14]
+# R2 hunt: small eras between the first pound and the first tier, so the
+# scene changes early too (more lit floors next door, a low block at the far
+# left, stars at night). Static shapes in the tower's one draw: no frame cost.
+const ERAS := [1.0e4, 1.0e5, 1.0e7]
+var era := 0           # 0-3, from net worth (see _era_now)
 
 
 var _sky: Control
@@ -72,6 +77,7 @@ func _ready() -> void:
 	_fx_top.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_fx_top)
 	tier = _tier_now()
+	era = _era_now()
 	Game.changed.connect(_on_game_changed)
 	Game.auto_tapped.connect(_on_auto_tapped)
 	resized.connect(_reshape)
@@ -83,7 +89,7 @@ var _lit_key := ""
 func _on_game_changed() -> void:
 	## Income ticks change the game ten times a second; the tower only needs
 	## a redraw when the number of lit windows or the tier actually changes.
-	var k := "%d|%d" % [lit_count(), tier]
+	var k := "%d|%d|%d" % [lit_count(), tier, era]
 	if k != _lit_key:
 		_lit_key = k
 		queue_redraw()
@@ -168,6 +174,27 @@ func _draw_tower() -> void:
 	var tx: float = g["tx"]
 	var tw: float = g["tw"]
 	var top: float = g["top"]
+	if era >= 3:
+		# Stars come out at night (a few, still, clear of the sun).
+		var nt := SkyTime.night()
+		if nt > 0.25:
+			var sun_c := SkyTime.sun_center(w, h, Vector2(w * 0.78, h * 0.24))
+			var srng := RandomNumberGenerator.new()
+			srng.seed = 5150
+			for si in 16:
+				var sp := Vector2(srng.randf_range(0.04, 0.96) * w, srng.randf_range(0.04, 0.3) * h)
+				if sp.distance_to(sun_c) > h * 0.2:
+					Art.quad(self, Rect2(sp, Vector2(2.0, 2.0)), Color(UI.TEXT, 0.55 * nt))
+	if era >= 2:
+		# A low block at the far left, two floors lit.
+		var lx := w * 0.03
+		var lw := minf(tw * 0.34, tx - tw * (0.66 if tier >= 1 else 0.1) - lx)
+		if lw >= 14.0:
+			var lt := h * 0.62
+			_fill_clipped(UI.rect_poly(Rect2(lx, lt, lw, h)), clip, UI.SIDE)
+			for fl in 4:
+				var on2 := fl == 1 or fl == 3
+				Art.quad(self, Rect2(lx + 5.0, lt + 10.0 + fl * 14.0, lw - 10.0, 4.0), Color(UI.RED, 0.55) if on2 else UI.WINDOW)
 	# Wealth tiers: the skyline around the tower grows as net worth does.
 	if tier >= 1:
 		# A second, older block behind on the left.
@@ -302,6 +329,8 @@ func _neighbour(w: float, h: float, clip: PackedVector2Array) -> void:
 		_fill_clipped(UI.rect_poly(band), clip, Color(UI.HAZE, 0.42))
 		if f == 3 or f == 4:   # two lit floors, side by side
 			_fill_clipped(UI.rect_poly(Rect2(band.position, Vector2(nb.size.x * (0.5 if f == 3 else 0.32), band.size.y))), clip, Color(UI.RED, 0.62))
+		elif (era >= 1 and f == 6) or (era >= 2 and f == 1):   # more floors lit as the firm grows
+			_fill_clipped(UI.rect_poly(Rect2(band.position, Vector2(nb.size.x * 0.4, band.size.y))), clip, Color(UI.RED, 0.62))
 		var mx := band.position.x + fh * 0.9
 		while mx < w:
 			Art.quad(self, Rect2(mx, band.position.y, 1.0, band.size.y), Color(UI.INK, 0.55))   # mullions
@@ -396,6 +425,10 @@ func _process(delta: float) -> void:
 		if tn != tier:
 			tier = tn
 			_reshape()
+		var en := _era_now()
+		if en != era:
+			era = en
+			queue_redraw()
 	# Roof light blinks: redraw only when it switches.
 	var on := fmod(Time.get_ticks_msec() / 1000.0, 2.0) < 1.2
 	if on != _beacon_on and not Game.reduce_motion and is_visible_in_tree():
@@ -434,6 +467,15 @@ func _tier_now() -> int:
 		if nw >= v:
 			t += 1
 	return t
+
+
+func _era_now() -> int:
+	var nw := Game.net_worth()
+	var e := 0
+	for v in ERAS:
+		if nw >= v:
+			e += 1
+	return e
 
 
 func celebrate() -> void:

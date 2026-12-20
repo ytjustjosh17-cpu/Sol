@@ -81,6 +81,10 @@ var _away_buy_l: Label
 var _away_buy_sub: Label
 var _away_buy_btn: Button
 var _away_buy_key := ""
+var _away_open_l: Label             # R2: "Or open <company>" under the best buy
+var _away_open_id := ""             # R2: the company the buy row offers to open ("" = a plain Buy)
+var _away_kept := false             # R2: Claim was tapped: the buy offer stays as a small card until used
+var _away_mode := ""
 var _away_brief_ms := -10000
 var _away_key := ""
 var _dirty := false   # Game.changed fires ~10 times a second; redraw at 4 Hz
@@ -310,6 +314,8 @@ func _ready() -> void:
 	_away_buy_row.add_child(bv)
 	_away_buy_l = _away_line(bv, 15, UI.TEXT, true)
 	_away_buy_sub = _away_line(bv, 13, UI.SUB)
+	_away_open_l = _away_line(bv, 13, UI.SUB)
+	_away_open_l.visible = false
 	_away_buy_btn = UI.pill("Buy", UI.TEXT, UI.INK, 15, 24)
 	_away_buy_btn.name = "AwayBuy"
 	UI.paint_outline(_away_buy_btn, UI.TEXT, 24)   # Claim stays the card's one filled button
@@ -366,6 +372,9 @@ func _ready() -> void:
 		_boost_btn.name = "BoostTile"
 		_auto_btn.name = "AutoTile"
 
+	visibility_changed.connect(func():
+		if not is_visible_in_tree():
+			_away_kept = false)   # R2: the kept buy offer lasts until the next visit
 	resized.connect(_layout)
 	Kit.layout_changed.connect(func(_l: bool): _layout())
 	# Game.changed fires about ten times a second: note it and refresh on the
@@ -1192,8 +1201,28 @@ static func refund_line(amt: float) -> String:
 
 func _refresh_away() -> void:
 	var refund := _refund_on_away()
-	var show := Game.away_unseen or refund
-	if show and not Game.away_unseen:
+	var kept_only := _away_kept and not Game.away_unseen and not refund
+	var show := Game.away_unseen or refund or kept_only
+	var mode := "kept" if kept_only else ("refund" if refund and not Game.away_unseen else "normal")
+	var mode_new := mode != _away_mode
+	if mode_new:
+		_away_mode = mode   # the rows are rewritten for the new card
+		_away_buy_key = ""
+		_away_key = ""
+		_away_brief_ms = -10000
+	_away_top.visible = not kept_only
+	if kept_only:
+		# R2: after Claim the buy offer stays, alone, until it is used.
+		_away_wrow.visible = false
+		_away_sep.get_parent().visible = false
+		var rows := _refresh_brief()
+		_away_stops.visible = false
+		if not (_away_buy_row.visible and _away_buy_btn.visible):
+			_away_kept = false   # nothing left to offer (cash spent, or no longer covers it)
+			show = false
+		elif (rows or mode_new) and show == _away_was:
+			_layout()   # only when the rows changed: _layout runs _refresh, which comes back here
+	elif refund and not Game.away_unseen:
 		var rk := "refund|%s" % Game.money_short(Game.pc_refund())
 		if rk != _away_key:
 			_away_key = rk
@@ -1218,7 +1247,7 @@ func _refresh_away() -> void:
 			UI.paint_outline(_away_btn, UI.TEXT, 8 if Kit.desktop else 24)
 			if show == _away_was:
 				_layout()
-	elif show:
+	elif Game.away_unseen:
 		var a: Dictionary = Game.away_summary()
 		var p: Dictionary = a.get("parts", {})
 		var capped := float(a.get("capped_h", 0.0)) > 0.01
@@ -1300,7 +1329,8 @@ func _refresh_brief() -> bool:
 	_away_brief_ms = now
 	var stops := AwayBrief.stops()
 	var b := AwayBrief.best()
-	var key := AwayBrief.key(stops, b)
+	var sg := AwayBrief.suggest(b)
+	var key := AwayBrief.key(stops, b, sg)
 	if key == _away_buy_key:
 		return false
 	_away_buy_key = key
@@ -1312,7 +1342,19 @@ func _refresh_brief() -> bool:
 			(_away_stop_l[i][1] as Icon).kind = String(stops[i]["icon"])
 			(_away_stop_l[i][1] as Icon).queue_redraw()
 			(_away_stop_l[i][2] as Label).text = String(stops[i]["text"])
+	_away_open_id = ""
+	_away_open_l.visible = false
+	if b.is_empty() and not sg.is_empty():
+		# R2: nothing to buy in a company, but cash covers a new one: say so.
+		_away_open_id = String(sg["id"])
+		_away_buy_row.visible = true
+		_away_buy_l.text = String(sg["name"])
+		_away_buy_btn.text = "Open"
+		_away_buy_btn.visible = true
+		_away_buy_sub.text = "New company  ·  %s" % Game.money_short(float(sg["price"]))
+		return true
 	_away_buy_row.visible = not b.is_empty()
+	_away_buy_btn.text = "Buy"
 	if not b.is_empty():
 		_away_buy_l.text = String(b["name"])
 		var can := bool(b["can"])
@@ -1321,15 +1363,24 @@ func _refresh_brief() -> bool:
 		if not can:
 			sub = Game.money_short(float(b["price"])) + ("  ·  " + String(b["wait"]) if String(b["wait"]) != "" else "")   # no button: the line has the room
 		_away_buy_sub.text = sub
+		if not sg.is_empty():
+			_away_open_l.text = "Or open %s  ·  %s" % [String(sg["name"]), Game.money_short(float(sg["price"]))]
+			_away_open_l.visible = true
 	return true
 
 
 func _on_away_buy() -> void:
 	## C6: Buy in the briefing: one buy per tap (a quick second tap is the
 	## same tap), through Game.buy_best (the buy Smart spend makes).
-	if not BusinessPage.once(_away_buy_btn) or not Game.away_unseen:
+	if not BusinessPage.once(_away_buy_btn) or not (Game.away_unseen or _away_kept):
 		return
 	Kit.tick()
+	if _away_open_id != "":
+		_away_kept = false   # the Business tab opens it (its name is the player's to pick)
+		_away_buy_key = ""
+		_refresh()
+		open_tab.emit(1)
+		return
 	var got := Game.buy_best()
 	if got.is_empty():
 		Kit.toast("Not enough cash yet")
@@ -1337,6 +1388,7 @@ func _on_away_buy() -> void:
 		Kit.haptic("success")
 		Kit.toast("Bought: %s" % String(got[0]))
 	Game.flush_changes()
+	_away_kept = false   # R2: the kept offer is used
 	_away_buy_key = ""   # the next best buy now
 	_away_brief_ms = -10000
 	_refresh()
@@ -1360,6 +1412,9 @@ func _on_away() -> void:
 	Kit.tick()
 	var from := _away_btn.get_global_rect().get_center()
 	Game.away_unseen = false
+	# R2: the Buy row stays (alone) after Claim, until it is used.
+	var kb := AwayBrief.best()
+	_away_kept = (not kb.is_empty() and bool(kb["can"])) or not AwayBrief.suggest(kb).is_empty()
 	var got := Game.claim_all()
 	if got > 0.0:
 		Kit.haptic("success")

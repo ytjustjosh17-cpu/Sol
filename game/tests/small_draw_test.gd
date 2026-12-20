@@ -106,6 +106,17 @@ func _at(sz: Vector2i, games: bool) -> void:
 		await _frames(3)
 	main.show_page(0)
 	await _frames(2)
+	# R2: the tower's eras (lit floors, a far block, stars) draw at every size.
+	var tc: Node = main._pages[0]._card
+	var era0: int = tc.era
+	for e in [1, 2, 3]:
+		tc.era = e
+		tc.queue_redraw()
+		await _frames(2)
+	_ok(tc.ERAS.size() == 3 and tc._era_now() >= 0, "tower eras: three steps below the first wealth tier up to ten million")
+	tc.era = era0
+	tc.queue_redraw()
+	await _frames(1)
 	var cp := _casino()
 	await _frames(3)
 	if games:

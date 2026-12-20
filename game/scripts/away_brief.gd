@@ -52,13 +52,39 @@ static func best() -> Dictionary:
 		"step":
 			what = "Upgrade"
 	var price := float(o[3])
-	return {"name": nm, "what": what, "price": price, "can": Game.cash >= price, "wait": Game.afford_text(price)}
+	return {"name": nm, "what": what, "kind": String(o[1]), "price": price, "can": Game.cash >= price, "wait": Game.afford_text(price)}
 
 
-static func key(stops_now: Array, best_now: Dictionary) -> String:
+static func next_company() -> Dictionary:
+	## The next company not yet opened, in the game's own order: {id, name,
+	## price, can} or {} when every company is open. Read from Game only (the
+	## shop's opening price is Data's "cost"; Game.open_business takes it).
+	for b in Game.businesses():
+		var id := String(b["id"])
+		if Game.biz.has(id):
+			continue
+		var price := float(b["cost"])
+		return {"id": id, "name": String(b.get("name", id)), "price": price, "can": Game.cash >= price}
+	return {}
+
+
+static func suggest(best_now: Dictionary) -> Dictionary:
+	## R2: the company to open, when cash covers it and the best buy is not
+	## already opening one (Game.best_buy weighs payback and may prefer a
+	## unit; a new company is worth a word). {} when there is no such offer.
+	var nc := next_company()
+	if nc.is_empty() or not bool(nc["can"]):
+		return {}
+	if not best_now.is_empty() and String(best_now.get("kind", "")) == "open":
+		return {}
+	return nc
+
+
+static func key(stops_now: Array, best_now: Dictionary, sug := {}) -> String:
 	## A string that changes when the briefing's words do.
 	var parts: Array = []
 	for st in stops_now:
 		parts.append(String(st["text"]))
 	parts.append("-" if best_now.is_empty() else "%s|%s|%s|%s|%s" % [best_now["name"], best_now["what"], Game.money_short(float(best_now["price"])), str(best_now["can"]), "" if bool(best_now["can"]) else String(best_now.get("wait", ""))])
+	parts.append("-" if sug.is_empty() else "open|%s|%s" % [sug["name"], Game.money_short(float(sug["price"]))])
 	return "|".join(parts)

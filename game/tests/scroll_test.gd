@@ -1416,6 +1416,36 @@ func _double_tap_checks(main, g) -> void:
 	for id in g.biz.keys():
 		inv_a += float(g.biz[id]["invested"])
 	_ok(buy_ok and price_b > 0.0 and absf(inv_a - inv_b - price_b) < price_b * 0.001 + 0.01 and main._stack.is_empty() and not kit.has_open(), "double tap on the briefing's Buy buys once (paid %s of %s, %d pages, sheet %s)" % [g.money_short(inv_a - inv_b), g.money_short(price_b), main._stack.size(), kit.has_open()])
+	# R2: Claim keeps the Buy offer (alone) until it is used; one tap buys it.
+	g.rewards = []
+	g.away_unseen = true
+	g.cash = maxf(g.cash, 1.0e12)
+	g.flush_changes()
+	earn._away_buy_key = ""
+	earn._away_brief_ms = -10000
+	earn._refresh()
+	await create_timer(0.3).timeout
+	var kb: Dictionary = AwayBrief.best()
+	earn._on_away()
+	await create_timer(0.6).timeout
+	var kept_ok: bool = not kb.is_empty() and bool(kb["can"]) and earn._away.visible and earn._away_buy_btn.is_visible_in_tree() and not earn._away_btn.is_visible_in_tree()
+	_ok(kept_ok, "away card: after Claim the Buy offer stays as a small card (kb %s, card %s)" % [str(kb.get("name", "-")), earn._away.visible])
+	if kept_ok:
+		var inv_k := 0.0
+		for id in g.biz.keys():
+			inv_k += float(g.biz[id]["invested"])
+		await _wobble_tap(earn._away_buy_btn.get_global_rect().get_center())
+		await create_timer(0.6).timeout
+		var inv_k2 := 0.0
+		for id in g.biz.keys():
+			inv_k2 += float(g.biz[id]["invested"])
+		_ok(inv_k2 > inv_k and not earn._away.visible, "away card: the kept Buy buys with one tap and the card goes")
+	# R2: cash covers a new company and the best buy is not one: the card says so
+	var cash_s: float = g.cash
+	g.cash = 1.0e15
+	var nc: Dictionary = AwayBrief.next_company()
+	var sg: Dictionary = AwayBrief.suggest({"kind": "unit"})
+	_ok(nc.is_empty() or (not sg.is_empty() and float(sg["price"]) == float(nc["price"]) and AwayBrief.suggest({"kind": "open"}).is_empty() and AwayBrief.key([], {}, sg) != AwayBrief.key([], {}, {})), "away brief: a covered new company is suggested unless the best buy is that company")
 	g.cash = cash_b
 	g.away_unseen = false
 	g.flush_changes()
