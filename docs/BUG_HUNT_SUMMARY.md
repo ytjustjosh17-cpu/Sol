@@ -115,6 +115,7 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- Run plans show their rule on the pages they change, and Landlord really doubles rent.
 - A waiting Rush or Frenzy is kept for the new run.
 - The rebirth confirm says your first companies come back free.
 - Profile shows £0 on a new game.
@@ -133,7 +134,7 @@ Fixed:
 - Damaged backup codes get a clear message.
 
 Left (why):
-- Plan effects shown on the Business, Property and Miner pages: the run plan helper's area.
+- None.
 
 ## Web
 
