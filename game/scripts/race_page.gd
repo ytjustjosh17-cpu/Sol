@@ -412,7 +412,7 @@ class RunnerRow extends Button:
 		var odds_t := RacePage.odds_text(odds)
 		var ofs := 18 if tight else int(clampf(size.y * 0.5, 22.0, 34.0))
 		var ow := UI.DISPLAY.get_string_size(odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
-		var low := UI.SEMI.get_string_size(String(RaceMath.RUNNERS[index][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > cell.end.x - 20.0 - ow - plate.end.x - 12.0
+		var low := not tight and UI.SEMI.get_string_size(String(RaceMath.RUNNERS[index][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > cell.end.x - 20.0 - ow - plate.end.x - 12.0
 		if low:
 			ofs = 18
 			ow = UI.DISPLAY.get_string_size(odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
@@ -428,7 +428,7 @@ class RunnerRow extends Button:
 		var f: Font = UI.SEMI
 		if low:
 			# A small window: the name on top, the odds under it.
-			shown_name = nm
+			shown_name = nm if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= cell.end.x - 6.0 - tx else ""
 			draw_string(f, Vector2(tx, cell.position.y + 18.0), nm, HORIZONTAL_ALIGNMENT_LEFT, cell.end.x - 6.0 - tx, 13, UI.IVORY if picked else UI.TEXT)
 			if picked and win > 0.0:
 				draw_string(UI.REG, Vector2(tx, cell.end.y - 9.0), Game.money_short(win), HORIZONTAL_ALIGNMENT_LEFT, ox - 8.0 - tx, 13, UI.BRASS_HI)
