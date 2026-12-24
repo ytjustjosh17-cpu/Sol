@@ -301,6 +301,14 @@ func _guard_tick() -> float:
 	return t
 
 
+func guard_time_of(game: String) -> float:
+	## The restore guard's time for a game that isn't open: now, or its own
+	## last mark when that is later (its clock ran ahead).
+	_guard_load()
+	var v = _guard.get(game + "@", 0.0) if game.is_valid_int() else 0.0
+	return maxf(now(), float(v) if _num(v) else 0.0)
+
+
 func _guard_ahead(started: float) -> float:
 	## How far codes of this game run ahead of this device's guard clock
 	## ("<id>+"). A game brought here from a device with a fast clock keeps
@@ -1787,6 +1795,8 @@ func _pick_save() -> Dictionary:
 		load_notice = "Save damaged. Kept a copy. Restore from a backup code?"
 		_guard = {}
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GUARD_PATH))
+	if seen or not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(_bin_dir(slot))):
+		fell = {"lost": true}   # (a slot whose game was deleted lost nothing)
 	return {}
 
 
@@ -3194,8 +3204,17 @@ func _days_from_elsewhere() -> void:
 		return
 	var last := maxi(maxi(streak_day, sun_day), maxi(int(daily.get("day", -1)), int(calendar.get("day", -1))))
 	last = maxi(last, maxi(int(casino.get("wheel_day", -1)), int(lf.get("day", -1))))
-	if last <= _today() + 1 or not _clock_pull_ok():
+	if last <= _today() + 1:
 		return
+	if not _clock_pull_ok():
+		# As in _see_clock: days played stand still meanwhile, so each later
+		# date spent waiting counts towards the limit, once.
+		if float(_today()) > float(counters.get("clock_wait_day", 0.0)):
+			counters["clock_wait_day"] = float(_today())
+			counters["clock_wait"] = float(counters.get("clock_wait", 0.0)) + 1.0
+		return
+	counters.erase("clock_wait")
+	counters.erase("clock_wait_day")
 	counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
 	counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
 	_days_to_today(now())

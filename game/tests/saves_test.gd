@@ -1333,6 +1333,25 @@ func _r10_clocks() -> void:
 	g.casino["wheel_day"] = today + 3
 	g.restore_code(g.backup_code())
 	_ok(int(g.casino["wheel_day"]) == today + 3, "days: not again at once (no farming)")
+	# Nor by the same code again and again: a lock and an order keep their time.
+	var sym := String(Data.COINS[0][0])
+	g.buy_asset("coin", sym, 1.0e6)
+	g.stake(sym, 1.0)
+	g.casino["wheel_day"] = today
+	g.coins[sym]["stake_until"] = g.now() + 7200.0
+	g.payouts = [{"amount": 100.0, "at": g.now() + 1800.0, "id": "x"}]
+	var again: String = g.backup_code()
+	var ends: float = g.coins[sym]["stake_until"]
+	var due: float = g.payouts[0]["at"]
+	for i in 4:
+		g.restore_code(again)
+	_ok(absf(float(g.coins[sym]["stake_until"]) - ends) < 0.1 and g.payouts.size() == 1 and absf(float(g.payouts[0]["at"]) - due) < 0.1, "days: the same code four times shortens no lock or order")
+	# Locked for days past its length, on the fast clock: cut to its length once.
+	g.counters.erase("clock_pulls")
+	g.casino["wheel_day"] = today + 3
+	g.coins[sym]["stake_until"] = g.now() + 4.0 * 86400.0
+	g.restore_code(g.backup_code())
+	_ok(absf(float(g.coins[sym]["stake_until"]) - g.now() - Data.STAKE_LOCK_H * 3600.0) < 5.0, "days: a lock from a fast clock waits its own length")
 	g.test_clock_s = 0.0
 	g._guard = {}
 

@@ -104,6 +104,7 @@ func _run() -> void:
 	await _r10_cloud()
 	await _r10_words()
 	await _late_replies()
+	await _r10_lost()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -623,6 +624,99 @@ func _toasts() -> String:
 	for q in kit._toast_q:
 		out += " | " + String(q[0])
 	return out
+
+
+func _saves_row(n: String) -> bool:
+	var pg := SavesPage.new()
+	main.push(pg)
+	await create_timer(0.8).timeout
+	var there := pg.find_child(n, true, false) != null
+	main.pop()
+	await create_timer(0.5).timeout
+	return there
+
+
+func _r10_lost() -> void:
+	## Every copy here gone: Saves offers the lost game's cloud save.
+	var cs = CloudSync.me
+	var code := "ABCDEFGHJK"
+	var gone_all := func(text: String):
+		g._wipe_dir(g.ring_dir())
+		for p in [g.SAVE_PATH, g.SAVE_BAK]:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+			if text != "":
+				_r10_put(p, {})
+		OS.delay_msec(20)
+		g._reset_memory()
+		g.load_held()
+		g.ui["guide_done"] = true
+	for how in ["damaged", "gone"]:
+		g.reset_game()
+		g.ui["guide_done"] = true
+		g.started_at -= 5000.0 if how == "gone" else 4000.0
+		g.cash = 8.0e6
+		g.save_game()
+		FakeCloud.held = {code: {"data": "", "n": 1, "id": "x"}}
+		CloudSync.set_link(code, true, 1)
+		await _ask(func(cb): cs.save_now(cb))
+		g._guard_strict()   # a bet after it: that play is lost too
+		g._guard_write()
+		var id: String = CloudSync._game_id()
+		_ok(CloudSync.last_code() == "" and not await _saves_row("CloudLast"), "lost save, %s: nothing offered before" % how)
+		gone_all.call("x" if how == "damaged" else "")
+		await process_frame
+		await process_frame
+		_ok(CloudSync._game_id() != id and CloudSync.link().is_empty() and CloudSync.last_code() == code, "lost save, %s: the new game has no code, and the old one is kept (%s)" % [how, CloudSync.last_code()])
+		_ok(kit._stack.is_empty(), "lost save, %s: nothing pops up" % how)
+		_ok(await _saves_row("CloudLast"), "lost save, %s: Saves offers it" % how)
+		# The new game saved to the cloud first: its own code, and still offered.
+		await _ask(func(cb): cs.save_now(cb))
+		_ok(CloudSync.last_code() == code and String(CloudSync.link().get("code", "")) == "MNPQRSTVWX", "lost save, %s: the new game gets a code of its own" % how)
+		SavesPage._cloud_fetch(code)
+		await create_timer(0.8).timeout
+		_button(kit, "Restore").pressed.emit()
+		await create_timer(0.8).timeout
+		_ok(CloudSync._game_id() == id and absf(g.cash - 8.0e6) < 1.0e5, "lost save, %s: it comes back, a bet after it or not (%s, %s)" % [how, g.money(g.cash), g.restore_error])
+		_ok(CloudSync.last_code() == "" and String(CloudSync.link().get("code", "")) == code, "lost save, %s: with its code, and no more offer" % how)
+		while kit.close_top():
+			await create_timer(0.3).timeout
+	# Brought back another way (a backup code) and a bet made since: the lost
+	# game's cloud save is no way to undo that bet.
+	var held: String = g.backup_code()
+	FakeCloud.held = {code: {"data": held, "n": 1, "id": "x"}}
+	CloudSync.set_link(code, true, 1)
+	gone_all.call("")
+	await process_frame
+	await process_frame
+	var offered: bool = CloudSync.last_code() == code
+	OS.delay_msec(30)
+	_ok(offered and g.restore_code(held), "lost save: a backup code brings it back too (%s)" % g.restore_error)
+	_ok(CloudSync.last_code() == "", "lost save: then nothing is offered")
+	OS.delay_msec(30)
+	g._guard_strict()
+	g.reset_game()
+	g.ui["guide_done"] = true
+	g.started_at -= 7000.0
+	_ok(CloudSync.last_code() == code, "lost save: from another game it is offered again")
+	SavesPage._cloud_fetch(code)
+	await create_timer(0.8).timeout
+	_button(kit, "Restore").pressed.emit()
+	await create_timer(0.8).timeout
+	_ok(g.restore_error.begins_with("Older than a bet"), "lost save: a bet since the loss can't be undone with it (%s)" % g.restore_error)
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	CloudSync.set_link(code, true, 1)
+	# Starting over is no loss: nothing is offered.
+	g.started_at -= 6000.0
+	g.save_game()
+	CloudSync.set_link(code, true, 1)
+	g.reset_game()
+	g.ui["guide_done"] = true
+	g._reset_memory()
+	g.load_held()
+	await process_frame
+	await process_frame
+	_ok(CloudSync.last_code() == "", "lost save: Start over offers nothing")
 
 
 func _late_replies() -> void:

@@ -86,6 +86,10 @@ static func _write_link(s: String, game: String, code: String, auto: bool, seen_
 	c.set_value(s, "auto", auto)
 	c.set_value(s, "at", int(Time.get_unix_time_from_system()))   # whole seconds: this file rounds a big decimal to 6 figures, up to 83 minutes out
 	c.set_value(s, "seen", maxi(0, seen_n))
+	if str(c.get_value(s, "last", "")) == CloudSave.norm_code(code):
+		for k in ["last", "last_game", "last_at"]:   # the lost game is back
+			if c.has_section_key(s, k):
+				c.erase_section_key(s, k)
 	for k in ["conflict", "sent", "fell", "renewed"]:
 		if c.has_section_key(s, k):
 			c.erase_section_key(s, k)
@@ -130,6 +134,9 @@ func _take_fall() -> void:
 	## (The older copy once went straight over the newer cloud save.)
 	var f: Dictionary = Game.fell
 	Game.fell = {}
+	if f.has("lost"):
+		_note_lost()
+		return
 	var l := link()
 	if f.is_empty() or l.is_empty() or float(l["at"]) <= float(f["at"]) + 60.0:
 		return   # nothing later in the cloud from this device (another's is asked about anyway)
@@ -140,6 +147,35 @@ func _take_fall() -> void:
 		c.erase_section_key(_sec(), "sent")   # or its own last upload would be replaced unasked
 	c.save(CFG)
 	_play_s = maxf(_play_s, AUTO_EVERY_S - 5.0)   # ask soon, before much is played on the older copy
+
+
+static func _note_lost() -> void:
+	## No copy here could be opened, so a new game began: the code of the game
+	## that was here is kept apart, for Saves to offer (last_code()).
+	var c := _cfg()
+	var code := CloudSave.norm_code(str(c.get_value(_sec(), "code", "")))
+	if code == "" or str(c.get_value(_sec(), "game", "")) == _game_id():
+		return
+	var was := str(c.get_value(_sec(), "game", ""))
+	c.set_value(_sec(), "last", code)
+	c.set_value(_sec(), "last_game", was)
+	c.set_value(_sec(), "last_at", str(Game.guard_time_of(was)))   # text: ConfigFile rounds big decimals
+	c.save(CFG)
+
+
+static func last_code() -> String:
+	## The cloud code of the game this device lost ("" when none was).
+	## Not while that game is open again (brought back another way).
+	var c := _cfg()
+	if str(c.get_value(_sec(), "last_game", "")) == _game_id():
+		return ""
+	return CloudSave.norm_code(str(c.get_value(_sec(), "last", "")))
+
+
+static func lost_at() -> float:
+	## When it was lost: its cloud save passes the bets made before that (they
+	## went with it), never later ones.
+	return float(str(_cfg().get_value(_sec(), "last_at", "0")))
 
 
 static func renewed() -> bool:
@@ -206,8 +242,14 @@ static func forget() -> void:
 	## "Stop using this code": the cloud save stays until it expires; this
 	## device just stops sending to it.
 	var c := _cfg()
+	var kept := {}
+	for k in ["last", "last_game", "last_at"]:
+		if c.has_section_key(_sec(), k):
+			kept[k] = c.get_value(_sec(), k)
 	if c.has_section(_sec()):
 		c.erase_section(_sec())
+		for k in kept:
+			c.set_value(_sec(), k, kept[k])
 		c.save(CFG)
 
 
