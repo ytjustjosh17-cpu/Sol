@@ -969,7 +969,17 @@ This corrects the table under "runs that lasted 40 minutes": its "76 to 144" for
 |---|---|---|---|---|---|
 | Day | 30.5 / 32.8 | 55.5 / 55.5 | 115.5 / 120.5 | 190.8 / 192.5 | 373.8 / 369.5 |
 
-The last 10% takes about half of all the time (49% / 48%), and 6 / 5 late rebirths bought no node. A gentler tail is a proposal, not built.
+The last 10% takes about half of all the time (49% / 48%), and 6 / 5 late rebirths bought no node. **Proposal, not built: no node over 1,500 points** (the dearest are 7,984). Worked out from the prices and seed 1's points by day, not played:
+
+| Dearest node | Whole tree, day | Last 10%'s share of the time |
+|---|---|---|
+| 7,984 (now) | 374 | 51% |
+| 3,000 | 299 | 39% |
+| 2,000 | 280 | 35% |
+| 1,500 | 265 | 31% |
+| 1,000 | 231 | 23% |
+
+Nothing before about day 180 changes at 1,500.
 
 ## 1.10: Landlord and the megaproject clock (robot before and after)
 
