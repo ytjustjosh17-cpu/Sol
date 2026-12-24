@@ -44,6 +44,11 @@ func _run() -> void:
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
+	if "--r8" in OS.get_cmdline_user_args():
+		await _round8()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	if "--short" in OS.get_cmdline_user_args():   # just the 320 x 568 check (quick to rerun)
 		await _short_phone()
 		print("Failures: ", fails)
@@ -57,6 +62,7 @@ func _run() -> void:
 	await _fixes_b()
 	await _round3()
 	await _round7()
+	await _round8()
 	await _short_phone()
 	await _wheel2()
 	await _locked_lobby()
@@ -1980,5 +1986,85 @@ func _wheel2() -> void:
 	var wr: Rect2 = rp._wheel.get_global_rect()
 	_ok(room.encloses(wr) and wr.size.x > 60.0, "roulette: the spinning wheel fits its room (%d in %d x %d)" % [int(wr.size.x), int(room.size.x), int(room.size.y)])
 	g.ui["text_size"] = 1.0
+
+
+class FixedCrash extends CrashMath:
+	var next := 1.0
+	func roll() -> float:
+		return next
+
+
+func _round8() -> void:
+	## Round 8: Crash's Auto stop never tells you early whether it will win,
+	## a climb the app closed on still pays its target, and a bet a hair over
+	## all your chips never leaves them below zero.
+	var g = root.get_node("Game")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.buy_chips(5.0e6)
+	g.recalc()
+	var cp = load("res://scripts/crash_page.gd").new()
+	main.push(cp)
+	await create_timer(0.8).timeout
+	cp.set_process(false)   # the test turns the clock
+	var fc := FixedCrash.new()
+	cp._cm = fc
+	g.sim_time = g.now()   # no save for each of the rounds
+	for ti in [3, 6]:   # 2x and 10x
+		cp._target_i = ti
+		var back := 0.0
+		var n := 400
+		for i in n:
+			fc.next = clampf(floor(CrashMath.EDGE / (1.0 - (i + 0.5) / n) * 100.0) / 100.0, 1.0, CrashMath.MAX_X)
+			cp._bet.value = 100.0
+			cp._on_go()
+			cp._process(0.37)
+			if cp._running and not bool(cp._round["paid"]):   # "Cash out" shows: the cheat takes it
+				cp._on_go()
+			back += float(cp._round.get("got", 0.0)) / 100.0
+			if cp._running:
+				cp._skip()
+			if i % 100 == 0:
+				await process_frame
+		_ok(back / n < 1.0, "crash: Auto stop at %s, cashing out when the button lets you, pays back under 100%% (%.1f%%)" % [cp._fmt(cp.TARGETS[ti]), back / n * 100.0])
+	# The same words whether the climb will reach the target or not.
+	cp._target_i = 6
+	var said := []
+	for x in [3.0, 50.0]:
+		fc.next = x
+		cp._bet.value = 100.0
+		cp._on_go()
+		var c1: float = g.chips()
+		cp._process(1.0)
+		said.append([cp._go.text, g.chips() - c1])
+		cp._process(CrashMath.time_to(10.0) - 0.9)
+		if x > 10.0:
+			_ok(cp._running and bool(cp._round["paid"]) and absf(float(cp._round["got"]) - g.casino_net(1000.0)) < 0.01 and cp._go.text == "Skip", "crash: the target pays as the climb passes it (%.2f)" % float(cp._round.get("got", 0.0)))
+			cp._skip()
+		else:
+			_ok(not cp._running and not bool(cp._round["paid"]), "crash: a climb that ends below the target pays nothing")
+	_ok(said[0] == said[1] and String(said[0][0]).begins_with("Cash out"), "crash: nothing says early whether the target will be reached %s" % str(said))
+	fc.next = 10.2   # one slow frame past the target and the crash
+	cp._on_go()
+	cp._process(60.0)
+	_ok(not cp._running and bool(cp._round["paid"]), "crash: a slow frame past both still pays the target")
+	g.sim_time = -1.0
+	main.pop()
+	await create_timer(0.6).timeout
+	# Closed mid-climb: the target pays once if it was reached.
+	for r in [[12.0, 10.0, false], [9.0, 10.0, false], [12.0, 0.0, false], [12.0, 10.0, true]]:
+		g.ui["crash_round"] = {"crash": r[0], "stake": 100.0, "target": r[1], "paid": r[2]}
+		var c2: float = g.chips()
+		var got: float = g.settle_crash_round()
+		var due: float = g.casino_net(1000.0) if r[0] >= r[1] and r[1] > 0.0 and not r[2] else 0.0
+		_ok(absf(got - due) < 0.01 and absf(g.chips() - c2 - got) < 0.01 and g.settle_crash_round() == 0.0, "crash: closed on a climb to %s with Auto stop %s%s pays %.0f, once" % [r[0], r[1], ", already paid," if r[2] else "", got])
+	# A bet a hair over all your chips is all of them.
+	g.casino["chips"] = 100.0095
+	_ok(g.casino_stake(100.01) and g.chips() == 0.0, "casino: a bet a hair over your chips takes them all, never below zero (%s)" % str(g.chips()))
 	main.queue_free()
 	await create_timer(0.3).timeout

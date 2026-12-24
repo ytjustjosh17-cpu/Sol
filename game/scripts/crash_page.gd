@@ -3,10 +3,13 @@ extends CasinoGame
 ## Crash: the multiplier climbs until it crashes; cash out before it does.
 ## The crash point is fixed before the round starts (CrashMath) and kept in
 ## Game.ui["crash_round"] with the stake, so closing the app can't re-roll
-## it. With an auto cash-out target the result is known at the start and is
-## paid at once. A manual cash-out pays the moment you tap; leaving the page
-## mid-climb cashes out there. A round left open by closing the app is
-## settled as lost when you come back (unless the auto target already paid it).
+## it. An auto cash-out target pays when the climb passes it, never before
+## (r8: paid at the start, the button said early whether the target would be
+## reached, and cashing out by hand when it wouldn't beat the house). A manual
+## cash-out pays the moment you tap; leaving the page mid-climb cashes out
+## there. A round left open by closing the app is settled when Sol starts
+## again (Game.settle_crash_round): the auto target if the climb reached it,
+## else lost.
 
 const TARGETS := [0.0, 1.2, 1.5, 2.0, 3.0, 5.0, 10.0, 25.0, 100.0]   # 0 = off
 const CRASH_HOLD_MS := 600   # after a crash, taps this soon were meant for Cash out
@@ -24,7 +27,6 @@ var _target_i := 0
 var _round := {}          # the live round: crash, stake, target, paid
 var _t := 0.0
 var _running := false
-var _hidden_win := 0.0
 var _history: Array = []
 var _go_key := ""
 var _tick_at := 1.1       # the next multiplier that ticks (a rising tick as it climbs)
@@ -144,12 +146,11 @@ func _on_leave() -> void:
 
 
 func _settle_left_over() -> void:
-	## A round still open from before the app closed: lost (if not already paid).
-	if Game.ui.has("crash_round"):
-		var r: Dictionary = Game.ui["crash_round"]
-		GameLog.info("casino", "Crash round left open settled (%s)" % ("paid" if bool(r.get("paid", false)) else "lost"))
-		Game.ui.erase("crash_round")
-		Game.save_game()
+	## A round still open from before the app closed (main settles it at the
+	## start; this one catches a switch of game).
+	var got := Game.settle_crash_round()
+	if got > 0.0:
+		Kit.toast("Crash: Auto stop paid %s" % Game.money_short(got))
 
 
 func _step_target(d: int) -> void:
@@ -172,7 +173,7 @@ func refresh() -> void:
 	var at := tg if tg > 0.0 else 2.0
 	_pays_l.text = "Win %s at %s×" % [Game.money_short(Game.casino_net(_bet.value * at, _bet.value)), _fmt(at)]
 	_auto_row.modulate.a = 0.4 if _running else 1.0
-	status.set_chips(Game.chips() - _hidden_win)
+	status.set_chips(Game.chips())
 	_update_go()
 
 
@@ -228,13 +229,6 @@ func _on_go() -> void:
 		return
 	Kit.sound("tap")
 	status.clear_win()
-	if target > 0.0 and crash >= target:
-		# Known now: pay at once, then show the climb.
-		_hidden_win = Game.casino_pay(bet * target, true, bet)
-		_round["got"] = _hidden_win
-		_round["paid"] = true
-		_round["paid_at"] = target
-		Game.save_game()
 	_t = 0.0
 	_tick_at = 1.0 + TICK_STEP
 	_running = true
@@ -249,12 +243,17 @@ func _cash_out() -> void:
 	var m := CrashMath.at(_t)
 	if m >= float(_round["crash"]):
 		return   # too late: it already crashed
+	_pay_out(m)
+	hold_taps()   # Cash out becomes Skip: a double tap doesn't skip the rest
+
+
+func _pay_out(m: float) -> void:
+	## Pays the round at m, by hand or at the auto target.
 	var got := Game.casino_pay(float(_round["stake"]) * m, true, float(_round["stake"]))
 	_round["got"] = got
 	_round["paid"] = true
 	_round["paid_at"] = m
 	Game.save_game()
-	hold_taps()   # Cash out becomes Skip: a double tap doesn't skip the rest
 	_graph.cashed = m
 	if is_inside_tree():
 		_paid_sound(got, float(_round["stake"]))
@@ -274,14 +273,6 @@ func _skip() -> void:
 	## After you've been paid: jump to the end of the round.
 	if not _running:
 		return
-	var paid_at := float(_round.get("paid_at", 0.0))
-	if paid_at > 0.0 and _graph.cashed <= 0.0:
-		_graph.cashed = paid_at
-		var won := _hidden_win
-		_hidden_win = 0.0
-		status.set_chips(Game.chips())
-		_paid_sound(won, float(_round["stake"]))
-		win_fx(won, float(_round["stake"]))
 	_t = CrashMath.time_to(float(_round["crash"]))
 	_finish()
 
@@ -292,14 +283,10 @@ func _process(delta: float) -> void:
 	_t += delta
 	var m := CrashMath.at(_t)
 	var crash := float(_round["crash"])
-	var paid_at := float(_round.get("paid_at", 0.0))
-	if paid_at > 0.0 and _graph.cashed <= 0.0 and m >= paid_at:
-		_graph.cashed = paid_at   # the auto cash-out point goes past
-		var won := _hidden_win
-		_hidden_win = 0.0
-		status.set_chips(Game.chips())
-		_paid_sound(won, float(_round["stake"]))
-		win_fx(won, float(_round["stake"]))
+	var target := float(_round["target"])
+	if target > 0.0 and not bool(_round["paid"]) and m >= target and crash >= target:
+		_pay_out(target)   # the auto cash-out point goes past (before the crash check: one slow frame can pass both)
+		hold_taps()   # a Cash out tap that came just too late doesn't skip the rest
 	if m >= crash:
 		_finish()
 		return
@@ -320,7 +307,6 @@ func _finish() -> void:
 	var crash := float(_round["crash"])
 	_running = false
 	hold_taps(CRASH_HOLD_MS)   # a Cash out tap that came just too late is not a new bet
-	_hidden_win = 0.0
 	_graph.now = crash
 	_graph.crashed = true
 	_graph.queue_redraw()
