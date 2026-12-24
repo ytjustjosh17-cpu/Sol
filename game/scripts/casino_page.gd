@@ -622,7 +622,9 @@ func _waiting(gid: String) -> String:
 	if gid == "tower" and Game.ui.has("tower_round"):
 		return "Climb waiting"
 	var f = Game.ui.get("slots_free", {})
-	if typeof(f) == TYPE_DICTIONARY and String(f.get("theme", "")) == gid and int(f.get("left", 0)) > 0:
+	if typeof(f) == TYPE_DICTIONARY and String(f.get("theme", "")) != gid:
+		f = (f.get("held", {}) as Dictionary).get(gid, {})   # waiting behind another machine's
+	if typeof(f) == TYPE_DICTIONARY and int(f.get("left", 0)) > 0:
 		return "%d free spins" % int(f.get("left", 0))
 	return ""
 

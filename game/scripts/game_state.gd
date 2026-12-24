@@ -12375,7 +12375,8 @@ func night_end() -> float:
 func night_check() -> String:
 	## The casino screens ask as they refresh: the words for a night that has
 	## just ended because the chips ran out, else "".
-	if night_active() and chips() < 0.01 and jackpot_pending() <= 0.0 and not casino_round_live():
+	# (Free spins waiting on a slot are still a round to play.)
+	if night_active() and chips() < 0.01 and jackpot_pending() <= 0.0 and int((ui.get("slots_free", {}) as Dictionary).get("left", 0)) <= 0 and not casino_round_live():
 		night_end()
 		return "Chips gone. Casino night is over."
 	return ""

@@ -514,6 +514,7 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.6).timeout
 	await _feature_checks(main, g)
+	await _leave_checks(main, g)
 	# Not enough chips: no spin, nothing taken.
 	main.push(_slots().new("vault"))
 	await create_timer(1.0).timeout
@@ -683,6 +684,123 @@ func _auto_checks(main, g) -> void:
 		gd2 += 1
 	main.pop()
 	await create_timer(0.4).timeout
+
+
+func _leave_checks(main, g) -> void:
+	## Free spins are never lost or carried where they shouldn't be: leaving
+	## mid-spin, another machine's feature, a rebirth, Less motion.
+	g.ui.erase("slots_free")
+	g.casino["chips"] = 1.0e7
+	var open_m := func(t: String):
+		main.push(_slots().new(t))
+		await create_timer(1.0).timeout
+		var sp = main._stack.back()
+		sp._bet_i = sp._ladder_at(20.0)
+		sp._refresh_bet()
+		return sp
+	var leave := func():
+		main.pop()
+		await create_timer(0.7).timeout
+	# A paid spin that wins free spins, left while the reels turn.
+	var sd := _seed_for("classic", func(m): return int(m.spin(1.0, false)["free_spins_awarded"]) > 0)
+	var sp = await open_m.call("classic")
+	sp.math.rng.seed = sd
+	sp.spin()
+	await leave.call()
+	sp = await open_m.call("classic")
+	_ok(sp._free_left > 0 or sp._busy, "free spins won on a spin you left are still yours (%d left)" % sp._free_left)
+	await _settle(sp)
+	# A free spin that wins more, left while the reels turn.
+	sd = _seed_for("classic", func(m): return int(m.spin(1.0, true)["free_spins_awarded"]) > 0)
+	sp._free_left = 3
+	sp._free_line = sp.line_bet()
+	sp.math.rng.seed = sd
+	sp._free_spin()
+	await leave.call()
+	var rec: Dictionary = g.ui.get("slots_free", {})
+	_ok(int(rec.get("left", 0)) == 2 + SlotMath.FREE_SPINS, "extra free spins won on a spin you left are kept (%d)" % int(rec.get("left", 0)))
+	# Another machine's free spins don't wipe these.
+	sp = await open_m.call("neon")
+	sp._bet_i = 0
+	sp.buy_bonus()
+	await create_timer(0.1).timeout
+	await leave.call()
+	sp = await open_m.call("classic")
+	_ok(sp._free_left == 2 + SlotMath.FREE_SPINS, "free spins wait while another machine plays its own (%d)" % sp._free_left)
+	await _settle(sp)
+	await leave.call()
+	sp = await open_m.call("neon")
+	_ok(sp._free_left > 0 or sp._busy, "and the other machine's are still there too")
+	await _settle(sp)
+	await leave.call()
+	# The saved total includes the spin still on the reels.
+	sp = await open_m.call("classic")
+	sd = _seed_for("classic", func(m):
+		var r: Dictionary = m.spin(1.0, true)
+		return float(r["total"]) > 0.0 and int(r["free_spins_awarded"]) == 0)
+	sp._free_left = 5
+	sp._free_line = sp.line_bet()
+	sp.math.rng.seed = sd
+	var c0: float = g.chips()
+	sp._free_spin()
+	var saved := float(g.ui.get("slots_free", {}).get("won", 0.0))
+	_ok(g.chips() > c0 and absf(saved - (g.chips() - c0)) < 0.01, "the saved free spins total holds the last spin's win (%s of %s)" % [g.money(saved), g.money(g.chips() - c0)])
+	# Less motion: free spins don't flash past.
+	g.reduce_motion = true
+	var left0: int = sp._free_left
+	var t0 := Time.get_ticks_msec()
+	while sp._free_left == left0 and Time.get_ticks_msec() - t0 < 3000:
+		await process_frame
+	var t1 := Time.get_ticks_msec()
+	left0 = sp._free_left
+	while sp._free_left == left0 and Time.get_ticks_msec() - t1 < 3000:
+		await process_frame
+	_ok(Time.get_ticks_msec() - t1 >= 300, "with Less motion free spins keep a readable pace (%d ms apart)" % (Time.get_ticks_msec() - t1))
+	g.reduce_motion = false
+	await _settle(sp)
+	# A rebirth (or a Casino night ending) takes a feature with it, even on a
+	# machine still open behind another section (a computer).
+	sp._free_left = 4
+	sp._free_line = sp.line_bet() * 100.0
+	g.ui.erase("slots_free")   # what do_rebirth and night_end do
+	var tb: float = sp.total_bet()
+	c0 = g.chips()
+	sp.spin()
+	var paid := float(sp._last.get("paid", 0.0))
+	_ok(not bool(sp._last.get("free", false)) and absf(g.chips() - (c0 - tb + paid)) < 0.01, "free spins gone from the save are not played")
+	await _settle(sp)
+	# Autospin started while a spin turns still plays all its spins.
+	sp.math.rng.seed = _seed_for("classic", func(m):
+		var r: Dictionary = m.spin(1.0, false)
+		return float(r["total"]) == 0.0)
+	sp.spin()
+	sp._start_auto(10)
+	sp._machine.slam()
+	while sp._busy:
+		await process_frame
+	_ok(sp.auto_left == 10, "autospin started mid-spin still has all 10 to play (%d)" % sp.auto_left)
+	# The Bonus card ends autospin, so nothing spins behind it.
+	sp.auto_on = true
+	sp.auto_left = 5
+	sp._on_bonus()
+	_ok(not sp.auto_on, "opening Bonus buy ends autospin")
+	var kit = root.get_node("Kit")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	sp.stop_auto()
+	await _settle(sp)
+	await leave.call()
+	# A Casino night: no chips left but free spins waiting is not the end.
+	g.casino["night"] = 2
+	g.casino["chips"] = 0.0
+	g.ui["slots_free"] = {"theme": "classic", "left": 3, "line": 1.0, "run": g.rebirths()}
+	_ok(g.night_check() == "" and g.night_active(), "a Casino night waits for its free spins")
+	var jn: Label = CasinoGame.jackpot_note()
+	_ok(jn.text == "No jackpot on the house's chips." and not CasinoGame.bonus_fine_print().contains("jackpot"), "a Casino night's paytable and Bonus card promise no jackpot (%s | %s)" % [jn.text, CasinoGame.bonus_fine_print()])
+	jn.free()
+	g.casino["night"] = 0
+	g.ui.erase("slots_free")
+	g.casino["chips"] = 1.0e7
 
 
 func _seed_for(th: String, want: Callable) -> int:
