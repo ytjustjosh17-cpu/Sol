@@ -974,7 +974,12 @@ func _retreat(app, tgt: int) -> void:
 	var still := false
 	for a2 in sim.attacks():
 		still = still or (int(a2["from"]) == 1 and int(a2["to"]) == tgt)
-	_ok(not still and app.status_l.text.begins_with("Pulled back"), "a tap on it pulls back (%s)" % app.status_l.text)
+	_ok(still and app.status_l.text.contains("again to pull back: you lose") and app.chip("out%d" % tgt).text == "Pull back?", "one tap only asks, and says what it costs (%s)" % app.status_l.text)
+	await _click(app.chip("out%d" % tgt))
+	still = false
+	for a2 in sim.attacks():
+		still = still or (int(a2["from"]) == 1 and int(a2["to"]) == tgt)
+	_ok(not still and app.status_l.text.begins_with("Pulled back"), "a second tap pulls back (%s)" % app.status_l.text)
 
 
 func _fades(app) -> void:

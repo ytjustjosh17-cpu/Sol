@@ -15,6 +15,20 @@ Read it with care:
 - The probe now counts a run plan's step as a first-ever thing, which adds a little to reward cadence.
 - The panel played a build just before the last fixes (the second rebirth's pay, how long waiting takes, Landfall's bonus), so it marked those down.
 
+**Again for 1.12.11, six new testers: 76.9 / 100** (42.7 measured, 34.2 panel). Read it as no change. On six other seeds the measured half is 44.2, against 43.8 for the build before, so the dip was the seeds. The panel's 1.2 is within its noise.
+
+| Persona | Hook | Clarity | Progress | Choices | Variety | Juice | Long-term | Tomorrow | Mean |
+|---|---|---|---|---|---|---|---|---|---|
+| Casual phone player | 7 | 6 | 8 | 6 | 7 | 8 | 7 | 7 | 7.0 |
+| Idle-game veteran | 7 | 8 | 8 | 5 | 7 | 8 | 6 | 7 | 7.0 |
+| Strategy fan (Landfall) | 6 | 6 | 8 | 6 | 8 | 7 | 7 | 7 | 6.9 |
+| Gambler (casino) | 5 | 6 | 8 | 5 | 9 | 8 | 7 | 7 | 6.9 |
+| Optimiser | 7 | 7 | 8 | 5 | 8 | 8 | 6 | 7 | 7.0 |
+| Bored friend on day 5 | 7 | 6 | 7 | 5 | 7 | 8 | 5 | 5 | 6.3 |
+| **Mean** | 6.5 | 6.5 | 7.8 | 5.3 | 7.7 | 7.8 | 6.3 | 6.7 | **6.83** |
+
+What hurt, checked in the code: a rebirth wipes a megaproject whose last stage is still building, days 8 to 14 bring nothing new, one tap in Landfall loses troops, and choices still feel made for you.
+
 ## How to run it again
 
 - Measured half: `python3 tools/fun_score.py` (seeds 1, 2 and 3, 60 days each, about 1 to 3 minutes on 4 cores). It prints each metric, its score and `MEASURED n / 50`.

@@ -197,6 +197,8 @@ var _home_acc := 0.0
 var _say_ms := -100000       # when the status line's message was set
 var _break_ms := -100000     # when a truce break was armed (a second tap breaks)
 var _ally_break_ms := -100000
+var _pull_ms := -100000      # when pulling back was armed, and from whom (0 is open land)
+var _pull_p := -1
 var _chip_keys: Array = []   # what the chips show now (rebuilt only on change)
 var _rp_frame := -1          # the replay frame on the map
 var _was_picking := false
@@ -1537,6 +1539,7 @@ func start_match(d: String, from: Control) -> void:
 	aim_cell = -1
 	_break_ms = -100000
 	_ally_break_ms = -100000
+	_pull_ms = -100000
 	_hud_acc = HUD_S
 	_chip_keys = []
 	view.set_look(profile.current_look())
@@ -2187,7 +2190,7 @@ func _truce_at(at: Vector2) -> void:
 
 func chip_specs() -> Array:
 	## What the chips say now: [{key, text, kind, p}]. kind: "out" (yours, tap
-	## pulls back), "in" (at you), "offer" (tap accepts), "truce" (tap twice
+	## twice pulls back), "in" (at you), "offer" (tap accepts), "truce" (tap twice
 	## breaks), "marked" (a mark, no tap), "ally_ask" (tap asks your truce
 	## partner to ally), "ally" (tap twice breaks the alliance), "strike" (tap arms).
 	var out: Array = []
@@ -2217,7 +2220,7 @@ func chip_specs() -> Array:
 		var f := int(a.get("from", 0))
 		var t := int(a.get("to", 0))
 		if f == 1:
-			out.append({"key": "out%d" % t, "text": "%s %s" % [player_name(t) if t > 0 else "Land", short(float(a.get("troops", 0.0)))], "kind": "out", "p": t})
+			out.append({"key": "out%d" % t, "text": "Pull back?" if _pull_armed(t) else "%s %s" % [player_name(t) if t > 0 else "Land", short(float(a.get("troops", 0.0)))], "kind": "out", "p": t})
 		elif t == 1:
 			ins[f] = float(ins.get(f, 0.0)) + float(a.get("troops", 0.0))
 	for f in ins:
@@ -2278,6 +2281,10 @@ func _break_ally_tap() -> void:
 	_say("Allied with %s. Tap again to break it: you'd be a traitor and nobody would trust you" % player_name(ally), true)
 
 
+func _pull_armed(p: int) -> bool:
+	return _pull_p == p and Time.get_ticks_msec() - _pull_ms < BREAK_MS
+
+
 func _on_chip(c: Chip) -> void:
 	if phase != "play" or sim == null or held() or not c.has_meta("spec"):
 		return
@@ -2291,6 +2298,15 @@ func _on_chip(c: Chip) -> void:
 			for a in sim.attacks():
 				if int(a.get("from", 0)) == 1 and int(a.get("to", -1)) == p:
 					before = float(a.get("troops", 0.0))
+			if not _pull_armed(p):
+				# Two taps, like breaking a truce: a phone has no hint to hover.
+				_pull_p = p
+				_pull_ms = Time.get_ticks_msec()
+				Kit.tick()
+				_say("Tap again to pull back: you lose %d of %d" % [int(round(before * LfSim.RETREAT_LOSS)), int(round(before))], true)
+				_refresh_chips()
+				return
+			_pull_ms = -100000
 			if sim.retreat(1, p):
 				Kit.tick()
 				_say("Pulled back from %s: lost %d" % [player_name(p) if p > 0 else "open land", int(round(before * LfSim.RETREAT_LOSS))])

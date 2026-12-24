@@ -474,9 +474,26 @@ static func back_pct() -> String:
 	return _pct(1.0 - Data.TERM_BREAK_FEE)
 
 
-static func per_day(rate: float, days: int) -> String:
-	## A term's total rate as "24% a day", so terms compare with each other.
-	return "%s%% a day" % str(int(round(rate / float(maxi(1, days)) * 100.0)))
+static func week_gain(amt: float, rate: float, days: int, room: float) -> float:
+	## What locking amt earns in a week, as a share of amt: every term of this
+	## length that ends within 7 days, each renewed with all it paid back (never
+	## more than room locked at once). So terms of any length compare fairly.
+	if amt <= 0.0:
+		return 0.0
+	var v := amt
+	for i in range(int(7.0 / float(maxi(1, days)))):
+		v += minf(v, maxf(room, amt)) * rate
+	return v / amt - 1.0
+
+
+static func week_text(amt: float, rate: float, days: int, room: float) -> String:
+	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), ", renewed" if days < 7 else ""]
+
+
+static func lockable() -> float:
+	## The cash you could lock now, else the whole room.
+	var most := minf(maxf(Game.cash, 0.0), Game.term_cap_left())
+	return most if most >= 1.0 else maxf(1.0, Game.term_cap_left())
 
 
 static func when_text(unix: float) -> String:
@@ -497,7 +514,7 @@ func _refresh_terms() -> void:
 		var row: Row = it[0]
 		var d: int = it[1]
 		var rate: float = it[2]
-		var line := "Back %s · %s" % [when_text(Game.now() + float(d) * 86400.0), per_day(rate, d)]
+		var line := "Back %s · %s" % [when_text(Game.now() + float(d) * 86400.0), week_text(lockable(), rate, d, room)]
 		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], PAUSED if not Game.loan().is_empty() else line)
 		# Plain bold text: these are choices, not the page's main button (Deposit is).
 		Plain.price(row, "+%s%%" % _pct(rate))
@@ -557,7 +574,8 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	var cur := [most]
 	var show := func():
 		amt.text = Game.money_short(cur[0])
-		back.text = "%s back on %s · %s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0), per_day(rate, days)]
+		back.text = "%s back on %s · %s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0),
+			week_text(cur[0], rate, days, Game.term_cap_left())]
 		go.text = "Lock %s" % Game.money_short(cur[0])
 	for f in [0.25, 0.5, 0.75, 1.0]:
 		var c: Button
@@ -874,7 +892,7 @@ func _dk_term_row(offer: bool) -> Dictionary:
 
 const HOW_CAP_W := 140.0      # "How the bank works": the label column
 const TERM_BAR_MAX := 760.0   # a term's bar on a wide window
-const TERM_NAME_W := 150.0    # the term and its rate ("+240% · 34% a day")
+const TERM_NAME_W := 150.0    # the term and its rate ("+30% · +527% a week, renewed")
 const TERM_GET_W := 200.0     # what it gets you, or why not
 const TERM_ROW_GAPS := 76.0 + 16.0 * 4.0   # the button and the gaps
 var _dk_name_w := TERM_NAME_W   # the ladder's columns now (_dk_align_cols)
@@ -956,7 +974,7 @@ func _dk_refresh_terms() -> void:
 		var rate: float = it["rate"]
 		var back := when_text(Game.now() + float(d) * 86400.0)
 		(it["name"] as Label).text = "%d day%s" % [d, "" if d == 1 else "s"]
-		(it["sub"] as Label).text = "+%s%% · %s" % [_pct(rate), per_day(rate, d)]
+		(it["sub"] as Label).text = ("+%s%% · " % _pct(rate) if d < 7 else "") + week_text(amt, rate, d, room)
 		(it["bar"] as DeskBank.TermBar).set_bar(float(d), span, -1.0, "Back " + back)
 		var g: Label = it["get"]
 		if has_loan:

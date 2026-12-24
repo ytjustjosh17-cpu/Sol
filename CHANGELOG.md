@@ -1,5 +1,11 @@
 # Changelog
 
+## Fewer traps
+
+- Landfall: pulling an attack back takes a second tap, and the first says how many troops it costs. One tap used to do it with no warning on a phone.
+- Bank: terms compare by what they earn in a week, renewed with all they paid back ("+30% · +527% a week, renewed"). "34% a day" made 7 days look best even when renewing a 1-day term pays more.
+- The casino company's House edge no longer says "0% earned" before it has a result.
+
 ## Bug hunt round 4: plans, small phones, time away
 
 - Run plans warn before the choice closes ("Choose before your 4th company or in 45m: Calm otherwise"), say when one was picked for you, and show their effect on the Rebirth page and in its forecast.
@@ -15,6 +21,8 @@
 - The guide's ring and card wait while a page covers Earn.
 - Spend by branch can't buy on a double tap. Roulette's mat survives turning the phone. Stocks rows keep their lines.
 - Rebirth pays a running job only for the time it has run.
+
+
 
 Released as v1.12.12.
 

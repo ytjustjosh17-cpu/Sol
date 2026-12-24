@@ -304,6 +304,53 @@ func _shown_is_paid() -> void:
 		g._accrue(60.0)
 		var paid_day: float = (g.staked(sym) - st0) / st0 * 60.0 * 24.0 * 100.0
 		_ok(absf(float(la["day"]) - paid_day) <= paid_day * 1e-4 and bool(la["capped"]) == bool(spec[2]), "%s lock: shown %.5f%% a day, paid %.5f%% (past the limit: %s)" % [sym, float(la["day"]), paid_day, la["capped"]])
+	# Terms side by side: the "a week" figure is what a week of them pays,
+	# each renewed with all it paid back, small locks and full ones.
+	if not g.loan().is_empty():
+		g.cash = 1.0e12
+		g.repay_loan(1.0e12)
+	g.bank["terms"] = []
+	g.claim_all("term")
+	var cash_was: float = g.cash
+	var clock_was: float = g.sim_time   # this suite holds the clock: put it back as it was
+	var seen_was := float(g.counters.get("clock_seen", 0.0))
+	g.sim_time = g.now()
+	for full_lock in [false, true]:
+		for tr in Data.TERMS:
+			var days := int(tr[0])
+			var cap: float = g.term_cap()
+			var amt: float = cap if full_lock else cap / 100.0
+			var says: String = bp_s.week_text(amt, float(tr[1]), days, cap)
+			var got: float = amt
+			for i in int(7.0 / float(days)):
+				g.cash = minf(got, cap)
+				var kept: float = got - g.cash
+				g.open_term(days, g.cash)
+				g.sim_time += float(days) * 86400.0 + 1.0
+				g._tick_terms()
+				g.claim_all("term")
+				got = kept + g.cash
+			_ok(says.trim_suffix(", renewed") == "+%d%% a week" % int(round((got / amt - 1.0) * 100.0)), "a %d-day term's week (%s): %s, paid +%.1f%%" % [days, "full" if full_lock else "small", says, (got / amt - 1.0) * 100.0])
+	g.sim_time = clock_was
+	g.counters["clock_seen"] = seen_was
+	# The casino company: no half line before the last edge has a result.
+	g.cash = 1.0e12
+	if not g.biz.has("gaming"):
+		g.rebirth["nodes"]["u_casino"] = true
+		g._rb_cache = {}
+		g.open_business("gaming", "Casino")
+	var ed = load("res://scripts/business_detail.gd").new("gaming")
+	main.push(ed)
+	await create_timer(0.6).timeout
+	ed.refresh()
+	_ok(g.biz.has("gaming") and not g.house_compare()["ready"] and ed._tw_note.text.begins_with("Visitors") and not ed._tw_note.text.contains("earned"), "House edge says nothing of the last edge until it knows (%s)" % ed._tw_note.text.replace("\n", " / "))
+	main.pop()
+	await create_timer(0.4).timeout
+	g.biz.erase("gaming")
+	g.rebirth["nodes"].erase("u_casino")
+	g._rb_cache = {}
+	g.cash = cash_was
+	g.recalc()
 	# A share's % a day on its row is its dividend at today's price.
 	g.buy_asset("share", "NRV", 1000.0)
 	var q: float = g.holding(g.shares, "NRV")
