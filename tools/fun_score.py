@@ -117,6 +117,10 @@ def measure(r: dict) -> dict:
     out["dead"] = (dead, {"after day 40": share(late, lambda v: v["beats"] == 0 and v["steps"] == 0) if late else None})
     # 3. Choice depth: visits whose best buys hold 2+ distinct options within 20%.
     out["choice"] = (share(V, lambda v: v["near"] >= 2), {"mean options near the best": round(st.mean(v["near"] for v in V), 2)})
+    # Beside it, never in the total: visits where Next shows two directions
+    # ("Faster now" and "Bigger later"), as the visit starts and as it ends.
+    if all("two" in v and "two_end" in v for v in V):
+        out["choice"][1]["two directions, not scored"] = {"visit starts": round(share(V, lambda v: v["two"]), 2), "visit ends": round(share(V, lambda v: v["two_end"]), 2)}
     # 4. Variety: inverse Simpson index of income by source, and of play time
     # (tycoon visit, Landfall matches, video recordings).
     src = E["src"]

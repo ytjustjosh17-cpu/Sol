@@ -1746,11 +1746,19 @@ const SMART_FULL := 200             # a2 M4: company buys between full re-ranks 
 # late company buys and took most of a late press.
 const SMART_PARK := ["savings", "term", "loan", "crypto", "gpu", "cool"]
 const SMART_PARK_H := 168.0
+# What a press chases: "fast" the quickest payback (as before), "big" the buy
+# that adds the most an hour within SMART_REACH_H of income, "plan" what this
+# run's plan asks for. The last two save up: until the target can be bought, a
+# press only makes buys that pay back before then.
+const SMART_GOALS := ["fast", "big", "plan"]
+const SMART_REACH_H := 24.0
+const SMART_PLANS := ["landlord", "market"]   # plans where "plan" beat both others (BALANCE.md)
+const NEXT_BIG_X := 2.0      # Next shows a second direction when it adds this much more an hour
 
 
 static func smart_defaults() -> Dictionary:
 	## Not set up yet: the first press asks. Companies on (as before 1.4.x).
-	return {"set": false, "biz": true, "shares": false, "crypto": false, "bank": false, "prop": false, "frac": 0.5}
+	return {"set": false, "biz": true, "shares": false, "crypto": false, "bank": false, "prop": false, "frac": 0.5, "goal": "fast"}
 
 
 static func smart_clean(v) -> Dictionary:
@@ -1768,6 +1776,9 @@ static func smart_clean(v) -> Dictionary:
 		for x in SMART_FRACS:
 			if absf(float(f) - float(x)) < 0.01:
 				out["frac"] = float(x)
+	var gl = d.get("goal", "fast")
+	if typeof(gl) == TYPE_STRING and String(gl) in SMART_GOALS:
+		out["goal"] = String(gl)
 	return out
 
 
@@ -1953,6 +1964,77 @@ var _smart_dry := false   # smart_preview: buys only change the records, then al
 var _smart_dry_park := {}  # kind -> what a preview has parked there (its caps don't move in a preview)
 
 
+var _smart_save: Array = []   # the buy the last press is saving for, or []
+
+
+func smart_goal(allow: Dictionary = {}) -> String:
+	## The goal a press chases now. "plan" is the quickest payback in a run
+	## whose plan it does nothing for.
+	var gl := String((smart_spend if allow.is_empty() else allow).get("goal", "fast"))
+	return "fast" if gl == "plan" and not smart_plan_on() else gl
+
+
+func smart_plan_on() -> bool:
+	return String(run_twist()["id"]) in SMART_PLANS
+
+
+func _smart_target(goal: String, ok: Dictionary) -> Array:
+	## The buy "big" or "plan" saves for: [payback, kind, id, price] within
+	## SMART_REACH_H of income, or [].
+	var reach := cash + maxf(0.0, income_per_hour) * SMART_REACH_H
+	var best: Array = []
+	var top := -INF
+	if goal == "plan" and String(run_twist()["id"]) == "landlord":
+		if bool(ok.get("prop", false)):
+			for x in _smart_other(reach, {"prop": true}, "prop"):
+				if String(x[1]) == "prop" and -float(x[3]) > top:
+					best = x
+					top = -float(x[3])
+		return best
+	if not bool(ok.get("biz", true)):
+		return []
+	var all: Array = _smart_options(reach).filter(func(x): return String(x[1]) != "office")
+	if goal == "plan":
+		# Open market: the company in demand nearest its next expansion.
+		for x in all:
+			var id := String(x[2])
+			if not String(x[1]) in ["unit", "expand"] or expanding(id) or int(biz[id]["stage"]) >= Data.MAX_STAGE or demand_mult(id) <= 1.0:
+				continue
+			var bill := expansion_cost(id) + float(maxi(0, capacity(id) - int(biz[id]["units"]))) * unit_price(id)
+			if bill <= reach and -bill > top:
+				best = x
+				top = -bill
+		return best
+	all.append_array(_smart_open_opt(reach))
+	for x in all:
+		if float(x[0]) > 0.0 and float(x[3]) / float(x[0]) > top:
+			best = x
+			top = float(x[3]) / float(x[0])
+	return best
+
+
+func _smart_goal_pick(opts: Array, budget: float, frac: float, ok: Dictionary) -> Array:
+	## What a press buys next for its goal (SMART_GOALS).
+	var goal := smart_goal(ok)
+	if goal == "fast":
+		return _smart_pick(opts)
+	var t := _smart_target(goal, ok)
+	_smart_save = []
+	if t.is_empty():
+		return _smart_pick(opts)
+	if float(t[3]) <= budget:
+		return t
+	_smart_save = t
+	var wait := (float(t[3]) / frac - cash) / maxf(1.0, income_per_hour)
+	return _smart_pick(opts.filter(func(x): return float(x[0]) <= wait))
+
+
+func _smart_save_text(frac: float) -> String:
+	## "Saving for Hotel stage 3 · 3h 10m": when a press could buy it.
+	var t: Array = _smart_save
+	return "Saving for %s · %s" % [_smart_name(t), _wait_text(_afford_s(float(t[3]) / frac))]
+
+
 static func _smart_pick(opts: Array) -> Array:
 	## The option a press buys next: the quickest payback among buys that
 	## raise income an hour; parking (SMART_PARK) only when none of those
@@ -1987,7 +2069,7 @@ func smart_preview(frac := -1.0, allow: Dictionary = {}) -> Dictionary:
 	_smart_dry_park = {}
 	var got: Array = []
 	got = spend_smart(frac, ok)
-	var out := {"spend": 0.0, "gain_h": smart_gain_h, "later_h": smart_later_h}
+	var out := {"spend": 0.0, "gain_h": smart_gain_h, "later_h": smart_later_h, "saving": smart_why if not _smart_save.is_empty() else ""}
 	for g in got:
 		out["spend"] = float(out["spend"]) + float(g["spent"])
 	_smart_dry = false
@@ -2010,7 +2092,7 @@ func smart_preview_text(frac := -1.0, allow: Dictionary = {}) -> String:
 	## The sheet's line: "Next press: £1.2B for +£12.4M/h", from smart_preview.
 	var p := smart_preview(frac, allow)
 	if float(p["spend"]) < 1.0:
-		return "Next press: nothing to buy now"
+		return String(p.get("saving", "")) if String(p.get("saving", "")) != "" else "Next press: nothing to buy now"
 	var gt := smart_gain_text(float(p["gain_h"]), float(p["later_h"]))
 	if gt == "Income the same":
 		return "Next press: %s. Income the same" % money_short(float(p["spend"]))
@@ -2040,6 +2122,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	# Smart spend only ever spends cash, never the bank (the owner's rule: to
 	# spend savings, withdraw them first). Every other buy works the same way.
 	smart_why = ""
+	_smart_save = []
 	smart_gain_h = 0.0
 	smart_later_h = 0.0
 	recalc()   # income now (a boost may have ended since the last recalc), so the change is the press's alone
@@ -2093,7 +2176,12 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 				since_full = SMART_FULL   # nothing left from the last ranking: rank afresh once
 				continue
 			break
-		var o: Array = _smart_pick(opts)
+		var o: Array = _smart_goal_pick(opts, cash - keep, frac, ok_kinds)
+		if o.is_empty():
+			if since_full > 0:
+				since_full = SMART_FULL
+				continue
+			break
 		var c0 := cash
 		var eg := expand_gain(String(o[2])) if String(o[1]) == "expand" else 0.0
 		var bought := _smart_buy(o)
@@ -2167,6 +2255,8 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 		GameLog.info("game", "Spend smart: %d buys, %s spent, %s/h now, %s/h when built" % [out.size(), money_short(cash_spent_sum(out)), money_short(smart_gain_h), money_short(smart_later_h)])
 	else:
 		smart_why = _smart_why_text(cash - keep, ok_kinds)
+		if not _smart_save.is_empty():
+			smart_why = _smart_save_text(frac)
 	return out
 
 
@@ -8024,7 +8114,7 @@ func _work_out_next_step() -> Dictionary:
 	# 2. A useful buy you can afford now (best payback first).
 	for o in opts:
 		if float(o[3]) <= cash and String(o[1]) != "open":
-			return _ns_make("%s · %s" % [_buy_text(o), money_short(float(o[3]))], "ready", String(o[2]), float(o[3]))
+			return _next_pair(_ns_make("%s · %s" % [_buy_text(o), money_short(float(o[3]))], "ready", String(o[2]), float(o[3])), o, opts)
 	# 3. The next buy: the cheapest of the few that pay back best (and a new
 	# company or the next Away time step if cheaper).
 	var cand: Array = opts.filter(func(o): return String(o[1]) != "open").slice(0, 5)
@@ -8065,6 +8155,41 @@ func _work_out_next_step() -> Dictionary:
 	if rebirth_good_time():   # C2: only when the Rebirth page says Good time
 		return _ns_make("Rebirth now for %s points" % group(rebirth_pending()), "rebirth", "rebirth")
 	return _ns_make(tap_words(), "goal", "")
+
+
+func _next_pair(st: Dictionary, fast: Array, opts: Array) -> Dictionary:
+	## Next with two directions, when they really differ and the bigger one
+	## has to be saved for (buying the quick one now puts it off): st["pair"] =
+	## [quickest payback, most income an hour within SMART_REACH_H], each
+	## {title, text, gain, wait_s, target, cost}. The gain is what the buy adds.
+	var reach := cash + maxf(0.0, income_per_hour) * SMART_REACH_H
+	var big: Array = []
+	for o in opts:
+		if String(o[1]) in ["unit", "expand", "step"] and float(o[3]) <= reach and is_finite(float(o[0])) and float(o[0]) > 0.0:
+			if big.is_empty() or float(o[3]) / float(o[0]) > float(big[3]) / float(big[0]):
+				big = o
+	if big.is_empty() or String(big[2]) == String(fast[2]) or float(big[3]) <= cash or float(big[3]) / float(big[0]) < NEXT_BIG_X * float(fast[3]) / float(fast[0]):
+		return st
+	var pair: Array = []
+	for e in [["Faster now", fast], ["Bigger later", big]]:
+		var o: Array = e[1]
+		pair.append({"title": e[0], "text": _buy_short(o), "gain": float(o[3]) / float(o[0]), "wait_s": _afford_s(float(o[3])), "target": String(o[2]), "cost": float(o[3])})
+	st["pair"] = pair
+	return st
+
+
+func _buy_short(o: Array) -> String:
+	## A buy in a half-width button: "Hotel floor", "Hotel stage 3".
+	var nm := String(Data.business(String(o[2]))["name"])
+	match String(o[1]):
+		"unit": return "%s: 1 %s" % [nm, String(Data.business(String(o[2]))["unit"])]
+		"expand": return "%s stage %d" % [nm, int(biz[String(o[2])]["stage"]) + 1]
+	return "%s upgrade" % nm
+
+
+static func pair_line(d: Dictionary) -> String:
+	## "+£4.2M/h · now", "+£40M/h · 3h 10m"
+	return "+%s/h · %s" % [money_short(float(d["gain"])), "now" if float(d["wait_s"]) <= 0.0 else _wait_text(float(d["wait_s"]))]
 
 
 func _afford_s(cost: float) -> float:

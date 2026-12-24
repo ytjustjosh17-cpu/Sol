@@ -570,6 +570,7 @@ class NextCard extends Button:
 	var cap: Label
 	var text_l: Label
 	var chev: Icon
+	var pair: NextPair
 
 	func _init() -> void:
 		name = "NextCard"
@@ -616,6 +617,12 @@ class NextCard extends Button:
 		chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(chev)
 		custom_minimum_size.y = 64
+		pair = NextPair.new()
+		pair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(pair)
+		pair.visibility_changed.connect(func():
+			m.visible = not pair.visible
+			self_modulate.a = 0.0 if pair.visible else 1.0)   # two panels of their own, not one behind both
 
 	func set_new(on: bool, t: String) -> bool:
 		## C1: "New" over a system's line, two lines where it needs them.

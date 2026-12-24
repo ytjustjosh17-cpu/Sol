@@ -10,11 +10,17 @@ signal changed
 const KINDS := [["biz", "briefcase", "Companies", "SmartBiz"], ["shares", "chart-line-up", "Shares", "SmartShares"],
 	["crypto", "coins", "Crypto", "SmartCrypto"], ["bank", "bank", "Bank", "SmartBank"], ["prop", "home", "Property", "SmartProp"]]
 const FRAC_WORDS := ["A quarter", "Half", "All"]
+const GOAL_WORDS := {"fast": ["Faster now", "Buys what pays back quickest."],
+	"big": ["Bigger later", "Saves for what adds the most income."],
+	"plan": ["This plan", "Buys what this run's plan asks for."]}
 const GATED := {"bank": "bank", "prop": "property"}   # C1: switch -> the unlock it waits for
 
 var value: Dictionary          # the settings as chosen here (Game.smart_clean form)
 var live := false              # true: every change saves at once (Settings)
 var seg: Segmented
+var goal_seg: Segmented     # what a press chases (Game.SMART_GOALS)
+var goal_l: Label
+var _goals: Array = []
 var preview: Label             # "Next press: £1.2B for +£12.4M/h"
 var _sw := {}                  # key -> [Switch, Row]
 
@@ -27,6 +33,7 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 	var desk := Kit.desktop
 	# A wide but low window (a sideways phone, an 800x600 window): the sheet's
 	# switches in two columns, so "Each press spends" shows above Save.
+	_goal_rows(in_card)
 	var into: Container = self
 	if not in_card and not desk and Kit.sheet_width() >= 480.0 and Kit.units.y < 720.0:
 		var g := GridContainer.new()
@@ -50,7 +57,7 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 			r.set_meta("fixed_h", true)
 			r.custom_minimum_size.y = Kit.row_h(true)
 		if not in_card:
-			r.custom_minimum_size.y = 52 if not desk else r.custom_minimum_size.y
+			r.custom_minimum_size.y = (48 if _low() else 52) if not desk else r.custom_minimum_size.y
 		var on := bool(value[key])
 		r.set_texts(String(k[2]), "", _word(on))
 		var sw := Switch.new(on)
@@ -110,6 +117,47 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 	_preview()
 
 
+func _goal_rows(in_card: bool) -> void:
+	## The goal first: Faster now, Bigger later, and This plan in a run whose
+	## plan it helps. One line under it says what the choice does.
+	_goals = ["fast", "big"] + (["plan"] if Game.smart_plan_on() or String(value["goal"]) == "plan" else [])
+	var m := MarginContainer.new()
+	for side in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + side, (12 if Kit.desktop else 16) if in_card else 0)
+	m.add_theme_constant_override("margin_top", 12 if in_card else 0)
+	m.add_theme_constant_override("margin_bottom", 6)
+	add_child(m)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	m.add_child(col)
+	var words: Array = []
+	for g in _goals:
+		words.append(GOAL_WORDS[g][0])
+	goal_seg = Segmented.new(words)
+	goal_seg.name = "SmartGoal"
+	goal_seg.select(maxi(0, _goals.find(String(value["goal"]))))
+	goal_seg.changed.connect(func(i: int):
+		value["goal"] = String(_goals[i])
+		Kit.haptic("selection")
+		_goal_line()
+		_changed())
+	col.add_child(goal_seg)
+	goal_l = UI.label("", Kit.fs_caption(), UI.sub())
+	goal_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(goal_l)
+	_goal_line()
+	goal_l.visible = in_card or not _low()
+
+
+static func _low() -> bool:
+	## A 568-high phone: the sheet keeps to its short lines so all of it shows.
+	return not Kit.desktop and Kit.units.y < 700.0
+
+
+func _goal_line() -> void:
+	goal_l.text = String(GOAL_WORDS[String(value["goal"])][1])
+
+
 func _preview() -> void:
 	preview.text = Game.smart_preview_text(float(value["frac"]), value)
 
@@ -130,6 +178,10 @@ func sync(v: Dictionary) -> void:
 		if (e[0] as Switch).on != bool(value[key]):
 			(e[0] as Switch).set_on(bool(value[key]))
 		(e[1] as Row).set_texts(String(k[2]), "", _word(bool(value[key])))
+	var gi := _goals.find(String(value["goal"]))
+	if gi >= 0 and goal_seg.index != gi:
+		goal_seg.select(gi)
+	_goal_line()
 	var i := Game.SMART_FRACS.find(float(value["frac"]))
 	if i >= 0 and seg.index != i:
 		seg.select(i)

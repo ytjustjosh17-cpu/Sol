@@ -425,6 +425,9 @@ func _spend() -> void:
 				_smart_bench()
 			var t_us := Time.get_ticks_usec()
 			var inc0: float = g.income_shown_h()
+			# SIM_GOAL=big|plan: the press's goal, from run SIM_GOAL_FROM on.
+			if OS.get_environment("SIM_GOAL") != "":
+				g.smart_spend["goal"] = OS.get_environment("SIM_GOAL") if run >= int(OS.get_environment("SIM_GOAL_FROM")) else "fast"
 			var sm_got: Array = g.spend_smart_now()
 			if OS.get_environment("SIM_SMART_LOG") == "1" and not sm_got.is_empty():
 				_smart_log(sm_got, inc0)

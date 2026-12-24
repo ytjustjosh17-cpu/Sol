@@ -1252,6 +1252,27 @@ func _run() -> void:
 	await create_timer(3.2).timeout
 	g.flush_changes()
 	await _shot("01f_earn_next_step")
+	# Next with two directions: no reward waiting, and cash for a small buy only.
+	var keep_rw: Array = g.rewards.duplicate(true)
+	var keep_c: float = g.cash
+	g.rewards = []
+	var ns := {}
+	for k in 40:
+		g.cash = maxf(1000.0, g.income_per_hour * 24.0 * pow(0.7, k))
+		g._ns_cache = {}
+		ns = g.next_step()
+		if ns.has("pair"):
+			break
+	print("NEXT PAIR ", ns)
+	g.flush_changes()
+	if main._pages[0]._away != null:
+		main._pages[0]._away.visible = false
+	main._pages[0].refresh()
+	await create_timer(0.6).timeout
+	await _shot("01g_earn_two_ways")
+	g.rewards = keep_rw
+	g.cash = keep_c
+	g._ns_cache = {}
 	# The Away card after a long gap with a loan: payments fell due while away,
 	# so its new parts (capped hours, loan repaid, what Claim holds) all show.
 	g.cash = 5.0e6

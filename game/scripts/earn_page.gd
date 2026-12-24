@@ -59,6 +59,7 @@ var _spend: HeadBtn
 var _next: Button           # one quiet row under the cash: what to do next
 var _next_cap: Label
 var _next_l: Label
+var _pair: NextPair   # two directions in place of the one line (Game.next_step "pair")
 var _next_chev: Icon
 var _next_target := ""
 var _next_text := ""
@@ -184,6 +185,9 @@ func _ready() -> void:
 	_next.add_child(_next_l)
 	_next_chev = Icon.new("chevron", UI.TEXT, 16.0)
 	_next.add_child(_next_chev)
+	_pair = NextPair.new()
+	_pair.picked.connect(_go_pair)
+	_next.add_child(_pair)
 	_next.resized.connect(_fit_next)
 
 	_card = TowerCard.new()
@@ -773,7 +777,9 @@ func _place_next(at: Vector2, width: float) -> void:
 
 
 func _next_h(width: float) -> float:
-	## 48, or 64 when a New line needs two lines at this width (C1).
+	## 48, or 64 when a New line needs two lines at this width (C1), or for two directions.
+	if _pair.visible:
+		return NEXT_H_TWO
 	var two := _next_new != "" and _next_text_w(_next_l.text) > width - 16.0 - UI.REG.get_string_size(_next_cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_CAPTION).x - 10.0 - 30.0
 	_next_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if two else TextServer.AUTOWRAP_OFF
 	_next_l.clip_text = not two
@@ -789,6 +795,7 @@ func _fit_next() -> void:
 	## long lines end in "...".
 	var cw := UI.REG.get_string_size(_next_cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_CAPTION).x
 	var nh := _next.size.y if _next.size.y > 0.0 else NEXT_H
+	_pair.size = _next.size
 	_next_cap.position = Vector2(16, 0)
 	_next_cap.size = Vector2(cw, nh)
 	var x := 16.0 + cw + 10.0
@@ -971,13 +978,20 @@ func _refresh_next() -> void:
 		show = txt != ""
 	var new_id := target.trim_prefix("unlock:") if show and target.begins_with("unlock:") else ("night" if show and target == "night" else "")
 	var relayout := show != _next.visible or new_id != _next_new
+	var pr: Array = Game.next_step().get("pair", []) if show and txt == String(Game.next_step().get("text", "")) else []
+	if _pair.set_pair(pr):
+		relayout = true
+		for st in ["normal", "hover", "focus", "disabled", "pressed"]:   # two panels of their own, not one behind both
+			_next.add_theme_stylebox_override(st, StyleBoxEmpty.new() if not pr.is_empty() else UI.box(UI.PANEL.lerp(UI.RAISED, 0.7) if st == "pressed" else UI.PANEL, 16))
+		for c in [_next_cap, _next_l]:
+			(c as Control).visible = pr.is_empty()
 	if new_id != _next_new:
 		_next_new = new_id
 		_next_cap.text = "New" if new_id != "" else "Next"
 	if show:
 		_next_target = target
 		_next.mouse_filter = Control.MOUSE_FILTER_STOP if target != "" else Control.MOUSE_FILTER_IGNORE
-		_next_chev.visible = target != ""
+		_next_chev.visible = target != "" and pr.is_empty()
 		_next_l.add_theme_color_override("font_color", col)
 		if txt != _next_text:
 			_next_text = txt
@@ -1014,6 +1028,17 @@ func _open_unlock(id: String) -> void:
 		"property":
 			Game.ui["invest_tab"] = 1
 			open_tab.emit(2)
+
+
+func _go_pair(tg: String) -> void:
+	## One of the two directions: its company's page, like the one-line step.
+	if Kit.desktop:
+		if not _dk_waking():
+			Kit.tick()
+			_dk_go(tg)
+		return
+	_next_target = tg
+	_on_next()
 
 
 func _on_next() -> void:
@@ -1458,7 +1483,7 @@ func _spend_settings() -> Control:
 	var form: Control = Lazy.script(Lazy.SMART_SPEND_FORM).new(Game.smart_spend, false, false)
 	form.custom_minimum_size.x = Kit.sheet_width() - (48.0 if Kit.desktop else 40.0)
 	var first := not Game.smart_spend_set()
-	return Kit.sheet("Smart spend", "Fastest payback first.", [
+	return Kit.sheet("Smart spend", "", [
 		{"text": "Save", "style": "primary", "call": func():
 			Game.set_smart_spend(form.value)
 			Kit.haptic("success")
@@ -1969,6 +1994,7 @@ func _build_desk() -> void:
 	_dk_rcol.add_child(_dk_rbox)
 	# The next step first; the away card takes its place while it shows.
 	_dk_next = _ed().NextCard.new()
+	_dk_next.pair.picked.connect(_go_pair)
 	_dk_next.pressed.connect(_on_next_desk)
 	_dk_rbox.add_child(_dk_next)
 	var sb := UI.box(UI.PANEL, Kit.radius(), 16, 14)
@@ -2256,6 +2282,7 @@ func _refresh_next_desk() -> void:
 		_:
 			tip += "\nClick to go there"
 	_dk_next.set_step(words, tip, tg != "", kind == "hint" or kind == "")
+	_dk_next.pair.set_pair(st.get("pair", []) if words == String(st.get("text", "")) else [])
 
 
 func _on_next_desk() -> void:

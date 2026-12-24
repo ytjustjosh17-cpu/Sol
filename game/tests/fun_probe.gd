@@ -139,6 +139,15 @@ func _fp_choice() -> Array:
 	return [near.size(), all.size()]
 
 
+func _fp_two_ways() -> bool:
+	## Next would show two directions now, rewards aside (Game._next_pair).
+	var rw: Array = g.rewards
+	g.rewards = []
+	var on: bool = g._work_out_next_step().has("pair")
+	g.rewards = rw
+	return on
+
+
 func _session(visit_s: float) -> void:
 	if g.started_at > 0.0 and fp_earned0 == 0.0:
 		fp_earned0 = g.total_earned
@@ -147,7 +156,7 @@ func _session(visit_s: float) -> void:
 	var ch := _fp_choice()
 	var away_h: float = (g.sim_time - fp_last_t) / 3600.0 if fp_visits > 0 else 0.0
 	fp_visit = {"day": snappedf(_fp_day(), 0.001), "run": run, "play_min": snappedf(fp_play / 60.0, 0.01), "len_min": snappedf(visit_s / 60.0, 0.01),
-		"near": ch[0], "opts": ch[1], "away_h": snappedf(away_h, 0.01), "inc_h": g.income_per_hour,
+		"near": ch[0], "opts": ch[1], "two": _fp_two_ways(), "away_h": snappedf(away_h, 0.01), "inc_h": g.income_per_hour,
 		"away_earned": g.total_earned - fp_earned0 if fp_visits > 0 else 0.0}
 	fp_steps0 = _steps()
 	fp_hab0 = _fp_habits()
@@ -156,6 +165,7 @@ func _session(visit_s: float) -> void:
 	var pend := fp_pending.duplicate()
 	fp_pending = {}
 	super._session(visit_s)
+	fp_visit["two_end"] = _fp_two_ways()
 	fp_pending.merge(pend)
 	fp_play += visit_s
 	fp_visits += 1
