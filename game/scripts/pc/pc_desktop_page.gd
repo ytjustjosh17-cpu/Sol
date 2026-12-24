@@ -35,6 +35,7 @@ func _sync() -> void:
 		if buy_view != null:
 			buy_view.queue_free()
 			buy_view = null
+			scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # the desktop fills the page
 		_build_shell()
 	elif not own and buy_view == null:
 		if shell != null:
@@ -132,7 +133,28 @@ func _build_buy() -> void:
 	buy_b = button("Buy a PC", true, _buy)
 	buy_b.name = "BuyPc"
 	v.add_child(buy_b)
+	_buy_pic = pic
+	if not Kit.desktop:
+		pc.minimum_size_changed.connect(_fit_buy)
+		if not scroll.resized.is_connected(_fit_buy):
+			scroll.resized.connect(_fit_buy)
+		_fit_buy.call_deferred()
 	refresh()
+
+
+var _buy_pic: Control
+
+
+func _fit_buy() -> void:
+	## A split screen: no room for the picture, and if the card is still too
+	## tall the page scrolls (Buy sat under the tab bar, out of reach).
+	if buy_view == null or not is_instance_valid(buy_view) or not is_instance_valid(_buy_pic):
+		if shell != null:
+			scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		return
+	_buy_pic.visible = size.y >= 480.0
+	var need: float = (body.get_parent() as Control).get_combined_minimum_size().y
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if need > size.y - scroll.offset_top + 0.5 else ScrollContainer.SCROLL_MODE_DISABLED
 
 
 func _buy() -> void:

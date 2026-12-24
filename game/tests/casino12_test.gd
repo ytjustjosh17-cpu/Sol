@@ -1825,6 +1825,31 @@ func _wheel2() -> void:
 	_ok(_sheet_words(ws).contains("Bigger slices come up more often"), "wheel: the sheet says what the sizes mean")
 	kit.close_top()
 	await create_timer(0.4).timeout
+	# Short windows: Spin is in view, whole, with nothing scrolled.
+	for sz in [Vector2i(360, 400), Vector2i(640, 360)]:
+		root.size = sz
+		kit.relayout()
+		await create_timer(0.4).timeout
+		g.casino["wheel_day"] = -1
+		WheelSheet.open()
+		await create_timer(0.6).timeout
+		ws = _find_sheet(root)
+		var box: Rect2 = ws._btn.get_viewport().get_visible_rect()
+		var up: Node = ws._btn.get_parent()
+		while up is Control:
+			if up is ScrollContainer:
+				box = box.intersection((up as Control).get_global_rect())
+			up = up.get_parent()
+		_ok(box.grow(0.5).encloses(ws._btn.get_global_rect()) and ws._btn.text == "Spin for free", "wheel: Spin is in view at %s (%s in %s)" % [sz, ws._btn.get_global_rect(), box])
+		ws._spin()
+		while ws._won.is_empty():
+			await process_frame
+		_ok(ws._btn.get_global_rect().size.y > 40.0 and box.grow(0.5).encloses(ws._btn.get_global_rect()), "wheel: and stays there after a spin (%s)" % sz)
+		kit.close_top()
+		await create_timer(0.4).timeout
+	root.size = Vector2i(390, 844)
+	kit.relayout()
+	await create_timer(0.4).timeout
 	seed(CasinoGame.test_seed)
 
 	# Each slot's rules say what its swings mean.

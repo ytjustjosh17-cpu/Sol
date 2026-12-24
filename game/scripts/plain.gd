@@ -165,12 +165,12 @@ static func hours(h: float) -> String:
 
 
 static func signed(v: float) -> String:
-	## A result with its sign: "+£1.2K", "-£40", and "£0" (never "+£0")
+	## A result with its sign: "+£1.2K", "−£40", and "£0" (never "+£0")
 	## when it rounds to nothing.
 	var t := Game.money_short(absf(v))
 	if t == Game.money_short(0.0):
 		return t
-	return ("+" if v > 0.0 else "-") + t
+	return ("+" if v > 0.0 else "−") + t   # a true minus, as on every other result
 
 
 static func change(pct: float) -> String:

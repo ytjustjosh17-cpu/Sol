@@ -112,6 +112,7 @@ func _ready() -> void:
 		_btn.add_theme_font_size_override("font_size", Kit.fs_body())
 		_btn.tooltip_text = "Space or Enter"
 	_btn.pressed.connect(_spin)
+	_btn.set_meta("pin_go", true)   # a short window: Spin stays in view above Close
 	Kit.press_fx(_btn)
 	_right.add_child(_btn)
 	_layout()

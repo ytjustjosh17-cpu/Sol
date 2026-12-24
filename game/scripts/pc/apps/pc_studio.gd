@@ -625,7 +625,7 @@ func _editor_card(t: int) -> Control:
 
 static func editor_texts(t: int) -> Dictionary:
 	## The words on an editor's card (a test compares them with Game).
-	return {"level": str(Game.editor_level(t)), "speed": "%d%% of your PC's" % int(round(Game.editor_speed(t) * 100.0)),
+	return {"level": str(Game.editor_level(t)), "speed": "%d%% of yours" % int(round(Game.editor_speed(t) * 100.0)),
 		"q": str(Game.editor_quality(80, t)), "wage": UI.per_h(Game.editor_wage_h(t))}
 
 

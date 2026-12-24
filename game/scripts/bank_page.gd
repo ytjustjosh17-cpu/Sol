@@ -290,7 +290,7 @@ func _dim_paused() -> void:
 const BTN_WHY_MAX := 24   # longer reasons than this go in the loan's line, not on its button
 const PAUSED := "Paused: loan"   # the one note for savings, terms and deposits while a loan runs
 const OWE_DEPOSIT := PAUSED + ". Pay it off first."
-const AUTO_LINE := "All earnings go here"
+const AUTO_LINE := "Earnings go here"
 const AUTO_TIP := "Every pound you earn goes straight into savings. Cash you hold stays put."
 
 

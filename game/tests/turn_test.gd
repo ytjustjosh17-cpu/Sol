@@ -11,6 +11,7 @@ extends SceneTree
 ## camera mini game mid-take, each kind of open pop-up, and the two-column
 ## pages (Bank, Settings, Head office). After each turn the thing is still
 ## going, the money is the same, the layout fits, and a real tap still works.
+## -- --small: every casino game played by touch at 640x360, 360x400 and 600x400.
 
 const TABLET := Vector2i(768, 1024)
 const TABLET_SIDE := Vector2i(1024, 768)
@@ -187,6 +188,14 @@ func _run() -> void:
 	g.biz["shop"]["units"] = 20
 	g.recalc()
 
+	if "--small" in OS.get_cmdline_user_args():
+		g.grant_node("u_casino")
+		g.grant_node("u_tables")
+		g.buy_chips(2.0e6)
+		await _small()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	await _night()
 	g.grant_node("u_casino")
 	g.grant_node("u_tables")
@@ -400,6 +409,139 @@ func _casino() -> void:
 		await _wait_until(func(): return not _busy(pg, id), 20.0)
 		await _close_all()
 		g.ui.erase("slots_free")
+
+
+# ---- the casino on a split screen and a small phone held sideways (r8) ---------
+
+## The table of each game and the least of it that must show at once.
+const TABLES := {"roulette": ["_board", 140.0], "sicbo": ["_board", 140.0], "blackjack": ["_table", 140.0],
+	"races": ["_track", 90.0], "plinko": ["_board", 130.0], "crash": ["_cab", 120.0], "tower": ["_board", 120.0],
+	"poker": ["area", 100.0], "classic": ["_machine", 130.0], "neon": ["_machine", 130.0], "vault": ["_machine", 130.0], "forge": ["_grid", 130.0]}
+const SMALLS := [Vector2i(640, 360), Vector2i(360, 400), Vector2i(600, 400)]
+
+
+func _clear(pg) -> Rect2:
+	## Where the page can be seen and tapped: under the cash pill, above the
+	## tab bar (at the side on a phone held sideways).
+	var r: Rect2 = pg.get_global_rect()
+	var bar: Rect2 = main._nav.get_global_rect()
+	if bar.size.x > bar.size.y and bar.position.y > r.position.y:
+		r.size.y = minf(r.end.y, bar.position.y) - r.position.y
+	return r
+
+
+func _bring(pg, c: Control) -> float:
+	## Scroll the page as a finger would until most of c shows; how much does.
+	var sc: ScrollContainer = pg.scroll
+	var best := 0.0
+	var at := sc.scroll_vertical
+	var top := int(sc.get_v_scroll_bar().max_value) if sc.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED else 0
+	for y in range(0, top + 24, 24):
+		sc.scroll_vertical = y
+		await process_frame
+		var seen := c.get_global_rect().intersection(_clear(pg)).size.y
+		if seen > best + 0.5:
+			best = seen
+			at = sc.scroll_vertical
+	sc.scroll_vertical = at
+	await _settle(0.05)
+	return best
+
+
+func _tap_here(c: Control) -> void:
+	## A tap where c is now: no help from the test in scrolling to it.
+	var p := c.get_global_rect().get_center()
+	_ev_button(p, true)
+	await process_frame
+	_ev_button(p, false)
+	await _settle(0.15)
+
+
+func _small() -> void:
+	kit.set_dp_scale(1.0)
+	g.reduce_motion = true   # only the layout and the taps are checked here
+	for sz in SMALLS:
+		await _turn(sz, 0.3)
+		for gm in load("res://scripts/casino_page.gd").GAMES:
+			var id := String(gm[0])
+			var where := "%s at %d x %d" % [id, sz.x, sz.y]
+			var script: GDScript = load(String(gm[3]))
+			await _push(script.new(String(gm[4])) if String(gm[4]) != "" else script.new())
+			var pg = main._stack.back()
+			if pg.get_script() != script:
+				_ok(false, "%s opens" % where)
+				continue
+			var want: Array = TABLES[id]
+			var table: Control = pg.get(want[0])
+			var shows := await _bring(pg, table)
+			_ok(shows >= float(want[1]), "%s: the table shows (%d of %d high, %d wanted)" % [where, int(shows), int(table.size.y), int(want[1])])
+			# The bet, by touch.
+			var chips: float = g.chips()
+			if id in ["roulette", "sicbo"]:
+				var key := "red" if id == "roulette" else "big"
+				pg.show_bet(key)
+				await _settle(0.3)
+				var cell: Control = pg._cells[key]
+				var cell_in := cell.get_global_rect().intersection(_clear(pg)).size.y
+				_ok(cell_in >= 24.0, "%s: the %s bet can be reached (%d high in view)" % [where, key, int(cell_in)])
+				await _tap_here(cell)
+				_ok(pg._bets.has(key), "%s: a tap puts a chip down" % where)
+			# The main button, by touch.
+			var go: Control = pg._spin_b if id == "roulette" else (pg._roll_b if id == "sicbo" else pg.go_button())
+			var seen := (await _bring(pg, go)) if go != null else 0.0
+			_ok(go != null and seen >= go.size.y - 1.0, "%s: the main button comes wholly into view (%d)" % [where, int(seen)])
+			if go != null:
+				await _tap_here(go)
+			var began: bool = await _wait_until(func(): return _busy(pg, id) or absf(g.chips() - chips) > 0.01, 3.0)
+			_ok(began, "%s: the main button starts a round" % where)
+			if id == "crash" and pg._running:
+				var cash: Control = pg.go_button()
+				_ok(cash.get_global_rect().intersection(_clear(pg)).size.y >= cash.size.y - 1.0, "%s: Cash out is in view once it climbs" % where)
+			if id == "races":
+				await _settle(0.4)
+				_ok(table.get_global_rect().intersection(_clear(pg)).size.y >= 90.0, "%s: the race is in view when it starts" % where)
+			if id == "tower" and pg._live():
+				await _bring(pg, table)
+				await _wait_until(func(): return not pg.taps_held() and not table.revealing(), 3.0)
+				var b := 0
+				while (g.ui["tower_round"]["layout"][0] as Array).has(b):
+					b += 1
+				var box: Rect2 = table._cell(0, b)
+				box.position += table.global_position
+				_ok(box.size.y >= 28.0 and _clear(pg).grow(1.0).encloses(box), "%s: this floor's boxes are big enough and in view (%s)" % [where, box])
+				_ev_button(box.get_center(), true)
+				await process_frame
+				_ev_button(box.get_center(), false)
+				await _settle(0.3)
+				_ok(int(g.ui["tower_round"].get("step", 0)) == 1, "%s: a tap opens a box" % where)
+			await _finish(pg, id)
+			await _close_all()
+			g.ui.erase("slots_free")
+	g.reduce_motion = false
+	kit.set_dp_scale(0.0)
+	await _turn(PHONE, 0.3)
+
+
+func _finish(pg, id: String) -> void:
+	match id:
+		"crash":
+			if pg._running:
+				pg._on_go()
+		"tower":
+			if pg._live():
+				await _wait_until(func(): return not pg.taps_held(), 3.0)
+				pg._on_go()
+		"poker":
+			await _settle(1.0)
+			if pg._phase == "hold":
+				pg._on_go()
+		"blackjack":
+			await _wait_until(func(): return not pg._revealing, 8.0)
+			if pg._bj.phase == "player":
+				pg._stand_b.pressed.emit()
+	if pg.has_method("finish_for_test"):
+		await pg.finish_for_test()
+	await _wait_until(func(): return not _busy(pg, id), 20.0)
 
 
 # ---- Landfall ------------------------------------------------------------------
