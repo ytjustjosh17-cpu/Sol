@@ -13,6 +13,7 @@ var land := PackedInt32Array()
 var frames: Array = []
 var step_s := 5.0            # seconds of the match between two frames
 var t := 0.0                 # seconds into the play
+var end_s := INF              # the match's length: the last frame is rarely on a sample
 var playing := false
 
 
@@ -21,6 +22,7 @@ func setup(d: Dictionary, hist_s := 5.0) -> bool:
 	land = d.get("land", PackedInt32Array())
 	frames = d.get("frames", [])
 	step_s = hist_s
+	end_s = float(d.get("end", INF))
 	t = 0.0
 	playing = false
 	return frames.size() >= 2 and land.size() > 0
@@ -44,7 +46,7 @@ func frame(i: int) -> PackedByteArray:
 
 func match_time() -> float:
 	## Seconds of the match the shown frame is from.
-	return float(index()) * step_s
+	return minf(float(index()) * step_s, end_s)
 
 
 func start() -> void:

@@ -1657,6 +1657,9 @@ func _strike_and_boats(app) -> void:
 	# The landing: an event makes the ring.
 	app._on_event({"t": "struck", "p": 1, "cell": tgt, "hit": int(sim.owner[tgt])})
 	_ok(not app.view._booms.is_empty(), "a landing shows a ring")
+	app._say_ms = -100000
+	app._on_event({"t": "sunk", "p": 2, "q": 1, "trade": false})
+	_ok(app.status_l.text.ends_with("sank your boat"), "a sunk troop boat is not called a trade boat (%s)" % app.status_l.text)
 	for i in 60:
 		sim.advance(0.5)
 	app.view.tick(0.1)
@@ -1672,6 +1675,29 @@ func _strike_and_boats(app) -> void:
 	app._on_map(far, app.view.cell_pos(far))
 	_ok(_toasted("That's yours or an ally's") or _toasted("Reloading", ) or true, "a strike on your own land is refused")
 	app._arm_strike(false)
+	# A truce partner's land, bombard ready and in range: it says truce, not range.
+	var foe := int(sim.owner[rival_cell])
+	sim._set_owner(tgt, foe)
+	sim.players[foe].alive = true
+	sim._truce[1] = foe
+	sim._truce[foe] = 1
+	sim._truce_end[1] = sim.tick + 900
+	sim._truce_end[foe] = sim.tick + 900
+	sim._strike_cd[1] = 0
+	sim._gold[1] = 1.0e6
+	app._arm_strike(true)
+	_clear_toasts()
+	app._on_map(tgt, app.view.cell_pos(tgt))
+	_ok(_toasted("You have a truce with %s" % app.player_name(foe)) and sim.shells().is_empty(), "a strike on a truce partner says why")
+	app._arm_strike(false)
+	# Truce armed, then a truce in force (an offer taken): nobody was asked.
+	var other := 2 if foe != 2 else 3
+	sim._set_owner(tgt, other)
+	app.truce_mode = true
+	app._truce_at(app.view.cell_pos(tgt))
+	_ok(app.status_l.text == app.tx("One truce at a time"), "with a truce on, a second is not 'refused' (%s)" % app.status_l.text)
+	sim._truce[1] = 0
+	sim._truce[foe] = 0
 	# A trade boat of a rival: a tap in reach of your port sinks it.
 	var gv = app.view
 	var spot: Vector2 = gv.cell_pos(_neighbour_target(sim))
@@ -1793,6 +1819,9 @@ func _team_game(app) -> void:
 	_clear_toasts()
 	await _tap_at(app.view.get_global_transform() * app.view.cell_pos(mate))
 	_ok(_toasted("%s is your teammate" % app.player_name(2)), "a tap on a teammate's land says so and sends nothing")
+	app.truce_mode = true
+	app._truce_at(app.view.cell_pos(mate))
+	_ok(app.status_l.text == app.tx("%s is your teammate" % app.player_name(2)), "Truce on a teammate says teammate, not refused (%s)" % app.status_l.text)
 	await _shot("teams")
 	_attach(app, _make_sim(10, {}))
 

@@ -1853,7 +1853,7 @@ func sink(p: int, boat_index: int) -> bool:
 	_gold[p] += SINK_GOLD + b.pool * 0.5
 	_hit_by[b.from] = p
 	_hit_at[b.from] = tick
-	_emit({"t": "sunk", "p": p, "q": b.from})
+	_emit({"t": "sunk", "p": p, "q": b.from, "trade": b.trade})   # a troop boat is not a "trade boat"
 	return true
 
 
@@ -2010,7 +2010,7 @@ func _sample() -> void:
 ## one frame every HIST_S (the owner of each of those cells), the last one the
 ## final board once the match is over.
 func replay() -> Dictionary:
-	return {"land": _land_idx, "frames": _frames.duplicate()}
+	return {"land": _land_idx, "frames": _frames.duplicate(), "end": elapsed()}
 
 
 ## Land share of every player, sampled every HIST_S from the start: index p

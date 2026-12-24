@@ -1857,7 +1857,7 @@ func _on_event(e: Dictionary) -> void:
 				_say("Trade boat paid %d gold" % int(e.get("gold", 0)))
 		"sunk":
 			if q == 1:
-				_say("%s sank your trade boat" % who(p), true)
+				_say("%s sank your %s" % [who(p), "trade boat" if bool(e.get("trade", true)) else "boat"], true)
 		"ally_made":
 			if p == 1 or q == 1:
 				_say("Allied with %s. You win together" % who(q if p == 1 else p))
@@ -1994,6 +1994,8 @@ func _strike_at(cell: int, at: Vector2) -> void:
 		_no(view, "A strike costs %s gold" % short(strike_cost()))
 	elif int(sim.owner[c]) == 1 or sim.allied(1, int(sim.owner[c])):
 		_no(view, "That's yours or an ally's")
+	elif sim.truce_between(1, int(sim.owner[c])):
+		_no(view, "You have a truce with %s" % player_name(int(sim.owner[c])))
 	else:
 		_no(view, "Out of range: tap inside the ring")
 
@@ -2189,6 +2191,14 @@ func _truce_at(at: Vector2) -> void:
 		_no(view, "Tap a rival's land")
 		return
 	truce_mode = false
+	if sim.allied(1, rival):   # nobody was asked, so nobody "refused"
+		_say("%s is your %s" % [player_name(rival), "teammate" if sim.teams() > 0 else "ally"])
+		_refresh_hud()
+		return
+	if sim.truce_with(1) != 0:   # an offer taken while the button was armed
+		_say("One truce at a time")
+		_refresh_hud()
+		return
 	if sim.distrusted(1):
 		_say("Nobody trusts you yet: you broke a truce")
 		_refresh_hud()

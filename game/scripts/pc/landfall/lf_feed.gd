@@ -46,11 +46,12 @@ static func words(e: Dictionary, name: Callable) -> String:
 				return ""
 			return "Trade with %s paid %d gold" % [name.call(q if p == 1 else p), int(e.get("gold", 0))]
 		"sunk":
+			var what := "trade boat" if bool(e.get("trade", true)) else "boat"
 			if p == 1:
-				return "You sank %s's trade boat" % name.call(q)
+				return "You sank %s's %s" % [name.call(q), what]
 			if q == 1:
-				return "%s sank your trade boat" % name.call(p)
-			return "%s sank %s's trade boat" % [name.call(p), name.call(q)]
+				return "%s sank your %s" % [name.call(p), what]
+			return "%s sank %s's %s" % [name.call(p), name.call(q), what]
 		"ally_made":
 			return "%s and %s are allies" % [name.call(p), name.call(q)]
 		"ally_no":
@@ -58,7 +59,7 @@ static func words(e: Dictionary, name: Callable) -> String:
 		"traitor":
 			return "%s %s a traitor" % [name.call(p), "are" if p == 1 else "is"]
 		"lead":
-			return "%s takes the lead" % name.call(p)
+			return "%s %s the lead" % [name.call(p), "take" if p == 1 else "takes"]
 	return ""
 
 
