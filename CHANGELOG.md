@@ -15,6 +15,9 @@
 - The guide's ring and card wait while a page covers Earn.
 - Spend by branch can't buy on a double tap. Roulette's mat survives turning the phone. Stocks rows keep their lines.
 - Rebirth pays a running job only for the time it has run.
+
+Released as v1.12.12.
+
 ## Less on screen
 
 - Business on a computer: each company's share of the income is a column in the table (it had a panel that listed every company again), and Service all shows only when a company needs it.
