@@ -567,7 +567,10 @@ func _fit_compact() -> void:
 		return
 	_compact_done = true
 	compact = on
-	body.add_theme_constant_override("separation", 6 if on else 12)
+	if on:
+		body.add_theme_constant_override("separation", 6)
+	else:
+		body.remove_theme_constant_override("separation")   # the page's own gap (overriding it moved every normal phone)
 	area.add_theme_constant_override("separation", 6 if on else 10)
 	dock.add_theme_constant_override("separation", 6 if on else 8)
 	if results != null and results.get_parent() == area:
