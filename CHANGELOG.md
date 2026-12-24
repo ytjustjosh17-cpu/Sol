@@ -5,6 +5,7 @@
 Earn and Business
 - Mastery's Rent ranks now really raise your rent, and rent perks lift all of it.
 - A double tap on the last unit no longer starts an expansion too, and a quick double tap on a company can't buy on the page it opens.
+- Upgrade steps and quick deals keep their price during a short boost, demand or a service.
 - Sell a company in the middle of a job and you're paid for the time done.
 - Compare, the tree and the rebirth forecast show what you will really get.
 - Goals count down to your own midnight, and a month started late only asks for what still fits.
