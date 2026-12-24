@@ -394,6 +394,9 @@ func _video_row(v: Dictionary) -> Control:
 	col.name = "Video_%d" % id
 	var b := Kit.list_row(String(v["title"]), "", null, id == open_vid)
 	b.name = "Open"
+	b.clip_text = false   # a long title wraps (Extra text on 320), never "..."
+	b.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.tooltip_text = "Show its chart"
 	b.pressed.connect(func():
 		Kit.tick()
@@ -515,8 +518,7 @@ func _build_promote() -> void:
 	pc.add_child(_num("PToday", AppWindow.line("", UI.sub(), Kit.fs_caption())))
 	promo_b = VidKit.act_btn("Promote", true)
 	promo_b.name = "Promote"
-	promo_b.clip_text = true   # a long reason shortens, never widens the window
-	promo_b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	promo_b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long reason wraps, never widens the window and never "..."
 	promo_b.pressed.connect(_promote)
 	pane.add_child(promo_b)
 

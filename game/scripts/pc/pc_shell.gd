@@ -175,9 +175,20 @@ const ICON_PAD := 10.0
 const ICON_GAP := 4.0   # between columns
 
 
+func icon_cell() -> Vector2:
+	## PcLook.icon_cell(), a little slimmer on the narrowest phones (Extra text
+	## on 320): where a third column fits only that way, so the icons need one
+	## row fewer and the grid is less often taller than the desktop.
+	var cell := PcLook.icon_cell()
+	var inner := icon_scroll.size.x - ICON_PAD * 2.0 + ICON_GAP
+	if not Kit.desktop and floorf(inner / (cell.x + ICON_GAP)) < 3.0 and floorf(inner / (cell.x - 4.0 + ICON_GAP)) >= 3.0:
+		cell.x -= 4.0
+	return cell
+
+
 func icon_grid() -> Vector2i:
 	## Columns and rows of icon cells the desktop holds now.
-	var cell := PcLook.icon_cell()
+	var cell := icon_cell()
 	var rows := maxi(1, int(floor((icon_scroll.size.y - ICON_PAD * 2.0) / cell.y)))
 	var cols := maxi(1, int(floor((icon_scroll.size.x - ICON_PAD * 2.0 + ICON_GAP) / (cell.x + ICON_GAP))))
 	# More icons than the desktop holds (a short phone): the columns grow
@@ -187,13 +198,13 @@ func icon_grid() -> Vector2i:
 
 
 func cell_pos(c: Vector2i) -> Vector2:
-	var cell := PcLook.icon_cell()
+	var cell := icon_cell()
 	return Vector2(ICON_PAD + c.x * (cell.x + ICON_GAP), ICON_PAD + c.y * cell.y)
 
 
 func cell_at(p: Vector2) -> Vector2i:
 	## The grid cell under a point on the desktop (clamped to the grid).
-	var cell := PcLook.icon_cell()
+	var cell := icon_cell()
 	var g := icon_grid()
 	var c := Vector2i(int(floor((p.x - ICON_PAD) / (cell.x + ICON_GAP))), int(floor((p.y - ICON_PAD) / cell.y)))
 	return Vector2i(clampi(c.x, 0, g.x - 1), clampi(c.y, 0, g.y - 1))
@@ -205,7 +216,7 @@ func _place_icons() -> void:
 	## cell (PcStyle) while that cell is on the desktop and free; the rest
 	## fill the first free cells in order. An icon being dragged is left be.
 	var g := icon_grid()
-	var tall := ICON_PAD * 2.0 + g.y * PcLook.icon_cell().y
+	var tall := ICON_PAD * 2.0 + g.y * icon_cell().y
 	icons.custom_minimum_size.y = maxf(tall, icon_scroll.size.y)   # at least the desktop: drops land anywhere on it
 	var saved := PcStyle.icon_cells()
 	var taken := {}
@@ -227,7 +238,7 @@ func _place_icons() -> void:
 				_cells[id] = c
 				taken[c] = id
 				break
-	var cell := PcLook.icon_cell()
+	var cell := icon_cell()
 	for id in _shown_ids:
 		var b: DeskIcon = _icon_btns.get(id)
 		if b == null or b.dragging:

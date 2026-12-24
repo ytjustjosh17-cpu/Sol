@@ -961,14 +961,14 @@ class GoalRow extends Button:
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(ic)
 		var l := UI.label(Data.act_words(String(t["text"])), UI.FS_SECONDARY, UI.TEXT if not done else UI.SUB)
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long goal wraps (the row grows), never "..."
 		l.position = Vector2(52, 17 if done else 12)
 		add_child(l)
 		var hl: Label = null
 		if tall:
 			hl = UI.label(how, UI.FS_CAPTION, UI.SUB)   # what to do and where
 			hl.name = "How"
-			hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # big text on a narrow phone: it wraps and the row grows
+			hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			hl.position = Vector2(52, 36)
 			hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(hl)
@@ -1001,11 +1001,19 @@ class GoalRow extends Button:
 			cnt.size = Vector2(cw, chh)
 			cnt.position = Vector2(right - cw, (size.y - chh) / 2.0 if waiting else (17.0 if done else 14.0))
 			l.size = Vector2(maxf(0.0, right - cw - 12 - 52), 22)
+			var extra := 0.0   # lines past the first, in the title and in the how line
+			var ln := maxi(1, l.get_line_count())
+			l.size.y = 22.0 + float(ln - 1) * l.get_line_height()
+			extra += float(ln - 1) * l.get_line_height()
 			if hl:
-				var hw := maxf(1.0, size.x - 16.0 - 52.0)
-				var hh := hl.get_theme_font("font").get_multiline_string_size(hl.text, HORIZONTAL_ALIGNMENT_LEFT, hw, hl.get_theme_font_size("font_size")).y
-				hl.size = Vector2(hw, hh)
-				custom_minimum_size.y = maxf(84.0, 36.0 + hh + 28.0)
+				hl.size = Vector2(maxf(0.0, size.x - 16.0 - 52.0), 18)
+				var hn := maxi(1, hl.get_line_count())
+				hl.size.y = 18.0 + float(hn - 1) * hl.get_line_height()
+				hl.position.y = 36.0 + float(ln - 1) * l.get_line_height()
+				extra += float(hn - 1) * hl.get_line_height()
+			var want := (56.0 if t["done"] else (84.0 if tall else 64.0)) + extra
+			if absf(custom_minimum_size.y - want) > 0.5:
+				custom_minimum_size.y = want
 			if chev:
 				chev.position = Vector2(size.x - 14 - 16, 16.0)   # level with the count, not between the title and the bar
 			queue_redraw())

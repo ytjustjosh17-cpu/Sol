@@ -195,6 +195,10 @@ func _build_shares(tc: TwoCol) -> Array:
 	if _sector != "" and not Data.SECTORS.has(_sector):
 		_sector = ""
 	_paint_chips()
+	# A narrow Stocks window (Extra text on a 320 phone): "Sector" for "All
+	# sectors" when the line would be wider than its box (it once ran past the window).
+	var lead_box := _my_shares_l.get_parent() as Control
+	shares_box.resized.connect(func(): _fit_sector.call_deferred(shares_box, lead_box, spills))
 	# Your shares first, then the rest of the market.
 	_my_shares = card(shares_box)
 	_bot_card(shares_box)   # 1.8: under your own shares, before the market
@@ -301,12 +305,37 @@ static func _wrap(r: Row) -> void:
 	## and the row grows with it, so its place line is never cut (a3 M11).
 	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.title_l.max_lines_visible = 2
+	# The place line too: when even its shortest wording is wider than the room
+	# (quadrillions at Extra text on 320) it wraps, never "...".
+	r.sub_l.clip_text = false
+	r.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	r.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.set_meta("fixed_h", true)
 	var fit := func():
 		if is_instance_valid(r):
 			r.custom_minimum_size.y = maxf(Kit.row_h(r.sub_l.visible), r._m.get_combined_minimum_size().y)
 	r._m.minimum_size_changed.connect(fit)
 	fit.call_deferred()
+	if not Kit.desktop:
+		# A name that cannot get the room for its longest word (Extra text, a 320
+		# phone: "Avalanche" beside a long price) would break mid-word: the row
+		# takes the smaller text size, a tighter gap and slimmer sides, once.
+		var tighten := func():
+			if not is_instance_valid(r) or r.has_meta("tight") or r.title_l.size.x < 8.0:
+				return
+			var f: Font = r.title_l.get_theme_font("font")
+			var fs := r.title_l.get_theme_font_size("font_size")
+			for w in r.title_l.text.split(" ", false):
+				if f.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > r.title_l.size.x + 0.5:
+					r.set_meta("tight", true)
+					r.title_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
+					r.value_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
+					r._h.add_theme_constant_override("separation", 8)
+					r._m.add_theme_constant_override("margin_left", 10)
+					r._m.add_theme_constant_override("margin_right", 8)
+					return
+		r.title_l.resized.connect(func(): tighten.call_deferred())
+		r.title_l.minimum_size_changed.connect(func(): tighten.call_deferred())
 
 
 func _fit_cols(_l := false) -> void:
@@ -531,9 +560,22 @@ func _paint_prop_pill() -> void:
 		_prop_pill.text = "Show: " + ["All", "Can buy", "Locked"][_prop_filter] + "  " + UI.DROP
 
 
+var _sector_short := false   # a narrow line: "Sector" for "All sectors"
+
+
 func _paint_chips() -> void:
 	if _sector_pill:
-		_sector_pill.text = ("All sectors" if _sector == "" else _sector) + "  " + UI.DROP
+		_sector_pill.text = (("Sector" if _sector_short else "All sectors") if _sector == "" else _sector) + "  " + UI.DROP
+
+
+func _fit_sector(box: Control, lead: Control, pills: Control) -> void:
+	if _sector_pill == null or not is_instance_valid(box) or not is_instance_valid(lead) or not is_instance_valid(pills) or box.size.x < 10.0:
+		return
+	_sector_short = false
+	_paint_chips()
+	if lead.get_combined_minimum_size().x + 8.0 + pills.get_combined_minimum_size().x > box.size.x + 0.5:
+		_sector_short = true
+		_paint_chips()
 
 
 func _draw_mood() -> void:

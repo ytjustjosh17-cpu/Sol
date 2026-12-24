@@ -45,6 +45,7 @@ func build() -> void:
 		for uid in g[1]:
 			if uid == "away":
 				_away = Row.new("clock", "", false)
+				wrap_row(_away)
 				_away.pressed.connect(_on_away)
 				c.add_child(_away)
 				first = false
@@ -86,8 +87,26 @@ func _group(cols: Container, head: String) -> VBoxContainer:
 	return card(v)
 
 
+static func wrap_row(r: Row, title := true) -> void:
+	## A long name or line wraps and the row grows with it, never "..." (Extra
+	## text on a 320 phone cut "Better managers" and "Manager cut 10% → 0%").
+	if title:
+		r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.sub_l.clip_text = false
+	r.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	r.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.set_meta("fixed_h", true)
+	var fit := func():
+		if is_instance_valid(r):
+			r.custom_minimum_size.y = maxf(Kit.row_h(r.sub_l.visible), r._m.get_combined_minimum_size().y)
+	r._m.minimum_size_changed.connect(fit)
+	fit.call_deferred()
+
+
 func _add_row(c: Control, uid: String) -> void:
 	var r := Row.new(ICONS.get(uid, "sparkle"), "", false)
+	if not Kit.desktop:
+		wrap_row(r)
 	r.pressed.connect(func(): _on_tap(uid))
 	c.add_child(r)
 	_rows[uid] = r

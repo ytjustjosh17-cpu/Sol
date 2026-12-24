@@ -738,6 +738,7 @@ func _build_manager() -> void:
 	m.add_child(line)
 	_mgr_sep = m
 	_mgr = Row.new("profile")
+	HeadOfficePage.wrap_row(_mgr)   # "Expands for you · Takes 10%" wraps, never "..."
 	_mgr.pressed.connect(_on_hire)
 	_list.add_child(_mgr)
 
@@ -867,6 +868,10 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 	_buy.text = "+%d · %s" % [shown, Game.money_short(cost)]
 	if not _desk and Game.cash < cost:
 		_buy.text = "+%d · %s" % [shown, PriceChip.wait_text(Game.money_short(cost), cost)]
+		if Kit.column_width() < 300.0:
+			# A narrow column (Extra text on a 320 phone): the wait takes a second
+			# line, or the buy row grew the card wider than the screen.
+			_buy.text = _buy.text.replace(" · in ", "\nin ")
 	if _desk:
 		PriceChip.paint(_buy, PriceChip.state(n > 0 and Game.cash >= cost))   # the summary holds the pale one
 	else:
@@ -956,7 +961,9 @@ func _refresh_condition() -> void:
 	_cond_note.text = line1
 	var cost := Game.service_cost(id)
 	_service_btn.visible = c < 0.995
-	_service_btn.text = "Service · " + Game.money_short(cost)
+	# A narrow column (Extra text on a 320 phone): two short lines, so the row
+	# never grows wider than the page.
+	_service_btn.text = "Service" + ("\n" if not _desk and Kit.column_width() < 300.0 else " · ") + Game.money_short(cost)
 	PriceChip.paint(_service_btn, PriceChip.state(Game.cash >= cost))
 
 

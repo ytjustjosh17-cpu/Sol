@@ -54,6 +54,10 @@ static func pair(left: String, right: String, semi := true) -> HBoxContainer:
 	var b := UI.label(right, Kit.fs_secondary(), UI.TEXT, semi)
 	b.name = "Value"
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# A long value (a video's name) wraps beside its label instead of squeezing
+	# the label's words apart ("Trending / today" at Extra text on 320).
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	h.add_child(b)
 	return h
 

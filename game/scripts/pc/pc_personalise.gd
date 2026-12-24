@@ -91,7 +91,8 @@ func _card(id: String) -> Control:
 	box.add_child(nm)
 	var chip := PriceChip.make("")
 	chip.name = "Chip"
-	chip.clip_text = true   # a long price and wait never widens the column
+	chip.clip_text = false   # a long price and wait wraps (never widens the column, never "...")
+	chip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chip.pressed.connect(func(): _tap(id, chip))
 	box.add_child(chip)

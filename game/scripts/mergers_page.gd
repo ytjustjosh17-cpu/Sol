@@ -35,6 +35,7 @@ func build() -> void:
 		if not _cards.is_empty():
 			separator(c)
 		var row := Row.new("check")   # the chevron says it opens
+		HeadOfficePage.wrap_row(row, false)   # the second line only: the name sits beside the bonus chip; "Lifts Taxi company and 1 more" wraps, never "..."
 		row.pressed.connect(func():
 			if Time.get_ticks_msec() - _merged_ms < BusinessPage.ONCE_MS:
 				return   # the second half of a double tap on Merge
@@ -64,12 +65,18 @@ func build() -> void:
 			tick.ring = false   # a phone: a dash for "not yet", so it never reads as a radio button
 			tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(tick)
+			# Both wrap and share the row (Extra text on 320: "Not owned · Need stage 3"
+			# beside a name once pushed the whole card wider than the screen).
 			var l := UI.label("", UI.FS_SECONDARY)
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			r.add_child(l)
 			var have := UI.label("", UI.FS_SECONDARY, UI.SUB)
+			have.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			have.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			have.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			r.add_child(have)
 			rows.append([n, tick, l, have])
 		var btn := button("Merge", true, func(): _merge(id))

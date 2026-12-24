@@ -96,6 +96,8 @@ func _run() -> void:
 	SkyTime.force_hour = 15.0
 	SkyTime.force_weather = "clear"
 	g.reset_game()
+	if OS.get_environment("SHOT_TEXT") != "":
+		g.ui["text_size"] = float(OS.get_environment("SHOT_TEXT"))   # SHOT_TEXT=1.3: Settings > Text size Extra
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
 	g.unlock_all()   # C1: a mid-game save has every system open (_c1_shots shows the early game)
 	g.ui["seen_new"] = Data.RELEASE   # no What's new dot in shots

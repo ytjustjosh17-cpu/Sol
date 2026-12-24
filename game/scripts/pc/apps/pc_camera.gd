@@ -263,8 +263,7 @@ class TopicBtn:
 	func _init(t: String) -> void:
 		text = t
 		focus_mode = Control.FOCUS_NONE
-		clip_text = true   # two even columns (the words shorten with "..." if they must)
-		text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # two even columns: a long name ("Tech reviews") takes a second line, never "..."
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		custom_minimum_size = Vector2(0, 36 if Kit.desktop else 48)
 		add_theme_font_size_override("font_size", Kit.fs_secondary())
@@ -432,7 +431,7 @@ func _stage_open() -> void:
 	top.add_theme_constant_override("margin_bottom", 6)
 	stage.add_child(top)
 	round_l = UI.label("", Kit.fs_secondary(), UI.sub(), true)
-	round_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	round_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps, never "..."
 	top.add_child(round_l)
 
 

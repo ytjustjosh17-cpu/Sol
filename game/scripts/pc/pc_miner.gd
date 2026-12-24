@@ -84,6 +84,22 @@ func build_app() -> void:
 		Kit.tick()
 		pick_coin())
 	ch.add_child(change_b)
+	# A narrow window (Extra text on a 320 phone): the coin's name would break
+	# mid-word ("Avalanch / e"), so Change drops under it.
+	var seat := func():
+		if not is_instance_valid(left) or left.size.x < 10.0:
+			return
+		var room_for_name := left.size.x - coin_box.custom_minimum_size.x - 24.0 - change_b.custom_minimum_size.x
+		var under := room_for_name < 120.0 and not Kit.desktop
+		if (change_b.get_parent() == cv) == under:
+			return
+		change_b.get_parent().remove_child(change_b)
+		if under:
+			change_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			cv.add_child(change_b)
+		else:
+			ch.add_child(change_b)
+	left.resized.connect(func(): seat.call_deferred())
 	# The numbers, two by two (four across on a computer's wide window).
 	var grid := GridContainer.new()
 	grid.name = "Figures"
