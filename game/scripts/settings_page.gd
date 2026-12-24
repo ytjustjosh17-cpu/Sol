@@ -632,7 +632,8 @@ func _ask_restore(code: String, no_code: String, file := "") -> void:
 	## the game. A file's path becomes the one kept up to date (PC) only once
 	## it is restored (pt6: Cancel changes nothing).
 	code = MoveDevice.code_in(code)   # 1.12: a link's "#" part, spaces from a chat app
-	if not code.begins_with(Game.BACKUP_PREFIX) and not code.begins_with(SaveCode.PREFIX):
+	var up := code.to_upper()   # r6: a phone may make the first letter small ("s2..."): the restore itself is case-blind
+	if not up.begins_with(Game.BACKUP_PREFIX.to_upper()) and not up.begins_with(SaveCode.PREFIX.to_upper()):
 		Kit.haptic("error")
 		Kit.sheet("No code found", no_code, [
 			{"text": "OK", "style": "primary"},

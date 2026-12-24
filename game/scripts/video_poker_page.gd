@@ -599,7 +599,12 @@ class PayTable extends Control:
 				draw_polyline(UI.rounded_rect_poly(Rect2(Vector2(x + 2, y), Vector2(cw - 4, h)), 6.0), UI.GOLD, 1.5, true)
 			var tc: Color = UI.INK if lit else (UI.GOLD if on else Color(UI.TEXT, 0.8))
 			var ly := y + h * 0.74 if not Kit.desktop else y + h * 0.5 + float(fs) * 0.36
-			draw_string(UI.SEMI, Vector2(x + 8, ly), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 52, fs, tc)
+			# r6: a long hand name ("Straight flush") at Extra text steps down
+			# a size or two rather than being cut ("Straight flus").
+			var nfs := fs
+			while nfs > 9 and UI.SEMI.get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > cw - 52.0:
+				nfs -= 1
+			draw_string(UI.SEMI, Vector2(x + 8, ly), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 52, nfs, tc)
 			draw_string(UI.SEMI, Vector2(x + cw - 48, ly), "%d×" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, 40, fs, UI.INK if lit else UI.GOLD)
 
 	func _draw_desk() -> void:

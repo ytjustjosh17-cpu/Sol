@@ -624,6 +624,16 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 			dui[rk] = live["ui"][rk]
 		else:
 			dui.erase(rk)
+	# r6: this device's settings stay (text size, sound, motion, numbers,
+	# screen), as a switch of game keeps them: a restore brings a game back,
+	# not another device's choices (the layout also kept the old text size).
+	for sk in SETTINGS_UI:
+		if live["ui"].has(sk):
+			dui[sk] = live["ui"][sk]
+		else:
+			dui.erase(sk)
+	d["vibrate"] = live["vibrate"]
+	d["reduce_motion"] = live["reduce_motion"]
 	d["ui"] = dui
 	# M1: never a take from a code (an older Sol's code may carry one): the
 	# live Camera, if a take runs, records it once itself.

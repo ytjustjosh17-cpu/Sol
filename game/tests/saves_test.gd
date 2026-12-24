@@ -701,6 +701,19 @@ func _r6_cloud_and_stake() -> void:
 	g.save_game()
 	_ok(not g.restore_code(code), "r6: a plain code older than this game's last save is still refused (%s)" % g.restore_error)
 	_ok(g.restore_code(code, true), "r6: the cloud's newer game comes back though its clock is older (%s)" % g.restore_error)
+	# r6: a restore keeps this device's settings (text size, sound, motion, numbers).
+	g.ui["text_size"] = 1.3
+	g.ui["vol"] = 0.0
+	g.reduce_motion = true
+	g.sci = true
+	g.ui["sci"] = true
+	g.save_game()
+	_ok(g.restore_code(code, true) and is_equal_approx(float(g.ui.get("text_size", 1.0)), 1.3) and float(g.ui.get("vol", 1.0)) == 0.0 and g.reduce_motion and g.sci, "r6: a restore keeps this device's text size, sound, motion and numbers (%s)" % g.restore_error)
+	g.ui["text_size"] = 1.0
+	g.ui.erase("vol")
+	g.reduce_motion = false
+	g.sci = false
+	g.ui["sci"] = false
 	g.test_clock_s = 4000.0
 	g.buy_asset("coin", "BTC", 1.0e9)
 	g.test_clock_s = 4050.0   # after the buy's own mark, so only the lock can refuse
