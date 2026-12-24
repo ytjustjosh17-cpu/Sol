@@ -331,6 +331,7 @@ class RunnerRow extends Button:
 	var odds := 1.0     # as paid (after the jackpot's share)
 	var win := 0.0      # what this car pays at the bet now
 	var picked := false
+	var shown_name := ""   # a computer: the name as the board drew it (a test reads it)
 
 	func _init(i := 0) -> void:
 		index = i
@@ -424,6 +425,7 @@ class RunnerRow extends Button:
 		var f: Font = UI.SEMI
 		if low:
 			# A small window: the name on top, the odds under it.
+			shown_name = nm
 			draw_string(f, Vector2(tx, cell.position.y + 18.0), nm, HORIZONTAL_ALIGNMENT_LEFT, cell.end.x - 6.0 - tx, 13, UI.IVORY if picked else UI.TEXT)
 			if picked and win > 0.0:
 				draw_string(UI.REG, Vector2(tx, cell.end.y - 9.0), Game.money_short(win), HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.BRASS_HI)
@@ -434,6 +436,7 @@ class RunnerRow extends Button:
 			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 				nm = nm.substr(0, nm.length() - 1)
 			nm = nm.strip_edges() + "..."
+		shown_name = nm
 		var two := picked and win > 0.0 and size.y >= 52.0
 		var ny := size.y * (0.42 if two else 0.5) + fs * 0.36
 		draw_string(f, Vector2(tx, ny), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.IVORY if picked else UI.TEXT)

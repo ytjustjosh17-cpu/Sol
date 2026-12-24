@@ -9747,6 +9747,8 @@ func _save_tick(delta: float) -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
+			if what == NOTIFICATION_APPLICATION_PAUSED:
+				_app_paused = true   # before any save: a hand in play is written as left
 			leaving.emit()   # E3: a take under way puts itself in the save first (pending_take)
 			if desktop and desk_away():
 				save_game()   # saved_at stays the moment you left (see to_dict)
@@ -9789,6 +9791,10 @@ func _notification(what: int) -> void:
 				return
 			Engine.max_fps = 60
 		NOTIFICATION_APPLICATION_RESUMED:
+			_app_paused = false
+			if _left_saved:
+				_left_saved = false
+				save_game()   # still alive: the hand plays on, so the file is the live game again
 			if _paused_at > 0.0:
 				# Only time past the latest moment already seen counts, so
 				# flicking the clock back and forward can't pay the same hours twice.
@@ -12343,9 +12349,36 @@ static func wait_words(s: float) -> String:
 	return _wait_text(s)
 
 
-func spin_wheel() -> Dictionary:
+var wheel_unshown := {}   # {"chips", "cash", "savings"}: paid, but the wheel is still turning (not saved)
+
+
+func shown_chips() -> float:
+	## The chips to show: a wheel prize counts only once the wheel stops on it.
+	return maxf(0.0, chips() - float(wheel_unshown.get("chips", 0.0)))
+
+
+func shown_cash() -> float:
+	## The cash to show (the same rule as shown_chips).
+	return cash - float(wheel_unshown.get("cash", 0.0))
+
+
+func shown_savings() -> float:
+	return maxf(0.0, savings() - float(wheel_unshown.get("savings", 0.0)))
+
+
+func wheel_reveal() -> void:
+	## The wheel has stopped (or its sheet closed): show the prize.
+	if wheel_unshown.is_empty():
+		return
+	wheel_unshown = {}
+	_mark()
+	flush_changes()
+
+
+func spin_wheel(hide := false) -> Dictionary:
 	## Spins the free wheel: {index, kind ("cash"/"chips"), amount, banked
-	## (the part Auto deposit put in savings)}. Saved at once.
+	## (the part Auto deposit put in savings)}. Saved at once. hide keeps the
+	## prize off the figures on screen until wheel_reveal().
 	if not wheel_ready():
 		return {}
 	if sim_time < 0.0:
@@ -12368,6 +12401,9 @@ func spin_wheel() -> Dictionary:
 	else:
 		_pay(amount)   # a gift, like every reward (Auto deposit banks it)
 		banked = last_banked if auto_deposit else 0.0
+	if hide:
+		var chip := String(seg[0]) == "chips"
+		wheel_unshown = {"chips": amount if chip else 0.0, "cash": 0.0 if chip else amount - banked, "savings": banked}
 	casino["wheel_day"] = _today()
 	_bump("wheel_spins")
 	_task_progress("wheel", 1)
@@ -12486,8 +12522,9 @@ func night_end() -> float:
 func night_check() -> String:
 	## The casino screens ask as they refresh: the words for a night that has
 	## just ended because the chips ran out, else "".
-	# (Free spins waiting on a slot are still a round to play.)
-	if night_active() and chips() < 0.01 and jackpot_pending() <= 0.0 and int((ui.get("slots_free", {}) as Dictionary).get("left", 0)) <= 0 and not casino_round_live():
+	# Not while a bet is being taken (the lobby behind a computer's table hears
+	# the stake before the win lands). Free spins waiting are a round to play.
+	if night_active() and not _staking and chips() < 0.01 and jackpot_pending() <= 0.0 and int((ui.get("slots_free", {}) as Dictionary).get("left", 0)) <= 0 and not casino_round_live():
 		night_end()
 		return "Chips gone. Casino night is over."
 	return ""
@@ -12511,10 +12548,13 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 		_jackpot_bet(amount)   # (a Casino night's chips are outside the jackpot)
 	_guard_strict()
 	_casino_save()
+	_staking = true
 	flush_changes()
+	_staking = false
 	return true
 
 
+var _staking := false   # casino_stake is announcing a bet: its win isn't paid yet
 var casino_capped := false   # the last casino_pay hit the round limit (not just the jackpot cut)
 
 
@@ -12546,6 +12586,14 @@ func casino_pay(amount: float, jackpot := true) -> float:
 	casino_capped = due > amount + 0.01
 	if not (amount > 0.0):
 		return 0.0
+	_casino_book(amount)
+	_casino_save()
+	flush_changes()
+	return amount
+
+
+func _casino_book(amount: float) -> void:
+	## A payout into chips and the casino's counts: no save, no signals.
 	casino["chips"] = chips() + amount
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + amount
 	_cg_win(amount)
@@ -12553,9 +12601,41 @@ func casino_pay(amount: float, jackpot := true) -> float:
 	if amount > float(counters.get("casino_best", 0.0)):
 		counters["casino_best"] = amount
 		counters["casino_best_at"] = now()
-	_casino_save()
-	flush_changes()
-	return amount
+
+
+# ---- a hand in play when the app goes to the background -----------------------
+# A phone can kill a paused app, and a blackjack or video poker hand is saved
+# nowhere. So while the app is paused the save on disk holds the hand as if you
+# had left it; the game in memory isn't touched and plays on if you come back.
+
+var _app_paused := false
+var _left_saved := false   # the save on disk holds a hand's result that memory doesn't
+
+
+func _book_left_hands() -> Dictionary:
+	## Books what leaving now would pay into copies of the casino record and
+	## the counters. Returns what to put back after writing ({}: nothing to).
+	var kept := {}
+	if not _app_paused or not is_inside_tree():
+		return kept
+	for n in get_tree().get_nodes_in_group(Lazy.CASINO_SCREENS):
+		var due: float = n.left_payout() if n.has_method("left_payout") else 0.0
+		due = clampf(due, 0.0, casino_max_win())
+		if due > 0.0:
+			if kept.is_empty():
+				kept = {"casino": casino, "counters": counters, "paid": _cg_paid}
+				casino = casino.duplicate(true)
+				counters = counters.duplicate(true)
+			_casino_book(due)
+	return kept
+
+
+func _unbook_left_hands(kept: Dictionary) -> void:
+	if kept.is_empty():
+		return
+	casino = kept["casino"]
+	counters = kept["counters"]
+	_cg_paid = kept["paid"]
 
 
 # ---- casino stats per game (counters["cg"][game id]) ----------------------

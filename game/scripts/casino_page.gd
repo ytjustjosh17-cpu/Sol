@@ -341,9 +341,9 @@ func _fit_chips() -> void:
 	## The full amount when it fits beside the two buttons, else the short form.
 	if _chips == null:
 		return
-	var full := Game.money(Game.chips())
+	var full := Game.money(Game.shown_chips())
 	var room := _chips.size.x if _chips.size.x > 0.0 else 140.0
-	var t := full if UI.caps_font(full).get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, CHIPS_FS).x <= room else Game.money_short(Game.chips())
+	var t := full if UI.caps_font(full).get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, CHIPS_FS).x <= room else Game.money_short(Game.shown_chips())
 	UI.set_display(_chips, t)
 	# The short form in Semibold ("£999Qa") is wider than in Tanker: a size
 	# smaller (never under 17) rather than cut to "£999Q".

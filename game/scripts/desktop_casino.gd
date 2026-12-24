@@ -205,15 +205,22 @@ static func center_icon(b: Control) -> void:
 func _rules() -> void:
 	## The lobby's small print, short lines, figures from Data and Game.
 	var outside: Array = CasinoPage.NO_JACKPOT.map(func(gid): return String(CasinoPage._game(String(gid))[1]))
+	var night := Game.night_active()   # C5: the house's chips: nothing to buy, no jackpot
 	var lines: PackedStringArray = [
-		"Chips: 1 to 1 with cash, no fee.",
-		"Any bet · max win %s a round." % Game.money_short(Game.casino_max_win()),
-		"The win limit grows with income.",
-		"Jackpot %s · bet %s+ · 1 in %s · %s+ wins it all" % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), Game.group(int(round(1.0 / Data.JP_CHANCE))), Game.money_short(Game.casino_ref_bet())],
-		"Smaller bets win a share. %d%% of wins feeds the jackpot." % int(round(Data.JP_TRIM * 100.0)),
-		"No jackpot: " + " and ".join(PackedStringArray(outside)) + ".",
-		"Keys: 1 to 9, 0, - and = open a game.",
+		"Casino night: free chips. Leaving ends it." if night else "Chips: 1 to 1 with cash, no fee.",
+		"Bet as much as you like.",
+		"Max win %s a round. It grows with your income." % Game.money_short(Game.casino_max_win()),
 	]
+	if night:
+		lines.append("No jackpot on the house's chips.")
+	else:
+		lines.append_array(PackedStringArray([
+			"Jackpot %s. Bet %s+ for a 1 in %s chance." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), Game.group(int(round(1.0 / Data.JP_CHANCE)))],
+			"Bet %s+ to win it all. Smaller bets win a share." % Game.money_short(Game.casino_ref_bet()),
+			"%d%% of wins feeds the jackpot." % int(round(Data.JP_TRIM * 100.0)),
+			"No jackpot: " + " and ".join(PackedStringArray(outside)) + ".",
+		]))
+	lines.append("Keys: 1 to 9, 0, - and = open a game.")
 	var n := int(Game.counters.get("jackpots", 0.0))
 	if n > 0:
 		lines.append("Jackpots won: %s. Biggest %s." % [Game.group(n), Game.money_short(float(Game.counters.get("best_jackpot", 0.0)))])
@@ -425,11 +432,11 @@ func refresh() -> void:
 	var jn := Game.night_active()   # C5: no jackpot on the house's chips
 	_sign.set_jackpot("" if jn else jp)
 	_jp_l.text = "" if jn else "Jackpot " + jp
-	var full := Game.money(Game.chips())
+	var full := Game.money(Game.shown_chips())
 	var cfs := _chips_l.get_theme_font_size("font_size")
 	var fits := _chips_l.size.x <= 0.0 or UI.caps_font(full).get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, cfs).x <= _chips_l.size.x
-	UI.set_display(_chips_l, full if fits else Game.money_short(Game.chips()))   # never "£1,790,0..."
-	_chips_l.tooltip_text = "Chips to play with. Cash %s." % Game.money_short(Game.cash)
+	UI.set_display(_chips_l, full if fits else Game.money_short(Game.shown_chips()))   # never "£1,790,0..."
+	_chips_l.tooltip_text = "Chips to play with. Cash %s." % Game.money_short(Game.shown_cash())
 	var night := Game.night_active()   # C5: the house's chips: no buying or cashing; leaving pays back
 	_out_b.visible = not night
 	_buy_b.visible = not night
@@ -653,6 +660,7 @@ class Sign extends Control:
 		_layout()
 
 	func set_jackpot(t: String) -> void:
+		tooltip_text = "Free chips tonight. No jackpot." if t == "" else "Shared jackpot. Not in Blackjack or Video poker. See Rules."
 		if t != jackpot:
 			jackpot = t
 			queue_redraw()
@@ -697,11 +705,11 @@ class Sign extends Control:
 		CasinoDecor.brass_rect(self, board.grow(2.0), 9.0, 2.0)
 		draw_polyline(CasinoGame._top_edge(board.grow(-1.5), 6.5), Color(UI.INK, 0.95), 3.0, true)   # the glass sits in a recess
 		var jf := int(clampf(board.size.y * 0.62, 18.0, 64.0))
-		var cap := "JACKPOT"
+		var cap := "JACKPOT" if jackpot != "" else "CASINO NIGHT"   # no pot on the house's chips: never an empty board
 		var cf := maxi(12, int(float(jf) * 0.34))
 		var cw := f.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cf).x
 		var jw := f.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
-		var gap := float(jf) * 0.4
+		var gap := float(jf) * 0.4 if jackpot != "" else 0.0
 		var row_w := cw + gap + jw
 		if row_w > board.size.x - 24.0:
 			# A squeezed board (a pane closing) could give 0 or less: font size 0 errors.

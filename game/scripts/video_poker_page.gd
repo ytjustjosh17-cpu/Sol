@@ -307,6 +307,7 @@ func info_content() -> Control:
 	box.add_child(gap)
 	for p in PokerMath.PAYTABLE:
 		box.add_child(pay_line(String(p[1]), "%d×" % int(p[2]), String(p[0]) == _last))
+	box.add_child(note("Jacks or better: a pair of Jacks, Queens, Kings or Aces.", UI.TEXT))
 	return box
 
 
@@ -437,6 +438,19 @@ func _draw_now(animate: bool) -> float:
 		refresh())
 	refresh()
 	return paid
+
+
+func left_payout() -> float:
+	## What leaving now would pay (Game saves it when the app is paused): the
+	## draw with the cards held, or the hand as dealt with none held.
+	if _phase != "hold":
+		return 0.0
+	var h := _pm.hand.duplicate()
+	var deck := _pm.deck.duplicate()
+	for i in 5:
+		if _holds.has(true) and not _holds[i]:
+			h[i] = deck.pop_back()
+	return _bet_now * PokerMath.pays(PokerMath.evaluate(h))
 
 
 func _settle_on_leave() -> void:

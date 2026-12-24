@@ -132,8 +132,13 @@ var _last_save_ms := -100000
 func save_game() -> void:
 	if sim_time >= 0.0 or save_blocked or not _load_whole:
 		return   # 1.8: never over a newer save, or a game that didn't load whole
+	var left := _book_left_hands()   # paused mid-hand: the file holds the hand as left
 	counters["worth_saved"] = net_worth()   # pt4: the Saves page reads it (history can be hours old)
 	var text := save_json()
+	_unbook_left_hands(left)
+	if not left.is_empty():
+		_left_saved = true
+		_guard_strict()   # nor may a copy of this file come back after playing on (no second go)
 	# Going to the background sends two notices (focus out, then paused) and
 	# a quit is heard twice: the same save a moment later is skipped.
 	var sig := _save_sig(text)
