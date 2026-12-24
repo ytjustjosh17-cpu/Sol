@@ -14,6 +14,7 @@ Earn and Business
 Money, PC and saves
 - Older copies: you can now go back past suns, the daily spin, gifts, Landfall, property and loans. What you already had today stays had. Bets, promotions, trades, recordings and uploads still can't be undone. The run before your last rebirth is always kept as a copy.
 - Browser: Sol plays in one tab at a time, never starts empty over your game, keeps your last taps, and pays the hours a hidden tab was away.
+- Browser: if Sol ever started you from nothing, look in Profile, Saves, Older copies. Your lost game may be there.
 - Cloud: closing Sol on a computer saves to the cloud first; a typed code brings your newer game.
 - Bank and Settings: a double tap can't break a term or reset your game. Property on a computer: one click buys one home.
 - Buying a lot of one share now warns you if your other sectors stop counting. Your editor and savings work properly while you're away.
