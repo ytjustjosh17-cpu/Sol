@@ -58,6 +58,35 @@ func _term_double_tap() -> void:
 	await create_timer(0.4).timeout
 
 
+func _loan_on_top() -> void:
+	## While a loan runs its card is above the savings block (not under the
+	## greyed deposit and terms); with no loan it stays under savings.
+	g.cash = 1.0e9
+	while not g.loan().is_empty():
+		g.pay_loan(g.loan_owed())
+	var bp = load("res://scripts/bank_page.gd").new()
+	main.push(bp)
+	await create_timer(0.6).timeout
+	bp.refresh()
+	await process_frame
+	var lw: Control = bp._loan_wrap
+	var sw: Control = bp._sav_wrap if bp._sav_wrap != null else bp.find_child("SavingsPanel", true, false)
+	_ok(lw != null and sw != null, "loan on top: the loan card and the savings block are found")
+	if lw != null and sw != null:
+		_ok(lw.get_parent() != sw.get_parent() or lw.get_index() > sw.get_index(), "loan on top: with no loan the Borrow card sits under savings")
+		if g.loan().is_empty():
+			g.take_loan(minf(1000.0, g.loan_limit()))
+		bp.refresh()
+		await process_frame
+		await process_frame
+		var above: bool = lw.global_position.y < sw.global_position.y or (lw.get_parent() == sw.get_parent() and lw.get_index() < sw.get_index())
+		_ok(not g.loan().is_empty() and above and lw.is_visible_in_tree(), "loan on top: with a loan the loan card is above the savings block (y %.0f vs %.0f)" % [lw.global_position.y, sw.global_position.y])
+		g.cash = 1.0e9
+		g.pay_loan(g.loan_owed())
+	main.pop()
+	await create_timer(0.4).timeout
+
+
 func _button(root_c: Node, prefix: String) -> Button:
 	for n in root_c.find_children("*", "Button", true, false):
 		var b := n as Button
@@ -198,6 +227,7 @@ func _run() -> void:
 	await _auto_switch()
 	await _toast_stays()
 	await _term_double_tap()
+	await _loan_on_top()
 	g.sim_time = -1.0
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

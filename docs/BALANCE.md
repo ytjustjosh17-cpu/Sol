@@ -1802,3 +1802,12 @@ Win rates, `tests/landfall_bots.gd`, n = 200 a cell, casual / skilled (cautious 
 No match ended in the first minute and none stalled. Average end on Normal (casual): Island 301 s (team 247), Archipelago 440 (358), Continent 536 (439), River 416 (333). A Continent match runs headless in about 0.5 to 0.9 s.
 
 1.12 review: practice matches give a quarter of the XP for `LF_PRACTICE_XP_N` (6) a day, then none, and a practice win never takes the first-win bonus. Leaving a paid Normal or Hard match after `LF_MIN_S` takes off the last place's rank points (`LF_RP_LOSS`). Challenge XP shows as its own part on the end card.
+
+## R4: net worth takes off only what is owed today (robot before and after)
+
+Bug hunt d12: net worth subtracted `loan_left_total()` (every remaining payment, future interest included), so borrowing £15.4M cut net worth from £117M to £108M while "Pay off now" was £15.7M, and paying a loan off early raised net worth (and rebirth points) by the interest it saved.
+
+- `net_worth()` now subtracts `loan_owed()`, what paying the loan off now costs (what you owe, the interest so far, the 2% least). Borrowing moves worth by the fee owed today only (the 2% least, so never a gain); paying early never raises it above what it was before the loan. Interest running up while a loan is held does lower worth, as it costs money. Every reader (rebirth points `run_gain`, rank, records, rivals, goals, history) goes through `net_worth()`, so they agree. A rebirth wipes the loan, so a loan taken just before one adds no points. Old saves' loans (flat fee, no rate) load as before and count what is owed. No new saved field.
+- The Bank page puts the loan card (next payment, owed, Pay back) at the top while a loan runs (phone and desktop).
+
+Robot, 40 days, Completion 90% day, seeds 1 and 2, before / after: normal 15.3 15.5 / 15.3 15.3; always the biggest loan (`SIM_LOAN=1`) 15.5 14.9 / 15.3 14.9. No change beyond a step (0.2 days); a loan is not a faster way to the end. Smoke `_r4_loan` checks the borrow, part-repay and pay-off figures and an old save.

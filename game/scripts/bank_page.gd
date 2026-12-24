@@ -22,6 +22,9 @@ var _opt_rows: Array = []   # [Row, days, rate]
 var _run_card: VBoxContainer
 var _run_sig := "-"
 var _cols: TwoColMove
+var _loan_wrap: Control   # the loan card (phone) or panel (desktop): first on the page while a loan runs
+var _sav_wrap: Control    # the savings card the loan card goes back under
+var _dk_what: Control     # desktop: the figures panel the loan row goes above
 var _deposit: Button   # off (with the reason) while you owe: savings earn nothing then
 var _auto_sw: Switch   # auto deposit (1.4.x)
 var _auto_l: Label     # what auto deposit has banked, or why earnings go to cash now
@@ -129,6 +132,8 @@ func build() -> void:
 	_run_card.visible = false
 
 	var lc := card()
+	_loan_wrap = lc.get_parent()
+	_sav_wrap = sc.get_parent()
 	var lp := padded(lc, 16, 14)
 	_loan_title = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	lp.add_child(_loan_title)
@@ -164,6 +169,34 @@ func build() -> void:
 
 func _fit_cols(_l := false) -> void:
 	_cols.apply(Plain.two_cols())
+	_place_loan()
+
+
+func _place_loan() -> void:
+	## While a loan runs its card (owed, Pay back, next payment) is the top of
+	## the page, above the greyed savings and terms; with no loan it sits
+	## where it always did (the Borrow card under savings).
+	if _loan_wrap == null or not is_instance_valid(_loan_wrap) or _loan_wrap.get_parent() == null:
+		return
+	var has := not Game.loan().is_empty()
+	var par := _loan_wrap.get_parent()
+	if Kit.desktop:
+		# The loan panel leads its row, and the row leads the figures.
+		if _dk_split != null and _dk_what != null and _dk_what.get_parent() == _dk_split.get_parent():
+			var at := _dk_what.get_index()
+			if has and _dk_split.get_index() > at:
+				_dk_split.get_parent().move_child(_dk_split, at)
+			elif not has and _dk_split.get_index() < _dk_what.get_index():
+				_dk_split.get_parent().move_child(_dk_split, _dk_what.get_index())
+		par.move_child(_loan_wrap, 0 if has else par.get_child_count() - 1)
+		return
+	if has:
+		if par == body:
+			par.move_child(_loan_wrap, _pause_card.get_index())   # above the paused banner
+		else:
+			par.move_child(_loan_wrap, 0)
+	elif _sav_wrap != null and _sav_wrap.get_parent() == par:
+		par.move_child(_loan_wrap, _sav_wrap.get_index() + 1)
 
 
 func refresh() -> void:
@@ -190,6 +223,7 @@ func refresh() -> void:
 	if not Kit.desktop and _pause_card != null:
 		_pause_card.visible = paused()
 	_dim_paused()
+	_place_loan()
 	var l := Game.loan()
 	var has := not l.is_empty()
 	var count := Game.loan_payments()
@@ -619,6 +653,7 @@ func _build_desk() -> void:
 	# What you get, in figures.
 	var gp := DeskPanel.new("")
 	gp.name = "WhatYouGet"
+	_dk_what = gp
 	body.add_child(gp)
 	_dk_get = Plain.desk_stats(gp.body, [
 		["Savings", "Saved now", true],
@@ -704,6 +739,7 @@ func _build_desk() -> void:
 	# The loan and its payments.
 	var lp := DeskPanel.new("Loan")
 	lp.name = "LoanPanel"
+	_loan_wrap = lp
 	lp.size_flags_vertical = Control.SIZE_FILL
 	_dk_split.add_child(lp)
 	_loan_title = UI.label("", Kit.fs_body(), UI.TEXT, true)

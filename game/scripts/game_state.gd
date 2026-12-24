@@ -8294,7 +8294,7 @@ func business_value() -> float:
 func net_worth() -> float:
 	## (A Casino night's chips count only up to the pile, so a win that can't
 	## be cashed is never wealth.)
-	return safe_money(cash + (minf(chips(), night_keep()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_left_total() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value() + mega_value())
+	return safe_money(cash + (minf(chips(), night_keep()) if night_active() else chips()) + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + bot_value() + props_value() + items_value() + home_value() + mega_value())
 
 
 func terms_waiting() -> float:

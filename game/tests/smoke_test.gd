@@ -2106,6 +2106,7 @@ func _test_v13(game) -> void:
 	_rbfix(game)
 	_r2_econ(game)
 	_r3_small(game)
+	_r4_loan(game)
 	_c2(game)
 	_c4(game)
 	_c3(game)
@@ -5079,6 +5080,39 @@ func _r3_small(game) -> void:
 	host2.free()
 	game.sim_time = -1.0
 	_new_game(game, true)
+
+
+func _r4_loan(game) -> void:
+	## R4: net worth takes off what paying the loan off now costs (loan_owed),
+	## not every future payment with its interest. Borrowing moves worth by the
+	## fee owed today only; repaying early never raises it (or rebirth points).
+	_new_game(game, true)
+	game.sim_time = 1.7e9
+	game.cash = 5.0e6
+	var nw0: float = game.net_worth()
+	var rp0: int = game.rebirth_pending()
+	var amt: float = minf(1.0e6, game.loan_limit())
+	_check(game.take_loan(amt, 1), "R4 loan: a loan is taken")
+	var nw1: float = game.net_worth()
+	_check(absf((nw0 - nw1) - (game.loan_owed() - amt)) < 0.01 and game.loan_left_total() > game.loan_owed() + 1.0, "R4 loan: borrowing cuts net worth by the fee owed today only (%s), not the future interest (%s)" % [game.money_short(nw0 - nw1), game.money_short(game.loan_left_total() - amt)])
+	_check(game.rebirth_pending() <= rp0, "R4 loan: borrowing never adds rebirth points")
+	game.sim_time += 3.0 * 3600.0
+	var nw2: float = game.net_worth()
+	var part := minf(game.cash, game.loan_owed() * 0.4)
+	game.pay_loan(part)
+	_check(game.net_worth() <= nw2 + 0.01, "R4 loan: paying part early never raises net worth")
+	var nw3: float = game.net_worth()
+	game.pay_loan(game.loan_owed())
+	_check(game.loan().is_empty() and game.net_worth() <= nw3 + 0.01 and game.net_worth() <= nw0 + 0.01, "R4 loan: paying it all off early never raises net worth or rebirth points past before the loan")
+	_check(game.rebirth_pending() <= rp0, "R4 loan: nor the rebirth points after paying off")
+	# An old save's loan (flat fee, no rate) loads and counts only what is owed.
+	var ol: Dictionary = JSON.parse_string(game.save_json())
+	ol["version"] = 22
+	ol["bank"] = {"saved": 0.0, "loan": {"amount": 1000.0, "payment": 250.0, "left": 5, "next": game.now() + 4.0 * 3600.0}}
+	game.bank = game._migrate(ol)["bank"]
+	var cb: float = game.net_worth() + game.loan_owed()
+	_check(absf(game.loan_owed() - 1250.0) < 0.01 and is_finite(game.net_worth()) and absf(cb - (game.net_worth() + 1250.0)) < 0.01, "R4 loan: an old save's flat-fee loan counts only what is owed (%s)" % game.money_short(game.loan_owed()))
+	game.bank = {"saved": 0.0, "loan": {}}
 
 
 func _r2_econ(game) -> void:
