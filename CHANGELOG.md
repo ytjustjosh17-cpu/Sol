@@ -3,7 +3,7 @@
 ## Compare the tree
 
 - Rebirth on a phone has a Compare button: the cheapest next node in each branch, what it gives and its price, in one list. A tap opens the node; it never buys.
-- Long lines in lists, and in Compare on Business, wrap instead of being cut short.
+- Long lines in lists wrap instead of being cut short.
 - A node held back by a game limit says "adds nothing yet", not "at limit".
 
 ## Easier to see
