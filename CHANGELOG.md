@@ -11,6 +11,12 @@
 - An open question moves with the screen when a tablet turns, and the Bank fits again after going from a tablet to a phone-sized window.
 - New standing tests turn the device mid-round in every casino game, Landfall, the camera games and every kind of sheet, and walk Tab, Enter and Esc through 44 questions on a computer.
 
+## One thing at a time
+
+- "Where do the points go?" says "mining at its limit now", not a gain and "adds nothing yet" in one line. The node says what it gives once it's off its limit.
+- "back in 5.8 d" stays on one line on a small phone.
+- (Tests) A suite that quits early, or stops running some of its checks, now fails.
+
 ## Bug hunt round 6: keyboard, turning, older copies
 
 - Saves: you can go back to an older copy made on this device. A bet, trade, recording or upload still can't be undone; going back to a copy from before a rebirth undoes it (the question says which points go), the game you have now is kept as a copy, and the question says what you lose. A copy that can't be used is greyed with why.

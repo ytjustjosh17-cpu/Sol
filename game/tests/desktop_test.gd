@@ -1926,8 +1926,13 @@ func _waking_click() -> void:
 	_ok(not g.desk_away() and had == 1 and _stack_size() == had, "the mouse's back button only wakes the PC (%d pages, then %d)" % [had, _stack_size()])
 	await _close_all()
 	# a4 #14: when Expand is the next step, the summary's button is the only Expand on the page.
-	if g.owns("shop") and not g.expanding("shop") and int(g.biz["shop"]["stage"]) < Data.MAX_STAGE:
-		var ex_u0: int = int(g.biz["shop"]["units"])
+	_ok(g.owns("shop"), "a shop to fill")
+	if g.owns("shop"):
+		var ex_keep: Dictionary = (g.biz["shop"] as Dictionary).duplicate(true)
+		g.biz["shop"]["stage"] = mini(int(ex_keep["stage"]), Data.MAX_STAGE - 1)   # room to expand, nothing building (it was skipped at the last stage)
+		g.biz["shop"]["exp_until"] = 0.0
+		g.biz["shop"]["mgr_off"] = true   # a working manager would start the expansion itself
+		g.recalc()
 		g.biz["shop"]["units"] = g.capacity("shop")
 		g.recalc()
 		var bdx = BusinessDetail.new("shop")
@@ -1937,7 +1942,7 @@ func _waking_click() -> void:
 		var ex_what := String(BusinessPage.next_buy("shop")["what"])
 		_ok(ex_what == "expand" and not bdx._exp_btn.visible and String(bdx._d_main.text).begins_with("Expand"), "one Expand on a full company's page, the summary's (%s, card button shown %s)" % [ex_what, bdx._exp_btn.visible])
 		await _close_all()
-		g.biz["shop"]["units"] = ex_u0
+		g.biz["shop"] = ex_keep
 		g.recalc()
 	# a4 #7: on a tall window a chart fills Business's spare foot, and never makes the page scroll.
 	main.show_page(1)

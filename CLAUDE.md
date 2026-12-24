@@ -33,7 +33,7 @@ Read this file first, then the doc for the area you touch:
 ## Commands
 
 - `tools/check_all.sh --quick`: rules, smoke and touch tests (about 1 min) while working.
-- `tools/check_all.sh`: rules and all 42 suites, 69 runs in 5 lanes (about 10 min on 4 cores; each suite shows its time), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
+- `tools/check_all.sh`: rules and all 42 suites, 71 runs in 5 lanes (about 10 min on 4 cores; each suite shows its time), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
 - `tools/get_fonts.sh`: fetches Switzer and Tanker (pinned SHA-256) into a fresh worktree; CI uses the same step.
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
 - `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
@@ -68,6 +68,8 @@ Read this file first, then the doc for the area you touch:
 | R21 | A one-shot spend on the PC acts once per tap: any function under `scripts/pc/` (not `pc_api.gd`) that buys an app, part, line, wallpaper or the PC, records, edits, uploads or takes an offer calls `BusinessPage.once()` (`# once-ok` on a call that isn't a tap) |
 | R22 | Powers of ten add `+ 1e-9` inside `floor(log(x) / log(10.0))`: without it 1000 gives 2, which broke the bet ladder and big-number names (`# log-ok` for a real exception) |
 | R23 | A wait of 0.35 to 0.5 s straight before a tap in a test (tap guards are 0.35 / 0.4 / 0.45 / 0.5 s): poll the real condition (e.g. `held()`, the sheet) or wait 0.7 s or more; `# wait-ok` for a double tap that must land inside the guard |
+| R24 | A test function that waits (`await` in it) is called with `await`: without it the suite prints "Failures: 0" and quits before the rest has run (`# no-wait` if it is meant to run alongside) |
+| R25 | No `or true` or `and false` in a test's `_ok()` or `_check()`: such a check can never fail (or never pass) |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 

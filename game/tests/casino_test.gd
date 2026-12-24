@@ -327,17 +327,24 @@ func _slots(spins: int) -> void:
 		var at_cap := float(ex2["bonus_rtp"]) * (1.0 - Data.JP_TRIM) + Data.JP_CHANCE * Data.JP_CAP_H / Data.CASINO_MAX_BET_H
 		print("  %-16s bonus buy %.1fx: %.2f%% before the jackpot, %.2f%% at the seed, %.2f%% at the cap" % [SlotMath.THEMES[th]["name"], tm.bonus_buy_cost_mult(), float(ex2["bonus_rtp"]) * 100.0, at_seed * 100.0, at_cap * 100.0])
 		_ok(at_seed < 0.99 and at_cap < 1.05, "%s: a buy with the jackpot pays %.2f%% at the seed (under 99%%), %.2f%% at the cap (under 105%%)" % [th, at_seed * 100.0, at_cap * 100.0])
-	# A capped spin really is capped.
+	# A capped spin really is capped. Forced, never left to luck (50,000 spins
+	# could pass without one): a sticky machine full of wilds, and a cluster
+	# machine with its meter far past any real one.
 	var cm := SlotMath.new("vault", 5)
-	var forced := false
-	for i in range(50000):
-		var r: Dictionary = cm.spin(1.0, true)
-		if bool(r["capped"]):
-			forced = true
-			_ok(is_equal_approx(float(r["total"]), 20.0 * SlotMath.MAX_WIN_X), "a capped spin pays exactly the cap")
+	var wild := {}
+	for ci in SlotMath.REELS * SlotMath.ROWS:
+		wild[ci] = 1000
+	cm.fs = {"sticky": wild}
+	var cr: Dictionary = cm.spin(1.0, true)
+	_ok(bool(cr["capped"]) and is_equal_approx(float(cr["total"]), float(cr["total_bet"]) * SlotMath.MAX_WIN_X), "a capped spin pays exactly the cap (%s for a bet of %s)" % [cr["total"], cr["total_bet"]])
+	var rm := SlotMath.new("neon", 5)
+	var rr := {"wins": []}
+	for i in 200:
+		rm.fs = {"meter": 1.0e6}
+		rr = rm.spin(1.0, true)
+		if not (rr["wins"] as Array).is_empty():
 			break
-	if not forced:
-		print("  (no spin reached the cap in 50k free spins; cap checked above)")
+	_ok(not (rr["wins"] as Array).is_empty() and bool(rr["capped"]) and is_equal_approx(float(rr["total"]), float(rr["total_bet"]) * SlotMath.MAX_WIN_X), "a capped cluster spin pays exactly the cap")
 
 
 func _roulette() -> void:

@@ -532,10 +532,36 @@ for p in TESTS:
         if R23_WAIT.search(code_part(l)) and "wait-ok" not in l and R23_TAP.search(L[i + 1]) and "wait-ok" not in L[i + 1]:
             fail("R23", p, i + 1, "a wait near a tap guard, then a tap: poll the real condition or wait 0.7 s or more (`# wait-ok` if the tap must land inside the guard)")
 
+# R24 A test function that waits must be called with `await`: without it the
+#     suite goes on, prints "Failures: 0" and quits before the rest has run
+#     (rebirth_test, 1.12.15). `# no-wait` for one meant to run beside the test.
+for p in TESTS:
+    t = read(p)
+    waits = set()
+    for m in re.finditer(r"^(?:static )?func (\w+)\([^\n]*\n((?:[\t#][^\n]*\n|\n)*)", t, re.M):
+        if any(re.search(r"\bawait\b", code_part(x)) for x in m.group(2).split("\n")):
+            waits.add(m.group(1))
+    for i, l in enumerate(t.split("\n")):
+        c = code_part(l)
+        if "no-wait" in l or re.match(r"(?:static )?func ", c):
+            continue
+        for m in re.finditer(r"(?<![\w.])(\w+)\(", c):
+            if m.group(1) in waits and not re.search(r"\bawait\b", c[:m.start()]):
+                fail("R24", p, i + 1, "%s() waits, so call it with await: the suite can quit before it ends (`# no-wait` if it is meant to run alongside)" % m.group(1))
+
+# R25 A test check that can't fail: `or true` (or `and false`, one that can't
+#     pass) in the line of an _ok() or _check() (three in Landfall, 1.12.15).
+R25 = re.compile(r"\b(?:or\s+true|and\s+false)\b")
+for p in TESTS:
+    for i, l in enumerate(read(p).split("\n")):
+        c = re.sub(r'"(?:[^"\\]|\\.)*"', '""', code_part(l))
+        if re.search(r"\b_(?:ok|check|soft)\(", c) and R25.search(c):
+            fail("R25", p, i + 1, "this check always gives the same answer: test the real thing, or remove it")
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15, R18 to R23; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18 to R25; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

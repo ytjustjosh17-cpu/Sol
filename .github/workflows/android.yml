@@ -87,6 +87,15 @@ jobs:
         shell: bash
         run: tools/get_fonts.sh
 
+      - name: A pretend screen for the picture checks (pen_test --screen)
+        if: matrix.lane == 'b'
+        shell: bash
+        run: |
+          command -v xvfb-run >/dev/null && exit 0
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxi6 libxrandr2 libxkbcommon0 >/dev/null
+          command -v xvfb-run
+
       - name: Test lane ${{ matrix.lane }} (see tools/check_all.sh)
         shell: bash
         run: G="$(command -v godot)" tools/check_all.sh --lane ${{ matrix.lane }}

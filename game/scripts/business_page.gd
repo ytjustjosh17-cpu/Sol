@@ -870,7 +870,7 @@ static func payback_text(cost: float, gain: float) -> String:
 static func back_text(cost: float, gain: float) -> String:
 	## " · back in 6.5 h", put after what a buy adds (the table's Payback), or "".
 	var t := payback_text(cost, gain)
-	return "" if t == "" else " · back in " + t
+	return "" if t == "" else " · " + ("back in " + t).replace(" ", "\u00a0")   # wraps before "back", never inside it
 
 
 static func cond_worn(c: float) -> bool:

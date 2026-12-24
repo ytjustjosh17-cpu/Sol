@@ -1,10 +1,10 @@
 extends SceneTree
 ## Pen (speed round 2) draws every shape exactly as the engine does.
 ##   godot --headless --path . -s res://tests/pen_test.gd
-##   xvfb-run godot --path . -s res://tests/pen_test.gd      # and pixel by pixel
+##   xvfb-run godot --path . -s res://tests/pen_test.gd -- --screen   # and pixel by pixel
 ## With a screen each shape is drawn both ways, at its own size and 24 times
-## bigger, and the pictures compared. Without one (check_all, CI) the shapes'
-## triangles are compared with sums taken when the pictures matched.
+## bigger, and the pictures compared. Without one the shapes' triangles are
+## compared with sums taken when the pictures matched. check_all and CI run both.
 
 const SUMS := {   # -- sums prints these; only after the pictures match (xvfb-run)
 	"circle": [186.0, 78.414, 78.414, 627.31, 627.31],
@@ -83,6 +83,8 @@ func _run() -> void:
 		for i in want.size():
 			ok = ok and absf(float(want[i]) - float(s[i])) < 0.02
 		_check(ok, "%s: the triangles are the ones that matched the engine (%s, not %s)" % [k, s, want])
+	if OS.get_cmdline_user_args().has("--screen"):
+		_check(DisplayServer.get_name() != "headless", "there is a screen to draw on")
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(400, 400)
 		for z in [24.0, 1.0]:
