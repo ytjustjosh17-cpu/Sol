@@ -39,6 +39,7 @@ var desk := false
 var page
 var shell
 var shots := ""
+var only := ""
 var rng := RandomNumberGenerator.new()
 
 
@@ -46,6 +47,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if String(a).begins_with("--shots="):
 			shots = String(a).get_slice("=", 1)
+		if String(a).begins_with("--only="):
+			only = String(a).get_slice("=", 1)
 	create_timer(500.0).timeout.connect(func():
 		print("FAIL  timed out")
 		print("Failures: ", fails + 1)
@@ -118,7 +121,10 @@ func _open():
 func _area(app) -> Rect2:
 	if desk:
 		return shell.window_of("landfall").get_global_rect()
-	return _top().get_global_rect()
+	var pg = _top()
+	if pg.get("_full_host") != null:
+		return pg._full_host.get_global_rect()   # a phone sideways in a match: the app holds the screen
+	return pg.get_global_rect()
 
 
 func _close(app) -> void:
@@ -230,6 +236,12 @@ func _run() -> void:
 	if app == null:
 		print("Failures: ", fails)
 		quit(1)
+		return
+	if only == "side":   # a quick run of the sideways checks while working on them
+		await _close(app)
+		await _sideways()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
 		return
 	await _home(app)
 	await _maps_modes(app)
@@ -690,7 +702,7 @@ func _narrow() -> void:
 	## banner, a match and the end card with its XP all fit.
 	if desk:
 		return
-	for sz in [Vector2i(320, 600), Vector2i(360, 640), Vector2i(412, 915), Vector2i(768, 1024)]:
+	for sz in [Vector2i(280, 653), Vector2i(320, 600), Vector2i(360, 640), Vector2i(412, 915), Vector2i(768, 1024)]:
 		root.size = sz
 		await _settle(0.6)
 		var app = await _open()
@@ -706,12 +718,15 @@ func _narrow() -> void:
 		if app._picking():
 			_ok(app.stage.get_global_rect().grow(1.0).encloses(app.pick_box.get_global_rect()), "the pick banner fits the map at %s (%s in %s)" % [tag, app.pick_box.get_global_rect(), app.stage.get_global_rect()])
 			await _fit("Pick phase at " + tag, app)
+			_text_fits(app.status_l, "the pick hint at " + tag)
 			if sz.x == 320:
 				await _shot("pick_320")
 			app.sim.begin()
 			app._after_pick()
 		await _settle(0.2)
 		await _fit("Match at " + tag, app)
+		_text_fits(app.growth_l, "the growth line at " + tag)
+		_text_fits(app.status_l, "the hint at " + tag)
 		if sz.x == 320:
 			await _shot("match_320")
 		app.finish()
@@ -728,6 +743,12 @@ func _narrow() -> void:
 	await _settle(0.6)
 
 
+func _text_fits(l: Label, what: String) -> void:
+	## A one-line label is not cut (no "..."): its text is as wide as it is, or it wraps.
+	var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+	_ok(l.autowrap_mode != TextServer.AUTOWRAP_OFF or w <= l.size.x + 1.0, "%s is not cut (%s: %d of %d wide)" % [what, l.text, int(w), int(l.size.x)])
+
+
 func _sideways() -> void:
 	## A phone held sideways (844x390) and the smallest tall one (320x568): the
 	## map keeps room (200 tall sideways), every tip is readable and a tap on
@@ -735,11 +756,12 @@ func _sideways() -> void:
 	## inside the window (1.12.x hunt E1, E2).
 	if desk:
 		return
-	for sz in [Vector2i(844, 390), Vector2i(320, 568)]:
+	for sz in [Vector2i(844, 390), Vector2i(640, 360), Vector2i(320, 568)]:
 		root.size = sz
 		await _settle(0.6)
 		var app = await _open()
 		var tag := "%dx%d" % [sz.x, sz.y]
+		await _home_side(app, tag, sz.y < 480)
 		await _click(app.play_b)
 		await _settle(0.2)
 		if app._picking():
@@ -795,9 +817,53 @@ func _sideways() -> void:
 		for b in [app.again_b, app.home_b, app.replay_b]:
 			_ok(win.encloses(b.get_global_rect()) and b.is_visible_in_tree(), "with all four lines the end card's %s is on screen at %s (%s in %s)" % [b.text, tag, b.get_global_rect(), win])
 		_ok(app.card.get_global_rect().size.y <= app.stage.get_global_rect().size.y + 1.0, "with all four lines the card fits the map at %s (card %s, map %s)" % [tag, app.card.get_global_rect().size.y, app.stage.get_global_rect().size.y])
+		await _real_end(app, tag)
 		await _close(app)
 	root.size = Vector2i(390, 844)
 	await _settle(0.6)
+
+
+func _home_side(app, tag: String, short: bool) -> void:
+	## Home on a phone held sideways: two columns, the pickers on the right and in
+	## view at the top without scrolling, the profile button not cut by the Play bar.
+	await _shot("home_" + tag)
+	app.home_scroll.scroll_vertical = 0
+	await _settle(0.1)
+	var vis: Rect2 = app.home_scroll.get_global_rect().grow(1.0)
+	_ok(app.home_r.visible == short, "Home is in two columns exactly when the phone is sideways at %s" % tag)
+	if not short:
+		return
+	_ok(vis.encloses(app.diff_seg.get_global_rect()), "Difficulty is in view without scrolling at %s (%s in %s)" % [tag, app.diff_seg.get_global_rect(), vis])
+	_ok(vis.encloses(app.profile_b.get_global_rect()), "the profile button is not cut by the Play bar at %s (%s in %s)" % [tag, app.profile_b.get_global_rect(), vis])
+	_ok(app.diff_seg.get_global_rect().position.x > app.profile_b.get_global_rect().end.x - 1.0, "the pickers sit right of the profile at %s" % tag)
+	_ok(app.home_scroll.get_global_rect().encloses(app.play_b.get_global_rect()) == false and _area(app).grow(1.0).encloses(app.play_b.get_global_rect()), "Play stays on screen in its bar at %s" % tag)
+
+
+func _real_end(app, tag: String) -> void:
+	## The end card the way a real match brings it up: every line (rank change,
+	## Unlocked, Done, the x2 line, the XP breakdown, the story) is there at once.
+	## Only what has to go goes, the least important first; the rest stays, and the
+	## buttons sit on screen (R4 hunt: a card of 203 in a stage of 239 lost them all).
+	app.finished = true
+	app.paid = {"pay": 133.0, "ok": true, "xp": 340, "parts": [["Land", 120], ["Knockouts", 60], ["Place", 100], ["Win", 60]], "level_from": 7, "level_to": 8, "unlocked": ["Bombard", "Factory"], "rank_from": "Silver", "rank_to": "Gold", "challenges": ["Take 200 land in one match"]}
+	app.place_l.text = "5TH"
+	app.reason_l.text = "Time's up. 5th of 4"
+	app.won_l.text = "+133"
+	app.bonus_won_l.visible = false
+	app.boost_won_l.visible = false
+	app._xp_lines()
+	app._story(3)
+	app._show("end")
+	await _settle(0.5)
+	var win := _area(app).grow(1.0)
+	var st: Rect2 = app.stage.get_global_rect()
+	await _shot("real_end_" + tag)
+	_ok(st.grow(1.0).encloses(app.card.get_global_rect()), "the real end card fits its stage at %s (card %s in %s)" % [tag, app.card.get_global_rect(), st])
+	if win.size.x > 700.0:   # sideways: room for these (the XP parts line may go first)
+		for l in [app.rank_l, app.unlock_l, app.chal_l, app.level_l]:
+			_ok(l.is_visible_in_tree(), "the real end card keeps its %s line at %s (%s)" % [l.name, tag, l.text])
+	for b in [app.again_b, app.home_b, app.replay_b]:
+		_ok(win.encloses(b.get_global_rect()) and b.is_visible_in_tree(), "the real end card's %s is on screen at %s (%s)" % [b.text, tag, b.get_global_rect()])
 
 
 func _leaks() -> void:

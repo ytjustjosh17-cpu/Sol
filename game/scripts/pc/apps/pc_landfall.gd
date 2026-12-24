@@ -69,6 +69,7 @@ const HOLD_MS := 400         # after the screen changes under the finger, its ne
 const SAY_MS := 3500         # a message on the status line, before it goes back to the hint
 const BREAK_MS := 3000       # a second tap within this breaks a truce
 
+const NARROW_W := 270.0      # a status line under this wide wraps its hint, and the growth line says /s
 const SIDE_W := 250.0        # a phone held sideways: the column beside the map
 const RAIL_W := 224.0        # desktop-ok: a computer's match keeps chips and the feed in a side rail
 const PICK_S := 12.0         # the spawn pick phase's length (LfSim.PICK_S)
@@ -95,6 +96,11 @@ var replay := LfReplay.new()
 # Home.
 var home_scroll: ScrollContainer
 var home_m: MarginContainer
+var home_cols: BoxContainer     # one column, or two on a phone held sideways (pickers on the right)
+var home_l: VBoxContainer
+var home_r: VBoxContainer
+var _home_groups: Array = []    # the name and profile, the pickers, the day's pay
+var _home_two := false
 var hero_l: Label
 var diff_seg: Segmented
 var map_chips := {}          # map id -> LfProfile.Pick
@@ -147,7 +153,9 @@ var status_m: Control          # the status line's margin box
 var top_m: Control             # the slim bar's margin box
 var side: VBoxContainer        # a phone held sideways: status, slider and builds beside the map
 var side_head: HBoxContainer   # in the column: the status line and Pause
+var back_b: Glyph              # sideways: Back, while the match holds the whole screen
 var _side_on := false
+var _tiny := false
 var _card_two := false
 var _card_compact := false
 var acts: GridContainer
@@ -378,9 +386,29 @@ func _build_home() -> void:
 	home_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_scroll.add_child(home_m)
 	home_scroll.resized.connect(_fit_home)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12 if not Kit.desktop else 10)
-	home_m.add_child(col)
+	# Three groups: the name and profile, the pickers, today's pay. One column
+	# stacks them; a phone held sideways puts the pickers on the right, first
+	# in view (the strip is only ~140 tall), the rest on the left (_lay_home).
+	home_cols = BoxContainer.new()
+	home_cols.vertical = true
+	home_cols.add_theme_constant_override("separation", 12)
+	home_m.add_child(home_cols)
+	home_l = VBoxContainer.new()
+	home_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	home_l.add_theme_constant_override("separation", 12 if not Kit.desktop else 10)
+	home_cols.add_child(home_l)
+	home_r = VBoxContainer.new()
+	home_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	home_r.add_theme_constant_override("separation", 12)
+	home_r.visible = false
+	home_cols.add_child(home_r)
+	for i in 3:
+		var gv := VBoxContainer.new()
+		gv.name = "HomeGroup%d" % i
+		gv.add_theme_constant_override("separation", 12 if not Kit.desktop else 10)
+		_home_groups.append(gv)
+		home_l.add_child(gv)
+	var col: VBoxContainer = _home_groups[0]
 	# The name and what it is.
 	var hero := HBoxContainer.new()
 	hero.add_theme_constant_override("separation", 12)
@@ -404,6 +432,7 @@ func _build_home() -> void:
 			go_profile())
 	col.add_child(profile_b)
 	# Difficulty, each with its 1st-place pay under it.
+	col = _home_groups[1]
 	col.add_child(VidKit.caption("Difficulty"))
 	var dv := VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 4)
@@ -457,6 +486,7 @@ func _build_home() -> void:
 	mode_note.name = "ModeNote"
 	col.add_child(mode_note)
 	# Today, for the chosen difficulty.
+	col = _home_groups[2]
 	var tc := VidKit.card()
 	col.add_child(VidKit.wrap(tc))
 	pay_l = VidKit.pair("1st place pays", "")
@@ -497,6 +527,7 @@ func _build_home() -> void:
 	play_b.name = "Play"
 	play_b.pressed.connect(_on_play)
 	foot.add_child(play_b)
+	_lay_home()
 
 
 func _build_profile() -> void:
@@ -531,17 +562,43 @@ func _apply_look() -> void:
 		view.set_look(profile.current_look())
 
 
+func _lay_home() -> void:
+	## A phone held sideways (Kit.short): two columns, the name, profile and
+	## today's pay on the left, Difficulty, Map and Mode on the right; else one.
+	var two := Kit.short and not Kit.desktop
+	if two == _home_two and home_l != null and _home_groups[0].get_parent() != null:
+		return
+	_home_two = two
+	for gv in _home_groups:
+		(gv as Control).get_parent().remove_child(gv)
+	home_l.add_child(_home_groups[0])
+	if two:
+		home_l.add_child(_home_groups[2])
+		home_r.add_child(_home_groups[1])
+	else:
+		home_l.add_child(_home_groups[1])
+		home_l.add_child(_home_groups[2])
+	home_r.visible = two
+	home_cols.vertical = not two
+	home_cols.add_theme_constant_override("separation", 16 if two else 12)
+	if home_scroll != null:
+		_fit_home()
+
+
 func _fit_home() -> void:
-	## A wide window centres the column (at most HOME_W across).
+	## A wide window centres the column (at most HOME_W across, a third more
+	## in two columns).
 	var pad := AppWindow.pad()
-	var side := maxi(pad, int((home_scroll.size.x - HOME_W) * 0.5))
+	var w := HOME_W * 1.5 if _home_two else HOME_W
+	hero_l.visible = not _home_two or home_scroll.size.x >= 560.0   # a narrow strip keeps the name and the profile in view
+	var side := maxi(pad, int((home_scroll.size.x - w) * 0.5))
 	for k in ["margin_left", "margin_right"]:
 		home_m.add_theme_constant_override(k, side)
-	home_m.add_theme_constant_override("margin_top", pad)
-	home_m.add_theme_constant_override("margin_bottom", pad)
+	home_m.add_theme_constant_override("margin_top", 8 if _home_two else pad)
+	home_m.add_theme_constant_override("margin_bottom", 8 if _home_two else pad)
 	if play_b == null or profile_back_b == null:
 		return
-	var wide := home_scroll.size.x > HOME_W + pad * 2.0
+	var wide := home_scroll.size.x > HOME_W + pad * 2.0 and not _home_two
 	play_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if wide else Control.SIZE_FILL
 	play_b.custom_minimum_size.x = HOME_W if wide else 0.0
 	profile_back_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if wide else Control.SIZE_FILL
@@ -774,13 +831,24 @@ func _build_match() -> void:
 	side_head.name = "SideHead"
 	side_head.add_theme_constant_override("separation", 0)
 	side.add_child(side_head)
+	# The match holds the whole screen sideways (no rail or title bar): Back is here.
+	back_b = Glyph.new()
+	back_b.kind = "back"
+	back_b.name = "BackGlyph"
+	back_b.visible = false
+	back_b.pressed.connect(func():
+		if not held():
+			close_requested.emit())   # the window's close: asks "Leave match?" first
+	side_head.add_child(back_b)
 	stage_row.add_child(side)
 	Kit.layout_changed.connect(_on_layout)   # a method, so it goes with the window
+	status_l.resized.connect(_fit_narrow)
 	_apply_short()
 
 
 func _on_layout(_landscape: bool) -> void:
 	_apply_short()
+	_lay_home()
 
 
 func _apply_short() -> void:
@@ -803,8 +871,9 @@ func _apply_short() -> void:
 		match_box.add_child(status_m)
 		match_box.add_child(match_foot)
 	side.visible = on and phase == "play"
+	_sync_full.call_deferred()
 	growth_l.visible = not on
-	status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if on else TextServer.AUTOWRAP_OFF   # two lines beside the map
+	_fit_narrow()   # two lines beside the map; on a narrow window too
 	top_m.add_theme_constant_override("margin_top", 2 if on else 4)
 	top_m.add_theme_constant_override("margin_bottom", 2 if on else 4)
 	status_m.add_theme_constant_override("margin_top", 0 if on else 6)
@@ -813,6 +882,41 @@ func _apply_short() -> void:
 	match_foot.add_theme_constant_override("margin_top", 2 if on else 4)
 	match_foot.add_theme_constant_override("margin_bottom", 4 if on else 10)
 	_fit_overlays.call_deferred()
+
+
+func _fit_narrow() -> void:
+	## A narrow window (a fold's cover screen, 280 wide) wraps the status line
+	## instead of cutting it, and the growth line says "/s" (it was "+0.9 a s...").
+	var was := _tiny
+	_tiny = status_l.size.x < NARROW_W and status_l.size.x > 0.0
+	status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _side_on or _tiny else TextServer.AUTOWRAP_OFF
+	if _tiny != was and sim != null and growth_l != null:
+		_refresh_hud()
+
+
+func _page() -> Control:
+	## The phone page this window sits in (PcAppPage, not named: that would pull
+	## its scripts in before the autoloads exist). Null on a computer.
+	var n := get_parent()
+	while n != null and not n.has_method("set_full"):
+		n = n.get_parent()
+	return n as Control
+
+
+func full_window() -> bool:
+	## A phone held sideways, in a match (or its end card): the match fills the
+	## screen, no rail, header or title bar (PcAppPage.set_full).
+	return _side_on and phase != "home" and phase != "profile"
+
+
+func _sync_full() -> void:
+	if not is_inside_tree() and _page() == null:
+		return
+	var pg := _page()
+	if pg != null:
+		pg.call("set_full", full_window())
+	if back_b != null:
+		back_b.visible = full_window() and phase == "play"
 
 
 func _rebuild_acts(kinds: Array) -> void:
@@ -908,6 +1012,7 @@ func back_first() -> bool:
 	var cost := leave_cost()
 	leave_l.text = "Leave match? You'll lose this match." + (" It costs %d rank points." % cost if cost > 0 else "")
 	leave_box.visible = true
+	feed.visible = false   # the question has the map's middle to itself
 	_refresh_hud()
 	view.queue_redraw()
 	return true
@@ -930,6 +1035,7 @@ func keep_playing() -> void:
 		return
 	Kit.tick()
 	leave_box.visible = false
+	feed.visible = phase == "play"
 	if sim != null and not sim.over():
 		sim.paused = false
 	_refresh_hud()
@@ -940,6 +1046,9 @@ func leave_match() -> void:
 	Kit.tick()
 	_leaving = true
 	leave_box.visible = false
+	var pg := _page()
+	if pg != null:
+		pg.call("set_full", false)   # the window slides away whole
 	close_requested.emit()
 
 
@@ -1168,17 +1277,47 @@ func _fit_card_late() -> void:
 	var s := stage.size
 	var m := 12.0
 	card.reset_size()
-	# Too tall for the stage: the least important lines go first.
-	for hide in [legend, chart, story_l, parts_l, rank_l, unlock_l, chal_l, reason_l, boost_won_l]:
-		if card.size.y <= s.y - m:
-			break
-		if hide == rank_l and not _card_compact:
-			_card_shape(_card_two, true)   # tighter first, before any unlock or challenge line goes
-			card.reset_size()
+	# Too tall for the stage: the least important lines go first, and only a
+	# line whose going makes the card shorter (in two columns the taller column
+	# sets the height, so a line in the other one stays unless it is needed
+	# later). A second pass tries the lines the first one found no use for.
+	var order := [legend, chart, story_l, parts_l, boost_won_l, reason_l, rank_l, unlock_l, chal_l]
+	var shown := []
+	for n in order:
+		if (n as Control).visible:
+			shown.append(n)
+	var hid_one := true
+	while hid_one and card.size.y > s.y - m:
+		hid_one = false
+		for hide in order:
 			if card.size.y <= s.y - m:
 				break
-		(hide as Control).visible = false
+			var c := hide as Control
+			if not c.visible:
+				continue
+			if hide == rank_l and not _card_compact:
+				_card_shape(_card_two, true)   # tighter first, before any unlock or challenge line goes
+				card.reset_size()
+				if card.size.y <= s.y - m:
+					break
+			var before := card.size.y
+			c.visible = false
+			card.reset_size()
+			if card.size.y >= before - 0.5:
+				c.visible = true   # it was not the one holding the card up
+				card.reset_size()
+			else:
+				hid_one = true
+	# What a later hide made room for comes back, the most important first.
+	for i in range(order.size() - 1, -1, -1):
+		var c := order[i] as Control
+		if c.visible or not shown.has(c):
+			continue
+		c.visible = true
 		card.reset_size()
+		if card.size.y > s.y - m:
+			c.visible = false
+			card.reset_size()
 	card.position = ((s - card.size) * 0.5).max(Vector2(m, m * 0.5))
 
 
@@ -1219,6 +1358,7 @@ func _show(p: String) -> void:
 		replay_box.visible = false
 	if prof:
 		profile.refresh()
+	_sync_full.call_deferred()
 	_fit_overlays.call_deferred()
 	refresh_app()
 
@@ -1504,7 +1644,7 @@ func _refresh_hud() -> void:
 	troops_l.text = "%s / %s" % [short(sim.troops(1)), short(cap)]
 	troop_bar.value = clampf(sim.troops(1) / maxf(1.0, cap), 0.0, 1.0)
 	troop_bar.queue_redraw()
-	growth_l.text = "Full: send some" if sim.troops(1) >= cap * 0.98 else "+%s a second" % rate(sim.growth(1))
+	growth_l.text = "Full: send some" if sim.troops(1) >= cap * 0.98 else ("+%s/s" if _tiny else "+%s a second") % rate(sim.growth(1))
 	land_l.text = "%d%% land" % int(floor(sim.share(1) * 100.0))
 	gold_l.text = "%s gold +%s/s" % [short(sim.gold(1)), rate(sim.gold_rate(1))]
 	pause_b.set_play(sim.paused)
@@ -2518,6 +2658,7 @@ class TeamMark:
 class Glyph:
 	extends Button
 	var play := false
+	var kind := "pause"   # or "back" (a chevron)
 
 	func _init() -> void:
 		focus_mode = Control.FOCUS_NONE
@@ -2537,7 +2678,9 @@ class Glyph:
 	func _draw() -> void:
 		var c := size * 0.5
 		var s := minf(size.x, size.y) * 0.18
-		if play:
+		if kind == "back":
+			draw_polyline(PackedVector2Array([c + Vector2(s * 0.6, -s * 1.2), c + Vector2(-s * 0.6, 0), c + Vector2(s * 0.6, s * 1.2)]), UI.TEXT, 2.5, true)
+		elif play:
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.8, -s), c + Vector2(s, 0), c + Vector2(-s * 0.8, s)]), UI.TEXT)
 		else:
 			draw_rect(Rect2(c + Vector2(-s, -s), Vector2(s * 0.7, s * 2.0)), UI.TEXT, true)
