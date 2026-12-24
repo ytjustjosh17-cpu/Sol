@@ -252,7 +252,8 @@ static func season_text() -> String:
 		var what := ""
 		match String(m["kind"]):
 			"cash":
-				what = Game.money_short(float(m["amount"]))
+				# r8: a claimed prize names no sum (it showed today's price, not what was paid).
+				what = "Cash" if bool(m["claimed"]) else Game.money_short(float(m["amount"]))
 			"rush":
 				what = "Rush: " + rush_text()
 			"frenzy":
@@ -378,7 +379,7 @@ func refresh() -> void:
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_title.text = "Season"
 	_season_note.text = left_text(Game.season_week_left_s())
-	_season_hint.text = "%d of %d points this week" % [int(Game.season_pts()), top_pts]
+	_season_hint.text = "%d of %d points this week" % [mini(int(Game.season_pts()), top_pts), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	var left := 86400.0 - fposmod(Game._local_now(), 86400.0)
@@ -845,7 +846,7 @@ func _refresh_desk() -> void:
 	if not Data.SEASON.is_empty():
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_note.text = left_text(Game.season_week_left_s())
-	_dk_season_pts.text = "%d/%d" % [int(Game.season_pts()), top_pts]
+	_dk_season_pts.text = "%d/%d" % [mini(int(Game.season_pts()), top_pts), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	if _cal_claim.visible:

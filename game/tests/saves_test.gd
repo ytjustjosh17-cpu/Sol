@@ -432,6 +432,71 @@ func _game_for_copies() -> void:
 	g.casino["wheel_day"] = -1
 	g.started_at -= 5000.0 + float(Time.get_ticks_msec() % 100000)   # a game of its own to the guard
 	g.save_game()
+	# r8: it is 09:00 here whenever the test runs: from 21:50 the day ended between
+	# Landfall's win and its x2, and two checks failed for the clock's sake.
+	var utc_min := int(fposmod(g.now(), 86400.0) / 60.0)
+	g._tz_bias_min = posmod(9 * 60 - utc_min + 720, 1440) - 720
+
+
+func _rebirth_round() -> Dictionary:
+	## One rebirth and everything that can be collected around it: points, the
+	## plan's first go, two steps of the new plan, blueprints, an event day's
+	## prize and waiting rewards. Returns the totals.
+	g.recalc()
+	var pts: int = g.do_rebirth()
+	var plan := int(g.twist_offer()[1])
+	for i in g.twist_offer():
+		if String(Data.RUN_TWISTS[i]["id"]) == "builder":
+			plan = i
+	var picked: bool = g.pick_twist(plan)
+	g.plan_tick()
+	var def: Array = Data.PLAN_STEPS.get(String(g.run_twist()["id"]), [])
+	if not def.is_empty():
+		g.counters["plan_b"] = -1.0e9   # two steps met
+		g.plan_tick()
+		g.plan_tick()
+	g.counters["days_played"] = 5.0
+	g.week_tick()
+	for i in 3:
+		g.counters["w1_b%d" % i] = -1.0e9
+	g.week_tick()
+	g.week_tick()   # and never twice
+	var paid: float = g.claim_all()
+	g.save_game()
+	return {"pts": pts, "earned": int(g.rebirth["earned"]), "count": g.rebirths(), "free": g.rbp_free(), "plans": JSON.stringify(g.rebirth.get("plans", {})),
+		"bp": JSON.stringify(g.rebirth.get("bp", {})), "steps": int(g.counters.get("plan_n", 0.0)), "won": float(g.counters.get("w1_won_0", 0.0)),
+		"paid": paid, "cash": g.cash, "picked": picked}
+
+
+func _undo_gains_nothing() -> void:
+	## r8 (the parent session's probe): rebirth, collect, go back to before it and
+	## do it all again, twice: never more than the player who did it once.
+	_game_for_copies()
+	g.rebirth["count"] = 3
+	g.rebirth["earned"] = 5000
+	g.counters.erase("reb_min")
+	for i in Data.RUN_TWISTS.size():
+		if String(Data.RUN_TWISTS[i]["id"]) == "deep":
+			g.counters["run_twist"] = float(i)
+	g.recalc()
+	g.cash = g.rebirth_at() * 3.0
+	g._check_achievements()   # the medals of this made-up game, as loading a copy counts them
+	g.claim_all()
+	g.recalc()
+	var path := _keep("undo")
+	var once := _rebirth_round()
+	_ok(int(once["pts"]) > 0 and bool(once["picked"]) and int(once["steps"]) == 2 and float(once["won"]) == 1.0 and float(once["paid"]) > 0.0 and String(once["plans"]).contains("deep"),
+		"r8 undo: (setup) points, a plan's first go, steps and an event prize (%s)" % str(once))
+	for go in 2:
+		_ok(g.restore_copy(path), "r8 undo: (setup) back to before the rebirth (%s)" % g.restore_error)
+		var again := _rebirth_round()
+		var more: Array = []
+		for k in once.keys():
+			var a = once[k]
+			var b = again[k]
+			if (a is String and a != b) or (a is bool and a != b) or ((a is int or a is float) and float(b) > float(a) + absf(float(a)) * 1e-6):
+				more.append("%s: %s, was %s" % [k, str(b), str(a)])
+		_ok(more.is_empty(), "r8 undo: going back and doing it again (%d) gains nothing %s" % [go + 1, str(more)])
 
 
 func _refused(path: String, word: String, what: String) -> void:
@@ -720,6 +785,7 @@ func _older_copies_here() -> void:
 	_ok(g.restore_copy(path), "r7 copies: (setup) back over a rebirth (%s)" % g.restore_error)
 	var eg: Dictionary = (g.daily["tasks"] as Array)[0]
 	_ok(String(eg.get("id", "")) == "earn" and is_equal_approx(float(eg["goal"]), g._earn_goal(Data.EARN_GOAL_DAILY_H, Data.EARN_GOAL_DAILY_MIN)), "r7 copies: an Earn goal from the run after a rebirth is set again for this run (%s)" % str(eg.get("text", "")))
+	_undo_gains_nothing()
 	# r7: the time since the copy doesn't build a megaproject stage.
 	_game_for_copies()
 	var mg_id: String = String(Data.MEGAPROJECTS[0]["id"])

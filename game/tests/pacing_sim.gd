@@ -834,6 +834,10 @@ func _run() -> void:
 			sit_min = SIT_MIN_LATE
 			OS.set_environment("SIM_NODES", args[0])
 			args = args.slice(1)
+			# r8: and a seed (sitter 200 1): one seed hid a run of 72 minutes.
+			if args.size() > 0 and int(args[0]) > 0:
+				OS.set_environment("SIM_SEED", args[0])
+				args = args.slice(1)
 		OS.set_environment("SIM_REBIRTH", "asap")
 		OS.set_environment("SIM_TAPS", str(Data.TAP_CAP_S))
 		if OS.get_environment("SIM_NODES") == "":

@@ -302,7 +302,7 @@ static func forecast_line(unit := "pts") -> String:
 	if int(f["now"]) <= 0:
 		var least := Game.rebirth_min()
 		return "Opens at %s: %s points" % [Game.money_short(Game.rebirth_at()), Game.group(Game.with_bonus(Game.with_twist(Game.rbp_for(least)), least))] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
-	return "Now: %s %s · Wait to %s: %s %s (+%d%%)" % [Game.group(int(f["now"])), unit, Game.money_short(float(f["at"])),
+	return "Now: %s %s · Wait to %s: %s %s (%+d%%)" % [Game.group(int(f["now"])), unit, Game.money_short(float(f["at"])),
 		Game.group(int(f["later"])), unit, int(f["pct"])] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
 
 
@@ -310,6 +310,8 @@ static func short_line() -> String:
 	## The page's one line once a rebirth is open: what waiting would add
 	## (Game.rebirth_forecast), then the run's plan.
 	var f := Game.rebirth_forecast()
+	if int(f["now"]) > 0 and int(f["later"]) <= int(f["now"]):   # r8: a Race that would run out ("+-16%")
+		return "Waiting to %s gives no more points%s." % [Game.money_short(float(f["at"])), " (your %s would be over)" % String(Game.run_twist()["name"]) if Game.twist_pts_on() else ""] + ("\n" + plan_short() if plan_short() != "" else "")
 	return "Or wait to %s for +%d%%%s." % [Game.money_short(float(f["at"])), int(f["pct"]), wait_text(float(f["at"]))] + ("\n" + plan_short() if plan_short() != "" else "")
 
 
