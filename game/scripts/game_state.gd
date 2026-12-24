@@ -894,6 +894,9 @@ func sell_business(id: String) -> float:
 	if not biz.has(id) or expanding(id):
 		return 0.0
 	var v := sell_price(id)
+	var j := job(id)
+	if not j.is_empty():
+		_pay(_job_done_pay(j))   # r7: a running job pays for the time done, as at a rebirth (it was lost)
 	biz.erase(id)
 	cash += v
 	GameLog.info("biz", "Sold %s for %s" % [id, money(v)])
@@ -2230,8 +2233,17 @@ func compare_options(n := 5) -> Array:
 		var nm := _smart_name(o)
 		if k in ["unit", "expand", "step"] and String(biz[id].get("name", "")) != "":
 			nm = String(biz[id]["name"])   # the player's own name for it, as on its card
-		out.append({"o": o, "name": nm, "what": _compare_what(o), "price": float(o[3]),
-			"gain": float(o[3]) / float(o[0]), "hours": float(o[0]), "can": cash >= float(o[3]),
+		# r7: a unit on its way to a bonus, and a new company, are ranked with
+		# the units that follow. The sheet says what this one buy adds.
+		var gain := float(o[3]) / float(o[0])
+		var with := ""
+		if k == "unit" or k == "open":
+			var g1 := unit_gain(id, 1) if k == "unit" else open_income_preview(id)
+			if absf(g1 - gain) > gain * 1e-6:
+				gain = g1
+				with = "With units up to the next bonus" if k == "unit" else "With stage 1 full"
+		out.append({"o": o, "name": nm, "what": _compare_what(o), "price": float(o[3]), "with": with,
+			"gain": gain, "hours": float(o[0]), "can": cash >= float(o[3]),
 			"tag": demand_tag(id) if k in ["unit", "expand", "step"] else ""})
 	return out
 
@@ -2794,6 +2806,10 @@ const DEAL_LIFE_S := 1800.0   # wave 4: an offer lapses after 30 minutes of play
 func tick_deals(dt: float) -> void:
 	## Only counts time with the app open, so deals never pile up while away.
 	if not deal.is_empty():
+		if _deal_costs_mile(deal):
+			decline_deal()   # r7: units bought since put the company on a bonus: the sale would lose it
+			_mark()
+			return
 		# An offer goes stale (its price was set when it came): after DEAL_LIFE_S
 		# of play it lapses, and a fresh one can follow.
 		deal["age"] = float(deal.get("age", 0.0)) + dt
@@ -2809,6 +2825,14 @@ func tick_deals(dt: float) -> void:
 		deal = roll_deal()
 		if not deal.is_empty():
 			deal_ready.emit(deal)
+
+
+func _deal_costs_mile(d: Dictionary) -> bool:
+	## Selling a unit to this buyer would drop the company below a milestone.
+	var id := String(d.get("id", ""))
+	if String(d.get("kind", "")) != "buyer" or not biz.has(id):
+		return false
+	return Data.MILESTONES.any(func(ms): return int(biz[id]["units"]) == int(ms[0]))
 
 
 func roll_deal() -> Dictionary:
@@ -2853,7 +2877,7 @@ func accept_deal() -> bool:
 	var d := deal
 	var id := String(d["id"])
 	var ok := false
-	if biz.has(id):
+	if biz.has(id) and not _deal_costs_mile(d):
 		match d["kind"]:
 			"buyer":
 				var lm := int(d.get("model", _leaving_model(id)))
@@ -2888,7 +2912,7 @@ func tick_sun(dt: float) -> void:
 	## Counts play time only. Signals the screen to float a sun across.
 	if biz.is_empty():
 		return
-	if sun_day != _today():
+	if _today() > sun_day:   # r7: forward only, like goals (a clock set back gave the day's suns again)
 		sun_day = _today()
 		sun_count = 0
 	if sun_count >= sun_per_day():
@@ -4207,7 +4231,9 @@ func _mine_pay(sym: String, got: float) -> void:
 		return
 	if not coins.has(sym):
 		coins[sym] = {"qty": 0.0, "cost": 0.0}
+	var free := free_coins(sym)
 	coins[sym]["qty"] = holding(coins, sym) + got
+	coins[sym]["free"] = free + got
 
 
 # ---- old saves (v28) ----
@@ -6529,6 +6555,8 @@ func buy_asset(kind: String, sym: String, amount_cash: float, count_task := true
 		var q0 := float(book[sym]["qty"])
 		var add := amount_cash / p
 		book[sym]["held"] = _held_s(book[sym], Data.SHARE_HOLD_DAYS) * (q0 / (q0 + add) if count_task else 1.0)
+	else:
+		book[sym]["free"] = free_coins(sym)   # before the cost changes
 	book[sym]["qty"] = float(book[sym]["qty"]) + amount_cash / p
 	book[sym]["cost"] = float(book[sym]["cost"]) + amount_cash
 	cash -= amount_cash
@@ -6541,6 +6569,18 @@ func buy_asset(kind: String, sym: String, amount_cash: float, count_task := true
 
 
 var _sold_cost := 0.0   # the cost basis the last sell_asset took off (a swap carries it over)
+var _sold_free := 0.0   # r7: how much of that sale (0 to 1) was coins that cost nothing (mined, lock pay)
+
+
+func free_coins(sym: String) -> float:
+	## r7: how many of these coins cost nothing (mined, or paid for locking).
+	## Selling them is pay, not a trade, so Best trade leaves them out. A
+	## holding from before this was kept: all free when it cost nothing.
+	if not coins.has(sym):
+		return 0.0
+	var c: Dictionary = coins[sym]
+	var total := float(c["qty"]) + float(c.get("staked", 0.0))
+	return clampf(float(c.get("free", total if float(c["cost"]) <= 0.0 else 0.0)), 0.0, total)
 
 
 func sell_asset(kind: String, sym: String, fraction: float, swap := false) -> float:
@@ -6557,10 +6597,14 @@ func sell_asset(kind: String, sym: String, fraction: float, swap := false) -> fl
 	var got := qty * price(sym) * (1.0 - Data.SELL_SPREAD)
 	cash += got
 	_sold_cost = cost
+	var free := free_coins(sym) if kind == "coin" else 0.0
+	_sold_free = free / total if total > 0.0 else 0.0
 	if not swap:
 		if kind == "coin":
 			_bump("crypto_profit", got - cost)  # losses count too
-		_record("best_trade", got - cost)
+		_record("best_trade", got * (1.0 - _sold_free) - cost)   # r7: only what was bought
+	if kind == "coin":
+		book[sym]["free"] = maxf(0.0, free - qty * _sold_free)
 	book[sym]["qty"] = float(book[sym]["qty"]) - qty
 	book[sym]["cost"] = float(book[sym]["cost"]) - cost
 	if float(book[sym]["qty"]) <= 1e-9 and float(book[sym].get("staked", 0.0)) <= 1e-9:
@@ -6581,10 +6625,12 @@ func convert_coin(from: String, to: String, fraction: float) -> float:
 	if got <= 0.0:
 		return 0.0
 	var basis := _sold_cost
+	var free := _sold_free
 	if buy_asset("coin", to, got) and coins.has(to):
 		# The new coins carry what the old ones cost (mined coins cost
 		# nothing), so profit is only booked on a real sale.
 		coins[to]["cost"] = maxf(0.0, float(coins[to]["cost"]) - got + basis)
+		coins[to]["free"] = free_coins(to) + maxf(0.0, holding(coins, to) - before) * free
 	_bump("conversions")   # the pacing robot's habit check reads it
 	GameLog.info("invest", "Converted %s to %s (%s)" % [from, to, money(got)])
 	return holding(coins, to) - before
@@ -7573,13 +7619,13 @@ func rent_per_hour() -> float:
 
 func _rent_shared() -> Array:
 	## What every property's rent shares: worked out once for a walk over them.
-	return [global_mult(), 1.0 + rb("rent") + rb("all"), run_twist_x("rent"), mega_x("rent"), prop_lease()]
+	return [global_mult(), 1.0 + rb("rent") + rb("all"), mastery_x("rent"), run_twist_x("rent"), mega_x("rent"), prop_lease()]   # r7: Mastery's rent ranks were left out, so they paid nothing
 
 
 func _rent_of(i: int, sh: Array) -> float:
 	## prop_rent(i) of an owned property, the shared part given (same order of
 	## sums, so the same to the last bit: speed_same_test).
-	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * float(sh[0]) * float(sh[1]) * float(sh[2]) * float(sh[3]) + float(sh[4])
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * float(sh[0]) * float(sh[1]) * float(sh[2]) * float(sh[3]) * float(sh[4]) + float(sh[5])
 
 
 func prop_extra(i: int) -> float:
@@ -8118,7 +8164,7 @@ func _goal_step() -> Dictionary:
 		if bool(tk.get("done", false)):
 			done += 1
 		elif open == "":
-			open = String(tk["text"])
+			open = Data.act_words(String(tk["text"]))
 	if open == "":
 		return {}
 	return _ns_make("Daily goals %d of %d · %s" % [done, tasks.size(), open], "goal", "goals")
@@ -8975,8 +9021,12 @@ func _can_still_expand() -> bool:
 
 
 func _week() -> int:
+	return _week_of(_local_now())
+
+
+func _week_of(local_t: float) -> int:
 	## Weeks start on Monday (1 Jan 1970 was a Thursday).
-	return int(floor((_local_now() / 86400.0 + 3.0) / 7.0))
+	return int(floor((local_t / 86400.0 + 3.0) / 7.0))
 
 
 func _ensure_weekly() -> void:
@@ -9004,7 +9054,7 @@ func _weekly_pool() -> Array:
 		pool.append({"id": "boost", "text": "Use the tap boost 3 times", "goal": 3.0})   # 1.7: in place of investing before the PC
 	if _units_left() >= 30:
 		pool.append({"id": "units", "text": "Buy 30 units", "goal": 30.0})
-	if _can_still_expand():
+	if _stages_left() >= 3:
 		pool.append({"id": "expand", "text": "Finish 3 expansions", "goal": 3.0})
 	if app_installed("tube"):
 		pool.append({"id": "upload", "text": "Upload 5 videos", "goal": 5.0})
@@ -9048,7 +9098,15 @@ func _ensure_monthly() -> void:
 		return
 	var first: Array = []
 	var pool: Array = []
+	# r7: a list first made late in the month only asks for what still fits.
+	var days := int(ceil(month_left() / 86400.0))
 	for pk in Data.MONTHLY_POOL:
+		if String(pk[0]) == "days" and int(pk[2]) > days:
+			continue
+		if String(pk[0]) == "goals" and int(pk[2]) > days * 3:
+			continue
+		if String(pk[0]) == "weeklies" and int(pk[2]) > (_week_of(_local_now() + month_left() - 1.0) - _week() + 1) * 3:
+			continue
 		var need := String(pk[3])
 		if need == "units" and _units_left() < int(pk[2]):
 			continue
@@ -9062,7 +9120,7 @@ func _ensure_monthly() -> void:
 			pool.append(pk)
 	pool.shuffle()
 	var tasks: Array = []
-	for pk in first + pool.slice(0, 2):
+	for pk in first + pool.slice(0, 3 - first.size()):
 		var txt := String(pk[1])
 		txt = txt % (group(int(pk[2])) if txt.contains("%s") else int(pk[2]))
 		tasks.append({"id": String(pk[0]), "text": txt, "goal": float(pk[2]), "progress": 0.0, "done": false})
@@ -9419,9 +9477,11 @@ func _day_add(v: float) -> void:
 	if float(counters.get("day_key", -1.0)) != d:
 		counters["day_key"] = d
 		counters["day_earned"] = 0.0
+		counters["run_day_earned"] = 0.0
 	counters["day_earned"] = float(counters.get("day_earned", 0.0)) + v
 	_record("best_day", float(counters["day_earned"]))
-	_record("run_best_day", float(counters["day_earned"]))   # this run only (a rebirth sets it to 0)
+	counters["run_day_earned"] = float(counters.get("run_day_earned", 0.0)) + v   # r7: its own count, so a rebirth's day starts at 0 for the new run
+	_record("run_best_day", float(counters["run_day_earned"]))   # this run only (a rebirth sets it to 0)
 
 
 func run_start() -> float:
@@ -9448,13 +9508,18 @@ func _track_run(nw: float) -> void:
 				counters[best] = took
 
 
-func records() -> Array:
-	## [title, value, when (unix, 0 = unknown), kind] for the Records page.
-	var c := counters
+func _record_company() -> void:
+	## The best company's income (r7: kept as you play, not only when Records is open).
 	var top_biz := 0.0
 	for id in biz.keys():
 		top_biz = maxf(top_biz, biz_income(id))
 	_record("best_company", top_biz)
+
+
+func records() -> Array:
+	## [title, value, when (unix, 0 = unknown), kind] for the Records page.
+	var c := counters
+	_record_company()
 	_record("best_worth", net_worth())
 	return [
 		["Top net worth", float(c.get("best_worth", 0.0)), float(c.get("best_worth_at", 0.0)), "money"],
@@ -9611,6 +9676,7 @@ func _process(delta: float) -> void:
 		# Stats: time played and the best income seen (only while the app is open).
 		counters["play_s"] = float(counters.get("play_s", 0.0)) + _check_timer
 		_record("best_income", income_per_hour)
+		_record_company()
 		_record("best_worth", net_worth())
 		_check_timer = 0.0
 		_ensure_daily()
@@ -9935,6 +10001,8 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	# short-session players still get them.
 	# (Time away no longer brings a deal closer: deals come from play time.)
 	var capped := minf(s, offline_cap_h() * 3600.0 - pre)
+	# r7: a quick hop to another app keeps the away card you haven't read yet.
+	var unread := [away_earned, away_seconds, away_notes, away_parts] if away_unseen and s + pre < 600.0 else []
 	counters["away_paid_h"] = float(counters.get("away_paid_h", 0.0)) + maxf(0.0, capped) / 3600.0   # the Hands off plan's steps
 	var before := cash
 	var ib_part := 0.0
@@ -10067,6 +10135,12 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if behind >= 600.0 and absf(float(counters.get("clock_note", 0.0)) - float(counters.get("clock_seen", 0.0))) > 1.0:
 		counters["clock_note"] = float(counters.get("clock_seen", 0.0))
 		away_notes.append("Your clock is %s behind. Away pay waits for it" % _hours_text(behind / 3600.0))
+		away_unseen = true
+	elif not unread.is_empty():
+		away_earned = unread[0]
+		away_seconds = unread[1]
+		away_notes = unread[2]
+		away_parts = unread[3]
 		away_unseen = true
 	if s > 60.0:
 		GameLog.info("game", "Away for %s, earned %s (income %s/h)" % [clock(s), money(away_earned), money(income_per_hour)])
@@ -11091,7 +11165,9 @@ func _accrue(dt: float) -> void:
 		var st := float(coins[sym].get("staked", 0.0))
 		if st > 0.0:
 			var gain := st * stake_rate(sym) * _stake_scale() * dt / 3600.0
+			var free := free_coins(sym)
 			coins[sym]["staked"] = st + gain
+			coins[sym]["free"] = free + gain
 			counters["stake_earned"] = float(counters.get("stake_earned", 0.0)) + gain * price(sym)
 	_bot_tick(dt)   # 1.8: the Bot Trader's edge and trades run on paid time only
 
@@ -13900,6 +13976,7 @@ func do_rebirth() -> int:
 	counters.erase("run_10b_s")
 	counters["run_tracked"] = 1.0
 	counters["run_best_day"] = 0.0
+	counters["run_day_earned"] = 0.0
 	counters["run_best_day_at"] = 0.0
 	counters["run_earned"] = 0.0   # 1.8.1: the head start comes back
 	cash = RebirthTree.start_cash(rb("start"))

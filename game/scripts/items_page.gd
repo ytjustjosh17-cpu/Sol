@@ -144,6 +144,7 @@ func build() -> void:
 	# A normal-height button: lit when you can move, a quiet row with the
 	# wait inside it when you can't (never a big greyed-out call to action).
 	_move = button("", true, _on_move)
+	_move.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # r7: at Large and Extra text the wait pushed the page off the right
 	hp.add_child(_move)
 	_next = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -219,6 +220,8 @@ func refresh() -> void:
 			_casino_row.grow_to_fit()
 	else:
 		_casino_row.set_texts("Casino", Game.casino_lock_words(), "")
+		if Kit.narrow():
+			_casino_row.wrap_sub()
 	_casino_row.lead.modulate.a = 1.0 if open else 0.35
 	_casino_chev.visible = open
 	_casino_row.title_l.add_theme_color_override("font_color", UI.TEXT if open else UI.SUB)
@@ -598,6 +601,7 @@ var _dk_main: VBoxContainer   # the sets and the next buys
 var _dk_n := -1              # how many sets the grid was tiled for
 var _dk_buy: Button           # the strip's next item: the page's one pale button
 var _dk_buy_cap: Label
+var _dk_nx: VBoxContainer     # its corner of the strip (narrower beside the side panel)
 var _dk_buy_key := ""         # "cid:i" the button buys
 var _dk_cas_sub: Label
 var _dk_cas_btn: Button
@@ -635,6 +639,7 @@ func _build_desk() -> void:
 	row.add_child(DeskUI.hairline(true))
 	var nx := VBoxContainer.new()
 	nx.add_theme_constant_override("separation", 4)
+	_dk_nx = nx
 	nx.custom_minimum_size.x = 260
 	nx.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(nx)
@@ -837,6 +842,7 @@ func _dk_arrange() -> void:
 		return
 	var cw := Plain.desk_width()
 	var wide := cw >= DK_LEFT_W + 16.0 + 2.0 * DK_TILE_W + 12.0 + 32.0
+	_dk_nx.custom_minimum_size.x = 260.0 if cw >= 640.0 else 160.0   # r7: at 1024 the side panel covered the page's buttons
 	if int(wide) != _dk_wide:
 		_dk_wide = int(wide)
 		_dk_split.vertical = not wide

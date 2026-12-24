@@ -129,5 +129,5 @@ func _week() -> bool:
 		(r[1] as Label).text = "%s / %s" % [Game.group(int(have)), Game.group(int(need))]
 		var bar: Control = r[3]
 		(r[2] as ColorRect).size = Vector2(bar.size.x * clampf(have / maxf(1.0, need), 0.0, 1.0), bar.size.y)
-	_foot.text = "Done. Collect it above." if bool(ev["won"]) else "Finish all three today for %s." % Game.money_short(Game.week_reward())
+	_foot.text = ("Done and collected." if Game.reward_for(String(ev["key"])).is_empty() else "Done. Collect it above.") if bool(ev["won"]) else "Finish all three today for %s." % Game.money_short(Game.week_reward())
 	return true

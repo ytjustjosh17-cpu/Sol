@@ -57,8 +57,9 @@ func build() -> void:
 		t.resized.connect(func():
 			sc.size = Vector2(t.size.x - 16, 62)
 			lk.position = Vector2(t.size.x - 44, 14)
-			n.position = Vector2(12, 78)
-			c.position = Vector2(12, 102))
+			var tx := 8.0 if Kit.narrow() else 12.0
+			n.position = Vector2(tx, 78)
+			c.position = Vector2(tx, 102))
 		t.pressed.connect(func(): _pick(id))
 		Kit.press_fx(t)
 		_grid_lock.add_child(t)

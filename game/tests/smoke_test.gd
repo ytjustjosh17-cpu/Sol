@@ -1834,6 +1834,7 @@ func _run() -> void:
 	await _service_all_tab(game)
 	await _blueprints(game)
 	_bughunt_a(game)
+	await _r7(game)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -2955,6 +2956,9 @@ func _comeback(game) -> void:
 	game.rush_until = 0.0
 	game.recalc()
 	# Monthly goals: three, one always "Play on 12 days"; paid once, amount fixed.
+	# r7: from the 1st, for a list made with the whole month left.
+	game.sim_time += game.month_left() + 3600.0
+	game._ensure_daily()
 	var mg: Array = game.monthly_goals()
 	_check(mg.size() == 3 and String(mg[0]["id"]) == "days", "monthly: three goals, the first is days played")
 	var mid: String = String(mg[1]["id"])
@@ -6393,6 +6397,20 @@ func _v16(game) -> void:
 	var sw: float = game.convert_coin("BTC", "ETH", 1.0)
 	_check(sw > 0.0 and float(game.counters.get("crypto_profit", 0.0)) == cp0 and float(game.coins["ETH"]["cost"]) < 0.01,
 		"a coin swap books no crypto profit; the new coins keep the old cost (%s)" % game.money_short(float(game.coins["ETH"]["cost"])))
+	# r7: Best trade is the profit on coins you bought; mined coins aren't a trade.
+	_eco14_setup(game)
+	game.counters.erase("best_trade")
+	game._mine_pay("BTC", 2.0)
+	game.sell_asset("coin", "BTC", 1.0)
+	var bt_mined := float(game.counters.get("best_trade", 0.0))
+	game.cash = 1.0e6
+	game.buy_asset("coin", "BTC", 1.0e5)
+	game._mine_pay("BTC", 50.0)
+	game.coins["BTC"]["cost"] = float(game.coins["BTC"]["cost"]) * 0.5   # as if bought at half the price
+	game.convert_coin("BTC", "ETH", 1.0)   # a swap keeps which coins were free
+	game.sell_asset("coin", "ETH", 0.5)
+	var bt_mix := float(game.counters.get("best_trade", 0.0))
+	_check(bt_mined == 0.0 and bt_mix > 2.0e4 and bt_mix < 2.6e4, "r7: Best trade leaves out coins that were mined (%.0f, then %.0f of about 25,000)" % [bt_mined, bt_mix])
 	_new_game(game, true)
 	var t0: float = game.now()
 	var today: int = game._today()
@@ -9128,3 +9146,207 @@ func _bughunt_a(game) -> void:
 	var rp0: int = int(game.lf["rp"])
 	game.do_rebirth()
 	_check(game.lf_open().is_empty() and int(game.lf["rp"]) < rp0, "A13: a rebirth closes a paid match with the quit's rank loss (%d to %d)" % [rp0, int(game.lf["rp"])])
+
+
+func _r7(game) -> void:
+	## Round 7 fixes: Earn, Business, Goals.
+	# Mastery's rent ranks are in the rent that is paid.
+	_new_game(game, true)
+	game.sim_time = 1.8e9
+	game.props = {"0": {"imps": [], "held": 0.0}}
+	var row0: float = game.prop_rent(0)
+	var paid0: float = game.rent_per_hour()
+	game.rebirth["mastery"] = {"rent": 20, "all": 5}
+	game._rb_cache = {}
+	_check(paid0 > 0.0 and game.prop_rent(0) > row0 * 1.05 and is_equal_approx(game.rent_per_hour(), game.prop_rent(0)),
+		"r7: Mastery's rent ranks are paid (row %.2f, paid %.2f, before %.2f)" % [game.prop_rent(0), game.rent_per_hour(), paid0])
+	# Selling a company pays its running job for the time done.
+	_new_game(game, true)
+	game.cash = 1.0e12
+	game.open_business("shipping", "Sam's Ships")
+	game.start_job("shipping", 0)
+	var j: Dictionary = game.job("shipping")
+	game.sim_time += (float(j.get("ends", 0.0)) - float(j.get("start", 0.0))) * 0.5
+	var c0: float = game.cash
+	var got: float = game.sell_business("shipping")
+	_check(not j.is_empty() and absf(game.cash - c0 - got - float(j["pay"]) * 0.5) < maxf(1.0, float(j["pay"]) * 0.01), "r7: selling a company pays its job for the time done (%.0f of %.0f)" % [game.cash - c0 - got, float(j.get("pay", 0.0))])
+	# A buyer never takes the unit that holds a bonus.
+	_new_game(game, true)
+	game.cash = 1.0e9
+	game.open_business("shop", "Sam's Shop")
+	game.biz["shop"]["units"] = int(Data.MILESTONES[0][0])
+	game.deal = {"kind": "buyer", "id": "shop", "value": 100.0, "model": 1}
+	_check(not game.accept_deal() and int(game.biz["shop"]["units"]) == int(Data.MILESTONES[0][0]), "r7: a buyer's offer can't cost a units bonus")
+	game.deal = {"kind": "buyer", "id": "shop", "value": 100.0, "model": 1}
+	game.tick_deals(0.1)
+	_check(game.deal.is_empty(), "r7: ...and the offer goes away")
+	# Compare: what one buy adds is what it says, for every kind of company buy.
+	game.biz["shop"]["stage"] = 5
+	game.biz["shop"]["units"] = 20
+	game.recalc()
+	var worst := ""
+	var seen := {}
+	for d in game.compare_options(20):
+		var o: Array = d["o"]
+		if not String(o[1]) in ["unit", "open"]:
+			continue
+		seen[String(o[1])] = true
+		var id := String(o[2])
+		var real: float = game.unit_gain(id, 1) if String(o[1]) == "unit" else game.open_income_preview(id)
+		if absf(float(d["gain"]) - real) > real * 1e-6 or String(d["with"]) == "":
+			worst += "%s says %.1f, adds %.1f. " % [id, float(d["gain"]), real]
+	_check(seen.size() == 2 and worst == "", "r7: Compare says what one unit or a new company adds %s%s" % [str(seen.keys()), worst])
+	# Goals: a month's list made late only asks for what still fits.
+	_new_game(game, true)
+	game.cash = 1.0e9
+	game.open_business("shop", "Sam's Shop")
+	game.sim_time = float(Time.get_unix_time_from_datetime_string("2026-12-24T12:00:00")) - float(game._tz_bias_min) * 60.0
+	var bad := ""
+	for k in 40:
+		game.monthly = {}
+		var mg: Array = game.monthly_goals()
+		if mg.size() != 3:
+			bad += "%d goals " % mg.size()
+		for t in mg:
+			if (String(t["id"]) == "days" and float(t["need"]) > 8.0) or (String(t["id"]) == "goals" and float(t["need"]) > 24.0):
+				bad += "%s %d " % [t["id"], int(t["need"])]
+	_check(bad == "", "r7: a month's goals made on the 24th can still be done %s" % bad)
+	# "Finish 3 expansions" needs three left.
+	for id in game.biz:
+		game.biz[id]["stage"] = Data.MAX_STAGE - 2
+	_check(not game._weekly_pool().any(func(t): return String(t["id"]) == "expand"), "r7: no 3-expansion goal with two left")
+	# The day's golden suns: a clock set back doesn't start them again.
+	game._tz_bias_min = 0
+	game.sun_day = game._today()
+	game.sun_count = 3
+	game.sun_wait = 1.0e9
+	game.sim_time -= 86400.0
+	game.tick_sun(0.0)
+	_check(game.sun_count == 3, "r7: a clock set back keeps the day's golden suns count (%d)" % game.sun_count)
+	game.sim_time += 86400.0
+	# An unread away card survives a quick hop to another app.
+	game.away_unseen = false
+	game.sim_time += 9.0 * 3600.0
+	game.apply_offline(9.0 * 3600.0)
+	var earned: float = game.away_earned
+	game.sim_time += 3.0
+	game.apply_offline(3.0)
+	_check(game.away_unseen and earned > 1.0 and game.away_earned == earned and game.away_seconds == 9.0 * 3600.0, "r7: a quick hop keeps the unread away card (%s)" % game.money_short(game.away_earned))
+	# Goals' "left" time runs to local midnight, where the list changes.
+	game._tz_bias_min = 60
+	game.sim_time = float(Time.get_unix_time_from_datetime_string("2026-07-10T22:30:00"))
+	var gp = load("res://scripts/goals_page.gd").new()
+	root.add_child(gp)
+	await create_timer(0.1).timeout
+	gp.refresh()
+	_check(" 30" in String(gp._day_note.text), "r7: Today's time left runs to local midnight (%s)" % gp._day_note.text)
+	gp.queue_free()
+	# Card coolers at the mining limit say so, and are never the suggested buy.
+	_new_game(game, true)
+	game.cash = 1.0e15
+	game.open_business("shop", "Sam's Shop")
+	game.set_mine_target("BTC")
+	game.miners["n"] = 100000
+	game.miners["hash"] = 1.0e12
+	game.recalc()
+	var ho = load("res://scripts/head_office_page.gd")
+	_check(game.mining_capped() and ho.mine_full("mine") and ho.change_line("mine", "") == "Mining is at its limit now", "r7: Card coolers say mining is at its limit (%s)" % ho.change_line("mine", ""))
+	for u in Data.UPGRADES:
+		if String(u[0]) != "mine":
+			game.upgrades[u[0]] = true
+	game.away_lv = 99
+	_check(ho.pick_id() != "mine", "r7: ...and are not the suggested buy (%s)" % ho.pick_id())
+	# A job row shows what a start pays now, not what it paid before a buy.
+	_new_game(game, true)
+	game.cash = 1.0e12
+	game.open_business("construction", "Sam's Builders")
+	var bd = load("res://scripts/business_detail.gd").new("construction")
+	root.add_child(bd)
+	await create_timer(0.1).timeout
+	bd.refresh()
+	game.biz["construction"]["units"] = 5
+	game.recalc()
+	bd.refresh()
+	var said := ""
+	for ch in bd._job_box.get_children():
+		if not ch.is_queued_for_deletion():
+			said = ch.value_l.text
+			break
+	var pays := "+" + String(game.money_short(game.job_pay("construction", game.job_offers("construction")[0])))
+	_check(said == pays, "r7: a job row shows what it pays now (%s, %s)" % [said, pays])
+	# A double tap on the Buy that fills a company doesn't start the build too.
+	game.biz["construction"]["units"] = game.capacity("construction") - 1
+	game.recalc()
+	bd.refresh()
+	bd._on_buy()
+	bd._on_expand()
+	var early: bool = game.expanding("construction")
+	await create_timer(0.7).timeout
+	bd._on_expand()
+	_check(int(game.biz["construction"]["units"]) == game.capacity("construction") and not early and game.expanding("construction"), "r7: a double tap on the last unit doesn't also expand; a later tap does")
+	bd.queue_free()
+	# Every Settings switch stays through Reset, a switch of game and a restore.
+	var rx := RegEx.create_from_string("Game\\.ui\\[\"([a-z_]+)\"\\] = ")
+	var lost: Array = []
+	for m in rx.search_all(FileAccess.get_file_as_string("res://scripts/settings_page.gd")):
+		if not m.get_string(1) in game.SETTINGS_UI and not m.get_string(1) in lost:
+			lost.append(m.get_string(1))
+	_check(lost.is_empty() and "auto_idle" in game.SETTINGS_UI, "r7: every Settings switch is kept as a setting %s" % str(lost))
+	# Records: this run's best day starts at a rebirth; the best company is kept as you play.
+	_new_game(game, true)
+	game._day_add(5.0e9)
+	game.counters["run_best_day"] = 0.0
+	game.counters["run_day_earned"] = 0.0   # as do_rebirth leaves them
+	game._day_add(10.0)
+	_check(float(game.counters["run_best_day"]) == 10.0 and float(game.counters["best_day"]) >= 5.0e9, "r7: this run's best day leaves out the day's money from before a rebirth (%.0f)" % float(game.counters["run_best_day"]))
+	game.cash = 1.0e30
+	game.open_business("construction", "Sam's Builders")
+	game.recalc()
+	game.counters.erase("best_company")
+	var was_proc: bool = game.is_processing()
+	var sim_was: float = game.sim_time
+	game.sim_time = -1.0   # the frame loop only runs on the real clock
+	game._check_timer = 1.0
+	game._process(0.01)
+	game.sim_time = sim_was
+	_check(float(game.counters.get("best_company", 0.0)) > 1000.0, "r7: Best company is kept without opening Records (%.1f, %.1f)" % [float(game.counters.get("best_company", 0.0)), game.biz_income("construction")])
+	game.set_process(was_proc)
+	# Profile's Money rows add up to net worth.
+	game.mega = {"sea": {"stage": 1, "paid": 3.0e29}}
+	game.casino["chips"] = 4.0e29
+	game.payouts.append({"amount": 1.0e29, "at": game.now() + 3600.0, "id": "construction"})
+	var mv: Dictionary = load("res://scripts/profile_page.gd").money_vals()
+	var sum := 0.0
+	for k in mv:
+		sum += float(mv[k])
+	_check(absf(sum - game.loan_owed() - game.net_worth()) < game.net_worth() * 1e-9 and float(mv["other"]) >= 4.9e29, "r7: Profile's Money rows add up to net worth (%s, %s)" % [game.money_short(sum), game.money_short(game.net_worth())])
+	game.mega = {}
+	# Stats: a young run's chart says when its line really starts.
+	game.history = [[int(game.now()) - 100, 1.0, 1.0], [int(game.now()) - 50, 2.0, 1.0]]
+	var stp = load("res://scripts/stats_page.gd").new()
+	root.add_child(stp)
+	await create_timer(0.1).timeout
+	stp.refresh()
+	_check(stp._starts.is_empty() or not String((stp._starts[0] as Label).text).contains("24 hours"), "r7: a new run's chart doesn't say 24 hours ago (%s)" % (stp._starts[0].text if not stp._starts.is_empty() else "none"))
+	stp.queue_free()
+	_new_game(game, true)
+	game.cash = 1.0e12
+	game.open_business("construction", "Sam's Builders")
+	# Service all goes when tapped: the same double tap opens no row under it.
+	var bp = load("res://scripts/business_page.gd").new()
+	root.add_child(bp)
+	await create_timer(0.1).timeout
+	var opened := [0]
+	bp.push_page.connect(func(p): opened[0] += 1; p.free())
+	game.biz["construction"]["cond"] = 0.3
+	bp._on_service_all()
+	bp._office_row.pressed.emit()
+	var at_once: int = opened[0]
+	await create_timer(0.7).timeout
+	bp._office_row.pressed.emit()
+	_check(at_once == 0 and opened[0] == 1, "r7: a double tap on Service all doesn't open Head office (%d, %d)" % [at_once, opened[0]])
+	bp.queue_free()
+	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
+	game.sim_time = -1.0
+	_new_game(game, true)
+	await process_frame

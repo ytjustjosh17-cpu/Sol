@@ -121,6 +121,8 @@ func build() -> void:
 	var dc := card()
 	_deal_row = Row.new("sparkle")
 	_deal_row.pressed.connect(func():
+		if _svc_just():
+			return
 		Kit.tick()
 		deal_open.emit())
 	dc.add_child(_deal_row)
@@ -130,6 +132,8 @@ func build() -> void:
 	_mega_row = Row.new("star")
 	_mega_row.name = "MegaRow"
 	_mega_row.pressed.connect(func():
+		if _svc_just():
+			return
 		Kit.tick()
 		push_page.emit(MegaPage.new()))
 	mc.add_child(_mega_row)
@@ -140,6 +144,8 @@ func build() -> void:
 	_office_row = Row.new("business")
 	_office_row.name = "OfficeRow"
 	_office_row.pressed.connect(func():
+		if _svc_just():
+			return
 		Kit.tick()
 		push_page.emit(HeadOfficePage.new()))
 	oc.add_child(_office_row)
@@ -149,6 +155,8 @@ func build() -> void:
 	_compare_row = Row.new("stats")
 	_compare_row.name = "CompareRow"
 	_compare_row.pressed.connect(func():
+		if _svc_just():
+			return
 		Kit.tick()
 		push_page.emit(ComparePage.new()))
 	oc.add_child(_compare_row)
@@ -379,6 +387,19 @@ static func once(n: Object, ms := ONCE_MS) -> bool:
 	return Light.once(n, ms)
 
 
+static var _unit_ms := {}   # company id -> when a tap last bought it a unit
+
+
+static func unit_bought(id: String) -> void:
+	_unit_ms[id] = Time.get_ticks_msec()
+
+
+static func unit_just_bought(id: String) -> bool:
+	## r7: the unit that fills a company puts Expand under the finger, so the
+	## second tap of a double tap started the build too. Expand waits a moment.
+	return Time.get_ticks_msec() - int(_unit_ms.get(id, -100000)) < ONCE_MS
+
+
 static func once_key(n: Object, key: String, ms := ONCE_MS) -> bool:
 	## once() for one action of one row: a different row or action is never held back.
 	var k := "once_" + key
@@ -529,6 +550,7 @@ func _build_desk() -> void:
 		Kit.tick()
 		_on_service_all())
 	header_right.add_child(_d_svc_btn)
+	header_right.move_child(_d_svc_btn, _d_boost_btn.get_index())   # r7: first, so when it goes the boost doesn't slide under a double click
 	_d_more = Kit.drop_pill("More")
 	UI.paint_outline(_d_more, UI.TEXT, 8)
 	_d_more.custom_minimum_size = Vector2(88, Kit.ctrl_h())
@@ -1238,7 +1260,7 @@ func _d_buy_next(id: String) -> void:
 		"unit":
 			_d_buy_unit(id)   # a repeatable spend: every click buys, as taps do on the phone
 		"expand":
-			if once_key(_d_table, "expand_" + id):   # a double click starts it once; other rows are unaffected
+			if not unit_just_bought(id) and once_key(_d_table, "expand_" + id):   # a double click starts it once; other rows are unaffected
 				_d_expand(id)
 
 
@@ -1257,6 +1279,7 @@ func _d_buy_unit(id: String) -> bool:
 	var m0 := Game.milestone_mult(id)
 	if Game.buy_units(id, 1) <= 0:
 		return false
+	unit_bought(id)
 	Kit.haptic("light")
 	if Game.milestone_mult(id) > m0 + 0.0001:
 		Kit.sound("fanfare")
@@ -1529,7 +1552,17 @@ func _paint_service(b: Button, has: bool) -> void:
 	b.modulate.a = 1.0 if due else 0.5
 
 
+var _svc_ms := -100000   # when Service all was last tapped
+
+
+func _svc_just() -> bool:
+	## r7: Service all goes once tapped and the rows below move up: the second
+	## tap of a double tap opened one of them.
+	return Time.get_ticks_msec() - _svc_ms < ONCE_MS
+
+
 func _on_service_all() -> void:
+	_svc_ms = Time.get_ticks_msec()
 	if Game.needs_service().is_empty():
 		return
 	var due := Game.needs_service().size()
