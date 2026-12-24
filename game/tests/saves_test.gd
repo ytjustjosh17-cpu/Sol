@@ -156,6 +156,7 @@ func _round(v):
 
 func _slots() -> void:
 	_rich()
+	g.casino["night"] = 3   # no Casino night due: its once-a-second tick could land between the two copies
 	var a_cash: float = g.cash
 	var a_start: float = g.started_at
 	g.ui["text_size"] = 1.15

@@ -1465,7 +1465,9 @@ func _double_tap_checks(main, g) -> void:
 	var all_b_found := all_b != null
 	if all_b:
 		await double_tap(all_b.get_global_rect().get_center())
-	_ok(all_b_found and g.rewards.is_empty() and main._stack.size() == stack_n and not kit.has_open(), "double tap on Claim all claims them and opens nothing (found %s, %d left, %d pages, sheet %s)" % [all_b_found, g.rewards.size(), main._stack.size(), kit.has_open()])
+	# (Only the three set up here: play may earn a reward of its own meanwhile, and it is named.)
+	var left_dt: Array = g.rewards.filter(func(r): return String(r["key"]).begins_with("dt_goal_"))
+	_ok(all_b_found and left_dt.is_empty() and main._stack.size() == stack_n and not kit.has_open(), "double tap on Claim all claims them and opens nothing (still waiting %s, found %s, %d left, %d pages, sheet %s)" % [str(g.rewards.map(func(r): return r["key"])), all_b_found, g.rewards.size(), main._stack.size(), kit.has_open()])
 	await _settle(main)
 	# Away card: Claim takes the money once; the second tap opens nothing.
 	g.rewards = []
