@@ -276,22 +276,66 @@ static func choose_sheet() -> void:
 					CloudSync.adopt(code)
 					Kit.haptic("success")
 					Kit.toast("The cloud's game is here. This one is in Older copies.", true)
+				elif ok and cloud_before(Game.restore_error) != "":
+					_no_cloud_sheet(cloud_before(Game.restore_error))
 				else:
 					Kit.haptic("error")
 					Kit.toast(Game.restore_error if ok and Game.restore_error != "" else (value if not ok else "That save didn't work. Nothing changed."))
 				CloudSync.me.changed.emit()):
 				Kit.toast("Loading from cloud…")},
-		{"text": "Keep this device's game", "style": "secondary", "call": func():
-			if CloudSync.me.save_now(func(ok: bool, value: String):
-				if ok:
-					Kit.haptic("success")
-					Kit.toast("Saved. The cloud now has this device's game.", true)
-				else:
+		{"text": "Keep this device's game", "style": "secondary", "call": _overwrite_cloud},
+		{"text": "Not now", "style": "plain", "default": true},   # Enter never replaces a game
+	])
+
+
+static func _overwrite_cloud() -> void:
+	if CloudSync.me.save_now(func(ok: bool, value: String):
+		if ok:
+			Kit.haptic("success")
+			Kit.toast("Saved. The cloud now has this device's game.", true)
+		else:
+			Kit.haptic("error")
+			Kit.toast(value)
+		CloudSync.me.changed.emit(), true):
+		Kit.toast("Saving to cloud…")
+
+
+static func cloud_before(why: String) -> String:
+	## What the cloud's game would undo here ("bet"), from Game's refusal; ""
+	## when it was refused for something else (damaged, a newer Sol).
+	for w in [["Older than a bet", "bet or promotion"], ["Older than a sun", "sun, spin, match or loan"],
+			["Older than your last trade", "trade"], ["Older than your last recording", "recording or upload"]]:
+		if why.begins_with(w[0]):
+			return w[1]
+	return ""
+
+
+static func _no_cloud_sheet(what: String) -> void:
+	## r8: the cloud's game was last played before a bet here, so it can't
+	## replace this one. Overwriting the cloud was the only way on; now both
+	## can stay. (Never into another slot: it is the same game, so a lost bet
+	## could be played again from there.)
+	Kit.haptic("error")
+	Kit.sheet("Can't use the cloud's game", "It was last played before your last %s here, so it would undo it.\n\nKeep both: this game gets its own cloud code. The cloud's game stays under the old one." % what, [
+		{"text": "Keep both", "style": "primary", "call": func():
+			var old := CloudSave.pretty(String(CloudSync.link().get("code", "")))
+			if CloudSync.me.keep_both(func(ok: bool, value: String):
+				CloudSync.me.changed.emit()
+				if not ok:
 					Kit.haptic("error")
 					Kit.toast(value)
-				CloudSync.me.changed.emit(), true):
+					return
+				Kit.haptic("success")
+				var codes := "This game: %s\nThe cloud's game: %s" % [CloudSave.pretty(value), old]
+				Kit.sheet("Both are safe", codes + "\n\nUse the old code on your other device.", [
+					{"text": "Copy both", "style": "primary", "call": func():
+						DisplayServer.clipboard_set(codes)
+						Kit.toast("Copied")},
+					{"text": "Done", "style": "secondary"},
+				])):
 				Kit.toast("Saving to cloud…")},
-		{"text": "Not now", "style": "plain", "default": true},   # Enter never replaces a game
+		{"text": "Keep only this device's game", "style": "secondary", "call": _overwrite_cloud},
+		{"text": "Not now", "style": "plain", "default": true},
 	])
 
 

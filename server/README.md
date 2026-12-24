@@ -23,7 +23,7 @@ Errors are `{"error": "..."}`: `bad_save`, `bad_code`, `not_found`, `too_many`, 
 
 1. Project, Settings, General: set **Root Directory** to `server`. Leave Framework Preset on "Other" and the build settings empty.
 2. Project, **Storage**: add **Upstash for Redis** (free plan) and connect it to this project. It adds its own keys as environment variables (`KV_REST_API_URL` and `KV_REST_API_TOKEN`). Nothing to copy by hand; no key ever goes in this repo or the game.
-3. Redeploy (or push to `main`).
+3. Redeploy. (A push to `main` does not redeploy: the server goes live with a release's Deploy web run, `.github/workflows/web.yml`.)
 4. Open `https://<your project address>/api/health` in a browser. It should say `{"ok":true,"store":true}`.
 5. Put that address (no slash at the end) in `game/scripts/data.gd`, `CLOUD_URL`. The game's Cloud rows (Settings, Saves) only show once it is set.
 

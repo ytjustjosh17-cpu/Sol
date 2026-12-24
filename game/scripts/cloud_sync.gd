@@ -34,6 +34,7 @@ var _play_s := 0.0
 var _then: Callable             # what a page asked to happen after its request
 var _for_sec := ""              # the save under way: which slot and game it sent
 var _for_game := ""
+var _for_code := ""             # the code it was sent under ("": none, or Keep both asking for a new one)
 
 
 func _ready() -> void:
@@ -159,6 +160,14 @@ static func _sent() -> Array:
 	return v if v is Array else []
 
 
+func _asked_by() -> void:
+	## Which game the request about to go is for: every request calls this, or
+	## its answer lands on whichever game asked last.
+	_for_sec = _sec()
+	_for_game = _game_id()
+	_for_code = ""
+
+
 func _upload(force := false) -> bool:
 	_take_fall()
 	var sent := _sent()
@@ -168,9 +177,9 @@ func _upload(force := false) -> bool:
 		var c := _cfg()
 		c.set_value(_sec(), "sent", ([id] + sent).slice(0, 8))
 		c.save(CFG)
-	_for_sec = _sec()
-	_for_game = _game_id()
-	return _net.upload(Game.backup_code(), String(link().get("code", "")), seen(), facts_now(), force, id, sent)
+	_asked_by()
+	_for_code = String(link().get("code", ""))
+	return _net.upload(Game.backup_code(), _for_code, seen(), facts_now(), force, id, sent)
 
 
 static func facts_now() -> Dictionary:
@@ -200,6 +209,19 @@ static func forget() -> void:
 	if c.has_section(_sec()):
 		c.erase_section(_sec())
 		c.save(CFG)
+
+
+func keep_both(then: Callable) -> bool:
+	## r8: this device's game goes to the cloud under a code of its own; the
+	## game under the old code stays there as it is. The old link holds until
+	## the new code is here (_on_finished), so a lost answer changes nothing.
+	if busy() or not CloudSave.on():
+		return false
+	Game.save_game()
+	_quiet = false
+	_then = then
+	_asked_by()
+	return _net.upload(Game.backup_code(), "", 0, facts_now(), false, Crypto.new().generate_random_bytes(8).hex_encode(), [])
 
 
 static func status_line() -> String:
@@ -238,6 +260,7 @@ func restore(code: String, then: Callable) -> bool:
 	_quiet = false
 	_then = then
 	_pending_code = CloudSave.norm_code(code)
+	_asked_by()
 	return _net.download(code)
 
 
@@ -275,12 +298,11 @@ func _on_finished(ok: bool, value: String) -> void:
 		# its next save replaced this game in the cloud).
 		var c := _cfg()
 		var held := str(c.get_value(_for_sec, "game", ""))
-		var old := CloudSave.norm_code(str(c.get_value(_for_sec, "code", ""))) if held == _for_game else ""
 		var told := bool(c.get_value(_for_sec, "renewed", false)) if held == _for_game else false
 		# (Unless the game now in that slot has a link of its own already.)
 		if not (_for_sec == _sec() and _for_game != _game_id() and held == _game_id()):
 			_write_link(_for_sec, _for_game, value, bool(c.get_value(_for_sec, "auto", true)) if held == _for_game else true, int(_net.reply.get("n", 0)))
-			if told or (old != "" and old != CloudSave.norm_code(value)):
+			if (told and _for_code != "") or (_for_code != "" and _for_code != CloudSave.norm_code(value)):
 				_set_renewed(_for_sec, true)   # until the player has seen the new code
 		changed.emit()
 	elif value == CloudSave.NEWER:
@@ -293,7 +315,12 @@ func _on_finished(ok: bool, value: String) -> void:
 	elif quiet:
 		GameLog.info("cloud", "Automatic cloud save not done (it tries again later)")
 	if then.is_valid():
-		then.call(ok, value)
+		if _for_sec == _sec() and _for_game == _game_id():
+			then.call(ok, value)
+		else:
+			# Another game is open by now: its page would show this code as its
+			# own, or load the first game's cloud save over it.
+			Kit.toast("The cloud's answer was for your other game. This one hasn't changed.")
 
 
 # ---- automatic saves ---------------------------------------------------------

@@ -894,6 +894,7 @@ func _wiring() -> void:
 		await _settle(0.7)
 		var insp = main._stack.back() if not main._stack.is_empty() else null
 		_ok(_is(insp, "asset_detail.gd") and insp.get_parent().name == "DetailPane", "a share's details open in the inspector beside My PC")
+		_ok(not sp.header.visible and sp._mkt.header_right.is_ancestor_of(sp._all_news) and sp._all_news.is_visible_in_tree() and (sp._mkt_cue == null or not sp._mkt_cue.visible), "Stocks has no empty strip on top: All news sits by the Market, and no way down to a list already in view")
 		var lay: Control = main._pages[main.SEC_PC].shell.layer
 		_ok(win != null and lay.get_global_rect().grow(0.5).encloses(win.close_b.get_global_rect()), "with the inspector open the Stocks window's close button stays on the desktop")
 	var wa = await _open("wallet")

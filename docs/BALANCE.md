@@ -160,6 +160,27 @@ Normal play (rate robot) rebirths on the same days, or within a visit:
 
 Check: `pacing_sim -- sitter` (90 nodes, `SIT_MIN_MINUTES` 90), `sitter 200`, `sitter 350` and `sitter all` (`SIT_MIN_LATE` 80), all in check_all lane c.
 
+## Round 8: the head start fades while you are away (robot before and after)
+
+Time away paid the rate you left at for every hour, so early in a run one long absence paid more than the same night watched. `Game._away_pay()` now works in steps: a new rate each time the run has earned 15% more (`Data.AWAY_FADE`). Past £300M earned in a run nothing changes.
+
+90% day, mean of 48 seeds (single seeds wobble by half a day or more), with the change below added in the last column:
+
+| Player | Before | Head start fades | And the x2 never lifts the caps |
+|---|---|---|---|
+| Normal | 15.30 | 15.42 | 15.41 |
+| Once a day (`SIM_SCHED=once`) | 31.11 | 31.24 | 31.26 |
+
+The real sitter's runs are the same to the minute with the fade alone (90, 200, 350 and 669 nodes).
+
+**Tried and dropped: an expansion that finishes away pays its new stage from that moment** (it pays from when you are back). 48 seeds, on top of both round 8 changes: normal 0.13 days sooner, once a day 0.71 sooner. The limit was 0.3.
+
+## Round 8: the x2 never lifts the dividend and mining limits (robot before and after)
+
+Dividends pay at most what your companies make, and mining a share of it. Both limits read company income with the business x2 on, so capped dividends paid double for its 4 hours (£3.89M an hour became £7.78M in a test game). They now read `Game.cap_biz_h()`: company income without the x2. Companies still pay double.
+
+Pace: the table above (0.01 to 0.02 days). The real sitter, who always has the x2 on, quickest run in minutes with both round 8 changes, before / after: 90 nodes 148 / 146, 200 nodes 88 / 96, 350 nodes 134 / 138, the whole tree 84 / 104.
+
 ## 1.12.13: Landlord's rent counts the leases (robot before and after)
 
 `prop_lease()` sat outside the plan's ×2 and fell with its -15% on companies. Four cheap homes and 8 companies earned ×0.87 of the usual rent; every home, ×1.78. The lease now takes the plan's rent multiplier and none of its cut to companies, so "Rent ×2" is all of the rent. A test compares the quote with the plan's own number.
@@ -227,11 +248,19 @@ Robot, 40 days, Completion 90% day, seeds 1 to 6, before (1.12.2) / after:
 
 Tuning path (means, normal / keen / greedy): the side changes alone (x5 Landfall, x1.8 videos, 0.4% leases) 14.5 / 14.05 / 14.5; with `INCOME_SCALE` 2.05, 15.1 / 14.7 / 15.25 but the side systems only 2.5 to 4%; the final side numbers with 1.9 gave 15.6 / 14.65 / 15.9, so 1.95 (Hard x8 and no cap then; the cap and Hard x6 moved the means by 0.25 days or less). The greedy miner stays later than normal play. Rate robot (seed 1, 80 days): 399 of 669 nodes (406 before), first rebirth opens day 3.75 (3.53). Fun score, measured half (two runs; the probe plays with rebirths and videos): income from Landfall 0.6% to 4.7%, rent 0% to 5.1%, videos 3.4% to 4.7%; variety 3.8 to 4.5 points; total 38.4 and 40.2 with Hard x8 and no cap, 38.9 with the cap (39.5 after part 1; the rebirth curve moves 1.2 to 2.5 points between runs, noise).
 
+## Round 8: what a build, a sale and a goal hold to
+
+- **Builds:** the length is fixed when the build starts (`exp_len`). A clock set back never makes it longer than that; time with the game open counts even while the clock is behind. While it runs, the trading spot and night shift are locked, and a supplier's discount can't be kept for the next stage.
+- **Synergies** pay only while you own the company they come from. The Sell sheet names each one that stops.
+- **Compare** refuses a buy that now costs more than the card shows, and shows the new price.
+- **Goals** never ask for more expansions than can finish in the time left (`expansions_within()`). An event goal that can't be done is swapped once, when the event starts (`EVENT_SWAPS_*`). A month's list made late asks for less (`MONTH_A_DAY`).
+- **Robot, 40 days, seeds 1 and 2, before / after:** the same completion days on both seeds; worth within 1% on every day compared (seed 2 within 0.2%).
+
 ## 1.12.x: demand and Compare (real choices, robot before and after)
 
 Fun score gap 1 (docs/FUN_SCORE.md): "the best buy is usually obvious", only 21 to 27% of visits had two buys within 20% of the best payback. Paybacks were far apart (seed 1 mid-game: the best unit at 1.0, the next at 1.3 to 5 times it).
 
-- **Demand** (`Data.DEMAND_*`, `Game.demand()`): with 4 or more companies, every 6 hours (`DEMAND_H`, UTC windows so a time zone change can't pick another set), the company that pays back quickest goes quiet (income x0.8, `DEMAND_SLOW`) and two others, picked by the clock and the save's seed, are in demand (x1.3, `DEMAND_HOT`). Picked once a window from the real state, never saved, so it can't be held; it sits with the twist and the well-kept bonus (not in base income, caps, loans or rewards). Time away is paid at no demand (x1), so coming back at a good moment doesn't price every hour away. The exploit persona found no serious exploit; with 8 companies in play, demand averages about +8% on company income while you play (the quiet company is often a small one), and it washes out by 17 companies. Quieting the best buy is what brings the others close; the clock's picks move the best buy through the day. Tried first: two in demand and two quiet by the clock alone: choice depth 29% (no better), and seed 2 0.8 days sooner.
+- **Demand** (`Data.DEMAND_*`, `Game.demand()`): with 4 or more companies, every 6 hours (`DEMAND_H`, UTC windows so a time zone change can't pick another set), the company that pays back quickest goes quiet (income x0.8, `DEMAND_SLOW`) and two others, picked by the clock and the save's seed, are in demand (x1.3, `DEMAND_HOT`). Picked once a window from the real state and kept with each company for that window (`biz` `dm`, `dm_w`, v58: a restart or a sale used to pick again), so it can't be held or moved; it sits with the twist and the well-kept bonus (not in base income, caps, loans or rewards). Time away is paid at no demand (x1), so coming back at a good moment doesn't price every hour away. The exploit persona found no serious exploit; with 8 companies in play, demand averages about +8% on company income while you play (the quiet company is often a small one), and it washes out by 17 companies. Quieting the best buy is what brings the others close; the clock's picks move the best buy through the day. Tried first: two in demand and two quiet by the clock alone: choice depth 29% (no better), and seed 2 0.8 days sooner.
 - **Compare** (`Game.compare_options()`, `compare_page.gd`): the six quickest paybacks from Smart spend's own lists (units, expansions, steps, the next company, synergies, Better managers, property once open) with price and hours; `compare_buy()` makes Smart spend's buy. Smoke `_choices` checks the price shown is the price paid and the income added is the gain shown.
 
 Robot, 40 days, Completion 90% day, seeds 1 to 6 (one run each; the robot is not repeatable to a visit, see FUN_SCORE.md), before / after:
@@ -1454,7 +1483,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 - Chips: bought with cash at the cage, cashed out any time, counted in net worth.
 - Limits follow base income (without the x2 boost). 1.11.x (the owner's call): no bet limit, any bet up to your chips (`casino_max_bet()` is your chips). A round's **winnings** are at most 24 hours (`CASINO_MAX_WIN_H`, at least £100K; x2 with the "High roller" keystone): the stake comes back on top (`casino_max_back()`), so a tie gives the whole bet back and a win never pays under the bet, whatever its size (until 1.12.19 the limit cut the stake too). A payout is never more than the game's own pays give, so no return rises above its stated odds; `winlimit_test` plays every game at a tiny and a huge bet. A free spin counts its own bet as its stake, a bought bonus what it has not won back yet. The old max bet, 6 minutes of income (`CASINO_MAX_BET_H`, at least £500, x2 with High roller), lives on as the reference bet (`casino_ref_bet()`): the jackpot counts bets against it (a bigger bet feeds the pot and wins it no more than the reference bet does), chip sizes and the robot's gambler use it. Under the bet a gold note says "Wins capped at £X" when the game's usual big win (`full_pay_x()`: 2x by default, 50x on the slots, 60x on the Forge) would pass the cap, and Max picks the biggest bet that is paid in full; all in is in the typed bet, named so.
 - Sun Forge (`tests/forge_test.gd`, 400k spins a mode): base 96.2%, ante 96.1% (free spins 1 in 188 vs 1 in 395), bought feature 98.7% at 97x on the test seed (was 95.7% at 100x; 600,000 features on other seeds average 95.0x, so 97.9%; 1.9.x). Hit rate 30%. Max 5,000x, plus the round cap.
-- 1.2 games (`tests/casino12_test.gd`): video poker 9/6 97.7% with the hint strategy (about 99.5% perfect), crash about 97% (max 1000x, crash point fixed at the start), plinko 97.9 to 98.3%, races at most 95% a runner.
+- 1.2 games (`tests/casino12_test.gd`): video poker 9/6 97.7% with the hint strategy (about 99.5% perfect), crash about 97% (max 1000x, crash point fixed at the start); r8: Auto stop pays when the climb passes the target, never at the start (paid early, the button said whether it would win, and cashing out by hand when it wouldn't paid back 139% at 2x and 178% at 10x), plinko 97.9 to 98.3%, races at most 95% a runner.
 - Payback, measured by `tests/casino_test.gd` on every build: slots 95.5 to 95.8% (Neon Reef's tumbles and Iron Vault's sticky wild features measured, the rest exact from the reel strips) (bonus buys about 98% since 1.9.x, was about 93%), roulette 97.3% (every bet type, all 37 numbers), blackjack 99.3% with perfect basic strategy over 300k hands. The shoe is a fresh six decks every hand, so counting cards can't win.
 - Sic Bo (`tests/casino_test.gd`, every bet exact over all 216 rolls): each bet returns 97.22% (210/216) or 96.30% (208/216) before the 2% jackpot trim. Up to `SicBoMath.MAX_SPOTS` bets a roll.
 - Return figures are never shown to players (the owner's call: under 100% puts people off). `Data.CASINO_RETURN` holds them for the tests only.

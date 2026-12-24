@@ -96,6 +96,9 @@ func _ready() -> void:
 	if WebHost.on():   # 1.12 Move: a link with a backup code opened the game
 		# Loaded by path: naming the class here would compile Settings and Saves at start (small_draw_test).
 		get_tree().create_timer(1.2).timeout.connect(func(): load("res://scripts/move_device.gd").from_link())
+	var crash_got := Game.settle_crash_round()   # r8: a climb the app closed on
+	if crash_got > 0.0:
+		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind("Crash: Auto stop paid %s" % Game.money_short(crash_got)))
 	PcNews.start()   # 1.7: a toast and a dot when a download or upload finishes
 	# Default font for everything, including overlays.
 	var th := Theme.new()

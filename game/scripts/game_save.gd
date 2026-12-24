@@ -301,6 +301,26 @@ func _guard_tick() -> float:
 	return t
 
 
+func _guard_ahead(started: float) -> float:
+	## How far codes of this game run ahead of this device's guard clock
+	## ("<id>+"). A game brought here from a device with a fast clock keeps
+	## that device's time in its codes, or carrying it back was refused there
+	## as "older than a bet" for as long as its clock was ahead.
+	_guard_load()
+	var v = _guard.get(str(int(started)) + "+", 0.0)
+	return maxf(0.0, float(v)) if _num(v) else 0.0
+
+
+func _guard_brought(at: float) -> void:
+	## A code written at `at`, by its own device's clock, is the game here now.
+	if sim_time >= 0.0 or not is_finite(at) or at > 1.0e10:
+		return   # (a nonsense time would freeze the guard)
+	var ahead := at - _guard_tick()
+	if ahead > _guard_ahead(started_at):
+		_guard[str(int(started_at)) + "+"] = ahead
+	_guard_write()
+
+
 func _guard_clock() -> float:
 	## The guard's time now: the largest of the clock, the last save time,
 	## the latest time the game has seen and its last mark, and (pt3 G)
@@ -388,7 +408,7 @@ func _guard_note() -> void:
 
 static func _guard_game(k: String) -> String:
 	## The game a guard key belongs to ("123", "123!" bet, "123t" trade,
-	## "123v" recording, "123s" a sun, match or gift, "123r" rebirths, "123@" the guard's clock, "123c" the clock record).
+	## "123v" recording, "123s" a sun, match or gift, "123r" rebirths, "123@" the guard's clock, "123+" how far its codes run ahead, "123c" the clock record).
 	var i := k.length()
 	while i > 0 and not k[i - 1].is_valid_int():
 		i -= 1
@@ -458,7 +478,7 @@ func _code_dict() -> Dictionary:
 	# mark before it), so a bet after it always refuses it and a code made
 	# after a bet (or after a visit with the clock ahead) never is. A restore
 	# sets saved_at to now() anyway; nothing else reads a code's.
-	d["saved_at"] = _guard_tick()
+	d["saved_at"] = _guard_tick() + _guard_ahead(started_at)
 	_guard_clock_rec()   # pt3 C: a code made before any save still leaves this game's clock record
 	if sim_time < 0.0:
 		_guard_write()
@@ -673,6 +693,8 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) ->
 	_restoring = true
 	load_held()
 	_restoring = false
+	if not local_copy:
+		_guard_brought(_copy_at)
 	recalc()
 	if _redo_goals:
 		_redo_goals = false
@@ -711,6 +733,8 @@ func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}, p
 	var at := float(d["saved_at"]) if _num(d.get("saved_at")) else 0.0
 	if typeof(d.get("counters")) == TYPE_DICTIONARY and _num(d["counters"].get("clock_seen")):
 		at = maxf(at, float(d["counters"]["clock_seen"]))
+	if not local_copy:
+		at -= _guard_ahead(float(d.get("started_at", 0.0)))   # a code's time, on this device's clock
 	# After a casino bet, no older backup of this game may come back, with
 	# no 10-minute allowance (else: back up, gamble, restore if down).
 	if _marked(gk + "!", at, past):
@@ -1428,6 +1452,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# v57 (R2): counters.suns_at, loan_heat and loan_heat_at are new and
 		# read with defaults (no date, no recent loans); nothing to move.
 		v = 57
+	if v < 58:
+		# v58 (r8): a company's build length (exp_len) and demand pick (dm,
+		# dm_w) are new and read with defaults: a build under way counts by
+		# today's length, and demand is picked at the next look.
+		v = 58
 	d["version"] = v
 	return d
 
@@ -1565,6 +1594,8 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 
 func _reset_state() -> void:
 	_heavy_cache.clear()
+	_demand_w = -1   # a loaded game's demand is read from its own companies
+	_demand = {}
 	_dict_at = 0.0   # pt3 D: a new (or newly loaded) game's own save times only
 	_gc_up = -1.0e12
 	auto_deposit = false
@@ -1844,7 +1875,7 @@ const SAVE_MAPS := {
 # Fields that always have one kind (so even a lone record is checked), with
 # the value a damaged one takes (what the game reads when it is missing).
 const SAVE_FIELDS := {
-	"biz": {"stage": 1, "units": 1, "cond": 1.0, "invested": 0.0, "exp_until": 0.0, "mb": 0, "mp": 0, "model": 1, "acc_p": 0.0, "acc_t": 0.0},
+	"biz": {"stage": 1, "units": 1, "cond": 1.0, "invested": 0.0, "exp_until": 0.0, "exp_len": 0.0, "dm": 1.0, "dm_w": -1, "mb": 0, "mp": 0, "model": 1, "acc_p": 0.0, "acc_t": 0.0},
 	"props": {"held": 0.0},
 	"coins": {"qty": 0.0, "cost": 0.0, "staked": 0.0, "stake_until": 0.0, "free": 0.0},
 	"shares": {"qty": 0.0, "cost": 0.0, "held": 0.0},
@@ -3143,6 +3174,7 @@ func load_game() -> void:
 	counters.erase("live_idle_s")
 	var seen = counters.get("clock_seen", 0.0)
 	_dict_at = maxf(float(_field(d, "saved_at", 0.0)), float(seen) if _num(seen) else 0.0) if sim_time < 0.0 else 0.0   # pt3 D
+	_days_from_elsewhere()
 	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(seen) if _num(seen) else 0.0), live_idle if is_finite(live_idle) else 0.0)
 	_pc_refund_now()   # 1.7: old miners come back as cash, once (v28 migration marks it)
 	if history.is_empty():
@@ -3150,6 +3182,24 @@ func load_game() -> void:
 	_start_visit()
 	if not counters.has("rivals"):
 		counters["rivals"] = float(rivals_beaten())
+
+
+func _days_from_elsewhere() -> void:
+	## A game from a device with a fast clock brings its days: goals, the gift,
+	## the free spin and suns stood still here until that day came. When this
+	## device's own clock was never ahead they come back to today, with today's
+	## used, under the pull-back's own limit (_see_clock) so it can't be farmed.
+	## One day ahead is left: it may be another time zone, and passes by itself.
+	if sim_time >= 0.0 or float(counters.get("clock_seen", 0.0)) > now() + 86400.0:
+		return
+	var last := maxi(maxi(streak_day, sun_day), maxi(int(daily.get("day", -1)), int(calendar.get("day", -1))))
+	last = maxi(last, maxi(int(casino.get("wheel_day", -1)), int(lf.get("day", -1))))
+	if last <= _today() + 1 or not _clock_pull_ok():
+		return
+	counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
+	counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
+	_days_to_today(now())
+	GameLog.info("save", "Days %d ahead, from a device with a fast clock: back to today" % (last - _today()))
 
 
 func clamp_buffs() -> void:

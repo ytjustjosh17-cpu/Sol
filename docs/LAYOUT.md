@@ -190,6 +190,17 @@ size lays out as the 390 x 844 phone. Fake safe areas with `-- --fake-insets=t,b
   header, and always shows half a row when there is more below.
 - The top fade shows only once the page is scrolled, never over a title at rest.
 
+Round 9, on the same sizes and at Extra text:
+
+- My PC's icon rows close up (to 66 units) when that lets two whole rows show.
+- Perfect take's bar gets thinner on a short stage so its rings stay whole.
+- The Speed Test dial leaves out its "0" and "1K" marks under a radius of 108.
+- Sun Forge's squares grow to 80 units on a tablet on its side (56 elsewhere).
+- Records shows This run three across only when every name fits (`_three_fit`).
+- A button whose words can change ("Next take: ...") wraps, so it never makes
+  its PC window's page wider than the window.
+- The computer's loan timeline drops "in" from its times when they are tight.
+
 ## Android
 
 `display/window/size/resizable` stays on (the default), so the app is a
@@ -605,7 +616,8 @@ a real exception):
   foot with real content, never an empty lower half: Goals adds "Close to
   a medal" (the four achievements nearest done, one of each kind; a click
   opens Achievements) under this month; Stats sizes its two charts from the
-  height the totals leave (220 to 520); Rivals' "Near you" grows with the
+  height the totals leave (220 to `StatsPage.CHART_MAX`, 360), and its one
+  Totals table hides what is still zero; Rivals' "Near you" grows with the
   window (9 rows, up to `RivalsPage.NEAR_MAX`, about two above you for each
   below) and "Next up" (the next three rivals, how far your net worth has
   come towards each) sits under the podium.
@@ -652,3 +664,7 @@ renders are unchanged. Windows display scaling is in devices.json too: a
 and 1280 x 720 units) and 1366 x 768 at 125% (`desk-1366-125`: 1093 x 614
 units, the sidebar's tight rows); their `dpi` is the Windows scale, and
 `desktop_test` checks each renders at the scale the game picks for it.
+
+## Laying out again when a size changes (R26)
+
+A `resized` or `minimum_size_changed` handler that lays out later calls `Kit.layout_soon(fn)`. Asked twice, it runs once; after 8 passes in one frame it stops and writes one line in the log. A plain `call_deferred` there can go round for ever inside one frame and freeze the game.

@@ -1,5 +1,69 @@
 # Changelog
 
+## Bug hunt round 8
+
+Earn and Business
+- Builds, demand, synergies, sales and Compare pay what they show, also after a restart (the Open market plan keeps its swing).
+- Event, daily and monthly goals can always be done.
+- The guide restarts after a reset, rings the right thing and stays off the away card.
+- Settings is quicker: the Smart spend preview is only worked out when you look.
+
+Money, PC and saves
+- Switching or resetting your game while it saves to the cloud can no longer put one game over another.
+- Computer: a new or reset game no longer writes over your backup file.
+- A restored code with a damaged value now really restores, instead of bringing back your old game.
+- Restoring any code keeps the game it replaces in Older copies, and a full disk no longer pushes your good older copies out.
+- Cloud saves and the backup file carry on after your device's clock is corrected.
+- The cloud no longer loses a save when two devices send at the same moment, and a save made while another device is loading is asked about, not silently replaced.
+- Move codes starting "S2" work in Get a game here. Opening a game made by a newer Sol keeps that game's settings.
+- Going back to a game after Start over no longer gives today's wheel spin again.
+- Reinvest dividends buys more of every share, not all but the last. Spend smart no longer locks up coins again when their lock has ended.
+- Very small coin amounts show their real figure, not "0.0000".
+- Taking money out of the Bot Trader no longer makes today look worse or sets off its safety net.
+- With Auto deposit on, your video editor's wage comes from your savings when you have no cash.
+- The message after locking a fixed term shows the amount really locked. A locked coin's daily rate sits with the locked coins.
+- On a computer, "How the bank works" shows what a new loan costs now, and a rebirth closes the PC's open windows.
+- The Reset question says older copies can bring the game back.
+- Time away: the head start fades as your run earns, just as it does while you play.
+- The business x2 doubles your companies, never what capped dividends and mining pay.
+- Cloud: if the cloud's game is from before a bet on this device, you can keep both games.
+
+Casino and Landfall
+- Slots: the swing labels now match how each machine really plays (Neon Reef High, Iron Vault Medium).
+- The daily wheel's Spin button stays in view on small and split screens.
+- Crash: Auto stop pays as the climb passes it, so nothing gives the result away early.
+- Casino: the win limit now only cuts your winnings. A tie always gives your whole bet back, and a win never pays less than your bet because of it.
+- The daily wheel's slices are now as big as their real chances.
+- Each slot's rules explain its swings in one line.
+- A bought bonus that pays less than it cost is no longer called a big win.
+- Tapping Back during autospin no longer charges an extra spin.
+- The jackpot figure no longer gives a win away early, and in Plinko only the winning ball turns gold.
+- Landfall: your first match waits for you to pick a start, and the first tip tells you the goal.
+- Landfall: once today's match pay is used up, Home says so.
+- Computer: quitting during a Landfall match asks first.
+
+Every screen
+- Split screens and small phones held sideways: Roulette, Sic Bo, Blackjack and Races keep a table you can play on, and the page scrolls to reach the rest.
+- Buy, Sell, Lock and Convert stay in view on a small screen, and so does My PC's Buy.
+- The Start menu on a small screen shows there are more apps below.
+- Titles are no longer greyed at the top of the Casino and My PC.
+- A Queen no longer looks like a 0, and Earn's tower stays inside its card on a small computer window.
+- Clearer words: the event card says Click on a computer, and the run plan says exactly when the choice closes.
+- My PC on a short split screen: every icon in the first two rows shows its name. Perfect take's rings and Camera's "Next take" fit too.
+- Speed Test: the reading no longer sits on top of the dial's end numbers on small dials.
+- Sun Forge: bigger squares on a tablet held sideways.
+- Extra text: "Time to £10B" reads whole in Records, the Buy bonus words clear the button's edge, and on the PC the loan times no longer run together and the bank icon no longer sits on Income.
+
+## Calmer screens
+
+- VidTube on a phone lists each video as its title, views and money. More opens the likes, new subscribers, pay per 1,000 views and chart.
+- Bank: a short term's weekly rate says "if you relock". Terms never renew on their own.
+- On a fold's narrow cover, the Bank's Max and Lock buttons stay inside their card.
+- Rebirth's "?" on a phone is three rows: points now, points if you wait, and whether it's a good time. The bonus and your plan are under Details.
+- Stats on a computer has one table of totals and shorter charts. What is still zero stays out until it counts, and a small share says "<1%", not "0%".
+- Stocks and Coin Wallet on a computer lose the empty strip on top and the second border round every panel.
+- A company beside the Business table has a lower picture, and its upgrade steps fold away while none can be bought.
+
 ## Bug hunt round 7: five teams at once
 
 Earn and Business

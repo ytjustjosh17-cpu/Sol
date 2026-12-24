@@ -250,6 +250,11 @@ func _run() -> void:
 		SavesPage.choose_sheet()
 		await create_timer(0.8).timeout
 		await _shot("23s_choose_sheet")
+		root.get_node("Kit").close_top()
+		await create_timer(0.6).timeout
+		SavesPage._no_cloud_sheet("bet or promotion")   # r8
+		await create_timer(0.8).timeout
+		await _shot("23u_no_cloud_sheet")
 		CloudSync.forget()
 		# 1.12 Move to another device: the move code, the backup code, the box.
 		root.get_node("Kit").close_top()
@@ -1023,6 +1028,14 @@ func _run() -> void:
 	await create_timer(0.9).timeout
 	await _aim(_top(), _top().get("_loan_title"))
 	await _shot("48b_bank_borrow")
+	if not root.get_node("Kit").desktop:
+		await _aim(_top(), _top()._opt_rows[0][0])
+		await _shot("48e_bank_terms")
+		_top()._open_term_sheet(int(Data.TERMS[1][0]), float(Data.TERMS[1][1]))
+		await create_timer(0.6).timeout
+		await _shot("48f_bank_term_sheet")
+		root.get_node("Kit").close_top()
+		await create_timer(0.4).timeout
 	main.pop()
 	await create_timer(0.5).timeout
 	g.bank = {"saved": 0.0, "loan": {}}
@@ -2089,6 +2102,11 @@ func _video_shots(p) -> void:
 			elif id == "tube" or id == "editor":
 				app.scroll.scroll_vertical = 100000
 				await _shot("9%d_vid_%s_more" % [["camera", "editor", "tube", "mail"].find(id) * 2 + 1, id])
+				var vmore = root.find_child("More", true, false) if id == "tube" else null
+				if vmore is Button:
+					vmore.pressed.emit()
+					await create_timer(0.4).timeout
+					await _shot("95b_vid_tube_open")
 			main.pop()
 			await create_timer(0.5).timeout
 

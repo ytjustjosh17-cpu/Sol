@@ -159,6 +159,9 @@ func _tap(i: int) -> void:
 				Kit.haptic("success")
 				Kit.toast("%s · Done" % String(d["name"]), true)
 				Game.flush_changes()
+			elif Game.compare_price(o) > cost * (1.0 + 1e-9) and is_finite(Game.compare_price(o)):
+				Kit.toast("The price is now %s" % Game.money_short(Game.compare_price(o)))
+				refresh()
 			else:
 				Kit.toast("Can't buy that right now")},
 		{"text": "Close", "style": "plain"},

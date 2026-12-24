@@ -221,7 +221,7 @@ class Dial:
 			var a: float = a0 + sweep * pos_of(float(m[0]))
 			var dir := Vector2(cos(a), sin(a))
 			draw_line(c + dir * (rad - 18.0), c + dir * (rad - 26.0), UI.SUB, 2.0, true)
-			if not Kit.desktop:
+			if not Kit.desktop and (rad >= 108.0 or not String(m[1]) in ["0", "1K"]):   # a small dial: the speed sits where its two ends are
 				_mark(f, fs, c + dir * (rad - 40.0), String(m[1]), false)
 		# The needle.
 		var na := a0 + sweep * clampf(shown, -0.02, 1.02)

@@ -88,7 +88,7 @@ func _share_bonus_parts() -> Dictionary:
 		var bq = float(g.shares[sym]["qty"]) * _div_base(sym)
 		base += bq
 		raw += bq * (g.share_hold_bonus(sym) + sec)
-	var biz_h = float(g._income_parts.get("biz", 0.0))
+	var biz_h = float(g._income_parts.get("biz", 0.0)) / (2.0 if g.ibost_active() else 1.0)   # r8: the limits never see the x2
 	var cap: float = Data.DIV_BONUS_CAP * biz_h
 	var scale := minf(1.0, cap / raw) if raw > 0.0 else 1.0
 	# 1.4 taper: all dividends together pay at most DIV_CAP of company income
