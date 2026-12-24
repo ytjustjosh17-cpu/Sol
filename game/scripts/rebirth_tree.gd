@@ -67,8 +67,8 @@ const DEEP := [
 const DEEP_LEN := 9          # nodes on the deep path; 3 and 6 notable, 9 keystone
 
 # Unlock nodes open new parts of the game. They sit between two branches,
-# linked to both gates, so an early rebirth can reach one (Sol Casino: 80
-# points from the centre, a rebirth at £10B; a first one at £1B gives 51).
+# linked to both gates, so an early rebirth can reach one (Sol Casino: 21
+# points from the centre; a first rebirth gives about 42).
 # id, name, slot (between branch i and i+1), cost, stat, icon
 const UNLOCKS := [
 	["u_casino", "Sol Casino", 0, 6, "u_casino", "coins"],
@@ -436,9 +436,18 @@ static func _build_outer() -> void:
 		_link(id2, q + "_a3")
 
 
-static func describe(fx: Dictionary) -> String:
-	## Plain words for what a node gives.
+static func pct(v: float) -> String:
+	## "92%", "6.4%", "0.3%": small steps keep a decimal, so none reads as 0%.
+	var p := v * 100.0
+	return "%d%%" % roundi(p) if p >= 9.95 or absf(p - roundf(p)) < 0.05 else "%.1f%%" % p
+
+
+static func describe(fx: Dictionary, real := {}) -> String:
+	## Plain words for what a node gives. real (Game.rb_real) is what it really
+	## adds to what you own; without it these are the tree's own numbers.
 	var parts: Array = []
+	if not real.is_empty():
+		return _describe_real(fx, real)
 	for k in fx.keys():
 		var v := float(fx[k])
 		match k:
@@ -448,7 +457,7 @@ static func describe(fx: Dictionary) -> String:
 			"all": parts.append("Companies, rent, dividends +%d%%" % int(round(v * 100.0)))
 			"mine": parts.append("Mining +%d%%" % int(round(v * 100.0)))
 			"stake": parts.append("Locked coins earn +%d%%" % int(round(v * 100.0)))
-			"tap": parts.append("Taps up to +%d%%" % int(round(v * 100.0)))
+			"tap": parts.append("Taps +%d%%" % int(round(v * 100.0)))
 			"crit": parts.append("Big tap chance +%d point%s" % [int(round(v * 100.0)), "" if int(round(v * 100.0)) == 1 else "s"])
 			"critx": parts.append("Big taps ×10, not ×5")
 			"away": parts.append("Earn while away +%s h" % str(snappedf(v, 0.25)))
@@ -465,4 +474,23 @@ static func describe(fx: Dictionary) -> String:
 			"u_frontier": parts.append("New companies: Fusion plant, Orbital yards")
 			"u_isles": parts.append("New properties: lighthouse, observatory, skyport")
 			"u_relics": parts.append("New set: relics, +%d%% income when full" % int(round(float(Data.RELICS["bonus"]) * 100.0)))
+	return ", ".join(parts)
+
+
+const REAL_WORDS := {"income": "Company income +%s", "rent": "Rent +%s", "div": "Dividends +%s", "tap": "Taps +%s",
+	"mine": "Mining +%s", "stake": "Locked coins earn +%s", "rbp": "Rebirth points +%s",
+	"speed": "Expansions %s quicker", "deals": "Deals come %s sooner"}
+
+
+static func _describe_real(fx: Dictionary, real: Dictionary) -> String:
+	var parts: Array = []
+	for k in fx.keys():
+		match k:
+			"all":
+				for m in ["income", "rent", "div"]:
+					if not fx.has(m):
+						parts.append(REAL_WORDS[m] % pct(float(real[m])))
+			"level": parts.append("Start runs at level %d" % int(real["level"]))
+			"start": parts.append("Start runs with %s" % Game.money_short(float(real["start"])))
+			_: parts.append(REAL_WORDS[k] % pct(float(real[k])) if real.has(k) else describe({k: fx[k]}))
 	return ", ".join(parts)

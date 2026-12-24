@@ -3248,7 +3248,7 @@ func _fixwave(game) -> void:
 	var c0: int = game.mastery_cost(0)
 	var c1: int = game.mastery_cost(1)
 	_check(game.mastery_open() and game.mastery_rank("biz") == 0 and c0 == int(Data.MASTERY_BASE) and c1 > c0, "1.10: Mastery opens with the tree complete; rank 2 costs more (%d, %d)" % [c0, c1])
-	_check(game.buy_mastery("biz") and game.mastery_rank("biz") == 1 and game.rbp_free() == free0 - c0 and is_equal_approx(game.rb("income"), inc0 + float(Data.MASTERY[0][3])), "1.10: a rank is paid in points and adds its stat (income %.2f to %.2f)" % [inc0, game.rb("income")])
+	_check(game.buy_mastery("biz") and game.mastery_rank("biz") == 1 and game.rbp_free() == free0 - c0 and is_equal_approx(game.rb("income"), inc0) and is_equal_approx(game.mastery_x("income"), 1.0 + float(Data.MASTERY[0][3])), "1.10: a rank is paid in points and adds its stat (income %.2f to %.2f)" % [inc0, game.rb("income")])
 	_check(not game.buy_mastery("nope") and game.mastery_rank("nope") == 0, "1.10: an unknown track buys nothing")
 	var keep_free: int = game.rbp_free()
 	game.rebirth["earned"] = int(game.rebirth["earned"]) - keep_free + c1 - 1
@@ -4987,6 +4987,31 @@ func _plans(game, page) -> void:
 	_check(is_equal_approx(game.offline_cap_h(), maxf(float(Data.RUN_TWISTS[at["away"]]["away_h"]), game.offline_cap_h())) and String(Data.RUN_TWISTS[at["away"]]["line"]).contains("%d hours" % int(Data.RUN_TWISTS[at["away"]]["away_h"])), "plans: Hands off counts a day away")
 	game.counters["run_twist"] = float(at["market"])
 	_check(is_equal_approx(game.demand_h(), float(Data.RUN_TWISTS[at["market"]]["demand_h"])) and game.demand_left_s() <= game.demand_h() * 3600.0, "plans: Open market moves every %d h" % int(game.demand_h()))
+	# A plan's three steps: one at a time, counted in this run, each paid once.
+	var keep_rw: Array = game.rewards.duplicate(true)
+	for id in Data.PLAN_STEPS.keys():
+		_check(at.has(id) and (Data.PLAN_STEPS[id][2] as Array).size() == 3 and String(Data.PLAN_STEPS[id][1]).count("%s") == 1, "plan steps: %s has three" % id)
+	game.counters["run_twist"] = float(at["builder"])
+	game.counters.erase("plan_run")
+	game.counters["expansions"] = 500.0
+	game.rewards = []
+	game.plan_tick()
+	var st: Dictionary = game.plan_step()
+	_check(int(st["n"]) == 0 and float(st["have"]) == 0.0 and game.rewards.is_empty(), "plan steps: only this run's expansions count")
+	for i in 3:
+		st = game.plan_step()
+		var pay: float = float(st["pay"])
+		game.counters["expansions"] = 500.0 + float(st["need"]) + float(game.counters.get("gaming_exp", 0))
+		game.plan_tick()
+		game.plan_tick()
+		_check(game.rewards.size() == i + 1 and is_equal_approx(float(game.rewards[i]["amount"]), pay), "plan steps: Builder step %d pays the %s it showed, once" % [i + 1, game.money_short(pay)])
+	_check(game.plan_step().is_empty(), "plan steps: none left after three")
+	game.counters["run_twist"] = 0.0
+	_check(game.plan_step().is_empty(), "plan steps: none on a Calm run")
+	game.counters["run_twist"] = float(at["race"])
+	game.plan_tick()
+	_check(int(game.plan_step()["n"]) <= 1, "plan steps: a new plan starts again")
+	game.rewards = keep_rw
 	# The first time a plan is finished pays more, once.
 	game.rebirth.erase("plans")
 	game.rebirth["runs"] = []
@@ -5035,7 +5060,7 @@ func _c2(game) -> void:
 	for n in RebirthTree.nodes():
 		game.rebirth["nodes"][String(n["id"])] = true
 	game._rb_cache = {}
-	_check(is_equal_approx(game.tap_tree_x(), 1.0 + sqrt(game.rb("tap"))) and game.rb("tap") > 1.0, "gate: the whole tree's tap bonus is softened (+%d%% pays x%.1f)" % [int(game.rb("tap") * 100.0), game.tap_tree_x()])
+	_check(is_equal_approx(game.tap_tree_x(), (1.0 + sqrt(game.rb("tap"))) * game.mastery_x("tap")) and game.rb("tap") > 1.0, "gate: the whole tree's tap bonus is softened (+%d%% pays x%.1f)" % [int(game.rb("tap") * 100.0), game.tap_tree_x()])
 	game.rebirth["nodes"] = nodes_was
 	game._rb_cache = {}
 	game.rebirth["count"] = 0
@@ -8252,15 +8277,17 @@ func _side_weight(game) -> void:
 	var total := 0.0
 	var last := -1.0
 	for k in 5:
-		var lq: float = game.lf_quote("hard", 1)
-		game.lf_start("hard")
+		var df: String = ["normal", "hard", "easy", "hard", "hard"][k]   # bonuses near the cap too
+		var lq: float = game.lf_quote(df, 1)
+		var lb: float = game.lf_bonus_quote(df)
+		game.lf_start(df)
 		game.sim_time += 120.0
-		var r: Dictionary = game.lf_finish("hard", 1, false, 4)
+		var r: Dictionary = game.lf_finish(df, 1, false, 4)
 		var got := float(r["pay"]) + float(r["bonus"])
-		_check(bool(r["ok"]) and absf(float(r["pay"]) - lq) <= lq * 1e-9 + 1e-6, "side: Landfall match %d pays what it quoted (%s)" % [k + 1, game.money_short(got)])
+		_check(bool(r["ok"]) and absf(float(r["pay"]) - lq) <= lq * 1e-9 + 1e-6 and absf(float(r["bonus"]) - lb) <= lb * 1e-9 + 1e-6, "side: Landfall match %d pays what it quoted (%s)" % [k + 1, game.money_short(got)])
 		total += got
 		last = got
-	_check(total <= inc * Data.LF_DAY_CAP_H * 1.000001 and total >= inc * Data.LF_DAY_CAP_H * 0.999 and last == 0.0 and game.lf_quote("hard", 1) == 0.0, "side: a day of Hard wins stops at %d h of income (%s)" % [int(Data.LF_DAY_CAP_H), game.money_short(total)])
+	_check(total <= inc * Data.LF_DAY_CAP_H * 1.000001 and total >= inc * Data.LF_DAY_CAP_H * 0.999 and last == 0.0 and game.lf_quote("hard", 1) == 0.0, "side: a day of wins stops at %d h of income (%s)" % [int(Data.LF_DAY_CAP_H), game.money_short(total)])
 	game.sim_time += 86400.0
 	_check(game.lf_quote("hard", 1) > 0.0, "side: the next day pays again")
 	game.demand_hold = false

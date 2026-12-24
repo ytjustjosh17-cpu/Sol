@@ -63,6 +63,8 @@ func build() -> void:
 	_day_title = d[0]
 	_day_note = d[1]
 	_day_box = card(_left)
+	var plan := card(_left)   # the run plan's step, on a run with a plan
+	padded(plan, 16, 12).add_child(PlanCard.new(plan.get_parent() if plan.get_parent() != _left else plan))
 	# 1.10 B4: the city event (or the next one).
 	padded(card(_left), 16, 12).add_child(CityEventCard.new())
 	var w := _header(_right)
@@ -484,6 +486,9 @@ func _build_desk() -> void:
 	_build_desk_medals()
 	_dk_claims = GoalsClaims.new(["goal", "streak", "season", "days", "term"])
 	_dk_right.add_child(_dk_claims)
+	var plp := DeskPanel.new("Run plan")
+	plp.body.add_child(PlanCard.new(plp))
+	_dk_right.add_child(plp)
 	var evp := DeskPanel.new("City event")   # 1.10 B4 (padded: the card has no rows of its own padding)
 	evp.body.add_child(CityEventCard.new())
 	_dk_right.add_child(evp)

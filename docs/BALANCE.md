@@ -73,7 +73,7 @@ Owner: "I'm on my third rebirth and I just rebirthed in 40 minutes." The rate ro
 | New game (first runs) | 56, 158, 90, 86, 82, then about 60 | 170 to 450 (measured before the last tap changes) |
 | 90 nodes (the owner's case) | 26, 30, 38, 26, 30 | 386, 254, 293, 260, 169 |
 | 200 nodes | not measured (250: about 15, with weaker taps only) | 246, 248, 136, 117, 108 |
-| 350 / 500 nodes | not measured | 76 to 144 / 100 to 132 |
+| 350 / 500 nodes | not measured | 76 to 144 / 100 to 132 (before Blueprints; see "Mastery's own multiplier" for the whole tree now) |
 
 Cause: 7 taps a second paid roughly 60 to 100 times what the companies did (worked out from the formula, not measured; `TAP_INCOME_SHARE`, the tree's tap nodes and the boosts multiplied), and every later run opened at £1B however strong the tree was.
 
@@ -937,6 +937,49 @@ Neither pays anything: Past runs is a list, and a City event's prize is a badge.
 - **Spend points** buys the cheapest open nodes in order, the same rule the robot already plays (`_spend_rbp`), so no robot change.
 - **Mastery** opens only once the whole tree is owned (day 64.8 for the rate robot). Spare points buy ranks in five tracks (`Data.MASTERY`): companies +2%, taps +5%, rent +3%, dividends +3%, all income +1% a rank, added to `rb()` like nodes. Rank r costs 500 x 1.5^r points, so 6 ranks in a track cost about 10,000 (one late rebirth). It avoids the stats with guard rails (mining cap, away cap, speed, deals, start cash).
 - Pace: every milestone in the table is before the tree is complete, and the robot never rebirths after it (`SIM_TREE=all` plays one last run), so Mastery can't move any of them. It only rewards a player who keeps rebirthing after the tree, which restarts the run, so the final £100Qi run for 100% comes later, never earlier.
+
+### The second rebirth (24 December 2026)
+
+`REBIRTH_BONUS` second entry x1.0 to x2.2 (at most 60 extra). The second rebirth pays 85 / 88 points instead of 39 / 40 (rate robot, seeds 1 / 2); the first pays 46 / 42. Day 60 tree 369 / 371 nodes, from 369 / 349. Runs 4 on are as long as before.
+
+### Plan steps (24 December 2026)
+
+`Data.PLAN_STEPS`: three steps a plan, each `PLAN_STEP_H` (1 h) of reward income. The robot's empty days were 5, 6 and 10 to 13, both straight after a rebirth. Steps now land on days 5.9 to 7.8 (Specialist) and 9.5 to 11.9 (Open market), seeds 1 to 3. Fun score, measured half: 42.0 to 42.9; part of that is the steps counting as new things in `fun_probe`. Day 60 tree: 349 / 349 / 349 to 369 / 349 / 348 nodes (seeds 1 / 2 / 3). Sitter (at least 120 minutes): Builder 146 to 176, Open market 184 to 222.
+
+### Mastery's own multiplier, and the last cap (24 December 2026)
+
+Ranks were added into the tree's total, so beside the whole tree a "+2%" rank paid about +0.2%. `Game.mastery_x()` now multiplies after the tree.
+
+With the whole tree a flat-out sitter had runs of 50 to 74 minutes before any rank: the target stopped growing at `REBIRTH_MIN_TOP` (£10Qa). It is now £100Qa (1.0e17). It only matters past about 63,000 points earned. Whole-tree Builder sitter with 60 ranks (`pacing_sim -- sitter all`, in check_all, at least 60 minutes), seeds 1 and 1234; and the rate robot from a new game to the whole tree (58 runs past 63,000 points a seed, seeds 1 / 2):
+
+| `REBIRTH_MIN_TOP` | Sitter, minutes a run | Longest run, days | Opened in the same visit as its Good time |
+|---|---|---|---|
+| 3.0e16 | 47 to 64 | not run | not run |
+| 4.0e16 | 47 to 70 | not run | not run |
+| 5.0e16 | 54 to 74 | 6.0 (older build) | 1 of 58 / 0 of 34, stopped at day 262 (older build) |
+| **1.0e17** | **62 to 96** | **6.2 / 6.0** | **7 of 58 / 5 of 59** |
+
+"Older build": before the second rebirth paid more; the cap was chosen on that build, where 1.0e17 gave 14 / 8 of 58 and 6.0 days at the longest. The bold row is the build that shipped. Same visit is no wall: runs are 4.9 days on average. 60 ranks cost 152,000 points, about 25 runs of 6,000. 100 ranks (3.9 million points) were 28 to 38 minutes at the old cap and are not measured at the new one.
+
+This corrects the table under "runs that lasted 40 minutes": its "76 to 144" for 350 nodes was measured before Blueprints, and the whole tree was never tested.
+
+**The way to the whole tree** (rate robot, cap 1.0e17, seeds 1 / 2). The day each share of the 669 nodes is owned:
+
+| Nodes | 25% | 50% | 75% | 90% | 100% |
+|---|---|---|---|---|---|
+| Day | 30.5 / 29.5 | 55.5 / 53.5 | 114.8 / 113.5 | 193.5 / 187.5 | 368.5 / 369.8 |
+
+The last 10% takes about half of all the time (47% / 49%), and 5 / 6 late rebirths bought no node. **Proposal, not built: no node over 1,500 points** (the dearest are 7,984). Worked out from the prices and seed 1's points by day, not played:
+
+| Dearest node | Whole tree, day | Last 10%'s share of the time |
+|---|---|---|
+| 7,984 (now) | 374 | 51% |
+| 3,000 | 299 | 39% |
+| 2,000 | 280 | 35% |
+| 1,500 | 265 | 31% |
+| 1,000 | 231 | 23% |
+
+Nothing before about day 180 changes at 1,500.
 
 ## 1.10: Landlord and the megaproject clock (robot before and after)
 
