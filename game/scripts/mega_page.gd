@@ -24,7 +24,7 @@ func build() -> void:
 	_now = Row.new("business", "", false)
 	_now.name = "MegaNow"
 	c.add_child(_now)
-	CasinoPage._wrap_sub(_now)   # "Own every company to start (4 of 17)" wraps, never "..."
+	_now.wrap_sub()   # "Own every company to start (4 of 17)" wraps, never "..."
 	var pc := card()
 	_perk_card = pc.get_parent()
 	for k in 2:
@@ -43,7 +43,7 @@ func build() -> void:
 		if i > 0:
 			separator(lc, 50)
 		var r := Row.new("star", "", false)
-		CasinoPage._wrap_sub(r)   # D5: "Perks: A or B" wraps at 320 wide (and the row grows)
+		r.wrap_sub()   # D5: "Perks: A or B" wraps at 320 wide (and the row grows)
 		lc.add_child(r)
 		_list.append(r)
 

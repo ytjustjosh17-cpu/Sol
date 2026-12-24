@@ -264,7 +264,7 @@ func _games_list() -> void:
 			sub += " · " + best   # a narrow row: the right column keeps only the result
 			best = ""
 		r.set_texts(String(gm[1]), sub, updown(g_net), best)
-		CasinoPage._wrap_sub(r)   # Bet and Won wrap, never "..."
+		r.wrap_sub()   # Bet and Won wrap, never "..."
 		r.value_l.add_theme_color_override("font_color", UI.UP if g_net >= 0.0 else UI.DOWN)
 		_games.add_child(r)
 

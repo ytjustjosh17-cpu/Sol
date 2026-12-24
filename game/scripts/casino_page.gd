@@ -169,7 +169,7 @@ func build() -> void:
 		Kit.tick()
 		push_page.emit(CasinoStatsPage.new()))
 	stc.add_child(_stats)
-	_wrap_sub(_stats)
+	_stats.wrap_sub()
 	# Continue: the last three games you played, with what's waiting in them.
 	_recent_head = UI.label("Continue", UI.FS_BODY, UI.TEXT, true)
 	_right.add_child(_recent_head)
@@ -468,16 +468,8 @@ func _game_row(gm: Array, live: bool) -> Row:
 	r.set_lead(CasinoArt.new(gid, 40.0))
 	var sub := String(gm[2]) + (" · no jackpot" if NO_JACKPOT.has(gid) else "")
 	r.set_texts(String(gm[1]), sub)
-	_wrap_sub(r)
+	r.wrap_sub()
 	return r
-
-
-static func _wrap_sub(r: Row) -> void:
-	## A long second line wraps (Extra text on 320), never "...".
-	r.sub_l.clip_text = false
-	r.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	r.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r.grow_to_fit()
 
 
 func _feature_card(gm: Array) -> Button:

@@ -172,6 +172,14 @@ func align_top(pad := 12) -> void:
 	grow_to_fit()
 
 
+func wrap_sub() -> void:
+	## A long second line wraps (Extra text on 320), never "...".
+	sub_l.clip_text = false
+	sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	grow_to_fit()
+
+
 func grow_to_fit() -> void:
 	## The row gets as tall as its wrapped text (a Button doesn't size to its
 	## children by itself). Pins the height, so set_texts leaves it alone.
