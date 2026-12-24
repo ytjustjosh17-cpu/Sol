@@ -397,7 +397,9 @@ func explore(r: Node, where: String, depth: int) -> void:
 		return
 	var paths: Array = []
 	for b in _buttons(r):
-		if not _denied(b):
+		# Saves: "Open" switches to another game (one an earlier suite left in
+		# this folder), and everything after would check that game instead.
+		if not _denied(b) and not (where.contains(" Saves") and _label_of(b) == "Open"):
 			paths.append(r.get_path_to(b))
 	var n := 0
 	for path in paths:
@@ -542,6 +544,7 @@ func _size(d: Dictionary) -> void:
 		else:
 			await audit(top, where)
 		await _pop_all()
+	_ok(g.node_owned("u_tables"), "%s: still the test's own game (its casino is open)" % where0)
 	for p in probs.slice(before):
 		print("  ", p)
 	_ok(probs.size() == before, "%s: every button can be reached and tapped (%d problems, %d s)" % [where0, probs.size() - before, (Time.get_ticks_msec() - t0) / 1000])
