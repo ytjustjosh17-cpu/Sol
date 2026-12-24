@@ -12510,6 +12510,15 @@ func _cas_day(bet: float, won: float) -> void:
 	e[2] = float(e[2]) + won
 
 
+func casino_waiting_stake(id := "") -> float:
+	## The stake of a Tower climb still waiting. It is booked as bet at the
+	## start, so every result figure adds it back: nothing is lost yet.
+	var r = ui.get("tower_round")
+	if (id != "" and id != "tower") or typeof(r) != TYPE_DICTIONARY or bool((r as Dictionary).get("over", false)):
+		return 0.0
+	return float((r as Dictionary).get("stake", 0.0))
+
+
 func casino_days(n: int) -> Array:
 	## The last n days, oldest first, each [day, bet, won] (zeros on a day
 	## with no play), today last. Read by the Casino stats chart.
@@ -12524,6 +12533,13 @@ func casino_days(n: int) -> Array:
 	for i in range(n - 1, -1, -1):
 		var d := today - i
 		out.append(by.get(d, [d, 0.0, 0.0]))
+	# A climb still waiting comes off the day it was bet on (new rows: the
+	# saved ones stay as they are).
+	var waiting := casino_waiting_stake()
+	for i in range(out.size() - 1, -1, -1):
+		if waiting > 0.0 and float(out[i][1]) >= waiting - 0.01:
+			out[i] = [out[i][0], maxf(0.0, float(out[i][1]) - waiting), out[i][2]]
+			break
 	return out
 
 
@@ -12540,7 +12556,8 @@ func casino_game_stats(id: String) -> Dictionary:
 
 func casino_net(amount: float) -> float:
 	## What a jackpot game really pays for a win of this size (for labels).
-	return minf(amount * (1.0 - Data.JP_TRIM), casino_max_win())
+	# A Casino night's wins aren't trimmed (casino_pay), so its labels aren't either.
+	return minf(amount * (1.0 if night_active() else 1.0 - Data.JP_TRIM), casino_max_win())
 
 
 func jackpot_seed() -> float:

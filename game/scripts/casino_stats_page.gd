@@ -166,7 +166,7 @@ func _desk_rows() -> void:
 		var rounds := float(st.get("rounds", 0.0))
 		if rounds <= 0.0:
 			continue
-		var g_net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0))
+		var g_net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0)) + Game.casino_waiting_stake(gid)
 		var g_bet := float(st.get("bet", 0.0))
 		var jps := int(st.get("jackpots", 0.0))
 		if not _arts.has(gid):
@@ -192,7 +192,7 @@ func refresh() -> void:
 	var c: Dictionary = Game.counters
 	var bet := float(c.get("casino_bet", 0.0))
 	var won := float(c.get("casino_won", 0.0))
-	var net := won - bet
+	var net := won - bet + Game.casino_waiting_stake()
 	# The same up/down marks and colours as shares and coins.
 	UI.set_display(_net, Plain.signed(net))   # colour says up or down (the display font has no arrows)
 	_net.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)
@@ -252,7 +252,7 @@ func _games_list() -> void:
 		var rounds := float(st.get("rounds", 0.0))
 		var g_bet := float(st.get("bet", 0.0))
 		var g_won := float(st.get("won", 0.0))
-		var g_net := g_won - g_bet
+		var g_net := g_won - g_bet + Game.casino_waiting_stake(String(gm[0]))
 		var r := Row.new("", "", false)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.set_lead(CasinoPage.CasinoArt.new(String(gm[0]), 40.0))

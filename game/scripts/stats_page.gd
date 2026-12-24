@@ -180,8 +180,9 @@ func refresh() -> void:
 	var c := Game.counters
 	var bet := float(c.get("casino_bet", 0.0))
 	var won := float(c.get("casino_won", 0.0))
-	var net := Plain.signed(won - bet)
-	if Kit.desktop and absf(won - bet) < 0.005:
+	var result := won - bet + Game.casino_waiting_stake()
+	var net := Plain.signed(result)
+	if Kit.desktop and absf(result) < 0.005:
 		net = _money(0.0)   # nothing won or lost: no sign and no pennies
 	var vals := {
 		"taps": Game.group(Game.taps),

@@ -34,6 +34,11 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if "--r7" in OS.get_cmdline_user_args():   # just the round 7 checks
+		await _round7()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	if "--short" in OS.get_cmdline_user_args():   # just the 320 x 568 check (quick to rerun)
 		await _short_phone()
 		print("Failures: ", fails)
@@ -46,6 +51,7 @@ func _run() -> void:
 	await _pages()
 	await _fixes_b()
 	await _round3()
+	await _round7()
 	await _short_phone()
 	await _locked_lobby()
 	print("Failures: ", fails)
@@ -1046,6 +1052,104 @@ func _sheet_fits(kit: Node, what: String) -> void:
 			worst = over
 			where = c.get_class() + (" '%s'" % (c as Label).text.left(24) if c is Label else "")
 	_ok(worst <= 1.0, "%s: nothing runs past the card at Extra text on 320 units (%.0f px %s)" % [what, worst, where])
+
+
+func _round7() -> void:
+	## Round 7: a waiting climb isn't a loss yet, a double tap on the tower
+	## climbs one row, leaving Crash says so, a full Plinko board keeps the
+	## chips of balls in the air back, Casino night labels say what is paid.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.reduce_motion = true
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.buy_chips(5.0e5)
+	g.recalc()
+	var signed := func(x: float) -> String: return load("res://scripts/plain.gd").signed(x)
+	# A climb still waiting is not a loss in any result figure.
+	var tp = load("res://scripts/tower_page.gd").new()
+	main.push(tp)
+	await create_timer(0.8).timeout
+	g.casino_game = "tower"
+	var net0 := float(g.counters.get("casino_won", 0.0)) - float(g.counters.get("casino_bet", 0.0))
+	var day0: Array = g.casino_days(1)[0].duplicate()
+	tp._on_go()
+	var stake := float(g.ui["tower_round"]["stake"])
+	var ps = CasinoGame.PlayStats.new(tp)
+	tp.add_child(ps)
+	_ok(ps._sig.split("|")[1] == str(0.0), "tower: a climb in play shows no loss under This game (%s)" % ps._sig)
+	var day1: Array = g.casino_days(1)[0]
+	_ok(absf((float(day1[2]) - float(day1[1])) - (float(day0[2]) - float(day0[1]))) < 0.01, "tower: a climb in play shows no loss on today's bar")
+	var sp = load("res://scripts/casino_stats_page.gd").new()
+	main.add_child(sp)
+	await create_timer(0.4).timeout
+	sp.refresh()
+	_ok(sp._net.text.replace(" ", "") == String(signed.call(net0)).replace(" ", ""), "casino stats: a climb in play is not in the result (%s, wants %s)" % [sp._net.text, signed.call(net0)])
+	sp.queue_free()
+	# A double tap on a box climbs one row, also when the rows move under the finger.
+	tp._board.size_flags_vertical = Control.SIZE_FILL
+	tp._board.custom_minimum_size.y = 264.0   # a short phone: the row to pick is taller than the rest
+	await create_timer(0.4).timeout
+	var r: Dictionary = g.ui["tower_round"]
+	r["layout"] = [[0], [0], [0], [0], [0], [0], [0], [0]]   # (test only) box 2 is safe on every row
+	var at: Vector2 = tp._board.get_global_rect().position + tp._board._cell(0, 1).get_center()
+	at.y = tp._board.get_global_rect().position.y + tp._board._row_span(0).x + 10.0
+	await _tap_at(at)
+	await _tap_at(at + Vector2(2, 1))
+	_ok(tp._live() and int(r["step"]) == 1, "tower: a double tap on a box climbs one row (%d)" % int(r.get("step", -1)))
+	await create_timer(0.6).timeout
+	await _tap_at(at)
+	_ok(int(r["step"]) == 2, "tower: a later tap climbs again (%d)" % int(r["step"]))
+	tp._cash_out()
+	main.pop()
+	await create_timer(0.6).timeout
+	# Leaving Crash mid-climb cashes out and says so.
+	var cp = load("res://scripts/crash_page.gd").new()
+	main.push(cp)
+	await create_timer(0.8).timeout
+	cp._target_i = 0
+	cp._on_go()
+	cp._round["crash"] = 1000.0
+	var c0: float = g.chips()
+	kit._toast_q.clear()
+	if kit._toast != null and is_instance_valid(kit._toast):
+		kit._toast.free()
+	main.pop()
+	await create_timer(0.6).timeout
+	var said_out := false
+	if kit._toast != null and is_instance_valid(kit._toast):
+		said_out = String(kit._toast.get_meta("text", "")).begins_with("You left")
+	for q in kit._toast_q:
+		said_out = said_out or String(q[0]).begins_with("You left")
+	_ok(g.chips() > c0 and said_out, "crash: leaving mid-climb cashes out and says so")
+	# A drop past a full board lands at once, without showing the chips of balls still falling.
+	var pp = load("res://scripts/plinko_page.gd").new()
+	main.push(pp)
+	await create_timer(0.8).timeout
+	g.reduce_motion = false
+	for i in pp.MAX_BALLS:
+		pp._board.balls.append({"path": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "slot": 0, "paid": 1.0, "bet": 1.0, "t": 0.0, "gold": false, "at": 0.0, "dir": 0.0})
+	pp._hidden_win = 300.0
+	pp._on_drop()
+	_ok(absf(pp._hidden_win - 300.0) < 0.001, "plinko: a full board's extra drop keeps the falling balls' pay hidden (%.2f)" % pp._hidden_win)
+	pp._board.balls.clear()
+	g.reduce_motion = true
+	main.pop()
+	await create_timer(0.6).timeout
+	# Casino night: no jackpot trim on the pay, so none on the label.
+	g.casino["night"] = 2
+	var said: float = g.casino_net(1000.0)
+	var got: float = g.casino_pay(1000.0)
+	_ok(absf(said - got) < 0.01, "casino night: the label says what is paid (%.2f, %.2f)" % [said, got])
+	g.casino["night"] = 0
+	main.queue_free()
+	await create_timer(0.3).timeout
 
 
 func _round3() -> void:

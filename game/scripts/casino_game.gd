@@ -1014,7 +1014,7 @@ class PlayStats extends VBoxContainer:
 	func _paint() -> void:
 		var st: Dictionary = Game.casino_game_stats(_gid())
 		var rounds := float(st.get("rounds", 0.0))
-		var net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0))
+		var net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0)) + Game.casino_waiting_stake(_gid())
 		var best := float(st.get("best", 0.0))
 		var sig := "%s|%s|%s" % [rounds, net, best]
 		if sig == _sig:

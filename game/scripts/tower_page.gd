@@ -362,6 +362,9 @@ class Board extends Control:
 	const ACTIVE_H := 56.0
 	const TILE_ASPECT := 1.7   # a computer: a tile is at most this much wider than tall
 	const REVEAL_ROW_S := 0.07
+	const DOUBLE_PX := 16.0   # a second tap this near the last one, this soon, is the same finger
+	var _last_at := Vector2.INF
+	var _last_ms := 0
 	var mode := "easy"
 	var rnd := {}          # the round being shown (layout, picks, step)
 	var reveal := false    # show every bad box (the round is over)
@@ -541,6 +544,13 @@ class Board extends Control:
 		if b >= 0:
 			# The whole slot takes the tap, gaps included (56 px high).
 			accept_event()
+			# On a short board the rows move up after a pick, so the next row
+			# can land under the same finger: a double tap climbs one row only.
+			var ms := Time.get_ticks_msec()
+			if ms - _last_ms < CasinoGame.TAP_HOLD_MS and e.position.distance_to(_last_at) < DOUBLE_PX:
+				return
+			_last_at = e.position
+			_last_ms = ms
 			picked.emit(b)
 
 	func _draw() -> void:
