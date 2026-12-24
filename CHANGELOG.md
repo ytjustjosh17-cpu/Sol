@@ -6,6 +6,8 @@
 - "back in 5.8 d" stays on one line on a small phone.
 - (Tests) A suite that quits early, or stops running some of its checks, now fails.
 
+Released as v1.12.17.
+
 ## Bug hunt round 6: keyboard, turning, older copies
 
 - Saves: you can go back to an older copy made on this device. Going back past a rebirth undoes it (the question says which points go); a bet, trade, recording or upload still can't be undone, the game you have now is kept as a copy, and the question says what you lose. A copy that can't be used is greyed with why.
