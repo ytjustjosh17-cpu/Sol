@@ -2650,7 +2650,7 @@ func _smart_share(limit: float) -> Array:
 	var now_d := dividends_per_hour()
 	var best: Array = []
 	# A small buy, well inside the dividend cap (an hour of the cap's pay).
-	var top := maxf(Data.DIV_CAP_FLOOR, Data.DIV_CAP * float(_income_parts.get("biz", 0.0)))
+	var top := maxf(Data.DIV_CAP_FLOOR, Data.DIV_CAP * cap_biz_h())
 	var probe := minf(limit, maxf(1.0, minf(limit * 0.01, top)))
 	for st in Data.STOCKS:
 		var p := price(st[0])
@@ -3695,7 +3695,7 @@ func _mine_scale() -> float:
 
 
 func _mine_cap_value() -> float:
-	return maxf(Data.MINE_CAP_FLOOR, mine_cap() * float(_income_parts.get("biz", 0.0)))
+	return maxf(Data.MINE_CAP_FLOOR, mine_cap() * cap_biz_h())
 
 
 func mine_cap() -> float:
@@ -4336,7 +4336,7 @@ func old_miner_spend() -> float:
 			total += Data.RIG_BASE * pow(Data.RIG_GROWTH, i)
 	for kind in ["speed", "cool"]:
 		var u: Dictionary = Data.MINER_UPS[kind]
-		var base := _mine_raw_value() if kind == "speed" else float(_income_parts.get("biz", 0.0))
+		var base := _mine_raw_value() if kind == "speed" else cap_biz_h()
 		var today := maxf(float(u["min"]), base * float(u["hours"]))
 		for k in clampi(miner_up_level(kind), 0, int(u["max"])):
 			var g := pow(float(u["growth"]), k)
@@ -6912,7 +6912,7 @@ func _share_bonus_parts() -> Dictionary:
 		var bq := float(shares[sym]["qty"]) * _div_base(sym)
 		base += bq
 		raw += bq * (share_hold_bonus(sym) + sec)
-	var biz_h := float(_income_parts.get("biz", 0.0))
+	var biz_h := cap_biz_h()
 	var cap := Data.DIV_BONUS_CAP * biz_h
 	var scale := minf(1.0, cap / raw) if raw > 0.0 else 1.0
 	# 1.4 taper: all dividends together pay at most DIV_CAP of company income
@@ -8492,6 +8492,12 @@ func terms_waiting() -> float:
 
 func business_per_hour() -> float:
 	return float(_income_parts.get("biz", 0.0))
+
+
+func cap_biz_h() -> float:
+	## The company income the dividend and mining limits read: never the x2
+	## (r8: it doubled both limits, so capped dividends paid double too).
+	return business_per_hour() / (2.0 if ibost_active() else 1.0)
 
 
 func income_shown_h() -> float:

@@ -172,16 +172,22 @@ Check: `pacing_sim -- sitter` (90 nodes, `SIT_MIN_MINUTES` 90), `sitter 200`, `s
 
 Time away paid the rate you left at for every hour, so early in a run one long absence paid more than the same night watched. `Game._away_pay()` now works in steps: a new rate each time the run has earned 15% more (`Data.AWAY_FADE`). Past £300M earned in a run nothing changes.
 
-90% day, mean of 24 seeds (single seeds wobble by half a day or more):
+90% day, mean of 48 seeds (single seeds wobble by half a day or more), with the change below added in the last column:
 
-| Player | Before | After |
-|---|---|---|
-| Normal | 15.57 | 15.76 |
-| Once a day (`SIM_SCHED=once`) | 31.97 | 32.26 (give or take 0.3) |
+| Player | Before | Head start fades | And the x2 never lifts the caps |
+|---|---|---|---|
+| Normal | 15.30 | 15.42 | 15.41 |
+| Once a day (`SIM_SCHED=once`) | 31.11 | 31.24 | 31.26 |
 
 The real sitter's runs are the same to the minute (90, 200, 350 and 669 nodes).
 
 **Tried and dropped: an expansion that finishes away pays its new stage from that moment** (it pays from when you are back). 30 seeds: normal 0.23 days sooner, once a day 0.77 sooner; with the fade above, 0.32 and 0.60 sooner. The limit was 0.3.
+
+## Round 8: the x2 never lifts the dividend and mining limits (robot before and after)
+
+Dividends pay at most what your companies make, and mining a share of it. Both limits read company income with the business x2 on, so capped dividends paid double for its 4 hours (£3.89M an hour became £7.78M in a test game). They now read `Game.cap_biz_h()`: company income without the x2. Companies still pay double.
+
+Pace: the table above (0.01 to 0.02 days). The real sitter, who always has the x2 on, quickest run in minutes, before / after: 90 nodes 92 / 92, 200 nodes 78 / 72, 350 nodes 134 / 136, the whole tree 78 / 114 (`sitter all` failed its 80 minute floor before this).
 
 ## 1.12.13: Landlord's rent counts the leases (robot before and after)
 

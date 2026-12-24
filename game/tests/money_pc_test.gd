@@ -81,6 +81,7 @@ func _run() -> void:
 	_loan_ends_away()
 	_away_card_stays()
 	_head_start_away()
+	_x2_never_lifts_caps()
 	await _slow_double_taps()
 	await _lock_row_whole()
 	await _below_zero()
@@ -224,6 +225,31 @@ func _head_start_away() -> void:
 	g.recalc()
 	_ok(absf(g._away_pay(t - 8.0 * 3600.0, t) / ((g.income_per_hour - g.dividends_per_hour()) * 8.0) - 1.0) < 0.2, "head start away: past it, the usual pay")
 	g.counters["run_earned"] = keep
+	g.recalc()
+
+
+func _x2_never_lifts_caps() -> void:
+	## r8: the business x2 doubles companies, never what capped dividends or
+	## mining pay (it doubled the limits they are held to).
+	_rich()
+	g.shares = {}
+	for st in Data.STOCKS:
+		g.shares[st[0]] = {"qty": 1.0e13 / g.price(st[0]), "cost": 1.0e13, "held": 0.0}
+	var div := []
+	var cap := []
+	var biz := []
+	for on in [false, true]:
+		g.ibost_until = g.now() + 7200.0 if on else 0.0
+		g.recalc()
+		div.append(g.dividends_per_hour())
+		cap.append(g._mine_cap_value())
+		biz.append(g.business_per_hour())
+		_ok(g.dividends_capped(), "x2 and the caps: (setup) dividends are at their limit")
+	_ok(float(biz[1]) > float(biz[0]) * 1.99, "x2 and the caps: companies pay double")
+	_ok(absf(float(div[1]) / float(div[0]) - 1.0) < 1e-6, "x2 and the caps: capped dividends pay the same (%s, %s)" % [g.money(div[0]), g.money(div[1])])
+	_ok(absf(float(cap[1]) / float(cap[0]) - 1.0) < 1e-6 and float(cap[0]) > Data.MINE_CAP_FLOOR, "x2 and the caps: so does mining's limit (%s, %s)" % [g.money(cap[0]), g.money(cap[1])])
+	g.ibost_until = 0.0
+	g.shares = {}
 	g.recalc()
 
 
