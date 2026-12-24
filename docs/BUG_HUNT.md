@@ -243,3 +243,32 @@ Counts after removing repeats: 9 high, about 12 medium, about 20 low. No money e
 | L10 | medium | Casino | Video poker's pay table names cut at Extra text | fixed |
 | L11 | low | Many | Coin lock undone by an older code; Records "0.0 days"; Rivals key with scientific numbers; pasted "s2" code | fixed |
 | L12 | low | Many | PC Tab order starts at desktop icons; property title cut in the inspector; Buy toast and best-buy row wording; daily gift amounts after a return; late-game Mastery has no buy max; Rivals end at about £7Qi | left (low or design, next round) |
+
+## Wave 7: five teams at once (round 7, on 1.12.16's code)
+
+Five sessions hunted side by side, one area each: Earn and Business (A), money, PC, saves and the web (B), casino and Landfall (C), rebirth (D) and every screen (E). About 40 testers in all.
+
+Counts after removing repeats (found / fixed): high 19 / 19, medium about 79 / 71, low about 75 / 47. One balance change (D): later rebirths open a little higher (target power 3.2, top 5.0e17), checked with the pacing robot.
+
+| ID | Sev | Area | Bug | Status |
+|---|---|---|---|---|
+| M1 | high | Web | A second tab or a failed load could start an empty game over yours | fixed: one tab at a time, never starts empty, keeps your last taps |
+| M2 | high | Saves | Older copies were still refused after suns, spins, gifts, Landfall, property and loans | fixed: each kind audited; what you had today stays had; bets, promotions, trades, recordings and uploads still refused |
+| M3 | high | Business | Mastery Rent ranks and rent perks didn't raise all rent | fixed (rent shared with leases) |
+| M4 | high | Business | A double tap on the last unit also started an expansion; a double tap on a company bought on the page it opened | fixed |
+| M5 | high | Rebirth | A run played flat out could end in under an hour | fixed: later rebirths open a little higher; the current run keeps its target |
+| M6 | high | Rebirth | A tapped rebirth could not be undone | fixed: the run before your last rebirth is always kept as a copy; goals and megaproject stages come back right |
+| M7 | high | Screens | Split screens, folds and small computer windows cut Earn, Camera, Plinko, roulette, the wheel, video poker, Items, Stocks, Wallet, races and Profile | fixed |
+| M8 | high | Computer | A second question opened from a first lost the keyboard | fixed |
+| M9 | medium | Cloud | Closing Sol on a computer didn't save to the cloud first | fixed |
+| M10 | medium | Bank, Settings | A double tap could break a term twice or reset twice | fixed |
+| M11 | medium | Casino | Tower climbs in play counted as losses; free spins not saved at once; 21 after a split paid as Blackjack; race odds rounded up | fixed |
+| M12 | medium | Landfall | Daily matches didn't count as the Daily map; a clock set back reset the pay cap | fixed |
+| M13 | medium | Business | Compare, the tree and the forecast showed gains you wouldn't get | fixed |
+| M14 | medium | Earn | Goals used UTC midnight; a late month asked for more than fits; the away card closed before you read it | fixed |
+| M15 | medium | Screens | After turning, pages stopped scrolling to the end; long messages lost words | fixed |
+| M16 | medium | Rebirth | Race out of time lost the first-go bonus; a changed clock could stick a megaproject | fixed |
+| M17 | medium | Rebirth | The "?" said good time when it wasn't; "1 more points" | fixed |
+| M18 | low | Many | About 47 small ones: Records, Profile Money total, Plinko This visit, Delete as Enter's choice, PC windows stuck to the mouse, sold company left in the list, capped win wording | fixed |
+| M19 | medium | Many | Upgrade steps double during the x2 boost; Rent +% skips leases; property title cut in the PC panel; property improvements 1.25x at once | left (design calls for the owner, or next round) |
+| M20 | low | Many | Price chips "in 9 min" wording, Better managers at the top stage, news ages, Good time flicker, repeat mega perk wording, Service pill at 320 Extra, Tap tower at 320 Extra | left (next round) |
