@@ -10090,6 +10090,77 @@ static func key_tap_ok(event: InputEvent) -> bool:
 	return event is InputEventKey and event.is_pressed() and not event.is_echo()
 
 
+func _away_rates(t0: float, t1: float, house_x: float) -> Array:
+	## What an hour of [t0, t1] away pays as the companies are now, with no
+	## x2 on: [companies and rent, companies as listed, Landfall's level bonus].
+	recalc()
+	var base := income_per_hour - dividends_per_hour()
+	# 1.3: time-window twists (weekend, lunch, night) pay by when the time
+	# away happened, not by the rate at the moment you come back.
+	for id in biz.keys():
+		var cur := twist_mult(id)
+		if cur > 0.0:
+			base += biz_income(id) * (twist_avg(id, t0, t1) / cur - 1.0)
+	if biz.has(GAMING_ID):
+		base += biz_income(GAMING_ID) * (house_x - 1.0)   # visitors move while away
+	# 1.12.x: time away is paid at no demand (x1): the moment you come back
+	# must not set the rate for every hour away.
+	for id in demand().keys():
+		var dmx := demand_mult(id)
+		if dmx > 0.0 and biz.has(id):
+			base += biz_income(id) * (1.0 / dmx - 1.0)
+	return [base, business_per_hour(), _lf_b]
+
+
+func _away_pay(t0: float, t1: float) -> float:
+	## Companies and rent for the paid time away. Changes nothing itself.
+	## (An expansion that finishes away pays its new stage from when you are
+	## back: from the moment it finished, once-a-day play reached 90% 0.8 days
+	## sooner. BALANCE.md, round 8.)
+	if t1 <= t0:
+		return 0.0
+	var ib_to := ibost_until
+	var lf_to := float(lf.get("b_until", 0.0))
+	var lf_from := lf_to - Data.LF_BOOST_S
+	# Work out income without the x2 boosts, then add the boosted time back.
+	ibost_until = 0.0
+	lf["b_until"] = 0.0
+	var hp := house_pay(GAMING_ID)
+	var house_x := house_avg(t0, t1 - t0) / hp if biz.has(GAMING_ID) and hp > 0.0 else 1.0
+	var sum := 0.0
+	var at := t0
+	var earned0 = counters.get("run_earned", 0.0)
+	while at < t1:
+		var to := t1
+		var r := _away_rates(at, to, house_x)
+		var e := float(counters.get("run_earned", 0.0))
+		if e < Data.EARLY_TO:
+			# r8: the head start fades as the run earns, away too: a new
+			# rate each time the run has earned AWAY_FADE more.
+			var h := maxf(e, Data.EARLY_FROM) * Data.AWAY_FADE / maxf(1.0, r[0] + dividends_per_hour())
+			to = minf(t1, at + maxf(60.0, h * 3600.0))
+			if to < t1:
+				r = _away_rates(at, to, house_x)
+		var sum0 := sum
+		sum += r[0] * (to - at)
+		var ib_s := maxf(0.0, minf(ib_to, to) - at) if ib_to > 0.0 else 0.0
+		sum += r[1] * ib_s
+		var lf_s := maxf(0.0, minf(lf_to, to) - maxf(lf_from, at)) if lf_to > 0.0 else 0.0
+		if lf_s > 0.0:
+			# The x2 doubles companies and rent for the seconds it ran; with the
+			# business x2 too, companies pay x2 + x2 = x4 (boosts add up). The
+			# level bonus is never doubled.
+			sum += (Data.LF_BOOST_MULT - 1.0) * (r[0] - r[2]) * lf_s
+			sum += r[1] * maxf(0.0, minf(minf(ib_to, lf_to), to) - maxf(lf_from, at))
+		counters["run_earned"] = e + (sum - sum0 + dividends_per_hour() * (to - at)) / 3600.0
+		at = to
+	counters["run_earned"] = earned0
+	recalc()
+	ibost_until = ib_to
+	lf["b_until"] = lf_to
+	return sum / 3600.0
+
+
 func apply_offline(seconds: float, since_input := 0.0) -> void:
 	## Income is capped at 8 hours; timers and markets run for real.
 	## since_input (desktop only): seconds of this absence already paid live
@@ -10111,48 +10182,8 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	var capped := minf(s, offline_cap_h() * 3600.0 - pre)
 	counters["away_paid_h"] = float(counters.get("away_paid_h", 0.0)) + maxf(0.0, capped) / 3600.0   # the Hands off plan's steps
 	var before := cash
-	var ib_part := 0.0
-	if ibost_until > 0.0:
-		var start := now() - s
-		ib_part = clampf(ibost_until - start, 0.0, capped)
-	# 1.11: Landfall's x2, the seconds of the paid time it ran.
-	var lf_part := _lf_on(now() - s, now() - s + capped)
-	var lf_ib := 0.0   # ...and of those, the seconds the business x2 ran too (they add: x4)
-	if lf_part > 0.0 and ibost_until > 0.0:
-		var t0 := now() - s
-		lf_ib = clampf(minf(minf(ibost_until, float(lf["b_until"])), t0 + capped) - maxf(float(lf["b_until"]) - Data.LF_BOOST_S, t0), 0.0, capped)
-	# Work out income without the x2 boost, then add the boosted hours back.
-	var keep_ib := ibost_until
-	ibost_until = 0.0
-	var keep_lf := float(lf.get("b_until", 0.0))
-	lf["b_until"] = 0.0
-	recalc()
-	var base := income_per_hour
-	var lf_lvl_h := _lf_b   # the level bonus runs the whole time (never doubled by the x2)
-	var biz_base := business_per_hour()
-	# 1.3: time-window twists (weekend, lunch, night) pay by when the time
-	# away happened, not by the rate at the moment you come back.
 	var t_left := now() - s
-	for id in biz.keys():
-		var cur := twist_mult(id)
-		if cur > 0.0:
-			base += biz_income(id) * (twist_avg(id, t_left, t_left + capped) / cur - 1.0)
-	var hp := house_pay(GAMING_ID)
-	if biz.has(GAMING_ID) and hp > 0.0:
-		base += biz_income(GAMING_ID) * (house_avg(t_left, capped) / hp - 1.0)   # visitors move while away
-	# 1.12.x: time away is paid at no demand (x1): the moment you come back
-	# must not set the rate for every hour away.
-	for id in demand().keys():
-		var dmx := demand_mult(id)
-		if dmx > 0.0 and biz.has(id):
-			base += biz_income(id) * (1.0 / dmx - 1.0)
-	ibost_until = keep_ib
-	lf["b_until"] = keep_lf
-	var gained := (base - dividends_per_hour()) * capped / 3600.0 + biz_base * ib_part / 3600.0   # dividends: paid by the hour
-	if lf_part > 0.0:
-		# The x2 doubles companies and rent for the seconds it ran; with the
-		# business x2 too, companies pay x2 + x2 = x4 (boosts add up).
-		gained += ((Data.LF_BOOST_MULT - 1.0) * (base - dividends_per_hour() - lf_lvl_h) * lf_part + biz_base * lf_ib) / 3600.0
+	var gained := _away_pay(t_left, t_left + capped)   # (dividends: paid by the hour)
 	var exp0 := int(counters.get("expansions", 0))
 	var mined0 := float(counters.get("mined_value", 0.0))
 	var sold0 := float(counters.get("mined_sold", 0.0))

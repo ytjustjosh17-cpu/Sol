@@ -80,6 +80,7 @@ func _run() -> void:
 	_editor_away()
 	_loan_ends_away()
 	_away_card_stays()
+	_head_start_away()
 	await _slow_double_taps()
 	await _lock_row_whole()
 	await _below_zero()
@@ -195,6 +196,35 @@ func _loan_ends_away() -> void:
 	g._bank_tick(8.0 * 3600.0)
 	var got: float = float(g.counters.get("interest_earned", 0.0)) - i0
 	_ok(g.loan().is_empty() and got > full * 6.9 and got < full * 7.2, "loan away: the 7 hours after the last payment earn interest (%.2f of %.2f an hour)" % [got, full])
+
+
+func _head_start_away() -> void:
+	## r8: the head start fades as a run earns, away too. One night away paid
+	## the morning's rate for every hour, more than the same night watched.
+	_rich()
+	g.videos = []
+	g.shares = {}
+	for k in g.biz.keys():
+		g.biz[k]["cond"] = Data.SERVICE_AT
+		g.biz[k]["exp_until"] = 0.0
+	var keep: float = float(g.counters.get("run_earned", 0.0))
+	g.counters["run_earned"] = 2.0e5
+	g.recalc()
+	var flat: float = (g.income_per_hour - g.dividends_per_hour()) * 8.0
+	var t: float = g.now()
+	var one: float = g._away_pay(t - 8.0 * 3600.0, t)
+	_ok(absf(float(g.counters["run_earned"]) - 2.0e5) < 1.0, "head start away: working out the pay leaves the run as it was")
+	var many := 0.0
+	for i in 960:   # the same night in half minutes, as play pays it
+		var p: float = g._away_pay(t - 8.0 * 3600.0 + 30.0 * i, t - 8.0 * 3600.0 + 30.0 * (i + 1))
+		many += p
+		g.counters["run_earned"] = float(g.counters["run_earned"]) + p
+	_ok(absf(one / many - 1.0) < 0.02 and flat > many * 1.05, "head start away: one night away pays as much as the night watched (%s, watched %s; was %s)" % [g.money(one), g.money(many), g.money(flat)])
+	g.counters["run_earned"] = 1.0e13
+	g.recalc()
+	_ok(absf(g._away_pay(t - 8.0 * 3600.0, t) / ((g.income_per_hour - g.dividends_per_hour()) * 8.0) - 1.0) < 0.2, "head start away: past it, the usual pay")
+	g.counters["run_earned"] = keep
+	g.recalc()
 
 
 func _away_card_stays() -> void:

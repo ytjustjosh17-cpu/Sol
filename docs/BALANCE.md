@@ -168,6 +168,21 @@ Normal play (rate robot) rebirths on the same days, or within a visit:
 
 Check: `pacing_sim -- sitter` (90 nodes, `SIT_MIN_MINUTES` 90), `sitter 200`, `sitter 350` and `sitter all` (`SIT_MIN_LATE` 80), all in check_all lane c.
 
+## Round 8: the head start fades while you are away (robot before and after)
+
+Time away paid the rate you left at for every hour, so early in a run one long absence paid more than the same night watched. `Game._away_pay()` now works in steps: a new rate each time the run has earned 15% more (`Data.AWAY_FADE`). Past £300M earned in a run nothing changes.
+
+90% day, mean of 24 seeds (single seeds wobble by half a day or more):
+
+| Player | Before | After |
+|---|---|---|
+| Normal | 15.57 | 15.76 |
+| Once a day (`SIM_SCHED=once`) | 31.97 | 32.26 (give or take 0.3) |
+
+The real sitter's runs are the same to the minute (90, 200, 350 and 669 nodes).
+
+**Tried and dropped: an expansion that finishes away pays its new stage from that moment** (it pays from when you are back). 30 seeds: normal 0.23 days sooner, once a day 0.77 sooner; with the fade above, 0.32 and 0.60 sooner. The limit was 0.3.
+
 ## 1.12.13: Landlord's rent counts the leases (robot before and after)
 
 `prop_lease()` sat outside the plan's ×2 and fell with its -15% on companies. Four cheap homes and 8 companies earned ×0.87 of the usual rent; every home, ×1.78. The lease now takes the plan's rent multiplier and none of its cut to companies, so "Rent ×2" is all of the rent. A test compares the quote with the plan's own number.
