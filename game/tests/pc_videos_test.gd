@@ -613,6 +613,19 @@ func _tube() -> void:
 		_ok((r["money"] as Label).text == "%s earned" % g.money_short(float(v["earned"])) and (r["rpm"] as Label).text == "%s per 1,000 views" % g.money_short(float(v["rpm"])), "its results show earned and pay per 1,000 views, as paid (%s, %s)" % [(r["money"] as Label).text, (r["rpm"] as Label).text])
 		tb.refresh_app()
 		_ok((r["spark"].pts as Array) == g.video_curve(vid), "its curve is video_curve")
+		if desk:
+			_ok(r["fold"].visible and r["rpm"].is_inside_tree() and r["more"] == null, "a computer's video row shows it all")
+		else:
+			var was_open: bool = r["fold"].visible
+			r["more"].pressed.emit()
+			var now_open: bool = r["fold"].visible and r["fold"].is_ancestor_of(r["rpm"]) and r["fold"].is_ancestor_of(r["extra"]) and r["fold"].is_ancestor_of(r["spark"])
+			await _settle(0.2)
+			await _fit("VidTube with a video open", tb, false)
+			var fr: Rect2 = r["fold"].get_global_rect()
+			var sr: Rect2 = tb.scroll.get_global_rect()
+			now_open = now_open and (fr.end.y <= sr.end.y + 1.0 or r["fold"].get_parent().get_global_rect().position.y <= sr.position.y + 1.0)   # scrolled into view
+			r["more"].pressed.emit()
+			_ok(not was_open and now_open and not r["fold"].visible and r["more"].size.y >= 47.5, "a phone's video row opens its rate, likes and chart with More, and shuts again")
 	tb.name_f.text = "Sam makes films"
 	tb.name_f.text_submitted.emit(tb.name_f.text)
 	await _settle(0.1)

@@ -335,6 +335,26 @@ func _shown_is_paid() -> void:
 			_ok(says.trim_suffix(", renewed") == "+%d%% a week" % int(round((got / amt - 1.0) * 100.0)), "a %d-day term's week (%s): %s, paid +%.1f%%" % [days, "full" if full_lock else "small", says, (got / amt - 1.0) * 100.0])
 	g.sim_time = clock_was
 	g.counters["clock_seen"] = seen_was
+	# The row keeps to the term, when it is back and its rate; one line under
+	# them says what a week pays, every term side by side.
+	var wk: String = bp_s.weeks_text(1.0e6, g.term_cap_left())
+	var wk_ok := true
+	for tr in Data.TERMS:
+		wk_ok = wk_ok and wk.contains("+%d%%" % int(round(bp_s.week_gain(1.0e6, float(tr[1]), int(tr[0]), g.term_cap_left()) * 100.0)))
+	_ok(wk_ok, "the week line has every term's own figure (%s)" % wk)
+	g.cash = 1.0e6
+	var bpg = bp_s.new()
+	main.push(bpg)
+	await create_timer(0.5).timeout
+	bpg.refresh()
+	var rows_ok: bool = bpg._opt_rows.size() == Data.TERMS.size()
+	for it in bpg._opt_rows:
+		rows_ok = rows_ok and String(it[0].sub_l.text).begins_with("Back ") and not String(it[0].sub_l.text).contains("week")
+	_ok(rows_ok, "a term's row says only when it is back")
+	bpg.refresh()
+	_ok(bpg._week_l.is_visible_in_tree() and bpg._week_l.text == bp_s.weeks_text(bpg.lockable(), g.term_cap_left()) and bpg._week_l.get_visible_line_count() >= bpg._week_l.get_line_count(), "one line under them compares a week of each (%s)" % bpg._week_l.text)
+	main.pop()
+	await create_timer(0.5).timeout
 	# The casino company: no half line before the last edge has a result.
 	g.cash = 1.0e12
 	if not g.biz.has("gaming"):
