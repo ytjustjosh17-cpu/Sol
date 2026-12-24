@@ -12,6 +12,9 @@
 - The rebirth confirm says your first companies come open again, free.
 - On a computer: Esc on My PC closes the side panel first, and Business fits beside it at 1024 wide.
 - Medal and Compare lines wrap on a fold's cover screen.
+
+Released as v1.12.14.
+
 ## Finish what you started
 
 - "Good time" to rebirth now waits while a megaproject is on its last stage. A rebirth wipes the project, and Good time used to come hours before the end.
