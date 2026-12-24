@@ -1,10 +1,12 @@
 # Bug hunt: what we found and fixed
 
-Seven rounds. About 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Eight rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- A new player on a sideways phone no longer gets a frozen game.
+- After time away, the head start fades as your run earns, as it does in play.
 - Goals count down to your own midnight; a late month only asks for what fits.
 - The away card stays until you've read it.
 - The away card's line with a loan shows in full.
@@ -36,6 +38,9 @@ Left (why):
 ## Business
 
 Fixed:
+- The business x2 doubles your companies only, never dividends or mining at their limit.
+- A company you sell in the middle of a job pays for the time done.
+- A company's page closes when that company is gone.
 - Mastery Rent ranks and rent perks really raise all rent.
 - A double tap can't buy twice or start an expansion by mistake.
 - Compare and the tree show what you will really get.
@@ -52,11 +57,15 @@ Fixed:
 - Moving the clock forward no longer finishes expansions early.
 
 Left (why):
-- Upgrade steps double during the x2 boost, and Rent +% skips leases: for the owner to decide.
+- Upgrade steps cost more during the x2 boost: the fix made fast runs too quick, so it was taken out for now.
+- The tree's Rent +% skips what your companies pay in leases: for the owner to decide.
 
 ## Invest
 
 Fixed:
+- A double tap can't break a fixed term by mistake.
+- On the computer, one click buys one home.
+- Buying a lot of one share warns you if your other sectors stop counting.
 - Coins say how much the price swings, so it never reads as earnings.
 - Borrowing no longer lowers your net worth by interest not yet paid.
 - The loan card sits at the top of the Bank.
@@ -76,6 +85,13 @@ Left (why):
 ## Casino
 
 Fixed:
+- The win limit only cuts your winnings. A tie gives your whole bet back.
+- The daily wheel's slices are as big as their real chances.
+- Each slot's rules explain its swings in one line.
+- A bonus that pays less than it cost isn't called a big win.
+- Back during autospin no longer charges one more spin.
+- The wheel, the jackpot and Plinko no longer show a win early.
+- Typing a bet stops autospin, and free spins keep the bet that won them.
 - Tower climbs in play aren't counted as losses; free spins are saved at once.
 - 21 after a split isn't a Blackjack; race odds are never rounded up.
 - Turning a tablet no longer ends a hand, a climb or a Casino night.
@@ -99,6 +115,9 @@ Left (why):
 ## PC
 
 Fixed:
+- A second question opened from the first keeps the keyboard too.
+- Enter never chooses Delete.
+- Windows no longer stick to the mouse.
 - On the computer, a question takes the keyboard, so Enter can't buy by mistake behind it.
 - On the computer, Esc closes the side panel first.
 - On the computer, number keys match the sidebar you see.
@@ -114,6 +133,10 @@ Left (why):
 ## Landfall
 
 Fixed:
+- Your first match waits for you to pick a start, and the first tip says the goal.
+- Home says when today's match pay is used up.
+- On the computer, quitting during a match asks first.
+- Short phones and split screens get a full-size map.
 - Daily matches count as the Daily map; a clock set back keeps the pay cap.
 - Another tab asks before it ends a match.
 - The hint line shows on narrow and sideways phones.
@@ -129,6 +152,8 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- A Race that runs out of time keeps its first-go bonus.
+- A changed clock can't leave a megaproject stuck.
 - A rebirth tapped by mistake can be undone with the copy from before it.
 - Later rebirths open a little higher, so no run ends in under an hour.
 - Profile's Money list adds up to your net worth.
@@ -153,6 +178,18 @@ Fixed:
 Left (why):
 - None.
 
+## Saves and cloud
+
+Fixed:
+- Older copies work after suns, spins, gifts, Landfall, property and loans.
+- A lost game may be in Profile, Saves, Older copies. New games no longer push it out.
+- If the cloud's game is from before a bet here, you can keep both games.
+- Closing Sol on a computer saves to the cloud first.
+- A typed code brings your newer game.
+
+Left (why):
+- Bets, promotions, trades, recordings and uploads can't be undone with an older copy: on purpose, so nobody can try again for a better result.
+
 ## Web
 
 Fixed:
@@ -169,6 +206,18 @@ Fixed:
 
 Left (why):
 - A sound warning before your first tap: the browser needs a tap first.
+
+## Every screen
+
+Fixed:
+- After turning your phone, every page scrolls to the end again.
+- Long messages show every line.
+- Swiping over a money slider scrolls. It no longer changes the amount.
+- Split screens, folds and small computer windows fit on the pages we found cut off.
+- An open question stays on screen when you turn a tablet.
+
+Left (why):
+- A few tight lines with Extra text on a 320 wide phone: small, next round.
 
 ## Gameplay and feel
 
