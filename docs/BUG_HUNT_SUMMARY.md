@@ -145,7 +145,7 @@ Left (why):
 
 Fixed:
 - Taking the cloud's game on a second device works.
-- You can go back to an older copy on the same device (never past a bet, trade or rebirth).
+- You can go back to an older copy on the same device (never past a bet or trade; a rebirth tapped by mistake can be undone).
 - Going offline during an update keeps the offline copy.
 - The game opens offline after one visit, and after each update.
 - A reload straight after tapping keeps your taps.

@@ -232,7 +232,7 @@ Counts after removing repeats: 9 high, about 12 medium, about 20 low. No money e
 | ID | Sev | Area | Bug | Status |
 |---|---|---|---|---|
 | L1 | high | Saves | "Use the cloud's game" on a second device was always refused | fixed (shipped alone) |
-| L2 | high | Saves | Older copies were all refused after 10 minutes | fixed: allowed on their own device, not past a bet, trade, recording, upload or rebirth; each risky item audited and tested |
+| L2 | high | Saves | Older copies were all refused after 10 minutes | fixed: allowed on their own device, not past a bet, trade, recording or upload (a rebirth can be undone; the question says its points go); each risky item audited and tested |
 | L3 | high | Computer | A question with no main button left the keyboard on the page: Enter pressed a hidden Buy, Tab couldn't reach the question | fixed |
 | L4 | high | Tablet | Turning moved open pages and counted as leaving: Casino night ended, poker stuck, blackjack stood, crash cashed out | fixed |
 | L5 | high | Landfall | After a turn mid-match it shrank to a corner | fixed |

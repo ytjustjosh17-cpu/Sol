@@ -450,8 +450,13 @@ static func copy_words(cp: Dictionary) -> String:
 	var diff: float = Game.net_worth() - float(cp["worth_now"])
 	var amount := Game.money_short(absf(diff))
 	var cost := "the same net worth" if amount == Game.money_short(0.0) else "%s net worth %s" % [amount, "less" if diff > 0.0 else "more"]
-	return "Your game goes back to %s.\nYou go back %s: %s. Prices stay as they are today. The game you have now is kept as a copy." % [
-		when_words(float(cp["at"])), back_words(Game.now() - float(cp["at"])), cost]
+	var undo := ""
+	if int(cp.get("runs", Game.rebirths())) < Game.rebirths():
+		# r6: going back past a rebirth undoes it, and its points go too.
+		var gone := maxi(0, int(Game.rebirth.get("earned", 0)) - int(cp.get("pts", 0)))
+		undo = ("\nThis undoes your rebirth: the %s point%s it gave go too." % [Game.group(gone), "" if gone == 1 else "s"]) if gone > 0 else "\nThis undoes your rebirth."
+	return "Your game goes back to %s.\nYou go back %s: %s.%s Prices stay as they are today. The game you have now is kept as a copy." % [
+		when_words(float(cp["at"])), back_words(Game.now() - float(cp["at"])), cost, undo]
 
 
 func _ask_copy(cp: Dictionary) -> void:

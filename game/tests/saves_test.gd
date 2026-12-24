@@ -509,20 +509,27 @@ func _older_copies_here() -> void:
 	_ok(g.accept_deal(), "r6 copies: (setup) the deal taken")
 	_ok(g.restore_copy(path) and g.deal.is_empty() and g.payouts.is_empty(), "r6 copies: a deal answered since doesn't come back (%s)" % g.restore_error)
 
-	# A rebirth is final.
+	# A rebirth tapped by mistake can be undone: its points go with it, and
+	# the question says so.
 	_game_for_copies()
+	var rb_n0: int = g.rebirths()
 	path = _keep("rebirth")
 	_later(1.0)
 	g.total_earned = maxf(g.total_earned, g.rebirth_at() * 2.0)
 	g.cash = g.rebirth_at() * 2.0
 	g.recalc()
-	_ok(g.do_rebirth() > 0, "r6 copies: (setup) a rebirth")
+	var got_pts: int = g.do_rebirth()
+	_ok(got_pts > 0, "r6 copies: (setup) a rebirth")
 	g.save_game()
-	_refused(path, "rebirth", "a rebirth")
-	_ok(g.restore_error == "Before a rebirth: can't go back past it", "r6 copies: the rebirth reason (%s)" % g.restore_error)
-	var after_rb := _keep("after-rebirth")
-	_later(1.0)
-	_ok(g.restore_copy(after_rb), "r6 copies: a copy made since the rebirth goes back (%s)" % g.restore_error)
+	# The row for the kept file, built as older_copies() builds each row.
+	var kd = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var cp_rb: Dictionary = {}
+	if typeof(kd) == TYPE_DICTIONARY:
+		cp_rb = {"path": path, "at": float(kd["saved_at"]), "worth_now": g._copy_worth_now(kd), "runs": g._runs(kd),
+			"pts": int(float((kd["rebirth"] as Dictionary).get("earned", 0))), "why": g._refusal(kd, false, true, {})}
+	var rb_words: String = load("res://scripts/saves_page.gd").copy_words(cp_rb) if not cp_rb.is_empty() else ""
+	_ok(not cp_rb.is_empty() and String(cp_rb["why"]) == "" and rb_words.contains("This undoes your rebirth") and rb_words.contains(g.group(got_pts)), "r6 copies: a copy from before a rebirth can go back, and the question says the rebirth and its points go (%s)" % rb_words)
+	_ok(g.restore_copy(path) and g.rebirths() == rb_n0, "r6 copies: going back undoes the rebirth (%d rebirths, was %d) %s" % [g.rebirths(), rb_n0, g.restore_error])
 
 	# Goals drawn for a new day stay; so do the Bot Trader, the plan and the dividend hour.
 	_game_for_copies()
@@ -566,7 +573,8 @@ func _older_copies_page() -> void:
 	g.total_earned = maxf(g.total_earned, g.rebirth_at() * 2.0)
 	g.cash = g.rebirth_at() * 2.0
 	g.recalc()
-	_ok(g.do_rebirth() > 0, "r6 copies: (setup) a rebirth for the page")
+	g.casino["wheel_day"] = -1
+	_ok(not g.spin_wheel().is_empty(), "r6 copies: (setup) a spin after the copy, for the page")   # a bet-like mark: it can't be gone back past
 	g.save_game()
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -579,9 +587,9 @@ func _older_copies_page() -> void:
 	var r = null
 	for i in (g.older_copies() as Array).size():
 		var row = sp.find_child("Copy%d" % i, true, false)
-		if row != null and row.sub_l.text.contains("Before a rebirth"):
+		if row != null and row.sub_l.text.contains("Before a bet"):
 			r = row
-	_ok(r != null and r.sub_l.text.contains("Before a rebirth: can't go back past it") and r.title_l.get_theme_color("font_color") == UI.sub(),
+	_ok(r != null and r.sub_l.text.contains("can't go back past it") and r.title_l.get_theme_color("font_color") == UI.sub(),
 		"r6 copies: a refused row is greyed with its reason (%s)" % (r.sub_l.text if r != null else "no row"))
 	main.queue_free()
 	await process_frame

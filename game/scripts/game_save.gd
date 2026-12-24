@@ -364,9 +364,6 @@ func _guard_note() -> void:
 		dirty = true
 	if _guard_clock_rec():
 		dirty = true
-	if rebirths() > int(_guard.get(key + "r", 0)):
-		_guard[key + "r"] = rebirths()   # no older copy from before this rebirth comes back
-		dirty = true
 	if dirty:
 		_guard_write()
 
@@ -691,13 +688,8 @@ func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}) -
 		return "Before your last trade: can't go back past it" if local_copy else "Older than your last trade. Use a newer code."
 	if _guard.has(gk + "v") and at <= float(_guard[gk + "v"]):
 		return "Before your last recording or upload: can't go back past it" if local_copy else "Older than your last recording or upload. Use a newer code."
-	# Rebirths are final: no older copy from a run before the latest one.
-	if local_copy:
-		var runs := int(_guard.get(gk + "r", 0))
-		if int(float(d.get("started_at", 0.0))) == int(started_at):
-			runs = maxi(runs, rebirths())
-		if _runs(d) < runs:
-			return "Before a rebirth: can't go back past it"
+	# A copy from before a rebirth may come back (a rebirth tapped by mistake):
+	# the points it gave go with it, and the confirm says so (copy_words).
 	if not local_copy and not cloud_newer and _guard.has(gk) and at < float(_guard[gk]) - 600.0:
 		return "Older than this game. Use it on a new device."
 	return ""
@@ -2555,8 +2547,10 @@ func older_copies() -> Array:
 			continue
 		var at := float(d["saved_at"]) if _num(d.get("saved_at")) else float(f["at"])
 		var why := _refusal(d, false, true, twins) if d.has("version") else "Damaged: Sol can't use this copy"
+		var rb = d.get("rebirth")
+		var pts_then := int(float((rb as Dictionary).get("earned", 0))) if typeof(rb) == TYPE_DICTIONARY else 0
 		out.append({"path": f["path"], "at": at, "cash": float(d["cash"]), "worth": saved_worth(d),
-			"worth_now": _copy_worth_now(d), "why": why})
+			"worth_now": _copy_worth_now(d), "why": why, "runs": _runs(d), "pts": pts_then})
 	out.sort_custom(func(a, b): return float(a["at"]) > float(b["at"]))
 	# pt4: rows show the minute, so one copy per minute (the newest): two
 	# rows saying the same time read as a mistake.
