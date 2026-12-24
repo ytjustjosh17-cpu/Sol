@@ -106,6 +106,12 @@ func info_content() -> Control:
 	return super()
 
 
+func layout_compact(on: bool) -> void:
+	## A short phone: shorter reels (they fill what is left of the page).
+	if _machine != null and not Kit.desktop:
+		_machine.custom_minimum_size.y = 190.0 if on else 250.0
+
+
 func desk_board_max() -> Vector2:
 	## A computer: the cabinet stands in its own room across the whole stage.
 	return Vector2(8192, 8192)

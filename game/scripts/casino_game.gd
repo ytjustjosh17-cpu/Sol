@@ -541,10 +541,46 @@ func _measure_v() -> void:
 
 func _bottom_m() -> float:
 	## Room for the tab bar when there is one; just a little off the edge when
-	## the tabs are a rail on the left.
+	## the tabs are a rail on the left. A short phone keeps a tighter gap above
+	## the back button (76 high), so the main button gets the room.
 	if Kit.desktop:
 		return 20.0
-	return 12.0 if Kit.rail else 104.0
+	return 12.0 if Kit.rail else (BOTTOM_COMPACT if compact else 104.0)
+
+
+const COMPACT_H := 700.0      # an upright phone under this many units high is a short one (a 320 x 568 at Normal is 639)
+const BOTTOM_COMPACT := 88.0
+var compact := false          # a short phone upright: tighter gaps, smaller art (set_tight)
+
+
+func _wants_compact() -> bool:
+	return not Kit.desktop and not Kit.rail and not beside and Kit.screen().y < COMPACT_H
+
+
+func _fit_compact() -> void:
+	## One switch for a short phone: the rows sit closer and games shrink their
+	## art (layout_compact), so the main button is on screen when the page opens.
+	if body == null or area == null or dock == null:
+		return
+	var on := _wants_compact()
+	if on == compact and _compact_done:
+		return
+	_compact_done = true
+	compact = on
+	body.add_theme_constant_override("separation", 6 if on else 12)
+	area.add_theme_constant_override("separation", 6 if on else 10)
+	dock.add_theme_constant_override("separation", 6 if on else 8)
+	if results != null and results.get_parent() == area:
+		results.visible = not on
+	layout_compact(on)
+
+
+var _compact_done := false
+
+
+func layout_compact(_on: bool) -> void:
+	## Games with a board that can give up some height override this.
+	pass
 
 
 func _fit_column() -> void:
@@ -555,6 +591,7 @@ func _fit_column() -> void:
 	if area != null and beside != _wants_beside():   # a resize crossed the line: move the nodes
 		_apply_layout.call_deferred()
 		return
+	_fit_compact()
 	_measure_v()
 	if _band and _v_extra >= 1.0:   # the screen grew tall: drop the band
 		_apply_layout.call_deferred()

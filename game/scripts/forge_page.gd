@@ -121,6 +121,15 @@ func build_game() -> void:
 	_grid.show_idle(math)
 
 
+func layout_compact(on: bool) -> void:
+	## A short phone: the grid may shrink to smaller cells, so Spin stays on screen.
+	if _grid == null or Kit.desktop:
+		return
+	_grid.min_cell = _grid.MIN_CELL_COMPACT if on else _grid.MIN_CELL
+	_grid.custom_minimum_size.y = _grid.min_cell * 5.0 + _grid.PAD * 2.0 + 4.0
+	_grid.queue_redraw()
+
+
 func show_info() -> void:
 	_show_info()
 
@@ -670,6 +679,8 @@ class ForgeGrid extends Control:
 	## The forge-framed 6 x 5 window. Plays drops, wins, tumbles and orbs.
 	const CELL := 56.0                    # the largest cell; smaller screens get smaller
 	const MIN_CELL := 42.0
+	const MIN_CELL_COMPACT := 30.0   # a short phone: smaller cells keep Spin on screen
+	var min_cell := MIN_CELL
 	var cell := CELL
 	const PAD := 11.0
 	var syms := PackedInt32Array()
@@ -763,7 +774,7 @@ class ForgeGrid extends Control:
 				_bg.queue_redraw()
 			else:
 				# Cells shrink on a shorter screen so the buttons never sit under the nav.
-				cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), MIN_CELL, CELL)
+				cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), min_cell, CELL)
 			_rd())
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		syms.resize(30)

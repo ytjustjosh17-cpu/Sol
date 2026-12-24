@@ -325,6 +325,12 @@ func finish_for_test() -> void:
 	await get_tree().create_timer(0.2).timeout
 
 
+func layout_compact(on: bool) -> void:
+	## A short phone: a shorter tower (it fills what is left of the page).
+	if _board != null and not Kit.desktop:
+		_board.custom_minimum_size.y = 150.0 if on else 264.0
+
+
 func layout_changed_game(land: bool) -> void:
 	## Sideways the last results and the hint move to the side column, under
 	## the chips, so the tower gets the whole height.

@@ -34,6 +34,11 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if "--short" in OS.get_cmdline_user_args():   # just the 320 x 568 check (quick to rerun)
+		await _short_phone()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	_poker()
 	_crash()
 	_plinko()
@@ -41,6 +46,7 @@ func _run() -> void:
 	await _pages()
 	await _fixes_b()
 	await _round3()
+	await _short_phone()
 	await _locked_lobby()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -1201,3 +1207,51 @@ func _locked_lobby() -> void:
 	_ok(said.contains("Rebirth tree") and said.contains("2 of"), "locked casino: a tap on a dimmed game says why (%s)" % said)
 	main.pop()
 	await create_timer(0.5).timeout
+
+
+func _short_phone() -> void:
+	## The short 320 x 568 phone, at Normal and at Extra text: every game opens
+	## with its main button (Spin, Bet, Start, Deal, Drop, Roll) whole and above
+	## the tab bar, no scrolling needed to reach it.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	for text_size in [1.0, 1.3]:
+		g.reset_game(true)
+		g.ui["guide_done"] = true
+		g.ui["text_size"] = text_size   # Settings > Text size
+		root.size = Vector2i(320, 568)
+		var main = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main)
+		await create_timer(1.0).timeout
+		g.reduce_motion = true
+		g.unlock_all()
+		g.cash = 1.0e9
+		g.grant_node("u_casino")
+		g.grant_node("u_tables")
+		g.buy_chips(5.0e5)
+		g.recalc()
+		kit.relayout()
+		main.show_page(3)
+		await create_timer(0.5).timeout
+		for pa in [["res://scripts/slots_page.gd", "classic"], ["res://scripts/slots_page.gd", "neon"], ["res://scripts/slots_page.gd", "vault"],
+				["res://scripts/forge_page.gd", ""], ["res://scripts/roulette_page.gd", ""],
+				["res://scripts/blackjack_page.gd", ""], ["res://scripts/video_poker_page.gd", ""], ["res://scripts/crash_page.gd", ""],
+				["res://scripts/plinko_page.gd", ""], ["res://scripts/race_page.gd", ""], ["res://scripts/tower_page.gd", ""],
+				["res://scripts/sicbo_page.gd", ""]]:
+			var lp = load(pa[0]).new(pa[1]) if pa[1] != "" else load(pa[0]).new()
+			main.set("_last_push_ms", -100000)
+			main.push(lp)
+			await create_timer(0.8).timeout
+			var name: String = pa[0].get_file().get_basename() + (" " + pa[1] if pa[1] != "" else "")
+			var last: Control = lp.dock.get_child(lp.dock.get_child_count() - 1)
+			var r: Rect2 = last.get_global_rect()
+			var nav_top: float = main._nav.get_global_rect().position.y
+			var room: float = lp.size.y - lp.scroll.offset_top
+			var need: float = (lp.scroll.get_child(0) as Control).get_combined_minimum_size().y
+			print("INFO  short %s x%.1f: main button y %.0f..%.0f, tab bar %.0f, page needs %.0f of %.0f" % [name, text_size, r.position.y, r.end.y, nav_top, need, room])
+			_ok(last.is_visible_in_tree() and r.end.y <= nav_top + 0.5 and r.position.y >= 0.0, "%s at 320x568, text x%.1f: the main button is whole above the tab bar" % [name, text_size])
+			_ok(lp.scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED, "%s at 320x568, text x%.1f: nothing needs a scroll to reach the button" % [name, text_size])
+			main.pop()
+			await create_timer(0.5).timeout
+		main.queue_free()
+		await create_timer(0.3).timeout

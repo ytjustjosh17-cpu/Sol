@@ -94,6 +94,15 @@ func build_game() -> void:
 	tree_exiting.connect(_on_leave)
 
 
+func layout_compact(on: bool) -> void:
+	## A short phone: the screen may be shorter and the "Win x at y" line goes
+	## (the stepper says the target, the bet bar the stake), so Bet stays on screen.
+	if _cab == null or Kit.desktop:
+		return
+	_cab.custom_minimum_size.y = 140.0 if on else 200.0
+	_pays_l.visible = not on
+
+
 func desk_board_max() -> Vector2:
 	return DESK_MAX
 
