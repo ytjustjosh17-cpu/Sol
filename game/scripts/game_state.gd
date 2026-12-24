@@ -2840,7 +2840,7 @@ func roll_deal() -> Dictionary:
 	ids.shuffle()
 	var id: String = ids[0]
 	var name := String(biz[id]["name"])
-	var inc := maxf(_ip_plain(), 100.0)
+	var inc := maxf(base_income(), 100.0)   # r7: no short boosts, so a boost doesn't double what a deal asks
 	var kinds := ["order"]
 	# A buyer only if selling one unit doesn't drop you below a milestone.
 	var at_mile := false
@@ -3267,11 +3267,18 @@ func biz_up_level(id: String) -> int:
 	return int(biz[id].get("ups", 0)) if biz.has(id) else 0
 
 
+func _price_income(id: String) -> float:
+	## The income a price is set from: well kept, with no short boost (x2
+	## income, Landfall's x2, demand, a twist's hours, the casino's visitors),
+	## so a price never jumps when one starts or ends, or after a service (r7).
+	return biz_income(id, false) * (1.0 + Data.WELL_KEPT)
+
+
 func _unit_payback_h(id: String) -> float:
 	## Payback of the last unit slot at this stage (not the next cheap one), so
 	## the price doesn't depend on how many units you hold right now.
 	var u := int(biz[id]["units"])
-	var per_unit := biz_income(id) / maxf(house_pay(id), 1e-6) / float(maxi(u, 1))   # the casino: priced as if at its best, whatever the edge
+	var per_unit := _price_income(id) / float(maxi(u, 1))
 	if per_unit <= 0.0:
 		return Data.BIZ_UP_MIN_H
 	var cap := maxi(capacity(id), 1)
@@ -3287,15 +3294,15 @@ func biz_up_next(id: String) -> Dictionary:
 	var steps := Data.biz_ups(id)
 	if k >= steps.size():
 		return {}
-	var gain := biz_up_gain(id)
+	var gain := _price_income(id) * Data.BIZ_UP_STEP / (1.0 + Data.BIZ_UP_STEP * float(k))
 	# Priced from what the company makes with every unit slot filled, so buying
 	# steps with one unit and filling up later isn't a cheap trick.
 	var u := maxi(int(biz[id]["units"]), 1)
-	var full_gain := gain / maxf(house_pay(id), 1e-6) / float(u) * float(maxi(capacity(id), u))   # a starved casino can't buy steps cheap
+	var full_gain := gain / float(u) * float(maxi(capacity(id), u))
 	var hours := maxf(Data.BIZ_UP_MIN_H, _unit_payback_h(id) * Data.BIZ_UP_X)
 	var need := 2 * k + 2
 	return {"index": k, "name": String(steps[k][0]), "line": String(steps[k][1]),
-		"cost": maxf(float(Data.business(id)["cost"]), full_gain * hours), "gain_now": gain,
+		"cost": maxf(float(Data.business(id)["cost"]), full_gain * hours), "gain_now": biz_up_gain(id),
 		"need_stage": need, "ready": int(biz[id]["stage"]) >= need}
 
 
