@@ -81,6 +81,9 @@ func _poker() -> void:
 	_ok(PokerMath.evaluate(h.call("Jh Jd 3c 4s 9h")) == "jacks", "poker: jacks or better")
 	_ok(PokerMath.evaluate(h.call("10h 10d 3c 4s 9h")) == "", "poker: a low pair pays nothing")
 	_ok(PokerMath.evaluate(h.call("Kh Kd Kc 4s 4h")) == "full", "poker: full house")
+	_ok(PokerMath.auto_hold(h.call("Ah Kh Qh Jh 2h")) == [true, true, true, true, false], "poker: suggests four to a royal over a flush")
+	_ok(PokerMath.auto_hold(h.call("10h Jh Qh Kh 9s")) == [true, true, true, true, false], "poker: suggests four to a royal over a straight")
+	_ok(PokerMath.auto_hold(h.call("9h 10h Jh Qh Kh")) == [true, true, true, true, true], "poker: keeps a straight flush")
 	var n := 200000
 	var ret := 0.0
 	for i in n:
@@ -1022,9 +1025,77 @@ func _fixes_b() -> void:
 	_ok(vp._pm.hand == dealt, "B7: leaving with nothing held settles the hand as dealt")
 	main.pop()
 	await create_timer(0.5).timeout
+	await _cards_round7(main)
 	# B9: wording.
 	_ok(CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_HUGE_X)) and CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_BIG_X)), "B9: the auto sheet names both stop wins")
 	_ok(RakebackSheet.info_text().contains("chips"), "B9: the rakeback sheet says it pays in chips")
+
+
+func _cards_round7(main: Node) -> void:
+	## Video poker and blackjack say what was really paid and what to do.
+	var g: Node = root.get_node("Game")
+	var kit: Node = root.get_node("Kit")
+	var card := func(r: String, s := "hearts") -> Dictionary: return {"rank": r, "suit": s}
+	var heard := func() -> String:
+		var t = kit._toast
+		return (String(t.get_meta("text", "")) if t != null and is_instance_valid(t) else "") + " " + str(kit._toast_q)
+	var hush := func() -> void:
+		kit._toast_q.clear()
+		if kit._toast != null and is_instance_valid(kit._toast):
+			kit._toast.free()
+		kit._toast = null
+	# Poker: a bet past the round cap on a pair of jacks is not "bet back".
+	var cap: float = g.casino_max_win()
+	g.casino["chips"] = cap * 10.0
+	var vp = load("res://scripts/video_poker_page.gd").new()
+	main.push(vp)
+	await create_timer(0.8).timeout
+	vp._bet.value = cap * 3.0
+	vp._hold_until = 0
+	vp._on_go()
+	vp._pm.hand = [card.call("J"), card.call("J", "clubs"), card.call("2"), card.call("5", "clubs"), card.call("9", "spades")]
+	vp._holds = [true, true, true, true, true]
+	await create_timer(0.8).timeout
+	vp._hold_until = 0
+	vp._on_go()
+	await create_timer(1.2).timeout
+	_ok(String(vp._result.text) == "Capped: %s back" % g.money_short(cap), "poker: a capped win under the bet says what came back (%s)" % vp._result.text)
+	# Leaving mid-hand says what was paid.
+	vp._bet.value = 100.0
+	vp._hold_until = 0
+	vp._on_go()
+	hush.call()
+	vp._settle_on_leave()
+	_ok(String(heard.call()).contains("You left mid-hand"), "poker: leaving mid-hand says what was paid")
+	main.pop()
+	await create_timer(0.6).timeout
+	# Blackjack: 21 after splitting aces is not called Blackjack (it pays 1 to 1),
+	# and the hint never asks for a stake you haven't got.
+	var bp = load("res://scripts/blackjack_page.gd").new()
+	main.push(bp)
+	await create_timer(0.8).timeout
+	var tries := 0
+	while bp._bj.phase != "player" and tries < 20:
+		while bp._revealing:
+			await process_frame
+		tries += 1
+		g.casino["chips"] = 1000.0
+		bp._bet = 100.0
+		bp._hold_until = 0
+		bp._on_deal()
+	bp._bj.hands[0]["cards"] = [card.call("8"), card.call("8", "clubs")]
+	bp._bj.dealer = [card.call("10"), card.call("7", "clubs")]
+	g.casino["chips"] = 0.0
+	hush.call()
+	bp._on_hint()
+	_ok(String(heard.call()).contains("Best play: Hit"), "blackjack: short of chips, the hint doesn't say Split (%s)" % heard.call())
+	bp._bj.hands[0]["cards"] = [card.call("A"), card.call("K")]
+	bp._bj.hands[0]["from_split"] = true
+	bp._sync()
+	_ok(String(bp._table.hand_labels[0]["text"]) == "21", "blackjack: 21 after a split reads 21 (%s)" % bp._table.hand_labels[0]["text"])
+	main.pop()
+	await create_timer(0.8).timeout
+	hush.call()
 
 
 func _sheet_fits(kit: Node, what: String) -> void:

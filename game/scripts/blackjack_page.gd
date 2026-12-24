@@ -437,7 +437,9 @@ func _on_hint() -> void:
 	if _bj.phase != "player":
 		return
 	var h: Dictionary = _bj.current_hand()
-	var mv := BlackjackMath.basic_strategy(h["cards"], _bj.dealer_up(), _bj.can_double(), _bj.can_split())
+	# Short of the extra stake: the best move you can still pay for.
+	var can_pay := float(h["bet"]) <= Game.chips() + 0.001
+	var mv := BlackjackMath.basic_strategy(h["cards"], _bj.dealer_up(), can_pay and _bj.can_double(), can_pay and _bj.can_split())
 	Kit.tick()
 	Kit.toast("Best play: %s" % mv.capitalize())
 
@@ -541,7 +543,7 @@ func _sync() -> float:
 			# Each new card sits a little higher, like a fanned hand.
 			want.append([cards[ci], Vector2(x0 + pstep * float(ci), py - float(ci) * 2.0), true])
 		var hv := BlackjackMath.hand_value(cards)
-		_table.hand_labels.append({"pos": Vector2(float(centers[hi]), py + CARD.y + 22.0), "text": _total_text(cards), "active": not over and hi == _bj.active and n_h > 1, "bet": float(hands[hi]["bet"]), "doubled": bool(hands[hi]["doubled"]), "bust": int(hv["total"]) > 21})
+		_table.hand_labels.append({"pos": Vector2(float(centers[hi]), py + CARD.y + 22.0), "text": _total_text(cards, bool(hands[hi]["from_split"])), "active": not over and hi == _bj.active and n_h > 1, "bet": float(hands[hi]["bet"]), "doubled": bool(hands[hi]["doubled"]), "bust": int(hv["total"]) > 21})
 	# Dealer along the top; the second card stays face down until the end.
 	var dc: Array = _bj.dealer
 	# The dealer's row stays clear of the shoe at the top right.
@@ -575,7 +577,7 @@ func _sync_desk(over: bool) -> float:
 		for ci in range(cards.size()):
 			want.append([cards[ci], Vector2(x0 + pstep * float(ci), py - float(ci) * 2.0), true])
 		var hv := BlackjackMath.hand_value(cards)
-		_table.hand_labels.append({"pos": Vector2(spot.x, spot.y - float(g["bet_r"]) - 20.0), "text": _total_text(cards), "active": not over and hi == _bj.active and n_h > 1, "bet": float(hands[hi]["bet"]), "doubled": bool(hands[hi]["doubled"]), "bust": int(hv["total"]) > 21})
+		_table.hand_labels.append({"pos": Vector2(spot.x, spot.y - float(g["bet_r"]) - 20.0), "text": _total_text(cards, bool(hands[hi]["from_split"])), "active": not over and hi == _bj.active and n_h > 1, "bet": float(hands[hi]["bet"]), "doubled": bool(hands[hi]["doubled"]), "bust": int(hv["total"]) > 21})
 	var dc: Array = _bj.dealer
 	var shoe: Rect2 = g["shoe"]
 	var dstep := card_step(dc.size(), 2.0 * (shoe.position.x - float(g["cx"])) - 40.0)
@@ -595,10 +597,10 @@ static func card_step(n: int, room: float) -> float:
 	return clampf((room - CARD.x) / float(n - 1), 20.0, CARD.x * 0.6)
 
 
-func _total_text(cards: Array) -> String:
+func _total_text(cards: Array, from_split := false) -> String:
 	if cards.is_empty():
 		return ""
-	if cards.size() == 2 and BlackjackMath.is_blackjack(cards):
+	if not from_split and BlackjackMath.is_blackjack(cards):   # 21 after a split pays 1 to 1
 		return "Blackjack"
 	var hv := BlackjackMath.hand_value(cards)
 	var t := int(hv["total"])

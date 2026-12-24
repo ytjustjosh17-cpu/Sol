@@ -485,6 +485,12 @@ func _blackjack(n_hands: int) -> void:
 	_ok(is_equal_approx(float(t.result()["payout_total"]), 25.0), "blackjack pays 3 to 2")
 	t.hands[0]["from_split"] = true
 	_ok(is_equal_approx(float(t.result()["payout_total"]), 20.0), "21 after a split pays even money")
+	# The hint follows the textbook for this table (dealer stands on soft 17).
+	var say := func(a: String, b: String, up: String) -> String:
+		return BlackjackMath.basic_strategy([{"rank": a, "suit": "hearts"}, {"rank": b, "suit": "clubs"}], {"rank": up, "suit": "spades"})
+	_ok(say.call("A", "7", "2") == "stand" and say.call("A", "8", "6") == "stand" and say.call("6", "5", "A") == "hit",
+		"hint: stand on soft 18 against 2 and soft 19 against 6, hit 11 against an ace")
+	_ok(say.call("A", "7", "3") == "double" and say.call("6", "5", "10") == "double", "hint: still doubles soft 18 against 3 and 11 against 10")
 
 
 func _tower() -> void:

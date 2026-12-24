@@ -124,11 +124,13 @@ static func auto_hold(cards: Array) -> Array:
 	for c in cards:
 		vals.append(rank_value(String(c["rank"])))
 	var made := evaluate(cards)
-	if made in ["royal", "sflush", "four", "full", "flush", "straight"]:
+	if made in ["royal", "sflush", "four", "full"]:
 		return [true, true, true, true, true]
 	var r4 := _to_royal(cards, 4)
 	if not r4.is_empty():
-		return r4
+		return r4   # four to a royal is worth more than a made flush or straight
+	if made in ["flush", "straight"]:
+		return [true, true, true, true, true]
 	if made == "three" or made == "two":
 		return _hold_groups(vals)
 	var sf4 := _to_flush_run(cards, 4, true)
