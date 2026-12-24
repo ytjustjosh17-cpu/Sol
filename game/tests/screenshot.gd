@@ -250,6 +250,11 @@ func _run() -> void:
 		SavesPage.choose_sheet()
 		await create_timer(0.8).timeout
 		await _shot("23s_choose_sheet")
+		root.get_node("Kit").close_top()
+		await create_timer(0.6).timeout
+		SavesPage._no_cloud_sheet("bet or promotion")   # r8
+		await create_timer(0.8).timeout
+		await _shot("23u_no_cloud_sheet")
 		CloudSync.forget()
 		# 1.12 Move to another device: the move code, the backup code, the box.
 		root.get_node("Kit").close_top()

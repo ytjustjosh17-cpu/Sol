@@ -159,6 +159,18 @@ static func forget() -> void:
 		c.save(CFG)
 
 
+func keep_both(then: Callable) -> bool:
+	## r8: this device's game goes to the cloud under a code of its own; the
+	## game under the old code stays there as it is. The old link holds until
+	## the new code is here (_on_finished), so a lost answer changes nothing.
+	if busy() or not CloudSave.on():
+		return false
+	Game.save_game()
+	_quiet = false
+	_then = then
+	return _net.upload(Game.backup_code(), "", 0, facts_now(), false, Crypto.new().generate_random_bytes(8).hex_encode(), [])
+
+
 static func status_line() -> String:
 	## "ABCDE-12345 · saved 5 min ago", or what to do when there is no code.
 	var l := link()
