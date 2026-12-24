@@ -1,9 +1,12 @@
 # Changelog
 
+## Buy buttons on a computer, and Sol offline in a browser
+
+- On a computer, a company row's Buy button and a home card's upgrade button just buy: they no longer open the company or home beside it too.
+- In a browser, Sol keeps its offline copy if you go offline during an update, opens without a connection after one visit, and no longer loses your last taps on a reload. The offline page is in Sol's own words.
+
 ## A second rebirth worth making
 
-- In a browser, Sol keeps its offline copy if you go offline during an update, opens without a connection after one visit, and no longer loses your last taps on a reload. The offline page is in Sol's own words.
-- On a computer, a company row's Buy button and a home card's upgrade button just buy: they no longer open the company or home beside it too.
 - The second rebirth pays about twice the first. It paid slightly less, for a longer run.
 - "Or wait to £500T for +13%" on Rebirth now says how long that takes.
 - Landfall's first-win bonus shows what it will really pay near the end of a day's pay, and says when the day is paid in full.
@@ -22,6 +25,8 @@
 - Head start says how much money your next run starts with.
 - The tree's + and − no longer cover a node, and the way back to the centre shows once you have moved.
 - The rebirth confirm gives Good time its own line.
+
+Released as v1.12.10.
 
 ## Bug hunt round 4: big text, short phones, loans
 
