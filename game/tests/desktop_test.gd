@@ -1799,6 +1799,9 @@ func _next_buy_paid() -> void:
 	else:
 		_soft(false, "My PC opens the Coin Wallet")
 	await _close_all()
+	main.show_page(1)
+	await _settle(0.4)
+	t = main._pages[1].get("_d_table")   # (the sizes above rebuilt the table)
 	# Full: the Next buy is the expansion, and that is what Expand charges
 	# (a company not already building one).
 	# Game stays still, or a manager starts the expansion on its own.
