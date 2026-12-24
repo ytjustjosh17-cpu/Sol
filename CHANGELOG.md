@@ -1,5 +1,23 @@
 # Changelog
 
+## Bug hunt round 8
+
+Money, PC and saves
+- Time away: the head start fades as your run earns, just as it does while you play.
+- The business x2 doubles your companies, never what capped dividends and mining pay.
+- Cloud: if the cloud's game is from before a bet on this device, you can keep both games.
+
+Casino and Landfall
+- Casino: the win limit now only cuts your winnings. A tie always gives your whole bet back, and a win never pays less than your bet because of it.
+- The daily wheel's slices are now as big as their real chances.
+- Each slot's rules explain its swings in one line.
+- A bought bonus that pays less than it cost is no longer called a big win.
+- Tapping Back during autospin no longer charges an extra spin.
+- The jackpot figure no longer gives a win away early, and in Plinko only the winning ball turns gold.
+- Landfall: your first match waits for you to pick a start, and the first tip tells you the goal.
+- Landfall: once today's match pay is used up, Home says so.
+- Computer: quitting during a Landfall match asks first.
+
 ## Bug hunt round 7: five teams at once
 
 Earn and Business
