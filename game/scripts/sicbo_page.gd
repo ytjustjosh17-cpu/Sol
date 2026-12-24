@@ -83,6 +83,7 @@ var _full := false
 var _sweep_t: Tween
 var _over_t: Tween
 var _fx_until := 0            # msec: the losing chips are still sliding off (is_busy)
+var _said_cap := false        # "Wins capped" said for the table as it is
 var _tip_sig := ""            # the chip and the win cap the tooltips were written for
 
 
@@ -303,6 +304,9 @@ func _set_full(on: bool) -> void:
 		_move(_dome, _over)
 		_dome.size = Vector2(DOME_SIDE, DOME_SIDE)
 		_dome.position = ((_over.size - _dome.size) * 0.5).floor()
+		# Switched with the dice rolling: the dome stays in view over the felt.
+		_over.visible = _rolling
+		_over.modulate.a = 1.0
 	_draw_history()
 	_layout()
 	_relayout_soon()
@@ -644,6 +648,27 @@ func _update_marks() -> void:
 		on[_tab_of(k)] += amt
 	for i in 3:
 		_tabs.set_label(i, TAB_NAMES[i] + ((" · " + Game.money_short(on[i])) if on[i] > 0.0 else ""))
+	_warn_cap()
+
+
+func _warn_cap() -> void:
+	## The felt takes any bet, so it says before the roll when the table's best
+	## result would be cut by a round's cap (else a win could pay under the bet
+	## with no warning). Once, until a table under the cap has been laid.
+	if _bets.is_empty():
+		return
+	var list := _bets_list()
+	var best := 0.0
+	for a in range(1, 7):
+		for b in range(a, 7):
+			for c in range(b, 7):   # the order of the dice never changes a pay
+				best = maxf(best, SicBoMath.settle(list, [a, b, c]))
+	if not Game.night_active():
+		best *= 1.0 - Data.JP_TRIM   # the cap is on what is paid
+	var note := CasinoGame.cap_note(best, 1.0)
+	if note != "" and not _said_cap:
+		Kit.toast(note)
+	_said_cap = note != ""
 
 
 func _clear_winners() -> void:
