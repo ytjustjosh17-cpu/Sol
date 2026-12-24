@@ -41,6 +41,8 @@ func _run() -> void:
 	_twins()
 	_clock_guard()
 	_r6_cloud_and_stake()
+	_older_copies_here()
+	await _older_copies_page()
 	_bad_slots()
 	await _file_cancel()
 	await _old_saves()
@@ -371,6 +373,225 @@ func _twins() -> void:
 	# Two games started a moment apart are two games.
 	_ok(not g._same_start(a_start, a_start + 0.5) and g._same_start(a_start, float(JSON.parse_string(JSON.stringify({"s": a_start}))["s"])),
 		"pt3 B: a game's start time is exact enough to tell games apart (and survives JSON)")
+
+
+# ---- r6: an older copy made here can be gone back to -------------------------
+
+const HOUR := 3600.0
+
+
+func _keep(name: String) -> String:
+	## This game now, as a copy file of its own (the ring prunes its own).
+	g.save_game()
+	var p := "user://kept-%s.json" % name
+	DirAccess.copy_absolute(ProjectSettings.globalize_path("user://save.json"), ProjectSettings.globalize_path(p))
+	return p
+
+
+func _later(hours: float) -> void:
+	g.test_clock_s += hours * HOUR
+	g.cash += 1.0
+	g.save_game()
+
+
+func _game_for_copies() -> void:
+	g.test_clock_s = 0.0
+	_fresh_device()
+	_rich()
+	g._pc_grant(["stocks", "wallet", "miner", "speed", "camera", "editor", "tube", "mail", "pip", "landfall"])
+	for nd in RebirthTree.nodes():
+		g.rebirth["nodes"][String(nd["id"])] = true   # the casino open
+	g._rb_cache = {}
+	g.casino["wheel_day"] = -1
+	g.started_at -= 5000.0 + float(Time.get_ticks_msec() % 100000)   # a game of its own to the guard
+	g.save_game()
+
+
+func _refused(path: String, word: String, what: String) -> void:
+	var cash: float = g.cash
+	var ok: bool = g.restore_copy(path)
+	_ok(not ok and g.restore_error.contains(word) and g.restore_error.contains("can't go back past it") and is_equal_approx(g.cash, cash),
+		"r6 copies: not past %s (%s)" % [what, g.restore_error])
+
+
+func _older_copies_here() -> void:
+	var page = load("res://scripts/saves_page.gd")
+	_game_for_copies()
+	g.cash = 2.0e11
+	g.buy_asset("share", String(Data.STOCKS[0][0]), 5.0e10)
+	g.buy_asset("coin", "BTC", 5.0e10)
+	g.test_clock_s += 60.0
+	g.keep_copy_now()
+	var code: String = g.backup_code()
+	var old_cash: float = g.cash
+	var old_at: float = g.now()
+	var path := _keep("plain")
+	_later(3.0)
+	g.cash += 5.0e11   # earned since
+	g.prices["BTC"] = float(g.prices["BTC"]) * 1.5
+	g.save_game()
+	var now_cash: float = g.cash
+	_ok(not g.restore_code(code) and g.restore_error.contains("Older than this game"), "r6 copies: a pasted code of the same age is still refused (%s)" % g.restore_error)
+	var rows: Array = (g.older_copies() as Array).filter(func(c): return absf(float(c["at"]) - old_at) < 5.0)
+	_ok(rows.size() == 1 and String(rows[0]["why"]) == "", "r6 copies: the copy from 3 h ago is offered (%s)" % str(rows.map(func(c): return c["why"])))
+	var words: String = page.copy_words(rows[0]) if not rows.is_empty() else ""
+	var lost: float = g.net_worth() - float(rows[0]["worth_now"])
+	_ok(words.contains("You go back 3 h: %s net worth less." % g.money_short(lost)) and words.contains("kept as a copy"), "r6 copies: the confirm says what goes (%s)" % words)
+	var says: float = float(rows[0]["worth_now"])
+	_ok(g.restore_copy(String(rows[0]["path"])), "r6 copies: an older copy made here goes back (%s)" % g.restore_error)
+	_ok(is_equal_approx(g.cash, old_cash), "r6 copies: the game is the copy's (%s)" % g.money(g.cash))
+	_ok(absf(g.net_worth() - says) < says * 0.001, "r6 copies: the worth said is the worth got, at today's prices (%s, %s)" % [g.money(says), g.money(g.net_worth())])
+	var back: Array = (g.older_copies() as Array).filter(func(c): return is_equal_approx(float(c["cash"]), now_cash))
+	_ok(not back.is_empty() and g.restore_copy(String(back[0]["path"])) and is_equal_approx(g.cash, now_cash),
+		"r6 copies: the game left behind is a copy, so going back can be undone (%s)" % g.restore_error)
+	_ok(g.restore_copy(path), "r6 copies: and back again (%s)" % g.restore_error)
+
+	# The daily wheel, a golden sun, a secret, a trade: refused.
+	_game_for_copies()
+	path = _keep("wheel")
+	_later(1.0)
+	_ok(not g.spin_wheel().is_empty(), "r6 copies: (setup) the wheel spins")
+	_refused(path, "spin", "a wheel spin")
+	_game_for_copies()
+	path = _keep("sun")
+	_later(1.0)
+	g.catch_sun()
+	_refused(path, "sun", "a golden sun")
+	_game_for_copies()
+	path = _keep("secret")
+	_later(1.0)
+	_ok(g.find_secret("night"), "r6 copies: (setup) a secret found")
+	_refused(path, "gift", "a secret's gift")
+	_game_for_copies()
+	path = _keep("trade")
+	_later(1.0)
+	g.buy_asset("coin", "BTC", 1.0e9)
+	_refused(path, "trade", "a trade")
+
+	# Landfall: a match and its pay; the x2.
+	_game_for_copies()
+	path = _keep("lf")
+	_later(1.0)
+	var diff := String(Data.LF_DIFFS[0])
+	_ok(g.lf_start(diff) != 0, "r6 copies: (setup) a match starts")
+	g.test_clock_s += Data.LF_MIN_S + 5.0
+	var mid := _keep("lf-mid")
+	g.test_clock_s += 5.0
+	_ok(bool(g.lf_finish(diff, 1, false, 4)["ok"]), "r6 copies: (setup) the match is won and paid")
+	_refused(path, "match", "a Landfall match")
+	_refused(mid, "match", "its claim (a copy from mid-match)")
+	_later(0.1)
+	path = _keep("x2")
+	_later(0.1)
+	_ok(g.lf_boost_start(), "r6 copies: (setup) the x2 starts")
+	_refused(path, "match", "the x2")
+
+	# A video upload: its views are fixed then.
+	_game_for_copies()
+	_ok(g.record_video(String(Data.VID_TOPICS[0]), 1, 80), "r6 copies: (setup) a video recorded (%s)" % g.record_block_reason())
+	var vid := int((g.recordings as Array).back()["id"])
+	_ok(g.edit_video(vid), "r6 copies: (setup) editing (%s)" % g.edit_block_reason(vid))
+	g._edit_done(g.video_by_id(vid))
+	g.test_clock_s += 60.0
+	path = _keep("upload")
+	_ok(g.restore_copy(path), "r6 copies: a copy made after the recording goes back (%s)" % g.restore_error)
+	path = _keep("upload2")
+	_later(1.0)
+	_ok(g.upload_video(vid, 0, 0), "r6 copies: (setup) uploaded (%s)" % g.upload_block_reason(vid))
+	_refused(path, "upload", "an upload")
+
+	# A deal answered since keeps its answer.
+	_game_for_copies()
+	var id := String(g.biz.keys()[0])
+	g.deal = {"kind": "order", "id": id, "value": 1000.0, "title": "Quick deal", "text": "x", "yes": "Pay"}
+	path = _keep("deal")
+	_later(1.0)
+	_ok(g.accept_deal(), "r6 copies: (setup) the deal taken")
+	_ok(g.restore_copy(path) and g.deal.is_empty() and g.payouts.is_empty(), "r6 copies: a deal answered since doesn't come back (%s)" % g.restore_error)
+
+	# A rebirth is final.
+	_game_for_copies()
+	path = _keep("rebirth")
+	_later(1.0)
+	g.total_earned = maxf(g.total_earned, g.rebirth_at() * 2.0)
+	g.cash = g.rebirth_at() * 2.0
+	g.recalc()
+	_ok(g.do_rebirth() > 0, "r6 copies: (setup) a rebirth")
+	g.save_game()
+	_refused(path, "rebirth", "a rebirth")
+	_ok(g.restore_error == "Before a rebirth: can't go back past it", "r6 copies: the rebirth reason (%s)" % g.restore_error)
+	var after_rb := _keep("after-rebirth")
+	_later(1.0)
+	_ok(g.restore_copy(after_rb), "r6 copies: a copy made since the rebirth goes back (%s)" % g.restore_error)
+
+	# Goals drawn for a new day stay; so do the Bot Trader, the plan and the dividend hour.
+	_game_for_copies()
+	g.rebirth["count"] = 2
+	g.counters["twist_pick"] = 1.0
+	g.counters["run_twist"] = 0.0
+	g.counters["run_start"] = g.now()
+	g.bot["owned"] = true
+	g.bot["cash"] = 1000.0
+	g.daily_tasks()
+	g.weekly_tasks()
+	g.div_hour = 1000
+	path = _keep("day")
+	g.test_clock_s += 40.0 * 24.0 * HOUR
+	g.daily_tasks()
+	g.weekly_tasks()
+	g.monthly_goals()
+	g.counters["twist_pick"] = 0.0
+	g.counters.erase("twist_pick")
+	g.counters["run_twist"] = 1.0
+	g.bot["cash"] = 400.0   # the bot lost since
+	g.div_hour = 5000
+	var books := [g.daily.duplicate(true), g.weekly.duplicate(true), g.monthly.duplicate(true)]
+	g.save_game()
+	_ok(g.restore_copy(path), "r6 copies: (setup) back 40 days (%s)" % g.restore_error)
+	_ok(int(g.daily["day"]) == int(books[0]["day"]) and int(g.weekly["week"]) == int(books[1]["week"]) and int(g.monthly["month"]) == int(books[2]["month"])
+		and g._book_sig(g.daily, "day") == g._book_sig(books[0], "day") and g._book_sig(g.weekly, "week") == g._book_sig(books[1], "week"),
+		"r6 copies: today's goals aren't drawn again")
+	_ok(is_equal_approx(float(g.bot["cash"]), 400.0), "r6 copies: the Bot Trader's loss since isn't undone (%s)" % str(g.bot["cash"]))
+	_ok(int(g.counters.get("run_twist", 0.0)) == 1 and float(g.counters.get("twist_pick", 0.0)) <= 0.0, "r6 copies: the run's plan isn't chosen again")
+	_ok(g.div_hour >= 5000, "r6 copies: the dividend hours since aren't paid again (%d)" % g.div_hour)
+	g.test_clock_s = 0.0
+	_fresh_device()
+
+
+func _older_copies_page() -> void:
+	## A refused copy is greyed and says why on its row.
+	_game_for_copies()
+	g.keep_copy_now()
+	g.test_clock_s += HOUR
+	g.total_earned = maxf(g.total_earned, g.rebirth_at() * 2.0)
+	g.cash = g.rebirth_at() * 2.0
+	g.recalc()
+	_ok(g.do_rebirth() > 0, "r6 copies: (setup) a rebirth for the page")
+	g.save_game()
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	var sp = load("res://scripts/saves_page.gd").new()
+	main.push(sp, true)
+	for k in 3:
+		await process_frame
+	# The newest rows are the game since the rebirth: find the one from before.
+	var r = null
+	for i in (g.older_copies() as Array).size():
+		var row = sp.find_child("Copy%d" % i, true, false)
+		if row != null and row.sub_l.text.contains("Before a rebirth"):
+			r = row
+	_ok(r != null and r.sub_l.text.contains("Before a rebirth: can't go back past it") and r.title_l.get_theme_color("font_color") == UI.sub(),
+		"r6 copies: a refused row is greyed with its reason (%s)" % (r.sub_l.text if r != null else "no row"))
+	main.queue_free()
+	await process_frame
+	g.test_clock_s = 0.0
+	# A computer: the hour jumped with the game on screen reads as time away.
+	g._desk_away_at = 0.0
+	g._desk_seen_at = -1.0
+	g._desk_press_at = -1.0
+	g._desk_input_at = -1.0
+	_fresh_device()
 
 
 func _clock_guard() -> void:

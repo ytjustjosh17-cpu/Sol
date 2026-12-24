@@ -40,7 +40,7 @@ func build() -> void:
 	if tc != null:
 		body = tc.right
 	section("Older copies of this game")
-	var note := UI.label("Sol keeps copies itself. None undo a bet or trade.", Kit.fs_secondary(), UI.sub())
+	var note := UI.label("Sol keeps copies itself. None undo a bet, trade or upload.", Kit.fs_secondary(), UI.sub())
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(note)
 	_copies = card()
@@ -81,14 +81,21 @@ func _fill() -> void:
 		if i > 0:
 			separator(_copies)
 		var cp: Dictionary = list[i]
-		var r := Row.new("", "", true)
+		var why := String(cp["why"])
+		var r := Row.new("", "", why == "")
 		r.name = "Copy%d" % i
-		r.set_texts(when_words(float(cp["at"])), "Cash %s · worth %s" % [Game.money_short(float(cp["cash"])), Game.money_short(float(cp["worth"]))])
+		var sub := "Cash %s · worth %s" % [Game.money_short(float(cp["cash"])), Game.money_short(float(cp["worth"]))]
+		r.set_texts(when_words(float(cp["at"])), sub if why == "" else sub + "\n" + why)
 		_wrap(r)
 		_copies.add_child(r)
+		if why != "":
+			r.title_l.add_theme_color_override("font_color", UI.sub())
 		r.pressed.connect(func():
 			Kit.tick()
-			_ask_copy(String(cp["path"]), float(cp["at"])))
+			if why != "":
+				Kit.toast(why)
+			else:
+				_ask_copy(cp))
 
 
 # ---- a game in a file (1.10 D2, a browser only) ------------------------------
@@ -428,9 +435,29 @@ func _rename(n: int) -> void:
 		Kit.close_top())
 
 
-func _ask_copy(path: String, at: float) -> void:
-	Kit.alert("Restore this copy?", "Your game goes back to %s." % when_words(at), [
-		{"text": "Cancel", "style": "secondary"},
+static func back_words(s: float) -> String:
+	## "20 min", "3 h", "2 days".
+	if s < 3600.0:
+		return "%d min" % maxi(1, int(s / 60.0))
+	if s < 48.0 * 3600.0:
+		return "%d h" % int(s / 3600.0)
+	return "%d days" % int(s / 86400.0)
+
+
+static func copy_words(cp: Dictionary) -> String:
+	## The confirm: when it goes back to and what that costs, from the copy's
+	## own numbers (shares and coins at today's prices) and the game now.
+	var diff: float = Game.net_worth() - float(cp["worth_now"])
+	var amount := Game.money_short(absf(diff))
+	var cost := "the same net worth" if amount == Game.money_short(0.0) else "%s net worth %s" % [amount, "less" if diff > 0.0 else "more"]
+	return "Your game goes back to %s.\nYou go back %s: %s. Prices stay as they are today. The game you have now is kept as a copy." % [
+		when_words(float(cp["at"])), back_words(Game.now() - float(cp["at"])), cost]
+
+
+func _ask_copy(cp: Dictionary) -> void:
+	var path := String(cp["path"])
+	Kit.alert("Restore this copy?", copy_words(cp), [
+		{"text": "Cancel", "style": "secondary", "default": true},
 		{"text": "Restore", "style": "primary", "call": func():
 			if Game.restore_copy(path):
 				Kit.haptic("success")

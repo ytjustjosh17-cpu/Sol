@@ -364,13 +364,16 @@ func _guard_note() -> void:
 		dirty = true
 	if _guard_clock_rec():
 		dirty = true
+	if rebirths() > int(_guard.get(key + "r", 0)):
+		_guard[key + "r"] = rebirths()   # no older copy from before this rebirth comes back
+		dirty = true
 	if dirty:
 		_guard_write()
 
 
 static func _guard_game(k: String) -> String:
 	## The game a guard key belongs to ("123", "123!" bet, "123t" trade,
-	## "123v" recording, "123@" the guard's clock, "123c" the clock record).
+	## "123v" recording, "123r" rebirths, "123@" the guard's clock, "123c" the clock record).
 	var i := k.length()
 	while i > 0 and not k[i - 1].is_valid_int():
 		i -= 1
@@ -380,7 +383,7 @@ static func _guard_game(k: String) -> String:
 func _guard_write() -> void:
 	## Keeps the records of the 50 newest games (it grew by one per new game,
 	## for ever). This game's records are always kept, and so is every game
-	## with a bet, trade or video mark ("!", "t", "v"): 1.10 play test, 55
+	## with a bet, trade, video or rebirth mark ("!", "t", "v", "r"): 1.10 play test, 55
 	## quick Start overs pushed a game's bet mark out and an old code could
 	## then undo the bet. Marked games are few (one per game played), so the
 	## file stays small.
@@ -390,7 +393,7 @@ func _guard_write() -> void:
 		var ks := String(k)
 		var gid := _guard_game(ks)
 		games[gid] = true
-		if ks.ends_with("!") or ks.ends_with("t") or ks.ends_with("v"):
+		if ks.ends_with("!") or ks.ends_with("t") or ks.ends_with("v") or ks.ends_with("r"):
 			marked[gid] = true
 	if games.size() > 50:
 		var ids: Array = games.keys()
@@ -514,6 +517,12 @@ func restore_code(text: String, cloud_newer := false) -> bool:
 	## Checks the code fully before touching the current save. cloud_newer:
 	## the cloud holds newer play from another device (CloudSync.conflict), so
 	## its older clock is no undo; bets, trades and recordings still guard it.
+	return _restore(text, cloud_newer, false)
+
+
+func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
+	## local_copy: an older copy made on this device, from the app's own list
+	## (restore_copy only, never a typed or cloud code).
 	restore_error = ""
 	text = SaveCode.clean(text)
 	# A phone may capitalise only the first letter wrongly ("s2", "sol1:"): the prefix is case-blind.
@@ -566,48 +575,15 @@ func restore_code(text: String, cloud_newer := false) -> bool:
 		d = JSON.parse_string(raw.get_string_from_utf8())
 	if typeof(d) != TYPE_DICTIONARY or not d.has("version") or not d.has("cash"):
 		return false
-	if _num(d["version"]) and float(d["version"]) > float(SAVE_VERSION) and float(d["version"]) < 1.0e6:
-		restore_error = "Made by a newer Sol. Update first."
-		GameLog.info("save", "Restore refused: made by a newer version (v%d)" % int(d["version"]))
+	restore_error = _refusal(d, cloud_newer, local_copy)
+	if restore_error != "":
+		GameLog.info("save", "Restore refused: %s" % restore_error)
 		return false
-	var bad_why := save_problem(d)
-	if bad_why != "":
-		restore_error = "Code damaged. Game kept."
-		GameLog.warn("save", "Restore refused: %s" % bad_why)
-		return false
-	# 1.8: one game lives in one slot: a copy in a second slot would be an
-	# undo (play one, switch back to the other).
-	var twin := game_in_other_slot(float(d["started_at"])) if restore_guard and sim_time < 0.0 and _num(d.get("started_at")) else 0
-	if twin != 0:
-		restore_error = "This game is already in %s." % slot_name(twin) if twin > 0 else "This game is in the deleted %s. Bring it back in Saves." % slot_name(-twin)
-		GameLog.info("save", "Restore refused: the same game is in another slot")
-		return false
-	if restore_guard and sim_time < 0.0:
-		_guard_load()
-		var gk := str(int(float(d.get("started_at", 0.0))))
-		# pt3 D: the latest time the copy knew (a save file holds its clock
-		# record too; a code's saved_at is already on the guard's clock).
-		var at := float(d["saved_at"]) if _num(d.get("saved_at")) else 0.0
-		if typeof(d.get("counters")) == TYPE_DICTIONARY and _num(d["counters"].get("clock_seen")):
-			at = maxf(at, float(d["counters"]["clock_seen"]))
-		# After a casino bet, no older backup of this game may come back, with
-		# no 10-minute allowance (else: back up, gamble, restore if down).
-		if _guard.has(gk + "!") and at <= float(_guard[gk + "!"]):
-			restore_error = "Older than a bet, spin or sun. Use it on a new device."
-			GameLog.info("save", "Restore refused: older than a casino bet")
-			return false
-		if _guard.has(gk + "t") and at <= float(_guard[gk + "t"]):
-			restore_error = "Older than your last trade. Use a newer code."
-			GameLog.info("save", "Restore refused: older than a trade")
-			return false
-		if _guard.has(gk + "v") and at <= float(_guard[gk + "v"]):
-			restore_error = "Older than your last recording. Use a newer code."
-			GameLog.info("save", "Restore refused: older than a recording")
-			return false
-		if _guard.has(gk) and at < float(_guard[gk]) - 600.0 and not cloud_newer:
-			restore_error = "Older than this game. Use it on a new device."
-			GameLog.info("save", "Restore refused: older backup of this same game")
-			return false
+	# Going back to a copy can itself be undone: the game as it is now joins
+	# the older copies first (never one that didn't load whole).
+	var whole := _load_whole and not save_blocked
+	if local_copy and whole:
+		keep_copy_now()
 	# The game as it was just before the restore, kept apart from the normal
 	# save rotation, so a restore can always be undone by hand.
 	if FileAccess.file_exists(SAVE_PATH):
@@ -652,6 +628,8 @@ func restore_code(text: String, cloud_newer := false) -> bool:
 	# M1: never a take from a code (an older Sol's code may carry one): the
 	# live Camera, if a take runs, records it once itself.
 	d["channel"] = _no_take(d.get("channel"))
+	if local_copy:
+		_keep_live(d, live, whole)
 	# Fresh jackpot luck: a restored backup can't replay a known run of rolls.
 	if typeof(d.get("casino")) == TYPE_DICTIONARY:
 		d["casino"]["jp_salt"] = _new_salt()
@@ -662,9 +640,125 @@ func restore_code(text: String, cloud_newer := false) -> bool:
 		return false
 	load_held()
 	recalc()
-	GameLog.info("save", "Restored from backup code (%s)" % GameLog.bytes(n))
+	GameLog.info("save", "Restored from %s (%s)" % ["an older copy" if local_copy else "backup code", GameLog.bytes(n)])
 	changed.emit()
 	return true
+
+
+func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}) -> String:
+	## Why this save can't replace the game, "" when it can. Changes nothing.
+	## An older copy made here (local_copy) may be older than the game, but
+	## never past a bet, trade, recording or anything else that marks it.
+	if _num(d["version"]) and float(d["version"]) > float(SAVE_VERSION) and float(d["version"]) < 1.0e6:
+		return "Made by a newer Sol. Update first."
+	var bad_why := save_problem(d)
+	if bad_why != "":
+		GameLog.warn("save", "Damaged save refused: %s" % bad_why)
+		return "Damaged: Sol can't use this copy" if local_copy else "Code damaged. Game kept."
+	if not restore_guard or sim_time >= 0.0:
+		return ""
+	# 1.8: one game lives in one slot: a copy in a second slot would be an
+	# undo (play one, switch back to the other).
+	if _num(d.get("started_at")):
+		var sa := float(d["started_at"])
+		if not twins.has(sa):
+			twins[sa] = game_in_other_slot(sa)
+		var twin := int(twins[sa])
+		if twin != 0:
+			return "This game is already in %s." % slot_name(twin) if twin > 0 else "This game is in the deleted %s. Bring it back in Saves." % slot_name(-twin)
+	_guard_load()
+	var gk := str(int(float(d.get("started_at", 0.0))))
+	# pt3 D: the latest time the copy knew (a save file holds its clock
+	# record too; a code's saved_at is already on the guard's clock).
+	var at := float(d["saved_at"]) if _num(d.get("saved_at")) else 0.0
+	if typeof(d.get("counters")) == TYPE_DICTIONARY and _num(d["counters"].get("clock_seen")):
+		at = maxf(at, float(d["counters"]["clock_seen"]))
+	# After a casino bet, no older backup of this game may come back, with
+	# no 10-minute allowance (else: back up, gamble, restore if down).
+	if _guard.has(gk + "!") and at <= float(_guard[gk + "!"]):
+		return "Before a bet, spin, sun, match or gift: can't go back past it" if local_copy else "Older than a bet, spin or sun. Use it on a new device."
+	if _guard.has(gk + "t") and at <= float(_guard[gk + "t"]):
+		return "Before your last trade: can't go back past it" if local_copy else "Older than your last trade. Use a newer code."
+	if _guard.has(gk + "v") and at <= float(_guard[gk + "v"]):
+		return "Before your last recording or upload: can't go back past it" if local_copy else "Older than your last recording or upload. Use a newer code."
+	# Rebirths are final: no older copy from a run before the latest one.
+	if local_copy:
+		var runs := int(_guard.get(gk + "r", 0))
+		if int(float(d.get("started_at", 0.0))) == int(started_at):
+			runs = maxi(runs, rebirths())
+		if _runs(d) < runs:
+			return "Before a rebirth: can't go back past it"
+	if not local_copy and not cloud_newer and _guard.has(gk) and at < float(_guard[gk]) - 600.0:
+		return "Older than this game. Use it on a new device."
+	return ""
+
+
+func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
+	## Going back to an older copy: what would otherwise be rolled, chosen or
+	## paid a second time stays as it is now (the rest is refused by the marks
+	## in _refusal, or pays once in the game you go back to).
+	# Dividends: the hours since the copy are not paid again as a lump.
+	d["div_hour"] = live["div_hour"]
+	if not whole or int(float(d.get("started_at", 0.0))) != int(float(live["started_at"])):
+		return   # another game (from before a reset): nothing of this one goes into it
+	# Goals are drawn at random: an earlier day, week or month (or another
+	# set from before a rebirth) keeps today's.
+	for pair in [["daily", "day"], ["weekly", "week"], ["monthly", "month"]]:
+		var now_book: Dictionary = live[pair[0]]
+		if not now_book.is_empty() and _book_sig(d.get(pair[0]), pair[1]) != _book_sig(now_book, pair[1]):
+			d[pair[0]] = now_book
+	if _runs(d) != _runs(live):
+		return
+	# The Bot Trader's own trades since: a loss isn't undone (money put in or
+	# taken out marks a trade, so a copy from before that is refused).
+	d["bot"] = live["bot"]
+	# The run's plan is chosen once: it isn't offered again.
+	var cn = d.get("counters")
+	var now_cn: Dictionary = live["counters"]
+	if typeof(cn) == TYPE_DICTIONARY and float(cn.get("twist_pick", 0.0)) > 0.0 and float(now_cn.get("twist_pick", 0.0)) <= 0.0:
+		cn["run_twist"] = now_cn.get("run_twist", 0.0)
+		cn.erase("twist_pick")
+
+
+static func _book_sig(book, period: String) -> String:
+	## A goal list's day (week, month) and which goals are in it.
+	if typeof(book) != TYPE_DICTIONARY:
+		return ""
+	var ids: Array = []
+	for t in book.get("tasks", []):
+		ids.append(str(t.get("id", "")) if typeof(t) == TYPE_DICTIONARY else "")
+	return "%d %s" % [int(float(book.get(period, -1))), ",".join(ids)]
+
+
+static func _runs(d: Dictionary) -> int:
+	var r = d.get("rebirth")
+	return int(float(r.get("count", 0))) if typeof(r) == TYPE_DICTIONARY else 0
+
+
+func _copy_worth_now(d: Dictionary) -> float:
+	## What a copy's game is worth once back: as saved, with its shares and
+	## coins at today's prices and (same run) today's Bot Trader.
+	var w := saved_worth(d)
+	var then = d.get("prices")
+	if typeof(then) != TYPE_DICTIONARY:
+		return w
+	for key in ["shares", "coins"]:
+		var book = d.get(key)
+		if typeof(book) != TYPE_DICTIONARY:
+			continue
+		for sym in book.keys():
+			var h = book[sym]
+			if typeof(h) == TYPE_DICTIONARY and price(sym) > 0.0 and then.has(sym):
+				w += (float(h.get("qty", 0.0)) + float(h.get("staked", 0.0))) * (price(sym) - float(then[sym]))
+	var b = d.get("bot")
+	if typeof(b) == TYPE_DICTIONARY and int(float(d.get("started_at", 0.0))) == int(started_at) and _runs(d) == rebirths():
+		var was := float(b.get("cash", 0.0))
+		var held = b.get("hold")
+		if typeof(held) == TYPE_DICTIONARY:
+			for sym in held.keys():
+				was += float(held[sym]) * float(then.get(sym, 0.0)) * (1.0 - Data.SELL_SPREAD)
+		w += bot_value() - was
+	return safe_money(w)
 
 
 var SAVE_PRE_RESTORE := "user://save.pre_restore.json"
@@ -2386,10 +2480,10 @@ func keep_copy_now() -> void:
 		return
 	save_game()
 	if FileAccess.file_exists(SAVE_PATH):
-		_ring_keep(SAVE_PATH)
+		_ring_keep(SAVE_PATH, true)
 
 
-func _ring_keep(from: String) -> void:
+func _ring_keep(from: String, always := false) -> void:
 	## Copies a good save file into the ring, then keeps only what the ring
 	## holds (the newest RING_SESSIONS, and the newest of each of the last
 	## RING_DAYS days).
@@ -2398,8 +2492,11 @@ func _ring_keep(from: String) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ring_dir()))
 	var t := int(Time.get_unix_time_from_system())
 	var dest := ring_dir() + "save-%d.json" % t
-	if FileAccess.file_exists(dest):
-		return
+	while FileAccess.file_exists(dest):
+		if not always:
+			return
+		t += 1   # this game must be kept, even the same second as another copy
+		dest = ring_dir() + "save-%d.json" % t
 	if DirAccess.copy_absolute(ProjectSettings.globalize_path(from), ProjectSettings.globalize_path(dest)) != OK:
 		return
 	_ring_day_at = float(t)
@@ -2431,12 +2528,14 @@ func _ring_daily() -> void:
 
 func older_copies() -> Array:
 	## Settings > Restore an older copy: the ring and .bak, newest first,
-	## each with its time and cash: [{path, at, cash, worth}].
+	## each with its time and cash: [{path, at, cash, worth, worth_now, why}].
+	## why: "" when it can be restored, else the reason it can't.
 	var out: Array = []
 	var list := ring_files()
 	if FileAccess.file_exists(SAVE_BAK):
 		list.append({"path": SAVE_BAK, "at": float(FileAccess.get_modified_time(SAVE_BAK))})
 	list.append_array(pre_update_files(slot_dir))   # pt4: the copies kept before an update too
+	var twins := {}
 	for f in list:
 		var j := JSON.new()
 		if j.parse(FileAccess.get_file_as_string(String(f["path"]))) != OK:
@@ -2445,7 +2544,9 @@ func older_copies() -> Array:
 		if typeof(d) != TYPE_DICTIONARY or not _num(d.get("cash")):
 			continue
 		var at := float(d["saved_at"]) if _num(d.get("saved_at")) else float(f["at"])
-		out.append({"path": f["path"], "at": at, "cash": float(d["cash"]), "worth": saved_worth(d)})
+		var why := _refusal(d, false, true, twins) if d.has("version") else "Damaged: Sol can't use this copy"
+		out.append({"path": f["path"], "at": at, "cash": float(d["cash"]), "worth": saved_worth(d),
+			"worth_now": _copy_worth_now(d), "why": why})
 	out.sort_custom(func(a, b): return float(a["at"]) > float(b["at"]))
 	# pt4: rows show the minute, so one copy per minute (the newest): two
 	# rows saying the same time read as a mistake.
@@ -2460,15 +2561,16 @@ func older_copies() -> Array:
 
 
 func restore_copy(path: String) -> bool:
-	## Puts an older copy back, through the same checks as a backup code (the
-	## restore guard too: an older copy can't undo a bet or a trade).
+	## Puts an older copy made on this device back. Unlike a code it may be
+	## older than the game; a bet, trade, recording or rebirth still can't be undone
+	## (_refusal), and the game as it is joins the older copies first.
 	restore_error = ""
 	if not FileAccess.file_exists(path) or GameLog.file_size(path) > 50 * 1024 * 1024:
 		restore_error = "That copy is gone."
 		return false
 	var raw := FileAccess.get_file_as_string(path).to_utf8_buffer()
 	var code := BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
-	return restore_code(code)
+	return _restore(code, false, true)
 
 
 # ==== 1.8 PC: keep a backup file up to date ===================================

@@ -4536,8 +4536,9 @@ func _vid_done() -> void:
 
 
 func _guard_video() -> void:
-	## After a recording, no backup saved before it may come back into this
-	## game, so a score already given can't be taken again (like a trade).
+	## After a recording or an upload, no backup saved before it may come back
+	## into this game, so a score or views already given can't be taken again
+	## (like a trade).
 	if sim_time >= 0.0:
 		return
 	_guard_load()
@@ -5431,6 +5432,7 @@ func upload_video(id: int, title_i: int, thumb_i: int) -> bool:
 		return false
 	var v := video_by_id(id)
 	var pre := upload_preview(id, title_i, thumb_i)
+	_guard_video()   # its views are fixed now: no going back to try another title or thumbnail
 	var pd := _paid_day()
 	if pd != int(channel.get("up_pday", -1)):
 		channel["up_pday"] = pd
