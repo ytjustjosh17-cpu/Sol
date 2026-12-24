@@ -234,9 +234,9 @@ func _build_desk() -> void:
 	body.add_child(up)
 	_dk_owned = up
 	_dk_ups = DeskTable.new([
-		{"key": "name", "title": "Upgrade", "min": 100, "sortable": false},
-		{"key": "eff", "title": "Rent/h", "width": 108, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
-		{"key": "buy", "title": "", "width": 116, "align": "right", "sortable": false},
+		{"key": "name", "title": "Upgrade", "min": 86, "sortable": false},
+		{"key": "eff", "title": "Rent/h", "width": 106, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
+		{"key": "buy", "title": "", "width": 108, "align": "right", "sortable": false},
 	])
 	_dk_ups.selectable = false
 	up.body.add_child(_dk_ups)

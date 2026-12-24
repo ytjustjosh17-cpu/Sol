@@ -1076,6 +1076,15 @@ func _strip_page() -> Control:
 	return _pages[_current] if _current < _pages.size() else null
 
 
+func _scrolled_under() -> bool:
+	## r8: something is under the top fade. At rest it only greyed the titles
+	## of pages that start at the top (Casino, its games, My PC), and Earn's
+	## Goals and Spend with a page open beside it.
+	var p := _strip_page()
+	var sc: ScrollContainer = p.get("scroll") if p != null and "scroll" in p else null
+	return sc != null and is_instance_valid(sc) and sc.scroll_vertical > 0
+
+
 func _process(_d: float) -> void:
 	if Kit.desktop or _strip == null:
 		set_process(false)
@@ -1089,9 +1098,9 @@ func _sync_strip() -> void:
 	var on: bool = cash_pill != null and cash_pill.visible and sc != null and is_instance_valid(sc) and sc.is_visible_in_tree() and sc.scroll_vertical > STRIP_AT
 	if on != _strip.visible:
 		_strip.visible = on
-		var tf := get_node_or_null("TopFade")
-		if tf != null:
-			tf.visible = cash_pill.visible and not on   # the strip is the edge now
+	var tf := get_node_or_null("TopFade")
+	if tf != null:
+		tf.visible = cash_pill != null and cash_pill.visible and not on and _scrolled_under()   # the strip is the edge now
 	if not on:
 		return
 	var r := p.get_global_rect()
@@ -1129,7 +1138,7 @@ func _update_cash() -> void:
 	# Goals and Spend buttons: it only shows over pages that scroll.
 	var tf := get_node_or_null("TopFade")
 	if tf != null:
-		tf.visible = cash_pill.visible and not (_strip != null and _strip.visible)
+		tf.visible = cash_pill.visible and not (_strip != null and _strip.visible) and _scrolled_under()
 	if not cash_pill.visible:
 		if _strip != null:
 			_strip.visible = false

@@ -233,6 +233,14 @@ func build_game() -> void:
 	_banner.show_call("Place your bets", UI.IVORY, 1.1, 0.5, func() -> bool: return not _spinning)
 
 
+func short_board() -> Control:
+	return _board
+
+
+func board_least() -> float:
+	return 184.0   # nearly four rows to tap; the mat scrolls inside it
+
+
 func layout_changed_game(land: bool) -> void:
 	## Sideways the result line and the tabs go to the side column, under the
 	## chips, so the mat gets the whole height.

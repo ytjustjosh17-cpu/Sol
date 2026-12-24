@@ -179,6 +179,17 @@ line, `SOL_DP_SCALE=2.625`, or `Kit.set_dp_scale(2.625)` in a test. Then a
 1080 x 2340 window is the S23 (390 units wide). A headless run with no window
 size lays out as the 390 x 844 phone. Fake safe areas with `-- --fake-insets=t,b,l,r` (units) or `Kit.fake_insets`.
 
+## Split screens and small phones held sideways (round 8)
+
+- A casino table never shrinks away: `CasinoGame.short_board()` names it and
+  `board_least()` gives its least height on a page under 520 units high, which then
+  scrolls (taller phones, 320 x 568 included, never do). `see_table()` brings it back when a race starts.
+- A pop-up too tall for the screen scrolls, but its main button stays in view
+  above Close: give the button `set_meta("pin_go", true)`.
+- My PC's buy card drops its picture, then scrolls. The Start menu drops its
+  header, and always shows half a row when there is more below.
+- The top fade shows only once the page is scrolled, never over a title at rest.
+
 ## Android
 
 `display/window/size/resizable` stays on (the default), so the app is a

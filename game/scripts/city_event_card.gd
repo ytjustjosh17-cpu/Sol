@@ -99,7 +99,7 @@ func refresh() -> void:
 			continue
 		var need := float(goals[i][1])
 		var have := Game.city_have(i)
-		(r[0] as Label).text = String(goals[i][2]) % Game.group(int(need))
+		(r[0] as Label).text = Data.act_words(String(goals[i][2]) % Game.group(int(need)))
 		(r[1] as Label).text = "%s / %s" % [Game.group(int(have)), Game.group(int(need))]
 		var bar: Control = r[3]
 		(r[2] as ColorRect).size = Vector2(bar.size.x * clampf(have / maxf(1.0, need), 0.0, 1.0), bar.size.y)
@@ -125,7 +125,7 @@ func _week() -> bool:
 			continue
 		var need := float(goals[i][1])
 		var have := Game.week_have(i)
-		(r[0] as Label).text = String(goals[i][2]) % Game.group(int(need))
+		(r[0] as Label).text = Data.act_words(String(goals[i][2]) % Game.group(int(need)))
 		(r[1] as Label).text = "%s / %s" % [Game.group(int(have)), Game.group(int(need))]
 		var bar: Control = r[3]
 		(r[2] as ColorRect).size = Vector2(bar.size.x * clampf(have / maxf(1.0, need), 0.0, 1.0), bar.size.y)

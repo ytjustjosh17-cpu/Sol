@@ -71,11 +71,24 @@ func build_game() -> void:
 	_paint_rows()
 
 
+func short_board() -> Control:
+	return _track
+
+
+func board_least() -> float:
+	return 100.0   # six lanes
+
+
 func layout_changed_game(land: bool) -> void:
 	## Sideways the runners sit three across (two short rows), so the track
 	## keeps most of the height; upright they are two across.
 	if _list != null:
-		_list.columns = 3 if land else 2
+		_list.columns = 3 if land or _wide_list() else 2
+
+
+func _wide_list() -> bool:
+	## A short, wide split screen: three across too, a row less.
+	return not Kit.desktop and _page_size().y < SHORT_H and _frame_w() >= 480.0
 
 
 func full_pay_x() -> float:
@@ -184,6 +197,7 @@ func _on_go() -> void:
 	status.clear_win()
 	_result.text = "They're off"
 	_result.add_theme_color_override("font_color", UI.SUB)
+	see_table()
 	_track.run(order, Motion.reduced())
 	_track.set_meta("res", [won, paid, order])
 	refresh()
