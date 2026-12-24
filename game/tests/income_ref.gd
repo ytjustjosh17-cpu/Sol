@@ -27,7 +27,7 @@ func biz_income(id: String, extras := true) -> float:
 		v *= g.cond_factor(id) * g.twist_mult(id) * g.house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
 		v *= g.demand_mult(id)   # 1.12.x: in demand or quiet for these few hours
 	v *= Data.INCOME_SCALE * g.merger_mult(id) * g.global_mult() * g.milestone_mult(id) * g.synergy_mult(id) * (1.0 + g.rb("income") + g.rb("all")) * g.early_mult()
-	v *= g.run_twist_x("biz") * g.mega_x("biz")   # C4: this run's twist; C3: megaproject perks
+	v *= g.run_twist_x("biz") * g.plan_stage_x(int(s["stage"])) * g.mega_x("biz")   # C4: this run's twist; C3: megaproject perks
 	if extras and g.ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and int(s["stage"]) < Data.MAX_STAGE:

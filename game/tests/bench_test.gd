@@ -297,6 +297,7 @@ func _bench_draw() -> void:
 		"roulette": func(): return load("res://scripts/roulette_page.gd").new(), "slots": func(): return load("res://scripts/slots_page.gd").new("classic")}
 	for k in pages:
 		var pg: Control = (pages[k] as Callable).call()
+		main._last_push_ms = -1000   # the double-tap guard: a quick bench is no double tap
 		main.push(pg, true)
 		for i in 40:
 			await process_frame

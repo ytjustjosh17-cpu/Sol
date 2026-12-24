@@ -769,6 +769,7 @@ var _inc_live := false
 var _inc_rb := 0.0       # 1 + the tree's income
 var _inc_early := 0.0    # the run's pace curve
 var _inc_run := 0.0      # the run's twist x the megaproject perks
+var _inc_deep := false   # the run's plan pays by stage (plan_stage_x)
 var _inc_demand := {}
 var _inc_id := ""        # the company the three below are for
 var _inc_plain := 0.0
@@ -780,6 +781,7 @@ func _inc_start() -> void:
 	_inc_rb = 1.0 + rb("income") + rb("all")
 	_inc_early = early_mult()
 	_inc_run = run_twist_x("biz") * mega_x("biz")
+	_inc_deep = run_twist().has("deep")
 	_inc_id = ""
 	_inc_live = true
 
@@ -826,8 +828,11 @@ func biz_income(id: String, extras := true) -> float:
 		v *= e
 		v *= float(_inc_demand.get(id, 1.0)) if _inc_live else demand_mult(id)   # 1.12.x: in demand or quiet for these few hours
 	v *= x
-	v *= plan_stage_x(stage)   # the Specialist plan
-	v *= _inc_run if _inc_live else run_twist_x("biz") * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
+	# C4: this run's twist (and the Specialist plan's say on a stage); C3: megaproject perks
+	if _inc_live and not _inc_deep:
+		v *= _inc_run
+	else:
+		v *= run_twist_x("biz") * plan_stage_x(stage) * mega_x("biz")
 	if extras and ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and stage < Data.MAX_STAGE:
