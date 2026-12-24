@@ -1214,13 +1214,16 @@ func _focus_dialog(root: Control, first: Control) -> void:
 	var opener := get_viewport().gui_get_focus_owner()
 	if opener != null and not root.is_ancestor_of(opener):
 		# Closed, the dialog hands the focus back to what had it (the next Tab
-		# carries on from there, not from the top of the page).
-		root.tree_exiting.connect(func():
-			if is_instance_valid(opener) and opener.is_visible_in_tree() and opener.focus_mode != Control.FOCUS_NONE:
-				opener.grab_focus.call_deferred())
+		# carries on from there, not from the top of the page). By id: a
+		# lambda holding a freed node logs an error when it runs.
+		var oid := opener.get_instance_id()
+		root.tree_exiting.connect(_refocus.bind(oid))
 	await get_tree().process_frame
 	if not is_instance_valid(root) or not root.is_inside_tree():
 		return
+	for it in _stack:
+		if it["root"] == root and it.get("default") is Control and is_instance_valid(it["default"]):
+			first = it["default"]   # set_default may have named it since
 	var ring: Array = []
 	for n in root.find_children("*", "BaseButton", true, false):
 		var b := n as BaseButton
@@ -1253,6 +1256,12 @@ func _focus_dialog(root: Control, first: Control) -> void:
 		return   # something inside (an amount box) has it already
 	var want: Control = first if first != null and is_instance_valid(first) and first.is_visible_in_tree() else ring[0]
 	want.grab_focus()
+
+
+static func _refocus(oid: int) -> void:
+	var o = instance_from_id(oid)
+	if o is Control and is_instance_valid(o) and (o as Control).is_inside_tree() and (o as Control).is_visible_in_tree() and (o as Control).focus_mode != Control.FOCUS_NONE:
+		(o as Control).grab_focus.call_deferred()
 
 
 func _focus_later(b: Control) -> void:
