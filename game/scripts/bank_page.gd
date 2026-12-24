@@ -606,6 +606,12 @@ func _open_term_sheet(days: int, rate: float) -> void:
 			c = DeskUI.button("Max" if f == 1.0 else "%d%%" % int(f * 100.0), "secondary")
 		else:
 			c = UI.pill("Max" if f == 1.0 else "%d%%" % int(f * 100.0), UI.RAISED, UI.TEXT, 15, 16)
+			if Kit.narrow():   # a fold's cover: a smaller pad keeps all four inside the card (as TradeSheet)
+				for st in ["normal", "hover", "pressed", "disabled"]:
+					var sb := c.get_theme_stylebox(st).duplicate() as StyleBox
+					sb.content_margin_left = 6
+					sb.content_margin_right = 6
+					c.add_theme_stylebox_override(st, sb)
 			c.custom_minimum_size = Vector2(0, 48)
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ff: float = f

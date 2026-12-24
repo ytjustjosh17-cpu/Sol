@@ -624,6 +624,8 @@ func _tube() -> void:
 			var fr: Rect2 = r["fold"].get_global_rect()
 			var sr: Rect2 = tb.scroll.get_global_rect()
 			now_open = now_open and (fr.end.y <= sr.end.y + 1.0 or r["fold"].get_parent().get_global_rect().position.y <= sr.position.y + 1.0)   # scrolled into view
+			# (the longest it says, in the narrowest page: it wraps, it never widens the row)
+			_ok(r["rpm"].get_combined_minimum_size().x < 60.0 and r["extra"].get_combined_minimum_size().x < 60.0, "an open video never widens its page")
 			r["more"].pressed.emit()
 			_ok(not was_open and now_open and not r["fold"].visible and r["more"].size.y >= 47.5, "a phone's video row opens its rate, likes and chart with More, and shuts again")
 	tb.name_f.text = "Sam makes films"

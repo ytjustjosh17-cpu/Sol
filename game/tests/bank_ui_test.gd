@@ -353,6 +353,20 @@ func _shown_is_paid() -> void:
 	_ok(rows_ok, "a term's row says only when it is back")
 	bpg.refresh()
 	_ok(bpg._week_l.is_visible_in_tree() and bpg._week_l.text == bp_s.weeks_text(bpg.lockable(), g.term_cap_left()) and bpg._week_l.get_visible_line_count() >= bpg._week_l.get_line_count(), "one line under them compares a week of each (%s)" % bpg._week_l.text)
+	# On a fold's cover (280 wide) the term sheet's row and Lock stay inside its card.
+	var size_was: Vector2i = root.size
+	root.size = Vector2i(280, 653)
+	await create_timer(0.4).timeout
+	bpg._open_term_sheet(int(Data.TERMS[1][0]), float(Data.TERMS[1][1]))
+	await create_timer(0.5).timeout
+	var tkit = root.get_node("Kit")
+	var lock_b := _button(tkit._stack.back()["root"], "Lock")
+	var mx_b := _button(tkit._stack.back()["root"], "Max")
+	var out_w: float = root.get_visible_rect().size.x
+	_ok(lock_b != null and mx_b != null and mx_b.get_global_rect().end.x <= out_w - 24.0 and lock_b.get_global_rect().end.x <= out_w - 24.0, "a fold's cover: Max and Lock keep a margin (%d and %d of %d)" % [int(mx_b.get_global_rect().end.x), int(lock_b.get_global_rect().end.x), int(out_w)])
+	tkit.close_top()
+	root.size = size_was
+	await create_timer(0.5).timeout
 	main.pop()
 	await create_timer(0.5).timeout
 	# The casino company: no half line before the last edge has a result.

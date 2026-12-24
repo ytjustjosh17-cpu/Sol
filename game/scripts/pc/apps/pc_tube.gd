@@ -625,6 +625,7 @@ func _vid_row(v: Dictionary) -> Control:
 		fv.add_theme_constant_override("separation", 2)
 		col.add_child(fv)
 		fold = fv
+		rpm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps on a fold's cover, never widens the page
 		fv.add_child(rpm)
 		fv.add_child(extra)
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
