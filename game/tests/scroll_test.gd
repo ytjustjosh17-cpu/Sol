@@ -516,7 +516,15 @@ func _run() -> void:
 	var rp = RivalsPage.new()
 	main.push(rp)
 	await create_timer(0.8).timeout
-	_ok(rp._podium != null and rp._podium.is_visible_in_tree(), "rivals: the top-3 podium shows")
+	_ok(rp._me != null and rp._me.is_visible_in_tree() and rp._me.get_global_rect().end.y < 844.0 - 92.0, "rivals: opens on you and the people around you, no scrolling")
+	rp._top_open = true
+	rp.refresh()
+	await create_timer(0.3).timeout
+	var top3 := 0
+	for tn in rp._list.find_children("*", "Row", true, false):
+		if (tn as Row).title_l.text in rp._sorted(g.net_worth()).slice(0, 3).map(func(x): return String(x["name"])):
+			top3 += 1
+	_ok(top3 == 3, "rivals: the top three are in the list under Show richer (%d)" % top3)
 	main.pop()
 	await create_timer(0.5).timeout
 	# Round 3: at 360x640 the pinned "You" row never lies over the rival just above
@@ -532,6 +540,10 @@ func _run() -> void:
 	var rp2 = RivalsPage.new()
 	main.push(rp2)
 	await create_timer(0.9).timeout
+	_ok(not rp2._pin.visible, "rivals: no pinned row while your own is on screen, as the page opens")
+	rp2._top_open = true   # the whole list: now your own row starts out of sight
+	rp2.refresh()
+	await create_timer(0.3).timeout
 	var bad_over := 0
 	var bad_guide := 0
 	var shown_n := 0

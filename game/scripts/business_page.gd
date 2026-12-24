@@ -465,13 +465,10 @@ static func unit_gain(id: String, n: int) -> float:
 # step as the page's one pale button (the quickest payback of all the next
 # buys). Then tabs: Companies (a sortable table whose rows each have their
 # own buy), Mergers and Head office (their desktop views). Under the table,
-# side by side: Income split (each company's share) and Key (what the
-# columns and marks mean); neither sells anything. A row opens the company
-# in the inspector; right-click offers Open, Buy, Service and Expand.
+# the Key (what the marks mean). A row opens the company in the inspector; right-click offers Open, Buy, Service and Expand.
 
 const DESK_TABS := ["Companies", "Mergers", "Head office"]
 const MEDAL := 16.0        # the stage medal before a company's name
-const SPLIT_N := 6         # companies with their own line in Income split
 const NARROW_HEAD := 820.0 # page width under which the boost button folds into More
 const ACT_W := 84.0        # a row's buy button: "Expand"
 
@@ -504,11 +501,7 @@ var _d_detail: Control         # the company open in the inspector; the selectio
 var _d_empty: VBoxContainer
 var _d_first_btn: Button
 # Under the table.
-var _d_extras: GridContainer
-var _d_split_panel: DeskPanel
-var _d_split_cap: Label
-var _d_split_bar: SplitBar
-var _d_split_rows: VBoxContainer
+var _d_extras: VBoxContainer
 var _d_key_panel: DeskPanel
 var _d_act_btns := {}          # id -> its row's buy button (reused)
 var _d_held_sort := {}         # id -> its row's sort values, kept while the mouse is over the table
@@ -692,7 +685,7 @@ func _d_fit_head() -> void:
 	if _d_boost_btn != null:
 		_d_boost_btn.visible = Game.companies() > 0 and not _d_narrow()
 	if _d_svc_btn != null:
-		_d_svc_btn.visible = Game.companies() > 0 and not _d_narrow()   # beside the inspector: the boost and this make way for the title
+		_d_svc_btn.visible = Game.companies() > 0 and not Game.needs_service().is_empty() and not _d_narrow()   # only when a company needs it, as on a phone; beside the inspector: the boost and this make way for the title
 	if _d_count != null:
 		# Beside the inspector the strip keeps income and the next step (the
 		# table lists the companies).
@@ -751,6 +744,8 @@ static func _desk_columns(set_name: String) -> Array:
 		cols.append({"key": "cond", "title": "Condition", "min": 90, "align": "right",
 			"tip": "%d%% is normal pay. Service: up to +%d%% (Well kept), fading. Amber ▼: fading" % [int(round(Data.SERVICE_AT * 100.0)), int(round(Data.WELL_KEPT * 100.0))]})
 	cols.append({"key": "inc", "title": "Income/h", "min": 84, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
+	if not small:
+		cols.append({"key": "share", "title": "Share", "min": 50, "ratio": 0.5, "align": "right", "tip": "Its part of what all your companies earn"})
 	cols.append({"key": "next", "title": "Next buy", "min": 90 if small else 112, "ratio": 1.1, "align": "right", "tip": "The next unit, or the expansion once it's full"})
 	cols.append({"key": "act", "title": "", "width": ACT_W, "align": "right", "sortable": false, "tip": "Buy it here"})
 	if set_name == "full":
@@ -1017,11 +1012,12 @@ func _d_row(id: String) -> Dictionary:
 		tip += "\n" + " · ".join(notes)
 	tip += "\nRight-click to buy, service or expand"
 	var kind := String(b["name"])
+	var share := inc / all if all > 0.0 else 0.0
 	return {"id": id, "lead": md, "tip": tip,
 		"cells": {"name": String(s["name"]), "type": kind, "stage": str(stage), "units": units_t, "cond": cond_t,
-			"inc": Game.money_short(inc), "next": next_t, "act": _d_act(id, nb, can), "pay": pay_t},
-		"sort": {"stage": stage, "units": float(stage) + float(units) / float(maxi(cap, 1)), "cond": cond, "inc": inc, "next": next_sort, "pay": pay_sort},
-		"colors": {"type": UI.SUB_DESK, "cond": cond_col, "next": UI.TEXT if can else UI.SUB_DESK, "pay": UI.SUB_DESK,
+			"inc": Game.money_short(inc), "share": "%d%%" % int(round(share * 100.0)), "next": next_t, "act": _d_act(id, nb, can), "pay": pay_t},
+		"sort": {"stage": stage, "units": float(stage) + float(units) / float(maxi(cap, 1)), "cond": cond, "inc": inc, "share": share, "next": next_sort, "pay": pay_sort},
+		"colors": {"type": UI.SUB_DESK, "cond": cond_col, "share": UI.SUB_DESK, "next": UI.TEXT if can else UI.SUB_DESK, "pay": UI.SUB_DESK,
 			"units": UI.SUB_DESK if String(nb["what"]) == "building" else UI.TEXT}}
 
 
@@ -1071,39 +1067,17 @@ func _d_income_parts() -> String:
 	return "\n".join(lines)
 
 
-# ---- under the table: where the income comes from, and the key ------------------
+# ---- under the table: the key ----------------------------------------------------
 
 func _d_build_extras() -> void:
-	## Under the table, side by side when there is room: Income split (one
-	## bar, each company's share of company income) and Key (what Condition,
-	## the medals and the units mean). Neither sells anything: the table's
-	## rows and the strip's best next step are the only buys on the page.
-	_d_extras = GridContainer.new()
-	_d_extras.columns = 2
-	_d_extras.add_theme_constant_override("h_separation", 16)
-	_d_extras.add_theme_constant_override("v_separation", 16)
+	## Under the table: the Key (what the marks mean). Each company's share
+	## of the income is a column of the table. The table's rows and the
+	## strip's best next step are the only buys on the page.
+	_d_extras = VBoxContainer.new()
 	_d_extras.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_d_left.add_child(_d_extras)
-	_d_home.resized.connect(_d_fit_extras, CONNECT_DEFERRED)   # never move children mid-sort
 	# A tall window: company income over the past week fills the foot (a4 #7).
 	_d_left.add_child(SpareChart.new(self, 2, "All income · past 7 days", 7.0 * 86400.0))
-	# Income split: one bar, then a line per company (the biggest first).
-	_d_split_panel = DeskPanel.new("Income split", true)
-	_d_split_cap = DeskUI.caption("")
-	_d_split_panel.header_right.add_child(_d_split_cap)
-	var sm := MarginContainer.new()
-	for side in ["left", "right"]:
-		sm.add_theme_constant_override("margin_" + side, 16)
-	sm.add_theme_constant_override("margin_bottom", 14)
-	_d_split_panel.body.add_child(sm)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 14)
-	sm.add_child(sv)
-	_d_split_bar = SplitBar.new()
-	sv.add_child(_d_split_bar)
-	_d_split_rows = VBoxContainer.new()
-	_d_split_rows.add_theme_constant_override("separation", 10)
-	sv.add_child(_d_split_rows)
 	# Key: the table's words and marks, in plain words.
 	_d_key_panel = DeskPanel.new("Key", true)
 	var km := MarginContainer.new()
@@ -1132,10 +1106,8 @@ func _d_build_extras() -> void:
 	for i in CompanyBadge.STAGES.size():
 		tiers.append(str(int(CompanyBadge.STAGES[i])))
 	kv.add_child(_d_key_line(medals, "", "Badges at stage " + (", ".join(tiers.slice(0, tiers.size() - 1)) + " and " if tiers.size() > 1 else "") + String(tiers[-1])))
-	for p in [_d_split_panel, _d_key_panel]:
-		(p as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		(p as Control).size_flags_vertical = Control.SIZE_FILL
-		_d_extras.add_child(p)
+	_d_key_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_extras.add_child(_d_key_panel)
 
 
 func _d_key_line(mark: Control, word: String, text: String) -> Control:
@@ -1158,23 +1130,12 @@ func _d_key_line(mark: Control, word: String, text: String) -> Control:
 	return h
 
 
-func _d_fit_extras() -> void:
-	## Two across from 800 wide, else one above the other (beside the
-	## inspector on a small window).
-	var w := _d_home.size.x
-	var cols := 2 if w >= 800.0 else 1
-	if _d_extras.columns != cols:
-		_d_extras.columns = cols
-	_d_fit_shown()
-
-
 func _d_fit_shown() -> void:
 	_d_extras.visible = Game.companies() > 0
 
 
 func _d_refresh_extras() -> void:
 	_d_refresh_hero()
-	_d_refresh_split()
 
 
 func _d_picks() -> Array:
@@ -1190,44 +1151,6 @@ func _d_picks() -> Array:
 
 func _d_refresh_hero() -> void:
 	_d_refresh_next(_d_picks())
-
-
-func _d_refresh_split() -> void:
-	## Each company's share of company income, biggest first. The bar's
-	## shades are TEXT at falling strengths (red stays for the sun).
-	var all := Game.business_per_hour()
-	var parts: Array = []   # [income, id]
-	for id in Game.biz.keys():
-		parts.append([Game.biz_income(String(id)), String(id)])
-	parts.sort_custom(func(a, b): return float(a[0]) > float(b[0]) if float(a[0]) != float(b[0]) else String(a[1]) < String(b[1]))
-	var n := mini(parts.size(), SPLIT_N)
-	var segs: Array = []   # [share, colour]
-	var rest := 0.0
-	for i in parts.size():
-		if i < n:
-			segs.append([float(parts[i][0]) / all if all > 0.0 else 0.0, split_col(i)])
-		else:
-			rest += float(parts[i][0])
-	if rest > 0.0 and all > 0.0:
-		segs.append([rest / all, split_col(SPLIT_N)])
-	_d_split_bar.set_parts(segs)
-	_d_split_cap.text = UI.per_h(all)
-	var lines := n + (1 if rest > 0.0 else 0)
-	while _d_split_rows.get_child_count() < lines:
-		_d_split_rows.add_child(SplitRow.new())
-	for i in _d_split_rows.get_child_count():
-		var r: SplitRow = _d_split_rows.get_child(i)
-		r.visible = i < lines
-		if not r.visible:
-			continue
-		if i < n:
-			var id: String = parts[i][1]
-			var v := float(parts[i][0])
-			r.fill(split_col(i), String(Game.biz[id]["name"]), String(Data.business(id)["name"]),
-				"%d%%" % int(round(v / all * 100.0)) if all > 0.0 else "0%", UI.per_h(v))
-		else:
-			r.fill(split_col(SPLIT_N), "%d more" % (parts.size() - n), "", "%d%%" % int(round(rest / all * 100.0)), UI.per_h(rest))
-	_d_split_panel.tooltip_text = "How company income splits between your companies, every bonus in"
 
 
 func _d_refresh_next(picks: Array) -> void:
@@ -1279,86 +1202,6 @@ func _d_buy_next(id: String) -> void:
 		"expand":
 			if once_key(_d_table, "expand_" + id):   # a double click starts it once; other rows are unaffected
 				_d_expand(id)
-
-
-static func split_col(i: int) -> Color:
-	## The i-th company's shade in Income split: TEXT, then fainter steps.
-	return Color(UI.TEXT, clampf(0.92 - 0.14 * float(i), 0.2, 0.92))
-
-
-class SplitBar extends Control:
-	## One bar cut into each company's share (2 px gaps, rounded ends).
-	var _parts: Array = []   # [share, colour]
-
-	func _init() -> void:
-		custom_minimum_size.y = 14
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resized.connect(queue_redraw)
-
-	func set_parts(p: Array) -> void:
-		if p == _parts:
-			return
-		_parts = p
-		queue_redraw()
-
-	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = UI.TRACK
-		bg.set_corner_radius_all(4)
-		draw_style_box(bg, r)
-		var x := 0.0
-		for i in _parts.size():
-			var w := floorf(size.x * float(_parts[i][0]))
-			if w < 1.0:
-				continue
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = _parts[i][1]
-			sb.corner_radius_top_left = 4 if i == 0 else 0
-			sb.corner_radius_bottom_left = 4 if i == 0 else 0
-			var last := i == _parts.size() - 1
-			sb.corner_radius_top_right = 4 if last else 0
-			sb.corner_radius_bottom_right = 4 if last else 0
-			draw_style_box(sb, Rect2(x, 0.0, maxf(1.0, w - (0.0 if last else 2.0)), size.y))
-			x += w
-
-
-class SplitRow extends HBoxContainer:
-	## One company in Income split: its shade, name and type, share, income.
-	var _dot: ColorRect
-	var _name: Label
-	var _type: Label
-	var _pct: Label
-	var _inc: Label
-
-	func _init() -> void:
-		add_theme_constant_override("separation", 10)
-		_dot = ColorRect.new()
-		_dot.custom_minimum_size = Vector2(10, 10)
-		_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		add_child(_dot)
-		_name = UI.label("", Kit.fs_secondary(), UI.TEXT, true)
-		add_child(_name)
-		_type = UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
-		_type.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_type.clip_text = true
-		_type.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		add_child(_type)
-		_pct = UI.label("", Kit.fs_secondary(), UI.SUB_DESK)
-		_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_pct.custom_minimum_size.x = 44
-		add_child(_pct)
-		_inc = UI.label("", Kit.fs_secondary(), UI.TEXT)
-		_inc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_inc.custom_minimum_size.x = 76
-		add_child(_inc)
-
-	func fill(c: Color, nm: String, kind: String, pct: String, inc: String) -> void:
-		_dot.color = c
-		_name.text = nm
-		_type.text = kind
-		_pct.text = pct
-		_inc.text = inc
 
 
 func _d_open(id: String) -> void:

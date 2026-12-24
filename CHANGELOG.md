@@ -1,5 +1,13 @@
 # Changelog
 
+## Less on screen
+
+- Business on a computer: each company's share of the income is a column in the table (it had a panel that listed every company again), and Service all shows only when a company needs it.
+- Stocks on a computer: a bonus or a total shows once it is more than zero.
+- Rivals on a phone opens on you and the people around you. The top three are under "Show richer".
+- Items on a computer: the Casino card shows only for a free Casino night. The sidebar has the Casino.
+- The taxi company's first step is now "More drivers" (it was "Night shift", next to "Night cars"). It pays the same.
+
 ## One place to claim
 
 - Everything you have won waits on Goals: goals, gifts, bank terms and achievements. Several achievements stand as one row, claimed in one tap.

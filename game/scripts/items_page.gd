@@ -902,6 +902,7 @@ func _dk_refresh() -> void:
 	_dk_cas_sub.text = "Casino night: free chips" if night else ((("Chips " + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "Slots and tables") if open else Game.casino_lock_words())
 	_dk_cas_art.modulate.a = 1.0 if open else 0.35
 	_dk_cas_btn.visible = open
+	_dk_casino.visible = night   # the sidebar has the casino; a free night (its section is still shut) starts here
 	# Sets.
 	var done := 0
 	(_dk_tiles["relics"]["btn"] as Control).visible = Game.rb("u_relics") > 0.0

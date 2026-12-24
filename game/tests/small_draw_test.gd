@@ -166,6 +166,12 @@ func _run() -> void:
 	_ok(not ResourceLoader.has_cached(Lazy.CASINO_GAME), "Earn, Business, Invest and Profile open without the casino")
 	main.show_page(3)
 	await _frames(4)
+	if desk:
+		# A computer's Casino card shows only for a free Casino night, so Items
+		# opens without the casino until then.
+		_ok(not ResourceLoader.has_cached(Lazy.CASINO_PAGE), "Items on a computer opens without the casino")
+		main.page(3)._dk_casino.visible = true
+		await _frames(4)
 	_ok(ResourceLoader.has_cached(Lazy.CASINO_PAGE), "Items shows the casino's picture once it is on screen")
 	main.queue_free()
 	await _frames(2)

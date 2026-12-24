@@ -3065,6 +3065,67 @@ func _review_focus() -> void:
 	await _settle(0.2)
 
 
+func _review_tidy() -> void:
+	## 1.12.x: zeros and doubles gone, each back when it has something to say.
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	var snap := {}
+	for f in ["biz", "shares", "counters"]:
+		snap[f] = g.get(f).duplicate(true)
+	var cash0: float = g.cash
+	# Business: Service all only when a company needs it; shares of income
+	# are a column.
+	main.show_page(1)
+	await _settle(0.2)
+	var bp = main.page(1)
+	for worn in [false, true]:
+		for id in g.biz.keys():
+			g.biz[id]["svc"] = worn
+			g.biz[id]["cond"] = 0.3 if worn else 1.0
+		g.recalc()
+		bp.refresh()
+		_ok(bp._d_svc_btn.visible == worn and g.needs_service().is_empty() != worn, "Service all shows only when a company needs it (%d need it)" % g.needs_service().size())
+	var total := 0.0
+	for id in g.biz.keys():
+		total += float(bp._d_row(String(id))["sort"]["share"])
+	_ok(BusinessPage._desk_columns("full").any(func(c): return c["key"] == "share") and absf(total - 1.0) < 0.001, "the Share column adds up to all company income (%.3f)" % total)
+	# Items: the Casino card only for a free night, while the section is shut.
+	main.show_page(3)
+	await _settle(0.2)
+	var ip = main.page(3)
+	var cas_keep: Dictionary = g.casino.duplicate(true)
+	var rb_keep: Dictionary = g.rebirth.duplicate(true)
+	g.casino["night"] = 0
+	ip.refresh()
+	_ok(not ip._dk_casino.visible, "Items has no Casino card without a free night: the sidebar has the Casino")
+	g.rebirth = {"nodes": {}, "earned": 0}
+	g._rb_cache = {}
+	g.casino["night"] = 1
+	ip.refresh()
+	_ok(g.night_offered() and not g.casino_open() and ip._dk_casino.is_visible_in_tree() and ip._dk_cas_btn.visible, "a Casino night on offer shows its card and its way in, with the section shut")
+	g.casino = cas_keep
+	g.rebirth = rb_keep
+	g._rb_cache = {}
+	g.recalc()
+	# Stocks: no "+0%" and no "£0" figures.
+	g.shares = {}
+	g.counters["dividends_earned"] = 0.0
+	g.buy_asset("share", "NRV", minf(g.cash * 0.1, 1000.0))
+	var dm = DeskMarket.new("share")
+	await _push(dm)
+	var caps := func() -> Array: return dm._extra_nodes.filter(func(n): return n.visible).map(func(n): return n.cap.text)
+	_ok(not g.shares.is_empty() and not dm._dk_stats[4].visible and not caps.call().has("Best hold bonus") and not caps.call().has("Sector bonus"), "new shares show no zero figures (%s)" % str(caps.call()))
+	g.shares["NRV"]["held"] = Data.SHARE_HOLD_DAYS * 86400.0
+	g.counters["dividends_earned"] = 500.0
+	dm.refresh()
+	_ok(dm._dk_stats[4].visible and caps.call().has("Best hold bonus"), "each figure shows once it is more than zero (hold %.3f, %s)" % [g.hold_bonus("NRV"), str(caps.call())])
+	await _close_all()
+	for f in snap.keys():
+		g.set(f, snap[f])
+	g.cash = cash0
+	g.recalc()
+
+
 func _review_quit_casino_backup() -> void:
 	## Quit asks first only while a window is open; a shut Casino still
 	## shows in the sidebar; a backup goes to a file and back.
@@ -3277,6 +3338,7 @@ func _run() -> void:
 	await _map_gone()
 	await _review_focus()
 	await _review_quit_casino_backup()
+	await _review_tidy()
 	await _tile_spam_desk()
 	await _logo_egg_desk()
 	await _smart_spend_desk()   # near the end: it spends, which moves later checks' numbers
