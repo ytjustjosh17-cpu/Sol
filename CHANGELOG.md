@@ -1,5 +1,11 @@
 # Changelog
 
+## Tidier Business, and waits that make sense
+
+- Business: ×2 income is a small button beside your income, Service all shows only when a company needs it, and Head office and Compare share one card. Your companies start higher up the page.
+- While you are tapping, "Next" shows how long it takes with tapping, not the much longer wait without it.
+- Computer: Property has four figures on one row (the rest are in their tips), and the cash figure has more room.
+
 ## A rebirth is a real run again
 
 - Tapping flat out could finish a run in under 40 minutes after a few rebirths. Now that takes hours early on, and well over an hour even with most of the tree.

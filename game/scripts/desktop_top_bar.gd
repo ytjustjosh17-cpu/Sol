@@ -31,12 +31,12 @@ const BANK_TIP := "Earnings go to the bank"
 var fps: Label
 var upd: Button   # "Update ready · Restart": quiet, only while an update waits
 var on_earn := false   # Earn's own hero shows the cash: the bar leaves it out
-const CASH_SIZE := 30   # the cash figure (Tanker): the biggest thing on the bar
+const CASH_SIZE := 28   # the cash figure (Tanker): the biggest thing on the bar
 const CASH_INSET := 3.0   # the cash panel's gap to the bar's top and to its bottom line
 const CASH_SEP := -8   # caption to figure until _fit_cash measures the fonts
-const CASH_GAP := 3.0   # from the caption's baseline to the top of the figure's digits
+const CASH_GAP := 6.0   # from the caption's baseline to the top of the figure's digits
 var cash_box: MarginContainer
-const WEB_CASH_SIZE := 24   # the same in a browser (Inter)
+const WEB_CASH_SIZE := 22   # the same in a browser (Inter)
 
 
 func _ready() -> void:

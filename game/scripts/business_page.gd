@@ -4,25 +4,23 @@ extends Page
 
 var _income: CountLabel
 var _income_row: HBoxContainer
-var _boost: Row
+var _boost: Button   # ×2 income: a pill beside the income
 var _count: Label
 var _list: AdaptiveCols   # one column on phones, two or three when wide
 var _cards := {}
 var _empty: Control
 var _actions: HBoxContainer
-var _svc_btn: Button   # 1.11.2: Service all, always shown (greyed when nothing needs it), so it is easy to find
+var _svc_btn: Button   # 1.11.2: Service all, shown while a company needs it
 var _more: Button
 var _office_row: Row
 var _office_card: Control
 var _compare_row: Row   # 1.12.x: Compare
-var _compare_card: Control
 var _deal_row: Row
 var _deal_card: Control
 var _mega_row: Row          # C3: megaprojects
 var _mega_card: Control
 
 signal deal_open
-var _boost_card: Control
 
 
 var _head: HBoxContainer      # income (left) and, sideways, New and More (right)
@@ -41,7 +39,7 @@ func _ready() -> void:
 
 
 func _arrange() -> void:
-	## One column: income, boost, New/More, then one column of companies.
+	## One column: income (×2 beside it), New/More, then one column of companies.
 	## Wide: income with New/More beside it, and companies two or three
 	## across (AdaptiveCols reflows itself).
 	if _head == null:
@@ -56,7 +54,8 @@ func _arrange() -> void:
 		_head.remove_child(_actions)
 		_actions.size_flags_horizontal = Control.SIZE_FILL
 		body.add_child(_actions)
-		body.move_child(_actions, _boost_card.get_index() + 1)
+		body.move_child(_actions, _head.get_index() + 1)
+	_boost.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land else Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 	# Wide: two buttons of a set width at the right, not two 300 px slabs.
 	for ch in _actions.get_children():
 		(ch as Control).size_flags_horizontal = Control.SIZE_FILL if land else Control.SIZE_EXPAND_FILL
@@ -88,12 +87,14 @@ func build() -> void:
 	var ph := UI.label("/h", UI.FS_SECONDARY, UI.sub())
 	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_income_row.add_child(ph)
-	var c := card()
-	_boost_card = c.get_parent()
-	_boost = Row.new("bolt", "", false)
-	(_boost.lead as Icon).set_style(UI.TEXT)   # one red per screen: the tab already has it
+	# ×2 income sits beside the income it doubles, not in a card of its own.
+	_boost = UI.pill("", UI.RAISED, UI.TEXT, UI.FS_SECONDARY, 24)
+	_boost.name = "BoostPill"
+	_boost.custom_minimum_size = Vector2(0, 48)
+	_boost.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_boost.pressed.connect(_on_boost)
-	c.add_child(_boost)
+	Kit.press_fx(_boost)
+	_head.add_child(_boost)
 	# One row of actions: New, and everything else in a drop-down.
 	_actions = HBoxContainer.new()
 	_actions.add_theme_constant_override("separation", 8)
@@ -127,8 +128,8 @@ func build() -> void:
 		push_page.emit(MegaPage.new()))
 	mc.add_child(_mega_row)
 	_mega_card = mc.get_parent()
-	# Head office, always in view (1.12.x, the owner: "I can never seem to
-	# find it"; it lived only in More).
+	# What to buy, in one card. Head office, always in view (1.12.x, the
+	# owner: "I can never seem to find it"; it lived only in More).
 	var oc := card()
 	_office_row = Row.new("business")
 	_office_row.name = "OfficeRow"
@@ -138,14 +139,13 @@ func build() -> void:
 	oc.add_child(_office_row)
 	_office_card = oc.get_parent()
 	# 1.12.x: Compare, the best buys side by side by payback.
-	var cc := card()
+	separator(oc, 52)
 	_compare_row = Row.new("stats")
 	_compare_row.name = "CompareRow"
 	_compare_row.pressed.connect(func():
 		Kit.tick()
 		push_page.emit(ComparePage.new()))
-	cc.add_child(_compare_row)
-	_compare_card = cc.get_parent()
+	oc.add_child(_compare_row)
 	_count = section("My companies")
 	_list = AdaptiveCols.new(3)
 	body.add_child(_list)
@@ -171,20 +171,13 @@ func refresh() -> void:
 		return
 	_income.set_value(Game.business_per_hour())
 	var has := Game.companies() > 0
-	_boost_card.visible = has
 	_head.visible = has
 	_actions.visible = has
 	_paint_service(_svc_btn, has)
 	_count.get_parent().visible = has
-	if Game.ibost_active():
-		_boost.set_texts("×2 income on", "", "")
-		plain_value(_boost, clk(Game.ibost_left()) + " left", UI.TEXT)
-	elif Game.ibost_ready():
-		_boost.set_texts("×2 income", "For " + _boost_len(), "")
-		price_pill(_boost, "Start", false)   # a quiet pill: the action, not a second primary
-	else:
-		_boost.set_texts("×2 income", "", "")
-		plain_value(_boost, "Ready in " + clk(Game.ibost_cooldown_left()))
+	_boost.text = boost_text()
+	_boost.disabled = false   # a tap while it waits says when it is ready
+	_boost.modulate.a = 1.0 if Game.ibost_active() or Game.ibost_ready() else 0.6
 	_count.text = "%d of %d" % [Game.companies(), Game.businesses().size()]
 	_deal_card.visible = not Game.deal.is_empty()   # deals wait here, never pop up
 	_mega_card.visible = Game.mega_open()
@@ -193,7 +186,6 @@ func refresh() -> void:
 	_office_card.visible = has
 	if has:
 		_paint_office()
-	_compare_card.visible = has
 	if has:
 		_compare_row.set_texts("Compare", ComparePage.status_line())
 		plain_value(_compare_row, "", UI.TEXT)
@@ -336,6 +328,15 @@ func _on_boost() -> void:
 		Kit.toast("Open a company first")
 	elif not Game.ibost_active():
 		Kit.toast("Ready in " + clk(Game.ibost_cooldown_left()))
+
+
+static func boost_text() -> String:
+	## The ×2 pill: what a tap starts, or how long is left.
+	if Game.ibost_active():
+		return "×2 on · " + clk(Game.ibost_left())
+	if Game.ibost_ready():
+		return "Start ×2 · " + _boost_len()
+	return "×2 in " + clk(Game.ibost_cooldown_left())
 
 
 static func _boost_len() -> String:
@@ -1618,8 +1619,9 @@ class BizCard extends Button:
 # ---- Service all (1.11.2) -----------------------------------------------------------
 # The same as Earn's: Game.service_all() services every company that needs it
 # (Game.needs_service) as far as cash goes; the price shown is
-# Game.service_all_cost(), what that costs. Always on the tab, greyed when
-# nothing is due, so it is easy to find (the owner serviced one by one).
+# Game.service_all_cost(), what that costs. On a phone it comes up over the
+# companies as soon as one needs it and goes when none does; a computer keeps
+# it in the header, greyed (the owner serviced one by one).
 
 static func service_text() -> String:
 	if Game.needs_service().is_empty():
@@ -1631,7 +1633,9 @@ func _paint_service(b: Button, has: bool) -> void:
 	if b == null:
 		return
 	if b != _d_svc_btn:
-		b.visible = has   # a computer: _d_fit_head() decides
+		# A phone shows it only when a company needs it: "All serviced" was a
+		# dead button over the companies. (A computer: _d_fit_head() decides.)
+		b.visible = has and not Game.needs_service().is_empty()
 	if not has:
 		return
 	var due := not Game.needs_service().is_empty()

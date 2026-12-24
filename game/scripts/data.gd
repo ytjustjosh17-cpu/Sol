@@ -1060,6 +1060,8 @@ const DESK_GAP_S := 30.0
 # TAP_PACE taps a second (no combo, crits or boost, so it is never optimistic).
 const TAP_PACE := 2.0
 const TAP_BEATS_S := 120.0
+const TAP_BEATS_NOW_S := 600.0    # the same while you are tapping (a tap in the last TAP_NOW_S): the wait shown is the one you will have
+const TAP_NOW_S := 30.0
 const TAP_PLAN_S := 800.0         # a wait longer than this much steady tapping is shown as income time instead
 # Free daily wheel in the casino: [kind, minutes of income, weight].
 # Average about 26 minutes of income a day (2,610 / 100), so it's a treat, not a shortcut.
