@@ -159,6 +159,8 @@ func _win_feedback(slot: int, paid: float, bet: float) -> void:
 		# A crowd of balls: no confetti for each big one (it would pile up);
 		# the bucket still flares and the win still shows.
 		win_fx(paid, bet, 10.0 if _board.balls.size() <= CROWD else INF, _board.slot_center(slot))
+	else:
+		_note_round(bet, paid - bet)   # r7: a loss (or a tiny win) is a round on the rail's "This visit" too
 
 
 class Board extends Control:

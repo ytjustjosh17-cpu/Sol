@@ -100,5 +100,5 @@ func buy(id: String) -> void:
 	else:
 		if row != null:
 			Motion.shake(row)
-		Kit.toast("Need %s more points" % Game.group(maxi(0, cost - Game.rbp_free())) if Game.mastery_open() else "Opens when the whole tree is bought")
+		Kit.toast("Need %s more point%s" % [Game.group(maxi(0, cost - Game.rbp_free())), "" if cost - Game.rbp_free() == 1 else "s"] if Game.mastery_open() else "Opens when the whole tree is bought")
 	refresh()

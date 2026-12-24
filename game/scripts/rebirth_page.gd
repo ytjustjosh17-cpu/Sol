@@ -491,7 +491,7 @@ static func _plan_card(i: int) -> Control:
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("Rebirth",
-		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s\n%s" % [forecast_line("points"), good_how()],
+		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s%s" % [forecast_line("points"), ("\n" + good_how()) if Game.rebirth_good_time() else ""],   # r7: no Good time line while it isn't one
 		[{"text": "Details", "style": "secondary", "call": details_sheet},
 		 {"text": "Got it", "style": "primary"}])
 
@@ -997,7 +997,7 @@ func _on_node(id: String) -> void:
 				refresh()})
 	elif not Game.node_owned(id) and Game.node_open(id):
 		# Can't afford it yet: say how many more, on a greyed Buy (never a missing button).
-		actions.append({"text": "Need %s more points" % Game.group(cost - Game.rbp_free()), "style": "primary", "disabled": true})
+		actions.append({"text": "Need %s more" % pts(cost - Game.rbp_free()), "style": "primary", "disabled": true})
 	actions.append({"text": "Close", "style": "plain"})
 	Kit.sheet(String(n["name"]), body, actions)
 
@@ -1496,7 +1496,7 @@ func _desk_node_panel() -> void:
 	if buy:
 		_d_buy.text = "Buy · %d points" % cost
 		Page.set_enabled(_d_buy, Game.rbp_free() >= cost)
-		_d_buy.tooltip_text = "" if Game.rbp_free() >= cost else "Needs %s more points" % Game.group(cost - Game.rbp_free())
+		_d_buy.tooltip_text = "" if Game.rbp_free() >= cost else "Needs %s more" % pts(cost - Game.rbp_free())
 
 
 func _desk_buy() -> void:
@@ -1506,7 +1506,7 @@ func _desk_buy() -> void:
 		return
 	if Game.rbp_free() < int(n["cost"]):
 		Motion.shake(_d_buy)
-		Kit.toast("Needs %s more points" % Game.group(int(n["cost"]) - Game.rbp_free()))
+		Kit.toast("Needs %s more" % pts(int(n["cost"]) - Game.rbp_free()))
 		return
 	if Game.buy_node(id):
 		Kit.sound("buy")

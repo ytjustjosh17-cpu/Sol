@@ -2,6 +2,8 @@
 
 ## Turning and keys stay fixed
 
+- Rebirth's "?" only says it's a good time when it is, and "Need 1 more point" reads right.
+- Plinko on a computer: every ball that lands shows in This visit, lost ones too.
 - A rebirth keeps the run before it as an older copy, so a rebirth tapped by mistake can be undone to that moment.
 - Going back to an older copy: goals done since start again (they can be done and paid once), and a megaproject stage keeps the time it had.
 - On a computer, Enter on a focused button in a question presses it once (it could press twice), and a question's named button (Lock, a trade) keeps the focus.

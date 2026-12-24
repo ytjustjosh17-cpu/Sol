@@ -321,6 +321,10 @@ func _run() -> void:
 		# Plinko's Drop repeats while Space is held (1.11.x, key_repeat); other
 		# games ignore a key repeat (CasinoGame.key_repeat is off by default).
 		_ok(absf(float(g.counters.get("casino_bet", 0.0)) - bet1 - bb.value) < 0.01, "plinko: a held Space (key repeat) drops again")
+		# r7: every ball that lands is a row of "This visit", lost ones too.
+		await _settle(3.0)
+		var rows: Array = CasinoGame._recent.get("plinko", [])
+		_ok(rows.size() >= 2, "plinko: every landed ball is a round on This visit, wins and losses (%d rows)" % rows.size())
 		bet1 = float(g.counters.get("casino_bet", 0.0))
 		kit.alert("Test", "A pop-up", [{"text": "OK", "style": "plain"}])
 		await _settle(0.2)
