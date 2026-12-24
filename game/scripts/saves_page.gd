@@ -90,6 +90,8 @@ func _fill() -> void:
 		_copies.add_child(r)
 		if why != "":
 			r.title_l.add_theme_color_override("font_color", UI.sub())
+			for side in ["margin_top", "margin_bottom"]:
+				r._m.add_theme_constant_override(side, 12)   # three lines or more: they touched the line under the row
 		r.pressed.connect(func():
 			Kit.tick()
 			if why != "":

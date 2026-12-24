@@ -751,6 +751,11 @@ func _older_copies_page() -> void:
 			r = row
 	_ok(r != null and r.sub_l.text.contains("can't go back past it") and r.title_l.get_theme_color("font_color") == UI.sub(),
 		"r6 copies: a refused row is greyed with its reason (%s)" % (r.sub_l.text if r != null else "no row"))
+	if r != null:
+		await process_frame
+		await process_frame
+		var text_h: float = r.title_l.get_combined_minimum_size().y + r.sub_l.get_combined_minimum_size().y
+		_ok(r.size.y >= text_h + 20.0, "r7 copies: a refused row keeps room above and below its text (%.0f for %.0f)" % [r.size.y, text_h])
 	main.queue_free()
 	await process_frame
 	g.test_clock_s = 0.0

@@ -675,7 +675,7 @@ func _web_no_save() -> void:
 	_no_save_said = true
 	GameLog.warn("save", "The browser isn't keeping the game")
 	get_tree().create_timer(1.6).timeout.connect(func():
-		Kit.toast("This browser isn't keeping your game. Save to cloud in Profile, Saves."))
+		Kit.toast("Not saving here. Use Save to cloud."))
 
 
 func _on_back() -> void:
