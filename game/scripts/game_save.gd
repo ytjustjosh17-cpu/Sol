@@ -510,8 +510,10 @@ static func _base64_ok(t: String) -> bool:
 	return true
 
 
-func restore_code(text: String) -> bool:
-	## Checks the code fully before touching the current save.
+func restore_code(text: String, cloud_newer := false) -> bool:
+	## Checks the code fully before touching the current save. cloud_newer:
+	## the cloud holds newer play from another device (CloudSync.conflict), so
+	## its older clock is no undo; bets, trades and recordings still guard it.
 	restore_error = ""
 	text = SaveCode.clean(text)
 	# A phone may capitalise only the first letter wrongly ("s2", "sol1:"): the prefix is case-blind.
@@ -602,7 +604,7 @@ func restore_code(text: String) -> bool:
 			restore_error = "Older than your last recording. Use a newer code."
 			GameLog.info("save", "Restore refused: older than a recording")
 			return false
-		if _guard.has(gk) and at < float(_guard[gk]) - 600.0:
+		if _guard.has(gk) and at < float(_guard[gk]) - 600.0 and not cloud_newer:
 			restore_error = "Older than this game. Use it on a new device."
 			GameLog.info("save", "Restore refused: older backup of this same game")
 			return false

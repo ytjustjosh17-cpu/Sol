@@ -246,7 +246,7 @@ static func choose_sheet() -> void:
 		{"text": "Use the cloud's game", "style": "primary", "call": func():
 			Game.keep_copy_now()   # this game stays in Saves > Older copies
 			if CloudSync.me.restore(code, func(ok: bool, value: String):
-				if ok and Game.restore_code(value):
+				if ok and Game.restore_code(value, true):   # r6: the cloud's play is newer, though its clock is older than this device's last save
 					CloudSync.adopt(code)
 					Kit.haptic("success")
 					Kit.toast("The cloud's game is here. This one is in Older copies.", true)

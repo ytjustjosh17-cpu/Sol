@@ -3352,6 +3352,7 @@ func stake(sym: String, fraction: float) -> bool:
 	# lock can't let a big one skip most of the wait.
 	coins[sym]["stake_until"] = now() + Data.STAKE_LOCK_H * 3600.0
 	GameLog.info("invest", "Staked %s %s" % [str(snappedf(q, 0.0001)), sym])
+	_guard_trade()   # r6: an older code can't undo the 24 h lock
 	recalc()
 	return true
 

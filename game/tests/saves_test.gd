@@ -40,6 +40,7 @@ func _run() -> void:
 	_auto_file()
 	_twins()
 	_clock_guard()
+	_r6_cloud_and_stake()
 	_bad_slots()
 	await _file_cancel()
 	await _old_saves()
@@ -465,6 +466,30 @@ func _clock_guard() -> void:
 	g.reset_game()
 	_ok(g.restore_code(rs) and g.clock_behind_s() > day, "pt3 C: restored after a reset, the game keeps its clock record too (%s)" % g.restore_error)
 	g.test_clock_s = 0.0
+
+
+func _r6_cloud_and_stake() -> void:
+	## r6: the cloud's newer game (another device's play) comes back though
+	## its clock is older than this device's last save; a plain older code
+	## still doesn't. And a coin lock can't be undone by an older code.
+	_fresh_device()
+	_rich()
+	g.test_clock_s = 0.0
+	var code: String = g.backup_code()
+	g.test_clock_s = 3600.0
+	g.save_game()
+	_ok(not g.restore_code(code), "r6: a plain code older than this game's last save is still refused (%s)" % g.restore_error)
+	_ok(g.restore_code(code, true), "r6: the cloud's newer game comes back though its clock is older (%s)" % g.restore_error)
+	g.test_clock_s = 4000.0
+	g.buy_asset("coin", "BTC", 1.0e9)
+	g.test_clock_s = 4050.0   # after the buy's own mark, so only the lock can refuse
+	g.save_game()
+	var code2: String = g.backup_code()
+	g.test_clock_s = 4100.0
+	_ok(g.stake("BTC", 1.0), "r6: coins are locked")
+	_ok(not g.restore_code(code2) and not g.restore_code(code2, true), "r6: a code from before the lock can't undo it (%s)" % g.restore_error)
+	g.test_clock_s = 0.0
+	_fresh_device()
 
 
 func _bad_slots() -> void:
