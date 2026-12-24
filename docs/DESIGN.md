@@ -140,6 +140,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - The game remembers screen choices (`Game.ui`): Invest tab, sector filter, chart range.
 - The Away card on Earn says how many hours were paid, that the money is already in your cash, short notes on what happened, and what waits to claim by name (its own Claim). A rewards calendar on Goals gives a gift each day you play; a missed day just waits.
 - Long names end in "..." rather than running into art.
+- Business tab head: the income, with ×2 income as a pill beside it. Service all shows on a phone only when a company needs it. Head office and Compare share one card.
 - Business tab: one row, "+ New" and a "More ▾" drop-down (Fill all, Expand N, Mergers, Head office). Under it a Head office row is always in view (owner, 1.12.x: "I can never find it"): how many upgrades are bought, and the next one's price as a filled chip once you can pay it. On a computer Head office is a tab on the Business section.
 - A greyed button (`Page.set_enabled`, a WAIT `PriceChip`) is still tappable and its tap always says why in a toast (`Page.say_why`, meta `why`; never a shake alone). `reach_test` taps every greyed button it explores and fails on a silent one.
 - Tap a goal to go where you can do it.

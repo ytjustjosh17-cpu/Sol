@@ -264,6 +264,7 @@ func _run() -> void:
 	_check(game.rivals_beaten() >= 1, "beat at least one rival with $1B")
 	# Quality of life: waiting time, streak, tab dots, remembered choices.
 	game.cash = 0.0
+	game.last_tap_at = 0.0   # not tapping now: the wait is income time
 	game.recalc()
 	var e: String = game.eta(game.income_per_hour * 0.5)
 	_check(e.substr(0, 1).is_valid_int() and e.ends_with("min"), "waiting time reads like 30 min (%s)" % e)
@@ -3321,6 +3322,14 @@ func _fixwave(game) -> void:
 	game.cash = 0.0
 	var far: float = game.tap_pace_per_s() * Data.TAP_PLAN_S * 3.0
 	_check(not game.afford_text(far).contains("tapping"), "never promises more tapping than a hand lasts (%s)" % game.afford_text(far))
+	# While you are tapping the wait stays tapping time for longer (it said
+	# "17 min" for a buy a minute of taps away); half a minute later it is
+	# income time again.
+	game.income_per_hour = game.tap_pace_per_s() * (Data.TAP_BEATS_S + Data.TAP_BEATS_NOW_S) * 0.5
+	game.last_tap_at = game.now()
+	_check(game.tapping_beats_income() and game.afford_text(need).contains("tapping"), "while tapping the wait is tapping time (%s)" % game.afford_text(need))
+	game.last_tap_at = game.now() - Data.TAP_NOW_S - 5.0
+	_check(not game.tapping_beats_income() and not game.afford_text(need).contains("tapping"), "taps over: the wait is income time (%s)" % game.afford_text(need))
 	game.income_per_hour = 1.0e9
 	_check(not game.tapping_beats_income() and game.afford_text(game.income_per_hour * 3.0) == "3 h", "with real income the wait is income time (%s)" % game.afford_text(game.income_per_hour * 3.0))
 	game.recalc()
@@ -8500,8 +8509,8 @@ func _loan_terms_check(game) -> void:
 
 func _service_all_tab(game) -> void:
 	## 1.11.2 (the owner serviced companies one by one): the Business tab
-	## always shows Service all; the price on it is what Game charges, and
-	## with nothing due it stays, greyed, as "All serviced".
+	## shows Service all as soon as a company needs it; the price on it is
+	## what Game charges, and with nothing due it goes (a phone) or greys.
 	_new_game(game)
 	game.cash = 1.0e12
 	var n := 0
@@ -8515,14 +8524,16 @@ func _service_all_tab(game) -> void:
 	await process_frame
 	bp.refresh()
 	var btn: Button = bp.find_child("ServiceAll", true, false)
-	_check(btn != null and btn.visible and btn.disabled and btn.text == "All serviced", "service all: on the Business tab, greyed with nothing due (%s)" % (btn.text if btn != null else "none"))
+	_check(btn != null and not btn.visible and btn.disabled and btn.text == "All serviced", "service all: out of the way with nothing due (%s)" % (btn.text if btn != null else "none"))
 	for id in game.biz.keys():
 		game.biz[id]["svc"] = true
 		game.biz[id]["cond"] = 0.3
+	var pill: Button = bp.find_child("BoostPill", true, false)
+	_check(pill != null and pill.is_visible_in_tree() and pill.text == bp.boost_text(), "x2 income is a pill beside the income (%s)" % (pill.text if pill != null else "none"))
 	var due: Array = game.needs_service()
 	var cost: float = game.service_all_cost()
 	bp.refresh()
-	_check(not due.is_empty() and cost > 0.0 and not btn.disabled and btn.text == "Service all · " + game.money_short(cost), "service all: the button shows Game's price (%s, %d due)" % [btn.text, due.size()])
+	_check(not due.is_empty() and cost > 0.0 and btn.visible and not btn.disabled and btn.text == "Service all · " + game.money_short(cost), "service all: the button shows Game's price (%s, %d due)" % [btn.text, due.size()])
 	var before: float = game.cash
 	btn.pressed.emit()
 	var paid: float = before - game.cash   # measured at once (income comes in every frame)

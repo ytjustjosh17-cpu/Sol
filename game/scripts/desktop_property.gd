@@ -11,13 +11,10 @@ extends InvestPage
 ## inspector. The cards' scenes use the quiet sun, so the page keeps one red
 ## sun: the one on the card you could buy.
 ##
-## E1 (economy, 1.4) slots: _extra_stats() adds figures to the summary and
-## _card_line(i) a line on a home's card (tenants, value growth). Both read
-## Game functions only when the game has them (Game.has_method).
+## _card_line(i) is a line on a home's card (tenants, value growth).
 
 var _sum_p: DeskPanel
 var _tabs: Plain.DeskTabs   # Buy | My properties
-var _extra_nodes: Array = []
 var _split: BoxContainer
 var _left: VBoxContainer
 var _right: VBoxContainer
@@ -74,7 +71,7 @@ func _build_desk() -> void:
 	body.add_child(_sum_p)
 	var sb := VBoxContainer.new()
 	_sum_p.body.add_child(sb)
-	_dk_stats = Plain.desk_stats(sb, [["", "", true], ["", ""], ["", ""], ["", ""], ["", ""]], 5)
+	_dk_stats = Plain.desk_stats(sb, [["", "", true], ["", ""], ["", ""], ["", ""]], 4)
 	_dk_hint = UI.label("Rent pays every hour.", Kit.fs_caption(), Plain.sub_col())
 	_dk_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sum_p.body.add_child(_dk_hint)
@@ -257,7 +254,7 @@ func _arrange() -> void:
 	var sw := SIDE_WIDE if cw >= 1360.0 else SIDE_W
 	_right.custom_minimum_size.x = sw if two else 0.0
 	_right.size_flags_horizontal = Control.SIZE_FILL if two else Control.SIZE_EXPAND_FILL
-	(_dk_stats[0].get_parent() as GridContainer).columns = 5 if cw >= 760.0 else 3
+	(_dk_stats[0].get_parent() as GridContainer).columns = 4 if cw >= 640.0 else 2
 	if int(two) != _cols2:
 		_cols2 = int(two)
 		_split.vertical = not two
@@ -346,24 +343,15 @@ func _pick_next() -> int:
 func refresh() -> void:
 	if not Kit.desktop or _dk_table == null:
 		return
-	var todo := 0
-	var todo_gain := 0.0
-	for i in range(Game.property_count()):
-		var nu := next_upgrade(i)
-		if not nu.is_empty():
-			todo += Data.IMPROVEMENTS.size() - upgrades_done(i)
-			todo_gain += float(nu["gain"])
-	_dk_stat(0, "My property", Game.money(Game.props_value()), "What your homes and offices are worth now")
-	_dk_stat(1, "Rent", UI.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income")
+	_dk_stat(0, "My property", Game.money(Game.props_value()), "What your homes and offices are worth now" + _growth_tip())
+	_dk_stat(1, "Rent", UI.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income" + _rent_tip())
 	_dk_stat(2, "Owned", "%d of %d" % [Game.props_owned(), Game.property_count()], "Island estates join the list once the Rebirth tree opens them")
-	_dk_stat(3, "Upgrades to do", str(todo) if Game.props_owned() > 0 else "-", ("The cheapest on each home adds %s rent together" % UI.per_h(todo_gain, true)) if todo > 0 else "Every upgrade is done")
 	var sell_all := 0.0
 	for i in range(Game.property_count()):
 		if Game.prop_owned(i):
 			sell_all += Game.sell_property_value(i)
-	_dk_stat(4, "Sells for", Plain.money(sell_all) if sell_all > 0.0 else "-", "All of it sold today, after %d%% tax" % int(round(Data.SELL_TAX * 100.0)))
+	_dk_stat(3, "Sells for", Plain.money(sell_all) if sell_all > 0.0 else "-", "All of it sold today, after %d%% tax" % int(round(Data.SELL_TAX * 100.0)))
 	_dk_hint.visible = Game.props.is_empty()
-	_refresh_extra()
 	_refresh_cards()
 	_refresh_next()
 	_refresh_list()
@@ -382,36 +370,23 @@ func _apply_tab() -> void:
 	_dk_pups.visible = mine and _dk_pups.visible
 
 
-func _extra_stats() -> Array:
-	## E1 slot: more figures for the summary, [[caption, value, tip], ...].
-	var out: Array = []
-	if Game.props_owned() > 0:
-		var g := Game.props_value_growth()
-		out.append(["Value growth", UI.per_h(g, true) if g > 0.0 else "Fully grown", "What your homes gain in worth an hour: +%d%% a day for %s after you buy, up to +%d%%" % [int(round(Data.PROP_VALUE_GROW * 100.0)), UI.dur(Data.PROP_GROW_DAYS * 86400.0), int(round(Data.PROP_VALUE_GROW * Data.PROP_GROW_DAYS * 100.0))]])
-		var growing := 0
-		for i in range(Game.property_count()):
-			if Game.prop_owned(i) and Game.property_rent_growth(i) < Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS - 0.0001:
-				growing += 1
-		out.append(["Rent still growing", "%d of %d homes" % [growing, Game.props_owned()], "Tenants settle in: rent grows +%d%% a day, up to %s" % [int(round(Data.PROP_RENT_GROW * 100.0)), HomeCard.grow_word()]])
-	return out
+func _growth_tip() -> String:
+	## How the worth and the rent still grow, on the figures they belong to
+	## (they were two more figures on a second row).
+	if Game.props_owned() == 0:
+		return ""
+	var g := Game.props_value_growth()
+	return "\nWorth: %s, +%d%% a day for %s after you buy" % [UI.per_h(g, true) if g > 0.0 else "fully grown",
+		int(round(Data.PROP_VALUE_GROW * 100.0)), UI.dur(Data.PROP_GROW_DAYS * 86400.0)]
 
 
-func _refresh_extra() -> void:
-	## E1's figures join the summary's own grid, so they line up with the rest.
-	var ex := _extra_stats()
-	var grid: Control = _dk_stats[0].get_parent()
-	while _extra_nodes.size() < ex.size():
-		var st := DeskPanel.Stat.new("", "")
-		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(st)
-		_extra_nodes.append(st)
-	for i in _extra_nodes.size():
-		var st: DeskPanel.Stat = _extra_nodes[i]
-		st.visible = i < ex.size()
-		if i < ex.size():
-			st.cap.text = String(ex[i][0])
-			st.set_value(String(ex[i][1]))
-			st.tooltip_text = String(ex[i][2])
+func _rent_tip() -> String:
+	var growing := 0
+	for i in range(Game.property_count()):
+		if Game.prop_owned(i) and Game.property_rent_growth(i) < Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS - 0.0001:
+			growing += 1
+	return "" if growing == 0 else "\nStill growing on %d of %d homes: +%d%% a day, up to %s" % [growing, Game.props_owned(),
+		int(round(Data.PROP_RENT_GROW * 100.0)), HomeCard.grow_word()]
 
 
 func _card_line(_i: int) -> String:

@@ -1,5 +1,11 @@
 # Changelog
 
+## Tidier Business, and waits that make sense
+
+- Business: ×2 income is a small button beside your income, Service all shows only when a company needs it, and Head office and Compare share one card. Your companies start higher up the page.
+- While you are tapping, "Next" shows how long it takes with tapping, not the much longer wait without it.
+- Computer: Property has four figures on one row (the rest are in their tips), and the cash figure has more room.
+
 ## Bug hunt round 3: casino, Landfall sideways, the guide
 
 - Casino: the − and + bet steps work again on Crash, Plinko, Video poker, Races and Tower (they stuck at £1K, then jumped to all your chips); sheets, Roulette and Sic Bo fit big text on small phones; a bet never opens already capped; leaving blackjack mid-hand says what happened; Casino nights hide Buy and the jackpot, and their wins aren't trimmed for it.

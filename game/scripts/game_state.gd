@@ -7753,8 +7753,11 @@ func tap_pace_per_s() -> float:
 
 
 func tapping_beats_income() -> bool:
-	## Companies earn less in an hour than TAP_BEATS_S seconds of steady tapping.
-	return income_per_hour < tap_pace_per_s() * Data.TAP_BEATS_S
+	## Companies earn less in an hour than TAP_BEATS_S seconds of steady tapping
+	## (TAP_BEATS_NOW_S while you are tapping: "17 min" for a buy a minute of
+	## taps away was no help).
+	var tapping := last_tap_at > 0.0 and now() - last_tap_at <= Data.TAP_NOW_S
+	return income_per_hour < tap_pace_per_s() * (Data.TAP_BEATS_NOW_S if tapping else Data.TAP_BEATS_S)
 
 
 func afford_plan(cost: float) -> Dictionary:
