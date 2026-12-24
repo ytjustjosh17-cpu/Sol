@@ -1122,8 +1122,12 @@ const REBIRTH_MIN_NEXT := 1.0e9      # and every later run, on top of its start 
 # as the tree grows: REBIRTH_MIN_NEXT x (points earned in all / REBIRTH_MIN_PTS)
 # to the power REBIRTH_MIN_POW, at most REBIRTH_MIN_TOP.
 const REBIRTH_MIN_PTS := 100.0
-const REBIRTH_MIN_POW := 2.5
-const REBIRTH_MIN_TOP := 1.0e17   # 1.12.x: was 1.0e16; the whole tree made runs of under an hour
+# r7: 2.5 and 1.0e17 until a sitter who holds the combo was measured (runs of
+# 46 minutes from 350 nodes). Kept for the run under way when that changed.
+const REBIRTH_MIN_POW := 3.2
+const REBIRTH_MIN_TOP := 5.0e17
+const REBIRTH_MIN_POW_V57 := 2.5
+const REBIRTH_MIN_TOP_V57 := 1.0e17
 const RBP_REF := 1.0e10              # the points curve's anchor: RBP_A points at this much added (1.11.x)
 # First rebirths bonus (C2, owner: "bigger early rebirths"): rebirth N + 1
 # pays REBIRTH_BONUS[N] on top: x times its points (the extra at most cap,

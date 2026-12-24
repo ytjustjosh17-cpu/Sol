@@ -2233,19 +2233,41 @@ func compare_options(n := 5) -> Array:
 		var nm := _smart_name(o)
 		if k in ["unit", "expand", "step"] and String(biz[id].get("name", "")) != "":
 			nm = String(biz[id]["name"])   # the player's own name for it, as on its card
-		# r7: a unit on its way to a bonus, and a new company, are ranked with
-		# the units that follow. The sheet says what this one buy adds.
-		var gain := float(o[3]) / float(o[0])
-		var with := ""
-		if k == "unit" or k == "open":
-			var g1 := unit_gain(id, 1) if k == "unit" else open_income_preview(id)
-			if absf(g1 - gain) > gain * 1e-6:
-				gain = g1
-				with = "With units up to the next bonus" if k == "unit" else "With stage 1 full"
-		out.append({"o": o, "name": nm, "what": _compare_what(o), "price": float(o[3]), "with": with,
-			"gain": gain, "hours": float(o[0]), "can": cash >= float(o[3]),
-			"tag": demand_tag(id) if k in ["unit", "expand", "step"] else ""})
+		var d := {"o": o, "name": nm, "what": _compare_what(o), "price": float(o[3]),
+			"gain": float(o[3]) / float(o[0]), "hours": float(o[0]), "can": cash >= float(o[3]),
+			"tag": demand_tag(id) if k in ["unit", "expand", "step"] else ""}
+		d.merge(_compare_run(o), true)
+		out.append(d)
 	return out
+
+
+func _compare_run(o: Array) -> Dictionary:
+	## r7: a unit near a milestone and a new company are ranked by a run of
+	## buys (the units up to it, the first stage filled), so the hours are that
+	## run's: {what, gain: what this one buy really adds, run_n: units in the
+	## run, run_price: what they all cost}. {} when the buy pays for itself alone.
+	var id := String(o[2])
+	if String(o[1]) == "unit":
+		var one := unit_gain(id, 1)
+		if one <= 0.0 or float(o[0]) > float(o[3]) / one * (1.0 - 1e-6):
+			return {}
+		var to := int(next_milestone(id)[0])
+		var n := to - int(biz[id]["units"])
+		return {"what": "Unit, up to %d" % to, "gain": one, "run_n": n, "run_price": bulk_cost(id, n), "run_to": to}
+	if String(o[1]) != "open":
+		return {}
+	var c := float(o[3])
+	var dc := _demand_calc
+	_demand_calc = true   # a what-if company, as in _smart_open_opt
+	biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": c, "cond": Data.SERVICE_AT}
+	var cap := capacity(id)
+	var first := biz_income(id)
+	var all := c
+	for k in range(1, cap):
+		all += unit_cost_at(id, k - 1)
+	biz.erase(id)
+	_demand_calc = dc
+	return {"what": "New, with %d units" % cap, "gain": first, "run_n": cap, "run_price": all, "run_to": cap}
 
 
 func _compare_what(o: Array) -> String:
@@ -3403,12 +3425,18 @@ func stake_earn_per_hour(sym: String) -> float:
 	return staked(sym) * stake_rate(sym) * p * _stake_scale()
 
 
-func _stake_scale(extra_sym := "", extra_qty := 0.0) -> float:
-	## Staking pays at most STAKE_CAP of hourly income across ALL coins together.
-	## extra_qty: as if that many more extra_sym coins were locked (for previews).
+func _stake_raw() -> float:
+	## What locked coins would pay an hour with no limit.
 	var raw := 0.0
 	for c in coins.keys():
 		raw += staked(c) * stake_rate(c) * price(c)
+	return raw
+
+
+func _stake_scale(extra_sym := "", extra_qty := 0.0) -> float:
+	## Staking pays at most STAKE_CAP of hourly income across ALL coins together.
+	## extra_qty: as if that many more extra_sym coins were locked (for previews).
+	var raw := _stake_raw()
 	if extra_sym != "" and extra_qty > 0.0:
 		raw += extra_qty * stake_rate(extra_sym) * price(extra_sym)
 	if raw <= 0.0:
@@ -6821,7 +6849,7 @@ func _share_bonus_parts() -> Dictionary:
 	var all_div := base + raw * scale
 	var top := maxf(Data.DIV_CAP_FLOOR, Data.DIV_CAP * biz_h)
 	var total := minf(1.0, top / all_div) if all_div > 0.0 else 1.0
-	var out := {"sector": sec, "scale": scale, "total": total if is_finite(total) else 0.0}
+	var out := {"sector": sec, "scale": scale, "total": total if is_finite(total) else 0.0, "use": all_div / top}
 	if keep:
 		_sb_seen = out
 		_sb_frame = Engine.get_process_frames()
@@ -7495,7 +7523,10 @@ func prop_lease() -> float:
 	## It is rent, so a run plan's rent bonus counts here too, and the plan's
 	## own cut to companies doesn't: "Rent x2" doubles all of it (1.12.13:
 	## Landlord could lower the rent of a few cheap homes).
-	return Data.PROP_LEASE * maxf(0.0, float(_income_parts.get("plain", 0.0))) * run_twist_x("rent") / maxf(0.01, run_twist_x("biz"))
+	## r7: so do Mastery's Rent ranks and a megaproject's Rent perk ("Rent +12%"
+	## paid +0.3%: late on the leases are 98% of rent). Mastery's Everything is
+	## in the company income already.
+	return Data.PROP_LEASE * maxf(0.0, float(_income_parts.get("plain", 0.0))) * run_twist_x("rent") / maxf(0.01, run_twist_x("biz")) * mastery_own_x("rent") * mega_x("rent")
 
 
 func prop_rent(i: int) -> float:
@@ -12938,14 +12969,39 @@ func rb_real(fx: Dictionary, owned := false) -> Dictionary:
 					with = own_r * with + lease * (1.0 if owned else rb_pays("income", fx) / inc)
 					without = own_r * without + lease * (rb_pays("income", fx, -1.0) / inc if owned else 1.0)
 			out[k] = 1.0 - with / without if k in ["speed", "deals"] else with / without - 1.0
-			if (k == "div" and dividends_capped()) or (k == "mine" and mining_capped()):
-				out[k + "_full"] = true   # at the game's limit: more adds nothing until companies earn more
+			if k in ["div", "mine", "stake"]:
+				var real := _rb_capped(k, with / without, fx, owned)
+				if real < 0.0005 and float(out[k]) >= 0.0005:
+					out[k + "_full"] = true   # at the game's limit: more adds nothing until companies earn more
+				else:
+					out[k] = real
 	var have := 0.0 if owned else 1.0
 	if fx.has("level"):
 		out["level"] = start_level_at(rb("level") + have * float(fx["level"]))
 	if fx.has("start"):
 		out["start"] = RebirthTree.start_cash(rb("start") + have * float(fx["start"]))
 	return out
+
+
+func _rb_capped(k: String, f: float, fx: Dictionary, owned: bool) -> float:
+	## r7: what lifting dividends, mining or locked coins x f really pays under
+	## the game's limits on them (a node that crossed its limit said +80% and
+	## paid +11%). The limits follow company income, which fx may lift too.
+	var c := rb_pays("income") / rb_pays("income", fx, -1.0) if owned else rb_pays("income", fx) / rb_pays("income")
+	var use := 0.0   # what they would pay with no limit, over the limit
+	match k:
+		"div": use = float(_share_bonus_parts().get("use", 0.0))
+		"stake": use = _stake_raw() / (maxf(cap_income(), 200.0) * Data.STAKE_CAP)
+		"mine":
+			use = _mine_boosted() / _mine_cap_value()
+			var cap := mine_cap()
+			var more := Data.MINE_CAP_TREE * float(fx.get("mine", 0.0))
+			c *= cap / maxf(0.001, cap - more) if owned else (cap + more) / cap
+	if use <= 0.0 or f <= 0.0:
+		return f - 1.0   # nothing owned to pay yet: the tree's own gain
+	if owned:
+		return minf(use, 1.0) / minf(use / f, 1.0 / c) - 1.0
+	return minf(use * f, c) / minf(use, 1.0) - 1.0
 
 
 func rbp_spent() -> int:
@@ -13230,6 +13286,15 @@ func mastery_x(stat: String) -> float:
 	return x
 
 
+func mastery_own_x(stat: String) -> float:
+	## One stat's own track only, without Everything.
+	var x := 1.0
+	for tr in Data.MASTERY:
+		if String(tr[2]) == stat:
+			x *= 1.0 + float(tr[3]) * mastery_rank(String(tr[0]))
+	return x
+
+
 func mastery_cost(rank: int) -> int:
 	## Points for the next rank, from `rank` ranks owned (held under 1e18, so a
 	## huge rank can never wrap round to a free one; 1.10 play test).
@@ -13434,6 +13499,11 @@ func mega_tick() -> void:
 	var id := String(Data.MEGAPROJECTS[i]["id"])
 	var m: Dictionary = mega.get(id, {})
 	var u := float(m.get("until", 0.0))
+	if u - now() > mega_build_s(int(m.get("stage", 0))):
+		# r7: a clock set ahead and back left days of waiting (mega_hold's push):
+		# never longer than the stage itself.
+		u = now() + mega_build_s(int(m.get("stage", 0)))
+		m["until"] = u
 	if u <= 0.0 or now() < u:
 		return
 	m["until"] = 0.0
@@ -13538,6 +13608,8 @@ func twist_pts_on() -> bool:
 	if float(run_twist().get("pts", 0.0)) <= 0.0:
 		return false
 	var d := twist_days(run_twist_i())
+	if d > 0.0 and now() < run_start() - 3600.0:
+		return false   # r7: a rebirth with the clock ahead, then set back, kept a Race at 0 days for ever
 	return d <= 0.0 or run_age() <= d * 86400.0
 
 
@@ -13568,6 +13640,8 @@ func plan_new(i: int) -> bool:
 	var done = rebirth.get("plans", {})
 	if typeof(done) == TYPE_DICTIONARY and (done as Dictionary).has(String(Data.RUN_TWISTS[i]["id"])):
 		return false
+	if Data.RUN_TWISTS[i].has("race"):
+		return true   # r7: a Race that ran out of time paid nothing, so its first go is still to come
 	for r in past_runs():
 		if int(r["tw"]) == i:
 			return false
@@ -13740,12 +13814,26 @@ func rebirth_at() -> float:
 
 func rebirth_min() -> float:
 	## What this run must add before a rebirth opens: REBIRTH_MIN for the
-	## first run, then REBIRTH_MIN_NEXT, growing with the points
-	## earned in all (it only moves at a rebirth, never during a run).
+	## first run, then the target set at the last rebirth (counters.reb_min),
+	## so an update can never move it during a run. A run begun before r7 has
+	## none kept: it finishes on the old target.
 	if rebirths() == 0:
 		return Data.REBIRTH_MIN
+	var kept = counters.get("reb_min", 0.0)
+	if (kept is float or kept is int) and is_finite(float(kept)) and float(kept) > 0.0:
+		return float(kept)
+	return _reb_target(Data.REBIRTH_MIN_POW_V57, Data.REBIRTH_MIN_TOP_V57)
+
+
+func rebirth_target() -> float:
+	## The target a run starting now gets: REBIRTH_MIN_NEXT, growing with the
+	## points earned in all.
+	return _reb_target(Data.REBIRTH_MIN_POW, Data.REBIRTH_MIN_TOP)
+
+
+func _reb_target(power: float, top: float) -> float:
 	var x := maxf(1.0, float(rebirth.get("earned", 0)) / Data.REBIRTH_MIN_PTS)
-	return minf(Data.REBIRTH_MIN_NEXT * pow(x, Data.REBIRTH_MIN_POW), Data.REBIRTH_MIN_TOP)
+	return minf(Data.REBIRTH_MIN_NEXT * pow(x, power), top)
 
 
 func rbp_for(nw: float) -> int:
@@ -13801,7 +13889,11 @@ func rebirth_forecast() -> Dictionary:
 	var at := worth_step(nw * 2.0)
 	var target := at - run_start_worth()
 	var now_pts := rebirth_pending()
-	var later := with_bonus(with_twist(rbp_for(target)), target)
+	var later_pts := rbp_for(target)
+	# r7: a Race's extra points are not promised past its time, at today's income.
+	var lim := twist_days(run_twist_i()) * 86400.0
+	var wait_s := maxf(0.0, at - net_worth()) / maxf(income_per_hour, 1e-9) * 3600.0
+	var later := with_bonus(later_pts if lim > 0.0 and run_age() + wait_s > lim else with_twist(later_pts), target)
 	var pct := roundi(100.0 * float(later - now_pts) / float(now_pts)) if now_pts > 0 else 0
 	return {"now": now_pts, "at": at, "later": later, "pct": pct}
 
@@ -13920,6 +14012,7 @@ func do_rebirth() -> int:
 		claim_all()
 	recalc()
 	got = maxi(got, rebirth_pending())
+	var plan_met := twist_pts_on()
 	unlock_tick()   # C1: what this run reached stays open
 	# 1.10: Past runs (Records): this run, kept for good with the tree.
 	var past := {"n": rebirths() + 1, "days": maxf(0.0, now() - run_start()) / 86400.0, "gain": run_gain(), "pts": got, "tw": run_twist_i(), "at": now()}
@@ -13961,7 +14054,7 @@ func do_rebirth() -> int:
 	var runs := past_runs()
 	runs.append(past)
 	rebirth["runs"] = runs.slice(maxi(0, runs.size() - PAST_RUNS_MAX))
-	if float(run_twist()["pts"]) > 0.0:
+	if plan_met:   # (a Race that missed its time keeps its first-go points)
 		var pl = rebirth.get("plans", {})
 		var plans: Dictionary = pl if typeof(pl) == TYPE_DICTIONARY else {}
 		plans[String(run_twist()["id"])] = 1
@@ -13969,6 +14062,7 @@ func do_rebirth() -> int:
 	rebirth["bp"] = _blueprints_save(d.get("biz", {}), rebirth.get("bp", {}))
 	_rb_cache = {}
 	counters["run_started"] = now()
+	counters["reb_min"] = rebirth_target()   # r7: this run's own target, kept to its end
 	counters["run_twist"] = 0.0     # C4: Calm until a twist is picked
 	counters["twist_pick"] = 1.0
 	counters.erase("run_1b_s")     # this run's times start again (the bests stay)
@@ -13978,6 +14072,7 @@ func do_rebirth() -> int:
 	counters["run_best_day"] = 0.0
 	counters["run_day_earned"] = 0.0
 	counters["run_best_day_at"] = 0.0
+	counters["day_earned"] = 0.0   # r7: or the last run's money from today came back as this run's best day
 	counters["run_earned"] = 0.0   # 1.8.1: the head start comes back
 	cash = RebirthTree.start_cash(rb("start"))
 	_rebirth_gift(d.get("biz", {}))   # C2: the first companies come open

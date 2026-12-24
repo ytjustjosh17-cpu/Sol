@@ -189,7 +189,7 @@ func _session(visit_s: float) -> void:
 		g.start_boost()
 	# 1.11: Landfall's x2 at the start of a later visit's tapping, as a
 	# player would use it.
-	if _lf_on() and OS.get_environment("SIM_LF_X2") != "0" and sess_i == 2 % session_n and g.lf_boost_have() and g.lf_boost_start():
+	if _lf_on() and OS.get_environment("SIM_LF_X2") != "0" and (g.run_gain() > g.rebirth_min() * 0.02 if sit else sess_i == 2 % session_n) and g.lf_boost_have() and g.lf_boost_start():
 		lf_log["boosts"] += 1
 	# Deals turn up while playing; the robot takes every one.
 	if trader != "nodeals":
@@ -206,7 +206,7 @@ func _session(visit_s: float) -> void:
 			# over their real length (20 s of taps at 3 a second, 10 min of Rush).
 			if g.last_sun == "frenzy":
 				g.frenzy_until = 0.0
-				g._earn(_frenzy_tap() * Data.FRENZY_S * 3.0)
+				g._earn(_frenzy_tap() * Data.FRENZY_S * (_taps_s() if sit else 3.0))
 			elif g.last_sun == "rush":
 				g.rush_until = 0.0
 				g._earn(g.rush_per_hour() * Data.RUSH_S / 3600.0)   # boosts add up, as the game pays it
@@ -214,8 +214,7 @@ func _session(visit_s: float) -> void:
 	# not spent tapping.
 	var rec_s := _vid_record() if videos_on else 0.0
 	var tap_start: float = g.total_earned
-	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else ("1" if desk == "active" else "3"))
-	rate = minf(rate, Data.TAP_CAP_S)   # the game pays at most TAP_CAP_S taps a second (an auto clicker at 50 a second gets 7)
+	var rate := _taps_s()
 	var taps := int(maxf(0.0, active_s - rec_s - (lf_s if visit_s == active_s else 0.0)) * rate)
 	# Taps never tire (owner 1.11.x removed "Tired"): every tap pays in full,
 	# as tap() does. The auto clicker has its own heat inside the game (a1
@@ -235,7 +234,7 @@ func _session(visit_s: float) -> void:
 			g.boost_until = g.now()
 		# Taps come in bursts of about 40 s (120 taps), so combos build up and
 		# drop like a real thumb's would (1.2 combo pay).
-		var cb: float = g.combo_mult(i % 120 + 1)
+		var cb: float = g.combo_mult((i if sit else i % 120) + 1)   # a sitter holds the combo through each 2-minute stretch
 		g.tap(cb)
 	var tapped: float = g.total_earned - tap_start
 	if again > 0:
@@ -267,7 +266,7 @@ func _session(visit_s: float) -> void:
 		g._earn(g.rush_per_hour() * maxf(0.0, g.rush_until - g.now()) / 3600.0)
 		g.rush_until = 0.0
 	if g.frenzy_active():
-		g._earn(_frenzy_tap() * maxf(0.0, g.frenzy_until - g.now()) * 3.0)
+		g._earn(_frenzy_tap() * maxf(0.0, g.frenzy_until - g.now()) * (_taps_s() if sit else 3.0))
 		g.frenzy_until = 0.0
 	_v13()
 	if OS.get_environment("SIM_FULL") == "1":
@@ -296,6 +295,12 @@ func _session(visit_s: float) -> void:
 			day, int(hh), int(fmod(hh, 1.0) * 60.0), g.money_short(g.net_worth()), g.money_short(g.income_per_hour),
 			g.money_short(float(d0["cash"])), int(active_s * rate), g.money_short(tapped), g.money_short(claimed), g.money_short(cash_pre),
 			g.money_short(maxf(0.0, cash_pre - g.cash)), ", ".join(_diff(d1, _snap())) if not _diff(d1, _snap()).is_empty() else "nothing"])
+
+
+func _taps_s() -> float:
+	## Taps a second: SIM_TAPS, at most what the game pays (an auto clicker at 50 a second gets 7).
+	var v := OS.get_environment("SIM_TAPS")
+	return minf(float(v if v != "" else ("1" if desk == "active" else "3")), Data.TAP_CAP_S)
 
 
 func _spend() -> void:
@@ -388,7 +393,8 @@ func _spend() -> void:
 		var mnx: Dictionary = g.mega_next()
 		if not mnx.is_empty() and float(mnx["cost"]) <= g.cash * 0.6:
 			var mperks: Array = mnx["perks"]
-			if g.mega_buy("biz" if "biz" in mperks else String(mperks[0])):
+			var mp := OS.get_environment("SIM_PERK")   # SIM_PERK=rent: that perk wherever it is offered
+			if g.mega_buy(mp if mp in mperks else ("biz" if "biz" in mperks else String(mperks[0]))):
 				bought = true
 				print("  MEGA %s stage %d on day %.1f" % [String(Data.MEGAPROJECTS[int(mnx["i"])]["id"]), int(mnx["stage"]) + 1, (g.sim_time - g.started_at) / 86400.0])
 		# Synergies when they pay back within about a day.
@@ -721,13 +727,14 @@ func _spend_rbp() -> void:
 # default 1), left open between. SIM_DESK_OLD=1 plays the same by the rules
 # before the desktop away switch: open = live income with no cap, and every
 # open second counts as play.
-const SIT_MIN_MINUTES := 120.0
-const SIT_MIN_ALL := 60.0   # with the whole tree and 60 Mastery ranks (sitter all)
+const SIT_MIN_MINUTES := 90.0
+const SIT_MIN_LATE := 80.0   # past 90 nodes, and the whole tree with 60 Mastery ranks (sitter all)
 var sit_min := SIT_MIN_MINUTES
 var more_runs := 0       # rebirths since the whole tree was owned (SIM_MORE)
 var run_open_d := 0.0    # the day of this run its rebirth opened
 var sit_mode := false
-var sit := OS.get_environment("SIM_SIT") == "1"
+var sit := OS.get_environment("SIM_SIT") == "1"   # r7: holds the combo, takes the x2 and Landfall when they pay most
+var lf_sit_day := -1
 var sat_s := 0.0
 var sat_runs: Array = []
 var desk := OS.get_environment("SIM_DESK")
@@ -813,15 +820,20 @@ func _run() -> void:
 		# full speed for hours, a rebirth the moment one opens.
 		sit_mode = true
 		sit = true
-		days = 3
+		days = 4   # the quickest runs come on days 2 to 4 (r7: 2 days missed one of 70 minutes)
 		args = args.slice(1)
 		if args.size() > 0 and args[0] == "all":
 			# The worst case there is: the whole tree and 60 Mastery ranks.
 			args = args.slice(1)
-			sit_min = SIT_MIN_ALL
+			sit_min = SIT_MIN_LATE
 			OS.set_environment("SIM_NODES", str(RebirthTree.nodes().size() - 1))
 			if OS.get_environment("SIM_RANKS") == "":
 				OS.set_environment("SIM_RANKS", "60")
+		elif args.size() > 0 and int(args[0]) > 0:
+			# r7: any number of nodes (sitter 200, sitter 350).
+			sit_min = SIT_MIN_LATE
+			OS.set_environment("SIM_NODES", args[0])
+			args = args.slice(1)
 		OS.set_environment("SIM_REBIRTH", "asap")
 		OS.set_environment("SIM_TAPS", str(Data.TAP_CAP_S))
 		if OS.get_environment("SIM_NODES") == "":
@@ -889,6 +901,7 @@ func _run() -> void:
 			g.rebirth["nodes"][String(pick["id"])] = true
 			g.rebirth["earned"] = int(g.rebirth.get("earned", 0)) + int(pick["cost"])
 			g._rb_cache = {}
+		g.counters["reb_min"] = g.rebirth_target()   # as the last rebirth set it
 		g.cash = RebirthTree.start_cash(g.rb("start"))
 		g.level = g.start_level()
 		g.counters["run_start_cash"] = g.cash
@@ -910,6 +923,7 @@ func _run() -> void:
 			ranks[tid] = int(ranks.get(tid, 0)) + 1
 		g.rebirth["mastery"] = ranks
 		g.rebirth["earned"] = g.rbp_spent()
+		g.counters["reb_min"] = g.rebirth_target()
 		print("RANKS %s, %d points in all, tree complete: %s, rebirth from %s" % [str(ranks), g.rbp_spent(), g.tree_complete(), g.money_short(g.rebirth_min())])
 	# SIM_CASINO=1: the Sol Casino node owned from the start, so the first run
 	# has the Casino company (to measure it on the usual milestones).
@@ -974,9 +988,12 @@ func _run() -> void:
 			# A long desktop sitting is played as back-to-back 11-minute
 			# stretches (a boost each, deals and suns as they come).
 			# 1.11: Landfall's matches make their visit longer (_lf_plan).
-			var lf_t := _lf_plan() if _lf_on() and si == 1 % sessions.size() else 0.0
+			var lf_t := _lf_plan() if _lf_on() and not sit and si == 1 % sessions.size() else 0.0
 			var left := float(s[1]) + lf_t
 			while left > 0.0:
+				if sit and _lf_on() and lf_sit_day != day and g.run_gain() > g.rebirth_min() * 0.15:
+					lf_sit_day = day   # today's Landfall matches once they pay well, late in a run
+					left += _lf_plan()
 				var part := minf(left, 120.0) if sit else (minf(left, 660.0) if desk == "active" else left)
 				left -= part
 				if desk != "" and not desk_old:
@@ -1748,7 +1765,7 @@ func _vid_studio() -> void:
 			vid_log["goals"] += 1   # (its golden sun is caught for you: a buff pays as the robot's caught suns do)
 			if g.last_sun == "frenzy":
 				g.frenzy_until = 0.0
-				g._earn(_frenzy_tap() * Data.FRENZY_S * 3.0)
+				g._earn(_frenzy_tap() * Data.FRENZY_S * (_taps_s() if sit else 3.0))
 			elif g.last_sun == "rush":
 				g.rush_until = 0.0
 				g._earn(g.rush_per_hour() * Data.RUSH_S / 3600.0)   # boosts add up, as the game pays it

@@ -60,7 +60,7 @@ With the best plan each time, seeds 1 and 2: every run from the third takes 6.0 
 
 **Run plans** (`Data.RUN_TWISTS` 4 to 8). Each changes a rule, for 5% to 20% more points, and `PLAN_FIRST_PTS` (10%) more the first time it is finished (`rebirth["plans"]`). Race gives 0.9 of your last run's days, never under 3 or over 10.
 
-The sitter (tapping flat out from 90 nodes, every blueprint owned; 120 minutes is the least allowed), quickest run in minutes: Calm 202, Specialist 256, Open market 186, Builder 152, Race 202, Hands off 216. The committed check plays the worst case: Builder every run, with every blueprint. `SIM_TWIST=calm` or a plan's id plays another.
+The sitter (tapping flat out from 90 nodes, every blueprint owned; measured with the soft robot, the true minutes are in "Round 7: the real sitter"), quickest run in minutes: Calm 202, Specialist 256, Open market 186, Builder 152, Race 202, Hands off 216. The committed check plays the worst case: Builder every run, with every blueprint. `SIM_TWIST=calm` or a plan's id plays another.
 
 Farming: rebirthing the moment one opens (`SIM_REBIRTH=asap`, seed 1) gives runs of 3.8 to 5.6 days and 228 nodes on day 60, against 349 at the Good time. A plan is picked once, in the first hour, so it can't be switched for its best moments.
 
@@ -94,11 +94,13 @@ Cause: 7 taps a second paid roughly 60 to 100 times what the companies did (work
 - `TAP_INCOME_SHARE` 0.0006 to 0.0001; `tap_base` 2.5 x 1.9 a level to 4 x 1.7 (`TAP_GROW`).
 - `tap_tree_x()`: the tree's tap bonus in full to +100%, then its square root.
 - `INCOME_SCALE` 1.95 to 2.35, so the normal pace holds.
-- `rebirth_min()`: £1B x (points earned in all / 100)^2.5, at most £10Qa. It opens before the rate robot chooses to rebirth in every run checked (runs 1 to 6, seed 1, 60 days), so slower players don't meet it.
+- `rebirth_min()`: £1B x (points earned in all / 100)^2.5, at most £10Qa (steeper since round 7). It opens before the rate robot chooses to rebirth in every run checked (runs 1 to 6, seed 1, 60 days), so slower players don't meet it.
 
 Normal robot, seeds 1 / 2 / 3: first rebirth opens 3.75 / 3.53 / 3.94 before, 3.75 on all after; £10B 8.75 on all before, 9.34 / 8.94 / 9.34 after; 90% 14.9 / 14.8 / 14.9 before, 15.3 / 15.5 / 15.3 after. Rate robot: runs 3 and 4 took 18.0 and 8.0 days before, 18.2 and 9.2 after.
 
-Check: `pacing_sim -- sitter` (check_all lane c) fails if a run from 90 nodes takes under 2 hours of flat-out tapping (`SIT_MIN_MINUTES`).
+The "After" minutes came from a soft robot (it dropped its combo every 17 seconds and never used an x2): see "Round 7: the real sitter" for the true ones.
+
+Check: `pacing_sim -- sitter` (check_all lane c), limits in "Round 7: the real sitter".
 
 ## 1.12.x: fixed prices (robot before and after)
 
@@ -129,6 +131,34 @@ Exploits: nothing bought here can be sold back or counts in net worth (the bot's
 Fun score gap 3: days 5 to 8 repeated the same buys, with only Property and the Bank new in days 4 to 8. Now the 5th, 6th and 7th days played each bring a one-day event on Goals (`Data.WEEK_ONE`): three goals from the city events' metrics, and `WEEK_ONE_REWARD_H` (2) hours of reward income for all three. The goals are ones a normal visit meets (expansions, a deal, boosts, a rival, a goal, a property, taps); the robot wins two or three of the three days (seed 1: Trade fair and Rivals' race; seed 2: Rivals' race). At most 6 hours of income in all, once ever.
 
 Robot, 40 days, Completion 90% day, seeds 1 to 6 (after part 2 / after this): normal 14.9 / 15.0, keen 14.6 / 14.5, greedy 15.7 / 15.6 (this: 15.3 14.8 14.8 15.3 14.9 14.8; 14.5 14.5 14.5 14.5 14.3 14.5; 15.3 15.9 15.5 15.9 15.5 15.5). Fun score, measured half: 38.6 (the probe's beats count goals, but its "first-ever things" don't include events; the rebirth curve's noise is larger than this change).
+
+## Round 7: the real sitter, and rent perks (robot before and after)
+
+The sitter robot was soft: it dropped its combo every 17 seconds and never used an x2, Landfall or a Frenzy as a player would. The real one (`SIM_SIT=1`) holds the combo through each 2-minute stretch, uses its x2 and plays Landfall once they pay, and taps at 7 a second. Quickest run in minutes, seed 1:
+
+| Start | Before | After |
+|---|---|---|
+| 90 nodes: Builder / any other plan | 58 / not measured | 92 / 118 |
+| 200 nodes: Builder / Calm / Landlord | 50 / 52 / 50 | 85 / 88 / 90 |
+| 350 nodes: Builder / Calm / Landlord | 46 / 46 / 46 | 127 / 194 / 200 |
+| Whole tree and 60 ranks: Builder / any other plan | 52 / not measured | 86 / 134 |
+
+"Before" is one or two days of play, "after" four: the quickest runs come mid-tree, on days 2 to 4, so a two-day robot misses them. The rest at 200 nodes: Open market 92, Race 100, Hands off 118, Crypto boom 121, Specialist 126.
+
+- `REBIRTH_MIN_POW` 2.5 to 3.2 and `REBIRTH_MIN_TOP` 1.0e17 to 5.0e17. Tried and dropped: powers of 3.0 (72 minutes) and 3.1 (70 minutes on day 3), 3.3 (not needed), tops of 1.0e18 (slow players waited to the end of 10 of 25 late runs, 4% longer on average) and 3.0e17 (76 minutes with 60 ranks).
+- **The target never moves during a run.** `do_rebirth()` keeps it in `counters.reb_min`; a run begun before the change has none, and ends on the old rule (`REBIRTH_MIN_POW_V57`, `REBIRTH_MIN_TOP_V57`).
+
+Normal play (rate robot) rebirths on the same days, or within a visit:
+
+| Player | Mean run from the 4th, before | After |
+|---|---|---|
+| Seed 1, 180 days | 6.1 days | 6.1 days |
+| Two visits of 15 minutes a day, 250 days | 8.3 days | 8.2 days |
+| Once a day, 100 days | same day for all 6 rebirths | same |
+
+**Rent perks.** "Rent +12%" (a megaproject) and Mastery's Rent ranks (+3%) paid 0.0% to 0.3%, as the leases are 98% or more of rent. `prop_lease()` now takes both. 90% completion: 15.5 / 15.5 / 15.3 days before and after (seeds 1 / 2 / 3), and 70 days with Rent picked every time rebirth on the same days.
+
+Check: `pacing_sim -- sitter` (90 nodes, `SIT_MIN_MINUTES` 90), `sitter 200`, `sitter 350` and `sitter all` (`SIT_MIN_LATE` 80), all in check_all lane c.
 
 ## 1.12.13: Landlord's rent counts the leases (robot before and after)
 
@@ -992,7 +1022,7 @@ Neither pays anything: Past runs is a list, and a City event's prize is a badge.
 
 Ranks were added into the tree's total, so beside the whole tree a "+2%" rank paid about +0.2%. `Game.mastery_x()` now multiplies after the tree.
 
-With the whole tree a flat-out sitter had runs of 50 to 74 minutes before any rank: the target stopped growing at `REBIRTH_MIN_TOP` (£10Qa). It is now £100Qa (1.0e17). It only matters past about 63,000 points earned. Whole-tree Builder sitter with 60 ranks (`pacing_sim -- sitter all`, in check_all, at least 60 minutes), seeds 1 and 1234; and the rate robot from a new game to the whole tree (58 runs past 63,000 points a seed, seeds 1 / 2):
+With the whole tree a flat-out sitter had runs of 50 to 74 minutes before any rank: the target stopped growing at `REBIRTH_MIN_TOP` (£10Qa). It is now £100Qa (1.0e17). It only matters past about 63,000 points earned. Whole-tree Builder sitter with 60 ranks (`pacing_sim -- sitter all`, in check_all; the limit was 60 minutes, 80 since round 7), seeds 1 and 1234; and the rate robot from a new game to the whole tree (58 runs past 63,000 points a seed, seeds 1 / 2):
 
 | `REBIRTH_MIN_TOP` | Sitter, minutes a run | Longest run, days | Opened in the same visit as its Good time |
 |---|---|---|---|

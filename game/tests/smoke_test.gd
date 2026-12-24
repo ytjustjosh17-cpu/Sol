@@ -4280,7 +4280,8 @@ func _choices(game) -> void:
 	var unit_ok := false
 	for d in opts:
 		var o: Array = d["o"]
-		_check(is_equal_approx(float(d["hours"]) * float(d["gain"]), float(d["price"])), "choices: %s's payback is its price / its gain" % String(d["name"]))
+		if not d.has("run_n"):
+			_check(is_equal_approx(float(d["hours"]) * float(d["gain"]), float(d["price"])), "choices: %s's payback is its price / its gain" % String(d["name"]))
 		if String(o[1]) == "unit" and not unit_ok:
 			var id := String(o[2])
 			_check(is_equal_approx(float(d["price"]), game.unit_price(id)), "choices: a unit row shows the unit's price")
@@ -4291,6 +4292,7 @@ func _choices(game) -> void:
 			_check(absf((game.biz_income(id) - i0) - float(d["gain"])) <= float(d["gain"]) * 1e-6, "choices: the income added is the gain shown (%s/h)" % game.money_short(float(d["gain"])))
 			unit_ok = true
 	_check(unit_ok, "choices: a unit was among the best buys")
+	_compare_r7(game)
 	game.cash = 0.0
 	var o0: Array = game.compare_options(1)
 	_check(o0.size() == 1 and not bool(o0[0]["can"]) and not game.compare_buy(o0[0]["o"]), "choices: no buy without the money")
@@ -4298,7 +4300,57 @@ func _choices(game) -> void:
 	game.recalc()
 
 
+func _compare_r7(game) -> void:
+	## r7: Compare said a new company, or a unit near a milestone, adds 2 to 3
+	## times what the one buy really adds: every row's gain is now measured.
+	var ComparePage = load("res://scripts/compare_page.gd")
+	var keep: Dictionary = game.biz.duplicate(true)
+	var kept_cash: float = game.cash
+	var fid: String = String(game.biz.keys()[1])
+	game.biz[fid]["stage"] = 5
+	game.biz[fid]["units"] = 23
+	game.cash = 1.0e15
+	game.recalc()
+	var seen := {}
+	for d in game.compare_options(60):
+		var o: Array = d["o"]
+		var kind := String(o[1])
+		if not kind in ["unit", "open", "step"]:
+			continue
+		var b0: Dictionary = game.biz.duplicate(true)
+		var c0: float = game.cash
+		game.demand_hold = true
+		game.recalc()
+		var i0: float = game.business_per_hour()
+		var one: Dictionary = {}
+		for e in game.compare_options(60):
+			if e["o"][1] == o[1] and e["o"][2] == o[2]:
+				one = e
+		if not one.is_empty() and game.compare_buy(one["o"]):
+			game.recalc()
+			var got: float = game.business_per_hour() - i0
+			_check(absf(got - float(one["gain"])) <= absf(got) * 0.01, "r7 compare: %s %s adds what it says (%s, paid %s)" % [kind, String(o[2]), game.money_short(float(one["gain"])), game.money_short(got)])
+			if one.has("run_n"):
+				seen[kind] = true
+				var words: String = ComparePage.buy_words(one)
+				_check(words.contains(game.money_short(float(one["gain"]))) and words.contains(game.money_short(float(one["run_price"]))) and float(one["run_price"]) > float(one["price"]), "r7 compare: %s says the run it pays back with (%s)" % [kind, words])
+				if kind == "unit":
+					game.buy_units(String(o[2]), int(one["run_n"]) - 1)
+					game.recalc()
+					var all: float = game.business_per_hour() - i0
+					_check(absf(float(one["run_price"]) / all - float(one["hours"])) <= float(one["hours"]) * 0.01, "r7 compare: the units up to the milestone pay back in the hours shown")
+		game.demand_hold = false
+		game.biz = b0
+		game.cash = c0
+		game.recalc()
+	_check(seen.has("unit") and seen.has("open"), "r7 compare: a unit near a milestone and a new company were both checked")
+	game.biz = keep
+	game.cash = kept_cash
+	game.recalc()
+
+
 func _c3(game) -> void:
+	_rent_r7(game)
 	## C3 (1.9): megaprojects. Shut until every company is owned; one stage at
 	## a time, paid then built, with the perk picked from the project's two
 	## and paid once built; the money counts in net worth; a finished project
@@ -4329,6 +4381,12 @@ func _c3(game) -> void:
 	_check(absf(game.net_worth() - nw0) < nw0 * 1e-9 and is_equal_approx(game.cash, float(nx["cost"])), "c3: what is paid counts in net worth (building never lowers it)")
 	_check(is_equal_approx(game.biz_income("shop"), inc0) and absf(game.mega_left() - Data.MEGA_BUILD_H[0] * 3600.0) < 5.0, "c3: the perk waits for the build (%s left)" % UI.dur(game.mega_left()))
 	var id0 := String(Data.MEGAPROJECTS[0]["id"])
+	_check(load("res://scripts/mega_page.gd").building_text(id0) == "Building: " + load("res://scripts/mega_page.gd").perk_text(stat), "r7 c3: the page says the perk being built (%s)" % load("res://scripts/mega_page.gd").building_text(id0))
+	# r7: a clock set ahead (its time away held back) and then put right never
+	# leaves a stage waiting longer than it takes to build.
+	game.mega_hold(7.0 * 86400.0)
+	game.mega_tick()
+	_check(absf(game.mega_left() - game.mega_build_s(0)) < 5.0, "r7 c3: a clock put back leaves at most the stage's own time (%s)" % UI.dur(game.mega_left()))
 	game.mega[id0]["until"] = game.now() - 1.0
 	game.mega_tick()
 	game.recalc()
@@ -5005,6 +5063,7 @@ func _c4(game) -> void:
 		_check(game.rebirth_pending() == base and not game.twist_pts_on() and not game.twist_picking(), "c4: %s with the clock set back gives no extra and no new pick" % String(t["id"]))
 		game.counters["clock_seen"] = cs0
 		game.counters["run_started"] = game.now() - 86400.0
+	_race_r7(game)
 	_check(Data.RUN_TWISTS[0]["pts"] == 0.0 and Data.RUN_TWIST_OFFERS.size() > 0, "c4: Calm is the plain choice")
 	# Saved with the game, and a new rebirth starts Calm again until picked.
 	game.counters["run_twist"] = 2.0
@@ -5015,6 +5074,106 @@ func _c4(game) -> void:
 	game.do_rebirth()
 	_check(game.run_twist_i() == 0 and game.twist_picking(), "c4: each rebirth starts Calm with a new choice")
 	_new_game(game, true)
+
+
+func _rent_r7(game) -> void:
+	## r7: "Rent +12%" (a megaproject) and Mastery's Rent rank lift all of the
+	## rent, the company leases (98% of it late on) too.
+	_new_game(game, true)
+	game.cash = 1.0e18
+	for b in Data.BUSINESSES:
+		game.open_business(String(b["id"]), "Test")
+	for i in 5:
+		game.buy_property(i)
+	game.recalc()
+	var r0: float = game.rent_per_hour()
+	var b0: float = game.business_per_hour()
+	var id := String(Data.MEGAPROJECTS[0]["id"])
+	game.mega[id] = {"stage": 1, "perks": ["rent"], "until": 0.0, "paid": 0.0}
+	game.recalc()
+	var amt := float(Data.MEGA_PERKS["rent"][1])
+	_check(r0 > 0.0 and game.prop_lease() > 0.0 and absf(game.rent_per_hour() / r0 - 1.0 - amt) < 1e-6 and is_equal_approx(game.business_per_hour(), b0), "r7 rent: %s pays +%.2f%%" % [load("res://scripts/mega_page.gd").perk_text("rent"), (game.rent_per_hour() / r0 - 1.0) * 100.0])
+	game.mega = {}
+	game.rebirth["mastery"] = {"rent": 10}
+	game.recalc()
+	_check(absf(game.rent_per_hour() / r0 - 1.3) < 1e-4, "r7 rent: ten Rent ranks (%s) pay +%.2f%%" % [load("res://scripts/mastery_page.gd").effect_text("rent", 10), (game.rent_per_hour() / r0 - 1.0) * 100.0])
+	game.rebirth["mastery"] = {"all": 10}
+	game.recalc()
+	_check(absf(game.rent_per_hour() / r0 - 1.1) < 1e-3, "r7 rent: Everything counts once on the leases (+%.2f%%)" % ((game.rent_per_hour() / r0 - 1.0) * 100.0))
+	game.rebirth["mastery"] = {}
+	# This run's best day starts at nothing after a rebirth on the same day.
+	game.cash = 0.0
+	game._earn(5.0e9)
+	game.cash = game.rebirth_at() * 3.0
+	game.recalc()
+	_check(game.do_rebirth() > 0, "r7 records: (setup) a rebirth")
+	game._earn(1.0)
+	_check(float(game.counters["run_best_day"]) == 1.0 and float(game.counters["best_day"]) >= 5.0e9, "r7 records: this run's best day has only this run's money")
+	_new_game(game, true)
+
+
+func _gate_r7(game) -> void:
+	## r7: the steeper target starts with a run. A save from an older Sol, mid
+	## run or with its rebirth already open, keeps the old target to its end.
+	var reb: Dictionary = game.rebirth.duplicate(true)
+	var cash0: float = game.cash
+	var counts0: Dictionary = game.counters.duplicate(true)
+	game.rebirth["count"] = 5
+	game.rebirth["earned"] = 10000
+	game.counters.erase("reb_min")
+	var old: float = Data.REBIRTH_MIN_NEXT * pow(100.0, Data.REBIRTH_MIN_POW_V57)
+	_check(is_equal_approx(game.rebirth_min(), old) and game.rebirth_target() > old * 5.0, "r7 gate: a run under way keeps its old target (%s, a new run %s)" % [game.money_short(game.rebirth_min()), game.money_short(game.rebirth_target())])
+	game.cash = game.rebirth_at() * 1.2
+	game.recalc()
+	_check(game.can_rebirth(), "r7 gate: a rebirth already open stays open")
+	game.save_game()
+	var d: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	_check(not (d["counters"] as Dictionary).has("reb_min"), "r7 gate: (setup) an older save has no target of its own")
+	var got: int = game.do_rebirth()
+	var mine: float = game.rebirth_min()
+	_check(got > 0 and is_equal_approx(mine, game.rebirth_target()) and is_equal_approx(float(game.counters["reb_min"]), mine), "r7 gate: the next run has the new target (%s)" % game.money_short(mine))
+	game.rebirth["earned"] = int(game.rebirth["earned"]) + 5000
+	_check(game.rebirth_min() == mine and game.rebirth_target() > mine, "r7 gate: the target never moves during a run")
+	game.counters["reb_min"] = NAN
+	_check(is_finite(game.rebirth_min()) and game.rebirth_min() > 0.0, "r7 gate: a damaged target falls back to the old rule")
+	game.counters = counts0
+	game.rebirth = reb
+	game._rb_cache = {}
+	game.cash = cash0
+	game.recalc()
+
+
+func _race_r7(game) -> void:
+	## r7: a Race that ran out of time keeps its first-go points, one in time
+	## uses them, and a rebirth made with the clock ahead can't freeze a Race.
+	var race := 0
+	for i in Data.RUN_TWISTS.size():
+		if String(Data.RUN_TWISTS[i]["id"]) == "race":
+			race = i
+	var keep: Dictionary = game.rebirth.duplicate(true)
+	for late in [true, false]:
+		game.rebirth.erase("plans")
+		game.counters["run_twist"] = float(race)
+		game.counters["run_started"] = game.now() - (game.twist_days(race) + (0.5 if late else -0.5)) * 86400.0
+		game.cash = Data.RBP_REF * 1.0e6
+		game.recalc()
+		_check(game.twist_pts_on() == not late and game.do_rebirth() > 0, "r7 race: (setup) a rebirth %s" % ("late" if late else "in time"))
+		_check(game.plan_new(race) == late, "r7 race: a Race %s" % ("too late keeps its first-go points" if late else "in time uses its first go"))
+	# Waiting past a Race's time never promises its extra points.
+	game.counters["run_twist"] = float(race)
+	game.cash = game.rebirth_at() * 1.5
+	game.recalc()
+	game.counters["run_started"] = game.now() - (game.twist_days(race) - 0.04) * 86400.0
+	var fc: Dictionary = game.rebirth_forecast()
+	var tgt: float = float(fc["at"]) - game.run_start_worth()
+	_check(game.twist_pts_on() and int(fc["later"]) == game.with_bonus(game.rbp_for(tgt), tgt), "r7 race: Wait to %s shows the points paid there, after the time is up (%d)" % [game.money_short(float(fc["at"])), int(fc["later"])])
+	game.counters["run_started"] = game.now() + 30.0 * 86400.0
+	_check(not game.twist_pts_on(), "r7 race: a clock set ahead for the rebirth, then back, gives no extra points")
+	game.rebirth = keep
+	game.counters["run_twist"] = 0.0
+	game.counters["run_started"] = game.now() - 86400.0
+	game.counters.erase("reb_min")
+	game.recalc()
 
 
 func _plans(game, page) -> void:
@@ -5101,6 +5260,8 @@ func _c2(game) -> void:
 	## same points as before, the forecast and Good time read from the game,
 	## and every rebirth opens the first companies.
 	_new_game(game, true)
+	_gate_r7(game)
+	_new_game(game, true)
 	# 1.11.x (owner): the square root of what the run added, £10B 100, £40B
 	# 200, £90B 300, £1T 1,000; past the soft cap (£1T) far more slowly.
 	var sq_ok: bool = game.rbp_for(1.0e10) == 100 and game.rbp_for(4.0e10) == 200 and game.rbp_for(9.0e10) == 300 and game.rbp_for(1.0e12) == 1000
@@ -5117,7 +5278,7 @@ func _c2(game) -> void:
 	var gates: Array = []
 	for pts in [50, 100, 1200, 6000, 400000]:
 		game.rebirth["earned"] = pts
-		gates.append(game.rebirth_min())
+		gates.append(game.rebirth_target())
 	game.rebirth["earned"] = earned_was
 	_check(gates[0] == Data.REBIRTH_MIN_NEXT and gates[1] == gates[0] and gates[2] > gates[1] * 100.0 and gates[3] > gates[2] and gates[4] == Data.REBIRTH_MIN_TOP, "gate: a rebirth opens at more as the points earned grow (%s)" % str(gates.map(func(v: float) -> String: return game.money_short(v))))
 	var nodes_was: Dictionary = (game.rebirth["nodes"] as Dictionary).duplicate()
@@ -5150,7 +5311,7 @@ func _c2(game) -> void:
 		if b_extra == 0:   # 1.11.x: the second rebirth's flat bonus is folded into the curve
 			_check(b_now == 100 and not b_line.contains("bonus"), "c2: rebirth %d pays the curve alone (%d)" % [bi + 1, b_now])
 			continue
-		_check(b_now == 100 + b_extra and int(game.rebirth_forecast()["now"]) == b_now and b_line.contains("Now: %s pts" % game.group(b_now)) and b_line.contains("First rebirths bonus: +%s points." % game.group(b_extra)), "c2: rebirth %d at £10B pays %d with its bonus, and the page says so (%s)" % [bi + 1, b_now, b_line.replace("\n", " ")])
+		_check(b_now == 100 + b_extra and int(game.rebirth_forecast()["now"]) == b_now and b_line.contains("Now: %s pts" % game.group(b_now)) and b_line.contains("Includes %s bonus points (first rebirths)." % game.group(b_extra)), "c2: rebirth %d at £10B pays %d with its bonus, and the page says so (%s)" % [bi + 1, b_now, b_line.replace("\n", " ")])
 	game.rebirth["count"] = n_bonus
 	_check(game.rebirth_pending() == 100 and not page.forecast_line().contains("bonus"), "c2: the third rebirth has no bonus")
 	game.cash = 1.0e21

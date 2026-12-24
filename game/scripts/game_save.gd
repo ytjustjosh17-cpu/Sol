@@ -648,6 +648,9 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 		return false
 	load_held()
 	recalc()
+	if _redo_goals:
+		_redo_goals = false
+		_redo_earn_goals()   # r7: "Earn £X" was set from the poor run after the rebirth: sized for this one
 	GameLog.info("save", "Restored from %s (%s)" % ["an older copy" if local_copy else "backup code", GameLog.bytes(n)])
 	changed.emit()
 	return true
@@ -696,6 +699,7 @@ func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}) -
 	return ""
 
 
+var _redo_goals := false   # today's goals came back from another run (_keep_live)
 var _copy_at := 0.0   # the restored copy's own saved_at (before it is set to now)
 
 
@@ -731,6 +735,7 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 					t["progress"] = 0.0
 					t.erase("claimed")
 			d[pair[0]] = fresh
+			_redo_goals = _redo_goals or _runs(d) != _runs(live)
 	if _runs(d) != _runs(live):
 		return
 	# The Bot Trader's own trades since: a loss isn't undone (money put in or
