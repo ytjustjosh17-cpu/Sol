@@ -3485,6 +3485,14 @@ class BetBar extends HBoxContainer:
 			Motion.shake(_mid)
 			return
 		Kit.tick()
+		# Autoplay stops while you type: between two autospins the sheet opened,
+		# the next spin ran under it, and the new bet then set the price of the
+		# free spins that spin had won (paid for at the old, small bet).
+		var page: Node = get_parent()
+		while page != null and not page is CasinoGame:
+			page = page.get_parent()
+		if page != null:
+			(page as CasinoGame).stop_auto()
 		if external:
 			type_pressed.emit()
 			return

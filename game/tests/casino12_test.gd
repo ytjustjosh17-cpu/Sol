@@ -54,6 +54,7 @@ func _run() -> void:
 	await _round7()
 	await _short_phone()
 	await _locked_lobby()
+	await _round7_leaving()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -1503,3 +1504,74 @@ func _short_phone() -> void:
 			await create_timer(0.5).timeout
 		main.queue_free()
 		await create_timer(0.3).timeout
+
+
+func _round7_leaving() -> void:
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	for c in root.get_children():
+		if c.name == "Main" or c.has_method("show_page"):
+			c.queue_free()
+	await create_timer(0.3).timeout
+	g.reset_game(true)
+	g.reduce_motion = false
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.recalc()
+	g.buy_chips(1.0e6)
+	main.show_page(3)
+	await create_timer(0.5).timeout
+	# Typing a bet stops autospin: a spin must never run under the sheet.
+	var sp = load("res://scripts/slots_page.gd").new("classic")
+	main.push(sp)
+	await create_timer(0.8).timeout
+	sp._start_auto(25)
+	var i := 0
+	while sp._busy and i < 1200:
+		await process_frame
+		i += 1
+	var gap: bool = sp.auto_on and not sp._busy
+	sp._bet._open_entry()
+	await create_timer(1.5).timeout
+	_ok(gap and kit.has_open() and not sp.auto_on and not sp._busy, "r7: typing a bet between autospins stops autospin (no spin under the sheet)")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	main.pop()
+	await create_timer(0.8).timeout
+	# A Casino night left by a tab mid-climb: the climb cashes out into the night's payout.
+	g.reset_game(true)
+	g.casino["night"] = 2
+	g.casino["night_given"] = 1000.0
+	g.casino["chips"] = 1000.0
+	g.cash = 0.0
+	g.recalc()
+	var lob = load("res://scripts/casino_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(lob)
+	await create_timer(0.8).timeout
+	var cr = load("res://scripts/crash_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(cr)
+	await create_timer(0.8).timeout
+	cr._target_i = 0   # no auto cash out
+	cr._bet.value = 500.0
+	for sd in 200:   # a round that climbs long enough
+		cr._cm.rng.seed = sd
+		var state: int = cr._cm.rng.state
+		if cr._cm.roll() > 3.0:
+			cr._cm.rng.state = state
+			break
+	cr._on_go()
+	await create_timer(1.5).timeout
+	var climbing: bool = cr._running
+	main.show_page(1)
+	await create_timer(1.0).timeout
+	_ok(climbing and not g.night_active() and g.chips() == 0.0 and g.cash > 1000.0, "r7 night: leaving mid-climb pays the cash out back with the night (cash %s, chips stranded %s)" % [g.money(g.cash), g.money(g.chips())])
+	main.queue_free()
+	await create_timer(0.3).timeout

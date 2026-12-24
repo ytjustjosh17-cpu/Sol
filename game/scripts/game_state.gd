@@ -12357,6 +12357,10 @@ func night_end() -> float:
 	## comes back as cash, never more than was given. Returns the cash.
 	if not night_active():
 		return 0.0
+	# Leaving by a tab frees the lobby (which ends the night) before the game
+	# over it: a Crash climb cashes out now, or its win lands after the payout.
+	if is_inside_tree():
+		get_tree().call_group(Lazy.CASINO_SCREENS, "_on_leave")
 	settle_jackpot()
 	var pay := clampf(chips(), 0.0, night_keep())
 	casino["chips"] = 0.0

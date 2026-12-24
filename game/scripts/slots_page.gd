@@ -39,6 +39,7 @@ var _free_n := SlotMath.FREE_SPINS   # how many spins a bought feature gave (its
 var _reveal := false   # the reels are landing a bought feature's scatters
 var _last: Dictionary = {}      # last result, for tests
 var _spin_auto := false   # the spin on the reels is one of autospin's
+var _spin_line := 0.0   # the line bet of the paid spin on the reels
 var _stop_frame := -1           # the frame a reel last clunked to a stop
 
 
@@ -272,7 +273,8 @@ func spin() -> bool:
 	if auto_on:
 		auto_bet += tb
 	# Settled now (saved), shown after.
-	var res := math.spin(line_bet(), false)
+	_spin_line = line_bet()
+	var res := math.spin(_spin_line, false)
 	# Free spins won here go to disk now, not when the reels stop: leaving
 	# the machine (or closing the app) mid-spin can't lose them.
 	var awarded := int(res["free_spins_awarded"])
@@ -370,7 +372,7 @@ func _on_stopped() -> void:
 	if awarded > 0:
 		var was_free := bool(res.get("free", false))
 		if not was_free:
-			_free_line = line_bet()
+			_free_line = _spin_line   # the bet that won them, not one picked since
 			_free_won = 0.0
 			_free_jp = 0.0
 			_free_cost = 0.0   # won, not bought
