@@ -2256,8 +2256,8 @@ func _refresh_next_desk() -> void:
 func _on_next_desk() -> void:
 	if _dk_waking() or _dk_next_target == "":
 		return
-	if Time.get_ticks_msec() - _away_shut_ms < 450:
-		return   # C7: the away card just closed (a double click on Claim) and this card slid under the pointer
+	if Time.get_ticks_msec() - _away_shut_ms < 650:
+		return   # C7: the away card just closed (a double click on Claim: Windows allows 500 ms between its clicks) and this card slid under the pointer
 	Kit.tick()
 	match _dk_next_target:
 		"night":

@@ -2103,6 +2103,7 @@ func _test_v13(game) -> void:
 	_smart_income(game)
 	_rbfix(game)
 	_r2_econ(game)
+	_r3_small(game)
 	_c2(game)
 	_c4(game)
 	_c3(game)
@@ -4940,6 +4941,50 @@ func _c2(game) -> void:
 	game.recalc()
 	_check(game.do_rebirth() > 0 and String(game.biz.get("shop", {}).get("name", "")) == "Corner Test" and String(game.biz.get("food", {}).get("name", "")) == String(Data.BUSINESSES[1]["names"][0]) and game.biz.has("taxi"), "c2: a rebirth opens shop, food and taxi (last run's name kept)")
 	_check(game.income_per_hour > 0.0 and game.rebirth_pending() == 0 and game.do_rebirth() == 0, "c2: they earn from the start, and a second rebirth straight after gives nothing")
+	_new_game(game, true)
+
+
+func _r3_small(game) -> void:
+	## Round 3: a rebirth clears the borrowing history with the loan; text that
+	## isn't a code says so (not the bare "didn't work").
+	_new_game(game, true)
+	game.sim_time = 1.7e9
+	game.cash = 0.0
+	game.take_loan(game.loan_limit(), 0)
+	_check(game.loan_heat() > 0.5, "R3: a loan leaves borrowing heat")
+	game.cash = 2.0e10
+	_check(game.do_rebirth() > 0, "R3: the rebirth went through")
+	_check(game.loan_heat() == 0.0 and is_equal_approx(game.loan_fee_now(0), float(game.loan_term(0)["fee"])), "R3: after a rebirth the first loan costs its plain price")
+	var guard0: bool = game.restore_guard
+	game.restore_guard = false
+	_check(not game.restore_code("hello world") and game.restore_error != "", "R3: plain text gets a reason (%s)" % game.restore_error)
+	game.restore_guard = guard0
+	# Time away fades the head start: income shown after it is the rate now.
+	game.cash = 5.0e4
+	game.open_business("shop", Data.business("shop")["names"][0])
+	for i in 8:
+		game.buy_unit("shop")
+	game.counters["run_earned"] = 0.0
+	game.recalc()
+	game.apply_offline(8.0 * 3600.0)
+	var ih_away: float = game.income_per_hour
+	game.recalc()
+	_check(is_equal_approx(ih_away, game.income_per_hour), "R3: income after time away is already the new rate (%s, %s)" % [game.money(ih_away), game.money(game.income_per_hour)])
+	# The guide carries on after a restart in its first minute (it was ended
+	# for good once the save had a tap: "an old save").
+	game.taps = 12
+	game.ui["guide_done"] = false
+	game.ui["guide_step"] = 1
+	var host := Control.new()
+	Guide.maybe_start(host)
+	_check(not bool(game.ui.get("guide_done", false)) and host.get_child_count() == 1, "R3: a guide under way carries on after a restart")
+	host.free()
+	game.ui.erase("guide_step")
+	var host2 := Control.new()
+	Guide.maybe_start(host2)
+	_check(bool(game.ui.get("guide_done", false)), "R3: a save that never had the guide (taps, no step) still skips it")
+	host2.free()
+	game.sim_time = -1.0
 	_new_game(game, true)
 
 

@@ -528,6 +528,7 @@ func restore_code(text: String) -> bool:
 				d[k] = now_d[k]
 	else:
 		if not text.begins_with(BACKUP_PREFIX):
+			restore_error = "That isn't a backup code. It starts with S2 or SOL1."
 			return false
 		var typo := "That code has a typo. Copy it again."
 		var parts := text.substr(BACKUP_PREFIX.length()).split(":", false, 1)

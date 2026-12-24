@@ -1547,7 +1547,9 @@ func _hook_browser_back() -> void:
 	## closes, a page pops, a tab goes home, and on Earn "Swipe again to exit"
 	## shows (a browser tab itself is closed by the browser).
 	_back_cb = JavaScriptBridge.create_callback(func(_a: Array):
-		back_wants_exit = false
+		# A computer's layout has no "back again to exit" (Esc never quits):
+		# with nothing open to close, the browser's Back leaves the page.
+		back_wants_exit = desktop and not has_open()
 		back_pressed()   # synchronous: main sets back_wants_exit on a second Back at home
 		JavaScriptBridge.get_interface("window").solExit = back_wants_exit   # read by the page (a callback's return value may not reach JS)
 		return back_wants_exit)
@@ -1624,7 +1626,11 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 		await get_tree().process_frame
 		if not is_instance_valid(pill):
 			return
-		ph = maxf(44.0, l.get_minimum_size().y + 24.0)
+		# The label's height is set from its wrapped lines: left at the one-line
+		# height, the trim could hide every line (an empty pill on the web).
+		var lh := l.get_minimum_size().y
+		l.size = Vector2(w - pad, lh)
+		ph = maxf(44.0, lh + 24.0)
 	pill.size = Vector2(w, ph)
 	if desktop:
 		_present_corner_toast(pill, l, w, scr)

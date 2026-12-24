@@ -39,7 +39,9 @@ static func maybe_start(m: Control) -> void:
 	## Starts the guide for a brand-new player (or a replay from Settings).
 	if bool(Game.ui.get("guide_done", false)):
 		return
-	if not bool(Game.ui.get("guide_replay", false)) and (Game.taps > 0 or not Game.biz.is_empty()):
+	# A guide already under way (its step saved) carries on after a restart;
+	# only a save that never had one is an old save.
+	if not bool(Game.ui.get("guide_replay", false)) and not Game.ui.has("guide_step") and (Game.taps > 0 or not Game.biz.is_empty()):
 		Game.ui["guide_done"] = true   # an old save: no guide
 		return
 	for c in m.get_children():

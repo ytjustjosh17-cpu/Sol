@@ -9930,6 +9930,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	_ensure_daily()
 	_ensure_weekly()
 	_check_achievements()
+	recalc()   # the head start fades with what was earned away: Earn shows the rate now, not the one before (a unit bought next no longer seems to cut income)
 
 
 # ==== bank =================================================================
@@ -13464,6 +13465,7 @@ func do_rebirth() -> int:
 	sci = keep_sci
 	_videos_rebirth()   # the channel keeps 20% of its subscribers and half its skill
 	lf_abandon()   # 1.11: a match in play doesn't carry into the new run (the day's claims and the x2 do); A13: a paid one costs its rank points like a quit
+	counters["loan_heat"] = 0.0   # the new run starts with no borrowing history (its loan was cleared too)
 	rebirth["count"] = int(rebirth.get("count", 0)) + 1
 	rebirth["earned"] = int(rebirth.get("earned", 0)) + got
 	var runs := past_runs()

@@ -136,7 +136,7 @@ func refresh_app() -> void:
 	if not top:
 		var price := PcApi.part_price(sel)
 		var can := Game.cash >= price and why == ""
-		buy_b.text = Game.money_short(price) if can else PriceChip.wait_text(Game.money_short(price), price)
+		buy_b.text = Game.money_short(price) if (can or why != "") else PriceChip.wait_text(Game.money_short(price), price)   # blocked by something else: the price alone (as the installer)
 		PriceChip.paint(buy_b, PriceChip.state(can))
 	for id in _part_btns:
 		var b: Button = _part_btns[id]

@@ -398,7 +398,9 @@ func _car(x: float, y: float, dir: float, k: float, bus: bool, night: float) -> 
 	var front := x0 + cw if dir > 0.0 else x0
 	var back := x0 if dir > 0.0 else x0 + cw
 	# The headlights' throw on the road ahead.
-	var beam := 46.0 * k * (1.0 + night)
+	# Night in quarter steps: at dusk night creeps up every frame, and a
+	# smooth beam length made a new shape each frame (the shape cache grew).
+	var beam := 46.0 * k * (1.0 + snappedf(night, 0.25))
 	var tip := front + beam * dir
 	var bk := "bm%.3f|%.2f|%.2f" % [ch, beam * dir, tip - front]
 	var bm := FxMesh.cached(bk)

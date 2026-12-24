@@ -2306,8 +2306,13 @@ func finish() -> void:
 			reason_l.text = "Time's up. Your side led" if shared else "Time's up. %s of %d" % [ordinal(place), n]
 	var pay := float(paid.get("pay", 0.0))
 	won_l.text = "+" + Game.money_short(pay) if pay > 0.0 else "No pay"
-	if pay <= 0.0 and not bool(paid.get("ok", true)):
-		reason_l.text += ". Too short to count: matches pay after %d seconds" % int(Data.LF_MIN_S)
+	if not bool(paid.get("ok", true)):
+		# Game refused it (under LF_MIN_S): close the match there too, so the
+		# next visit never says it was "left open" (a quit this early costs nothing).
+		if Game.now() - float(Game.lf_open().get("at", 0.0)) < Data.LF_MIN_S:
+			Game.lf_abandon()
+		if pay <= 0.0 and not out:
+			reason_l.text += ". Too short to count: matches pay after %d seconds" % int(Data.LF_MIN_S)
 	var bonus := float(paid.get("bonus", 0.0))
 	bonus_won_l.text = "First win today +%s" % Game.money_short(bonus)
 	bonus_won_l.visible = bonus > 0.0
