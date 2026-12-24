@@ -323,6 +323,23 @@ func _pages() -> void:
 			seen = seen or (l.text == "Past runs" and l.is_visible_in_tree())
 		_ok(not seen, "no Past runs heading before a rebirth")
 		main._clear_stack()
+	# Best income counts what videos pay, as the income shown does.
+	g.recalc()
+	g.videos.append({"state": "live", "pot": 1.0e9, "age": 0.0, "rpm": 5.0})
+	var shown: float = g.income_shown_h()
+	g.counters["best_income"] = 0.0
+	g._check_timer = 1.0
+	g._process(0.01)
+	g.videos.pop_back()
+	_ok(shown > g.income_per_hour * 1.05 and float(g.counters.get("best_income", 0.0)) > g.income_per_hour * 1.02, "the best income record counts videos (%s, shown %s, companies %s)" % [g.money_short(float(g.counters.get("best_income", 0.0))), g.money_short(shown), g.money_short(g.income_per_hour)])
+	# Goals open with day 1's gift just filled: it still says so.
+	g.unlocks["open"].erase("goals")
+	g.unlocks["seen"].erase("goals")
+	for u in g.unlocks["open"].keys():
+		g.unlocks["seen"][u] = true
+	g.calendar = {"box": 1, "day": g._today(), "week": 0}
+	g._unlock_set("goals")
+	_ok(g.unlock_new() == "goals", "Goals opening is said even with the first gift just filled")
 	# The megaproject's line while a company is missing.
 	g.mega[String(Data.MEGAPROJECTS[0]["id"])] = {"stage": 0, "until": g.now() + 43200.0, "perk": ""}
 	var line: String = _page("mega_page").status_line(false)
