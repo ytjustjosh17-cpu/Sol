@@ -2,6 +2,7 @@
 
 ## A second rebirth worth making
 
+- In a browser, Sol keeps its offline copy if you go offline during an update, opens without a connection after one visit, and no longer loses your last taps on a reload. The offline page is in Sol's own words.
 - On a computer, a company row's Buy button and a home card's upgrade button just buy: they no longer open the company or home beside it too.
 - The second rebirth pays about twice the first. It paid slightly less, for a longer run.
 - "Or wait to £500T for +13%" on Rebirth now says how long that takes.
