@@ -436,6 +436,19 @@ func _draw_now(animate: bool) -> float:
 	return paid
 
 
+func left_payout() -> float:
+	## What leaving now would pay (Game saves it when the app is paused): the
+	## draw with the cards held, or the hand as dealt with none held.
+	if _phase != "hold":
+		return 0.0
+	var h := _pm.hand.duplicate()
+	var deck := _pm.deck.duplicate()
+	for i in 5:
+		if _holds.has(true) and not _holds[i]:
+			h[i] = deck.pop_back()
+	return _bet_now * PokerMath.pays(PokerMath.evaluate(h))
+
+
 func _settle_on_leave() -> void:
 	## Leaving mid-hand draws with the cards held and pays the result. With
 	## nothing held the hand is settled as dealt (no draw): leaving never throws

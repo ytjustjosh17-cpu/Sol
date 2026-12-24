@@ -505,6 +505,16 @@ func _notification(what: int) -> void:
 		_stand_out(false)
 
 
+func left_payout() -> float:
+	## What standing now would pay (Game saves it when the app is paused).
+	if _bj.phase != "player" or _settled:
+		return 0.0
+	var c := _bj.copy()
+	while not c.is_over():
+		c.stand()
+	return float(c.result()["payout_total"])
+
+
 func _stand_out(say: bool) -> void:
 	## Stand on every hand, pay the result. `say`: tell the player what came of it.
 	while not _bj.is_over():

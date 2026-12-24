@@ -9650,6 +9650,8 @@ func _save_tick(delta: float) -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
+			if what == NOTIFICATION_APPLICATION_PAUSED:
+				_app_paused = true   # before any save: a hand in play is written as left
 			leaving.emit()   # E3: a take under way puts itself in the save first (pending_take)
 			if desktop and desk_away():
 				save_game()   # saved_at stays the moment you left (see to_dict)
@@ -9692,6 +9694,10 @@ func _notification(what: int) -> void:
 				return
 			Engine.max_fps = 60
 		NOTIFICATION_APPLICATION_RESUMED:
+			_app_paused = false
+			if _left_saved:
+				_left_saved = false
+				save_game()   # still alive: the hand plays on, so the file is the live game again
 			if _paused_at > 0.0:
 				# Only time past the latest moment already seen counts, so
 				# flicking the clock back and forward can't pay the same hours twice.
@@ -12439,6 +12445,14 @@ func casino_pay(amount: float, jackpot := true) -> float:
 	casino_capped = due > amount + 0.01
 	if not (amount > 0.0):
 		return 0.0
+	_casino_book(amount)
+	_casino_save()
+	flush_changes()
+	return amount
+
+
+func _casino_book(amount: float) -> void:
+	## A payout into chips and the casino's counts: no save, no signals.
 	casino["chips"] = chips() + amount
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + amount
 	_cg_win(amount)
@@ -12446,9 +12460,41 @@ func casino_pay(amount: float, jackpot := true) -> float:
 	if amount > float(counters.get("casino_best", 0.0)):
 		counters["casino_best"] = amount
 		counters["casino_best_at"] = now()
-	_casino_save()
-	flush_changes()
-	return amount
+
+
+# ---- a hand in play when the app goes to the background -----------------------
+# A phone can kill a paused app, and a blackjack or video poker hand is saved
+# nowhere. So while the app is paused the save on disk holds the hand as if you
+# had left it; the game in memory isn't touched and plays on if you come back.
+
+var _app_paused := false
+var _left_saved := false   # the save on disk holds a hand's result that memory doesn't
+
+
+func _book_left_hands() -> Dictionary:
+	## Books what leaving now would pay into copies of the casino record and
+	## the counters. Returns what to put back after writing ({}: nothing to).
+	var kept := {}
+	if not _app_paused or not is_inside_tree():
+		return kept
+	for n in get_tree().get_nodes_in_group(Lazy.CASINO_SCREENS):
+		var due: float = n.left_payout() if n.has_method("left_payout") else 0.0
+		due = clampf(due, 0.0, casino_max_win())
+		if due > 0.0:
+			if kept.is_empty():
+				kept = {"casino": casino, "counters": counters, "paid": _cg_paid}
+				casino = casino.duplicate(true)
+				counters = counters.duplicate(true)
+			_casino_book(due)
+	return kept
+
+
+func _unbook_left_hands(kept: Dictionary) -> void:
+	if kept.is_empty():
+		return
+	casino = kept["casino"]
+	counters = kept["counters"]
+	_cg_paid = kept["paid"]
 
 
 # ---- casino stats per game (counters["cg"][game id]) ----------------------

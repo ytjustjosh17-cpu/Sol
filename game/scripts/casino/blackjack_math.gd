@@ -63,6 +63,21 @@ static func is_blackjack(cards: Array) -> bool:
 	return cards.size() == 2 and int(hand_value(cards)["total"]) == 21
 
 
+func copy() -> BlackjackMath:
+	## The hand as it is, random draws to come included: playing the copy out
+	## gives what this one would, and leaves this one alone.
+	var c := BlackjackMath.new(0)
+	c.rng.seed = rng.seed
+	c.rng.state = rng.state
+	c.shoe = shoe.duplicate()
+	c.hands = hands.duplicate(true)
+	c.dealer = dealer.duplicate()
+	c.active = active
+	c.phase = phase
+	c._split_done = _split_done
+	return c
+
+
 func cards_left() -> int:
 	return shoe.size()
 

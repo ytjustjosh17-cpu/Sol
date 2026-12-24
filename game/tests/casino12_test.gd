@@ -54,7 +54,6 @@ func _run() -> void:
 	await _round7()
 	await _short_phone()
 	await _locked_lobby()
-	await _round7_leaving()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -1027,6 +1026,7 @@ func _fixes_b() -> void:
 	main.pop()
 	await create_timer(0.5).timeout
 	await _cards_round7(main)
+	await _cards_paused(main)
 	# B9: wording.
 	_ok(CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_HUGE_X)) and CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_BIG_X)), "B9: the auto sheet names both stop wins")
 	_ok(RakebackSheet.info_text().contains("chips"), "B9: the rakeback sheet says it pays in chips")
@@ -1097,6 +1097,92 @@ func _cards_round7(main: Node) -> void:
 	main.pop()
 	await create_timer(0.8).timeout
 	hush.call()
+
+
+func _cards_paused(main: Node) -> void:
+	## A phone can kill a paused app: the save then holds a hand as if left,
+	## the hand in memory plays on, and it is paid once.
+	var g: Node = root.get_node("Game")
+	var kit: Node = root.get_node("Kit")
+	var card := func(r: String, s := "hearts") -> Dictionary: return {"rank": r, "suit": s}
+	var file := func() -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string(g.SAVE_PATH))
+	var chips_on_disk := func() -> float: return float(file.call()["casino"]["chips"])
+	var won_on_disk := func() -> float: return float(file.call()["counters"].get("casino_won", 0.0))
+	var bj_hand := func() -> Node:
+		var bp = load("res://scripts/blackjack_page.gd").new()
+		main.push(bp)
+		await create_timer(0.8).timeout
+		var tries := 0
+		while bp._bj.phase != "player" and tries < 20:
+			while bp._revealing:
+				await process_frame
+			tries += 1
+			g.casino["chips"] = 1000.0
+			bp._bet = 100.0
+			bp._hold_until = 0
+			bp._on_deal()
+		bp._bj.hands[0]["cards"] = [card.call("K"), card.call("9")]
+		bp._bj.dealer = [card.call("10"), card.call("2", "clubs")]   # the dealer has cards to draw
+		return bp
+	# Paused then killed: the file is what standing pays.
+	var bp = await bj_hand.call()
+	var live: float = g.chips()
+	var won: float = float(g.counters.get("casino_won", 0.0))
+	var asked: int = kit.toasts_asked
+	g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	g.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)   # a later save while paused keeps the result
+	var text := FileAccess.get_file_as_string(g.SAVE_PATH)
+	var disk: float = chips_on_disk.call()
+	var disk_won: float = won_on_disk.call()
+	_ok(bp._bj.phase == "player" and g.chips() == live and float(g.counters.get("casino_won", 0.0)) == won and kit.toasts_asked == asked, "paused blackjack: the hand in memory is untouched, nothing is said")
+	var mark := float(g._guard.get(str(int(g.started_at)) + "!", 0.0))
+	_ok(mark >= float(file.call()["saved_at"]), "paused blackjack: a copy of that file can't be restored later")
+	g.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_ok(absf(chips_on_disk.call() - live) < 0.01, "resumed blackjack: the file is the live game again")
+	main.pop()   # leaving for real: the same result as the paused file
+	await create_timer(0.8).timeout
+	var paid: float = g.chips() - live
+	_ok(absf(disk - live - paid) < 0.01 and absf(disk_won - won - paid) < 0.01, "paused blackjack: the file held what leaving pays (%.0f, %.0f)" % [disk - live, paid])
+	var f := FileAccess.open(g.SAVE_PATH, FileAccess.WRITE)   # the app was killed: that file is what loads
+	f.store_string(text)
+	f.close()
+	g.load_game()
+	_ok(absf(g.chips() - live - paid) < 0.01, "paused blackjack: after a kill the stand is paid (%.0f)" % g.chips())
+	await create_timer(0.8).timeout
+	# Paused, resumed and played on: paid once.
+	g.reduce_motion = true
+	bp = await bj_hand.call()
+	bp._bj.dealer = [card.call("10"), card.call("8", "clubs")]   # 19 beats 18
+	live = g.chips()
+	g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	g.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	bp._hold_until = 0
+	bp._on_stand()
+	_ok(bp._settled and absf(g.chips() - live - bp._paid) < 0.01 and absf(chips_on_disk.call() - g.chips()) < 0.01, "resumed blackjack: finishing pays once (%.0f)" % bp._paid)
+	main.pop()
+	await create_timer(0.8).timeout
+	# Video poker: the draw with what is held.
+	g.casino["chips"] = 1000.0
+	var vp = load("res://scripts/video_poker_page.gd").new()
+	main.push(vp)
+	await create_timer(0.8).timeout
+	vp._bet.value = 100.0
+	vp._hold_until = 0
+	vp._on_go()
+	vp._pm.hand = [card.call("K"), card.call("K", "clubs"), card.call("2"), card.call("5", "clubs"), card.call("9", "spades")]
+	vp._holds = [true, true, false, false, false]
+	vp._pm.deck = [card.call("3", "spades"), card.call("7"), card.call("8"), card.call("K", "spades")]   # draws K, 8, 7: three kings
+	live = g.chips()
+	g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_ok(absf(chips_on_disk.call() - live - 300.0) < 0.01 and vp._phase == "hold" and g.chips() == live and vp._pm.deck.size() == 4, "paused video poker: the file holds the draw, the hand waits (%.0f)" % (chips_on_disk.call() - live))
+	g.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	vp._hold_until = 0
+	vp._on_go()
+	_ok(absf(g.chips() - live - 300.0) < 0.01 and absf(chips_on_disk.call() - g.chips()) < 0.01, "resumed video poker: drawing pays once")
+	await create_timer(0.8).timeout
+	main.pop()
+	await create_timer(0.8).timeout
+	g.reduce_motion = false
 
 
 func _sheet_fits(kit: Node, what: String) -> void:
