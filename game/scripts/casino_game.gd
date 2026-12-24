@@ -1735,7 +1735,7 @@ static func _hero(big: String, line: String) -> Control:
 	var l := UI.label(line, UI.FS_SECONDARY if not Kit.desktop else Kit.fs_secondary(), UI.TEXT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 260
+	l.custom_minimum_size.x = minf(260.0, info_w() - 28.0)   # inside the panel's margins, never wider than the card
 	v.add_child(l)
 	return p
 
@@ -1765,8 +1765,20 @@ static func note(text: String, color: Color = UI.SUB) -> Label:
 	## A wrapped 13 px line for info sheets.
 	var l := UI.label(text, UI.FS_CAPTION, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 300
+	l.custom_minimum_size.x = info_w()
 	return l
+
+
+static func info_w() -> float:
+	## The width an info sheet's lines ask for: 300, but never more than the
+	## card holds (Kit.sheet pads 20 each side), so Extra text on a narrow
+	## view wraps inside the card instead of running past it.
+	return minf(300.0, card_w())
+
+
+static func card_w() -> float:
+	## What a sheet's column holds: the card less its padding (Kit.sheet).
+	return Kit.sheet_width() - (48.0 if Kit.desktop else 40.0)
 
 
 static func how_to(lines: Array) -> VBoxContainer:
@@ -1780,7 +1792,7 @@ static func how_to(lines: Array) -> VBoxContainer:
 			txt = txt.replace("Tap ", "Click ").replace(" tap ", " click ")
 		var l := UI.label(txt, UI.FS_SECONDARY, UI.TEXT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 300
+		l.custom_minimum_size.x = info_w()
 		v.add_child(l)
 	return v
 
@@ -1799,9 +1811,21 @@ static func pay_line(left: String, right: String, lit := false) -> Control:
 	var h := HBoxContainer.new()
 	var a := UI.label(left, UI.FS_SECONDARY, UI.GOLD if lit else UI.TEXT)
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(a)
-	h.add_child(UI.label(right, UI.FS_SECONDARY, UI.GOLD if lit else UI.sub(), true))
-	return h
+	var b := UI.label(right, UI.FS_SECONDARY, UI.GOLD if lit else UI.sub(), true)
+	if a.get_minimum_size().x + b.get_minimum_size().x + 8.0 <= card_w():
+		h.add_child(a)
+		h.add_child(b)
+		return h
+	# Too wide for one line (Extra text on a narrow view): the pay goes under
+	# the name, right-aligned and wrapped, so no figure is cut.
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	for l in [a, b]:
+		(l as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		(l as Label).custom_minimum_size.x = minf(info_w(), card_w())
+		v.add_child(l)
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return v
 
 
 # ---- the dock ----------------------------------------------------------------------
@@ -1997,7 +2021,17 @@ func record_result(stake: float, paid: float) -> void:
 func offer_chips(from_auto := false) -> void:
 	## The Trade sheet for more chips. Never from autoplay: that only stops
 	## and says so; the sheet opens on a manual tap.
+	# A Casino night's chips are the house's: when they run out the night is
+	# over (the words say so and the table closes); there is nothing to buy.
+	var over := Game.night_check()
+	if over != "":
+		Kit.toast(over)
+		pop_page.emit()
+		return
 	if from_auto:
+		return
+	if Game.night_active():
+		Kit.toast("No buying on the house's chips")
 		return
 	if Game.cash >= 0.01:
 		TradeSheet.open("chips", "", "chips_in")
@@ -2214,11 +2248,15 @@ static func fill_chip_row(row: HBoxContainer, denoms: Array, chip: float, save_k
 	if not denoms.has(chip):
 		var keep := saved_bet(save_key)
 		chip = keep if denoms.has(keep) else (denoms[1] if denoms.size() > 1 else denoms[0])
+	# Five 48 px chips, a gap each and the Total pill need 328; a narrower
+	# view (Extra text on a small phone is 320 units) shrinks the chips so the
+	# row, and with it the page, never grows past the screen.
+	var chip_w := clampf(floorf((Kit.column_width() - 64.0 - 8.0 - 4.0 * (denoms.size() - 1)) / float(maxi(1, denoms.size()))), 36.0, 48.0)
 	for i in range(denoms.size()):
 		var v: float = denoms[i]
 		var cb := ChipButton.new(v, i)
 		if not Kit.desktop:
-			cb.custom_minimum_size = Vector2(48, 52)   # five chips and Clear in one row
+			cb.custom_minimum_size = Vector2(chip_w, 52)   # five chips and Clear in one row
 		cb.selected = is_equal_approx(v, chip)
 		cb.pressed.connect(func():
 			Kit.haptic("selection")
@@ -2312,11 +2350,11 @@ static func parse_bet(text: String, full: float) -> float:
 	var chips := Game.chips()
 	match t:
 		"max":
-			return minf(full, chips)
+			return floorf(minf(full, chips) * 100.0) / 100.0
 		"half":
-			return chips * 0.5
+			return floorf(chips * 50.0) / 100.0
 		"all", "allin":
-			return chips
+			return floorf(chips * 100.0) / 100.0
 	if t == "":
 		return -1.0
 	var mult := 1.0
@@ -2328,7 +2366,10 @@ static func parse_bet(text: String, full: float) -> float:
 			break
 	if not t.is_valid_float():
 		return -1.0
-	return t.to_float() * mult
+	# "1e" is not 1 (is_valid_float lets a bare exponent through), nor is "1e+".
+	if t.contains("e") and RegEx.create_from_string("^[0-9.]+e[+-]?[0-9]+\\z").search(t) == null:
+		return -1.0
+	return snappedf(t.to_float() * mult, 0.01)   # whole pennies: no sub-penny stakes
 
 
 static func bet_problem(v: float, lo: float) -> String:
@@ -2429,15 +2470,18 @@ static func bet_ladder(cost: Callable) -> Array:
 	return out if not out.is_empty() else [0.01]
 
 
-static func ladder_start(ladder: Array, key: String, cost: Callable) -> int:
+static func ladder_start(ladder: Array, key: String, cost: Callable, x := 0.0) -> int:
 	## Where a bet ladder starts: the bet you used last time (saved under
 	## `key`), if the table still allows it; else the biggest whose cost(bet)
-	## is about 1% of your chips (at least 0.2).
+	## is about 1% of your chips (at least 0.2). With x (the game's usual big
+	## win in bets) neither is past the bet whose win the round cap still pays
+	## in full: a game never opens on a bet already "Capped".
+	var cap_cost := INF if x <= 0.0 else full_pay_bet(x)
 	var keep := saved_bet(key)
 	for i in range(ladder.size()):
-		if keep > 0.0 and absf(float(ladder[i]) - keep) <= keep * 0.001:
+		if keep > 0.0 and absf(float(ladder[i]) - keep) <= keep * 0.001 and (i == 0 or float(cost.call(float(ladder[i]))) <= cap_cost + 0.0001):
 			return i
-	var want := maxf(Game.chips() * 0.01, 0.2)
+	var want := minf(maxf(Game.chips() * 0.01, 0.2), maxf(cap_cost, 0.2))
 	var best := 0
 	for i in range(ladder.size()):
 		if float(cost.call(float(ladder[i]))) <= want:
@@ -2466,14 +2510,18 @@ static func save_bet(key: String, v: float) -> void:
 	Game.ui["casino_bets"][key] = v
 
 
-static func start_bet(key: String, max_bet: float, fallback := 0.0, min_bet := 0.0) -> float:
+static func start_bet(key: String, max_bet: float, fallback := 0.0, min_bet := 0.0, x := 0.0) -> float:
 	## The bet a game opens with: the last one you chose, if the table still
 	## allows it (a rebirth lowers the limit; income raises the smallest
-	## step), else the game's default.
+	## step), else the game's default. With x (the game's usual big win in
+	## bets) never more than the bet whose win the round cap pays in full
+	## (a table opens on a bet that is not already "Capped").
 	var v := saved_bet(key)
-	if v > 0.0 and v <= max_bet + 0.001 and v >= min_bet - 0.001:
-		return v
-	return fallback if fallback > 0.0 else default_bet(max_bet)
+	if not (v > 0.0 and v <= max_bet + 0.001 and v >= min_bet - 0.001):
+		v = fallback if fallback > 0.0 else default_bet(max_bet)
+	if x > 0.0:
+		v = minf(v, maxf(min_bet, floorf(full_pay_bet(x) * 100.0) / 100.0))
+	return v
 
 
 const QUICK_SPEED := 2.5   # Quick spins run the reels and tumbles this much faster
@@ -2802,6 +2850,9 @@ class StatusRow extends HBoxContainer:
 		buy_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		buy_b.pressed.connect(func():
 			Kit.tick()
+			if Game.night_active():
+				Kit.toast("No buying on the house's chips")   # (the button is hidden then; a key press can still land)
+				return
 			if Game.cash < 0.01:
 				Kit.toast("No cash to spend")
 				return
@@ -2827,6 +2878,7 @@ class StatusRow extends HBoxContainer:
 		if _ctw and _ctw.is_valid():
 			_ctw.kill()
 		UI.set_display(chips_l, CasinoGame.chips_text(v))
+		buy_b.visible = not Game.night_active()   # a Casino night's chips are the house's: nothing to buy
 		max_l.text = "Chips · wins up to " + Game.money_short(Game.casino_max_win())
 		set_jackpot(Game.jackpot_pot())
 		set_rake()
@@ -2850,6 +2902,7 @@ class StatusRow extends HBoxContainer:
 
 	func set_jackpot(v: float) -> void:
 		if jp_l != null and not _no_jp:
+			jp_l.visible = not Game.night_active()   # (no jackpot on the house's chips)
 			jp_l.text = "Jackpot " + Game.money_short(v) + " ›"
 			if _jp_block != null and _jp_block.tooltip_text == "":
 				_jp_block.tooltip_text = "What the jackpot is and how to win it"
@@ -3390,7 +3443,7 @@ class BetBar extends HBoxContainer:
 
 	func show_text(t: String, sub := "", warn := false) -> void:
 		## warn: the line under the amount is the cap note (gold). A cap note
-		## too wide for its slot says less ("Max win £887B", then "Capped").
+		## too wide for its slot says less ("Max win £887B", then "Capped", then "Cap").
 		UI.set_display(_l, t)
 		_sub_raw = sub
 		_warn = warn
@@ -3407,7 +3460,7 @@ class BetBar extends HBoxContainer:
 		if _warn and _mid != null and _mid.size.x > 0.0:
 			var f := _sub.get_theme_font("font")
 			var fs := _sub.get_theme_font_size("font_size")
-			for alt in [_sub_raw, _sub_raw.replace("Wins capped at", "Max win"), "Capped"]:
+			for alt in [_sub_raw, _sub_raw.replace("Wins capped at", "Max win"), "Capped", "Cap"]:
 				sub = String(alt)
 				if f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= _mid.size.x - 4.0:
 					break
@@ -3461,7 +3514,7 @@ class BetBar extends HBoxContainer:
 			return
 		_rebuild()
 		if value <= 0.0:
-			value = CasinoGame.start_bet(key, _ladder[_ladder.size() - 1], 0.0, _ladder[0])
+			value = CasinoGame.start_bet(key, _ladder[_ladder.size() - 1], 0.0, _ladder[0], pay_x)
 		value = minf(value, _ladder[_ladder.size() - 1])
 		_show()
 

@@ -40,6 +40,7 @@ func _run() -> void:
 	_races()
 	await _pages()
 	await _fixes_b()
+	await _round3()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -692,7 +693,9 @@ func _pages() -> void:
 	var dp2 = load("res://scripts/race_page.gd").new()
 	main.push(dp2)
 	await create_timer(0.6).timeout
-	_ok(chose > CasinoGame.default_bet(mb) and is_equal_approx(dp2._bet.value, chose), "bets: coming back keeps the last bet you chose (%s)" % g.money_short(dp2._bet.value))
+	# (a saved bet past the win cap comes back as the full-pay bet: round 3)
+	var back_want := minf(chose, maxf(float(dp2._bet._ladder[0]), floorf(CasinoGame.full_pay_bet(dp2._bet.pay_x) * 100.0) / 100.0))
+	_ok(chose > CasinoGame.default_bet(mb) and is_equal_approx(dp2._bet.value, back_want), "bets: coming back keeps the last bet you chose, within the win cap (%s)" % g.money_short(dp2._bet.value))
 	main.pop()
 	await create_timer(0.5).timeout
 	g.ui["casino_bets"]["races"] = mb * 10.0   # a limit that fell (after a rebirth)
@@ -1004,3 +1007,153 @@ func _fixes_b() -> void:
 	# B9: wording.
 	_ok(CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_HUGE_X)) and CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_BIG_X)), "B9: the auto sheet names both stop wins")
 	_ok(RakebackSheet.info_text().contains("chips"), "B9: the rakeback sheet says it pays in chips")
+
+
+func _sheet_fits(kit: Node, what: String) -> void:
+	## Every label, button and line in the top sheet stays inside its card.
+	var top: Control = kit._stack.back()["root"] if not kit._stack.is_empty() else null
+	if top == null:
+		_ok(false, what + ": a sheet opens")
+		return
+	var panel: Control = null
+	for c in top.get_children():
+		if c is Control and c.has_meta("wide_sheet"):
+			panel = c
+	if panel == null:
+		_ok(false, what + ": the card is found")
+		return
+	var card := panel.get_global_rect()
+	var worst := 0.0
+	var where := ""
+	for n in panel.find_children("*", "Control", true, false):
+		var c := n as Control
+		if not c.is_visible_in_tree() or c.size.x < 2.0 or not (c is Label or c is BaseButton):
+			continue
+		var over := maxf(card.position.x - c.get_global_rect().position.x, c.get_global_rect().end.x - card.end.x)
+		if over > worst:
+			worst = over
+			where = c.get_class() + (" '%s'" % (c as Label).text.left(24) if c is Label else "")
+	_ok(worst <= 1.0, "%s: nothing runs past the card at Extra text on 320 units (%.0f px %s)" % [what, worst, where])
+
+
+func _round3() -> void:
+	## Round 3: Extra text on a 320 view (sheets, tables), blackjack on leaving,
+	## Casino night's status row, bets that open inside the win cap, typed bets.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.ui["text_size"] = 1.3   # Settings > Text size, Extra
+	root.size = Vector2i(320, 568)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.reduce_motion = true
+	g.unlock_all()
+	g.cash = 4.56e12
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.buy_chips(1.0e9)
+	g.casino["rk_ready"] = 123456.78
+	g.casino["rk"] = 9876543.21
+	kit.relayout()
+	await create_timer(0.4).timeout
+	# 1: the sheets wrap inside the card.
+	var sp = load("res://scripts/slots_page.gd").new("classic")
+	main.set("_last_push_ms", -100000)
+	main.push(sp)
+	await create_timer(0.8).timeout
+	sp.show_jackpot()
+	await create_timer(0.7).timeout
+	_sheet_fits(kit, "R3 Jackpot sheet")
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	sp._show_paytable()
+	await create_timer(0.7).timeout
+	_sheet_fits(kit, "R3 Paytable")
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	sp._on_bonus()
+	await create_timer(0.7).timeout
+	_sheet_fits(kit, "R3 Bonus buy")
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	RakebackSheet.open()
+	await create_timer(0.7).timeout
+	_sheet_fits(kit, "R3 Rakeback")
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	main.pop()
+	await create_timer(0.5).timeout
+	# 2: the tables are no wider than the screen; poker cards are touch sized.
+	for gid in ["roulette", "sicbo", "poker", "blackjack"]:
+		var gm: Array = CasinoPage._game(gid)
+		var pg = load(String(gm[3])).new(String(gm[4])) if String(gm[4]) != "" else load(String(gm[3])).new()
+		main.set("_last_push_ms", -100000)
+		main.push(pg)
+		await create_timer(0.9).timeout
+		var view: Vector2 = root.get_visible_rect().size
+		var worst := 0.0
+		for n in pg.find_children("*", "BaseButton", true, false):
+			var c := n as Control
+			if c.is_visible_in_tree() and c.size.x > 1.0:
+				var r := c.get_global_rect()
+				var inside := true
+				var q = c.get_parent()
+				while q != null and q != pg:
+					if q is ScrollContainer:
+						inside = false
+					q = q.get_parent()
+				if inside:
+					worst = maxf(worst, r.end.x - view.x)
+		_ok(worst <= 1.0 and pg.size.x <= view.x + 1.0, "R3 %s: the table fits the %d unit view at Extra text (%.0f px over, page %d)" % [gid, int(view.x), worst, int(pg.size.x)])
+		if gid == "poker":
+			var cw: float = pg._cards[0].size.x
+			_ok(cw >= 48.0, "R3 poker: the card buttons are at least 48 wide (%d)" % int(cw))
+		main.pop()
+		await create_timer(0.5).timeout
+	# 3: a hand left mid-way stands and says so.
+	g.casino["chips"] = 10000.0
+	var bj = load("res://scripts/blackjack_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(bj)
+	await create_timer(0.8).timeout
+	bj._on_deal()
+	await create_timer(1.2).timeout
+	var live_hand: bool = bj._bj.phase == "player"
+	var asked0: int = kit.toasts_asked
+	main.pop()
+	await create_timer(0.8).timeout
+	_ok(not live_hand or (not g.casino_round_live() and kit.toasts_asked > asked0), "R3 blackjack: leaving mid-hand settles it and says what the stand paid")
+	# 4: a Casino night has no Buy, no jackpot line, and ending it closes the table.
+	g.casino["night"] = 2
+	g.casino["night_given"] = 1000.0
+	g.casino["chips"] = 1000.0
+	g.recalc()
+	var pl = load("res://scripts/plinko_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(pl)
+	await create_timer(0.8).timeout
+	_ok(g.night_active() and not pl.status.buy_b.visible and not pl.status.jp_l.visible, "R3 night: the game's status row has no Buy and no jackpot line")
+	g.casino["chips"] = 0.0
+	pl.offer_chips()
+	await create_timer(0.8).timeout
+	_ok(not g.night_active() and not kit.has_open() and not is_instance_valid(pl), "R3 night: the chips running out ends the night and closes the table (no dead Buy sheet)")
+	g.casino["night"] = 0
+	# 5: bets open inside the win cap, saved or default.
+	g.casino["chips"] = 5.0e14
+	var fp2: float = CasinoGame.full_pay_bet(2.0)
+	CasinoGame.save_bet("plinko", 4.0e14)
+	_ok(CasinoGame.start_bet("plinko", 5.0e14, 0.0, 1.0, 2.0) <= maxf(1.0, fp2) + 0.01, "R3 bets: a saved bet past the cap opens at the full-pay bet")
+	_ok(CasinoGame.start_bet("nothing", 5.0e14, 0.0, 1.0, 2.0) <= maxf(1.0, fp2) + 0.01, "R3 bets: the default bet is inside the cap")
+	var pk = load("res://scripts/video_poker_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(pk)
+	await create_timer(0.8).timeout
+	_ok(CasinoGame.cap_note(pk._bet.value, pk._bet.pay_x) == "", "R3 poker opens on a bet that is not already capped (%s)" % g.money_short(pk._bet.value))
+	main.pop()
+	await create_timer(0.5).timeout
+	# 6: typed bets are whole pennies and a bare exponent is refused.
+	g.casino["chips"] = 7.777
+	_ok(CasinoGame.parse_bet("1e", 5.0) == -1.0 and CasinoGame.parse_bet("2.5e+", 5.0) == -1.0 and CasinoGame.parse_bet("1e2", 5.0) == 100.0, "R3 typed bets: '1e' is not 1; 1e2 still reads")
+	_ok(CasinoGame.parse_bet("1.239", 5.0) == 1.24 and is_equal_approx(CasinoGame.parse_bet("half", 5.0), 3.88) and is_equal_approx(CasinoGame.parse_bet("all", 5.0), 7.77), "R3 typed bets: Half, All in and typed amounts are whole pennies")

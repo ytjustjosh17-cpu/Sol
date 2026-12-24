@@ -15,6 +15,7 @@ var _bet_now := 0.0
 var _hidden_win := 0.0
 var _last := ""             # last result id
 var _cards: Array = []      # CardSlot x5
+var _cards_row: HBoxContainer
 var _pay: PayTable
 var _result: Label
 var _tip: Label
@@ -78,6 +79,7 @@ func build_game() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4 if not Kit.desktop else 12)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_cards_row = row
 	fv.add_child(row)
 	for i in 5:
 		var cs := CardSlot.new(i)
@@ -123,7 +125,11 @@ func build_game() -> void:
 
 
 func _fit_phone_cards() -> void:
-	var room := Kit.column_width() - 36.0 - 16.0   # the cabinet's insets and the gaps between cards
+	# The cabinet's insets, and the gaps between cards: 4 each, 2 when four
+	# 4s would leave a card under the 48 touch size (320 units at Extra text).
+	var sep := 4 if Kit.column_width() - 36.0 - 16.0 >= 240.0 else 2
+	_cards_row.add_theme_constant_override("separation", sep)
+	var room := Kit.column_width() - 36.0 - 4.0 * sep
 	var cw := floorf(clampf(room / 5.0, 44.0, CARD.x))
 	var sz := Vector2(cw, floorf(cw * CARD.y / CARD.x))
 	for c in _cards:

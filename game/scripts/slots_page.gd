@@ -151,7 +151,7 @@ func game_id() -> String:
 func _default_bet() -> int:
 	## The line bet you used last time on this machine, if the table still
 	## allows it; else about 1% of your chips, within the limits.
-	return ladder_start(_ladder, game_id(), math.total_bet)
+	return ladder_start(_ladder, game_id(), math.total_bet, full_pay_x())
 
 
 func line_bet() -> float:
@@ -623,7 +623,7 @@ func _pay_row(sym: String, text: String) -> Control:
 	var l := UI.label(text, UI.FS_CAPTION, UI.TEXT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # the scatter's row wraps, never runs off the sheet
-	l.custom_minimum_size.x = 200
+	l.custom_minimum_size.x = minf(200.0, info_w() - 46.0)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(l)

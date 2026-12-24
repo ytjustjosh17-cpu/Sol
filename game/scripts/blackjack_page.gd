@@ -239,7 +239,7 @@ func _rebuild_chips() -> void:
 		cb.pressed.connect(func(): _add_bet(v, cb))
 		_chip_row.add_child(cb)
 	if _bet <= 0.0 or _bet > Game.casino_max_bet():
-		_bet = CasinoGame.start_bet(game_id(), Game.casino_max_bet(), _denoms[1] if _denoms.size() > 1 else _denoms[0])
+		_bet = CasinoGame.start_bet(game_id(), Game.casino_max_bet(), _denoms[1] if _denoms.size() > 1 else _denoms[0], 0.0, full_pay_x())
 		_bet_n = RoulettePage.chip_count(_bet, 0)
 
 
@@ -490,18 +490,24 @@ func _show_result() -> void:
 
 
 func _exit_tree() -> void:
-	# Leaving mid-hand: stand on what's left and pay it, so nothing is lost.
+	# Leaving mid-hand: stand on what's left and pay it, so nothing is lost
+	# without a word: the toast says what the stand paid.
 	if _bj.phase == "player" and not _settled:
-		while not _bj.is_over():
-			_bj.stand()
-		_settle()
+		_stand_out(true)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _bj.phase == "player" and not _settled:
-		while not _bj.is_over():
-			_bj.stand()
-		_settle()
+		_stand_out(false)
+
+
+func _stand_out(say: bool) -> void:
+	## Stand on every hand, pay the result. `say`: tell the player what came of it.
+	while not _bj.is_over():
+		_bj.stand()
+	_settle()
+	if say:
+		Kit.toast("You left mid-hand, so it stood: " + ("%s back" % Game.money_short(_paid) if _paid > 0.004 else "bet lost"))
 
 
 # ---- drawing the cards ----------------------------------------------------------

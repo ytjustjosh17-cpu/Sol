@@ -306,7 +306,7 @@ func _run() -> void:
 	_ok(g.casino_max_bet() >= ch0 - 0.001 and g.casino_ref_bet() > 0.0, "no bet limit: the most you can bet is your chips (%s)" % g.money_short(ch0))
 	var full: float = CasinoGame.full_pay_bet(2.0)
 	_ok(CasinoGame.parse_bet("5000", full) == 5000.0 and is_equal_approx(CasinoGame.parse_bet("2.5M", full), 2.5e6) and is_equal_approx(CasinoGame.parse_bet("1t", full), 1.0e12) and CasinoGame.parse_bet("£1,200", full) == 1200.0, "typed bets: 5000, 2.5M, 1t and £1,200 read right")
-	_ok(is_equal_approx(CasinoGame.parse_bet("max", full), minf(full, ch0)) and is_equal_approx(CasinoGame.parse_bet("half", full), ch0 * 0.5) and is_equal_approx(CasinoGame.parse_bet("All", full), ch0) and CasinoGame.parse_bet("lots", full) == -1.0, "typed bets: max (paid in full), half, all in; nonsense is refused")
+	_ok(is_equal_approx(CasinoGame.parse_bet("max", full), floorf(minf(full, ch0) * 100.0) / 100.0) and is_equal_approx(CasinoGame.parse_bet("half", full), floorf(ch0 * 50.0) / 100.0) and is_equal_approx(CasinoGame.parse_bet("All", full), floorf(ch0 * 100.0) / 100.0) and CasinoGame.parse_bet("lots", full) == -1.0, "typed bets: max (paid in full), half, all in; nonsense is refused")
 	_ok(CasinoGame.bet_problem(-1.0, 1.0) != "" and CasinoGame.bet_problem(ch0 * 2.0, 1.0).contains(g.money_short(ch0)) and CasinoGame.bet_problem(0.5, 1.0) != "" and CasinoGame.bet_problem(ch0 * 0.5, 1.0) == "", "typed bets: a clear line for no amount, too much or too little")
 	_ok(CasinoGame.cap_note(CasinoGame.full_pay_bet(50.0) * 1.01, 50.0).contains(g.money_short(g.casino_max_win())) and CasinoGame.cap_note(CasinoGame.full_pay_bet(50.0) * 0.99, 50.0) == "", "the cap note shows only when a big win could pass the round's cap")
 	var lad: Array = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 1.0e4, 1.0e9]
@@ -325,7 +325,7 @@ func _run() -> void:
 		ap._refresh_bet()
 		_ok(ap.total_bet() > g.casino_ref_bet() and ap.total_bet() <= big + 0.001, "a slot bet can pass the old max bet (%s, old %s)" % [g.money_short(ap.total_bet()), g.money_short(g.casino_ref_bet())])
 		var cnote: String = CasinoGame.cap_note(ap.total_bet(), ap.full_pay_x())
-		_ok(cnote == "" or (ap._bet._sub.visible and ap._bet._sub.get_theme_color("font_color") == UI.GOLD and ["Capped", cnote, cnote.replace("Wins capped at", "Max win")].has(ap._bet._sub.text)), "the cap note sits right under the bet, in gold (%s)" % ap._bet._sub.text)
+		_ok(cnote == "" or (ap._bet._sub.visible and ap._bet._sub.get_theme_color("font_color") == UI.GOLD and ["Capped", "Cap", cnote, cnote.replace("Wins capped at", "Max win")].has(ap._bet._sub.text)), "the cap note sits right under the bet, in gold (%s)" % ap._bet._sub.text)
 		ap._bet_i = ap._ladder_at(g.casino_ref_bet() * 0.05)
 		ap._refresh_bet()
 	var sheet_t: String = CasinoGame.auto_sheet_text(ap.total_bet())

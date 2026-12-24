@@ -187,7 +187,7 @@ func game_id() -> String:
 func _default_bet() -> int:
 	## The bet you used last time, if the table still allows it; else about
 	## 1% of your chips, within the limits.
-	return ladder_start(_ladder, game_id(), func(v: float) -> float: return v)
+	return ladder_start(_ladder, game_id(), func(v: float) -> float: return v, full_pay_x())
 
 
 func bet() -> float:
