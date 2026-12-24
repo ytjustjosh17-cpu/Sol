@@ -9783,7 +9783,7 @@ func _process(delta: float) -> void:
 	if _check_timer >= 1.0:
 		# Stats: time played and the best income seen (only while the app is open).
 		counters["play_s"] = float(counters.get("play_s", 0.0)) + _check_timer
-		_record("best_income", income_per_hour)
+		_record("best_income", income_shown_h())   # r8: the income Stats shows, videos too
 		_record_company()
 		_record("best_worth", net_worth())
 		_check_timer = 0.0
@@ -11348,7 +11348,7 @@ func _record_history() -> void:
 	_heavy_cache.clear()
 	# p2 S5: whole seconds and six figures (the chart can't show more), so
 	# the save stays small.
-	history.append([int(round(now())), sig6(net_worth()), sig6(income_per_hour)])   # income for the Stats chart (1.2)
+	history.append([int(round(now())), sig6(net_worth()), sig6(income_shown_h())])   # income for the Stats chart (1.2)
 	while history.size() > HISTORY_MAX:
 		history.pop_front()
 
@@ -13421,7 +13421,7 @@ func week_tick() -> void:
 	if int(counters.get("w1_day", -1)) != days_played():
 		counters["w1_day"] = float(days_played())
 		for g in (ev["goals"] as Array).size():
-			counters["w1_b%d" % g] = metric(String(ev["goals"][g][0]))
+			counters["w1_b%d" % g] = _week_metric(String(ev["goals"][g][0]))
 	if bool(ev["won"]):
 		return
 	for g in (ev["goals"] as Array).size():
@@ -13443,12 +13443,21 @@ func week_have(g: int) -> float:
 	var ev := week_event()
 	if ev.is_empty() or int(counters.get("w1_day", -1)) != days_played() or g >= (ev["goals"] as Array).size():
 		return 0.0
-	var m := metric(String(ev["goals"][g][0]))
+	var m := _week_metric(String(ev["goals"][g][0]))
 	var b := float(counters.get("w1_b%d" % g, m))
 	if m < b:
 		counters["w1_b%d" % g] = m
 		b = m
-	return minf(m - b, float(ev["goals"][g][1]))
+	var need := float(ev["goals"][g][1])
+	if String(ev["goals"][g][0]) == "rivals" and m - b >= need:
+		counters["w1_b%d" % g] = -1.0e9   # done for the day: spending can't undo it
+	return minf(m - b, need)
+
+
+func _week_metric(m: String) -> float:
+	## r8: rivals passed in this run: the medals' count is the most ever, so
+	## after a rebirth passing one again never moved the day-6 goal.
+	return float(_rivals_live()) if m == "rivals" else metric(m)
 
 
 func city_have(g: int) -> float:
@@ -14034,7 +14043,8 @@ func claims_waiting() -> float:
 	for r in rewards:
 		if String(r.get("kind", "")) != "term":
 			v += float(r.get("amount", 0.0))
-	return safe_money(v + jobs_running_total())
+	# r8: rakeback and a jackpot still to be paid too (do_rebirth takes them first).
+	return safe_money(v + jobs_running_total() + rake_total() + maxf(0.0, float(casino.get("jp_due", 0.0))))
 
 
 func run_start_worth() -> float:
