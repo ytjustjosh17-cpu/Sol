@@ -655,6 +655,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	if Kit.has_open() or not is_visible_in_tree():
 		return
+	var m := get_tree().current_scene
+	if m == null:
+		m = get_tree().root.get_node_or_null("Main")
+	if m != null and m.get("_stack") is Array and not (m.get("_stack") as Array).is_empty():
+		var top = (m.get("_stack") as Array).back()
+		if top is Node and not (top as Node).is_ancestor_of(self):
+			return   # r5: a page in the side panel (a coin's Details) closes first, as Back (main.gd)
 	Game.note_input(e)
 	var f := get_viewport().gui_get_focus_owner()
 	if (f is LineEdit or f is TextEdit) and f.is_visible_in_tree():

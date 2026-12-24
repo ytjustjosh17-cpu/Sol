@@ -1,5 +1,17 @@
 # Changelog
 
+## Bug hunt round 5: messages, Landfall, small fixes
+
+- Long messages show their words again (they could appear as an empty pill).
+- Landfall asks "Leave match?" before another tab ends a match, and its hint line shows on narrow and sideways phones.
+- A Rush or Frenzy waiting to claim at a rebirth waits in the new run; its cash is paid first.
+- The daily gift box keeps showing what it paid.
+- The guide says "Back on Earn" from another tab, and its "Have a code?" stays on Earn.
+- Profile shows £0 on a new game instead of a blank, and a tiny loan reads "<1%".
+- The away card calls your company by its own name.
+- The rebirth confirm says your first companies come open again, free.
+- On a computer: Esc on My PC closes the side panel first, and Business fits beside it at 1024 wide.
+- Medal and Compare lines wrap on a fold's cover screen.
 ## Finish what you started
 
 - "Good time" to rebirth now waits while a megaproject is on its last stage. A rebirth wipes the project, and Good time used to come hours before the end.

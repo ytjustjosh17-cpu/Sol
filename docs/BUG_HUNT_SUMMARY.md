@@ -5,6 +5,7 @@ Four rounds. 52 play-testers played the game on phones, tablets, the computer an
 ## Earn
 
 Fixed:
+- Taps no longer pay far more than your companies (weaker taps, stronger companies).
 - Time away on a computer or in a browser is paid again after a sleep or a hidden tab.
 - The away card shows away time with minutes, and its details list every line.
 - Goals only count once Goals is open.
@@ -23,11 +24,12 @@ Fixed:
 - A slow phone or a short freeze earns for the real time.
 
 Left (why):
-- Tapping pays far more than idle income: the owner is deciding.
+- None.
 
 ## Business
 
 Fixed:
+- Rebirth 2 is no longer slower than rebirth 1: Blueprints make rebuilding cheaper, and the second rebirth pays about twice the first.
 - On the computer, a row's Buy just buys. It no longer opens the company too.
 - Head office shows away time with minutes.
 - Fill all shows the true price with Budget or Premium units.
@@ -40,7 +42,7 @@ Fixed:
 - Moving the clock forward no longer finishes expansions early.
 
 Left (why):
-- Rebirth 2 is slower than rebirth 1: the owner is deciding tree prices and run speed.
+- None.
 
 ## Invest
 
@@ -102,7 +104,7 @@ Fixed:
 - A match that ends too soon says why it paid nothing.
 
 Left (why):
-- How much Landfall pays: another helper is changing it.
+- How much Landfall pays: another helper's area.
 
 ## Rebirth and Profile
 
@@ -122,7 +124,7 @@ Fixed:
 - Damaged backup codes get a clear message.
 
 Left (why):
-- Plan effects on the Business, Property and Miner pages: needs a design call.
+- Plan effects shown on the Business, Property and Miner pages: the run plan helper's area.
 
 ## Web
 
@@ -152,6 +154,5 @@ Fixed in round 2 (approved changes):
 - Earn's skyline grows as you get richer.
 
 Left (why):
-- Tapping pays far more than idle income: the owner is deciding.
 - Moving the clock while away: it only helps someone cheating.
 - Late game feels flat once the tree is full: an idea for later.

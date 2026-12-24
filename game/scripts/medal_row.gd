@@ -71,9 +71,12 @@ func set_group(group: Dictionary) -> void:
 		# Extra text: the line alone (the ring shows the tiers), it would be cut.
 		sub = why if Kit.text_scale() > 1.15 else sub + " · " + why
 	set_texts(String(g["title"]), sub, "" if not waiting().is_empty() else ("Done" if nxt < 0 else _progress()))
-	sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	sub_l.clip_text = true
 	sub_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if Kit.narrow():
+		wrap_sub()   # r5: a fold's cover cut "0 of 3 · Sell a coin for profit": it wraps there
+	else:
+		sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		sub_l.clip_text = true
 	_pill.visible = not waiting().is_empty()
 	# Nothing to claim: no press highlight on a row a tap does nothing with.
 	disabled = not _pill.visible

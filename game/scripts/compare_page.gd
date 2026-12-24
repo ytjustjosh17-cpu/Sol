@@ -57,6 +57,8 @@ func refresh() -> void:
 				separator(_list, 16)
 			var r := Row.new("", "", false)
 			r.name = "CompareRow%d" % i
+			if Kit.narrow():
+				r.wrap_sub()   # r5: "Stage 4 · 12h 12m · In demand" wraps on a fold's cover
 			var k := i
 			r.pressed.connect(func(): _tap(k))
 			Kit.press_fx(r)

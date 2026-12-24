@@ -486,6 +486,7 @@ var _d_svc_btn: Button   # 1.11.2: Service all in the header
 var _d_new: Button
 var _d_strip_panel: DeskPanel
 var _d_strip: HBoxContainer
+var _d_next_box: Control   # the best next step's block in the strip (narrower beside the inspector)
 var _d_income: DeskPanel.Stat
 var _d_count: DeskPanel.Stat
 var _d_next_cap: Label         # the strip's best next step: whose, and its payback
@@ -554,6 +555,7 @@ func _build_desk() -> void:
 	nx.custom_minimum_size.x = 360   # a button, not a bar: the income keeps the room
 	nx.alignment = BoxContainer.ALIGNMENT_CENTER
 	_d_strip.add_child(nx)
+	_d_next_box = nx
 	var nh := HBoxContainer.new()
 	nh.add_theme_constant_override("separation", 8)
 	nx.add_child(nh)
@@ -689,7 +691,8 @@ func _d_show(i: int) -> void:
 
 func _d_narrow() -> bool:
 	## Beside the inspector: the header keeps only More and New.
-	return size.x > 0.0 and size.x < NARROW_HEAD
+	var w := minf(size.x, Kit.main_width()) if Kit.pane_open else size.x   # r5: its own size can be held open by its content
+	return w > 0.0 and w < NARROW_HEAD
 
 
 func _d_fit_head() -> void:
@@ -702,6 +705,8 @@ func _d_fit_head() -> void:
 		# table lists the companies).
 		_d_count.visible = not _d_narrow()
 		(_d_strip.get_child(_d_count.get_index() - 1) as Control).visible = _d_count.visible
+	if _d_next_box != null:
+		_d_next_box.custom_minimum_size.x = 300.0 if _d_narrow() else 360.0   # r5: beside the inspector at 1024 the strip ran under it
 
 
 func _d_make_table(set_name: String) -> void:
@@ -733,6 +738,7 @@ func _d_make_table(set_name: String) -> void:
 	_d_panel.body.add_child(_d_table)
 	_d_panel.body.move_child(_d_table, 0)
 	_d_table.selected = sel
+	_d_fit_units()
 	_d_refresh()
 
 
@@ -787,6 +793,17 @@ func _d_fit_table() -> void:
 	if want != _d_set:
 		_d_set = want
 		_d_make_table.call_deferred(want)
+	# r5: beside the inspector at 1024 even the small set ran under it: Units
+	# steps out (it is in the row's tooltip) when the panel is narrower still.
+	_d_fit_units()
+
+
+func _d_fit_units() -> void:
+	if _d_table is DeskTable and _d_set == "small" and _d_panel != null:
+		var w := _d_panel.size.x
+		if Kit.pane_open:
+			w = minf(w, Kit.main_width() - 48.0)   # the room beside the inspector, less the page's margins
+		(_d_table as DeskTable).set_column_visible("units", w <= 0.0 or w >= _set_min("small"))
 
 
 static func next_buy(id: String) -> Dictionary:
@@ -863,6 +880,7 @@ func _d_refresh() -> void:
 	_d_fit_head()
 	_plan_l.text = Game.plan_note("biz")
 	_plan_l.visible = has and _plan_l.text != ""
+	_d_fit_units()
 	_d_more.visible = has
 	_paint_service(_d_svc_btn, has)
 	var boost_tip := "Doubles every company's income for %s, then rests %s" % [UI.dur(Game.IBOOST_LEN_S), UI.dur(Game.IBOOST_COOLDOWN_S)]

@@ -1769,6 +1769,36 @@ func _next_buy_paid() -> void:
 		await _click((hc.get("_btn") as Button).get_global_rect().get_center())
 		_ok(_stack_size() == hs0, "a home card's upgrade button doesn't open the home too (%d pages, was %d)" % [_stack_size(), hs0])
 	await _close_all()
+	# r5: Business at 1024 with a company in the inspector fits its pane
+	# (its table ran 34 px under the inspector).
+	await _set_size(_dev("desk-1024"))
+	main.show_page(1)
+	await _settle(0.4)
+	await _push(BusinessDetail.new("shop"))
+	await _settle(0.6)
+	var bpw = main._pages[1]
+	var bp_in: Control = (bpw.scroll as ScrollContainer).get_child(0) if bpw.scroll.get_child_count() > 0 else null
+	var pane_x: float = (main._pane as Control).get_global_rect().position.x if main.get("_pane") is Control and (main._pane as Control).visible else 1.0e9
+	var bp_end: float = bp_in.get_global_rect().end.x if bp_in != null else 1.0e9
+	_ok(bp_in != null and bp_in.get_combined_minimum_size().x <= bpw.scroll.size.x + 1.0 and bp_end <= pane_x + 1.0, "Business at 1024 beside the inspector ends before it (content to %d, inspector at %d)" % [int(bp_end), int(pane_x)])
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	# r5: on My PC with a coin's Details in the side panel, Esc closes the
+	# panel first and leaves the app's window open.
+	main.open_pc("wallet")
+	await _settle(0.5)
+	var pcq = main._pages[main.SEC_PC]
+	if pcq != null and pcq.shell != null and not pcq.shell.windows().is_empty():
+		var nwin: int = pcq.shell.windows().size()
+		await _push(AssetDetail.new("coin", "SHIB"))
+		var st1 := _stack_size()
+		await _key(KEY_ESCAPE)
+		_ok(st1 >= 1 and _stack_size() == st1 - 1 and pcq.shell.windows().size() == nwin, "Esc on My PC closes the side panel first, the window stays (%d to %d pages, %d windows)" % [st1, _stack_size(), pcq.shell.windows().size()])
+		for w in pcq.shell.windows():
+			pcq.shell.close_window(w)
+	else:
+		_soft(false, "My PC opens the Coin Wallet")
+	await _close_all()
 	# Full: the Next buy is the expansion, and that is what Expand charges
 	# (a company not already building one).
 	# Game stays still, or a manager starts the expansion on its own.

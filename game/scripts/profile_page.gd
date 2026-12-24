@@ -415,7 +415,7 @@ func refresh() -> void:
 	_loan_line.visible = owed > 0.0
 	_money_box.move_child(_loan_line, _money_box.get_child_count() - 1)
 	_loan_val.text = "-" + Game.money_short(owed)
-	_loan_pct.text = ("-%d%%" % roundi(owed / total * 100.0)) if total > 0.0 else ""
+	_loan_pct.text = (("-%d%%" % roundi(owed / total * 100.0)) if owed / total >= 0.005 else "<1%") if total > 0.0 else ""   # r5: never "-0%"
 	if slow:
 		_refresh_ach()
 	var pend := Game.rebirth_pending()
@@ -1319,7 +1319,7 @@ func _refresh_desk() -> void:
 	var owed := Game.loan_owed()
 	if owed > 0.0:
 		rows.append({"id": "loan", "lead": StatsPage.key_dot(_dots, PARTS.size(), UI.DOWN),
-			"cells": {"kind": "Loan", "value": "-" + Game.money_short(owed), "share": ("-%d%%" % roundi(owed / total * 100.0)) if total > 0.0 else ""},
+			"cells": {"kind": "Loan", "value": "-" + Game.money_short(owed), "share": (("-%d%%" % roundi(owed / total * 100.0)) if owed / total >= 0.005 else "<1%") if total > 0.0 else ""},
 			"sort": {"kind": PARTS.size(), "value": -owed, "share": -owed / maxf(total, 1.0)}, "tip": "What you still owe, taken off your net worth"})
 	_d_money.set_rows(rows)
 	var recs: Array = Game.records()

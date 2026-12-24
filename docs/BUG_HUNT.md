@@ -200,3 +200,25 @@ Counts after removing repeats: 3 high, about 27 medium, about 40 low. One workin
 | J16 | medium | Computer | Locked Casino opens as a side panel; Stocks market below the fold | left (layout work for a later batch) |
 | J17 | low | Many | Earn Next line cut at 360 after a rebirth; deal title cut; rebirth map legend overlaps; Landfall Enter on the leave box; F1 keys; Recent after rebirth | left (low, logged for the next round) |
 | J18 | low | Rebirth | Plan effects not shown on Business, Property, Miner or Head office; "+1 h" offered under Hands off | left (needs a design call) |
+
+## Wave 5: 6 testers (round 5, fresh eyes, on 1.12.12's code)
+
+A brand-new phone player, a day 10 player with 3 rebirths, a computer player, small screens (320 Extra, sideways, fold, tablet), an exploit hunter and a side-games player.
+
+Counts after removing repeats: 2 high, 11 medium, about 25 low. No working exploit.
+
+| ID | Sev | Area | Bug | Status |
+|---|---|---|---|---|
+| K1 | high | Messages | A long toast drew nothing (an empty pill): round 3's test read the settings, not what was drawn | fixed; the test now checks lines shown and the label's real box (proven to fail on the old code) |
+| K2 | high | Run plans | Landlord could lower rent early in a run | fixed by the run plan helper (1.12.13) |
+| K3 | medium | Rebirth tree | Rent, dividend and mining words overstated near limits | fixed by the run plan helper (1.12.13) |
+| K4 | medium | Landfall | A tab tap dropped a match without asking; the hint line was invisible on narrow and sideways phones | fixed |
+| K5 | medium | Rebirth | A waiting Rush or Frenzy was started and wiped by the rebirth | fixed |
+| K6 | medium | Goals | The daily gift box showed a new price after it was claimed | fixed |
+| K7 | medium | Guide | Off Earn: no "Back on Earn", and "Have a code?" covered other tabs | fixed |
+| K8 | medium | Profile | Net worth blank at £0 | fixed |
+| K9 | medium | Rebirth | The confirm said companies are lost but three come back free | fixed (a Start line) |
+| K10 | medium | Computer | Esc on My PC closed the window, not the side panel; Business ran under the side panel at 1024 | fixed |
+| K11 | medium | Goals | Claim names cut at 320 | fixed by the run plan helper (1.12.13) |
+| K12 | low | Many | Away card name, "-0%", fold-cover medal and Compare lines | fixed |
+| K13 | low | Many | Crash and poker leave silently; camera's stale weak-take card; Power supply price; tip card under the leave box; row padding; Convert under the fade; "QA" in capitals | left (low, next round) |
