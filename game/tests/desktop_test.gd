@@ -1782,6 +1782,18 @@ func _next_buy_paid() -> void:
 	var bp_end: float = bp_in.get_global_rect().end.x if bp_in != null else 1.0e9
 	_ok(bp_in != null and bp_in.get_combined_minimum_size().x <= bpw.scroll.size.x + 1.0 and bp_end <= pane_x + 1.0, "Business at 1024 beside the inspector ends before it (content to %d, inspector at %d)" % [int(bp_end), int(pane_x)])
 	await _close_all()
+	# r7: Service all sits left of the boost, so its going can't slide the boost under a double click.
+	_ok(bpw._d_svc_btn.get_index() < bpw._d_boost_btn.get_index(), "Service all sits left of the boost")
+	# r7: Items too, with your home open beside it (its buttons ran under it).
+	main.show_page(3)
+	await _settle(0.4)
+	await _push(HomePage.new())
+	await _settle(0.6)
+	var ipw = main._pages[3]
+	var ip_in: Control = (ipw.scroll as ScrollContainer).get_child(0)
+	pane_x = (main._pane as Control).get_global_rect().position.x if (main._pane as Control).visible else -1.0
+	_ok(ipw is ItemsPage and pane_x > 0.0 and ip_in.get_global_rect().end.x <= pane_x + 1.0 and (ipw._dk_buy as Control).get_global_rect().end.x <= pane_x, "Items at 1024 beside the side panel ends before it (content to %d, panel at %d)" % [int(ip_in.get_global_rect().end.x), int(pane_x)])
+	await _close_all()
 	await _set_size(_dev("desk-1440"))
 	# r6: a dialog with no main button takes the keyboard: Enter can't press
 	# the page's own Buy behind it, and Tab stays inside the dialog.
@@ -2271,8 +2283,20 @@ func _desk_words() -> void:
 	gd.main = main
 	g.ui["guide_step"] = 0
 	main.add_child(gd)
-	await _settle(0.05)
+	await _close_all()
+	main.show_page(0)
+	await _settle(0.1)
 	var gt: String = gd._step_text()
+	main.show_page(1)
+	await _settle(0.1)
+	var gt1: String = gd._step_text()
+	main.show_page(0)
+	_ok(gt1 == "Back on Earn: click the tower or press Space", "r7: off Earn the guide says where the tower is (%s)" % gt1)
+	g._ensure_daily()
+	var dt0: Array = g.daily["tasks"]
+	g.daily["tasks"] = [{"id": "taps", "text": "Tap 200 times", "goal": 200.0, "progress": 0.0, "done": false}]
+	_ok(String(g._goal_step().get("text", "")).contains("Click 200 times"), "r7: the next step says click for a goal (%s)" % str(g._goal_step().get("text", "")))
+	g.daily["tasks"] = dt0
 	gd.queue_free()
 	g.ui["guide_done"] = true
 	_ok(gt == "Click the tower or press Space", "the guide's first step on a computer says click (%s)" % gt)

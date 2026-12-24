@@ -41,6 +41,8 @@ func _entry(parent: Control, title: String, sub: String, text_fn: Callable) -> R
 	var r := Row.new("", "", false)
 	r.set_texts(title, sub)
 	parent.add_child(r)
+	if Kit.narrow():
+		SavesPage._wrap(r)
 	r.pressed.connect(func():
 		Kit.tick()
 		_toggle(r, text_fn))

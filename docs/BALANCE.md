@@ -138,12 +138,12 @@ The sitter robot was soft: it dropped its combo every 17 seconds and never used 
 
 | Start | Before | After |
 |---|---|---|
-| 90 nodes: Builder / any other plan | 58 / not measured | 92 / 118 |
+| 90 nodes: Builder / any other plan | 58 / not measured | 94 / 118 |
 | 200 nodes: Builder / Calm / Landlord | 50 / 52 / 50 | 85 / 88 / 90 |
 | 350 nodes: Builder / Calm / Landlord | 46 / 46 / 46 | 127 / 194 / 200 |
-| Whole tree and 60 ranks: Builder / any other plan | 52 / not measured | 86 / 134 |
+| Whole tree and 60 ranks: Builder / any other plan | 52 / not measured | 80 / 134 |
 
-"Before" is one or two days of play, "after" four: the quickest runs come mid-tree, on days 2 to 4, so a two-day robot misses them. The rest at 200 nodes: Open market 92, Race 100, Hands off 118, Crypto boom 121, Specialist 126.
+"Before" is one or two days of play, "after" four: the quickest runs come mid-tree, on days 2 to 4, so a two-day robot misses them. The rest at 200 nodes: Open market 92, Race 100, Hands off 118, Crypto boom 123, Specialist 128.
 
 - `REBIRTH_MIN_POW` 2.5 to 3.2 and `REBIRTH_MIN_TOP` 1.0e17 to 5.0e17. Tried and dropped: powers of 3.0 (72 minutes) and 3.1 (70 minutes on day 3), 3.3 (not needed), tops of 1.0e18 (slow players waited to the end of 10 of 25 late runs, 4% longer on average) and 3.0e17 (76 minutes with 60 ranks).
 - **The target never moves during a run.** `do_rebirth()` keeps it in `counters.reb_min`; a run begun before the change has none, and ends on the old rule (`REBIRTH_MIN_POW_V57`, `REBIRTH_MIN_TOP_V57`).
@@ -157,6 +157,8 @@ Normal play (rate robot) rebirths on the same days, or within a visit:
 | Once a day, 100 days | same day for all 6 rebirths | same |
 
 **Rent perks.** "Rent +12%" (a megaproject) and Mastery's Rent ranks (+3%) paid 0.0% to 0.3%, as the leases are 98% or more of rent. `prop_lease()` now takes both. 90% completion: 15.5 / 15.5 / 15.3 days before and after (seeds 1 / 2 / 3), and 70 days with Rent picked every time rebirth on the same days.
+
+Same again with loans, the casino, videos or greedy mining (Builder, 90 and 200 nodes): 85 minutes or more. **Compare robot runs from an empty user folder only**: a save left there by an earlier run changes the days (90% at 16.8 instead of 15.5), so check_all clears it before each one.
 
 Check: `pacing_sim -- sitter` (90 nodes, `SIT_MIN_MINUTES` 90), `sitter 200`, `sitter 350` and `sitter all` (`SIT_MIN_LATE` 80), all in check_all lane c.
 

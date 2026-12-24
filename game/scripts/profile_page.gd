@@ -15,7 +15,21 @@ var _mbar: MoneyBar
 var _loan_line: HBoxContainer
 var _loan_val: Label
 var _loan_pct: Label
-const PARTS := [["biz", "Businesses"], ["props", "Property"], ["shares", "Shares"], ["coins", "Crypto"], ["items", "Items"], ["cash", "Cash"], ["bank", "Bank"]]
+const PARTS := [["biz", "Businesses"], ["props", "Property"], ["shares", "Shares"], ["coins", "Crypto"], ["items", "Items"], ["cash", "Cash"], ["bank", "Bank"], ["other", "Other"]]
+
+
+static func money_vals() -> Dictionary:
+	## Each row's money. With the loan off they add up to Game.net_worth()
+	## (r7: megaprojects, the Bot Trader, chips and quick deals had no row).
+	var vals := {
+		"biz": Game.business_value() + Game.mega_value(), "props": Game.props_value(), "shares": Game.book_value(Game.shares),
+		"coins": Game.book_value(Game.coins), "items": Game.items_value() + Game.home_value(), "cash": Game.cash,
+		"bank": Game.savings() + Game.terms_total() + Game.terms_waiting(),   # D6: savings and fixed terms are part of net worth
+		"other": Game.bot_value() + Game.payouts_total() + (minf(Game.chips(), Game.night_keep()) if Game.night_active() else Game.chips()),
+	}
+	return vals
+
+
 var _reb_row: Row
 var _bank_row: Row
 var _bank_sep: Control   # the line under the Bank row (hidden with it, C1)
@@ -382,11 +396,7 @@ func refresh() -> void:
 		var c := clampf(Game.completion(), 0.0, 1.0)
 		_pct.text = "%d%%" % int(c * 100.0)
 		_bar.value = c * 1000.0
-	var vals := {
-		"biz": Game.business_value(), "props": Game.props_value(), "shares": Game.book_value(Game.shares),
-		"coins": Game.book_value(Game.coins), "items": Game.items_value() + Game.home_value(), "cash": Game.cash,
-		"bank": Game.savings() + Game.terms_total() + Game.terms_waiting(),   # D6: savings and fixed terms are part of net worth
-	}
+	var vals := money_vals()
 	var parts: Array = []
 	var total := 0.0
 	for p in PARTS:
@@ -404,6 +414,7 @@ func refresh() -> void:
 		var m: Array = order[i]
 		var v := float(vals[m[0]])
 		(m[2] as Label).text = Game.money_short(v)
+		(m[1] as Control).visible = v > 0.0 or String(m[0]) != "other"
 		var at := 0
 		for j in range(PARTS.size()):
 			if PARTS[j][0] == m[0]:
@@ -623,7 +634,7 @@ static func _show_whats_new() -> void:
 
 class MoneyBar extends Control:
 	## One bar split by where your money is.
-	const COLS := [UI.TEXT, UI.SUB, UI.FLASH, UI.UP, UI.DIM, UI.TRACK, UI.WARN]   # seven that stand apart on a card; shares FLASH and coins UP as on Stats (gold is the casino's)
+	const COLS := [UI.TEXT, UI.SUB, UI.FLASH, UI.UP, UI.DIM, UI.TRACK, UI.WARN, UI.LF_RIV_CYAN]   # eight that stand apart on a card; shares FLASH and coins UP as on Stats (gold is the casino's)
 	var parts: Array = []
 	var cols: Array = []   # desktop: a colour per part (ProfilePage.ramp_cols), drawn biggest first
 
@@ -1291,14 +1302,10 @@ func _refresh_desk() -> void:
 	_d_days.set_value(Game.group(Game.days_played()))
 	_d_days.tooltip_text = ("Reward on day %d" % nd) if nd > 0 else "All reached"
 	# Money: the same parts and colours as the phone's list.
-	var vals := {
-		"biz": Game.business_value(), "props": Game.props_value(), "shares": Game.book_value(Game.shares),
-		"coins": Game.book_value(Game.coins), "items": Game.items_value() + Game.home_value(), "cash": Game.cash,
-		"bank": Game.savings() + Game.terms_total() + Game.terms_waiting(),   # D6: savings and fixed terms are part of net worth
-	}
-	var tips := {"biz": "What your companies would sell for", "props": "Your buildings at today's prices",
+	var vals := money_vals()
+	var tips := {"biz": "Your companies and megaprojects", "props": "Your buildings at today's prices",
 		"shares": "Your shares at today's prices", "coins": "Your coins, locked ones too",
-		"items": "Collections and your home", "cash": "Money in hand", "bank": "Savings and fixed terms"}
+		"items": "Collections and your home", "cash": "Money in hand", "bank": "Savings and fixed terms", "other": "Casino chips, Bot Trader and quick deals"}
 	var parts: Array = []
 	var total := 0.0
 	for p in PARTS:
@@ -1312,6 +1319,8 @@ func _refresh_desk() -> void:
 	for i in range(PARTS.size()):
 		var key := String(PARTS[i][0])
 		var v := float(vals[key])
+		if key == "other" and v <= 0.0:
+			continue
 		var share := maxf(0.0, v) / total if total > 0.0 else 0.0
 		rows.append({"id": key, "lead": StatsPage.key_dot(_dots, i, dcols[i]),
 			"cells": {"kind": String(PARTS[i][1]), "value": Game.money_short(v), "share": "%d%%" % int(pcts[i])},
