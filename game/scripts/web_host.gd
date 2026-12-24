@@ -125,13 +125,17 @@ static var _hide_cb: JavaScriptObject   # kept alive while the page runs
 static func watch_hide(cb: Callable) -> void:
 	## 1.12: the tab hidden or the page closing (a phone switching apps, a
 	## swipe away): `cb` saves, so a phone browser loses no play.
+	## The engine only copies the save to the browser's storage on a later
+	## frame, which a reload or a closed tab never has, so solFlush (added to
+	## index.js by tools/web_engine_fixes.sh) writes it there at once.
 	if not on() or _hide_cb != null:
 		return
 	_hide_cb = JavaScriptBridge.create_callback(func(_args: Array): cb.call())
 	var win := JavaScriptBridge.get_interface("window")
 	win.solHidden = _hide_cb
-	JavaScriptBridge.eval("""document.addEventListener('visibilitychange', function(){ if (document.hidden) window.solHidden(); });
-window.addEventListener('pagehide', function(){ window.solHidden(); });""", true)
+	JavaScriptBridge.eval("""(function(){var h=function(){window.solHidden();if(window.solFlush)window.solFlush();};
+document.addEventListener('visibilitychange', function(){ if (document.hidden) h(); });
+window.addEventListener('pagehide', h);})();""", true)
 
 
 static func take_hash() -> String:

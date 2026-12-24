@@ -325,6 +325,10 @@ var _web_tick := 0.0
 var _web_gt := 0.0   # game seconds since start: a slow machine counts fewer than real seconds
 var _web_start_at := 0.0
 var _web_reloading := false
+var _web_auto := false             # that reload was by itself
+var _web_old_mark := {}            # the note as it was before it
+var _web_retry_at := 0.0           # offline: no automatic try before this (Game.now)
+var _web_no_net_cb: JavaScriptObject
 var _web_dbg := false              # a test's timings: report to the page (window.__solUpd)
 var reload_fn: Callable = func(): JavaScriptBridge.eval(REFRESH_JS, true)   # tests swap it
 
@@ -389,7 +393,7 @@ func _web_auto_tick(delta: float) -> void:
 	_web_tick = 0.0
 	if _web_dbg:
 		_web_report()
-	if _web_reloading or not has_update() or state == State.INSTALLING or web_idle() < web_idle_s:
+	if _web_reloading or not has_update() or state == State.INSTALLING or web_idle() < web_idle_s or Game.now() < _web_retry_at:
 		return
 	if _mark_get("version") == latest_version and bool(_mark_get("auto", false)):
 		return   # tried once for this version and still here: the band waits for a tap
@@ -498,7 +502,7 @@ func _on_web_checked(result: int, code: int, _headers: PackedStringArray, body: 
 	check_finished.emit(found)
 
 
-const REFRESH_JS := "(function(){var sw=navigator.serviceWorker;var p=sw?sw.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}):Promise.resolve();p.then(function(){return window.caches?caches.keys():[];}).then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}).then(function(){location.reload();});})()"
+const REFRESH_JS := "(function(){var no=function(){if(window.solNoNet)window.solNoNet();};var go=function(){var sw=navigator.serviceWorker;var p=sw?sw.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}):Promise.resolve();p.then(function(){return window.caches?caches.keys():[];}).then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}).then(function(){location.reload();});};if(!navigator.onLine){no();return;}var a=window.AbortController?new AbortController():null;var t=setTimeout(function(){if(a)a.abort();},10000);fetch('version.json?t='+Date.now(),{cache:'no-store',signal:a?a.signal:undefined}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(j){clearTimeout(t);if(!j||!j.version)throw 0;go();}).catch(function(){clearTimeout(t);no();});})()"
 
 
 func web_reload(auto := false) -> void:
@@ -507,6 +511,13 @@ func web_reload(auto := false) -> void:
 	if _web_reloading:
 		return
 	_web_reloading = true
+	_web_auto = auto
+	_web_old_mark = {}
+	if String(_mark_get("version")) != "":
+		_web_old_mark = {"version": _mark_get("version"), "auto": _mark_get("auto", false), "page": _mark_get("page", 0)}
+	if WebHost.on() and _web_no_net_cb == null:
+		_web_no_net_cb = JavaScriptBridge.create_callback(func(_args: Array): _web_reload_failed())
+		JavaScriptBridge.get_interface("window").solNoNet = _web_no_net_cb
 	_set_state(State.INSTALLING)
 	# Once tried by itself for this version, always "tried": a tap on the
 	# band never earns another automatic try (no reload loop).
@@ -516,6 +527,29 @@ func web_reload(auto := false) -> void:
 	Game.save_game()
 	# 1.10 D3: drop the installed offline copy first, so the reload is the new Sol.
 	get_tree().create_timer(0.6).timeout.connect(func(): reload_fn.call())
+
+
+func _web_reload_failed() -> void:
+	## The page couldn't reach the site (REFRESH_JS): nothing was dropped, the
+	## offline copy stays. Put the update back as it was; by itself it tries
+	## again after the next check interval, and a tap tries at once.
+	if not _web_reloading:
+		return
+	_web_reloading = false
+	_web_retry_at = Game.now() + web_every_s
+	if _web_old_mark.is_empty():
+		_mark_clear()
+	else:
+		_mark_set(_web_old_mark)
+	_set_state(State.AVAILABLE)
+	var m := get_tree().current_scene
+	var band: Variant = m.get("_update_band") if m != null else null
+	if band is Button:   # main.gd greys it on a tap
+		band.disabled = false
+		band.text = "Update ready · Tap to refresh"
+	GameLog.info("update", "Web: no connection, staying on v%s for now" % current_version())
+	if not _web_auto:
+		Kit.toast("You're offline. Update when you're back online.")
 
 
 func has_update() -> bool:

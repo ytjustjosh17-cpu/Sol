@@ -77,6 +77,7 @@ async function started(page, s = 60) {
   for (let i = 0; i < s * 4; i++) {
     const done = await page.evaluate(() => {
       const e = document.getElementById('status');
+      if (!document.getElementById('canvas')) return false;   // the offline page is not the game
       return !e || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden';
     }).catch(() => false);
     if (done) return true;
@@ -102,6 +103,32 @@ async function landsOn(page, name, s = 60) {
     await page.waitForTimeout(500);
   }
   return false;
+}
+
+async function kept(page, name, s = 60) {
+  // The offline copy holds release `name` whole: its page, engine and game data.
+  for (let i = 0; i < s * 2; i++) {
+    const got = await page.evaluate(async ([n, size]) => {
+      for (const k of await caches.keys()) {
+        const c = await caches.open(k);
+        const h = await c.match('index.html');
+        const p = await c.match('index.pck');
+        if (h && p && await c.match('index.js') && await c.match('index.wasm') && ((await h.text()).match(/content='(\w)'/) || [0, 'A'])[1] === n && (await p.blob()).size === size) return true;
+      }
+      return false;
+    }, [name, packs[name]]).catch(() => false);
+    if (got) return true;
+    await page.waitForTimeout(500);
+  }
+  return false;
+}
+
+async function offlineOpens(ctx, page, name) {
+  await ctx.setOffline(true);
+  await page.reload().catch(() => {});
+  const up = await started(page, 40) && (await build(page)) === name;
+  await ctx.setOffline(false);
+  return up;
 }
 
 (async () => {
@@ -153,6 +180,8 @@ async function landsOn(page, name, s = 60) {
   await page.goto(url).catch(() => {});
   ok(await landsOn(page, 'B'), 'after a release, the next visit is the new Sol (not the old offline copy)');
   ok((await loaded(page)) === 'B', `with the new game data (${await loaded(page)})`);
+  // Straight after the update's reload, with no further online visit.
+  ok(await kept(page, 'B') && await offlineOpens(ctx, page, 'B'), 'after an update, it opens with the network off again');
   ok(await page.evaluate(async () => {
     for (const k of await caches.keys()) {
       const c = await caches.open(k);
@@ -172,6 +201,7 @@ async function landsOn(page, name, s = 60) {
   await page.evaluate(js).catch(() => {});
   ok(await landsOn(page, 'C'), 'Refresh in the game lands on the newest Sol');
   ok((await loaded(page)) === 'C', `with its game data (${await loaded(page)})`);
+  ok(await kept(page, 'C') && await offlineOpens(ctx, page, 'C'), 'after Refresh, it opens with the network off again');
 
   // 4. Left open: the band, one automatic update when idle, a tap on the band.
   // Release D says 99.0.2, but the game inside these copies is still the
@@ -202,6 +232,53 @@ async function landsOn(page, name, s = 60) {
   await page.mouse.click(195, 20);
   ok(await waitFor(async () => navs.length > n1, 15), 'a tap on the band reloads');
   ok(await started(page), 'and the game starts again');
+
+  // 6. One visit is enough: the first page isn't controlled by the worker,
+  // yet the next open with no network is the game.
+  live = relA;
+  const c6 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p6 = await c6.newPage();
+  await p6.goto(url);
+  ok(await started(p6) && await kept(p6, 'A'), 'one visit keeps the whole game');
+  ok(await offlineOpens(c6, p6, 'A'), 'one visit, then no network: the game opens');
+  // Nothing kept and no network (the big files gone): Sol's own offline page.
+  await p6.evaluate(async () => { for (const k of await caches.keys()) await (await caches.open(k)).delete('index.pck'); });
+  await c6.setOffline(true);
+  await p6.reload().catch(() => {});
+  await p6.waitForTimeout(1000);
+  const said = await p6.evaluate(() => document.body.innerText).catch(() => '');
+  ok(said.includes("Sol needs one visit online") && !said.includes('for the first time'), `the offline page is Sol's own (${said.slice(0, 40).replace(/\n/g, ' ')})`);
+  await c6.close();
+
+  // 7. The network goes while Update ready shows: nothing is dropped, by
+  // itself or on a tap, and it updates once the network is back.
+  live = relA;
+  const c7 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p7 = await c7.newPage();
+  const navs7 = [];
+  p7.on('framenavigated', (f) => { if (f === p7.mainFrame()) navs7.push(f.url()); });
+  await p7.goto(url + '?sol_every=3&sol_idle=12');
+  ok(await started(p7) && await kept(p7, 'A'), 'release A open and kept');
+  live = relB;
+  const upd7 = () => p7.evaluate(() => window.__solUpd || null).catch(() => null);
+  let s7 = null;
+  for (let i = 0; i < 40 && !((s7 = await upd7()) && s7.band); i++) await p7.waitForTimeout(500);
+  ok(!!(s7 && s7.band), 'the Update ready band shows');
+  await c7.setOffline(true);
+  const n7 = navs7.length;
+  await p7.waitForTimeout(25000);   // well past the idle time
+  s7 = await upd7();
+  ok(navs7.length === n7 && !p7.url().startsWith('chrome-error') && s7 && s7.band && s7.state === 2, `offline and idle: no reload, the game stays, the band too (${navs7.length - n7} reloads, state ${s7 && s7.state})`);
+  await p7.mouse.click(195, 20);
+  await p7.waitForTimeout(4000);
+  s7 = await upd7();
+  ok(navs7.length === n7 && s7 && s7.band && s7.state === 2, `offline, a tap on the band: still here (state ${s7 && s7.state})`);
+  ok(await kept(p7, 'A', 2), 'the offline copy is untouched');
+  await p7.reload().catch(() => {});
+  ok(await started(p7, 40) && (await build(p7)) === 'A', 'and still opens after a reload with no network');
+  await c7.setOffline(false);
+  ok(await landsOn(p7, 'B', 60), 'back online, it updates');
+  await c7.close();
 
   // 5. The offline copy was cut off (the tab closed while it loaded): only one
   // of the two big files is in it when a release goes up. Two visits at most

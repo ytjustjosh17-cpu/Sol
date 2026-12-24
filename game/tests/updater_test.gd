@@ -522,6 +522,23 @@ func _web_idle_rule(up, kit) -> void:
 	c.save(up.WEB_MARK)
 	up._web_after_reload()
 	_ok(not FileAccess.file_exists(up.WEB_MARK), "on the new Sol the note is cleared (and it says Updated once)")
+	# Offline at the reload (REFRESH_JS calls back): nothing changes, no note
+	# that would stop a later try, and no retry before the next interval.
+	up._web_reloading = false
+	up._set_state(up.State.AVAILABLE)
+	_web_tick(up)
+	up._web_reload_failed()
+	_ok(not up._web_reloading and up.state == up.State.AVAILABLE and up.has_update() and not FileAccess.file_exists(up.WEB_MARK), "offline at the reload: still offered, not stuck, no one-try note")
+	_web_tick(up)
+	_ok(not up._web_reloading, "and no retry at once")
+	up._web_retry_at = 0.0
+	_web_tick(up)
+	_ok(up._web_reloading, "it tries again later")
+	await create_timer(0.9).timeout
+	up._web_reloading = false
+	up._web_retry_at = 0.0
+	up._mark_clear()
+	_ok(up.REFRESH_JS.find("version.json") >= 0 and up.REFRESH_JS.find("navigator.onLine") >= 0, "Refresh reaches the site before it drops anything")
 	up.reload_fn = keep_fn
 	up.force_web = false
 	up.web_idle_s = up.WEB_IDLE_S

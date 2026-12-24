@@ -114,6 +114,17 @@ async function boot(page, url, logs) {
   ok(hid && before && Number(hid.taps) > Number(before.taps), `a hidden tab saves at once (${before ? before.taps : '?'} to ${hid ? hid.taps : '?'} taps)`);
   await page.evaluate(() => { delete document.hidden; });
   save = hid || save;
+  // Ten taps and a reload at once: the page-close save reaches the browser.
+  const t10 = Number((await readSave(page)).taps);
+  for (let i = 0; i < 10; i++) {
+    await page.mouse.click(230, 420);
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(200);
+  logs.length = 0;
+  await boot(page, url, logs);
+  save = await readSave(page);
+  ok(save && Number(save.taps) >= t10 + 10, `taps just before a reload are kept (${t10} to ${save ? save.taps : 'none'} taps)`);
   const taps = save ? Number(save.taps) : 0;
   await page.reload();
   logs.length = 0;

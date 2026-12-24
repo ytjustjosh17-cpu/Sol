@@ -67,4 +67,55 @@ sed -i -e 's/let cached = await cache\.match(event\.request);/let cached = await
 for want in 'cache.match(isNavigate ? CACHED_FILES[0] : event.request)' "await Promise.all(['index.js'].concat(CACHEABLE_FILES)" 'const CACHED_FILES = ["index.html"' 'const CACHEABLE_FILES = ["index.wasm","index.pck"]'; do
 	grep -qF "$want" "$sw" || { echo "The offline copy's worker changed: check its fixes in build_web.sh ($want)"; exit 1; }
 done
+# The offline copy is whole after one visit. The first page (and the first
+# after an update) isn't controlled by the worker yet, so the engine and game
+# data it loaded were never kept. Once the game runs, the page asks the worker
+# to fetch what's missing (export preset "Web", head_include), only if its
+# cached page and the site are still that version.
+cat >> "$sw" <<'EOF'
+
+async function solFill(version) {
+	const cache = await caches.open(CACHE_NAME);
+	const page = await cache.match(CACHED_FILES[0]);
+	if (!page || !(await page.text()).includes(`var V='${version}'`)) return;
+	const site = await (await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' })).json();
+	if (site.version !== version) return;
+	for (const name of FULL_CACHE) {
+		if (await cache.match(name)) continue;
+		const response = await fetch(name, { cache: 'no-cache' });
+		if (response.ok) await cache.put(name, response);
+	}
+}
+
+self.addEventListener('message', (event) => {
+	if (event.origin === self.origin && event.data && typeof event.data.solFill === 'string') {
+		event.waitUntil(solFill(event.data.solFill).catch(() => {}));
+	}
+});
+EOF
+# The offline page (shown only when nothing is kept yet) in Sol's words and
+# dark teal (ui.gd), not Godot's black one.
+cat > build/web/index.offline.html <<'EOF'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#001414">
+<title>Sol is offline</title>
+<style>
+html { background: #001414; color: #D8E6E3; font-family: system-ui, sans-serif; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; text-align: center; }
+h1 { margin: 0 0 12px; font-size: 28px; }
+p { margin: 0 0 32px; max-width: 320px; line-height: 1.5; }
+button { min-height: 48px; padding: 0 32px; border: 0; border-radius: 12px; background: #1C3A3B; color: #D8E6E3; font: inherit; }
+</style>
+</head>
+<body>
+<h1>You're offline</h1>
+<p>Sol needs one visit online to save itself for offline play.</p>
+<button type="button" onclick="location.reload()">Try again</button>
+</body>
+</html>
+EOF
 ls -la build/web
