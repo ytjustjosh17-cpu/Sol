@@ -445,8 +445,19 @@ func _back_used_first() -> bool:
 
 func _pop_from(p: Control) -> void:
 	## Only the page on top may close itself (stops double back taps skipping pages).
-	if not _stack.is_empty() and _stack.back() == p:
+	if not _stack.is_empty() and _stack.back() == p and not _match_asks(p):
 		pop()
+
+
+func _match_asks(only: Control = null) -> bool:
+	## A computer: closing My PC mid-match (a breadcrumb, the mouse's back
+	## button, a sidebar click or key) asks "Leave match?" in Landfall first.
+	if not Kit.desktop or Game.lf_open().is_empty():
+		return false
+	for q in _stack:
+		if (only == null or q == only) and Lazy.is_a(q, Lazy.PC_DESKTOP) and q.shell != null and q.shell.match_asks():
+			return true
+	return false
 
 
 func pop() -> void:
@@ -549,6 +560,8 @@ func tab_request(i: int) -> void:
 	_last_tab_ms = now_ms
 	if not Kit.desktop and not _stack.is_empty() and not Game.lf_open().is_empty() and Lazy.is_a(_stack.back(), Lazy.PC_APP_PAGE) and _stack.back().back_first():
 		return   # r5: a Landfall match in play asks "Leave match?" first, as Back does (a second tap leaves)
+	if _match_asks():
+		return   # r7: a computer's sidebar and section keys ask too
 	if not Kit.desktop and Game.night_active() and _stack.any(func(q): return Lazy.is_a(q, Lazy.CASINO_PAGE)):
 		# w4: another tab leaves the casino, and that ends a Casino night: ask, as Back does.
 		Kit.alert("Leave Casino night?", "This visit ends for good; up to %s of your chips becomes cash." % Game.money_short(Game.night_keep()), [
@@ -1121,7 +1134,7 @@ func _update_cash() -> void:
 		if _strip != null:
 			_strip.visible = false
 		return
-	var t := Game.cash_text(Game.cash)
+	var t := Game.cash_text(Game.shown_cash())
 	var bk := Game.banking()
 	if t == _cash_l.text and _cash_len == t.length() and bk == _cash_bank.visible:
 		return

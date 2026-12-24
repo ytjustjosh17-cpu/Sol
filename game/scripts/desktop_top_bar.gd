@@ -381,19 +381,19 @@ var _cash_shown := NAN   # the cash figure as it glides (NAN: show the cash at o
 func _process(delta: float) -> void:
 	## The cash glides towards Game.cash every frame and lands exactly on
 	## it, so a burst of clicks counts up smoothly instead of in steps.
-	if is_nan(_cash_shown) or not is_visible_in_tree() or _cash_shown == Game.cash:
+	if is_nan(_cash_shown) or not is_visible_in_tree() or _cash_shown == Game.shown_cash():
 		return
-	_cash_shown = CountLabel.step(_cash_shown, Game.cash, delta)
+	_cash_shown = CountLabel.step(_cash_shown, Game.shown_cash(), delta)
 	cash.set_value(bar_cash(_cash_shown))
 
 
 func refresh() -> void:
 	if is_nan(_cash_shown) or not is_visible_in_tree():
-		_cash_shown = Game.cash
-		cash.set_value(bar_cash(Game.cash))
+		_cash_shown = Game.shown_cash()
+		cash.set_value(bar_cash(Game.shown_cash()))
 	var bk := Game.banking()
 	# "Cash · £512K in bank": where the money goes, beside the figure that stays still.
-	var cap_t := ("Cash · %s in bank" % Game.money_short(Game.savings())) if bk else "Cash"
+	var cap_t := ("Cash · %s in bank" % Game.money_short(Game.shown_savings())) if bk else "Cash"
 	if cash.cap.text != cap_t:
 		cash.cap.text = cap_t
 	if cash_bank.visible != bk:

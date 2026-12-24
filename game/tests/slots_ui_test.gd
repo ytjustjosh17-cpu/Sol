@@ -180,7 +180,10 @@ func _run() -> void:
 		var bet: float = sp.total_bet()
 		var prev_last: Dictionary = sp._last
 		await _wobble_tap(sp._spin_b.get_global_rect().get_center())
-		await process_frame
+		for k in 10:   # a busy machine can hand the tap over a frame or two late
+			await process_frame
+			if sp._last != prev_last:
+				break
 		_ok(sp._last != prev_last, "%s: a wobbly tap on Spin spins" % th)
 		var res: Dictionary = sp._last
 		var paid := float(res.get("paid", 0.0))

@@ -298,6 +298,8 @@ func _run() -> void:
 	await _stale()
 	await _narrow()
 	await _sideways()
+	await _small_screens()
+	await _desk_leaving()
 	await _leaks()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -912,6 +914,80 @@ func _real_end(app, tag: String) -> void:
 		_ok(win.encloses(b.get_global_rect()) and b.is_visible_in_tree(), "the real end card's %s is on screen at %s (%s)" % [b.text, tag, b.get_global_rect()])
 
 
+func _playing(app) -> void:
+	await _unheld(app)
+	await _click(app.play_b)
+	await _settle(0.3)
+	if app._picking():
+		app.sim.begin()
+		app._after_pick()
+	app.tip_i = -1
+	app.tip_panel.visible = false
+	await _settle(0.4)
+
+
+func _small_screens() -> void:
+	## A short phone with Extra text and a split screen: the match takes the
+	## whole screen, so the map is a map, "Leave match?" fits it and the end
+	## card's three buttons stay inside (r7: the map was 121 tall, or 110 wide).
+	if desk:
+		return
+	for c in [[Vector2i(320, 568), 1.3], [Vector2i(360, 400), 1.0]]:
+		root.size = c[0]
+		g.ui["text_size"] = c[1]
+		kit.relayout()
+		await _settle(0.6)
+		var tag := "%dx%d at %d%%" % [c[0].x, c[0].y, int(float(c[1]) * 100.0)]
+		var app = await _open()
+		await _playing(app)
+		_ok(app.view.size.x >= 250.0 and app.view.size.y >= 160.0, "the map has room at %s (%s)" % [tag, app.view.size])
+		_ok(app.back_b.is_visible_in_tree() and _area(app).grow(1.0).encloses(app.back_b.get_global_rect()), "Back is on the full screen at %s" % tag)
+		app.back_first()
+		await _settle(0.3)
+		_ok(app.stage.get_global_rect().grow(1.0).encloses(app.leave_box.get_global_rect()), "Leave match? fits the map at %s (%s in %s)" % [tag, app.leave_box.get_global_rect(), app.stage.get_global_rect()])
+		app.keep_playing()
+		app.finish()
+		app.paid = {"ok": true, "pay": 1234567.0, "xp": 340, "level_from": 7, "level_to": 8, "unlocked": ["Bombard"], "challenges": ["Win a team game"]}
+		app._xp_lines()
+		app._fit_overlays()
+		await _settle(0.5)
+		for b in [app.again_b, app.home_b, app.replay_b]:
+			_ok(_area(app).grow(1.0).encloses(b.get_global_rect()), "the end card's %s is on screen at %s (%s)" % [b.text, tag, b.get_global_rect()])
+		await _close(app)
+	g.ui["text_size"] = 1.0
+	root.size = Vector2i(390, 844)
+	kit.relayout()
+	await _settle(0.6)
+
+
+func _desk_leaving() -> void:
+	## A computer: a sidebar click, the mouse's back button and a locked
+	## building's key never throw a match away (r7: P, the Port's key, opened
+	## Profile and the match was gone, counted as a loss).
+	if not desk:
+		return
+	var app = await _open()
+	await _playing(app)
+	await _key(KEY_P)
+	await _settle(0.4)
+	_ok(is_instance_valid(app) and app.phase == "play" and not main._stack.is_empty(), "P before the Port unlocks stays in the match")
+	main.tab_request(3)
+	await _settle(0.4)
+	_ok(is_instance_valid(app) and app.leave_box.visible, "a sidebar click mid-match asks Leave match? first")
+	app.keep_playing()
+	var b := InputEventMouseButton.new()
+	b.button_index = MOUSE_BUTTON_XBUTTON1
+	b.pressed = true
+	root.push_input(b)
+	await _settle(0.4)
+	_ok(is_instance_valid(app) and app.leave_box.visible and not main._stack.is_empty(), "the mouse's back button asks too")
+	app.keep_playing()
+	for i in app.build_btns:
+		_ok(app.build_btn(i).tooltip_text.contains("(key "), "the %s button names its key" % i)
+	app.leave_match()
+	await _settle(0.6)
+
+
 func _leaks() -> void:
 	var o0 := 0
 	var n0 := 0
@@ -1447,18 +1523,23 @@ func _zoom(app) -> void:
 	v.fit_view()
 	await _settle(0.1)
 	var c0 := mid
-	var sent1: int = sim.attacks_of(1).size()
+	var taps := []
+	var on_tap := func(cell: int, _at: Vector2): taps.append(cell)
+	v.tapped.connect(on_tap)
+	var first: Vector2 = v.get_global_rect().position + v.size * 0.5 + Vector2(-30, 0)
+	_mouse(first, true)   # the first finger arrives as the mouse too
 	_touch(0, c0 + Vector2(-30, 0), true)
 	await process_frame
 	_touch(1, c0 + Vector2(30, 0), true)
 	await process_frame
 	for k in 5:
-		_drag_touch(0, c0 + Vector2(-30 - 12 * (k + 1), 0), Vector2(-12, 0))
 		_drag_touch(1, c0 + Vector2(30 + 12 * (k + 1), 0), Vector2(12, 0))
 		await process_frame
 	_touch(1, c0 + Vector2(90, 0), false)
-	_touch(0, c0 + Vector2(-90, 0), false)
+	_touch(0, c0 + Vector2(-30, 0), false)
+	_mouse(first, false)
 	await process_frame
+	v.tapped.disconnect(on_tap)
 	if v.zoom > 1.2:
 		_ok(true, "a two-finger pinch zooms (%.2f)" % v.zoom)
 	else:
@@ -1471,7 +1552,7 @@ func _zoom(app) -> void:
 		_ok(v.zoom > 1.2, "a pinch (magnify gesture) zooms (%.2f)" % v.zoom)
 		print("NOTE  screen touches did not reach the map here; the magnify gesture was used")
 	var o2: Vector2 = v.origin
-	_ok(sim.attacks_of(1).size() <= sent1, "a pinch is no tap (%d attacks, %d before)" % [sim.attacks_of(1).size(), sent1])
+	_ok(taps.is_empty() and sim.attacks_of(1).size() <= sent0, "a pinch is no tap (%d taps)" % taps.size())
 	await _click(app.fit_b)
 	_ok(is_equal_approx(v.zoom, 1.0) and not app.fit_b.visible, "Fit shows the whole map again")
 	await _settle(0.3)
@@ -1521,7 +1602,7 @@ func _feed(app) -> void:
 	if not desk:
 		_ok(fr.position.y > sr.position.y + sr.size.y * 0.55 and sr.grow(1.0).encloses(fr), "the feed sits at the foot of the map, not over its middle (%s in %s)" % [fr, sr])
 	else:
-		_ok(not fr.intersects(sr), "a computer keeps the feed in the side rail (%s)" % fr)
+		_ok(app.rail.is_ancestor_of(f) and f.is_visible_in_tree() and not fr.intersects(sr), "a computer keeps the feed in the side rail (%s beside %s)" % [fr, sr])
 	f.tick(7.5)
 	g.reduce_motion = false
 	_ok(f.alpha_of(f._lines[0]) < 1.0 and f.alpha_of(f._lines[0]) > 0.0, "a line fades (%.2f)" % f.alpha_of(f._lines[0]))
@@ -1685,7 +1766,8 @@ func _strike_and_boats(app) -> void:
 			break
 	_clear_toasts()
 	app._on_map(far, app.view.cell_pos(far))
-	_ok(_toasted("That's yours or an ally's") or _toasted("Reloading"), "a strike on your own land is refused")
+	var why := String(kit._toast.get_meta("text", "")) if kit._toast != null and is_instance_valid(kit._toast) else ""
+	_ok(far >= 0 and sim.shells().is_empty() and app.strike_mode and (why.contains("yours") or why.begins_with("Reload")), "a strike on your own land is refused and says why (%s)" % why)
 	app._arm_strike(false)
 	# A truce partner's land, bombard ready and in range: it says truce, not range.
 	var foe := int(sim.owner[rival_cell])

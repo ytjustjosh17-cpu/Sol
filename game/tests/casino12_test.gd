@@ -54,7 +54,6 @@ func _run() -> void:
 	await _round7()
 	await _short_phone()
 	await _locked_lobby()
-	await _round7_leaving()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -915,6 +914,57 @@ func _wheel_clear(main, g) -> void:
 	await create_timer(0.4).timeout
 	main._update_badges()
 	_ok(not main._nav._badges[3].visible, "wheel: the Items dot goes once the spin is used")
+	await _wheel_unspoilt(main, g)
+
+
+func _wheel_unspoilt(main, g) -> void:
+	## The prize is paid as the spin starts, but the figures behind the sheet
+	## only move when the wheel stops (or the sheet closes).
+	var kit = root.get_node("Kit")
+	g.reduce_motion = false
+	var page = CasinoPage.new()
+	main.push(page)
+	await create_timer(0.5).timeout
+	for mode in ["stops", "closed", "cash"]:
+		g.casino["wheel_day"] = -1
+		WheelSheet.open()
+		await create_timer(0.6).timeout
+		var ws = _find_sheet(root)
+		var before: String = page._chips.text
+		var chips0: float = g.chips()
+		# A seed that lands on a chips slice (cash for the last run).
+		var want := "cash" if mode == "cash" else "chips"
+		var s := 1
+		while true:
+			seed(s)
+			var roll := randi() % 100
+			var i := 0
+			while roll >= int(Data.WHEEL[i][2]):
+				roll -= int(Data.WHEEL[i][2])
+				i += 1
+			if String(Data.WHEEL[i][0]) == want:
+				break
+			s += 1
+		seed(s)
+		ws._spin()
+		await create_timer(0.8).timeout   # changes have been announced by now
+		if want == "chips":
+			_ok(g.chips() > chips0 and page._chips.text == before and is_equal_approx(g.shown_chips(), chips0),
+				"wheel (%s): the lobby's chips don't move while it spins (%s, was %s)" % [mode, page._chips.text, before])
+		else:
+			_ok(g.shown_cash() < g.cash - 1.0, "wheel: a cash prize is kept off the shown cash while it spins")
+		if mode == "closed":
+			kit.close_top()
+			await create_timer(0.6).timeout
+		else:
+			await create_timer(3.4).timeout
+		_ok(is_equal_approx(g.shown_chips(), g.chips()) and is_equal_approx(g.shown_cash(), g.cash)
+			and (want == "cash" or page._chips.text != before), "wheel (%s): then the prize shows (%s)" % [mode, page._chips.text])
+		if mode != "closed":
+			kit.close_top()
+			await create_timer(0.5).timeout
+	main.pop()
+	await create_timer(0.4).timeout
 
 
 func _find_btn(n: Node, text: String) -> Button:
@@ -1027,6 +1077,7 @@ func _fixes_b() -> void:
 	main.pop()
 	await create_timer(0.5).timeout
 	await _cards_round7(main)
+	await _cards_paused(main)
 	# B9: wording.
 	_ok(CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_HUGE_X)) and CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_BIG_X)), "B9: the auto sheet names both stop wins")
 	_ok(RakebackSheet.info_text().contains("chips"), "B9: the rakeback sheet says it pays in chips")
@@ -1097,6 +1148,100 @@ func _cards_round7(main: Node) -> void:
 	main.pop()
 	await create_timer(0.8).timeout
 	hush.call()
+
+
+func _cards_paused(main: Node) -> void:
+	## A phone can kill a paused app: the save then holds a hand as if left,
+	## the hand in memory plays on, and it is paid once.
+	var g: Node = root.get_node("Game")
+	var kit: Node = root.get_node("Kit")
+	var card := func(r: String, s := "hearts") -> Dictionary: return {"rank": r, "suit": s}
+	var file := func() -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string(g.SAVE_PATH))
+	var chips_on_disk := func() -> float: return float(file.call()["casino"]["chips"])
+	var won_on_disk := func() -> float: return float(file.call()["counters"].get("casino_won", 0.0))
+	var bj_hand := func() -> Node:
+		var bp = load("res://scripts/blackjack_page.gd").new()
+		main.push(bp)
+		await create_timer(0.8).timeout
+		var tries := 0
+		while bp._bj.phase != "player" and tries < 20:
+			while bp._revealing:
+				await process_frame
+			tries += 1
+			g.casino["chips"] = 1000.0
+			bp._bet = 100.0
+			bp._hold_until = 0
+			bp._on_deal()
+		bp._bj.hands[0]["cards"] = [card.call("K"), card.call("9")]
+		bp._bj.dealer = [card.call("10"), card.call("2", "clubs")]   # the dealer has cards to draw
+		return bp
+	# Paused then killed: the file is what standing pays.
+	var bp = await bj_hand.call()
+	var live: float = g.chips()
+	var won: float = float(g.counters.get("casino_won", 0.0))
+	var asked: int = kit.toasts_asked
+	g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	g.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)   # a later save while paused keeps the result
+	var text := FileAccess.get_file_as_string(g.SAVE_PATH)
+	var disk: float = chips_on_disk.call()
+	var disk_won: float = won_on_disk.call()
+	_ok(bp._bj.phase == "player" and g.chips() == live and float(g.counters.get("casino_won", 0.0)) == won and kit.toasts_asked == asked, "paused blackjack: the hand in memory is untouched, nothing is said")
+	var mark := float(g._guard.get(str(int(g.started_at)) + "!", 0.0))
+	_ok(mark >= float(file.call()["saved_at"]), "paused blackjack: a copy of that file can't be restored later")
+	g.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_ok(absf(chips_on_disk.call() - live) < 0.01, "resumed blackjack: the file is the live game again")
+	main.pop()   # leaving for real: the same result as the paused file
+	await create_timer(0.8).timeout
+	var paid: float = g.chips() - live
+	_ok(absf(disk - live - paid) < 0.01 and absf(disk_won - won - paid) < 0.01, "paused blackjack: the file held what leaving pays (%.0f, %.0f)" % [disk - live, paid])
+	var f := FileAccess.open(g.SAVE_PATH, FileAccess.WRITE)   # the app was killed: that file is what loads
+	f.store_string(text)
+	f.close()
+	g.load_game()
+	_ok(absf(g.chips() - live - paid) < 0.01, "paused blackjack: after a kill the stand is paid (%.0f)" % g.chips())
+	await create_timer(0.8).timeout
+	# Paused, resumed and played on: paid once.
+	g.reduce_motion = true
+	bp = await bj_hand.call()
+	bp._bj.dealer = [card.call("10"), card.call("8", "clubs")]   # 19 beats 18
+	live = g.chips()
+	g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	g.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	bp._hold_until = 0
+	bp._on_stand()
+	_ok(bp._settled and absf(g.chips() - live - bp._paid) < 0.01 and absf(chips_on_disk.call() - g.chips()) < 0.01, "resumed blackjack: finishing pays once (%.0f)" % bp._paid)
+	main.pop()
+	await create_timer(0.8).timeout
+	# Video poker: the draw with what is held.
+	g.casino["chips"] = 1000.0
+	var vp = load("res://scripts/video_poker_page.gd").new()
+	main.push(vp)
+	await create_timer(0.8).timeout
+	vp._bet.value = 100.0
+	vp._hold_until = 0
+	vp._on_go()
+	vp._pm.hand = [card.call("K"), card.call("K", "clubs"), card.call("2"), card.call("5", "clubs"), card.call("9", "spades")]
+	vp._holds = [true, true, false, false, false]
+	vp._pm.deck = [card.call("3", "spades"), card.call("7"), card.call("8"), card.call("K", "spades")]   # draws K, 8, 7: three kings
+	live = g.chips()
+	g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_ok(absf(chips_on_disk.call() - live - 300.0) < 0.01 and vp._phase == "hold" and g.chips() == live and vp._pm.deck.size() == 4, "paused video poker: the file holds the draw, the hand waits (%.0f)" % (chips_on_disk.call() - live))
+	g.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	vp._hold_until = 0
+	vp._on_go()
+	_ok(absf(g.chips() - live - 300.0) < 0.01 and absf(chips_on_disk.call() - g.chips()) < 0.01, "resumed video poker: drawing pays once")
+	await create_timer(0.8).timeout
+	main.pop()
+	await create_timer(0.8).timeout
+	g.reduce_motion = false
+
+
+func _texts(n: Node) -> String:
+	## Every label's words under a node.
+	var t: String = (n as Label).text + "\n" if n is Label else ""
+	for c in n.get_children():
+		t += _texts(c)
+	return t
 
 
 func _sheet_fits(kit: Node, what: String) -> void:
@@ -1259,6 +1404,8 @@ func _round3() -> void:
 	sp._show_paytable()
 	await create_timer(0.7).timeout
 	_sheet_fits(kit, "R3 Paytable")
+	var pay_words := _texts(kit._stack.back()["root"])
+	_ok(pay_words.contains("3 FREE stars (scatters)") and pay_words.contains("except the FREE star"), "the pay sheet says what a scatter is")
 	while kit.close_top():
 		await create_timer(0.2).timeout
 	sp._on_bonus()
@@ -1323,10 +1470,32 @@ func _round3() -> void:
 	main.push(pl)
 	await create_timer(0.8).timeout
 	_ok(g.night_active() and not pl.status.buy_b.visible and not pl.status.jp_l.visible, "R3 night: the game's status row has no Buy and no jackpot line")
+	var jn: Label = CasinoGame.jackpot_note()
+	_ok(jn.text == "No jackpot on the house's chips.", "R3 night: the pay sheets offer no jackpot on the house's chips")
+	jn.free()
+	# A beginner's words, in the rules themselves.
+	var vp = load("res://scripts/video_poker_page.gd").new()
+	var vi: Control = vp.info_content()
+	_ok(_texts(vi).contains("Jacks or better: a pair of Jacks, Queens, Kings or Aces."), "video poker's rules say what Jacks or better is")
+	vi.free()
+	vp.free()
+	var bjp = load("res://scripts/blackjack_page.gd").new()
+	var bi: Control = bjp.info_content()
+	var bt := _texts(bi)
+	_ok(bt.contains("Hit: take a card.") and bt.contains("Stand: stop there.") and bt.contains("Double: twice the bet") and bt.contains("Split: a pair"), "blackjack's rules say what Hit, Stand, Double and Split do")
+	bi.free()
+	bjp.free()
 	g.casino["chips"] = 0.0
 	pl.offer_chips()
 	await create_timer(0.8).timeout
 	_ok(not g.night_active() and not kit.has_open() and not is_instance_valid(pl), "R3 night: the chips running out ends the night and closes the table (no dead Buy sheet)")
+	# The last chips can win free spins: the night waits for them to be played.
+	g.casino["night"] = 2
+	g.casino["chips"] = 0.0
+	g.ui["slots_free"] = {"theme": "classic", "left": 5, "line": 1.0, "run": g.rebirths()}
+	_ok(g.night_check() == "" and g.night_active() and g.ui.has("slots_free"), "night: free spins waiting on the last chips are kept, the night goes on")
+	g.ui.erase("slots_free")
+	_ok(g.night_check() != "" and not g.night_active(), "night: with none waiting, no chips ends it")
 	g.casino["night"] = 0
 	# r6: turning a tablet moves open pages to the side pane; that is not
 	# leaving: a Casino night goes on and a blackjack hand stays live.

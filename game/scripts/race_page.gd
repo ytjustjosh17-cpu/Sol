@@ -331,6 +331,7 @@ class RunnerRow extends Button:
 	var odds := 1.0     # as paid (after the jackpot's share)
 	var win := 0.0      # what this car pays at the bet now
 	var picked := false
+	var shown_name := ""   # a computer: the name as the board drew it (a test reads it)
 
 	func _init(i := 0) -> void:
 		index = i
@@ -400,27 +401,30 @@ class RunnerRow extends Button:
 			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(cell, 6.0)), Color(UI.BRASS_LO, 0.6), 1.0, true)
 		# The livery plate: the car's colours down the left edge, its number big.
 		var lv := RacePage.livery(index)
-		var plate := Rect2(cell.position + Vector2(6, 6), Vector2(minf(46.0, cell.size.y - 12.0), cell.size.y - 12.0))
+		# A narrow cell (the smallest window): a slim plate and the name over
+		# the odds, so no car reads "Red C...".
+		var tight := size.x < 215.0
+		var plate := Rect2(cell.position + Vector2(6, 6), Vector2(26.0 if tight else minf(46.0, cell.size.y - 12.0), cell.size.y - 12.0))
 		draw_colored_polygon(UI.rounded_rect_poly(plate, 5.0), lv[0])
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(plate.position + Vector2(0, plate.size.y * 0.72), Vector2(plate.size.x, plate.size.y * 0.28)), 4.0), lv[1])
 		var nfs := int(clampf(plate.size.y * 0.55, 16.0, 30.0))
 		draw_string(UI.DISPLAY, Vector2(plate.position.x, plate.position.y + plate.size.y * 0.42 + nfs * 0.36), str(index + 1), HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, nfs, lv[1])
 		var odds_t := RacePage.odds_text(odds)
-		var ofs := int(clampf(size.y * 0.5, 22.0, 34.0))
+		var ofs := 18 if tight else int(clampf(size.y * 0.5, 22.0, 34.0))
 		var ow := UI.DISPLAY.get_string_size(odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
 		var low := UI.SEMI.get_string_size(String(RaceMath.RUNNERS[index][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > cell.end.x - 20.0 - ow - plate.end.x - 12.0
 		if low:
 			ofs = 18
 			ow = UI.DISPLAY.get_string_size(odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
 		var ox := cell.end.x - 12.0 - ow
-		var oy := size.y * 0.5 + ofs * 0.36 if not low else cell.end.y - 8.0
+		var oy := cell.end.y - 7.0 if tight else (cell.end.y - 8.0 if low else size.y * 0.5 + ofs * 0.36)   # (a narrow row: the odds under the name)
 		# Lit figures: a soft amber bloom, then the digits.
 		draw_string_outline(UI.DISPLAY, Vector2(ox, oy), odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, 6, Color(UI.BULB_ON, 0.14 if picked else 0.08))
 		draw_string(UI.DISPLAY, Vector2(ox, oy), odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, UI.BULB_ON if picked else UI.BULB_ON.lerp(UI.SUB, 0.3))
-		var tx := plate.end.x + 12.0
-		var room := ox - tx - 8.0
+		var tx := plate.end.x + (7.0 if tight else 12.0)
+		var room := (cell.end.x - 4.0 if tight else ox - 8.0) - tx
 		var nm := String(RaceMath.RUNNERS[index][0])
-		var fs := 16
+		var fs := 13 if tight else 16
 		var f: Font = UI.SEMI
 		if low:
 			# A small window: the name on top, the odds under it.
@@ -429,13 +433,14 @@ class RunnerRow extends Button:
 				draw_string(UI.REG, Vector2(tx, cell.end.y - 9.0), Game.money_short(win), HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.BRASS_HI)
 			return
 		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
-			fs = 14
+			fs = 13 if tight else 14
 		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 				nm = nm.substr(0, nm.length() - 1)
 			nm = nm.strip_edges() + "..."
-		var two := picked and win > 0.0 and size.y >= 52.0
-		var ny := size.y * (0.42 if two else 0.5) + fs * 0.36
+		var two := not tight and picked and win > 0.0 and size.y >= 52.0
+		var ny := cell.position.y + 17.0 if tight else size.y * (0.42 if two else 0.5) + fs * 0.36
+		shown_name = nm
 		draw_string(f, Vector2(tx, ny), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.IVORY if picked else UI.TEXT)
 		if two:
 			draw_string(UI.REG, Vector2(tx, ny + 18.0), "Wins " + Game.money_short(win), HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.BRASS_HI)

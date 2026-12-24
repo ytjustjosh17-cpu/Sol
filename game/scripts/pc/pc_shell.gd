@@ -634,6 +634,16 @@ func windows() -> Array:
 	return _wins.duplicate()
 
 
+func match_asks() -> bool:
+	## A Landfall match in play asks before My PC goes (main.gd).
+	var w := window_of("landfall")
+	if w == null or not w.app.has_method("ask_before_going") or not w.app.ask_before_going():
+		return false
+	w.visible = true   # a minimised match shows its question
+	focus_window(w)
+	return true
+
+
 func window_of(id: String) -> PcWindow:
 	for w in _wins:
 		if (w as PcWindow).app.app_id == id:

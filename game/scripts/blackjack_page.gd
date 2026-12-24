@@ -195,6 +195,7 @@ func info_content() -> Control:
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
 	box.add_child(_pays_box())
+	box.add_child(note("Hit: take a card.\nStand: stop there.\nDouble: twice the bet, one card.\nSplit: a pair makes two hands.", UI.TEXT))   # the four buttons, in plain words
 	return box
 
 
@@ -503,6 +504,16 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _bj.phase == "player" and not _settled:
 		_stand_out(false)
+
+
+func left_payout() -> float:
+	## What standing now would pay (Game saves it when the app is paused).
+	if _bj.phase != "player" or _settled:
+		return 0.0
+	var c := _bj.copy()
+	while not c.is_over():
+		c.stand()
+	return float(c.result()["payout_total"])
 
 
 func _stand_out(say: bool) -> void:
