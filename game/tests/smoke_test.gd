@@ -4967,12 +4967,14 @@ func _r3_small(game) -> void:
 	game.cash = 0.0
 	game.take_loan(game.loan_limit(), 0)
 	_check(game.loan_heat() > 0.5, "R3: a loan leaves borrowing heat")
-	game.cash = 2.0e10
+	game.cash = game.rebirth_at() * 2.0
 	_check(game.do_rebirth() > 0, "R3: the rebirth went through")
 	_check(game.loan_heat() == 0.0 and is_equal_approx(game.loan_fee_now(0), float(game.loan_term(0)["fee"])), "R3: after a rebirth the first loan costs its plain price")
 	var guard0: bool = game.restore_guard
 	game.restore_guard = false
 	_check(not game.restore_code("hello world") and game.restore_error != "", "R3: plain text gets a reason (%s)" % game.restore_error)
+	var c3: String = game.backup_code()
+	_check(game.restore_code(c3.substr(0, 1).to_lower() + c3.substr(1)), "R3: a code whose first letter a phone made small still restores (%s)" % game.restore_error)
 	game.restore_guard = guard0
 	# Time away fades the head start: income shown after it is the rate now.
 	game.cash = 5.0e4

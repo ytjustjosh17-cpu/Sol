@@ -514,6 +514,10 @@ func restore_code(text: String) -> bool:
 	## Checks the code fully before touching the current save.
 	restore_error = ""
 	text = SaveCode.clean(text)
+	# A phone may capitalise only the first letter wrongly ("s2", "sol1:"): the prefix is case-blind.
+	for pre in [SaveCode.PREFIX, BACKUP_PREFIX]:
+		if text.length() > pre.length() and text.substr(0, pre.length()).to_upper() == pre.to_upper():
+			text = pre + text.substr(pre.length())
 	var d = null
 	var n := text.length()
 	if text.begins_with(SaveCode.PREFIX):

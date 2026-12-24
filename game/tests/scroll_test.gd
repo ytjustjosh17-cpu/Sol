@@ -790,6 +790,7 @@ func _hunt_c(g, main) -> void:
 	_ok(EarnPage.away_body(40.0e6, 0.0, 8.0e6).contains("earned") and EarnPage.away_body(40.0e6, 0.0, 8.0e6).contains("to your loan") and not EarnPage.away_body(40.0e6, 0.0, 8.0e6).contains("in your cash"),
 		"away card: with a loan the body says the net, not 'in your cash' (%s)" % EarnPage.away_body(40.0e6, 0.0, 8.0e6))
 	_ok(EarnPage.away_body(1000.0, 0.0, 0.0).ends_with("in your cash"), "away card: no loan, the same words as before")
+	_ok(EarnPage.away_body(167.0e3, 0.0, 194.9e3).contains(Game.money_short(194.9e3)), "away card: a loan payment bigger than the pay shows in full (%s)" % EarnPage.away_body(167.0e3, 0.0, 194.9e3))
 	var notes: String = earn._away_notes_lines({"parts": {"loan_repaid": 100.0, "videos": 50.0, "dividends": 10.0, "mined": 5.0, "interest": 3.0}}, 2)
 	_ok(notes.split("\n")[0].contains("Loan repaid"), "away card: Loan repaid is the first note (%s)" % notes.replace("\n", " / "))
 	# C3: the briefing's wait is part of its key

@@ -834,7 +834,7 @@ static func away_body(earned: float, banked: float, repaid := 0.0) -> String:
 	if earned < 1.0:
 		return ""
 	if repaid >= 1.0 and repaid >= earned * 0.1:
-		return "+%s earned · %s to your loan" % [Game.money_short(earned), Game.money_short(minf(repaid, earned))]
+		return "+%s earned · %s to your loan" % [Game.money_short(earned), Game.money_short(repaid)]   # the whole payment, even past the pay (cash then fell)
 	if banked >= earned - 0.5:
 		return "+%s in your bank" % Game.money_short(earned)
 	if banked >= 1.0:
