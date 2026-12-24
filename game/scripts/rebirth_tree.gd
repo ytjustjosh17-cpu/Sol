@@ -442,12 +442,12 @@ static func pct(v: float) -> String:
 	return "%d%%" % roundi(p) if p >= 9.95 or absf(p - roundf(p)) < 0.05 else "%.1f%%" % p
 
 
-static func describe(fx: Dictionary, real := {}) -> String:
+static func describe(fx: Dictionary, real := {}, owned := false) -> String:
 	## Plain words for what a node gives. real (Game.rb_real) is what it really
 	## adds to what you own; without it these are the tree's own numbers.
 	var parts: Array = []
 	if not real.is_empty():
-		return _describe_real(fx, real)
+		return _describe_real(fx, real, owned)
 	for k in fx.keys():
 		var v := float(fx[k])
 		match k:
@@ -462,7 +462,7 @@ static func describe(fx: Dictionary, real := {}) -> String:
 			"critx": parts.append("Big taps ×10, not ×5")
 			"away": parts.append("Earn while away +%s h" % str(snappedf(v, 0.25)))
 			"speed": parts.append("Expansions %d%% quicker" % int(round(v * 100.0)))
-			"sun": parts.append("+1 golden sun a day")
+			"sun": parts.append("+%d golden sun%s a day" % [int(v), "" if int(v) == 1 else "s"])
 			"start": parts.append("More start cash")
 			"level": parts.append("Start runs at level %d" % (1 + int(v)))
 			"mgr0": parts.append("Managers take no cut")
@@ -482,7 +482,7 @@ const REAL_WORDS := {"income": "Company income +%s", "rent": "Rent +%s", "div": 
 	"speed": "Expansions %s quicker", "deals": "Deals come %s sooner"}
 
 
-static func _describe_real(fx: Dictionary, real: Dictionary) -> String:
+static func _describe_real(fx: Dictionary, real: Dictionary, owned: bool) -> String:
 	var parts: Array = []
 	for k in fx.keys():
 		match k:
@@ -490,7 +490,13 @@ static func _describe_real(fx: Dictionary, real: Dictionary) -> String:
 				for m in ["income", "rent", "div"]:
 					if not fx.has(m):
 						parts.append(REAL_WORDS[m] % pct(float(real[m])))
-			"level": parts.append("Start runs at level %d" % int(real["level"]))
-			"start": parts.append("Start runs with %s" % Game.money_short(float(real["start"])))
+			"level", "start": pass   # one part, below
 			_: parts.append(REAL_WORDS[k] % pct(float(real[k])) if real.has(k) else describe({k: fx[k]}))
+	var head: Array = []   # start cash and level only change at a rebirth
+	if fx.has("start"):
+		head.append("with %s" % Game.money_short(float(real["start"])))
+	if fx.has("level"):
+		head.append("at level %d" % int(real["level"]))
+	if not head.is_empty():
+		parts.append("Start runs %s%s" % [" ".join(head), "" if owned else " from your next rebirth"])
 	return ", ".join(parts)

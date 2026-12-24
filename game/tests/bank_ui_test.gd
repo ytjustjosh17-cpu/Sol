@@ -228,6 +228,7 @@ func _run() -> void:
 	await _toast_stays()
 	await _term_double_tap()
 	await _loan_on_top()
+	await _card_term_and_paused()
 	g.sim_time = -1.0
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -409,3 +410,35 @@ func _toast_stays() -> void:
 			low = minf(low, pill.modulate.a)
 	_ok(low >= 0.99, "a toast stays fully shown from 0.5 s to its %.1f s (lowest %.2f)" % [hold, low])
 	_ok(gone_at >= hold and gone_at <= hold + 1.5, "then it leaves (gone after %.1f s)" % gone_at)   # game clock: the 0.7 s way out and a frame
+
+
+func _card_term_and_paused() -> void:
+	## Borrow opens on the term the card names; a paused term says so.
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	g.sim_time = -1.0
+	g.reset_game(true)
+	g.unlock_all()
+	g.cash = 2.0e4
+	g.open_business("shop", "Test Shop")
+	g.cash = 0.0
+	g.recalc()
+	var bt: int = g.loan_best_term(g.loan_limit())
+	var bp = load("res://scripts/bank_page.gd").new()
+	main.push(bp)
+	await create_timer(0.8).timeout
+	bp._on_loan()
+	await create_timer(0.3).timeout
+	var segs: Array = root.find_children("LoanTerms", "", true, false)
+	var want: int = bt if bt >= 0 else Data.LOAN_TERM_DEFAULT
+	_ok(not segs.is_empty() and segs.back().index == want, "Borrow opens on the card's term (%d, card %d)" % [segs.back().index if not segs.is_empty() else -1, want])
+	_ok(want != Data.LOAN_TERM_DEFAULT, "(the card names a term other than the usual one: %d)" % want)
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	g.take_loan(g.loan_limit(), 0)
+	bp.refresh()
+	await process_frame
+	var row = bp._opt_rows[0][0]
+	_ok(not g.loan().is_empty() and row.sub_l.text == bp.PAUSED, "a term says it is paused while a loan runs (%s)" % row.sub_l.text)
+	main.pop()
+	await create_timer(0.4).timeout

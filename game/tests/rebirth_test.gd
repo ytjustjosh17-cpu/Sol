@@ -31,6 +31,8 @@ func _run() -> void:
 	_tree()
 	await _map()
 	await _fixes_d()
+	_words_match()
+	_plan_words()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -498,7 +500,7 @@ func _map() -> void:
 	g.rebirth["nodes"] = {}
 	g._rb_cache = {}
 	_ok(RebirthTree.describe({"tap": 2.22}, g.rb_real({"tap": 2.22})) == "Taps +149%", "taps past +100%% show the square root (%s)" % RebirthTree.describe({"tap": 2.22}, g.rb_real({"tap": 2.22})))
-	_ok(RebirthTree.describe({"level": 19.0}, g.rb_real({"level": 19.0})) == "Start runs at level %d" % g.start_level_at(19.0) and g.start_level_at(19.0) < 20, "a start level past the soft limit shows the real one")
+	_ok(RebirthTree.describe({"level": 19.0}, g.rb_real({"level": 19.0})) == "Start runs at level %d from your next rebirth" % g.start_level_at(19.0) and g.start_level_at(19.0) < 20, "a start level past the soft limit shows the real one")
 	# Mastery ranks: the next rank's gain is what the rank adds.
 	var all_ids := {}
 	for n in RebirthTree.nodes():
@@ -712,3 +714,87 @@ func _paid_now() -> Dictionary:
 	return {"tap": g.tap_tree_x(), "income": g.biz_income("shop"), "rent": (1.0 + g.rb("rent") + g.rb("all")) * g.mastery_x("rent"),
 		"div": (1.0 + g.rb("div") + g.rb("all")) * g.mastery_x("div"), "mine": 1.0 + g.rb("mine"), "stake": 1.0 + g.rb("stake"),
 		"rbp": 1.0 + minf(0.5, g.rb("rbp")), "speed": 1.0 - minf(0.5, g.rb("speed"))}
+
+
+func _words_match() -> void:
+	## Head start levels and tap gains are the ones really given; suns, hours.
+	var RebirthPage = load("res://scripts/rebirth_page.gd")
+	g.reset_game(true)
+	g.unlock_all()
+	var hand: Array = []
+	var lv_nodes: Array = []
+	for n in RebirthTree.nodes():
+		if (n.get("fx", {}) as Dictionary).has("tap"):
+			hand.append(String(n["id"]))
+		if (n.get("fx", {}) as Dictionary).has("level"):
+			lv_nodes.append(String(n["id"]))
+	var worst := ""
+	for k in 40:
+		g.rebirth["nodes"] = {}
+		for i in k:
+			g.rebirth["nodes"][hand[i]] = true
+		g._rb_cache = {}
+		var t0: float = g.tap_value()
+		var fx: Dictionary = RebirthTree.node(hand[k])["fx"]
+		var said: String = RebirthTree.describe({"tap": fx["tap"]}, g.rb_real({"tap": fx["tap"]}))
+		var sheet: String = RebirthPage.branch_gain("hand", [hand[k]])
+		g.rebirth["nodes"][hand[k]] = true
+		g._rb_cache = {}
+		var real := RebirthTree.pct(float(g.tap_value()) / t0 - 1.0)
+		if said != "Taps +%s" % real or not sheet.ends_with("taps +%s" % real):
+			worst = "%s: %s / %s, real +%s" % [hand[k], said, sheet, real]
+	_ok(worst == "", "tap words are what a tap gains %s" % worst)
+	g.rebirth["nodes"] = {}
+	g._rb_cache = {}
+	var all_fx: Dictionary = RebirthPage.plan_fx(lv_nodes)
+	var whole: String = RebirthTree.describe(all_fx, g.rb_real(all_fx))
+	for id in lv_nodes:
+		g.rebirth["nodes"][id] = true
+	g._rb_cache = {}
+	_ok(g.start_level() > 1 and whole.contains("at level %d from your next rebirth" % g.start_level()), "a Head start confirm names the real level, and when (%s)" % whole)
+	_ok(RebirthTree.describe({"sun": 2.0}) == "+2 golden suns a day", "two suns are said as two")
+	# Away hours keep their quarter hours.
+	var HeadOfficePage = load("res://scripts/head_office_page.gd")
+	_ok(HeadOfficePage.hrs(10.25) == "10h 15m" and HeadOfficePage.hrs(8.0) == "8 h" and HeadOfficePage.away_step({"hours_now": 10.25, "next_hours": 11.25}) == "+1 h", "away hours show minutes (%s)" % HeadOfficePage.hrs(10.25))
+	g.rebirth["nodes"] = {}
+	g._rb_cache = {}
+
+
+func _plan_words() -> void:
+	## Run plans: warned before the choice closes, said after, counted in "?".
+	var RebirthPage = load("res://scripts/rebirth_page.gd")
+	var GoalsPage = load("res://scripts/goals_page.gd")
+	g.reset_game(true)
+	g.unlock_all()
+	g.rebirth["count"] = 1
+	g.counters["twist_pick"] = 1.0
+	g.counters["run_started"] = g.now() - 900.0
+	g.counters["run_twist"] = 0.0
+	g.recalc()
+	_ok(g.twist_picking() and RebirthPage.twist_line().contains("before your 4th company or in 45m: Calm otherwise") and RebirthPage.plan_short() == "", "the plan choice says when it closes (%s)" % RebirthPage.twist_line())
+	g.counters["run_started"] = g.now() - Data.RUN_TWIST_PICK_S - 5.0
+	_ok(not g.twist_picking() and RebirthPage.plan_short() == RebirthPage.PLAN_MISSED, "a choice that closed by itself says so")
+	g.counters.erase("twist_pick")
+	_ok(RebirthPage.plan_short() == "", "a Calm run you chose says nothing")
+	# The forecast before a rebirth opens counts the plan's extra.
+	g.counters["run_twist"] = 2.0
+	g.cash = 0.0
+	g.recalc()
+	var least: float = g.rebirth_min()
+	var paid: int = g.with_bonus(g.with_twist(g.rbp_for(least)), least)
+	var line: String = RebirthPage.forecast_line("points")
+	_ok(g.rebirth_pending() == 0 and paid > g.rbp_for(least) and line.contains("%s points" % g.group(paid)) and line.contains(RebirthPage.twist_line()), "the forecast counts the plan (%s)" % line.replace("\n", " / "))
+	_ok(RebirthPage.plan_now().contains(String(Data.RUN_TWISTS[2]["line"])), "the plan's effect is on the page")
+	g.cash = least * 3.0
+	g.recalc()
+	_ok(RebirthPage.forecast_line("points").begins_with("Now: ") and not RebirthPage.forecast_line("points").contains(" pts"), "the ? sheet says points")
+	_ok(not RebirthPage.blueprint_line().contains("stage") and RebirthPage.blueprint_line().contains("%d%% less" % roundi((1.0 - Data.BLUEPRINT_X) * 100.0)), "blueprints: no cap, the real discount")
+	# Goals: one time wording, hints that fit.
+	_ok(GoalsPage.left_text(3.0 * 86400.0 + 15.0 * 3600.0) == "3d 15h left", "goals: 3d 15h left")
+	_ok(not GoalsPage.note_text(5.0, 100.0, true).contains("each") and GoalsPage.note_text(5.0, 100.0, false).contains("each"), "goals: a finished list offers no more")
+	g.open_business("shop", "Test Shop")
+	g.cash = 1.0e9
+	g.open_business("shop", "Test Shop")
+	g.deal = {}
+	_ok(not GoalsPage.how_for("units").contains("Open a company") and not GoalsPage.how_for("deal").contains("Tap"), "goal hints fit: %s / %s" % [GoalsPage.how_for("units"), GoalsPage.how_for("deal")])
+	g.reset_game(true)

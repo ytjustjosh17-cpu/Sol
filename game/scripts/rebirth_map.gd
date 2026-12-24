@@ -1120,7 +1120,7 @@ func _paint_card(c: Control, id: String) -> void:
 	if n.is_empty():
 		return
 	var title := String(n["name"])
-	var body := "The centre of your tree" if id == "core" else RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)))
+	var body := "The centre of your tree" if id == "core" else RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)), Game.node_owned(id))
 	var st := _state(id)
 	var tail := ""
 	var tail_col: Color = UI.sub()

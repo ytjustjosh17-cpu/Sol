@@ -365,10 +365,19 @@ func _on_loan() -> void:
 			Kit.toast(why)
 			return
 		TradeSheet.open("loan", "", "loan")
+		_pick_card_term()
 	elif Game.cash < 0.01:
 		Kit.toast("No cash to pay with")
 	else:
 		TradeSheet.open("loan", "", "loan_pay")   # any amount, up to all of it
+
+
+func _pick_card_term() -> void:
+	## The Borrow sheet opens on the term the card calls worth it.
+	var bt := Game.loan_best_term(Game.loan_limit())
+	var segs := get_tree().root.find_children("LoanTerms", "", true, false)
+	if bt >= 0 and not segs.is_empty():
+		(segs.back() as Segmented).select(bt, true)
 
 
 static func paused() -> bool:
@@ -488,7 +497,8 @@ func _refresh_terms() -> void:
 		var row: Row = it[0]
 		var d: int = it[1]
 		var rate: float = it[2]
-		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], "Back %s · %s" % [when_text(Game.now() + float(d) * 86400.0), per_day(rate, d)])
+		var line := "Back %s · %s" % [when_text(Game.now() + float(d) * 86400.0), per_day(rate, d)]
+		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], PAUSED if not Game.loan().is_empty() else line)
 		# Plain bold text: these are choices, not the page's main button (Deposit is).
 		Plain.price(row, "+%s%%" % _pct(rate))
 	# Running terms: rebuilt only when the set changes; times update in place.
@@ -527,7 +537,7 @@ static func _pct(rate: float) -> String:
 func _open_term_sheet(days: int, rate: float) -> void:
 	Kit.tick()
 	if not Game.loan().is_empty():
-		Kit.toast(PAUSED)
+		Kit.toast(OWE_DEPOSIT)
 		return
 	var most := minf(Game.cash, Game.term_cap_left())
 	if most < 1.0:

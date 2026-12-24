@@ -119,13 +119,13 @@ func refresh() -> void:
 	var pick := pick_id()
 	if _away != null:
 		var st := Game.away_steps()
-		var hn := int(st["hours_now"])
+		var hn := float(st["hours_now"])
 		_away.set_texts("Away time", "Up to %s" % hrs(hn))
 		if int(st["level"]) >= int(st["max"]):
 			BusinessPage.plain_value(_away, "Full", UI.TEXT)   # the line under says how many hours
 		else:
 			var price := float(st["next_price"])
-			var step := "+%s · %s" % [hrs(int(st["next_hours"]) - hn), Game.money_short(price)]
+			var step := "+%s · %s" % [hrs(float(st["next_hours"]) - hn), Game.money_short(price)]
 			PriceChip.row(_away, step, PriceChip.state(Game.cash >= price, pick == "away"))
 	for u in Data.UPGRADES:
 		var r: Row = _rows.get(u[0])
@@ -178,9 +178,12 @@ static func pick_id() -> String:
 	return best
 
 
-static func hrs(n: int) -> String:
-	## Away hours: "8h" on a computer (UI.dur, the one style), "8 h" on phones.
-	return UI.dur(float(n) * 3600.0) if Kit.desktop else "%d h" % n
+static func hrs(n: float) -> String:
+	## Away hours: "8h" on a computer (UI.dur, the one style), "8 h" on phones;
+	## with minutes (the tree's quarter hours) "10h 15m" on both.
+	if Kit.desktop or roundi(n * 60.0) % 60 != 0:
+		return UI.dur(n * 3600.0)
+	return "%d h" % roundi(n)
 
 
 static func change_line(uid: String, fallback: String) -> String:
@@ -233,14 +236,14 @@ static func _on_tap(id: String) -> void:
 
 static func away_step(st: Dictionary) -> String:
 	## What the next Away time step adds, from Game.away_steps(): "+1 h".
-	return "+" + hrs(int(st["next_hours"]) - int(st["hours_now"]))
+	return "+" + hrs(float(st["next_hours"]) - float(st["hours_now"]))
 
 
 static func _on_away() -> void:
 	## Away time: each step lets companies earn one more hour while you're away.
 	Kit.tick()
 	var st := Game.away_steps()
-	var hn := int(st["hours_now"])
+	var hn := float(st["hours_now"])
 	if int(st["level"]) >= int(st["max"]):
 		Kit.sheet("Away time", "Full: earn while away for up to %s.\nResets when you rebirth." % hrs(hn),
 			[{"text": "Close", "style": "plain"}])
@@ -248,11 +251,11 @@ static func _on_away() -> void:
 	var price := float(st["next_price"])
 	var can := Game.cash >= price
 	var wait := BusinessPage.eta(price)
-	Kit.sheet("Away time", "Earn while away for up to %s.\nNext: %s. Resets when you rebirth." % [hrs(hn), hrs(int(st["next_hours"]))], [
+	Kit.sheet("Away time", "Earn while away for up to %s.\nNext: %s. Resets when you rebirth." % [hrs(hn), hrs(float(st["next_hours"]))], [
 		{"text": ("Buy %s · %s" % [away_step(st), Game.money_short(price)]) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_away_step():
 				Kit.haptic("success")
-				Kit.toast("Away time %s" % hrs(int(Game.away_steps()["hours_now"])), true)
+				Kit.toast("Away time %s" % hrs(float(Game.away_steps()["hours_now"])), true)
 				Game.flush_changes()},
 		{"text": "Close", "style": "plain"},
 	])
@@ -450,7 +453,7 @@ class DeskView extends VBoxContainer:
 		_owned.set_value("%d of %d" % [owned, Data.UPGRADES.size()])
 		_left.set_value(Game.money_short(rest) if rest > 0.0 else "Nothing left", UI.TEXT if rest > 0.0 else UI.SUB_DESK)
 		var st := Game.away_steps()
-		var hn := int(st["hours_now"])
+		var hn := float(st["hours_now"])
 		var full := int(st["level"]) >= int(st["max"])
 		_away_val.text = "Up to " + HeadOfficePage.hrs(hn)
 		_away_bar.max_value = float(maxi(1, int(st["max"])))
@@ -461,6 +464,6 @@ class DeskView extends VBoxContainer:
 			_away_btn.tooltip_text = "Every step bought. Resets when you rebirth"
 		else:
 			var price := float(st["next_price"])
-			_away_btn.text = "+%s · %s" % [HeadOfficePage.hrs(int(st["next_hours"]) - hn), Game.money_short(price)]
+			_away_btn.text = "+%s · %s" % [HeadOfficePage.hrs(float(st["next_hours"]) - hn), Game.money_short(price)]
 			PriceChip.paint(_away_btn, PriceChip.state(Game.cash >= price), false)
-			_away_btn.tooltip_text = "Next step: %s. Resets when you rebirth" % HeadOfficePage.hrs(int(st["next_hours"]))
+			_away_btn.tooltip_text = "Next step: %s. Resets when you rebirth" % HeadOfficePage.hrs(float(st["next_hours"]))

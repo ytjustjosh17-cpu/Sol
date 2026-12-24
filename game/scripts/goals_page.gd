@@ -210,6 +210,37 @@ const GOAL_ICONS := {"taps": "earn", "earn": "coins", "boost": "bolt", "sun": "s
 	"invest": "invest", "item": "items", "wheel": "diamond", "days": "clock", "goals": "list", "weeklies": "list"}
 
 
+static func left_text(s: float) -> String:
+	## The page's one time wording: "3d 15h left".
+	return Light.clk(s) + " left"
+
+
+static func note_text(reward: float, left_s: float, done: bool) -> String:
+	## A list's header note; a finished list offers no more reward.
+	if done:
+		return "All done · " + left_text(left_s)
+	return "+%s each · %s" % [Game.money_short(reward), left_text(left_s)]
+
+
+static func _all_done(goals: Array) -> bool:
+	for t in goals:
+		if not bool(t["done"]):
+			return false
+	return not goals.is_empty()
+
+
+static func how_for(id: String) -> String:
+	## Data.goal_how, made to fit what is on screen now.
+	if id == "units" and not Game.biz.is_empty():
+		return "Buy units in a company on Business."
+	if id == "deal" or id == "deals":
+		var often := "One per %d to %d min." % [int(Data.DEAL_EVERY_MIN[0]), int(Data.DEAL_EVERY_MIN[1])]
+		if not Game.deal.is_empty():
+			return Data.act_words("A deal is waiting on Business. Tap it and take it.")
+		return "Deals appear on Business. " + often
+	return Data.goal_how(id)
+
+
 static func season_text() -> String:
 	## The season sheet: each prize in words, then how points come. All
 	## numbers from Data and the game.
@@ -328,15 +359,15 @@ func refresh() -> void:
 	if not Data.SEASON.is_empty():
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_title.text = "Season"
-	_season_note.text = "Resets in " + Light.clk(Game.season_week_left_s())
+	_season_note.text = left_text(Game.season_week_left_s())
 	_season_hint.text = "%d of %d points this week" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
-	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), Light.clk(left)]
-	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), Light.clk(Game.week_left())]
-	var days := int(ceil(Game.month_left() / 86400.0))
-	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
+	# A finished list says so in its own "All done" row, once.
+	_day_note.text = "" if _all_done(Game.daily_tasks()) else note_text(Game.daily_reward(), left, false)
+	_week_note.text = "" if _all_done(Game.weekly_tasks()) else note_text(Game.weekly_reward(), Game.week_left(), false)
+	_month_note.text = note_text(Game.monthly_reward(), Game.month_left(), _all_done(Game.monthly_goals()))
 	_day_title.text = "Today"
 	refresh_done_text()
 	_week_title.text = "This week"
@@ -349,7 +380,7 @@ func refresh() -> void:
 		_month_sig = msig
 		_fill_month(mg)
 	# Rebuild rows only when something changed, so the page doesn't flicker.
-	var sig := str(Game.daily_tasks()) + str(Game.weekly_tasks())
+	var sig := str(Game.daily_tasks()) + str(Game.weekly_tasks()) + how_for("units") + how_for("deal")
 	if sig == _sig:
 		return
 	_sig = sig
@@ -384,9 +415,9 @@ func _claim_month(i: int) -> void:
 
 func refresh_done_text() -> void:
 	if is_instance_valid(_day_done):
-		_day_done.text = "All done · new in %s" % Light.clk(86400.0 - fmod(Game.now(), 86400.0))
+		_day_done.text = "All done · " + left_text(86400.0 - fmod(Game.now(), 86400.0))
 	if is_instance_valid(_week_done):
-		_week_done.text = "All done · new in %s" % Light.clk(Game.week_left())
+		_week_done.text = "All done · " + left_text(Game.week_left())
 
 
 func _fill(box: VBoxContainer, tasks: Array) -> void:
@@ -770,8 +801,8 @@ func _desk_rows(list: String, tasks: Array, reward: float) -> Array:
 			count = b
 		var stay := GoalRow.STAY.has(id)
 		var tip := "%s: %s of %s." % [Data.act_words(String(t["text"])), GoalRow._n(p, money), GoalRow._n(g, money)]
-		if Data.goal_how(String(t["id"])) != "":
-			tip += "\n" + Data.goal_how(String(t["id"]))
+		if how_for(String(t["id"])) != "":
+			tip += "\n" + how_for(String(t["id"]))
 		if waiting >= 0.0:
 			tip += " Done: click to claim %s." % Game.money_short(waiting)
 		elif done:
@@ -794,7 +825,7 @@ func _refresh_desk() -> void:
 	var top_pts := 0
 	if not Data.SEASON.is_empty():
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
-	_season_note.text = "Resets in " + Light.clk(Game.season_week_left_s())
+	_season_note.text = left_text(Game.season_week_left_s())
 	_dk_season_pts.text = "%d/%d" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
@@ -804,10 +835,9 @@ func _refresh_desk() -> void:
 	_refresh_desk_record()
 	_refresh_desk_medals()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
-	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), Light.clk(left)]
-	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), Light.clk(Game.week_left())]
-	var days := int(ceil(Game.month_left() / 86400.0))
-	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
+	_day_note.text = note_text(Game.daily_reward(), left, _all_done(Game.daily_tasks()))
+	_week_note.text = note_text(Game.weekly_reward(), Game.week_left(), _all_done(Game.weekly_tasks()))
+	_month_note.text = note_text(Game.monthly_reward(), Game.month_left(), _all_done(Game.monthly_goals()))
 	(_dk_tables["day"] as DeskTable).set_rows(_desk_rows("day", Game.daily_tasks(), Game.daily_reward()))
 	(_dk_tables["week"] as DeskTable).set_rows(_desk_rows("week", Game.weekly_tasks(), Game.weekly_reward()))
 	var mt: Array = []
@@ -958,7 +988,7 @@ class GoalRow extends Button:
 		t["done"] = finished(task)
 		var waiting := claim_amt >= 0.0 and on_claim.is_valid()
 		var stay := STAY.has(String(t["id"]))
-		var how := Data.goal_how(String(t["id"]))
+		var how := GoalsPage.how_for(String(t["id"]))
 		var tall: bool = how != "" and not t["done"] and not short
 		custom_minimum_size = Vector2(0, 56 if t["done"] else (84 if tall else 64))
 		focus_mode = Control.FOCUS_NONE

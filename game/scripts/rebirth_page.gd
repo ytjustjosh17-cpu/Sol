@@ -234,13 +234,14 @@ func refresh() -> void:
 	# round net worth later (C2), so waiting can be weighed on the page.
 	var ready := pend > 0
 	var tw := twist_line()
-	_wait.visible = ready or (done and not _compact()) or tw != ""   # a small phone: the Mastery button says it
+	_told_missed()
+	_wait.visible = ready or (done and not _compact()) or tw != "" or plan_missed()   # a small phone: the Mastery button says it
 	if done:
 		_wait.text = SPARE
 	elif ready:
 		_wait.text = short_line()   # the rest is behind ? and on the confirm
 	else:
-		_wait.text = tw if Game.twist_picking() else plan_short()
+		_wait.text = tw if Game.twist_picking() else (plan_short() if _compact() else plan_now())
 	_good.visible = Game.rebirth_good_time()
 	if not Kit.wide and _go.get_parent() == _head and _head_tight():
 		_arrange.call_deferred()   # a longer number no longer fits beside the button
@@ -276,15 +277,16 @@ static func good_detail() -> String:
 	return "Good time: your first %d rebirths as soon as they open (each run starts quicker), then once waiting stops adding to your points per day." % Data.REBIRTH_BONUS.size()
 
 
-static func forecast_line() -> String:
+static func forecast_line(unit := "pts") -> String:
 	## C2, two labelled lines (1.10): "Now: 100 pts · Wait to £20B: 141 pts (+41%)" (1.11.x, one line). Both from
 	## Game.rebirth_forecast() (Game.rbp_for, the number paid). Before a
 	## rebirth opens: where it opens and what it gives there.
 	var f := Game.rebirth_forecast()
 	if int(f["now"]) <= 0:
-		return "Opens at %s: %s points" % [Game.money_short(Game.rebirth_at()), Game.group(Game.with_bonus(Game.rbp_for(Game.rebirth_min()), Game.rebirth_min()))] + bonus_line()
-	return "Now: %s pts · Wait to %s: %s pts (+%d%%)" % [Game.group(int(f["now"])), Game.money_short(float(f["at"])),
-		Game.group(int(f["later"])), int(f["pct"])] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
+		var least := Game.rebirth_min()
+		return "Opens at %s: %s points" % [Game.money_short(Game.rebirth_at()), Game.group(Game.with_bonus(Game.with_twist(Game.rbp_for(least)), least))] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
+	return "Now: %s %s · Wait to %s: %s %s (+%d%%)" % [Game.group(int(f["now"])), unit, Game.money_short(float(f["at"])),
+		Game.group(int(f["later"])), unit, int(f["pct"])] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
 
 
 static func short_line() -> String:
@@ -304,8 +306,42 @@ static func wait_text(at: float) -> String:
 	return ", within %s" % UI.dur(maxf(60.0, s)) if s <= 30.0 * 86400.0 else ""
 
 
+const PLAN_MISSED := "No plan picked in time: this run is Calm."
+
+
+static func plan_missed() -> bool:
+	## The choice closed by itself (an hour, or a 4th company): Calm was taken
+	## for you. A pick, Calm too, clears counters.twist_pick.
+	return float(Game.counters.get("twist_pick", 0.0)) > 0.0 and not Game.twist_picking() and Game.run_twist_i() == 0
+
+
+static func choose_by_line() -> String:
+	## Said before the choice closes (Game.twist_picking's two limits).
+	return "Choose before your %dth company or in %s: Calm otherwise." % [Data.REBIRTH_GIFT + 1,
+		UI.dur(maxf(0.0, Data.RUN_TWIST_PICK_S - Game.run_age()))]
+
+
+static func plan_now() -> String:
+	## plan_short() and what the plan changes, before a rebirth is open.
+	if plan_missed() or plan_short() == "":
+		return plan_short()
+	return plan_short() + "\n" + String(Game.run_twist()["line"])
+
+
+var _was_picking := false
+
+
+func _told_missed() -> void:
+	## A toast when the choice closes while this page is up.
+	if _was_picking and plan_missed():
+		Kit.toast(PLAN_MISSED)
+	_was_picking = Game.twist_picking()
+
+
 static func plan_short() -> String:
-	## "Plan: Race · 2d left" ("" on a Calm run).
+	## "Plan: Race · 2d left" ("" on a Calm run you chose).
+	if plan_missed():
+		return PLAN_MISSED
 	if twist_line() == "" or Game.twist_picking():
 		return ""
 	var s := "Plan: %s" % String(Game.run_twist()["name"])
@@ -343,7 +379,7 @@ static func twist_line() -> String:
 	## What this run's twist does, for the page: "" on a Calm run.
 	var t := Game.run_twist()
 	if Game.twist_picking():
-		return "Pick a plan for this run (open for the first hour)."
+		return "Pick a plan for this run. " + choose_by_line()
 	if float(t.get("pts", 0.0)) <= 0.0:
 		return ""
 	var s := "This run: %s. %s" % [twist_text(Game.run_twist_i()), plan_line(Game.run_twist_i())]
@@ -396,7 +432,7 @@ static func pick_twist_sheet() -> void:
 			calm = {"text": "%s: no plan" % String(Data.RUN_TWISTS[i]["name"]), "style": "plain", "call": _take_plan.bind(i)}
 		else:
 			box.add_child(_plan_card(i))
-	var root := Kit.sheet(PICK_TITLE, "A plan changes the rules until your next rebirth, which then pays extra points.", [calm], true, box)
+	var root := Kit.sheet(PICK_TITLE, "A plan changes the rules until your next rebirth, which then pays extra points. " + choose_by_line(), [calm], true, box)
 	hold_taps(root)
 
 
@@ -404,6 +440,8 @@ static func _take_plan(i: int) -> void:
 	if Game.pick_twist(i):
 		Kit.tick()
 		Kit.toast(String(Data.RUN_TWISTS[i]["name"]), true)
+	elif plan_missed():
+		Kit.toast(PLAN_MISSED)
 
 
 static func _plan_card(i: int) -> Control:
@@ -445,7 +483,7 @@ static func _plan_card(i: int) -> Control:
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("Rebirth",
-		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s\n%s" % [forecast_line(), good_how()],
+		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s\n%s" % [forecast_line("points"), good_how()],
 		[{"text": "Details", "style": "secondary", "call": details_sheet},
 		 {"text": "Got it", "style": "primary"}])
 
@@ -594,7 +632,9 @@ func _confirm() -> void:
 
 
 static func blueprint_line() -> String:
-	return "What you built is %d%% cheaper and %d%% quicker to rebuild, up to stage %d." % [int(round((1.0 - Data.BLUEPRINT_X) * 100.0)), int(round((1.0 - Data.BLUEPRINT_T) * 100.0)), Data.BLUEPRINT_MAX]
+	## Blueprints cover units and expansions in the early stages (up to
+	## Data.BLUEPRINT_MAX); opening a company always costs full price.
+	return "Early units and expansions you had before cost %d%% less, and build %d%% quicker. Opening a company costs the same." % [int(round((1.0 - Data.BLUEPRINT_X) * 100.0)), int(round((1.0 - Data.BLUEPRINT_T) * 100.0))]
 
 
 static func lose_keep() -> Control:
@@ -694,11 +734,11 @@ func _refresh_spend() -> void:
 		return
 	if tree_complete():
 		# 1.10 B1: the tree is done, so the same button opens Mastery.
-		_spend.visible = not Game.twist_picking()
+		_spend.visible = true
 		if not _d_spend_short:
 			_spend.text = mastery_text()
 		return
-	var plan := buy_plan(0) if not Game.twist_picking() else []
+	var plan := buy_plan(0)
 	_spend.visible = plan.size() >= SPEND_MIN
 	if _spend.visible:
 		_spend.text = spend_text(plan)
@@ -850,7 +890,7 @@ func _on_node(id: String) -> void:
 		return
 	var cost := int(n["cost"])
 	var kinds := {"small": "", "notable": "Big · ", "key": "Huge · ", "unlock": "Unlock · "}
-	var body := String(kinds.get(n["kind"], "")) + RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)))
+	var body := String(kinds.get(n["kind"], "")) + RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)), Game.node_owned(id))
 	var actions: Array = []
 	if Game.node_owned(id):
 		body += "\nOwned"
@@ -1251,6 +1291,7 @@ func _desk_pad() -> void:
 func _refresh_desk() -> void:
 	if _d_root == null:
 		return
+	_told_missed()
 	var free := Game.rbp_free()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
@@ -1282,8 +1323,9 @@ func _refresh_desk() -> void:
 		_wait.text = short_line()
 	else:
 		_wait.text = "%s points to spend" % Game.group(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
-		if twist_line() != "":
-			_wait.text += "\n" + (twist_line() if Game.twist_picking() else plan_short())
+		var plan_text := twist_line() if Game.twist_picking() else plan_now()
+		if plan_text != "":
+			_wait.text += "\n" + plan_text
 	_wait.visible = true
 	_good.visible = Game.rebirth_good_time()
 	var rows: Array = []
@@ -1350,7 +1392,7 @@ func _desk_node_panel() -> void:
 		if String(b[0]) == String(n["branch"]):
 			br = String(b[1])
 	_d_kind.text = String(kinds.get(n["kind"], "Node")) + ((" · " + br) if br != "" else "")
-	_d_fx.text = RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)))
+	_d_fx.text = RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)), Game.node_owned(id))
 	var cost := int(n["cost"])
 	var buy := false
 	if Game.node_owned(id):
