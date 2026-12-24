@@ -170,7 +170,7 @@ func refresh() -> void:
 	_auto_l.text = "Off" if tg <= 0.0 else "at %s×" % _fmt(tg)
 	# What the target (or 2× with Auto off) pays back at this bet, after the house cut.
 	var at := tg if tg > 0.0 else 2.0
-	_pays_l.text = "Win %s at %s×" % [Game.money_short(Game.casino_net(_bet.value * at)), _fmt(at)]
+	_pays_l.text = "Win %s at %s×" % [Game.money_short(Game.casino_net(_bet.value * at, _bet.value)), _fmt(at)]
 	_auto_row.modulate.a = 0.4 if _running else 1.0
 	status.set_chips(Game.chips() - _hidden_win)
 	_update_go()
@@ -182,7 +182,7 @@ func _update_go() -> void:
 	var t := "Bet · " + Game.money_short(_bet.value)
 	var state := 0
 	if _running and not bool(_round.get("paid", false)):
-		t = "Cash out · " + Game.money_short(Game.casino_net(float(_round["stake"]) * CrashMath.at(_t)))
+		t = "Cash out · " + Game.money_short(Game.casino_net(float(_round["stake"]) * CrashMath.at(_t), float(_round["stake"])))
 		state = 1
 	elif _running:
 		t = "Skip"   # you're paid: no need to watch the rest
@@ -230,7 +230,7 @@ func _on_go() -> void:
 	status.clear_win()
 	if target > 0.0 and crash >= target:
 		# Known now: pay at once, then show the climb.
-		_hidden_win = Game.casino_pay(bet * target)
+		_hidden_win = Game.casino_pay(bet * target, true, bet)
 		_round["got"] = _hidden_win
 		_round["paid"] = true
 		_round["paid_at"] = target
@@ -249,7 +249,7 @@ func _cash_out() -> void:
 	var m := CrashMath.at(_t)
 	if m >= float(_round["crash"]):
 		return   # too late: it already crashed
-	var got := Game.casino_pay(float(_round["stake"]) * m)
+	var got := Game.casino_pay(float(_round["stake"]) * m, true, float(_round["stake"]))
 	_round["got"] = got
 	_round["paid"] = true
 	_round["paid_at"] = m

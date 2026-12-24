@@ -135,6 +135,7 @@ func _on_drop() -> void:
 		Motion.shake(_go)
 		offer_chips()
 		return
+	var waiting := Game.jackpot_pending() > 0.0
 	if not Game.casino_stake(bet):
 		Kit.toast("That bet isn't allowed")
 		Motion.shake(_go)
@@ -142,20 +143,24 @@ func _on_drop() -> void:
 	var risk: String = RISKS[_seg.index]
 	var d := _pm.drop()
 	var m := PlinkoMath.mult(risk, int(d["slot"]))
-	var paid := Game.casino_pay(bet * m) if m > 0.0 else 0.0   # paid and saved before it falls
+	var paid := Game.casino_pay(bet * m, true, bet) if m > 0.0 else 0.0   # paid and saved before it falls
+	var gold := not waiting and Game.jackpot_pending() > 0.0   # this ball's bet rolled the jackpot
 	Kit.sound("tap")
 	_hidden_win += paid   # (_on_landed takes it off again, so an at-once drop adds it too)
 	if Motion.reduced() or _board.balls.size() >= MAX_BALLS:
-		_on_landed(int(d["slot"]), paid, bet)   # (a full board: this one lands at once)
+		_on_landed(int(d["slot"]), paid, bet, gold)   # (a full board: this one lands at once)
 		return
-	_board.add_ball(d["path"], int(d["slot"]), paid, bet, Game.jackpot_pending() > 0.0)
+	_board.add_ball(d["path"], int(d["slot"]), paid, bet, gold)
 	refresh()
 
 
-func _on_landed(slot: int, paid: float, bet: float) -> void:
+func _on_landed(slot: int, paid: float, bet: float, gold := false) -> void:
 	_hidden_win = maxf(0.0, _hidden_win - paid)
+	# A jackpot waits for its own ball: an earlier one landing doesn't show it.
+	hold_jackpot = not gold and _board.gold_in_air()
 	_win_feedback(slot, paid, bet)
 	record_result(bet, paid)   # after win_fx, so a jackpot it paid counts in the net
+	hold_jackpot = false
 	refresh()
 
 
@@ -164,16 +169,17 @@ func _win_feedback(slot: int, paid: float, bet: float) -> void:
 	## the win counts up, big multipliers burst. Never blocks taps.
 	var m := paid / maxf(bet, 0.0001)
 	var ms := Time.get_ticks_msec()
+	var due := Game.jackpot_pending() > 0.0 and not hold_jackpot
 	if ms - _snd_ms >= SOUND_GAP_MS:   # a stream of balls: one sound per moment, not one each
 		_snd_ms = ms
 		Kit.sound("ball_drop")
-		if is_real_win(paid, bet) and paid < bet * 10.0 and Game.jackpot_pending() <= 0.0:
+		if is_real_win(paid, bet) and paid < bet * 10.0 and not due:
 			Kit.sound("win_small")   # a big win gets win_fx's fanfare instead
 	_board.flash(slot, m >= 10.0)
 	# Balls land quickly one after another: only a real win gets a buzz.
 	status.set_win(paid, paid > bet * 1.001)
 	# A jackpot is paid even on a losing bucket.
-	if paid > bet * 1.01 or Game.jackpot_pending() > 0.0:
+	if paid > bet * 1.01 or due:
 		# A crowd of balls: no confetti for each big one (it would pile up);
 		# the bucket still flares and the win still shows.
 		win_fx(paid, bet, 10.0 if _board.balls.size() <= CROWD else INF, _board.slot_center(slot))
@@ -186,7 +192,7 @@ class Board extends Control:
 	## slots at the foot, balls falling, a glass front over it all. The panel,
 	## pegs and slots are drawn once (Back, behind); the glass once (Glass, in
 	## front); this node draws only what moves: struck pegs, lit slots, balls.
-	signal landed(slot: int, paid: float, bet: float)
+	signal landed(slot: int, paid: float, bet: float, gold: bool)
 	const STEP_S := 0.13
 	const TICK_GAP_MS := 55   # peg ticks closer than this (several balls) play once
 	var risk := "medium"
@@ -231,6 +237,9 @@ class Board extends Control:
 		risk = r
 		_back.queue_redraw()
 		queue_redraw()
+
+	func gold_in_air() -> bool:
+		return balls.any(func(b): return bool(b.get("gold", false)))
 
 	func add_ball(path: Array, slot: int, paid: float, bet: float, gold := false) -> void:
 		balls.append({"path": path, "slot": slot, "paid": paid, "bet": bet, "t": 0.0, "gold": gold})
@@ -282,7 +291,7 @@ class Board extends Control:
 				done.append(b)
 		for b in done:
 			balls.erase(b)
-			landed.emit(int(b["slot"]), float(b["paid"]), float(b["bet"]))
+			landed.emit(int(b["slot"]), float(b["paid"]), float(b["bet"]), bool(b.get("gold", false)))
 		for k in _flash.keys():
 			_flash[k] = float(_flash[k]) - delta
 			if float(_flash[k]) <= 0.0:

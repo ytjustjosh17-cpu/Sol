@@ -487,7 +487,7 @@ func _run() -> void:
 	_ok(vis.size() >= 2 and (vis[0] as Array).size() > 2 and (vis[1] as Array).size() > 2 and String(vis[0][2]) == "Bonus pay-out" and absf(float(vis[0][1]) - fs_paid) < 0.01 and String(vis[1][2]) == "Bonus" and absf(float(vis[1][1]) + cost) < 0.01, "This visit: a bonus buy is two lines, Bonus and Bonus pay-out (%s)" % str(vis.slice(0, 3)))
 	var bs = bp._bonus_sum
 	var fxb: float = float(bp._free_won) / bp.math.total_bet(bp._free_line)
-	_ok(bs != null and bs.amount == g.money_short(bp._free_won) and bs.xbet.begins_with(("%.1f" % fxb) if fxb < 100.0 else g.group(int(floorf(fxb)))) and bs.tier == CasinoGame.win_tier(fxb).to_upper(), "the end of free spins shows the total won, its bets and tier (%s, %s, %s)" % [bs.amount if bs else "", bs.xbet if bs else "", bs.tier if bs else ""])
+	_ok(bs != null and bs.amount == g.money_short(bp._free_won) and bs.xbet.begins_with(("%.1f" % fxb) if fxb < 100.0 else g.group(int(floorf(fxb)))) and bs.tier == (CasinoGame.win_tier(fxb).to_upper() if float(bp._free_won) > cost else ""), "the end of free spins shows the total won, its bets and tier (%s, %s, %s)" % [bs.amount if bs else "", bs.xbet if bs else "", bs.tier if bs else ""])
 	_ok(bs != null and bs.mouse_filter == Control.MOUSE_FILTER_IGNORE, "the free spins summary never takes a tap")
 	_ok(CasinoGame.win_tier(Data.WIN_TIERS[0][0]) == Data.WIN_TIERS[0][1] and CasinoGame.win_tier(float(Data.WIN_TIERS[Data.WIN_TIERS.size() - 1][0]) - 0.01) == "", "win tiers come from Data")
 	if out != "":

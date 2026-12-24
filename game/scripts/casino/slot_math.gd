@@ -72,6 +72,7 @@ const PAYLINES := [
 const THEMES := {
 	"classic": {
 		"name": "Red Sun Classic", "volatility": "Low",
+		"swings": "Low swings: of the three machines, wins of 50× your bet are rarest here.",
 		"blurb": "Lots of small wins. Steady.",
 		"reels": [
 			[2, 3, 4, 5, 7, 10, 12, 2, 2], [2, 3, 4, 5, 7, 10, 12, 2, 2], [2, 3, 4, 5, 7, 10, 12, 2, 2],
@@ -86,6 +87,7 @@ const THEMES := {
 	},
 	"neon": {
 		"name": "Neon Reef", "volatility": "Medium",
+		"swings": "Medium swings: wins of 50× your bet come more often than on Red Sun Classic.",
 		"blurb": "A big 8 x 6 reef. Clusters of 5 or more pay.",
 		# 8 reels of 6 rows, cluster pays (1.11.x; was 5 x 3 with 20 lines).
 		"grid": [8, 6],
@@ -110,6 +112,7 @@ const THEMES := {
 	},
 	"vault": {
 		"name": "Iron Vault", "volatility": "High",
+		"swings": "High swings: wins of 50× your bet come more often than on Red Sun Classic.",
 		"blurb": "Long dry spells, rare huge hits.",
 		"reels": [
 			[1, 2, 3, 5, 7, 10, 12, 0, 2], [1, 2, 3, 5, 7, 10, 12, 3, 2], [1, 2, 3, 5, 7, 10, 12, 3, 2],

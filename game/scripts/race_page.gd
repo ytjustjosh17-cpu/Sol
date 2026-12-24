@@ -134,7 +134,7 @@ func _paint_rows() -> void:
 	for r in _rows:
 		var rr := r as RunnerRow
 		rr.odds = shown_odds(float(_rm.odds[rr.index]))
-		rr.win = Game.casino_net(_bet.value * float(_rm.odds[rr.index])) if _bet != null else 0.0
+		rr.win = Game.casino_net(_bet.value * float(_rm.odds[rr.index]), _bet.value) if _bet != null else 0.0
 		rr.picked = rr.index == _pick
 		rr.queue_redraw()
 	if _tote != null:
@@ -175,7 +175,7 @@ func _on_go() -> void:
 	var order := _rm.run()
 	var odds := float(_rm.odds[_pick])
 	var won: bool = int(order[0]) == _pick
-	var paid := Game.casino_pay(bet * odds) if won else 0.0   # paid and saved before the race runs
+	var paid := Game.casino_pay(bet * odds, true, bet) if won else 0.0   # paid and saved before the race runs
 	Kit.sound("tap")
 	hold_taps()
 	_racing = true
@@ -431,7 +431,7 @@ class RunnerRow extends Button:
 			shown_name = nm if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= cell.end.x - 6.0 - tx else ""
 			draw_string(f, Vector2(tx, cell.position.y + 18.0), nm, HORIZONTAL_ALIGNMENT_LEFT, cell.end.x - 6.0 - tx, 13, UI.IVORY if picked else UI.TEXT)
 			if picked and win > 0.0:
-				draw_string(UI.REG, Vector2(tx, cell.end.y - 9.0), Game.money_short(win), HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.BRASS_HI)
+				draw_string(UI.REG, Vector2(tx, cell.end.y - 9.0), Game.money_short(win), HORIZONTAL_ALIGNMENT_LEFT, ox - 8.0 - tx, 13, UI.BRASS_HI)
 			return
 		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 			fs = 13 if tight else 14

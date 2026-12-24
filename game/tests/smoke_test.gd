@@ -1066,6 +1066,13 @@ func _run() -> void:
 	_check(absf(game.chips() - cs_after) < 0.01, "a bet is saved at once (closing the app can't undo it)")
 	var cs_paid: float = game.casino_pay(game.casino_max_win() * 10.0)
 	_check(absf(cs_paid - game.casino_max_win()) < 0.01, "one payout is capped at %s" % game.money_short(game.casino_max_win()))
+	# The limit cuts only the winnings: the stake always comes back on top.
+	var wl_cap: float = game.casino_max_win()
+	var wl_bet: float = wl_cap * 5.0
+	_check(absf(game.casino_pay(wl_bet, false, wl_bet) - wl_bet) < 0.01 and not game.casino_capped, "win limit: a tie on a huge bet gives the whole bet back")
+	_check(absf(game.casino_pay(wl_bet * 2.0, false, wl_bet) - wl_bet - wl_cap) < 0.01 and game.casino_capped, "win limit: a huge win pays the bet and the limit on top")
+	_check(absf(game.casino_pay(wl_bet * 0.5, false, wl_bet) - wl_bet * 0.5) < 0.01 and not game.casino_capped, "win limit: part of a bet back is never cut")
+	_check(absf(game.casino_net(wl_bet * 2.0, wl_bet) - game.casino_pay(wl_bet * 2.0, true, wl_bet)) < 0.01, "win limit: the label says what is paid")
 	# Casino stats per game: rounds, bet, won, rounds that paid, best win;
 	# a blackjack double is part of the same hand.
 	game.casino_game = "blackjack"

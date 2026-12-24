@@ -52,6 +52,8 @@ func _build_shell() -> void:
 	shell.open_page.connect(func(a: AppWindow): push_page.emit(PcAppPage.of(a)))
 	shell.turn_off.connect(func():
 		if Kit.desktop and has_meta("desk_section"):
+			if shell.match_asks():
+				return   # a Landfall match in play: "Leave match?" first
 			for w in shell.windows():
 				shell.close_window(w)   # a section can't close: Turn off shuts every window
 		else:

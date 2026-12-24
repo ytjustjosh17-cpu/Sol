@@ -55,10 +55,10 @@ const BUILD_TIPS := {
 }
 const BUILD_KEYS := {"city": KEY_C, "fort": KEY_F, "port": KEY_P, "factory": KEY_G, "bombard": KEY_M}
 const TIPS := [
-	"You're red. Take the land.",
+	"You're red. Hold %d%% of the land to win.",
 	"Tap open land or a rival next to yours to attack.",
 	"Troops grow fastest about half full. Send too many and you grow slowly.",
-	"Slide to pick how many of your troops a tap sends. Hold %d%% of the land to win.",
+	"Slide to pick how many of your troops a tap sends.",
 	"Pinch to zoom the map, drag to move it. Fit puts it back.",
 ]
 const HUD_S := 0.25          # the bar, names and troops: 4 times a second at most
@@ -206,6 +206,7 @@ var _pull_p := -1
 var _chip_keys: Array = []   # what the chips show now (rebuilt only on change)
 var _rp_frame := -1          # the replay frame on the map
 var _was_picking := false
+var _pick_waits := false        # your first match ever: the spawn pick has no countdown
 
 
 func _init() -> void:
@@ -1519,7 +1520,8 @@ func _refresh_home() -> void:
 	elif Game.lf_share_next() > 0.0:
 		VidKit.set_pair(full_l, "Used up: %d%% pay now" % int(round(Data.LF_LATE_SHARE * 100.0)))
 	else:
-		VidKit.set_pair(full_l, "Practice only today")
+		var bonus_open := DIFFS.any(func(d): return Game.lf_bonus_quote(String(d)) > 0.0)
+		VidKit.set_pair(full_l, "No match pay today." + (" First win bonuses still pay." if bonus_open else ""))
 	boost_title.text = "x2 income"
 	if Game.lf_boost_active():
 		boost_l.text = "On: %s left" % clock(Game.lf_boost_left())
@@ -1616,6 +1618,7 @@ func start_match(d: String, from: Control) -> void:
 	feed.clear()
 	_rebuild_acts(build_kinds())
 	_was_picking = _picking()
+	_pick_waits = int(Game.lf_stats()["played"]) <= 1   # lf_start has counted this one
 	_say("")
 	tip_i = 0 if d == "easy" and not Game.lf_tutorial_seen() else -1
 	_show("play")
@@ -1695,7 +1698,8 @@ func _process(delta: float) -> void:
 	if not running():
 		view.tick(delta)   # a fade under way finishes
 		return
-	sim.advance(minf(delta, 0.25))
+	# A waiting pick gives the sim no time: only Start begins it.
+	sim.advance(0.0 if _pick_waits and _picking() else minf(delta, 0.25))
 	view.pull()
 	view.tick(delta)
 	feed.tick(delta)
@@ -1743,7 +1747,7 @@ func _update_pick() -> void:
 	## The spawn pick banner: "Tap land to pick your start" and the seconds left.
 	var on := phase == "play" and _picking()
 	if on:
-		var left := int(ceil(sim.pick_left()))
+		var left := 0 if _pick_waits else int(ceil(sim.pick_left()))
 		pick_l.text = tx(("Tap to pick your start\nStarts in %ds" % left) if left > 0 else "Tap to pick your start")
 	if pick_box.visible != on:
 		pick_box.visible = on

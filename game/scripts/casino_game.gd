@@ -1432,7 +1432,7 @@ func details_text(extra := "") -> String:
 	## The numbers for the "Details" line: the game's own notes, then the
 	## table limits. No return figure: the owner keeps those off screen.
 	var out := extra
-	out += ("" if out == "" or out.ends_with(" ") else " ") + "Bet as much as you like. Wins pay up to %s a round (the limit grows with your income)." % Game.money_short(Game.casino_max_win())
+	out += ("" if out == "" or out.ends_with(" ") else " ") + "Bet as much as you like. You can win up to %s a round on top of your bet (the limit grows with your income)." % Game.money_short(Game.casino_max_win())
 	return out.strip_edges()
 
 
@@ -1982,11 +1982,20 @@ static func big_tier(paid: float, stake: float, bet: float, big_x: float) -> boo
 	## A big-win banner needs both: a real win, and a big multiple of the bet.
 	return is_real_win(paid, stake) and paid >= bet * big_x
 
+var hold_jackpot := false   # the waiting jackpot belongs to a result not yet shown (a Plinko ball in the air)
+
+
+func on_leaving() -> void:
+	## Back was tapped: the page is still on screen while it slides away, so
+	## autoplay must stop now or its next spin is charged on the way out.
+	stop_auto()
+
+
 func win_fx(paid: float, stake: float, big_x := CONFETTI_X, at := Vector2.INF) -> void:
 	## The same answer on every game: the win counts up in gold, a win buzzes,
 	## a big one throws confetti, a loss gives a soft tap. Never blocks a tap.
 	## A jackpot won on this round is paid here and gets its own celebration.
-	var jp := Game.settle_jackpot()
+	var jp := 0.0 if hold_jackpot else Game.settle_jackpot()
 	last_jp = jp
 	if paid > 0.0 and Game.casino_capped:
 		Kit.toast("Capped at the casino limit")   # every game: a win past the round cap was cut
@@ -2022,7 +2031,7 @@ func jackpot_fx(amount: float, _at := Vector2.INF) -> void:
 
 func refresh_jackpot() -> void:
 	if status != null:
-		status.set_jackpot(Game.jackpot_pot())
+		status.set_jackpot(Game.jackpot_shown())
 
 
 # ---- the last results strip ---------------------------------------------------------
@@ -2125,17 +2134,17 @@ static func win_tier(x: float) -> String:
 var _bonus_sum: BonusSummary
 
 
-func bonus_summary(over: Control, feature: String, won: float, bet: float) -> void:
+func bonus_summary(over: Control, feature: String, won: float, bet: float, cost := 0.0) -> void:
 	## The end of free spins over the machine: its name, the total won, how
 	## many bets that is and its tier. Never takes a tap, fades by itself.
 	if _bonus_sum == null or not is_instance_valid(_bonus_sum) or _bonus_sum.get_parent() != over:
 		_bonus_sum = BonusSummary.new()
 		over.add_child(_bonus_sum)
 		_bonus_sum.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_bonus_sum.show_summary(feature, won, bet)
+	_bonus_sum.show_summary(feature, won, bet, cost)
 	if won > 0.0:
 		Kit.sound("coin")
-		if win_tier(won / maxf(bet, 0.0001)) != "" and not Motion.reduced():
+		if _bonus_sum.tier != "" and not Motion.reduced():
 			get_tree().root.get_node("Kit").add_child(Confetti.new(over.get_global_rect().get_center(), 50))
 
 
@@ -2378,12 +2387,18 @@ func full_pay_x() -> float:
 
 static func full_pay_bet(x: float) -> float:
 	## The biggest bet whose win of x bets is still paid in full.
-	return Game.casino_max_win() / maxf(x, 1.0)
+	## (The limit is on the winnings, so the stake itself doesn't count.)
+	return Game.casino_max_win() / maxf(x - 1.0, 0.01)
 
 
 static func cap_note(bet: float, x: float) -> String:
 	## Said right under the bet when a win could pass the round's cap.
-	if bet * maxf(x, 1.0) > Game.casino_max_win() + 0.01:
+	return cap_note_for(bet * (x - 1.0))
+
+
+static func cap_note_for(winnings: float) -> String:
+	## The same for winnings already worked out (what comes back, less the stake).
+	if winnings > Game.casino_max_win() + 0.01:
 		return "Wins capped at %s" % Game.money_short(Game.casino_max_win())
 	return ""
 
@@ -2932,7 +2947,7 @@ class StatusRow extends HBoxContainer:
 		UI.set_display(chips_l, CasinoGame.chips_text(v))
 		buy_b.visible = not Game.night_active()   # a Casino night's chips are the house's: nothing to buy
 		max_l.text = "Chips · wins up to " + Game.money_short(Game.casino_max_win())
-		set_jackpot(Game.jackpot_pot())
+		set_jackpot(Game.jackpot_shown())
 		set_rake()
 
 	func set_rake() -> void:
@@ -3139,14 +3154,15 @@ class BonusSummary extends Control:
 		z_index = 5
 		visible = false
 
-	func show_summary(f: String, won: float, bet: float) -> void:
+	func show_summary(f: String, won: float, bet: float, cost := 0.0) -> void:
 		intro = false
 		feature = f.to_upper()
 		_won = won
 		amount = Game.money_short(won)
 		var x := won / maxf(bet, 0.0001)
 		xbet = ("%.1f× YOUR BET" % x) if x < 100.0 else ("%s× YOUR BET" % Game.group(int(floorf(x))))
-		tier = CasinoGame.win_tier(x).to_upper()
+		# A bought feature that paid its price back or less is no "Big win".
+		tier = "" if cost > 0.0 and won <= cost + 0.001 else CasinoGame.win_tier(x).to_upper()
 		var count := COUNT_S if not Motion.reduced() and won > 0.0 else 0.0
 		_play(HOLD + count, count)
 
