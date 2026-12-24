@@ -84,8 +84,10 @@ func _draw() -> void:
 	draw_rect(r, UI.BG, true)
 	var c := r.get_center() + Vector2(0, -size.y * 0.08)
 	var rad := clampf(minf(size.x, size.y) * 0.09, 22.0, 48.0)
-	SunMark.paint(self, c, rad)
 	var name_fs := UI.FS_FIGURE if not Kit.desktop else Kit.fs_figure()
+	# A short screen: everything moves up, so "Tap to skip" stays whole.
+	c.y = maxf(rad + 8.0, minf(c.y, size.y - 60.0 - rad * 1.6 - name_fs * 1.6))
+	SunMark.paint(self, c, rad)
 	var f: Font = UI.DISPLAY
 	var txt := PcApi.os_name().to_upper()
 	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, name_fs).x

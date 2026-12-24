@@ -1579,6 +1579,13 @@ func _scroll_tall(panel: Control, col: Control, geo: Dictionary, width: float, a
 	sc.add_child(col)
 	panel.add_child(sc)
 	var buttons: Array = geo.get("buttons", [])
+	# r8: the sheet's own main button (Buy, Sell: meta "pin_go") comes along,
+	# above Close: it was under the fold, with only Close in view.
+	for n in col.find_children("*", "Button", true, false):
+		if n.has_meta("pin_go") and not buttons.has(n):
+			n.get_parent().remove_child(n)
+			col.add_child(n)
+			buttons = [n] + buttons
 	var acts: VBoxContainer = null
 	if not buttons.is_empty():
 		acts = VBoxContainer.new()

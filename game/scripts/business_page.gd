@@ -1442,6 +1442,7 @@ class BizCard extends Button:
 		_income.position = Vector2(right - 110, 16)
 		_name.position = Vector2(x, 16)
 		_name.size = Vector2(maxf(40.0, right - 116 - x), 24)
+		_fit_key = ""   # measure again: at the same width as before it kept this shorter guess
 		_status.position = Vector2(x, 42)
 		_hint.size = Vector2(110, 18)
 		_hint.position = Vector2(right - 110, 43)

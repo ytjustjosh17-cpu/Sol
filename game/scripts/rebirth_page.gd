@@ -246,7 +246,7 @@ func refresh() -> void:
 		_go.text = "Rebirth +%s" % Game.points_short(pend)
 		Page.set_enabled(_go, true)
 	else:
-		_go.text = "At %s" % Game.money_short(Game.rebirth_at())
+		_go.text = "Rebirth at %s" % Game.money_short(Game.rebirth_at())
 		Page.set_enabled(_go, false)
 	# What the points would buy (a6 #14), then the forecast: now against a
 	# round net worth later (C2), so waiting can be weighed on the page.
@@ -334,8 +334,8 @@ static func plan_missed() -> bool:
 
 static func choose_by_line() -> String:
 	## Said before the choice closes (Game.twist_picking's two limits).
-	return "Choose before your %dth company or in %s: Calm otherwise." % [Data.REBIRTH_GIFT + 1,
-		UI.dur(maxf(0.0, Data.RUN_TWIST_PICK_S - Game.run_age()))]
+	return "Choose within %s, before your %dth company. After that it is Calm." % [
+		UI.dur(maxf(0.0, Data.RUN_TWIST_PICK_S - Game.run_age())), Data.REBIRTH_GIFT + 1]
 
 
 static func plan_now() -> String:

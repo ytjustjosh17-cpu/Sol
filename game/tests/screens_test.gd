@@ -102,6 +102,7 @@ func _run() -> void:
 	await _settle(0.3)
 	if desk:
 		await _lost_release()
+		await _desk_words()
 		await _small_window()
 		await _keyboard()
 		await _second_press()
@@ -109,6 +110,7 @@ func _run() -> void:
 	else:
 		await _narrow()
 		await _tight()
+		await _split_more()
 		await _extra_text()
 		await _rows()
 		await _turned()
@@ -339,6 +341,114 @@ func _tight() -> void:
 	kit.set_dp_scale(0.0)
 	root.size = Vector2i(390, 844)
 	await _settle(0.4)
+
+
+func _split_more() -> void:
+	## r8: Buy and Sell pinned above Close, My PC's Buy reachable, the Start
+	## menu that shows it goes on, and no fade over a title at rest.
+	kit.set_dp_scale(1.0)
+	g.buy_asset("coin", "BTC", 1.0e6)
+	for sz in [Vector2i(360, 400), Vector2i(600, 400)]:
+		root.size = sz
+		await _settle(0.4)
+		for mode in ["buy", "sell", "lock", "convert"]:
+			_page("trade_sheet").open("coin", "BTC", mode)
+			await _settle(0.6)
+			var panel: Control = kit._stack.back()["panel"]
+			var go: Control = panel.find_child("TradeGo", true, false)
+			var r: Rect2 = go.get_global_rect() if go != null else Rect2()
+			var shown := go != null and go.is_visible_in_tree() and panel.get_global_rect().encloses(r) and root.get_visible_rect().encloses(r)
+			var sc: Node = go
+			while sc != null and not (sc is ScrollContainer):
+				sc = sc.get_parent()
+			if sc != null:
+				shown = shown and (sc as Control).get_global_rect().grow(1.0).encloses(r)
+			if mode == "buy" and sz.x == 360:
+				# Turned to a full phone and back: one button, still in the sheet.
+				root.size = Vector2i(844, 390)
+				await _settle(0.4)
+				_ok(go.is_visible_in_tree() and root.get_visible_rect().encloses(go.get_global_rect()), "a pinned Buy is still on screen after a turn (%s)" % go.get_global_rect())
+				root.size = sz
+				await _settle(0.4)
+				_ok(go.is_inside_tree() and panel.is_ancestor_of(go), "and in the sheet after turning back")
+			_ok(shown, "%s sheet at %s: its button shows without a scroll (%s in %s)" % [mode, sz, r, panel.get_global_rect()])
+			kit.close_top()
+			await _settle(0.4)
+	# The least table heights never make a small phone's casino page scroll.
+	root.size = Vector2i(320, 568)
+	await _settle(0.4)
+	for nm in ["roulette", "sicbo", "blackjack", "race"]:
+		var cg = _page(nm + "_page").new()
+		main._last_push_ms = -100000
+		main.push(cg)
+		await _settle(0.8)
+		var need: float = (cg.scroll.get_child(0) as Control).get_combined_minimum_size().y
+		var room: float = cg.size.y - cg.scroll.offset_top
+		_ok(cg.scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED, "320 x 568: %s fits without a scroll (%d of %d, table %d)" % [nm, int(need), int(room), int(cg.short_board().size.y)])
+		main.pop()
+		await _settle(0.5)
+	var had: Dictionary = g.pc.duplicate(true)
+	g.pc = g.pc_default()
+	root.size = Vector2i(600, 400)
+	await _settle(0.4)
+	var pc = _page("pc/pc_desktop_page").new()
+	main._last_push_ms = -100000
+	main.push(pc)
+	await _settle(0.8)
+	_ok(pc.buy_b != null, "split screen: My PC's buy screen opens")
+	if pc.buy_b != null:
+		pc.scroll.scroll_vertical = 9999
+		await _settle(0.1)
+		var end: float = pc.buy_b.get_global_rect().end.y
+		_ok(end <= main._nav.get_global_rect().position.y + 0.5, "split screen: My PC's Buy can be reached (%d, bar at %d)" % [int(end), int(main._nav.get_global_rect().position.y)])
+	main.pop()
+	await _settle(0.5)
+	g.pc = had
+	g.pc_changed.emit()
+	for sz in [Vector2i(640, 360), Vector2i(600, 400), Vector2i(360, 400)]:
+		root.size = sz
+		await _settle(0.4)
+		pc = _page("pc/pc_desktop_page").new()
+		main._last_push_ms = -100000
+		main.push(pc)
+		await _settle(0.8)
+		if pc.shell != null:
+			pc.shell.toggle_menu()
+			await _settle(0.4)
+			var list: ScrollContainer = pc.shell.find_child("Scroll", true, false)
+			_ok(list != null, "%s: the Start menu scrolls" % sz)
+			if list != null:
+				var row: float = (list.get_child(0).get_child(0) as Control).size.y
+				var part := fposmod(list.size.y, row) / row
+				_ok(part > 0.3 and part < 0.7 and list.size.y > row, "%s: the Start menu's last row is cut in half, so it reads as a list (%.2f rows)" % [sz, list.size.y / row])
+		main.pop()
+		await _settle(0.5)
+	root.size = Vector2i(1280, 800)
+	await _section(3)
+	var fade: Control = main.get_node("TopFade")
+	_ok(not fade.visible, "a wide tablet: nothing greys the Casino's title at rest")
+	kit.set_dp_scale(0.0)
+	root.size = Vector2i(390, 844)
+	await _settle(0.4)
+
+
+func _desk_words() -> void:
+	## r8: the event card says Click on a computer.
+	var days: float = g.counters.get("days_played", 0.0)
+	g.counters["days_played"] = 6.0   # "Tap 200 times", "Finish 1 goal (Goals tab)"
+	var card = _page("city_event_card").new()
+	main.add_child(card)
+	await _settle(0.2)
+	var seen := 0
+	var clicks := 0
+	for l in card.find_children("*", "Label", true, false):
+		seen += 1
+		if (l as Label).text.begins_with("Click "):
+			clicks += 1
+		_ok(not (l as Label).text.begins_with("Tap ") and not "Goals tab" in (l as Label).text, "the event card has no phone words on a computer (%s)" % l.text)
+	_ok(clicks == 1, "the event card says Click (%d of %d lines)" % [clicks, seen])
+	g.counters["days_played"] = days
+	card.queue_free()
 
 
 func _snap(_n: String) -> void:

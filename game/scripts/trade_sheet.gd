@@ -204,6 +204,8 @@ func _ready() -> void:
 	_go.custom_minimum_size = Vector2(0, 52)
 	_go.pressed.connect(_on_go)
 	Kit.press_fx(_go)
+	_go.name = "TradeGo"
+	_go.set_meta("pin_go", true)   # a sheet too tall for the screen keeps it in view (Kit._scroll_tall)
 	_put("go", _go)
 	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5, "loan_pay": 1.0, "bot_in": 0.5, "bot_out": 1.0}.get(mode, 0.5)
 	_slider.set_value(frac)
@@ -290,15 +292,19 @@ func _arrange(land: bool) -> void:
 			_cols.add_child(c)
 		_go_row = HBoxContainer.new()
 		_go_row.add_theme_constant_override("separation", 8)
+	# The button pinned beside Close (a sheet too tall for the screen) stays there.
+	var pinned: bool = not land and _go != null and _go.get_parent() != null and not (_go.get_parent() in [self, _go_row])
 	for n in _order:
-		_detach(_parts[n])
+		if not (pinned and n == "go"):
+			_detach(_parts[n])
 	_detach(_cols)
 	_detach(_go_row)
 	add_theme_constant_override("separation", 10 if land else 12)
 	_close_button_visible(not land)
 	if not land:
 		for n in _order:
-			add_child(_parts[n])
+			if not (pinned and n == "go"):
+				add_child(_parts[n])
 		for n in ["field", "type", "go"]:
 			(_parts[n] as Control).size_flags_horizontal = Control.SIZE_FILL
 		return
@@ -342,8 +348,8 @@ func _notification(what: int) -> void:
 			if c != null and is_instance_valid(c) and c.get_parent() == null:
 				c.free()
 		for n in _parts.keys():
-			var p: Node = _parts[n]
-			if p != null and is_instance_valid(p) and p.get_parent() == null:
+			var p = _parts[n]   # no type: the pinned button (Kit._scroll_tall) may have gone first
+			if is_instance_valid(p) and p.get_parent() == null:
 				p.free()
 
 
