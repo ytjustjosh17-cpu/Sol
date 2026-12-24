@@ -1,10 +1,13 @@
 # Bug hunt: what we found and fixed
 
-Four rounds. 52 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Five rounds. 58 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- Long messages show their words again.
+- The daily gift box keeps showing what it paid.
+- The guide says "Back on Earn" when you are on another tab.
 - Taps no longer pay far more than your companies (weaker taps, stronger companies).
 - Time away on a computer or in a browser is paid again after a sleep or a hidden tab.
 - The away card shows away time with minutes, and its details list every line.
@@ -85,6 +88,7 @@ Left (why):
 ## PC
 
 Fixed:
+- On the computer, Esc closes the side panel first.
 - On the computer, number keys match the sidebar you see.
 - The window's X asks before you leave a Landfall match.
 - Esc while typing no longer closes the window.
@@ -97,6 +101,8 @@ Left (why):
 ## Landfall
 
 Fixed:
+- Another tab asks before it ends a match.
+- The hint line shows on narrow and sideways phones.
 - It works with the phone held sideways.
 - The end card fits, and shows what you unlocked and which challenge paid.
 - A match left open when the app closed tells you it counted as a loss.
@@ -109,6 +115,9 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- A waiting Rush or Frenzy is kept for the new run.
+- The rebirth confirm says your first companies come back free.
+- Profile shows £0 on a new game.
 - A job started just before a rebirth is paid only for the time it ran.
 - Spend points can't buy on a double tap.
 - Head start says the level you really start at.
