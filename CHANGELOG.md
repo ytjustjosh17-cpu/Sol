@@ -32,11 +32,13 @@ Money, PC and saves
 - The Reset question says older copies can bring the game back.
 - Time away: the head start fades as your run earns, just as it does while you play.
 - The business x2 doubles your companies, never what capped dividends and mining pay.
-- Cloud: if the cloud's game is from before a bet on this device, you can keep both games.
+- Cloud: if the cloud's game is from before a bet on this device, you can keep both games, and each game keeps its own code.
+- A cloud page left open while you switch or reset your game stays with the game it was opened for.
 
 Casino and Landfall
 - Slots: the swing labels now match how each machine really plays (Neon Reef High, Iron Vault Medium).
 - The daily wheel's Spin button stays in view on small and split screens.
+- The daily wheel's pointer no longer covers the number you won on small screens.
 - Crash: Auto stop pays as the climb passes it, so nothing gives the result away early.
 - Casino: the win limit now only cuts your winnings. A tie always gives your whole bet back, and a win never pays less than your bet because of it.
 - The daily wheel's slices are now as big as their real chances.
