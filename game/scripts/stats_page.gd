@@ -309,7 +309,7 @@ class IncomeMix extends Control:
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
 # Two charts side by side (point at a line to read it), where income comes
-# from as a small table, and the totals in four panels of figures.
+# from as a small table, and the totals in one table, a column a kind.
 
 const DESK_GROUPS := [
 	["Play", ["taps", "crits", "auto_taps", "suns", "played", "streak"]],
@@ -345,6 +345,7 @@ var _d_mix: DeskTable
 var _d_inc_panel: DeskPanel
 var _d_worth_v: Label
 var _d_inc_v: Label
+const CHART_MAX := 360.0      # taller only stretched the same line; shorter left a 1080 window half empty
 const CHART_CHROME := 140.0   # a chart panel's title, axis and padding, the gaps and the foot
 
 
@@ -395,27 +396,37 @@ func _build_desk() -> void:
 	_d_mix.selectable = false
 	_d_mix.row_height = 36
 	mp.body.add_child(_d_mix)
+	# The totals: one table of label and figure, a column per kind. What is
+	# still zero stays out until it counts.
+	var tot := DeskPanel.new("Totals")
+	tot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_d_lower.add_child(tot)
 	_d_groups = GridContainer.new()
 	_d_groups.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_d_groups.add_theme_constant_override("h_separation", 16)
-	_d_groups.add_theme_constant_override("v_separation", 16)
-	_d_lower.add_child(_d_groups)
+	_d_groups.add_theme_constant_override("h_separation", 40)
+	_d_groups.add_theme_constant_override("v_separation", 20)
+	tot.body.add_child(_d_groups)
 	for grp in DESK_GROUPS:
-		var gp := DeskPanel.new(String(grp[0]))
-		gp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_d_groups.add_child(gp)
-		var g := GridContainer.new()
-		g.columns = 2
-		g.add_theme_constant_override("h_separation", 16)
-		g.add_theme_constant_override("v_separation", 10)
-		gp.body.add_child(g)
+		var g := VBoxContainer.new()
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_theme_constant_override("separation", 0)
+		_d_groups.add_child(g)
+		var gl := UI.label(String(grp[0]), Kit.fs_caption(), UI.SUB_DESK)
+		gl.custom_minimum_size.y = 28
+		g.add_child(gl)
 		for k in grp[1]:
-			var st := DeskPanel.Stat.new(_label(String(k)), String(DESK_TIPS.get(k, "")))
-			st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			st.val.clip_text = true
-			st.val.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			g.add_child(st)
-			_cells[k] = st.val
+			var r := HBoxContainer.new()
+			r.custom_minimum_size.y = 28
+			r.mouse_filter = Control.MOUSE_FILTER_PASS
+			r.tooltip_text = String(DESK_TIPS.get(k, ""))
+			r.add_theme_constant_override("separation", 12)
+			g.add_child(r)
+			var nl := UI.label(_label(String(k)), Kit.fs_body(), UI.TEXT)
+			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(nl)
+			var vl := UI.label("", Kit.fs_body(), UI.TEXT, true)
+			r.add_child(vl)
+			_cells[k] = vl
 	_grid = _d_groups   # the phone's refresh fills _cells; this marks the page built
 	resized.connect(_desk_fit)
 	_desk_fit()
@@ -435,17 +446,25 @@ func _desk_fit() -> void:
 	_d_lower.vertical = w < 1100.0
 	var mp := _d_lower.get_child(0) as Control
 	mp.custom_minimum_size.x = 0.0 if w < 1100.0 else 340.0
-	_d_groups.columns = 1 if w < 640.0 else (2 if w < 1500.0 else 4)
+	_fit_groups()
 	# A tall window: the charts take the height the totals leave, so the
 	# page ends near the window's foot instead of with an empty third.
-	var ch := roundf(clampf(size.y * 0.32, 220.0, 440.0)) if size.y > 0.0 else 220.0
+	var ch := roundf(clampf(size.y * 0.32, 220.0, CHART_MAX)) if size.y > 0.0 else 220.0
 	if size.y > 0.0 and not _d_charts.vertical:
 		var top := scroll.offset_top if scroll != null else HEADER_H
 		var room := size.y - top - _d_lower.get_combined_minimum_size().y - CHART_CHROME
-		ch = roundf(clampf(room, 220.0, 520.0))
+		ch = roundf(clampf(room, 220.0, CHART_MAX))
 		_trim.call_deferred()
 	_worth_chart.custom_minimum_size.y = ch
 	_income_chart.custom_minimum_size.y = ch
+
+
+func _fit_groups() -> void:
+	## As many columns as fit, never more than there are kinds showing.
+	var kinds := 0
+	for gb in _d_groups.get_children():
+		kinds += int((gb as Control).visible)
+	_d_groups.columns = clampi(kinds, 1, 1 if size.x < 640.0 else (2 if size.x < 1500.0 else 4))
 
 
 func _trim() -> void:
@@ -478,12 +497,28 @@ func _refresh_desk() -> void:
 		var pt: Array = parts[i]
 		var v := maxf(0.0, float(pt[1]))
 		rows.append({"id": "m%d" % i, "lead": key_dot(_dots, i, dcols[i]), "dim": v <= 0.0,
-			"cells": {"src": String(pt[0]), "rate": UI.per_h(v) if v > 0.0 else "None", "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
+			"cells": {"src": String(pt[0]), "rate": UI.per_h(v) if v > 0.0 else "None", "share": share_text(v, total)},
 			"sort": {"src": i, "rate": v, "share": v}})
-	_d_mix.set_rows(rows)
+	_d_mix.set_rows(rows.filter(func(x): return not x["dim"]) if total > 0.0 else rows)   # what pays nothing is left out
+	for gb in _d_groups.get_children():
+		var any := false
+		for r in gb.get_children():
+			if r is HBoxContainer:
+				var v := (r.get_child(1) as Label).text
+				r.visible = not v in ["0", Game.CUR + "0", Game.CUR + "0/h"]
+				any = any or r.visible
+		gb.visible = any
+	_fit_groups()
 
 
 var _dots := {}
+
+
+static func share_text(v: float, total: float) -> String:
+	## "73%"; a little that rounds to nothing says "<1%", never "0%".
+	if total <= 0.0 or v <= 0.0:
+		return "0%"
+	return "<1%" if v / total < 0.005 else "%d%%" % roundi(v / total * 100.0)
 
 
 static func key_dot(dots: Dictionary, i: int, c: Color) -> Control:

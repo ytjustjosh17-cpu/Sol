@@ -605,7 +605,8 @@ a real exception):
   foot with real content, never an empty lower half: Goals adds "Close to
   a medal" (the four achievements nearest done, one of each kind; a click
   opens Achievements) under this month; Stats sizes its two charts from the
-  height the totals leave (220 to 520); Rivals' "Near you" grows with the
+  height the totals leave (220 to `StatsPage.CHART_MAX`, 360), and its one
+  Totals table hides what is still zero; Rivals' "Near you" grows with the
   window (9 rows, up to `RivalsPage.NEAR_MAX`, about two above you for each
   below) and "Next up" (the next three rivals, how far your net worth has
   come towards each) sits under the podium.
