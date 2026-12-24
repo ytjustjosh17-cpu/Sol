@@ -20,6 +20,7 @@ func _run() -> void:
 	await _pages()
 	await _rich_settings()
 	await _relayouts()
+	_wrong_clock()
 	if not desk:
 		await _turned_elsewhere()
 	print("Failures: ", fails)
@@ -514,3 +515,46 @@ func _turned_elsewhere() -> void:
 	root.size = Vector2i(390, 844)
 	main.show_page(0)
 	await _settle(0.5)
+
+
+func _wrong_clock() -> void:
+	## r10: money put away while the clock was ahead, and a clock wrong twice.
+	g.reset_game(true)
+	g.unlock_all()
+	g._pc_grant(["stocks", "wallet"])
+	g.cash = 1.0e12
+	g.coins["BTC"] = {"qty": 2.0, "cost": 100.0}
+	var day := 86400.0
+	g.test_clock_s = 30.0 * day
+	g._see_clock(g.now())
+	g.stake("BTC", 1.0)
+	g.open_term(1, 1000.0)
+	g.payouts.append({"amount": 5.0, "at": g.now() + g.ORDER_PAY_S, "id": "shop"})
+	g.test_clock_s = 0.0
+	g._see_clock(g.now())
+	var term_h: float = (float(g.bank["terms"][0]["ends"]) - g.now()) / 3600.0
+	_ok(absf(g.stake_left("BTC") / 3600.0 - Data.STAKE_LOCK_H) < 0.1 and absf(term_h - 24.0) < 0.1 and float(g.next_payout()["left"]) <= g.ORDER_PAY_S,
+		"clock put right: an order, a coin lock and a 1-day term wait their own length (%.0f h, %.0f h, %.1f h)" % [float(g.next_payout()["left"]) / 3600.0, g.stake_left("BTC") / 3600.0, term_h])
+	# A day back (no pull): the lock is as long as it was, or going back and forward would free it.
+	var until: float = g.coins["BTC"]["stake_until"]
+	g.test_clock_s = -day
+	g._see_clock(g.now())
+	g.test_clock_s = 0.0
+	_ok(g.coins["BTC"]["stake_until"] == until, "clock back a day and forward: the lock is not shorter")
+	# Wrong a second time, days ahead: put right, it mends itself after 30 dates.
+	g.test_clock_s = 400.0 * day
+	g._see_clock(g.now())
+	g.streak_day = g._today()
+	g.test_clock_s = 5.0 * day
+	for i in 50:
+		g._see_clock(g.now())
+		g.test_clock_s += day if i % 2 == 0 else -day   # the same two dates, over and over
+	_ok(g.clock_behind_s() > 300.0 * day, "clock wrong twice: moving it back and forth doesn't end the wait")
+	var n := 0
+	while g.clock_behind_s() > 8.0 * day and n < 60:
+		n += 1
+		g.test_clock_s = (5.0 + n) * day
+		g._see_clock(g.now())
+	_ok(n >= 25 and n <= 31 and g.streak_day <= g._today(), "clock wrong twice: it is put right after about 30 days (%d)" % n)
+	g.test_clock_s = 0.0
+	g.reset_game(true)
