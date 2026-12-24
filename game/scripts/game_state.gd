@@ -6422,12 +6422,19 @@ func _editor_tick(dt: float) -> bool:
 		return false
 	var w := editor_wage_h() * dt / 3600.0
 	if w > 0.0:
-		if cash < w:
+		# Auto deposit keeps cash at £0: what cash can't cover comes out of
+		# savings then (the editor left at once, with any sum in the bank).
+		var short := w - clampf(cash, 0.0, w)
+		if short > 0.0 and (not banking() or savings() + _bank_pot < short):
 			_editor_drop_job(false)
 			channel["ed"] = -1
 			GameLog.info("video", "The editor left: no cash for the wage")
 			return true
-		cash -= w
+		cash -= w - short
+		if short > 0.0:
+			var held := minf(short, _bank_pot)   # earned this step, not in savings yet
+			_bank_pot -= held
+			bank["saved"] = safe_money(savings() - (short - held))
 		channel["ed_paid"] = float(channel.get("ed_paid", 0.0)) + w
 		_bump("editor_paid", w)
 	return _editor_jobs()

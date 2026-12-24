@@ -1444,9 +1444,30 @@ func _style() -> void:
 		await _resize()
 	# Last: a rebirth keeps them (bought cosmetics are yours), a reset doesn't.
 	await _home()
+	if desk:
+		# Windows left up on the desktop, and off to Earn.
+		g._pc_grant(["speed", "camera"])
+		var wsh = await _shell()
+		wsh.open_app("speed")
+		wsh.open_app("camera")
+		await _settle(0.4)
+		main.set("_last_tab_ms", -100000)
+		main.show_page(0)
+		await _settle(0.4)
 	g.cash = 1.0e13
 	var got: int = g.do_rebirth()
 	_ok(got > 0 and st.owned("towers") and st.current() == "towers" and st.accent() == "felt", "a rebirth keeps bought wallpapers and the accent")
+	if desk:
+		# The PC bought again from Earn, before My PC was looked at: the old
+		# run's windows stayed up, for apps that weren't installed.
+		g.cash = 1.0e13
+		var bought: bool = g.buy_pc()
+		g.flush_changes()
+		main.set("_last_tab_ms", -100000)
+		main.open_pc("")
+		await _settle(0.8)
+		var again = main._pages[main.SEC_PC].shell
+		_ok(bought and again != null and again.windows().is_empty(), "a rebirth closes the PC's windows (%d left)" % (again.windows().size() if again != null else -1))
 	g.reset_game(true)
 	_ok(not st.owned("towers") and st.current() == "dusk" and st.accent() == "teal", "a reset starts afresh")
 
