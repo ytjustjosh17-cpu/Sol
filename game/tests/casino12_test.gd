@@ -1183,6 +1183,7 @@ func _cards_paused(main: Node) -> void:
 		return bp
 	# Paused then killed: the file is what standing pays.
 	var bp = await bj_hand.call()
+	bp._bj.shoe = [card.call("K"), card.call("K", "clubs"), card.call("K", "spades")]   # the dealer busts: a hand that pays, every run
 	var live: float = g.chips()
 	var won: float = float(g.counters.get("casino_won", 0.0))
 	var asked: int = kit.toasts_asked
@@ -1928,9 +1929,14 @@ func _wheel2() -> void:
 		main.set("_last_push_ms", -100000)
 		main.push(ap)
 		await create_timer(0.8).timeout
-		ap._start_auto(10)
-		while ap._busy:
-			await process_frame
+		for go in 8:   # (a big win or free spins stop autospin by themselves: go again)
+			ap._start_auto(10)
+			while ap._busy:
+				await process_frame
+			if ap.auto_on:
+				break
+			if ap.get("_free_left") != null:
+				ap._free_left = 0
 		var live: bool = ap.auto_on
 		var chips0: float = g.chips()
 		main.pop()

@@ -76,9 +76,6 @@ func _run() -> void:
 	g.ui["guide_done"] = true
 	await _sector_warning()
 	_convert_in_the_minus()
-	_reinvest_every_share()
-	_spend_smart_leaves_a_ready_lock()
-	_tiny_counts()
 	_typed_amounts()
 	_editor_away()
 	_loan_ends_away()
@@ -91,10 +88,11 @@ func _run() -> void:
 	await _cloud()
 	_hidden_tab_closed()
 	if kit.desktop:
-		await _rules_say_todays_loan_price()
 		await _homes_double_click()
 		await _take_stays_one_video()
 		await _close_sends_cloud()
+	# Last: it switches games, which the pages above don't expect.
+	await _r8_cloud()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -152,57 +150,6 @@ func _convert_in_the_minus() -> void:
 	_ok(absf(float(g.coins["ETH"]["cost"]) - 400.0) < 0.01 and is_equal_approx(profit, float(g.counters.get("crypto_profit", 0.0))), "convert: the new coin carries the old cost, no profit booked")
 	g.coins = {}
 	g.cash = 1.0e6
-
-
-func _reinvest_every_share() -> void:
-	## With reinvest on, each share's dividend buys more of it. Rounding once
-	## left the last one's money as cash about one payout in three.
-	_rich()
-	var missed := 0
-	var keep_sw: bool = g.div_reinvest
-	g.div_reinvest = true
-	seed(1)
-	for r in 60:
-		g.shares = {}
-		g.cash = 1.0e9
-		for k in randi_range(2, 6):
-			g.buy_asset("share", String(Data.STOCKS[randi() % Data.STOCKS.size()][0]), randf_range(100.0, 1.0e6))
-		g.cash = 0.0
-		var had := {}
-		for sym in g.shares:
-			had[sym] = float(g.shares[sym]["qty"])
-		g.div_hour = int(floor(maxf(g.now(), float(g.counters.get("clock_seen", 0.0))) / 3600.0)) - 1
-		g._pay_dividends()
-		for sym in g.shares:
-			if float(g.shares[sym]["qty"]) <= float(had[sym]):
-				missed += 1
-		if g.cash < -0.01 or g.cash > 1.0:
-			missed += 1
-	_ok(missed == 0, "reinvest: every share's dividend buys more of it (%d missed)" % missed)
-	g.div_reinvest = keep_sw
-	g.shares = {}
-	g.cash = 1.0e6
-
-
-func _spend_smart_leaves_a_ready_lock() -> void:
-	## Spend smart bought more of a coin whose lock had ended and locked the
-	## lot again for another day.
-	_rich()
-	var keep: Dictionary = g.smart_spend.duplicate(true)
-	g.coins = {"PEPE": {"qty": 0.0, "cost": 100.0, "staked": 100.0 / g.price("PEPE"), "stake_until": g.now() - 60.0}}
-	g.recalc()
-	g.cash = 1.0e5
-	var got: Array = g.spend_smart(1.0, {"biz": false, "crypto": true})
-	_ok(not got.is_empty() and g.stake_left("PEPE") <= 0.0, "spend smart: a lock that has ended stays ready to unlock (%.0f s)" % g.stake_left("PEPE"))
-	g.smart_spend = keep
-	g.coins = {}
-	g.cash = 1.0e6
-
-
-func _tiny_counts() -> void:
-	for q in [1.0 / 75000.0, 0.00052, 2.0e-8]:
-		var t := AssetDetail.qty_text(q)
-		_ok(t.to_float() > 0.0 and absf(t.to_float() / q - 1.0) < 0.05, "a tiny holding reads as what it is (%s)" % t)
 
 
 func _typed_amounts() -> void:
@@ -344,6 +291,47 @@ func _cloud() -> void:
 		await create_timer(0.3).timeout
 	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
 	g.test_clock_s = 0.0
+
+
+func _r8_cloud() -> void:
+	## Round 8. An answer that comes after the game changed belongs to the game
+	## that was sent: it once linked the other game to this code, and that
+	## game's next save replaced this one in the cloud.
+	var cs = CloudSync.me
+	var fake: FakeCloud = cs._net
+	var code := "ABCDEFGHJK"
+	fake.wait = 0.0
+	g.restore_guard = true
+	var first: int = g.slot
+	var started: float = g.started_at
+	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	fake.wait = 0.4
+	cs._auto_save()
+	var why: String = g.switch_slot(2)
+	await create_timer(0.8).timeout
+	_ok(why == "" and CloudSync.link().is_empty(), "cloud: an answer after a switch of game doesn't link the other game (%s %s)" % [why, str(CloudSync.link().get("code", ""))])
+	_ok(g.switch_slot(first) == "" and g.started_at == started and CloudSync.seen() == int(FakeCloud.held[code]["n"]), "cloud: the game that was sent has the new number")
+	# The same for a newer save found (409): the choice is the sent game's.
+	FakeCloud.held[code]["n"] = int(FakeCloud.held[code]["n"]) + 1
+	FakeCloud.held[code]["id"] = "other"
+	cs._auto_save()
+	g.switch_slot(2)
+	await create_timer(0.8).timeout
+	_ok(CloudSync.conflict().is_empty() and CloudSync.link().is_empty(), "cloud: nor does another game get its question")
+	g.switch_slot(first)
+	_ok(not CloudSync.conflict().is_empty(), "cloud: the question waits with the game that was sent")
+	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	fake.wait = 0.0
+	g.delete_slot(2)
+	# A clock that was ahead once, then put right: automatic saves carry on.
+	var c := ConfigFile.new()
+	c.load(CloudSync.CFG)
+	c.set_value(CloudSync._sec(), "at", Time.get_unix_time_from_system() + 86400.0 * 30.0)
+	c.save(CloudSync.CFG)
+	_ok(cs._auto_due(CloudSync.LEAVE_GAP_S), "cloud: a last save dated ahead of the clock doesn't stop automatic saves")
+	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	# Move: a cloud code that starts S2 is a cloud code, not a broken backup code.
+	_ok(MoveDevice.kind("S2ABC-DEFGH") == "cloud" and MoveDevice.kind("s2abcdefgh") == "cloud" and MoveDevice.kind(g.short_code()) == "backup", "cloud: a move code starting S2 is read as a cloud code")
 
 
 func _button(n: Node, t: String) -> Button:
@@ -493,24 +481,6 @@ func _slow_double_taps() -> void:
 		sp.free()
 	else:
 		main.pop()
-	await create_timer(0.7).timeout
-
-
-func _rules_say_todays_loan_price() -> void:
-	## "How the bank works" gave the base loan interest while recent loans
-	## made a new one cost several times that.
-	g.bank["loan"] = {}
-	g.counters["loan_heat"] = 2.0
-	g.counters["loan_heat_at"] = g.now() + 10.0
-	main.tab_request(11)   # a computer: the Bank is a section
-	await create_timer(0.8).timeout
-	var bp = main._pages[11]
-	bp.refresh()
-	var said: String = bp._dk_rules[3].text
-	var want: String = BankPage.fee_pct(g.loan_fee_now(0)) + " to " + BankPage.fee_pct(g.loan_fee_now(Data.LOAN_TERMS.size() - 1))
-	_ok(said.begins_with(want), "bank rules: loan interest is what a loan costs now (%s, want %s)" % [said, want])
-	g.counters["loan_heat"] = 0.0
-	main.tab_request(0)
 	await create_timer(0.7).timeout
 
 

@@ -49,6 +49,7 @@ func _run() -> void:
 	_clean_reload()
 	_r7_lost_game()
 	_r7_copies()
+	_r8_saves()
 	g.test_clock_s = 0.0
 	_fresh_device()
 	print("Failures: ", fails)
@@ -1231,3 +1232,111 @@ func _r7_copies() -> void:
 	DirAccess.remove_absolute(tmp)
 	why = g.switch_slot(2) + g.switch_slot(1)
 	_ok(why == "" and g.slot == 1 and g.cash >= 4321.0, "r7: with room again the switch works and nothing is lost (%s, %.0f)" % [why, g.cash])
+
+
+func _sol1(d: Dictionary) -> String:
+	var raw := JSON.stringify(d).to_utf8_buffer()
+	return g.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
+
+
+func _r8_saves() -> void:
+	## Round 8.
+	g.restore_guard = true
+	# A code with one damaged value loads as restored: the check at load must
+	# not pick the old game in .bak and still say "Progress restored".
+	_fresh_device()
+	_rich()
+	g.save_game()
+	var d: Dictionary = g._code_dict()
+	d["cash"] = 123456.0
+	var first: String = d["biz"].keys()[0]
+	d["biz"][first]["cond"] = "x"
+	var ok: bool = g.restore_code(_sol1(d))
+	_ok(ok and absf(g.cash - 123456.0) < 1.0, "r8: a restored code with one bad value is the game you get (%s)" % g.money(g.cash))
+	# And never with a part of the game being played: the bad value is a new game's.
+	_fresh_device()
+	_rich()
+	g.save_game()
+	d = g._code_dict()
+	d["cash"] = 123456.0
+	d["biz"] = "x"
+	ok = g.restore_code(_sol1(d))
+	_ok(not ok or (absf(g.cash - 123456.0) < 1.0 and g.biz.is_empty()), "r8: a bad part of a code is never filled in from the game it replaces (%s, %d companies)" % [ok, g.biz.size()])
+	# Any restore keeps the game it replaces as an older copy (not only .bak,
+	# which the second save after it replaces).
+	_fresh_device()
+	_rich()
+	g.cash = 5.0e11
+	var code: String = g.backup_code()
+	g.cash = 314159.0
+	g.save_game()
+	g.restore_code(code)
+	for i in 2:
+		g.cash += 1000.0
+		g._last_sig = 0
+		g.save_game()
+	_ok(g.older_copies().any(func(cp): return absf(float(cp["cash"]) - 314159.0) < 1.0), "r8: the game a pasted code replaced stays in Older copies")
+	# A full disk leaves part copies: they never push the good ones out.
+	_fresh_device()
+	_rich()
+	g.keep_copy_now()
+	var good: String = g.ring_files()[0]["path"]
+	var t := int(Time.get_unix_time_from_system())
+	for k in 3:
+		_put(g.ring_dir() + "save-%d.json" % (t + 2 + k), "{\"version\":57,\"cash\":1")
+	g._ring_prune()
+	_ok(FileAccess.file_exists(good) and g.ring_files().size() == 1, "r8: part-written copies go, the whole one stays (%d)" % g.ring_files().size())
+	# Leaving a held (newer) game keeps the other game's Reduce motion.
+	_fresh_device()
+	_rich()
+	_ok(g.switch_slot(2) == "", "r8: a second game")
+	g.reduce_motion = true
+	g.save_game()
+	_put("user://save.json", JSON.stringify({"version": 999, "cash": 1.0}))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json.bak"))
+	g._use_slot(1)
+	g._reset_memory()
+	g.reduce_motion = false   # as at start: nothing of a held game is read
+	g.load_held()
+	var held: String = g.save_held
+	var why: String = g.switch_slot(2)
+	_ok(held == "newer" and why == "" and g.reduce_motion, "r8: opening another game from a held one keeps its settings")
+	g.reduce_motion = false
+	g.save_game()
+	_r8_backup_file()
+
+
+func _r8_backup_file() -> void:
+	## The PC's backup file never takes another game over the one it holds.
+	if not g.desktop:
+		return
+	_fresh_device()
+	_rich()
+	var dir := ProjectSettings.globalize_path("user://Samdocs")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join("Sol backup.txt")
+	g.set_auto_backup_file(path)
+	g.auto_backup_now("test")
+	var kept := FileAccess.get_file_as_string(path)
+	# The clock was ahead at the last write, then put right: still written.
+	g._auto_bk_at = Time.get_unix_time_from_system() + 86400.0
+	g.cash = 2.0e11
+	g.save_game()
+	_ok(FileAccess.get_file_as_string(path) != kept, "r8 PC: a clock put back doesn't stop the backup file")
+	kept = FileAccess.get_file_as_string(path)
+	# The save is lost (main and copies damaged): the new game leaves the file alone.
+	g._wipe_dir("user://backups/")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json.bak"))
+	_put("user://save.json", "{\"vers")
+	OS.delay_msec(20)
+	g._reset_memory()
+	g.load_held()
+	g.save_game()
+	g.auto_backup_now("quit")
+	_ok(FileAccess.get_file_as_string(path) == kept, "r8 PC: after a lost save the new game never writes over the backup file")
+	_ok(not bool(g.auto_backup()["on"]) and String(g.auto_backup()["note"]).contains("off"), "r8 PC: and Settings says why")
+	# Turning it on again is the player's choice: this game is written.
+	g.set_auto_backup_on(true)
+	_ok(FileAccess.get_file_as_string(path) != kept, "r8 PC: switched on again, it writes this game")
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(dir)
