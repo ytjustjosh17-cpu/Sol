@@ -498,7 +498,7 @@ static func _no_take(ch):
 
 
 const CODE_HISTORY_MAX := 300
-const CLOCK_KEYS := ["clock_seen", "clock_pulls", "clock_pull_day", "clock_note"]
+const CLOCK_KEYS := ["clock_seen", "clock_pulls", "clock_pull_day", "clock_note", "clock_wait", "clock_wait_day"]
 
 
 static func _thin(list: Array, most: int) -> Array:

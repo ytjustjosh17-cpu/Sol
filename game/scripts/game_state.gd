@@ -3023,7 +3023,7 @@ func accept_deal() -> bool:
 			"order":
 				if cash >= float(d["value"]):
 					cash -= float(d["value"])
-					payouts.append({"amount": float(d["value"]) * 1.3, "at": now() + 3600.0, "id": id})
+					payouts.append({"amount": float(d["value"]) * 1.3, "at": now() + ORDER_PAY_S, "id": id})
 					ok = true
 	deal = {}
 	if ok:
@@ -3090,6 +3090,9 @@ func catch_sun() -> float:
 func decline_deal() -> void:
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
 	deal = {}
+
+
+const ORDER_PAY_S := 3600.0   # an order deal pays this long after you take it
 
 
 func _pay_out(all := false) -> void:
@@ -11378,15 +11381,26 @@ func _see_clock(t: float) -> void:
 	if cs > t + Data.CLOCK_TRUST_S and _clock_pull_ok():
 		counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
 		counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
+		counters.erase("clock_wait")
+		counters.erase("clock_wait_day")
 		cs = t + Data.CLOCK_TRUST_S
 		_days_to_today(t)
+	elif cs > t + Data.CLOCK_TRUST_S:
+		# r10: days played can't rise while the last day played is in the
+		# future, so the 30 days never passed and the game stayed stuck until
+		# that date. Days spent waiting count too: each later date once, so a
+		# clock moved back and forth adds nothing.
+		var day := floorf((t + float(_tz_bias_min) * 60.0) / 86400.0)
+		if day > float(counters.get("clock_wait_day", 0.0)):
+			counters["clock_wait_day"] = day
+			counters["clock_wait"] = float(counters.get("clock_wait", 0.0)) + 1.0
 	counters["clock_seen"] = cs
 
 
 func _clock_pull_ok() -> bool:
 	if int(counters.get("clock_pulls", 0.0)) < 1:
 		return true
-	return float(counters.get("days_played", 0.0)) - float(counters.get("clock_pull_day", 0.0)) >= Data.CLOCK_PULL_DAYS
+	return float(counters.get("days_played", 0.0)) - float(counters.get("clock_pull_day", 0.0)) + float(counters.get("clock_wait", 0.0)) >= Data.CLOCK_PULL_DAYS
 
 
 func _days_to_today(t: float) -> void:
@@ -11415,6 +11429,17 @@ func _days_to_today(t: float) -> void:
 		calendar["day"] = today
 	if int(channel.get("tday", -1)) > today:   # 1.7: the day's trend (uploads count by paid time)
 		channel["tday"] = today
+	# r10: and nothing put away while the clock was ahead waits longer than its
+	# own length from now (a 1-hour order waited weeks). Only here, never on
+	# every load: there a clock set back a day would free a lock for nothing.
+	for po in payouts:
+		po["at"] = minf(float(po["at"]), t + ORDER_PAY_S)
+	for sym in coins:
+		if float(coins[sym].get("stake_until", 0.0)) > t:
+			coins[sym]["stake_until"] = minf(float(coins[sym]["stake_until"]), t + Data.STAKE_LOCK_H * 3600.0)
+	for d in bank.get("terms", []):
+		d["ends"] = minf(float(d["ends"]), t + float(d["days"]) * 86400.0)
+		d["start"] = minf(float(d["start"]), t)
 
 
 func term_block_reason() -> String:
