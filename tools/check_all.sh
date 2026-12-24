@@ -3,6 +3,7 @@
 #   tools/check_all.sh          rules + all 45 test suites, 77 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
+#   tools/check_all.sh --lane b 1/2   every other suite of lane b (1/2 or 2/2): CI's ten jobs
 #   SOL_NEW_COUNTS=1 tools/check_all.sh --lane b   the same for a check split over
 #                               several machines, before new suites have a recorded
 #                               count (docs/TESTING.md, "Split over machines")
@@ -16,6 +17,9 @@ QUICK=0
 ONLY=""
 [ "${1:-}" = "--quick" ] && QUICK=1
 [ "${1:-}" = "--lane" ] && ONLY="${2:-}"
+PART=""
+[ -n "$ONLY" ] && PART="${3:-}"
+case "$PART" in ""|1/2|2/2) ;; *) echo "A lane's part is 1/2 or 2/2, not '$PART'"; exit 2 ;; esac
 
 # ---- Godot 4.4.1: $G, a cached copy, or download it once ----
 # A copy found on disk or downloaded must be the official build: the zip's
@@ -97,6 +101,18 @@ if [ -n "$ONLY" ]; then
 	for l in "${LANES[@]}"; do [ "${l%%|*}" = "$ONLY" ] && keep+=("$l"); done
 	[ ${#keep[@]} -eq 1 ] || { echo "No lane '$ONLY'"; exit 2; }
 	LANES=("${keep[@]}")
+	if [ -n "$PART" ]; then
+		# Every other suite of the lane: GitHub stops a job at 25 minutes, so it
+		# runs each lane as two halves (ten jobs at once).
+		IFS='|' read -r n tch su <<<"${LANES[0]}"
+		half=""; i=0
+		for s in $su; do
+			[ $(( i % 2 + 1 )) = "${PART%/*}" ] && half="$half $s"
+			i=$(( i + 1 ))
+		done
+		LANES=("$n|$tch|${half# }")
+		ONLY="$ONLY.$PART"   # its COUNTS line can't pass for the whole lane's
+	fi
 fi
 
 run_lane() {

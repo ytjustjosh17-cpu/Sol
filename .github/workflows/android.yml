@@ -78,6 +78,7 @@ jobs:
       fail-fast: true
       matrix:
         lane: [a, b, c, d, e]
+        part: ["1/2", "2/2"]   # each half in its own job: a whole lane took over 25 minutes here
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -104,9 +105,9 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxi6 libxrandr2 libxkbcommon0 >/dev/null
           command -v xvfb-run
 
-      - name: Test lane ${{ matrix.lane }} (see tools/check_all.sh)
+      - name: Test lane ${{ matrix.lane }}, part ${{ matrix.part }} (see tools/check_all.sh)
         shell: bash
-        run: G="$(command -v godot)" tools/check_all.sh --lane ${{ matrix.lane }}
+        run: G="$(command -v godot)" tools/check_all.sh --lane ${{ matrix.lane }} ${{ matrix.part }}
 
   build:
     needs: tests
