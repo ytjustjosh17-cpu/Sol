@@ -821,7 +821,7 @@ func _refresh_spend_btn() -> void:
 	var plan := buy_plan(0)
 	_spend.visible = plan.size() >= SPEND_MIN
 	if _spend.visible:
-		_spend.text = spend_text(plan)
+		_spend.text = spend_text(plan).get_slice(" · ", 0) if _d_spend_short else spend_text(plan)
 
 
 static func mastery_text() -> String:
@@ -1081,7 +1081,7 @@ var _d_pts_box: VBoxContainer
 var _d_sel := ""
 var _d_info: Button
 var _d_fit: Button
-var _d_spend_short := false   # the header is tight: Mastery shows without its points
+var _d_spend_short := false   # the header is tight: the Spend and Mastery buttons take their short words
 var _d_sep: Control
 var _d_title: Label
 var _d_kind: Label
@@ -1306,8 +1306,8 @@ func _desk_head_fit(go_full: String, go_short: String) -> void:
 	## panel has them), then Fit and the info button.
 	var pts_on := size.x >= 640.0
 	var info_on := size.x >= 560.0
-	var sp_full := mastery_text() if tree_complete() else _spend.text
-	var sp_short := "Mastery" if tree_complete() else sp_full
+	var sp_full := mastery_text() if tree_complete() else (spend_text(buy_plan(0)) if _spend.visible else _spend.text)
+	var sp_short := sp_full.get_slice(" · ", 0)   # "Mastery", or "Spend 172 points"
 	var level := 0
 	if not _d_hosted and _title_label != null and size.x > 0.0:
 		var room := size.x - header.offset_left + header.offset_right
@@ -1331,6 +1331,8 @@ func _desk_head_fit(go_full: String, go_short: String) -> void:
 					on = pts_on and lv < 2
 				elif cc == _d_info:
 					on = info_on
+				elif cc == _d_fit:
+					on = true   # hidden last time or not: uncounted, it came back every other refresh and cut the title
 				if not on:
 					continue
 				n += 1
@@ -1344,8 +1346,8 @@ func _desk_head_fit(go_full: String, go_short: String) -> void:
 				level = lv
 				break
 	_go.text = go_short if level >= 1 else go_full
-	_d_spend_short = level >= 1 and tree_complete()
-	_spend.text = sp_short if level >= 1 else sp_full   # (_refresh_spend leaves Mastery short while _d_spend_short)
+	_d_spend_short = level >= 1
+	_spend.text = sp_short if level >= 1 else sp_full   # (_refresh_spend keeps it short while _d_spend_short)
 	_spend.tooltip_text = ("Mastery: %s spare points to spend on ranks" % Game.group(Game.rbp_free())) if tree_complete() else "Buy the cheapest open nodes, in order"
 	_d_pts_box.visible = pts_on and level < 2
 	_d_sep.visible = _d_pts_box.visible

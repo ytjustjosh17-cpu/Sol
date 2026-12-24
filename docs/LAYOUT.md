@@ -194,12 +194,20 @@ Round 9, on the same sizes and at Extra text:
 
 - My PC's icon rows close up (to 66 units) when that lets two whole rows show.
 - Perfect take's bar gets thinner on a short stage so its rings stay whole.
-- The Speed Test dial leaves out its "0" and "1K" marks under a radius of 108.
+- The Speed Test dial leaves out its "0" and "1K" (marks and ticks) under a radius of 108.
 - Sun Forge's squares grow to 80 units on a tablet on its side (56 elsewhere).
 - Records shows This run three across only when every name fits (`_three_fit`).
 - A button whose words can change ("Next take: ...") wraps, so it never makes
   its PC window's page wider than the window.
 - The computer's loan timeline drops "in" from its times when they are tight.
+
+Round 10:
+
+- A button that spends money always shows its price. Short of room it goes to
+  two lines ("Service" over "£14.9K"), never to the word alone. `reach_test`
+  (`price_cut`) looks for a cut price on every button it visits.
+- A header that hides a button to make room still counts that button's width
+  next time (`RebirthPage._desk_head_fit`), or it comes back every other refresh.
 
 ## Android
 

@@ -924,7 +924,7 @@ func _refresh() -> void:
 	_service.visible = not worn.is_empty()
 	if _service.visible:
 		var full := "Service · %s" % Game.money_short(Game.service_all_cost())
-		_service.text = full if _text_w(_service, full) + 32.0 <= _service_room else "Service"
+		_service.text = full if _text_w(_service, full) + 32.0 <= _service_room else full.replace(" · ", "\n")   # it spends money: the price always shows
 		_fit_service()
 	_spend.visible = not Game.biz.is_empty()
 	_refresh_pc()
@@ -1610,7 +1610,11 @@ func _fit_service() -> void:
 
 
 static func _text_w(b: Button, t: String) -> float:
-	return b.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+	## The widest line of t in b's font.
+	var w := 0.0
+	for line in t.split("\n"):
+		w = maxf(w, b.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x)
+	return w
 
 
 func _best() -> String:
