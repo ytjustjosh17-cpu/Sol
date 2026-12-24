@@ -2254,6 +2254,11 @@ func _smart_income(game) -> void:
 	_check(String(pk[1]) == "unit" and String(pk2[1]) == "term", "smart income: a unit at 100 h beats a term at 60 h; at 400 h the term wins")
 	# Head office: only Better managers, by what it adds (no more "payback 0" buys).
 	_eco14_setup(game)
+	game.cash = 1.0e15
+	for mid in ["shop", "food", "taxi", "shipping", "factory"]:
+		game.hire_manager(mid)   # without one, Better managers adds nothing and there was nothing to check
+	game.recalc()
+	_check(game._smart_office(1.0e30).size() == 1, "smart income: head office offers one thing once managers take a cut")
 	for o in game._smart_office(1.0e30):
 		_check(String(o[2]) == "mgr" and float(o[0]) > 0.0, "smart income: head office only offers Better managers, by its real payback")
 	# A unit two short of a milestone is priced with the run that reaches it.

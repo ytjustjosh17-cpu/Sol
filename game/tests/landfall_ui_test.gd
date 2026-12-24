@@ -1149,11 +1149,15 @@ func _keys(app) -> void:
 	_ok(sim.paused, "Space pauses")
 	await _key(KEY_SPACE)
 	_ok(not sim.paused, "Space again goes on")
-	if sim.truce_with(1) == 0 and sim.truce_cooldown(1) <= 0.0:
-		await _key(KEY_T)
-		_ok(app.truce_mode, "T asks for a truce (tap a rival)")
-		await _key(KEY_ESCAPE)
-		_ok(not app.truce_mode and not app.leave_box.visible, "Esc puts it down first")
+	var mate: int = sim.truce_with(1)   # the offer before this one: no truce and no wait now, or T has nothing to ask
+	if mate != 0:
+		sim._truce[1] = 0
+		sim._truce[mate] = 0
+	sim._truce_cd[1] = 0
+	await _key(KEY_T)
+	_ok(app.truce_mode, "T asks for a truce (tap a rival)")
+	await _key(KEY_ESCAPE)
+	_ok(not app.truce_mode and not app.leave_box.visible, "Esc puts it down first")
 	if sim.gold(1) >= sim.build_cost(1, "fort"):
 		await _key(KEY_F)
 		_ok(app.build_kind == "fort", "F arms a fort")
@@ -1436,6 +1440,7 @@ func _zoom(app) -> void:
 	v.fit_view()
 	await _settle(0.1)
 	var c0 := mid
+	var sent1: int = sim.attacks_of(1).size()
 	_touch(0, c0 + Vector2(-30, 0), true)
 	await process_frame
 	_touch(1, c0 + Vector2(30, 0), true)
@@ -1459,7 +1464,7 @@ func _zoom(app) -> void:
 		_ok(v.zoom > 1.2, "a pinch (magnify gesture) zooms (%.2f)" % v.zoom)
 		print("NOTE  screen touches did not reach the map here; the magnify gesture was used")
 	var o2: Vector2 = v.origin
-	_ok(sim.attacks_of(1).size() == sent0 or true, "a pinch is no tap")
+	_ok(sim.attacks_of(1).size() <= sent1, "a pinch is no tap (%d attacks, %d before)" % [sim.attacks_of(1).size(), sent1])
 	await _click(app.fit_b)
 	_ok(is_equal_approx(v.zoom, 1.0) and not app.fit_b.visible, "Fit shows the whole map again")
 	await _settle(0.3)
@@ -1509,7 +1514,7 @@ func _feed(app) -> void:
 	if not desk:
 		_ok(fr.position.y > sr.position.y + sr.size.y * 0.55 and sr.grow(1.0).encloses(fr), "the feed sits at the foot of the map, not over its middle (%s in %s)" % [fr, sr])
 	else:
-		_ok(not fr.intersects(sr) or true, "a computer keeps the feed in the side rail (%s)" % fr)
+		_ok(not fr.intersects(sr), "a computer keeps the feed in the side rail (%s)" % fr)
 	f.tick(7.5)
 	g.reduce_motion = false
 	_ok(f.alpha_of(f._lines[0]) < 1.0 and f.alpha_of(f._lines[0]) > 0.0, "a line fades (%.2f)" % f.alpha_of(f._lines[0]))
@@ -1550,7 +1555,7 @@ func _pick(app) -> void:
 	_attach(app, sim)
 	await _settle(0.3)
 	_ok(sim.picking() and app.pick_box.is_visible_in_tree(), "a match in its pick phase shows the banner")
-	_ok(app.pick_l.text.contains("pick your start") and app.pick_l.text.contains("12s") or app.pick_l.text.contains("pick your start"), "it says what to do and the seconds left (%s)" % app.pick_l.text)
+	_ok(app.pick_l.text.contains("pick your start") and RegEx.create_from_string("\\d+\\s?s").search(app.pick_l.text) != null, "it says what to do and the seconds left (%s)" % app.pick_l.text)
 	var t0: int = sim.tick
 	await _settle(0.4)
 	await _shot("pick")
@@ -1670,7 +1675,7 @@ func _strike_and_boats(app) -> void:
 			break
 	_clear_toasts()
 	app._on_map(far, app.view.cell_pos(far))
-	_ok(_toasted("That's yours or an ally's") or _toasted("Reloading", ) or true, "a strike on your own land is refused")
+	_ok(_toasted("That's yours or an ally's") or _toasted("Reloading"), "a strike on your own land is refused")
 	app._arm_strike(false)
 	# A trade boat of a rival: a tap in reach of your port sinks it.
 	var gv = app.view

@@ -482,9 +482,18 @@ const REAL_WORDS := {"income": "Company income +%s", "rent": "Rent +%s", "div": 
 	"speed": "Expansions %s quicker", "deals": "Deals come %s sooner"}
 
 
+# Mining and dividends can sit at the game's limit, where more adds nothing
+# until companies earn more: [a whole branch's row, after a node's own gain].
+const HELD := {"mine": ["mining at its limit now", " once it's off its limit"],
+	"div": ["dividends at their limit now", " once they're off their limit"]}
+
+
+static func held(real: Dictionary, k: String) -> bool:
+	return real.has(k + "_full") and HELD.has(k)
+
+
 static func _full(real: Dictionary, k: String) -> String:
-	## Said beside a gain that is held by the game's limit today.
-	return " · adds nothing yet" if real.has(k + "_full") else ""
+	return String(HELD[k][1]) if held(real, k) else ""
 
 
 static func _describe_real(fx: Dictionary, real: Dictionary, owned: bool) -> String:

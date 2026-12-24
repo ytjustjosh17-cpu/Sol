@@ -511,7 +511,7 @@ func _map() -> void:
 	for b in RebirthTree.BRANCHES:
 		var gk := String((b[3] as Dictionary).keys()[0])
 		if page_script.GAIN_WORDS.has(gk):
-			var wv: String = "121 nodes · " + String(page_script.GAIN_WORDS[gk]) % "2,940%" + RebirthTree._full({gk + "_full": true}, gk)
+			var wv: String = "121 nodes · " + (String(RebirthTree.HELD[gk][0]) if RebirthTree.HELD.has(gk) else String(page_script.GAIN_WORDS[gk]) % "2,940%")
 			for rw in [232.0, 302.0]:
 				var brow: Button = Kt.list_row(String(b[1]), wv, null, false, rw)
 				brow.size = Vector2(rw, brow.custom_minimum_size.y)
@@ -519,10 +519,13 @@ func _map() -> void:
 				await process_frame
 				await process_frame
 				var vl: Label = brow.get_node("Value")
-				if vl.get_visible_line_count() < vl.get_line_count() or (vl.clip_text and vl.size.x + 0.5 < vl.get_theme_font("font").get_string_size(wv, HORIZONTAL_ALIGNMENT_LEFT, -1, vl.get_theme_font_size("font_size")).x) or vl.position.y < 20.0:
+				var name_w: float = brow.get_theme_font("font").get_string_size(brow.text, HORIZONTAL_ALIGNMENT_LEFT, -1, brow.get_theme_font_size("font_size")).x
+				var val_w: float = vl.get_theme_font("font").get_string_size(wv, HORIZONTAL_ALIGNMENT_LEFT, -1, vl.get_theme_font_size("font_size")).x
+				if vl.get_visible_line_count() < vl.get_line_count() or (vl.clip_text and vl.size.x + 0.5 < vl.get_theme_font("font").get_string_size(wv, HORIZONTAL_ALIGNMENT_LEFT, -1, vl.get_theme_font_size("font_size")).x) or not (vl.position.y >= 20.0 or name_w + val_w + 16.0 <= rw):   # under the name, or beside it with a gap
 					worst_v = "%s at %d (%s, %d of %d lines, needs %.1f, clip %s)" % [wv, rw, str(vl.get_rect()), vl.get_visible_line_count(), vl.get_line_count(), vl.get_theme_font("font").get_string_size(wv, HORIZONTAL_ALIGNMENT_LEFT, -1, vl.get_theme_font_size("font_size")).x, vl.clip_text]
 				brow.queue_free()
 	_ok(worst_v == "", "branch rows show the whole gain, at a limit too %s" % worst_v)
+	_ok(RebirthTree.describe({"mine": 0.08}, {"mine": 0.08, "mine_full": true}) == "Mining +8% once it's off its limit" and RebirthTree.describe({"mine": 0.08}, {"mine": 0.08}) == "Mining +8%", "a gain held by a limit says when it pays")
 	# The one that was wrong: +222% on the tree is +149% paid.
 	g.rebirth["nodes"] = {}
 	g._rb_cache = {}

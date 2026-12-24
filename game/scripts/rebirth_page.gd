@@ -903,7 +903,8 @@ static func branch_gain(id: String, plan: Array) -> String:
 		if v > 0.0 and GAIN_WORDS.has(k):
 			var all_real := Game.rb_real(fx)
 			var real := float(all_real[k])
-			out += " · " + String(GAIN_WORDS[k]) % (Game.money_short(real) if k == "start" else RebirthTree.pct(real)) + RebirthTree._full(all_real, k)
+			# One thing at a time: a gain that pays nothing today isn't shown as one (each node says its own).
+			out += " · " + (String(RebirthTree.HELD[k][0]) if RebirthTree.held(all_real, k) else String(GAIN_WORDS[k]) % (Game.money_short(real) if k == "start" else RebirthTree.pct(real)))
 		elif v > 0.0 and k == "away":
 			out += " · +%s h away" % str(snappedf(v, 0.25))
 	return out
