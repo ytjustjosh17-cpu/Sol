@@ -3,6 +3,9 @@
 #   tools/check_all.sh          rules + all 39 test suites, 63 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
+#   SOL_NEW_COUNTS=1 tools/check_all.sh --lane b   the same for a check split over
+#                               several machines, before new suites have a recorded
+#                               count (docs/TESTING.md, "Split over machines")
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
 # Each lane runs in its own copy of the game with its own user folder, so
 # suites never share a save file.
@@ -150,6 +153,11 @@ for l in "${LANES[@]}"; do
 		# How many checks it made: a suite that quits early, or stops running
 		# some, fails even when it says "Failures: 0" (tools/check_counts.py).
 		cnt=$(python3 "$ROOT/tools/check_counts.py" judge "$t" "$WORK/$t.log")
+		new=""
+		if [ -n "$ONLY" ] && [ "${SOL_NEW_COUNTS:-}" = 1 ] && [[ "$cnt" == *" no recorded count"* ]]; then
+			new=", NEW: not recorded yet"
+			cnt="${cnt%% *}"
+		fi
 		[ "$cnt" != "${cnt%% *}" ] && res="$res, ${cnt#* }"
 		echo "$t ${cnt%% *}" >> "$WORK/counts"
 		if [ "$code" != 0 ] || [ -z "$res" ] || [ "$res" != "Failures: 0" ]; then
@@ -158,7 +166,7 @@ for l in "${LANES[@]}"; do
 			# Each FAIL line with the detail lines printed just above it (indented), so a flake says why.
 			grep -E -B6 "^FAIL|SCRIPT ERROR|$ENGINE_ERRORS" "$WORK/$t.log" | grep -E "^FAIL|SCRIPT ERROR|$ENGINE_ERRORS|^  " | grep -v -E "Compile Error|^ +at: " | head -16 | sed 's/^/    /'
 		else
-			echo "ok   $t (${cnt%% *} checks, ${secs} s)"
+			echo "ok   $t (${cnt%% *} checks, ${secs} s$new)"
 		fi
 		[ "$secs" != "?" ] && lane_s=$(( lane_s + secs ))
 	done
@@ -166,6 +174,8 @@ for l in "${LANES[@]}"; do
 done
 # A whole run's counts are kept for `tools/check_counts.py record`; SOL_KEEP_LOGS=dir keeps the logs.
 [ $QUICK = 0 ] && [ -z "$ONLY" ] && cp "$WORK/counts" "$(git -C "$ROOT" rev-parse --absolute-git-dir)/sol-counts" 2>/dev/null
+# One lane's counts, in one line to copy to whoever records them.
+[ -n "$ONLY" ] && echo "COUNTS lane=$ONLY tree=$TREE_START result=$( [ $FAIL = 0 ] && echo pass || echo fail ) $(tr ' ' '=' < "$WORK/counts" | tr '\n' ' ')"
 [ -n "${SOL_KEEP_LOGS:-}" ] && mkdir -p "$SOL_KEEP_LOGS" && cp "$WORK"/*.log "$SOL_KEEP_LOGS"/
 rm -rf "$WORK" "$HOME/.local/share/sol-check-$RUN_ID-"* 2>/dev/null
 echo "== $( [ $FAIL = 0 ] && echo ALL PASS || echo FAILED ) in $(( $(date +%s) - START )) s"
