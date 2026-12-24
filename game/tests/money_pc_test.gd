@@ -23,7 +23,7 @@ class FakeCloud extends CloudSave:
 	func upload(data: String, code := "", base := 0, _meta := {}, force := false, id := "", sent := []) -> bool:
 		_kind = "save"
 		sends += 1
-		var c := code if code != "" else "ABCDEFGHJK"
+		var c := code if code != "" else ("MNPQRSTVWX" if held.has("ABCDEFGHJK") else "ABCDEFGHJK")
 		var cur: Dictionary = held.get(c, {})
 		if not cur.is_empty() and not force and int(cur["n"]) > base and not String(cur["id"]) in sent:
 			_say(false, NEWER, {"cloud": {"n": cur["n"], "play": 1.0, "worth": 1.0, "rb": 0, "at": 0}})
@@ -80,6 +80,8 @@ func _run() -> void:
 	_editor_away()
 	_loan_ends_away()
 	_away_card_stays()
+	_head_start_away()
+	_x2_never_lifts_caps()
 	await _slow_double_taps()
 	await _lock_row_whole()
 	await _below_zero()
@@ -197,6 +199,60 @@ func _loan_ends_away() -> void:
 	_ok(g.loan().is_empty() and got > full * 6.9 and got < full * 7.2, "loan away: the 7 hours after the last payment earn interest (%.2f of %.2f an hour)" % [got, full])
 
 
+func _head_start_away() -> void:
+	## r8: the head start fades as a run earns, away too. One night away paid
+	## the morning's rate for every hour, more than the same night watched.
+	_rich()
+	g.videos = []
+	g.shares = {}
+	for k in g.biz.keys():
+		g.biz[k]["cond"] = Data.SERVICE_AT
+		g.biz[k]["exp_until"] = 0.0
+	var keep: float = float(g.counters.get("run_earned", 0.0))
+	g.counters["run_earned"] = 2.0e5
+	g.recalc()
+	var flat: float = (g.income_per_hour - g.dividends_per_hour()) * 8.0
+	var t: float = g.now()
+	var one: float = g._away_pay(t - 8.0 * 3600.0, t)
+	_ok(absf(float(g.counters["run_earned"]) - 2.0e5) < 1.0, "head start away: working out the pay leaves the run as it was")
+	var many := 0.0
+	for i in 960:   # the same night in half minutes, as play pays it
+		var p: float = g._away_pay(t - 8.0 * 3600.0 + 30.0 * i, t - 8.0 * 3600.0 + 30.0 * (i + 1))
+		many += p
+		g.counters["run_earned"] = float(g.counters["run_earned"]) + p
+	_ok(absf(one / many - 1.0) < 0.02 and flat > many * 1.05, "head start away: one night away pays as much as the night watched (%s, watched %s; was %s)" % [g.money(one), g.money(many), g.money(flat)])
+	g.counters["run_earned"] = 1.0e13
+	g.recalc()
+	_ok(absf(g._away_pay(t - 8.0 * 3600.0, t) / ((g.income_per_hour - g.dividends_per_hour()) * 8.0) - 1.0) < 0.2, "head start away: past it, the usual pay")
+	g.counters["run_earned"] = keep
+	g.recalc()
+
+
+func _x2_never_lifts_caps() -> void:
+	## r8: the business x2 doubles companies, never what capped dividends or
+	## mining pay (it doubled the limits they are held to).
+	_rich()
+	g.shares = {}
+	for st in Data.STOCKS:
+		g.shares[st[0]] = {"qty": 1.0e13 / g.price(st[0]), "cost": 1.0e13, "held": 0.0}
+	var div := []
+	var cap := []
+	var biz := []
+	for on in [false, true]:
+		g.ibost_until = g.now() + 7200.0 if on else 0.0
+		g.recalc()
+		div.append(g.dividends_per_hour())
+		cap.append(g._mine_cap_value())
+		biz.append(g.business_per_hour())
+		_ok(g.dividends_capped(), "x2 and the caps: (setup) dividends are at their limit")
+	_ok(float(biz[1]) > float(biz[0]) * 1.99, "x2 and the caps: companies pay double")
+	_ok(absf(float(div[1]) / float(div[0]) - 1.0) < 1e-6, "x2 and the caps: capped dividends pay the same (%s, %s)" % [g.money(div[0]), g.money(div[1])])
+	_ok(absf(float(cap[1]) / float(cap[0]) - 1.0) < 1e-6 and float(cap[0]) > Data.MINE_CAP_FLOOR, "x2 and the caps: so does mining's limit (%s, %s)" % [g.money(cap[0]), g.money(cap[1])])
+	g.ibost_until = 0.0
+	g.shares = {}
+	g.recalc()
+
+
 func _away_card_stays() -> void:
 	## A week away, then a 5 second look at a message: the card keeps the week.
 	g.away_unseen = false
@@ -288,7 +344,53 @@ func _cloud() -> void:
 	while kit.close_top():
 		await create_timer(0.3).timeout
 	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	# r8: a bet here, and the cloud's game was last played before it.
+	var old: String = g.backup_code()
+	g.test_clock_s += 60.0
+	g._guard_strict()
+	var worth: float = g.net_worth()
+	var n0 := int(FakeCloud.held[code]["n"]) + 1
+	FakeCloud.held[code] = {"data": old, "n": n0, "id": "other"}
+	r = await _ask(func(cb): cs.save_now(cb))
+	_ok(not bool(r[0]) and not CloudSync.conflict().is_empty(), "cloud and a bet: (setup) another device saved, so Sol asks")
+	SavesPage.choose_sheet()
+	await create_timer(0.9).timeout
+	_button(kit._stack.back()["root"], "Use the cloud's game").pressed.emit()
+	await create_timer(0.9).timeout
+	var both := _button(kit._stack.back()["root"], "Keep both") if not kit._stack.is_empty() else null
+	_ok(both != null and g.net_worth() >= worth * 0.999 and g.restore_error != "", "cloud and a bet: the older play is refused, and the sheet offers Keep both")
+	if kit.desktop and both != null:
+		_ok(kit.default_button(kit._stack.back()["root"]).text == "Not now", "cloud and a bet: Enter changes nothing")
+	fake.lose = true
+	r = await _ask(func(cb): cs.keep_both(cb))
+	_ok(not bool(r[0]) and String(CloudSync.link()["code"]) == code and not CloudSync.conflict().is_empty(), "cloud and a bet: a lost answer leaves the old code and the question")
+	FakeCloud.held.erase("MNPQRSTVWX")
+	if both != null:
+		both.pressed.emit()
+		await create_timer(0.9).timeout
+	_ok(String(CloudSync.link()["code"]) == "MNPQRSTVWX" and CloudSync.conflict().is_empty() and FakeCloud.held[code]["data"] == old and int(FakeCloud.held[code]["n"]) == n0,
+		"cloud and a bet: Keep both gives this game a new code and leaves the cloud's alone")
+	_ok(not kit._stack.is_empty() and _has_text(kit._stack.back()["root"], CloudSave.pretty(code)) and _has_text(kit._stack.back()["root"], CloudSave.pretty("MNPQRSTVWX")), "cloud and a bet: it shows both codes")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	# Newer play than the bet comes in as before.
+	CloudSync.set_link(code, true, n0)
+	g.test_clock_s += 60.0
+	var newer: String = g.backup_code()
+	FakeCloud.held[code] = {"data": newer, "n": n0 + 1, "id": "other"}
+	r = await _ask(func(cb): cs.restore(code, cb))
+	_ok(g.restore_code(String(r[1]), true), "cloud and a bet: play from after the bet is allowed (%s)" % g.restore_error)
+	CloudSync.adopt(code)
 	g.test_clock_s = 0.0
+
+
+func _has_text(n: Node, t: String) -> bool:
+	if (n is Label or n is RichTextLabel) and String(n.text).contains(t):
+		return true
+	for c in n.get_children():
+		if _has_text(c, t):
+			return true
+	return false
 
 
 func _button(n: Node, t: String) -> Button:
