@@ -782,6 +782,19 @@ func _sideways() -> void:
 		for b in [app.again_b, app.home_b, app.replay_b]:
 			_ok(win.encloses(b.get_global_rect()) and b.is_visible_in_tree(), "the end card's %s is on screen at %s (%s)" % [b.text, tag, b.get_global_rect()])
 		_ok(app.unlock_l.is_visible_in_tree() and app.chal_l.is_visible_in_tree(), "the end card keeps the Unlocked and Done lines at %s (card %s in stage %s)" % [tag, app.card.get_global_rect(), app.stage.get_global_rect()])
+		# All four lines at once (unlock, challenge, first-win bonus, x2): the
+		# buttons still sit inside the window (round 3).
+		app.paid["bonus"] = 40.0
+		app.paid["boost"] = true
+		app.bonus_won_l.text = "First win today +40"
+		app.bonus_won_l.visible = true
+		app.boost_won_l.visible = true
+		app._xp_lines()
+		app._fit_overlays()
+		await _settle(0.4)
+		for b in [app.again_b, app.home_b, app.replay_b]:
+			_ok(win.encloses(b.get_global_rect()) and b.is_visible_in_tree(), "with all four lines the end card's %s is on screen at %s (%s in %s)" % [b.text, tag, b.get_global_rect(), win])
+		_ok(app.card.get_global_rect().size.y <= app.stage.get_global_rect().size.y + 1.0, "with all four lines the card fits the map at %s (card %s, map %s)" % [tag, app.card.get_global_rect().size.y, app.stage.get_global_rect().size.y])
 		await _close(app)
 	root.size = Vector2i(390, 844)
 	await _settle(0.6)

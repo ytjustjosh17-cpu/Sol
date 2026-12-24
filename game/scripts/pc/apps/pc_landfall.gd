@@ -1113,6 +1113,8 @@ func _fit_overlays() -> void:
 		unlock_l.visible = unlock_l.text != ""
 		chal_l.visible = chal_l.text != ""
 		story_l.visible = true
+		reason_l.visible = true
+		boost_won_l.visible = bool(paid.get("boost", false))
 		chart.custom_minimum_size.y = clampf(s.y * 0.2, 64.0, 120.0)
 		card.reset_size()
 		card.position = ((s - card.size) * 0.5).max(Vector2(m, m * 0.5))
@@ -1167,7 +1169,7 @@ func _fit_card_late() -> void:
 	var m := 12.0
 	card.reset_size()
 	# Too tall for the stage: the least important lines go first.
-	for hide in [legend, chart, story_l, parts_l, rank_l, unlock_l, chal_l]:
+	for hide in [legend, chart, story_l, parts_l, rank_l, unlock_l, chal_l, reason_l, boost_won_l]:
 		if card.size.y <= s.y - m:
 			break
 		if hide == rank_l and not _card_compact:
