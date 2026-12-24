@@ -940,6 +940,7 @@ const INCOME_SCALE := 2.35  # 1.12.x (weaker taps): companies earn more so the p
 const EARLY_X := 3.0
 const EARLY_FROM := 1000.0
 const EARLY_TO := 3.0e8
+const AWAY_FADE := 0.15   # r8: time away re-reads the head start each time the run has earned 15% more
 const MID_DIP := 0.0
 const MID_TO := 1.0e11
 const ACH_BONUS := 0.002      # each achievement adds 0.2% to all income (cap lands near the last ones)

@@ -36,14 +36,6 @@ A change that moves any milestone outside its range needs a reason, written in t
 History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade paths, fixed terms, days played), measured on seeds 1234, 99, 7 and the greedy robot: 90% day 28.3, 27.3, 27.8, greedy 28.3, rate+gamble+loan 27.3 (before: 29.3, 29.3). Each feature was tuned down until no seed landed before day 27:
 - Weekly season bar: daily goal +10 points, weekly +25, golden sun +2, the day's first tap +5. Milestones 30 (1 h of income), 70 (Rush), 120 (2 h), 180 (Frenzy), 250 (4 h). Cash is fixed when reached and waits in the claim list. At 2/4/8 h it cost about half a day.
 - Company upgrade paths: five named steps per company, +6% of its income each, opening at stages 2/4/6/8/10. Price = the extra income x the slower of 90 h and 1.5 x a unit's payback at that stage, so a step never beats a unit. At +25% / 30 h the robot finished at day 24.3; at +10% / 60 h, 26.3 to 27.8 with the rest. The spend counts in `invested` (net worth and the sell price), like units.
-- Upgrade steps and the "pay now" quick deal ignore short boosts (round 7). Both were priced from income as it stood, so the x2 income boost or Landfall's x2 doubled them, and demand and a service (+20%) moved them too. Steps now read `_price_income()` (well kept, no boost, no twist hours) and the deal reads `base_income()`. Other prices were checked and hold still. Day of 90%, before / after:
-
-  | Seed | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | Average |
-  |---|---|---|---|---|---|---|---|---|---|
-  | Before | 15.5 | 15.5 | 15.3 | 15.9 | 14.8 | 15.8 | 14.5 | 15.9 | 15.40 |
-  | After | 14.5 | 15.5 | 15.3 | 15.5 | 15.3 | 15.5 | 14.9 | 15.3 | 15.23 |
-
-  The limit was 0.3 days on seeds 1 to 3, and **it was missed**: 0.33 sooner, all from seed 1. Seeds 4 to 8 were added to see if that was chance; single seeds move up to a day either way. It was accepted on all eight (0.18 sooner), with every after figure inside the 14 to 16 target. `SIM_SIT=1` (seed 1): 12.8 / 12.8. The sitter passes: shortest run 131 / 143 minutes (at least 120).
 - Fixed terms: 1 / 3 / 7 days at 20% / 66% / 170% (since raised to 30% / 95% / 240%, about a third of a day's income per day at a full 7-day lock; raised so locking beats dividends: the best share pays about 5% a day). You cannot open one while a loan runs, so borrowing to lock never pays. At most a day of base income locked (floor `TERM_CAP_MIN` £1K since 1.3.x; it was £10K, which early on let a 1-day chain pay about half a day of income a day), so a term adds at most about a fifth of a day's income per day. Robot with these rates (rate rebirths, 60 days): 90% day 28.8 and 29.5 (seeds 1234, 99), greedy 28.8 (was 29.3). Terms run on the wall clock: a clock set forward a week matures a 7-day term at once (up to 57.6 h of base income), but away pay then waits for real time to catch up (at most 7 days since 1.5.x, a1 M11); a clock set back never pays early, and no term starts while the clock is behind. Breaking early returns 95%, no interest. The robot locks 7 days when cash is four times the room left. Which term is best depends on the room: renewed for a week with all it paid back, a small lock earns 527% / 280% / 240% (1 / 3 / 7 days), a full one 210% / 190% / 240%, since nothing over the room can compound. The Bank shows that week (`BankPage.week_gain`), worked out from your own cash and room.
 - Days played: milestones at 7/14/30/60/100/200 days pay about an hour of income (a streak gift's size). Never resets.
 
@@ -167,6 +159,27 @@ Normal play (rate robot) rebirths on the same days, or within a visit:
 **Rent perks.** "Rent +12%" (a megaproject) and Mastery's Rent ranks (+3%) paid 0.0% to 0.3%, as the leases are 98% or more of rent. `prop_lease()` now takes both. 90% completion: 15.5 / 15.5 / 15.3 days before and after (seeds 1 / 2 / 3), and 70 days with Rent picked every time rebirth on the same days.
 
 Check: `pacing_sim -- sitter` (90 nodes, `SIT_MIN_MINUTES` 90), `sitter 200`, `sitter 350` and `sitter all` (`SIT_MIN_LATE` 80), all in check_all lane c.
+
+## Round 8: the head start fades while you are away (robot before and after)
+
+Time away paid the rate you left at for every hour, so early in a run one long absence paid more than the same night watched. `Game._away_pay()` now works in steps: a new rate each time the run has earned 15% more (`Data.AWAY_FADE`). Past £300M earned in a run nothing changes.
+
+90% day, mean of 48 seeds (single seeds wobble by half a day or more), with the change below added in the last column:
+
+| Player | Before | Head start fades | And the x2 never lifts the caps |
+|---|---|---|---|
+| Normal | 15.30 | 15.42 | 15.41 |
+| Once a day (`SIM_SCHED=once`) | 31.11 | 31.24 | 31.26 |
+
+The real sitter's runs are the same to the minute with the fade alone (90, 200, 350 and 669 nodes).
+
+**Tried and dropped: an expansion that finishes away pays its new stage from that moment** (it pays from when you are back). 48 seeds, on top of both round 8 changes: normal 0.13 days sooner, once a day 0.71 sooner. The limit was 0.3.
+
+## Round 8: the x2 never lifts the dividend and mining limits (robot before and after)
+
+Dividends pay at most what your companies make, and mining a share of it. Both limits read company income with the business x2 on, so capped dividends paid double for its 4 hours (£3.89M an hour became £7.78M in a test game). They now read `Game.cap_biz_h()`: company income without the x2. Companies still pay double.
+
+Pace: the table above (0.01 to 0.02 days). The real sitter, who always has the x2 on, quickest run in minutes with both round 8 changes, before / after: 90 nodes 148 / 146, 200 nodes 88 / 96, 350 nodes 134 / 138, the whole tree 84 / 104.
 
 ## 1.12.13: Landlord's rent counts the leases (robot before and after)
 

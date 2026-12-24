@@ -451,6 +451,8 @@ func _map() -> void:
 		g.cash = 1.0e6
 		g.open_business("shop", "Shop")
 	g.biz["shop"].erase("manager")   # a leftover save may have one: the tree's "no cut" node would add 11% more, which its own line says
+	g.shares = {}   # and shares near their limit: they'd rightly pay less than the tree's own gain (their limit has its own check below)
+	g.recalc()
 	for start in [0, 300, 3000]:
 		if start == 300:   # from here on with two cheap homes: most of their rent is leases, which the tree doesn't lift
 			g.unlock_all()
