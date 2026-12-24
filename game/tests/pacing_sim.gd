@@ -587,7 +587,7 @@ func _maybe_rebirth() -> void:
 	if pend > 0 and not run_opened:
 		run_opened = true
 		print("OPENED run %d day %.2f (run day %.2f)" % [run, (g.sim_time - g.started_at) / 86400.0, (g.sim_time - g.started_at) / 86400.0 - run_start])
-	if pend <= 0 or policy == "never" or not g.can_rebirth() or g.tree_complete():   # SIM_TREE=all: one run that never ends
+	if pend <= 0 or policy == "never" or not g.can_rebirth() or (g.tree_complete() and OS.get_environment("SIM_RANKS") == ""):   # SIM_TREE=all: one run that never ends
 		return
 	var earned := int(g.rebirth.get("earned", 0))
 	var go := false
@@ -807,7 +807,8 @@ func _run() -> void:
 		args = args.slice(1)
 		OS.set_environment("SIM_REBIRTH", "asap")
 		OS.set_environment("SIM_TAPS", str(Data.TAP_CAP_S))
-		OS.set_environment("SIM_NODES", "90")
+		if OS.get_environment("SIM_NODES") == "":
+			OS.set_environment("SIM_NODES", "90")
 		if OS.get_environment("SIM_TWIST") == "":
 			OS.set_environment("SIM_TWIST", "builder")   # the quickest plan for a sitter: the worst case
 	elif args.size() > 0:
@@ -883,6 +884,16 @@ func _run() -> void:
 		for i in Data.RUN_TWISTS.size():
 			if String(Data.RUN_TWISTS[i]["id"]) == OS.get_environment("SIM_TWIST"):
 				g.counters["run_twist"] = float(i)
+	# SIM_RANKS=N (with SIM_NODES=668, the whole tree): N Mastery ranks, spread
+	# over the five tracks, and the points they cost.
+	if OS.get_environment("SIM_RANKS") != "":
+		var ranks := {}
+		for i in int(OS.get_environment("SIM_RANKS")):
+			var tid := String(Data.MASTERY[i % Data.MASTERY.size()][0])
+			ranks[tid] = int(ranks.get(tid, 0)) + 1
+		g.rebirth["mastery"] = ranks
+		g.rebirth["earned"] = g.rbp_spent()
+		print("RANKS %s, %d points in all, tree complete: %s, rebirth from %s" % [str(ranks), g.rbp_spent(), g.tree_complete(), g.money_short(g.rebirth_min())])
 	# SIM_CASINO=1: the Sol Casino node owned from the start, so the first run
 	# has the Casino company (to measure it on the usual milestones).
 	if OS.get_environment("SIM_CASINO") == "1":

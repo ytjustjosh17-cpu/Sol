@@ -3247,7 +3247,7 @@ func _fixwave(game) -> void:
 	var c0: int = game.mastery_cost(0)
 	var c1: int = game.mastery_cost(1)
 	_check(game.mastery_open() and game.mastery_rank("biz") == 0 and c0 == int(Data.MASTERY_BASE) and c1 > c0, "1.10: Mastery opens with the tree complete; rank 2 costs more (%d, %d)" % [c0, c1])
-	_check(game.buy_mastery("biz") and game.mastery_rank("biz") == 1 and game.rbp_free() == free0 - c0 and is_equal_approx(game.rb("income"), inc0 + float(Data.MASTERY[0][3])), "1.10: a rank is paid in points and adds its stat (income %.2f to %.2f)" % [inc0, game.rb("income")])
+	_check(game.buy_mastery("biz") and game.mastery_rank("biz") == 1 and game.rbp_free() == free0 - c0 and is_equal_approx(game.rb("income"), inc0) and is_equal_approx(game.mastery_x("income"), 1.0 + float(Data.MASTERY[0][3])), "1.10: a rank is paid in points and adds its stat (income %.2f to %.2f)" % [inc0, game.rb("income")])
 	_check(not game.buy_mastery("nope") and game.mastery_rank("nope") == 0, "1.10: an unknown track buys nothing")
 	var keep_free: int = game.rbp_free()
 	game.rebirth["earned"] = int(game.rebirth["earned"]) - keep_free + c1 - 1
@@ -4942,7 +4942,7 @@ func _c2(game) -> void:
 	for n in RebirthTree.nodes():
 		game.rebirth["nodes"][String(n["id"])] = true
 	game._rb_cache = {}
-	_check(is_equal_approx(game.tap_tree_x(), 1.0 + sqrt(game.rb("tap"))) and game.rb("tap") > 1.0, "gate: the whole tree's tap bonus is softened (+%d%% pays x%.1f)" % [int(game.rb("tap") * 100.0), game.tap_tree_x()])
+	_check(is_equal_approx(game.tap_tree_x(), (1.0 + sqrt(game.rb("tap"))) * game.mastery_x("tap")) and game.rb("tap") > 1.0, "gate: the whole tree's tap bonus is softened (+%d%% pays x%.1f)" % [int(game.rb("tap") * 100.0), game.tap_tree_x()])
 	game.rebirth["nodes"] = nodes_was
 	game._rb_cache = {}
 	game.rebirth["count"] = 0

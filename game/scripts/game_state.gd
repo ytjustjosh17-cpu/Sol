@@ -244,7 +244,7 @@ func tap_value() -> float:
 func tap_tree_x() -> float:
 	## The tree's tap bonus: in full to +100%, then its square root (1.12.x:
 	## the whole branch made 7 taps a second pay over 100 times the companies).
-	return tap_tree_at(rb("tap"))
+	return tap_tree_at(rb("tap")) * mastery_x("tap")
 
 
 static func tap_tree_at(b: float) -> float:
@@ -823,6 +823,7 @@ func biz_income(id: String, extras := true) -> float:
 			_inc_plain = v
 			_inc_x = x
 	if extras:
+<<<<<<< HEAD
 		var e := 1.0 + Data.WELL_KEPT * clampf((clampf(float(s.get("cond", 1.0)), 0.0, 1.0) - Data.SERVICE_AT) / (1.0 - Data.SERVICE_AT), 0.0, 1.0)   # cond_factor: 1.3's well-kept bonus...
 		if id in TWISTED:
 			e *= twist_mult(id)   # ...the business's twist (1.0 when ignored)...
@@ -836,6 +837,12 @@ func biz_income(id: String, extras := true) -> float:
 		v *= _inc_run
 	else:
 		v *= run_twist_x("biz") * plan_stage_x(stage) * mega_x("biz")
+=======
+		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
+		v *= demand_mult(id)   # 1.12.x: in demand or quiet for these few hours
+	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all")) * mastery_x("income") * early_mult()
+	v *= run_twist_x("biz") * plan_stage_x(int(s["stage"])) * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
+>>>>>>> 3d5835b (Mastery ranks multiply after the tree, so +2% pays +2%)
 	if extras and ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and stage < Data.MAX_STAGE:
@@ -6618,12 +6625,17 @@ func _div_base(sym: String) -> float:
 	var s := _stock(sym)
 	if s.is_empty():
 		return 0.0
+<<<<<<< HEAD
 	var p := price(sym)
 	var on := minf(float(s[2]), p) if p > 0.0 else float(s[2])
 	var v := on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all"))
 	if _dv_live:
 		_dv_base[sym] = v
 	return v
+=======
+	var on := minf(float(s[2]), price(sym)) if price(sym) > 0.0 else float(s[2])
+	return on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all")) * mastery_x("div")
+>>>>>>> 3d5835b (Mastery ranks multiply after the tree, so +2% pays +2%)
 
 
 func dividend_rate_day(sym: String) -> float:
@@ -7414,7 +7426,7 @@ func collections() -> Array:
 func rent_quote(i: int) -> float:
 	## Rent a property would pay with no improvements: what the shop shows
 	## before you buy it (includes tree bonuses, like prop_rent).
-	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
+	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * mastery_x("rent") * run_twist_x("rent") * mega_x("rent") + prop_lease()
 
 
 func prop_lease() -> float:
@@ -7426,7 +7438,16 @@ func prop_lease() -> float:
 func prop_rent(i: int) -> float:
 	if not prop_owned(i):
 		return 0.0
+<<<<<<< HEAD
 	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
+=======
+	var extra := 0.0
+	var imps: Array = props[str(i)]["imps"]
+	for k in range(imps.size()):
+		if imps[k]:
+			extra += float(Data.IMPROVEMENTS[k][2])
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * mastery_x("rent") * run_twist_x("rent") * mega_x("rent") + prop_lease()
+>>>>>>> 3d5835b (Mastery ranks multiply after the tree, so +2% pays +2%)
 
 
 func prop_held_days(i: int) -> float:
@@ -12763,14 +12784,11 @@ func rb(stat: String) -> float:
 			var n := RebirthTree.node(String(id))
 			for k in (n.get("fx", {}) as Dictionary).keys():
 				_rb_cache[k] = float(_rb_cache.get(k, 0.0)) + float(n["fx"][k])
-		for tr in Data.MASTERY:   # 1.10 B1: Mastery ranks add to the same stats
-			var k := String(tr[2])
-			_rb_cache[k] = float(_rb_cache.get(k, 0.0)) + float(tr[3]) * mastery_rank(String(tr[0]))
 	return float(_rb_cache.get(stat, 0.0))
 
 
 func rb_pays(k: String, fx := {}, sg := 1.0) -> float:
-	## What the tree and Mastery multiply one stat by, with a few more nodes'
+	## What the tree multiplies one stat by, with a few more nodes'
 	## effects (fx) added, or taken away (sg -1): the game's own limits included.
 	var b := rb(k) + sg * float(fx.get(k, 0.0))
 	match k:
@@ -13051,6 +13069,18 @@ func mastery_rank(id: String) -> int:
 		return 0
 	var v = (m as Dictionary).get(id, 0)
 	return clampi(int(v), 0, 999) if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and is_finite(float(v)) else 0
+
+
+func mastery_x(stat: String) -> float:
+	## Mastery's own multiplier, after the tree's: a rank that says +2% pays
+	## +2% (added into the tree's total it paid 0.2% beside the whole tree).
+	## "Everything" multiplies companies, rent and dividends too.
+	var x := 1.0
+	for tr in Data.MASTERY:
+		var k := String(tr[2])
+		if k == stat or (k == "all" and stat in ["income", "rent", "div"]):
+			x *= 1.0 + float(tr[3]) * mastery_rank(String(tr[0]))
+	return x
 
 
 func mastery_cost(rank: int) -> int:

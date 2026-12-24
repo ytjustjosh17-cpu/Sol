@@ -492,6 +492,11 @@ func _map() -> void:
 		g.recalc()
 		var gain := RebirthTree.pct(_paid_now()[kk] / w0 - 1.0)
 		_ok(bm and said.contains("+" + gain), "Mastery %s: %s, paid +%s" % [String(tr[1]), said, gain])
+		for extra in 4:
+			g.buy_mastery(String(tr[0]))
+		g.recalc()
+		var gain5 := RebirthTree.pct(_paid_now()[kk] / w0 - 1.0)
+		_ok(MasteryPage.row_sub(String(tr[0])).contains("+" + gain5), "Mastery %s, five ranks: %s, paid +%s" % [String(tr[1]), MasteryPage.row_sub(String(tr[0])), gain5])
 	g.rebirth.erase("mastery")
 	g.rebirth["nodes"] = keep_nodes
 	g.rebirth["earned"] = keep_earned
@@ -625,6 +630,6 @@ func kit_desktop() -> bool:
 func _paid_now() -> Dictionary:
 	## What the game itself pays for each stat now (no text, no rb_real).
 	var g = root.get_node("Game")
-	return {"tap": g.tap_tree_x(), "income": g.biz_income("shop"), "rent": 1.0 + g.rb("rent") + g.rb("all"),
-		"div": 1.0 + g.rb("div") + g.rb("all"), "mine": 1.0 + g.rb("mine"), "stake": 1.0 + g.rb("stake"),
+	return {"tap": g.tap_tree_x(), "income": g.biz_income("shop"), "rent": (1.0 + g.rb("rent") + g.rb("all")) * g.mastery_x("rent"),
+		"div": (1.0 + g.rb("div") + g.rb("all")) * g.mastery_x("div"), "mine": 1.0 + g.rb("mine"), "stake": 1.0 + g.rb("stake"),
 		"rbp": 1.0 + minf(0.5, g.rb("rbp")), "speed": 1.0 - minf(0.5, g.rb("speed"))}

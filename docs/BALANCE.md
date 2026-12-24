@@ -938,6 +938,20 @@ Neither pays anything: Past runs is a list, and a City event's prize is a badge.
 - **Mastery** opens only once the whole tree is owned (day 64.8 for the rate robot). Spare points buy ranks in five tracks (`Data.MASTERY`): companies +2%, taps +5%, rent +3%, dividends +3%, all income +1% a rank, added to `rb()` like nodes. Rank r costs 500 x 1.5^r points, so 6 ranks in a track cost about 10,000 (one late rebirth). It avoids the stats with guard rails (mining cap, away cap, speed, deals, start cash).
 - Pace: every milestone in the table is before the tree is complete, and the robot never rebirths after it (`SIM_TREE=all` plays one last run), so Mastery can't move any of them. It only rewards a player who keeps rebirthing after the tree, which restarts the run, so the final £100Qi run for 100% comes later, never earlier.
 
+### Mastery's own multiplier (24 December 2026)
+
+Ranks were added into the tree's total, so beside the whole tree a "+2%" rank paid about +0.2%. `Game.mastery_x()` now multiplies after the tree. Measured with the sitter (whole tree, every blueprint, tapping flat out, `SIM_NODES=668 SIM_RANKS=N pacing_sim.gd -- sitter`, seed 1234), shortest and longest run in minutes:
+
+| Ranks (all five tracks) | Points | Builder | Calm |
+|---|---|---|---|
+| 0 | 0 | 50 to 74 | 68 to 98 |
+| 20 | 4,795 | 44 to 64 | |
+| 40 | 29,060 | 38 to 54 | |
+| 60 | 151,915 | 36 to 44 | |
+| 100 | 3,922,615 | 28 to 38 | 32 to 38 |
+
+A run there pays about 4,200 points, so 60 ranks is about 36 runs and 100 is over 900: the price (x1.5 a rank) is the brake. The runs are short before any rank because the target stops at `REBIRTH_MIN_TOP` (£10Qa).
+
 ## 1.10: Landlord and the megaproject clock (robot before and after)
 
 - **Landlord** rent x2.5 to x2.0 (`Data.RUN_TWISTS`). With every property owned (rent about 11% of income) it now pays about 2% less than Calm (0.85 x 0.89 + 2.0 x 0.11 = 0.98), was about 3% more. Its +10% points stay, so it is a real trade.
