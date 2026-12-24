@@ -262,6 +262,8 @@ func refresh() -> void:
 	_good.visible = Game.rebirth_good_time()
 	if not Kit.wide and _go.get_parent() == _head and _head_tight():
 		_arrange.call_deferred()   # a longer number no longer fits beside the button
+	elif not Kit.wide and not Kit.narrow() and _go.get_parent() == _head_v and not _head_tight():
+		_arrange.call_deferred()   # and back: turned sideways, it was placed by the old, narrower width
 	_refresh_spend()
 	if _view:
 		_view.redraw_if_changed()
