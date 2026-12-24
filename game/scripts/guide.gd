@@ -473,7 +473,10 @@ func _process(delta: float) -> void:
 	# Stay out of the way of open pop-ups. On a pushed page it stays, as a
 	# slim line, so "buy units" still shows on the company page (a3 M5).
 	var busy: bool = Kit.has_open()
-	_card.visible = not busy
+	# The tower and Level up live on Earn: under a page pushed over it, their
+	# card would point at nothing, so it waits until the page closes.
+	var hidden_target: bool = main != null and not Kit.desktop and not main._stack.is_empty() and _step_target() in ["tower", "level"]
+	_card.visible = not busy and not hidden_target
 	_ring = Rect2() if busy else _target_rect(_step_target())
 	var tx := _step_text()
 	if tx != _text.text:

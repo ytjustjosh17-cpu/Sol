@@ -1049,10 +1049,10 @@ func _guide_rings(g, main) -> void:
 	# A page pushed over Earn hides the tower: no ring floats over that page.
 	main.push(BusinessDetail.new("shop"))
 	await create_timer(0.6).timeout
-	_ok(gd._ring.size == Vector2.ZERO, "guide: a page over Earn hides the tower's ring (ring %s)" % str(gd._ring))
+	_ok(gd._ring.size == Vector2.ZERO and not gd._card.visible, "guide: a page over Earn hides the tower's ring and card (ring %s, card %s)" % [str(gd._ring), gd._card.visible])
 	main.pop()
 	await create_timer(0.6).timeout
-	_ok(gd._ring.size != Vector2.ZERO, "guide: back on Earn the ring is there again")
+	_ok(gd._ring.size != Vector2.ZERO and gd._card.visible, "guide: back on Earn the ring and card are there again")
 	gd.finish()
 	await create_timer(0.5).timeout
 	g.ui["guide_done"] = keep_done
