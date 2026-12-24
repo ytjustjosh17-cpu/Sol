@@ -8909,11 +8909,17 @@ func _bughunt_a(game) -> void:
 		game.biz["shipping"]["units"] = game.capacity("shipping")
 		game.recalc()
 		game.start_job("shipping", 0)
-	var jp: float = float(game.job("shipping")["pay"])
-	_check(jp > 0.0 and absf(game.jobs_running_total() - jp) < 0.01 and absf(game.claims_waiting() - jp) < 0.01, "A5: a running job counts in what a rebirth pays on")
+	var jfull: float = float(game.job("shipping")["pay"])
+	_check(game.jobs_running_total() < jfull * 0.01, "A5 (wave 4): a job just started counts for almost nothing at a rebirth (it paid in full)")
+	var jj: Dictionary = game.job("shipping")
+	var jhalf: float = (float(jj["ends"]) - float(jj["start"])) * 0.5
+	jj["start"] = float(jj["start"]) - jhalf   # half done
+	jj["ends"] = float(jj["ends"]) - jhalf
+	var jp: float = jfull * 0.5
+	_check(jp > 0.0 and absf(game.jobs_running_total() - jp) < jfull * 0.01 and absf(game.claims_waiting() - game.jobs_running_total()) < 0.01, "A5: a running job counts its done share in what a rebirth pays on")
 	var c5: float = game.cash
 	game._jobs_pay_all()
-	_check(absf(game.cash - c5 - jp) < 0.01 and game.job("shipping").is_empty(), "A5: paying running jobs puts their pay in cash")
+	_check(absf(game.cash - c5 - jp) < jfull * 0.01 and game.job("shipping").is_empty(), "A5: paying running jobs puts their done share in cash")
 	# A8: a clock set back pulls the buff waits back too.
 	game.sim_time = -1.0
 	game.test_clock_s = 0.0

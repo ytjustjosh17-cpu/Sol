@@ -13493,18 +13493,27 @@ func jobs_running_total() -> float:
 	for id in biz.keys():
 		var j := job(id)
 		if not j.is_empty():
-			v += float(j.get("pay", 0.0))
+			v += _job_done_pay(j)
 	return safe_money(v)
 
 
+func _job_done_pay(j: Dictionary) -> float:
+	## The share of a running job's pay that its done time has earned (a job
+	## started just before a rebirth must not pay in full: wave 4's exploit).
+	var st := float(j.get("start", 0.0))
+	var dur := maxf(1.0, float(j.get("ends", st)) - st)
+	var t := maxf(now(), float(counters.get("clock_seen", 0.0)))
+	return float(j.get("pay", 0.0)) * clampf((t - st) / dur, 0.0, 1.0)
+
+
 func _jobs_pay_all() -> float:
-	## A5: pays every running job's fixed pay now (a rebirth would lose them).
+	## A5: pays every running job the part of its pay its done time has earned (a rebirth would lose them).
 	var v := 0.0
 	for id in biz.keys():
 		var j := job(id)
 		if j.is_empty():
 			continue
-		v += float(j.get("pay", 0.0))
+		v += _job_done_pay(j)
 		biz[id].erase("job")
 	if v > 0.0:
 		_pay(v)
