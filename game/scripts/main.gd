@@ -317,10 +317,11 @@ func push(p: Control, from_tab := false) -> void:
 	var same: bool = not _stack.is_empty() and _stack.back().get_script() == p.get_script()
 	if same and Lazy.is_a(p, Lazy.PC_APP_PAGE) and String(_stack.back().get("app_id")) != String(p.get("app_id")):
 		same = false   # one PC app opening another (the Miner's Upgrade parts): a new page
-	if now_ms - _last_push_ms < 450 or (same and not Lazy.is_a(p, Lazy.ASSET_DETAIL) and not replace and not (swap and not full)):
+	if (now_ms - _last_push_ms < 450 and not Kit.fresh_press()) or (same and not Lazy.is_a(p, Lazy.ASSET_DETAIL) and not replace and not (swap and not full)):
 		p.queue_free()
 		return
 	_last_push_ms = now_ms
+	Kit.page_opened(p)
 	if swap:
 		_clear_stack()   # the section page shows again, the inspector closes
 	elif replace:
@@ -350,7 +351,6 @@ func push(p: Control, from_tab := false) -> void:
 		_slide_into_pane(p, null if under == _pages[_current] else under)
 		return
 	p.position.x = w
-	Kit.page_opened(p)
 	if p.has_method("entered"):
 		p.entered.call_deferred()
 	# Building a page can take a frame; start the slide after it so the

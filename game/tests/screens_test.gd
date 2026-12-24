@@ -104,6 +104,7 @@ func _run() -> void:
 		await _lost_release()
 		await _small_window()
 		await _keyboard()
+		await _second_press()
 	else:
 		await _narrow()
 		await _tight()
@@ -628,13 +629,15 @@ func _double_tap() -> void:
 	var at: Vector2 = buy.get_global_rect().get_center()
 	main.pop()
 	await _settle(0.8)
+	# The page opened by a tap on that spot: the tap's own events, then the push.
 	for gap in [0.12, 0.25]:
 		bd = _page("business_detail").new("shop")
 		main._last_push_ms = -100000
 		var n: int = int(g.biz["shop"]["units"])
+		_opened_by(at)
 		main.push(bd)
 		await create_timer(gap).timeout
-		await _tap(at)
+		await _tap(at + Vector2(10, 8))
 		await _settle(0.8)
 		_ok(int(g.biz["shop"]["units"]) == n and not kit.has_open(), "a tap %d ms after the page opened buys nothing" % int(gap * 1000.0))
 		_ok(main._stack.size() == 1, "and the page is open")
@@ -644,6 +647,82 @@ func _double_tap() -> void:
 			_ok(int(g.biz["shop"]["units"]) == n + 1, "a tap once it is there buys one")
 		main.pop()
 		await _settle(0.8)
+	# A quick player: opened by a tap somewhere else, the first tap on the page works at once.
+	bd = _page("business_detail").new("shop")
+	main._last_push_ms = -100000
+	var n0: int = int(g.biz["shop"]["units"])
+	_opened_by(at + Vector2(0, -160))
+	main.push(bd)
+	await create_timer(0.15).timeout
+	_ok(is_instance_valid(bd) and main._stack == [bd], "the page opened")
+	var live: BaseButton = null
+	for b in bd.find_children("*", "BaseButton", true, false):
+		if b.is_visible_in_tree() and String(b.get("text")).begins_with("+1"):
+			live = b
+	_ok(live != null, "and its +1 shows already")
+	if live != null:
+		await _tap(live.get_global_rect().get_center())
+	await _settle(0.8)
+	_ok(int(g.biz["shop"]["units"]) == n0 + 1, "a quick tap elsewhere, 150 ms after the page opened, works (%d, %d)" % [n0, int(g.biz["shop"]["units"])])
+	main._clear_stack()
+	await _settle(0.8)
+	# The real thing: a company's row in the list, tapped twice.
+	var card: Control = main._pages[1]._cards["shop"]
+	var c := card.get_global_rect().get_center()
+	n0 = int(g.biz["shop"]["units"])
+	main._last_push_ms = -100000
+	await _tap(c)
+	_ok(main._stack.size() == 1, "a tap on the row opens its page")
+	await create_timer(0.12).timeout
+	await _tap(c)
+	await _settle(0.8)
+	_ok(main._stack.size() == 1 and int(g.biz["shop"]["units"]) == n0 and not kit.has_open(), "and the second tap there does nothing more")
+	main._clear_stack()
+	await _settle(0.5)
+
+
+func _opened_by(spot: Vector2) -> void:
+	## As if a tap there opens the next page pushed.
+	kit._press_pos = spot
+	kit._press_ms = Time.get_ticks_msec()
+
+
+func _second_press() -> void:
+	## A computer: the page a click or Enter opened ignores the same spot or
+	## the same key for a moment, and nothing else.
+	await _section(main.SEC_CASINO)
+	for how in ["click", "enter"]:
+		for same in [true, false]:
+			await _settle(0.5)
+			var pg = _page("settings_page").new()
+			var hits := [0]
+			var spot := Vector2(700, 500)
+			if how == "click":
+				_mouse(spot, true)
+				_mouse(spot, false)
+			else:
+				await _key(KEY_ENTER)
+			main._last_push_ms = -100000
+			main._content.add_child(pg)
+			kit.page_opened(pg)
+			var b := Button.new()
+			b.pressed.connect(func(): hits[0] += 1)
+			b.focus_mode = Control.FOCUS_ALL
+			pg.add_child(b)
+			b.size = Vector2(60, 30)
+			b.global_position = (spot if same else spot + Vector2(200, 0)) - Vector2(30, 15)
+			await create_timer(0.15).timeout
+			if how == "click":
+				var at := b.get_global_rect().get_center()
+				_mouse(at, true)
+				await process_frame
+				_mouse(at, false)
+			else:
+				b.grab_focus()
+				await _key(KEY_ENTER if same else KEY_KP_ENTER)
+			await _settle(0.1)
+			_ok(hits[0] == (0 if same else 1), "%s, then the %s: %s" % [how, "same again" if same else "other one", "nothing" if same else "works at once"])
+			pg.free()
 
 
 # ---- a computer: the smallest window (1024 x 640) with the inspector open --------
