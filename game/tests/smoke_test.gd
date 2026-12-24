@@ -4323,13 +4323,27 @@ func _c3(game) -> void:
 	_check(game.mega_stage(0) == 1 and not game.mega_building() and is_equal_approx(game.mega_x(stat), 1.0 + amt) and absf(game.biz_income("shop") - inc0 * (1.0 + amt if stat == "biz" else 1.0)) < inc0 * 1e-9, "c3: built: %s pays from now (shop %s to %s)" % [load("res://scripts/mega_page.gd").perk_text(stat), game.money_short(inc0), game.money_short(game.biz_income("shop"))])
 	for st in range(1, Data.MEGA_STAGES):
 		game.cash = game.mega_cost(0, st)
+		var pl0: float = game.mega_project_left()
 		game.mega_buy(String(p0[1]))
+		var pl_want := 0.0
+		for j in range(st, Data.MEGA_STAGES):
+			pl_want += float(Data.MEGA_BUILD_H[j]) * 3600.0
+		_check(game.mega_finishing() == (st == Data.MEGA_STAGES - 1) and absf(pl0 - pl_want) < 1.0 and absf(game.mega_project_left() - pl_want) < 5.0, "c3: stage %d: %s of building left in the project, finishing only on the last" % [st + 1, UI.dur(game.mega_project_left())])
 		game.mega[id0]["until"] = game.now() - 1.0
 		game.mega_tick()
 	game.recalc()
 	game._check_achievements()
 	_check(game.megas_done() == 1 and game.metric("megas") == 1.0 and game.achieved.has("mega_1") and game.mega_current() == 1, "c3: four stages finish it: a medal, and the next project opens")
 	_check(load("res://scripts/mega_page.gd").status_line().contains(String(Data.MEGAPROJECTS[1]["name"])), "c3: the page names the next one")
+	# The building left, against how long your runs last (none yet: just the first part).
+	var mp_s = load("res://scripts/mega_page.gd")
+	var runs_was = game.rebirth.get("runs", [])
+	game.rebirth["runs"] = []
+	var tl0 := String(mp_s.time_line())
+	game.rebirth["runs"] = [[4.2, 1], [14.0, 2], [6.1, 3], [5.9, 4]].map(func(x): return {"n": x[1], "days": x[0], "gain": 1.0, "pts": 1, "tw": 0, "at": 1.0})
+	var tl1 := String(mp_s.time_line())
+	game.rebirth["runs"] = runs_was
+	_check(tl0 == "3d 12h of building left in all." and tl1 == "3d 12h of building left in all. Your runs last about 6 days. This is day %d." % (int(game.run_age() / 86400.0) + 1), "c3: the page sets the building left beside your last three runs (%s)" % tl1)
 	# Saved, cleaned and migrated.
 	var back: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
 	var clean: Dictionary = game.mega_clean(back["mega"])
@@ -5158,6 +5172,15 @@ func _c2(game) -> void:
 	game.history = hist.call(flat, 9.9)
 	game.cash = flat.call(10.0)
 	_check(game.rebirth_rate_trend() <= 1.0 and game.rebirth_good_time(), "c2: growth has stalled: Good time (trend %.2f)" % game.rebirth_rate_trend())
+	# A megaproject on its last stage holds Good time until it is built (a
+	# rebirth would throw it away); an earlier stage never does.
+	var mg_keep: Dictionary = game.mega.duplicate(true)
+	var mg_id := String(Data.MEGAPROJECTS[0]["id"])
+	game.mega[mg_id] = {"stage": Data.MEGA_STAGES - 1, "perks": ["biz", "biz", "biz"], "next": "biz", "until": game.now() + 3600.0}
+	var held: bool = not game.rebirth_good_time() and game.can_rebirth()
+	game.mega[mg_id]["stage"] = Data.MEGA_STAGES - 2
+	_check(held and game.rebirth_good_time(), "c2: Good time waits for a megaproject's last stage, and only that; a rebirth stays open")
+	game.mega = mg_keep
 	game.history = hist.call(grow, 9.9)
 	game.cash = grow.call(9.9) * 0.5
 	_check(not game.rebirth_good_time(), "c2: a dip from a big buy doesn't set it off (best net worth counts, trend %.2f)" % game.rebirth_rate_trend())
@@ -8379,7 +8402,47 @@ func _week_one(game) -> void:
 		game.week_tick()
 		_check(game.rewards.size() == n0 + 1, "week one: paid once")
 	game.counters["days_played"] = 8.0
-	_check(game.week_event().is_empty(), "week one: nothing after day 7")
+	_check(game.week_event().is_empty(), "week one: nothing on day 8")
+	# Event days from then on: three in every seven days played, no repeat for
+	# three weeks, each paid once, less than week one's.
+	var ed_days: Array = []
+	var ed_names: Array = []
+	for dp in range(8, 29):
+		game.counters["days_played"] = float(dp)
+		var e2: Dictionary = game.week_event()
+		if not e2.is_empty():
+			ed_days.append(dp)
+			ed_names.append(String(e2["name"]))
+	var ed_uniq := {}
+	for nm in ed_names:
+		ed_uniq[nm] = true
+	_check(ed_days == [10, 12, 14, 17, 19, 21, 24, 26, 28] and ed_uniq.size() == Data.EVENT_DAYS.size(), "event days: days 10, 12, 14, then every week, all %d before one returns (%s)" % [Data.EVENT_DAYS.size(), str(ed_days)])
+	var ed_words := true
+	for e3 in Data.EVENT_DAYS:
+		for gg in e3["goals"]:
+			ed_words = ed_words and String(gg[0]) in ["taps", "suns", "boosts", "deals", "goals", "expansions"] and String(gg[2]).count("%s") == 1 and int(gg[1]) >= 1 and (String(gg[0]) != "suns" or int(gg[1]) <= Data.SUN_PER_DAY)
+	_check(ed_words, "event days: goals a day can always hold")
+	for dp in [10, 73]:   # the first, and one that has come round again
+		game.counters["days_played"] = float(dp)
+		game.week_tick()
+		var e4: Dictionary = game.week_event()
+		var n4: int = game.rewards.size()
+		_check(not bool(e4["won"]) and game.week_have(0) == 0.0, "event days: day %d (%s) starts from nothing" % [dp, String(e4["name"])])
+		for gg in e4["goals"]:
+			match String(gg[0]):
+				"taps":
+					game.taps += int(gg[1])
+				"boosts":
+					game.boosts_used += int(gg[1])
+				"goals":
+					game.counters["goals_done"] = float(game.counters.get("goals_done", 0)) + float(gg[1])
+				_:
+					game.counters[String(gg[0])] = float(game.counters.get(String(gg[0]), 0)) + float(gg[1])
+		var s4: float = game.week_reward()
+		game.week_tick()
+		game.week_tick()
+		var r4: Dictionary = game.reward_for("evday:%d" % dp)
+		_check(game.rewards.size() == n4 + 1 and is_equal_approx(float(r4.get("amount", 0.0)), s4) and is_equal_approx(s4, maxf(Data.DAILY_REWARD_MIN, game.reward_income() * Data.EVENT_DAY_REWARD_H)) and bool(game.week_event()["won"]), "event days: day %d pays the %s shown, once" % [dp, game.money_short(s4)])
 
 
 func _c5(game, main) -> void:

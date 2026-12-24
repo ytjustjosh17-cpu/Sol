@@ -611,6 +611,12 @@ func _run() -> void:
 	g.counters["w1_b0"] = float(g.counters.get("w1_b0", 0.0)) - 2.0
 	await create_timer(1.2).timeout
 	await _shot("15d_goals_week_one")
+	# 1.12.13: day 10 played, the first event day, one goal part done.
+	g.counters["days_played"] = 10.0
+	g.week_tick()
+	g.counters["w1_b0"] = float(g.counters.get("w1_b0", 0.0)) - 1.0
+	await create_timer(1.2).timeout
+	await _shot("15f_goals_event_day")
 	g.counters["days_played"] = keep_dp
 	# A run plan's step, part done.
 	var keep_tw: float = float(g.counters.get("run_twist", 0.0))

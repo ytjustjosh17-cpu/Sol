@@ -107,7 +107,8 @@ func refresh() -> void:
 
 
 func _week() -> bool:
-	## 1.12.x: on days 5, 6 and 7 played, that day's event takes the card.
+	## 1.12.x: on days 5, 6 and 7 played, and on event days after, that
+	## day's event takes the card.
 	var ev := Game.week_event()
 	if ev.is_empty():
 		return false

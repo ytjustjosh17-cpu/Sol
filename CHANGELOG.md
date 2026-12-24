@@ -1,5 +1,11 @@
 # Changelog
 
+## Finish what you started
+
+- "Good time" to rebirth now waits while a megaproject is on its last stage. A rebirth wipes the project, and Good time used to come hours before the end.
+- Megaprojects says how much building is left, beside how long your runs last.
+- Event days: from day 8, three days in every seven you play bring a one-day event with three small goals. Nine take turns, so none returns for three weeks. They pay an hour of income, and a day you skip costs nothing.
+
 ## Fewer traps
 
 - Landfall: pulling an attack back takes a second tap, and the first says how many troops it costs. One tap used to do it with no warning on a phone.

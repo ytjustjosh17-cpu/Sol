@@ -1265,6 +1265,24 @@ const WEEK_ONE := [
 	{"day": 7, "name": "Founders' day", "goals": [["props", 1, "Buy %s property (Invest)"], ["expansions", 4, "Finish %s expansions on Business"], ["taps", 300, "Tap %s times"]]},
 ]
 const WEEK_ONE_REWARD_H := 2.0
+# After week one: three event days in every seven days played (the 3rd, 5th
+# and 7th of each week: days 10, 12, 14, 17 ...), the next one of these each
+# time, so three weeks pass before one returns. Goals anyone can do in a day at
+# any stage, and a rebirth never blocks one. All three pay EVENT_DAY_REWARD_H.
+const EVENT_DAYS_FROM := 8
+const EVENT_DAY_SLOTS := [2, 4, 6]
+const EVENT_DAY_REWARD_H := 1.0
+const EVENT_DAYS := [
+	{"name": "Open house", "goals": [["expansions", 2, "Finish %s expansions on Business"], ["suns", 1, "Catch %s golden sun"], ["taps", 200, "Tap %s times"]]},
+	{"name": "Night market", "goals": [["deals", 1, "Take %s deal on Business"], ["goals", 1, "Finish %s goal (Goals tab)"], ["boosts", 2, "Press Boost on Earn %s times"]]},
+	{"name": "Sun festival", "goals": [["suns", 2, "Catch %s golden suns"], ["taps", 300, "Tap %s times"], ["goals", 1, "Finish %s goal (Goals tab)"]]},
+	{"name": "Builders' day", "goals": [["expansions", 3, "Finish %s expansions on Business"], ["boosts", 1, "Press Boost on Earn %s time"], ["goals", 1, "Finish %s goal (Goals tab)"]]},
+	{"name": "Street parade", "goals": [["taps", 400, "Tap %s times"], ["deals", 1, "Take %s deal on Business"], ["suns", 1, "Catch %s golden sun"]]},
+	{"name": "Harbour auction", "goals": [["deals", 2, "Take %s deals on Business"], ["expansions", 1, "Finish %s expansion on Business"], ["taps", 200, "Tap %s times"]]},
+	{"name": "Rush hour", "goals": [["boosts", 3, "Press Boost on Earn %s times"], ["expansions", 2, "Finish %s expansions on Business"], ["suns", 1, "Catch %s golden sun"]]},
+	{"name": "Town meeting", "goals": [["goals", 2, "Finish %s goals (Goals tab)"], ["deals", 1, "Take %s deal on Business"], ["taps", 200, "Tap %s times"]]},
+	{"name": "Lamp lighting", "goals": [["suns", 1, "Catch %s golden sun"], ["boosts", 2, "Press Boost on Earn %s times"], ["goals", 1, "Finish %s goal (Goals tab)"]]},
+]
 const CITY_EVENT_DAYS := 7
 const CITY_EVENTS := [
 	["New Year Lights", [["taps", 5000, "Tap %s times"], ["goals", 10, "Finish %s goals (Goals tab)"], ["suns", 8, "Catch %s golden suns"]]],

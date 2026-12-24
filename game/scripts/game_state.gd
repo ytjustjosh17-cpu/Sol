@@ -12960,21 +12960,39 @@ func city_tick() -> void:
 # counters (numbers only, kept by a rebirth, no save version): w1_day = the
 # day played whose baselines are set, w1_b0..2 = each goal's metric then,
 # w1_won_<i> = 1 once all three were met (its reward is then in the claims).
+# From day 8 on, event days (Data.EVENT_DAYS) work the same way: evd_won = the
+# last one won (its day played). A day without a visit isn't a day played, so
+# nothing is missed by staying away.
 
 func week_event() -> Dictionary:
-	## The event on today: {i, name, goals, left_s, won}, or {}.
+	## The event on today: {key, name, goals, hours, left_s, won}, or {}.
 	var dp := days_played()
+	var left := 86400.0 - fposmod(_local_now(), 86400.0)
 	for i in Data.WEEK_ONE.size():
 		var ev: Dictionary = Data.WEEK_ONE[i]
 		if int(ev["day"]) == dp:
-			return {"i": i, "name": String(ev["name"]), "goals": ev["goals"], "left_s": 86400.0 - fposmod(_local_now(), 86400.0),
+			return {"key": "week1:%d" % i, "name": String(ev["name"]), "goals": ev["goals"], "hours": Data.WEEK_ONE_REWARD_H, "left_s": left,
 				"won": float(counters.get("w1_won_%d" % i, 0.0)) >= 1.0}
-	return {}
+	var k := event_day_index(dp)
+	if k < 0:
+		return {}
+	var ed: Dictionary = Data.EVENT_DAYS[k]
+	return {"key": "evday:%d" % dp, "name": String(ed["name"]), "goals": ed["goals"], "hours": Data.EVENT_DAY_REWARD_H, "left_s": left,
+		"won": int(counters.get("evd_won", 0.0)) == dp}
+
+
+static func event_day_index(dp: int) -> int:
+	## Which of Data.EVENT_DAYS falls on this day played, -1 for none.
+	var n := dp - Data.EVENT_DAYS_FROM
+	var slot := Data.EVENT_DAY_SLOTS.find(posmod(n, 7))
+	if n < 0 or slot < 0:
+		return -1
+	return ((n / 7) * Data.EVENT_DAY_SLOTS.size() + slot) % Data.EVENT_DAYS.size()
 
 
 func week_reward() -> float:
 	## What finishing today's three pays (the number the card shows).
-	return maxf(Data.DAILY_REWARD_MIN, reward_income() * Data.WEEK_ONE_REWARD_H)
+	return maxf(Data.DAILY_REWARD_MIN, reward_income() * float(week_event().get("hours", Data.WEEK_ONE_REWARD_H)))
 
 
 func week_tick() -> void:
@@ -12991,11 +13009,14 @@ func week_tick() -> void:
 	for g in (ev["goals"] as Array).size():
 		if week_have(g) < float(ev["goals"][g][1]):
 			return
-	var i := int(ev["i"])
-	counters["w1_won_%d" % i] = 1.0
+	var key := String(ev["key"])
+	if key.begins_with("week1:"):
+		counters["w1_won_%s" % key.trim_prefix("week1:")] = 1.0
+	else:
+		counters["evd_won"] = float(days_played())
 	var r := week_reward()
-	add_reward("week1:%d" % i, "goal", "%s: all three done" % String(ev["name"]), r)
-	GameLog.info("event", "Week one event won: %s" % String(ev["name"]))
+	add_reward(key, "goal", "%s: all three done" % String(ev["name"]), r)
+	GameLog.info("event", "Event day won: %s" % String(ev["name"]))
 	goal_done.emit("week", String(ev["name"]), r)
 
 
@@ -13221,6 +13242,25 @@ func mega_left() -> float:
 func mega_building() -> bool:
 	var i := mega_current()
 	return i >= 0 and float((mega.get(String(Data.MEGAPROJECTS[i]["id"]), {}) as Dictionary).get("until", 0.0)) > 0.0
+
+
+func mega_project_left() -> float:
+	## Seconds of building left in the project being built, every stage still
+	## to come included (paying for each as soon as it can start); 0 when none.
+	var i := mega_current()
+	if i < 0:
+		return 0.0
+	var st := mega_stage(i)
+	var s := mega_left()
+	for j in range(st + (1 if mega_building() else 0), Data.MEGA_STAGES):
+		s += mega_build_s(j)
+	return s
+
+
+func mega_finishing() -> bool:
+	## The last stage of a megaproject is being built: a rebirth now would
+	## throw the whole project away.
+	return mega_building() and mega_stage(mega_current()) == Data.MEGA_STAGES - 1
 
 
 func mega_next() -> Dictionary:
@@ -13688,11 +13728,14 @@ func rebirth_rate_trend() -> float:
 
 func rebirth_good_time() -> bool:
 	## The Rebirth page's Good time: a rebirth is open and the tree is young,
-	## or waiting has stopped adding to this run's points per day.
+	## or waiting has stopped adding to this run's points per day (and no
+	## megaproject is on its last stage).
 	if rebirth_pending() <= 0 or tree_complete():
 		return false
 	if rebirths() < Data.REBIRTH_BONUS.size():
 		return true
+	if mega_finishing():
+		return false   # its last stage is hours away: finish it first
 	return rebirth_rate_trend() <= 1.0
 
 

@@ -116,6 +116,19 @@ Fun score gap 3: days 5 to 8 repeated the same buys, with only Property and the 
 
 Robot, 40 days, Completion 90% day, seeds 1 to 6 (after part 2 / after this): normal 14.9 / 15.0, keen 14.6 / 14.5, greedy 15.7 / 15.6 (this: 15.3 14.8 14.8 15.3 14.9 14.8; 14.5 14.5 14.5 14.5 14.3 14.5; 15.3 15.9 15.5 15.9 15.5 15.5). Fun score, measured half: 38.6 (the probe's beats count goals, but its "first-ever things" don't include events; the rebirth curve's noise is larger than this change).
 
+## 1.12.13: finishing megaprojects, and event days (robot before and after)
+
+**Good time waits for a last stage.** The Space Port takes 84 hours of building, about as long as a whole late run after every company is owned again, so Good time kept coming while its last stage (30 h) was building, and the rebirth wiped it. Now `rebirth_good_time()` is false while `mega_finishing()`. A rebirth itself is never blocked. Nine seeds, 60 days (`tools/fun_score.py`):
+
+| | Before | After |
+|---|---|---|
+| Port's last stage started | 56 | 49 |
+| Reached the second project | 11 | 49 |
+| Points earned by day 60 (mean) | 29.5K | 28.3K |
+| Rebirths by day 60 | 8 or 9 | 8 |
+
+**Event days** (`Data.EVENT_DAYS`): the 3rd, 5th and 7th day of every seven played from day 8, `EVENT_DAY_REWARD_H` (1) hour of reward income each, so at most 3 hours a week. The robot wins about 10 events in 40 days (week one's included). Completion 90%, first time, same nine seeds: day 19.8 before, 19.8 after (18.9 to 20.3 before, 19.3 to 20.3 after).
+
 ## R2: loans cost more the more you borrow; Better managers pay (robot before and after)
 
 Review finding: taking the biggest loan every day was the best move all game (up to 12 h of base income at 10% for a day, against company buys that pay back in 1.4 h on day 1 and 6 to 10 h on days 3 to 5), and Better managers (£2T, taking the cut from 10% to 6%) paid back in about 454 days because by the time £2T is cheap almost every company is fully built and managers take no cut from a full one.

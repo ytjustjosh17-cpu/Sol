@@ -7,6 +7,7 @@ extends Page
 const HINT := "Huge builds once you own every company. Each stage gives a perk you choose. Lasts until you rebirth."
 
 var _now: Row
+var _time: Label         # the building still to do, against how long your runs last
 var _perks: Array = []   # [Row, stat]
 var _perk_card: Control
 var _list: Array = []    # Row per project
@@ -25,6 +26,14 @@ func build() -> void:
 	_now.name = "MegaNow"
 	c.add_child(_now)
 	_now.wrap_sub()   # "Own every company to start (4 of 17)" wraps, never "..."
+	_time = UI.label("", UI.FS_SECONDARY, UI.sub())
+	_time.name = "MegaTime"
+	_time.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tm := MarginContainer.new()
+	for side in ["left", "right", "bottom"]:
+		tm.add_theme_constant_override("margin_" + side, 16)
+	tm.add_child(_time)
+	c.add_child(tm)
 	var pc := card()
 	_perk_card = pc.get_parent()
 	for k in 2:
@@ -51,6 +60,23 @@ func build() -> void:
 static func perk_text(stat: String) -> String:
 	## "Companies +3%" (Data.MEGA_PERKS).
 	return "%s +%d%%" % [String(Data.MEGA_PERKS[stat][0]), roundi(float(Data.MEGA_PERKS[stat][1]) * 100.0)]
+
+
+static func time_line() -> String:
+	## "3d 12h of building left in all. Your runs last about 6 days. This is day 4.":
+	## will it be done before you would rebirth (which clears it)? "" while
+	## shut or all built.
+	if not Game.mega_open() or Game.mega_current() < 0:
+		return ""
+	var out := "%s of building left in all." % UI.dur(Game.mega_project_left())
+	var days: Array = []
+	for r in Game.past_runs().slice(-3):
+		days.append(float(r["days"]))
+	if days.is_empty():
+		return out
+	days.sort()
+	var usual := maxi(1, roundi(float(days[days.size() / 2])))
+	return out + " Your runs last about %d day%s. This is day %d." % [usual, "" if usual == 1 else "s", int(Game.run_age() / 86400.0) + 1]
 
 
 static func status_line(named := true) -> String:
@@ -80,6 +106,8 @@ func refresh() -> void:
 		return
 	var i := Game.mega_current()
 	_now.set_texts(String(Data.MEGAPROJECTS[i]["name"]) if i >= 0 and Game.mega_open() else "Megaprojects", status_line(false))
+	_time.text = time_line()
+	(_time.get_parent() as Control).visible = _time.text != ""
 	var nx := Game.mega_next()
 	_perk_card.visible = not nx.is_empty()
 	if not nx.is_empty():
