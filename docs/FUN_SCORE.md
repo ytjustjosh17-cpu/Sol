@@ -104,6 +104,23 @@ What they agree on, weakest first:
 
 Fixed from this panel: the second rebirth paid less than the first, the wait line gave no time, Landfall's bonus promised more than the cap paid, Mastery's last line was cut off.
 
+### Why choices feel flat, and two ideas that did not fix it (24 December 2026)
+
+**Money isn't scarce, so "which first?" carries no weight.** On 181 of 240 visits (seed 1, 60 days) the biggest company buy within a day's income was already affordable as the visit began, and from day 35 the best company buy earns its price back in under an hour. Time and attention are scarce; money is not. (Late dividends were suspected and cleared: BALANCE.md.)
+
+Tried and dropped, so nobody builds them again:
+
+- **"Faster now" and "Bigger later"** (Next with two directions, a goal for Spend smart). The goals did differ (saving up gave +10.1% points, ±4.1, in later Builder runs), but Next would show both on only 3 to 5% of visits, and three fresh testers gave Choices 4.7 where 5.2 was the mark.
+- **One lead, three jobs** (quick trade paid over 2 hours, long haul paid after 8, builds twice as quick). Robot only, no screens. The marks were set first: choosing beats the best fixed habit by 10% in what the lead brings, and each job is the best pick on 20% of visits.
+
+| Player | Choosing against the best habit | Best pick: quick / long / build | |
+|---|---|---|---|
+| Four visits a day (4 seeds, 45 days) | +65% | 52% / 17% / 31% | long misses 20% |
+| Once a day (4 seeds, 45 days) | +23% | 0% / 58% / 42% | no quick |
+| The sitter (2 seeds, 20 days) | +2.5% | 2% / 43% / 54% | "always build" is as good |
+
+What it did to points at rebirth could not be told from noise (a seed moves by 20% or more either way).
+
 ## The 5 biggest fun gaps (19 December)
 
 1. **Few real choices.** Only 21% of visits have two buys within 20% of the best (measured; 1.15 options near the best on average). The robot buys all 669 tree nodes, so the tree is a checklist (veteran). Run twists add only 5 to 20% (veteran). The greedy miner beats the all-rounder by 1.5 times (optimiser).

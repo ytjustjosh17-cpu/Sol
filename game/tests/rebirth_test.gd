@@ -100,7 +100,7 @@ func _tree() -> void:
 	var cheap: Array = []
 	for n in ns:
 		var id := String(n["id"])
-		if old_ids.has(id) or not par.has(id):
+		if old_ids.has(id) or not par.has(id) or int(n["cost"]) >= Data.RBP_NODE_MAX:   # at the ceiling every kind costs the same
 			continue
 		var pn := RebirthTree.node(String(par[id]))
 		if not mult.has(String(pn["kind"])):
@@ -110,9 +110,26 @@ func _tree() -> void:
 	_ok(cheap.is_empty(), "no new node is cheaper than the node it hangs from %s" % str(cheap.slice(0, 5)))
 	# 1.5.x (owner): the whole tree in weeks, not days, for the pacing robot
 	# (1.11.x square-root points: prices x RBP_TREE_X, about 29,000 in all;
-	# 1.12 owner: dearer further out, x RBP_DEPTH_G a step, about 413,000:
+	# 1.12 owner: dearer further out, x RBP_DEPTH_G a step, about 274,000 with the ceiling:
 	# half the tree in about two months of play, the whole of it a long goal).
-	_ok(total > 300000 and total < 600000, "the whole tree is a long goal: half in about two months (%d RBP)" % total)
+	# The climb with distance stops at Data.RBP_NODE_MAX; a dearer node bought
+	# before gives the difference back, and the rebirth target stays put.
+	var top := 0
+	var uncapped := 0
+	for n in RebirthTree.nodes():
+		top = maxi(top, int(n["cost"]))
+		uncapped += maxi(1 if int(n["cost"]) > 0 else 0, roundi(float(n["base_cost"]) * Data.RBP_TREE_X * pow(Data.RBP_DEPTH_G, maxf(0.0, float(n.get("depth", 1)) - 1.0)))) if int(n["cost"]) > 0 else 0
+	_ok(top == Data.RBP_NODE_MAX and RebirthTree.depth_price(10.0, 5) > RebirthTree.depth_price(10.0, 4), "prices climb with distance, up to %d" % top)
+	var keep_r: Dictionary = g.rebirth.duplicate(true)
+	for n in RebirthTree.nodes():
+		g.rebirth["nodes"][String(n["id"])] = true
+	g.rebirth["mastery"] = {}
+	g.rebirth["earned"] = uncapped   # exactly what the whole tree cost before
+	g._rb_cache = {}
+	_ok(uncapped > total and g.rbp_free() == uncapped - total and int(g.rebirth["earned"]) == uncapped, "a tree bought at the old prices has %d points back" % (uncapped - total))
+	g.rebirth = keep_r
+	g._rb_cache = {}
+	_ok(total > 200000 and total < 400000, "the whole tree is a long goal: half in about two months (%d RBP)" % total)
 	# Effects: whole percents (describe() shows whole percents), and the
 	# capped stats gain nothing new.
 	var tot := {}
