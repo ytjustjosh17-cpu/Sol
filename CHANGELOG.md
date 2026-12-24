@@ -8,6 +8,12 @@ Earn and Business
 - The guide restarts after a reset, rings the right thing and stays off the away card.
 - Settings is quicker: the Smart spend preview is only worked out when you look.
 
+Rebirth and numbers
+- Items' "+X /h" includes a running x2 and the well-kept bonus, and Best income and the income chart include videos.
+- Rakeback and a jackpot on their way count in the rebirth points shown.
+- A Race about to end never reads "+-16%". Mastery's Everything names what it pays.
+- A claimed season prize names no sum, season points stop at the top, and the day 6 rival goal counts this run.
+
 Money, PC and saves
 - Switching or resetting your game while it saves to the cloud can no longer put one game over another.
 - Computer: a new or reset game no longer writes over your backup file.

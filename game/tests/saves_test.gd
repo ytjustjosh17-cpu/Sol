@@ -671,11 +671,6 @@ func _older_copies_here() -> void:
 
 	# Landfall: a match and its pay; the x2.
 	_game_for_copies()
-	# Midday on the game's clock: the x2 earned by the match is gone at midnight,
-	# so a run near 23:00 used to fail this part.
-	var tod: float = fposmod(g._local_now(), 86400.0)
-	if tod < 21600.0 or tod > 64800.0:
-		g.test_clock_s += fposmod(43200.0 - tod, 86400.0)
 	path = _keep("lf")
 	_later(1.0)
 	var diff := String(Data.LF_DIFFS[0])
