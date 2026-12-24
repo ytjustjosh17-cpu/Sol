@@ -352,7 +352,7 @@ static func boost_text() -> String:
 	if Game.ibost_active():
 		return "×2 on · " + clk(Game.ibost_left())
 	if Game.ibost_ready():
-		return "Start ×2 · " + _boost_len()
+		return "×2 income · " + _boost_len()
 	return "×2 in " + clk(Game.ibost_cooldown_left())
 
 
@@ -862,7 +862,7 @@ func _d_refresh() -> void:
 		_d_boost_btn.text = "×2 on · %s" % clk(Game.ibost_left())
 		UI.paint_off(_d_boost_btn, 8)
 	elif Game.ibost_ready():
-		_d_boost_btn.text = "Start ×2"
+		_d_boost_btn.text = "×2 income"
 		UI.paint_outline(_d_boost_btn, UI.TEXT, 8)
 	else:
 		_d_boost_btn.text = "×2 in %s" % clk(Game.ibost_cooldown_left())

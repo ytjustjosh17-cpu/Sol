@@ -39,6 +39,16 @@ static func eta(cost: float) -> String:
 	return ("%s of tapping" if bool(plan["tap"]) else "%s") % UI.dur(s)
 
 
+static func worth_line() -> Array:
+	## [caption, amount] for the always-shown net worth. A loan can be more
+	## than companies are worth to sell (they count at 60% of what was paid):
+	## then it says what is left of the loan, not a figure below zero.
+	var nw := Game.net_worth()
+	if nw < 0.0 and Game.loan_owed() > 0.0:
+		return ["Loan left", Game.loan_owed()]
+	return ["Net worth", nw]
+
+
 static func rush_text() -> String:
 	if Kit.desktop:
 		return "×2 company and rent income for " + UI.dur(Data.RUSH_S)   # the one computer time style (p1 L3: dividends are not doubled)

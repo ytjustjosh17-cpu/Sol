@@ -8003,7 +8003,7 @@ func _work_out_next_step() -> Dictionary:
 			"job":
 				target = String(first.get("key", "")).get_slice(":", 1)
 			"ach":
-				target = "achievements"
+				target = "goals" if unlock_open("goals") else "achievements"   # the one place to claim
 		var txt := ("Collect %s" % money_short(total)) if total > 0.0 else "Collect %d reward%s" % [rewards.size(), "" if rewards.size() == 1 else "s"]
 		return _ns_make(txt, "ready", target, 0.0, 0.0)
 	# The buys that pay back (best first). A company not yet open counts too.
