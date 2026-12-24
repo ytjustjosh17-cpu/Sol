@@ -758,23 +758,78 @@ func early_mult_at(e: float) -> float:
 	return lerpf(1.0 - Data.MID_DIP, 1.0, clampf(u, 0.0, 1.0))
 
 
+const TWISTED := ["shop", "food", "taxi", "factory"]   # the companies _twist_raw knows; the rest pay x1
+
+# What every company's income shares, worked out once by recalc() (and by it
+# alone: _inc_live is only true inside its loop). The sums are those of the
+# plain way, in the same order, so the money is the same to the last bit
+# (speed_same_test).
+var _inc_live := false
+var _inc_rb := 0.0       # 1 + the tree's income
+var _inc_early := 0.0    # the run's pace curve
+var _inc_run := 0.0      # the run's twist x the megaproject perks
+var _inc_demand := {}
+var _inc_id := ""        # the company the three below are for
+var _inc_plain := 0.0
+var _inc_x := 0.0
+
+
+func _inc_start() -> void:
+	_inc_demand = demand()   # (may pick a new window's, by plain incomes)
+	_inc_rb = 1.0 + rb("income") + rb("all")
+	_inc_early = early_mult()
+	_inc_run = run_twist_x("biz") * mega_x("biz")
+	_inc_id = ""
+	_inc_live = true
+
+
 func biz_income(id: String, extras := true) -> float:
 	## extras false: the plain income (no condition bonus, twist or x2
 	## boost), used for base income, service costs and job pay.
 	if not biz.has(id):
 		return 0.0
-	var b := Data.business(id)
 	var s: Dictionary = biz[id]
-	var v := units_eff(id) * float(b["unit_income"]) * pow(float(b["stage_mult"]), int(s["stage"]) - 1)
-	v *= 1.0 + Data.BIZ_UP_STEP * float(s.get("ups", 0))
+	var stage := int(s["stage"])
+	var v := 0.0
+	var x := 0.0
+	if _inc_live and _inc_id == id:
+		v = _inc_plain
+		x = _inc_x
+	else:
+		var b := Data.business(id)
+		var units := int(s["units"])
+		var mb := int(s.get("mb", 0))
+		var mp := int(s.get("mp", 0))
+		# units_eff: a Premium counts as 1.8 Standards
+		v = (float(mb) * float(Data.MODELS[0][1]) + float(maxi(0, units - mb - mp)) + float(mp) * float(Data.MODELS[2][1])) * float(b["unit_income"]) * pow(float(b["stage_mult"]), stage - 1)
+		v *= 1.0 + Data.BIZ_UP_STEP * float(s.get("ups", 0))
+		x = Data.INCOME_SCALE
+		if not mergers.is_empty():
+			x *= merger_mult(id)
+		x *= global_mult()
+		x *= milestone_mult(id)
+		if not synergies.is_empty():
+			x *= synergy_mult(id)
+		x *= _inc_rb if _inc_live else 1.0 + rb("income") + rb("all")
+		x *= _inc_early if _inc_live else early_mult()
+		if _inc_live:
+			_inc_id = id
+			_inc_plain = v
+			_inc_x = x
 	if extras:
-		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
-		v *= demand_mult(id)   # 1.12.x: in demand or quiet for these few hours
-	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all")) * early_mult()
-	v *= run_twist_x("biz") * plan_stage_x(int(s["stage"])) * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
+		var e := 1.0 + Data.WELL_KEPT * clampf((clampf(float(s.get("cond", 1.0)), 0.0, 1.0) - Data.SERVICE_AT) / (1.0 - Data.SERVICE_AT), 0.0, 1.0)   # cond_factor: 1.3's well-kept bonus...
+		if id in TWISTED:
+			e *= twist_mult(id)   # ...the business's twist (1.0 when ignored)...
+		if id == GAMING_ID:
+			e *= house_pay(id)    # ...and the casino's edge
+		v *= e
+		v *= float(_inc_demand.get(id, 1.0)) if _inc_live else demand_mult(id)   # 1.12.x: in demand or quiet for these few hours
+	v *= x
+	v *= plan_stage_x(stage)   # the Specialist plan
+	v *= _inc_run if _inc_live else run_twist_x("biz") * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
 	if extras and ibost_active():
 		v *= 2.0
-	if s.get("manager", false) and not s.get("mgr_off", false) and int(s["stage"]) < Data.MAX_STAGE:
+	if s.get("manager", false) and not s.get("mgr_off", false) and stage < Data.MAX_STAGE:
 		v *= 1.0 - manager_cut()  # no cut once fully expanded
 	return v
 
@@ -940,10 +995,25 @@ func _wear(dt: float) -> void:
 	if not (dt > 0.0) or not is_finite(dt):
 		return
 	var sig := 0.0
-	for id in biz.keys():
-		var c := condition(id)
-		biz[id]["cond"] = maxf(0.0, c - wear_per_day(id) * dt / 86400.0)
-		sig += cond_factor(id)
+	var kept := 1.0 - Data.SERVICE_AT
+	for id in biz:
+		# condition(), wear_per_day() and cond_factor(), worked out in one go
+		# (every company, ten times a second).
+		var s: Dictionary = biz[id]
+		var c := clampf(float(s.get("cond", 1.0)), 0.0, 1.0)
+		var a := int(s.get("mb", 0))
+		var p := int(s.get("mp", 0))
+		var m := maxi(0, int(s["units"]) - a - p)
+		var n := float(a + m + p)
+		if n > 0.0:
+			var w := (float(a) * float(Data.MODELS[0][2]) + float(m) * float(Data.MODELS[1][2]) + float(p) * float(Data.MODELS[2][2])) / n
+			if id == "taxi" and night_on(id):
+				w *= Data.NIGHT_WEAR
+			if id == "factory" and twist_mode(id) == "electronics":
+				w *= Data.ELEC_WEAR
+			c = maxf(0.0, c - w * dt / 86400.0)
+		s["cond"] = c
+		sig += 1.0 + Data.WELL_KEPT * clampf((c - Data.SERVICE_AT) / kept, 0.0, 1.0)
 	# The bonus fades slowly: recalc only when it has moved a little.
 	if absf(sig - _wear_sig) > 0.0005:
 		_wear_sig = sig
@@ -1098,6 +1168,9 @@ func local_weekday() -> int:
 	return (int(floor((_tw_now() + float(_tz_bias_min) * 60.0) / 86400.0)) + 4) % 7
 
 
+const TWISTS_BY_CLOCK := ["shop", "food", "taxi"]   # _twist_raw reads the hour or the day (or a restock's time) for these only
+
+
 func twist_avg(id: String, t0: float, t1: float) -> float:
 	## The twist's average pay over a stretch of time (time away is priced
 	## by when it happened, not by the moment you come back).
@@ -1105,6 +1178,11 @@ func twist_avg(id: String, t0: float, t1: float) -> float:
 		return twist_mult(id)
 	var n := clampi(int((t1 - t0) / 900.0), 1, 96)
 	var sum := 0.0
+	if not (id in TWISTS_BY_CLOCK):   # the same at every hour: no need to ask 96 times
+		var same := twist_mult(id)
+		for k in n:
+			sum += same
+		return sum / float(n)
 	for k in n:
 		_tw_at = t0 + (t1 - t0) * (float(k) + 0.5) / float(n)
 		sum += twist_mult(id)
@@ -1352,6 +1430,8 @@ func _tick_jobs() -> void:
 	if excess > 0.0:
 		_hold_timers(excess)
 	for id in biz.keys():
+		if not biz[id].has("job"):
+			continue
 		var j := job(id)
 		if j.is_empty():
 			continue
@@ -1555,10 +1635,11 @@ func _managers_work() -> void:
 	## Managers start the next expansion as soon as a company is full and
 	## there's cash for it. They never buy units. (1.3: they also restock
 	## Gadgets; servicing happens as companies wear.)
+	if manager_on("shop") and twist_mode("shop") == "gadgets" and restock_left("shop") < 4.0 * 3600.0:
+		restock("shop")
 	for id in biz.keys():
-		if manager_on(id) and id == "shop" and twist_mode(id) == "gadgets" and restock_left(id) < 4.0 * 3600.0:
-			restock(id)
-	for id in biz.keys():
+		if not biz[id].get("manager", false) or int(biz[id]["stage"]) >= Data.MAX_STAGE:
+			continue   # (nothing left to expand at the last stage)
 		if manager_on(id) and int(biz[id]["units"]) >= capacity(id) and can_expand(id):
 			start_expansion(id)
 
@@ -3196,17 +3277,11 @@ func price(sym: String) -> float:
 
 
 func _stock(sym: String) -> Array:
-	for s in Data.STOCKS:
-		if s[0] == sym:
-			return s
-	return []
+	return Data.stock(sym)
 
 
 func _coin(sym: String) -> Array:
-	for c in Data.COINS:
-		if c[0] == sym:
-			return c
-	return []
+	return Data.coin(sym)
 
 
 func holding(book: Dictionary, sym: String) -> float:
@@ -6522,11 +6597,17 @@ func _div_base(sym: String) -> float:
 	## Each company has its own rate, worked on its base price, or on the live
 	## price when that is lower: a share bought in a dip pays its usual yield
 	## on what you paid, never double (1.3.x). Global and tree bonuses apply.
+	if _dv_live and _dv_base.has(sym):
+		return _dv_base[sym]
 	var s := _stock(sym)
 	if s.is_empty():
 		return 0.0
-	var on := minf(float(s[2]), price(sym)) if price(sym) > 0.0 else float(s[2])
-	return on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all"))
+	var p := price(sym)
+	var on := minf(float(s[2]), p) if p > 0.0 else float(s[2])
+	var v := on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all"))
+	if _dv_live:
+		_dv_base[sym] = v
+	return v
 
 
 func dividend_rate_day(sym: String) -> float:
@@ -6542,10 +6623,16 @@ func dividends_per_hour() -> float:
 	var own := _gm_live < 0.0
 	if own:
 		_gm_live = global_mult()
+	_dv_base = {}
+	_dv_live = true   # each share's base rate and holding bonus: once, not three times
 	_sb_live = _share_bonus_parts()
+	var sec := float(_sb_live["sector"])
+	var scale := float(_sb_live["scale"])
+	var total := float(_sb_live["total"])
 	var v := 0.0
 	for sym in shares.keys():
-		v += float(shares[sym]["qty"]) * dividend_rate(sym)
+		v += float(shares[sym]["qty"]) * (_div_base(sym) * (1.0 + (share_hold_bonus(sym) + sec) * scale) * total)   # as dividend_rate(sym)
+	_dv_live = false
 	_sb_live = {}
 	if own:
 		_gm_live = -1.0
@@ -6559,7 +6646,18 @@ func dividends_per_hour() -> float:
 # dividends (Data.SHARE_*). Together the bonuses pay at most DIV_BONUS_CAP of company income
 # (base dividends are never cut, so no save earns less than before).
 
+var _dv_live := false
+var _dv_base := {}   # sym -> _div_base, and "_" -> the tree's part, while dividends_per_hour runs
 var _sb_live := {}   # _share_bonus_parts() worked out once while dividends_per_hour runs
+
+
+func _hold_on(rec: Dictionary, most: float, dt: float) -> void:
+	## `dt` more seconds of keeping a share or a property, up to `most`.
+	var h = rec.get("held", 0.0)
+	if h is float and h >= 0.0 and h <= most:
+		rec["held"] = minf(most, h + dt)
+	else:
+		rec["held"] = minf(most, _held_s(rec, most / 86400.0) + dt)
 
 
 func _held_s(rec: Dictionary, max_days: float) -> float:
@@ -6678,100 +6776,19 @@ func _pay_dividends() -> void:
 		dividends_paid.emit(v)
 
 
+var _market_run: MarketRun = null
+
+
 func _market_tick(minutes := 1) -> void:
-	## One market step of `minutes` (1 normally, 60 for fast-forward while away).
-	var m := float(minutes)
-	var ticks := float(counters.get("market_ticks", 0))
-	# News effects fade slowly (half gone in about 20 days) and stay within limits,
-	# so prices can't run away over months of play.
-	var keep := pow(0.999976, m)
-	for k in moods.keys():
-		moods[k] = clampf(exp(log(maxf(float(moods[k]), 1e-6)) * keep), 0.2, 5.0)
-	# Random moves go into the fair price itself (a random walk), and the
-	# price follows it closely. So a dip isn't a promise of a bounce, and
-	# buy-low/sell-high on the chart has no built-in edge.
-	var follow := 1.0 - pow(0.5, m)
-	var lifts := sector_lifts()   # once a tick, one pass (a year of catch-up stays quick)
-	for s in Data.STOCKS:
-		var sym: String = s[0]
-		var vol: float = Data.SECTOR_VOL.get(s[4], 0.006)
-		moods[sym] = clampf(float(moods.get(sym, 1.0)) * exp(randfn(0.0, vol * 0.45 * sqrt(m))), 0.2, 5.0)
-		var fair := float(s[2]) * exp(Data.STOCK_GROWTH * ticks) * float(moods.get(sym, 1.0)) * float(moods.get(s[4], 1.0)) * float(lifts.get(s[4], 1.0))
-		_step(sym, fair, follow, vol * 0.04 * sqrt(m))
-	# 1.7 step 3: the crypto mood first (its own random numbers): it may end
-	# now, with its sharp move the other way, and it sets this step's swing
-	# and tilt. Then meme coins' own jumps.
-	var mvol := 1.0
-	var m_lift := 0.0   # this step's mood lift and its chance of ending (H1: each coin's tilt is set from them)
-	var m_end := 0.0
-	if not market_plain:
-		var mr := RandomNumberGenerator.new()
-		mr.seed = hash([house_seed, int(ticks), "mkt"])
-		m_lift = float(Data.MOODS[coin_mood()]["lift"])
-		m_end = mood_end_chance(coin_mood(), m)
-		_mood_step(m, mr)
-		mvol = float(Data.MOODS[coin_mood()]["vol"])
-		_meme_jumps(m, mr)
-	# Two passes: the shared random numbers are drawn in the same order as
-	# ever (a coin's trend, its move, its price noise), then each coin's move
-	# is mixed with Bitcoin's in the same minute (Data.COIN_BETA).
-	var draws := {}
-	for c in Data.COINS:
-		var sym: String = c[0]
-		# Coins wander in boom and bust phases that change every few hours.
-		# 1.4: trends and news scale with the coin's own risk (COIN_RISK_MID is
-		# a middling coin), so a low-risk coin really moves less than a wild one.
-		if not trends.has(sym) or randf() < m / 180.0:
-			trends[sym] = randfn(0.0, 0.0002 * float(c[3]) / Data.COIN_RISK_MID * (1.0 if market_plain else Data.MOOD_TREND))
-		draws[sym] = [randfn(0.0, 1.0), randfn(0.0, 1.0)]
-	var zb: float = draws["BTC"][0] if draws.has("BTC") else 0.0
-	for c in Data.COINS:
-		var sym: String = c[0]
-		var z: float = draws[sym][0]
-		var sd := float(c[3]) * 0.2 * sqrt(m)
-		var f_log := float(fair_log.get(sym, log(float(c[2])))) + float(trends[sym]) * m
-		if not market_plain:
-			var b := coin_beta(sym)
-			z = b * zb + sqrt(maxf(0.0, 1.0 - b * b)) * z
-			sd *= Data.MOOD_NOISE * mvol * (Data.MEME_CALM if sym in Data.MEME_COINS else 1.0)
-			# H1 (1.7): every move is fair in money, not only in log terms.
-			# A walk with no drift in log grows in money (by half its
-			# variance), and a spread of coins rebalanced every day harvested
-			# that at about 3.6% a day. So the walk gives back half its
-			# variance, and the mood's tilt is set so that the tilt and the
-			# end move cancel in money (the tilt is a little smaller in a Bull
-			# run, a little bigger in a Crash). A coin's price is then a fair
-			# bet from any moment: its expected value stays flat, its typical
-			# path drifts slowly down (as real coins do), and holding or
-			# rebalancing coins has no edge beyond luck (market_test).
-			f_log += mood_tilt(m_lift, m_end, sym) - 0.5 * sd * sd
-		f_log += sd * z
-		# No pull back home (1.1): any pull made dips bounce, which the market
-		# test caught. Coins wander freely within wide limits (x20 either way).
-		# 1.7 H1: no real floor under a coin now: a fair coin drifts down
-		# slowly, and a floor would turn into a one-way bet (it can rise, not
-		# fall). The only one is far below any save (Data.COIN_FLOOR_LOG), so
-		# the numbers stay finite.
-		var anchor := log(float(c[2])) + float(coin_shift.get(sym, 0.0))
-		fair_log[sym] = clampf(f_log, anchor - 3.0, anchor + 3.0) if market_plain else clampf(f_log, anchor - Data.COIN_FLOOR_LOG, anchor + 3.0)
-		coin_shift[sym] = float(coin_shift.get(sym, 0.0)) * pow(0.99995, m)
-		var fair := exp(float(fair_log[sym]))
-		var p := price(sym)
-		if p <= 0.0:
-			p = fair
-		# 1.7: a coin's price meets its fair price at once. Following it half
-		# way each minute left half of every move for the next minute, and
-		# buying after a rising minute paid about 0.3% a trade (4% a day).
-		# The old market (the robot's SIM_MKT_PLAIN) keeps its follow.
-		var cf := follow if market_plain else 1.0
-		p *= exp((log(fair) - log(p)) * cf + float(c[3]) * 0.03 * sqrt(m) * float(draws[sym][1]))
-		prices[sym] = p
-	for k in mine_eff.keys():
-		# Mining news wears off over about two days.
-		mine_eff[k] = 1.0 + (float(mine_eff[k]) - 1.0) * pow(0.9995, m)
-	if randf() < m / Data.NEWS_EVERY_MIN:
-		_news_event()
-	_market_after()   # 1.7 step 3: all-time highs and price alerts
+	## One market step of `minutes` (1 normally): MarketRun has the rules of
+	## how prices move.
+	_runner().tick(minutes)
+
+
+func _runner() -> MarketRun:
+	if _market_run == null:
+		_market_run = MarketRun.new(self)
+	return _market_run
 
 
 static var _sector_most := {}
@@ -6808,49 +6825,13 @@ func sector_lift(sector: String) -> float:
 	return float(sector_lifts().get(sector, 1.0))
 
 
-func _step(sym: String, fair: float, pull: float, noise: float) -> void:
-	var p := price(sym)
-	if p <= 0.0:
-		p = fair
-	p *= exp((log(fair) - log(p)) * pull + randfn(0.0, noise))
-	prices[sym] = p
-
-
-func _record_prices(minutes: int) -> void:
-	## Adds a point to each history. 15-minute steps (catching up) feed the
-	## day and week charts directly.
-	_heavy_cache.clear()
-	var t := int(counters.get("market_ticks", 0))
-	for sym in prices.keys():
-		_push(price_hist, sym, MARKET_HIST)
-		if minutes >= 15 or t % 15 == 0:
-			_push(hist_q, sym, HIST_Q)
-		if t % 60 == 0:
-			_push(hist_h, sym, HIST_H)
-		if t % 360 == 0:
-			_push(hist_m, sym, HIST_M)
-	_bot_watch()   # 1.8: the Bot Trader's safety net after every market step, live or catching up
-
-
-func _catch_up(quarters: int, end_t: float) -> void:
+func _catch_up(quarters: int, end_t: float, then := 0) -> void:
 	## Fast-forwards the market in 15-minute steps without news pop-ups.
+	## then: the single minutes the caller runs straight after.
 	_quiet = true
-	for i in quarters:
-		# Stay on 15-minute marks so the hourly chart gets every 4th step.
-		counters["market_ticks"] = floorf(float(counters.get("market_ticks", 0)) / 15.0) * 15.0 + 15.0
-		_tick_t = end_t - float(quarters - 1 - i) * 900.0
-		_market_tick(15)
-		_record_prices(15)
+	_runner().run(quarters, 15, true, end_t, then)
 	_tick_t = -1.0
 	_quiet = false
-
-
-func _push(store: Dictionary, sym: String, cap: int) -> void:
-	var h: Array = store.get(sym, [])
-	h.append(_sig(prices[sym]))
-	while h.size() > cap:
-		h.pop_front()
-	store[sym] = h
 
 
 static func sig6(v: float) -> float:
@@ -6953,12 +6934,9 @@ func _init_market() -> void:
 	if price_hist.is_empty() or hist_h.is_empty():
 		# Give a new market a week of believable history.
 		var saved := prices.duplicate()
-		_catch_up(HIST_H * 4, now() - 7200.0)
+		_catch_up(HIST_H * 4, now() - 7200.0, 120)
 		_quiet = true
-		for i in 120:
-			_bump("market_ticks")
-			_market_tick()
-			_record_prices(1)
+		_runner().run(120, 1)
 		_quiet = false
 		news.clear()
 		_heavy_cache.clear()
@@ -7124,19 +7102,12 @@ static func mood_end_chance(id: String, m: float) -> float:
 	return 1.0 - exp(-m / (float(Data.MOODS[id]["hours"]) * 60.0))
 
 
-func _mood_step(m: float, rng: RandomNumberGenerator) -> float:
-	## One market step of the mood: it may end now, and if it does the coins
-	## give the lift back at once. Returns the old tilt for a middling coin
-	## (lift x the chance of ending); the market now tilts each coin by
-	## mood_tilt() (H1), so on average the tilt and the end cancel in money,
-	## whatever the mood shows.
-	var id := coin_mood()
-	var p_end := mood_end_chance(id, m)
+func _mood_ends(id: String, rng: RandomNumberGenerator) -> void:
+	## The mood `id` ends in this market step: the coins give its lift back
+	## at once, then the next mood is drawn. The market tilts each coin by
+	## mood_tilt() while a mood lasts (H1), so on average the tilt and the end
+	## cancel in money, whatever the mood shows.
 	var lift := float(Data.MOODS[id]["lift"])
-	var tilt := lift * p_end
-	if rng.randf() >= p_end:
-		return tilt
-	# It ends: the sharp move the other way, then the next mood.
 	if lift != 0.0:
 		for c in Data.COINS:
 			var f := exp(-lift * mood_scale(c[0]))
@@ -7161,20 +7132,6 @@ func _mood_step(m: float, rng: RandomNumberGenerator) -> float:
 	if Data.MOOD_END.has(id):
 		text = "%s. Now: %s" % [Data.MOOD_END[id], mood_name(next)]
 	_add_news({"text": text, "sym": "", "pct": 0.0, "mood": next}, true)
-	return tilt
-
-
-func _meme_jumps(m: float, rng: RandomNumberGenerator) -> void:
-	## Meme coins jump on their own now and then, up or down alike (the same
-	## size in log terms, so a jump is no tip either way).
-	var p := 1.0 - exp(-m * Data.MEME_JUMP_H / 60.0)
-	for sym in Data.MEME_COINS:
-		if rng.randf() >= p or Data.coin(sym).is_empty():
-			continue
-		var a := rng.randf_range(Data.MEME_JUMP[0], Data.MEME_JUMP[1])
-		var j := a * (1.0 if rng.randf() < 0.5 else -1.0) + log(fair_move(exp(a)))   # H1: fair in money
-		fair_log[sym] = float(fair_log.get(sym, log(float(Data.coin(sym)[2])))) + j
-		prices[sym] = price(sym) * exp(j)
 
 
 func _add_news(item: Dictionary, signal_it: bool) -> void:
@@ -7440,12 +7397,7 @@ func prop_lease() -> float:
 func prop_rent(i: int) -> float:
 	if not prop_owned(i):
 		return 0.0
-	var extra := 0.0
-	var imps: Array = props[str(i)]["imps"]
-	for k in range(imps.size()):
-		if imps[k]:
-			extra += float(Data.IMPROVEMENTS[k][2])
-	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
 
 
 func prop_held_days(i: int) -> float:
@@ -7547,10 +7499,31 @@ func props_value() -> float:
 
 
 func rent_per_hour() -> float:
+	## Every property's prop_rent(), with what they all share worked out once.
+	if props.is_empty():
+		return 0.0
+	var gm := global_mult()
+	var tree := 1.0 + rb("rent") + rb("all")
+	var tw := run_twist_x("rent")
+	var mx := mega_x("rent")
+	var lease := prop_lease()
 	var v := 0.0
 	for k in props.keys():
-		v += prop_rent(int(k))
+		var i := int(k)
+		if not prop_owned(i):
+			continue
+		v += prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * gm * tree * tw * mx + lease
 	return v
+
+
+func prop_extra(i: int) -> float:
+	## The extra rent from a property's improvements (0.15 = 15%).
+	var extra := 0.0
+	var imps: Array = props[str(i)]["imps"]
+	for k in range(imps.size()):
+		if imps[k]:
+			extra += float(Data.IMPROVEMENTS[k][2])
+	return extra
 
 
 # ==== collections =========================================================
@@ -8319,9 +8292,11 @@ func recalc() -> void:
 	_gm_live = global_mult()
 	var b := 0.0
 	var plain := 0.0
+	_inc_start()
 	for id in biz.keys():
 		b += biz_income(id)
 		plain += biz_income(id, false)
+	_inc_live = false
 	_income_parts["biz"] = b   # the share bonus cap reads this company income
 	_income_parts["plain"] = safe_money(plain)   # 1.12.x: leases read plain company income
 	var d := dividends_per_hour()
@@ -9473,17 +9448,12 @@ func advance(dt: float, earn_income := true) -> void:
 		var recent := mini(minutes, 120)
 		var quarters := mini((minutes - recent) / 15, HIST_H * 4)
 		if quarters > 0:
-			_catch_up(quarters, now() - float(recent) * 60.0)
+			_catch_up(quarters, now() - float(recent) * 60.0, recent)
 		var catching_up := recent > 2
 		if catching_up:
 			_quiet = true
 		_save_soon = true   # prices moved: keep them, so a restart can't re-roll them
-		for i in recent:
-			_bump("market_ticks")
-			if catching_up:
-				_tick_t = now() - float(recent - 1 - i) * 60.0
-			_market_tick()
-			_record_prices(1)
+		_runner().run(recent, 1, true, now() if catching_up else -1.0)
 		_tick_t = -1.0
 		_quiet = false
 		recalc()
@@ -11009,11 +10979,11 @@ func _accrue(dt: float) -> void:
 	# clock forward can't age them.
 	if dt > 0.0:
 		var sh_max := Data.SHARE_HOLD_DAYS * 86400.0
-		for sym in shares.keys():
-			shares[sym]["held"] = minf(sh_max, _held_s(shares[sym], Data.SHARE_HOLD_DAYS) + dt)
+		for sym in shares:
+			_hold_on(shares[sym], sh_max, dt)
 		var pr_max := Data.PROP_GROW_DAYS * 86400.0
-		for k in props.keys():
-			props[k]["held"] = minf(pr_max, _held_s(props[k], Data.PROP_GROW_DAYS) + dt)
+		for k in props:
+			_hold_on(props[k], pr_max, dt)
 	## Dividends earned so far, staking rewards and mining (both paid in coins).
 	for sym in ([mine_target] if mine_target != "" else []):
 		var got := mine_per_hour(sym) * dt / 3600.0
@@ -11023,8 +10993,8 @@ func _accrue(dt: float) -> void:
 		_tick_installs(dt)   # 1.7: downloads move on paid time only
 		_tick_videos(dt)     # 1.7 step 2: edits, uploads, views and sponsors too
 		_tick_halving(dt)    # 1.7 step 3: the Bitcoin halving counts paid time
-	for sym in coins.keys():
-		var st := staked(sym)
+	for sym in coins:
+		var st := float(coins[sym].get("staked", 0.0))
 		if st > 0.0:
 			var gain := st * stake_rate(sym) * _stake_scale() * dt / 3600.0
 			coins[sym]["staked"] = st + gain

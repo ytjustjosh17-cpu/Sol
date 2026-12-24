@@ -470,11 +470,8 @@ func _load_case(g, text: String) -> Dictionary:
 	_put_text("user://save.json", text)
 	g.load_game()
 	if not g.save_blocked:
-		for i in 4:
-			g.counters["market_ticks"] = float(g.counters.get("market_ticks", 0)) + 15
-			g._market_tick(15)
+		g._runner().run(4, 15)
 		g.recalc()
-		g._record_prices(15)
 		g.net_worth()
 		g.save_json()
 	return _core(g)

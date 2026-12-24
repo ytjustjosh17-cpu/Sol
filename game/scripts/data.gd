@@ -1582,10 +1582,17 @@ static func synergy(id: String) -> Array:
 
 
 static func coin(sym: String) -> Array:
-	for c in COINS:
-		if c[0] == sym:
-			return c
-	return []
+	if _coin_at.is_empty():
+		for c in COINS:
+			_coin_at[c[0]] = c
+	return _coin_at.get(sym, [])
+
+
+static func stock(sym: String) -> Array:
+	if _stock_at.is_empty():
+		for s in STOCKS:
+			_stock_at[s[0]] = s
+	return _stock_at.get(sym, [])
 
 
 # ---- 1.3: models and wear --------------------------------------------------
@@ -1703,16 +1710,16 @@ static func biz_ups(id: String) -> Array:
 	return BIZ_UPS.get(id, BIZ_UPS_DEFAULT)
 
 
+static var _biz_at := {}     # id -> its record: looked up thousands of times a second
+static var _coin_at := {}
+static var _stock_at := {}
+
+
 static func business(id: String) -> Dictionary:
-	for b in BUSINESSES:
-		if b["id"] == id:
-			return b
-	for b in FRONTIER:
-		if b["id"] == id:
-			return b
-	if id == GAMING["id"]:
-		return GAMING
-	return {}
+	if _biz_at.is_empty():
+		for b in [GAMING] + FRONTIER + BUSINESSES:
+			_biz_at[b["id"]] = b
+	return _biz_at.get(id, {})
 
 
 static func edge_draw(edge: float, sweet: float) -> float:

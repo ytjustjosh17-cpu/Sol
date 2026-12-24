@@ -2,6 +2,7 @@ extends SceneTree
 ## Speed bench: how long each main part of the game takes, in ms (median of
 ## several runs, fixed seed). docs/PERFORMANCE.md has the tables.
 ##   xvfb-run -a $G --path . -s res://tests/bench_test.gd [-- --quick] [-- --json=PATH]
+## --only=state,casino,landfall,pages,live,draw runs just those parts.
 ## Headless works too (page frames then have no drawing). tools/bench.sh runs
 ## this plus the cold start, the pacing robot and the web pack size.
 ## Every line is "BENCH <key> <ms>" (parsed by tools/bench.sh).
@@ -19,6 +20,7 @@ var results := {}   # key -> ms
 var runs := 7
 var check := false
 var fails := 0
+var only: PackedStringArray = []   # --only=: the parts to run (all when empty)
 var cold := false   # --cold: no warm-up, first opens compile on the spot (before 1.11.12)
 
 
@@ -33,6 +35,8 @@ func _initialize() -> void:
 			cold = true
 		elif a.begins_with("--json="):
 			json_out = a.substr(7)
+		elif a.begins_with("--only="):
+			only = a.substr(7).split(",")
 	if quick:
 		runs = 3
 	_run.call_deferred()
@@ -188,6 +192,10 @@ func _bench_page(key: String, make: Callable) -> void:
 	_note("page_frame_" + key, median(frames))
 
 
+func _wants(part: String) -> bool:
+	return only.is_empty() or part in only
+
+
 func _bench_pages() -> void:
 	Engine.max_fps = 0
 	OS.low_processor_usage_mode = false
@@ -217,26 +225,95 @@ func _bench_pages() -> void:
 		for x in _procs:
 			worst = maxf(worst, float(x))
 		_note("warm_worst_frame", worst)
-	await _bench_page("earn", func(): return load("res://scripts/earn_page.gd").new())
-	await _bench_page("business", func(): return load("res://scripts/business_page.gd").new())
-	await _bench_page("invest", func(): return Lazy.page(Lazy.INVEST_PAGE))
-	await _bench_page("items", func(): return Lazy.page(Lazy.ITEMS_PAGE))
-	await _bench_page("profile", func(): return Lazy.page(Lazy.PROFILE_PAGE))
-	await _bench_page("rebirth", func(): return Lazy.page(Lazy.REBIRTH_PAGE))
-	await _bench_page("casino", func(): return Lazy.casino_page())
-	await _bench_page("pc_desktop", func(): return Lazy.pc_desktop())
-	for app in ["stocks", "miner", "landfall", "tube"]:
-		await _bench_page("pc_" + app, func(): return _app_page(app))
-	var games := {"slots": ["res://scripts/slots_page.gd", "classic"], "forge": ["res://scripts/forge_page.gd", "forge"],
-		"plinko": ["res://scripts/plinko_page.gd", ""], "roulette": ["res://scripts/roulette_page.gd", ""],
-		"blackjack": ["res://scripts/blackjack_page.gd", ""]}
-	for k in games:
-		var path: String = games[k][0]
-		var arg: String = games[k][1]
-		await _bench_page("game_" + k, func(): return load(path).new(arg) if arg != "" else load(path).new())
-	await _bench_scroll()
-	await _bench_live()
-	await _bench_plinko()
+	if _wants("pages"):
+		await _bench_page("earn", func(): return load("res://scripts/earn_page.gd").new())
+		await _bench_page("business", func(): return load("res://scripts/business_page.gd").new())
+		await _bench_page("invest", func(): return Lazy.page(Lazy.INVEST_PAGE))
+		await _bench_page("items", func(): return Lazy.page(Lazy.ITEMS_PAGE))
+		await _bench_page("profile", func(): return Lazy.page(Lazy.PROFILE_PAGE))
+		await _bench_page("rebirth", func(): return Lazy.page(Lazy.REBIRTH_PAGE))
+		await _bench_page("casino", func(): return Lazy.casino_page())
+		await _bench_page("pc_desktop", func(): return Lazy.pc_desktop())
+		for app in ["stocks", "miner", "landfall", "tube"]:
+			await _bench_page("pc_" + app, func(): return _app_page(app))
+		var games := {"slots": ["res://scripts/slots_page.gd", "classic"], "forge": ["res://scripts/forge_page.gd", "forge"],
+			"plinko": ["res://scripts/plinko_page.gd", ""], "roulette": ["res://scripts/roulette_page.gd", ""],
+			"blackjack": ["res://scripts/blackjack_page.gd", ""]}
+		for k in games:
+			var path: String = games[k][0]
+			var arg: String = games[k][1]
+			await _bench_page("game_" + k, func(): return load(path).new(arg) if arg != "" else load(path).new())
+	if _wants("draw"):
+		await _bench_draw()
+	if _wants("live"):
+		await _bench_scroll()
+		await _bench_live()
+		await _bench_plinko()
+
+
+static func p99(a: Array) -> float:
+	var s := a.duplicate()
+	s.sort()
+	return float(s[mini(s.size() - 1, int(ceil(s.size() * 0.99)) - 1)]) if not s.is_empty() else 0.0
+
+
+func _bench_draw() -> void:
+	## What each screen costs to show: nodes, and draw calls, items and
+	## primitives in one drawn frame (the renderer's own counts, the same on
+	## any machine), memory, and the slowest frames (p99 of the process time)
+	## while the tab opens and while it scrolls.
+	var screens := {"earn": 0, "business": 1, "invest": 2, "items": 3, "profile": 4}
+	for k in screens:
+		# Opening: the frames from the tap on, a few visits.
+		var opening: Array = []
+		for v in runs:
+			main.show_page(0 if int(screens[k]) != 0 else 1)
+			for i in 25:
+				await process_frame
+			_procs = []
+			_on = true
+			main.show_page(int(screens[k]))
+			for i in 25:
+				await process_frame
+			_on = false
+			opening.append_array(_procs)
+		_note("open_p99_" + k, p99(opening))
+		_draw_info(k, main.page(int(screens[k])))
+		var sc: ScrollContainer = null
+		for n in (main.page(int(screens[k])) as Node).find_children("*", "ScrollContainer", true, false):
+			if (n as Control).is_visible_in_tree() and (n as ScrollContainer).get_v_scroll_bar().max_value > (n as Control).size.y:
+				sc = n
+				break
+		if sc != null:
+			var fr: Array = await _frames(150, func(i): sc.scroll_vertical = (i * 23) % 3000)
+			_note("scroll_%s" % k, median(fr))
+			_note("scroll_p99_%s" % k, p99(fr))
+			sc.scroll_vertical = 0
+	main.show_page(0)
+	for i in 25:
+		await process_frame
+	var pages := {"rebirth": func(): return Lazy.page(Lazy.REBIRTH_PAGE), "casino": func(): return Lazy.casino_page(),
+		"pc_desktop": func(): return Lazy.pc_desktop(), "pc_stocks": func(): return _app_page("stocks"),
+		"roulette": func(): return load("res://scripts/roulette_page.gd").new(), "slots": func(): return load("res://scripts/slots_page.gd").new("classic")}
+	for k in pages:
+		var pg: Control = (pages[k] as Callable).call()
+		main.push(pg, true)
+		for i in 40:
+			await process_frame
+		_draw_info(k, pg)
+		main.pop()
+		for i in 25:
+			await process_frame
+	_note("memory_mb", Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)
+	_note("nodes_all", Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+
+
+func _draw_info(k: String, pg: Node) -> void:
+	RenderingServer.force_draw(false)
+	_note("draw_calls_" + k, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	_note("draw_items_" + k, Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+	_note("draw_prims_" + k, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	_note("nodes_" + k, float(pg.find_children("*", "", true, false).size()) + 1.0)
 
 
 func _app_page(app: String) -> Control:
@@ -475,10 +552,14 @@ func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	if check:
 		_check_same()
-	_bench_state()
-	_bench_casino_math()
-	_bench_landfall()
-	await _bench_pages()
+	if _wants("state"):
+		_bench_state()
+	if _wants("casino"):
+		_bench_casino_math()
+	if _wants("landfall"):
+		_bench_landfall()
+	if _wants("pages") or _wants("live") or _wants("draw"):
+		await _bench_pages()
 	print("NOTE  bench took %.1f s" % (float(Time.get_ticks_msec() - t0) / 1000.0))
 	if check:
 		_check_warm()

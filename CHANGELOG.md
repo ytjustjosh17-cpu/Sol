@@ -1,5 +1,10 @@
 # Changelog
 
+## Speed round 2
+
+- Coming back after days away is about five times quicker to work out, with exactly the same prices and pay.
+- The game's own sums (income, shares, rent, wear) take less of your phone's time.
+
 ## A tree you steer, and calmer pages
 
 - Spend points now asks where: a bit of each, or all in one branch, with what each choice gives. Nothing closes for good.
