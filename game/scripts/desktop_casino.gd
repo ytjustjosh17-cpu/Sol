@@ -391,11 +391,23 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	var f := get_viewport().gui_get_focus_owner()
 	if (f is LineEdit or f is TextEdit) and f.is_visible_in_tree():
 		return
-	var i := KEYS.find(k.keycode)
+	var i := key_index(k)
 	if i < 0 or i >= CasinoPage.GAMES.size():
 		return
 	get_viewport().set_input_as_handled()
 	page._on_game(String(CasinoPage.GAMES[i][0]))
+
+
+static func key_index(k: InputEventKey) -> int:
+	## Which game a key opens (its place in floor order, or -1): the key
+	## itself, the same key on the number pad, or the key in that place on the
+	## board (a layout where the digit is a shifted one).
+	var i := KEYS.find(k.keycode)
+	if i < 0 and k.keycode >= KEY_KP_0 and k.keycode <= KEY_KP_9:
+		i = KEYS.find(KEY_0 + int(k.keycode - KEY_KP_0))
+	if i < 0 and k.keycode == KEY_NONE:
+		i = KEYS.find(k.physical_keycode)
+	return i
 
 
 static func last_text(at: float) -> String:

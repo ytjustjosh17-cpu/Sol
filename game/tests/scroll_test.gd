@@ -519,6 +519,47 @@ func _run() -> void:
 	_ok(rp._podium != null and rp._podium.is_visible_in_tree(), "rivals: the top-3 podium shows")
 	main.pop()
 	await create_timer(0.5).timeout
+	# Round 3: at 360x640 the pinned "You" row never lies over the rival just above
+	# you, and the guide's slim line never lies over the pin.
+	root.size = Vector2i(360, 640)
+	await create_timer(0.5).timeout
+	g.ui["guide_done"] = false
+	g.ui["guide_step"] = 5
+	g.ui["guide_replay"] = true
+	var rgd := Guide.new()
+	rgd.main = main
+	main.add_child(rgd)
+	var rp2 = RivalsPage.new()
+	main.push(rp2)
+	await create_timer(0.9).timeout
+	var bad_over := 0
+	var bad_guide := 0
+	var shown_n := 0
+	var vmax := int(rp2.scroll.get_v_scroll_bar().max_value)
+	for v in range(0, vmax + 1, 24):
+		rp2.scroll.scroll_vertical = v
+		await create_timer(0.03).timeout
+		rp2._place_pin()
+		if rp2._pin.visible:
+			shown_n += 1
+			var pr2: Rect2 = rp2._pin.get_global_rect()
+			var gcr: Rect2 = rgd._card.get_global_rect()
+			if rgd._card.visible and gcr.size.y > 0.0 and gcr.intersects(pr2):
+				bad_guide += 1
+			var idx: int = rp2._me.get_index()
+			if idx > 0:
+				var above: Control = rp2._me.get_parent().get_child(idx - 1)
+				var ar: Rect2 = above.get_global_rect()
+				var vr: Rect2 = rp2.scroll.get_global_rect()
+				if ar.intersects(pr2) and ar.intersects(vr):
+					bad_over += 1
+	_ok(shown_n > 0 and bad_over == 0, "rivals: the pinned You row never covers the rival above you (%d of %d scroll steps)" % [bad_over, shown_n])
+	_ok(bad_guide == 0, "rivals: the guide line never lies over the pinned row (%d of %d)" % [bad_guide, shown_n])
+	rgd.queue_free()
+	g.ui["guide_done"] = true
+	main.pop()
+	root.size = Vector2i(390, 844)
+	await create_timer(0.6).timeout
 	main.show_page(2)
 	await create_timer(0.4).timeout
 	var ivp = main.page(2)
@@ -791,6 +832,66 @@ func _hunt_c(g, main) -> void:
 	gd._step = 9
 	_ok(gd._step_text() != "" and not gd._installer_open(), "guide: step 10 has words and the installer is not open")
 	gd.free()
+	# Round 3: the last step never waits on a price; it names the free Notepad.
+	var keep_cash: float = g.cash
+	g.cash = 0.0
+	var gd2 := Guide.new()
+	gd2.main = main
+	gd2._step = 9
+	_ok(gd2._step_text().contains("Notepad"), "guide: step 10 with no cash says Notepad is free (%s)" % gd2._step_text())
+	gd2.free()
+	g.cash = keep_cash
+	# Round 3: on a company page of a small screen the +1 is scrolled above the guide line.
+	if not g.biz.is_empty():
+		root.size = Vector2i(360, 640)
+		await create_timer(0.5).timeout
+		g.ui["guide_done"] = false
+		g.ui["guide_step"] = 3
+		g.ui["guide_replay"] = true
+		var bk0: Dictionary = g.biz.duplicate(true)
+		for bid in g.biz.keys():
+			g.biz[bid]["units"] = 1   # the "buy units" step only runs while no company has two
+			g.biz[bid]["stage"] = 1
+		var gd3 := Guide.new()
+		gd3.main = main
+		main.add_child(gd3)
+		main.push(BusinessDetail.new(String(g.biz.keys()[0])))
+		await create_timer(1.2).timeout
+		var buy: Control = (main._stack.back() as BusinessDetail)._buy
+		var line: Rect2 = gd3._card.get_global_rect()
+		_ok(buy.get_global_rect().end.y <= line.position.y + 1.0 and buy.get_global_rect().position.y >= 0.0, "guide: the +1 is not under the guide line on a company page at 360x640 (buy %s, line %s)" % [buy.get_global_rect(), line])
+		_ok(gd3._step == 3 and gd3._ring.size != Vector2.ZERO, "guide: the +1 step is on and rings the button (step %d, ring %s)" % [gd3._step, gd3._ring])
+		g.biz = bk0
+		gd3.queue_free()
+		main.pop()
+		g.ui["guide_done"] = true
+		root.size = Vector2i(390, 844)
+		await create_timer(0.5).timeout
+	# Round 3: Profile's Money list has a Loan row (a minus) and its shares add up to 100.
+	var sh: Array = ProfilePage.shares([50.0, 30.0, 20.0 / 3.0 * 2.0, 1.0, 0.0, 0.0, 0.0])
+	var sh_sum := 0
+	for x in sh:
+		sh_sum += int(x)
+	_ok(sh_sum == 100, "profile: the money shares add up to 100 (%s = %d)" % [str(sh), sh_sum])
+	if not root.get_node("Kit").desktop:
+		var had_loan: bool = not g.loan().is_empty()
+		if not had_loan:
+			g.cash = maxf(g.cash, 1.0e6)
+			g.take_loan(minf(1000.0, g.loan_limit()))
+		main.show_page(4)
+		await create_timer(0.6).timeout
+		var pp = main.page(4)
+		pp.refresh()
+		await create_timer(0.2).timeout
+		var ll: Control = pp.find_child("LoanLine", true, false)
+		_ok(ll != null and ll.is_visible_in_tree() and not g.loan().is_empty(), "profile: with a loan the Money list has a Loan row")
+		if ll != null:
+			var lv: Label = ll.get_child(2)
+			_ok(lv.text.begins_with("-") and lv.get_theme_color("font_color") == UI.DOWN, "profile: the Loan row is a minus in the token colour (%s)" % lv.text)
+		var pct_sum := 0
+		for m in pp._money:
+			pct_sum += int(String((m[3] as Label).text).trim_suffix("%"))
+		_ok(pct_sum <= 100, "profile: the shares shown add up to at most 100 (%d)" % pct_sum)
 	main.show_page(0)
 	await create_timer(0.3).timeout
 

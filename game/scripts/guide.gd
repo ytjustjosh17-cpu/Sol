@@ -157,14 +157,13 @@ func _step_text() -> String:
 		"app":
 			# 1.12.x: set prices. Name the cheapest paid app while it is out of
 			# reach, so the step never ends where nothing can be bought.
+			# 1.12.x: the step ends once App Installer is open (or an app is in), so
+			# it never waits on a price. Notepad is free.
+			if _in_my_pc():
+				return "Open App Installer to finish (Notepad is free)"
 			var cheap := _cheapest_app()
 			if cheap != "" and Game.cash < Game.app_price(cheap):
-				return "%s to %s for %s, or install Notepad free" % [tap, Game.money_short(Game.app_price(cheap)), String(Data.pc_app(cheap)["name"])]
-			# C8: the words follow where the player is (they went stale once the installer was open)
-			if _installer_open():
-				return "Pick an app and install it"
-			if _in_my_pc():
-				return "Open App Installer, then install an app"
+				return "Open My PC, then App Installer: Notepad is free"
 	return String(STEPS[_step][1])
 
 
@@ -307,6 +306,8 @@ func _done(key: String) -> bool:
 		"items": return main != null and main._current in [3, 6]
 		"pc": return Game.pc_owned()
 		"app":
+			if _installer_open():
+				return true   # App Installer open: the step is done (Notepad is free; paid apps can wait)
 			for a in Data.PC_APPS:
 				if not bool(a["builtin"]) and (Game.app_installed(String(a["id"])) or Game.app_installing(String(a["id"])) >= 0.0):
 					return true
@@ -406,12 +407,46 @@ func _target_rect(t: String) -> Rect2:
 				c = main._nav._buttons[i]
 	if c == null or not c.is_visible_in_tree():
 		return Rect2()
+	if t == "buy" or t == "first_biz":
+		_bring_into_view(c)
 	var g := c.get_global_rect()
 	var r := Rect2(g.position - global_position, g.size)
 	# C8: a ring whose thing is not on the screen (a desktop icon scrolled or laid out beyond it) is no ring
 	if not Rect2(Vector2.ZERO, size).has_point(r.get_center()):
 		return Rect2()
 	return r
+
+
+var _seen_id := 0
+var _seen_t0 := 0.0
+
+
+func _bring_into_view(c: Control) -> void:
+	## The slim line sits over the foot of a page, and a company page is taller
+	## than a small screen: scroll the thing to tap above the line. It acts
+	## for the first moments after the control shows (the page slides in and
+	## settles); after that the player is free to scroll away.
+	var id := c.get_instance_id()
+	if id != _seen_id:
+		_seen_id = id
+		_seen_t0 = _t
+	if _t - _seen_t0 > 2.5:
+		return
+	var sc: Node = c.get_parent()
+	while sc != null and not sc is ScrollContainer:
+		sc = sc.get_parent()
+	if sc == null:
+		return
+	var limit := size.y - 100.0   # above the tab bar and the line
+	if _slim and not Kit.desktop:
+		# Where _place_slim will put the line (its position may not be set yet).
+		var foot := size.y - 92.0
+		if main != null and main._nav != null and not Kit.rail:
+			foot = (main._nav as Control).get_global_rect().position.y - global_position.y - 6.0
+		limit = foot - maxf(_card.size.y, 31.0) - 8.0
+	var over := c.get_global_rect().end.y - global_position.y - limit
+	if over > 0.0:
+		(sc as ScrollContainer).scroll_vertical += int(ceil(over))
 
 
 func _process(delta: float) -> void:

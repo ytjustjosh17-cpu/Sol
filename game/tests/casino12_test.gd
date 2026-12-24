@@ -41,6 +41,7 @@ func _run() -> void:
 	await _pages()
 	await _fixes_b()
 	await _round3()
+	await _locked_lobby()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -1157,3 +1158,46 @@ func _round3() -> void:
 	g.casino["chips"] = 7.777
 	_ok(CasinoGame.parse_bet("1e", 5.0) == -1.0 and CasinoGame.parse_bet("2.5e+", 5.0) == -1.0 and CasinoGame.parse_bet("1e2", 5.0) == 100.0, "R3 typed bets: '1e' is not 1; 1e2 still reads")
 	_ok(CasinoGame.parse_bet("1.239", 5.0) == 1.24 and is_equal_approx(CasinoGame.parse_bet("half", 5.0), 3.88) and is_equal_approx(CasinoGame.parse_bet("all", 5.0), 7.77), "R3 typed bets: Half, All in and typed amounts are whole pennies")
+
+func _locked_lobby() -> void:
+	## Round 3: a shut casino says why in one wording (with the points you have),
+	## and a tap on its dimmed games gives that reason instead of nothing.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	g.reset_game(true)
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.ui["guide_done"] = true
+	g.reduce_motion = true
+	g.rebirth["count"] = 1
+	g.rebirth["earned"] = 2
+	g.recalc()
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	var pg := CasinoPage.new()
+	main.push(pg)
+	await create_timer(0.8).timeout
+	pg.refresh()
+	var need: int = g.path_cost("u_casino")
+	var words: String = pg._lock_l.text
+	_ok(pg._locked.visible and words.contains("Opens in the Rebirth tree") and words.contains("You have %d of %d points" % [g.rbp_free(), need]), "locked casino: the lobby says what you have of what it costs (%s)" % words)
+	_ok(not pg._unlock.text.contains("points"), "locked casino: the button no longer reads like a price (%s)" % pg._unlock.text)
+	_ok(CasinoPage.lock_words().begins_with("Opens in the Rebirth tree"), "locked casino: Items and the lobby share one wording (%s)" % CasinoPage.lock_words())
+	var box: Control = pg._locked.get_child(pg._locked.get_child_count() - 1)
+	kit._toast_q.clear()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.global_position = Vector2(100, 400)
+	box.gui_input.emit(press)
+	var rel := press.duplicate()
+	rel.pressed = false
+	box.gui_input.emit(rel)
+	await create_timer(0.3).timeout
+	var t = kit._toast
+	var said: String = (String(t.get_meta("text", "")) if t != null and is_instance_valid(t) else "") + " " + str(kit._toast_q)
+	_ok(said.contains("Rebirth tree") and said.contains("2 of"), "locked casino: a tap on a dimmed game says why (%s)" % said)
+	main.pop()
+	await create_timer(0.5).timeout

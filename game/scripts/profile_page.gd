@@ -12,6 +12,9 @@ var _bar: ProgressBar
 var _money: Array = []   # [part key, row, name label, value label, pct label]
 var _money_box: VBoxContainer
 var _mbar: MoneyBar
+var _loan_line: HBoxContainer
+var _loan_val: Label
+var _loan_pct: Label
 const PARTS := [["biz", "Businesses"], ["props", "Property"], ["shares", "Shares"], ["coins", "Crypto"], ["items", "Items"], ["cash", "Cash"], ["bank", "Bank"]]
 var _reb_row: Row
 var _bank_row: Row
@@ -239,6 +242,27 @@ func build() -> void:
 		line.add_child(pl)
 		_money_box.add_child(line)
 		_money.append([PARTS[i][0], line, vl, pl])
+	# A loan is owed money: it takes off net worth, so it has a line of its own, as a minus.
+	_loan_line = HBoxContainer.new()
+	_loan_line.name = "LoanLine"
+	_loan_line.add_theme_constant_override("separation", 10)
+	var ldot := Panel.new()
+	ldot.custom_minimum_size = Vector2(10, 10)
+	ldot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ldot.add_theme_stylebox_override("panel", UI.box(UI.DOWN, 5))
+	_loan_line.add_child(ldot)
+	var lnl := UI.label("Loan", UI.FS_SECONDARY, UI.TEXT)
+	lnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_loan_line.add_child(lnl)
+	_loan_val = UI.label("", UI.FS_SECONDARY, UI.DOWN, true)
+	_loan_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_loan_val.custom_minimum_size = Vector2(84, 0)
+	_loan_line.add_child(_loan_val)
+	_loan_pct = UI.label("", UI.FS_CAPTION, UI.sub())
+	_loan_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_loan_pct.custom_minimum_size = Vector2(44, 0)
+	_loan_line.add_child(_loan_pct)
+	_money_box.add_child(_loan_line)
 
 	section("App")
 	var lc := card()
@@ -370,13 +394,23 @@ func refresh() -> void:
 	# Biggest first; colours stay with their kind of money, not their place.
 	var order: Array = _money.duplicate()
 	order.sort_custom(func(x, y): return maxf(0.0, float(vals[x[0]])) > maxf(0.0, float(vals[y[0]])))
+	var pcts := shares(parts)   # whole numbers that add up to 100, not 101
 	for i in range(order.size()):
 		var m: Array = order[i]
 		var v := float(vals[m[0]])
 		(m[2] as Label).text = Game.money_short(v)
-		(m[3] as Label).text = ("%d%%" % roundi(maxf(0.0, v) / total * 100.0)) if total > 0.0 else "0%"
+		var at := 0
+		for j in range(PARTS.size()):
+			if PARTS[j][0] == m[0]:
+				at = j
+		(m[3] as Label).text = "%d%%" % int(pcts[at])
 		if (m[1] as Control).get_index() != i:
 			_money_box.move_child(m[1], i)
+	var owed := Game.loan_owed()
+	_loan_line.visible = owed > 0.0
+	_money_box.move_child(_loan_line, _money_box.get_child_count() - 1)
+	_loan_val.text = "-" + Game.money_short(owed)
+	_loan_pct.text = ("-%d%%" % roundi(owed / total * 100.0)) if total > 0.0 else ""
 	if slow:
 		_refresh_ach()
 	var pend := Game.rebirth_pending()
@@ -614,6 +648,30 @@ class MoneyBar extends Control:
 				var c: Color = cols[i] if i < cols.size() else COLS[i % COLS.size()]
 				draw_rect(Rect2(x, 0, maxf(1.0, w - (2.0 if not cols.is_empty() else 1.0)), size.y), c)
 			x += w
+
+
+static func shares(parts: Array) -> Array:
+	## Each part's whole-number share of the total, by largest remainder: they
+	## add up to exactly 100 (plain rounding gave 101 or 99).
+	var total := 0.0
+	for v in parts:
+		total += maxf(0.0, float(v))
+	var out: Array = []
+	out.resize(parts.size())
+	out.fill(0)
+	if total <= 0.0:
+		return out
+	var left := 100
+	var rem: Array = []
+	for i in range(parts.size()):
+		var x := maxf(0.0, float(parts[i])) / total * 100.0
+		out[i] = int(floor(x))
+		left -= int(out[i])
+		rem.append([x - floor(x), i])
+	rem.sort_custom(func(a, b): return float(a[0]) > float(b[0]))
+	for k in range(mini(left, rem.size())):
+		out[int(rem[k][1])] += 1
+	return out
 
 
 const DESK_RAMP := [1.0, 0.76, 0.6, 0.48, 0.38, 0.3]
@@ -1245,13 +1303,19 @@ func _refresh_desk() -> void:
 	var dcols := ramp_cols(parts)
 	_mbar.set_parts(parts, dcols)
 	var rows: Array = []
+	var pcts := shares(parts)
 	for i in range(PARTS.size()):
 		var key := String(PARTS[i][0])
 		var v := float(vals[key])
 		var share := maxf(0.0, v) / total if total > 0.0 else 0.0
 		rows.append({"id": key, "lead": StatsPage.key_dot(_dots, i, dcols[i]),
-			"cells": {"kind": String(PARTS[i][1]), "value": Game.money_short(v), "share": "%d%%" % roundi(share * 100.0)},
+			"cells": {"kind": String(PARTS[i][1]), "value": Game.money_short(v), "share": "%d%%" % int(pcts[i])},
 			"sort": {"kind": i, "value": v, "share": share}, "tip": String(tips[key])})
+	var owed := Game.loan_owed()
+	if owed > 0.0:
+		rows.append({"id": "loan", "lead": StatsPage.key_dot(_dots, PARTS.size(), UI.DOWN),
+			"cells": {"kind": "Loan", "value": "-" + Game.money_short(owed), "share": ("-%d%%" % roundi(owed / total * 100.0)) if total > 0.0 else ""},
+			"sort": {"kind": PARTS.size(), "value": -owed, "share": -owed / maxf(total, 1.0)}, "tip": "What you still owe, taken off your net worth"})
 	_d_money.set_rows(rows)
 	var recs: Array = Game.records()
 	for i in range(_d_bests.size()):

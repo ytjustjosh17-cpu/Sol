@@ -102,6 +102,11 @@ func _place_pin() -> void:
 		left = Kit.margin()
 		right = Kit.margin()
 	var low := 16.0 if Kit.rail else 92.0   # just above the tab bar, if it is at the bottom
+	# The guide's slim line stands in that same band: the pin sits above it.
+	for gd in get_tree().get_nodes_in_group("guide"):
+		var gc = gd.get("_card")
+		if gc is Control and (gc as Control).is_visible_in_tree() and gd.get("_slim") == true and not Kit.rail:
+			low = maxf(low, pr.end.y - (gc as Control).get_global_rect().position.y + 6.0)
 	_pin.anchor_left = 0.0
 	_pin.anchor_right = 1.0
 	_pin.anchor_top = 1.0
@@ -115,7 +120,9 @@ func _place_pin() -> void:
 		var r := _me.get_global_rect()
 		var view := scroll.get_global_rect()
 		view.size.y -= low   # D10: what shows above the tab bar; the pin only stands in while the real row is wholly out of it
-		show = r.position.y >= view.end.y - 2.0 or r.end.y <= view.position.y + 2.0
+		# Just below the fold (less than the rival above you is tall) the pin would
+		# lie over that rival: a little scrolling shows your own row instead.
+		show = r.position.y >= view.end.y + _me.size.y + 16.0 or r.end.y <= view.position.y + 2.0
 		var pin_top_y := view.end.y - 60.0   # the pin covers this band
 		# Never over the podium or the rank at the top (a short landscape view
 		# would otherwise lay the pin across them): wait until they scroll away.

@@ -32,6 +32,7 @@ const FEATURE_ART := 104.0   # height of a big card's picture
 
 var _locked: VBoxContainer
 var _unlock: Button
+var _lock_l: Label
 var _open: VBoxContainer
 var _chips: Label
 var _jp: Label
@@ -102,9 +103,10 @@ func build() -> void:
 	_locked = VBoxContainer.new()
 	_locked.add_theme_constant_override("separation", 12)
 	body.add_child(_locked)
-	var l := UI.label("Opens in the Rebirth tree.", UI.FS_SECONDARY, UI.sub())
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_locked.add_child(l)
+	_lock_l = UI.label("Opens in the Rebirth tree.", UI.FS_SECONDARY, UI.sub())
+	_lock_l.name = "LockLine"
+	_lock_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_locked.add_child(_lock_l)
 	_unlock = UI.pill("", UI.TEXT, UI.INK, 17, 24)
 	_unlock.custom_minimum_size = Vector2(0, 52)
 	_unlock.pressed.connect(_on_unlock)
@@ -114,6 +116,7 @@ func build() -> void:
 	var teaser := _games_block(false)
 	teaser.modulate.a = 0.5
 	_locked.add_child(teaser)
+	_tap_for_reason(teaser)
 	if Kit.desktop:
 		_desk_lock = _desk_teaser()
 		body.add_child(_desk_lock)
@@ -698,8 +701,8 @@ func refresh() -> void:
 		_sign_card.visible = open   # the plate names it while shut
 	_open.visible = open
 	if not open:
-		var need := Game.path_cost("u_casino")
-		_unlock.text = ("Open the Rebirth tree · %d points" % need) if Game.rebirths() > 0 else "Opens after your first rebirth"
+		_lock_l.text = lock_words(true)
+		_unlock.text = "Open the Rebirth tree" if Game.rebirths() > 0 else "Rebirth first, then open the tree"
 		Page.set_enabled(_unlock, Game.rebirths() > 0)   # before a first rebirth there is nothing to tap yet
 		return
 	# Locked High tables: the cost once, on the header, not five dim tiles.
@@ -754,6 +757,8 @@ func _desk_teaser() -> VBoxContainer:
 	t.add_theme_color_override("font_color", UI.BRASS_HI)
 	tv.add_child(t)
 	tv.add_child(UI.label("%d games · free daily wheel" % GAMES.size(), Kit.fs_body(), UI.sub(), true))
+	_lock_l.get_parent().remove_child(_lock_l)
+	tv.add_child(_lock_l)
 	_unlock.get_parent().remove_child(_unlock)
 	tv.add_child(_unlock)
 	var grid := GridContainer.new()
@@ -769,6 +774,7 @@ func _desk_teaser() -> VBoxContainer:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.focus_mode = Control.FOCUS_NONE
 		grid.add_child(c)
+	_tap_for_reason(grid)
 	return v
 
 
@@ -784,6 +790,33 @@ class LockBadge extends Control:
 		draw_circle(c, 29.0, UI.WALNUT_DARK.darkened(0.4))
 		CasinoDecor.brass_ring(self, c, 26.0, 30.0)
 		DeskCasino.padlock(self, c + Vector2(0, 2), 13.0, UI.BRASS_HI)
+
+
+static func lock_words(full := false) -> String:
+	## Why the casino is shut, in one wording everywhere (Items, the lobby, the
+	## toast): it opens in the Rebirth tree, with the points you have of what
+	## it costs once the tree is open.
+	var head := "Opens in the Rebirth tree"
+	if Game.rebirths() <= 0:
+		return head + (", after your first rebirth." if full else ", after your first rebirth")
+	var tail := "You have %d of %d points" % [maxi(0, Game.rbp_free()), Game.path_cost("u_casino")]
+	return head + (". " + tail + "." if full else " · " + tail)
+
+
+func _tap_for_reason(box: Control) -> void:
+	## A shut casino's dimmed games say why when tapped (a tap that moves more
+	## than a few pixels is a scroll, not a tap).
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	var down := [Vector2.ZERO]
+	box.gui_input.connect(func(e: InputEvent):
+		var mb := e as InputEventMouseButton
+		if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb.pressed:
+			down[0] = mb.global_position
+		elif mb.global_position.distance_to(down[0]) < 12.0 and not Game.casino_open():
+			Kit.tick()
+			Kit.toast("Casino · " + lock_words()))
 
 
 func _on_unlock() -> void:
