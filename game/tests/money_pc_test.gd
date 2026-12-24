@@ -96,6 +96,7 @@ func _run() -> void:
 		await _close_sends_cloud()
 	# Last: it switches games, which the pages above don't expect.
 	await _r8_cloud()
+	await _late_replies()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -435,6 +436,81 @@ func _r8_cloud() -> void:
 	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
 	# Move: a cloud code that starts S2 is a cloud code, not a broken backup code.
 	_ok(MoveDevice.kind("S2ABC-DEFGH") == "cloud" and MoveDevice.kind("s2abcdefgh") == "cloud" and MoveDevice.kind(g.short_code()) == "backup", "cloud: a move code starting S2 is read as a cloud code")
+
+
+func _late_replies() -> void:
+	## r10: every kind of request, with its answer after the player opened
+	## another game (with a code of its own) or started over. The answer is
+	## for the game that asked, and no page of the other game shows it.
+	var cs = CloudSync.me
+	var fake: FakeCloud = cs._net
+	var one := "ABCDEFGHJK"
+	var two := "BCDEFGHJKM"
+	var first: int = g.slot
+	for how in ["save now", "automatic", "keep both", "keep both, first in the session", "newer in the cloud", "use the cloud's"]:
+		for to in ["switch", "reset"]:
+			var what := "cloud, late answer: %s, then %s" % [how, to]
+			# The game that asks is in slot 2, the other one in slot 1.
+			fake.wait = 0.0
+			CloudSync.set_link(two, true, 1)
+			g.switch_slot(2)
+			g.ui["guide_done"] = true
+			g.started_at -= 1000.0   # a game is known by the second it began: not the same as after the reset
+			g.save_game()
+			CloudSync.set_link(one, true, 5)
+			var sent_game: String = CloudSync._game_id()
+			FakeCloud.held = {one: {"data": g.backup_code(), "n": 5, "id": "x"}, two: {"data": "two", "n": 1, "id": "y"}}
+			if how == "newer in the cloud":
+				FakeCloud.held[one]["n"] = 6
+			if how.ends_with("session"):
+				cs._for_sec = ""
+				cs._for_game = ""
+			fake.wait = 0.3
+			var told := []
+			var page := func(ok, v): told.append([ok, v])
+			match how:
+				"save now", "newer in the cloud": cs.save_now(page)
+				"automatic": cs._auto_save()
+				"use the cloud's": cs.restore(one, page)
+				_: cs.keep_both(page)
+			if to == "switch":
+				g.switch_slot(first)
+			else:
+				g.reset_game()
+			await create_timer(0.7).timeout
+			var l: Dictionary = CloudSync.link()
+			var here := String(l.get("code", ""))
+			_ok(here == (two if to == "switch" else "") and CloudSync.conflict().is_empty() and told.is_empty(),
+				"%s: the open game keeps its own code (%s) and isn't told (%d)" % [what, here, told.size()])
+			# Its next automatic save may not touch the first game's cloud save.
+			var n1: int = FakeCloud.held[one]["n"]
+			if not l.is_empty():
+				cs._auto_save()
+				await create_timer(0.5).timeout
+			_ok(int(FakeCloud.held[one]["n"]) == n1, "%s: the first game's cloud save isn't replaced" % what)
+			var c := ConfigFile.new()
+			c.load(CloudSync.CFG)
+			var want := "MNPQRSTVWX" if how.begins_with("keep both") else one
+			_ok(String(c.get_value("slot2", "code", "")) == want and str(c.get_value("slot2", "game", "")) == sent_game and (String(c.get_value("slot2", "conflict", "")) != "") == (how == "newer in the cloud"),
+				"%s: the game that asked has its answer (%s)" % [what, c.get_value("slot2", "code", "")])
+			if g.slot != first:
+				g.switch_slot(first)
+			g.delete_slot(2)
+	fake.wait = 0.0
+	# No switch while it is on its way, but the last request was another game's.
+	CloudSync.set_link(two, true, 1)
+	FakeCloud.held = {one: {"data": "one", "n": 5, "id": "x"}, two: {"data": "two", "n": 1, "id": "y"}}
+	await _ask(func(cb): cs.save_now(cb))
+	g.switch_slot(2)
+	g.started_at -= 1000.0
+	g.save_game()
+	CloudSync.set_link(one, true, 5)
+	await _ask(func(cb): cs.keep_both(cb))
+	_ok(String(CloudSync.link().get("code", "")) == "MNPQRSTVWX", "cloud: Keep both after another game's save gives this game the new code")
+	g.switch_slot(first)
+	_ok(String(CloudSync.link().get("code", "")) == two, "cloud: and leaves the other game its own")
+	g.delete_slot(2)
+	CloudSync.set_link(one, true, 1)
 
 
 func _button(n: Node, t: String) -> Button:

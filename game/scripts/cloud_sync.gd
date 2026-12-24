@@ -124,6 +124,13 @@ static func _sent() -> Array:
 	return v if v is Array else []
 
 
+func _asked_by() -> void:
+	## Which game the request about to go is for: every request calls this, or
+	## its answer lands on whichever game asked last.
+	_for_sec = _sec()
+	_for_game = _game_id()
+
+
 func _upload(force := false) -> bool:
 	var sent := _sent()
 	var id := Crypto.new().generate_random_bytes(8).hex_encode()   # new each time: says nothing about the device
@@ -132,8 +139,7 @@ func _upload(force := false) -> bool:
 		var c := _cfg()
 		c.set_value(_sec(), "sent", ([id] + sent).slice(0, 8))
 		c.save(CFG)
-	_for_sec = _sec()
-	_for_game = _game_id()
+	_asked_by()
 	return _net.upload(Game.backup_code(), String(link().get("code", "")), seen(), facts_now(), force, id, sent)
 
 
@@ -175,6 +181,7 @@ func keep_both(then: Callable) -> bool:
 	Game.save_game()
 	_quiet = false
 	_then = then
+	_asked_by()
 	return _net.upload(Game.backup_code(), "", 0, facts_now(), false, Crypto.new().generate_random_bytes(8).hex_encode(), [])
 
 
@@ -214,6 +221,7 @@ func restore(code: String, then: Callable) -> bool:
 	_quiet = false
 	_then = then
 	_pending_code = CloudSave.norm_code(code)
+	_asked_by()
 	return _net.download(code)
 
 
@@ -265,7 +273,12 @@ func _on_finished(ok: bool, value: String) -> void:
 	elif quiet:
 		GameLog.info("cloud", "Automatic cloud save not done (it tries again later)")
 	if then.is_valid():
-		then.call(ok, value)
+		if _for_sec == _sec() and _for_game == _game_id():
+			then.call(ok, value)
+		else:
+			# Another game is open by now: its page would show this code as its
+			# own, or load the first game's cloud save over it.
+			Kit.toast("The cloud's answer was for your other game. This one hasn't changed.")
 
 
 # ---- automatic saves ---------------------------------------------------------
