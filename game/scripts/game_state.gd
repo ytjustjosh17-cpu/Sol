@@ -1321,8 +1321,9 @@ func _demand_kept(w: int) -> Dictionary:
 	for id in biz.keys():
 		if int(biz[id].get("dm_w", -1)) == w:
 			picked = true
-			if float(biz[id].get("dm", 1.0)) != 1.0:
-				out[id] = float(biz[id]["dm"])
+			var dm := clampf(float(biz[id].get("dm", 1.0)), Data.DEMAND_SLOW, Data.DEMAND_HOT)
+			if dm != 1.0:
+				out[id] = dm
 	if picked:
 		return out
 	out = _demand_pick(w)

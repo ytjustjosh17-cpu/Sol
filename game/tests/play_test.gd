@@ -15,6 +15,7 @@ func _run() -> void:
 	await _firms()
 	_builds()
 	_demand_kept()
+	_old_save()
 	_event_goals()
 	await _pages()
 	await _rich_settings()
@@ -409,3 +410,31 @@ func _relayouts() -> void:
 	await process_frame
 	_ok(n[1] == 1, "one that settles runs once for two asks (%d)" % n[1])
 	box.clear()
+
+
+func _old_save() -> void:
+	## v58: a save from before it (no exp_len, dm or dm_w), a build under way.
+	g.biz["taxi"]["units"] = g.capacity("taxi")
+	g.biz["taxi"]["stage"] = 3
+	g.biz["taxi"]["units"] = g.capacity("taxi")
+	_ok(g.start_expansion("taxi"), "a build runs as the old save is made")
+	var left: float = g.expansion_left("taxi")
+	var cash0: float = g.cash
+	var stages := {}
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g._code_dict()))
+	d["version"] = 57
+	for id in d["biz"].keys():
+		stages[id] = [int(d["biz"][id]["stage"]), int(d["biz"][id]["units"])]
+		for k in ["exp_len", "dm", "dm_w"]:
+			d["biz"][id].erase(k)
+	var m: Dictionary = g._migrate(d.duplicate(true))
+	_ok(int(m["version"]) == g.SAVE_VERSION and g.SAVE_VERSION >= 58, "a v57 save moves up to v%d" % int(m["version"]))
+	var raw := JSON.stringify(d).to_utf8_buffer()
+	var code: String = g.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
+	_ok(g.restore_code(code), "and loads (%s)" % g.restore_error)
+	var same: bool = g.biz.size() == stages.size()
+	for id in stages.keys():
+		same = same and g.biz.has(id) and int(g.biz[id]["stage"]) == int(stages[id][0]) and int(g.biz[id]["units"]) == int(stages[id][1])
+	_ok(same and absf(g.cash - cash0) <= maxf(1.0, cash0 * 0.001), "with every company and the cash as they were")
+	_ok(absf(g.expansion_left("taxi") - left) < 5.0 and g.expansion_total("taxi") >= g.expansion_left("taxi"), "its build goes on as before (%d s, was %d)" % [int(g.expansion_left("taxi")), int(left)])
+	g.biz["taxi"]["exp_until"] = 0.0
