@@ -11,6 +11,7 @@
 # suites never share a save file.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+command -v python3 >/dev/null || { echo "check_all.sh needs python3 (rules and check counts). Install it, then run again."; exit 2; }
 QUICK=0
 ONLY=""
 [ "${1:-}" = "--quick" ] && QUICK=1
@@ -153,6 +154,9 @@ for l in "${LANES[@]}"; do
 		# How many checks it made: a suite that quits early, or stops running
 		# some, fails even when it says "Failures: 0" (tools/check_counts.py).
 		cnt=$(python3 "$ROOT/tools/check_counts.py" judge "$t" "$WORK/$t.log")
+		# No number means the judge itself failed (no python3 once made every count
+		# silent on GitHub, 1.12.18): that fails the suite, never passes it quietly.
+		[[ "${cnt%% *}" =~ ^[0-9]+$ ]] || cnt="0 no check count (tools/check_counts.py gave none: is python3 there?)"
 		new=""
 		if [ -n "$ONLY" ] && [ "${SOL_NEW_COUNTS:-}" = 1 ] && [[ "$cnt" == *" no recorded count"* ]]; then
 			new=", NEW: not recorded yet"
