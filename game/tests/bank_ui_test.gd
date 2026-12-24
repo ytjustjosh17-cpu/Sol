@@ -26,6 +26,15 @@ func _ok(c: bool, what: String) -> void:
 		fails += 1
 
 
+func _past_guard() -> void:
+	## Past a sheet's first moment by the real clock, as its button counts it
+	## (a timer counts frames and can end a little early).
+	var from := Time.get_ticks_msec()
+	await create_timer(0.5).timeout
+	while Time.get_ticks_msec() - from <= TradeSheet.GO_GUARD_MS:
+		await process_frame
+
+
 func _term_double_tap() -> void:
 	## Round 3: a fast second tap on a term row landed on the sheet's Lock and
 	## locked the whole cap. Lock now waits out the sheet's first moment.
@@ -126,7 +135,7 @@ func _run() -> void:
 		await create_timer(0.8).timeout
 		var n0: int = g.terms().size()
 		bp._open_term_sheet(7, 0.20)
-		await create_timer(0.5).timeout
+		await _past_guard()
 		var sheet: Node = kit._stack.back()["root"]
 		var go := _button(sheet, "Lock")
 		_ok(go != null and _on_screen(go, false), "%s: term sheet shows its Lock button" % tag)
@@ -143,7 +152,7 @@ func _run() -> void:
 		_ok(bp._run_card.visible, "%s: running terms are listed" % tag)
 		# A second one, then break it from its row's confirm.
 		bp._open_term_sheet(1, 0.025)
-		await create_timer(0.5).timeout
+		await _past_guard()
 		var go2 := _button(kit._stack.back()["root"], "Lock")
 		if go2 != null:
 			await _tap(go2)   # a real tap this time (the first Lock is pressed twice from code)
