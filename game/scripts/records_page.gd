@@ -145,7 +145,7 @@ func refresh() -> void:
 		var shown := 0
 		for rp in _run_rows:
 			shown += 1 if (rp[1] as Row).visible else 0
-		(_grids[0] as GridContainer).columns = 3 if shown == 3 else clampi(shown, 1, 2)
+		(_grids[0] as GridContainer).columns = 3 if shown == 3 and _three_fit() else clampi(shown, 1, 2)
 		# A clear gap between the pairs, so "Not yet" reads with its own name.
 		(_grids[0] as GridContainer).add_theme_constant_override("h_separation", 40)
 	for i in range(_rows.size()):
@@ -160,6 +160,19 @@ func refresh() -> void:
 	_days.set_texts("Days played", "", value_text(float(Game.days_played()), "days"))
 	_hero_days_v.text = str(Game.days_played())
 	_refresh_past()
+
+
+func _three_fit() -> bool:
+	## Three across only when every name and time reads whole: at Extra text
+	## on a phone held sideways "Time to £10B" was cut to "Time to £1...".
+	var most := 0.0
+	for rp in _run_rows:
+		var rr: Row = rp[1]
+		var need := 48.0
+		for l: Label in [rr.title_l, rr.value_l]:
+			need += l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+		most = maxf(most, need)
+	return most * 3.0 + 80.0 <= Kit.page_width() - Kit.margin() * 2.0 - 32.0
 
 
 const PAST_SHOWN := 10

@@ -191,6 +191,7 @@ func _layout_parts(r: Rect2) -> Array:
 	if block + 30.0 > r.size.y:
 		# Too short for the slate (a phone held sideways): the bar alone,
 		# with the takes in a row over it.
+		bar_h = clampf(r.size.y - 34.0, 36.0, bar_h)   # a split screen: the takes stay whole above it
 		var y := r.position.y + maxf(28.0, (r.size.y - bar_h) * 0.5 + 12.0)
 		return [Rect2(), Rect2(r.position.x + 20.0, minf(y, r.end.y - bar_h - 6.0), r.size.x - 40.0, bar_h)]
 	var top := r.position.y + maxf(arm_h + 10.0, (r.size.y - block) * 0.5 + arm_h)

@@ -214,6 +214,8 @@ class LoanLine extends Control:
 			# Taken: a short tick at the start.
 			draw_line(Vector2(pad, y - 5.0), Vector2(pad, y + 5.0), UI.sub(), 1.0)
 		var gap := w / float(maxi(1, _pts.size()))
+		# "in 1d 8h" and "in 1d 16h" ran together at Extra text: a tight row says "1d 8h".
+		var short_when := font.get_string_size("in 1d 16h", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > gap - 6.0
 		for p in _pts:
 			var x: float = x_of.call(float(p["t"]))
 			var st := String(p["state"])
@@ -228,7 +230,7 @@ class LoanLine extends Control:
 					draw_circle(Vector2(x, y), 6.0, UI.PANEL)
 					draw_arc(Vector2(x, y), 5.0, 0.0, TAU, 20, UI.sub() if st == "later" else UI.faint(), 1.5, true)
 			var a := Plain.money(float(p["amount"])) if float(p["amount"]) >= 0.0 else ""
-			var when := "Paid" if st == "paid" else ("in " + UI.dur(maxf(0.0, float(p["t"]) - _now)))
+			var when := "Paid" if st == "paid" else (("" if short_when else "in ") + UI.dur(maxf(0.0, float(p["t"]) - _now)))
 			var show := gap >= 50.0 or st == "next"
 			if not show:
 				continue
