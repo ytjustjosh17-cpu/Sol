@@ -81,6 +81,7 @@ func _run() -> void:
 	_loan_ends_away()
 	_away_card_stays()
 	_head_start_away()
+	_expansion_away()
 	_x2_never_lifts_caps()
 	await _slow_double_taps()
 	await _lock_row_whole()
@@ -663,3 +664,57 @@ func _hidden_tab_closed() -> void:
 	var d2 = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 	_ok(int(d2["taps"]) == g.taps and (kit.desktop or float(d2["saved_at"]) > at0 + 7000.0), "but anything played since is saved")
 	g.test_clock_s -= 7200.0
+
+
+func _expansion_away() -> void:
+	## r8: an expansion that finishes while you're away pays its new stage
+	## from that moment. It paid the old stage for the whole absence.
+	_rich()
+	g.counters["run_earned"] = 1.0e13   # past the head start
+	var id := String(g.biz.keys()[0])
+	for k in g.biz.keys():
+		if g.has_manager(k):
+			g.biz[k]["manager"] = false
+	for x2 in [false, true]:
+		g.biz[id]["stage"] = 3
+		var t: float = g.now()
+		g.ibost_until = t - 4.0 * 3600.0 if x2 else 0.0
+		for k in g.biz.keys():
+			g.biz[k]["cond"] = Data.SERVICE_AT
+			g.biz[k]["exp_until"] = 0.0
+		var a: float = g._away_pay(t - 8.0 * 3600.0, t - 6.0 * 3600.0)
+		var old: float = g._away_pay(t - 8.0 * 3600.0, t)
+		g.biz[id]["stage"] = 4
+		var b: float = g._away_pay(t - 6.0 * 3600.0, t)
+		g.biz[id]["stage"] = 3
+		var got := _night(id, x2)
+		_ok(absf(got / (a + b) - 1.0) < 0.002 and got > old * 1.01 and int(g.biz[id]["stage"]) == 4,
+			"expansion away%s: 2 hours at the old stage, 6 at the new (%s, was %s)" % [" with the x2" if x2 else "", g.money(got), g.money(old)])
+	# A manager's expansion, started and done while away, too.
+	g.biz[id]["stage"] = 3
+	g.biz[id]["units"] = g.capacity(id)
+	g.biz[id]["exp_until"] = 0.0
+	g.cash = 1.0e12
+	var t2: float = g.now()
+	g.biz[id]["manager"] = true
+	g.biz[id].erase("mgr_off")
+	var plain: float = g._away_pay(t2 - 8.0 * 3600.0, t2)
+	g.away_unseen = false
+	g.apply_offline(8.0 * 3600.0)
+	_ok(int(g.biz[id]["stage"]) == 4 and float(g.away_parts["income"]) > plain * 1.003, "expansion away: a manager's new stage pays from when it was done (%s, was %s)" % [g.money(float(g.away_parts["income"])), g.money(plain)])
+	g.biz[id]["manager"] = false
+
+
+func _night(id: String, x2 := false) -> float:
+	## What companies and rent pay for the 8 hours just gone, with this
+	## company's expansion done two hours in (the card's own figure).
+	g.videos = []
+	g.shares = {}
+	g.away_unseen = false
+	for k in g.biz.keys():
+		g.biz[k]["cond"] = Data.SERVICE_AT
+	g.ibost_until = g.now() - 4.0 * 3600.0 if x2 else 0.0
+	g.biz[id]["exp_until"] = g.now() - 6.0 * 3600.0
+	g.apply_offline(8.0 * 3600.0)
+	g.ibost_until = 0.0
+	return float(g.away_parts.get("income", 0.0))
