@@ -1756,7 +1756,7 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.12"
 const WHATS_NEW := [   # five short lines at most: the newest things to try, not a history
-	"Blueprints: companies you built before a rebirth are much cheaper to build again.",
+	"Blueprints: units and expansions you built before a rebirth are much cheaper to build again.",
 	"Run plans: pick the rules of your next run after a rebirth.",
 	"The tree: choose which branch your points go to.",
 	"The PC and its apps cost the same however rich you are.",

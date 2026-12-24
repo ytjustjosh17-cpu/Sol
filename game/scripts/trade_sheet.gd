@@ -213,9 +213,10 @@ func _put(name: String, c: Control) -> void:
 
 
 func _chip_text(p: float) -> String:
-	## A quick amount: 25% / 50% / 75% / Max (paying a loan back: Half and All).
-	if mode == "loan_pay" and (p >= 1.0 or is_equal_approx(p, 0.5)):
-		return "All" if p >= 1.0 else "Half"
+	## A quick amount: 25% / 50% / 75% / Max (paying a loan back: All, the
+	## same steps as borrowing otherwise).
+	if mode == "loan_pay" and p >= 1.0:
+		return "All"
 	return "Max" if p >= 1.0 else "%d%%" % int(p * 100.0)
 
 
