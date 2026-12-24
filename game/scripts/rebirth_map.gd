@@ -34,7 +34,7 @@ var pan := Vector2.ZERO:      # screen offset of the centre from the view middle
 	set(v):
 		pan = v
 		_moved()
-var home_pan := Vector2.ZERO   # phone: the start view centres the tree left of the zoom buttons (a3 M12)
+var home_pan := Vector2.ZERO   # phone: the start view centres the tree below the zoom buttons
 var home_zoom := 0.62   # the starting zoom: smaller on a short (sideways) map so names have room
 var desk := false       # a computer: search, minimap, keys, a card under the pointer
 ## Phone: the key panel in the map's bottom left. Off when the page shows
@@ -54,7 +54,8 @@ var _touches := {}
 var _pinch_d := 0.0
 var _flash_id := ""
 var _flash_t := 0.0
-var _btns: BoxContainer   # phone: +, - and re-centre (taps there never reach the map)
+var _btns: BoxContainer   # phone: -, + and, once moved, re-centre (taps there never reach the map)
+var _home_btn: Button
 var _hover_id := ""
 var _mouse := Vector2(-1, -1)
 var _zmin := ZMIN
@@ -218,14 +219,14 @@ func _init(on_desk := false) -> void:
 			_mouse = Vector2(-1, -1)
 			_over.queue_redraw())
 		return
-	# Zoom and centre buttons, 48 px (a finger's width), in a column inside the map's top
-	# right corner (branch names keep clear of them; drag the map to see
+	# Zoom and centre buttons, 48 px (a finger's width), in a row along the map's top
+	# right edge, above the start view's nodes (branch names keep clear of them; drag the map to see
 	# anything under them).
-	var col := VBoxContainer.new()
+	var col := HBoxContainer.new()
 	_btns = col
 	col.add_theme_constant_override("separation", 6)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for spec in [["+", 1.25], ["−", 0.8], ["o", 0.0]]:
+	for spec in [["o", 0.0], ["−", 0.8], ["+", 1.25]]:
 		var b := UI.pill("" if spec[0] == "o" else String(spec[0]), UI.RAISED, UI.TEXT, 20, 14)
 		b.custom_minimum_size = Vector2(48, 48)
 		var f: float = spec[1]
@@ -233,6 +234,8 @@ func _init(on_desk := false) -> void:
 			var ic := Icon.new("home", UI.TEXT, 22.0)
 			ic.position = Vector2(13, 13)
 			b.add_child(ic)
+			b.visible = false   # at the start view there is nothing to go back to
+			_home_btn = b
 		b.pressed.connect(func():
 			Kit.haptic("selection")
 			if f == 0.0:
@@ -255,13 +258,6 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _over != null:
 		_over.size = size
-		if _btns != null:
-			_btns.size = _btns.get_combined_minimum_size()
-			_btns.position = Vector2(size.x - _btns.size.x - 8.0, 8.0)
-			var hp := Vector2(-(_btns.size.x + 8.0) * 0.5, 0.0)
-			if pan.is_equal_approx(home_pan):
-				pan = hp   # still at the start view: keep it clear of the buttons
-			home_pan = hp
 		if _mini != null:
 			var side := clampf(minf(size.x, size.y) * 0.22, 120.0, 220.0)
 			_mini.size = Vector2(side, side)
@@ -273,10 +269,46 @@ func _notification(what: int) -> void:
 			if is_equal_approx(zoom, home_zoom):
 				zoom = hz   # still at the start view: follow the new size
 			home_zoom = hz
+		if _btns != null:
+			var hp := _clear_pan()
+			if pan.is_equal_approx(home_pan):
+				pan = hp   # still at the start view: keep it clear of the buttons
+			home_pan = hp
 		_moved()
 
 
 # ---- view ---------------------------------------------------------------------
+
+func _clear_pan() -> Vector2:
+	## The start view's place: the nearest spot to the middle where no node
+	## sits under + and -.
+	var w := 48.0 * 2.0 + 6.0
+	var r := Rect2(size.x - w - 8.0, 8.0, w, 48.0).grow(12.0 * home_zoom)
+	for step in 14:
+		for x in [0.0, -4.0 * step, 4.0 * step]:
+			for y in [4.0 * step, 0.0, -4.0 * step]:
+				var at := size * 0.5 + Vector2(x, y)
+				var hit := false
+				for p in _pos:
+					if r.has_point(at + p * home_zoom):
+						hit = true
+						break
+				if not hit:
+					return Vector2(x, y)
+	return Vector2.ZERO
+
+
+func _place_btns() -> void:
+	## + and - in the top right corner, and the way back beside them once the
+	## map has moved.
+	if _btns == null or _btns.get_parent() != self:
+		return
+	var away := not (pan.distance_to(home_pan) < 1.0 and absf(zoom - home_zoom) < 0.005)
+	if _home_btn != null and _home_btn.visible != away:
+		_home_btn.visible = away
+	_btns.size = _btns.get_combined_minimum_size()
+	_btns.position = Vector2(size.x - _btns.size.x - 8.0, 8.0)
+
 
 func _moved() -> void:
 	## Pan or zoom changed (input, a glide, a test): move the drawing, redraw
@@ -285,6 +317,7 @@ func _moved() -> void:
 		return
 	_world.position = size * 0.5 + pan
 	_world.scale = Vector2(zoom, zoom)
+	_place_btns()
 	_sync_tiles()
 	_over.queue_redraw()
 
@@ -1047,7 +1080,7 @@ func _paint_card(c: Control, id: String) -> void:
 	if n.is_empty():
 		return
 	var title := String(n["name"])
-	var body := "The centre of your tree" if id == "core" else RebirthTree.describe(n["fx"])
+	var body := "The centre of your tree" if id == "core" else RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)))
 	var st := _state(id)
 	var tail := ""
 	var tail_col: Color = UI.sub()
@@ -1184,7 +1217,10 @@ func _labels_phone(c: Control, clear: Clear) -> void:
 		var reach := absf(perp.x) * tw * 0.5 + absf(perp.y) * th * 0.5
 		var best := Rect2()
 		var best_score := -1.0e9
-		for at in [(to_screen(g1) + to_screen(g2)) * 0.5, to_screen(g2)]:
+		var spots := [(to_screen(g1) + to_screen(g2)) * 0.5, to_screen(g2)]
+		if show_legend and absf(out.x) < 0.1 and spots[0].y > keep_out2.position.y - 10.0:
+			spots.append(Vector2(to_screen(g1).x, keep_out2.position.y - 10.0))   # just above the key
+		for at in spots:
 			for sd in [1.0, -1.0]:
 				var mid: Vector2 = at + perp * sd * (reach + 8.0 + 4.0)
 				var box := Rect2(mid - Vector2(tw, th) * 0.5, Vector2(tw, th))
@@ -1206,9 +1242,9 @@ func _labels_phone(c: Control, clear: Clear) -> void:
 			if (done as Rect2).grow(4.0).intersects(best):
 				clash = true
 				break
-		# Never under the zoom buttons, and zoomed out a name that would sit
+		# Never under the zoom buttons or the key, and zoomed out a name that would sit
 		# on nodes is left out too (the tree is too dense for it there).
-		if clash or best.intersects(keep_out) or (zoom < home_zoom * 0.75 and clear.gap(best, 10.0) < 0.0):
+		if clash or best.intersects(keep_out) or (show_legend and best.intersects(keep_out2)) or (zoom < home_zoom * 0.75 and clear.gap(best, 10.0) < 0.0):
 			continue
 		label_rects.append(best)
 		var tp := Vector2(best.position.x, best.end.y - 2.0)

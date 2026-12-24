@@ -418,9 +418,100 @@ func _map() -> void:
 		for k in fx.keys():
 			same = same and absf(g.rb(String(k)) - float(before[k]) - float(fx[k])) < 1.0e-6
 		_ok(only and bgot == bplan.size() and bgot > 0 and same and g.rbp_free() >= 0, "Spend in %s: %s, as shown" % [String(b[1]), page_script.branch_gain(bid, bplan)])
+	# Shown = paid: every figure in the sheet, against what the game pays before
+	# and after buying, from an empty tree, a part-owned one and with Mastery.
+	if not g.biz.has("shop"):
+		g.cash = 1.0e6
+		g.open_business("shop", "Shop")
+	for start in [0, 300, 3000]:
+		for b in RebirthTree.BRANCHES:
+			g.rebirth["nodes"] = {}
+			g.rebirth["earned"] = start
+			g._rb_cache = {}
+			if start > 0:
+				g.buy_nodes(page_script.buy_plan(0))
+			g.rebirth["earned"] = int(g.rebirth["earned"]) + 1500
+			g.recalc()
+			var bid := String(b[0])
+			var bplan: Array = page_script.buy_plan(0, bid)
+			if bplan.is_empty():
+				continue
+			var fx: Dictionary = page_script.plan_fx(bplan)
+			var real: Dictionary = g.rb_real(fx)
+			var text: String = page_script.branch_gain(bid, bplan)
+			var was := _paid_now()
+			g.buy_nodes(bplan)
+			g.recalc()
+			var now_p := _paid_now()
+			var off := []
+			for k in was.keys():
+				if not real.has(k):
+					continue
+				var got_x: float = now_p[k] / was[k] - 1.0
+				if k == "speed":
+					got_x = 1.0 - now_p[k] / was[k]
+				if absf(got_x - float(real[k])) > 1.0e-6:
+					off.append([k, got_x, real[k]])
+			if real.has("level") and int(real["level"]) != g.start_level():
+				off.append(["level", g.start_level(), real["level"]])
+			if real.has("start") and absf(float(real["start"]) - RebirthTree.start_cash(g.rb("start"))) > 0.01:
+				off.append(["start", real["start"]])
+			var main_k := String((b[3] as Dictionary).keys()[0])
+			var word := ""
+			if main_k == "start":
+				word = g.money_short(RebirthTree.start_cash(g.rb("start")))
+			elif was.has(main_k):
+				word = "+" + RebirthTree.pct(now_p[main_k] / was[main_k] - 1.0)
+			_ok(off.is_empty() and (word == "" or text.contains(word)), "shown = paid, %s with %d points spent before: %s %s" % [String(b[1]), start, text, str(off)])
+			# Owned nodes say what they add today: without them the pay drops by just that.
+			var mine: Dictionary = g.rb_real(fx, true)
+			var bad := []
+			for k in was.keys():
+				if mine.has(k) and absf(float(mine[k]) - float(real[k])) > 1.0e-6:
+					bad.append(k)
+			_ok(bad.is_empty(), "%s: once owned they show the same gain %s" % [String(b[1]), str(bad)])
+	# The one that was wrong: +222% on the tree is +149% paid.
+	g.rebirth["nodes"] = {}
+	g._rb_cache = {}
+	_ok(RebirthTree.describe({"tap": 2.22}, g.rb_real({"tap": 2.22})) == "Taps +149%", "taps past +100%% show the square root (%s)" % RebirthTree.describe({"tap": 2.22}, g.rb_real({"tap": 2.22})))
+	_ok(RebirthTree.describe({"level": 19.0}, g.rb_real({"level": 19.0})) == "Start runs at level %d" % g.start_level_at(19.0) and g.start_level_at(19.0) < 20, "a start level past the soft limit shows the real one")
+	# Mastery ranks: the next rank's gain is what the rank adds.
+	var all_ids := {}
+	for n in RebirthTree.nodes():
+		if String(n["id"]) != "core":
+			all_ids[String(n["id"])] = 1
+	g.rebirth["nodes"] = all_ids
+	g._rb_cache = {}
+	g.rebirth["earned"] = g.rbp_spent() + 100000
+	for tr in Data.MASTERY:
+		var k := String(tr[2])
+		var kk := "income" if k == "all" else k
+		var said := MasteryPage.row_sub(String(tr[0]))
+		var w0: float = _paid_now()[kk]
+		var bm: bool = g.buy_mastery(String(tr[0]))
+		g.recalc()
+		var gain := RebirthTree.pct(_paid_now()[kk] / w0 - 1.0)
+		_ok(bm and said.contains("+" + gain), "Mastery %s: %s, paid +%s" % [String(tr[1]), said, gain])
+	g.rebirth.erase("mastery")
 	g.rebirth["nodes"] = keep_nodes
 	g.rebirth["earned"] = keep_earned
 	g._rb_cache = {}
+	g.recalc()
+	# The phone's zoom buttons cover no node at the start view, at any size.
+	if not kit_desktop():
+		var hidden := []
+		for sz in [Vector2(256, 320), Vector2(280, 420), Vector2(320, 400), Vector2(349, 420), Vector2(349, 560), Vector2(400, 620), Vector2(560, 240), Vector2(760, 900)]:
+			var mp2 := RebirthMap.new(false)
+			root.add_child(mp2)
+			mp2.size = sz
+			await process_frame
+			await process_frame
+			for n in RebirthTree.nodes():
+				var at2: Vector2 = mp2.to_screen(n)
+				if mp2._btns.get_rect().grow(10.0 * mp2.zoom).has_point(at2):
+					hidden.append([sz, n["id"]])
+			mp2.queue_free()
+		_ok(hidden.is_empty(), "no node sits under the zoom buttons at the start view %s" % str(hidden.slice(0, 6)))
 	tv.queue_free()
 	g.rebirth = keep
 	g._rb_cache = {}
@@ -525,3 +616,15 @@ func _fixes_d() -> void:
 	_ok(hit[0] == 1, "D9: later taps work")
 	while kit.close_top():
 		await create_timer(0.3).timeout
+
+
+func kit_desktop() -> bool:
+	return bool(root.get_node("Kit").desktop)
+
+
+func _paid_now() -> Dictionary:
+	## What the game itself pays for each stat now (no text, no rb_real).
+	var g = root.get_node("Game")
+	return {"tap": g.tap_tree_x(), "income": g.biz_income("shop"), "rent": 1.0 + g.rb("rent") + g.rb("all"),
+		"div": 1.0 + g.rb("div") + g.rb("all"), "mine": 1.0 + g.rb("mine"), "stake": 1.0 + g.rb("stake"),
+		"rbp": 1.0 + minf(0.5, g.rb("rbp")), "speed": 1.0 - minf(0.5, g.rb("speed"))}

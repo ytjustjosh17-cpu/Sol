@@ -570,8 +570,6 @@ func _confirm() -> void:
 	Kit.tick()
 	# One summary line (the forecast is on the page and behind ?).
 	var head := buys_line(pend)
-	if Game.rebirth_good_time():
-		head += "\n" + GOOD + "."
 	var sh := Kit.sheet("Rebirth for %s?" % pts(pend), head,
 		[{"text": "Rebirth · +%s" % pts(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
@@ -592,6 +590,10 @@ static func lose_keep() -> Control:
 	var box := VBoxContainer.new()
 	box.name = "LoseKeep"
 	box.add_theme_constant_override("separation", 10)
+	if Game.rebirth_good_time():
+		var g := UI.label(GOOD, UI.FS_SECONDARY, UI.TEXT, true)   # its own line, never the tail of the one above
+		g.name = "GoodTime"
+		box.add_child(g)
 	var specs: Array = [["close", "Lose", LOSE_SHORT, UI.sub()]]
 	if has_channel():
 		specs.append(["film-strip", "Channel", channel_short(), UI.sub()])   # 1.7: what a channel keeps and loses
@@ -724,7 +726,7 @@ func _spend_confirm(branch) -> void:
 		return
 	var fx := plan_fx(plan)
 	var where := "Cheapest first, all over the tree." if String(branch) == "" else "All in %s." % branch_name(String(branch))
-	Kit.sheet((spend_text(plan) if Kit.desktop else spend_text(plan).get_slice(" · ", 0)) + "?", "%s\n%s.\nNodes stay forever." % [where, RebirthTree.describe(fx)],
+	Kit.sheet((spend_text(plan) if Kit.desktop else spend_text(plan).get_slice(" · ", 0)) + "?", "%s\n%s.\nNodes stay forever." % [where, RebirthTree.describe(fx, Game.rb_real(fx))],
 		[{"text": "Buy %s" % _nodes_word(plan.size()), "style": "primary", "call": func(): _do_spend(plan)},
 		 {"text": "Not yet", "style": "plain"}])
 
@@ -751,20 +753,23 @@ static func plan_fx(plan: Array) -> Dictionary:
 
 
 # The one figure a branch is about, in a few words (a row is short).
-const GAIN_WORDS := {"income": "income +%d%%", "tap": "taps +%d%%", "rent": "rent +%d%%", "div": "dividends +%d%%",
-	"mine": "mining +%d%%", "rbp": "points +%d%%"}
+const GAIN_WORDS := {"income": "income +%s", "tap": "taps +%s", "rent": "rent +%s", "div": "dividends +%s",
+	"mine": "mining +%s", "rbp": "points +%s", "start": "from %s"}
 
 
 static func branch_gain(id: String, plan: Array) -> String:
-	## "14 nodes · income +84%": what the plan adds to its branch's main figure.
+	## "14 nodes · income +84%": what the plan really adds to its branch's main
+	## figure, on top of what you own (Game.rb_real).
 	var out := _nodes_word(plan.size())
 	for b in RebirthTree.BRANCHES:
 		if String(b[0]) != id:
 			continue
 		var k := String((b[3] as Dictionary).keys()[0])
-		var v := float(plan_fx(plan).get(k, 0.0))
+		var fx := plan_fx(plan)
+		var v := float(fx.get(k, 0.0))
 		if v > 0.0 and GAIN_WORDS.has(k):
-			out += " · " + String(GAIN_WORDS[k]) % roundi(v * 100.0)
+			var real := float(Game.rb_real(fx)[k])
+			out += " · " + String(GAIN_WORDS[k]) % (Game.money_short(real) if k == "start" else RebirthTree.pct(real))
 		elif v > 0.0 and k == "away":
 			out += " · +%s h away" % str(snappedf(v, 0.25))
 	return out
@@ -802,9 +807,7 @@ static func buys_line(points: int) -> String:
 	var total := free + maxi(0, points)
 	# D9: the confirm says "Rebirth for 47 points", so show the unspent one apart: "47 + 1 unspent".
 	var who := ("With %s" % pts(total)) if free <= 0 or points <= 0 else "With %s + %s unspent" % [Game.group(points), Game.group(free)]
-	if plan.size() == 1:
-		return "%s: 1 node, %s" % [who, nm]
-	return "%s: %d nodes, like %s" % [who, plan.size(), nm]
+	return "%s: %s, %s%s" % [who, _nodes_word(plan.size()), "" if plan.size() == 1 else "like ", nm.replace(" ", "\u00a0")]   # the name stays on one line
 
 
 func _do_rebirth() -> void:
@@ -834,7 +837,7 @@ func _on_node(id: String) -> void:
 		return
 	var cost := int(n["cost"])
 	var kinds := {"small": "", "notable": "Big · ", "key": "Huge · ", "unlock": "Unlock · "}
-	var body := String(kinds.get(n["kind"], "")) + RebirthTree.describe(n["fx"])
+	var body := String(kinds.get(n["kind"], "")) + RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)))
 	var actions: Array = []
 	if Game.node_owned(id):
 		body += "\nOwned"
@@ -1334,7 +1337,7 @@ func _desk_node_panel() -> void:
 		if String(b[0]) == String(n["branch"]):
 			br = String(b[1])
 	_d_kind.text = String(kinds.get(n["kind"], "Node")) + ((" · " + br) if br != "" else "")
-	_d_fx.text = RebirthTree.describe(n["fx"])
+	_d_fx.text = RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)))
 	var cost := int(n["cost"])
 	var buy := false
 	if Game.node_owned(id):

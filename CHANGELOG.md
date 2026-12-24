@@ -1,5 +1,12 @@
 # Changelog
 
+## The tree shows what it really pays
+
+- Every node, "Where do the points go?" and Mastery now show what you really gain, given what you already own. Taps said +222% where the game paid +149%.
+- Head start says how much money your next run starts with.
+- The tree's + and − no longer cover a node, and the way back to the centre shows once you have moved.
+- The rebirth confirm gives Good time its own line.
+
 ## The web game plays offline again
 
 - In a browser, Sol opens without a connection from the second visit on, at the plain address too. The site's own settings had stopped the browser from keeping the engine and the game data.

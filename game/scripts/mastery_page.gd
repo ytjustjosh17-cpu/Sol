@@ -51,17 +51,22 @@ static func track(id: String) -> Array:
 	return []
 
 
-static func effect_text(id: String, rank: int) -> String:
-	## "+6% income" (the Companies track) for `rank` ranks (Data's numbers).
+static func effect_text(id: String, rank: int, owned := true) -> String:
+	## "+1.2% income" (the Companies track): what `rank` ranks really add, beside
+	## the whole tree (Game.rb_real). owned: ranks you have, else the next ones.
 	var tr := track(id)
-	var words := {"income": "company income" if Kit.desktop else "income", "tap": "tap pay", "rent": "rent", "div": "dividends", "all": "all income"}
-	return "+%d%% %s" % [roundi(float(tr[3]) * 100.0 * rank), String(words.get(String(tr[2]), String(tr[2])))]
+	var words := {"income": "company income" if Kit.desktop else "income", "tap": "tap pay", "rent": "rent", "div": "dividends"}
+	var k := String(tr[2])
+	var real: Dictionary = Game.rb_real({k: float(tr[3]) * rank}, owned)
+	if k == "all":   # each kind of income has its own total, so its own gain
+		return "+%s income, +%s rent, +%s dividends" % [RebirthTree.pct(float(real["income"])), RebirthTree.pct(float(real["rent"])), RebirthTree.pct(float(real["div"]))]
+	return "+%s %s" % [RebirthTree.pct(float(real[k])), String(words.get(k, k))]
 
 
 static func row_sub(id: String) -> String:
 	var r := Game.mastery_rank(id)
 	if r == 0:
-		return "Next: %s" % effect_text(id, 1)
+		return "Next: %s" % effect_text(id, 1, false)
 	return "Rank %d · %s" % [r, effect_text(id, r)]
 
 

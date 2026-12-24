@@ -244,7 +244,10 @@ func tap_value() -> float:
 func tap_tree_x() -> float:
 	## The tree's tap bonus: in full to +100%, then its square root (1.12.x:
 	## the whole branch made 7 taps a second pay over 100 times the companies).
-	var b := rb("tap")
+	return tap_tree_at(rb("tap"))
+
+
+static func tap_tree_at(b: float) -> float:
 	return 1.0 + (b if b <= 1.0 else sqrt(b))
 
 
@@ -12766,6 +12769,41 @@ func rb(stat: String) -> float:
 	return float(_rb_cache.get(stat, 0.0))
 
 
+func rb_pays(k: String, fx := {}, sg := 1.0) -> float:
+	## What the tree and Mastery multiply one stat by, with a few more nodes'
+	## effects (fx) added, or taken away (sg -1): the game's own limits included.
+	var b := rb(k) + sg * float(fx.get(k, 0.0))
+	match k:
+		"income", "rent", "div": return 1.0 + b + rb("all") + sg * float(fx.get("all", 0.0))
+		"tap": return tap_tree_at(b)
+		"rbp": return 1.0 + minf(0.5, b)
+		"speed", "deals": return 1.0 - minf(0.5, b)   # a wait: less is better
+	return 1.0 + b
+
+
+func rb_real(fx: Dictionary, owned := false) -> Dictionary:
+	## What nodes with these effects really add to what you have now (or, owned,
+	## what they add today), for RebirthTree.describe: +222% of taps on the tree
+	## pays +149%, and +6% beside a tree of +300% pays +1.5%.
+	var out := {}
+	var ks: Array = fx.keys()
+	if fx.has("all"):
+		for k in ["income", "rent", "div"]:
+			if not ks.has(k):
+				ks.append(k)
+	for k in ks:
+		if k in ["income", "rent", "div", "tap", "mine", "stake", "rbp", "speed", "deals"]:
+			var with := rb_pays(k) if owned else rb_pays(k, fx)
+			var without := rb_pays(k, fx, -1.0) if owned else rb_pays(k)
+			out[k] = 1.0 - with / without if k in ["speed", "deals"] else with / without - 1.0
+	var have := 0.0 if owned else 1.0
+	if fx.has("level"):
+		out["level"] = start_level_at(rb("level") + have * float(fx["level"]))
+	if fx.has("start"):
+		out["start"] = RebirthTree.start_cash(rb("start") + have * float(fx["start"]))
+	return out
+
+
 func rbp_spent() -> int:
 	return mastery_spent() + _tree_sums()[1]   # 1.10 B1
 
@@ -13562,7 +13600,10 @@ func start_level() -> int:
 	## 1.12: the tree's first 4 levels as before, then the square root of the
 	## rest (the full branch starts at level 9, not 22: a level-22 start with
 	## the x6 taps made run 6 on reach £10B within hours).
-	var lv := rb("level")
+	return start_level_at(rb("level"))
+
+
+static func start_level_at(lv: float) -> int:
 	return clampi(1 + int(lv if lv <= START_LEVEL_SOFT else START_LEVEL_SOFT + sqrt(lv - START_LEVEL_SOFT)), 1, Data.MAX_LEVEL)
 
 

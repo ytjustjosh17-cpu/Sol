@@ -1278,6 +1278,7 @@ func _run() -> void:
 	g.ui["guide_done"] = true
 	g.reset_game()
 	g._pc_grant(["stocks", "wallet", "miner"])   # 1.7: shares, coins and mining live in PC apps
+	await _c4_shots()   # last: it starts a new game (the plan picker, spend by branch, a Blueprint)
 	quit()
 
 func _c1_shots() -> void:
@@ -1413,6 +1414,22 @@ func _c4_shots() -> void:
 	rp._confirm()
 	await create_timer(0.6).timeout
 	await _shot("33n_confirm")
+	# A company built up in an earlier run: its Blueprint line and sheet.
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
+	main._clear_stack()
+	g.rebirth["bp"] = {"shop": 5, "food": 4, "taxi": 6}
+	if not g.biz.has("taxi"):
+		g.open_business("taxi", Data.business("taxi")["names"][0])
+	g.biz["taxi"]["units"] = g.capacity("taxi")
+	g.recalc()
+	g.flush_changes()
+	main.push(BusinessDetail.new("taxi"))
+	await create_timer(1.2).timeout
+	await _shot("33o_blueprint")
+	_top()._expand_info()
+	await create_timer(0.6).timeout
+	await _shot("33p_blueprint_sheet")
 
 
 func _c5_shots() -> void:
