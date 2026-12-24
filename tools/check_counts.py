@@ -9,6 +9,12 @@ check_all.sh now asks this script about every run's log:
                                       "<count> <what is wrong>"
   check_counts.py record              saves the last full run's counts as the
                                       new floor (game/tests/check_counts.json)
+  check_counts.py record FILE...      the same from separate lane runs: any files
+                                      holding their "COUNTS lane=..." lines
+                                      (saved logs or pasted messages, "-" for stdin)
+
+Lane runs are only taken together: every lane once, all passed, all of the same
+files (tree id), every run in check_all.sh counted. Otherwise nothing is saved.
 
 Wrong means: no "Failures:" line at the end (the end marker), a check printed
 after it, or clearly fewer checks than recorded. Counts are read from the
@@ -60,6 +66,57 @@ def judge(run, text, want):
     return n, ""
 
 
+def wanted_runs():
+    """{lane: [run keys]} as tools/check_all.sh runs them."""
+    with open(os.path.join(ROOT, "tools", "check_all.sh"), encoding="utf-8") as f:
+        s = f.read()
+    s = s[s.find("else\n\tLANES=("):]
+    s = s[:s.find("\nfi")]
+    return {m[1]: [r.replace(":", "_").replace("--", "") for r in m[2].split()]
+            for m in re.finditer(r'"([a-z])\|[01]\|([^"]*)"', s)}
+
+
+def from_lanes(text, want):
+    """(counts, problems) from the COUNTS lines of separate lane runs."""
+    got, lanes, trees, bad = {}, [], set(), []
+    for m in re.finditer(r"COUNTS lane=(\S+) tree=(\S*) result=(\S+) ([^\n]*)", text):
+        lane, tree, res = m[1], m[2], m[3]
+        if lane in lanes:
+            bad.append("lane %s is there twice" % lane)
+            continue
+        lanes.append(lane)
+        trees.add(tree)
+        if res != "pass":
+            bad.append("lane %s failed" % lane)
+        here = {}
+        for part in m[4].split():
+            k, _, v = part.rpartition("=")
+            if k and v.isdigit():
+                here[k] = int(v)
+        for k in want.get(lane, []):
+            if k not in here:
+                bad.append("lane %s has no count for %s" % (lane, k))
+        got.update(here)
+    for lane in want:
+        if lane not in lanes:
+            bad.append("lane %s is missing" % lane)
+    if len(trees) > 1 or "" in trees:
+        bad.append("the lanes tested different files (%s)" % ", ".join(sorted(trees)))
+    return got, bad
+
+
+def save(got):
+    old = floor()
+    for k in sorted(set(old) | set(got)):
+        a, b = old.get(k), got.get(k)
+        if a != b:
+            fell = "   FEWER: some checks stopped running?" if a is not None and b is not None and b < a else ""
+            print("%s: %s -> %s%s" % (k, "new" if a is None else a, "gone" if b is None else b, fell))
+    with open(FLOOR, "w", encoding="utf-8") as f:
+        json.dump(got, f, indent=1, sort_keys=True)
+        f.write("\n")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "judge":
         with open(sys.argv[3], encoding="utf-8", errors="replace") as f:
@@ -71,13 +128,19 @@ def main():
             for l in f:
                 k, v = l.rsplit(" ", 1)
                 got[k] = int(v)
-        old = floor()
-        for k in sorted(set(old) | set(got)):
-            if old.get(k) != got.get(k):
-                print("%s: %s -> %s" % (k, old.get(k, "new"), got.get(k, "gone")))
-        with open(FLOOR, "w", encoding="utf-8") as f:
-            json.dump(got, f, indent=1, sort_keys=True)
-            f.write("\n")
+        save(got)
+    elif len(sys.argv) > 2 and sys.argv[1] == "record":
+        text = ""
+        for p in sys.argv[2:]:
+            if p == "-":
+                text += sys.stdin.read() + "\n"
+            else:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    text += f.read() + "\n"
+        got, bad = from_lanes(text, wanted_runs())
+        if bad:
+            sys.exit("Nothing saved:\n  " + "\n  ".join(bad))
+        save(got)
     else:
         sys.exit(__doc__)
 
