@@ -33,6 +33,7 @@ Casino and Landfall
 - Plinko on a computer lists every ball in This visit, lost ones too.
 
 Every screen
+- Sol no longer freezes for a new player on a sideways phone (the Buy a PC card on Earn).
 - Long messages show every line and word; swiping over a money slider scrolls.
 - After turning your phone every page scrolls to the end again; split screens, folds and small computer windows fit (Earn, Camera, Plinko, roulette, the wheel, video poker, Items, Stocks, Coin Wallet, races, Profile).
 - On a computer, a question (and a second one opened from it) keeps the keyboard: Enter presses it once and never a button behind; Delete is never Enter's choice. My PC windows no longer stick to the mouse.
