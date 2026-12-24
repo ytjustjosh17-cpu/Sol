@@ -66,6 +66,7 @@ func _ready() -> void:
 			refresh())   # texts that depend on the room (Kit.narrow())
 	Kit.layout_changed.connect(func(_l: bool):
 		_apply_split())
+	resized.connect(_unstick_scroll)
 	body = VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 12)
@@ -264,6 +265,23 @@ func _scroll_room() -> float:
 	if not Kit.desktop or size.x <= 0.0:
 		return scroll.size.x
 	return maxf(0.0, size.x - scroll.offset_left + scroll.offset_right)
+
+
+func _unstick_scroll() -> void:
+	## A turn or a fold while this page was wider (the Bank's columns in the
+	## side pane) can leave the scroll wider than the page: Godot clamped it to
+	## its content's old minimum and never sizes it down again, so buttons sat
+	## off the screen. A frame later, when the content has settled, size it back.
+	await get_tree().process_frame
+	if scroll == null or not is_inside_tree():
+		return
+	var w := size.x - scroll.offset_left + scroll.offset_right
+	if scroll.size.x > w + 0.5 and w > 0.0:
+		# A nudge and back works the rect out again from the offsets. (Setting
+		# .size would write a still-wide minimum into the offsets for good.)
+		var r := scroll.offset_right
+		scroll.offset_right = r - 1.0
+		scroll.offset_right = r
 
 
 func _split_on() -> bool:

@@ -1,5 +1,12 @@
 # Changelog
 
+## Turning and keys stay fixed
+
+- On a computer, Enter on a focused button in a question presses it once (it could press twice), and a question's named button (Lock, a trade) keeps the focus.
+- Deleting a recording or an email: Enter means Keep.
+- An open question moves with the screen when a tablet turns, and the Bank fits again after going from a tablet to a phone-sized window.
+- New standing tests turn the device mid-round in every casino game, Landfall, the camera games and every kind of sheet, and walk Tab, Enter and Esc through 44 questions on a computer.
+
 ## Bug hunt round 6: keyboard, turning, older copies
 
 - Saves: you can go back to an older copy made on this device. Going back past a rebirth undoes it (the question says which points go); a bet, trade, recording or upload still can't be undone, the game you have now is kept as a copy, and the question says what you lose. A copy that can't be used is greyed with why.

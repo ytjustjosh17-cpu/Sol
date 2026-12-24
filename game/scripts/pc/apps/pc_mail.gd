@@ -289,5 +289,5 @@ func _delete(id: int) -> void:
 		{"text": "Delete", "style": "secondary", "call": func():
 			if Game.delete_mail(id):
 				refresh_app()},
-		{"text": "Keep it", "style": "plain"},
+		{"text": "Keep it", "style": "plain", "default": true},   # r6: Enter never deletes
 	])

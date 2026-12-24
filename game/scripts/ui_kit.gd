@@ -1224,6 +1224,12 @@ func _focus_dialog(root: Control, first: Control) -> void:
 	for it in _stack:
 		if it["root"] == root and it.get("default") is Control and is_instance_valid(it["default"]):
 			first = it["default"]   # set_default may have named it since
+	# set_default() may have named one since (a trade, Lock): Enter presses the
+	# focused button, so the focus must go to that one, not the first in the
+	# ring. A computer's own buttons take no focus until keys are used: let it.
+	var named := default_button(root)
+	if named != null and not named.disabled and named.focus_mode == Control.FOCUS_NONE:
+		named.focus_mode = Control.FOCUS_ALL
 	var ring: Array = []
 	for n in root.find_children("*", "BaseButton", true, false):
 		var b := n as BaseButton
@@ -1254,7 +1260,8 @@ func _focus_dialog(root: Control, first: Control) -> void:
 	var f0 := get_viewport().gui_get_focus_owner()
 	if f0 != null and root.is_ancestor_of(f0):
 		return   # something inside (an amount box) has it already
-	var want: Control = first if first != null and is_instance_valid(first) and first.is_visible_in_tree() else ring[0]
+	var pick_first: Control = named if named != null and ring.has(named) else first
+	var want: Control = pick_first if pick_first != null and is_instance_valid(pick_first) and pick_first.is_visible_in_tree() else ring[0]
 	want.grab_focus()
 
 
@@ -1279,7 +1286,7 @@ func confirm_top() -> bool:
 	var b = it.get("default", null)
 	var f := get_viewport().gui_get_focus_owner()
 	if f is BaseButton and is_instance_valid(it["root"]) and (it["root"] as Node).is_ancestor_of(f):
-		b = f
+		return true   # a focused button presses itself on Enter: pressing it here too ran it twice
 	if b is BaseButton and is_instance_valid(b) and not (b as BaseButton).disabled and (b as Control).is_visible_in_tree():
 		(b as BaseButton).pressed.emit()
 		return true
@@ -1392,6 +1399,11 @@ func _refit_sheets() -> void:
 	await get_tree().process_frame
 	var scr := screen()
 	for it in _stack:
+		if it.has("card") and is_instance_valid(it["card"]):
+			# An alert: centred again (it stayed where the old screen's middle was).
+			var card: Control = it["card"]
+			card.position = (scr - card.size) / 2.0
+			card.pivot_offset = card.size / 2.0
 		if not it.has("panel") or not is_instance_valid(it["panel"]):
 			continue
 		var panel: Control = it["panel"]
@@ -1624,7 +1636,7 @@ func alert(title: String, body: String, actions: Array) -> Control:
 	root.add_child(card)
 	card.add_child(col)
 	_present_alert(root, card, col, dim)
-	_stack.append({"root": root, "alert": title, "close": func(): close.call(), "default": default_btn})
+	_stack.append({"root": root, "alert": title, "card": card, "close": func(): close.call(), "default": default_btn})
 	if desktop:
 		_focus_dialog(root, default_btn)
 	elif default_btn != null:

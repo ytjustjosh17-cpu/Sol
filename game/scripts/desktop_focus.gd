@@ -141,7 +141,7 @@ func _on_node_added(n: Node) -> void:
 			_focus_menu.call_deferred(n)
 
 
-func _wake_later(n: Node) -> void:
+func _wake_later(n) -> void:   # untyped: a node freed in the same frame can't be passed as a Node
 	if on and is_instance_valid(n) and n.is_inside_tree():
 		_wake(n)
 
