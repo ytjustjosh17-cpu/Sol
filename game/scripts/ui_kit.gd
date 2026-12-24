@@ -1666,7 +1666,14 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 			return
 		# The label's height is set from its wrapped lines: left at the one-line
 		# height, the trim could hide every line (an empty pill on the web).
-		var lh := l.get_minimum_size().y
+		# r5: measured from the font (with autowrap and a trim, the label's own
+		# minimum height is 1 px, so every line was hidden: an empty pill).
+		var f := l.get_theme_font("font")
+		var fs := l.get_theme_font_size("font_size")
+		var all_h := f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, w - pad, fs).y
+		var n := clampi(roundi(all_h / maxf(1.0, f.get_height(fs))), 1, 3)
+		var lh := float(n) * float(l.get_line_height()) + 2.0
+		l.custom_minimum_size.y = lh
 		l.size = Vector2(w - pad, lh)
 		ph = maxf(44.0, lh + 24.0)
 	pill.size = Vector2(w, ph)

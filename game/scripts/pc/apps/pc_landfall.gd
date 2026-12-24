@@ -891,7 +891,10 @@ func _fit_narrow() -> void:
 	## instead of cutting it, and the growth line says "/s" (it was "+0.9 a s...").
 	var was := _tiny
 	_tiny = status_l.size.x < NARROW_W and status_l.size.x > 0.0
-	status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _side_on or _tiny else TextServer.AUTOWRAP_OFF
+	var wrap := _side_on or _tiny
+	status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	# r5: a wrapping label that also trims is 1 px tall (the hint never showed)
+	status_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if wrap else TextServer.OVERRUN_TRIM_ELLIPSIS
 	if _tiny != was and sim != null and growth_l != null:
 		_refresh_hud()
 

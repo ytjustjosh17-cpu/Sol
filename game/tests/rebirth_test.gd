@@ -358,6 +358,7 @@ func _map() -> void:
 	var full: String = page_script.full_list()
 	_ok(full.contains(lost) and full.contains(paid) and full.contains(kept) and full.contains(page_script.good_detail()) and page_script.good_detail().contains("first %d rebirths" % D0.REBIRTH_BONUS.size()),
 		"Details holds the whole list and the Good time rule, its count read from Data")
+	_ok(page_script.gift_line().contains(str(Data.REBIRTH_GIFT)), "r5: the confirm says the new run's first companies come open (%s)" % page_script.gift_line())
 	_ok(String(page_script.LOSE_SHORT).begins_with("Everything you own resets") and String(page_script.GOOD_HOW).length() < 60, "the short Lose row and the Good time line stay short")
 	var lk_box: Control = page_script.lose_keep()
 	_ok(lk_box.find_child("FullList", true, false) != null, "the full list is one tap away on the confirm")

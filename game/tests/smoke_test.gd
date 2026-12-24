@@ -2129,6 +2129,8 @@ func _test_v13(game) -> void:
 	_r2_econ(game)
 	_r3_small(game)
 	_r4_loan(game)
+	_r5_boost_kept(game)
+	_r5_count_zero(game)
 	_c2(game)
 	_c4(game)
 	_c3(game)
@@ -2920,6 +2922,13 @@ func _comeback(game) -> void:
 	var got1: float = game.claim_calendar()
 	_check(absf(got1 - want1) < 0.01 and absf(shown1 - want1) < 0.01 and absf(game.cash - c_cal - want1) < 0.01, "calendar: box 1 pays what it shows (%s)" % game.money_short(got1))
 	_check(game.claim_calendar() == 0.0 and not bool(game.calendar_state()["ready"]), "calendar: a box can't be claimed twice")
+	var u_keep: int = int(game.biz["shop"]["units"])
+	game.biz["shop"]["units"] = u_keep + 40
+	game.recalc()
+	var after1: float = float(game.calendar_state()["rewards"][0]["money"])
+	_check(absf(after1 - got1) < 0.01 and game.calendar_money(0) > got1 + 0.01, "calendar: a claimed box keeps showing what it paid, as income grows (%s, paid %s, now %s)" % [game.money_short(after1), game.money_short(got1), game.money_short(game.calendar_money(0))])
+	game.biz["shop"]["units"] = u_keep
+	game.recalc()
 	game._ensure_daily()
 	_check(game._cal_waiting() == 0 and int(game.calendar["box"]) == 1, "calendar: the same day fills nothing more")
 	# Missing three days just waits: the next open fills box 2, not box 1.
@@ -5258,6 +5267,34 @@ func _r3_small(game) -> void:
 	_new_game(game, true)
 
 
+func _r5_count_zero(game) -> void:
+	## r5: a money count that starts at £0 shows "£0", not a blank (Profile's net worth).
+	var cl := CountLabel.new(func(v: float) -> String: return game.money_short(v))
+	cl.set_value(0.0)
+	_check(cl.text != "", "r5: a count at £0 shows it (%s)" % cl.text)
+	cl.free()
+
+
+func _r5_boost_kept(game) -> void:
+	## r5: a Rush or Frenzy waiting to claim at a rebirth isn't started and
+	## wiped: its cash is paid, and the boost waits in the new run.
+	_new_game(game, true)
+	game.sim_time = 1.75e9
+	game.cash = game.rebirth_at() * 2.0
+	game.add_reward("cal:t:1", "streak", "Day 2 gift · Rush", 1000.0)
+	game.reward_for("cal:t:1")["boost"] = "rush"
+	game.add_reward("season:t:1", "season", "Season · Frenzy", 0.0)
+	game.reward_for("season:t:1")["boost"] = "frenzy"
+	game.add_reward("plain:t", "streak", "A gift", 500.0)
+	var got: int = game.do_rebirth()
+	var keys: Array = game.rewards.map(func(r): return String(r.get("key", "")))
+	_check(got > 0 and keys.has("cal:t:1") and keys.has("season:t:1") and not keys.has("plain:t"), "r5 boosts: a waiting Rush and Frenzy wait in the new run; a cash gift was paid (%s)" % str(keys))
+	_check(float(game.reward_for("cal:t:1").get("amount", -1.0)) == 0.0 and game.rush_until <= game.now(), "r5 boosts: the Rush's cash came at the rebirth, and no Rush runs yet")
+	var r0: float = game.rush_until
+	game.claim("cal:t:1")
+	_check(game.rush_until >= game.now() + Data.RUSH_S - 1.0 and game.rush_until > r0, "r5 boosts: claimed in the new run, the Rush starts in full")
+
+
 func _r4_loan(game) -> void:
 	## R4: net worth takes off what paying the loan off now costs (loan_owed),
 	## not every future payment with its interest. Borrowing moves worth by the
@@ -6629,7 +6666,7 @@ func _away_c6(game) -> void:
 	game.cash = 0.0
 	game.recalc()
 	var b: Dictionary = AwayBrief.best()
-	_check(not b.is_empty() and not bool(b["can"]) and float(b["price"]) > 0.0 and String(b["name"]).contains(String(Data.business("shop")["name"])), "away brief: the best buy is named with its price, and Buy waits for the cash (%s)" % str(b))
+	_check(not b.is_empty() and not bool(b["can"]) and float(b["price"]) > 0.0 and String(b["name"]) == String(game.biz["shop"].get("name", Data.business("shop")["name"])), "away brief: the best buy is named (your company's own name) with its price, and Buy waits for the cash (%s)" % str(b))
 	var inv0 := _invested_sum(game)
 	_check(game.buy_best().is_empty() and is_equal_approx(_invested_sum(game), inv0) and game.cash == 0.0, "away brief: Buy with too little cash buys nothing")
 	var price: float = float(game.best_buy()[3])

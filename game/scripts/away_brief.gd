@@ -45,6 +45,8 @@ static func best() -> Dictionary:
 	var id := String(o[2])
 	var b := Data.business(id)
 	var nm := String(b.get("name", id))
+	if Game.biz.has(id) and String(Game.biz[id].get("name", "")) != "":
+		nm = String(Game.biz[id]["name"])   # r5: your company's own name, as Business and Earn say it
 	var what := "One more"
 	match String(o[1]):
 		"expand":

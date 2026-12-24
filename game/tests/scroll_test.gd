@@ -1183,6 +1183,17 @@ func _guide_rings(g, main) -> void:
 	main.pop()
 	await create_timer(0.6).timeout
 	_ok(gd._ring.size != Vector2.ZERO and gd._card.visible, "guide: back on Earn the ring and card are there again")
+	# r5: from another tab the step says where to go and rings Earn's tab.
+	main.show_page(1)
+	await create_timer(0.6).timeout
+	_ok(gd._text.text.begins_with("Back on Earn: ") and gd._ring.size != Vector2.ZERO and gd._card.visible, "guide: from another tab a tap step says Back on Earn and rings its tab (%s)" % gd._text.text)
+	gd._step = 0
+	gd._show_step()
+	await create_timer(0.3).timeout
+	_ok(not gd._code.visible, "guide: off Earn the slim line has no Have a code? button")
+	main.show_page(0)
+	await create_timer(0.6).timeout
+	_ok(gd._code.visible == gd.offers_code(), "guide: back on Earn Have a code? shows again when offered")
 	gd.finish()
 	await create_timer(0.5).timeout
 	g.ui["guide_done"] = keep_done

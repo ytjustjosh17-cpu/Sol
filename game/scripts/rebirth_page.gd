@@ -542,6 +542,11 @@ static func paid_text() -> String:
 	return "Paid to cash first, so they count in your points: %s. A Casino night ends first, as if you left." % _and_list(PAID_FIRST)
 
 
+static func gift_line() -> String:
+	## What the new run starts with (Game._rebirth_gift), its count from Data.
+	return "Your first %d companies come open again, one unit each, free." % Data.REBIRTH_GIFT
+
+
 static func kept_text() -> String:
 	var keep := _labels(Game.REBIRTH_KEEP, KEEP_LABELS)
 	keep.erase("the tree and points")
@@ -649,6 +654,7 @@ static func lose_keep() -> Control:
 	if has_channel():
 		specs.append(["film-strip", "Channel", channel_short(), UI.sub()])   # 1.7: what a channel keeps and loses
 	specs.append(["check", "Keep", KEEP_SHORT, UI.TEXT])
+	specs.append(["rocket", "Start", gift_line(), UI.TEXT])   # r5: the new run's first companies come open
 	specs.append(["briefcase", "Blueprints", blueprint_line(), UI.TEXT])   # what you built is quicker to build again
 	for spec in specs:
 		var h := HBoxContainer.new()

@@ -115,6 +115,15 @@ func _ready() -> void:
 
 
 func _step_text() -> String:
+	## r5: off Earn on a phone a "tap" step says where the tower is (no ring
+	## can point there from another tab or page).
+	var t := _step_text_raw()
+	if main != null and not Kit.desktop and (main._current != 0 or not main._stack.is_empty()) and (t.begins_with("Tap ") or _step_target_raw() == "tower"):
+		return "Back on Earn: " + t.left(1).to_lower() + t.substr(1)
+	return t
+
+
+func _step_text_raw() -> String:
 	## Early steps say how much to tap for, with the real price. A computer
 	## has a mouse and Space, not a thumb: its words say click.
 	var tap := "Click the tower" if Kit.desktop else "Tap"
@@ -170,6 +179,14 @@ func _step_text() -> String:
 
 
 func _step_target() -> String:
+	## r5: a "tap the tower" step seen from another tab points at Earn's tab.
+	var t := _step_target_raw()
+	if t == "tower" and main != null and not Kit.desktop and main._current != 0:
+		return "tab0"
+	return t
+
+
+func _step_target_raw() -> String:
 	## While the step says "tap until you have ...", the ring is on the tower.
 	## On Business the ring moves to "+ New" (open a company) or the first
 	## company (buy units); on a company page, to its buy button.
@@ -285,7 +302,7 @@ static func offers_code() -> bool:
 
 func _show_step() -> void:
 	if _code != null:
-		_code.visible = _step == 0 and offers_code()
+		_code.visible = _step == 0 and offers_code() and not _slim
 	_count.text = "Guide · %d/%d" % [_step + 1, STEPS.size()]
 	_text.text = _step_text()
 	Game.ui["guide_step"] = _step
@@ -507,6 +524,7 @@ func _set_slim(on: bool) -> void:
 	_slim = on
 	_count.visible = not on
 	_skip.visible = not on
+	_code.visible = not on and _step == 0 and offers_code()   # r5: "Have a code?" stays on Earn's card
 	_text.autowrap_mode = TextServer.AUTOWRAP_OFF if on else TextServer.AUTOWRAP_WORD_SMART
 	_text.clip_text = on
 	_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if on else TextServer.OVERRUN_NO_TRIMMING

@@ -211,6 +211,7 @@ func _long_toast() -> void:
 			if c is Label:
 				lab = c
 		_ok(lab != null and lab.autowrap_mode != TextServer.AUTOWRAP_OFF and lab.max_lines_visible == 3, "long toast wraps to at most 3 lines")
+		_ok(lab != null and lab.get_visible_line_count() >= 2 and lab.size.y >= 2.0 * lab.get_line_height() - 1.0, "r5: a long toast shows its lines, never an empty pill (%d lines shown, %d px)" % [lab.get_visible_line_count() if lab != null else 0, int(lab.size.y) if lab != null else 0])
 		await create_timer(0.7).timeout
 		r = pill.get_global_rect()
 		_ok(r.position.x >= 0.0 and r.end.x <= scr.x, "long toast is inside the screen sideways")

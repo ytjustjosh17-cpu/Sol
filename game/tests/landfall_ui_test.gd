@@ -629,6 +629,12 @@ func _leave() -> void:
 		await _shot("leave_ask")
 		await _click(app.leave_box.find_child("Stay", true, false))
 		_ok(not app.leave_box.visible and not app.sim.paused, "Keep playing goes on")
+		# r5: a tab tap mid-match asks too (it once dropped the match silently).
+		main.set("_last_tab_ms", -100000)
+		main.tab_request(1)
+		await _settle(0.3)
+		_ok(_top() == top0 and app.leave_box.visible and (g.lf_open() as Dictionary).size() > 0, "a tab tap mid-match asks \"Leave match?\" too (the match stays)")
+		await _click(app.leave_box.find_child("Stay", true, false))
 		main._on_back()
 		await _settle(0.3)
 		_ok(app.leave_box.visible, "Back asks again")
@@ -762,7 +768,8 @@ func _narrow() -> void:
 func _text_fits(l: Label, what: String) -> void:
 	## A one-line label is not cut (no "..."): its text is as wide as it is, or it wraps.
 	var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
-	_ok(l.autowrap_mode != TextServer.AUTOWRAP_OFF or w <= l.size.x + 1.0, "%s is not cut (%s: %d of %d wide)" % [what, l.text, int(w), int(l.size.x)])
+	var wraps_shown := l.autowrap_mode != TextServer.AUTOWRAP_OFF and l.text != "" and l.get_visible_line_count() >= 1 and l.size.y >= l.get_line_height() - 1.0   # r5: wrapping, and its lines really show
+	_ok(wraps_shown or w <= l.size.x + 1.0, "%s is not cut (%s: %d of %d wide, %d px tall)" % [what, l.text, int(w), int(l.size.x), int(l.size.y)])
 
 
 func _sideways() -> void:

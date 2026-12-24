@@ -524,6 +524,8 @@ func tab_request(i: int) -> void:
 		return
 	_last_tab = i
 	_last_tab_ms = now_ms
+	if not Kit.desktop and not _stack.is_empty() and not Game.lf_open().is_empty() and Lazy.is_a(_stack.back(), Lazy.PC_APP_PAGE) and _stack.back().back_first():
+		return   # r5: a Landfall match in play asks "Leave match?" first, as Back does (a second tap leaves)
 	if not Kit.desktop and Game.night_active() and _stack.any(func(q): return Lazy.is_a(q, Lazy.CASINO_PAGE)):
 		# w4: another tab leaves the casino, and that ends a Casino night: ask, as Back does.
 		Kit.alert("Leave Casino night?", "This visit ends for good; up to %s of your chips becomes cash." % Game.money_short(Game.night_keep()), [

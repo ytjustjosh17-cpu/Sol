@@ -20,7 +20,7 @@ func _init(fmt: Callable) -> void:
 
 func set_value(v: float, instant := false) -> void:
 	target = v
-	if instant:
+	if instant or (text == "" and v == shown):   # r5: £0 at the start shows "£0", never a blank
 		shown = v
 		_show(formatter.call(shown))
 
@@ -61,6 +61,8 @@ func _process(delta: float) -> void:
 			_poll = 0.1
 			target = float(source.call())
 	if shown == target:
+		if text == "" and formatter.is_valid():
+			_show(formatter.call(shown))   # r5: a value that starts where it stands (£0) still shows
 		return
 	shown = step(shown, target, delta)
 	_show(formatter.call(shown))

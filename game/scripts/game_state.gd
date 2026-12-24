@@ -9166,7 +9166,9 @@ func calendar_state() -> Dictionary:
 	for i in range(Data.CAL_REWARDS.size()):
 		var kind := String(Data.CAL_REWARDS[i][1])
 		var w := reward_for("cal:%d:%d" % [shown, i])
-		var amt := float(w["amount"]) if not w.is_empty() else calendar_money(i)
+		var cp = calendar.get("paid", {})
+		var paid_v = (cp as Dictionary).get("cal:%d:%d" % [shown, i], null) if typeof(cp) == TYPE_DICTIONARY else null
+		var amt := float(w["amount"]) if not w.is_empty() else (float(paid_v) if paid_v is float or paid_v is int else calendar_money(i))
 		out.append({"label": "Rush" if kind == "rush" else money_short(amt), "money": amt, "kind": kind,
 			"done": i < box or (i == box and filled), "waiting": not w.is_empty()})
 	return {"box": box, "today": filled, "ready": _cal_waiting() > 0, "rewards": out, "week": wk}
@@ -9293,6 +9295,16 @@ func claim(key: String) -> float:
 					rush_until = maxf(rush_until, now()) + Data.RUSH_S
 				"frenzy":
 					frenzy_until = maxf(frenzy_until, now()) + Data.FRENZY_S
+			if key.begins_with("cal:"):
+				# r5: the box keeps showing what it paid (not today's price)
+				var cp = calendar.get("paid", {})
+				var paid: Dictionary = cp if typeof(cp) == TYPE_DICTIONARY else {}
+				var wk_tag := key.get_slice(":", 1) + ":"
+				for pk in paid.keys():
+					if not String(pk).begins_with("cal:" + wk_tag):
+						paid.erase(pk)   # only this week's boxes are kept
+				paid[key] = v
+				calendar["paid"] = paid
 			if String(r.get("kind", "")) == "term":
 				cash += v   # your own money back plus interest: not "earned"
 				_mark()
@@ -13804,9 +13816,19 @@ func do_rebirth() -> int:
 	_bot_rebirth()   # 1.8: the Bot Trader's balance comes back to cash first
 	cash += _jackpot_take()   # 1.11.4 (review): a jackpot rolled but not yet paid comes to cash (and so to points), never dropped; no save mid-rebirth
 	_rake_rebirth()   # 1.11.x: rakeback waiting comes to cash first, in full
+	# r5: a waiting Rush or Frenzy would start now and be wiped by the reset:
+	# its cash is paid here, and the boost itself waits in the new run.
+	var boosts_kept: Array = []
+	for i in range(rewards.size() - 1, -1, -1):
+		var br: Dictionary = rewards[i]
+		if String(br.get("boost", "")) in ["rush", "frenzy"]:
+			_pay(float(br.get("amount", 0.0)))
+			br["amount"] = 0.0
+			boosts_kept.push_front(br)
+			rewards.remove_at(i)
 	if not rewards.is_empty():
 		claim_all()
-		recalc()
+	recalc()
 	got = maxi(got, rebirth_pending())
 	unlock_tick()   # C1: what this run reached stays open
 	# 1.10: Past runs (Records): this run, kept for good with the tree.
@@ -13820,6 +13842,9 @@ func do_rebirth() -> int:
 	for rk in ["tower_round", "crash_round"]:
 		(keep["ui"] as Dictionary).erase(rk)
 	_reset_state()
+	for br in boosts_kept:
+		rewards.append(br)   # (a boost waiting to claim, kept above)
+	_ns_cache = {}
 	# Every kept field comes back by its own name (a field added to
 	# REBIRTH_KEEP can't be forgotten here); only the casino is special.
 	for k in REBIRTH_KEEP:
