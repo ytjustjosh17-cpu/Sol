@@ -8,7 +8,7 @@ extends SceneTree
 # on 320 (found when the audit began to read what a list holds below the fold),
 # their first screen is checked as before; take a page off
 # this list when its owner has fixed it.
-const BELOW_FOLD_LATER := ["casino_page", "compare_page", "fresh tab 3"]
+const BELOW_FOLD_LATER := ["casino_page", "compare_page"]
 var fails := 0
 var main
 var g

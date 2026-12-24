@@ -160,9 +160,9 @@ Counts after removing repeats: 1 high, 15 medium, about 45 low. No working explo
 | H1 | high | Casino | The − and + bet steps stuck at £1K, then jumped to all your chips (powers of ten off by a hair); also big numbers like £1e66 showed as £9.98e65 | fixed (rule R22) |
 | H2 | medium | Bank | A fast double tap on a term row locked the whole cap | fixed |
 | H3 | medium | Earn | The away card showed the loan payment cut down to the pay | fixed |
-| H4 | medium | Big text | Casino company page, Mergers, Stocks and Miner windows wider than the screen at Extra text | open (with a new width check) |
+| H4 | medium | Big text | Casino company page, Mergers, Stocks and Miner windows wider than the screen at Extra text | fixed (a new width check in fit_test at Extra text) |
 | H5 | medium | Landfall | Sideways: the end card hid lines it had room for; the match was cramped; Home's choices were screens down | fixed (the match fills the screen) |
-| H6 | medium | Casino | Tower, Forge and Crash's main button below the tab bar at 320 x 568 (reachable by scrolling) | open |
+| H6 | medium | Casino | Tower, Forge and Crash's main button below the tab bar at 320 x 568 (reachable by scrolling) | fixed |
 | H7 | medium | Casino | Casino night: jackpot words shown, wins trimmed 3% for a jackpot it can't win, "tap Buy" toasts | fixed |
 | H8 | medium | Bank | Net worth counted a loan's future interest, so borrowing cut it and repaying early raised rebirth points | fixed |
 | H9 | medium | Bank | With a loan, the Pay back card sat at the foot of the page | fixed |
