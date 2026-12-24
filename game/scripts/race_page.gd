@@ -57,12 +57,14 @@ func build_game() -> void:
 				return
 			Kit.haptic("selection")
 			_pick = b.index
-			_paint_rows())
+			refresh())   # the button's car and the cap note follow the pick at once
 		_list.add_child(b)
 		_rows.append(b)
 	_bet = BetBar.new()
 	_bet.key = game_id()
 	_bet.pay_x = full_pay_x()
+	if Kit.desktop:
+		_bet.mx.tooltip_text = "The biggest bet whose win on your car is paid in full"
 	dock.add_child(_bet)
 	_go = primary("Race", _on_go)
 	dock.add_child(_go)
@@ -74,6 +76,12 @@ func layout_changed_game(land: bool) -> void:
 	## keeps most of the height; upright they are two across.
 	if _list != null:
 		_list.columns = 3 if land else 2
+
+
+func full_pay_x() -> float:
+	## The picked car's pay, not even money: a long shot reaches the round
+	## cap on a far smaller bet, and the bet bar must say so.
+	return shown_odds(float(_rm.odds[_pick]))
 
 
 func desk_board_max() -> Vector2:
@@ -115,7 +123,7 @@ func game_id() -> String:
 
 
 func details_text(_extra := "") -> String:
-	return super("Every car is equal. Order is drawn when you bet.")
+	return super("Cars that pay less win more often. Over many races every car is as good as the next. The order is drawn when you bet.")
 
 
 func info_content() -> Control:
@@ -139,6 +147,7 @@ func refresh() -> void:
 	if _go == null:
 		return
 	_bet.locked = _racing
+	_bet.pay_x = full_pay_x()   # before refresh: the cap note and Max follow the car's odds
 	_bet.refresh()
 	status.set_chips(Game.chips() - _hidden_win)
 	var name: String = RaceMath.RUNNERS[_pick][0]
@@ -217,8 +226,8 @@ static func shown_odds(odds: float) -> float:
 
 
 static func odds_text(odds: float) -> String:
-	## "13.6×": one decimal, then the sign.
-	return "%.1f×" % odds
+	## "13.16×": two decimals, never rounded up (what is shown is what is paid).
+	return "%.2f×" % (floorf(odds * 100.0 + 1e-6) / 100.0)
 
 
 static func place_text(place: int) -> String:

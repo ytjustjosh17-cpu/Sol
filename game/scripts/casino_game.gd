@@ -1014,7 +1014,7 @@ class PlayStats extends VBoxContainer:
 	func _paint() -> void:
 		var st: Dictionary = Game.casino_game_stats(_gid())
 		var rounds := float(st.get("rounds", 0.0))
-		var net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0))
+		var net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0)) + Game.casino_waiting_stake(_gid())
 		var best := float(st.get("best", 0.0))
 		var sig := "%s|%s|%s" % [rounds, net, best]
 		if sig == _sig:
@@ -1443,6 +1443,8 @@ func in_jackpot() -> bool:
 
 static func jackpot_note() -> Label:
 	## The info sheet's jackpot lines: what it holds now and how to win it.
+	if Game.night_active():
+		return note("No jackpot on the house's chips.")
 	return note("Jackpot %s. Bet %s+ for a 1 in %s chance. Bet %s+ to win it all; smaller bets win a share." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), jackpot_odds(), Game.money_short(Game.casino_ref_bet())], UI.GOLD)
 
 
@@ -1746,7 +1748,10 @@ static func bonus_fine_print() -> String:
 	## Said on every Bonus buy card: a buy plays for the jackpot like a spin
 	## of its price, its wins pay the jackpot share, and like every game it
 	## pays back a little less than it costs over time.
-	return "Plays for the jackpot like a spin of its price; wins pay its %d%% share. Over time a buy pays back a little less than the price." % int(round(Data.JP_TRIM * 100.0))
+	var back := "Over time a buy pays back a little less than the price."
+	if Game.night_active():   # the house's chips are outside the jackpot
+		return back
+	return "Plays for the jackpot like a spin of its price; wins pay its %d%% share. " % int(round(Data.JP_TRIM * 100.0)) + back
 
 
 static func _mult_text(m: float) -> String:
@@ -3480,6 +3485,14 @@ class BetBar extends HBoxContainer:
 			Motion.shake(_mid)
 			return
 		Kit.tick()
+		# Autoplay stops while you type: between two autospins the sheet opened,
+		# the next spin ran under it, and the new bet then set the price of the
+		# free spins that spin had won (paid for at the old, small bet).
+		var page: Node = get_parent()
+		while page != null and not page is CasinoGame:
+			page = page.get_parent()
+		if page != null:
+			(page as CasinoGame).stop_auto()
 		if external:
 			type_pressed.emit()
 			return

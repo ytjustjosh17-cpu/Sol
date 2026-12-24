@@ -628,6 +628,14 @@ func _run() -> void:
 		await _settle(0.4)
 		_ok(lobby.hosted_game() == rp and main._stack.is_empty(), "Esc closes the inspector before the game")
 		_ok(rp._full and not rp._tabs.is_visible_in_tree() and rp._wheel.is_visible_in_tree(), "roulette: the inspector closed, the whole mat and the wheel are back")
+		# Switched to the tabs with the ball running: the wheel stays in view.
+		rp._spinning = true
+		main.push(load("res://scripts/casino_stats_page.gd").new(), true)
+		await _settle(0.6)
+		_ok(not rp._full and rp._wheel.is_visible_in_tree(), "roulette: the inspector opening mid-spin keeps the wheel in view")
+		await _key(KEY_ESCAPE)
+		await _settle(0.4)
+		rp._spinning = false
 		lobby.close_game()
 		await _settle(0.3)
 	# A game pushed into the inspector (as a plain page) still works there,

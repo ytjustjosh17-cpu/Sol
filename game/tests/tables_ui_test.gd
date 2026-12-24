@@ -136,6 +136,7 @@ func _run() -> void:
 	await _blackjack(kit)
 	await _blackjack_felt(kit)
 	await _sicbo(kit)
+	await _table_edges(kit)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -627,6 +628,70 @@ func _roulette_felt(kit) -> void:
 		await _wobble_tap(at)
 		_ok(rp._bets.has(key) and not b.visible, "roulette: a tap through the banner places a chip on %s, and the banner steps aside" % key)
 	await _shot("44_roulette_stacks")
+	main.pop()
+	await create_timer(0.6).timeout
+
+
+func _table_edges(kit) -> void:
+	## The chip tables at their edges: a full strip of numbers never widens the
+	## page, an All in typed across spots spins, a table past the round's cap
+	## says so before the spin.
+	main.show_page(3)
+	await create_timer(0.4).timeout
+	var rp = load("res://scripts/roulette_page.gd").new()
+	main.push(rp)
+	await create_timer(1.2).timeout
+	rp._history = [22, 0, 36, 17, 29, 8]
+	rp._draw_history()
+	rp._win_l.text = "22 black, some back and more"
+	await process_frame
+	await process_frame
+	var shown := 0
+	for p in rp._hist_box.get_children():
+		if not p.is_queued_for_deletion() and p.visible:
+			shown += 1
+	var strip: Rect2 = rp._hist_box.get_global_rect()
+	_ok(rp._top.get_combined_minimum_size().x < 270.0 and shown >= 1 and shown < 6 and strip.end.x <= rp._top.get_global_rect().end.x + 0.5 and strip.position.x >= rp._win_l.get_global_rect().end.x, "roulette: a long result and a full strip fit a narrow page (min %d, %d numbers)" % [int(rp._top.get_combined_minimum_size().x), shown])
+	# All in, typed across spots, with chips so big a float sum rounds past them.
+	var keep: float = g.chips()
+	g.casino["chips"] = 1597485303878784.25
+	for i in 40:   # deals until the sum of the stacks lands a hair over
+		rp._bets = {}
+		for j in 3:
+			rp._typed("straight:%d" % (j + 1), floorf(g.chips() * (0.07 + 0.013 * i + 0.01 * j) * 25.0) / 100.0)
+		rp._typed("red", g.chips())
+		if rp._table_total() > g.chips() + 0.001:
+			break
+	var over: float = rp._table_total() - g.chips()
+	g.reduce_motion = true
+	var rounds: int = int(g.counters.get("casino_rounds", 0))
+	await create_timer(0.7).timeout
+	rp._on_spin()
+	_ok(over > 0.001 and int(g.counters.get("casino_rounds", 0)) == rounds + 1, "roulette: an All in across spots spins (sum %s over, by float)" % str(over))
+	# A table whose best win is past the cap says so, once.
+	g.casino["chips"] = g.casino_max_win() * 4.0
+	rp._bets = {}
+	rp._said_cap = false
+	var asked: int = kit.toasts_asked
+	rp._place("straight:5", "straight", 5)
+	var quiet_asked: int = kit.toasts_asked - asked
+	rp._typed("red", g.casino_max_win() * 2.0)
+	var capped_asked: int = kit.toasts_asked - asked - quiet_asked
+	_ok(quiet_asked == 0 and capped_asked == 2 and rp._said_cap, "roulette: a table past the cap says so before the spin (%d, %d)" % [quiet_asked, capped_asked])
+	g.reduce_motion = false
+	main.pop()
+	await create_timer(0.6).timeout
+	var sp = load("res://scripts/sicbo_page.gd").new()
+	main.push(sp)
+	await create_timer(1.2).timeout
+	sp._said_cap = false
+	asked = kit.toasts_asked
+	g.casino["chips"] = g.casino_max_win() * 4.0
+	sp._bets = {"small": {"type": "small", "arg": null, "amount": g.casino_max_win()}}
+	sp._update_marks()
+	_ok(sp._said_cap and kit.toasts_asked == asked + 1, "sic bo: a table past the cap says so before the roll")
+	sp._bets = {}
+	g.casino["chips"] = keep
 	main.pop()
 	await create_timer(0.6).timeout
 

@@ -12464,6 +12464,10 @@ func night_end() -> float:
 	## comes back as cash, never more than was given. Returns the cash.
 	if not night_active():
 		return 0.0
+	# Leaving by a tab frees the lobby (which ends the night) before the game
+	# over it: a Crash climb cashes out now, or its win lands after the payout.
+	if is_inside_tree():
+		get_tree().call_group(Lazy.CASINO_SCREENS, "_on_leave")
 	settle_jackpot()
 	var pay := clampf(chips(), 0.0, night_keep())
 	casino["chips"] = 0.0
@@ -12482,7 +12486,8 @@ func night_end() -> float:
 func night_check() -> String:
 	## The casino screens ask as they refresh: the words for a night that has
 	## just ended because the chips ran out, else "".
-	if night_active() and chips() < 0.01 and jackpot_pending() <= 0.0 and not casino_round_live():
+	# (Free spins waiting on a slot are still a round to play.)
+	if night_active() and chips() < 0.01 and jackpot_pending() <= 0.0 and int((ui.get("slots_free", {}) as Dictionary).get("left", 0)) <= 0 and not casino_round_live():
 		night_end()
 		return "Chips gone. Casino night is over."
 	return ""
@@ -12617,6 +12622,15 @@ func _cas_day(bet: float, won: float) -> void:
 	e[2] = float(e[2]) + won
 
 
+func casino_waiting_stake(id := "") -> float:
+	## The stake of a Tower climb still waiting. It is booked as bet at the
+	## start, so every result figure adds it back: nothing is lost yet.
+	var r = ui.get("tower_round")
+	if (id != "" and id != "tower") or typeof(r) != TYPE_DICTIONARY or bool((r as Dictionary).get("over", false)):
+		return 0.0
+	return float((r as Dictionary).get("stake", 0.0))
+
+
 func casino_days(n: int) -> Array:
 	## The last n days, oldest first, each [day, bet, won] (zeros on a day
 	## with no play), today last. Read by the Casino stats chart.
@@ -12631,6 +12645,13 @@ func casino_days(n: int) -> Array:
 	for i in range(n - 1, -1, -1):
 		var d := today - i
 		out.append(by.get(d, [d, 0.0, 0.0]))
+	# A climb still waiting comes off the day it was bet on (new rows: the
+	# saved ones stay as they are).
+	var waiting := casino_waiting_stake()
+	for i in range(out.size() - 1, -1, -1):
+		if waiting > 0.0 and float(out[i][1]) >= waiting - 0.01:
+			out[i] = [out[i][0], maxf(0.0, float(out[i][1]) - waiting), out[i][2]]
+			break
 	return out
 
 
@@ -12647,7 +12668,8 @@ func casino_game_stats(id: String) -> Dictionary:
 
 func casino_net(amount: float) -> float:
 	## What a jackpot game really pays for a win of this size (for labels).
-	return minf(amount * (1.0 - Data.JP_TRIM), casino_max_win())
+	# A Casino night's wins aren't trimmed (casino_pay), so its labels aren't either.
+	return minf(amount * (1.0 if night_active() else 1.0 - Data.JP_TRIM), casino_max_win())
 
 
 func jackpot_seed() -> float:
@@ -14021,8 +14043,8 @@ func do_rebirth() -> int:
 	for k in REBIRTH_KEEP:
 		keep[k] = d[k]
 	var keep_sci := sci
-	# A climb or crash round can't carry into a new run.
-	for rk in ["tower_round", "crash_round"]:
+	# A climb, a crash round or waiting free spins can't carry into a new run.
+	for rk in ["tower_round", "crash_round", "slots_free"]:
 		(keep["ui"] as Dictionary).erase(rk)
 	_reset_state()
 	for br in boosts_kept:
@@ -14903,7 +14925,7 @@ func _lf_ch_progress(diff: String, place: int, out: bool, inf: Dictionary) -> Di
 
 func _lf_days_to(today: int) -> void:
 	## A clock pulled back: today's markers stay used, tomorrow's come on time.
-	for k in ["day", "b_day"]:
+	for k in ["day", "b_day", "ph_day"]:   # ph_day: or a pull-back frees the day's pay cap
 		if int(lf.get(k, -1)) > today:
 			lf[k] = today
 	for df in Data.LF_DIFFS:

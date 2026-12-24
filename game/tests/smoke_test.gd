@@ -983,7 +983,9 @@ func _run() -> void:
 	var rb_code: String = game.backup_code()
 	var rb_pend: int = game.rebirth_pending()
 	var rb_expect: int = game.with_bonus(game.rbp_for(game.run_gain() + game.claims_waiting()))
+	game.ui["slots_free"] = {"theme": "neon", "left": 3, "line": 1.0, "run": 0, "held": {"vault": {"theme": "vault", "left": 4, "line": 1.0, "run": 0}}}
 	var rb_got_rb: int = game.do_rebirth()
+	_check(not game.ui.has("slots_free"), "r7: a rebirth drops every machine's waiting free spins")
 	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 1258, "£10T gives 1,258 RBP (past the soft cap); a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
 	var gift_ok: bool = game.biz.size() == Data.REBIRTH_GIFT
 	for gi in Data.REBIRTH_GIFT:
@@ -2138,6 +2140,7 @@ func _test_v13(game) -> void:
 	_choices(game)
 	_lf111(game)
 	_lf_prefs(game)
+	_lf_cap_clock(game)
 	_lf112(game)
 	_p1114(game)
 	_cloud(game)
@@ -3187,6 +3190,7 @@ func _fixwave(game) -> void:
 	game.ui["slots_free"] = {"theme": "classic", "left": 3, "line": 5.0, "won": 0.0, "cost": 1670.0, "run": game.rebirths()}
 	_check(game.restore_code(fcode) and int((game.ui.get("slots_free", {}) as Dictionary).get("left", 0)) == 3, "a restore keeps the free spins left now")
 	game.ui.erase("slots_free")
+	_free_spins_r7(game)
 	# Only bets of at least 1% of the max bet roll for the jackpot; the salt is never 0.
 	game.casino["jp_salt"] = 0.0
 	var jn0 := int(game.counters.get("jp_n", 0))
@@ -3555,6 +3559,46 @@ func _fixwave(game) -> void:
 	_check(game.boost_ready(), "or an hour on the clock")
 	game.sim_time = -1.0
 	_new_game(game, true)
+
+
+func _free_spins_r7(game: Node) -> void:
+	# r7: every slot keeps its own waiting free spins (the others sit under
+	# "held"); each record is cleaned on load, and none comes back once spent.
+	var keep_ui: Dictionary = game.ui.duplicate(true)
+	var rec := func(th: String, left: int) -> Dictionary:
+		return {"theme": th, "left": left, "line": 5.0, "won": 2.0, "jp": 0.0, "cost": 0.0, "n": 10, "run": game.rebirths(), "fs": {}}
+	var three: Dictionary = rec.call("classic", 3)
+	three["held"] = {"neon": rec.call("neon", 7), "vault": rec.call("vault", 9)}
+	three["held"]["neon"]["fs"] = {"meter": 3.5}
+	three["held"]["vault"]["fs"] = {"sticky": {"7": 5}}
+	var through := func(v) -> Dictionary:   # what a save on disk loads back as
+		return game.free_clean(JSON.parse_string(JSON.stringify(v)))
+	var old: Dictionary = through.call(rec.call("classic", 4))
+	_check(int(old["left"]) == 4 and not old.has("held"), "r7: an older save's free spins (no held) load as they were")
+	var t: Dictionary = through.call(three)
+	_check(int(t["left"]) == 3 and int(t["held"]["neon"]["left"]) == 7 and int(t["held"]["vault"]["left"]) == 9 and float(t["held"]["neon"]["fs"]["meter"]) == 3.5 and int(t["held"]["vault"]["fs"]["sticky"]["7"]) == 5, "r7: three machines' free spins all load back with their meter and wilds")
+	var bad: Dictionary = three.duplicate(true)
+	bad["held"]["neon"]["line"] = NAN
+	bad["held"]["vault"]["left"] = "9"
+	bad["held"]["nosuch"] = rec.call("nosuch", 5)
+	bad["held"]["classic"] = rec.call("classic", 500)
+	_check(not game.free_clean(bad).has("held") and int(game.free_clean(bad)["left"]) == 3, "r7: damaged or unknown waiting spins are dropped, the good ones stay")
+	bad = three.duplicate(true)
+	bad["left"] = 1e9
+	var up: Dictionary = game.free_clean(bad)
+	_check(up["theme"] == "neon" and int(up["left"]) == 7 and (up["held"] as Dictionary).keys() == ["vault"], "r7: a damaged main record gives its place to a waiting one")
+	_check(game.free_clean([1]).is_empty() and game.free_clean({"theme": "neon", "left": 0, "line": 1.0, "run": 0, "held": 5}).is_empty(), "r7: nothing sound left is no free spins at all")
+	# Through the real load, and spent spins stay spent.
+	game.ui["slots_free"] = three.duplicate(true)
+	var code: String = game.backup_code()
+	var dc: Dictionary = game.to_dict().duplicate(true)
+	_check(not (_decode(code)["ui"] as Dictionary).has("slots_free"), "r7: a code carries no machine's waiting spins")
+	var now3: Dictionary = game.ui["slots_free"]
+	(now3["held"] as Dictionary).erase("neon")   # played since
+	_check(game.restore_code(_code_of(JSON.stringify(dc))) and (game.ui["slots_free"]["held"] as Dictionary).keys() == ["vault"], "r7: a copy can't bring back a held machine's played spins")
+	game.ui["slots_free"]["held"]["neon"] = {"theme": "neon", "left": INF, "line": 1.0, "run": 0}
+	_check(game.restore_code(code) and (game.ui["slots_free"]["held"] as Dictionary).keys() == ["vault"], "r7: the load itself cleans the held records")
+	game.ui = keep_ui
 
 
 func _desk_fresh(game, t: float) -> void:
@@ -4508,6 +4552,16 @@ func _p1114(game) -> void:
 	_check(cleaned.size() == 2 and float(cleaned[1]["lk"]) == 1.0, "p1114: the upgraded videos pass the save's clean-up")
 	var junk_lk: Array = game._vids_clean([{"id": 9, "topic": "tech", "len": 1, "q": 60, "state": "live", "lk": 99.0}, {"id": 10, "topic": "tech", "len": 1, "q": 60, "state": "live"}])
 	_check(float(junk_lk[0]["lk"]) == float(Data.VID_LUCK_CLAMP[1]) and float(junk_lk[1]["lk"]) == 1.0, "p1114: a damaged luck is clamped, a missing one loads as 1")
+
+
+func _lf_cap_clock(game) -> void:
+	## A clock pulled back keeps what today's Landfall pay already took.
+	_new_game(game, true)
+	var today: int = game._today()
+	game.lf["ph"] = Data.LF_DAY_CAP_H
+	game.lf["ph_day"] = today + 2
+	game._lf_days_to(today)
+	_check(game.lf_cap_left() == 0.0 and game.lf_quote("hard", 1) == 0.0, "lf: pulling the clock back doesn't free the day's pay cap")
 
 
 func _lf_prefs(game) -> void:
@@ -8808,7 +8862,7 @@ func _c5(game, main) -> void:
 	var bigbet: float = minf(game.chips(), game.casino_max_bet())
 	_check(game.casino_stake(bigbet) and float(game.counters.get("jp_n", 0.0)) == jn0 and game.jackpot_pending() == 0.0 and game.jp_force == 1, "c5: bets on the house's chips never roll the jackpot")
 	game.jp_force = 0
-	game.ui["slots_free"] = {"theme": "x", "left": 3, "line": 1, "won": 5.0, "cost": 1.0, "run": 0}
+	game.ui["slots_free"] = {"theme": "x", "left": 3, "line": 1, "won": 5.0, "cost": 1.0, "run": 0, "held": {"neon": {"theme": "neon", "left": 4, "line": 1.0, "run": 0}}}
 	game.night_end()
 	_check(not game.ui.has("slots_free"), "c5: free spins won on the house's chips are dropped when the night ends")
 	# A damaged version number: the record's mark says v42, so a finished night stays finished.

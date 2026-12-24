@@ -1256,6 +1256,13 @@ func _maps_modes(app) -> void:
 	app.mode = "team"
 	var o: Dictionary = app.match_opts()
 	_ok(int(o.get("teams", 0)) >= 2 and int(o.get("allies", 0)) >= 1, "Team mode asks for teams and bot allies (%s)" % str(o))
+	# A Daily match reports the Daily map (its challenges could never finish) and says its minutes.
+	app.map_kind = "daily"
+	var keep_sim = app.sim
+	app.sim = app._new_sim(1, "easy", app.match_opts())
+	_ok(app.finish_info({}, 1, false)["map"] == "daily", "a Daily match counts as the Daily map (%s)" % str(app.finish_info({}, 1, false)["map"]))
+	_ok(app.map_minutes("daily") == int(round(app.sim.match_s() / 60.0)), "the Daily chip says today's minutes (%d, the match %d)" % [app.map_minutes("daily"), int(round(app.sim.match_s() / 60.0))])
+	app.sim = keep_sim
 	app.map_kind = "island"
 	app.mode = "ffa"
 	app.refresh_app()
@@ -1662,6 +1669,9 @@ func _strike_and_boats(app) -> void:
 	# The landing: an event makes the ring.
 	app._on_event({"t": "struck", "p": 1, "cell": tgt, "hit": int(sim.owner[tgt])})
 	_ok(not app.view._booms.is_empty(), "a landing shows a ring")
+	app._say_ms = -100000
+	app._on_event({"t": "sunk", "p": 2, "q": 1, "trade": false})
+	_ok(app.status_l.text.ends_with("sank your boat"), "a sunk troop boat is not called a trade boat (%s)" % app.status_l.text)
 	for i in 60:
 		sim.advance(0.5)
 	app.view.tick(0.1)
@@ -1677,6 +1687,29 @@ func _strike_and_boats(app) -> void:
 	app._on_map(far, app.view.cell_pos(far))
 	_ok(_toasted("That's yours or an ally's") or _toasted("Reloading"), "a strike on your own land is refused")
 	app._arm_strike(false)
+	# A truce partner's land, bombard ready and in range: it says truce, not range.
+	var foe := int(sim.owner[rival_cell])
+	sim._set_owner(tgt, foe)
+	sim.players[foe].alive = true
+	sim._truce[1] = foe
+	sim._truce[foe] = 1
+	sim._truce_end[1] = sim.tick + 900
+	sim._truce_end[foe] = sim.tick + 900
+	sim._strike_cd[1] = 0
+	sim._gold[1] = 1.0e6
+	app._arm_strike(true)
+	_clear_toasts()
+	app._on_map(tgt, app.view.cell_pos(tgt))
+	_ok(_toasted("You have a truce with %s" % app.player_name(foe)) and sim.shells().is_empty(), "a strike on a truce partner says why")
+	app._arm_strike(false)
+	# Truce armed, then a truce in force (an offer taken): nobody was asked.
+	var other := 2 if foe != 2 else 3
+	sim._set_owner(tgt, other)
+	app.truce_mode = true
+	app._truce_at(app.view.cell_pos(tgt))
+	_ok(app.status_l.text == app.tx("One truce at a time"), "with a truce on, a second is not 'refused' (%s)" % app.status_l.text)
+	sim._truce[1] = 0
+	sim._truce[foe] = 0
 	# A trade boat of a rival: a tap in reach of your port sinks it.
 	var gv = app.view
 	var spot: Vector2 = gv.cell_pos(_neighbour_target(sim))
@@ -1798,7 +1831,24 @@ func _team_game(app) -> void:
 	_clear_toasts()
 	await _tap_at(app.view.get_global_transform() * app.view.cell_pos(mate))
 	_ok(_toasted("%s is your teammate" % app.player_name(2)), "a tap on a teammate's land says so and sends nothing")
+	app.truce_mode = true
+	app._truce_at(app.view.cell_pos(mate))
+	_ok(app.status_l.text == app.tx("%s is your teammate" % app.player_name(2)), "Truce on a teammate says teammate, not refused (%s)" % app.status_l.text)
 	await _shot("teams")
+	# Every other side out with open land left: it must not claim 70% was held.
+	for p in range(3, sim.players.size()):
+		for i in sim.w * sim.h:
+			if int(sim.owner[i]) == p:
+				sim._set_owner(i, 0)
+		sim._knock_out(p, 1)
+	sim._check_end()
+	var keep_paid: Dictionary = app.paid
+	var keep_lf: Dictionary = g.lf.duplicate(true)   # the real open match stays for the steps after
+	app.finish()
+	_ok(sim.over() and app.reason_l.text.begins_with("Every rival is out"), "a side win by knockouts says so, not 70%% (%s, share %.2f)" % [app.reason_l.text, sim.share(1) + sim.share(2)])
+	app.paid = keep_paid
+	g.lf = keep_lf
+	app._show("play")
 	_attach(app, _make_sim(10, {}))
 
 

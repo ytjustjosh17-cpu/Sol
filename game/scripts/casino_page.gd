@@ -622,7 +622,9 @@ func _waiting(gid: String) -> String:
 	if gid == "tower" and Game.ui.has("tower_round"):
 		return "Climb waiting"
 	var f = Game.ui.get("slots_free", {})
-	if typeof(f) == TYPE_DICTIONARY and String(f.get("theme", "")) == gid and int(f.get("left", 0)) > 0:
+	if typeof(f) == TYPE_DICTIONARY and String(f.get("theme", "")) != gid:
+		f = (f.get("held", {}) as Dictionary).get(gid, {})   # waiting behind another machine's
+	if typeof(f) == TYPE_DICTIONARY and int(f.get("left", 0)) > 0:
 		return "%d free spins" % int(f.get("left", 0))
 	return ""
 
@@ -753,7 +755,7 @@ func refresh() -> void:
 	_refresh_recent()
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var won := float(Game.counters.get("casino_won", 0.0))
-	var net := won - bet
+	var net := won - bet + Game.casino_waiting_stake()
 	_stats.set_texts("Your stats", "Wins up to %s a round · biggest win %s" % [Game.money_short(Game.casino_max_win()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 and float(Game.counters.get("casino_best", 0.0)) > 0.0 else "Wins up to %s a round" % Game.money_short(Game.casino_max_win()), Plain.signed(net) if bet > 0.0 else "")
 
 

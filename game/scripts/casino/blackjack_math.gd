@@ -298,11 +298,11 @@ static func basic_strategy(cards: Array, up: Dictionary, may_double := true, may
 	if bool(hv["soft"]) and t <= 21:
 		match t:
 			21, 20: return "stand"
-			19: return "double" if can_dbl and d == 6 else "stand"
+			19: return "stand"
 			18:
-				if d >= 2 and d <= 6:
+				if d >= 3 and d <= 6:
 					return "double" if can_dbl else "stand"
-				return "stand" if d == 7 or d == 8 else "hit"
+				return "stand" if d == 2 or d == 7 or d == 8 else "hit"   # S17: stand on 2
 			17: return "double" if can_dbl and d >= 3 and d <= 6 else "hit"
 			16, 15: return "double" if can_dbl and d >= 4 and d <= 6 else "hit"
 			14, 13: return "double" if can_dbl and d >= 5 and d <= 6 else "hit"
@@ -314,7 +314,7 @@ static func basic_strategy(cards: Array, up: Dictionary, may_double := true, may
 	if t == 12:
 		return "stand" if d >= 4 and d <= 6 else "hit"
 	if t == 11:
-		return "double" if can_dbl else "hit"
+		return "double" if can_dbl and d != 1 else "hit"   # S17: hit against an ace
 	if t == 10:
 		return "double" if can_dbl and d >= 2 and d <= 9 else "hit"
 	if t == 9:

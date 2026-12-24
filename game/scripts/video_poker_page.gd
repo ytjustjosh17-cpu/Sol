@@ -295,13 +295,13 @@ func game_id() -> String:
 
 
 func details_text(_extra := "") -> String:
-	return super("A fresh deck every hand. Tap Suggest holds to see the best play.")
+	return super("A fresh deck every hand. %s Suggest holds for a good play." % ("Click" if Kit.desktop else "Tap"))
 
 
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
-	box.add_child(how_to(["Deal five cards.", "Tap the cards to keep, then draw.", "Pays are times your bet."]))
+	box.add_child(how_to(["Deal five cards.", ("Click" if Kit.desktop else "Tap") + " the cards to keep, then draw.", "Pays are times your bet."]))
 	var gap := Control.new()   # a small gap before the pay table
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
@@ -399,7 +399,7 @@ func _on_go() -> void:
 	refresh()
 
 
-func _draw_now(animate: bool) -> void:
+func _draw_now(animate: bool) -> float:
 	_pm.draw(_holds)
 	var id := PokerMath.evaluate(_pm.hand)
 	var win := _bet_now * PokerMath.pays(id)
@@ -407,7 +407,7 @@ func _draw_now(animate: bool) -> void:
 	_phase = "show"
 	_last = id
 	if not animate:
-		return
+		return paid
 	_hidden_win = paid
 	var k := 0
 	for i in 5:
@@ -426,6 +426,8 @@ func _draw_now(animate: bool) -> void:
 			if paid > stake + 0.001 and paid < stake * 25.0:   # (25 and up: win_fx's fanfare)
 				Kit.sound("win_big" if paid >= stake * 6.0 else "win_small")
 			_result.text = PokerMath.name_of(id) + ("" if paid > stake + 0.001 else ", bet back")
+			if paid < stake - 0.001:   # the round's cap cut it below the bet: never "bet back"
+				_result.text = "Capped: %s back" % Game.money_short(paid)
 			_result.add_theme_color_override("font_color", UI.GOLD if paid > stake + 0.001 else UI.TEXT)
 		else:
 			_result.text = "No win"
@@ -434,6 +436,7 @@ func _draw_now(animate: bool) -> void:
 		win_fx(paid, stake, 25.0)
 		refresh())
 	refresh()
+	return paid
 
 
 func _settle_on_leave() -> void:
@@ -446,7 +449,9 @@ func _settle_on_leave() -> void:
 		if not _holds.has(true):
 			for i in _holds.size():
 				_holds[i] = true
-		_draw_now(false)
+		var paid := _draw_now(false)
+		# Said aloud, as blackjack does: the result is never settled unseen.
+		Kit.toast("You left mid-hand: " + ("%s back" % Game.money_short(paid) if paid > 0.004 else "bet lost"))
 
 
 class CardSlot extends Button:

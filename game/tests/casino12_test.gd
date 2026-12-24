@@ -34,6 +34,11 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if "--r7" in OS.get_cmdline_user_args():   # just the round 7 checks
+		await _round7()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	if "--short" in OS.get_cmdline_user_args():   # just the 320 x 568 check (quick to rerun)
 		await _short_phone()
 		print("Failures: ", fails)
@@ -46,8 +51,10 @@ func _run() -> void:
 	await _pages()
 	await _fixes_b()
 	await _round3()
+	await _round7()
 	await _short_phone()
 	await _locked_lobby()
+	await _round7_leaving()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -75,6 +82,9 @@ func _poker() -> void:
 	_ok(PokerMath.evaluate(h.call("Jh Jd 3c 4s 9h")) == "jacks", "poker: jacks or better")
 	_ok(PokerMath.evaluate(h.call("10h 10d 3c 4s 9h")) == "", "poker: a low pair pays nothing")
 	_ok(PokerMath.evaluate(h.call("Kh Kd Kc 4s 4h")) == "full", "poker: full house")
+	_ok(PokerMath.auto_hold(h.call("Ah Kh Qh Jh 2h")) == [true, true, true, true, false], "poker: suggests four to a royal over a flush")
+	_ok(PokerMath.auto_hold(h.call("10h Jh Qh Kh 9s")) == [true, true, true, true, false], "poker: suggests four to a royal over a straight")
+	_ok(PokerMath.auto_hold(h.call("9h 10h Jh Qh Kh")) == [true, true, true, true, true], "poker: keeps a straight flush")
 	var n := 200000
 	var ret := 0.0
 	for i in n:
@@ -1016,9 +1026,77 @@ func _fixes_b() -> void:
 	_ok(vp._pm.hand == dealt, "B7: leaving with nothing held settles the hand as dealt")
 	main.pop()
 	await create_timer(0.5).timeout
+	await _cards_round7(main)
 	# B9: wording.
 	_ok(CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_HUGE_X)) and CasinoGame.auto_sheet_text(1000.0).contains("%d×" % int(Data.AUTO_STOP_BIG_X)), "B9: the auto sheet names both stop wins")
 	_ok(RakebackSheet.info_text().contains("chips"), "B9: the rakeback sheet says it pays in chips")
+
+
+func _cards_round7(main: Node) -> void:
+	## Video poker and blackjack say what was really paid and what to do.
+	var g: Node = root.get_node("Game")
+	var kit: Node = root.get_node("Kit")
+	var card := func(r: String, s := "hearts") -> Dictionary: return {"rank": r, "suit": s}
+	var heard := func() -> String:
+		var t = kit._toast
+		return (String(t.get_meta("text", "")) if t != null and is_instance_valid(t) else "") + " " + str(kit._toast_q)
+	var hush := func() -> void:
+		kit._toast_q.clear()
+		if kit._toast != null and is_instance_valid(kit._toast):
+			kit._toast.free()
+		kit._toast = null
+	# Poker: a bet past the round cap on a pair of jacks is not "bet back".
+	var cap: float = g.casino_max_win()
+	g.casino["chips"] = cap * 10.0
+	var vp = load("res://scripts/video_poker_page.gd").new()
+	main.push(vp)
+	await create_timer(0.8).timeout
+	vp._bet.value = cap * 3.0
+	vp._hold_until = 0
+	vp._on_go()
+	vp._pm.hand = [card.call("J"), card.call("J", "clubs"), card.call("2"), card.call("5", "clubs"), card.call("9", "spades")]
+	vp._holds = [true, true, true, true, true]
+	await create_timer(0.8).timeout
+	vp._hold_until = 0
+	vp._on_go()
+	await create_timer(1.2).timeout
+	_ok(String(vp._result.text) == "Capped: %s back" % g.money_short(cap), "poker: a capped win under the bet says what came back (%s)" % vp._result.text)
+	# Leaving mid-hand says what was paid.
+	vp._bet.value = 100.0
+	vp._hold_until = 0
+	vp._on_go()
+	hush.call()
+	vp._settle_on_leave()
+	_ok(String(heard.call()).contains("You left mid-hand"), "poker: leaving mid-hand says what was paid")
+	main.pop()
+	await create_timer(0.6).timeout
+	# Blackjack: 21 after splitting aces is not called Blackjack (it pays 1 to 1),
+	# and the hint never asks for a stake you haven't got.
+	var bp = load("res://scripts/blackjack_page.gd").new()
+	main.push(bp)
+	await create_timer(0.8).timeout
+	var tries := 0
+	while bp._bj.phase != "player" and tries < 20:
+		while bp._revealing:
+			await process_frame
+		tries += 1
+		g.casino["chips"] = 1000.0
+		bp._bet = 100.0
+		bp._hold_until = 0
+		bp._on_deal()
+	bp._bj.hands[0]["cards"] = [card.call("8"), card.call("8", "clubs")]
+	bp._bj.dealer = [card.call("10"), card.call("7", "clubs")]
+	g.casino["chips"] = 0.0
+	hush.call()
+	bp._on_hint()
+	_ok(String(heard.call()).contains("Best play: Hit"), "blackjack: short of chips, the hint doesn't say Split (%s)" % heard.call())
+	bp._bj.hands[0]["cards"] = [card.call("A"), card.call("K")]
+	bp._bj.hands[0]["from_split"] = true
+	bp._sync()
+	_ok(String(bp._table.hand_labels[0]["text"]) == "21", "blackjack: 21 after a split reads 21 (%s)" % bp._table.hand_labels[0]["text"])
+	main.pop()
+	await create_timer(0.8).timeout
+	hush.call()
 
 
 func _sheet_fits(kit: Node, what: String) -> void:
@@ -1046,6 +1124,104 @@ func _sheet_fits(kit: Node, what: String) -> void:
 			worst = over
 			where = c.get_class() + (" '%s'" % (c as Label).text.left(24) if c is Label else "")
 	_ok(worst <= 1.0, "%s: nothing runs past the card at Extra text on 320 units (%.0f px %s)" % [what, worst, where])
+
+
+func _round7() -> void:
+	## Round 7: a waiting climb isn't a loss yet, a double tap on the tower
+	## climbs one row, leaving Crash says so, a full Plinko board keeps the
+	## chips of balls in the air back, Casino night labels say what is paid.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.reduce_motion = true
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.buy_chips(5.0e5)
+	g.recalc()
+	var signed := func(x: float) -> String: return load("res://scripts/plain.gd").signed(x)
+	# A climb still waiting is not a loss in any result figure.
+	var tp = load("res://scripts/tower_page.gd").new()
+	main.push(tp)
+	await create_timer(0.8).timeout
+	g.casino_game = "tower"
+	var net0 := float(g.counters.get("casino_won", 0.0)) - float(g.counters.get("casino_bet", 0.0))
+	var day0: Array = g.casino_days(1)[0].duplicate()
+	tp._on_go()
+	var stake := float(g.ui["tower_round"]["stake"])
+	var ps = CasinoGame.PlayStats.new(tp)
+	tp.add_child(ps)
+	_ok(ps._sig.split("|")[1] == str(0.0), "tower: a climb in play shows no loss under This game (%s)" % ps._sig)
+	var day1: Array = g.casino_days(1)[0]
+	_ok(absf((float(day1[2]) - float(day1[1])) - (float(day0[2]) - float(day0[1]))) < 0.01, "tower: a climb in play shows no loss on today's bar")
+	var sp = load("res://scripts/casino_stats_page.gd").new()
+	main.add_child(sp)
+	await create_timer(0.4).timeout
+	sp.refresh()
+	_ok(sp._net.text.replace(" ", "") == String(signed.call(net0)).replace(" ", ""), "casino stats: a climb in play is not in the result (%s, wants %s)" % [sp._net.text, signed.call(net0)])
+	sp.queue_free()
+	# A double tap on a box climbs one row, also when the rows move under the finger.
+	tp._board.size_flags_vertical = Control.SIZE_FILL
+	tp._board.custom_minimum_size.y = 264.0   # a short phone: the row to pick is taller than the rest
+	await create_timer(0.4).timeout
+	var r: Dictionary = g.ui["tower_round"]
+	r["layout"] = [[0], [0], [0], [0], [0], [0], [0], [0]]   # (test only) box 2 is safe on every row
+	var at: Vector2 = tp._board.get_global_rect().position + tp._board._cell(0, 1).get_center()
+	at.y = tp._board.get_global_rect().position.y + tp._board._row_span(0).x + 10.0
+	await _tap_at(at)
+	await _tap_at(at + Vector2(2, 1))
+	_ok(tp._live() and int(r["step"]) == 1, "tower: a double tap on a box climbs one row (%d)" % int(r.get("step", -1)))
+	await create_timer(0.6).timeout
+	await _tap_at(at)
+	_ok(int(r["step"]) == 2, "tower: a later tap climbs again (%d)" % int(r["step"]))
+	tp._cash_out()
+	main.pop()
+	await create_timer(0.6).timeout
+	# Leaving Crash mid-climb cashes out and says so.
+	var cp = load("res://scripts/crash_page.gd").new()
+	main.push(cp)
+	await create_timer(0.8).timeout
+	cp._target_i = 0
+	cp._on_go()
+	cp._round["crash"] = 1000.0
+	var c0: float = g.chips()
+	kit._toast_q.clear()
+	if kit._toast != null and is_instance_valid(kit._toast):
+		kit._toast.free()
+	main.pop()
+	await create_timer(0.6).timeout
+	var said_out := false
+	if kit._toast != null and is_instance_valid(kit._toast):
+		said_out = String(kit._toast.get_meta("text", "")).begins_with("You left")
+	for q in kit._toast_q:
+		said_out = said_out or String(q[0]).begins_with("You left")
+	_ok(g.chips() > c0 and said_out, "crash: leaving mid-climb cashes out and says so")
+	# A drop past a full board lands at once, without showing the chips of balls still falling.
+	var pp = load("res://scripts/plinko_page.gd").new()
+	main.push(pp)
+	await create_timer(0.8).timeout
+	g.reduce_motion = false
+	for i in pp.MAX_BALLS:
+		pp._board.balls.append({"path": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "slot": 0, "paid": 1.0, "bet": 1.0, "t": 0.0, "gold": false, "at": 0.0, "dir": 0.0})
+	pp._hidden_win = 300.0
+	pp._on_drop()
+	_ok(absf(pp._hidden_win - 300.0) < 0.001, "plinko: a full board's extra drop keeps the falling balls' pay hidden (%.2f)" % pp._hidden_win)
+	pp._board.balls.clear()
+	g.reduce_motion = true
+	main.pop()
+	await create_timer(0.6).timeout
+	# Casino night: no jackpot trim on the pay, so none on the label.
+	g.casino["night"] = 2
+	var said: float = g.casino_net(1000.0)
+	var got: float = g.casino_pay(1000.0)
+	_ok(absf(said - got) < 0.01, "casino night: the label says what is paid (%.2f, %.2f)" % [said, got])
+	g.casino["night"] = 0
+	main.queue_free()
+	await create_timer(0.3).timeout
 
 
 func _round3() -> void:
@@ -1208,6 +1384,35 @@ func _round3() -> void:
 	g.casino["chips"] = 7.777
 	_ok(CasinoGame.parse_bet("1e", 5.0) == -1.0 and CasinoGame.parse_bet("2.5e+", 5.0) == -1.0 and CasinoGame.parse_bet("1e2", 5.0) == 100.0, "R3 typed bets: '1e' is not 1; 1e2 still reads")
 	_ok(CasinoGame.parse_bet("1.239", 5.0) == 1.24 and is_equal_approx(CasinoGame.parse_bet("half", 5.0), 3.88) and is_equal_approx(CasinoGame.parse_bet("all", 5.0), 7.77), "R3 typed bets: Half, All in and typed amounts are whole pennies")
+	# Races: the bet bar follows the picked car, so a long shot says when the
+	# round cap cuts it, and its odds are never rounded up.
+	var cap: float = g.casino_max_win()
+	g.casino["chips"] = cap * 4.0
+	var rc = load("res://scripts/race_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(rc)
+	await create_timer(0.8).timeout
+	var far := 0
+	for i in 6:
+		if float(rc._rm.odds[i]) > float(rc._rm.odds[far]):
+			far = i
+	rc._bet.value = cap / 4.0   # four times this is the cap; the long shot pays 13 times
+	rc._rows[far].pressed.emit()
+	_ok(rc._bet._sub.visible and rc._bet._warn and rc._go.text.begins_with("Back car %d " % (far + 1)), "races: picking a long shot says its win is capped, at once ('%s', '%s')" % [rc._bet._sub.text, rc._go.text])
+	_ok(rc.full_pay_x() == g.casino_net(float(rc._rm.odds[far])), "races: Max and the typed 'max' go by the picked car's odds")
+	_ok(rc.odds_text(2.8712) == "2.87×" and rc.odds_text(13.1629) == "13.16×" and rc.odds_text(2.999) == "2.99×", "races: odds are never rounded up (%s)" % rc.odds_text(2.999))
+	main.pop()
+	await create_timer(0.5).timeout
+	# A Casino night's wins aren't trimmed, so the labels aren't either.
+	g.casino["night"] = 2
+	g.casino["night_given"] = 1000.0
+	g.casino["chips"] = 1000.0
+	var said: float = g.casino_net(100.0)
+	_ok(said == g.casino_pay(100.0), "night: a win label says what is paid (%s)" % str(said))
+	_ok(not CasinoGame.bonus_fine_print().contains("jackpot"), "night: the bonus card names no jackpot")
+	g.casino["night"] = 0
+	g.casino["chips"] = 0.0
+	_ok(CasinoGame.bonus_fine_print().contains("jackpot"), "the bonus card names the jackpot's share outside a night")
 
 func _locked_lobby() -> void:
 	## Round 3: a shut casino says why in one wording (with the points you have),
@@ -1299,3 +1504,74 @@ func _short_phone() -> void:
 			await create_timer(0.5).timeout
 		main.queue_free()
 		await create_timer(0.3).timeout
+
+
+func _round7_leaving() -> void:
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	for c in root.get_children():
+		if c.name == "Main" or c.has_method("show_page"):
+			c.queue_free()
+	await create_timer(0.3).timeout
+	g.reset_game(true)
+	g.reduce_motion = false
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.recalc()
+	g.buy_chips(1.0e6)
+	main.show_page(3)
+	await create_timer(0.5).timeout
+	# Typing a bet stops autospin: a spin must never run under the sheet.
+	var sp = load("res://scripts/slots_page.gd").new("classic")
+	main.push(sp)
+	await create_timer(0.8).timeout
+	sp._start_auto(25)
+	var i := 0
+	while sp._busy and i < 1200:
+		await process_frame
+		i += 1
+	var gap: bool = sp.auto_on and not sp._busy
+	sp._bet._open_entry()
+	await create_timer(1.5).timeout
+	_ok(gap and kit.has_open() and not sp.auto_on and not sp._busy, "r7: typing a bet between autospins stops autospin (no spin under the sheet)")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	main.pop()
+	await create_timer(0.8).timeout
+	# A Casino night left by a tab mid-climb: the climb cashes out into the night's payout.
+	g.reset_game(true)
+	g.casino["night"] = 2
+	g.casino["night_given"] = 1000.0
+	g.casino["chips"] = 1000.0
+	g.cash = 0.0
+	g.recalc()
+	var lob = load("res://scripts/casino_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(lob)
+	await create_timer(0.8).timeout
+	var cr = load("res://scripts/crash_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(cr)
+	await create_timer(0.8).timeout
+	cr._target_i = 0   # no auto cash out
+	cr._bet.value = 500.0
+	for sd in 200:   # a round that climbs long enough
+		cr._cm.rng.seed = sd
+		var state: int = cr._cm.rng.state
+		if cr._cm.roll() > 3.0:
+			cr._cm.rng.state = state
+			break
+	cr._on_go()
+	await create_timer(1.5).timeout
+	var climbing: bool = cr._running
+	main.show_page(1)
+	await create_timer(1.0).timeout
+	_ok(climbing and not g.night_active() and g.chips() == 0.0 and g.cash > 1000.0, "r7 night: leaving mid-climb pays the cash out back with the night (cash %s, chips stranded %s)" % [g.money(g.cash), g.money(g.chips())])
+	main.queue_free()
+	await create_timer(0.3).timeout

@@ -38,6 +38,8 @@ var _free_cost := 0.0   # what a bought feature cost (0 when spins were won): it
 var _free_n := SlotMath.FREE_SPINS   # how many spins a bought feature gave (its price is spread over them)
 var _reveal := false   # the reels are landing a bought feature's scatters
 var _last: Dictionary = {}      # last result, for tests
+var _spin_auto := false   # the spin on the reels is one of autospin's
+var _spin_line := 0.0   # the line bet of the paid spin on the reels
 var _stop_frame := -1           # the frame a reel last clunked to a stop
 
 
@@ -196,6 +198,7 @@ func _refresh_bet() -> void:
 func refresh() -> void:
 	if _spin_b == null:
 		return
+	_drop_gone_free()
 	var keep := line_bet() if not _ladder.is_empty() else 0.0
 	# (1.11.x fix) Not while a round or autospin runs: the chips are down by
 	# the stake then, and a ladder built from them cut your bet mid-autospin.
@@ -248,6 +251,7 @@ func spin() -> bool:
 	## One paid spin (or the next free spin). Returns false if it couldn't start.
 	if _busy:
 		return false
+	_drop_gone_free()
 	if _free_left > 0:
 		_free_spin()
 		return true
@@ -265,10 +269,17 @@ func spin() -> bool:
 		Motion.shake(_spin_b)
 		Kit.toast("That bet isn't allowed")
 		return false
+	_spin_auto = auto_on
 	if auto_on:
 		auto_bet += tb
 	# Settled now (saved), shown after.
-	var res := math.spin(line_bet(), false)
+	_spin_line = line_bet()
+	var res := math.spin(_spin_line, false)
+	# Free spins won here go to disk now, not when the reels stop: leaving
+	# the machine (or closing the app) mid-spin can't lose them.
+	var awarded := int(res["free_spins_awarded"])
+	if awarded > 0:
+		_keep_free({"left": awarded, "line": line_bet(), "won": 0.0, "jp": 0.0, "cost": 0.0, "n": _free_n}, float(res["total"]) <= 0.0)
 	var paid := Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
 	res["paid"] = paid
 	_shown_chips = before - tb
@@ -278,8 +289,12 @@ func spin() -> bool:
 
 func _free_spin() -> void:
 	_free_left -= 1
+	_spin_auto = false
 	var res := math.spin(_free_line, true)
-	_save_free(res)   # the count and the win go to disk with the payout
+	# The count (with any spins just won) and the total go to disk with the
+	# payout (casino_pay saves; a spin that pays nothing is saved here).
+	var due := Game.casino_net(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	_keep_free({"left": _free_left + int(res["free_spins_awarded"]), "line": _free_line, "won": _free_won + due, "jp": _free_jp, "cost": _free_cost, "n": _free_n}, due <= 0.0)
 	# Every free spin is part of the jackpot game (1.11.x: bought ones too,
 	# their buy rolled for the pot): wins pay its share.
 	var paid := Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
@@ -325,6 +340,8 @@ func _on_stopped() -> void:
 	note_rounds = true
 	if bool(res.get("free", false)):
 		_free_jp += last_jp
+		if last_jp > 0.0:
+			_save_free()
 		# Free spins: the status row keeps the running total, this spin's
 		# win counting up into it (_free_won already holds it: paid first),
 		# and so does the big total across the top of the machine.
@@ -355,13 +372,13 @@ func _on_stopped() -> void:
 	if awarded > 0:
 		var was_free := bool(res.get("free", false))
 		if not was_free:
-			_free_line = line_bet()
+			_free_line = _spin_line   # the bet that won them, not one picked since
 			_free_won = 0.0
 			_free_jp = 0.0
 			_free_cost = 0.0   # won, not bought
 			_machine.total.count(0.0, 0.0)
 		_free_left += awarded
-		_save_free({})
+		_save_free()
 		Kit.sound("sun")
 		Kit.haptic("success")
 		if was_free:
@@ -382,7 +399,7 @@ func _on_stopped() -> void:
 		wait = maxf(wait, 2.0)
 	# Autospin landed free spins: they wait for the card's button (or Spin).
 	var from_auto := auto_on and awarded > 0 and not bool(res.get("free", false))
-	if auto_on and not bool(res.get("free", false)):
+	if auto_on and _spin_auto:
 		auto_won += paid + last_jp
 	if auto_on:
 		# Small and normal wins play on; free spins or a big win stop it.
@@ -392,7 +409,10 @@ func _on_stopped() -> void:
 			if not from_auto:   # (free spins: the card says it)
 				Kit.toast("Autospin stopped: " + why)
 	_machine.set_free(_free_left, _free_won)
-	await get_tree().create_timer(Motion.d(CasinoGame.quick_t(wait)) if paid > 0.0 or awarded > 0 else 0.05).timeout
+	var gap := Motion.d(CasinoGame.quick_t(wait)) if paid > 0.0 or awarded > 0 else 0.05
+	if _free_left > 0:
+		gap = CasinoGame.auto_gap(gap)   # Less motion: free spins don't flash past either
+	await get_tree().create_timer(gap).timeout
 	if not is_inside_tree():
 		return
 	_busy = false
@@ -407,7 +427,7 @@ func _on_stopped() -> void:
 			_free_spin()
 		return
 	if auto_on:
-		if auto_left > 0:
+		if auto_left > 0 and (_spin_auto or bool(res.get("free", false))):
 			auto_left -= 1
 		if auto_left == 0:
 			stop_auto()
@@ -421,20 +441,81 @@ func _on_stopped() -> void:
 
 # ---- free spins kept on disk ----------------------------------------------------
 
-func _save_free(_res: Dictionary) -> void:
+func _save_free() -> void:
 	## Free spins survive closing the app (they were paid for or won), with
 	## the feature's state: the meter (Neon Reef) or the sticky wilds (Iron Vault).
-	Game.ui["slots_free"] = {"theme": theme_id, "left": _free_left, "line": _free_line, "won": _free_won, "jp": _free_jp, "cost": _free_cost, "n": _free_n, "run": Game.rebirths(), "fs": math.free_state()}
-	Game.save_game()
+	_keep_free({"left": _free_left, "line": _free_line, "won": _free_won, "jp": _free_jp, "cost": _free_cost, "n": _free_n})
 
 
-func _clear_free() -> void:
+func _keep_free(rec: Dictionary, save := true) -> void:
+	## Game.ui["slots_free"] holds one machine's feature; another machine's
+	## waiting spins move under its "held" (by machine), never written over.
+	rec["theme"] = theme_id
+	rec["run"] = Game.rebirths()
+	rec["fs"] = math.free_state()
+	var top: Dictionary = Game.ui.get("slots_free", {})
+	var held: Dictionary = top.get("held", {})
+	if not top.is_empty() and String(top.get("theme", "")) != theme_id and int(top.get("left", 0)) > 0:
+		var other := top.duplicate()
+		other.erase("held")
+		held[String(top["theme"])] = other
+	held.erase(theme_id)
+	if not held.is_empty():
+		rec["held"] = held
+	Game.ui["slots_free"] = rec
+	if save:
+		Game.save_game()
+
+
+func _saved_free() -> Dictionary:
+	## This machine's feature on disk ({} when none).
+	var top: Dictionary = Game.ui.get("slots_free", {})
+	if String(top.get("theme", "")) == theme_id:
+		return top
+	return (top.get("held", {}) as Dictionary).get(theme_id, {})
+
+
+func _forget_free() -> void:
+	var top: Dictionary = Game.ui.get("slots_free", {})
+	var held: Dictionary = top.get("held", {})
+	if String(top.get("theme", "")) != theme_id:
+		held.erase(theme_id)
+		return
+	Game.ui.erase("slots_free")
+	if held.is_empty():
+		return
+	# A waiting one comes to the top, so the lobby still names it.
+	var next: String = held.keys()[0]
+	var rec: Dictionary = held[next]
+	held.erase(next)
+	if not held.is_empty():
+		rec["held"] = held
+	Game.ui["slots_free"] = rec
+
+
+func _reset_free() -> void:
 	_free_left = 0
 	_free_cost = 0.0
 	math.free_begin()
 	_machine.sync_free(math.fs)   # the sticky wilds go, the meter back to ×1
-	Game.ui.erase("slots_free")
+
+
+func _clear_free() -> void:
+	_reset_free()
+	_forget_free()
 	Game.save_game()
+
+
+func _drop_gone_free() -> void:
+	## A rebirth or the end of a Casino night takes the saved feature; a
+	## machine still open behind another section (a computer) drops it too.
+	if _free_left <= 0 or _busy or not _saved_free().is_empty():
+		return
+	_reset_free()
+	_machine.set_free(0, 0.0)
+	_machine.total.stop()
+	hide_free_card()
+	_update_buttons()
 
 
 func _feature_words() -> String:
@@ -449,11 +530,11 @@ func _feature_words() -> String:
 
 
 func _resume_free() -> void:
-	var f: Dictionary = Game.ui.get("slots_free", {})
-	if f.is_empty() or String(f.get("theme", "")) != theme_id:
+	var f := _saved_free()
+	if f.is_empty():
 		return
 	if int(f.get("run", 0)) != Game.rebirths():
-		Game.ui.erase("slots_free")   # from a run before a rebirth: gone
+		_forget_free()   # from a run before a rebirth: gone
 		return
 	_free_left = int(f.get("left", 0))
 	_free_line = float(f.get("line", 0.0))
@@ -462,7 +543,7 @@ func _resume_free() -> void:
 	_free_cost = float(f.get("cost", 0.0))
 	_free_n = int(f.get("n", SlotMath.FREE_SPINS))
 	if _free_left <= 0:
-		Game.ui.erase("slots_free")
+		_forget_free()
 		return
 	# The feature's meter or sticky wilds (an older save has none: a fresh start).
 	var fsd = f.get("fs", {})
@@ -504,6 +585,7 @@ func _on_bonus() -> void:
 	if _busy or _free_left > 0:
 		Motion.shake(_bonus_b)   # faded while a spin or free spins run, like the bet
 		return
+	stop_auto()   # nothing spins behind the card
 	Kit.tick()
 	var totals: Array = _ladder.map(func(l): return math.total_bet(float(l)))
 	bonus_sheet(SlotMath.BUY_SPINS, math.free_mult_text() + ".", "3 scatters win +%d spins" % SlotMath.FREE_SPINS,
@@ -543,7 +625,7 @@ func buy_bonus(line := -1.0) -> bool:
 	_free_left = _free_n
 	_machine.total.count(0.0, 0.0)
 	math.free_begin()   # a fresh feature (a won one starts inside the maths)
-	_save_free({})      # the spins are on disk before the reels move
+	_save_free()      # the spins are on disk before the reels move
 	_busy = true
 	_reveal = true
 	hide_bonus_summary()
@@ -560,7 +642,7 @@ func _after_reveal() -> void:
 	var jp := Game.settle_jackpot()
 	if jp > 0.0:
 		_free_jp += jp
-		_save_free({})
+		_save_free()
 		jackpot_fx(jp)
 		_shown_chips = Game.chips()
 		status.set_chips(_shown_chips)

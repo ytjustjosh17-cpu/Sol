@@ -36,6 +36,8 @@ var _wheel: WheelView
 var _over: Control        # the wheel over the mat while it spins
 var _win_l: Label
 var _hist_box: HBoxContainer
+var _hist_room: Control   # what the result line leaves: as many numbers as fit in it
+var _said_cap := false    # "Wins capped" said for the table as it is
 var _top: HBoxContainer   # the result line and the last numbers
 var _trim: Label          # "Wins pay 98%": under the mat, or in the side column sideways
 var _tabs: Segmented      # Numbers | Outside
@@ -100,14 +102,16 @@ func build_game() -> void:
 	_win_l = UI.label("Place your bets", UI.FS_SECONDARY, UI.TEXT, true)
 	_win_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_win_l)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(sp)
+	# The numbers sit in the room left over, so they never widen the page (a
+	# full strip and "22 black, some back" ran off a narrow one at Extra text).
+	_hist_room = Control.new()
+	_hist_room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hist_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hist_room.resized.connect(_fit_history)
+	top.add_child(_hist_room)
 	_hist_box = HBoxContainer.new()
 	_hist_box.add_theme_constant_override("separation", 4)
-	_hist_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(_hist_box)
+	_hist_room.add_child(_hist_box)
 	# Numbers | Outside: each tab fits the screen, so the mat never scrolls.
 	_tabs = Segmented.new(["Numbers", "Outside"], "tabs")
 	_tabs.changed.connect(func(_i: int): _layout_mat())
@@ -517,6 +521,9 @@ func _set_full(on: bool) -> void:
 		_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_board.custom_minimum_size.y = 0.0
 		_mat_panel.add_theme_stylebox_override("panel", UI.box(UI.FELT, 16, 0, 0))
+		# Switched with the ball running: the wheel stays in view over the mat.
+		_over.visible = _spinning
+		_over.modulate.a = 1.0
 	for k in _cells.keys():
 		var b: Button = _cells[k]
 		b.add_theme_font_size_override("font_size", int(b.get_meta("fs")))
@@ -968,6 +975,25 @@ func _update_marks() -> void:
 	for i in 2:
 		var b: Button = _tabs._buttons[i]
 		b.text = names[i] + ((" · " + Game.money_short(on[i])) if on[i] > 0.0 else "")
+	_warn_cap()
+
+
+func _warn_cap() -> void:
+	## The mat takes any bet, so it says before the spin when the table's best
+	## result would be cut by a round's cap (else a win could pay under the bet
+	## with no warning). Once, until a table under the cap has been laid.
+	if _bets.is_empty():
+		return
+	var list := _bets_list()
+	var best := 0.0
+	for n in 37:
+		best = maxf(best, RouletteMath.settle(list, n))
+	if not Game.night_active():
+		best *= 1.0 - Data.JP_TRIM   # the cap is on what is paid
+	var note := CasinoGame.cap_note(best, 1.0)
+	if note != "" and not _said_cap:
+		Kit.toast(note)
+	_said_cap = note != ""
 
 
 func _clear_winners() -> void:
@@ -1116,6 +1142,10 @@ func _on_spin() -> void:
 	if _table_total() <= 0.0 and _rebet_total() > 0.0:
 		_on_again()   # the last bets back (its own checks), then spin them
 	var total := _table_total()
+	# Huge chips: adding the stacks can round a hair past them, and an All in
+	# typed across a few spots was refused. That hair is all your chips.
+	if total > Game.chips() and total <= Game.chips() * (1.0 + 1e-12):
+		total = Game.chips()
 	if total <= 0.0:
 		Kit.toast("Place a bet first")
 		Motion.shake(_spin_b)
@@ -1265,6 +1295,25 @@ func _draw_history() -> void:
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		p.add_child(l)
 		_hist_box.add_child(p)
+	_fit_history()
+
+
+func _fit_history() -> void:
+	## Shows the newest numbers that fit whole, against the right edge.
+	var w := 0.0
+	var shown := 0.0
+	var h := 0.0
+	for p in _hist_box.get_children():
+		if p.is_queued_for_deletion():
+			continue
+		var ms := (p as Control).get_combined_minimum_size()
+		w += ms.x + (4.0 if w > 0.0 else 0.0)
+		(p as Control).visible = w <= _hist_room.size.x + 0.5
+		if (p as Control).visible:
+			shown = w
+			h = maxf(h, ms.y)
+	_hist_box.size = Vector2(shown, h)
+	_hist_box.position = Vector2(_hist_room.size.x - shown, floorf((_hist_room.size.y - h) * 0.5))
 
 
 func _sweep_and_pay(losers: Array, winners: Array, n: int) -> void:

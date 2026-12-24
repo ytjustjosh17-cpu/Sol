@@ -437,7 +437,7 @@ func refresh() -> void:
 	_bet_l.text = Game.money_short(Game.casino_ref_bet())
 	_win_l.text = Game.money_short(Game.casino_max_win())
 	var bet := float(Game.counters.get("casino_bet", 0.0))
-	var net := float(Game.counters.get("casino_won", 0.0)) - bet
+	var net := float(Game.counters.get("casino_won", 0.0)) - bet + Game.casino_waiting_stake()
 	if bet > 0.0:
 		_result_l.text = Plain.signed(net)
 		_result_l.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)

@@ -290,6 +290,8 @@ static func size_minutes(sz: String) -> int:
 
 static func map_minutes(kind: String) -> int:
 	## Minutes a match on this map runs (the Daily map's depends on its day).
+	if kind == "daily":
+		kind = String(LfSim.daily_opts(Game._today())["map"])
 	return int(MAP_MIN.get(kind, 10))
 
 
@@ -1861,7 +1863,7 @@ func _on_event(e: Dictionary) -> void:
 				_say("Trade boat paid %d gold" % int(e.get("gold", 0)))
 		"sunk":
 			if q == 1:
-				_say("%s sank your trade boat" % who(p), true)
+				_say("%s sank your %s" % [who(p), "trade boat" if bool(e.get("trade", true)) else "boat"], true)
 		"ally_made":
 			if p == 1 or q == 1:
 				_say("Allied with %s. You win together" % who(q if p == 1 else p))
@@ -1998,6 +2000,8 @@ func _strike_at(cell: int, at: Vector2) -> void:
 		_no(view, "A strike costs %s gold" % short(strike_cost()))
 	elif int(sim.owner[c]) == 1 or sim.allied(1, int(sim.owner[c])):
 		_no(view, "That's yours or an ally's")
+	elif sim.truce_between(1, int(sim.owner[c])):
+		_no(view, "You have a truce with %s" % player_name(int(sim.owner[c])))
 	else:
 		_no(view, "Out of range: tap inside the ring")
 
@@ -2193,6 +2197,14 @@ func _truce_at(at: Vector2) -> void:
 		_no(view, "Tap a rival's land")
 		return
 	truce_mode = false
+	if sim.allied(1, rival):   # nobody was asked, so nobody "refused"
+		_say("%s is your %s" % [player_name(rival), "teammate" if sim.teams() > 0 else "ally"])
+		_refresh_hud()
+		return
+	if sim.truce_with(1) != 0:   # an offer taken while the button was armed
+		_say("One truce at a time")
+		_refresh_hud()
+		return
 	if sim.distrusted(1):
 		_say("Nobody trusts you yet: you broke a truce")
 		_refresh_hud()
@@ -2467,7 +2479,9 @@ func next_tip() -> void:
 func finish_info(_res: Dictionary, place: int, out: bool) -> Dictionary:
 	## What Game.lf_finish needs for the XP (docs: lf_xp_quote).
 	var st: Dictionary = sim.stats(1)
-	return {"map": sim.map_kind(), "mode": "team" if sim.teams() > 0 else "ffa", "taken": int(st["taken"]), "kos": int(st["kos"]),
+	# The sim only knows the map under a Daily match: its challenges, XP and
+	# stats are the Daily map's.
+	return {"map": "daily" if map_kind == "daily" else sim.map_kind(), "mode": "team" if sim.teams() > 0 else "ffa", "taken": int(st["taken"]), "kos": int(st["kos"]),
 		"builds": int(st["builds"]), "rivals": sim.player_count() - 1, "won": place == 1 and not out}
 
 
@@ -2488,7 +2502,17 @@ func finish() -> void:
 	var shared := bool(res.get("shared", false))
 	match String(res.get("reason", "")):
 		"share":
-			reason_l.text = ("%s hold %d%% of %s" % ["Your side" if shared else "You", int(round(LfSim.WIN_SHARE * 100.0)), where]) if place == 1 else "%s took %s" % [player_name(int(res.get("winner", 0))), where]
+			# A side game also ends when no other side is left, however little land that is.
+			var held_share := 0.0
+			for q in range(1, sim.players.size()):
+				if sim.allied(1, q) or q == 1:
+					held_share += sim.share(q)
+			if place != 1:
+				reason_l.text = "%s took %s" % [player_name(int(res.get("winner", 0))), where]
+			elif held_share < LfSim.WIN_SHARE:
+				reason_l.text = "Every rival is out"
+			else:
+				reason_l.text = "%s %d%% of %s" % ["Your side holds" if shared else "You hold", int(round(LfSim.WIN_SHARE * 100.0)), where]
 		"out":
 			reason_l.text = "You lost all your land"
 		_:

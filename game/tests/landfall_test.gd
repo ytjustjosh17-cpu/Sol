@@ -1798,6 +1798,10 @@ func _trade_and_sink() -> void:
 	_ok(sq.sink(2, 0) and sq.boats().is_empty() and is_equal_approx(sq.gold(2), gold2 + Sim.SINK_GOLD + pool * 0.5), "sink() removes the boat; the sinker gets %d gold and half the troops' worth" % int(Sim.SINK_GOLD))
 	var se: Array = sq.events()
 	_ok(se.size() == 1 and se[0].t == "sunk" and se[0].p == 2 and se[0].q == 1, "a 'sunk' event {p (sinker), q (boat owner)}")
+	var feed_gd = load("res://scripts/pc/landfall/lf_feed.gd")
+	var named := func(p: int) -> String: return "You" if p == 1 else "Sam"
+	_ok(se.size() == 1 and feed_gd.words(se[0], named) == "Sam sank your boat", "a sunk troop boat is not called a trade boat (%s)" % (feed_gd.words(se[0], named) if se.size() == 1 else "none"))
+	_ok(feed_gd.words({"t": "lead", "p": 1}, named) == "You take the lead" and feed_gd.words({"t": "lead", "p": 2}, named) == "Sam takes the lead", "the lead line reads right for you and a rival")
 	# No sinking allies' or truce partners' boats; no ports, no sinking.
 	var z: Array = _port_pair(80)
 	var zs = z[0]
@@ -1886,6 +1890,10 @@ func _feed_and_replay() -> void:
 	for k in (mr.land as PackedInt32Array).size():
 		fin = fin and (mf[mf.size() - 1] as PackedByteArray)[k] == m.owner[(mr.land as PackedInt32Array)[k]]
 	_ok(fin and mf.size() >= int(m.elapsed() / Sim.HIST_S) + 1 and mf.size() <= int(m.elapsed() / Sim.HIST_S) + 2, "the replay ends with the final board (%d frames for %.0f s)" % [mf.size(), m.elapsed()])
+	var clk = load("res://scripts/pc/landfall/lf_replay.gd").new()
+	clk.setup(mr, Sim.HIST_S)
+	clk.skip()
+	_ok(fmod(m.elapsed(), Sim.HIST_S) > 0.05 and is_equal_approx(clk.match_time(), m.elapsed()), "the replay's clock ends at the match's own length (%.1f, %.1f)" % [clk.match_time(), m.elapsed()])
 	# Stats.
 	var st: Dictionary = m.stats(1)
 	_ok(st.has("kos") and st.has("builds") and st.has("taken") and st.kos == st.beaten and st.builds == st.built, "stats(p): kos, builds, taken")
