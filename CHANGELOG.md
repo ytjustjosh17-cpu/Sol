@@ -28,6 +28,8 @@
 - Earn's skyline grows as you get richer: more lit windows, a new block, then stars.
 - Records show the date for Rebirths and Golden suns.
 
+Released as v1.12.5.
+
 ## Set prices on the PC and the Bot Trader
 
 - The PC, every app, internet levels, PC parts, wallpapers, the Bot Trader's bots and its upgrades now cost one set price (a set price a level for parts and upgrades). They no longer get dearer as you get richer. Later levels and better bots are fixed goals spread across the game. The full list is in docs/PRICES.md.
