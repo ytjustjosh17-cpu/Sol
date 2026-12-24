@@ -35,14 +35,14 @@ func build() -> void:
 	_next = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_next.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body.add_child(_next)
-	_podium = Podium.new()
-	body.add_child(_podium)
+	# (No podium on a phone: the list opens on the people around you, with
+	# the top three up under "Show N richer".)
 	# What the big short units mean, once the page shows them (a3 M13).
 	_units_key = UI.label("", UI.FS_CAPTION, UI.sub())
 	_units_key.name = "UnitsKey"
 	_units_key.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_units_key.visible = false
-	body.add_child(_units_key)   # under the podium, where the big figures are
+	body.add_child(_units_key)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 12)
 	body.add_child(_list)
@@ -124,10 +124,10 @@ func _place_pin() -> void:
 		# lie over that rival: a little scrolling shows your own row instead.
 		show = r.position.y >= view.end.y + _me.size.y + 16.0 or r.end.y <= view.position.y + 2.0
 		var pin_top_y := view.end.y - 60.0   # the pin covers this band
-		# Never over the podium or the rank at the top (a short landscape view
-		# would otherwise lay the pin across them): wait until they scroll away.
+		# Never over the rank at the top (a short landscape view would
+		# otherwise lay the pin across it): wait until it scrolls away.
 		var pin_top := pin_top_y
-		if show and is_instance_valid(_podium) and _podium.get_global_rect().end.y > pin_top - 4.0:
+		if show and is_instance_valid(_next) and _next.get_global_rect().end.y > pin_top - 4.0:
 			show = false
 	_pin.visible = show
 
@@ -159,8 +159,7 @@ func refresh() -> void:
 			me = i
 	_rank.text = "#%d" % (me + 1)
 	_of.text = "of %d" % rows.size()
-	_podium.set_rows(rows.slice(0, 3))
-	var key_t := units_key(rows)
+	var key_t := units_key(rows.slice(0 if _top_open else maxi(0, me - 3), me + 4))   # the units on show
 	_units_key.text = key_t
 	_units_key.visible = key_t != ""
 	_pin_num.text = str(me + 1)

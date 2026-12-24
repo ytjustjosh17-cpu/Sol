@@ -688,6 +688,7 @@ func _refresh_share_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
 	_dk_stat(3, "Dividends", UI.per_h(dph), "Paid on the hour. Next in %s.%s" % [UI.dur(Game.next_dividend_in()), ("\n" + div_cap_note()) if div_capped() else ""])
 	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Game.CUR + "0", "Every dividend your shares have paid")
+	(_dk_stats[4] as Control).visible = paid_out >= 0.01   # a zero says nothing
 	_dk_reinvest.visible = dph > 0.0
 	# The bonus rules sit in the Sector bonus and Best hold bonus tooltips;
 	# the line shows only the dividend cap, or a start hint with no shares.
@@ -718,11 +719,14 @@ func _extra_stats() -> Array:
 		var pb := Game.portfolio_bonus()
 		var tip := "Sector bonus: %s. A sector counts once it is %d%% of your shares." % [AssetDetail.sector_rule(), int(round(Data.SHARE_SECTOR_MIN * 100.0))]
 		tip += ("\nYou hold: " + ", ".join(secs)) if not secs.is_empty() else ""
-		out.append(["Sector bonus", "%s · %d sector%s" % [AssetDetail.bonus_text(pb), secs.size(), "" if secs.size() == 1 else "s"], tip])
+		var zero := AssetDetail.bonus_text(0.0)   # a bonus shows once it reads as more than nothing
+		if AssetDetail.bonus_text(pb) != zero:
+			out.append(["Sector bonus", "%s · %d sector%s" % [AssetDetail.bonus_text(pb), secs.size(), "" if secs.size() == 1 else "s"], tip])
 		var best := 0.0
 		for sym in Game.shares.keys():
 			best = maxf(best, Game.hold_bonus(sym))
-		out.append(["Best hold bonus", AssetDetail.bonus_text(best), "Hold bonus: %s (full after %s)." % [AssetDetail.hold_rule(), UI.dur(Data.SHARE_HOLD_DAYS * 86400.0)]])
+		if AssetDetail.bonus_text(best) != zero:
+			out.append(["Best hold bonus", AssetDetail.bonus_text(best), "Hold bonus: %s (full after %s)." % [AssetDetail.hold_rule(), UI.dur(Data.SHARE_HOLD_DAYS * 86400.0)]])
 	elif _coins():
 		var room := Game.stake_room_left()
 		out.append([AssetDetail.LOCK_LEFT, UI.per_h(room) if room > 0.0 else "None left", AssetDetail.lock_left_tip()])

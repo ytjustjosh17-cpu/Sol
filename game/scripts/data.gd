@@ -1703,7 +1703,7 @@ const BIZ_UP_X := 1.5        # ...nor faster than a unit at the company's stage 
 const BIZ_UPS := {
 	"shop": [["Late opening", "Open till ten."], ["Loyalty cards", "Regulars come back."], ["Self checkout", "Shorter queues."], ["Own-label range", "Better margins."], ["Flagship store", "On the high street."]],
 	"food": [["Better grills", "Faster service."], ["Lunch rush rota", "Never short at noon."], ["Festival pitches", "Summer crowds."], ["Signature menu", "People ask by name."], ["Truck depot", "Fleet under one roof."]],
-	"taxi": [["Night shift", "Cars out after dark."], ["Booking app", "Rides at a tap."], ["Airport rank", "Long fares all day."], ["Electric fleet", "Cheaper miles."], ["City contract", "The council calls you."]],
+	"taxi": [["More drivers", "Every car out all day."], ["Booking app", "Rides at a tap."], ["Airport rank", "Long fares all day."], ["Electric fleet", "Cheaper miles."], ["City contract", "The council calls you."]],
 	"shipping": [["Route planner", "Fewer empty miles."], ["Bigger lorries", "More per trip."], ["Night depot", "Round the clock."], ["Cold chain", "Food and medicine too."], ["Port office", "Straight off the ship."]],
 	"factory": [["Second shift", "Lines never stop."], ["New presses", "Faster runs."], ["Quality lab", "Fewer returns."], ["Robot cell", "Steady output."], ["Export desk", "Orders from abroad."]],
 	"construction": [["Better cranes", "Higher, faster."], ["Site office", "Tighter schedules."], ["Prefab yard", "Walls arrive built."], ["Big tenders", "Schools and stations."], ["Landmark build", "Your name on a skyline."]],
