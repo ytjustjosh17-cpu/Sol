@@ -277,6 +277,9 @@ static func qty_text(q: float) -> String:
 		return "%.2f" % q
 	if q < 1e-9:
 		return "0"
+	if q < 0.001:
+		# Two figures: £1 of Bitcoin once read "0.0000 BTC".
+		return ("%." + str(mini(10, int(ceil(-log(q) / log(10.0))) + 1)) + "f") % q
 	return "%.4f" % q
 
 

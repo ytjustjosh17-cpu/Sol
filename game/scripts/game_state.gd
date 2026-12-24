@@ -2505,7 +2505,10 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 		var room_h := stake_room_left()   # £ an hour more locks can still earn
 		for c in Data.COINS:
 			var sr := stake_rate(c[0])
-			if sr > 0.0 and price(c[0]) > 0.0 and room_h > 0.0:
+			# A lock that has ended waits for Unlock: adding to it would lock
+			# all of it again.
+			var ready := staked(c[0]) > 0.0 and stake_left(c[0]) <= 0.0
+			if sr > 0.0 and price(c[0]) > 0.0 and room_h > 0.0 and not ready:
 				var amt := minf(limit, room_h / sr)
 				if amt >= 1.0:
 					out.append([1.0 / sr, "crypto", String(c[0]), amt])
@@ -6960,9 +6963,13 @@ func _pay_dividends() -> void:
 		# Each share's dividend buys more of that share (at the usual price).
 		var reinvested := 0.0
 		for sym in shares.keys():
-			var part := float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours)
-			if part > 0.0 and cash >= part and buy_asset("share", sym, part, false):   # automatic: not an "invest" goal
-				reinvested += part
+			# Never more than was paid; a penny short still buys (the last
+			# share's part missed the cash by rounding and was left unbought).
+			var part := minf(float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours), v - reinvested)
+			if part > 0.0 and cash >= part - 0.01:
+				part = minf(part, cash)
+				if buy_asset("share", sym, part, false):   # automatic: not an "invest" goal
+					reinvested += part
 		if reinvested > 0.0:
 			_bump("div_reinvested", reinvested)   # only what was really bought
 	if not _in_offline:

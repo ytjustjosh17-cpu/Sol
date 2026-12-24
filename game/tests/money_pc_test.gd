@@ -76,6 +76,9 @@ func _run() -> void:
 	g.ui["guide_done"] = true
 	await _sector_warning()
 	_convert_in_the_minus()
+	_reinvest_every_share()
+	_spend_smart_leaves_a_ready_lock()
+	_tiny_counts()
 	_typed_amounts()
 	_editor_away()
 	_loan_ends_away()
@@ -148,6 +151,57 @@ func _convert_in_the_minus() -> void:
 	_ok(absf(float(g.coins["ETH"]["cost"]) - 400.0) < 0.01 and is_equal_approx(profit, float(g.counters.get("crypto_profit", 0.0))), "convert: the new coin carries the old cost, no profit booked")
 	g.coins = {}
 	g.cash = 1.0e6
+
+
+func _reinvest_every_share() -> void:
+	## With reinvest on, each share's dividend buys more of it. Rounding once
+	## left the last one's money as cash about one payout in three.
+	_rich()
+	var missed := 0
+	var keep_sw: bool = g.div_reinvest
+	g.div_reinvest = true
+	seed(1)
+	for r in 60:
+		g.shares = {}
+		g.cash = 1.0e9
+		for k in randi_range(2, 6):
+			g.buy_asset("share", String(Data.STOCKS[randi() % Data.STOCKS.size()][0]), randf_range(100.0, 1.0e6))
+		g.cash = 0.0
+		var had := {}
+		for sym in g.shares:
+			had[sym] = float(g.shares[sym]["qty"])
+		g.div_hour = int(floor(maxf(g.now(), float(g.counters.get("clock_seen", 0.0))) / 3600.0)) - 1
+		g._pay_dividends()
+		for sym in g.shares:
+			if float(g.shares[sym]["qty"]) <= float(had[sym]):
+				missed += 1
+		if g.cash < -0.01 or g.cash > 1.0:
+			missed += 1
+	_ok(missed == 0, "reinvest: every share's dividend buys more of it (%d missed)" % missed)
+	g.div_reinvest = keep_sw
+	g.shares = {}
+	g.cash = 1.0e6
+
+
+func _spend_smart_leaves_a_ready_lock() -> void:
+	## Spend smart bought more of a coin whose lock had ended and locked the
+	## lot again for another day.
+	_rich()
+	var keep: Dictionary = g.smart_spend.duplicate(true)
+	g.coins = {"PEPE": {"qty": 0.0, "cost": 100.0, "staked": 100.0 / g.price("PEPE"), "stake_until": g.now() - 60.0}}
+	g.recalc()
+	g.cash = 1.0e5
+	var got: Array = g.spend_smart(1.0, {"biz": false, "crypto": true})
+	_ok(not got.is_empty() and g.stake_left("PEPE") <= 0.0, "spend smart: a lock that has ended stays ready to unlock (%.0f s)" % g.stake_left("PEPE"))
+	g.smart_spend = keep
+	g.coins = {}
+	g.cash = 1.0e6
+
+
+func _tiny_counts() -> void:
+	for q in [1.0 / 75000.0, 0.00052, 2.0e-8]:
+		var t := AssetDetail.qty_text(q)
+		_ok(t.to_float() > 0.0 and absf(t.to_float() / q - 1.0) < 0.05, "a tiny holding reads as what it is (%s)" % t)
 
 
 func _typed_amounts() -> void:
