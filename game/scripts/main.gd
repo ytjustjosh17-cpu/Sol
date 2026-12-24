@@ -523,6 +523,12 @@ func tab_request(i: int) -> void:
 		return
 	_last_tab = i
 	_last_tab_ms = now_ms
+	if not Kit.desktop and Game.night_active() and _stack.any(func(q): return Lazy.is_a(q, Lazy.CASINO_PAGE)):
+		# w4: another tab leaves the casino, and that ends a Casino night: ask, as Back does.
+		Kit.alert("Leave Casino night?", "This visit ends for good; up to %s of your chips becomes cash." % Game.money_short(Game.night_keep()), [
+			{"text": "Leave", "style": "primary", "call": func(): show_page(i)},
+			{"text": "Stay", "style": "plain"}])
+		return
 	show_page(i)
 
 

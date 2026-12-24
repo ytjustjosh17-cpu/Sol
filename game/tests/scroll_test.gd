@@ -1035,6 +1035,13 @@ func _night_taps(g, main) -> void:
 	_press_in(kit, "Stay")
 	await create_timer(0.7).timeout
 	_ok(g.night_active() and main._stack.back() == pg, "night: Stay keeps the night going")
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(0)
+	await create_timer(0.7).timeout
+	_ok(kit.has_open() and g.night_active() and main._stack.back() == pg, "night: another tab asks before ending the night too")
+	_press_in(kit, "Stay")
+	await create_timer(0.7).timeout
+	_ok(g.night_active() and main._stack.back() == pg, "night: Stay on the tab question keeps the night going")
 	main.back_btn.pressed.emit()
 	await create_timer(0.7).timeout
 	_press_in(kit, "Leave")

@@ -433,7 +433,7 @@ func refresh() -> void:
 	var night := Game.night_active()   # C5: the house's chips: no buying or cashing; leaving pays back
 	_out_b.visible = not night
 	_buy_b.visible = not night
-	_rate_l.text = ("Casino night: leave and up to %s comes back" % Game.money_short(Game.night_keep())) if night else RATE_TEXT
+	_rate_l.text = ("Casino night: leaving ends it; up to %s comes back" % Game.money_short(Game.night_keep())) if night else RATE_TEXT
 	_bet_l.text = Game.money_short(Game.casino_ref_bet())
 	_win_l.text = Game.money_short(Game.casino_max_win())
 	var bet := float(Game.counters.get("casino_bet", 0.0))
