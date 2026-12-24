@@ -934,7 +934,7 @@ func _refresh_expand(_b: Dictionary, stage: int, _units: int, _cap: int, full: b
 			n.visible = false
 		return
 	if Game.expanding(id):
-		var total := Game.expansion_seconds(id)
+		var total := Game.expansion_total(id)
 		var left := Game.expansion_left(id)
 		_exp_title.text = "Expanding to stage %d" % (stage + 1)
 		_exp_body.visible = true
@@ -1256,15 +1256,21 @@ func _on_sell() -> void:
 		Kit.toast("Wait for the expansion to finish")
 		return
 	var p := Game.sell_price(id)
-	Kit.sheet("Sell %s?" % String(Game.biz[id]["name"]), "You get back %d%% of what you put in. Units, stage and manager go.%s" % [int(round(p / maxf(1.0, float(Game.biz[id]["invested"])) * 100.0)), "" if Game.job(id).is_empty() else "\nThe job stops, paid for the time done."], [
+	var jp := Game.sell_job_pay(id)
+	var more := "" if Game.job(id).is_empty() else "\nThe job stops and pays %s for the time done." % Game.money_short(jp)
+	for sy in Game.synergies_from(id):
+		more += "\n%s stops boosting %s." % [String(sy[0]), String(sy[1])]
+	Kit.sheet("Sell %s?" % String(Game.biz[id]["name"]), "You get back %d%% of what you put in. Units, stage and manager go.%s" % [int(round(p / maxf(1.0, float(Game.biz[id]["invested"])) * 100.0)), more], [
 		{"text": "Not now", "style": "plain"},
-		{"text": "Sell · " + Game.money_short(p), "style": "secondary", "call": func():
+		{"text": "Sell · " + Game.money_short(p + jp), "style": "secondary", "call": func():
 			var got := Game.sell_business(id)
 			if got > 0.0:
 				Kit.haptic("success")
 				Kit.toast("Sold · +" + Game.money_short(got), true)
 				Game.flush_changes()
-				pop_page.emit()},
+				pop_page.emit()
+			elif Game.expanding(id):
+				Kit.toast("Wait for the expansion to finish")},   # a manager started one while this was open
 	])
 
 
@@ -1310,8 +1316,9 @@ func _refresh_synergies() -> void:
 		var pct := "+%d%% income" % int(round((float(sy[5]) - 1.0) * 100.0))
 		var price := Game.money_short(float(sy[6]))
 		if Game.synergies.has(sid):
-			r.set_texts(sy[1], pct)
-			BusinessPage.plain_value(r, "Owned")
+			var off := not Game.owns(sy[2])   # r8: its company was sold: it waits for it
+			r.set_texts(sy[1], pct if not off else "Needs %s" % src_name)
+			BusinessPage.plain_value(r, "Owned" if not off else "Off")
 		elif not Game.synergy_ready(sid):
 			# The stage first; a narrow row wraps the name to a second line.
 			r.set_texts(sy[1], "Needs stage %d · %s" % [int(sy[3]), src_name])
@@ -1476,6 +1483,9 @@ var _d_main_pay: Label              # how fast it pays back, beside its caption
 var _d_main_sub: Label              # what it adds, or what is missing
 var _d_main_bar: ProgressBar        # an expansion's build
 var _d_main_what := ""              # the best next step's kind, once per refresh
+var _d_ban: Control
+var _d_up_all: Button               # beside the table: shows or hides the upgrade steps while the next is still closed
+var _d_up_open := false
 var _d_heads: Array = []            # each group's heading ("Grow  15/15")
 var _d_groups: Array = []           # the three group columns
 var _d_has_extras := false
@@ -1501,6 +1511,7 @@ func _d_build() -> void:
 	# Picture banner with the medal in its corner.
 	var ban := Control.new()
 	ban.custom_minimum_size.y = 140
+	_d_ban = ban
 	ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_d_top.add_child(ban)
 	_scene = Art.Scene.new(b["kind"], float(Kit.radius()))
@@ -1703,6 +1714,7 @@ func _d_fit() -> void:
 	## Wide (over the whole section): the summary stands beside the groups.
 	if _d_split == null:
 		return
+	_d_ban.custom_minimum_size.y = 112.0 if in_inspector() else 140.0   # beside the table: the next step sits higher
 	var wide := size.x >= D_SPLIT_AT and not in_inspector()
 	if _d_split.vertical == (not wide):
 		return
@@ -1756,7 +1768,7 @@ func _d_refresh_main() -> void:
 		"expand":
 			adds = "Adds %s now, %s when full" % [UI.per_h(_exp_gain.x), UI.per_h(_exp_gain.y)]
 		"building":
-			var total := Game.expansion_seconds(id)
+			var total := Game.expansion_total(id)
 			_d_main_bar.max_value = total
 			_d_main_bar.value = total - Game.expansion_left(id)
 	var sub := _d_main_pay.text
@@ -1971,6 +1983,14 @@ func _d_build_upgrades() -> void:
 			_on_upgrade())
 	_d_up_table.selectable = false
 	_d_up_panel.body.add_child(_d_up_table)
+	_d_up_all = DeskUI.button("", "plain")
+	_d_up_all.name = "AllSteps"
+	_d_up_all.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_d_up_all.pressed.connect(func():
+		Kit.tick()
+		_d_up_open = not _d_up_open
+		_d_refresh_upgrade())
+	_d_up_panel.body.add_child(_d_up_all)
 
 
 func _d_refresh_upgrade() -> void:
@@ -1991,6 +2011,11 @@ func _d_refresh_upgrade() -> void:
 			row["tip"] = String(steps[i][1]) + "\n" + BusinessPage.change_text(inc, Game.biz_income_after_up(id)) + ("\nClick to buy" if bool(nx["ready"]) else "\nOpens at stage %d" % int(nx["need_stage"]))
 		rows.append(row)
 	_d_up_table.set_rows(rows)
+	# Beside the table there is little room: the steps fold away while none can be bought.
+	var closed := in_inspector() and (nx.is_empty() or not bool(nx["ready"]))
+	_d_up_all.visible = closed
+	_d_up_all.text = "Hide steps" if _d_up_open else "Show all %d steps" % steps.size()
+	_d_up_table.visible = _d_up_open or not closed
 	_d_up_panel.set_title("Upgrades  %d/%d" % [k, steps.size()])
 	if nx.is_empty():
 		_up_btn.visible = false

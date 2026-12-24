@@ -1175,6 +1175,20 @@ func _one_edge() -> void:
 		var ix: float = (insp as Page).body.get_global_rect().position.x - (insp as Control).get_global_rect().position.x
 		_ok(absf(sx - want_edge()) <= 1.0, "with the inspector open a section keeps its left edge (%d, want %d)" % [int(sx), int(want_edge())])
 		_ok(absf(ix - kit.DESK_GUTTER_INSPECTOR) <= 1.0, "an inspector page starts %d in (%d)" % [int(kit.DESK_GUTTER_INSPECTOR), int(ix)])
+		# Beside the table the upgrade steps fold away while none can be bought.
+		var fold_keep: Dictionary = (g.biz["shop"] as Dictionary).duplicate(true)
+		for fold_stage in [1, Data.MAX_STAGE]:
+			g.biz["shop"]["stage"] = fold_stage
+			g.biz["shop"]["ups"] = 1
+			insp.refresh()
+			var up_ready: bool = bool(g.biz_up_next("shop")["ready"])
+			_ok(up_ready == (fold_stage > 1) and insp._d_up_table.visible == up_ready and insp._d_up_all.visible == not up_ready, "company panel at stage %d: the steps show only when one can be bought" % fold_stage)
+			if not up_ready:
+				insp._d_up_all.pressed.emit()
+				_ok(insp._d_up_table.visible, "Show all steps opens them")
+				insp._d_up_all.pressed.emit()
+		g.biz["shop"] = fold_keep
+		insp.refresh()
 	else:
 		_soft(false, "Settings with a company in the inspector beside it")
 	await _close_all()
@@ -2031,6 +2045,16 @@ func _shell_apis() -> void:
 		await _close_all()
 		main.show_page(1)
 		await _settle(0.2)
+	# Stats: one table of totals; a zero stays out until it counts.
+	var stp: Page = main._pages[13]
+	var loans_was: int = int(g.counters.get("loans", 0))
+	for n_loans in [0, 3]:
+		g.counters["loans"] = n_loans
+		stp.refresh()
+		_ok((stp._cells["loans"].get_parent() as Control).visible == (n_loans > 0) and stp._cells["loans"].text == str(n_loans), "Stats: %d loans taken %s" % [n_loans, "shows" if n_loans > 0 else "stays out"])
+	_ok(StatsPage.share_text(1.0, 1000.0) == "<1%" and StatsPage.share_text(0.0, 5.0) == "0%" and StatsPage.share_text(730.0, 1000.0) == "73%", "a small share says <1%, not 0%")
+	g.counters["loans"] = loans_was
+	stp.refresh()
 	# Bank is a section: as wide as the section area; its picks open in the inspector.
 	main.set("_last_tab_ms", -100000)
 	main.tab_request(11)

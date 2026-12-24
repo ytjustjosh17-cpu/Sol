@@ -22,7 +22,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 57   # 57: the date of the last golden sun (counters.suns_at, loads as 0 = unknown), loan_heat and loan_heat_at (recent borrowing, load as 0: none); 56: Rush and Frenzy timers saved (frenzy_until, rush_until); 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 58   # 58: each company keeps its build's length (exp_len) and this window's demand (dm, dm_w); 57: the date of the last golden sun (counters.suns_at, loads as 0 = unknown), loan_heat and loan_heat_at (recent borrowing, load as 0: none); 56: Rush and Frenzy timers saved (frenzy_until, rush_until); 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -675,9 +675,19 @@ func next_milestone(id: String) -> Array:
 func synergy_mult(id: String) -> float:
 	var m := 1.0
 	for sy in Data.SYNERGIES:
-		if synergies.has(sy[0]) and sy[4] == id:
+		if sy[4] == id and synergies.has(sy[0]) and biz.has(sy[2]):   # r8: only while you own the company it comes from
 			m *= float(sy[5])
 	return m
+
+
+func synergies_from(id: String) -> Array:
+	## Synergies you own that stop paying if this company is sold: [[name,
+	## the company they boost]].
+	var out: Array = []
+	for sy in Data.SYNERGIES:
+		if sy[2] == id and synergies.has(sy[0]) and biz.has(sy[4]):
+			out.append([String(sy[1]), String(biz[sy[4]].get("name", ""))])
+	return out
 
 
 func synergy_ready(sid: String) -> bool:
@@ -891,17 +901,26 @@ func sell_price(id: String) -> float:
 func sell_business(id: String) -> float:
 	## Sells a whole company for half its value. Its units, stage and
 	## manager go; partners and mergers stay bought but need it again.
+	## Returns all of what was paid: the price and a running job's pay.
 	if not biz.has(id) or expanding(id):
 		return 0.0
 	var v := sell_price(id)
-	var j := job(id)
-	if not j.is_empty():
-		_pay(_job_done_pay(j))   # r7: a running job pays for the time done, as at a rebirth (it was lost)
+	var jp := sell_job_pay(id)
+	if jp > 0.0:
+		_pay(jp)   # r7: a running job pays for the time done, as at a rebirth (it was lost)
 	biz.erase(id)
+	if String(deal.get("id", "")) == id:
+		deal = {}   # its offer goes too: it could only be refused, and held up the next one
 	cash += v
-	GameLog.info("biz", "Sold %s for %s" % [id, money(v)])
+	GameLog.info("biz", "Sold %s for %s" % [id, money(v + jp)])
 	recalc()
-	return v
+	return v + jp
+
+
+func sell_job_pay(id: String) -> float:
+	## What a running job pays if the company is sold now.
+	var j := job(id)
+	return 0.0 if j.is_empty() else _job_done_pay(j)
 
 
 # ==== 1.3: models, wear, service, twists and jobs ===========================
@@ -1103,10 +1122,12 @@ func twist_mode(id: String) -> String:
 func twist_lock_left(id: String) -> float:
 	## A focus, trading spot or night shift can change once every 12 h, so the best
 	## play is a sensible pick, not re-picking by the clock.
+	## r8: nor while an expansion runs: a build started on Auto and switched to a
+	## steady spot a second later skipped the longer build that spot costs.
 	if not biz.has(id):
 		return 0.0
 	var at := float(biz[id].get("tw_at", 0.0))
-	return maxf(0.0, at + Data.TWIST_LOCK_S - maxf(now(), float(counters.get("clock_seen", 0.0))))
+	return maxf(expansion_left(id), at + Data.TWIST_LOCK_S - maxf(now(), float(counters.get("clock_seen", 0.0))))
 
 
 func _twist_changed(id: String) -> void:
@@ -1252,8 +1273,10 @@ func _twist_raw(id: String) -> float:
 # ---- demand (1.12.x fun pass) ----------------------------------------------
 # Every Data.DEMAND_H hours of local time, DEMAND_HOT_N owned companies are in
 # demand (income x DEMAND_HOT) and DEMAND_SLOW_N are quiet (x DEMAND_SLOW),
-# picked by the window and this save's seed. Nothing is saved: the clock
-# decides, so it can't be held, and the hourly recalc (_twist_clock) moves it.
+# picked by the window and this save's seed. The clock decides, so it can't be
+# held, and the hourly recalc (_twist_clock) moves it. r8: each company keeps
+# its own pick for the window (biz "dm", "dm_w"), so a restart or selling a
+# company never picks again.
 
 var _demand_w := -1   # the window _demand was picked for
 var _demand := {}
@@ -1289,8 +1312,27 @@ func demand() -> Dictionary:
 		stale = stale or not biz.has(id)   # a reset or a rebirth since: pick again
 	if stale and not _smart_dry:
 		_demand_w = w
-		_demand = _demand_pick(w)
+		_demand = _demand_kept(w)
 	return _demand
+
+
+func _demand_kept(w: int) -> Dictionary:
+	## This window's picks as the companies keep them; picked now if none has any.
+	var out := {}
+	var picked := false
+	for id in biz.keys():
+		if int(biz[id].get("dm_w", -1)) == w:
+			picked = true
+			var dm := clampf(float(biz[id].get("dm", 1.0)), float(run_twist().get("slow", Data.DEMAND_SLOW)), float(run_twist().get("hot", Data.DEMAND_HOT)))   # (the run's plan may swing it further)
+			if dm != 1.0:
+				out[id] = dm
+	if picked:
+		return out
+	out = _demand_pick(w)
+	for id in biz.keys():
+		biz[id]["dm_w"] = w
+		biz[id]["dm"] = float(out.get(id, 1.0))
+	return out
 
 
 func _demand_pick(w: int) -> Dictionary:
@@ -1430,6 +1472,13 @@ func _hold_timers(sec: float) -> void:
 	for id in biz.keys():
 		if float(biz[id].get("exp_until", 0.0)) > 0.0:
 			biz[id]["exp_until"] = float(biz[id]["exp_until"]) + sec
+			var ln := float(biz[id].get("exp_len", 0.0))
+			if ln > 0.0:   # r8: never more than the build itself takes (a clock set back counted its hour twice)
+				biz[id]["exp_until"] = minf(float(biz[id]["exp_until"]), now() + ln)
+
+
+const NO_TICK := -(1 << 60)
+var _jobs_ms := NO_TICK   # the engine's clock at the last _tick_jobs (none yet)
 
 
 func _tick_jobs() -> void:
@@ -1442,12 +1491,22 @@ func _tick_jobs() -> void:
 	# set back, then forward again) never counts twice.
 	var seen := float(counters.get("jobs_seen", t))
 	var reseen := clampf(cs_old - seen, 0.0, maxf(0.0, t - seen))
+	# r8: but time really spent with the game open does count (the engine's own
+	# clock, which the phone's can't move): after a fast clock was put right, a
+	# 4 minute build sat still for the whole hour it had been ahead.
+	var ms := Time.get_ticks_msec()
+	if _jobs_ms != NO_TICK and sim_time < 0.0:
+		reseen = maxf(0.0, reseen - float(ms - _jobs_ms) / 1000.0)
+	_jobs_ms = ms
 	var fresh := maxf(0.0, t - maxf(seen, cs_old))
 	var excess := reseen + maxf(0.0, fresh - offline_cap_h() * 3600.0)
 	counters["jobs_seen"] = t
 	if excess > 0.0:
 		_hold_timers(excess)
 	for id in biz.keys():
+		var ln := float(biz[id].get("exp_len", 0.0))
+		if ln > 0.0 and float(biz[id].get("exp_until", 0.0)) - t > ln:
+			biz[id]["exp_until"] = t + ln   # r8: the clock was set back: a build waits as long as it takes, no longer
 		if not biz[id].has("job"):
 			continue
 		var j := job(id)
@@ -2294,8 +2353,9 @@ func _compare_what(o: Array) -> String:
 
 func compare_buy(o: Array) -> bool:
 	## Makes one Compare row's buy (the same call Smart spend makes). False
-	## when it can't be made now (cash, room, a build under way).
-	if cash < float(o[3]):
+	## when it can't be made now (cash, room, a build under way) or when it
+	## would cost more than the price shown (r8: demand moved under an open card).
+	if cash < float(o[3]) or compare_price(o) > float(o[3]) * (1.0 + 1e-9):
 		return false
 	var r := _smart_buy(o)
 	if r.is_empty():
@@ -2303,6 +2363,20 @@ func compare_buy(o: Array) -> bool:
 	recalc()
 	save_game()
 	return true
+
+
+func compare_price(o: Array) -> float:
+	## What a Compare row's buy costs now (its own price when it isn't one
+	## that moves).
+	var id := String(o[2])
+	match String(o[1]):
+		"unit":
+			return bulk_cost(id, 1)
+		"expand":
+			return expansion_cost(id)
+		"step":
+			return float(biz_up_next(id).get("cost", INF))
+	return float(o[3])
 
 
 func _smart_name(o: Array) -> String:
@@ -2770,7 +2844,8 @@ func _smart_dry_buy(o: Array) -> Array:
 			if not can_expand(id):
 				return []
 			cash -= expansion_cost(id)
-			biz[id]["exp_until"] = now() + expansion_seconds(id)
+			biz[id]["exp_len"] = expansion_seconds(id)
+			biz[id]["exp_until"] = now() + float(biz[id]["exp_len"])
 			return ["%s to stage %d" % [String(Data.business(id)["name"]), int(biz[id]["stage"]) + 1], "biz", id]
 		"step":
 			var nx := biz_up_next(id)
@@ -2942,8 +3017,9 @@ func accept_deal() -> bool:
 					_pay(price)
 					ok = true
 			"supplier":
-				biz[id]["discount"] = 0.75
-				ok = true
+				if not expanding(id) and int(biz[id]["stage"]) < Data.MAX_STAGE:
+					biz[id]["discount"] = 0.75
+					ok = true
 			"order":
 				if cash >= float(d["value"]):
 					cash -= float(d["value"])
@@ -3264,6 +3340,37 @@ func expansion_seconds(id: String) -> float:
 	return Data.expansion_minutes(Data.business(id), int(biz[id]["stage"])) * 60.0 * k if biz.has(id) else 0.0
 
 
+func expansions_within(sec: float) -> int:
+	## r8: how many expansions could finish in this many seconds, every company
+	## building without a pause (goals never ask for more).
+	var n := 0
+	for id in biz.keys():
+		if id == GAMING_ID:
+			continue   # (it doesn't count towards expansion goals)
+		var st := int(biz[id]["stage"])
+		var one := expansion_seconds(id) / maxf(1e-6, Data.expansion_minutes(Data.business(id), st))
+		var t := 0.0
+		if expanding(id):
+			t = expansion_left(id)
+			if t > sec:
+				continue
+			n += 1
+			st += 1
+		while st < Data.MAX_STAGE:
+			t += one * Data.expansion_minutes(Data.business(id), st)
+			if t > sec:
+				break
+			n += 1
+			st += 1
+	return n
+
+
+func expansion_total(id: String) -> float:
+	## How long the build under way takes in all (fixed when it started).
+	var ln := float(biz[id].get("exp_len", 0.0)) if biz.has(id) else 0.0
+	return maxf(ln if ln > 0.0 else expansion_seconds(id), expansion_left(id))
+
+
 func expanding(id: String) -> bool:
 	return biz.has(id) and float(biz[id]["exp_until"]) > 0.0
 
@@ -3283,7 +3390,10 @@ func start_expansion(id: String) -> bool:
 	cash -= c
 	biz[id]["invested"] = float(biz[id]["invested"]) + c
 	biz[id]["discount"] = 1.0
-	biz[id]["exp_until"] = now() + expansion_seconds(id)
+	biz[id]["exp_len"] = expansion_seconds(id)
+	biz[id]["exp_until"] = now() + float(biz[id]["exp_len"])
+	if String(deal.get("kind", "")) == "supplier" and String(deal.get("id", "")) == id:
+		deal = {}   # r8: the offer was for this build; kept, it took more off the next, dearer one
 	if demand_mult(id) > 1.0:
 		_bump("hot_exp")   # the Open market plan's steps
 	GameLog.info("biz", "Expansion started: %s to stage %d (%s)" % [id, int(biz[id]["stage"]) + 1, clock(expansion_seconds(id))])
@@ -8706,7 +8816,8 @@ func metric(m: String) -> float:
 		"subs": return float(channel.get("subs", 0.0))
 		"apps": return float(apps_installed_count())
 		"synergies": return float(synergies.size())
-		"upgrades": return float(upgrades.size())
+		# r8: free managers from the tree make Better managers "Not needed": it counts, or the last medal can't be won.
+		"upgrades": return float(upgrades.size() + int(rb("mgr0") > 0.0 and not has_up("mgr")))
 		"full50":
 			var n := 0
 			for id in biz.keys():
@@ -8988,7 +9099,7 @@ func _daily_pool() -> Array:
 		pool.insert(1, {"id": "invest", "text": "Invest %d times", "goal": 3})
 	if _units_left() >= 5:
 		pool.append({"id": "units", "text": "Buy %d units", "goal": 5})
-	if _can_still_expand():
+	if expansions_within(86400.0 - fposmod(_local_now(), 86400.0)) >= 1:   # r8: one that can finish today
 		pool.append({"id": "expand", "text": "Finish %d expansion", "goal": 1})
 	if not biz.is_empty():
 		pool.append({"id": "sun", "text": "Catch a golden sun", "goal": 1})
@@ -9169,7 +9280,7 @@ func _weekly_pool() -> Array:
 		pool.append({"id": "boost", "text": "Use the tap boost 3 times", "goal": 3.0})   # 1.7: in place of investing before the PC
 	if _units_left() >= 30:
 		pool.append({"id": "units", "text": "Buy 30 units", "goal": 30.0})
-	if _stages_left() >= 3:
+	if expansions_within(week_left()) >= 3:
 		pool.append({"id": "expand", "text": "Finish 3 expansions", "goal": 3.0})
 	if app_installed("tube"):
 		pool.append({"id": "upload", "text": "Upload 5 videos", "goal": 5.0})
@@ -9207,6 +9318,10 @@ func _stages_left() -> int:
 	return n
 
 
+# The most of each a keen player does in a day, for a list made late in the month.
+const MONTH_A_DAY := {"sun": 2, "deal": 3, "taps": 2000, "invest": 10, "units": 40}
+
+
 func _ensure_monthly() -> void:
 	var m := _month()
 	if not monthly.is_empty() and m <= int(monthly.get("month", -1)):
@@ -9222,10 +9337,13 @@ func _ensure_monthly() -> void:
 			continue
 		if String(pk[0]) == "weeklies" and int(pk[2]) > (_week_of(_local_now() + month_left() - 1.0) - _week() + 1) * 3:
 			continue
+		# r8: suns, deals and taps too: no more than could still be done in the days left.
+		if MONTH_A_DAY.has(String(pk[0])):
+			pk = [pk[0], pk[1], mini(int(pk[2]), int(MONTH_A_DAY[String(pk[0])]) * maxi(1, days)), pk[3]]
 		var need := String(pk[3])
 		if need == "units" and _units_left() < int(pk[2]):
 			continue
-		if need == "expand" and _stages_left() < int(pk[2]):
+		if need == "expand" and expansions_within(month_left()) < int(pk[2]):
 			continue
 		if String(pk[0]) == "invest" and not _can_invest():
 			continue   # 1.7: never ask to invest before there is a way to
@@ -9793,7 +9911,10 @@ func _process(delta: float) -> void:
 	if _check_timer >= 1.0:
 		# Stats: time played and the best income seen (only while the app is open).
 		counters["play_s"] = float(counters.get("play_s", 0.0)) + _check_timer
-		_record("best_income", income_per_hour)
+		_record("best_income", income_shown_h())   # r8: the income shown, videos and all
+		if income_per_hour <= 0.0 and float(_ns_cache.get("cost", 0.0)) > 0.0 and cash >= float(_ns_cache["cost"]) and String(_ns_cache.get("kind", "")) != "ready":
+			_ns_cache = {}   # r8: with no income nothing else redraws the Next line once you can pay
+			_mark()
 		_record_company()
 		_record("best_worth", net_worth())
 		_check_timer = 0.0
@@ -11358,7 +11479,7 @@ func _record_history() -> void:
 	_heavy_cache.clear()
 	# p2 S5: whole seconds and six figures (the chart can't show more), so
 	# the save stays small.
-	history.append([int(round(now())), sig6(net_worth()), sig6(income_per_hour)])   # income for the Stats chart (1.2)
+	history.append([int(round(now())), sig6(net_worth()), sig6(income_shown_h())])   # income for the Stats chart (1.2)
 	while history.size() > HISTORY_MAX:
 		history.pop_front()
 
@@ -12190,7 +12311,9 @@ func _unlock_set(id: String, rescue := false) -> void:
 	unlocks["open"][id] = true
 	unlocks["new_s"] = 0.0
 	var u := unlock_def(id)
-	if u.is_empty() or not bool(u["chip"]) or _unlock_in_use(id):
+	# r8: day 1's gift box, filled a moment ago, isn't "in use": the PC never said Goals had opened.
+	var just_filled := id == "goals" and int(calendar.get("box", 0)) <= 1 and int(calendar.get("week", 0)) <= 0
+	if u.is_empty() or not bool(u["chip"]) or (_unlock_in_use(id) and not just_filled):
 		unlocks["seen"][id] = true   # nothing new to say: the PC card, or it was already in use
 	GameLog.info("unlock", "%s open%s" % [id, " (rescue)" if rescue else ""])
 	_ns_cache = {}
@@ -13391,7 +13514,53 @@ func city_event() -> Dictionary:
 	var i := int(dt["month"]) - 1
 	var ev: Array = Data.CITY_EVENTS[i]
 	var left := float(Data.CITY_EVENT_DAYS - day + 1) * 86400.0 - fposmod(_local_now(), 86400.0)
-	return {"key": int(dt["year"]) * 12 + i, "i": i, "name": String(ev[0]), "goals": ev[1], "left_s": left}
+	return {"key": int(dt["year"]) * 12 + i, "i": i, "name": String(ev[0]), "goals": _event_goals("ev", ev[1], EVENT_SWAPS_WEEK), "left_s": left}
+
+
+# r8: an event goal that can't be done (expansions with every company at its
+# last stages, a new rival after a rebirth, a property with none left) is
+# swapped once, when the event starts, for the first of these the event doesn't
+# already ask for. Which one is kept in counters: ev_s<goal> / w1_s<goal> =
+# its place in the list + 1 (0: not swapped).
+const EVENT_SWAPS_WEEK := [["boosts", 8, "Press Boost on Earn %s times"], ["goals", 10, "Finish %s goals (Goals tab)"], ["taps", 5000, "Tap %s times"], ["suns", 8, "Catch %s golden suns"]]
+const EVENT_SWAPS_DAY := [["boosts", 2, "Press Boost on Earn %s times"], ["goals", 1, "Finish %s goal (Goals tab)"], ["taps", 300, "Tap %s times"], ["suns", 1, "Catch %s golden sun"]]
+
+
+func _event_goals(pre: String, goals: Array, swaps: Array) -> Array:
+	## The event's goals with today's swaps in place.
+	var out := goals.duplicate()
+	for g in out.size():
+		var k := int(counters.get("%s_s%d" % [pre, g], 0.0))
+		if k >= 1 and k <= swaps.size():
+			out[g] = swaps[k - 1]
+	return out
+
+
+func _swap_event_goals(pre: String, goals: Array, swaps: Array, left_s: float) -> void:
+	## Picks the swaps as an event starts (goals: as written in Data).
+	var asked := goals.map(func(x): return String(x[0]))
+	for g in goals.size():
+		counters["%s_s%d" % [pre, g]] = 0.0
+		if _event_goal_fits(goals[g], left_s):
+			continue
+		for k in swaps.size():
+			if String(swaps[k][0]) not in asked:
+				asked.append(String(swaps[k][0]))
+				counters["%s_s%d" % [pre, g]] = float(k + 1)
+				break
+
+
+func _event_goal_fits(goal: Array, left_s: float) -> bool:
+	match String(goal[0]):
+		"expansions":
+			return expansions_within(left_s) >= int(goal[1])
+		"rivals":
+			# A rival counts once ever: after a rebirth the next new one is a
+			# whole run away.
+			return int(rebirth.get("count", 0)) == 0 and rivals_beaten() + int(goal[1]) <= Data.RIVALS.size()
+		"props":
+			return unlock_open("property") and props.size() + int(goal[1]) <= Data.PROPERTIES.size()
+	return true
 
 
 func city_next() -> Dictionary:
@@ -13410,6 +13579,8 @@ func city_tick() -> void:
 	var key := int(ev["key"])
 	if int(counters.get("ev_key", -1)) != key:
 		counters["ev_key"] = float(key)
+		_swap_event_goals("ev", Data.CITY_EVENTS[int(ev["i"])][1], EVENT_SWAPS_WEEK, float(ev["left_s"]))
+		ev = city_event()
 		for g in (ev["goals"] as Array).size():
 			counters["ev_b%d" % g] = metric(String(ev["goals"][g][0]))
 	if city_won(key):
@@ -13437,14 +13608,19 @@ func week_event() -> Dictionary:
 	for i in Data.WEEK_ONE.size():
 		var ev: Dictionary = Data.WEEK_ONE[i]
 		if int(ev["day"]) == dp:
-			return {"key": "week1:%d" % i, "name": String(ev["name"]), "goals": ev["goals"], "hours": Data.WEEK_ONE_REWARD_H, "left_s": left,
+			return {"key": "week1:%d" % i, "name": String(ev["name"]), "goals": _day_goals(ev["goals"]), "raw": ev["goals"], "hours": Data.WEEK_ONE_REWARD_H, "left_s": left,
 				"won": float(counters.get("w1_won_%d" % i, 0.0)) >= 1.0}
 	var k := event_day_index(dp)
 	if k < 0:
 		return {}
 	var ed: Dictionary = Data.EVENT_DAYS[k]
-	return {"key": "evday:%d" % dp, "name": String(ed["name"]), "goals": ed["goals"], "hours": Data.EVENT_DAY_REWARD_H, "left_s": left,
+	return {"key": "evday:%d" % dp, "name": String(ed["name"]), "goals": _day_goals(ed["goals"]), "raw": ed["goals"], "hours": Data.EVENT_DAY_REWARD_H, "left_s": left,
 		"won": int(counters.get("evd_won", 0.0)) == dp}
+
+
+func _day_goals(goals: Array) -> Array:
+	## Today's swaps, once the day has started (yesterday's never show).
+	return _event_goals("w1", goals, EVENT_SWAPS_DAY) if int(counters.get("w1_day", -1)) == days_played() else goals
 
 
 static func event_day_index(dp: int) -> int:
@@ -13468,6 +13644,8 @@ func week_tick() -> void:
 		return
 	if int(counters.get("w1_day", -1)) != days_played():
 		counters["w1_day"] = float(days_played())
+		_swap_event_goals("w1", ev["raw"], EVENT_SWAPS_DAY, float(ev["left_s"]))
+		ev = week_event()
 		for g in (ev["goals"] as Array).size():
 			counters["w1_b%d" % g] = metric(String(ev["goals"][g][0]))
 	if bool(ev["won"]):
@@ -13683,6 +13861,12 @@ func mega_open() -> bool:
 		if not biz.has(String(b["id"])):
 			return false
 	return true
+
+
+func mega_shown() -> bool:
+	## The pages show it: open, or a paid stage still building (r8: selling a
+	## company hid the stage and its time left).
+	return mega_open() or mega_building()
 
 
 func mega_stage(i: int) -> int:
@@ -14082,7 +14266,8 @@ func claims_waiting() -> float:
 	for r in rewards:
 		if String(r.get("kind", "")) != "term":
 			v += float(r.get("amount", 0.0))
-	return safe_money(v + jobs_running_total())
+	# r8: rakeback and a jackpot still to be paid too (do_rebirth takes them first).
+	return safe_money(v + jobs_running_total() + rake_total() + maxf(0.0, float(casino.get("jp_due", 0.0))))
 
 
 func run_start_worth() -> float:

@@ -261,8 +261,8 @@ static func how(metric: String) -> String:
 
 
 static func suns_today() -> int:
-	## Golden suns that have come today (the daily cap counts these).
-	return Game.sun_count if Game.sun_day == Game._today() else 0
+	## Golden suns caught today (r8: it counted the ones that only came).
+	return Game.suns_caught_today()
 
 
 static func why(grp: Dictionary) -> String:

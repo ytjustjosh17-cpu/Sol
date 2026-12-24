@@ -423,6 +423,25 @@ func _split_more() -> void:
 				_ok(part > 0.3 and part < 0.7 and list.size.y > row, "%s: the Start menu's last row is cut in half, so it reads as a list (%.2f rows)" % [sz, list.size.y / row])
 		main.pop()
 		await _settle(0.5)
+	# r9: two rows of My PC's icons keep their names; Perfect take's rings are whole.
+	root.size = Vector2i(600, 400)
+	await _settle(0.4)
+	pc = _page("pc/pc_desktop_page").new()
+	main._last_push_ms = -100000
+	main.push(pc)
+	await _settle(0.8)
+	var low := 0.0
+	for ic in pc.shell.icons.find_children("Icon_*", "", true, false):
+		if ic.position.y < pc.shell.icon_cell().y * 1.5:   # the first two rows; more scroll
+			low = maxf(low, (ic.name_l as Label).get_global_rect().position.y + 16.0)
+	_ok(low > 0.0 and low <= pc.shell.icon_scroll.get_global_rect().end.y, "split screen: every PC icon shows its name (%d of %d)" % [int(low), int(pc.shell.icon_scroll.get_global_rect().end.y)])
+	main.pop()
+	await _settle(0.5)
+	var pt = _page("pc/minigames/perfect_take").new()
+	var bar_r: Rect2 = pt._layout_parts(Rect2(0, 0, 540, 90))[1]
+	_ok(bar_r.position.y - 16.0 >= 9.0 and bar_r.end.y <= 90.0, "split screen: Perfect take's rings sit whole over its bar (%s)" % bar_r)
+	pt.free()
+	await _goal_cards()
 	root.size = Vector2i(1280, 800)
 	await _section(3)
 	var fade: Control = main.get_node("TopFade")
@@ -430,6 +449,49 @@ func _split_more() -> void:
 	kit.set_dp_scale(0.0)
 	root.size = Vector2i(390, 844)
 	await _settle(0.4)
+
+
+func _goal_cards() -> void:
+	## r9: a goal whose words wrap grows its row, and the card grows with it
+	## (seen cut once in a picture on a busy machine; never again, so this only guards it).
+	g.ui["text_size"] = 1.3
+	root.size = Vector2i(280, 653)
+	await _settle(0.4)
+	var keep: float = float(g.counters.get("run_twist", 0.0))
+	g.counters["days_played"] = 10.0
+	g.week_tick()
+	var gp = _page("goals_page").new()
+	main._last_push_ms = -100000
+	main.push(gp)
+	await _settle(0.8)
+	var cut := ""
+	var seen := 0
+	for i in 8:
+		# The three goals it was seen with, a new count each time so the rows are made again.
+		var day: Array = []
+		for q in [["level", "Level up"], ["deal", "Take a deal"], ["service", "Service a company"]]:
+			day.append({"id": q[0], "text": q[1], "goal": 20.0, "progress": float(i), "done": false, "claimed": false})
+		g.daily["tasks"] = day
+		g.counters["days_played"] = 10.0 if i % 2 == 0 else 1.0
+		g.counters["run_twist"] = 6.0 if i % 2 == 1 else 0.0
+		g.plan_tick()
+		gp.refresh()
+		await _settle(1.1)
+		for r in gp.find_children("*", "Button", true, false):
+			if not (r is Control) or r.get_node_or_null("How") == null or not r.is_visible_in_tree():
+				continue
+			seen += 1
+			var how: Label = r.get_node("How")
+			var card: Control = r.get_parent()
+			while card != null and not (card is PanelContainer):
+				card = card.get_parent()
+			if how.get_global_rect().end.y > r.get_global_rect().end.y or (card != null and r.get_global_rect().end.y > card.get_global_rect().end.y + 1.0):
+				cut += "%d: %s. " % [i, how.text]
+	_ok(seen >= 8 and cut == "", "a fold's cover at Extra text: every goal is whole in its card (%d looked at) %s" % [seen, cut])
+	main.pop()
+	await _settle(0.5)
+	g.counters["run_twist"] = keep
+	g.ui["text_size"] = 1.0
 
 
 func _desk_words() -> void:
@@ -941,12 +1003,16 @@ func _small_window() -> void:
 	_ok(nx.size() == 1, "Earn's Next card")
 	if nx.size() == 1:
 		var t := "Cash sitting idle? The Bank pays interest on every pound you leave in it, all day."
-		nx[0].set_step(t, "", true, false)
-		nx[0].set_new(true, t)
+		# Earn redraws this card with its own words now and then, and a card with
+		# no width yet can't tell it needs two lines (a slow machine met one of
+		# them here). Like the page's own redraw, say it again until it shows.
 		for i in 60:
-			if nx[0].text_l.size.y >= 30.0:
+			if nx[0].text_l.text == t and nx[0].text_l.size.y >= 30.0:
 				break
+			nx[0].set_step(t, "", true, false)
+			nx[0].set_new(true, t)
 			await process_frame
+		_ok(nx[0].text_l.text == t, "the New card holds the test's words")
 		_ok(nx[0].text_l.size.y >= 30.0, "a two line New card shows its words (%d high)" % int(nx[0].text_l.size.y))
 	root.size = Vector2i(1440, 900)
 	await _settle(0.3)

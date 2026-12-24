@@ -679,6 +679,7 @@ class SymIcon extends Control:
 class ForgeGrid extends Control:
 	## The forge-framed 6 x 5 window. Plays drops, wins, tumbles and orbs.
 	const CELL := 56.0                    # the largest cell; smaller screens get smaller
+	const CELL_TABLET := 80.0             # a tablet on its side has the room: 56 left half the page empty
 	const MIN_CELL := 42.0
 	const MIN_CELL_COMPACT := 30.0   # a short phone: smaller cells keep Spin on screen
 	var min_cell := MIN_CELL
@@ -775,7 +776,7 @@ class ForgeGrid extends Control:
 				_bg.queue_redraw()
 			else:
 				# Cells shrink on a shorter screen so the buttons never sit under the nav.
-				cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), min_cell, CELL)
+				cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), min_cell, CELL_TABLET if Kit.rail and not Kit.short else CELL)
 			_rd())
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		syms.resize(30)

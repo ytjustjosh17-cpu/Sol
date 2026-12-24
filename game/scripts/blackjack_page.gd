@@ -93,7 +93,7 @@ func build_game() -> void:
 	_idle_row.add_theme_constant_override("separation", 8)
 	_idle_row.custom_minimum_size = Vector2(0, 52)
 	dock.add_child(_idle_row)
-	dock.resized.connect(func(): _fit_chip_row.call_deferred())
+	dock.resized.connect(func(): Kit.layout_soon(_fit_chip_row))
 	_chip_row = HBoxContainer.new()
 	_chip_row.add_theme_constant_override("separation", 4)   # 5 chips + Clear fit the narrowest phone column (358)
 	_chip_row.alignment = BoxContainer.ALIGNMENT_CENTER

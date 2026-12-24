@@ -437,7 +437,7 @@ func _build_home() -> void:
 	var hcol := col
 	hero_l.minimum_size_changed.connect(func():
 		if is_instance_valid(hcol):
-			hcol.queue_sort.call_deferred())   # restored to a narrow window, its second line sat under Profile
+			Kit.layout_soon(hcol.queue_sort))   # restored to a narrow window, its second line sat under Profile
 	# Your level and rank, and the way to the profile page.
 	profile_b = _btn("Profile", false)
 	profile_b.name = "ProfileBtn"

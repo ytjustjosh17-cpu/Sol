@@ -196,7 +196,7 @@ func refresh() -> void:
 	_boost.modulate.a = 1.0 if Game.ibost_active() or Game.ibost_ready() else 0.6
 	_count.text = "%d of %d" % [Game.companies(), Game.businesses().size()]
 	_deal_card.visible = not Game.deal.is_empty()   # deals wait here, never pop up
-	_mega_card.visible = Game.mega_open()
+	_mega_card.visible = Game.mega_shown()
 	if _mega_card.visible:
 		_mega_row.set_texts("Megaprojects", MegaPage.status_line())
 	_office_card.visible = has
@@ -323,7 +323,7 @@ func _on_more() -> void:
 	if int(ex[0]) > 0:
 		opts.append(["expand", "Expand %d · %s" % [ex[0], Game.money_short(float(ex[1]))]])
 	opts.append(["mergers", "Mergers"])
-	if Game.mega_open():
+	if Game.mega_shown():
 		opts.append(["mega", "Megaprojects"])
 	opts.append(["office", "Head office · %d/%d" % [Game.upgrades.size(), Data.UPGRADES.size()]])
 	Kit.pick("More", opts, "", _on_more_pick)
@@ -1375,7 +1375,7 @@ func _d_on_more() -> void:
 		{"text": "Head office", "call": func(): _d_show(2)},
 		{"text": "Compare", "tip": ComparePage.status_line(), "call": func(): push_page.emit(ComparePage.new())},
 	])
-	if Game.mega_open():   # C3
+	if Game.mega_shown():   # C3
 		items.append({"text": "Megaprojects", "tip": MegaPage.status_line(), "call": func(): push_page.emit(MegaPage.new())})
 	var r := _d_more.get_global_rect()
 	ContextMenu.open(Vector2(r.end.x - 250.0, r.end.y + 4.0), items, 250.0)
@@ -1470,7 +1470,7 @@ class BizCard extends Button:
 		var unit_word := "units"   # one word everywhere (a3 M14)
 		if Game.expanding(id):
 			_status.text = "Expanding · %s" % BusinessPage.clk(Game.expansion_left(id))
-			frac = 1.0 - Game.expansion_left(id) / maxf(1.0, Game.expansion_seconds(id))
+			frac = 1.0 - Game.expansion_left(id) / maxf(1.0, Game.expansion_total(id))
 			_hint.text = ""
 		elif units >= cap and int(s["stage"]) < Data.MAX_STAGE:
 			_status.text = "Stage %d · Full" % s["stage"]

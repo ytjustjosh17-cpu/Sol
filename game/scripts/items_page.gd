@@ -32,7 +32,9 @@ static func gain_h(delta: float) -> float:
 	## Extra income an hour if `delta` were added to the income bonus (full
 	## sets and the home add to the same bonus, which the Holding doubles).
 	var k := 2.0 if Game.mergers.has("holding") else 1.0
-	return Game.base_income() * delta * k / maxf(Game.global_mult(), 0.01)
+	# r8: of the income the headline shows, an x2 or the well-kept bonus
+	# included; it read base_income() and showed two thirds of what was paid.
+	return Game.income_per_hour * delta * k / maxf(Game.global_mult(), 0.01)
 
 
 static func bonus_now() -> float:
@@ -129,7 +131,7 @@ func build() -> void:
 	lad.add_theme_constant_override("separation", 4)
 	lad.custom_minimum_size = Vector2(0, 28)
 	hp.add_child(lad)
-	for i in range(1, Data.HOMES.size()):
+	for i in range(Data.HOMES.size()):   # the first home included, as on the home page
 		var sq := ColorRect.new()
 		sq.custom_minimum_size = Vector2(0, 6)
 		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -243,8 +245,8 @@ func refresh() -> void:
 	var step := int(round(Data.HOME_BONUS * 100.0))
 	_home_sub.text = ("+%d%% income per move" % step) if Game.home == 0 else ("+%d%% income" % (step * Game.home))
 	for i in range(_ladder.size()):
-		_ladder[i].color = UI.TEXT if i < Game.home else UI.RAISED
-	_steps.text = "%d / %d" % [Game.home, _ladder.size()]
+		_ladder[i].color = UI.TEXT if i <= Game.home else UI.RAISED
+	_steps.text = "%d / %d" % [Game.home + 1, _ladder.size()]
 	var nc := Game.next_home_cost()
 	_move.visible = nc > 0.0
 	if nc > 0.0:
@@ -880,11 +882,11 @@ func _dk_refresh() -> void:
 	var now := bonus_now()
 	_dk_stats[0].set_value(pct(now))
 	_dk_stats[1].set_value(UI.per_h(gain_h(now), true) if now > 0.0 and Game.base_income() > 0.0 else "-")
-	# Name the base: the bonus is a % of income before every bonus (gain_h).
+	# Name the base: the bonus is a % of income without this kind of bonus (gain_h).
 	var before := gain_h(1.0)
 	var based := now > 0.0 and before > 0.0
-	_dk_stats[1].tooltip_text = ("%s of %s (income before bonuses)" % [pct(now), UI.per_h(before)]) if based else "Per hour, at your income now"
-	var ht := ("%s of %s (income before bonuses)\n" % [pct(now), UI.per_h(before)] if based else "") + "Items sell back for %d%%" % int(round(Data.ITEM_RESALE * 100.0))
+	_dk_stats[1].tooltip_text = ("%s of %s (income without sets, home and medals)" % [pct(now), UI.per_h(before)]) if based else "Per hour, at your income now"
+	var ht := ("%s of %s (income without sets, home and medals)\n" % [pct(now), UI.per_h(before)] if based else "") + "Items sell back for %d%%" % int(round(Data.ITEM_RESALE * 100.0))
 	if _dk_how.text != ht:
 		_dk_how.text = ht
 		_dk_stats[0].tooltip_text = "Sets and home, until you rebirth\n" + ht

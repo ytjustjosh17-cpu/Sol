@@ -110,8 +110,8 @@ func _week() -> bool:
 	## 1.12.x: on days 5, 6 and 7 played, and on event days after, that
 	## day's event takes the card.
 	var ev := Game.week_event()
-	if ev.is_empty():
-		return false
+	if ev.is_empty() or (bool(ev["won"]) and not Game.city_event().is_empty()):
+		return false   # r8: once the day's event is won, the city event shows again
 	_head.visible = true
 	_title.text = "Day %d: %s" % [Game.days_played(), String(ev["name"])]
 	_right.text = "%s left" % UI.dur(float(ev["left_s"]))
