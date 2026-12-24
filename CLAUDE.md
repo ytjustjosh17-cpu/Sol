@@ -67,6 +67,7 @@ Read this file first, then the doc for the area you touch:
 | R20 | No `has_method()` on our autoloads (`Game`, `Kit`, `GameLog`, `Updater`): always the same answer, so it hides dead fallbacks and lets a typo skip a call silently. Call the function directly |
 | R21 | A one-shot spend on the PC acts once per tap: any function under `scripts/pc/` (not `pc_api.gd`) that buys an app, part, line, wallpaper or the PC, records, edits, uploads or takes an offer calls `BusinessPage.once()` (`# once-ok` on a call that isn't a tap) |
 | R22 | Powers of ten add `+ 1e-9` inside `floor(log(x) / log(10.0))`: without it 1000 gives 2, which broke the bet ladder and big-number names (`# log-ok` for a real exception) |
+| R23 | A wait of 0.35 to 0.5 s straight before a tap in a test (tap guards are 0.35 / 0.4 / 0.45 / 0.5 s): poll the real condition (e.g. `held()`, the sheet) or wait 0.7 s or more; `# wait-ok` for a double tap that must land inside the guard |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 
