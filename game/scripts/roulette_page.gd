@@ -179,12 +179,9 @@ func build_game() -> void:
 	# tab still fits with no scrolling (no wobbly taps).
 	area.add_theme_constant_override("separation", 6)
 	_wheel = WheelView.new()
-	_wheel.custom_minimum_size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
 	_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
 	_over.add_child(_wheel)
-	_over.resized.connect(func():
-		if _wheel.get_parent() == _over:   # a computer's table holds it at its head
-			_wheel.position = (_over.size - _wheel.size) * 0.5)
+	_over.resized.connect(_fit_over_wheel)
 	if Kit.desktop:
 		# The table under everything (walnut rail, felt, lamps, the rack) and a
 		# layer over the mat for the sweep and the pay fan.
@@ -515,9 +512,7 @@ func _set_full(on: bool) -> void:
 	else:
 		_move(_wheel, _over)
 		_wheel.visible = true
-		_wheel.custom_minimum_size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
-		_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
-		_wheel.position = (_over.size - _wheel.size) * 0.5
+		_fit_over_wheel()
 		_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_board.custom_minimum_size.y = 0.0
 		_mat_panel.add_theme_stylebox_override("panel", UI.box(UI.FELT, 16, 0, 0))
@@ -534,6 +529,18 @@ func _set_full(on: bool) -> void:
 	_layout_mat()
 	area.queue_redraw()
 	_relayout_soon()
+
+
+func _fit_over_wheel() -> void:
+	## The wheel over the mat, no bigger than the room there: at a full 260 it
+	## covered the rows around a short mat (320 x 568 at Extra text).
+	if _wheel.get_parent() != _over:   # a computer's table holds it at its head
+		return
+	var room := minf(_over.size.x, _over.size.y)
+	var d := minf(WHEEL_SIDE, room) if room > 0.0 else WHEEL_SIDE
+	_wheel.custom_minimum_size = Vector2.ZERO
+	_wheel.size = Vector2(d, d)
+	_wheel.position = (_over.size - _wheel.size) * 0.5
 
 
 func _relayout_soon() -> void:

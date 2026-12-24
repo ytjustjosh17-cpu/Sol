@@ -477,6 +477,7 @@ func pop() -> void:
 		return
 	var p: Control = _stack.pop_back()
 	_stop_push(p)
+	_left(p)
 	if back_btn != null and back_btn.visible:
 		_last_back_ms = Time.get_ticks_msec()   # Back leaves the bar now (_on_nav_tab)
 	_sync_back()
@@ -495,6 +496,12 @@ func pop() -> void:
 	t.tween_property(under, "position:x", 0.0, Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	t.tween_property(under, "modulate:a", 1.0, Motion.d(0.28))
 	t.chain().tween_callback(p.queue_free)
+
+
+func _left(p: Control) -> void:
+	## A page on its way out is still on screen for a moment: tell it now.
+	if p.has_method("on_leaving"):
+		p.on_leaving()
 
 
 func _pop_pane(p: Control) -> void:
@@ -614,6 +621,7 @@ func show_page(i: int) -> void:
 			return
 		leaving = _stack.pop_back()
 		_stop_push(leaving)
+		_left(leaving)
 		_clear_stack()
 		_pages[_current].visible = false
 	if i == _current:

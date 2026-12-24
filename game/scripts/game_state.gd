@@ -12885,6 +12885,12 @@ func jackpot_pot() -> float:
 	return _jackpot_money(jackpot_hours())
 
 
+func jackpot_shown() -> float:
+	## The pot as the games show it: a jackpot rolled but not yet revealed is
+	## still in it, so the figure dropping doesn't give the win away.
+	return jackpot_pot() + jackpot_pending()
+
+
 func jackpot_win_for(stake: float) -> float:
 	## A jackpot win for this bet: the pot x the bet's share of the max bet.
 	return jackpot_pot() * _jackpot_frac(stake)

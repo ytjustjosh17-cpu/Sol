@@ -449,7 +449,7 @@ func _run_round(res: Dictionary) -> void:
 				await _wait(0.15)
 		_grid.set_feature(false)
 		# The total counts the sigils' pay too: on a buy it is all that was paid.
-		bonus_summary(_grid, "Sun Forge · free spins", minf(sig_money + fw, float(res.get("paid", 0.0))), b)
+		bonus_summary(_grid, "Sun Forge · free spins", minf(sig_money + fw, float(res.get("paid", 0.0))), b, math.buy_cost(b) if bool(res.get("bought", false)) else 0.0)
 		await _wait(1.6)
 		if not is_inside_tree():
 			return

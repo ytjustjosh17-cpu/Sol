@@ -428,7 +428,7 @@ static func last_text(at: float) -> String:
 func refresh() -> void:
 	if _sign == null:
 		return
-	var jp := Game.money_short(Game.jackpot_pot())
+	var jp := Game.money_short(Game.jackpot_shown())
 	var jn := Game.night_active()   # C5: no jackpot on the house's chips
 	_sign.set_jackpot("" if jn else jp)
 	_jp_l.text = "" if jn else "Jackpot " + jp

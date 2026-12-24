@@ -355,7 +355,10 @@ func _on_stopped() -> void:
 		status.count_total(_free_won - paid, _free_won, "Free spins total")
 		_machine.total.count(_free_won - paid, _free_won)
 	var real := CasinoGame.is_real_win(paid, st_eff)
-	var huge := real and paid >= st_eff * BIG_WIN_X
+	# A bought feature that hasn't won its price back gets no big-win show (it
+	# may end at a loss). The running total only grows, so once past, it stays.
+	var behind := bool(res.get("free", false)) and _free_cost > 0.0 and _free_won <= _free_cost
+	var huge := real and paid >= st_eff * BIG_WIN_X and not behind
 	if huge:
 		Kit.sound("win_big")
 		Kit.sound("coin")
@@ -367,7 +370,7 @@ func _on_stopped() -> void:
 		Kit.sound("coin")
 	if paid > 0.0:
 		_machine.celebrate(paid, huge)
-	if CasinoGame.big_tier(paid, st_eff, tb, BIG_WIN_X):
+	if not behind and CasinoGame.big_tier(paid, st_eff, tb, BIG_WIN_X):
 		_machine.banner("MEGA WIN" if x >= MEGA_X else "BIG WIN", Game.money_short(paid), 2.2, true)
 	var to := Game.chips()
 	status.tween_chips(_shown_chips, to)
@@ -398,7 +401,7 @@ func _on_stopped() -> void:
 		# The feature is over: what it paid, and how many bets that is.
 		var fb := math.total_bet(_free_line)
 		var won := _free_cost <= 0.0 or _free_won > _free_cost
-		bonus_summary(_machine, "%s · free spins" % String(SlotMath.THEMES[theme_id]["name"]) if won else String(SlotMath.THEMES[theme_id]["name"]), _free_won, fb)
+		bonus_summary(_machine, "%s · free spins" % String(SlotMath.THEMES[theme_id]["name"]) if won else String(SlotMath.THEMES[theme_id]["name"]), _free_won, fb, _free_cost)
 		# "This visit": the whole feature as one line, what its spins really paid.
 		note_line("Bonus pay-out" if _free_cost > 0.0 else "Free spins pay-out", _free_won + _free_jp)
 		status.win_c.text = "Free spins won"   # the total stays (its count-up runs on)
@@ -415,6 +418,9 @@ func _on_stopped() -> void:
 			stop_auto()
 			if not from_auto:   # (free spins: the card says it)
 				Kit.toast("Autospin stopped: " + why)
+	# The machine's own limit really cut this spin: say so (Sun Forge does).
+	if bool(res.get("capped", false)) and paid > 0.0 and not Game.casino_capped:
+		Kit.toast("Max win reached: %s× the bet" % Game.group(int(SlotMath.MAX_WIN_X)))
 	_machine.set_free(_free_left, _free_won)
 	var gap := Motion.d(CasinoGame.quick_t(wait)) if paid > 0.0 or awarded > 0 else 0.05
 	if _free_left > 0:
@@ -684,6 +690,7 @@ func _show_paytable() -> void:
 		for i in SlotMath.STICKY_X.size():
 			xs += ("" if i == 0 else (" or " if i == SlotMath.STICKY_X.size() - 1 else ", ")) + "×%d" % int(SlotMath.STICKY_X[i])
 		extra = "In free spins each wild that lands gets %s and stays put until they end. A line pays times its wilds' multipliers added up." % xs
+	box.add_child(how_to([String(SlotMath.THEMES[theme_id]["swings"])]))
 	for sym in ["sun", "wild", "crown", "bar", "seven", "bell", "cherry", "lemon"]:
 		box.add_child(_pay_row(sym, pay_text(sym)))
 	box.add_child(_pay_row("scatter", pay_text("scatter")))
