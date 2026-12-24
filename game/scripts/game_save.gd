@@ -1160,7 +1160,7 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 				for id in (nodes54 as Dictionary).keys():
 					var n54 := RebirthTree.node(String(id))
 					if not n54.is_empty():
-						up += int(n54.get("cost", 0)) - int(n54.get("cost_v53", n54.get("cost", 0)))
+						up += maxi(0, int(n54.get("cost", 0)) - int(n54.get("cost_v53", n54.get("cost", 0))))   # never less: a node that now costs less gives points back
 			(r54 as Dictionary)["earned"] = int(float((r54 as Dictionary)["earned"])) + up
 		v = 54
 	if v < 55:

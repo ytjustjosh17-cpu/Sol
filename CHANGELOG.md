@@ -1,5 +1,10 @@
 # Changelog
 
+## A gentler end to the tree
+- No node costs more than 1,500 points (the dearest were 7,984). Prices still climb with distance up to there.
+- Already own a dearer node? The difference comes back as spare points. Your rebirth target does not move.
+- The last tenth of the tree took about half of all the time. In testing the whole tree now takes about 260 days, not 370, and the first 175 days are the same.
+
 ## A second rebirth worth making
 
 - The second rebirth pays about twice the first. It paid slightly less, for a longer run.

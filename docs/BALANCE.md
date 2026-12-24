@@ -969,17 +969,18 @@ This corrects the table under "runs that lasted 40 minutes": its "76 to 144" for
 |---|---|---|---|---|---|
 | Day | 30.5 / 29.5 | 55.5 / 53.5 | 114.8 / 113.5 | 193.5 / 187.5 | 368.5 / 369.8 |
 
-The last 10% takes about half of all the time (47% / 49%), and 5 / 6 late rebirths bought no node. **Proposal, not built: no node over 1,500 points** (the dearest are 7,984). Worked out from the prices and seed 1's points by day, not played:
+The last 10% takes about half of all the time (47% / 49%), and 5 / 6 late rebirths bought no node. **No node over 1,500 points (`RBP_NODE_MAX`).** Rate robot, the same code with the ceiling off and on, seeds 1 / 2:
 
-| Dearest node | Whole tree, day | Last 10%'s share of the time |
+| | Off | On |
 |---|---|---|
-| 7,984 (now) | 374 | 51% |
-| 3,000 | 299 | 39% |
-| 2,000 | 280 | 35% |
-| 1,500 | 265 | 31% |
-| 1,000 | 231 | 23% |
+| Whole tree costs, points | 413,389 | 274,013 |
+| 90% of nodes, day | 193.5 / 187.5 | 188.8 / 187.5 |
+| Whole tree, day | 368.5 / 369.8 | 259.8 / 258.8 |
+| Last 10%'s share of the time | 47% / 49% | 27% / 28% |
+| Late rebirths that bought no node | 5 / 6 | 0 / 0 |
+| Longest run past 63,000 points, days | 6.2 / 6.0 | 6.2 / 6.0 |
 
-Nothing before about day 180 changes at 1,500.
+The first rebirth that differs is on day 178 to 179. The sitter holds: 145 to 176 minutes from 90 nodes, 62 to 96 with the whole tree and 60 ranks. A dearer node bought before gives the difference back (`rbp_free` counts today's prices); points earned, and so the rebirth target, stay put.
 
 ## 1.10: Landlord and the megaproject clock (robot before and after)
 

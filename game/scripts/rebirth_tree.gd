@@ -192,8 +192,8 @@ const START_SOFT := 1.0e6
 const START_SOFT_POW := 0.25
 static func depth_price(base: float, depth: int) -> int:
 	## A node's price: its base x RBP_TREE_X x RBP_DEPTH_G per step past the
-	## first ring (1.12), whole points, at least 1.
-	return maxi(1, roundi(base * Data.RBP_TREE_X * pow(Data.RBP_DEPTH_G, maxf(0.0, float(depth) - 1.0))))
+	## first ring (1.12), whole points, 1 to RBP_NODE_MAX.
+	return clampi(roundi(base * Data.RBP_TREE_X * pow(Data.RBP_DEPTH_G, maxf(0.0, float(depth) - 1.0))), 1, Data.RBP_NODE_MAX)
 
 
 static func start_cash(total: float) -> float:
