@@ -1432,7 +1432,7 @@ func details_text(extra := "") -> String:
 	## The numbers for the "Details" line: the game's own notes, then the
 	## table limits. No return figure: the owner keeps those off screen.
 	var out := extra
-	out += ("" if out == "" or out.ends_with(" ") else " ") + "Bet as much as you like. Wins pay up to %s a round (the limit grows with your income)." % Game.money_short(Game.casino_max_win())
+	out += ("" if out == "" or out.ends_with(" ") else " ") + "Bet as much as you like. You can win up to %s a round on top of your bet (the limit grows with your income)." % Game.money_short(Game.casino_max_win())
 	return out.strip_edges()
 
 
@@ -2378,12 +2378,18 @@ func full_pay_x() -> float:
 
 static func full_pay_bet(x: float) -> float:
 	## The biggest bet whose win of x bets is still paid in full.
-	return Game.casino_max_win() / maxf(x, 1.0)
+	## (The limit is on the winnings, so the stake itself doesn't count.)
+	return Game.casino_max_win() / maxf(x - 1.0, 0.01)
 
 
 static func cap_note(bet: float, x: float) -> String:
 	## Said right under the bet when a win could pass the round's cap.
-	if bet * maxf(x, 1.0) > Game.casino_max_win() + 0.01:
+	return cap_note_for(bet * (x - 1.0))
+
+
+static func cap_note_for(winnings: float) -> String:
+	## The same for winnings already worked out (what comes back, less the stake).
+	if winnings > Game.casino_max_win() + 0.01:
 		return "Wins capped at %s" % Game.money_short(Game.casino_max_win())
 	return ""
 

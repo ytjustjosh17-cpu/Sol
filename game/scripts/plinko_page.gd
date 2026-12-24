@@ -142,7 +142,7 @@ func _on_drop() -> void:
 	var risk: String = RISKS[_seg.index]
 	var d := _pm.drop()
 	var m := PlinkoMath.mult(risk, int(d["slot"]))
-	var paid := Game.casino_pay(bet * m) if m > 0.0 else 0.0   # paid and saved before it falls
+	var paid := Game.casino_pay(bet * m, true, bet) if m > 0.0 else 0.0   # paid and saved before it falls
 	Kit.sound("tap")
 	_hidden_win += paid   # (_on_landed takes it off again, so an at-once drop adds it too)
 	if Motion.reduced() or _board.balls.size() >= MAX_BALLS:

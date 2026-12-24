@@ -333,7 +333,7 @@ func spin() -> bool:
 	if auto_on:
 		auto_bet += st
 	var res := math.base_spin(bet(), ante, true)
-	res["paid"] = Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	res["paid"] = Game.casino_pay(float(res["total"]), true, st) if float(res["total"]) > 0.0 else 0.0
 	res["limit_cut"] = float(res["total"]) > 0.0 and Game.casino_capped
 	_shown_chips = before - st
 	_play_round(res)
@@ -355,7 +355,7 @@ func buy_now(at := -1.0) -> bool:
 		Kit.toast("Can't buy free spins now")
 		return false
 	var res := math.buy(b, true, Game.bonus_buy_pick())
-	res["paid"] = Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	res["paid"] = Game.casino_pay(float(res["total"]), true, cost) if float(res["total"]) > 0.0 else 0.0
 	res["limit_cut"] = float(res["total"]) > 0.0 and Game.casino_capped
 	_shown_chips = before - cost
 	_play_round(res)
@@ -636,8 +636,8 @@ func _show_info() -> void:
 	box.add_child(head)
 	for s in [8, 7, 6, 5, 4, 3, 2, 1, 0]:
 		var p: Array = ForgeMath.PAY[s]
-		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b)), Game.money_short(Game.casino_net(float(p[1]) * b)), Game.money_short(Game.casino_net(float(p[2]) * b))]))
-	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
+		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b, stake())), Game.money_short(Game.casino_net(float(p[1]) * b, stake())), Game.money_short(Game.casino_net(float(p[2]) * b, stake()))]))
+	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b, stake())), Game.money_short(Game.casino_net(5.0 * b, stake())), Game.money_short(Game.casino_net(100.0 * b, stake()))]))
 	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a win"))
 	box.add_child(details(details_text("2× chance: bet ×%s, free spins twice as often. Bonus: %s× the bet for %s spins. Max win %s× the bet." % [str(ForgeMath.ANTE_X), _mult_text(ForgeMath.BUY_X), spins_text(ForgeMath.BUY_SPINS), Game.group(int(ForgeMath.MAX_WIN_X))])))
 	if not Game.night_active():   # no jackpot on the house's chips

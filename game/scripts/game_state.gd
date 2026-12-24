@@ -12305,6 +12305,11 @@ func casino_max_win() -> float:
 	return m * (2.0 if rb("casino") > 0.0 else 1.0)
 
 
+func casino_max_back(stake: float) -> float:
+	## The most a round that cost `stake` can put back into chips.
+	return casino_max_win() + maxf(stake, 0.0)
+
+
 func buy_chips(amount: float) -> bool:
 	amount = minf(amount, cash)
 	if not casino_full() or amount < 0.01:
@@ -12576,13 +12581,15 @@ func casino_lock_words(full := false) -> String:
 	return "Opens in the Rebirth tree. " + tail + "." if full else "Rebirth tree · " + tail
 
 
-func casino_pay(amount: float, jackpot := true) -> float:
+func casino_pay(amount: float, jackpot := true, stake := 0.0) -> float:
 	## Pays a win into chips, capped. Returns what was really paid. In a
 	## jackpot game a win pays JP_TRIM less, which funds the jackpot.
+	## The limit cuts only the winnings: `stake` is what the round cost, and it
+	## always comes back on top, so a win never pays less than the bet.
 	## casino_capped says whether the limit cut it (the jackpot cut doesn't count).
 	# A Casino night's chips are outside the jackpot, so its wins aren't trimmed to fund it.
 	var due := amount * ((1.0 - Data.JP_TRIM) if jackpot and not night_active() else 1.0)
-	amount = clampf(due, 0.0, casino_max_win())
+	amount = clampf(due, 0.0, casino_max_back(stake))
 	casino_capped = due > amount + 0.01
 	if not (amount > 0.0):
 		return 0.0
@@ -12620,7 +12627,7 @@ func _book_left_hands() -> Dictionary:
 		return kept
 	for n in get_tree().get_nodes_in_group(Lazy.CASINO_SCREENS):
 		var due: float = n.left_payout() if n.has_method("left_payout") else 0.0
-		due = clampf(due, 0.0, casino_max_win())
+		due = clampf(due, 0.0, casino_max_back(n.left_stake()))
 		if due > 0.0:
 			if kept.is_empty():
 				kept = {"casino": casino, "counters": counters, "paid": _cg_paid}
@@ -12746,10 +12753,10 @@ func casino_game_stats(id: String) -> Dictionary:
 # a won jackpot waiting to be shown and paid when the round ends (win_fx), or
 # when the game page closes / the lobby opens if the round was left.
 
-func casino_net(amount: float) -> float:
-	## What a jackpot game really pays for a win of this size (for labels).
+func casino_net(amount: float, stake := 0.0) -> float:
+	## What a jackpot game really pays for a win of this size on this stake (for labels).
 	# A Casino night's wins aren't trimmed (casino_pay), so its labels aren't either.
-	return minf(amount * (1.0 if night_active() else 1.0 - Data.JP_TRIM), casino_max_win())
+	return minf(amount * (1.0 if night_active() else 1.0 - Data.JP_TRIM), casino_max_back(stake))
 
 
 func jackpot_seed() -> float:

@@ -280,11 +280,17 @@ func spin() -> bool:
 	var awarded := int(res["free_spins_awarded"])
 	if awarded > 0:
 		_keep_free({"left": awarded, "line": line_bet(), "won": 0.0, "jp": 0.0, "cost": 0.0, "n": _free_n}, float(res["total"]) <= 0.0)
-	var paid := Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	var paid := Game.casino_pay(float(res["total"]), true, tb) if float(res["total"]) > 0.0 else 0.0
 	res["paid"] = paid
 	_shown_chips = before - tb
 	_play(res)
 	return true
+
+
+func _free_stake() -> float:
+	## What a free spin counts as staked, so the round's limit cuts only its
+	## winnings: its own bet, or what a bought bonus hasn't won back yet.
+	return maxf(math.total_bet(_free_line), _free_cost - _free_won)
 
 
 func _free_spin() -> void:
@@ -293,11 +299,12 @@ func _free_spin() -> void:
 	var res := math.spin(_free_line, true)
 	# The count (with any spins just won) and the total go to disk with the
 	# payout (casino_pay saves; a spin that pays nothing is saved here).
-	var due := Game.casino_net(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	var cost := _free_stake()
+	var due := Game.casino_net(float(res["total"]), cost) if float(res["total"]) > 0.0 else 0.0
 	_keep_free({"left": _free_left + int(res["free_spins_awarded"]), "line": _free_line, "won": _free_won + due, "jp": _free_jp, "cost": _free_cost, "n": _free_n}, due <= 0.0)
 	# Every free spin is part of the jackpot game (1.11.x: bought ones too,
 	# their buy rolled for the pot): wins pay its share.
-	var paid := Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	var paid := Game.casino_pay(float(res["total"]), true, cost) if float(res["total"]) > 0.0 else 0.0
 	res["paid"] = paid
 	_free_won += paid
 	_play(res)
@@ -696,9 +703,9 @@ func pay_text(sym: String) -> String:
 	if math.cluster and sym != "scatter":
 		# Clusters pay on the whole bet: 5, 8, 12 and 15 or more touching.
 		var tb := math.total_bet(lb)
-		return "5 %s · 8 %s · 12 %s · 15+ %s" % [Game.money_short(Game.casino_net(float(p[0]) * tb)), Game.money_short(Game.casino_net(float(p[1]) * tb)), Game.money_short(Game.casino_net(float(p[2]) * tb)), Game.money_short(Game.casino_net(float(p[3]) * tb))]
+		return "5 %s · 8 %s · 12 %s · 15+ %s" % [Game.money_short(Game.casino_net(float(p[0]) * tb, tb)), Game.money_short(Game.casino_net(float(p[1]) * tb, tb)), Game.money_short(Game.casino_net(float(p[2]) * tb, tb)), Game.money_short(Game.casino_net(float(p[3]) * tb, tb))]
 	var per := math.total_bet(lb) if sym == "scatter" else lb   # scatters pay on the whole bet
-	var t := "5 %s · 4 %s · 3 %s" % [Game.money_short(Game.casino_net(float(p[2]) * per)), Game.money_short(Game.casino_net(float(p[1]) * per)), Game.money_short(Game.casino_net(float(p[0]) * per))]
+	var t := "5 %s · 4 %s · 3 %s" % [Game.money_short(Game.casino_net(float(p[2]) * per, math.total_bet(lb))), Game.money_short(Game.casino_net(float(p[1]) * per, math.total_bet(lb))), Game.money_short(Game.casino_net(float(p[0]) * per, math.total_bet(lb)))]
 	return ("Anywhere: " + t + " + free spins") if sym == "scatter" else t
 
 

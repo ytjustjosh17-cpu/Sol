@@ -740,7 +740,7 @@ func _tip_cells() -> void:
 		var type := key.get_slice(":", 0)
 		var label := String(b.get_meta("label"))
 		var what := ("Number %s" % label) if type == "straight" else label
-		var back := Game.casino_net(_chip * float(pays_x(type, _arg_of(key))))
+		var back := Game.casino_net(_chip * float(pays_x(type, _arg_of(key))), _chip)
 		b.tooltip_text = "%s · %s pays %s" % [what, Game.money_short(_chip), Game.money_short(back)]
 
 
@@ -989,8 +989,8 @@ func _warn_cap() -> void:
 	for n in 37:
 		best = maxf(best, RouletteMath.settle(list, n))
 	if not Game.night_active():
-		best *= 1.0 - Data.JP_TRIM   # the cap is on what is paid
-	var note := CasinoGame.cap_note(best, 1.0)
+		best *= 1.0 - Data.JP_TRIM   # what is really paid
+	var note := CasinoGame.cap_note_for(best - bets_total(_bets))
 	if note != "" and not _said_cap:
 		Kit.toast(note)
 	_said_cap = note != ""
@@ -1161,7 +1161,7 @@ func _on_spin() -> void:
 		Motion.shake(_spin_b)
 		return
 	var n := _math.spin()
-	var paid := Game.casino_pay(RouletteMath.settle(_bets_list(), n))
+	var paid := Game.casino_pay(RouletteMath.settle(_bets_list(), n), true, total)
 	GameLog.info("casino", "Roulette %d: bet %s, back %s" % [n, Game.money(total), Game.money(paid)])
 	_last_bets = _bets.duplicate(true)
 	_shown_chips = before - total

@@ -211,13 +211,13 @@ func refresh() -> void:
 	var step := int(_round()["step"])
 	var rows := int(TowerMath.mode(_mode)["rows"])
 	var nxt := TowerMath.mult(_mode, mini(step + 1, rows))
-	_hint.text = "Row %d/%d · next %s× · %s" % [step + 1, rows, _num(paid_x(_mode, mini(step + 1, rows))), Game.money_short(Game.casino_net(stake * nxt))]
+	_hint.text = "Row %d/%d · next %s× · %s" % [step + 1, rows, _num(paid_x(_mode, mini(step + 1, rows))), Game.money_short(Game.casino_net(stake * nxt, stake))]
 	_hint.add_theme_color_override("font_color", UI.TEXT)
 	if step <= 0:
 		_go.text = "Pick a box"
 		set_go(_go, false)
 	else:
-		_go.text = "Cash out · " + Game.money_short(Game.casino_net(stake * TowerMath.mult(_mode, step)))
+		_go.text = "Cash out · " + Game.money_short(Game.casino_net(stake * TowerMath.mult(_mode, step), stake))
 		set_go(_go, true, true)
 		if not Kit.desktop:
 			UI.paint(_go, UI.TEXT, UI.INK, rad(28), UI.RED)   # a phone: pale like every main button, a red edge
@@ -296,7 +296,7 @@ func _on_pick(box: int) -> void:
 func _cash_out() -> void:
 	var r: Dictionary = Game.ui["tower_round"]
 	var stake := float(r["stake"])
-	var got := Game.casino_pay(stake * TowerMath.mult(String(r["mode"]), int(r["step"])))
+	var got := Game.casino_pay(stake * TowerMath.mult(String(r["mode"]), int(r["step"])), true, stake)
 	r["over"] = true
 	hold_taps()   # Cash out becomes Start under the finger: no new climb on a double tap
 	Game.ui.erase("tower_round")

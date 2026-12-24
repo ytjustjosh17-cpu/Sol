@@ -1111,7 +1111,7 @@ func _cards_round7(main: Node) -> void:
 	vp._hold_until = 0
 	vp._on_go()
 	await create_timer(1.2).timeout
-	_ok(String(vp._result.text) == "Capped: %s back" % g.money_short(cap), "poker: a capped win under the bet says what came back (%s)" % vp._result.text)
+	_ok(String(vp._result.text).ends_with(", bet back") and absf(g.chips() - cap * 10.0) < 0.01, "poker: a tie past the round cap still gives the whole bet back (%s)" % vp._result.text)
 	# Leaving mid-hand says what was paid.
 	vp._bet.value = 100.0
 	vp._hold_until = 0
@@ -1565,7 +1565,7 @@ func _round3() -> void:
 	for i in 6:
 		if float(rc._rm.odds[i]) > float(rc._rm.odds[far]):
 			far = i
-	rc._bet.value = cap / 4.0   # four times this is the cap; the long shot pays 13 times
+	rc._bet.value = cap / 3.0   # a win of three bets is the cap; the long shot pays 13 times
 	rc._rows[far].pressed.emit()
 	_ok(rc._bet._sub.visible and rc._bet._warn and rc._go.text.begins_with("Back car %d " % (far + 1)), "races: picking a long shot says its win is capped, at once ('%s', '%s')" % [rc._bet._sub.text, rc._go.text])
 	_ok(rc.full_pay_x() == g.casino_net(float(rc._rm.odds[far])), "races: Max and the typed 'max' go by the picked car's odds")

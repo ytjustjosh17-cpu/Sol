@@ -461,7 +461,7 @@ func _after_move() -> void:
 
 func _settle() -> void:
 	var res := _bj.result()
-	_paid = Game.casino_pay(float(res["payout_total"]), false)
+	_paid = Game.casino_pay(float(res["payout_total"]), false, _staked)
 	_settled = true
 	GameLog.info("casino", "Blackjack: staked %s, back %s" % [Game.money(_staked), Game.money(_paid)])
 
@@ -514,6 +514,10 @@ func left_payout() -> float:
 	while not c.is_over():
 		c.stand()
 	return float(c.result()["payout_total"])
+
+
+func left_stake() -> float:
+	return _staked
 
 
 func _stand_out(say: bool) -> void:

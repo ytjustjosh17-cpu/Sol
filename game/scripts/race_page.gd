@@ -134,7 +134,7 @@ func _paint_rows() -> void:
 	for r in _rows:
 		var rr := r as RunnerRow
 		rr.odds = shown_odds(float(_rm.odds[rr.index]))
-		rr.win = Game.casino_net(_bet.value * float(_rm.odds[rr.index])) if _bet != null else 0.0
+		rr.win = Game.casino_net(_bet.value * float(_rm.odds[rr.index]), _bet.value) if _bet != null else 0.0
 		rr.picked = rr.index == _pick
 		rr.queue_redraw()
 	if _tote != null:
@@ -175,7 +175,7 @@ func _on_go() -> void:
 	var order := _rm.run()
 	var odds := float(_rm.odds[_pick])
 	var won: bool = int(order[0]) == _pick
-	var paid := Game.casino_pay(bet * odds) if won else 0.0   # paid and saved before the race runs
+	var paid := Game.casino_pay(bet * odds, true, bet) if won else 0.0   # paid and saved before the race runs
 	Kit.sound("tap")
 	hold_taps()
 	_racing = true
