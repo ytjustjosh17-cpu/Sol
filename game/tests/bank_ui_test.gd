@@ -58,6 +58,41 @@ func _term_double_tap() -> void:
 	await create_timer(0.4).timeout
 
 
+func _lock_says_locked() -> void:
+	## Cash spent while the term sheet is open (a manager, Smart spend): the
+	## toast says what was really locked, not the button's old figure.
+	while g.terms().size() > 0:
+		g.break_term(0)
+	var cash0: float = g.cash
+	g.cash = 800.0
+	var bp = load("res://scripts/bank_page.gd").new()
+	main.push(bp)
+	await create_timer(0.6).timeout
+	bp._open_term_sheet(1, 0.30)
+	await _past_guard()
+	var lock := _button(kit._stack.back()["root"], "Lock")
+	g.cash = 300.0
+	kit._toast_q.clear()
+	if kit._toast != null and is_instance_valid(kit._toast):
+		kit._toast.queue_free()
+	kit._toast = null
+	if lock != null:
+		lock.pressed.emit()
+	await create_timer(0.3).timeout
+	var said := ""
+	if kit._toast != null and is_instance_valid(kit._toast):
+		for l in kit._toast.find_children("*", "Label", true, false):
+			said += (l as Label).text
+	_ok(absf(g.terms_total() - 300.0) < 0.01 and said.contains("Locked %s " % g.money_short(300.0)), "term sheet: the toast says what was locked (%s, locked %s)" % [said, g.money_short(g.terms_total())])
+	while g.terms().size() > 0:
+		g.break_term(0)
+	g.cash = cash0
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	main.pop()
+	await create_timer(0.4).timeout
+
+
 func _loan_on_top() -> void:
 	## While a loan runs its card is above the savings block (not under the
 	## greyed deposit and terms); with no loan it stays under savings.
@@ -229,6 +264,7 @@ func _run() -> void:
 	await _auto_switch()
 	await _toast_stays()
 	await _term_double_tap()
+	await _lock_says_locked()
 	await _loan_on_top()
 	await _card_term_and_paused()
 	g.sim_time = -1.0

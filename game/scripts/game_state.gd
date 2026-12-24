@@ -11624,7 +11624,10 @@ func bot_withdraw(amount: float) -> float:
 			bot["cash"] = 0.0
 	cash = safe_money(cash + got)
 	bot["wd"] = float(bot["wd"]) + got
-	bot["day_v"] = maxf(0.0, float(bot["day_v"]) - got)
+	# The day's start shrinks by the same share as the balance, so taking money
+	# out never changes today's percentage. Taking off the pounds made a small
+	# loss look huge on what was left, and the safety net sold it.
+	bot["day_v"] = float(bot["day_v"]) * clampf(1.0 - got / bal, 0.0, 1.0)
 	_guard_trade()
 	GameLog.info("invest", "Bot Trader: withdrew %s" % money(got))
 	recalc()

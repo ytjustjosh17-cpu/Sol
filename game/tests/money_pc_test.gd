@@ -91,6 +91,7 @@ func _run() -> void:
 	await _cloud()
 	_hidden_tab_closed()
 	if kit.desktop:
+		await _rules_say_todays_loan_price()
 		await _homes_double_click()
 		await _take_stays_one_video()
 		await _close_sends_cloud()
@@ -492,6 +493,24 @@ func _slow_double_taps() -> void:
 		sp.free()
 	else:
 		main.pop()
+	await create_timer(0.7).timeout
+
+
+func _rules_say_todays_loan_price() -> void:
+	## "How the bank works" gave the base loan interest while recent loans
+	## made a new one cost several times that.
+	g.bank["loan"] = {}
+	g.counters["loan_heat"] = 2.0
+	g.counters["loan_heat_at"] = g.now() + 10.0
+	main.tab_request(11)   # a computer: the Bank is a section
+	await create_timer(0.8).timeout
+	var bp = main._pages[11]
+	bp.refresh()
+	var said: String = bp._dk_rules[3].text
+	var want: String = BankPage.fee_pct(g.loan_fee_now(0)) + " to " + BankPage.fee_pct(g.loan_fee_now(Data.LOAN_TERMS.size() - 1))
+	_ok(said.begins_with(want), "bank rules: loan interest is what a loan costs now (%s, want %s)" % [said, want])
+	g.counters["loan_heat"] = 0.0
+	main.tab_request(0)
 	await create_timer(0.7).timeout
 
 
