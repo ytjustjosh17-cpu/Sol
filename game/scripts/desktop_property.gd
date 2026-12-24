@@ -234,6 +234,8 @@ func _on_buy_next() -> void:
 		Motion.shake(_n_buy)
 		Kit.toast("Need %s more" % Game.money_short(price - Game.cash))
 		return
+	if not BusinessPage.once(self):
+		return   # a double click: the button already shows the next home
 	if Game.buy_property(i):
 		Kit.tick(20)
 		Kit.toast("You own " + String(Data.property(i)[0]), true)
@@ -659,6 +661,8 @@ class HomeCard extends PanelContainer:
 			Motion.shake(_btn)
 			Kit.toast("Need %s more" % Game.money_short(float(nu["cost"]) - Game.cash))
 			return
+		if not BusinessPage.once(self):
+			return   # a double click: the button already shows the next upgrade
 		if Game.improve_property(index, int(nu["k"])):
 			Kit.tick(20)
 			Kit.toast(String(nu["name"]) + " done", true)

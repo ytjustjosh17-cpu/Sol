@@ -125,6 +125,27 @@ for (let i = 0; i < 6; i++) {
   if (r.statusCode === 200 && seenB <= seenA) lost++;
 }
 ok(lost === 0 && seenB < seenA + 1, "two devices saving in turn: the one behind is always asked, never overwrites");
+// An answer that got lost: the device's own save is not another device's.
+{
+  const A1 = "00000000000000a1", A2 = "00000000000000a2", B1 = "00000000000000b1";
+  r = res();
+  await save(req("POST", { data: SAVE, id: A1 }, "198.51.103.1"), r, fakeFetch);
+  const c = r.json().code;
+  r = res();
+  await save(req("POST", { data: SAVE2, code: c, base: 1, id: A2 }, "198.51.103.2"), r, fakeFetch);   // the answer (number 2) never arrives
+  r = res();
+  await save(req("POST", { data: SAVE3, code: c, base: 1, id: "00000000000000a3", sent: [A2] }, "198.51.103.3"), r, fakeFetch);
+  ok(r.statusCode === 200 && r.json().n === 3 && db.get(`s:${c}`) === SAVE3, "a save whose answer got lost is known as this device's own: no question");
+  ok(!("id" in r.json()), "and the id is never sent back");
+  r = res();
+  await save(req("POST", { data: SAVE, code: c, base: 3, id: B1 }, "198.51.103.4"), r, fakeFetch);   // another device
+  r = res();
+  await save(req("POST", { data: SAVE2, code: c, base: 1, id: "00000000000000a4", sent: [A2] }, "198.51.103.5"), r, fakeFetch);
+  ok(r.statusCode === 409 && !("id" in r.json().cloud) && db.get(`s:${c}`) === SAVE, "another device's save since is still asked about");
+  r = res();
+  await save(req("POST", { data: SAVE2, code: c, base: 1, sent: [null, "", {}, B1.toUpperCase()] }, "198.51.103.6"), r, fakeFetch);
+  ok(r.statusCode === 409, "odd ids match nothing");
+}
 // A save from before the numbers: unknown, so asked.
 db.set("s:AAAAABBBBB", SAVE);
 r = res();

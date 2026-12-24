@@ -3102,6 +3102,7 @@ func _comeback(game) -> void:
 	game.take_loan(game.loan_limit())
 	game.cash = 0.0
 	game.add_reward("test:away", "goal", "Test", 100.0)
+	game.away_unseen = false   # a card not looked at adds the next absence to it (r7)
 	game.sim_time += 30.0 * 3600.0
 	game.apply_offline(30.0 * 3600.0)
 	var aws: Dictionary = game.away_summary()
@@ -3602,6 +3603,7 @@ func _free_spins_r7(game: Node) -> void:
 
 
 func _desk_fresh(game, t: float) -> void:
+	game.away_unseen = false   # each check reads one absence
 	## A clean desktop state at sim time t: here, in front, nothing seen yet.
 	game.sim_time = t
 	game.desktop = true
@@ -3615,6 +3617,7 @@ func _desk_fresh(game, t: float) -> void:
 
 func _desk_real_back(game, label: String, want: float) -> void:
 	## Back at the PC: paid once, in full, and never again.
+	game.away_unseen = false   # each check reads one absence
 	game.note_input()
 	var got: float = game.away_seconds
 	_check(not game.desk_away() and absf(got - want) < 6.0, "desktop (real clock): %s is paid in full (%s, want %s)" % [label, game.clock(got), game.clock(want)])
@@ -7213,7 +7216,7 @@ func _channel18(game) -> void:
 	var wage: float = game.editor_wage_h()
 	game.advance(3600.0)
 	_check(String(game.video_by_id(eid)["state"]) == "edited" and float(game.channel["xp"]) == xp0 and float(game.channel["ed_paid"]) > 0.0, "ch: the editor's edit gives you no skill; the wage is paid")
-	_check(int(game.channel["hired"]) == 1, "ch: the editor goal counts their finished edit")
+	_check(int(game.channel["hired"]) == 2, "ch: the editor goal counts their finished edits, the next recording's too (%d)" % int(game.channel["hired"]))   # r7: a long step stops at each edit, as play does
 	game.channel["ed_paid"] = 0.0
 	game.advance(3600.0)
 	_check(absf(float(game.channel["ed_paid"]) - wage) < wage * 0.01 + 0.01, "ch: the wage is %s an hour (%s paid)" % [game.money_short(wage), game.money_short(float(game.channel["ed_paid"]))])
@@ -8994,7 +8997,7 @@ func _loan_advice_check(game) -> void:
 			var hint: String = BankPage.loan_hint()
 			var h: float = game.loan_payback_days(lim, bt) * 24.0
 			if h < INF:
-				text_ok = text_ok and hint.contains(Plain.dur(h * 3600.0)) and (hint.contains("Worth it over %s ✓" % BankPage.term_name(bt)) if bt >= 0 else hint.ends_with("✗"))
+				text_ok = text_ok and hint.contains(Plain.dur(h * 3600.0)) and (hint.contains("Worth it over %s ✓" % BankPage.term_name(bt)) if bt >= 0 else hint.ends_with("Too slow to be worth it"))
 			var term: int = bt if bt >= 0 else Data.LOAN_TERMS.size() - 1
 			var ends: Array = []
 			for with_loan in [false, true]:

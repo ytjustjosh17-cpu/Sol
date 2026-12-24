@@ -1,0 +1,563 @@
+extends SceneTree
+## Round 7: money, the bank, the PC and saves. Each check failed before its fix.
+##   godot --headless --path game -s res://tests/money_pc_test.gd               (phone)
+##   godot --headless --path game -s res://tests/money_pc_test.gd -- --desktop  (PC)
+
+var fails := 0
+var g
+var kit
+var main
+
+
+class FakeCloud extends CloudSave:
+	## The server's numbering rules, in memory (server/api/save.js; its own
+	## tests are server/test/run.mjs). lose: the next answer never comes.
+	static var held := {}   # code -> {data, n, id}
+	var lose := false
+	var wait := 0.0
+	var sends := 0
+
+	func busy() -> bool:
+		return _kind != ""
+
+	func upload(data: String, code := "", base := 0, _meta := {}, force := false, id := "", sent := []) -> bool:
+		_kind = "save"
+		sends += 1
+		var c := code if code != "" else "ABCDEFGHJK"
+		var cur: Dictionary = held.get(c, {})
+		if not cur.is_empty() and not force and int(cur["n"]) > base and not String(cur["id"]) in sent:
+			_say(false, NEWER, {"cloud": {"n": cur["n"], "play": 1.0, "worth": 1.0, "rb": 0, "at": 0}})
+			return true
+		held[c] = {"data": data, "n": int(cur.get("n", 0)) + 1, "id": id}
+		if lose:
+			lose = false
+			_say(false, "Can't reach the cloud right now. Nothing changed.", {})
+		else:
+			_say(true, c, {"n": held[c]["n"]})
+		return true
+
+	func download(code: String) -> bool:
+		_kind = "load"
+		_say(true, String(held[code]["data"]), {"meta": {"n": held[code]["n"]}})
+		return true
+
+	func _say(ok: bool, value: String, r: Dictionary) -> void:
+		await get_tree().create_timer(maxf(0.02, wait)).timeout
+		_kind = ""
+		reply = r
+		finished.emit(ok, value)
+
+
+func _initialize() -> void:
+	create_timer(300.0).timeout.connect(func():
+		print("FAIL  timed out")
+		print("Failures: ", fails + 1)
+		quit(1))
+	_run.call_deferred()
+
+
+func _ok(c: bool, what: String) -> void:
+	print(("PASS  " if c else "FAIL  ") + what)
+	if not c:
+		fails += 1
+
+
+func _run() -> void:
+	await process_frame
+	g = root.get_node("Game")
+	kit = root.get_node("Kit")
+	g.sim_time = -1.0
+	g.reset_game()
+	g._pc_grant(["stocks", "wallet", "camera", "editor", "tube", "studio", "mail"])
+	root.add_child(load("res://scenes/main.tscn").instantiate())
+	await create_timer(0.8).timeout
+	main = root.get_child(root.get_child_count() - 1)
+	g.unlock_all()
+	g.ui["guide_done"] = true
+	await _sector_warning()
+	_convert_in_the_minus()
+	_typed_amounts()
+	_editor_away()
+	_loan_ends_away()
+	_away_card_stays()
+	await _slow_double_taps()
+	await _lock_row_whole()
+	await _below_zero()
+	await _mail_delete_once()
+	await _take_card_updates()
+	await _cloud()
+	_hidden_tab_closed()
+	if kit.desktop:
+		await _homes_double_click()
+		await _take_stays_one_video()
+		await _close_sends_cloud()
+	print("Failures: ", fails)
+	quit(1 if fails > 0 else 0)
+
+
+func _rich() -> void:
+	## Plenty of cash and company income, so no cap hides a bonus.
+	g.cash = 1.0e12
+	for b in Data.BUSINESSES.slice(0, 6):
+		if not g.biz.has(b["id"]):
+			g.open_business(b["id"], "")
+	for id in g.biz.keys():
+		g.biz[id]["units"] = 50
+	g.recalc()
+
+
+func _sector_warning() -> void:
+	## A big buy of one share can push the other sectors under their minimum,
+	## so every share pays less a day: the sheet says so before the buy.
+	_rich()
+	g.shares = {}
+	var a := String(Data.STOCKS[0][0])
+	var seen := {}
+	for st in Data.STOCKS:
+		if not seen.has(st[4]):
+			seen[st[4]] = true
+			g.shares[st[0]] = {"qty": 1000.0 / g.price(st[0]), "cost": 1000.0, "held": 0.0}
+	g.recalc()
+	var before: float = g.portfolio_bonus()
+	_ok(before > 0.4, "sector warning: every sector held pays the full bonus (%.2f)" % before)
+	TradeSheet.open("share", a, "buy")
+	await process_frame
+	var ts = kit.find_children("*", "TradeSheet", true, false).back()
+	ts._on_typed("100")
+	_ok(not ts._warn.visible, "sector warning: a small buy says nothing")
+	var held: Dictionary = g.shares.duplicate(true)
+	ts._on_typed("1000000")
+	_ok(ts._warn.visible, "sector warning: a buy that drops the other sectors warns first")
+	_ok(g.shares == held and is_equal_approx(g.portfolio_bonus(), before), "sector warning: looking changes nothing")
+	var says: String = ts._warn_l.text
+	g.buy_asset("share", a, ts._amount)
+	var now_b := AssetDetail.bonus_text(g.portfolio_bonus())
+	_ok(g.portfolio_bonus() < before and says.contains("bonus %s, now" % now_b), "sector warning: it names the bonus you then get (%s)" % says)
+	while kit.close_top():
+		await create_timer(0.3).timeout
+
+
+func _convert_in_the_minus() -> void:
+	## A loan payment took cash below £0: Convert sold the coins and bought none.
+	g.coins = {"BTC": {"qty": 1000.0 / g.price("BTC"), "cost": 400.0}}
+	g.cash = -500.0
+	var profit: float = float(g.counters.get("crypto_profit", 0.0))
+	var got: float = g.convert_coin("BTC", "ETH", 1.0)
+	_ok(got > 0.0 and not g.coins.has("BTC") and absf(got * g.price("ETH") - 1000.0 * (1.0 - Data.SELL_SPREAD)) < 0.01, "convert: works with cash below zero (%.4f ETH)" % got)
+	_ok(is_equal_approx(g.cash, -500.0), "convert: cash stays as it was (%.2f)" % g.cash)
+	_ok(absf(float(g.coins["ETH"]["cost"]) - 400.0) < 0.01 and is_equal_approx(profit, float(g.counters.get("crypto_profit", 0.0))), "convert: the new coin carries the old cost, no profit booked")
+	g.coins = {}
+	g.cash = 1.0e6
+
+
+func _typed_amounts() -> void:
+	for t in [["2M", 2e6], ["£2.5k", 2500.0], ["1,250", 1250.0], ["3bn", 3e9], ["12", 12.0], ["1.5Qa", 1.5e15], ["1.2e7", 1.2e7], ["5 apples", 0.0], ["", 0.0]]:
+		_ok(is_equal_approx(TradeSheet.typed_amount(t[0]), float(t[1])), "typed amount: \"%s\" is %s" % [t[0], g.money(float(t[1]))])
+
+
+func _editor_away() -> void:
+	## The hired editor does the same work away as in play for the same wage.
+	var done: Array = []
+	for away in [false, true]:
+		g.videos = []
+		g.recordings = []
+		g.channel = g.channel_default() 
+		g.channel["subs"] = 5000.0
+		g.cash = 1.0e9
+		for i in 4:
+			g.recordings.append({"id": 900 + i, "topic": "gaming", "len": 1, "score": 70, "q": 70, "quick": false, "rt": float(g.channel.get("t", 0.0))})
+		g.hire_editor(2)
+		if away:
+			g._accrue(8.0 * 3600.0)
+		else:
+			for i in 2880:
+				g._accrue(10.0)
+		done.append(g.videos.filter(func(v): return String(v["state"]) != "editing").size())
+		g.fire_editor()
+	_ok(int(done[0]) == 4 and int(done[1]) == 4, "editor: a night away edits as many recordings as a night of play (%d, %d)" % [done[1], done[0]])
+	g.videos = []
+	g.recordings = []
+
+
+func _loan_ends_away() -> void:
+	## Savings earn again from the loan's last payment on, away too.
+	_rich()
+	g.bank["loan"] = {}
+	g.deposit(1.0e6)
+	var full: float = g.savings_per_hour()
+	g.cash = 1.0e9
+	_ok(g.take_loan(1000.0, 0), "loan away: borrowed")
+	var l: Dictionary = g.bank["loan"]
+	l["left"] = 1
+	l["next"] = g.now() - 7.0 * 3600.0
+	l["at"] = float(l["next"]) - 3600.0
+	var i0: float = float(g.counters.get("interest_earned", 0.0))
+	g._bank_tick(8.0 * 3600.0)
+	var got: float = float(g.counters.get("interest_earned", 0.0)) - i0
+	_ok(g.loan().is_empty() and got > full * 6.9 and got < full * 7.2, "loan away: the 7 hours after the last payment earn interest (%.2f of %.2f an hour)" % [got, full])
+
+
+func _away_card_stays() -> void:
+	## A week away, then a 5 second look at a message: the card keeps the week.
+	g.away_unseen = false
+	g.apply_offline(7.0 * 86400.0)
+	var earned: float = g.away_earned
+	var paid: Dictionary = g.away_parts
+	_ok(g.away_unseen and earned > 0.0, "away card: shows after a week (%s)" % g.money(earned))
+	g.apply_offline(5.0)
+	_ok(g.away_unseen and g.away_earned >= earned and g.away_seconds > 7.0 * 86400.0, "away card: still there after 5 seconds away")
+	_ok(is_same(paid, g.away_parts) and absf(float(g.away_parts["cap_h"]) - g.offline_cap_h()) < 0.01, "away card: still says the hours it paid for (%.2f h)" % float(g.away_parts["cap_h"]))
+	var cash0: float = g.cash
+	var e0: float = g.away_earned
+	g.apply_offline(3600.0)
+	_ok(absf((g.away_earned - e0) - (g.cash - cash0)) < maxf(1.0, g.cash * 1e-9), "away card: another hour away is added on, to the penny")
+	g.away_unseen = false
+	g.apply_offline(3600.0)
+	_ok(g.away_earned < e0, "away card: once claimed, the next one starts afresh")
+	g.away_unseen = false
+
+
+func _ask(f: Callable) -> Array:
+	var box := []
+	f.call(func(ok, v): box.append_array([ok, v]))
+	while box.is_empty():
+		await process_frame
+	return box
+
+
+func _cloud() -> void:
+	var cs = CloudSync.me
+	if cs == null:
+		cs = CloudSync.new()
+		root.add_child(cs)
+	var fake := FakeCloud.new()
+	FakeCloud.held = {}
+	cs.add_child(fake)
+	cs._net = fake
+	fake.finished.connect(cs._on_finished)
+	CloudSync.forget()
+	g.restore_guard = true
+	var r: Array = await _ask(func(cb): cs.save_now(cb))
+	var code := String(r[1])
+	_ok(bool(r[0]) and CloudSync.seen() == 1, "cloud: first save is number 1")
+	# One device, an answer lost on the way: its own save is not "another device's".
+	fake.lose = true
+	await _ask(func(cb): cs.save_now(cb))
+	r = await _ask(func(cb): cs.save_now(cb))
+	_ok(bool(r[0]) and CloudSync.conflict().is_empty() and CloudSync.seen() == 3, "cloud: after a lost answer the next save just works (%s)" % str(r[1] if not bool(r[0]) else "ok"))
+	_ok((CloudSync._sent() as Array).is_empty(), "cloud: an answer clears the waiting ids")
+	# Another device plays on and saves under the code; this one has been open since.
+	var other: String = g.backup_code()
+	FakeCloud.held[code] = {"data": other, "n": 4, "id": "other"}
+	g.test_clock_s = 3600.0
+	g.save_game()
+	var said := ""
+	_ok(CloudSync.fetched_newer(code) == false, "cloud: nothing fetched yet, nothing newer")
+	r = await _ask(func(cb): cs.restore(code, cb))
+	_ok(CloudSync.fetched_newer(code), "cloud: a typed code with another device's newer play is known as newer")
+	_ok(not g.restore_code(String(r[1])) and g.restore_error != "", "cloud: (as a plain code it is too old: %s)" % g.restore_error)
+	kit.close_top()
+	SavesPage._cloud_fetch(code)
+	await create_timer(0.9).timeout
+	var b := _button(kit._stack.back()["root"], "Restore") if not kit._stack.is_empty() else null
+	_ok(b != null, "cloud: typing the code asks Restore?")
+	# The app is switched away and back with the question open: an automatic save goes up.
+	FakeCloud.held[code]["n"] = 4
+	if b != null:
+		b.pressed.emit()
+		await create_timer(0.6).timeout
+	said = g.restore_error
+	_ok(said == "" and CloudSync.seen() == 4, "cloud: typing this game's code brings the other device's newer play (%s)" % said)
+	r = await _ask(func(cb): cs.save_now(cb))
+	_ok(bool(r[0]), "cloud: and the next save goes up without a question")
+	# A save that lands between the fetch and Restore keeps its number.
+	r = await _ask(func(cb): cs.restore(code, cb))
+	await _ask(func(cb): cs.save_now(cb))
+	CloudSync.adopt(code)
+	r = await _ask(func(cb): cs.save_now(cb))
+	_ok(bool(r[0]), "cloud: a save sent while Restore? was open raises no false question")
+	# Enter on "Which game to keep?" replaces nothing.
+	CloudSync._set_conflict({"n": 9, "play": 100.0, "worth": 50.0, "rb": 0, "at": 0})
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	SavesPage.choose_sheet()
+	await create_timer(0.5).timeout
+	if kit.desktop:
+		var d = kit.default_button(kit._stack.back()["root"])
+		_ok(d != null and d.text == "Not now", "cloud: Which game to keep? starts on Not now (%s)" % (d.text if d != null else "none"))
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	g.test_clock_s = 0.0
+
+
+func _button(n: Node, t: String) -> Button:
+	for b in n.find_children("*", "Button", true, false):
+		if (b as Button).text == t and (b as Button).is_visible_in_tree():
+			return b
+	return null
+
+
+func _homes_double_click() -> void:
+	## Buy on the next home, and a home card's upgrade: a double click buys one.
+	g.cash = 1.0e18
+	g.away_unseen = false
+	g.props = {}
+	g.buy_property(0)
+	main.show_page(main.SEC_PROPERTY)
+	await create_timer(1.0).timeout
+	var page = null
+	for n in main.find_children("*", "", true, false):
+		if n is DeskProperty:
+			page = n
+	_ok(page != null, "homes: the page is open")
+	if page == null:
+		return
+	var card = null
+	for n in page.find_children("*", "", true, false):
+		if n.get("_btn") is Button and n.has_method("_on_up"):   # has-ok: a page's inner class
+			card = n
+	if card != null:
+		card._on_up()
+		await process_frame
+		card._on_up()
+		var ups := 0
+		for x in g.props["0"]["imps"]:
+			ups += 1 if x else 0
+		_ok(ups == 1, "homes: a double click on a card's upgrade buys one (%d)" % ups)
+	else:
+		_ok(false, "homes: a home card is there")
+	var n0: int = g.props_owned()
+	page._n_i = 1
+	page._on_buy_next()
+	page._n_i = 2
+	page._on_buy_next()
+	_ok(g.props_owned() == n0 + 1, "homes: a double click on Buy buys one home (%d)" % (g.props_owned() - n0))
+
+
+func _take_stays_one_video() -> void:
+	## A computer: switching game with a take under way kept the take AND let
+	## the open Camera window finish it: two videos of one take.
+	while g.recordings.size() > 0:
+		g.recordings.pop_back()
+	main.open_pc("camera")
+	await create_timer(1.0).timeout
+	var cam = main._pages[main.SEC_PC].shell.focused.app
+	cam.topic = "gaming"
+	cam.length = 3
+	cam._start_take()
+	await create_timer(0.3).timeout
+	cam._on_round(80)
+	await create_timer(0.3).timeout
+	_ok(cam.taking, "take: one is under way")
+	g.switch_slot(2)
+	await create_timer(0.3).timeout
+	_ok(not is_instance_valid(cam) or not cam.taking, "take: the window stops when another game opens")
+	_ok(g.recordings.is_empty(), "take: the other game gets no video of it")
+	g.switch_slot(1)
+	await create_timer(0.3).timeout
+	_ok(g.recordings.size() == 1, "take: its own game keeps it once (%d)" % g.recordings.size())
+
+
+func _close_sends_cloud() -> void:
+	## Closing the window waits for the cloud save, but never long.
+	var cs = CloudSync.me
+	var fake: FakeCloud = cs._net
+	CloudSync.set_link("ABCDEFGHJK", true, int(FakeCloud.held["ABCDEFGHJK"]["n"]))
+	var c := ConfigFile.new()
+	c.load(CloudSync.CFG)
+	c.set_value(CloudSync._sec(), "at", 0.0)
+	c.save(CloudSync.CFG)
+	var quits := [0]
+	main.quit_fn = func(): quits[0] += 1
+	fake.wait = 0.4
+	var n0 := fake.sends
+	main._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	_ok(fake.sends == n0 + 1 and quits[0] == 0, "closing: the cloud save goes first")
+	await create_timer(0.9).timeout
+	_ok(quits[0] == 1, "closing: then the game closes, once (%d)" % quits[0])
+	c.load(CloudSync.CFG)
+	c.set_value(CloudSync._sec(), "at", 0.0)
+	c.save(CloudSync.CFG)
+	fake.wait = 60.0
+	main._closing = false
+	main._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	await create_timer(CloudSync.LEAVE_WAIT_S + 0.5).timeout
+	_ok(quits[0] == 2, "closing: a cloud that never answers holds it 3 seconds at most (%d)" % quits[0])
+
+
+func _press_at(t: String, ms: int) -> void:
+	## Presses the open pop-up's button this long after it opened.
+	await process_frame
+	if kit._stack.is_empty():
+		return
+	var r: Control = kit._stack.back()["root"]
+	while Time.get_ticks_msec() - int(r.get_meta("opened_ms", 0)) < ms:
+		await process_frame
+	var b := _button(r, t)
+	if b != null:
+		b.pressed.emit()
+	await process_frame
+
+
+func _slow_double_taps() -> void:
+	## A slow double tap (0.4 to 0.6 s) on a running term or on Reset game must
+	## not also press Break or Reset in the pop-up that opened under the finger.
+	g.cash = 1.0e6
+	while not g.loan().is_empty():
+		g.pay_loan(g.loan_owed())
+	g.open_term(int(Data.TERMS[0][0]), 1000.0)
+	var n: int = g.terms().size()
+	var bp = load("res://scripts/bank_page.gd").new()
+	if not kit.desktop:   # a computer opens it as a section: the pop-up is the same
+		main.push(bp)
+		await create_timer(0.6).timeout
+	bp._on_break(n - 1)
+	await _press_at("Break", 420)
+	_ok(n > 0 and g.terms().size() == n, "a slow double tap on a running term doesn't break it (%d)" % g.terms().size())
+	await _press_at("Break", 800)
+	_ok(g.terms().size() == n - 1, "a real tap on Break still does (%d)" % g.terms().size())
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	if kit.desktop:
+		bp.free()
+	else:
+		main.pop()
+	await create_timer(0.7).timeout
+	var sp = load("res://scripts/settings_page.gd").new()
+	if not kit.desktop:   # a computer opens it as a section: the pop-up is the same
+		main.push(sp)
+		await create_timer(0.6).timeout
+	g.cash = 5.0e6
+	sp._on_reset()
+	await _press_at("Reset", 420)
+	_ok(g.cash >= 5.0e6, "a slow double tap on Reset game resets nothing (%.0f)" % g.cash)
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	if kit.desktop:
+		sp.free()
+	else:
+		main.pop()
+	await create_timer(0.7).timeout
+
+
+func _lock_row_whole() -> void:
+	## A coin's Lock row wraps in a narrow column like the rows under it, so its
+	## daily rate is never cut off.
+	if kit.desktop:
+		return
+	var p = load("res://scripts/asset_detail.gd").new("coin", String(Data.COINS[0][0]))
+	main.push(p)
+	await create_timer(0.6).timeout
+	_ok(p._lock_row.sub_l.autowrap_mode == p._convert.sub_l.autowrap_mode and p._lock_row.sub_l.autowrap_mode != TextServer.AUTOWRAP_OFF, "a coin's Lock row wraps (%d)" % p._lock_row.sub_l.autowrap_mode)
+	main.pop()
+	await create_timer(0.7).timeout
+
+
+func _app(id: String):
+	## Opens an app on the PC, phone or computer, and gives its page.
+	main.open_pc(id)
+	await create_timer(1.0).timeout
+	for n in main.find_children("*", "", true, false):
+		if n is AppWindow and n.is_visible_in_tree() and String((n.get_script() as Script).resource_path).ends_with("pc_%s.gd" % id):
+			return n
+	return null
+
+
+func _mail_delete_once() -> void:
+	## The next email moves up under the finger: a double tap deletes one.
+	g.channel["subs"] = 20000.0
+	g.channel["uploaded"] = 3
+	g.channel["sponsors"] = []
+	for i in 4:
+		g._new_sponsor()
+	var mail = await _app("mail")
+	_ok(mail != null, "mail: open")
+	if mail == null:
+		return
+	var n: int = g.sponsors().size()
+	for i in 2:
+		var b: Button = null
+		for d in mail.find_children("Delete", "Button", true, false):
+			if b == null and not d.is_queued_for_deletion() and d.is_visible_in_tree():
+				b = d
+		if b != null:
+			b.pressed.emit()
+		await process_frame
+		await process_frame
+	_ok(n > 2 and g.sponsors().size() == n - 1, "mail: a double tap on Delete deletes one email (%d to %d)" % [n, g.sponsors().size()])
+
+
+func _take_card_updates() -> void:
+	## The card after a take follows the editor: busy, then Edit now.
+	g.recordings = []
+	g.videos = []
+	g.channel["editor"] = 0
+	g.record_video("cars", 1, 80)
+	g.edit_video(int(g.recordings[-1]["id"]))
+	var cam = await _app("camera")
+	_ok(cam != null, "camera: open")
+	if cam == null:
+		return
+	g.record_video("gaming", 1, 80)
+	cam._show_result("Score 80", 80)
+	var busy: String = cam.result_sub.text
+	g._run_videos(7200.0)
+	cam.refresh_app()
+	_ok(busy.contains("busy") and cam.edit_b.visible, "camera: the take's card offers Edit once the editor is free (%s, then %s)" % [busy, cam.result_sub.text])
+	g.recordings = []
+	g.videos = []
+	cam.result_box.visible = false
+
+
+func _below_zero() -> void:
+	## Cash in the minus: free apps still install, and a phone's Bank says why
+	## nothing can be bought at the top, with Pay back still answering a tap.
+	g.cash = -2000.0
+	_ok(g.app_price("notes") == 0.0 and g.buy_app("notes"), "below zero: a free app still installs")
+	var recs: Array = g.recordings
+	g.recordings = []
+	while g.rec_room() > 0:
+		g.videos.append({"id": 5000 + g.videos.size(), "state": "edited"})
+	var had: bool = g.pc["apps"].erase("tube") if g.pc["apps"] is Dictionary else false
+	if had:
+		_ok(String(g.record_block_reason()).contains("VidTube"), "storage full of edited videos without VidTube names it (%s)" % g.record_block_reason())
+		g._pc_grant(["tube"])
+	g.videos = []
+	g.recordings = recs
+	if not kit.desktop:
+		g.cash = 1.0e6
+		if g.loan().is_empty():
+			g.take_loan(1000.0)
+		g.cash = -2000.0
+		var bp = load("res://scripts/bank_page.gd").new()
+		main.push(bp)
+		await create_timer(0.7).timeout
+		bp.refresh()
+		await process_frame
+		await process_frame
+		_ok(bp._minus.is_visible_in_tree() and bp._minus.global_position.y < bp._sav_wrap.global_position.y and bp._minus.global_position.y < bp._loan_wrap.global_position.y, "below zero: Bank says so above its cards (y %.0f)" % bp._minus.global_position.y)
+		_ok(not g.loan().is_empty() and not bp._loan_btn.disabled, "below zero: Pay back still answers a tap")
+		main.pop()
+		await create_timer(0.7).timeout
+	g.cash = 1.0e9
+	if not g.loan().is_empty():
+		g.pay_loan(g.loan_owed())
+
+
+func _hidden_tab_closed() -> void:
+	## A browser tab hidden, then closed hours later without coming back: the
+	## save keeps the time it was hidden, so the hours are paid as time away.
+	main._hid = []
+	main._web_hide_save()
+	var at0: float = float(JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))["saved_at"])
+	g.test_clock_s += 7200.0
+	g._last_save_ms -= 60000   # (two equal saves within a second are one: these are hours apart)
+	main._web_hide_save()   # pagehide, with nothing changed since
+	var at1: float = float(JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))["saved_at"])
+	_ok(at0 > 0.0 and at1 == at0, "a hidden tab closed later keeps the time it was hidden (+%.0f s)" % (at1 - at0))
+	g.taps += 1
+	main._web_hide_save()
+	var d2 = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
+	_ok(int(d2["taps"]) == g.taps and (kit.desktop or float(d2["saved_at"]) > at0 + 7000.0), "but anything played since is saved")
+	g.test_clock_s -= 7200.0

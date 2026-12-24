@@ -99,6 +99,23 @@ export function readMeta(text) {
   }
 }
 
+// Each upload carries a random number of its own ("id"), kept beside the save.
+// When the answer to an upload got lost, the device sends that id back
+// ("sent"), so its own save is never taken for another device's. It is new
+// for every upload: it says nothing about the device.
+export function cleanId(v) {
+  return typeof v === "string" && /^[0-9a-f]{16}$/.test(v) ? v : "";
+}
+export function ownUpload(text, sent) {
+  if (typeof text !== "string" || !Array.isArray(sent)) return false;
+  try {
+    const id = cleanId(JSON.parse(text).id);
+    return id !== "" && sent.slice(0, 8).some((s) => cleanId(s) === id);
+  } catch {
+    return false;
+  }
+}
+
 export function goodSave(data) {
   return typeof data === "string" && data.startsWith(PREFIX) && data.length > PREFIX.length && data.length <= MAX_SAVE
     && /^[A-Za-z0-9+/=:]+$/.test(data);
