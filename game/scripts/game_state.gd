@@ -769,7 +769,7 @@ const TWISTED := ["shop", "food", "taxi", "factory"]   # the companies _twist_ra
 # plain way, in the same order, so the money is the same to the last bit
 # (speed_same_test).
 var _inc_live := false
-var _inc_rb := 0.0       # 1 + the tree's income
+var _inc_rb := 0.0       # the tree's income x Mastery's
 var _inc_early := 0.0    # the run's pace curve
 var _inc_run := 0.0      # the run's twist x the megaproject perks
 var _inc_deep := false   # the run's plan pays by stage (plan_stage_x)
@@ -781,7 +781,7 @@ var _inc_x := 0.0
 
 func _inc_start() -> void:
 	_inc_demand = demand()   # (may pick a new window's, by plain incomes)
-	_inc_rb = 1.0 + rb("income") + rb("all")
+	_inc_rb = (1.0 + rb("income") + rb("all")) * mastery_x("income")
 	_inc_early = early_mult()
 	_inc_run = run_twist_x("biz") * mega_x("biz")
 	_inc_deep = run_twist().has("deep")
@@ -816,14 +816,13 @@ func biz_income(id: String, extras := true) -> float:
 		x *= milestone_mult(id)
 		if not synergies.is_empty():
 			x *= synergy_mult(id)
-		x *= _inc_rb if _inc_live else 1.0 + rb("income") + rb("all")
+		x *= _inc_rb if _inc_live else (1.0 + rb("income") + rb("all")) * mastery_x("income")
 		x *= _inc_early if _inc_live else early_mult()
 		if _inc_live:
 			_inc_id = id
 			_inc_plain = v
 			_inc_x = x
 	if extras:
-<<<<<<< HEAD
 		var e := 1.0 + Data.WELL_KEPT * clampf((clampf(float(s.get("cond", 1.0)), 0.0, 1.0) - Data.SERVICE_AT) / (1.0 - Data.SERVICE_AT), 0.0, 1.0)   # cond_factor: 1.3's well-kept bonus...
 		if id in TWISTED:
 			e *= twist_mult(id)   # ...the business's twist (1.0 when ignored)...
@@ -837,12 +836,6 @@ func biz_income(id: String, extras := true) -> float:
 		v *= _inc_run
 	else:
 		v *= run_twist_x("biz") * plan_stage_x(stage) * mega_x("biz")
-=======
-		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
-		v *= demand_mult(id)   # 1.12.x: in demand or quiet for these few hours
-	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all")) * mastery_x("income") * early_mult()
-	v *= run_twist_x("biz") * plan_stage_x(int(s["stage"])) * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
->>>>>>> 3d5835b (Mastery ranks multiply after the tree, so +2% pays +2%)
 	if extras and ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and stage < Data.MAX_STAGE:
@@ -6627,17 +6620,12 @@ func _div_base(sym: String) -> float:
 	var s := _stock(sym)
 	if s.is_empty():
 		return 0.0
-<<<<<<< HEAD
 	var p := price(sym)
 	var on := minf(float(s[2]), p) if p > 0.0 else float(s[2])
-	var v := on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all"))
+	var v := on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all")) * mastery_x("div")
 	if _dv_live:
 		_dv_base[sym] = v
 	return v
-=======
-	var on := minf(float(s[2]), price(sym)) if price(sym) > 0.0 else float(s[2])
-	return on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all")) * mastery_x("div")
->>>>>>> 3d5835b (Mastery ranks multiply after the tree, so +2% pays +2%)
 
 
 func dividend_rate_day(sym: String) -> float:
@@ -7440,16 +7428,7 @@ func prop_lease() -> float:
 func prop_rent(i: int) -> float:
 	if not prop_owned(i):
 		return 0.0
-<<<<<<< HEAD
-	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
-=======
-	var extra := 0.0
-	var imps: Array = props[str(i)]["imps"]
-	for k in range(imps.size()):
-		if imps[k]:
-			extra += float(Data.IMPROVEMENTS[k][2])
-	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * mastery_x("rent") * run_twist_x("rent") * mega_x("rent") + prop_lease()
->>>>>>> 3d5835b (Mastery ranks multiply after the tree, so +2% pays +2%)
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * mastery_x("rent") * run_twist_x("rent") * mega_x("rent") + prop_lease()
 
 
 func prop_held_days(i: int) -> float:
@@ -14063,10 +14042,11 @@ func lf_share_next() -> float:
 
 
 func lf_bonus_quote(diff: String) -> float:
-	## The daily first-win bonus on this difficulty; 0 once claimed today.
+	## The daily first-win bonus on this difficulty, after a win's own pay has
+	## had its share of the day's cap; 0 once claimed today.
 	if not Data.LF_BONUS_MIN.has(diff) or lf_daily_done(diff):
 		return 0.0
-	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, lf_cap_left())
+	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, maxf(0.0, lf_cap_left() - lf_quote(diff, 1)))
 
 
 func lf_start(diff: String) -> int:
@@ -14136,7 +14116,7 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	place = clampi(place, 1, maxi(1, players))
 	var pay := lf_quote(diff, place, out)
 	var win := place == 1 and not out
-	var bonus := minf(lf_bonus_quote(diff), lf_cap_left() - pay) if win else 0.0
+	var bonus := lf_bonus_quote(diff) if win else 0.0
 	var today := _today()
 	var boost := win and int(lf.get("b_day", -1)) < today
 	# 1.12: XP, rank and challenges, quoted before anything changes.

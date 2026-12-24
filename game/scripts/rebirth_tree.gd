@@ -67,8 +67,8 @@ const DEEP := [
 const DEEP_LEN := 9          # nodes on the deep path; 3 and 6 notable, 9 keystone
 
 # Unlock nodes open new parts of the game. They sit between two branches,
-# linked to both gates, so an early rebirth can reach one (Sol Casino: 80
-# points from the centre, a rebirth at £10B; a first one at £1B gives 51).
+# linked to both gates, so an early rebirth can reach one (Sol Casino: 21
+# points from the centre; a first rebirth gives about 42).
 # id, name, slot (between branch i and i+1), cost, stat, icon
 const UNLOCKS := [
 	["u_casino", "Sol Casino", 0, 6, "u_casino", "coins"],

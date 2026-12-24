@@ -55,7 +55,7 @@ static func effect_text(id: String, rank: int) -> String:
 	## "+6% income" (the Companies track) for `rank` ranks: exactly what
 	## Game.mastery_x multiplies by.
 	var tr := track(id)
-	var words := {"income": "company income" if Kit.desktop else "income", "tap": "tap pay", "rent": "rent", "div": "dividends", "all": "companies, rent, dividends"}
+	var words := {"income": "company income" if Kit.desktop else "income", "tap": "tap pay", "rent": "rent", "div": "dividends", "all": "all income"}
 	return "+%d%% %s" % [roundi(float(tr[3]) * 100.0 * rank), String(words.get(String(tr[2]), String(tr[2])))]
 
 

@@ -8151,15 +8151,17 @@ func _side_weight(game) -> void:
 	var total := 0.0
 	var last := -1.0
 	for k in 5:
-		var lq: float = game.lf_quote("hard", 1)
-		game.lf_start("hard")
+		var df: String = ["normal", "hard", "easy", "hard", "hard"][k]   # bonuses near the cap too
+		var lq: float = game.lf_quote(df, 1)
+		var lb: float = game.lf_bonus_quote(df)
+		game.lf_start(df)
 		game.sim_time += 120.0
-		var r: Dictionary = game.lf_finish("hard", 1, false, 4)
+		var r: Dictionary = game.lf_finish(df, 1, false, 4)
 		var got := float(r["pay"]) + float(r["bonus"])
-		_check(bool(r["ok"]) and absf(float(r["pay"]) - lq) <= lq * 1e-9 + 1e-6, "side: Landfall match %d pays what it quoted (%s)" % [k + 1, game.money_short(got)])
+		_check(bool(r["ok"]) and absf(float(r["pay"]) - lq) <= lq * 1e-9 + 1e-6 and absf(float(r["bonus"]) - lb) <= lb * 1e-9 + 1e-6, "side: Landfall match %d pays what it quoted (%s)" % [k + 1, game.money_short(got)])
 		total += got
 		last = got
-	_check(total <= inc * Data.LF_DAY_CAP_H * 1.000001 and total >= inc * Data.LF_DAY_CAP_H * 0.999 and last == 0.0 and game.lf_quote("hard", 1) == 0.0, "side: a day of Hard wins stops at %d h of income (%s)" % [int(Data.LF_DAY_CAP_H), game.money_short(total)])
+	_check(total <= inc * Data.LF_DAY_CAP_H * 1.000001 and total >= inc * Data.LF_DAY_CAP_H * 0.999 and last == 0.0 and game.lf_quote("hard", 1) == 0.0, "side: a day of wins stops at %d h of income (%s)" % [int(Data.LF_DAY_CAP_H), game.money_short(total)])
 	game.sim_time += 86400.0
 	_check(game.lf_quote("hard", 1) > 0.0, "side: the next day pays again")
 	game.demand_hold = false

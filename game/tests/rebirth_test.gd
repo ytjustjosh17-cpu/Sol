@@ -399,6 +399,12 @@ func _map() -> void:
 		cost += int(RebirthTree.node(String(nid))["cost"])
 	_ok(got == plan.size() and plan0 == plan and g.rbp_free() == 400 - cost and label == "Spend %s points · %d nodes" % [g.group(cost), plan.size()], "Spend points: %d nodes in one tap, the label's cost is the cost (%s)" % [got, label])
 	_ok(g.buy_nodes(plan0) == 0 and page_script.buy_plan(0).is_empty(), "Spend points twice buys nothing more")
+	# The wait line says how long, at today's income.
+	var keep_inc: float = g.income_per_hour
+	g.income_per_hour = 1.0e9
+	_ok(page_script.wait_text(g.net_worth() + 4.8e10) == ", within 2d" or page_script.wait_text(g.net_worth() + 4.8e10).begins_with(", within 2d"), "the wait line says how long (%s)" % page_script.wait_text(g.net_worth() + 4.8e10))
+	_ok(page_script.wait_text(g.net_worth() + 1.0e13) == "", "no time shown past 30 days")
+	g.income_per_hour = keep_inc
 	# Spend by branch: only that branch's nodes, each buys, and the gain shown is the gain.
 	for b in RebirthTree.BRANCHES:
 		g.rebirth["nodes"] = {}

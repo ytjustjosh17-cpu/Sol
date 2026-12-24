@@ -1,5 +1,12 @@
 # Changelog
 
+## A second rebirth worth making
+
+- The second rebirth pays about twice the first. It paid slightly less, for a longer run.
+- "Or wait to £500T for +13%" on Rebirth now says how long that takes.
+- Landfall's first-win bonus shows what it will really pay near the end of a day's pay, and says when the day is paid in full.
+- Mastery's Everything line fits on small phones, and Rivals says "most ever" for your record.
+
 ## Run plans come with steps
 
 - A run plan now has three steps, one at a time, on Goals: Builder asks for 12, then 35, then 60 expansions; Open market for expansions in demand; Race for a net worth. Each pays an hour of reward income.
@@ -9,6 +16,7 @@
 
 - Every node and "Where do the points go?" now show what you really gain, given what you already own. Taps said +222% where the game paid +149%.
 - Mastery ranks are worth what they say: +2% income is +2% on top of everything, where beside the whole tree it came to about +0.2%.
+- Very late rebirths open at up to £100Qa (was £10Qa), so a run with the whole tree is still a real run.
 - Head start says how much money your next run starts with.
 - The tree's + and − no longer cover a node, and the way back to the centre shows once you have moved.
 - The rebirth confirm gives Good time its own line.

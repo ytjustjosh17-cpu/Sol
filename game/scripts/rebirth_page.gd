@@ -126,7 +126,9 @@ func _head_tight() -> bool:
 	## The points, Rebirth and ? don't fit on one line (a big number on a
 	## 320 phone): Rebirth goes under the points.
 	var w := _head_v.size.x if _head_v.size.x > 0.0 else Kit.column_width() - 48.0
-	var need := _rbp.get_minimum_size().x + _go.get_combined_minimum_size().x + 48.0 + 20.0
+	if not Kit.wide:
+		w = minf(w, Kit.page_width() - 56.0)   # the card's real room: a row too wide has already stretched it
+	var need := maxf(_rbp.get_minimum_size().x, _sub.custom_minimum_size.x) + _go.get_combined_minimum_size().x + 48.0 + 20.0
 	return need > w
 
 
@@ -289,7 +291,17 @@ static func short_line() -> String:
 	## The page's one line once a rebirth is open: what waiting would add
 	## (Game.rebirth_forecast), then the run's plan.
 	var f := Game.rebirth_forecast()
-	return "Or wait to %s for +%d%%." % [Game.money_short(float(f["at"])), int(f["pct"])] + ("\n" + plan_short() if plan_short() != "" else "")
+	return "Or wait to %s for +%d%%%s." % [Game.money_short(float(f["at"])), int(f["pct"]), wait_text(float(f["at"]))] + ("\n" + plan_short() if plan_short() != "" else "")
+
+
+static func wait_text(at: float) -> String:
+	## ", within 2d 4h": how long until net worth reaches `at` at today's
+	## income (it grows, so usually sooner). "" when that is over 30 days.
+	var inc := Game.income_per_hour
+	if inc <= 0.0:
+		return ""
+	var s := maxf(0.0, at - Game.net_worth()) / inc * 3600.0
+	return ", within %s" % UI.dur(maxf(60.0, s)) if s <= 30.0 * 86400.0 else ""
 
 
 static func plan_short() -> String:
