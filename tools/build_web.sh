@@ -56,4 +56,15 @@ grep -q "var V='$VER'" build/web/index.html || { echo "The page's version check 
 for f in index.service.worker.js index.manifest.json index.offline.html; do
 	test -s "build/web/$f" || { echo "The offline copy (PWA) is missing: $f"; exit 1; }
 done
+# 1.12.8: the offline copy holds the page as index.html, but the site is opened
+# at "/": with the network off Godot's worker looked for "/", found nothing
+# and the browser showed its own error. Any page visit gets index.html.
+# And a copy cut off half way (game data in, engine not) gave its old game data
+# to a newer release's page: a half copy is dropped, so they come together.
+sw=build/web/index.service.worker.js
+sed -i -e 's/let cached = await cache\.match(event\.request);/let cached = await cache.match(isNavigate ? CACHED_FILES[0] : event.request);/' \
+	-e "s/^\([[:space:]]*\)if (missing) {\$/&\n\1\tawait Promise.all(['index.js'].concat(CACHEABLE_FILES).map((name) => cache.delete(name)));/" "$sw"
+for want in 'cache.match(isNavigate ? CACHED_FILES[0] : event.request)' "await Promise.all(['index.js'].concat(CACHEABLE_FILES)" 'const CACHED_FILES = ["index.html"' 'const CACHEABLE_FILES = ["index.wasm","index.pck"]'; do
+	grep -qF "$want" "$sw" || { echo "The offline copy's worker changed: check its fixes in build_web.sh ($want)"; exit 1; }
+done
 ls -la build/web

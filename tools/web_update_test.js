@@ -9,8 +9,12 @@
 //      itself once nobody has pressed anything for a while, only once per
 //      version (a copy whose game is still old must not reload for ever),
 //      and a tap on the band reloads. Short timings from the address
-//      (?sol_every=2&sol_idle=8) make it quick.
-// Releases are simulated by copying the build and changing its version.
+//      (?sol_every=2&sol_idle=8) make it quick;
+//   5. (1.12.8) a copy cut off half way (only the engine, or only the game
+//      data kept) never holds a player on an old release.
+// Releases are simulated by copying the build and changing its version and its
+// game data (index.pck grows by a few bytes, so the test can tell which one
+// the game loaded). The server sends the live site's own headers.
 //
 //   node tools/web_update_test.js <folder with index.html>
 //   (SOL_WEB_THROTTLE=4 for a slow CPU)
@@ -19,7 +23,9 @@ const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { chromium } = require('playwright');
+const HEADERS = require('./web_headers.js');
 
 const src = path.resolve(process.argv[2] || 'game/build/web');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.json': 'application/json' };
@@ -30,6 +36,7 @@ function ok(cond, what) {
 }
 
 const base = JSON.parse(fs.readFileSync(path.join(src, 'version.json'), 'utf8')).version;
+const packs = {};   // release -> the size of its game data
 function release(name, ver) {
   // A copy of the build that says it is `ver` everywhere a real release would.
   const d = fs.mkdtempSync(path.join(os.tmpdir(), `sol-${name}-`));
@@ -41,6 +48,9 @@ function release(name, ver) {
   fs.writeFileSync(path.join(d, 'index.html'), html);
   const sw = path.join(d, 'index.service.worker.js');
   fs.writeFileSync(sw, fs.readFileSync(sw, 'utf8').replace(/const CACHE_VERSION = '([^']*)'/, `const CACHE_VERSION = '$1-${name}'`));
+  // Godot reads a pack from its start: bytes after its end change nothing.
+  if (name !== 'A') fs.appendFileSync(path.join(d, 'index.pck'), Buffer.alloc(16 * (name.charCodeAt(0) - 64), name));
+  packs[name] = fs.statSync(path.join(d, 'index.pck')).size;
   return d;
 }
 
@@ -51,8 +61,12 @@ function serve() {
       const f = path.join(live, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^([/\\])+/, '') || 'index.html');
       if (!f.startsWith(live) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); }
       r.setHeader('Content-Type', TYPES[path.extname(f)] || 'application/octet-stream');
-      r.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');   // as the live host sends
-      fs.createReadStream(f).pipe(r);
+      for (const k in HEADERS) r.setHeader(k, HEADERS[k]);
+      const body = fs.readFileSync(f);
+      const tag = `"${crypto.createHash('md5').update(body).digest('hex')}"`;
+      r.setHeader('ETag', tag);
+      if (q.headers['if-none-match'] === tag) { r.statusCode = 304; return r.end(); }
+      r.end(body);
     });
     srv.listen(0, '127.0.0.1', () => res(srv));
   });
@@ -73,6 +87,12 @@ async function started(page, s = 60) {
 
 async function build(page) {
   return page.evaluate(() => (document.querySelector("meta[name='sol-build']") || {}).content || 'A').catch(() => '');
+}
+
+async function loaded(page) {
+  // Which release's game data the running game was given.
+  const n = await page.evaluate(() => { const e = performance.getEntriesByType('resource').filter((r) => r.name.endsWith('/index.pck')).pop(); return e ? e.decodedBodySize : 0; }).catch(() => 0);
+  return Object.keys(packs).find((k) => packs[k] === n) || `none (${n} bytes)`;
 }
 
 async function landsOn(page, name, s = 60) {
@@ -123,6 +143,8 @@ async function landsOn(page, name, s = 60) {
   await ctx.setOffline(true);
   await page.reload().catch(() => {});
   ok(await started(page) && (await build(page)) === 'A', 'with the network off, the game still opens');
+  await page.goto(new URL('/', url).href).catch(() => {});
+  ok(await started(page) && (await build(page)) === 'A', 'and from the plain address ("/") too');
   await ctx.setOffline(false);
 
   // A new release goes up. The next visit loads the old copy first, sees
@@ -130,6 +152,7 @@ async function landsOn(page, name, s = 60) {
   live = relB;
   await page.goto(url).catch(() => {});
   ok(await landsOn(page, 'B'), 'after a release, the next visit is the new Sol (not the old offline copy)');
+  ok((await loaded(page)) === 'B', `with the new game data (${await loaded(page)})`);
   ok(await page.evaluate(async () => {
     for (const k of await caches.keys()) {
       const c = await caches.open(k);
@@ -148,6 +171,7 @@ async function landsOn(page, name, s = 60) {
   live = relC;
   await page.evaluate(js).catch(() => {});
   ok(await landsOn(page, 'C'), 'Refresh in the game lands on the newest Sol');
+  ok((await loaded(page)) === 'C', `with its game data (${await loaded(page)})`);
 
   // 4. Left open: the band, one automatic update when idle, a tap on the band.
   // Release D says 99.0.2, but the game inside these copies is still the
@@ -178,6 +202,32 @@ async function landsOn(page, name, s = 60) {
   await page.mouse.click(195, 20);
   ok(await waitFor(async () => navs.length > n1, 15), 'a tap on the band reloads');
   ok(await started(page), 'and the game starts again');
+
+  // 5. The offline copy was cut off (the tab closed while it loaded): only one
+  // of the two big files is in it when a release goes up. Two visits at most
+  // may pass before the new game runs, and it must stay.
+  for (const keep of ['index.pck', 'index.wasm', '']) {
+    live = relA;
+    const c5 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    let p5 = await c5.newPage();
+    for (let i = 0; i < 2; i++) { await p5.goto(url).catch(() => {}); await started(p5); await p5.waitForTimeout(2500); }
+    await p5.evaluate(async (k5) => {
+      for (const k of await caches.keys()) for (const f of ['index.wasm', 'index.pck']) if (f !== k5) await (await caches.open(k)).delete(f);
+    }, keep);
+    await p5.close();
+    live = relB;
+    const got = [];
+    for (let i = 0; i < 3; i++) {
+      p5 = await c5.newPage();
+      await p5.goto(url).catch(() => {});
+      const up = await landsOn(p5, 'B', 30);
+      got.push(up ? await loaded(p5) : 'stuck');
+      await p5.waitForTimeout(2500);
+      await p5.close();
+    }
+    ok(got[0] === 'B' && got[1] === 'B' && got[2] === 'B', `a copy with only ${keep || 'the small files'}: the new release runs (visits got ${got.join(', ')})`);
+    await c5.close();
+  }
 
   await browser.close();
   srv.close();

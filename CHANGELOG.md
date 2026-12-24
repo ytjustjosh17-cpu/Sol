@@ -1,5 +1,11 @@
 # Changelog
 
+## The web game plays offline again
+
+- In a browser, Sol opens without a connection from the second visit on, at the plain address too. The site's own settings had stopped the browser from keeping the engine and the game data.
+- A copy cut off half way is thrown away, so a new version never opens with old game data.
+- For tests: the web tests' servers send the live site's own headers (`tools/web_headers.js`), and the update test changes the game data with each release.
+
 ## Speed round 2
 
 - Coming back after days away is about five times quicker to work out, with exactly the same prices and pay.

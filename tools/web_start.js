@@ -7,6 +7,7 @@
 // what had to download first.
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { chromium } = require('playwright');
+const HEADERS = require('./web_headers.js');   // as the live site sends
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '../game/build/web'));
 const runs = Number(process.argv[3] || 3), mbit = Number(process.argv[4] || 10);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' };
@@ -19,7 +20,7 @@ const srv = http.createServer((q, r) => {
   const f = path.join(dir, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^([/\\])+/, '') || 'index.html');
   if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); }
   const b = pack(f);
-  r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Content-Encoding': 'br', 'Content-Length': b.length, 'Cache-Control': 'public, max-age=0, must-revalidate' });
+  r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Content-Encoding': 'br', 'Content-Length': b.length, ...HEADERS });
   r.end(b);
 });
 const mid = (a) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
