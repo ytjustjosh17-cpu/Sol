@@ -1,5 +1,12 @@
 # Changelog
 
+## A tree you steer, and calmer pages
+
+- Spend points now asks where: a bit of each, or all in one branch, with what each choice gives. Nothing closes for good.
+- Rebirth: two short lines instead of a wall of numbers. The rest is behind ?.
+- Goals starts with what to do today. This week, this month and the season follow.
+- What's new is five short lines, and it no longer puts a red dot on Profile.
+
 ## Run plans
 
 - After a rebirth, pick a plan that changes the rules of the run. Five new ones: Specialist, Open market, Builder, Hands off and Race. Something new opens after each of your first three rebirths.
@@ -144,6 +151,7 @@ Released as v1.12.0.
 - Ask a truce partner to be your ally and share the win. Break it and you are named a traitor.
 - Rivals gang up on a runaway leader, guard their weak borders and use every building.
 - A live feed of what happens, a clearer troop bar, and a short replay of the match at the end.
+
 ## Speed: pages open at once
 
 - Invest, the PC, Roulette, Blackjack and the other later pages are now got ready quietly in the background a moment after the game starts. Opening one the first time no longer stalls (Invest took over a second on a fast PC; now about 30 ms).
@@ -438,6 +446,7 @@ Released as v1.11.2.
 
 - The jackpot is now 1 in 8,000 bets (was 1 in 12,000). To keep every game fair to the house, 3% of wins feeds it (was 2%).
 - Hitting it is now a big moment, phone and PC: the screen dims, the red sun swells and bursts into gold rays, JACKPOT lands in huge letters, the amount counts up and coins shower down. About 3.5 seconds; tap to skip. With Less motion it is a calm fade.
+
 ## Faster start: the game is a bit easier
 
 Released as v1.11.2.

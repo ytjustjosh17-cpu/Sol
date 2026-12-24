@@ -303,6 +303,18 @@ func _run() -> void:
 		await _c4_shots()   # SHOT_ONLY=c4: the run twist choice and the Rebirth page after it (1.9)
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "goals":
+		g.unlock_all()   # SHOT_ONLY=goals: the Goals page, top and bottom
+		_section(GoalsPage.new())
+		await create_timer(1.0).timeout
+		await _shot("15_goals")
+		await _aim(_top(), _top()._season_bar)
+		await _shot("15b_goals_end")
+		ProfilePage._show_whats_new()
+		await create_timer(0.6).timeout
+		await _shot("25_whats_new")
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "c5":
 		await _c5_shots()   # SHOT_ONLY=c5: the Casino night's offer, the Items row and the visit (1.9)
 		quit()
@@ -1383,6 +1395,16 @@ func _c4_shots() -> void:
 	var rp = _top() if not _desk() else _view_page()
 	if rp == null or not rp.has_method("spend_sheet"):
 		rp = _top()
+	rp.spend_sheet()
+	await create_timer(0.6).timeout
+	await _shot("33k_spend_where")
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
+	rp._spend_confirm("emp")
+	await create_timer(0.6).timeout
+	await _shot("33l_spend_confirm")
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
 	rp._explain()
 	await create_timer(0.6).timeout
 	await _shot("33m_help")

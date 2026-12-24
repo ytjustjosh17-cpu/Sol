@@ -626,10 +626,11 @@ static func lose_keep() -> Control:
 	return box
 
 
-static func buy_plan(points: int) -> Array:
+static func buy_plan(points: int, branch := "") -> Array:
 	## What `points` more would buy on the tree now: the cheapest open node,
 	## again and again, with the rules buy_node() uses (linked to one you
 	## own, its own cost, spent from what you have). Ids in buying order.
+	## branch: only that branch's nodes.
 	var owned := {}
 	for n in RebirthTree.nodes():
 		if Game.node_owned(String(n["id"])):
@@ -641,7 +642,7 @@ static func buy_plan(points: int) -> Array:
 		var best_c := 0
 		for n in RebirthTree.nodes():
 			var nid := String(n["id"])
-			if owned.has(nid):
+			if owned.has(nid) or (branch != "" and String(n["branch"]) != branch):
 				continue
 			var c := int(n["cost"])
 			if c > left or (best != "" and c >= best_c):
@@ -704,18 +705,69 @@ func spend_sheet() -> void:
 		Kit.toast("Not enough for a node yet")
 		return
 	Kit.tick()
-	Kit.sheet((spend_text(plan) if Kit.desktop else spend_text(plan).get_slice(" · ", 0)) + "?", "Cheapest first, like %s. Nodes stay forever." % _plan_pick(plan),
-		[{"text": "Buy %d nodes" % plan.size(), "style": "primary", "call": func(): _do_spend(plan)},
+	# Where the points go is the choice: one branch deep, or a little of each.
+	var opts: Array = [["", "A bit of each", null, _nodes_word(plan.size())]]
+	for b in RebirthTree.BRANCHES:
+		var bp := buy_plan(0, String(b[0]))
+		if not bp.is_empty():
+			opts.append([String(b[0]), String(b[1]), null, branch_gain(String(b[0]), bp)])
+	if opts.size() <= 2:   # one branch open: nothing to choose
+		_spend_confirm("")
+		return
+	Kit.pick("Where do the points go?", opts, null, _spend_confirm, "%s to spend. What you don't pick stays open for later." % pts(Game.rbp_free()))
+
+
+func _spend_confirm(branch) -> void:
+	## The chosen branch ("": the cheapest anywhere), its price and what it adds.
+	var plan := buy_plan(0, String(branch))
+	if plan.is_empty():
+		return
+	var fx := plan_fx(plan)
+	var where := "Cheapest first, all over the tree." if String(branch) == "" else "All in %s." % branch_name(String(branch))
+	Kit.sheet((spend_text(plan) if Kit.desktop else spend_text(plan).get_slice(" · ", 0)) + "?", "%s\n%s.\nNodes stay forever." % [where, RebirthTree.describe(fx)],
+		[{"text": "Buy %s" % _nodes_word(plan.size()), "style": "primary", "call": func(): _do_spend(plan)},
 		 {"text": "Not yet", "style": "plain"}])
 
 
-static func _plan_pick(plan: Array) -> String:
-	var pick := String(plan[0])
+static func _nodes_word(n: int) -> String:
+	return "%d node%s" % [n, "" if n == 1 else "s"]
+
+
+static func branch_name(id: String) -> String:
+	for b in RebirthTree.BRANCHES:
+		if String(b[0]) == id:
+			return String(b[1])
+	return ""
+
+
+static func plan_fx(plan: Array) -> Dictionary:
+	## What the nodes of a plan add together.
+	var out := {}
 	for nid in plan:
-		if String(RebirthTree.node(String(nid))["kind"]) != "small":
-			pick = String(nid)
-			break
-	return String(RebirthTree.node(pick)["name"])
+		var fx: Dictionary = RebirthTree.node(String(nid)).get("fx", {})
+		for k in fx.keys():
+			out[k] = float(out.get(k, 0.0)) + float(fx[k])
+	return out
+
+
+# The one figure a branch is about, in a few words (a row is short).
+const GAIN_WORDS := {"income": "income +%d%%", "tap": "taps +%d%%", "rent": "rent +%d%%", "div": "dividends +%d%%",
+	"mine": "mining +%d%%", "rbp": "points +%d%%"}
+
+
+static func branch_gain(id: String, plan: Array) -> String:
+	## "14 nodes · income +84%": what the plan adds to its branch's main figure.
+	var out := _nodes_word(plan.size())
+	for b in RebirthTree.BRANCHES:
+		if String(b[0]) != id:
+			continue
+		var k := String((b[3] as Dictionary).keys()[0])
+		var v := float(plan_fx(plan).get(k, 0.0))
+		if v > 0.0 and GAIN_WORDS.has(k):
+			out += " · " + String(GAIN_WORDS[k]) % roundi(v * 100.0)
+		elif v > 0.0 and k == "away":
+			out += " · +%s h away" % str(snappedf(v, 0.25))
+	return out
 
 
 func _do_spend(plan: Array) -> void:

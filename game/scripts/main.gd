@@ -1184,23 +1184,11 @@ func _show_deal() -> void:
 			Game.decline_deal())
 
 
-static func whats_new_unseen() -> bool:
-	## A new release whose notes haven't been opened (Profile > What's new
-	## sets seen_new when opened). A brand-new (or just reset) game has
-	## nothing to catch up on, so it is marked seen quietly.
-	if String(Game.ui.get("seen_new", "")) == Data.RELEASE:
-		return false
-	if Game.taps == 0 and Game.biz.is_empty():
-		Game.ui["seen_new"] = Data.RELEASE
-		return false
-	return true
-
-
 func _update_badges() -> void:
 	## Few dots: only a reward to claim (Earn: goals and the daily gift,
 	## Profile: achievements, Items or Casino: the free daily spin) or an update. Opening the tab clears its dot
 	## until something new arrives.
-	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 3: (0 if Kit.desktop or not Game.night_offered() else 1) + (0 if Kit.desktop or not Game.wheel_ready() else 1), 4: (0 if Kit.desktop else Game.unclaimed("ach")) + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
+	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 3: (0 if Kit.desktop or not Game.night_offered() else 1) + (0 if Kit.desktop or not Game.wheel_ready() else 1), 4: (0 if Kit.desktop else Game.unclaimed("ach")) + (1 if Updater.has_update() else 0)}
 	# C1: a system that just opened marks where it lives (Goals on Earn,
 	# Property on Invest, the Bank on Profile) until it is looked at. A
 	# computer marks their own sections instead (_gate_sidebar).
@@ -1257,8 +1245,6 @@ static func _dot_why(i: int) -> String:
 		4:
 			if Updater.has_update():
 				parts.append("a new version")
-			if whats_new_unseen():
-				parts.append("what's new")
 		5:
 			var n := Game.unclaimed("goal") + Game.unclaimed("streak")
 			if n > 0:

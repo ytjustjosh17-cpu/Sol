@@ -399,6 +399,25 @@ func _map() -> void:
 		cost += int(RebirthTree.node(String(nid))["cost"])
 	_ok(got == plan.size() and plan0 == plan and g.rbp_free() == 400 - cost and label == "Spend %s points · %d nodes" % [g.group(cost), plan.size()], "Spend points: %d nodes in one tap, the label's cost is the cost (%s)" % [got, label])
 	_ok(g.buy_nodes(plan0) == 0 and page_script.buy_plan(0).is_empty(), "Spend points twice buys nothing more")
+	# Spend by branch: only that branch's nodes, each buys, and the gain shown is the gain.
+	for b in RebirthTree.BRANCHES:
+		g.rebirth["nodes"] = {}
+		g.rebirth["earned"] = 400
+		g._rb_cache = {}
+		var bid := String(b[0])
+		var bplan: Array = page_script.buy_plan(0, bid)
+		var only := true
+		for nid in bplan:
+			only = only and String(RebirthTree.node(String(nid))["branch"]) == bid
+		var fx: Dictionary = page_script.plan_fx(bplan)
+		var before := {}
+		for k in fx.keys():
+			before[k] = g.rb(String(k))
+		var bgot: int = g.buy_nodes(bplan)
+		var same := true
+		for k in fx.keys():
+			same = same and absf(g.rb(String(k)) - float(before[k]) - float(fx[k])) < 1.0e-6
+		_ok(only and bgot == bplan.size() and bgot > 0 and same and g.rbp_free() >= 0, "Spend in %s: %s, as shown" % [String(b[1]), page_script.branch_gain(bid, bplan)])
 	g.rebirth["nodes"] = keep_nodes
 	g.rebirth["earned"] = keep_earned
 	g._rb_cache = {}

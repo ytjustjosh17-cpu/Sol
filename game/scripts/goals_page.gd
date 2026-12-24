@@ -1,8 +1,8 @@
 class_name GoalsPage
 extends Page
-## The season, the rewards calendar, then today's, this week's and this
-## month's goals. The reward shows once, in each header. Wide screens: two
-## columns (see _relayout).
+## What to do now first: rewards to claim, the daily gift, today's goals and
+## the event. Then this week, this month and the season. The reward shows
+## once, in each header. Wide screens: the second half is a second column.
 
 var _day_title: Label
 var _day_note: Label
@@ -41,7 +41,6 @@ func _init() -> void:
 var _cols: AdaptiveCols
 var _left: VBoxContainer
 var _right: VBoxContainer
-var _month_grp: VBoxContainer
 
 
 func build() -> void:
@@ -56,8 +55,26 @@ func build() -> void:
 	body.add_child(_cols)
 	_left = _col_box(_cols)
 	_right = _col_box(_cols)
-	# The weekly season bar first: goals, golden suns and the day's first tap fill it.
-	var sc := card(_left)
+	# Finished goals, season rewards, day milestones and old gifts wait here
+	# for a tap. Calendar gifts and monthly goals claim in their own cards.
+	_left.add_child(GoalsClaims.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
+	_build_calendar()
+	var d := _header(_left)
+	_day_title = d[0]
+	_day_note = d[1]
+	_day_box = card(_left)
+	# 1.10 B4: the city event (or the next one).
+	padded(card(_left), 16, 12).add_child(CityEventCard.new())
+	var w := _header(_right)
+	_week_title = w[0]
+	_week_note = w[1]
+	_week_box = card(_right)
+	var mo := _header(_right)
+	(mo[0] as Label).text = "This month"
+	_month_note = mo[1]
+	_month_box = card(_right)
+	# The weekly season bar last: goals, golden suns and the day's first tap fill it.
+	var sc := card(_right)
 	var sp0 := padded(sc, 16, 6)
 	# The whole card is one tap: its sheet says what each prize is and how
 	# points come (the icons alone said nothing, a3 L20).
@@ -93,27 +110,6 @@ func build() -> void:
 	_season_hint = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.add_child(_season_hint)
-	_build_calendar()
-	# Finished goals, season rewards, day milestones and old gifts wait here
-	# for a tap. Calendar gifts and monthly goals claim in their own cards.
-	_right.add_child(GoalsClaims.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
-	# 1.10 B4: the city event (or the next one), above today's goals.
-	padded(card(_right), 16, 12).add_child(CityEventCard.new())
-	var d := _header(_right)
-	_day_title = d[0]
-	_day_note = d[1]
-	_day_box = card(_right)
-	var w := _header(_right)
-	_week_title = w[0]
-	_week_note = w[1]
-	_week_box = card(_right)
-	_month_grp = _col_box(null)
-	var mo := _header(_month_grp)
-	(mo[0] as Label).text = "This month"
-	_month_note = mo[1]
-	_month_box = card(_month_grp)
-	_relayout()
-	Kit.layout_changed.connect(func(_l: bool): _relayout.call_deferred())
 
 
 func _col_box(into: Control) -> VBoxContainer:
@@ -124,19 +120,6 @@ func _col_box(into: Control) -> VBoxContainer:
 	if into != null:
 		into.add_child(v)
 	return v
-
-
-func _relayout() -> void:
-	## Two columns only when each gets about 300 units (Kit.cols_for), so
-	## goal names aren't cut short. This month sits under the calendar when
-	## there are two, and last of all (as on a phone) when there is one.
-	var n := Kit.cols_for(Kit.column_width(), 2)
-	_cols.columns = n   # after AdaptiveCols' own reflow (this runs deferred)
-	var to := _left if n >= 2 else _right
-	if _month_grp.get_parent() != to:
-		if _month_grp.get_parent() != null:
-			_month_grp.get_parent().remove_child(_month_grp)
-		to.add_child(_month_grp)
 
 
 func entered() -> void:
@@ -384,7 +367,7 @@ func _fill_month(goals: Array) -> void:
 			"done": g["done"], "money": false}
 		var idx := i
 		var waiting: bool = g["done"] and not g["claimed"]
-		_month_box.add_child(GoalRow.new(t, float(g["reward"]) if waiting else -1.0, func(): _claim_month(idx)))
+		_month_box.add_child(GoalRow.new(t, float(g["reward"]) if waiting else -1.0, func(): _claim_month(idx), true))
 
 
 func _claim_month(i: int) -> void:
@@ -442,7 +425,7 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 	for i in range(order.size()):
 		if i > 0:
 			separator(box, 52)
-		box.add_child(GoalRow.new(order[i]))
+		box.add_child(GoalRow.new(order[i], -1.0, Callable(), box == _week_box))
 
 
 # ---- desktop (Kit.desktop) -------------------------------------------------------
@@ -947,13 +930,14 @@ class GoalRow extends Button:
 		## Done, or full and waiting in To claim: either way nothing left to do.
 		return bool(task["done"]) or float(task["progress"]) >= float(task["goal"])
 
-	func _init(task: Dictionary, claim_amt := -1.0, on_claim: Callable = Callable()) -> void:
+	func _init(task: Dictionary, claim_amt := -1.0, on_claim: Callable = Callable(), short := false) -> void:
+		## short: no "how" line (this week and month; today's rows teach it).
 		t = task.duplicate()
 		t["done"] = finished(task)
 		var waiting := claim_amt >= 0.0 and on_claim.is_valid()
 		var stay := STAY.has(String(t["id"]))
 		var how := Data.goal_how(String(t["id"]))
-		var tall: bool = how != "" and not t["done"]
+		var tall: bool = how != "" and not t["done"] and not short
 		custom_minimum_size = Vector2(0, 56 if t["done"] else (84 if tall else 64))
 		focus_mode = Control.FOCUS_NONE
 		flat = true
@@ -986,7 +970,7 @@ class GoalRow extends Button:
 		if tall:
 			hl = UI.label(how, UI.FS_CAPTION, UI.SUB)   # what to do and where
 			hl.name = "How"
-			hl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # big text on a narrow phone: it wraps and the row grows
 			hl.position = Vector2(52, 36)
 			hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(hl)
@@ -1020,7 +1004,10 @@ class GoalRow extends Button:
 			cnt.position = Vector2(right - cw, (size.y - chh) / 2.0 if waiting else (17.0 if done else 14.0))
 			l.size = Vector2(maxf(0.0, right - cw - 12 - 52), 22)
 			if hl:
-				hl.size = Vector2(maxf(0.0, size.x - 16.0 - 52.0), 18)
+				var hw := maxf(1.0, size.x - 16.0 - 52.0)
+				var hh := hl.get_theme_font("font").get_multiline_string_size(hl.text, HORIZONTAL_ALIGNMENT_LEFT, hw, hl.get_theme_font_size("font_size")).y
+				hl.size = Vector2(hw, hh)
+				custom_minimum_size.y = maxf(84.0, 36.0 + hh + 28.0)
 			if chev:
 				chev.position = Vector2(size.x - 14 - 16, 16.0)   # level with the count, not between the title and the bar
 			queue_redraw())
