@@ -173,3 +173,30 @@ Counts after removing repeats: 1 high, 15 medium, about 45 low. No working explo
 | H14 | low | Wording | Profile's loan "left" didn't match the Bank; "1 days played gift" | fixed |
 | H15 | low | Saves | A code whose first letter a phone made small was refused | fixed |
 | H16 | low | Start | Items named the casino page, so it loaded at start | fixed |
+
+## Wave 4: 7 testers (round 4, on 1.12.9 with the new Blueprints, run plans, spend by branch, lazy pages and offline web)
+
+Fresh eyes: run plans and the tree, the speed changes (pages built late), a new player, a computer player, the offline web game, big text on small phones, and a day 5 player coming back after 2 and 7 days. Plus an exploit hunter.
+
+Counts after removing repeats: 3 high, about 27 medium, about 40 low. One working exploit (a job started just before a rebirth was paid in full), fixed.
+
+| ID | Sev | Area | Bug | Status |
+|---|---|---|---|---|
+| J1 | high | Computer, web | A sleep, a hidden tab or a window left in the background paid almost nothing on return (since 1.12.8) | fixed, shipped in 1.12.9 |
+| J2 | high | Computer | A row's Buy (and a home card's button) also opened the company beside it | fixed (1.12.11) |
+| J3 | high | Web | Update while offline wiped the offline copy | fixed (1.12.11) |
+| J4 | high | Rebirth | Spend by branch bought on a double tap | fixed |
+| J5 | high | Big text | Rebirth branch names cut to two letters; second lines invisible on Profile, Megaprojects, the away card and Items | fixed (fit_test fails any clipped wrapping label) |
+| J6 | medium | Exploit | A job started just before a rebirth was paid in full | fixed (paid for the time run) |
+| J7 | medium | Web | No offline copy after an update, or after one visit; taps lost on a quick reload | fixed (1.12.11) |
+| J8 | medium | Rebirth | Head start and tap words didn't match what is paid; plan choice closed silently; forecast left out the plan | fixed |
+| J9 | medium | Earn | Goals advanced while locked; offers never lapsed; the week-away secret paid silently; away cap said 10h for 10h 15m | fixed |
+| J10 | medium | Guide | Step 3 didn't say to open a company; the ring and card floated over pages covering Earn | fixed |
+| J11 | medium | Big text | Wheel's Close off the sheet; Stocks sort, coin, property, casino stats too wide or cut; away card buttons under the tab bar | fixed |
+| J12 | medium | Invest | Coin swing read as earnings ("11% a day"); "on your PC" though the phone buys | fixed |
+| J13 | medium | Casino | Casino night ended on one Back or a tab, with no question | fixed |
+| J14 | medium | Lazy pages | Roulette's mat broke after turning; Stocks rows lost lines | fixed |
+| J15 | low | Wording | Bank chips and toasts, Goals times and hints, blueprint tip, "+1 golden sun" for two, "pts" | fixed |
+| J16 | medium | Computer | Locked Casino opens as a side panel; Stocks market below the fold | left (layout work for a later batch) |
+| J17 | low | Many | Earn Next line cut at 360 after a rebirth; deal title cut; rebirth map legend overlaps; Landfall Enter on the leave box; F1 keys; Recent after rebirth | left (low, logged for the next round) |
+| J18 | low | Rebirth | Plan effects not shown on Business, Property, Miner or Head office; "+1 h" offered under Hands off | left (needs a design call) |

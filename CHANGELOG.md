@@ -1,5 +1,20 @@
 # Changelog
 
+## Bug hunt round 4: plans, small phones, time away
+
+- Run plans warn before the choice closes ("Choose before your 4th company or in 45m: Calm otherwise"), say when one was picked for you, and show their effect on the Rebirth page and in its forecast.
+- Head start says the level you really start at, and from your next rebirth. Two golden suns read as two.
+- Head office and the away card show away time with minutes (10h 15m). The away details list every line, locked coins too.
+- Borrow opens on the term the Bank card names. Pay back's quick amounts read 25% 50% 75% All. Paused term rows say so.
+- Goals: times read the same way ("3d 15h left"), a finished week no longer offers more, and hints fit what you have.
+- Earn's goals wait until Goals opens. A company offer lapses after 30 minutes, so its price is never stale.
+- The back-after-a-week secret now shows its message.
+- Big text on small phones: rebirth branch names, Profile's points line, Megaprojects perks, the away card's buttons, the daily wheel's Close, Stocks' sort, coin, property, casino stats, lobby, Rivals and saves rows all fit or wrap.
+- Coins say "Swings 11% a day", so a price swing never reads as earnings.
+- Casino night asks before Back or another tab ends it.
+- The guide's ring and card wait while a page covers Earn.
+- Spend by branch can't buy on a double tap. Roulette's mat survives turning the phone. Stocks rows keep their lines.
+- Rebirth pays a running job only for the time it has run.
 ## Less on screen
 
 - Business on a computer: each company's share of the income is a column in the table (it had a panel that listed every company again), and Service all shows only when a company needs it.

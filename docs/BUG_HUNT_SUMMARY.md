@@ -1,10 +1,16 @@
 # Bug hunt: what we found and fixed
 
-Round 1. 25 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Four rounds. 52 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- Time away on a computer or in a browser is paid again after a sleep or a hidden tab.
+- The away card shows away time with minutes, and its details list every line.
+- Goals only count once Goals is open.
+- A company offer runs out after 30 minutes, so its price is never old.
+- The back-after-a-week secret shows its message.
+- The guide says to open a company, and its ring waits while a page covers Earn.
 - The away card shows how much went to your loan.
 - The away card shows the 8 hour limit on its face.
 - The wait to your next buy on the away card stays up to date.
@@ -22,6 +28,8 @@ Left (why):
 ## Business
 
 Fixed:
+- On the computer, a row's Buy just buys. It no longer opens the company too.
+- Head office shows away time with minutes.
 - Fill all shows the true price with Budget or Premium units.
 - On the computer, fast clicks on different rows all work.
 - The company page fits when the Service button shows.
@@ -37,6 +45,11 @@ Left (why):
 ## Invest
 
 Fixed:
+- Coins say how much the price swings, so it never reads as earnings.
+- Borrowing no longer lowers your net worth by interest not yet paid.
+- The loan card sits at the top of the Bank.
+- Borrow opens on the term the Bank suggests.
+- On the computer, a home's upgrade button just upgrades.
 - Moving the clock back and forward no longer pays dividends twice.
 - The Miner says the real fee (0.5%).
 - The Bank's help text about Auto deposit is right.
@@ -51,6 +64,9 @@ Left (why):
 ## Casino
 
 Fixed:
+- The bet steps no longer jump from £1K to all your chips.
+- Casino night asks before you leave it.
+- On short phones every game's main button is on screen.
 - All in, Half and Max always place the bet.
 - The smallest bet is never more than a win can pay.
 - A capped win says so.
@@ -58,7 +74,7 @@ Fixed:
 - Autospin stops when chips run out, with no pop-up.
 - Autospin keeps a steady pace with Reduce motion on.
 - Buy chips no longer shows a minus amount.
-- Big text fits on small phones: Sic Bo, the bet bar, the daily wheel, Tower and Crash.
+- Big text fits on small phones: Sic Bo, the bet bar, the daily wheel, Tower, Crash, the lobby and stats.
 - The rakeback, jackpot and autospin wording is right.
 
 Left (why):
@@ -74,7 +90,7 @@ Fixed:
 - The computer says Click, not Tap.
 
 Left (why):
-- None.
+- On the computer, a locked Casino opens as a side panel: a later batch.
 
 ## Landfall
 
@@ -91,6 +107,11 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- A job started just before a rebirth is paid only for the time it ran.
+- Spend points can't buy on a double tap.
+- Head start says the level you really start at.
+- Run plans warn before the choice closes and show what they change.
+- Branch names show in full on small phones.
 - A running shipping or building job is paid at rebirth.
 - The Good time line is honest about early rebirths.
 - Sprint says how long your last run took.
@@ -101,11 +122,14 @@ Fixed:
 - Damaged backup codes get a clear message.
 
 Left (why):
-- None.
+- Plan effects on the Business, Property and Miner pages: needs a design call.
 
 ## Web
 
 Fixed:
+- Going offline during an update keeps the offline copy.
+- The game opens offline after one visit, and after each update.
+- A reload straight after tapping keeps your taps.
 - Long messages wrap and stay on the screen.
 - Messages sit at the bottom, clear of your cash and titles.
 - The browser's Back button closes sheets and pages.
