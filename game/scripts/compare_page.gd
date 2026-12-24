@@ -63,6 +63,7 @@ func refresh() -> void:
 			r.pressed.connect(func(): _tap(k))
 			Kit.press_fx(r)
 			_list.add_child(r)
+			r.wrap_sub()   # "Stage 4 · 12h 4m · In demand" on a fold's cover
 			_rows.append(r)
 		if _opts.is_empty():
 			var e := Row.new("", "", false)

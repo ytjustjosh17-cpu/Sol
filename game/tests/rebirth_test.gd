@@ -839,6 +839,55 @@ func _plan_words() -> void:
 	_ok(all_plan.size() > 200 and all_plan.size() == n_all and took < 1000, "Spend all has no hidden limit (%d of %d nodes, %d ms)" % [all_plan.size(), n_all, took])
 	g.rebirth["earned"] = 0
 	g._rb_cache = {}
+	# Compare (phones): one line a branch, only what can be bought, and a tap never buys.
+	_ok(RebirthPage.next_nodes().is_empty(), "no points: nothing to compare")
+	g.rebirth["earned"] = 191
+	g._rb_cache = {}
+	var nx: Array = RebirthPage.next_nodes()
+	var seen_b := {}
+	var bad_n := ""
+	for n in nx:
+		if seen_b.has(n["branch"]) or not g.node_open(String(n["id"])) or g.node_owned(String(n["id"])) or int(n["cost"]) > g.rbp_free():
+			bad_n = String(n["id"])
+		seen_b[n["branch"]] = true
+	_ok(nx.size() >= 8 and bad_n == "", "Compare: one node a branch, each one you can buy (%d) %s" % [nx.size(), bad_n])
+	if not kit_desktop():
+		var kc = root.get_node("Kit")
+		var cp = RebirthPage.new()
+		root.add_child(cp)
+		for i in 4:
+			await process_frame
+		_ok(cp._next.visible and cp._spend.visible and absf(cp._next.global_position.y - cp._spend.global_position.y) < 1.0, "Compare sits beside Spend, so the map keeps its height")
+		cp.next_sheet()
+		await create_timer(0.6).timeout
+		var lines := 0
+		var cut := ""
+		for b in root.find_children("*", "Button", true, false):
+			if b.get_node_or_null("Value") != null and (b as Button).is_visible_in_tree():
+				lines += 1
+				var f: Font = b.get_theme_font("font")
+				var fz: int = b.get_theme_font_size("font_size")
+				var sb: StyleBox = b.get_theme_stylebox("normal")
+				var room: float = b.size.x - sb.content_margin_left - sb.content_margin_right
+				if f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fz).x > room + 0.5 and (b.autowrap_mode == TextServer.AUTOWRAP_OFF or f.get_multiline_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, room, fz).y > b.size.y - sb.content_margin_bottom):
+					cut = b.text
+		_ok(lines == nx.size() and cut == "", "Compare shows every line whole (%d) %s" % [lines, cut])
+		var owned_n: int = (g.rebirth["nodes"] as Dictionary).size()
+		kc.close_top()
+		await create_timer(0.6).timeout
+		cp._on_node(String(nx[0]["id"]))
+		await create_timer(0.4).timeout
+		_ok(kc.has_open() and (g.rebirth["nodes"] as Dictionary).size() == owned_n, "a line opens the node's sheet and buys nothing")
+		kc.close_top()
+		await create_timer(0.6).timeout
+		g.rebirth["earned"] = 0
+		g._rb_cache = {}
+		cp.refresh()
+		_ok(not cp._next.visible and not cp._btns.visible, "nothing to buy: no Compare, no gap")
+		cp.queue_free()
+		await process_frame
+	g.rebirth["earned"] = 0
+	g._rb_cache = {}
 	# The rebirth sheet names the megaproject it would cut short.
 	_ok(RebirthPage.lose_short() == RebirthPage.LOSE_SHORT, "nothing said about megaprojects without one")
 	g.mega = {String(D.MEGAPROJECTS[0]["id"]): {"stage": 1, "perks": ["income"], "until": 0.0, "paid": 1.0}}

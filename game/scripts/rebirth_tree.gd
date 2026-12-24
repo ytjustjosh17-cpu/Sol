@@ -484,7 +484,7 @@ const REAL_WORDS := {"income": "Company income +%s", "rent": "Rent +%s", "div": 
 
 static func _full(real: Dictionary, k: String) -> String:
 	## Said beside a gain that is held by the game's limit today.
-	return " · at limit" if real.has(k + "_full") else ""
+	return " · adds nothing yet" if real.has(k + "_full") else ""
 
 
 static func _describe_real(fx: Dictionary, real: Dictionary, owned: bool) -> String:

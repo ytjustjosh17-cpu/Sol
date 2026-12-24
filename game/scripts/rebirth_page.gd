@@ -9,6 +9,8 @@ var _sub: Label
 var _wait: Label   # what the points buy, and the forecast (C2)
 var _good: Label   # C2: "Good time", when Game.rebirth_good_time() says so
 var _go: Button
+var _next: Button    # phones: what you can buy, one line a branch
+var _btns: Control   # Spend points and Compare
 var _spend: Button   # 1.10 B2: Spend points, cheapest nodes first, in one tap
 var _view: TreeView
 var _top_panel: Control
@@ -85,7 +87,21 @@ func build() -> void:
 	_spend.visible = false
 	_spend.pressed.connect(spend_sheet)
 	Kit.press_fx(_spend)
-	_head_v.add_child(_spend)
+	_spend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Side by side, so the map keeps its height (a very narrow card wraps them).
+	var btns := HFlowContainer.new()
+	btns.add_theme_constant_override("h_separation", 8)
+	btns.add_theme_constant_override("v_separation", 8)
+	btns.add_child(_spend)
+	_next = UI.pill("Compare", UI.RAISED, UI.TEXT, 15, 20)
+	_next.name = "CompareNodes"
+	_next.custom_minimum_size = Vector2(0, 48)
+	_next.visible = false
+	_next.pressed.connect(next_sheet)
+	Kit.press_fx(_next)
+	btns.add_child(_next)
+	_btns = btns
+	_head_v.add_child(btns)
 	_view = TreeView.new()
 	_view.node_tapped.connect(_on_node)
 	body.add_child(_view)
@@ -745,7 +761,48 @@ static func spend_text(plan: Array) -> String:
 	return "Spend %s · %d nodes" % [pts(cost), plan.size()]
 
 
+static func next_nodes() -> Array:
+	## The cheapest node you can buy now in each branch, cheapest first.
+	var free := Game.rbp_free()
+	var by := {}
+	for n in RebirthTree.nodes():
+		var id := String(n["id"])
+		if id == "core" or int(n["cost"]) > free or Game.node_owned(id) or not Game.node_open(id):
+			continue
+		var b := String(n["branch"])
+		if not by.has(b) or int(n["cost"]) < int(by[b]["cost"]):
+			by[b] = n
+	var out: Array = by.values()
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		return int(x["cost"]) < int(y["cost"]) if int(x["cost"]) != int(y["cost"]) else String(x["id"]) < String(y["id"]))
+	return out
+
+
+func next_sheet() -> void:
+	## What each would give and its price, so they can be compared without
+	## opening them one by one. A line opens the node's own sheet: it never buys.
+	Kit.tick()
+	var opts: Array = []
+	for n in next_nodes():
+		opts.append([String(n["id"]), RebirthTree.describe(n["fx"], Game.rb_real(n["fx"])), null, pts(int(n["cost"]))])
+	if opts.is_empty():
+		return
+	Kit.pick("What you can buy", opts, null, _on_node, "The next one in each branch. %s to spend." % pts(Game.rbp_free()))
+
+
 func _refresh_spend() -> void:
+	_refresh_spend_btn()
+	if _next == null:
+		return   # a computer: the panel beside the map
+	_next.visible = not tree_complete() and next_nodes().size() >= 2   # one alone: nothing to compare
+	_btns.visible = _spend.visible or _next.visible
+	if _next.visible and _spend.visible:
+		var room := minf(Kit.column_width(), Kit.page_width()) - 56.0
+		if _spend.get_combined_minimum_size().x + _next.get_combined_minimum_size().x + 8.0 > room:
+			_spend.text = _spend.text.get_slice(" · ", 0)   # both on one line: the sheet says how many
+
+
+func _refresh_spend_btn() -> void:
 	if _spend == null:
 		return
 	if tree_complete():

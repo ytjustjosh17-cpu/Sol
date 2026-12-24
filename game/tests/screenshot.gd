@@ -1060,6 +1060,12 @@ func _run() -> void:
 	await _view("rebirth", func(): return RebirthPage.new())
 	await create_timer(0.4 if _desk() else 1.0).timeout   # (phones: as before)
 	await _shot("33_rebirth_tree")
+	if not _desk():
+		_view_page().next_sheet()
+		await create_timer(1.0).timeout
+		await _shot("33q_tree_compare")
+		root.get_node("Kit").close_top()
+		await create_timer(0.8).timeout
 	_view_page()._on_node("emp_t4")
 	await _shot("34_tree_node")
 	root.get_node("Kit").close_top()

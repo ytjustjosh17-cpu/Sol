@@ -965,6 +965,15 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false, 
 				v.clip_text = true
 		else:
 			right += vw + 16.0
+	# A name too long for the row's whole width wraps, never "...".
+	if width > 0.0:
+		var nfont: Font = UI.SEMI if chosen else UI.REG
+		var nroom := width - left - right - 2.0
+		if nfont.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > nroom:
+			b.clip_text = false
+			b.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.custom_minimum_size.y += nfont.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, nroom, fs).y - nfont.get_height(fs)
 	var idle := UI.box(Color(0, 0, 0, 0), 12)
 	idle.content_margin_left = left
 	idle.content_margin_right = right
