@@ -1165,8 +1165,8 @@ var _was_picking := false
 
 func _told_missed() -> void:
 	## A toast when the run plan's choice closes by itself, whatever page is up.
-	if _was_picking and RebirthPage.plan_missed():
-		Kit.toast(RebirthPage.PLAN_MISSED)
+	if _was_picking and Game.plan_missed():
+		Kit.toast(Data.PLAN_MISSED)   # (the page itself would load at start)
 	_was_picking = Game.twist_picking()
 
 

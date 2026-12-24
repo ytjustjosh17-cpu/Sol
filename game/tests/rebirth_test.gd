@@ -452,6 +452,7 @@ func _map() -> void:
 	for start in [0, 300, 3000]:
 		if start == 300:   # from here on with two cheap homes: most of their rent is leases, which the tree doesn't lift
 			g.unlock_all()
+			g.props = {}   # (a leftover save may own some)
 			g.cash = 1.0e12
 			g.buy_property(0)
 			g.buy_property(1)

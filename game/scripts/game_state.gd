@@ -13418,6 +13418,12 @@ func run_twist_x(key: String) -> float:
 	return float(run_twist().get(key, 1.0))
 
 
+func plan_missed() -> bool:
+	## The plan choice closed by itself, so this run is Calm (a pick, Calm
+	## too, clears counters.twist_pick).
+	return float(counters.get("twist_pick", 0.0)) > 0.0 and not twist_picking() and run_twist_i() == 0
+
+
 func plan_note(page: String) -> String:
 	## This run's plan rule for a page it changes ("Landlord: Rent ×2.
 	## Companies earn 15% less."), "" on every other page and on a Calm run.

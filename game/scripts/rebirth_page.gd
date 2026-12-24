@@ -305,13 +305,13 @@ static func wait_text(at: float) -> String:
 	return ", within %s" % UI.dur(maxf(60.0, s)) if s <= 30.0 * 86400.0 else ""
 
 
-const PLAN_MISSED := "No plan picked in time: this run is Calm."
+const PLAN_MISSED := Data.PLAN_MISSED
 
 
 static func plan_missed() -> bool:
 	## The choice closed by itself (an hour, or a 4th company): Calm was taken
 	## for you. A pick, Calm too, clears counters.twist_pick.
-	return float(Game.counters.get("twist_pick", 0.0)) > 0.0 and not Game.twist_picking() and Game.run_twist_i() == 0
+	return Game.plan_missed()
 
 
 static func choose_by_line() -> String:

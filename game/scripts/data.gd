@@ -1172,6 +1172,7 @@ const PLAN_STEPS := {
 	"race": ["worth", "Reach a net worth of %s", [1000000, 10000000, 100000000]],
 }
 const PLAN_STEP_H := 1.0
+const PLAN_MISSED := "No plan picked in time: this run is Calm."
 # The pages that say a plan's rule while it runs (Game.plan_note): "biz"
 # Business, "rent" Property, "mine" the Miner, "office" Head office.
 const PLAN_PAGES := {

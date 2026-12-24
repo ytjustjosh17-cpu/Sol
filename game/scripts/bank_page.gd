@@ -127,6 +127,7 @@ func build() -> void:
 		var rate := float(r["rate"])
 		orow.pressed.connect(func(): _open_term_sheet(d, rate))
 		oc.add_child(orow)
+		orow.wrap_sub()   # the week's figure wraps on a small phone, never "..."
 		_opt_rows.append([orow, d, rate])
 	_run_card = card()
 	_run_card.visible = false
