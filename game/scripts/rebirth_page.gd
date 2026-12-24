@@ -417,9 +417,10 @@ static func hold_taps(root: Control, ms := 800) -> void:
 	if held.is_empty():
 		return
 	root.set_meta("taps_held", true)
+	var rid := root.get_instance_id()   # an id, not the sheet: it may close (and go) before the time is up
 	Kit.get_tree().create_timer(float(ms) / 1000.0).timeout.connect(func():
-		if is_instance_valid(root):
-			root.set_meta("taps_held", false)
+		if is_instance_id_valid(rid):
+			instance_from_id(rid).set_meta("taps_held", false)
 		for h in held:
 			if is_instance_valid(h[0]):
 				(h[0] as Control).mouse_filter = h[1])
