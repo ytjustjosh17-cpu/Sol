@@ -5,6 +5,9 @@ Eight rounds. More than 100 play-testers played the game on phones, tablets, the
 ## Earn
 
 Fixed:
+- Event, daily and monthly goals can always be done.
+- The guide restarts after a reset, points at the right thing and stays off the away card.
+- The tower stays when you turn the phone on another tab.
 - A new player on a sideways phone no longer gets a frozen game.
 - After time away, the head start fades as your run earns, as it does in play.
 - Goals count down to your own midnight; a late month only asks for what fits.
@@ -38,6 +41,8 @@ Left (why):
 ## Business
 
 Fixed:
+- Builds, demand, sales and Compare pay what they show, also after a restart.
+- On the computer, a company's upgrade steps fold away until you can buy one.
 - The business x2 doubles your companies only, never dividends or mining at their limit.
 - A company you sell in the middle of a job pays for the time done.
 - A company's page closes when that company is gone.
@@ -63,6 +68,8 @@ Left (why):
 ## Invest
 
 Fixed:
+- The Bank says "if you relock": terms never renew on their own.
+- On a fold's narrow screen, the Bank's Max and Lock buttons stay inside their card.
 - A double tap can't break a fixed term by mistake.
 - On the computer, one click buys one home.
 - Buying a lot of one share warns you if your other sectors stop counting.
@@ -85,6 +92,10 @@ Left (why):
 ## Casino
 
 Fixed:
+- Crash: Auto stop pays as the climb passes it, so nothing gives the result away.
+- A bet never leaves your chips below zero.
+- Roulette, Sic Bo, Blackjack and Races keep a table you can play on small screens.
+- A Queen no longer looks like a 0.
 - The win limit only cuts your winnings. A tie gives your whole bet back.
 - The daily wheel's slices are as big as their real chances.
 - Each slot's rules explain its swings in one line.
@@ -115,6 +126,10 @@ Left (why):
 ## PC
 
 Fixed:
+- VidTube on a phone shows each video's title, views and money. More opens the rest.
+- Stocks and Coin Wallet lose the empty strip on top.
+- My PC's Buy button stays in view on a small screen.
+- The Start menu shows when there are more apps below.
 - A second question opened from the first keeps the keyboard too.
 - Enter never chooses Delete.
 - Windows no longer stick to the mouse.
@@ -152,6 +167,10 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- Rebirth's "?" on a phone is three short rows.
+- The run plan says exactly when the choice closes.
+- Stats on a computer is one table, with zeros hidden.
+- Settings opens quicker.
 - A Race that runs out of time keeps its first-go bonus.
 - A changed clock can't leave a megaproject stuck.
 - A rebirth tapped by mistake can be undone with the copy from before it.
@@ -210,6 +229,8 @@ Left (why):
 ## Every screen
 
 Fixed:
+- Buy, Sell, Lock and Convert stay in view on small screens.
+- Titles are no longer greyed at the top of the Casino and My PC.
 - After turning your phone, every page scrolls to the end again.
 - Long messages show every line.
 - Swiping over a money slider scrolls. It no longer changes the amount.
