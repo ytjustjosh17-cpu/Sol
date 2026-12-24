@@ -1,15 +1,34 @@
 # Changelog
 
-## Turning and keys stay fixed
+## Bug hunt round 7: five teams at once
 
+Earn and Business
+- Mastery's Rent ranks now really raise your rent, and rent perks lift all of it.
+- A double tap on the last unit no longer starts an expansion too, and a quick double tap on a company can't buy on the page it opens.
+- Sell a company in the middle of a job and you're paid for the time done.
+- Compare, the tree and the rebirth forecast show what you will really get.
+- Goals count down to your own midnight, and a month started late only asks for what still fits.
+- The away card stays until you've read it. Records: Best trade leaves out mined coins, and Best company is always kept. Profile's Money list adds up to your net worth.
+
+Rebirth
+- Later rebirths open a little higher, so a run played flat out can't end in under an hour. The run you are on keeps its target.
+- A Race that runs out of time keeps its first-go bonus. Megaprojects show the perk being built, and a changed clock can't leave one stuck.
+- A rebirth keeps the run before it as an older copy, so a rebirth tapped by mistake can be undone; going back, goals done since start again and a megaproject stage keeps its time.
 - Rebirth's "?" only says it's a good time when it is, and "Need 1 more point" reads right.
-- Plinko on a computer: every ball that lands shows in This visit, lost ones too.
-- A rebirth keeps the run before it as an older copy, so a rebirth tapped by mistake can be undone to that moment.
-- Going back to an older copy: goals done since start again (they can be done and paid once), and a megaproject stage keeps the time it had.
-- On a computer, Enter on a focused button in a question presses it once (it could press twice), and a question's named button (Lock, a trade) keeps the focus.
-- Deleting a recording or an email: Enter means Keep.
-- An open question moves with the screen when a tablet turns, and the Bank fits again after going from a tablet to a phone-sized window.
-- New standing tests turn the device mid-round in every casino game, Landfall, the camera games and every kind of sheet, and walk Tab, Enter and Esc through 44 questions on a computer.
+
+Casino and Landfall
+- A Tower climb still in play isn't counted as a loss; Crash and poker say what came back when you leave.
+- Free spins are saved at once and keep the bet that won them; typing a bet stops autospin.
+- Capped wins are said before the spin; 21 after a split isn't a Blackjack; race odds are never rounded up.
+- Landfall's Daily matches count as the Daily map, and a clock set back keeps the day's pay cap.
+- Plinko on a computer lists every ball in This visit, lost ones too.
+
+Every screen
+- Long messages show every line and word; swiping over a money slider scrolls.
+- After turning your phone every page scrolls to the end again; split screens, folds and small computer windows fit (Earn, Camera, Plinko, roulette, the wheel, video poker, Items, Stocks, Coin Wallet, races, Profile).
+- On a computer, a question (and a second one opened from it) keeps the keyboard: Enter presses it once and never a button behind; Delete is never Enter's choice. My PC windows no longer stick to the mouse.
+- Turning a tablet keeps an open question on screen; the Bank fits after going from a tablet to a phone-sized window.
+- (Tests) Standing tests turn the device mid-round everywhere and walk the keyboard through 44 questions; a screens test covers every device.
 
 ## One thing at a time
 
