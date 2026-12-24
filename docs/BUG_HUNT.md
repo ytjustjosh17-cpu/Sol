@@ -148,3 +148,28 @@ Counts after removing repeats: 2 high, 16 medium, about 25 low. No working explo
 | G20 | low | PC | A blocked part showed a wait-for-cash chip | fixed |
 | G21 | low | Profile | No loan row in the money list | fixed |
 | G22 | low | Rivals | The pinned You row hides the rival above you | fixed |
+
+## Wave 3: 8 testers (round 3, on the 1.12.5 code with round 3's first fixes)
+
+Fresh eyes: a new player who closes and reopens mid-guide, Extra text on 320 and 360 phones, a computer player with mouse and keys, day 3 and day 12 players, sideways phones and a fold cover, saves and time away. Re-test: the casino. Plus an exploit hunter who also mashed 6,500 taps.
+
+Counts after removing repeats: 1 high, 15 medium, about 45 low. No working exploit, no crash, no lost progress.
+
+| ID | Sev | Area | Bug | Status |
+|---|---|---|---|---|
+| H1 | high | Casino | The − and + bet steps stuck at £1K, then jumped to all your chips (powers of ten off by a hair); also big numbers like £1e66 showed as £9.98e65 | fixed (rule R22) |
+| H2 | medium | Bank | A fast double tap on a term row locked the whole cap | fixed |
+| H3 | medium | Earn | The away card showed the loan payment cut down to the pay | fixed |
+| H4 | medium | Big text | Casino company page, Mergers, Stocks and Miner windows wider than the screen at Extra text | open (with a new width check) |
+| H5 | medium | Landfall | Sideways: the end card hid lines it had room for; the match was cramped; Home's choices were screens down | fixed (the match fills the screen) |
+| H6 | medium | Casino | Tower, Forge and Crash's main button below the tab bar at 320 x 568 (reachable by scrolling) | open |
+| H7 | medium | Casino | Casino night: jackpot words shown, wins trimmed 3% for a jackpot it can't win, "tap Buy" toasts | fixed |
+| H8 | medium | Bank | Net worth counted a loan's future interest, so borrowing cut it and repaying early raised rebirth points | fixed |
+| H9 | medium | Bank | With a loan, the Pay back card sat at the foot of the page | fixed |
+| H10 | medium | Guide | Opening a company before Level up left the guide pointing at nothing | fixed |
+| H11 | medium | Computer | A second Esc in a Landfall match left it and lost it | fixed |
+| H12 | medium | Computer | Enter on the rebirth confirm reset the run | fixed |
+| H13 | medium | Camera | How to play covered the 3-2-1 on some mini games at 320 x 568 | fixed |
+| H14 | low | Wording | Profile's loan "left" didn't match the Bank; "1 days played gift" | fixed |
+| H15 | low | Saves | A code whose first letter a phone made small was refused | fixed |
+| H16 | low | Start | Items named the casino page, so it loaded at start | fixed |
