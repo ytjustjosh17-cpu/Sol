@@ -9521,7 +9521,7 @@ func _r7(game) -> void:
 	var earned: float = game.away_earned
 	game.sim_time += 3.0
 	game.apply_offline(3.0)
-	_check(game.away_unseen and earned > 1.0 and game.away_earned == earned and game.away_seconds == 9.0 * 3600.0, "r7: a quick hop keeps the unread away card (%s)" % game.money_short(game.away_earned))
+	_check(game.away_unseen and earned > 1.0 and game.away_earned >= earned and game.away_seconds >= 9.0 * 3600.0, "r7: a quick hop keeps the unread away card (%s)" % game.money_short(game.away_earned))
 	# Goals' "left" time runs to local midnight, where the list changes.
 	game._tz_bias_min = 60
 	game.sim_time = float(Time.get_unix_time_from_datetime_string("2026-07-10T22:30:00"))

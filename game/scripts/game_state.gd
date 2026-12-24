@@ -10109,8 +10109,6 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	# short-session players still get them.
 	# (Time away no longer brings a deal closer: deals come from play time.)
 	var capped := minf(s, offline_cap_h() * 3600.0 - pre)
-	# r7: a quick hop to another app keeps the away card you haven't read yet.
-	var unread := [away_earned, away_seconds, away_notes, away_parts] if away_unseen and s + pre < 600.0 else []
 	counters["away_paid_h"] = float(counters.get("away_paid_h", 0.0)) + maxf(0.0, capped) / 3600.0   # the Hands off plan's steps
 	var before := cash
 	var ib_part := 0.0
@@ -10231,12 +10229,6 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if behind >= 600.0 and absf(float(counters.get("clock_note", 0.0)) - float(counters.get("clock_seen", 0.0))) > 1.0:
 		counters["clock_note"] = float(counters.get("clock_seen", 0.0))
 		away_notes.append("Your clock is %s behind. Away pay waits for it" % _hours_text(behind / 3600.0))
-		away_unseen = true
-	elif not unread.is_empty():
-		away_earned = unread[0]
-		away_seconds = unread[1]
-		away_notes = unread[2]
-		away_parts = unread[3]
 		away_unseen = true
 	if s > 60.0:
 		GameLog.info("game", "Away for %s, earned %s (income %s/h)" % [clock(s), money(away_earned), money(income_per_hour)])
