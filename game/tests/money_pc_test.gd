@@ -14,6 +14,7 @@ class FakeCloud extends CloudSave:
 	## tests are server/test/run.mjs). lose: the next answer never comes.
 	static var held := {}   # code -> {data, n, id}
 	var lose := false
+	var gone := false
 	var wait := 0.0
 	var sends := 0
 
@@ -25,6 +26,9 @@ class FakeCloud extends CloudSave:
 		sends += 1
 		var c := code if code != "" else ("MNPQRSTVWX" if held.has("ABCDEFGHJK") else "ABCDEFGHJK")
 		var cur: Dictionary = held.get(c, {})
+		if gone:   # 90 days unused: the server gives a new code
+			c = "NEWCDEFGHJ"
+			cur = {}
 		if not cur.is_empty() and not force and int(cur["n"]) > base and not String(cur["id"]) in sent:
 			_say(false, NEWER, {"cloud": {"n": cur["n"], "play": 1.0, "worth": 1.0, "rb": 0, "at": 0}})
 			return true
@@ -87,6 +91,7 @@ func _run() -> void:
 	await _loan_words()
 	await _below_zero()
 	await _mail_delete_once()
+	await _mail_deal_moves_on()
 	await _take_card_updates()
 	await _cloud()
 	_hidden_tab_closed()
@@ -96,6 +101,8 @@ func _run() -> void:
 		await _close_sends_cloud()
 	# Last: it switches games, which the pages above don't expect.
 	await _r8_cloud()
+	await _r10_cloud()
+	await _r10_words()
 	await _late_replies()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -438,6 +445,186 @@ func _r8_cloud() -> void:
 	_ok(MoveDevice.kind("S2ABC-DEFGH") == "cloud" and MoveDevice.kind("s2abcdefgh") == "cloud" and MoveDevice.kind(g.short_code()) == "backup", "cloud: a move code starting S2 is read as a cloud code")
 
 
+func _r10_put(path: String, d: Dictionary) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(d) if not d.is_empty() else "{\"vers")
+	f.close()
+
+
+func _r10_cloud() -> void:
+	## Round 10. A damaged save that opened an older copy went straight over the
+	## newer cloud save; the cloud's game was refused after a sun or a spin here.
+	var cs = CloudSync.me
+	var fake: FakeCloud = cs._net
+	var code := "ABCDEFGHJK"
+	g.restore_guard = true
+	g._guard = {}
+	g.cash = 5.0e9
+	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	g.save_game()
+	var old: Dictionary = g.to_dict()   # an older copy of this game, from an hour ago
+	old["cash"] = 1.0e9
+	old["saved_at"] = Time.get_unix_time_from_system() - 3600.0
+	old["counters"]["clock_seen"] = old["saved_at"]
+	g._guard_strict()   # a bet since that copy, and before the cloud save
+	OS.delay_msec(30)
+	var r: Array = await _ask(func(cb): cs.save_now(cb))
+	_ok(bool(r[0]), "damaged: the cloud has the newest play")
+	var off := absf(float(CloudSync.link()["at"]) - Time.get_unix_time_from_system())
+	_ok(off < 5.0 and CloudSync.status_line().ends_with("saved just now"), "cloud: the time of the last save is right (%.0f s out, %s)" % [off, CloudSync.status_line().get_slice("saved", 1)])
+	g._guard_strict()   # and one after it
+	var n0 := int(FakeCloud.held[code]["n"])
+	_r10_put(g.SAVE_PATH, {})
+	_r10_put(g.SAVE_BAK, old)
+	g._reset_memory()
+	g.load_held()
+	_ok(absf(g.cash - 1.0e9) < 1.0e8, "damaged: the older copy opened (%s)" % g.money(g.cash))
+	await process_frame
+	await process_frame
+	cs._auto_save()
+	await create_timer(0.2).timeout
+	_ok(int(FakeCloud.held[code]["n"]) == n0, "damaged: the older copy doesn't go over the cloud's newer save")
+	_ok(not CloudSync.conflict().is_empty() and CloudSync.fell() > 0.0, "damaged: the player is asked which to keep")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	SavesPage.choose_sheet()
+	await create_timer(0.5).timeout
+	var said := ""
+	for l in kit.find_children("*", "Label", true, false):
+		said += (l as Label).text + " "
+	_ok(said.contains("was damaged"), "damaged: and told why")
+	var use := _button(kit, "Use the cloud's game")
+	_ok(use != null, "damaged: with the cloud's game to use")
+	if use != null:
+		use.pressed.emit()
+	await create_timer(0.6).timeout
+	_ok(absf(g.cash - 5.0e9) < 5.0e8 and CloudSync.conflict().is_empty() and CloudSync.fell() == 0.0, "damaged: using it brings the newest play back, a bet before the damage or not (%s, %s)" % [g.money(g.cash), g.restore_error])
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	# A bet made after the older copy opened still guards: no free second go.
+	var cloud: String = g.backup_code()
+	OS.delay_msec(30)
+	var past: float = g._guard_tick()
+	OS.delay_msec(30)
+	g._guard_strict()
+	_ok(not g.restore_code(cloud, true, past), "damaged: a bet after it still can't be undone with the cloud's game")
+	g._guard = {}
+	# A sound .bak a moment old is no fall behind the cloud.
+	CloudSync.set_link(code, true, 7)
+	g.fell = {"at": Time.get_unix_time_from_system()}
+	cs._take_fall()
+	_ok(CloudSync.seen() == 7 and CloudSync.fell() == 0.0, "damaged: a copy as new as the cloud's asks nothing")
+	# The cloud's newer play, after a sun, a spin and a match here.
+	g.casino["wheel_day"] = g._today() - 1
+	g.sun_day = g._today()
+	g.sun_count = 1
+	g.counters["suns_today"] = 1.0
+	g.counters["suns_today_day"] = float(g._today())
+	g.lf["day"] = g._today()
+	g.lf["plays"] = 1
+	g.lf["played"] = 4
+	g.cash = 7.0e9
+	var newer: String = g.backup_code()
+	g.casino["wheel_day"] = g._today()
+	g.sun_count = 3
+	g.counters["suns_today"] = 2.0
+	g.lf["plays"] = 2
+	g.lf["played"] = 5
+	g.cash = 6.0e9
+	OS.delay_msec(30)
+	g._guard_soft()
+	_ok(not g.restore_code(newer), "cloud after a sun: a pasted code is still too old")
+	_ok(g.restore_code(newer, true) and absf(g.cash - 7.0e9) < 5.0e8, "cloud after a sun: the cloud's newer play can be used (%s)" % g.restore_error)
+	_ok(int(g.casino["wheel_day"]) == g._today() and g.sun_count == 3 and g.suns_caught_today() == 2 and int(g.lf["plays"]) == 2 and int(g.lf["played"]) == 5,
+		"cloud after a sun: today's spin, suns and matches stay used (%s, %d, %d, %s, %s)" % [g.casino["wheel_day"], g.sun_count, g.suns_caught_today(), g.lf["plays"], g.lf["played"]])
+	# And what the other device used, this one doesn't bring back.
+	g.sun_count = 4
+	g.lf["plays"] = 3
+	newer = g.backup_code()
+	g.sun_count = 0
+	g.lf["plays"] = 0
+	g.restore_code(newer, true)
+	_ok(g.sun_count == 4 and int(g.lf["plays"]) == 3, "cloud after a sun: nor does this device give back what the other used")
+	# A code that ran out: the new one is said, not only used.
+	CloudSync.set_link(code, true, 3)
+	fake.gone = true
+	cs._auto_save()
+	await create_timer(0.2).timeout
+	fake.gone = false
+	_ok(String(CloudSync.link()["code"]) == "NEWCDEFGHJ" and CloudSync.renewed(), "expired code: a quiet save notes the new code")
+	var pg := SavesPage.new()
+	main.push(pg)
+	await create_timer(0.8).timeout
+	_ok(pg.find_child("CloudRenewed", true, false) != null, "expired code: Saves says so")
+	SavesPage.save_sheet()
+	await create_timer(0.8).timeout
+	said = ""
+	for l in kit.find_children("*", "Label", true, false):
+		said += (l as Label).text + " "
+	_ok(said.contains("old code ran out") and not CloudSync.renewed(), "expired code: the code sheet says it too, then it's done")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	main.pop()
+	await create_timer(0.5).timeout
+
+
+func _r10_words() -> void:
+	## Said, not silent: a lock started again, an editor who left.
+	_rich()
+	g._pc_grant(["wallet"])
+	var sym := String(Data.COINS[0][0])
+	g.coins = {}
+	g.buy_asset("coin", sym, 1.0e6)
+	g.stake(sym, 1.0)
+	g._smart_buy([1.0, "crypto", sym, 1.0e6])
+	_ok(g.smart_relock == [sym], "spend smart: a running lock it starts again is noted (%s)" % str(g.smart_relock))
+	_ok(EarnPage.relock_text([sym]) == "%s lock started again: %d h" % [sym, int(Data.STAKE_LOCK_H)], "spend smart: and said (%s)" % EarnPage.relock_text([sym]))
+	# The press itself: a toast says so.
+	g.set_smart_spend({"biz": false, "shares": false, "crypto": true, "bank": false, "prop": false, "frac": 0.5})
+	for c in Data.COINS:
+		if String(c[0]) != sym and g.stake_rate(String(c[0])) > 0.0:
+			g.buy_asset("coin", String(c[0]), 1000.0)
+			g.stake(String(c[0]), 1.0)
+	g.cash = 1.0e12
+	main.show_page(0)
+	await create_timer(0.8).timeout
+	var ep = null
+	for n in main.find_children("*", "", true, false):
+		if n is EarnPage:
+			ep = n
+	kit._toast_q.clear()
+	ep._do_spend()
+	_ok(not g.smart_relock.is_empty() and _toasts().contains("started again"), "spend smart: the press says a lock started again (%s)" % _toasts())
+	g.spend_smart(0.0)
+	_ok(g.smart_relock.is_empty(), "spend smart: the next press starts afresh")
+	g.auto_deposit = false
+	g.hire_editor(0)
+	var left := [0]
+	g.editor_left.connect(func(): left[0] += 1)
+	g.cash = 0.0
+	g._editor_tick(60.0)
+	_ok(g.editor_tier() == -1 and left[0] == 1 and not g.editor_gone, "editor: leaving unpaid is said once")
+	_ok(_toasts().contains("Your video editor left"), "editor: in a toast (%s)" % _toasts())
+	# The savings chart grows on paid time (time away counts up to the cap).
+	if kit.desktop:
+		main.push(BankPage.new())
+		await create_timer(0.8).timeout
+		var words := ""
+		for l in main.find_children("*", "Label", true, false):
+			words += (l as Label).text + "|"
+		_ok(words.contains("7 days of paid time") and not words.contains("Next 7 days"), "bank: the savings chart says paid time")
+		main.pop()
+	await process_frame
+
+
+func _toasts() -> String:
+	## The toast showing and those waiting.
+	var out := String(kit._toast.get_meta("text", "")) if kit._toast != null and is_instance_valid(kit._toast) else ""
+	for q in kit._toast_q:
+		out += " | " + String(q[0])
+	return out
+
+
 func _late_replies() -> void:
 	## r10: every kind of request, with its answer after the player opened
 	## another game (with a code of its own) or started over. The answer is
@@ -510,6 +697,10 @@ func _late_replies() -> void:
 	g.switch_slot(first)
 	_ok(String(CloudSync.link().get("code", "")) == two, "cloud: and leaves the other game its own")
 	g.delete_slot(2)
+	CloudSync.set_link(one, true, 1)
+	FakeCloud.held = {one: {"data": "one", "n": 1, "id": "x"}}
+	await _ask(func(cb): cs.keep_both(cb))
+	_ok(String(CloudSync.link().get("code", "")) == "MNPQRSTVWX" and not CloudSync.renewed(), "cloud: Keep both's new code isn't called an old one that ran out")
 	CloudSync.set_link(one, true, 1)
 
 
@@ -712,6 +903,32 @@ func _app(id: String):
 		if n is AppWindow and n.is_visible_in_tree() and String((n.get_script() as Script).resource_path).ends_with("pc_%s.gd" % id):
 			return n
 	return null
+
+
+func _mail_deal_moves_on() -> void:
+	## "Delete this email?" open on a deal under way, and its video meets it
+	## meanwhile: Delete once threw the money away without a word.
+	var app = await _app("mail")
+	g.channel["sponsors"] = [{"id": 71, "state": "deal", "got": 0.0, "from": "A sponsor", "pay": 500.0, "accepted": true, "topic": "tech", "ends": 1.0e12, "len": 1, "q": 0, "vid": 0}]
+	app._delete(71)
+	await create_timer(0.6).timeout
+	var sp: Dictionary = g._sponsor(71)
+	sp["state"] = "ready"
+	sp["got"] = 500.0
+	_button(kit, "Delete").pressed.emit()
+	await create_timer(0.8).timeout
+	_ok(not g._sponsor(71).is_empty(), "mail: a deal that became claimable while the question was open isn't deleted")
+	var said := ""
+	for l in kit.find_children("*", "Label", true, false):
+		said += (l as Label).text + " "
+	_ok(said.contains("claimed"), "mail: it asks again, about the money")
+	var del := _button(kit, "Delete")
+	if del != null:
+		del.pressed.emit()
+		await create_timer(0.5).timeout
+	_ok(g._sponsor(71).is_empty(), "mail: and a second Delete does")
+	while kit.close_top():
+		await create_timer(0.3).timeout
 
 
 func _mail_delete_once() -> void:

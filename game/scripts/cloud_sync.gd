@@ -34,6 +34,7 @@ var _play_s := 0.0
 var _then: Callable             # what a page asked to happen after its request
 var _for_sec := ""              # the save under way: which slot and game it sent
 var _for_game := ""
+var _for_code := ""             # the code it was sent under ("": none, or Keep both asking for a new one)
 
 
 func _ready() -> void:
@@ -83,9 +84,9 @@ static func _write_link(s: String, game: String, code: String, auto: bool, seen_
 	c.set_value(s, "code", CloudSave.norm_code(code))
 	c.set_value(s, "game", game)
 	c.set_value(s, "auto", auto)
-	c.set_value(s, "at", Time.get_unix_time_from_system())
+	c.set_value(s, "at", int(Time.get_unix_time_from_system()))   # whole seconds: this file rounds a big decimal to 6 figures, up to 83 minutes out
 	c.set_value(s, "seen", maxi(0, seen_n))
-	for k in ["conflict", "sent"]:
+	for k in ["conflict", "sent", "fell", "renewed"]:
 		if c.has_section_key(s, k):
 			c.erase_section_key(s, k)
 	c.save(CFG)
@@ -117,6 +118,41 @@ static func _set_conflict(cloud: Dictionary, sec := "") -> void:
 	c.save(CFG)
 
 
+static func fell() -> float:
+	## This game's save was damaged and an older copy opened, and the cloud's
+	## is later: when that was, on the restore guard's clock (0: it wasn't).
+	return float(str(_cfg().get_value(_sec(), "fell", "0"))) if not link().is_empty() else 0.0
+
+
+func _take_fall() -> void:
+	## After a damaged save: this device no longer matches any cloud save, so
+	## the next one sent is refused and the player is asked which to keep.
+	## (The older copy once went straight over the newer cloud save.)
+	var f: Dictionary = Game.fell
+	Game.fell = {}
+	var l := link()
+	if f.is_empty() or l.is_empty() or float(l["at"]) <= float(f["at"]) + 60.0:
+		return   # nothing later in the cloud from this device (another's is asked about anyway)
+	var c := _cfg()
+	c.set_value(_sec(), "seen", 0)
+	c.set_value(_sec(), "fell", "%.4f" % Game._guard_tick())   # as text: a big decimal comes back rounded
+	if c.has_section_key(_sec(), "sent"):
+		c.erase_section_key(_sec(), "sent")   # or its own last upload would be replaced unasked
+	c.save(CFG)
+	_play_s = maxf(_play_s, AUTO_EVERY_S - 5.0)   # ask soon, before much is played on the older copy
+
+
+static func renewed() -> bool:
+	## The old code ran out (90 days unused), so the last save got a new one.
+	return bool(_cfg().get_value(_sec(), "renewed", false)) if not link().is_empty() else false
+
+
+static func _set_renewed(sec: String, on: bool) -> void:
+	var c := _cfg()
+	c.set_value(sec, "renewed", on)
+	c.save(CFG)
+
+
 static func _sent() -> Array:
 	## The ids of this game's uploads whose answer never came: any of them may
 	## be the save the cloud now holds, and it is this device's own.
@@ -129,9 +165,11 @@ func _asked_by() -> void:
 	## its answer lands on whichever game asked last.
 	_for_sec = _sec()
 	_for_game = _game_id()
+	_for_code = ""
 
 
 func _upload(force := false) -> bool:
+	_take_fall()
 	var sent := _sent()
 	var id := Crypto.new().generate_random_bytes(8).hex_encode()   # new each time: says nothing about the device
 	if not link().is_empty():
@@ -140,7 +178,8 @@ func _upload(force := false) -> bool:
 		c.set_value(_sec(), "sent", ([id] + sent).slice(0, 8))
 		c.save(CFG)
 	_asked_by()
-	return _net.upload(Game.backup_code(), String(link().get("code", "")), seen(), facts_now(), force, id, sent)
+	_for_code = String(link().get("code", ""))
+	return _net.upload(Game.backup_code(), _for_code, seen(), facts_now(), force, id, sent)
 
 
 static func facts_now() -> Dictionary:
@@ -259,9 +298,12 @@ func _on_finished(ok: bool, value: String) -> void:
 		# its next save replaced this game in the cloud).
 		var c := _cfg()
 		var held := str(c.get_value(_for_sec, "game", ""))
+		var told := bool(c.get_value(_for_sec, "renewed", false)) if held == _for_game else false
 		# (Unless the game now in that slot has a link of its own already.)
 		if not (_for_sec == _sec() and _for_game != _game_id() and held == _game_id()):
 			_write_link(_for_sec, _for_game, value, bool(c.get_value(_for_sec, "auto", true)) if held == _for_game else true, int(_net.reply.get("n", 0)))
+			if (told and _for_code != "") or (_for_code != "" and _for_code != CloudSave.norm_code(value)):
+				_set_renewed(_for_sec, true)   # until the player has seen the new code
 		changed.emit()
 	elif value == CloudSave.NEWER:
 		# Another device saved since: keep its facts until the player chooses.
@@ -303,10 +345,12 @@ func _auto_save() -> void:
 
 
 func _process(delta: float) -> void:
+	if not Game.fell.is_empty():
+		_take_fall()
 	_play_s += minf(delta, 1.0)
 	if _play_s >= AUTO_EVERY_S:
 		_play_s = 0.0
-		if _auto_due(AUTO_EVERY_S * 0.5):
+		if _auto_due(0.0 if fell() > 0.0 else AUTO_EVERY_S * 0.5):
 			_auto_save()
 
 

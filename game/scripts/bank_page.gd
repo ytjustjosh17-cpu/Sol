@@ -704,7 +704,7 @@ func _build_desk() -> void:
 	_dk_get = Plain.desk_stats(gp.body, [
 		["Savings", "Saved now", true],
 		["Interest", "Earned an hour now"],
-		["In a week", "Next 7 days, left alone"],
+		["In a week", "7 days of paid time"],
 		["Fixed terms", "Locked now → paid back"],
 		["Loan", ""],
 	], 5)
@@ -718,7 +718,7 @@ func _build_desk() -> void:
 	sv.size_flags_vertical = Control.SIZE_FILL
 	sv.size_flags_stretch_ratio = 1.4
 	_dk_split.add_child(sv)
-	_dk_growth_cap = UI.label("Next 7 days", Kit.fs_caption(), Plain.sub_col())
+	_dk_growth_cap = UI.label("7 days of paid time", Kit.fs_caption(), Plain.sub_col())
 	sv.header_right.add_child(DeskUI.tip(_dk_growth_cap, "Paid hourly, and it earns too"))
 	var sh := Plain.desk_row(12)
 	sv.body.add_child(sh)
@@ -1063,7 +1063,7 @@ func _dk_refresh_more() -> void:
 	if paused():
 		_rate.text = PAUSED
 		_full.text = "Resumes when the loan is paid"
-	_dk_growth_cap.text = PAUSED if paused() else "Next 7 days"
+	_dk_growth_cap.text = PAUSED if paused() else "7 days of paid time"
 	_dk_get[1].set_value(UI.per_h(per_h) if per_h >= 0.01 else Game.CUR + "0/h")
 	_dk_get[1].tooltip_text = PAUSED if paused() else "Earned an hour now"
 	var week := _dk_growth.gain(7 * 24)
