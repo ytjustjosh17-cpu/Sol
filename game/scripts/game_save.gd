@@ -2581,6 +2581,17 @@ func _ring_prune() -> void:
 	# The run before the last rebirth stays, however often Sol is opened.
 	if FileAccess.file_exists(ring_dir() + UNDO_NOTE):
 		keep[ring_dir() + FileAccess.get_file_as_string(ring_dir() + UNDO_NOTE).strip_edges()] = true
+	# And the furthest copy of another game: a browser that lost a game
+	# (r7) started new ones over it, and they pushed its last copy out.
+	var other := ""
+	var most := 0.0
+	for f in files:
+		var facts := _copy_facts(String(f["path"]))
+		if facts[0] > 0.0 and not _same_start(facts[0], started_at) and facts[1] > most:
+			most = facts[1]
+			other = String(f["path"])
+	if other != "":
+		keep[other] = true
 	for i in mini(RING_SESSIONS, files.size()):
 		keep[files[i]["path"]] = true
 	var days := {}
@@ -2592,6 +2603,19 @@ func _ring_prune() -> void:
 	for f in files:
 		if not keep.has(f["path"]):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(String(f["path"])))
+
+
+static var _STARTED := RegEx.create_from_string("\"started_at\":\\s*([0-9.eE+]+)")
+static var _EARNED := RegEx.create_from_string("\"total_earned\":\\s*([0-9.eE+]+)")
+
+
+static func _copy_facts(path: String) -> Array:
+	## [when a copy's game started, what it has earned], read from the text:
+	## a whole parse of each copy would slow every start.
+	var t := FileAccess.get_file_as_string(path)
+	var a := _STARTED.search(t)
+	var e := _EARNED.search(t)
+	return [float(a.get_string(1)) if a != null else 0.0, float(e.get_string(1)) if e != null else 0.0]
 
 
 func _ring_daily() -> void:

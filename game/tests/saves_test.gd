@@ -47,6 +47,7 @@ func _run() -> void:
 	await _file_cancel()
 	await _old_saves()
 	_clean_reload()
+	_r7_lost_game()
 	_r7_copies()
 	g.test_clock_s = 0.0
 	_fresh_device()
@@ -1133,6 +1134,31 @@ func _old_saves() -> void:
 			g.load_game()
 			_ok(cas_ok and g.load_notice == "" and float(g.casino_game_stats("classic").get("rounds", 0.0)) == 1.0 and g.rake_total() > 0.0, "%s: the casino opens, plays and saves with no repair (%s)" % [tag, g.load_notice])
 	_fresh_device()
+
+
+func _r7_lost_game() -> void:
+	## A browser lost a game and began new ones: its copy is never pushed out
+	## by theirs, and it can be put back from Older copies.
+	_fresh_device()
+	_rich()
+	g.total_earned = 9.0e6
+	g.cash = 777777.0
+	var lost: float = g.started_at
+	g.keep_copy_now()
+	for k in 7:
+		g._reset_state()
+		g.started_at = lost + 1000.0 * (k + 1)
+		g.total_earned = 50.0 + k
+		g.cash = 10.0 + k
+		g._last_sig = 0
+		g.keep_copy_now()
+	var hit := {}
+	for c in g.older_copies():
+		if roundi(float(c["cash"])) == 777777:
+			hit = c
+	_ok(not hit.is_empty() and g.ring_files().size() <= 6, "r8: a lost game's copy outlives seven new games (%d copies kept)" % g.ring_files().size())
+	_ok(not hit.is_empty() and String(hit["why"]) == "" and g.restore_copy(String(hit["path"])) and roundi(g.cash) >= 777777 and int(g.started_at) == int(lost),
+		"r8: and it goes back in (%s)" % g.restore_error)
 
 
 func _r7_copies() -> void:
