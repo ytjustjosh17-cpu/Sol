@@ -3528,6 +3528,92 @@ func _desk_fresh(game, t: float) -> void:
 	game.note_input()
 
 
+
+func _desk_real_back(game, label: String, want: float) -> void:
+	## Back at the PC: paid once, in full, and never again.
+	game.note_input()
+	var got: float = game.away_seconds
+	_check(not game.desk_away() and absf(got - want) < 6.0, "desktop (real clock): %s is paid in full (%s, want %s)" % [label, game.clock(got), game.clock(want)])
+	var c0: float = game.cash
+	game._slow_dt = 0.5
+	game.note_input()
+	game._desk_tick()
+	_check(not game.desk_away() and game.cash - c0 < maxf(1.0, game.income_shown_h() / 3600.0 * 10.0), "desktop (real clock): %s is never paid twice (another frame and click)" % label)
+
+
+func _desk_real_wait(game) -> float:
+	## Open with nobody there: a frame every 20 s (each owing pay) until it
+	## goes away. Returns the seconds it took.
+	for i in 200:
+		game.test_clock_s += 20.0
+		game._slow_dt = 0.5
+		if game._desk_tick():
+			return game.test_clock_s
+	return -1.0
+
+
+func _desk_real_clock(game) -> void:
+	## w4 HIGH: on the real clock the last tick before going away ran after
+	## the PC woke and marked the whole sleep as seen, so it paid nothing.
+	## Every way of being away, on the real clock with a frame's pay owed.
+	var keep_sim: float = game.sim_time
+	var keep_seen = game.counters.get("clock_seen", 0.0)
+	var start := func():
+		game.sim_time = -1.0
+		game.test_clock_s = 0.0
+		game.counters["clock_seen"] = 0.0   # the sim clock above runs far ahead of the real one
+		game.desktop = true
+		game._desk_away_at = 0.0
+		game._desk_seen_at = -1.0
+		game._desk_focus = true
+		game._desk_blur_at = -1.0
+		game.note_input()
+		game._desk_tick()
+		game._slow_dt = 0.5
+	# 1. The PC slept (and a hidden tab the browser froze): a frame an hour late.
+	start.call()
+	game.test_clock_s = 3600.0
+	_check(game._desk_tick() and game.desk_away(), "desktop (real clock): a frame an hour late is time away")
+	_desk_real_back(game, "a sleep", 3600.0)
+	# 2. Plain idle: no input for DESK_IDLE_S, then an hour.
+	start.call()
+	var went := _desk_real_wait(game)
+	_check(game.desk_away() and absf(went - Data.DESK_IDLE_S) <= 20.0, "desktop (real clock): no input for %d s is away (at %d s)" % [int(Data.DESK_IDLE_S), int(went)])
+	game.test_clock_s += 3600.0
+	game._desk_tick()
+	_desk_real_back(game, "idle", went + 3600.0)
+	# 3. Minimised, or a tab left in the background: DESK_BLUR_S, then an hour.
+	start.call()
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	went = _desk_real_wait(game)
+	_check(game.desk_away() and absf(went - Data.DESK_BLUR_S) <= 20.0, "desktop (real clock): %d s in the background is away (at %d s)" % [int(Data.DESK_BLUR_S), int(went)])
+	game.test_clock_s += 3600.0
+	game._desk_tick()
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_desk_real_back(game, "the background", went + 3600.0)
+	# 4. Closed and opened again an hour later, then at once again.
+	start.call()
+	game.save_game()
+	game.test_clock_s = 3600.0
+	game.load_game()
+	game.desktop = true
+	_check(absf(game.away_seconds - 3600.0) < 6.0, "desktop (real clock): closed for an hour is paid in full (%s)" % game.clock(game.away_seconds))
+	game.save_game()
+	game.load_game()
+	game.desktop = true
+	_check(game.away_seconds < 6.0, "desktop (real clock): opened again at once pays nothing more (%s)" % game.clock(game.away_seconds))
+	# 5. Asleep while away (idle, then the PC slept): still paid once, in full.
+	start.call()
+	went = _desk_real_wait(game)
+	game.test_clock_s += 3600.0
+	game._slow_dt = 0.5
+	game._desk_tick()
+	_desk_real_back(game, "idle then a sleep", went + 3600.0)
+	game.test_clock_s = 0.0
+	game.sim_time = keep_sim
+	game.counters["clock_seen"] = keep_seen
+	game._desk_seen_at = -1.0
+
 func _key(pressed := true, echo := false) -> InputEventKey:
 	var ev := InputEventKey.new()
 	ev.keycode = KEY_SPACE
@@ -3649,6 +3735,7 @@ func _desktop(game) -> void:
 	# The clock going back never makes you away.
 	game.sim_time -= 7200.0
 	_check(not game._desk_tick() and not game.desk_away(), "desktop: the clock going back doesn't make you away")
+	_desk_real_clock(game)
 
 	# 4b. Keep running when idle (PC setting, on by default since 1.10.x): an
 	# open window never goes away, and its live hours use up the whole cap,

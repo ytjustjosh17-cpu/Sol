@@ -2,6 +2,7 @@
 
 ## Bug hunt round 4: big text, short phones, loans
 
+- On a computer or in a browser, time away is paid again after the computer sleeps, the tab is hidden or the window sits in the background (since 1.12.8 a sleep paid almost nothing).
 - Big text on small phones: the casino company page, Mergers, Head office, Goals, Stats, Settings, Achievements, Rivals, the Stocks, Miner, Camera and Studio windows all fit (long lines wrap; nothing runs off the side). A new check catches any page wider than the screen.
 - Casino on short phones: every game's main button is on screen when it opens, at normal and Extra text.
 - Loans: borrowing no longer lowers your net worth by interest you haven't paid yet, and repaying early can't raise rebirth points. The loan card sits at the top of the Bank while a loan runs.

@@ -9804,9 +9804,15 @@ func desk_go_away(at := -1.0) -> void:
 	## live until you come back.
 	if not desktop or desk_away():
 		return
+	var seen0 := float(counters.get("clock_seen", 0.0))
 	if _slow_dt > 0.0 and sim_time < 0.0:
 		_slow_tick()   # the last frames' pay, before leaving (a save while away paid it late)
 	_desk_away_at = at if at > 0.0 else now()
+	# After a sleep that tick saw the clock after waking; the gap is time
+	# away, paid on coming back from the moment it left, so the seen clock
+	# stays at that moment (left at "now", the sleep paid nothing).
+	if float(counters.get("clock_seen", 0.0)) > _desk_away_at:
+		counters["clock_seen"] = maxf(seen0, _desk_away_at)
 	# Time since you last touched it (or last clicked, when only the mouse
 	# moved): already paid live, so it counts towards the away cap.
 	var since := _desk_away_at - _desk_input_at
