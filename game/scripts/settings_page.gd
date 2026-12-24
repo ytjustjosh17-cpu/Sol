@@ -654,7 +654,7 @@ func _ask_restore(code: String, no_code: String, file := "") -> void:
 
 
 func _on_reset() -> void:
-	Kit.alert("Reset?", "Deletes all progress. Can't undo.", [
+	Kit.alert("Reset?", "Starts again from £0. Older copies in Saves can bring this game back.", [
 		{"text": "Keep", "style": "primary"},
 		{"text": "Reset", "style": "secondary", "guard_ms": Kit.LOSS_GUARD_MS, "call": func():
 			Game.reset_game()

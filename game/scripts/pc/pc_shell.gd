@@ -140,6 +140,10 @@ func _sync_style() -> void:
 
 
 func _sync_icons() -> void:
+	# The PC is gone (a rebirth): its windows go with it. Bought again from
+	# Earn, the old ones came back for apps that weren't installed.
+	if not Game.pc_owned() and not _wins.is_empty():
+		_close_all()
 	var ids := desktop_ids()
 	if ids == _shown_ids:
 		return

@@ -2579,7 +2579,10 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 		var room_h := stake_room_left()   # £ an hour more locks can still earn
 		for c in Data.COINS:
 			var sr := stake_rate(c[0])
-			if sr > 0.0 and price(c[0]) > 0.0 and room_h > 0.0:
+			# A lock that has ended waits for Unlock: adding to it would lock
+			# all of it again.
+			var ready := staked(c[0]) > 0.0 and stake_left(c[0]) <= 0.0
+			if sr > 0.0 and price(c[0]) > 0.0 and room_h > 0.0 and not ready:
 				var amt := minf(limit, room_h / sr)
 				if amt >= 1.0:
 					out.append([1.0 / sr, "crypto", String(c[0]), amt])
@@ -6529,12 +6532,19 @@ func _editor_tick(dt: float) -> bool:
 		return false
 	var w := editor_wage_h() * dt / 3600.0
 	if w > 0.0:
-		if cash < w:
+		# Auto deposit keeps cash at £0: what cash can't cover comes out of
+		# savings then (the editor left at once, with any sum in the bank).
+		var short := w - clampf(cash, 0.0, w)
+		if short > 0.0 and (not banking() or savings() + _bank_pot < short):
 			_editor_drop_job(false)
 			channel["ed"] = -1
 			GameLog.info("video", "The editor left: no cash for the wage")
 			return true
-		cash -= w
+		cash -= w - short
+		if short > 0.0:
+			var held := minf(short, _bank_pot)   # earned this step, not in savings yet
+			_bank_pot -= held
+			bank["saved"] = safe_money(savings() - (short - held))
 		channel["ed_paid"] = float(channel.get("ed_paid", 0.0)) + w
 		_bump("editor_paid", w)
 	return _editor_jobs()
@@ -7070,9 +7080,13 @@ func _pay_dividends() -> void:
 		# Each share's dividend buys more of that share (at the usual price).
 		var reinvested := 0.0
 		for sym in shares.keys():
-			var part := float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours)
-			if part > 0.0 and cash >= part and buy_asset("share", sym, part, false):   # automatic: not an "invest" goal
-				reinvested += part
+			# Never more than was paid; a penny short still buys (the last
+			# share's part missed the cash by rounding and was left unbought).
+			var part := minf(float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours), v - reinvested)
+			if part > 0.0 and cash >= part - 0.01:
+				part = minf(part, cash)
+				if buy_asset("share", sym, part, false):   # automatic: not an "invest" goal
+					reinvested += part
 		if reinvested > 0.0:
 			_bump("div_reinvested", reinvested)   # only what was really bought
 	if not _in_offline:
@@ -11775,7 +11789,10 @@ func bot_withdraw(amount: float) -> float:
 			bot["cash"] = 0.0
 	cash = safe_money(cash + got)
 	bot["wd"] = float(bot["wd"]) + got
-	bot["day_v"] = maxf(0.0, float(bot["day_v"]) - got)
+	# The day's start shrinks by the same share as the balance, so taking money
+	# out never changes today's percentage. Taking off the pounds made a small
+	# loss look huge on what was left, and the safety net sold it.
+	bot["day_v"] = float(bot["day_v"]) * clampf(1.0 - got / bal, 0.0, 1.0)
 	_guard_trade()
 	GameLog.info("invest", "Bot Trader: withdrew %s" % money(got))
 	recalc()

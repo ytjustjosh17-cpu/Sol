@@ -1189,6 +1189,7 @@ func _cards_paused(main: Node) -> void:
 		return bp
 	# Paused then killed: the file is what standing pays.
 	var bp = await bj_hand.call()
+	bp._bj.shoe = [card.call("K"), card.call("K", "clubs"), card.call("K", "spades")]   # the dealer busts: a hand that pays, every run
 	var live: float = g.chips()
 	var won: float = float(g.counters.get("casino_won", 0.0))
 	var asked: int = kit.toasts_asked
@@ -1831,6 +1832,31 @@ func _wheel2() -> void:
 	_ok(_sheet_words(ws).contains("Bigger slices come up more often"), "wheel: the sheet says what the sizes mean")
 	kit.close_top()
 	await create_timer(0.4).timeout
+	# Short windows: Spin is in view, whole, with nothing scrolled.
+	for sz in [Vector2i(360, 400), Vector2i(640, 360)]:
+		root.size = sz
+		kit.relayout()
+		await create_timer(0.4).timeout
+		g.casino["wheel_day"] = -1
+		WheelSheet.open()
+		await create_timer(0.6).timeout
+		ws = _find_sheet(root)
+		var box: Rect2 = ws._btn.get_viewport().get_visible_rect()
+		var up: Node = ws._btn.get_parent()
+		while up is Control:
+			if up is ScrollContainer:
+				box = box.intersection((up as Control).get_global_rect())
+			up = up.get_parent()
+		_ok(box.grow(0.5).encloses(ws._btn.get_global_rect()) and ws._btn.text == "Spin for free", "wheel: Spin is in view at %s (%s in %s)" % [sz, ws._btn.get_global_rect(), box])
+		ws._spin()
+		while ws._won.is_empty():
+			await process_frame
+		_ok(ws._btn.get_global_rect().size.y > 40.0 and box.grow(0.5).encloses(ws._btn.get_global_rect()), "wheel: and stays there after a spin (%s)" % sz)
+		kit.close_top()
+		await create_timer(0.4).timeout
+	root.size = Vector2i(390, 844)
+	kit.relayout()
+	await create_timer(0.4).timeout
 	seed(CasinoGame.test_seed)
 
 	# Each slot's rules say what its swings mean.
@@ -1909,9 +1935,14 @@ func _wheel2() -> void:
 		main.set("_last_push_ms", -100000)
 		main.push(ap)
 		await create_timer(0.8).timeout
-		ap._start_auto(10)
-		while ap._busy:
-			await process_frame
+		for go in 8:   # (a big win or free spins stop autospin by themselves: go again)
+			ap._start_auto(10)
+			while ap._busy:
+				await process_frame
+			if ap.auto_on:
+				break
+			if ap.get("_free_left") != null:
+				ap._free_left = 0
 		var live: bool = ap.auto_on
 		var chips0: float = g.chips()
 		main.pop()

@@ -20,6 +20,7 @@ import { SAVE_DAYS, allowed, body, cleanId, cleanMeta, goodSave, newCode, normCo
 export default async function handler(req, res, fetcher = fetch) {
   if (req.method !== "POST") return reply(res, 405, { error: "post_only" });
   if (!storeReady()) return reply(res, 503, { error: "not_set_up" });
+  let locked = "";
   try {
     if (!(await allowed(req, "save", fetcher))) return reply(res, 429, { error: "too_many" });
     const b = body(req);
@@ -32,6 +33,12 @@ export default async function handler(req, res, fetcher = fetch) {
     const mark = id ? { id } : {};
     const old = b.code === undefined ? "" : normCode(b.code);
     if (old) {
+      // One save at a time under a code: two at the same moment both read the
+      // same number, and the second replaced the first without asking. The
+      // lock goes by itself if this run dies.
+      const [got] = await redis([["SET", `lk:${old}`, "1", "EX", "10", "NX"]], fetcher);
+      if (got !== "OK") return reply(res, 503, { error: "store_down" });
+      locked = old;
       const [cur, m] = await redis([["GET", `s:${old}`], ["GET", `m:${old}`]], fetcher);
       if (typeof cur === "string") {
         const prev = readMeta(m);   // null: saved before the numbers
@@ -58,5 +65,7 @@ export default async function handler(req, res, fetcher = fetch) {
     return reply(res, 500, { error: "try_again" });
   } catch {
     return reply(res, 503, { error: "store_down" });
+  } finally {
+    if (locked) await redis([["DEL", `lk:${locked}`]], fetcher).catch(() => {});
   }
 }

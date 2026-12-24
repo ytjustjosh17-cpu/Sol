@@ -243,8 +243,11 @@ func _session(m: SlotMath, bet: float, fresh := true, spins := SlotMath.FREE_SPI
 
 func _slots(spins: int) -> void:
 	var bet := 1.0
+	var spread := {}   # how far a round (a paid spin and the free spins it wins) strays from its average, in bets
 	for th in SlotMath.THEMES.keys():
 		var m := SlotMath.new(th, 1234)
+		var sq := 0.0
+		var big := 0
 		var tb := m.total_bet(bet)
 		var paid := 0.0
 		var staked := 0.0
@@ -261,13 +264,19 @@ func _slots(spins: int) -> void:
 			if won > tb * SlotMath.MAX_WIN_X + 1e-6:
 				over_cap = true
 			biggest = maxf(biggest, won / tb)
+			var round_x := won / tb
 			if int(r["free_spins_awarded"]) > 0:
 				triggers += 1
 				var fs := _session(m, bet, false)
 				biggest = maxf(biggest, fs / tb)
 				paid += fs
+				round_x += fs / tb
 			paid += won
+			sq += round_x * round_x
+			big += int(round_x >= 50.0)
 		var rtp := paid / staked
+		spread[th] = sqrt(maxf(0.0, sq / spins - rtp * rtp))
+		print("  %-16s spread %.2f bets, a round of 50x or more 1 in %d" % [th, spread[th], int(spins / maxi(1, big))])
 		var ex: Dictionary = m.theoretical()
 		print("  %-16s exact RTP %.2f%%, played %.2f%%  hit rate %.1f%%  free spins 1 in %d  biggest %.0fx" % [
 			SlotMath.THEMES[th]["name"], float(ex["rtp"]) * 100.0, rtp * 100.0, 100.0 * hits / spins, int(spins / maxi(1, triggers)), biggest])
@@ -345,6 +354,14 @@ func _slots(spins: int) -> void:
 		if not (rr["wins"] as Array).is_empty():
 			break
 	_ok(not (rr["wins"] as Array).is_empty() and bool(rr["capped"]) and is_equal_approx(float(rr["total"]), float(rr["total_bet"]) * SlotMath.MAX_WIN_X), "a capped cluster spin pays exactly the cap")
+	# The swing labels (Low, Medium, High) follow the measured spread.
+	var words := ["Low", "Medium", "High"]
+	var by_spread: Array = spread.keys()
+	by_spread.sort_custom(func(a, b): return spread[a] < spread[b])
+	var order: Array = by_spread.map(func(th): return String(SlotMath.THEMES[th]["volatility"]))
+	_ok(order == words, "swing labels follow the measured spread (%s: %s)" % [str(by_spread), str(order)])
+	for th in SlotMath.THEMES.keys():
+		_ok(String(SlotMath.THEMES[th]["swings"]).begins_with(String(SlotMath.THEMES[th]["volatility"]) + " swings: "), "%s: its rules line names the same swings" % th)
 
 
 func _roulette() -> void:

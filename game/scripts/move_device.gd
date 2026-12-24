@@ -119,11 +119,13 @@ static func get_sheet() -> void:
 
 static func kind(text: String) -> String:
 	## "backup" (S2 or SOL1, a link too), "cloud" (a move code), or "" (neither).
+	# A move code first: one in a thousand starts "S2", like a backup code
+	# (which is never this short).
+	if CloudSave.norm_code(text.strip_edges()) != "":
+		return "cloud"
 	var t := code_in(text)
 	if t.begins_with(SaveCode.PREFIX) or t.begins_with(Game.BACKUP_PREFIX):
 		return "backup"
-	if CloudSave.norm_code(text.strip_edges()) != "":
-		return "cloud"
 	return ""
 
 

@@ -13,7 +13,10 @@ export default async function handler(req, res, fetcher = fetch) {
     if (!(await allowed(req, "load", fetcher))) return reply(res, 429, { error: "too_many" });
     const code = normCode(body(req).code);
     if (!code) return reply(res, 400, { error: "bad_code" });
-    const [data, m] = await redis([["GET", `s:${code}`], ["GET", `m:${code}`]], fetcher);
+    // The number first: a save landing in between then gives the new game an
+    // old number (asked later), never an old game the new number (which
+    // would let its next save overwrite without asking).
+    const [m, data] = await redis([["GET", `m:${code}`], ["GET", `s:${code}`]], fetcher);
     if (typeof data !== "string") return reply(res, 404, { error: "not_found" });
     return reply(res, 200, { data, meta: readMeta(m) || { n: 0, play: 0, worth: 0, rb: 0, at: 0 } });
   } catch {

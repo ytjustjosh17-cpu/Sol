@@ -7232,6 +7232,20 @@ func _channel18(game) -> void:
 	game.cash = 0.0
 	game._editor_tick(60.0)
 	_check(game.editor_tier() == -1, "ch: an editor with no cash for the wage leaves")
+	# Auto deposit keeps cash at £0: the wage comes out of savings then.
+	var was_auto: bool = game.auto_deposit
+	var was_saved: float = game.savings()
+	game.auto_deposit = true
+	game.bank["saved"] = 1.0e9
+	game.hire_editor(0)
+	var due: float = game.editor_wage_h() * 60.0 / 3600.0
+	game._editor_tick(60.0)
+	_check(game.banking() and game.editor_tier() == 0 and game.cash == 0.0 and absf((1.0e9 - game.savings()) - due) < 0.001, "ch: with Auto deposit on, an editor's wage comes from savings (%s)" % game.money(due))
+	game.bank["saved"] = 0.0
+	game._editor_tick(60.0)
+	_check(game.editor_tier() == -1 and game.savings() == 0.0, "ch: with no cash and nothing saved the editor leaves")
+	game.auto_deposit = was_auto
+	game.bank["saved"] = was_saved
 	game.cash = 1.0e9
 	game.hire_editor(2)
 	_check(game.fire_editor() and game.editor_tier() == -1, "ch: you can let them go")
