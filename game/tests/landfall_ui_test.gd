@@ -1252,6 +1252,13 @@ func _maps_modes(app) -> void:
 	app.mode = "team"
 	var o: Dictionary = app.match_opts()
 	_ok(int(o.get("teams", 0)) >= 2 and int(o.get("allies", 0)) >= 1, "Team mode asks for teams and bot allies (%s)" % str(o))
+	# A Daily match reports the Daily map (its challenges could never finish) and says its minutes.
+	app.map_kind = "daily"
+	var keep_sim = app.sim
+	app.sim = app._new_sim(1, "easy", app.match_opts())
+	_ok(app.finish_info({}, 1, false)["map"] == "daily", "a Daily match counts as the Daily map (%s)" % str(app.finish_info({}, 1, false)["map"]))
+	_ok(app.map_minutes("daily") == int(round(app.sim.match_s() / 60.0)), "the Daily chip says today's minutes (%d, the match %d)" % [app.map_minutes("daily"), int(round(app.sim.match_s() / 60.0))])
+	app.sim = keep_sim
 	app.map_kind = "island"
 	app.mode = "ffa"
 	app.refresh_app()
@@ -1823,6 +1830,20 @@ func _team_game(app) -> void:
 	app._truce_at(app.view.cell_pos(mate))
 	_ok(app.status_l.text == app.tx("%s is your teammate" % app.player_name(2)), "Truce on a teammate says teammate, not refused (%s)" % app.status_l.text)
 	await _shot("teams")
+	# Every other side out with open land left: it must not claim 70% was held.
+	for p in range(3, sim.players.size()):
+		for i in sim.w * sim.h:
+			if int(sim.owner[i]) == p:
+				sim._set_owner(i, 0)
+		sim._knock_out(p, 1)
+	sim._check_end()
+	var keep_paid: Dictionary = app.paid
+	var keep_lf: Dictionary = g.lf.duplicate(true)   # the real open match stays for the steps after
+	app.finish()
+	_ok(sim.over() and app.reason_l.text.begins_with("Every rival is out"), "a side win by knockouts says so, not 70%% (%s, share %.2f)" % [app.reason_l.text, sim.share(1) + sim.share(2)])
+	app.paid = keep_paid
+	g.lf = keep_lf
+	app._show("play")
 	_attach(app, _make_sim(10, {}))
 
 

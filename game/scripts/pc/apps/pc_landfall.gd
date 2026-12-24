@@ -290,6 +290,8 @@ static func size_minutes(sz: String) -> int:
 
 static func map_minutes(kind: String) -> int:
 	## Minutes a match on this map runs (the Daily map's depends on its day).
+	if kind == "daily":
+		kind = String(LfSim.daily_opts(Game._today())["map"])
 	return int(MAP_MIN.get(kind, 10))
 
 
@@ -2473,7 +2475,9 @@ func next_tip() -> void:
 func finish_info(_res: Dictionary, place: int, out: bool) -> Dictionary:
 	## What Game.lf_finish needs for the XP (docs: lf_xp_quote).
 	var st: Dictionary = sim.stats(1)
-	return {"map": sim.map_kind(), "mode": "team" if sim.teams() > 0 else "ffa", "taken": int(st["taken"]), "kos": int(st["kos"]),
+	# The sim only knows the map under a Daily match: its challenges, XP and
+	# stats are the Daily map's.
+	return {"map": "daily" if map_kind == "daily" else sim.map_kind(), "mode": "team" if sim.teams() > 0 else "ffa", "taken": int(st["taken"]), "kos": int(st["kos"]),
 		"builds": int(st["builds"]), "rivals": sim.player_count() - 1, "won": place == 1 and not out}
 
 
@@ -2494,7 +2498,17 @@ func finish() -> void:
 	var shared := bool(res.get("shared", false))
 	match String(res.get("reason", "")):
 		"share":
-			reason_l.text = ("%s hold %d%% of %s" % ["Your side" if shared else "You", int(round(LfSim.WIN_SHARE * 100.0)), where]) if place == 1 else "%s took %s" % [player_name(int(res.get("winner", 0))), where]
+			# A side game also ends when no other side is left, however little land that is.
+			var held_share := 0.0
+			for q in range(1, sim.players.size()):
+				if sim.allied(1, q) or q == 1:
+					held_share += sim.share(q)
+			if place != 1:
+				reason_l.text = "%s took %s" % [player_name(int(res.get("winner", 0))), where]
+			elif held_share < LfSim.WIN_SHARE:
+				reason_l.text = "Every rival is out"
+			else:
+				reason_l.text = "%s %d%% of %s" % ["Your side holds" if shared else "You hold", int(round(LfSim.WIN_SHARE * 100.0)), where]
 		"out":
 			reason_l.text = "You lost all your land"
 		_:

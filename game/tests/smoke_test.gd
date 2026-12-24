@@ -2137,6 +2137,7 @@ func _test_v13(game) -> void:
 	_choices(game)
 	_lf111(game)
 	_lf_prefs(game)
+	_lf_cap_clock(game)
 	_lf112(game)
 	_p1114(game)
 	_cloud(game)
@@ -4441,6 +4442,16 @@ func _p1114(game) -> void:
 	_check(cleaned.size() == 2 and float(cleaned[1]["lk"]) == 1.0, "p1114: the upgraded videos pass the save's clean-up")
 	var junk_lk: Array = game._vids_clean([{"id": 9, "topic": "tech", "len": 1, "q": 60, "state": "live", "lk": 99.0}, {"id": 10, "topic": "tech", "len": 1, "q": 60, "state": "live"}])
 	_check(float(junk_lk[0]["lk"]) == float(Data.VID_LUCK_CLAMP[1]) and float(junk_lk[1]["lk"]) == 1.0, "p1114: a damaged luck is clamped, a missing one loads as 1")
+
+
+func _lf_cap_clock(game) -> void:
+	## A clock pulled back keeps what today's Landfall pay already took.
+	_new_game(game, true)
+	var today: int = game._today()
+	game.lf["ph"] = Data.LF_DAY_CAP_H
+	game.lf["ph_day"] = today + 2
+	game._lf_days_to(today)
+	_check(game.lf_cap_left() == 0.0 and game.lf_quote("hard", 1) == 0.0, "lf: pulling the clock back doesn't free the day's pay cap")
 
 
 func _lf_prefs(game) -> void:

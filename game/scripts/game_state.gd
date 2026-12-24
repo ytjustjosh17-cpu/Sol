@@ -14748,7 +14748,7 @@ func _lf_ch_progress(diff: String, place: int, out: bool, inf: Dictionary) -> Di
 
 func _lf_days_to(today: int) -> void:
 	## A clock pulled back: today's markers stay used, tomorrow's come on time.
-	for k in ["day", "b_day"]:
+	for k in ["day", "b_day", "ph_day"]:   # ph_day: or a pull-back frees the day's pay cap
 		if int(lf.get(k, -1)) > today:
 			lf[k] = today
 	for df in Data.LF_DIFFS:
