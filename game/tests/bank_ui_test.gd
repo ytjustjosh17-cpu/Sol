@@ -332,17 +332,49 @@ func _shown_is_paid() -> void:
 				g._tick_terms()
 				g.claim_all("term")
 				got = kept + g.cash
-			_ok(says.trim_suffix(", renewed") == "+%d%% a week" % int(round((got / amt - 1.0) * 100.0)), "a %d-day term's week (%s): %s, paid +%.1f%%" % [days, "full" if full_lock else "small", says, (got / amt - 1.0) * 100.0])
+			_ok(says.trim_suffix(" if you relock") == "+%d%% a week" % int(round((got / amt - 1.0) * 100.0)), "a %d-day term's week (%s): %s, paid +%.1f%%" % [days, "full" if full_lock else "small", says, (got / amt - 1.0) * 100.0])
 	g.sim_time = clock_was
 	g.counters["clock_seen"] = seen_was
 	g.cash = 1.0e6
-	var bpg = bp_s.new()
-	main.push(bpg)
-	await create_timer(0.5).timeout
+	# "if you relock" is what happens: an ended term is only a reward to
+	# claim, never a new term; a full week's one needs no such words.
+	var t_rate: float = float(Data.TERMS[0][1])
+	_ok(bp_s.week_text(1.0e6, t_rate, 1, 1.0e6).ends_with(" if you relock") and not bp_s.week_text(1.0e6, 2.4, 7, 1.0e6).contains("again"), "a short term's week says you lock it again")
+	var terms_n: int = g.terms().size()
+	g.bank["terms"].append({"amount": 100.0, "rate": t_rate, "days": 1, "start": g.now() - 90000.0, "ends": g.now() - 3600.0, "id": 777})
+	g._tick_terms()
+	var due: Array = g.rewards.filter(func(r): return String(r.get("kind", "")) == "term")
+	_ok(g.terms().size() == terms_n and not due.is_empty(), "an ended term waits to be claimed and starts no new one")
+	g.rewards = g.rewards.filter(func(r): return not due.has(r))
+	# The smallest phone with Extra text: every row's words show whole.
+	var size0: Vector2i = root.size
+	root.size = Vector2i(320, 568)
+	g.ui["text_size"] = 1.3
+	kit._sync_orientation()
+	await create_timer(0.6).timeout
+	var bp3 = bp_s.new()
+	main.push(bp3)
+	await create_timer(0.6).timeout
+	bp3 = main._stack.back()   # (a size change may have made the page again)
+	bp3.refresh()
+	await create_timer(0.2).timeout
+	var whole := true
+	for it in bp3._opt_rows:
+		var sl: Label = it[0].sub_l
+		whole = whole and sl.get_visible_line_count() >= sl.get_line_count() and sl.size.y + 0.5 >= sl.get_minimum_size().y and it[0].get_global_rect().end.x <= root.get_visible_rect().size.x and it[0].get_global_rect().grow(0.5).encloses(sl.get_global_rect())
+	_ok(whole and bp3._opt_rows.size() == 3, "320 wide with Extra text: the terms' words show whole")
+	main.pop()
+	g.ui["text_size"] = 1.0
+	kit._sync_orientation()
+	root.size = size0
+	await create_timer(0.6).timeout
 	# On a fold's cover (280 wide) the term sheet's row and Lock stay inside its card.
 	var size_was: Vector2i = root.size
 	root.size = Vector2i(280, 653)
 	await create_timer(0.4).timeout
+	var bpg = bp_s.new()
+	main.push(bpg)
+	await create_timer(0.6).timeout
 	bpg._open_term_sheet(int(Data.TERMS[1][0]), float(Data.TERMS[1][1]))
 	await create_timer(0.5).timeout
 	var tkit = root.get_node("Kit")

@@ -3,6 +3,7 @@
 ## Calmer screens
 
 - VidTube on a phone lists each video as its title, views and money. More opens the likes, new subscribers, pay per 1,000 views and chart.
+- Bank: a short term's weekly rate says "if you relock". Terms never renew on their own.
 - On a fold's narrow cover, the Bank's Max and Lock buttons stay inside their card.
 - Rebirth's "?" on a phone is three rows: points now, points if you wait, and whether it's a good time. The bonus and your plan are under Details.
 - Stats on a computer has one table of totals and shorter charts. What is still zero stays out until it counts, and a small share says "<1%", not "0%".

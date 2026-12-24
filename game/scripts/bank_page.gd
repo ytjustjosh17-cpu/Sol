@@ -491,8 +491,13 @@ static func week_gain(amt: float, rate: float, days: int, room: float) -> float:
 	return v / amt - 1.0
 
 
+## Nothing renews on its own: an ended term waits in To claim (Game._tick_terms),
+## and only you lock what it paid.
+const AGAIN := " if you relock"
+
+
 static func week_text(amt: float, rate: float, days: int, room: float) -> String:
-	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), ", renewed" if days < 7 else ""]
+	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), AGAIN if days < 7 else ""]
 
 
 static func lockable() -> float:
@@ -903,7 +908,7 @@ func _dk_term_row(offer: bool) -> Dictionary:
 
 const HOW_CAP_W := 140.0      # "How the bank works": the label column
 const TERM_BAR_MAX := 760.0   # a term's bar on a wide window
-const TERM_NAME_W := 150.0    # the term and its rate ("+30% · +527% a week, renewed")
+const TERM_NAME_W := 150.0    # the term and its rate ("+30% · +527% a week if you relock"; grows to fit)
 const TERM_GET_W := 200.0     # what it gets you, or why not
 const TERM_ROW_GAPS := 76.0 + 16.0 * 4.0   # the button and the gaps
 var _dk_name_w := TERM_NAME_W   # the ladder's columns now (_dk_align_cols)
