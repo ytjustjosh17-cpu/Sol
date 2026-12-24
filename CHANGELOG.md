@@ -10,10 +10,17 @@ Earn and Business
 - Goals count down to your own midnight, and a month started late only asks for what still fits.
 - The away card stays until you've read it. Records: Best trade leaves out mined coins, and Best company is always kept. Profile's Money list adds up to your net worth.
 
+Money, PC and saves
+- Older copies: you can now go back past suns, the daily spin, gifts, Landfall, property and loans. What you already had today stays had. Bets, promotions, trades, recordings and uploads still can't be undone. The run before your last rebirth is always kept as a copy.
+- Browser: Sol plays in one tab at a time, never starts empty over your game, keeps your last taps, and pays the hours a hidden tab was away.
+- Cloud: closing Sol on a computer saves to the cloud first; a typed code brings your newer game.
+- Bank and Settings: a double tap can't break a term or reset your game. Property on a computer: one click buys one home.
+- Buying a lot of one share now warns you if your other sectors stop counting. Your editor and savings work properly while you're away.
+
 Rebirth
 - Later rebirths open a little higher, so a run played flat out can't end in under an hour. The run you are on keeps its target.
 - A Race that runs out of time keeps its first-go bonus. Megaprojects show the perk being built, and a changed clock can't leave one stuck.
-- A rebirth keeps the run before it as an older copy, so a rebirth tapped by mistake can be undone; going back, goals done since start again and a megaproject stage keeps its time.
+- Going back to an older copy: goals done since start again, and a megaproject stage keeps its time.
 - Rebirth's "?" only says it's a good time when it is, and "Need 1 more point" reads right.
 
 Casino and Landfall
