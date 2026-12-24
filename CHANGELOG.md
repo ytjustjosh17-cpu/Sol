@@ -19,6 +19,9 @@
 - A restore keeps this device's text size, sound, motion and number settings.
 - The away card's long line (with a loan) is shown in full.
 - Business and company figures keep "Qa" and "e14" in small letters. Records shows minutes for a short run. Video poker's pay table fits at Extra text.
+
+Released as v1.12.16.
+
 ## Compare the tree
 
 - Rebirth on a phone has a Compare button: the cheapest next node in each branch, what it gives and its price, in one list. A tap opens the node; it never buys.
