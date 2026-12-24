@@ -123,6 +123,8 @@ func _step_text() -> String:
 			if Kit.desktop:
 				return Game.tap_words()   # "Click the tower or press Space"
 		"level":
+			if main != null and (main._current != 0 or not main._stack.is_empty()) and not Kit.desktop:
+				return "Back on Earn: Level up for bigger taps"   # the step waits there, whatever was opened first
 			if Game.level < 2 and Game.cash < Game.level_cost():
 				return "%s to %s, then Level up" % [tap, Game.money_short(Game.level_cost())]
 		"company":
@@ -190,6 +192,8 @@ func _step_target() -> String:
 			return "buy"
 		if main._stack.is_empty():
 			return "first_biz"
+	if key == "level" and main != null and (main._current != 0 or not main._stack.is_empty()) and not Kit.desktop:
+		return "tab0"   # wandered off Earn first (opened a company): point back to it
 	if key == "goals" and main != null and main._current != 0 and not Kit.desktop:
 		return "tab0"   # a computer has Goals in the sidebar wherever you are
 	if key == "pc" and main != null and not Kit.desktop and main._current != 0:
