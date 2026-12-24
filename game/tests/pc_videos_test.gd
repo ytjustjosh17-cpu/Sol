@@ -281,8 +281,24 @@ func _camera() -> void:
 				break
 		var sr4: Rect2 = cam.game.get_global_rect()
 		var h4: Rect2 = cam.game._how.get_global_rect()
-		var c4 := Rect2(sr4.position + cam.game.stage_rect.get_center() - Vector2(20, 40), Vector2(40, 80))
+		var c4: Rect2 = cam.game._count_lbl.get_global_rect()
 		_ok(cam.game._how.visible and sr4.encloses(h4) and not h4.intersects(c4), "at 320x568 the How to play card is inside the game and clear of the count (card %s, count %s, game %s)" % [h4, c4, sr4])
+		# Every mini game at that size, not only the one that came up.
+		var gsz: Vector2 = cam.game.size
+		for mid in MiniGames.IDS:
+			var host := Control.new()
+			host.size = gsz
+			root.add_child(host)
+			var mg = MiniGames.make(mid)
+			mg.setup(false, 0.0)
+			mg.size = gsz
+			host.add_child(mg)
+			await _settle(0.15)
+			var hm: Rect2 = mg._how.get_global_rect()
+			var cm: Rect2 = mg._count_lbl.get_global_rect()
+			_ok(mg.get_global_rect().encloses(hm) and not hm.intersects(cm), "at 320x568 %s: How to play clear of the count (card %s, count %s)" % [mid, hm, cm])
+			host.queue_free()
+			await _settle(0.05)
 		root.size = Vector2i(390, 844)
 		await _settle(0.3)
 	var ids: Array = [cam.game.id]

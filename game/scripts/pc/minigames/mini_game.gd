@@ -744,16 +744,21 @@ func _layout() -> void:
 	_how.position = Vector2(stage_rect.position.x + (stage_rect.size.x - hw) * 0.5, stage_rect.position.y + 10.0)
 	# A short stage (320x568): the card at the top would cover the 3-2-1 in the
 	# middle. Then it goes under the count, or is drawn tighter to fit above it.
-	var count_r := Rect2(stage_rect.get_center() - Vector2(20, 40), Vector2(40, 80))
+	var count_r := Rect2(_count_lbl.position, _count_lbl.size)   # the count's real box (it was a guessed 80 high)
 	if Rect2(_how.position, _how.size).intersects(count_r):
+		var card_end := _how.position.y + _how.size.y
 		var below := count_r.end.y + 8.0
-		if below + _how.size.y <= stage_rect.end.y - 4.0:
-			_how.position.y = below
+		if card_end + 4.0 + _count_lbl.size.y <= stage_rect.end.y:
+			_count_lbl.position.y = card_end + 4.0   # the count moves down, under the card (it shows only for the 3-2-1)
+		elif below + _how.size.y <= stage_rect.end.y - 4.0:
+			_how.position.y = below   # or the card goes under the count
 		else:
-			var room := count_r.position.y - 8.0 - _how.position.y
-			if room >= 60.0:
-				_how.size.y = room   # the words are cut short at the foot rather than cover the count
-				_how.queue_redraw()
+			# Neither fits whole: the card keeps the top half, the count the rest.
+			var half := (stage_rect.size.y - 14.0) * 0.5
+			_how.size.y = minf(_how.size.y, maxf(24.0, half))
+			_how.queue_redraw()
+			_count_lbl.position.y = _how.position.y + _how.size.y + 4.0
+			_count_lbl.size.y = maxf(24.0, stage_rect.end.y - _count_lbl.position.y)
 	_card.reset_size()
 	var cs := _card.get_combined_minimum_size()
 	_card.size = cs
