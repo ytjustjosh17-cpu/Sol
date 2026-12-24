@@ -1040,7 +1040,7 @@ func _wiring() -> void:
 		await _home()
 		main.show_page(2)
 		ip._seg.select(2, true)
-		await _settle(0.4)
+		await _settle(0.7)
 		await _click(ip._pc_cards[2]["row"])
 		await _settle(0.7)
 		_ok(_is(_top(), "pc/pc_desktop_page.gd"), "the My PC row opens the desktop")

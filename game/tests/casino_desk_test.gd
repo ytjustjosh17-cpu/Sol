@@ -218,6 +218,10 @@ func _run() -> void:
 	_ok(g.night_active(), "night: still in play a moment later")
 	main.show_page(0)
 	await _settle(0.6)
+	# The sidebar follows Game from Main's 1 s timer, so it may lag a moment on a slow machine: poll, with a generous deadline.
+	var t_end := Time.get_ticks_msec()
+	while main.sidebar.is_shown(6) and Time.get_ticks_msec() - t_end < 6000:
+		await _settle(0.1)
 	_ok(not g.night_active() and g.night_state() != 2 and not g.casino_open() and g.chips() == 0.0 and not main.sidebar.is_shown(6), "night: another section ends it and the Casino leaves the sidebar")
 	g.cash = 5.0e9
 	g.grant_node("u_casino")

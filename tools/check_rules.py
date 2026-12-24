@@ -514,10 +514,28 @@ for p in SCRIPTS:
         if R22.search(c) and "1e-9" not in c and "log-ok" not in l:
             fail("R22", p, i + 1, "floor(log(x) / log(10.0)) is one short at exact powers of ten: add + 1e-9 inside the floor")
 
+# R23 A wait close to a tap guard, then a tap: the guards are 0.35 s (a
+#     pop-up's buttons), 0.4 (Landfall's HOLD_MS), 0.45 (BusinessPage.ONCE_MS)
+#     and 0.5 (TradeSheet.GO_GUARD_MS), all real time. `await _settle(0.4)` or
+#     `create_timer(0.5)` straight before a click lands inside the guard when
+#     the screen changed a frame late on a slow machine, and the tap is eaten
+#     (flaky tests, 1.12.x). Wait on the real thing (poll `held()`, the sheet,
+#     the button) or well past the guard (0.7 or more); `# wait-ok` on the
+#     wait for a real exception (a double tap that must land inside it).
+R23_WAIT = re.compile(r"await\s+(?:create_timer\(|_settle\()\s*0?\.(?:3[5-9]\d*|4\d*|50*)\s*\)")
+R23_TAP = re.compile(r"^\s*(?:\w+\s*=\s*)?(?:\w+\()?await\s+_(?:click|click_vis|tap|tap_once|click_at|double_tap)\w*\(")
+for p in TESTS:
+    if os.path.basename(p) == "screenshot.gd":
+        continue
+    L = read(p).split("\n")
+    for i, l in enumerate(L[:-1]):
+        if R23_WAIT.search(code_part(l)) and "wait-ok" not in l and R23_TAP.search(L[i + 1]) and "wait-ok" not in L[i + 1]:
+            fail("R23", p, i + 1, "a wait near a tap guard, then a tap: poll the real condition or wait 0.7 s or more (`# wait-ok` if the tap must land inside the guard)")
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15, R18 to R22; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18 to R23; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

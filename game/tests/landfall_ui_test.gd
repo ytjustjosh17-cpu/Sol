@@ -99,6 +99,14 @@ func _tap_at(p: Vector2) -> void:
 	await _settle(0.08)
 
 
+func _unheld(app) -> void:
+	## Landfall's new screens ignore taps for HOLD_MS (held()). A fixed wait
+	## close to it can land inside it on a slow machine: wait for the real thing.
+	var t := Time.get_ticks_msec()
+	while app.held() and Time.get_ticks_msec() - t < 5000:
+		await _settle(0.05)
+
+
 func _click(c: Control) -> void:
 	await _tap_at(c.get_global_rect().get_center())
 
@@ -321,6 +329,7 @@ func _start(app) -> void:
 func _tips(app) -> void:
 	_ok(app.sim.picking() and app.pick_box.is_visible_in_tree() and not app.tip_panel.visible, "a match opens on the spawn pick, the tips wait")
 	await _settle(0.5)
+	await _unheld(app)
 	await _click(app.pick_start_b)
 	await _settle(0.1)
 	_ok(not app.sim.picking() and not app.pick_box.visible, "Start begins the match")
@@ -577,11 +586,13 @@ func _finish(app) -> void:
 	# Play again, then Home.
 	var p0 := _played()
 	await _settle(0.4)   # the end card's buttons wait a moment (held())
+	await _unheld(app)
 	await _click(app.again_b)
 	_ok(app.phase == "play" and _played() == p0 + 1, "Play again opens a new match")
 	_ok(app.tip_i == -1, "no tips the second time")
 	app.finish()   # end it at once (place from the sim as it stands)
 	await _settle(0.5)
+	await _unheld(app)
 	await _click(app.home_b)
 	_ok(app.phase == "home" and app.play_b.is_visible_in_tree(), "Home goes back")
 	await _close(app)
@@ -681,6 +692,7 @@ func _big_match() -> void:
 	app.view.fit_view()
 	await _settle(0.3)
 	await _settle(0.5)
+	await _unheld(app)
 	await _click(app.pick_start_b)
 	await _settle(0.4)
 	await _fit("Continent match", app)
@@ -957,6 +969,7 @@ func _retreat(app, tgt: int) -> void:
 		return
 	_ok(c.tooltip_text.contains("lose a quarter"), "its hint says pulling back loses a quarter")
 	await _settle(0.45)
+	await _unheld(app)
 	await _click(c)
 	var still := false
 	for a2 in sim.attacks():
@@ -1159,6 +1172,7 @@ func _size_and_speed() -> void:
 	app.sim = null
 	app.go_home()
 	await _settle(0.5)
+	await _unheld(app)
 	await _click_vis(app, app.map_chips["island"])
 	_ok(g.lf_size() == "small" and app.map_kind == "island", "back to Island")
 	await _close(app)
@@ -1261,6 +1275,7 @@ func _profile_page(app) -> void:
 	await _click(app.profile_back_b)
 	_ok(app.phase == "home" and app.play_b.is_visible_in_tree(), "Back returns Home")
 	await _settle(0.5)
+	await _unheld(app)
 	await _click_vis(app, app.profile_b)
 	await _settle(0.5)
 	if desk:
@@ -1539,6 +1554,7 @@ func _pick(app) -> void:
 	await _click(app.build_btn(app.first_kind()))
 	_ok(app.build_kind == "", "the build buttons wait for Start")
 	await _settle(0.5)
+	await _unheld(app)
 	await _click(app.pick_start_b)
 	await _settle(0.2)
 	_ok(not sim.picking() and not app.pick_box.visible, "Start begins the match and the banner goes")
@@ -1835,6 +1851,7 @@ func _end_extras(app) -> void:
 	_ok(app.replay.TARGET_S >= 10.0 and app.replay.TARGET_S <= 12.0, "the replay runs about eleven seconds (%.0f)" % app.replay.TARGET_S)
 	g.reduce_motion = false
 	await _settle(0.4)
+	await _unheld(app)
 	await _click(app.replay_b)
 	_ok(app.replaying and app.replay_box.is_visible_in_tree() and not app.card.visible and app.view.replay_on, "Watch replay plays it over the map")
 	var pc0: int = app.view.painted
@@ -1856,6 +1873,7 @@ func _end_extras(app) -> void:
 	# Reduce motion: the last frame, and the scrubber moves through the match.
 	g.reduce_motion = true
 	await _settle(0.4)
+	await _unheld(app)
 	await _click(app.replay_b)
 	_ok(app.replaying and not app.replay.playing and app.replay_scrub.value >= 0.99 and app.replay_done_b.text == "Done", "with Reduce motion the last frame shows, nothing plays")
 	var sc = app.replay_scrub

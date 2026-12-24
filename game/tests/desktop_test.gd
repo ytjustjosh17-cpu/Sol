@@ -2845,7 +2845,9 @@ func _review_keys() -> void:
 			miss.append(k)
 	_ok(miss.is_empty(), "the key sheet lists every sidebar key %s" % str(miss))
 	g.grant_node("u_casino")   # (the casino edge check shuts it again)
-	await _settle(1.2)          # the sidebar sees it open within a second
+	var t_open := Time.get_ticks_msec()   # the sidebar sees it open within a second (Main's 1 s timer): poll, with a generous deadline
+	while sb.is_locked(6) and Time.get_ticks_msec() - t_open < 6000:
+		await _settle(0.1)
 	var opened: bool = not sb.is_locked(6)
 	var got: Array = []
 	for k in [KEY_4, KEY_9, KEY_R, KEY_C, KEY_P]:
