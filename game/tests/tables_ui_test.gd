@@ -171,6 +171,16 @@ func _roulette(kit) -> void:
 		await process_frame
 		fits = fits and rp._mat.size.y <= sc.size.y + 1.0 and not sc.get_v_scroll_bar().visible
 	_ok(fits, "both roulette tabs fit with no scrolling (mat %d, felt %d)" % [int(rp._mat.size.y), int(sc.size.y)])
+	# Wave 4: turned sideways and back, the number mat keeps its cells (a larger
+	# old minimum clamped the new size, so cells overlapped and stayed broken).
+	rp.show_bet("straight:17")
+	await process_frame
+	var w17: float = rp._cells["straight:17"].size.x
+	root.size = Vector2i(844, 390)
+	await create_timer(0.6).timeout
+	root.size = Vector2i(390, 844)
+	await create_timer(0.6).timeout
+	_ok(absf(rp._cells["straight:17"].size.x - w17) < 1.0, "roulette: after turning sideways and back the cells are their size again (%.1f, was %.1f)" % [rp._cells["straight:17"].size.x, w17])
 	_ok(rp._tabs._buttons[0].text.find(g.money_short(chip)) >= 0 and rp._tabs._buttons[1].text.find(g.money_short(chip)) >= 0, "each tab shows the chips on it (%s | %s)" % [rp._tabs._buttons[0].text, rp._tabs._buttons[1].text])
 	# A drag on the mat places nothing.
 	sc.scroll_vertical = 0

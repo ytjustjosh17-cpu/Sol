@@ -738,9 +738,10 @@ func _spend_confirm(branch) -> void:
 		return
 	var fx := plan_fx(plan)
 	var where := "Cheapest first, all over the tree." if String(branch) == "" else "All in %s." % branch_name(String(branch))
-	Kit.sheet((spend_text(plan) if Kit.desktop else spend_text(plan).get_slice(" · ", 0)) + "?", "%s\n%s.\nNodes stay forever." % [where, RebirthTree.describe(fx, Game.rb_real(fx))],
+	var sh := Kit.sheet((spend_text(plan) if Kit.desktop else spend_text(plan).get_slice(" · ", 0)) + "?", "%s\n%s.\nNodes stay forever." % [where, RebirthTree.describe(fx, Game.rb_real(fx))],
 		[{"text": "Buy %s" % _nodes_word(plan.size()), "style": "primary", "call": func(): _do_spend(plan)},
 		 {"text": "Not yet", "style": "plain"}])
+	hold_taps(sh)   # wave 4: a double tap on the branch row must not press Buy (nodes stay forever)
 
 
 static func _nodes_word(n: int) -> String:

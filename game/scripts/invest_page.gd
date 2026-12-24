@@ -1290,14 +1290,15 @@ func _place(key: String, mine: Array, rest: Array, rows: Dictionary, my_v: VBoxC
 	if _order_key.get(key, "") == sig:
 		return
 	_order_key[key] = sig
+	# Rows not made yet: the first screen's now, the others in this same order
+	# over the next frames. A new order asked for meanwhile makes the rest first
+	# (before the old lines go, so the lines it adds go with them).
+	finish_later()
 	for v in [my_v, all_v]:
 		for ch in v.get_children():
 			if not (ch is Row):
 				v.remove_child(ch)
 				ch.queue_free()
-	# Rows not made yet: the first screen's now, the others in this same order
-	# over the next frames. A new order asked for meanwhile makes the rest first.
-	finish_later()
 	var room := first_rows(UI.ROW_H, 200.0)
 	var late: Array = []
 	var placed := {}

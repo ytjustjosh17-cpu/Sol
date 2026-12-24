@@ -683,6 +683,23 @@ func _fixes_d() -> void:
 	_ok(hit[0] == 1, "D9: later taps work")
 	while kit.close_top():
 		await create_timer(0.3).timeout
+	# Wave 4: the "Spend N points?" confirm opens under the branch row's finger too.
+	g.rebirth["earned"] = 600
+	g._rb_cache = {}
+	var rpw = RebirthPage.new()
+	root.add_child(rpw)
+	await create_timer(0.3).timeout
+	rpw._spend_confirm("")
+	await process_frame
+	var top_sh: Control = kit._stack.back()["root"] if not kit._stack.is_empty() else null
+	_ok(top_sh != null and bool(top_sh.get_meta("taps_held", false)), "wave 4: the spend confirm ignores the second tap of a double tap (Buy is held)")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	rpw.queue_free()
+	g.rebirth["earned"] = 0
+	g._rb_cache = {}
+	while kit.close_top():
+		await create_timer(0.3).timeout
 
 
 func kit_desktop() -> bool:

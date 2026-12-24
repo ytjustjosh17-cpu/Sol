@@ -438,8 +438,8 @@ func _layout_mat() -> void:
 func _put(key: String, r: Rect2) -> void:
 	var b: Button = _cells[key]
 	b.position = r.position
+	b.custom_minimum_size = r.size   # first: an older, larger minimum would clamp the new size (the mat broke after a turn or a smaller window)
 	b.size = r.size
-	b.custom_minimum_size = r.size
 	var m: ChipMark = _marks[key]
 	m.z_index = 0
 	# The stack stands in the cell's lower right and grows up from there.
