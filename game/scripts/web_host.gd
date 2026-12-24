@@ -138,6 +138,40 @@ document.addEventListener('visibilitychange', function(){ if (document.hidden) h
 window.addEventListener('pagehide', h);})();""", true)
 
 
+static var _taken_cb: JavaScriptObject   # kept alive while the page runs
+
+
+static func watch_tabs(cb: Callable) -> void:
+	## Sol opened in another tab: only the newest one plays and saves (each tab
+	## holds its own copy of the files, and an old one overwrote newer play).
+	## `cb` gets true when this tab may save a last time (it has just been
+	## taken over). The page covers this tab itself (export preset "Web").
+	if not on() or _taken_cb != null:
+		return
+	_taken_cb = JavaScriptBridge.create_callback(func(args: Array):
+		cb.call(args.size() > 0 and int(args[0]) == 1))
+	var win := JavaScriptBridge.get_interface("window")
+	win.solTaken = _taken_cb
+	var gone = JavaScriptBridge.eval("(window.solGone && window.solGone()) ? 1 : 0", true)
+	if (gone is int or gone is float) and int(gone) == 1:
+		cb.call(false)   # taken over while still loading
+
+
+static var _no_save_cb: JavaScriptObject
+
+
+static func watch_no_save(cb: Callable) -> void:
+	## `cb` runs when the browser refuses to keep the game: at start (storage
+	## blocked) or on a later copy (storage full).
+	if not on() or _no_save_cb != null:
+		return
+	_no_save_cb = JavaScriptBridge.create_callback(func(_args: Array): cb.call())
+	var win := JavaScriptBridge.get_interface("window")
+	win.solNoSave = _no_save_cb
+	if not OS.is_userfs_persistent():
+		cb.call()
+
+
 static func take_hash() -> String:
 	## 1.12 Move: the "#..." part of the address (a backup code in a link),
 	## then cleared from the address bar so history and bookmarks don't keep it.

@@ -1,10 +1,12 @@
 # Bug hunt: what we found and fixed
 
-Six rounds. 64 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Seven rounds. About 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- Goals count down to your own midnight; a late month only asks for what fits.
+- The away card stays until you've read it.
 - The away card's line with a loan shows in full.
 - A restore keeps your text size and sound settings.
 - Long messages show their words again.
@@ -34,6 +36,9 @@ Left (why):
 ## Business
 
 Fixed:
+- Mastery Rent ranks and rent perks really raise all rent.
+- A double tap can't buy twice or start an expansion by mistake.
+- Compare and the tree show what you will really get.
 - Rebirth 2 is no longer slower than rebirth 1: Blueprints make rebuilding cheaper, and the second rebirth pays about twice the first.
 - On the computer, a row's Buy just buys. It no longer opens the company too.
 - Head office shows away time with minutes.
@@ -47,7 +52,7 @@ Fixed:
 - Moving the clock forward no longer finishes expansions early.
 
 Left (why):
-- None.
+- Upgrade steps double during the x2 boost, and Rent +% skips leases: for the owner to decide.
 
 ## Invest
 
@@ -71,6 +76,8 @@ Left (why):
 ## Casino
 
 Fixed:
+- Tower climbs in play aren't counted as losses; free spins are saved at once.
+- 21 after a split isn't a Blackjack; race odds are never rounded up.
 - Turning a tablet no longer ends a hand, a climb or a Casino night.
 - Video poker's pay table fits at big text.
 - The bet steps no longer jump from £1K to all your chips.
@@ -101,11 +108,13 @@ Fixed:
 - The computer says Click, not Tap.
 
 Left (why):
+- A long property title is cut in the PC panel: small, next round.
 - On the computer, a locked Casino opens as a side panel: a later batch.
 
 ## Landfall
 
 Fixed:
+- Daily matches count as the Daily map; a clock set back keeps the pay cap.
 - Another tab asks before it ends a match.
 - The hint line shows on narrow and sideways phones.
 - It works with the phone held sideways.
@@ -120,6 +129,9 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- A rebirth tapped by mistake can be undone with the copy from before it.
+- Later rebirths open a little higher, so no run ends in under an hour.
+- Profile's Money list adds up to your net worth.
 - Run plans show their rule on the pages they change, and Landlord really doubles rent.
 - A waiting Rush or Frenzy is kept for the new run.
 - The rebirth confirm says your first companies come back free.
@@ -144,6 +156,7 @@ Left (why):
 ## Web
 
 Fixed:
+- The browser plays in one tab and never starts an empty game over yours.
 - Taking the cloud's game on a second device works.
 - You can go back to an older copy on the same device (never past a bet or trade; a rebirth tapped by mistake can be undone).
 - Going offline during an update keeps the offline copy.

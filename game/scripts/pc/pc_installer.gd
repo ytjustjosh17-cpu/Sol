@@ -148,7 +148,7 @@ func _buy(id: String, chip: Button) -> void:
 	if not BusinessPage.once(self):
 		return   # a fast double tap buys once (the next row's chip may slide under the finger)
 	var why := PcApi.block_reason(id)
-	if why == "" and Game.cash < PcApi.app_price(id):
+	if why == "" and PcApi.app_price(id) > 0.0 and Game.cash < PcApi.app_price(id):
 		why = "Not enough cash"
 	if why != "":
 		AppWindow.no(chip, why)

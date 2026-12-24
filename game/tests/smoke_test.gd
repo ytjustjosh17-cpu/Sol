@@ -984,8 +984,10 @@ func _run() -> void:
 	var rb_pend: int = game.rebirth_pending()
 	var rb_expect: int = game.with_bonus(game.rbp_for(game.run_gain() + game.claims_waiting()))
 	game.ui["slots_free"] = {"theme": "neon", "left": 3, "line": 1.0, "run": 0, "held": {"vault": {"theme": "vault", "left": 4, "line": 1.0, "run": 0}}}
+	game._day_add(5.0e9)
 	var rb_got_rb: int = game.do_rebirth()
 	_check(not game.ui.has("slots_free"), "r7: a rebirth drops every machine's waiting free spins")
+	_check(float(game.counters.get("run_day_earned", -1.0)) == 0.0 and float(game.counters["run_best_day"]) == 0.0, "r7: a rebirth starts the run's best day again (%.0f)" % float(game.counters.get("run_day_earned", -1.0)))
 	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 1258, "£10T gives 1,258 RBP (past the soft cap); a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
 	var gift_ok: bool = game.biz.size() == Data.REBIRTH_GIFT
 	for gi in Data.REBIRTH_GIFT:
@@ -3109,6 +3111,7 @@ func _comeback(game) -> void:
 	game.take_loan(game.loan_limit())
 	game.cash = 0.0
 	game.add_reward("test:away", "goal", "Test", 100.0)
+	game.away_unseen = false   # a card not looked at adds the next absence to it (r7)
 	game.sim_time += 30.0 * 3600.0
 	game.apply_offline(30.0 * 3600.0)
 	var aws: Dictionary = game.away_summary()
@@ -3609,6 +3612,7 @@ func _free_spins_r7(game: Node) -> void:
 
 
 func _desk_fresh(game, t: float) -> void:
+	game.away_unseen = false   # each check reads one absence
 	## A clean desktop state at sim time t: here, in front, nothing seen yet.
 	game.sim_time = t
 	game.desktop = true
@@ -3622,6 +3626,7 @@ func _desk_fresh(game, t: float) -> void:
 
 func _desk_real_back(game, label: String, want: float) -> void:
 	## Back at the PC: paid once, in full, and never again.
+	game.away_unseen = false   # each check reads one absence
 	game.note_input()
 	var got: float = game.away_seconds
 	_check(not game.desk_away() and absf(got - want) < 6.0, "desktop (real clock): %s is paid in full (%s, want %s)" % [label, game.clock(got), game.clock(want)])
@@ -7220,7 +7225,7 @@ func _channel18(game) -> void:
 	var wage: float = game.editor_wage_h()
 	game.advance(3600.0)
 	_check(String(game.video_by_id(eid)["state"]) == "edited" and float(game.channel["xp"]) == xp0 and float(game.channel["ed_paid"]) > 0.0, "ch: the editor's edit gives you no skill; the wage is paid")
-	_check(int(game.channel["hired"]) == 1, "ch: the editor goal counts their finished edit")
+	_check(int(game.channel["hired"]) == 2, "ch: the editor goal counts their finished edits, the next recording's too (%d)" % int(game.channel["hired"]))   # r7: a long step stops at each edit, as play does
 	game.channel["ed_paid"] = 0.0
 	game.advance(3600.0)
 	_check(absf(float(game.channel["ed_paid"]) - wage) < wage * 0.01 + 0.01, "ch: the wage is %s an hour (%s paid)" % [game.money_short(wage), game.money_short(float(game.channel["ed_paid"]))])
@@ -9001,7 +9006,7 @@ func _loan_advice_check(game) -> void:
 			var hint: String = BankPage.loan_hint()
 			var h: float = game.loan_payback_days(lim, bt) * 24.0
 			if h < INF:
-				text_ok = text_ok and hint.contains(Plain.dur(h * 3600.0)) and (hint.contains("Worth it over %s ✓" % BankPage.term_name(bt)) if bt >= 0 else hint.ends_with("✗"))
+				text_ok = text_ok and hint.contains(Plain.dur(h * 3600.0)) and (hint.contains("Worth it over %s ✓" % BankPage.term_name(bt)) if bt >= 0 else hint.ends_with("Too slow to be worth it"))
 			var term: int = bt if bt >= 0 else Data.LOAN_TERMS.size() - 1
 			var ends: Array = []
 			for with_loan in [false, true]:
@@ -9375,6 +9380,27 @@ func _bughunt_a(game) -> void:
 	_check(game.lf_open().is_empty() and int(game.lf["rp"]) < rp0, "A13: a rebirth closes a paid match with the quit's rank loss (%d to %d)" % [rp0, int(game.lf["rp"])])
 
 
+func _r7_prices(game) -> Dictionary:
+	game.recalc()
+	var out := {}
+	for id in game.biz:
+		out[id + " unit"] = game.bulk_cost(id, 1)
+		out[id + " expansion"] = game.expansion_cost(id)
+		out[id + " step"] = float(game.biz_up_next(id)["cost"])
+		out[id + " service"] = game.service_cost(id)
+		out[id + " manager"] = game.manager_cost(id)
+		out[id + " sale"] = game.sell_price(id)
+	out["restock"] = game.restock_cost("shop")
+	out["promo"] = game.promo_price(2)
+	out["editor"] = game.editor_wage_h(0)
+	for i in 200:
+		var d: Dictionary = game.roll_deal()
+		if String(d["kind"]) == "order":
+			out["quick deal"] = float(d["value"])
+			break
+	return out
+
+
 func _r7(game) -> void:
 	## Round 7 fixes: Earn, Business, Goals.
 	# Mastery's rent ranks are in the rent that is paid.
@@ -9423,21 +9449,65 @@ func _r7(game) -> void:
 		if absf(float(d["gain"]) - real) > real * 1e-6 or not d.has("run_n"):
 			worst += "%s says %.1f, adds %.1f. " % [id, float(d["gain"]), real]
 	_check(seen.size() == 2 and worst == "", "r7: Compare says what one unit or a new company adds %s%s" % [str(seen.keys()), worst])
+	# No price moves with a short boost: x2 income, Landfall's x2, Rush or demand.
+	_new_game(game, true)
+	game.cash = 1.0e15
+	for id in ["shop", "food", "shipping", "construction", "hotel"]:
+		game.open_business(id, "Sam's %s" % id)
+		game.biz[id]["stage"] = 4
+		game.biz[id]["units"] = 12
+		game.biz[id]["cond"] = 0.5
+	game.demand_hold = true
+	var usual := _r7_prices(game)
+	var inc0: float = game.income_per_hour
+	var moved := ""
+	for how in ["x2", "landfall", "rush", "demand", "quiet"]:
+		match how:
+			"x2":
+				game.ibost_until = game.now() + 600.0
+			"landfall":
+				game.lf["b_until"] = game.now() + 600.0
+			"rush":
+				game.rush_until = game.now() + 600.0
+			_:
+				game.demand_hold = false
+				game._demand_w = game.demand_window()
+				game._demand = {}
+				for id in game.biz:
+					game._demand[id] = 1.5 if how == "demand" else 0.5
+		var pr := _r7_prices(game)
+		if how != "rush" and is_equal_approx(game.income_per_hour, inc0):
+			moved += "(%s changed no income) " % how
+		for k in usual:
+			if not is_equal_approx(float(pr[k]), float(usual[k])):
+				moved += "%s %s: %.0f, was %.0f. " % [how, k, float(pr[k]), float(usual[k])]
+		game.ibost_until = 0.0
+		game.lf["b_until"] = 0.0
+		game.rush_until = 0.0
+		game.demand_hold = true
+	_check(usual.size() >= 30 and moved == "", "r7: no price moves with a short boost (%d prices) %s" % [usual.size(), moved])
+	var step0: float = float(game.biz_up_next("shop")["cost"])
+	game.biz["shop"]["cond"] = 1.0
+	game.recalc()
+	_check(step0 > 0.0 and is_equal_approx(float(game.biz_up_next("shop")["cost"]), step0), "r7: a service doesn't put an upgrade step's price up (%.0f, then %.0f)" % [step0, float(game.biz_up_next("shop")["cost"])])
+	game.demand_hold = false
 	# Goals: a month's list made late only asks for what still fits.
 	_new_game(game, true)
 	game.cash = 1.0e9
 	game.open_business("shop", "Sam's Shop")
-	game.sim_time = float(Time.get_unix_time_from_datetime_string("2026-12-24T12:00:00")) - float(game._tz_bias_min) * 60.0
 	var bad := ""
-	for k in 40:
-		game.monthly = {}
-		var mg: Array = game.monthly_goals()
-		if mg.size() != 3:
-			bad += "%d goals " % mg.size()
-		for t in mg:
-			if (String(t["id"]) == "days" and float(t["need"]) > 8.0) or (String(t["id"]) == "goals" and float(t["need"]) > 24.0):
-				bad += "%s %d " % [t["id"], int(t["need"])]
-	_check(bad == "", "r7: a month's goals made on the 24th can still be done %s" % bad)
+	for day in [24, 29]:   # eight days left in two weeks, then three in one
+		game.sim_time = float(Time.get_unix_time_from_datetime_string("2026-12-%dT12:00:00" % day)) - float(game._tz_bias_min) * 60.0
+		var most := {"days": 32 - day, "goals": (32 - day) * 3, "weeklies": 6 if day == 24 else 3}
+		for k in 40:
+			game.monthly = {}
+			var mg: Array = game.monthly_goals()
+			if mg.size() != 3:
+				bad += "%d goals " % mg.size()
+			for t in mg:
+				if float(t["need"]) > float(most.get(String(t["id"]), 1.0e9)):
+					bad += "%s %d on the %dth " % [t["id"], int(t["need"]), day]
+	_check(bad == "", "r7: a month's goals made late in it can still be done %s" % bad)
 	# "Finish 3 expansions" needs three left.
 	for id in game.biz:
 		game.biz[id]["stage"] = Data.MAX_STAGE - 2
@@ -9466,7 +9536,8 @@ func _r7(game) -> void:
 	root.add_child(gp)
 	await create_timer(0.1).timeout
 	gp.refresh()
-	_check(" 30" in String(gp._day_note.text), "r7: Today's time left runs to local midnight (%s)" % gp._day_note.text)
+	var day_left: String = gp.left_text(1800.0)   # 23:30 local (UTC midnight is 90 minutes away)
+	_check(String(gp._day_note.text).ends_with(" " + day_left), "r7: Today's time left runs to local midnight (%s)" % gp._day_note.text)
 	gp.queue_free()
 	# Card coolers at the mining limit say so, and are never the suggested buy.
 	_new_game(game, true)

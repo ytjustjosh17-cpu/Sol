@@ -71,6 +71,7 @@ func _ready() -> void:
 	PcApi.hub().app_installed.connect(_on_installed)
 	Game.changed.connect(_sync_icons)
 	Game.changed.connect(_sync_style)
+	Game.game_reset.connect(_close_all, CONNECT_DEFERRED)   # deferred: Camera settles its take first
 	_sync_icons()
 	_sync_style()
 	_layout()
@@ -574,6 +575,14 @@ func request_close(w: PcWindow) -> void:
 	## The close X and Esc ask the app first (Landfall: "Leave match?"), as a
 	## phone's Back does; only an app that doesn't need it lets the window go.
 	if is_instance_valid(w) and not w.app.back_first():
+		close_window(w)
+
+
+func _close_all() -> void:
+	## Another game was opened, restored or started under this PC: its windows
+	## close. They kept showing the old game's videos, offers and prices, and
+	## their buttons acted on the new one.
+	for w in _wins.duplicate():
 		close_window(w)
 
 

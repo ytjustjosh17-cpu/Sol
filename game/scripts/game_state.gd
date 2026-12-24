@@ -2617,6 +2617,32 @@ func _div_if(sym: String, amt: float) -> float:
 	return v
 
 
+func sector_bonus_if(sym: String, amt: float) -> Dictionary:
+	## The sector bonus on every share now and after buying `amt` more of this
+	## one, as paid: {now, after, lost: sectors that would fall under
+	## SHARE_SECTOR_MIN of your shares}. Changes nothing.
+	var out := {"now": 0.0, "after": 0.0, "lost": 0}
+	var p := price(sym)
+	if p <= 0.0 or amt <= 0.0:
+		return out
+	var keep := shares
+	_sb_seen = {}
+	out["now"] = portfolio_bonus()
+	var n := share_sectors_held().size()
+	shares = keep.duplicate(true)
+	if not shares.has(sym):
+		shares[sym] = {"qty": 0.0, "cost": 0.0}
+	var q0 := float(shares[sym]["qty"])
+	shares[sym]["held"] = _held_s(shares[sym], Data.SHARE_HOLD_DAYS) * (q0 / (q0 + amt / p))
+	shares[sym]["qty"] = q0 + amt / p
+	_sb_seen = {}
+	out["after"] = portfolio_bonus()
+	out["lost"] = maxi(0, n - share_sectors_held().size())
+	shares = keep
+	_sb_seen = {}
+	return out
+
+
 func _smart_share(limit: float) -> Array:
 	## The share that pays back fastest, with how much to buy: the most (up
 	## to the budget) that still pays within 5% of a small buy's payback, so
@@ -2862,7 +2888,7 @@ func roll_deal() -> Dictionary:
 	ids.shuffle()
 	var id: String = ids[0]
 	var name := String(biz[id]["name"])
-	var inc := maxf(_ip_plain(), 100.0)
+	var inc := maxf(base_income(), 100.0)   # r7: no short boosts, so a boost doesn't double what a deal asks
 	var kinds := ["order"]
 	# A buyer only if selling one unit doesn't drop you below a milestone.
 	var at_mile := false
@@ -2952,7 +2978,7 @@ func catch_sun() -> float:
 	## Returns the cash paid (0 for a buff); last_sun says which it was.
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
 	if sim_time < 0.0:
-		_guard_strict()   # an older backup can't come back to catch it again
+		_guard_soft()   # an older code can't come back to catch it again; an older copy can (today's suns stay caught)
 	_bump("suns")
 	counters["suns_at"] = now()   # R2: Records shows when the last one was caught
 	counters["suns_today"] = float(suns_caught_today() + 1)
@@ -3289,11 +3315,18 @@ func biz_up_level(id: String) -> int:
 	return int(biz[id].get("ups", 0)) if biz.has(id) else 0
 
 
+func _price_income(id: String) -> float:
+	## The income a price is set from: well kept, with no short boost (x2
+	## income, Landfall's x2, demand, a twist's hours, the casino's visitors),
+	## so a price never jumps when one starts or ends, or after a service (r7).
+	return biz_income(id, false) * (1.0 + Data.WELL_KEPT)
+
+
 func _unit_payback_h(id: String) -> float:
 	## Payback of the last unit slot at this stage (not the next cheap one), so
 	## the price doesn't depend on how many units you hold right now.
 	var u := int(biz[id]["units"])
-	var per_unit := biz_income(id) / maxf(house_pay(id), 1e-6) / float(maxi(u, 1))   # the casino: priced as if at its best, whatever the edge
+	var per_unit := _price_income(id) / float(maxi(u, 1))
 	if per_unit <= 0.0:
 		return Data.BIZ_UP_MIN_H
 	var cap := maxi(capacity(id), 1)
@@ -3309,15 +3342,15 @@ func biz_up_next(id: String) -> Dictionary:
 	var steps := Data.biz_ups(id)
 	if k >= steps.size():
 		return {}
-	var gain := biz_up_gain(id)
+	var gain := _price_income(id) * Data.BIZ_UP_STEP / (1.0 + Data.BIZ_UP_STEP * float(k))
 	# Priced from what the company makes with every unit slot filled, so buying
 	# steps with one unit and filling up later isn't a cheap trick.
 	var u := maxi(int(biz[id]["units"]), 1)
-	var full_gain := gain / maxf(house_pay(id), 1e-6) / float(u) * float(maxi(capacity(id), u))   # a starved casino can't buy steps cheap
+	var full_gain := gain / float(u) * float(maxi(capacity(id), u))
 	var hours := maxf(Data.BIZ_UP_MIN_H, _unit_payback_h(id) * Data.BIZ_UP_X)
 	var need := 2 * k + 2
 	return {"index": k, "name": String(steps[k][0]), "line": String(steps[k][1]),
-		"cost": maxf(float(Data.business(id)["cost"]), full_gain * hours), "gain_now": gain,
+		"cost": maxf(float(Data.business(id)["cost"]), full_gain * hours), "gain_now": biz_up_gain(id),
 		"need_stage": need, "ready": int(biz[id]["stage"]) >= need}
 
 
@@ -3887,7 +3920,7 @@ func buy_app(id: String) -> bool:
 	if app_block_reason(id) != "":
 		return false
 	var p := app_price(id)
-	if cash < p:
+	if p > 0.0 and cash < p:   # a free app needs no cash, even with cash in the minus
 		return false
 	_save_soon = true
 	cash -= p
@@ -4666,7 +4699,7 @@ func record_block_reason() -> String:
 	if not app_installed("camera"):
 		return "Needs the Camera app"
 	if rec_room() <= 0:
-		return "Storage full. Edit or upload first"
+		return "Storage full. Edit or upload first" if not recordings.is_empty() or app_installed("tube") else "Storage full. Get VidTube to upload"
 	return ""
 
 
@@ -5661,8 +5694,40 @@ func merch_per_hour() -> float:
 	return safe_money(m * video_rate_soft())
 
 
+func _run_videos(dt: float) -> void:
+	## With an editor hired, a long step (time away) stops at each moment an
+	## edit ends or a recording has waited long enough, so the editor does the
+	## same work away as in play (one step once meant one edit for a whole
+	## night, at the full wage).
+	if is_finite(dt):
+		for i in 200:
+			var e := _editor_next_s() + 0.05
+			if e >= dt:
+				break
+			_tick_videos(e)
+			dt -= e
+	_tick_videos(dt)
+
+
+func _editor_next_s() -> float:
+	## Paid seconds until the hired editor can finish or start something.
+	var best := INF
+	if editor_tier() < 0 or not app_installed("editor"):
+		return best
+	var spd := edit_speed()
+	for v in videos:
+		if String(v["state"]) == "editing":
+			best = minf(best, float(v["left"]) / (spd * (editor_speed() if float(v.get("ed", 0.0)) > 0.0 else 1.0)))
+	var t := float(channel.get("t", 0.0))
+	for r in recordings:
+		var left := Data.VID_ED_WAIT_S - (t - float(r.get("rt", 0.0)))
+		if left > 0.0:
+			best = minf(best, left)
+	return best
+
+
 func _tick_videos(dt: float) -> void:
-	## Paid time only (called from _accrue).
+	## Paid time only (called from _accrue, through _run_videos).
 	if not (dt > 0.0) or not is_finite(dt):
 		return
 	channel["t"] = float(channel.get("t", 0.0)) + dt
@@ -6649,8 +6714,13 @@ func convert_coin(from: String, to: String, fraction: float) -> float:
 	if from == to or _coin(to).is_empty() or holding(coins, from) <= 0.0 or trade_block_reason("coin") != "":
 		return 0.0   # 1.7: checked first, so a refused buy can't leave the swap half done
 	var before := holding(coins, to)
+	# Cash in the minus stays as it was: a swap spends no cash, but the sale
+	# used to pay the minus off and leave nothing to buy the new coin with.
+	var under := minf(0.0, cash)
+	cash -= under
 	var got := sell_asset("coin", from, fraction, true)
 	if got <= 0.0:
+		cash += under
 		return 0.0
 	var basis := _sold_cost
 	var free := _sold_free
@@ -6659,6 +6729,7 @@ func convert_coin(from: String, to: String, fraction: float) -> float:
 		# nothing), so profit is only booked on a real sale.
 		coins[to]["cost"] = maxf(0.0, float(coins[to]["cost"]) - got + basis)
 		coins[to]["free"] = free_coins(to) + maxf(0.0, holding(coins, to) - before) * free
+	cash += under
 	_bump("conversions")   # the pacing robot's habit check reads it
 	GameLog.info("invest", "Converted %s to %s (%s)" % [from, to, money(got)])
 	return holding(coins, to) - before
@@ -7588,7 +7659,7 @@ func buy_property(i: int) -> bool:
 	props[str(i)] = {"imps": [false, false, false, false, false], "held": 0.0}
 	GameLog.info("invest", "Bought property %d (%s)" % [i, Data.property(i)[0]])
 	_task_progress("invest", 1)
-	_guard_trade()
+	_guard_soft()   # a set price: going back to an older copy gains nothing
 	recalc()
 	return true
 
@@ -7619,7 +7690,7 @@ func sell_property(i: int) -> float:
 	GameLog.info("invest", "Sold property %d for %s" % [i, money(got)])
 	cash += got
 	props.erase(str(i))
-	_guard_trade()
+	_guard_soft()   # a set price: going back to an older copy gains nothing
 	recalc()
 	return got
 
@@ -7846,7 +7917,7 @@ func _gift_pay(v: float) -> void:
 	if v <= 0.0:
 		return
 	if sim_time < 0.0:
-		_guard_strict()
+		_guard_soft()
 	counters["run_start_cash"] = run_start_worth() + v
 	_pay(v)
 
@@ -10038,8 +10109,6 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	# short-session players still get them.
 	# (Time away no longer brings a deal closer: deals come from play time.)
 	var capped := minf(s, offline_cap_h() * 3600.0 - pre)
-	# r7: a quick hop to another app keeps the away card you haven't read yet.
-	var unread := [away_earned, away_seconds, away_notes, away_parts] if away_unseen and s + pre < 600.0 else []
 	counters["away_paid_h"] = float(counters.get("away_paid_h", 0.0)) + maxf(0.0, capped) / 3600.0   # the Hands off plan's steps
 	var before := cash
 	var ib_part := 0.0
@@ -10128,43 +10197,31 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	var mgr: Array = _managers_away(now() - s, capped, before, maxf(0.0, cash - before + repaid))
 	var started := int(mgr[0])
 	var reinv := float(counters.get("div_reinvested", 0.0)) - reinv0   # A11: dividends bought into shares were earned too
+	var seen0 := [away_earned, away_seconds]   # the card that still waits, if one does
 	away_earned = maxf(0.0, cash - before + repaid + banked + float(mgr[1]) + reinv)
 	away_seconds = s + pre
-	away_notes = []
 	var done := int(counters.get("expansions", 0)) - exp0
-	if done > 0:
-		away_notes.append("%d expansion%s done" % [done, "" if done == 1 else "s"])
-	if pay0 > payouts.size():
-		away_notes.append("Quick deals paid")
 	var div_got := float(counters.get("dividends_earned", 0.0)) - div0
-	if div_got >= 0.01:
-		away_notes.append("Dividends paid %s" % money_short(div_got))
 	var mined := float(counters.get("mined_value", 0.0)) - mined0
-	if mined >= 1.0:
-		away_notes.append("Mined %s of crypto" % money_short(mined))
 	var lock_got := float(counters.get("stake_earned", 0.0)) - staked0
-	if lock_got >= 1.0:
-		away_notes.append("Locked coins earned %s" % money_short(lock_got))
 	var vid_got := video_earned() - vid0
-	if vid_got >= 1.0:
-		away_notes.append("Videos earned %s" % money_short(vid_got))
-	if s + pre > offline_cap_h() * 3600.0:
-		away_notes.append("Capped at %s" % _hours_text(offline_cap_h()))
 	var term_got := float(counters.get("term_matured", 0.0)) - tm0   # A11: a matured term waits in the claim list
-	if term_got >= 1.0:
-		away_notes.append("Fixed term ended: money waiting to claim")
 	var pay_amt1 := 0.0
 	for po in payouts:
 		pay_amt1 += float(po.get("amount", 0.0))
-	away_parts = {"income": gained, "dividends": div_got, "mined": mined, "staking": lock_got,
+	var parts := {"income": gained, "dividends": div_got, "mined": mined, "staking": lock_got,
 		"interest": maxf(0.0, float(counters.get("interest_earned", 0.0)) - int0 - term_got), "terms_waiting": term_got, "deals": maxf(0.0, pay_amt0 - pay_amt1),
 		"loan_repaid": repaid, "banked": banked, "expansions": done, "mined_sold": float(counters.get("mined_sold", 0.0)) - sold0, "away_h": (s + pre) / 3600.0, "cap_h": offline_cap_h(),
 		"capped_h": maxf(0.0, (s + pre) / 3600.0 - offline_cap_h())}
-	if started > 0:
-		away_notes.append("Managers started %d expansion%s" % [started, "" if started == 1 else "s"])
-	away_parts["managers_started"] = started
-	away_parts["videos"] = vid_got   # 1.7: views pay, sponsors and merch (inside away_earned)
-	away_unseen = s + pre >= 600.0 and (away_earned >= 1.0 or not rewards.is_empty())
+	parts["deals_paid"] = maxi(0, pay0 - payouts.size())
+	parts["managers_started"] = started
+	parts["videos"] = vid_got   # 1.7: views pay, sponsors and merch (inside away_earned)
+	if away_unseen:
+		_away_add(parts, seen0)   # r7: the card is still waiting: it keeps what it says
+	else:
+		away_parts = parts
+	away_notes = _away_notes_of(away_parts)
+	away_unseen = away_unseen or (s + pre >= 600.0 and (away_earned >= 1.0 or not rewards.is_empty()))
 	# a1 M11: the clock is behind the latest time the game has seen (set
 	# back), so the time away since then isn't paid yet. Say so, once.
 	var behind := clock_behind_s()
@@ -10172,12 +10229,6 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if behind >= 600.0 and absf(float(counters.get("clock_note", 0.0)) - float(counters.get("clock_seen", 0.0))) > 1.0:
 		counters["clock_note"] = float(counters.get("clock_seen", 0.0))
 		away_notes.append("Your clock is %s behind. Away pay waits for it" % _hours_text(behind / 3600.0))
-		away_unseen = true
-	elif not unread.is_empty():
-		away_earned = unread[0]
-		away_seconds = unread[1]
-		away_notes = unread[2]
-		away_parts = unread[3]
 		away_unseen = true
 	if s > 60.0:
 		GameLog.info("game", "Away for %s, earned %s (income %s/h)" % [clock(s), money(away_earned), money(income_per_hour)])
@@ -10187,6 +10238,46 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	_ensure_weekly()
 	_check_achievements()
 	recalc()   # the head start fades with what was earned away: Earn shows the rate now, not the one before (a unit bought next no longer seems to cut income)
+
+
+func _away_add(parts: Dictionary, was: Array) -> void:
+	## Another time away before the card was read (a quick look at a message
+	## once wiped a week's card): both are added up. The same dictionary is
+	## kept, so its PC notes stay (PcNews).
+	away_earned += float(was[0])
+	away_seconds += float(was[1])
+	for k in parts.keys():
+		if k != "cap_h":
+			away_parts[k] = away_parts.get(k, 0) + parts[k]
+	# The hours paid, all told: what "Paid for" says when some weren't.
+	var h := away_seconds / 3600.0
+	away_parts["cap_h"] = h - float(away_parts["capped_h"]) if float(away_parts["capped_h"]) > 0.01 else maxf(float(parts["cap_h"]), h)
+
+
+func _away_notes_of(p: Dictionary) -> Array:
+	## The card's short lines, from its parts.
+	var out: Array = []
+	var done := int(p["expansions"])
+	if done > 0:
+		out.append("%d expansion%s done" % [done, "" if done == 1 else "s"])
+	if int(p["deals_paid"]) > 0:
+		out.append("Quick deals paid")
+	if float(p["dividends"]) >= 0.01:
+		out.append("Dividends paid %s" % money_short(float(p["dividends"])))
+	if float(p["mined"]) >= 1.0:
+		out.append("Mined %s of crypto" % money_short(float(p["mined"])))
+	if float(p["staking"]) >= 1.0:
+		out.append("Locked coins earned %s" % money_short(float(p["staking"])))
+	if float(p["videos"]) >= 1.0:
+		out.append("Videos earned %s" % money_short(float(p["videos"])))
+	if float(p["capped_h"]) > 0.0:
+		out.append("Capped at %s" % _hours_text(offline_cap_h()))
+	if float(p["terms_waiting"]) >= 1.0:
+		out.append("Fixed term ended: money waiting to claim")
+	var started := int(p["managers_started"])
+	if started > 0:
+		out.append("Managers started %d expansion%s" % [started, "" if started == 1 else "s"])
+	return out
 
 
 # ==== bank =================================================================
@@ -10447,7 +10538,7 @@ func take_loan(amount: float, term := Data.LOAN_TERM_DEFAULT) -> bool:
 	counters["loan_heat_at"] = _loan_now()
 	cash += amount
 	_bump("loans")
-	_guard_trade()   # a backup from before it can't come back
+	_guard_soft()   # a code from before it can't come back
 	GameLog.info("bank", "Loan %s over %d h, %d payments" % [money(amount), int(loan_term(term)["hours"]), int(loan_term(term)["payments"])])
 	recalc()
 	save_game()
@@ -10486,7 +10577,7 @@ func pay_loan(amount: float) -> float:
 		counters["loan_paid"] = float(counters.get("loan_paid", 0.0)) + amount
 		GameLog.info("bank", "Loan: paid %s early, %s owed" % [money(amount), money(float(l["owed"]))])
 		all = amount
-	_guard_trade()
+	_guard_soft()
 	recalc()
 	save_game()
 	return all
@@ -10947,14 +11038,18 @@ func repay_loan() -> bool:
 	return pay_loan(owed) > 0.0
 
 
-func _bank_tick(dt: float) -> void:
-	## Interest into savings, and loan payments when they fall due (cash may
-	## go into the minus; income then pays that off first).
-	_tick_terms()
+func _savings_tick(dt: float) -> void:
 	if savings() > 0.0 and dt > 0.0:
 		var got := savings_per_hour() * dt / 3600.0
 		bank["saved"] = savings() + got
 		counters["interest_earned"] = float(counters.get("interest_earned", 0.0)) + got
+
+
+func _bank_tick(dt: float) -> void:
+	## Interest into savings, and loan payments when they fall due (cash may
+	## go into the minus; income then pays that off first).
+	_tick_terms()
+	_savings_tick(dt)
 	var l := loan()
 	var lnow := _loan_now()
 	while not l.is_empty() and lnow >= float(l["next"]):
@@ -10978,6 +11073,9 @@ func _bank_tick(dt: float) -> void:
 		if int(l["left"]) <= 0:
 			bank["loan"] = {}
 			l = {}
+			# Savings earn again from that payment on, away too (the whole
+			# time away used to pay nothing).
+			_savings_tick(minf(dt, lnow - due))
 	if not l.is_empty() and lnow > float(l["at"]):
 		# Interest runs up by the clock and is kept: a clock moved back later
 		# never takes it off (at only moves forward, on the game's latest time).
@@ -11196,7 +11294,7 @@ func _accrue(dt: float) -> void:
 			_mine_pay(sym, got)
 	if dt > 0.0:
 		_tick_installs(dt)   # 1.7: downloads move on paid time only
-		_tick_videos(dt)     # 1.7 step 2: edits, uploads, views and sponsors too
+		_run_videos(dt)      # 1.7 step 2: edits, uploads, views and sponsors too
 		_tick_halving(dt)    # 1.7 step 3: the Bitcoin halving counts paid time
 	for sym in coins:
 		var st := float(coins[sym].get("staked", 0.0))
@@ -12147,7 +12245,7 @@ func save_game() -> void:
 	pass
 
 
-func keep_copy_now() -> void:
+func keep_copy_now(_before_rebirth := false) -> void:
 	## Filled in by game_save.gd.
 	pass
 
@@ -12173,6 +12271,11 @@ func _guard_strict() -> void:
 
 
 func _guard_trade() -> void:
+	## Filled in by game_save.gd.
+	pass
+
+
+func _guard_soft() -> void:
 	## Filled in by game_save.gd.
 	pass
 
@@ -12387,7 +12490,7 @@ func spin_wheel(hide := false) -> Dictionary:
 	if not wheel_ready():
 		return {}
 	if sim_time < 0.0:
-		_guard_strict()   # an older backup can't come back to spin again
+		_guard_soft()   # an older code can't come back to spin again; an older copy keeps today's spin used
 	var total := 0
 	for w in Data.WHEEL:
 		total += int(w[2])
@@ -12989,7 +13092,7 @@ func rake_claim(early := false) -> float:
 	if pay < 0.01:
 		return 0.0
 	if sim_time < 0.0:
-		_guard_strict()   # an older backup can't come back to claim again
+		_guard_soft()   # an older code can't come back to claim again
 	if early:
 		var cut := _rk("rk") - _rk("rk") * Data.RAKE_NOW
 		if cut > 0.0:
@@ -14099,7 +14202,7 @@ func do_rebirth() -> int:
 	if got <= 0:
 		return 0
 	if sim_time < 0.0:
-		keep_copy_now()   # r7: the run as it stands is an older copy, so a rebirth tapped by mistake can be undone
+		keep_copy_now(true)   # r7: the run as it stands is an older copy, so a rebirth tapped by mistake can be undone
 	# Nothing owed is lost: order deals pay now and waiting rewards are
 	# claimed, so they count in this run's net worth (rebirth_pending did).
 	_pay_out(true)
@@ -14497,7 +14600,7 @@ func lf_start(diff: String) -> int:
 	sd = maxi(1, sd)
 	lf["open"] = {"diff": diff, "seed": sd, "at": now(), "full": full, "late": late}
 	if sim_time < 0.0:
-		_guard_strict()   # A14: an older backup can't come back and re-roll this match
+		_guard_soft()   # A14: an older code can't come back and re-roll this match (an older copy keeps today's Landfall)
 	_save_soon = true
 	GameLog.info("landfall", "Match %d started (%s%s)" % [int(lf["played"]), diff, "" if full else ", late pay"])
 	_mark()
@@ -14521,7 +14624,7 @@ func lf_abandon() -> void:
 			lf["rp"] = maxi(0, int(lf.get("rp", 0)) - int(Data.LF_RP_LOSS.get(df, 0)))
 		lf["open"] = {}
 		if sim_time < 0.0:
-			_guard_strict()   # A14
+			_guard_soft()   # A14
 		_save_soon = true
 		_mark()
 
@@ -14557,7 +14660,7 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	var rank0 := lf_rank()
 	var rp_d := 0 if practice else _lf_rp_delta(diff, place, out, players, inf)
 	if sim_time < 0.0:
-		_guard_strict()   # an older backup can't come back to claim again
+		_guard_soft()   # an older code can't come back to claim again
 	lf["open"] = {}
 	if win:
 		lf["wins"][diff] = int(lf["wins"].get(diff, 0)) + 1
@@ -14631,7 +14734,7 @@ func lf_boost_start() -> bool:
 	if not lf_boost_have() or lf_boost_active():
 		return false
 	if sim_time < 0.0:
-		_guard_strict()   # an older backup can't bring the x2 back
+		_guard_soft()   # an older code can't bring the x2 back
 	lf["b_used"] = true
 	lf["b_until"] = now() + Data.LF_BOOST_S
 	GameLog.info("landfall", "x2 income started")

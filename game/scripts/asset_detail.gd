@@ -165,6 +165,7 @@ func build() -> void:
 		# a quiet second row on the same card.
 		var lc := card(rcol)
 		_lock_row = Row.new("lock", "", true)
+		InvestPage._wrap(_lock_row)
 		_lock_row.pressed.connect(_on_stake)
 		lc.add_child(_lock_row)
 		separator(lc, 50)

@@ -47,6 +47,8 @@ func _run() -> void:
 	await _file_cancel()
 	await _old_saves()
 	_clean_reload()
+	_r7_lost_game()
+	_r7_copies()
 	g.test_clock_s = 0.0
 	_fresh_device()
 	print("Failures: ", fails)
@@ -382,6 +384,7 @@ const HOUR := 3600.0
 
 func _keep(name: String) -> String:
 	## This game now, as a copy file of its own (the ring prunes its own).
+	g._last_sig = 0   # hours pass here in milliseconds: never the same save twice
 	g.save_game()
 	var p := "user://kept-%s.json" % name
 	DirAccess.copy_absolute(ProjectSettings.globalize_path("user://save.json"), ProjectSettings.globalize_path(p))
@@ -412,6 +415,85 @@ func _refused(path: String, word: String, what: String) -> void:
 	var ok: bool = g.restore_copy(path)
 	_ok(not ok and g.restore_error.contains(word) and g.restore_error.contains("can't go back past it") and is_equal_approx(g.cash, cash),
 		"r6 copies: not past %s (%s)" % [what, g.restore_error])
+
+
+func _usable(path: String) -> bool:
+	return g._refusal(JSON.parse_string(FileAccess.get_file_as_string(path)), false, true) == ""
+
+
+func _a_week() -> void:
+	## A normal week, 4 visits a day: the free wheel, suns, a gift, a property,
+	## a loan, a Landfall match. Every copy must be usable an hour later, a day
+	## later and after a mistaken rebirth; with a bet a day, those since the bet.
+	for bets in [false, true]:
+		_game_for_copies()
+		var paths: Array = []
+		var hour := 0
+		var day := 0
+		var last_bet := -1
+		for v in 28:
+			paths.append(_keep("week-%d" % v))
+			g.test_clock_s += 600.0
+			g.catch_sun()
+			if v % 4 == 0:
+				g.spin_wheel()
+				g.add_reward("t:%d" % v, "goal", "Test", 100.0)
+				g.claim_all()
+			if v == 5:
+				g.find_secret("night")
+			if v == 9:
+				g.cash += g.prop_price(1)
+				g.buy_property(1)
+			if v == 13:
+				g.take_loan(g.loan_limit())
+			if v % 4 == 2 and g.lf_start(String(Data.LF_DIFFS[0])) != 0:
+				g.test_clock_s += Data.LF_MIN_S + 5.0
+				g.lf_finish(String(Data.LF_DIFFS[0]), 1, false, 4)
+			if bets and v % 4 == 3:
+				g.casino["chips"] = 1.0e6
+				g.casino_stake(1.0)
+				last_bet = v
+			g.test_clock_s += 3000.0
+			hour += 1 if _usable(paths[v]) else 0
+			day += 1 if v >= 4 and _usable(paths[v - 4]) else 0
+			g.test_clock_s += 5.0 * HOUR
+			g.save_game()
+		if g.lf_start(String(Data.LF_DIFFS[0])) == 0:
+			_ok(false, "r7 week: (setup) a match open at the rebirth")
+		g.total_earned = maxf(g.total_earned, g.rebirth_at() * 2.0)
+		g.cash = g.rebirth_at() * 2.0
+		g.recalc()
+		g.pay_loan(g.loan_owed())   # (the clock jumps here: no payment was taken on time)
+		g._check_achievements()
+		g.recalc()
+		var worth0: float = g.net_worth()
+		var runs0: int = g.rebirths()
+		_ok(g.do_rebirth() > 0, "r7 week: (setup) a rebirth")
+		g.catch_sun()
+		g.spin_wheel()
+		g.save_game()
+		var after := paths.filter(func(p): return _usable(p)).size()
+		print("      week, %s: usable after 1 h %d of 28, after a day %d of 24, after a rebirth %d of 28" % ["a bet a day" if bets else "no bets", hour, day, after])
+		_ok(hour == (21 if bets else 28) and day == (0 if bets else 24) and after == (0 if bets else 28), "r7 week: older copies stay usable, %s" % ("until a bet" if bets else "all of them"))
+		var pre: Array = (g.older_copies() as Array).filter(func(c): return int(c["runs"]) == runs0 and absf(float(c["worth"]) - worth0) < worth0 * 0.001)
+		_ok(not pre.is_empty() and String(pre[0]["why"]) == "", "r7 week: the copy from just before the rebirth can be used (%s)" % str(pre.map(func(c): return c["why"])))
+		if bets:
+			g.casino["chips"] = 1.0e6
+			g.casino["open"] = true
+			g.casino_stake(1.0)
+			_ok(not pre.is_empty() and not g.restore_copy(String(pre[0]["path"])), "r7 week: but not past a bet made since (%s)" % g.restore_error)
+		elif not pre.is_empty():
+			_ok(g.restore_copy(String(pre[0]["path"])) and g.rebirths() == runs0 and g.net_worth() <= worth0 * 1.0001, "r7 week: it undoes the rebirth, with no more than it had (%.6f of it) %s" % [g.net_worth() / worth0, g.restore_error])
+	g.test_clock_s = 0.0
+
+
+func _goes_back(path: String, what: String) -> void:
+	## Back to the copy, with its money and no more; a code of the same age isn't.
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var raw := FileAccess.get_file_as_string(path).to_utf8_buffer()
+	var code: String = "SOL1:%d:%s" % [raw.size(), Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))]
+	_ok(not g.restore_code(code), "r7 copies: a code from before %s is still refused (%s)" % [what, g.restore_error])
+	_ok(g.restore_copy(path) and is_equal_approx(g.cash, float(d["cash"])), "r7 copies: goes back past %s (%s)" % [what, g.restore_error])
 
 
 func _older_copies_here() -> void:
@@ -446,22 +528,52 @@ func _older_copies_here() -> void:
 		"r6 copies: the game left behind is a copy, so going back can be undone (%s)" % g.restore_error)
 	_ok(g.restore_copy(path), "r6 copies: and back again (%s)" % g.restore_error)
 
-	# The daily wheel, a golden sun, a secret, a trade: refused.
+	# r7: the daily wheel, a golden sun and a secret happen in every visit: an
+	# older copy may go back past them (a typed code still can't), with
+	# today's spin and suns still used.
 	_game_for_copies()
 	path = _keep("wheel")
 	_later(1.0)
 	_ok(not g.spin_wheel().is_empty(), "r6 copies: (setup) the wheel spins")
-	_refused(path, "spin", "a wheel spin")
+	_goes_back(path, "a wheel spin")
+	_ok(not g.wheel_ready() and g.spin_wheel().is_empty(), "r7 copies: and today's spin stays used")
 	_game_for_copies()
 	path = _keep("sun")
 	_later(1.0)
+	g.sun_day = g._today()
+	g.sun_count = 2
 	g.catch_sun()
-	_refused(path, "sun", "a golden sun")
+	_goes_back(path, "a golden sun")
+	_ok(g.sun_count == 2 and g.suns_caught_today() == 1, "r7 copies: and today's suns stay caught (%d came, %d caught)" % [g.sun_count, g.suns_caught_today()])
 	_game_for_copies()
 	path = _keep("secret")
 	_later(1.0)
+	g._check_achievements()   # its medals, as a load gives them (they lift income)
+	g.recalc()
+	var s_cash: float = g.cash - 1.0
 	_ok(g.find_secret("night"), "r6 copies: (setup) a secret found")
-	_refused(path, "gift", "a secret's gift")
+	var s_live: float = g.cash
+	_goes_back(path, "a secret's gift")
+	_ok(g.find_secret("night"), "r7 copies: the secret can be found again in the copy's game")
+	var s_paid: float = g.secret_paid("night")
+	_ok(is_equal_approx(g.cash, s_cash + s_paid) and g.cash <= s_live + 0.01, "r7 copies: and is paid once in all (%.0f, live had %.0f)" % [g.cash, s_live])
+	# A property: a set price and a value that only grows with days held, so
+	# going back and buying again is never better than staying.
+	_game_for_copies()
+	g.cash = 1.0e12
+	path = _keep("property")
+	_ok(g.buy_property(1), "r7 copies: (setup) a property bought")
+	g.props["1"]["held"] = 86400.0 * 3.0
+	var stay: float = g.cash + g.sell_property_value(1)
+	_goes_back(path, "a property")
+	_ok(g.buy_property(1) and g.cash + g.sell_property_value(1) <= stay, "r7 copies: buying it again is never better than staying (%.0f, %.0f)" % [g.cash + g.sell_property_value(1), stay])
+	_game_for_copies()
+	path = _keep("loan")
+	_ok(g.take_loan(g.loan_limit()), "r7 copies: (setup) a loan (%s)" % g.loan_block_reason())
+	var heat: float = g.loan_heat()
+	_goes_back(path, "a loan")
+	_ok(g.loan().is_empty() and g.loan_heat() > heat * 0.99, "r7 copies: the loan and its cash go, its dearer next loan stays")
+	_a_week()
 	_game_for_copies()
 	path = _keep("trade")
 	_later(1.0)
@@ -478,13 +590,23 @@ func _older_copies_here() -> void:
 	var mid := _keep("lf-mid")
 	g.test_clock_s += 5.0
 	_ok(bool(g.lf_finish(diff, 1, false, 4)["ok"]), "r6 copies: (setup) the match is won and paid")
-	_refused(path, "match", "a Landfall match")
-	_refused(mid, "match", "its claim (a copy from mid-match)")
+	var lf0 := JSON.stringify(g.lf)
+	_goes_back(path, "a Landfall match")
+	_ok(JSON.stringify(g.lf) == lf0, "r7 copies: and today's match and its claims stay had")
+	_goes_back(mid, "its claim (a copy from mid-match)")
+	_ok(g.lf_open().is_empty() and not bool(g.lf_finish(diff, 1, false, 4)["ok"]), "r7 copies: a match already paid can't be paid again")
 	_later(0.1)
 	path = _keep("x2")
 	_later(0.1)
 	_ok(g.lf_boost_start(), "r6 copies: (setup) the x2 starts")
-	_refused(path, "match", "the x2")
+	_goes_back(path, "the x2")
+	_ok(not g.lf_boost_have(), "r7 copies: and the x2 stays used")
+	_game_for_copies()
+	g.casino["chips"] = 1.0e6
+	path = _keep("bet")
+	_later(0.1)
+	_ok(g.casino_stake(1.0), "r7 copies: (setup) a bet")
+	_refused(path, "bet", "a bet")
 
 	# A video upload: its views are fixed then.
 	_game_for_copies()
@@ -624,7 +746,8 @@ func _older_copies_page() -> void:
 	g.cash = g.rebirth_at() * 2.0
 	g.recalc()
 	g.casino["wheel_day"] = -1
-	_ok(not g.spin_wheel().is_empty(), "r6 copies: (setup) a spin after the copy, for the page")   # a bet-like mark: it can't be gone back past
+	g.casino["chips"] = 1.0e6
+	_ok(g.casino_stake(1.0), "r6 copies: (setup) a bet after the copy, for the page")   # it can't be gone back past
 	g.save_game()
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -641,6 +764,11 @@ func _older_copies_page() -> void:
 			r = row
 	_ok(r != null and r.sub_l.text.contains("can't go back past it") and r.title_l.get_theme_color("font_color") == UI.sub(),
 		"r6 copies: a refused row is greyed with its reason (%s)" % (r.sub_l.text if r != null else "no row"))
+	if r != null:
+		await process_frame
+		await process_frame
+		var text_h: float = r.title_l.get_combined_minimum_size().y + r.sub_l.get_combined_minimum_size().y
+		_ok(r.size.y >= text_h + 20.0, "r7 copies: a refused row keeps room above and below its text (%.0f for %.0f)" % [r.size.y, text_h])
 	main.queue_free()
 	await process_frame
 	g.test_clock_s = 0.0
@@ -1018,3 +1146,88 @@ func _old_saves() -> void:
 			g.load_game()
 			_ok(cas_ok and g.load_notice == "" and float(g.casino_game_stats("classic").get("rounds", 0.0)) == 1.0 and g.rake_total() > 0.0, "%s: the casino opens, plays and saves with no repair (%s)" % [tag, g.load_notice])
 	_fresh_device()
+
+
+func _r7_lost_game() -> void:
+	## A browser lost a game and began new ones: its copy is never pushed out
+	## by theirs, and it can be put back from Older copies.
+	_fresh_device()
+	_rich()
+	g.total_earned = 9.0e6
+	g.cash = 777777.0
+	var lost: float = g.started_at
+	g.keep_copy_now()
+	for k in 7:
+		g._reset_state()
+		g.started_at = lost + 1000.0 * (k + 1)
+		g.total_earned = 50.0 + k
+		g.cash = 10.0 + k
+		g._last_sig = 0
+		g.keep_copy_now()
+	var hit := {}
+	for c in g.older_copies():
+		if roundi(float(c["cash"])) == 777777:
+			hit = c
+	_ok(not hit.is_empty() and g.ring_files().size() <= 6, "r8: a lost game's copy outlives seven new games (%d copies kept)" % g.ring_files().size())
+	_ok(not hit.is_empty() and String(hit["why"]) == "" and g.restore_copy(String(hit["path"])) and roundi(g.cash) >= 777777 and int(g.started_at) == int(lost),
+		"r8: and it goes back in (%s)" % g.restore_error)
+
+
+func _r7_copies() -> void:
+	## Round 7: an undo copy is always in the list, a game is never lost to a
+	## switch that can't save, and another game's code keeps this one first.
+	_fresh_device()
+	_rich()
+	g.cash = 888888.0
+	g.keep_copy_now()
+	g.cash = 5000.0
+	g.keep_copy_now()
+	g.keep_copy_now()
+	var cash: Array = g.older_copies().map(func(c): return roundi(float(c["cash"])))
+	_ok(888888 in cash and 5000 in cash, "r7: two different copies of one minute both show (%s)" % str(cash))
+	_ok(cash.count(5000) == 1, "r7: two that read the same are one row (%s)" % str(cash))
+	# The run before a rebirth stays however often Sol is opened that day.
+	_fresh_device()
+	_rich()
+	g.cash = 777777.0
+	g.keep_copy_now(true)
+	g.rebirth["count"] = 1
+	for i in 5:
+		g.cash = 100.0 + i
+		g.keep_copy_now()
+	cash = g.older_copies().map(func(c): return roundi(float(c["cash"])))
+	_ok(777777 in cash, "r7: the copy from before a rebirth stays (%s)" % str(cash))
+	# Copies dated ahead (the clock was wrong) never push out today's.
+	_fresh_device()
+	_rich()
+	g.save_game()
+	g.keep_copy_now()
+	for f in g.ring_files():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(String(f["path"])))
+	for i in 3:
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(g.SAVE_PATH), ProjectSettings.globalize_path(g.ring_dir() + "save-%d.json" % (int(Time.get_unix_time_from_system()) + 86400 * (30 + i))))
+	g.keep_copy_now()
+	var near: Array = g.ring_files().filter(func(f): return absf(float(f["at"]) - Time.get_unix_time_from_system()) < 60.0)
+	_ok(near.size() == 1, "r7: a copy made now stays beside copies dated ahead (%d)" % near.size())
+	# A code from another game: this one joins the older copies first.
+	_fresh_device()
+	_rich()
+	g.started_at += 5000.0
+	g.cash = 50.0
+	var code: String = g.backup_code()
+	g.started_at -= 5000.0
+	g.cash = 999999.0
+	_ok(g.restore_code(code) and absf(g.cash - 50.0) < 40.0, "r7: another game's code restores (%s)" % g.restore_error)
+	var mine: Array = g.older_copies().filter(func(c): return roundi(float(c["cash"])) == 999999)
+	_ok(mine.size() == 1 and String(mine[0]["why"]) == "" and g.restore_copy(String(mine[0]["path"])) and is_equal_approx(g.cash, 999999.0), "r7: and the game it replaced comes back from Older copies")
+	# No room to save: opening another game would lose this one.
+	_fresh_device()
+	_rich()
+	g.cash = 4321.0
+	var tmp := ProjectSettings.globalize_path(g.SAVE_TMP)
+	DirAccess.make_dir_recursive_absolute(tmp)
+	var why: String = g.switch_slot(2)
+	_ok(why.contains("Can't save") and g.slot == 1 and is_equal_approx(g.cash, 4321.0), "r7: a game that can't be saved stays open (%s)" % why)
+	DirAccess.remove_absolute(tmp)
+	why = g.switch_slot(2) + g.switch_slot(1)
+	_ok(why == "" and g.slot == 1 and g.cash >= 4321.0, "r7: with room again the switch works and nothing is lost (%s, %.0f)" % [why, g.cash])

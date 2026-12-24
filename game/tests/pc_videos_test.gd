@@ -692,7 +692,7 @@ func _mail() -> void:
 	g._sponsor(idc)["state"] = "ready"
 	g._sponsor(idc)["got"] = 500.0
 	ml.refresh_app()
-	await _settle(0.1)
+	await _settle(0.7)   # past the guard every Delete shares
 	await _click(ml._rows[idc]["delete"])
 	await _settle(0.4)
 	_ok(kit.has_open() and not g._sponsor(idc).is_empty(), "deleting money to claim asks first")

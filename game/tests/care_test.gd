@@ -210,7 +210,7 @@ func _settings_checks() -> void:
 	g.ui["guide_done"] = true
 	sp = await _settings_page()
 	sp._on_reset()
-	await _wait(0.5)
+	await _wait(0.9)   # past Kit.LOSS_GUARD_MS
 	var reset_b: BaseButton = null
 	for b in kit.find_children("*", "BaseButton", true, false):
 		if String(b.get("text")) == "Reset" and (b as Control).is_visible_in_tree():

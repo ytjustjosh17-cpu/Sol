@@ -149,6 +149,65 @@ async function boot(page, url, logs) {
     await c2.close();
   }
   ok(asked === 3 && cleared === 3, `a link with a code asks first and leaves the address bar (${asked}/3 asked, ${cleared}/3 cleared)`);
+  // r7: two tabs. Each holds its own copy of the files: the old one, looked at
+  // again or just closed, used to put its old game over the newer one.
+  {
+    const c3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const open = async () => { const p = await c3.newPage(); const l = []; p.on('console', (m) => l.push(m.text())); await boot(p, url, l); return p; };
+    const tap = async (p, n) => { for (let i = 0; i < n; i++) { await p.mouse.click(230, 420); await p.waitForTimeout(120); } };
+    const hide = (p, h) => p.evaluate((x) => { if (x) Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); else delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }, h);
+    const covered = (p) => p.evaluate(() => !!document.getElementById('sol-away'));
+    const taps = async (p) => { const s = await readSave(p); return s ? Number(s.taps) : 0; };
+    const a = await open();
+    await tap(a, 5);
+    const b = await open();
+    const atB = await taps(b);
+    ok(atB >= 5 && await covered(a) && !(await covered(b)), `a second tab: the first saves what it has (${atB} taps) and says Sol is open in another tab`);
+    await tap(b, 30);
+    await hide(b, true);
+    await b.waitForTimeout(1500);
+    const n = await taps(b);
+    ok(n >= atB + 25, `the second tab plays on (${n} taps)`);
+    await a.bringToFront();
+    await tap(a, 3);
+    await hide(a, true);
+    await a.waitForTimeout(1500);
+    ok(await taps(a) === n, 'the first tab, looked at, tapped and hidden, changes nothing');
+    if (shot) await a.screenshot({ path: shot.replace('.png', '-tabs.png') });
+    await hide(a, false);
+    const l = [];
+    a.on('console', (m) => l.push(m.text()));
+    await a.click('#sol-away button');
+    for (let i = 0; i < 120 && !l.some((x) => x.includes('Godot Engine v')); i++) await a.waitForTimeout(500);
+    await a.waitForTimeout(5000);
+    ok(!(await covered(a)) && await covered(b), 'Play here brings the game to the first tab, and covers the second');
+    await tap(a, 4);
+    await b.close();
+    await hide(a, true);
+    await a.waitForTimeout(1500);
+    const last = await taps(a);
+    ok(last >= n + 3, `it goes on from the newest play, and the closed old tab wipes nothing (${n} to ${last} taps)`);
+    // A storage left by an older Sol: files whose folder was never copied. The
+    // next start found "IndexedDB not available" and began an empty game.
+    const cut = await a.evaluate(() => new Promise((res) => {
+      const q = indexedDB.open('/userfs');
+      q.onsuccess = () => {
+        const tx = q.result.transaction('FILE_DATA', 'readwrite'), st = tx.objectStore('FILE_DATA');
+        st.put({ timestamp: new Date(), mode: 33206, contents: new Uint8Array([123, 125]) }, '/userfs/godot/app_userdata/Sol/lost/x.json');
+        tx.oncomplete = () => { q.result.close(); res(true); };
+      };
+      q.onerror = () => res(false);
+    }));
+    const l4 = [];
+    a.on('console', (m) => l4.push(m.text()));
+    await boot(a, url, l4);
+    await tap(a, 3);
+    await hide(a, true);
+    await a.waitForTimeout(1500);
+    const healed = await taps(a);
+    ok(cut && healed >= last + 3 && !l4.some((x) => x.includes('IndexedDB not available')), `a file without its folder never stops the game loading (${last} to ${healed} taps)`);
+    await c3.close();
+  }
   await browser.close();
   srv.close();
   const sizes = ['index.wasm', 'index.pck', 'index.js'].map((f) => `${f} ${(fs.statSync(path.join(dir, f)).size / 1e6).toFixed(1)} MB`);

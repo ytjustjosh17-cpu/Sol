@@ -115,6 +115,7 @@ func _run() -> void:
 		await _words_and_sliders()
 		await _slow_push()
 		await _double_tap()
+		await _sideways_card()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -679,6 +680,59 @@ func _double_tap() -> void:
 	_ok(main._stack.size() == 1 and int(g.biz["shop"]["units"]) == n0 and not kit.has_open(), "and the second tap there does nothing more")
 	main._clear_stack()
 	await _settle(0.5)
+
+
+func _sideways_card() -> void:
+	## Turned sideways with the Buy a PC card up, Earn laid itself out for ever
+	## at some sizes (844x390): no frame ran again. The count cuts such a loop
+	## short here, so old code fails and never hangs the suite.
+	# A new player with the guide on, one company and too little for a PC.
+	main.queue_free()
+	await _settle(0.3)
+	root.size = Vector2i(390, 844)
+	kit.set_dp_scale(0.0)
+	g.reset_game(true)
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await _settle(0.8)
+	g.taps = 30
+	g.level = 2
+	g.cash = 3000.0
+	g._mark()
+	await _settle(0.4)
+	g.open_business("shop", "Shoppy")
+	await _settle(0.8)
+	g.cash = 101.0
+	g._mark()
+	await _settle(0.4)
+	var e = main._pages[0]
+	var card: Control = e._pc_card
+	_ok(card.is_visible_in_tree(), "a new player with a company sees the Buy a PC card")
+	var state := {"n": 0, "loops": []}
+	var count := func():
+		state["n"] += 1
+		if state["n"] == 60:
+			state["loops"].append(root.size)
+			e._pc_want = false
+			card.visible = false
+	card.minimum_size_changed.connect(count)
+	var shown := 0
+	var sizes := 0
+	for h in [360, 390, 393, 412]:
+		for w in range(640, 961):
+			state["n"] = 0
+			g.cash = 101.0   # (the price on the card stays the same)
+			root.size = Vector2i(w, h)
+			await process_frame
+			sizes += 1
+			shown += int(card.is_visible_in_tree())
+		if not state["loops"].is_empty():
+			break
+	card.minimum_size_changed.disconnect(count)
+	_ok(state["loops"].is_empty(), "Earn sideways with the PC card settles at every size (%d sizes, looped at %s)" % [sizes, str(state["loops"].slice(0, 5))])
+	_ok(shown == sizes, "and the card shows at each (%d of %d)" % [shown, sizes])
+	root.size = Vector2i(390, 844)
+	await _settle(0.3)
 
 
 func _opened_by(spot: Vector2) -> void:

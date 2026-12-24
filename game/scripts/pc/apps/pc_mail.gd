@@ -205,8 +205,8 @@ func _del_btn(act: Callable) -> Button:
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.tooltip_text = "Delete this email"
 	b.pressed.connect(func():
-		if not BusinessPage.once(b):
-			return
+		if not BusinessPage.once_key(self, "delete"):
+			return   # one guard for every Delete: the next email moves up under a double tap
 		Kit.tick()
 		act.call())
 	return b

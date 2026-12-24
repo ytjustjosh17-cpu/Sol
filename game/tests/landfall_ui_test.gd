@@ -1045,6 +1045,7 @@ func _desk_quit() -> void:
 	main.show_page(3)
 	await _settle(0.8)
 	quits[0] = 0
+	main._closing = false   # (the quit above only pretended)
 	main.desk_quit()
 	await _settle(0.6)
 	_ok(quits[0] == 0 and main._current == main.SEC_PC and app.leave_box.visible, "quit from another section shows My PC and asks")
@@ -1053,6 +1054,7 @@ func _desk_quit() -> void:
 	main.desk_quit()
 	await _settle(0.3)
 	_ok(quits[0] == 1, "with no match on, quit just quits")
+	main._closing = false
 	shell = was
 	main.quit_fn = quit_was
 	g.ui.erase("quit_probe")

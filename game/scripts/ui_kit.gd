@@ -1177,8 +1177,9 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				default_btn[0] = b
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
+		var guard := int(a.get("guard_ms", OPEN_GUARD_MS))
 		b.pressed.connect(func():
-			if just_opened(root):
+			if just_opened(root, guard):
 				return   # the second tap of the double tap that opened it
 			tick()
 			if keep_open:
@@ -1702,8 +1703,9 @@ func alert(title: String, body: String, actions: Array) -> Control:
 		else:
 			btn.custom_minimum_size.x = w - 40
 		var cb: Callable = a.get("call", Callable())
+		var guard := int(a.get("guard_ms", OPEN_GUARD_MS))
 		btn.pressed.connect(func():
-			if just_opened(root):
+			if just_opened(root, guard):
 				return   # the second tap of the double tap that opened it
 			tick()
 			close.call(cb))
@@ -1728,13 +1730,14 @@ func alert(title: String, body: String, actions: Array) -> Control:
 
 
 const OPEN_GUARD_MS := 350   # a pop-up's buttons ignore taps this soon after it opens
+const LOSS_GUARD_MS := 700   # and one that throws something away ("guard_ms" in its action) this soon: a slow double tap is 0.4 to 0.6 s
 
 
-func just_opened(root: Control) -> bool:
+func just_opened(root: Control, ms := OPEN_GUARD_MS) -> bool:
 	## True for a moment after a sheet or alert opens: a fast double tap on
 	## whatever opened it must not also press the button that slid under the
 	## finger. Buttons meant to repeat (keep_open) are only slowed at the start.
-	return is_instance_valid(root) and Time.get_ticks_msec() - int(root.get_meta("opened_ms", 0)) < OPEN_GUARD_MS
+	return is_instance_valid(root) and Time.get_ticks_msec() - int(root.get_meta("opened_ms", 0)) < ms
 
 
 func _present_alert(root: Control, card: Control, col: Control, dim: ColorRect) -> void:

@@ -1782,6 +1782,30 @@ func _next_buy_paid() -> void:
 	var bp_end: float = bp_in.get_global_rect().end.x if bp_in != null else 1.0e9
 	_ok(bp_in != null and bp_in.get_combined_minimum_size().x <= bpw.scroll.size.x + 1.0 and bp_end <= pane_x + 1.0, "Business at 1024 beside the inspector ends before it (content to %d, inspector at %d)" % [int(bp_end), int(pane_x)])
 	await _close_all()
+	# r7: a double click on the Buy that fills a company doesn't start its build too:
+	# the table's button, then the company page's (fully expanded: nor its upgrade step).
+	for way in ["table", "page", "step"]:
+		g.biz["shop"]["stage"] = 1 if way != "step" else Data.MAX_STAGE
+		g.biz["shop"]["exp_until"] = 0.0
+		g.biz["shop"]["ups"] = 0
+		g.biz["shop"]["units"] = g.capacity("shop") - 1
+		g.cash = 1.0e15
+		g.recalc()
+		var bdw: BusinessDetail = null
+		if way != "table":
+			await _push(BusinessDetail.new("shop"))
+			bdw = main._stack.back()
+			bdw.refresh()
+		await _settle(0.7)
+		var next_is: String = String(BusinessPage.next_buy("shop")["what"]) if way == "table" else String(bdw._d_next()["what"])
+		for n in 2:
+			if way == "table":
+				bpw._d_buy_next("shop")
+			else:
+				bdw._d_on_main()
+		var filled: bool = int(g.biz["shop"]["units"]) == g.capacity("shop")
+		_ok(next_is == "unit" and filled and not g.expanding("shop") and g.biz_up_level("shop") == 0, "r7: a double click on the last unit doesn't also expand or upgrade (%s: %s, filled %s, expanding %s, steps %d)" % [way, next_is, filled, g.expanding("shop"), g.biz_up_level("shop")])
+		await _close_all()
 	# r7: Service all sits left of the boost, so its going can't slide the boost under a double click.
 	_ok(bpw._d_svc_btn.get_index() < bpw._d_boost_btn.get_index(), "Service all sits left of the boost")
 	# r7: Items too, with your home open beside it (its buttons ran under it).

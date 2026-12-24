@@ -665,8 +665,11 @@ func _layout_land() -> void:
 			ctop += _away.size.y + 8.0
 	_pc_card.visible = _pc_want
 	if _pc_card.visible:
-		_place_pc(col)
-		if ytop + _pc_card.size.y + 12.0 + strip_min <= h - bottom:
+		# Sized once, at the width it ends up with: trying the column's width
+		# first changed its height twice a layout, and each change asked for
+		# another layout, for ever (844x390 froze the game).
+		if ytop + _pc_card.height_for(col) + 12.0 + strip_min <= h - bottom:
+			_place_pc(col)
 			_pc_card.position = Vector2(x0, ytop)
 			ytop += _pc_card.size.y + 12.0
 		else:

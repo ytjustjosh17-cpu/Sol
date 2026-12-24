@@ -191,7 +191,7 @@ func _run() -> void:
 		var before_break: float = g.cash
 		var n1: int = g.terms().size()
 		bp._on_break(n1 - 1)
-		await create_timer(0.5).timeout
+		await create_timer(0.9).timeout   # past Kit.LOSS_GUARD_MS
 		var brk := _button(kit._stack.back()["root"], "Break")
 		_ok(brk != null, "%s: breaking early asks first" % tag)
 		if brk != null:

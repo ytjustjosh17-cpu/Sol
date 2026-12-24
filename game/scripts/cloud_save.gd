@@ -96,14 +96,18 @@ func busy() -> bool:
 	return _kind != ""
 
 
-func upload(data: String, code := "", base := 0, meta := {}, force := false) -> bool:
+func upload(data: String, code := "", base := 0, meta := {}, force := false, id := "", sent := []) -> bool:
 	## Sends a backup code; finished() brings the restore code. With this
 	## game's code, the server replaces that save (the same code comes back)
 	## if it is still number `base` (the last this device saw), or with
 	## `force`; else finished() says NEWER and `reply.cloud` has its facts.
 	## `meta` is numbers only (play, worth, rb). False when another request is
-	## under way or there is no server.
+	## under way or there is no server. `id` is a random number for this upload,
+	## `sent` those of uploads whose answer never came (they may have landed).
 	var payload := {"data": data, "base": maxi(0, base), "meta": meta}
+	if id != "":
+		payload["id"] = id
+		payload["sent"] = sent
 	if norm_code(code) != "":
 		payload["code"] = norm_code(code)
 	if force:

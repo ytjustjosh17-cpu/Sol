@@ -656,7 +656,7 @@ func _ask_restore(code: String, no_code: String, file := "") -> void:
 func _on_reset() -> void:
 	Kit.alert("Reset?", "Deletes all progress. Can't undo.", [
 		{"text": "Keep", "style": "primary"},
-		{"text": "Reset", "style": "secondary", "call": func():
+		{"text": "Reset", "style": "secondary", "guard_ms": Kit.LOSS_GUARD_MS, "call": func():
 			Game.reset_game()
 			Kit.toast("Fresh start")
 			_start_guide()},   # a fresh start gets the first-time guide again

@@ -90,6 +90,8 @@ func _fill() -> void:
 		_copies.add_child(r)
 		if why != "":
 			r.title_l.add_theme_color_override("font_color", UI.sub())
+			for side in ["margin_top", "margin_bottom"]:
+				r._m.add_theme_constant_override(side, 12)   # three lines or more: they touched the line under the row
 		r.pressed.connect(func():
 			Kit.tick()
 			if why != "":
@@ -251,7 +253,7 @@ static func choose_sheet() -> void:
 	Kit.sheet("Which game to keep?", "Another device saved to your cloud code since this one did.\n\nThis device: %s\nThe cloud: %s\n\nThe one you don't keep stays as an older copy on its device." % [
 		CloudSync.facts_text(CloudSync.facts_now()), CloudSync.facts_text(cl)], [
 		{"text": "Use the cloud's game", "style": "primary", "call": func():
-			Game.keep_copy_now()   # this game stays in Saves > Older copies
+			# This game stays in Saves > Older copies (Game._restore keeps it).
 			if CloudSync.me.restore(code, func(ok: bool, value: String):
 				if ok and Game.restore_code(value, true):   # r6: the cloud's play is newer, though its clock is older than this device's last save
 					CloudSync.adopt(code)
@@ -272,7 +274,7 @@ static func choose_sheet() -> void:
 					Kit.toast(value)
 				CloudSync.me.changed.emit(), true):
 				Kit.toast("Saving to cloud…")},
-		{"text": "Not now", "style": "plain"},
+		{"text": "Not now", "style": "plain", "default": true},   # Enter never replaces a game
 	])
 
 
@@ -311,7 +313,7 @@ static func _cloud_fetch(text: String) -> void:
 		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.", [
 			{"text": "Cancel", "style": "secondary", "default": true},
 			{"text": "Restore", "style": "primary", "call": func():
-				if Game.restore_code(value):
+				if Game.restore_code(value, CloudSync.fetched_newer(code)):   # r7: newer play under this game's own code
 					CloudSync.adopt(code)   # this device now keeps the same code up to date
 					Kit.haptic("success")
 					Kit.toast("Progress restored", true)
@@ -408,7 +410,7 @@ func _ask_new(n: int) -> void:
 func _ask_delete(n: int) -> void:
 	Kit.alert("Delete %s?" % Game.slot_name(n), "Its progress goes. You can bring it back once, until you start another game in its place.", [
 		{"text": "Keep", "style": "primary"},
-		{"text": "Delete", "style": "secondary", "call": func():
+		{"text": "Delete", "style": "secondary", "guard_ms": Kit.LOSS_GUARD_MS, "call": func():
 			if Game.delete_slot(n):
 				Kit.haptic("success")
 				Kit.toast("Deleted")

@@ -55,6 +55,8 @@ var keep_b: Button
 var _best_game := ""                  # the game of this take's best round (Keep this style)
 var _played: Array = []               # this take's games, in order
 var _last_rec := -1                   # the recording the result card is about
+var _last_score := -1   # its score, for the card
+var _last_low := false
 const LOW_TAKE := 15                  # a take under this: offer Try again, never "edit it"
 const KEEP_MIN := 80                  # a take this good offers Keep this style
 
@@ -356,6 +358,8 @@ func refresh_app() -> void:
 	var cl := Game.part_level("cam")
 	cam_l.visible = cl > 0
 	cam_l.text = "Webcam level %d: a score of %d records at %d." % [cl, Game.VID_CAM_SHOW, Game.cam_quality(Game.VID_CAM_SHOW)] if cl > 0 else ""
+	if result_box.visible and _last_score >= 0:
+		_paint_next(_last_score, _last_low)   # the card counts down and offers Edit once the editor is free
 	_fit_bar()
 
 
@@ -558,6 +562,8 @@ func _show_result(text: String, score: int) -> void:
 	var low := score < LOW_TAKE and _last_rec >= 0
 	result_l.text = text
 	retry_b.visible = low
+	_last_score = score
+	_last_low = low
 	_paint_next(score, low)
 	keep_b.visible = score >= KEEP_MIN and _best_game != "" and not low
 	keep_b.text = "Keep this style"
@@ -579,7 +585,14 @@ func _paint_next(score: int, low: bool) -> void:
 		result_sub.text = "%s. Get Video Editor in App Installer to edit it." % word
 		return
 	if Game.recording_by_id(_last_rec).is_empty():
-		result_sub.text = "%s." % word
+		var v := Game.video_by_id(_last_rec)
+		var st := String(v.get("state", ""))
+		if st == "editing":
+			result_sub.text = "Editing. Ready to upload in %s." % UI.dur(Game.edit_left_s(_last_rec))
+		elif st == "edited":
+			result_sub.text = "Edited. Upload it in VidTube."
+		else:
+			result_sub.text = "%s." % word
 		return
 	var why := Game.edit_block_reason(_last_rec)
 	if why == "":
@@ -685,6 +698,29 @@ func _take_now() -> Array:
 func _enter_tree() -> void:
 	if not Game.leaving.is_connected(_keep_take):
 		Game.leaving.connect(_keep_take)   # a quit between two frames still keeps the take
+		Game.game_reset.connect(_drop_take)
+
+
+func _drop_take() -> void:
+	## The game under this window changed (another slot, a reset). On a
+	## computer the window stays open: its take was kept with the game it
+	## belongs to, so going on with it here made a second video of one take.
+	## (A restored code of this game: the take joins it as the window closes.)
+	if taking and _kept_at == Engine.get_process_frames():
+		taking = false
+		if is_instance_valid(stage):
+			stage.queue_free()
+		stage = null
+		if scroll != null:
+			scroll.visible = true
+		if bar != null:
+			bar.visible = true
+	_last_rec = -1   # numbers start again in every game: Try again deleted the other game's video
+	result_box.visible = false
+	refresh_app()
+
+
+var _kept_at := -1   # the frame _keep_take last ran for a game being left
 
 
 func _keep_take() -> void:
@@ -692,6 +728,7 @@ func _keep_take() -> void:
 	## the game mid-take keeps it like leaving the window does.
 	if not taking:
 		return
+	_kept_at = Engine.get_process_frames()
 	var now: Array = _take_now()
 	if not bool(now[0]):
 		return
