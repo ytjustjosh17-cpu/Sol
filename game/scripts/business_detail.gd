@@ -333,6 +333,8 @@ static func _chev() -> Icon:
 
 
 func _units_info() -> void:
+	if _gone():
+		return
 	var s: Dictionary = Game.biz[id]
 	var units := int(s["units"])
 	var cap := Game.capacity(id)
@@ -353,6 +355,8 @@ func _units_info() -> void:
 
 
 func _expand_info() -> void:
+	if _gone():
+		return
 	if int(Game.biz[id]["stage"]) >= Data.MAX_STAGE:
 		Kit.sheet("Fully expanded", "Every stage is built.", [{"text": "Close", "style": "plain"}])
 		return
@@ -369,6 +373,8 @@ func _expand_info() -> void:
 
 
 func _upgrade_info() -> void:
+	if _gone():
+		return
 	var nx: Dictionary = Game.biz_up_next(id)
 	if nx.is_empty():
 		Kit.sheet("Upgrades", "All %d upgrades done." % Data.biz_ups(id).size(), [{"text": "Close", "style": "plain"}])
@@ -385,6 +391,8 @@ func _upgrade_info() -> void:
 
 
 func _condition_info() -> void:
+	if _gone():
+		return
 	var lines: Array = ["Wears %d%% a day." % int(round(Game.wear_per_day(id) * 100.0)),
 		"Service resets it to 100%.",
 		"Well kept: +%d%% pay after a service, fading to nothing at %d%%." % [int(round(Data.WELL_KEPT * 100.0)), int(round(Data.SERVICE_AT * 100.0))]]
@@ -471,6 +479,8 @@ func _build_units(b: Dictionary) -> void:
 
 
 func _on_model() -> void:
+	if _gone():
+		return
 	Kit.tick()
 	var cur := Game.model_of(id)
 	var std_price := Game.unit_price(id) / float(Data.MODELS[cur][0])
@@ -634,6 +644,8 @@ func _build_extras() -> void:
 
 
 func _on_twist() -> void:
+	if _gone():
+		return
 	Kit.tick()
 	var opts: Array = []
 	var lines: Array = []
@@ -678,6 +690,8 @@ func _edge_stepper() -> HBoxContainer:
 
 
 func _edge_step(d: int) -> void:
+	if _gone():
+		return
 	var l := Game.edge_lock_left()
 	if l > 0.0:
 		Kit.toast("Change again in %s" % BusinessPage.clk(l))
@@ -688,6 +702,8 @@ func _edge_step(d: int) -> void:
 
 
 func _on_edge_set() -> void:
+	if _gone():
+		return
 	if _edge_draft <= 0 or _edge_draft == Game.house_edge():
 		return
 	if not Game.set_edge(_edge_draft):
@@ -783,8 +799,19 @@ func _build_rest() -> void:
 
 # ---- refresh ----------------------------------------------------------------
 
+func _gone() -> bool:
+	## The company was sold, or an older game without it put back, while this
+	## page was open: nothing here can be read or pressed, so the page closes.
+	## (A press on it stopped with a script error, 1.12.18.)
+	if Game.biz.has(id):
+		return false
+	if is_inside_tree() and not is_queued_for_deletion():
+		pop_page.emit.call_deferred()   # (only the page on top closes)
+	return true
+
+
 func refresh() -> void:
-	if _stage_l == null or not Game.biz.has(id):
+	if _stage_l == null or _gone():
 		return
 	var b := Data.business(id)
 	var s: Dictionary = Game.biz[id]
@@ -1134,6 +1161,8 @@ func _refresh_jobs() -> void:
 
 
 func _on_job(idx: int) -> void:
+	if _gone():
+		return
 	## The row's chevron opens a short confirm: a job holds the company for
 	## hours, so a stray tap (or a double tap) can't start the wrong one.
 	Kit.tick()
@@ -1176,6 +1205,8 @@ func _upgrade_why() -> String:
 
 
 func _on_upgrade() -> void:
+	if _gone():
+		return
 	var nx: Dictionary = Game.biz_up_next(id)
 	if nx.is_empty():
 		return
@@ -1218,6 +1249,8 @@ func _manager_text() -> String:
 
 
 func _on_sell() -> void:
+	if _gone():
+		return
 	Kit.tick()
 	if Game.expanding(id):
 		Kit.toast("Wait for the expansion to finish")
@@ -1236,6 +1269,8 @@ func _on_sell() -> void:
 
 
 func _on_hire() -> void:
+	if _gone():
+		return
 	Kit.tick()
 	if Game.has_manager(id):
 		var on := Game.manager_on(id)
@@ -1256,6 +1291,8 @@ func _on_hire() -> void:
 
 
 func _hire_now() -> void:
+	if _gone():
+		return
 	if Game.hire_manager(id):
 		Kit.haptic("success")
 		Kit.toast("Manager hired", true)
@@ -1290,6 +1327,8 @@ func _refresh_synergies() -> void:
 
 
 func _on_synergy(sid: String, r: Row) -> void:
+	if _gone():
+		return
 	## Tapping opens a short confirm, so a scroll that lands on a row can't spend.
 	Kit.tick()
 	if Game.synergies.has(sid):
@@ -1332,6 +1371,8 @@ func _buy_n() -> int:
 
 
 func _on_hold() -> void:
+	if _gone():
+		return
 	if not _buy.is_pressed() or Kit.dragged:
 		return
 	var hm0 := Game.milestone_mult(id)
@@ -1346,6 +1387,8 @@ func _on_hold() -> void:
 
 
 func _on_buy() -> void:
+	if _gone():
+		return
 	if _held > 0:
 		_held = 0  # the hold already bought; releasing shouldn't buy one more
 		return
@@ -1381,6 +1424,8 @@ static func buy_why_not(bid: String, want: int) -> String:
 
 
 func _on_expand() -> void:
+	if _gone():
+		return
 	if BusinessPage.unit_just_bought(id):
 		return   # r7: a double tap on the last unit's Buy: Expand has just moved there
 	if Game.start_expansion(id):
@@ -1724,6 +1769,8 @@ func _d_refresh_main() -> void:
 
 
 func _d_on_main() -> void:
+	if _gone():
+		return
 	## The best next step: the same calls the groups use, so it is the same buy.
 	var nx := _d_next()
 	var what := String(nx["what"])
@@ -1756,6 +1803,8 @@ func _d_on_main() -> void:
 
 
 func _on_service() -> void:
+	if _gone():
+		return
 	if _service_btn.get_meta("blocked", false):
 		Motion.shake(_service_btn)
 		Kit.toast("Need %s more" % Game.money_short(Game.service_cost(id) - Game.cash))

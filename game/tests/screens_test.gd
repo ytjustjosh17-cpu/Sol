@@ -105,6 +105,7 @@ func _run() -> void:
 		await _small_window()
 		await _keyboard()
 		await _second_press()
+		await _sold_company()
 	else:
 		await _narrow()
 		await _tight()
@@ -116,6 +117,7 @@ func _run() -> void:
 		await _slow_push()
 		await _double_tap()
 		await _sideways_card()
+		await _sold_company()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -942,3 +944,53 @@ func _keyboard() -> void:
 		await _settle(0.1)
 		_ok(sh.focused == back, "the keyboard in a window behind brings it to the front")
 	g.reduce_motion = true
+
+
+func _sold_company() -> void:
+	## A company's page open while the company goes: sold, or an older game
+	## without it put back. Every button on it is pressed at once (before the
+	## page's own half-second look), then the page has closed itself. A script
+	## error here fails the suite in check_all.sh.
+	for how in ["sold", "restored"]:
+		g.reset_game(true)
+		_setup()
+		g.cash = 1.0e12
+		g.unlock_all()
+		var code: String = g.backup_code()
+		if not g.biz.has("shop"):
+			g.open_business("shop", "Sam's Shop")
+		main._clear_stack()
+		await _settle(0.5)
+		var bd = _page("business_detail").new("shop")
+		main._last_push_ms = -100000
+		main.push(bd)
+		await _settle(0.7)
+		if how == "sold":
+			g.sell_business("shop")
+		else:
+			g.biz.erase("shop")   # as an older copy leaves it; the page is told nothing
+		var n := 0
+		for b in bd.find_children("*", "BaseButton", true, false):
+			if is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled:
+				var nm: String = (String(b.get("text")) + " " + b.tooltip_text).to_lower()
+				if "back" in nm or "close" in nm:
+					continue   # the page has to close itself
+				b.pressed.emit()
+				n += 1
+		for f in ["_units_info", "_expand_info", "_upgrade_info", "_condition_info", "_on_sell", "_on_hire", "_on_buy", "_on_hold", "_on_expand", "_on_upgrade", "_on_service", "_on_model", "_on_twist"]:
+			bd.call(f)
+		await _settle(1.2)
+		_ok(n > 3 and not main._stack.has(bd), "a company %s with its page open: every button is safe and the page closes (%d pressed)" % [how, n])
+		while kit.close_top():
+			await _settle(0.3)
+		main._clear_stack()
+		await _settle(0.4)
+		if how == "restored" and code != "":
+			g.open_business("shop", "Sam's Shop")
+			bd = _page("business_detail").new("shop")
+			main._last_push_ms = -100000
+			main.push(bd)
+			await _settle(0.6)
+			var back: bool = g.restore_code(code)
+			await _settle(1.2)
+			_ok(not back or g.biz.has("shop") or not is_instance_valid(bd) or not main._stack.has(bd), "an older game put back closes the page too (%s)" % ("restored" if back else String(g.restore_error)))
