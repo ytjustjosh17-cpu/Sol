@@ -1,5 +1,10 @@
 # Changelog
 
+## Two devices, one game
+
+- "Use the cloud's game" works on a second device again: the other device's newer game comes back (it was always refused as older).
+- Locking coins for 24 hours can't be undone with a backup code from just before.
+
 ## Bug hunt round 5: messages, Landfall, small fixes
 
 - Long messages show their words again (they could appear as an empty pill).
