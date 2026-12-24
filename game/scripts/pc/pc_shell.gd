@@ -625,10 +625,12 @@ func windows() -> Array:
 	return _wins.duplicate()
 
 
-func match_asks() -> bool:
-	## A Landfall match in play asks before My PC goes (main.gd).
+func match_asks(quitting := false) -> bool:
+	## A Landfall match in play asks before My PC goes (main.gd). Quitting with
+	## the question already up gets no second one: the app must always close.
 	var w := window_of("landfall")
-	if w == null or not w.app.has_method("ask_before_going") or not w.app.ask_before_going():
+	if w == null or not w.app.has_method("ask_before_going") or (quitting and w.app.get("leave_box").visible) \
+			or not w.app.ask_before_going():
 		return false
 	w.visible = true   # a minimised match shows its question
 	focus_window(w)

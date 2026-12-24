@@ -428,15 +428,27 @@ func _pop_from(p: Control) -> void:
 		pop()
 
 
-func _match_asks(only: Control = null) -> bool:
+func _match_asks(only: Control = null, quitting := false) -> bool:
 	## A computer: closing My PC mid-match (a breadcrumb, the mouse's back
 	## button, a sidebar click or key) asks "Leave match?" in Landfall first.
 	if not Kit.desktop or Game.lf_open().is_empty():
 		return false
-	for q in _stack:
-		if (only == null or q == only) and Lazy.is_a(q, Lazy.PC_DESKTOP) and q.shell != null and q.shell.match_asks():
+	var pages: Array = []
+	pages.append_array(_stack)
+	if quitting:
+		pages.append_array(_pages)   # the My PC section counts too, even behind another one
+	for q in pages:
+		if q != null and (only == null or q == only) and Lazy.is_a(q, Lazy.PC_DESKTOP) and q.shell != null and q.shell.match_asks(quitting):
+			if quitting and q in _pages and (_current != SEC_PC or not _stack.is_empty()):
+				show_page(SEC_PC)   # the question has to be seen
 			return true
 	return false
+
+
+func _quit_called_off() -> void:
+	## Game and the log closed up when they heard the close; the app is staying.
+	Game.notification(NOTIFICATION_APPLICATION_RESUMED)
+	GameLog.notification(NOTIFICATION_APPLICATION_RESUMED)
 
 
 func pop() -> void:
@@ -648,7 +660,10 @@ func _notification(what: int) -> void:
 			_on_back()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			Game.save_game()
-			quit_fn.call()
+			if not _match_asks(null, true):
+				quit_fn.call()
+			elif not Game.desk_away():
+				_quit_called_off.call_deferred()
 		NOTIFICATION_APPLICATION_RESUMED:
 			if OS.has_feature("android"):
 				Updater.check()
@@ -1331,7 +1346,7 @@ func desk_quit() -> void:
 	## The sidebar's Quit: the same as closing the window. Every node hears
 	## the close (Game ends the visit and saves, DeskWindow keeps the
 	## window's place, a blackjack hand settles); this one saves once more
-	## and quits. No question first: nothing is lost.
+	## and quits. Only a Landfall match in play is asked about first.
 	GameLog.info("ui", "Quit from the sidebar")
 	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 
