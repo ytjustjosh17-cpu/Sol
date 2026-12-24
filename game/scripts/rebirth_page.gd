@@ -108,7 +108,7 @@ func build() -> void:
 	_view.node_tapped.connect(_on_node)
 	body.add_child(_view)
 	_top_panel = top.get_parent()
-	_top_panel.resized.connect(func(): _fit_map.call_deferred())   # a taller card leaves less room for the map
+	_top_panel.resized.connect(func(): Kit.layout_soon(_fit_map))   # a taller card leaves less room for the map
 	_split = HBoxContainer.new()
 	_split.add_theme_constant_override("separation", 16)
 	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -123,7 +123,7 @@ func build() -> void:
 	_key_card = kc.get_parent()
 	padded(kc, 12, 0).add_child(KeyStrip.new())
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
-	resized.connect(func(): _fit_map.call_deferred())   # a resized window gives the map its new room
+	resized.connect(func(): Kit.layout_soon(_fit_map))   # a resized window gives the map its new room
 
 
 func _notification(what: int) -> void:
@@ -246,7 +246,7 @@ func refresh() -> void:
 		_go.text = "Rebirth +%s" % Game.points_short(pend)
 		Page.set_enabled(_go, true)
 	else:
-		_go.text = "At %s" % Game.money_short(Game.rebirth_at())
+		_go.text = "Rebirth at %s" % Game.money_short(Game.rebirth_at())
 		Page.set_enabled(_go, false)
 	# What the points would buy (a6 #14), then the forecast: now against a
 	# round net worth later (C2), so waiting can be weighed on the page.
@@ -336,8 +336,8 @@ static func plan_missed() -> bool:
 
 static func choose_by_line() -> String:
 	## Said before the choice closes (Game.twist_picking's two limits).
-	return "Choose before your %dth company or in %s: Calm otherwise." % [Data.REBIRTH_GIFT + 1,
-		UI.dur(maxf(0.0, Data.RUN_TWIST_PICK_S - Game.run_age()))]
+	return "Choose within %s, before your %dth company. After that it is Calm." % [
+		UI.dur(maxf(0.0, Data.RUN_TWIST_PICK_S - Game.run_age())), Data.REBIRTH_GIFT + 1]
 
 
 static func plan_now() -> String:
@@ -492,10 +492,30 @@ static func _plan_card(i: int) -> Control:
 
 func _explain() -> void:
 	Kit.tick()
-	Kit.sheet("Rebirth",
-		"Start again for tree points. Richer pays more. Nodes stay forever.\n%s%s" % [forecast_line("points"), ("\n" + good_how()) if Game.rebirth_good_time() else ""],   # r7: no Good time line while it isn't one
+	# Three figures; the words behind them (bonus, plan, Good time) are under Details.
+	var rows: Array = []
+	for r in help_rows():
+		var b := Kit.list_row(String(r[0]), String(r[1]), null, false, Kit.sheet_width() - 40.0)
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rows.append(b)
+	var box := Kit.list_block(rows)
+	box.name = "HelpRows"
+	Kit.sheet("Rebirth", "Start again for tree points. Nodes stay forever.",
 		[{"text": "Details", "style": "secondary", "call": details_sheet},
-		 {"text": "Got it", "style": "primary"}])
+		 {"text": "Got it", "style": "primary"}], true, box)
+
+
+static func help_rows() -> Array:
+	## [label, figure] for the ? sheet: the numbers forecast_line() says.
+	var f := Game.rebirth_forecast()
+	if int(f["now"]) <= 0:
+		var least := Game.rebirth_min()
+		return [["Opens at", Game.money_short(Game.rebirth_at())],
+			["Net worth now", Game.money_short(Game.net_worth())],
+			["Pays then", pts(Game.with_bonus(Game.with_twist(Game.rbp_for(least)), least))]]
+	return [["Rebirth now", pts(int(f["now"]))],
+		["Wait to %s" % Game.money_short(float(f["at"])), "%s (+%d%%)" % [pts(int(f["later"])), int(f["pct"])]],
+		["Good time", ("Yes: quicker next run" if Game.rebirths() < Data.REBIRTH_BONUS.size() else "Yes: waiting adds little") if Game.rebirth_good_time() else "Not yet"]]
 
 
 # What a rebirth takes, as Game.do_rebirth() does it. One plain label per
@@ -608,7 +628,9 @@ static func details_blocks() -> Control:
 	var box := VBoxContainer.new()
 	box.name = "DetailsBlocks"
 	box.add_theme_constant_override("separation", 12)
-	var parts: Array = [lost_text(), kept_text(), paid_text(), good_detail()]
+	# Points first: the ? sheet's figures in words, with the bonus and the plan in them.
+	var good := good_detail() + (" " + _first_up(good_how().trim_prefix("Good time: ")) if Game.rebirth_good_time() else "")
+	var parts: Array = ["Points: " + forecast_line("points"), lost_text(), kept_text(), paid_text(), good]
 	if has_channel():
 		parts.append(channel_line())
 	for t in parts:

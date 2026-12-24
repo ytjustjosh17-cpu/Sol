@@ -115,8 +115,8 @@ func _build_desk() -> void:
 	var gp := DeskPanel.new("By game", true)
 	body.add_child(gp)
 	_table = DeskTable.new([
-		{"key": "name", "title": "Game", "min": 96, "semibold": true},
-		{"key": "rounds", "title": "Rounds", "width": 60, "align": "right"},
+		{"key": "name", "title": "Game", "min": 90, "semibold": true},
+		{"key": "rounds", "title": "Rounds", "width": 74, "align": "right"},
 		{"key": "bet", "title": "Bet", "width": 72, "align": "right", "tip": "Bet in total"},
 		{"key": "won", "title": "Won", "width": 72, "align": "right", "tip": "Won in total"},
 		{"key": "best", "title": "Best", "width": 64, "align": "right", "tip": "Biggest win"},

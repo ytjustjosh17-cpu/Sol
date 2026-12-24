@@ -50,6 +50,50 @@ func _ready() -> void:
 	apply_rotation_setting()
 
 
+# ---- laying out again when something changes size (r8) -----------------------
+# A deferred call made by a deferred call runs in the same frame, so a layout
+# that changes the size that asked for it goes round for ever and the game
+# freezes (Earn sideways, 1.12.18). A size-changed handler asks here instead
+# (rule R26): asked twice it runs once, and after RELAYOUT_MAX passes in one
+# frame it stops and says so in the log. The next frame starts fresh.
+
+const RELAYOUT_MAX := 8
+var relayout_stops := 0   # how many times one was stopped (tests)
+var _relays := {}   # the call's hash -> [frame, passes, waiting]
+
+
+func layout_soon(fn: Callable) -> void:
+	var k := fn.hash()
+	var f := Engine.get_process_frames()
+	if not _relays.has(k):
+		if _relays.size() > 200:
+			for x in _relays.keys():
+				if not bool(_relays[x][2]):
+					_relays.erase(x)
+		_relays[k] = [f, 0, false]
+	var e: Array = _relays[k]
+	if int(e[0]) != f:
+		e[0] = f
+		e[1] = 0
+	elif bool(e[2]):
+		return
+	if int(e[1]) >= RELAYOUT_MAX:
+		if int(e[1]) == RELAYOUT_MAX:
+			e[1] = RELAYOUT_MAX + 1
+			relayout_stops += 1
+			GameLog.info("layout", "%s kept changing its own size: stopped" % fn.get_method())
+		return
+	e[1] = int(e[1]) + 1
+	e[2] = true
+	_layout_now.call_deferred(fn, e)
+
+
+func _layout_now(fn: Callable, e: Array) -> void:
+	e[2] = false
+	if fn.is_valid():
+		fn.call()
+
+
 # ---- screen size and layout (1.3, every Android screen) --------------------
 # One game unit is about one dp on every device (see docs/LAYOUT.md). The
 # window is measured in units and sorted into classes here, in ONE place;
@@ -1535,6 +1579,13 @@ func _scroll_tall(panel: Control, col: Control, geo: Dictionary, width: float, a
 	sc.add_child(col)
 	panel.add_child(sc)
 	var buttons: Array = geo.get("buttons", [])
+	# r8: the sheet's own main button (Buy, Sell: meta "pin_go") comes along,
+	# above Close: it was under the fold, with only Close in view.
+	for n in col.find_children("*", "Button", true, false):
+		if n.has_meta("pin_go") and not buttons.has(n):
+			n.get_parent().remove_child(n)
+			col.add_child(n)
+			buttons = [n] + buttons
 	var acts: VBoxContainer = null
 	if not buttons.is_empty():
 		acts = VBoxContainer.new()

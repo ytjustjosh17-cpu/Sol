@@ -1419,7 +1419,7 @@ const GOAL_HOW_ALIAS := {"suns": "sun", "boosts": "boost", "expansions": "expand
 static func act_words(s: String) -> String:
 	## C10: the phone's "Tap ..." lines read "Click ..." on a computer. Goal and
 	## event texts are written with Tap; every place that shows one passes it here.
-	return s.replace("Tap ", "Click ") if Kit.desktop else s
+	return s.replace("Tap ", "Click ").replace("(Goals tab)", "(Goals)") if Kit.desktop else s
 
 
 static func goal_how(id: String) -> String:

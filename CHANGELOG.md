@@ -2,12 +2,19 @@
 
 ## Bug hunt round 8
 
+Earn and Business
+- Builds, demand, synergies, sales and Compare pay what they show, also after a restart (the Open market plan keeps its swing).
+- Event, daily and monthly goals can always be done.
+- The guide restarts after a reset, rings the right thing and stays off the away card.
+- Settings is quicker: the Smart spend preview is only worked out when you look.
+
 Money, PC and saves
 - Time away: the head start fades as your run earns, just as it does while you play.
 - The business x2 doubles your companies, never what capped dividends and mining pay.
 - Cloud: if the cloud's game is from before a bet on this device, you can keep both games.
 
 Casino and Landfall
+- Crash: Auto stop pays as the climb passes it, so nothing gives the result away early.
 - Casino: the win limit now only cuts your winnings. A tie always gives your whole bet back, and a win never pays less than your bet because of it.
 - The daily wheel's slices are now as big as their real chances.
 - Each slot's rules explain its swings in one line.
@@ -17,6 +24,24 @@ Casino and Landfall
 - Landfall: your first match waits for you to pick a start, and the first tip tells you the goal.
 - Landfall: once today's match pay is used up, Home says so.
 - Computer: quitting during a Landfall match asks first.
+
+Every screen
+- Split screens and small phones held sideways: Roulette, Sic Bo, Blackjack and Races keep a table you can play on, and the page scrolls to reach the rest.
+- Buy, Sell, Lock and Convert stay in view on a small screen, and so does My PC's Buy.
+- The Start menu on a small screen shows there are more apps below.
+- Titles are no longer greyed at the top of the Casino and My PC.
+- A Queen no longer looks like a 0, and Earn's tower stays inside its card on a small computer window.
+- Clearer words: the event card says Click on a computer, and the run plan says exactly when the choice closes.
+
+## Calmer screens
+
+- VidTube on a phone lists each video as its title, views and money. More opens the likes, new subscribers, pay per 1,000 views and chart.
+- Bank: a short term's weekly rate says "if you relock". Terms never renew on their own.
+- On a fold's narrow cover, the Bank's Max and Lock buttons stay inside their card.
+- Rebirth's "?" on a phone is three rows: points now, points if you wait, and whether it's a good time. The bonus and your plan are under Details.
+- Stats on a computer has one table of totals and shorter charts. What is still zero stays out until it counts, and a small share says "<1%", not "0%".
+- Stocks and Coin Wallet on a computer lose the empty strip on top and the second border round every panel.
+- A company beside the Business table has a lower picture, and its upgrade steps fold away while none can be bought.
 
 ## Bug hunt round 7: five teams at once
 

@@ -296,7 +296,7 @@ class Podium extends PanelContainer:
 			resized.connect(func():
 				if absf(size.x - _w) > 1.0:
 					_w = size.x
-					_even_names.call_deferred())   # a new width can wrap a name differently
+					Kit.layout_soon(_even_names))   # a new width can wrap a name differently
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER

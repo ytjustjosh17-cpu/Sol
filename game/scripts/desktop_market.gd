@@ -55,6 +55,7 @@ var _stake_note: Label
 var _mkt_w := -1.0
 var _bot_p: DeskPanel        # Shares (1.8): the Bot Trader's panel; 1.9: a small link to Pip (the base page's _pip_link)
 var _cols2 := -1
+var _all_news: Button
 var _mkt_cue: Button         # a hosted window in one column: the way down to the Market list
 
 const RANGES := AssetDetail.RANGES      # 1.7: 1H, 1D, 1W and 1M
@@ -120,9 +121,9 @@ func _build_desk() -> void:
 	_sector = String(Game.ui.get("sector", ""))
 	if _sector != "" and not Data.SECTORS.has(_sector):
 		_sector = ""
-	var all_news := DeskUI.button("All news", "plain", "Every headline that moved a price")
-	all_news.pressed.connect(func(): push_page.emit(NewsPage.new(2 if _coins() else 1)))
-	header_right.add_child(all_news)
+	_all_news = DeskUI.button("All news", "plain", "Every headline that moved a price")
+	_all_news.pressed.connect(func(): push_page.emit(NewsPage.new(2 if _coins() else 1)))
+	header_right.add_child(_all_news)
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
 			_dk_frozen.clear())
@@ -578,6 +579,8 @@ func _arrange() -> void:
 	## chart first, so the main action is near the top.
 	if _split == null:
 		return
+	if hosted() and _all_news.get_parent() == header_right:
+		_dress_hosted()
 	var cw := _content_w()
 	var two := cw >= TWO_MIN
 	var sw := SIDE_WIDE if cw >= 1360.0 else SIDE_W
@@ -635,7 +638,7 @@ func _arrange() -> void:
 			_right.add_child(_mkt_cue)
 		_right.move_child(_mkt_cue, 0)
 	if _mkt_cue != null:
-		_mkt_cue.visible = hosted() and not two
+		_mkt_cue.visible = hosted() and not two and not Kit.pane_open   # a name's page is open: the chart is away, the list is next
 	var mw := (cw - sw - 16.0) if two else cw
 	if absf(mw - _mkt_w) >= 1.0:
 		_mkt_w = mw
@@ -646,6 +649,20 @@ func _arrange() -> void:
 			_filter_box.visible = fits
 			_sector_pill.visible = not fits
 		refresh()
+
+
+func _dress_hosted() -> void:
+	## In an app window the title bar is the title, and the window is the
+	## frame: no strip that held only "All news" (it sits in the Market's
+	## header) and no second border round every panel.
+	header_right.remove_child(_all_news)
+	_mkt.header_right.add_child(_all_news)
+	header.visible = false
+	if scroll != null:
+		scroll.offset_top = 0.0
+	for p in [_sum_p, _mkt, _chart_p, _mine_p, _split_p, _bot_p, _stake_p, _dk_news]:
+		if p is DeskPanel:
+			(p as DeskPanel).add_theme_stylebox_override("panel", UI.box(UI.PANEL, Kit.radius()))
 
 
 func _place_in(n: Control, to: VBoxContainer) -> void:

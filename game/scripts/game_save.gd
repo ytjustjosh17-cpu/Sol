@@ -1348,6 +1348,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# v57 (R2): counters.suns_at, loan_heat and loan_heat_at are new and
 		# read with defaults (no date, no recent loans); nothing to move.
 		v = 57
+	if v < 58:
+		# v58 (r8): a company's build length (exp_len) and demand pick (dm,
+		# dm_w) are new and read with defaults: a build under way counts by
+		# today's length, and demand is picked at the next look.
+		v = 58
 	d["version"] = v
 	return d
 
@@ -1485,6 +1490,8 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 
 func _reset_state() -> void:
 	_heavy_cache.clear()
+	_demand_w = -1   # a loaded game's demand is read from its own companies
+	_demand = {}
 	_dict_at = 0.0   # pt3 D: a new (or newly loaded) game's own save times only
 	_gc_up = -1.0e12
 	auto_deposit = false
@@ -1747,7 +1754,7 @@ const SAVE_MAPS := {
 # Fields that always have one kind (so even a lone record is checked), with
 # the value a damaged one takes (what the game reads when it is missing).
 const SAVE_FIELDS := {
-	"biz": {"stage": 1, "units": 1, "cond": 1.0, "invested": 0.0, "exp_until": 0.0, "mb": 0, "mp": 0, "model": 1, "acc_p": 0.0, "acc_t": 0.0},
+	"biz": {"stage": 1, "units": 1, "cond": 1.0, "invested": 0.0, "exp_until": 0.0, "exp_len": 0.0, "dm": 1.0, "dm_w": -1, "mb": 0, "mp": 0, "model": 1, "acc_p": 0.0, "acc_t": 0.0},
 	"props": {"held": 0.0},
 	"coins": {"qty": 0.0, "cost": 0.0, "staked": 0.0, "stake_until": 0.0, "free": 0.0},
 	"shares": {"qty": 0.0, "cost": 0.0, "held": 0.0},

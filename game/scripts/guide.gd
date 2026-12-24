@@ -213,6 +213,8 @@ func _step_target_raw() -> String:
 			return "buy"
 		if main._stack.is_empty():
 			return "first_biz"
+	if key == "level" and Game.level < 2 and Game.cash < Game.level_cost() and main != null and main._current == 0 and main._stack.is_empty():
+		return "tower"   # r8: "Tap to £1K" rings the tower, not a button you can't pay for yet
 	if key == "level" and main != null and (main._current != 0 or not main._stack.is_empty()) and not Kit.desktop:
 		return "tab0"   # wandered off Earn first (opened a company): point back to it
 	if key == "goals" and main != null and main._current != 0 and not Kit.desktop:
@@ -415,7 +417,10 @@ func _target_rect(t: String) -> Rect2:
 		"pc":
 			# Earn's Buy a PC card (the sidebar's My PC on a computer, off Earn).
 			var e4 = main._pages[0]
-			if main._current == 0 and main._stack.is_empty() and e4.get("_pc_card") != null and (e4._pc_card as Control).is_visible_in_tree():
+			var pd = main._stack.back() if not main._stack.is_empty() else main._pages[main._current]
+			if Lazy.is_a(pd, Lazy.PC_DESKTOP) and pd.get("buy_b") != null and is_instance_valid(pd.buy_b) and (pd.buy_b as Control).is_visible_in_tree():
+				c = pd.buy_b   # r8: already on My PC: its Buy button, not the section you are on
+			elif main._current == 0 and main._stack.is_empty() and e4.get("_pc_card") != null and (e4._pc_card as Control).is_visible_in_tree():
 				c = e4._pc_card.chip
 			elif Kit.desktop and main.has_method("nav_button"):
 				c = main.nav_button(8)
@@ -436,6 +441,8 @@ func _target_rect(t: String) -> Rect2:
 				return Rect2()   # already there: no ring on the tab you're on
 			if Kit.desktop and main.has_method("nav_button"):
 				c = main.nav_button(i)   # the sidebar
+				if i == 2 and (c == null or not c.is_visible_in_tree()):
+					c = main.nav_button(8)   # r8: Property still shut: the step is about My PC
 			elif main._nav != null and i < main._nav._buttons.size():
 				c = main._nav._buttons[i]
 	if c == null or not c.is_visible_in_tree():
@@ -486,6 +493,10 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_t += delta
+	var saved := clampi(int(Game.ui.get("guide_step", 0)), 0, STEPS.size() - 1)
+	if saved != _step:   # r8: a reset or Replay guide while it was open: start from the saved step
+		_step = saved
+		_show_step()
 	if _done(String(STEPS[_step][0])):
 		if _step >= STEPS.size() - 1:
 			finish()
@@ -499,8 +510,10 @@ func _process(delta: float) -> void:
 	# The tower and Level up live on Earn: under a page pushed over it, their
 	# card would point at nothing, so it waits until the page closes.
 	var hidden_target: bool = main != null and not Kit.desktop and not main._stack.is_empty() and _step_target() in ["tower", "level"]
-	_card.visible = not busy and not hidden_target
-	_ring = Rect2() if busy else _target_rect(_step_target())
+	# r8: never over the away card: on a small phone Skip covered its Claim.
+	var away: bool = main != null and not Kit.desktop and main._current == 0 and main._stack.is_empty() and main._pages[0].get("_away") != null and (main._pages[0]._away as Control).is_visible_in_tree()
+	_card.visible = not busy and not hidden_target and not away
+	_ring = Rect2() if busy or away else _target_rect(_step_target())
 	var tx := _step_text()
 	if tx != _text.text:
 		_text.text = tx

@@ -1364,7 +1364,7 @@ func _refresh_income() -> void:
 	for i in range(parts.size()):
 		var v: float = vals[i]
 		rows.append({"id": "i%d" % i, "lead": StatsPage.key_dot(_inc_dots, i, dcols[i]), "dim": v <= 0.0,
-			"cells": {"src": String(parts[i][0]), "rate": UI.per_h(v), "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
+			"cells": {"src": String(parts[i][0]), "rate": UI.per_h(v), "share": StatsPage.share_text(v, total)},
 			"sort": {"src": i, "rate": v, "share": v}})
 	_d_inc.set_rows(rows)
 

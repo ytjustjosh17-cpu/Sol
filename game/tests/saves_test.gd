@@ -408,6 +408,10 @@ func _game_for_copies() -> void:
 	g.casino["wheel_day"] = -1
 	g.started_at -= 5000.0 + float(Time.get_ticks_msec() % 100000)   # a game of its own to the guard
 	g.save_game()
+	# r8: it is 09:00 here whenever the test runs: from 21:50 the day ended between
+	# Landfall's win and its x2, and two checks failed for the clock's sake.
+	var utc_min := int(fposmod(g.now(), 86400.0) / 60.0)
+	g._tz_bias_min = posmod(9 * 60 - utc_min + 720, 1440) - 720
 
 
 func _rebirth_round() -> Dictionary:

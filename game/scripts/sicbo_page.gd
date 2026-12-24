@@ -262,6 +262,14 @@ func _wants_full(land: bool) -> bool:
 	return _frame_w() - DESK_GAP - DESK_RAIL_W >= FULL_MIN_W
 
 
+func short_board() -> Control:
+	return _board
+
+
+func board_least() -> float:
+	return 184.0   # three rows to tap
+
+
 func layout_changed_game(land: bool) -> void:
 	## Sideways (or a computer's rail) the result line, the tabs and the
 	## jackpot line go to the side column, so the felt gets the height.

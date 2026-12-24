@@ -85,8 +85,8 @@ func build() -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # the table never scrolls while you play...
 	# ...unless it can't fit (a 320 x 568 phone at Large or Extra text, 1.11.12:
 	# Spin sat under the tab bar with no way to reach it): then it scrolls.
-	resized.connect(_fit_scroll, CONNECT_DEFERRED)
-	scroll.get_child(0).minimum_size_changed.connect(_fit_scroll, CONNECT_DEFERRED)
+	resized.connect(func(): Kit.layout_soon(_fit_scroll))
+	scroll.get_child(0).minimum_size_changed.connect(func(): Kit.layout_soon(_fit_scroll))
 	if body.get_child_count() > 0 and not (body.get_child(0) is Label):
 		_gap = body.get_child(0) as Control
 	# Fill the screen, so the dock sits on the bottom bar on every game.
@@ -520,6 +520,46 @@ func layout_changed_game(_beside: bool) -> void:
 	pass
 
 
+const BOARD_LEAST_H := 520.0   # pages shorter than this (units); a 320 x 568 phone is taller and never scrolls
+
+
+func short_board() -> Control:
+	## The table of a game that has no least height of its own (it fills what
+	## is left of the page), for _fit_board().
+	return null
+
+
+func board_least() -> float:
+	## The least height that table can be played at.
+	return 0.0
+
+
+func _fit_board() -> void:
+	## r8: in a split screen, or on a small phone held sideways, nothing was
+	## left of the page and the table shrank to nothing. It keeps a height you
+	## can play at and the page scrolls. A phone held upright fits without. Beside the controls it has the page's
+	## whole height, and a computer sizes its own.
+	var b := short_board()
+	if b == null or Kit.desktop:
+		return
+	var h := board_least() if not beside and _page_size().y < BOARD_LEAST_H else 0.0
+	if absf(b.custom_minimum_size.y - h) > 0.5:
+		b.custom_minimum_size.y = h
+
+
+func see_table() -> void:
+	## A round to watch has started: on a page that scrolls, bring the table
+	## into view (the button that started it is under it).
+	var b := short_board()
+	if b == null or not is_instance_valid(scroll) or scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+		return
+	var top := b.get_global_rect().position.y - scroll.get_global_rect().position.y
+	scroll.scroll_vertical += int(top - SEE_TOP)
+
+
+const SEE_TOP := 64.0   # clear of the cash pill
+
+
 func _measure_v() -> void:
 	## Spare height on a tall screen: the game is at most board_max().y high
 	## (plus the rows above and below it when upright), centred in the rest.
@@ -597,6 +637,7 @@ func _fit_column() -> void:
 		_apply_layout.call_deferred()
 		return
 	_fit_compact()
+	_fit_board()
 	_measure_v()
 	if _band and _v_extra >= 1.0:   # the screen grew tall: drop the band
 		_apply_layout.call_deferred()
@@ -728,7 +769,7 @@ func _desk_keys_line() -> void:
 	_desk_recent.visible = false
 	side.add_child(_desk_recent)
 	resized.connect(_fit_rail_info)
-	side.minimum_size_changed.connect(_fit_rail_info.call_deferred)
+	side.minimum_size_changed.connect(func(): Kit.layout_soon(_fit_rail_info))
 	# How it plays and the pays live in the Rules sheet (I), not the rail:
 	# the rail keeps to numbers and buttons.
 

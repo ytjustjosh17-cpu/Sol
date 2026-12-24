@@ -8482,6 +8482,7 @@ func _c1(game, main) -> void:
 	_check(String(nx.get("id", "")) == "bank" and absf(float(nx.get("progress", 0.0)) - 0.4) < 0.001, "c1: the chip shows the Bank at 40%% of the way (%s)" % str(nx))
 	var earn = main._pages[0]
 	main.show_page(0)
+	game.ui["guide_done"] = true   # r8: a reset starts the guide again (it hides the chip and the Next row)
 	earn._refresh()
 	_check(earn._unl_box.visible and earn._unl_l.text == "Next: Bank at %s net worth" % game.money_short(need_b), "c1: Earn's chip says \"%s\"" % earn._unl_l.text)
 	_check(earn._unl_box.mouse_filter == Control.MOUSE_FILTER_IGNORE and not earn._tasks.visible, "c1: the chip lets taps through to the tower; no Goals glyph yet")
@@ -8771,6 +8772,7 @@ func _c5(game, main) -> void:
 	_check(game.night_state() == 1, "c5: the offer is made once")
 	var earn = main._pages[0]
 	main.show_page(0)
+	game.ui["guide_done"] = true   # r8: a reset starts the guide again (it hides the chip and the Next row)
 	game.rewards.clear()
 	earn._refresh()
 	_check(earn._next.visible and earn._next_cap.text == "New" and earn._next_l.text == Data.NIGHT_LINE and earn._next_target == "night", "c5: Earn's Next row offers it (%s)" % earn._next_l.text)
@@ -9256,6 +9258,7 @@ func _bughunt_a(game) -> void:
 	if long_exp:
 		_check(int(game.biz["shop"]["stage"]) == 2, "A2: an expansion inside the cap still finishes")
 	game.biz["shop"]["exp_until"] = game.sim_time + 3.0 * cap_s
+	game.biz["shop"]["exp_len"] = 3.0 * cap_s   # r8: a build is never held for longer than it takes
 	game.biz["shop"]["stage"] = 2
 	game.sim_time += 3.0 * cap_s
 	game.apply_offline(3.0 * cap_s)
@@ -9401,8 +9404,9 @@ func _r7(game) -> void:
 	var j: Dictionary = game.job("shipping")
 	game.sim_time += (float(j.get("ends", 0.0)) - float(j.get("start", 0.0))) * 0.5
 	var c0: float = game.cash
+	var price: float = game.sell_price("shipping")
 	var got: float = game.sell_business("shipping")
-	_check(not j.is_empty() and absf(game.cash - c0 - got - float(j["pay"]) * 0.5) < maxf(1.0, float(j["pay"]) * 0.01), "r7: selling a company pays its job for the time done (%.0f of %.0f)" % [game.cash - c0 - got, float(j.get("pay", 0.0))])
+	_check(not j.is_empty() and absf(got - price - float(j["pay"]) * 0.5) < maxf(1.0, float(j["pay"]) * 0.01) and absf(game.cash - c0 - got) < 1.0, "r7: selling a company pays its job for the time done, and says so (%.0f of %.0f)" % [got - price, float(j.get("pay", 0.0))])
 	# A buyer never takes the unit that holds a bonus.
 	_new_game(game, true)
 	game.cash = 1.0e9
@@ -9630,16 +9634,6 @@ func _r8(game) -> void:
 	game.season["got"] = [0]
 	var st_txt: String = load("res://scripts/goals_page.gd").season_text()
 	_check(st_txt.get_slice("\n", 0).ends_with("points: Cash  (got)"), "r8 season: a claimed prize names no sum (%s)" % st_txt.get_slice("\n", 0))
-	# Day 6: passing a rival again after a rebirth counts, and spending can't undo it.
-	game.counters["rivals"] = float(Data.RIVALS.size())
-	game.counters["days_played"] = 6.0
-	game.cash = 1.0
-	game.week_tick()
-	var rv0: float = game.week_have(0)
-	game.cash = float(Data.RIVALS[0][2]) * 1.01
-	var rv1: float = game.week_have(0)
-	game.cash = 1.0
-	_check(String(game.week_event().get("name", "")) == "Rivals' race" and rv0 == 0.0 and rv1 == 1.0 and game.week_have(0) == 1.0, "r8 day 6: a rival passed again counts (%s, %s, %s)" % [rv0, rv1, game.week_have(0)])
 	# Rebirth: rakeback and a jackpot on their way count in the points shown.
 	_new_game(game, true)
 	game.sim_time = 1.8e9

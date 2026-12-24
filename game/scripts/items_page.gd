@@ -999,6 +999,10 @@ func _dk_refresh_next() -> void:
 	_dk_buy_key = "%s:%d" % [cid2, idx]
 	var can2 := Game.cash >= price2
 	_dk_buy_cap.text = "Next: %s, %s" % [String(it[0]), String(best[3]).to_lower()]
+	_dk_buy_cap.tooltip_text = _dk_buy_cap.text
+	_dk_buy_cap.mouse_filter = Control.MOUSE_FILTER_PASS
+	if _dk_buy_cap.get_theme_font("font").get_string_size(_dk_buy_cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _dk_buy_cap.get_theme_font_size("font_size")).x > _dk_nx.custom_minimum_size.x:
+		_dk_buy_cap.text = "Next: " + String(it[0])   # beside the side panel: the item whole, its collection in the tip
 	var t := "Buy · " + Game.money_short(price2)
 	if _dk_buy.text != t:
 		_dk_buy.text = t
