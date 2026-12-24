@@ -612,6 +612,7 @@ func _layout() -> void:
 func _layout_land() -> void:
 	## The column on the left, the tower on the right, sized from this
 	## page's own width and height (a phone held sideways, a tablet...).
+	_card.visible = true   # r9: the upright layout can run once at the new size first and hide it (turned on another tab)
 	var w := size.x
 	var h := size.y
 	var bottom := _bottom()
