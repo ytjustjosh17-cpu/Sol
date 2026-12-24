@@ -66,8 +66,8 @@ func _watch_hug() -> void:
 		var hugs := app.hug and want < room - 1.0
 		frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if hugs else Control.SIZE_EXPAND_FILL
 		frame.custom_minimum_size.y = ceilf(want) if hugs else 0.0
-	app.content.minimum_size_changed.connect(fit, CONNECT_DEFERRED)
-	body.resized.connect(fit, CONNECT_DEFERRED)
+	app.content.minimum_size_changed.connect(func(): Kit.layout_soon(fit))
+	body.resized.connect(func(): Kit.layout_soon(fit))
 	fit.call()
 
 

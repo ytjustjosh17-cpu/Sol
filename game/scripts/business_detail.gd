@@ -934,7 +934,7 @@ func _refresh_expand(_b: Dictionary, stage: int, _units: int, _cap: int, full: b
 			n.visible = false
 		return
 	if Game.expanding(id):
-		var total := Game.expansion_seconds(id)
+		var total := Game.expansion_total(id)
 		var left := Game.expansion_left(id)
 		_exp_title.text = "Expanding to stage %d" % (stage + 1)
 		_exp_body.visible = true
@@ -1256,9 +1256,13 @@ func _on_sell() -> void:
 		Kit.toast("Wait for the expansion to finish")
 		return
 	var p := Game.sell_price(id)
-	Kit.sheet("Sell %s?" % String(Game.biz[id]["name"]), "You get back %d%% of what you put in. Units, stage and manager go.%s" % [int(round(p / maxf(1.0, float(Game.biz[id]["invested"])) * 100.0)), "" if Game.job(id).is_empty() else "\nThe job stops, paid for the time done."], [
+	var jp := Game.sell_job_pay(id)
+	var more := "" if Game.job(id).is_empty() else "\nThe job stops and pays %s for the time done." % Game.money_short(jp)
+	for sy in Game.synergies_from(id):
+		more += "\n%s stops boosting %s." % [String(sy[0]), String(sy[1])]
+	Kit.sheet("Sell %s?" % String(Game.biz[id]["name"]), "You get back %d%% of what you put in. Units, stage and manager go.%s" % [int(round(p / maxf(1.0, float(Game.biz[id]["invested"])) * 100.0)), more], [
 		{"text": "Not now", "style": "plain"},
-		{"text": "Sell · " + Game.money_short(p), "style": "secondary", "call": func():
+		{"text": "Sell · " + Game.money_short(p + jp), "style": "secondary", "call": func():
 			var got := Game.sell_business(id)
 			if got > 0.0:
 				Kit.haptic("success")
@@ -1310,8 +1314,9 @@ func _refresh_synergies() -> void:
 		var pct := "+%d%% income" % int(round((float(sy[5]) - 1.0) * 100.0))
 		var price := Game.money_short(float(sy[6]))
 		if Game.synergies.has(sid):
-			r.set_texts(sy[1], pct)
-			BusinessPage.plain_value(r, "Owned")
+			var off := not Game.owns(sy[2])   # r8: its company was sold: it waits for it
+			r.set_texts(sy[1], pct if not off else "Needs %s" % src_name)
+			BusinessPage.plain_value(r, "Owned" if not off else "Off")
 		elif not Game.synergy_ready(sid):
 			# The stage first; a narrow row wraps the name to a second line.
 			r.set_texts(sy[1], "Needs stage %d · %s" % [int(sy[3]), src_name])
@@ -1756,7 +1761,7 @@ func _d_refresh_main() -> void:
 		"expand":
 			adds = "Adds %s now, %s when full" % [UI.per_h(_exp_gain.x), UI.per_h(_exp_gain.y)]
 		"building":
-			var total := Game.expansion_seconds(id)
+			var total := Game.expansion_total(id)
 			_d_main_bar.max_value = total
 			_d_main_bar.value = total - Game.expansion_left(id)
 	var sub := _d_main_pay.text

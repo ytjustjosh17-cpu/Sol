@@ -99,7 +99,7 @@ func refresh() -> void:
 			continue
 		var need := float(goals[i][1])
 		var have := Game.city_have(i)
-		(r[0] as Label).text = String(goals[i][2]) % Game.group(int(need))
+		(r[0] as Label).text = Data.act_words(String(goals[i][2]) % Game.group(int(need)))
 		(r[1] as Label).text = "%s / %s" % [Game.group(int(have)), Game.group(int(need))]
 		var bar: Control = r[3]
 		(r[2] as ColorRect).size = Vector2(bar.size.x * clampf(have / maxf(1.0, need), 0.0, 1.0), bar.size.y)
@@ -110,8 +110,8 @@ func _week() -> bool:
 	## 1.12.x: on days 5, 6 and 7 played, and on event days after, that
 	## day's event takes the card.
 	var ev := Game.week_event()
-	if ev.is_empty():
-		return false
+	if ev.is_empty() or (bool(ev["won"]) and not Game.city_event().is_empty()):
+		return false   # r8: once the day's event is won, the city event shows again
 	_head.visible = true
 	_title.text = "Day %d: %s" % [Game.days_played(), String(ev["name"])]
 	_right.text = "%s left" % UI.dur(float(ev["left_s"]))
@@ -125,7 +125,7 @@ func _week() -> bool:
 			continue
 		var need := float(goals[i][1])
 		var have := Game.week_have(i)
-		(r[0] as Label).text = String(goals[i][2]) % Game.group(int(need))
+		(r[0] as Label).text = Data.act_words(String(goals[i][2]) % Game.group(int(need)))
 		(r[1] as Label).text = "%s / %s" % [Game.group(int(have)), Game.group(int(need))]
 		var bar: Control = r[3]
 		(r[2] as ColorRect).size = Vector2(bar.size.x * clampf(have / maxf(1.0, need), 0.0, 1.0), bar.size.y)

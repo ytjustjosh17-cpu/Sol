@@ -72,7 +72,7 @@ static func time_line() -> String:
 	## "3d 12h of building left in all. Your runs last about 6 days. This is day 4.":
 	## will it be done before you would rebirth (which clears it)? "" while
 	## shut or all built.
-	if not Game.mega_open() or Game.mega_current() < 0:
+	if not Game.mega_shown() or Game.mega_current() < 0:
 		return ""
 	var out := "%s of building left in all." % UI.dur(Game.mega_project_left())
 	var days: Array = []
@@ -87,7 +87,7 @@ static func time_line() -> String:
 
 static func status_line(named := true) -> String:
 	## One line for the Business page's card and (unnamed) the page's top row.
-	if not Game.mega_open():
+	if not Game.mega_shown():
 		var have := 0
 		for b in Data.BUSINESSES:
 			if Game.owns(String(b["id"])):
@@ -111,7 +111,7 @@ func refresh() -> void:
 	if _now == null:
 		return
 	var i := Game.mega_current()
-	_now.set_texts(String(Data.MEGAPROJECTS[i]["name"]) if i >= 0 and Game.mega_open() else "Megaprojects", status_line(false))
+	_now.set_texts(String(Data.MEGAPROJECTS[i]["name"]) if i >= 0 and Game.mega_shown() else "Megaprojects", status_line(false))
 	_time.text = time_line()
 	(_time.get_parent() as Control).visible = _time.text != ""
 	var nx := Game.mega_next()

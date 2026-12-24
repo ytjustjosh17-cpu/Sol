@@ -70,6 +70,7 @@ Read this file first, then the doc for the area you touch:
 | R23 | A wait of 0.35 to 0.5 s straight before a tap in a test (tap guards are 0.35 / 0.4 / 0.45 / 0.5 s): poll the real condition (e.g. `held()`, the sheet) or wait 0.7 s or more; `# wait-ok` for a double tap that must land inside the guard |
 | R24 | A test function that waits (`await` in it) is called with `await`: without it the suite prints "Failures: 0" and quits before the rest has run (`# no-wait` if it is meant to run alongside) |
 | R25 | No `or true` or `and false` in a test's `_ok()` or `_check()`: such a check can never fail (or never pass) |
+| R26 | A `resized` or `minimum_size_changed` handler that lays out later calls `Kit.layout_soon(fn)`, never `call_deferred` (nor `CONNECT_DEFERRED` on `minimum_size_changed`): a layout that changes its own size went round for ever in one frame and froze the game (Earn sideways). `# layout-ok` when it can't change a size |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 
