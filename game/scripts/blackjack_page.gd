@@ -13,13 +13,15 @@ extends CasinoGame
 ## real table): a restart can't undo a bad hand.
 
 const SMALL_CARD := Vector2(62, 84)
+const TINY_CARD := Vector2(50, 68)   # a low table (Extra text on a small phone): the two rows stay apart
+const LOW_TABLE := 260.0            # under this the small cards would overlap
 const BIG_CARD := Vector2(76, 103)   # a tall table (upright on most phones)
 static var CARD := SMALL_CARD
 
 
 static func fit_cards(table_h: float) -> void:
 	## Bigger cards when the table has the height for them and its printing.
-	CARD = BIG_CARD if table_h >= 470.0 else SMALL_CARD
+	CARD = BIG_CARD if table_h >= 470.0 else (SMALL_CARD if table_h >= LOW_TABLE - 2.0 else TINY_CARD)
 
 
 static func pays_ratio() -> String:
@@ -74,11 +76,10 @@ func build_game() -> void:
 	_table = TableView.new()
 	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(_table)
-	if Kit.desktop:
-		# A window resize mid-hand: the cards move to the new table.
-		_table.resized.connect(func():
-			if _bj.phase != "idle" and not _table._cards.is_empty():
-				_sync())
+	# A window resize or a turn mid-hand: the cards move to the new table.
+	_table.resized.connect(func():
+		if _bj.phase != "idle" and not _table._cards.is_empty():
+			_sync())
 	# Dock, before a hand: chips to add to the bet and Clear, then Deal.
 	_idle_row = HBoxContainer.new()
 	_idle_row.add_theme_constant_override("separation", 8)
@@ -617,7 +618,7 @@ func _total_text(cards: Array, from_split := false) -> String:
 	var t := int(hv["total"])
 	if t > 21:
 		return "%d · bust" % t
-	if bool(hv["soft"]) and t < 21:
+	if bool(hv["soft"]) and t < 21 and not _bj.is_over():   # a finished hand reads its one total
 		return "%d/%d" % [t - 10, t]
 	return str(t)
 

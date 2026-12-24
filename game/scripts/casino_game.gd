@@ -3591,6 +3591,8 @@ class BetBar extends HBoxContainer:
 		for k in range(_ladder.size()):
 			if _ladder[k] <= value + 0.001:
 				i = k
+		if d < 0 and value > _ladder[i] + 0.001:
+			i += 1   # between two steps: − goes to the one just below
 		var ni := clampi(i + d, 0, _ladder.size() - 1)
 		if ni == i and d > 0 and value >= _ladder[_ladder.size() - 1] - 0.001:
 			Motion.shake(plus)

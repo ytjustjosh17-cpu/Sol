@@ -470,6 +470,8 @@ class Graph extends Control:
 	func _pill(cx: float, y: float, text: String, fs: int, col: Color, edge: Color) -> void:
 		## A small dark pill with a line of text, centred on cx.
 		var f: Font = UI.SEMI
+		while fs > 11 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 28.0 > size.x - 8.0:
+			fs -= 1   # a small phone: the whole line, a little smaller
 		var sw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 28.0
 		var sb := Rect2(Vector2(cx - sw * 0.5, y), Vector2(sw, fs + 14.0))
 		draw_colored_polygon(UI.rounded_rect_poly(sb, sb.size.y * 0.5), Color(UI.VIGNETTE, 0.85))

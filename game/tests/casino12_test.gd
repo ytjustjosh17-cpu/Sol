@@ -41,6 +41,7 @@ func _run() -> void:
 		return
 	if "--r8" in OS.get_cmdline_user_args():
 		await _round8()
+		await _round8_screens()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
@@ -58,6 +59,7 @@ func _run() -> void:
 	await _round3()
 	await _round7()
 	await _round8()
+	await _round8_screens()
 	await _short_phone()
 	await _locked_lobby()
 	print("Failures: ", fails)
@@ -1832,3 +1834,88 @@ func _round8() -> void:
 	_ok(g.casino_stake(100.01) and g.chips() == 0.0, "casino: a bet a hair over your chips takes them all, never below zero (%s)" % str(g.chips()))
 	main.queue_free()
 	await create_timer(0.3).timeout
+
+
+func _round8_screens() -> void:
+	## Round 8: on a small phone sideways and in half a split screen every
+	## table has a playable height, blackjack's two rows of cards never touch,
+	## a turn mid-hand moves the cards, and − goes to the next step down.
+	var g = root.get_node("Game")
+	for sz in [[640, 360, 1.0], [667, 375, 1.0], [360, 400, 1.0], [320, 568, 1.3], [360, 640, 1.3]]:
+		g.reset_game(true)
+		g.ui["guide_done"] = true
+		g.ui["text_size"] = sz[2]
+		root.size = Vector2i(sz[0], sz[1])
+		var main = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main)
+		await create_timer(1.0).timeout
+		g.cash = 1.0e9
+		g.grant_node("u_casino")
+		g.grant_node("u_tables")
+		g.buy_chips(5.0e5)
+		g.recalc()
+		var tag := "%dx%d, text x%.1f" % sz
+		for t in [["roulette", "_board", 100.0], ["sicbo", "_board", 100.0], ["race", "_track", 55.0], ["blackjack", "_table", 200.0]]:
+			var pg = load("res://scripts/%s_page.gd" % t[0]).new()
+			main.set("_last_push_ms", -100000)
+			main.push(pg)
+			await create_timer(0.8).timeout
+			var h: float = pg.get(t[1]).size.y
+			_ok(h >= t[2], "%s at %s: the table is there to play on (%.0f high)" % [t[0], tag, h])
+			if t[0] == "blackjack":
+				pg._bet = 100.0
+				pg._on_deal()
+				await create_timer(1.5).timeout
+				_ok(_bj_apart(pg), "blackjack at %s: your cards and the dealer's don't touch, and fit the table" % tag)
+				if sz[1] < 420 and not pg._bj.is_over():
+					root.size = Vector2i(sz[1], sz[0]) if sz[0] > sz[1] else Vector2i(844, 390)
+					await create_timer(1.5).timeout
+					_ok(_bj_apart(pg), "blackjack turned mid-hand from %s: the cards move to the new table" % tag)
+					root.size = Vector2i(sz[0], sz[1])
+					await create_timer(0.5).timeout
+			main.pop()
+			await create_timer(0.5).timeout
+		main.queue_free()
+		await create_timer(0.3).timeout
+	g.ui["text_size"] = 1.0
+	root.size = Vector2i(390, 844)
+	g.grant_node("u_casino")
+	g.cash = 1.0e9
+	g.buy_chips(1.0e6)
+	var bp = load("res://scripts/blackjack_page.gd").new()
+	var soft := [{"rank": "A", "suit": 0}, {"rank": "8", "suit": 1}]
+	bp._bj.phase = "player"
+	_ok(bp._total_text(soft) == "9/19", "blackjack: a soft hand in play shows both totals (%s)" % bp._total_text(soft))
+	bp._bj.phase = "done"
+	_ok(bp._total_text(soft) == "19", "blackjack: a finished soft hand shows its one total (%s)" % bp._total_text(soft))
+	bp.free()
+	var bar = load("res://scripts/casino_game.gd").BetBar.new()
+	bar.key = "r8"
+	root.add_child(bar)
+	await process_frame
+	bar.refresh()
+	var mid: int = bar._ladder.size() / 2
+	var lo: float = bar._ladder[mid]
+	bar.value = (lo + bar._ladder[mid + 1]) * 0.5
+	bar._step(-1)
+	_ok(absf(bar.value - lo) < 0.01, "bets: − from between two steps goes to the one just below (%s, wanted %s)" % [bar.value, lo])
+	bar._step(-1)
+	_ok(absf(bar.value - bar._ladder[mid - 1]) < 0.01, "bets: − from a step goes one down")
+	bar.queue_free()
+
+
+func _bj_apart(pg) -> bool:
+	var t = pg._table
+	var mid: float = t.size.y * 0.5
+	var dealer := 0.0
+	var mine := INF
+	var foot := 0.0
+	for c in t._cards:
+		var y: float = c.position.y
+		if y + pg.CARD.y * 0.5 < mid:
+			dealer = maxf(dealer, y + pg.CARD.y)
+		else:
+			mine = minf(mine, y)
+			foot = maxf(foot, y + pg.CARD.y)
+	print("INFO  dealer to %.0f, yours %.0f to %.0f, table %.0f" % [dealer, mine, foot, t.size.y])
+	return dealer > 0.0 and mine >= dealer and foot <= t.size.y - 24.0

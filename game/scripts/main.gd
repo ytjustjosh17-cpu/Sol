@@ -1785,7 +1785,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				Game.key_tap(k)
 	elif k.keycode >= KEY_1 and k.keycode <= KEY_9 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed:
 		var i: int = Lazy.script(Lazy.DESK_SIDEBAR).key_section(int(k.keycode - KEY_1) + 1)
-		if not k.echo and not Kit.has_open() and i >= 0 and sidebar.is_shown(i):
+		if not k.echo and not Kit.has_open() and i >= 0 and sidebar.is_shown(i) \
+				and not (sidebar.key_focus != null and sidebar.key_focus.in_game()):   # r8: a slip past a game's own number keys never leaves a paid round
 			tab_request(i)
 	else:
 		handled = false

@@ -71,6 +71,12 @@ func build_game() -> void:
 	_paint_rows()
 
 
+func layout_compact(on: bool) -> void:
+	## A short phone: lower rows (still a full tap), so the track can be seen.
+	for b in _rows:
+		b.custom_minimum_size.y = 48.0 if on else 56.0
+
+
 func layout_changed_game(land: bool) -> void:
 	## Sideways the runners sit three across (two short rows), so the track
 	## keeps most of the height; upright they are two across.
@@ -798,6 +804,10 @@ class TrackBack extends Control:
 		# Lane plates at the start: the car's number on a dark plate.
 		for i in 6:
 			var y := top + lane_h * float(i)
+			if lane_h < 14.0:   # a low track (Extra text on a small phone): the discs would pile up
+				var fs := int(clampf(lane_h, 8.0, 12.0))
+				draw_string(UI.SEMI, Vector2(12.0, y + lane_h * 0.5 + fs * 0.36), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 20.0, fs, UI.RED if i == track.pick else UI.SUB)
+				continue
 			RacePage.draw_num(self, Vector2(22.0, y + lane_h * 0.5), i + 1, i == track.pick)
 
 	func _stalls(g: Dictionary) -> void:
