@@ -1,5 +1,14 @@
 # Changelog
 
+## Calmer screens
+
+- VidTube on a phone lists each video as its title, views and money. More opens the likes, new subscribers, pay per 1,000 views and chart.
+- Bank on a phone: a fixed term's row is the term, when it's back and its rate, and one line under them compares a week of each.
+- Rebirth's "?" on a phone is three rows: points now, points if you wait, and whether it's a good time. The bonus and your plan are under Details.
+- Stats on a computer has one table of totals and shorter charts. What is still zero stays out until it counts, and a small share says "<1%", not "0%".
+- Stocks and Coin Wallet on a computer lose the empty strip on top and the second border round every panel.
+- A company beside the Business table has a lower picture, and its upgrade steps fold away while none can be bought.
+
 ## Bug hunt round 7: five teams at once
 
 Earn and Business

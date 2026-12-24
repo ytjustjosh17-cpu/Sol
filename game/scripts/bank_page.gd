@@ -18,6 +18,7 @@ var _minus: Label
 var _dots: HBoxContainer
 var _paid_l: Label
 var _room_l: Label
+var _week_l: Label
 var _opt_rows: Array = []   # [Row, days, rate]
 var _run_card: VBoxContainer
 var _run_sig := "-"
@@ -127,8 +128,14 @@ func build() -> void:
 		var rate := float(r["rate"])
 		orow.pressed.connect(func(): _open_term_sheet(d, rate))
 		oc.add_child(orow)
-		orow.wrap_sub()   # the week's figure wraps on a small phone, never "..."
+		orow.wrap_sub()   # wraps at big text, never "..."
 		_opt_rows.append([orow, d, rate])
+	# What a week of each pays, side by side: terms of 1, 3 and 7 days compare by this.
+	var fp := padded(oc, 16, 12)
+	_week_l = UI.label("", UI.FS_CAPTION, UI.SUB)
+	_week_l.name = "Week"
+	_week_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fp.add_child(_week_l)
 	_run_card = card()
 	_run_card.visible = false
 
@@ -491,6 +498,15 @@ static func week_gain(amt: float, rate: float, days: int, room: float) -> float:
 	return v / amt - 1.0
 
 
+static func weeks_text(amt: float, room: float) -> String:
+	## Every term's week on one line: "Renewed for a week: 1 day +210%, 3 days +118%, 7 days +60%."
+	var out: Array = []
+	for t in Data.TERMS:
+		var d := int(t[0])
+		out.append(("%d day%s +%d%%" % [d, "" if d == 1 else "s", int(round(week_gain(amt, float(t[1]), d, room) * 100.0))]).replace(" ", "\u00a0"))
+	return "Renewed for a week: %s." % ", ".join(out)
+
+
 static func week_text(amt: float, rate: float, days: int, room: float) -> String:
 	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), ", renewed" if days < 7 else ""]
 
@@ -515,11 +531,14 @@ func _refresh_terms() -> void:
 	_room_l.text = "Lock up to %s" % Game.money_short(room)
 	if not Game.loan().is_empty():
 		_room_l.text = ""   # no term while a loan runs: the banner says it
+	_week_l.text = weeks_text(lockable(), room)
+	(_week_l.get_parent().get_parent() as Control).visible = Game.loan().is_empty()   # paused while a loan runs
 	for it in _opt_rows:
 		var row: Row = it[0]
 		var d: int = it[1]
 		var rate: float = it[2]
-		var line := "Back %s · %s" % [when_text(Game.now() + float(d) * 86400.0), week_text(lockable(), rate, d, room)]
+		# The row: the term, when it is back, its rate. What a week pays is one line under them all.
+		var line := "Back %s" % when_text(Game.now() + float(d) * 86400.0)
 		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], PAUSED if not Game.loan().is_empty() else line)
 		# Plain bold text: these are choices, not the page's main button (Deposit is).
 		Plain.price(row, "+%s%%" % _pct(rate))
@@ -579,8 +598,7 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	var cur := [most]
 	var show := func():
 		amt.text = Game.money_short(cur[0])
-		back.text = "%s back on %s · %s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0),
-			week_text(cur[0], rate, days, Game.term_cap_left())]
+		back.text = "%s back on %s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0)]
 		go.text = "Lock %s" % Game.money_short(cur[0])
 	for f in [0.25, 0.5, 0.75, 1.0]:
 		var c: Button

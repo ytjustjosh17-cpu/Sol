@@ -559,6 +559,9 @@ func _refresh_videos() -> void:
 		if String(v["state"]) == "done":
 			extra += ". All views in"
 		(r["extra"] as Label).text = extra
+		(r["fold"] as Control).visible = Kit.desktop or _open_vid == int(id)
+		if r["more"] != null:
+			(r["more"] as Button).text = "Less" if _open_vid == int(id) else "More"
 		(r["spark"] as VidKit.Spark).set_points(Game.video_curve(int(id)))
 
 
@@ -569,7 +572,7 @@ static func result_pay_text(v: Dictionary) -> Array:
 	return ["%s earned" % Game.money_short(float(v["earned"])), "%s per 1,000 views" % Game.money_short(float(v["rpm"]))]
 
 
-const NARROW_ROW := 360.0   # a page narrower than this (units): a video row's chart sits under its words
+var _open_vid := -1   # a phone: the one video whose likes, subscribers, rate and chart are open
 
 
 func _vid_row(v: Dictionary) -> Control:
@@ -606,20 +609,44 @@ func _vid_row(v: Dictionary) -> Control:
 	nums.add_child(money)
 	var rpm := UI.label("", Kit.fs_caption(), UI.sub())
 	rpm.name = "PerK"
-	nums.add_child(rpm)
+	if Kit.desktop:
+		nums.add_child(rpm)
 	if bool(v["viral"]):
 		nums.add_child(UI.label("Going viral" if String(v["state"]) == "live" else "Viral", Kit.fs_caption(), UI.TEXT, true))
 	var extra := AppWindow.line("", UI.sub(), Kit.fs_caption())
-	col.add_child(extra)
+	var fold: Control = extra
+	var more: Button = null
 	var sp := VidKit.Spark.new()
 	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if not Kit.desktop and Kit.page_width() < NARROW_ROW:
-		# A small phone or big text (pt5 8): the views line goes under the
-		# words, so the title keeps the row's width (it wrapped to four lines).
+	if not Kit.desktop:
+		# A phone: title, views and money; More opens the rest under them.
+		var fv := VBoxContainer.new()
+		fv.name = "Fold"
+		fv.add_theme_constant_override("separation", 2)
+		col.add_child(fv)
+		fold = fv
+		fv.add_child(rpm)
+		fv.add_child(extra)
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sp.custom_minimum_size.y = 24.0
-		col.add_child(sp)
+		fv.add_child(sp)
+		more = UI.text_btn("More")
+		more.name = "More"
+		more.custom_minimum_size = Vector2(56, 48)
+		more.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		more.pressed.connect(func():
+			Kit.tick()
+			_open_vid = -1 if _open_vid == id else id
+			_refresh_videos()
+			if _open_vid == id:
+				await get_tree().process_frame   # laid out: bring what opened into view
+				await get_tree().process_frame
+				if is_instance_valid(h) and scroll != null:
+					scroll.ensure_control_visible(h))
+		h.add_child(more)
+		pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	else:
+		col.add_child(extra)
 		h.add_child(sp)
-	_vid_rows[id] = {"views": views, "money": money, "rpm": rpm, "extra": extra, "spark": sp}
+	_vid_rows[id] = {"views": views, "money": money, "rpm": rpm, "extra": extra, "spark": sp, "fold": fold, "more": more}
 	return h

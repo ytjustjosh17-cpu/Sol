@@ -683,6 +683,9 @@ func _fixes_d() -> void:
 	g.rebirth["count"] = Data.REBIRTH_BONUS.size()
 	_ok(RebirthPage.good_how() == RebirthPage.GOOD_HOW, "D9: later the old sentence stands")
 	g.rebirth["count"] = 0
+	var hr: Array = RebirthPage.help_rows()
+	var fc: Dictionary = g.rebirth_forecast()
+	_ok(hr.size() == 3 and (int(fc["now"]) <= 0 or (String(hr[0][1]) == RebirthPage.pts(int(fc["now"])) and String(hr[1][1]).begins_with(RebirthPage.pts(int(fc["later"]))) and String(hr[2][1]).begins_with("Yes: ") == g.rebirth_good_time())), "the ? sheet's three rows are the forecast (%s)" % str(hr))
 	_ok(RebirthPage.pts(1) == "1 point" and RebirthPage.pts(47) == "47 points", "D9: 1 point, 47 points")
 	_ok(RebirthPage.PAID_FIRST.has("running jobs"), "D9: running jobs are listed as paid first")
 	g.rebirth["nodes"] = {}
