@@ -2888,7 +2888,7 @@ func clamp_buffs() -> void:
 
 
 # The ui keys that are settings (Settings page, casino mute, backup reminder).
-const SETTINGS_UI := ["tap_buzz", "sci", "news_quiet", "keep_awake", "rotate", "vol", "vol_fx", "vol_ui", "text_size", "cas_mute", "backup_at"]
+const SETTINGS_UI := ["tap_buzz", "sci", "news_quiet", "keep_awake", "rotate", "vol", "vol_fx", "vol_ui", "text_size", "cas_mute", "backup_at", "auto_fx_off", "auto_idle"]
 
 
 func reset_game(fresh_market := false) -> void:

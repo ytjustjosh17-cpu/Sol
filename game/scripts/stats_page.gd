@@ -39,7 +39,7 @@ const STATS := [
 	["mined", "Mined"],
 	["staked", "Locked coins earned"],
 	["videos", "From videos"],
-	["videos_h", "Videos per hour"],
+	["videos_h", "Video pay now"],
 	["reinvested", "Dividends reinvested"],
 	["ups", "Upgrade steps"],
 	["services", "Services"],

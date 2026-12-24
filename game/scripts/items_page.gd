@@ -144,6 +144,7 @@ func build() -> void:
 	# A normal-height button: lit when you can move, a quiet row with the
 	# wait inside it when you can't (never a big greyed-out call to action).
 	_move = button("", true, _on_move)
+	_move.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # r7: at Large and Extra text the wait pushed the page off the right
 	hp.add_child(_move)
 	_next = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -219,6 +220,8 @@ func refresh() -> void:
 			_casino_row.grow_to_fit()
 	else:
 		_casino_row.set_texts("Casino", Game.casino_lock_words(), "")
+		if Kit.narrow():
+			_casino_row.wrap_sub()
 	_casino_row.lead.modulate.a = 1.0 if open else 0.35
 	_casino_chev.visible = open
 	_casino_row.title_l.add_theme_color_override("font_color", UI.TEXT if open else UI.SUB)

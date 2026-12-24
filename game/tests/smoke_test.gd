@@ -9285,6 +9285,13 @@ func _r7(game) -> void:
 	bd._on_expand()
 	_check(int(game.biz["construction"]["units"]) == game.capacity("construction") and not early and game.expanding("construction"), "r7: a double tap on the last unit doesn't also expand; a later tap does")
 	bd.queue_free()
+	# Every Settings switch stays through Reset, a switch of game and a restore.
+	var rx := RegEx.create_from_string("Game\\.ui\\[\"([a-z_]+)\"\\] = ")
+	var lost: Array = []
+	for m in rx.search_all(FileAccess.get_file_as_string("res://scripts/settings_page.gd")):
+		if not m.get_string(1) in game.SETTINGS_UI and not m.get_string(1) in lost:
+			lost.append(m.get_string(1))
+	_check(lost.is_empty() and "auto_idle" in game.SETTINGS_UI, "r7: every Settings switch is kept as a setting %s" % str(lost))
 	# Records: this run's best day starts at a rebirth; the best company is kept as you play.
 	_new_game(game, true)
 	game._day_add(5.0e9)
