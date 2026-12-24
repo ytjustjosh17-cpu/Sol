@@ -113,6 +113,8 @@ run_lane() {
 		local key="${s//:/_}"
 		key="${key//--/}"
 		local log="$WORK/$key.log"
+		# The robot starts from no save: one left by the run before changed its days (r7).
+		[ "$t" = pacing_sim ] && rm -rf "${HOME:?}/.local/share/sol-check-$RUN_ID-$name"
 		local t0=$(date +%s)
 		# --screen: drawn for real on a pretend screen, as shots.sh does (pictures compared pixel by pixel).
 		local run=("$G" --headless)

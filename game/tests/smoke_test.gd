@@ -5160,11 +5160,19 @@ func _rent_r7(game) -> void:
 	game.mega = {}
 	game.rebirth["mastery"] = {"rent": 10}
 	game.recalc()
-	_check(absf(game.rent_per_hour() / r0 - 1.3) < 1e-4, "r7 rent: ten Rent ranks (%s) pay +%.2f%%" % [load("res://scripts/mastery_page.gd").effect_text("rent", 10), (game.rent_per_hour() / r0 - 1.0) * 100.0])
+	_check(absf(game.rent_per_hour() / r0 - 1.3) < 1e-9, "r7 rent: ten Rent ranks (%s) pay +%.2f%%" % [load("res://scripts/mastery_page.gd").effect_text("rent", 10), (game.rent_per_hour() / r0 - 1.0) * 100.0])
 	game.rebirth["mastery"] = {"all": 10}
 	game.recalc()
-	_check(absf(game.rent_per_hour() / r0 - 1.1) < 1e-3, "r7 rent: Everything counts once on the leases (+%.2f%%)" % ((game.rent_per_hour() / r0 - 1.0) * 100.0))
+	_check(absf(game.rent_per_hour() / r0 - 1.1) < 1e-9, "r7 rent: Everything counts once on the leases (+%.2f%%)" % ((game.rent_per_hour() / r0 - 1.0) * 100.0))
 	game.rebirth["mastery"] = {}
+	game.rebirth["mastery"] = {"rent": 10, "all": 5}
+	game.recalc()
+	var rows := 0.0
+	for i in 5:
+		rows += game.prop_rent(i)
+	_check(absf(rows / game.rent_per_hour() - 1.0) < 1e-12, "r7 rent: the rents shown add up to the rent paid")
+	game.rebirth["mastery"] = {}
+	game.recalc()
 	# This run's best day starts at nothing after a rebirth on the same day.
 	game.cash = 0.0
 	game._earn(5.0e9)
@@ -9418,7 +9426,7 @@ func _r7(game) -> void:
 		seen[String(o[1])] = true
 		var id := String(o[2])
 		var real: float = game.unit_gain(id, 1) if String(o[1]) == "unit" else game.open_income_preview(id)
-		if absf(float(d["gain"]) - real) > real * 1e-6 or not d.has("run_n"):
+		if absf(float(d["gain"]) - real) > real * 1e-6 or (not d.has("run_n") and absf(float(d["hours"]) * real - float(d["price"])) > float(d["price"]) * 1e-6):   # no run of buys named: the hours are this buy's own
 			worst += "%s says %.1f, adds %.1f. " % [id, float(d["gain"]), real]
 	_check(seen.size() == 2 and worst == "", "r7: Compare says what one unit or a new company adds %s%s" % [str(seen.keys()), worst])
 	# Goals: a month's list made late only asks for what still fits.

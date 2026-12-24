@@ -373,6 +373,7 @@ func _news() -> void:
 	g._pc_grant(["wallet"])
 	g.buy_asset("coin", "BTC", 1000.0)
 	g._add_news({"text": "BTC is over %s" % g.alert_money(g.price("BTC")), "sym": "BTC", "pct": 0.0, "alert": true, "above": true}, false)
+	var crossed: Dictionary = g.news[-1]   # (a market headline can land after it while the page opens)
 	var wl = await _open("wallet")
 	var hp = wl.hosted_page() if wl != null else null
 	if hp != null:
@@ -384,7 +385,7 @@ func _news() -> void:
 	var ip = load("res://scripts/invest_page.gd")
 	g.ui["alert_shown"]["at"] = g.now() - 7.0 * 3600.0
 	_ok(ip.alert_line() == "", "and goes a while after it was first shown")
-	g.news[-1]["t"] = g.now() - 9.0 * 3600.0   # crossed while away, not seen yet
+	crossed["t"] = g.now() - 9.0 * 3600.0   # crossed while away, not seen yet
 	_ok(ip.alert_line().begins_with("Alert: BTC is over"), "one that crossed while away still shows on return (%s)" % ip.alert_line())
 	await _home()
 

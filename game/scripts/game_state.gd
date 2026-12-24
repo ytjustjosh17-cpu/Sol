@@ -14270,7 +14270,6 @@ func do_rebirth() -> int:
 	counters["run_best_day"] = 0.0
 	counters["run_day_earned"] = 0.0
 	counters["run_best_day_at"] = 0.0
-	counters["day_earned"] = 0.0   # r7: or the last run's money from today came back as this run's best day
 	counters["run_earned"] = 0.0   # 1.8.1: the head start comes back
 	cash = RebirthTree.start_cash(rb("start"))
 	_rebirth_gift(d.get("biz", {}))   # C2: the first companies come open
