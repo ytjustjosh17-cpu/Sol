@@ -389,7 +389,7 @@ func _camera_weak() -> void:
 	await _settle(0.3)
 	var n: int = g.recordings.size()
 	_ok(n == 1 and cam.retry_b.is_visible_in_tree() and not cam.result_sub.text.contains("Video Editor"), "a weak take offers Try again, not an edit (%s)" % cam.result_sub.text)
-	await _settle(0.5)   # past the one-tap guard (Record was just tapped)
+	await _settle(0.7)   # past the one-tap guard (Record was just tapped)
 	await _click(cam.retry_b)
 	_ok(g.recordings.is_empty() and cam.taking, "Try again deletes it and records again")
 	await _close(cam)
@@ -653,7 +653,7 @@ func _mail() -> void:
 	ml.refresh_app()
 	await _settle(0.1)
 	_ok(String(g._sponsor(ida).get("state", "")) == "deal" and String(ml._rows[ida]["left"].text).begins_with("Deal on"), "Accept takes the deal (%s)" % ml._rows[ida]["left"].text)
-	await _settle(0.5)   # (one tap a moment: BusinessPage.once)
+	await _settle(0.7)   # (one tap a moment: BusinessPage.once)
 	await _click(ml._rows[idb]["decline"])
 	_ok(g._sponsor(idb).is_empty(), "Decline sends the offer away")
 	# A matching video: uploaded, live, the email says Ready to claim; Claim pays it once.
@@ -684,7 +684,7 @@ func _mail() -> void:
 	_ok(absf(got - float(pre["sponsor"])) < 0.01 and String(g._sponsor(ida)["state"]) == "done" and not load("res://scripts/pc/pc_news.gd").is_new("mail"), "Claim pays exactly that (%s), and the dot goes" % g.money_short(got))
 	# Delete: a finished email goes at once; money to claim asks first.
 	ml.refresh_app()
-	await _settle(0.5)
+	await _settle(0.7)
 	await _click(ml._rows[ida]["delete"])
 	_ok(g._sponsor(ida).is_empty(), "Delete takes a claimed email away")
 	g._new_sponsor()
