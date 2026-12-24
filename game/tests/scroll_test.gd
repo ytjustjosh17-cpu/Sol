@@ -628,6 +628,7 @@ func _run() -> void:
 	await _hunt_c(g, main)
 	await _night_taps(g, main)
 	await _move_taps(g, main)
+	await _small_extra(g, main)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -909,6 +910,100 @@ func _hunt_c(g, main) -> void:
 	await create_timer(0.3).timeout
 
 
+func _within(rc: Node) -> String:
+	## The first button or label past the screen's right edge, else "".
+	var w := root.get_visible_rect().size.x
+	for c in rc.find_children("*", "Control", true, false):
+		if (c is Button or c is Label) and (c as Control).is_visible_in_tree() and (c as Control).get_global_rect().end.x > w + 1.0:
+			return "%s ends at %.0f of %.0f" % [c.get("text"), (c as Control).get_global_rect().end.x, w]
+	return ""
+
+
+func _small_extra(g, main) -> void:
+	## 320 x 568 at Extra text (the 1.12.x testers' phone).
+	var kit = root.get_node("Kit")
+	await _settle(main)
+	var ts = g.ui.get("text_size", 1.0)
+	var size0 := root.size
+	g.ui["text_size"] = 1.3
+	root.size = Vector2i(320, 568)
+	await create_timer(0.7).timeout
+	# A pick row never cuts its name to fit its value.
+	kit.pick("Where to?", [["a", "Markets", null, "12 nodes · income +100%"], ["b", "Empire", null, "3"]], null, func(_v): pass)
+	await create_timer(0.7).timeout
+	var cut: Array = []
+	for b in kit._stack.back()["root"].find_children("*", "Button", true, false):
+		var bt := b as Button
+		if not ["Markets", "Empire"].has(bt.text):
+			continue
+		var sb := bt.get_theme_stylebox("normal")
+		if bt.get_theme_font("font").get_string_size(bt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, bt.get_theme_font_size("font_size")).x > bt.size.x - sb.get_margin(SIDE_LEFT) - sb.get_margin(SIDE_RIGHT) + 0.5:
+			cut.append(bt.text)
+	_ok(cut.is_empty(), "small: pick rows show every name in full (%s)" % str(cut))
+	await _settle(main)
+	# The wheel's result doesn't push Close off the screen.
+	g.casino["wheel_day"] = 0
+	WheelSheet.open()
+	await create_timer(0.7).timeout
+	var sheet = kit._stack.back()
+	var wheel: Array = sheet["panel"].find_children("*", "", true, false).filter(func(x): return x is WheelSheet)
+	wheel[0]._spin()
+	await create_timer(0.9).timeout
+	var bottom := 0.0
+	for b in sheet["panel"].find_children("*", "Button", true, false):
+		if (b as Button).text == "Close":
+			bottom = (b as Button).get_global_rect().end.y
+	_ok(bottom > 0.0 and bottom <= root.get_visible_rect().size.y, "small: after a spin Close stays on screen (ends at %.0f)" % bottom)
+	await _settle(main)
+	# The away card leaves Level up, Boost and Auto taps above the tab bar.
+	g.cash = 4.0e7
+	g.buy_asset("coin", "XRP", 6.0e4)
+	g.stake("XRP", 1.0)
+	g.take_loan(g.loan_limit() * 0.5)
+	g.apply_offline(26.0 * 3600.0)
+	await _settle(main)
+	main.show_page(0)
+	await create_timer(0.9).timeout
+	var earn = main._pages[0]
+	var nav_top: float = main._nav.get_global_rect().position.y
+	var tray: float = earn._auto_btn.get_global_rect().end.y
+	_ok(earn._away.visible and tray <= nav_top + 1.0, "small: the away card leaves the tray above the tab bar (ends %.0f, bar %.0f)" % [tray, nav_top])
+	# Its details sheet has every line, and the away limit keeps its minutes.
+	_ok(earn._away_more.contains("Locked coins") or not g.away_parts.get("staking", 0.0) >= 1.0, "small: the away details list every line (%s)" % earn._away_more.replace("\n", " / "))
+	_ok(earn.cap_words(10.25) == "10h 15m" and earn.cap_line(10.25).contains("10h 15m"), "away limit: 10.25 h reads 10h 15m (%s)" % earn.cap_words(10.25))
+	g.away_unseen = false
+	earn._refresh()
+	# Sorting by "Pays most" keeps the Stocks window inside the screen.
+	g.ui["sort"] = "pays"
+	var app = PcAppPage.new("stocks")
+	main.push(app)
+	await create_timer(1.2).timeout
+	_ok(_within(app) == "", "small: Stocks sorted by Pays most stays on screen (%s)" % _within(app))
+	g.ui["sort"] = ""
+	await _settle(main)
+	# A mined coin's page too.
+	g.buy_miner()
+	g.buy_asset("coin", "AVAX", 1.0e4)
+	g.set_mine_target("AVAX")
+	var coin = AssetDetail.new("coin", "AVAX")
+	main.push(coin)
+	await create_timer(1.0).timeout
+	_ok(_within(coin) == "", "small: a mined coin's page stays on screen (%s)" % _within(coin))
+	_ok(InvestPage.swing_text("SOL").begins_with("Swings ") and AssetDetail.info_line("coin", "SOL").contains("Swings about "), "coins: one wording for the daily swing (%s)" % AssetDetail.info_line("coin", "SOL"))
+	await _settle(main)
+	g.ui["text_size"] = ts
+	root.size = size0
+	await create_timer(0.5).timeout
+
+
+func _press_in(kit, text: String) -> void:
+	if kit.has_open():
+		for b in kit._stack.back()["root"].find_children("*", "Button", true, false):
+			if (b as Button).text == text:
+				(b as Button).pressed.emit()
+				return
+
+
 func _night_taps(g, main) -> void:
 	## C5: a fast double tap on Earn's Casino night line opens one casino and
 	## takes the pile once; leaving ends the night and pays back at most it.
@@ -933,8 +1028,17 @@ func _night_taps(g, main) -> void:
 	var pg = main._stack.back()
 	pg.refresh()
 	_ok(not pg._wallet_btns.visible and pg._night_l.visible and pg._night_l.get_global_rect().size.y >= 14.0, "night: the lobby shows the Casino night line and no Buy or Cash out")
-	main.pop()
+	var kit = root.get_node("Kit")
+	main._on_back()
 	await create_timer(0.7).timeout
+	_ok(kit.has_open() and g.night_active() and main._stack.back() == pg, "night: Back asks before ending the night")
+	_press_in(kit, "Stay")
+	await create_timer(0.7).timeout
+	_ok(g.night_active() and main._stack.back() == pg, "night: Stay keeps the night going")
+	main.back_btn.pressed.emit()
+	await create_timer(0.7).timeout
+	_press_in(kit, "Leave")
+	await create_timer(0.9).timeout
 	_ok(not g.night_active() and g.night_state() != 2 and g.chips() == 0.0 and g.cash - cash0 >= g.night_given() - 0.01 and g.cash - cash0 < g.night_given() * 1.5, "night: leaving ends it and pays back the pile (%s)" % g.money_short(g.cash - cash0))
 	g.rebirth["count"] = rb0
 	g.casino["night"] = 3

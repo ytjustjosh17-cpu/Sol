@@ -260,7 +260,11 @@ func _games_list() -> void:
 		if float(st.get("jackpots", 0.0)) > 0.0:
 			sub += " · %d jackpot%s" % [int(st["jackpots"]), "" if int(st["jackpots"]) == 1 else "s"]
 		var best := ("Biggest win " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""
+		if Kit.page_width() < 360.0 and best != "":
+			sub += " · " + best   # a narrow row: the right column keeps only the result
+			best = ""
 		r.set_texts(String(gm[1]), sub, updown(g_net), best)
+		CasinoPage._wrap_sub(r)   # Bet and Won wrap, never "..."
 		r.value_l.add_theme_color_override("font_color", UI.UP if g_net >= 0.0 else UI.DOWN)
 		_games.add_child(r)
 

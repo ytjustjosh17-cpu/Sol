@@ -198,7 +198,9 @@ func _build_shares(tc: TwoCol) -> Array:
 	# A narrow Stocks window (Extra text on a 320 phone): "Sector" for "All
 	# sectors" when the line would be wider than its box (it once ran past the window).
 	var lead_box := _my_shares_l.get_parent() as Control
-	shares_box.resized.connect(func(): _fit_sector.call_deferred(shares_box, lead_box, spills))
+	shares_box.resized.connect(func():
+		_fit_sector.call_deferred(shares_box, lead_box, spills)
+		_place_pills.call_deferred())
 	# Your shares first, then the rest of the market.
 	_my_shares = card(shares_box)
 	_bot_card(shares_box)   # 1.8: under your own shares, before the market
@@ -296,6 +298,7 @@ func _build_coins(tc: TwoCol) -> Array:
 	var coins_mkt := _half(tc.right)
 	_all_coins_l = _head(coins_mkt, "Market")
 	_pill_lines.append([cpills, sort_row, _market_line(_all_coins_l)])
+	coins_box.resized.connect(func(): _place_pills.call_deferred())
 	_all_coins = card(coins_mkt)
 	return [coins_box, coins_mkt]
 
@@ -383,7 +386,25 @@ func _place_pills() -> void:
 	## line in one column, beside "Market" when the market has its own column.
 	for it in _pill_lines:
 		var pills: Control = it[0]
-		var to: Control = it[2] if _two else it[1]
+		var line: Control = it[1]
+		var to: Control = it[2] if _two else line
+		# One column: when "Yours" and the drop-downs can't share a line (320
+		# wide at Extra text, "Pays most"), they take their own line under it
+		# instead of widening the page.
+		if not _two and size.x > 10.0 and line.is_inside_tree():
+			var head_w := line.get_combined_minimum_size().x
+			if pills.get_parent() == line:
+				head_w -= pills.get_combined_minimum_size().x + 8.0
+			var avail := size.x - 2.0 * (line.global_position.x - global_position.x)
+			if head_w + 8.0 + pills.get_combined_minimum_size().x > avail + 0.5:
+				if it.size() < 4:
+					var own := HBoxContainer.new()
+					own.alignment = BoxContainer.ALIGNMENT_END
+					line.add_sibling(own)
+					it.append(own)
+				to = it[3]
+		if it.size() > 3:
+			(it[3] as Control).visible = to == it[3]
 		if pills.get_parent() != to:
 			pills.get_parent().remove_child(pills)
 			to.add_child(pills)
@@ -537,7 +558,7 @@ func _news_card() -> Control:
 	r.title_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	# A long headline wraps to a second line rather than being cut off.
 	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r.title_l.max_lines_visible = 2
+	r.title_l.max_lines_visible = 3
 	r.value_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	r.align_top(10)
 	r.pressed.connect(func():
@@ -915,8 +936,9 @@ func _fill_coin(c: Array) -> void:
 		var cq := "%s %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0]]
 		r.set_texts_change(c[1], _sub_alts(r, ["%s · %s" % [cq, AssetDetail.price_text(cp)], cq, AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])])]), Game.money_short(held * cp), Game.change_pct(c[0], 1440))
 	else:
-		var sw := "%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))]
-		r.set_texts_change(c[1], _sub_alts(r, [sw if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])], sw, String(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
+		# The % is how far the price typically moves, not what it pays: say so.
+		var sw := swing_text(c[0])
+		r.set_texts_change(c[1], _sub_alts(r, ["%s · %s" % [c[0], sw], sw, String(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
 
 
 # ---- the Invest tab's app cards (1.7) ---------------------------------------
@@ -1040,7 +1062,8 @@ func _refresh_pc_card(tab: int) -> void:
 	else:
 		var p := Game.app_installing(app)
 		if Game.app_installed(app):
-			line.text = ("Buy and sell shares" if tab == 0 else "Buy, sell and lock coins") + " on your PC"
+			# The rows below buy here too, so the app is one way, not the only one.
+			line.text = ("Buy and sell shares" if tab == 0 else "Buy, sell and lock coins") + " below or on your PC"
 		elif p >= 0.0:
 			line.text = "Installing · %d%% · %s left" % [int(p * 100.0), UI.dur(Game.app_install_left_s(app))]
 		else:
@@ -1101,7 +1124,7 @@ func _fill_market_row(tab: int, r: Row, it: Array) -> void:
 	var sym: String = it[0]
 	var p := Game.price(sym)
 	var held := Game.holding(Game.shares, sym) if tab == 0 else Game.holding(Game.coins, sym) + Game.staked(sym)
-	var tail := ("Pays %s a day" % AssetDetail.pct_text(AssetDetail.div_pct_day(sym))) if tab == 0 else ("%d%% a day" % int(round(Game.coin_day_swing(sym))))
+	var tail := ("Pays %s a day" % AssetDetail.pct_text(AssetDetail.div_pct_day(sym))) if tab == 0 else swing_text(sym)
 	var alts: Array
 	if held > 0.0:
 		var q := qty_short(held)
@@ -1173,6 +1196,11 @@ static func _span(s: float) -> String:
 	return Plain.dur(s)
 
 
+static func swing_text(sym: String) -> String:
+	## A coin's typical move a day, in one wording everywhere: "Swings 11% a day".
+	return "Swings %d%% a day" % int(round(Game.coin_day_swing(sym)))
+
+
 static func risk_swing(sym: String) -> String:
 	## A coin's risk word with its typical move a day: "Low 20%".
 	return "%s %d%%" % [risk_name("coin", sym), int(round(Game.coin_day_swing(sym)))]
@@ -1219,6 +1247,7 @@ func _paint_sort() -> void:
 			if s[0] == mode and mode != "":
 				label = String(s[1])   # the chosen order alone ("Rising ▾"): it fits a narrow app window
 		b.text = label + "  " + UI.DROP
+	_place_pills.call_deferred()
 
 
 func _ordered(list: Array, key: String) -> Array:

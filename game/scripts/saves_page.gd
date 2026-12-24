@@ -322,6 +322,8 @@ static func _wrap(r: Row) -> void:
 	r.sub_l.clip_text = false
 	r.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	r.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.title_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.grow_to_fit()
 
 

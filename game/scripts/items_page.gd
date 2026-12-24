@@ -212,6 +212,11 @@ func refresh() -> void:
 		_casino_row.set_texts("Casino", "Free spin ready" if Game.wheel_ready() else "", (("" if narrow else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
 		_casino_row.sub_l.add_theme_color_override("font_color", UI.GOLD if Game.wheel_ready() else UI.SUB)
 		_casino_row.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
+		# A clipped wrapping label is 1 px high: narrow rows wrap and grow instead.
+		_casino_row.sub_l.clip_text = not narrow
+		_casino_row.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if narrow else TextServer.OVERRUN_TRIM_ELLIPSIS
+		if narrow:
+			_casino_row.grow_to_fit()
 	else:
 		_casino_row.set_texts("Casino", Game.casino_lock_words(), "")
 	_casino_row.lead.modulate.a = 1.0 if open else 0.35

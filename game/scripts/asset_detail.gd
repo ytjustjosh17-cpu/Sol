@@ -202,6 +202,10 @@ func build() -> void:
 	else:
 		_mine_rate = pc[2]
 		_mine_line = pc[2].get_parent()
+		# "214 AVAX /h" at Extra text on 320 is wider than its third: it wraps
+		# there, never widening the page.
+		_mine_rate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_own_earn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	_news_title = UI.label("News", UI.FS_BODY, UI.TEXT, true)
 	rcol.add_child(_news_title)
@@ -241,7 +245,7 @@ static func info_line(k: String, s: String) -> String:
 	var a: Array = Game._stock(s) if k == "share" else Game._coin(s)
 	if k == "share":
 		return "%s · %s · %s risk" % [s, a[4], InvestPage.risk_name(k, s)]
-	var t := "%s risk · About %d%% a day" % [InvestPage.risk_name(k, s), int(round(Game.coin_day_swing(s)))]
+	var t := "%s risk · Swings about %d%% a day" % [InvestPage.risk_name(k, s), int(round(Game.coin_day_swing(s)))]
 	return t if String(a[1]) == s else s + " · " + t
 
 

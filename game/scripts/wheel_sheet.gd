@@ -188,7 +188,8 @@ func _spin() -> void:
 		_won = res
 		Kit.haptic("success")
 		Kit.sound("fanfare")
-		_show())
+		_show()
+		Kit._refit_sheets.call_deferred())   # the result lines made it taller: size the card again, so Close stays on screen
 
 
 class _Key extends Control:

@@ -42,6 +42,7 @@ var _table_rows: Array = []
 var _wheel_row: Row
 var _wallet_btns: Control   # Buy chips and Cash out (hidden in a Casino night)
 var _night_l: Label         # the Casino night's line under the chips
+var _night_end_l: Label     # and that leaving ends it
 
 
 func _init() -> void:
@@ -168,6 +169,7 @@ func build() -> void:
 		Kit.tick()
 		push_page.emit(CasinoStatsPage.new()))
 	stc.add_child(_stats)
+	_wrap_sub(_stats)
 	# Continue: the last three games you played, with what's waiting in them.
 	_recent_head = UI.label("Continue", UI.FS_BODY, UI.TEXT, true)
 	_right.add_child(_recent_head)
@@ -411,6 +413,10 @@ func _wallet() -> Control:
 	_night_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_night_l.visible = false
 	v.add_child(_night_l)
+	_night_end_l = UI.label("Leaving the casino ends the night.", UI.FS_CAPTION, UI.sub())
+	_night_end_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_night_end_l.visible = false
+	v.add_child(_night_end_l)
 	return pc
 
 
@@ -462,7 +468,16 @@ func _game_row(gm: Array, live: bool) -> Row:
 	r.set_lead(CasinoArt.new(gid, 40.0))
 	var sub := String(gm[2]) + (" · no jackpot" if NO_JACKPOT.has(gid) else "")
 	r.set_texts(String(gm[1]), sub)
+	_wrap_sub(r)
 	return r
+
+
+static func _wrap_sub(r: Row) -> void:
+	## A long second line wraps (Extra text on 320), never "...".
+	r.sub_l.clip_text = false
+	r.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	r.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.grow_to_fit()
 
 
 func _feature_card(gm: Array) -> Button:
@@ -518,6 +533,16 @@ func _feature_card(gm: Array) -> Button:
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(sub)
 	return t
+
+
+func back_first() -> bool:
+	## C5: Back from a Casino night's lobby ends the visit, so it asks first.
+	if not Game.night_active():
+		return false
+	Kit.alert("Leave Casino night?", "This visit ends for good; up to %s of your chips becomes cash." % Game.money_short(Game.night_keep()), [
+		{"text": "Leave", "style": "primary", "call": func(): pop_page.emit()},
+		{"text": "Stay", "style": "plain"}])
+	return true
 
 
 func _on_game(gid: String) -> void:
@@ -723,6 +748,7 @@ func refresh() -> void:
 	var night := Game.night_active()
 	_wallet_btns.visible = not night
 	_night_l.visible = night
+	_night_end_l.visible = night
 	if night:
 		_night_l.text = "Free chips tonight. Leave any time and keep up to %s." % Game.money_short(Game.night_keep())
 	_wheel_card.visible = Game.wheel_ready()

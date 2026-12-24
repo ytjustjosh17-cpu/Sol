@@ -895,7 +895,9 @@ func _desk_actbar(buttons: Array, width: float) -> BoxContainer:
 const LIST_ROW_H := 52.0
 
 
-func list_row(text: String, value := "", lead: Control = null, chosen := false) -> Button:
+func list_row(text: String, value := "", lead: Control = null, chosen := false, width := 0.0) -> Button:
+	## `width` is the row's room, when known: a value that would squeeze the
+	## name goes under it instead (the name always shows in full).
 	## One line of a list inside a sheet: the label on the left, its amount or
 	## state on the right, an optional picture (a logo) in front, and a bare
 	## tick on the chosen line. No fill: lines are split by hairlines (see
@@ -923,6 +925,7 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false) 
 		b.add_child(lead)
 		left = 4.0 + ls.x + 12.0
 	var right := 4.0
+	var under := 0.0   # room below the name for a value that can't sit beside it
 	if chosen:
 		var m := Mark.new(20.0, UI.TEXT)
 		m.anchor_left = 1.0
@@ -943,7 +946,20 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false) 
 		v.anchor_bottom = 1.0
 		v.offset_right = -right
 		b.add_child(v)
-		right += v.get_minimum_size().x + 16.0
+		var vw := v.get_minimum_size().x
+		var font: Font = UI.SEMI if chosen else UI.REG
+		if width > 0.0 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width - left - right - vw - 16.0:
+			under = fs + 10.0
+			b.custom_minimum_size.y = rh + under
+			v.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			v.anchor_top = 1.0
+			v.offset_top = -under - 6.0
+			v.offset_bottom = -6.0
+			v.offset_left = left
+			v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			v.clip_text = true
+		else:
+			right += vw + 16.0
 	var idle := UI.box(Color(0, 0, 0, 0), 12)
 	idle.content_margin_left = left
 	idle.content_margin_right = right
@@ -959,6 +975,11 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false) 
 		hov.content_margin_right = right
 		b.add_theme_stylebox_override("hover", hov)
 		b.set_meta("own_hover", true)
+	if under > 0.0:   # the name keeps to the upper part
+		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var sb := (b.get_theme_stylebox(st) as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sb.content_margin_bottom = under
+			b.add_theme_stylebox_override(st, sb)
 	return b
 
 
@@ -1065,7 +1086,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 			break
 		var b: Button
 		if is_row:
-			b = list_row(String(a["text"]), String(a.get("value", "")), a.get("lead", null), bool(a.get("chosen", false)))
+			b = list_row(String(a["text"]), String(a.get("value", "")), a.get("lead", null), bool(a.get("chosen", false)), w - pad * 2)
 			b.disabled = a.get("disabled", false)
 			rows.append(b)
 		else:

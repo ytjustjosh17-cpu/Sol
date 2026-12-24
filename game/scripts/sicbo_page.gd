@@ -196,6 +196,11 @@ func build_game() -> void:
 	_clear_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_clear_b.custom_minimum_size = Vector2(64, 48)
 	rail.add_child(_clear_b)
+	RoulettePage.tight(_clear_b)   # its padding made it wider than the 64 the chips are sized round
+	if Kit.screen().x < 340.0 and not Kit.desktop:
+		# The narrowest phones: five chips and Clear ran 6 units past the page.
+		rail.add_theme_constant_override("separation", 4)
+		_chip_row.add_theme_constant_override("separation", 2)
 	_undo_b = quiet("Undo", _on_undo)
 	_again_b = quiet("Rebet", _on_again)
 	_roll_b = primary("Roll", _on_roll)

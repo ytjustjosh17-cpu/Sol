@@ -8,7 +8,7 @@ extends SceneTree
 # on 320 (found when the audit began to read what a list holds below the fold),
 # their first screen is checked as before; take a page off
 # this list when its owner has fixed it.
-const BELOW_FOLD_LATER := ["casino_page", "compare_page"]
+const BELOW_FOLD_LATER := ["compare_page"]
 var fails := 0
 var main
 var g
@@ -69,6 +69,9 @@ func _audit(where: String) -> void:
 			if not l.is_visible_in_tree() or l.text.strip_edges() == "" or l.modulate.a < 0.05:
 				continue
 			var r := l.get_global_rect()
+			# A clipped wrapping label has no height of its own: its lines vanish.
+			if not _later(where) and l.autowrap_mode != TextServer.AUTOWRAP_OFF and (l.clip_text or (r.size.y < 2.0 and r.size.x >= 2.0)):
+				problems.append("%s: wrapping text clipped to nothing '%s'" % [where, l.text.left(40)])
 			if r.size.x < 2.0:
 				if l.autowrap_mode != TextServer.AUTOWRAP_OFF and l.text.length() > 3 and view.intersects(r):
 					problems.append("%s: text squeezed to no width '%s'" % [where, l.text.left(30)])   # e.g. a wrapping name beside an expanding chip
@@ -387,11 +390,17 @@ func _run() -> void:
 			["res://scripts/home_page.gd", ""], ["res://scripts/news_page.gd", ""],
 			["res://scripts/slots_page.gd", "vault"], ["res://scripts/forge_page.gd", ""], ["res://scripts/roulette_page.gd", ""],
 			["res://scripts/blackjack_page.gd", ""], ["res://scripts/video_poker_page.gd", ""], ["res://scripts/crash_page.gd", ""],
-			["res://scripts/plinko_page.gd", ""], ["res://scripts/race_page.gd", ""], ["res://scripts/tower_page.gd", ""]]:
+			["res://scripts/plinko_page.gd", ""], ["res://scripts/race_page.gd", ""], ["res://scripts/tower_page.gd", ""],
+			["res://scripts/sicbo_page.gd", ""], ["res://scripts/casino_stats_page.gd", ""], ["res://scripts/mega_page.gd", ""]]:
 		if not ResourceLoader.exists(path_arg[0]):
 			continue
 		var pg = load(path_arg[0]).new(path_arg[1]) if path_arg[1] != "" else load(path_arg[0]).new()
 		await _push(pg, path_arg[0].get_file().get_basename())
+	# A mined coin ("214 AVAX /h" under Mines) and an owned home's upgrade rows.
+	g.set_mine_target("AVAX")
+	await _push(load("res://scripts/asset_detail.gd").new("coin", "AVAX"), "coin AVAX")
+	if g.props_owned() > 0:
+		await _push(load("res://scripts/property_detail.gd").new(0), "property")
 	# D3: a worn company shows its Service button; the condition row and the button must both fit the width.
 	g.biz["shop"]["cond"] = 0.4
 	g.biz["shop"]["svc"] = true

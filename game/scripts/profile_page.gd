@@ -155,7 +155,7 @@ func build() -> void:
 	# Rebirth, Bank and the rest near the top, so they are easy to find (a3 H4).
 	var ac := card()
 	_reb_row = _link(ac, "sparkle", func(): return RebirthPage.new())
-	_reb_row.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # D6: "+2.46K ready" wraps beside "N to spend" at 320 wide
+	CasinoPage._wrap_sub(_reb_row)   # D6: "+2.46K ready" wraps beside "N to spend" at 320 wide
 	separator(ac, 50)
 	_bank_row = Row.new("bank")
 	_bank_row.pressed.connect(func():
@@ -170,6 +170,7 @@ func build() -> void:
 	_ach_row = _link(ac, "trophy", func(): return AchievementsPage.new())
 	separator(ac, 50)
 	_rival_row = _link(ac, "goal", func(): return RivalsPage.new())
+	CasinoPage._wrap_sub(_rival_row)
 	separator(ac, 50)
 	_rec_row = _link(ac, "star", func(): return RecordsPage.new())
 	separator(ac, 50)

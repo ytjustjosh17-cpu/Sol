@@ -66,6 +66,7 @@ func build() -> void:
 					Kit.toast("Need %s more" % Game.money_short(need))
 					Motion.shake(r))
 		c.add_child(r)
+		CasinoPage._wrap_sub(r)   # the rent before, after and the gain: wraps, never "..."
 		_imps.append(r)
 	# Selling is quiet and last (it asks first); it says what you'd get.
 	_sell = UI.text_btn("Sell property")
