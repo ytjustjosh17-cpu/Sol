@@ -1726,8 +1726,9 @@ func _managers_away(t0: float, span: float, cash0: float, earned: float) -> Arra
 	## a1 M6: what managers did while you were away. Pay came in evenly over
 	## the paid time (span seconds from t0), so each expansion starts when the
 	## cash then (cash0 plus the pay so far) first covered it, in company
-	## order, and runs from that moment; one that would be done by now is
-	## finished. Returns [expansions started, cash spent].
+	## order, and runs from that moment for the rest of the paid time; one that
+	## would be done by then is finished. r9: time past the away cap never
+	## counts, as for a build you start yourself. Returns [expansions started, cash spent].
 	var started := 0
 	var spent := 0.0
 	var t_now := now()
@@ -1743,8 +1744,9 @@ func _managers_away(t0: float, span: float, cash0: float, earned: float) -> Arra
 		if need > 0.0:
 			f = clampf(need / earned, 0.0, 1.0) if earned > 0.0 else 1.0
 		var at := minf(t_now, t0 + f * maxf(0.0, span)) if is_finite(t0) else t_now
+		var paid_to := minf(t_now, t0 + maxf(0.0, span)) if is_finite(t0) else t_now
 		if start_expansion(id):
-			biz[id]["exp_until"] = float(biz[id]["exp_until"]) - maxf(0.0, t_now - at)
+			biz[id]["exp_until"] = float(biz[id]["exp_until"]) - maxf(0.0, paid_to - at)
 			spent += c
 			started += 1
 	if started > 0:
