@@ -177,3 +177,7 @@ The in-game updater checks the latest release at start-up, every 10 minutes and 
 ## What the tree really pays (`Game.rb_real`)
 
 `RebirthTree.describe(fx)` gives a node's own numbers. Anything a player reads passes `Game.rb_real(fx, owned)` too: what those effects add to what is owned now (or, for an owned node, what it adds today), from `rb_pays()`, which holds the game's limits (`tap_tree_at`, `start_level_at`, the 50% caps). `rebirth_test` buys each branch and compares ("shown = paid").
+
+### Plan steps
+
+`Data.PLAN_STEPS` holds each run plan's three steps. `Game.plan_tick()` (beside `week_tick()`) counts them from the run's start in `counters` (`plan_run`, `plan_b`, `plan_n`, `hot_exp`, `away_paid_h`; no save version) and pays through the Goals claims. `Game.plan_step()` is the one to do now; `PlanCard` (`plan_card.gd`, built on `CityEventCard`) shows it on Goals and hides on a Calm run.

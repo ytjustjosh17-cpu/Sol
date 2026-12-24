@@ -610,6 +610,14 @@ func _run() -> void:
 	await create_timer(1.2).timeout
 	await _shot("15d_goals_week_one")
 	g.counters["days_played"] = keep_dp
+	# A run plan's step, part done.
+	var keep_tw: float = float(g.counters.get("run_twist", 0.0))
+	g.counters["run_twist"] = 6.0
+	g.plan_tick()
+	g.counters["plan_b"] = float(g.counters.get("plan_b", 0.0)) - 7.0
+	await create_timer(1.2).timeout
+	await _shot("15e_goals_plan")
+	g.counters["run_twist"] = keep_tw
 	g.test_clock_s = keep_clock
 	g.counters["clock_seen"] = keep_seen   # the month ahead was only for the shot: no "clock is behind" later (the loan shots)
 	root.get_node("Kit").celebrate("Daily goal done", "Tap your tower 300 times", "+£12.4K")

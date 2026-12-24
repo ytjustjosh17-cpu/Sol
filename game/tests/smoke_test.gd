@@ -4894,6 +4894,31 @@ func _plans(game, page) -> void:
 	_check(is_equal_approx(game.offline_cap_h(), maxf(float(Data.RUN_TWISTS[at["away"]]["away_h"]), game.offline_cap_h())) and String(Data.RUN_TWISTS[at["away"]]["line"]).contains("%d hours" % int(Data.RUN_TWISTS[at["away"]]["away_h"])), "plans: Hands off counts a day away")
 	game.counters["run_twist"] = float(at["market"])
 	_check(is_equal_approx(game.demand_h(), float(Data.RUN_TWISTS[at["market"]]["demand_h"])) and game.demand_left_s() <= game.demand_h() * 3600.0, "plans: Open market moves every %d h" % int(game.demand_h()))
+	# A plan's three steps: one at a time, counted in this run, each paid once.
+	var keep_rw: Array = game.rewards.duplicate(true)
+	for id in Data.PLAN_STEPS.keys():
+		_check(at.has(id) and (Data.PLAN_STEPS[id][2] as Array).size() == 3 and String(Data.PLAN_STEPS[id][1]).count("%s") == 1, "plan steps: %s has three" % id)
+	game.counters["run_twist"] = float(at["builder"])
+	game.counters.erase("plan_run")
+	game.counters["expansions"] = 500.0
+	game.rewards = []
+	game.plan_tick()
+	var st: Dictionary = game.plan_step()
+	_check(int(st["n"]) == 0 and float(st["have"]) == 0.0 and game.rewards.is_empty(), "plan steps: only this run's expansions count")
+	for i in 3:
+		st = game.plan_step()
+		var pay: float = float(st["pay"])
+		game.counters["expansions"] = 500.0 + float(st["need"]) + float(game.counters.get("gaming_exp", 0))
+		game.plan_tick()
+		game.plan_tick()
+		_check(game.rewards.size() == i + 1 and is_equal_approx(float(game.rewards[i]["amount"]), pay), "plan steps: Builder step %d pays the %s it showed, once" % [i + 1, game.money_short(pay)])
+	_check(game.plan_step().is_empty(), "plan steps: none left after three")
+	game.counters["run_twist"] = 0.0
+	_check(game.plan_step().is_empty(), "plan steps: none on a Calm run")
+	game.counters["run_twist"] = float(at["race"])
+	game.plan_tick()
+	_check(int(game.plan_step()["n"]) <= 1, "plan steps: a new plan starts again")
+	game.rewards = keep_rw
 	# The first time a plan is finished pays more, once.
 	game.rebirth.erase("plans")
 	game.rebirth["runs"] = []

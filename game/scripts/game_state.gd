@@ -3195,6 +3195,8 @@ func start_expansion(id: String) -> bool:
 	biz[id]["invested"] = float(biz[id]["invested"]) + c
 	biz[id]["discount"] = 1.0
 	biz[id]["exp_until"] = now() + expansion_seconds(id)
+	if demand_mult(id) > 1.0:
+		_bump("hot_exp")   # the Open market plan's steps
 	GameLog.info("biz", "Expansion started: %s to stage %d (%s)" % [id, int(biz[id]["stage"]) + 1, clock(expansion_seconds(id))])
 	_mark()
 	return true
@@ -9522,6 +9524,7 @@ func advance(dt: float, earn_income := true) -> void:
 	mega_tick()        # C3: a megaproject stage built
 	city_tick()        # 1.10 B4: a city event's goals
 	week_tick()        # 1.12.x: days 5 to 7's events
+	plan_tick()        # the run plan's steps
 	_unlock_step(dt)   # C1: open what has been reached
 	_hist_timer += dt
 	if _hist_timer >= HISTORY_EVERY_S:
@@ -9903,6 +9906,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	# short-session players still get them.
 	# (Time away no longer brings a deal closer: deals come from play time.)
 	var capped := minf(s, offline_cap_h() * 3600.0 - pre)
+	counters["away_paid_h"] = float(counters.get("away_paid_h", 0.0)) + maxf(0.0, capped) / 3600.0   # the Hands off plan's steps
 	var before := cash
 	var ib_part := 0.0
 	if ibost_until > 0.0:
@@ -13396,6 +13400,61 @@ func plan_new(i: int) -> bool:
 func twist_pts(i: int) -> float:
 	## Plan i's extra points as a share, the first-time bonus included.
 	return float(Data.RUN_TWISTS[i]["pts"]) + (Data.PLAN_FIRST_PTS if plan_new(i) else 0.0)
+
+
+# A plan's steps (Data.PLAN_STEPS), kept in counters like the city events
+# (numbers only, no save version): plan_run = the run (and plan) counted,
+# plan_b = the count when it began, plan_n = steps done.
+
+func plan_count(m: String) -> float:
+	match m:
+		"rigs": return float(rigs_total())
+		"hot": return float(counters.get("hot_exp", 0.0))
+		"away": return float(counters.get("away_paid_h", 0.0))
+		"deep":
+			var n := 0
+			for id in biz.keys():
+				if int(biz[id]["stage"]) >= 5:
+					n += 1
+			return float(n)
+	return metric(m)
+
+
+func plan_step() -> Dictionary:
+	## The step to do now: {n, text, have, need, pay}, or {} (Calm, or all done).
+	var def: Array = Data.PLAN_STEPS.get(String(run_twist()["id"]), [])
+	if def.is_empty() or int(counters.get("plan_run", -1.0)) != _plan_run():
+		return {}
+	var n := int(counters.get("plan_n", 0.0))
+	if n < 0 or n >= (def[2] as Array).size():
+		return {}
+	var need := float(def[2][n])
+	var have := maxf(0.0, plan_count(String(def[0])) - float(counters.get("plan_b", 0.0)))
+	var num := money_short(need) if String(def[0]) == "worth" else group(int(need))
+	return {"n": n, "text": String(def[1]) % num, "have": minf(have, need), "need": need, "money": String(def[0]) == "worth",
+		"pay": maxf(Data.DAILY_REWARD_MIN, reward_income() * Data.PLAN_STEP_H)}
+
+
+func _plan_run() -> int:
+	return rebirths() * 100 + run_twist_i()
+
+
+func plan_tick() -> void:
+	## Starts a new run's count, and pays each step as it is met.
+	var def: Array = Data.PLAN_STEPS.get(String(run_twist()["id"]), [])
+	if def.is_empty():
+		return
+	if int(counters.get("plan_run", -1.0)) != _plan_run():
+		counters["plan_run"] = float(_plan_run())
+		counters["plan_n"] = 0.0
+		counters["plan_b"] = plan_count(String(def[0])) if String(def[0]) in ["expansions", "hot", "away"] else 0.0
+	var st := plan_step()
+	if st.is_empty() or float(st["have"]) < float(st["need"]):
+		return
+	counters["plan_n"] = float(int(st["n"]) + 1)
+	var title := "%s: step %d done" % [String(run_twist()["name"]), int(st["n"]) + 1]
+	add_reward("plan:%d:%d" % [_plan_run(), int(st["n"])], "goal", title, float(st["pay"]))
+	goal_done.emit("plan", title, float(st["pay"]))
 
 
 func run_age() -> float:

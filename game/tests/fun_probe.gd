@@ -28,6 +28,7 @@ var fp_visits := 0
 func _run() -> void:
 	var game = root.get_node("Game")
 	game.goal_done.connect(func(scope, _t, _r): _fp_beat("goal_" + String(scope)); fp_goals += 1)
+	game.goal_done.connect(func(scope, t, _r): if String(scope) == "plan": _fp_new("plan:" + String(t)))   # a plan's step the first time it is done
 	game.rival_beaten.connect(func(i): _fp_beat("rival"); _fp_new("rival:%d" % int(i)))
 	game.expansion_done.connect(func(id, st): _fp_beat("expansion"); _fp_new("stage:%s:%d" % [id, int(st)]))
 	game.unlock_opened.connect(func(id): _fp_beat("unlock"); _fp_new("unlock:" + String(id)))

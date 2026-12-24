@@ -118,7 +118,7 @@ func _ready() -> void:
 	earn.open_tab.connect(tab_request)   # the next step line can open a tab
 	# Achievements are quiet: the round dot on Profile says one is waiting.
 	Game.goal_done.connect(func(scope: String, text: String, reward: float):
-		Kit.celebrate("Goal done" if scope == "daily" else "Week goal done", text + " · claim it in Goals", Game.money_short(reward)))
+		Kit.celebrate("Goal done" if scope == "daily" else ("Plan step done" if scope == "plan" else "Week goal done"), text + " · claim it in Goals", Game.money_short(reward)))
 	Game.rival_beaten.connect(func(i: int):
 		var r: Array = Data.RIVALS[i]
 		Kit.haptic("success")

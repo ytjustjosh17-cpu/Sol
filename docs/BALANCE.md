@@ -938,6 +938,10 @@ Neither pays anything: Past runs is a list, and a City event's prize is a badge.
 - **Mastery** opens only once the whole tree is owned (day 64.8 for the rate robot). Spare points buy ranks in five tracks (`Data.MASTERY`): companies +2%, taps +5%, rent +3%, dividends +3%, all income +1% a rank, added to `rb()` like nodes. Rank r costs 500 x 1.5^r points, so 6 ranks in a track cost about 10,000 (one late rebirth). It avoids the stats with guard rails (mining cap, away cap, speed, deals, start cash).
 - Pace: every milestone in the table is before the tree is complete, and the robot never rebirths after it (`SIM_TREE=all` plays one last run), so Mastery can't move any of them. It only rewards a player who keeps rebirthing after the tree, which restarts the run, so the final £100Qi run for 100% comes later, never earlier.
 
+### Plan steps (24 December 2026)
+
+`Data.PLAN_STEPS`: three steps a plan, each `PLAN_STEP_H` (1 h) of reward income. The robot's empty days were 5, 6 and 10 to 13, both straight after a rebirth. Steps now land on days 5.9 to 7.8 (Specialist) and 9.5 to 11.9 (Open market), seeds 1 to 3. Fun score, measured half: 42.0 to 42.9; part of that is the steps counting as new things in `fun_probe`. Day 60 tree: 349 / 349 / 349 to 369 / 349 / 348 nodes (seeds 1 / 2 / 3). Sitter (at least 120 minutes): Builder 146 to 176, Open market 184 to 222.
+
 ### Mastery's own multiplier (24 December 2026)
 
 Ranks were added into the tree's total, so beside the whole tree a "+2%" rank paid about +0.2%. `Game.mastery_x()` now multiplies after the tree. Measured with the sitter (whole tree, every blueprint, tapping flat out, `SIM_NODES=668 SIM_RANKS=N pacing_sim.gd -- sitter`, seed 1234), shortest and longest run in minutes:

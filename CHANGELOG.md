@@ -1,5 +1,10 @@
 # Changelog
 
+## Run plans come with steps
+
+- A run plan now has three steps, one at a time, on Goals: Builder asks for 12, then 35, then 60 expansions; Open market for expansions in demand; Race for a net worth. Each pays an hour of reward income.
+- They land in the days after a rebirth, when a run used to only rebuild what you had. Calm runs have none.
+
 ## The tree shows what it really pays
 
 - Every node and "Where do the points go?" now show what you really gain, given what you already own. Taps said +222% where the game paid +149%.

@@ -423,6 +423,7 @@ func _map() -> void:
 	if not g.biz.has("shop"):
 		g.cash = 1.0e6
 		g.open_business("shop", "Shop")
+	g.biz["shop"].erase("manager")   # a leftover save may have one: the tree's "no cut" node would add 11% more, which its own line says
 	for start in [0, 300, 3000]:
 		for b in RebirthTree.BRANCHES:
 			g.rebirth["nodes"] = {}

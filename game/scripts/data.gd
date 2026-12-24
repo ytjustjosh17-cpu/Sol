@@ -1159,6 +1159,19 @@ const RUN_TWISTS := [
 	{"id": "away", "name": "Hands off", "line": "Time away pays for up to 24 hours. Companies earn 10% less.", "pts": 0.05, "away_h": 24.0, "biz": 0.9},
 	{"id": "race", "name": "Race", "line": "Finish quicker than your last run for the extra points.", "pts": 0.20, "race": 0.9},
 ]
+# Each plan's three steps, one at a time, counted in that run: [metric
+# (Game.plan_count), amount, words]. They fall in the days a new run climbs
+# back over old ground. Each pays PLAN_STEP_H hours of reward income.
+const PLAN_STEPS := {
+	"crypto": ["rigs", "Own %s mining rigs", [2, 6, 11]],
+	"landlord": ["props", "Own %s properties", [2, 4, 7]],
+	"deep": ["deep", "Have %s companies at stage 5", [2, 5, 9]],
+	"market": ["hot", "Start %s expansions while in demand", [2, 6, 12]],
+	"builder": ["expansions", "Finish %s expansions this run", [12, 35, 60]],
+	"away": ["away", "Be paid for %s hours away this run", [10, 30, 60]],
+	"race": ["worth", "Reach a net worth of %s", [1000000, 10000000, 100000000]],
+}
+const PLAN_STEP_H := 1.0
 const PLAN_FIRST_PTS := 0.10       # extra points the first time a plan is finished
 const RACE_MIN_D := 3.0            # Race never asks for less than this
 const RACE_MAX_D := 10.0           # nor gives more than this
