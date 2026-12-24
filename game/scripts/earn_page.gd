@@ -270,7 +270,7 @@ func _ready() -> void:
 	# again, or the card keeps the tall size and pushes the tray off screen.
 	_away.minimum_size_changed.connect(func():
 		if _away.visible and not Kit.desktop and absf(_away.size.y - _away.get_combined_minimum_size().y) > 0.5:
-			_layout.call_deferred())
+			Kit.layout_soon(_layout))
 	var av := VBoxContainer.new()
 	av.add_theme_constant_override("separation", 2)
 	_away.add_child(av)
@@ -368,7 +368,7 @@ func _ready() -> void:
 	add_child(_pc_card)
 	_pc_card.minimum_size_changed.connect(func():
 		if _pc_card.visible and not Kit.desktop:
-			_layout.call_deferred())   # its line wrapped to more (or fewer) lines
+			Kit.layout_soon(_layout))   # its line wrapped to more (or fewer) lines
 
 	# The tray under the art: three tiles (a panel of rows when sideways).
 	_strip = Panel.new()

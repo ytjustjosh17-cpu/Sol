@@ -108,7 +108,7 @@ func build() -> void:
 	_view.node_tapped.connect(_on_node)
 	body.add_child(_view)
 	_top_panel = top.get_parent()
-	_top_panel.resized.connect(func(): _fit_map.call_deferred())   # a taller card leaves less room for the map
+	_top_panel.resized.connect(func(): Kit.layout_soon(_fit_map))   # a taller card leaves less room for the map
 	_split = HBoxContainer.new()
 	_split.add_theme_constant_override("separation", 16)
 	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -123,7 +123,7 @@ func build() -> void:
 	_key_card = kc.get_parent()
 	padded(kc, 12, 0).add_child(KeyStrip.new())
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
-	resized.connect(func(): _fit_map.call_deferred())   # a resized window gives the map its new room
+	resized.connect(func(): Kit.layout_soon(_fit_map))   # a resized window gives the map its new room
 
 
 func _notification(what: int) -> void:

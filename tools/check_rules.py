@@ -558,10 +558,36 @@ for p in TESTS:
         if re.search(r"\b_(?:ok|check|soft)\(", c) and R25.search(c):
             fail("R25", p, i + 1, "this check always gives the same answer: test the real thing, or remove it")
 
+# R26 A size-changed handler that lays out later asks Kit.layout_soon(): a deferred
+#     call made by a deferred call runs in the same frame, so a layout that
+#     changes the size that asked for it never ends and the game freezes (Earn
+#     sideways, 1.12.18). `# layout-ok` when what it calls can't change a size.
+R26_ON = re.compile(r"\b(?:resized|minimum_size_changed)\.connect\(")
+R26_LATER = {"casino_game.gd", "blackjack_page.gd"}   # until the casino layout work (r8) has moved them over
+for p in SCRIPTS:
+    if os.path.basename(p) in R26_LATER:
+        continue
+    L = read(p).split("\n")
+    for i, l in enumerate(L):
+        c = code_part(l)
+        m = R26_ON.search(c)
+        if not m or "layout-ok" in l:
+            continue
+        block = [c[m.start():]]
+        if c.rstrip().endswith("func():"):   # the handler's own lines
+            ind = len(l) - len(l.lstrip("\t"))
+            for x in L[i + 1:]:
+                if x.strip() and len(x) - len(x.lstrip("\t")) <= ind:
+                    break
+                block.append(code_part(x))
+        later = any("call_deferred" in x for x in block) or ("minimum_size_changed" in m.group(0) and "CONNECT_DEFERRED" in c)
+        if later and not any("layout-ok" in x for x in L[i:i + len(block)]):
+            fail("R26", p, i + 1, "a size-changed handler that lays out later must ask Kit.layout_soon(fn), which can't go round for ever (`# layout-ok` if it can't change a size)")
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15, R18 to R25; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18 to R26; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

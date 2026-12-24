@@ -108,10 +108,42 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 	col.add_child(preview)
 	_gate()
 	_preview()
+	visibility_changed.connect(_preview_later)
+
+
+# r8: the preview is the whole press worked out (0.1 s at £1T cash, 0.36 s at
+# £4.5Qa), and Settings asked for it on every refresh: 3 frames a second for a
+# rich player. Now only while it can be seen, when something it depends on has
+# changed, and never for more than a fiftieth of the time.
+const PREVIEW_SHARE := 50.0
+const PREVIEW_MIN_MS := 2000.0
+var previews := 0        # how many were worked out (tests)
+var _pv_key := 0
+var _pv_next := 0.0
 
 
 func _preview() -> void:
+	var t0 := Time.get_ticks_usec()
 	preview.text = Game.smart_preview_text(float(value["frac"]), value)
+	previews += 1
+	_pv_key = _preview_key()
+	_pv_next = float(Time.get_ticks_msec()) + maxf(PREVIEW_MIN_MS, float(Time.get_ticks_usec() - t0) / 1000.0 * PREVIEW_SHARE)
+
+
+func _preview_later() -> void:
+	if not preview.is_visible_in_tree() or float(Time.get_ticks_msec()) < _pv_next or _preview_key() == _pv_key:
+		return
+	_preview()
+
+
+func _preview_key() -> int:
+	## What the preview follows: these settings, cash (to about 2%), what is
+	## owned, and the demand window.
+	var k: Array = [value.hash(), roundi(log(maxf(1.0, Game.cash)) * 50.0), Game.demand_window(), Game.props.size(), Game.upgrades.size(), Game.synergies.size()]
+	for id in Game.biz.keys():
+		var b: Dictionary = Game.biz[id]
+		k.append_array([int(b["units"]), int(b["stage"]), int(b.get("ups", 0)), Game.expanding(id)])
+	return k.hash()
 
 
 func _changed() -> void:
@@ -134,7 +166,7 @@ func sync(v: Dictionary) -> void:
 	if i >= 0 and seg.index != i:
 		seg.select(i)
 	_gate()
-	_preview()
+	_preview_later()
 
 
 func _gate() -> void:
