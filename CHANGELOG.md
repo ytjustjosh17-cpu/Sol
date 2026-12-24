@@ -1,5 +1,13 @@
 # Changelog
 
+## Bug hunt round 3: casino, Landfall sideways, the guide
+
+- Casino: the − and + bet steps work again on Crash, Plinko, Video poker, Races and Tower (they stuck at £1K, then jumped to all your chips); sheets, Roulette and Sic Bo fit big text on small phones; a bet never opens already capped; leaving blackjack mid-hand says what happened; Casino nights hide Buy and the jackpot, and their wins aren't trimmed for it.
+- Landfall held sideways: the match fills the screen, the end card keeps your rank, unlocks and challenges, and Home shows its choices in two columns.
+- The guide carries on if you close the game in its first minute, points back to Earn when you wander off at Level up, and ends once App Installer is open (Notepad is free).
+- A shut Casino says how many points you have and need, the same words everywhere.
+- Fixes: a double tap on a Bank term no longer locks your cash; income after time away is the new rate; the away card shows the whole loan payment; Profile's money list has a Loan row; a rebirth clears borrowing history; codes with a small first letter work; big numbers keep their first figure at exact powers of ten.
+
 ## A rebirth is a real run again
 
 - Tapping flat out could finish a run in under 40 minutes after a few rebirths. Now that takes hours early on, and well over an hour even with most of the tree.
