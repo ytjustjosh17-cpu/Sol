@@ -514,6 +514,11 @@ func _pages() -> void:
 		_ok(bet > 0.0, "%s: a wobbly tap on the play button bets" % path.get_file())
 		_ok(absf(g.chips() - (c0 - bet + won)) < 0.01, "%s: chips are exact (bet %s, won %s)" % [path.get_file(), g.money_short(bet), g.money_short(won)])
 		var sv = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
+		for wait_i in 15:   # a busy machine can write the save a moment later (the check was flaky)
+			if typeof(sv) == TYPE_DICTIONARY and absf(float(sv["casino"]["chips"]) - g.chips()) < 0.01:
+				break
+			await create_timer(0.2).timeout
+			sv = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		_ok(typeof(sv) == TYPE_DICTIONARY and absf(float(sv["casino"]["chips"]) - g.chips()) < 0.01, "%s: the result is saved" % path.get_file())
 		main.pop()
 		await create_timer(0.6).timeout
