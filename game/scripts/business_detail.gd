@@ -1089,6 +1089,11 @@ func _refresh_jobs() -> void:
 	if not j.is_empty():
 		sig = "job:" + str(j.get("n", 0)) + ":" + str(int(Game.job_left(id) / 30.0))
 	if sig == _job_sig:
+		if j.is_empty():   # r7: the pay moves as you buy: the rows show what a start pays now
+			for i in mini(offers.size(), _job_box.get_child_count()):
+				var jr := _job_box.get_child(i) as Row
+				if jr != null and jr.value_l != null:
+					jr.value_l.text = "+" + Game.money_short(Game.job_pay(id, offers[i]))
 		return
 	_job_sig = sig
 	for ch in _job_box.get_children():
@@ -1213,7 +1218,7 @@ func _on_sell() -> void:
 		Kit.toast("Wait for the expansion to finish")
 		return
 	var p := Game.sell_price(id)
-	Kit.sheet("Sell %s?" % String(Game.biz[id]["name"]), "You get back %d%% of what you put in. Units, stage and manager go." % [int(round(p / maxf(1.0, float(Game.biz[id]["invested"])) * 100.0))], [
+	Kit.sheet("Sell %s?" % String(Game.biz[id]["name"]), "You get back %d%% of what you put in. Units, stage and manager go.%s" % [int(round(p / maxf(1.0, float(Game.biz[id]["invested"])) * 100.0)), "" if Game.job(id).is_empty() else "\nThe job stops, paid for the time done."], [
 		{"text": "Not now", "style": "plain"},
 		{"text": "Sell · " + Game.money_short(p), "style": "secondary", "call": func():
 			var got := Game.sell_business(id)
@@ -1326,6 +1331,7 @@ func _on_hold() -> void:
 		return
 	var hm0 := Game.milestone_mult(id)
 	if Game.buy_units(id, _buy_n()) > 0:
+		BusinessPage.unit_bought(id)
 		_milestone_check(hm0)
 		_held += 1
 		Kit.haptic("selection")
@@ -1342,6 +1348,7 @@ func _on_buy() -> void:
 	var m0 := Game.milestone_mult(id)
 	var got := Game.buy_units(id, want)
 	if got > 0:
+		BusinessPage.unit_bought(id)
 		if Game.milestone_mult(id) <= m0 + 0.0001:
 			Kit.sound("buy")   # a milestone plays its fanfare instead
 		_milestone_check(m0)
@@ -1369,6 +1376,8 @@ static func buy_why_not(bid: String, want: int) -> String:
 
 
 func _on_expand() -> void:
+	if BusinessPage.unit_just_bought(id):
+		return   # r7: a double tap on the last unit's Buy: Expand has just moved there
 	if Game.start_expansion(id):
 		Kit.haptic("success")
 		Motion.pop(_exp_title, 1.06)
@@ -1713,6 +1722,8 @@ func _d_on_main() -> void:
 	## The best next step: the same calls the groups use, so it is the same buy.
 	var nx := _d_next()
 	var what := String(nx["what"])
+	if what != "unit" and BusinessPage.unit_just_bought(id):
+		return   # r7: a double click on "Buy 1 unit" doesn't start the step that follows it
 	if what != "unit" and not BusinessPage.once_key(_d_main, what):   # units are repeatable; one-shots act once per tap
 		return
 	var cost := float(nx["cost"])
@@ -1727,6 +1738,7 @@ func _d_on_main() -> void:
 		"unit":
 			var m0 := Game.milestone_mult(id)
 			if Game.buy_units(id, 1) > 0:
+				BusinessPage.unit_bought(id)
 				_milestone_check(m0)
 				Kit.haptic("light")
 				Motion.pop(_d_main, 1.04)

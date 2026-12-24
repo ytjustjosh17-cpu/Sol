@@ -162,14 +162,13 @@ func refresh() -> void:
 	if _grid == null:
 		return
 	var ri: int = desk_range if Kit.desktop else _seg.index
-	var start: String = ["24 hours ago", "7 days ago", "Start"][ri]
 	var span: float = RANGES[ri]
 	_worth_chart.span = span
 	_income_chart.span = span
 	for i in range(_starts.size()):
-		# A computer: where each line really starts (the history may be shorter).
+		# Where each line really starts (the history may be shorter: r7, on phones too).
 		var ch: HistoryChart = _worth_chart if i == 0 else _income_chart
-		(_starts[i] as Label).text = ch.start_text() if Kit.desktop else start
+		(_starts[i] as Label).text = ch.start_text()
 	_worth_chart.queue_redraw()
 	_income_chart.queue_redraw()
 	_worth_l.text = Game.money_short(Game.net_worth())

@@ -720,7 +720,7 @@ class GoalsPanel extends DeskPanel:
 			var have := minf(float(t["progress"]), g)
 			var money := bool(t.get("money", false))
 			var fin := bool(t.get("done", false))
-			(r[1] as Label).text = String(t["text"])
+			(r[1] as Label).text = Data.act_words(String(t["text"]))
 			(r[1] as Label).add_theme_color_override("font_color", EarnDesk.sub() if fin else UI.TEXT)
 			(r[2] as Label).text = "Done" if fin else "%s / %s" % [GoalsPage.GoalRow._n(have, money), GoalsPage.GoalRow._n(g, money)]
 			(r[3] as Bar).set_value(1.0 if fin else (clampf(have / g, 0.0, 1.0) if g > 0.0 else 0.0))

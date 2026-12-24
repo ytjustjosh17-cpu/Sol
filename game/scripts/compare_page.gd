@@ -139,6 +139,8 @@ func _tap(i: int) -> void:
 	var can := Game.cash >= cost
 	var wait := BusinessPage.eta(cost)
 	var body := "%s. Adds %s an hour and pays for itself in %s." % [String(d["what"]), Game.money_short(float(d["gain"])), hours_text(float(d["hours"]))]
+	if String(d["with"]) != "":   # r7: this payback counts the buys that follow
+		body = "%s. Adds %s an hour now. %s, it all pays for itself in %s." % [String(d["what"]), Game.money_short(float(d["gain"])), String(d["with"]), hours_text(float(d["hours"]))]
 	if String(d["tag"]) != "":
 		body += " %s for %s more." % [String(d["tag"]), BusinessPage.clk(Game.demand_left_s())]
 	Kit.sheet(String(d["name"]), body, [

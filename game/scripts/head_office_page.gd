@@ -156,6 +156,15 @@ static func moot(uid: String) -> bool:
 	return uid == "mgr" and not Game.has_up(uid) and Game.rb("mgr0") > 0.0
 
 
+static func mine_full(uid: String) -> bool:
+	## r7: at the mining limit Card coolers adds nothing until your companies
+	## earn more. It can still be bought, but it is never the suggested buy.
+	if uid != "mine" or Game.has_up(uid):
+		return false
+	var m := Game.mining_value_per_hour()
+	return m > 0.0 and _with_up(uid, func(): return Game.mining_value_per_hour()) <= m * (1.0 + 1e-9)
+
+
 static func _pct(uid: String) -> int:
 	return int((Data.UP_DEALS if uid == "deals" else Data.UP_LOCK) * 100.0 + 0.5)
 
@@ -168,7 +177,7 @@ static func pick_id() -> String:
 	var best_cost := INF
 	for u in Data.UPGRADES:
 		var c := float(u[3])
-		if not Game.has_up(u[0]) and not moot(String(u[0])) and c <= Game.cash and c < best_cost:
+		if not Game.has_up(u[0]) and not moot(String(u[0])) and c <= Game.cash and c < best_cost and not mine_full(String(u[0])):
 			best = String(u[0])
 			best_cost = c
 	var st := Game.away_steps()
@@ -195,6 +204,8 @@ static func change_line(uid: String, fallback: String) -> String:
 			return BusinessPage.change_text(Game.tap_value(), _with_up(uid, func(): return Game.tap_value()), " a tap", Kit.desktop)   # phone: no (+50%), it is cut at 320 wide
 		"mine":
 			var m := Game.mining_value_per_hour()
+			if mine_full(uid):
+				return "Mining is at its limit now"
 			if m > 0.0:
 				return "Mining " + BusinessPage.change_text(m, _with_up(uid, func(): return Game.mining_value_per_hour()))
 		"fast2":
@@ -225,7 +236,7 @@ static func _on_tap(id: String) -> void:
 	var cost := float(u[3])
 	var can := Game.cash >= cost
 	var wait := BusinessPage.eta(cost)
-	Kit.sheet(u[1], String(u[2]) + ". Stays until you rebirth.", [
+	Kit.sheet(u[1], String(u[2]) + (".\nMining is at its limit now, so this adds nothing yet. Stays until you rebirth." if mine_full(id) else ". Stays until you rebirth."), [
 		{"text": ("Buy · " + Game.money_short(cost)) if can else ("Need %s more" % Game.money_short(cost - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_upgrade(id):
 				Kit.haptic("success")

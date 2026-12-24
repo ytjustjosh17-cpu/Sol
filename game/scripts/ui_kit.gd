@@ -1770,7 +1770,7 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 		var fs := l.get_theme_font_size("font_size")
 		var all_h := f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, w - pad, fs).y
 		var n := clampi(roundi(all_h / maxf(1.0, f.get_height(fs))), 1, 3)
-		var lh := float(n) * float(l.get_line_height()) + 2.0
+		var lh := float(n) * float(l.get_line_height()) + float(n - 1) * float(l.get_theme_constant("line_spacing")) + 2.0   # r7: without the gaps the last line never showed
 		l.custom_minimum_size.y = lh
 		l.size = Vector2(w - pad, lh)
 		ph = maxf(44.0, lh + 24.0)

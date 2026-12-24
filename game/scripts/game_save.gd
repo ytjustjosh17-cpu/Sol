@@ -1406,6 +1406,8 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 		out["qty"] = float(c.get("qty", 0.0)) * f
 		if c.has("staked"):
 			out["staked"] = float(c.get("staked", 0.0)) * f
+		if c.has("free"):
+			out["free"] = float(c.get("free", 0.0)) * f
 		new_coins[nsym] = out
 	d["coins"] = new_coins
 	# Coin prices and charts start fresh at the new coins' prices.
@@ -1703,7 +1705,7 @@ const SAVE_MAPS := {
 const SAVE_FIELDS := {
 	"biz": {"stage": 1, "units": 1, "cond": 1.0, "invested": 0.0, "exp_until": 0.0, "mb": 0, "mp": 0, "model": 1, "acc_p": 0.0, "acc_t": 0.0},
 	"props": {"held": 0.0},
-	"coins": {"qty": 0.0, "cost": 0.0, "staked": 0.0, "stake_until": 0.0},
+	"coins": {"qty": 0.0, "cost": 0.0, "staked": 0.0, "stake_until": 0.0, "free": 0.0},
 	"shares": {"qty": 0.0, "cost": 0.0, "held": 0.0},
 	"calendar": {"box": 0, "day": -1, "week": 0},
 	"bank": {"saved": 0.0},

@@ -218,7 +218,7 @@ func _long_toast() -> void:
 		var shown_n: int = lab.get_visible_line_count() if lab != null else 0
 		var lr: Rect2 = lab.get_global_rect() if lab != null else Rect2()
 		var pr: Rect2 = pill.get_global_rect()
-		_ok(lab != null and shown_n >= 2 and lr.size.y >= float(shown_n) * lab.get_line_height() - 1.0 and pr.grow(1.0).encloses(lr) and lr.size.x >= 100.0,
+		_ok(lab != null and shown_n == mini(3, lab.get_line_count()) and shown_n >= 2 and lr.size.y >= float(shown_n) * lab.get_line_height() - 1.0 and pr.grow(1.0).encloses(lr) and lr.size.x >= 100.0,
 			"r5: a long toast draws its lines inside the pill, never an empty pill (%d lines shown, label %s, pill %s)" % [shown_n, str(lr), str(pr)])
 		await create_timer(0.7).timeout
 		r = pill.get_global_rect()
@@ -226,7 +226,44 @@ func _long_toast() -> void:
 		_ok(r.end.y <= scr.y, "long toast is inside the screen downwards")
 		if not desk:
 			_ok(r.position.y > scr.y * 0.5, "phone toast sits low, clear of the title and the cash (y %d of %d)" % [r.position.y, scr.y])
+	# r7: a two-line toast shows both lines (the last one was always lost).
 	kit.clear_passing()
+	kit.toast("Level up needs £724 more · under a minute" if not desk else "Level up needs £724 more, which is a little under a minute away at what you earn now")
+	await _frames(6)
+	var lab2: Label
+	for c in kit._toast.get_children():
+		if c is Label:
+			lab2 = c
+	_ok(lab2 != null and lab2.get_line_count() == 2 and lab2.get_visible_line_count() == 2, "r7: a two-line toast shows both lines (%d of %d)" % [lab2.get_visible_line_count(), lab2.get_line_count()])
+	kit.clear_passing()
+	if not desk:
+		# r7: the guide's slim line off Earn shows every word, on a 320 wide phone too.
+		var gm = root.get_node("Game")
+		gm.reset_game(true)
+		gm.level = 3
+		gm.cash = 0.0
+		var gd = load("res://scripts/guide.gd").new()
+		gd.main = main
+		gd._step = 2
+		main.add_child(gd)
+		main.show_page(1)
+		await _frames(8)
+		var cut := ""
+		var said: Array = []
+		gd.set_process(false)   # it moves on by itself when a step is already done
+		var tl: Label = gd._text
+		for line in ["Back on Earn: tap to £2.9K, then open a company", "Save £500 for a PC: shares and crypto live on it", "Open App Installer to finish (Notepad is free)"]:
+			tl.text = line
+			for k in 3:
+				gd._place_slim()
+				await _frames(1)
+			said.append(tl.get_line_count())
+			if gd._slim and (tl.get_visible_line_count() < tl.get_line_count() or (tl.autowrap_mode == TextServer.AUTOWRAP_OFF and tl.get_theme_font("font").get_string_size(tl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tl.get_theme_font_size("font_size")).x > tl.size.x)):
+				cut += tl.text + " | "
+		_ok(gd._slim and cut == "", "r7: the guide's slim line is never cut (lines %s) %s" % [str(said), cut])
+		gd._step = gd.STEPS.size() - 1
+		_ok(gd._step_target() == "tab0", "r7: the last step points back to Earn from another tab (%s)" % gd._step_target())
+		gd.queue_free()
 	if not desk:
 		# F3: the browser's Back reaches the game as the phone's back request.
 		main.show_page(0)

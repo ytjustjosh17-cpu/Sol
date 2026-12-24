@@ -381,7 +381,7 @@ func refresh() -> void:
 	_season_hint.text = "%d of %d points this week" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
-	var left := 86400.0 - fmod(Game.now(), 86400.0)
+	var left := 86400.0 - fposmod(Game._local_now(), 86400.0)
 	# A finished list says so in its own "All done" row, once.
 	_day_note.text = "" if _all_done(Game.daily_tasks()) else note_text(Game.daily_reward(), left, false)
 	_week_note.text = "" if _all_done(Game.weekly_tasks()) else note_text(Game.weekly_reward(), Game.week_left(), false)
@@ -434,7 +434,7 @@ func _claim_month(i: int) -> void:
 
 func refresh_done_text() -> void:
 	if is_instance_valid(_day_done):
-		_day_done.text = "All done · " + left_text(86400.0 - fmod(Game.now(), 86400.0))
+		_day_done.text = "All done · " + left_text(86400.0 - fposmod(Game._local_now(), 86400.0))
 	if is_instance_valid(_week_done):
 		_week_done.text = "All done · " + left_text(Game.week_left())
 
@@ -853,7 +853,7 @@ func _refresh_desk() -> void:
 		_cal_next.visible = true
 	_refresh_desk_record()
 	_refresh_desk_medals()
-	var left := 86400.0 - fmod(Game.now(), 86400.0)
+	var left := 86400.0 - fposmod(Game._local_now(), 86400.0)
 	_day_note.text = note_text(Game.daily_reward(), left, _all_done(Game.daily_tasks()))
 	_week_note.text = note_text(Game.weekly_reward(), Game.week_left(), _all_done(Game.weekly_tasks()))
 	_month_note.text = note_text(Game.monthly_reward(), Game.month_left(), _all_done(Game.monthly_goals()))

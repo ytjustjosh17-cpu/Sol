@@ -118,7 +118,8 @@ func _step_text() -> String:
 	## r5: off Earn on a phone a "tap" step says where the tower is (no ring
 	## can point there from another tab or page).
 	var t := _step_text_raw()
-	if main != null and not Kit.desktop and (main._current != 0 or not main._stack.is_empty()) and (t.begins_with("Tap ") or _step_target_raw() == "tower"):
+	# r7: on a computer Space only taps on Earn too (a side panel leaves Earn open).
+	if main != null and (main._current != 0 or (not Kit.desktop and not main._stack.is_empty())) and (t.begins_with("Tap ") or _step_target_raw() == "tower"):
 		return "Back on Earn: " + t.left(1).to_lower() + t.substr(1)
 	return t
 
@@ -173,6 +174,8 @@ func _step_text_raw() -> String:
 			if _in_my_pc():
 				return "Open App Installer to finish (Notepad is free)"
 			var cheap := _cheapest_app()
+			if main != null and not Kit.desktop and main._current != 0:
+				return "Back on Earn: open My PC, then App Installer"
 			if cheap != "" and Game.cash < Game.app_price(cheap):
 				return "Open My PC, then App Installer: Notepad is free"
 	return String(STEPS[_step][1])
@@ -215,6 +218,8 @@ func _step_target_raw() -> String:
 		return "tab0"   # a computer has Goals in the sidebar wherever you are
 	if key == "pc" and main != null and not Kit.desktop and main._current != 0:
 		return "tab0"   # C8: the Buy a PC card is on Earn (a computer has My PC in the sidebar)
+	if key == "app" and main != null and not Kit.desktop and main._current != 0 and not _in_my_pc():
+		return "tab0"   # r7: My PC opens from Earn on a phone (there was no ring at all)
 	if key == "app" and _installer_open():
 		return ""   # C8: the installer is open: nothing left to point at but its own list
 	return String(STEPS[_step][2])
@@ -525,11 +530,17 @@ func _set_slim(on: bool) -> void:
 	_count.visible = not on
 	_skip.visible = not on
 	_code.visible = not on and _step == 0 and offers_code()   # r5: "Have a code?" stays on Earn's card
-	_text.autowrap_mode = TextServer.AUTOWRAP_OFF if on else TextServer.AUTOWRAP_WORD_SMART
-	_text.clip_text = on
-	_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if on else TextServer.OVERRUN_NO_TRIMMING
+	_one_line(on and Kit.rail)
 	_text.add_theme_font_size_override("font_size", (13 if on else 15) if Kit.desktop else (UI.FS_SECONDARY if on else UI.FS_BODY))
 	_card.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 14 if on else 18, 14 if on else 16, 6 if on else 10))
+
+
+func _one_line(one: bool) -> void:
+	## r7: the slim line wraps where it needs to (its last words were cut on
+	## phones). Only a side rail's top row has no room for a second line.
+	_text.autowrap_mode = TextServer.AUTOWRAP_OFF if one else TextServer.AUTOWRAP_WORD_SMART
+	_text.clip_text = one
+	_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if one else TextServer.OVERRUN_NO_TRIMMING
 
 
 func _place_slim() -> void:
@@ -540,6 +551,8 @@ func _place_slim() -> void:
 	var w := minf(size.x - 32.0, Kit.column_width())
 	var x := (size.x - w) * 0.5
 	var foot := size.y - 92.0
+	if _text.clip_text != Kit.rail:
+		_one_line(Kit.rail)   # the phone was turned
 	if Kit.desktop:
 		# A computer: a slim line at the foot of the section page, beside the sidebar.
 		x = Kit.nav_space() + 24.0
