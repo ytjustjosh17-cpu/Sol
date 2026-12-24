@@ -160,6 +160,28 @@ Normal play (rate robot) rebirths on the same days, or within a visit:
 
 Check: `pacing_sim -- sitter` (90 nodes, `SIT_MIN_MINUTES` 90), `sitter 200`, `sitter 350` and `sitter all` (`SIT_MIN_LATE` 80), all in check_all lane c.
 
+## Round 8: the rebirth target, 3.2 to 3.25 (robot before and after)
+
+With round 8's other changes in, one flat-out run fell to 79 minutes: 200 nodes, on a seed the check didn't play. `REBIRTH_MIN_POW` went from 3.2 to 3.25; the top stays at 5.0e17, and a run under way keeps its target. Quickest run in minutes, Builder, seeds 1 / 2 / 3 / 1234:
+
+| Start | 3.2 | 3.25 |
+|---|---|---|
+| 90 nodes | 92 / 146 / 132 / 148 | 126 / 138 / 134 / 142 |
+| 200 nodes | 81 / 79 / 85 / 96 | 93 / 99 / 92 / 96 |
+| 350 nodes | 138 / 136 / 138 / 136 | 154 / 152 / 152 / 152 |
+| Whole tree and 60 ranks | 96 / 100 / 101 / 116 | 96 / 100 / 101 / 116 |
+
+3.3 gave 108 to 114 at 200 nodes: more than needed.
+
+Two visits of 15 minutes a day, 8 seeds, 130 days, mean run in days:
+
+| Runs | 3.2 | 3.25 |
+|---|---|---|
+| 1 to 8 | 9.79 | 9.79 |
+| 9 to 16 | 8.05 | 8.08 |
+
+The normal and once-a-day robots never rebirth, so the target can't move them. `sitter 200` now runs on seed 1 as well as its usual one.
+
 ## Round 8: the head start fades while you are away (robot before and after)
 
 Time away paid the rate you left at for every hour, so early in a run one long absence paid more than the same night watched. `Game._away_pay()` now works in steps: a new rate each time the run has earned 15% more (`Data.AWAY_FADE`). Past £300M earned in a run nothing changes.
