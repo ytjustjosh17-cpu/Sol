@@ -257,6 +257,22 @@ func _run() -> void:
 	await _shot("home")
 	await _start(app)
 	await _tips(app)
+	if not desk:
+		# A phone: the longest line wraps whole, the map keeps its place, and a
+		# toast sits at the map's foot, off the time, troops and land.
+		var map_was: Rect2 = app.stage.get_global_rect()
+		app._say("Tap again to pull back: you lose 1.2K of 3.4K troops")
+		await _settle(0.2)
+		_ok(app.status_l.get_visible_line_count() == app.status_l.get_line_count() and app.status_l.get_line_count() <= 2
+			and app.status_l.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING and app.stage.get_global_rect() == map_was, "a long status line wraps whole and the map stays put (%d lines)" % app.status_l.get_line_count())
+		_clear_toasts()
+		await _settle(0.2)
+		kit.toast("Goal done")
+		await _settle(0.8)
+		var tr: Rect2 = kit._toast.get_global_rect()
+		_ok(map_was.encloses(tr) and tr.get_center().y > map_was.get_center().y, "a toast in a match sits at the map's foot %s in %s" % [str(tr), str(map_was)])
+		_clear_toasts()
+		app._say("")
 	await _shot("match")
 	await _repaint(app)
 	await _attack(app)
@@ -322,7 +338,7 @@ func _start(app) -> void:
 	_ok(_played() == p0 + 1, "a double tap on Play opens one match (played %d to %d)" % [p0, _played()])
 	_ok(app.send_pct == g.lf_send(), "its second tap presses nothing that slid under it (send stays %d%%, %d)" % [g.lf_send(), app.send_pct])
 	_ok(not (g.lf_open() as Dictionary).is_empty() and String(g.lf_open().get("diff", "")) == "easy", "Game has the open Easy match")
-	_ok(app.view.img != null and app.view.full_paints == 1, "the map is painted once (%d)" % app.view.full_paints)
+	_ok(app.view.img != null and app.view.full_paints == 1, "the map is painted once (%d, status %s of %s)" % [app.view.full_paints, str(app.status_l.size), str(app.status_l.custom_minimum_size)])
 	await _fit("Match", app)
 
 

@@ -699,6 +699,9 @@ func _on_edge_set() -> void:
 	refresh()
 
 
+const EDGE_WORDS := "Your share of every bet. A higher share keeps more, but fewer people play."
+
+
 func _refresh_edge() -> void:
 	## The edge, visitors an hour, and the lock. Never a hint of the best edge.
 	var cur := Game.house_edge()
@@ -709,14 +712,15 @@ func _refresh_edge() -> void:
 	var pending := _edge_draft != cur
 	_edge_set.visible = pending
 	_edge_set.text = "Set %d%%" % _edge_draft
-	var lines: Array = ["Visitors %s/h" % Game.group(int(round(Game.house_visitors())))]
+	var lines: Array = ["%s visitors an hour" % Game.group(int(round(Game.house_visitors())))]
 	if pending:
 		lines = ["Now %d%%" % cur]
 	elif l > 0.0:
 		lines.append("Change again in %s" % BusinessPage.clk(l))
 	elif Game.house_level() < Game.house_target() - 0.005:
 		lines.append("More coming back")
-	_tw_note.text = " · ".join(lines)
+	# What it is, in plain words (testers couldn't tell), then the figures.
+	_tw_note.text = EDGE_WORDS + "\n" + " · ".join(lines)
 	# How the last edit went, once the game can say (W2): "12% earned more".
 	var hc := Game.house_compare()
 	if bool(hc["ready"]):
@@ -853,8 +857,8 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 	if not _desk:
 		# Phone: one fact, what this buy adds; the sheet behind the title has the rest.
 		var gain := BusinessPage.unit_gain(id, shown) - inc_before
-		_unit_note.text = "Adds +%s /h" % Game.money_short(gain)
 		var bc := Game.bulk_cost(id, shown)
+		_unit_note.text = "Adds +%s /h" % Game.money_short(gain) + BusinessPage.back_text(bc, gain)
 		if Game.cash < bc:
 			# A greyed +1 says why (a3 M16): when you can afford it.
 			# The wait sits inside the price ("+1 · £1.73M · in 3 h"); no wait to give: say what is missing.
@@ -919,7 +923,7 @@ func _refresh_expand(_b: Dictionary, stage: int, _units: int, _cap: int, full: b
 	var now_gain := Game.expand_gain(id)
 	var full_gain := Game.expand_gain(id, true)
 	_exp_gain = Vector2(now_gain, full_gain)
-	_exp_body.text = ("+%s/h now · +%s/h when full" % [Game.money_short(now_gain), Game.money_short(full_gain)]) if _desk else ("Adds +%s /h" % Game.money_short(now_gain))   # phone: "when full" is in the sheet
+	_exp_body.text = ("+%s/h now · +%s/h when full" % [Game.money_short(now_gain), Game.money_short(full_gain)]) if _desk else ("Adds +%s /h" % Game.money_short(now_gain) + BusinessPage.back_text(Game.expansion_cost(id), now_gain))   # phone: "when full" is in the sheet
 	if Game.blueprint_next(id):
 		_exp_body.text += " · %d%% off" % int(round((1.0 - Data.BLUEPRINT_X) * 100.0))   # built in an earlier run (the sheet says so)
 	_exp_bar.visible = false
@@ -983,8 +987,9 @@ func _refresh_upgrade() -> void:
 	_up_line.visible = false   # flavour only: the income change below says what it does
 	var inc := Game.biz_income(id)
 	_up_change.visible = inc > 0.0
-	_up_change.text = "Adds +%s /h" % Game.money_short(Game.biz_income_after_up(id) - inc)   # before and after are in its sheet
 	var cost := float(nx["cost"])
+	var up_gain := Game.biz_income_after_up(id) - inc
+	_up_change.text = "+%s /h" % Game.money_short(up_gain) + BusinessPage.back_text(cost, up_gain)   # before and after are in its sheet
 	_up_btn.visible = true
 	_up_btn.text = Game.money_short(cost)
 	var ready := bool(nx["ready"])

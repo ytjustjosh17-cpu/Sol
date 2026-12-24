@@ -148,7 +148,8 @@ func _run() -> void:
 		var lvl0: int = g.biz_up_level("shop")
 		_ok(bd._up_title.text == "Upgrade %d of 5" % (lvl0 + 1) and bd._up_name.text != "", "%s: next-upgrade card names the step (%s)" % [tag, bd._up_name.text])
 		# a3 H2: one fact on the card (what it adds, the game's own number); before and after sit in its sheet.
-		var up_add: String = "Adds +%s /h" % g.money_short(g.biz_income_after_up("shop") - g.biz_income("shop"))
+		var up_more: float = g.biz_income_after_up("shop") - g.biz_income("shop")
+		var up_add: String = "+%s /h · back in %s" % [g.money_short(up_more), load("res://scripts/business_page.gd").payback_text(float(g.biz_up_next("shop")["cost"]), up_more)]
 		_ok(bd._up_change.text == up_add and bd.find_child("UpgradeInfo", true, false) != null, "%s: card shows what the upgrade adds (%s)" % [tag, bd._up_change.text])
 		bd.scroll.ensure_control_visible(bd._up_btn)
 		await create_timer(0.3).timeout
@@ -343,7 +344,7 @@ func _shown_is_paid() -> void:
 	main.push(ed)
 	await create_timer(0.6).timeout
 	ed.refresh()
-	_ok(g.biz.has("gaming") and not g.house_compare()["ready"] and ed._tw_note.text.begins_with("Visitors") and not ed._tw_note.text.contains("earned"), "House edge says nothing of the last edge until it knows (%s)" % ed._tw_note.text.replace("\n", " / "))
+	_ok(g.biz.has("gaming") and not g.house_compare()["ready"] and ed._tw_note.text.begins_with(ed.EDGE_WORDS) and ed._tw_note.text.contains("visitors an hour") and not ed._tw_note.text.contains("earned"), "House edge says nothing of the last edge until it knows (%s)" % ed._tw_note.text.replace("\n", " / "))
 	main.pop()
 	await create_timer(0.4).timeout
 	g.biz.erase("gaming")

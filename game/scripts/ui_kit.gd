@@ -1691,7 +1691,10 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 	var y := scr.y - bottom_inset - (16.0 if rail else 104.0) - ph
 	var dir := 1.0
 	var pc_y := _pc_toast_y()
-	if pc_y >= 0.0:
+	var foot := get_tree().get_first_node_in_group("pc_toast_foot") as Control
+	if foot != null and foot.is_visible_in_tree():
+		y = foot.get_global_rect().end.y - ph - 8.0   # a Landfall match: over the map's foot, never the figures
+	elif pc_y >= 0.0:
 		y = pc_y   # 1.7: My PC's window title bars and desktop icons stay clear
 		dir = -1.0
 	pill.position = Vector2((scr.x - w) / 2.0, y + (40.0 if dir > 0.0 else -60.0))

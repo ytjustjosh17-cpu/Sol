@@ -56,9 +56,9 @@ const BUILD_TIPS := {
 const BUILD_KEYS := {"city": KEY_C, "fort": KEY_F, "port": KEY_P, "factory": KEY_G, "bombard": KEY_M}
 const TIPS := [
 	"You're red. Take the land.",
-	"Slide to pick how many of your troops a tap sends.",
 	"Tap open land or a rival next to yours to attack.",
-	"Troops grow fastest about half full: let them build, then send. Hold %d%% of the land to win.",
+	"Troops grow fastest about half full. Send too many and you grow slowly.",
+	"Slide to pick how many of your troops a tap sends. Hold %d%% of the land to win.",
 	"Pinch to zoom the map, drag to move it. Fit puts it back.",
 ]
 const HUD_S := 0.25          # the bar, names and troops: 4 times a second at most
@@ -787,7 +787,7 @@ func _build_match() -> void:
 	status_m = sm
 	status_l = UI.label("", Kit.fs_caption(), UI.sub())
 	status_l.name = "Status"
-	status_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if Kit.desktop else TextServer.OVERRUN_NO_TRIMMING   # (a trim stops the wrap)
 	sm.add_child(status_l)
 	var bm := MarginContainer.new()
 	bm.name = "Foot"
@@ -845,6 +845,7 @@ func _build_match() -> void:
 	stage_row.add_child(side)
 	Kit.layout_changed.connect(_on_layout)   # a method, so it goes with the window
 	status_l.resized.connect(_fit_narrow)
+	_fit_narrow()   # its room first, so the map is laid out (and painted) once
 	_apply_short()
 
 
@@ -891,10 +892,19 @@ func _fit_narrow() -> void:
 	## instead of cutting it, and the growth line says "/s" (it was "+0.9 a s...").
 	var was := _tiny
 	_tiny = status_l.size.x < NARROW_W and status_l.size.x > 0.0
-	var wrap := _side_on or _tiny
+	# A phone wraps it too ("Tap again to pull back: you lose 12 of 48" was
+	# cut), in a room of two lines so the map under a finger never moves.
+	var wrap := not Kit.desktop or _tiny
 	status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
 	# r5: a wrapping label that also trims is 1 px tall (the hint never showed)
 	status_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if wrap else TextServer.OVERRUN_TRIM_ELLIPSIS
+	# (Two lines at most, three on a fold's cover: before it has its width it would ask for many.)
+	status_l.max_lines_visible = -1 if Kit.desktop or _side_on else (3 if _tiny and status_l.size.x > 100.0 else 2)
+	if not Kit.desktop and not _side_on:
+		var fs := Kit.fs_caption()
+		status_l.custom_minimum_size.y = ceilf(status_l.get_theme_font("font").get_height(fs)) * 2.0 + float(status_l.get_theme_constant("line_spacing")) + 1.0
+	else:
+		status_l.custom_minimum_size.y = 0.0
 	if _tiny != was and sim != null and growth_l != null:
 		_refresh_hud()
 
@@ -1357,6 +1367,11 @@ func _show(p: String) -> void:
 	if rail != null:
 		rail.get_parent().visible = p == "play"
 	status_l.visible = p == "play"
+	# A phone's toasts sit at the map's foot in a match, off the time, troops and land.
+	if p == "play" and not stage.is_in_group("pc_toast_foot"):
+		stage.add_to_group("pc_toast_foot")
+	elif p != "play" and stage.is_in_group("pc_toast_foot"):
+		stage.remove_from_group("pc_toast_foot")
 	card.visible = p == "end" and not replaying
 	view.dim = p == "end" and not replaying
 	if home or prof:

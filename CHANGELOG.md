@@ -4,6 +4,9 @@
 
 - A one-day event sits at the top of Goals on its day, above Today, because it's gone tomorrow.
 - "Where do the points go?" shows each branch's whole gain on a phone. A long line was cut short.
+- A company's next unit, upgrade and expansion say how long they take to earn their price back.
+- Landfall on a phone: messages sit at the foot of the map, not over your time and troops, and long lines wrap. The growth tip comes earlier.
+- The casino company says what its House edge is, in plain words.
 
 ## Two devices, one game
 

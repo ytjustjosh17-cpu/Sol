@@ -839,6 +839,12 @@ static func payback_text(cost: float, gain: float) -> String:
 	return ("%s d" % str(snappedf(d, 0.1))) if d < 10.0 else ("%d d" % int(round(d)))
 
 
+static func back_text(cost: float, gain: float) -> String:
+	## " · back in 6.5 h", put after what a buy adds (the table's Payback), or "".
+	var t := payback_text(cost, gain)
+	return "" if t == "" else " · back in " + t
+
+
 static func cond_worn(c: float) -> bool:
 	## Below the level where the well-kept bonus is gone: shown in UI.WARN
 	## on a computer. A company that was never serviced sits at exactly
