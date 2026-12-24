@@ -1123,7 +1123,7 @@ const REBIRTH_MIN_NEXT := 1.0e9      # and every later run, on top of its start 
 # to the power REBIRTH_MIN_POW, at most REBIRTH_MIN_TOP.
 const REBIRTH_MIN_PTS := 100.0
 const REBIRTH_MIN_POW := 2.5
-const REBIRTH_MIN_TOP := 1.0e16
+const REBIRTH_MIN_TOP := 1.0e17   # 1.12.x: was 1.0e16; the whole tree made runs of under an hour
 const RBP_REF := 1.0e10              # the points curve's anchor: RBP_A points at this much added (1.11.x)
 # First rebirths bonus (C2, owner: "bigger early rebirths"): rebirth N + 1
 # pays REBIRTH_BONUS[N] on top: x times its points (the extra at most cap,
@@ -1133,7 +1133,7 @@ const RBP_REF := 1.0e10              # the points curve's anchor: RBP_A points a
 # of them opens; after that, once waiting stops adding to points per day.
 # 1.11.x: the first is x8 (was x4), as it now opens at a tenth of the money.
 # 1.11.x square-root curve: the second's flat +10,000 is folded into the curve (it hid the growth; its Good time at the opening stays), the first is x4.2 so it still buys what it did (cap 600 x RBP_TREE_X / RBP_SCALE).
-const REBIRTH_BONUS := [{"x": 4.2, "cap": 138, "add": 0}, {"x": 1.0, "cap": 0, "add": 0}]
+const REBIRTH_BONUS := [{"x": 4.2, "cap": 138, "add": 0}, {"x": 2.2, "cap": 60, "add": 0}]   # the second is x2.2 (1.12.x): it paid 38 to 45 points where the first paid 42 to 50, for a longer run
 # C4 (1.9): run twists. At each rebirth you pick one of three for the next
 # run: Calm (always offered) and two others, in turn by the rebirth count
 # (RUN_TWIST_OFFERS). pts: extra rebirth points at the run's end, on its own
@@ -1159,6 +1159,19 @@ const RUN_TWISTS := [
 	{"id": "away", "name": "Hands off", "line": "Time away pays for up to 24 hours. Companies earn 10% less.", "pts": 0.05, "away_h": 24.0, "biz": 0.9},
 	{"id": "race", "name": "Race", "line": "Finish quicker than your last run for the extra points.", "pts": 0.20, "race": 0.9},
 ]
+# Each plan's three steps, one at a time, counted in that run: [metric
+# (Game.plan_count), amount, words]. They fall in the days a new run climbs
+# back over old ground. Each pays PLAN_STEP_H hours of reward income.
+const PLAN_STEPS := {
+	"crypto": ["rigs", "Own %s mining rigs", [2, 6, 11]],
+	"landlord": ["props", "Own %s properties", [2, 4, 7]],
+	"deep": ["deep", "Have %s companies at stage 5", [2, 5, 9]],
+	"market": ["hot", "Start %s expansions while in demand", [2, 6, 12]],
+	"builder": ["expansions", "Finish %s expansions this run", [12, 35, 60]],
+	"away": ["away", "Be paid for %s hours away this run", [10, 30, 60]],
+	"race": ["worth", "Reach a net worth of %s", [1000000, 10000000, 100000000]],
+}
+const PLAN_STEP_H := 1.0
 const PLAN_FIRST_PTS := 0.10       # extra points the first time a plan is finished
 const RACE_MIN_D := 3.0            # Race never asks for less than this
 const RACE_MAX_D := 10.0           # nor gives more than this

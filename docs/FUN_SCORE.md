@@ -2,15 +2,18 @@
 
 A repeatable score out of 100 for how fun Sol is. Half is measured by the pacing robot, half by a panel of six play-testers.
 
-**Score on 19 December 2026 (1.11.12 tree): 67 / 100.**
+**Score on 24 December 2026 (for 1.12.10): 76.8 / 100**, from 67.4 on 19 December (1.11.12).
 
-| Half | Points |
-|---|---|
-| A. Measured (robot) | 35.7 / 50 |
-| B. Player panel | 31.7 / 50 |
-| **Total** | **67.4 / 100** |
+| Half | 19 December | 24 December |
+|---|---|---|
+| A. Measured (robot) | 35.7 / 50 | 43.8 / 50 |
+| B. Player panel | 31.7 / 50 | 33.0 / 50 |
+| **Total** | **67.4 / 100** | **76.8 / 100** |
 
-**Measured half on 24 December 2026 (Blueprints and run plans): 42.0 / 50**, from 40.1 just before. Run 2 reaches run 1's peak in 0.77 of the time (was 1.00), and the longest gap without a first-ever thing went from 9.5 days to none. The probe still marks late runs as alike: it compares their length (about 6 days each), not their rules. The panel half was not run again.
+Read it with care:
+- The rise is nearly all in the measured half. The panel moved 1.3 points, and it is six new testers with one opinion each, so that is within its noise.
+- The probe now counts a run plan's step as a first-ever thing, which adds a little to reward cadence.
+- The panel played a build just before the last fixes (the second rebirth's pay, how long waiting takes, Landfall's bonus), so it marked those down.
 
 ## How to run it again
 
@@ -79,7 +82,29 @@ One line of evidence per score:
 - **Optimiser.** Hook 6: one lever until the Bank opens at £50K. Clarity 7: paybacks are clear in the robot, not all in the game. Progress 8: steady milestones. Choices 7: strategies end far apart (greedy miner £1.27Qa, full robot £861T, Spend smart £96T by day 20). Variety 7: but rent is about 0.1% of income by day 20. Juice 6: number-go-up only. Long-term 7: weeks of play, a late grind. Tomorrow 7: re-tuning loans, locks and shares each day.
 - **Bored friend.** Hook 8: a fast, loud start. Clarity 7: the Next strip helps; Goals is crowded. Progress 5: days 5 to 8 repeat "+5 of each company". Choices 6: many options, none clearly better. Variety 5: only Property (day 4.8) and the Bank are new in days 4 to 8. Juice 7: the look is premium. Long-term 7: rebirth, tree, megaprojects, events. Tomorrow 6: morning and evening visits look the same.
 
-## The 5 biggest fun gaps
+### Panel of 24 December 2026
+
+Same personas and questions. The testers did not see the old scores or what had changed.
+
+| Persona | Hook | Clarity | Progress | Choices | Variety | Juice | Long-term | Tomorrow | Mean |
+|---|---|---|---|---|---|---|---|---|---|
+| Casual phone player | 8 | 6 | 8 | 5 | 7 | 8 | 6 | 7 | 6.9 |
+| Idle-game veteran | 7 | 7 | 8 | 5 | 7 | 8 | 6 | 7 | 6.9 |
+| Strategy fan (Landfall) | 6 | 7 | 8 | 6 | 8 | 7 | 7 | 7 | 7.0 |
+| Gambler (casino) | 5 | 6 | 6 | 5 | 9 | 8 | 5 | 6 | 6.3 |
+| Optimiser | 6 | 8 | 7 | 5 | 7 | 7 | 8 | 7 | 6.9 |
+| Bored friend on day 5 | 7 | 7 | 5 | 5 | 6 | 8 | 4 | 4 | 5.8 |
+| **Mean** | 6.5 | 6.8 | 7.0 | 5.2 | 7.3 | 7.7 | 6.0 | 6.3 | **6.60** |
+
+What they agree on, weakest first:
+1. **Choices fell (6.2 to 5.2).** Next, Payback and Spend smart pick the buy for you: four of six said so. Spend smart reaches £1T on day 19.5, careful play on day 19.3.
+2. **Week two still repeats** (bored, veteran). Nobody meets the casino then: it needs 21 tree points after a rebirth, and the robot never bought it.
+3. **The end is out of sight** (veteran): see "The way to the whole tree" in BALANCE.md.
+4. **Clutter on phones** (casual): tools above the companies on Business, and My PC's window bars around Landfall.
+
+Fixed from this panel: the second rebirth paid less than the first, the wait line gave no time, Landfall's bonus promised more than the cap paid, Mastery's last line was cut off.
+
+## The 5 biggest fun gaps (19 December)
 
 1. **Few real choices.** Only 21% of visits have two buys within 20% of the best (measured; 1.15 options near the best on average). The robot buys all 669 tree nodes, so the tree is a checklist (veteran). Run twists add only 5 to 20% (veteran). The greedy miner beats the all-rounder by 1.5 times (optimiser).
 2. **The rebirth loop flattens.** Run 2 reaches run 1's peak in 0.9 to 1.0 of the time, so the first rebirth barely feels faster (measured). Runs 5 to 11 are the same 2-day loop (75% alike). Run 4 brings a week with almost nothing new (days 26 to 33), then 170 tree nodes land in one visit (probe keys, seed 1). No layer sits above rebirth (veteran).
@@ -87,7 +112,7 @@ One line of evidence per score:
 4. **Side games are cut off.** The casino is shut for the whole first run (gambler hook 3). Landfall pays under 1% and nothing builds across matches (strategy long-term 4).
 5. **The middle week and the late game feel the same.** Days 5 to 8 repeat the same buys with only one new thing (bored). New things per visit drop from 75% in week 1 to 44% from run 3 on, and 24% of visits after day 40 are dead (measured). Numbers inflate so fast they stop meaning much (casual).
 
-## The 5 changes most likely to raise the score
+## The 5 changes most likely to raise the score (19 December)
 
 Each one is a gameplay change: it needs the pacing robot before and after (BALANCE.md), and the score run again.
 

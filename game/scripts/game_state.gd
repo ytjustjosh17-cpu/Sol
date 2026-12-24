@@ -244,7 +244,10 @@ func tap_value() -> float:
 func tap_tree_x() -> float:
 	## The tree's tap bonus: in full to +100%, then its square root (1.12.x:
 	## the whole branch made 7 taps a second pay over 100 times the companies).
-	var b := rb("tap")
+	return tap_tree_at(rb("tap")) * mastery_x("tap")
+
+
+static func tap_tree_at(b: float) -> float:
 	return 1.0 + (b if b <= 1.0 else sqrt(b))
 
 
@@ -766,7 +769,7 @@ const TWISTED := ["shop", "food", "taxi", "factory"]   # the companies _twist_ra
 # plain way, in the same order, so the money is the same to the last bit
 # (speed_same_test).
 var _inc_live := false
-var _inc_rb := 0.0       # 1 + the tree's income
+var _inc_rb := 0.0       # the tree's income x Mastery's
 var _inc_early := 0.0    # the run's pace curve
 var _inc_run := 0.0      # the run's twist x the megaproject perks
 var _inc_deep := false   # the run's plan pays by stage (plan_stage_x)
@@ -778,7 +781,7 @@ var _inc_x := 0.0
 
 func _inc_start() -> void:
 	_inc_demand = demand()   # (may pick a new window's, by plain incomes)
-	_inc_rb = 1.0 + rb("income") + rb("all")
+	_inc_rb = (1.0 + rb("income") + rb("all")) * mastery_x("income")
 	_inc_early = early_mult()
 	_inc_run = run_twist_x("biz") * mega_x("biz")
 	_inc_deep = run_twist().has("deep")
@@ -813,7 +816,7 @@ func biz_income(id: String, extras := true) -> float:
 		x *= milestone_mult(id)
 		if not synergies.is_empty():
 			x *= synergy_mult(id)
-		x *= _inc_rb if _inc_live else 1.0 + rb("income") + rb("all")
+		x *= _inc_rb if _inc_live else (1.0 + rb("income") + rb("all")) * mastery_x("income")
 		x *= _inc_early if _inc_live else early_mult()
 		if _inc_live:
 			_inc_id = id
@@ -3185,6 +3188,8 @@ func start_expansion(id: String) -> bool:
 	biz[id]["invested"] = float(biz[id]["invested"]) + c
 	biz[id]["discount"] = 1.0
 	biz[id]["exp_until"] = now() + expansion_seconds(id)
+	if demand_mult(id) > 1.0:
+		_bump("hot_exp")   # the Open market plan's steps
 	GameLog.info("biz", "Expansion started: %s to stage %d (%s)" % [id, int(biz[id]["stage"]) + 1, clock(expansion_seconds(id))])
 	_mark()
 	return true
@@ -6617,7 +6622,7 @@ func _div_base(sym: String) -> float:
 		return 0.0
 	var p := price(sym)
 	var on := minf(float(s[2]), p) if p > 0.0 else float(s[2])
-	var v := on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all"))
+	var v := on * Data.div_yield_day(float(s[3])) / 24.0 * global_mult() * (1.0 + rb("div") + rb("all")) * mastery_x("div")
 	if _dv_live:
 		_dv_base[sym] = v
 	return v
@@ -7411,7 +7416,7 @@ func collections() -> Array:
 func rent_quote(i: int) -> float:
 	## Rent a property would pay with no improvements: what the shop shows
 	## before you buy it (includes tree bonuses, like prop_rent).
-	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
+	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all")) * mastery_x("rent") * run_twist_x("rent") * mega_x("rent") + prop_lease()
 
 
 func prop_lease() -> float:
@@ -7423,7 +7428,7 @@ func prop_lease() -> float:
 func prop_rent(i: int) -> float:
 	if not prop_owned(i):
 		return 0.0
-	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * run_twist_x("rent") * mega_x("rent") + prop_lease()
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all")) * mastery_x("rent") * run_twist_x("rent") * mega_x("rent") + prop_lease()
 
 
 func prop_held_days(i: int) -> float:
@@ -9498,6 +9503,7 @@ func advance(dt: float, earn_income := true) -> void:
 	mega_tick()        # C3: a megaproject stage built
 	city_tick()        # 1.10 B4: a city event's goals
 	week_tick()        # 1.12.x: days 5 to 7's events
+	plan_tick()        # the run plan's steps
 	_unlock_step(dt)   # C1: open what has been reached
 	_hist_timer += dt
 	if _hist_timer >= HISTORY_EVERY_S:
@@ -9881,6 +9887,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	# short-session players still get them.
 	# (Time away no longer brings a deal closer: deals come from play time.)
 	var capped := minf(s, offline_cap_h() * 3600.0 - pre)
+	counters["away_paid_h"] = float(counters.get("away_paid_h", 0.0)) + maxf(0.0, capped) / 3600.0   # the Hands off plan's steps
 	var before := cash
 	var ib_part := 0.0
 	if ibost_until > 0.0:
@@ -12762,10 +12769,42 @@ func rb(stat: String) -> float:
 			var n := RebirthTree.node(String(id))
 			for k in (n.get("fx", {}) as Dictionary).keys():
 				_rb_cache[k] = float(_rb_cache.get(k, 0.0)) + float(n["fx"][k])
-		for tr in Data.MASTERY:   # 1.10 B1: Mastery ranks add to the same stats
-			var k := String(tr[2])
-			_rb_cache[k] = float(_rb_cache.get(k, 0.0)) + float(tr[3]) * mastery_rank(String(tr[0]))
 	return float(_rb_cache.get(stat, 0.0))
+
+
+func rb_pays(k: String, fx := {}, sg := 1.0) -> float:
+	## What the tree multiplies one stat by, with a few more nodes'
+	## effects (fx) added, or taken away (sg -1): the game's own limits included.
+	var b := rb(k) + sg * float(fx.get(k, 0.0))
+	match k:
+		"income", "rent", "div": return 1.0 + b + rb("all") + sg * float(fx.get("all", 0.0))
+		"tap": return tap_tree_at(b)
+		"rbp": return 1.0 + minf(0.5, b)
+		"speed", "deals": return 1.0 - minf(0.5, b)   # a wait: less is better
+	return 1.0 + b
+
+
+func rb_real(fx: Dictionary, owned := false) -> Dictionary:
+	## What nodes with these effects really add to what you have now (or, owned,
+	## what they add today), for RebirthTree.describe: +222% of taps on the tree
+	## pays +149%, and +6% beside a tree of +300% pays +1.5%.
+	var out := {}
+	var ks: Array = fx.keys()
+	if fx.has("all"):
+		for k in ["income", "rent", "div"]:
+			if not ks.has(k):
+				ks.append(k)
+	for k in ks:
+		if k in ["income", "rent", "div", "tap", "mine", "stake", "rbp", "speed", "deals"]:
+			var with := rb_pays(k) if owned else rb_pays(k, fx)
+			var without := rb_pays(k, fx, -1.0) if owned else rb_pays(k)
+			out[k] = 1.0 - with / without if k in ["speed", "deals"] else with / without - 1.0
+	var have := 0.0 if owned else 1.0
+	if fx.has("level"):
+		out["level"] = start_level_at(rb("level") + have * float(fx["level"]))
+	if fx.has("start"):
+		out["start"] = RebirthTree.start_cash(rb("start") + have * float(fx["start"]))
+	return out
 
 
 func rbp_spent() -> int:
@@ -13015,6 +13054,18 @@ func mastery_rank(id: String) -> int:
 		return 0
 	var v = (m as Dictionary).get(id, 0)
 	return clampi(int(v), 0, 999) if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and is_finite(float(v)) else 0
+
+
+func mastery_x(stat: String) -> float:
+	## Mastery's own multiplier, after the tree's: a rank that says +2% pays
+	## +2% (added into the tree's total it paid 0.2% beside the whole tree).
+	## "Everything" multiplies companies, rent and dividends too.
+	var x := 1.0
+	for tr in Data.MASTERY:
+		var k := String(tr[2])
+		if k == stat or (k == "all" and stat in ["income", "rent", "div"]):
+			x *= 1.0 + float(tr[3]) * mastery_rank(String(tr[0]))
+	return x
 
 
 func mastery_cost(rank: int) -> int:
@@ -13332,6 +13383,61 @@ func twist_pts(i: int) -> float:
 	return float(Data.RUN_TWISTS[i]["pts"]) + (Data.PLAN_FIRST_PTS if plan_new(i) else 0.0)
 
 
+# A plan's steps (Data.PLAN_STEPS), kept in counters like the city events
+# (numbers only, no save version): plan_run = the run (and plan) counted,
+# plan_b = the count when it began, plan_n = steps done.
+
+func plan_count(m: String) -> float:
+	match m:
+		"rigs": return float(rigs_total())
+		"hot": return float(counters.get("hot_exp", 0.0))
+		"away": return float(counters.get("away_paid_h", 0.0))
+		"deep":
+			var n := 0
+			for id in biz.keys():
+				if int(biz[id]["stage"]) >= 5:
+					n += 1
+			return float(n)
+	return metric(m)
+
+
+func plan_step() -> Dictionary:
+	## The step to do now: {n, text, have, need, pay}, or {} (Calm, or all done).
+	var def: Array = Data.PLAN_STEPS.get(String(run_twist()["id"]), [])
+	if def.is_empty() or int(counters.get("plan_run", -1.0)) != _plan_run():
+		return {}
+	var n := int(counters.get("plan_n", 0.0))
+	if n < 0 or n >= (def[2] as Array).size():
+		return {}
+	var need := float(def[2][n])
+	var have := maxf(0.0, plan_count(String(def[0])) - float(counters.get("plan_b", 0.0)))
+	var num := money_short(need) if String(def[0]) == "worth" else group(int(need))
+	return {"n": n, "text": String(def[1]) % num, "have": minf(have, need), "need": need, "money": String(def[0]) == "worth",
+		"pay": maxf(Data.DAILY_REWARD_MIN, reward_income() * Data.PLAN_STEP_H)}
+
+
+func _plan_run() -> int:
+	return rebirths() * 100 + run_twist_i()
+
+
+func plan_tick() -> void:
+	## Starts a new run's count, and pays each step as it is met.
+	var def: Array = Data.PLAN_STEPS.get(String(run_twist()["id"]), [])
+	if def.is_empty():
+		return
+	if int(counters.get("plan_run", -1.0)) != _plan_run():
+		counters["plan_run"] = float(_plan_run())
+		counters["plan_n"] = 0.0
+		counters["plan_b"] = plan_count(String(def[0])) if String(def[0]) in ["expansions", "hot", "away"] else 0.0
+	var st := plan_step()
+	if st.is_empty() or float(st["have"]) < float(st["need"]):
+		return
+	counters["plan_n"] = float(int(st["n"]) + 1)
+	var title := "%s: step %d done" % [String(run_twist()["name"]), int(st["n"]) + 1]
+	add_reward("plan:%d:%d" % [_plan_run(), int(st["n"])], "goal", title, float(st["pay"]))
+	goal_done.emit("plan", title, float(st["pay"]))
+
+
 func run_age() -> float:
 	## Seconds since this run began, by the latest time the game has seen, so
 	## a clock set back can't make a run young again (Sprint's days, the
@@ -13564,7 +13670,10 @@ func start_level() -> int:
 	## 1.12: the tree's first 4 levels as before, then the square root of the
 	## rest (the full branch starts at level 9, not 22: a level-22 start with
 	## the x6 taps made run 6 on reach £10B within hours).
-	var lv := rb("level")
+	return start_level_at(rb("level"))
+
+
+static func start_level_at(lv: float) -> int:
 	return clampi(1 + int(lv if lv <= START_LEVEL_SOFT else START_LEVEL_SOFT + sqrt(lv - START_LEVEL_SOFT)), 1, Data.MAX_LEVEL)
 
 
@@ -13935,10 +14044,11 @@ func lf_share_next() -> float:
 
 
 func lf_bonus_quote(diff: String) -> float:
-	## The daily first-win bonus on this difficulty; 0 once claimed today.
+	## The daily first-win bonus on this difficulty, after a win's own pay has
+	## had its share of the day's cap; 0 once claimed today.
 	if not Data.LF_BONUS_MIN.has(diff) or lf_daily_done(diff):
 		return 0.0
-	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, lf_cap_left())
+	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, maxf(0.0, lf_cap_left() - lf_quote(diff, 1)))
 
 
 func lf_start(diff: String) -> int:
@@ -14008,7 +14118,7 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	place = clampi(place, 1, maxi(1, players))
 	var pay := lf_quote(diff, place, out)
 	var win := place == 1 and not out
-	var bonus := minf(lf_bonus_quote(diff), lf_cap_left() - pay) if win else 0.0
+	var bonus := lf_bonus_quote(diff) if win else 0.0
 	var today := _today()
 	var boost := win and int(lf.get("b_day", -1)) < today
 	# 1.12: XP, rank and challenges, quoted before anything changes.

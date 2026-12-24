@@ -1411,6 +1411,9 @@ func _daily_opts() -> Dictionary:
 	return LfSim.daily_opts(Game._today())
 
 
+const FULL_DAY := "Paid in full today"   # the day's cap is reached (Data.LF_DAY_CAP_H)
+
+
 func _refresh_home() -> void:
 	var where := String(MAP_WHERE.get(map_kind, "the island"))
 	var mins := map_minutes(map_kind)
@@ -1436,9 +1439,11 @@ func _refresh_home() -> void:
 	profile_b.text = "Profile  ·  Level %d  ·  %s" % [Game.lf_level(), String(Game.lf_rank()["name"])]
 	VidKit.set_pair(pay_l, Game.money_short(Game.lf_quote(diff, 1)))
 	var bq := Game.lf_bonus_quote(diff)
-	VidKit.set_pair(bonus_l, "Claimed today" if Game.lf_daily_done(diff) or bq <= 0.0 else "+" + Game.money_short(bq))
+	VidKit.set_pair(bonus_l, "Claimed today" if Game.lf_daily_done(diff) else (FULL_DAY if bq <= 0.0 else "+" + Game.money_short(bq)))
 	var left := Game.lf_full_left()
-	if left > 0:
+	if Game.lf_cap_left() <= 0.0:
+		VidKit.set_pair(full_l, FULL_DAY)
+	elif left > 0:
 		VidKit.set_pair(full_l, "%d %s left today" % [left, "match" if left == 1 else "matches"])
 	elif Game.lf_share_next() > 0.0:
 		VidKit.set_pair(full_l, "Used up: %d%% pay now" % int(round(Data.LF_LATE_SHARE * 100.0)))

@@ -586,8 +586,9 @@ func _maybe_rebirth() -> void:
 	var pend: int = g.rebirth_pending()
 	if pend > 0 and not run_opened:
 		run_opened = true
+		run_open_d = (g.sim_time - g.started_at) / 86400.0 - run_start
 		print("OPENED run %d day %.2f (run day %.2f)" % [run, (g.sim_time - g.started_at) / 86400.0, (g.sim_time - g.started_at) / 86400.0 - run_start])
-	if pend <= 0 or policy == "never" or not g.can_rebirth() or g.tree_complete():   # SIM_TREE=all: one run that never ends
+	if pend <= 0 or policy == "never" or not g.can_rebirth() or (g.tree_complete() and OS.get_environment("SIM_RANKS") == "" and more_runs >= int(OS.get_environment("SIM_MORE"))):   # SIM_TREE=all: one run that never ends
 		return
 	var earned := int(g.rebirth.get("earned", 0))
 	var go := false
@@ -597,7 +598,8 @@ func _maybe_rebirth() -> void:
 		# C2: a sensible player rebirths when the Rebirth page shows Good time
 		# (Game.rebirth_good_time: at once while the tree is young, then once
 		# waiting stops adding to points per day): the game's own call, no copy.
-		go = g.rebirth_good_time()
+		# (The page shows none once the tree is complete: the same rule then.)
+		go = g.rebirth_good_time() or (g.tree_complete() and g.rebirth_rate_trend() <= 1.0)
 	elif policy == "sched":
 		# SIM_SCHED (sweeps): each run's stop, "open", N days or "peak"; the last repeats.
 		var parts: PackedStringArray = OS.get_environment("SIM_SCHED").split(",")
@@ -631,9 +633,13 @@ func _maybe_rebirth() -> void:
 		go = pend >= maxi(10 * Data.RBP_SCALE, earned) or (g.completion() >= 0.95 and pend >= maxi(10 * Data.RBP_SCALE, earned / 2))
 	if not go:
 		return
+	if g.tree_complete():
+		more_runs += 1   # SIM_MORE=N: N more rebirths once the whole tree is owned
 	var d: float = (g.sim_time - g.started_at) / 86400.0
+	var opens: float = g.rebirth_min()
+	var opened_d := run_open_d
 	var got: int = g.do_rebirth()
-	print("  REBIRTH %d on day %5.1f (run took %4.1f days): +%d RBP" % [g.rebirths(), d, d - run_start, got])
+	print("  REBIRTH %d on day %5.1f (run took %4.1f days, opened after %.1f): +%d RBP, opens at %s, %d points in all" % [g.rebirths(), d, d - run_start, opened_d, got, g.money_short(opens), int(g.rebirth.get("earned", 0))])
 	run_lengths.append([g.rebirths(), d - run_start])
 	_pick_twist()
 	if g.rebirths() == 1:
@@ -716,6 +722,10 @@ func _spend_rbp() -> void:
 # before the desktop away switch: open = live income with no cap, and every
 # open second counts as play.
 const SIT_MIN_MINUTES := 120.0
+const SIT_MIN_ALL := 60.0   # with the whole tree and 60 Mastery ranks (sitter all)
+var sit_min := SIT_MIN_MINUTES
+var more_runs := 0       # rebirths since the whole tree was owned (SIM_MORE)
+var run_open_d := 0.0    # the day of this run its rebirth opened
 var sit_mode := false
 var sit := OS.get_environment("SIM_SIT") == "1"
 var sat_s := 0.0
@@ -805,9 +815,17 @@ func _run() -> void:
 		sit = true
 		days = 3
 		args = args.slice(1)
+		if args.size() > 0 and args[0] == "all":
+			# The worst case there is: the whole tree and 60 Mastery ranks.
+			args = args.slice(1)
+			sit_min = SIT_MIN_ALL
+			OS.set_environment("SIM_NODES", str(RebirthTree.nodes().size() - 1))
+			if OS.get_environment("SIM_RANKS") == "":
+				OS.set_environment("SIM_RANKS", "60")
 		OS.set_environment("SIM_REBIRTH", "asap")
 		OS.set_environment("SIM_TAPS", str(Data.TAP_CAP_S))
-		OS.set_environment("SIM_NODES", "90")
+		if OS.get_environment("SIM_NODES") == "":
+			OS.set_environment("SIM_NODES", "90")
 		if OS.get_environment("SIM_TWIST") == "":
 			OS.set_environment("SIM_TWIST", "builder")   # the quickest plan for a sitter: the worst case
 	elif args.size() > 0:
@@ -883,6 +901,16 @@ func _run() -> void:
 		for i in Data.RUN_TWISTS.size():
 			if String(Data.RUN_TWISTS[i]["id"]) == OS.get_environment("SIM_TWIST"):
 				g.counters["run_twist"] = float(i)
+	# SIM_RANKS=N (with SIM_NODES=669, the whole tree): N Mastery ranks, spread
+	# over the five tracks, and the points they cost.
+	if OS.get_environment("SIM_RANKS") != "":
+		var ranks := {}
+		for i in int(OS.get_environment("SIM_RANKS")):
+			var tid := String(Data.MASTERY[i % Data.MASTERY.size()][0])
+			ranks[tid] = int(ranks.get(tid, 0)) + 1
+		g.rebirth["mastery"] = ranks
+		g.rebirth["earned"] = g.rbp_spent()
+		print("RANKS %s, %d points in all, tree complete: %s, rebirth from %s" % [str(ranks), g.rbp_spent(), g.tree_complete(), g.money_short(g.rebirth_min())])
 	# SIM_CASINO=1: the Sol Casino node owned from the start, so the first run
 	# has the Casino company (to measure it on the usual milestones).
 	if OS.get_environment("SIM_CASINO") == "1":
@@ -994,7 +1022,7 @@ func _run() -> void:
 		# at the most it can reach (see _unreachable()). Nothing is left to do.
 		if g.completion() >= _ceiling() - 0.0001:
 			_mark("cmax", "Completion at its ceiling (%.2f%%)" % (_ceiling() * 100.0))
-		if OS.get_environment("SIM_FULL") == "1" and g.tree_complete() and g.completion() >= _ceiling() - 0.0001:
+		if OS.get_environment("SIM_FULL") == "1" and g.tree_complete() and g.completion() >= _ceiling() - 0.0001 and more_runs >= int(OS.get_environment("SIM_MORE")):
 			print("FULL day %d: whole tree owned and completion at its ceiling %.2f%%" % [day + 1, _ceiling() * 100.0])
 			break
 	_gaps()
@@ -1053,10 +1081,10 @@ func _run() -> void:
 	if sit_mode:
 		var bad := 0
 		for m in sat_runs:
-			if float(m) < SIT_MIN_MINUTES:
+			if float(m) < sit_min:
 				bad += 1
 		var ok := not sat_runs.is_empty() and bad == 0
-		print("%s  tapping flat out from 90 nodes, runs took %s minutes (at least %d each)" % ["PASS" if ok else "FAIL", str(sat_runs), int(SIT_MIN_MINUTES)])
+		print("%s  tapping flat out from %s nodes, runs took %s minutes (at least %d each)" % ["PASS" if ok else "FAIL", OS.get_environment("SIM_NODES"), str(sat_runs), int(sit_min)])
 		print("Failures: %d" % (0 if ok else 1))
 		quit(0 if ok else 1)
 		return

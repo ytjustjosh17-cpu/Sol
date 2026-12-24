@@ -19,7 +19,7 @@ Fun score, measured half, before: **37.5 / 50** (`tools/fun_score.py`).
 | 4 | The Rebirth page is a wall of numbers | Up to five lines of small text above the map | One line for now, one button; the rest behind ? | done |
 | 5 | Business: five controls before your first company | x2, New, More, "All serviced" (a dead button), Head office, Compare | Hide the dead button, one row for buying help | done |
 | 6 | Rebirth help says the same thing four times | Page, ?, Details and the confirm sheet | Shorter confirm, one help sheet | done |
-| 7 | Days 5 to 15 bring almost nothing new | "First-ever things" 0 on most visits; the longest gap is 7.5 days | A new run plan opens at each early rebirth (with 2) | done |
+| 7 | Days 5 to 15 bring almost nothing new | "First-ever things" 0 on most visits; the longest gap is 7.5 days | A new run plan opens at each early rebirth (with 2), and each plan has three steps for the days after it | done; week two is still the weakest (FUN_SCORE) |
 | 8 | Next says "17 min" when a minute of tapping does it | Minute 14 of a new game: £10K needed, tapping pays £37K a minute | Say the tapping time while you are tapping | done |
 | 9 | Goals is a long page of bars | Season, gift, event, today, week, month, medals: 13 bars | Finished and far-off goals fold away | done |
 | 10 | Red dots on three or four tabs at once | The design guide says red is rare | Dots only for something you can claim now | done |

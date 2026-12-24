@@ -538,7 +538,7 @@ static func rivals_text(nw: float, best: int) -> Array:
 	var place := Data.RIVALS.size() - live + 1
 	var sub := "%d passed" % live
 	if best > live:
-		sub = "%d passed · best ever %d" % [live, best]
+		sub = "%d passed · most ever %d" % [live, best]
 	return [sub, "#%d of %d" % [place, Data.RIVALS.size() + 1]]
 
 
