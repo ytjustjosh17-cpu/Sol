@@ -306,6 +306,7 @@ func info_content() -> Control:
 	box.add_child(gap)
 	for p in PokerMath.PAYTABLE:
 		box.add_child(pay_line(String(p[1]), "%d×" % int(p[2]), String(p[0]) == _last))
+	box.add_child(note("Jacks or better: a pair of Jacks, Queens, Kings or Aces.", UI.TEXT))
 	return box
 
 

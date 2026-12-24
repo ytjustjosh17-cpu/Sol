@@ -1236,6 +1236,14 @@ func _cards_paused(main: Node) -> void:
 	g.reduce_motion = false
 
 
+func _texts(n: Node) -> String:
+	## Every label's words under a node.
+	var t: String = (n as Label).text + "\n" if n is Label else ""
+	for c in n.get_children():
+		t += _texts(c)
+	return t
+
+
 func _sheet_fits(kit: Node, what: String) -> void:
 	## Every label, button and line in the top sheet stays inside its card.
 	var top: Control = kit._stack.back()["root"] if not kit._stack.is_empty() else null
@@ -1396,6 +1404,8 @@ func _round3() -> void:
 	sp._show_paytable()
 	await create_timer(0.7).timeout
 	_sheet_fits(kit, "R3 Paytable")
+	var pay_words := _texts(kit._stack.back()["root"])
+	_ok(pay_words.contains("3 FREE stars (scatters)") and pay_words.contains("except the FREE star"), "the pay sheet says what a scatter is")
 	while kit.close_top():
 		await create_timer(0.2).timeout
 	sp._on_bonus()
@@ -1460,6 +1470,21 @@ func _round3() -> void:
 	main.push(pl)
 	await create_timer(0.8).timeout
 	_ok(g.night_active() and not pl.status.buy_b.visible and not pl.status.jp_l.visible, "R3 night: the game's status row has no Buy and no jackpot line")
+	var jn: Label = CasinoGame.jackpot_note()
+	_ok(jn.text == "No jackpot on the house's chips.", "R3 night: the pay sheets offer no jackpot on the house's chips")
+	jn.free()
+	# A beginner's words, in the rules themselves.
+	var vp = load("res://scripts/video_poker_page.gd").new()
+	var vi: Control = vp.info_content()
+	_ok(_texts(vi).contains("Jacks or better: a pair of Jacks, Queens, Kings or Aces."), "video poker's rules say what Jacks or better is")
+	vi.free()
+	vp.free()
+	var bjp = load("res://scripts/blackjack_page.gd").new()
+	var bi: Control = bjp.info_content()
+	var bt := _texts(bi)
+	_ok(bt.contains("Hit: take a card.") and bt.contains("Stand: stop there.") and bt.contains("Double: twice the bet") and bt.contains("Split: a pair"), "blackjack's rules say what Hit, Stand, Double and Split do")
+	bi.free()
+	bjp.free()
 	g.casino["chips"] = 0.0
 	pl.offer_chips()
 	await create_timer(0.8).timeout

@@ -662,7 +662,7 @@ func _after_reveal() -> void:
 func _show_paytable() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
-	var free_line := "3 scatters: %d free spins. %s." % [SlotMath.FREE_SPINS, math.free_mult_text()]
+	var free_line := "3 FREE stars (scatters), anywhere: %d free spins. %s." % [SlotMath.FREE_SPINS, math.free_mult_text()]
 	var extra := ""
 	if math.cluster and math.tumble:
 		box.add_child(how_to(["%d × %d grid. %d or more matching symbols touching win (wild joins any group)." % [math.reels, math.rows, SlotMath.CLUSTER_MIN],
@@ -671,7 +671,7 @@ func _show_paytable() -> void:
 	elif math.cluster:
 		box.add_child(how_to(["%d × %d grid. %d or more matching symbols touching win." % [math.reels, math.rows, SlotMath.CLUSTER_MIN], "Wild joins any group.", free_line]))
 	else:
-		box.add_child(how_to(["%d lines, left to right." % SlotMath.LINES, "Wild = any symbol except the scatter.", free_line]))
+		box.add_child(how_to(["%d lines, left to right." % SlotMath.LINES, "Wild = any symbol except the FREE star.", free_line]))
 	if math.sticky:
 		var xs := ""
 		for i in SlotMath.STICKY_X.size():

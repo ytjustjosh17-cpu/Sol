@@ -87,6 +87,14 @@ func _click_at(p: Vector2) -> void:
 	await _settle(0.15)
 
 
+func _texts(n: Node) -> String:
+	## Every label's words under a node.
+	var t: String = (n as Label).text + "\n" if n is Label else ""
+	for c in n.get_children():
+		t += _texts(c)
+	return t
+
+
 func _lobby() -> Control:
 	return main._pages[6] if main._pages.size() > 6 else null
 
@@ -214,6 +222,13 @@ func _run() -> void:
 	_ok(g.night_active() and g.chips() == g.night_given() and main.get("_current") == 6 and nl != null and nl.get("_desk") != null and nl.is_visible_in_tree(), "night: a click opens the Casino section with the night in play")
 	nl._desk.refresh()
 	_ok(nl._desk != null and not nl._desk.get("_out_b").visible and not nl._desk.get("_buy_b").visible and nl._desk.get("_jp_l").text == "", "night: no Buy chips, no Cash out and no jackpot on the house's chips")
+	nl._desk._rules()
+	await _settle(0.3)
+	var night_rules := _texts(root)
+	_ok(night_rules.contains("No jackpot on the house's chips.") and not night_rules.contains("wins feeds the jackpot") and not night_rules.contains("1 to 1 with cash"), "night: the Rules sheet offers no jackpot and no buying")
+	_ok(nl._desk.get("_sign").jackpot == "" and String(nl._desk.get("_sign").tooltip_text).contains("No jackpot"), "night: the sign promises no jackpot")
+	while kit.close_top():
+		await _settle(0.2)
 	await _settle(1.0)
 	_ok(g.night_active(), "night: still in play a moment later")
 	# All the night's chips on one drop: the night must not end between the
@@ -691,5 +706,28 @@ func _run() -> void:
 	await _settle(0.4)
 	_ok(lobby.hosted_game() == null, "leaving the Casino section closes the game")
 	_ok(kit.sfx == null or not kit.sfx.ambience_on(), "leaving the Casino section stops the room murmur")
+	# The smallest window: the tote board's six names in full, and a
+	# computer's words say Click.
+	root.size = Vector2i(1024, 640)
+	main.show_page(6)
+	await _settle(0.5)
+	lobby._on_game("races")
+	await _settle(0.8)
+	var rc = lobby.hosted_game()
+	var cut: Array = []
+	for i in rc._rows.size():
+		if String(rc._rows[i].shown_name) != String(RaceMath.RUNNERS[i][0]):
+			cut.append(rc._rows[i].shown_name)
+	_ok(cut.is_empty(), "races at 1024 x 640: every car's name in full %s" % [cut])
+	lobby.close_game()
+	await _settle(0.3)
+	lobby._on_game("poker")
+	await _settle(0.5)
+	lobby.hosted_game().show_info()
+	await _settle(0.4)
+	var pw := _texts(root)
+	_ok(pw.contains("Click Suggest holds") and not pw.contains("Tap Suggest holds"), "video poker's rules say Click on a computer")
+	while kit.close_top():
+		await _settle(0.2)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

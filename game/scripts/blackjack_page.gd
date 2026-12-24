@@ -195,6 +195,7 @@ func info_content() -> Control:
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
 	box.add_child(_pays_box())
+	box.add_child(note("Hit: take a card.\nStand: stop there.\nDouble: twice the bet, one card.\nSplit: a pair makes two hands.", UI.TEXT))   # the four buttons, in plain words
 	return box
 
 
