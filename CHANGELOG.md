@@ -21,6 +21,8 @@
 - The casino company's House edge no longer says "0% earned" before it has a result.
 - A long reward name wraps on a small phone with big text. It was cut short.
 
+Released as v1.12.13.
+
 ## Bug hunt round 4: plans, small phones, time away
 
 - Run plans warn before the choice closes ("Choose before your 4th company or in 45m: Calm otherwise"), say when one was picked for you, and show their effect on the Rebirth page and in its forecast.
