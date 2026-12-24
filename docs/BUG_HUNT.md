@@ -117,3 +117,34 @@ Counts after removing repeats: 6 high, 55 medium, about 70 low, plus feel notes 
 | low | tedious | Head office and Away steps rebought every run late on | proposal |
 | low | pointless | Late game: full tree, spare points buy little; rivals end at £6.9Qi | proposal |
 | low | feedback | Achievements show two counters; Settings options lack a line of help | open (cheap) |
+
+## Wave 2: 12 testers (round 2 fixes on main)
+
+Six fresh-eyes testers (new player on a 360 x 640 phone, the computer, tablets and sideways, the web, an exploit hunter, a day 7 player) and six re-testers on the areas with the most bugs (casino, Earn and the away card, Landfall, Bank and the new loan and manager rules, rebirth and saves, the PC apps with set prices).
+
+Counts after removing repeats: 2 high, 16 medium, about 25 low. No working exploit; every price shown matched what was paid.
+
+| ID | Sev | Area | Bug | Status |
+|---|---|---|---|---|
+| G1 | high | Guide | Closing the app in the first minute ended the guide for good | fixed |
+| G2 | high | Casino | At Extra text on a 320-wide view the casino sheets (rakeback, bonus buy, jackpot, paytable, info) are wider than the sheet | fixed |
+| G3 | medium | CI | Earn's car headlights made a new shape every frame at dusk (main went red) | fixed |
+| G4 | medium | Earn | Income shown after time away was the old rate, so a buy seemed to cut income | fixed |
+| G5 | medium | Web | Long toasts showed as an empty pill on a phone browser | fixed |
+| G6 | medium | Web | On a computer browser, Back never left the page | fixed |
+| G7 | medium | Earn | Computer: a double click on Claim could still open another page (guard too short) | fixed |
+| G8 | medium | Landfall | An early knock-out left the match open, then "left open" showed next time | fixed |
+| G9 | medium | Landfall | Sideways end card with every line at once pushes the buttons off | fixed |
+| G10 | medium | Guide | Step 4 covers the Units card at 360 x 640; the last step stays for hours | fixed |
+| G11 | medium | Casino | Locked casino looks live; "16 points" with 2 to spend; three wordings | fixed (computer: the shut Casino still opens beside the section) |
+| G12 | medium | Computer | Key 1 does nothing in the Casino lobby | not reproduced (keys made sturdier) |
+| G13 | medium | Casino | Roulette and Sic Bo still too wide at Extra text on a 320-wide view | fixed |
+| G14 | medium | Casino | Leaving blackjack mid-hand loses the stake | fixed (it stood and paid; now it says so) |
+| G15 | medium | Casino | Casino night: game pages show a Buy that does nothing; the jackpot row shows | fixed |
+| G16 | medium | Casino | The opening bet can already be capped with many chips | fixed |
+| G17 | medium | PC | Camera's How to play card covers the count at 320 x 568 | fixed |
+| G18 | low | Bank | Loan heat carried through a rebirth | fixed |
+| G19 | low | Saves | Text that isn't a code got the bare "didn't work" | fixed |
+| G20 | low | PC | A blocked part showed a wait-for-cash chip | fixed |
+| G21 | low | Profile | No loan row in the money list | fixed |
+| G22 | low | Rivals | The pinned You row hides the rival above you | fixed |
