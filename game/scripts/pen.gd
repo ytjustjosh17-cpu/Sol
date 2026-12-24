@@ -336,3 +336,34 @@ static func _edge(dir: Vector2, prev: Vector2) -> Vector2:
 	var bis := (prev - dir).normalized() if s > 0.0 else (dir - prev).normalized()
 	var x := bis.cross(dir)
 	return bis * minf(1.0 / absf(x), 3.0) * 1.0
+
+
+class Picture extends Pen:
+	## A small picture kept as one mesh, for what moves every frame (reel
+	## symbols): draw on it once as on a Pen, round (0, 0), then put() it where
+	## it goes. Its text goes over its shapes.
+	var _mesh: ArrayMesh
+	var _texts: Array = []
+
+	func _init() -> void:
+		super(null)
+
+	func done() -> void:
+		pass
+
+	func draw_string(f: Font, at: Vector2, text: String, al := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, fs := 16, col := Color.WHITE) -> void:
+		_texts.append([f, at, text, al, width, fs, col])
+
+	func put(on: CanvasItem, at: Vector2, alpha := 1.0) -> void:
+		if _mesh == null:
+			_turn()
+			var a := []
+			a.resize(Mesh.ARRAY_MAX)
+			a[Mesh.ARRAY_VERTEX] = _v
+			a[Mesh.ARRAY_COLOR] = _c
+			a[Mesh.ARRAY_INDEX] = _i
+			_mesh = ArrayMesh.new()
+			_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		on.draw_mesh(_mesh, null, Transform2D(0.0, at), Color(1, 1, 1, alpha))
+		for s in _texts:
+			on.draw_string(s[0], at + s[1], s[2], s[3], s[4], s[5], Color(s[6], s[6].a * alpha))

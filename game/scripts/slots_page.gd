@@ -1256,19 +1256,19 @@ class SlotMachine extends Control:
 				return {"top": UI.RAISED.lerp(UI.TRACK, 0.3), "bot": UI.SIDE, "trim": UI.SUB, "trim2": UI.GOLD, "plate": UI.SIDE}
 		return {"top": UI.SIDE.lerp(UI.RAISED, 0.55), "bot": UI.INK, "trim": UI.GOLD, "trim2": UI.GOLD, "plate": UI.INK}
 
-	static func vgrad(ci: CanvasItem, r: Rect2, top: Color, bot: Color) -> void:
+	static func vgrad(ci, r: Rect2, top: Color, bot: Color) -> void:
 		if r.size.x < 0.5 or r.size.y < 0.5:
 			return   # nothing to see, and a flat quad is a polygon that can't be filled
 		ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 			PackedColorArray([top, top, bot, bot]))
 
-	static func hgrad(ci: CanvasItem, r: Rect2, left: Color, right: Color) -> void:
+	static func hgrad(ci, r: Rect2, left: Color, right: Color) -> void:
 		if r.size.x < 0.5 or r.size.y < 0.5:
 			return
 		ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 			PackedColorArray([left, right, right, left]))
 
-	static func rgrad(ci: CanvasItem, poly: PackedVector2Array, top_y: float, bot_y: float, top: Color, bot: Color) -> void:
+	static func rgrad(ci, poly: PackedVector2Array, top_y: float, bot_y: float, top: Color, bot: Color) -> void:
 		## A polygon shaded top to bottom (cabinet bodies, plates).
 		var bb := Rect2(poly[0], Vector2.ZERO) if poly.size() > 0 else Rect2()
 		for p in poly:
@@ -1488,7 +1488,7 @@ class SlotMachine extends Control:
 						var mr := minf(cell.size.x, cell.size.y) * 0.5
 						ci.draw_circle(cell.get_center(), mr * (0.5 + 0.5 * mk), Color(UI.GOLD, 0.3 * (1.0 - mk)))
 						var ms := 1.0 - 0.7 * mk
-						SlotMachine.draw_symbol(ci, sym, Rect2(cr.get_center() - cr.size * 0.5 * ms, cr.size * ms), 1.0 - mk)
+						SlotMachine.draw_symbol(ci, sym, Rect2(cr.get_center() - cr.size * 0.5 * ms, cr.size * ms), 1.0 - mk, false)
 						continue
 					var locked := sticky.has(idx)
 					var pk := 1.0 - float(_pop.get(idx, 1.0))   # 1 as a new sticky wild lands, 0 once settled
@@ -1517,7 +1517,7 @@ class SlotMachine extends Control:
 					if locked:
 						grow *= 0.86 + 0.3 * pk * pk   # room for the badge; a new one pops in and settles
 					var sr := Rect2(cr.get_center() - cr.size * 0.5 * grow, cr.size * grow)
-					SlotMachine.draw_symbol(ci, sym, sr, dim)
+					SlotMachine.draw_symbol(ci, sym, sr, dim, pk == 0.0 and (grow == 1.0 or not hl))
 					if locked:
 						_draw_lock_top(ci, cell, int(sticky[idx]), pk, dim)
 					if lit_up and not hl and _desk:
@@ -1845,20 +1845,41 @@ class SlotMachine extends Control:
 				continue
 			var stretch := 1.0 + 0.45 * fast
 			var sr := Rect2(cell.get_center() - Vector2(cell.size.x * 0.5, cell.size.y * 0.5 * stretch), Vector2(cell.size.x, cell.size.y * stretch))
-			SlotMachine.draw_symbol(ci, String(tape[idx]), sr, 1.0 - 0.45 * fast)
+			SlotMachine.draw_symbol(ci, String(tape[idx]), sr, 1.0 - 0.45 * fast, fast == 0.0 or fast == 1.0 or sr.size.x <= sr.size.y)
 		# Motion streaks.
 		if fast > 0.2:
 			for i in 3:
 				var x := col_r.position.x + col_r.size.x * (0.25 + 0.25 * i)
 				ci.draw_line(Vector2(x, col_r.position.y), Vector2(x, col_r.end.y), Color(UI.TEXT, 0.04 * fast), 2.0)
 
-	static func draw_symbol(ci: CanvasItem, sym: String, r: Rect2, alpha: float) -> void:
-		## Every symbol, drawn to fit r (any size). alpha fades it. Light comes
-		## from the top left: a soft shadow down-right, highlights up-left.
-		var c := r.get_center()
+	static var _pics := {}   # symbols already drawn: "name|size" -> Pen.Picture
+
+	static func draw_symbol(ci: CanvasItem, sym: String, r: Rect2, alpha: float, steady := true) -> void:
+		## Every symbol, drawn to fit r (any size). alpha fades it. One drawn
+		## before at this size is only put in place (speed round 2): reels turn
+		## every frame. steady false: a size that changes from frame to frame.
 		var u := minf(r.size.x, r.size.y)
 		if u < 2.0:
 			return   # a reel not laid out yet (or squeezed shut): its font sizes would be 0 or less
+		if not steady or sym == "seven":   # the 7 is all text, one job already
+			_paint_symbol(ci, sym, r, alpha)
+			return
+		var key := "%s|%.4f" % [sym, u]
+		var pic: Pen.Picture = _pics.get(key)
+		if pic == null:
+			if _pics.size() >= 200:
+				_pics.clear()   # a long run of resizes starts over
+			pic = Pen.Picture.new()
+			_paint_symbol(pic, sym, Rect2(-u * 0.5, -u * 0.5, u, u), 1.0)
+			_pics[key] = pic
+		pic.put(ci, r.get_center(), alpha)
+
+	static func _paint_symbol(ci, sym: String, r: Rect2, alpha: float) -> void:
+		## The drawing itself. Light comes from the top left: a soft shadow
+		## down-right, highlights up-left. ci: a CanvasItem or a Pen; every
+		## colour's alpha is a plain multiple of `alpha` (draw_symbol needs it).
+		var c := r.get_center()
+		var u := minf(r.size.x, r.size.y)
 		var col: Color = UI.SLOT_COL.get(sym, UI.TEXT)
 		if Kit.desktop:
 			# A computer: the 7 in the sun's own red, so the reels read as

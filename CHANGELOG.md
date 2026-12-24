@@ -6,7 +6,7 @@
 - The game's own sums (income, shares, rent, wear) take less of your phone's time.
 - The game starts sooner: about a third less waiting on a phone, about half on a computer.
 - Invest, Business, Profile, Rebirth and the Casino lobby open quicker. Long lists fill in below the screen a blink later.
-- Earn, the casino lobby, the Rebirth map, Items and roulette ask far less of the graphics chip. They look the same.
+- Earn, the casino lobby, the Rebirth map, Items, roulette and slots ask far less of the graphics chip. They look the same.
 - Plinko stays smooth with hundreds of balls in the air.
 
 ## A tree you steer, and calmer pages

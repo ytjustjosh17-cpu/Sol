@@ -98,8 +98,40 @@ func _run() -> void:
 				for i in da.size():
 					worst = maxi(worst, absi(da[i] - db[i]))
 				_check(worst <= 1, "%s at %d times: the same picture (worst pixel %d of 255 apart)" % [k, int(z), worst])
+	await _symbols()
 	print("Failures: %d" % fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _symbols() -> void:
+	## A reel symbol is drawn once a size and put in place every frame
+	## (Pen.Picture): as strong, as big and with the same words as drawing it.
+	var sm = load("res://scripts/slots_page.gd").get_script_constant_map()["SlotMachine"]
+	for sym in ["sun", "crown", "bar", "bell", "cherry", "lemon", "wild", "scatter", "seven"]:
+		for al in [1.0, 0.4]:
+			# What a fade does: every colour's alpha times it, nothing else.
+			var full = _pen.get_script_constant_map()["Picture"].new()
+			var part = _pen.get_script_constant_map()["Picture"].new()
+			sm._paint_symbol(full, sym, Rect2(-20, -20, 40, 40), 1.0)
+			sm._paint_symbol(part, sym, Rect2(-20, -20, 40, 40), al)
+			var same: bool = full._v == part._v and full._i == part._i and full._texts.size() == part._texts.size()
+			for i in full._c.size():
+				var c: Color = full._c[i]
+				same = same and Color(c, c.a * al).is_equal_approx(part._c[i])
+			for i in full._texts.size():
+				var c: Color = full._texts[i][6]
+				same = same and Color(c, c.a * al).is_equal_approx(part._texts[i][6]) and full._texts[i].slice(0, 6) == part._texts[i].slice(0, 6)
+			_check(same and full._v.size() + full._texts.size() > 0, "symbol %s at %d%%: fading it is only its alpha" % [sym, int(al * 100)])
+			if DisplayServer.get_name() == "headless":
+				continue
+			var a: Image = await _shot(func(ci): sm._paint_symbol(ci, sym, Rect2(5.3, 4.1, 61.7, 74.0), al), 1.0)
+			var b: Image = await _shot(func(ci): sm.draw_symbol(ci, sym, Rect2(5.3, 4.1, 61.7, 74.0), al), 1.0)
+			var da := a.get_data()
+			var db := b.get_data()
+			var worst := 0
+			for i in da.size():
+				worst = maxi(worst, absi(da[i] - db[i]))
+			_check(worst <= 1, "symbol %s at %d%%: the same picture (worst pixel %d of 255 apart)" % [sym, int(al * 100), worst])
 
 
 func _check(ok: bool, what: String) -> void:
