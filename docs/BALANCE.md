@@ -64,6 +64,20 @@ The sitter (tapping flat out from 90 nodes, every blueprint owned; 120 minutes i
 
 Farming: rebirthing the moment one opens (`SIM_REBIRTH=asap`, seed 1) gives runs of 3.8 to 5.6 days and 228 nodes on day 60, against 349 at the Good time. A plan is picked once, in the first hour, so it can't be switched for its best moments.
 
+## 1.12.x: tried and dropped, the days after a rebirth (robot, 3 seeds, 60 days)
+
+**Cheaper re-opening: no.** Opening a company you had before at x`BLUEPRINT_X`, like its units, moved Completion 90% from day 20.4 to 19.1 (the limit was 0.3 days) and run 2 only from 5.0 to 4.8 days. Opening a company keeps its full price.
+
+**Run 3 is long (about 15.5 days), and that is right.** All points earned so far, with run 3 stopped on a set day and Good time followed after it. The run still open counts as its next points times the part of it done:
+
+| By day | Day 6 | Day 9 | Day 12 | Good time |
+|---|---|---|---|---|
+| 38.7 | 8.4K | 8.7K | 11.4K | 10.5K |
+| 45 | 12.6K | 12.8K | 16.1K | 15.1K |
+| 53 | 19.7K | 19.9K | 24.1K | 22.9K |
+
+Stopping at day 6 or 9 costs 13% or more. Good time is 5 to 8% behind day 12: too little on 3 seeds to change the advice.
+
 ## 1.12.x: runs that lasted 40 minutes (robot before and after)
 
 Owner: "I'm on my third rebirth and I just rebirthed in 40 minutes." The rate robot said runs last 5 to 7 days, because it plays four short visits a day at 3 taps a second and only looks at a rebirth when a visit ends. New persona: the sitter (`SIM_SIT=1`), 4 hours a day in two sittings, 2 minutes at a time, a rebirth the moment one opens. `SIM_NODES=N` starts it on the fourth run with N nodes, tap nodes first. At `SIM_TAPS=7`, minutes of play a run:
