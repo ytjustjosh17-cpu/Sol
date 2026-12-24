@@ -368,7 +368,8 @@ func _shown_is_paid() -> void:
 				g._tick_terms()
 				g.claim_all("term")
 				got = kept + g.cash
-			_ok(says.trim_suffix(", renewed") == "+%d%% a week" % int(round((got / amt - 1.0) * 100.0)), "a %d-day term's week (%s): %s, paid +%.1f%%" % [days, "full" if full_lock else "small", says, (got / amt - 1.0) * 100.0])
+			_ok(says.ends_with(", if renewed") == (days < 7), "a %d-day term's week says you renew it yourself: %s" % [days, says])
+			_ok(says.trim_suffix(", if renewed") == "+%d%% a week" % int(round((got / amt - 1.0) * 100.0)), "a %d-day term's week (%s): %s, paid +%.1f%%" % [days, "full" if full_lock else "small", says, (got / amt - 1.0) * 100.0])
 	g.sim_time = clock_was
 	g.counters["clock_seen"] = seen_was
 	# The casino company: no half line before the last edge has a result.

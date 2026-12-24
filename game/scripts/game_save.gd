@@ -743,8 +743,15 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 			var mm = dm[mk]
 			if typeof(mm) == TYPE_DICTIONARY and _num(mm.get("until")) and float(mm["until"]) > _copy_at:
 				mm["until"] = float(mm["until"]) + gap
-	if not whole or int(float(d.get("started_at", 0.0))) != int(float(live["started_at"])):
-		return   # another game (from before a reset): nothing of this one goes into it
+	if not whole:
+		return
+	if int(float(d.get("started_at", 0.0))) != int(float(live["started_at"])):
+		# Another game (from before a reset): nothing of this one goes into it.
+		# r8: what that game itself had had since the copy stays had, as its
+		# newest copy says, or Start over and back re-armed today's wheel.
+		live = _newest_copy_of(float(d.get("started_at", 0.0)))
+		if live.is_empty():
+			return
 	# Goals are drawn at random: an earlier day, week or month (or another
 	# set from before a rebirth) keeps today's.
 	for pair in [["daily", "day"], ["weekly", "week"], ["monthly", "month"]]:
@@ -788,6 +795,18 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 	if typeof(cn) == TYPE_DICTIONARY and float(cn.get("twist_pick", 0.0)) > 0.0 and float(now_cn.get("twist_pick", 0.0)) <= 0.0:
 		cn["run_twist"] = now_cn.get("run_twist", 0.0)
 		cn.erase("twist_pick")
+
+
+func _newest_copy_of(started: float) -> Dictionary:
+	## The newest older copy of the game that started at `started` ({}: none).
+	for f in ring_files():
+		var j := JSON.new()
+		if j.parse(FileAccess.get_file_as_string(String(f["path"]))) != OK:
+			continue
+		var c = j.data
+		if typeof(c) == TYPE_DICTIONARY and _num(c.get("started_at")) and _same_start(float(c["started_at"]), started) and save_problem(c) == "":
+			return _migrate(c, prices)
+	return {}
 
 
 static func _book_sig(book, period: String) -> String:
@@ -2614,7 +2633,7 @@ func ring_files() -> Array:
 static var _RING_NAME := RegEx.create_from_string("^save-(\\d+)\\.json$")
 
 
-const UNDO_NOTE := "before_rebirth.txt"   # beside the copies: the name of the one kept before the last rebirth
+const UNDO_NOTE := "before_rebirth.txt"   # beside the copies: the name of the one kept before the last rebirth or Start over
 
 
 func keep_copy_now(before_rebirth := false) -> void:
@@ -3094,6 +3113,10 @@ func reset_game(fresh_market := false) -> void:
 		flush_changes()
 		game_reset.emit()
 		return
+	# r8: and among the older copies, as it is now: Saves can bring it back,
+	# and going back to any copy of it keeps what it has had since.
+	if _load_whole and not save_blocked:
+		_ring_keep(SAVE_PATH, true, true)   # the file as saved: no save here, its clock would carry into the new game
 	# The market is the world, not your save: it carries on through a reset,
 	# so resetting and then restoring a backup can't re-roll prices.
 	var keep := {}

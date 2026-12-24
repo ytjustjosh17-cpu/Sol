@@ -50,10 +50,33 @@ func _run() -> void:
 	_r7_lost_game()
 	_r7_copies()
 	_r8_saves()
+	_r8_start_over()
 	g.test_clock_s = 0.0
 	_fresh_device()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _r8_start_over() -> void:
+	## Start over, then back to a copy made before today's spin: the spin
+	## stays used (it came back, to be spun again until the big prize).
+	_fresh_device()
+	_rich()
+	for nd in RebirthTree.nodes():
+		g.rebirth["nodes"][String(nd["id"])] = true   # the casino open, so the wheel turns
+	g._rb_cache = {}
+	g.casino["night"] = 3
+	g.casino["wheel_day"] = -1
+	g.test_clock_s += 120.0
+	g.keep_copy_now()
+	var path := String(g.ring_files()[0]["path"])
+	var spent: float = g.started_at
+	g.test_clock_s += 120.0   # a later minute: rows that read the same are one
+	_ok(not g.spin_wheel().is_empty(), "r8: the wheel spins")
+	g.test_clock_s += 120.0
+	g.reset_game()
+	_ok(not g._same_start(g.started_at, spent) and g.restore_copy(path), "r8: Start over, then back to the copy (%s)" % g.restore_error)
+	_ok(g._same_start(g.started_at, spent) and not g.wheel_ready(), "r8: today's spin stays used after Start over and back")
 
 
 func _fresh_device() -> void:
@@ -757,6 +780,7 @@ func _older_copies_page() -> void:
 	main.push(sp, true)
 	for k in 3:
 		await process_frame
+	_ok((sp.find_children("*", "Label", true, false) as Array).any(func(l): return (l as Label).text.contains("None can undo a bet")), "the older copies note is a whole sentence")
 	# The newest rows are the game since the rebirth: find the one from before.
 	var r = null
 	for i in (g.older_copies() as Array).size():

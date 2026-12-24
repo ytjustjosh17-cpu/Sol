@@ -492,7 +492,7 @@ static func week_gain(amt: float, rate: float, days: int, room: float) -> float:
 
 
 static func week_text(amt: float, rate: float, days: int, room: float) -> String:
-	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), ", renewed" if days < 7 else ""]
+	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), ", if renewed" if days < 7 else ""]
 
 
 static func lockable() -> float:
@@ -1085,7 +1085,7 @@ func _dk_refresh_more() -> void:
 		_dk_get[4].set_value(Plain.money(Game.loan_owed()))
 		_dk_get[4].tooltip_text = nxt
 		_loan_title.text = nxt
-		_loan_line.text = "%s left to pay. Pay off now for %s, any amount for less interest." % [Plain.money(Game.loan_left_total()), Plain.money(Game.loan_owed())]
+		_loan_line.text = "%s left to pay. Pay off now for %s. Paying part cuts interest too." % [Plain.money(Game.loan_left_total()), Plain.money(Game.loan_owed())]
 		_dk_loan_figs[0].cap.text = "You got"
 		_dk_loan_figs[0].set_value(Plain.money(float(l.get("amount", 0.0))))
 		_dk_loan_figs[1].cap.text = "Left to pay"

@@ -82,6 +82,7 @@ func _run() -> void:
 	_away_card_stays()
 	await _slow_double_taps()
 	await _lock_row_whole()
+	await _loan_words()
 	await _below_zero()
 	await _mail_delete_once()
 	await _take_card_updates()
@@ -493,7 +494,35 @@ func _lock_row_whole() -> void:
 	main.push(p)
 	await create_timer(0.6).timeout
 	_ok(p._lock_row.sub_l.autowrap_mode == p._convert.sub_l.autowrap_mode and p._lock_row.sub_l.autowrap_mode != TextServer.AUTOWRAP_OFF, "a coin's Lock row wraps (%d)" % p._lock_row.sub_l.autowrap_mode)
+	# With some locked and some free, the % a day sits by "Locked", not after "Free".
+	var sym := String(Data.COINS[0][0])
+	g.cash = 1.0e6
+	g.buy_asset("coin", sym, 2.0e4)
+	g.stake(sym, 0.5)
+	p.refresh()
+	await process_frame
+	_ok(p._lock_row.sub_l.text.contains("a day · Free "), "a locked coin's rate comes before what is free (%s)" % p._lock_row.sub_l.text)
 	main.pop()
+	await create_timer(0.7).timeout
+
+
+func _loan_words() -> void:
+	## A computer's running loan says it in whole sentences.
+	if not kit.desktop:
+		return
+	while not g.loan().is_empty():
+		g.cash = 1.0e12
+		g.pay_loan(g.loan_owed())
+	g.bank["terms"] = []
+	g.take_loan(minf(1000.0, g.loan_limit()))
+	main.show_page(main.SEC_BANK)
+	await create_timer(0.6).timeout
+	var p = main._pages[main.SEC_BANK]
+	p.refresh()
+	_ok(not g.loan().is_empty() and p._loan_line.text.contains("Paying part cuts interest too."), "the PC's loan line reads as sentences (%s)" % p._loan_line.text)
+	g.cash = 1.0e12
+	g.pay_loan(g.loan_owed())
+	main.show_page(0)
 	await create_timer(0.7).timeout
 
 

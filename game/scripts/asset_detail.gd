@@ -482,7 +482,7 @@ func refresh() -> void:
 		if locked <= 0.0:
 			_lock_row.set_texts(lock_label(sym), rate if rate.contains("back in") else "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
 		elif left > 0.0:
-			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate.get_slice(" · Earns back", 0), Plain.dur(left))   # the timer sits beside it: no second time
+			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), rate.get_slice(" · Earns back", 0) + (" · Free %s" % InvestPage.qty_short(free) if free > 0.0 else ""), Plain.dur(left))   # the timer sits beside it: no second time
 		else:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · Can unlock", "Unlock")
 		# All locked: the row says so in words, not a faded grey row.
