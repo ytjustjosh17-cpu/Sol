@@ -1724,6 +1724,41 @@ func _next_buy_paid() -> void:
 		await _click(item.get_global_rect().get_center())
 	_ok(found and int(g.biz[id]["units"]) == u0 + 1 and is_equal_approx(c0 - g.cash, cost), "the right-click Buy 1 unit charged that price (paid %s of %s, units %d to %d)" % [str(c0 - g.cash), str(cost), u0, int(g.biz[id]["units"])])
 	await _close_all()
+	# w4: the row's own Buy button buys, and the row under it doesn't open
+	# the company in the inspector too (a click passed on pressed both).
+	g.cash = g.bulk_cost(id, 1) * 3.0
+	await _settle(0.4)
+	row = (t as DeskTable).row_button(id)
+	var inner: BaseButton = null
+	for n in row.find_children("RowBuy", "BaseButton", true, false):
+		if (n as Control).is_visible_in_tree():
+			inner = n
+			break
+	if inner == null:
+		_soft(false, "Business's row has its own Buy button")
+	else:
+		var st0 := _stack_size()
+		var u1: int = int(g.biz[id]["units"])
+		await _click(inner.get_global_rect().get_center())
+		_ok(int(g.biz[id]["units"]) == u1 + 1, "the row's Buy button buys a unit (%d to %d)" % [u1, int(g.biz[id]["units"])])
+		_ok(_stack_size() == st0, "the row's Buy button doesn't open the company too (%d pages, was %d)" % [_stack_size(), st0])
+	await _close_all()
+	# w4: a home card's own upgrade button doesn't open the home too.
+	main.show_page(main.SEC_PROPERTY)
+	await _settle(0.4)
+	var hc = null
+	for n in main.find_children("*", "PanelContainer", true, false):
+		if n.get_script() != null and n.get("_btn") is Button and n.is_visible_in_tree() and (n.get("_btn") as Button).is_visible_in_tree():
+			hc = n
+			break
+	if hc == null:
+		_soft(false, "Property has a home card with an upgrade button")
+	else:
+		g.cash = 1.0e18
+		var hs0 := _stack_size()
+		await _click((hc.get("_btn") as Button).get_global_rect().get_center())
+		_ok(_stack_size() == hs0, "a home card's upgrade button doesn't open the home too (%d pages, was %d)" % [_stack_size(), hs0])
+	await _close_all()
 	# Full: the Next buy is the expansion, and that is what Expand charges
 	# (a company not already building one).
 	# Game stays still, or a manager starts the expansion on its own.

@@ -613,17 +613,34 @@ func sheet_width(wide_card := false) -> float:
 
 func _on_node_added(n: Node) -> void:
 	## Every button lets drags through to the scroll view behind it.
+	if n is BaseButton and desktop and (n as Control).mouse_filter == Control.MOUSE_FILTER_PASS and _in_button(n):
+		# A button inside another button (a row's Buy) keeps its click to
+		# itself on a computer: passed on, the row under it pressed too (Buy
+		# also opened the inspector, which then covered the next Buy). Seen
+		# on every add: a cell is often made, hooked, then put in its row.
+		# (One set to ignore, like a row's own switch, stays out of it.)
+		(n as BaseButton).mouse_filter = Control.MOUSE_FILTER_STOP
 	if n is BaseButton and not n.has_meta("kit_hooked"):
 		var b := n as BaseButton
 		b.set_meta("kit_hooked", true)   # rows re-added to a list would stack hooks
-		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		if not (desktop and _in_button(b)):
+			b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.button_down.connect(func(): _down_btn = b)
 		if not b.has_theme_stylebox_override("disabled") and b.has_theme_stylebox_override("normal"):
 			b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))
 		if desktop:
 			_desk_hook(b)
-	elif n is Control and (n as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+	elif n is Control and (n as Control).mouse_filter == Control.MOUSE_FILTER_STOP and not (desktop and n is BaseButton and _in_button(n)):
 		_let_drags_through.call_deferred(n)
+
+
+static func _in_button(c: Node) -> bool:
+	var n := c.get_parent()
+	while n != null:
+		if n is BaseButton:
+			return true
+		n = n.get_parent()
+	return false
 
 
 static func _let_drags_through(o: Variant) -> void:

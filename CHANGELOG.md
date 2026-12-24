@@ -2,6 +2,7 @@
 
 ## A second rebirth worth making
 
+- On a computer, a company row's Buy button and a home card's upgrade button just buy: they no longer open the company or home beside it too.
 - The second rebirth pays about twice the first. It paid slightly less, for a longer run.
 - "Or wait to £500T for +13%" on Rebirth now says how long that takes.
 - Landfall's first-win bonus shows what it will really pay near the end of a day's pay, and says when the day is paid in full.

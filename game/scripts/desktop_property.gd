@@ -608,6 +608,8 @@ class HomeCard extends PanelContainer:
 
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+			if _btn != null and _btn.is_visible_in_tree() and _btn.get_global_rect().has_point(get_global_transform() * (e as InputEventMouseButton).position):
+				return   # w4: the card's own upgrade button: it acts, the card doesn't open too
 			accept_event()
 			open.emit(index)
 
