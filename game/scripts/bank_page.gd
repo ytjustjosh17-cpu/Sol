@@ -160,6 +160,7 @@ func build() -> void:
 	_minus = UI.label("", UI.FS_CAPTION, UI.DOWN)
 	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_minus)
+	body.move_child(_minus, _pause_card.get_index())   # first: it is why nothing can be bought, and it sat a screen and a half down
 	# Narrow: one column, as built. Wide (Plain.two_cols()): savings and the loan on
 	# the left, the fixed terms beside them. Nodes move, nothing is rebuilt.
 	_cols = TwoColMove.new(body, [sc.get_parent(), lc.get_parent()], [th, oc.get_parent(), _run_card.get_parent()], 0.5)
@@ -242,7 +243,10 @@ func refresh() -> void:
 		_paid_l.text = "%d of %d paid · %s" % [paid, count, loan_fee_text()]
 		_loan_btn.text = "Pay back"
 		_loan_btn.tooltip_text = "Pay back any amount now, for less interest"
-		Plain.desk_enabled(_loan_btn, Game.cash >= 0.01)
+		if Kit.desktop:
+			Plain.desk_enabled(_loan_btn, Game.cash >= 0.01)
+		else:
+			Page.set_enabled(_loan_btn, Game.cash >= 0.01, false)   # still tappable: it says why
 	else:
 		_loan_title.text = "Loan"
 		_loan_line.text = "Up to %s, over %s\n%s" % [Game.money_short(Game.loan_limit()), terms_span(), loan_hint()]
@@ -389,7 +393,7 @@ static func paused() -> bool:
 static func loan_hint() -> String:
 	## When borrowing pays: a loan spent on a company buy that pays back
 	## within the loan's own time earns more than it costs.
-	## "On companies it earns back in 13h · Worth it over 2 days ✓" (✗ when
+	## "On companies it earns back in 13h · Worth it over 2 days ✓" ("Too slow to be worth it" when
 	## too slow on every term): the most you can borrow, spent on company
 	## units, earning back all you repay (Game.loan_payback_days).
 	var lim := Game.loan_limit()
@@ -398,7 +402,7 @@ static func loan_hint() -> String:
 	if h == INF:
 		return "Worth it on buys that earn it back in %s" % Plain.dur(loan_worth_h() * 3600.0)
 	var back := "On companies it earns back in %s" % Plain.dur(h * 3600.0)
-	return back + (" · Worth it over %s ✓" % term_name(bt) if bt >= 0 else " ✗")
+	return back + (" · Worth it over %s ✓" % term_name(bt) if bt >= 0 else " · Too slow to be worth it")
 
 
 static func loan_worth_h() -> float:
@@ -442,7 +446,7 @@ static func loan_rule_text() -> String:
 	var up := int(round(Data.LOAN_HEAT_X * 100.0))
 	var head := "Each loan adds %d%% to the next one's interest for about %d days." % [up, days]
 	if Game.loan_heat() >= 0.05:
-		head = "Recent loans: interest x%s now, falling back over %d days." % [String.num(Game.loan_heat_mult(), 1), days]
+		head = "Recent loans: interest x%s now, back to normal in about %d days." % [String.num(Game.loan_heat_mult(), 1), ceili(Game.loan_heat() * Data.LOAN_HEAT_DAYS)]
 	return "%s At least %s interest, however soon you repay." % [head, fee_pct(Data.LOAN_MIN_FEE)]
 
 
@@ -628,7 +632,7 @@ func _on_break(i: int) -> void:
 	var tid := int(t["id"])   # D8: the sheet stays open while terms end or are claimed, so break by id, not by list place
 	Kit.sheet("Break this term?", "Now: %s (%s%%), no interest.\nWait %s: %s." % [Game.money_short(float(t["amount"]) * (1.0 - Data.TERM_BREAK_FEE)), back_pct(), Plain.dur(float(t["left_s"])), Game.money_short(float(t["payout"]))], [
 		{"text": "Keep it", "style": "primary"},
-		{"text": "Break", "style": "plain", "call": func():
+		{"text": "Break", "style": "plain", "guard_ms": Kit.LOSS_GUARD_MS, "call": func():
 			var got: float = Game.break_term_id(tid)   # by id: a term that ends while the sheet is open can't shift which one breaks
 			if got > 0.0:
 				Kit.toast("%s back" % Game.money_short(got), true)

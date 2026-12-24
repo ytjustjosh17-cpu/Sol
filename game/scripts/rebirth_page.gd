@@ -575,7 +575,7 @@ static func kept_text() -> String:
 static func channel_line() -> String:
 	## What a rebirth does to a video channel (Game._videos_rebirth), its
 	## shares read from Data.
-	return "Channel: keeps %d%% of its subscribers and %d%% of its editing skill. Old videos lose pay still to come; recordings, uploads, offers and brand-deal pay go. The head start and new-channel boost come back." % [
+	return "Channel: keeps %d%% of its subscribers and %d%% of its editing skill. Old videos lose pay still to come; recordings, edited videos, uploads, the editor, offers and brand-deal pay go. The head start and new-channel boost come back." % [
 		roundi(Data.VID_REBIRTH_SUBS * 100.0), roundi(Data.VID_REBIRTH_SKILL * 100.0)]
 
 

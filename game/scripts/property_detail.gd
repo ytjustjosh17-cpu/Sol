@@ -191,7 +191,7 @@ func _on_sell() -> void:
 		"You get %s. Tax %d%%." % [you_get, int(round(Data.SELL_TAX * 100.0))],
 		[
 			{"text": "Keep", "style": "primary"},
-			{"text": "Sell · " + you_get, "style": "secondary", "call": func():
+			{"text": "Sell · " + you_get, "style": "secondary", "guard_ms": Kit.LOSS_GUARD_MS, "call": func():
 				Game.sell_property(index)
 				Kit.toast("Sold")
 				pop_page.emit()},

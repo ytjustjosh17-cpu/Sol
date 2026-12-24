@@ -21,6 +21,12 @@
 #    reload or a closed tab has no more frames, so the last save was lost.
 #    window.solFlush() (called by WebHost.watch_hide after it saves) writes
 #    the files changed in the last 10 s there at once, in one transaction.
+#    With their folders (r7): a file kept without its folder stopped the next
+#    start from reading anything ("IndexedDB not available"), and the empty
+#    game it opened was then written over the good one. So a file whose folder
+#    is missing now makes it, and a page that couldn't read writes nothing.
+#    The engine's own copy, if one is under way, is stopped first (its next
+#    one catches up): ours waited behind it, and both were lost with the page.
 #
 # Run by tools/build_web.sh after the export (plain bash: the CI web build's
 # container has no Python or Node). Each change must match exactly once, so
@@ -52,7 +58,19 @@ swap 'this._positionWorklet.port.postMessage({type:"ended"});this._positionWorkl
 for t in buffers framebuffers vaos syncs textures renderbuffers queries programs shaders; do
 	swap "GL.$t[id]=null" "GL.$t[id]=null,(GL.$t.solFree||(GL.$t.solFree=[])).push(id)"
 done
-FLUSH='window.solFlush=function(){try{var db=IDBFS.dbs&&IDBFS.dbs["/userfs"];if(!db)return 0;var files=[],since=Date.now()-10000;var walk=function(d){FS.readdir(d).forEach(function(n){if(n==="."||n===".."||n==="logs")return;var p=d+"/"+n,s=FS.stat(p);if(FS.isDir(s.mode))walk(p);else if(s.mtime.getTime()>=since)files.push([p,{timestamp:s.mtime,mode:s.mode,contents:FS.readFile(p)}]);});};walk("/userfs");if(!files.length)return 0;var tx=db.transaction(["FILE_DATA"],"readwrite"),st=tx.objectStore("FILE_DATA");files.forEach(function(f){st.put(f[1],f[0]);});if(tx.commit)tx.commit();return files.length;}catch(e){return -1;}};'
+FLUSH='window.solFlush=function(force){if(!GodotFS._idbfs||!force&&window.solGone&&window.solGone())return 0;try{var db=IDBFS.dbs&&IDBFS.dbs["/userfs"];if(!db)return 0;var files=[],since=Date.now()-10000;var walk=function(d){FS.readdir(d).forEach(function(n){if(n==="."||n===".."||n==="logs")return;var p=d+"/"+n,s=FS.stat(p);if(FS.isDir(s.mode)){files.push([p,{timestamp:s.mtime,mode:s.mode}]);walk(p);}else if(s.mtime.getTime()>=since)files.push([p,{timestamp:s.mtime,mode:s.mode,contents:FS.readFile(p)}]);});};walk("/userfs");if(!files.length)return 0;[IDBFS.solRead,IDBFS.solWrite].forEach(function(t){try{if(t)t.abort();}catch(e){}});var tx=db.transaction(["FILE_DATA"],"readwrite"),st=tx.objectStore("FILE_DATA");files.forEach(function(f){st.put(f[1],f[0]);});if(tx.commit)tx.commit();return files.length;}catch(e){return -1;}};'
 swap 'var GodotFS={' "${FLUSH}var GodotFS={"
+# 4. Two tabs of Sol: each engine holds its own copy of the files, and the
+#    copy to IndexedDB writes every file that differs, so an old tab put its
+#    old game over the newer one. A tab that isn't the newest (window.solGone,
+#    the page's head script) copies nothing any more.
+# 5. A copy the browser refused (storage full or blocked) was only a console
+#    line: window.solNoSave (WebHost.watch_no_save) tells the player.
+swap 'sync:function(){if(GodotFS._syncing){' 'sync:function(){if(window.solGone&&window.solGone())return Promise.resolve();if(GodotFS._syncing){'
+swap 'FS.syncfs(false,function(error){if(error){' 'FS.syncfs(false,function(error){if(error){if(window.solNoSave&&error.name!=="AbortError")window.solNoSave();'
+swap '{FS.writeFile(path,entry["contents"],{canOwn:true})}' '{FS.mkdirTree(PATH.dirname(path));FS.writeFile(path,entry["contents"],{canOwn:true})}'
+swap 'var transaction=db.transaction([IDBFS.DB_STORE_NAME],"readonly");' 'var transaction=IDBFS.solRead=db.transaction([IDBFS.DB_STORE_NAME],"readonly");'
+swap 'var transaction=db.transaction([IDBFS.DB_STORE_NAME],"readwrite");' 'var transaction=IDBFS.solWrite=db.transaction([IDBFS.DB_STORE_NAME],"readwrite");'
+swap 'transaction.onerror=transaction.onabort=e=>{done(e.target.error);' 'transaction.onerror=transaction.onabort=e=>{done(e.target.error||{name:"AbortError",message:"stopped"});'
 printf '%s%s' "$MARK" "$JS" > "$F"
-echo "web_engine_fixes: GL names reused, sound ports closed, save flush added"
+echo "web_engine_fixes: GL names reused, sound ports closed, save flush added, one tab saves"

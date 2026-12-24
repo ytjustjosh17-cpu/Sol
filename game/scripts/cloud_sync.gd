@@ -5,7 +5,7 @@ extends Node
 ## code back, which replaces that save on the server and keeps it 90 more
 ## days. Restoring a code on another device links that device to the same
 ## code. With "Keep it up to date" on (the default once linked), the game
-## saves itself to the cloud when you leave and every AUTO_EVERY_S of play.
+## saves itself to the cloud when you leave (closing: leave()) and every AUTO_EVERY_S of play.
 ##
 ## The link lives in its own local file, per save slot (CFG), never in the
 ## save, a backup code, the log or a report. It names the game it belongs to
@@ -80,8 +80,9 @@ static func set_link(code: String, auto := true, seen_n := 0) -> void:
 	c.set_value(s, "auto", auto)
 	c.set_value(s, "at", Time.get_unix_time_from_system())
 	c.set_value(s, "seen", maxi(0, seen_n))
-	if c.has_section_key(s, "conflict"):
-		c.erase_section_key(s, "conflict")
+	for k in ["conflict", "sent"]:
+		if c.has_section_key(s, k):
+			c.erase_section_key(s, k)
 	c.save(CFG)
 
 
@@ -109,6 +110,24 @@ static func _set_conflict(cloud: Dictionary) -> void:
 		d[k] = float(cloud.get(k, 0.0)) if (cloud.get(k) is float or cloud.get(k) is int) else 0.0
 	c.set_value(_sec(), "conflict", JSON.stringify(d))
 	c.save(CFG)
+
+
+static func _sent() -> Array:
+	## The ids of this game's uploads whose answer never came: any of them may
+	## be the save the cloud now holds, and it is this device's own.
+	var v = _cfg().get_value(_sec(), "sent", []) if not link().is_empty() else []
+	return v if v is Array else []
+
+
+func _upload(force := false) -> bool:
+	var sent := _sent()
+	var id := Crypto.new().generate_random_bytes(8).hex_encode()   # new each time: says nothing about the device
+	if not link().is_empty():
+		# Written down before it goes: a lost answer or a closed app still knows it.
+		var c := _cfg()
+		c.set_value(_sec(), "sent", ([id] + sent).slice(0, 8))
+		c.save(CFG)
+	return _net.upload(Game.backup_code(), String(link().get("code", "")), seen(), facts_now(), force, id, sent)
 
 
 static func facts_now() -> Dictionary:
@@ -166,7 +185,7 @@ func save_now(then: Callable = Callable(), force := false) -> bool:
 	Game.save_game()
 	_quiet = false
 	_then = then
-	return _net.upload(Game.backup_code(), String(link().get("code", "")), seen(), facts_now(), force)
+	return _upload(force)
 
 
 func restore(code: String, then: Callable) -> bool:
@@ -180,15 +199,21 @@ func restore(code: String, then: Callable) -> bool:
 
 
 var _pending_code := ""
+var _got_n := 0   # the number of the save the last restore brought (an automatic save may answer after it)
+
+
+static func fetched_newer(code: String) -> bool:
+	## The save just fetched under this game's own code is later than the one
+	## this device last saw: another device's newer play, never an undo.
+	return me != null and me._got_n > seen() and String(link().get("code", "-")) == CloudSave.norm_code(code)
 
 
 static func adopt(code: String) -> void:
 	## After a restore from the cloud: this device now keeps that code up to
 	## date, as the save number it just loaded.
-	var n := 0
-	if me != null:
-		var m = me._net.reply.get("meta", {})
-		n = int(m.get("n", 0)) if typeof(m) == TYPE_DICTIONARY else 0
+	var n := me._got_n if me != null else 0
+	if String(link().get("code", "-")) == CloudSave.norm_code(code):
+		n = maxi(n, seen())   # an automatic save went up while the question was open
 	set_link(code, true, n)
 
 
@@ -198,7 +223,9 @@ func _on_finished(ok: bool, value: String) -> void:
 	var then := _then
 	_then = Callable()
 	if ok and value.begins_with(Game.BACKUP_PREFIX):
-		pass   # a restore: the page asks first, then calls adopt()
+		# A restore: the page asks first, then calls adopt().
+		var m = _net.reply.get("meta", {})
+		_got_n = int(m.get("n", 0)) if typeof(m) == TYPE_DICTIONARY and (m.get("n") is float or m.get("n") is int) else 0
 	elif ok:
 		set_link(value, bool(link().get("auto", true)), int(_net.reply.get("n", 0)))
 		changed.emit()
@@ -218,7 +245,7 @@ func _on_finished(ok: bool, value: String) -> void:
 
 func _auto_due(min_gap: float) -> bool:
 	var l := link()
-	return not l.is_empty() and bool(l["auto"]) and CloudSave.on() and not busy() \
+	return not l.is_empty() and bool(l["auto"]) and CloudSave.on() and not busy() and not Game.save_blocked \
 		and Time.get_unix_time_from_system() - float(l["at"]) >= min_gap and Game.sim_time < 0.0 \
 		and conflict().is_empty()   # a choice is open: wait for the player
 
@@ -227,7 +254,7 @@ func _auto_save() -> void:
 	Game.save_game()
 	_quiet = true
 	_then = Callable()
-	_net.upload(Game.backup_code(), String(link()["code"]), seen(), facts_now())
+	_upload()
 
 
 func _process(delta: float) -> void:
@@ -238,7 +265,27 @@ func _process(delta: float) -> void:
 			_auto_save()
 
 
+const LEAVE_WAIT_S := 3.0   # closing the window waits at most this long for the cloud
+
+
+func leave(quit: Callable) -> void:
+	## The window is closing: lets the cloud save that is due (or on its way)
+	## get there first, so the other device finds this game. Never waits long.
+	if _auto_due(LEAVE_GAP_S):
+		_auto_save()
+	if not busy():
+		quit.call()
+		return
+	var done := [false]
+	var once := func(_a = null, _b = null):
+		if not done[0]:
+			done[0] = true
+			quit.call()
+	_net.finished.connect(once, CONNECT_ONE_SHOT)
+	get_tree().create_timer(LEAVE_WAIT_S, true, false, true).timeout.connect(once)
+
+
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		if _auto_due(LEAVE_GAP_S):
 			_auto_save()   # leaving: the cloud copy catches up (sent; a closed app may not wait for the answer)

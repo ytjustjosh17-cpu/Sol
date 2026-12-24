@@ -39,6 +39,22 @@ const SEC_REBIRTH := 14
 const SEC_LAST := 14
 ## Desktop Quit: what ends the game once it is saved. A test swaps it for a stub.
 var quit_fn: Callable = func(): get_tree().quit()
+var _closing := false   # the window is closing, waiting for the cloud save
+
+
+var _hid := []   # the frame, press, taps and cash of the last save as the tab hid
+
+
+func _web_hide_save() -> void:
+	## Saves as the tab hides. A hidden tab runs no frames, so when it is then
+	## closed (or taken over) the game is just as it was saved, and a second
+	## save would only move its time on: the hours hidden were never paid (r7).
+	## (A press can land between two frames: that is something to save.)
+	var at := [Engine.get_process_frames(), Game.last_press(), Game.taps, Game.cash]
+	if Game.sim_time >= 0.0 or at == _hid:
+		return
+	_hid = at
+	Game.save_game()
 
 
 func _ready() -> void:
@@ -51,9 +67,14 @@ func _ready() -> void:
 		Lazy.warm(get_tree())   # speed pass: later pages compile on a worker thread
 	add_child(CloudSync.new())   # 1.9.x: one cloud code per game, kept up to date (CloudSync.me)
 	WebHost.keep_storage()   # 1.10 D2: a browser keeps the games when space runs low
-	WebHost.watch_hide(func():   # 1.12: a phone browser saves when it hides the tab
-		if Game.sim_time < 0.0:
-			Game.save_game())
+	WebHost.watch_hide(_web_hide_save)   # 1.12: a phone browser saves when it hides the tab
+	WebHost.watch_tabs(func(last_save: bool):   # r7: Sol was opened in another tab
+		if last_save:
+			_web_hide_save()
+		Game.save_blocked = true
+		get_tree().paused = true
+		AudioServer.set_bus_mute(0, true))
+	WebHost.watch_no_save(_web_no_save)
 	Game.secret_found.connect(_on_secret)
 	for sh in Game.secrets_held:   # found while the save loaded (back after a week away)
 		_on_secret.call_deferred(String(sh[0]), float(sh[1]))
@@ -633,10 +654,28 @@ func _notification(what: int) -> void:
 			_on_back()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			Game.save_game()
-			quit_fn.call()
+			if _closing or CloudSync.me == null:
+				quit_fn.call()   # a second click on the X never waits
+			else:
+				_closing = true
+				CloudSync.me.leave(quit_fn)   # the cloud save goes first (3 s at most)
 		NOTIFICATION_APPLICATION_RESUMED:
 			if OS.has_feature("android"):
 				Updater.check()
+
+
+var _no_save_said := false
+
+
+func _web_no_save() -> void:
+	## A browser that keeps nothing (private mode, storage blocked or full):
+	## say so once, with the way to keep the game.
+	if _no_save_said:
+		return
+	_no_save_said = true
+	GameLog.warn("save", "The browser isn't keeping the game")
+	get_tree().create_timer(1.6).timeout.connect(func():
+		Kit.toast("This browser isn't keeping your game. Save to cloud in Profile, Saves."))
 
 
 func _on_back() -> void:

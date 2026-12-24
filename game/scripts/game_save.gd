@@ -337,6 +337,19 @@ func _guard_strict() -> void:
 	_guard_write()
 
 
+func _guard_soft() -> void:
+	## For what is had once with nothing to gamble on again (a sun, the free
+	## wheel, a gift, a Landfall match, a property, a loan): an older backup
+	## code can't come back past it, but an older copy made here can, because
+	## _keep_live() keeps the random ones used up. In real play one of these
+	## happens in every visit, and it greyed nearly every older copy (r7).
+	if sim_time >= 0.0:
+		return
+	_guard_load()
+	_guard[str(int(started_at)) + "s"] = _guard_tick()
+	_guard_write()
+
+
 func _guard_trade() -> void:
 	## Marks this game after a trade: no backup saved before now may come back
 	## (else: back up, buy, restore if the price fell). Like _guard_strict, with
@@ -370,7 +383,7 @@ func _guard_note() -> void:
 
 static func _guard_game(k: String) -> String:
 	## The game a guard key belongs to ("123", "123!" bet, "123t" trade,
-	## "123v" recording, "123r" rebirths, "123@" the guard's clock, "123c" the clock record).
+	## "123v" recording, "123s" a sun, match or gift, "123r" rebirths, "123@" the guard's clock, "123c" the clock record).
 	var i := k.length()
 	while i > 0 and not k[i - 1].is_valid_int():
 		i -= 1
@@ -390,7 +403,7 @@ func _guard_write() -> void:
 		var ks := String(k)
 		var gid := _guard_game(ks)
 		games[gid] = true
-		if ks.ends_with("!") or ks.ends_with("t") or ks.ends_with("v") or ks.ends_with("r"):
+		if ks.ends_with("!") or ks.ends_with("t") or ks.ends_with("v") or ks.ends_with("r") or ks.ends_with("s"):
 			marked[gid] = true
 	if games.size() > 50:
 		var ids: Array = games.keys()
@@ -579,7 +592,9 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 	# Going back to a copy can itself be undone: the game as it is now joins
 	# the older copies first (never one that didn't load whole).
 	var whole := _load_whole and not save_blocked
-	if local_copy and whole:
+	# So does a game another one replaces, or newer play from the cloud.
+	var other_game := _num(d.get("started_at")) and not _same_start(float(d["started_at"]), started_at)
+	if whole and (local_copy or cloud_newer or other_game):
 		keep_copy_now()
 	# The game as it was just before the restore, kept apart from the normal
 	# save rotation, so a restore can always be undone by hand.
@@ -649,6 +664,7 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 	load_held()
 	recalc()
 	GameLog.info("save", "Restored from %s (%s)" % ["an older copy" if local_copy else "backup code", GameLog.bytes(n)])
+	game_reset.emit()   # r7: open pages and PC windows drop what they remember of the game that was here
 	changed.emit()
 	return true
 
@@ -684,7 +700,9 @@ func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}) -
 	# After a casino bet, no older backup of this game may come back, with
 	# no 10-minute allowance (else: back up, gamble, restore if down).
 	if _guard.has(gk + "!") and at <= float(_guard[gk + "!"]):
-		return "Before a bet, spin, sun, match or gift: can't go back past it" if local_copy else "Older than a bet, spin or sun. Use it on a new device."
+		return "Before a bet or promotion: can't go back past it" if local_copy else "Older than a bet, spin or sun. Use it on a new device."
+	if not local_copy and _guard.has(gk + "s") and at <= float(_guard[gk + "s"]):
+		return "Older than a sun, spin, match or loan. Use it on a new device."
 	if _guard.has(gk + "t") and at <= float(_guard[gk + "t"]):
 		return "Before your last trade: can't go back past it" if local_copy else "Older than your last trade. Use a newer code."
 	if _guard.has(gk + "v") and at <= float(_guard[gk + "v"]):
@@ -731,8 +749,24 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 					t["progress"] = 0.0
 					t.erase("claimed")
 			d[pair[0]] = fresh
+	# r7: what is had once a day, or rolled by luck, stays had: its money went
+	# with the game left behind, so nothing is paid twice or rolled again.
+	for k in ["sun_wait", "sun_day", "sun_count", "lf"]:
+		d[k] = live[k]
+	var once = d.get("counters")
+	if typeof(once) == TYPE_DICTIONARY:
+		for ck in ["suns", "suns_at", "suns_today", "suns_today_day"]:
+			if (live["counters"] as Dictionary).has(ck):
+				once[ck] = live["counters"][ck]
+	if typeof(d.get("casino")) == TYPE_DICTIONARY and (live["casino"] as Dictionary).has("wheel_day"):
+		d["casino"]["wheel_day"] = live["casino"]["wheel_day"]
 	if _runs(d) != _runs(live):
 		return
+	# Loans taken since still make the next one dearer for a while.
+	if typeof(once) == TYPE_DICTIONARY:
+		for ck in ["loan_heat", "loan_heat_at"]:
+			if (live["counters"] as Dictionary).has(ck):
+				once[ck] = live["counters"][ck]
 	# The Bot Trader's own trades since: a loss isn't undone (money put in or
 	# taken out marks a trade, so a copy from before that is refused).
 	d["bot"] = live["bot"]
@@ -2303,6 +2337,8 @@ func switch_slot(n: int) -> String:
 		leaving.emit()
 		_end_visit()
 		save_game()
+		if save_failing:
+			return "Can't save this game. Free some space first."   # opening another would lose it
 		auto_backup_now("switch")
 	var old := slot
 	var fresh := not slot_used(n)   # a new game: never anyone's twin
@@ -2497,17 +2533,20 @@ func ring_files() -> Array:
 static var _RING_NAME := RegEx.create_from_string("^save-(\\d+)\\.json$")
 
 
-func keep_copy_now() -> void:
+const UNDO_NOTE := "before_rebirth.txt"   # beside the copies: the name of the one kept before the last rebirth
+
+
+func keep_copy_now(before_rebirth := false) -> void:
 	## Saves, then keeps this game as an older copy (Saves > Older copies):
 	## 1.10 D1, before the cloud's game replaces it.
 	if sim_time >= 0.0:
 		return
 	save_game()
 	if FileAccess.file_exists(SAVE_PATH):
-		_ring_keep(SAVE_PATH, true)
+		_ring_keep(SAVE_PATH, true, before_rebirth)
 
 
-func _ring_keep(from: String, always := false) -> void:
+func _ring_keep(from: String, always := false, before_rebirth := false) -> void:
 	## Copies a good save file into the ring, then keeps only what the ring
 	## holds (the newest RING_SESSIONS, and the newest of each of the last
 	## RING_DAYS days).
@@ -2524,12 +2563,24 @@ func _ring_keep(from: String, always := false) -> void:
 	if DirAccess.copy_absolute(ProjectSettings.globalize_path(from), ProjectSettings.globalize_path(dest)) != OK:
 		return
 	_ring_day_at = float(t)
+	if before_rebirth:
+		var f := FileAccess.open(ring_dir() + UNDO_NOTE, FileAccess.WRITE)
+		if f != null:
+			f.store_string(dest.get_file())
+			f.close()
 	_ring_prune()
 
 
 func _ring_prune() -> void:
-	var files := ring_files()
+	# Copies dated after now (the clock was ahead, then put right) count as
+	# the oldest: they used to push out every new copy.
+	var t := Time.get_unix_time_from_system() + 60.0
+	var all := ring_files()
+	var files := all.filter(func(f): return float(f["at"]) <= t) + all.filter(func(f): return float(f["at"]) > t)
 	var keep := {}
+	# The run before the last rebirth stays, however often Sol is opened.
+	if FileAccess.file_exists(ring_dir() + UNDO_NOTE):
+		keep[ring_dir() + FileAccess.get_file_as_string(ring_dir() + UNDO_NOTE).strip_edges()] = true
 	for i in mini(RING_SESSIONS, files.size()):
 		keep[files[i]["path"]] = true
 	var days := {}
@@ -2574,12 +2625,13 @@ func older_copies() -> Array:
 		out.append({"path": f["path"], "at": at, "cash": float(d["cash"]), "worth": saved_worth(d),
 			"worth_now": _copy_worth_now(d), "why": why, "runs": _runs(d), "pts": pts_then})
 	out.sort_custom(func(a, b): return float(a["at"]) > float(b["at"]))
-	# pt4: rows show the minute, so one copy per minute (the newest): two
-	# rows saying the same time read as a mistake.
+	# pt4: rows show the minute, so two that would read the same are one. A
+	# copy that differs always shows: the game kept before a rebirth or the
+	# cloud's was hidden by a save made in the same minute (r7).
 	var seen := {}
 	var kept: Array = []
 	for c in out:
-		var m := int(floor(float(c["at"]) / 60.0))
+		var m := "%d|%s|%s|%d" % [int(floor(float(c["at"]) / 60.0)), money_short(float(c["cash"])), money_short(float(c["worth"])), int(c["runs"])]
 		if not seen.has(m):
 			seen[m] = true
 			kept.append(c)

@@ -118,7 +118,7 @@ func _ready() -> void:
 	wh.visible = false
 	_put("warn", wh)
 	_warn = wh
-	var wi := Icon.new("clock", UI.WARN, 18.0)   # it resets a timer: the warning tone
+	var wi := Icon.new("clock" if mode == "lock" else "info", UI.WARN, 18.0)   # lock: it resets a timer
 	wi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wh.add_child(wi)
 	_warn_l = UI.label("", UI.FS_SECONDARY, UI.WARN, true)
@@ -397,8 +397,24 @@ func _paint_targets() -> void:
 	_into_tile.queue_redraw()
 
 
+static func typed_amount(t: String) -> float:
+	## "2,500", "£2.5K", "3m", "1.2 bn": the box shows amounts like £3B, so it
+	## reads them too ("2M" was once £2). Any other word is no amount.
+	var s := t.replace("£", "").replace(",", "").replace(" ", "").to_lower()
+	var n := s.length()
+	while n > 0 and not (s[n - 1] >= "0" and s[n - 1] <= "9") and s[n - 1] != ".":
+		n -= 1
+	var unit := s.substr(n)
+	var x: float = {"": 1.0, "k": 1e3, "m": 1e6, "b": 1e9, "bn": 1e9, "t": 1e12, "tn": 1e12}.get(unit, 0.0)
+	if x == 0.0:
+		for u in Game.BIG_UNITS:   # the game's own names for bigger numbers
+			if String(u[1]).to_lower() == unit:
+				x = float(u[0])
+	return s.substr(0, n).to_float() * x
+
+
 func _on_typed(t: String) -> void:
-	var v := t.replace("£", "").replace(",", "").strip_edges().to_float()
+	var v := typed_amount(t)
 	var mx := _max_value()
 	if mx <= 0.0:
 		return
@@ -488,6 +504,13 @@ func _update() -> void:
 		_after.text = "After: %s %s · %s cash" % [AssetDetail.qty_sum([free, lk, units]), sym, Game.money_short(Game.cash - amount)]
 		if Game.cash < 0.0:
 			_sub.text = "Cash is in the minus"
+		if kind == "share":
+			# A big buy can push your other sectors under their minimum: every
+			# share then pays less a day. Say so before the buy.
+			var sb := Game.sector_bonus_if(sym, amount)
+			if int(sb["lost"]) > 0 and float(sb["now"]) - float(sb["after"]) >= 0.005:
+				_warn.visible = true
+				_warn_l.text = "All your shares will pay less: sector bonus %s, now %s. Each sector must stay at least %d%% of your shares." % [AssetDetail.bonus_text(float(sb["after"])), AssetDetail.bonus_text(float(sb["now"])), int(round(Data.SHARE_SECTOR_MIN * 100.0))]
 		_go.text = "Buy · " + Game.money_short(amount)
 	else:
 		var got := amount * (1.0 - Data.SELL_SPREAD)
@@ -820,7 +843,7 @@ func _ready_desk() -> void:
 	wh.visible = false
 	add_child(wh)
 	_warn = wh
-	var wi := Icon.new("clock", UI.TEXT, 16.0)
+	var wi := Icon.new("clock" if mode == "lock" else "info", UI.TEXT, 16.0)
 	wi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wh.add_child(wi)
 	_warn_l = UI.label("", Kit.fs_secondary(), UI.TEXT)

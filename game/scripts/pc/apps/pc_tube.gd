@@ -467,7 +467,7 @@ func _tick_upload() -> void:
 	if bool(pre["trend"]):
 		notes.append("Trending topic: more views.")
 	if Game.uploads_today() >= Data.VID_FULL_DAY:
-		notes.append("%d uploads today: more get fewer views." % Game.uploads_today())
+		notes.append("%d uploads this play day: more get fewer views." % Game.uploads_today())
 	elif float(pre["soft"]) < 0.999:
 		notes.append("Pay is already high: new videos pay less.")
 	(_pre["notes"] as Label).text = " ".join(notes)
