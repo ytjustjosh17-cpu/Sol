@@ -12,6 +12,7 @@ signal market_news(item: Dictionary)
 signal dividends_paid(amount: float)
 signal auto_tapped(count: int, amount: float)
 signal secret_found(name: String, paid: float)   # an easter egg (Data.SECRETS) and the gift it paid (0: none): main says so in a toast
+var secrets_held: Array = []   # [name, paid] found before anything listened (never saved)
 signal desk_away_changed(away: bool)   # desktop only: the player left the PC (true) or came back (false)
 signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop what they remember of the old game
 
@@ -2778,9 +2779,20 @@ func _smart_dry_buy(o: Array) -> Array:
 
 # ==== deals ================================================================
 
+const DEAL_LIFE_S := 1800.0   # wave 4: an offer lapses after 30 minutes of play (it never did, so its price went stale)
+
+
 func tick_deals(dt: float) -> void:
 	## Only counts time with the app open, so deals never pile up while away.
-	if not deal.is_empty() or biz.is_empty():
+	if not deal.is_empty():
+		# An offer goes stale (its price was set when it came): after DEAL_LIFE_S
+		# of play it lapses, and a fresh one can follow.
+		deal["age"] = float(deal.get("age", 0.0)) + dt
+		if float(deal["age"]) >= DEAL_LIFE_S:
+			decline_deal()
+			_mark()
+		return
+	if biz.is_empty():
 		return
 	deal_wait -= dt
 	if deal_wait <= 0.0:
@@ -7712,7 +7724,10 @@ func find_secret(id: String) -> bool:
 	GameLog.info("game", "Secret found")
 	_save_soon = true
 	_mark()   # the Secrets medal climbs on the next achievement check
-	secret_found.emit(secret_name(id), v)
+	if secret_found.get_connections().is_empty():
+		secrets_held.append([secret_name(id), v])   # w4: found while loading (back after a week): main says so once it listens
+	else:
+		secret_found.emit(secret_name(id), v)
 	return true
 
 
@@ -9327,7 +9342,7 @@ func _earn(v: float, to_cash := false) -> void:
 	_day_add(v)
 	if v > 0.0:
 		counters["run_earned"] = safe_money(float(counters.get("run_earned", 0.0)) + v)   # the head start fades with it
-	if v > 0.0:
+	if v > 0.0 and unlock_open("goals"):   # goals count from the day they open (a "claim it in Goals" before Goals existed)
 		_advance(daily, "earn", v, "daily")
 		_advance(weekly, "earn", v, "weekly")
 	_mark()

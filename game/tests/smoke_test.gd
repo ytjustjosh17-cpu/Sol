@@ -3985,6 +3985,18 @@ func _secret_gifts(game) -> void:
 	_check(lv > 0.0 and not game.logo_egg_ready() and game.claim_logo_egg() == 0.0, "secret gifts: the logo pays once this run")
 	_check(absf(game.run_gain() - rg0) < 1.0 and absf(game.secret_paid("logo") - (maxf(0.0, lp0) + lv)) < 0.01, "secret gifts: the logo's gift adds no rebirth points and is added up")
 	game.secret_found.disconnect(cb)
+	# w4: found with nothing listening (while the save loads: back after a
+	# week away) is held for main's toast, never lost.
+	var sf_cons: Array = game.secret_found.get_connections()
+	for sc in sf_cons:
+		game.secret_found.disconnect(sc["callable"])
+	game.counters.erase("secret_away")
+	game.counters.erase("egg_paid_away")
+	game.secrets_held.clear()
+	_check(game.find_secret("away") and game.secrets_held.size() == 1 and absf(float(game.secrets_held[0][1]) - game.secret_paid("away")) < 0.01, "secret gifts: one found while loading is held for its toast (%d held)" % game.secrets_held.size())
+	game.secrets_held.clear()
+	for sc in sf_cons:
+		game.secret_found.connect(sc["callable"])
 	# A save from before 1.11.2: found, nothing recorded, no back pay.
 	game.counters["secret_tour"] = 5.0
 	c0 = game.cash
@@ -5198,6 +5210,10 @@ func _r3_small(game) -> void:
 	# R22: exact powers of ten (log10(1000) came out as 2.999...).
 	_check(is_equal_approx(CasinoGame.nice(1000.0), 1000.0) and is_equal_approx(CasinoGame.nice(1.0e6), 1.0e6) and is_equal_approx(CasinoGame.nice(1.0e12), 1.0e12), "R3: the casino's nice() keeps £1K, £1M and £1T (it halved them)")
 	_check(game.money_short(1.0e66) == game.money_short(1.0e66 * 1.0000001) and not game.money_short(1.0e66).contains("9.9"), "R3: big numbers at an exact power of ten keep their first figure (%s)" % game.money_short(1.0e66))
+	# Wave 4: an offer lapses after half an hour of play (its price went stale).
+	game.deal = {"kind": "buyer", "id": "shop", "age": 0.0}
+	game.tick_deals(game.DEAL_LIFE_S + 1.0)
+	_check(game.deal.is_empty(), "R4: a deal lapses after %d minutes of play" % int(game.DEAL_LIFE_S / 60.0))
 	# The guide carries on after a restart in its first minute (it was ended
 	# for good once the save had a tap: "an old save").
 	game.taps = 12

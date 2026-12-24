@@ -55,6 +55,9 @@ func _ready() -> void:
 		if Game.sim_time < 0.0:
 			Game.save_game())
 	Game.secret_found.connect(_on_secret)
+	for sh in Game.secrets_held:   # found while the save loaded (back after a week away)
+		_on_secret.call_deferred(String(sh[0]), float(sh[1]))
+	Game.secrets_held.clear()
 	# The Settings switch decides, both ways (the project default is off).
 	DisplayServer.screen_set_keep_on(bool(Game.ui.get("keep_awake", false)))
 	# Save trouble is said in a toast, never a pop-up: once at start (a

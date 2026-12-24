@@ -130,7 +130,7 @@ func _step_text() -> String:
 		"company":
 			var first := _first_company_cost()
 			if Game.biz.is_empty() and first > 0.0 and Game.cash < first:
-				return "%s to %s" % [tap, Game.money_short(first)]
+				return "%s to %s, then open a company" % [tap, Game.money_short(first)]
 		"units":
 			var unit := _first_unit_cost()
 			if unit > 0.0 and Game.cash < unit:
