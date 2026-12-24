@@ -293,6 +293,7 @@ func _camera() -> void:
 			mg.setup(false, 0.0)
 			mg.size = gsz
 			host.add_child(mg)
+			mg.start()   # as the Camera does: a game is never drawn before it starts
 			await _settle(0.15)
 			var hm: Rect2 = mg._how.get_global_rect()
 			var cm: Rect2 = mg._count_lbl.get_global_rect()
