@@ -4567,6 +4567,18 @@ func _lf_cap_clock(game) -> void:
 	game.lf["ph_day"] = today + 2
 	game._lf_days_to(today)
 	_check(game.lf_cap_left() == 0.0 and game.lf_quote("hard", 1) == 0.0, "lf: pulling the clock back doesn't free the day's pay cap")
+	# r8: nor does an hour back over midnight (_lf_days_to waits for a week).
+	game.lf["ph_day"] = today + 1
+	_check(game.lf_cap_left() == 0.0 and game.lf_quote("hard", 1) == 0.0, "lf: a clock set back over midnight doesn't free the day's pay cap")
+	# r8: an open match keeps its age, so a win after a small step back pays.
+	game.lf["ph"] = 0.0
+	game.sim_time = -1.0
+	game._pc_grant(["landfall"])
+	game.lf_start("hard")
+	game.lf["open"]["at"] = game.now() + 3600.0 - 120.0
+	game._last_now = game.now() + 3600.0
+	game._process(0.01)
+	_check(absf(game.now() - float(game.lf["open"]["at"]) - 120.0) < 2.0 and bool(game.lf_finish("hard", 1, false, 4)["ok"]), "lf: a clock set back mid-match keeps the match's age, and the win pays")
 
 
 func _lf_prefs(game) -> void:
@@ -4833,7 +4845,7 @@ func _lf112(game) -> void:
 	_check(int(lc["xp"]) == game.lf_xp() and int(lc["rp"]) == int(game.lf["rp"]) and int(lc["xw"]) == int(game.lf["xw"]) and str(lc["map"]) == str(game.lf["map"]) and lc["tot"] == game.lf["tot"] and lc["look"] == game.lf["look"] and str(lc["ch"]) == str(game.lf_ch_clean(game.lf["ch"])),
 		"lf 1.12: XP, rank, first-win day, challenges, looks, map and totals are saved and read back")
 	var junk: Dictionary = game.lf_clean({"xp": "x", "rp": -5, "xw": "y", "map": "moon", "mode": 4, "look": {"border": "nope", "flag": 3}, "tot": {"kos": -1, "by_map": {"island": "z"}, "best": {"river": 99}}, "ch": {"d": 5, "w": 1, "daily": [{"id": "w_win5"}], "weekly": 7}})
-	_check(int(junk["xp"]) == 0 and int(junk["rp"]) == 0 and int(junk["xw"]) == -1 and str(junk["map"]) == "island" and str(junk["mode"]) == "ffa" and junk["look"] == game.lf_look_default() and int(junk["tot"]["best"].get("river", 0)) == 12 and junk["ch"] == game.lf_ch_default(),
+	_check(int(junk["xp"]) == 0 and int(junk["rp"]) == 0 and int(junk["xw"]) == -1 and str(junk["map"]) == "island" and str(junk["mode"]) == "ffa" and junk["look"] == game.lf_look_default() and int(junk["tot"]["best"].get("river", 0)) == 13 and junk["ch"] == game.lf_ch_default(),
 		"lf 1.12: junk XP, rank, map, mode, looks, totals and challenges fall back")
 	# An old v52 save.
 	var v52a := {"version": 52, "lf": {"played": 4, "send": 60, "size": "large", "wins": {"easy": 2, "normal": 1, "hard": 0}}}

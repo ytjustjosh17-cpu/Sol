@@ -1569,6 +1569,10 @@ func boat_limit(p: int) -> int:
 
 
 ## Coastal land not p's that a boat of p's can reach over the sea.
+func is_shore(cell: int) -> bool:
+	return cell >= 0 and cell < _n and terrain[cell] != SEA and _coastal[cell] != 0
+
+
 func can_boat(p: int, cell: int) -> bool:
 	if _over or not alive(p) or cell < 0 or cell >= _n:
 		return false
@@ -1969,7 +1973,7 @@ func step() -> void:
 		if ld != _leader and ld != 0:
 			_leader = ld
 			_emit({"t": "lead", "p": ld})
-	if tick % int(round(HIST_S / TICK_S)) == 0:
+	if tick % int(round(HIST_S / TICK_S)) == 0 and not _over:   # (the end has its own sample)
 		_sample()
 	_sync()
 

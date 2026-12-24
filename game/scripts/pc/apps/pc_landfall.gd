@@ -1030,6 +1030,11 @@ func _build_leave() -> void:
 	h.add_child(stay)
 
 
+const SNUG := 3.0            # a build button's side margins
+const LEAVE_HOLD_MS := 700
+var _leave_ms := -100000   # when Back opened "Leave match?"
+
+
 func back_first() -> bool:
 	## Back (or the window's close) mid-match pauses and asks first. Back
 	## again, or Leave, leaves: the match counts as played with no pay. On the
@@ -1046,7 +1051,7 @@ func back_first() -> bool:
 		if Kit.desktop:
 			keep_playing()   # Esc again means "never mind": two quick Escs must not throw the match away
 			return true
-		return false
+		return Time.get_ticks_msec() - _leave_ms < LEAVE_HOLD_MS   # r8: a double tap on Back asks, it never leaves
 	if build_kind != "" or truce_mode or strike_mode:
 		build_kind = ""   # Back first puts down an armed build, truce or strike
 		truce_mode = false
@@ -1058,6 +1063,7 @@ func back_first() -> bool:
 	var cost := leave_cost()
 	leave_l.text = "Leave match? You'll lose this match." + (" It costs %d rank points." % cost if cost > 0 else "")
 	leave_box.visible = true
+	_leave_ms = Time.get_ticks_msec()
 	feed.visible = false   # the question has the map's middle to itself
 	_refresh_hud()
 	view.queue_redraw()
@@ -1724,7 +1730,7 @@ func _refresh_hud() -> void:
 	troops_l.text = "%s / %s" % [short(sim.troops(1)), short(cap)]
 	troop_bar.value = clampf(sim.troops(1) / maxf(1.0, cap), 0.0, 1.0)
 	troop_bar.queue_redraw()
-	growth_l.text = "Full: send some" if sim.troops(1) >= cap * 0.98 else ("+%s/s" if _tiny else "+%s a second") % rate(sim.growth(1))
+	growth_l.text = _full_words() if sim.troops(1) >= cap * 0.98 else ("+%s/s" if _tiny else "+%s a second") % rate(sim.growth(1))
 	land_l.text = "%d%% land" % int(floor(sim.share(1) * 100.0))
 	gold_l.text = "%s gold +%s/s" % [short(sim.gold(1)), rate(sim.gold_rate(1))]
 	pause_b.set_play(sim.paused)
@@ -1756,6 +1762,7 @@ func _on_pick_start() -> void:
 	if phase != "play" or sim == null or held() or not _picking():
 		return
 	Kit.tick()
+	sim.paused = false   # r8: hidden while picking, it came back paused and Start alone didn't start
 	sim.begin()
 	_after_pick()
 
@@ -1769,6 +1776,13 @@ func _after_pick() -> void:
 	_show_tip()
 	_say("")
 	_refresh_hud()
+
+
+func _full_words() -> String:
+	## "Full: send some", or "Full" where that would be cut (a narrow phone).
+	var t := "Full: send some"
+	var w := growth_l.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, growth_l.get_theme_font_size("font_size")).x
+	return "Full" if growth_l.size.x > 1.0 and w > growth_l.size.x else t
 
 
 func _refresh_acts() -> void:
@@ -1786,6 +1800,7 @@ func _refresh_acts() -> void:
 			UI.paint_off(b, rad)
 		else:
 			UI.paint_outline(b, UI.TEXT, rad)
+		_snug(b)
 	var tw: int = sim.truce_with(1)
 	if truce_mode:
 		truce_b.text = "Cancel"
@@ -1795,6 +1810,26 @@ func _refresh_acts() -> void:
 		truce_b.text = "%ds" % int(ceil(sim.truce_left(1)))
 	else:
 		truce_b.text = "Truce"
+
+
+static func _snug(b: Button) -> void:
+	## Six buttons share a narrow row: small side margins, and the caption size
+	## where a word still doesn't fit, so "Factory" and "Bombard" are whole
+	## (sideways they read "Fact" and "Bom").
+	if b.get_theme_stylebox("normal").content_margin_left != SNUG:
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			var sb := b.get_theme_stylebox(st)
+			sb.content_margin_left = SNUG
+			sb.content_margin_right = SNUG
+	if not b.has_meta("fs"):
+		b.set_meta("fs", b.get_theme_font_size("font_size"))
+	var fs := int(b.get_meta("fs"))
+	var room := b.size.x - SNUG * 2.0
+	for line in b.text.split("\n"):
+		if room > 0.0 and b.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			fs = mini(fs, Kit.fs_caption())
+	if b.get_theme_font_size("font_size") != fs:
+		b.add_theme_font_size_override("font_size", fs)
 
 
 func _break_armed() -> bool:
@@ -1835,7 +1870,7 @@ func strike_cost() -> float:
 func aim_words(target: int, cell: int) -> String:
 	## "Send 45 at Ash, Raider: about 14 cells" (sim.estimate), or the boat
 	## a tap there would send.
-	var n := int(round(sim.troops(1) * send_frac()))
+	var n := int(sim.troops(1) * send_frac())   # rounded down, as the slider says
 	if target == -2:
 		return "Boat with %d to %s" % [n, who(int(sim.owner[cell])) if cell >= 0 else "that shore"]
 	if target < 0:
@@ -1953,7 +1988,7 @@ func _on_map(cell: int, at: Vector2) -> void:
 		return
 	# A trade boat of a rival, in reach of your port: a tap sinks it.
 	var bi := view.boat_index_at(at, false)
-	if bi >= 0:
+	if bi >= 0 and (sim.can_sink(1, bi) or _target_at(cell, at, false) < 0):   # r8: one out of reach never blocks an attack
 		_sink(bi)
 		return
 	# Your truce partner's land: a first tap warns, a second breaks the truce.
@@ -1965,10 +2000,16 @@ func _on_map(cell: int, at: Vector2) -> void:
 	if target < 0:
 		if _boat_at(cell, at):
 			return
+		if _boats_out(cell):
+			_no(view, "%d boats out at most. Wait for one to land" % sim.boat_limit(1))
+			return
 		_target_at(cell, at, true)   # says why nothing went
 		return
 	if target > 0 and sim.allied(1, target):
 		_no(view, "%s is your %s" % [player_name(target), "teammate" if sim.teams() > 0 else "ally"])
+		return
+	if target > 0 and sim.truce_between(1, target):   # your side of the border with your truce partner
+		_break_tap(view)
 		return
 	var est := aim_words(target, cell)
 	if sim.attack(1, target, send_frac()):
@@ -2070,6 +2111,8 @@ func _on_hover(cell: int, at: Vector2) -> void:
 	aim_cell = cell
 	if cell >= 0 and build_kind == "" and not truce_mode and not strike_mode and not _picking():
 		aim = _target_at(cell, at, false)
+		if aim > 0 and (sim.allied(1, aim) or sim.truce_between(1, aim)):
+			return _hover_friend(aim)
 		if aim < 0 and _boat_cell(cell, at) >= 0:
 			aim = -2
 			aim_cell = _boat_cell(cell, at)
@@ -2101,6 +2144,20 @@ func _target_at(cell: int, at: Vector2, tell: bool) -> int:
 	return -1
 
 
+func _hover_friend(p: int) -> void:
+	## The mouse over a friend's land: a click sends nothing there.
+	aim = -1
+	if Time.get_ticks_msec() - _say_ms > SAY_MS:
+		_say_ms = -100000
+		_hint()
+		status_l.text = tx("%s is your %s" % [player_name(p), "truce partner" if not sim.allied(1, p) else ("teammate" if sim.teams() > 0 else "ally")])
+
+
+func _boats_out(cell: int) -> bool:
+	## The tapped shore could take a boat, but all of yours are out.
+	return cell >= 0 and sim.boat_count(1) >= sim.boat_limit(1) and sim.is_shore(cell) and int(sim.owner[cell]) != 1
+
+
 func _boat_cell(cell: int, at: Vector2) -> int:
 	## A shore near the tap a boat can reach (-1 none).
 	for c in view.cells_near(at, view.reach(1.3)):
@@ -2114,7 +2171,7 @@ func _boat_at(cell: int, at: Vector2) -> bool:
 	var c := _boat_cell(cell, at)
 	if c < 0:
 		return false
-	var n := int(round(sim.troops(1) * send_frac()))
+	var n := int(sim.troops(1) * send_frac())   # rounded down, as the slider says
 	if not sim.boat(1, c, send_frac()):
 		return false
 	Kit.tick()

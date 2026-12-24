@@ -282,12 +282,14 @@ func _run() -> void:
 	await _build(app)
 	await _offer(app)
 	await _keys(app)
+	await _round8(app)
 	await _zoom(app)
 	await _feed(app)
 	await _looks(app)
 	await _pick(app)
 	await _strike_and_boats(app)
 	await _alliance_chips(app)
+	await _round8b(app)
 	await _words(app)
 	await _pause(app)
 	await _finish(app)
@@ -641,6 +643,8 @@ func _leave() -> void:
 		# 1.11.1: Back mid-match pauses and asks first, over the map.
 		var top0 = _top()
 		main._on_back()
+		await _settle(0.15)
+		main._on_back()   # r8: a double tap on Back asks, it never leaves
 		await _settle(0.3)
 		_ok(_top() == top0 and app.leave_box.visible and app.sim.paused and not app.paused_l.visible, "Back mid-match pauses and asks \"Leave match?\" (the match stays)")
 		_ok((g.lf_open() as Dictionary).size() > 0, "asking doesn't end the match")
@@ -765,6 +769,7 @@ func _narrow() -> void:
 			app._after_pick()
 		await _settle(0.2)
 		await _fit("Match at " + tag, app)
+		await _round8(app)
 		_text_fits(app.growth_l, "the growth line at " + tag)
 		_text_fits(app.status_l, "the hint at " + tag)
 		if sz.x == 320:
@@ -824,6 +829,7 @@ func _sideways() -> void:
 			await _settle(0.6)
 			_ok(app.size.x >= float(sz.x) * 0.9 and app.size.y >= float(sz.y) * 0.75, "turned upright and back mid-match, Landfall still fills the screen (%s)" % str(app.size))
 		await _fit("Match at " + tag, app)
+		await _round8(app)
 		await _shot("side_" + tag)
 		var want := 200.0 if sz.y < 480 else 160.0
 		_ok(app.view.size.y >= want, "the map is at least %d tall at %s (%d)" % [int(want), tag, int(app.view.size.y)])
@@ -1913,6 +1919,9 @@ func _team_game(app) -> void:
 	_clear_toasts()
 	await _tap_at(app.view.get_global_transform() * app.view.cell_pos(mate))
 	_ok(_toasted("%s is your teammate" % app.player_name(2)), "a tap on a teammate's land says so and sends nothing")
+	app._say_ms = -100000
+	app._on_hover(mate, app.view.cell_pos(mate))
+	_ok(app.aim < 0 and app.status_l.text == app.tx("%s is your teammate" % app.player_name(2)), "the mouse over it offers no attack (%s)" % app.status_l.text)
 	app.truce_mode = true
 	app._truce_at(app.view.cell_pos(mate))
 	_ok(app.status_l.text == app.tx("%s is your teammate" % app.player_name(2)), "Truce on a teammate says teammate, not refused (%s)" % app.status_l.text)
@@ -2002,6 +2011,106 @@ func _alliance_chips2(app) -> void:
 	_attach(app, _make_sim(10, {}))
 
 
+func _round8(app) -> void:
+	## Round 8, in a match you're playing: the slider and the line agree, the
+	## reason for a refused tap is the real one, a friend's land offers no
+	## attack, the build words are whole, Start works after a pause.
+	var s = app.sim
+	var said := []
+	for t in [19.9, 33.4, 57.8, 101.7]:
+		s._tr[1] = t
+		app._send_troops()
+		if not app.aim_words(0, 0).begins_with("Send %s at" % app.send_bar.troops):
+			said.append([app.send_bar.troops, app.aim_words(0, 0)])
+	_ok(said.is_empty(), "the slider and the line say the same troops %s" % str(said))
+	s._tr[1] = 5000.0
+	app._rebuild_acts(["city", "fort", "port", "factory", "bombard"])
+	await _settle(0.1)
+	app._refresh_acts()   # (the bar does this four times a second)
+	await _settle(0.1)
+	await _shot("acts_%d" % int(root.size.x))
+	var cut := []
+	for k in app.build_btns:
+		var b: Button = app.build_btns[k]
+		var f := b.get_theme_font("font")
+		for line in b.text.split("\n"):
+			var w := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+			if w > b.size.x - b.get_theme_stylebox("normal").get_minimum_size().x + 0.5:
+				cut.append("%s %.0f in %.0f" % [line, w, b.size.x])
+	_ok(cut.is_empty(), "every build button's words are whole %s" % str(cut))
+	app._rebuild_acts(app.build_kinds())
+	app._refresh_acts()
+	await _settle(0.1)
+
+
+func _round8b(app) -> void:
+	## Round 8, on matches of its own: Start after a pause, a truce partner's
+	## border, all boats out, a trade boat out of reach over an attack.
+	var was = app.sim
+	var s := _make_sim(21, {"pick": true})
+	_attach(app, s)
+	await _settle(0.8)
+	s.paused = true   # hidden while picking
+	app._on_pick_start()
+	_ok(not s._picking and not s.paused, "Start starts the match even after the app was hidden")
+	app.tip_i = -1
+	app.tip_panel.visible = false
+	s = _make_sim(11, {"map": "archipelago"})
+	_attach(app, s)
+	await _settle(0.8)
+	app.tip_i = -1
+	# A rival's cell beside yours, then a truce with them.
+	var his := -1
+	var own := -1
+	for i in s.w * s.h:
+		if his < 0 and int(s.owner[i]) == 0 and s.terrain[i] != LfSim.SEA:
+			for j in s.neighbours(i):
+				if int(s.owner[j]) == 1:
+					his = i
+					own = j
+					break
+	s._set_owner(his, 2)
+	app.view.pull()
+	s._start_truce(1, 2)
+	var at: Vector2 = app.view.cell_pos(his)
+	app._say_ms = -100000
+	app._on_hover(his, at)
+	_ok(app.aim < 0 and app.status_l.text.contains("truce partner"), "the mouse over a truce partner's land offers no attack (%s)" % app.status_l.text)
+	app._break_ms = -100000
+	var near: Vector2 = app.view.cell_pos(own).lerp(at, 0.45)
+	_ok(app._target_at(own, near, false) in [0, 2], "(your side of their border)")
+	if app._target_at(own, near, false) == 2:
+		app._on_map(own, near)
+		_ok(app._break_armed() and app.status_l.text.begins_with("Truce with"), "a tap on your side of a truce border asks to break it (%s)" % app.status_l.text)
+	app._break_ms = -100000
+	# Boats: with all of them out, a far shore says so.
+	s._tr[1] = 400.0
+	var shore := -1
+	var sent := 0
+	for i in s.w * s.h:
+		if s.is_shore(i) and int(s.owner[i]) == 0:
+			s._set_owner(i, 1)   # a coast to leave from
+			break
+	for i in range(s.w * s.h - 1, -1, -1):
+		if int(s.owner[i]) != 0 or not s.is_shore(i):
+			continue
+		if sent < s.boat_limit(1):
+			sent += 1 if s.boat(1, i, 0.1) else 0
+		elif shore < 0:
+			for k in app.view.cells_near(app.view.cell_pos(i), app.view.reach(1.3)):   # a rival's shore, not on your border
+				if s.terrain[int(k)] != LfSim.SEA and int(s.owner[int(k)]) == 0:
+					s._set_owner(int(k), 3)
+			if app._target_at(i, app.view.cell_pos(i), false) < 0:
+				shore = i
+	_ok(sent == s.boat_limit(1) and app._boats_out(shore), "all %d boats are out" % sent)
+	app.build_kind = ""
+	app.truce_mode = false
+	app._on_map(shore, app.view.cell_pos(shore))
+	_ok(app.status_l.text.contains("boats out at most") or _toasted("%d boats out at most. Wait for one to land" % s.boat_limit(1)), "another shore says all boats are out (%s)" % app.status_l.text)
+	_clear_toasts()
+	_attach(app, was)
+
+
 func _end_extras(app) -> void:
 	## The end card's XP block and the replay.
 	var had_xp: bool = app.paid.has("xp") and bool(app.paid.get("ok", true))
@@ -2032,6 +2141,14 @@ func _end_extras(app) -> void:
 	_ok(app.replay.playing and app.replay_done_b.text == "Skip" and app.view.painted > pc0, "frames paint as it plays (%d cells) and Skip is offered" % (app.view.painted - pc0))
 	_ok(app.replay_scrub.value > 0.1 and app.replay_scrub.value < 0.5 and app.replay_l.text.contains(":"), "the bar tracks it (%.2f, %s)" % [app.replay_scrub.value, app.replay_l.text])
 	await _fit("Replay", app)
+	# r8: the replay's map is fitted again when its space changes.
+	var room: Vector2 = app.view.size
+	app.view.size = Vector2(room.x, room.y * 0.7)
+	await _settle(0.1)
+	var foot: float = app.view.origin.y + app.view.img.get_size().y * app.view.r / app.view._ir
+	_ok(foot <= app.view.size.y + 1.0, "a smaller space refits the replay's map (its foot at %.0f of %.0f)" % [foot, app.view.size.y])
+	app.view.size = room
+	await _settle(0.1)
 	await _shot("replay")
 	await _click(app.replay_done_b)
 	_ok(not app.replaying and app.card.visible and not app.view.replay_on and not app.replay_box.visible, "Skip goes back to the end card")

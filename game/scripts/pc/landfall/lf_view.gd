@@ -592,6 +592,13 @@ func pull() -> int:
 	## Paints the cells that changed hands since the last call (and the
 	## cells round them, whose edges depend on them), starting each one's
 	## fade. Returns how many changed. The upload waits for _draw.
+	if replay_on and _need_full and sim != null:
+		# r8: the space changed (a turn, a resize): the replay's map fits it too.
+		_need_full = false
+		_fit()
+		if img != null:
+			_paint_all()
+			queue_redraw()
 	if sim == null or replay_on:
 		return 0
 	var dirty: PackedInt32Array = sim.take_dirty()

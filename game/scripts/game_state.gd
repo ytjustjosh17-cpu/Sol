@@ -9752,6 +9752,9 @@ func _process(delta: float) -> void:
 				set(k, float(get(k)) - back)
 		if float(lf.get("b_until", 0.0)) > tnow:
 			lf["b_until"] = float(lf["b_until"]) - back   # 1.11: Landfall's x2 too
+		var lo: Dictionary = lf.get("open", {})
+		if float(lo.get("at", 0.0)) > 0.0:
+			lo["at"] = float(lo["at"]) - back   # r8: an open match keeps its age (a win paid nothing: "Too short to count")
 	_last_now = tnow
 	# A6: a slow frame pays the real time it took (the engine caps delta, so
 	# at 5 fps income was 0.67x and a 4 s hitch paid 8%). Up to WALL_PAY_MAX_S;
@@ -14607,7 +14610,7 @@ func lf_quote(diff: String, place: int, out := false) -> float:
 func lf_cap_left() -> float:
 	## What today's Landfall pay can still add, in money: Data.LF_DAY_CAP_H
 	## hours of lf_income(), less what today's matches and bonuses took.
-	var used := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) == _today() else 0.0
+	var used := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) >= _today() else 0.0   # r8: >=, as plays and bonuses: a clock set back over midnight never frees the cap
 	return lf_income() * maxf(0.0, Data.LF_DAY_CAP_H - used)
 
 
@@ -14713,9 +14716,9 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 		lf["b_day"] = today
 		lf["b_used"] = false
 	if pay + bonus > 0.0:
-		var ph0 := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) == today else 0.0
+		var ph0 := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) >= today else 0.0
 		lf["ph"] = minf(Data.LF_DAY_CAP_H, ph0 + (pay + bonus) / lf_income())   # 1.12.x: the day's cap
-		lf["ph_day"] = today
+		lf["ph_day"] = maxi(today, int(lf.get("ph_day", -1)))
 		_pay(pay + bonus)   # a reward (Auto deposit banks it)
 		_bump("lf_paid", pay + bonus)
 	lf["xp"] = mini(1000000000, int(lf.get("xp", 0)) + int(xq["xp"]))
@@ -14822,7 +14825,7 @@ static func lf_tot_clean(v) -> Dictionary:
 		var src: Dictionary = d[k] if typeof(d.get(k)) == TYPE_DICTIONARY else {}
 		for m in Data.LF_MAPS:
 			if _num(src.get(m)) and is_finite(float(src[m])) and float(src[m]) >= 1.0:
-				out[k][m] = mini(1000000000, int(float(src[m]))) if k == "by_map" else clampi(int(float(src[m])), 1, 12)
+				out[k][m] = mini(1000000000, int(float(src[m]))) if k == "by_map" else clampi(int(float(src[m])), 1, 13)
 	return out
 
 
