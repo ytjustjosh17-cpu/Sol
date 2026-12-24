@@ -72,6 +72,14 @@ func _init() -> void:
 	super("Blackjack", true)
 
 
+func short_board() -> Control:
+	return _table
+
+
+func board_least() -> float:
+	return LOW_TABLE   # the dealer's hand over yours, not touching
+
+
 func build_game() -> void:
 	_table = TableView.new()
 	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -462,7 +470,7 @@ func _after_move() -> void:
 
 func _settle() -> void:
 	var res := _bj.result()
-	_paid = Game.casino_pay(float(res["payout_total"]), false)
+	_paid = Game.casino_pay(float(res["payout_total"]), false, _staked)
 	_settled = true
 	GameLog.info("casino", "Blackjack: staked %s, back %s" % [Game.money(_staked), Game.money(_paid)])
 
@@ -515,6 +523,10 @@ func left_payout() -> float:
 	while not c.is_over():
 		c.stand()
 	return float(c.result()["payout_total"])
+
+
+func left_stake() -> float:
+	return _staked
 
 
 func _stand_out(say: bool) -> void:
@@ -1639,6 +1651,9 @@ static func draw_card(ci: CanvasItem, r: Rect2, card: Dictionary, up: bool, shad
 		var o := Vector2.ZERO if turn else r.position
 		var ox := o.x + w * 0.035
 		ci.draw_string(UI.DISPLAY, Vector2(ox, o.y + h * 0.04 + float(fs) * 0.82), rank, HORIZONTAL_ALIGNMENT_CENTER, iw, fs if rank != "10" else int(fs * 0.86), col)
+		if rank == "Q":   # Tanker's Q has next to no tail: on a small card it read as 0
+			var qc := Vector2(ox + iw * 0.5, o.y + h * 0.04 + float(fs) * 0.82)
+			ci.draw_line(qc + Vector2(0.0, -0.24) * float(fs), qc + Vector2(0.3, 0.04) * float(fs), col, maxf(1.5, float(fs) * 0.12), true)
 		draw_suit(ci, suit, Vector2(ox + iw * 0.5, o.y + h * 0.04 + float(fs) * 1.3), w * 0.12, col)
 		if turn:
 			ci.draw_set_transform(Vector2.ZERO, 0.0)

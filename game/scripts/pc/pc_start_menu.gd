@@ -12,6 +12,7 @@ signal turn_off
 const FILL := UI.WINDOW   # the panel: Sol's dark teal (frames and buttons stay grey)
 var panel: Control
 var rows: Array = []   # the row buttons, in order
+var _head := 0.0       # the header's height (0: no room for one)
 
 
 func _init() -> void:
@@ -26,14 +27,14 @@ func build(apps: Array, at_bottom: float) -> void:
 	## `at_bottom` (the taskbar's top), at the left.
 	var row_h := 32.0 if Kit.desktop else 52.0
 	var w := 236.0 if Kit.desktop else 252.0
-	var head_h := head_h()
+	_head = head_h()
 	panel = Control.new()
 	panel.name = "Panel"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.set_meta("keep_stop", true)   # a press on the panel never reaches the catcher (it would close)
 	panel.draw.connect(_draw_panel)
 	add_child(panel)
-	var y := 3.0 + head_h + 6.0
+	var y := 3.0 + _head + 6.0
 	var items: Array = []
 	for id in apps:
 		items.append([id, PcApi.app_name(id)])
@@ -56,8 +57,16 @@ func build(apps: Array, at_bottom: float) -> void:
 	# At least one row shows (sideways at Extra text the header and Turn off
 	# leave less): the list still scrolls to every app.
 	var room := maxf(at_bottom - y0 - 9.0 - row_h - 6.0, row_h)
+	if not Kit.desktop and room < row_h * 1.5 and row_h * app_rows > room:
+		# r8: a split screen: the apps get the header's room, so more than one
+		# row shows (it looked like the whole list).
+		y0 -= _head
+		_head = 0.0
+		room = maxf(at_bottom - y0 - 9.0 - row_h - 6.0, row_h)
 	var scroll: ScrollContainer = null
 	if row_h * app_rows > room:
+		if not Kit.desktop and room >= row_h * 1.5:
+			room = (floorf(room / row_h - 0.5) + 0.5) * row_h   # r8: half a row shows, so it reads as a list that goes on
 		scroll = ScrollContainer.new()
 		scroll.name = "Scroll"
 		scroll.scroll_deadzone = 10   # a finger wobbling on a tap is not a scroll
@@ -126,16 +135,17 @@ func _draw_panel() -> void:
 	var r := Rect2(Vector2.ZERO, panel.size)
 	PcLook.bevel(panel, r, true, FILL)
 	# The header: the red sun rising over a teal strip, the OS name beside it.
-	var head := Rect2(3, 3, r.size.x - 6, head_h())
-	panel.draw_rect(head, PcLook.TITLE_ON, true)
-	panel.draw_rect(Rect2(head.position.x, head.end.y - 1.0, head.size.x, 1.0), Color(UI.TEXT, 0.18), true)
-	var sr := head.size.y * 0.24
-	SunMark.paint(panel, Vector2(head.position.x + 12.0 + sr, head.get_center().y), sr)
-	var fs := UI.FS_BODY if not Kit.desktop else Kit.fs_body()
-	var f: Font = UI.DISPLAY
-	var txt := PcApi.os_name().to_upper()
-	var ty := head.get_center().y + (f.get_ascent(fs) - f.get_descent(fs)) * 0.5
-	panel.draw_string(f, Vector2(head.position.x + 24.0 + sr * 2.0, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+	if _head > 0.0:
+		var head := Rect2(3, 3, r.size.x - 6, _head)
+		panel.draw_rect(head, PcLook.TITLE_ON, true)
+		panel.draw_rect(Rect2(head.position.x, head.end.y - 1.0, head.size.x, 1.0), Color(UI.TEXT, 0.18), true)
+		var sr := head.size.y * 0.24
+		SunMark.paint(panel, Vector2(head.position.x + 12.0 + sr, head.get_center().y), sr)
+		var fs := UI.FS_BODY if not Kit.desktop else Kit.fs_body()
+		var f: Font = UI.DISPLAY
+		var txt := PcApi.os_name().to_upper()
+		var ty := head.get_center().y + (f.get_ascent(fs) - f.get_descent(fs)) * 0.5
+		panel.draw_string(f, Vector2(head.position.x + 24.0 + sr * 2.0, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
 	# The rule above Turn off.
 	if rows.size() >= 2:
 		var last: Control = rows[-1]

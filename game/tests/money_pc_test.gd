@@ -84,6 +84,7 @@ func _run() -> void:
 	_x2_never_lifts_caps()
 	await _slow_double_taps()
 	await _lock_row_whole()
+	await _loan_words()
 	await _below_zero()
 	await _mail_delete_once()
 	await _take_card_updates()
@@ -93,6 +94,8 @@ func _run() -> void:
 		await _homes_double_click()
 		await _take_stays_one_video()
 		await _close_sends_cloud()
+	# Last: it switches games, which the pages above don't expect.
+	await _r8_cloud()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -393,6 +396,47 @@ func _has_text(n: Node, t: String) -> bool:
 	return false
 
 
+func _r8_cloud() -> void:
+	## Round 8. An answer that comes after the game changed belongs to the game
+	## that was sent: it once linked the other game to this code, and that
+	## game's next save replaced this one in the cloud.
+	var cs = CloudSync.me
+	var fake: FakeCloud = cs._net
+	var code := "ABCDEFGHJK"
+	fake.wait = 0.0
+	g.restore_guard = true
+	var first: int = g.slot
+	var started: float = g.started_at
+	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	fake.wait = 0.4
+	cs._auto_save()
+	var why: String = g.switch_slot(2)
+	await create_timer(0.8).timeout
+	_ok(why == "" and CloudSync.link().is_empty(), "cloud: an answer after a switch of game doesn't link the other game (%s %s)" % [why, str(CloudSync.link().get("code", ""))])
+	_ok(g.switch_slot(first) == "" and g.started_at == started and CloudSync.seen() == int(FakeCloud.held[code]["n"]), "cloud: the game that was sent has the new number")
+	# The same for a newer save found (409): the choice is the sent game's.
+	FakeCloud.held[code]["n"] = int(FakeCloud.held[code]["n"]) + 1
+	FakeCloud.held[code]["id"] = "other"
+	cs._auto_save()
+	g.switch_slot(2)
+	await create_timer(0.8).timeout
+	_ok(CloudSync.conflict().is_empty() and CloudSync.link().is_empty(), "cloud: nor does another game get its question")
+	g.switch_slot(first)
+	_ok(not CloudSync.conflict().is_empty(), "cloud: the question waits with the game that was sent")
+	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	fake.wait = 0.0
+	g.delete_slot(2)
+	# A clock that was ahead once, then put right: automatic saves carry on.
+	var c := ConfigFile.new()
+	c.load(CloudSync.CFG)
+	c.set_value(CloudSync._sec(), "at", Time.get_unix_time_from_system() + 86400.0 * 30.0)
+	c.save(CloudSync.CFG)
+	_ok(cs._auto_due(CloudSync.LEAVE_GAP_S), "cloud: a last save dated ahead of the clock doesn't stop automatic saves")
+	CloudSync.set_link(code, true, int(FakeCloud.held[code]["n"]))
+	# Move: a cloud code that starts S2 is a cloud code, not a broken backup code.
+	_ok(MoveDevice.kind("S2ABC-DEFGH") == "cloud" and MoveDevice.kind("s2abcdefgh") == "cloud" and MoveDevice.kind(g.short_code()) == "backup", "cloud: a move code starting S2 is read as a cloud code")
+
+
 func _button(n: Node, t: String) -> Button:
 	for b in n.find_children("*", "Button", true, false):
 		if (b as Button).text == t and (b as Button).is_visible_in_tree():
@@ -552,7 +596,35 @@ func _lock_row_whole() -> void:
 	main.push(p)
 	await create_timer(0.6).timeout
 	_ok(p._lock_row.sub_l.autowrap_mode == p._convert.sub_l.autowrap_mode and p._lock_row.sub_l.autowrap_mode != TextServer.AUTOWRAP_OFF, "a coin's Lock row wraps (%d)" % p._lock_row.sub_l.autowrap_mode)
+	# With some locked and some free, the % a day sits by "Locked", not after "Free".
+	var sym := String(Data.COINS[0][0])
+	g.cash = 1.0e6
+	g.buy_asset("coin", sym, 2.0e4)
+	g.stake(sym, 0.5)
+	p.refresh()
+	await process_frame
+	_ok(p._lock_row.sub_l.text.contains("a day · Free "), "a locked coin's rate comes before what is free (%s)" % p._lock_row.sub_l.text)
 	main.pop()
+	await create_timer(0.7).timeout
+
+
+func _loan_words() -> void:
+	## A computer's running loan says it in whole sentences.
+	if not kit.desktop:
+		return
+	while not g.loan().is_empty():
+		g.cash = 1.0e12
+		g.pay_loan(g.loan_owed())
+	g.bank["terms"] = []
+	g.take_loan(minf(1000.0, g.loan_limit()))
+	main.show_page(main.SEC_BANK)
+	await create_timer(0.6).timeout
+	var p = main._pages[main.SEC_BANK]
+	p.refresh()
+	_ok(not g.loan().is_empty() and p._loan_line.text.contains("Paying part cuts interest too."), "the PC's loan line reads as sentences (%s)" % p._loan_line.text)
+	g.cash = 1.0e12
+	g.pay_loan(g.loan_owed())
+	main.show_page(0)
 	await create_timer(0.7).timeout
 
 

@@ -40,7 +40,7 @@ func build() -> void:
 	if tc != null:
 		body = tc.right
 	section("Older copies of this game")
-	var note := UI.label("Sol keeps copies itself. None undo a bet, trade or upload.", Kit.fs_secondary(), UI.sub())
+	var note := UI.label("Sol keeps copies itself. None can undo a bet, trade or upload.", Kit.fs_secondary(), UI.sub())
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(note)
 	_copies = card()

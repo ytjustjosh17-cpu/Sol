@@ -131,7 +131,7 @@ func _geo() -> Dictionary:
 	if Kit.desktop:
 		# A computer's card is much bigger: the tower grows with it, so it
 		# never stands small in a wide sky.
-		tw = clampf(minf(w * 0.3, h * 0.26), 170.0, 360.0)
+		tw = clampf(minf(w * 0.3, h * 0.26), minf(170.0, w * 0.45), 360.0)   # a card squeezed by the side panel keeps its tower inside
 	var tx := w * 0.6 - tw / 2.0
 	var top := h * (0.27 - 0.025 * float(tier))   # the tower gets taller with each wealth tier
 	var win_w := tw * 0.125

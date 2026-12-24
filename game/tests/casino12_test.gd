@@ -45,6 +45,11 @@ func _run() -> void:
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
+	if "--wheel2" in OS.get_cmdline_user_args():   # just the wheel and follow-up checks
+		await _wheel2()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	if "--short" in OS.get_cmdline_user_args():   # just the 320 x 568 check (quick to rerun)
 		await _short_phone()
 		print("Failures: ", fails)
@@ -61,6 +66,7 @@ func _run() -> void:
 	await _round8()
 	await _round8_screens()
 	await _short_phone()
+	await _wheel2()
 	await _locked_lobby()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -1119,7 +1125,7 @@ func _cards_round7(main: Node) -> void:
 	vp._hold_until = 0
 	vp._on_go()
 	await create_timer(1.2).timeout
-	_ok(String(vp._result.text) == "Capped: %s back" % g.money_short(cap), "poker: a capped win under the bet says what came back (%s)" % vp._result.text)
+	_ok(String(vp._result.text).ends_with(", bet back") and absf(g.chips() - cap * 10.0) < 0.01, "poker: a tie past the round cap still gives the whole bet back (%s)" % vp._result.text)
 	# Leaving mid-hand says what was paid.
 	vp._bet.value = 100.0
 	vp._hold_until = 0
@@ -1185,6 +1191,7 @@ func _cards_paused(main: Node) -> void:
 		return bp
 	# Paused then killed: the file is what standing pays.
 	var bp = await bj_hand.call()
+	bp._bj.shoe = [card.call("K"), card.call("K", "clubs"), card.call("K", "spades")]   # the dealer busts: a hand that pays, every run
 	var live: float = g.chips()
 	var won: float = float(g.counters.get("casino_won", 0.0))
 	var asked: int = kit.toasts_asked
@@ -1573,7 +1580,7 @@ func _round3() -> void:
 	for i in 6:
 		if float(rc._rm.odds[i]) > float(rc._rm.odds[far]):
 			far = i
-	rc._bet.value = cap / 4.0   # four times this is the cap; the long shot pays 13 times
+	rc._bet.value = cap / 3.0   # a win of three bets is the cap; the long shot pays 13 times
 	rc._rows[far].pressed.emit()
 	_ok(rc._bet._sub.visible and rc._bet._warn and rc._go.text.begins_with("Back car %d " % (far + 1)), "races: picking a long shot says its win is capped, at once ('%s', '%s')" % [rc._bet._sub.text, rc._go.text])
 	_ok(rc.full_pay_x() == g.casino_net(float(rc._rm.odds[far])), "races: Max and the typed 'max' go by the picked car's odds")
@@ -1810,7 +1817,7 @@ func _round8() -> void:
 		said.append([cp._go.text, g.chips() - c1])
 		cp._process(CrashMath.time_to(10.0) - 0.9)
 		if x > 10.0:
-			_ok(cp._running and bool(cp._round["paid"]) and absf(float(cp._round["got"]) - g.casino_net(1000.0)) < 0.01 and cp._go.text == "Skip", "crash: the target pays as the climb passes it (%.2f)" % float(cp._round.get("got", 0.0)))
+			_ok(cp._running and bool(cp._round["paid"]) and absf(float(cp._round["got"]) - g.casino_net(1000.0, 100.0)) < 0.01 and cp._go.text == "Skip", "crash: the target pays as the climb passes it (%.2f)" % float(cp._round.get("got", 0.0)))
 			cp._skip()
 		else:
 			_ok(not cp._running and not bool(cp._round["paid"]), "crash: a climb that ends below the target pays nothing")
@@ -1827,8 +1834,12 @@ func _round8() -> void:
 		g.ui["crash_round"] = {"crash": r[0], "stake": 100.0, "target": r[1], "paid": r[2]}
 		var c2: float = g.chips()
 		var got: float = g.settle_crash_round()
-		var due: float = g.casino_net(1000.0) if r[0] >= r[1] and r[1] > 0.0 and not r[2] else 0.0
+		var due: float = g.casino_net(1000.0, 100.0) if r[0] >= r[1] and r[1] > 0.0 and not r[2] else 0.0
 		_ok(absf(got - due) < 0.01 and absf(g.chips() - c2 - got) < 0.01 and g.settle_crash_round() == 0.0, "crash: closed on a climb to %s with Auto stop %s%s pays %.0f, once" % [r[0], r[1], ", already paid," if r[2] else "", got])
+	var big: float = g.casino_max_win() * 3.0
+	g.ui["crash_round"] = {"crash": 12.0, "stake": big, "target": 2.0, "paid": false}
+	var back2: float = g.settle_crash_round()
+	_ok(absf(back2 - big - minf(big * (2.0 * (1.0 - Data.JP_TRIM) - 1.0), g.casino_max_win())) < big * 1e-6, "crash: closed on a win over the limit, the stake comes back on top of it (%.2f of the bet)" % (back2 / big))
 	# A bet a hair over all your chips is all of them.
 	g.casino["chips"] = 100.0095
 	_ok(g.casino_stake(100.01) and g.chips() == 0.0, "casino: a bet a hair over your chips takes them all, never below zero (%s)" % str(g.chips()))
@@ -1919,3 +1930,265 @@ func _bj_apart(pg) -> bool:
 			foot = maxf(foot, y + pg.CARD.y)
 	print("INFO  dealer to %.0f, yours %.0f to %.0f, table %.0f" % [dealer, mine, foot, t.size.y])
 	return dealer > 0.0 and mine >= dealer and foot <= t.size.y - 24.0
+
+
+func _sheet_words(n: Node) -> String:
+	var out := ""
+	for l in n.find_children("*", "Label", true, false):
+		out += (l as Label).text + "\n"
+	return out
+
+
+func _slice_under(angle: float) -> int:
+	## Worked out from Data alone: slices as wide as their chances, clockwise
+	## from the pointer on an unturned wheel.
+	var total := 0.0
+	for w in Data.WHEEL:
+		total += float(w[2])
+	var f := fposmod(-angle / TAU, 1.0) * total
+	for i in Data.WHEEL.size():
+		f -= float(Data.WHEEL[i][2])
+		if f < 0.0:
+			return i
+	return Data.WHEEL.size() - 1
+
+
+func _wheel2() -> void:
+	## The wheel shows its real chances; slot swings are explained; a bought
+	## bonus behind its price gets no big-win show; Back stops autospin at
+	## once; a cut win says so; a jackpot stays in the pot's figure and waits
+	## for its own Plinko ball; the roulette wheel fits its room.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	for c in root.get_children():
+		if c.name == "Main" or c.has_method("show_page"):
+			c.queue_free()
+	await create_timer(0.3).timeout
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.reduce_motion = true
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.recalc()
+	g.buy_chips(5.0e6)
+	main.show_page(3)
+	await create_timer(0.5).timeout
+
+	# The wheel: the slice under the pointer, by real chance, is the one paid.
+	seed(11)
+	WheelSheet.open()
+	await create_timer(0.6).timeout
+	var ws = _find_sheet(root)
+	var seen := {}
+	var wrong := 0
+	var spins := 0
+	while spins < 300 and seen.size() < Data.WHEEL.size():
+		g.casino["wheel_day"] = -1
+		ws._won = {}
+		ws._spin()
+		while ws._won.is_empty():
+			await process_frame
+		var idx := int(ws._won["index"])
+		seen[idx] = true
+		if _slice_under(ws._view.angle) != idx:
+			wrong += 1
+		spins += 1
+	_ok(seen.size() == Data.WHEEL.size(), "wheel: every slice came up (%d of %d in %d spins)" % [seen.size(), Data.WHEEL.size(), spins])
+	_ok(wrong == 0, "wheel: the pointer lands in the slice paid, drawn at its real chance (%d of %d wrong)" % [wrong, spins])
+	_ok(_sheet_words(ws).contains("Bigger slices come up more often"), "wheel: the sheet says what the sizes mean")
+	kit.close_top()
+	await create_timer(0.4).timeout
+	# Short windows: Spin is in view, whole, with nothing scrolled.
+	for sz in [Vector2i(360, 400), Vector2i(640, 360)]:
+		root.size = sz
+		kit.relayout()
+		await create_timer(0.4).timeout
+		g.casino["wheel_day"] = -1
+		WheelSheet.open()
+		await create_timer(0.6).timeout
+		ws = _find_sheet(root)
+		var box: Rect2 = ws._btn.get_viewport().get_visible_rect()
+		var up: Node = ws._btn.get_parent()
+		while up is Control:
+			if up is ScrollContainer:
+				box = box.intersection((up as Control).get_global_rect())
+			up = up.get_parent()
+		_ok(box.grow(0.5).encloses(ws._btn.get_global_rect()) and ws._btn.text == "Spin for free", "wheel: Spin is in view at %s (%s in %s)" % [sz, ws._btn.get_global_rect(), box])
+		ws._spin()
+		while ws._won.is_empty():
+			await process_frame
+		_ok(ws._btn.get_global_rect().size.y > 40.0 and box.grow(0.5).encloses(ws._btn.get_global_rect()), "wheel: and stays there after a spin (%s)" % sz)
+		kit.close_top()
+		await create_timer(0.4).timeout
+	root.size = Vector2i(390, 844)
+	kit.relayout()
+	await create_timer(0.4).timeout
+	seed(CasinoGame.test_seed)
+
+	# Each slot's rules say what its swings mean.
+	var math_script = load("res://scripts/casino/slot_math.gd")
+	for id in ["classic", "neon", "vault"]:
+		var sp = load("res://scripts/slots_page.gd").new(id)
+		main.set("_last_push_ms", -100000)
+		main.push(sp)
+		await create_timer(0.8).timeout
+		sp._show_paytable()
+		await create_timer(0.5).timeout
+		var word := String(math_script.THEMES[id]["volatility"])
+		_ok(_sheet_words(kit._stack.back()["root"]).contains(word + " swings: "), "%s: the rules say what %s swings means" % [id, word.to_lower()])
+		kit.close_top()
+		await create_timer(0.4).timeout
+		main.pop()
+		await create_timer(0.5).timeout
+
+	# A bought feature still behind its price: no banner, confetti or tier.
+	g.reduce_motion = false
+	var bp = load("res://scripts/slots_page.gd").new("classic")
+	main.set("_last_push_ms", -100000)
+	main.push(bp)
+	await create_timer(0.8).timeout
+	var tb: float = bp.total_bet()
+	var confetti := func() -> int:
+		var n := 0
+		for c in kit.get_children():
+			if c is Confetti and not c.is_queued_for_deletion():
+				n += 1
+		return n
+	for c in kit.get_children():
+		if c is Confetti:
+			c.free()
+	bp._free_cost = tb * 1000.0
+	bp._free_n = 1000
+	bp._free_line = bp.line_bet()
+	bp._free_won = tb * 100.0
+	bp._free_left = 0
+	bp._busy = true
+	bp._machine._banner = ""
+	bp._last = {"free": true, "paid": tb * 100.0, "total_bet": tb, "free_spins_awarded": 0}
+	bp._on_stopped()
+	_ok(bp._machine._banner == "" and confetti.call() == 0, "bought bonus behind its price: a 100x spin gets no banner or confetti (%s, %d)" % [bp._machine._banner, confetti.call()])
+	_ok(bp._bonus_sum != null and bp._bonus_sum.tier == "", "slots: a bought bonus that paid under its price has no win tag (%s)" % (bp._bonus_sum.tier if bp._bonus_sum else "none"))
+	await create_timer(3.0).timeout
+
+	# A win the machine's own limit cut says so.
+	kit._toast_q.clear()
+	if kit._toast != null and is_instance_valid(kit._toast):
+		kit._toast.free()
+	kit._toast = null
+	g.casino_capped = false
+	bp._busy = true
+	bp._last = {"free": false, "paid": tb * 500.0, "total_bet": tb, "free_spins_awarded": 0, "capped": true}
+	bp._on_stopped()
+	var said: String = String(kit._toast.get_meta("text", "")) if kit._toast != null else ""
+	_ok((said + str(kit._toast_q)).contains("Max win reached: 500"), "slots: a cut win says so (%s)" % said)
+	await create_timer(2.5).timeout
+
+	# The pot's figure doesn't drop before the win is shown.
+	g.casino["pot_h"] = 5.0
+	g.jp_force = 1
+	g.casino_stake(g.casino_ref_bet())
+	bp.status.set_chips(g.chips())
+	_ok(g.jackpot_pending() > 0.0 and bp.status.jp_l.text != "Jackpot %s ›" % g.money_short(g.jackpot_pot()), "status row: a jackpot not yet shown stays in the pot's figure (%s)" % bp.status.jp_l.text)
+	g.settle_jackpot()
+	main.pop()
+	await create_timer(0.6).timeout
+
+	# Back during autospin's gap: nothing more is charged while it slides away.
+	g.ui["casino_quick"] = true   # Quick spins: the gap is well inside the slide
+	for path in ["res://scripts/slots_page.gd", "res://scripts/forge_page.gd"]:
+		g.buy_chips(1.0e6)
+		var ap = load(path).new("classic") if path.ends_with("slots_page.gd") else load(path).new()
+		main.set("_last_push_ms", -100000)
+		main.push(ap)
+		await create_timer(0.8).timeout
+		for go in 8:   # (a big win or free spins stop autospin by themselves: go again)
+			ap._start_auto(10)
+			while ap._busy:
+				await process_frame
+			if ap.auto_on:
+				break
+			if ap.get("_free_left") != null:
+				ap._free_left = 0
+		var live: bool = ap.auto_on
+		var chips0: float = g.chips()
+		main.pop()
+		await create_timer(1.2).timeout
+		_ok(live and g.chips() >= chips0 - 0.001, "%s: Back in autospin's gap charges no more (%s to %s)" % [path.get_file(), g.money(chips0), g.money(g.chips())])
+
+	g.ui["casino_quick"] = false
+
+	# Sun Forge: a bought feature under its price has no tag either.
+	g.reduce_motion = true
+	g.buy_chips(5.0e6)
+	var fp = load("res://scripts/forge_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(fp)
+	await create_timer(0.8).timeout
+	var found := false
+	for i in 60:
+		var bet: float = fp.bet()
+		var c0: float = g.chips()
+		if not fp.buy_now(bet):
+			break
+		var paid := float(fp._last.get("paid", 0.0))
+		var cost: float = fp.math.buy_cost(bet)
+		while fp._busy:
+			await process_frame
+		if paid <= cost and paid >= bet * 5.0:
+			found = true
+			_ok(fp._bonus_sum != null and fp._bonus_sum.tier == "", "forge: a buy that paid %.0fx for a %.0fx price has no win tag (%s)" % [paid / bet, cost / bet, fp._bonus_sum.tier if fp._bonus_sum else "none"])
+			break
+	_ok(found, "forge: a losing buy of 5x or more came up")
+	main.pop()
+	await create_timer(0.6).timeout
+
+	# Plinko: the jackpot waits for the ball that won it.
+	g.reduce_motion = false
+	var pp = load("res://scripts/plinko_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(pp)
+	await create_timer(0.8).timeout
+	pp._on_drop()
+	g.jp_force = 1
+	pp._on_drop()
+	pp._on_drop()
+	var balls: Array = pp._board.balls
+	_ok(balls.size() == 3 and not balls[0]["gold"] and balls[1]["gold"] and not balls[2]["gold"], "plinko: only the ball that won the jackpot is gold")
+	pp._board.set_process(false)
+	var first: Dictionary = balls[0]
+	balls.erase(first)
+	pp._on_landed(int(first["slot"]), float(first["paid"]), float(first["bet"]))
+	_ok(g.jackpot_pending() > 0.0, "plinko: an earlier ball landing doesn't show the jackpot")
+	pp._board.set_process(true)
+	while not pp._board.balls.is_empty():
+		await process_frame
+	_ok(g.jackpot_pending() <= 0.0, "plinko: its own ball pays it")
+	kit.close_top()
+	await create_timer(4.0).timeout
+	main.pop()
+	await create_timer(0.6).timeout
+
+	# Roulette at 320 x 568, Extra text: the spinning wheel stays in its room.
+	g.ui["text_size"] = 1.3
+	root.size = Vector2i(320, 568)
+	kit.relayout()
+	await create_timer(0.5).timeout
+	var rp = load("res://scripts/roulette_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(rp)
+	await create_timer(0.8).timeout
+	rp._show_wheel(true)
+	await create_timer(0.5).timeout
+	var room: Rect2 = rp._over.get_global_rect().grow(0.5)
+	var wr: Rect2 = rp._wheel.get_global_rect()
+	_ok(room.encloses(wr) and wr.size.x > 60.0, "roulette: the spinning wheel fits its room (%d in %d x %d)" % [int(wr.size.x), int(room.size.x), int(room.size.y)])
+	g.ui["text_size"] = 1.0
+	main.queue_free()
+	await create_timer(0.3).timeout

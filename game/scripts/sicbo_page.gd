@@ -262,6 +262,14 @@ func _wants_full(land: bool) -> bool:
 	return _frame_w() - DESK_GAP - DESK_RAIL_W >= FULL_MIN_W
 
 
+func short_board() -> Control:
+	return _board
+
+
+func board_least() -> float:
+	return 184.0   # three rows to tap
+
+
 func layout_changed_game(land: bool) -> void:
 	## Sideways (or a computer's rail) the result line, the tabs and the
 	## jackpot line go to the side column, so the felt gets the height.
@@ -567,9 +575,9 @@ func _what_pays(key: String) -> String:
 	var outs: Array = []
 	if kind == "single":
 		for x in SicBoMath.SINGLE_PAYS:
-			outs.append(Game.money_short(Game.casino_net(_chip * float(int(x) + 1))))
+			outs.append(Game.money_short(Game.casino_net(_chip * float(int(x) + 1), _chip)))
 		return "%s · %s pays %s" % [Cell.long_name(kind, arg), c, " or ".join([", ".join(outs.slice(0, 2)), outs[2]])]
-	return "%s · %s pays %s" % [Cell.long_name(kind, arg), c, Game.money_short(Game.casino_net(_chip * float(SicBoMath.back_x(kind, arg))))]
+	return "%s · %s pays %s" % [Cell.long_name(kind, arg), c, Game.money_short(Game.casino_net(_chip * float(SicBoMath.back_x(kind, arg)), _chip))]
 
 
 func _tip_cells() -> void:
@@ -653,8 +661,7 @@ func _update_marks() -> void:
 
 func _warn_cap() -> void:
 	## The felt takes any bet, so it says before the roll when the table's best
-	## result would be cut by a round's cap (else a win could pay under the bet
-	## with no warning). Once, until a table under the cap has been laid.
+	## result would be cut by a round's cap (a surprise otherwise). Once, until a table under the cap has been laid.
 	if _bets.is_empty():
 		return
 	var list := _bets_list()
@@ -664,8 +671,8 @@ func _warn_cap() -> void:
 			for c in range(b, 7):   # the order of the dice never changes a pay
 				best = maxf(best, SicBoMath.settle(list, [a, b, c]))
 	if not Game.night_active():
-		best *= 1.0 - Data.JP_TRIM   # the cap is on what is paid
-	var note := CasinoGame.cap_note(best, 1.0)
+		best *= 1.0 - Data.JP_TRIM   # what is really paid
+	var note := CasinoGame.cap_note_for(best - bets_total(_bets))
 	if note != "" and not _said_cap:
 		Kit.toast(note)
 	_said_cap = note != ""
@@ -758,7 +765,7 @@ func _on_roll() -> void:
 		Motion.shake(_roll_b)
 		return
 	var dice := _math.roll()
-	var paid := Game.casino_pay(SicBoMath.settle(_bets_list(), dice))
+	var paid := Game.casino_pay(SicBoMath.settle(_bets_list(), dice), true, total)
 	GameLog.info("casino", "Sic Bo %s: bet %s, back %s" % [str(dice), Game.money(total), Game.money(paid)])
 	_last_bets = _bets.duplicate(true)
 	_shown_chips = before - total

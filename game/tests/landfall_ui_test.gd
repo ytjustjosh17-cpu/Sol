@@ -302,6 +302,8 @@ func _run() -> void:
 	await _sideways()
 	await _small_screens()
 	await _desk_leaving()
+	await _desk_quit()
+	await _first_and_pay()
 	await _leaks()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -350,6 +352,10 @@ func _tips(app) -> void:
 	_ok(app.sim.picking() and app.pick_box.is_visible_in_tree() and not app.tip_panel.visible, "a match opens on the spawn pick, the tips wait")
 	await _settle(0.5)
 	await _unheld(app)
+	# Your first match ever: no countdown, the pick waits for you.
+	for k in 14:
+		app._process(1.0)
+	_ok(app.sim.picking() and app.sim.pick_left() >= app.PICK_S and not app.pick_l.text.contains("Starts in"), "the first match ever waits for you to pick (%s)" % app.pick_l.text)
 	await _click(app.pick_start_b)
 	await _settle(0.1)
 	_ok(not app.sim.picking() and not app.pick_box.visible, "Start begins the match")
@@ -472,6 +478,8 @@ func _words(app) -> void:
 		all += app.tip_text(i) + " "
 	_ok(not all.to_lower().contains("grey") and all.contains("open land"), "the tips call empty land open land, as the status line does")
 	_ok(all.contains("half full"), "the tips say troops grow fastest about half full")
+	var goal := "%d%% of the land to win" % int(round(LfSim.WIN_SHARE * 100.0))
+	_ok(app.tip_text(0).contains(goal) and all.count(goal) == 1, "the first tip says the goal, once (%s)" % app.tip_text(0))
 	if desk:
 		_ok(not all.contains("Tap ") and not all.contains(" tap ") and all.contains("Click open land") and app.tx("Tap land to pick your start") == "Click land to pick your start", "a computer's tips and lines say click, not tap (%s)" % all)
 	else:
@@ -992,6 +1000,127 @@ func _desk_leaving() -> void:
 		_ok(app.build_btn(i).tooltip_text.contains("(key "), "the %s button names its key" % i)
 	app.leave_match()
 	await _settle(0.6)
+
+
+func _desk_quit() -> void:
+	## A computer: quitting mid-match (the window's X, Alt+F4, the sidebar's
+	## Quit) and the Start menu's Turn off ask "Leave match?" first; a second
+	## quit while it is up always goes.
+	if not desk:
+		return
+	var quit_was: Callable = main.quit_fn
+	var quits := [0]
+	main.quit_fn = func(): quits[0] += 1
+	var app = await _open()
+	await _playing(app)
+	g.ui["quit_probe"] = "lf-quit"
+	main.desk_quit()
+	await _settle(0.4)
+	_ok(quits[0] == 0 and app.leave_box.visible and app.sim.paused, "quitting mid-match asks Leave match? first")
+	_ok(FileAccess.get_file_as_string(g.SAVE_PATH).contains("lf-quit"), "and the game is saved already")
+	_ok(g._visit_start >= 0.0, "the visit goes on while it asks")
+	app.keep_playing()
+	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)   # the window's X, Alt+F4
+	await _settle(0.4)
+	_ok(quits[0] == 0 and app.leave_box.visible, "after Keep playing, the window's close asks again")
+	main.desk_quit()
+	await _settle(0.4)
+	_ok(quits[0] == 1, "a second quit while the question is up quits (%d)" % quits[0])
+	app.keep_playing()
+	shell.turn_off.emit()
+	await _settle(0.4)
+	_ok(is_instance_valid(app) and shell.window_of("landfall") != null, "Turn off on a pushed My PC asks too")
+	app = shell.window_of("landfall")
+	if app != null and app.app.leave_box.visible:
+		app.app.leave_match()
+	await _settle(0.6)
+	main.pop()
+	await _settle(0.6)
+	# The real My PC section: behind another section at quit, and Turn off.
+	main.show_page(main.SEC_PC)
+	await _settle(0.8)
+	var sec = main._pages[main.SEC_PC]
+	var was = shell
+	shell = sec.shell
+	app = await _open()
+	await _playing(app)
+	shell.turn_off.emit()
+	await _settle(0.4)
+	_ok(shell.window_of("landfall") != null and app.leave_box.visible and not (g.lf_open() as Dictionary).is_empty(), "Start menu Turn off mid-match asks, the match stays")
+	app.keep_playing()
+	main.show_page(3)
+	await _settle(0.8)
+	quits[0] = 0
+	main._closing = false   # (the quit above only pretended)
+	main.desk_quit()
+	await _settle(0.6)
+	_ok(quits[0] == 0 and main._current == main.SEC_PC and app.leave_box.visible, "quit from another section shows My PC and asks")
+	app.leave_match()
+	await _settle(0.6)
+	main.desk_quit()
+	await _settle(0.3)
+	_ok(quits[0] == 1, "with no match on, quit just quits")
+	main._closing = false
+	shell = was
+	main.quit_fn = quit_was
+	g.ui.erase("quit_probe")
+	main.show_page(0)
+	await _settle(0.6)
+	main.set("_last_push_ms", -100000)
+
+
+func _first_and_pay() -> void:
+	## Home once today's paid matches are used: no match pay, and the bonus
+	## only while one is open. A later match counts its pick down.
+	if page == null or not is_instance_valid(page) or not page.is_inside_tree():
+		page = load("res://scripts/pc/pc_desktop_page.gd").new()
+		page.set_meta("desk_full", true)
+		main.set("_last_push_ms", -100000)
+		main.push(page)
+		await _settle(0.6)
+		shell = page.shell
+	var keep: Dictionary = g.lf.duplicate(true)
+	g.lf["day"] = g._today()
+	g.lf["plays"] = Data.LF_PAID_PER_DAY
+	g.lf["ph"] = 0.0
+	g.lf["won"] = {}
+	var app = await _open()
+	var val: Label = app.full_l.get_node("Value")
+	_ok(val.text == "No match pay today. First win bonuses still pay.", "after the paid matches, an open bonus is named (%s)" % val.text)
+	for d in app.DIFFS:
+		(g.lf["won"] as Dictionary)[d] = g._today()
+	app.refresh_app()
+	_ok(val.text == "No match pay today.", "with every bonus claimed, only the pay line (%s)" % val.text)
+	g.lf["won"] = {}
+	app.refresh_app()
+	if not desk:
+		root.size = Vector2i(320, 568)
+		g.ui["text_size"] = 1.3
+		kit.relayout()
+		await _close(app)
+		app = await _open()
+		val = app.full_l.get_node("Value")
+		app.home_scroll.ensure_control_visible(app.full_l)
+		await _settle(0.3)
+		var font := val.get_theme_font("font")
+		var fs := val.get_theme_font_size("font_size")
+		var widest := 0.0
+		for word in val.text.split(" "):
+			widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		_ok(val.size.x >= widest and val.get_visible_line_count() == val.get_line_count() and _area(app).grow(1.0).encloses(app.full_l.get_global_rect()), "it fits at 320x568 Extra text (%s, %d lines)" % [app.full_l.get_global_rect(), val.get_line_count()])
+		await _shot("home_nopay_320")
+		g.ui["text_size"] = 1.0
+		root.size = Vector2i(390, 844)
+		kit.relayout()
+		await _settle(0.6)
+	# Not your first match: the pick counts down again.
+	await _unheld(app)
+	await _click(app.play_b)
+	_ok(app.pick_l.text.contains("Starts in") and not app.get("_pick_waits"), "a later match counts down (%s)" % app.pick_l.text)
+	app._process(0.25)
+	_ok(app.sim.pick_left() < app.PICK_S, "and the pick's time runs")
+	await _close(app)
+	g.lf = keep
 
 
 func _leaks() -> void:
@@ -1636,6 +1765,7 @@ func _attach(app, sim) -> void:
 	app.view.set_sim(sim)
 	app.feed.clear()
 	app._chip_keys = []
+	app.set("_pick_waits", false)   # a sim put in by hand is not your first match
 	app._was_picking = app._picking()
 	app._hud_acc = 1.0
 	app._update_pick()

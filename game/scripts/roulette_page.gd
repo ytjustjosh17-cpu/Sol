@@ -179,12 +179,9 @@ func build_game() -> void:
 	# tab still fits with no scrolling (no wobbly taps).
 	area.add_theme_constant_override("separation", 6)
 	_wheel = WheelView.new()
-	_wheel.custom_minimum_size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
 	_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
 	_over.add_child(_wheel)
-	_over.resized.connect(func():
-		if _wheel.get_parent() == _over:   # a computer's table holds it at its head
-			_wheel.position = (_over.size - _wheel.size) * 0.5)
+	_over.resized.connect(_fit_over_wheel)
 	if Kit.desktop:
 		# The table under everything (walnut rail, felt, lamps, the rack) and a
 		# layer over the mat for the sweep and the pay fan.
@@ -231,6 +228,14 @@ func build_game() -> void:
 		_again_b.tooltip_text = "Rebet the last spin, or double the table  (R)"
 	# Bets are open: said once across the felt as the table comes up.
 	_banner.show_call("Place your bets", UI.IVORY, 1.1, 0.5, func() -> bool: return not _spinning)
+
+
+func short_board() -> Control:
+	return _board
+
+
+func board_least() -> float:
+	return 184.0   # nearly four rows to tap; the mat scrolls inside it
 
 
 func layout_changed_game(land: bool) -> void:
@@ -515,9 +520,7 @@ func _set_full(on: bool) -> void:
 	else:
 		_move(_wheel, _over)
 		_wheel.visible = true
-		_wheel.custom_minimum_size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
-		_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
-		_wheel.position = (_over.size - _wheel.size) * 0.5
+		_fit_over_wheel()
 		_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_board.custom_minimum_size.y = 0.0
 		_mat_panel.add_theme_stylebox_override("panel", UI.box(UI.FELT, 16, 0, 0))
@@ -534,6 +537,18 @@ func _set_full(on: bool) -> void:
 	_layout_mat()
 	area.queue_redraw()
 	_relayout_soon()
+
+
+func _fit_over_wheel() -> void:
+	## The wheel over the mat, no bigger than the room there: at a full 260 it
+	## covered the rows around a short mat (320 x 568 at Extra text).
+	if _wheel.get_parent() != _over:   # a computer's table holds it at its head
+		return
+	var room := minf(_over.size.x, _over.size.y)
+	var d := minf(WHEEL_SIDE, room) if room > 0.0 else WHEEL_SIDE
+	_wheel.custom_minimum_size = Vector2.ZERO
+	_wheel.size = Vector2(d, d)
+	_wheel.position = (_over.size - _wheel.size) * 0.5
 
 
 func _relayout_soon() -> void:
@@ -740,7 +755,7 @@ func _tip_cells() -> void:
 		var type := key.get_slice(":", 0)
 		var label := String(b.get_meta("label"))
 		var what := ("Number %s" % label) if type == "straight" else label
-		var back := Game.casino_net(_chip * float(pays_x(type, _arg_of(key))))
+		var back := Game.casino_net(_chip * float(pays_x(type, _arg_of(key))), _chip)
 		b.tooltip_text = "%s · %s pays %s" % [what, Game.money_short(_chip), Game.money_short(back)]
 
 
@@ -989,8 +1004,8 @@ func _warn_cap() -> void:
 	for n in 37:
 		best = maxf(best, RouletteMath.settle(list, n))
 	if not Game.night_active():
-		best *= 1.0 - Data.JP_TRIM   # the cap is on what is paid
-	var note := CasinoGame.cap_note(best, 1.0)
+		best *= 1.0 - Data.JP_TRIM   # what is really paid
+	var note := CasinoGame.cap_note_for(best - bets_total(_bets))
 	if note != "" and not _said_cap:
 		Kit.toast(note)
 	_said_cap = note != ""
@@ -1161,7 +1176,7 @@ func _on_spin() -> void:
 		Motion.shake(_spin_b)
 		return
 	var n := _math.spin()
-	var paid := Game.casino_pay(RouletteMath.settle(_bets_list(), n))
+	var paid := Game.casino_pay(RouletteMath.settle(_bets_list(), n), true, total)
 	GameLog.info("casino", "Roulette %d: bet %s, back %s" % [n, Game.money(total), Game.money(paid)])
 	_last_bets = _bets.duplicate(true)
 	_shown_chips = before - total

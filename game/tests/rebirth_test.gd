@@ -872,7 +872,7 @@ func _plan_words() -> void:
 	g.counters["run_started"] = g.now() - 900.0
 	g.counters["run_twist"] = 0.0
 	g.recalc()
-	_ok(g.twist_picking() and RebirthPage.twist_line().contains("before your 4th company or in 45m: Calm otherwise") and RebirthPage.plan_short() == "", "the plan choice says when it closes (%s)" % RebirthPage.twist_line())
+	_ok(g.twist_picking() and RebirthPage.twist_line().contains("within 45m, before your 4th company. After that it is Calm") and RebirthPage.plan_short() == "", "the plan choice says when it closes (%s)" % RebirthPage.twist_line())
 	g.counters["run_started"] = g.now() - Data.RUN_TWIST_PICK_S - 5.0
 	_ok(not g.twist_picking() and RebirthPage.plan_short() == RebirthPage.PLAN_MISSED, "a choice that closed by itself says so")
 	g.counters.erase("twist_pick")

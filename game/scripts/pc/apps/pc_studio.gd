@@ -625,7 +625,7 @@ func _editor_card(t: int) -> Control:
 
 static func editor_texts(t: int) -> Dictionary:
 	## The words on an editor's card (a test compares them with Game).
-	return {"level": str(Game.editor_level(t)), "speed": "%d%% of your PC's" % int(round(Game.editor_speed(t) * 100.0)),
+	return {"level": str(Game.editor_level(t)), "speed": "%d%% of yours" % int(round(Game.editor_speed(t) * 100.0)),
 		"q": str(Game.editor_quality(80, t)), "wage": UI.per_h(Game.editor_wage_h(t))}
 
 
@@ -643,7 +643,7 @@ func _tick_team() -> void:
 	if not Game.app_installed("editor"):
 		warn = "Needs the Video Editor app."
 	elif Game.editor_short():
-		warn = "Your videos earn less an hour than the wage: the rest comes from cash."
+		warn = "Your videos earn less an hour than the wage: the rest comes from %s." % ("your savings" if Game.banking() and Game.cash < 1.0 else "cash")
 	_put("Warn", warn)
 	if _nums.has("Warn"):
 		(_nums["Warn"] as Label).visible = warn != ""

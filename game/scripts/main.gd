@@ -452,15 +452,27 @@ func _pop_from(p: Control) -> void:
 		pop()
 
 
-func _match_asks(only: Control = null) -> bool:
+func _match_asks(only: Control = null, quitting := false) -> bool:
 	## A computer: closing My PC mid-match (a breadcrumb, the mouse's back
 	## button, a sidebar click or key) asks "Leave match?" in Landfall first.
 	if not Kit.desktop or Game.lf_open().is_empty():
 		return false
-	for q in _stack:
-		if (only == null or q == only) and Lazy.is_a(q, Lazy.PC_DESKTOP) and q.shell != null and q.shell.match_asks():
+	var pages: Array = []
+	pages.append_array(_stack)
+	if quitting:
+		pages.append_array(_pages)   # the My PC section counts too, even behind another one
+	for q in pages:
+		if q != null and (only == null or q == only) and Lazy.is_a(q, Lazy.PC_DESKTOP) and q.shell != null and q.shell.match_asks(quitting):
+			if quitting and q in _pages and (_current != SEC_PC or not _stack.is_empty()):
+				show_page(SEC_PC)   # the question has to be seen
 			return true
 	return false
+
+
+func _quit_called_off() -> void:
+	## Game and the log closed up when they heard the close; the app is staying.
+	Game.notification(NOTIFICATION_APPLICATION_RESUMED)
+	GameLog.notification(NOTIFICATION_APPLICATION_RESUMED)
 
 
 func pop() -> void:
@@ -468,6 +480,7 @@ func pop() -> void:
 		return
 	var p: Control = _stack.pop_back()
 	_stop_push(p)
+	_left(p)
 	if back_btn != null and back_btn.visible:
 		_last_back_ms = Time.get_ticks_msec()   # Back leaves the bar now (_on_nav_tab)
 	_sync_back()
@@ -486,6 +499,12 @@ func pop() -> void:
 	t.tween_property(under, "position:x", 0.0, Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	t.tween_property(under, "modulate:a", 1.0, Motion.d(0.28))
 	t.chain().tween_callback(p.queue_free)
+
+
+func _left(p: Control) -> void:
+	## A page on its way out is still on screen for a moment: tell it now.
+	if p.has_method("on_leaving"):
+		p.on_leaving()
 
 
 func _pop_pane(p: Control) -> void:
@@ -605,6 +624,7 @@ func show_page(i: int) -> void:
 			return
 		leaving = _stack.pop_back()
 		_stop_push(leaving)
+		_left(leaving)
 		_clear_stack()
 		_pages[_current].visible = false
 	if i == _current:
@@ -672,7 +692,10 @@ func _notification(what: int) -> void:
 			_on_back()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			Game.save_game()
-			if _closing or CloudSync.me == null:
+			if not _closing and _match_asks(null, true):
+				if not Game.desk_away():
+					_quit_called_off.call_deferred()
+			elif _closing or CloudSync.me == null:
 				quit_fn.call()   # a second click on the X never waits
 			else:
 				_closing = true
@@ -1079,6 +1102,15 @@ func _strip_page() -> Control:
 	return _pages[_current] if _current < _pages.size() else null
 
 
+func _scrolled_under() -> bool:
+	## r8: something is under the top fade. At rest it only greyed the titles
+	## of pages that start at the top (Casino, its games, My PC), and Earn's
+	## Goals and Spend with a page open beside it.
+	var p := _strip_page()
+	var sc: ScrollContainer = p.get("scroll") if p != null and "scroll" in p else null
+	return sc != null and is_instance_valid(sc) and sc.scroll_vertical > 0
+
+
 func _process(_d: float) -> void:
 	if Kit.desktop or _strip == null:
 		set_process(false)
@@ -1092,9 +1124,9 @@ func _sync_strip() -> void:
 	var on: bool = cash_pill != null and cash_pill.visible and sc != null and is_instance_valid(sc) and sc.is_visible_in_tree() and sc.scroll_vertical > STRIP_AT
 	if on != _strip.visible:
 		_strip.visible = on
-		var tf := get_node_or_null("TopFade")
-		if tf != null:
-			tf.visible = cash_pill.visible and not on   # the strip is the edge now
+	var tf := get_node_or_null("TopFade")
+	if tf != null:
+		tf.visible = cash_pill != null and cash_pill.visible and not on and _scrolled_under()   # the strip is the edge now
 	if not on:
 		return
 	var r := p.get_global_rect()
@@ -1132,7 +1164,7 @@ func _update_cash() -> void:
 	# Goals and Spend buttons: it only shows over pages that scroll.
 	var tf := get_node_or_null("TopFade")
 	if tf != null:
-		tf.visible = cash_pill.visible and not (_strip != null and _strip.visible)
+		tf.visible = cash_pill.visible and not (_strip != null and _strip.visible) and _scrolled_under()
 	if not cash_pill.visible:
 		if _strip != null:
 			_strip.visible = false
@@ -1373,7 +1405,7 @@ func desk_quit() -> void:
 	## The sidebar's Quit: the same as closing the window. Every node hears
 	## the close (Game ends the visit and saves, DeskWindow keeps the
 	## window's place, a blackjack hand settles); this one saves once more
-	## and quits. No question first: nothing is lost.
+	## and quits. Only a Landfall match in play is asked about first.
 	GameLog.info("ui", "Quit from the sidebar")
 	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 

@@ -267,11 +267,15 @@ async function offlineOpens(ctx, page, name) {
   await c7.setOffline(true);
   const n7 = navs7.length;
   await p7.waitForTimeout(25000);   // well past the idle time
-  s7 = await upd7();
+  // It tries again every check (3 s here) and shows INSTALLING (5) for the
+  // 0.6 s each try takes, so one look can land inside a try: wait for it to
+  // settle back on AVAILABLE (2). Stuck on a try still fails.
+  const settled7 = async () => { s7 = await upd7(); return !!s7 && s7.state === 2; };
+  await waitFor(settled7, 10);
   ok(navs7.length === n7 && !p7.url().startsWith('chrome-error') && s7 && s7.band && s7.state === 2, `offline and idle: no reload, the game stays, the band too (${navs7.length - n7} reloads, state ${s7 && s7.state})`);
   await p7.mouse.click(195, 20);
   await p7.waitForTimeout(4000);
-  s7 = await upd7();
+  await waitFor(settled7, 10);
   ok(navs7.length === n7 && s7 && s7.band && s7.state === 2, `offline, a tap on the band: still here (state ${s7 && s7.state})`);
   ok(await kept(p7, 'A', 2), 'the offline copy is untouched');
   await p7.reload().catch(() => {});

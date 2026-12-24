@@ -290,7 +290,7 @@ func _dim_paused() -> void:
 const BTN_WHY_MAX := 24   # longer reasons than this go in the loan's line, not on its button
 const PAUSED := "Paused: loan"   # the one note for savings, terms and deposits while a loan runs
 const OWE_DEPOSIT := PAUSED + ". Pay it off first."
-const AUTO_LINE := "All earnings go here"
+const AUTO_LINE := "Earnings go here"
 const AUTO_TIP := "Every pound you earn goes straight into savings. Cash you hold stays put."
 
 
@@ -492,7 +492,7 @@ static func week_gain(amt: float, rate: float, days: int, room: float) -> float:
 
 
 static func week_text(amt: float, rate: float, days: int, room: float) -> String:
-	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), ", renewed" if days < 7 else ""]
+	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), ", if renewed" if days < 7 else ""]
 
 
 static func lockable() -> float:
@@ -607,10 +607,12 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	go.pressed.connect(func():
 		if done[0] or Time.get_ticks_msec() - opened_ms < TradeSheet.GO_GUARD_MS:
 			return
+		var had := Game.terms_total()
 		if Game.open_term(days, cur[0]):
 			done[0] = true
 			Kit.haptic("success")
-			Kit.toast("Locked %s for %d day%s" % [Game.money_short(cur[0]), days, "" if days == 1 else "s"], true)
+			# What was really locked: cash can drop while the sheet is open.
+			Kit.toast("Locked %s for %d day%s" % [Game.money_short(Game.terms_total() - had), days, "" if days == 1 else "s"], true)
 			Game.flush_changes()
 			Kit.close_top()
 		else:
@@ -1083,7 +1085,7 @@ func _dk_refresh_more() -> void:
 		_dk_get[4].set_value(Plain.money(Game.loan_owed()))
 		_dk_get[4].tooltip_text = nxt
 		_loan_title.text = nxt
-		_loan_line.text = "%s left to pay. Pay off now for %s, any amount for less interest." % [Plain.money(Game.loan_left_total()), Plain.money(Game.loan_owed())]
+		_loan_line.text = "%s left to pay. Pay off now for %s. Paying part cuts interest too." % [Plain.money(Game.loan_left_total()), Plain.money(Game.loan_owed())]
 		_dk_loan_figs[0].cap.text = "You got"
 		_dk_loan_figs[0].set_value(Plain.money(float(l.get("amount", 0.0))))
 		_dk_loan_figs[1].cap.text = "Left to pay"
@@ -1100,7 +1102,7 @@ func _dk_refresh_more() -> void:
 		"%s%%/h on up to %s" % [_pct(Data.BANK_RATE_H), Plain.money(full)],
 		"Up to %s over %s" % [Plain.money(Game.loan_limit()), terms_span()],
 		"%s days, up to %s" % [dl, Plain.money(Game.term_cap())],
-		"%s to %s, at least %s" % [fee_pct(float(Game.loan_term(0)["fee"])), fee_pct(float(Game.loan_term(Data.LOAN_TERMS.size() - 1)["fee"])), fee_pct(Data.LOAN_MIN_FEE)],
+		"%s to %s, at least %s" % [fee_pct(Game.loan_fee_now(0)), fee_pct(Game.loan_fee_now(Data.LOAN_TERMS.size() - 1)), fee_pct(Data.LOAN_MIN_FEE)],   # with recent loans, as a loan would cost now
 		"%s%% back, no interest" % back_pct(),
 		"From cash, even into the minus",
 		"Never both",

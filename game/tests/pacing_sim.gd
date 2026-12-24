@@ -144,13 +144,13 @@ func _gamble() -> void:
 			break
 		var r: Dictionary = _slot.spin(line)
 		gamble_gross += float(r["total"])
-		gamble_got += g.casino_pay(float(r["total"]))
+		gamble_got += g.casino_pay(float(r["total"]), true, line * SlotMath.LINES)
 		free += int(r["free_spins_awarded"])
 		while free > 0:
 			free -= 1
 			var fr: Dictionary = _slot.spin(line, true)
 			gamble_gross += float(fr["total"])
-			gamble_got += g.casino_pay(float(fr["total"]))
+			gamble_got += g.casino_pay(float(fr["total"]), true, line * SlotMath.LINES)
 			free += int(fr["free_spins_awarded"])
 		var jp: float = g.settle_jackpot()   # the game pays a won jackpot when the round ends
 		if jp > 0.0:

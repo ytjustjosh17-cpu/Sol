@@ -34,3 +34,5 @@ Errors are `{"error": "..."}`: `bad_save`, `bad_code`, `not_found`, `too_many`, 
 ## No silent overwrites (1.10 D1)
 
 Each save under a code is numbered, kept beside it as `m:CODE` (`{"n", "play", "worth", "rb", "at"}`: numbers only, the same 90 days). A save sends `base`, the number this device last saw. If the cloud's number is higher (another device saved since), or the save predates the numbers, the save is refused with `409 {"error": "newer", "cloud": {...}}` and nothing changes; the game asks the player, and `force: true` then replaces it. A save may also send a random `id` of its own and `sent`, the ids of uploads whose answer never came: when the cloud's save is one of those it is this device's own, so it is replaced without asking (the id is new each time and never sent back). Load returns `meta` so the loading device knows the number it now has.
+
+Only one save at a time is taken under a code (a short lock, `lk:CODE`, 10 seconds at most); a second one at the same moment gets `store_down` and the game tries again later. A load reads the number before the save, so a save landing in between is asked about, never silently replaced.

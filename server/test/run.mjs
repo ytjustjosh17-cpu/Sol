@@ -12,7 +12,7 @@ function ok(cond, what) {
   if (!cond) fails++;
 }
 
-// A pretend Upstash: SET (EX, NX), GET, INCR, EXPIRE over a Map.
+// A pretend Upstash: SET (EX, NX), GET, DEL, INCR, EXPIRE over a Map.
 const db = new Map();
 const ttl = new Map();
 let calls = [];
@@ -31,6 +31,7 @@ async function fakeFetch(url, opts) {
       if (ex >= 0) ttl.set(k, Number(a[ex + 1]));
       return { result: "OK" };
     }
+    if (c === "DEL") { ttl.delete(k); return { result: db.delete(k) ? 1 : 0 }; }
     if (c === "GET") return { result: db.has(k) ? db.get(k) : null };
     if (c === "INCR") { db.set(k, String(Number(db.get(k) || 0) + 1)); return { result: Number(db.get(k)) }; }
     if (c === "EXPIRE") { if (!ttl.has(k)) ttl.set(k, Number(a[0])); return { result: 1 }; }
@@ -187,6 +188,45 @@ ok(last === 429, `more than ${LIMITS.load} loads an hour from one address are re
 r = res();
 await load(req("POST", { code }, "192.0.2.51"), r, fakeFetch);
 ok(r.statusCode === 200, "another address is not held back");
+
+// Two devices sending at the very same moment: one is stored, the other is
+// told to try again, never both "saved" with one gone.
+{
+  r = res();
+  await save(req("POST", { data: SAVE }, "198.51.104.1"), r, fakeFetch);
+  const c = r.json().code;
+  const a = res(), b = res();
+  await Promise.all([
+    save(req("POST", { data: SAVE2, code: c, base: 1 }, "198.51.104.2"), a, fakeFetch),
+    save(req("POST", { data: SAVE3, code: c, base: 1 }, "198.51.104.3"), b, fakeFetch),
+  ]);
+  const won = [a, b].filter((x) => x.statusCode === 200);
+  ok(won.length === 1 && db.get(`s:${c}`) === (won[0] === a ? SAVE2 : SAVE3) && JSON.parse(db.get(`m:${c}`)).n === 2, "two saves at the same moment: only one replaces the save");
+  ok(![...db.keys()].some((k) => k.startsWith("lk:")), "and no lock is left behind");
+  r = res();
+  await save(req("POST", { data: SAVE3, code: c, base: 2 }, "198.51.104.4"), r, fakeFetch);
+  ok(r.statusCode === 200 && r.json().n === 3, "the next save goes through");
+}
+// A save landing while another device loads: the number it gets is never
+// newer than the game it gets (or its next save would overwrite unasked).
+{
+  r = res();
+  await save(req("POST", { data: SAVE }, "198.51.105.1"), r, fakeFetch);
+  const c = r.json().code;
+  const between = async (url, opts) => {
+    const cmds = JSON.parse(opts.body);
+    if (cmds.length !== 2 || cmds[0][0] !== "GET") return fakeFetch(url, opts);
+    const one = async (cmd) => (await (await fakeFetch(url, { ...opts, body: JSON.stringify([cmd]) })).json())[0];
+    const first = await one(cmds[0]);
+    db.set(`s:${c}`, SAVE2);
+    db.set(`m:${c}`, JSON.stringify({ n: 2 }));
+    const second = await one(cmds[1]);
+    return { ok: true, status: 200, json: async () => [first, second] };
+  };
+  r = res();
+  await load(req("POST", { code: c }, "198.51.105.2"), r, between);
+  ok(r.statusCode === 200 && !(r.json().data === SAVE && r.json().meta.n === 2), "a load crossing a save never pairs the old game with the new number");
+}
 
 // The store down: a calm answer, nothing changed.
 down = true;

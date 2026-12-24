@@ -2505,7 +2505,10 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 		var room_h := stake_room_left()   # £ an hour more locks can still earn
 		for c in Data.COINS:
 			var sr := stake_rate(c[0])
-			if sr > 0.0 and price(c[0]) > 0.0 and room_h > 0.0:
+			# A lock that has ended waits for Unlock: adding to it would lock
+			# all of it again.
+			var ready := staked(c[0]) > 0.0 and stake_left(c[0]) <= 0.0
+			if sr > 0.0 and price(c[0]) > 0.0 and room_h > 0.0 and not ready:
 				var amt := minf(limit, room_h / sr)
 				if amt >= 1.0:
 					out.append([1.0 / sr, "crypto", String(c[0]), amt])
@@ -6419,12 +6422,19 @@ func _editor_tick(dt: float) -> bool:
 		return false
 	var w := editor_wage_h() * dt / 3600.0
 	if w > 0.0:
-		if cash < w:
+		# Auto deposit keeps cash at £0: what cash can't cover comes out of
+		# savings then (the editor left at once, with any sum in the bank).
+		var short := w - clampf(cash, 0.0, w)
+		if short > 0.0 and (not banking() or savings() + _bank_pot < short):
 			_editor_drop_job(false)
 			channel["ed"] = -1
 			GameLog.info("video", "The editor left: no cash for the wage")
 			return true
-		cash -= w
+		cash -= w - short
+		if short > 0.0:
+			var held := minf(short, _bank_pot)   # earned this step, not in savings yet
+			_bank_pot -= held
+			bank["saved"] = safe_money(savings() - (short - held))
 		channel["ed_paid"] = float(channel.get("ed_paid", 0.0)) + w
 		_bump("editor_paid", w)
 	return _editor_jobs()
@@ -6960,9 +6970,13 @@ func _pay_dividends() -> void:
 		# Each share's dividend buys more of that share (at the usual price).
 		var reinvested := 0.0
 		for sym in shares.keys():
-			var part := float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours)
-			if part > 0.0 and cash >= part and buy_asset("share", sym, part, false):   # automatic: not an "invest" goal
-				reinvested += part
+			# Never more than was paid; a penny short still buys (the last
+			# share's part missed the cash by rounding and was left unbought).
+			var part := minf(float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours), v - reinvested)
+			if part > 0.0 and cash >= part - 0.01:
+				part = minf(part, cash)
+				if buy_asset("share", sym, part, false):   # automatic: not an "invest" goal
+					reinvested += part
 		if reinvested > 0.0:
 			_bump("div_reinvested", reinvested)   # only what was really bought
 	if not _in_offline:
@@ -11657,7 +11671,10 @@ func bot_withdraw(amount: float) -> float:
 			bot["cash"] = 0.0
 	cash = safe_money(cash + got)
 	bot["wd"] = float(bot["wd"]) + got
-	bot["day_v"] = maxf(0.0, float(bot["day_v"]) - got)
+	# The day's start shrinks by the same share as the balance, so taking money
+	# out never changes today's percentage. Taking off the pounds made a small
+	# loss look huge on what was left, and the safety net sold it.
+	bot["day_v"] = float(bot["day_v"]) * clampf(1.0 - got / bal, 0.0, 1.0)
 	_guard_trade()
 	GameLog.info("invest", "Bot Trader: withdrew %s" % money(got))
 	recalc()
@@ -12441,6 +12458,11 @@ func casino_max_win() -> float:
 	return m * (2.0 if rb("casino") > 0.0 else 1.0)
 
 
+func casino_max_back(stake: float) -> float:
+	## The most a round that cost `stake` can put back into chips.
+	return casino_max_win() + maxf(stake, 0.0)
+
+
 func buy_chips(amount: float) -> bool:
 	amount = minf(amount, cash)
 	if not casino_full() or amount < 0.01:
@@ -12713,13 +12735,15 @@ func casino_lock_words(full := false) -> String:
 	return "Opens in the Rebirth tree. " + tail + "." if full else "Rebirth tree · " + tail
 
 
-func casino_pay(amount: float, jackpot := true) -> float:
+func casino_pay(amount: float, jackpot := true, stake := 0.0) -> float:
 	## Pays a win into chips, capped. Returns what was really paid. In a
 	## jackpot game a win pays JP_TRIM less, which funds the jackpot.
+	## The limit cuts only the winnings: `stake` is what the round cost, and it
+	## always comes back on top, so a win never pays less than the bet.
 	## casino_capped says whether the limit cut it (the jackpot cut doesn't count).
 	# A Casino night's chips are outside the jackpot, so its wins aren't trimmed to fund it.
 	var due := amount * ((1.0 - Data.JP_TRIM) if jackpot and not night_active() else 1.0)
-	amount = clampf(due, 0.0, casino_max_win())
+	amount = clampf(due, 0.0, casino_max_back(stake))
 	casino_capped = due > amount + 0.01
 	if not (amount > 0.0):
 		return 0.0
@@ -12742,7 +12766,8 @@ func settle_crash_round() -> float:
 		if target > 0.0 and float(r.get("crash", 0.0)) >= target:
 			var was := casino_game
 			casino_game = "crash"
-			got = casino_pay(float(r.get("stake", 0.0)) * target)
+			var st := float(r.get("stake", 0.0))
+			got = casino_pay(st * target, true, st)
 			casino_game = was
 	GameLog.info("casino", "Crash round left open settled (%s)" % ("paid" if got > 0.0 else "closed"))
 	save_game()
@@ -12777,7 +12802,7 @@ func _book_left_hands() -> Dictionary:
 		return kept
 	for n in get_tree().get_nodes_in_group(Lazy.CASINO_SCREENS):
 		var due: float = n.left_payout() if n.has_method("left_payout") else 0.0
-		due = clampf(due, 0.0, casino_max_win())
+		due = clampf(due, 0.0, casino_max_back(n.left_stake()))
 		if due > 0.0:
 			if kept.is_empty():
 				kept = {"casino": casino, "counters": counters, "paid": _cg_paid}
@@ -12903,10 +12928,10 @@ func casino_game_stats(id: String) -> Dictionary:
 # a won jackpot waiting to be shown and paid when the round ends (win_fx), or
 # when the game page closes / the lobby opens if the round was left.
 
-func casino_net(amount: float) -> float:
-	## What a jackpot game really pays for a win of this size (for labels).
+func casino_net(amount: float, stake := 0.0) -> float:
+	## What a jackpot game really pays for a win of this size on this stake (for labels).
 	# A Casino night's wins aren't trimmed (casino_pay), so its labels aren't either.
-	return minf(amount * (1.0 if night_active() else 1.0 - Data.JP_TRIM), casino_max_win())
+	return minf(amount * (1.0 if night_active() else 1.0 - Data.JP_TRIM), casino_max_back(stake))
 
 
 func jackpot_seed() -> float:
@@ -12930,6 +12955,12 @@ func jackpot_hours() -> float:
 func jackpot_pot() -> float:
 	## What the pot is worth now. Kept in hours, so it grows with the empire.
 	return _jackpot_money(jackpot_hours())
+
+
+func jackpot_shown() -> float:
+	## The pot as the games show it: a jackpot rolled but not yet revealed is
+	## still in it, so the figure dropping doesn't give the win away.
+	return jackpot_pot() + jackpot_pending()
 
 
 func jackpot_win_for(stake: float) -> float:
