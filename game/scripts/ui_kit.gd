@@ -628,7 +628,7 @@ func _on_node_added(n: Node) -> void:
 			b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.button_down.connect(func():
 			_down_btn = b
-			if not desktop and _too_soon(b):
+			if _too_soon(b):
 				dragged = true
 				_cancel_press())
 		if not b.has_theme_stylebox_override("disabled") and b.has_theme_stylebox_override("normal"):
@@ -687,8 +687,23 @@ static func _desk_hover_in(b: BaseButton) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		_press_ms = Time.get_ticks_msec()
 	if desktop:
-		return   # a mouse: a click that moves a little is still a click, and wheels scroll
+		# A mouse: a click that moves a little is still a click, and wheels scroll.
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_press_pos = e.position
+				_down_btn = null
+			elif not _cancelled.is_empty():
+				_restore.call_deferred()
+		elif e is InputEventKey and e.pressed:
+			if _page_is_new() and _open_key != KEY_NONE and e.keycode == _open_key:
+				get_viewport().set_input_as_handled()   # Enter twice: the second was for the row, not the new page
+				return
+			_last_key = e.keycode
+			_key_ms = Time.get_ticks_msec()
+		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_pressing = true
@@ -706,20 +721,41 @@ func _input(e: InputEvent) -> void:
 
 
 const PAGE_GUARD_MS := 450   # as long as main.push drops a second page for
+const SAME_SPOT := 60.0      # units: a double tap's second tap lands this near the first
+const OPENED_BY_MS := 300    # a page opened this soon after a press was opened by it
 var _new_page: Control
 var _new_page_ms := -100000
+var _press_ms := -100000     # the last press or release, and the last key down
+var _key_ms := -100000
+var _last_key := KEY_NONE
+var _open_pos := Vector2.INF   # the tap that opened the page (INF: a key or the game did)
+var _open_key := KEY_NONE
 
 
 func page_opened(p: Control) -> void:
-	## A page is sliding in over the one that was tapped (main.push).
+	## A page is sliding in over what was pressed (main.push).
 	_new_page = p
 	_new_page_ms = Time.get_ticks_msec()
+	_open_pos = _press_pos if _new_page_ms - _press_ms < OPENED_BY_MS else Vector2.INF
+	_open_key = _last_key if _new_page_ms - _key_ms < OPENED_BY_MS and _key_ms > _press_ms else KEY_NONE
+
+
+func _page_is_new() -> bool:
+	return Time.get_ticks_msec() - _new_page_ms < PAGE_GUARD_MS and is_instance_valid(_new_page)
 
 
 func _too_soon(b: Node) -> bool:
 	## The second tap of a double tap on a row lands on the page it opened: a
-	## company's "+1" was bought that way. A drag from there still scrolls.
-	return Time.get_ticks_msec() - _new_page_ms < PAGE_GUARD_MS and is_instance_valid(_new_page) and _new_page.is_ancestor_of(b)
+	## company's "+1" was bought that way. Only that: a quick tap anywhere else
+	## on the new page works at once, and a drag from there still scrolls.
+	return _page_is_new() and _open_pos != Vector2.INF and _press_pos.distance_to(_open_pos) < SAME_SPOT and _new_page.is_ancestor_of(b)
+
+
+func fresh_press() -> bool:
+	## The last press was a new one on the page that just opened (a quick
+	## player's next button), so main.push may open another page already.
+	return _page_is_new() and is_instance_valid(_down_btn) and not _cancelled.has(_down_btn) \
+		and _new_page.is_ancestor_of(_down_btn) and not _too_soon(_down_btn)
 
 
 func let_go(m: InputEventMouseMotion) -> bool:
