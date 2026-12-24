@@ -893,6 +893,16 @@ func _keys() -> void:
 	# Number keys while a pop-up is open must not switch the page under it.
 	main.show_page(1)
 	await _settle(0.3)
+	# The run plan's rule sits on Business while one changes companies (1.12.13).
+	var tw_was: float = float(g.counters.get("run_twist", 0.0))
+	g.counters["run_twist"] = 2.0
+	main._pages[1].refresh()
+	var pn: Label = main._pages[1].find_child("PlanNote", true, false)
+	_ok(pn != null and pn.visible and pn.text == g.plan_note("biz") and pn.text != "", "Business says the run plan's rule (%s)" % (pn.text if pn != null else "none"))
+	g.counters["run_twist"] = 0.0
+	main._pages[1].refresh()
+	_ok(pn != null and not pn.visible, "and nothing on a Calm run")
+	g.counters["run_twist"] = tw_was
 	TradeSheet.open("coin", "SHIB", "buy")
 	await _settle(0.3)
 	await _key(KEY_3)

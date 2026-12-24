@@ -423,7 +423,12 @@ func away_steps() -> Dictionary:
 	var mx := Data.AWAY_STEP_PRICES.size()
 	var lv := clampi(away_lv, 0, mx)
 	var hn := offline_cap_h()
-	return {"level": lv, "max": mx, "hours_now": hn, "next_hours": hn + (1.0 if lv < mx else 0.0),
+	var nh := hn
+	if lv < mx:
+		nh = maxf(hn, Data.OFFLINE_CAP_H + float(lv + 1) + rb("away"))
+		if nh <= hn:
+			lv = mx   # 1.12.13: the Hands off plan already pays longer, so a step would add nothing this run
+	return {"level": lv, "max": mx, "hours_now": hn, "next_hours": nh,
 		"next_price": float(Data.AWAY_STEP_PRICES[lv]) if lv < mx else 0.0}
 
 
@@ -7434,7 +7439,10 @@ func rent_quote(i: int) -> float:
 func prop_lease() -> float:
 	## What your companies pay a property an hour to lease space (1.12.x): Data.PROP_LEASE of plain
 	## company income (no boosts, twists or demand), the same for each one.
-	return Data.PROP_LEASE * maxf(0.0, float(_income_parts.get("plain", 0.0)))
+	## It is rent, so a run plan's rent bonus counts here too, and the plan's
+	## own cut to companies doesn't: "Rent x2" doubles all of it (1.12.13:
+	## Landlord could lower the rent of a few cheap homes).
+	return Data.PROP_LEASE * maxf(0.0, float(_income_parts.get("plain", 0.0))) * run_twist_x("rent") / maxf(0.01, run_twist_x("biz"))
 
 
 func prop_rent(i: int) -> float:
@@ -12819,7 +12827,19 @@ func rb_real(fx: Dictionary, owned := false) -> Dictionary:
 		if k in ["income", "rent", "div", "tap", "mine", "stake", "rbp", "speed", "deals"]:
 			var with := rb_pays(k) if owned else rb_pays(k, fx)
 			var without := rb_pays(k, fx, -1.0) if owned else rb_pays(k)
+			if k == "rent":
+				# The tree lifts the rent, never the leases beside it.
+				var all_r := rent_per_hour()
+				var lease := prop_lease() * float(props_owned())
+				var own_r := maxf(0.0, all_r - lease) / rb_pays(k)
+				if all_r > 0.0:
+					# (the leases follow company income, which a node may lift too)
+					var inc := rb_pays("income")
+					with = own_r * with + lease * (1.0 if owned else rb_pays("income", fx) / inc)
+					without = own_r * without + lease * (rb_pays("income", fx, -1.0) / inc if owned else 1.0)
 			out[k] = 1.0 - with / without if k in ["speed", "deals"] else with / without - 1.0
+			if (k == "div" and dividends_capped()) or (k == "mine" and mining_capped()):
+				out[k + "_full"] = true   # at the game's limit: more adds nothing until companies earn more
 	var have := 0.0 if owned else 1.0
 	if fx.has("level"):
 		out["level"] = start_level_at(rb("level") + have * float(fx["level"]))
@@ -13396,6 +13416,15 @@ func run_twist() -> Dictionary:
 func run_twist_x(key: String) -> float:
 	## This run's twist's multiplier for key (biz, rent or mine); 1 without one.
 	return float(run_twist().get(key, 1.0))
+
+
+func plan_note(page: String) -> String:
+	## This run's plan rule for a page it changes ("Landlord: Rent ×2.
+	## Companies earn 15% less."), "" on every other page and on a Calm run.
+	var t := run_twist()
+	if not page in (Data.PLAN_PAGES.get(String(t["id"]), []) as Array):
+		return ""
+	return "%s: %s" % [String(t["name"]), String(t["line"])]
 
 
 func twist_pts_on() -> bool:

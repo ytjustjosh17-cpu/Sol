@@ -6,6 +6,14 @@
 - Megaprojects says how much building is left, beside how long your runs last.
 - Event days: from day 8, three days in every seven you play bring a one-day event with three small goals. Nine take turns, so none returns for three weeks. They pay an hour of income, and a day you skip costs nothing.
 
+## Plans that keep their word
+
+- Landlord's "Rent ×2" doubles all the rent. It left out what your companies pay to lease each home, so with a few cheap homes the plan could lower your rent.
+- A run plan says its rule on the pages it changes: Business, Property, the Miner and Head office. A choice that closes by itself is said on any page.
+- Hands off no longer sells an extra hour away that adds nothing.
+- The rebirth tree shows what rent really gains, and says when dividends or mining are at their limit now. "Spend points" has no hidden stop at 200 nodes.
+- The rebirth sheet names the megaproject you would lose half built.
+
 ## Fewer traps
 
 - Landfall: pulling an attack back takes a second tap, and the first says how many troops it costs. One tap used to do it with no warning on a phone.

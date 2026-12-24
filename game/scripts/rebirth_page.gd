@@ -234,7 +234,6 @@ func refresh() -> void:
 	# round net worth later (C2), so waiting can be weighed on the page.
 	var ready := pend > 0
 	var tw := twist_line()
-	_told_missed()
 	_wait.visible = ready or (done and not _compact()) or tw != "" or plan_missed()   # a small phone: the Mastery button says it
 	if done:
 		_wait.text = SPARE
@@ -274,7 +273,7 @@ static func pts(n: int) -> String:
 static func good_detail() -> String:
 	## The Good time rule in full (Game.rebirth_good_time()): the first
 	## rebirths (while Data.REBIRTH_BONUS pays) as soon as they open.
-	return "Good time: your first %d rebirths as soon as they open (each run starts quicker), then once waiting stops adding to your points per day." % Data.REBIRTH_BONUS.size()
+	return "Good time: your first %d rebirths as soon as they open (each run starts quicker), then once waiting stops adding to your points per day. It waits while a megaproject's last stage is being built." % Data.REBIRTH_BONUS.size()
 
 
 static func forecast_line(unit := "pts") -> String:
@@ -326,16 +325,6 @@ static func plan_now() -> String:
 	if plan_missed() or plan_short() == "":
 		return plan_short()
 	return plan_short() + "\n" + String(Game.run_twist()["line"])
-
-
-var _was_picking := false
-
-
-func _told_missed() -> void:
-	## A toast when the choice closes while this page is up.
-	if _was_picking and plan_missed():
-		Kit.toast(PLAN_MISSED)
-	_was_picking = Game.twist_picking()
 
 
 static func plan_short() -> String:
@@ -514,6 +503,16 @@ const KEEP_LABELS := {"total_earned": "stats", "taps": "stats", "boosts_used": "
 
 # The confirm's two short rows (a3 H3); the full list is behind Details.
 const LOSE_SHORT := "Everything you own resets: money, companies, investments, PC and casino chips. Your loan is cleared."
+
+
+static func lose_short() -> String:
+	## What a rebirth resets, and the megaproject it would cut short.
+	var i := Game.mega_current()
+	if i < 0 or (Game.mega_stage(i) <= 0 and not Game.mega_building()):
+		return LOSE_SHORT + (" Megaprojects too." if Game.megas_done() > 0 else "")
+	return LOSE_SHORT + " %s too: stage %d of %d, unfinished." % [String(Data.MEGAPROJECTS[i]["name"]), mini(Game.mega_stage(i) + 1, Data.MEGA_STAGES), Data.MEGA_STAGES]
+
+
 const KEEP_SHORT := "The tree, points, achievements, goals and settings."
 
 
@@ -646,7 +645,7 @@ static func lose_keep() -> Control:
 		var g := UI.label(GOOD, UI.FS_SECONDARY, UI.TEXT, true)   # its own line, never the tail of the one above
 		g.name = "GoodTime"
 		box.add_child(g)
-	var specs: Array = [["close", "Lose", LOSE_SHORT, UI.sub()]]
+	var specs: Array = [["close", "Lose", lose_short(), UI.sub()]]
 	if has_channel():
 		specs.append(["film-strip", "Channel", channel_short(), UI.sub()])   # 1.7: what a channel keeps and loses
 	specs.append(["check", "Keep", KEEP_SHORT, UI.TEXT])
@@ -691,26 +690,37 @@ static func buy_plan(points: int, branch := "") -> Array:
 			owned[String(n["id"])] = true
 	var left := Game.rbp_free() + maxi(0, points)
 	var out: Array = []
-	while out.size() < 200:
-		var best := ""
-		var best_c := 0
-		for n in RebirthTree.nodes():
-			var nid := String(n["id"])
-			if owned.has(nid) or (branch != "" and String(n["branch"]) != branch):
-				continue
-			var c := int(n["cost"])
-			if c > left or (best != "" and c >= best_c):
-				continue
-			for l in n.get("links", []):
-				if owned.has(String(l)):
-					best = nid
-					best_c = c
-					break
-		if best == "":
+	# Which nodes each one opens, then the open ones by place in the tree: a
+	# buy only looks at those, so a whole tree's worth is quick (no limit).
+	var all := RebirthTree.nodes()
+	var opens := {}
+	var ready := {}
+	for i in all.size():
+		var n: Dictionary = all[i]
+		if owned.has(String(n["id"])) or (branch != "" and String(n["branch"]) != branch):
+			continue
+		for l in n.get("links", []):
+			if owned.has(String(l)):
+				ready[i] = int(n["cost"])
+			else:
+				if not opens.has(String(l)):
+					opens[String(l)] = []
+				(opens[String(l)] as Array).append(i)
+	while not ready.is_empty():
+		var best := -1
+		for i in ready:
+			if best < 0 or ready[i] < ready[best] or (ready[i] == ready[best] and i < best):
+				best = i
+		if ready[best] > left:
 			break
-		owned[best] = true
-		left -= best_c
-		out.append(best)
+		left -= int(ready[best])
+		ready.erase(best)
+		var id := String(all[best]["id"])
+		owned[id] = true
+		out.append(id)
+		for i in opens.get(id, []):
+			if not owned.has(String(all[i]["id"])):
+				ready[i] = int(all[i]["cost"])
 	return out
 
 
@@ -821,8 +831,9 @@ static func branch_gain(id: String, plan: Array) -> String:
 		var fx := plan_fx(plan)
 		var v := float(fx.get(k, 0.0))
 		if v > 0.0 and GAIN_WORDS.has(k):
-			var real := float(Game.rb_real(fx)[k])
-			out += " · " + String(GAIN_WORDS[k]) % (Game.money_short(real) if k == "start" else RebirthTree.pct(real))
+			var all_real := Game.rb_real(fx)
+			var real := float(all_real[k])
+			out += " · " + String(GAIN_WORDS[k]) % (Game.money_short(real) if k == "start" else RebirthTree.pct(real)) + RebirthTree._full(all_real, k)
 		elif v > 0.0 and k == "away":
 			out += " · +%s h away" % str(snappedf(v, 0.25))
 	return out
@@ -1291,7 +1302,6 @@ func _desk_pad() -> void:
 func _refresh_desk() -> void:
 	if _d_root == null:
 		return
-	_told_missed()
 	var free := Game.rbp_free()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1

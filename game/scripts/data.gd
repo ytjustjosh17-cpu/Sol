@@ -1148,13 +1148,13 @@ const REBIRTH_BONUS := [{"x": 4.2, "cap": 138, "add": 0}, {"x": 2.2, "cap": 60, 
 # The first time a plan is finished it pays PLAN_FIRST_PTS more.
 const RUN_TWISTS := [
 	{"id": "calm", "name": "Calm run", "line": "No twist. Plays as always.", "pts": 0.0},
-	{"id": "crypto", "name": "Crypto boom", "line": "Mining pays x2. Companies earn 15% less.", "pts": 0.05, "mine": 2.0, "biz": 0.85},
-	{"id": "landlord", "name": "Landlord", "line": "Rent x2. Companies earn 15% less.", "pts": 0.10, "rent": 2.0, "biz": 0.85},
+	{"id": "crypto", "name": "Crypto boom", "line": "Mining pays ×2. Companies earn 15% less.", "pts": 0.05, "mine": 2.0, "biz": 0.85},
+	{"id": "landlord", "name": "Landlord", "line": "Rent ×2. Companies earn 15% less.", "pts": 0.10, "rent": 2.0, "biz": 0.85},
 	{"id": "sprint", "name": "Sprint", "line": "Rebirth within 2 days for the extra points.", "pts": 0.20, "days": 2.0},
 	# Run plans: real rules, not only a bigger number. Append only (saves and
 	# past runs hold the index); Sprint above is no longer offered.
-	{"id": "deep", "name": "Specialist", "line": "Companies at stage 5 or more pay x1.5. Below that they pay 30% less.", "pts": 0.10, "deep": 5, "deep_hi": 1.5, "deep_lo": 0.7},
-	{"id": "market", "name": "Open market", "line": "Demand moves every 2 hours. In demand pays x2, quiet pays half.", "pts": 0.10, "demand_h": 2.0, "hot": 2.0, "slow": 0.5},
+	{"id": "deep", "name": "Specialist", "line": "Companies at stage 5 or more pay ×1.5. Below that they pay 30% less.", "pts": 0.10, "deep": 5, "deep_hi": 1.5, "deep_lo": 0.7},
+	{"id": "market", "name": "Open market", "line": "Demand moves every 2 hours. In demand pays ×2, quiet pays half.", "pts": 0.10, "demand_h": 2.0, "hot": 2.0, "slow": 0.5},
 	{"id": "builder", "name": "Builder", "line": "Expansions cost half and build 4 times as fast. Units cost 50% more.", "pts": 0.10, "exp_x": 0.5, "exp_t": 0.25, "unit_x": 1.5},
 	{"id": "away", "name": "Hands off", "line": "Time away pays for up to 24 hours. Companies earn 10% less.", "pts": 0.05, "away_h": 24.0, "biz": 0.9},
 	{"id": "race", "name": "Race", "line": "Finish quicker than your last run for the extra points.", "pts": 0.20, "race": 0.9},
@@ -1172,6 +1172,12 @@ const PLAN_STEPS := {
 	"race": ["worth", "Reach a net worth of %s", [1000000, 10000000, 100000000]],
 }
 const PLAN_STEP_H := 1.0
+# The pages that say a plan's rule while it runs (Game.plan_note): "biz"
+# Business, "rent" Property, "mine" the Miner, "office" Head office.
+const PLAN_PAGES := {
+	"crypto": ["biz", "mine"], "landlord": ["biz", "rent"], "deep": ["biz"], "market": ["biz"],
+	"builder": ["biz"], "away": ["biz", "office"],
+}
 const PLAN_FIRST_PTS := 0.10       # extra points the first time a plan is finished
 const RACE_MIN_D := 3.0            # Race never asks for less than this
 const RACE_MAX_D := 10.0           # nor gives more than this

@@ -135,6 +135,7 @@ func _ready() -> void:
 	dt.wait_time = 1.0
 	dt.autostart = true
 	dt.timeout.connect(_show_deal)
+	dt.timeout.connect(_told_missed)
 	dt.timeout.connect(_update_badges)
 	dt.timeout.connect(_show_sun)
 	add_child(dt)
@@ -1157,6 +1158,16 @@ func open_waiting_deal() -> void:
 	_deal_forced = true
 	Game.last_tap_at = 0.0
 	_show_deal()
+
+
+var _was_picking := false
+
+
+func _told_missed() -> void:
+	## A toast when the run plan's choice closes by itself, whatever page is up.
+	if _was_picking and RebirthPage.plan_missed():
+		Kit.toast(RebirthPage.PLAN_MISSED)
+	_was_picking = Game.twist_picking()
 
 
 func _show_deal() -> void:

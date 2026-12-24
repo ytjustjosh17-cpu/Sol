@@ -780,8 +780,9 @@ func _refresh_tab() -> void:
 		_make_prop_rows()
 	var hints := ["Shares pay every hour.", "Rent pays every hour.", "Prices swing. Lock coins to earn."]
 	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty()][_seg.index]
-	_hint.text = hints[_seg.index]
-	_hint.visible = none
+	var plan := Game.plan_note("rent") if _seg.index == 1 else ""
+	_hint.text = plan if plan != "" else String(hints[_seg.index])
+	_hint.visible = none or plan != ""
 	match _seg.index:
 		0:
 			var v := Game.book_value(Game.shares)

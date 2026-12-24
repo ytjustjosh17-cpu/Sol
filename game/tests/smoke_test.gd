@@ -4953,6 +4953,7 @@ func _c4(game) -> void:
 		game.recalc()
 		var inc0: float = game.biz_income("shop")
 		var rent0: float = game.rent_quote(0) - game.prop_lease()   # the rent part (1.12.x: the lease follows company income)
+		var whole0: float = game.rent_quote(0)
 		var mine0: float = game._mine_boosted() * game._mine_scale()
 		game.cash = Data.RBP_REF * 100.0
 		game.recalc()
@@ -4962,6 +4963,8 @@ func _c4(game) -> void:
 		var ok: bool = absf(game.biz_income("shop") - inc0 * float(t.get("biz", 1.0)) * float(t.get("deep_lo", 1.0))) < inc0 * 1e-9 \
 			and absf(game.rent_quote(0) - game.prop_lease() - rent0 * float(t.get("rent", 1.0))) < rent0 * 1e-9 + 1e-9 \
 			and absf(game.mining_value_per_hour() - mine0 * float(t.get("mine", 1.0))) < mine0 * 1e-9 + 1e-9
+		if not t.has("deep"):   # (Specialist changes what each company makes, so what it leases)
+			ok = ok and absf(game.rent_quote(0) - whole0 * float(t.get("rent", 1.0))) < whole0 * 1e-6   # 1.12.13: all of the rent, leases too
 		var want := int(floorf(float(pts0) * (1.0 + game.twist_pts(i)) + 1e-6))
 		ok = ok and game.rebirth_pending() == want and int(game.rebirth_forecast()["now"]) == want
 		var tl: String = page.twist_line()
@@ -5021,7 +5024,7 @@ func _plans(game, page) -> void:
 	game.counters["run_twist"] = float(at["deep"])
 	game.recalc()
 	_check(absf(game.biz_income("shop") - inc * float(t_deep["deep_hi"])) < inc * 1.0e-9, "plans: Specialist pays x%s from stage %d" % [str(t_deep["deep_hi"]), int(t_deep["deep"])])
-	_check(String(t_deep["line"]).contains("stage %d" % int(t_deep["deep"])) and String(t_deep["line"]).contains("x%s" % str(t_deep["deep_hi"])), "plans: Specialist says its numbers")
+	_check(String(t_deep["line"]).contains("stage %d" % int(t_deep["deep"])) and String(t_deep["line"]).contains("×%s" % str(t_deep["deep_hi"])), "plans: Specialist says its numbers")
 	game.biz["shop"]["stage"] = int(t_deep["deep"]) - 1
 	var was: float = game.biz_income("shop")
 	var gain: float = game.expand_gain("shop")
@@ -8887,6 +8890,16 @@ func _service_all_tab(game) -> void:
 	root.add_child(bp)
 	await process_frame
 	bp.refresh()
+	# The run plan's rule sits on Business while one changes companies (1.12.13).
+	var tw_was: float = float(game.counters.get("run_twist", 0.0))
+	game.counters["run_twist"] = 2.0
+	bp.refresh()
+	var pn: Label = bp.find_child("PlanNote", true, false)
+	_check(pn != null and pn.visible and pn.text == game.plan_note("biz") and pn.text != "", "Business says the run plan's rule (%s)" % (pn.text if pn != null else "none"))
+	game.counters["run_twist"] = 0.0
+	bp.refresh()
+	_check(pn != null and not pn.visible, "and nothing on a Calm run")
+	game.counters["run_twist"] = tw_was
 	var btn: Button = bp.find_child("ServiceAll", true, false)
 	_check(btn != null and not btn.visible and btn.disabled and btn.text == "All serviced", "service all: out of the way with nothing due (%s)" % (btn.text if btn != null else "none"))
 	for id in game.biz.keys():

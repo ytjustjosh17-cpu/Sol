@@ -297,6 +297,10 @@ func _run() -> void:
 		await _shot("23q_secrets_medal")
 		quit()
 		return
+	if OS.get_environment("SHOT_ONLY") == "plan":
+		await _plan_shots()   # SHOT_ONLY=plan: a run plan's line on the pages it changes
+		quit()
+		return
 	if OS.get_environment("SHOT_ONLY") == "c3":
 		await _c3_shots()   # SHOT_ONLY=c3: megaprojects, the Business card and the skyline landmarks (1.9)
 		quit()
@@ -1336,6 +1340,32 @@ func _c1_shots() -> void:
 		await create_timer(0.8).timeout
 		await _shot("96_property_locked")
 	main.show_page(0)
+
+
+func _plan_shots() -> void:
+	## The run plan's line on the pages it changes, and the rebirth sheet.
+	var g = root.get_node("Game")
+	var was: float = float(g.counters.get("run_twist", 0.0))
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	main._clear_stack()
+	for t in [["landlord", 1, "99a_plan_business"], ["landlord", 2, "99b_plan_property"], ["away", 1, "99c_plan_office"]]:
+		for i in Data.RUN_TWISTS.size():
+			if String(Data.RUN_TWISTS[i]["id"]) == String(t[0]):
+				g.counters["run_twist"] = float(i)
+		g.recalc()
+		g.flush_changes()
+		main.show_page(main.SEC_PROPERTY if int(t[1]) == 2 and root.get_node("Kit").desktop else int(t[1]))
+		if int(t[1]) == 2 and not root.get_node("Kit").desktop and "_seg" in _top() and _top()._seg != null:
+			main.page(2)._seg.select(1, true)
+		if String(t[0]) == "away":
+			main.push(load("res://scripts/head_office_page.gd").new())
+		await create_timer(1.0).timeout
+		_top().refresh()
+		await _shot(String(t[2]))
+		main._clear_stack()
+	g.counters["run_twist"] = was
+	g.recalc()
 
 
 func _c3_shots() -> void:

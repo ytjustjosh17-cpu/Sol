@@ -351,7 +351,9 @@ func refresh() -> void:
 		if Game.prop_owned(i):
 			sell_all += Game.sell_property_value(i)
 	_dk_stat(3, "Sells for", Plain.money(sell_all) if sell_all > 0.0 else "-", "All of it sold today, after %d%% tax" % int(round(Data.SELL_TAX * 100.0)))
-	_dk_hint.visible = Game.props.is_empty()
+	var plan := Game.plan_note("rent")
+	_dk_hint.text = plan if plan != "" else "Rent pays every hour."
+	_dk_hint.visible = Game.props.is_empty() or plan != ""
 	_refresh_cards()
 	_refresh_next()
 	_refresh_list()

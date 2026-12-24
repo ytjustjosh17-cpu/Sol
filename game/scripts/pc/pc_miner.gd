@@ -248,7 +248,7 @@ func refresh_app() -> void:
 	autosell_sub.text = autosell_text(Data.SELL_SPREAD * 100.0)
 	if autosell.button_pressed != Game.mine_autosell:
 		autosell.set_on(Game.mine_autosell)
-	why_l.text = why_text()
+	why_l.text = "\n".join([Game.plan_note("mine"), why_text()].filter(func(t): return t != ""))
 	why_l.visible = why_l.text != ""
 	payback_l.text = payback_text()
 	payback_l.visible = payback_l.text != ""

@@ -450,6 +450,13 @@ func _map() -> void:
 		g.open_business("shop", "Shop")
 	g.biz["shop"].erase("manager")   # a leftover save may have one: the tree's "no cut" node would add 11% more, which its own line says
 	for start in [0, 300, 3000]:
+		if start == 300:   # from here on with two cheap homes: most of their rent is leases, which the tree doesn't lift
+			g.unlock_all()
+			g.cash = 1.0e12
+			g.buy_property(0)
+			g.buy_property(1)
+			g.recalc()
+			_ok(g.props_owned() == 2 and g.rent_per_hour() > 0.0, "two homes for the rent figures")
 		for b in RebirthTree.BRANCHES:
 			g.rebirth["nodes"] = {}
 			g.rebirth["earned"] = start
@@ -509,6 +516,8 @@ func _map() -> void:
 	g.rebirth["nodes"] = all_ids
 	g._rb_cache = {}
 	g.rebirth["earned"] = g.rbp_spent() + 100000
+	g.props = {}   # a rank is said on its own stat: rent before the leases beside it
+	g.recalc()
 	for tr in Data.MASTERY:
 		var k := String(tr[2])
 		var kk := "income" if k == "all" else k
@@ -711,7 +720,7 @@ func kit_desktop() -> bool:
 func _paid_now() -> Dictionary:
 	## What the game itself pays for each stat now (no text, no rb_real).
 	var g = root.get_node("Game")
-	return {"tap": g.tap_tree_x(), "income": g.biz_income("shop"), "rent": (1.0 + g.rb("rent") + g.rb("all")) * g.mastery_x("rent"),
+	return {"tap": g.tap_tree_x(), "income": g.biz_income("shop"), "rent": g.rent_per_hour() if g.rent_per_hour() > 0.0 else (1.0 + g.rb("rent") + g.rb("all")) * g.mastery_x("rent"),
 		"div": (1.0 + g.rb("div") + g.rb("all")) * g.mastery_x("div"), "mine": 1.0 + g.rb("mine"), "stake": 1.0 + g.rb("stake"),
 		"rbp": 1.0 + minf(0.5, g.rb("rbp")), "speed": 1.0 - minf(0.5, g.rb("speed"))}
 
@@ -755,7 +764,7 @@ func _words_match() -> void:
 	_ok(RebirthTree.describe({"sun": 2.0}) == "+2 golden suns a day", "two suns are said as two")
 	# Away hours keep their quarter hours.
 	var HeadOfficePage = load("res://scripts/head_office_page.gd")
-	_ok(HeadOfficePage.hrs(10.25) == "10h 15m" and HeadOfficePage.hrs(8.0) == "8 h" and HeadOfficePage.away_step({"hours_now": 10.25, "next_hours": 11.25}) == "+1 h", "away hours show minutes (%s)" % HeadOfficePage.hrs(10.25))
+	_ok(HeadOfficePage.hrs(10.25) == "10h 15m" and HeadOfficePage.hrs(8.0) == ("8h" if kit_desktop() else "8 h") and HeadOfficePage.away_step({"hours_now": 10.25, "next_hours": 11.25}) == "+" + HeadOfficePage.hrs(1.0), "away hours show minutes (%s)" % HeadOfficePage.hrs(10.25))
 	g.rebirth["nodes"] = {}
 	g._rb_cache = {}
 
@@ -776,6 +785,45 @@ func _plan_words() -> void:
 	_ok(not g.twist_picking() and RebirthPage.plan_short() == RebirthPage.PLAN_MISSED, "a choice that closed by itself says so")
 	g.counters.erase("twist_pick")
 	_ok(RebirthPage.plan_short() == "", "a Calm run you chose says nothing")
+	# A plan says its rule on the pages it changes, and nowhere else.
+	var D = load("res://scripts/data.gd")
+	var off := []
+	for i in D.RUN_TWISTS.size():
+		g.counters["run_twist"] = float(i)
+		var id := String(D.RUN_TWISTS[i]["id"])
+		for page in ["biz", "rent", "mine", "office"]:
+			var note: String = g.plan_note(page)
+			var want: bool = page in (D.PLAN_PAGES.get(id, []) as Array)
+			if (note != "") != want or (want and note != "%s: %s" % [D.RUN_TWISTS[i]["name"], D.RUN_TWISTS[i]["line"]]):
+				off.append([id, page, note])
+	_ok(off.is_empty() and g.plan_note("nowhere") == "", "each plan's rule is said on the pages it changes %s" % str(off))
+	# Hands off pays up to 24 hours: an Away time step that adds nothing isn't sold.
+	g.counters["run_twist"] = 0.0
+	var plain: Dictionary = g.away_steps()
+	_ok(float(plain["next_hours"]) == float(plain["hours_now"]) + 1.0 and float(plain["next_price"]) > 0.0, "a Calm run sells one more hour away")
+	for i in D.RUN_TWISTS.size():
+		if String(D.RUN_TWISTS[i]["id"]) == "away":
+			g.counters["run_twist"] = float(i)
+	g.cash = 1.0e9
+	var held: Dictionary = g.away_steps()
+	_ok(float(held["hours_now"]) == 24.0 and float(held["next_price"]) == 0.0 and int(held["level"]) == int(held["max"]) and not g.buy_away_step() and g.cash == 1.0e9, "Hands off sells no hour that adds nothing")
+	g.counters["run_twist"] = 0.0
+	# Every open node is in the plan, however many points there are.
+	g.rebirth["nodes"] = {}
+	g.rebirth["earned"] = 90000000
+	g._rb_cache = {}
+	var t0 := Time.get_ticks_msec()
+	var all_plan: Array = RebirthPage.buy_plan(0)
+	var took := Time.get_ticks_msec() - t0
+	var n_all: int = RebirthTree.nodes().size() - (1 if g.node_owned("core") else 0)
+	_ok(all_plan.size() > 200 and all_plan.size() == n_all and took < 1000, "Spend all has no hidden limit (%d of %d nodes, %d ms)" % [all_plan.size(), n_all, took])
+	g.rebirth["earned"] = 0
+	g._rb_cache = {}
+	# The rebirth sheet names the megaproject it would cut short.
+	_ok(RebirthPage.lose_short() == RebirthPage.LOSE_SHORT, "nothing said about megaprojects without one")
+	g.mega = {String(D.MEGAPROJECTS[0]["id"]): {"stage": 1, "perks": ["income"], "until": 0.0, "paid": 1.0}}
+	_ok(RebirthPage.lose_short().ends_with("%s too: stage 2 of %d, unfinished." % [D.MEGAPROJECTS[0]["name"], D.MEGA_STAGES]), "the rebirth sheet names the unfinished megaproject (%s)" % RebirthPage.lose_short())
+	g.mega = {}
 	# The forecast before a rebirth opens counts the plan's extra.
 	g.counters["run_twist"] = 2.0
 	g.cash = 0.0

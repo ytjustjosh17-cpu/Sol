@@ -6,6 +6,7 @@ var _income: CountLabel
 var _income_row: HBoxContainer
 var _boost: Button   # ×2 income: a pill beside the income
 var _count: Label
+var _plan_l: Label   # this run's plan, only while one changes companies
 var _list: AdaptiveCols   # one column on phones, two or three when wide
 var _cards := {}
 var _empty: Control
@@ -95,6 +96,10 @@ func build() -> void:
 	_boost.pressed.connect(_on_boost)
 	Kit.press_fx(_boost)
 	_head.add_child(_boost)
+	_plan_l = UI.label("", UI.FS_SECONDARY, UI.sub())
+	_plan_l.name = "PlanNote"
+	_plan_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_plan_l)
 	# One row of actions: New, and everything else in a drop-down.
 	_actions = HBoxContainer.new()
 	_actions.add_theme_constant_override("separation", 8)
@@ -175,6 +180,8 @@ func refresh() -> void:
 	_actions.visible = has
 	_paint_service(_svc_btn, has)
 	_count.get_parent().visible = has
+	_plan_l.text = Game.plan_note("biz")
+	_plan_l.visible = has and _plan_l.text != ""
 	_boost.text = boost_text()
 	_boost.disabled = false   # a tap while it waits says when it is ready
 	_boost.modulate.a = 1.0 if Game.ibost_active() or Game.ibost_ready() else 0.6
@@ -564,6 +571,10 @@ func _build_desk() -> void:
 		if _d_next_id != "":
 			_d_buy_next(_d_next_id))
 	nx.add_child(_d_next_btn)
+	_plan_l = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
+	_plan_l.name = "PlanNote"
+	_plan_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_d_strip_panel.body.add_child(_plan_l)
 	# A deal waiting quietly (deals never pop up when they're turned off).
 	_d_deal = DeskPanel.new("Deal waiting")
 	var open_deal := DeskUI.button("Open", "secondary")
@@ -850,6 +861,8 @@ func _d_refresh() -> void:
 	var has := Game.companies() > 0
 	# Header.
 	_d_fit_head()
+	_plan_l.text = Game.plan_note("biz")
+	_plan_l.visible = has and _plan_l.text != ""
 	_d_more.visible = has
 	_paint_service(_d_svc_btn, has)
 	var boost_tip := "Doubles every company's income for %s, then rests %s" % [UI.dur(Game.IBOOST_LEN_S), UI.dur(Game.IBOOST_COOLDOWN_S)]

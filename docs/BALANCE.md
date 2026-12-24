@@ -116,6 +116,21 @@ Fun score gap 3: days 5 to 8 repeated the same buys, with only Property and the 
 
 Robot, 40 days, Completion 90% day, seeds 1 to 6 (after part 2 / after this): normal 14.9 / 15.0, keen 14.6 / 14.5, greedy 15.7 / 15.6 (this: 15.3 14.8 14.8 15.3 14.9 14.8; 14.5 14.5 14.5 14.5 14.3 14.5; 15.3 15.9 15.5 15.9 15.5 15.5). Fun score, measured half: 38.6 (the probe's beats count goals, but its "first-ever things" don't include events; the rebirth curve's noise is larger than this change).
 
+## 1.12.13: Landlord's rent counts the leases (robot before and after)
+
+`prop_lease()` sat outside the plan's ×2 and fell with its -15% on companies. Four cheap homes and 8 companies earned ×0.87 of the usual rent; every home, ×1.78. The lease now takes the plan's rent multiplier and none of its cut to companies, so "Rent ×2" is all of the rent. A test compares the quote with the plan's own number.
+
+The plan on every run, 60 days, three seeds, points earned:
+
+| Plan | Before | After |
+|---|---|---|
+| Landlord | 23.0K | 25.7K |
+| Builder (the quickest) | 27.6K | 27.6K |
+
+Calm play is unchanged. Crypto boom's and Hands off's leases no longer lose 15% and 10%.
+
+`Game.rb_real()` counts the leases too (the tree lifts the rent, never the lease), and marks dividends and mining at their limit.
+
 ## 1.12.13: finishing megaprojects, and event days (robot before and after)
 
 **Good time waits for a last stage.** The Space Port takes 84 hours of building, about as long as a whole late run after every company is owned again, so Good time kept coming while its last stage (30 h) was building, and the rebirth wiped it. Now `rebirth_good_time()` is false while `mega_finishing()`. A rebirth itself is never blocked. Nine seeds, 60 days (`tools/fun_score.py`):

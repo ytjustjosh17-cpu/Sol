@@ -482,6 +482,11 @@ const REAL_WORDS := {"income": "Company income +%s", "rent": "Rent +%s", "div": 
 	"speed": "Expansions %s quicker", "deals": "Deals come %s sooner"}
 
 
+static func _full(real: Dictionary, k: String) -> String:
+	## Said beside a gain that is held by the game's limit today.
+	return " (at its limit now)" if real.has(k + "_full") else ""
+
+
 static func _describe_real(fx: Dictionary, real: Dictionary, owned: bool) -> String:
 	var parts: Array = []
 	for k in fx.keys():
@@ -489,9 +494,9 @@ static func _describe_real(fx: Dictionary, real: Dictionary, owned: bool) -> Str
 			"all":
 				for m in ["income", "rent", "div"]:
 					if not fx.has(m):
-						parts.append(REAL_WORDS[m] % pct(float(real[m])))
+						parts.append(REAL_WORDS[m] % pct(float(real[m])) + _full(real, m))
 			"level", "start": pass   # one part, below
-			_: parts.append(REAL_WORDS[k] % pct(float(real[k])) if real.has(k) else describe({k: fx[k]}))
+			_: parts.append(REAL_WORDS[k] % pct(float(real[k])) + _full(real, k) if real.has(k) else describe({k: fx[k]}))
 	var head: Array = []   # start cash and level only change at a rebirth
 	if fx.has("start"):
 		head.append("with %s" % Game.money_short(float(real["start"])))
