@@ -956,10 +956,10 @@ With the whole tree a flat-out sitter had runs of 50 to 74 minutes before any ra
 |---|---|---|---|
 | 3.0e16 | 47 to 64 | not run | not run |
 | 4.0e16 | 47 to 70 | not run | not run |
-| 5.0e16 | 54 to 74 | 6.0 | 1 of 58 / 0 of 34 (stopped at day 262) |
-| **1.0e17** | **62 to 96** | **6.0 / 6.0** | **14 / 8 of 58** |
+| 5.0e16 | 54 to 74 | 6.0 (older build) | 1 of 58 / 0 of 34, stopped at day 262 (older build) |
+| **1.0e17** | **62 to 96** | **6.2 / 6.0** | **7 of 58 / 5 of 59** |
 
-Same visit is no wall: runs are 4.8 days on average at both. 60 ranks cost 152,000 points, about 25 runs of 6,000. 100 ranks (3.9 million points) were 28 to 38 minutes at the old cap and are not measured at the new one.
+"Older build": before the second rebirth paid more; the cap was chosen on that build, where 1.0e17 gave 14 / 8 of 58 and 6.0 days at the longest. The bold row is the build that shipped. Same visit is no wall: runs are 4.9 days on average. 60 ranks cost 152,000 points, about 25 runs of 6,000. 100 ranks (3.9 million points) were 28 to 38 minutes at the old cap and are not measured at the new one.
 
 This corrects the table under "runs that lasted 40 minutes": its "76 to 144" for 350 nodes was measured before Blueprints, and the whole tree was never tested.
 
@@ -967,9 +967,9 @@ This corrects the table under "runs that lasted 40 minutes": its "76 to 144" for
 
 | Nodes | 25% | 50% | 75% | 90% | 100% |
 |---|---|---|---|---|---|
-| Day | 30.5 / 32.8 | 55.5 / 55.5 | 115.5 / 120.5 | 190.8 / 192.5 | 373.8 / 369.5 |
+| Day | 30.5 / 29.5 | 55.5 / 53.5 | 114.8 / 113.5 | 193.5 / 187.5 | 368.5 / 369.8 |
 
-The last 10% takes about half of all the time (49% / 48%), and 6 / 5 late rebirths bought no node. **Proposal, not built: no node over 1,500 points** (the dearest are 7,984). Worked out from the prices and seed 1's points by day, not played:
+The last 10% takes about half of all the time (47% / 49%), and 5 / 6 late rebirths bought no node. **Proposal, not built: no node over 1,500 points** (the dearest are 7,984). Worked out from the prices and seed 1's points by day, not played:
 
 | Dearest node | Whole tree, day | Last 10%'s share of the time |
 |---|---|---|
