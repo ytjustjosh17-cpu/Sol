@@ -1379,6 +1379,18 @@ func _c4_shots() -> void:
 	g.flush_changes()
 	await create_timer(1.0).timeout
 	await _shot("33h_rebirth_twist")
+	# The spend choice (by branch), its confirm, the help and the rebirth confirm.
+	var rp = _top() if not _desk() else _view_page()
+	if rp == null or not rp.has_method("spend_sheet"):
+		rp = _top()
+	rp._explain()
+	await create_timer(0.6).timeout
+	await _shot("33m_help")
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
+	rp._confirm()
+	await create_timer(0.6).timeout
+	await _shot("33n_confirm")
 
 
 func _c5_shots() -> void:

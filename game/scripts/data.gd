@@ -1140,21 +1140,42 @@ const REBIRTH_BONUS := [{"x": 4.2, "cap": 138, "add": 0}, {"x": 1.0, "cap": 0, "
 # points (not on a first rebirths' bonus). Each changes how the run plays:
 #   biz: company income x; rent: rent x; mine: mining pay x (after its cap);
 #   days: the extra points only if you rebirth within this many days of the
-#   run's start.
+#   run's start; race: the same, within this share of your last run's days.
+#   deep: from this stage companies pay x deep_hi, below it x deep_lo.
+#   demand_h, hot, slow: the demand clock and its swings for this run.
+#   exp_x, exp_t: expansion price and build time x; unit_x: unit price x.
+#   away_h: time away counts for up to this many hours.
+# The first time a plan is finished it pays PLAN_FIRST_PTS more.
 const RUN_TWISTS := [
 	{"id": "calm", "name": "Calm run", "line": "No twist. Plays as always.", "pts": 0.0},
 	{"id": "crypto", "name": "Crypto boom", "line": "Mining pays x2. Companies earn 15% less.", "pts": 0.05, "mine": 2.0, "biz": 0.85},
 	{"id": "landlord", "name": "Landlord", "line": "Rent x2. Companies earn 15% less.", "pts": 0.10, "rent": 2.0, "biz": 0.85},
 	{"id": "sprint", "name": "Sprint", "line": "Rebirth within 2 days for the extra points.", "pts": 0.20, "days": 2.0},
+	# Run plans: real rules, not only a bigger number. Append only (saves and
+	# past runs hold the index); Sprint above is no longer offered.
+	{"id": "deep", "name": "Specialist", "line": "Companies at stage 5 or more pay x1.5. Below that they pay 30% less.", "pts": 0.10, "deep": 5, "deep_hi": 1.5, "deep_lo": 0.7},
+	{"id": "market", "name": "Open market", "line": "Demand moves every 2 hours. In demand pays x2, quiet pays half.", "pts": 0.10, "demand_h": 2.0, "hot": 2.0, "slow": 0.5},
+	{"id": "builder", "name": "Builder", "line": "Expansions cost half and build 4 times as fast. Units cost 50% more.", "pts": 0.10, "exp_x": 0.5, "exp_t": 0.25, "unit_x": 1.5},
+	{"id": "away", "name": "Hands off", "line": "Time away pays for up to 24 hours. Companies earn 10% less.", "pts": 0.05, "away_h": 24.0, "biz": 0.9},
+	{"id": "race", "name": "Race", "line": "Finish quicker than your last run for the extra points.", "pts": 0.20, "race": 0.9},
 ]
+const PLAN_FIRST_PTS := 0.10       # extra points the first time a plan is finished
+const RACE_MIN_D := 3.0            # Race never asks for less than this
+const RACE_MAX_D := 10.0           # nor gives more than this
 const RUN_TWIST_PICK_S := 3600.0   # the choice stays open this long into a run
-const RUN_TWIST_OFFERS := [[1, 2], [2, 3], [3, 1]]   # indexes into RUN_TWISTS, with Calm (0)
+const RUN_TWIST_OFFERS := [[4, 2], [5, 6], [7, 8], [6, 1], [8, 5], [4, 7]]   # indexes into RUN_TWISTS, with Calm (0): something new after each of the first three rebirths
 # (Small empire, 8 companies at most at x1.6, was tried and left out: the
 # later companies are most of a run's money, so its runs gave about a sixth
 # of the points.)
 # Every rebirth starts the new run with the first REBIRTH_GIFT companies open
 # (one unit each, free), so each run starts visibly quicker than the last.
 const REBIRTH_GIFT := 3
+# Blueprints: stages (their units and the build) you reached in an earlier run
+# cost this much of the price and take this much of the build time; new ground
+# is at the full price (Game.blueprint_x).
+const BLUEPRINT_X := 0.35
+const BLUEPRINT_T := 0.5
+const BLUEPRINT_MAX := 6     # only up to this stage: late runs, with every company at stage 10, stay long
 const RBP_SOFT_CAP := 1000.0         # owner 1.11.x: past this (about £1T added) points grow much more slowly (x2 net worth, about x1.07), so months can't buy the tree (was 490 base points on the old cube root)
 # 1.8.2 (owner: "10 is 100 ... it looks nicer", and "slightly more"): every
 # rebirth point and tree price is x RBP_SCALE; a rebirth pays RBP_PAY on top.
@@ -1710,16 +1731,11 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.12"
-const WHATS_NEW := [   # one change a line, in plain sentences
-	"Business: Compare lists the buys that pay back quickest. Companies go in and out of demand every 6 hours.",
-	"Landfall: a level from 1 to 100, kept through a rebirth. Levels open maps, buildings, team games and new looks.",
-	"Landfall: every 10 levels add 1% to your income, up to 10%.",
-	"Landfall: ranks from Bronze to Champion, and three daily and three weekly challenges.",
-	"Landfall: pick your start, then play the new Continent, River valley or Daily map. Pinch to zoom on a phone.",
-	"Landfall: team games with bot allies, alliances, and a traitor mark for whoever breaks one.",
-	"Landfall: Ports with trade boats, Cities, Factories and the Bombard. A live feed and a replay at the end.",
-	"Landfall: a troop slider, borders that grow as a wave, and numbers on every attack. Pull an attack back if it goes badly.",
-	"Landfall: a new strategy game on the PC. Take the land from computer rivals in short matches.",
+const WHATS_NEW := [   # five short lines at most: the newest things to try, not a history
+	"Blueprints: companies you built before a rebirth are much cheaper to build again.",
+	"Run plans: pick the rules of your next run after a rebirth.",
+	"The PC and its apps cost the same however rich you are.",
+	"Landfall: a strategy game on the PC, with levels, ranks and teams.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
@@ -1729,7 +1745,7 @@ const WHATS_NEW_PHONE_ONLY := ["widget"]
 const WHATS_NEW_PC_ONLY := ["on PC:", "PC:"]
 
 
-const WHATS_NEW_SHOWN := 7   # a phone's What's new shows this many lines, then "More"
+const WHATS_NEW_SHOWN := 5   # a phone's What's new shows this many lines, then "More"
 
 
 static func whats_new_lines(desktop: bool) -> Array:

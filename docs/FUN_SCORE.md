@@ -10,6 +10,8 @@ A repeatable score out of 100 for how fun Sol is. Half is measured by the pacing
 | B. Player panel | 31.7 / 50 |
 | **Total** | **67.4 / 100** |
 
+**Measured half on 24 December 2026 (Blueprints and run plans): 42.0 / 50**, from 40.1 just before. Run 2 reaches run 1's peak in 0.77 of the time (was 1.00), and the longest gap without a first-ever thing went from 9.5 days to none. The probe still marks late runs as alike: it compares their length (about 6 days each), not their rules. The panel half was not run again.
+
 ## How to run it again
 
 - Measured half: `python3 tools/fun_score.py` (seeds 1, 2 and 3, 60 days each, about 1 to 3 minutes on 4 cores). It prints each metric, its score and `MEASURED n / 50`.

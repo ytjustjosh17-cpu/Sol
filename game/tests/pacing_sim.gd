@@ -659,10 +659,18 @@ func _pick_twist() -> void:
 	## "calm" (no twist). Only Game.pick_twist, the call the sheet makes.
 	var offer: Array = g.twist_offer()
 	var pick: int = 0
-	if OS.get_environment("SIM_TWIST") != "calm":
+	var want := OS.get_environment("SIM_TWIST")
+	if want != "calm":
 		for i in offer:
-			if float(Data.RUN_TWISTS[i]["pts"]) > float(Data.RUN_TWISTS[pick]["pts"]):
+			if g.twist_pts(i) > g.twist_pts(pick):
 				pick = i
+	for i in Data.RUN_TWISTS.size():   # SIM_TWIST=builder: that plan every run, to measure it alone
+		if String(Data.RUN_TWISTS[i]["id"]) == want and i > 0:
+			g.counters["run_twist"] = float(i)
+			g.counters.erase("twist_pick")
+			g.recalc()
+			print("    twist: %s (forced)" % want)
+			return
 	var ok: bool = g.pick_twist(pick)
 	print("    twist: %s%s" % [String(Data.RUN_TWISTS[pick]["id"]), "" if ok else " (refused)"])
 
@@ -800,6 +808,8 @@ func _run() -> void:
 		OS.set_environment("SIM_REBIRTH", "asap")
 		OS.set_environment("SIM_TAPS", str(Data.TAP_CAP_S))
 		OS.set_environment("SIM_NODES", "90")
+		if OS.get_environment("SIM_TWIST") == "":
+			OS.set_environment("SIM_TWIST", "builder")   # the quickest plan for a sitter: the worst case
 	elif args.size() > 0:
 		days = int(args[0])
 	if args.size() > 1:
@@ -864,6 +874,15 @@ func _run() -> void:
 		g.cash = RebirthTree.start_cash(g.rb("start"))
 		g.level = g.start_level()
 		g.counters["run_start_cash"] = g.cash
+		# What that player has too: blueprints from the earlier runs (the most
+		# they can give), and the plan being measured (SIM_TWIST=builder).
+		var plans_bp := {}
+		for b in g.businesses():
+			plans_bp[String(b["id"])] = Data.MAX_STAGE
+		g.rebirth["bp"] = plans_bp
+		for i in Data.RUN_TWISTS.size():
+			if String(Data.RUN_TWISTS[i]["id"]) == OS.get_environment("SIM_TWIST"):
+				g.counters["run_twist"] = float(i)
 	# SIM_CASINO=1: the Sol Casino node owned from the start, so the first run
 	# has the Casino company (to measure it on the usual milestones).
 	if OS.get_environment("SIM_CASINO") == "1":

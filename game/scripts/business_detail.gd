@@ -346,6 +346,8 @@ func _units_info() -> void:
 	var nm := Game.next_milestone(id)
 	if not nm.is_empty():
 		lines.append("At %d units all of them pay ×%s." % [int(nm[0]), str(nm[1])])
+	if Game.blueprint_text(id) != "":
+		lines.append(Game.blueprint_text(id))
 	Kit.sheet(_units_title.text, "\n".join(lines), [{"text": "Close", "style": "plain"}])
 
 
@@ -360,6 +362,8 @@ func _expand_info() -> void:
 		lines.append("Builds in %s." % _span(Game.expansion_seconds(id)))
 		lines.append("+%s /h as soon as it is built." % Game.money_short(_exp_gain.x))
 		lines.append("+%s /h once the new places are full." % Game.money_short(_exp_gain.y))
+	if Game.blueprint_next(id):
+		lines.append(Game.blueprint_text(id))
 	Kit.sheet("Stage %d" % (int(Game.biz[id]["stage"]) + 1), "\n".join(lines), [{"text": "Close", "style": "plain"}])
 
 
@@ -911,6 +915,8 @@ func _refresh_expand(_b: Dictionary, stage: int, _units: int, _cap: int, full: b
 	var full_gain := Game.expand_gain(id, true)
 	_exp_gain = Vector2(now_gain, full_gain)
 	_exp_body.text = ("+%s/h now · +%s/h when full" % [Game.money_short(now_gain), Game.money_short(full_gain)]) if _desk else ("Adds +%s /h" % Game.money_short(now_gain))   # phone: "when full" is in the sheet
+	if Game.blueprint_next(id):
+		_exp_body.text += " · %d%% off" % int(round((1.0 - Data.BLUEPRINT_X) * 100.0))   # built in an earlier run (the sheet says so)
 	_exp_bar.visible = false
 	_exp_btn.visible = true
 	var cost := Game.expansion_cost(id)

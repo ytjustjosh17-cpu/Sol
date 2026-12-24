@@ -409,7 +409,7 @@ func buy_upgrade(id: String) -> bool:
 
 
 func offline_cap_h() -> float:
-	return Data.OFFLINE_CAP_H + float(clampi(away_lv, 0, Data.AWAY_STEP_PRICES.size())) + rb("away")
+	return maxf(Data.OFFLINE_CAP_H + float(clampi(away_lv, 0, Data.AWAY_STEP_PRICES.size())) + rb("away"), run_twist_x("away_h"))   # the Hands off plan
 
 
 func away_steps() -> Dictionary:
@@ -771,7 +771,7 @@ func biz_income(id: String, extras := true) -> float:
 		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
 		v *= demand_mult(id)   # 1.12.x: in demand or quiet for these few hours
 	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all")) * early_mult()
-	v *= run_twist_x("biz") * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
+	v *= run_twist_x("biz") * plan_stage_x(int(s["stage"])) * mega_x("biz")   # C4: this run's twist; C3: megaproject perks
 	if extras and ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and int(s["stage"]) < Data.MAX_STAGE:
@@ -881,7 +881,8 @@ func _deal_price(id: String, m: int) -> float:
 	## What a buyer pays for one unit of model m: a bit under what that model
 	## cost in this slot, so selling and rebuying it always loses a little.
 	var b := Data.business(id)
-	return Data.unit_price(b, maxi(0, int(biz[id]["units"]) - 2)) * float(Data.MODELS[m][0]) * 0.95
+	var k := maxi(0, int(biz[id]["units"]) - 2)
+	return Data.unit_price(b, k) * float(Data.MODELS[m][0]) * blueprint_x(id, k) * run_twist_x("unit_x") * 0.95
 
 
 func _drop_unit(id: String, m: int) -> bool:
@@ -1164,14 +1165,19 @@ var _demand_calc := false   # demand() is weighing paybacks: no demand inside
 var demand_hold := false   # tests only: no demand, for checks that span hours (never saved)
 
 
+func demand_h() -> float:
+	## Hours between demand changes (the Open market plan is quicker).
+	return float(run_twist().get("demand_h", Data.DEMAND_H))
+
+
 func demand_window() -> int:
 	## UTC windows, not local: moving the time zone can't pick another set.
-	return int(floor(now() / (Data.DEMAND_H * 3600.0)))
+	return int(floor(now() / (demand_h() * 3600.0)))
 
 
 func demand_left_s() -> float:
 	## Seconds until the next demand change.
-	var w := Data.DEMAND_H * 3600.0
+	var w := demand_h() * 3600.0
 	return w - fposmod(now(), w)
 
 
@@ -1212,14 +1218,14 @@ func _demand_pick(w: int) -> Dictionary:
 	var out := {}
 	for i in mini(Data.DEMAND_SLOW_N, by_pay.size()):
 		if is_finite(float(pay[by_pay[i]])):
-			out[by_pay[i]] = Data.DEMAND_SLOW
+			out[by_pay[i]] = float(run_twist().get("slow", Data.DEMAND_SLOW))
 	var rest: Array = owned.filter(func(id): return not out.has(id))
 	var rank := {}
 	for id in rest:
 		rank[id] = hash("%d:%s:%d" % [w, id, house_seed])
 	rest.sort_custom(func(a, b): return int(rank[a]) < int(rank[b]))
 	for i in mini(Data.DEMAND_HOT_N, rest.size()):
-		out[rest[i]] = Data.DEMAND_HOT
+		out[rest[i]] = float(run_twist().get("hot", Data.DEMAND_HOT))
 	return out
 
 
@@ -1819,7 +1825,7 @@ func _smart_unit_opt(id: String, limit: float, now_inc := -1.0) -> Array:
 		var b := Data.business(id)
 		var tot := 0.0
 		for k in n:
-			tot += Data.unit_price(b, u - 1 + k) * _model_price(id)
+			tot += unit_cost_at(id, u - 1 + k)
 		var g2 := unit_gain(id, n, now_inc)
 		if g2 > 0.0:
 			pb = minf(pb, tot / g2)
@@ -2300,7 +2306,7 @@ func _smart_open_opt(limit: float) -> Array:
 		var cap := capacity(id)
 		var fill := 0.0
 		for k in range(1, cap):
-			fill += Data.unit_price(b, k - 1) * _model_price(id)
+			fill += unit_cost_at(id, k - 1)
 		biz[id]["units"] = cap
 		var inc := biz_income(id)
 		biz.erase(id)
@@ -2736,7 +2742,8 @@ func accept_deal() -> bool:
 				# Priced again now (units may have changed since the offer):
 				# never more than offered.
 				var price := minf(float(d["value"]), _deal_price(id, lm))
-				var paid := Data.unit_price(Data.business(id), maxi(0, int(biz[id]["units"]) - 2)) * float(Data.MODELS[lm][0])
+				var pk := maxi(0, int(biz[id]["units"]) - 2)
+				var paid := Data.unit_price(Data.business(id), pk) * float(Data.MODELS[lm][0]) * blueprint_x(id, pk) * run_twist_x("unit_x")
 				if _drop_unit(id, lm):
 					biz[id]["invested"] = maxf(0.0, float(biz[id]["invested"]) - paid)
 					_pay(price)
@@ -2908,7 +2915,68 @@ func open_income_preview(id: String) -> float:
 
 func unit_price(id: String) -> float:
 	## The next unit of the company's chosen model (Budget x0.55, Premium x1.8).
-	return Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1) * _model_price(id) if biz.has(id) else 0.0
+	return unit_cost_at(id, int(biz[id]["units"]) - 1) if biz.has(id) else 0.0
+
+
+func unit_cost_at(id: String, k: int) -> float:
+	## What unit number k + 2 costs now (k: units owned less one, as in
+	## Data.unit_price): its model, and the blueprint price if a past run had it.
+	return Data.unit_price(Data.business(id), k) * _model_price(id) * blueprint_x(id, k) * run_twist_x("unit_x")
+
+
+# ---- blueprints ------------------------------------------------------------
+# What you built in an earlier run is cheaper and quicker to build again
+# (Data.BLUEPRINT_X, BLUEPRINT_T); new ground costs the full price, so a run
+# gets back to the old peak quickly and slows down past it. The best stage of
+# each company lives in rebirth["bp"] ({id: stage}, kept by a rebirth like
+# the tree); only a rebirth adds to it.
+
+func blueprint_stage(id: String) -> int:
+	## The furthest stage of this company in an earlier run (0: never owned),
+	## at most BLUEPRINT_MAX.
+	var m = rebirth.get("bp", {})
+	if typeof(m) != TYPE_DICTIONARY:
+		return 0
+	var v = (m as Dictionary).get(id, 0)
+	return clampi(int(v), 0, Data.BLUEPRINT_MAX) if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and is_finite(float(v)) else 0
+
+
+func blueprint_x(id: String, k: int) -> float:
+	## The price multiplier for the unit after k + 1 owned: cheap inside the
+	## unit room of the best stage of an earlier run.
+	var st := blueprint_stage(id)
+	return Data.BLUEPRINT_X if st > 0 and k + 1 < st * Data.UNITS_PER_STAGE else 1.0
+
+
+func blueprint_next(id: String) -> bool:
+	## This company's next stage was built in an earlier run.
+	return biz.has(id) and int(biz[id]["stage"]) < blueprint_stage(id)
+
+
+func blueprint_text(id: String) -> String:
+	## What the blueprint gives a company you own, in one line ("" if none is
+	## left to use). The numbers come from Data.
+	var st := blueprint_stage(id)
+	if not biz.has(id) or st <= 0:
+		return ""
+	var off := int(round((1.0 - Data.BLUEPRINT_X) * 100.0))
+	if blueprint_next(id):
+		return "You built this up to stage %d before: %d%% cheaper, and %d%% quicker to build." % [st, off, int(round((1.0 - Data.BLUEPRINT_T) * 100.0))]
+	return "You had these units before: %d%% cheaper." % off if blueprint_x(id, int(biz[id]["units"]) - 1) < 1.0 else ""
+
+
+func _blueprints_save(d: Dictionary, bp) -> Dictionary:
+	## The best stages so far and this run's (d: its companies).
+	var out := {}
+	for b in businesses():
+		var id := String(b["id"])
+		var old = (bp as Dictionary).get(id, 0) if typeof(bp) == TYPE_DICTIONARY else 0
+		var best := int(old) if typeof(old) == TYPE_INT or typeof(old) == TYPE_FLOAT else 0
+		if d.has(id):
+			best = maxi(best, int(d[id]["stage"]))
+		if best > 0:
+			out[id] = clampi(best, 1, Data.MAX_STAGE)
+	return out
 
 
 func _model_price(id: String) -> float:
@@ -2926,7 +2994,7 @@ func bulk_count(id: String, want: int) -> int:
 	var n := 0
 	var total := 0.0
 	while n < room:
-		var p := Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1 + n) * _model_price(id)
+		var p := unit_cost_at(id, int(biz[id]["units"]) - 1 + n)
 		if total + p > cash:
 			break
 		total += p
@@ -2940,7 +3008,7 @@ func bulk_cost(id: String, n: int) -> float:
 		return 0.0
 	var total := 0.0
 	for k in n:
-		total += Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1 + k) * _model_price(id)
+		total += unit_cost_at(id, int(biz[id]["units"]) - 1 + k)
 	return total
 
 
@@ -2984,7 +3052,7 @@ func buy_unit(id: String, do_recalc := true) -> bool:
 func expansion_cost(id: String) -> float:
 	if not biz.has(id):
 		return 0.0
-	return Data.expansion_cost(Data.business(id), int(biz[id]["stage"])) * float(biz[id].get("discount", 1.0))
+	return Data.expansion_cost(Data.business(id), int(biz[id]["stage"])) * float(biz[id].get("discount", 1.0)) * (Data.BLUEPRINT_X if blueprint_next(id) else 1.0) * run_twist_x("exp_x")
 
 
 func twist_slows(id: String) -> bool:
@@ -2997,6 +3065,9 @@ func expansion_seconds(id: String) -> float:
 	var k := (1.0 - Data.UP_FAST if has_up("fast1") else 1.0) * (1.0 - Data.UP_FAST if has_up("fast2") else 1.0) * (1.0 - minf(0.5, rb("speed")))
 	if twist_slows(id):
 		k *= Data.TWIST_SLOW_EXP
+	if blueprint_next(id):
+		k *= Data.BLUEPRINT_T
+	k *= run_twist_x("exp_t")
 	return Data.expansion_minutes(Data.business(id), int(biz[id]["stage"])) * 60.0 * k if biz.has(id) else 0.0
 
 
@@ -10506,7 +10577,7 @@ func loan_spend_gain(amount: float, hours := 24.0) -> float:
 			var units := int(biz[id]["units"]) + k
 			var m := model_of(id)
 			if units < capacity(id):
-				var p := Data.unit_price(Data.business(id), units - 1) * _model_price(id)
+				var p := unit_cost_at(id, units - 1)
 				if p <= left:
 					var v := _income_if(id, func(d: Dictionary):
 						d["units"] = int(d["units"]) + k + 1
@@ -10568,8 +10639,8 @@ func _plan_open(budget: float) -> Array:
 		biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": c, "cond": Data.SERVICE_AT}
 		var n := 1
 		var spent := c
-		while n < capacity(id) and spent + Data.unit_price(b, n - 1) * _model_price(id) <= budget:
-			spent += Data.unit_price(b, n - 1) * _model_price(id)
+		while n < capacity(id) and spent + unit_cost_at(id, n - 1) <= budget:
+			spent += unit_cost_at(id, n - 1)
 			n += 1
 		biz[id]["units"] = n
 		var inc := biz_income(id)
@@ -13193,10 +13264,48 @@ func run_twist_x(key: String) -> float:
 
 func twist_pts_on() -> bool:
 	## The twist's extra points still count: Sprint's only within its days.
-	var t := run_twist()
-	if float(t.get("pts", 0.0)) <= 0.0:
+	if float(run_twist().get("pts", 0.0)) <= 0.0:
 		return false
-	return not t.has("days") or run_age() <= float(t["days"]) * 86400.0
+	var d := twist_days(run_twist_i())
+	return d <= 0.0 or run_age() <= d * 86400.0
+
+
+func twist_days(i: int) -> float:
+	## The days plan i gives you for its extra points (0: no limit). Race: a
+	## little less than your last run took.
+	var t: Dictionary = Data.RUN_TWISTS[i]
+	if t.has("race"):
+		var runs := past_runs()
+		var last := float(runs.back()["days"]) if not runs.is_empty() else Data.RACE_MAX_D
+		return clampf(last * float(t["race"]), Data.RACE_MIN_D, Data.RACE_MAX_D)
+	return float(t.get("days", 0.0))
+
+
+func plan_stage_x(stage: int) -> float:
+	## The Specialist plan: deep companies pay more, shallow ones less.
+	var t := run_twist()
+	if not t.has("deep"):
+		return 1.0
+	return float(t["deep_hi"]) if stage >= int(t["deep"]) else float(t["deep_lo"])
+
+
+func plan_new(i: int) -> bool:
+	## This plan was never finished: it pays Data.PLAN_FIRST_PTS more. Kept in
+	## rebirth["plans"] ({id: 1}); older saves read their past runs too.
+	if float(Data.RUN_TWISTS[i]["pts"]) <= 0.0:
+		return false
+	var done = rebirth.get("plans", {})
+	if typeof(done) == TYPE_DICTIONARY and (done as Dictionary).has(String(Data.RUN_TWISTS[i]["id"])):
+		return false
+	for r in past_runs():
+		if int(r["tw"]) == i:
+			return false
+	return true
+
+
+func twist_pts(i: int) -> float:
+	## Plan i's extra points as a share, the first-time bonus included.
+	return float(Data.RUN_TWISTS[i]["pts"]) + (Data.PLAN_FIRST_PTS if plan_new(i) else 0.0)
 
 
 func run_age() -> float:
@@ -13210,7 +13319,7 @@ func with_twist(pts: int) -> int:
 	## Points with this run's twist's extra (C4), clamped like rbp_for.
 	if pts <= 0 or not twist_pts_on():
 		return pts
-	return int(minf(floorf(float(pts) * (1.0 + float(run_twist()["pts"])) + 1e-6), Data.RBP_MAX))
+	return int(minf(floorf(float(pts) * (1.0 + twist_pts(run_twist_i())) + 1e-6), Data.RBP_MAX))
 
 
 func twist_offer() -> Array:
@@ -13496,6 +13605,12 @@ func do_rebirth() -> int:
 	var runs := past_runs()
 	runs.append(past)
 	rebirth["runs"] = runs.slice(maxi(0, runs.size() - PAST_RUNS_MAX))
+	if float(run_twist()["pts"]) > 0.0:
+		var pl = rebirth.get("plans", {})
+		var plans: Dictionary = pl if typeof(pl) == TYPE_DICTIONARY else {}
+		plans[String(run_twist()["id"])] = 1
+		rebirth["plans"] = plans
+	rebirth["bp"] = _blueprints_save(d.get("biz", {}), rebirth.get("bp", {}))
 	_rb_cache = {}
 	counters["run_started"] = now()
 	counters["run_twist"] = 0.0     # C4: Calm until a twist is picked

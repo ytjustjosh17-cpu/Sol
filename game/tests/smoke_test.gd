@@ -1810,6 +1810,7 @@ func _run() -> void:
 	_week_one(game)
 	await _lean(game)
 	await _service_all_tab(game)
+	await _blueprints(game)
 	_bughunt_a(game)
 	_new_game(game)
 	print("Failures: ", _fails)
@@ -4801,6 +4802,7 @@ func _c4(game) -> void:
 	_check(not game.twist_picking(), "c4: and once a company past the gift is opened")
 	game.counters.erase("twist_pick")
 	# Each twist's numbers, in the one place each is paid.
+	game.demand_hold = true   # Open market moves demand as well (checked in _plans)
 	var page = load("res://scripts/rebirth_page.gd")
 	game.rebirth["count"] = Data.REBIRTH_BONUS.size()   # past the first rebirths' bonus
 	game.counters["run_started"] = game.now() - 86400.0
@@ -4816,30 +4818,33 @@ func _c4(game) -> void:
 		var pts0: int = game.rbp_for(game.run_gain() + game.claims_waiting())
 		game.counters["run_twist"] = float(i)
 		game.recalc()
-		var ok: bool = absf(game.biz_income("shop") - inc0 * float(t.get("biz", 1.0))) < inc0 * 1e-9 \
+		var ok: bool = absf(game.biz_income("shop") - inc0 * float(t.get("biz", 1.0)) * float(t.get("deep_lo", 1.0))) < inc0 * 1e-9 \
 			and absf(game.rent_quote(0) - game.prop_lease() - rent0 * float(t.get("rent", 1.0))) < rent0 * 1e-9 + 1e-9 \
 			and absf(game.mining_value_per_hour() - mine0 * float(t.get("mine", 1.0))) < mine0 * 1e-9 + 1e-9
-		var want := int(floorf(float(pts0) * (1.0 + float(t["pts"])) + 1e-6))
+		var want := int(floorf(float(pts0) * (1.0 + game.twist_pts(i)) + 1e-6))
 		ok = ok and game.rebirth_pending() == want and int(game.rebirth_forecast()["now"]) == want
 		var tl: String = page.twist_line()
 		ok = ok and (tl == "" if float(t["pts"]) <= 0.0 else tl.contains(String(t["name"])) and page.forecast_line().contains(tl))
-		_check(ok and float(t["pts"]) <= 0.2, "c4: %s pays as it says, and +%d%% points (%d, %s)" % [String(t["id"]), roundi(float(t["pts"]) * 100.0), game.rebirth_pending(), tl])
+		_check(ok and float(t["pts"]) <= 0.2, "c4: %s pays as it says, and +%d%% points (%d, %s)" % [String(t["id"]), roundi(game.twist_pts(i) * 100.0), game.rebirth_pending(), tl])
 		game.cash = 1.0e9
-	# Sprint: the extra points only within its days.
+	game.demand_hold = false
+	_plans(game, page)
+	# Sprint and Race: the extra points only within their days.
+	game.rebirth["runs"] = [{"n": 1, "days": 5.0, "gain": 1.0, "pts": 5, "tw": 0, "at": 1.0}]
 	for i in Data.RUN_TWISTS.size():
 		var t: Dictionary = Data.RUN_TWISTS[i]
-		if not t.has("days"):
+		if game.twist_days(i) <= 0.0:
 			continue
 		game.counters["run_twist"] = float(i)
 		game.cash = Data.RBP_REF * 100.0
 		game.recalc()
 		var base: int = game.rbp_for(game.run_gain())
-		game.counters["run_started"] = game.now() - (float(t["days"]) + 0.5) * 86400.0
-		_check(game.rebirth_pending() == base and page.twist_line().contains("gone"), "c4: %s past its %d days gives no extra" % [String(t["id"]), int(t["days"])])
+		game.counters["run_started"] = game.now() - (game.twist_days(i) + 0.5) * 86400.0
+		_check(game.rebirth_pending() == base and page.twist_line().contains("gone"), "c4: %s past its %d days gives no extra" % [String(t["id"]), int(game.twist_days(i))])
 		# Clock set back to the run's first hour: the game has seen later, so no extra (1.9 play test).
 		var cs0 = game.counters.get("clock_seen", 0.0)
 		game.counters["run_started"] = game.now() - 3600.0
-		game.counters["clock_seen"] = game.now() + (float(t["days"]) + 0.5) * 86400.0
+		game.counters["clock_seen"] = game.now() + (game.twist_days(i) + 0.5) * 86400.0
 		_check(game.rebirth_pending() == base and not game.twist_pts_on() and not game.twist_picking(), "c4: %s with the clock set back gives no extra and no new pick" % String(t["id"]))
 		game.counters["clock_seen"] = cs0
 		game.counters["run_started"] = game.now() - 86400.0
@@ -4853,6 +4858,60 @@ func _c4(game) -> void:
 	game.do_rebirth()
 	_check(game.run_twist_i() == 0 and game.twist_picking(), "c4: each rebirth starts Calm with a new choice")
 	_new_game(game, true)
+
+
+func _plans(game, page) -> void:
+	## Run plans: each rule is paid where it is shown, and its words match Data.
+	var at := {}
+	for i in Data.RUN_TWISTS.size():
+		at[String(Data.RUN_TWISTS[i]["id"])] = i
+	for o in Data.RUN_TWIST_OFFERS:
+		_check(o.size() == 2 and int(o[0]) != int(o[1]) and int(o[0]) > 0 and int(o[1]) > 0, "plans: an offer is two different plans (%s)" % str(o))
+	_check(Data.RUN_TWISTS[1]["id"] == "crypto" and Data.RUN_TWISTS[2]["id"] == "landlord" and Data.RUN_TWISTS[3]["id"] == "sprint", "plans: a run in progress keeps the twist it has")
+	var t_deep: Dictionary = Data.RUN_TWISTS[at["deep"]]
+	var st0: int = int(game.biz["shop"]["stage"])
+	game.biz["shop"]["stage"] = int(t_deep["deep"])
+	game.counters["run_twist"] = 0.0
+	game.recalc()
+	var inc: float = game.biz_income("shop")
+	var up: float = game.unit_price("shop")
+	var ec: float = game.expansion_cost("shop")
+	var es: float = game.expansion_seconds("shop")
+	game.counters["run_twist"] = float(at["deep"])
+	game.recalc()
+	_check(absf(game.biz_income("shop") - inc * float(t_deep["deep_hi"])) < inc * 1.0e-9, "plans: Specialist pays x%s from stage %d" % [str(t_deep["deep_hi"]), int(t_deep["deep"])])
+	_check(String(t_deep["line"]).contains("stage %d" % int(t_deep["deep"])) and String(t_deep["line"]).contains("x%s" % str(t_deep["deep_hi"])), "plans: Specialist says its numbers")
+	game.biz["shop"]["stage"] = int(t_deep["deep"]) - 1
+	var was: float = game.biz_income("shop")
+	var gain: float = game.expand_gain("shop")
+	game.biz["shop"]["stage"] = int(t_deep["deep"])
+	_check(absf(game.biz_income("shop") - was - gain) < maxf(1.0, was) * 1.0e-6, "plans: the expansion that gets there shows what it really adds")
+	var t_b: Dictionary = Data.RUN_TWISTS[at["builder"]]
+	game.counters["run_twist"] = float(at["builder"])
+	_check(is_equal_approx(game.unit_price("shop"), up * float(t_b["unit_x"])) and is_equal_approx(game.expansion_cost("shop"), ec * float(t_b["exp_x"])) and is_equal_approx(game.expansion_seconds("shop"), es * float(t_b["exp_t"])), "plans: Builder's prices and build time are the ones it says")
+	_check(String(t_b["line"]).contains("%d times" % roundi(1.0 / float(t_b["exp_t"]))) and String(t_b["line"]).contains("%d%% more" % roundi((float(t_b["unit_x"]) - 1.0) * 100.0)), "plans: Builder says its numbers")
+	game.counters["run_twist"] = float(at["away"])
+	_check(is_equal_approx(game.offline_cap_h(), maxf(float(Data.RUN_TWISTS[at["away"]]["away_h"]), game.offline_cap_h())) and String(Data.RUN_TWISTS[at["away"]]["line"]).contains("%d hours" % int(Data.RUN_TWISTS[at["away"]]["away_h"])), "plans: Hands off counts a day away")
+	game.counters["run_twist"] = float(at["market"])
+	_check(is_equal_approx(game.demand_h(), float(Data.RUN_TWISTS[at["market"]]["demand_h"])) and game.demand_left_s() <= game.demand_h() * 3600.0, "plans: Open market moves every %d h" % int(game.demand_h()))
+	# The first time a plan is finished pays more, once.
+	game.rebirth.erase("plans")
+	game.rebirth["runs"] = []
+	_check(game.plan_new(at["race"]) and is_equal_approx(game.twist_pts(at["race"]), float(Data.RUN_TWISTS[at["race"]]["pts"]) + Data.PLAN_FIRST_PTS) and not game.plan_new(0), "plans: a first go pays more")
+	game.rebirth["plans"] = {"race": 1}
+	_check(not game.plan_new(at["race"]), "plans: only the first go")
+	game.rebirth["plans"] = "x"
+	_check(game.plan_new(at["race"]), "plans: a damaged list reads as none")
+	game.rebirth.erase("plans")
+	# Race: a little under the last run, within its limits.
+	for d in [[0.1, Data.RACE_MIN_D], [5.0, 4.5], [99.0, Data.RACE_MAX_D]]:
+		game.rebirth["runs"] = [{"n": 1, "days": float(d[0]), "gain": 1.0, "pts": 5, "tw": 0, "at": 1.0}]
+		_check(is_equal_approx(game.twist_days(at["race"]), float(d[1])), "plans: after a %s day run, Race gives %s days" % [str(d[0]), str(d[1])])
+	_check(page.plan_line(at["race"]).contains("within"), "plans: Race says how long you have (%s)" % page.plan_line(at["race"]))
+	game.rebirth["runs"] = []
+	game.counters["run_twist"] = 0.0
+	game.biz["shop"]["stage"] = st0
+	game.recalc()
 
 
 func _c2(game) -> void:
@@ -8505,6 +8564,57 @@ func _loan_terms_check(game) -> void:
 	_check(not game.open_term(1, 1000.0) and game.savings_paused(), "1.11.x loans: no fixed term and no interest on savings while you owe")
 	game.pay_loan(1.0e15)
 
+
+
+func _blueprints(game) -> void:
+	## What an earlier run built costs less to build again. The price shown is
+	## the price paid, in every place that quotes one.
+	_new_game(game)
+	game.cash = 1.0e13
+	game.open_business("shop", "Blue Shop")
+	_check(game.blueprint_stage("shop") == 0 and game.blueprint_text("shop") == "" and is_equal_approx(game.unit_price("shop"), Data.unit_price(Data.business("shop"), 0)), "blueprints: a first run pays the full price")
+	game.biz["shop"]["stage"] = 3
+	game.biz["shop"]["units"] = 25
+	game.recalc()
+	game.cash = maxf(game.cash, game.rebirth_at() * 4.0)
+	_check(game.do_rebirth() > 0 and int(game.rebirth["bp"]["shop"]) == 3 and game.rebirth["bp"].size() == 1, "blueprints: a rebirth keeps the stage each company reached (%s)" % str(game.rebirth.get("bp")))
+	game.cash = 1.0e13
+	var b: Dictionary = Data.business("shop")
+	_check(is_equal_approx(game.unit_price("shop"), Data.unit_price(b, 0) * Data.BLUEPRINT_X), "blueprints: units you had before cost %d%%" % int(Data.BLUEPRINT_X * 100.0))
+	_check(is_equal_approx(game.expansion_cost("shop"), Data.expansion_cost(b, 1) * Data.BLUEPRINT_X), "blueprints: a stage you built before costs less")
+	_check(game.blueprint_text("shop").contains("up to stage 3"), "blueprints: said in words (%s)" % game.blueprint_text("shop"))
+	# Fill all: what the More list says is what is paid.
+	var bp: Object = load("res://scripts/business_page.gd").new()
+	root.add_child(bp)
+	await process_frame
+	var plan: Array = bp._fill_plan()
+	var c0: float = game.cash
+	var n: int = game.fill_all()
+	_check(n == int(plan[0]) and absf((c0 - game.cash) - float(plan[1])) < maxf(1.0, float(plan[1]) * 1.0e-6), "blueprints: Fill all pays the price it shows (%d units, %s)" % [n, game.money(float(plan[1]))])
+	bp.queue_free()
+	# The Expand button's price is the price; buying many adds up the same.
+	var want: float = game.expansion_cost("shop")
+	c0 = game.cash
+	_check(game.start_expansion("shop") and absf(c0 - game.cash - want) < maxf(1.0, want * 1.0e-6), "blueprints: expanding pays the price shown")
+	game.biz["shop"]["exp_until"] = 0.0
+	# New ground is at the full price again.
+	game.biz["shop"]["stage"] = 5
+	game.biz["shop"]["units"] = 3 * Data.UNITS_PER_STAGE
+	_check(is_equal_approx(game.unit_price("shop"), Data.unit_price(b, 3 * Data.UNITS_PER_STAGE - 1)) and is_equal_approx(game.expansion_cost("shop"), Data.expansion_cost(b, 5)) and game.blueprint_text("shop") == "", "blueprints: past the old peak it is the full price")
+	game.biz["shop"]["units"] = 3 * Data.UNITS_PER_STAGE - 1
+	_check(is_equal_approx(game.unit_price("shop"), Data.unit_price(b, 3 * Data.UNITS_PER_STAGE - 2) * Data.BLUEPRINT_X), "blueprints: the last old unit is still cheap")
+	# A worse run never lowers a blueprint, and none counts past the cap.
+	var kept: Dictionary = game._blueprints_save({"shop": {"stage": 2}}, {"shop": 9})
+	game.rebirth["bp"] = kept
+	_check(int(kept["shop"]) == 9 and game.blueprint_stage("shop") == mini(9, Data.BLUEPRINT_MAX), "blueprints: the best run counts, up to stage %d" % Data.BLUEPRINT_MAX)
+	# Damaged saves read as none.
+	for junk in ["x", 4, {"shop": "x"}, {"shop": -3}, {"shop": NAN}, {"shop": INF}, null]:
+		game.rebirth["bp"] = junk
+		if game.blueprint_stage("shop") != 0 or not is_equal_approx(game.blueprint_x("shop", 0), 1.0):
+			_check(false, "blueprints: damaged value %s reads as none" % str(junk))
+	game.rebirth.erase("bp")
+	_check(game.blueprint_stage("shop") == 0, "blueprints: an older save has none until its next rebirth")
+	_new_game(game)
 
 
 func _service_all_tab(game) -> void:

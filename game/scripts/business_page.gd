@@ -222,7 +222,7 @@ func _fill_plan() -> Array:
 		var best_p := INF
 		for id in units.keys():
 			if int(units[id]) < Game.capacity(id):
-				var p := Data.unit_price(Data.business(id), int(units[id]) - 1) * float(Data.MODELS[Game.model_of(id)][0])  # same model price as Game.fill_all
+				var p := Game.unit_cost_at(id, int(units[id]) - 1)   # the price Game.fill_all pays
 				if p < best_p:
 					best = id
 					best_p = p

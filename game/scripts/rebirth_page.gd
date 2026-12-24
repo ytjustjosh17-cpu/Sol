@@ -236,10 +236,9 @@ func refresh() -> void:
 	if done:
 		_wait.text = SPARE
 	elif ready:
-		# A small phone keeps one line; the forecast is behind ? (its sheet).
-		_wait.text = buys_line(pend) if _compact() else buys_line(pend) + "\n" + forecast_line()
+		_wait.text = short_line()   # the rest is behind ? and on the confirm
 	else:
-		_wait.text = tw
+		_wait.text = tw if Game.twist_picking() else plan_short()
 	_good.visible = Game.rebirth_good_time()
 	if not Kit.wide and _go.get_parent() == _head and _head_tight():
 		_arrange.call_deferred()   # a longer number no longer fits beside the button
@@ -286,6 +285,25 @@ static func forecast_line() -> String:
 		Game.group(int(f["later"])), int(f["pct"])] + bonus_line() + ("\n" + twist_line() if twist_line() != "" else "")
 
 
+static func short_line() -> String:
+	## The page's one line once a rebirth is open: what waiting would add
+	## (Game.rebirth_forecast), then the run's plan.
+	var f := Game.rebirth_forecast()
+	return "Or wait to %s for +%d%%." % [Game.money_short(float(f["at"])), int(f["pct"])] + ("\n" + plan_short() if plan_short() != "" else "")
+
+
+static func plan_short() -> String:
+	## "Plan: Race · 2d left" ("" on a Calm run).
+	if twist_line() == "" or Game.twist_picking():
+		return ""
+	var s := "Plan: %s" % String(Game.run_twist()["name"])
+	var lim := Game.twist_days(Game.run_twist_i())
+	if lim > 0.0:
+		var left := lim * 86400.0 - Game.run_age()
+		s += " · extra points gone" if left <= 0.0 else " · %s left" % UI.dur(left)
+	return s
+
+
 static func bonus_line() -> String:
 	## C2: while the first rebirths pay a bonus, say how much of the points
 	## shown it is (Game.rebirth_bonus, the number paid). Empty after them.
@@ -297,8 +315,8 @@ static func bonus_line() -> String:
 
 
 # ==== run twists (C4) ====================================================
-const PICK_BTN := "Pick a twist"
-const PICK_TITLE := "Pick this run's twist"
+const PICK_BTN := "Pick a plan"
+const PICK_TITLE := "Plan this run"
 
 
 static func twist_text(i: int) -> String:
@@ -306,34 +324,29 @@ static func twist_text(i: int) -> String:
 	var t: Dictionary = Data.RUN_TWISTS[i]
 	if float(t["pts"]) <= 0.0:
 		return String(t["name"])
-	return "%s · +%d%% points" % [String(t["name"]), roundi(float(t["pts"]) * 100.0)]
+	return "%s · +%d%% points" % [String(t["name"]), roundi(Game.twist_pts(i) * 100.0)]
 
 
 static func twist_line() -> String:
 	## What this run's twist does, for the page: "" on a Calm run.
 	var t := Game.run_twist()
 	if Game.twist_picking():
-		return "Pick a twist for this run (open for the first hour)."
+		return "Pick a plan for this run (open for the first hour)."
 	if float(t.get("pts", 0.0)) <= 0.0:
 		return ""
-	var s := "This run: %s. %s" % [twist_text(Game.run_twist_i()), String(t["line"])]
-	if t.has("days"):
-		var left := float(t["days"]) * 86400.0 - Game.run_age()
+	var s := "This run: %s. %s" % [twist_text(Game.run_twist_i()), plan_line(Game.run_twist_i())]
+	var lim := Game.twist_days(Game.run_twist_i())
+	if lim > 0.0:
+		var left := lim * 86400.0 - Game.run_age()
 		s += " Extra points gone." if left <= 0.0 else " %s left." % UI.dur(left)
 	return s
 
 
-static func sprint_note() -> String:
-	## D9: an honest line for Sprint, with how long the last run really took.
-	var lim := 0.0
-	for i in Game.twist_offer():
-		if Data.RUN_TWISTS[i].has("days"):
-			lim = float(Data.RUN_TWISTS[i]["days"])
-	var runs := Game.past_runs()
-	if lim <= 0.0 or runs.is_empty():
-		return ""
-	var d := float(runs.back()["days"])
-	return "Your last run took %s. Sprint pays only if this one ends within %s." % [UI.dur(d * 86400.0), UI.dur(lim * 86400.0)]
+static func plan_line(i: int) -> String:
+	## What plan i changes, in a line; Race says how long you have.
+	var s := String(Data.RUN_TWISTS[i]["line"])
+	var lim := Game.twist_days(i)
+	return "Finish within %s for the extra points." % UI.dur(lim * 86400.0) if Data.RUN_TWISTS[i].has("race") else s
 
 
 static func hold_taps(root: Control, ms := 800) -> void:
@@ -358,30 +371,63 @@ static func hold_taps(root: Control, ms := 800) -> void:
 
 
 static func pick_twist_sheet() -> void:
-	## The three twists offered, each with what it does and its extra points.
-	## Calm is always one, so nobody has to take a twist.
+	## The plans offered, each a card with what it changes and its extra
+	## points. Calm is always one, so nobody has to take a plan.
 	if not Game.twist_picking():
 		return
-	var lines: Array = []
-	var acts: Array = []
+	var box := VBoxContainer.new()
+	box.name = "PlanCards"
+	box.add_theme_constant_override("separation", 10)
 	var calm: Dictionary = {}
 	for i in Game.twist_offer():
-		var t: Dictionary = Data.RUN_TWISTS[i]
-		lines.append("%s: %s" % [String(t["name"]), String(t["line"])])
-		var ii: int = i
-		var act := {"text": twist_text(i), "style": "secondary", "call": func():
-			if Game.pick_twist(ii):
-				Kit.tick()
-				Kit.toast(String(Data.RUN_TWISTS[ii]["name"]), true)}
-		if float(t["pts"]) <= 0.0:
-			act["style"] = "plain"
-			calm = act
+		if float(Data.RUN_TWISTS[i]["pts"]) <= 0.0:
+			calm = {"text": "%s: no plan" % String(Data.RUN_TWISTS[i]["name"]), "style": "plain", "call": _take_plan.bind(i)}
 		else:
-			acts.append(act)
-	acts.append(calm)   # the plain choice last, as "Not yet" sits elsewhere
-	var note := sprint_note()
-	var root := Kit.sheet(PICK_TITLE, "\n".join(lines) + ("\n" + note if note != "" else "") + "\nTwists pay extra points at your next rebirth.", acts)
+			box.add_child(_plan_card(i))
+	var root := Kit.sheet(PICK_TITLE, "A plan changes the rules until your next rebirth, which then pays extra points.", [calm], true, box)
 	hold_taps(root)
+
+
+static func _take_plan(i: int) -> void:
+	if Game.pick_twist(i):
+		Kit.tick()
+		Kit.toast(String(Data.RUN_TWISTS[i]["name"]), true)
+
+
+static func _plan_card(i: int) -> Control:
+	## One plan: its name, its points, what it changes. The whole card is the button.
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 14))
+	var m := MarginContainer.new()
+	for sd in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + sd, 14)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(v)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(top)
+	var nm := UI.label(String(Data.RUN_TWISTS[i]["name"]), UI.FS_BODY, UI.TEXT, true)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(nm)
+	top.add_child(UI.label("+%d%% points" % roundi(Game.twist_pts(i) * 100.0), UI.FS_SECONDARY, UI.TEXT, true))
+	var l := UI.label(plan_line(i) + ("\nIncludes +%d%% for a first go." % roundi(Data.PLAN_FIRST_PTS * 100.0) if Game.plan_new(i) else ""), UI.FS_SECONDARY, UI.sub())
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	var b := Button.new()
+	b.name = "Plan_" + String(Data.RUN_TWISTS[i]["id"])
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = ""
+	b.pressed.connect(func():
+		Kit.close_top()
+		_take_plan(i))
+	Kit.press_fx(b)
+	card.add_child(b)
+	return card
 
 
 func _explain() -> void:
@@ -522,13 +568,10 @@ func _confirm() -> void:
 		Kit.toast("Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 		return
 	Kit.tick()
-	# One summary line (the forecast is on the page and behind ?), and the
-	# Good time rule in words when it applies.
+	# One summary line (the forecast is on the page and behind ?).
 	var head := buys_line(pend)
-	if Kit.desktop:
-		head += "\n" + forecast_line() + ("\n" + GOOD if Game.rebirth_good_time() else "")
-	elif Game.rebirth_good_time():
-		head += "\n" + good_how()
+	if Game.rebirth_good_time():
+		head += "\n" + GOOD + "."
 	var sh := Kit.sheet("Rebirth for %s?" % pts(pend), head,
 		[{"text": "Rebirth · +%s" % pts(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
@@ -540,6 +583,10 @@ func _confirm() -> void:
 				break
 
 
+static func blueprint_line() -> String:
+	return "What you built is %d%% cheaper and %d%% quicker to rebuild, up to stage %d." % [int(round((1.0 - Data.BLUEPRINT_X) * 100.0)), int(round((1.0 - Data.BLUEPRINT_T) * 100.0)), Data.BLUEPRINT_MAX]
+
+
 static func lose_keep() -> Control:
 	## Lose and Keep as two icon rows, and the full list one tap away.
 	var box := VBoxContainer.new()
@@ -549,6 +596,7 @@ static func lose_keep() -> Control:
 	if has_channel():
 		specs.append(["film-strip", "Channel", channel_short(), UI.sub()])   # 1.7: what a channel keeps and loses
 	specs.append(["check", "Keep", KEEP_SHORT, UI.TEXT])
+	specs.append(["briefcase", "Blueprints", blueprint_line(), UI.TEXT])   # what you built is quicker to build again
 	for spec in specs:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
@@ -1163,11 +1211,11 @@ func _refresh_desk() -> void:
 	if done:
 		_wait.text = SPARE
 	elif pend > 0:
-		_wait.text = buys_line(pend) + "\n" + forecast_line()   # what the points would buy (a6 #14), then the forecast (C2)
+		_wait.text = short_line()
 	else:
 		_wait.text = "%s points to spend" % Game.group(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
 		if twist_line() != "":
-			_wait.text += "\n" + twist_line()
+			_wait.text += "\n" + (twist_line() if Game.twist_picking() else plan_short())
 	_wait.visible = true
 	_good.visible = Game.rebirth_good_time()
 	var rows: Array = []

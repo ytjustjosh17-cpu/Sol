@@ -1,5 +1,16 @@
 # Changelog
 
+## Run plans
+
+- After a rebirth, pick a plan that changes the rules of the run. Five new ones: Specialist, Open market, Builder, Hands off and Race. Something new opens after each of your first three rebirths.
+- A plan's first go pays extra points. Calm is always there, and a run you are in keeps the twist it has.
+
+## Blueprints: a rebirth gives you a head start
+
+- Companies you built in an earlier run are 65% cheaper and 50% quicker to build again, up to stage 6. New ground costs the full price.
+- Your second run is about a quarter quicker, and the next ones too. The game still takes weeks.
+- It starts with your next rebirth. The company page says when you built something before.
+
 ## Tidier Business, and waits that make sense
 
 - Business: ×2 income is a small button beside your income, Service all shows only when a company needs it, and Head office and Compare share one card. Your companies start higher up the page.

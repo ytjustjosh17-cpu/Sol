@@ -45,6 +45,25 @@ Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from w
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
 
+## 1.12.x: Blueprints and run plans (robot before and after)
+
+**Blueprints.** A rebirth keeps the best stage of each company (`rebirth["bp"]`). Units and stages up to it (at most `BLUEPRINT_MAX`, 6) cost x`BLUEPRINT_X` (0.35), and those stages build in x`BLUEPRINT_T` (0.5) of the time. All prices go through `Game.unit_cost_at()` and `expansion_cost()`. Why: run 2 took as long as run 1 to reach the same money.
+
+Rate robot, seed 1, Calm every run (days a run took):
+
+| | Run 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Before | 3.9 | 6.4 | 18.4 | 9.0 | 8.0 | 7.0 |
+| After | 3.9 | 4.8 | 15.0 | 6.8 | 6.2 | 5.0 |
+
+With the best plan each time, seeds 1 and 2: every run from the third takes 6.0 days or more, and 349 of 669 nodes are owned on day 60.
+
+**Run plans** (`Data.RUN_TWISTS` 4 to 8). Each changes a rule, for 5% to 20% more points, and `PLAN_FIRST_PTS` (10%) more the first time it is finished (`rebirth["plans"]`). Race gives 0.9 of your last run's days, never under 3 or over 10.
+
+The sitter (tapping flat out from 90 nodes, every blueprint owned; 120 minutes is the least allowed), quickest run in minutes: Calm 202, Specialist 256, Open market 186, Builder 152, Race 202, Hands off 216. The committed check plays the worst case: Builder every run, with every blueprint. `SIM_TWIST=calm` or a plan's id plays another.
+
+Farming: rebirthing the moment one opens (`SIM_REBIRTH=asap`, seed 1) gives runs of 3.8 to 5.6 days and 228 nodes on day 60, against 349 at the Good time. A plan is picked once, in the first hour, so it can't be switched for its best moments.
+
 ## 1.12.x: runs that lasted 40 minutes (robot before and after)
 
 Owner: "I'm on my third rebirth and I just rebirthed in 40 minutes." The rate robot said runs last 5 to 7 days, because it plays four short visits a day at 3 taps a second and only looks at a rebirth when a visit ends. New persona: the sitter (`SIM_SIT=1`), 4 hours a day in two sittings, 2 minutes at a time, a rebirth the moment one opens. `SIM_NODES=N` starts it on the fourth run with N nodes, tap nodes first. At `SIM_TAPS=7`, minutes of play a run:
