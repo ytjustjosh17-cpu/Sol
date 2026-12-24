@@ -1268,7 +1268,9 @@ func _on_sell() -> void:
 				Kit.haptic("success")
 				Kit.toast("Sold · +" + Game.money_short(got), true)
 				Game.flush_changes()
-				pop_page.emit()},
+				pop_page.emit()
+			elif Game.expanding(id):
+				Kit.toast("Wait for the expansion to finish")},   # a manager started one while this was open
 	])
 
 

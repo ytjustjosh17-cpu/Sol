@@ -20,6 +20,8 @@ func _run() -> void:
 	await _pages()
 	await _rich_settings()
 	await _relayouts()
+	if not desk:
+		await _turned_elsewhere()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -352,7 +354,7 @@ func _pages() -> void:
 		main._clear_stack()
 	# Best income counts what videos pay, as the income shown does.
 	g.recalc()
-	g.videos.append({"state": "live", "pot": 1.0e9, "age": 0.0, "rpm": 5.0})
+	g.videos.append({"state": "live", "pot": 1.0e9, "age": 0.0, "rpm": 5.0, "views": 0.0, "earned": 0.0, "likes": 0.0, "likes_pot": 0.0, "subs": 0.0, "subs_pot": 0.0, "id": -1, "topic": "", "title": "", "len": 3, "q": 50})
 	var shown: float = g.income_shown_h()
 	g.counters["best_income"] = 0.0
 	g._check_timer = 1.0
@@ -488,3 +490,27 @@ func _old_save() -> void:
 	_ok(same and absf(g.cash - cash0) <= maxf(1.0, cash0 * 0.001), "with every company and the cash as they were")
 	_ok(absf(g.expansion_left("taxi") - left) < 5.0 and g.expansion_total("taxi") >= g.expansion_left("taxi"), "its build goes on as before (%d s, was %d)" % [int(g.expansion_left("taxi")), int(left)])
 	g.biz["taxi"]["exp_until"] = 0.0
+
+
+func _turned_elsewhere() -> void:
+	## The phone turned sideways on another tab: Earn still has its tower.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g.cash = 100.0
+	for t in [1, 4]:
+		for sz in [[Vector2i(390, 844), Vector2i(844, 390)], [Vector2i(320, 568), Vector2i(568, 320)]]:
+			root.size = sz[0]
+			main.show_page(0)
+			await _settle(0.7)
+			main.show_page(t)
+			await _settle(0.7)
+			root.size = sz[1]
+			await _settle(0.8)
+			main.show_page(0)
+			await _settle(0.7)
+			var e = main._pages[0]
+			_ok(e._card.is_visible_in_tree() and e._card.size.y > 60.0, "turned to %s on tab %d: Earn has its tower (Next row %s, tower %s %s)" % [sz[1], t, e._next.visible, e._card.visible, e._card.size])
+	root.size = Vector2i(390, 844)
+	main.show_page(0)
+	await _settle(0.5)
