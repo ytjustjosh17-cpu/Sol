@@ -89,7 +89,7 @@ static func shade(ci: CanvasItem, rect: Rect2, clip: PackedVector2Array) -> void
 		rng.seed = 2024
 		for i in 14:
 			var p := rect.position + Vector2(rng.randf() * rect.size.x, rng.randf() * rect.size.y * 0.32)
-			ci.draw_rect(Rect2(p, Vector2(1.5, 1.5)), Color(UI.TEXT, 0.35 * n), true)
+			Art.quad(ci, Rect2(p, Vector2(1.5, 1.5)), Color(UI.TEXT, 0.35 * n))
 
 
 class Layer extends Control:

@@ -52,8 +52,8 @@ static func half(c: Vector2, r: float, up: bool) -> PackedVector2Array:
 	return pts
 
 
-static func paint(ci: CanvasItem, c: Vector2, r: float, with_bar := true, col: Color = UI.RED, bar_col: Color = UI.TEXT) -> void:
-	## Draws the mark centred on c for a disc of radius r. A light ground
+static func paint(ci, c: Vector2, r: float, with_bar := true, col: Color = UI.RED, bar_col: Color = UI.TEXT) -> void:
+	## Draws the mark (on a CanvasItem or a Pen) centred on c for a disc of radius r. A light ground
 	## (or a one-colour version) leaves the cut open: with_bar = false.
 	var dx := SHIFT * r
 	var h := gap(r)

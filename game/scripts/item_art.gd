@@ -89,6 +89,7 @@ func _c(role: String, a := 1.0) -> Color:
 
 
 var _paint := UI.TEXT
+var _pen: Pen
 
 
 # ---- drawing helpers (coordinates are shares of the square) --------------
@@ -111,20 +112,20 @@ func fill(pts: Array, role: String) -> void:
 func _fill_px(p: PackedVector2Array, c: Color) -> void:
 	if p.size() < 3:
 		return
-	draw_colored_polygon(p, c)
+	_pen.draw_colored_polygon(p, c)
 	if c.a >= 1.0:
 		# A hairline of the same colour round the edge: smooth, not stepped.
 		var q := p.duplicate()
 		q.append(p[0])
-		draw_polyline(q, c, 1.0, true)
+		_pen.draw_polyline(q, c, 1.0, true)
 
 
 func circ(x: float, y: float, r: float, role: String, a := 1.0) -> void:
-	draw_circle(P(x, y), r * _s, _c(role, a), true, -1.0, true)
+	_pen.draw_circle(P(x, y), r * _s, _c(role, a), true, -1.0, true)
 
 
 func ring(x: float, y: float, r: float, w: float, role: String, a0 := 0.0, a1 := TAU, a := 1.0) -> void:
-	draw_arc(P(x, y), r * _s, a0, a1, 48, _c(role, a), maxf(1.0, w * _s), true)
+	_pen.draw_arc(P(x, y), r * _s, a0, a1, 48, _c(role, a), maxf(1.0, w * _s), true)
 
 
 func ell(x: float, y: float, rx: float, ry: float, role: String, a := 1.0) -> void:
@@ -140,7 +141,7 @@ func box(x: float, y: float, w: float, h: float, role: String, a := 1.0) -> void
 	if a >= 1.0 and r.size.x >= 1.0 and r.size.y >= 1.0:
 		_fill_px(UI.rect_poly(r), _c(role))
 	else:
-		draw_rect(r, _c(role, a), true)
+		_pen.draw_rect(r, _c(role, a), true)
 
 
 func rbox(x: float, y: float, w: float, h: float, rad: float, role: String) -> void:
@@ -148,11 +149,11 @@ func rbox(x: float, y: float, w: float, h: float, rad: float, role: String) -> v
 
 
 func line(x1: float, y1: float, x2: float, y2: float, w: float, role: String, a := 1.0) -> void:
-	draw_line(P(x1, y1), P(x2, y2), _c(role, a), maxf(1.0, w * _s), true)
+	_pen.draw_line(P(x1, y1), P(x2, y2), _c(role, a), maxf(1.0, w * _s), true)
 
 
 func pline(pts: Array, w: float, role: String, a := 1.0) -> void:
-	draw_polyline(_pts(pts), _c(role, a), maxf(1.0, w * _s), true)
+	_pen.draw_polyline(_pts(pts), _c(role, a), maxf(1.0, w * _s), true)
 
 
 func glint(x: float, y: float, r: float) -> void:
@@ -162,7 +163,7 @@ func glint(x: float, y: float, r: float) -> void:
 	var c := P(x, y)
 	var a := r * _s
 	var b := a * 0.22
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -a), c + Vector2(b, -b), c + Vector2(a, 0), c + Vector2(b, b), c + Vector2(0, a), c + Vector2(-b, b), c + Vector2(-a, 0), c + Vector2(-b, -b)]), Color(UI.TEXT.lightened(0.5), 0.9))
+	_pen.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -a), c + Vector2(b, -b), c + Vector2(a, 0), c + Vector2(b, b), c + Vector2(0, a), c + Vector2(-b, b), c + Vector2(-a, 0), c + Vector2(-b, -b)]), Color(UI.TEXT.lightened(0.5), 0.9))
 
 
 func shadow(x: float, y: float, rx: float, ry: float) -> void:
@@ -170,7 +171,7 @@ func shadow(x: float, y: float, rx: float, ry: float) -> void:
 	for i in 28:
 		var t := TAU * float(i) / 28.0
 		p.append(P(x + cos(t) * rx, y + sin(t) * ry))
-	draw_colored_polygon(p, Color(UI.INK, 0.42 if owned else 0.25))
+	_pen.draw_colored_polygon(p, Color(UI.INK, 0.42 if owned else 0.25))
 
 
 # ---- the picture ---------------------------------------------------------
@@ -182,6 +183,7 @@ func _draw() -> void:
 	_o = (size - Vector2(_s, _s)) * 0.5
 	_fine = _s >= 40.0
 	var k := clampi(idx if idx >= 0 else 5, 0, 5)
+	_pen = Pen.new(self)   # one job for the graphics chip, not one a shape
 	match col:
 		"watches": _watch(k)
 		"art": _painting(k)
@@ -190,6 +192,8 @@ func _draw() -> void:
 		"yachts": _yacht(k)
 		"islands": _island(k)
 		"relics": _relic(k)
+	_pen.done()
+	_pen = null
 
 
 # ---- watches ---------------------------------------------------------------
@@ -275,7 +279,7 @@ func _watch(k: int) -> void:
 	if k == 5:
 		# Red Sun No. 1: a red sun rising over a gold horizon at six.
 		var sy := cy + dial_r * 0.38
-		draw_circle(P(cx, sy), dial_r * 0.42 * _s, _c("red" if owned else "gold_sh"), true, -1.0, true)
+		_pen.draw_circle(P(cx, sy), dial_r * 0.42 * _s, _c("red" if owned else "gold_sh"), true, -1.0, true)
 		box(cx - dial_r * 0.5, sy, dial_r * 1.0, dial_r * 0.45, "dark")
 		box(cx - dial_r * 0.5, sy, dial_r * 1.0, 0.014, "gold")
 	# Hour marks: bold at 12, 3, 6, 9; fine ones between on big pictures.
@@ -671,7 +675,7 @@ func _island(k: int) -> void:
 	var cy := 0.5
 	var r := 0.47
 	# The disc: sky above, sea below.
-	draw_circle(P(cx, cy), r * _s, _c("sky"), true, -1.0, true)
+	_pen.draw_circle(P(cx, cy), r * _s, _c("sky"), true, -1.0, true)
 	var horizon := 0.6
 	var sea := PackedVector2Array()
 	var ang := asin((horizon - cy) / r)
@@ -723,7 +727,7 @@ func _island(k: int) -> void:
 		5:  # Crown Isle: a palace with a gold dome
 			box(0.4, horizon - hgt - 0.1, 0.24, 0.12, "white")
 			box(0.52, horizon - hgt - 0.1, 0.12, 0.12, "white_sh")
-			draw_circle(P(0.52, horizon - hgt - 0.1), 0.07 * _s, _c("gold"), true, -1.0, true)
+			_pen.draw_circle(P(0.52, horizon - hgt - 0.1), 0.07 * _s, _c("gold"), true, -1.0, true)
 			box(0.44, horizon - hgt - 0.1, 0.16, 0.05, "white")
 			line(0.52, horizon - hgt - 0.17, 0.52, horizon - hgt - 0.22, 0.012, "gold")
 			for wx in [0.43, 0.48, 0.55, 0.6]:

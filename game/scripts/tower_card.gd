@@ -895,8 +895,8 @@ class TowerSky extends Control:
 		_mid(w, h, clip, mine.size())
 		_pylon(w, h, clip)
 		_skyline(w, h, clip, mine)
-		Art.finish(self)   # the shade mixes fills and stars: drawn as before
 		SkyTime.shade(self, Rect2(Vector2.ZERO, size), clip)
+		Art.finish(self)
 
 	func _owned() -> Array:
 		var mine: Array = []

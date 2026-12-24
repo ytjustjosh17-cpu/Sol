@@ -346,7 +346,7 @@ static func leather_rail(ci: CanvasItem, rect: Rect2, radius := 20.0, width := 1
 		ci.draw_polyline(closed(UI.rounded_rect_poly(inner, maxf(0.0, radius - width))), Color(UI.INK, 0.7), 1.5, true)
 
 
-static func brass_ring(ci: CanvasItem, c: Vector2, ri: float, ro: float) -> void:
+static func brass_ring(ci, c: Vector2, ri: float, ro: float) -> void:
 	## A bevelled brass ring from radius ri to ro, lit from the top left, with
 	## a sharp glint where the light hits.
 	var seg := clampi(int(ro * 0.8), 24, 96)
@@ -390,7 +390,7 @@ static func brass_rect(ci: CanvasItem, rect: Rect2, radius := 12.0, width := 3.0
 
 # ---- light: neon, bulbs, room ---------------------------------------------------------
 
-static func neon_line(ci: CanvasItem, pts: PackedVector2Array, col: Color = UI.NEON, w := 3.0, on := 1.0) -> void:
+static func neon_line(ci, pts: PackedVector2Array, col: Color = UI.NEON, w := 3.0, on := 1.0) -> void:
 	## A neon tube along pts: four wide faint strokes, then a hot pale core.
 	## `on` 0..1 dims the whole tube (a flicker is on = 0.4 for 60 ms).
 	if pts.size() < 2:

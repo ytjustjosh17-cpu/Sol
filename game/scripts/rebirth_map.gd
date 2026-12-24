@@ -793,6 +793,7 @@ func _paint_tile(t: Tile) -> void:
 	## it on screen). Sizes are divided by the zoom it is drawn at.
 	var z := t.rec_zoom
 	var rs := clampf(z / 0.62, 0.3, 1.6)
+	var pen := Pen.new(t)   # the whole tile in one go: it is drawn once and moved many times
 	if t.links:
 		for li in _tile_links.get(t.cell, []):
 			var a: int = _links[li][0]
@@ -800,40 +801,62 @@ func _paint_tile(t: Tile) -> void:
 			var sa := _st[a]
 			var sb := _st[b]
 			var ll := link_look(sa, sb)
-			t.draw_line(_pos[a], _pos[b], ll[0], float(ll[1]) / z, true)
+			pen.draw_line(_pos[a], _pos[b], ll[0], float(ll[1]) / z, true)
+		pen.done()
 		return
+	if _stamps_zoom != z:
+		_stamps_zoom = z
+		_stamps = {}
+	pen.looks = _stamps
+	var icons := {}   # picture -> [[box, colour], ...], drawn over the shapes, one picture at a time
 	for i in _tile_nodes.get(t.cell, []):
 		var p := _pos[i]
 		var kind := _kind[i]
 		var r: float = float(BASE_R[kind]) * rs / z
 		if i == 0:
-			SunMark.paint(t, p, r / SunMark.REACH)   # the centre is Sol's mark, inside the node's old disc (its reach and tap area)
+			SunMark.paint(pen, p, r / SunMark.REACH)   # the centre is Sol's mark, inside the node's old disc (its reach and tap area)
 			continue
 		var st := _st[i]
 		var look := _node_look(i)
 		var unit: Array = _unit[kind]
-		if kind == "key":
-			# Keystones stand out: a soft glow.
-			t.draw_circle(p, r + 12.0 / z, Color(UI.TEXT, 0.12 if st == 2 else 0.05))
-		if st == 1:
-			t.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, p) * (unit[0] as PackedVector2Array), Color(UI.TEXT, 0.2))
-		var xf := Transform2D(0.0, Vector2(r, r), 0.0, p)
-		t.draw_colored_polygon(xf * (unit[0] as PackedVector2Array), look[0])
-		if st >= 0:
-			t.draw_polyline(xf * (unit[1] as PackedVector2Array), look[1], (3.0 if st == 1 else 2.0) / z, true)   # can buy: a heavier rim
-		else:
-			t.draw_multiline(dashes(xf * (unit[1] as PackedVector2Array)), look[1], 1.2 / z, true)   # locked: a dashed rim, not only a dimmer one (a3 M8)
-		if kind == "unlock":
-			t.draw_arc(p, r + 5.0 / z, 0.0, TAU, 40, Color(look[1], 0.6), 2.0 / z, true)   # unlocks: an outer ring in the state's rim
-		elif kind == "key":
-			var ro := r + 4.0 / z
-			t.draw_polyline(Transform2D(0.0, Vector2(ro, ro), 0.0, p) * (unit[1] as PackedVector2Array), Color(look[1], 0.8 if st >= 0 else 0.6), 1.2 / z, true)   # a second rim
+		# Its shape: the same for every node of this kind and state at this zoom.
+		pen.stamp([kind, st, look], p, _paint_node.bind(kind, st, look, unit, r, z))
 		var screen_r: float = float(BASE_R[kind]) * rs
 		if screen_r >= 9.0:
 			var tex := Icon.texture(Icon.MAP.get(_icon(i), _icon(i)), st == 2)
 			if tex:
 				var sz := r * 1.1
-				t.draw_texture_rect(tex, Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, look[2])
+				if not icons.has(tex):
+					icons[tex] = []
+				(icons[tex] as Array).append([Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), look[2]])
+	pen.done()
+	for tex in icons:
+		for e in icons[tex]:
+			t.draw_texture_rect(tex, e[0], false, e[1])
+
+
+var _stamps := {}   # each look of a node at _stamps_zoom, for every tile
+var _stamps_zoom := -1.0
+
+
+static func _paint_node(pen: Pen, kind: String, st: int, look: Array, unit: Array, r: float, z: float) -> void:
+	## A node round (0, 0): its glow, disc and rims.
+	if kind == "key":
+		# Keystones stand out: a soft glow.
+		pen.draw_circle(Vector2.ZERO, r + 12.0 / z, Color(UI.TEXT, 0.12 if st == 2 else 0.05))
+	if st == 1:
+		pen.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, Vector2.ZERO) * (unit[0] as PackedVector2Array), Color(UI.TEXT, 0.2))
+	var xf := Transform2D(0.0, Vector2(r, r), 0.0, Vector2.ZERO)
+	pen.draw_colored_polygon(xf * (unit[0] as PackedVector2Array), look[0])
+	if st >= 0:
+		pen.draw_polyline(xf * (unit[1] as PackedVector2Array), look[1], (3.0 if st == 1 else 2.0) / z, true)   # can buy: a heavier rim
+	else:
+		pen.draw_multiline(dashes(xf * (unit[1] as PackedVector2Array)), look[1], 1.2 / z, true)   # locked: a dashed rim, not only a dimmer one (a3 M8)
+	if kind == "unlock":
+		pen.draw_arc(Vector2.ZERO, r + 5.0 / z, 0.0, TAU, 40, Color(look[1], 0.6), 2.0 / z, true)   # unlocks: an outer ring in the state's rim
+	elif kind == "key":
+		var ro := r + 4.0 / z
+		pen.draw_polyline(Transform2D(0.0, Vector2(ro, ro), 0.0, Vector2.ZERO) * (unit[1] as PackedVector2Array), Color(look[1], 0.8 if st >= 0 else 0.6), 1.2 / z, true)   # a second rim
 
 
 func _icon(i: int) -> String:
@@ -842,6 +865,7 @@ func _icon(i: int) -> String:
 
 func _paint_rings(c: Node2D, z: float) -> void:
 	## Faint rings for depth, like a star chart; the Rim a little stronger.
+	var pen := Pen.new(c)
 	for k in RebirthTree.RINGS:
 		var r: float = RebirthTree.STEP * float(k)
 		if is_equal_approx(float(k), RebirthTree.RIM_R):
@@ -849,9 +873,10 @@ func _paint_rings(c: Node2D, z: float) -> void:
 			var wedge := TAU / float(n_b)
 			for bi in n_b:
 				var a0 := -PI / 2.0 + wedge * (float(bi) - 0.5)
-				c.draw_arc(Vector2.ZERO, r, a0 + 0.02, a0 + wedge - 0.02, 48, Color(UI.TEXT, 0.07), 3.0 / z, true)
+				pen.draw_arc(Vector2.ZERO, r, a0 + 0.02, a0 + wedge - 0.02, 48, Color(UI.TEXT, 0.07), 3.0 / z, true)
 		else:
-			c.draw_arc(Vector2.ZERO, r, 0.0, TAU, 160, Color(UI.TEXT, 0.05), 1.0 / z, true)
+			pen.draw_arc(Vector2.ZERO, r, 0.0, TAU, 160, Color(UI.TEXT, 0.05), 1.0 / z, true)
+	pen.done()
 
 
 func _visible_nodes(margin: float) -> Array:

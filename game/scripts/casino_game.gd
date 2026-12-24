@@ -2605,7 +2605,7 @@ static func chip_tier(amount: float) -> int:
 	return tier
 
 
-static func draw_chip(ci: CanvasItem, c: Vector2, r: float, tier: int, text: String, bold := false) -> void:
+static func draw_chip(ci, c: Vector2, r: float, tier: int, text: String, bold := false) -> void:
 	## A casino chip lit from the top left: a soft shadow, a bevelled edge
 	## with six inlaid cream spots (ink on the white chip), a raised inlay
 	## ring a step lighter, a printed ring of dashes and the value in Tanker.
@@ -2658,7 +2658,7 @@ static func draw_chip(ci: CanvasItem, c: Vector2, r: float, tier: int, text: Str
 	ci.draw_string(f, bl, text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, tc)
 
 
-static func draw_chip_stack(ci: CanvasItem, c: Vector2, r: float, tier: int, text: String, n := 3) -> void:
+static func draw_chip_stack(ci, c: Vector2, r: float, tier: int, text: String, n := 3) -> void:
 	## A short stack seen from above and a little in front: the lower chips
 	## show the lower crescent of their edge with its inlaid stripes, the top
 	## one its face.
@@ -2720,7 +2720,7 @@ static func draw_frame(ci: CanvasItem, r: Rect2, radius := 16.0, face: Color = U
 	return inner
 
 
-static func draw_ball(ci: CanvasItem, p: Vector2, r: float, col: Color = UI.TEXT) -> void:
+static func draw_ball(ci, p: Vector2, r: float, col: Color = UI.TEXT) -> void:
 	## A small polished ball: contact shadow, body, a darker lower half and a
 	## bright highlight up and to the left.
 	ci.draw_circle(p + Vector2(r * 0.25, r * 0.4), r * 1.05, Color(UI.INK, 0.45))
@@ -3585,8 +3585,10 @@ class ChipButton extends Button:
 		var r := 22.0 if not Kit.desktop else 21.0
 		var lift := 3.0 if selected or _hover else 0.0
 		var c := size * 0.5 - Vector2(0, lift)
+		var pen := Pen.new(self)
 		if selected:
-			draw_circle(c + Vector2(0, lift), r + (4.0 if not Kit.desktop else 3.0), UI.GOLD)
+			pen.draw_circle(c + Vector2(0, lift), r + (4.0 if not Kit.desktop else 3.0), UI.GOLD)
 		elif _hover:
-			draw_circle(c + Vector2(0, lift), r + 3.0, Color(UI.TEXT, 0.35))
-		CasinoGame.draw_chip(self, c, r, tier, CasinoGame.chip_text(value), Kit.desktop)
+			pen.draw_circle(c + Vector2(0, lift), r + 3.0, Color(UI.TEXT, 0.35))
+		CasinoGame.draw_chip(pen, c, r, tier, CasinoGame.chip_text(value), Kit.desktop)
+		pen.done()

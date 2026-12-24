@@ -1202,7 +1202,7 @@ class ForgeGrid extends Control:
 			ci.draw_string(f, Vector2(gr2.position.x, gr2.position.y + 110.0), Game.money_short(_big_shown), HORIZONTAL_ALIGNMENT_CENTER, gr2.size.x, 38, Color(UI.TEXT, ga))
 
 
-	static func draw_symbol(ci: CanvasItem, sym: int, val: int, c: Vector2, s: float, alpha: float, k: float) -> void:
+	static func draw_symbol(ci, sym: int, val: int, c: Vector2, s: float, alpha: float, k: float) -> void:
 		## Every symbol drawn in code, centred on c, in a box of side s.
 		var r := s * 0.38 * k
 		if r <= 2.0:
@@ -1314,7 +1314,7 @@ class ForgeGrid extends Control:
 					ci.draw_string(f, tp + d * maxf(1.0, r * 0.04), t, HORIZONTAL_ALIGNMENT_CENTER, r * 2.4, fs, A.call(Color(UI.INK, 0.85)))
 				ci.draw_string(f, tp, t, HORIZONTAL_ALIGNMENT_CENTER, r * 2.4, fs, A.call(UI.TEXT))
 
-	static func _gem(ci: CanvasItem, c: Vector2, r: float, n: int, rot: float, col: Color, alpha: float) -> void:
+	static func _gem(ci, c: Vector2, r: float, n: int, rot: float, col: Color, alpha: float) -> void:
 		## A faceted gem: the shape, a lit upper half, an inner table, an edge.
 		var outer := PackedVector2Array()
 		var inner := PackedVector2Array()

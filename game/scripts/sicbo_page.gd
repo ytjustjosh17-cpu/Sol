@@ -985,7 +985,7 @@ static func ink(a := 0.7) -> Color:
 	return Color(UI.FELT_INK, a)
 
 
-static func draw_die(ci: CanvasItem, c: Vector2, s: float, face: int, rot := 0.0, a := 1.0) -> void:
+static func draw_die(ci, c: Vector2, s: float, face: int, rot := 0.0, a := 1.0) -> void:
 	## An ivory die seen from above, lit from the top left: red pips on 1 and
 	## 4 (as in Macau), deep teal on the rest.
 	var body: Color = UI.IVORY

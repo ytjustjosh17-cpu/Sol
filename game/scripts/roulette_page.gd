@@ -1981,7 +1981,7 @@ class WheelView extends Control:
 	func _geo() -> Array:
 		return [size * 0.5, minf(size.x, size.y) * 0.5]
 
-	static func _band(ci: CanvasItem, c: Vector2, ri: float, ro: float, cin: Color, cout: Color) -> void:
+	static func _band(ci, c: Vector2, ri: float, ro: float, cin: Color, cout: Color) -> void:
 		## A ring from ri to ro shading from cin (inside) to cout.
 		var n := maxi(2, int((ro - ri) / 1.5))
 		var w := (ro - ri) / float(n)
@@ -2008,7 +2008,8 @@ class WheelView extends Control:
 		var R: float = g[1]
 		if R < 20.0:
 			return
-		draw_circle(c + Vector2(R * 0.02, R * 0.05), R * 1.015, Color(UI.INK, 0.55))
+		var pen := Pen.new(self)   # one job for the graphics chip: it shows for the whole spin
+		pen.draw_circle(c + Vector2(R * 0.02, R * 0.05), R * 1.015, Color(UI.INK, 0.55))
 		# The rim: walnut rings with a grain, lit on the top left.
 		var n := maxi(3, int(R * 0.075))
 		var seg := clampi(int(R * 0.6), 48, 160)
@@ -2017,29 +2018,29 @@ class WheelView extends Control:
 			var t := 0.5 + 0.5 * sin(gi * 0.9 + sin(gi * 0.23) * 3.0)
 			var prof := sin(PI * (gi + 0.5) / float(n))
 			var col := UI.WALNUT_DARK.lerp(UI.WALNUT, minf(1.0, prof * 1.2)).lerp(UI.WALNUT_GRAIN, t * 0.45 * prof)
-			draw_arc(c, R * (1.0 - 0.075 * (gi + 0.5) / float(n)), 0.0, TAU, seg, col, R * 0.075 / float(n) + 0.8, true)
-		draw_arc(c, R * 0.965, LIGHT - 1.1, LIGHT + 1.1, 40, Color(UI.BRASS_GLINT, 0.16), R * 0.04, true)
-		draw_arc(c, R * 0.965, LIGHT + PI - 1.0, LIGHT + PI + 1.0, 40, Color(UI.INK, 0.3), R * 0.05, true)
-		draw_arc(c, R * 0.997, LIGHT - 0.8, LIGHT + 0.8, 30, Color(UI.BRASS_GLINT, 0.35), 1.2, true)
+			pen.draw_arc(c, R * (1.0 - 0.075 * (gi + 0.5) / float(n)), 0.0, TAU, seg, col, R * 0.075 / float(n) + 0.8, true)
+		pen.draw_arc(c, R * 0.965, LIGHT - 1.1, LIGHT + 1.1, 40, Color(UI.BRASS_GLINT, 0.16), R * 0.04, true)
+		pen.draw_arc(c, R * 0.965, LIGHT + PI - 1.0, LIGHT + PI + 1.0, 40, Color(UI.INK, 0.3), R * 0.05, true)
+		pen.draw_arc(c, R * 0.997, LIGHT - 0.8, LIGHT + 0.8, 30, Color(UI.BRASS_GLINT, 0.35), 1.2, true)
 		for k in 6:   # grain rings: fine light and dark lines round the turned rim
 			var rr := R * (0.937 + 0.0095 * float(k))
 			var gc: Color = UI.WALNUT_GRAIN.lightened(0.12) if k % 2 == 0 else UI.WALNUT_DARK.darkened(0.2)
-			draw_arc(c, rr, 0.0, TAU, seg, Color(gc, 0.2), 1.0, true)
+			pen.draw_arc(c, rr, 0.0, TAU, seg, Color(gc, 0.2), 1.0, true)
 		var h := 7
 		for k in 26:   # grain: streaks along the rings, the same every time
 			h = (h * 1103515245 + 12345) & 0x7fffffff
 			var a := float(h % 6283) / 1000.0
 			var rr := R * (0.935 + float((h >> 6) % 55) / 1000.0)
 			var gc: Color = UI.WALNUT_GRAIN.lightened(0.18) if k % 3 != 0 else UI.WALNUT_DARK.darkened(0.25)
-			draw_arc(c, rr, a, a + 0.2 + float((h >> 3) % 50) / 100.0, 12, Color(gc, 0.26), 1.0, true)
-		CasinoDecor.brass_ring(self, c, R * 0.912, R * 0.93)
+			pen.draw_arc(c, rr, a, a + 0.2 + float((h >> 3) % 50) / 100.0, 12, Color(gc, 0.26), 1.0, true)
+		CasinoDecor.brass_ring(pen, c, R * 0.912, R * 0.93)
 		# The ball track: lighter, polished, a sharp highlight stripe.
-		_band(self, c, R * 0.84, R * 0.912, UI.WALNUT.darkened(0.2), UI.WALNUT_GRAIN.darkened(0.1))
-		draw_arc(c, R * 0.893, LIGHT - 1.0, LIGHT + 1.0, 40, Color(UI.BRASS_GLINT, 0.45), maxf(1.0, R * 0.006), true)
-		draw_arc(c, R * 0.893, LIGHT + PI - 1.2, LIGHT + PI + 1.2, 40, Color(UI.INK, 0.25), maxf(1.0, R * 0.02), true)
-		draw_arc(c, R * 0.84, 0.0, TAU, seg, Color(UI.INK, 0.55), 1.5, true)
+		_band(pen, c, R * 0.84, R * 0.912, UI.WALNUT.darkened(0.2), UI.WALNUT_GRAIN.darkened(0.1))
+		pen.draw_arc(c, R * 0.893, LIGHT - 1.0, LIGHT + 1.0, 40, Color(UI.BRASS_GLINT, 0.45), maxf(1.0, R * 0.006), true)
+		pen.draw_arc(c, R * 0.893, LIGHT + PI - 1.2, LIGHT + PI + 1.2, 40, Color(UI.INK, 0.25), maxf(1.0, R * 0.02), true)
+		pen.draw_arc(c, R * 0.84, 0.0, TAU, seg, Color(UI.INK, 0.55), 1.5, true)
 		# The apron: slopes down to the rotor, dark at its foot.
-		_band(self, c, R * RIM_IN, R * 0.84, UI.WALNUT_DARK.darkened(0.4), UI.WALNUT.darkened(0.3))
+		_band(pen, c, R * RIM_IN, R * 0.84, UI.WALNUT_DARK.darkened(0.4), UI.WALNUT.darkened(0.3))
 		# Eight diamonds, alternately long and flat, lit on their top-left faces.
 		for k in 8:
 			var a := TAU * float(k) / 8.0 + PI / 8.0
@@ -2050,8 +2051,8 @@ class WheelView extends Control:
 			var wi := R * (0.015 if k % 2 == 0 else 0.035)
 			var pts := PackedVector2Array([p - d * lo, p + e * wi, p + d * lo, p - e * wi])
 			var sh := Vector2(R * 0.006, R * 0.012)
-			draw_colored_polygon(PackedVector2Array([pts[0] + sh, pts[1] + sh, pts[2] + sh, pts[3] + sh]), Color(UI.INK, 0.5))
-			draw_colored_polygon(pts, UI.BRASS)
+			pen.draw_colored_polygon(PackedVector2Array([pts[0] + sh, pts[1] + sh, pts[2] + sh, pts[3] + sh]), Color(UI.INK, 0.5))
+			pen.draw_colored_polygon(pts, UI.BRASS)
 			# The two faces nearer the light are bright, the other two dark.
 			var lit := Vector2.from_angle(LIGHT)
 			for f in 4:
@@ -2059,8 +2060,9 @@ class WheelView extends Control:
 				var q1 := pts[(f + 1) % 4]
 				var mid := (q0 + q1) * 0.5 - p
 				var face := PackedVector2Array([p, q0, q1])
-				draw_colored_polygon(face, UI.BRASS_HI if mid.dot(lit) > 0.0 else UI.BRASS_LO)
-			draw_line(pts[0], pts[2], Color(UI.BRASS_GLINT, 0.5), 1.0, true)
+				pen.draw_colored_polygon(face, UI.BRASS_HI if mid.dot(lit) > 0.0 else UI.BRASS_LO)
+			pen.draw_line(pts[0], pts[2], Color(UI.BRASS_GLINT, 0.5), 1.0, true)
+		pen.done()
 
 	func _draw_rotor() -> void:
 		## The rotor, drawn once and turned: number band, pockets (deeper at
@@ -2070,7 +2072,9 @@ class WheelView extends Control:
 		var R: float = g[1]
 		if R < 20.0:
 			return
-		var ci := _rotor
+		var ci := Pen.new(_rotor)   # one job (and the numbers), turned every frame of a spin
+		var frets := Pen.new(_rotor)   # the walls, over the numbers
+		var marks := []
 		var f: Font = UI.DISPLAY
 		var fs := int(clampf(R * 0.08, 9.0, 30.0))
 		for i in 37:
@@ -2084,16 +2088,21 @@ class WheelView extends Control:
 			ci.draw_colored_polygon(_arc_poly(c, R * 0.535, R * NUM_IN, a0, a1), col.darkened(0.3))
 			ci.draw_colored_polygon(_arc_poly(c, R * POCKET_IN, R * 0.535, a0, a1), col.darkened(0.55))
 			# The number, its foot toward the middle (it turns with the wheel).
-			ci.draw_set_transform(c + Vector2.from_angle(am) * R * 0.668, am + PI / 2.0)
-			ci.draw_string(f, Vector2(-R * 0.1, float(fs) * 0.36), str(n), HORIZONTAL_ALIGNMENT_CENTER, R * 0.2, fs, UI.IVORY)
-			ci.draw_set_transform(Vector2.ZERO, 0.0)
+			marks.append([c + Vector2.from_angle(am) * R * 0.668, am + PI / 2.0, str(n)])
+			var pen := ci if i == 0 else frets   # the last pocket laps over the first one's wall
 			# The fine line between numbers, then the fret: a raised brass wall.
 			var u := Vector2.from_angle(a0)
-			ci.draw_line(c + u * R * NUM_IN, c + u * R * RIM_IN, Color(UI.BRASS_LO, 0.9), 1.0, true)
+			pen.draw_line(c + u * R * NUM_IN, c + u * R * RIM_IN, Color(UI.BRASS_LO, 0.9), 1.0, true)
 			var o := u.orthogonal() * maxf(0.8, R * 0.006)
-			ci.draw_line(c + u * R * POCKET_IN - o, c + u * R * NUM_IN - o, Color(UI.INK, 0.55), maxf(1.0, R * 0.008), true)
-			ci.draw_line(c + u * R * POCKET_IN, c + u * R * NUM_IN, UI.BRASS, maxf(1.4, R * 0.012), true)
-			ci.draw_line(c + u * R * POCKET_IN + o * 0.6, c + u * R * NUM_IN + o * 0.6, Color(UI.BRASS_GLINT, 0.5), 1.0, true)
+			pen.draw_line(c + u * R * POCKET_IN - o, c + u * R * NUM_IN - o, Color(UI.INK, 0.55), maxf(1.0, R * 0.008), true)
+			pen.draw_line(c + u * R * POCKET_IN, c + u * R * NUM_IN, UI.BRASS, maxf(1.4, R * 0.012), true)
+			pen.draw_line(c + u * R * POCKET_IN + o * 0.6, c + u * R * NUM_IN + o * 0.6, Color(UI.BRASS_GLINT, 0.5), 1.0, true)
+		ci.done()
+		for m in marks:
+			_rotor.draw_set_transform(m[0], m[1])
+			_rotor.draw_string(f, Vector2(-R * 0.1, float(fs) * 0.36), m[2], HORIZONTAL_ALIGNMENT_CENTER, R * 0.2, fs, UI.IVORY)
+		_rotor.draw_set_transform(Vector2.ZERO, 0.0)
+		frets.done()
 
 	func _draw_fixed() -> void:
 		## Still over the rotor: the brass rings (round, so they look the same
@@ -2103,7 +2112,7 @@ class WheelView extends Control:
 		var R: float = g[1]
 		if R < 20.0:
 			return
-		var ci := _fixed
+		var ci := Pen.new(_fixed)
 		var seg := clampi(int(R * 0.6), 48, 160)
 		ci.draw_arc(c, R * (POCKET_IN + 0.02), 0.0, TAU, seg, Color(UI.INK, 0.35), R * 0.04, true)   # depth at the pockets' foot
 		ci.draw_arc(c, R * (RIM_IN - 0.012), LIGHT + PI - 1.2, LIGHT + PI + 1.2, 40, Color(UI.INK, 0.3), R * 0.03, true)
@@ -2117,8 +2126,10 @@ class WheelView extends Control:
 			var off := Vector2.from_angle(LIGHT) * cr * 0.18 * t
 			ci.draw_circle(c + off, cr * (1.0 - t * 0.72), UI.WALNUT_DARK.lerp(UI.WALNUT_GRAIN, t * 0.85))
 		var hl := c + Vector2.from_angle(LIGHT) * cr * 0.45
-		ci.draw_texture_rect(CasinoDecor.radial_texture(1.6), Rect2(hl - Vector2(cr, cr) * 0.5, Vector2(cr, cr)), false, Color(UI.BRASS_GLINT, 0.16))
+		ci.done()
+		_fixed.draw_texture_rect(CasinoDecor.radial_texture(1.6), Rect2(hl - Vector2(cr, cr) * 0.5, Vector2(cr, cr)), false, Color(UI.BRASS_GLINT, 0.16))
 		CasinoDecor.brass_ring(ci, c, R * 0.1, R * 0.15)
+		ci.done()
 
 	func _draw_arms() -> void:
 		## The turret's four arms, turning with the rotor.

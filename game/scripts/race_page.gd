@@ -251,7 +251,7 @@ static func livery(i: int) -> Array:
 	return all[i % all.size()]
 
 
-static func draw_car(ci: CanvasItem, p: Vector2, s: float, col: Color, n := 0, stripe := Color(0, 0, 0, 0)) -> void:
+static func draw_car(ci, p: Vector2, s: float, col: Color, n := 0, stripe := Color(0, 0, 0, 0)) -> void:
 	## A low racing car seen from the side, nose to the right; p = middle of its
 	## base. Shadow, two-tone body with a lit top line, a spoiler, the driver's
 	## helmet in the cockpit, a number roundel and wheels with rims. A livery

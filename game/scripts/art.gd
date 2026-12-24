@@ -7,44 +7,36 @@ extends RefCounted
 # The Compatibility renderer never batches polygons, so a scene of a few
 # hundred fills cost a few hundred draw calls every frame. Between begin(ci)
 # and finish(ci), fills, filled rects and discs on that canvas item are
-# triangulated into one buffer and sent as a single triangle array; lines,
-# polylines and arcs flush the buffer first, so the drawing order (and the
-# look) stays exactly the same. With no batch open they draw as before.
+# triangulated into one buffer (a Pen) and sent as a single triangle array;
+# lines, polylines and arcs join it (speed round 2: they used to break it up),
+# in the same order. With no batch open they draw as before.
 static var _bci: CanvasItem = null
-static var _bv := PackedVector2Array()
-static var _bc := PackedColorArray()
+static var _pen: Pen = null
 
 
 static func begin(ci: CanvasItem) -> void:
 	if _bci != null and is_instance_valid(_bci):
 		flush(_bci)
 	_bci = ci
-	_bv.clear()
-	_bc.clear()
+	_pen = Pen.new(ci)
 
 
 static func finish(ci: CanvasItem) -> void:
 	flush(ci)
 	if _bci == ci:
 		_bci = null
+		_pen = null
 
 
 static func flush(ci: CanvasItem) -> void:
-	if ci != _bci or _bv.is_empty():
-		return
-	var idx := PackedInt32Array()
-	idx.resize(_bv.size())
-	for i in _bv.size():
-		idx[i] = i
-	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, _bv, _bc)
-	_bv.clear()
-	_bc.clear()
+	## Sends what is queued: before drawing on the item itself.
+	if ci == _bci and _pen != null:
+		_pen.done()
 
 
-static func _f(ci: CanvasItem) -> CanvasItem:
-	## For lines, polylines and arcs: flush what is queued so order holds.
-	flush(ci)
-	return ci
+static func _f(ci: CanvasItem):
+	## For lines, polylines and arcs: the open batch, or the item itself.
+	return _pen if ci == _bci and _pen != null else ci
 
 
 static func tri(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
@@ -72,9 +64,7 @@ static func tri(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
 		cols.fill(c)
 		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), ind, pts, cols)
 		return
-	for i in ind:
-		_bv.append(pts[i])
-		_bc.append(c)
+	_pen.shape(pts, ind, c)
 
 
 static func _area(pts: PackedVector2Array) -> float:
@@ -91,13 +81,7 @@ static func quad(ci: CanvasItem, r: Rect2, c: Color) -> void:
 	if ci != _bci:
 		ci.draw_rect(r, c, true)
 		return
-	var a := r.position
-	var b := Vector2(r.end.x, r.position.y)
-	var d := r.end
-	var e := Vector2(r.position.x, r.end.y)
-	_bv.append_array(PackedVector2Array([a, b, d, a, d, e]))
-	for i in 6:
-		_bc.append(c)
+	_pen.draw_rect(r, c)
 
 
 static func disc(ci: CanvasItem, at: Vector2, r: float, c: Color) -> void:
@@ -106,15 +90,8 @@ static func disc(ci: CanvasItem, at: Vector2, r: float, c: Color) -> void:
 		ci.draw_circle(at, r, c)
 		return
 	var n := clampi(int(r * 1.5), 12, 48)
-	var prev := at + Vector2(r, 0.0)
-	for k in range(1, n + 1):
-		var a := TAU * float(k) / float(n)
-		var q := at + Vector2(cos(a), sin(a)) * r
-		_bv.append_array(PackedVector2Array([at, prev, q]))
-		_bc.append(c)
-		_bc.append(c)
-		_bc.append(c)
-		prev = q
+	_pen.disc(at, r, n, c)
+
 
 static func _poly(ci: CanvasItem, o: Vector2, s: float, pts: Array, c: Color) -> void:
 	var p := PackedVector2Array()
