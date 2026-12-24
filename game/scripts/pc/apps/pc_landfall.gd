@@ -845,7 +845,8 @@ func _build_match() -> void:
 	stage_row.add_child(side)
 	Kit.layout_changed.connect(_on_layout)   # a method, so it goes with the window
 	status_l.resized.connect(_fit_narrow)
-	_fit_narrow()   # its room first, so the map is laid out (and painted) once
+	if not Kit.desktop:
+		_fit_narrow()   # its room first, so the map is laid out (and painted) once
 	_apply_short()
 
 
@@ -894,7 +895,7 @@ func _fit_narrow() -> void:
 	_tiny = status_l.size.x < NARROW_W and status_l.size.x > 0.0
 	# A phone wraps it too ("Tap again to pull back: you lose 12 of 48" was
 	# cut), in a room of two lines so the map under a finger never moves.
-	var wrap := not Kit.desktop or _tiny
+	var wrap := not Kit.desktop or _side_on or _tiny
 	status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
 	# r5: a wrapping label that also trims is 1 px tall (the hint never showed)
 	status_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if wrap else TextServer.OVERRUN_TRIM_ELLIPSIS
