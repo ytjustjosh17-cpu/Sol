@@ -9381,6 +9381,27 @@ func _bughunt_a(game) -> void:
 	_check(game.lf_open().is_empty() and int(game.lf["rp"]) < rp0, "A13: a rebirth closes a paid match with the quit's rank loss (%d to %d)" % [rp0, int(game.lf["rp"])])
 
 
+func _r7_prices(game) -> Dictionary:
+	game.recalc()
+	var out := {}
+	for id in game.biz:
+		out[id + " unit"] = game.bulk_cost(id, 1)
+		out[id + " expansion"] = game.expansion_cost(id)
+		out[id + " step"] = float(game.biz_up_next(id)["cost"])
+		out[id + " service"] = game.service_cost(id)
+		out[id + " manager"] = game.manager_cost(id)
+		out[id + " sale"] = game.sell_price(id)
+	out["restock"] = game.restock_cost("shop")
+	out["promo"] = game.promo_price(2)
+	out["editor"] = game.editor_wage_h(0)
+	for i in 200:
+		var d: Dictionary = game.roll_deal()
+		if String(d["kind"]) == "order":
+			out["quick deal"] = float(d["value"])
+			break
+	return out
+
+
 func _r7(game) -> void:
 	## Round 7 fixes: Earn, Business, Goals.
 	# Mastery's rent ranks are in the rent that is paid.
@@ -9429,6 +9450,48 @@ func _r7(game) -> void:
 		if absf(float(d["gain"]) - real) > real * 1e-6 or (not d.has("run_n") and absf(float(d["hours"]) * real - float(d["price"])) > float(d["price"]) * 1e-6):   # no run of buys named: the hours are this buy's own
 			worst += "%s says %.1f, adds %.1f. " % [id, float(d["gain"]), real]
 	_check(seen.size() == 2 and worst == "", "r7: Compare says what one unit or a new company adds %s%s" % [str(seen.keys()), worst])
+	# No price moves with a short boost: x2 income, Landfall's x2, Rush or demand.
+	_new_game(game, true)
+	game.cash = 1.0e15
+	for id in ["shop", "food", "shipping", "construction", "hotel"]:
+		game.open_business(id, "Sam's %s" % id)
+		game.biz[id]["stage"] = 4
+		game.biz[id]["units"] = 12
+		game.biz[id]["cond"] = 0.5
+	game.demand_hold = true
+	var usual := _r7_prices(game)
+	var inc0: float = game.income_per_hour
+	var moved := ""
+	for how in ["x2", "landfall", "rush", "demand", "quiet"]:
+		match how:
+			"x2":
+				game.ibost_until = game.now() + 600.0
+			"landfall":
+				game.lf["b_until"] = game.now() + 600.0
+			"rush":
+				game.rush_until = game.now() + 600.0
+			_:
+				game.demand_hold = false
+				game._demand_w = game.demand_window()
+				game._demand = {}
+				for id in game.biz:
+					game._demand[id] = 1.5 if how == "demand" else 0.5
+		var pr := _r7_prices(game)
+		if how != "rush" and is_equal_approx(game.income_per_hour, inc0):
+			moved += "(%s changed no income) " % how
+		for k in usual:
+			if not is_equal_approx(float(pr[k]), float(usual[k])):
+				moved += "%s %s: %.0f, was %.0f. " % [how, k, float(pr[k]), float(usual[k])]
+		game.ibost_until = 0.0
+		game.lf["b_until"] = 0.0
+		game.rush_until = 0.0
+		game.demand_hold = true
+	_check(usual.size() >= 30 and moved == "", "r7: no price moves with a short boost (%d prices) %s" % [usual.size(), moved])
+	var step0: float = float(game.biz_up_next("shop")["cost"])
+	game.biz["shop"]["cond"] = 1.0
+	game.recalc()
+	_check(step0 > 0.0 and is_equal_approx(float(game.biz_up_next("shop")["cost"]), step0), "r7: a service doesn't put an upgrade step's price up (%.0f, then %.0f)" % [step0, float(game.biz_up_next("shop")["cost"])])
+	game.demand_hold = false
 	# Goals: a month's list made late only asks for what still fits.
 	_new_game(game, true)
 	game.cash = 1.0e9
