@@ -35,6 +35,7 @@ func build() -> void:
 		r.pressed.connect(func(): buy(id))
 		Kit.press_fx(r)
 		lc.add_child(r)
+		r.wrap_sub()   # r8: "+10% companies, rent and dividends" wraps on a phone, never "..."
 		_rows.append([r, id])
 	var foot := UI.label(FOOT % Data.MASTERY_GROW, UI.FS_CAPTION, UI.sub())
 	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -55,7 +56,7 @@ static func effect_text(id: String, rank: int) -> String:
 	## "+6% income" (the Companies track) for `rank` ranks: exactly what
 	## Game.mastery_x multiplies by.
 	var tr := track(id)
-	var words := {"income": "company income" if Kit.desktop else "income", "tap": "tap pay", "rent": "rent", "div": "dividends", "all": "all income"}
+	var words := {"income": "company income" if Kit.desktop else "income", "tap": "tap pay", "rent": "rent", "div": "dividends", "all": "companies, rent and dividends"}   # r8: mining, videos and taps get none of it
 	return "+%d%% %s" % [roundi(float(tr[3]) * 100.0 * rank), String(words.get(String(tr[2]), String(tr[2])))]
 
 
