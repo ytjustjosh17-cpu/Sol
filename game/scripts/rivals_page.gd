@@ -234,6 +234,12 @@ func _add_row(it: Dictionary, i: int, passed: bool, into: Control) -> void:
 	num.custom_minimum_size = Vector2(28, 0)
 	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	r.set_lead(num)
+	if Kit.text_scale() > 1.15:
+		# Extra text: a long name ("The Vantmoor Trust") wraps on a second line
+		# in a taller row instead of ending in "...".
+		r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		r.set_meta("fixed_h", true)
+		r.custom_minimum_size.y = float(Kit.row_h(true)) + float(Kit.fs_body()) + 4.0
 	r.set_texts(it["name"], it["sub"], worth_text(it["worth"]))
 	if it["me"]:
 		_me = r

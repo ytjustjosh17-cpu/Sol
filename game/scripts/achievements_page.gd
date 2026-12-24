@@ -18,11 +18,11 @@ const MONEY := ["worth", "shares", "crypto_profit", "dividends", "stake_earned"]
 ## How to earn a medal whose name doesn't say it, short enough for a medal
 ## row beside its "0 / 10". Profile's "Next" line reads Game.medal_how first.
 const HOW_SHORT := {
-	"crypto_profit": "Sell a coin at a profit",
+	"crypto_profit": "Sell a coin for profit",
 	"dividends": "Own dividend shares",
 	"stake_earned": "Lock coins to earn",
 	"collections": "Finish an Items set",
-	"mergers": "Merge on the Business tab",
+	"mergers": "Merge two companies",
 	"synergies": "Buy a synergy",
 	"managers": "Hire a manager",
 	"upgrades": "Buy in Head office",

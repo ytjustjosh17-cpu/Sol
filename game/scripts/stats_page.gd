@@ -81,6 +81,7 @@ func build() -> void:
 	wp.add_child(wh)
 	var wt := UI.label("Net worth", UI.FS_CAPTION, UI.SUB)
 	wt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # Extra text: wraps rather than pushing the figure off the card
 	wh.add_child(wt)
 	_worth_l = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	wh.add_child(_worth_l)
@@ -96,6 +97,7 @@ func build() -> void:
 	ip.add_child(ih)
 	var it := UI.label("Income per hour", UI.FS_CAPTION, UI.SUB)
 	it.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	it.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # Extra text: wraps rather than pushing the figure off the card
 	ih.add_child(it)
 	_income_l = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	ih.add_child(_income_l)
@@ -124,6 +126,7 @@ func build() -> void:
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 0)
 		var name_l := UI.label(String(s[1]), UI.FS_CAPTION, UI.SUB)
+		name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # Extra text: a long name wraps, never widens the grid
 		var val_l := UI.label("", UI.FS_BODY, UI.TEXT, true)
 		val_l.clip_text = true
 		val_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

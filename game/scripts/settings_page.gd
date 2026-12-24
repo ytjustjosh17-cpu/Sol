@@ -191,7 +191,7 @@ func _saves_row(parent: Control) -> Row:
 	## 1.8: Saves: the games on this device and the older copies.
 	var r := _row(parent, "storage", true)
 	r.name = "Saves"
-	r.set_texts("Saves", "Games on this device, older copies")
+	r.set_texts("Saves", "Games and older copies")
 	r.pressed.connect(func():
 		Kit.tick()
 		push_page.emit(SavesPage.new()))
