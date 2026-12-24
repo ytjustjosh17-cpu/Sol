@@ -23,6 +23,8 @@ func _run() -> void:
 	_wrong_clock()
 	if not desk:
 		await _turned_elsewhere()
+	else:
+		await _pc_windows()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -558,3 +560,128 @@ func _wrong_clock() -> void:
 	_ok(n >= 25 and n <= 31 and g.streak_day <= g._today(), "clock wrong twice: it is put right after about 30 days (%d)" % n)
 	g.test_clock_s = 0.0
 	g.reset_game(true)
+
+
+func _mouse_at(p: Vector2, how: String) -> void:
+	## A real mouse event: "down", "up", or "to" (moved with the button held).
+	var e: InputEventMouse
+	if how == "to":
+		e = InputEventMouseMotion.new()
+		(e as InputEventMouseMotion).relative = Vector2.ONE
+	else:
+		e = InputEventMouseButton.new()
+		(e as InputEventMouseButton).button_index = MOUSE_BUTTON_LEFT
+		(e as InputEventMouseButton).pressed = how == "down"
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if how != "up" else 0
+	e.position = p
+	e.global_position = p
+	root.push_input(e, true)
+	await process_frame
+
+
+func _pc_windows() -> void:
+	## r10: My PC's windows when the desktop changes size, and the taskbar.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	load("res://scripts/pc/pc_boot.gd").shown = true
+	g._pc_grant(["notes", "speed", "stocks", "studio"])
+	root.size = Vector2i(1440, 900)
+	main.open_pc()
+	await _settle(0.8)
+	var sh = main._pages[8].shell
+	sh.open_app("notes")
+	await _settle(0.5)
+	var a = sh.window_of("notes")
+	a.position = Vector2(sh.layer.size.x - a.size.x - 10.0, 200.0)
+	var p0: Vector2 = a.position
+	for v in [Vector2i(2560, 1440), Vector2i(1440, 900), Vector2i(3440, 1440), Vector2i(1440, 900)]:
+		root.size = v
+		await _settle(0.6)
+		_ok(a.position.distance_to(p0) < 2.0, "My PC: a window stays put when the game's window goes to %s (%s, was %s)" % [v, a.position, p0])
+	root.size = Vector2i(1024, 640)
+	await _settle(0.6)
+	_ok(Rect2(Vector2.ZERO, sh.layer.size).encloses(Rect2(a.position, a.size)) and a.position != p0, "My PC: a smaller desktop still brings it in")
+	root.size = Vector2i(1440, 900)
+	await _settle(0.6)
+	_ok(a.position.distance_to(p0) < 2.0, "My PC: and it goes back when there is room again (%s)" % a.position)
+	main.push(load("res://scripts/profile_page.gd").new())
+	await _settle(0.8)
+	var pushed: Vector2 = a.position
+	main.pop()
+	await _settle(0.8)
+	_ok(pushed != p0 and a.position.distance_to(p0) < 2.0, "My PC: the side panel closes and the window is back where it was (%s)" % a.position)
+	# Moved on a small desktop: that is its place now.
+	root.size = Vector2i(1024, 640)
+	await _settle(0.6)
+	a.position = Vector2(30, 20)
+	root.size = Vector2i(1440, 900)
+	await _settle(0.6)
+	_ok(a.position == Vector2(30, 20), "My PC: moved by the player since, it stays there (%s)" % a.position)
+	# Maximised, then the game's window changes, then back.
+	sh.open_app("stocks")
+	await _settle(0.5)
+	var s = sh.window_of("stocks")
+	var big: Vector2 = s.size
+	s.set_max(true)
+	root.size = Vector2i(1024, 640)
+	await _settle(0.6)
+	s.set_max(false)
+	await _settle(0.3)
+	_ok(s.size.x < sh.layer.size.x - 8.0, "My PC: back from maximised on a smaller desktop it is smaller than the desktop (%s of %s)" % [s.size, sh.layer.size])
+	s.set_max(true)
+	root.size = Vector2i(1920, 1080)
+	await _settle(0.6)
+	s.set_max(false)
+	await _settle(0.3)
+	_ok(s.size.x >= big.x and s.size.y >= big.y, "My PC: and its usual size on a bigger one (%s, was %s)" % [s.size, big])
+	sh.close_window(s)
+	# A window hanging under the taskbar: a click on a button there is for the button.
+	root.size = Vector2i(1440, 900)
+	await _settle(0.6)
+	sh.open_app("speed")
+	await _settle(0.5)
+	var b = sh.window_of("speed")
+	var tb: Control = sh.taskbar.window_button(a)
+	var at: Vector2 = a.global_position + Vector2(120, 16)
+	var to := Vector2(tb.global_position.x + 80.0, sh.layer.get_global_rect().end.y - 74.0)
+	await _mouse_at(at, "down")
+	await _mouse_at(at.lerp(to, 0.5), "to")
+	await _mouse_at(to, "to")
+	await _mouse_at(to, "up")
+	await _settle(0.7)
+	sh.focus_window(b)
+	await _settle(0.7)
+	var btn := tb.get_global_rect().get_center()
+	_ok(a.get_global_rect().has_point(btn) and sh.focused == b, "My PC: (setup) Notepad hangs over its own taskbar button, behind")
+	await _mouse_at(btn, "down")
+	await _mouse_at(btn, "up")
+	await _settle(0.7)
+	_ok(a.visible and sh.focused == a, "My PC: its taskbar button brings it to the front")
+	sh.focus_window(b)
+	await _settle(0.7)
+	btn = sh.taskbar.window_button(b).get_global_rect().get_center()
+	await _mouse_at(btn, "down")
+	await _mouse_at(btn, "up")
+	await _settle(0.7)
+	_ok(not b.visible, "My PC: the front window's button minimises it")
+	sh.open_app("studio")
+	await _settle(0.5)
+	_ok(sh.window_of("studio").min_size().x >= 410.0, "My PC: Studio can't be made narrower than its page")
+	# The Start menu, open while the screen shrinks: Turn off stays in reach.
+	root.size = Vector2i(1920, 1080)
+	await _settle(0.6)
+	sh.toggle_menu()
+	await _settle(0.4)
+	_ok(is_instance_valid(sh.menu) and sh.menu.panel != null, "My PC: (setup) the Start menu is open")
+	root.size = Vector2i(1024, 640)
+	await _settle(0.6)
+	_ok(not is_instance_valid(sh.menu), "My PC: a smaller desktop closes the Start menu")
+	sh.toggle_menu()
+	await _settle(0.4)
+	_ok(is_instance_valid(sh.menu) and sh.menu.panel.get_global_rect().end.y <= sh.taskbar.global_position.y + 1.0 and sh.menu.panel.get_global_rect().position.y >= 0.0, "My PC: opened again, all of it fits")
+	sh.toggle_menu()
+	sh._close_all()
+	root.size = Vector2i(1440, 900)
+	main.show_page(0)
+	await _settle(0.5)

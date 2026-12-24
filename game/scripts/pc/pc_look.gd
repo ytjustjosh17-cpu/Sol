@@ -144,7 +144,13 @@ class BevelButton:
 			col = UI.TEXT
 		var side := minf(minf(size.x, size.y) * 0.5, 18.0)
 		var box := Rect2((size - Vector2(side, side)) * 0.5, Vector2(side, side))
-		var tex := Icon.texture("x" if glyph == "close" else "minus")
+		if glyph == "min":
+			# A stroke, as in icon.gd: scaled down, the picture's thin line fell
+			# between two pixels at 100% and nothing was drawn.
+			var my := roundf(size.y * 0.5)
+			draw_rect(Rect2(roundf(box.position.x + side * 0.19), my - 1.0, roundf(side * 0.62), 2.0), col, true)
+			return
+		var tex := Icon.texture("x")
 		if tex != null:
 			draw_texture_rect(tex, box, false, col)
 
