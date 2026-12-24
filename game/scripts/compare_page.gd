@@ -124,7 +124,7 @@ static func status_line() -> String:
 	if opts.is_empty():
 		return "Best buys side by side"
 	var d: Dictionary = opts[0]
-	return "Best: %s · %s" % [String(d["name"]), hours_text(float(d["hours"]))]
+	return ("%s · %s" if Kit.narrow() and not Kit.desktop else "Best: %s · %s") % [String(d["name"]), hours_text(float(d["hours"]))]
 
 
 func _tap(i: int) -> void:

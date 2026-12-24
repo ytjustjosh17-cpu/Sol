@@ -288,6 +288,11 @@ func _ready() -> void:
 	tv.gui_input.connect(_on_away_words)
 	_away_title = _away_line(tv, 15, UI.TEXT, true)
 	_away_body = _away_line(tv, 13 if Kit.desktop else 15, UI.SUB if Kit.desktop else UI.TEXT)   # phone: the main news reads first (a3 M15)
+	if not Kit.desktop:
+		# Two lines before a cut: "£57.9B to your loan" at Extra text.
+		_away_body.clip_text = false
+		_away_body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		_away_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_away_notes = _away_line(tv, 13, UI.SUB)
 	_away_tip = _away_line(tv, 13, UI.SUB)
 	_away_sep = ColorRect.new()
@@ -559,9 +564,9 @@ func _layout() -> void:
 	if _pc_card.visible:
 		away_h += pc_h
 	var room := h - _bottom() - tray_h - 10.0 - top - away_h
-	var ch := maxf(MIN_ART, room)
-	if _away.visible and room < MIN_ART:
-		ch = maxf(0.0, room)   # still no room: the art gives way, never the tray
+	# No room (the away card, or a split screen 400 high): the art gives way,
+	# never the tray, whose foot went under the tab bar.
+	var ch := maxf(0.0, room)
 	_card.visible = ch >= 40.0
 	# A very tall screen: the art stops at CARD_MAX_TALL times its width and
 	# the whole stack sits in the middle, the tray just under the art.
@@ -623,7 +628,8 @@ func _layout_land() -> void:
 	_refit_cash(col - 8.0)
 	_cash_cx = -1.0   # left-aligned in the column
 	var gx := _place_glyphs(x0, 4.0)
-	_place_service(maxf(gx + 6.0, x0 + 114.0) if _pc_btn.visible else x0 + 114.0, x0 + col, 6.0)
+	var sleft := maxf(gx + 6.0, x0 + 114.0) if _pc_btn.visible else x0 + 114.0
+	_place_service(sleft, x0 + col, 6.0)
 	var cash_h := UI.DISPLAY.get_height(fs)
 	var cash_y := 50.0 - roundf(fs * 0.12)
 	_worth.position = Vector2(x0 + 4, cash_y)
@@ -696,6 +702,10 @@ func _layout_land() -> void:
 	var ch := minf(maxf(120.0, h - ctop - bottom), cw * CARD_MAX_TALL)
 	_card.position = Vector2(cx, maxf(ctop, h - bottom - ch))
 	_card.size = Vector2(cw, ch)
+	if x0 + col - sleft < 96.0:
+		# No room beside the glyphs (a small phone held sideways): Service sat
+		# on My PC. It goes to the top right of the tower instead.
+		_place_service(cx + cw - 170.0, cx + cw - 8.0, _card.position.y + 8.0, true)
 	_set_titles()
 	_refresh()
 
@@ -1581,11 +1591,12 @@ var _service_room := 96.0   # how wide Service may be (from Spend to the right e
 var _service_right := 0.0
 
 
-func _place_service(left: float, right: float, y: float) -> void:
+func _place_service(left: float, right: float, y: float, on_art := false) -> void:
 	## Service sits at the top right, outlined, as wide as its words.
 	_service_room = maxf(96.0, right - left)
 	_service_right = right
 	_service.position.y = y
+	UI.paint(_service, UI.PANEL if on_art else Color(0, 0, 0, 0), UI.TEXT, 24, UI.DIM)   # readable over the sun
 	_fit_service()
 
 
@@ -2429,7 +2440,7 @@ func _tick_level(tv: float, best: String) -> void:
 	# paid); not yet, how far your cash is toward it too.
 	var prog := clampf(Game.level_progress(), 0.0, 1.0)
 	var gain := level_gain_text(tv, nv)
-	var sub := gain if can else "%d%% there · %s" % [int(floorf(prog * 100.0)), gain]
+	var sub := gain if can else "%d%% · %s" % [int(floorf(prog * 100.0)), gain]
 	_dk_level.set_state("Level %d" % (lv + 1), Game.money_short(cost), sub, prog,
 		"main" if best == "level" else ("line" if can else "off"), tip)
 
@@ -2816,8 +2827,10 @@ class StageTile extends Button:
 			var vfs := _value.get_theme_font_size("font_size")
 			# Too long for its room: keep the price, drop the wait after it
 			# ("£1K · under a minute" was cut to "£1K · under a minute ...").
+			# The word counts too: "£286K · 5 min" left "Level ..." on a small phone.
 			var v := _full_v
-			if v.contains(" · ") and vf.get_string_size(v, HORIZONTAL_ALIGNMENT_LEFT, -1, vfs).x + 2.0 > size.x * 0.55:
+			var word := _title.get_theme_font("font").get_string_size(_full.get_slice(" · ", 0), HORIZONTAL_ALIGNMENT_LEFT, -1, _title.get_theme_font_size("font_size")).x + 2.0
+			if v.contains(" · ") and vf.get_string_size(v, HORIZONTAL_ALIGNMENT_LEFT, -1, vfs).x + 2.0 > minf(size.x * 0.55, size.x - 24.0 - x - word):
 				v = v.get_slice(" · ", 0)
 			if _value.text != v:
 				_value.text = v

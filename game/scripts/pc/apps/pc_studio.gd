@@ -212,7 +212,7 @@ func _build_overview() -> void:
 	pane.add_child(VidKit.caption("Channel goals (each pays a golden sun)"))
 	var gl := VBoxContainer.new()
 	gl.name = "Goals"
-	gl.add_theme_constant_override("separation", 6)
+	gl.add_theme_constant_override("separation", 6 if Kit.desktop else 12)
 	pane.add_child(gl)
 	for g in Game.channel_goals():
 		gl.add_child(_goal_row(g))

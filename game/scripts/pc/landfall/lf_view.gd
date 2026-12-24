@@ -1179,6 +1179,10 @@ func _gui_input(e: InputEvent) -> void:
 	var m := e as InputEventMouseMotion
 	if m == null:
 		return
+	if Kit.desktop and m.button_mask == 0:   # a release that never came (Kit.let_go)
+		_drag_btn = false
+		_down = false
+		_panning = false
 	if _drag_btn:
 		accept_event()
 		pan_by(m.relative)

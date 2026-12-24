@@ -106,6 +106,11 @@ func _wheel(steps: float) -> void:
 
 func _split(area: Rect2) -> Array:
 	## The ring under the shot (a little lower on a short game; still 48+).
+	if area.size.y < 170.0 and area.size.x > 300.0:
+		# A split screen: the ring beside the shot, or the shot is a sliver.
+		var sw := floorf(area.size.x * 0.55)
+		var ch := minf(RING_H, area.size.y)
+		return [Rect2(area.position, Vector2(sw, area.size.y)), Rect2(area.position.x + sw + 10.0, area.end.y - ch, area.size.x - sw - 10.0, ch)]
 	var rh := RING_H if area.size.y >= 260.0 else 52.0
 	var h := rh + (16.0 if area.size.y >= 260.0 else 8.0)
 	return [Rect2(area.position, Vector2(area.size.x, area.size.y - h)), Rect2(area.position.x, area.end.y - rh, area.size.x, rh)]

@@ -136,6 +136,8 @@ func refresh_app() -> void:
 			var p := PcStyle.price(id)
 			var can := Game.cash >= p
 			chip.text = Game.money_short(p) if can else PriceChip.wait_text(Game.money_short(p), p)
+			if not Kit.desktop:
+				chip.text = chip.text.replace(" · in ", "\nin ")   # a half-width chip: the wait on its own line
 			PriceChip.paint(chip, PriceChip.state(can))
 	var ac := PcStyle.accent()
 	for id in _swatches:

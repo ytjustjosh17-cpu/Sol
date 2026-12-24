@@ -124,7 +124,9 @@ class Scrub:
 					_pick(b.position.x)
 			return
 		var m := e as InputEventMouseMotion
-		if m != null and _drag:
+		if m != null and _drag and Kit.let_go(m):
+			_drag = false
+		elif m != null and _drag:
 			accept_event()
 			_pick(m.position.x)
 

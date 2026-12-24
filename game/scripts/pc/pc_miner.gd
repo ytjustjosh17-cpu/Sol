@@ -281,7 +281,7 @@ static func payback_text() -> String:
 	## "Next card £X · pays back in 5h" from Game.miner_payback_h ("" when it
 	## would add nothing: the cap is reached, all bought, or no PC).
 	var h := Game.miner_payback_h()
-	if is_inf(h) or not Game.pc_owned():
+	if h > 24.0 * 365.0 or not Game.pc_owned():   # all but at the cap: the crumb it adds gave a payback of -9223372036854775808s
 		return ""
 	return "Next card %s · pays back in %s" % [Game.money_short(Game.rig_price()), UI.dur(h * 3600.0)]
 

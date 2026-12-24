@@ -650,7 +650,11 @@ func _gui_input(e: InputEvent) -> void:
 				if desk:
 					mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _node_at(e.position) != "" else Control.CURSOR_MOVE
 		accept_event()
-	elif e is InputEventMouseMotion and _mini_drag:
+		return
+	if e is InputEventMouseMotion and Kit.let_go(e):
+		_mini_drag = false
+		_press = false
+	if e is InputEventMouseMotion and _mini_drag:
 		_mini_jump(e.position)
 		accept_event()
 	elif desk and e is InputEventMouseMotion and not _press:

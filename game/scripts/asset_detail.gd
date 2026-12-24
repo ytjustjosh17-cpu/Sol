@@ -187,13 +187,13 @@ func build() -> void:
 	# What you own, in one card on one three-column grid: hidden when you own none.
 	var c := card(rcol)
 	_own_card = c.get_parent()
-	var cols := _cols(c, ["Shares" if kind == "share" else "Coins", "Value", "Earns"])
+	var cols := _cols(c, ["Shares" if kind == "share" else "Coins", "Value", "Earns"], [] if kind == "share" or Kit.desktop else [1.0, 1.0, 1.6])   # "+£5.31K /h" on one line
 	_own_qty = cols[0]
 	_own_val = cols[1]
 	_own_earn = cols[2]
 	separator(c)
 	var third := "Dividend" if kind == "share" else "Mines"
-	var pc := _cols(c, ["Profit", "Paid each", third])
+	var pc := _cols(c, ["Profit", "Paid each", third], [] if kind == "share" or Kit.desktop else [1.0, 1.0, 1.6])
 	_profit = pc[0]
 	_profit_cap = _profit.get_parent().get_child(0)
 	_avg = pc[1]

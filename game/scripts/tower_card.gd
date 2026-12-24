@@ -158,7 +158,7 @@ func _fill_clipped(poly: PackedVector2Array, clip: PackedVector2Array, c: Color)
 
 
 func _draw() -> void:
-	if size.x < 100.0 or size.y < 100.0 or _rows == 0:
+	if size.x < 100.0 or size.y < 48.0 or _rows == 0:
 		return
 	Art.begin(self)   # the tower in one draw call (1.3 performance)
 	_draw_tower()
@@ -194,6 +194,8 @@ func _draw_tower() -> void:
 			_fill_clipped(UI.rect_poly(Rect2(lx, lt, lw, h)), clip, UI.SIDE)
 			for fl in 4:
 				var on2 := fl == 1 or fl == 3
+				if lt + 14.0 + fl * 14.0 > h:
+					break   # a very low card (split screen): never under its foot
 				Art.quad(self, Rect2(lx + 5.0, lt + 10.0 + fl * 14.0, lw - 10.0, 4.0), Color(UI.RED, 0.55) if on2 else UI.WINDOW)
 	# Wealth tiers: the skyline around the tower grows as net worth does.
 	if tier >= 1:
@@ -230,7 +232,7 @@ func _draw_tower() -> void:
 	_fill_clipped(UI.rect_poly(Rect2(mast_x - 1.0, mast_top, 2.5, tw * 0.45)), clip, UI.INK)
 	_fill_clipped(UI.rect_poly(Rect2(mast_x - 5.0, mast_top + tw * 0.12, 11.0, 2.0)), clip, UI.INK)
 	var beacon_on := Game.reduce_motion or fmod(Time.get_ticks_msec() / 1000.0, 2.0) < 1.2
-	if beacon_on:
+	if beacon_on and mast_top >= 3.0:   # (a very low card cuts the mast)
 		Art.disc(self, Vector2(mast_x + 0.25, mast_top), 3.0, UI.RED)
 	if tier >= 2:
 		# Red aircraft lights on the roof corners.
@@ -369,7 +371,7 @@ func _window(r: Rect2, c: Color, ci: CanvasItem = null) -> void:
 
 func _draw_flash(ci: CanvasItem) -> void:
 	## The tapped window, lit on its own layer over the tower.
-	if _flash_time <= 0.0 or _flash_index < 0 or _rows == 0 or size.x < 100.0 or size.y < 100.0:
+	if _flash_time <= 0.0 or _flash_index < 0 or _rows == 0 or size.x < 100.0 or size.y < 48.0:
 		return
 	var r := _window_rect(_flash_index, _geo())
 	if r.end.y > size.y - 42.0:
@@ -625,7 +627,7 @@ class AutoRing extends Control:
 
 func _key_pos() -> Vector2:
 	## Where a key tap shows: somewhere on the tower's face.
-	if size.x < 100.0 or size.y < 100.0:
+	if size.x < 100.0 or size.y < 48.0:
 		return size * 0.5
 	var g := _geo()
 	var tx: float = g["tx"]

@@ -64,6 +64,7 @@ static func pair(left: String, right: String, semi := true) -> HBoxContainer:
 
 static func set_pair(h: HBoxContainer, right: String) -> void:
 	(h.get_node("Value") as Label).text = right
+	(h.get_node("Value") as Label).visible = right != ""   # nothing to say: the label takes the whole row
 
 
 static func option_row(title: String, sub: String, chosen := false) -> Button:

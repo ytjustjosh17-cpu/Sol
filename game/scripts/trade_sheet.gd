@@ -76,6 +76,7 @@ func _ready() -> void:
 		return
 	add_theme_constant_override("separation", 12)
 	_have = UI.label("", UI.FS_SECONDARY, UI.SUB)
+	_have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a big holding is wider than a narrow card
 	_put("have", _have)
 	if mode == "loan":
 		_put("terms", _make_terms())
@@ -148,6 +149,14 @@ func _ready() -> void:
 			_slider.set_value(pv)
 			_update())
 		Kit.press_fx(b)
+		if Kit.narrow() and not Kit.desktop:
+			# A fold's cover: four chips at the usual side room are wider than
+			# the card, and pushed the box and the button to its edge.
+			for st in ["normal", "hover", "pressed", "disabled"]:
+				var sb := b.get_theme_stylebox(st).duplicate() as StyleBox
+				sb.content_margin_left = 6
+				sb.content_margin_right = 6
+				b.add_theme_stylebox_override(st, sb)
 		chips.add_child(b)
 	# Or type an amount in pounds: a real-looking box with a £ in front.
 	var fb := PanelContainer.new()
@@ -225,7 +234,8 @@ func _make_terms() -> Segmented:
 	## the end ("1 day · 10%"), from Game.loan_term(); 2 days is picked first.
 	var labels: Array = []
 	for i in Data.LOAN_TERMS.size():
-		labels.append("%s · %s" % [BankPage.term_name(i), BankPage.fee_pct(Game.loan_fee_now(i))])
+		# A small phone at Extra text: the interest under the days, not a row too wide.
+		labels.append(("%s · %s" if Kit.desktop or Kit.sheet_width() >= 320.0 else "%s\n%s") % [BankPage.term_name(i), BankPage.fee_pct(Game.loan_fee_now(i))])
 	_term_seg = Segmented.new(labels)
 	_term_seg.name = "LoanTerms"
 	_term_seg.select(_term)
@@ -643,6 +653,9 @@ class AmountSlider extends Control:
 			custom_minimum_size.y = 24 if v else 48
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if v else Control.CURSOR_ARROW
 	var _drag := false
+	var _from := Vector2.ZERO
+	var _way := 0   # a finger: 0 not clear yet, 1 across (sets the amount), 2 up or down (scrolls the sheet)
+	const WAY_PX := 8.0
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 48)
@@ -656,11 +669,31 @@ class AmountSlider extends Control:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			_drag = e.pressed
 			if e.pressed:
+				_from = e.position
+				_way = 1 if Kit.desktop else 0
+			# A finger's tap sets it on release: a swipe up the sheet that
+			# began here must not change the amount.
+			if e.pressed == Kit.desktop and _way != 2:
 				_set_from(e.position.x)
 			accept_event()
+		elif e is InputEventMouseMotion and _drag and Kit.let_go(e):
+			_drag = false
 		elif e is InputEventMouseMotion and _drag:
-			_set_from(e.position.x)
+			var d: Vector2 = (e.position - _from).abs()
+			if _way == 0 and maxf(d.x, d.y) >= WAY_PX:
+				_way = 2 if d.y > d.x else 1
+			if _way == 1:
+				_set_from(e.position.x)
+			elif _way == 2:
+				_scroll_by(e.relative.y)
 			accept_event()
+
+	func _scroll_by(dy: float) -> void:
+		var n := get_parent()
+		while n != null and not (n is ScrollContainer):
+			n = n.get_parent()
+		if n != null:
+			(n as ScrollContainer).scroll_vertical -= roundi(dy)
 
 	const PAD := 14.0   # the knob's radius: it stays inside the sheet at Max, the track lines up with the chips
 

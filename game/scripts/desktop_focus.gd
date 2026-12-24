@@ -15,6 +15,8 @@ const RING_PAD := 2.0
 
 var on := false                   # the keyboard is in use: focus can move and the ring shows
 var _ring: Control
+var _last_at := Vector2.ZERO       # where the focus last was, and on which page
+var _last_scope := 0
 var _layer: CanvasLayer
 
 
@@ -68,7 +70,9 @@ func start(back := false) -> bool:
 	_enable()
 	var c: Control = null
 	if not back:
-		c = _first_in(_scope())
+		c = _nearest() if _last_scope != 0 else null
+		if c == null:
+			c = _first_in(_scope())
 	if c == null:
 		var sb := get_parent() as DeskSidebar
 		if sb != null:
@@ -77,6 +81,25 @@ func start(back := false) -> bool:
 		return false
 	c.grab_focus()
 	return true
+
+
+func _nearest() -> Control:
+	## The focused button went away (Claim, once claimed): the next Tab goes on
+	## from the live button nearest to it, not from the top of the page.
+	var sc := _scope()
+	if sc == null or sc.get_instance_id() != _last_scope:
+		return null
+	var best: Control = null
+	var bd := INF
+	for n in sc.find_children("*", "BaseButton", true, false):
+		var b := n as BaseButton
+		if b.focus_mode == Control.FOCUS_NONE or b.disabled or not b.is_visible_in_tree() or b.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			continue
+		var d := b.get_global_rect().get_center().distance_squared_to(_last_at)
+		if d < bd:
+			bd = d
+			best = b
+	return best
 
 
 func into_page() -> void:
@@ -93,6 +116,7 @@ func into_page() -> void:
 func stop() -> void:
 	## A mouse press: the keyboard is put away, buttons go back to how they were.
 	on = false
+	_last_scope = 0
 	var f := get_viewport().gui_get_focus_owner()
 	if f != null and f.is_in_group(GROUP):
 		f.release_focus()
@@ -151,9 +175,13 @@ func _on_focus_changed(c: Control) -> void:
 		return
 	# Keep it in view: the nearest scroll view moves to show it.
 	var p := c.get_parent()
+	var seen := false
 	while p != null:
-		if p is ScrollContainer:
+		if p is ScrollContainer and not seen:
 			(p as ScrollContainer).ensure_control_visible(c)
+			seen = true
+		if p.has_method("set_covered"):
+			p.emit_signal("drag_started")   # a My PC window behind others comes to the front, as on a click
 			break
 		p = p.get_parent()
 
@@ -163,6 +191,10 @@ func _process(_d: float) -> void:
 		stop()   # a casino game opened: its keys (arrows, Enter) are its own
 		return
 	var f := get_viewport().gui_get_focus_owner()
+	if on and f != null and f.is_visible_in_tree():
+		var sc := _scope()
+		_last_at = f.get_global_rect().get_center()
+		_last_scope = sc.get_instance_id() if sc != null and sc.is_ancestor_of(f) else 0
 	var show := on and f != null and f.is_visible_in_tree() and not has_own_ring(f)
 	if _ring.visible != show:
 		_ring.visible = show

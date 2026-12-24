@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 41 test suites, 64 runs (5 lanes in parallel)
+#   tools/check_all.sh          rules + all 42 test suites, 66 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
@@ -83,7 +83,7 @@ if [ $QUICK = 1 ]; then
 	LANES=("a|0|smoke_test" "b|1|scroll_test")
 else
 	LANES=("a|0|devices_test smoke_test fit_test:land fit_test:fresh landscape_test market_test:20 bot_test fastclick_test fastclick_test:--desktop small_draw_test casino_leak_test reach_test:--only=phone-s,land+--text=1.3+--explore=none fit_test:cash=9.99e17+size=320x568 pc_test:--desktop landfall_ai_test" \
-		"b|0|devices_test:--only=phone,fold+--text=1.3 stress_test casino_test forge_test fit_test fit_test:cash=7.36e11 rebirth_test pacing_sim:check saves_test saves_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop casino_decor_test care_test care_test:--desktop landfall_test speed_same_test pen_test bench_test:check reach_test:--only=phone-360,phone-430+--explore=none" \
+		"b|0|devices_test:--only=phone,fold+--text=1.3 screens_test screens_test:--desktop stress_test casino_test forge_test fit_test fit_test:cash=7.36e11 rebirth_test pacing_sim:check saves_test saves_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop casino_decor_test care_test care_test:--desktop landfall_test speed_same_test pen_test bench_test:check reach_test:--only=phone-360,phone-430+--explore=none" \
 		"c|1|scroll_test leak_test pc_test tables_ui_test turn_test bank_ui_test forge_ui_test pc_videos_test landfall_ui_test pacing_sim:rebirths pacing_sim:sitter pacing_sim:sitter+all reach_test:--only=phone-s" "d|1|leak_test:--desktop landfall_ui_test:--desktop casino12_test minigames_test slots_ui_test soak_test:--desktop+--hours=2 reach_test:--only=land,phone-390,tablet+--explore=none" \
 		"e|0|desktop_test:--desktop fit_test:fresh+size=320x568 fit_test:size=320x568+text=1.3+mid pc_videos_test:--desktop small_draw_test:--desktop casino_leak_test:--desktop rakeback_test keys_test:--desktop reach_test:--desktop+--only=desk-1024,desk-1920")
 fi

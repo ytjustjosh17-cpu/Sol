@@ -748,6 +748,12 @@ class DeskIcon:
 		var mm := e as InputEventMouseMotion
 		if mm == null or not _down:
 			return
+		if Kit.let_go(mm):
+			_down = false
+			if dragging:
+				_end_drag()
+			_dragged = false   # no click follows to use it up
+			return
 		if dragging:
 			position = mm.global_position - _grab - get_parent_control().global_position
 			drag_moved.emit()

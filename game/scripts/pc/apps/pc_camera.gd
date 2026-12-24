@@ -178,6 +178,8 @@ func _build_bar() -> void:
 	var sb := UI.box(PcLook.WELL, 0, AppWindow.pad(), 10)
 	sb.border_width_top = 1
 	sb.border_color = UI.DIM
+	if not Kit.desktop:
+		sb.content_margin_bottom = PcWindow.Fade.H   # clear of the window's soft foot
 	bar.add_theme_stylebox_override("panel", sb)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	add_child(bar)
@@ -223,7 +225,23 @@ func _build_bar() -> void:
 		add_child(_bar_fade)
 	bar.resized.connect(_fit_bar)
 	bar.minimum_size_changed.connect(_fit_bar)
+	resized.connect(_fit_bar)
 	_fit_bar.call_deferred()
+
+
+const LOW_LIST := 190.0   # the least height for the choices above a pinned Record
+
+
+func _place_bar(low: bool) -> void:
+	var to: Control = content if low else self
+	if bar == null or bar.get_parent() == to:
+		return
+	bar.reparent(to, false)
+	if low:
+		content.move_child(bar, calm_sw.get_parent().get_index() + 1)
+	else:
+		bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_fit_bar()
 
 
 func _fit_bar() -> void:
@@ -231,6 +249,16 @@ func _fit_bar() -> void:
 	if bar == null or scroll == null:
 		return
 	var h := bar.get_combined_minimum_size().y
+	# A split screen: the pinned bar left no room to pick a topic, so Record
+	# scrolls with the list there.
+	var low := not Kit.desktop and size.y > 0.0 and size.y - h < LOW_LIST
+	if low != (bar.get_parent() == content):
+		_place_bar.call_deferred(low)
+		return
+	if low:
+		scroll.offset_bottom = 0.0
+		_bar_fade.visible = false
+		return
 	bar.offset_top = -h
 	bar.offset_bottom = 0.0
 	scroll.offset_bottom = -h if bar.visible else 0.0

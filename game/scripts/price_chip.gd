@@ -84,7 +84,7 @@ static func paint(b: Button, st: int, block := true) -> void:
 	var edge: Color = c[2]
 	var desk := Kit.desktop
 	# Phone: the shape is 36 high, centred in the 48 high button.
-	var inset := 0.0 if desk else maxf(0.0, (maxf(b.custom_minimum_size.y, TAP_H) - SHAPE_H) / 2.0)
+	var inset := 0.0 if desk else maxf(0.0, (maxf(b.custom_minimum_size.y, TAP_H) - (SHAPE_H if b.custom_minimum_size.y < 60.0 else 50.0)) / 2.0)   # a two line button gets a taller shape
 	for s in ["normal", "hover", "pressed", "disabled"]:
 		var f := fill
 		if s == "pressed":

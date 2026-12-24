@@ -72,6 +72,7 @@ func _ready() -> void:
 	_right.add_child(_rate)
 	_btn = UI.pill("", UI.TEXT, UI.INK, 17, 24)
 	_btn.custom_minimum_size = Vector2(0, 52)
+	_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # "Next free spin in 5 h 1 min" beside the wheel pushed the column off the card
 	if Kit.desktop:
 		# A computer: a desktop-sized button; Space or Enter spins.
 		_btn.custom_minimum_size = Vector2(0, Kit.primary_h())

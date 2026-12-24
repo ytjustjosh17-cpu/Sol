@@ -206,6 +206,11 @@ func refresh() -> void:
 	var room := first_rows(84.0 + Kit.gap(), 130.0) * maxi(1, _list.columns) if _cards.is_empty() else 99
 	for b in Game.businesses():
 		var id: String = b["id"]
+		if _cards.has(id) and not Game.owns(id):
+			# Sold: its row goes too.
+			(_cards[id] as BizCard).queue_free()
+			_cards.erase(id)
+			_card_due.erase(id)
 		if Game.owns(id) and not _cards.has(id):
 			if _cards.size() < room and _later.is_empty():
 				_add_card(id)

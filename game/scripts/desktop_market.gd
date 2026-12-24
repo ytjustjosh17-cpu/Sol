@@ -247,10 +247,14 @@ func _market_cols(w: float) -> Array:
 		c.append({"key": "held", "title": "Holding", "width": 84, "align": "right"})
 	c.append({"key": "val", "title": "Value", "width": 84, "align": "right", "tip": "What yours are worth now"})
 	# Drop the extras until the table fits its room (it never pushes the page wider).
-	for k in ["held", "tick", "sector", "pays", "risk", "spark"]:
+	for k in ["held", "tick", "sector", "pays", "risk", "spark", "val"]:
 		if cols_min(c) <= w:
 			break
 		c = c.filter(func(x): return String(x["key"]) != k)
+	if not _coins() and cols_min(c) > w:   # beside the inspector on a small window: a tighter price
+		for x in c:
+			if String(x["key"]) == "price":
+				x["width"] = _text_w("£9,999.99", 60.0)
 	return c
 
 
@@ -582,7 +586,7 @@ func _arrange() -> void:
 	if _stake_t != null:
 		_stake_t.set_column_visible("amt", not two or sw >= SIDE_WIDE)
 	if not _coins() and _mine_tbl != null:
-		_mine_tbl.set_column_visible("held_d", not two)   # beside the market: in the tooltip and under the chart
+		_mine_tbl.set_column_visible("held_d", not two and cw >= 460.0)   # beside the market: in the tooltip and under the chart
 		# A narrow side panel keeps the full company name (the chart shows what it pays).
 		_mine_tbl.set_column_visible("earn", not two or sw >= SIDE_WIDE)
 	_right.custom_minimum_size.x = sw if two else 0.0

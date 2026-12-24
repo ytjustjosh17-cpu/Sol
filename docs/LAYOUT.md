@@ -101,6 +101,10 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
   tab page stays on the left (list and detail). A new pick on the tab replaces
   the pane; pages pushed from the pane stack inside it. Back closes the pane;
   switching tabs clears it. Without the pane, pushes cover the screen as before.
+- A page just opened ignores presses for `Kit.PAGE_GUARD_MS` (450 ms, phones;
+  drags still scroll), so the second tap of a double tap never buys on it.
+- A money slider (`TradeSheet.AmountSlider`) waits for the finger's way: across
+  sets the amount, up or down scrolls the sheet, a tap sets it on release.
 - If the window crosses an edge with pages open (unfold, split screen), the
   same page objects move between the pane and the full screen, keeping their
   scroll and typed text. Pop-ups stay open and re-centre.

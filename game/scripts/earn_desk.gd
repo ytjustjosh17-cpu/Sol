@@ -624,6 +624,8 @@ class NextCard extends Button:
 		var two := on and text_l.size.x > 0.0 and text_l.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, text_l.get_theme_font_size("font_size")).x > text_l.size.x
 		text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if two else TextServer.AUTOWRAP_OFF
 		text_l.clip_text = not two
+		# A wrapping label that also trims is 1 px high: the New line vanished.
+		text_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if two else TextServer.OVERRUN_TRIM_ELLIPSIS
 		var h := 86.0 if two else 64.0
 		if absf(custom_minimum_size.y - h) < 0.5:
 			return false

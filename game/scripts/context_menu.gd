@@ -20,13 +20,17 @@ const PAD := 4.0
 
 var _card: PanelContainer
 var _box: VBoxContainer
+var _opener := 0   # what had the keyboard focus, by id
 
 
 static func open(at: Vector2, items: Array, min_w := W_MIN) -> ContextMenu:
 	var m := ContextMenu.new()
+	var f := Kit.get_viewport().gui_get_focus_owner()
+	m._opener = f.get_instance_id() if f != null else 0
 	m._build(items, min_w)
 	Kit.add_child(m)
 	Kit.add_overlay(m, m.close)
+	m.get_viewport().size_changed.connect(m.close)   # the row it points at has moved, and it could be off the window
 	m._place.call_deferred(at)
 	return m
 
@@ -117,6 +121,8 @@ func close() -> void:
 		return
 	Kit.remove_overlay(self)
 	queue_free()
+	if _opener != 0:
+		Kit._refocus.call_deferred(_opener)   # the keyboard carries on from the row (a dialog the line opened comes first)
 
 
 func _gui_input(e: InputEvent) -> void:
