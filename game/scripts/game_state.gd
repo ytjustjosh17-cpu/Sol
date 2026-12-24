@@ -12034,6 +12034,11 @@ func save_game() -> void:
 	pass
 
 
+func keep_copy_now() -> void:
+	## Filled in by game_save.gd.
+	pass
+
+
 func write_widget(ping_now := false) -> void:
 	## Filled in by game_save.gd.
 	pass
@@ -13816,6 +13821,8 @@ func do_rebirth() -> int:
 	got = rebirth_pending()
 	if got <= 0:
 		return 0
+	if sim_time < 0.0:
+		keep_copy_now()   # r7: the run as it stands is an older copy, so a rebirth tapped by mistake can be undone
 	# Nothing owed is lost: order deals pay now and waiting rewards are
 	# claimed, so they count in this run's net worth (rebirth_pending did).
 	_pay_out(true)

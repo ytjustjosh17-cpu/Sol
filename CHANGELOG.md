@@ -2,6 +2,8 @@
 
 ## Turning and keys stay fixed
 
+- A rebirth keeps the run before it as an older copy, so a rebirth tapped by mistake can be undone to that moment.
+- Going back to an older copy: goals done since start again (they can be done and paid once), and a megaproject stage keeps the time it had.
 - On a computer, Enter on a focused button in a question presses it once (it could press twice), and a question's named button (Lock, a trade) keeps the focus.
 - Deleting a recording or an email: Enter means Keep.
 - An open question moves with the screen when a tablet turns, and the Bank fits again after going from a tablet to a phone-sized window.

@@ -531,6 +531,44 @@ func _older_copies_here() -> void:
 	_ok(not cp_rb.is_empty() and String(cp_rb["why"]) == "" and rb_words.contains("This undoes your rebirth") and rb_words.contains(g.group(got_pts)), "r6 copies: a copy from before a rebirth can go back, and the question says the rebirth and its points go (%s)" % rb_words)
 	_ok(g.restore_copy(path) and g.rebirths() == rb_n0, "r6 copies: going back undoes the rebirth (%d rebirths, was %d) %s" % [g.rebirths(), rb_n0, g.restore_error])
 
+	# r7: a rebirth keeps the run before it as an older copy (so a rebirth
+	# tapped by mistake can always be undone to the moment before it).
+	_game_for_copies()
+	_later(1.0)
+	g.total_earned = maxf(g.total_earned, g.rebirth_at() * 2.0)
+	g.cash = g.rebirth_at() * 2.0
+	g.recalc()
+	var cash_pre: float = g.cash
+	_ok(g.do_rebirth() > 0, "r7 copies: (setup) a rebirth")
+	var pre_copy := false
+	for c in g.older_copies():
+		if int(c.get("runs", 99)) < g.rebirths() and float(c["cash"]) >= cash_pre * 0.99:
+			pre_copy = true
+	_ok(pre_copy, "r7 copies: a rebirth keeps the run just before it as an older copy")
+	# r7: goals done since a copy from an earlier day start again (their money isn't in the copy).
+	_game_for_copies()
+	g.daily_tasks()
+	path = _keep("goal-day")
+	g.test_clock_s += 26.0 * HOUR
+	g.daily_tasks()
+	var t0: Dictionary = (g.daily["tasks"] as Array)[0]
+	t0["done"] = true
+	t0["progress"] = float(t0["goal"])
+	g.save_game()
+	_ok(g.restore_copy(path), "r7 copies: (setup) back a day (%s)" % g.restore_error)
+	_ok(not bool((g.daily["tasks"] as Array)[0]["done"]), "r7 copies: a goal done since starts again, so it can be done and paid once")
+	# r7: the time since the copy doesn't build a megaproject stage.
+	_game_for_copies()
+	var mg_id: String = String(Data.MEGAPROJECTS[0]["id"])
+	g.mega[mg_id] = {"stage": 0, "until": g.now() + 12.0 * HOUR}
+	path = _keep("mega")
+	var left0: float = float(g.mega[mg_id]["until"]) - g.now()
+	g.test_clock_s += 48.0 * HOUR
+	g.save_game()
+	_ok(g.restore_copy(path), "r7 copies: (setup) back two days (%s)" % g.restore_error)
+	var left1: float = float((g.mega.get(mg_id, {}) as Dictionary).get("until", 0.0)) - g.now()
+	_ok(absf(left1 - left0) < 120.0, "r7 copies: a megaproject stage has the time it had in the copy (%d s, was %d s)" % [int(left1), int(left0)])
+
 	# Goals drawn for a new day stay; so do the Bot Trader, the plan and the dividend hour.
 	_game_for_copies()
 	g.rebirth["count"] = 2

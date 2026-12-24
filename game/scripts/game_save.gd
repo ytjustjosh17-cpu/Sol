@@ -586,6 +586,7 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_PRE_RESTORE))
 	d = _migrate(d, prices)   # old codes: convert coins from their saved prices to today's
+	_copy_at = float(d["saved_at"]) if _num(d.get("saved_at")) else now()   # r7: for _keep_live's megaproject hold
 	d["saved_at"] = now()  # no time passes on restore, so it can't re-roll the market
 	# Keep today's market and deal, so a restore can't rewind prices or re-roll a deal.
 	var live := to_dict()
@@ -695,12 +696,24 @@ func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}) -
 	return ""
 
 
+var _copy_at := 0.0   # the restored copy's own saved_at (before it is set to now)
+
+
 func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 	## Going back to an older copy: what would otherwise be rolled, chosen or
 	## paid a second time stays as it is now (the rest is refused by the marks
 	## in _refusal, or pays once in the game you go back to).
 	# Dividends: the hours since the copy are not paid again as a lump.
 	d["div_hour"] = live["div_hour"]
+	# r7: the time since the copy is time away for a megaproject stage: it
+	# doesn't build on by itself (as mega_hold does past the away cap).
+	var gap := maxf(0.0, now() - _copy_at)
+	var dm = d.get("mega")
+	if gap > 0.0 and typeof(dm) == TYPE_DICTIONARY:
+		for mk in dm.keys():
+			var mm = dm[mk]
+			if typeof(mm) == TYPE_DICTIONARY and _num(mm.get("until")) and float(mm["until"]) > _copy_at:
+				mm["until"] = float(mm["until"]) + gap
 	if not whole or int(float(d.get("started_at", 0.0))) != int(float(live["started_at"])):
 		return   # another game (from before a reset): nothing of this one goes into it
 	# Goals are drawn at random: an earlier day, week or month (or another
@@ -708,7 +721,16 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 	for pair in [["daily", "day"], ["weekly", "week"], ["monthly", "month"]]:
 		var now_book: Dictionary = live[pair[0]]
 		if not now_book.is_empty() and _book_sig(d.get(pair[0]), pair[1]) != _book_sig(now_book, pair[1]):
-			d[pair[0]] = now_book
+			# r7: today's list, but started again: what was done and paid
+			# since went back with the copy (its money isn't in it), so each
+			# goal can be done, and paid, once in the game you go back to.
+			var fresh: Dictionary = now_book.duplicate(true)
+			for t in fresh.get("tasks", []):
+				if typeof(t) == TYPE_DICTIONARY:
+					t["done"] = false
+					t["progress"] = 0.0
+					t.erase("claimed")
+			d[pair[0]] = fresh
 	if _runs(d) != _runs(live):
 		return
 	# The Bot Trader's own trades since: a loss isn't undone (money put in or
