@@ -213,7 +213,7 @@ func refresh() -> void:
 		_casino_row.sub_l.add_theme_color_override("font_color", UI.GOLD if Game.wheel_ready() else UI.SUB)
 		_casino_row.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
 	else:
-		_casino_row.set_texts("Casino", CasinoPage.lock_words(), "")
+		_casino_row.set_texts("Casino", Game.casino_lock_words(), "")
 	_casino_row.lead.modulate.a = 1.0 if open else 0.35
 	_casino_chev.visible = open
 	_casino_row.title_l.add_theme_color_override("font_color", UI.TEXT if open else UI.SUB)
@@ -899,7 +899,7 @@ func _dk_refresh() -> void:
 	# Casino.
 	var night := Game.night_offered()   # C5: a free visit waits
 	var open := Game.casino_open() or night
-	_dk_cas_sub.text = "Casino night: free chips" if night else ((("Chips " + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "Slots and tables") if open else CasinoPage.lock_words())
+	_dk_cas_sub.text = "Casino night: free chips" if night else ((("Chips " + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "Slots and tables") if open else Game.casino_lock_words())
 	_dk_cas_art.modulate.a = 1.0 if open else 0.35
 	_dk_cas_btn.visible = open
 	# Sets.

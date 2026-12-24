@@ -793,14 +793,9 @@ class LockBadge extends Control:
 
 
 static func lock_words(full := false) -> String:
-	## Why the casino is shut, in one wording everywhere (Items, the lobby, the
-	## toast): it opens in the Rebirth tree, with the points you have of what
-	## it costs once the tree is open.
-	var head := "Opens in the Rebirth tree"
-	if Game.rebirths() <= 0:
-		return head + (", after your first rebirth." if full else ", after your first rebirth")
-	var tail := "You have %d of %d points" % [maxi(0, Game.rbp_free()), Game.path_cost("u_casino")]
-	return head + (". " + tail + "." if full else " · " + tail)
+	## Why the casino is shut, one wording everywhere (Game.casino_lock_words:
+	## Items names it too without loading the casino).
+	return Game.casino_lock_words(full)
 
 
 func _tap_for_reason(box: Control) -> void:

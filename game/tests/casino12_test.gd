@@ -1184,7 +1184,7 @@ func _locked_lobby() -> void:
 	var words: String = pg._lock_l.text
 	_ok(pg._locked.visible and words.contains("Opens in the Rebirth tree") and words.contains("You have %d of %d points" % [g.rbp_free(), need]), "locked casino: the lobby says what you have of what it costs (%s)" % words)
 	_ok(not pg._unlock.text.contains("points"), "locked casino: the button no longer reads like a price (%s)" % pg._unlock.text)
-	_ok(CasinoPage.lock_words().begins_with("Opens in the Rebirth tree"), "locked casino: Items and the lobby share one wording (%s)" % CasinoPage.lock_words())
+	_ok(CasinoPage.lock_words(true).begins_with("Opens in the Rebirth tree") and CasinoPage.lock_words() == g.casino_lock_words(), "locked casino: Items and the lobby share one wording (%s)" % CasinoPage.lock_words())
 	var box: Control = pg._locked.get_child(pg._locked.get_child_count() - 1)
 	kit._toast_q.clear()
 	var press := InputEventMouseButton.new()

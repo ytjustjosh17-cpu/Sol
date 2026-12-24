@@ -12271,6 +12271,16 @@ func _casino_save() -> void:
 	save_game()
 
 
+func casino_lock_words(full := false) -> String:
+	## Why the casino is shut, in one wording everywhere (Items, the lobby, the
+	## toast): it opens in the Rebirth tree, with the points you have of what
+	## it costs once the tree is open. The short form fits a 320 phone's row.
+	if rebirths() <= 0:
+		return "Opens in the Rebirth tree, after your first rebirth." if full else "In the Rebirth tree, after a rebirth"
+	var tail := "You have %d of %d points" % [maxi(0, rbp_free()), path_cost("u_casino")]
+	return "Opens in the Rebirth tree. " + tail + "." if full else "Rebirth tree · " + tail
+
+
 func casino_pay(amount: float, jackpot := true) -> float:
 	## Pays a win into chips, capped. Returns what was really paid. In a
 	## jackpot game a win pays JP_TRIM less, which funds the jackpot.
