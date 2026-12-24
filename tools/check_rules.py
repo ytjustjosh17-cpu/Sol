@@ -563,7 +563,7 @@ for p in TESTS:
 #     changes the size that asked for it never ends and the game freezes (Earn
 #     sideways, 1.12.18). `# layout-ok` when what it calls can't change a size.
 R26_ON = re.compile(r"\b(?:resized|minimum_size_changed)\.connect\(")
-R26_LATER = {"casino_game.gd", "blackjack_page.gd"}   # until the casino layout work (r8) has moved them over
+R26_LATER = set()   # none left: the casino pages moved over in 1.12.19
 for p in SCRIPTS:
     if os.path.basename(p) in R26_LATER:
         continue
