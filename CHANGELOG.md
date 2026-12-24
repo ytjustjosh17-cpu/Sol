@@ -27,6 +27,8 @@
 - On a computer, a company row's Buy button and a home card's upgrade button just buy: they no longer open the company or home beside it too.
 - In a browser, Sol keeps its offline copy if you go offline during an update, opens without a connection after one visit, and no longer loses your last taps on a reload. The offline page is in Sol's own words.
 
+Released as v1.12.11.
+
 ## A second rebirth worth making
 
 - The second rebirth pays about twice the first. It paid slightly less, for a longer run.
