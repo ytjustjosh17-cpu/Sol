@@ -79,6 +79,12 @@ func _ready() -> void:
 	for sh in Game.secrets_held:   # found while the save loaded (back after a week away)
 		_on_secret.call_deferred(String(sh[0]), float(sh[1]))
 	Game.secrets_held.clear()
+	var ed_left := func():
+		Game.editor_gone = false
+		Kit.toast("Your video editor left: no money for the wage")
+	Game.editor_left.connect(ed_left)
+	if Game.editor_gone:   # while the save loaded (time away)
+		ed_left.call_deferred()
 	# The Settings switch decides, both ways (the project default is off).
 	DisplayServer.screen_set_keep_on(bool(Game.ui.get("keep_awake", false)))
 	# Save trouble is said in a toast, never a pop-up: once at start (a

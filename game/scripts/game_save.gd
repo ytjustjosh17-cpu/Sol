@@ -528,14 +528,16 @@ static func _base64_ok(t: String) -> bool:
 	return true
 
 
-func restore_code(text: String, cloud_newer := false) -> bool:
+func restore_code(text: String, cloud_newer := false, past := 0.0) -> bool:
 	## Checks the code fully before touching the current save. cloud_newer:
 	## the cloud holds newer play from another device (CloudSync.conflict), so
 	## its older clock is no undo; bets, trades and recordings still guard it.
-	return _restore(text, cloud_newer, false)
+	## past: this game's save was damaged and an older copy opened then (on
+	## the guard's clock): marks up to it are of play that copy lost too.
+	return _restore(text, cloud_newer, false, past)
 
 
-func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
+func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) -> bool:
 	## local_copy: an older copy made on this device, from the app's own list
 	## (restore_copy only, never a typed or cloud code).
 	restore_error = ""
@@ -590,7 +592,7 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 		d = JSON.parse_string(raw.get_string_from_utf8())
 	if typeof(d) != TYPE_DICTIONARY or not d.has("version") or not d.has("cash"):
 		return false
-	restore_error = _refusal(d, cloud_newer, local_copy)
+	restore_error = _refusal(d, cloud_newer, local_copy, {}, past)
 	if restore_error != "":
 		GameLog.info("save", "Restore refused: %s" % restore_error)
 		return false
@@ -658,6 +660,8 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 	d["channel"] = _no_take(d.get("channel"))
 	if local_copy:
 		_keep_live(d, live, whole)
+	elif cloud_newer and whole and _num(d.get("started_at")) and _same_start(float(d["started_at"]), float(live["started_at"])):
+		_keep_had(d, live)
 	# Fresh jackpot luck: a restored backup can't replay a known run of rolls.
 	if typeof(d.get("casino")) == TYPE_DICTIONARY:
 		d["casino"]["jp_salt"] = _new_salt()
@@ -679,7 +683,7 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 	return true
 
 
-func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}) -> String:
+func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}, past := 0.0) -> String:
 	## Why this save can't replace the game, "" when it can. Changes nothing.
 	## An older copy made here (local_copy) may be older than the game, but
 	## never past a bet, trade, recording or anything else that marks it.
@@ -709,13 +713,13 @@ func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}) -
 		at = maxf(at, float(d["counters"]["clock_seen"]))
 	# After a casino bet, no older backup of this game may come back, with
 	# no 10-minute allowance (else: back up, gamble, restore if down).
-	if _guard.has(gk + "!") and at <= float(_guard[gk + "!"]):
+	if _marked(gk + "!", at, past):
 		return "Before a bet or promotion: can't go back past it" if local_copy else "Older than a bet, spin or sun. Use it on a new device."
-	if not local_copy and _guard.has(gk + "s") and at <= float(_guard[gk + "s"]):
+	if not local_copy and not cloud_newer and _marked(gk + "s", at, past):   # (the cloud's newer play keeps today's used up: _keep_had)
 		return "Older than a sun, spin, match or loan. Use it on a new device."
-	if _guard.has(gk + "t") and at <= float(_guard[gk + "t"]):
+	if _marked(gk + "t", at, past):
 		return "Before your last trade: can't go back past it" if local_copy else "Older than your last trade. Use a newer code."
-	if _guard.has(gk + "v") and at <= float(_guard[gk + "v"]):
+	if _marked(gk + "v", at, past):
 		return "Before your last recording or upload: can't go back past it" if local_copy else "Older than your last recording or upload. Use a newer code."
 	# A copy from before a rebirth may come back (a rebirth tapped by mistake):
 	# the points it gave go with it, and the confirm says so (copy_words).
@@ -724,8 +728,63 @@ func _refusal(d: Dictionary, cloud_newer: bool, local_copy: bool, twins := {}) -
 	return ""
 
 
+func _marked(key: String, at: float, past: float) -> bool:
+	## A save from `at` is older than this mark (one made after `past`).
+	return _guard.has(key) and at <= float(_guard[key]) and float(_guard[key]) > past
+
+
 var _redo_goals := false   # today's goals came back from another run (_keep_live)
 var _copy_at := 0.0   # the restored copy's own saved_at (before it is set to now)
+
+
+func _keep_had(d: Dictionary, live: Dictionary) -> void:
+	## The cloud's newer play of this same game takes over: what either device
+	## has had of today's suns, free spin, Landfall and goals stays had, so
+	## nothing comes twice (the money made here goes with the game left).
+	var a := int(live["sun_day"])
+	var b := int(d.get("sun_day", -1))
+	if a > b:
+		for k in ["sun_wait", "sun_day", "sun_count"]:
+			d[k] = live[k]
+	elif a == b:
+		d["sun_count"] = maxi(int(d.get("sun_count", 0)), int(live["sun_count"]))
+		d["sun_wait"] = maxf(float(d.get("sun_wait", 0.0)), float(live["sun_wait"]))
+	var dc = d.get("counters")
+	var lc: Dictionary = live["counters"]
+	if typeof(dc) == TYPE_DICTIONARY:
+		_day_most(dc, lc, "suns_today_day", ["suns_today"])
+	if typeof(d.get("casino")) == TYPE_DICTIONARY:
+		d["casino"]["wheel_day"] = maxi(int(d["casino"].get("wheel_day", -1)), int((live["casino"] as Dictionary).get("wheel_day", -1)))
+	var dl = d.get("lf")
+	var ll: Dictionary = live["lf"]
+	if typeof(dl) == TYPE_DICTIONARY:
+		_day_most(dl, ll, "day", ["plays"])
+		_day_most(dl, ll, "ph_day", ["ph"])
+		dl["played"] = maxi(int(dl.get("played", 0)), int(ll.get("played", 0)))   # a match's seed comes from it: none is played again
+		dl["xw"] = maxi(int(dl.get("xw", -1)), int(ll.get("xw", -1)))
+		if int(ll.get("b_day", -1)) > int(dl.get("b_day", -1)):
+			for k in ["b_day", "b_used", "b_until"]:
+				dl[k] = ll[k]
+		elif int(ll.get("b_day", -1)) == int(dl.get("b_day", -1)):
+			dl["b_used"] = bool(dl.get("b_used", false)) or bool(ll.get("b_used", false))
+		if typeof(dl.get("won")) == TYPE_DICTIONARY:
+			for k in (ll["won"] as Dictionary).keys():
+				dl["won"][k] = maxi(int(dl["won"].get(k, -1)), int(ll["won"][k]))
+	if _runs(d) == _runs(live) and typeof(dc) == TYPE_DICTIONARY and float(lc.get("loan_heat_at", 0.0)) > float(dc.get("loan_heat_at", 0.0)):
+		for k in ["loan_heat", "loan_heat_at"]:
+			dc[k] = lc.get(k, 0.0)   # a loan taken here still makes the next one dearer
+
+
+static func _day_most(to: Dictionary, from: Dictionary, day: String, counts: Array) -> void:
+	## Counts kept for one day: the later day's, or the most of the same day's.
+	var a := int(from.get(day, -1))
+	var b := int(to.get(day, -1))
+	for k in counts:
+		if a > b:
+			to[k] = from.get(k, 0)
+		elif a == b:
+			to[k] = maxf(float(to.get(k, 0.0)), float(from.get(k, 0.0)))
+	to[day] = maxi(a, b)
 
 
 func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
@@ -1600,6 +1659,12 @@ func _reset_state() -> void:
 var _restoring := false
 
 
+# The last load opened an older copy, or only part of a damaged save: when what
+# it opened was saved (0: in part) and the guard's time of the load. CloudSync
+# takes it, so the cloud's save is asked about and never replaced by it.
+var fell := {}
+
+
 func _pick_save() -> Dictionary:
 	## The save to load: the main file if it reads and passes the same checks
 	## as a backup code, else .bak. If both read but fail a check, the main
@@ -1644,6 +1709,7 @@ func _pick_save() -> Dictionary:
 			_main_good = path == SAVE_PATH
 			if damaged:
 				load_notice = "Save damaged. Loaded the last good copy."
+				fell = {"at": float(r["saved_at"]) if _num(r.get("saved_at")) else 0.0}
 			elif _main_good and not mended:
 				_ring_keep(SAVE_PATH)   # 1.8: a file that just loaded clean joins the older copies
 			return r
@@ -1665,12 +1731,14 @@ func _pick_save() -> Dictionary:
 			if tidy_save(r) == 0 and save_problem(r) == "":
 				_main_good = false
 				var at := float(r["saved_at"]) if _num(r.get("saved_at")) and float(r["saved_at"]) > 0.0 else float(f["at"])
+				fell = {"at": at}
 				load_notice = "Save damaged. Loaded the copy from %s." % Time.get_datetime_string_from_unix_time(int(at), true).substr(0, 16)
 				GameLog.warn("save", "Loaded an older copy (%s)" % String(f["path"]).get_file())
 				return r
 	if not lenient.is_empty():
 		GameLog.warn("save", "Loading the save as far as it goes")
 		load_notice = "Save damaged. Loaded what it could; a copy is kept."   # 1.8: never silent
+		fell = {"at": 0.0}
 		return lenient
 	if seen and _switching:
 		# pt4: a game opened from Saves that can't be read at all is held,
@@ -2859,6 +2927,9 @@ func _auto_backup_tick() -> void:
 		auto_backup_now("timer")
 
 
+var _bk_rename := func(a: String, b: String) -> int: return DirAccess.rename_absolute(a, b)   # (a test makes it fail)
+
+
 func auto_backup_now(why: String) -> bool:
 	## Writes the backup file now if it is on (PC). False when it didn't.
 	if not desktop or sim_time >= 0.0 or save_held != "" or not _load_whole:
@@ -2880,6 +2951,7 @@ func auto_backup_now(why: String) -> bool:
 	else:
 		var text := backup_code() + "\n"
 		var tmp := path + ".tmp"
+		var keep_tmp := false
 		var f := FileAccess.open(tmp, FileAccess.WRITE)
 		if f == null:
 			err = "Sol can't write the backup file there. Kept up to date: off."
@@ -2888,11 +2960,14 @@ func auto_backup_now(why: String) -> bool:
 			f.close()
 			if FileAccess.get_file_as_string(tmp) != text:
 				err = "The backup file didn't write in full. Kept up to date: off."
-			elif DirAccess.rename_absolute(tmp, path) != OK:
+			elif _bk_rename.call(tmp, path) != OK:
 				DirAccess.remove_absolute(path)
-				if DirAccess.rename_absolute(tmp, path) != OK:
+				if _bk_rename.call(tmp, path) != OK:
 					err = "Sol can't replace the backup file. Kept up to date: off."
-		if err != "":
+					if not FileAccess.file_exists(path):
+						keep_tmp = true   # the old file is gone: this one is the only backup
+						err = "Your backup is in %s. Kept up to date: off." % tmp.get_file()
+		if err != "" and not keep_tmp:
 			DirAccess.remove_absolute(tmp)
 	var c := _auto_cfg()
 	var sec := "slot%d" % slot
@@ -2902,7 +2977,7 @@ func auto_backup_now(why: String) -> bool:
 		c.save(AUTO_BK_CFG)
 		GameLog.warn("save", "Backup file not kept up to date (%s)" % why)
 		return false
-	c.set_value(sec, "at", _auto_bk_at)
+	c.set_value(sec, "at", int(_auto_bk_at))   # (a decimal comes back up to 83 minutes out)
 	c.set_value(sec, "game", "%.3f" % started_at)
 	c.save(AUTO_BK_CFG)
 	GameLog.info("save", "Backup file written (%s)" % why)
@@ -2925,6 +3000,7 @@ func load_game() -> void:
 	save_newer = ""
 	_main_good = false
 	_load_whole = false
+	fell = {}
 	var d := _pick_save()
 	if d.is_empty():
 		if not save_blocked and load_notice == "":

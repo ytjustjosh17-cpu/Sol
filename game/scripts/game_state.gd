@@ -11,6 +11,7 @@ signal expansion_done(biz_id: String, stage: int)
 signal market_news(item: Dictionary)
 signal dividends_paid(amount: float)
 signal auto_tapped(count: int, amount: float)
+signal editor_left   # the video editor went: nothing in cash or savings for the wage
 signal secret_found(name: String, paid: float)   # an easter egg (Data.SECRETS) and the gift it paid (0: none): main says so in a toast
 var secrets_held: Array = []   # [name, paid] found before anything listened (never saved)
 signal desk_away_changed(away: bool)   # desktop only: the player left the PC (true) or came back (false)
@@ -1956,6 +1957,7 @@ func smart_reserve() -> float:
 
 var smart_ranks := 0   # full re-ranks in the last press (a2 M4; the robot and smoke read it)
 var smart_why := ""    # p6 F3: why the last press bought nothing ("" when it bought something)
+var smart_relock: Array = []   # coins whose running lock the last press started again (all of a coin's lock is one)
 var smart_gain_h := 0.0   # the shown income an hour the last press really added (income_shown_h after less before)
 var smart_later_h := 0.0  # what its expansions add once built (income_if, as the press ranked them)
 var _smart_dry := false   # smart_preview: buys only change the records, then all is put back
@@ -2049,6 +2051,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	# Smart spend only ever spends cash, never the bank (the owner's rule: to
 	# spend savings, withdraw them first). Every other buy works the same way.
 	smart_why = ""
+	smart_relock = []
 	smart_gain_h = 0.0
 	smart_later_h = 0.0
 	recalc()   # income now (a boost may have ended since the last recalc), so the change is the press's alone
@@ -2723,10 +2726,13 @@ func _smart_buy(o: Array) -> Array:
 				return ["Shares", "shares", ""]
 		"crypto":
 			var before := holding(coins, id)
+			var running := staked(id) > 0.0 and stake_left(id) > 0.0
 			if buy_asset("coin", id, amt):
 				var free := holding(coins, id)
 				# Lock only what this press bought, never coins you already held.
 				if free > 0.0 and stake(id, (free - before) / free):
+					if running and not id in smart_relock:
+						smart_relock.append(id)
 					return ["Crypto locks", "crypto", ""]
 				return ["Crypto", "crypto", ""]
 		"prop":
@@ -6416,6 +6422,9 @@ func _editor_jobs() -> bool:
 	return false
 
 
+var editor_gone := false   # they left while Sol was opening: main says so then
+
+
 func _editor_tick(dt: float) -> bool:
 	## Paid time: the wage, then any work waiting. Can't pay: they leave.
 	if editor_tier() < 0:
@@ -6429,6 +6438,8 @@ func _editor_tick(dt: float) -> bool:
 			_editor_drop_job(false)
 			channel["ed"] = -1
 			GameLog.info("video", "The editor left: no cash for the wage")
+			editor_gone = true
+			editor_left.emit()
 			return true
 		cash -= w - short
 		if short > 0.0:

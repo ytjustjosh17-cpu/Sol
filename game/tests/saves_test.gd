@@ -1341,6 +1341,7 @@ func _r8_backup_file() -> void:
 	var path := dir.path_join("Sol backup.txt")
 	g.set_auto_backup_file(path)
 	g.auto_backup_now("test")
+	_ok(absf(float(g.auto_backup()["at"]) - Time.get_unix_time_from_system()) < 5.0, "r10 PC: the time of the last backup is right")
 	var kept := FileAccess.get_file_as_string(path)
 	# The clock was ahead at the last write, then put right: still written.
 	g._auto_bk_at = Time.get_unix_time_from_system() + 86400.0
@@ -1359,6 +1360,15 @@ func _r8_backup_file() -> void:
 	g.auto_backup_now("quit")
 	_ok(FileAccess.get_file_as_string(path) == kept, "r8 PC: after a lost save the new game never writes over the backup file")
 	_ok(not bool(g.auto_backup()["on"]) and String(g.auto_backup()["note"]).contains("off"), "r8 PC: and Settings says why")
+	# Replacing the file fails after the old one went: the new text is the only
+	# backup left, so it stays, and Settings names it.
+	g.set_auto_backup_on(true)
+	var mv: Callable = g._bk_rename
+	g._bk_rename = func(_a, _b): return FAILED
+	g.auto_backup_now("test")
+	g._bk_rename = mv
+	_ok(FileAccess.get_file_as_string(path + ".tmp").begins_with("SOL1:") and String(g.auto_backup()["note"]).contains(".tmp"), "r10 PC: a backup that can't take its place is kept beside it (%s)" % g.auto_backup()["note"])
+	DirAccess.remove_absolute(path + ".tmp")
 	# Turning it on again is the player's choice: this game is written.
 	g.set_auto_backup_on(true)
 	_ok(FileAccess.get_file_as_string(path) != kept, "r8 PC: switched on again, it writes this game")
