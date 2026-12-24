@@ -1,5 +1,13 @@
 # Changelog
 
+## One place to claim
+
+- Everything you have won waits on Goals: goals, gifts, bank terms and achievements. Several achievements stand as one row, claimed in one tap.
+- The rebirth tree opens on what you can buy. It used to open on the centre, even when you owned everything there.
+- Borrowing no longer shows a net worth below zero on Earn: it says what is left of the loan.
+- Fewer red dots: a waiting reward marks one place, not three.
+- Plainer words: Rakeback says what it is (a little of every bet back), the Business boost says "×2 income", and the daily gift says what a Rush does.
+
 ## A gentler end to the tree
 - No node costs more than 1,500 points (the dearest were 7,984). Prices still climb with distance up to there.
 - Already own a dearer node? The difference comes back as spare points. Your rebirth target does not move.

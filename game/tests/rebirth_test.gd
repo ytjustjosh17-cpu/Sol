@@ -535,12 +535,50 @@ func _map() -> void:
 			mp2.size = sz
 			await process_frame
 			await process_frame
+			mp2.pan = mp2.home_pan   # (it may open on what can be bought, below)
 			for n in RebirthTree.nodes():
 				var at2: Vector2 = mp2.to_screen(n)
 				if mp2._btns.get_rect().grow(10.0 * mp2.zoom).has_point(at2):
 					hidden.append([sz, n["id"]])
 			mp2.queue_free()
 		_ok(hidden.is_empty(), "no node sits under the zoom buttons at the start view %s" % str(hidden.slice(0, 6)))
+		# The tree opens on what can be bought: the start view for a new
+		# tree, the edge of a grown one, never a screen of owned nodes.
+		var was_nodes = g.rebirth["nodes"]
+		var was_earned = g.rebirth["earned"]
+		var by_r: Array = RebirthTree.nodes().filter(func(n): return String(n["id"]) != String(RebirthTree.nodes()[0]["id"]))
+		by_r.sort_custom(func(a, b): return Vector2(float(a["x"]), float(a["y"])).length() < Vector2(float(b["x"]), float(b["y"])).length())
+		for grown in [0, 200]:
+			var own := {}
+			var own_cost := 0
+			for n in by_r.slice(0, grown):
+				own[String(n["id"])] = 1
+				own_cost += int(n["cost"])
+			g.rebirth["nodes"] = own
+			g.rebirth["earned"] = own_cost + (20 if grown == 0 else 1500)
+			g._rb_cache = {}
+			g.recalc()
+			var mp3 := RebirthMap.new(false)
+			root.add_child(mp3)
+			mp3.size = Vector2(349, 420)
+			await process_frame
+			await process_frame
+			var opened: Vector2 = mp3.pan
+			var seen := [0, 0]   # nodes that can be bought in view: as it opens, and at the start view
+			for v in 2:
+				mp3.pan = opened if v == 0 else mp3.home_pan
+				for n in RebirthTree.nodes():
+					if mp3._state(String(n["id"])) == 1 and Rect2(Vector2.ZERO, mp3.size).grow(-20.0).has_point(mp3.to_screen(n)):
+						seen[v] += 1
+			if grown == 0:
+				_ok(opened.is_equal_approx(mp3.home_pan) and seen[0] >= 3, "a new tree opens at the start view (%d to buy in view)" % seen[0])
+			else:
+				_ok(seen[0] >= 1 and seen[0] > seen[1], "a tree with %d nodes opens on what can be bought (%d in view, %d at the start view)" % [grown, seen[0], seen[1]])
+			mp3.queue_free()
+		g.rebirth["nodes"] = was_nodes
+		g.rebirth["earned"] = was_earned
+		g._rb_cache = {}
+		g.recalc()
 	tv.queue_free()
 	g.rebirth = keep
 	g._rb_cache = {}

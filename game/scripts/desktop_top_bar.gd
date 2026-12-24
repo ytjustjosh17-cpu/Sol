@@ -404,7 +404,10 @@ func refresh() -> void:
 		cash_bank.position = Vector2(ceilf(cw) + 6.0, maxf(0.0, (cash.cap.size.y - 14.0) * 0.5))
 	income.set_value(UI.per_h(Game.income_shown_h()))
 	income.tooltip_text = income_tip()
-	worth.set_value(Game.money_short(Game.net_worth()))
+	var wl := Light.worth_line()
+	if worth.cap.text != String(wl[0]):
+		worth.cap.text = String(wl[0])
+	worth.set_value(Game.money_short(float(wl[1])))
 	level.set_value(str(Game.level))
 	_fix_slots()
 	var p := Game.level_progress()

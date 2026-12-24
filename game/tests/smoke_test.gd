@@ -1431,6 +1431,11 @@ func _run() -> void:
 	_check(not game.take_loan(bk_lim * 2.0), "can't borrow over the limit")
 	var bk_q: Dictionary = game.loan_quote(4000.0)   # R2: quoted before the loan, which makes the next one dearer
 	_check(game.take_loan(4000.0) and absf(game.cash - 4000.0) < 0.01 and not game.take_loan(100.0), "a £4K loan, one at a time")
+	_check(String(Light.worth_line()[0]) == "Net worth" and absf(float(Light.worth_line()[1]) - game.net_worth()) < 0.01 or game.net_worth() < 0.0, "worth line: net worth as it is")
+	var wl_cash: float = game.cash
+	game.cash = -1.0e6   # (as if spent on companies worth less than was paid)
+	_check(game.net_worth() < 0.0 and String(Light.worth_line()[0]) == "Loan left" and absf(float(Light.worth_line()[1]) - game.loan_owed()) < 0.01, "worth line: a loan bigger than your worth shows what is left of it")
+	game.cash = wl_cash
 	var bk_tot: float = float(bk_q["total"])
 	var bk_pay: float = float(bk_q["payment"])
 	var bk_n: int = int(bk_q["count"])
@@ -1735,6 +1740,23 @@ func _run() -> void:
 	_check(absf(got - amt) < 0.01 and absf(game.cash - c_before - amt) < 0.01, "claiming pays the amount fixed when it was earned")
 	_check(game.claim("ach:taps_100") == 0.0, "a reward can only be claimed once")
 	game.recalc()
+	# Goals is the one place to claim: medals fold into one row there, and
+	# only Earn (where Goals is) wears the dot for them.
+	game.add_reward("ach:t1", "ach", "Test one", 5.0)
+	game.add_reward("ach:t2", "ach", "Test two", 7.0)
+	game.add_reward("term:t", "term", "1-day term", 3.0)
+	var gc := GoalsPage.GoalsClaims.new()
+	var rows: Array = gc._rows()
+	var fold: Dictionary = rows[-1]
+	var sum := 0.0
+	for rw in game.rewards:
+		if String(rw["kind"]) == "ach":
+			sum += float(rw["amount"])
+	_check(rows.filter(func(x): return String(x["kind"]) == "ach").size() == 1 and absf(float(fold["amount"]) - sum) < 0.01, "achievements stand as one row on Goals, last, at their full sum")
+	var c_fold: float = game.cash
+	var took: float = ClaimList._take(fold)
+	_check(absf(took - sum) < 0.01 and absf(game.cash - c_fold - sum) < 0.01 and game.unclaimed("ach") == 0 and game.unclaimed("term") == 1, "the one row pays every achievement once, and nothing else")
+	gc.free()
 	game.claim_all()
 	_check(game.unclaimed() == 0, "Claim all clears the list")
 	_new_game(game)

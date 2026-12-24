@@ -36,6 +36,7 @@ var pan := Vector2.ZERO:      # screen offset of the centre from the view middle
 		_moved()
 var home_pan := Vector2.ZERO   # phone: the start view centres the tree below the zoom buttons
 var home_zoom := 0.62   # the starting zoom: smaller on a short (sideways) map so names have room
+var _auto := true       # untouched since it opened: the view sits on what you can buy
 var desk := false       # a computer: search, minimap, keys, a card under the pointer
 ## Phone: the key panel in the map's bottom left. Off when the page shows
 ## the key beside the map (wide), so it never sits over nodes on a short map.
@@ -274,10 +275,46 @@ func _notification(what: int) -> void:
 			if pan.is_equal_approx(home_pan):
 				pan = hp   # still at the start view: keep it clear of the buttons
 			home_pan = hp
+		if _auto and size.y > 0.0:
+			pan = open_pan()
 		_moved()
 
 
 # ---- view ---------------------------------------------------------------------
+
+func open_pan() -> Vector2:
+	## Where the map opens: on the spot that shows the most nodes you can buy
+	## now (the nearest to the middle of equal ones), so a grown tree never
+	## opens on nodes you already own. The start view stays when it shows
+	## at least half as many, or nothing can be bought.
+	_sync_state()
+	var buys: Array = []
+	for i in _ids.size():
+		if _st[i] == 1:
+			buys.append(_pos[i] * home_zoom)
+	if buys.is_empty():
+		return home_pan
+	var best := home_pan
+	var most := _shown(buys, home_pan) * 2   # the start view counts double
+	for p in buys:
+		var at := _clamped(-p, home_zoom)
+		var n := _shown(buys, at)
+		if n > most or (n == most and best != home_pan and at.length() < best.length()):
+			most = n
+			best = at
+	return best
+
+
+func _shown(buys: Array, at: Vector2) -> int:
+	## How many of these sit well inside the map, panned to `at`.
+	var half := size * 0.5 - Vector2(36, 60)   # clear of the edges, + and -, and the key
+	var n := 0
+	for p in buys:
+		var q: Vector2 = p + at
+		if absf(q.x) <= half.x and absf(q.y) <= half.y:
+			n += 1
+	return n
+
 
 func _clear_pan() -> Vector2:
 	## The start view's place: the nearest spot to the middle where no node
@@ -462,6 +499,7 @@ func flash(id: String) -> void:
 
 
 func _glide_to(p: Vector2, z: float) -> void:
+	_auto = false
 	var t := create_tween().set_parallel(true)
 	t.tween_property(self, "pan", _clamped(p, z), Motion.d(Motion.STANDARD)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	t.tween_property(self, "zoom", z, Motion.d(Motion.STANDARD)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
@@ -550,6 +588,8 @@ func _on_mini(p: Vector2) -> bool:
 
 
 func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventGesture:
+		_auto = false
 	# Two fingers: pinch to zoom (touch events), and the trackpad gesture.
 	if e is InputEventScreenTouch:
 		if e.pressed:

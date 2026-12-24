@@ -135,14 +135,14 @@ func refresh() -> void:
 			_wait_queued = true
 			get_tree().create_timer(float(CLAIM_GAP_MS - since) / 1000.0 + 0.02).timeout.connect(_after_wait)
 		return
-	var list := _mine()
+	var list := _rows()
 	# Wide (a tablet): the rows stand two across, like the medals below, so
 	# a Claim pill isn't hundreds of units from its title. A computer has
 	# its own panel.
 	var two := _two()
 	var sig := str(_more) + str(two) + ":"
 	for r in list:
-		sig += String(r["key"]) + ","
+		sig += "%s%d," % [String(r["key"]), (r.get("keys", []) as Array).size()]
 	if sig == _sig:
 		return
 	_sig = sig
@@ -155,11 +155,11 @@ func refresh() -> void:
 	var total := 0.0
 	for r in list:
 		total += float(r.get("amount", 0.0))
-	_count.text = str(list.size())
+	_count.text = str(_mine().size())
 	if _all != null:
 		_all.visible = list.size() > 1
 		_all.text = all_text(total)
-		_all.tooltip_text = ("Claims all %d: %s in cash%s." % [list.size(), Game.money_short(total),
+		_all.tooltip_text = ("Claims all %d: %s in cash%s." % [_mine().size(), Game.money_short(total),
 			" and the boosts" if list.any(func(r): return String(r.get("boost", "")) != "") else ""]) if total > 0.0 else "Claims all %d boosts." % list.size()
 	if list.size() > 1 and _all == null:
 		# Claim all first, so a long list never pushes it out of reach.
@@ -279,12 +279,26 @@ func _row(r: Dictionary) -> Control:
 		row.flat = false   # a flat Button never draws its hover box; Row's normal box is empty anyway
 		row.tooltip_text = "Click to claim %s" % (val if boost == "" else "it: " + val)
 	row.pressed.connect(func():
-		if not _claim_ok() or Game.reward_for(key).is_empty():
+		if not _claim_ok() or Game.reward_for(String((r.get("keys", [key]) as Array)[0])).is_empty():
 			return   # a second tap, or already claimed: no second fanfare
 		row.modulate.a = 0.4   # taken: it goes when the list closes up
-		_celebrate(Game.claim(key), row.get_global_rect().get_center(), boost != ""))
+		_celebrate(_take(r), row.get_global_rect().get_center(), boost != ""))
 	Kit.press_fx(row)
 	return row
+
+
+func _rows() -> Array:
+	## What the list shows: one row a reward. A page may fold many into one
+	## ("keys": the rewards behind it), see GoalsPage.GoalsClaims.
+	return _mine()
+
+
+static func _take(r: Dictionary) -> float:
+	## Claims a row: its reward, or every one folded into it.
+	var got := 0.0
+	for k in r.get("keys", [r["key"]]):
+		got += Game.claim(String(k))
+	return got
 
 
 func _claim_ok() -> bool:

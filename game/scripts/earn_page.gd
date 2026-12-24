@@ -870,7 +870,8 @@ func _refresh() -> void:
 		_rate2.text = "·  " + rate_text(Game.income_shown_h()) if Game.income_shown_h() > 0.0 else ""
 	else:
 		_rate.text = rate_text(Game.income_shown_h()) if Game.income_shown_h() > 0.0 else ""
-		_rate2.text = ("·  " if _rate.text != "" else "") + "Net worth %s" % Game.money_short(Game.net_worth())
+		var wl := Light.worth_line()
+		_rate2.text = ("·  " if _rate.text != "" else "") + "%s %s" % [wl[0], Game.money_short(float(wl[1]))]
 	_rate.visible = _rate.text != ""
 	_rate2.visible = _rate2.text != ""
 	_rate_row.mouse_filter = Control.MOUSE_FILTER_STOP if bk else Control.MOUSE_FILTER_IGNORE
@@ -880,7 +881,7 @@ func _refresh() -> void:
 	_hint.visible = Game.taps < 10 and bool(Game.ui.get("guide_done", false)) and not (Game.frenzy_active() or Game.rush_active())
 	# A dot only when a reward waits, and not while the guide talks (it
 	# shows from the guide's Goals step, which points at it).
-	_tasks.set_dot((Game.unclaimed("goal") + Game.unclaimed("streak") > 0 or Game.unlock_is_new("goals")) and (not _guide_on() or String(Guide.STEPS[clampi(int(Game.ui.get("guide_step", 0)), 0, Guide.STEPS.size() - 1)][0]) == "goals"))
+	_tasks.set_dot((Game.unclaimed() > 0 or Game.unlock_is_new("goals")) and (not _guide_on() or String(Guide.STEPS[clampi(int(Game.ui.get("guide_step", 0)), 0, Guide.STEPS.size() - 1)][0]) == "goals"))
 	_tasks.visible = Game.unlock_open("goals")   # C1: Goals open with the third company
 	var worn: Array = Game.needs_service()
 	_service.visible = not worn.is_empty()
@@ -954,7 +955,7 @@ func _refresh_next() -> void:
 		# The x2 income boost runs while you're away: worth starting before a
 		# long gap. A quiet line, never a pop-up; a ready step comes first.
 		if kind != "ready" and not Game.biz.is_empty() and Game.ibost_ready() and not Game.ibost_active() and _long_gaps():
-			txt = "Start ×2 before you go"
+			txt = "Start ×2 income before you go"
 			col = UI.SUB
 			target = "business"
 		# C1: a system just opened says its line once, here (never a pop-up).

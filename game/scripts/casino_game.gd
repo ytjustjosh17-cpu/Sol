@@ -2868,7 +2868,7 @@ class StatusRow extends HBoxContainer:
 		rk_l.clip_text = true
 		rk_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		rk_l.mouse_filter = Control.MOUSE_FILTER_STOP
-		rk_l.tooltip_text = "Rakeback: what it is, and Claim"
+		rk_l.tooltip_text = "Rakeback: a little of every bet back"
 		rk_l.gui_input.connect(func(e: InputEvent):
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 				if e.pressed:

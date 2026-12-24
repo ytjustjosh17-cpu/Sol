@@ -57,7 +57,7 @@ func build() -> void:
 	_right = _col_box(_cols)
 	# Finished goals, season rewards, day milestones and old gifts wait here
 	# for a tap. Calendar gifts and monthly goals claim in their own cards.
-	_left.add_child(GoalsClaims.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
+	_left.add_child(GoalsClaims.new())   # every kind: the one place to claim
 	_build_calendar()
 	var d := _header(_left)
 	_day_title = d[0]
@@ -267,7 +267,7 @@ func _refresh_calendar() -> void:
 	_fit_amounts(st)
 	var ready := bool(st["ready"])
 	_cal_claim.visible = ready
-	_cal_next.visible = not ready
+	_cal_next.visible = not ready or bool(wt[1])
 	if ready:
 		var amt := float(wt[0])
 		var parts: Array = []
@@ -276,6 +276,8 @@ func _refresh_calendar() -> void:
 		if bool(wt[1]):
 			parts.append("Rush")
 		_cal_claim.text = "Claim " + " and ".join(parts) if not parts.is_empty() else "Claim"
+		if bool(wt[1]):
+			_cal_next.text = "Rush: " + rush_text()   # the name alone said nothing
 	else:
 		_cal_next.text = "Next box tomorrow" if bool(st["today"]) else "Next box when you play today"
 
@@ -484,7 +486,7 @@ func _build_desk() -> void:
 	_month_note = _dk_month.header_right.get_child(0)
 	_month_box = _dk_month.body   # where tests and the shots look for this month
 	_build_desk_medals()
-	_dk_claims = GoalsClaims.new(["goal", "streak", "season", "days", "term"])
+	_dk_claims = GoalsClaims.new()
 	_dk_right.add_child(_dk_claims)
 	var plp := DeskPanel.new("Run plan")
 	plp.body.add_child(PlanCard.new(plp))
@@ -870,6 +872,23 @@ class GoalsClaims extends ClaimList:
 			var k := String(r.get("key", ""))
 			if not k.begins_with("cal:") and not k.begins_with("goal:monthly:"):
 				out.append(r)
+		return out
+
+	func _rows() -> Array:
+		## Several achievements stand as one row, last, so they never push
+		## a goal or an ended term out of the first few.
+		var out: Array = []
+		var ach: Array = []
+		for r in _mine():
+			(ach if String(r.get("kind", "")) == "ach" else out).append(r)
+		if ach.size() < 2:
+			return out + ach
+		var sum := 0.0
+		var keys: Array = []
+		for r in ach:
+			sum += float(r.get("amount", 0.0))
+			keys.append(String(r["key"]))
+		out.append({"key": "ach:all", "kind": "ach", "title": "%d achievements" % ach.size(), "amount": sum, "keys": keys})
 		return out
 
 

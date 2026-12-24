@@ -10,7 +10,7 @@ const TITLE := "Rakeback"
 
 static func info_text() -> String:
 	## How it works, in plain words, with the numbers from Data.
-	return "Every bet gives back %d%% of the house's edge on it. A week's rakeback is paid in full from the Monday after. Or take it now for %d%% of it. It is paid in chips; a rebirth pays what waits into cash instead." % [int(round(Data.RAKE_SHARE * 100.0)), int(round(Data.RAKE_NOW * 100.0))]
+	return "Every bet gives a little back: %d%% of what the casino expects to win from it. A week's rakeback is paid in full from the Monday after. Or take it now for %d%% of it. It is paid in chips; a rebirth pays what waits into cash instead." % [int(round(Data.RAKE_SHARE * 100.0)), int(round(Data.RAKE_NOW * 100.0))]
 
 
 static func short_text() -> String:
@@ -21,7 +21,7 @@ static func short_text() -> String:
 static func when_text() -> String:
 	## The lobby's second line.
 	if Game.rake_total() < 0.01:
-		return "Builds as you bet"
+		return "A little of every bet back"
 	if Game.rake_ready() >= 0.01:
 		return Game.money(Game.rake_ready()) + " ready to claim"
 	return "Paid in full in " + wait(Game.rake_full_in())
@@ -64,7 +64,7 @@ static func open() -> void:
 	Kit.tick()
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	box.add_child(CasinoGame._hero(Game.money(Game.rake_total()), "Your rakeback. It grows with every bet."))
+	box.add_child(CasinoGame._hero(Game.money(Game.rake_total()), "Rakeback: a little of every bet back."))
 	var facts := VBoxContainer.new()
 	facts.add_theme_constant_override("separation", 6)
 	facts.add_child(CasinoGame.pay_line("Ready, paid in full", Game.money(Game.rake_ready()), Game.rake_ready() >= 0.01))
