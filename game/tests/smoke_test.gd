@@ -4737,6 +4737,20 @@ func _lf112(game) -> void:
 	_check(not bool(rf1["ok"]) and not bool(rf2["ok"]) and not bool(rf3["ok"]) and int(rf1["xp"]) == 0 and int(rf2["xp"]) == 0 and game.lf_xp() == x3 and int(game.lf["rp"]) == rp3 and not game.lf_open().is_empty(),
 		"lf 1.12: a refused finish (none open, too fast, wrong difficulty) gives no XP or rank points")
 	game.lf_abandon()
+	# Quitting costs what coming last on that map does (r8: it forgot the map).
+	var map0 = game.lf["map"]
+	for mp in ["island", "archipelago", "continent", "river"]:
+		game.lf["xp"] = 1000000
+		_check(game.lf_set_map(mp), "lf r8: %s is open" % mp)
+		for df in ["normal", "hard"]:
+			var lose: int = -game._lf_rp_delta(df, 5, false, 5, {"map": mp, "won": false})
+			game.lf["plays"] = 0
+			game.lf["rp"] = 100
+			game.lf_start(df)
+			game.sim_time += Data.LF_MIN_S + 1.0
+			game.lf_abandon()
+			_check(100 - int(game.lf["rp"]) == lose and lose > 0, "lf r8: quitting %s on %s costs its %d points (%d)" % [df, mp, lose, 100 - int(game.lf["rp"])])
+	game.lf["map"] = map0
 	# Unlocks and looks.
 	_new_game(game, true)
 	game.sim_time = float(day0) * 86400.0 + 43200.0 - float(game._tz_bias_min) * 60.0 + 3.0 * 86400.0
@@ -4897,6 +4911,7 @@ func _lf112(game) -> void:
 	# Review fixes: leaving a paid Normal or Hard match after LF_MIN_S costs rank points; a
 	# quick leave does not; practice XP stops after LF_PRACTICE_XP_N practice matches a day.
 	game.lf["rp"] = 50
+	game.lf["map"] = "island"   # x1 points
 	game.lf["open"] = {"diff": "hard", "seed": 1, "at": game.now() - Data.LF_MIN_S - 5.0, "full": true, "late": false}
 	game.lf_abandon()
 	var rp_left: int = int(game.lf["rp"])

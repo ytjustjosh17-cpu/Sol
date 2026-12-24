@@ -1857,7 +1857,7 @@ const RAKE_SHARE := 0.20
 const RAKE_NOW := 0.90
 const RAKE_EDGE := {
 	"forge": 3.2, "classic": 3.6, "neon": 3.8, "vault": 3.7, "crash": 2.4, "plinko": 1.2,
-	"roulette": 2.1, "sicbo": 2.2, "blackjack": 0.4, "poker": 0.4, "races": 4.3, "tower": 0.5,
+	"roulette": 2.1, "sicbo": 2.2, "blackjack": 0.4, "poker": 0.4, "races": 4.3, "tower": 2.5,
 }
 const RAKE_BUY_EDGE := 1.2
 const RAKE_MIN_EDGE := 0.4   # a bet outside a known game (tests): the smallest edge

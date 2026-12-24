@@ -2396,6 +2396,18 @@ func on_islet(i: int) -> bool:
 	return i >= 0 and i < _n and _piece[i] > 0 and _piece[i] != _main
 
 
+## p holds land on the piece cell i is part of, so its troops can walk there.
+func can_walk(p: int, i: int) -> bool:
+	if p <= 0 or p >= _np or i < 0 or i >= _n or _piece[i] <= 0:
+		return false
+	var c := _head[p]
+	while c >= 0:
+		if _piece[c] == _piece[i]:
+			return true
+		c = _nx[c]
+	return false
+
+
 ## One of p's cells for a building: a fort goes on the border with `facing`
 ## (any rival when -1, none when 0: inland), a camp inland. -1 if none.
 ## Bots pass their own generator so the match's is not disturbed.

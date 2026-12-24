@@ -395,7 +395,7 @@ func _build_home() -> void:
 	home_m = MarginContainer.new()
 	home_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_scroll.add_child(home_m)
-	home_scroll.resized.connect(_fit_home)
+	content.resized.connect(_fit_home)
 	# Three groups: the name and profile, the pickers, today's pay. One column
 	# stacks them; a phone held sideways puts the pickers on the right, first
 	# in view (the strip is only ~140 tall), the rest on the left (_lay_home).
@@ -603,16 +603,17 @@ func _fit_home() -> void:
 	## A wide window centres the column (at most HOME_W across, a third more
 	## in two columns).
 	var pad := AppWindow.pad()
+	var room := content.size.x   # not the home list's: hidden under Profile, it keeps its old size
 	var w := HOME_W * 1.5 if _home_two else HOME_W
-	hero_l.visible = not _home_two or home_scroll.size.x >= 560.0   # a narrow strip keeps the name and the profile in view
-	var side := maxi(pad, int((home_scroll.size.x - w) * 0.5))
+	hero_l.visible = not _home_two or room >= 560.0   # a narrow strip keeps the name and the profile in view
+	var side := maxi(pad, int((room - w) * 0.5))
 	for k in ["margin_left", "margin_right"]:
 		home_m.add_theme_constant_override(k, side)
 	home_m.add_theme_constant_override("margin_top", 8 if _home_two else pad)
 	home_m.add_theme_constant_override("margin_bottom", 8 if _home_two else pad)
 	if play_b == null or profile_back_b == null:
 		return
-	var wide := home_scroll.size.x > HOME_W + pad * 2.0 and not _home_two
+	var wide := room > HOME_W + pad * 2.0 and not _home_two
 	play_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if wide else Control.SIZE_FILL
 	play_b.custom_minimum_size.x = HOME_W if wide else 0.0
 	profile_back_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if wide else Control.SIZE_FILL
@@ -903,6 +904,7 @@ func _apply_short() -> void:
 		status_row.add_child(status_m)
 		match_box.add_child(match_foot)
 	side.visible = on and phase == "play"
+	side_head.visible = side.visible   # a turn mid-match: Back, the status line and Pause live in it
 	_sync_full.call_deferred()
 	growth_l.visible = not on
 	_fit_narrow()   # two lines beside the map; on a narrow window too
@@ -1096,7 +1098,7 @@ func leave_cost() -> int:
 	var paid_match := bool(o.get("full", false)) or bool(o.get("late", false))
 	if not paid_match or Game.now() - float(o.get("at", 0.0)) < Data.LF_MIN_S:
 		return 0
-	return mini(int(Data.LF_RP_LOSS.get(String(o.get("diff", "")), 0)), int(Game.lf_rank()["pts"]))
+	return mini(Game.lf_quit_cost(String(o.get("diff", ""))), int(Game.lf_rank()["pts"]))
 
 
 func keep_playing() -> void:
@@ -2006,12 +2008,16 @@ func _on_map(cell: int, at: Vector2) -> void:
 	if tw > 0 and cell >= 0 and int(sim.owner[cell]) == tw:
 		_break_tap(view)
 		return
-	var target := _target_at(cell, at, false)
+	var over_sea := _over_sea(at)
+	var target := -1 if over_sea else _target_at(cell, at, false)
 	if target < 0:
 		if _boat_at(cell, at):
 			return
 		if _boats_out(cell):
 			_no(view, "%d boats out at most. Wait for one to land" % sim.boat_limit(1))
+			return
+		if over_sea:
+			_no(view, "Too few troops to send" if sim.troops(1) < LfSim.MIN_SEND else "Tap its shore to send a boat")
 			return
 		_target_at(cell, at, true)   # says why nothing went
 		return
@@ -2120,7 +2126,7 @@ func _on_hover(cell: int, at: Vector2) -> void:
 	aim = -1
 	aim_cell = cell
 	if cell >= 0 and build_kind == "" and not truce_mode and not strike_mode and not _picking():
-		aim = _target_at(cell, at, false)
+		aim = -1 if _over_sea(at) else _target_at(cell, at, false)
 		if aim > 0 and (sim.allied(1, aim) or sim.truce_between(1, aim)):
 			return _hover_friend(aim)
 		if aim < 0 and _boat_cell(cell, at) >= 0:
@@ -2166,6 +2172,16 @@ func _hover_friend(p: int) -> void:
 func _boats_out(cell: int) -> bool:
 	## The tapped shore could take a boat, but all of yours are out.
 	return cell >= 0 and sim.boat_count(1) >= sim.boat_limit(1) and sim.is_shore(cell) and int(sim.owner[cell]) != 1
+
+
+func _over_sea(at: Vector2) -> bool:
+	## A tap on open land across the water: troops can't walk there, so it
+	## means a boat, never the open land beside yours at home.
+	for k in view.cells_near(at, view.reach(1.3)):
+		var c := int(k)
+		if sim.terrain[c] != LfSim.SEA:
+			return int(sim.owner[c]) == 0 and not sim.can_walk(1, c)
+	return false
 
 
 func _boat_cell(cell: int, at: Vector2) -> int:

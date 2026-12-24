@@ -14878,6 +14878,12 @@ func lf_open() -> Dictionary:
 	return (lf.get("open", {}) as Dictionary).duplicate()
 
 
+func lf_quit_cost(diff: String) -> int:
+	## The rank points a loss costs on the picked map, by quitting as much as
+	## by coming last (the map can't change while a match is open).
+	return int(round(float(Data.LF_RP_LOSS.get(diff, 0)) * float(Data.LF_RP_MAP.get(lf_map(), 1.0))))
+
+
 func lf_abandon() -> void:
 	## Closes the open match with no pay (quit, or the app closed). Leaving a
 	## paid Normal or Hard match after LF_MIN_S costs the last place's rank
@@ -14887,7 +14893,7 @@ func lf_abandon() -> void:
 		var df := String(o.get("diff", ""))
 		var paid_match := bool(o.get("full", false)) or bool(o.get("late", false))
 		if paid_match and now() - float(o.get("at", 0.0)) >= Data.LF_MIN_S:
-			lf["rp"] = maxi(0, int(lf.get("rp", 0)) - int(Data.LF_RP_LOSS.get(df, 0)))
+			lf["rp"] = maxi(0, int(lf.get("rp", 0)) - lf_quit_cost(df))
 		lf["open"] = {}
 		if sim_time < 0.0:
 			_guard_soft()   # A14

@@ -245,6 +245,15 @@ func _run() -> void:
 		print("Failures: ", fails)
 		quit(1)
 		return
+	if only == "turns":
+		await _close(app)
+		await _turns()
+		var a2 = await _open()
+		await _playing(a2)
+		await _round8b(a2)
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	if only == "side":   # a quick run of the sideways checks while working on them
 		await _close(app)
 		await _sideways()
@@ -301,6 +310,7 @@ func _run() -> void:
 	await _narrow()
 	await _sideways()
 	await _small_screens()
+	await _turns()
 	await _desk_leaving()
 	await _desk_quit()
 	await _first_and_pay()
@@ -938,6 +948,59 @@ func _playing(app) -> void:
 	app.tip_i = -1
 	app.tip_panel.visible = false
 	await _settle(0.4)
+
+
+func _turns() -> void:
+	## Round 8: a phone turned sideways mid-match keeps Back, Pause and the
+	## status line, and Profile fits when its window changes size under it.
+	if not desk:
+		for sz in [Vector2i(844, 390), Vector2i(568, 320)]:
+			root.size = Vector2i(sz.y, sz.x)
+			await _settle(0.6)
+			var app = await _open()
+			await _playing(app)
+			root.size = sz
+			await _settle(0.6)
+			for c in [app.back_b, app.pause_b, app.status_l]:
+				_ok(c.is_visible_in_tree() and _area(app).grow(1.0).encloses(c.get_global_rect()), "turned to %dx%d mid-match, %s is still there (%s)" % [sz.x, sz.y, c.name, c.get_global_rect()])
+			await _close(app)
+		root.size = Vector2i(844, 390)
+		await _settle(0.6)
+		var pa = await _open()
+		pa._show("profile")
+		await _settle(0.3)
+		root.size = Vector2i(390, 844)
+		await _settle(0.6)
+		_profile_fits(pa, "turned upright")
+		await _close(pa)
+		return
+	var app = await _open()
+	var w = shell.window_of("landfall")
+	w.set_max(true)
+	await _settle(0.4)
+	app._show("profile")
+	await _settle(0.3)
+	w.set_max(false)
+	w.begin_resize(2, Vector2(w.size.x, 100))   # the right edge
+	for x in [900.0, 700.0, 560.0, 300.0]:
+		w.resize_to(Vector2(x, 100))
+		await _settle(0.1)
+	w.end_resize()
+	await _settle(0.3)
+	_profile_fits(app, "dragged to %d wide" % int(w.size.x))
+	w.set_max(true)
+	await _settle(0.4)
+	_profile_fits(app, "maximised again")
+	_ok(app.profile_back_b.size.x <= app.HOME_W + 1.0, "its Back stays %d wide at most (%d)" % [int(app.HOME_W), int(app.profile_back_b.size.x)])
+	w.set_max(false)
+	await _close(app)
+
+
+func _profile_fits(app, how: String) -> void:
+	var a := _area(app).grow(1.0)
+	var r: Rect2 = app.profile_back_b.get_global_rect()
+	var p: Rect2 = app.profile.get_global_rect()
+	_ok(app.profile_back_b.is_visible_in_tree() and r.position.x >= a.position.x and r.end.x <= a.end.x and p.position.x >= a.position.x and p.end.x <= a.end.x, "Profile fits its window when %s (Back %s, page %s in %s)" % [how, r, p, a])
 
 
 func _small_screens() -> void:
@@ -2173,6 +2236,33 @@ func _round8(app) -> void:
 	await _settle(0.1)
 
 
+func _isle_tap(app, s) -> void:
+	## An empty island while open land still touches yours at home: the tap
+	## sends a boat there, never troops at home.
+	s._tr[1] = maxf(s._tr[1], 400.0)
+	var isle := -1
+	for i in s.w * s.h:
+		if s.is_shore(i) and int(s.owner[i]) == 0 and s.can_walk(1, i):
+			s._set_owner(i, 1)   # a coast to leave from
+			break
+	app.view.pull()
+	for i in s.w * s.h:
+		if int(s.owner[i]) == 0 and s.is_shore(i) and not s.can_walk(1, i) and s.can_boat(1, i):
+			isle = i
+			break
+	_ok(isle >= 0 and s.borders(1, 0), "(an empty island, and open land at home)")
+	if isle < 0:
+		return
+	var p: Vector2 = app.view.cell_pos(isle)
+	var walks: int = s.attack_count(1)
+	var boats: int = s.boat_count(1)
+	app._on_hover(isle, p)
+	_ok(app.aim == -2, "the mouse over an empty island offers a boat (%d)" % app.aim)
+	app._on_map(isle, p)
+	_ok(s.boat_count(1) == boats + 1 and s.attack_count(1) == walks, "a tap on an empty island sends a boat, not troops at home (%d boats, %d attacks)" % [s.boat_count(1) - boats, s.attack_count(1) - walks])
+	s._boats.clear()
+
+
 func _round8b(app) -> void:
 	## Round 8, on matches of its own: Start after a pause, a truce partner's
 	## border, all boats out, a trade boat out of reach over an attack.
@@ -2213,6 +2303,7 @@ func _round8b(app) -> void:
 		app._on_map(own, near)
 		_ok(app._break_armed() and app.status_l.text.begins_with("Truce with"), "a tap on your side of a truce border asks to break it (%s)" % app.status_l.text)
 	app._break_ms = -100000
+	await _isle_tap(app, s)
 	# Boats: with all of them out, a far shore says so.
 	s._tr[1] = 400.0
 	var shore := -1
