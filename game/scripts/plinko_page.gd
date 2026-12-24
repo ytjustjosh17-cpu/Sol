@@ -214,7 +214,20 @@ class Board extends Control:
 
 	func add_ball(path: Array, slot: int, paid: float, bet: float, gold := false) -> void:
 		balls.append({"path": path, "slot": slot, "paid": paid, "bet": bet, "t": 0.0, "gold": gold})
+		_place(balls[-1])
 		set_process(true)
+
+	func _place(b: Dictionary) -> void:
+		## Where the ball's next hop starts and leans, in gaps from the middle:
+		## worked out as it strikes a peg, not for every ball every frame.
+		var path: Array = b["path"]
+		var step := int(float(b["t"]) / STEP_S)
+		var rights := 0
+		for i in mini(step, path.size()):
+			rights += int(path[i])
+		b["at"] = float(rights) - float(mini(step, path.size())) * 0.5
+		b["dir"] = 0.0 if step >= path.size() else (0.5 if int(path[step]) == 1 else -0.5)
+		b["rights"] = rights
 
 	func flash(slot: int, big := false) -> void:
 		_flash[slot] = 0.9 if big else 0.6
@@ -229,23 +242,23 @@ class Board extends Control:
 
 	func _process(delta: float) -> void:
 		var done: Array = []
+		var over := STEP_S * float(PlinkoMath.ROWS + 1)
 		for b in balls:
-			var before := int(float(b["t"]) / STEP_S)
-			b["t"] = float(b["t"]) + delta
-			var now_step := int(float(b["t"]) / STEP_S)
-			if now_step != before and now_step <= PlinkoMath.ROWS:
-				# The ball just struck the peg of row `before`: light it for a moment.
-				var path: Array = b["path"]
-				var rights := 0
-				for i in mini(before, path.size()):
-					rights += int(path[i])
-				if before < PlinkoMath.ROWS:
-					_hits["%d:%d" % [before, rights + 1]] = 0.25
+			var t0: float = b["t"]
+			var t1 := t0 + delta
+			b["t"] = t1
+			var before := int(t0 / STEP_S)
+			var now_step := int(t1 / STEP_S)
+			if now_step != before:
+				if before < PlinkoMath.ROWS and now_step <= PlinkoMath.ROWS:
+					# The ball just struck the peg of row `before`: light it for a moment.
+					_hits["%d:%d" % [before, int(b["rights"]) + 1]] = 0.25
 					var ms := Time.get_ticks_msec()
 					if ms - _tick_ms >= TICK_GAP_MS:   # one tick for all the balls at once
 						_tick_ms = ms
 						Kit.sound("ball_tick")
-			if float(b["t"]) >= STEP_S * float(PlinkoMath.ROWS + 1):
+				_place(b)
+			if t1 >= over:
 				done.append(b)
 		for b in done:
 			balls.erase(b)
@@ -359,12 +372,12 @@ class Board extends Control:
 		# Balls with a fading trail and a little squash as they strike each peg.
 		var br_r := ball_r(g)
 		var light := balls.size() > PlinkoPage.CROWD   # many balls: no trails or squash, one circle each
+		if light:
+			_draw_crowd(g, br_r)
+			return
 		for b in balls:
 			var fade := ball_fade(b)
 			if fade <= 0.0:
-				continue
-			if light:
-				draw_circle(_ball_pos(b, g), br_r, Color(UI.GOLD if bool(b.get("gold", false)) else UI.IVORY, fade))
 				continue
 			for i in range(4, 0, -1):
 				var tb: Dictionary = b.duplicate()
@@ -383,6 +396,67 @@ class Board extends Control:
 			else:
 				draw_circle(Vector2.ZERO, br_r, Color(UI.IVORY, fade))
 			draw_set_transform(Vector2.ZERO, 0.0)
+
+	var _crowd: MultiMesh   # many balls: one job for the graphics chip
+	var _crowd_buf := PackedFloat32Array()
+
+	func _draw_crowd(g: Dictionary, br_r: float) -> void:
+		## Every ball as draw_circle(_ball_pos(b, g), br_r, ...) draws it, at once.
+		if _crowd == null:
+			var pts := PackedVector2Array()
+			var idx := PackedInt32Array()
+			for i in 64:
+				var a := float(i) * (TAU / 64.0)
+				pts.append(Vector2(cos(a), sin(a)))
+				if i > 1:
+					idx.append_array([0, i - 1, i])
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = pts
+			arr[Mesh.ARRAY_INDEX] = idx
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			_crowd = MultiMesh.new()
+			_crowd.use_colors = true
+			_crowd.mesh = mesh
+		if _crowd.instance_count < balls.size():
+			_crowd.instance_count = maxi(balls.size(), PlinkoPage.MAX_BALLS)
+		var n := _draw_crowd_fill(g, br_r)
+		if _crowd_buf.size() != _crowd.instance_count * 12:
+			_crowd_buf.resize(_crowd.instance_count * 12)
+		_crowd.buffer = _crowd_buf
+		_crowd.visible_instance_count = n
+		draw_multimesh(_crowd, null)
+
+	func _draw_crowd_fill(g: Dictionary, br_r: float) -> int:
+		## _ball_pos for every ball, the shared parts taken out of the loop
+		## (speed_same_test compares them). Returns how many still show.
+		if _crowd_buf.size() < balls.size() * 12:
+			_crowd_buf.resize(maxi(balls.size(), PlinkoPage.MAX_BALLS) * 12)   # two rows of a transform, then a colour
+		var cx := float(g["cx"])
+		var gap := float(g["gap"])
+		var gy := float(g["gy"])
+		var top := float(g["top"]) - gy * 0.6
+		var mouth := float(g["top"]) + float(PlinkoMath.ROWS) * gy + 8.0 - ball_r(g) * 0.6
+		var last := float(PlinkoMath.ROWS + 1)
+		var k := 0
+		for b in balls:
+			var t: float = float(b["t"]) / STEP_S
+			var fade := (last - t) * 2.0
+			if fade <= 0.0:
+				continue
+			var frac := t - floorf(t)
+			var c: Color = UI.GOLD if b["gold"] else UI.IVORY
+			_crowd_buf[k] = br_r
+			_crowd_buf[k + 3] = cx + float(b["at"]) * gap + float(b["dir"]) * gap * frac
+			_crowd_buf[k + 5] = br_r
+			_crowd_buf[k + 7] = minf(top + gy * t - sin(frac * PI) * gy * 0.35, mouth)
+			_crowd_buf[k + 8] = c.r
+			_crowd_buf[k + 9] = c.g
+			_crowd_buf[k + 10] = c.b
+			_crowd_buf[k + 11] = minf(fade, 1.0)
+			k += 12
+		return k / 12
 
 	func draw_flashes(ci: CanvasItem) -> void:
 		## The lit slots (drawn by Fx, clipped to the back panel).

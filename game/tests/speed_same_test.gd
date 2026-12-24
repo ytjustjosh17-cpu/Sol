@@ -156,6 +156,7 @@ func _run() -> void:
 	g.price_hist["OLD"] = [1.0, 2.0]
 	_same("an old save's market, a week", 9, func(): g._catch_up(672, g.now()), func(): ref._catch_up(672, g.now()))
 	_ok(moods_seen.size() >= 3, "moods came and went during the runs (%d kinds)" % moods_seen.size())
+	await _balls()
 	_income()
 	await _pages()
 	print("%d comparisons" % compared)
@@ -274,6 +275,52 @@ func _income() -> void:
 	_ok(most >= 15, "the random games have many companies (up to %d)" % most)
 	for k in ["one company", "companies", "dividends", "rent", "one property", "what a property is worth", "best property buys", "one share", "wear and days held"]:
 		_ok(not bad.has(k), "300 random games: %s, the same as the plain sums%s" % [k, " (last wrong: game %d)" % bad[k] if bad.has(k) else ""])
+
+
+func _balls() -> void:
+	## Plinko with a crowd: every ball where, and as see-through, as its own
+	## path says (_place remembers it from peg to peg; the crowd is one mesh).
+	var pp = load("res://scripts/plinko_page.gd").new()
+	root.add_child(pp)
+	await process_frame
+	var bd = pp.get("_board")
+	bd.set_process(false)
+	var r := RandomNumberGenerator.new()
+	r.seed = 77
+	var worst := 0.0
+	var seen := 0
+	for i in 200:
+		var path := []
+		var slot := 0
+		for k in PlinkoMath.ROWS:
+			path.append(r.randi() % 2)
+			slot += int(path[-1])
+		bd.add_ball(path, slot, 0.0, 0.0, i % 9 == 0)
+		bd._process(r.randf_range(0.0, 0.03) if i != 120 else 0.4)   # one long stall too
+		var g: Dictionary = bd._geo()
+		if bd.balls.size() < 20:
+			continue
+		bd._draw_crowd_fill(g, bd.ball_r(g))
+		var k := 0
+		for b in bd.balls:
+			var step := int(float(b["t"]) / 0.13)
+			var rights := 0
+			for n in mini(step, b["path"].size()):
+				rights += int(b["path"][n])
+			if rights != int(b["rights"]):
+				worst = INF
+			if bd.ball_fade(b) <= 0.0:
+				continue
+			var at: Vector2 = bd._ball_pos(b, g)
+			var c := Color(UI.GOLD if b["gold"] else UI.IVORY, bd.ball_fade(b))
+			var bf: PackedFloat32Array = bd._crowd_buf
+			for e in [bf[k + 3] - at.x, bf[k + 7] - at.y, bf[k] - bd.ball_r(g), bf[k + 8] - c.r, bf[k + 9] - c.g, bf[k + 10] - c.b, bf[k + 11] - c.a]:
+				worst = maxf(worst, absf(e))
+			k += 12
+			seen += 1
+	_ok(worst < 0.001 and seen > 5000, "Plinko: %d balls in a crowd, each where its path puts it (worst %.5f px)" % [seen, worst])
+	pp.queue_free()
+	await process_frame
 
 
 # ---- pages made in two goes (Page.later) ------------------------------------

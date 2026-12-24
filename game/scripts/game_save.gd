@@ -1867,7 +1867,7 @@ func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) ->
 	## its neighbour's value, so lists of prices and flags keep their length.
 	if a.is_empty():
 		return 0
-	if _tidy_fast and _all_plain_nums(a):
+	if _tidy_fast and _all_plain_nums(a, _read_clean):
 		# Speed pass: a list of finite numbers (price histories, most lists)
 		# has nothing to put right whatever kind is wanted of it: its own kind
 		# is the majority, and a number fits a number. Same answer as below.
@@ -1925,8 +1925,12 @@ func _tidy_list(a: Array, ref: Array, path: String, depth: int, strict: bool) ->
 static var _tidy_fast := true   # bench_test turns it off to check both give the same
 
 
-static func _all_plain_nums(a: Array) -> bool:
-	## Every item a finite number (the usual list in a save).
+static func _all_plain_nums(a: Array, finite := false) -> bool:
+	## Every item a finite number (the usual list in a save). `finite`: the
+	## text had no number too big, so a list that is the same after a trip
+	## through floats is one (no loop here; anything else takes the loop).
+	if finite and a == Array(PackedFloat64Array(a)):
+		return true
 	for x in a:
 		var t := typeof(x)
 		if t == TYPE_FLOAT:
