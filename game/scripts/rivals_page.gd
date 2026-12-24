@@ -384,6 +384,8 @@ var _units_key: Label
 static func units_key(rows: Array) -> String:
 	## "Qa is a quadrillion, Qi a quintillion": the units from a quadrillion
 	## up that the rivals' fortunes use, biggest last, at most two.
+	if Game.sci:
+		return ""   # r6: scientific numbers show no Qa or Qi to explain
 	var seen: Array = []
 	for it in rows:
 		var a := absf(float(it["worth"]))

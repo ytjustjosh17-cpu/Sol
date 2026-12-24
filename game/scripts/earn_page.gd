@@ -1328,10 +1328,13 @@ func _refresh_away() -> void:
 			if count > 0 and not Kit.desktop:
 				_fit_wait_sub.call_deferred(count)
 			_away_sep.get_parent().visible = count > 0
-			_away_wrow.visible = count > 0 or refund   # the refund's line takes the width: Got it goes under
+			# r6: a main line too long to sit beside Got it ("+£210K earned ·
+			# £121K to your loan") takes the width too: Got it goes under.
+			var long_body := not Kit.desktop and body != "" and _away_body.get_theme_font("font").get_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, -1, _away_body.get_theme_font_size("font_size")).x > maxf(80.0, (_away.size.x if _away.size.x > 40.0 else Kit.page_width() - 32.0) - 32.0 - 108.0)   # the room beside Got it, not the label's own (no flip-flop)
+			_away_wrow.visible = count > 0 or refund or long_body   # the refund's line takes the width: Got it goes under
 			# The button sits by what it does: Claim by what waits, Got it
 			# beside the news when nothing waits.
-			var slot: Control = _away_wrow if count > 0 or refund else _away_top
+			var slot: Control = _away_wrow if count > 0 or refund or long_body else _away_top
 			if _away_btn.get_parent() != slot:
 				_away_btn.get_parent().remove_child(_away_btn)
 				slot.add_child(_away_btn)
@@ -1399,7 +1402,7 @@ func _refresh_brief() -> bool:
 		_away_buy_btn.visible = can
 		var sub := "%s  ·  %s" % [String(b["what"]), Game.money_short(float(b["price"]))]
 		if not can:
-			sub = Game.money_short(float(b["price"])) + ("  ·  " + String(b["wait"]) if String(b["wait"]) != "" else "")   # no button: the line has the room
+			sub = "%s  ·  %s" % [String(b["what"]), Game.money_short(float(b["price"]))] + ("  ·  " + String(b["wait"]) if String(b["wait"]) != "" else "")   # no button: the line has the room (r6: it still says what it buys)
 		_away_buy_sub.text = sub
 		if not sg.is_empty():
 			_away_open_l.text = "Or open %s  ·  %s" % [String(sg["name"]), Game.money_short(float(sg["price"]))]

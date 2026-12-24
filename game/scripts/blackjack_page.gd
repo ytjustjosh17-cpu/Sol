@@ -492,6 +492,8 @@ func _show_result() -> void:
 func _exit_tree() -> void:
 	# Leaving mid-hand: stand on what's left and pay it, so nothing is lost
 	# without a word: the toast says what the stand paid.
+	if Kit.moving_pages:
+		return   # r6: moved on a turn, not left
 	if _bj.phase == "player" and not _settled:
 		_stand_out(true)
 

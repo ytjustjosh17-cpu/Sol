@@ -437,6 +437,8 @@ func _settle_on_leave() -> void:
 	## Leaving mid-hand draws with the cards held and pays the result. With
 	## nothing held the hand is settled as dealt (no draw): leaving never throws
 	## away a made hand.
+	if Kit.moving_pages:
+		return   # r6: moved on a turn, not left
 	if _phase == "hold":
 		if not _holds.has(true):
 			for i in _holds.size():

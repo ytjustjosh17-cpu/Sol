@@ -70,7 +70,9 @@ func build() -> void:
 		tree_exiting.connect(_ambience.bind(false))
 		return
 	tree_exiting.connect(_ambience.bind(false))   # a phone: leaving the casino pops this page
-	tree_exiting.connect(Game.night_end)   # C5: and ends a Casino night, paying back what is left
+	tree_exiting.connect(func():
+		if not Kit.moving_pages:
+			Game.night_end())   # C5: and ends a Casino night, paying back what is left (r6: not when a turn moves the page)
 	compact_title_land = true
 	var sign := CasinoArt.new("sign")
 	sign.custom_minimum_size = Vector2(0, 124)

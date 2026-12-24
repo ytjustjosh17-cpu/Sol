@@ -1152,6 +1152,45 @@ func _round3() -> void:
 	await create_timer(0.8).timeout
 	_ok(not g.night_active() and not kit.has_open() and not is_instance_valid(pl), "R3 night: the chips running out ends the night and closes the table (no dead Buy sheet)")
 	g.casino["night"] = 0
+	# r6: turning a tablet moves open pages to the side pane; that is not
+	# leaving: a Casino night goes on and a blackjack hand stays live.
+	var sz0: Vector2i = root.size
+	root.size = Vector2i(768, 1024)
+	await create_timer(0.6).timeout
+	g.casino["night"] = 2
+	g.casino["night_given"] = 1000.0
+	g.casino["chips"] = 1000.0
+	g.recalc()
+	var cpg = load("res://scripts/casino_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(cpg)
+	await create_timer(0.8).timeout
+	var night_was: bool = g.night_active()
+	root.size = Vector2i(1024, 768)
+	await create_timer(0.8).timeout
+	_ok(night_was and g.night_active() and is_instance_valid(cpg) and g.chips() == 1000.0, "r6: turning a tablet in the Casino night lobby doesn't end the night (chips %s)" % g.money_short(g.chips()))
+	root.size = Vector2i(768, 1024)
+	await create_timer(0.8).timeout
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	main.pop()
+	await create_timer(0.8).timeout
+	g.casino["night"] = 0
+	g.casino["chips"] = 5.0e9
+	var bj2 = load("res://scripts/blackjack_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(bj2)
+	await create_timer(0.8).timeout
+	bj2._on_deal()
+	await create_timer(1.2).timeout
+	var live2: bool = bj2._bj.phase == "player"
+	root.size = Vector2i(1024, 768)
+	await create_timer(0.8).timeout
+	_ok(not live2 or (bj2._bj.phase == "player" and not bj2._settled), "r6: turning a tablet mid-hand keeps the blackjack hand live (phase %s)" % bj2._bj.phase)
+	root.size = sz0
+	await create_timer(0.6).timeout
+	main.pop()
+	await create_timer(0.8).timeout
 	# 5: bets open inside the win cap, saved or default.
 	g.casino["chips"] = 5.0e14
 	var fp2: float = CasinoGame.full_pay_bet(2.0)

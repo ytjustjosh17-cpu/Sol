@@ -122,8 +122,9 @@ func _layout() -> void:
 	title_l.position = Vector2(tx, bar.position.y)
 	title_l.size = Vector2(maxf(0.0, x - tx - 6.0), bar.size.y)
 	var c := client_rect()
-	app.position = c.position
-	app.size = c.size
+	if app.get_parent() == self:   # r6: not while the app fills a phone page (PcAppPage.set_full): a turn shrank Landfall
+		app.position = c.position
+		app.size = c.size
 	fade.position = Vector2(c.position.x, c.end.y - Fade.H)
 	fade.size = Vector2(c.size.x, Fade.H)
 	if grip != null:

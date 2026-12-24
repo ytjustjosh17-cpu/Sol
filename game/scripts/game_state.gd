@@ -2275,7 +2275,11 @@ func _smart_name(o: Array) -> String:
 	## What an option buys, in a word or two ("Laundry", "shares").
 	var id := String(o[2])
 	match String(o[1]):
-		"unit", "expand", "step", "open":
+		"unit", "expand", "step":
+			if biz.has(id) and String(biz[id].get("name", "")) != "":
+				return String(biz[id]["name"])   # r6: your company's own name, as the card said it
+			return String(Data.business(id).get("name", id))
+		"open":
 			return String(Data.business(id).get("name", id))
 		"synergy":
 			return String(Data.synergy(id)[1])

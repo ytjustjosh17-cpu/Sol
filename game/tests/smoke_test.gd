@@ -5272,7 +5272,17 @@ func _r5_count_zero(game) -> void:
 	var cl := CountLabel.new(func(v: float) -> String: return game.money_short(v))
 	cl.set_value(0.0)
 	_check(cl.text != "", "r5: a count at £0 shows it (%s)" % cl.text)
+	cl.caps_money = true
+	cl.set_value(1.34e15, true)
+	_check(cl.get_theme_font("font") == UI.caps_font(cl.text) and UI.caps_font("£1.34Qa") == UI.SEMI, "r6: a display figure with Qa uses the small-letter font (%s)" % cl.text)
 	cl.free()
+	var rec = load("res://scripts/records_page.gd")
+	_check(not String(rec.days_text(40.0 / 1440.0)).contains("0.0") and rec.days_text(3.0) == "3.0 days", "r6: a 40-minute run reads %s, not 0.0 days" % rec.days_text(40.0 / 1440.0))
+	var riv = load("res://scripts/rivals_page.gd")
+	var sci0: bool = game.sci
+	game.sci = true
+	_check(riv.units_key([{"worth": 7.0e18}]) == "", "r6: with scientific numbers Rivals explains no Qi")
+	game.sci = sci0
 
 
 func _r5_boost_kept(game) -> void:

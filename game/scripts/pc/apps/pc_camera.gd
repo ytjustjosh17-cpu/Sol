@@ -674,7 +674,7 @@ func _keep_take() -> void:
 
 func _exit_tree() -> void:
 	## Left part-way: keep what was played (see the header).
-	if not taking:
+	if not taking or Kit.moving_pages:
 		return
 	taking = false
 	Game.clear_pending_take()

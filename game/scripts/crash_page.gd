@@ -130,6 +130,8 @@ func info_content() -> Control:
 
 func _on_leave() -> void:
 	## Leaving mid-climb cashes out at the current multiplier (if it hasn't crashed).
+	if Kit.moving_pages:
+		return   # r6: moved on a turn, not left
 	if _running:
 		_cash_out()
 		Game.ui.erase("crash_round")

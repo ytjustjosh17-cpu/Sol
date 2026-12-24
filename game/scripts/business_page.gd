@@ -83,6 +83,7 @@ func build() -> void:
 	_income = CountLabel.new(Game.money_short)
 	_income.add_theme_font_size_override("font_size", UI.FS_FIGURE)   # 28, so it doesn't fight the cash pill
 	_income.add_theme_font_override("font", UI.DISPLAY)
+	_income.caps_money = true   # r6: "£1.34Qa", never "£1.34QA"
 	_income.add_theme_color_override("font_color", UI.TEXT)
 	_income_row.add_child(_income)
 	var ph := UI.label("/h", UI.FS_SECONDARY, UI.sub())

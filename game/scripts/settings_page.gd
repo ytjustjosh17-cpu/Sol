@@ -639,7 +639,7 @@ func _ask_restore(code: String, no_code: String, file := "") -> void:
 		])
 		return
 	Kit.alert("Restore?", "Replaces your progress.", [
-		{"text": "Cancel", "style": "secondary"},
+		{"text": "Cancel", "style": "secondary", "default": true},   # r6: Enter never replaces the game
 		{"text": "Restore", "style": "primary", "call": func():
 			if Game.restore_code(code):
 				if file != "":

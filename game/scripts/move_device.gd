@@ -155,7 +155,7 @@ static func take(text: String) -> void:
 
 static func ask_restore(code: String, lead := "Replaces the game on this device.") -> void:
 	Kit.alert("Replace this game?", lead, [
-		{"text": "Cancel", "style": "secondary"},
+		{"text": "Cancel", "style": "secondary", "default": true},   # r6: Enter never replaces the game
 		{"text": "Replace", "style": "primary", "call": func():
 			if Game.restore_code(code):
 				Kit.haptic("success")

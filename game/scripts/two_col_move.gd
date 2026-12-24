@@ -43,6 +43,8 @@ func _init(body: VBoxContainer, left: Array, right: Array, left_ratio := 0.42) -
 	body.add_child(_split)
 	Kit.layout_changed.connect(_on_layout)
 	body.tree_exiting.connect(func():
+		if Kit.moving_pages:
+			return   # r6: moved on a turn: it keeps laying out
 		if Kit.layout_changed.is_connected(_on_layout):
 			Kit.layout_changed.disconnect(_on_layout))
 

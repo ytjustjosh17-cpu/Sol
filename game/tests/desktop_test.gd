@@ -1783,6 +1783,34 @@ func _next_buy_paid() -> void:
 	_ok(bp_in != null and bp_in.get_combined_minimum_size().x <= bpw.scroll.size.x + 1.0 and bp_end <= pane_x + 1.0, "Business at 1024 beside the inspector ends before it (content to %d, inspector at %d)" % [int(bp_end), int(pane_x)])
 	await _close_all()
 	await _set_size(_dev("desk-1440"))
+	# r6: a dialog with no main button takes the keyboard: Enter can't press
+	# the page's own Buy behind it, and Tab stays inside the dialog.
+	main.show_page(1)
+	await _settle(0.4)
+	await _push(BusinessDetail.new("shop"))
+	await _settle(0.5)
+	var bd_buy: BaseButton = null
+	for n in (main._stack.back() as Node).find_children("*", "BaseButton", true, false):
+		if (n as BaseButton).is_visible_in_tree() and String(n.get("text")).begins_with("Buy") and not (n as BaseButton).disabled:
+			bd_buy = n
+			break
+	if bd_buy != null:
+		g.cash = 1.0e15
+		bd_buy.grab_focus()
+		var u_k: int = int(g.biz["shop"]["units"])
+		var shk: Control = kit.sheet("Sell?", "A test question.", [{"text": "Keep", "style": "secondary"}, {"text": "Sell", "style": "plain"}])
+		await _settle(0.3)
+		var fo: Control = get_root().gui_get_focus_owner()
+		_ok(fo != null and shk.is_ancestor_of(fo), "a dialog with no main button takes the keyboard focus (%s)" % (str(fo.name) if fo != null else "none"))
+		await _key(KEY_TAB)
+		await _key(KEY_TAB)
+		await _key(KEY_TAB)
+		fo = get_root().gui_get_focus_owner()
+		_ok(fo != null and shk.is_ancestor_of(fo), "Tab goes round the dialog's own buttons (%s)" % (str(fo.name) if fo != null else "none"))
+		_ok(int(g.biz["shop"]["units"]) == u_k, "Enter or Tab under a dialog never buys on the page behind (%d to %d)" % [u_k, int(g.biz["shop"]["units"])])
+	else:
+		_soft(false, "the company page has a Buy button")
+	await _close_all()
 	# r5: on My PC with a coin's Details in the side panel, Esc closes the
 	# panel first and leaves the app's window open.
 	main.open_pc("wallet")

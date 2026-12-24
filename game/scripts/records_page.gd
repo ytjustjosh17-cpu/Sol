@@ -184,6 +184,8 @@ const EARLIER := "Earlier runs weren't recorded"
 
 
 static func days_text(d: float) -> String:
+	if d < 0.95:
+		return UI.dur(maxf(60.0, d * 86400.0))   # r6: a 40-minute run read "0.0 days"
 	return "1 day" if absf(d - 1.0) < 0.05 else ("%.1f days" % d if d < 10.0 else "%d days" % roundi(d))
 
 

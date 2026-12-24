@@ -9,6 +9,7 @@ var shown := 0.0
 var formatter: Callable
 var source: Callable   # if set, read every frame for the target (the cash on Earn)
 var fit_width := 0.0   # if set, the font shrinks so long numbers stay on one line
+var caps_money := false   # r6: a display (all caps) figure: money with small letters (Qa, e14) switches to UI.caps_font
 var _base_size := 0
 var _poll := 0.0
 
@@ -28,6 +29,10 @@ func set_value(v: float, instant := false) -> void:
 func _show(t: String) -> void:
 	var grew := t.length() != text.length()
 	text = t
+	if caps_money:
+		var cf := UI.caps_font(t)
+		if get_theme_font("font") != cf:
+			add_theme_font_override("font", cf)
 	if fit_width <= 0.0 or not grew:
 		return
 	if _base_size == 0:

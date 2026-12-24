@@ -855,6 +855,30 @@ func _hunt_c(g, main) -> void:
 	await create_timer(0.7).timeout
 	_ok(earn._card.mouse_filter == keep_mf, "away card: and takes them again after")
 	g.rewards = []
+	# r6: a long main line (with a loan repaid) gets the card's width: Got
+	# it goes under, and every word is drawn (it was cut "· £121K t…").
+	var aw_vis: bool = earn._away.visible
+	var parts0: Dictionary = g.away_parts.duplicate(true)
+	var unseen0: bool = g.away_unseen
+	g.rewards = []
+	var earned0: float = g.away_earned
+	var secs0: float = g.away_seconds
+	g.away_parts = {"loan_repaid": 1.21e5}
+	g.away_earned = 2.1e5
+	g.away_seconds = 9.0 * 3600.0
+	g.away_unseen = true
+	earn._away_brief_ms = -10000
+	earn._refresh()
+	earn._layout()
+	await create_timer(0.4).timeout
+	var ab: Label = earn._away_body
+	var abw: float = ab.get_theme_font("font").get_string_size(ab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, ab.get_theme_font_size("font_size")).x
+	_ok(not earn._away.visible or ab.text == "" or abw <= ab.size.x + 1.0, "away card: the main line with a loan is drawn in full (%s: %d of %d wide)" % [ab.text, int(abw), int(ab.size.x)])
+	g.away_parts = parts0
+	g.away_earned = earned0
+	g.away_seconds = secs0
+	g.away_unseen = unseen0
+	earn._away.visible = aw_vis
 	# C8: the guide's ring for Buy a PC off Earn, and its words in My PC
 	var gd := Guide.new()
 	gd.main = main

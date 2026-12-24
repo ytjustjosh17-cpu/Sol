@@ -113,6 +113,7 @@ var sidebar_full := true      # desktop: the sidebar shows labels (else icons on
 var ui_scale := 1.0           # desktop: px per unit before Text size (Settings > Display > UI scale)
 var window: DeskWindow        # desktop: window size, position, full screen and UI scale
 var pane_open := false     # main.gd: a pushed page is showing in the detail pane now
+var moving_pages := false  # r6: main.gd is moving open pages to another holder (a turn): their "you left" handlers wait
 ## Deprecated: page code must not read this (rule R14). It stays true where
 ## the old two-column landscape layouts still fit (rail and two columns), so
 ## pages not yet moved to `wide`/`cols`/`rail` keep working.
@@ -1107,7 +1108,9 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 			b = _action_button(a)
 			if not desktop:
 				b.custom_minimum_size.x = w - pad * 2
-			elif default_btn[0] == null and String(a.get("style", "primary")) == "primary" and not b.disabled:
+			elif bool(a.get("default", false)) and not b.disabled:
+				default_btn[0] = b   # r6: a dialog that names its safe choice (Not yet, Cancel) as Enter's
+			elif default_btn[0] == null and String(a.get("style", "primary")) == "primary" and not b.disabled and not _names_default(actions):
 				default_btn[0] = b
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
@@ -1176,8 +1179,8 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				panel.position.y = float(geo["rest"]) + (dy if dy >= 0.0 else -sqrt(-dy) * 2.5))
 	_stack.append({"root": root, "title": title, "close": func(): close.call() if dismissable else null,
 		"panel": panel, "col": col, "geo": geo, "default": default_btn[0]})
-	if desktop and default_btn[0] != null:
-		_focus_later(default_btn[0])
+	if desktop:
+		_focus_dialog(root, default_btn[0])
 	return root
 
 
@@ -1194,6 +1197,62 @@ func _desk_dialog_panel() -> Panel:
 	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	return p
+
+
+static func _names_default(actions: Array) -> bool:
+	for a in actions:
+		if a is Dictionary and bool((a as Dictionary).get("default", false)):
+			return true
+	return false
+
+
+func _focus_dialog(root: Control, first: Control) -> void:
+	## r6: a dialog on a computer takes the keyboard: focus moves into it (its
+	## default, else its first button or row), and Tab and the arrows go round
+	## its own buttons only. Without it, focus stayed on the page behind, so
+	## Enter pressed a hidden button and Tab never reached the dialog.
+	var opener := get_viewport().gui_get_focus_owner()
+	if opener != null and not root.is_ancestor_of(opener):
+		# Closed, the dialog hands the focus back to what had it (the next Tab
+		# carries on from there, not from the top of the page).
+		root.tree_exiting.connect(func():
+			if is_instance_valid(opener) and opener.is_visible_in_tree() and opener.focus_mode != Control.FOCUS_NONE:
+				opener.grab_focus.call_deferred())
+	await get_tree().process_frame
+	if not is_instance_valid(root) or not root.is_inside_tree():
+		return
+	var ring: Array = []
+	for n in root.find_children("*", "BaseButton", true, false):
+		var b := n as BaseButton
+		if b.is_visible_in_tree() and b.focus_mode != Control.FOCUS_NONE and not b.disabled:
+			ring.append(b)
+	for n in root.find_children("*", "LineEdit", true, false):
+		if (n as Control).is_visible_in_tree():
+			ring.append(n)
+	if ring.is_empty():
+		var f := get_viewport().gui_get_focus_owner()
+		if f != null and not root.is_ancestor_of(f):
+			f.release_focus()   # nothing to focus: at least Enter can't press the page behind
+		return
+	ring.sort_custom(func(a: Control, b: Control) -> bool:
+		var pa := a.get_global_rect().position
+		var pb := b.get_global_rect().position
+		return pa.y < pb.y - 1.0 or (absf(pa.y - pb.y) <= 1.0 and pa.x < pb.x))
+	for i in ring.size():
+		var c: Control = ring[i]
+		var nx: NodePath = c.get_path_to(ring[(i + 1) % ring.size()])
+		var pv: NodePath = c.get_path_to(ring[(i - 1 + ring.size()) % ring.size()])
+		c.focus_next = nx
+		c.focus_previous = pv
+		for side in ["focus_neighbor_bottom", "focus_neighbor_right"]:
+			c.set(side, nx)
+		for side in ["focus_neighbor_top", "focus_neighbor_left"]:
+			c.set(side, pv)
+	var f0 := get_viewport().gui_get_focus_owner()
+	if f0 != null and root.is_ancestor_of(f0):
+		return   # something inside (an amount box) has it already
+	var want: Control = first if first != null and is_instance_valid(first) and first.is_visible_in_tree() else ring[0]
+	want.grab_focus()
 
 
 func _focus_later(b: Control) -> void:
@@ -1532,7 +1591,9 @@ func alert(title: String, body: String, actions: Array) -> Control:
 		var btn := _action_button(a, 44)
 		if desktop:
 			desk_btns.append(btn)
-			if default_btn == null and String(a.get("style", "primary")) == "primary" and not btn.disabled:
+			if bool(a.get("default", false)) and not btn.disabled:
+				default_btn = btn   # r6: the safe choice named as Enter's
+			elif default_btn == null and String(a.get("style", "primary")) == "primary" and not btn.disabled and not _names_default(actions):
 				default_btn = btn
 		else:
 			btn.custom_minimum_size.x = w - 40
@@ -1555,7 +1616,9 @@ func alert(title: String, body: String, actions: Array) -> Control:
 	card.add_child(col)
 	_present_alert(root, card, col, dim)
 	_stack.append({"root": root, "alert": title, "close": func(): close.call(), "default": default_btn})
-	if default_btn != null:
+	if desktop:
+		_focus_dialog(root, default_btn)
+	elif default_btn != null:
 		_focus_later(default_btn)
 	return root
 

@@ -129,7 +129,9 @@ func build() -> void:
 		if not is_visible_in_tree():
 			stop_auto()
 		_ambience())
-	tree_exiting.connect(stop_auto)
+	tree_exiting.connect(func():
+		if not Kit.moving_pages:
+			stop_auto())   # r6: a turn moves the page, it isn't left
 	tree_exiting.connect(_ambience.bind(true))
 	_ambience()
 

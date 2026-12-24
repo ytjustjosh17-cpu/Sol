@@ -814,6 +814,13 @@ func _sideways() -> void:
 			app.sim.begin()
 			app._after_pick()
 		await _settle(0.2)
+		if sz == Vector2i(844, 390):
+			# r6: turned upright and back mid-match, it still fills the screen.
+			root.size = Vector2i(390, 844)
+			await _settle(0.5)
+			root.size = sz
+			await _settle(0.6)
+			_ok(app.size.x >= float(sz.x) * 0.9 and app.size.y >= float(sz.y) * 0.75, "turned upright and back mid-match, Landfall still fills the screen (%s)" % str(app.size))
 		await _fit("Match at " + tag, app)
 		await _shot("side_" + tag)
 		var want := 200.0 if sz.y < 480 else 160.0

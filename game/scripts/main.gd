@@ -834,6 +834,7 @@ func _place_stack(pane: bool) -> void:
 	var holder: Control = _pane if pane else _content
 	if (_stack[0] as Control).get_parent() == holder:
 		return
+	Kit.moving_pages = true   # r6: a page moved on a turn hasn't been left (no night end, no settle)
 	for i in _stack.size():
 		var p: Control = _stack[i]
 		_stop_push(p)
@@ -848,6 +849,7 @@ func _place_stack(pane: bool) -> void:
 		p.visible = i == _stack.size() - 1
 		if sc is ScrollContainer and keep > 0:
 			_restore_scroll.call_deferred(sc, keep)
+	Kit.moving_pages = false
 	var base: Control = _pages[_current]
 	_kill_tab_tween(base)
 	base.position.x = 0.0

@@ -132,7 +132,7 @@ static func _file_loaded(text: String) -> void:
 		Kit.toast("That file isn't a Sol game. Nothing changed.")
 		return
 	Kit.alert("Load this game?", "Replaces your progress here with the game in the file.", [
-		{"text": "Cancel", "style": "secondary"},
+		{"text": "Cancel", "style": "secondary", "default": true},   # r6: Enter never replaces the game
 		{"text": "Load", "style": "primary", "call": func():
 			if Game.restore_code(text):
 				Kit.haptic("success")
@@ -302,7 +302,7 @@ static func _cloud_fetch(text: String) -> void:
 			return
 		# The same question and checks as a pasted backup code (the restore guard).
 		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.", [
-			{"text": "Cancel", "style": "secondary"},
+			{"text": "Cancel", "style": "secondary", "default": true},
 			{"text": "Restore", "style": "primary", "call": func():
 				if Game.restore_code(value):
 					CloudSync.adopt(code)   # this device now keeps the same code up to date

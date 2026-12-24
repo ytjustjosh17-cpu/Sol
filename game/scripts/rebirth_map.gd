@@ -539,14 +539,18 @@ func _key_pan(delta: float) -> void:
 	## Arrows or WASD move the map while it is on screen.
 	if not is_visible_in_tree() or _typing() or Kit.has_open():
 		return
+	# r6: while a button has the keyboard focus, the arrows move the focus
+	# (DeskFocus), not the map too; WASD still pans.
+	var fo := get_viewport().gui_get_focus_owner()
+	var arrows := fo == null or fo == self
 	var v := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A):
+	if (arrows and Input.is_physical_key_pressed(KEY_LEFT)) or Input.is_physical_key_pressed(KEY_A):
 		v.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D):
+	if (arrows and Input.is_physical_key_pressed(KEY_RIGHT)) or Input.is_physical_key_pressed(KEY_D):
 		v.x += 1.0
-	if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W):
+	if (arrows and Input.is_physical_key_pressed(KEY_UP)) or Input.is_physical_key_pressed(KEY_W):
 		v.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
+	if (arrows and Input.is_physical_key_pressed(KEY_DOWN)) or Input.is_physical_key_pressed(KEY_S):
 		v.y += 1.0
 	if v != Vector2.ZERO:
 		pan = _clamped(pan - v.normalized() * PAN_SPEED * delta, zoom)
