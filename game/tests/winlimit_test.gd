@@ -176,7 +176,7 @@ func _forge(buy: bool) -> void:
 	var over := 0
 	var under := 0
 	for i in rounds / (80 if buy else 8):
-		var r: Dictionary = m.buy(1.0, false) if buy else m.base_spin(1.0, false, false)
+		var r: Dictionary = m.buy(1.0, false, g.bonus_buy_pick()) if buy else m.base_spin(1.0, false, false)
 		var x := float(r["total"])
 		var due: float = x * (1.0 - Data.JP_TRIM)
 		var b: float = _paid(x * big, cost * big, true) / big
