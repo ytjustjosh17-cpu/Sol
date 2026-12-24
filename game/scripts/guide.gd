@@ -330,6 +330,12 @@ func _done(key: String) -> bool:
 	return true
 
 
+func _earn_in_front() -> bool:
+	## Earn is what you see: no page pushed over it (on a computer a page
+	## opens beside it, so Earn still shows).
+	return Kit.desktop or main._stack.is_empty()
+
+
 func _target_rect(t: String) -> Rect2:
 	## The thing to tap, in this control's coordinates (empty if not on screen).
 	if main == null:
@@ -338,14 +344,14 @@ func _target_rect(t: String) -> Rect2:
 	match t:
 		"tower":
 			var e = main._pages[0]
-			if main._current == 0 and e.get("_card") != null:
+			if main._current == 0 and _earn_in_front() and e.get("_card") != null:
 				var r: Rect2 = (e._card as Control).get_global_rect()
 				# A small ring on the middle of the tower, where a thumb would tap.
 				var mid := Vector2(r.position.x + r.size.x * 0.6, r.get_center().y)   # the tower stands at 60% across
 				return Rect2(mid - Vector2(44, 44) - global_position, Vector2(88, 88))
 		"level":
 			var e2 = main._pages[0]
-			if main._current == 0 and e2.get("_level_btn") != null:
+			if main._current == 0 and _earn_in_front() and e2.get("_level_btn") != null:
 				c = e2._level_btn
 		"goals":
 			var e3 = main._pages[0]

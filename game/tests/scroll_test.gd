@@ -1046,6 +1046,13 @@ func _guide_rings(g, main) -> void:
 	var tower: Rect2 = Rect2(main._pages[0]._card.get_global_rect().position - gd.global_position, main._pages[0]._card.size)
 	_ok(gd._text.text == "Tap to %s, then buy units" % g.money_short(unit) and gd._ring.size != Vector2.ZERO and tower.encloses(gd._ring),
 		"guide: short of a unit it says \"%s\" and rings the tower" % gd._text.text)
+	# A page pushed over Earn hides the tower: no ring floats over that page.
+	main.push(BusinessDetail.new("shop"))
+	await create_timer(0.6).timeout
+	_ok(gd._ring.size == Vector2.ZERO, "guide: a page over Earn hides the tower's ring (ring %s)" % str(gd._ring))
+	main.pop()
+	await create_timer(0.6).timeout
+	_ok(gd._ring.size != Vector2.ZERO, "guide: back on Earn the ring is there again")
 	gd.finish()
 	await create_timer(0.5).timeout
 	g.ui["guide_done"] = keep_done
