@@ -127,6 +127,18 @@ static func status_line() -> String:
 	return "Best: %s · %s" % [String(d["name"]), hours_text(float(d["hours"]))]
 
 
+static func buy_words(d: Dictionary) -> String:
+	## What one row's buy adds and when it pays for itself. A unit near a
+	## milestone and a new company pay back as a run of buys: say both.
+	var adds := Game.money_short(float(d["gain"]))
+	var pays := hours_text(float(d["hours"]))
+	if not d.has("run_n"):
+		return "%s. Adds %s an hour and pays for itself in %s." % [String(d["what"]), adds, pays]
+	if String(d["o"][1]) == "open":
+		return "New company. Adds %s an hour at first. With all %d units it costs %s and pays for itself in %s." % [adds, int(d["run_n"]), Game.money_short(float(d["run_price"])), pays]
+	return "This unit adds %s an hour. Buy %d to reach %d for a boost: %s in all, paid back in %s." % [adds, int(d["run_n"]), int(d["run_to"]), Game.money_short(float(d["run_price"])), pays]
+
+
 func _tap(i: int) -> void:
 	## A row opens a card with what it buys and its payback; the buy is there
 	## (one tap never spends, so a double tap can't buy twice).
@@ -138,7 +150,7 @@ func _tap(i: int) -> void:
 	var cost := float(d["price"])
 	var can := Game.cash >= cost
 	var wait := BusinessPage.eta(cost)
-	var body := "%s. Adds %s an hour and pays for itself in %s." % [String(d["what"]), Game.money_short(float(d["gain"])), hours_text(float(d["hours"]))]
+	var body := buy_words(d)
 	if String(d["tag"]) != "":
 		body += " %s for %s more." % [String(d["tag"]), BusinessPage.clk(Game.demand_left_s())]
 	Kit.sheet(String(d["name"]), body, [

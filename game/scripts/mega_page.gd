@@ -62,6 +62,12 @@ static func perk_text(stat: String) -> String:
 	return "%s +%d%%" % [String(Data.MEGA_PERKS[stat][0]), roundi(float(Data.MEGA_PERKS[stat][1]) * 100.0)]
 
 
+static func building_text(id: String) -> String:
+	## r7: the perk picked for the stage being built, then the ones it has.
+	var have := perks_sum(id)
+	return "Building: %s%s" % [perk_text(String((Game.mega[id] as Dictionary).get("next", "biz"))), "" if have == "" else " · " + have]
+
+
 static func time_line() -> String:
 	## "3d 12h of building left in all. Your runs last about 6 days. This is day 4.":
 	## will it be done before you would rebirth (which clears it)? "" while
@@ -130,6 +136,8 @@ func refresh() -> void:
 			val = "%d of %d" % [st, Data.MEGA_STAGES]
 			if sub == "":
 				sub = "Perks: %s or %s" % [perk_text(String(p["perks"][0])), perk_text(String(p["perks"][1]))]
+			if Game.mega_building():
+				sub = building_text(String(p["id"]))
 		else:
 			val = "Later"
 			sub = "Perks: %s or %s" % [perk_text(String(p["perks"][0])), perk_text(String(p["perks"][1]))]

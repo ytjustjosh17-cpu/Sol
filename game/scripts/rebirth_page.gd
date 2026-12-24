@@ -366,7 +366,7 @@ static func bonus_line() -> String:
 	var extra := Game.rebirth_bonus(Game.with_twist(Game.rbp_for(g)), g)
 	if extra <= 0:
 		return ""
-	return "\nFirst rebirths bonus: +%s points." % Game.group(extra)
+	return "\nIncludes %s bonus points (first rebirths)." % Game.group(extra)
 
 
 # ==== run twists (C4) ====================================================

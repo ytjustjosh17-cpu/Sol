@@ -62,8 +62,13 @@ static func effect_text(id: String, rank: int) -> String:
 static func row_sub(id: String) -> String:
 	var r := Game.mastery_rank(id)
 	if r == 0:
-		return "Next: %s" % effect_text(id, 1)
-	return "Rank %d · %s" % [r, effect_text(id, r)]
+		return "Next: %s%s" % [effect_text(id, 1), held(id)]
+	return "Rank %d · %s%s" % [r, effect_text(id, r), held(id)]
+
+
+static func held(id: String) -> String:
+	## Dividends at the game's limit: a rank pays only once companies earn more.
+	return " · at its limit now" if id == "div" and Game.dividends_capped() else ""
 
 
 func refresh() -> void:

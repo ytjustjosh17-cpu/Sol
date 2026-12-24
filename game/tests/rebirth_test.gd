@@ -32,6 +32,7 @@ func _run() -> void:
 	await _map()
 	await _fixes_d()
 	_words_match()
+	_cap_words()
 	await _plan_words()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -787,6 +788,72 @@ func _words_match() -> void:
 	_ok(HeadOfficePage.hrs(10.25) == "10h 15m" and HeadOfficePage.hrs(8.0) == ("8h" if kit_desktop() else "8 h") and HeadOfficePage.away_step({"hours_now": 10.25, "next_hours": 11.25}) == "+" + HeadOfficePage.hrs(1.0), "away hours show minutes (%s)" % HeadOfficePage.hrs(10.25))
 	g.rebirth["nodes"] = {}
 	g._rb_cache = {}
+
+
+func _cap_words() -> void:
+	## r7: a node that takes dividends, mining or locked coins to the game's
+	## limit says what it really pays, just under, near and over the limit.
+	g.reset_game(true)
+	g.unlock_all()
+	g.cash = 1.0e13
+	for b in Data.BUSINESSES.slice(0, 8):
+		g.open_business(String(b["id"]), "Test")
+	g.demand_hold = true
+	g.recalc()
+	var sym := String(Data.STOCKS[0][0])
+	var coin := String(Data.COINS[0][0])
+	for k in ["div", "stake", "mine"]:
+		var pick := {}
+		for n in RebirthTree.nodes():
+			if (n["fx"] as Dictionary).has(k) and (n["fx"] as Dictionary).size() == 1:
+				pick = n
+		for u in [0.5, 0.95, 1.5]:
+			g.rebirth["nodes"] = {}
+			g._rb_cache = {}
+			g.shares = {}
+			g.coins = {}
+			g.miners = {}
+			var hold := func(): pass   # what must stay put between the two readings
+			var paid: Callable
+			match k:
+				"div":
+					g.shares[sym] = {"qty": 1.0, "cost": 1.0}
+					g.recalc()
+					g._sb_seen = {}
+					g.shares[sym]["qty"] = u / float(g._share_bonus_parts()["use"])
+					paid = func(): return g.dividends_per_hour()
+					if u != 0.95:
+						g._sb_seen = {}
+						_ok(g.dividends_capped() == (u > 1.0) and load("res://scripts/mastery_page.gd").row_sub("div").contains("at its limit now") == (u > 1.0), "r7: Mastery's Dividends row says it is at its limit only when it is (%s)" % str(u))
+				"stake":
+					g.coins[coin] = {"qty": 0.0, "staked": 1.0, "cost": 1.0}
+					g.recalc()
+					g.coins[coin]["staked"] = u * maxf(g.cap_income(), 200.0) * Data.STAKE_CAP / g._stake_raw()
+					paid = func(): return g._stake_raw() * g._stake_scale()
+				"mine":
+					g.pc = {"owned": true, "apps": {"miner": 1}}
+					g.miners = {"n": 10, "hash": 1.0e9}
+					g.mine_target = coin
+					g.recalc()
+					var co: float = g._mine_boosted() / (u * g.mine_cap())   # the company income that puts mining at u of its limit
+					hold = func(): g._income_parts["biz"] = co
+					paid = func(): return g._mine_boosted() * g._mine_scale()
+			hold.call()
+			g._sb_seen = {}
+			var p0: float = paid.call()
+			var said: Dictionary = g.rb_real(pick["fx"])
+			g.rebirth["nodes"][String(pick["id"])] = true
+			g._rb_cache = {}
+			g._sb_seen = {}
+			hold.call()
+			var p1: float = paid.call()
+			var back: Dictionary = g.rb_real(pick["fx"], true)
+			var real := p1 / maxf(1e-12, p0) - 1.0
+			var shown := 0.0 if said.has(k + "_full") else float(said[k])
+			var own := 0.0 if back.has(k + "_full") else float(back[k])
+			_ok(p0 > 0.0 and absf(shown - real) < 0.005 and absf(own - real) < 0.005, "r7: %s at %s of its limit: a node says +%.1f%% (owned +%.1f%%), pays +%.1f%%" % [k, str(u), shown * 100.0, own * 100.0, real * 100.0])
+	g.demand_hold = false
+	g.reset_game(true)
 
 
 func _plan_words() -> void:

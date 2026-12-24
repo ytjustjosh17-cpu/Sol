@@ -557,6 +557,18 @@ func _older_copies_here() -> void:
 	g.save_game()
 	_ok(g.restore_copy(path), "r7 copies: (setup) back a day (%s)" % g.restore_error)
 	_ok(not bool((g.daily["tasks"] as Array)[0]["done"]), "r7 copies: a goal done since starts again, so it can be done and paid once")
+	# r7: an "Earn" goal set in the poor run after a rebirth is sized again for the run you go back to.
+	_game_for_copies()
+	g.daily_tasks()
+	path = _keep("goal-run")
+	g.rebirth["count"] = g.rebirths() + 1
+	g.test_clock_s += 26.0 * HOUR
+	g.daily_tasks()
+	(g.daily["tasks"] as Array)[0] = {"id": "earn", "text": "Earn £1", "goal": 1.0, "progress": 0.0, "done": false}
+	g.save_game()
+	_ok(g.restore_copy(path), "r7 copies: (setup) back over a rebirth (%s)" % g.restore_error)
+	var eg: Dictionary = (g.daily["tasks"] as Array)[0]
+	_ok(String(eg.get("id", "")) == "earn" and is_equal_approx(float(eg["goal"]), g._earn_goal(Data.EARN_GOAL_DAILY_H, Data.EARN_GOAL_DAILY_MIN)), "r7 copies: an Earn goal from the run after a rebirth is set again for this run (%s)" % str(eg.get("text", "")))
 	# r7: the time since the copy doesn't build a megaproject stage.
 	_game_for_copies()
 	var mg_id: String = String(Data.MEGAPROJECTS[0]["id"])
