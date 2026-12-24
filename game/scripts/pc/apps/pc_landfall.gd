@@ -1000,6 +1000,9 @@ func back_first() -> bool:
 	if _leaving or phase != "play" or sim == null or finished or sim.over():
 		return false
 	if leave_box != null and leave_box.visible:
+		if Kit.desktop:
+			keep_playing()   # Esc again means "never mind": two quick Escs must not throw the match away
+			return true
 		return false
 	if build_kind != "" or truce_mode or strike_mode:
 		build_kind = ""   # Back first puts down an armed build, truce or strike

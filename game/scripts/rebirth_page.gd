@@ -529,9 +529,15 @@ func _confirm() -> void:
 		head += "\n" + forecast_line() + ("\n" + GOOD if Game.rebirth_good_time() else "")
 	elif Game.rebirth_good_time():
 		head += "\n" + good_how()
-	Kit.sheet("Rebirth for %s?" % pts(pend), head,
+	var sh := Kit.sheet("Rebirth for %s?" % pts(pend), head,
 		[{"text": "Rebirth · +%s" % pts(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
+	if Kit.desktop and sh != null:
+		# A stray Enter must never reset the run: Enter and the focus sit on Not yet.
+		for n in sh.find_children("*", "Button", true, false):
+			if (n as Button).text == "Not yet":
+				Kit.set_default(sh, n, true)
+				break
 
 
 static func lose_keep() -> Control:

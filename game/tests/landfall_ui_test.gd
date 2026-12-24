@@ -601,6 +601,10 @@ func _leave() -> void:
 		await _settle(0.3)
 		_ok(shell.window_of("landfall") == w0 and app.leave_box.visible and app.sim.paused, "the window's close X asks Leave match? and the match stays")
 		_ok(app.leave_l.text.contains("Leave match?"), "the box says what it costs (%s)" % app.leave_l.text)
+		# Round 4: Esc again (a second Esc, or a double press) keeps playing, never leaves.
+		_ok(app.back_first() and not app.leave_box.visible and shell.window_of("landfall") == w0, "a second Esc keeps playing (the match stays)")
+		await _click(w0.close_b)
+		await _settle(0.3)
 		await _click(app.leave_box.find_child("Leave", true, false))
 		await _settle(0.6)
 		_ok(shell.window_of("landfall") == null, "Leave closes the window")
