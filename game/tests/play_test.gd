@@ -246,6 +246,33 @@ func _demand_kept() -> void:
 	g.sell_business(hot)
 	was.erase(hot)
 	_ok(g.demand() == was, "and selling one passes its demand to nobody")
+	# The Open market plan swings further (x2 and half): kept as it is too.
+	var plan0 = g.counters.get("run_twist", 0.0)
+	for i in Data.RUN_TWISTS.size():
+		if String(Data.RUN_TWISTS[i]["id"]) == "market":
+			g.counters["run_twist"] = float(i)
+	for id in g.biz.keys():
+		g.biz[id].erase("dm_w")
+	g._demand_w = -1
+	g._demand = {}
+	was = g.demand().duplicate()
+	g._demand_w = -1
+	g._demand = {}
+	_ok(was.values().has(float(Data.RUN_TWISTS[g.run_twist_i()]["hot"])) and g.demand() == was, "the Open market plan's demand is kept in full (%s, %s)" % [was, g.demand()])
+	# A game put back inside the same window shows its own demand.
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g._code_dict()))
+	var other: String = was.keys()[0]
+	for id in d["biz"].keys():
+		d["biz"][id]["dm"] = 2.0 if id == other else 1.0
+	var raw := JSON.stringify(d).to_utf8_buffer()
+	_ok(g.restore_code(g.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))) and g.demand() == {other: 2.0}, "a game put back has its own demand (%s)" % g.demand())
+	g.counters["run_twist"] = plan0
+	g._demand_w = -1
+	g._demand = {}
+	# Selling a company takes its offer with it.
+	g.deal = {"kind": "supplier", "id": "factory", "value": 1.0, "title": "", "text": ""}
+	g.sell_business("factory")
+	_ok(not g.biz.has("factory") and g.deal.is_empty(), "a sold company's offer goes with it")
 	g.demand_hold = true
 
 
@@ -396,6 +423,12 @@ func _rich_settings() -> void:
 	g.smart_preview_text(0.5, st._smart.value)
 	var one := float(Time.get_ticks_usec() - t1) / 1000.0
 	_ok(each < one * 0.25, "40 refreshes don't work it out 40 times (%.1f ms each, the sum alone takes %.1f)" % [each, one])
+	var k0: int = st._smart._preview_key()
+	g.set_model("shop", 2 if g.model_of("shop") != 2 else 0)
+	var k1: int = st._smart._preview_key()
+	g.biz["shop"]["discount"] = 0.75
+	_ok(k0 != k1 and k1 != st._smart._preview_key(), "a new unit model or a supplier's discount asks for a new one")
+	g.biz["shop"]["discount"] = 1.0
 	# It still follows a real change.
 	st._smart._pv_next = 0.0
 	var was: String = st._smart.preview.text

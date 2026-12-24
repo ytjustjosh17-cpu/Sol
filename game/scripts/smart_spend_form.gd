@@ -142,7 +142,8 @@ func _preview_key() -> int:
 	var k: Array = [value.hash(), roundi(log(maxf(1.0, Game.cash)) * 50.0), Game.demand_window(), Game.props.size(), Game.upgrades.size(), Game.synergies.size()]
 	for id in Game.biz.keys():
 		var b: Dictionary = Game.biz[id]
-		k.append_array([int(b["units"]), int(b["stage"]), int(b.get("ups", 0)), Game.expanding(id)])
+		k.append_array([int(b["units"]), int(b["stage"]), int(b.get("ups", 0)), Game.expanding(id),
+			Game.model_of(id), int(b.get("mb", 0)), int(b.get("mp", 0)), float(b.get("discount", 1.0)), Game.twist_mode(id)])
 	return k.hash()
 
 

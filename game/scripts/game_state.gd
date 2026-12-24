@@ -909,6 +909,8 @@ func sell_business(id: String) -> float:
 	if jp > 0.0:
 		_pay(jp)   # r7: a running job pays for the time done, as at a rebirth (it was lost)
 	biz.erase(id)
+	if String(deal.get("id", "")) == id:
+		deal = {}   # its offer goes too: it could only be refused, and held up the next one
 	cash += v
 	GameLog.info("biz", "Sold %s for %s" % [id, money(v + jp)])
 	recalc()
@@ -1321,7 +1323,7 @@ func _demand_kept(w: int) -> Dictionary:
 	for id in biz.keys():
 		if int(biz[id].get("dm_w", -1)) == w:
 			picked = true
-			var dm := clampf(float(biz[id].get("dm", 1.0)), Data.DEMAND_SLOW, Data.DEMAND_HOT)
+			var dm := clampf(float(biz[id].get("dm", 1.0)), float(run_twist().get("slow", Data.DEMAND_SLOW)), float(run_twist().get("hot", Data.DEMAND_HOT)))   # (the run's plan may swing it further)
 			if dm != 1.0:
 				out[id] = dm
 	if picked:
