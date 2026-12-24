@@ -6,6 +6,10 @@
 - A copy cut off half way is thrown away, so a new version never opens with old game data.
 - For tests: the web tests' servers send the live site's own headers (`tools/web_headers.js`), and the update test changes the game data with each release.
 
+## Small fix: a computer left alone
+
+- When a computer goes idle, the last tenth of a second of income is paid before Sol goes away, not by a save after it. The amount is the same.
+
 ## Speed round 2
 
 - Coming back after days away is about five times quicker to work out, with exactly the same prices and pay.

@@ -9804,6 +9804,8 @@ func desk_go_away(at := -1.0) -> void:
 	## live until you come back.
 	if not desktop or desk_away():
 		return
+	if _slow_dt > 0.0 and sim_time < 0.0:
+		_slow_tick()   # the last frames' pay, before leaving (a save while away paid it late)
 	_desk_away_at = at if at > 0.0 else now()
 	# Time since you last touched it (or last clicked, when only the mouse
 	# moved): already paid live, so it counts towards the away cap.

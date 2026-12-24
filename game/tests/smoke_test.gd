@@ -3745,9 +3745,14 @@ func _desktop(game) -> void:
 	await process_frame
 	var rc1: float = game.cash
 	var dw1: float = game.deal_wait
+	# A save due right after leaving (a slow CI machine met it by chance) once
+	# paid the last frames' income while away.
+	_check(game.desk_away() and game._slow_dt == 0.0, "desktop frames: going away pays the last frames first (%.4f s left)" % game._slow_dt)
+	game._save_soon = true
+	game._save_timer = 1.0
 	for i in 3:
 		await process_frame
-	_check(game.desk_away() and game.cash == rc1 and game.deal_wait == dw1, "desktop frames: five minutes without input goes away and nothing is paid live")
+	_check(game.desk_away() and game.cash == rc1 and game.deal_wait == dw1, "desktop frames: five minutes without input goes away and nothing is paid live (away %s, paid %s, deals %s)" % [game.desk_away(), game.cash - rc1, game.deal_wait - dw1])
 	game.note_input()
 	_check(not game.desk_away() and Engine.max_fps == fps0, "desktop frames: coming back puts the frame rate back as it was (%d)" % Engine.max_fps)
 
