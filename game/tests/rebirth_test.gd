@@ -32,7 +32,7 @@ func _run() -> void:
 	await _map()
 	await _fixes_d()
 	_words_match()
-	_plan_words()
+	await _plan_words()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 

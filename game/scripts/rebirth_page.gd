@@ -96,6 +96,8 @@ func build() -> void:
 	_next = UI.pill("Compare", UI.RAISED, UI.TEXT, 15, 20)
 	_next.name = "CompareNodes"
 	_next.custom_minimum_size = Vector2(0, 48)
+	_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_next.size_flags_stretch_ratio = 0.02   # its own size beside Spend, the whole line when it wraps under it
 	_next.visible = false
 	_next.pressed.connect(next_sheet)
 	Kit.press_fx(_next)
@@ -783,8 +785,12 @@ func next_sheet() -> void:
 	## opening them one by one. A line opens the node's own sheet: it never buys.
 	Kit.tick()
 	var opts: Array = []
+	var idle: Array = []   # held by the game's limit today: last, never the first pick
 	for n in next_nodes():
-		opts.append([String(n["id"]), RebirthTree.describe(n["fx"], Game.rb_real(n["fx"])), null, pts(int(n["cost"]))])
+		var real := Game.rb_real(n["fx"])
+		var held := (n["fx"] as Dictionary).keys().all(func(k): return real.has(String(k) + "_full"))
+		(idle if held else opts).append([String(n["id"]), RebirthTree.describe(n["fx"], real), null, pts(int(n["cost"]))])
+	opts.append_array(idle)
 	if opts.is_empty():
 		return
 	Kit.pick("What you can buy", opts, null, _on_node, "The next one in each branch. %s to spend." % pts(Game.rbp_free()))
