@@ -8,6 +8,8 @@
 - A shut Casino says how many points you have and need, the same words everywhere.
 - Fixes: a double tap on a Bank term no longer locks your cash; income after time away is the new rate; the away card shows the whole loan payment; Profile's money list has a Loan row; a rebirth clears borrowing history; codes with a small first letter work; big numbers keep their first figure at exact powers of ten.
 
+Released as v1.12.6.
+
 ## A rebirth is a real run again
 
 - Tapping flat out could finish a run in under 40 minutes after a few rebirths. Now that takes hours early on, and well over an hour even with most of the tree.
