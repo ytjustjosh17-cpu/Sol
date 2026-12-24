@@ -13,7 +13,7 @@
 
 ## Bug hunt round 6: keyboard, turning, older copies
 
-- Saves: you can go back to an older copy made on this device. Going back past a rebirth undoes it (the question says which points go); a bet, trade, recording or upload still can't be undone, the game you have now is kept as a copy, and the question says what you lose. A copy that can't be used is greyed with why.
+- Saves: you can go back to an older copy made on this device. A bet, trade, recording or upload still can't be undone; going back to a copy from before a rebirth undoes it (the question says which points go), the game you have now is kept as a copy, and the question says what you lose. A copy that can't be used is greyed with why.
 - On a computer, a question takes the keyboard: Enter never presses a button on the page behind it, Tab stays inside it, and focus comes back after. Enter means "Not yet" or "Cancel" on spending points and replacing a game.
 - Turning a tablet no longer counts as leaving: a Casino night, a blackjack or poker hand, a crash climb, autospin and a camera take carry on. Landfall fills the screen after a turn.
 - A restore keeps this device's text size, sound, motion and number settings.
