@@ -9354,7 +9354,7 @@ func _r7(game) -> void:
 		seen[String(o[1])] = true
 		var id := String(o[2])
 		var real: float = game.unit_gain(id, 1) if String(o[1]) == "unit" else game.open_income_preview(id)
-		if absf(float(d["gain"]) - real) > real * 1e-6 or String(d["with"]) == "":
+		if absf(float(d["gain"]) - real) > real * 1e-6 or not d.has("run_n"):
 			worst += "%s says %.1f, adds %.1f. " % [id, float(d["gain"]), real]
 	_check(seen.size() == 2 and worst == "", "r7: Compare says what one unit or a new company adds %s%s" % [str(seen.keys()), worst])
 	# Goals: a month's list made late only asks for what still fits.
