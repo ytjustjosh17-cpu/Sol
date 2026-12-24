@@ -1093,7 +1093,7 @@ func _update_cash() -> void:
 		if _strip != null:
 			_strip.visible = false
 		return
-	var t := Game.cash_text(Game.cash)
+	var t := Game.cash_text(Game.shown_cash())
 	var bk := Game.banking()
 	if t == _cash_l.text and _cash_len == t.length() and bk == _cash_bank.visible:
 		return

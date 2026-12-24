@@ -86,6 +86,10 @@ func _ready() -> void:
 	_show()
 
 
+func _exit_tree() -> void:
+	Game.wheel_reveal()   # closed mid-spin: the figures behind catch up at once
+
+
 func _layout() -> void:
 	## Tall screens: wheel, prize, button down the card (about 560 high with
 	## the sheet's title and Close). Shorter ones (a phone or a small tablet on
@@ -166,7 +170,7 @@ func _input(e: InputEvent) -> void:
 
 
 func _spin() -> void:
-	var res := Game.spin_wheel()   # paid and saved before the wheel turns
+	var res := Game.spin_wheel(true)   # paid and saved before the wheel turns, shown when it stops
 	if res.is_empty():
 		Motion.shake(_btn)
 		return
@@ -189,6 +193,7 @@ func _spin() -> void:
 		Kit.haptic("success")
 		Kit.sound("fanfare")
 		_show()
+		Game.wheel_reveal()
 		Kit._refit_sheets.call_deferred())   # the result lines made it taller: size the card again, so Close stays on screen
 
 

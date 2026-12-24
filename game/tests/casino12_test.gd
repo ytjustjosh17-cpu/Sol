@@ -914,6 +914,57 @@ func _wheel_clear(main, g) -> void:
 	await create_timer(0.4).timeout
 	main._update_badges()
 	_ok(not main._nav._badges[3].visible, "wheel: the Items dot goes once the spin is used")
+	await _wheel_unspoilt(main, g)
+
+
+func _wheel_unspoilt(main, g) -> void:
+	## The prize is paid as the spin starts, but the figures behind the sheet
+	## only move when the wheel stops (or the sheet closes).
+	var kit = root.get_node("Kit")
+	g.reduce_motion = false
+	var page = CasinoPage.new()
+	main.push(page)
+	await create_timer(0.5).timeout
+	for mode in ["stops", "closed", "cash"]:
+		g.casino["wheel_day"] = -1
+		WheelSheet.open()
+		await create_timer(0.6).timeout
+		var ws = _find_sheet(root)
+		var before: String = page._chips.text
+		var chips0: float = g.chips()
+		# A seed that lands on a chips slice (cash for the last run).
+		var want := "cash" if mode == "cash" else "chips"
+		var s := 1
+		while true:
+			seed(s)
+			var roll := randi() % 100
+			var i := 0
+			while roll >= int(Data.WHEEL[i][2]):
+				roll -= int(Data.WHEEL[i][2])
+				i += 1
+			if String(Data.WHEEL[i][0]) == want:
+				break
+			s += 1
+		seed(s)
+		ws._spin()
+		await create_timer(0.8).timeout   # changes have been announced by now
+		if want == "chips":
+			_ok(g.chips() > chips0 and page._chips.text == before and is_equal_approx(g.shown_chips(), chips0),
+				"wheel (%s): the lobby's chips don't move while it spins (%s, was %s)" % [mode, page._chips.text, before])
+		else:
+			_ok(g.shown_cash() < g.cash - 1.0, "wheel: a cash prize is kept off the shown cash while it spins")
+		if mode == "closed":
+			kit.close_top()
+			await create_timer(0.6).timeout
+		else:
+			await create_timer(3.4).timeout
+		_ok(is_equal_approx(g.shown_chips(), g.chips()) and is_equal_approx(g.shown_cash(), g.cash)
+			and (want == "cash" or page._chips.text != before), "wheel (%s): then the prize shows (%s)" % [mode, page._chips.text])
+		if mode != "closed":
+			kit.close_top()
+			await create_timer(0.5).timeout
+	main.pop()
+	await create_timer(0.4).timeout
 
 
 func _find_btn(n: Node, text: String) -> Button:
@@ -1413,6 +1464,13 @@ func _round3() -> void:
 	pl.offer_chips()
 	await create_timer(0.8).timeout
 	_ok(not g.night_active() and not kit.has_open() and not is_instance_valid(pl), "R3 night: the chips running out ends the night and closes the table (no dead Buy sheet)")
+	# The last chips can win free spins: the night waits for them to be played.
+	g.casino["night"] = 2
+	g.casino["chips"] = 0.0
+	g.ui["slots_free"] = {"theme": "classic", "left": 5, "line": 1.0, "run": g.rebirths()}
+	_ok(g.night_check() == "" and g.night_active() and g.ui.has("slots_free"), "night: free spins waiting on the last chips are kept, the night goes on")
+	g.ui.erase("slots_free")
+	_ok(g.night_check() != "" and not g.night_active(), "night: with none waiting, no chips ends it")
 	g.casino["night"] = 0
 	# r6: turning a tablet moves open pages to the side pane; that is not
 	# leaving: a Casino night goes on and a blackjack hand stays live.

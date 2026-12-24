@@ -12242,9 +12242,36 @@ static func wait_words(s: float) -> String:
 	return _wait_text(s)
 
 
-func spin_wheel() -> Dictionary:
+var wheel_unshown := {}   # {"chips", "cash", "savings"}: paid, but the wheel is still turning (not saved)
+
+
+func shown_chips() -> float:
+	## The chips to show: a wheel prize counts only once the wheel stops on it.
+	return maxf(0.0, chips() - float(wheel_unshown.get("chips", 0.0)))
+
+
+func shown_cash() -> float:
+	## The cash to show (the same rule as shown_chips).
+	return cash - float(wheel_unshown.get("cash", 0.0))
+
+
+func shown_savings() -> float:
+	return maxf(0.0, savings() - float(wheel_unshown.get("savings", 0.0)))
+
+
+func wheel_reveal() -> void:
+	## The wheel has stopped (or its sheet closed): show the prize.
+	if wheel_unshown.is_empty():
+		return
+	wheel_unshown = {}
+	_mark()
+	flush_changes()
+
+
+func spin_wheel(hide := false) -> Dictionary:
 	## Spins the free wheel: {index, kind ("cash"/"chips"), amount, banked
-	## (the part Auto deposit put in savings)}. Saved at once.
+	## (the part Auto deposit put in savings)}. Saved at once. hide keeps the
+	## prize off the figures on screen until wheel_reveal().
 	if not wheel_ready():
 		return {}
 	if sim_time < 0.0:
@@ -12267,6 +12294,9 @@ func spin_wheel() -> Dictionary:
 	else:
 		_pay(amount)   # a gift, like every reward (Auto deposit banks it)
 		banked = last_banked if auto_deposit else 0.0
+	if hide:
+		var chip := String(seg[0]) == "chips"
+		wheel_unshown = {"chips": amount if chip else 0.0, "cash": 0.0 if chip else amount - banked, "savings": banked}
 	casino["wheel_day"] = _today()
 	_bump("wheel_spins")
 	_task_progress("wheel", 1)
@@ -12385,8 +12415,9 @@ func night_end() -> float:
 func night_check() -> String:
 	## The casino screens ask as they refresh: the words for a night that has
 	## just ended because the chips ran out, else "".
-	# (Free spins waiting on a slot are still a round to play.)
-	if night_active() and chips() < 0.01 and jackpot_pending() <= 0.0 and int((ui.get("slots_free", {}) as Dictionary).get("left", 0)) <= 0 and not casino_round_live():
+	# Not while a bet is being taken (the lobby behind a computer's table hears
+	# the stake before the win lands). Free spins waiting are a round to play.
+	if night_active() and not _staking and chips() < 0.01 and jackpot_pending() <= 0.0 and int((ui.get("slots_free", {}) as Dictionary).get("left", 0)) <= 0 and not casino_round_live():
 		night_end()
 		return "Chips gone. Casino night is over."
 	return ""
@@ -12410,10 +12441,13 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 		_jackpot_bet(amount)   # (a Casino night's chips are outside the jackpot)
 	_guard_strict()
 	_casino_save()
+	_staking = true
 	flush_changes()
+	_staking = false
 	return true
 
 
+var _staking := false   # casino_stake is announcing a bet: its win isn't paid yet
 var casino_capped := false   # the last casino_pay hit the round limit (not just the jackpot cut)
 
 

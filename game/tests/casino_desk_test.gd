@@ -216,6 +216,21 @@ func _run() -> void:
 	_ok(nl._desk != null and not nl._desk.get("_out_b").visible and not nl._desk.get("_buy_b").visible and nl._desk.get("_jp_l").text == "", "night: no Buy chips, no Cash out and no jackpot on the house's chips")
 	await _settle(1.0)
 	_ok(g.night_active(), "night: still in play a moment later")
+	# All the night's chips on one drop: the night must not end between the
+	# stake leaving and the win landing (the lobby behind hears the stake).
+	nl._on_game("plinko")
+	await _settle(1.0)
+	var pl = nl.hosted_game()
+	var pile: float = g.chips()
+	pl._bet.value = pile
+	nl._last_refresh_ms = -100000   # the lobby hears the stake at once, as after a quiet quarter second
+	pl._on_drop()
+	_ok(g.night_active() and g.chips() > 0.0, "night: an all-in drop's win stays in the night (%s of %s, night %s)" % [g.money_short(g.chips()), g.money_short(pile), str(g.night_active())])
+	await _settle(4.0)
+	nl.close_game()
+	await _settle(0.5)
+	g.ui.erase("casino_recent")   # (the lobby check below wants no Continue yet)
+	g.counters.erase("cg")
 	main.show_page(0)
 	await _settle(0.6)
 	# The sidebar follows Game from Main's 1 s timer, so it may lag a moment on a slow machine: poll, with a generous deadline.
