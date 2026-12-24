@@ -812,6 +812,25 @@ func _hunt_c(g, main) -> void:
 	b2["wait"] = "4 min"
 	_ok(AwayBrief.key([], b1) != AwayBrief.key([], b2), "away brief: a changed wait changes the key, so the row is rewritten")
 	# C9: a Rush claim row says what the Earn chip says
+	# A long reward name wraps on a narrow phone, never "..."; a short one keeps the usual height.
+	if not root.get_node("Kit").desktop:
+		var cl2 := ClaimList.new()
+		var hold := Control.new()
+		root.add_child(hold)
+		var rows2: Array = []
+		for t2 in ["Refit the corner shop done", "Tap 50"]:
+			var r2: Control = cl2._row({"key": "x", "kind": "job", "title": t2, "amount": 1.0e6})
+			hold.add_child(r2)
+			r2.size = Vector2(225 if rows2.is_empty() else 360, 0)
+			rows2.append(r2)
+		for f2 in 6:
+			await process_frame
+		var tl: Label = rows2[0].title_l
+		_ok(tl.get_line_count() > 1 and tl.get_visible_line_count() == tl.get_line_count() and tl.size.y > 20.0 and rows2[0].size.y > rows2[1].size.y,
+			"claim row: a long name wraps and the row grows (%d lines, %d high, a short one %d)" % [tl.get_line_count(), rows2[0].size.y, rows2[1].size.y])
+		_ok(absf(rows2[1].custom_minimum_size.y - root.get_node("Kit").row_h(true)) < 8.0, "claim row: a short name keeps the usual height (%d, usual %d)" % [rows2[1].custom_minimum_size.y, root.get_node("Kit").row_h(true)])
+		hold.queue_free()
+		cl2.free()
 	_ok(ClaimList.boost_text("rush").begins_with("×2 companies, rent"), "claim row: Rush says companies and rent (%s)" % ClaimList.boost_text("rush"))
 	# C10: the goal lines say Tap on a phone
 	_ok(not Data.goal_how("boost").contains("Press") and not Data.goal_how("expand").contains("Press") and not Data.goal_how("level").contains("Press"), "goal lines: Tap, not Press, on a phone")

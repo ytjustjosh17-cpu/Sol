@@ -248,9 +248,16 @@ func _row(r: Dictionary) -> Control:
 	var kind := String(r.get("kind", ""))
 	var row := Row.new({"ach": "trophy", "goal": "goal", "streak": "star", "season": "sparkle", "days": "clock", "term": "lock", "job": "business"}.get(kind, "star"), "", false)
 	(row.lead as Icon).set_style(UI.TEXT, true)
-	row.title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.title_l.clip_text = true
+	if Kit.desktop:
+		row.title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		row.title_l.clip_text = true
+	else:
+		# A long name wraps and the row grows with it (Extra text on a small phone), never "...".
+		row.title_l.clip_text = false
+		row.title_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		row.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.grow_to_fit()
 	var boost := String(r.get("boost", ""))
 	var val := "+" + Game.money_short(float(r.get("amount", 0.0)))
 	if boost != "":

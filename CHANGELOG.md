@@ -19,6 +19,7 @@
 - Landfall: pulling an attack back takes a second tap, and the first says how many troops it costs. One tap used to do it with no warning on a phone.
 - Bank: terms compare by what they earn in a week, renewed with all they paid back ("+30% · +527% a week, renewed"). "34% a day" made 7 days look best even when renewing a 1-day term pays more.
 - The casino company's House edge no longer says "0% earned" before it has a result.
+- A long reward name wraps on a small phone with big text. It was cut short.
 
 ## Bug hunt round 4: plans, small phones, time away
 
