@@ -19,6 +19,8 @@
 - Earn, the casino lobby, the Rebirth map, Items, roulette and slots ask far less of the graphics chip. They look the same.
 - Plinko stays smooth with hundreds of balls in the air.
 
+Released as v1.12.8.
+
 ## A tree you steer, and calmer pages
 
 - Spend points now asks where: a bit of each, or all in one branch, with what each choice gives. Nothing closes for good.
