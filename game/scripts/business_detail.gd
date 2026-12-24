@@ -969,6 +969,8 @@ func _refresh_condition() -> void:
 	# A narrow column (Extra text on a 320 phone): two short lines, so the row
 	# never grows wider than the page.
 	_service_btn.text = "Service" + ("\n" if not _desk and Kit.column_width() < 300.0 else " · ") + Game.money_short(cost)
+	if not _desk:
+		_service_btn.custom_minimum_size.y = 60 if "\n" in _service_btn.text else 48
 	PriceChip.paint(_service_btn, PriceChip.state(Game.cash >= cost))
 
 
@@ -990,7 +992,10 @@ func _refresh_upgrade() -> void:
 	_up_change.visible = inc > 0.0
 	var cost := float(nx["cost"])
 	var up_gain := Game.biz_income_after_up(id) - inc
-	_up_change.text = "+%s /h" % Game.money_short(up_gain) + BusinessPage.back_text(cost, up_gain)   # before and after are in its sheet
+	var back := BusinessPage.back_text(cost, up_gain)
+	if not _desk:
+		back = back.replace(" · ", "\n")   # its own line: beside the price it left a lone "d" on the next
+	_up_change.text = "+%s /h" % Game.money_short(up_gain) + back   # before and after are in its sheet
 	_up_btn.visible = true
 	_up_btn.text = Game.money_short(cost)
 	var ready := bool(nx["ready"])

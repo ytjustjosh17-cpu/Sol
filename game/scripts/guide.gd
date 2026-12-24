@@ -617,6 +617,7 @@ func _place_card() -> void:
 	var y := foot - 12.0 - _card.size.y
 	if _ring.size != Vector2.ZERO and Rect2(x, y, w, _card.size.y).grow(8.0).intersects(_ring):
 		y = _ring.position.y - 16.0 - _card.size.y   # never cover what it points at
+	x = maxf(4.0, minf(x, size.x - 12.0 - _card.size.x))   # its words can need more than the art's width
 	_card.position = Vector2(x, maxf(4.0, y))
 
 

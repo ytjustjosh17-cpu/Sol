@@ -186,6 +186,9 @@ func _gui_input(e: InputEvent) -> void:
 	var mm := e as InputEventMouseMotion
 	if mm == null:
 		return
+	if (_drag or _rs != 0) and Kit.let_go(mm):
+		_drag = false
+		end_resize()
 	if _rs != 0:
 		resize_to(mm.global_position)
 		accept_event()
@@ -379,7 +382,9 @@ class Grip:
 			accept_event()
 			return
 		var mm := e as InputEventMouseMotion
-		if mm != null and win.resizing():
+		if mm != null and win.resizing() and Kit.let_go(mm):
+			win.end_resize()
+		elif mm != null and win.resizing():
 			win.resize_to(mm.global_position)
 			accept_event()
 

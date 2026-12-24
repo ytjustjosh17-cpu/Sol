@@ -149,7 +149,7 @@ func _run() -> void:
 		_ok(bd._up_title.text == "Upgrade %d of 5" % (lvl0 + 1) and bd._up_name.text != "", "%s: next-upgrade card names the step (%s)" % [tag, bd._up_name.text])
 		# a3 H2: one fact on the card (what it adds, the game's own number); before and after sit in its sheet.
 		var up_more: float = g.biz_income_after_up("shop") - g.biz_income("shop")
-		var up_add: String = "+%s /h · back in %s" % [g.money_short(up_more), load("res://scripts/business_page.gd").payback_text(float(g.biz_up_next("shop")["cost"]), up_more)]
+		var up_add: String = "+%s /h\nback in %s" % [g.money_short(up_more), load("res://scripts/business_page.gd").payback_text(float(g.biz_up_next("shop")["cost"]), up_more)]
 		_ok(bd._up_change.text == up_add and bd.find_child("UpgradeInfo", true, false) != null, "%s: card shows what the upgrade adds (%s)" % [tag, bd._up_change.text])
 		bd.scroll.ensure_control_visible(bd._up_btn)
 		await create_timer(0.3).timeout

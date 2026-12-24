@@ -101,7 +101,7 @@ func _split(area: Rect2) -> Array:
 	## and the picture still has room beside them (the Camera on the smallest
 	## phone is short and narrow: under, with shorter sliders).
 	var w := COL_W * 3.0 + 24.0
-	var side := (area.size.y < 420.0 or area.size.x > area.size.y * 1.2) and area.size.x - w - 12.0 >= 120.0
+	var side := (area.size.y < 420.0 or area.size.x > area.size.y * 1.2) and area.size.x - w - 12.0 >= (120.0 if area.size.y >= 190.0 else 72.0)   # (split screen: under it there is no height left for the picture)
 	if side:
 		return [Rect2(area.position, Vector2(area.size.x - w - 12.0, area.size.y)), Rect2(area.end.x - w, area.position.y, w, area.size.y)]
 	var h := clampf(area.size.y * 0.36, 150.0, 220.0)

@@ -626,7 +626,11 @@ func _on_node_added(n: Node) -> void:
 		b.set_meta("kit_hooked", true)   # rows re-added to a list would stack hooks
 		if not (desktop and _in_button(b)):
 			b.mouse_filter = Control.MOUSE_FILTER_PASS
-		b.button_down.connect(func(): _down_btn = b)
+		b.button_down.connect(func():
+			_down_btn = b
+			if not desktop and _too_soon(b):
+				dragged = true
+				_cancel_press())
 		if not b.has_theme_stylebox_override("disabled") and b.has_theme_stylebox_override("normal"):
 			b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))
 		if desktop:
@@ -699,6 +703,29 @@ func _input(e: InputEvent) -> void:
 		if e.position.distance_to(_press_pos) > DRAG_PX:
 			dragged = true
 			_cancel_press()
+
+
+const PAGE_GUARD_MS := 450   # as long as main.push drops a second page for
+var _new_page: Control
+var _new_page_ms := -100000
+
+
+func page_opened(p: Control) -> void:
+	## A page is sliding in over the one that was tapped (main.push).
+	_new_page = p
+	_new_page_ms = Time.get_ticks_msec()
+
+
+func _too_soon(b: Node) -> bool:
+	## The second tap of a double tap on a row lands on the page it opened: a
+	## company's "+1" was bought that way. A drag from there still scrolls.
+	return Time.get_ticks_msec() - _new_page_ms < PAGE_GUARD_MS and is_instance_valid(_new_page) and _new_page.is_ancestor_of(b)
+
+
+func let_go(m: InputEventMouseMotion) -> bool:
+	## A computer: a drag's motion with the left button already up. Its release
+	## never came (the page was hidden mid-drag by a section key): end the drag.
+	return desktop and (m.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0
 
 
 func _cancel_press() -> void:
@@ -1212,6 +1239,7 @@ func _focus_dialog(root: Control, first: Control) -> void:
 	## its own buttons only. Without it, focus stayed on the page behind, so
 	## Enter pressed a hidden button and Tab never reached the dialog.
 	var opener := get_viewport().gui_get_focus_owner()
+	root.tree_exiting.connect(func(): _refocus(int(root.get_meta("page_opener", 0))))   # opened from another dialog, now gone
 	if opener != null and not root.is_ancestor_of(opener):
 		# Closed, the dialog hands the focus back to what had it (the next Tab
 		# carries on from there, not from the top of the page). By id: a
@@ -1265,8 +1293,18 @@ func _focus_dialog(root: Control, first: Control) -> void:
 	want.grab_focus()
 
 
-static func _refocus(oid: int) -> void:
+func _refocus(oid: int) -> void:
+	## A dialog closed: the focus goes back to what had it. Not while another
+	## dialog is up (Delete, opened from a save's sheet): that one keeps the
+	## keyboard and hands it back when it closes. The page behind once took it,
+	## and Enter pressed a hidden button there.
+	if oid == 0:
+		return
 	var o = instance_from_id(oid)
+	var top = _stack.back()["root"] if not _stack.is_empty() else null
+	if o is Node and top is Node and is_instance_valid(top) and not (top as Node).is_ancestor_of(o):
+		(top as Node).set_meta("page_opener", oid)
+		return
 	if o is Control and is_instance_valid(o) and (o as Control).is_inside_tree() and (o as Control).is_visible_in_tree() and (o as Control).focus_mode != Control.FOCUS_NONE:
 		(o as Control).grab_focus.call_deferred()
 
@@ -1396,7 +1434,13 @@ func _sheet_rest(h: float, scr: Vector2) -> float:
 func _refit_sheets() -> void:
 	## The phone turned with a pop-up open: resize and re-centre each card for
 	## the new screen (its content, typed amounts and scroll stay as they are).
-	await get_tree().process_frame
+	# Twice: words that wrap to the new width are only as tall as they need a frame later.
+	for i in 2:
+		await get_tree().process_frame
+		_refit_sheets_now()
+
+
+func _refit_sheets_now() -> void:
 	var scr := screen()
 	for it in _stack:
 		if it.has("card") and is_instance_valid(it["card"]):
@@ -1413,9 +1457,12 @@ func _refit_sheets() -> void:
 		var old_inner := panel.size.x - pad * 2.0
 		var sw := sheet_width(bool(panel.get_meta("wide_sheet", false)))
 		var new_inner := sw - pad * 2.0
-		for ch in col.get_children():
-			if ch is Control and absf((ch as Control).custom_minimum_size.x - old_inner) < 1.0:
+		for ch in col.find_children("*", "Control", true, false):
+			var cw := (ch as Control).custom_minimum_size.x
+			if absf(cw - old_inner) < 1.0:
 				(ch as Control).custom_minimum_size.x = new_inner
+			elif cw > new_inner and cw < old_inner:   # words inside a box in the sheet (Rakeback on a fold's cover)
+				(ch as Control).custom_minimum_size.x = maxf(48.0, cw - (old_inner - new_inner))
 		col.size.x = new_inner
 		var inner := col.get_combined_minimum_size().y
 		var avail := scr.y - top_inset - bottom_inset - 24.0

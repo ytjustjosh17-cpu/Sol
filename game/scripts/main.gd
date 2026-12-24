@@ -350,6 +350,7 @@ func push(p: Control, from_tab := false) -> void:
 		_slide_into_pane(p, null if under == _pages[_current] else under)
 		return
 	p.position.x = w
+	Kit.page_opened(p)
 	if p.has_method("entered"):
 		p.entered.call_deferred()
 	# Building a page can take a frame; start the slide after it so the
@@ -362,8 +363,9 @@ func push(p: Control, from_tab := false) -> void:
 	t.pause()
 	_play_after_build(t)
 	t.chain().tween_callback(func():
-		# Only hide the page underneath if this page is still on top.
-		if is_instance_valid(under) and not _stack.is_empty() and _stack.back() == p:
+		# Only hide the page underneath while this page is open (another may
+		# be on top of it by now: a slow phone still slid when it came).
+		if is_instance_valid(under) and _stack.has(p):
 			under.visible = false)
 
 
@@ -410,7 +412,7 @@ func _slide_into_pane(p: Control, prev: Control) -> void:
 	t.pause()
 	_play_after_build(t)
 	t.chain().tween_callback(func():
-		if prev != null and is_instance_valid(prev) and not _stack.is_empty() and _stack.back() == p:
+		if prev != null and is_instance_valid(prev) and _stack.has(p):
 			prev.visible = false)
 
 

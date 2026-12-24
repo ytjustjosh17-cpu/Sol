@@ -24,6 +24,7 @@ extends CasinoGame
 ## shown on screen lag behind until the ball settles.
 
 const ROW_H := 48.0
+const ROW_LOW := 44.8   # rows go this low (47 dp) if that saves a scroll
 const GAP := 3.0
 const ROW_MAX := 64.0   # rows grow to fill the felt, up to this
 const MAT_COLS := 6
@@ -392,7 +393,9 @@ func _set_grid(cols: int, rows: int) -> void:
 	## than 48 px rows, so a very short screen scrolls rather than squashes.
 	_cols = cols
 	var room := _mat_scroll.size.y
-	_row_h = clampf((room - GAP * float(rows + 1)) / float(rows), ROW_H, ROW_MAX)
+	_row_h = clampf((room - GAP * float(rows + 1)) / float(rows), ROW_LOW, ROW_MAX)
+	if _row_h < ROW_H and float(rows) * _row_h + float(rows + 1) * GAP > room + 0.5:
+		_row_h = ROW_H   # it scrolls anyway
 	var need := float(rows) * _row_h + float(rows + 1) * GAP
 	_pad_y = maxf(0.0, floorf((room - need) * 0.5))
 	if absf(_mat.custom_minimum_size.y - need) > 0.5:
@@ -414,7 +417,8 @@ func _layout_mat() -> void:
 	for k in _cells.keys():
 		(_cells[k] as Button).visible = (_tab_of(k) == 0) == nums
 	if nums:
-		var land := beside
+		# A low felt upright (a square fold) takes the sideways mat: a row less.
+		var land := beside or (not Kit.desktop and _mat.size.x >= 400.0 and _mat_scroll.size.y < 7.0 * ROW_LOW + 8.0 * GAP)
 		var x0 := 1 if land else 0
 		var y0 := 0 if land else 1
 		_set_grid(MAT_COLS + x0, 6 + y0)

@@ -885,6 +885,9 @@ var _d_inc: DeskTable      # income by source
 var _inc_dots := {}
 
 
+var _head_more: Array = []   # the header's extra buttons: they go while a side pane leaves the title no room
+
+
 func _build_desk() -> void:
 	scroll.visible = false   # the view lays itself out
 	var root := HBoxContainer.new()
@@ -920,11 +923,13 @@ func _build_desk() -> void:
 		cb.pressed.connect(func(): push_page.emit(SavesPage.new()))
 		cb.mouse_entered.connect(func(): cb.tooltip_text = CloudSync.status_line())
 		header_right.add_child(cb)
+		_head_more.append(cb)
 	var mb := DeskUI.button("Move", "plain")   # 1.12: Move to another device
 	mb.name = "MoveButton"
 	mb.tooltip_text = MoveDevice.TITLE
 	mb.pressed.connect(MoveDevice.open)
 	header_right.add_child(mb)
+	_head_more.append(mb)
 	_host = Control.new()
 	_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_host.clip_contents = true
@@ -937,6 +942,9 @@ func _build_desk() -> void:
 	_show_view(desk_view)
 
 
+const HEAD_MORE_W := 760.0   # desktop-ok
+
+
 func _fit_side() -> void:
 	## The view keeps the shared content rule: the gutter on the left, at
 	## most Kit.DESK_CONTENT_MAX wide, like every other section.
@@ -944,6 +952,8 @@ func _fit_side() -> void:
 		var sides := Kit.desk_sides(size.x, in_inspector())
 		_view_root.offset_left = sides.x
 		_view_root.offset_right = -sides.y
+		for b in _head_more:
+			(b as Control).visible = size.x >= HEAD_MORE_W
 
 
 func _fit_column() -> void:

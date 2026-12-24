@@ -267,6 +267,9 @@ func _scroll_room() -> float:
 	return maxf(0.0, size.x - scroll.offset_left + scroll.offset_right)
 
 
+var _turns := 0
+
+
 func _unstick_scroll() -> void:
 	## A turn or a fold while this page was wider (the Bank's columns in the
 	## side pane) can leave the scroll wider than the page: Godot clamped it to
@@ -282,6 +285,13 @@ func _unstick_scroll() -> void:
 		var r := scroll.offset_right
 		scroll.offset_right = r - 1.0
 		scroll.offset_right = r
+	# Turned and back, the scroll kept the sideways content's range (Records
+	# and Head office wouldn't scroll at all): sort it once more, settled.
+	_turns += 1
+	var turn := _turns
+	await get_tree().create_timer(0.3).timeout
+	if turn == _turns and is_instance_valid(scroll):
+		scroll.queue_sort()
 
 
 func _split_on() -> bool:

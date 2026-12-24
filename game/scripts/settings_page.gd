@@ -1501,7 +1501,11 @@ class DeskSlider:
 			accept_event()
 			return
 		var mm := e as InputEventMouseMotion
-		if mm != null and _drag:
+		if mm != null and _drag and Kit.let_go(mm):
+			_drag = false
+			queue_redraw()
+			committed.emit(value)
+		elif mm != null and _drag:
 			_from_x(mm.position.x)
 			accept_event()
 

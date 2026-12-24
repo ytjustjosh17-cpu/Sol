@@ -99,7 +99,7 @@ static func wrap_row(r: Row, title := true) -> void:
 	r.set_meta("fixed_h", true)
 	var fit := func():
 		if is_instance_valid(r):
-			r.custom_minimum_size.y = maxf(Kit.row_h(r.sub_l.visible), r._m.get_combined_minimum_size().y)
+			r.custom_minimum_size.y = maxf(Kit.row_h(r.sub_l.visible), r._m.get_combined_minimum_size().y + (6.0 if Kit.desktop else 16.0))
 	r._m.minimum_size_changed.connect(fit)
 	fit.call_deferred()
 

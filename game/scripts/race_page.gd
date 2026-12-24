@@ -354,12 +354,19 @@ class RunnerRow extends Button:
 		for rn in RaceMath.RUNNERS:
 			if f.get_string_size(String(rn[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > room:
 				fs = 13
+		var odds_t := RacePage.odds_text(odds) if narrow else "pays " + RacePage.odds_text(odds)   # narrow: the odds alone
+		if " " in nm and f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			# Extra text sideways: the name on two lines, the odds under it.
+			var cut := nm.find(" ")
+			draw_string(f, Vector2(tx, size.y * 0.32), nm.left(cut), HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.TEXT)
+			draw_string(f, Vector2(tx, size.y * 0.58), nm.substr(cut + 1), HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.TEXT)
+			draw_string(UI.REG, Vector2(tx, size.y * 0.86), odds_t, HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.GOLD if picked else UI.SUB)
+			return
 		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 				nm = nm.substr(0, nm.length() - 1)
 			nm = nm.strip_edges() + "..."
 		draw_string(f, Vector2(tx, size.y * 0.45), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.TEXT)
-		var odds_t := RacePage.odds_text(odds) if narrow else "pays " + RacePage.odds_text(odds)   # narrow: the odds alone
 		draw_string(UI.REG, Vector2(tx, size.y * 0.8), odds_t, HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.GOLD if picked else UI.SUB)
 
 
@@ -392,8 +399,12 @@ class RunnerRow extends Button:
 		var odds_t := RacePage.odds_text(odds)
 		var ofs := int(clampf(size.y * 0.5, 22.0, 34.0))
 		var ow := UI.DISPLAY.get_string_size(odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
+		var low := UI.SEMI.get_string_size(String(RaceMath.RUNNERS[index][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x > cell.end.x - 20.0 - ow - plate.end.x - 12.0
+		if low:
+			ofs = 18
+			ow = UI.DISPLAY.get_string_size(odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
 		var ox := cell.end.x - 12.0 - ow
-		var oy := size.y * 0.5 + ofs * 0.36
+		var oy := size.y * 0.5 + ofs * 0.36 if not low else cell.end.y - 8.0
 		# Lit figures: a soft amber bloom, then the digits.
 		draw_string_outline(UI.DISPLAY, Vector2(ox, oy), odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, 6, Color(UI.BULB_ON, 0.14 if picked else 0.08))
 		draw_string(UI.DISPLAY, Vector2(ox, oy), odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, UI.BULB_ON if picked else UI.BULB_ON.lerp(UI.SUB, 0.3))
@@ -402,6 +413,12 @@ class RunnerRow extends Button:
 		var nm := String(RaceMath.RUNNERS[index][0])
 		var fs := 16
 		var f: Font = UI.SEMI
+		if low:
+			# A small window: the name on top, the odds under it.
+			draw_string(f, Vector2(tx, cell.position.y + 18.0), nm, HORIZONTAL_ALIGNMENT_LEFT, cell.end.x - 6.0 - tx, 13, UI.IVORY if picked else UI.TEXT)
+			if picked and win > 0.0:
+				draw_string(UI.REG, Vector2(tx, cell.end.y - 9.0), Game.money_short(win), HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.BRASS_HI)
+			return
 		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 			fs = 14
 		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:

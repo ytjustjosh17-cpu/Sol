@@ -621,7 +621,11 @@ func _gui_input(e: InputEvent) -> void:
 				_release(b.position)
 		return
 	var m := e as InputEventMouseMotion
-	if m != null and _down:
+	if m != null and _down and Kit.let_go(m):
+		_down = false
+		if state == PLAY:
+			_release(m.position)
+	elif m != null and _down:
 		accept_event()
 		_down_pos = m.position
 		if state == PLAY:

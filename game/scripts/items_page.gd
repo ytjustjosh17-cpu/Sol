@@ -220,7 +220,7 @@ func refresh() -> void:
 			_casino_row.grow_to_fit()
 	else:
 		_casino_row.set_texts("Casino", Game.casino_lock_words(), "")
-		if Kit.narrow():
+		if not Kit.desktop:
 			_casino_row.wrap_sub()
 	_casino_row.lead.modulate.a = 1.0 if open else 0.35
 	_casino_chev.visible = open
@@ -460,8 +460,8 @@ class CollectionPage extends Page:
 		body.add_child(ip)
 		_dk_t = DeskTable.new([
 			{"key": "name", "title": "Item", "min": 100, "semibold": true, "sortable": false},
-			{"key": "price", "title": "Price", "width": 80, "align": "right", "sortable": false},
-			{"key": "act", "title": "", "width": 76, "align": "right", "sortable": false},
+			{"key": "price", "title": "Price", "width": 64, "align": "right", "sortable": false},
+			{"key": "act", "title": "", "width": 66, "align": "right", "sortable": false},
 		])
 		_dk_t.selectable = false
 		_dk_t.row_height = 48
@@ -590,6 +590,8 @@ const DK_ART := 112.0          # a set's art on its card
 const DK_LEFT_W := 340.0
 var _dk_stats: Array = []
 var _dk_how: Label   # the line under the figures: the bonus's base, how sets work
+var _dk_top_line: Control
+var _dk_top: BoxContainer     # the strip: the figures beside the next buy
 var _dk_split: BoxContainer
 var _dk_left: VBoxContainer
 var _dk_grid: GridContainer
@@ -622,8 +624,10 @@ func _build_desk() -> void:
 	# cheapest one you don't own in any set) as the page's one pale button.
 	var sp := DeskPanel.new("")
 	body.add_child(sp)
-	var row := Plain.desk_row(24)
+	var row := BoxContainer.new()   # stacked beside an open inspector (_dk_arrange)
+	row.add_theme_constant_override("separation", 24)
 	sp.body.add_child(row)
+	_dk_top = row
 	var stats := Plain.desk_row(24)
 	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(stats)
@@ -636,7 +640,8 @@ func _build_desk() -> void:
 	_dk_how = DeskUI.caption("")   # its words are the bonus's tooltip
 	_dk_how.visible = false
 	sp.body.add_child(_dk_how)
-	row.add_child(DeskUI.hairline(true))
+	_dk_top_line = DeskUI.hairline(true)
+	row.add_child(_dk_top_line)
 	var nx := VBoxContainer.new()
 	nx.add_theme_constant_override("separation", 4)
 	_dk_nx = nx
@@ -841,6 +846,11 @@ func _dk_arrange() -> void:
 	if _dk_split == null:
 		return
 	var cw := Plain.desk_width()
+	var tight := cw < 620.0   # the inspector is open on a small window
+	if _dk_top.vertical != tight:
+		_dk_top.vertical = tight
+		_dk_top.add_theme_constant_override("separation", 12 if tight else 24)
+		_dk_top_line.visible = not tight
 	var wide := cw >= DK_LEFT_W + 16.0 + 2.0 * DK_TILE_W + 12.0 + 32.0
 	_dk_nx.custom_minimum_size.x = 260.0 if cw >= 640.0 else 160.0   # r7: at 1024 the side panel covered the page's buttons
 	if int(wide) != _dk_wide:

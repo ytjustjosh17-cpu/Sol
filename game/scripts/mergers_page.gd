@@ -74,6 +74,7 @@ func build() -> void:
 			r.add_child(l)
 			var have := UI.label("", UI.FS_SECONDARY, UI.SUB)
 			have.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			have.size_flags_stretch_ratio = 1.6   # the longer words
 			have.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			have.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

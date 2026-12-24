@@ -426,6 +426,10 @@ func _build_home() -> void:
 	hero_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	hero_l.name = "Hero"
 	hv.add_child(hero_l)
+	var hcol := col
+	hero_l.minimum_size_changed.connect(func():
+		if is_instance_valid(hcol):
+			hcol.queue_sort.call_deferred())   # restored to a narrow window, its second line sat under Profile
 	# Your level and rank, and the way to the profile page.
 	profile_b = _btn("Profile", false)
 	profile_b.name = "ProfileBtn"
@@ -2838,7 +2842,9 @@ class SendBar:
 					pick(value_at(b.position.x))
 			return
 		var m := e as InputEventMouseMotion
-		if m != null and _drag:
+		if m != null and _drag and Kit.let_go(m):
+			_drag = false
+		elif m != null and _drag:
 			accept_event()
 			pick(value_at(m.position.x))
 

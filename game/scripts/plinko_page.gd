@@ -35,6 +35,9 @@ func build_game() -> void:
 	add_results_strip("plinko")
 	_board = Board.new()
 	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if not Kit.desktop:
+		_keep_board()
+		resized.connect(_keep_board)
 	_board.landed.connect(_on_landed)
 	area.add_child(_board)
 	pin_results(_board.pins, true)   # the last five stacked down the glass's right edge
@@ -98,6 +101,21 @@ func _pays() -> VBoxContainer:
 
 static func _num(m: float) -> String:
 	return ("%d" % int(m)) if m >= 10.0 or is_equal_approx(m, roundf(m)) else str(m)
+
+
+func _keep_board() -> void:
+	## Split screen: the page scrolls and the board keeps a playable height
+	## (it shrank to nothing). Taller pages fit everything without a scroll.
+	var h := 170.0 if _page_size().y < 480.0 else 0.0
+	if _board.custom_minimum_size.y != h:
+		_board.custom_minimum_size.y = h
+
+
+static func slot_num(m: float, gap: float) -> String:
+	## On a pay slot: ".6" where the slot is too narrow for "0.6" (a fold's
+	## cover: the middle ones ran together).
+	var t := _num(m)
+	return t.trim_prefix("0") if gap < 22.0 and t.begins_with("0.") else t
 
 
 func refresh() -> void:
@@ -296,7 +314,7 @@ class Board extends Control:
 		var vroom := 76.0 if not Kit.desktop else vtop + inset() + 20.0
 		# 18 px each side: the outer pegs and buckets clear the cabinet frame.
 		var gy := minf((size.x - side * 2.0) / float(slots), (size.y - vroom) / float(PlinkoMath.ROWS + 1))
-		var gx := minf((size.x - side * 2.0) / float(slots), gy * 1.8)
+		var gx := minf((size.x - side * 2.0) / float(slots), maxf(gy * 1.8, 24.0))   # never too narrow for "30×" (a split screen's low board)
 		var top := vtop + maxf(0.0, (size.y - vroom - gy * float(PlinkoMath.ROWS + 1)) * 0.5)
 		return {"gap": gx, "gy": gy, "top": top, "cx": size.x * 0.5}
 
@@ -476,7 +494,7 @@ class Board extends Control:
 			var lamp: Color = cols[0]
 			ci.draw_colored_polygon(UI.rounded_rect_poly(br.grow(6.0 + 4.0 * pulse), 12.0), Color(lamp.lerp(UI.BULB_ON, 0.5), 0.3 * pulse))
 			ci.draw_colored_polygon(UI.rounded_rect_poly(br, 6.0), Color(lamp.lerp(UI.BRASS_GLINT, 0.55), 0.75 * pulse))
-			ci.draw_string(f, Vector2(br.get_center().x - gap * 0.5, br.position.y + br.size.y * 0.5 + _lfs(gap) * 0.36), PlinkoPage._num(m), HORIZONTAL_ALIGNMENT_CENTER, gap, _lfs(gap), UI.INK)
+			ci.draw_string(f, Vector2(br.get_center().x - gap * 0.5, br.position.y + br.size.y * 0.5 + _lfs(gap) * 0.36), PlinkoPage.slot_num(m, gap), HORIZONTAL_ALIGNMENT_CENTER, gap, _lfs(gap), UI.INK)
 			var life := 1.0 - fl / (0.9 if big else 0.6)
 			var rad := (gap * 0.55) + life * gap * (1.0 if big else 0.5)
 			ci.draw_arc(br.get_center(), rad, 0.0, TAU, 40, Color(UI.BULB_ON if m >= 1.0 else UI.SUB, 0.45 * (1.0 - life)), 1.5, true)
@@ -565,7 +583,7 @@ class Back extends Control:
 			if m >= 10.0:
 				draw_colored_polygon(UI.rounded_rect_poly(br.grow(3.0), 9.0), Color(UI.BULB_ON, 0.12))   # the big edges glow even at rest
 			var lfs := Board._lfs(gap)
-			draw_string(f, Vector2(br.get_center().x - gap * 0.5, br.position.y + br.size.y * 0.5 + lfs * 0.36), PlinkoPage._num(m), HORIZONTAL_ALIGNMENT_CENTER, gap, lfs, cols[1])
+			draw_string(f, Vector2(br.get_center().x - gap * 0.5, br.position.y + br.size.y * 0.5 + lfs * 0.36), PlinkoPage.slot_num(m, gap), HORIZONTAL_ALIGNMENT_CENTER, gap, lfs, cols[1])
 
 
 class Fx extends Control:

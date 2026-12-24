@@ -141,6 +141,13 @@ func _key(down_now: bool) -> void:
 func _parts(r: Rect2) -> Array:
 	## [monitor, timeline] in stage coords: the timeline low (near the
 	## thumb), the monitor centred in the room above it.
+	if _low(r):
+		# A split screen or a phone sideways: the shot beside the timeline.
+		var h := r.size.y - 12.0
+		var w := minf(h * 16.0 / 9.0, r.size.x * 0.4)
+		var th := minf(132.0, r.size.y)
+		var m := Rect2(r.position.x + 6.0, r.get_center().y - w * 4.5 / 16.0, w, w * 9.0 / 16.0)
+		return [m, Rect2(m.end.x + 14.0, r.get_center().y - th * 0.5, r.end.x - m.end.x - 14.0, th)]
 	var tl_h := 132.0
 	var tl := Rect2(r.position.x, r.end.y - tl_h - minf(40.0, r.size.y * 0.06), r.size.x, tl_h)
 	var room := tl.position.y - r.position.y - 40.0
@@ -150,10 +157,14 @@ func _parts(r: Rect2) -> Array:
 	return [mon, tl]
 
 
+static func _low(r: Rect2) -> bool:
+	return r.size.y < 260.0 and r.size.x > r.size.y * 1.6
+
+
 func cut_point() -> Vector2:
 	## Where the playhead meets the video track, in game coords (hits pop there).
 	var tl: Rect2 = _parts(Rect2(Vector2.ZERO, stage_rect.size))[1]
-	return stage_rect.position + Vector2(tl.position.x + tl.size.x * 0.28, tl.position.y + 40.0)
+	return stage_rect.position + Vector2(tl.position.x + tl.size.x * 0.28, tl.position.y + (40.0 if tl.size.y >= 132.0 else tl.size.y * 0.5))
 
 
 func word_at(at: Vector2) -> Vector2:
@@ -209,7 +220,7 @@ func _monitor(cv: Control, m: Rect2, pulse: float) -> void:
 	if shot > 0 and pulse > 0.6:
 		cv.draw_rect(m, Color(UI.TEXT, 0.12 * (pulse - 0.6) / 0.4))
 	var nb := _next_click - 1
-	for i in 4:
+	for i in (0 if _low(r) else 4):   # no room under a small picture; its frame still flashes
 		var on := playing() and nb >= 0 and nb % 4 == i
 		var dp := Vector2(m.get_center().x + (i - 1.5) * 18.0, m.end.y + 20.0)
 		cv.draw_circle(dp, 4.0 + (0.0 if reduced or not on else 1.5 * pulse), UI.TEXT if on else UI.TRACK)
@@ -224,21 +235,28 @@ func _timeline(cv: Control, tl: Rect2, pulse: float) -> void:
 	var ruler := Rect2(tl.position.x, tl.position.y, tl.size.x, 18.0)
 	var v1 := Rect2(tl.position.x, tl.position.y + 22.0, tl.size.x, 44.0)
 	var a1 := Rect2(tl.position.x, v1.end.y + 6.0, tl.size.x, 40.0)
+	var short := tl.size.y < 132.0   # the cuts matter most: only the video track
+	if short:
+		v1 = Rect2(tl.position.x, tl.get_center().y - 22.0, tl.size.x, 44.0)
 	var tg := gap()
 	# The ruler: a tick every half beat, scrolling.
 	var shift := fposmod(-pt / tg * px, px * 0.5)
 	var hx := ruler.position.x + shift - px
 	var n := 0
-	while hx < ruler.end.x:
-		cv.draw_line(Vector2(hx, ruler.end.y - 6.0), Vector2(hx, ruler.end.y), Color(UI.TEXT, 0.25), 1.0)
+	while hx < ruler.end.x and not short:
+		if hx >= tl.position.x:
+			cv.draw_line(Vector2(hx, ruler.end.y - 6.0), Vector2(hx, ruler.end.y), Color(UI.TEXT, 0.25), 1.0)
 		hx += px * 0.25
 		n += 1
-	cv.draw_line(Vector2(tl.position.x, ruler.end.y), Vector2(tl.end.x, ruler.end.y), Color(UI.TEXT, 0.12), 1.0)
+	if not short:
+		cv.draw_line(Vector2(tl.position.x, ruler.end.y), Vector2(tl.end.x, ruler.end.y), Color(UI.TEXT, 0.12), 1.0)
 	cv.draw_rect(v1, UI.WINDOW)
-	cv.draw_rect(a1, UI.WINDOW)
+	if not short:
+		cv.draw_rect(a1, UI.WINDOW)
 	var fs := Kit.fs_caption()
 	cv.draw_string(UI.SEMI, Vector2(v1.position.x + 6.0, v1.position.y + UI.SEMI.get_ascent(fs) + 2.0), "V1", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.DIM)
-	cv.draw_string(UI.SEMI, Vector2(a1.position.x + 6.0, a1.position.y + UI.SEMI.get_ascent(fs) + 2.0), "A1", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.DIM)
+	if not short:
+		cv.draw_string(UI.SEMI, Vector2(a1.position.x + 6.0, a1.position.y + UI.SEMI.get_ascent(fs) + 2.0), "A1", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.DIM)
 	# Where a beat sits on screen: by time, at the playhead now.
 	var x_of := func(at: float) -> float: return cut_x + (at - pt) / tg * px
 	# Clips: one between each pair of cuts, shaded in turn.
@@ -257,7 +275,7 @@ func _timeline(cv: Control, tl: Rect2, pulse: float) -> void:
 	# Audio: a soft wave with a spike on each beat.
 	var mid_y := a1.get_center().y
 	var x := a1.position.x
-	while x < a1.end.x:
+	while x < a1.end.x and not short:
 		var at: float = pt + (x - cut_x) / px * tg
 		var b := 0.0
 		for i in BEATS:
@@ -270,7 +288,7 @@ func _timeline(cv: Control, tl: Rect2, pulse: float) -> void:
 	# The cuts: a line on the video track at each beat, judged ones marked.
 	for i in BEATS:
 		var bx: float = x_of.call(float(beats[i]))
-		if bx < tl.position.x - 10.0 or bx > tl.end.x + 4.0:
+		if bx < tl.position.x - (0.0 if _low(Rect2(Vector2.ZERO, stage_rect.size)) else 10.0) or bx > tl.end.x + 4.0:
 			continue
 		var m := float(marks[i])
 		var col := Color(UI.TEXT, 0.9)
