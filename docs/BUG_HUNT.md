@@ -222,3 +222,24 @@ Counts after removing repeats: 2 high, 11 medium, about 25 low. No working explo
 | K11 | medium | Goals | Claim names cut at 320 | fixed by the run plan helper (1.12.13) |
 | K12 | low | Many | Away card name, "-0%", fold-cover medal and Compare lines | fixed |
 | K13 | low | Many | Crash and poker leave silently; camera's stale weak-take card; Power supply price; tip card under the leave box; row padding; Convert under the fade; "QA" in capitals | left (low, next round) |
+
+## Wave 6: 6 testers (round 6, fresh eyes, on 1.12.14's code)
+
+A returning phone player, tablet and sideways turns, a late-game player, a keyboard computer player, a second exploit hunter and a settings and accessibility pass.
+
+Counts after removing repeats: 9 high, about 12 medium, about 20 low. No money exploit; the restore guard blocked real recovery.
+
+| ID | Sev | Area | Bug | Status |
+|---|---|---|---|---|
+| L1 | high | Saves | "Use the cloud's game" on a second device was always refused | fixed (shipped alone) |
+| L2 | high | Saves | Older copies were all refused after 10 minutes | fixed: allowed on their own device, not past a bet, trade, recording, upload or rebirth; each risky item audited and tested |
+| L3 | high | Computer | A question with no main button left the keyboard on the page: Enter pressed a hidden Buy, Tab couldn't reach the question | fixed |
+| L4 | high | Tablet | Turning moved open pages and counted as leaving: Casino night ended, poker stuck, blackjack stood, crash cashed out | fixed |
+| L5 | high | Landfall | After a turn mid-match it shrank to a corner | fixed |
+| L6 | medium | Saves | A restore changed this device's settings and kept the old text size layout | fixed |
+| L7 | medium | Computer | Tab to the sidebar under a question; spend and restore questions defaulted to the costly choice; tree arrows panned while moving focus; focus not returned | fixed |
+| L8 | medium | Earn | The away card's line with a loan was cut | fixed (Got it goes under) |
+| L9 | medium | Big numbers | "QA" and "E14" in capitals on Business and company figures | fixed |
+| L10 | medium | Casino | Video poker's pay table names cut at Extra text | fixed |
+| L11 | low | Many | Coin lock undone by an older code; Records "0.0 days"; Rivals key with scientific numbers; pasted "s2" code | fixed |
+| L12 | low | Many | PC Tab order starts at desktop icons; property title cut in the inspector; Buy toast and best-buy row wording; daily gift amounts after a return; late-game Mastery has no buy max; Rivals end at about £7Qi | left (low or design, next round) |

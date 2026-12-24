@@ -1,5 +1,13 @@
 # Changelog
 
+## Bug hunt round 6: keyboard, turning, older copies
+
+- Saves: you can go back to an older copy made on this device. A bet, trade, recording, upload or rebirth still can't be undone, the game you have now is kept as a copy, and the question says what you lose. A copy that can't be used is greyed with why.
+- On a computer, a question takes the keyboard: Enter never presses a button on the page behind it, Tab stays inside it, and focus comes back after. Enter means "Not yet" or "Cancel" on spending points and replacing a game.
+- Turning a tablet no longer counts as leaving: a Casino night, a blackjack or poker hand, a crash climb, autospin and a camera take carry on. Landfall fills the screen after a turn.
+- A restore keeps this device's text size, sound, motion and number settings.
+- The away card's long line (with a loan) is shown in full.
+- Business and company figures keep "Qa" and "e14" in small letters. Records shows minutes for a short run. Video poker's pay table fits at Extra text.
 ## Compare the tree
 
 - Rebirth on a phone has a Compare button: the cheapest next node in each branch, what it gives and its price, in one list. A tap opens the node; it never buys.

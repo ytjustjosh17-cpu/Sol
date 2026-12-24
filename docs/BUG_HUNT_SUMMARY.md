@@ -1,10 +1,12 @@
 # Bug hunt: what we found and fixed
 
-Five rounds. 58 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Six rounds. 64 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- The away card's line with a loan shows in full.
+- A restore keeps your text size and sound settings.
 - Long messages show their words again.
 - The daily gift box keeps showing what it paid.
 - The guide says "Back on Earn" when you are on another tab.
@@ -69,6 +71,8 @@ Left (why):
 ## Casino
 
 Fixed:
+- Turning a tablet no longer ends a hand, a climb or a Casino night.
+- Video poker's pay table fits at big text.
 - The bet steps no longer jump from £1K to all your chips.
 - Casino night asks before you leave it.
 - On short phones every game's main button is on screen.
@@ -88,6 +92,7 @@ Left (why):
 ## PC
 
 Fixed:
+- On the computer, a question takes the keyboard, so Enter can't buy by mistake behind it.
 - On the computer, Esc closes the side panel first.
 - On the computer, number keys match the sidebar you see.
 - The window's X asks before you leave a Landfall match.
@@ -139,6 +144,8 @@ Left (why):
 ## Web
 
 Fixed:
+- Taking the cloud's game on a second device works.
+- You can go back to an older copy on the same device (never past a bet, trade or rebirth).
 - Going offline during an update keeps the offline copy.
 - The game opens offline after one visit, and after each update.
 - A reload straight after tapping keeps your taps.
