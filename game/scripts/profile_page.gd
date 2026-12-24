@@ -419,7 +419,7 @@ func refresh() -> void:
 	var sub := (("+%s spare" if Game.tree_complete() else "+%s ready") if free > 0 else ("+%s spare points" if Game.tree_complete() else "+%s points ready")) % Game.points_short(pend) if pend > 0 else "Tree complete" if Game.tree_complete() else ("Opens at %s net worth" % Game.money_short(Game.rebirth_min()) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Game.rebirth_at()))
 	var bank_sub := ""
 	if not Game.loan().is_empty():
-		bank_sub = "Loan: %s left" % Game.money_short(Game.loan_owed())
+		bank_sub = "Loan: pay off %s" % Game.money_short(Game.loan_owed())   # the Bank says "Pay off now for" this; "left" there is every payment
 	elif Game.savings() > 0.0:
 		bank_sub = "+%s /h" % Game.money_short(Game.savings_per_hour())
 	# C1: the Bank shows from about a third of the way to opening, with when.

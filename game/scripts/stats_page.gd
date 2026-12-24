@@ -336,7 +336,7 @@ class HistoryChart extends Control:
 				k += every
 			return out
 		var raw := (hi - lo) / 3.0
-		var mag := pow(10.0, floor(log(maxf(raw, 1e-9)) / log(10.0)))
+		var mag := pow(10.0, floor(log(maxf(raw, 1e-9)) / log(10.0) + 1e-9))
 		var step := mag
 		for m in [1.0, 2.0, 2.5, 5.0, 10.0]:
 			step = mag * m

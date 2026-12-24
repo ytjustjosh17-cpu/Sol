@@ -536,8 +536,9 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	if Kit.desktop:
 		Kit.set_default(root, go)   # Enter locks
 	var done := [false]   # a fast second tap while the sheet slides away opens nothing more
+	var opened_ms := Time.get_ticks_msec()   # a double tap on the term row must not land on Lock (it locked the whole cap)
 	go.pressed.connect(func():
-		if done[0]:
+		if done[0] or Time.get_ticks_msec() - opened_ms < TradeSheet.GO_GUARD_MS:
 			return
 		if Game.open_term(days, cur[0]):
 			done[0] = true

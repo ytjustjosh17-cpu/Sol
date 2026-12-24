@@ -48,7 +48,7 @@ static func ticks(lo: float, hi: float, want := 3) -> Array:
 	if not (hi > lo) or not is_finite(hi - lo):
 		return out
 	var raw := (hi - lo) / float(maxi(1, want))
-	var mag := pow(10.0, floor(log(raw) / log(10.0)))
+	var mag := pow(10.0, floor(log(raw) / log(10.0) + 1e-9))
 	var step := mag
 	for m in [1.0, 2.0, 2.5, 5.0, 10.0]:
 		step = mag * float(m)

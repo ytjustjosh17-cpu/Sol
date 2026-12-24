@@ -502,10 +502,21 @@ for p in SCRIPTS:
             if m and "once-ok" not in l:
                 fail("R21", p, a + k + 1, "%s() from a tap without BusinessPage.once(): a fast double tap does it twice (DESIGN.md Motion)" % (m.group(1) or m.group(2)))
 
+# R22 Powers of ten: floor(log(x) / log(10.0)) gives 2 for 1000 (the float
+#     is 2.9999999999999996), which broke the casino's bet ladder and the
+#     big-number names (1.12.x bug hunt). Add a tiny bit inside the floor
+#     (`+ 1e-9`); `# log-ok` for a real exception.
+R22 = re.compile(r"floor\(\s*log\(.*\)\s*/\s*log\(\s*10(\.0)?\s*\)\s*\)")
+for p in SCRIPTS:
+    for i, l in enumerate(read(p).split("\n")):
+        c = code_part(l)
+        if R22.search(c) and "1e-9" not in c and "log-ok" not in l:
+            fail("R22", p, i + 1, "floor(log(x) / log(10.0)) is one short at exact powers of ten: add + 1e-9 inside the floor")
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15, R18 to R21; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18 to R22; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

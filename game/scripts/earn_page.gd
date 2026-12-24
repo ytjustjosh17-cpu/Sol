@@ -1106,7 +1106,7 @@ func _waiting_text(cb: Dictionary) -> String:
 		out.append(_n(cal, "calendar gift", "calendar gifts"))
 	var parts := [["gifts", "gift", "gifts"], ["goals", "goal", "goals"], ["achievements", "achievement", "achievements"],
 		["terms", "term", "terms"], ["jobs", "contract", "contracts"], ["season", "season prize", "season prizes"],
-		["days", "days played gift", "days played gifts"], ["other", "more", "more"]]
+		["days", "milestone gift", "milestone gifts"], ["other", "more", "more"]]
 	for p in parts:
 		var k := int(cb.get(p[0], 0))
 		if k > 0:

@@ -4987,6 +4987,9 @@ func _r3_small(game) -> void:
 	var ih_away: float = game.income_per_hour
 	game.recalc()
 	_check(is_equal_approx(ih_away, game.income_per_hour), "R3: income after time away is already the new rate (%s, %s)" % [game.money(ih_away), game.money(game.income_per_hour)])
+	# R22: exact powers of ten (log10(1000) came out as 2.999...).
+	_check(is_equal_approx(CasinoGame.nice(1000.0), 1000.0) and is_equal_approx(CasinoGame.nice(1.0e6), 1.0e6) and is_equal_approx(CasinoGame.nice(1.0e12), 1.0e12), "R3: the casino's nice() keeps £1K, £1M and £1T (it halved them)")
+	_check(game.money_short(1.0e66) == game.money_short(1.0e66 * 1.0000001) and not game.money_short(1.0e66).contains("9.9"), "R3: big numbers at an exact power of ten keep their first figure (%s)" % game.money_short(1.0e66))
 	# The guide carries on after a restart in its first minute (it was ended
 	# for good once the save had a tap: "an old save").
 	game.taps = 12

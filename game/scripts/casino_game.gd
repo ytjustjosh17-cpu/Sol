@@ -677,7 +677,7 @@ func _desk_keys_line() -> void:
 	side.add_child(_keys_more)
 	_desk_play = PlayStats.new(self)
 	side.add_child(_desk_play)
-	if in_jackpot():
+	if in_jackpot() and not Game.night_active():   # a Casino night has no jackpot
 		# The one place the jackpot's share is said (the boards don't repeat it).
 		_rail_trim = UI.label(trim_text(), Kit.fs_caption(), UI.sub())
 		_rail_trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1372,7 +1372,7 @@ func show_info() -> void:
 	box.add_theme_constant_override("separation", 8)
 	box.add_child(info_content())
 	box.add_child(details(details_text()))
-	if in_jackpot():
+	if in_jackpot() and not Game.night_active():
 		box.add_child(jackpot_note())
 	Kit.sheet(title, "", [{"text": "Close", "style": "plain"}], true, box)
 
@@ -1738,6 +1738,11 @@ static func _hero(big: String, line: String) -> Control:
 	l.custom_minimum_size.x = minf(260.0, info_w() - 28.0)   # inside the panel's margins, never wider than the card
 	v.add_child(l)
 	return p
+
+
+static func no_chips_text() -> String:
+	## Short of chips: Buy is the way, except on a Casino night (no buying then).
+	return "Not enough of the night's chips" if Game.night_active() else "Not enough chips · tap Buy"
 
 
 static func trim_text() -> String:
@@ -2220,7 +2225,7 @@ static func nice(x: float) -> float:
 	## Rounds down to 1, 2 or 5 times a power of ten.
 	if x < 1.0:
 		return 1.0
-	var p := pow(10.0, floor(log(x) / log(10.0)))
+	var p := pow(10.0, floor(log(x) / log(10.0) + 1e-9))
 	var m := x / p
 	return (1.0 if m < 2.0 else (2.0 if m < 5.0 else 5.0)) * p
 
@@ -2300,7 +2305,7 @@ static func again_bets(bets: Dictionary, last_bets: Dictionary, again_b: Control
 		Motion.shake(again_b)
 		return {}
 	if t > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap Buy")
+		Kit.toast(CasinoGame.no_chips_text())
 		Motion.shake(again_b)
 		return {}
 	return next
@@ -3504,7 +3509,7 @@ class BetBar extends HBoxContainer:
 		var v := CasinoGame.nice(maxf(1.0, minf(top / 500.0, CasinoGame.full_pay_bet(pay_x))))
 		while v < top - 0.001 and _ladder.size() < 40:
 			_ladder.append(v)
-			var p := pow(10.0, floor(log(v) / log(10.0)))
+			var p := pow(10.0, floor(log(v) / log(10.0) + 1e-9))
 			var m := roundf(v / p)
 			v = (2.0 if m < 2.0 else (5.0 if m < 5.0 else 10.0)) * p
 		_ladder.append(top)

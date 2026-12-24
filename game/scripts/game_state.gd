@@ -6786,7 +6786,7 @@ static func sig6(v: float) -> float:
 	## Six significant figures, as a number whose JSON text is short.
 	if v == 0.0 or not is_finite(v):
 		return v
-	var d := 5 - int(floor(log(absf(v)) / log(10.0)))
+	var d := 5 - int(floor(log(absf(v)) / log(10.0) + 1e-9))
 	if d >= 0:
 		return String.num(v, mini(d, 15)).to_float()
 	var p := pow(10.0, float(-d))
@@ -6797,7 +6797,7 @@ static func _sig(v: float) -> float:
 	## Keeps 5 significant figures so the save file stays small.
 	if v <= 0.0:
 		return v
-	var step := pow(10.0, floor(log(v) / log(10.0)) - 4.0)
+	var step := pow(10.0, floor(log(v) / log(10.0) + 1e-9) - 4.0)
 	return snappedf(v, step)
 
 
@@ -7171,7 +7171,7 @@ static func _price_figs(v: float) -> String:
 	## A small price with three significant figures (0.00000812, 1.23, 140).
 	if v <= 0.0:
 		return "0"
-	var d := maxi(0, 2 - int(floor(log(v) / log(10.0))))
+	var d := maxi(0, 2 - int(floor(log(v) / log(10.0) + 1e-9)))
 	return String.num(v, mini(d, 12))
 
 
@@ -7220,7 +7220,7 @@ func alert_price(sym: String, pct: float) -> float:
 static func sig3(v: float) -> float:
 	if v <= 0.0 or not is_finite(v):
 		return v
-	return snappedf(v, pow(10.0, floor(log(v) / log(10.0)) - 2.0))
+	return snappedf(v, pow(10.0, floor(log(v) / log(10.0) + 1e-9) - 2.0))
 
 
 func alerts_for(sym: String) -> Array:
@@ -12275,7 +12275,8 @@ func casino_pay(amount: float, jackpot := true) -> float:
 	## Pays a win into chips, capped. Returns what was really paid. In a
 	## jackpot game a win pays JP_TRIM less, which funds the jackpot.
 	## casino_capped says whether the limit cut it (the jackpot cut doesn't count).
-	var due := amount * ((1.0 - Data.JP_TRIM) if jackpot else 1.0)
+	# A Casino night's chips are outside the jackpot, so its wins aren't trimmed to fund it.
+	var due := amount * ((1.0 - Data.JP_TRIM) if jackpot and not night_active() else 1.0)
 	amount = clampf(due, 0.0, casino_max_win())
 	casino_capped = due > amount + 0.01
 	if not (amount > 0.0):
@@ -14421,7 +14422,7 @@ static func _short(v: float, figs: int) -> String:
 	var a := absf(v)
 	var sign := "-" if v < 0.0 else ""
 	if (sci and a >= 1e6) or a >= float(BIG_UNITS[0][0]) * 999.5:
-		var e := int(floor(log(a) / log(10.0)))
+		var e := int(floor(log(a) / log(10.0) + 1e-9))
 		var m := a / pow(10.0, e)
 		if m >= 9.995:
 			m /= 10.0

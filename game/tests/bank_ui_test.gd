@@ -26,6 +26,29 @@ func _ok(c: bool, what: String) -> void:
 		fails += 1
 
 
+func _term_double_tap() -> void:
+	## Round 3: a fast second tap on a term row landed on the sheet's Lock and
+	## locked the whole cap. Lock now waits out the sheet's first moment.
+	while g.terms().size() > 0:
+		g.break_term(0)
+	var bp = load("res://scripts/bank_page.gd").new()
+	main.push(bp)
+	await create_timer(0.6).timeout
+	var n0: int = g.terms().size()
+	bp._open_term_sheet(7, 1.0)
+	await process_frame
+	var lock := _button(kit._stack.back()["root"], "Lock") if not kit._stack.is_empty() else null
+	_ok(lock != null, "term sheet: its Lock button is found")
+	if lock != null:
+		lock.pressed.emit()
+	await create_timer(0.2).timeout
+	_ok(g.terms().size() == n0, "term sheet: a tap in its first moment (a double tap on the row) locks nothing")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	main.pop()
+	await create_timer(0.4).timeout
+
+
 func _button(root_c: Node, prefix: String) -> Button:
 	for n in root_c.find_children("*", "Button", true, false):
 		var b := n as Button
@@ -165,6 +188,7 @@ func _run() -> void:
 	await _shown_is_paid()
 	await _auto_switch()
 	await _toast_stays()
+	await _term_double_tap()
 	g.sim_time = -1.0
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

@@ -879,7 +879,7 @@ func _place(key: String, type: String, arg) -> void:
 		Motion.shake(b)
 		return
 	if total + _chip > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap Buy")
+		Kit.toast(CasinoGame.no_chips_text())
 		Motion.shake(b)
 		return
 	_clear_winners()
@@ -1059,7 +1059,7 @@ func _typed(key: String, v: float) -> void:
 	var room := minf(Game.casino_max_bet(), Game.chips()) - others
 	if v > room + 0.001:
 		v = floorf(room * 100.0) / 100.0
-		Kit.toast("That's all your chips" if Game.casino_max_bet() <= Game.chips() else "Not enough chips · tap Buy")
+		Kit.toast("That's all your chips" if Game.casino_max_bet() <= Game.chips() else CasinoGame.no_chips_text())
 	if v <= 0.0:
 		Motion.shake(_total_b)
 		return
@@ -1100,7 +1100,7 @@ func _on_spin() -> void:
 		Motion.shake(_spin_b)
 		return
 	if total > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap Buy")
+		Kit.toast(CasinoGame.no_chips_text())
 		Motion.shake(_spin_b)
 		return
 	var before := Game.chips()

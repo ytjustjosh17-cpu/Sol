@@ -609,7 +609,7 @@ func _place(key: String, kind: String, arg) -> void:
 		Motion.shake(b)
 		return
 	if total + _chip > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap Buy")
+		Kit.toast(CasinoGame.no_chips_text())
 		Motion.shake(b)
 		return
 	_clear_winners()
@@ -719,7 +719,7 @@ func _on_roll() -> void:
 		Motion.shake(_roll_b)
 		return
 	if total > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap Buy")
+		Kit.toast(CasinoGame.no_chips_text())
 		Motion.shake(_roll_b)
 		return
 	var before := Game.chips()

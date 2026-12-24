@@ -360,7 +360,7 @@ func _on_deal() -> void:
 		Motion.shake(_deal_b)
 		return
 	if _bet > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap Buy")
+		Kit.toast(CasinoGame.no_chips_text())
 		Motion.shake(_deal_b)
 		return
 	if not Game.casino_stake(_bet, 1.0, false):
