@@ -72,6 +72,8 @@ const BREAK_MS := 3000       # a second tap within this breaks a truce
 const NARROW_W := 270.0      # a status line under this wide wraps its hint, and the growth line says /s
 const SIDE_W := 250.0        # a phone held sideways: the column beside the map
 const RAIL_W := 224.0        # desktop-ok: a computer's match keeps chips and the feed in a side rail
+const SIDE_MIN_W := 500.0    # narrower than this has no room for a column beside the map (a split screen)
+const TALL_MIN := 660.0      # a phone shorter than this: the match takes the whole screen
 const PICK_S := 12.0         # the spawn pick phase's length (LfSim.PICK_S)
 
 var diff := "easy"
@@ -155,6 +157,8 @@ var side: VBoxContainer        # a phone held sideways: status, slider and build
 var side_head: HBoxContainer   # in the column: the status line and Pause
 var back_b: Glyph              # sideways: Back, while the match holds the whole screen
 var _side_on := false
+var _small := false          # a short screen held upright: the match fills it, Back beside the status line
+var status_row: HBoxContainer
 var _tiny := false
 var _card_two := false
 var _card_compact := false
@@ -569,7 +573,7 @@ func _apply_look() -> void:
 func _lay_home() -> void:
 	## A phone held sideways (Kit.short): two columns, the name, profile and
 	## today's pay on the left, Difficulty, Map and Mode on the right; else one.
-	var two := Kit.short and not Kit.desktop
+	var two := Kit.short and not Kit.desktop and Kit.units.x >= SIDE_MIN_W
 	if two == _home_two and home_l != null and _home_groups[0].get_parent() != null:
 		return
 	_home_two = two
@@ -661,6 +665,8 @@ func _build_match() -> void:
 	gv.add_child(gold_l)
 	pause_b = Glyph.new()
 	pause_b.name = "Pause"
+	if Kit.desktop:
+		pause_b.tooltip_text = "Pause (key Space)"
 	pause_b.pressed.connect(_on_pause)
 	top.add_child(pause_b)
 	# The map and what sits over it. A computer keeps a rail beside it for
@@ -785,7 +791,12 @@ func _build_match() -> void:
 	for k in ["margin_left", "margin_right"]:
 		sm.add_theme_constant_override(k, AppWindow.pad())
 	sm.add_theme_constant_override("margin_top", 6)
-	match_box.add_child(sm)
+	status_row = HBoxContainer.new()
+	status_row.name = "StatusRow"
+	status_row.add_theme_constant_override("separation", 0)
+	match_box.add_child(status_row)
+	sm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_row.add_child(sm)
 	status_m = sm
 	status_l = UI.label("", Kit.fs_caption(), UI.sub())
 	status_l.name = "Status"
@@ -818,6 +829,8 @@ func _build_match() -> void:
 	rows.add_child(acts)
 	truce_b = _btn("Truce", false)
 	truce_b.name = "Truce"
+	if Kit.desktop:
+		truce_b.tooltip_text = "Ask a rival not to attack (key T)"
 	_small_font(truce_b)
 	truce_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	truce_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -835,7 +848,8 @@ func _build_match() -> void:
 	side_head.name = "SideHead"
 	side_head.add_theme_constant_override("separation", 0)
 	side.add_child(side_head)
-	# The match holds the whole screen sideways (no rail or title bar): Back is here.
+	# The match holds the whole screen sideways or on a short phone (no rail or
+	# title bar): Back is here, beside the status line.
 	back_b = Glyph.new()
 	back_b.kind = "back"
 	back_b.name = "BackGlyph"
@@ -843,12 +857,14 @@ func _build_match() -> void:
 	back_b.pressed.connect(func():
 		if not held():
 			close_requested.emit())   # the window's close: asks "Leave match?" first
-	side_head.add_child(back_b)
+	status_row.add_child(back_b)
+	status_row.move_child(back_b, 0)
 	stage_row.add_child(side)
 	Kit.layout_changed.connect(_on_layout)   # a method, so it goes with the window
 	status_l.resized.connect(_fit_narrow)
 	if not Kit.desktop:
 		_fit_narrow()   # its room first, so the map is laid out (and painted) once
+	resized.connect(_apply_short, CONNECT_DEFERRED)   # a height change alone sends no layout_changed
 	_apply_short()
 
 
@@ -862,19 +878,23 @@ func _apply_short() -> void:
 	## the bar slims down; back on a tall screen it returns under the map.
 	if side == null:
 		return
-	var on := Kit.short and not Kit.desktop
-	if on == _side_on:
+	var on := Kit.short and not Kit.desktop and Kit.units.x >= SIDE_MIN_W
+	var small := not on and not Kit.desktop and Kit.units.y < TALL_MIN
+	if on == _side_on and small == _small:
 		return
 	_side_on = on
-	for n in [status_m, match_foot, pause_b]:
+	_small = small
+	for n in [back_b, status_m, match_foot, pause_b]:
 		(n as Control).get_parent().remove_child(n)
 	if on:
+		side_head.add_child(back_b)
 		side_head.add_child(status_m)
 		side_head.add_child(pause_b)
 		side.add_child(match_foot)
 	else:
 		top_m.get_child(0).add_child(pause_b)
-		match_box.add_child(status_m)
+		status_row.add_child(back_b)
+		status_row.add_child(status_m)
 		match_box.add_child(match_foot)
 	side.visible = on and phase == "play"
 	_sync_full.call_deferred()
@@ -883,7 +903,6 @@ func _apply_short() -> void:
 	top_m.add_theme_constant_override("margin_top", 2 if on else 4)
 	top_m.add_theme_constant_override("margin_bottom", 2 if on else 4)
 	status_m.add_theme_constant_override("margin_top", 0 if on else 6)
-	status_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL if on else Control.SIZE_FILL
 	status_m.size_flags_vertical = Control.SIZE_SHRINK_CENTER if on else Control.SIZE_FILL
 	match_foot.add_theme_constant_override("margin_top", 2 if on else 4)
 	match_foot.add_theme_constant_override("margin_bottom", 4 if on else 10)
@@ -922,9 +941,9 @@ func _page() -> Control:
 
 
 func full_window() -> bool:
-	## A phone held sideways, in a match (or its end card): the match fills the
+	## A phone held sideways or a short one, in a match (or its end card): the match fills the
 	## screen, no rail, header or title bar (PcAppPage.set_full).
-	return _side_on and phase != "home" and phase != "profile"
+	return (_side_on or _small) and phase != "home" and phase != "profile"
 
 
 func _sync_full() -> void:
@@ -952,6 +971,8 @@ func _rebuild_acts(kinds: Array) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.tooltip_text = String(BUILD_TIPS.get(kind, ""))
+		if Kit.desktop:
+			b.tooltip_text += " (key %s)" % OS.get_keycode_string(int(BUILD_KEYS[kind]))
 		b.clip_text = true
 		b.pressed.connect(func(): _on_build_btn(String(kind)))
 		acts.add_child(b)
@@ -1037,6 +1058,21 @@ func back_first() -> bool:
 	_refresh_hud()
 	view.queue_redraw()
 	return true
+
+
+func ask_before_going() -> bool:
+	## A computer: a sidebar click, a section key or the mouse's back button
+	## mid-match would take My PC and the match with it (played, no pay), so
+	## "Leave match?" shows first. It stays up until Leave or Keep playing.
+	if phase != "play" or sim == null or finished or sim.over():
+		return false
+	if leave_box.visible:
+		return true
+	build_kind = ""
+	truce_mode = false
+	if strike_mode:
+		_arm_strike(false)
+	return back_first()
 
 
 func leave_cost() -> int:
@@ -1224,7 +1260,7 @@ func _fit_overlays() -> void:
 	var s := stage.size
 	var m := 12.0
 	# A phone sideways: the end card has the whole window (no bar over it).
-	top_m.visible = not (_side_on and card.visible)
+	top_m.visible = not ((_side_on or _small) and card.visible)
 	if tip_panel.visible:
 		tip_panel.custom_minimum_size.x = maxf(0.0, minf(s.x - m * 2.0, CARD_W + 80.0))
 		tip_panel.reset_size()
@@ -1277,19 +1313,27 @@ func _card_shape(two: bool, compact: bool) -> void:
 	## Watch replay sits (in the button row when space is tight).
 	card_cols.vertical = not two
 	card.add_theme_stylebox_override("panel", UI.box(UI.PANEL, Kit.radius(), 14 if compact else 20, 8 if compact else 18))
-	var want: Control = card_row if compact else card_row.get_parent()
+	_place_replay(two, compact)
+	# Three in a row wider than the card's room (Extra text on a small phone)
+	# cut Replay off at the side: it goes back under the other two.
+	if compact and not two and card.get_combined_minimum_size().x > stage.size.x - 24.0:
+		_place_replay(two, false)
+	_card_two = two
+	_card_compact = compact
+
+
+func _place_replay(two: bool, in_row: bool) -> void:
+	var want: Control = card_row if in_row else card_row.get_parent()
 	if replay_b.get_parent() != want:
 		replay_b.get_parent().remove_child(replay_b)
 		want.add_child(replay_b)
-	replay_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
-	replay_b.text = "Replay" if compact and not two else "Watch replay"
+	replay_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL if in_row else Control.SIZE_FILL
+	replay_b.text = "Replay" if in_row and not two else "Watch replay"
 	for b in [again_b, home_b, replay_b]:
-		if compact and not two:
+		if in_row and not two:
 			b.add_theme_font_size_override("font_size", Kit.fs_secondary())
 		else:
 			b.remove_theme_font_size_override("font_size")
-	_card_two = two
-	_card_compact = compact
 
 
 func _fit_card_late() -> void:
@@ -2266,7 +2310,9 @@ func _has_bombard() -> bool:
 
 func _refresh_chips() -> void:
 	var specs := chip_specs() if phase == "play" else []
-	if specs == _chip_keys:
+	# (No chips wanted after a reset: one still on show from before must go.)
+	var stale := specs.is_empty() and chips.get_child_count() > 0 and (chips.get_child(0) as Control).visible
+	if specs == _chip_keys and not stale:
 		return
 	_chip_keys = specs
 	for i in specs.size():
@@ -2415,8 +2461,13 @@ func key(code: int) -> bool:
 		set_send(100 if n == 0 else n * 10)
 		return true
 	for kind in BUILD_KEYS:
-		if code == int(BUILD_KEYS[kind]) and build_btns.has(kind):
-			arm_build(String(kind))
+		if code == int(BUILD_KEYS[kind]):
+			# A locked building's key stays here: P is also Profile's, and
+			# falling through left the match for that page.
+			if build_btns.has(kind):
+				arm_build(String(kind))
+			else:
+				_no(view, "%s unlocks at level %d" % [BUILD_NAMES[kind], Game.lf_unlock_level(String(kind))])
 			return true
 	match code:
 		KEY_Q:
