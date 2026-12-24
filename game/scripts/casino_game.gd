@@ -1746,7 +1746,10 @@ static func bonus_fine_print() -> String:
 	## Said on every Bonus buy card: a buy plays for the jackpot like a spin
 	## of its price, its wins pay the jackpot share, and like every game it
 	## pays back a little less than it costs over time.
-	return "Plays for the jackpot like a spin of its price; wins pay its %d%% share. Over time a buy pays back a little less than the price." % int(round(Data.JP_TRIM * 100.0))
+	var back := "Over time a buy pays back a little less than the price."
+	if Game.night_active():   # the house's chips are outside the jackpot
+		return back
+	return "Plays for the jackpot like a spin of its price; wins pay its %d%% share. " % int(round(Data.JP_TRIM * 100.0)) + back
 
 
 static func _mult_text(m: float) -> String:

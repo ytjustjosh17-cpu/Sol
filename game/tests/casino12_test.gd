@@ -1312,6 +1312,35 @@ func _round3() -> void:
 	g.casino["chips"] = 7.777
 	_ok(CasinoGame.parse_bet("1e", 5.0) == -1.0 and CasinoGame.parse_bet("2.5e+", 5.0) == -1.0 and CasinoGame.parse_bet("1e2", 5.0) == 100.0, "R3 typed bets: '1e' is not 1; 1e2 still reads")
 	_ok(CasinoGame.parse_bet("1.239", 5.0) == 1.24 and is_equal_approx(CasinoGame.parse_bet("half", 5.0), 3.88) and is_equal_approx(CasinoGame.parse_bet("all", 5.0), 7.77), "R3 typed bets: Half, All in and typed amounts are whole pennies")
+	# Races: the bet bar follows the picked car, so a long shot says when the
+	# round cap cuts it, and its odds are never rounded up.
+	var cap: float = g.casino_max_win()
+	g.casino["chips"] = cap * 4.0
+	var rc = load("res://scripts/race_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(rc)
+	await create_timer(0.8).timeout
+	var far := 0
+	for i in 6:
+		if float(rc._rm.odds[i]) > float(rc._rm.odds[far]):
+			far = i
+	rc._bet.value = cap / 4.0   # four times this is the cap; the long shot pays 13 times
+	rc._rows[far].pressed.emit()
+	_ok(rc._bet._sub.visible and rc._bet._warn and rc._go.text.begins_with("Back car %d " % (far + 1)), "races: picking a long shot says its win is capped, at once ('%s', '%s')" % [rc._bet._sub.text, rc._go.text])
+	_ok(rc.full_pay_x() == g.casino_net(float(rc._rm.odds[far])), "races: Max and the typed 'max' go by the picked car's odds")
+	_ok(rc.odds_text(2.8712) == "2.87×" and rc.odds_text(13.1629) == "13.16×" and rc.odds_text(2.999) == "2.99×", "races: odds are never rounded up (%s)" % rc.odds_text(2.999))
+	main.pop()
+	await create_timer(0.5).timeout
+	# A Casino night's wins aren't trimmed, so the labels aren't either.
+	g.casino["night"] = 2
+	g.casino["night_given"] = 1000.0
+	g.casino["chips"] = 1000.0
+	var said: float = g.casino_net(100.0)
+	_ok(said == g.casino_pay(100.0), "night: a win label says what is paid (%s)" % str(said))
+	_ok(not CasinoGame.bonus_fine_print().contains("jackpot"), "night: the bonus card names no jackpot")
+	g.casino["night"] = 0
+	g.casino["chips"] = 0.0
+	_ok(CasinoGame.bonus_fine_print().contains("jackpot"), "the bonus card names the jackpot's share outside a night")
 
 func _locked_lobby() -> void:
 	## Round 3: a shut casino says why in one wording (with the points you have),

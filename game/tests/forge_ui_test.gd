@@ -355,6 +355,38 @@ func _run() -> void:
 	_ok(quick, "with Less motion a spin ends within a few frames")
 	g.reduce_motion = false
 	await _settle(rp)
+	# The end card of a bought feature totals what was paid, sigils and all.
+	g.casino["chips"] = 4.0e5
+	rp.refresh()
+	rp._bet_i = 0
+	rp._refresh_bet()
+	_ok(rp.buy_now(), "a buy for the end card")
+	await _settle(rp)
+	var shown: float = rp._bonus_sum._won if rp._bonus_sum != null else -1.0
+	_ok(absf(shown - float(rp._last["paid"])) < 0.01, "the free spins card's total is what the buy paid (%s, paid %s)" % [g.money_short(shown), g.money_short(float(rp._last["paid"]))])
+	# Buy bonus stops autoplay: it spun on behind the card and ate the buy.
+	rp.auto_on = true
+	rp.auto_left = 25
+	rp._on_buy()
+	_ok(not rp.auto_on, "opening Buy bonus stops autoplay")
+	await create_timer(0.3).timeout
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	# A Casino night: the rules sheet names no jackpot.
+	g.casino["night"] = 2
+	g.casino["night_given"] = 1000.0
+	g.casino["chips"] = 1000.0
+	rp._show_info()
+	await create_timer(0.5).timeout
+	var said := ""
+	for l in kit.find_children("*", "Label", true, false):
+		if not l.is_queued_for_deletion():
+			said += (l as Label).text + " | "
+	_ok(said.contains("Forge sigil") and not said.contains("Jackpot "), "night: Sun Forge's rules name no jackpot")
+	_ok(said.contains("A win with an orb is paid times the total."), "the rules say which free spin wins the total multiplies")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	g.casino["night"] = 0
 	# Not enough chips: no spin, nothing taken.
 	g.casino["chips"] = 0.0
 	rp.refresh()

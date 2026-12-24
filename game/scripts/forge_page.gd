@@ -448,9 +448,8 @@ func _run_round(res: Dictionary) -> void:
 			if money <= 0.0:
 				await _wait(0.15)
 		_grid.set_feature(false)
-		# A bought feature that paid back no more than it cost is not a win.
-		var fcost := math.buy_cost(b) if bool(res.get("bought", false)) else 0.0
-		bonus_summary(_grid, "Sun Forge · free spins", fw, b)
+		# The total counts the sigils' pay too: on a buy it is all that was paid.
+		bonus_summary(_grid, "Sun Forge · free spins", minf(sig_money + fw, float(res.get("paid", 0.0))), b)
 		await _wait(1.6)
 		if not is_inside_tree():
 			return
@@ -608,11 +607,12 @@ func _on_buy() -> void:
 		Motion.shake(_buy_b)
 		return
 	Kit.tick()
+	stop_auto()   # autoplay would spin on behind the card, and its spin swallows the buy
 	if ante:
 		Kit.toast("Turn 2× chance off to buy the bonus")
 		Motion.shake(_buy_b)
 		return
-	bonus_sheet(ForgeMath.BUY_SPINS, "Sun orbs add up to one total that multiplies every win.", "3 sigils win +%d spins" % ForgeMath.RETRIGGER,
+	bonus_sheet(ForgeMath.BUY_SPINS, "Sun orbs add up to one total. A win with an orb is paid times the total.", "3 sigils win +%d spins" % ForgeMath.RETRIGGER,
 		ForgeMath.BUY_X, bet(), _ladder.duplicate(), func(b: float): buy_now(b))
 
 
@@ -627,7 +627,7 @@ func jackpot_extra() -> String:
 func _show_info() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
-	box.add_child(how_to(["Wins burst, new gems drop in.", "4 sigils: %d free spins. 3 sigils in free spins: %d more." % [ForgeMath.FREE_SPINS, ForgeMath.RETRIGGER], "In free spins, orbs add up and multiply your wins."]))
+	box.add_child(how_to(["Wins burst, new gems drop in.", "4 sigils: %d free spins. 3 sigils in free spins: %d more." % [ForgeMath.FREE_SPINS, ForgeMath.RETRIGGER], "In free spins, orbs add up. A win with an orb is paid times the total."]))
 	var gap := Control.new()   # a small gap before the pays
 	gap.custom_minimum_size.y = 4
 	box.add_child(gap)
@@ -640,7 +640,8 @@ func _show_info() -> void:
 	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
 	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a win"))
 	box.add_child(details(details_text("2× chance: bet ×%s, free spins twice as often. Bonus: %s× the bet for %s spins. Max win %s× the bet." % [str(ForgeMath.ANTE_X), _mult_text(ForgeMath.BUY_X), spins_text(ForgeMath.BUY_SPINS), Game.group(int(ForgeMath.MAX_WIN_X))])))
-	box.add_child(jackpot_note())
+	if not Game.night_active():   # no jackpot on the house's chips
+		box.add_child(jackpot_note())
 	Kit.sheet("Sun Forge", "", [{"text": "Close", "style": "plain"}], true, box)
 
 
