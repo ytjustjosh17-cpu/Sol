@@ -68,6 +68,11 @@ Left (why):
 ## Invest
 
 Fixed:
+- Reinvest buys the last share too, and never spends more than you were paid.
+- A coin lock that has ended stays ready to unlock. Locking more no longer locks it all again.
+- Tiny coin amounts show, not "0.0000".
+- Bot Trader: taking money out no longer looks like a loss.
+- The Bank says what you really locked, and today's loan cost.
 - The Bank says "if you relock": terms never renew on their own.
 - On a fold's narrow screen, the Bank's Max and Lock buttons stay inside their card.
 - A double tap can't break a fixed term by mistake.
@@ -92,6 +97,8 @@ Left (why):
 ## Casino
 
 Fixed:
+- Each slot's High or Medium swings match its real wins.
+- Sun Forge fills a tablet held sideways.
 - Crash: Auto stop pays as the climb passes it, so nothing gives the result away.
 - A bet never leaves your chips below zero.
 - Roulette, Sic Bo, Blackjack and Races keep a table you can play on small screens.
@@ -126,6 +133,10 @@ Left (why):
 ## PC
 
 Fixed:
+- With Auto deposit on, your editor's wage comes from savings, so they stay.
+- A rebirth closes the PC's old windows.
+- My PC's icon names show on a short split screen.
+- The Speed Test dial and Perfect take's rings no longer overlap or get cut.
 - VidTube on a phone shows each video's title, views and money. More opens the rest.
 - Stocks and Coin Wallet lose the empty strip on top.
 - My PC's Buy button stays in view on a small screen.
@@ -167,6 +178,7 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- Records shows "Time to £10B" whole on a sideways phone with Extra text.
 - Rebirth's "?" on a phone is three short rows.
 - The run plan says exactly when the choice closes.
 - Stats on a computer is one table, with zeros hidden.
@@ -200,6 +212,15 @@ Left (why):
 ## Saves and cloud
 
 Fixed:
+- Serious: a cloud save still being sent while you switched or reset could go over another game. Now it only goes to the game it came from.
+- Serious: on the computer, a new or reset game wrote over the automatic backup file. Now that file keeps the old game.
+- A restore keeps the game it replaces.
+- Saves still work after a clock set ahead is put right.
+- A backup with one bad value now loads. Before, your old game came back instead.
+- Two cloud saves at the same moment can't mix.
+- A move code that looks like a backup code works.
+- A half-written copy on a full phone never replaces a whole one.
+- Start over keeps your old game in Older copies. Going back to it doesn't give another daily wheel spin.
 - Older copies work after suns, spins, gifts, Landfall, property and loans.
 - A lost game may be in Profile, Saves, Older copies. New games no longer push it out.
 - If the cloud's game is from before a bet here, you can keep both games.
@@ -229,6 +250,7 @@ Left (why):
 ## Every screen
 
 Fixed:
+- On the computer, the Bank's loan times no longer run together, and the bank icon no longer covers Income.
 - Buy, Sell, Lock and Convert stay in view on small screens.
 - Titles are no longer greyed at the top of the Casino and My PC.
 - After turning your phone, every page scrolls to the end again.
