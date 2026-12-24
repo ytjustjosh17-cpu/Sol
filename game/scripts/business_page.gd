@@ -193,19 +193,36 @@ func refresh() -> void:
 		_deal_row.set_texts(String(Game.deal.get("title", "Deal")), String(Game.deal.get("text", "")))
 		plain_value(_deal_row, "Deal", UI.TEXT)
 	_empty.visible = not has
+	# The first screen's cards now, the rest over the next frames. A company
+	# bought later is one card, at once.
+	var room := first_rows(84.0 + Kit.gap(), 130.0) * maxi(1, _list.columns) if _cards.is_empty() else 99
 	for b in Game.businesses():
 		var id: String = b["id"]
 		if Game.owns(id) and not _cards.has(id):
-			var bc := BizCard.new(id)
-			bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			bc.pressed.connect(func():
-				Kit.tick()
-				push_page.emit(BusinessDetail.new(id)))
-			Kit.press_fx(bc)
-			_list.add_child(bc)
-			_cards[id] = bc
+			if _cards.size() < room and _later.is_empty():
+				_add_card(id)
+			elif not _card_due.has(id):
+				_card_due[id] = true
+				later(_add_card.bind(id))
 		if _cards.has(id):
 			(_cards[id] as BizCard).refresh()
+
+
+var _card_due := {}   # companies whose card is made in a moment (Page.later)
+
+
+func _add_card(id: String) -> void:
+	_card_due.erase(id)
+	if _cards.has(id) or not Game.owns(id):
+		return
+	var bc := BizCard.new(id)
+	bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bc.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(BusinessDetail.new(id)))
+	Kit.press_fx(bc)
+	_list.add_child(bc)
+	_cards[id] = bc
 
 
 
@@ -346,18 +363,12 @@ static func _boost_len() -> String:
 
 # ---- one-shot buttons -------------------------------------------------------
 
-const ONCE_MS := 450   # a second tap this soon is the same tap (a fast double tap)
+const ONCE_MS := Light.ONCE_MS
 
 
 static func once(n: Object, ms := ONCE_MS) -> bool:
-	## For a button that should act once per tap (buy the next upgrade, merge,
-	## start): true for the first tap, false for another within ms, so a fast
-	## double tap can't do it twice before the page has redrawn.
-	var t := Time.get_ticks_msec()
-	if n.has_meta("once_ms") and t - int(n.get_meta("once_ms")) < ms:
-		return false
-	n.set_meta("once_ms", t)
-	return true
+	## Acts once per tap (Light.once).
+	return Light.once(n, ms)
 
 
 static func once_key(n: Object, key: String, ms := ONCE_MS) -> bool:
@@ -432,22 +443,13 @@ static func change_text(before: float, after: float, unit := " /h", pct := true)
 
 
 static func clk(s: float) -> String:
-	## A time left or a length of time: the one computer style ("3h 59m",
-	## UI.dur) on a computer, Game.clock's on phones (as it always was).
-	return UI.dur(s) if Kit.desktop else Game.clock(s)
+	## A time left, in the one style (Light.clk).
+	return Light.clk(s)
 
 
 static func eta(cost: float) -> String:
-	## Roughly how long until you can afford something (Game.eta's words);
-	## on a computer its time in the one style ("3h", "4m of tapping"),
-	## from the same plan Game.eta reads.
-	if not Kit.desktop:
-		return Game.eta(cost)
-	var plan: Dictionary = Game.afford_plan(cost)
-	var s := float(plan["s"])
-	if s <= 0.0 or s == INF:
-		return ""
-	return ("%s of tapping" if bool(plan["tap"]) else "%s") % UI.dur(s)
+	## Roughly how long until you can afford something (Light.eta).
+	return Light.eta(cost)
 
 
 static func unit_gain(id: String, n: int) -> float:
@@ -1545,8 +1547,8 @@ class BizCard extends Button:
 	var _st_short := false
 
 	func refresh() -> void:
-		if not Game.biz.has(id):
-			return
+		if not Game.biz.has(id) or size.x < ART_W:
+			return   # not laid out yet: _layout() refreshes once it has its width
 		var s: Dictionary = Game.biz[id]
 		_name.text = s["name"]
 		_income.text = Game.money_short(Game.biz_income(id)) + " /h"

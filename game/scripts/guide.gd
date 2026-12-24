@@ -180,7 +180,7 @@ func _step_target() -> String:
 			return "tower"
 		if main != null and main._current == 1 and main._stack.is_empty():
 			return "new"
-		if main != null and main._current == 1 and main._stack.back() is StartBusinessPage:
+		if main != null and main._current == 1 and Lazy.is_a(main._stack.back(), Lazy.START_BUSINESS_PAGE):
 			return "pick"
 	if key == "units":
 		# Not yet a unit's price: tap for it first, as the words say.
@@ -188,7 +188,7 @@ func _step_target() -> String:
 		if unit > 0.0 and Game.cash < unit:
 			return "tower" if main != null and main._current == 0 else "tab0"
 	if key == "units" and main != null and main._current == 1:
-		if not main._stack.is_empty() and main._stack.back() is BusinessDetail:
+		if not main._stack.is_empty() and Lazy.is_a(main._stack.back(), Lazy.BUSINESS_DETAIL):
 			return "buy"
 		if main._stack.is_empty():
 			return "first_biz"
@@ -324,7 +324,7 @@ func _done(key: String) -> bool:
 			if main._current == 5:
 				return true   # a computer: Goals is a section
 			for p in main._stack:
-				if p is GoalsPage:
+				if Lazy.is_a(p, Lazy.GOALS_PAGE):
 					return true
 			return false
 	return true
@@ -366,7 +366,7 @@ func _target_rect(t: String) -> Rect2:
 		"first_biz":
 			var bp2 = main._pages[1]
 			if Kit.desktop and bp2.get("_d_table") != null and not Game.biz.is_empty():
-				c = (bp2._d_table as DeskTable).row_button(Game.biz.keys()[0])
+				c = bp2._d_table.row_button(Game.biz.keys()[0])
 			elif bp2.get("_cards") != null and not (bp2._cards as Dictionary).is_empty():
 				c = (bp2._cards as Dictionary).values()[0]
 		"pick":
@@ -374,7 +374,7 @@ func _target_rect(t: String) -> Rect2:
 			var id := _cheapest_pick()
 			if id != "":
 				if Kit.desktop and sp.get("_d_table") != null:
-					c = (sp._d_table as DeskTable).row_button(id)
+					c = sp._d_table.row_button(id)
 				elif sp.get("_tiles") != null and (sp._tiles as Dictionary).has(id):
 					c = sp._tiles[id][0]
 		"buy":
@@ -387,7 +387,7 @@ func _target_rect(t: String) -> Rect2:
 			# Earn's Buy a PC card (the sidebar's My PC on a computer, off Earn).
 			var e4 = main._pages[0]
 			if main._current == 0 and main._stack.is_empty() and e4.get("_pc_card") != null and (e4._pc_card as Control).is_visible_in_tree():
-				c = (e4._pc_card as PcEarnCard).chip
+				c = e4._pc_card.chip
 			elif Kit.desktop and main.has_method("nav_button"):
 				c = main.nav_button(8)
 			elif main._current == 0 and main._stack.is_empty() and e4.get("_pc_btn") != null:

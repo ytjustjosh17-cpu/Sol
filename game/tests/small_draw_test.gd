@@ -156,7 +156,10 @@ func _run() -> void:
 	# and the pages only they (or a tap) open compile with them.
 	for path in [Lazy.INVEST_PAGE, Lazy.ITEMS_PAGE, Lazy.PROFILE_PAGE, Lazy.SETTINGS_PAGE, Lazy.BANK_PAGE, Lazy.ACHIEVEMENTS_PAGE, Lazy.STATS_PAGE, Lazy.REBIRTH_PAGE, Lazy.ASSET_DETAIL, Lazy.SAVES_PAGE, Lazy.STATS_CHART]:
 		_ok(not ResourceLoader.has_cached(path), "%s is not compiled at start" % path.get_file())
-	_ok(main._pages[2] == null and main._pages[3] == null and main._pages[4] == null, "Invest, Items and Profile are not made before they open")
+	_ok(main._pages[1] == null and main._pages[2] == null and main._pages[3] == null and main._pages[4] == null, "only Earn is made before it opens")
+	# Speed round 2: Business and all it opens, and on a phone the computer's frame.
+	for path in [Lazy.BUSINESS_PAGE, Lazy.BUSINESS_DETAIL, Lazy.START_BUSINESS_PAGE, Lazy.HEAD_OFFICE_PAGE, Lazy.SMART_SPEND_FORM, Lazy.SAVE_BLOCKED_PAGE] + ([] if desk else [Lazy.GOALS_PAGE, Lazy.DESK_SIDEBAR, Lazy.DESK_TOP_BAR, Lazy.DESK_KEYS, Lazy.EARN_DESK]):
+		_ok(not ResourceLoader.has_cached(path), "%s is not compiled at start" % path.get_file())
 	for i in ([0, 1, 4] if desk else [0, 1, 2, 4]):
 		main.show_page(i)
 		await _frames(2)

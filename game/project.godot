@@ -22,6 +22,7 @@ config/windows_native_icon="res://assets/icon.ico"
 
 [autoload]
 
+Boot="*res://scripts/boot.gd"
 GameLog="*res://scripts/game_log.gd"
 Game="*res://scripts/game_save.gd"
 Kit="*res://scripts/ui_kit.gd"

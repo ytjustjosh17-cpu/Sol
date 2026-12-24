@@ -4,6 +4,8 @@
 
 - Coming back after days away is about five times quicker to work out, with exactly the same prices and pay.
 - The game's own sums (income, shares, rent, wear) take less of your phone's time.
+- The game starts sooner: about a third less waiting on a phone, about half on a computer.
+- Invest, Business, Profile, Rebirth and the Casino lobby open quicker. Long lists fill in below the screen a blink later.
 
 ## A tree you steer, and calmer pages
 

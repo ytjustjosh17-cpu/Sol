@@ -83,6 +83,7 @@ var bank := {"saved": 0.0, "loan": {}}   # savings, and the loan if any (v17)
 var _auto_acc := 0.0
 var rewards: Array = []  # earned but not yet claimed: {key, kind, title, amount} (v12)
 var rebirth := {"count": 0, "earned": 0, "nodes": {}}   # RBP earned in total, tree nodes owned (v13)
+var _tree_cache: Array = []   # see _tree_sums()
 var _rb_cache := {}      # stat -> summed tree effect; cleared when the tree changes
 var casino := {"open": false, "chips": 0.0}   # unlocked?, chips at the cage (v14)
 var mine_eff := {}     # coin -> mining speed from news, 1.0 = normal (v9)
@@ -2514,13 +2515,15 @@ func _smart_props(limit: float) -> Array:
 	## Properties not owned yet (day-one rent, what the shop shows) and
 	## improvements to ones you own, by the rent they really add.
 	var out: Array = []
+	var sh := _rent_shared()
 	for i in range(property_count()):
-		out.append_array(_smart_prop_opts(i, limit))
+		out.append_array(_smart_prop_opts(i, limit, sh))
 	return out
 
 
-func _smart_prop_opts(i: int, limit: float) -> Array:
-	## One property: buying it, or its improvements once owned.
+func _smart_prop_opts(i: int, limit: float, sh: Array = []) -> Array:
+	## One property: buying it, or its improvements once owned. `sh`: the
+	## _rent_shared() of a walk over them all.
 	var out: Array = []
 	if not prop_owned(i):
 		var r := rent_quote(i)
@@ -2528,13 +2531,18 @@ func _smart_prop_opts(i: int, limit: float) -> Array:
 			out.append([prop_price(i) / r, "prop", str(i), prop_price(i)])
 		return out
 	var imps: Array = props[str(i)]["imps"]
-	var base := prop_rent(i)
+	var base := -1.0   # its rent now: worked out only if something is left to add
+	var price := prop_price(i)
 	for k in range(imps.size()):
-		var c := prop_price(i) * float(Data.IMPROVEMENTS[k][1])
+		var c := price * float(Data.IMPROVEMENTS[k][1])
 		if imps[k] or c > limit:
 			continue
+		if base < 0.0:
+			if sh.is_empty():
+				sh = _rent_shared()
+			base = _rent_of(i, sh)
 		imps[k] = true
-		var gain := prop_rent(i) - base
+		var gain := _rent_of(i, sh) - base
 		imps[k] = false
 		if gain > 0.0:
 			out.append([c / gain, "imp", "%d:%d" % [i, k], c])
@@ -6646,6 +6654,8 @@ func dividends_per_hour() -> float:
 # dividends (Data.SHARE_*). Together the bonuses pay at most DIV_BONUS_CAP of company income
 # (base dividends are never cut, so no save earns less than before).
 
+var _sb_seen := {}   # _share_bonus_parts() this frame
+var _sb_frame := -1
 var _dv_live := false
 var _dv_base := {}   # sym -> _div_base, and "_" -> the tree's part, while dividends_per_hour runs
 var _sb_live := {}   # _share_bonus_parts() worked out once while dividends_per_hour runs
@@ -6709,6 +6719,13 @@ func _share_bonus_parts() -> Dictionary:
 	## bonus (0..1), total: what the dividend cap leaves of all dividends (0..1)}.
 	if not _sb_live.is_empty():
 		return _sb_live
+	# Kept for the rest of the frame, as global_mult(): a page asks for every
+	# share's rate, and each looks at every share (half of what opening Invest
+	# cost). Every change to a holding calls recalc(), which clears it with
+	# the rates; dividends_per_hour and its what-ifs always work it out.
+	var keep := not _dv_live and _gm_live < 0.0
+	if keep and _sb_frame == Engine.get_process_frames() and not _sb_seen.is_empty():
+		return _sb_seen
 	var sec := share_sector_bonus()
 	var raw := 0.0
 	var base := 0.0
@@ -6724,7 +6741,11 @@ func _share_bonus_parts() -> Dictionary:
 	var all_div := base + raw * scale
 	var top := maxf(Data.DIV_CAP_FLOOR, Data.DIV_CAP * biz_h)
 	var total := minf(1.0, top / all_div) if all_div > 0.0 else 1.0
-	return {"sector": sec, "scale": scale, "total": total if is_finite(total) else 0.0}
+	var out := {"sector": sec, "scale": scale, "total": total if is_finite(total) else 0.0}
+	if keep:
+		_sb_seen = out
+		_sb_frame = Engine.get_process_frames()
+	return out
 
 
 func share_bonus(sym: String) -> float:
@@ -7433,14 +7454,16 @@ func prop_payback_h(i: int) -> float:
 
 
 func prop_value(i: int) -> float:
-	if not prop_owned(i):
+	var pr = props.get(str(i))
+	if pr == null:
 		return 0.0
-	var v := prop_price(i)
-	var imps: Array = props[str(i)]["imps"]
-	for k in range(imps.size()):
+	var price := prop_price(i)
+	var v := price
+	var imps: Array = pr["imps"]
+	for k in imps.size():
 		if imps[k]:
-			v += prop_price(i) * float(Data.IMPROVEMENTS[k][1])
-	return v * (1.0 + property_value_growth(i))
+			v += price * float(Data.IMPROVEMENTS[k][1])
+	return v * (1.0 + Data.PROP_VALUE_GROW * (_held_s(pr, Data.PROP_GROW_DAYS) / 86400.0))   # property_value_growth(i)
 
 
 func buy_property(i: int) -> bool:
@@ -7502,18 +7525,24 @@ func rent_per_hour() -> float:
 	## Every property's prop_rent(), with what they all share worked out once.
 	if props.is_empty():
 		return 0.0
-	var gm := global_mult()
-	var tree := 1.0 + rb("rent") + rb("all")
-	var tw := run_twist_x("rent")
-	var mx := mega_x("rent")
-	var lease := prop_lease()
+	var sh := _rent_shared()
 	var v := 0.0
 	for k in props.keys():
 		var i := int(k)
-		if not prop_owned(i):
-			continue
-		v += prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * gm * tree * tw * mx + lease
+		if prop_owned(i):
+			v += _rent_of(i, sh)
 	return v
+
+
+func _rent_shared() -> Array:
+	## What every property's rent shares: worked out once for a walk over them.
+	return [global_mult(), 1.0 + rb("rent") + rb("all"), run_twist_x("rent"), mega_x("rent"), prop_lease()]
+
+
+func _rent_of(i: int, sh: Array) -> float:
+	## prop_rent(i) of an owned property, the shared part given (same order of
+	## sums, so the same to the last bit: speed_same_test).
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + prop_extra(i)) * (1.0 + property_rent_growth(i)) * float(sh[0]) * float(sh[1]) * float(sh[2]) * float(sh[3]) + float(sh[4])
 
 
 func prop_extra(i: int) -> float:
@@ -8306,6 +8335,7 @@ func recalc() -> void:
 	r = safe_money(r)
 	_income_parts = {"biz": b, "div": d, "rent": r, "plain": safe_money(plain)}
 	_div_cache.clear()
+	_sb_seen = {}
 	_lf_x = lf_mult()   # 1.11: Landfall's x2 on companies and rent (dividends come on the hour)
 	_lf_e = _lf_extra_h()
 	_lf_b = lf_income_bonus() * (b / (2.0 if ibost_active() else 1.0) + r)   # 1.12: the level bonus, on plain companies and rent (like the x2)
@@ -9398,6 +9428,7 @@ func _last_rebirth_at() -> float:
 func _mark() -> void:
 	## Changes are batched and announced at most 10 times a second.
 	_div_cache.clear()
+	_sb_seen = {}
 	_dirty = true
 	_change_pending = true
 
@@ -9413,6 +9444,7 @@ func advance(dt: float, earn_income := true) -> void:
 	if not (dt > 0.0):
 		return  # clock went backwards (or NaN): never undo progress
 	_div_cache.clear()
+	_sb_seen = {}
 	# Auto deposit: what this step earns waits in _bank_pot until the step's
 	# interest is paid, so money earned now never earns for the time before.
 	var held := _hold_bank
@@ -11924,9 +11956,9 @@ static func _num(v) -> bool:
 
 static func _same_kind(a, b) -> bool:
 	## Numbers match numbers (JSON reloads ints as floats); else the exact type.
-	if _num(a) or _num(b):
-		return _num(a) and _num(b)
-	return typeof(a) == typeof(b)
+	var x := typeof(a)
+	var y := typeof(b)
+	return x == y or ((x == TYPE_INT or x == TYPE_FLOAT) and (y == TYPE_INT or y == TYPE_FLOAT))
 
 var slot := 1
 
@@ -12730,10 +12762,28 @@ func rb(stat: String) -> float:
 
 
 func rbp_spent() -> int:
-	var t := mastery_spent()   # 1.10 B1
-	for id in (rebirth.get("nodes", {}) as Dictionary).keys():
-		t += int(RebirthTree.node(String(id)).get("cost", 0))
-	return t
+	return mastery_spent() + _tree_sums()[1]   # 1.10 B1
+
+
+func _tree_sums() -> Array:
+	## [nodes owned, what they cost, the whole tree owned (0 or 1)]: summed once
+	## per change of the tree, not on every call (a page asks a dozen times).
+	## Cleared with _rb_cache; the count catches a tree changed any other way.
+	var nodes: Dictionary = rebirth.get("nodes", {})
+	var c: Array = _tree_cache
+	if _rb_cache.is_empty() or c.is_empty() or int(c[0]) != nodes.size():
+		var cost := 0
+		for id in nodes:
+			cost += int(RebirthTree.node(String(id)).get("cost", 0))
+		var all := 1
+		for n in RebirthTree.nodes():
+			if not node_owned(String(n["id"])):
+				all = 0
+				break
+		c = [nodes.size(), cost, all]
+		rb("_")   # filled now, so the next clear of _rb_cache clears this too
+		_tree_cache = c
+	return c
 
 
 func rbp_free() -> int:
@@ -13003,10 +13053,7 @@ func tree_owned_count() -> int:
 
 func tree_complete() -> bool:
 	## Every node of the tree is owned, so RBP has nothing left to buy.
-	for n in RebirthTree.nodes():
-		if not node_owned(String(n["id"])):
-			return false
-	return true
+	return int(_tree_sums()[2]) == 1
 
 
 func can_rebirth() -> bool:

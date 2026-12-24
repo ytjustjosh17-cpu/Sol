@@ -15,6 +15,18 @@ const PC_APP_PAGE := "res://scripts/pc/pc_app_page.gd"
 const PC_INSTALLER := "res://scripts/pc/pc_installer.gd"
 # Tabs and pages that are not on screen at start (speed pass): main.gd makes
 # the Invest, Items and Profile tabs the first time they open.
+const BUSINESS_PAGE := "res://scripts/business_page.gd"
+const BUSINESS_DETAIL := "res://scripts/business_detail.gd"
+const START_BUSINESS_PAGE := "res://scripts/start_business_page.gd"
+const HEAD_OFFICE_PAGE := "res://scripts/head_office_page.gd"
+const GOALS_PAGE := "res://scripts/goals_page.gd"
+const SMART_SPEND_FORM := "res://scripts/smart_spend_form.gd"
+const SAVE_BLOCKED_PAGE := "res://scripts/save_blocked_page.gd"
+# The computer's frame: a phone never compiles it.
+const DESK_SIDEBAR := "res://scripts/desktop_sidebar.gd"
+const DESK_TOP_BAR := "res://scripts/desktop_top_bar.gd"
+const EARN_DESK := "res://scripts/earn_desk.gd"
+const DESK_KEYS := "res://scripts/desktop_keys.gd"
 const INVEST_PAGE := "res://scripts/invest_page.gd"
 const ITEMS_PAGE := "res://scripts/items_page.gd"
 const PROFILE_PAGE := "res://scripts/profile_page.gd"
@@ -33,15 +45,18 @@ const STATS_CHART := "res://scripts/stats_chart.gd"
 # moment after start, most likely first, one at a time, so the first tap on
 # Invest (1.3 s of compiling on a fast PC) or the PC opens at once. A page
 # opened before its turn waits for its own load (the loader shares it), never
-# for the whole list. Not on the web (no threads there) and not in test runs
-# (a -s script), which keep the old first-open path; tests call warm() itself.
-const WARM := [INVEST_PAGE, PROFILE_PAGE, ITEMS_PAGE, PC_DESKTOP, PC_APP_PAGE, CASINO_PAGE,
-	SETTINGS_PAGE, BANK_PAGE, REBIRTH_PAGE, ACHIEVEMENTS_PAGE, STATS_PAGE, ASSET_DETAIL,
-	PROPERTY_DETAIL, SAVES_PAGE, CASINO_GAME, "res://scripts/roulette_page.gd",
-	"res://scripts/blackjack_page.gd", "res://scripts/slots_page.gd", "res://scripts/forge_page.gd",
-	"res://scripts/plinko_page.gd", "res://scripts/crash_page.gd", "res://scripts/sicbo_page.gd",
-	"res://scripts/video_poker_page.gd", "res://scripts/race_page.gd", "res://scripts/tower_page.gd"]
-const WARM_DELAY_S := 1.5   # after the first frames: start-up stays as fast as before
+# for the whole list. (Loading them in a few big bundles saved nothing that
+# could be measured, and made that wait longer: docs/PERFORMANCE.md.) Not on
+# the web (no threads there) and not in test runs (a -s script), which keep
+# the old first-open path; tests call warm() itself.
+const WARM := [BUSINESS_PAGE, GOALS_PAGE, INVEST_PAGE, PROFILE_PAGE, ITEMS_PAGE, PC_DESKTOP, PC_APP_PAGE,
+	CASINO_PAGE, SETTINGS_PAGE, BANK_PAGE, REBIRTH_PAGE, ACHIEVEMENTS_PAGE, STATS_PAGE, ASSET_DETAIL,
+	PROPERTY_DETAIL, SAVES_PAGE, CASINO_GAME,
+	"res://scripts/roulette_page.gd", "res://scripts/blackjack_page.gd", "res://scripts/slots_page.gd",
+	"res://scripts/forge_page.gd", "res://scripts/plinko_page.gd", "res://scripts/crash_page.gd",
+	"res://scripts/sicbo_page.gd", "res://scripts/video_poker_page.gd", "res://scripts/race_page.gd",
+	"res://scripts/tower_page.gd"]
+const WARM_DELAY_S := 0.5   # after the first frames: start-up stays as fast as before
 static var warm_left: Array = []
 static var _warm_cur := ""
 

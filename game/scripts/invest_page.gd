@@ -202,15 +202,6 @@ func _build_shares(tc: TwoCol) -> Array:
 	_all_shares_l = _head(shares_mkt, "Market")
 	_pill_lines.append([spills, drops, _market_line(_all_shares_l)])
 	_all_shares = card(shares_mkt)
-	for st in Data.STOCKS:
-		var r := Row.new()
-		var sym: String = st[0]
-		r.set_lead(AssetTile.new(sym))
-		r.set_bold()
-		_wrap(r)
-		r.pressed.connect(func(): _open("share", sym))
-		_share_rows[sym] = r
-		_park.add_child(r)
 	return [shares_box, shares_mkt]
 
 
@@ -261,13 +252,19 @@ func _build_props(tabs_box: VBoxContainer, lists_box: VBoxContainer) -> void:
 	_my_props_l = _head(_mine_box, "Yours")
 	_my_props = card(_mine_box)
 	_mine_empty = _empty_note(_mine_box, "None yet. Pick one in Buy.")
-	# Every row waits in the park until a list takes it. Island estates (a
-	# Rebirth tree unlock) are rows after the others and join once it is open.
+	# The rows are made when the tab first shows (_make_prop_rows).
+
+
+func _make_prop_rows() -> void:
+	## _place() puts each row in a list, or in the park. Island estates (a
+	## Rebirth tree unlock) are rows after the others and join once it is open.
+	## Made once, the first time Property shows: 30 scenes no other tab needs.
+	if not _prop_rows_s.is_empty():
+		return
 	for i in range(Data.PROPERTIES.size() + Data.ISLES.size()):
 		var src: Array = Data.PROPERTIES[i] if i < Data.PROPERTIES.size() else Data.ISLES[i - Data.PROPERTIES.size()]
 		var r := _prop_row(String(src[3]), String(src[0]), i)
 		_prop_rows_s[str(i)] = r
-		_park.add_child(r)
 
 
 func _empty_note(parent: Control, text: String) -> Label:
@@ -296,15 +293,6 @@ func _build_coins(tc: TwoCol) -> Array:
 	_all_coins_l = _head(coins_mkt, "Market")
 	_pill_lines.append([cpills, sort_row, _market_line(_all_coins_l)])
 	_all_coins = card(coins_mkt)
-	for c in Data.COINS:
-		var r := Row.new()
-		var sym: String = c[0]
-		r.set_lead(AssetTile.new(sym))
-		r.set_bold()
-		_wrap(r)
-		r.pressed.connect(func(): _open("coin", sym))
-		_coin_rows[sym] = r
-		_park.add_child(r)
 	return [coins_box, coins_mkt]
 
 
@@ -725,6 +713,8 @@ func _refresh_tab() -> void:
 			return
 		if _seg.index == 1 and is_visible_in_tree():
 			Game.unlock_seen("property")   # looked at: no more New
+	if _seg.index == 1:
+		_make_prop_rows()
 	var hints := ["Shares pay every hour.", "Rent pays every hour.", "Prices swing. Lock coins to earn."]
 	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty()][_seg.index]
 	_hint.text = hints[_seg.index]
@@ -760,20 +750,7 @@ func _refresh_tab() -> void:
 					rest.append(st)
 			_place("shares", mine, rest, _share_rows, _my_shares, _all_shares, _my_shares_l, _all_shares_l)
 			for st in mine + rest:
-				var r: Row = _share_rows[st[0]]
-				var held := Game.holding(Game.shares, st[0])
-				var p := Game.price(st[0])
-				# Market rows: the price. Yours: what you hold is worth, the price below.
-				if held > 0.0:
-					# A narrow row (a fold's cover, an app window) drops the word "shares", then the price.
-					var q := qty_short(held)
-					var pt := AssetDetail.price_text(p)
-					r.set_texts_change(st[1], _sub_alts(r, ["%s shares · %s" % [q, pt], "%s · %s" % [q, pt], "%s shares" % q, q]), Game.money_short(held * p), Game.change_pct(st[0], 1440))
-				else:
-					# Its ticker (news names it) and what it pays, so shares compare without
-					# opening each one. How much it swings is on its own page.
-					var dp := AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))
-					r.set_texts_change(st[1], _sub_alts(r, ["%s · Pays %s a day" % [st[0], dp], "%s · %s a day" % [st[0], dp], String(st[0])]), AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
+				_fill_share(st)
 		1:
 			_sum_sub.text = "My property"
 			_sum_value.text = Game.money(Game.props_value())
@@ -864,15 +841,40 @@ func _refresh_tab() -> void:
 					crest.append(c)
 			_place("coins", cmine, crest, _coin_rows, _my_coins, _all_coins, _my_coins_l, _all_coins_l)
 			for c in cmine + crest:
-				var r: Row = _coin_rows[c[0]]
-				var held := Game.holding(Game.coins, c[0]) + Game.staked(c[0])
-				var cp := Game.price(c[0])
-				if held > 0.0:
-					var cq := "%s %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0]]
-					r.set_texts_change(c[1], _sub_alts(r, ["%s · %s" % [cq, AssetDetail.price_text(cp)], cq, AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])])]), Game.money_short(held * cp), Game.change_pct(c[0], 1440))
-				else:
-					var sw := "%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))]
-					r.set_texts_change(c[1], _sub_alts(r, [sw if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])], sw, String(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
+				_fill_coin(c)
+
+
+func _fill_share(st: Array) -> void:
+	var r: Row = _share_rows.get(st[0])
+	if r == null:
+		return   # made in a moment (Page.later)
+	var held := Game.holding(Game.shares, st[0])
+	var p := Game.price(st[0])
+	# Market rows: the price. Yours: what you hold is worth, the price below.
+	if held > 0.0:
+		# A narrow row (a fold's cover, an app window) drops the word "shares", then the price.
+		var q := qty_short(held)
+		var pt := AssetDetail.price_text(p)
+		r.set_texts_change(st[1], _sub_alts(r, ["%s shares · %s" % [q, pt], "%s · %s" % [q, pt], "%s shares" % q, q]), Game.money_short(held * p), Game.change_pct(st[0], 1440))
+	else:
+		# Its ticker (news names it) and what it pays, so shares compare without
+		# opening each one. How much it swings is on its own page.
+		var dp := AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))
+		r.set_texts_change(st[1], _sub_alts(r, ["%s · Pays %s a day" % [st[0], dp], "%s · %s a day" % [st[0], dp], String(st[0])]), AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
+
+
+func _fill_coin(c: Array) -> void:
+	var r: Row = _coin_rows.get(c[0])
+	if r == null:
+		return
+	var held := Game.holding(Game.coins, c[0]) + Game.staked(c[0])
+	var cp := Game.price(c[0])
+	if held > 0.0:
+		var cq := "%s %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0]]
+		r.set_texts_change(c[1], _sub_alts(r, ["%s · %s" % [cq, AssetDetail.price_text(cp)], cq, AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])])]), Game.money_short(held * cp), Game.change_pct(c[0], 1440))
+	else:
+		var sw := "%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))]
+		r.set_texts_change(c[1], _sub_alts(r, [sw if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])], sw, String(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
 
 
 # ---- the Invest tab's app cards (1.7) ---------------------------------------
@@ -953,16 +955,7 @@ func _pc_card(tab: int) -> Control:
 	var lc := card(box)
 	lc.get_parent().name = "MarketList"
 	var rows := {}
-	for it in (Data.STOCKS if tab == 0 else Data.COINS):
-		var sym: String = it[0]
-		var mr := Row.new()
-		mr.set_lead(AssetTile.new(sym))
-		mr.set_bold()
-		_wrap(mr)
-		mr.pressed.connect(func(): _open("share" if tab == 0 else "coin", sym))
-		lc.add_child(mr)
-		rows[sym] = mr
-	_pc_cards[tab] = {"line": line, "btn": b, "row": r, "worth": worth, "rc": rc.get_parent(), "box": box, "list": lc.get_parent(), "rows": rows}
+	_pc_cards[tab] = {"rows_in": lc, "line": line, "btn": b, "row": r, "worth": worth, "rc": rc.get_parent(), "box": box, "list": lc.get_parent(), "rows": rows}
 	return box
 
 
@@ -1027,20 +1020,53 @@ func _refresh_market_list(tab: int, c: Dictionary) -> void:
 	(c["list"] as Control).visible = show
 	if not show:
 		return
+	# The rows are made when the list first shows: the first screen's now, the
+	# rest over the next frames.
 	var rows: Dictionary = c["rows"]
-	for it in (Data.STOCKS if tab == 0 else Data.COINS):
-		var sym: String = it[0]
-		var r: Row = rows[sym]
-		var p := Game.price(sym)
-		var held := Game.holding(Game.shares, sym) if tab == 0 else Game.holding(Game.coins, sym) + Game.staked(sym)
-		var tail := ("Pays %s a day" % AssetDetail.pct_text(AssetDetail.div_pct_day(sym))) if tab == 0 else ("%d%% a day" % int(round(Game.coin_day_swing(sym))))
-		var alts: Array
-		if held > 0.0:
-			var q := qty_short(held)
-			alts = ["%s · %s · %s owned" % [sym, tail, q], "%s · %s owned" % [sym, q], "%s owned" % q]
-		else:
-			alts = ["%s · %s" % [sym, tail], String(sym)]
-		r.set_texts_change(it[1], _sub_alts(r, alts), AssetDetail.price_text(p), Game.change_pct(sym, 1440))
+	var all: Array = Data.STOCKS if tab == 0 else Data.COINS
+	if rows.is_empty():
+		var room := first_rows(UI.ROW_H, 240.0)
+		for i in all.size():
+			if i < room:
+				_market_row(tab, c, all[i])
+			else:
+				later(_market_row.bind(tab, c, all[i]))
+		return
+	for it in all:
+		if rows.has(it[0]):
+			_fill_market_row(tab, rows[it[0]], it)
+
+
+func _market_row(tab: int, c: Dictionary, it: Array) -> void:
+	var sym: String = it[0]
+	var mr := _asset_row("share" if tab == 0 else "coin", sym)
+	(c["rows_in"] as Control).add_child(mr)
+	c["rows"][sym] = mr
+	_fill_market_row(tab, mr, it)
+
+
+func _asset_row(kind: String, sym: String) -> Row:
+	## One share's or coin's row: its tile, name and price; a tap opens it.
+	var r := Row.new()
+	r.set_lead(AssetTile.new(sym))
+	r.set_bold()
+	_wrap(r)
+	r.pressed.connect(func(): _open(kind, sym))
+	return r
+
+
+func _fill_market_row(tab: int, r: Row, it: Array) -> void:
+	var sym: String = it[0]
+	var p := Game.price(sym)
+	var held := Game.holding(Game.shares, sym) if tab == 0 else Game.holding(Game.coins, sym) + Game.staked(sym)
+	var tail := ("Pays %s a day" % AssetDetail.pct_text(AssetDetail.div_pct_day(sym))) if tab == 0 else ("%d%% a day" % int(round(Game.coin_day_swing(sym))))
+	var alts: Array
+	if held > 0.0:
+		var q := qty_short(held)
+		alts = ["%s · %s · %s owned" % [sym, tail, q], "%s · %s owned" % [sym, q], "%s owned" % q]
+	else:
+		alts = ["%s · %s" % [sym, tail], String(sym)]
+	r.set_texts_change(it[1], _sub_alts(r, alts), AssetDetail.price_text(p), Game.change_pct(sym, 1440))
 
 
 func _sub_alts(r: Row, texts: Array) -> String:
@@ -1227,14 +1253,29 @@ func _place(key: String, mine: Array, rest: Array, rows: Dictionary, my_v: VBoxC
 			if not (ch is Row):
 				v.remove_child(ch)
 				ch.queue_free()
+	# Rows not made yet: the first screen's now, the others in this same order
+	# over the next frames. A new order asked for meanwhile makes the rest first.
+	finish_later()
+	var room := first_rows(UI.ROW_H, 200.0)
+	var late: Array = []
 	var placed := {}
 	for pair in [[mine, my_v], [rest, all_v]]:
 		var at := 0
+		if _two:
+			room = first_rows(UI.ROW_H)   # side by side: both lists start near the top
 		for it in pair[0]:
-			var r: Row = rows[it[0]]
+			var r: Row = rows.get(it[0])
+			if r == null and room <= 0 and key != "props":
+				late.append(_place_late.bind(key, it, pair[1], rows))
+				continue
+			if r == null:
+				r = _asset_row("share" if key == "shares" else "coin", String(it[0]))
+				rows[it[0]] = r
+			room -= 1
 			placed[r] = true
 			if r.get_parent() != pair[1]:
-				r.get_parent().remove_child(r)
+				if r.get_parent() != null:   # a new row has not been anywhere yet
+					r.get_parent().remove_child(r)
 				pair[1].add_child(r)
 			if at > 0:
 				separator(pair[1])
@@ -1244,8 +1285,24 @@ func _place(key: String, mine: Array, rest: Array, rows: Dictionary, my_v: VBoxC
 			at += 1
 	for r in rows.values():
 		if not placed.has(r) and r.get_parent() != _park:
-			r.get_parent().remove_child(r)
+			if r.get_parent() != null:
+				r.get_parent().remove_child(r)
 			_park.add_child(r)
+	for f in late:
+		later(f)
+
+
+func _place_late(key: String, it: Array, to: VBoxContainer, rows: Dictionary) -> void:
+	## One more row at the end of its list (the order _place() chose).
+	if to.get_child_count() > 0:
+		separator(to)
+	var r := _asset_row("share" if key == "shares" else "coin", String(it[0]))
+	rows[it[0]] = r
+	to.add_child(r)
+	if key == "shares":
+		_fill_share(it)
+	else:
+		_fill_coin(it)
 
 
 func _property(i: int) -> void:
@@ -1565,7 +1622,7 @@ func _dk_build_tables() -> void:
 		if not has_key:
 			key = "price"
 		# Shares and coins: what you hold stays at the top of the market in any sort.
-		_dk_table = DeskTable.new(cols, key, asc) if tab == 1 else Plain.PinTable.new(cols, key, asc)
+		_dk_table = DeskTable.new(cols, key, asc) if tab == 1 else PinTable.new(cols, key, asc)
 		_dk_table.set_meta("tab", str(tab))
 		_dk_table.name = "MarketTable"
 		_dk_table.selected = sel

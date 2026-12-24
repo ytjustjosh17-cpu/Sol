@@ -143,3 +143,35 @@ func wear(dt: float) -> void:
 		g.shares[sym]["held"] = minf(Data.SHARE_HOLD_DAYS * 86400.0, g._held_s(g.shares[sym], Data.SHARE_HOLD_DAYS) + dt)
 	for k in g.props.keys():
 		g.props[k]["held"] = minf(Data.PROP_GROW_DAYS * 86400.0, g._held_s(g.props[k], Data.PROP_GROW_DAYS) + dt)
+
+
+func prop_value(i: int) -> float:
+	if not g.prop_owned(i):
+		return 0.0
+	var v = g.prop_price(i)
+	var imps: Array = g.props[str(i)]["imps"]
+	for k in range(imps.size()):
+		if imps[k]:
+			v += g.prop_price(i) * float(Data.IMPROVEMENTS[k][1])
+	return v * (1.0 + g.property_value_growth(i))
+
+
+func smart_prop_opts(i: int, limit: float) -> Array:
+	var out: Array = []
+	if not g.prop_owned(i):
+		var r = g.rent_quote(i)
+		if g.prop_price(i) <= limit and r > 0.0:
+			out.append([g.prop_price(i) / r, "prop", str(i), g.prop_price(i)])
+		return out
+	var imps: Array = g.props[str(i)]["imps"]
+	var base := prop_rent(i)
+	for k in range(imps.size()):
+		var c = g.prop_price(i) * float(Data.IMPROVEMENTS[k][1])
+		if imps[k] or c > limit:
+			continue
+		imps[k] = true
+		var gain := prop_rent(i) - base
+		imps[k] = false
+		if gain > 0.0:
+			out.append([c / gain, "imp", "%d:%d" % [i, k], c])
+	return out

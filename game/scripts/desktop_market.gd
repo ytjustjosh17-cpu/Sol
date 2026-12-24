@@ -299,7 +299,7 @@ func _make_table(w: float) -> void:
 		asc = false
 	# Spark lines only when the column is there (the base page asks _dk_level).
 	_dk_level = 3 if sig.contains("spark") else 0
-	_dk_table = Plain.PinTable.new(cols, key, asc)
+	_dk_table = PinTable.new(cols, key, asc)
 	_dk_table.set_meta("sig", sig)
 	_dk_table.name = "MarketTable"
 	_dk_table.selected = _sel if _sel != "" else null

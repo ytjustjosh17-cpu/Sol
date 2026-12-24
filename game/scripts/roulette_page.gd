@@ -663,7 +663,25 @@ func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) 
 	_marks[key] = m
 
 
+static var _looks := {}   # one set of boxes a look: 49 cells share about 8 (never changed once made)
+
+
 func _paint_cell(b: Button, bg: Color, win: bool) -> void:
+	var key := [_full, bg if not _full else UI.TEXT, win, Kit.desktop]
+	var look: Dictionary = _looks.get(key, {})
+	if look.is_empty():
+		look = _cell_look(bg, win)
+		_looks[key] = look
+	for st in look:
+		b.add_theme_stylebox_override(st, look[st])
+	if _full:
+		return
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
+		b.add_theme_color_override(k, UI.TEXT)
+
+
+func _cell_look(bg: Color, win: bool) -> Dictionary:
+	var look := {}
 	if _full:
 		# Printed on the felt (_draw_print): the button is only a light under
 		# the mouse, and a brass edge on a winner.
@@ -674,9 +692,9 @@ func _paint_cell(b: Button, bg: Color, win: bool) -> void:
 				sb.bg_color = Color(UI.BRASS_HI, 0.14 + a * 0.5)
 				sb.border_color = UI.BRASS_HI
 				sb.set_border_width_all(2)
-			b.add_theme_stylebox_override(st, sb)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		return
+			look[st] = sb
+		look["focus"] = StyleBoxEmpty.new()
+		return look
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		var fill := bg.lerp(UI.INK, 0.2) if st == "pressed" else bg
 		if st == "hover" and Kit.desktop:
@@ -691,10 +709,9 @@ func _paint_cell(b: Button, bg: Color, win: bool) -> void:
 		sb.shadow_color = Color(UI.INK, 0.4)
 		sb.shadow_size = 2
 		sb.shadow_offset = Vector2(0, 2)
-		b.add_theme_stylebox_override(st, sb)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
-		b.add_theme_color_override(k, UI.TEXT)
+		look[st] = sb
+	look["focus"] = StyleBoxEmpty.new()
+	return look
 
 
 func _tip_cells() -> void:

@@ -68,14 +68,7 @@ func refresh() -> void:
 
 
 static func ago(t: float) -> String:
-	var s := maxf(0.0, Game.now() - t)
-	if s < 60.0:
-		return "now"
-	if s < 3600.0:
-		return "%dm" % int(s / 60.0)
-	if s < 86400.0:
-		return "%dh" % int(s / 3600.0)
-	return "%dd" % int(s / 86400.0)
+	return HistoryChart.ago(t)
 
 
 static func move_text(item: Dictionary) -> String:

@@ -1010,7 +1010,7 @@ func _open_unlock(id: String) -> void:
 		"bank":
 			push_page.emit(Lazy.page(Lazy.BANK_PAGE))
 		"goals":
-			push_page.emit(GoalsPage.new())
+			push_page.emit(Lazy.page(Lazy.GOALS_PAGE))
 		"property":
 			Game.ui["invest_tab"] = 1
 			open_tab.emit(2)
@@ -1031,20 +1031,20 @@ func _on_next() -> void:
 			if Game.night_start():
 				push_page.emit(Lazy.casino_page())
 		"goals":
-			push_page.emit(GoalsPage.new())
+			push_page.emit(Lazy.page(Lazy.GOALS_PAGE))
 		"achievements":
 			push_page.emit(Lazy.page(Lazy.ACHIEVEMENTS_PAGE))
 		"business":
 			open_tab.emit(1)
 		"office":
-			push_page.emit(HeadOfficePage.new())
+			push_page.emit(Lazy.page(Lazy.HEAD_OFFICE_PAGE))
 		"bank":
 			push_page.emit(Lazy.page(Lazy.BANK_PAGE))
 		"rebirth":
 			push_page.emit(Lazy.page(Lazy.REBIRTH_PAGE))
 		_:
 			if Game.biz.has(tg):
-				push_page.emit(BusinessDetail.new(tg))
+				push_page.emit(Lazy.script(Lazy.BUSINESS_DETAIL).new(tg))
 			else:
 				open_tab.emit(1)
 
@@ -1253,7 +1253,7 @@ func _refresh_away() -> void:
 		var p: Dictionary = a.get("parts", {})
 		var capped := float(a.get("capped_h", 0.0)) > 0.01
 		var away_s := float(a.get("seconds", 0.0))
-		var title := "Away %s" % (BusinessPage.clk(away_s) if Kit.desktop or away_s >= 3600.0 else UI.dur(away_s))   # C11: "Away 11m", not a clock time
+		var title := "Away %s" % (Light.clk(away_s) if Kit.desktop or away_s >= 3600.0 else UI.dur(away_s))   # C11: "Away 11m", not a clock time
 		var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
 		if capped and Kit.desktop:
 			title += "  ·  paid for %s" % UI.dur(roundf(cap_h) * 3600.0)   # "8h", like "Away 1d 2h" beside it
@@ -1373,7 +1373,7 @@ func _refresh_brief() -> bool:
 func _on_away_buy() -> void:
 	## C6: Buy in the briefing: one buy per tap (a quick second tap is the
 	## same tap), through Game.buy_best (the buy Smart spend makes).
-	if not BusinessPage.once(_away_buy_btn) or not (Game.away_unseen or _away_kept):
+	if not Light.once(_away_buy_btn) or not (Game.away_unseen or _away_kept):
 		return
 	Kit.tick()
 	if _away_open_id != "":
@@ -1455,7 +1455,7 @@ func _on_spend() -> void:
 
 func _spend_settings() -> Control:
 	## The Smart spend settings as a compact sheet: switches, how much, Save.
-	var form := SmartSpendForm.new(Game.smart_spend, false, false)
+	var form: Control = Lazy.script(Lazy.SMART_SPEND_FORM).new(Game.smart_spend, false, false)
 	form.custom_minimum_size.x = Kit.sheet_width() - (48.0 if Kit.desktop else 40.0)
 	var first := not Game.smart_spend_set()
 	return Kit.sheet("Smart spend", "Fastest payback first.", [
@@ -1588,7 +1588,7 @@ static func afford(cost: float) -> String:
 	## When you can afford it: Game.afford_text (counts tapping too) when
 	## there is one, else the income-only estimate.
 	if Kit.desktop:
-		return BusinessPage.eta(cost)   # the same plan, the one computer time style
+		return Light.eta(cost)   # the same plan, the one computer time style
 	return Game.afford_text(cost)
 
 
@@ -1616,13 +1616,13 @@ func _tick() -> void:
 		lv.set_state(level_tile_title(side), price, Game.level_progress(), best == "level")
 	var bo := _boost_btn as StageTile
 	if Game.boost_active():
-		bo.set_state("", "On · " + BusinessPage.clk(Game.boost_left()), Game.boost_left() / Game.BOOST_LEN_S, false)
+		bo.set_state("", "On · " + Light.clk(Game.boost_left()), Game.boost_left() / Game.BOOST_LEN_S, false)
 	elif Game.boost_ready() and Game.taps < 20:
 		bo.set_state("", "Tap first", 1.0, false, true)   # a press only says so (don't waste it before the player knows to tap)
 	elif Game.boost_ready():
 		bo.set_state("", "Ready", 1.0, best == "boost")
 	else:
-		bo.set_state("", ("Ready in " if side else "In ") + BusinessPage.clk(Game.boost_cooldown_left()), Game.boost_wait_progress(), false, true)
+		bo.set_state("", ("Ready in " if side else "In ") + Light.clk(Game.boost_cooldown_left()), Game.boost_wait_progress(), false, true)
 	# Auto clicker: the bar fills towards its price, then towards the next auto tap.
 	var au := _auto_btn as StageTile
 	if Game.auto_level == 0:
@@ -1665,12 +1665,12 @@ func _tick_chips(shown: float) -> void:
 		_combo.text = "Combo ×%.1f" % cm
 	_frenzy.get_parent().visible = Game.frenzy_active()
 	if Game.frenzy_active():
-		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), BusinessPage.clk(Game.frenzy_until - Game.now())]
+		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), Light.clk(Game.frenzy_until - Game.now())]
 	_rush.get_parent().visible = Game.rush_active()
 	if Game.rush_active():
 		# Rush doubles companies and rent, not dividends: the chip says so.
-		_rush.text = "×2 companies, rent · %s" % BusinessPage.clk(Game.rush_until - Game.now())
-		(_rush.get_parent() as Control).tooltip_text = "Rush: " + GoalsPage.rush_text()
+		_rush.text = "×2 companies, rent · %s" % Light.clk(Game.rush_until - Game.now())
+		(_rush.get_parent() as Control).tooltip_text = "Rush: " + Light.rush_text()
 	_buff_row.visible = Game.frenzy_active() or Game.rush_active()
 	_wrap_buffs()
 
@@ -1694,7 +1694,7 @@ func _wrap_buffs() -> void:
 
 func _show_tasks() -> void:
 	Kit.tick()
-	push_page.emit(GoalsPage.new())
+	push_page.emit(Lazy.page(Lazy.GOALS_PAGE))
 
 
 func _on_level_up() -> void:
@@ -1820,15 +1820,15 @@ var _dk_combo: Label        # the combo chip on the art
 var _dk_rcol: ScrollContainer
 var _dk_rbox: VBoxContainer
 var _dk_tiles: BoxContainer   # a row of three, or one a row in a narrow column
-var _dk_level: EarnDesk.Tile
-var _dk_boost: EarnDesk.Tile
-var _dk_auto: EarnDesk.Tile
-var _dk_next: EarnDesk.NextCard
+var _dk_level: Control   # EarnDesk.Tile
+var _dk_boost: Control   # EarnDesk.Tile
+var _dk_auto: Control   # EarnDesk.Tile
+var _dk_next: Control   # EarnDesk.NextCard
 var _dk_next_target := ""
-var _dk_gift: EarnDesk.GiftPanel
+var _dk_gift: Control   # EarnDesk.GiftPanel
 var _dk_claims: ClaimList
-var _dk_goals: EarnDesk.GoalsPanel
-var _dk_log: EarnDesk.EventLog
+var _dk_goals: Control   # EarnDesk.GoalsPanel
+var _dk_log: Control   # EarnDesk.EventLog
 var _dk_cash_fs := 0
 # The log's bookkeeping (this session only, nothing saved).
 var _dk_earned := -1.0      # total_earned when the last income line was written
@@ -1847,6 +1847,11 @@ func _dk_waking() -> bool:
 	## mouse: it must not buy a level, the auto clicker or a service, or
 	## start the hourly Boost. (A tower tap may pass.)
 	return Time.get_ticks_msec() - _dk_back_ms < DESK_WAKE_MS
+
+
+static func _ed() -> Script:
+	## EarnDesk by path: only a computer compiles it.
+	return Lazy.script(Lazy.EARN_DESK)
 
 
 func _build_desk() -> void:
@@ -1870,15 +1875,15 @@ func _build_desk() -> void:
 	fig.name = "Figure"
 	fig.mouse_filter = Control.MOUSE_FILTER_PASS
 	_dk_rate_row.add_child(fig)
-	_dk_rate_sub = UI.label("income", Kit.fs_body(), EarnDesk.sub())
+	_dk_rate_sub = UI.label("income", Kit.fs_body(), _ed().sub())
 	_dk_rate_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_rate_row.add_child(_dk_rate_sub)
 	_bank_ic.reparent(_dk_rate_row)
 	_bank_ic.set_style(UI.TEXT)
 	_bank_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_bank_ic.mouse_filter = Control.MOUSE_FILTER_PASS
-	_bank_ic.tooltip_text = DeskTopBar.BANK_TIP
-	_dk_bank_l = UI.label("", Kit.fs_body(), EarnDesk.sub())
+	_bank_ic.tooltip_text = Lazy.script(Lazy.DESK_TOP_BAR).BANK_TIP
+	_dk_bank_l = UI.label("", Kit.fs_body(), _ed().sub())
 	_dk_bank_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_bank_l.mouse_filter = Control.MOUSE_FILTER_PASS
 	_dk_bank_l.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -1901,7 +1906,7 @@ func _build_desk() -> void:
 	_dk_keys_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_keys_btn.pressed.connect(func():
 		Kit.tick()
-		DeskKeys.open_sheet())
+		Lazy.script(Lazy.DESK_KEYS).open_sheet())
 	_dk_head.add_child(_dk_keys_btn)
 	_dk_service = DeskUI.button("Service", "secondary")
 	_dk_service.name = "ServiceAll"
@@ -1938,11 +1943,11 @@ func _build_desk() -> void:
 	_dk_tiles.add_theme_constant_override("separation", 12)
 	_dk_tiles.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_dk_tiles)
-	_dk_level = EarnDesk.Tile.new("level", "Level")
+	_dk_level = _ed().Tile.new("level", "Level")
 	_dk_level.name = "LevelTile"
-	_dk_boost = EarnDesk.Tile.new("bolt", "Boost")
+	_dk_boost = _ed().Tile.new("bolt", "Boost")
 	_dk_boost.name = "BoostTile"
-	_dk_auto = EarnDesk.Tile.new("cpu", "Auto clicker")
+	_dk_auto = _ed().Tile.new("cpu", "Auto clicker")
 	_dk_auto.name = "AutoTile"
 	for t in [_dk_level, _dk_boost, _dk_auto]:
 		_dk_tiles.add_child(t)
@@ -1963,7 +1968,7 @@ func _build_desk() -> void:
 	_dk_rbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dk_rcol.add_child(_dk_rbox)
 	# The next step first; the away card takes its place while it shows.
-	_dk_next = EarnDesk.NextCard.new()
+	_dk_next = _ed().NextCard.new()
 	_dk_next.pressed.connect(_on_next_desk)
 	_dk_rbox.add_child(_dk_next)
 	var sb := UI.box(UI.PANEL, Kit.radius(), 16, 14)
@@ -1992,13 +1997,13 @@ func _build_desk() -> void:
 	_pc_card.visible = true
 	# The daily gift, rewards to claim (the gift claims in its own panel),
 	# today's goals, then Recent in the room the column has left.
-	_dk_gift = EarnDesk.GiftPanel.new()
+	_dk_gift = _ed().GiftPanel.new()
 	_dk_rbox.add_child(_dk_gift)
 	_dk_claims = EarnClaims.new()
 	_dk_rbox.add_child(_dk_claims)
-	_dk_goals = EarnDesk.GoalsPanel.new()
+	_dk_goals = _ed().GoalsPanel.new()
 	_dk_rbox.add_child(_dk_goals)
-	_dk_log = EarnDesk.EventLog.new()
+	_dk_log = _ed().EventLog.new()
 	_dk_log.name = "RecentLog"
 	_dk_rbox.add_child(_dk_log)
 	_dk_hooks()
@@ -2074,9 +2079,9 @@ func _layout_desk() -> void:
 	var stack := cw < DESK_TILES_ROW_W
 	var tgap := float(_dk_tiles.get_theme_constant("separation"))
 	for t in [_dk_level, _dk_boost, _dk_auto]:
-		(t as EarnDesk.Tile).set_stacked(stack)
+		t.set_stacked(stack)
 	_dk_tiles.vertical = stack
-	var th := float(EarnDesk.Tile.H_STACKED * 3) + tgap * 2.0 if stack else float(EarnDesk.Tile.H)
+	var th := float(_ed().Tile.H_STACKED * 3) + tgap * 2.0 if stack else float(_ed().Tile.H)
 	_dk_tiles.position = Vector2(m, bot - th)
 	_dk_tiles.size = Vector2(cw, th)
 	_card.position = Vector2(m, top)
@@ -2167,7 +2172,7 @@ func _refresh_rate_desk() -> void:
 	var t := UI.per_h(Game.income_shown_h(), true) if Game.income_shown_h() > 0.0 else UI.per_h(0.0)
 	if fig.text != t:
 		fig.text = t
-	fig.tooltip_text = DeskTopBar.income_tip()
+	fig.tooltip_text = Lazy.script(Lazy.DESK_TOP_BAR).income_tip()
 	var bk := Game.banking()
 	_bank_ic.visible = bk
 	_dk_bank_l.visible = bk
@@ -2176,7 +2181,7 @@ func _refresh_rate_desk() -> void:
 		var bt := "%s in bank, cash stays put" % Game.money_short(Game.savings())
 		if _dk_bank_l.text != bt:
 			_dk_bank_l.text = bt
-	_worth.tooltip_text = "Cash: what you can spend now" + ("\n" + DeskTopBar.BANK_TIP if bk else "")
+	_worth.tooltip_text = "Cash: what you can spend now" + ("\n" + Lazy.script(Lazy.DESK_TOP_BAR).BANK_TIP if bk else "")
 
 
 static func claim_words(st: Dictionary) -> String:
@@ -2395,7 +2400,7 @@ func _tick_boost(tv: float, best: String) -> void:
 		int(bm), _dur(Game.BOOST_LEN_S), Game.money_short(tv * bm), Game.money_short(tv), _span(Game.BOOST_COOLDOWN_S), _span(Game.BOOST_PLAY_S)]
 	var title := "Boost ×%d" % int(bm)
 	if Game.boost_active():
-		_dk_boost.set_state(title, BusinessPage.clk(Game.boost_left()), "On: every tap ×%d" % int(bm),
+		_dk_boost.set_state(title, Light.clk(Game.boost_left()), "On: every tap ×%d" % int(bm),
 			Game.boost_left() / Game.BOOST_LEN_S, "line", tip)
 	elif Game.boost_ready() and Game.taps < 20:
 		_dk_boost.set_state(title, "Ready", "Click the tower first", 1.0, "off", tip)   # a click only says so (_on_boost)
@@ -2403,8 +2408,8 @@ func _tick_boost(tv: float, best: String) -> void:
 		_dk_boost.set_state(title, "Start", "%s of ×%d taps" % [_dur(Game.BOOST_LEN_S), int(bm)], 1.0,
 			"main" if best == "boost" else "line", tip)
 	else:
-		_dk_boost.set_state(title, BusinessPage.clk(Game.boost_cooldown_left()), "Cooling down",
-			Game.boost_wait_progress(), "off", tip, EarnDesk.sub())
+		_dk_boost.set_state(title, Light.clk(Game.boost_cooldown_left()), "Cooling down",
+			Game.boost_wait_progress(), "off", tip, _ed().sub())
 
 
 func _tick_auto(tv: float, best: String) -> void:
@@ -2430,7 +2435,7 @@ func _tick_auto(tv: float, best: String) -> void:
 		_dk_auto.set_state(title, "Max", sub, 1.0, "off", tip)
 	else:
 		_dk_auto.set_state(title, Game.money_short(cost), sub, clampf(Game.cash / cost, 0.0, 1.0), look, tip,
-			UI.TEXT if Game.auto_running() else EarnDesk.sub())
+			UI.TEXT if Game.auto_running() else _ed().sub())
 
 
 static func _pct(f: float) -> String:
@@ -2471,11 +2476,11 @@ func _on_boost_desk() -> void:
 	if _dk_waking():
 		return
 	if Game.boost_active():
-		Kit.toast("Boost is on: %s left" % BusinessPage.clk(Game.boost_left()))
+		Kit.toast("Boost is on: %s left" % Light.clk(Game.boost_left()))
 		return
 	if not Game.boost_ready():
 		Motion.shake(_boost_btn)
-		Kit.toast("Boost ready in %s" % BusinessPage.clk(Game.boost_cooldown_left()))
+		Kit.toast("Boost ready in %s" % Light.clk(Game.boost_cooldown_left()))
 		return
 	var was := Game.boost_active()
 	_on_boost()
@@ -2562,7 +2567,7 @@ func _on_desk_away(away: bool) -> void:
 	# Back: what the time away paid, once; then the income line starts afresh.
 	_dk_back_ms = Time.get_ticks_msec()
 	if Game.away_unseen:
-		_dk_log.add("back", "Back after %s" % BusinessPage.clk(Game.away_seconds), Game.away_earned)
+		_dk_log.add("back", "Back after %s" % Light.clk(Game.away_seconds), Game.away_earned)
 	_dk_earned = Game.total_earned
 	_dk_known = 0.0
 	_dk_income_t = 0.0
@@ -2602,7 +2607,7 @@ func _desk_upkeep(dt: float) -> void:
 	if Game.frenzy_active() and not _dk_frenzy:
 		_dk_log.add("frenzy", "Frenzy: taps ×%d for %s" % [int(Data.FRENZY_MULT), _dur(Data.FRENZY_S)])
 	if Game.rush_active() and not _dk_rush:
-		_dk_log.add("rush", "Rush: " + GoalsPage.rush_text())
+		_dk_log.add("rush", "Rush: " + Light.rush_text())
 	_dk_frenzy = Game.frenzy_active()
 	_dk_rush = Game.rush_active()
 	if Game.desk_away():

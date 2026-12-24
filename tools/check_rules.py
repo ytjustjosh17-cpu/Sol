@@ -475,7 +475,8 @@ for p in ALL_GD:
 
 # R21 A one-shot spend on the PC acts once per tap: any function under
 #     scripts/pc/ (not pc_api.gd, the plain door to Game) that buys, records,
-#     edits, uploads or takes an offer calls BusinessPage.once() first, so a
+#     edits, uploads or takes an offer calls BusinessPage.once() (or
+#     Light.once(), the same guard, in a script the first screen names) first, so a
 #     fast double tap can't do it twice or press what slid under the finger
 #     (DESIGN.md Motion). `# once-ok` on the call for one that isn't a tap.
 R21_VERBS = re.compile(r"\b(?:(?:PcApi|Game)\.(buy_app|buy_part|buy_net|buy_pc|upload_video|edit_video|record_video|quick_record|accept_sponsor)|PcStyle\.(buy))\(")   # 1.8: a wallpaper
@@ -495,7 +496,7 @@ for p in SCRIPTS:
         funcs.append((func_start, len(lines)))
     for a, b in funcs:
         body = lines[a:b]
-        if any("BusinessPage.once(" in code_part(x) for x in body):
+        if any("BusinessPage.once(" in code_part(x) or "Light.once(" in code_part(x) for x in body):
             continue
         for k, l in enumerate(body):
             m = R21_VERBS.search(code_part(l))

@@ -23,8 +23,8 @@ var _last_tab_ms := -10000
 # made the first time they open. Section 2 (Invest) is not made on a
 # computer: asking for it opens Property or My PC. Since 1.7 Shares and
 # Crypto are apps on the PC (section 10, the old Crypto, is never made).
-var sidebar: DeskSidebar
-var topbar: DeskTopBar
+var sidebar: Control   # DeskSidebar, by path: a phone never compiles it
+var topbar: Control    # DeskTopBar
 var _pane_bg: ColorRect
 const DESK_SECTIONS := ["Goals", "Casino", "Settings", "My PC", "Property", "Crypto", "Bank", "Achievements", "Stats", "Rebirth"]   # sections 5 to 14 (10 unused since 1.7)
 const SEC_GOALS := 5
@@ -43,7 +43,7 @@ var quit_fn: Callable = func(): get_tree().quit()
 
 func _ready() -> void:
 	if Game.save_held != "":   # 1.8 (S1): a newer Sol's save, or one that didn't load whole: one calm page, no game over it
-		add_child(SaveBlockedPage.new())
+		add_child(Lazy.page(Lazy.SAVE_BLOCKED_PAGE))
 		set_process_input(false)
 		set_process_unhandled_key_input(false)
 		return
@@ -105,9 +105,9 @@ func _ready() -> void:
 
 	var earn := EarnPage.new()
 	# A computer has no Invest tab: Shares, Property and Crypto are sections.
-	# Invest, Items and Profile are made the first time they open (page(i),
-	# start-up speed): their scripts compile then, not before the first frame.
-	_pages = [earn, BusinessPage.new(), null, null, null]
+	# Every tab but Earn is made the first time it opens (page(i), start-up
+	# speed): their scripts compile then, not before the first frame.
+	_pages = [earn, null, null, null, null]
 	for p in _pages:
 		if p == null:
 			continue
@@ -116,7 +116,6 @@ func _ready() -> void:
 		if p.has_signal("push_page"):
 			p.push_page.connect(func(q: Control): push(q, true))
 	earn.open_tab.connect(tab_request)   # the next step line can open a tab
-	(_pages[1] as BusinessPage).deal_open.connect(open_waiting_deal)
 	# Achievements are quiet: the round dot on Profile says one is waiting.
 	Game.goal_done.connect(func(scope: String, text: String, reward: float):
 		Kit.celebrate("Goal done" if scope == "daily" else "Week goal done", text + " · claim it in Goals", Game.money_short(reward)))
@@ -380,7 +379,7 @@ func _light_tab() -> void:
 		return
 	var lit := _current
 	for q in _stack:
-		if q is BusinessDetail:
+		if Lazy.is_a(q, Lazy.BUSINESS_DETAIL):
 			lit = 1
 	_nav.set_active(lit)
 
@@ -1273,12 +1272,12 @@ func _build_desk_frame() -> void:
 		if n != null:
 			(n as CanvasItem).visible = false
 	_nav.process_mode = Node.PROCESS_MODE_DISABLED
-	sidebar = DeskSidebar.new()
+	sidebar = Lazy.page(Lazy.DESK_SIDEBAR)
 	sidebar.name = "Sidebar"
 	sidebar.section_selected.connect(tab_request)
 	sidebar.quit_pressed.connect(desk_quit)
 	add_child(sidebar)
-	topbar = DeskTopBar.new()
+	topbar = Lazy.page(Lazy.DESK_TOP_BAR)
 	topbar.name = "TopBar"
 	topbar.next_pressed.connect(_open_target)
 	add_child(topbar)
@@ -1456,7 +1455,7 @@ static func _order_of(i: int) -> int:
 	## direction of the switch's little slide.
 	if not Kit.desktop:
 		return i
-	var o := DeskSidebar.order().find(i)
+	var o: int = Lazy.script(Lazy.DESK_SIDEBAR).order().find(i)
 	return o if o >= 0 else 99
 
 
@@ -1481,7 +1480,7 @@ static func _desk_section_of(p: Control) -> int:
 	## The section a pushed page stands for on a computer, or -1.
 	if p.has_meta("hosted"):
 		return -1
-	if p is GoalsPage:
+	if Lazy.is_a(p, Lazy.GOALS_PAGE):
 		return SEC_GOALS
 	if Lazy.is_a(p, Lazy.CASINO_PAGE) and Game.casino_open():
 		return SEC_CASINO   # (a locked casino opens its locked page in the inspector, as on phones)
@@ -1506,9 +1505,9 @@ func page(i: int) -> Control:
 
 
 func _ensure_section(i: int) -> bool:
-	## Makes a tab (Invest, Items, Profile) or, on a computer, a section from
+	## Makes a tab (Business, Invest, Items, Profile) or, on a computer, a section from
 	## 5 up the first time it opens.
-	var tab := i >= 2 and i < NavBar.TABS.size() and not (Kit.desktop and i == 2)
+	var tab := i >= 1 and i < NavBar.TABS.size() and not (Kit.desktop and i == 2)
 	if not tab and (not Kit.desktop or i < NavBar.TABS.size() or i > SEC_LAST):
 		return false
 	if i == SEC_CASINO and not Game.casino_open():
@@ -1520,7 +1519,7 @@ func _ensure_section(i: int) -> bool:
 	var p: Control
 	match i:
 		SEC_GOALS:
-			p = GoalsPage.new()
+			p = Lazy.page(Lazy.GOALS_PAGE)
 		SEC_CASINO:
 			p = Lazy.casino_page()
 		SEC_SETTINGS:
@@ -1537,6 +1536,9 @@ func _ensure_section(i: int) -> bool:
 			p = Lazy.pc_desktop()
 		SEC_PROPERTY:
 			p = Lazy.script(Lazy.INVEST_PAGE).desk_section("property")
+		1:
+			p = Lazy.page(Lazy.BUSINESS_PAGE)
+			p.deal_open.connect(open_waiting_deal)
 		2:
 			p = Lazy.page(Lazy.INVEST_PAGE)
 		3:
@@ -1601,7 +1603,7 @@ func _open_target(tg: String) -> void:
 		"business":
 			tab_request(1)
 		"office":
-			push(HeadOfficePage.new(), true)
+			push(Lazy.page(Lazy.HEAD_OFFICE_PAGE), true)
 		"bank":
 			tab_request(SEC_BANK)
 		"property":
@@ -1610,7 +1612,7 @@ func _open_target(tg: String) -> void:
 			tab_request(SEC_CASINO)   # C5: the Casino night
 		_:
 			if Game.biz.has(tg):
-				push(BusinessDetail.new(tg), true)
+				push(Lazy.script(Lazy.BUSINESS_DETAIL).new(tg), true)
 			else:
 				tab_request(1)
 
@@ -1677,14 +1679,14 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	elif k.keycode == KEY_COMMA and k.is_command_or_control_pressed():
 		if not Kit.has_open():
 			tab_request(SEC_SETTINGS)
-	elif DeskKeys.is_help(k):
+	elif Lazy.script(Lazy.DESK_KEYS).is_help(k):
 		if not k.echo and not Kit.has_open():
-			DeskKeys.open_sheet()
+			Lazy.script(Lazy.DESK_KEYS).open_sheet()
 	elif k.keycode == KEY_TAB and not k.ctrl_pressed and not k.alt_pressed:
 		handled = not k.echo and get_viewport().gui_get_focus_owner() == null and sidebar.key_focus != null \
 			and sidebar.key_focus.start(k.shift_pressed)
-	elif DeskKeys.section_of(k.keycode) >= 0 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed and not k.shift_pressed:
-		var si := DeskKeys.section_of(k.keycode)
+	elif Lazy.script(Lazy.DESK_KEYS).section_of(k.keycode) >= 0 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed and not k.shift_pressed:
+		var si: int = Lazy.script(Lazy.DESK_KEYS).section_of(k.keycode)
 		handled = not k.echo and not Kit.has_open() and not sidebar.key_focus.in_game() and sidebar.button(si) != null \
 			and sidebar.button(si).visible
 		if handled:
@@ -1701,7 +1703,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			elif Game.key_tap_ok(k):
 				Game.key_tap(k)
 	elif k.keycode >= KEY_1 and k.keycode <= KEY_9 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed:
-		var i := DeskSidebar.key_section(int(k.keycode - KEY_1) + 1)
+		var i: int = Lazy.script(Lazy.DESK_SIDEBAR).key_section(int(k.keycode - KEY_1) + 1)
 		if not k.echo and not Kit.has_open() and i >= 0 and sidebar.is_shown(i):
 			tab_request(i)
 	else:

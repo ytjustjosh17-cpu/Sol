@@ -239,9 +239,7 @@ static func goal_icon(id: String) -> String:
 
 
 static func rush_text() -> String:
-	if Kit.desktop:
-		return "×2 company and rent income for " + UI.dur(Data.RUSH_S)   # the one computer time style (p1 L3: dividends are not doubled)
-	return "×2 company and rent income for %d min" % int(Data.RUSH_S / 60.0)
+	return Light.rush_text()
 
 
 func _refresh_calendar() -> void:
@@ -326,13 +324,13 @@ func refresh() -> void:
 	if not Data.SEASON.is_empty():
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_title.text = "Season"
-	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
+	_season_note.text = "Resets in " + Light.clk(Game.season_week_left_s())
 	_season_hint.text = "%d of %d points this week" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
-	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), BusinessPage.clk(left)]
-	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), BusinessPage.clk(Game.week_left())]
+	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), Light.clk(left)]
+	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), Light.clk(Game.week_left())]
 	var days := int(ceil(Game.month_left() / 86400.0))
 	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
 	_day_title.text = "Today"
@@ -382,9 +380,9 @@ func _claim_month(i: int) -> void:
 
 func refresh_done_text() -> void:
 	if is_instance_valid(_day_done):
-		_day_done.text = "All done · new in %s" % BusinessPage.clk(86400.0 - fmod(Game.now(), 86400.0))
+		_day_done.text = "All done · new in %s" % Light.clk(86400.0 - fmod(Game.now(), 86400.0))
 	if is_instance_valid(_week_done):
-		_week_done.text = "All done · new in %s" % BusinessPage.clk(Game.week_left())
+		_week_done.text = "All done · new in %s" % Light.clk(Game.week_left())
 
 
 func _fill(box: VBoxContainer, tasks: Array) -> void:
@@ -789,7 +787,7 @@ func _refresh_desk() -> void:
 	var top_pts := 0
 	if not Data.SEASON.is_empty():
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
-	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
+	_season_note.text = "Resets in " + Light.clk(Game.season_week_left_s())
 	_dk_season_pts.text = "%d/%d" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
@@ -799,8 +797,8 @@ func _refresh_desk() -> void:
 	_refresh_desk_record()
 	_refresh_desk_medals()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
-	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), BusinessPage.clk(left)]
-	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), BusinessPage.clk(Game.week_left())]
+	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), Light.clk(left)]
+	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), Light.clk(Game.week_left())]
 	var days := int(ceil(Game.month_left() / 86400.0))
 	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
 	(_dk_tables["day"] as DeskTable).set_rows(_desk_rows("day", Game.daily_tasks(), Game.daily_reward()))

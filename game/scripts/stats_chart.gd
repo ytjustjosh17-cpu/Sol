@@ -1,12 +1,12 @@
 class_name StatsChart
-extends StatsPage.HistoryChart
+extends HistoryChart
 ## Stats' two charts (net worth, income per hour) in the game's chart look
 ## (ChartKit): one pale line at its real times with a soft fill, faint value
 ## lines with round figures at the right, the "now" dot. When the values span
 ## a hundred times or more the scale is in steps of ten (said in a caption),
 ## so the early part is not a flat line. Point at it (a computer) or press
 ## and hold, or drag sideways (a phone) to read a value and when it was.
-## The data and the scale maths are StatsPage.HistoryChart's.
+## The data and the scale maths are HistoryChart's.
 
 var _reader: ChartKit.Reader
 var _over: ChartKit.Overlay

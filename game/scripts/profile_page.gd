@@ -50,6 +50,10 @@ func build() -> void:
 		return
 	visibility_changed.connect(_slow_now)   # back in view: the slow rows at once (before Page's refresh)
 	Game.game_reset.connect(_slow_now)
+	# Made in a box that is not on the page yet: _split() then hands each part
+	# to its column, so nothing enters the page twice (speed round 2).
+	var page_body := body
+	body = VBoxContainer.new()
 	# Identity first: net worth, then one quiet line under it.
 	var id := VBoxContainer.new()
 	id.add_theme_constant_override("separation", 0)
@@ -299,24 +303,24 @@ func build() -> void:
 	separator(lc, 50)
 	var set_row := _link(lc, "gear", func(): return SettingsPage.new())
 	set_row.set_texts("Settings")
-	_split(shc.get_parent())
+	_split(shc.get_parent(), page_body)
 
 
-func _split(last_left: Control) -> void:
+func _split(last_left: Control, page_body: VBoxContainer) -> void:
 	## Wide screens: who you are (net worth, rank, update, game done,
 	## showcase) on the left, the links, money and app rows on the right.
 	## Stacked on a phone that is the same order as before, so nothing moves.
-	var first := _fortune.get_parent().get_index()   # everything from net worth down
-	var nodes: Array = body.get_children().slice(first)
+	var parts := body
+	body = page_body
 	_cols = TwoCol.new(1.0, 1.0, 12)
-	body.add_child(_cols)
-	body.move_child(_cols, first)
 	var right := false
-	for n in nodes:
-		body.remove_child(n)
+	for n in parts.get_children():
+		parts.remove_child(n)
 		(_cols.right if right else _cols.left).add_child(n)
 		if n == last_left:
 			right = true
+	parts.free()
+	body.add_child(_cols)
 
 
 func entered() -> void:
@@ -848,7 +852,7 @@ var _dcol_b: VBoxContainer
 var _d_worth: Label
 var _d_change: Label
 var _d_sub: Label
-var _d_chart: StatsPage.HistoryChart
+var _d_chart: HistoryChart
 var _d_from: Label
 var _d_tabs: DeskTabs
 var _d_rank: Label

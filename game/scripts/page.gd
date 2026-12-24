@@ -120,6 +120,48 @@ func _on_changed() -> void:
 				refresh())
 
 
+# Speed round 2: what is below the fold is made over the next frames, a few
+# ms of it each, so a page opens in the time its first screen takes. The
+# finished page is the same one (tests/speed_same_test.gd compares them).
+const LATER_MS := 4.0
+static var all_at_once := false   # tests: make everything before the first frame
+var _later: Array = []            # Callables; each makes one row
+
+
+func later(make: Callable) -> void:
+	## Runs `make` in one of the next frames (now with all_at_once).
+	if all_at_once:
+		make.call()
+		return
+	_later.append(make)
+	var tree := Engine.get_main_loop() as SceneTree   # (a page off the tree still finishes)
+	if not tree.process_frame.is_connected(_run_later):
+		tree.process_frame.connect(_run_later)
+
+
+func _run_later() -> void:
+	var t0 := Time.get_ticks_usec()
+	while not _later.is_empty():
+		(_later.pop_front() as Callable).call()
+		if float(Time.get_ticks_usec() - t0) >= LATER_MS * 1000.0:
+			break
+	if _later.is_empty():
+		(Engine.get_main_loop() as SceneTree).process_frame.disconnect(_run_later)
+
+
+func finish_later() -> void:
+	## The rest now: something needs a row that has not been made yet.
+	while not _later.is_empty():
+		(_later.pop_front() as Callable).call()
+
+
+func first_rows(row_h: float, above := 0.0) -> int:
+	## Rows of `row_h` that can show before any scroll, with at least `above`
+	## px over them; one spare. Twice as many when the page is still unsized.
+	var h := size.y if size.y > 1.0 else Kit.screen().y * 2.0
+	return maxi(1, ceili((h - above) / row_h)) + 1
+
+
 func build() -> void:
 	pass
 

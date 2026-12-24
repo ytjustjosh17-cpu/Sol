@@ -31,6 +31,7 @@ const FEATURE_ART := 104.0   # height of a big card's picture
 
 
 var _locked: VBoxContainer
+var _teaser: Control
 var _unlock: Button
 var _lock_l: Label
 var _open: VBoxContainer
@@ -113,10 +114,6 @@ func build() -> void:
 	Kit.press_fx(_unlock)
 	_locked.add_child(_unlock)
 	_locked.add_child(UI.label("%d games · free daily wheel" % GAMES.size(), UI.FS_SECONDARY, UI.TEXT, true))
-	var teaser := _games_block(false)
-	teaser.modulate.a = 0.5
-	_locked.add_child(teaser)
-	_tap_for_reason(teaser)
 	if Kit.desktop:
 		_desk_lock = _desk_teaser()
 		body.add_child(_desk_lock)
@@ -696,6 +693,11 @@ func refresh() -> void:
 	_title_band()
 	var open := Game.casino_open()
 	_locked.visible = not open and _desk_lock == null
+	if _locked.visible and _teaser == null:   # made only while the casino is shut
+		_teaser = _games_block(false)
+		_teaser.modulate.a = 0.5
+		_locked.add_child(_teaser)
+		_tap_for_reason(_teaser)
 	if _desk_lock != null:
 		_desk_lock.visible = not open
 		_sign_card.visible = open   # the plate names it while shut

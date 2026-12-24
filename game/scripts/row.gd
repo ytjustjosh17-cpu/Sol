@@ -7,9 +7,9 @@ var title_l: Label
 var sub_l: Label
 var value_l: Label
 var note_l: Label
-var mark: ColorRect
 var lead: Control
-var lock_i: Icon       # small lock before the value (set_locked)
+var lock_i: Icon       # small lock before the value (set_locked); made when first shown
+var _vh: HBoxContainer
 var _h: HBoxContainer
 var _m: MarginContainer
 var _left: VBoxContainer
@@ -67,13 +67,6 @@ func _init(icon := "", art := "", chevron := true) -> void:
 	# A long one-line name trims with "..." (set in set_texts, so titles a
 	# page makes wrap, like headlines, are left alone).
 	th.add_child(title_l)
-	mark = ColorRect.new()
-	mark.color = UI.TEXT  # "owned"; red stays for the sun and lit windows
-	mark.custom_minimum_size = Vector2(8, 8)
-	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mark.visible = false
-	th.add_child(mark)
 	sub_l = UI.label("", Kit.fs_caption(), UI.sub())
 	sub_l.clip_text = true
 	sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -89,10 +82,7 @@ func _init(icon := "", art := "", chevron := true) -> void:
 	vh.add_theme_constant_override("separation", 6)
 	vh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(vh)
-	lock_i = Icon.new("lock", UI.sub(), 15.0)
-	lock_i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	lock_i.visible = false
-	vh.add_child(lock_i)
+	_vh = vh
 	value_l = UI.label("", Kit.fs_body())
 	value_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	vh.add_child(value_l)
@@ -162,6 +152,13 @@ func set_bold(on := true) -> void:
 
 func set_locked(on: bool) -> void:
 	## A small lock before the value: you can't buy this one yet.
+	if lock_i == null:
+		if not on:
+			return
+		lock_i = Icon.new("lock", UI.sub(), 15.0)
+		lock_i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_vh.add_child(lock_i)
+		_vh.move_child(lock_i, 0)
 	lock_i.visible = on
 
 

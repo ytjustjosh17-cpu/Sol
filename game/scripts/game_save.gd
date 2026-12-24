@@ -1659,30 +1659,21 @@ static func _version_floor(d: Dictionary) -> int:
 	return best
 
 
+const KINDS := {TYPE_INT: "n", TYPE_FLOAT: "n", TYPE_BOOL: "b", TYPE_STRING: "s", TYPE_STRING_NAME: "s",
+	TYPE_DICTIONARY: "D", TYPE_ARRAY: "A", TYPE_NIL: ""}
+
+
 static func _kind_of(v) -> String:
-	if _num(v):
-		return "n"
-	match typeof(v):
-		TYPE_BOOL:
-			return "b"
-		TYPE_STRING, TYPE_STRING_NAME:
-			return "s"
-		TYPE_DICTIONARY:
-			return "D"
-		TYPE_ARRAY:
-			return "A"
-		TYPE_NIL:
-			return ""
-	return "?"
+	return KINDS.get(typeof(v), "?")
 
 
 static func _fits(v, want: String) -> bool:
-	match want:
-		"nb":
-			return _num(v) or typeof(v) == TYPE_BOOL
-		"n":
-			return _num(v) and is_finite(float(v))
-	return _kind_of(v) == want
+	var t := typeof(v)
+	if want == "n":
+		return t == TYPE_INT or (t == TYPE_FLOAT and is_finite(v))
+	if want == "nb":
+		return t == TYPE_INT or t == TYPE_FLOAT or t == TYPE_BOOL
+	return KINDS.get(t, "?") == want
 
 
 var tidy_fixed: PackedStringArray = []   # what the last tidy_save put right, by path (for the log)

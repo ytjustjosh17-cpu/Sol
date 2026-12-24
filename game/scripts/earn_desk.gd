@@ -248,7 +248,7 @@ class GiftPanel extends DeskPanel:
 		_claim.pressed.connect(_on_claim)
 		foot.add_child(_claim)
 		tooltip_text = "One box a day you play. Day %d: %s." % [
-			Data.CAL_REWARDS.size(), "a Rush (%s)" % GoalsPage.rush_text() if String(Data.CAL_REWARDS[Data.CAL_REWARDS.size() - 1][1]) == "rush" else "the biggest"]
+			Data.CAL_REWARDS.size(), "a Rush (%s)" % Light.rush_text() if String(Data.CAL_REWARDS[Data.CAL_REWARDS.size() - 1][1]) == "rush" else "the biggest"]
 
 	func refresh() -> void:
 		var st := Game.calendar_state()
@@ -312,7 +312,7 @@ class GiftPanel extends DeskPanel:
 			Kit.toast("+" + Game.money_short(got), true)
 			Kit.fly_money(_claim.get_global_rect().get_center(), got)
 		if bool(wt[1]):
-			Kit.toast("Rush on: " + GoalsPage.rush_text(), true)
+			Kit.toast("Rush on: " + Light.rush_text(), true)
 		Game.flush_changes()
 
 
