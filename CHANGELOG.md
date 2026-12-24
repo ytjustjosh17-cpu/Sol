@@ -1,5 +1,12 @@
 # Changelog
 
+## A rebirth is a real run again
+
+- Tapping flat out could finish a run in under 40 minutes after a few rebirths. Now that takes hours early on, and well over an hour even with most of the tree.
+- Taps are weaker, companies earn about a fifth more: the normal pace, first rebirth included, stays the same. Your first taps pay more than before.
+- Later rebirths open at a higher net worth as you earn more points in all. The Rebirth page shows the number, and it never moves during a run.
+- The tree's tap nodes count in full to +100%, then less. Nothing you own is lost.
+
 ## Bug hunt: 25 play-testers, about 80 fixes
 
 - Landfall works held sideways: the map sits beside the controls (it was a thin strip), and the end card fits with all its buttons.
@@ -20,10 +27,13 @@
 - After Claim, the away card keeps its Buy offer until you use it, and suggests a new company you can afford.
 - Earn's skyline grows as you get richer: more lit windows, a new block, then stars.
 - Records show the date for Rebirths and Golden suns.
+
 ## Set prices on the PC and the Bot Trader
 
 - The PC, every app, internet levels, PC parts, wallpapers, the Bot Trader's bots and its upgrades now cost one set price (a set price a level for parts and upgrades). They no longer get dearer as you get richer. Later levels and better bots are fixed goals spread across the game. The full list is in docs/PRICES.md.
 - The guide's "install an app" step now says how much to save for the cheapest app (the Camera, £1K), or to install Notepad free, so it never leaves you in App Installer with nothing to buy.
+
+Released as v1.12.4.
 
 ## Something new on days 5, 6 and 7
 

@@ -928,7 +928,7 @@ const SYNERGIES := [
 	["launch_fuel", "Rocket fuel", "oil", 6, "space", 1.2, 1.5e12],
 ]
 # One dial for all company income, set so 1.1's new bonuses keep the same pace.
-const INCOME_SCALE := 1.95  # 1.12.x fun pass: side systems pay more (Landfall, videos, leases), companies a little less, the same pace (was 2.2); 1.11.x faster start (owner: "a bit easier"): was 1.8 (1.4: £10B in 10-12 days; history 0.8, 0.85, 1.05, 1.35)
+const INCOME_SCALE := 2.35  # 1.12.x (weaker taps): companies earn more so the pace holds (was 1.95); 1.12.x fun pass: side systems pay more (Landfall, videos, leases), companies a little less, the same pace (was 2.2); 1.11.x faster start (owner: "a bit easier"): was 1.8 (1.4: £10B in 10-12 days; history 0.8, 0.85, 1.05, 1.35)
 # Head start (1.8.1, owner: "easy at first, then harder", drawn as a quick
 # rise, a flat middle, then a steady climb): company income and taps are
 # x(1 + EARLY_X) at the start of a run, falling (by the log of what this run
@@ -1026,7 +1026,8 @@ const AUTO_TAP_SHARE := 0.5
 const AUTO_HEAT := 0.25           # heat each auto tap adds to its own heat (a1 M7: never the thumb's)
 const AUTO_COOL := 0.5            # its heat cools this much a second (by the clock between runs too)
 const AUTO_TIRED_RATE := 2.0      # past AUTO_HEAT_MAX it slows to this many taps a second (full pay)
-const TAP_INCOME_SHARE := 0.0006  # each tap also pays this many hours of income (owner 1.5.x: half of 0.0012)
+const TAP_INCOME_SHARE := 0.0001  # each tap also pays this many hours of income (1.12.x: was 0.0006, 7 taps a second paid 60 to 100 times the companies)
+const TAP_GROW := 1.7               # each level's tap x (1.12.x: was 1.9), from £4 (was £2.50)
 const COMBO_START := 10           # taps in a row before the combo pays
 const COMBO_FULL := 300           # combo where the bonus tops out (1.11.x owner: slower, was 100)...
 const COMBO_MAX_MULT := 3.0       # ...at x3 a tap (was x2; x2 now comes at 155)
@@ -1115,6 +1116,12 @@ const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you
 # before (Game.rebirth_min), so the second run still means something.
 const REBIRTH_MIN := 1.0e8           # net worth the first run must add to rebirth
 const REBIRTH_MIN_NEXT := 1.0e9      # and every later run, on top of its start cash
+# 1.12.x (owner: "I just rebirthed in 40 minutes"): later runs open at more
+# as the tree grows: REBIRTH_MIN_NEXT x (points earned in all / REBIRTH_MIN_PTS)
+# to the power REBIRTH_MIN_POW, at most REBIRTH_MIN_TOP.
+const REBIRTH_MIN_PTS := 100.0
+const REBIRTH_MIN_POW := 2.5
+const REBIRTH_MIN_TOP := 1.0e16
 const RBP_REF := 1.0e10              # the points curve's anchor: RBP_A points at this much added (1.11.x)
 # First rebirths bonus (C2, owner: "bigger early rebirths"): rebirth N + 1
 # pays REBIRTH_BONUS[N] on top: x times its points (the extra at most cap,
@@ -1523,7 +1530,7 @@ const MERGERS := [
 
 # ---- tapping -----------------------------------------------------------
 static func tap_base(level: int) -> float:
-	return 2.5 * pow(1.9, level - 1)   # each level nearly doubles the tap (was 1.64)
+	return 4.0 * pow(TAP_GROW, level - 1)
 
 
 static func level_cost(level: int) -> float:

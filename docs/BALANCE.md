@@ -45,6 +45,28 @@ Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from w
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
 
+## 1.12.x: runs that lasted 40 minutes (robot before and after)
+
+Owner: "I'm on my third rebirth and I just rebirthed in 40 minutes." The rate robot said runs last 5 to 7 days, because it plays four short visits a day at 3 taps a second and only looks at a rebirth when a visit ends. New persona: the sitter (`SIM_SIT=1`), 4 hours a day in two sittings, 2 minutes at a time, a rebirth the moment one opens. `SIM_NODES=N` starts it on the fourth run with N nodes, tap nodes first. At `SIM_TAPS=7`, minutes of play a run:
+
+| Start | Before | After |
+|---|---|---|
+| New game (first runs) | 56, 158, 90, 86, 82, then about 60 | 170 to 450 (measured before the last tap changes) |
+| 90 nodes (the owner's case) | 26, 30, 38, 26, 30 | 386, 254, 293, 260, 169 |
+| 200 nodes | not measured (250: about 15, with weaker taps only) | 246, 248, 136, 117, 108 |
+| 350 / 500 nodes | not measured | 76 to 144 / 100 to 132 |
+
+Cause: 7 taps a second paid roughly 60 to 100 times what the companies did (worked out from the formula, not measured; `TAP_INCOME_SHARE`, the tree's tap nodes and the boosts multiplied), and every later run opened at £1B however strong the tree was.
+
+- `TAP_INCOME_SHARE` 0.0006 to 0.0001; `tap_base` 2.5 x 1.9 a level to 4 x 1.7 (`TAP_GROW`).
+- `tap_tree_x()`: the tree's tap bonus in full to +100%, then its square root.
+- `INCOME_SCALE` 1.95 to 2.35, so the normal pace holds.
+- `rebirth_min()`: £1B x (points earned in all / 100)^2.5, at most £10Qa. It opens before the rate robot chooses to rebirth in every run checked (runs 1 to 6, seed 1, 60 days), so slower players don't meet it.
+
+Normal robot, seeds 1 / 2 / 3: first rebirth opens 3.75 / 3.53 / 3.94 before, 3.75 on all after; £10B 8.75 on all before, 9.34 / 8.94 / 9.34 after; 90% 14.9 / 14.8 / 14.9 before, 15.3 / 15.5 / 15.3 after. Rate robot: runs 3 and 4 took 18.0 and 8.0 days before, 18.2 and 9.2 after.
+
+Check: `pacing_sim -- sitter` (check_all lane c) fails if a run from 90 nodes takes under 2 hours of flat-out tapping (`SIT_MIN_MINUTES`).
+
 ## 1.12.x: fixed prices (robot before and after)
 
 Owner: "Too much stuff's price scales with the value of everything else. The PC apps to install should just be one set price." Every price tied to income or mining is now a fixed number in `data.gd`: the PC, every PC app, internet levels, the PC parts (processor, cooling, power supply, memory, storage, webcam; the graphics card was already by count), wallpapers, the Bot Trader's bots and its upgrades. Things with levels have a set price a level. The full list, the old formula and what each cost at £0, £1M, £1B, £1T and £1Qa, and the new price: docs/PRICES.md. Kept on purpose (also in PRICES.md): promotions (half what the views bought are worth), service and restock (that company's own income), editor wages (a cut of income, like a manager's), casino bet sizes, rewards and limits.
@@ -1220,7 +1242,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 
 | Source | Rule | Lever |
 |---|---|---|
-| Tapping | `tap_base(level) + 0.06% of an hour's income` per tap (1.5.x, owner: half of 0.12%; base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, ready again after an hour or after 10 minutes of play, whichever comes first (1.3.x: was 10 minutes of clock; see the boost-chaser below). At most `TAP_CAP_S` (7) paid taps a second, extra taps silently pay nothing; taps never tire (1.11.x, owner: "Tired" removed) | `tap_value()`, `boost_cooldown_left()` |
+| Tapping | `tap_base(level) + 0.01% of an hour's income` per tap (1.12.x; was 0.06%; base 4 x 1.7 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, ready again after an hour or after 10 minutes of play, whichever comes first (1.3.x: was 10 minutes of clock; see the boost-chaser below). At most `TAP_CAP_S` (7) paid taps a second, extra taps silently pay nothing; taps never tire (1.11.x, owner: "Tired" removed) | `tap_value()`, `boost_cooldown_left()` |
 | Companies | units × unit income × stage multiplier × merger × global bonus | `BUSINESSES`, `stage_mult` |
 | Expansions | real-time timers, doubling each stage, max 48 h | `expansion_minutes()` |
 | Property | 2.2% of price per hour on average (1.4: 0.8 to 1.2 times that by kind, `RENT_KIND`), improvements add more; 1.4: rent grows 4% for each day you own it (up to double at 25 days) and value 1% a day (up to +25%); days count paid time only | `RENT_PER_H`, `IMPROVEMENTS`, `PROP_*`, `property_rent_growth()` |

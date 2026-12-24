@@ -667,6 +667,11 @@ func _pick_twist() -> void:
 	print("    twist: %s%s" % [String(Data.RUN_TWISTS[pick]["id"]), "" if ok else " (refused)"])
 
 
+func _tap_first(n: Dictionary) -> float:
+	## SIM_NODES' order: the price, a third of it for a tap node.
+	return float(n["cost"]) * (0.33 if (n["fx"] as Dictionary).has("tap") else 1.0)
+
+
 func _spend_rbp() -> void:
 	## Cheapest open node first; among equal prices, start cash first (C2: the
 	## first rebirth always buys it), then money nodes.
@@ -702,6 +707,11 @@ func _spend_rbp() -> void:
 # default 1), left open between. SIM_DESK_OLD=1 plays the same by the rules
 # before the desktop away switch: open = live income with no cap, and every
 # open second counts as play.
+const SIT_MIN_MINUTES := 120.0
+var sit_mode := false
+var sit := OS.get_environment("SIM_SIT") == "1"
+var sat_s := 0.0
+var sat_runs: Array = []
 var desk := OS.get_environment("SIM_DESK")
 var desk_old := OS.get_environment("SIM_DESK_OLD") == "1"
 var desk_aways := 0
@@ -780,6 +790,16 @@ func _run() -> void:
 		args = args.slice(1)
 		OS.set_environment("SIM_FULL", "1")
 		OS.set_environment("SIM_REBIRTH", "rate")
+	elif args.size() > 0 and args[0] == "sitter":
+		# The owner's 40-minute rebirth: a fourth run with 90 nodes, tapped at
+		# full speed for hours, a rebirth the moment one opens.
+		sit_mode = true
+		sit = true
+		days = 3
+		args = args.slice(1)
+		OS.set_environment("SIM_REBIRTH", "asap")
+		OS.set_environment("SIM_TAPS", str(Data.TAP_CAP_S))
+		OS.set_environment("SIM_NODES", "90")
 	elif args.size() > 0:
 		days = int(args[0])
 	if args.size() > 1:
@@ -829,6 +849,21 @@ func _run() -> void:
 		for n in RebirthTree.nodes():
 			g.rebirth["nodes"][String(n["id"])] = true
 		g._rb_cache = {}
+	# SIM_NODES=N: start on the fourth run with the N cheapest tree nodes owned,
+	# tap nodes first (an owner-like save: about 90 nodes after 3 rebirths).
+	if OS.get_environment("SIM_NODES") != "":
+		g.rebirth["count"] = 3
+		for i in int(OS.get_environment("SIM_NODES")):
+			var pick := {}
+			for n in RebirthTree.nodes():
+				if g.node_open(String(n["id"])) and (pick.is_empty() or _tap_first(n) < _tap_first(pick)):
+					pick = n
+			g.rebirth["nodes"][String(pick["id"])] = true
+			g.rebirth["earned"] = int(g.rebirth.get("earned", 0)) + int(pick["cost"])
+			g._rb_cache = {}
+		g.cash = RebirthTree.start_cash(g.rb("start"))
+		g.level = g.start_level()
+		g.counters["run_start_cash"] = g.cash
 	# SIM_CASINO=1: the Sol Casino node owned from the start, so the first run
 	# has the Casino company (to measure it on the usual milestones).
 	if OS.get_environment("SIM_CASINO") == "1":
@@ -863,6 +898,12 @@ func _run() -> void:
 			hc += every
 	if desk == "active":
 		sessions = [[9.0, 7200.0], [13.0, 7200.0], [17.0, 7200.0], [20.0, 7200.0]]
+	# SIM_SIT=1: the sitter (owner 1.12.x: "I just rebirthed in 40 minutes").
+	# Two long evenings' play a day, tapped as fast as the game pays, in
+	# 2-minute stretches, and a rebirth the moment one opens, not at the end
+	# of the visit (which hid every run shorter than a visit).
+	if sit:
+		sessions = [[12.0, 3600.0], [19.0, 10800.0]]
 	g.desktop = desk != "" and not desk_old   # the old rules had no switch
 	var ten_b := false
 	session_n = sessions.size()
@@ -889,7 +930,7 @@ func _run() -> void:
 			var lf_t := _lf_plan() if _lf_on() and si == 1 % sessions.size() else 0.0
 			var left := float(s[1]) + lf_t
 			while left > 0.0:
-				var part := minf(left, 660.0) if desk == "active" else left
+				var part := minf(left, 120.0) if sit else (minf(left, 660.0) if desk == "active" else left)
 				left -= part
 				if desk != "" and not desk_old:
 					g.note_input()
@@ -897,6 +938,14 @@ func _run() -> void:
 				g.sim_time += part
 				g.advance(part)
 				_milestones()   # after each stretch of a long sitting too
+				if sit:
+					sat_s += part
+					var n0: int = g.rebirths()
+					_maybe_rebirth()
+					if g.rebirths() > n0:
+						print("SAT run %d: %.0f minutes played" % [g.rebirths(), sat_s / 60.0])
+						sat_runs.append(sat_s / 60.0)
+						sat_s = 0.0
 				if not ten_b and g.net_worth() >= 1.0e10:
 					ten_b = true
 					print("TEN_B day %.2f (net worth £10B)" % ((g.sim_time - 1.7e9) / 86400.0))
@@ -981,6 +1030,16 @@ func _run() -> void:
 		return
 	if reb_mode:
 		_check_runs()
+		return
+	if sit_mode:
+		var bad := 0
+		for m in sat_runs:
+			if float(m) < SIT_MIN_MINUTES:
+				bad += 1
+		var ok := not sat_runs.is_empty() and bad == 0
+		print("%s  tapping flat out from 90 nodes, runs took %s minutes (at least %d each)" % ["PASS" if ok else "FAIL", str(sat_runs), int(SIT_MIN_MINUTES)])
+		print("Failures: %d" % (0 if ok else 1))
+		quit(0 if ok else 1)
 		return
 	quit()
 

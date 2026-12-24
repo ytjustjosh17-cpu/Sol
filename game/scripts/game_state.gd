@@ -236,8 +236,15 @@ func now() -> float:
 # ==== tapping and levels =================================================
 
 func tap_value() -> float:
-	var v := (Data.tap_base(level) + _ip_plain() * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * (1.0 + rb("tap")) * early_mult() * mega_x("tap")   # 1.8.1: the head start lifts taps too
+	var v := (Data.tap_base(level) + _ip_plain() * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * tap_tree_x() * early_mult() * mega_x("tap")   # 1.8.1: the head start lifts taps too
 	return v * Data.LF_BOOST_MULT if lf_boost_active() else v   # 1.11: Landfall's x2 (taps and the auto clicker)
+
+
+func tap_tree_x() -> float:
+	## The tree's tap bonus: in full to +100%, then its square root (1.12.x:
+	## the whole branch made 7 taps a second pay over 100 times the companies).
+	var b := rb("tap")
+	return 1.0 + (b if b <= 1.0 else sqrt(b))
 
 
 static func combo_mult(combo: int) -> float:
@@ -13275,8 +13282,12 @@ func rebirth_at() -> float:
 
 func rebirth_min() -> float:
 	## What this run must add before a rebirth opens: REBIRTH_MIN for the
-	## first run, REBIRTH_MIN_NEXT after.
-	return Data.REBIRTH_MIN if rebirths() == 0 else Data.REBIRTH_MIN_NEXT
+	## first run, then REBIRTH_MIN_NEXT, growing with the points
+	## earned in all (it only moves at a rebirth, never during a run).
+	if rebirths() == 0:
+		return Data.REBIRTH_MIN
+	var x := maxf(1.0, float(rebirth.get("earned", 0)) / Data.REBIRTH_MIN_PTS)
+	return minf(Data.REBIRTH_MIN_NEXT * pow(x, Data.REBIRTH_MIN_POW), Data.REBIRTH_MIN_TOP)
 
 
 func rbp_for(nw: float) -> int:

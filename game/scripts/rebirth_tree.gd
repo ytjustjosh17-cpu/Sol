@@ -448,7 +448,7 @@ static func describe(fx: Dictionary) -> String:
 			"all": parts.append("Companies, rent, dividends +%d%%" % int(round(v * 100.0)))
 			"mine": parts.append("Mining +%d%%" % int(round(v * 100.0)))
 			"stake": parts.append("Locked coins earn +%d%%" % int(round(v * 100.0)))
-			"tap": parts.append("Taps +%d%%" % int(round(v * 100.0)))
+			"tap": parts.append("Taps up to +%d%%" % int(round(v * 100.0)))
 			"crit": parts.append("Big tap chance +%d point%s" % [int(round(v * 100.0)), "" if int(round(v * 100.0)) == 1 else "s"])
 			"critx": parts.append("Big taps ×10, not ×5")
 			"away": parts.append("Earn while away +%s h" % str(snappedf(v, 0.25)))

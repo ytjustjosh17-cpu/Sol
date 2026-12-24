@@ -3252,7 +3252,7 @@ func _fixwave(game) -> void:
 	_check(not game.buy_mastery("biz") and game.mastery_rank("biz") == 1, "1.10: not without the points")
 	game.rebirth["earned"] = int(game.rebirth["earned"]) + keep_free - c1 + 1
 	var tc_runs2: int = game.rebirths()
-	game.cash = 1.0e13
+	game.cash = game.rebirth_at() * 2.0
 	game.recalc()
 	game.do_rebirth()
 	_check(game.rebirths() == tc_runs2 + 1 and game.mastery_rank("biz") == 1, "1.10: a rebirth keeps Mastery ranks")
@@ -4862,6 +4862,21 @@ func _c2(game) -> void:
 	_check(int(RebirthTree.node("start_g")["cost"]) * 2 <= at_min_paid, "c2: the first rebirth buys the start cash node with room to spare (%d of %d)" % [int(RebirthTree.node("start_g")["cost"]), at_min_paid])
 	game.rebirth["count"] = 1
 	_check(game.rebirth_min() == Data.REBIRTH_MIN_NEXT and game.rbp_for(Data.REBIRTH_MIN_NEXT * 0.999) == 0 and game.rbp_for(Data.REBIRTH_MIN_NEXT) > 0, "c2: later rebirths open at %s" % game.money_short(Data.REBIRTH_MIN_NEXT))
+	# 1.12.x (owner: "I just rebirthed in 40 minutes"): later runs open at more.
+	var earned_was: Variant = game.rebirth.get("earned", 0)
+	var gates: Array = []
+	for pts in [50, 100, 1200, 6000, 400000]:
+		game.rebirth["earned"] = pts
+		gates.append(game.rebirth_min())
+	game.rebirth["earned"] = earned_was
+	_check(gates[0] == Data.REBIRTH_MIN_NEXT and gates[1] == gates[0] and gates[2] > gates[1] * 100.0 and gates[3] > gates[2] and gates[4] == Data.REBIRTH_MIN_TOP, "gate: a rebirth opens at more as the points earned grow (%s)" % str(gates.map(func(v: float) -> String: return game.money_short(v))))
+	var nodes_was: Dictionary = (game.rebirth["nodes"] as Dictionary).duplicate()
+	for n in RebirthTree.nodes():
+		game.rebirth["nodes"][String(n["id"])] = true
+	game._rb_cache = {}
+	_check(is_equal_approx(game.tap_tree_x(), 1.0 + sqrt(game.rb("tap"))) and game.rb("tap") > 1.0, "gate: the whole tree's tap bonus is softened (+%d%% pays x%.1f)" % [int(game.rb("tap") * 100.0), game.tap_tree_x()])
+	game.rebirth["nodes"] = nodes_was
+	game._rb_cache = {}
 	game.rebirth["count"] = 0
 	# The forecast: points now, and at the round net worth near 100 x the gain.
 	game.cash = Data.RBP_REF
@@ -5236,6 +5251,9 @@ func _house(game) -> void:
 	_check(n_ok, "house: the hourly swing stays within 3%, never above 1")
 	game.sim_time = 2.1e9
 	# Lock: one change every 2 h; a clock set back doesn't open it.
+	# The sweet spot is random: when it was the opening edge (1 save in 15)
+	# setting it changed nothing, so no lock started. Begin one below it.
+	game.biz["gaming"]["edge"] = sw0 - 1
 	game.biz["gaming"]["ea"] = 0.0
 	_check(game.set_edge(sw0) and not game.set_edge(sw0 + 3) and game.edge_lock_left() > 7000.0, "house: the edge locks for 2 h after a change")
 	game.counters["clock_seen"] = game.sim_time
