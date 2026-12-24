@@ -1201,6 +1201,10 @@ const RBP_TREE_X := 2.35              # owner 1.11.x: a node costs its base pric
 # price by RBP_DEPTH_G (depth 1 as before). Owned nodes and spare points stay
 # as they were (save v54 raises "earned" by what the owned nodes now cost more).
 const RBP_DEPTH_G := 1.12
+# No node costs more than this: the last tenth of the tree took half of all
+# the time (nodes up to 7,984). An owned node that cost more gives the
+# difference back as spare points (Game.rbp_free counts today's prices).
+const RBP_NODE_MAX := 1500
 const RBP_PAY := 1.1
 const RBP_MAX := 1.0e7               # a rebirth never gives more (p2 M2: a real run gives under 10,000; the tree costs 12,301)
 const SUN_PER_DAY := 4                # never more than this a day

@@ -969,17 +969,18 @@ This corrects the table under "runs that lasted 40 minutes": its "76 to 144" for
 |---|---|---|---|---|---|
 | Day | 30.5 / 29.5 | 55.5 / 53.5 | 114.8 / 113.5 | 193.5 / 187.5 | 368.5 / 369.8 |
 
-The last 10% takes about half of all the time (47% / 49%), and 5 / 6 late rebirths bought no node. **Proposal, not built: no node over 1,500 points** (the dearest are 7,984). Worked out from the prices and seed 1's points by day, not played:
+The last 10% takes about half of all the time (47% / 49%), and 5 / 6 late rebirths bought no node. **No node over 1,500 points (`RBP_NODE_MAX`).** Rate robot, the same code with the ceiling off and on, seeds 1 / 2:
 
-| Dearest node | Whole tree, day | Last 10%'s share of the time |
+| | Off | On |
 |---|---|---|
-| 7,984 (now) | 374 | 51% |
-| 3,000 | 299 | 39% |
-| 2,000 | 280 | 35% |
-| 1,500 | 265 | 31% |
-| 1,000 | 231 | 23% |
+| Whole tree costs, points | 413,389 | 274,013 |
+| 90% of nodes, day | 193.5 / 187.5 | 188.8 / 187.5 |
+| Whole tree, day | 368.5 / 369.8 | 259.8 / 258.8 |
+| Last 10%'s share of the time | 47% / 49% | 27% / 28% |
+| Late rebirths that bought no node | 5 / 6 | 0 / 0 |
+| Longest run past 63,000 points, days | 6.2 / 6.0 | 6.2 / 6.0 |
 
-Nothing before about day 180 changes at 1,500.
+The first rebirth that differs is on day 178 to 179. The sitter holds: 145 to 176 minutes from 90 nodes, 62 to 96 with the whole tree and 60 ranks. A dearer node bought before gives the difference back (`rbp_free` counts today's prices); points earned, and so the rebirth target, stay put.
 
 ## 1.10: Landlord and the megaproject clock (robot before and after)
 
@@ -1854,3 +1855,29 @@ Bug hunt d12: net worth subtracted `loan_left_total()` (every remaining payment,
 - The Bank page puts the loan card (next payment, owed, Pay back) at the top while a loan runs (phone and desktop).
 
 Robot, 40 days, Completion 90% day, seeds 1 and 2, before / after: normal 15.3 15.5 / 15.3 15.3; always the biggest loan (`SIM_LOAN=1`) 15.5 14.9 / 15.3 14.9. No change beyond a step (0.2 days); a loan is not a faster way to the end. Smoke `_r4_loan` checks the borrow, part-repay and pay-off figures and an old save.
+
+### Late dividends are not what flattens the choices (24 December 2026)
+
+A tester saw the best share pay 98.9% a day on day 59. It is real, and it is not the problem. Four seeds, 60 days, nothing changed.
+
+What makes the best share's daily pay (rate robot, mean of four seeds):
+
+| Day | Pays a day | Base rate | Tree | General bonus | Hold and sector |
+|---|---|---|---|---|---|
+| 1 | 4.7% | 4.9% | x1.0 | x1.0 | x1.0 |
+| 30 | 30% | 4.6% | x2.6 | x1.9 | x1.4 |
+| 60 | 121% | 4.5% | x6.1 | x3.0 | x1.5 |
+
+The tree's part never resets; the rest starts again each run. A falling price cannot raise it (pay is worked on the lower of the base and live price). Without rebirths the cap (`DIV_CAP`) holds dividends level with companies from about day 30.
+
+But companies pay back far quicker (median hours to earn the price back, rate robot):
+
+| Days | Best share | Best company buy | Visits where the share is quicker |
+|---|---|---|---|
+| 0 to 7 | 429 | 2.7 | 4% |
+| 7 to 21 | 216 | 7.2 | 1% |
+| 21 to 35 | 86 | 1.5 | 11% |
+| 35 to 48 | 47 | 0.7 | 5% |
+| 48 to 61 | 40 | 0.5 | 1% |
+
+So a slower dividend would not add a choice. What does flatten them: on 181 of 240 visits (seed 1) the biggest company buy within a day's income was already affordable as the visit began. Money is not scarce, so "which first?" has no weight.
