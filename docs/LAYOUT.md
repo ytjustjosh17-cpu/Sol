@@ -190,6 +190,17 @@ size lays out as the 390 x 844 phone. Fake safe areas with `-- --fake-insets=t,b
   header, and always shows half a row when there is more below.
 - The top fade shows only once the page is scrolled, never over a title at rest.
 
+Round 9, on the same sizes and at Extra text:
+
+- My PC's icon rows close up (to 66 units) when that lets two whole rows show.
+- Perfect take's bar gets thinner on a short stage so its rings stay whole.
+- The Speed Test dial leaves out its "0" and "1K" marks under a radius of 108.
+- Sun Forge's squares grow to 80 units on a tablet on its side (56 elsewhere).
+- Records shows This run three across only when every name fits (`_three_fit`).
+- A button whose words can change ("Next take: ...") wraps, so it never makes
+  its PC window's page wider than the window.
+- The computer's loan timeline drops "in" from its times when they are tight.
+
 ## Android
 
 `display/window/size/resizable` stays on (the default), so the app is a

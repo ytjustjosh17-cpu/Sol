@@ -26,6 +26,7 @@ var _queued := false
 var _next_key := ""
 var _chev: Icon
 var cash_block: PanelContainer
+var _bank_was := false
 var cash_bank: Icon   # Auto deposit is banking: earnings skip the cash
 const BANK_TIP := "Earnings go to the bank"
 var fps: Label
@@ -396,11 +397,14 @@ func refresh() -> void:
 	var cap_t := ("Cash · %s in bank" % Game.money_short(Game.shown_savings())) if bk else "Cash"
 	if cash.cap.text != cap_t:
 		cash.cap.text = cap_t
-	if cash_bank.visible != bk:
+	if _bank_was != bk:
+		_bank_was = bk
 		cash_bank.visible = bk
 		cash.tooltip_text = ("What you can spend now. " + BANK_TIP) if bk else "What you can spend now"
 	if bk:
 		var cw := cash.cap.get_theme_font("font").get_string_size(cash.cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cash.cap.get_theme_font_size("font_size")).x
+		# Extra text: no room for the icon before Income's column, where it looked like Income's own.
+		cash_bank.visible = cw + 20.0 <= maxf(cash.custom_minimum_size.x, cash.size.x)
 		cash_bank.position = Vector2(ceilf(cw) + 6.0, maxf(0.0, (cash.cap.size.y - 14.0) * 0.5))
 	income.set_value(UI.per_h(Game.income_shown_h()))
 	income.tooltip_text = income_tip()

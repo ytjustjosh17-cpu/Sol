@@ -162,6 +162,8 @@ func build_app() -> void:
 	keep_b = VidKit.act_btn("Keep this style")
 	keep_b.name = "KeepStyle"
 	keep_b.visible = false
+	if not Kit.desktop:
+		keep_b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # "Next take: Cut on the beat" at Extra text pushed the page wider than its window
 	keep_b.pressed.connect(_keep_style)
 	rc.add_child(keep_b)
 	quick_l = AppWindow.line("", UI.sub(), Kit.fs_caption())

@@ -184,7 +184,14 @@ func icon_cell() -> Vector2:
 	var inner := icon_scroll.size.x - ICON_PAD * 2.0 + ICON_GAP
 	if not Kit.desktop and floorf(inner / (cell.x + ICON_GAP)) < 3.0 and floorf(inner / (cell.x - 4.0 + ICON_GAP)) >= 3.0:
 		cell.x -= 4.0
+	# A split screen: two rows a little closer, so the second keeps its names.
+	var half := floorf((icon_scroll.size.y - ICON_PAD * 2.0) * 0.5)
+	if not Kit.desktop and half < cell.y and half >= ICON_LEAST_H:
+		cell.y = half
 	return cell
+
+
+const ICON_LEAST_H := 66.0   # an icon with its name on one line
 
 
 func icon_grid() -> Vector2i:
