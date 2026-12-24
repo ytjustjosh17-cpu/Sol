@@ -14624,13 +14624,16 @@ func lf_daily_done(diff: String) -> bool:
 	return int((lf.get("won", {}) as Dictionary).get(diff, -1)) >= _today()
 
 
-func lf_quote(diff: String, place: int, out := false) -> float:
+func lf_quote(diff: String, place: int, out := false, allied := false) -> float:
 	## What lf_finish would pay now for this place (labels use this). An open
 	## match of this difficulty keeps the full or late pay it started with.
+	## allied: a win shared with an ally (not a team game): on Hard they split 1st prize.
 	if not Data.LF_PAY_MIN.has(diff) or out or place < 1:
 		return 0.0
 	var mins: Array = Data.LF_PAY_MIN[diff]
 	var m := float(mins[mini(place - 1, mins.size() - 1)])
+	if allied and place == 1 and diff == "hard":
+		m *= Data.LF_ALLY_SHARE
 	var o: Dictionary = lf.get("open", {})
 	var share := lf_share_next()
 	if String(o.get("diff", "")) == diff:
@@ -14652,12 +14655,12 @@ func lf_share_next() -> float:
 	return 1.0 if n < Data.LF_FULL_PER_DAY else (Data.LF_LATE_SHARE if n < Data.LF_PAID_PER_DAY else 0.0)
 
 
-func lf_bonus_quote(diff: String) -> float:
+func lf_bonus_quote(diff: String, allied := false) -> float:
 	## The daily first-win bonus on this difficulty, after a win's own pay has
 	## had its share of the day's cap; 0 once claimed today.
 	if not Data.LF_BONUS_MIN.has(diff) or lf_daily_done(diff):
 		return 0.0
-	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, maxf(0.0, lf_cap_left() - lf_quote(diff, 1)))
+	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, maxf(0.0, lf_cap_left() - lf_quote(diff, 1, false, allied)))
 
 
 func lf_start(diff: String) -> int:
@@ -14712,7 +14715,7 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	## and, from 1.12, "xp", "parts", "level_from", "level_to", "unlocked"
 	## (names), "rank_from", "rank_to", "rp" (points changed), "challenges"
 	## (texts finished now). info (all optional): map, mode, taken, kos,
-	## builds, rivals, won. Refused (ok false, nothing paid, no XP) without an
+	## builds, rivals, won, allied (a win shared with an ally). Refused (ok false, nothing paid, no XP) without an
 	## open match of that difficulty, or sooner than LF_MIN_S after its start
 	## (the match stays open then).
 	var none := {"ok": false, "pay": 0.0, "bonus": 0.0, "boost": false, "xp": 0, "parts": [],
@@ -14725,9 +14728,10 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	if not (took >= Data.LF_MIN_S):
 		return none
 	place = clampi(place, 1, maxi(1, players))
-	var pay := lf_quote(diff, place, out)
+	var allied := bool(info.get("allied", false))
+	var pay := lf_quote(diff, place, out, allied)
 	var win := place == 1 and not out
-	var bonus := lf_bonus_quote(diff) if win else 0.0
+	var bonus := lf_bonus_quote(diff, allied) if win else 0.0
 	var today := _today()
 	var boost := win and int(lf.get("b_day", -1)) < today
 	# 1.12: XP, rank and challenges, quoted before anything changes.

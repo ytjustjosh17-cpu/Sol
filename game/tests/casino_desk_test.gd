@@ -732,5 +732,9 @@ func _run() -> void:
 	_ok(pw.contains("Click Suggest holds") and not pw.contains("Tap Suggest holds"), "video poker's rules say Click on a computer")
 	while kit.close_top():
 		await _settle(0.2)
+	lobby.close_game()
+	await _settle(0.5)
+	# No choice in a round gives away how it will go.
+	await load("res://tests/casino_same.gd").run(self, main, _ok)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

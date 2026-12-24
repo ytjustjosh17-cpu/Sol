@@ -201,6 +201,7 @@ var _home_acc := 0.0
 var _say_ms := -100000       # when the status line's message was set
 var _break_ms := -100000     # when a truce break was armed (a second tap breaks)
 var _ally_break_ms := -100000
+var _ally_ask_ms := -100000    # Hard: the first tap on "Ask to ally" says the prize is split
 var _pull_ms := -100000      # when pulling back was armed, and from whom (0 is open land)
 var _pull_p := -1
 var _chip_keys: Array = []   # what the chips show now (rebuilt only on change)
@@ -1615,6 +1616,7 @@ func start_match(d: String, from: Control) -> void:
 	aim = -1
 	aim_cell = -1
 	_break_ms = -100000
+	_ally_ask_ms = -100000
 	_ally_break_ms = -100000
 	_pull_ms = -100000
 	_hud_acc = HUD_S
@@ -1838,6 +1840,10 @@ static func _snug(b: Button) -> void:
 
 func _break_armed() -> bool:
 	return Time.get_ticks_msec() - _break_ms < BREAK_MS
+
+
+func _ally_ask_armed() -> bool:
+	return Time.get_ticks_msec() - _ally_ask_ms < BREAK_MS
 
 
 func _ally_break_armed() -> bool:
@@ -2346,7 +2352,7 @@ func chip_specs() -> Array:
 	if ally > 0 and sim.teams() == 0:
 		out.append({"key": "ally", "text": ("Break the alliance?" if _ally_break_armed() else "Allied with %s" % player_name(ally)), "kind": "ally", "p": ally})
 	elif tw > 0 and ally == 0 and sim.teams() == 0:
-		out.append({"key": "ally_ask", "text": "Ask %s to ally" % player_name(tw), "kind": "ally_ask", "p": tw})
+		out.append({"key": "ally_ask", "text": ("Split 1st prize? Ask" if _ally_ask_armed() else "Ask %s to ally" % player_name(tw)), "kind": "ally_ask", "p": tw})
 	if sim.oath_left(1) > 0.0:
 		out.append({"key": "marked", "text": "Marked %ds" % int(ceil(sim.oath_left(1))), "kind": "marked", "p": 1})
 	for p in range(1, sim.players.size()):
@@ -2463,6 +2469,13 @@ func _on_chip(c: Chip) -> void:
 		"truce":
 			_break_tap(c)
 		"ally_ask":
+			if match_diff == "hard" and not _ally_ask_armed():
+				_ally_ask_ms = Time.get_ticks_msec()
+				_say("On Hard, allies split 1st prize: %s each. Tap again to ask %s" % [Game.money_short(Game.lf_quote("hard", 1, false, true)), player_name(p)])
+				_chip_keys = []
+				_refresh_hud()
+				return
+			_ally_ask_ms = -100000
 			if sim.ally_ask(1, p):
 				Kit.tick()
 				_say("%s agrees: you are allies and win together" % who(p))
@@ -2588,13 +2601,14 @@ func next_tip() -> void:
 
 # ---- the end --------------------------------------------------------------------------
 
-func finish_info(_res: Dictionary, place: int, out: bool) -> Dictionary:
+func finish_info(res: Dictionary, place: int, out: bool) -> Dictionary:
 	## What Game.lf_finish needs for the XP (docs: lf_xp_quote).
 	var st: Dictionary = sim.stats(1)
 	# The sim only knows the map under a Daily match: its challenges, XP and
 	# stats are the Daily map's.
 	return {"map": "daily" if map_kind == "daily" else sim.map_kind(), "mode": "team" if sim.teams() > 0 else "ffa", "taken": int(st["taken"]), "kos": int(st["kos"]),
-		"builds": int(st["builds"]), "rivals": sim.player_count() - 1, "won": place == 1 and not out}
+		"builds": int(st["builds"]), "rivals": sim.player_count() - 1, "won": place == 1 and not out,
+		"allied": bool(res.get("shared", false)) and sim.teams() == 0}
 
 
 func finish() -> void:
@@ -2631,6 +2645,8 @@ func finish() -> void:
 			reason_l.text = "Time's up. Your side led" if shared else "Time's up. %s of %d" % [ordinal(place), n]
 	var pay := float(paid.get("pay", 0.0))
 	won_l.text = "+" + Game.money_short(pay) if pay > 0.0 else "No pay"
+	if shared and sim.teams() == 0 and match_diff == "hard" and pay > 0.0:
+		reason_l.text += ". You split 1st prize"
 	if not bool(paid.get("ok", true)):
 		# Game refused it (under LF_MIN_S): close the match there too, so the
 		# next visit never says it was "left open" (a quit this early costs nothing).

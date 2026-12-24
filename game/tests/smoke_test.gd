@@ -2150,6 +2150,7 @@ func _test_v13(game) -> void:
 	_lf111(game)
 	_lf_prefs(game)
 	_lf_cap_clock(game)
+	_lf_allied_pay(game)
 	_lf112(game)
 	_p1114(game)
 	_cloud(game)
@@ -4586,6 +4587,22 @@ func _lf_cap_clock(game) -> void:
 	game._last_now = game.now() + 3600.0
 	game._process(0.01)
 	_check(absf(game.now() - float(game.lf["open"]["at"]) - 120.0) < 2.0 and bool(game.lf_finish("hard", 1, false, 4)["ok"]), "lf: a clock set back mid-match keeps the match's age, and the win pays")
+
+
+func _lf_allied_pay(game) -> void:
+	## r8: a Hard win shared with an ally pays each of you half of 1st prize,
+	## and still counts as a win. Easy, Normal and team games pay in full.
+	_new_game(game, true)
+	game._pc_grant(["landfall"])
+	for d in [["hard", true, 0.5], ["hard", false, 1.0], ["normal", true, 1.0]]:
+		game.lf["ph"] = 0.0
+		game.lf_start(d[0])
+		game.lf["open"]["at"] = game.now() - 120.0
+		var want: float = game.lf_income() * float(Data.LF_PAY_MIN[d[0]][0]) / 60.0 * d[2]
+		var wins0 := int(game.lf["wins"].get(d[0], 0))
+		_check(absf(game.lf_quote(d[0], 1, false, d[1]) - want) < 0.01, "lf: the quote for a win on %s%s is what is paid" % [d[0], " with an ally" if d[1] else ""])
+		var r: Dictionary = game.lf_finish(d[0], 1, false, 5, {"allied": d[1]})
+		_check(bool(r["ok"]) and absf(float(r["pay"]) - want) < 0.01 and int(game.lf["wins"].get(d[0], 0)) == wins0 + 1, "lf: a win on %s%s pays %d%% of 1st prize and counts as a win" % [d[0], " with an ally" if d[1] else "", int(d[2] * 100.0)])
 
 
 func _lf_prefs(game) -> void:

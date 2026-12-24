@@ -2238,6 +2238,36 @@ func _round8b(app) -> void:
 	app._on_map(shore, app.view.cell_pos(shore))
 	_ok(app.status_l.text.contains("boats out at most") or _toasted("%d boats out at most. Wait for one to land" % s.boat_limit(1)), "another shore says all boats are out (%s)" % app.status_l.text)
 	_clear_toasts()
+	# Hard: asking to ally says first that 1st prize is split; Normal just asks.
+	var was_d: String = app.match_diff
+	for d in ["hard", "normal"]:
+		s = _make_sim(11, {})
+		_attach(app, s)
+		await _settle(0.8)
+		app.tip_i = -1
+		app.tip_panel.visible = false
+		app.match_diff = d
+		app._ally_ask_ms = -100000
+		s._start_truce(1, 2)
+		s._ally_cd[1] = 0
+		app._refresh_hud()
+		var c = app.chip("ally_ask")
+		_ok(c != null, "a truce partner can be asked to ally (%s)" % d)
+		if c == null:
+			continue
+		app._on_chip(c)
+		var asked: bool = s.ally_with(1) == 2 or s._ally_cd[1] > 0
+		if d == "normal":
+			_ok(asked, "Normal: one tap asks")
+			continue
+		_ok(not asked and app.status_l.text.contains("allies split 1st prize") and app.status_l.text.contains(g.money_short(g.lf_quote("hard", 1, false, true))), "Hard: the first tap says the prize is split, and asks nobody (%s)" % app.status_l.text)
+		var says: Array = app.chip_specs().filter(func(x): return x["key"] == "ally_ask")
+		_ok(says.size() == 1 and String(says[0]["text"]).contains("Split 1st prize"), "Hard: the chip says it too (%s)" % str(says))
+		app._on_chip(app.chip("ally_ask"))
+		_ok(s.ally_with(1) == 2 or s._ally_cd[1] > 0, "Hard: the second tap asks")
+	app.match_diff = was_d
+	_ok(app.finish_info({"shared": true}, 1, false)["allied"] and not app.finish_info({"shared": false}, 1, false)["allied"], "a win shared with an ally is paid as one")
+	_clear_toasts()
 	_attach(app, was)
 
 

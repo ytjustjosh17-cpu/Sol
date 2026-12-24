@@ -1919,6 +1919,21 @@ Robot (`SIM_DESK=open`: Sol left open between the visits all day and night; `SIM
 
 Merged with every 1.8 part, power at 5% (`POWER_SHARE`) and the power supply's cap lift (`PSU_CAP_STEP` 0.02) let the greedy miner reach 90% before the normal robot (seed 2: 20.5 against 20.9), which the guard rail forbids. The cap lift is gone (`PSU_CAP_STEP` 0, the owner asked for cheaper power, not a higher cap) and `MINE_CAP` is 23%. Seeds 1 / 2 / 3, 40 days, 90% day: normal 21.3 / 20.9 / 20.3, greedy miner (seeds 1 / 2) 21.5 / 21.3; £10B 12.75 / 12.94 / 12.75. With the cap at 25% and no lift: greedy 20.8 / 20.5 against normal 20.8 / 20.9 (too soon).
 
+## Landfall: an ally on Hard splits 1st prize (round 8)
+
+Asking the first truce partner to ally made Hard Island close to a sure thing. A Hard win shared with an ally now pays each of you half of 1st prize (`LF_ALLY_SHARE` 0.5: 90 minutes, the same as 2nd prize). It still counts as a win for medals, challenges, the first-win bonus and the x2. The first tap on "Ask to ally" says so on Hard, the second asks. Easy, Normal and team games are unchanged.
+
+300 seeded matches a row, Hard Island, seeds 5000 to 5299; pay is the average match prize in minutes of reward income, before the day's limits and the first-win bonus:
+
+| Player | Wins | Before | After |
+|---|---|---|---|
+| Casual, alone | 28% | 75.6 | 75.6 |
+| Casual, always asks for an ally | 67% | 126.8 | 67.7 |
+| Skilled, alone | 50% | 116.5 | 115.0 |
+| Skilled, always asks for an ally | 80% | 149.6 | 78.8 |
+
+(The skilled robot allies now and then on its own, so its "alone" row moves a little.) The pacing robot plays Landfall by its results only and never allies, so its days don't change.
+
 ## Landfall rivals (1.12)
 
 Rivals skip allies, focus their team's target, gang up on a leading side (Hard strongly, Normal mildly, Easy never on you), fortify the border facing their top attacker, keep a reserve when pressed, use every building by personality, shell the best area in reach and sink boats. Balance knobs per map, mode and difficulty are in `LfAi.KNOBS` (`human`: keenness on you; `ally`: how full your allies' store must be before they send). Team games are always even (every side your side's size: `rivals = (allies + 1) x teams - 1`), on Home and on the Daily map.

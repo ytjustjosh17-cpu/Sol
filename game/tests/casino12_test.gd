@@ -39,6 +39,11 @@ func _run() -> void:
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
+	if "--same" in OS.get_cmdline_user_args():
+		await _same()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	if "--r8" in OS.get_cmdline_user_args():
 		await _round8()
 		await _round8_screens()
@@ -65,6 +70,7 @@ func _run() -> void:
 	await _round7()
 	await _round8()
 	await _round8_screens()
+	await _same()
 	await _short_phone()
 	await _wheel2()
 	await _locked_lobby()
@@ -2190,5 +2196,25 @@ func _wheel2() -> void:
 	var wr: Rect2 = rp._wheel.get_global_rect()
 	_ok(room.encloses(wr) and wr.size.x > 60.0, "roulette: the spinning wheel fits its room (%d in %d x %d)" % [int(wr.size.x), int(room.size.x), int(room.size.y)])
 	g.ui["text_size"] = 1.0
+	main.queue_free()
+	await create_timer(0.3).timeout
+
+
+func _same() -> void:
+	## No choice in a round gives away how it will go (tests/casino_same.gd).
+	var g = root.get_node("Game")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.counters["rivals"] = float(Data.RIVALS.size())   # nobody to pass: no toast from outside the round
+	g.cash = 1.0e6
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.buy_chips(1.0e4)
+	g.recalc()
+	await create_timer(3.0).timeout
+	await load("res://tests/casino_same.gd").run(self, main, _ok)
 	main.queue_free()
 	await create_timer(0.3).timeout
