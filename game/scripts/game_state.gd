@@ -12671,6 +12671,7 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 		return false
 	if amount > casino_max_bet() * limit_mult + 0.001:
 		return false
+	amount = minf(amount, chips())   # r8: a hair over all your chips is all of them (below zero, the save read as damaged)
 	casino["chips"] = chips() - amount
 	counters["casino_bet"] = float(counters.get("casino_bet", 0.0)) + amount
 	counters["casino_rounds"] = int(counters.get("casino_rounds", 0)) + 1
@@ -12723,6 +12724,26 @@ func casino_pay(amount: float, jackpot := true) -> float:
 	_casino_save()
 	flush_changes()
 	return amount
+
+
+func settle_crash_round() -> float:
+	## A Crash round the app closed on: its auto target if the climb reached
+	## it, else lost. Returns what was paid now.
+	if not ui.has("crash_round"):
+		return 0.0
+	var r = ui["crash_round"]
+	ui.erase("crash_round")
+	var got := 0.0
+	if typeof(r) == TYPE_DICTIONARY and not bool(r.get("paid", false)):
+		var target := float(r.get("target", 0.0))
+		if target > 0.0 and float(r.get("crash", 0.0)) >= target:
+			var was := casino_game
+			casino_game = "crash"
+			got = casino_pay(float(r.get("stake", 0.0)) * target)
+			casino_game = was
+	GameLog.info("casino", "Crash round left open settled (%s)" % ("paid" if got > 0.0 else "closed"))
+	save_game()
+	return got
 
 
 func _casino_book(amount: float) -> void:
