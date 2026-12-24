@@ -505,6 +505,24 @@ func _map() -> void:
 				if mine.has(k) and absf(float(mine[k]) - float(real[k])) > 1.0e-6:
 					bad.append(k)
 			_ok(bad.is_empty(), "%s: once owned they show the same gain %s" % [String(b[1]), str(bad)])
+	# Every branch at its limit still fits the "Where do the points go?" rows, big text too.
+	var Kt = root.get_node("Kit")
+	var worst_v := ""
+	for b in RebirthTree.BRANCHES:
+		var gk := String((b[3] as Dictionary).keys()[0])
+		if page_script.GAIN_WORDS.has(gk):
+			var wv: String = "121 nodes · " + String(page_script.GAIN_WORDS[gk]) % "2,940%" + RebirthTree._full({gk + "_full": true}, gk)
+			for rw in [232.0, 302.0]:
+				var brow: Button = Kt.list_row(String(b[1]), wv, null, false, rw)
+				brow.size = Vector2(rw, brow.custom_minimum_size.y)
+				root.add_child(brow)
+				await process_frame
+				await process_frame
+				var vl: Label = brow.get_node("Value")
+				if vl.get_visible_line_count() < vl.get_line_count() or (vl.clip_text and vl.size.x + 0.5 < vl.get_theme_font("font").get_string_size(wv, HORIZONTAL_ALIGNMENT_LEFT, -1, vl.get_theme_font_size("font_size")).x) or vl.position.y < 20.0:
+					worst_v = "%s at %d (%s, %d of %d lines, needs %.1f, clip %s)" % [wv, rw, str(vl.get_rect()), vl.get_visible_line_count(), vl.get_line_count(), vl.get_theme_font("font").get_string_size(wv, HORIZONTAL_ALIGNMENT_LEFT, -1, vl.get_theme_font_size("font_size")).x, vl.clip_text]
+				brow.queue_free()
+	_ok(worst_v == "", "branch rows show the whole gain, at a limit too %s" % worst_v)
 	# The one that was wrong: +222% on the tree is +149% paid.
 	g.rebirth["nodes"] = {}
 	g._rb_cache = {}
@@ -826,6 +844,20 @@ func _plan_words() -> void:
 	g.mega = {String(D.MEGAPROJECTS[0]["id"]): {"stage": 1, "perks": ["income"], "until": 0.0, "paid": 1.0}}
 	_ok(RebirthPage.lose_short().ends_with("%s too: stage 2 of %d, unfinished." % [D.MEGAPROJECTS[0]["name"], D.MEGA_STAGES]), "the rebirth sheet names the unfinished megaproject (%s)" % RebirthPage.lose_short())
 	g.mega = {}
+	# A one-day event sits above Today on its day, and below once won.
+	if not kit_desktop():
+		var keep_ev: Dictionary = g.counters.duplicate()
+		for dp in [10.0, 11.0]:
+			g.counters["days_played"] = dp
+			g.week_tick()
+			var gp = GoalsPage.new()
+			root.add_child(gp)
+			await process_frame
+			gp.refresh()
+			var above: bool = gp._event_card.get_index() < gp._day_title.get_parent().get_parent().get_index()
+			_ok(above == (not g.week_event().is_empty()), "goals: day %d, the event is %s Today" % [int(dp), "above" if above else "below"])
+			gp.queue_free()
+		g.counters = keep_ev
 	# The forecast before a rebirth opens counts the plan's extra.
 	g.counters["run_twist"] = 2.0
 	g.cash = 0.0

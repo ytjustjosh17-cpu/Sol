@@ -1,5 +1,10 @@
 # Changelog
 
+## Easier to see
+
+- A one-day event sits at the top of Goals on its day, above Today, because it's gone tomorrow.
+- "Where do the points go?" shows each branch's whole gain on a phone. A long line was cut short.
+
 ## Two devices, one game
 
 - "Use the cloud's game" works on a second device again: the other device's newer game comes back (it was always refused as older).

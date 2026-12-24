@@ -66,7 +66,10 @@ func build() -> void:
 	var plan := card(_left)   # the run plan's step, on a run with a plan
 	padded(plan, 16, 12).add_child(PlanCard.new(plan.get_parent() if plan.get_parent() != _left else plan))
 	# 1.10 B4: the city event (or the next one).
-	padded(card(_left), 16, 12).add_child(CityEventCard.new())
+	var ec := card(_left)
+	padded(ec, 16, 12).add_child(CityEventCard.new())
+	_event_card = ec.get_parent()
+	_place_event()
 	var w := _header(_right)
 	_week_title = w[0]
 	_week_note = w[1]
@@ -349,6 +352,21 @@ func _claim_calendar() -> void:
 	Game.flush_changes()
 
 
+var _event_card: Control
+var _event_home := -1
+
+
+func _place_event() -> void:
+	## A one-day event is gone tomorrow, so on its day it sits above Today;
+	## won, or on any other day, the city event keeps its place below.
+	if _event_home < 0:
+		_event_home = _event_card.get_index()
+	var ev := Game.week_event()
+	var want: int = _day_title.get_parent().get_parent().get_index() if not ev.is_empty() and not bool(ev["won"]) else _event_home
+	if _event_card.get_index() > want or (want == _event_home and _event_card.get_index() != want):
+		_left.move_child(_event_card, want)
+
+
 func refresh() -> void:
 	if _desk:
 		_refresh_desk()
@@ -369,6 +387,7 @@ func refresh() -> void:
 	_week_note.text = "" if _all_done(Game.weekly_tasks()) else note_text(Game.weekly_reward(), Game.week_left(), false)
 	_month_note.text = note_text(Game.monthly_reward(), Game.month_left(), _all_done(Game.monthly_goals()))
 	_day_title.text = "Today"
+	_place_event()
 	refresh_done_text()
 	_week_title.text = "This week"
 	var mg := Game.monthly_goals()

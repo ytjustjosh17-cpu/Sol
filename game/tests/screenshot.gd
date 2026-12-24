@@ -316,6 +316,13 @@ func _run() -> void:
 		await _shot("15_goals")
 		await _aim(_top(), _top()._season_bar)
 		await _shot("15b_goals_end")
+		g.counters["days_played"] = 10.0
+		g.week_tick()
+		g.counters["w1_b0"] = float(g.counters.get("w1_b0", 0.0)) - 1.0
+		_top().refresh()
+		await create_timer(1.2).timeout
+		_top().scroll.scroll_vertical = 0
+		await _shot("15f_goals_event_top")
 		ProfilePage._show_whats_new()
 		await create_timer(0.6).timeout
 		await _shot("25_whats_new")
@@ -620,6 +627,8 @@ func _run() -> void:
 	g.week_tick()
 	g.counters["w1_b0"] = float(g.counters.get("w1_b0", 0.0)) - 1.0
 	await create_timer(1.2).timeout
+	_top().refresh()
+	await _aim(_top(), _top().find_children("*", "CityEventCard", true, false)[0])
 	await _shot("15f_goals_event_day")
 	g.counters["days_played"] = keep_dp
 	# A run plan's step, part done.

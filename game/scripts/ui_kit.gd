@@ -946,18 +946,23 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false, 
 		v.anchor_bottom = 1.0
 		v.offset_right = -right
 		b.add_child(v)
-		var vw := v.get_minimum_size().x
+		var vw := UI.SEMI.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x   # (measured on the text: the label's own size can read low before it is drawn)
 		var font: Font = UI.SEMI if chosen else UI.REG
 		if width > 0.0 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width - left - right - vw - 16.0:
 			under = fs + 10.0
+			var vroom := width - left - right - 1.0
+			if vw > vroom:   # too long even for its own line: it wraps, never "..."
+				under = maxf(under, UI.SEMI.get_multiline_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, vroom, fs).y + 4.0)
+				v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.custom_minimum_size.y = rh + under
 			v.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			v.anchor_top = 1.0
 			v.offset_top = -under - 6.0
 			v.offset_bottom = -6.0
 			v.offset_left = left
-			v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			v.clip_text = true
+			if vw <= vroom:
+				v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				v.clip_text = true
 		else:
 			right += vw + 16.0
 	var idle := UI.box(Color(0, 0, 0, 0), 12)
