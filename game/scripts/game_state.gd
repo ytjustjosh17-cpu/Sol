@@ -13870,8 +13870,8 @@ func do_rebirth() -> int:
 	for k in REBIRTH_KEEP:
 		keep[k] = d[k]
 	var keep_sci := sci
-	# A climb or crash round can't carry into a new run.
-	for rk in ["tower_round", "crash_round"]:
+	# A climb, a crash round or waiting free spins can't carry into a new run.
+	for rk in ["tower_round", "crash_round", "slots_free"]:
 		(keep["ui"] as Dictionary).erase(rk)
 	_reset_state()
 	for br in boosts_kept:

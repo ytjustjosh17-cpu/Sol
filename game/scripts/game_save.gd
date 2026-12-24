@@ -1783,6 +1783,61 @@ const KINDS := {TYPE_INT: "n", TYPE_FLOAT: "n", TYPE_BOOL: "b", TYPE_STRING: "s"
 	TYPE_DICTIONARY: "D", TYPE_ARRAY: "A", TYPE_NIL: ""}
 
 
+static func free_clean(v) -> Dictionary:
+	## The free spins waiting on the slots (ui["slots_free"]): one machine's
+	## record, and other machines' under its "held" (r7). Every record gets the
+	## same check: a slot we have, whole spins, a real bet, no broken numbers.
+	## {} when nothing sound is left.
+	if typeof(v) != TYPE_DICTIONARY:
+		return {}
+	var top := _free_rec(v)
+	var held := {}
+	var hv = (v as Dictionary).get("held")
+	if typeof(hv) == TYPE_DICTIONARY:
+		for k in hv:
+			var r := _free_rec(hv[k])
+			if not r.is_empty() and str(k) == r["theme"] and r["theme"] != top.get("theme", ""):
+				held[r["theme"]] = r
+	if top.is_empty() and not held.is_empty():   # the main one was damaged: a waiting one takes its place
+		var first: String = held.keys()[0]
+		top = held[first]
+		held.erase(first)
+	if not held.is_empty():
+		top["held"] = held
+	return top
+
+
+static func _free_rec(v) -> Dictionary:
+	if typeof(v) != TYPE_DICTIONARY or not SlotMath.THEMES.has(str(v.get("theme", ""))):
+		return {}
+	for k in ["left", "line", "run"]:
+		if not _num(v.get(k)) or not is_finite(float(v[k])):
+			return {}
+	var line := float(v["line"])
+	if float(v["left"]) < 1.0 or float(v["left"]) > 1000.0 or line <= 0.0 or line > 1e60 or absf(float(v["run"])) > 1e6:
+		return {}
+	var out := {"theme": str(v["theme"]), "left": int(v["left"]), "line": line, "run": int(v["run"])}
+	for k in ["won", "jp", "cost"]:
+		var x = v.get(k, 0.0)
+		out[k] = maxf(0.0, float(x)) if _num(x) and is_finite(float(x)) else 0.0
+	var n = v.get("n", SlotMath.FREE_SPINS)
+	out["n"] = clampi(int(n), 1, 1000) if _num(n) and is_finite(float(n)) else SlotMath.FREE_SPINS
+	# The meter (Neon Reef) or sticky wilds (Iron Vault); set_free_state clamps them.
+	var fs := {}
+	var fv = v.get("fs")
+	if typeof(fv) == TYPE_DICTIONARY:
+		if _num(fv.get("meter")) and is_finite(float(fv["meter"])):
+			fs["meter"] = float(fv["meter"])
+		if typeof(fv.get("sticky")) == TYPE_DICTIONARY:
+			var sk := {}
+			for c in fv["sticky"]:
+				if str(c).is_valid_int() and _num(fv["sticky"][c]) and is_finite(float(fv["sticky"][c])):
+					sk[str(c)] = int(fv["sticky"][c])
+			fs["sticky"] = sk
+	out["fs"] = fs
+	return out
+
+
 static func _kind_of(v) -> String:
 	return KINDS.get(typeof(v), "?")
 
@@ -2806,6 +2861,12 @@ func load_game() -> void:
 	div_hour = int(_field(d, "div_hour", -1))
 	deal = _field(d, "deal", {})
 	ui = _field(d, "ui", {})
+	if ui.has("slots_free"):   # r7: a damaged one is dropped, not played
+		var fr := free_clean(ui["slots_free"])
+		if fr.is_empty():
+			ui.erase("slots_free")
+		else:
+			ui["slots_free"] = fr
 	streak = int(_field(d, "streak", 0))
 	streak_day = int(_field(d, "streak_day", -1))
 	sun_wait = float(_field(d, "sun_wait", 900.0))
