@@ -174,10 +174,11 @@ func _step_text_raw() -> String:
 			if _in_my_pc():
 				return "Open App Installer to finish (Notepad is free)"
 			var cheap := _cheapest_app()
-			if main != null and not Kit.desktop and main._current != 0:
-				return "Back on Earn: open My PC, then App Installer"
+			var back := "Back on Earn: open" if main != null and not Kit.desktop and main._current != 0 else "Open"   # r7: My PC opens from Earn
 			if cheap != "" and Game.cash < Game.app_price(cheap):
-				return "Open My PC, then App Installer: Notepad is free"
+				return back + " My PC, then App Installer: Notepad is free"
+			if back != "Open":
+				return back + " My PC and install an app"
 	return String(STEPS[_step][1])
 
 

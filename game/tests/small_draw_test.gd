@@ -252,7 +252,7 @@ func _long_toast() -> void:
 		var said: Array = []
 		gd.set_process(false)   # it moves on by itself when a step is already done
 		var tl: Label = gd._text
-		for line in ["Back on Earn: tap to £2.9K, then open a company", "Save £500 for a PC: shares and crypto live on it", "Open App Installer to finish (Notepad is free)"]:
+		for line in ["Back on Earn: tap to £2.9K, then open a company", "Save £500 for a PC: shares and crypto live on it", "Open App Installer to finish (Notepad is free)", "Back on Earn: open My PC, then App Installer: Notepad is free"]:
 			tl.text = line
 			for k in 3:
 				gd._place_slim()
