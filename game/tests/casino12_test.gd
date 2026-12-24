@@ -1826,6 +1826,16 @@ func _wheel2() -> void:
 	_ok(_sheet_words(ws).contains("Bigger slices come up more often"), "wheel: the sheet says what the sizes mean")
 	kit.close_top()
 	await create_timer(0.4).timeout
+	# The pointer's tip never covers a slice's words, and they clear the hub.
+	var covered := ""
+	for dim in [190.0, 200.0, 260.0, 360.0]:
+		var rr: float = dim * 0.41
+		for i in load("res://scripts/data.gd").WHEEL.size():
+			var at: float = WheelSheet.WheelView.label_at(i, rr)
+			var half: float = WheelSheet.WheelView.label_half(i, rr)
+			if at + half > rr - WheelSheet.Pointer.reach(rr) - 1.0 or at - half < rr * 0.2:
+				covered += "%d at %d; " % [i, dim]
+	_ok(covered == "", "wheel: the pointer covers no slice's words (%s)" % covered)
 	# Short windows: Spin is in view, whole, with nothing scrolled.
 	for sz in [Vector2i(360, 400), Vector2i(640, 360)]:
 		root.size = sz
