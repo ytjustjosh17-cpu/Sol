@@ -252,7 +252,7 @@ func _run() -> void:
 	_ok(absf(g.chips() - (c0 - bb * ForgeMath.BUY_X + bpaid)) < 0.01, "it costs %sx the bet (%s) and pays the worked-out feature (%s) at once" % [str(ForgeMath.BUY_X), g.money_short(bb * ForgeMath.BUY_X), g.money_short(bpaid)])
 	var bn := int(br.get("free_spins", 0))
 	var bk := ForgeMath.BUY_SPINS.find(bn)
-	_ok(absf(bpaid - minf(float(br["total"]) * (1.0 - Data.JP_TRIM), g.casino_max_win())) < 0.01 and bk >= 0 and (br["feature"]["spins"] as Array).size() >= bn and int(br["spin"]["sigils"]) == 4 + bk and float(br["sigil_x"]) == float(ForgeMath.SIGIL_PAY[4 + bk]), "the feature has its %d+ spins, %d sigils land and pay, the total pays the jackpot share" % [bn, 4 + bk])
+	_ok(absf(bpaid - minf(float(br["total"]) * (1.0 - Data.JP_TRIM), g.casino_max_back(bb * ForgeMath.BUY_X))) < 0.01 and bk >= 0 and (br["feature"]["spins"] as Array).size() >= bn and int(br["spin"]["sigils"]) == 4 + bk and float(br["sigil_x"]) == float(ForgeMath.SIGIL_PAY[4 + bk]), "the feature has its %d+ spins, %d sigils land and pay, the total pays the jackpot share" % [bn, 4 + bk])
 	_ok(int(g.counters.get("buy_n", 0)) == bn0 + 1, "the spins were decided at the buy (counted)")
 	_ok(forced_left == 0 and g.jackpot_pending() > 0.0 and int(g.counters.get("jp_n", 0)) == jn0 + 1, "a bought feature rolls for the jackpot like a spin of its price")
 	var jp_due: float = g.jackpot_pending()
