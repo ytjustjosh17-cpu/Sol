@@ -301,8 +301,8 @@ static func when_text(at: float, fallback: String) -> String:
 	## "Set 27 Nov" (the year only when it isn't this one).
 	if at <= 0.0:
 		return fallback
-	var d := Time.get_datetime_dict_from_unix_time(int(at))
-	var now := Time.get_datetime_dict_from_unix_time(int(Game.now()))
+	var d := Game.local_date(at)
+	var now := Game.local_date(Game.now())
 	if int(d["year"]) == int(now["year"]) and int(d["month"]) == int(now["month"]) and int(d["day"]) == int(now["day"]):
 		return fallback   # set today: no date needed
 	var s := "Set %d %s" % [int(d["day"]), MONTHS[int(d["month"]) - 1]]

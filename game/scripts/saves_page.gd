@@ -23,7 +23,7 @@ func build() -> void:
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
 	# 1.10 A5: a linked game's cloud rows come first (they were below the fold).
-	var cloud_first := CloudSave.on() and not CloudSync.link().is_empty()
+	var cloud_first := CloudSave.on() and (not CloudSync.link().is_empty() or CloudSync.last_code() != "")   # (or a lost game waits there)
 	# A phone or tablet: Games on the left, the copies (and file, cloud) on
 	# the right when wide (one stretched column read thin); one column on a
 	# phone, the same as before. A computer keeps its one column.
@@ -181,10 +181,26 @@ func _cloud_fill() -> void:
 		# 1.10 D1: another device saved newer play; nothing is replaced until the player picks.
 		var ch := Row.new("update", "", true)
 		ch.name = "CloudChoose"
-		ch.set_texts("Choose which game to keep", "Another device saved newer play")
+		ch.set_texts("Choose which game to keep", "Another device saved newer play" if CloudSync.fell() <= 0.0 else "The save here was damaged. The cloud's is newer")
 		_wrap(ch)
 		ch.pressed.connect(func(): choose_sheet())
 		_cloud_card.add_child(ch)
+		separator(_cloud_card)
+	var last := CloudSync.last_code()
+	if last != "":
+		var lr := Row.new("download", "", true)
+		lr.name = "CloudLast"
+		lr.set_texts("Your last game is in the cloud", "The save here was lost. Tap to get it back")
+		_wrap(lr)
+		lr.pressed.connect(func(): _cloud_fetch(last))
+		_cloud_card.add_child(lr)
+		separator(_cloud_card)
+	if CloudSync.renewed():
+		var nw := Row.new("update", "", false)
+		nw.name = "CloudRenewed"
+		nw.set_texts("New cloud code: %s" % CloudSave.pretty(String(l["code"])), "The old one ran out after 90 days unused")
+		_wrap(nw)
+		_cloud_card.add_child(nw)
 		separator(_cloud_card)
 	var up := Row.new("upload", "", true)
 	up.name = "CloudSave"
@@ -233,13 +249,21 @@ static func save_sheet() -> void:
 			return
 		Kit.haptic("success")
 		var shown := CloudSave.pretty(value)
-		Kit.sheet("Your cloud code", "%s\nType it on another phone, PC or browser to carry on there. Sol keeps it up to date by itself. Anyone with this code can load this game, so keep it to yourself." % shown, [
+		var fresh := "A new one: the old code ran out after 90 days unused.\n" if CloudSync.renewed() else ""
+		if fresh != "":
+			CloudSync._set_renewed(CloudSync._sec(), false)
+			CloudSync.me.changed.emit()
+		Kit.sheet("Your cloud code", "%s\n%sType it on another phone, PC or browser to carry on there. Sol keeps it up to date by itself. Anyone with this code can load this game, so keep it to yourself." % [shown, fresh], [
 			{"text": "Copy code", "style": "primary", "call": func():
 				DisplayServer.clipboard_set(shown)
 				Kit.toast("Copied")},
 			{"text": "Done", "style": "secondary"},
 		])):
 		Kit.toast("Saving to cloud…")
+
+
+# A restore passes no time (docs/BALANCE.md, rule on backups), so say so before it.
+const NO_AWAY := "A game from the cloud isn't paid for time away."
 
 
 static func choose_sheet() -> void:
@@ -250,12 +274,18 @@ static func choose_sheet() -> void:
 		return
 	Kit.tick()
 	var code := String(CloudSync.link().get("code", ""))
-	Kit.sheet("Which game to keep?", "Another device saved to your cloud code since this one did.\n\nThis device: %s\nThe cloud: %s\n\nThe one you don't keep stays as an older copy on its device." % [
-		CloudSync.facts_text(CloudSync.facts_now()), CloudSync.facts_text(cl)], [
+	var past := CloudSync.fell()
+	var why := "Another device saved to your cloud code since this one did."
+	var after := "The one you don't keep stays as an older copy on its device."
+	if past > 0.0:
+		why = "The save here was damaged, so an older copy opened. The cloud has newer play."
+		after = "Use the cloud's and this one stays in Older copies. Keep this one and it replaces the cloud's."
+	Kit.sheet("Which game to keep?", "%s\n\nThis device: %s\nThe cloud: %s\n\n%s" % [why,
+		CloudSync.facts_text(CloudSync.facts_now()), CloudSync.facts_text(cl), after + "\n\n" + NO_AWAY], [
 		{"text": "Use the cloud's game", "style": "primary", "call": func():
 			# This game stays in Saves > Older copies (Game._restore keeps it).
 			if CloudSync.me.restore(code, func(ok: bool, value: String):
-				if ok and Game.restore_code(value, true):   # r6: the cloud's play is newer, though its clock is older than this device's last save
+				if ok and Game.restore_code(value, true, past):   # r6: the cloud's play is newer, though its clock is older than this device's last save
 					CloudSync.adopt(code)
 					Kit.haptic("success")
 					Kit.toast("The cloud's game is here. This one is in Older copies.", true)
@@ -299,7 +329,7 @@ static func _no_cloud_sheet(what: String) -> void:
 	## can stay. (Never into another slot: it is the same game, so a lost bet
 	## could be played again from there.)
 	Kit.haptic("error")
-	Kit.sheet("Can't use the cloud's game", "It was last played before your last %s here, so it would undo it.\n\nKeep both: this game gets its own cloud code. The cloud's game stays under the old one." % what, [
+	Kit.sheet("Can't use the cloud's game", "It was last played before your last %s here, so it would undo it.\n\nPlayed there since? Open Sol there, save to the cloud, then try again.\n\nKeep both: this game gets its own cloud code. The cloud's game stays under the old one." % what, [
 		{"text": "Keep both", "style": "primary", "call": func():
 			var old := CloudSave.pretty(String(CloudSync.link().get("code", "")))
 			if CloudSync.me.keep_both(func(ok: bool, value: String):
@@ -354,10 +384,12 @@ static func _cloud_fetch(text: String) -> void:
 			Kit.sheet("Restore from cloud", value, [{"text": "OK", "style": "primary"}])
 			return
 		# The same question and checks as a pasted backup code (the restore guard).
-		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.", [
+		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.\n\n" + NO_AWAY, [
 			{"text": "Cancel", "style": "secondary", "default": true},
 			{"text": "Restore", "style": "primary", "call": func():
-				if Game.restore_code(value, CloudSync.fetched_newer(code)):   # r7: newer play under this game's own code
+				# (Bets made before a game was lost here went with it: they don't hold its cloud save back.)
+				var lost := code == CloudSync.last_code()
+				if Game.restore_code(value, lost or CloudSync.fetched_newer(code), CloudSync.lost_at() if lost else (CloudSync.fell() if CloudSync.fetched_newer(code) else 0.0)):   # r7: newer play under this game's own code
 					CloudSync.adopt(code)   # this device now keeps the same code up to date
 					Kit.haptic("success")
 					Kit.toast("Progress restored", true)
@@ -401,8 +433,8 @@ static func when_words(t: float) -> String:
 	## "today 14:05", "3 Dec 14:05".
 	if t <= 0.0:
 		return "never"
-	var d := Time.get_datetime_dict_from_unix_time(int(t))
-	var now := Time.get_datetime_dict_from_unix_time(int(Time.get_unix_time_from_system()))
+	var d := Game.local_date(t)
+	var now := Game.local_date(Time.get_unix_time_from_system())
 	var hm := "%02d:%02d" % [int(d["hour"]), int(d["minute"])]
 	if int(d["year"]) == int(now["year"]) and int(d["month"]) == int(now["month"]) and int(d["day"]) == int(now["day"]):
 		return "today " + hm

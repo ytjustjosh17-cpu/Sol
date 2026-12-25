@@ -42,18 +42,39 @@ func _init() -> void:
 
 
 func build_app() -> void:
-	# A narrow phone (a folded cover screen) gets the quieter, tighter row so
-	# all four fit; otherwise page tabs.
-	tabs = Segmented.new(TABS, "bare" if not Kit.desktop and Kit.page_width() < 380.0 else "tabs")
+	_make_tabs()
+	Kit.layout_changed.connect(_on_turn)
+	pane = VBoxContainer.new()
+	pane.name = "Pane"
+	pane.add_theme_constant_override("separation", 12 if not Kit.desktop else 10)
+	content.add_child(pane)
+
+
+func _tabs_look() -> String:
+	## A narrow phone (a folded cover screen) gets the quieter, tighter row so
+	## all four fit; otherwise page tabs.
+	return "bare" if not Kit.desktop and Kit.page_width() < 380.0 else "tabs"
+
+
+func _make_tabs() -> void:
+	tabs = Segmented.new(TABS, _tabs_look())
 	tabs.name = "Tabs"
 	tabs.changed.connect(func(i: int):
 		Kit.tick()
 		show_tab(i))
 	content.add_child(tabs)
-	pane = VBoxContainer.new()
-	pane.name = "Pane"
-	pane.add_theme_constant_override("separation", 12 if not Kit.desktop else 10)
-	content.add_child(pane)
+
+
+func _on_turn(_land: bool) -> void:
+	## Turned upright, the wide row made the page wider than the screen.
+	if tabs == null or tabs.look == _tabs_look():
+		return
+	var at := tabs.get_index()
+	content.remove_child(tabs)
+	tabs.queue_free()
+	_make_tabs()
+	content.move_child(tabs, at)
+	tabs.select(tab)
 
 
 func show_tab(i: int) -> void:

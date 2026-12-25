@@ -30,6 +30,8 @@ var _drag := false
 var _drag_from := Vector2.ZERO
 var maximised := false
 var restore_rect := Rect2()     # where it was before it was maximised
+var home := Vector2.ZERO        # where it was last put (PcShell._fit_window)
+var fit_at := Vector2.INF       # where the last fit left it
 var fade: Control = null         # the soft fade over the app's bottom edge
 var grip: Control = null         # the size grip (a computer)
 var _rs := 0                     # the edges being dragged (EDGE_* bits), 0 = none

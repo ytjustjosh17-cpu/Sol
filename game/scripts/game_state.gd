@@ -11,6 +11,7 @@ signal expansion_done(biz_id: String, stage: int)
 signal market_news(item: Dictionary)
 signal dividends_paid(amount: float)
 signal auto_tapped(count: int, amount: float)
+signal editor_left   # the video editor went: nothing in cash or savings for the wage
 signal secret_found(name: String, paid: float)   # an easter egg (Data.SECRETS) and the gift it paid (0: none): main says so in a toast
 var secrets_held: Array = []   # [name, paid] found before anything listened (never saved)
 signal desk_away_changed(away: bool)   # desktop only: the player left the PC (true) or came back (false)
@@ -2015,6 +2016,7 @@ func smart_reserve() -> float:
 
 var smart_ranks := 0   # full re-ranks in the last press (a2 M4; the robot and smoke read it)
 var smart_why := ""    # p6 F3: why the last press bought nothing ("" when it bought something)
+var smart_relock: Array = []   # coins whose running lock the last press started again (all of a coin's lock is one)
 var smart_gain_h := 0.0   # the shown income an hour the last press really added (income_shown_h after less before)
 var smart_later_h := 0.0  # what its expansions add once built (income_if, as the press ranked them)
 var _smart_dry := false   # smart_preview: buys only change the records, then all is put back
@@ -2108,6 +2110,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	# Smart spend only ever spends cash, never the bank (the owner's rule: to
 	# spend savings, withdraw them first). Every other buy works the same way.
 	smart_why = ""
+	smart_relock = []
 	smart_gain_h = 0.0
 	smart_later_h = 0.0
 	recalc()   # income now (a boost may have ended since the last recalc), so the change is the press's alone
@@ -2797,10 +2800,13 @@ func _smart_buy(o: Array) -> Array:
 				return ["Shares", "shares", ""]
 		"crypto":
 			var before := holding(coins, id)
+			var running := staked(id) > 0.0 and stake_left(id) > 0.0
 			if buy_asset("coin", id, amt):
 				var free := holding(coins, id)
 				# Lock only what this press bought, never coins you already held.
 				if free > 0.0 and stake(id, (free - before) / free):
+					if running and not id in smart_relock:
+						smart_relock.append(id)
 					return ["Crypto locks", "crypto", ""]
 				return ["Crypto", "crypto", ""]
 		"prop":
@@ -3023,7 +3029,7 @@ func accept_deal() -> bool:
 			"order":
 				if cash >= float(d["value"]):
 					cash -= float(d["value"])
-					payouts.append({"amount": float(d["value"]) * 1.3, "at": now() + 3600.0, "id": id})
+					payouts.append({"amount": float(d["value"]) * 1.3, "at": now() + ORDER_PAY_S, "id": id})
 					ok = true
 	deal = {}
 	if ok:
@@ -3090,6 +3096,9 @@ func catch_sun() -> float:
 func decline_deal() -> void:
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
 	deal = {}
+
+
+const ORDER_PAY_S := 3600.0   # an order deal pays this long after you take it
 
 
 func _pay_out(all := false) -> void:
@@ -6526,6 +6535,9 @@ func _editor_jobs() -> bool:
 	return false
 
 
+var editor_gone := false   # they left while Sol was opening: main says so then
+
+
 func _editor_tick(dt: float) -> bool:
 	## Paid time: the wage, then any work waiting. Can't pay: they leave.
 	if editor_tier() < 0:
@@ -6539,6 +6551,8 @@ func _editor_tick(dt: float) -> bool:
 			_editor_drop_job(false)
 			channel["ed"] = -1
 			GameLog.info("video", "The editor left: no cash for the wage")
+			editor_gone = true
+			editor_left.emit()
 			return true
 		cash -= w - short
 		if short > 0.0:
@@ -8866,6 +8880,11 @@ func _check_achievements() -> void:
 
 
 # ==== daily tasks =========================================================
+
+func local_date(unix: float) -> Dictionary:
+	## The date and time a player reads for a moment, in their own time zone.
+	return Time.get_datetime_dict_from_unix_time(int(unix + float(_tz_bias_min) * 60.0))
+
 
 func _local_now() -> float:
 	## Days and weeks roll over at local midnight, not UTC.
@@ -11376,17 +11395,37 @@ func _see_clock(t: float) -> void:
 	# away cap every time (p2 H1: it was once per save, so a second jump
 	# stayed stuck for good).
 	if cs > t + Data.CLOCK_TRUST_S and _clock_pull_ok():
-		counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
-		counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
+		_use_pull()
 		cs = t + Data.CLOCK_TRUST_S
 		_days_to_today(t)
+	elif cs > t + Data.CLOCK_TRUST_S:
+		_wait_day(t)
 	counters["clock_seen"] = cs
+
+
+func _use_pull() -> void:
+	## A pull-back is used: the next one waits CLOCK_PULL_DAYS.
+	counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
+	counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
+	counters.erase("clock_wait")
+	counters.erase("clock_wait_day")
+
+
+func _wait_day(t: float) -> void:
+	## r10: days played can't rise while the last day played is in the future,
+	## so the 30 days never passed and the game stayed stuck until that date.
+	## Days spent waiting count too: each later date once, so a clock moved
+	## back and forth adds nothing.
+	var day := floorf((t + float(_tz_bias_min) * 60.0) / 86400.0)
+	if day > float(counters.get("clock_wait_day", 0.0)):
+		counters["clock_wait_day"] = day
+		counters["clock_wait"] = float(counters.get("clock_wait", 0.0)) + 1.0
 
 
 func _clock_pull_ok() -> bool:
 	if int(counters.get("clock_pulls", 0.0)) < 1:
 		return true
-	return float(counters.get("days_played", 0.0)) - float(counters.get("clock_pull_day", 0.0)) >= Data.CLOCK_PULL_DAYS
+	return float(counters.get("days_played", 0.0)) - float(counters.get("clock_pull_day", 0.0)) + float(counters.get("clock_wait", 0.0)) >= Data.CLOCK_PULL_DAYS
 
 
 func _days_to_today(t: float) -> void:
@@ -11415,6 +11454,17 @@ func _days_to_today(t: float) -> void:
 		calendar["day"] = today
 	if int(channel.get("tday", -1)) > today:   # 1.7: the day's trend (uploads count by paid time)
 		channel["tday"] = today
+	# r10: and nothing put away while the clock was ahead waits longer than its
+	# own length from now (a 1-hour order waited weeks). Only here, never on
+	# every load: there a clock set back a day would free a lock for nothing.
+	for po in payouts:
+		po["at"] = minf(float(po["at"]), t + ORDER_PAY_S)
+	for sym in coins:
+		if float(coins[sym].get("stake_until", 0.0)) > t:
+			coins[sym]["stake_until"] = minf(float(coins[sym]["stake_until"]), t + Data.STAKE_LOCK_H * 3600.0)
+	for d in bank.get("terms", []):
+		d["ends"] = minf(float(d["ends"]), t + float(d["days"]) * 86400.0)
+		d["start"] = minf(float(d["start"]), t)
 
 
 func term_block_reason() -> String:

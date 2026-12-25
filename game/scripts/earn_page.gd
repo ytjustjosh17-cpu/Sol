@@ -1539,7 +1539,14 @@ func _do_spend() -> void:
 	Game.flush_changes()
 	# A phone toast is one line: at most two parts there ("3 companies, more").
 	Kit.toast(Game.smart_summary(got, 4 if Kit.desktop or Kit.wide else 2, Game.smart_gain_h, Game.smart_later_h))
+	if not Game.smart_relock.is_empty():
+		Kit.toast(relock_text(Game.smart_relock))
 	_refresh()
+
+
+static func relock_text(syms: Array) -> String:
+	## Adding to a lock starts it again: said, or coins due soon seem stuck.
+	return "%s lock%s started again: %d h" % [syms[0] if syms.size() == 1 else "%d coin" % syms.size(), "" if syms.size() == 1 else "s", int(Data.STAKE_LOCK_H)]
 
 
 static func smart_bought(res) -> Array:

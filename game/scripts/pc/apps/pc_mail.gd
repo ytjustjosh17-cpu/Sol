@@ -287,6 +287,13 @@ func _delete(id: int) -> void:
 		return
 	Kit.sheet("Delete this email?", warn, [
 		{"text": "Delete", "style": "secondary", "call": func():
+			# The deal moved on while this was open (its video met it: money to
+			# claim now): the answer was to the old question, so it asks again.
+			if Game.deal_delete_warning(id) != warn:
+				refresh_app()
+				if not Game._sponsor(id).is_empty():
+					_delete.call_deferred(id)
+				return
 			if Game.delete_mail(id):
 				refresh_app()},
 		{"text": "Keep it", "style": "plain", "default": true},   # r6: Enter never deletes

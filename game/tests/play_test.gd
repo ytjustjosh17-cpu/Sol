@@ -20,8 +20,13 @@ func _run() -> void:
 	await _pages()
 	await _rich_settings()
 	await _relayouts()
+	_wrong_clock()
 	if not desk:
 		await _turned_elsewhere()
+		await _turned_apps()
+	else:
+		await _pc_windows()
+	await _small_words()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -514,3 +519,280 @@ func _turned_elsewhere() -> void:
 	root.size = Vector2i(390, 844)
 	main.show_page(0)
 	await _settle(0.5)
+
+
+func _wrong_clock() -> void:
+	## r10: money put away while the clock was ahead, and a clock wrong twice.
+	g.reset_game(true)
+	g.unlock_all()
+	g._pc_grant(["stocks", "wallet"])
+	g.cash = 1.0e12
+	g.coins["BTC"] = {"qty": 2.0, "cost": 100.0}
+	var day := 86400.0
+	g.test_clock_s = 30.0 * day
+	g._see_clock(g.now())
+	g.stake("BTC", 1.0)
+	g.open_term(1, 1000.0)
+	g.payouts.append({"amount": 5.0, "at": g.now() + g.ORDER_PAY_S, "id": "shop"})
+	g.test_clock_s = 0.0
+	g._see_clock(g.now())
+	var term_h: float = (float(g.bank["terms"][0]["ends"]) - g.now()) / 3600.0
+	_ok(absf(g.stake_left("BTC") / 3600.0 - Data.STAKE_LOCK_H) < 0.1 and absf(term_h - 24.0) < 0.1 and float(g.next_payout()["left"]) <= g.ORDER_PAY_S,
+		"clock put right: an order, a coin lock and a 1-day term wait their own length (%.0f h, %.0f h, %.1f h)" % [float(g.next_payout()["left"]) / 3600.0, g.stake_left("BTC") / 3600.0, term_h])
+	# A day back (no pull): the lock is as long as it was, or going back and forward would free it.
+	var until: float = g.coins["BTC"]["stake_until"]
+	g.test_clock_s = -day
+	g._see_clock(g.now())
+	g.test_clock_s = 0.0
+	_ok(g.coins["BTC"]["stake_until"] == until, "clock back a day and forward: the lock is not shorter")
+	# Wrong a second time, days ahead: put right, it mends itself after 30 dates.
+	g.test_clock_s = 400.0 * day
+	g._see_clock(g.now())
+	g.streak_day = g._today()
+	g.test_clock_s = 5.0 * day
+	for i in 50:
+		g._see_clock(g.now())
+		g.test_clock_s += day if i % 2 == 0 else -day   # the same two dates, over and over
+	_ok(g.clock_behind_s() > 300.0 * day, "clock wrong twice: moving it back and forth doesn't end the wait")
+	var n := 0
+	while g.clock_behind_s() > 8.0 * day and n < 60:
+		n += 1
+		g.test_clock_s = (5.0 + n) * day
+		g._see_clock(g.now())
+	_ok(n >= 25 and n <= 31 and g.streak_day <= g._today(), "clock wrong twice: it is put right after about 30 days (%d)" % n)
+	# The same for a game that came from a device with a fast clock.
+	g.reset_game(true)
+	g._use_pull()
+	g.test_clock_s = 0.0
+	g.streak_day = g._today() + 400
+	n = 0
+	while g.streak_day > g._today() and n < 60:
+		n += 1
+		g.test_clock_s = n * day
+		g._days_from_elsewhere()
+	_ok(n >= 25 and n <= 32, "a second game from a fast device: put right after about 30 days (%d)" % n)
+	g.test_clock_s = 0.0
+	g.reset_game(true)
+
+
+func _mouse_at(p: Vector2, how: String) -> void:
+	## A real mouse event: "down", "up", or "to" (moved with the button held).
+	var e: InputEventMouse
+	if how == "to":
+		e = InputEventMouseMotion.new()
+		(e as InputEventMouseMotion).relative = Vector2.ONE
+	else:
+		e = InputEventMouseButton.new()
+		(e as InputEventMouseButton).button_index = MOUSE_BUTTON_LEFT
+		(e as InputEventMouseButton).pressed = how == "down"
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if how != "up" else 0
+	e.position = p
+	e.global_position = p
+	root.push_input(e, true)
+	await process_frame
+
+
+func _pc_windows() -> void:
+	## r10: My PC's windows when the desktop changes size, and the taskbar.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	load("res://scripts/pc/pc_boot.gd").shown = true
+	g._pc_grant(["notes", "speed", "stocks", "studio"])
+	root.size = Vector2i(1440, 900)
+	main.open_pc()
+	await _settle(0.8)
+	var sh = main._pages[8].shell
+	sh.open_app("notes")
+	await _settle(0.5)
+	var a = sh.window_of("notes")
+	a.position = Vector2(sh.layer.size.x - a.size.x - 10.0, 200.0)
+	var p0: Vector2 = a.position
+	for v in [Vector2i(2560, 1440), Vector2i(1440, 900), Vector2i(3440, 1440), Vector2i(1440, 900)]:
+		root.size = v
+		await _settle(0.6)
+		_ok(a.position.distance_to(p0) < 2.0, "My PC: a window stays put when the game's window goes to %s (%s, was %s)" % [v, a.position, p0])
+	root.size = Vector2i(1024, 640)
+	await _settle(0.6)
+	_ok(Rect2(Vector2.ZERO, sh.layer.size).encloses(Rect2(a.position, a.size)) and a.position != p0, "My PC: a smaller desktop still brings it in")
+	root.size = Vector2i(1440, 900)
+	await _settle(0.6)
+	_ok(a.position.distance_to(p0) < 2.0, "My PC: and it goes back when there is room again (%s)" % a.position)
+	main.push(load("res://scripts/profile_page.gd").new())
+	await _settle(0.8)
+	var pushed: Vector2 = a.position
+	main.pop()
+	await _settle(0.8)
+	_ok(pushed != p0 and a.position.distance_to(p0) < 2.0, "My PC: the side panel closes and the window is back where it was (%s)" % a.position)
+	# Moved on a small desktop: that is its place now.
+	root.size = Vector2i(1024, 640)
+	await _settle(0.6)
+	a.position = Vector2(30, 20)
+	root.size = Vector2i(1440, 900)
+	await _settle(0.6)
+	_ok(a.position == Vector2(30, 20), "My PC: moved by the player since, it stays there (%s)" % a.position)
+	# Maximised, then the game's window changes, then back.
+	sh.open_app("stocks")
+	await _settle(0.5)
+	var s = sh.window_of("stocks")
+	var big: Vector2 = s.size
+	s.set_max(true)
+	root.size = Vector2i(1024, 640)
+	await _settle(0.6)
+	s.set_max(false)
+	await _settle(0.3)
+	_ok(s.size.x < sh.layer.size.x - 8.0, "My PC: back from maximised on a smaller desktop it is smaller than the desktop (%s of %s)" % [s.size, sh.layer.size])
+	s.set_max(true)
+	root.size = Vector2i(1920, 1080)
+	await _settle(0.6)
+	s.set_max(false)
+	await _settle(0.3)
+	_ok(s.size.x >= big.x and s.size.y >= big.y, "My PC: and its usual size on a bigger one (%s, was %s)" % [s.size, big])
+	sh.close_window(s)
+	# A window hanging under the taskbar: a click on a button there is for the button.
+	root.size = Vector2i(1440, 900)
+	await _settle(0.6)
+	sh.open_app("speed")
+	await _settle(0.5)
+	var b = sh.window_of("speed")
+	var tb: Control = sh.taskbar.window_button(a)
+	var at: Vector2 = a.global_position + Vector2(120, 16)
+	var to := Vector2(tb.global_position.x + 80.0, sh.layer.get_global_rect().end.y - 74.0)
+	await _mouse_at(at, "down")
+	await _mouse_at(at.lerp(to, 0.5), "to")
+	await _mouse_at(to, "to")
+	await _mouse_at(to, "up")
+	await _settle(0.7)
+	sh.focus_window(b)
+	await _settle(0.7)
+	var btn := tb.get_global_rect().get_center()
+	_ok(a.get_global_rect().has_point(btn) and sh.focused == b, "My PC: (setup) Notepad hangs over its own taskbar button, behind")
+	await _mouse_at(btn, "down")
+	await _mouse_at(btn, "up")
+	await _settle(0.7)
+	_ok(a.visible and sh.focused == a, "My PC: its taskbar button brings it to the front")
+	sh.focus_window(b)
+	await _settle(0.7)
+	btn = sh.taskbar.window_button(b).get_global_rect().get_center()
+	await _mouse_at(btn, "down")
+	await _mouse_at(btn, "up")
+	await _settle(0.7)
+	_ok(not b.visible, "My PC: the front window's button minimises it")
+	sh.open_app("studio")
+	await _settle(0.5)
+	_ok(sh.window_of("studio").min_size().x >= 410.0, "My PC: Studio can't be made narrower than its page")
+	# The Start menu, open while the screen shrinks: Turn off stays in reach.
+	root.size = Vector2i(1920, 1080)
+	await _settle(0.6)
+	sh.toggle_menu()
+	await _settle(0.4)
+	_ok(is_instance_valid(sh.menu) and sh.menu.panel != null, "My PC: (setup) the Start menu is open")
+	root.size = Vector2i(1024, 640)
+	await _settle(0.6)
+	_ok(not is_instance_valid(sh.menu), "My PC: a smaller desktop closes the Start menu")
+	sh.toggle_menu()
+	await _settle(0.4)
+	_ok(is_instance_valid(sh.menu) and sh.menu.panel.get_global_rect().end.y <= sh.taskbar.global_position.y + 1.0 and sh.menu.panel.get_global_rect().position.y >= 0.0, "My PC: opened again, all of it fits")
+	sh.toggle_menu()
+	for id in ["stocks", "pip", "wallet", "miner", "camera", "editor", "tube", "mail", "landfall", "installer", "computer", "bin", "personalise"]:
+		g._pc_grant([id])
+		sh.open_app(id)
+		await _settle(0.15)
+	var last: Rect2 = sh.taskbar.window_button(sh.windows().back()).get_global_rect()
+	_ok(sh.windows().size() >= 16 and last.end.x <= sh.taskbar._tray.global_position.x, "My PC: every open window's button is clear of the clock (%d windows)" % sh.windows().size())
+	sh._close_all()
+	root.size = Vector2i(1440, 900)
+	main.show_page(0)
+	await _settle(0.5)
+
+
+func _turned_apps() -> void:
+	## A phone turned with Studio open, or during a Camera take: as if opened
+	## that way up.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g._pc_grant(["camera", "studio", "tube"])
+	var app_page = load("res://scripts/pc/pc_app_page.gd")
+	for sz in [[Vector2i(844, 390), Vector2i(390, 844)], [Vector2i(568, 320), Vector2i(320, 568)]]:
+		root.size = sz[0]
+		await _settle(0.6)
+		var p = app_page.new("studio")
+		main._last_push_ms = -100000
+		main.push(p)
+		await _settle(0.7)
+		p.app.show_tab(3)
+		root.size = sz[1]
+		await _settle(0.8)
+		var right := 0.0
+		for b in p.app.tabs.find_children("*", "Button", true, false):
+			right = maxf(right, (b as Control).get_global_rect().end.x)
+		var edge: float = p.app.get_global_rect().end.x
+		_ok(right <= edge + 0.5 and p.app.content.get_global_rect().end.x <= edge + 0.5 and p.app.tabs.index == 3, "Studio turned to %s fits, on the same tab (tabs end at %d, page at %d, window at %d)" % [sz[1], int(right), int(p.app.content.get_global_rect().end.x), int(edge)])
+		main._clear_stack()
+		await _settle(0.5)
+		var tall := []
+		for turned in [true, false]:
+			root.size = sz[1] if turned else sz[0]
+			await _settle(0.6)
+			p = app_page.new("camera")
+			main._last_push_ms = -100000
+			main.push(p)
+			await _settle(0.7)
+			p.app._start_take()
+			await _settle(0.3)
+			root.size = sz[0]
+			await _settle(0.8)
+			tall.append(p.app.stage.size.y if p.app.stage != null else -1.0)
+			if turned:
+				root.size = sz[1]
+				await _settle(0.8)
+				_ok(p.app.stage != null and not p.app.stage.top_level and absf(p.app.stage.size.y - p.app.size.y) < 1.0, "Camera take turned back to %s sits in its window again" % sz[1])
+			main._clear_stack()
+			await _settle(0.5)
+		_ok(tall[0] > 0.0 and absf(tall[0] - tall[1]) < 2.0, "Camera take turned to %s is as tall as one started so (%d, %d)" % [sz[0], int(tall[0]), int(tall[1])])
+	root.size = Vector2i(390, 844)
+	await _settle(0.6)
+
+
+func _small_words() -> void:
+	## Local times, stacked Rushes after a reload, and the cloud's notes.
+	var bias: int = g._tz_bias_min
+	g._tz_bias_min = 13 * 60
+	var t := Time.get_unix_time_from_system()
+	var d := Time.get_datetime_dict_from_unix_time(int(t) + 13 * 3600)
+	_ok(SavesPage.when_words(t) == "today %02d:%02d" % [int(d["hour"]), int(d["minute"])], "Saves tells local time (%s)" % SavesPage.when_words(t))
+	var noon := 1767261600.0   # 1 Jan 2026 10:00 UTC, 23:00 there
+	_ok(load("res://scripts/records_page.gd").when_text(noon + 7200.0, "-").begins_with("Set 2 Jan"), "Records tells the local day (%s)" % load("res://scripts/records_page.gd").when_text(noon + 7200.0, "-"))
+	g._tz_bias_min = bias
+	var sim: float = g.sim_time
+	g.sim_time = -1.0
+	g.rush_until = g.now() + Data.RUSH_S * 6.0
+	g.frenzy_until = g.now() + Data.FRENZY_S * 6.0
+	g.save_game()
+	g.load_game()
+	_ok(absf(g.rush_until - g.now() - Data.RUSH_S * 6.0) < 5.0 and absf(g.frenzy_until - g.now() - Data.FRENZY_S * 6.0) < 5.0, "six Rushes and Frenzies in a row are all there after a reload (%d s, %d s)" % [int(g.rush_until - g.now()), int(g.frenzy_until - g.now())])
+	g.rush_until = 0.0
+	g.frenzy_until = 0.0
+	g.sim_time = sim
+	# The cloud's question says time away isn't paid.
+	CloudSync.set_link("ABCDEFGHJK", true, 1)
+	CloudSync._set_conflict({"n": 2, "play": 60.0, "worth": 5.0, "rb": 0, "at": 0})
+	SavesPage.choose_sheet()
+	await _settle(0.5)
+	_ok(not kit._stack.is_empty() and _says(kit._stack.back()["root"], SavesPage.NO_AWAY), "cloud: the question says time away isn't paid")
+	while kit.close_top():
+		await _settle(0.4)
+	SavesPage._no_cloud_sheet("sun")
+	await _settle(0.5)
+	_ok(not kit._stack.is_empty() and _says(kit._stack.back()["root"], "Played there since?"), "cloud: refused for a sun, it says what to do")
+	while kit.close_top():
+		await _settle(0.4)
+	CloudSync.forget()
+
+
+func _says(n: Node, t: String) -> bool:
+	for l in n.find_children("*", "Label", true, false):
+		if (l as Label).text.contains(t):
+			return true
+	return false

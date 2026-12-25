@@ -50,6 +50,7 @@ func _run() -> void:
 	_r7_lost_game()
 	_r7_copies()
 	_r8_saves()
+	_r10_clocks()
 	_r8_start_over()
 	g.test_clock_s = 0.0
 	_fresh_device()
@@ -1329,6 +1330,98 @@ func _sol1(d: Dictionary) -> String:
 	return g.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
 
 
+func _guard_as(dev: Dictionary, clock_s: float) -> void:
+	## Another device: its own guard file and clock.
+	g._guard = dev
+	g.test_clock_s = clock_s
+	g._gc_up = -1.0e12
+	g._dict_at = 0.0
+	g.counters.erase("clock_seen")
+
+
+func _r10_clocks() -> void:
+	## Two devices, one with a clock three days fast (made-up devices a and b).
+	g.restore_guard = true
+	var fast := 3.0 * 86400.0
+	for ahead in ["a", "b"]:   # the fast one: where the game began, or the other
+		_fresh_device()
+		_rich()
+		var clock := {"a": fast if ahead == "a" else 0.0, "b": fast if ahead == "b" else 0.0}
+		var a := {}
+		var b := {"x": 0.0}   # (not empty: an empty one is read from the file)
+		_guard_as({"x": 0.0}, clock["a"])
+		g._guard_strict()   # a bet
+		OS.delay_msec(30)
+		g.cash = 2.0e11
+		var out: String = g.backup_code()
+		a = g._guard.duplicate(true)
+		_guard_as(b, clock["b"])
+		_ok(g.restore_code(out), "clocks, %s fast: the game goes to the other device (%s)" % [ahead, g.restore_error])
+		g._guard_strict()   # a bet there too
+		OS.delay_msec(30)
+		g.cash = 3.0e11
+		var back: String = g.backup_code()
+		_ok(not g.restore_code(out), "clocks, %s fast: the code from before that bet is refused there" % ahead)
+		OS.delay_msec(30)
+		g._guard_strict()
+		_ok(not g.restore_code(back), "clocks, %s fast: and so is one from before the next bet" % ahead)
+		b = g._guard.duplicate(true)
+		_guard_as(a, clock["a"])
+		_ok(g.restore_code(back) and absf(g.cash - 3.0e11) < 1.0e10, "clocks, %s fast: it can be carried back (%s)" % [ahead, g.restore_error])
+		g._guard_strict()
+		OS.delay_msec(600)   # (real time passes between devices: the bet made there after that code is older than this one)
+		g.cash = 4.0e11
+		out = g.backup_code()
+		_guard_as(b, clock["b"])
+		_ok(g.restore_code(out) and absf(g.cash - 4.0e11) < 1.0e10, "clocks, %s fast: and there again (%s)" % [ahead, g.restore_error])
+		# Older copies made here keep this device's own time: not all greyed.
+		g._guard_strict()
+		OS.delay_msec(1100)
+		g.save_game()
+		g.keep_copy_now()
+		_ok(g.older_copies().any(func(c): return String(c["why"]) == ""), "clocks, %s fast: an older copy made after a bet can be used" % ahead)
+	# Its days: goals, the gift and the free spin don't wait three days.
+	_fresh_device()
+	_rich()
+	_guard_as({"x": 0.0}, 0.0)
+	var today: int = g._today()
+	for n in [1, 3]:
+		g.daily["day"] = today + n
+		g.calendar["day"] = today + n
+		g.casino["wheel_day"] = today + n
+		g.sun_day = today + n
+		g.streak_day = today + n
+		var c: String = g.backup_code()
+		_ok(g.restore_code(c), "days: a game %d days ahead comes in (%s)" % [n, g.restore_error])
+		var want := today + 1 if n == 1 else today
+		_ok(int(g.daily["day"]) == want and int(g.calendar["day"]) == want and int(g.casino["wheel_day"]) == want and g.sun_day == want,
+			"days: %d ahead, they are %s (%d, %d, %d, %d)" % [n, "left (a time zone)" if n == 1 else "today's, used", int(g.daily["day"]) - today, int(g.calendar["day"]) - today, int(g.casino["wheel_day"]) - today, g.sun_day - today])
+	g.casino["wheel_day"] = today + 3
+	g.restore_code(g.backup_code())
+	_ok(int(g.casino["wheel_day"]) == today + 3, "days: not again at once (no farming)")
+	# Nor by the same code again and again: a lock and an order keep their time.
+	var sym := String(Data.COINS[0][0])
+	g.buy_asset("coin", sym, 1.0e6)
+	g.stake(sym, 1.0)
+	g.casino["wheel_day"] = today
+	g.coins[sym]["stake_until"] = g.now() + 7200.0
+	g.payouts = [{"amount": 100.0, "at": g.now() + 1800.0, "id": "x"}]
+	var again: String = g.backup_code()
+	var ends: float = g.coins[sym]["stake_until"]
+	var due: float = g.payouts[0]["at"]
+	for i in 4:
+		g.restore_code(again)
+	_ok(absf(float(g.coins[sym]["stake_until"]) - ends) < 0.1 and g.payouts.size() == 1 and absf(float(g.payouts[0]["at"]) - due) < 0.1, "days: the same code four times shortens no lock or order")
+	# Locked for days past its length, on the fast clock: cut to its length once.
+	g.counters.erase("clock_pulls")
+	g.casino["wheel_day"] = today + 3
+	g.coins[sym]["stake_until"] = g.now() + 4.0 * 86400.0
+	g.restore_code(g.backup_code())
+	_ok(absf(float(g.coins[sym]["stake_until"]) - g.now() - Data.STAKE_LOCK_H * 3600.0) < 5.0, "days: a lock from a fast clock waits its own length")
+	g.test_clock_s = 0.0
+	g._guard = {}
+
+
 func _r8_saves() -> void:
 	## Round 8.
 	g.restore_guard = true
@@ -1407,6 +1500,7 @@ func _r8_backup_file() -> void:
 	var path := dir.path_join("Sol backup.txt")
 	g.set_auto_backup_file(path)
 	g.auto_backup_now("test")
+	_ok(absf(float(g.auto_backup()["at"]) - Time.get_unix_time_from_system()) < 5.0, "r10 PC: the time of the last backup is right")
 	var kept := FileAccess.get_file_as_string(path)
 	# The clock was ahead at the last write, then put right: still written.
 	g._auto_bk_at = Time.get_unix_time_from_system() + 86400.0
@@ -1425,6 +1519,15 @@ func _r8_backup_file() -> void:
 	g.auto_backup_now("quit")
 	_ok(FileAccess.get_file_as_string(path) == kept, "r8 PC: after a lost save the new game never writes over the backup file")
 	_ok(not bool(g.auto_backup()["on"]) and String(g.auto_backup()["note"]).contains("off"), "r8 PC: and Settings says why")
+	# Replacing the file fails after the old one went: the new text is the only
+	# backup left, so it stays, and Settings names it.
+	g.set_auto_backup_on(true)
+	var mv: Callable = g._bk_rename
+	g._bk_rename = func(_a, _b): return FAILED
+	g.auto_backup_now("test")
+	g._bk_rename = mv
+	_ok(FileAccess.get_file_as_string(path + ".tmp").begins_with("SOL1:") and String(g.auto_backup()["note"]).contains(".tmp"), "r10 PC: a backup that can't take its place is kept beside it (%s)" % g.auto_backup()["note"])
+	DirAccess.remove_absolute(path + ".tmp")
 	# Turning it on again is the player's choice: this game is written.
 	g.set_auto_backup_on(true)
 	_ok(FileAccess.get_file_as_string(path) != kept, "r8 PC: switched on again, it writes this game")

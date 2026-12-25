@@ -26,6 +26,7 @@ var icon_scroll: ScrollContainer   # 1.11.12: more icons than the desktop holds 
 var layer: Control              # the windows (computer only)
 var taskbar: PcTaskbar
 var menu: PcStartMenu = null
+var _menu_room := Vector2.ZERO   # the desktop the open Start menu was laid out for
 var boot_screen: PcBoot = null
 var focused: PcWindow = null
 var _icon_btns := {}            # app id -> DeskIcon
@@ -104,8 +105,10 @@ func _layout() -> void:
 	for w in _wins:
 		_fit_window(w)
 	_update_cover()
-	if is_instance_valid(menu) and menu.panel != null:
-		menu.panel.position.y = maxf(0.0, taskbar.position.y - menu.panel.size.y)
+	if is_instance_valid(menu) and menu.panel != null and not _menu_room.is_equal_approx(taskbar.position + Vector2(taskbar.size.x, 0.0)):
+		# Its rows are laid out for the desktop it opened on: on a smaller one
+		# Turn off and the last apps were out of reach.
+		menu.close()
 	queue_redraw()
 
 
@@ -518,16 +521,25 @@ func _fit_window(w: PcWindow) -> void:
 	## app's pref_size) where it fits, smaller where it doesn't, and moved so
 	## all of it shows (its close button never ends up off the desktop). A
 	## drag may still leave it part off; a resize brings it back.
+	## r10: worked out from where it was last put (home), not from where the
+	## last fit left it: the side panel, or a step on the way to a bigger game
+	## window, pushed it left for good.
 	var room := layer.size
+	if w.resizing():
+		w.end_resize()
+	var at := w.restore_rect.position if w.maximised else w.position
+	if at != w.fit_at:
+		w.home = at   # moved since the last fit
+	var sz := _window_size(w.app)
+	var hi := Vector2(maxf(0.0, room.x - sz.x), maxf(0.0, room.y - sz.y))
+	w.fit_at = w.home.clamp(Vector2.ZERO, hi).round()
 	if w.maximised:
+		w.restore_rect = Rect2(w.fit_at, sz)   # what it comes back to fits this desktop
 		w.position = Vector2.ZERO
 		w.size = room
 		return
-	if w.resizing():
-		w.end_resize()
-	w.size = _window_size(w.app)
-	var hi := Vector2(maxf(0.0, room.x - w.size.x), maxf(0.0, room.y - w.size.y))
-	w.position = w.position.clamp(Vector2.ZERO, hi).round()
+	w.size = sz
+	w.position = w.fit_at
 
 
 func focus_window(w: PcWindow) -> void:
@@ -672,6 +684,8 @@ func _input(e: InputEvent) -> void:
 	var mb := e as InputEventMouseButton
 	if mb == null or not mb.pressed or Kit.has_open():
 		return
+	if not layer.get_global_rect().has_point(mb.global_position):
+		return   # the taskbar, over a window dragged partly under it: its button decides
 	for i in range(layer.get_child_count() - 1, -1, -1):
 		var w := layer.get_child(i) as PcWindow
 		if w != null and w.visible and w.get_global_rect().has_point(mb.global_position):
@@ -716,6 +730,7 @@ func toggle_menu() -> void:
 	menu = PcStartMenu.new()
 	add_child(menu)
 	menu.build(desktop_ids(), taskbar.position.y)
+	_menu_room = taskbar.position + Vector2(taskbar.size.x, 0.0)
 	menu.picked.connect(open_app)
 	menu.turn_off.connect(func():
 		menu.close()
