@@ -669,8 +669,9 @@ func _confirm() -> void:
 	Kit.tick()
 	# One summary line (the forecast is on the page and behind ?).
 	var head := buys_line(pend)
+	var said := [pend]   # the points the sheet shows now (_follow keeps it true)
 	var sh := Kit.sheet("Rebirth for %s?" % pts(pend), head,
-		[{"text": "Rebirth · +%s" % pts(pend), "style": "primary", "call": _do_rebirth},
+		[{"text": "Rebirth · +%s" % pts(pend), "style": "primary", "call": func(): _do_rebirth(int(said[0]))},
 		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
 	if Kit.desktop and sh != null:
 		# A stray Enter must never reset the run: Enter and the focus sit on Not yet.
@@ -678,6 +679,46 @@ func _confirm() -> void:
 			if (n as Button).text == "Not yet":
 				Kit.set_default(sh, n, true)
 				break
+	if sh != null:
+		_follow(sh, said)
+
+
+static func _follow(sh: Control, said: Array) -> void:
+	## Prices move, and Race's days or a good time can end, with the sheet
+	## open: its title, line and button follow the points a rebirth pays now.
+	var marks := {}
+	for n in sh.find_children("*", "", true, false):
+		if not (n is Label or n is Button):
+			continue
+		var t := String(n.get("text"))
+		if t == "Rebirth for %s?" % pts(said[0]):
+			marks["title"] = n
+		elif t == buys_line(said[0]):
+			marks["body"] = n
+		elif t == "Rebirth · +%s" % pts(said[0]):
+			marks["go"] = n
+		elif n.name == "GoodTime":
+			marks["good"] = n
+	var paint := func():
+		var now_p := Game.rebirth_pending()
+		if now_p == int(said[0]) or now_p <= 0:
+			return
+		said[0] = now_p
+		for k in marks:
+			if not is_instance_valid(marks[k]):
+				return
+		if marks.has("title"):
+			marks["title"].text = "Rebirth for %s?" % pts(now_p)
+		if marks.has("body"):
+			marks["body"].text = buys_line(now_p)
+		if marks.has("go"):
+			marks["go"].text = "Rebirth · +%s" % pts(now_p)
+		if marks.has("good"):
+			marks["good"].visible = Game.rebirth_good_time()
+	Game.changed.connect(paint)
+	sh.tree_exiting.connect(func():
+		if Game.changed.is_connected(paint):
+			Game.changed.disconnect(paint))
 
 
 static func blueprint_line() -> String:
@@ -971,7 +1012,11 @@ static func buys_line(points: int) -> String:
 	return "%s: %s, %s%s" % [who, _nodes_word(plan.size()), "" if plan.size() == 1 else "including ", nm.replace(" ", "\u00a0")]   # the name stays on one line
 
 
-func _do_rebirth() -> void:
+func _do_rebirth(said := 0) -> void:
+	var worth := Game.rebirth_pending()
+	if worth < said:   # fewer than the button said (it changed this very moment): ask again
+		Kit.toast("Now %s. Nothing was reset." % pts(worth))
+		return
 	var got := Game.do_rebirth()
 	if got <= 0:
 		return
@@ -1021,7 +1066,7 @@ func _on_node(id: String) -> void:
 				Kit.sound("buy")
 				Kit.toast(String(n["name"]) + " bought", true)
 				_view.flash(id)
-				refresh()})
+				refresh(), "guard_ms": Kit.LOSS_GUARD_MS})   # points spent don't come back: a slow double tap on the map isn't a buy
 	elif not Game.node_owned(id) and Game.node_open(id):
 		# Can't afford it yet: say how many more, on a greyed Buy (never a missing button).
 		actions.append({"text": "Need %s more" % pts(cost - Game.rbp_free()), "style": "primary", "disabled": true})

@@ -64,7 +64,7 @@ static func _code_sheet(shown: String) -> void:
 	var big := UI.label(shown, Kit.fs_figure(), UI.TEXT)
 	big.name = "MoveCode"
 	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Kit.sheet("Your move code", "On the other device: Profile, %s, Get a game here. Type this code. Keep it to yourself." % TITLE, [
+	Kit.sheet("Your move code", "On the other device: Profile, %s, Get a game here. Type this code. Keep it to yourself.%s" % [TITLE, _stays()], [
 		{"text": "Copy code", "style": "primary", "call": func():
 			DisplayServer.clipboard_set(shown)
 			Kit.toast("Copied")},
@@ -76,7 +76,7 @@ static func backup_sheet(why: String) -> void:
 	## The short backup code: copy it, share it (phone browser) or copy a link.
 	var code: String = Game.short_code()
 	SettingsPage._mark_backup()
-	var lead := (why + " " if why != "" else "") + "Use a backup code instead. Copy it, send it to yourself, then paste it on the other device."
+	var lead := (why + " " if why != "" else "") + "Use a backup code instead. Copy it, send it to yourself, then paste it on the other device." + _stays()
 	var acts: Array = [
 		{"text": "Copy code", "style": "primary", "call": func():
 			DisplayServer.clipboard_set(code)
@@ -97,6 +97,14 @@ static func backup_sheet(why: String) -> void:
 	Kit.sheet("Backup code", lead, acts, true, size_l)
 
 
+static func _stays() -> String:
+	## What a code leaves behind: bets in play never travel (a code could play
+	## them twice), so say so while there are some.
+	var tw = Game.ui.get("tower_round")
+	var climbing: bool = Game.ui.has("crash_round") or (typeof(tw) == TYPE_DICTIONARY and not bool(tw.get("over", false)))
+	return " Free spins and rounds in play stay here: finish them first." if Game.ui.has("slots_free") or climbing else ""
+
+
 static func link(code: String) -> String:
 	## The web game with the code after "#": a browser never sends that part.
 	return CloudSave.base() + "/#" + code
@@ -115,6 +123,10 @@ static func get_sheet() -> void:
 		{"text": "Continue", "style": "primary", "call": func(): take(box.text)},
 		{"text": "Cancel", "style": "secondary"},
 	], true, box)
+	# The keyboard's Enter is Continue (its button can sit under the keyboard).
+	box.text_submitted.connect(func(t: String):
+		Kit.close_top()
+		take(t))
 
 
 static func kind(text: String) -> String:

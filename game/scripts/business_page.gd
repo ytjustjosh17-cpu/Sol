@@ -326,14 +326,15 @@ func _on_more() -> void:
 	if Game.mega_shown():
 		opts.append(["mega", "Megaprojects"])
 	opts.append(["office", "Head office · %d/%d" % [Game.upgrades.size(), Data.UPGRADES.size()]])
-	Kit.pick("More", opts, "", _on_more_pick)
+	# Never more than the row said: cash can come in with the list open.
+	Kit.pick("More", opts, "", func(v): _on_more_pick(v, float(fill[1]), float(ex[1])))
 
 
-func _on_more_pick(v) -> void:
+func _on_more_pick(v, fill_most := INF, exp_most := INF) -> void:
 	if v == "fill":
-		_on_fill()
+		_on_fill(fill_most)
 	elif v == "expand":
-		_on_expand_all()
+		_on_expand_all(exp_most)
 	elif v == "mergers":
 		push_page.emit(MergersPage.new())
 	elif v == "office":
@@ -342,16 +343,16 @@ func _on_more_pick(v) -> void:
 		push_page.emit(MegaPage.new())
 
 
-func _on_fill() -> void:
-	var n := Game.fill_all()
+func _on_fill(most := INF) -> void:
+	var n := Game.fill_all(most)
 	if n > 0:
 		Kit.haptic("success")
 		Kit.toast("Bought %d unit%s" % [n, "" if n == 1 else "s"], true)
 		Game.flush_changes()
 
 
-func _on_expand_all() -> void:
-	var n := Game.expand_all()
+func _on_expand_all(most := INF) -> void:
+	var n := Game.expand_all(most)
 	if n > 0:
 		Kit.haptic("success")
 		Kit.toast("%d expanding" % n, true)
@@ -1399,9 +1400,9 @@ func _d_on_more() -> void:
 		items.append({"sep": true})
 	items.append_array([
 		{"text": ("Fill all · %d for %s" % [fill[0], Game.money_short(float(fill[1]))]) if int(fill[0]) > 0 else "Fill all", "disabled": int(fill[0]) == 0,
-			"tip": "Buys units, cheapest first, while cash lasts" if int(fill[0]) > 0 else "No room, or not enough cash for a unit", "call": _on_fill},
+			"tip": "Buys units, cheapest first, while cash lasts" if int(fill[0]) > 0 else "No room, or not enough cash for a unit", "call": func(): _on_fill(float(fill[1]))},
 		{"text": ("Expand all · %d for %s" % [ex[0], Game.money_short(float(ex[1]))]) if int(ex[0]) > 0 else "Expand all", "disabled": int(ex[0]) == 0,
-			"tip": "Starts every expansion the cash covers, cheapest first" if int(ex[0]) > 0 else "Nothing to expand that cash covers", "call": _on_expand_all},
+			"tip": "Starts every expansion the cash covers, cheapest first" if int(ex[0]) > 0 else "Nothing to expand that cash covers", "call": func(): _on_expand_all(float(ex[1]))},
 		{"sep": true},
 		{"text": "Mergers", "call": func(): _d_show(1)},
 		{"text": "Head office", "call": func(): _d_show(2)},

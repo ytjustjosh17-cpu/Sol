@@ -3116,6 +3116,9 @@ func _pay_out(all := false) -> void:
 	## Pays the order deals that are due (all: every one now, before a rebirth).
 	var t := now()
 	for i in range(payouts.size() - 1, -1, -1):
+		# Taken on a fast clock since put right: never longer than an order takes.
+		if float(payouts[i]["at"]) > t + ORDER_PAY_S:
+			payouts[i]["at"] = t + ORDER_PAY_S
 		if all or t >= float(payouts[i]["at"]):
 			_pay(float(payouts[i]["amount"]))
 			payouts.remove_at(i)
@@ -3196,9 +3199,27 @@ func open_income_preview(id: String) -> float:
 		return 0.0
 	if biz.has(id):
 		return biz_income(id)
+	# It may be the one that starts demand (Data.DEMAND_MIN): the sum then has
+	# the picks opening it would make, and they are put back after it. Looking
+	# once kept them, and a restart paid the new company less than it said.
+	demand()   # a new window: picked from the companies you really have
+	var d0 := _demand
+	var w0 := _demand_w
+	var kept := {}
+	for k in biz.keys():
+		kept[k] = [biz[k].get("dm_w"), biz[k].get("dm")]
 	biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}
 	var v := biz_income(id)
 	biz.erase(id)
+	_demand = d0
+	_demand_w = w0
+	for k in kept:
+		for i in 2:
+			var f: String = ["dm_w", "dm"][i]
+			if kept[k][i] == null:
+				biz[k].erase(f)
+			else:
+				biz[k][f] = kept[k][i]
 	return v
 
 
@@ -7938,10 +7959,11 @@ func sell_item(col: String, i: int) -> float:
 
 # ==== bulk actions ===========================================================
 
-func fill_all() -> int:
-	## Buys outlets across all companies, cheapest first, until the money or
-	## the space runs out. Returns how many were bought.
+func fill_all(most := INF) -> int:
+	## Buys outlets across all companies, cheapest first, until the money, the
+	## space or `most` (the price a button showed) runs out. Returns how many.
 	var n := 0
+	var spent := 0.0
 	while n < 1000:
 		var best := ""
 		var best_p := INF
@@ -7949,8 +7971,9 @@ func fill_all() -> int:
 			if int(biz[id]["units"]) < capacity(id) and unit_price(id) < best_p:
 				best = id
 				best_p = unit_price(id)
-		if best == "" or not buy_unit(best, false):
+		if best == "" or spent + best_p > most * (1.0 + 1e-9) or not buy_unit(best, false):
 			break
+		spent += best_p
 		n += 1
 	if n > 0:
 		recalc()
@@ -7966,12 +7989,16 @@ func expandable() -> Array:
 	return out
 
 
-func expand_all() -> int:
+func expand_all(most := INF) -> int:
+	## Starts them cheapest first, for no more than `most` (a button's price).
 	var n := 0
+	var spent := 0.0
 	var ids := expandable()
 	ids.sort_custom(func(a, b): return expansion_cost(a) < expansion_cost(b))
 	for id in ids:
-		if start_expansion(id):
+		var c := expansion_cost(id)
+		if spent + c <= most * (1.0 + 1e-9) and start_expansion(id):
+			spent += c
 			n += 1
 	return n
 
@@ -11386,6 +11413,7 @@ func break_term_id(id: int) -> float:
 	## A12: breaks the term with this id (term(i)["id"], as the claim key uses
 	## it: an old term without one counts by its place) so a page that went
 	## stale can't break the wrong one. 0 when there is no such term.
+	_tick_terms()   # one that has just ended is paid in full (To claim), never broken
 	var list: Array = bank.get("terms", [])
 	for i in range(list.size()):
 		if int((list[i] as Dictionary).get("id", i)) == id:
@@ -14193,7 +14221,7 @@ func plan_note(page: String) -> String:
 	var t := run_twist()
 	if not page in (Data.PLAN_PAGES.get(String(t["id"]), []) as Array):
 		return ""
-	return "%s: %s" % [String(t["name"]), String(t["line"])]
+	return "%s: %s" % [String(t["name"]), String(t.get(page + "_line", t["line"]))]
 
 
 func twist_pts_on() -> bool:
@@ -14678,6 +14706,7 @@ func do_rebirth() -> int:
 	_init_market()
 	recalc()
 	_redo_earn_goals()
+	_redo_rival_goal()
 	_record_history()
 	save_game()
 	auto_backup_now("rebirth")   # 1.8 PC: a big moment, so the backup file too
@@ -14715,6 +14744,25 @@ func _redo_earn_goals() -> void:
 				t["goal"] = eg
 				t["progress"] = 0.0
 				t["text"] = "Earn %s" % money_short(eg)
+
+
+func _redo_rival_goal() -> void:
+	## A rival counts once ever, so today's "Pass 1 rival" is a whole run away
+	## after a rebirth: swapped, as on a day that starts after one. A goal
+	## already met stays met.
+	var ev := week_event()
+	if ev.is_empty() or bool(ev["won"]) or int(counters.get("w1_day", -1)) != days_played():
+		return
+	var asked: Array = (ev["goals"] as Array).map(func(x): return String(x[0]))
+	var g := asked.find("rivals")
+	if g < 0 or week_have(g) >= float(ev["goals"][g][1]):
+		return
+	for k in EVENT_SWAPS_DAY.size():
+		var id := String(EVENT_SWAPS_DAY[k][0])
+		if not id in asked:
+			counters["w1_s%d" % g] = float(k + 1)
+			counters["w1_b%d" % g] = metric(id)
+			return
 
 
 func _earn_goal(hours: float, floor_v: float) -> float:
