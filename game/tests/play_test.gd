@@ -20,6 +20,7 @@ func _run() -> void:
 	await _pages()
 	await _rich_settings()
 	await _relayouts()
+	await _deal_sheet()
 	_wrong_clock()
 	if not desk:
 		await _turned_elsewhere()
@@ -469,6 +470,125 @@ func _relayouts() -> void:
 	await process_frame
 	_ok(n[1] == 1, "one that settles runs once for two asks (%d)" % n[1])
 	box.clear()
+
+
+func _press(text: String) -> bool:
+	for b in kit.find_children("*", "Button", true, false):
+		if (b as Button).text == text and (b as Button).is_visible_in_tree() and not b.is_queued_for_deletion():
+			(b as Button).pressed.emit()
+			return true
+	return false
+
+
+func _hears(words: String) -> bool:
+	## A toast with these words, shown or next in line, within 0.8 s.
+	for i in 16:
+		if kit._toast != null and is_instance_valid(kit._toast) and String(kit._toast.get_meta("text", "")).contains(words):
+			return true
+		if kit._toast_q.any(func(q): return String(q[0]).contains(words)):
+			return true
+		await create_timer(0.05).timeout
+	return false
+
+
+func _deal_sheet() -> void:
+	## r11: a sheet left open past its offer's 30 minutes took the next offer.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g.unlock_all()
+	for id in ["taxi", "shipping"]:
+		_open_firm(id)
+		g.biz[id]["units"] = 7
+	g.cash = 1.0e12
+	g.recalc()
+	var buyer := {"kind": "buyer", "id": "shipping", "value": 1.73e6, "model": 1, "title": "A buyer for one Van", "text": "They pay", "yes": "Sell for £1.73M"}
+	var order := {"kind": "order", "id": "taxi", "value": 1.0e11, "title": "Quick deal", "text": "Pay now", "yes": "Pay £100B"}
+	var other := {"kind": "buyer", "id": "taxi", "value": 2.0e6, "model": 1, "title": "A buyer for one Taxi", "text": "They pay", "yes": "Sell for £2M"}
+	for how in ["Sell for £1.73M", "No thanks", "swiped away"]:
+		for next in [order, other, {}]:
+			while kit.close_top():
+				await create_timer(0.3).timeout
+			await _settle(0.8)
+			kit._toast_q.clear()
+			if kit._toast != null and is_instance_valid(kit._toast):
+				kit._toast.set_meta("text", "")   # an earlier round's words don't count
+			g.deal = buyer.duplicate()
+			g.deal["age"] = 1500.0   # it has waited 25 minutes
+			main.open_waiting_deal()
+			await _settle(0.8)
+			var up: bool = kit.has_open()
+			g.deal_wait = 1.0e9
+			g.tick_deals(400.0)
+			var ran_out: bool = g.deal.is_empty()
+			g.deal = next.duplicate()   # the next one comes
+			var cash0: float = g.cash
+			var units := [int(g.biz["taxi"]["units"]), int(g.biz["shipping"]["units"])]
+			var owed: int = g.payouts.size()
+			if how == "swiped away":
+				kit.close_top()
+			else:
+				_ok(_press(how), "deal sheet: (setup) %s pressed" % how)
+			var told := await _hears("That offer has gone")
+			await _settle(0.8)
+			var what := "deal sheet, its offer gone, %s next, %s" % [next.get("title", "nothing"), how]
+			_ok(up and ran_out and g.cash < cash0 + 1.0e5 and g.cash >= cash0 and g.payouts.size() == owed and units == [int(g.biz["taxi"]["units"]), int(g.biz["shipping"]["units"])],
+				"%s: nothing bought or sold (£%.0f)" % [what, g.cash - cash0])
+			var left: Dictionary = g.deal.duplicate()
+			left.erase("age")   # (it ages as it waits)
+			_ok(left == next, "%s: the next offer still waits" % what)
+			if how.begins_with("Sell"):
+				_ok(told, "%s: and it says so" % what)
+	# The one shown is still taken, older by a few minutes or not.
+	g.deal = order.duplicate()
+	g.deal["age"] = 0.0
+	main.open_waiting_deal()
+	await _settle(0.8)
+	g.tick_deals(300.0)
+	var had: float = g.cash
+	_press("Pay £100B")
+	await _settle(0.5)
+	_ok(g.deal.is_empty() and g.payouts.size() > 0 and absf(had - g.cash - 1.0e11) < 1.0e6, "deal sheet: the offer it shows is taken")
+	await _job_sheet()
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	g.test_clock_s = 0.0
+	g.payouts = []
+
+
+func _job_sheet() -> void:
+	## r11: the same cargo at another pay is another job.
+	var was: Array = g.job_offers("shipping")
+	var idx := -1
+	for w in 4000:
+		g.test_clock_s += Data.OFFERS_EVERY_S
+		var then: Array = g.job_offers("shipping")
+		for i in then.size():
+			if then[i]["name"] == was[i]["name"] and then[i]["pay_h"] != was[i]["pay_h"]:
+				idx = i
+		if idx >= 0:
+			break
+	var later: float = g.test_clock_s
+	g.test_clock_s = 0.0
+	g.counters["clock_seen"] = g.now()
+	var pg = load("res://scripts/business_detail.gd").new("shipping")
+	main.push(pg)
+	await _settle(0.8)
+	pg._on_job(idx)
+	await _settle(0.8)
+	g.test_clock_s = later
+	_ok(idx >= 0 and _press("Start"), "job sheet: (setup) Start pressed once the same cargo is back at another pay")
+	var told := await _hears("Those jobs have changed")
+	_ok(g.job("shipping").is_empty() and told, "job sheet: a job it didn't show isn't started, and it says so")
+	g.test_clock_s = 0.0
+	g.counters["clock_seen"] = g.now()
+	await _settle(0.8)
+	pg._on_job(0)
+	await _settle(0.8)
+	_press("Start")
+	_ok(not g.job("shipping").is_empty(), "job sheet: the job it shows is")
+	main.pop()
+	await _settle(0.5)
 
 
 func _open_firm(id: String) -> void:

@@ -1175,8 +1175,12 @@ func _on_job(idx: int) -> void:
 	Kit.sheet("Start %s?" % nparts[0], "%s%s · +%s\nPay goes to To claim." % [what, UI.dur(float(o["h"]) * 3600.0) if Kit.desktop else "%d h" % int(o["h"]), Game.money_short(Game.job_pay(id, o))], [
 		{"text": "Start", "style": "primary", "call": func():
 			var now_offers: Array = Game.job_offers(id)
-			if idx >= now_offers.size() or String(now_offers[idx]["name"]) != String(o["name"]):
-				return   # the offers changed while the card was open
+			if idx >= now_offers.size() or now_offers[idx] != o:
+				# The offers changed while the card was open (r11: the same cargo
+				# can come again at another pay, so the name alone won't do).
+				Kit.haptic("error")
+				Kit.toast("Those jobs have changed. Nothing was started.")
+				return
 			if Game.start_job(id, idx):
 				Kit.haptic("success")
 				_job_sig = ""

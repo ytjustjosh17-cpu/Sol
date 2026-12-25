@@ -1287,13 +1287,19 @@ func _show_deal() -> void:
 	var sh := Kit.sheet(d["title"], d["text"], [
 		{"text": d["yes"], "style": "primary", "call": func():
 			_deal_open = false
-			if Game.accept_deal():
+			# r11: an offer runs out while its sheet is open and the next one takes
+			# its place: the button took that one, unseen. Only the one shown.
+			if Game.deal != d:
+				Kit.haptic("error")
+				Kit.toast("That offer has gone. Nothing was bought or sold.")
+			elif Game.accept_deal():
 				Kit.toast("Deal done", true)
 			else:
 				Kit.toast("That deal isn't possible any more")},
 		{"text": "No thanks", "style": "plain", "call": func():
 			_deal_open = false
-			Game.decline_deal()},
+			if Game.deal == d:
+				Game.decline_deal()},
 	])
 	# Swiping the sheet away counts as "No thanks".
 	sh.tree_exited.connect(func():
