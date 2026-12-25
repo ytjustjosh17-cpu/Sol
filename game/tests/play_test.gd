@@ -277,10 +277,11 @@ func _demand_kept() -> void:
 	g.counters["run_twist"] = plan0
 	g._demand_w = -1
 	g._demand = {}
-	# Selling a company takes its offer with it.
-	g.deal = {"kind": "supplier", "id": "factory", "value": 1.0, "title": "", "text": ""}
-	g.sell_business("factory")
-	_ok(not g.biz.has("factory") and g.deal.is_empty(), "a sold company's offer goes with it")
+	# Selling a company takes its offer with it (one still here: which was sold above goes by the hour).
+	var gone := "factory" if g.biz.has("factory") else "food"
+	g.deal = {"kind": "supplier", "id": gone, "value": 1.0, "title": "", "text": ""}
+	g.sell_business(gone)
+	_ok(not g.biz.has(gone) and g.deal.is_empty(), "a sold company's offer goes with it")
 	g.demand_hold = true
 
 
