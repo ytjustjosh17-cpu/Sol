@@ -1846,6 +1846,7 @@ func _run() -> void:
 	await _blueprints(game)
 	_bughunt_a(game)
 	await _r7(game)
+	_r8(game)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -9603,3 +9604,73 @@ func _r7(game) -> void:
 	game.sim_time = -1.0
 	_new_game(game, true)
 	await process_frame
+
+
+func _r8(game) -> void:
+	## r8: a player on their 3rd to 10th rebirth: every number shown is the number paid.
+	# Items: "+X /h" is what completing the set really adds, boosts or not.
+	for st in ["plain", "well kept", "x2", "x2, Holding"]:
+		_new_game(game, true)
+		game.sim_time = 1.8e9
+		game.cash = 1.0e12
+		for id in ["shop", "food", "taxi"]:
+			game.open_business(id, "Sam " + id)
+			game.biz[id]["units"] = 20
+			game.biz[id]["cond"] = 0.75 if st == "plain" else 1.0
+		game.props["0"] = {"imps": [false, false, false, false, false], "held": 0.0}
+		if st.contains("x2"):
+			game.ibost_until = game.sim_time + 3600.0
+		if st.contains("Holding"):
+			game.mergers["holding"] = true
+		game.recalc()
+		var was: float = game.income_per_hour
+		var says: float = load("res://scripts/items_page.gd").gain_h(float(game.collection("watches")["bonus"]))
+		for i in (game.collection("watches")["items"] as Array).size():
+			game.items["watches:%d" % i] = true
+		game.recalc()
+		var add: float = game.income_per_hour - was
+		_check(add > 0.0 and absf(says - add) <= add * 0.001, "r8 items: %s: a full set adds what Items says (%.2f, paid %.2f)" % [st, says, add])
+	# Mastery: Everything names what it pays, and only that.
+	_new_game(game, true)
+	game.rebirth["mastery"] = {"all": 10}
+	var all_on := ["income", "rent", "div", "tap"].map(func(k): return game.mastery_x(k) > 1.0)
+	var all_words: String = load("res://scripts/mastery_page.gd").effect_text("all", 10)
+	_check(all_on == [true, true, true, false] and all_words == "+10% companies, rent and dividends", "r8 mastery: Everything says what it multiplies (%s)" % all_words)
+	# Stats: the best income and the chart hold the income the page shows, videos too.
+	game.videos = [{"state": "live", "pot": 1.0e6, "age": 3600.0, "rpm": 5.0}]
+	game._record_history()
+	_check(game.income_shown_h() > game.income_per_hour and absf(float(game.history[-1][2]) - game.income_shown_h()) <= game.income_shown_h() * 1e-4, "r8 stats: the chart ends at the income shown (%s, %s)" % [str(game.history[-1][2]), str(game.income_shown_h())])
+	game.videos = []
+	# Season: a claimed prize shows no sum it didn't pay, and points stop at the top.
+	_new_game(game, true)
+	game._ensure_season()
+	game.season["pts"] = 430.0
+	game.season["got"] = [0]
+	var st_txt: String = load("res://scripts/goals_page.gd").season_text()
+	_check(st_txt.get_slice("\n", 0).ends_with("points: Cash  (got)"), "r8 season: a claimed prize names no sum (%s)" % st_txt.get_slice("\n", 0))
+	# Rebirth: rakeback and a jackpot on their way count in the points shown.
+	_new_game(game, true)
+	game.sim_time = 1.8e9
+	game.rebirth["count"] = 5
+	game.counters["run_start_cash"] = 0.0
+	game.cash = game.rebirth_at() * 1.5
+	game.recalc()
+	var bare: int = game.rebirth_pending()
+	game._rake_roll()
+	game.casino["rk"] = game.rebirth_at()
+	game.casino["jp_due"] = game.rebirth_at()
+	var shown: int = game.rebirth_pending()
+	var paid: int = game.do_rebirth()
+	_check(bare > 0 and shown > bare and shown == paid, "r8 rebirth: rakeback and jackpot waiting are in the points shown (%d, %d, paid %d)" % [bare, shown, paid])
+	# A Race about to run out: never "+-16%".
+	var rp8 = load("res://scripts/rebirth_page.gd")
+	for i in Data.RUN_TWISTS.size():
+		if String(Data.RUN_TWISTS[i]["id"]) == "race":
+			game.counters["run_twist"] = float(i)
+	game.cash = 2.0e12
+	game.recalc()
+	var fc8: Dictionary = game.rebirth_forecast()
+	_check(int(fc8["later"]) < int(fc8["now"]) and rp8.short_line().begins_with("Waiting to ") and rp8.short_line().contains("no more points") and rp8.forecast_line().contains("(-") and not (rp8.short_line() + rp8.forecast_line()).contains("+-"),
+		"r8 race: waiting past its time says so (%s | %s)" % [rp8.short_line(), rp8.forecast_line()])
+	game.sim_time = -1.0
+	_new_game(game, true)

@@ -8,6 +8,13 @@ Earn and Business
 - The guide restarts after a reset, rings the right thing and stays off the away card.
 - Settings is quicker: the Smart spend preview is only worked out when you look.
 
+Rebirth and numbers
+- Rebirth: later rebirths open a little further on in the middle of the tree, so a run can't be rushed. A run you're in keeps its target.
+- Items' "+X /h" includes a running x2 and the well-kept bonus, and Best income and the income chart include videos.
+- Rakeback and a jackpot on their way count in the rebirth points shown.
+- A Race about to end never reads "+-16%". Mastery's Everything names what it pays.
+- A claimed season prize names no sum, season points stop at the top, and the day 6 rival goal counts this run.
+
 Money, PC and saves
 - Switching or resetting your game while it saves to the cloud can no longer put one game over another.
 - Computer: a new or reset game no longer writes over your backup file.
@@ -26,11 +33,13 @@ Money, PC and saves
 - The Reset question says older copies can bring the game back.
 - Time away: the head start fades as your run earns, just as it does while you play.
 - The business x2 doubles your companies, never what capped dividends and mining pay.
-- Cloud: if the cloud's game is from before a bet on this device, you can keep both games.
+- Cloud: if the cloud's game is from before a bet on this device, you can keep both games, and each game keeps its own code.
+- A cloud page left open while you switch or reset your game stays with the game it was opened for.
 
 Casino and Landfall
 - Slots: the swing labels now match how each machine really plays (Neon Reef High, Iron Vault Medium).
 - The daily wheel's Spin button stays in view on small and split screens.
+- The daily wheel's pointer no longer covers the number you won on small screens.
 - Crash: Auto stop pays as the climb passes it, so nothing gives the result away early.
 - Casino: the win limit now only cuts your winnings. A tie always gives your whole bet back, and a win never pays less than your bet because of it.
 - The daily wheel's slices are now as big as their real chances.

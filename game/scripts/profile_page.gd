@@ -1194,7 +1194,7 @@ func _build_dash() -> void:
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 16)
 	rp.body.add_child(sr)
-	_d_done = DeskPanel.Stat.new("Done this run", "Medals, companies, property, items, the tree and more: starts over at a rebirth")
+	_d_done = DeskPanel.Stat.new("Done this run", "Companies, mergers, property, items, home, level and medals. Only medals stay after a rebirth")
 	_d_done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sr.add_child(_d_done)
 	_d_level = DeskPanel.Stat.new("Level")

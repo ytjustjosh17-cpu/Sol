@@ -11526,7 +11526,7 @@ func _record_history() -> void:
 	_heavy_cache.clear()
 	# p2 S5: whole seconds and six figures (the chart can't show more), so
 	# the save stays small.
-	history.append([int(round(now())), sig6(net_worth()), sig6(income_per_hour)])   # income for the Stats chart (1.2)
+	history.append([int(round(now())), sig6(net_worth()), sig6(income_shown_h())])   # income for the Stats chart (1.2)
 	while history.size() > HISTORY_MAX:
 		history.pop_front()
 
@@ -14312,7 +14312,8 @@ func claims_waiting() -> float:
 	for r in rewards:
 		if String(r.get("kind", "")) != "term":
 			v += float(r.get("amount", 0.0))
-	return safe_money(v + jobs_running_total())
+	# r8: rakeback and a jackpot still to be paid too (do_rebirth takes them first).
+	return safe_money(v + jobs_running_total() + rake_total() + maxf(0.0, float(casino.get("jp_due", 0.0))))
 
 
 func run_start_worth() -> float:
