@@ -464,8 +464,16 @@ func _relayouts() -> void:
 	box.clear()
 
 
+func _open_firm(id: String) -> void:
+	g.cash = maxf(g.cash, 1.0e13)
+	g.open_business(id, "Sam's " + id)
+
+
 func _old_save() -> void:
 	## v58: a save from before it (no exp_len, dm or dm_w), a build under way.
+	# _demand_kept sells whichever company is in demand, and that goes by the date.
+	if not g.biz.has("taxi"):
+		_open_firm("taxi")
 	g.biz["taxi"]["units"] = g.capacity("taxi")
 	g.biz["taxi"]["stage"] = 3
 	g.biz["taxi"]["units"] = g.capacity("taxi")
