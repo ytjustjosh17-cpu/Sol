@@ -18,6 +18,7 @@ Saves and clocks
 - The bank's savings chart on a computer says it counts paid time, and you are told when your video editor leaves because there was no money for the wage.
 
 Casino and Landfall
+- Landfall: a mark shows when your troops are half full, and the game tells you to wait for it.
 - High roller keeps your full share of the jackpot, and Casino nights stay out of your casino stats.
 - Casino figures: the open Rakeback card follows its bets, a push is no win, days and jackpots count in the right place, and the dealer's total stays in sight.
 - Cards follow a turn mid-hand and never overlap; races can be seen at Extra text; number keys never leave a round.
