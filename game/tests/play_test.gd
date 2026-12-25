@@ -466,6 +466,8 @@ func _relayouts() -> void:
 
 func _old_save() -> void:
 	## v58: a save from before it (no exp_len, dm or dm_w), a build under way.
+	if not g.biz.has("taxi"):   # _demand_kept sells the week's busiest company: some weeks that is this one
+		g.open_business("taxi", "Sam's")
 	g.biz["taxi"]["units"] = g.capacity("taxi")
 	g.biz["taxi"]["stage"] = 3
 	g.biz["taxi"]["units"] = g.capacity("taxi")
