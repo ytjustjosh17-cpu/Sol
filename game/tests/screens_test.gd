@@ -624,10 +624,15 @@ func _r12_day6() -> void:
 	g.week_tick()
 	_ok(str(ids.call()) == s0, "and only swaps once")
 	# Reset: a sun that was waiting stays behind with the old game.
+	main._clear_stack()
+	main.show_page(0)
+	await _settle(0.6)
+	var suns := func() -> int: return main._pages[0].find_child("TowerCard", true, false).get_children().filter(func(c): return c.has_method("_catch") and not c.is_queued_for_deletion()).size()
+	var suns0: int = suns.call()
 	main._sun_pending = true
 	g.reset_game()
 	main._show_sun()
-	_ok(not main._sun_pending, "a waiting golden sun doesn't follow you into a new game")
+	_ok(suns0 == 0 and main._current == 0 and main._stack.is_empty() and suns.call() == 0 and not main._sun_pending, "a waiting golden sun doesn't follow you into a new game")
 
 
 func _goal_cards() -> void:
