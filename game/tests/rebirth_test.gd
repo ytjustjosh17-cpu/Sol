@@ -398,6 +398,7 @@ func _map() -> void:
 	g._rb_cache = {}
 	var plan: Array = page_script.buy_plan(400)
 	var line40: String = page_script.buys_line(400)
+	_ok(plan.size() > 1 and line40.contains(" nodes, including ") and not line40.contains("like "), "the rebirth line names one of the nodes it counts (%s)" % line40)
 	g.rebirth["earned"] = 400
 	var bought := 0
 	for nid in plan:

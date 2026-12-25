@@ -836,25 +836,34 @@ func _d_fit_units() -> void:
 
 static func next_buy(id: String) -> Dictionary:
 	## The company's next purchase, from the game's own numbers:
-	## {what: "unit" | "expand" | "building" | "max", cost, gain (per hour), left}
+	## {what: "unit" | "expand" | "building" | "max", cost, gain (per hour), left,
+	## hours: until it has paid for itself, as Compare says it, run_to: 0, or the
+	## milestone those hours count up to (Game.unit_payback)}
 	if not Game.biz.has(id):
 		return {"what": "max", "cost": 0.0, "gain": 0.0, "left": 0.0}
 	var s: Dictionary = Game.biz[id]
 	var inc := Game.biz_income(id)
 	if int(s["units"]) < Game.capacity(id):
-		return {"what": "unit", "cost": Game.bulk_cost(id, 1), "gain": unit_gain(id, 1) - inc, "left": 0.0}
+		var up := Game.unit_payback(id, inc)
+		return {"what": "unit", "cost": Game.bulk_cost(id, 1), "gain": up["gain"], "left": 0.0, "hours": up["hours"], "run_to": up["run_to"], "run_n": up.get("run_n", 1), "run_price": up.get("run_price", 0.0)}
 	if Game.expanding(id):
 		return {"what": "building", "cost": 0.0, "gain": 0.0, "left": Game.expansion_left(id)}
 	if int(s["stage"]) < Data.MAX_STAGE:
-		return {"what": "expand", "cost": Game.expansion_cost(id), "gain": Game.expand_gain(id), "left": 0.0}
+		var ec := Game.expansion_cost(id)
+		var eg := Game.expand_gain(id)
+		return {"what": "expand", "cost": ec, "gain": eg, "left": 0.0, "hours": ec / eg if eg > 0.0 else INF, "run_to": 0}
 	return {"what": "max", "cost": 0.0, "gain": 0.0, "left": 0.0}
 
 
 static func payback_text(cost: float, gain: float) -> String:
 	## "40 min", "6.5 h", "3.2 d": how long a buy takes to earn back its price.
-	if gain <= 0.0 or cost <= 0.0:
+	return "" if gain <= 0.0 or cost <= 0.0 else hours_text(cost / gain)
+
+
+static func hours_text(h: float) -> String:
+	## Hours of payback in words; "" when it never pays back.
+	if h <= 0.0 or not is_finite(h):
 		return ""
-	var h := cost / gain
 	if Kit.desktop:
 		return UI.dur(h * 3600.0)   # the one computer style ("21h", "2d 3h")
 	if h < 1.0:
@@ -865,6 +874,25 @@ static func payback_text(cost: float, gain: float) -> String:
 		return "%d h" % int(round(h))
 	var d := h / 24.0
 	return ("%s d" % str(snappedf(d, 0.1))) if d < 10.0 else ("%d d" % int(round(d)))
+
+
+static func pays_text(nb: Dictionary) -> String:
+	## "Pays back in 2h 19m", or "Up to 25: back in 3h 32m" when the
+	## hours are those of the units up to a milestone (as Compare's row says).
+	var t := hours_text(float(nb.get("hours", 0.0)))
+	if t == "":
+		return ""
+	return ("Pays back in " + t) if int(nb.get("run_to", 0)) == 0 else "Up to %d: back in %s" % [int(nb["run_to"]), t]
+
+
+static func unit_back_text(id: String) -> String:
+	## back_text for one more unit: " · back in 2.3 h", or " · back in 3.5 h at
+	## 25 units" on the way to a milestone, the figure Compare shows.
+	var up := Game.unit_payback(id)
+	var t := hours_text(float(up["hours"]))
+	if t == "":
+		return ""
+	return " · " + ("back in " + t).replace(" ", "\u00a0") + ("" if int(up["run_to"]) == 0 else (" at %d units" % int(up["run_to"])).replace("at ", "at\u00a0").replace(" units", "\u00a0units"))
 
 
 static func back_text(cost: float, gain: float) -> String:
@@ -1026,13 +1054,13 @@ func _d_row(id: String) -> Dictionary:
 			can = Game.cash >= float(nb["cost"])
 			next_t = Game.money_short(float(nb["cost"]))
 			next_sort = float(nb["cost"])
-			pay_t = payback_text(float(nb["cost"]), float(nb["gain"]))
+			pay_t = hours_text(float(nb["hours"]))
 			tip_next = "Next unit %s adds %s" % [Game.money_short(float(nb["cost"])), UI.per_h(float(nb["gain"]))]
 		"expand":
 			can = Game.cash >= float(nb["cost"])
 			next_t = Game.money_short(float(nb["cost"]))
 			next_sort = float(nb["cost"])
-			pay_t = payback_text(float(nb["cost"]), float(nb["gain"]))
+			pay_t = hours_text(float(nb["hours"]))
 			tip_next = "Expand to stage %d for %s: +%s at once" % [stage + 1, Game.money_short(float(nb["cost"])), UI.per_h(float(nb["gain"]))]
 		"building":
 			units_t = "Building"
@@ -1044,8 +1072,8 @@ func _d_row(id: String) -> Dictionary:
 			next_sort = -2.0
 			tip_next = "Fully expanded"
 	if pay_t != "":
-		pay_sort = float(nb["cost"]) / float(nb["gain"])
-		tip_next += ", paid back in " + pay_t
+		pay_sort = float(nb["hours"])
+		tip_next += (", paid back in " + pay_t) if int(nb["run_to"]) == 0 else "\nBuy %d to reach %d for a boost: %s in all, paid back in %s" % [int(nb["run_n"]), int(nb["run_to"]), Game.money_short(float(nb["run_price"])), pay_t]
 	if not can and String(nb["what"]) in ["unit", "expand"]:
 		tip_next += "\n" + _need_text(float(nb["cost"]))
 	# Condition: quiet unless it means something. The well-kept bonus shows
@@ -1209,7 +1237,7 @@ func _d_picks() -> Array:
 	for id in Game.biz.keys():
 		var nb := next_buy(String(id))
 		if String(nb["what"]) in ["unit", "expand"] and float(nb["gain"]) > 0.0 and float(nb["cost"]) > 0.0:
-			picks.append([float(nb["cost"]) / float(nb["gain"]), String(id), nb])
+			picks.append([float(nb["hours"]), String(id), nb])
 	picks.sort_custom(func(a, b): return float(a[0]) < float(b[0]) if float(a[0]) != float(b[0]) else String(a[1]) < String(b[1]))
 	return picks
 
@@ -1243,7 +1271,7 @@ func _d_refresh_next(picks: Array) -> void:
 	var stage := int(Game.biz[id]["stage"])
 	var can := Game.cash >= cost
 	_d_next_cap.text = String(Game.biz[id]["name"])
-	_d_next_pay.text = "Pays back in " + payback_text(cost, float(nb["gain"]))
+	_d_next_pay.text = pays_text(nb)
 	var t := ("Buy 1 %s · %s" % ["unit", Game.money_short(cost)]) if unit \
 		else ("Expand to stage %d · %s" % [stage + 1, Game.money_short(cost)])
 	if _d_next_btn.text != t:

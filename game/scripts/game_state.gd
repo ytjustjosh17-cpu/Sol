@@ -1972,25 +1972,36 @@ func _smart_unit_opt(id: String, limit: float, now_inc := -1.0) -> Array:
 	var p := unit_price(id)
 	if p > limit:
 		return []
+	var pb := float(unit_payback(id, now_inc)["hours"])
+	return [pb, "unit", id, p] if pb < INF else []
+
+
+func unit_payback(id: String, now_inc := -1.0) -> Dictionary:
+	## How soon this company's next unit earns back its price: the one sum
+	## behind Smart spend, Compare, Business and the company page.
+	## {hours (INF: never), gain: what the one unit adds, run_to: 0, or the
+	## milestone it leads to when the run of units up to it pays back sooner
+	## (then hours is that run's: run_n units for run_price)}.
+	## 1.11.x: a unit on the way to a milestone (5, 25, 50 units) is worth
+	## the run that reaches it, as the milestone lifts every unit.
 	if now_inc < 0.0:
 		now_inc = biz_income(id)
 	var gain := unit_gain(id, 1, now_inc)
-	var pb := p / gain if gain > 0.0 else INF
-	# 1.11.x: a unit on the way to a milestone (5, 25, 50 units) is worth
-	# the run of units that reaches it: their price over what they add with
-	# the milestone, when that pays back sooner than the unit alone.
+	var out := {"hours": unit_price(id) / gain if gain > 0.0 else INF, "gain": gain, "run_to": 0}
 	var nm := next_milestone(id)
 	var u := int(biz[id]["units"])
 	if not nm.is_empty() and int(nm[0]) - u > 1 and int(nm[0]) <= capacity(id):
 		var n := int(nm[0]) - u
-		var b := Data.business(id)
 		var tot := 0.0
 		for k in n:
 			tot += unit_cost_at(id, u - 1 + k)
 		var g2 := unit_gain(id, n, now_inc)
-		if g2 > 0.0:
-			pb = minf(pb, tot / g2)
-	return [pb, "unit", id, p] if pb < INF else []
+		if g2 > 0.0 and tot / g2 < float(out["hours"]) * (1.0 - 1e-6):
+			out["hours"] = tot / g2
+			out["run_to"] = int(nm[0])
+			out["run_n"] = n
+			out["run_price"] = tot
+	return out
 
 
 func smart_reserve() -> float:
@@ -2312,12 +2323,10 @@ func _compare_run(o: Array) -> Dictionary:
 	## run, run_price: what they all cost}. {} when the buy pays for itself alone.
 	var id := String(o[2])
 	if String(o[1]) == "unit":
-		var one := unit_gain(id, 1)
-		if one <= 0.0 or float(o[0]) > float(o[3]) / one * (1.0 - 1e-6):
+		var up := unit_payback(id)
+		if int(up["run_to"]) == 0 or float(up["gain"]) <= 0.0:
 			return {}
-		var to := int(next_milestone(id)[0])
-		var n := to - int(biz[id]["units"])
-		return {"what": "Unit, up to %d" % to, "gain": one, "run_n": n, "run_price": bulk_cost(id, n), "run_to": to}
+		return {"what": "Unit, up to %d" % int(up["run_to"]), "gain": up["gain"], "run_n": up["run_n"], "run_price": up["run_price"], "run_to": up["run_to"]}
 	if String(o[1]) != "open":
 		return {}
 	var c := float(o[3])
@@ -12534,9 +12543,9 @@ func load_held() -> void:
 # Opened by unlock nodes in the RBP tree (u_casino, u_tables). Chips are bought at the cage with cash and cashed out any time. Every
 # round goes through casino_stake() then casino_pay(): limits are checked,
 # the result is saved at once (before any animation), so closing the app
-# mid-spin can't undo a loss. Limits follow base income, so the casino can't
-# skip weeks: a bet is at most CASINO_MAX_BET_H hours of income, a single
-# payout at most CASINO_MAX_WIN_H hours.
+# mid-spin can't undo a loss. A bet may be all your chips (the owner's call);
+# a single payout is at most CASINO_MAX_WIN_H hours of base income, so the
+# casino can't skip weeks.
 
 func chips() -> float:
 	return float(casino.get("chips", 0.0))

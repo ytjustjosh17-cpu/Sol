@@ -23,6 +23,10 @@ Casino and Landfall
 - Landfall strikes: a true ring, no stray troops, and a lost bombard disarms. A clock put back no longer voids a match, and the day's pay cap holds.
 - Landfall: a double tap on Back asks and never leaves, and replays fit after a turn.
 
+Business
+- One buy, one payback: Business, the company page and Compare now say the same time. Just before a boost at 5, 25 or 50 units, it counts the units up to it ("Up to 25: back in 3h 32m").
+- Rebirth: "45 nodes, including Sol Casino" says what you get more clearly.
+
 My PC and screens
 - My PC: windows stay where you put them, a taskbar button under a hanging window works, the Start menu closes when the desktop changes size, and Studio opens wide enough.
 - Studio and a Camera take refit when the phone turns. Rebirth's top card shrinks back after turning the phone.
