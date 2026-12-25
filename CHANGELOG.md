@@ -9,6 +9,8 @@
 - Free spins stay with the game that won them, and two games never share a backup file.
 - Saves shows the right cloud code after you switch games.
 
+Released as v1.12.20.
+
 ## Bug hunt round 9: saves, clocks and windows
 
 Earn and Business
