@@ -252,6 +252,8 @@ func _run() -> void:
 		await _playing(a2)
 		await _round8b(a2)
 		await _round8c(a2)
+		await _close(a2)
+		await _team_daily()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
@@ -313,6 +315,7 @@ func _run() -> void:
 	await _sideways()
 	await _small_screens()
 	await _turns()
+	await _team_daily()
 	await _desk_leaving()
 	await _desk_quit()
 	await _first_and_pay()
@@ -950,6 +953,88 @@ func _playing(app) -> void:
 	app.tip_i = -1
 	app.tip_panel.visible = false
 	await _settle(0.4)
+
+
+func _team_daily() -> void:
+	## Round 8: a whole team Daily played to its end: what the card pays, its
+	## XP and its challenges; and two fingers on the map while a strike is
+	## armed zoom it and never fire.
+	var day: int = g._today()
+	while int(LfSim.daily_opts(day)["teams"]) == 0:
+		day += 1
+	var st0: float = g.sim_time
+	g.sim_time = g.now() + float(day - g._today()) * 86400.0
+	g.lf["xp"] = 1000000   # every map and mode open
+	g.lf["plays"] = 0
+	_ok(g.lf_set_map("daily"), "(the Daily map is open)")
+	g.lf_challenges()
+	g.lf["ch"]["daily"] = [{"id": "d_daily", "have": 0, "done": false}, {"id": "d_team", "have": 0, "done": false}, {"id": "d_isle", "have": 0, "done": false}]
+	var app = await _open()
+	await _playing(app)
+	var want: Dictionary = LfSim.daily_opts(day)
+	_ok(app.sim.map_kind() == String(want["map"]) and app.sim.teams() == int(want["teams"]), "today's team Daily is the one played (%s, %d teams)" % [app.sim.map_kind(), app.sim.teams()])
+	var sim = app.sim
+	if not desk:
+		var b := -1
+		sim._gold[1] = 1.0e6
+		for i in sim.w * sim.h:
+			if sim.can_build(1, "bombard", i):
+				b = i
+				break
+		sim.build(1, "bombard", b)
+		sim._gold[1] = 1.0e6
+		app.view.pull()
+		app._arm_strike(true)
+		var c: Vector2 = app.view.get_global_transform() * app.view.cell_pos(b)
+		var z0: float = app.view.zoom
+		for step in 6:
+			for f in 2:
+				var at := c + Vector2((20.0 + 8.0 * float(step)) * (1.0 if f == 1 else -1.0), 0)
+				if step == 0:
+					var t := InputEventScreenTouch.new()
+					t.index = f
+					t.pressed = true
+					t.position = at
+					root.push_input(t, true)
+					if f == 0:
+						_mouse(at, true)   # the first finger is the mouse too
+				else:
+					var d := InputEventScreenDrag.new()
+					d.index = f
+					d.position = at
+					root.push_input(d, true)
+			await process_frame
+		_mouse(c - Vector2(60, 0), false)
+		for f in 2:
+			var t2 := InputEventScreenTouch.new()
+			t2.index = f
+			t2.position = c
+			root.push_input(t2, true)
+		await _settle(0.1)
+		_ok(app.view.zoom > z0 + 0.2 and app.strike_mode and sim.shells().is_empty(), "two fingers with a strike armed zoom the map (x%.1f) and fire nothing" % app.view.zoom)
+		app._arm_strike(false)
+	# Your side wins: the other teams' land goes to you.
+	for i in sim.w * sim.h:
+		var o := int(sim.owner[i])
+		if o > 1 and not sim.allied(1, o):
+			sim._set_owner(i, 1)
+	(g.lf["open"] as Dictionary)["at"] = g.now() - Data.LF_MIN_S - 5.0
+	for k in 40:
+		if app.phase == "end":
+			break
+		if not sim.over():
+			sim.advance(1.0)
+		await _settle(0.1)
+	var res: Dictionary = sim.result()
+	var ch: Dictionary = {}
+	for e in g.lf_challenges()["daily"]:
+		ch[e["id"]] = e["done"]
+	_ok(app.phase == "end" and int(res.get("place", 0)) == 1 and bool(app.paid.get("ok", false)) and int(app.paid["rp"]) == int(Data.LF_RP_WIN[app.match_diff]), "a team Daily won pays and gives the win's rank points (%s)" % str(app.paid.get("rp")))
+	_ok(ch["d_daily"] and ch["d_team"] and not ch["d_isle"], "it counts for \"Play the Daily map\" and \"Win a team game\", not for a win on the Island (%s)" % str(ch))
+	_ok(int(g.lf["plays"]) == 1 and (g.lf_open() as Dictionary).is_empty(), "one match counted, none left open")
+	await _close(app)
+	g.lf_set_map("island")
+	g.sim_time = st0
 
 
 func _turns() -> void:
