@@ -44,9 +44,10 @@ func _run() -> void:
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
-	if "--r8" in OS.get_cmdline_user_args():
+	if "--r8" in OS.get_cmdline_user_args():   # a run of its own in check_all: all in one took over ten minutes
 		await _round8()
 		await _round8_screens()
+		await _same()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
@@ -68,9 +69,6 @@ func _run() -> void:
 	await _fixes_b()
 	await _round3()
 	await _round7()
-	await _round8()
-	await _round8_screens()
-	await _same()
 	await _short_phone()
 	await _wheel2()
 	await _locked_lobby()

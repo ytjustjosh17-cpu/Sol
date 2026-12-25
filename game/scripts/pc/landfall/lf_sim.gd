@@ -2396,6 +2396,11 @@ func on_islet(i: int) -> bool:
 	return i >= 0 and i < _n and _piece[i] > 0 and _piece[i] != _main
 
 
+## p holds a coast, so its boats have somewhere to leave from.
+func has_coast(p: int) -> bool:
+	return p > 0 and p < _np and _coast_n[p] > 0
+
+
 ## p holds land on the piece cell i is part of, so its troops can walk there.
 func can_walk(p: int, i: int) -> bool:
 	if p <= 0 or p >= _np or i < 0 or i >= _n or _piece[i] <= 0:

@@ -1139,6 +1139,30 @@ func _run() -> void:
 		print("  jackpot: a %.1f%% game returns %.2f%% (2,320 bets) to %.2f%% (24,000 bets)" % [jbase * 100.0, r_short * 100.0, r_long * 100.0])
 		_check(absf(r_short - jbase) < 0.006 and r_long < jbase + 0.012 and r_long < 1.0, "jackpot: a %.1f%% game stays about the same (%.2f%% to %.2f%%)" % [jbase * 100.0, r_short * 100.0, r_long * 100.0])
 	print("  jackpot: average pot %.1f h of income over 24,000 max bets" % (jp_h_sum / 24000.0))
+	# High roller never makes a bet worse (r8: it halved the jackpot's share).
+	var hr_keep: float = game.rb("casino")
+	var hr_cap := 0.0
+	var refs := []
+	var ret := [[], []]
+	for hr in 2:
+		game._rb_cache["casino"] = float(hr)
+		refs.append(game.casino_ref_bet())
+		if hr == 0:
+			hr_cap = game.casino_max_win()
+		else:
+			_check(absf(game.casino_max_win() - hr_cap * 2.0) < 0.01 and absf(float(refs[1]) - float(refs[0]) * 2.0) < 0.01, "High roller still doubles the win limit and the chip sizes")
+		for k in [0.25, 0.5, 1.0, 2.0]:
+			game.casino["pot_h"] = Data.JP_SEED_H
+			var b: float = float(refs[0]) * k
+			var ev := 0.0
+			for jb in 4000:
+				ev += Data.JP_CHANCE * game.jackpot_win_for(b)
+				game._jackpot_bet(b)
+			ret[hr].append(ev / (b * 4000.0) * 100.0)
+	game._rb_cache["casino"] = hr_keep
+	game.casino["jp_due"] = 0.0
+	for i in 4:
+		_check(float(ret[1][i]) >= float(ret[0][i]) - 0.4 and float(ret[0][i]) > 1.0, "jackpot: x%s of a full bet gets back %.2f%% without High roller, %.2f%% with it" % [[0.25, 0.5, 1.0, 2.0][i], ret[0][i], ret[1][i]])
 	# A new empire (income below the bet floor) can't pump the pot with
 	# small bets and keep it for later.
 	var jp_inc_keep: float = game.income_per_hour
@@ -3207,7 +3231,7 @@ func _fixwave(game) -> void:
 	game.casino["jp_salt"] = 0.0
 	var jn0 := int(game.counters.get("jp_n", 0))
 	var tiny: float = game.jackpot_min_bet() * 0.5
-	_check(is_equal_approx(game.jackpot_min_bet(), game.casino_ref_bet() * Data.JP_MIN_FRAC) and Data.JP_MIN_FRAC >= 0.01, "the jackpot's smallest bet is 1% of the max bet")
+	_check(is_equal_approx(game.jackpot_min_bet(), game.jackpot_full_bet() * Data.JP_MIN_FRAC) and Data.JP_MIN_FRAC >= 0.01, "the jackpot's smallest bet is 1% of the max bet")
 	_check(game.casino_stake(tiny) and int(game.counters.get("jp_n", 0)) == jn0, "a bet under 1% of the max bet doesn't count towards the jackpot rolls")
 	_check(game.casino_stake(game.jackpot_min_bet()) and int(game.counters.get("jp_n", 0)) == jn0 + 1 and int(game.casino.get("jp_salt", 0.0)) != 0, "a 1% bet counts, and the rolls get a secret salt")
 	# 2. Restore as undo: a code from before a trade can't come back into this game.
@@ -4750,6 +4774,23 @@ func _lf112(game) -> void:
 			game.sim_time += Data.LF_MIN_S + 1.0
 			game.lf_abandon()
 			_check(100 - int(game.lf["rp"]) == lose and lose > 0, "lf r8: quitting %s on %s costs its %d points (%d)" % [df, mp, lose, 100 - int(game.lf["rp"])])
+	# A clock put back mid-match: a quit still costs, a win still pays (r8).
+	game.lf["map"] = "island"
+	game.lf["plays"] = 0
+	game.lf["rp"] = 100
+	game.lf_start("hard")
+	game.sim_time -= 3600.0
+	game.lf_abandon()
+	_check(int(game.lf["rp"]) == 90, "lf r8: with the clock an hour back a quit still costs its points (%d)" % int(game.lf["rp"]))
+	game.lf_start("hard")
+	game.sim_time -= 3600.0
+	_check(bool(game.lf_finish("hard", 1, false, 5, {"map": "island", "won": true})["ok"]), "lf r8: and a finished match still counts")
+	game.lf["plays"] = Data.LF_PAID_PER_DAY + Data.LF_PRACTICE_XP_N + 1
+	game.lf["day"] = game._today() + 1
+	_check(int(game.lf_xp_quote("normal", 3, false, 5, base)["xp"]) == 0, "lf r8: a clock a day back doesn't lift the practice XP limit")
+	game.lf["day"] = game._today()
+	game.lf["plays"] = 0
+	game.sim_time += 7200.0
 	game.lf["map"] = map0
 	# Unlocks and looks.
 	_new_game(game, true)

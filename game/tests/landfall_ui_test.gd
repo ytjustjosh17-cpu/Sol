@@ -251,6 +251,7 @@ func _run() -> void:
 		var a2 = await _open()
 		await _playing(a2)
 		await _round8b(a2)
+		await _round8c(a2)
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
@@ -299,6 +300,7 @@ func _run() -> void:
 	await _strike_and_boats(app)
 	await _alliance_chips(app)
 	await _round8b(app)
+	await _round8c(app)
 	await _words(app)
 	await _pause(app)
 	await _finish(app)
@@ -2263,6 +2265,100 @@ func _isle_tap(app, s) -> void:
 	s._boats.clear()
 
 
+func _round8c(app) -> void:
+	## Round 8, strikes and boats: the ring is the real reach, a double tap
+	## fires once and sends nobody, a lost bombard disarms, a refused boat
+	## says the real reason, and a tip fits after a resize.
+	var was = app.sim
+	var s := _make_sim(8, {})
+	_attach(app, s)
+	await _settle(0.8)
+	app.tip_i = -1
+	app.tip_panel.visible = false
+	s._gold[1] = 1.0e6
+	var b := -1
+	for i in s.w * s.h:
+		if s.can_build(1, "bombard", i):
+			b = i
+			break
+	_ok(b >= 0 and s.build(1, "bombard", b), "(a bombard of yours)")
+	s._gold[1] = 1.0e6
+	app.view.pull()
+	var ring: PackedVector2Array = app.view.ring_points(b)
+	var wrong := 0
+	var tgt := -1
+	for i in s.w * s.h:
+		if s.terrain[i] == LfSim.SEA:
+			continue
+		if Geometry2D.is_point_in_polygon(app.view.cell_pos(i), ring) != (s._bombard_near(1, i) >= 0):
+			wrong += 1
+		if tgt < 0 and int(s.owner[i]) == 0 and s.can_strike(1, i):
+			for j in s.neighbours(i):
+				if int(s.owner[j]) == 1:
+					tgt = i
+	_ok(wrong == 0, "the gold ring holds exactly the land a strike reaches (%d cells wrong)" % wrong)
+	app._arm_strike(true)
+	var n0: int = s.attack_count(1)
+	var p: Vector2 = app.view.cell_pos(tgt)
+	app._on_map(tgt, p)
+	app._on_map(tgt, p)
+	_ok(s.shells().size() == 1 and s.attack_count(1) == n0, "a double tap on a target fires one shell and sends no troops (%d attacks)" % (s.attack_count(1) - n0))
+	app._struck_ms = -100000
+	app._on_event({"t": "struck", "p": 1, "cell": tgt, "hit": 1, "n": 0})
+	_ok(not app.status_l.text.contains("You") or app.status_l.text.contains("no harm"), "a shell on land you took meanwhile did no harm (%s)" % app.status_l.text)
+	app._arm_strike(true)
+	s._destroy_building(b)
+	app._refresh_hud()
+	_ok(not app.strike_mode and not app.view.strike_mode, "losing your last bombard puts the strike away")
+	app._on_map(tgt, p)
+	_ok(s.attack_count(1) == n0 + 1, "and a tap attacks again")
+	# Boats: the reason is the real one.
+	s = _make_sim(11, {"map": "archipelago"})
+	_attach(app, s)
+	await _settle(0.8)
+	var isle := -1
+	for i in s.w * s.h:
+		if s.is_shore(i) and int(s.owner[i]) == 0 and not s.can_walk(1, i):
+			isle = i
+			break
+	p = app.view.cell_pos(isle)
+	_clear_toasts()
+	_ok(not s.has_coast(1), "(no coast yet)")
+	app._on_map(isle, p)
+	_ok(_toasted("Reach the coast first, then boats can sail"), "no coast: a tap on an island says so")
+	for i in s.w * s.h:
+		if s.is_shore(i) and int(s.owner[i]) == 0 and s.can_walk(1, i):
+			s._set_owner(i, 1)
+			break
+	app.view.pull()
+	var pct: int = app.send_pct
+	app.send_pct = 5
+	s._tr[1] = 30.0
+	_clear_toasts()
+	app._on_map(isle, p)
+	_ok(s.boat_count(1) == 0 and _toasted("Too few troops to send"), "30 troops at 5%: too few, not the wrong shore")
+	app.send_pct = pct
+	# A tip measured again once its words have wrapped.
+	if not desk:
+		var sz: Vector2i = root.size
+		root.size = Vector2i(390, 844)
+		await _settle(0.5)
+		app.tip_i = 0
+		app._show_tip()
+		await _settle(0.3)
+		root.size = Vector2i(280, 653)
+		await _settle(0.6)
+		var t: Rect2 = app.tip_panel.get_global_rect()
+		_ok(app.stage.get_global_rect().grow(0.5).encloses(t), "a tip fits the map after the screen narrows (%s in %s)" % [t, app.stage.get_global_rect()])
+		app.tip_i = -1
+		app._show_tip()
+		root.size = sz
+		await _settle(0.5)
+	_clear_toasts()
+	_attach(app, was)
+	await _settle(0.3)
+
+
 func _round8b(app) -> void:
 	## Round 8, on matches of its own: Start after a pause, a truce partner's
 	## border, all boats out, a trade boat out of reach over an attack.
@@ -2323,7 +2419,7 @@ func _round8b(app) -> void:
 					s._set_owner(int(k), 3)
 			if app._target_at(i, app.view.cell_pos(i), false) < 0:
 				shore = i
-	_ok(sent == s.boat_limit(1) and app._boats_out(shore), "all %d boats are out" % sent)
+	_ok(sent == s.boat_limit(1) and app._boats_out(app.view.cell_pos(shore)), "all %d boats are out" % sent)
 	app.build_kind = ""
 	app.truce_mode = false
 	app._on_map(shore, app.view.cell_pos(shore))

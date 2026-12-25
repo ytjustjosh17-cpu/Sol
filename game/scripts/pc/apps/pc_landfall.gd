@@ -85,6 +85,7 @@ var phase := "home"          # "home", "profile", "play" or "end"
 var send_pct := 30           # the troop slider, percent (Game.lf_send)
 var build_kind := ""         # a build kind while that build is armed
 var truce_mode := false
+var _struck_ms := -100000    # when you last fired
 var strike_mode := false     # a strike is armed: tap a target inside the ring
 var tip_i := -1              # the tip showing, -1 none
 var finished := false        # lf_finish was called for this match
@@ -1096,7 +1097,7 @@ func leave_cost() -> int:
 	if o.is_empty():
 		return 0
 	var paid_match := bool(o.get("full", false)) or bool(o.get("late", false))
-	if not paid_match or Game.now() - float(o.get("at", 0.0)) < Data.LF_MIN_S:
+	if not paid_match or not Game.lf_long_enough():
 		return 0
 	return mini(Game.lf_quit_cost(String(o.get("diff", ""))), int(Game.lf_rank()["pts"]))
 
@@ -1130,6 +1131,7 @@ func _build_tip() -> void:
 	tip_panel.add_theme_stylebox_override("panel", UI.box(UI.TEXT, Kit.radius(), 16, 10))
 	tip_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	tip_panel.custom_minimum_size.y = 48
+	tip_panel.minimum_size_changed.connect(func(): Kit.layout_soon(_place_tip))
 	tip_panel.visible = false
 	tip_panel.gui_input.connect(func(e: InputEvent):
 		var b := e as InputEventMouseButton
@@ -1268,6 +1270,15 @@ func _build_card() -> void:
 	cv.add_child(replay_b)
 
 
+func _place_tip() -> void:
+	## Again whenever its words wrap anew: a resize measured it a line short.
+	if not tip_panel.visible:
+		return
+	var s := stage.size
+	tip_panel.reset_size()
+	tip_panel.position = Vector2((s.x - tip_panel.size.x) * 0.5, maxf(6.0, s.y - tip_panel.size.y - 12.0))
+
+
 func _fit_overlays() -> void:
 	if stage == null:
 		return
@@ -1277,8 +1288,7 @@ func _fit_overlays() -> void:
 	top_m.visible = not ((_side_on or _small) and card.visible)
 	if tip_panel.visible:
 		tip_panel.custom_minimum_size.x = maxf(0.0, minf(s.x - m * 2.0, CARD_W + 80.0))
-		tip_panel.reset_size()
-		tip_panel.position = Vector2((s.x - tip_panel.size.x) * 0.5, maxf(m * 0.5, s.y - tip_panel.size.y - m))
+		_place_tip()
 	if card.visible:
 		# A short, wide stage lays the card in two columns, buttons in one row.
 		var two := _side_on and s.x >= 460.0
@@ -1733,6 +1743,10 @@ func _name_of(p: int) -> String:
 func _refresh_hud() -> void:
 	if sim == null:
 		return
+	if strike_mode and not _has_bombard():   # lost while aiming: nothing left to fire
+		_arm_strike(false)
+		_say("You lost your bombard")
+		return
 	time_l.text = clock(sim.time_left())
 	var cap: float = sim.cap(1)
 	troops_l.text = "%s / %s" % [short(sim.troops(1)), short(cap)]
@@ -1946,7 +1960,10 @@ func _on_event(e: Dictionary) -> void:
 			view.boom(int(e.get("cell", -1)))
 			if p == 1:
 				var hit := int(e.get("hit", 0))
-				_say("Your shell hit %s" % (player_name(hit) if hit > 0 else "open land"))
+				if hit == 1 or (hit > 0 and int(e.get("n", 0)) == 0 and (sim.allied(1, hit) or sim.truce_between(1, hit))):
+					_say("Your shell did no harm: that land is %s now" % ("yours" if hit == 1 else "a friend's"))
+				else:
+					_say("Your shell hit %s" % (player_name(hit) if hit > 0 else "open land"))
 			elif int(e.get("hit", 0)) == 1:
 				_say("%s struck your land" % who(p), true)
 		"trade":
@@ -2008,16 +2025,15 @@ func _on_map(cell: int, at: Vector2) -> void:
 	if tw > 0 and cell >= 0 and int(sim.owner[cell]) == tw:
 		_break_tap(view)
 		return
+	if Time.get_ticks_msec() - _struck_ms < HOLD_MS:   # the second tap of a double tap never sends troops
+		return
 	var over_sea := _over_sea(at)
 	var target := -1 if over_sea else _target_at(cell, at, false)
 	if target < 0:
 		if _boat_at(cell, at):
 			return
-		if _boats_out(cell):
-			_no(view, "%d boats out at most. Wait for one to land" % sim.boat_limit(1))
-			return
-		if over_sea:
-			_no(view, "Too few troops to send" if sim.troops(1) < LfSim.MIN_SEND else "Tap its shore to send a boat")
+		if over_sea or _boats_out(at):
+			_no(view, _why_no_boat(at))
 			return
 		_target_at(cell, at, true)   # says why nothing went
 		return
@@ -2091,6 +2107,7 @@ func _strike_at(cell: int, at: Vector2) -> void:
 	if sim.can_strike(1, c):
 		if sim.strike(1, c):
 			Kit.tick()
+			_struck_ms = Time.get_ticks_msec()
 			_arm_strike(false)
 			_say("Shell away. It lands in a few seconds")
 			_refresh_hud()
@@ -2169,9 +2186,27 @@ func _hover_friend(p: int) -> void:
 		status_l.text = tx("%s is your %s" % [player_name(p), "truce partner" if not sim.allied(1, p) else ("teammate" if sim.teams() > 0 else "ally")])
 
 
-func _boats_out(cell: int) -> bool:
+func _shore_near(at: Vector2) -> bool:
+	## A shore that isn't yours under the finger, or beside it.
+	for k in view.cells_near(at, view.reach(1.3)):
+		if sim.is_shore(int(k)) and int(sim.owner[int(k)]) != 1:
+			return true
+	return false
+
+
+func _boats_out(at: Vector2) -> bool:
 	## The tapped shore could take a boat, but all of yours are out.
-	return cell >= 0 and sim.boat_count(1) >= sim.boat_limit(1) and sim.is_shore(cell) and int(sim.owner[cell]) != 1
+	return sim.boat_count(1) >= sim.boat_limit(1) and _shore_near(at)
+
+
+func _why_no_boat(at: Vector2) -> String:
+	if not sim.has_coast(1):
+		return "Reach the coast first, then boats can sail"
+	if sim.boat_count(1) >= sim.boat_limit(1):
+		return "%d boats out at most. Wait for one to land" % sim.boat_limit(1)
+	if sim.troops(1) * send_frac() < LfSim.MIN_SEND:
+		return "Too few troops to send"
+	return "No way there by sea" if _shore_near(at) else "Tap its shore to send a boat"
 
 
 func _over_sea(at: Vector2) -> bool:

@@ -12570,10 +12570,14 @@ func casino_max_bet() -> float:
 
 
 func casino_ref_bet() -> float:
-	## The old max bet (6 minutes of income, x2 with High roller): the jackpot
-	## counts bets against it, chip sizes and the robot's gambler use it.
-	var m := maxf(Data.CASINO_MIN_BET_CAP, base_income() * Data.CASINO_MAX_BET_H)
-	return m * (2.0 if rb("casino") > 0.0 else 1.0)
+	## The old max bet (6 minutes of income, x2 with High roller): chip sizes and the robot's gambler use it.
+	return jackpot_full_bet() * (2.0 if rb("casino") > 0.0 else 1.0)
+
+
+func jackpot_full_bet() -> float:
+	## The bet that wins the whole pot: 6 minutes of income, High roller or
+	## not (r8: the perk doubled it, so the same bet won half as much).
+	return maxf(Data.CASINO_MIN_BET_CAP, base_income() * Data.CASINO_MAX_BET_H)
 
 
 func casino_max_win() -> float:
@@ -13092,14 +13096,14 @@ func jackpot_win_for(stake: float) -> float:
 
 
 func _jackpot_frac(stake: float) -> float:
-	return clampf(stake / maxf(casino_ref_bet(), 0.01), 0.0, 1.0)
+	return clampf(stake / maxf(jackpot_full_bet(), 0.01), 0.0, 1.0)
 
 
 func _jackpot_bet(amount: float) -> void:
 	# Counted against the max bet, not income: at the £500 floor a small
 	# empire can't pump the pot, and a grown one adds the same hours.
 	# (A bet over the reference bet feeds it no more than the reference bet.)
-	var h := jackpot_hours() + minf(amount, casino_ref_bet()) / maxf(casino_ref_bet(), 0.01) * Data.CASINO_MAX_BET_H * Data.JP_SHARE
+	var h := jackpot_hours() + _jackpot_frac(amount) * Data.CASINO_MAX_BET_H * Data.JP_SHARE
 	casino["pot_h"] = minf(h, Data.JP_CAP_H)
 	# Only a real bet rolls (at least JP_MIN_FRAC of the max bet): penny bets
 	# can't walk the counter to a known winning roll and then bet big.
@@ -13141,7 +13145,7 @@ func bonus_buy_pick() -> int:
 
 func jackpot_min_bet() -> float:
 	## The smallest bet that can win the jackpot (and counts towards its rolls).
-	return casino_ref_bet() * Data.JP_MIN_FRAC
+	return jackpot_full_bet() * Data.JP_MIN_FRAC
 
 
 static func _new_salt() -> float:
@@ -14878,6 +14882,13 @@ func lf_open() -> Dictionary:
 	return (lf.get("open", {}) as Dictionary).duplicate()
 
 
+func lf_long_enough() -> bool:
+	## The open match has run LF_MIN_S. A clock put back since it began says
+	## nothing about its length, so it counts (r8: a win paid nothing, a quit was free).
+	var t := now() - float((lf.get("open", {}) as Dictionary).get("at", 0.0))
+	return t >= Data.LF_MIN_S or t < -1.0
+
+
 func lf_quit_cost(diff: String) -> int:
 	## The rank points a loss costs on the picked map, by quitting as much as
 	## by coming last (the map can't change while a match is open).
@@ -14892,7 +14903,7 @@ func lf_abandon() -> void:
 	if not o.is_empty():
 		var df := String(o.get("diff", ""))
 		var paid_match := bool(o.get("full", false)) or bool(o.get("late", false))
-		if paid_match and now() - float(o.get("at", 0.0)) >= Data.LF_MIN_S:
+		if paid_match and lf_long_enough():
 			lf["rp"] = maxi(0, int(lf.get("rp", 0)) - lf_quit_cost(df))
 		lf["open"] = {}
 		if sim_time < 0.0:
@@ -14915,8 +14926,7 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	var o: Dictionary = lf.get("open", {})
 	if o.is_empty() or String(o.get("diff", "")) != diff:
 		return none
-	var took := now() - float(o.get("at", 0.0))
-	if not (took >= Data.LF_MIN_S):
+	if not lf_long_enough():
 		return none
 	place = clampi(place, 1, maxi(1, players))
 	var allied := bool(info.get("allied", false))
@@ -15268,7 +15278,7 @@ func lf_xp_quote(diff: String, place: int, out: bool, players: int, info := {}) 
 		total += Data.LF_XP_FIRST_WIN
 	if practice:
 		# A quarter, and nothing after LF_PRACTICE_XP_N practice matches a day (no farming).
-		var late := int(lf.get("day", -1)) == _today() and int(lf.get("plays", 0)) > Data.LF_PAID_PER_DAY + Data.LF_PRACTICE_XP_N
+		var late := int(lf.get("day", -1)) >= _today() and int(lf.get("plays", 0)) > Data.LF_PAID_PER_DAY + Data.LF_PRACTICE_XP_N
 		var q := 0 if late else int(round(float(total) * Data.LF_XP_PRACTICE))
 		parts.append(["Practice limit" if late else "Practice match", q - total])
 		total = q

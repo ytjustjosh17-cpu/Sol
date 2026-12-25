@@ -1486,7 +1486,7 @@ static func jackpot_note() -> Label:
 	## The info sheet's jackpot lines: what it holds now and how to win it.
 	if Game.night_active():
 		return note("No jackpot on the house's chips.")
-	return note("Jackpot %s. Bet %s+ for a 1 in %s chance. Bet %s+ to win it all; smaller bets win a share." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), jackpot_odds(), Game.money_short(Game.casino_ref_bet())], UI.GOLD)
+	return note("Jackpot %s. Bet %s+ for a 1 in %s chance. Bet %s+ to win it all; smaller bets win a share." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), jackpot_odds(), Game.money_short(Game.jackpot_full_bet())], UI.GOLD)
 
 
 static func jackpot_odds() -> String:
@@ -1511,7 +1511,7 @@ static func jackpot_rows(stake: float) -> Array:
 	var rows: Array = [
 		["Your chance", "On each bet, about 1 in %s" % jackpot_odds()],
 		["Bets that play", "%s or more" % Game.money_short(Game.jackpot_min_bet())],
-		["A bet of %s+ wins" % Game.money_short(Game.casino_ref_bet()), "All of it"],
+		["A bet of %s+ wins" % Game.money_short(Game.jackpot_full_bet()), "All of it"],
 	]
 	if stake > 0.0:
 		if stake < Game.jackpot_min_bet() - 0.001:

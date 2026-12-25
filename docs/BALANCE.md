@@ -1928,6 +1928,21 @@ Robot (`SIM_DESK=open`: Sol left open between the visits all day and night; `SIM
 
 Merged with every 1.8 part, power at 5% (`POWER_SHARE`) and the power supply's cap lift (`PSU_CAP_STEP` 0.02) let the greedy miner reach 90% before the normal robot (seed 2: 20.5 against 20.9), which the guard rail forbids. The cap lift is gone (`PSU_CAP_STEP` 0, the owner asked for cheaper power, not a higher cap) and `MINE_CAP` is 23%. Seeds 1 / 2 / 3, 40 days, 90% day: normal 21.3 / 20.9 / 20.3, greedy miner (seeds 1 / 2) 21.5 / 21.3; £10B 12.75 / 12.94 / 12.75. With the cap at 25% and no lift: greedy 20.8 / 20.5 against normal 20.8 / 20.9 (too soon).
 
+## High roller and the jackpot (round 8)
+
+The jackpot measures a bet against a full bet (6 minutes of income). High roller doubled that full bet too, so the same bet won half as much of the pot while its wins still paid the 3% cut: a bought perk made every normal bet worse. The jackpot now always uses `jackpot_full_bet()`, the normal one, for the share won, what a bet feeds in and the smallest bet that counts. High roller keeps its doubled win limit and chip sizes.
+
+What the jackpot gives back, a model of these rules with 4 million bets a cell, and Crash's whole return at that bet:
+
+| Bet (of the normal full bet) | No perk | High roller, before | High roller, after | Crash, before and after |
+|---|---|---|---|---|
+| a quarter | 3.13% | 1.53% | 3.12% | 95.6%, 97.2% |
+| half | 3.28% | 1.56% | 3.25% | 95.7%, 97.3% |
+| full | 3.54% | 1.63% | 3.44% | 95.7%, 97.5% |
+| double | 1.74% | 1.77% | 1.73% | 95.9%, 95.8% |
+
+With and without the perk now follow the same rule; what is left between those columns is luck in the model. The highest is Plinko's best mode at 98.75% (98.85% without the perk), so the house still wins. `smoke_test` compares four bet sizes with and without the perk.
+
 ## Landfall: quitting costs what losing does (round 8)
 
 Leaving a paid Normal or Hard match took the Island's rank points on every map, so quitting a lost Continent match was cheaper than losing it. Both now use `lf_quit_cost()`: `LF_RP_LOSS` x `LF_RP_MAP`.
