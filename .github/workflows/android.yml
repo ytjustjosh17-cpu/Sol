@@ -75,7 +75,7 @@ jobs:
     container:
       image: barichello/godot-ci:4.4.1@sha256:274a9a1849ec64d0ce8577ccf698bd1b97f9994c150a8e9783e561533e568708
     strategy:
-      fail-fast: true
+      fail-fast: false   # every half shows its own result
       matrix:
         lane: [a, b, c, d, e]
         part: ["1/2", "2/2"]   # each half in its own job: a whole lane took over 25 minutes here
@@ -91,10 +91,10 @@ jobs:
       - name: Python for the check counts (tools/check_counts.py; check_all.sh stops without it)
         shell: bash
         run: |
-          command -v python3 >/dev/null && exit 0
+          python3 -c "import json, re, subprocess" 2>/dev/null && exit 0
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3-minimal >/dev/null
-          python3 --version
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3 >/dev/null
+          python3 -c "import json, re, subprocess"
 
       - name: A pretend screen for the picture checks (pen_test --screen)
         if: matrix.lane == 'b'
