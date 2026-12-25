@@ -508,7 +508,7 @@ static func lockable() -> float:
 
 static func when_text(unix: float) -> String:
 	## "Mon 12:00" in local time.
-	var d := Time.get_datetime_dict_from_unix_time(int(unix + float(Game._tz_bias_min) * 60.0))
+	var d := Game.local_date(unix)
 	return "%s %02d:%02d" % [DAYS[int(d["weekday"])], int(d["hour"]), int(d["minute"])]
 
 

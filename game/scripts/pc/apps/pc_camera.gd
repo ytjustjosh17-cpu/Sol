@@ -449,15 +449,7 @@ func _stage_open() -> void:
 	# A phone held sideways leaves the window too short for a game: the take
 	# then covers the whole window, title bar too (Back still leaves).
 	_frame = null
-	if not Kit.desktop and size.y < SHORT_H:
-		var n := get_parent()
-		while n != null and not (n is PcWindow):
-			n = n.get_parent()
-		_frame = n as Control
-		if _frame != null:
-			stage.top_level = true
-			stage.set_anchors_preset(Control.PRESET_TOP_LEFT)   # placed by hand from here
-			_fit_stage()
+	_fit_stage()
 	var top := MarginContainer.new()
 	for k in ["margin_left", "margin_right"]:
 		top.add_theme_constant_override(k, AppWindow.pad())
@@ -474,7 +466,22 @@ var _frame: Control = null
 
 
 func _fit_stage() -> void:
-	if stage == null or _frame == null or not is_instance_valid(_frame):
+	if stage == null:
+		return
+	var cover := not Kit.desktop and size.y < SHORT_H   # looked at again on every frame: the phone may be turned during a take
+	if cover and _frame == null:
+		var n := get_parent()
+		while n != null and not (n is PcWindow):
+			n = n.get_parent()
+		_frame = n as Control
+		if _frame != null:
+			stage.top_level = true
+			stage.set_anchors_preset(Control.PRESET_TOP_LEFT)   # placed by hand from here
+	elif not cover and _frame != null:
+		_frame = null
+		stage.top_level = false
+		stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _frame == null or not is_instance_valid(_frame):
 		return
 	var r := _frame.get_global_rect()
 	if stage.global_position != r.position or stage.size != r.size:

@@ -23,8 +23,10 @@ func _run() -> void:
 	_wrong_clock()
 	if not desk:
 		await _turned_elsewhere()
+		await _turned_apps()
 	else:
 		await _pc_windows()
+	await _small_words()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -692,7 +694,105 @@ func _pc_windows() -> void:
 	await _settle(0.4)
 	_ok(is_instance_valid(sh.menu) and sh.menu.panel.get_global_rect().end.y <= sh.taskbar.global_position.y + 1.0 and sh.menu.panel.get_global_rect().position.y >= 0.0, "My PC: opened again, all of it fits")
 	sh.toggle_menu()
+	for id in ["stocks", "pip", "wallet", "miner", "camera", "editor", "tube", "mail", "landfall", "installer", "computer", "bin", "personalise"]:
+		g._pc_grant([id])
+		sh.open_app(id)
+		await _settle(0.15)
+	var last: Rect2 = sh.taskbar.window_button(sh.windows().back()).get_global_rect()
+	_ok(sh.windows().size() >= 16 and last.end.x <= sh.taskbar._tray.global_position.x, "My PC: every open window's button is clear of the clock (%d windows)" % sh.windows().size())
 	sh._close_all()
 	root.size = Vector2i(1440, 900)
 	main.show_page(0)
 	await _settle(0.5)
+
+
+func _turned_apps() -> void:
+	## A phone turned with Studio open, or during a Camera take: as if opened
+	## that way up.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g._pc_grant(["camera", "studio", "tube"])
+	var app_page = load("res://scripts/pc/pc_app_page.gd")
+	for sz in [[Vector2i(844, 390), Vector2i(390, 844)], [Vector2i(568, 320), Vector2i(320, 568)]]:
+		root.size = sz[0]
+		await _settle(0.6)
+		var p = app_page.new("studio")
+		main._last_push_ms = -100000
+		main.push(p)
+		await _settle(0.7)
+		p.app.show_tab(3)
+		root.size = sz[1]
+		await _settle(0.8)
+		var right := 0.0
+		for b in p.app.tabs.find_children("*", "Button", true, false):
+			right = maxf(right, (b as Control).get_global_rect().end.x)
+		var edge: float = p.app.get_global_rect().end.x
+		_ok(right <= edge + 0.5 and p.app.content.get_global_rect().end.x <= edge + 0.5 and p.app.tabs.index == 3, "Studio turned to %s fits, on the same tab (tabs end at %d, page at %d, window at %d)" % [sz[1], int(right), int(p.app.content.get_global_rect().end.x), int(edge)])
+		main._clear_stack()
+		await _settle(0.5)
+		var tall := []
+		for turned in [true, false]:
+			root.size = sz[1] if turned else sz[0]
+			await _settle(0.6)
+			p = app_page.new("camera")
+			main._last_push_ms = -100000
+			main.push(p)
+			await _settle(0.7)
+			p.app._start_take()
+			await _settle(0.3)
+			root.size = sz[0]
+			await _settle(0.8)
+			tall.append(p.app.stage.size.y if p.app.stage != null else -1.0)
+			if turned:
+				root.size = sz[1]
+				await _settle(0.8)
+				_ok(p.app.stage != null and not p.app.stage.top_level and absf(p.app.stage.size.y - p.app.size.y) < 1.0, "Camera take turned back to %s sits in its window again" % sz[1])
+			main._clear_stack()
+			await _settle(0.5)
+		_ok(tall[0] > 0.0 and absf(tall[0] - tall[1]) < 2.0, "Camera take turned to %s is as tall as one started so (%d, %d)" % [sz[0], int(tall[0]), int(tall[1])])
+	root.size = Vector2i(390, 844)
+	await _settle(0.6)
+
+
+func _small_words() -> void:
+	## Local times, stacked Rushes after a reload, and the cloud's notes.
+	var bias: int = g._tz_bias_min
+	g._tz_bias_min = 13 * 60
+	var t := Time.get_unix_time_from_system()
+	var d := Time.get_datetime_dict_from_unix_time(int(t) + 13 * 3600)
+	_ok(SavesPage.when_words(t) == "today %02d:%02d" % [int(d["hour"]), int(d["minute"])], "Saves tells local time (%s)" % SavesPage.when_words(t))
+	var noon := 1767261600.0   # 1 Jan 2026 10:00 UTC, 23:00 there
+	_ok(load("res://scripts/records_page.gd").when_text(noon + 7200.0, "-").begins_with("Set 2 Jan"), "Records tells the local day (%s)" % load("res://scripts/records_page.gd").when_text(noon + 7200.0, "-"))
+	g._tz_bias_min = bias
+	var sim: float = g.sim_time
+	g.sim_time = -1.0
+	g.rush_until = g.now() + Data.RUSH_S * 6.0
+	g.frenzy_until = g.now() + Data.FRENZY_S * 6.0
+	g.save_game()
+	g.load_game()
+	_ok(absf(g.rush_until - g.now() - Data.RUSH_S * 6.0) < 5.0 and absf(g.frenzy_until - g.now() - Data.FRENZY_S * 6.0) < 5.0, "six Rushes and Frenzies in a row are all there after a reload (%d s, %d s)" % [int(g.rush_until - g.now()), int(g.frenzy_until - g.now())])
+	g.rush_until = 0.0
+	g.frenzy_until = 0.0
+	g.sim_time = sim
+	# The cloud's question says time away isn't paid.
+	CloudSync.set_link("ABCDEFGHJK", true, 1)
+	CloudSync._set_conflict({"n": 2, "play": 60.0, "worth": 5.0, "rb": 0, "at": 0})
+	SavesPage.choose_sheet()
+	await _settle(0.5)
+	_ok(not kit._stack.is_empty() and _says(kit._stack.back()["root"], SavesPage.NO_AWAY), "cloud: the question says time away isn't paid")
+	while kit.close_top():
+		await _settle(0.4)
+	SavesPage._no_cloud_sheet("sun")
+	await _settle(0.5)
+	_ok(not kit._stack.is_empty() and _says(kit._stack.back()["root"], "Played there since?"), "cloud: refused for a sun, it says what to do")
+	while kit.close_top():
+		await _settle(0.4)
+	CloudSync.forget()
+
+
+func _says(n: Node, t: String) -> bool:
+	for l in n.find_children("*", "Label", true, false):
+		if (l as Label).text.contains(t):
+			return true
+	return false

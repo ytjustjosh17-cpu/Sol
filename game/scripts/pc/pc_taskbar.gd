@@ -109,7 +109,7 @@ func _layout() -> void:
 
 
 const WIN_BTN_W := 150.0   # a window's button, while there is room
-const WIN_BTN_MIN := 44.0  # the least: its icon alone
+const WIN_BTN_MIN := 40.0  # the least: its icon alone
 
 
 func win_btn_w(n: int) -> float:
