@@ -374,7 +374,7 @@ func _run() -> void:
 	var price_l: Label = bp._bonus_b.get_meta("bonus_price")
 	var sub_l: Label = bp._bonus_b.get_meta("bonus_x")
 	_ok(price_l.text == g.money_short(cost) and price_l.get_theme_font_size("font_size") > sub_l.get_theme_font_size("font_size"), "the Bonus pill's main figure is the buy's real price (%s)" % price_l.text)
-	_ok(sub_l.visible and sub_l.text == g.money_short(bp.total_bet()) + " · " + CasinoGame._mult_text(bp.math.bonus_buy_cost_mult()) + "× bet", "under it, small: the spin bet and the multiple (%s)" % sub_l.text)
+	_ok(sub_l.visible and sub_l.text.ends_with(CasinoGame._mult_text(bp.math.bonus_buy_cost_mult()) + "× bet"), "under it, small: the multiple, with the spin bet before it where that fits (%s)" % sub_l.text)
 	bp._on_bonus()
 	await create_timer(0.5).timeout
 	await _shot("slots_bonus_picker")
