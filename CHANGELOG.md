@@ -63,6 +63,8 @@ Every screen
 - Sun Forge: bigger squares on a tablet held sideways.
 - Extra text: "Time to £10B" reads whole in Records, the Buy bonus words clear the button's edge, and on the PC the loan times no longer run together and the bank icon no longer sits on Income.
 
+Released as v1.12.19.
+
 ## Calmer screens
 
 - VidTube on a phone lists each video as its title, views and money. More opens the likes, new subscribers, pay per 1,000 views and chart.
