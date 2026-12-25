@@ -1161,7 +1161,7 @@ const RUN_TWISTS := [
 	{"id": "sprint", "name": "Sprint", "line": "Rebirth within 2 days for the extra points.", "pts": 0.20, "days": 2.0},
 	# Run plans: real rules, not only a bigger number. Append only (saves and
 	# past runs hold the index); Sprint above is no longer offered.
-	{"id": "deep", "name": "Specialist", "line": "Companies at stage 5 or more pay ×1.5. Below that they pay 30% less.", "pts": 0.10, "deep": 5, "deep_hi": 1.5, "deep_lo": 0.7},
+	{"id": "deep", "name": "Specialist", "line": "Companies at stage 5 or more pay ×1.5. Below that they pay 30% less.", "rent_line": "Homes lease to your companies, so rent follows what each one earns.", "pts": 0.10, "deep": 5, "deep_hi": 1.5, "deep_lo": 0.7},
 	{"id": "market", "name": "Open market", "line": "Demand moves every 2 hours. In demand pays ×2, quiet pays half.", "pts": 0.10, "demand_h": 2.0, "hot": 2.0, "slow": 0.5},
 	{"id": "builder", "name": "Builder", "line": "Expansions cost half and build 4 times as fast. Units cost 50% more.", "pts": 0.10, "exp_x": 0.5, "exp_t": 0.25, "unit_x": 1.5},
 	{"id": "away", "name": "Hands off", "line": "Time away pays for up to 24 hours. Companies earn 10% less.", "pts": 0.05, "away_h": 24.0, "biz": 0.9},
@@ -1184,7 +1184,7 @@ const PLAN_MISSED := "No plan picked in time: this run is Calm."
 # The pages that say a plan's rule while it runs (Game.plan_note): "biz"
 # Business, "rent" Property, "mine" the Miner, "office" Head office.
 const PLAN_PAGES := {
-	"crypto": ["biz", "mine"], "landlord": ["biz", "rent"], "deep": ["biz"], "market": ["biz"],
+	"crypto": ["biz", "mine"], "landlord": ["biz", "rent"], "deep": ["biz", "rent"], "market": ["biz"],
 	"builder": ["biz"], "away": ["biz", "office"],
 }
 const PLAN_FIRST_PTS := 0.10       # extra points the first time a plan is finished

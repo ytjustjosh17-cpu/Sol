@@ -3116,6 +3116,9 @@ func _pay_out(all := false) -> void:
 	## Pays the order deals that are due (all: every one now, before a rebirth).
 	var t := now()
 	for i in range(payouts.size() - 1, -1, -1):
+		# Taken on a fast clock since put right: never longer than an order takes.
+		if float(payouts[i]["at"]) > t + ORDER_PAY_S:
+			payouts[i]["at"] = t + ORDER_PAY_S
 		if all or t >= float(payouts[i]["at"]):
 			_pay(float(payouts[i]["amount"]))
 			payouts.remove_at(i)
@@ -14218,7 +14221,7 @@ func plan_note(page: String) -> String:
 	var t := run_twist()
 	if not page in (Data.PLAN_PAGES.get(String(t["id"]), []) as Array):
 		return ""
-	return "%s: %s" % [String(t["name"]), String(t["line"])]
+	return "%s: %s" % [String(t["name"]), String(t.get(page + "_line", t["line"]))]
 
 
 func twist_pts_on() -> bool:

@@ -32,6 +32,8 @@ func _run() -> void:
 	await _enter_takes_code()
 	await _double_tap_spends()
 	await _term_sheet_follows()
+	_order_on_a_fast_clock()
+	_specialist_rent_said()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -450,6 +452,31 @@ func _term_sheet_follows() -> void:
 	_ok(_toasts().contains("has ended"), "break sheet: a term that ended meanwhile says so (%s)" % _toasts())
 	await _close_all()
 	bp.free()
+
+
+func _order_on_a_fast_clock() -> void:
+	## An order deal taken with the phone's clock ahead: put right, it pays
+	## within its hour, once.
+	g.reset_game()
+	g.cash = 1000.0
+	g.payouts = [{"amount": 130.0, "at": g.now() + 26.0 * 3600.0, "id": "shop"}, {"amount": 70.0, "at": g.now() + 600.0, "id": "shop"}]
+	g._pay_out()
+	_ok(g.payouts.size() == 2 and g.cash == 1000.0, "order deal: nothing is paid early")
+	_ok(float(g.payouts[0]["at"]) - g.now() <= g.ORDER_PAY_S + 1.0, "order deal: never waits longer than its hour (%.0f s)" % (float(g.payouts[0]["at"]) - g.now()))
+	_ok(float(g.payouts[1]["at"]) - g.now() <= 600.0, "order deal: one on time keeps its time")
+	g.payouts = []
+
+
+func _specialist_rent_said() -> void:
+	## Specialist moves rent too (homes lease to companies): Property says so.
+	for i in Data.RUN_TWISTS.size():
+		if String(Data.RUN_TWISTS[i]["id"]) == "deep":
+			g.counters["run_twist"] = float(i)
+	g.recalc()
+	_ok(g.plan_note("rent").contains("rent follows"), "Specialist: Property says rent follows the companies (%s)" % g.plan_note("rent"))
+	_ok(g.plan_note("biz").contains("stage 5"), "Specialist: Business keeps its own rule")
+	g.counters["run_twist"] = 0.0
+	g.recalc()
 
 
 func _stays() -> String:
