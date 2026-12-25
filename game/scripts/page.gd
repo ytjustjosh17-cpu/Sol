@@ -256,6 +256,14 @@ func in_inspector() -> bool:
 	return p != null and p.name == "DetailPane" and Kit.pane_open
 
 
+func fade_bg() -> Color:
+	## What the page's edge fades melt into: a My PC window's face, the
+	## inspector, or the page's own background.
+	if hosted():
+		return UI.PANEL
+	return UI.DESK_INSPECTOR if in_inspector() else UI.BG
+
+
 func _scroll_room() -> float:
 	## The width the scroll gets from the page. Phones read the scroll's own
 	## size. A computer works it out from the page's size and the scroll's
@@ -413,7 +421,7 @@ func _build_fade(bar: VScrollBar) -> void:
 
 
 func _paint_fade() -> void:
-	var bg: Color = UI.DESK_INSPECTOR if in_inspector() else UI.BG
+	var bg: Color = fade_bg()
 	if _fade.get_meta("bg", Color(0, 0, 0, 0)) == bg:
 		return
 	_fade.set_meta("bg", bg)

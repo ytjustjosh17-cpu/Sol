@@ -209,6 +209,11 @@ Round 10:
 - A header that hides a button to make room still counts that button's width
   next time (`RebirthPage._desk_head_fit`), or it comes back every other refresh.
 
+Round 12:
+
+- A page's top and bottom fades follow its scroll's edges and take their colour
+  from `Page.fade_bg()`: `UI.PANEL` in a My PC window, `UI.BG` on a section page.
+
 ## Android
 
 `display/window/size/resizable` stays on (the default), so the app is a
