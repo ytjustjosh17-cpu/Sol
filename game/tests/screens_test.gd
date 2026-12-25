@@ -1081,12 +1081,16 @@ func _small_window() -> void:
 	_ok(nx.size() == 1, "Earn's Next card")
 	if nx.size() == 1:
 		var t := "Cash sitting idle? The Bank pays interest on every pound you leave in it, all day."
-		nx[0].set_step(t, "", true, false)
-		nx[0].set_new(true, t)
+		# Earn redraws this card with its own words now and then, and a card with
+		# no width yet can't tell it needs two lines (a slow machine met one of
+		# them here). Like the page's own redraw, say it again until it shows.
 		for i in 60:
-			if nx[0].text_l.size.y >= 30.0:
+			if nx[0].text_l.text == t and nx[0].text_l.size.y >= 30.0:
 				break
+			nx[0].set_step(t, "", true, false)
+			nx[0].set_new(true, t)
 			await process_frame
+		_ok(nx[0].text_l.text == t, "the New card holds the test's words")
 		_ok(nx[0].text_l.size.y >= 30.0, "a two line New card shows its words (%d high)" % int(nx[0].text_l.size.y))
 	root.size = Vector2i(1440, 900)
 	await _settle(0.3)

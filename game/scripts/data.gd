@@ -940,6 +940,7 @@ const INCOME_SCALE := 2.35  # 1.12.x (weaker taps): companies earn more so the p
 const EARLY_X := 3.0
 const EARLY_FROM := 1000.0
 const EARLY_TO := 3.0e8
+const AWAY_FADE := 0.15   # r8: time away re-reads the head start each time the run has earned 15% more
 const MID_DIP := 0.0
 const MID_TO := 1.0e11
 const ACH_BONUS := 0.002      # each achievement adds 0.2% to all income (cap lands near the last ones)
@@ -1124,7 +1125,7 @@ const REBIRTH_MIN_NEXT := 1.0e9      # and every later run, on top of its start 
 const REBIRTH_MIN_PTS := 100.0
 # r7: 2.5 and 1.0e17 until a sitter who holds the combo was measured (runs of
 # 46 minutes from 350 nodes). Kept for the run under way when that changed.
-const REBIRTH_MIN_POW := 3.2
+const REBIRTH_MIN_POW := 3.25
 const REBIRTH_MIN_TOP := 5.0e17
 const REBIRTH_MIN_POW_V57 := 2.5
 const REBIRTH_MIN_TOP_V57 := 1.0e17

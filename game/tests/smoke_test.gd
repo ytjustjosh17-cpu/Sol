@@ -1066,6 +1066,13 @@ func _run() -> void:
 	_check(absf(game.chips() - cs_after) < 0.01, "a bet is saved at once (closing the app can't undo it)")
 	var cs_paid: float = game.casino_pay(game.casino_max_win() * 10.0)
 	_check(absf(cs_paid - game.casino_max_win()) < 0.01, "one payout is capped at %s" % game.money_short(game.casino_max_win()))
+	# The limit cuts only the winnings: the stake always comes back on top.
+	var wl_cap: float = game.casino_max_win()
+	var wl_bet: float = wl_cap * 5.0
+	_check(absf(game.casino_pay(wl_bet, false, wl_bet) - wl_bet) < 0.01 and not game.casino_capped, "win limit: a tie on a huge bet gives the whole bet back")
+	_check(absf(game.casino_pay(wl_bet * 2.0, false, wl_bet) - wl_bet - wl_cap) < 0.01 and game.casino_capped, "win limit: a huge win pays the bet and the limit on top")
+	_check(absf(game.casino_pay(wl_bet * 0.5, false, wl_bet) - wl_bet * 0.5) < 0.01 and not game.casino_capped, "win limit: part of a bet back is never cut")
+	_check(absf(game.casino_net(wl_bet * 2.0, wl_bet) - game.casino_pay(wl_bet * 2.0, true, wl_bet)) < 0.01, "win limit: the label says what is paid")
 	# Casino stats per game: rounds, bet, won, rounds that paid, best win;
 	# a blackjack double is part of the same hand.
 	game.casino_game = "blackjack"
@@ -1839,6 +1846,7 @@ func _run() -> void:
 	await _blueprints(game)
 	_bughunt_a(game)
 	await _r7(game)
+	_r8(game)
 	_new_game(game)
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -7225,6 +7233,20 @@ func _channel18(game) -> void:
 	game.cash = 0.0
 	game._editor_tick(60.0)
 	_check(game.editor_tier() == -1, "ch: an editor with no cash for the wage leaves")
+	# Auto deposit keeps cash at £0: the wage comes out of savings then.
+	var was_auto: bool = game.auto_deposit
+	var was_saved: float = game.savings()
+	game.auto_deposit = true
+	game.bank["saved"] = 1.0e9
+	game.hire_editor(0)
+	var due: float = game.editor_wage_h() * 60.0 / 3600.0
+	game._editor_tick(60.0)
+	_check(game.banking() and game.editor_tier() == 0 and game.cash == 0.0 and absf((1.0e9 - game.savings()) - due) < 0.001, "ch: with Auto deposit on, an editor's wage comes from savings (%s)" % game.money(due))
+	game.bank["saved"] = 0.0
+	game._editor_tick(60.0)
+	_check(game.editor_tier() == -1 and game.savings() == 0.0, "ch: with no cash and nothing saved the editor leaves")
+	game.auto_deposit = was_auto
+	game.bank["saved"] = was_saved
 	game.cash = 1.0e9
 	game.hire_editor(2)
 	_check(game.fire_editor() and game.editor_tier() == -1, "ch: you can let them go")
@@ -8474,6 +8496,7 @@ func _c1(game, main) -> void:
 	_check(String(nx.get("id", "")) == "bank" and absf(float(nx.get("progress", 0.0)) - 0.4) < 0.001, "c1: the chip shows the Bank at 40%% of the way (%s)" % str(nx))
 	var earn = main._pages[0]
 	main.show_page(0)
+	game.ui["guide_done"] = true   # r8: a reset starts the guide again (it hides the chip and the Next row)
 	earn._refresh()
 	_check(earn._unl_box.visible and earn._unl_l.text == "Next: Bank at %s net worth" % game.money_short(need_b), "c1: Earn's chip says \"%s\"" % earn._unl_l.text)
 	_check(earn._unl_box.mouse_filter == Control.MOUSE_FILTER_IGNORE and not earn._tasks.visible, "c1: the chip lets taps through to the tower; no Goals glyph yet")
@@ -8763,6 +8786,7 @@ func _c5(game, main) -> void:
 	_check(game.night_state() == 1, "c5: the offer is made once")
 	var earn = main._pages[0]
 	main.show_page(0)
+	game.ui["guide_done"] = true   # r8: a reset starts the guide again (it hides the chip and the Next row)
 	game.rewards.clear()
 	earn._refresh()
 	_check(earn._next.visible and earn._next_cap.text == "New" and earn._next_l.text == Data.NIGHT_LINE and earn._next_target == "night", "c5: Earn's Next row offers it (%s)" % earn._next_l.text)
@@ -9248,6 +9272,7 @@ func _bughunt_a(game) -> void:
 	if long_exp:
 		_check(int(game.biz["shop"]["stage"]) == 2, "A2: an expansion inside the cap still finishes")
 	game.biz["shop"]["exp_until"] = game.sim_time + 3.0 * cap_s
+	game.biz["shop"]["exp_len"] = 3.0 * cap_s   # r8: a build is never held for longer than it takes
 	game.biz["shop"]["stage"] = 2
 	game.sim_time += 3.0 * cap_s
 	game.apply_offline(3.0 * cap_s)
@@ -9393,8 +9418,9 @@ func _r7(game) -> void:
 	var j: Dictionary = game.job("shipping")
 	game.sim_time += (float(j.get("ends", 0.0)) - float(j.get("start", 0.0))) * 0.5
 	var c0: float = game.cash
+	var price: float = game.sell_price("shipping")
 	var got: float = game.sell_business("shipping")
-	_check(not j.is_empty() and absf(game.cash - c0 - got - float(j["pay"]) * 0.5) < maxf(1.0, float(j["pay"]) * 0.01), "r7: selling a company pays its job for the time done (%.0f of %.0f)" % [game.cash - c0 - got, float(j.get("pay", 0.0))])
+	_check(not j.is_empty() and absf(got - price - float(j["pay"]) * 0.5) < maxf(1.0, float(j["pay"]) * 0.01) and absf(game.cash - c0 - got) < 1.0, "r7: selling a company pays its job for the time done, and says so (%.0f of %.0f)" % [got - price, float(j.get("pay", 0.0))])
 	# A buyer never takes the unit that holds a bonus.
 	_new_game(game, true)
 	game.cash = 1.0e9
@@ -9578,3 +9604,73 @@ func _r7(game) -> void:
 	game.sim_time = -1.0
 	_new_game(game, true)
 	await process_frame
+
+
+func _r8(game) -> void:
+	## r8: a player on their 3rd to 10th rebirth: every number shown is the number paid.
+	# Items: "+X /h" is what completing the set really adds, boosts or not.
+	for st in ["plain", "well kept", "x2", "x2, Holding"]:
+		_new_game(game, true)
+		game.sim_time = 1.8e9
+		game.cash = 1.0e12
+		for id in ["shop", "food", "taxi"]:
+			game.open_business(id, "Sam " + id)
+			game.biz[id]["units"] = 20
+			game.biz[id]["cond"] = 0.75 if st == "plain" else 1.0
+		game.props["0"] = {"imps": [false, false, false, false, false], "held": 0.0}
+		if st.contains("x2"):
+			game.ibost_until = game.sim_time + 3600.0
+		if st.contains("Holding"):
+			game.mergers["holding"] = true
+		game.recalc()
+		var was: float = game.income_per_hour
+		var says: float = load("res://scripts/items_page.gd").gain_h(float(game.collection("watches")["bonus"]))
+		for i in (game.collection("watches")["items"] as Array).size():
+			game.items["watches:%d" % i] = true
+		game.recalc()
+		var add: float = game.income_per_hour - was
+		_check(add > 0.0 and absf(says - add) <= add * 0.001, "r8 items: %s: a full set adds what Items says (%.2f, paid %.2f)" % [st, says, add])
+	# Mastery: Everything names what it pays, and only that.
+	_new_game(game, true)
+	game.rebirth["mastery"] = {"all": 10}
+	var all_on := ["income", "rent", "div", "tap"].map(func(k): return game.mastery_x(k) > 1.0)
+	var all_words: String = load("res://scripts/mastery_page.gd").effect_text("all", 10)
+	_check(all_on == [true, true, true, false] and all_words == "+10% companies, rent and dividends", "r8 mastery: Everything says what it multiplies (%s)" % all_words)
+	# Stats: the best income and the chart hold the income the page shows, videos too.
+	game.videos = [{"state": "live", "pot": 1.0e6, "age": 3600.0, "rpm": 5.0}]
+	game._record_history()
+	_check(game.income_shown_h() > game.income_per_hour and absf(float(game.history[-1][2]) - game.income_shown_h()) <= game.income_shown_h() * 1e-4, "r8 stats: the chart ends at the income shown (%s, %s)" % [str(game.history[-1][2]), str(game.income_shown_h())])
+	game.videos = []
+	# Season: a claimed prize shows no sum it didn't pay, and points stop at the top.
+	_new_game(game, true)
+	game._ensure_season()
+	game.season["pts"] = 430.0
+	game.season["got"] = [0]
+	var st_txt: String = load("res://scripts/goals_page.gd").season_text()
+	_check(st_txt.get_slice("\n", 0).ends_with("points: Cash  (got)"), "r8 season: a claimed prize names no sum (%s)" % st_txt.get_slice("\n", 0))
+	# Rebirth: rakeback and a jackpot on their way count in the points shown.
+	_new_game(game, true)
+	game.sim_time = 1.8e9
+	game.rebirth["count"] = 5
+	game.counters["run_start_cash"] = 0.0
+	game.cash = game.rebirth_at() * 1.5
+	game.recalc()
+	var bare: int = game.rebirth_pending()
+	game._rake_roll()
+	game.casino["rk"] = game.rebirth_at()
+	game.casino["jp_due"] = game.rebirth_at()
+	var shown: int = game.rebirth_pending()
+	var paid: int = game.do_rebirth()
+	_check(bare > 0 and shown > bare and shown == paid, "r8 rebirth: rakeback and jackpot waiting are in the points shown (%d, %d, paid %d)" % [bare, shown, paid])
+	# A Race about to run out: never "+-16%".
+	var rp8 = load("res://scripts/rebirth_page.gd")
+	for i in Data.RUN_TWISTS.size():
+		if String(Data.RUN_TWISTS[i]["id"]) == "race":
+			game.counters["run_twist"] = float(i)
+	game.cash = 2.0e12
+	game.recalc()
+	var fc8: Dictionary = game.rebirth_forecast()
+	_check(int(fc8["later"]) < int(fc8["now"]) and rp8.short_line().begins_with("Waiting to ") and rp8.short_line().contains("no more points") and rp8.forecast_line().contains("(-") and not (rp8.short_line() + rp8.forecast_line()).contains("+-"),
+		"r8 race: waiting past its time says so (%s | %s)" % [rp8.short_line(), rp8.forecast_line()])
+	game.sim_time = -1.0
+	_new_game(game, true)

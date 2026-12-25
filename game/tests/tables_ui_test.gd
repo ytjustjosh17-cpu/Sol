@@ -687,7 +687,7 @@ func _table_edges(kit) -> void:
 	sp._said_cap = false
 	asked = kit.toasts_asked
 	g.casino["chips"] = g.casino_max_win() * 4.0
-	sp._bets = {"small": {"type": "small", "arg": null, "amount": g.casino_max_win()}}
+	sp._bets = {"small": {"type": "small", "arg": null, "amount": g.casino_max_win() * 2.0}}
 	sp._update_marks()
 	_ok(sp._said_cap and kit.toasts_asked == asked + 1, "sic bo: a table past the cap says so before the roll")
 	sp._bets = {}

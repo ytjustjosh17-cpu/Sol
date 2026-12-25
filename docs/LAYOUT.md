@@ -624,7 +624,8 @@ a real exception):
   foot with real content, never an empty lower half: Goals adds "Close to
   a medal" (the four achievements nearest done, one of each kind; a click
   opens Achievements) under this month; Stats sizes its two charts from the
-  height the totals leave (220 to 520); Rivals' "Near you" grows with the
+  height the totals leave (220 to `StatsPage.CHART_MAX`, 360), and its one
+  Totals table hides what is still zero; Rivals' "Near you" grows with the
   window (9 rows, up to `RivalsPage.NEAR_MAX`, about two above you for each
   below) and "Next up" (the next three rivals, how far your net worth has
   come towards each) sits under the podium.
@@ -671,3 +672,7 @@ renders are unchanged. Windows display scaling is in devices.json too: a
 and 1280 x 720 units) and 1366 x 768 at 125% (`desk-1366-125`: 1093 x 614
 units, the sidebar's tight rows); their `dpi` is the Windows scale, and
 `desktop_test` checks each renders at the scale the game picks for it.
+
+## Laying out again when a size changes (R26)
+
+A `resized` or `minimum_size_changed` handler that lays out later calls `Kit.layout_soon(fn)`. Asked twice, it runs once; after 8 passes in one frame it stops and writes one line in the log. A plain `call_deferred` there can go round for ever inside one frame and freeze the game.

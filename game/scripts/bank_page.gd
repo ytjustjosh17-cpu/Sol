@@ -491,8 +491,13 @@ static func week_gain(amt: float, rate: float, days: int, room: float) -> float:
 	return v / amt - 1.0
 
 
+## Nothing renews on its own: an ended term waits in To claim (Game._tick_terms),
+## and only you lock what it paid.
+const AGAIN := " if you relock"
+
+
 static func week_text(amt: float, rate: float, days: int, room: float) -> String:
-	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), ", renewed" if days < 7 else ""]
+	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), AGAIN if days < 7 else ""]
 
 
 static func lockable() -> float:
@@ -589,6 +594,12 @@ func _open_term_sheet(days: int, rate: float) -> void:
 		else:
 			c = UI.pill("Max" if f == 1.0 else "%d%%" % int(f * 100.0), UI.RAISED, UI.TEXT, 15, 16)
 			c.custom_minimum_size = Vector2(0, 48)
+			if Kit.narrow():   # a fold's cover: a smaller pad keeps all four inside the card (as TradeSheet)
+				for st in ["normal", "hover", "pressed", "disabled"]:
+					var sb := c.get_theme_stylebox(st).duplicate() as StyleBox
+					sb.content_margin_left = 6
+					sb.content_margin_right = 6
+					c.add_theme_stylebox_override(st, sb)
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ff: float = f
 		c.pressed.connect(func():
@@ -607,10 +618,12 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	go.pressed.connect(func():
 		if done[0] or Time.get_ticks_msec() - opened_ms < TradeSheet.GO_GUARD_MS:
 			return
+		var had := Game.terms_total()
 		if Game.open_term(days, cur[0]):
 			done[0] = true
 			Kit.haptic("success")
-			Kit.toast("Locked %s for %d day%s" % [Game.money_short(cur[0]), days, "" if days == 1 else "s"], true)
+			# What was really locked: cash can drop while the sheet is open.
+			Kit.toast("Locked %s for %d day%s" % [Game.money_short(Game.terms_total() - had), days, "" if days == 1 else "s"], true)
 			Game.flush_changes()
 			Kit.close_top()
 		else:
@@ -897,7 +910,7 @@ func _dk_term_row(offer: bool) -> Dictionary:
 
 const HOW_CAP_W := 140.0      # "How the bank works": the label column
 const TERM_BAR_MAX := 760.0   # a term's bar on a wide window
-const TERM_NAME_W := 150.0    # the term and its rate ("+30% · +527% a week, renewed")
+const TERM_NAME_W := 150.0    # the term and its rate ("+30% · +527% a week if you relock"; grows to fit)
 const TERM_GET_W := 200.0     # what it gets you, or why not
 const TERM_ROW_GAPS := 76.0 + 16.0 * 4.0   # the button and the gaps
 var _dk_name_w := TERM_NAME_W   # the ladder's columns now (_dk_align_cols)
@@ -1083,7 +1096,7 @@ func _dk_refresh_more() -> void:
 		_dk_get[4].set_value(Plain.money(Game.loan_owed()))
 		_dk_get[4].tooltip_text = nxt
 		_loan_title.text = nxt
-		_loan_line.text = "%s left to pay. Pay off now for %s, any amount for less interest." % [Plain.money(Game.loan_left_total()), Plain.money(Game.loan_owed())]
+		_loan_line.text = "%s left to pay. Pay off now for %s. Paying part cuts interest too." % [Plain.money(Game.loan_left_total()), Plain.money(Game.loan_owed())]
 		_dk_loan_figs[0].cap.text = "You got"
 		_dk_loan_figs[0].set_value(Plain.money(float(l.get("amount", 0.0))))
 		_dk_loan_figs[1].cap.text = "Left to pay"
@@ -1100,7 +1113,7 @@ func _dk_refresh_more() -> void:
 		"%s%%/h on up to %s" % [_pct(Data.BANK_RATE_H), Plain.money(full)],
 		"Up to %s over %s" % [Plain.money(Game.loan_limit()), terms_span()],
 		"%s days, up to %s" % [dl, Plain.money(Game.term_cap())],
-		"%s to %s, at least %s" % [fee_pct(float(Game.loan_term(0)["fee"])), fee_pct(float(Game.loan_term(Data.LOAN_TERMS.size() - 1)["fee"])), fee_pct(Data.LOAN_MIN_FEE)],
+		"%s to %s, at least %s" % [fee_pct(Game.loan_fee_now(0)), fee_pct(Game.loan_fee_now(Data.LOAN_TERMS.size() - 1)), fee_pct(Data.LOAN_MIN_FEE)],   # with recent loans, as a loan would cost now
 		"%s%% back, no interest" % back_pct(),
 		"From cash, even into the minus",
 		"Never both",

@@ -49,10 +49,34 @@ func _run() -> void:
 	_clean_reload()
 	_r7_lost_game()
 	_r7_copies()
+	_r8_saves()
+	_r8_start_over()
 	g.test_clock_s = 0.0
 	_fresh_device()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _r8_start_over() -> void:
+	## Start over, then back to a copy made before today's spin: the spin
+	## stays used (it came back, to be spun again until the big prize).
+	_fresh_device()
+	_rich()
+	for nd in RebirthTree.nodes():
+		g.rebirth["nodes"][String(nd["id"])] = true   # the casino open, so the wheel turns
+	g._rb_cache = {}
+	g.casino["night"] = 3
+	g.casino["wheel_day"] = -1
+	g.test_clock_s += 120.0
+	g.keep_copy_now()
+	var path := String(g.ring_files()[0]["path"])
+	var spent: float = g.started_at
+	g.test_clock_s += 120.0   # a later minute: rows that read the same are one
+	_ok(not g.spin_wheel().is_empty(), "r8: the wheel spins")
+	g.test_clock_s += 120.0
+	g.reset_game()
+	_ok(not g._same_start(g.started_at, spent) and g.restore_copy(path), "r8: Start over, then back to the copy (%s)" % g.restore_error)
+	_ok(g._same_start(g.started_at, spent) and not g.wheel_ready(), "r8: today's spin stays used after Start over and back")
 
 
 func _fresh_device() -> void:
@@ -408,6 +432,71 @@ func _game_for_copies() -> void:
 	g.casino["wheel_day"] = -1
 	g.started_at -= 5000.0 + float(Time.get_ticks_msec() % 100000)   # a game of its own to the guard
 	g.save_game()
+	# r8: it is 09:00 here whenever the test runs: from 21:50 the day ended between
+	# Landfall's win and its x2, and two checks failed for the clock's sake.
+	var utc_min := int(fposmod(g.now(), 86400.0) / 60.0)
+	g._tz_bias_min = posmod(9 * 60 - utc_min + 720, 1440) - 720
+
+
+func _rebirth_round() -> Dictionary:
+	## One rebirth and everything that can be collected around it: points, the
+	## plan's first go, two steps of the new plan, blueprints, an event day's
+	## prize and waiting rewards. Returns the totals.
+	g.recalc()
+	var pts: int = g.do_rebirth()
+	var plan := int(g.twist_offer()[1])
+	for i in g.twist_offer():
+		if String(Data.RUN_TWISTS[i]["id"]) == "builder":
+			plan = i
+	var picked: bool = g.pick_twist(plan)
+	g.plan_tick()
+	var def: Array = Data.PLAN_STEPS.get(String(g.run_twist()["id"]), [])
+	if not def.is_empty():
+		g.counters["plan_b"] = -1.0e9   # two steps met
+		g.plan_tick()
+		g.plan_tick()
+	g.counters["days_played"] = 5.0
+	g.week_tick()
+	for i in 3:
+		g.counters["w1_b%d" % i] = -1.0e9
+	g.week_tick()
+	g.week_tick()   # and never twice
+	var paid: float = g.claim_all()
+	g.save_game()
+	return {"pts": pts, "earned": int(g.rebirth["earned"]), "count": g.rebirths(), "free": g.rbp_free(), "plans": JSON.stringify(g.rebirth.get("plans", {})),
+		"bp": JSON.stringify(g.rebirth.get("bp", {})), "steps": int(g.counters.get("plan_n", 0.0)), "won": float(g.counters.get("w1_won_0", 0.0)),
+		"paid": paid, "cash": g.cash, "picked": picked}
+
+
+func _undo_gains_nothing() -> void:
+	## r8 (the parent session's probe): rebirth, collect, go back to before it and
+	## do it all again, twice: never more than the player who did it once.
+	_game_for_copies()
+	g.rebirth["count"] = 3
+	g.rebirth["earned"] = 5000
+	g.counters.erase("reb_min")
+	for i in Data.RUN_TWISTS.size():
+		if String(Data.RUN_TWISTS[i]["id"]) == "deep":
+			g.counters["run_twist"] = float(i)
+	g.recalc()
+	g.cash = g.rebirth_at() * 3.0
+	g._check_achievements()   # the medals of this made-up game, as loading a copy counts them
+	g.claim_all()
+	g.recalc()
+	var path := _keep("undo")
+	var once := _rebirth_round()
+	_ok(int(once["pts"]) > 0 and bool(once["picked"]) and int(once["steps"]) == 2 and float(once["won"]) == 1.0 and float(once["paid"]) > 0.0 and String(once["plans"]).contains("deep"),
+		"r8 undo: (setup) points, a plan's first go, steps and an event prize (%s)" % str(once))
+	for go in 2:
+		_ok(g.restore_copy(path), "r8 undo: (setup) back to before the rebirth (%s)" % g.restore_error)
+		var again := _rebirth_round()
+		var more: Array = []
+		for k in once.keys():
+			var a = once[k]
+			var b = again[k]
+			if (a is String and a != b) or (a is bool and a != b) or ((a is int or a is float) and float(b) > float(a) + absf(float(a)) * 1e-6):
+				more.append("%s: %s, was %s" % [k, str(b), str(a)])
+		_ok(more.is_empty(), "r8 undo: going back and doing it again (%d) gains nothing %s" % [go + 1, str(more)])
 
 
 func _refused(path: String, word: String, what: String) -> void:
@@ -691,6 +780,7 @@ func _older_copies_here() -> void:
 	_ok(g.restore_copy(path), "r7 copies: (setup) back over a rebirth (%s)" % g.restore_error)
 	var eg: Dictionary = (g.daily["tasks"] as Array)[0]
 	_ok(String(eg.get("id", "")) == "earn" and is_equal_approx(float(eg["goal"]), g._earn_goal(Data.EARN_GOAL_DAILY_H, Data.EARN_GOAL_DAILY_MIN)), "r7 copies: an Earn goal from the run after a rebirth is set again for this run (%s)" % str(eg.get("text", "")))
+	_undo_gains_nothing()
 	# r7: the time since the copy doesn't build a megaproject stage.
 	_game_for_copies()
 	var mg_id: String = String(Data.MEGAPROJECTS[0]["id"])
@@ -756,6 +846,7 @@ func _older_copies_page() -> void:
 	main.push(sp, true)
 	for k in 3:
 		await process_frame
+	_ok((sp.find_children("*", "Label", true, false) as Array).any(func(l): return (l as Label).text.contains("None can undo a bet")), "the older copies note is a whole sentence")
 	# The newest rows are the game since the rebirth: find the one from before.
 	var r = null
 	for i in (g.older_copies() as Array).size():
@@ -1231,3 +1322,111 @@ func _r7_copies() -> void:
 	DirAccess.remove_absolute(tmp)
 	why = g.switch_slot(2) + g.switch_slot(1)
 	_ok(why == "" and g.slot == 1 and g.cash >= 4321.0, "r7: with room again the switch works and nothing is lost (%s, %.0f)" % [why, g.cash])
+
+
+func _sol1(d: Dictionary) -> String:
+	var raw := JSON.stringify(d).to_utf8_buffer()
+	return g.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
+
+
+func _r8_saves() -> void:
+	## Round 8.
+	g.restore_guard = true
+	# A code with one damaged value loads as restored: the check at load must
+	# not pick the old game in .bak and still say "Progress restored".
+	_fresh_device()
+	_rich()
+	g.save_game()
+	var d: Dictionary = g._code_dict()
+	d["cash"] = 123456.0
+	var first: String = d["biz"].keys()[0]
+	d["biz"][first]["cond"] = "x"
+	var ok: bool = g.restore_code(_sol1(d))
+	_ok(ok and absf(g.cash - 123456.0) < 1.0, "r8: a restored code with one bad value is the game you get (%s)" % g.money(g.cash))
+	# And never with a part of the game being played: the bad value is a new game's.
+	_fresh_device()
+	_rich()
+	g.save_game()
+	d = g._code_dict()
+	d["cash"] = 123456.0
+	d["biz"] = "x"
+	ok = g.restore_code(_sol1(d))
+	_ok(not ok or (absf(g.cash - 123456.0) < 1.0 and g.biz.is_empty()), "r8: a bad part of a code is never filled in from the game it replaces (%s, %d companies)" % [ok, g.biz.size()])
+	# Any restore keeps the game it replaces as an older copy (not only .bak,
+	# which the second save after it replaces).
+	_fresh_device()
+	_rich()
+	g.cash = 5.0e11
+	var code: String = g.backup_code()
+	g.cash = 314159.0
+	g.save_game()
+	g.restore_code(code)
+	for i in 2:
+		g.cash += 1000.0
+		g._last_sig = 0
+		g.save_game()
+	_ok(g.older_copies().any(func(cp): return absf(float(cp["cash"]) - 314159.0) < 1.0), "r8: the game a pasted code replaced stays in Older copies")
+	# A full disk leaves part copies: they never push the good ones out.
+	_fresh_device()
+	_rich()
+	g.keep_copy_now()
+	var good: String = g.ring_files()[0]["path"]
+	var t := int(Time.get_unix_time_from_system())
+	for k in 3:
+		_put(g.ring_dir() + "save-%d.json" % (t + 2 + k), "{\"version\":57,\"cash\":1")
+	g._ring_prune()
+	_ok(FileAccess.file_exists(good) and g.ring_files().size() == 1, "r8: part-written copies go, the whole one stays (%d)" % g.ring_files().size())
+	# Leaving a held (newer) game keeps the other game's Reduce motion.
+	_fresh_device()
+	_rich()
+	_ok(g.switch_slot(2) == "", "r8: a second game")
+	g.reduce_motion = true
+	g.save_game()
+	_put("user://save.json", JSON.stringify({"version": 999, "cash": 1.0}))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json.bak"))
+	g._use_slot(1)
+	g._reset_memory()
+	g.reduce_motion = false   # as at start: nothing of a held game is read
+	g.load_held()
+	var held: String = g.save_held
+	var why: String = g.switch_slot(2)
+	_ok(held == "newer" and why == "" and g.reduce_motion, "r8: opening another game from a held one keeps its settings")
+	g.reduce_motion = false
+	g.save_game()
+	_r8_backup_file()
+
+
+func _r8_backup_file() -> void:
+	## The PC's backup file never takes another game over the one it holds.
+	if not g.desktop:
+		return
+	_fresh_device()
+	_rich()
+	var dir := ProjectSettings.globalize_path("user://Samdocs")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join("Sol backup.txt")
+	g.set_auto_backup_file(path)
+	g.auto_backup_now("test")
+	var kept := FileAccess.get_file_as_string(path)
+	# The clock was ahead at the last write, then put right: still written.
+	g._auto_bk_at = Time.get_unix_time_from_system() + 86400.0
+	g.cash = 2.0e11
+	g.save_game()
+	_ok(FileAccess.get_file_as_string(path) != kept, "r8 PC: a clock put back doesn't stop the backup file")
+	kept = FileAccess.get_file_as_string(path)
+	# The save is lost (main and copies damaged): the new game leaves the file alone.
+	g._wipe_dir("user://backups/")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json.bak"))
+	_put("user://save.json", "{\"vers")
+	OS.delay_msec(20)
+	g._reset_memory()
+	g.load_held()
+	g.save_game()
+	g.auto_backup_now("quit")
+	_ok(FileAccess.get_file_as_string(path) == kept, "r8 PC: after a lost save the new game never writes over the backup file")
+	_ok(not bool(g.auto_backup()["on"]) and String(g.auto_backup()["note"]).contains("off"), "r8 PC: and Settings says why")
+	# Turning it on again is the player's choice: this game is written.
+	g.set_auto_backup_on(true)
+	_ok(FileAccess.get_file_as_string(path) != kept, "r8 PC: switched on again, it writes this game")
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(dir)

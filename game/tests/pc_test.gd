@@ -373,6 +373,7 @@ func _news() -> void:
 	g._pc_grant(["wallet"])
 	g.buy_asset("coin", "BTC", 1000.0)
 	g._add_news({"text": "BTC is over %s" % g.alert_money(g.price("BTC")), "sym": "BTC", "pct": 0.0, "alert": true, "above": true}, false)
+	var crossed: Dictionary = g.news[-1]   # (a market headline can land after it while the page opens)
 	var wl = await _open("wallet")
 	var hp = wl.hosted_page() if wl != null else null
 	if hp != null:
@@ -384,7 +385,7 @@ func _news() -> void:
 	var ip = load("res://scripts/invest_page.gd")
 	g.ui["alert_shown"]["at"] = g.now() - 7.0 * 3600.0
 	_ok(ip.alert_line() == "", "and goes a while after it was first shown")
-	g.news[-1]["t"] = g.now() - 9.0 * 3600.0   # crossed while away, not seen yet
+	crossed["t"] = g.now() - 9.0 * 3600.0   # crossed while away, not seen yet
 	_ok(ip.alert_line().begins_with("Alert: BTC is over"), "one that crossed while away still shows on return (%s)" % ip.alert_line())
 	await _home()
 
@@ -894,6 +895,7 @@ func _wiring() -> void:
 		await _settle(0.7)
 		var insp = main._stack.back() if not main._stack.is_empty() else null
 		_ok(_is(insp, "asset_detail.gd") and insp.get_parent().name == "DetailPane", "a share's details open in the inspector beside My PC")
+		_ok(not sp.header.visible and sp._mkt.header_right.is_ancestor_of(sp._all_news) and sp._all_news.is_visible_in_tree() and (sp._mkt_cue == null or not sp._mkt_cue.visible), "Stocks has no empty strip on top: All news sits by the Market, and no way down to a list already in view")
 		var lay: Control = main._pages[main.SEC_PC].shell.layer
 		_ok(win != null and lay.get_global_rect().grow(0.5).encloses(win.close_b.get_global_rect()), "with the inspector open the Stocks window's close button stays on the desktop")
 	var wa = await _open("wallet")
@@ -1444,9 +1446,30 @@ func _style() -> void:
 		await _resize()
 	# Last: a rebirth keeps them (bought cosmetics are yours), a reset doesn't.
 	await _home()
+	if desk:
+		# Windows left up on the desktop, and off to Earn.
+		g._pc_grant(["speed", "camera"])
+		var wsh = await _shell()
+		wsh.open_app("speed")
+		wsh.open_app("camera")
+		await _settle(0.4)
+		main.set("_last_tab_ms", -100000)
+		main.show_page(0)
+		await _settle(0.4)
 	g.cash = 1.0e13
 	var got: int = g.do_rebirth()
 	_ok(got > 0 and st.owned("towers") and st.current() == "towers" and st.accent() == "felt", "a rebirth keeps bought wallpapers and the accent")
+	if desk:
+		# The PC bought again from Earn, before My PC was looked at: the old
+		# run's windows stayed up, for apps that weren't installed.
+		g.cash = 1.0e13
+		var bought: bool = g.buy_pc()
+		g.flush_changes()
+		main.set("_last_tab_ms", -100000)
+		main.open_pc("")
+		await _settle(0.8)
+		var again = main._pages[main.SEC_PC].shell
+		_ok(bought and again != null and again.windows().is_empty(), "a rebirth closes the PC's windows (%d left)" % (again.windows().size() if again != null else -1))
 	g.reset_game(true)
 	_ok(not st.owned("towers") and st.current() == "dusk" and st.accent() == "teal", "a reset starts afresh")
 

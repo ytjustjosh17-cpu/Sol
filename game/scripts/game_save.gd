@@ -597,9 +597,9 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 	# Going back to a copy can itself be undone: the game as it is now joins
 	# the older copies first (never one that didn't load whole).
 	var whole := _load_whole and not save_blocked
-	# So does a game another one replaces, or newer play from the cloud.
-	var other_game := _num(d.get("started_at")) and not _same_start(float(d["started_at"]), started_at)
-	if whole and (local_copy or cloud_newer or other_game):
+	# So does any game a code replaces (another game, or this one played on
+	# somewhere else): .bak alone is gone two saves later.
+	if whole:
 		keep_copy_now()
 	# The game as it was just before the restore, kept apart from the normal
 	# save rotation, so a restore can always be undone by hand.
@@ -666,7 +666,9 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool) -> bool:
 	if not _write_save(_json_finite(d)):
 		restore_error = "Can't save. Game kept."
 		return false
+	_restoring = true
 	load_held()
+	_restoring = false
 	recalc()
 	if _redo_goals:
 		_redo_goals = false
@@ -741,8 +743,15 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 			var mm = dm[mk]
 			if typeof(mm) == TYPE_DICTIONARY and _num(mm.get("until")) and float(mm["until"]) > _copy_at:
 				mm["until"] = float(mm["until"]) + gap
-	if not whole or int(float(d.get("started_at", 0.0))) != int(float(live["started_at"])):
-		return   # another game (from before a reset): nothing of this one goes into it
+	if not whole:
+		return
+	if int(float(d.get("started_at", 0.0))) != int(float(live["started_at"])):
+		# Another game (from before a reset): nothing of this one goes into it.
+		# r8: what that game itself had had since the copy stays had, as its
+		# newest copy says, or Start over and back re-armed today's wheel.
+		live = _newest_copy_of(float(d.get("started_at", 0.0)))
+		if live.is_empty():
+			return
 	# Goals are drawn at random: an earlier day, week or month (or another
 	# set from before a rebirth) keeps today's.
 	for pair in [["daily", "day"], ["weekly", "week"], ["monthly", "month"]]:
@@ -786,6 +795,18 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 	if typeof(cn) == TYPE_DICTIONARY and float(cn.get("twist_pick", 0.0)) > 0.0 and float(now_cn.get("twist_pick", 0.0)) <= 0.0:
 		cn["run_twist"] = now_cn.get("run_twist", 0.0)
 		cn.erase("twist_pick")
+
+
+func _newest_copy_of(started: float) -> Dictionary:
+	## The newest older copy of the game that started at `started` ({}: none).
+	for f in ring_files():
+		var j := JSON.new()
+		if j.parse(FileAccess.get_file_as_string(String(f["path"]))) != OK:
+			continue
+		var c = j.data
+		if typeof(c) == TYPE_DICTIONARY and _num(c.get("started_at")) and _same_start(float(c["started_at"]), started) and save_problem(c) == "":
+			return _migrate(c, prices)
+	return {}
 
 
 static func _book_sig(book, period: String) -> String:
@@ -1348,6 +1369,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# v57 (R2): counters.suns_at, loan_heat and loan_heat_at are new and
 		# read with defaults (no date, no recent loans); nothing to move.
 		v = 57
+	if v < 58:
+		# v58 (r8): a company's build length (exp_len) and demand pick (dm,
+		# dm_w) are new and read with defaults: a build under way counts by
+		# today's length, and demand is picked at the next look.
+		v = 58
 	d["version"] = v
 	return d
 
@@ -1485,6 +1511,8 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 
 func _reset_state() -> void:
 	_heavy_cache.clear()
+	_demand_w = -1   # a loaded game's demand is read from its own companies
+	_demand = {}
 	_dict_at = 0.0   # pt3 D: a new (or newly loaded) game's own save times only
 	_gc_up = -1.0e12
 	auto_deposit = false
@@ -1573,6 +1601,12 @@ func _reset_state() -> void:
 	house_seed = _house_seed_for(started_at)
 
 
+# A restore under way: a value of the wrong kind in the restored file is put
+# right from a new game's, and the file loads. (It counted as damaged, and the
+# old game in .bak came back under "Progress restored".)
+var _restoring := false
+
+
 func _pick_save() -> Dictionary:
 	## The save to load: the main file if it reads and passes the same checks
 	## as a backup code, else .bak. If both read but fail a check, the main
@@ -1587,6 +1621,7 @@ func _pick_save() -> Dictionary:
 		seen = true
 		var r := _read_save(path)
 		var clean := _read_clean
+		var mended := false
 		var why := "it can't be read" if r.is_empty() else ""
 		if why == "" and save_version_of(r) > SAVE_VERSION:
 			# An older Sol (an old Sol.exe in Downloads) must not load and
@@ -1609,13 +1644,14 @@ func _pick_save() -> Dictionary:
 			r = _migrate(r)
 			fixed += tidy_save(r)
 			why = save_problem(r, clean and ver == SAVE_VERSION)   # an upgraded save is walked in full
-			if why == "" and fixed > 0:
+			mended = fixed > 0
+			if why == "" and mended and not (_restoring and path == SAVE_PATH):
 				why = fixed_text(fixed, tidy_fixed if fixed == tidy_fixed.size() else PackedStringArray(["version"]) + tidy_fixed)
 		if why == "":
 			_main_good = path == SAVE_PATH
 			if damaged:
 				load_notice = "Save damaged. Loaded the last good copy."
-			elif _main_good:
+			elif _main_good and not mended:
 				_ring_keep(SAVE_PATH)   # 1.8: a file that just loaded clean joins the older copies
 			return r
 		GameLog.warn("save", "%s: %s" % [path.get_file(), why])
@@ -1747,7 +1783,7 @@ const SAVE_MAPS := {
 # Fields that always have one kind (so even a lone record is checked), with
 # the value a damaged one takes (what the game reads when it is missing).
 const SAVE_FIELDS := {
-	"biz": {"stage": 1, "units": 1, "cond": 1.0, "invested": 0.0, "exp_until": 0.0, "mb": 0, "mp": 0, "model": 1, "acc_p": 0.0, "acc_t": 0.0},
+	"biz": {"stage": 1, "units": 1, "cond": 1.0, "invested": 0.0, "exp_until": 0.0, "exp_len": 0.0, "dm": 1.0, "dm_w": -1, "mb": 0, "mp": 0, "model": 1, "acc_p": 0.0, "acc_t": 0.0},
 	"props": {"held": 0.0},
 	"coins": {"qty": 0.0, "cost": 0.0, "staked": 0.0, "stake_until": 0.0, "free": 0.0},
 	"shares": {"qty": 0.0, "cost": 0.0, "held": 0.0},
@@ -2179,6 +2215,8 @@ func _keep_old_save(path: String, ver: int) -> void:
 	if not FileAccess.file_exists(keep):
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(keep)) == OK:
 			GameLog.info("save", "Kept the v%d save before upgrading it (%s)" % [ver, keep.get_file()])
+		else:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(keep))   # a part copy would count as kept
 	var found: Array = []
 	for f in DirAccess.get_files_at(ProjectSettings.globalize_path(slot_dir)):
 		var m := _OLD_SAVE.search(f)
@@ -2400,6 +2438,7 @@ func switch_slot(n: int) -> String:
 		if ui.has(k):
 			keep_ui[k] = ui[k]
 	var keep_dev := {"vibrate": vibrate, "reduce_motion": reduce_motion, "sci": sci}
+	var from_held := save_held != ""   # nothing of a held game was read: it has no settings to carry
 	if save_held == "":
 		leaving.emit()
 		_end_visit()
@@ -2431,10 +2470,11 @@ func switch_slot(n: int) -> String:
 		return why
 	for k in keep_ui.keys():
 		ui[k] = keep_ui[k]
-	vibrate = bool(keep_dev["vibrate"])
-	reduce_motion = bool(keep_dev["reduce_motion"])
-	sci = bool(keep_dev["sci"])
-	ui["sci"] = sci
+	if not from_held:
+		vibrate = bool(keep_dev["vibrate"])
+		reduce_motion = bool(keep_dev["reduce_motion"])
+		sci = bool(keep_dev["sci"])
+		ui["sci"] = sci
 	var d := _slots_read()
 	d["current"] = slot
 	_slots_write(d)
@@ -2600,7 +2640,7 @@ func ring_files() -> Array:
 static var _RING_NAME := RegEx.create_from_string("^save-(\\d+)\\.json$")
 
 
-const UNDO_NOTE := "before_rebirth.txt"   # beside the copies: the name of the one kept before the last rebirth
+const UNDO_NOTE := "before_rebirth.txt"   # beside the copies: the name of the one kept before the last rebirth or Start over
 
 
 func keep_copy_now(before_rebirth := false) -> void:
@@ -2628,6 +2668,7 @@ func _ring_keep(from: String, always := false, before_rebirth := false) -> void:
 		t += 1   # this game must be kept, even the same second as another copy
 		dest = ring_dir() + "save-%d.json" % t
 	if DirAccess.copy_absolute(ProjectSettings.globalize_path(from), ProjectSettings.globalize_path(dest)) != OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dest))   # a full disk: no part copy
 		return
 	_ring_day_at = float(t)
 	if before_rebirth:
@@ -2644,6 +2685,9 @@ func _ring_prune() -> void:
 	var t := Time.get_unix_time_from_system() + 60.0
 	var all := ring_files()
 	var files := all.filter(func(f): return float(f["at"]) <= t) + all.filter(func(f): return float(f["at"]) > t)
+	# A part-written copy (a full disk) is no copy: it never takes a place
+	# from a whole one, and goes.
+	files = files.filter(func(f): return _whole_file(String(f["path"])))
 	var keep := {}
 	# The run before the last rebirth stays, however often Sol is opened.
 	if FileAccess.file_exists(ring_dir() + UNDO_NOTE):
@@ -2667,9 +2711,20 @@ func _ring_prune() -> void:
 		if not days.has(day) and days.size() < RING_DAYS:
 			days[day] = true
 			keep[f["path"]] = true
-	for f in files:
+	for f in all:
 		if not keep.has(f["path"]):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(String(f["path"])))
+
+
+static func _whole_file(path: String) -> bool:
+	## A save's text written to its end (its last byte closes the object).
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return true   # held by something else just now (a virus scan): never thrown away for that
+	if f.get_length() < 2:
+		return false
+	f.seek(f.get_length() - 1)
+	return f.get_8() == 125   # }
 
 
 static var _STARTED := RegEx.create_from_string("\"started_at\":\\s*([0-9.eE+]+)")
@@ -2780,6 +2835,7 @@ func set_auto_backup_file(path: String) -> void:
 	c.set_value(sec, "path", path)
 	if not same:
 		c.set_value(sec, "on", true)
+	c.set_value(sec, "game", "%.3f" % started_at)
 	c.set_value(sec, "note", "")
 	c.save(AUTO_BK_CFG)
 	GameLog.info("save", "Backup file kept up to date: %s" % path.get_file())
@@ -2791,6 +2847,7 @@ func set_auto_backup_on(on: bool) -> void:
 	c.set_value(sec, "on", on)
 	if on:
 		c.set_value(sec, "note", "")
+		c.set_value(sec, "game", "%.3f" % started_at)   # the player's choice: this game goes in the file
 	c.save(AUTO_BK_CFG)
 	if on:
 		auto_backup_now("on")
@@ -2804,7 +2861,8 @@ func _auto_cfg_drop(n: int) -> void:
 
 
 func _auto_backup_tick() -> void:
-	if sim_time < 0.0 and Time.get_unix_time_from_system() - _auto_bk_at >= AUTO_BK_EVERY_S:
+	# (Either way: a clock put back doesn't stop the writes until it catches up.)
+	if sim_time < 0.0 and absf(Time.get_unix_time_from_system() - _auto_bk_at) >= AUTO_BK_EVERY_S:
 		auto_backup_now("timer")
 
 
@@ -2819,7 +2877,12 @@ func auto_backup_now(why: String) -> bool:
 	var path := String(a["path"])
 	var dir := path.get_base_dir()
 	var err := ""
-	if not DirAccess.dir_exists_absolute(dir):
+	var in_file := String(_auto_cfg().get_value("slot%d" % slot, "game", ""))
+	if in_file != "" and not _same_start(float(in_file), started_at) and FileAccess.file_exists(path):
+		# A new game after a lost save or a reset, or another one restored:
+		# the file may be the only copy of the old one.
+		err = "That file holds another game. Kept up to date: off."
+	elif not DirAccess.dir_exists_absolute(dir):
 		err = "The backup file's folder is gone. Kept up to date: off."
 	else:
 		var text := backup_code() + "\n"
@@ -2847,6 +2910,7 @@ func auto_backup_now(why: String) -> bool:
 		GameLog.warn("save", "Backup file not kept up to date (%s)" % why)
 		return false
 	c.set_value(sec, "at", _auto_bk_at)
+	c.set_value(sec, "game", "%.3f" % started_at)
 	c.save(AUTO_BK_CFG)
 	GameLog.info("save", "Backup file written (%s)" % why)
 	return true
@@ -3056,6 +3120,10 @@ func reset_game(fresh_market := false) -> void:
 		flush_changes()
 		game_reset.emit()
 		return
+	# r8: and among the older copies, as it is now: Saves can bring it back,
+	# and going back to any copy of it keeps what it has had since.
+	if _load_whole and not save_blocked:
+		_ring_keep(SAVE_PATH, true, true)   # the file as saved: no save here, its clock would carry into the new game
 	# The market is the world, not your save: it carries on through a reset,
 	# so resetting and then restoring a backup can't re-roll prices.
 	var keep := {}

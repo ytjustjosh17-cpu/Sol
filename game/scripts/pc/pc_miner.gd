@@ -99,7 +99,7 @@ func build_app() -> void:
 			cv.add_child(change_b)
 		else:
 			ch.add_child(change_b)
-	left.resized.connect(func(): seat.call_deferred())
+	left.resized.connect(func(): Kit.layout_soon(seat))
 	# The numbers, two by two (four across on a computer's wide window).
 	var grid := GridContainer.new()
 	grid.name = "Figures"

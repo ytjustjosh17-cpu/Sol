@@ -132,6 +132,19 @@ func _rules() -> void:
 				pv_ok = false
 			g.bot_withdraw(INF)
 		_ok(pv_ok and g.cash <= c0 + 0.01, "bot: a part withdrawal that sells shares pays exactly what was asked, loops never gain (strategy %d, lost %s)" % [st, g.money_short(c0 - g.cash)])
+	# Taking money out on a down day leaves today's percentage as it was (the
+	# pounds were taken off the day's start, so the safety net sold the rest).
+	g.bot_set_strat(1)
+	g.bot_deposit(cap)
+	g.bot["day_v"] = g.bot_value() / 0.97   # down 3% today, inside the net (4% at its safest)
+	var day0: float = g.bot_day_pct()
+	g.bot_withdraw(g.bot_value() * 0.9)
+	var day1: float = g.bot_day_pct()
+	g._bot_watch()
+	_ok(absf(day1 - day0) < 0.01 and not g.bot_paused(), "bot: a withdrawal on a down day keeps today's %% (%.1f%% then %.1f%%) and never trips the safety net" % [day0, day1])
+	g.bot["paused"] = false
+	g.bot_withdraw(INF)
+	_ok(float(g.bot["day_v"]) == 0.0, "bot: withdrawing all leaves no day's start behind (%.2f)" % float(g.bot["day_v"]))
 	# Borrow or save, never both.
 	_ok(g.take_loan(g.loan_limit() * 0.5) and g.bot_deposit_reason() == "Pay off your loan first" and not g.bot_deposit(1000.0), "bot: no deposits while you owe the bank")
 	g.bank["loan"] = {}

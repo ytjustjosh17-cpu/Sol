@@ -33,7 +33,7 @@ Read this file first, then the doc for the area you touch:
 ## Commands
 
 - `tools/check_all.sh --quick`: rules, smoke and touch tests (about 1 min) while working.
-- `tools/check_all.sh`: rules and all 43 suites, 74 runs in 5 lanes (about 10 min on 4 cores; each suite shows its time), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
+- `tools/check_all.sh`: rules and all 45 suites, 78 runs in 5 lanes (about 10 min on 4 cores; each suite shows its time), the pacing robot's seeded week included. Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1 (checked against the official SHA-512). A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
 - `tools/get_fonts.sh`: fetches Switzer and Tanker (pinned SHA-256) into a fresh worktree; CI uses the same step.
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
 - `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
@@ -70,6 +70,7 @@ Read this file first, then the doc for the area you touch:
 | R23 | A wait of 0.35 to 0.5 s straight before a tap in a test (tap guards are 0.35 / 0.4 / 0.45 / 0.5 s): poll the real condition (e.g. `held()`, the sheet) or wait 0.7 s or more; `# wait-ok` for a double tap that must land inside the guard |
 | R24 | A test function that waits (`await` in it) is called with `await`: without it the suite prints "Failures: 0" and quits before the rest has run (`# no-wait` if it is meant to run alongside) |
 | R25 | No `or true` or `and false` in a test's `_ok()` or `_check()`: such a check can never fail (or never pass) |
+| R26 | A `resized` or `minimum_size_changed` handler that lays out later calls `Kit.layout_soon(fn)`, never `call_deferred` (nor `CONNECT_DEFERRED` on `minimum_size_changed`): a layout that changes its own size went round for ever in one frame and froze the game (Earn sideways). `# layout-ok` when it can't change a size |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 

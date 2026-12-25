@@ -404,7 +404,7 @@ func _draw_now(animate: bool) -> float:
 	_pm.draw(_holds)
 	var id := PokerMath.evaluate(_pm.hand)
 	var win := _bet_now * PokerMath.pays(id)
-	var paid := Game.casino_pay(win, false) if win > 0.0 else 0.0   # paid and saved before the cards turn
+	var paid := Game.casino_pay(win, false, _bet_now) if win > 0.0 else 0.0   # paid and saved before the cards turn
 	_phase = "show"
 	_last = id
 	if not animate:
@@ -427,8 +427,6 @@ func _draw_now(animate: bool) -> float:
 			if paid > stake + 0.001 and paid < stake * 25.0:   # (25 and up: win_fx's fanfare)
 				Kit.sound("win_big" if paid >= stake * 6.0 else "win_small")
 			_result.text = PokerMath.name_of(id) + ("" if paid > stake + 0.001 else ", bet back")
-			if paid < stake - 0.001:   # the round's cap cut it below the bet: never "bet back"
-				_result.text = "Capped: %s back" % Game.money_short(paid)
 			_result.add_theme_color_override("font_color", UI.GOLD if paid > stake + 0.001 else UI.TEXT)
 		else:
 			_result.text = "No win"
@@ -438,6 +436,10 @@ func _draw_now(animate: bool) -> float:
 		refresh())
 	refresh()
 	return paid
+
+
+func left_stake() -> float:
+	return _bet_now
 
 
 func left_payout() -> float:

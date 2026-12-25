@@ -198,9 +198,12 @@ func _build_shares(tc: TwoCol) -> Array:
 	# A narrow Stocks window (Extra text on a 320 phone): "Sector" for "All
 	# sectors" when the line would be wider than its box (it once ran past the window).
 	var lead_box := _my_shares_l.get_parent() as Control
+	var fit_sec := func():
+		if is_instance_valid(shares_box) and is_instance_valid(lead_box) and is_instance_valid(spills):
+			_fit_sector(shares_box, lead_box, spills)
 	shares_box.resized.connect(func():
-		_fit_sector.call_deferred(shares_box, lead_box, spills)
-		_place_pills.call_deferred())
+		Kit.layout_soon(fit_sec)
+		Kit.layout_soon(_place_pills))
 	# Your shares first, then the rest of the market.
 	_my_shares = card(shares_box)
 	_bot_card(shares_box)   # 1.8: under your own shares, before the market
@@ -298,7 +301,7 @@ func _build_coins(tc: TwoCol) -> Array:
 	var coins_mkt := _half(tc.right)
 	_all_coins_l = _head(coins_mkt, "Market")
 	_pill_lines.append([cpills, sort_row, _market_line(_all_coins_l)])
-	coins_box.resized.connect(func(): _place_pills.call_deferred())
+	coins_box.resized.connect(func(): Kit.layout_soon(_place_pills))
 	_all_coins = card(coins_mkt)
 	return [coins_box, coins_mkt]
 
@@ -337,8 +340,8 @@ static func _wrap(r: Row) -> void:
 					r._m.add_theme_constant_override("margin_left", 10)
 					r._m.add_theme_constant_override("margin_right", 8)
 					return
-		r.title_l.resized.connect(func(): tighten.call_deferred())
-		r.title_l.minimum_size_changed.connect(func(): tighten.call_deferred())
+		r.title_l.resized.connect(func(): Kit.layout_soon(tighten))
+		r.title_l.minimum_size_changed.connect(func(): Kit.layout_soon(tighten))
 
 
 func _fit_cols(_l := false) -> void:

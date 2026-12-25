@@ -32,6 +32,8 @@ var _net: CloudSave
 var _quiet := false             # the request under way is an automatic one
 var _play_s := 0.0
 var _then: Callable             # what a page asked to happen after its request
+var _for_sec := ""              # the save under way: which slot and game it sent
+var _for_game := ""
 
 
 func _ready() -> void:
@@ -73,10 +75,13 @@ static func link() -> Dictionary:
 static func set_link(code: String, auto := true, seen_n := 0) -> void:
 	## Links this game to a code, as cloud save number `seen_n` (any open
 	## choice is closed: this device now matches the cloud).
+	_write_link(_sec(), _game_id(), code, auto, seen_n)
+
+
+static func _write_link(s: String, game: String, code: String, auto: bool, seen_n: int) -> void:
 	var c := _cfg()
-	var s := _sec()
 	c.set_value(s, "code", CloudSave.norm_code(code))
-	c.set_value(s, "game", _game_id())
+	c.set_value(s, "game", game)
 	c.set_value(s, "auto", auto)
 	c.set_value(s, "at", Time.get_unix_time_from_system())
 	c.set_value(s, "seen", maxi(0, seen_n))
@@ -103,12 +108,12 @@ static func conflict() -> Dictionary:
 	return j if typeof(j) == TYPE_DICTIONARY else {}
 
 
-static func _set_conflict(cloud: Dictionary) -> void:
+static func _set_conflict(cloud: Dictionary, sec := "") -> void:
 	var c := _cfg()
 	var d := {}
 	for k in ["n", "play", "worth", "rb", "at"]:
 		d[k] = float(cloud.get(k, 0.0)) if (cloud.get(k) is float or cloud.get(k) is int) else 0.0
-	c.set_value(_sec(), "conflict", JSON.stringify(d))
+	c.set_value(sec if sec != "" else _sec(), "conflict", JSON.stringify(d))
 	c.save(CFG)
 
 
@@ -119,6 +124,13 @@ static func _sent() -> Array:
 	return v if v is Array else []
 
 
+func _asked_by() -> void:
+	## Which game the request about to go is for: every request calls this, or
+	## its answer lands on whichever game asked last.
+	_for_sec = _sec()
+	_for_game = _game_id()
+
+
 func _upload(force := false) -> bool:
 	var sent := _sent()
 	var id := Crypto.new().generate_random_bytes(8).hex_encode()   # new each time: says nothing about the device
@@ -127,6 +139,7 @@ func _upload(force := false) -> bool:
 		var c := _cfg()
 		c.set_value(_sec(), "sent", ([id] + sent).slice(0, 8))
 		c.save(CFG)
+	_asked_by()
 	return _net.upload(Game.backup_code(), String(link().get("code", "")), seen(), facts_now(), force, id, sent)
 
 
@@ -157,6 +170,19 @@ static func forget() -> void:
 	if c.has_section(_sec()):
 		c.erase_section(_sec())
 		c.save(CFG)
+
+
+func keep_both(then: Callable) -> bool:
+	## r8: this device's game goes to the cloud under a code of its own; the
+	## game under the old code stays there as it is. The old link holds until
+	## the new code is here (_on_finished), so a lost answer changes nothing.
+	if busy() or not CloudSave.on():
+		return false
+	Game.save_game()
+	_quiet = false
+	_then = then
+	_asked_by()
+	return _net.upload(Game.backup_code(), "", 0, facts_now(), false, Crypto.new().generate_random_bytes(8).hex_encode(), [])
 
 
 static func status_line() -> String:
@@ -195,6 +221,7 @@ func restore(code: String, then: Callable) -> bool:
 	_quiet = false
 	_then = then
 	_pending_code = CloudSave.norm_code(code)
+	_asked_by()
 	return _net.download(code)
 
 
@@ -227,26 +254,44 @@ func _on_finished(ok: bool, value: String) -> void:
 		var m = _net.reply.get("meta", {})
 		_got_n = int(m.get("n", 0)) if typeof(m) == TYPE_DICTIONARY and (m.get("n") is float or m.get("n") is int) else 0
 	elif ok:
-		set_link(value, bool(link().get("auto", true)), int(_net.reply.get("n", 0)))
+		# For the game that was sent, even if another is open by now (a switch
+		# or reset while it was on its way linked that one to this code, and
+		# its next save replaced this game in the cloud).
+		var c := _cfg()
+		var held := str(c.get_value(_for_sec, "game", ""))
+		# (Unless the game now in that slot has a link of its own already.)
+		if not (_for_sec == _sec() and _for_game != _game_id() and held == _game_id()):
+			_write_link(_for_sec, _for_game, value, bool(c.get_value(_for_sec, "auto", true)) if held == _for_game else true, int(_net.reply.get("n", 0)))
 		changed.emit()
 	elif value == CloudSave.NEWER:
 		# Another device saved since: keep its facts until the player chooses.
 		var cl = _net.reply.get("cloud", {})
-		_set_conflict(cl if typeof(cl) == TYPE_DICTIONARY else {})
+		if str(_cfg().get_value(_for_sec, "game", "")) == _for_game:
+			_set_conflict(cl if typeof(cl) == TYPE_DICTIONARY else {}, _for_sec)
 		GameLog.info("cloud", "The cloud has a newer save: waiting for the player to choose")
 		changed.emit()
 	elif quiet:
 		GameLog.info("cloud", "Automatic cloud save not done (it tries again later)")
 	if then.is_valid():
-		then.call(ok, value)
+		if _for_sec == _sec() and _for_game == _game_id():
+			then.call(ok, value)
+		else:
+			# Another game is open by now: its page would show this code as its
+			# own, or load the first game's cloud save over it.
+			Kit.toast("The cloud's answer was for your other game. This one hasn't changed.")
 
 
 # ---- automatic saves ---------------------------------------------------------
 
 func _auto_due(min_gap: float) -> bool:
 	var l := link()
-	return not l.is_empty() and bool(l["auto"]) and CloudSave.on() and not busy() and not Game.save_blocked \
-		and Time.get_unix_time_from_system() - float(l["at"]) >= min_gap and Game.sim_time < 0.0 \
+	if l.is_empty():
+		return false
+	# A last save dated ahead of now: the clock was ahead and has been put
+	# right. Waiting for it to catch up could stop these saves for months.
+	var ago := Time.get_unix_time_from_system() - float(l["at"])
+	return bool(l["auto"]) and CloudSave.on() and not busy() and not Game.save_blocked \
+		and (ago >= min_gap or ago < -60.0) and Game.sim_time < 0.0 \
 		and conflict().is_empty()   # a choice is open: wait for the player
 
 

@@ -90,6 +90,9 @@ func _ready() -> void:
 	if WebHost.on():   # 1.12 Move: a link with a backup code opened the game
 		# Loaded by path: naming the class here would compile Settings and Saves at start (small_draw_test).
 		get_tree().create_timer(1.2).timeout.connect(func(): load("res://scripts/move_device.gd").from_link())
+	var crash_got := Game.settle_crash_round()   # r8: a climb the app closed on
+	if crash_got > 0.0:
+		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind("Crash: Auto stop paid %s" % Game.money_short(crash_got)))
 	PcNews.start()   # 1.7: a toast and a dot when a download or upload finishes
 	# Default font for everything, including overlays.
 	var th := Theme.new()
@@ -449,15 +452,27 @@ func _pop_from(p: Control) -> void:
 		pop()
 
 
-func _match_asks(only: Control = null) -> bool:
+func _match_asks(only: Control = null, quitting := false) -> bool:
 	## A computer: closing My PC mid-match (a breadcrumb, the mouse's back
 	## button, a sidebar click or key) asks "Leave match?" in Landfall first.
 	if not Kit.desktop or Game.lf_open().is_empty():
 		return false
-	for q in _stack:
-		if (only == null or q == only) and Lazy.is_a(q, Lazy.PC_DESKTOP) and q.shell != null and q.shell.match_asks():
+	var pages: Array = []
+	pages.append_array(_stack)
+	if quitting:
+		pages.append_array(_pages)   # the My PC section counts too, even behind another one
+	for q in pages:
+		if q != null and (only == null or q == only) and Lazy.is_a(q, Lazy.PC_DESKTOP) and q.shell != null and q.shell.match_asks(quitting):
+			if quitting and q in _pages and (_current != SEC_PC or not _stack.is_empty()):
+				show_page(SEC_PC)   # the question has to be seen
 			return true
 	return false
+
+
+func _quit_called_off() -> void:
+	## Game and the log closed up when they heard the close; the app is staying.
+	Game.notification(NOTIFICATION_APPLICATION_RESUMED)
+	GameLog.notification(NOTIFICATION_APPLICATION_RESUMED)
 
 
 func pop() -> void:
@@ -465,6 +480,7 @@ func pop() -> void:
 		return
 	var p: Control = _stack.pop_back()
 	_stop_push(p)
+	_left(p)
 	if back_btn != null and back_btn.visible:
 		_last_back_ms = Time.get_ticks_msec()   # Back leaves the bar now (_on_nav_tab)
 	_sync_back()
@@ -483,6 +499,12 @@ func pop() -> void:
 	t.tween_property(under, "position:x", 0.0, Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	t.tween_property(under, "modulate:a", 1.0, Motion.d(0.28))
 	t.chain().tween_callback(p.queue_free)
+
+
+func _left(p: Control) -> void:
+	## A page on its way out is still on screen for a moment: tell it now.
+	if p.has_method("on_leaving"):
+		p.on_leaving()
 
 
 func _pop_pane(p: Control) -> void:
@@ -602,6 +624,7 @@ func show_page(i: int) -> void:
 			return
 		leaving = _stack.pop_back()
 		_stop_push(leaving)
+		_left(leaving)
 		_clear_stack()
 		_pages[_current].visible = false
 	if i == _current:
@@ -669,7 +692,10 @@ func _notification(what: int) -> void:
 			_on_back()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			Game.save_game()
-			if _closing or CloudSync.me == null:
+			if not _closing and _match_asks(null, true):
+				if not Game.desk_away():
+					_quit_called_off.call_deferred()
+			elif _closing or CloudSync.me == null:
 				quit_fn.call()   # a second click on the X never waits
 			else:
 				_closing = true
@@ -1379,7 +1405,7 @@ func desk_quit() -> void:
 	## The sidebar's Quit: the same as closing the window. Every node hears
 	## the close (Game ends the visit and saves, DeskWindow keeps the
 	## window's place, a blackjack hand settles); this one saves once more
-	## and quits. No question first: nothing is lost.
+	## and quits. Only a Landfall match in play is asked about first.
 	GameLog.info("ui", "Quit from the sidebar")
 	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 

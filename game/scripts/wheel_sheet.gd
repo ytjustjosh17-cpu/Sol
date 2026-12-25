@@ -27,6 +27,39 @@ static func prize(i: int) -> float:
 	return hour_value() * float(seg[1]) / 60.0
 
 
+static func share(i: int) -> float:
+	## Slice i's real chance (its weight in Data.WHEEL): the face draws it that wide.
+	var total := 0.0
+	for seg in Data.WHEEL:
+		total += float(seg[2])
+	return float(Data.WHEEL[i][2]) / total
+
+
+static func start_of(i: int) -> float:
+	## Where slice i begins, as a share of a full turn clockwise from the top
+	## (with the wheel unturned).
+	var f := 0.0
+	for k in i:
+		f += share(k)
+	return f
+
+
+static func land_angle(seg: int) -> float:
+	## The turn that puts the middle of slice seg under the pointer.
+	return -TAU * (start_of(seg) + share(seg) * 0.5)
+
+
+static func under_pointer(angle: float) -> int:
+	## The slice under the pointer when the wheel is turned by angle.
+	var f := fposmod(-angle / TAU, 1.0)
+	var acc := 0.0
+	for i in Data.WHEEL.size():
+		acc += share(i)
+		if f < acc:
+			return i
+	return Data.WHEEL.size() - 1
+
+
 static func hour_value() -> float:
 	## One hour of income, as the wheel counts it.
 	return Game.wheel_hour()
@@ -79,6 +112,7 @@ func _ready() -> void:
 		_btn.add_theme_font_size_override("font_size", Kit.fs_body())
 		_btn.tooltip_text = "Space or Enter"
 	_btn.pressed.connect(_spin)
+	_btn.set_meta("pin_go", true)   # a short window: Spin stays in view above Close
 	Kit.press_fx(_btn)
 	_right.add_child(_btn)
 	_layout()
@@ -102,7 +136,8 @@ func _layout() -> void:
 	# else the wheel sits above, smaller, and the sheet scrolls.
 	var beside := short and Kit.sheet_width() >= 380.0
 	vertical = not beside
-	_view.custom_minimum_size = Vector2(190, 190) if beside else (Vector2(0, 140) if short else Vector2(0, 260))
+	# (200 at least: the thinnest slice still has to hold its label.)
+	_view.custom_minimum_size = Vector2(190, 190) if beside else (Vector2(0, 200) if short else Vector2(0, 260))
 	if Kit.desktop and Kit.screen().y >= 900.0:
 		_view.custom_minimum_size = Vector2(0, 360)   # a computer: a bigger wheel on a tall window
 	# Beside the wheel the key takes the room there (a fixed 240 ran off the card).
@@ -113,7 +148,7 @@ func _layout() -> void:
 
 func _show() -> void:
 	var ready := Game.wheel_ready()
-	_rate.text = "Each slice pays that much of your income.\n1 h is %s" % Game.money_short(hour_value())
+	_rate.text = "Each slice pays that much of your income.\nBigger slices come up more often.\n1 h is %s" % Game.money_short(hour_value())
 	_btn.text = "Spin for free" if ready else next_words()
 	Page.set_enabled(_btn, ready)
 	if Kit.desktop and ready:
@@ -182,9 +217,8 @@ func _spin() -> void:
 		UI.paint_off(_btn, 8)
 	_btn.text = "Spinning..."
 	var seg := int(res["index"])
-	var n := Data.WHEEL.size()
 	# Land with the chosen segment under the pointer at the top.
-	var target := TAU * 5.0 - (TAU * (float(seg) + 0.5) / float(n))
+	var target := TAU * 5.0 + land_angle(seg)
 	Kit.sound("wheel_spin")
 	var t := create_tween()
 	t.tween_property(_view, "angle", target, Motion.d(3.2)).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
@@ -227,10 +261,11 @@ class WheelView extends Control:
 	## pointer (Pointer) are children that redraw on their own.
 	const KICK_MS := 140.0   # how long the pointer takes to fall back after a peg
 	# At rest the pointer sits in the middle of a slice, not on a peg.
-	var angle := -PI / float(Data.WHEEL.size()):
+	var angle := WheelSheet.land_angle(0):
 		set(v):
 			angle = v
-			var idx := int(floor(v / (TAU / float(Data.WHEEL.size()))))
+			# One tick a peg: the pegs sit where the slices change.
+			var idx := int(floor(v / TAU)) * Data.WHEEL.size() + WheelSheet.under_pointer(v)
 			if idx != _peg_i:
 				_peg_i = idx
 				var ms := Time.get_ticks_msec()
@@ -325,6 +360,22 @@ class WheelView extends Control:
 			return ["%d" % (mins / 60), "h"]
 		return ["%d" % mins, "min"]
 
+	static func label_fs(rad: float) -> int:
+		if Kit.desktop and rad >= 140.0:
+			return 19
+		return 15 if rad >= 100.0 else 13
+
+	static func label_half(i: int, rad: float) -> float:
+		## Half the length of slice i's words, its chip included.
+		var tp := time_parts(int(Data.WHEEL[i][1]))
+		var tw: float = UI.SEMI.get_string_size("%s %s" % [tp[0], tp[1]], HORIZONTAL_ALIGNMENT_LEFT, -1, label_fs(rad)).x
+		return (tw + (14.0 if String(Data.WHEEL[i][0]) == "chips" else 0.0)) * 0.5
+
+	static func label_at(i: int, rad: float) -> float:
+		## How far from the centre slice i's words sit: their rim end stays
+		## clear of the pointer's tip (on a small wheel it covered the number).
+		return minf(rad * 0.59, rad - Pointer.reach(rad) - 2.0 - label_half(i, rad))
+
 	func _draw() -> void:
 		var gg := geo()
 		var c: Vector2 = gg[0]
@@ -337,8 +388,8 @@ class WheelView extends Control:
 		draw_circle(c, rad + 1.0, UI.WALNUT_DARK)
 		var lit_win := _win_seg >= 0 and (Motion.reduced() or not flashing() or blink())
 		for i in n:
-			var a0 := angle + TAU * float(i) / float(n) - PI / 2.0
-			var a1 := angle + TAU * float(i + 1) / float(n) - PI / 2.0
+			var a0 := angle + TAU * WheelSheet.start_of(i) - PI / 2.0
+			var a1 := a0 + TAU * WheelSheet.share(i)
 			var pts := PackedVector2Array([c])
 			for k in 13:
 				var a := lerpf(a0, a1, float(k) / 12.0)
@@ -358,24 +409,25 @@ class WheelView extends Control:
 				# The prize slice: blinking while the bulbs flash, then lit and still.
 				draw_colored_polygon(pts, Color(UI.BULB_ON, 0.45 if lit_win and flashing() else (0.3 if lit_win else 0.15)))
 			draw_line(c, c + Vector2(cos(a0), sin(a0)) * rad, UI.BRASS_LO, 2.0, true)
-			# Label: the time of income (number over its unit), a dot for chips.
+			# Label: the time of income along the slice, so even the thinnest
+			# holds it, and never upside down; a chip for chips.
 			var mid := (a0 + a1) * 0.5
-			var small := rad < 110.0
-			var lp := c + Vector2(cos(mid), sin(mid)) * rad * (0.7 if small else 0.66)
 			var tp := time_parts(int(seg[1]))
-			var fs := 15 if rad >= 110.0 else 13   # the small sideways wheel: labels mustn't touch
-			if Kit.desktop and rad >= 150.0:
-				fs = 19
-			var us := maxi(11, fs - 4) if rad >= 110.0 else 11
-			var tw := f.get_string_size(String(tp[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var shift := -5.0 if chips else 0.0
-			draw_string(f, lp + Vector2(-30 + shift, -1.0), String(tp[0]), HORIZONTAL_ALIGNMENT_CENTER, 60.0, fs, cols[1])
-			draw_string(UI.REG, lp + Vector2(-30, us + 1.0), String(tp[1]), HORIZONTAL_ALIGNMENT_CENTER, 60.0, us, Color(cols[1], 0.8))
+			var words := "%s %s" % [tp[0], tp[1]]
+			var fs := label_fs(rad)
+			var tw := f.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var cw := 14.0 if chips else 0.0
+			var flip := cos(mid) < 0.0
+			draw_set_transform(c + Vector2(cos(mid), sin(mid)) * label_at(i, rad), mid + (PI if flip else 0.0))
+			var x0 := -(tw + cw) * 0.5
+			# The chip sits at the rim end of the words.
+			draw_string(f, Vector2(x0 + (cw if flip else 0.0), fs * 0.36), words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, cols[1])
 			if chips:
-				chip(self, lp + Vector2(shift + tw * 0.5 + 9.0, -fs * 0.33), 5.5, UI.BRASS if col != UI.FELT else UI.BRASS_HI)
+				chip(self, Vector2(x0 + 5.0 if flip else x0 + tw + 9.0, 0.0), 5.0, UI.BRASS if col != UI.FELT else UI.BRASS_HI)
+			draw_set_transform(Vector2.ZERO, 0.0)
 		# Brass pegs on the rim between the slices: the pointer clicks on them.
 		for i in n:
-			var a := angle + TAU * float(i) / float(n) - PI / 2.0
+			var a := angle + TAU * WheelSheet.start_of(i) - PI / 2.0
 			var pp := c + Vector2(cos(a), sin(a)) * (rad - 4.0)
 			draw_circle(pp + Vector2(0.8, 1.2), 3.4, Color(UI.INK, 0.5))
 			draw_circle(pp, 3.2, UI.BRASS)
@@ -420,26 +472,33 @@ class Pointer extends Control:
 	## peg knocks it aside and it falls back.
 	var wheel: WheelView
 
+	const PIN := 16.0   # the pin sits this far outside the face
+
 	func _init(w: WheelView) -> void:
 		wheel = w
+
+	static func reach(rad: float) -> float:
+		## How far the tip comes into the face: less on a small wheel.
+		return 14.0 if rad >= 100.0 else 6.0
 
 	func _draw() -> void:
 		var gg := wheel.geo()
 		var c: Vector2 = gg[0]
 		var rad: float = gg[1]
+		var tip := PIN + reach(rad)
 		var since := float(Time.get_ticks_msec() - wheel._tick_ms)
 		var kick := 0.0
 		if since < WheelView.KICK_MS and not Motion.reduced():
 			kick = -0.32 * (1.0 - since / WheelView.KICK_MS)
-		var pin := c + Vector2(0, -rad - 16.0)
+		var pin := c + Vector2(0, -rad - PIN)
 		draw_set_transform(pin, kick)
-		var tri := PackedVector2Array([Vector2(-12, 0), Vector2(12, 0), Vector2(0, 30)])
+		var tri := PackedVector2Array([Vector2(-12, 0), Vector2(12, 0), Vector2(0, tip)])
 		var sh := PackedVector2Array()
 		for q in tri:
 			sh.append(q + Vector2(2, 3))
 		draw_colored_polygon(sh, Color(UI.INK, 0.5))
 		draw_polygon(tri, PackedColorArray([UI.BRASS_HI, UI.BRASS_LO, UI.BRASS]))
-		draw_line(Vector2(-12, 0), Vector2(0, 30), Color(UI.BRASS_GLINT, 0.6), 1.2, true)
+		draw_line(Vector2(-12, 0), Vector2(0, tip), Color(UI.BRASS_GLINT, 0.6), 1.2, true)
 		draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), UI.IVORY, 1.5, true)   # an ivory edge: it reads on every slice
 		draw_set_transform(Vector2.ZERO, 0.0)
 		CasinoGame.draw_ball(self, pin, 6.5, UI.BRASS_HI)

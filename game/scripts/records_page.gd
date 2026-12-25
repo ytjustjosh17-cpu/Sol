@@ -206,7 +206,7 @@ func _refresh_past() -> void:
 	if _past_c == null:
 		return
 	var lines := past_lines()
-	_past_l.visible = not lines.is_empty()
+	(_past_l.get_parent() as Control).visible = not lines.is_empty()   # (section() gives its right-hand label)
 	_past_c.get_parent().visible = not lines.is_empty()
 	if lines.size() != _past_n:
 		_past_n = lines.size()

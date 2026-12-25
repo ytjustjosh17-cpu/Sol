@@ -92,7 +92,7 @@ func build_game() -> void:
 	_idle_row.add_theme_constant_override("separation", 8)
 	_idle_row.custom_minimum_size = Vector2(0, 52)
 	dock.add_child(_idle_row)
-	dock.resized.connect(func(): _fit_chip_row.call_deferred())
+	dock.resized.connect(func(): Kit.layout_soon(_fit_chip_row))
 	_chip_row = HBoxContainer.new()
 	_chip_row.add_theme_constant_override("separation", 4)   # 5 chips + Clear fit the narrowest phone column (358)
 	_chip_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -469,7 +469,7 @@ func _after_move() -> void:
 
 func _settle() -> void:
 	var res := _bj.result()
-	_paid = Game.casino_pay(float(res["payout_total"]), false)
+	_paid = Game.casino_pay(float(res["payout_total"]), false, _staked)
 	_settled = true
 	GameLog.info("casino", "Blackjack: staked %s, back %s" % [Game.money(_staked), Game.money(_paid)])
 
@@ -522,6 +522,10 @@ func left_payout() -> float:
 	while not c.is_over():
 		c.stand()
 	return float(c.result()["payout_total"])
+
+
+func left_stake() -> float:
+	return _staked
 
 
 func _stand_out(say: bool) -> void:

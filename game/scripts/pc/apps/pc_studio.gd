@@ -643,7 +643,7 @@ func _tick_team() -> void:
 	if not Game.app_installed("editor"):
 		warn = "Needs the Video Editor app."
 	elif Game.editor_short():
-		warn = "Your videos earn less an hour than the wage: the rest comes from cash."
+		warn = "Your videos earn less an hour than the wage: the rest comes from %s." % ("your savings" if Game.banking() and Game.cash < 1.0 else "cash")
 	_put("Warn", warn)
 	if _nums.has("Warn"):
 		(_nums["Warn"] as Label).visible = warn != ""

@@ -1,0 +1,524 @@
+extends "res://tests/screens_test.gd"
+## Round 8: Earn, Business, Goals, Profile and the guide, each with the steps
+## that showed the fault:
+##   godot --headless --path game -s res://tests/play_test.gd
+##   godot --headless --path game -s res://tests/play_test.gd -- --desktop
+
+
+func _run() -> void:
+	g = root.get_node("Game")
+	kit = root.get_node("Kit")
+	desk = bool(kit.desktop)
+	root.size = Vector2i(1440, 900) if desk else Vector2i(390, 844)
+	g.demand_hold = true
+	await _guide_steps()
+	await _firms()
+	_builds()
+	_demand_kept()
+	_old_save()
+	_event_goals()
+	await _pages()
+	await _rich_settings()
+	await _relayouts()
+	if not desk:
+		await _turned_elsewhere()
+	print("Failures: ", fails)
+	quit(1 if fails > 0 else 0)
+
+
+func _fresh() -> void:
+	## A new game with its guide on, in a new scene.
+	if main != null and is_instance_valid(main):
+		main.queue_free()
+		await _settle(0.2)
+	g.reset_game(true)
+	g.sim_time = -1.0
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await _settle(0.8)
+
+
+func _guide():
+	for c in main.get_children():
+		if c is Guide and not c.is_queued_for_deletion():
+			return c
+	return null
+
+
+func _guide_steps() -> void:
+	await _fresh()
+	var gd = _guide()
+	_ok(gd != null, "a new game has its guide")
+	if gd == null:
+		return
+	g.taps = 30
+	g.cash = 10.0
+	await _settle(0.3)
+	_ok(gd._step == 1 and gd._text.text.contains(" to "), "step 2 says how much to tap for (%s)" % gd._text.text)
+	_ok(gd._step_target_raw() == "tower", "and rings the tower, not Level up (%s)" % gd._step_target_raw())
+	# The Next line, with no income and the first company's price in cash.
+	g.level = 2
+	g.cash = 10.0
+	g._ns_cache = {}
+	var first: Dictionary = g.next_step()
+	g.cash = maxf(3000.0, float(first["cost"]) + 100.0)
+	g._ns_at = g.now() + 2.9   # just worked out
+	await create_timer(1.3).timeout
+	_ok(String(g.next_step()["text"]) != String(first["text"]), "the Next line moves on once you can pay (%s, then %s)" % [first["text"], g.next_step()["text"]])
+	g.open_business("shop", "Sam's")
+	await _settle(0.3)
+	# The away card and Skip.
+	if not desk:
+		for sz in [Vector2i(360, 640), Vector2i(320, 568)]:
+			root.size = sz
+			g.away_unseen = true
+			g.away_earned = 1234.0
+			g.away_seconds = 7200.0
+			main._pages[0].refresh()
+			await _settle(0.4)
+			var aw: Control = main._pages[0]._away
+			_ok(aw.is_visible_in_tree() and not (gd._card.visible and gd._card.get_global_rect().intersects(aw.get_global_rect())), "at %d the guide is never over the away card" % sz.x)
+			g.away_unseen = false
+			main._pages[0].refresh()
+			await _settle(0.4)
+			_ok(gd._card.visible, "and it is back once that is gone")
+		root.size = Vector2i(390, 844)
+	else:
+		for s in [["invest", 0], ["pc", main.SEC_PC]]:
+			for i in Guide.STEPS.size():
+				if String(Guide.STEPS[i][0]) == String(s[0]):
+					gd._step = i
+					g.ui["guide_step"] = i
+			g.cash = 5000.0 if String(s[0]) == "pc" else 10.0
+			main.show_page(int(s[1]))
+			await _settle(0.5)
+			var r: Rect2 = gd._ring
+			if String(s[0]) == "invest":
+				_ok(r.has_area() and r.intersects(main.nav_button(8).get_global_rect()), "with Property shut the invest step rings My PC (%s)" % r)
+			else:
+				var b: Control = null
+				for x in main._pages[main._current].find_children("*", "BaseButton", true, false):
+					if String(x.get("text")).begins_with("Buy"):
+						b = x
+				_ok(b != null and r.has_area() and r.intersects(b.get_global_rect()), "on My PC the PC step rings its Buy button (%s)" % r)
+	# A reset at a late step.
+	gd._step = 8
+	g.ui["guide_step"] = 8
+	await _settle(0.1)
+	g.reset_game(true)
+	await _settle(0.4)
+	var g2 = _guide()
+	_ok(g2 != null and g2._step == 0, "a reset starts the guide again (step %d)" % (g2._step + 1 if g2 != null else 0))
+
+
+func _firms() -> void:
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g.unlock_all()
+	g.cash = 1.0e12
+	for id in ["shop", "shipping", "taxi", "food", "construction", "factory"]:
+		g.open_business(id, "Sam's " + id)
+		g.biz[id]["units"] = g.capacity(id)
+	# A synergy stops with the company it comes from.
+	g.biz["shipping"]["stage"] = 3
+	_ok(g.buy_synergy("own_fleet"), "the lorry fleet is bought")
+	var with_it: float = g.synergy_mult("shop")
+	var bd = _page("business_detail").new("shipping")
+	main._last_push_ms = -100000
+	main.push(bd)
+	await _settle(0.5)
+	bd._on_sell()
+	await _settle(0.4)
+	var said := ""
+	for l in main.find_children("*", "Label", true, false) + root.find_children("*", "Label", true, false):
+		if l.is_visible_in_tree() and l.text.contains("stops boosting"):
+			said = l.text
+	_ok(said.contains("Sam's shop"), "the Sell sheet says which company loses its boost (%s)" % said.replace("\n", " / "))
+	while kit.close_top():
+		await _settle(0.3)
+	main._clear_stack()
+	await _settle(0.3)
+	g.sell_business("shipping")
+	_ok(is_equal_approx(with_it, 1.3) and is_equal_approx(g.synergy_mult("shop"), 1.0), "and it stops when that company is sold")
+	g.open_business("shipping", "Again")
+	_ok(is_equal_approx(g.synergy_mult("shop"), 1.3), "and pays again once you own one again")
+	# What a sale pays, all of it.
+	var before: float = g.cash
+	_ok(g.start_job("construction", 2) if g.job("construction").is_empty() else true, "a project runs")
+	before = g.cash
+	g.biz["construction"]["job"]["start"] = float(g.biz["construction"]["job"]["start"]) - 7200.0
+	var got: float = g.sell_business("construction")
+	_ok(got > 0.0 and absf((g.cash - before) - got) < 0.01 * got, "a sale returns all it paid, the job too (%s of %s)" % [g.money(got), g.money(g.cash - before)])
+	# An open Compare card.
+	var o: Array = []
+	g.biz["taxi"]["units"] = 1
+	for x in g.smart_biz_opts("taxi", 1.0e15):
+		if String(x[1]) == "unit":
+			o = x.duplicate()
+	g.biz["taxi"]["units"] = 4   # dearer than when the card opened
+	before = g.cash
+	_ok(not o.is_empty() and not g.compare_buy(o) and g.cash == before, "an open Compare card never charges more than it shows")
+	# Free managers and the head office medal.
+	for u in Data.UPGRADES:
+		if String(u[0]) != "mgr":
+			g.upgrades[String(u[0])] = true
+	g.upgrades.erase("mgr")
+	var n0: float = g.metric("upgrades")
+	g.grant_node("emp_b6")
+	g.recalc()
+	_ok(g.rb("mgr0") > 0.0 and g.metric("upgrades") == n0 + 1.0, "free managers count as Better managers (%d of %d)" % [int(g.metric("upgrades")), Data.UPGRADES.size()])
+	g.rebirth["nodes"].erase("emp_b6")
+	g.recalc()
+
+
+func _builds() -> void:
+	g.sim_time = -1.0
+	var t: float = g.now()
+	g.counters["clock_seen"] = t
+	g.counters["jobs_seen"] = t
+	g.cash = 1.0e12
+	g.biz["taxi"]["units"] = g.capacity("taxi")
+	g.biz["taxi"]["tw_at"] = 0.0
+	# An offer made for this build, still open when it starts.
+	g.deal = {"kind": "supplier", "id": "taxi", "value": 1.0, "title": "", "text": ""}
+	_ok(g.start_expansion("taxi"), "an expansion starts")
+	var len_s: float = g.expansion_left("taxi")
+	g.accept_deal()
+	_ok(float(g.biz["taxi"].get("discount", 1.0)) == 1.0, "an offer for this build can't be saved for the next")
+	_ok(g.twist_lock_left("taxi") >= len_s - 1.0, "its trading spot can't change until it is built")
+	# The clock goes back an hour, then on as usual.
+	g._tick_jobs()
+	g.test_clock_s -= 3600.0
+	g._tick_jobs()
+	_ok(g.expansion_left("taxi") <= len_s + 0.5, "clock back an hour: it still takes %d s (%d)" % [int(len_s), int(g.expansion_left("taxi"))])
+	var waited := 0.0
+	while g.expanding("taxi") and waited < 20000.0:
+		g.test_clock_s += 30.0
+		g._jobs_ms -= 30000   # thirty seconds with the game open
+		waited += 30.0
+		g._tick_jobs()
+		g._finish_expansions()
+	_ok(waited <= len_s + 31.0, "and is built in that time (%d s)" % int(waited))
+	# Winding the clock on and back with the game shut still gives nothing.
+	g.biz["taxi"]["units"] = g.capacity("taxi")
+	g.biz["taxi"]["stage"] = 8
+	g.biz["taxi"]["units"] = g.capacity("taxi")
+	g.start_expansion("taxi")
+	g._tick_jobs()
+	g.test_clock_s += 3600.0
+	g._tick_jobs()
+	var left: float = g.expansion_left("taxi")
+	for i in 5:
+		g.test_clock_s -= 3600.0
+		g._tick_jobs()
+		g.test_clock_s += 3600.0
+		g._tick_jobs()
+	_ok(g.expansion_left("taxi") >= left - 5.0, "the clock back and on five times speeds nothing up (%d, %d s)" % [int(left), int(g.expansion_left("taxi"))])
+	g.biz["taxi"]["exp_until"] = 0.0
+	g.test_clock_s = 0.0
+	g.counters["clock_seen"] = g.now()
+	g.counters["jobs_seen"] = g.now()
+
+
+func _demand_kept() -> void:
+	g.demand_hold = false
+	g.cash = 1.0e13
+	for b in Data.BUSINESSES.slice(0, 9):
+		if not g.biz.has(String(b["id"])):
+			g.open_business(String(b["id"]), "Sam's")
+	for id in g.biz.keys():
+		g.biz[id].erase("dm_w")
+	g._demand_w = -1
+	var was: Dictionary = g.demand().duplicate()
+	_ok(was.size() >= 2, "some companies are in demand or quiet (%d)" % was.size())
+	# The quiet one fills up, then the game is closed and opened (its file read back).
+	for id in was.keys():
+		if float(was[id]) < 1.0:
+			g.biz[id]["units"] = g.capacity(id)
+			g.biz[id]["stage"] = 6
+	g.biz = JSON.parse_string(JSON.stringify(g.biz))
+	g._demand_w = -1
+	g._demand = {}
+	_ok(g.demand() == was, "a restart keeps them (%s, %s)" % [was, g.demand()])
+	var hot := ""
+	for id in was.keys():
+		if float(was[id]) > 1.0:
+			hot = id
+	g.sell_business(hot)
+	was.erase(hot)
+	_ok(g.demand() == was, "and selling one passes its demand to nobody")
+	# The Open market plan swings further (x2 and half): kept as it is too.
+	var plan0 = g.counters.get("run_twist", 0.0)
+	for i in Data.RUN_TWISTS.size():
+		if String(Data.RUN_TWISTS[i]["id"]) == "market":
+			g.counters["run_twist"] = float(i)
+	for id in g.biz.keys():
+		g.biz[id].erase("dm_w")
+	g._demand_w = -1
+	g._demand = {}
+	was = g.demand().duplicate()
+	g._demand_w = -1
+	g._demand = {}
+	_ok(was.values().has(float(Data.RUN_TWISTS[g.run_twist_i()]["hot"])) and g.demand() == was, "the Open market plan's demand is kept in full (%s, %s)" % [was, g.demand()])
+	# A game put back inside the same window shows its own demand.
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g._code_dict()))
+	var other: String = was.keys()[0]
+	for id in d["biz"].keys():
+		d["biz"][id]["dm"] = 2.0 if id == other else 1.0
+	var raw := JSON.stringify(d).to_utf8_buffer()
+	_ok(g.restore_code(g.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))) and g.demand() == {other: 2.0}, "a game put back has its own demand (%s)" % g.demand())
+	g.counters["run_twist"] = plan0
+	g._demand_w = -1
+	g._demand = {}
+	# Selling a company takes its offer with it.
+	g.deal = {"kind": "supplier", "id": "factory", "value": 1.0, "title": "", "text": ""}
+	g.sell_business("factory")
+	_ok(not g.biz.has("factory") and g.deal.is_empty(), "a sold company's offer goes with it")
+	g.demand_hold = true
+
+
+func _event_goals() -> void:
+	var keep: Dictionary = g.biz.duplicate(true)
+	for id in g.biz.keys():
+		g.biz[id]["stage"] = Data.MAX_STAGE
+		g.biz[id]["exp_until"] = 0.0
+	var bad: Array = []
+	for i in 12:
+		g.sim_time = float(Time.get_unix_time_from_datetime_dict({"year": 2031, "month": i + 1, "day": 1, "hour": 12, "minute": 0, "second": 0}))
+		g.counters["ev_key"] = -1.0
+		g.city_tick()
+		var ms := {}
+		for go in g.city_event()["goals"]:
+			ms[String(go[0])] = true
+		if ms.has("expansions") or ms.size() != 3:
+			bad.append(g.city_event()["name"])
+	_ok(bad.is_empty(), "with nothing left to expand no city event asks for it (%s)" % str(bad))
+	var rc = g.rebirth.get("count", 0)
+	g.rebirth["count"] = 2
+	bad = []
+	for dp in range(5, 32):
+		g.counters["days_played"] = float(dp)
+		g.counters["w1_day"] = -1.0
+		if g.week_event().is_empty():
+			continue
+		g.week_tick()
+		var ms := {}
+		for go in g.week_event()["goals"]:
+			ms[String(go[0])] = true
+		if ms.has("expansions") or ms.has("rivals") or ms.size() != 3:
+			bad.append(g.week_event()["name"])
+	_ok(g.days_played() == 31 and bad.is_empty(), "nor an event day, nor for a new rival after a rebirth (%s)" % str(bad))
+	g.rebirth["count"] = rc
+	var asked := false
+	for i in g.biz.keys():
+		g.biz[i]["stage"] = Data.MAX_STAGE - 1   # 48 hours each
+	for t in g._daily_pool():
+		asked = asked or String(t["id"]) == "expand"
+	_ok(not asked, "a day's list never asks for a build that takes two")
+	# A month's list made on its last day.
+	g.sim_time = float(Time.get_unix_time_from_datetime_dict({"year": 2031, "month": 8, "day": 31, "hour": 10, "minute": 0, "second": 0}))
+	bad = []
+	for i in 40:
+		g.monthly = {}
+		g._ensure_monthly()
+		for t in g.monthly["tasks"]:
+			if float(t["goal"]) > float({"sun": 4, "deal": 6, "taps": 3000, "expand": 3, "units": 60, "invest": 20}.get(String(t["id"]), 1.0e9)):
+				bad.append(t["text"])
+	_ok(bad.is_empty(), "a list made on the 31st asks for nothing that can't be done (%s)" % str(bad.slice(0, 3)))
+	g.biz = keep
+	g.monthly = {}
+	g.sim_time = -1.0
+	g.recalc()
+
+
+func _pages() -> void:
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g.unlock_all()
+	g.cash = 1.0e9
+	g.open_business("shop", "Sam's")
+	g.sun_day = g._today()
+	g.sun_count = 4
+	_ok(_page("achievements_page").suns_today() == 0, "suns that came and went aren't caught (%d)" % _page("achievements_page").suns_today())
+	if not desk:
+		var rp = _page("records_page").new()
+		main._last_push_ms = -100000
+		main.push(rp)
+		await _settle(0.5)
+		var seen := false
+		for l in rp.find_children("*", "Label", true, false):
+			seen = seen or (l.text == "Past runs" and l.is_visible_in_tree())
+		_ok(not seen, "no Past runs heading before a rebirth")
+		main._clear_stack()
+	# Best income counts what videos pay, as the income shown does.
+	g.recalc()
+	g.videos.append({"state": "live", "pot": 1.0e9, "age": 0.0, "rpm": 5.0, "views": 0.0, "earned": 0.0, "likes": 0.0, "likes_pot": 0.0, "subs": 0.0, "subs_pot": 0.0, "id": -1, "topic": "", "title": "", "len": 3, "q": 50})
+	var shown: float = g.income_shown_h()
+	g.counters["best_income"] = 0.0
+	g._check_timer = 1.0
+	g._process(0.01)
+	g.videos.pop_back()
+	_ok(shown > g.income_per_hour * 1.05 and float(g.counters.get("best_income", 0.0)) > g.income_per_hour * 1.02, "the best income record counts videos (%s, shown %s, companies %s)" % [g.money_short(float(g.counters.get("best_income", 0.0))), g.money_short(shown), g.money_short(g.income_per_hour)])
+	# Goals open with day 1's gift just filled: it still says so.
+	g.unlocks["open"].erase("goals")
+	g.unlocks["seen"].erase("goals")
+	for u in g.unlocks["open"].keys():
+		g.unlocks["seen"][u] = true
+	g.calendar = {"box": 1, "day": g._today(), "week": 0}
+	g._unlock_set("goals")
+	_ok(g.unlock_new() == "goals", "Goals opening is said even with the first gift just filled")
+	# The megaproject's line while a company is missing.
+	g.mega[String(Data.MEGAPROJECTS[0]["id"])] = {"stage": 0, "until": g.now() + 43200.0, "perk": ""}
+	var line: String = _page("mega_page").status_line(false)
+	_ok(not line.contains("Own every company"), "a stage being built shows its time without every company (%s)" % line)
+	g.mega = {}
+	# The event card: the computer says click; a won day shows the city event.
+	g.sim_time = float(Time.get_unix_time_from_datetime_dict({"year": 2031, "month": 1, "day": 3, "hour": 12, "minute": 0, "second": 0}))
+	g.counters["days_played"] = 12.0
+	g.counters["w1_day"] = -1.0
+	g.week_tick()
+	g.city_tick()
+	var card = _page("city_event_card").new()
+	root.add_child(card)
+	await _settle(0.2)
+	card.refresh()
+	var words := ""
+	for r in card._rows:
+		words += String(r[0].text) + ". "
+	_ok(not desk or not words.contains("Tap "), "the event card speaks the computer's words (%s)" % words)
+	g.counters["evd_won"] = 12.0
+	card.refresh()
+	_ok(card._title.text == String(g.city_event()["name"]), "a won event day gives the card back to the city event (%s)" % card._title.text)
+	card.queue_free()
+	g.sim_time = -1.0
+	await _settle(0.2)
+
+
+func _rich_settings() -> void:
+	## Settings for a rich player: the Smart spend preview is worked out now
+	## and then, never on every refresh.
+	for b in Data.BUSINESSES:
+		g.cash = 1.0e17
+		if not g.biz.has(String(b["id"])):
+			g.open_business(String(b["id"]), "Sam's")
+		g.biz[String(b["id"])]["stage"] = 6
+	g.cash = 4.5e15
+	g.recalc()
+	var st = null
+	if desk:
+		await _section(main.SEC_SETTINGS)
+		st = main._pages[main._current]
+		st.show_tab(3)
+	else:
+		st = _page("settings_page").new()
+		main._last_push_ms = -100000
+		main.push(st)
+	await _settle(0.8)
+	_ok(st._smart != null and st._smart.preview.text.begins_with("Next press: £"), "Settings shows the next press (%s)" % st._smart.preview.text)
+	var t0 := Time.get_ticks_usec()
+	for i in 40:
+		st.refresh()
+	var each := float(Time.get_ticks_usec() - t0) / 40000.0
+	var t1 := Time.get_ticks_usec()
+	g.smart_preview_text(0.5, st._smart.value)
+	var one := float(Time.get_ticks_usec() - t1) / 1000.0
+	_ok(each < one * 0.25, "40 refreshes don't work it out 40 times (%.1f ms each, the sum alone takes %.1f)" % [each, one])
+	var k0: int = st._smart._preview_key()
+	g.set_model("shop", 2 if g.model_of("shop") != 2 else 0)
+	var k1: int = st._smart._preview_key()
+	g.biz["shop"]["discount"] = 0.75
+	_ok(k0 != k1 and k1 != st._smart._preview_key(), "a new unit model or a supplier's discount asks for a new one")
+	g.biz["shop"]["discount"] = 1.0
+	# It still follows a real change.
+	st._smart._pv_next = 0.0
+	var was: String = st._smart.preview.text
+	g.cash = 5.0e8
+	st.refresh()
+	_ok(st._smart.preview.text != was, "and it follows your cash (%s)" % st._smart.preview.text)
+
+
+func _relayouts() -> void:
+	## Kit.layout_soon: a layout that always asks for another can't freeze a frame.
+	var n := [0, 0]
+	var again: Callable
+	var box := {}
+	again = func():
+		n[0] += 1
+		if n[0] < 5000:
+			kit.layout_soon(box["fn"])
+	box["fn"] = again
+	var stops: int = kit.relayout_stops
+	kit.layout_soon(again)
+	kit.layout_soon(again)   # asked twice before it ran: once
+	await process_frame
+	await process_frame
+	_ok(n[0] >= 1 and n[0] <= kit.RELAYOUT_MAX * 2 and kit.relayout_stops > stops, "a layout that never settles is stopped (%d passes)" % n[0])
+	var once := func(): n[1] += 1
+	kit.layout_soon(once)
+	kit.layout_soon(once)
+	await process_frame
+	await process_frame
+	_ok(n[1] == 1, "one that settles runs once for two asks (%d)" % n[1])
+	box.clear()
+
+
+func _open_firm(id: String) -> void:
+	g.cash = maxf(g.cash, 1.0e13)
+	g.open_business(id, "Sam's " + id)
+
+
+func _old_save() -> void:
+	## v58: a save from before it (no exp_len, dm or dm_w), a build under way.
+	# _demand_kept sells whichever company is in demand, and that goes by the date.
+	if not g.biz.has("taxi"):
+		_open_firm("taxi")
+	g.biz["taxi"]["units"] = g.capacity("taxi")
+	g.biz["taxi"]["stage"] = 3
+	g.biz["taxi"]["units"] = g.capacity("taxi")
+	_ok(g.start_expansion("taxi"), "a build runs as the old save is made")
+	var left: float = g.expansion_left("taxi")
+	var cash0: float = g.cash
+	var stages := {}
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g._code_dict()))
+	d["version"] = 57
+	for id in d["biz"].keys():
+		stages[id] = [int(d["biz"][id]["stage"]), int(d["biz"][id]["units"])]
+		for k in ["exp_len", "dm", "dm_w"]:
+			d["biz"][id].erase(k)
+	var m: Dictionary = g._migrate(d.duplicate(true))
+	_ok(int(m["version"]) == g.SAVE_VERSION and g.SAVE_VERSION >= 58, "a v57 save moves up to v%d" % int(m["version"]))
+	var raw := JSON.stringify(d).to_utf8_buffer()
+	var code: String = g.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
+	_ok(g.restore_code(code), "and loads (%s)" % g.restore_error)
+	var same: bool = g.biz.size() == stages.size()
+	for id in stages.keys():
+		same = same and g.biz.has(id) and int(g.biz[id]["stage"]) == int(stages[id][0]) and int(g.biz[id]["units"]) == int(stages[id][1])
+	_ok(same and absf(g.cash - cash0) <= maxf(1.0, cash0 * 0.001), "with every company and the cash as they were")
+	_ok(absf(g.expansion_left("taxi") - left) < 5.0 and g.expansion_total("taxi") >= g.expansion_left("taxi"), "its build goes on as before (%d s, was %d)" % [int(g.expansion_left("taxi")), int(left)])
+	g.biz["taxi"]["exp_until"] = 0.0
+
+
+func _turned_elsewhere() -> void:
+	## The phone turned sideways on another tab: Earn still has its tower.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g.cash = 100.0
+	for t in [1, 4]:
+		for sz in [[Vector2i(390, 844), Vector2i(844, 390)], [Vector2i(320, 568), Vector2i(568, 320)]]:
+			root.size = sz[0]
+			main.show_page(0)
+			await _settle(0.7)
+			main.show_page(t)
+			await _settle(0.7)
+			root.size = sz[1]
+			await _settle(0.8)
+			main.show_page(0)
+			await _settle(0.7)
+			var e = main._pages[0]
+			_ok(e._card.is_visible_in_tree() and e._card.size.y > 60.0, "turned to %s on tab %d: Earn has its tower (Next row %s, tower %s %s)" % [sz[1], t, e._next.visible, e._card.visible, e._card.size])
+	root.size = Vector2i(390, 844)
+	main.show_page(0)
+	await _settle(0.5)
