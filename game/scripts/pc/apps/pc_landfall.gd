@@ -64,7 +64,11 @@ const TIPS := [
 const HUD_S := 0.25          # the bar, names and troops: 4 times a second at most
 const CARD_W := 360.0        # the end card's widest
 const HOME_W := 520.0        # the home column's widest (a big computer window centres it)
-const LOW_FILL := 0.25        # under this share of the cap the status line says growth is slow
+const LOW_FILL := 0.4         # a tap from under this share of the cap may be told to wait (docs/BALANCE.md, the plain tapper)
+const LOW_LEFT := 0.25        # and so may one that leaves less than this
+const LOW_EVERY := 5          # the first such tap of a match, then one in this many
+const LOW_WORDS := "Wait until half full: troops grow fastest"
+const TIP_HALF := 2           # the tip about half full, shown on its own in the first Normal match
 const HOLD_MS := 400         # after the screen changes under the finger, its new buttons wait this long
 const SAY_MS := 3500         # a message on the status line, before it goes back to the hint
 const BREAK_MS := 3000       # a second tap within this breaks a truce
@@ -88,6 +92,8 @@ var truce_mode := false
 var _struck_ms := -100000    # when you last fired
 var strike_mode := false     # a strike is armed: tap a target inside the ring
 var tip_i := -1              # the tip showing, -1 none
+var tip_one := false         # only that tip, not the rest after it
+var _low_taps := 0           # taps this match that sent from a low store
 var finished := false        # lf_finish was called for this match
 var paid := {}               # what lf_finish returned
 var status := ""
@@ -653,6 +659,7 @@ func _build_match() -> void:
 	tv.add_child(troops_l)
 	troop_bar = LfProfile.Bar.new()
 	troop_bar.name = "TroopBar"
+	troop_bar.mark = 0.5   # troops grow fastest about here
 	troop_bar.custom_minimum_size.y = 6
 	tv.add_child(troop_bar)
 	growth_l = UI.label("", Kit.fs_caption(), UI.sub())
@@ -1641,6 +1648,10 @@ func start_match(d: String, from: Control) -> void:
 	_pick_waits = int(Game.lf_stats()["played"]) <= 1   # lf_start has counted this one
 	_say("")
 	tip_i = 0 if d == "easy" and not Game.lf_tutorial_seen() else -1
+	tip_one = d == "normal" and not Game.lf_half_seen()
+	if tip_one:
+		tip_i = TIP_HALF
+	_low_taps = 0
 	_show("play")
 	_show_tip()
 	_update_pick()
@@ -2044,12 +2055,15 @@ func _on_map(cell: int, at: Vector2) -> void:
 		_break_tap(view)
 		return
 	var est := aim_words(target, cell)
+	var low: bool = sim.troops(1) < sim.cap(1) * LOW_FILL
 	if sim.attack(1, target, send_frac()):
 		Kit.tick()
 		aim = target
 		aim_cell = cell
-		var low: bool = sim.troops(1) < sim.cap(1) * LOW_FILL
-		_say(est.replace("Send ", "Sent ") + (". Low troops grow slowly" if low else ""))
+		if low or sim.troops(1) < sim.cap(1) * LOW_LEFT:
+			_low_taps += 1
+			low = _low_taps % LOW_EVERY == 1
+		_say(LOW_WORDS if low else est.replace("Send ", "Sent "))
 		_refresh_hud()
 	elif sim.attack_count(1) >= LfSim.ATTACK_CAP and not sim.attacking(1, target):
 		_no(view, "%d attacks at once at most" % LfSim.ATTACK_CAP)
@@ -2621,7 +2635,7 @@ func key(code: int) -> bool:
 	return true
 
 
-# ---- tips (the first Easy match) --------------------------------------------------
+# ---- tips (the first Easy match, and one in the first Normal match) --------------------------------------------------
 
 func tip_text(i: int) -> String:
 	var t := String(TIPS[i])
@@ -2635,7 +2649,7 @@ func _show_tip() -> void:
 	if tip_i < 0 or _picking():
 		return
 	tip_l.text = tip_text(tip_i)
-	tip_n.text = tx("%d of %d · Tap to go on" % [tip_i + 1, TIPS.size()])
+	tip_n.text = tx("Tap to go on" if tip_one else "%d of %d · Tap to go on" % [tip_i + 1, TIPS.size()])
 	_fit_overlays.call_deferred()
 
 
@@ -2643,6 +2657,12 @@ func next_tip() -> void:
 	if tip_i < 0:
 		return
 	Kit.tick()
+	if tip_one:
+		tip_one = false
+		tip_i = -1
+		Game.lf_set_half_seen()
+		_show_tip()
+		return
 	tip_i += 1
 	if tip_i >= TIPS.size():
 		tip_i = -1

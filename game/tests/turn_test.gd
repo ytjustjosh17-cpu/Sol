@@ -259,6 +259,14 @@ func _busy(pg, id: String) -> bool:
 	return pg.is_busy()
 
 
+func _own_stop(pg) -> bool:
+	## Autoplay stopped for its own reason (free spins, a big win, a jackpot), not the turn.
+	var r: Dictionary = pg._last
+	var feature: bool = not (r.get("feature", {}) as Dictionary).is_empty() or int(r.get("free_spins", 0)) > 0 or int(r.get("awarded", 0)) > 0
+	var big: bool = float(r.get("total", 0.0)) >= Data.AUTO_STOP_BIG_X * maxf(1.0, float(r.get("bet", 1.0e300)))
+	return not pg.auto_on and (feature or big or float(pg.last_jp) > 0.0)
+
+
 func _start_round(pg, id: String) -> bool:
 	match id:
 		"classic", "neon", "vault":
@@ -388,7 +396,7 @@ func _casino() -> void:
 			var live: bool = main._stack.size() == 1 and main._stack.back() == pg
 			# Autoplay goes on spending; every other stake and win is already fixed.
 			var money_ok: bool = auto or absf(g.chips() - chips) < 0.01
-			var going := _state(pg, id) == state
+			var going := _state(pg, id) == state or (auto and _own_stop(pg))
 			if not waits and not auto:
 				going = not first or _busy(pg, id)   # a short animation may end by itself later
 			_ok(live and going and money_ok, "%s: the turn to %s leaves the round alone (%s, chips %.0f of %.0f)" % [id, sz, _state(pg, id) if _state(pg, id) != "" else str(_busy(pg, id)), g.chips(), chips])

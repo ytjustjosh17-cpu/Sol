@@ -979,6 +979,28 @@ Normal, keen creator and greedy miner robots never rebirth, so they are unchange
 | Island | 78 / 276 s | 94 / 243 s | 59 / 302 s | 74 / 302 s | 26 / 323 s | 55 / 330 s |
 | Archipelago | 69 / 466 s | 93 / 392 s | 59 / 503 s | 83 / 477 s | 18 / 474 s | 52 / 533 s |
 
+**The plain tapper (round 8).** A simulated player who leaves the troop bar at 30%, taps open land first, then the weakest neighbour. 200 matches a row (seeds from 9000), win %:
+
+| A tap every | Island Easy | Island Normal | Island Hard | Archipelago Easy | Archipelago Normal | Archipelago Hard |
+|---|---|---|---|---|---|---|
+| 1 s | 52 | 1 | 0 | 18 | 0 | 0 |
+| 2 s | 94 | 2 | 0 | 77 | 0 | 0 |
+| 3 s | 100 | 5 | 0 | 100 | 1 | 0 |
+| 5 s | 84 | 24 | 7 | 98 | 8 | 1 |
+| 8 s | 84 | 60 | 30 | 56 | 48 | 14 |
+| 12 s | 86 | 51 | 24 | 72 | 31 | 10 |
+
+The same tapper, a tap every 3 s, but only when the store is at least this full:
+
+| Waits for | Island Easy | Island Normal | Island Hard | Archipelago Easy | Archipelago Normal | Archipelago Hard |
+|---|---|---|---|---|---|---|
+| never waits | 100 | 5 | 0 | 100 | 1 | 0 |
+| 25% full | 65 | 38 | 13 | 40 | 26 | 7 |
+| 40% full | 88 | 64 | 28 | 76 | 55 | 18 |
+| 50% full | 92 | 63 | 37 | 84 | 54 | 26 |
+
+Easy forgives constant tapping (probably `mercy`; not measured with it off), Normal does not. No difficulty was changed: the game now says to wait. A tap from under 40% full, or one that leaves under 25%, says "Wait until half full: troops grow fastest" (the first such tap of a match, then one in five), and a player's first Normal match opens with the half full tip (`counters.lf_half`), and the bar under your troop count has a mark at half.
+
 No match ends in the first minute and none stalls; eager (sends whenever it can) wins Easy about 50% on the island and 30% on the Archipelago, never knocked out. About 0.1 s a small match and 0.25 s a large one, headless.
 
 Landfall is a land-grab strategy app on the PC (PLAN_1.11.md). Its money, all in `Data.LF_*`, rules in `game_state.gd` ("Landfall (1.11)"):

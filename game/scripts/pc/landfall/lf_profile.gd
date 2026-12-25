@@ -262,16 +262,23 @@ func _stats(d: Dictionary) -> void:
 class Bar:
 	extends Control
 	var value := 0.0
+	var mark := -1.0   # a tick at this share, taller than the bar (-1: none)
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		custom_minimum_size = Vector2(0, 8)
+
+	func mark_rect() -> Rect2:
+		return Rect2(roundf(size.x * mark) - 1.0, size.y * 0.5 - 5.0, 2.0, 10.0)
 
 	func _draw() -> void:
 		var tr := Rect2(Vector2(0, size.y * 0.5 - 3.0), Vector2(size.x, 6.0))
 		draw_colored_polygon(UI.rounded_rect_poly(tr, 3.0), UI.track())
 		if value > 0.0:
 			draw_colored_polygon(UI.rounded_rect_poly(Rect2(tr.position, Vector2(maxf(6.0, tr.size.x * clampf(value, 0.0, 1.0)), tr.size.y)), 3.0), LfLook.color(1))
+		if mark >= 0.0:
+			draw_rect(mark_rect().grow_individual(1.5, 0.0, 1.5, 0.0), UI.BG)   # a gap each side, so it shows on the full part too
+			draw_rect(mark_rect(), UI.TEXT)
 
 
 ## A choice chip: its name, a line under it (a level, minutes), a swatch

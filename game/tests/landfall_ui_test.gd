@@ -254,6 +254,7 @@ func _run() -> void:
 		await _round8c(a2)
 		await _close(a2)
 		await _team_daily()
+		await _half_full()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
@@ -316,6 +317,7 @@ func _run() -> void:
 	await _small_screens()
 	await _turns()
 	await _team_daily()
+	await _half_full()
 	await _desk_leaving()
 	await _desk_quit()
 	await _first_and_pay()
@@ -953,6 +955,73 @@ func _playing(app) -> void:
 	app.tip_i = -1
 	app.tip_panel.visible = false
 	await _settle(0.4)
+
+
+func _half_full() -> void:
+	## Round 8: the first Normal match says to wait until half full, once; a
+	## tap from a low store says it too, the first time and then one in five.
+	g.lf_set_map("island")
+	g.counters.erase("lf_half")
+	var wins: Dictionary = g.lf["wins"].duplicate()
+	g.lf["wins"]["normal"] = 0
+	var app = await _open()
+	for go in 2:
+		g.lf["open"] = {}
+		app.start_match("normal", null)
+		app.sim.begin()
+		app._after_pick()
+		await _settle(0.6)
+		if go == 0:
+			_ok(app.tip_panel.is_visible_in_tree() and app.tip_l.text == app.tip_text(app.TIP_HALF) and "half full" in app.tip_l.text and app.tip_n.text == app.tx("Tap to go on"), "the first Normal match opens with the half full tip (%s)" % app.tip_l.text)
+			await _click(app.tip_panel)
+			_ok(app.tip_i == -1 and not app.tip_panel.visible and g.lf_half_seen() and float(g._code_dict()["counters"].get("lf_half", 0.0)) == 1.0, "one tap closes it, and it is saved as seen")
+		else:
+			_ok(app.tip_i == -1 and not app.tip_panel.visible, "the next Normal match has no tip")
+	g.lf["wins"]["normal"] = 1
+	g.counters.erase("lf_half")
+	_ok(g.lf_half_seen(), "someone who has won on Normal never gets it")
+	g.counters["lf_half"] = 1.0
+	g.lf["wins"] = wins
+	var sim = app.sim
+	var cell := -1
+	for i in sim.w * sim.h:
+		if sim.owner[i] == 0 and sim.can_walk(1, i):
+			for j in sim.neighbours(i):
+				if sim.owner[j] == 1:
+					cell = i
+	app.set_process(false)
+	sim._tr[1] = sim.cap(1) * 0.55
+	app._on_map(cell, app.view.cell_pos(cell))
+	_ok(app.status.begins_with("Sent "), "a tap from over half full isn't told to wait (%s)" % app.status)
+	var said: Array = []
+	for k in 11:
+		sim._tr[1] = sim.cap(1) * 0.35
+		app._on_map(cell, app.view.cell_pos(cell))
+		said.append(app.status == app.LOW_WORDS)
+	_ok(said == [true, false, false, false, false, true, false, false, false, false, true], "from a low store it is, on the first tap and then one in five (%s)" % str(said))
+	if not desk:
+		var was: Vector2i = root.size
+		root.size = Vector2i(320, 568)
+		await _settle(0.6)
+		app._say(app.LOW_WORDS)
+		await process_frame
+		await process_frame
+		var l: Label = app.status_l
+		var wide: float = l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+		_ok(l.get_line_count() == 1 and wide <= l.size.x + 0.5 and l.get_global_rect().end.x <= root.get_visible_rect().size.x + 0.5, "the words fit the narrowest phone on one line (%.0f wide in %.0f, ends at %.0f of %.0f)" % [wide, l.size.x, l.get_global_rect().end.x, root.get_visible_rect().size.x])
+		sim._tr[1] = sim.cap(1) * 0.7
+		app._refresh_hud()
+		await process_frame
+		var bar = app.troop_bar
+		var mr: Rect2 = bar.mark_rect()
+		_ok(bar.is_visible_in_tree() and absf(mr.get_center().x - bar.size.x * 0.5) <= 1.0 and mr.size.x >= 2.0 and mr.size.y > 6.0 and bar.size.x >= 60.0, "the bar under your troops has a tick at half, taller than the bar (%s in %s)" % [mr, bar.size])
+		if DisplayServer.get_name() != "headless" and OS.has_environment("HALF_SHOT"):
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("HALF_SHOT"))
+		root.size = was
+		await _settle(0.6)
+	app.set_process(true)
+	await _close(app)
 
 
 func _team_daily() -> void:
