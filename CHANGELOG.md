@@ -2,6 +2,9 @@
 
 ## Bug hunt round 9: saves, clocks and windows
 
+Earn and Business
+- Managers: a build your manager starts while you're away now moves on only during your paid time away, then waits for you.
+
 Saves and clocks
 - If a save is damaged and an older copy opens, Sol asks which game to keep instead of replacing the newer one in the cloud.
 - If a device loses your save, Saves offers your last cloud game.
