@@ -23,7 +23,7 @@ func build() -> void:
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
 	# 1.10 A5: a linked game's cloud rows come first (they were below the fold).
-	var cloud_first := CloudSave.on() and not CloudSync.link().is_empty()
+	var cloud_first := CloudSave.on() and (not CloudSync.link().is_empty() or CloudSync.last_code() != "")   # (or a lost game waits there)
 	# A phone or tablet: Games on the left, the copies (and file, cloud) on
 	# the right when wide (one stretched column read thin); one column on a
 	# phone, the same as before. A computer keeps its one column.
@@ -185,6 +185,15 @@ func _cloud_fill() -> void:
 		_wrap(ch)
 		ch.pressed.connect(func(): choose_sheet())
 		_cloud_card.add_child(ch)
+		separator(_cloud_card)
+	var last := CloudSync.last_code()
+	if last != "":
+		var lr := Row.new("download", "", true)
+		lr.name = "CloudLast"
+		lr.set_texts("Your last game is in the cloud", "The save here was lost. Tap to get it back")
+		_wrap(lr)
+		lr.pressed.connect(func(): _cloud_fetch(last))
+		_cloud_card.add_child(lr)
 		separator(_cloud_card)
 	if CloudSync.renewed():
 		var nw := Row.new("update", "", false)
@@ -378,7 +387,9 @@ static func _cloud_fetch(text: String) -> void:
 		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.\n\n" + NO_AWAY, [
 			{"text": "Cancel", "style": "secondary", "default": true},
 			{"text": "Restore", "style": "primary", "call": func():
-				if Game.restore_code(value, CloudSync.fetched_newer(code), CloudSync.fell() if CloudSync.fetched_newer(code) else 0.0):   # r7: newer play under this game's own code
+				# (Bets made before a game was lost here went with it: they don't hold its cloud save back.)
+				var lost := code == CloudSync.last_code()
+				if Game.restore_code(value, lost or CloudSync.fetched_newer(code), CloudSync.lost_at() if lost else (CloudSync.fell() if CloudSync.fetched_newer(code) else 0.0)):   # r7: newer play under this game's own code
 					CloudSync.adopt(code)   # this device now keeps the same code up to date
 					Kit.haptic("success")
 					Kit.toast("Progress restored", true)

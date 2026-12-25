@@ -301,6 +301,14 @@ func _guard_tick() -> float:
 	return t
 
 
+func guard_time_of(game: String) -> float:
+	## The restore guard's time for a game that isn't open: now, or its own
+	## last mark when that is later (its clock ran ahead).
+	_guard_load()
+	var v = _guard.get(game + "@", 0.0) if game.is_valid_int() else 0.0
+	return maxf(now(), float(v) if _num(v) else 0.0)
+
+
 func _guard_ahead(started: float) -> float:
 	## How far codes of this game run ahead of this device's guard clock
 	## ("<id>+"). A game brought here from a device with a fast clock keeps
@@ -1787,6 +1795,8 @@ func _pick_save() -> Dictionary:
 		load_notice = "Save damaged. Kept a copy. Restore from a backup code?"
 		_guard = {}
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GUARD_PATH))
+	if seen or not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(_bin_dir(slot))):
+		fell = {"lost": true}   # (a slot whose game was deleted lost nothing)
 	return {}
 
 
