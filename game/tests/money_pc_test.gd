@@ -797,6 +797,16 @@ func _late_replies() -> void:
 	await _ask(func(cb): cs.keep_both(cb))
 	_ok(String(CloudSync.link().get("code", "")) == "MNPQRSTVWX" and not CloudSync.renewed(), "cloud: Keep both's new code isn't called an old one that ran out")
 	CloudSync.set_link(one, true, 1)
+	# Restore from a code: the question says time away isn't paid.
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	FakeCloud.held = {one: {"data": g.backup_code(), "n": 5, "id": "x"}}
+	SavesPage._cloud_fetch(one)
+	await create_timer(0.8).timeout
+	var asks = kit._stack.back()["root"] if not kit._stack.is_empty() else null
+	_ok(asks != null and _has_text(asks, "Restore?") and _has_text(asks, SavesPage.NO_AWAY), "cloud: Restore? says time away isn't paid")
+	while kit.close_top():
+		await create_timer(0.3).timeout
 
 
 func _button(n: Node, t: String) -> Button:
