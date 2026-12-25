@@ -643,6 +643,8 @@ func _r10_lost() -> void:
 	var code := "ABCDEFGHJK"
 	var gone_all := func(text: String):
 		g._wipe_dir(g.ring_dir())
+		for f in g.pre_update_files(g.slot_dir):   # another suite's, from before an update: the game opens those too
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(String(f["path"])))
 		for p in [g.SAVE_PATH, g.SAVE_BAK]:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 			if text != "":
