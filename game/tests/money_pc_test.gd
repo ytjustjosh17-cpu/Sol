@@ -630,7 +630,8 @@ func _saves_row(n: String) -> bool:
 	var pg := SavesPage.new()
 	main.push(pg)
 	await create_timer(0.8).timeout
-	var there := pg.find_child(n, true, false) != null
+	var row := pg.find_child(n, true, false) as Control
+	var there := row != null and row.global_position.y < 420.0   # near the top, in sight on a small phone
 	main.pop()
 	await create_timer(0.5).timeout
 	return there

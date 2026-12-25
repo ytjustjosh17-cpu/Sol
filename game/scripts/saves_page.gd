@@ -23,7 +23,7 @@ func build() -> void:
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
 	# 1.10 A5: a linked game's cloud rows come first (they were below the fold).
-	var cloud_first := CloudSave.on() and not CloudSync.link().is_empty()
+	var cloud_first := CloudSave.on() and (not CloudSync.link().is_empty() or CloudSync.last_code() != "")   # (or a lost game waits there)
 	# A phone or tablet: Games on the left, the copies (and file, cloud) on
 	# the right when wide (one stretched column read thin); one column on a
 	# phone, the same as before. A computer keeps its one column.
