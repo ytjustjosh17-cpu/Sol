@@ -47,7 +47,7 @@ func _series() -> Array:
 		var a: Array = p
 		if float(a[0]) >= cutoff and a.size() > field:
 			out.append([float(a[0]), float(a[field])])
-	out.append([Game.now(), Game.net_worth() if field == 1 else Game.income_per_hour])
+	out.append([Game.now(), Game.net_worth() if field == 1 else Game.income_shown_h()])
 	# Long histories: thin out to about 160 points (fast to draw).
 	if out.size() > 160:
 		var step := float(out.size()) / 160.0

@@ -8645,8 +8645,18 @@ func cap_biz_h() -> float:
 func income_shown_h() -> float:
 	## V2: the income an hour Earn and Stats show: companies, dividends and
 	## rent, plus what videos pay an hour now (views and merch; sponsors are
-	## one-off). Display only: rewards, caps and loans still use income_per_hour.
-	return safe_money(income_per_hour + video_pay_per_hour())
+	## one-off) and a Rush while it runs (r11: it paid double and no figure
+	## said so). Display only: rewards, caps and loans still use income_per_hour.
+	return safe_money(income_per_hour + video_pay_per_hour() + (rush_per_hour() if rush_active() else 0.0))
+
+
+func business_shown_h() -> float:
+	## Company income as shown: with a Rush while it runs.
+	return safe_money(business_per_hour() + (float(rush_parts()[0]) if rush_active() else 0.0))
+
+
+func rent_shown_h() -> float:
+	return safe_money(rent_per_hour() + (float(rush_parts()[1]) if rush_active() else 0.0))
 
 
 func recalc() -> void:
@@ -9499,7 +9509,13 @@ func calendar_state() -> Dictionary:
 		var amt := float(w["amount"]) if not w.is_empty() else (float(paid_v) if paid_v is float or paid_v is int else calendar_money(i))
 		out.append({"label": "Rush" if kind == "rush" else money_short(amt), "money": amt, "kind": kind,
 			"done": i < box or (i == box and filled), "waiting": not w.is_empty()})
-	return {"box": box, "today": filled, "ready": _cal_waiting() > 0, "rewards": out, "week": wk}
+	# The box after today's. Past the last one it is next week's first: what it
+	# would pay, not what this week's did (r11).
+	var after := (box + 1) % out.size()
+	var next := String(out[after]["label"])
+	if after == 0 and String(Data.CAL_REWARDS[0][1]) == "cash":
+		next = money_short(calendar_money(0))
+	return {"box": box, "today": filled, "ready": _cal_waiting() > 0, "rewards": out, "week": wk, "next_box": after, "next": next}
 
 
 func _cal_waiting() -> int:
@@ -14864,11 +14880,17 @@ func rush_per_hour() -> float:
 	## What a sun's Rush adds an hour: its x2 on companies and rent, added to
 	## the business x2 and Landfall's x2 when they run (x2 + x2 + x2 = x6),
 	## never dividends.
+	var p := rush_parts()
+	return safe_money(float(p[0]) + float(p[1]))
+
+
+func rush_parts() -> Array:
+	## rush_per_hour as [companies, rent].
 	var ib: Array = [2.0] if ibost_active() else []
 	var lfx: Array = [Data.LF_BOOST_MULT] if lf_boost_active() else []
 	var bb := float(_income_parts.get("biz", 0.0)) / (2.0 if ibost_active() else 1.0)
 	var r := float(_income_parts.get("rent", 0.0))
-	return safe_money(bb * (boost_sum(ib + lfx + [2.0]) - boost_sum(ib + lfx)) + r * (boost_sum(lfx + [2.0]) - boost_sum(lfx)))
+	return [bb * (boost_sum(ib + lfx + [2.0]) - boost_sum(ib + lfx)), r * (boost_sum(lfx + [2.0]) - boost_sum(lfx))]
 
 
 func income_boosts() -> Array:

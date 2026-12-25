@@ -201,6 +201,9 @@ func _sync_orientation() -> void:
 	if absf(root.content_scale_factor - s) > 0.0005:
 		root.content_scale_factor = s
 	_orient_busy = false
+	# r11: inside the window's own resize the engine ends by sharpening text
+	# for the scale from before it, so after a turn all text stayed soft.
+	_resharpen.call_deferred()
 	px_per_unit = s
 	units = u
 	var note := "%.3f" % s
@@ -216,6 +219,15 @@ func _sync_orientation() -> void:
 		_pw_queued = true
 		_emit_resized.call_deferred()
 	_refit_sheets.call_deferred()
+
+
+func _resharpen() -> void:
+	var ts := TextServerManager.get_primary_interface()
+	if absf(ts.font_get_global_oversampling() - px_per_unit) < 0.001:
+		return
+	_orient_busy = true
+	get_tree().root.content_scale_factor = px_per_unit   # the engine works it out again
+	_orient_busy = false
 
 
 var _last_pw := -1.0
