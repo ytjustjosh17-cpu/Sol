@@ -187,6 +187,21 @@ func _run() -> void:
 		var up_add: String = "+%s /h" % g.money_short(up_more) + String(load("res://scripts/business_page.gd").back_text(float(g.biz_up_next("shop")["cost"]), up_more)).replace(" · ", "
 ")   # (the page's own words: payback on its own line on a phone)
 		_ok(bd._up_change.text == up_add and bd.find_child("UpgradeInfo", true, false) != null, "%s: card shows what the upgrade adds (%s)" % [tag, bd._up_change.text])
+		# One buy, one payback: +1 just before a milestone says what Compare says.
+		var shop_was: Dictionary = (g.biz["shop"] as Dictionary).duplicate(true)
+		g.biz["shop"]["stage"] = 5
+		g.biz["shop"]["units"] = 23
+		g.recalc()
+		bd.refresh()
+		var bpg = load("res://scripts/business_page.gd")
+		var said := ""
+		for d in g.compare_options(60):
+			if String(d["o"][1]) == "unit" and String(d["o"][2]) == "shop" and d.has("run_n"):
+				said = "back in " + bpg.payback_text(float(d["hours"]), 1.0)
+		_ok(bd._buy_n() <= 1 and said != "" and bd._unit_note.text.replace("\u00a0", " ").contains(said), "%s: one payback: the +1 line says Compare's figure (%s, %s)" % [tag, bd._unit_note.text, said])
+		g.biz["shop"] = shop_was
+		g.recalc()
+		bd.refresh()
 		bd.scroll.ensure_control_visible(bd._up_btn)
 		await create_timer(0.3).timeout
 		_ok(_on_screen(bd._up_btn, land), "%s: upgrade button fits the screen" % tag)

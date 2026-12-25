@@ -886,7 +886,7 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 		# Phone: one fact, what this buy adds; the sheet behind the title has the rest.
 		var gain := BusinessPage.unit_gain(id, shown) - inc_before
 		var bc := Game.bulk_cost(id, shown)
-		_unit_note.text = "Adds +%s /h" % Game.money_short(gain) + BusinessPage.back_text(bc, gain)
+		_unit_note.text = "Adds +%s /h" % Game.money_short(gain) + (BusinessPage.unit_back_text(id) if shown == 1 else BusinessPage.back_text(bc, gain))
 		if Game.cash < bc:
 			# A greyed +1 says why (a3 M16): when you can afford it.
 			# The wait sits inside the price ("+1 · £1.73M · in 3 h"); no wait to give: say what is missing.
@@ -1727,24 +1727,25 @@ func _d_next() -> Dictionary:
 	## The single best next step, from the same sum as Business's Next buy
 	## (BusinessPage.next_buy), so the table and this page name one step.
 	## Fully expanded and full: the next upgrade step instead.
-	## {what, text, cost, gain}
+	## {what, text, cost, gain, hours, run_to}
 	var nb := BusinessPage.next_buy(id)
 	var stage := int(Game.biz[id]["stage"])
 	var cost := float(nb["cost"])
 	var gain := float(nb["gain"])
 	match String(nb["what"]):
 		"unit":
-			return {"what": "unit", "cost": cost, "gain": gain,
+			return {"what": "unit", "cost": cost, "gain": gain, "hours": nb["hours"], "run_to": nb["run_to"],
 				"text": "Buy 1 unit · %s" % Game.money_short(cost)}
 		"expand":
-			return {"what": "expand", "cost": cost, "gain": gain,
+			return {"what": "expand", "cost": cost, "gain": gain, "hours": nb["hours"],
 				"text": "Expand to stage %d · %s" % [stage + 1, Game.money_short(cost)]}
 		"building":
 			return {"what": "building", "cost": 0.0, "gain": 0.0,
 				"text": "Expanding to stage %d · %s left" % [stage + 1, BusinessPage.clk(float(nb["left"]))]}
 	var nx: Dictionary = Game.biz_up_next(id)
 	if not nx.is_empty() and bool(nx["ready"]):
-		return {"what": "upgrade", "cost": float(nx["cost"]), "gain": Game.biz_income_after_up(id) - Game.biz_income(id),
+		var ug := Game.biz_income_after_up(id) - Game.biz_income(id)
+		return {"what": "upgrade", "cost": float(nx["cost"]), "gain": ug, "hours": float(nx["cost"]) / ug if ug > 0.0 else INF,
 			"text": "Buy %s · %s" % [String(nx["name"]), Game.money_short(float(nx["cost"]))]}
 	return {"what": "none", "cost": 0.0, "gain": 0.0, "text": "Fully built"}
 
@@ -1759,8 +1760,7 @@ func _d_refresh_main() -> void:
 		_d_main.text = String(nx["text"])
 	_d_main_bar.visible = what == "building"
 	_d_main_what = what
-	var pay := BusinessPage.payback_text(cost, gain)
-	_d_main_pay.text = ("Pays back in " + pay) if pay != "" else ""
+	_d_main_pay.text = BusinessPage.pays_text(nx)
 	var adds := ""
 	match what:
 		"unit", "upgrade":

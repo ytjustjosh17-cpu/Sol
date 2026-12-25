@@ -1362,7 +1362,7 @@ The fix (`game_state.gd`, Smart spend):
 
 - `_smart_pick()`: the bank, coin locks and PC parts (`SMART_PARK`) only take cash once no affordable buy that raises income pays back within `SMART_PARK_H` (168 h), or when one parks faster than every income buy. Otherwise the quickest payback, as before.
 - `_smart_office()`: only Better managers, priced by the income it adds.
-- `_smart_unit_opt()`: the next unit's payback is the better of the unit alone and the run of units to the next milestone (their prices over what they add with it).
+- `_smart_unit_opt()`: the next unit's payback is the better of the unit alone and the run of units to the next milestone (their prices over what they add with it). Since 1.12.20 that sum is `Game.unit_payback()`, and Business's table, its best next step, the company page and Compare all read it, so one buy has one payback.
 - `smart_gain_h` (the shown income after less before, `income_shown_h()`) and `smart_later_h` (what started expansions add once built, `expand_gain()`) after every press; the toast reads them (`smart_summary()`, `smart_gain_text()`): "Spent £1.2B: +£12.4M/h" on a phone, "... 3 companies, shares. +£12.4M/h, +£3M/h when built" wider, "Banked £5T. Income the same" when it only parked.
 - `smart_preview()`: the press itself in a dry mode (buys change only the records, parking only takes cash off its cap), then every record is put back. The sheet's "Next press: £1.2B for +£12.4M/h" reads it. Smoke `_smart_income` compares it with the real press (within 0.1%; equal on every case tried), checks the preview changes nothing, the expansion's "when built" number, the pick rule, the milestone run, and the text at £0, £736B and £999Qa (a phone's toast at most 304 px).
 

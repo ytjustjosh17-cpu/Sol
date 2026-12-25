@@ -950,7 +950,7 @@ const SPARE := "New points buy Mastery ranks."
 
 
 static func buys_line(points: int) -> String:
-	## "With 24 points: 3 nodes, like Sol Casino": what you could buy after a rebirth.
+	## "With 24 points: 3 nodes, including Sol Casino": what you could buy after a rebirth.
 	if tree_complete():
 		return SPARE
 	var plan := buy_plan(points)
@@ -968,7 +968,7 @@ static func buys_line(points: int) -> String:
 	var total := free + maxi(0, points)
 	# D9: the confirm says "Rebirth for 47 points", so show the unspent one apart: "47 + 1 unspent".
 	var who := ("With %s" % pts(total)) if free <= 0 or points <= 0 else "With %s + %s unspent" % [Game.group(points), Game.group(free)]
-	return "%s: %s, %s%s" % [who, _nodes_word(plan.size()), "" if plan.size() == 1 else "like ", nm.replace(" ", "\u00a0")]   # the name stays on one line
+	return "%s: %s, %s%s" % [who, _nodes_word(plan.size()), "" if plan.size() == 1 else "including ", nm.replace(" ", "\u00a0")]   # the name stays on one line
 
 
 func _do_rebirth() -> void:

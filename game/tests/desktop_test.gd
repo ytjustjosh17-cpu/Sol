@@ -1710,6 +1710,61 @@ func _menu_item(prefix: String) -> Button:
 	return null
 
 
+func _one_payback() -> void:
+	## One buy, one payback: Business's table and its best next step and the
+	## company's page say what Compare says, also just before a milestone (the
+	## table said 8h 52m for a unit Compare gave 3h 32m).
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	main.show_page(1)
+	await _settle(0.4)
+	var t = main._pages[1].get("_d_table")
+	var keep: Dictionary = g.biz.duplicate(true)
+	var cash0: float = g.cash
+	var pm: Node.ProcessMode = g.process_mode
+	g.biz["shop"]["stage"] = 5
+	g.biz["shop"]["units"] = 23
+	g.biz["shop"]["exp_until"] = 0.0
+	g.cash = 1.0e15
+	g.recalc()
+	g.process_mode = Node.PROCESS_MODE_DISABLED   # income holds still while the screens are compared
+	main.page(1).refresh()
+	await _settle(0.2)
+	var checked := 0
+	var run_seen := false
+	var seen := {}
+	var best := ""
+	for d in g.compare_options(60):
+		var o: Array = d["o"]
+		if not String(o[1]) in ["unit", "expand"]:
+			continue
+		var id := String(o[2])
+		var want: String = UI.dur(float(d["hours"]) * 3600.0)
+		var got := _table_cell(t, id, "pay")
+		if best == "":
+			best = want
+		if not seen.has(id):
+			seen[id] = want
+			checked += 1
+			run_seen = run_seen or (id == "shop" and d.has("run_n"))
+			_ok(got == want, "one payback: Business's table says what Compare says for %s (%s, %s)" % [id, got, want])
+	_ok(checked >= 1 and run_seen, "one payback: a unit just before a milestone was compared (%d companies)" % checked)
+	_ok(main.page(1)._d_next_pay.text.ends_with("back in " + best), "one payback: the best next step says Compare's quickest (%s, %s)" % [main.page(1)._d_next_pay.text, best])
+	await _push(BusinessDetail.new("shop"))
+	await _settle(0.3)
+	var bd = main._stack.back()
+	bd.refresh()
+	_ok(bd._d_main_pay.text.ends_with("back in " + String(seen.get("shop", "?"))), "one payback: the company's page says it too (%s, %s)" % [bd._d_main_pay.text, seen.get("shop", "?")])
+	await _close_all()
+	g.process_mode = pm
+	for id in keep:
+		g.biz[id].merge(keep[id], true)
+	g.cash = cash0
+	g.recalc()
+	main.page(1).refresh()
+	await _settle(0.2)
+
+
 func _next_buy_paid() -> void:
 	## Business's table: the Next buy shown is what a unit or an expansion
 	## costs when bought from the row's right-click menu.
@@ -3463,6 +3518,7 @@ func _run() -> void:
 	await _shrinks()
 	await _shell_apis()
 	await _next_buy_paid()
+	await _one_payback()
 	await _waking_click()
 	await _earn_keys()
 	await _tip_numbers()
