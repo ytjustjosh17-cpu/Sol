@@ -31,6 +31,7 @@ func _run() -> void:
 	await _cloud_says_busy()
 	await _enter_takes_code()
 	await _double_tap_spends()
+	await _quick_buys_not_slowed()
 	await _term_sheet_follows()
 	_order_on_a_fast_clock()
 	_specialist_rent_said()
@@ -423,6 +424,65 @@ func _double_tap_spends() -> void:
 	await _close_all()
 	for x in [["Buy · £1M", true], ["Hire · £18K", true], ["Open · £5K", true], ["Upgrade · £2M", true], ["Move for £2M", true], ["Buy · 3 points", true], ["Open", false], ["Close", false], ["Start", false]]:
 		_ok(kit.has_method("spends") and kit.spends(x[0]) == x[1], "pop-ups: %s %s" % [x[0], "waits longer" if x[1] else "opens as before"])
+
+
+func _finger(p: Vector2) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		e.global_position = p
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		root.push_input(e, true)
+		await process_frame
+
+
+func _quick_buy(title: String, got: Array, same_spot: bool, ms: int) -> void:
+	## Real presses: a tap opens a Buy pop-up, a second one lands on its
+	## button this long after. same_spot: the first tap was there too.
+	await _finger(Vector2(5, 5))
+	BotPage._buy_sheet(title, "A bot.", 1.0e6, func():
+		got.append(title)
+		return true)
+	var r: Control = kit._stack.back()["root"]
+	var b := _button(r, "Buy · " + g.money_short(1.0e6))
+	while Time.get_ticks_msec() - int(r.get_meta("opened_ms")) < ms:
+		await process_frame
+	var at := b.get_global_rect().get_center()
+	if same_spot:
+		r.set_meta("opened_at", at + Vector2(6, -5))   # where the tap that opened it was
+	await _finger(at)
+	await process_frame
+
+
+func _quick_buys_not_slowed() -> void:
+	## The longer wait is for a double tap only: a finger that moves to Buy is
+	## as quick as ever (OPEN_GUARD_MS), one buy after another.
+	g.cash = 1.0e9
+	var got := []
+	var t0 := Time.get_ticks_msec()
+	for i in 5:
+		await _quick_buy("Quick %d" % i, got, false, 380)
+		await create_timer(0.3).timeout
+	_ok(got.size() == 5, "quick buys: five in a row, each pressed 0.38 s after its pop-up opened, all count (%d, %d ms)" % [got.size(), Time.get_ticks_msec() - t0])
+	await _close_all()
+	got.clear()
+	await _quick_buy("Same spot", got, true, 450)
+	_ok(got.is_empty(), "quick buys: a double tap's second tap, on the same spot, still buys nothing")
+	# The pop-up stays open and its price moves: no new wait.
+	await create_timer(0.6).timeout
+	var r: Control = kit._stack.back()["root"] if not kit._stack.is_empty() else null
+	_ok(r != null, "quick buys: the pop-up is still open")
+	if r != null:
+		var b := _button(r, "Buy · " + g.money_short(1.0e6))
+		b.text = "Buy · " + g.money_short(1.1e6)
+		g.cash += 5.0
+		g.changed.emit()
+		await _finger(b.get_global_rect().get_center())
+		await process_frame
+	_ok(got.size() == 1, "quick buys: a price that has just changed in an open pop-up starts no new wait (%d)" % got.size())
+	await _close_all()
 
 
 func _term_sheet_follows() -> void:

@@ -1066,7 +1066,7 @@ func _on_node(id: String) -> void:
 				Kit.sound("buy")
 				Kit.toast(String(n["name"]) + " bought", true)
 				_view.flash(id)
-				refresh(), "guard_ms": Kit.LOSS_GUARD_MS})   # points spent don't come back: a slow double tap on the map isn't a buy
+				refresh()})
 	elif not Game.node_owned(id) and Game.node_open(id):
 		# Can't afford it yet: say how many more, on a greyed Buy (never a missing button).
 		actions.append({"text": "Need %s more" % pts(cost - Game.rbp_free()), "style": "primary", "disabled": true})
