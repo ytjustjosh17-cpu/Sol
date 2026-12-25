@@ -659,6 +659,7 @@ func _build_match() -> void:
 	tv.add_child(troops_l)
 	troop_bar = LfProfile.Bar.new()
 	troop_bar.name = "TroopBar"
+	troop_bar.mark = 0.5   # troops grow fastest about here
 	troop_bar.custom_minimum_size.y = 6
 	tv.add_child(troop_bar)
 	growth_l = UI.label("", Kit.fs_caption(), UI.sub())

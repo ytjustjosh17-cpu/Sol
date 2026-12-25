@@ -1009,7 +1009,14 @@ func _half_full() -> void:
 		var l: Label = app.status_l
 		var wide: float = l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
 		_ok(l.get_line_count() == 1 and wide <= l.size.x + 0.5 and l.get_global_rect().end.x <= root.get_visible_rect().size.x + 0.5, "the words fit the narrowest phone on one line (%.0f wide in %.0f, ends at %.0f of %.0f)" % [wide, l.size.x, l.get_global_rect().end.x, root.get_visible_rect().size.x])
+		sim._tr[1] = sim.cap(1) * 0.7
+		app._refresh_hud()
+		await process_frame
+		var bar = app.troop_bar
+		var mr: Rect2 = bar.mark_rect()
+		_ok(bar.is_visible_in_tree() and absf(mr.get_center().x - bar.size.x * 0.5) <= 1.0 and mr.size.x >= 2.0 and mr.size.y > 6.0 and bar.size.x >= 60.0, "the bar under your troops has a tick at half, taller than the bar (%s in %s)" % [mr, bar.size])
 		if DisplayServer.get_name() != "headless" and OS.has_environment("HALF_SHOT"):
+			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(OS.get_environment("HALF_SHOT"))
 		root.size = was
 		await _settle(0.6)

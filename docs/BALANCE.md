@@ -984,7 +984,7 @@ The same tapper, a tap every 3 s, but only when the store is at least this full:
 | 40% full | 88 | 64 | 28 | 76 | 55 | 18 |
 | 50% full | 92 | 63 | 37 | 84 | 54 | 26 |
 
-Easy forgives constant tapping (probably `mercy`; not measured with it off), Normal does not. No difficulty was changed: the game now says to wait. A tap from under 40% full, or one that leaves under 25%, says "Wait until half full: troops grow fastest" (the first such tap of a match, then one in five), and a player's first Normal match opens with the half full tip (`counters.lf_half`).
+Easy forgives constant tapping (probably `mercy`; not measured with it off), Normal does not. No difficulty was changed: the game now says to wait. A tap from under 40% full, or one that leaves under 25%, says "Wait until half full: troops grow fastest" (the first such tap of a match, then one in five), and a player's first Normal match opens with the half full tip (`counters.lf_half`), and the bar under your troop count has a mark at half.
 
 No match ends in the first minute and none stalls; eager (sends whenever it can) wins Easy about 50% on the island and 30% on the Archipelago, never knocked out. About 0.1 s a small match and 0.25 s a large one, headless.
 
