@@ -216,7 +216,7 @@ func _rules() -> void:
 	else:
 		lines.append_array(PackedStringArray([
 			"Jackpot %s. Bet %s+ for a 1 in %s chance." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), Game.group(int(round(1.0 / Data.JP_CHANCE)))],
-			"Bet %s+ to win it all. Smaller bets win a share." % Game.money_short(Game.casino_ref_bet()),
+			"Bet %s+ to win it all. Smaller bets win a share." % Game.money_short(Game.jackpot_full_bet()),
 			"%d%% of wins feeds the jackpot." % int(round(Data.JP_TRIM * 100.0)),
 			"No jackpot: " + " and ".join(PackedStringArray(outside)) + ".",
 		]))

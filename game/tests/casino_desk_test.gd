@@ -506,6 +506,9 @@ func _run() -> void:
 			_ok(vp._holds == [true, false, true, false, false], "poker: keys 1 and 3 hold those cards (%s)" % [vp._holds])
 			await _key(KEY_1)
 			_ok(not vp._holds[0], "poker: 1 again frees the card")
+			await _key(KEY_6)   # r8: a slip past the 5 opened another section and lost the hand
+			await _settle(0.8)
+			_ok(lobby.hosted_game() == vp and vp._phase == "hold" and main.get("_current") == 6, "poker: 6 beside the 5 never leaves the hand")
 			vp._on_go()
 			_ok(vp.is_busy() or Motion.reduced(), "poker: busy while the drawn cards turn over")
 			var t_vp := Time.get_ticks_msec()
@@ -729,5 +732,9 @@ func _run() -> void:
 	_ok(pw.contains("Click Suggest holds") and not pw.contains("Tap Suggest holds"), "video poker's rules say Click on a computer")
 	while kit.close_top():
 		await _settle(0.2)
+	lobby.close_game()
+	await _settle(0.5)
+	# No choice in a round gives away how it will go.
+	await load("res://tests/casino_same.gd").run(self, main, _ok)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

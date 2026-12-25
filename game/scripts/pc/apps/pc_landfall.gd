@@ -85,6 +85,7 @@ var phase := "home"          # "home", "profile", "play" or "end"
 var send_pct := 30           # the troop slider, percent (Game.lf_send)
 var build_kind := ""         # a build kind while that build is armed
 var truce_mode := false
+var _struck_ms := -100000    # when you last fired
 var strike_mode := false     # a strike is armed: tap a target inside the ring
 var tip_i := -1              # the tip showing, -1 none
 var finished := false        # lf_finish was called for this match
@@ -201,6 +202,7 @@ var _home_acc := 0.0
 var _say_ms := -100000       # when the status line's message was set
 var _break_ms := -100000     # when a truce break was armed (a second tap breaks)
 var _ally_break_ms := -100000
+var _ally_ask_ms := -100000    # Hard: the first tap on "Ask to ally" says the prize is split
 var _pull_ms := -100000      # when pulling back was armed, and from whom (0 is open land)
 var _pull_p := -1
 var _chip_keys: Array = []   # what the chips show now (rebuilt only on change)
@@ -394,7 +396,7 @@ func _build_home() -> void:
 	home_m = MarginContainer.new()
 	home_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_scroll.add_child(home_m)
-	home_scroll.resized.connect(_fit_home)
+	content.resized.connect(_fit_home)
 	# Three groups: the name and profile, the pickers, today's pay. One column
 	# stacks them; a phone held sideways puts the pickers on the right, first
 	# in view (the strip is only ~140 tall), the rest on the left (_lay_home).
@@ -602,16 +604,17 @@ func _fit_home() -> void:
 	## A wide window centres the column (at most HOME_W across, a third more
 	## in two columns).
 	var pad := AppWindow.pad()
+	var room := content.size.x   # not the home list's: hidden under Profile, it keeps its old size
 	var w := HOME_W * 1.5 if _home_two else HOME_W
-	hero_l.visible = not _home_two or home_scroll.size.x >= 560.0   # a narrow strip keeps the name and the profile in view
-	var side := maxi(pad, int((home_scroll.size.x - w) * 0.5))
+	hero_l.visible = not _home_two or room >= 560.0   # a narrow strip keeps the name and the profile in view
+	var side := maxi(pad, int((room - w) * 0.5))
 	for k in ["margin_left", "margin_right"]:
 		home_m.add_theme_constant_override(k, side)
 	home_m.add_theme_constant_override("margin_top", 8 if _home_two else pad)
 	home_m.add_theme_constant_override("margin_bottom", 8 if _home_two else pad)
 	if play_b == null or profile_back_b == null:
 		return
-	var wide := home_scroll.size.x > HOME_W + pad * 2.0 and not _home_two
+	var wide := room > HOME_W + pad * 2.0 and not _home_two
 	play_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if wide else Control.SIZE_FILL
 	play_b.custom_minimum_size.x = HOME_W if wide else 0.0
 	profile_back_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if wide else Control.SIZE_FILL
@@ -902,6 +905,7 @@ func _apply_short() -> void:
 		status_row.add_child(status_m)
 		match_box.add_child(match_foot)
 	side.visible = on and phase == "play"
+	side_head.visible = side.visible   # a turn mid-match: Back, the status line and Pause live in it
 	_sync_full.call_deferred()
 	growth_l.visible = not on
 	_fit_narrow()   # two lines beside the map; on a narrow window too
@@ -1031,6 +1035,11 @@ func _build_leave() -> void:
 	h.add_child(stay)
 
 
+const SNUG := 3.0            # a build button's side margins
+const LEAVE_HOLD_MS := 700
+var _leave_ms := -100000   # when Back opened "Leave match?"
+
+
 func back_first() -> bool:
 	## Back (or the window's close) mid-match pauses and asks first. Back
 	## again, or Leave, leaves: the match counts as played with no pay. On the
@@ -1047,7 +1056,7 @@ func back_first() -> bool:
 		if Kit.desktop:
 			keep_playing()   # Esc again means "never mind": two quick Escs must not throw the match away
 			return true
-		return false
+		return Time.get_ticks_msec() - _leave_ms < LEAVE_HOLD_MS   # r8: a double tap on Back asks, it never leaves
 	if build_kind != "" or truce_mode or strike_mode:
 		build_kind = ""   # Back first puts down an armed build, truce or strike
 		truce_mode = false
@@ -1059,6 +1068,7 @@ func back_first() -> bool:
 	var cost := leave_cost()
 	leave_l.text = "Leave match? You'll lose this match." + (" It costs %d rank points." % cost if cost > 0 else "")
 	leave_box.visible = true
+	_leave_ms = Time.get_ticks_msec()
 	feed.visible = false   # the question has the map's middle to itself
 	_refresh_hud()
 	view.queue_redraw()
@@ -1087,9 +1097,9 @@ func leave_cost() -> int:
 	if o.is_empty():
 		return 0
 	var paid_match := bool(o.get("full", false)) or bool(o.get("late", false))
-	if not paid_match or Game.now() - float(o.get("at", 0.0)) < Data.LF_MIN_S:
+	if not paid_match or not Game.lf_long_enough():
 		return 0
-	return mini(int(Data.LF_RP_LOSS.get(String(o.get("diff", "")), 0)), int(Game.lf_rank()["pts"]))
+	return mini(Game.lf_quit_cost(String(o.get("diff", ""))), int(Game.lf_rank()["pts"]))
 
 
 func keep_playing() -> void:
@@ -1121,6 +1131,7 @@ func _build_tip() -> void:
 	tip_panel.add_theme_stylebox_override("panel", UI.box(UI.TEXT, Kit.radius(), 16, 10))
 	tip_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	tip_panel.custom_minimum_size.y = 48
+	tip_panel.minimum_size_changed.connect(func(): Kit.layout_soon(_place_tip))
 	tip_panel.visible = false
 	tip_panel.gui_input.connect(func(e: InputEvent):
 		var b := e as InputEventMouseButton
@@ -1259,6 +1270,15 @@ func _build_card() -> void:
 	cv.add_child(replay_b)
 
 
+func _place_tip() -> void:
+	## Again whenever its words wrap anew: a resize measured it a line short.
+	if not tip_panel.visible:
+		return
+	var s := stage.size
+	tip_panel.reset_size()
+	tip_panel.position = Vector2((s.x - tip_panel.size.x) * 0.5, maxf(6.0, s.y - tip_panel.size.y - 12.0))
+
+
 func _fit_overlays() -> void:
 	if stage == null:
 		return
@@ -1268,8 +1288,7 @@ func _fit_overlays() -> void:
 	top_m.visible = not ((_side_on or _small) and card.visible)
 	if tip_panel.visible:
 		tip_panel.custom_minimum_size.x = maxf(0.0, minf(s.x - m * 2.0, CARD_W + 80.0))
-		tip_panel.reset_size()
-		tip_panel.position = Vector2((s.x - tip_panel.size.x) * 0.5, maxf(m * 0.5, s.y - tip_panel.size.y - m))
+		_place_tip()
 	if card.visible:
 		# A short, wide stage lays the card in two columns, buttons in one row.
 		var two := _side_on and s.x >= 460.0
@@ -1609,6 +1628,7 @@ func start_match(d: String, from: Control) -> void:
 	aim = -1
 	aim_cell = -1
 	_break_ms = -100000
+	_ally_ask_ms = -100000
 	_ally_break_ms = -100000
 	_pull_ms = -100000
 	_hud_acc = HUD_S
@@ -1723,12 +1743,16 @@ func _name_of(p: int) -> String:
 func _refresh_hud() -> void:
 	if sim == null:
 		return
+	if strike_mode and not _has_bombard():   # lost while aiming: nothing left to fire
+		_arm_strike(false)
+		_say("You lost your bombard")
+		return
 	time_l.text = clock(sim.time_left())
 	var cap: float = sim.cap(1)
 	troops_l.text = "%s / %s" % [short(sim.troops(1)), short(cap)]
 	troop_bar.value = clampf(sim.troops(1) / maxf(1.0, cap), 0.0, 1.0)
 	troop_bar.queue_redraw()
-	growth_l.text = "Full: send some" if sim.troops(1) >= cap * 0.98 else ("+%s/s" if _tiny else "+%s a second") % rate(sim.growth(1))
+	growth_l.text = _full_words() if sim.troops(1) >= cap * 0.98 else ("+%s/s" if _tiny else "+%s a second") % rate(sim.growth(1))
 	land_l.text = "%d%% land" % int(floor(sim.share(1) * 100.0))
 	gold_l.text = "%s gold +%s/s" % [short(sim.gold(1)), rate(sim.gold_rate(1))]
 	pause_b.set_play(sim.paused)
@@ -1760,6 +1784,7 @@ func _on_pick_start() -> void:
 	if phase != "play" or sim == null or held() or not _picking():
 		return
 	Kit.tick()
+	sim.paused = false   # r8: hidden while picking, it came back paused and Start alone didn't start
 	sim.begin()
 	_after_pick()
 
@@ -1773,6 +1798,13 @@ func _after_pick() -> void:
 	_show_tip()
 	_say("")
 	_refresh_hud()
+
+
+func _full_words() -> String:
+	## "Full: send some", or "Full" where that would be cut (a narrow phone).
+	var t := "Full: send some"
+	var w := growth_l.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, growth_l.get_theme_font_size("font_size")).x
+	return "Full" if growth_l.size.x > 1.0 and w > growth_l.size.x else t
 
 
 func _refresh_acts() -> void:
@@ -1790,6 +1822,7 @@ func _refresh_acts() -> void:
 			UI.paint_off(b, rad)
 		else:
 			UI.paint_outline(b, UI.TEXT, rad)
+		_snug(b)
 	var tw: int = sim.truce_with(1)
 	if truce_mode:
 		truce_b.text = "Cancel"
@@ -1801,8 +1834,32 @@ func _refresh_acts() -> void:
 		truce_b.text = "Truce"
 
 
+static func _snug(b: Button) -> void:
+	## Six buttons share a narrow row: small side margins, and the caption size
+	## where a word still doesn't fit, so "Factory" and "Bombard" are whole
+	## (sideways they read "Fact" and "Bom").
+	if b.get_theme_stylebox("normal").content_margin_left != SNUG:
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			var sb := b.get_theme_stylebox(st)
+			sb.content_margin_left = SNUG
+			sb.content_margin_right = SNUG
+	if not b.has_meta("fs"):
+		b.set_meta("fs", b.get_theme_font_size("font_size"))
+	var fs := int(b.get_meta("fs"))
+	var room := b.size.x - SNUG * 2.0
+	for line in b.text.split("\n"):
+		if room > 0.0 and b.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			fs = mini(fs, Kit.fs_caption())
+	if b.get_theme_font_size("font_size") != fs:
+		b.add_theme_font_size_override("font_size", fs)
+
+
 func _break_armed() -> bool:
 	return Time.get_ticks_msec() - _break_ms < BREAK_MS
+
+
+func _ally_ask_armed() -> bool:
+	return Time.get_ticks_msec() - _ally_ask_ms < BREAK_MS
 
 
 func _ally_break_armed() -> bool:
@@ -1839,7 +1896,7 @@ func strike_cost() -> float:
 func aim_words(target: int, cell: int) -> String:
 	## "Send 45 at Ash, Raider: about 14 cells" (sim.estimate), or the boat
 	## a tap there would send.
-	var n := int(round(sim.troops(1) * send_frac()))
+	var n := int(sim.troops(1) * send_frac())   # rounded down, as the slider says
 	if target == -2:
 		return "Boat with %d to %s" % [n, who(int(sim.owner[cell])) if cell >= 0 else "that shore"]
 	if target < 0:
@@ -1903,7 +1960,10 @@ func _on_event(e: Dictionary) -> void:
 			view.boom(int(e.get("cell", -1)))
 			if p == 1:
 				var hit := int(e.get("hit", 0))
-				_say("Your shell hit %s" % (player_name(hit) if hit > 0 else "open land"))
+				if hit == 1 or (hit > 0 and int(e.get("n", 0)) == 0 and (sim.allied(1, hit) or sim.truce_between(1, hit))):
+					_say("Your shell did no harm: that land is %s now" % ("yours" if hit == 1 else "a friend's"))
+				else:
+					_say("Your shell hit %s" % (player_name(hit) if hit > 0 else "open land"))
 			elif int(e.get("hit", 0)) == 1:
 				_say("%s struck your land" % who(p), true)
 		"trade":
@@ -1957,7 +2017,7 @@ func _on_map(cell: int, at: Vector2) -> void:
 		return
 	# A trade boat of a rival, in reach of your port: a tap sinks it.
 	var bi := view.boat_index_at(at, false)
-	if bi >= 0:
+	if bi >= 0 and (sim.can_sink(1, bi) or _target_at(cell, at, false) < 0):   # r8: one out of reach never blocks an attack
 		_sink(bi)
 		return
 	# Your truce partner's land: a first tap warns, a second breaks the truce.
@@ -1965,14 +2025,23 @@ func _on_map(cell: int, at: Vector2) -> void:
 	if tw > 0 and cell >= 0 and int(sim.owner[cell]) == tw:
 		_break_tap(view)
 		return
-	var target := _target_at(cell, at, false)
+	if Time.get_ticks_msec() - _struck_ms < HOLD_MS:   # the second tap of a double tap never sends troops
+		return
+	var over_sea := _over_sea(at)
+	var target := -1 if over_sea else _target_at(cell, at, false)
 	if target < 0:
 		if _boat_at(cell, at):
+			return
+		if over_sea or _boats_out(at):
+			_no(view, _why_no_boat(at))
 			return
 		_target_at(cell, at, true)   # says why nothing went
 		return
 	if target > 0 and sim.allied(1, target):
 		_no(view, "%s is your %s" % [player_name(target), "teammate" if sim.teams() > 0 else "ally"])
+		return
+	if target > 0 and sim.truce_between(1, target):   # your side of the border with your truce partner
+		_break_tap(view)
 		return
 	var est := aim_words(target, cell)
 	if sim.attack(1, target, send_frac()):
@@ -2038,6 +2107,7 @@ func _strike_at(cell: int, at: Vector2) -> void:
 	if sim.can_strike(1, c):
 		if sim.strike(1, c):
 			Kit.tick()
+			_struck_ms = Time.get_ticks_msec()
 			_arm_strike(false)
 			_say("Shell away. It lands in a few seconds")
 			_refresh_hud()
@@ -2073,7 +2143,9 @@ func _on_hover(cell: int, at: Vector2) -> void:
 	aim = -1
 	aim_cell = cell
 	if cell >= 0 and build_kind == "" and not truce_mode and not strike_mode and not _picking():
-		aim = _target_at(cell, at, false)
+		aim = -1 if _over_sea(at) else _target_at(cell, at, false)
+		if aim > 0 and (sim.allied(1, aim) or sim.truce_between(1, aim)):
+			return _hover_friend(aim)
 		if aim < 0 and _boat_cell(cell, at) >= 0:
 			aim = -2
 			aim_cell = _boat_cell(cell, at)
@@ -2105,6 +2177,48 @@ func _target_at(cell: int, at: Vector2, tell: bool) -> int:
 	return -1
 
 
+func _hover_friend(p: int) -> void:
+	## The mouse over a friend's land: a click sends nothing there.
+	aim = -1
+	if Time.get_ticks_msec() - _say_ms > SAY_MS:
+		_say_ms = -100000
+		_hint()
+		status_l.text = tx("%s is your %s" % [player_name(p), "truce partner" if not sim.allied(1, p) else ("teammate" if sim.teams() > 0 else "ally")])
+
+
+func _shore_near(at: Vector2) -> bool:
+	## A shore that isn't yours under the finger, or beside it.
+	for k in view.cells_near(at, view.reach(1.3)):
+		if sim.is_shore(int(k)) and int(sim.owner[int(k)]) != 1:
+			return true
+	return false
+
+
+func _boats_out(at: Vector2) -> bool:
+	## The tapped shore could take a boat, but all of yours are out.
+	return sim.boat_count(1) >= sim.boat_limit(1) and _shore_near(at)
+
+
+func _why_no_boat(at: Vector2) -> String:
+	if not sim.has_coast(1):
+		return "Reach the coast first, then boats can sail"
+	if sim.boat_count(1) >= sim.boat_limit(1):
+		return "%d boats out at most. Wait for one to land" % sim.boat_limit(1)
+	if sim.troops(1) * send_frac() < LfSim.MIN_SEND:
+		return "Too few troops to send"
+	return "No way there by sea" if _shore_near(at) else "Tap its shore to send a boat"
+
+
+func _over_sea(at: Vector2) -> bool:
+	## A tap on open land across the water: troops can't walk there, so it
+	## means a boat, never the open land beside yours at home.
+	for k in view.cells_near(at, view.reach(1.3)):
+		var c := int(k)
+		if sim.terrain[c] != LfSim.SEA:
+			return int(sim.owner[c]) == 0 and not sim.can_walk(1, c)
+	return false
+
+
 func _boat_cell(cell: int, at: Vector2) -> int:
 	## A shore near the tap a boat can reach (-1 none).
 	for c in view.cells_near(at, view.reach(1.3)):
@@ -2118,7 +2232,7 @@ func _boat_at(cell: int, at: Vector2) -> bool:
 	var c := _boat_cell(cell, at)
 	if c < 0:
 		return false
-	var n := int(round(sim.troops(1) * send_frac()))
+	var n := int(sim.troops(1) * send_frac())   # rounded down, as the slider says
 	if not sim.boat(1, c, send_frac()):
 		return false
 	Kit.tick()
@@ -2289,7 +2403,7 @@ func chip_specs() -> Array:
 	if ally > 0 and sim.teams() == 0:
 		out.append({"key": "ally", "text": ("Break the alliance?" if _ally_break_armed() else "Allied with %s" % player_name(ally)), "kind": "ally", "p": ally})
 	elif tw > 0 and ally == 0 and sim.teams() == 0:
-		out.append({"key": "ally_ask", "text": "Ask %s to ally" % player_name(tw), "kind": "ally_ask", "p": tw})
+		out.append({"key": "ally_ask", "text": ("Split 1st prize? Ask" if _ally_ask_armed() else "Ask %s to ally" % player_name(tw)), "kind": "ally_ask", "p": tw})
 	if sim.oath_left(1) > 0.0:
 		out.append({"key": "marked", "text": "Marked %ds" % int(ceil(sim.oath_left(1))), "kind": "marked", "p": 1})
 	for p in range(1, sim.players.size()):
@@ -2406,6 +2520,13 @@ func _on_chip(c: Chip) -> void:
 		"truce":
 			_break_tap(c)
 		"ally_ask":
+			if match_diff == "hard" and not _ally_ask_armed():
+				_ally_ask_ms = Time.get_ticks_msec()
+				_say("On Hard, allies split 1st prize: %s each. Tap again to ask %s" % [Game.money_short(Game.lf_quote("hard", 1, false, true)), player_name(p)])
+				_chip_keys = []
+				_refresh_hud()
+				return
+			_ally_ask_ms = -100000
 			if sim.ally_ask(1, p):
 				Kit.tick()
 				_say("%s agrees: you are allies and win together" % who(p))
@@ -2531,13 +2652,14 @@ func next_tip() -> void:
 
 # ---- the end --------------------------------------------------------------------------
 
-func finish_info(_res: Dictionary, place: int, out: bool) -> Dictionary:
+func finish_info(res: Dictionary, place: int, out: bool) -> Dictionary:
 	## What Game.lf_finish needs for the XP (docs: lf_xp_quote).
 	var st: Dictionary = sim.stats(1)
 	# The sim only knows the map under a Daily match: its challenges, XP and
 	# stats are the Daily map's.
 	return {"map": "daily" if map_kind == "daily" else sim.map_kind(), "mode": "team" if sim.teams() > 0 else "ffa", "taken": int(st["taken"]), "kos": int(st["kos"]),
-		"builds": int(st["builds"]), "rivals": sim.player_count() - 1, "won": place == 1 and not out}
+		"builds": int(st["builds"]), "rivals": sim.player_count() - 1, "won": place == 1 and not out,
+		"allied": bool(res.get("shared", false)) and sim.teams() == 0}
 
 
 func finish() -> void:
@@ -2574,6 +2696,8 @@ func finish() -> void:
 			reason_l.text = "Time's up. Your side led" if shared else "Time's up. %s of %d" % [ordinal(place), n]
 	var pay := float(paid.get("pay", 0.0))
 	won_l.text = "+" + Game.money_short(pay) if pay > 0.0 else "No pay"
+	if shared and sim.teams() == 0 and match_diff == "hard" and pay > 0.0:
+		reason_l.text += ". You split 1st prize"
 	if not bool(paid.get("ok", true)):
 		# Game refused it (under LF_MIN_S): close the match there too, so the
 		# next visit never says it was "left open" (a quit this early costs nothing).

@@ -533,7 +533,7 @@ func back_first() -> bool:
 	## C5: Back from a Casino night's lobby ends the visit, so it asks first.
 	if not Game.night_active():
 		return false
-	Kit.alert("Leave Casino night?", "This visit ends for good; up to %s of your chips becomes cash." % Game.money_short(Game.night_keep()), [
+	Kit.alert("Leave Casino night?", Game.night_leave_words(), [
 		{"text": "Leave", "style": "primary", "call": func(): pop_page.emit()},
 		{"text": "Stay", "style": "plain"}])
 	return true

@@ -1569,6 +1569,10 @@ func boat_limit(p: int) -> int:
 
 
 ## Coastal land not p's that a boat of p's can reach over the sea.
+func is_shore(cell: int) -> bool:
+	return cell >= 0 and cell < _n and terrain[cell] != SEA and _coastal[cell] != 0
+
+
 func can_boat(p: int, cell: int) -> bool:
 	if _over or not alive(p) or cell < 0 or cell >= _n:
 		return false
@@ -1969,7 +1973,7 @@ func step() -> void:
 		if ld != _leader and ld != 0:
 			_leader = ld
 			_emit({"t": "lead", "p": ld})
-	if tick % int(round(HIST_S / TICK_S)) == 0:
+	if tick % int(round(HIST_S / TICK_S)) == 0 and not _over:   # (the end has its own sample)
 		_sample()
 	_sync()
 
@@ -2390,6 +2394,23 @@ func coast_cells() -> PackedInt32Array:
 ## On a piece of land other than the main one (an islet: boats only).
 func on_islet(i: int) -> bool:
 	return i >= 0 and i < _n and _piece[i] > 0 and _piece[i] != _main
+
+
+## p holds a coast, so its boats have somewhere to leave from.
+func has_coast(p: int) -> bool:
+	return p > 0 and p < _np and _coast_n[p] > 0
+
+
+## p holds land on the piece cell i is part of, so its troops can walk there.
+func can_walk(p: int, i: int) -> bool:
+	if p <= 0 or p >= _np or i < 0 or i >= _n or _piece[i] <= 0:
+		return false
+	var c := _head[p]
+	while c >= 0:
+		if _piece[c] == _piece[i]:
+			return true
+		c = _nx[c]
+	return false
 
 
 ## One of p's cells for a building: a fort goes on the border with `facing`

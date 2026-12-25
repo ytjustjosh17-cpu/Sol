@@ -694,7 +694,7 @@ class Lights extends Control:
 		_run()
 
 	func _run() -> void:
-		if _timer == null:
+		if _timer == null or not _timer.is_inside_tree():
 			return
 		if is_visible_in_tree() and (not Motion.reduced() or _flash_left > 0.0):
 			_timer.start()

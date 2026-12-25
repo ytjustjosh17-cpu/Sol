@@ -58,9 +58,17 @@ func _run() -> void:
 	quit(1 if fails > 0 else 0)
 
 
+func _midday() -> void:
+	## The game's clock at tomorrow's midday, so a check that moves it a few
+	## minutes never crosses midnight (these failed from 23:54 to 00:03).
+	var local: float = g.now() + float(g._tz_bias_min) * 60.0
+	g.test_clock_s += (floorf(local / 86400.0) + 1.5) * 86400.0 - local
+
+
 func _r8_start_over() -> void:
 	## Start over, then back to a copy made before today's spin: the spin
 	## stays used (it came back, to be spun again until the big prize).
+	_midday()
 	_fresh_device()
 	_rich()
 	for nd in RebirthTree.nodes():
@@ -280,14 +288,16 @@ func _ring() -> void:
 	_ok(files.size() == 1 and FileAccess.get_file_as_string(String(files[0]["path"])) == FileAccess.get_file_as_string("user://save.json"),
 		"1.8: a save that loads clean is kept as an older copy")
 	# Pruning: the newest three, plus the newest of each of the last three days.
-	var now := int(Time.get_unix_time_from_system())
+	var now := int(Time.get_unix_time_from_system())   # (the copies go by the real clock)
 	var day := 86400
-	for t in [now - 60, now - 120, now - 180, now - day - 5, now - day - 50, now - 2 * day, now - 3 * day, now - 9 * day]:
+	var today := now - now % day
+	var noon := today - day / 2   # yesterday's: just after midnight "5 s over a day ago" is another day
+	for t in [maxi(now - 60, today), maxi(now - 120, today), maxi(now - 180, today), noon, noon - 45, noon - day, noon - 2 * day, noon - 8 * day]:
 		g._ring_day_at = 0.0
 		DirAccess.copy_absolute(ProjectSettings.globalize_path("user://save.json"), ProjectSettings.globalize_path("user://backups/save-%d.json" % t))
 	g._ring_prune()
 	var left := (g.ring_files() as Array).map(func(f): return int(f["at"]))
-	_ok(left.size() <= 6 and not left.has(now - 9 * day) and not left.has(now - day - 50) and left.has(now - day - 5), "1.8: the copies stay few (%d kept)" % left.size())
+	_ok(left.size() <= 6 and not left.has(noon - 8 * day) and not left.has(noon - 45) and left.has(noon), "1.8: the copies stay few (%d kept)" % left.size())
 	# Main and .bak both unreadable: the newest good copy loads, and says so.
 	var good_cash: float = g.cash
 	_put("user://save.json", "{\"version\": 3")

@@ -299,7 +299,7 @@ class WheelView extends Control:
 		_run()
 
 	func _run() -> void:
-		if _timer == null:
+		if _timer == null or not _timer.is_inside_tree():
 			return
 		if is_visible_in_tree() and not Motion.reduced():
 			_timer.start()

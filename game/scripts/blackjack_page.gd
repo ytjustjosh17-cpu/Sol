@@ -13,13 +13,15 @@ extends CasinoGame
 ## real table): a restart can't undo a bad hand.
 
 const SMALL_CARD := Vector2(62, 84)
+const TINY_CARD := Vector2(50, 68)   # a low table (Extra text on a small phone): the two rows stay apart
+const LOW_TABLE := 260.0            # under this the small cards would overlap
 const BIG_CARD := Vector2(76, 103)   # a tall table (upright on most phones)
 static var CARD := SMALL_CARD
 
 
 static func fit_cards(table_h: float) -> void:
 	## Bigger cards when the table has the height for them and its printing.
-	CARD = BIG_CARD if table_h >= 470.0 else SMALL_CARD
+	CARD = BIG_CARD if table_h >= 470.0 else (SMALL_CARD if table_h >= LOW_TABLE - 2.0 else TINY_CARD)
 
 
 static func pays_ratio() -> String:
@@ -75,18 +77,17 @@ func short_board() -> Control:
 
 
 func board_least() -> float:
-	return 180.0   # the dealer's hand over yours
+	return LOW_TABLE   # the dealer's hand over yours, not touching
 
 
 func build_game() -> void:
 	_table = TableView.new()
 	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(_table)
-	if Kit.desktop:
-		# A window resize mid-hand: the cards move to the new table.
-		_table.resized.connect(func():
-			if _bj.phase != "idle" and not _table._cards.is_empty():
-				_sync())
+	# A window resize or a turn mid-hand: the cards move to the new table.
+	_table.resized.connect(func():
+		if _bj.phase != "idle" and not _table._cards.is_empty():
+			_sync())
 	# Dock, before a hand: chips to add to the bet and Clear, then Deal.
 	_idle_row = HBoxContainer.new()
 	_idle_row.add_theme_constant_override("separation", 8)
@@ -629,7 +630,7 @@ func _total_text(cards: Array, from_split := false) -> String:
 	var t := int(hv["total"])
 	if t > 21:
 		return "%d · bust" % t
-	if bool(hv["soft"]) and t < 21:
+	if bool(hv["soft"]) and t < 21 and not _bj.is_over():   # a finished hand reads its one total
 		return "%d/%d" % [t - 10, t]
 	return str(t)
 
@@ -1076,9 +1077,12 @@ class TableView extends Control:
 			CasinoGame.draw_arc_text(self, arc_c, arc_r + 18.0, PI * 0.5, BlackjackPage.stands_text().to_upper(), 13, Color(UI.TEXT, 0.55))
 			draw_arc(arc_c, arc_r + 30.0, PI * 0.5 - 0.5, PI * 0.5 + 0.5, 64, Color(UI.GOLD, 0.2), 1.0, true)
 		# Dealer plaque, top left.
-		var pl := Rect2(Vector2(felt.position.x + 8.0, felt.position.y + 8.0), Vector2(72, 22))
+		var plaque := "DEALER"
+		if dealer_label != "" and total_in_plaque():
+			plaque += "  " + dealer_label
+		var pl := Rect2(Vector2(felt.position.x + 8.0, felt.position.y + 8.0), Vector2(maxf(72.0, f.get_string_size(plaque, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 20.0), 22))
 		draw_colored_polygon(UI.rounded_rect_poly(pl, 11.0), Color(UI.INK, 0.35))
-		draw_string(f, Vector2(pl.position.x, pl.position.y + 16.0), "DEALER", HORIZONTAL_ALIGNMENT_CENTER, pl.size.x, 13, UI.SUB)
+		draw_string(f, Vector2(pl.position.x, pl.position.y + 16.0), plaque, HORIZONTAL_ALIGNMENT_CENTER, pl.size.x, 13, UI.SUB if plaque == "DEALER" else UI.TEXT)
 		# The shoe, top right: a dark box with a slanted mouth the cards come out of.
 		var sp := shoe_pos()
 		var box := Rect2(sp + Vector2(-6, -6), SHOE + Vector2(12, 14))
@@ -1088,7 +1092,7 @@ class TableView extends Control:
 		draw_line(box.position + Vector2(3, 2.5), Vector2(box.end.x - 3, box.position.y + 2.5), Color(UI.TEXT, 0.25), 1.0, true)
 		draw_colored_polygon(PackedVector2Array([Vector2(box.position.x, box.end.y - 10), Vector2(box.end.x, box.end.y - 14),
 			Vector2(box.end.x, box.end.y), Vector2(box.position.x, box.end.y)]), UI.SIDE.darkened(0.2))
-		if dealer_label != "":
+		if dealer_label != "" and not total_in_plaque():
 			_tag(Vector2(size.x * 0.5, 34.0 + BlackjackPage.CARD.y + 18.0), dealer_label, UI.TEXT, UI.SIDE)
 		# The betting circle: a printed ring with BET, and the stack of chips in it.
 		var bc := Vector2(size.x * 0.5, mid + 30.0)
@@ -1152,6 +1156,20 @@ class TableView extends Control:
 			_tag(Vector2(geo["cx"], float(geo["dealer_y"]) + cs.y + 22.0), dealer_label, UI.TEXT, Color(UI.INK, 0.6), fs)
 		_draw_tags(fs)
 
+	func total_in_plaque() -> bool:
+		## A low phone table: your cards would lie over the dealer's total, so
+		## it goes up beside "DEALER" (r8).
+		return 34.0 + BlackjackPage.CARD.y + 31.0 > size.y - BlackjackPage.CARD.y - 56.0
+
+	func fit_tag(txt: String, fs: int) -> String:
+		## A split's two tags side by side: the short words when the long ones meet.
+		if hand_labels.size() < 2:
+			return txt
+		var room := absf((hand_labels[1]["pos"] as Vector2).x - (hand_labels[0]["pos"] as Vector2).x) - 24.0
+		if UI.SEMI.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= room:
+			return txt
+		return txt.replace("Bust · You lose", "Bust").replace("You win", "Win").replace("You lose", "Lose")
+
 	func _draw_tags(fs: int) -> void:
 		## Player totals and outcomes.
 		for i in range(hand_labels.size()):
@@ -1184,7 +1202,7 @@ class TableView extends Control:
 				txt = {"blackjack": "You win", "win": "You win", "push": "Push", "lose": "You lose", "bust": "Bust · You lose"}.get(String(outcomes[i]), txt)
 			if bool(hl["doubled"]):
 				txt += " · x2"
-			_tag(p, txt, fg, bg, fs)
+			_tag(p, fit_tag(txt, fs), fg, bg, fs)
 			if bool(hl["active"]):
 				draw_line(p + Vector2(-34, 18), p + Vector2(34, 18), UI.GOLD, 3.0, true)
 

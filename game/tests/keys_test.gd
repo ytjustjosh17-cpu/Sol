@@ -401,7 +401,7 @@ func _desk_dialogs() -> void:
 	await _dialog("a pick list", func(): kit.pick("Pick", [[1, "One"], [2, "Two"], [3, "Three"]], 2, func(_v): pass))
 	await _section(4)
 	await _dialog("what's new", func(): _page("profile_page")._show_whats_new())
-	await _dialog("casino night leave", func(): kit.alert("Leave Casino night?", "This visit ends for good.", [{"text": "Leave", "style": "primary"}, {"text": "Stay", "style": "plain"}]))
+	await _dialog("casino night leave", func(): kit.alert("Leave Casino night?", "This visit ends.", [{"text": "Leave", "style": "primary"}, {"text": "Stay", "style": "plain"}]))
 
 
 # ---- the PC desktop: number keys and Esc with windows and the inspector ----------

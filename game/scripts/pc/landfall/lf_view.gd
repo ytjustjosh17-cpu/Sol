@@ -592,6 +592,13 @@ func pull() -> int:
 	## Paints the cells that changed hands since the last call (and the
 	## cells round them, whose edges depend on them), starting each one's
 	## fade. Returns how many changed. The upload waits for _draw.
+	if replay_on and _need_full and sim != null:
+		# r8: the space changed (a turn, a resize): the replay's map fits it too.
+		_need_full = false
+		_fit()
+		if img != null:
+			_paint_all()
+			queue_redraw()
 	if sim == null or replay_on:
 		return 0
 	var dirty: PackedInt32Array = sim.take_dirty()
@@ -930,16 +937,22 @@ func _draw_hex_outline(i: int, col: Color) -> void:
 	draw_polyline(pts, col, maxf(1.5, r * 0.16), true)
 
 
+func ring_points(cell: int) -> PackedVector2Array:
+	## Reach is counted in steps, so its true shape is a hexagon (a circle took
+	## in land a strike refuses). Half a cell out, to hold the last ring of cells.
+	var rad := (float(LfSim.STRIKE_R) * sqrt(3.0) + 1.0 / sqrt(3.0)) * r
+	var pts := PackedVector2Array()
+	for k in 7:
+		var a := float(k) * PI / 3.0
+		pts.append(cell_pos(cell) + Vector2(cos(a), sin(a)) * rad)
+	return pts
+
+
 func _draw_rings() -> void:
 	## The strike's reach: a gold ring round each of your bombards.
-	var rad := float(LfSim.STRIKE_R) * sqrt(3.0) * r
 	for i in _bombards:
 		var c := cell_pos(int(i))
-		var pts := PackedVector2Array()
-		for k in 49:
-			var a := float(k) * TAU / 48.0
-			pts.append(c + Vector2(cos(a), sin(a)) * rad)
-		draw_polyline(pts, Color(LfLook.GOLD, 0.75), 1.5, true)
+		draw_polyline(ring_points(int(i)), Color(LfLook.GOLD, 0.75), 1.5, true)
 		draw_circle(c, maxf(3.0, r * 0.5), Color(LfLook.GOLD, 0.35))
 
 
