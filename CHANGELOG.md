@@ -14,6 +14,15 @@ Saves and clocks
 - Mail asks again if a deal's money is ready while you are deleting it. Spend smart says when it starts a coin's lock again.
 - The bank's savings chart on a computer says it counts paid time, and you are told when your video editor leaves because there was no money for the wage.
 
+Casino and Landfall
+- High roller keeps your full share of the jackpot, and Casino nights stay out of your casino stats.
+- Casino figures: the open Rakeback card follows its bets, a push is no win, days and jackpots count in the right place, and the dealer's total stays in sight.
+- Cards follow a turn mid-hand and never overlap; races can be seen at Extra text; number keys never leave a round.
+- Landfall: a Hard win shared with an ally splits 1st prize, and says so before you ask.
+- Landfall: an empty island gets a boat, a turned phone keeps Back and Pause, quitting costs what losing does, and boats say why they can't go.
+- Landfall strikes: a true ring, no stray troops, and a lost bombard disarms. A clock put back no longer voids a match, and the day's pay cap holds.
+- Landfall: a double tap on Back asks and never leaves, and replays fit after a turn.
+
 My PC and screens
 - My PC: windows stay where you put them, a taskbar button under a hanging window works, the Start menu closes when the desktop changes size, and Studio opens wide enough.
 - Studio and a Camera take refit when the phone turns. Rebirth's top card shrinks back after turning the phone.
