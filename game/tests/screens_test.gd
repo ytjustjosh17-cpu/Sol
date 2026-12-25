@@ -103,6 +103,7 @@ func _run() -> void:
 	if desk:
 		await _lost_release()
 		await _desk_words()
+		await _rebirth_title()
 		await _small_window()
 		await _keyboard()
 		await _second_press()
@@ -442,6 +443,10 @@ func _split_more() -> void:
 	_ok(bar_r.position.y - 16.0 >= 9.0 and bar_r.end.y <= 90.0, "split screen: Perfect take's rings sit whole over its bar (%s)" % bar_r)
 	pt.free()
 	await _goal_cards()
+	await _service_price()
+	# Races: a lane's number disc (23 across) never sits on the next lane's.
+	var tr = _page("race_page").TrackBack
+	_ok(23.0 * tr.num_scale(16.0) <= 16.0 and tr.num_scale(40.0) == 1.0, "races: thin lanes get smaller number discs (%.2f at 16)" % tr.num_scale(16.0))
 	root.size = Vector2i(1280, 800)
 	await _section(3)
 	var fade: Control = main.get_node("TopFade")
@@ -449,6 +454,79 @@ func _split_more() -> void:
 	kit.set_dp_scale(0.0)
 	root.size = Vector2i(390, 844)
 	await _settle(0.4)
+
+
+func _service_price() -> void:
+	## r10: Service on Earn spends money, so its price always shows.
+	if g.biz.is_empty():
+		g.open_business("taxi", "Taxi Co")
+	var id := String(g.biz.keys()[0])
+	var keep: Dictionary = g.biz[id].duplicate(true)
+	for t in [1.0, 1.3]:
+		g.ui["text_size"] = t
+		for sz in [Vector2i(320, 568), Vector2i(280, 653), Vector2i(360, 640), Vector2i(360, 400), Vector2i(600, 400), Vector2i(640, 360), Vector2i(568, 320)]:
+			root.size = sz
+			g.biz[id]["svc"] = true
+			g.biz[id]["cond"] = 0.3
+			main.show_page(1)
+			await _settle(0.3)
+			main.show_page(0)
+			await _settle(0.8)
+			var ep = main._pages[0]
+			g.biz[id]["cond"] = 0.3
+			ep._refresh()
+			var b: Button = ep._service
+			var price: String = g.money_short(g.service_all_cost())
+			var inner: float = b.size.x - b.get_theme_stylebox("normal").get_minimum_size().x
+			_ok(b.visible and price in b.text and ep._text_w(b, b.text) <= inner + 0.5 and b.get_minimum_size().y <= b.size.y + 0.5,
+				"Earn at %d x %d, text %.1f: Service shows its whole price ('%s', %d of %d)" % [sz.x, sz.y, t, b.text.replace("\n", " / "), int(ep._text_w(b, b.text)), int(inner)])
+			for other in [ep._tasks, ep._spend, ep._pc_btn]:
+				if (other as Control).is_visible_in_tree():
+					_ok(not (other as Control).get_global_rect().intersects(b.get_global_rect()), "and it sits clear of %s" % other.name)
+	g.biz[id] = keep
+	g.recalc()
+	g.ui["text_size"] = 1.0
+
+
+func _rebirth_title() -> void:
+	## r10: Next opens a company beside Rebirth; with points to spend its
+	## title was cut to "REBI" (1366 wide, Extra text).
+	var rb: Dictionary = g.rebirth.duplicate(true)
+	g.rebirth["earned"] = g.rbp_spent() + 172
+	g.rebirth["count"] = 3
+	g._rb_cache = {}
+	var cash_was: float = g.cash
+	g.cash = 3.0e10   # a rebirth is ready
+	g.recalc()
+	if g.biz.is_empty():
+		g.open_business("taxi", "Taxi Co")
+	for t in [1.0, 1.3]:
+		kit.set_text_scale(t)
+		for sz in [Vector2i(1366, 768), Vector2i(1024, 640)]:
+			root.size = sz
+			main.tab_request(main.SEC_REBIRTH)
+			await _settle(0.8)
+			main._last_push_ms = -100000
+			main.push(_page("business_detail").new(String(g.biz.keys()[0])), true)
+			await _settle(1.0)
+			var rp = main._pages[main.SEC_REBIRTH]
+			var l: Label = rp._title_label
+			var need: float = l.get_theme_font("font").get_string_size(l.text.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+			var least := l.size.x
+			for spare in [4, 12, 40, 172, 900, 4000]:   # each a button of another width
+				g.rebirth["earned"] = g.rbp_spent() + spare
+				g._rb_cache = {}
+				for i in 3:   # it was whole on one refresh and cut on the next
+					rp.refresh()
+					await _settle(0.05)
+					least = minf(least, l.size.x)
+			_ok(rp._spend.visible and least >= need, "Rebirth beside a company at %d x %d, text %.1f: the title is whole (%d for %d, '%s')" % [sz.x, sz.y, t, int(least), int(need), rp._spend.text + ", " + rp._go.text])
+			main._clear_stack()
+			await _settle(0.4)
+	kit.set_text_scale(1.0)
+	g.rebirth = rb
+	g.cash = cash_was
+	g._rb_cache = {}
 
 
 func _goal_cards() -> void:

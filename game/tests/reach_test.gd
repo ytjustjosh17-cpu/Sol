@@ -10,6 +10,7 @@ extends SceneTree
 ## sheet or page it opens is audited the same way, then closed.
 ##
 ## Run: $G --headless --path . -s res://tests/reach_test.gd [-- --only=phone-s,land --text=1.3 --explore=all|none --desktop]
+## A price on a button must also read whole (price_cut).
 ## The owner's case (1.11.11): Landfall's "Start x2" under the Play bar with
 ## no way to scroll to it on a phone. Planted cases prove the detector first.
 
@@ -352,11 +353,38 @@ func drag_check(sc_v, where: String) -> Array:
 	return out
 
 
+func price_cut(b: BaseButton) -> String:
+	## A price on a button always reads whole ("" when it does): the words of
+	## the button itself, and of any label in it.
+	for n in [b] + b.find_children("*", "Label", true, false):
+		if not (n is Button or n is Label) or not (n as Control).is_visible_in_tree():
+			continue
+		var t := String(n.get("text"))
+		if not t.contains("£"):
+			continue
+		var c := n as Control
+		if int(n.get("autowrap_mode")) != TextServer.AUTOWRAP_OFF or (n is Label and not ((n as Label).clip_text or (n as Label).text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING)):
+			continue
+		var room := c.size.x
+		if n is Button:
+			if not (n as Button).clip_text and (n as Button).text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING:
+				continue
+			room -= c.get_theme_stylebox("normal").get_minimum_size().x
+		for line in t.split("\n"):
+			if c.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x > room + 1.0 and line.contains("£"):
+				return line
+	return ""
+
+
 func audit(r: Node, where: String) -> void:
 	## Every button on this screen: reachable and tappable.
 	await _settle(0.05)
 	if not is_instance_valid(r):
 		return
+	for pb in _buttons(r):
+		var cutp := price_cut(pb)
+		if cutp != "":
+			probs.append("%s: the price is cut on a button: '%s'" % [where, cutp])
 	if touch:
 		var scs: Array = r.find_children("*", "ScrollContainer", true, false)
 		if r is ScrollContainer:
@@ -751,6 +779,9 @@ func _run() -> void:
 	g.lf["b_used"] = false
 	if poor:
 		g.cash = 0.0
+	for id in ["taxi", "food"]:   # worn, so the Service buttons show their price
+		g.biz[id]["svc"] = true
+		g.biz[id]["cond"] = 0.3
 	g.recalc()
 	while kit.close_top():
 		await _settle(0.1)

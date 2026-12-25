@@ -812,7 +812,14 @@ class TrackBack extends Control:
 		# Lane plates at the start: the car's number on a dark plate.
 		for i in 6:
 			var y := top + lane_h * float(i)
-			RacePage.draw_num(self, Vector2(22.0, y + lane_h * 0.5), i + 1, i == track.pick)
+			# Thin lanes (an open fold at Extra text): smaller discs, never one over the next.
+			var disc := num_scale(lane_h)
+			draw_set_transform(Vector2(22.0, y + lane_h * 0.5), 0.0, Vector2(disc, disc))
+			RacePage.draw_num(self, Vector2.ZERO, i + 1, i == track.pick)
+			draw_set_transform(Vector2.ZERO)
+
+	static func num_scale(lane_h: float) -> float:
+		return clampf((lane_h - 1.0) / 23.0, 0.55, 1.0)
 
 	func _stalls(g: Dictionary) -> void:
 		## A computer: the starting stalls, one per lane, with the lane's
