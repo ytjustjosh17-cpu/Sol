@@ -9,6 +9,7 @@ Earn and Business
 - Settings is quicker: the Smart spend preview is only worked out when you look.
 
 Rebirth and numbers
+- Rebirth: later rebirths open a little further on in the middle of the tree, so a run can't be rushed. A run you're in keeps its target.
 - Items' "+X /h" includes a running x2 and the well-kept bonus, and Best income and the income chart include videos.
 - Rakeback and a jackpot on their way count in the rebirth points shown.
 - A Race about to end never reads "+-16%". Mastery's Everything names what it pays.

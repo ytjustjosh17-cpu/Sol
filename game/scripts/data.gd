@@ -1128,7 +1128,7 @@ const REBIRTH_MIN_NEXT := 1.0e9      # and every later run, on top of its start 
 const REBIRTH_MIN_PTS := 100.0
 # r7: 2.5 and 1.0e17 until a sitter who holds the combo was measured (runs of
 # 46 minutes from 350 nodes). Kept for the run under way when that changed.
-const REBIRTH_MIN_POW := 3.2
+const REBIRTH_MIN_POW := 3.25
 const REBIRTH_MIN_TOP := 5.0e17
 const REBIRTH_MIN_POW_V57 := 2.5
 const REBIRTH_MIN_TOP_V57 := 1.0e17
