@@ -13017,14 +13017,15 @@ func _book_left_hands() -> Dictionary:
 	if not _app_paused or not is_inside_tree():
 		return kept
 	for n in get_tree().get_nodes_in_group(Lazy.CASINO_SCREENS):
-		var due: float = n.left_payout() if n.has_method("left_payout") else 0.0
-		due = clampf(due, 0.0, casino_max_back(n.left_stake()))
+		if not n.has_method("left_payout"):
+			continue   # the lobby under the table, and games that hold no hand
+		var due := clampf(n.left_payout(), 0.0, casino_max_back(n.left_stake()))
 		if due > 0.0:
 			if kept.is_empty():
 				kept = {"casino": casino, "counters": counters, "paid": _cg_paid}
 				casino = casino.duplicate(true)
 				counters = counters.duplicate(true)
-			_casino_book(due)
+			_casino_book(due, n.left_stake())
 	return kept
 
 
