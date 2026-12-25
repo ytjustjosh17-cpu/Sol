@@ -1,6 +1,6 @@
 # Bug hunt: what we found and fixed
 
-Eleven rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Twelve rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
@@ -45,6 +45,8 @@ Left (why):
 ## Business
 
 Fixed:
+- Fill all, Expand, Hire and Rebirth never cost more, or pay less, than they say.
+- Looking at a new company no longer changes which companies are in demand.
 - Builds, demand, sales and Compare pay what they show, also after a restart.
 - On the computer, a company's upgrade steps fold away until you can buy one.
 - The business x2 doubles your companies only, never dividends or mining at their limit.
@@ -75,6 +77,7 @@ Left (why):
 ## Invest
 
 Fixed:
+- A coin lock that ends while you look at it offers Unlock, and is never started again by mistake.
 - Reinvest buys the last share too, and never spends more than you were paid.
 - A coin lock that has ended stays ready to unlock. Locking more no longer locks it all again.
 - Tiny coin amounts show, not "0.0000".
@@ -109,6 +112,7 @@ Left (why):
 ## Casino
 
 Fixed:
+- Free spins stay with the game that won them.
 - Each slot's High or Medium swings match its real wins.
 - Sun Forge fills a tablet held sideways.
 - Crash: Auto stop pays as the climb passes it, so nothing gives the result away.
@@ -248,6 +252,7 @@ Left (why):
 ## Saves and cloud
 
 Fixed:
+- Two games never share a backup file, and Saves shows the right cloud code after you switch games.
 - Serious: a cloud save still being sent while you switched or reset could go over another game. Now it only goes to the game it came from.
 - Serious: on the computer, a new or reset game wrote over the automatic backup file. Now that file keeps the old game.
 - A restore keeps the game it replaces.
@@ -294,6 +299,7 @@ Left (why):
 ## Every screen
 
 Fixed:
+- A slow double tap no longer buys a home, a tree node or anything else with a price.
 - On the computer, the Bank's loan times no longer run together, and the bank icon no longer covers Income.
 - Buy, Sell, Lock and Convert stay in view on small screens.
 - Titles are no longer greyed at the top of the Casino and My PC.

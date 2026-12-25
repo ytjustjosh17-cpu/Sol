@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 45 test suites, 80 runs (5 lanes in parallel)
+#   tools/check_all.sh          rules + all 46 test suites, 82 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 #   tools/check_all.sh --lane b 1/2   every other suite of lane b (1/2 or 2/2): CI's ten jobs
