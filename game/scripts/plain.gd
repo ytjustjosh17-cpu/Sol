@@ -134,9 +134,15 @@ static func top_fade(p: Page) -> void:
 	var sync := func(_v = 0.0):
 		if not is_instance_valid(f):
 			return
+		# Right under the header, wherever the scroll starts now: in a My PC
+		# window the header is hidden after this was built, and the fade stayed
+		# behind as a dark bar across the list.
+		if f.offset_top != p.scroll.offset_top:
+			f.offset_top = p.scroll.offset_top
+			f.offset_bottom = f.offset_top + 24.0
 		var on := bar.value > 2.0
 		if on:
-			var bg: Color = UI.DESK_INSPECTOR if p.in_inspector() else UI.BG
+			var bg: Color = p.fade_bg()
 			if f.get_meta("bg", Color(0, 0, 0, 0)) != bg:
 				f.set_meta("bg", bg)
 				var gr := Gradient.new()
@@ -153,6 +159,7 @@ static func top_fade(p: Page) -> void:
 			f.visible = on
 	bar.value_changed.connect(sync)
 	bar.changed.connect(sync)
+	p.scroll.resized.connect(sync)
 
 
 static func hours(h: float) -> String:

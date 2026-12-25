@@ -103,6 +103,7 @@ func _run() -> void:
 	if desk:
 		await _lost_release()
 		await _desk_words()
+		await _pc_fades()
 		await _rebirth_title()
 		await _small_window()
 		await _keyboard()
@@ -593,6 +594,67 @@ func _goal_cards() -> void:
 	await _settle(0.5)
 	g.counters["run_twist"] = keep
 	g.ui["text_size"] = 1.0
+
+
+func _fade_col(f: TextureRect, top: bool) -> Color:
+	var gr: Gradient = (f.texture as GradientTexture2D).gradient if f.texture != null else null
+	return Color(gr.get_color(0 if top else 1), 1.0) if gr != null else Color(0, 0, 0, 0)
+
+
+func _pc_fades() -> void:
+	## r12: every My PC app, scrolled: a page's fades sit on the scroll's own
+	## edges in the window's colour (the top one stayed 56 px down, a dark bar
+	## across the list). A section's page keeps its fade under the header.
+	g.cash = 1.0e12
+	g._pc_grant(Data.PC_APPS.map(func(x): return String(x["id"])))
+	load("res://scripts/pc/pc_boot.gd").shown = true
+	for s in Data.STOCKS:
+		g.buy_asset("share", s[0], 1.0e6)
+	for c in Data.COINS:
+		g.buy_asset("coin", c[0], 1.0e6)
+	var seen := {}
+	for a in Data.PC_APPS:
+		var id := String(a["id"])
+		main.open_pc(id)
+		await _settle(0.6)
+		var shell: Node = main.find_child("PcShell", true, false)
+		if shell == null or shell._wins.is_empty():
+			_ok(false, "My PC opens %s in a window" % id)
+			continue
+		var w: Control = shell._wins.back()
+		w.set_max(false)
+		w.size = Vector2(maxf(w.size.x, 700.0), 420.0)
+		await _settle(0.4)
+		for f in w.find_children("Page*Fade", "TextureRect", true, false):
+			var top: bool = f.name == "PageTopFade"
+			var sc: ScrollContainer = f.get_parent().scroll
+			var bar := sc.get_v_scroll_bar()
+			sc.scroll_vertical = 100 if top else 40
+			await _settle(0.2)
+			_ok(f.visible, "%s: the %s fade shows once scrolled (%d of %d)" % [id, "top" if top else "bottom", int(bar.value), int(bar.max_value)])
+			var fr: Rect2 = f.get_global_rect()
+			var sr := sc.get_global_rect()
+			var off := (fr.position.y - sr.position.y) if top else (fr.end.y - sr.end.y)
+			_ok(absf(off) < 1.0, "%s: the %s fade sits on the list's edge (%d off)" % [id, "top" if top else "bottom", int(off)])
+			_ok(_fade_col(f, top).is_equal_approx(UI.PANEL), "%s: the %s fade is the window's colour (%s)" % [id, "top" if top else "bottom", _fade_col(f, top).to_html(false)])
+			seen["%s %s" % [id, top]] = true
+		shell.close_window(w)
+		await _settle(0.2)
+	for k in ["stocks true", "stocks false", "wallet true", "wallet false"]:
+		_ok(seen.has(k), "both market windows were checked, top and bottom (%s)" % k)
+	# Outside My PC nothing moves: the Bank's fade is under its header.
+	g.unlock_all()
+	main.show_page(11)
+	await _settle(0.6)
+	var bank = main._pages[11]
+	var bf: TextureRect = bank.get_node("PageTopFade")
+	bank.scroll.scroll_vertical = 60
+	await _settle(0.2)
+	_ok(absf(bf.offset_top - bank.scroll.offset_top) < 0.5 and bank.scroll.offset_top > 40.0, "the Bank's fade stays under its header (%d)" % int(bf.offset_top))
+	if bf.visible:
+		_ok(_fade_col(bf, true).is_equal_approx(UI.BG), "and keeps the page's colour")
+	main.show_page(0)
+	await _settle(0.3)
 
 
 func _desk_words() -> void:

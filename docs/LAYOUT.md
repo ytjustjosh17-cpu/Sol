@@ -219,6 +219,11 @@ Round 11:
 - Inside a sheet, don't hide and show a line on every tick: a finger on it is lost,
   and a swiped sheet stays out of place. Set `visible` once, to its final value.
 
+Round 12:
+
+- A page's top and bottom fades follow its scroll's edges and take their colour
+  from `Page.fade_bg()`: `UI.PANEL` in a My PC window, `UI.BG` on a section page.
+
 ## Android
 
 `display/window/size/resizable` stays on (the default), so the app is a
