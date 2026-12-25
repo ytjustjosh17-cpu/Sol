@@ -197,15 +197,20 @@ The real sitter's runs are the same to the minute with the fade alone (90, 200, 
 
 **Tried and dropped: an expansion that finishes away pays its new stage from that moment** (it pays from when you are back). 48 seeds, on top of both round 8 changes: normal 0.13 days sooner, once a day 0.71 sooner. The limit was 0.3.
 
-**Round 9: a manager's build counts the paid time only** (24 seeds, change in the day of 90%, minus is sooner; standard error in brackets). The last column adds the dropped change above, to see if the two cancel out. They don't, so it stays out.
+**Round 9: a manager's build counts the paid time only.** Measured on the 1.12.19 code with two other fair rules: prices that ignore short boosts, and the dropped change above. Change in the day of 90%, minus is sooner, 95% ranges in brackets. The aim was within 0.3 days for all three players, with `INCOME_SCALE` (2.35) no lower than 2.30, so a saved game never loses more than about 2% of its company income.
 
-| Player | Before | Manager change alone | With both |
-|---|---|---|---|
-| Normal | 15.71 | 0.00 (0.00) | -0.53 (0.12) |
-| Once a day | 31.93 | +0.04 (0.11) | -0.46 (0.22) |
-| Every second day | 63.22 | -0.58 (0.33) | -1.67 (0.52) |
+| Rules, `INCOME_SCALE` | Seeds | Normal (15.71) | Once a day (31.93) | Every second day (63.05) |
+|---|---|---|---|---|
+| **Managers, 2.35 (kept)** | 24 / 24 / 48 | 0.00 (0.00) | +0.04 (0.22) | -0.21 (0.39) |
+| Managers and paid while away, 2.30 | 24 / 24 / 48 | -0.03 (0.19) | -0.04 (0.46) | -0.92 (0.70) |
+| Managers and prices, 2.30 | 24 | -0.01 (0.18) | -0.50 (0.44) | -1.17 (1.03) |
+| All three, 2.30 | 12 | -0.33 (0.40) | -1.42 (0.78) | -2.17 (1.48) |
+| Prices alone, 2.35 | 12 | -0.39 (0.23) | -1.25 (0.64) | -2.00 (1.74) |
+| Paid while away alone, 2.35 | 12 | -0.52 (0.41) | -0.67 (0.61) | -1.83 (1.56) |
 
-The every-second-day robot was a small local change to `pacing_sim.gd`, not kept.
+So only the managers' rule is in. The other two help most the players who visit least, and one income number can't pay all three players back. The every-second-day robot swings a lot from seed to seed: its average is inside 0.3, its range is not (34 of 48 seeds didn't change at all). It was a small local change to `pacing_sim.gd`, not kept.
+
+Two visits of 15 minutes a day, 8 seeds, mean run: 9.76 days against 9.79 (runs 1 to 8), 8.14 against 8.08 (9 to 16). The flat-out sitter's quickest runs are the same to the minute at all four starts on 4 seeds (92 minutes at the lowest).
 
 ## Round 8: the x2 never lifts the dividend and mining limits (robot before and after)
 
