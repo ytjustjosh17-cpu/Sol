@@ -1195,6 +1195,7 @@ func _old_saves() -> void:
 		_ok(g.load_notice == "" and have == biz_keys and not biz_keys.is_empty(), "%s: loads with its %d companies and no notice (%s)" % [tag, biz_keys.size(), g.load_notice])
 		_ok(absf(g.cash - cash0) <= cash0 * 0.01, "%s: keeps its cash (%.0f vs %.0f)" % [tag, g.cash, cash0])
 		_ok(g.props_owned() == nprops and nprops > 0, "%s: keeps its %d properties" % [tag, nprops])
+		_ok(float(g.counters.get("clock_wait", 0.0)) == 0.0 and float(g.counters.get("clock_wait_day", 0.0)) == 0.0 and g._clock_pull_ok(), "%s: no days waited for the clock" % tag)
 		_ok(int(g.to_dict()["version"]) == g.SAVE_VERSION, "%s: becomes version %d" % [tag, g.SAVE_VERSION])
 		var d2: Dictionary = g.to_dict()
 		var cash1: float = g.cash
