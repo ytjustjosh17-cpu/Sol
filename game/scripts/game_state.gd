@@ -8881,6 +8881,11 @@ func _check_achievements() -> void:
 
 # ==== daily tasks =========================================================
 
+func local_date(unix: float) -> Dictionary:
+	## The date and time a player reads for a moment, in their own time zone.
+	return Time.get_datetime_dict_from_unix_time(int(unix + float(_tz_bias_min) * 60.0))
+
+
 func _local_now() -> float:
 	## Days and weeks roll over at local midnight, not UTC.
 	return now() + float(_tz_bias_min) * 60.0

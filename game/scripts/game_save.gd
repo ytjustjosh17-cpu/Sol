@@ -3136,7 +3136,7 @@ func load_game() -> void:
 	pip = pip_clean(_field(d, "pip", {}))
 	mega = mega_clean(_field(d, "mega", {}))
 	lf = lf_clean(_field(d, "lf", {}))   # 1.11 (before recalc: the x2 is in income)
-	clamp_buffs()
+	clamp_buffs(float(_field(d, "saved_at", 0.0)))
 	unlocks = unlocks_clean(_field(d, "unlocks", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
 	videos = _vids_clean(_field(d, "videos", []))
@@ -3204,7 +3204,10 @@ func _days_from_elsewhere() -> void:
 	GameLog.info("save", "Days %d ahead, from a device with a fast clock: back to today" % (last - _today()))
 
 
-func clamp_buffs() -> void:
+const BUFF_STACK := 24.0   # Rushes or Frenzies in a row a reload keeps (4 h of Rush)
+
+
+func clamp_buffs(saved := 0.0) -> void:
 	## After a load: no buff or wait runs past its own length from now. The clock
 	## set back while Sol was shut (so the in-play pull-back never saw it) once
 	## kept a 4 h x2 running, and its wait, for as long as the clock stayed back.
@@ -3213,8 +3216,12 @@ func clamp_buffs() -> void:
 	boost_ready_at = minf(boost_ready_at, boost_until + BOOST_COOLDOWN_S)
 	ibost_until = minf(ibost_until, t + IBOOST_LEN_S)
 	ibost_ready_at = minf(ibost_ready_at, ibost_until + IBOOST_COOLDOWN_S)
-	frenzy_until = minf(frenzy_until, t + Data.FRENZY_S * 3.0)   # claims stack, never past a few
-	rush_until = minf(rush_until, t + Data.RUSH_S * 3.0)
+	# Claims stack: what was left when the game was saved (never past
+	# BUFF_STACK of them), or a few when that isn't known.
+	var most := func(until: float, one: float) -> float:
+		return t + (clampf(until - saved, one * 3.0, one * BUFF_STACK) if saved > 0.0 else one * 3.0)
+	frenzy_until = minf(frenzy_until, most.call(frenzy_until, Data.FRENZY_S))
+	rush_until = minf(rush_until, most.call(rush_until, Data.RUSH_S))
 	if lf.has("b_until") and _num(lf["b_until"]):
 		lf["b_until"] = minf(float(lf["b_until"]), t + Data.LF_BOOST_S)
 

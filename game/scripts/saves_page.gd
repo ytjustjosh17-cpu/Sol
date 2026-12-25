@@ -320,7 +320,7 @@ static func _no_cloud_sheet(what: String) -> void:
 	## can stay. (Never into another slot: it is the same game, so a lost bet
 	## could be played again from there.)
 	Kit.haptic("error")
-	Kit.sheet("Can't use the cloud's game", "It was last played before your last %s here, so it would undo it.\n\nKeep both: this game gets its own cloud code. The cloud's game stays under the old one." % what, [
+	Kit.sheet("Can't use the cloud's game", "It was last played before your last %s here, so it would undo it.\n\nPlayed there since? Open Sol there, save to the cloud, then try again.\n\nKeep both: this game gets its own cloud code. The cloud's game stays under the old one." % what, [
 		{"text": "Keep both", "style": "primary", "call": func():
 			var old := CloudSave.pretty(String(CloudSync.link().get("code", "")))
 			if CloudSync.me.keep_both(func(ok: bool, value: String):
@@ -422,8 +422,8 @@ static func when_words(t: float) -> String:
 	## "today 14:05", "3 Dec 14:05".
 	if t <= 0.0:
 		return "never"
-	var d := Time.get_datetime_dict_from_unix_time(int(t))
-	var now := Time.get_datetime_dict_from_unix_time(int(Time.get_unix_time_from_system()))
+	var d := Game.local_date(t)
+	var now := Game.local_date(Time.get_unix_time_from_system())
 	var hm := "%02d:%02d" % [int(d["hour"]), int(d["minute"])]
 	if int(d["year"]) == int(now["year"]) and int(d["month"]) == int(now["month"]) and int(d["day"]) == int(now["day"]):
 		return "today " + hm
