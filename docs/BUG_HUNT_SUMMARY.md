@@ -1,6 +1,6 @@
 # Bug hunt: what we found and fixed
 
-Eight rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Eleven rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
@@ -34,6 +34,10 @@ Fixed:
 - A Rush or Frenzy you claimed is kept when you close the game.
 - Medal rewards no longer finish "Earn" goals by themselves.
 - A slow phone or a short freeze earns for the real time.
+- The Service button always shows its price.
+- Two or more Rushes or Frenzies in a row survive closing the game.
+- After day 7, the daily gift shows next week's amounts.
+- The income shown counts a Rush while it runs.
 
 Left (why):
 - None.
@@ -60,9 +64,12 @@ Fixed:
 - Service all says how many it serviced and what is missing.
 - The Sell sheet says what you really get back.
 - Moving the clock forward no longer finishes expansions early.
+- One buy shows one payback time on Business, the company page, New company and Compare.
+- A build a manager starts while you are away only counts the hours you are paid for.
 
 Left (why):
-- Upgrade steps cost more during the x2 boost: the fix made fast runs too quick, so it was taken out for now.
+- Upgrade steps and quick deals cost more during the x2 boost: we measured a fix, and it made the game quicker.
+- Mergers aren't in Compare: an idea for later.
 - The tree's Rent +% skips what your companies pay in leases: for the owner to decide.
 
 ## Invest
@@ -89,6 +96,11 @@ Fixed:
 - With a loan, the Bank shows that terms and Auto deposit are paused.
 - Breaking a fixed term always breaks the one you picked.
 - Profile's money list includes the Bank.
+- Money you lock while your clock is ahead waits only its own time once the clock is right.
+- Spend smart says when it locks a coin again.
+- On a computer, the savings chart says it counts paid time.
+- Coin and share pages open with Buy and Sell in view at big text.
+- A half-finished swipe no longer leaves the trade sheet out of place.
 
 Left (why):
 - Coins can unlock early if you move the clock: no money is gained.
@@ -126,6 +138,13 @@ Fixed:
 - Buy chips no longer shows a minus amount.
 - Big text fits on small phones: Sic Bo, the bet bar, the daily wheel, Tower, Crash, the lobby and stats.
 - The rakeback, jackpot and autospin wording is right.
+- High roller keeps your full share of the jackpot.
+- Casino nights stay out of your casino stats.
+- A push (a tie) no longer counts as a win, and jackpots count on the right day.
+- Cards never overlap when you turn the phone in the middle of a hand.
+- The dealer's total stays in sight.
+- Number keys never leave a round.
+- Races can be seen at Extra text, and the lane numbers no longer overlap.
 
 Left (why):
 - Classic slots at the biggest text on the smallest phone: you scroll to reach Spin.
@@ -151,10 +170,16 @@ Fixed:
 - Esc while typing no longer closes the window.
 - Stocks and Coin Wallet show where the market list is on a small window.
 - The computer says Click, not Tap.
+- Windows stay where you put them.
+- The taskbar and Start menu keep up when the window changes size.
+- Studio and a Camera take fit after you turn the phone.
+- You are told when your video editor leaves because there was no money for the wage.
+- Mail asks again if a deal's money is ready while you delete it.
+- On small Speed Test dials, the speed no longer sits on the marks.
 
 Left (why):
-- A long property title is cut in the PC panel: small, next round.
-- On the computer, a locked Casino opens as a side panel: a later batch.
+- A long property title is cut in the PC panel: small, for later.
+- On the computer, a locked Casino opens as a side panel: it works, so a later batch.
 
 ## Landfall
 
@@ -171,6 +196,13 @@ Fixed:
 - A match left open when the app closed tells you it counted as a loss.
 - Leave match says what it costs.
 - A match that ends too soon says why it paid nothing.
+- Quitting costs the same as losing.
+- A Hard win shared with an ally splits 1st prize, and says so before you ask.
+- An empty island gets a boat, and boats say why they can't go.
+- A strike hits exactly the ring you see.
+- A clock put back no longer cancels a match.
+- A double tap on Back asks and never leaves.
+- Back, Pause and replays fit after you turn the phone.
 
 Left (why):
 - How much Landfall pays: another helper's area.
@@ -205,6 +237,10 @@ Fixed:
 - Rivals shows your row once.
 - Profile says "Done this run".
 - Damaged backup codes get a clear message.
+- The rebirth line says "45 nodes, including Sol Casino".
+- The top card shrinks back after you turn the phone.
+- On a computer, the title is no longer cut to "REBI".
+- Records shows times in your own time zone.
 
 Left (why):
 - None.
@@ -226,6 +262,14 @@ Fixed:
 - If the cloud's game is from before a bet here, you can keep both games.
 - Closing Sol on a computer saves to the cloud first.
 - A typed code brings your newer game.
+- If a save is damaged and an older copy opens, Sol asks which game to keep. Before, the older one could replace your cloud game.
+- If a device loses your save, Saves offers your last cloud game.
+- The cloud's game can be used after a sun, a free spin or a match on this device.
+- A game can move between two devices when one has the wrong time.
+- A device with a fast clock no longer leaves your goals, gift and free spin stuck.
+- If the computer's backup file can't be replaced, the new one is kept beside it.
+- Saves tells you when an old cloud code ran out and you have a new one.
+- "Saved to the cloud" shows the right time.
 
 Left (why):
 - Bets, promotions, trades, recordings and uploads can't be undone with an older copy: on purpose, so nobody can try again for a better result.
@@ -258,9 +302,10 @@ Fixed:
 - Swiping over a money slider scrolls. It no longer changes the amount.
 - Split screens, folds and small computer windows fit on the pages we found cut off.
 - An open question stays on screen when you turn a tablet.
+- Text stays sharp after you turn the phone.
 
 Left (why):
-- A few tight lines with Extra text on a 320 wide phone: small, next round.
+- A few tight lines with Extra text on a 320 wide phone: small, for later.
 
 ## Gameplay and feel
 
@@ -277,4 +322,4 @@ Fixed in round 2 (approved changes):
 
 Left (why):
 - Moving the clock while away: it only helps someone cheating.
-- Late game feels flat once the tree is full: an idea for later.
+- Late game feels flat once the tree is full: three ideas are in [FUN_SCORE.md](FUN_SCORE.md) for the owner to choose from.
