@@ -34,6 +34,11 @@ func _run() -> void:
 	await _term_sheet_follows()
 	_order_on_a_fast_clock()
 	_specialist_rent_said()
+	_rival_goal_after_rebirth()
+	await _choose_shows_facts()
+	await _cloud_card_follows_game()
+	if kit.desktop:
+		_two_games_one_file()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -442,6 +447,8 @@ func _term_sheet_follows() -> void:
 		_ok(absf(g.terms_total() - had - 500.0) < 0.01, "term sheet: and locks that (%.0f)" % (g.terms_total() - had))
 	await _close_all()
 	# A term that ends with "Break this term?" open: said, not silent.
+	g.cash = 1.0e6
+	g.open_term(days, 1000.0)
 	var i: int = g.terms().size() - 1
 	bp._on_break(i)
 	await create_timer(0.8).timeout
@@ -477,6 +484,110 @@ func _specialist_rent_said() -> void:
 	_ok(g.plan_note("biz").contains("stage 5"), "Specialist: Business keeps its own rule")
 	g.counters["run_twist"] = 0.0
 	g.recalc()
+
+
+func _rival_goal_after_rebirth() -> void:
+	## Day 6 asks for a rival: a first rebirth that day swaps it for a goal
+	## that can still be done today; one already met stays met.
+	for met in [false, true]:
+		g.reset_game(true)
+		g.unlock_all()
+		g.cash = 1.2e8
+		g.recalc()
+		g._check_rivals()   # as the game does every second
+		g.counters["days_played"] = 6.0
+		g.week_tick()
+		var goals0: Array = g.week_event()["goals"]
+		_ok(String(goals0[0][0]) == "rivals", "day 6: it asks for a rival (%s)" % goals0[0][0])
+		if met:
+			g.counters["w1_b0"] = float(g.rivals_beaten() - 1)
+		_ok(g.do_rebirth() > 0, "day 6: a rebirth")
+		var now_g: String = String(g.week_event()["goals"][0][0])
+		if met:
+			_ok(now_g == "rivals" and g.week_have(0) >= 1.0, "day 6: a rival already passed stays passed (%s)" % now_g)
+		else:
+			_ok(now_g != "rivals" and g.week_have(0) == 0.0, "day 6: the rival goal is swapped, from nothing (%s)" % now_g)
+
+
+func _choose_shows_facts() -> void:
+	## Which game to keep, a phone held sideways: both games' figures are in
+	## view above the buttons.
+	if kit.desktop:
+		return
+	root.size = Vector2i(844, 390)
+	await create_timer(0.8).timeout
+	CloudSync.set_link("ABCDEFGHJK", false, 1)
+	CloudSync._set_conflict({"n": 9, "play": 360000.0, "worth": 1.23e15, "rb": 2, "at": 0})
+	g.cash = 1.2e8
+	SavesPage.choose_sheet()
+	await create_timer(1.0).timeout
+	var r: Control = kit._stack.back()["root"]
+	var seen := -1.0
+	var need := 0.0
+	for l in r.find_children("*", "Label", true, false):
+		var t := String(l.text)
+		var at := t.find("The cloud: ")
+		if at < 0:
+			continue
+		# Its figures end where the next paragraph starts.
+		var end := t.find("\n", at) - 1
+		need = l.global_position.y + l.get_character_bounds(end).end.y
+		var sc = l.get_parent()
+		while sc != null and not sc is ScrollContainer:
+			sc = sc.get_parent()
+		seen = sc.get_global_rect().end.y if sc != null else 9999.0
+	_ok(seen > 0.0 and need <= seen, "which game to keep: the cloud's figures are in view held sideways (to %d of %d)" % [need, seen])
+	await _close_all()
+	CloudSync.forget()
+	root.size = Vector2i(390, 844)
+	await create_timer(0.8).timeout
+
+
+func _cloud_card_follows_game() -> void:
+	## Saves open, another game opened from it: its Cloud card is that game's.
+	CloudSync.set_link("ABCDEFGHJK", false, 1)
+	var page := SavesPage.new()
+	main.push(page)
+	await create_timer(0.9).timeout
+	_ok(_has_part(page, "ABCDE"), "saves: game 1's code shows on its card")
+	_ok(g.switch_slot(2) == "", "saves: game 2 opens")
+	await create_timer(0.5).timeout
+	_ok(not _has_part(page, "ABCDE"), "saves: game 2 doesn't show game 1's code")
+	g.switch_slot(1)
+	await create_timer(0.5).timeout
+	_ok(_has_part(page, "ABCDE"), "saves: back in game 1, its code is back")
+	CloudSync.forget()
+	if not kit.desktop:
+		main.pop()
+	await create_timer(0.7).timeout
+
+
+func _has_part(n: Node, t: String) -> bool:
+	for l in n.find_children("*", "", true, false):
+		if (l is Label or l is Button) and not l.is_queued_for_deletion() and String(l.text).contains(t):
+			return true
+	return false
+
+
+func _two_games_one_file() -> void:
+	## PC: two games saved to one backup file. The last one saved there keeps
+	## it; opening the other never writes over it, and says why.
+	var n1 := SettingsPage.backup_name()
+	var path := ProjectSettings.globalize_path("user://r12_backup.txt")
+	g.set_auto_backup_file(path)
+	g.auto_backup_now("test")
+	g.switch_slot(2)
+	_ok(SettingsPage.backup_name() != n1, "backup file: game 2's has its own name (%s)" % SettingsPage.backup_name())
+	g.set_auto_backup_file(path)
+	_ok(g.auto_backup_now("test"), "backup file: game 2 is written")
+	g.switch_slot(1)   # (game 2 may write its file once more as it closes)
+	g.auto_backup_now("test")
+	var parts := FileAccess.get_file_as_string(path).strip_edges().trim_prefix(g.BACKUP_PREFIX).split(":")
+	var d = JSON.parse_string(Marshalls.base64_to_raw(parts[1]).decompress(int(parts[0]), FileAccess.COMPRESSION_GZIP).get_string_from_utf8())
+	var whose: float = float(d.get("started_at", 0.0)) if d is Dictionary else -1.0
+	_ok(whose > 0.0 and absf(whose - g.started_at) > 0.01, "backup file: opening game 1 doesn't write over game 2's file")
+	_ok(not bool(g.auto_backup()["on"]) and String(g.auto_backup()["note"]).contains("Game 2 uses that file"), "backup file: and says so (%s)" % g.auto_backup()["note"])
+	DirAccess.remove_absolute(path)
 
 
 func _stays() -> String:

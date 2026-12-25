@@ -14706,6 +14706,7 @@ func do_rebirth() -> int:
 	_init_market()
 	recalc()
 	_redo_earn_goals()
+	_redo_rival_goal()
 	_record_history()
 	save_game()
 	auto_backup_now("rebirth")   # 1.8 PC: a big moment, so the backup file too
@@ -14743,6 +14744,25 @@ func _redo_earn_goals() -> void:
 				t["goal"] = eg
 				t["progress"] = 0.0
 				t["text"] = "Earn %s" % money_short(eg)
+
+
+func _redo_rival_goal() -> void:
+	## A rival counts once ever, so today's "Pass 1 rival" is a whole run away
+	## after a rebirth: swapped, as on a day that starts after one. A goal
+	## already met stays met.
+	var ev := week_event()
+	if ev.is_empty() or bool(ev["won"]) or int(counters.get("w1_day", -1)) != days_played():
+		return
+	var asked: Array = (ev["goals"] as Array).map(func(x): return String(x[0]))
+	var g := asked.find("rivals")
+	if g < 0 or week_have(g) >= float(ev["goals"][g][1]):
+		return
+	for k in EVENT_SWAPS_DAY.size():
+		var id := String(EVENT_SWAPS_DAY[k][0])
+		if not id in asked:
+			counters["w1_s%d" % g] = float(k + 1)
+			counters["w1_b%d" % g] = metric(id)
+			return
 
 
 func _earn_goal(hours: float, floor_v: float) -> float:

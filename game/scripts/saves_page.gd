@@ -51,6 +51,7 @@ func build() -> void:
 	body = outer
 	_fill()
 	Game.game_reset.connect(_fill)
+	Game.game_reset.connect(_cloud_fill)   # each game has its own code: never the last game's under this one
 
 
 func _fill() -> void:
@@ -289,8 +290,18 @@ static func choose_sheet() -> void:
 	if past > 0.0:
 		why = "The save here was damaged, so an older copy opened. The cloud has newer play."
 		after = "Use the cloud's and this one stays in Older copies. Keep this one and it replaces the cloud's."
-	Kit.sheet("Which game to keep?", "%s\n\nThis device: %s\nThe cloud: %s\n\n%s" % [why,
-		CloudSync.facts_text(CloudSync.facts_now()), CloudSync.facts_text(cl), after + "\n\n" + NO_AWAY], [
+	var facts := "This device: %s\nThe cloud: %s" % [CloudSync.facts_text(CloudSync.facts_now()), CloudSync.facts_text(cl)]
+	var words := "%s\n\n%s\n\n%s" % [why, facts, after + "\n\n" + NO_AWAY]
+	var low: Label = null
+	if Kit.short and not Kit.desktop:
+		# A phone held sideways shows two or three lines above the buttons: a
+		# wide card, and what you choose between comes first.
+		low = UI.label("%s\n\n%s\n\n%s" % [facts, why, after + "\n\n" + NO_AWAY], UI.FS_BODY, UI.sub())
+		low.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		low.name = "ChooseFacts"
+		low.set_meta("wide_sheet", true)
+		words = ""
+	Kit.sheet("Which game to keep?", words, [
 		{"text": "Use the cloud's game", "style": "primary", "call": func():
 			# This game stays in Saves > Older copies (Game._restore keeps it).
 			if CloudSync.me.restore(code, func(ok: bool, value: String):
@@ -307,7 +318,7 @@ static func choose_sheet() -> void:
 				Kit.toast("Loading from cloud…")},
 		{"text": "Keep this device's game", "style": "secondary", "call": _overwrite_cloud},
 		{"text": "Not now", "style": "plain", "default": true},   # Enter never replaces a game
-	])
+	], true, low)
 
 
 static func _overwrite_cloud() -> void:
