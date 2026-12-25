@@ -5,6 +5,7 @@
 Earn and Business
 - Income figures include a Rush that is being paid, and videos where two figures missed them. After day 7, the next gift shows next week's amount.
 - Managers: a build your manager starts while you're away now moves on only during your paid time away, then waits for you.
+- A deal left open on screen only ever takes the deal it shows. If that offer has run out, Sol says so and nothing is bought or sold. The same goes for shipping jobs.
 
 Saves and clocks
 - If a save is damaged and an older copy opens, Sol asks which game to keep instead of replacing the newer one in the cloud.
