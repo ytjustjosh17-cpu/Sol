@@ -3,6 +3,7 @@
 ## Bug hunt round 9: saves, clocks and windows
 
 Earn and Business
+- Income figures include a Rush that is being paid, and videos where two figures missed them. After day 7, the next gift shows next week's amount.
 - Managers: a build your manager starts while you're away now moves on only during your paid time away, then waits for you.
 
 Saves and clocks
@@ -32,6 +33,7 @@ Business
 - Rebirth: "45 nodes, including Sol Casino" says what you get more clearly.
 
 My PC and screens
+- Text stays sharp after you turn the phone.
 - Coin and share pages open with Buy and Sell in view on small phones, open folds and at big text. The chart gets shorter to make room.
 - The last line on slots' "Buy bonus" button no longer touches its edge.
 - A trade sheet can no longer stay stuck partly off the screen if a swipe began on its orange warning line.
