@@ -1152,6 +1152,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.set_meta("opened_ms", Time.get_ticks_msec())
+	root.set_meta("opened_at", _press_pos)
 	add_child(root)
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1233,9 +1234,10 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				default_btn[0] = b
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
-		var guard := int(a.get("guard_ms", LOSS_GUARD_MS if spends(String(a.get("text", ""))) else OPEN_GUARD_MS))
+		var guard := int(a.get("guard_ms", OPEN_GUARD_MS))
+		var pays := spends(String(a.get("text", "")))
 		b.pressed.connect(func():
-			if just_opened(root, guard):
+			if just_opened(root, guard) or (pays and second_tap(root)):
 				return   # the second tap of the double tap that opened it
 			tick()
 			if keep_open:
@@ -1711,6 +1713,7 @@ func alert(title: String, body: String, actions: Array) -> Control:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.set_meta("opened_ms", Time.get_ticks_msec())
+	root.set_meta("opened_at", _press_pos)
 	add_child(root)
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1766,9 +1769,10 @@ func alert(title: String, body: String, actions: Array) -> Control:
 		else:
 			btn.custom_minimum_size.x = w - 40
 		var cb: Callable = a.get("call", Callable())
-		var guard := int(a.get("guard_ms", LOSS_GUARD_MS if spends(String(a.get("text", ""))) else OPEN_GUARD_MS))
+		var guard := int(a.get("guard_ms", OPEN_GUARD_MS))
+		var pays := spends(String(a.get("text", "")))
 		btn.pressed.connect(func():
-			if just_opened(root, guard):
+			if just_opened(root, guard) or (pays and second_tap(root)):
 				return   # the second tap of the double tap that opened it
 			tick()
 			close.call(cb))
@@ -1803,6 +1807,13 @@ static func spends(t: String) -> bool:
 		if t.begins_with(w) and (t.contains(" · ") or t.contains(Game.CUR)):
 			return true
 	return false
+
+
+func second_tap(root: Control) -> bool:
+	## A slow double tap: a press on the very spot whose tap opened this
+	## pop-up, within LOSS_GUARD_MS. A finger that moved to the button is a
+	## real tap at once, so buying one thing after another is never slowed.
+	return just_opened(root, LOSS_GUARD_MS) and _press_ms >= _key_ms and _press_pos.distance_to(root.get_meta("opened_at", Vector2.INF)) < SAME_SPOT
 
 
 func just_opened(root: Control, ms := OPEN_GUARD_MS) -> bool:
