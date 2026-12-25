@@ -1725,9 +1725,12 @@ func _managers_away(t0: float, span: float, cash0: float, earned: float) -> Arra
 	## a1 M6: what managers did while you were away. Pay came in evenly over
 	## the paid time (span seconds from t0), so each expansion starts when the
 	## cash then (cash0 plus the pay so far) first covered it, in company
-	## order, and runs from that moment; one that would be done by now is
-	## finished. Returns [expansions started, cash spent].
+	## order, and runs from that moment for the rest of the paid time; one that
+	## would be done by then is finished. r9: time past the away cap never
+	## counts, as for a build you start yourself. Returns [expansions started, cash spent,
+	## what the new stages paid from the moment they finished (r8)].
 	var started := 0
+	var more := 0.0
 	var spent := 0.0
 	var t_now := now()
 	for id in biz.keys():
@@ -1742,13 +1745,30 @@ func _managers_away(t0: float, span: float, cash0: float, earned: float) -> Arra
 		if need > 0.0:
 			f = clampf(need / earned, 0.0, 1.0) if earned > 0.0 else 1.0
 		var at := minf(t_now, t0 + f * maxf(0.0, span)) if is_finite(t0) else t_now
+		var paid_to := minf(t_now, t0 + maxf(0.0, span)) if is_finite(t0) else t_now
 		if start_expansion(id):
-			biz[id]["exp_until"] = float(biz[id]["exp_until"]) - maxf(0.0, t_now - at)
+			var from := at + float(biz[id]["exp_len"])
+			biz[id]["exp_until"] = float(biz[id]["exp_until"]) - maxf(0.0, paid_to - at)
+			if from < paid_to:
+				more += _stage_gain(id, from, paid_to) * (paid_to - from) / 3600.0
 			spent += c
 			started += 1
 	if started > 0:
 		_finish_expansions()
-	return [started, spent]
+	return [started, spent, more]
+
+
+func _stage_gain(id: String, t0: float, t1: float) -> float:
+	## What one more stage adds an hour over [t0, t1] away (no x2, no demand).
+	var keep := ibost_until
+	ibost_until = 0.0
+	var v := -biz_income(id)
+	biz[id]["stage"] = int(biz[id]["stage"]) + 1
+	v += biz_income(id)
+	biz[id]["stage"] = int(biz[id]["stage"]) - 1
+	ibost_until = keep
+	var cur := twist_mult(id)
+	return maxf(0.0, v / maxf(demand_mult(id), 1e-6) * (twist_avg(id, t0, t1) / cur if cur > 0.0 else 1.0))
 
 
 # ==== away summary (1.3) ===================================================
@@ -2963,7 +2983,7 @@ func roll_deal() -> Dictionary:
 	ids.shuffle()
 	var id: String = ids[0]
 	var name := String(biz[id]["name"])
-	var inc := maxf(_ip_plain(), 100.0)
+	var inc := maxf(base_income(), 100.0)   # r7: no short boosts, so a boost doesn't double what a deal asks
 	var kinds := ["order"]
 	# A buyer only if selling one unit doesn't drop you below a milestone.
 	var at_mile := false
@@ -3425,11 +3445,18 @@ func biz_up_level(id: String) -> int:
 	return int(biz[id].get("ups", 0)) if biz.has(id) else 0
 
 
+func _price_income(id: String) -> float:
+	## The income a price is set from: well kept, with no short boost (x2
+	## income, Landfall's x2, demand, a twist's hours, the casino's visitors),
+	## so a price never jumps when one starts or ends, or after a service (r7).
+	return biz_income(id, false) * (1.0 + Data.WELL_KEPT)
+
+
 func _unit_payback_h(id: String) -> float:
 	## Payback of the last unit slot at this stage (not the next cheap one), so
 	## the price doesn't depend on how many units you hold right now.
 	var u := int(biz[id]["units"])
-	var per_unit := biz_income(id) / maxf(house_pay(id), 1e-6) / float(maxi(u, 1))   # the casino: priced as if at its best, whatever the edge
+	var per_unit := _price_income(id) / float(maxi(u, 1))
 	if per_unit <= 0.0:
 		return Data.BIZ_UP_MIN_H
 	var cap := maxi(capacity(id), 1)
@@ -3445,15 +3472,15 @@ func biz_up_next(id: String) -> Dictionary:
 	var steps := Data.biz_ups(id)
 	if k >= steps.size():
 		return {}
-	var gain := biz_up_gain(id)
+	var gain := _price_income(id) * Data.BIZ_UP_STEP / (1.0 + Data.BIZ_UP_STEP * float(k))
 	# Priced from what the company makes with every unit slot filled, so buying
 	# steps with one unit and filling up later isn't a cheap trick.
 	var u := maxi(int(biz[id]["units"]), 1)
-	var full_gain := gain / maxf(house_pay(id), 1e-6) / float(u) * float(maxi(capacity(id), u))   # a starved casino can't buy steps cheap
+	var full_gain := gain / float(u) * float(maxi(capacity(id), u))
 	var hours := maxf(Data.BIZ_UP_MIN_H, _unit_payback_h(id) * Data.BIZ_UP_X)
 	var need := 2 * k + 2
 	return {"index": k, "name": String(steps[k][0]), "line": String(steps[k][1]),
-		"cost": maxf(float(Data.business(id)["cost"]), full_gain * hours), "gain_now": gain,
+		"cost": maxf(float(Data.business(id)["cost"]), full_gain * hours), "gain_now": biz_up_gain(id),
 		"need_stage": need, "ready": int(biz[id]["stage"]) >= need}
 
 
@@ -10233,10 +10260,9 @@ func _away_rates(t0: float, t1: float, house_x: float) -> Array:
 
 
 func _away_pay(t0: float, t1: float) -> float:
-	## Companies and rent for the paid time away. Changes nothing itself.
-	## (An expansion that finishes away pays its new stage from when you are
-	## back: from the moment it finished, once-a-day play reached 90% 0.8 days
-	## sooner. BALANCE.md, round 8.)
+	## Companies and rent for the paid time away. Split where an expansion
+	## finished (r8): the new stage pays from that moment, not from the
+	## moment you come back. Changes nothing itself (advance() finishes them).
 	if t1 <= t0:
 		return 0.0
 	var ib_to := ibost_until
@@ -10247,33 +10273,45 @@ func _away_pay(t0: float, t1: float) -> float:
 	lf["b_until"] = 0.0
 	var hp := house_pay(GAMING_ID)
 	var house_x := house_avg(t0, t1 - t0) / hp if biz.has(GAMING_ID) and hp > 0.0 else 1.0
+	var done: Array = []   # [when, company], in order
+	for id in biz.keys():
+		var u := float(biz[id]["exp_until"])
+		if u > 0.0 and u < t1:
+			done.append([maxf(u, t0), id])
+	done.sort_custom(func(a, b): return a[0] < b[0])
 	var sum := 0.0
 	var at := t0
 	var earned0 = counters.get("run_earned", 0.0)
-	while at < t1:
-		var to := t1
-		var r := _away_rates(at, to, house_x)
-		var e := float(counters.get("run_earned", 0.0))
-		if e < Data.EARLY_TO:
-			# r8: the head start fades as the run earns, away too: a new
-			# rate each time the run has earned AWAY_FADE more.
-			var h := maxf(e, Data.EARLY_FROM) * Data.AWAY_FADE / maxf(1.0, r[0] + dividends_per_hour())
-			to = minf(t1, at + maxf(60.0, h * 3600.0))
-			if to < t1:
-				r = _away_rates(at, to, house_x)
-		var sum0 := sum
-		sum += r[0] * (to - at)
-		var ib_s := maxf(0.0, minf(ib_to, to) - at) if ib_to > 0.0 else 0.0
-		sum += r[1] * ib_s
-		var lf_s := maxf(0.0, minf(lf_to, to) - maxf(lf_from, at)) if lf_to > 0.0 else 0.0
-		if lf_s > 0.0:
-			# The x2 doubles companies and rent for the seconds it ran; with the
-			# business x2 too, companies pay x2 + x2 = x4 (boosts add up). The
-			# level bonus is never doubled.
-			sum += (Data.LF_BOOST_MULT - 1.0) * (r[0] - r[2]) * lf_s
-			sum += r[1] * maxf(0.0, minf(minf(ib_to, lf_to), to) - maxf(lf_from, at))
-		counters["run_earned"] = e + (sum - sum0 + dividends_per_hour() * (to - at)) / 3600.0
-		at = to
+	for k in done.size() + 1:
+		var end: float = done[k][0] if k < done.size() else t1
+		while at < end:
+			var to := end
+			var r := _away_rates(at, to, house_x)
+			var e := float(counters.get("run_earned", 0.0))
+			if e < Data.EARLY_TO:
+				# r8: the head start fades as the run earns, away too: a new
+				# rate each time the run has earned AWAY_FADE more.
+				var h := maxf(e, Data.EARLY_FROM) * Data.AWAY_FADE / maxf(1.0, r[0] + dividends_per_hour())
+				to = minf(end, at + maxf(60.0, h * 3600.0))
+				if to < end:
+					r = _away_rates(at, to, house_x)
+			var sum0 := sum
+			sum += r[0] * (to - at)
+			var ib_s := maxf(0.0, minf(ib_to, to) - at) if ib_to > 0.0 else 0.0
+			sum += r[1] * ib_s
+			var lf_s := maxf(0.0, minf(lf_to, to) - maxf(lf_from, at)) if lf_to > 0.0 else 0.0
+			if lf_s > 0.0:
+				# The x2 doubles companies and rent for the seconds it ran; with the
+				# business x2 too, companies pay x2 + x2 = x4 (boosts add up). The
+				# level bonus is never doubled.
+				sum += (Data.LF_BOOST_MULT - 1.0) * (r[0] - r[2]) * lf_s
+				sum += r[1] * maxf(0.0, minf(minf(ib_to, lf_to), to) - maxf(lf_from, at))
+			counters["run_earned"] = e + (sum - sum0 + dividends_per_hour() * (to - at)) / 3600.0
+			at = to
+		if k < done.size():
+			biz[done[k][1]]["stage"] = int(biz[done[k][1]]["stage"]) + 1
+	for d in done:
+		biz[d[1]]["stage"] = int(biz[d[1]]["stage"]) - 1
 	counters["run_earned"] = earned0
 	recalc()
 	ibost_until = ib_to
@@ -10342,11 +10380,15 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	# own debt, not a loss of earnings), so a loan never hides the Away card.
 	# Pay that went to the bank (Auto deposit) counts too.
 	var repaid := maxf(0.0, float(counters.get("loan_paid", 0.0)) - paid0)
-	var banked := float(counters.get("auto_deposited", 0.0)) - banked0
 	# a1 M6: managers start expansions during the time away, at the moment
 	# the away pay would have covered each one, not only once you are back.
 	var mgr: Array = _managers_away(now() - s, capped, before, maxf(0.0, cash - before + repaid))
 	var started := int(mgr[0])
+	if float(mgr[2]) > 0.0:
+		_earn(float(mgr[2]))
+		_flow_note(float(mgr[2]))
+		gained += float(mgr[2])
+	var banked := float(counters.get("auto_deposited", 0.0)) - banked0
 	var reinv := float(counters.get("div_reinvested", 0.0)) - reinv0   # A11: dividends bought into shares were earned too
 	var seen0 := [away_earned, away_seconds]   # the card that still waits, if one does
 	away_earned = maxf(0.0, cash - before + repaid + banked + float(mgr[1]) + reinv)

@@ -978,6 +978,8 @@ func _run() -> void:
 		print("Desktop: %s, %s" % [desk, "before the away switch" if desk_old else "with the away switch"])
 	lf_rng.seed = hash("landfall:%d" % g._tap_rng.seed)
 	for day in range(days):
+		if OS.get_environment("SIM_SKIP") != "" and day % int(OS.get_environment("SIM_SKIP")) != 0:
+			continue   # SIM_SKIP=2: a visit every second day
 		for si in sessions.size():
 			var s: Array = sessions[si]
 			sess_i = si
