@@ -11390,22 +11390,31 @@ func _see_clock(t: float) -> void:
 	# away cap every time (p2 H1: it was once per save, so a second jump
 	# stayed stuck for good).
 	if cs > t + Data.CLOCK_TRUST_S and _clock_pull_ok():
-		counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
-		counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
-		counters.erase("clock_wait")
-		counters.erase("clock_wait_day")
+		_use_pull()
 		cs = t + Data.CLOCK_TRUST_S
 		_days_to_today(t)
 	elif cs > t + Data.CLOCK_TRUST_S:
-		# r10: days played can't rise while the last day played is in the
-		# future, so the 30 days never passed and the game stayed stuck until
-		# that date. Days spent waiting count too: each later date once, so a
-		# clock moved back and forth adds nothing.
-		var day := floorf((t + float(_tz_bias_min) * 60.0) / 86400.0)
-		if day > float(counters.get("clock_wait_day", 0.0)):
-			counters["clock_wait_day"] = day
-			counters["clock_wait"] = float(counters.get("clock_wait", 0.0)) + 1.0
+		_wait_day(t)
 	counters["clock_seen"] = cs
+
+
+func _use_pull() -> void:
+	## A pull-back is used: the next one waits CLOCK_PULL_DAYS.
+	counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
+	counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
+	counters.erase("clock_wait")
+	counters.erase("clock_wait_day")
+
+
+func _wait_day(t: float) -> void:
+	## r10: days played can't rise while the last day played is in the future,
+	## so the 30 days never passed and the game stayed stuck until that date.
+	## Days spent waiting count too: each later date once, so a clock moved
+	## back and forth adds nothing.
+	var day := floorf((t + float(_tz_bias_min) * 60.0) / 86400.0)
+	if day > float(counters.get("clock_wait_day", 0.0)):
+		counters["clock_wait_day"] = day
+		counters["clock_wait"] = float(counters.get("clock_wait", 0.0)) + 1.0
 
 
 func _clock_pull_ok() -> bool:

@@ -558,6 +558,17 @@ func _wrong_clock() -> void:
 		g.test_clock_s = (5.0 + n) * day
 		g._see_clock(g.now())
 	_ok(n >= 25 and n <= 31 and g.streak_day <= g._today(), "clock wrong twice: it is put right after about 30 days (%d)" % n)
+	# The same for a game that came from a device with a fast clock.
+	g.reset_game(true)
+	g._use_pull()
+	g.test_clock_s = 0.0
+	g.streak_day = g._today() + 400
+	n = 0
+	while g.streak_day > g._today() and n < 60:
+		n += 1
+		g.test_clock_s = n * day
+		g._days_from_elsewhere()
+	_ok(n >= 25 and n <= 32, "a second game from a fast device: put right after about 30 days (%d)" % n)
 	g.test_clock_s = 0.0
 	g.reset_game(true)
 

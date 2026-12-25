@@ -3194,10 +3194,12 @@ func _days_from_elsewhere() -> void:
 		return
 	var last := maxi(maxi(streak_day, sun_day), maxi(int(daily.get("day", -1)), int(calendar.get("day", -1))))
 	last = maxi(last, maxi(int(casino.get("wheel_day", -1)), int(lf.get("day", -1))))
-	if last <= _today() + 1 or not _clock_pull_ok():
+	if last <= _today() + 1:
 		return
-	counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
-	counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
+	if not _clock_pull_ok():
+		_wait_day(now())   # days played stand still meanwhile: these count instead
+		return
+	_use_pull()
 	_days_to_today(now())
 	GameLog.info("save", "Days %d ahead, from a device with a fast clock: back to today" % (last - _today()))
 

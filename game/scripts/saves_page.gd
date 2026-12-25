@@ -253,6 +253,10 @@ static func save_sheet() -> void:
 		Kit.toast("Saving to cloud…")
 
 
+# A restore passes no time (docs/BALANCE.md, rule on backups), so say so before it.
+const NO_AWAY := "A game from the cloud isn't paid for time away."
+
+
 static func choose_sheet() -> void:
 	## 1.10 D1: the cloud holds newer play than this device last saw. Plain
 	## facts for both; the one not kept stays as an older copy where it is.
@@ -268,7 +272,7 @@ static func choose_sheet() -> void:
 		why = "The save here was damaged, so an older copy opened. The cloud has newer play."
 		after = "Use the cloud's and this one stays in Older copies. Keep this one and it replaces the cloud's."
 	Kit.sheet("Which game to keep?", "%s\n\nThis device: %s\nThe cloud: %s\n\n%s" % [why,
-		CloudSync.facts_text(CloudSync.facts_now()), CloudSync.facts_text(cl), after], [
+		CloudSync.facts_text(CloudSync.facts_now()), CloudSync.facts_text(cl), after + "\n\n" + NO_AWAY], [
 		{"text": "Use the cloud's game", "style": "primary", "call": func():
 			# This game stays in Saves > Older copies (Game._restore keeps it).
 			if CloudSync.me.restore(code, func(ok: bool, value: String):
@@ -371,7 +375,7 @@ static func _cloud_fetch(text: String) -> void:
 			Kit.sheet("Restore from cloud", value, [{"text": "OK", "style": "primary"}])
 			return
 		# The same question and checks as a pasted backup code (the restore guard).
-		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.", [
+		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.\n\n" + NO_AWAY, [
 			{"text": "Cancel", "style": "secondary", "default": true},
 			{"text": "Restore", "style": "primary", "call": func():
 				if Game.restore_code(value, CloudSync.fetched_newer(code), CloudSync.fell() if CloudSync.fetched_newer(code) else 0.0):   # r7: newer play under this game's own code
