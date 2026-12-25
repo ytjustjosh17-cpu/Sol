@@ -1756,6 +1756,31 @@ func _one_payback() -> void:
 	bd.refresh()
 	_ok(bd._d_main_pay.text.ends_with("back in " + String(seen.get("shop", "?"))), "one payback: the company's page says it too (%s, %s)" % [bd._d_main_pay.text, seen.get("shop", "?")])
 	await _close_all()
+	# A new company too: its own page and Compare count the same first units.
+	var shut: Dictionary = g.biz["taxi"]
+	g.biz.erase("taxi")
+	g.recalc()
+	await _push(StartBusinessPage.new())
+	await _settle(0.3)
+	var sp = main._stack.back()
+	var said := ""
+	for d in g.compare_options(60):
+		if String(d["o"][1]) == "open" and String(d["o"][2]) == "taxi":
+			said = UI.dur(float(d["hours"]) * 3600.0)
+			_ok(String(d["what"]).contains("with %d units" % Data.UNITS_PER_STAGE), "one payback: Compare names the units it counts (%s)" % d["what"])
+	# The side pane has it in the row's tip, a wide page in a column too.
+	var hint: String = (sp._d_table as DeskTable).row_button("taxi").tooltip_text
+	_ok(said != "" and hint.contains("With %d units" % Data.UNITS_PER_STAGE) and hint.contains("paid back in %s\n" % said), "one payback: New company's tip says what Compare says (%s, %s)" % [hint.replace("\n", " / "), said])
+	sp._d_make("full")   # read at once: the narrow pane puts its own columns back
+	var own := _table_cell(sp._d_table, "taxi", "pay")
+	var head := ""
+	for c in sp._d_table.columns:
+		if String(c["key"]) == "pay":
+			head = String(c["title"])
+	_ok(said != "" and own == said, "one payback: New company says what Compare says (%s, %s)" % [own, said])
+	_ok(head.contains("%d units" % Data.UNITS_PER_STAGE), "one payback: New company names the units it counts (%s)" % head)
+	await _close_all()
+	g.biz["taxi"] = shut
 	g.process_mode = pm
 	for id in keep:
 		g.biz[id].merge(keep[id], true)

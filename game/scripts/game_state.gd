@@ -2329,18 +2329,8 @@ func _compare_run(o: Array) -> Dictionary:
 		return {"what": "Unit, up to %d" % int(up["run_to"]), "gain": up["gain"], "run_n": up["run_n"], "run_price": up["run_price"], "run_to": up["run_to"]}
 	if String(o[1]) != "open":
 		return {}
-	var c := float(o[3])
-	var dc := _demand_calc
-	_demand_calc = true   # a what-if company, as in _smart_open_opt
-	biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": c, "cond": Data.SERVICE_AT}
-	var cap := capacity(id)
-	var first := biz_income(id)
-	var all := c
-	for k in range(1, cap):
-		all += unit_cost_at(id, k - 1)
-	biz.erase(id)
-	_demand_calc = dc
-	return {"what": "New, with %d units" % cap, "gain": first, "run_n": cap, "run_price": all, "run_to": cap}
+	var up := open_payback(id)
+	return {"what": "New, with %d units" % int(up["units"]), "gain": up["first"], "run_n": up["units"], "run_price": up["price"], "run_to": up["units"]}
 
 
 func _compare_what(o: Array) -> String:
@@ -2521,20 +2511,30 @@ func _smart_open_opt(limit: float) -> Array:
 			continue
 		if float(b["cost"]) > limit:
 			return []
-		var c := float(b["cost"])
-		var dc := _demand_calc
-		_demand_calc = true   # a what-if company: demand is never picked from it
-		biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": c, "cond": Data.SERVICE_AT}
-		var cap := capacity(id)
-		var fill := 0.0
-		for k in range(1, cap):
-			fill += unit_cost_at(id, k - 1)
-		biz[id]["units"] = cap
-		var inc := biz_income(id)
-		biz.erase(id)
-		_demand_calc = dc
-		return [[(c + fill) / inc, "open", id, c]] if inc > 0.0 else []
+		var h := float(open_payback(id)["hours"])
+		return [[h, "open", id, float(b["cost"])]] if h < INF else []
 	return []
+
+
+func open_payback(id: String) -> Dictionary:
+	## How soon a company you don't have pays for itself once its first stage
+	## is full: the one sum behind Smart spend, Compare and New company.
+	## {hours (INF: never), units, price: the opening and those units, first:
+	## what the first unit alone earns an hour}.
+	var c := float(Data.business(id)["cost"])
+	var dc := _demand_calc
+	_demand_calc = true   # a what-if company: demand is never picked from it
+	biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": c, "cond": Data.SERVICE_AT}
+	var cap := capacity(id)
+	var first := biz_income(id)
+	var all := c
+	for k in range(1, cap):
+		all += unit_cost_at(id, k - 1)
+	biz[id]["units"] = cap
+	var inc := biz_income(id)
+	biz.erase(id)
+	_demand_calc = dc
+	return {"hours": all / inc if inc > 0.0 else INF, "units": cap, "price": all, "first": first}
 
 
 func _smart_synergies(limit: float) -> Array:

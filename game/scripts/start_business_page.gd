@@ -264,6 +264,7 @@ var _d_set := ""
 var _d_owned: Label
 var _d_panel: DeskPanel
 var _d_inc := {}          # id -> income an hour once open (worked out once a second)
+var _d_pay := {}          # company id -> Game.open_payback(), worked out with it
 var _d_inc_ms := -100000
 
 
@@ -299,7 +300,7 @@ func _d_make(set_name: String) -> void:
 		{"key": "cost", "title": "Cost", "width": 76, "align": "right", "tip": "What it costs to open"},
 		{"key": "inc", "title": "Income/h", "width": 92, "align": "right", "tip": "What it earns an hour once open, every bonus in"}]
 	if set_name == "full":
-		cols.append({"key": "pay", "title": "Payback", "width": 68, "align": "right", "tip": "How long it takes to earn back its price"})
+		cols.append({"key": "pay", "title": "Payback, %d units" % Data.UNITS_PER_STAGE, "width": 130, "align": "right", "tip": "How long it takes to pay for itself with its first %d units, as Compare says it" % Data.UNITS_PER_STAGE})
 	if key == "pay" and set_name != "full":
 		key = "cost"
 		asc = true
@@ -322,6 +323,7 @@ func _d_refresh() -> void:
 		for b in Game.businesses():
 			if not Game.owns(b["id"]):
 				_d_inc[b["id"]] = open_income(String(b["id"]))
+				_d_pay[b["id"]] = Game.open_payback(String(b["id"]))
 	var rows: Array = []
 	var owned_names: Array = []
 	for b in Game.businesses():
@@ -332,15 +334,17 @@ func _d_refresh() -> void:
 		var cost := float(b["cost"])
 		var inc := float(_d_inc.get(id, 0.0))
 		var can := Game.cash >= cost
-		var pay := BusinessPage.payback_text(cost, inc)
+		var up: Dictionary = _d_pay.get(id, {})
+		var hours := float(up.get("hours", INF))
+		var pay := BusinessPage.hours_text(hours)
 		var wait := BusinessPage.eta(cost)
 		var tip := "%s · 1 unit · %s once open" % [String(b["name"]), UI.per_h(inc)]
 		if pay != "":
-			tip += "\nPays back its %s in %s" % [Game.money_short(cost), pay]
+			tip += "\nWith %d units: %s in all, paid back in %s" % [int(up["units"]), Game.money_short(float(up["price"])), pay]
 		tip += ("\nClick to open it" if can else "\nNeed %s more" % Game.money_short(cost - Game.cash) + ("" if wait == "" else " · " + wait))
 		rows.append({"id": id, "tip": tip,
 			"cells": {"name": String(b["name"]), "cost": Game.money_short(cost), "inc": Game.money_short(inc), "pay": pay},
-			"sort": {"cost": cost, "inc": inc, "pay": cost / inc if inc > 0.0 else INF},
+			"sort": {"cost": cost, "inc": inc, "pay": hours},
 			"colors": {"cost": UI.TEXT if can else UI.SUB_DESK, "pay": UI.SUB_DESK, "name": UI.TEXT if can else UI.SUB_DESK}})
 	_d_table.set_rows(rows)
 	_d_owned.visible = not owned_names.is_empty()
