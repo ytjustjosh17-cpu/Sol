@@ -148,13 +148,11 @@ func _tap(i: int) -> void:
 	var d: Dictionary = _opts[i]
 	var o: Array = d["o"]
 	var cost := float(d["price"])
-	var can := Game.cash >= cost
-	var wait := BusinessPage.eta(cost)
 	var body := buy_words(d)
 	if String(d["tag"]) != "":
 		body += " %s for %s more." % [String(d["tag"]), BusinessPage.clk(Game.demand_left_s())]
 	Kit.sheet(String(d["name"]), body, [
-		{"text": ("Buy · " + Game.money_short(cost)) if can else ("Need %s more" % Game.money_short(cost - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
+		Kit.buy_action(cost, func():
 			if Game.compare_buy(o):
 				Kit.haptic("success")
 				Kit.toast("%s · Done" % String(d["name"]), true)
@@ -163,6 +161,7 @@ func _tap(i: int) -> void:
 				Kit.toast("The price is now %s" % Game.money_short(Game.compare_price(o)))
 				refresh()
 			else:
-				Kit.toast("Can't buy that right now")},
+				Kit.toast("Can't buy that right now"),
+			"Buy", BusinessPage.eta),
 		{"text": "Close", "style": "plain"},
 	])

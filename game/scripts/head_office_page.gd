@@ -234,14 +234,12 @@ static func _on_tap(id: String) -> void:
 		Kit.sheet(u[1], "Not needed: your managers are already free.", [{"text": "Close", "style": "plain"}])
 		return
 	var cost := float(u[3])
-	var can := Game.cash >= cost
-	var wait := BusinessPage.eta(cost)
 	Kit.sheet(u[1], String(u[2]) + (".\nMining is at its limit now, so this adds nothing yet. Stays until you rebirth." if mine_full(id) else ". Stays until you rebirth."), [
-		{"text": ("Buy · " + Game.money_short(cost)) if can else ("Need %s more" % Game.money_short(cost - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
+		Kit.buy_action(cost, func():
 			if Game.buy_upgrade(id):
 				Kit.haptic("success")
 				Kit.toast(String(u[1]) + " · Done", true)
-				Game.flush_changes()},
+				Game.flush_changes(), "Buy", BusinessPage.eta),
 		{"text": "Close", "style": "plain"},
 	])
 
@@ -261,14 +259,12 @@ static func _on_away() -> void:
 			[{"text": "Close", "style": "plain"}])
 		return
 	var price := float(st["next_price"])
-	var can := Game.cash >= price
-	var wait := BusinessPage.eta(price)
 	Kit.sheet("Away time", "Earn while away for up to %s.\nNext: %s. Resets when you rebirth." % [hrs(hn), hrs(float(st["next_hours"]))], [
-		{"text": ("Buy %s · %s" % [away_step(st), Game.money_short(price)]) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
+		Kit.buy_action(price, func():
 			if Game.buy_away_step():
 				Kit.haptic("success")
 				Kit.toast("Away time %s" % hrs(float(Game.away_steps()["hours_now"])), true)
-				Game.flush_changes()},
+				Game.flush_changes(), "Buy " + away_step(st), BusinessPage.eta),
 		{"text": "Close", "style": "plain"},
 	])
 

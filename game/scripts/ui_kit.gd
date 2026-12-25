@@ -1137,6 +1137,43 @@ static func list_block(rows: Array) -> VBoxContainer:
 const SHEET_MARGIN := 14.0   # pop-up cards float with this gap at the sides
 
 
+func buy_action(price: float, buy: Callable, words := "Buy", wait := Callable()) -> Dictionary:
+	## A sheet's buy button ("Buy · £10M", or "Need £2M more" and off). It
+	## keeps up while the sheet is open (r12: cash came in and it stayed off),
+	## and cash spent meanwhile (a wage, a loan payment) is said, never a
+	## button that did nothing. wait: price -> how long until you can pay.
+	var live := func() -> Array:
+		if Game.cash >= price:
+			return ["%s · %s" % [words, Game.money_short(price)], true]
+		var w: String = wait.call(price) if wait.is_valid() else ""
+		return ["Need %s more" % Game.money_short(price - Game.cash) + (" · " + w if w != "" else ""), false]
+	var now: Array = live.call()
+	return {"text": now[0], "style": "primary", "disabled": not now[1], "live": live, "call": func():
+		if Game.cash < price:
+			haptic("error")
+			toast("Need %s more" % Game.money_short(price - Game.cash))
+		else:
+			buy.call()}
+
+
+func _keep_live(b: Button, live: Callable) -> void:
+	var tm := Timer.new()
+	tm.wait_time = 0.4
+	tm.autostart = true
+	b.add_child(tm)
+	tm.timeout.connect(func():
+		var now: Array = live.call()
+		if b.text != String(now[0]):
+			b.text = now[0]
+		if b.disabled != not now[1]:
+			b.disabled = not now[1]
+			var r := 8 if desktop else 26
+			if b.disabled:
+				UI.paint_off(b, r)
+			else:
+				UI.paint(b, UI.TEXT, UI.INK, r))
+
+
 func sheet(title: String, body: String, actions: Array, dismissable := true, extra: Control = null) -> Control:
 	_cele_step_aside()
 	## actions: [{"text": String, "style": "primary"|"secondary"|"plain", "call": Callable}]
@@ -1231,6 +1268,8 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				default_btn[0] = b   # r6: a dialog that names its safe choice (Not yet, Cancel) as Enter's
 			elif default_btn[0] == null and String(a.get("style", "primary")) == "primary" and not b.disabled and not _names_default(actions):
 				default_btn[0] = b
+		if a.has("live"):
+			_keep_live(b, a["live"])
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
 		var guard := int(a.get("guard_ms", OPEN_GUARD_MS))

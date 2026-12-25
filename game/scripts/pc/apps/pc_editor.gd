@@ -275,6 +275,8 @@ func _ask_delete(id: int) -> void:
 		{"text": "Delete", "style": "secondary", "call": func():
 			if Game.delete_recording(id):
 				Kit.haptic("light")
-				refresh_app()},
+			else:
+				Kit.toast("Your editor took that one. Nothing was deleted.")   # r12: while this was open
+			refresh_app()},
 		{"text": "Keep", "style": "plain", "default": true},   # r6: Enter never deletes
 	])

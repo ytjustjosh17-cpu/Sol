@@ -135,9 +135,12 @@ func _on_leave() -> void:
 	if Kit.moving_pages:
 		return   # r6: moved on a turn, not left
 	if _running:
+		var had := bool(_round.get("paid", false))   # r12: cashed out before you left, and said it paid again
 		_cash_out()
 		# Said, not silent (as blackjack does): the chips moved after you'd gone.
-		if bool(_round.get("paid", false)) and _graph.cashed > 0.0:
+		if had:
+			pass
+		elif bool(_round.get("paid", false)) and _graph.cashed > 0.0:
 			Kit.toast("You left, so Crash cashed out: %s" % Game.money_short(float(_round.get("got", 0.0))))
 		elif bool(_round.get("paid", false)):
 			Kit.toast("You left mid-climb. Auto stop paid %s" % Game.money_short(float(_round.get("got", 0.0))))

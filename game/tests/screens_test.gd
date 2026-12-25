@@ -122,6 +122,8 @@ func _run() -> void:
 		await _double_tap()
 		await _sideways_card()
 		await _sold_company()
+	await _r12_away_double()
+	await _r12_day6()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -551,6 +553,81 @@ func _rebirth_title() -> void:
 	g.rebirth = rb
 	g.cash = cash_was
 	g._rb_cache = {}
+
+
+func _r12_mid_game() -> void:
+	main._clear_stack()
+	g.reset_game(true)
+	g.unlock_all()
+	g.ui["guide_done"] = true
+	g.cash = 1.0e5
+	for id in ["shop", "shipping", "taxi"]:
+		g.open_business(id, "Sam's " + id)
+		g.biz[id]["units"] = 2
+	g.cash = 1.0e5
+	g.recalc()
+
+
+func _r12_away_double() -> void:
+	## r12: the away card closes under a double tap on its button: the second
+	## tap bought the PC or a company unit.
+	for sz in ([Vector2i(1440, 900), Vector2i(1280, 720)] if desk else [Vector2i(390, 844), Vector2i(360, 640), Vector2i(844, 390)]):
+		for mode in ["Claim", "Got it"]:
+			while kit.close_top():
+				await _settle(0.3)
+			root.size = sz
+			_r12_mid_game()
+			main.show_page(1)
+			await _settle(0.3)
+			g.apply_offline(7200.0)
+			if mode == "Got it":
+				g.claim_all()
+			main.show_page(0)
+			g.flush_changes()
+			await _settle(1.6)
+			var e = main._pages[0]
+			var p: Vector2 = e._away_btn.get_global_rect().get_center()
+			var firms := str(g.biz.values().map(func(x): return [x["units"], x["stage"]]))
+			var c0: float = g.cash
+			var on: bool = e._away_btn.is_visible_in_tree()
+			await _tap(p)
+			await create_timer(0.12).timeout
+			await _tap(p)
+			await _settle(0.8)
+			_ok(on and not g.away_unseen and not g.pc_owned() and g.cash >= c0 and str(g.biz.values().map(func(x): return [x["units"], x["stage"]])) == firms and main._stack.is_empty() and main._current == 0,
+				"away card at %d x %d: a double tap on %s buys and opens nothing (PC %s, spent £%d)" % [sz.x, sz.y, mode, g.pc_owned(), int(maxf(0.0, c0 - g.cash))])
+			_ok(e.find_child("TapShield", false, false) == null, "and the spot takes taps again after")
+
+
+func _r12_day6() -> void:
+	## r12: an event's "Pass 1 rival" can't be done after a rebirth that same
+	## day: it is swapped then, as it is on a day that starts after one.
+	_r12_mid_game()
+	var day := 0
+	for ev in Data.WEEK_ONE:
+		for q in ev["goals"]:
+			if String(q[0]) == "rivals":
+				day = int(ev["day"])
+	g.counters["days_played"] = float(day)
+	g.week_tick()
+	var ids := func() -> Array: return (g.week_event()["goals"] as Array).map(func(x): return String(x[0]))
+	_ok(day > 0 and ids.call().has("rivals"), "day %d asks for a rival" % day)
+	g.rebirth["count"] = 1
+	g.week_tick()
+	var now_ids: Array = ids.call()
+	var at := now_ids.size()
+	for i in now_ids.size():
+		if now_ids.count(now_ids[i]) > 1:
+			at = -1
+	_ok(not now_ids.has("rivals") and at == 3, "after a rebirth it asks for something you can do (%s)" % str(now_ids))
+	var s0 := str(now_ids)
+	g.week_tick()
+	_ok(str(ids.call()) == s0, "and only swaps once")
+	# Reset: a sun that was waiting stays behind with the old game.
+	main._sun_pending = true
+	g.reset_game()
+	main._show_sun()
+	_ok(not main._sun_pending, "a waiting golden sun doesn't follow you into a new game")
 
 
 func _goal_cards() -> void:

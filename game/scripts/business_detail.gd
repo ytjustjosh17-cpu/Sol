@@ -1351,14 +1351,13 @@ func _on_synergy(sid: String, r: Row) -> void:
 		Kit.sheet(sy[1], "Needs %s at stage %d.\n%s income +%d%%." % [src_name, int(sy[3]), Game.biz[id]["name"], pct], [{"text": "OK", "style": "plain"}])
 		return
 	var cost := float(sy[6])
-	var can := Game.cash >= cost
 	Kit.sheet(sy[1], "%s income +%d%% until you rebirth." % [Game.biz[id]["name"], pct], [
-		{"text": ("Buy · " + Game.money_short(cost)) if can else "Need %s more" % Game.money_short(cost - Game.cash), "style": "primary", "disabled": not can, "call": func():
+		Kit.buy_action(cost, func():
 			if Game.buy_synergy(sid):
 				Kit.haptic("success")
 				Motion.pop(r, 1.04)
 				Kit.toast("%s income +%d%%" % [Game.biz[id]["name"], pct], true)
-				Game.flush_changes()},
+				Game.flush_changes()),
 		{"text": "Close", "style": "plain"},
 	])
 

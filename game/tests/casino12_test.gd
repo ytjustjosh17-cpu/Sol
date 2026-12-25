@@ -1366,6 +1366,26 @@ func _round7() -> void:
 	for q in kit._toast_q:
 		said_out = said_out or String(q[0]).begins_with("You left")
 	_ok(g.chips() > c0 and said_out, "crash: leaving mid-climb cashes out and says so")
+	# r12: already cashed out, then left while it climbs: no word of a second payment.
+	cp = load("res://scripts/crash_page.gd").new()
+	main.push(cp)
+	await create_timer(0.8).timeout
+	cp._target_i = 0
+	cp._on_go()
+	cp._round["crash"] = 1000.0
+	await create_timer(0.3).timeout
+	cp._cash_out()
+	var c1: float = g.chips()
+	var was_on: bool = cp._running and bool(cp._round.get("paid", false))
+	kit._toast_q.clear()
+	if kit._toast != null and is_instance_valid(kit._toast):
+		kit._toast.free()
+	main.pop()
+	await create_timer(0.6).timeout
+	var again := ""
+	if kit._toast != null and is_instance_valid(kit._toast):
+		again = String(kit._toast.get_meta("text", ""))
+	_ok(was_on and g.chips() == c1 and not again.begins_with("You left"), "crash: leaving after you cashed out says nothing more (%s)" % again)
 	# A drop past a full board lands at once, without showing the chips of balls still falling.
 	var pp = load("res://scripts/plinko_page.gd").new()
 	main.push(pp)

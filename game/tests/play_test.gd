@@ -21,6 +21,10 @@ func _run() -> void:
 	await _rich_settings()
 	await _relayouts()
 	await _deal_sheet()
+	await _r12_buy_sheets()
+	await _r12_last_month()
+	await _r12_editor_took_it()
+	await _r12_look_is_saved()
 	_wrong_clock()
 	if not desk:
 		await _turned_elsewhere()
@@ -556,6 +560,114 @@ func _deal_sheet() -> void:
 		await create_timer(0.3).timeout
 	g.test_clock_s = 0.0
 	g.payouts = []
+
+
+func _btn(starts: String) -> Button:
+	for b in kit.find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with(starts) and (b as Button).is_visible_in_tree() and not b.is_queued_for_deletion():
+			return b
+	return null
+
+
+func _r12_buy_sheets() -> void:
+	## r12: a buy sheet's "Need £X more" stayed off once the cash came in, and
+	## with the cash gone again Buy closed the sheet without a word.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g.unlock_all()
+	_open_firm("shop")
+	g._pc_grant(["stocks", "pip"])
+	var inv: int = main.SEC_PROPERTY if desk else 2
+	if desk:
+		main._gate_sidebar()
+	main.show_page(inv)   # (made when first shown)
+	await _settle(0.5)
+	g.biz.clear()   # no income: the cash is what the check says
+	g.recalc()
+	var opens := {
+		"Pip": func(): load("res://scripts/bot_trader.gd").on_bot(1),
+		"Auto clicker": func(): main._pages[0]._on_auto(),
+		"Head office": func(): load("res://scripts/head_office_page.gd")._on_tap(String(Data.UPGRADES[Data.UPGRADES.size() - 1][0])),
+		"Away time": func(): load("res://scripts/head_office_page.gd")._on_away(),
+		"Property": func(): main._pages[inv]._property(0),
+	}
+	for what in opens.keys():
+		while kit.close_top():
+			await create_timer(0.3).timeout
+		await _settle(0.6)
+		g.cash = 1.0
+		(opens[what] as Callable).call()
+		await _settle(0.7)
+		var b := _btn("Need ")
+		_ok(b != null and b.disabled, "buy sheet, %s: (setup) short of cash" % what)
+		if b == null:
+			continue
+		var look = b.get_theme_stylebox("normal").bg_color
+		g.cash = 1.0e15
+		await _settle(0.8)
+		_ok(not b.disabled and b.text.contains(" · £") and b.get_theme_stylebox("normal").bg_color != look, "buy sheet, %s: cash arrives, it can be bought (%s)" % [what, b.text])
+		g.cash = 1.0
+		b.pressed.emit()   # before it catches up
+		_ok(await _hears("Need £") and g.cash <= 2.0, "buy sheet, %s: the cash gone again, it says so" % what)
+
+
+func _r12_last_month() -> void:
+	## r12: a monthly goal finished but not claimed had no Claim once the
+	## month turned (its row is gone, and "To claim" hid it).
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g.unlock_all()
+	_open_firm("shop")
+	g._ensure_monthly()
+	var t: Dictionary = g.monthly["tasks"][1]
+	g._task_progress(String(t["id"]), int(t["goal"]))
+	var key := String(t.get("key", ""))
+	var amt := float(g.reward_for(key).get("amount", 0.0))
+	if desk:
+		main._gate_sidebar()
+		main.show_page(main.SEC_GOALS)
+	else:
+		main.push(load("res://scripts/goals_page.gd").new())
+	await _settle(0.8)
+	var lists: Array = main.find_children("*", "", true, false).filter(func(n): return n is GoalsPage.GoalsClaims)
+	var shows := func() -> int: return lists[0]._mine().filter(func(r): return String(r["key"]) == key).size()
+	_ok(amt > 0.0 and lists.size() == 1 and shows.call() == 0, "last month: this month's done goal has its own Claim only (£%.0f, %d)" % [amt, lists.size()])
+	g.monthly["month"] = int(g.monthly["month"]) - 1   # the month turns
+	g._ensure_monthly()
+	g.changed.emit()
+	await _settle(0.8)
+	_ok(shows.call() == 1 and lists[0].is_visible_in_tree(), "last month: once it turns, To claim has it")
+	if not desk:
+		main.pop()
+	await _settle(0.5)
+
+
+func _r12_look_is_saved() -> void:
+	## r12: a new taskbar colour or wallpaper was lost if the app was closed hard.
+	await _fresh()
+	var st = load("res://scripts/pc/pc_style.gd")
+	var id := String(Data.PC_ACCENTS[Data.PC_ACCENTS.size() - 1]["id"])
+	st.set_accent(id)
+	var on_disk = JSON.parse_string(FileAccess.get_file_as_string(g.SAVE_PATH))
+	_ok(on_disk is Dictionary and String((on_disk["ui"] as Dictionary).get("pc_accent", "")) == id, "PC look: a new colour is saved at once")
+
+
+func _r12_editor_took_it() -> void:
+	## r12: Delete on a recording the hired editor took meanwhile said nothing.
+	await _fresh()
+	var ed = load("res://scripts/pc/apps/pc_editor.gd").new()
+	main.add_child(ed)
+	await _settle(0.3)
+	g.recordings.append({"id": 987, "topic": "cooking", "len": 1, "q": 50})
+	ed._ask_delete(987)
+	await _settle(0.7)
+	g.recordings.clear()
+	_ok(_press("Delete"), "editor: (setup) Delete pressed once the editor has it")
+	_ok(await _hears("Nothing was deleted"), "editor: it says why nothing was deleted")
+	ed.queue_free()
+	await _settle(0.4)
 
 
 func _job_sheet() -> void:
