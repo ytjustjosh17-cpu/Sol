@@ -3196,9 +3196,27 @@ func open_income_preview(id: String) -> float:
 		return 0.0
 	if biz.has(id):
 		return biz_income(id)
+	# It may be the one that starts demand (Data.DEMAND_MIN): the sum then has
+	# the picks opening it would make, and they are put back after it. Looking
+	# once kept them, and a restart paid the new company less than it said.
+	demand()   # a new window: picked from the companies you really have
+	var d0 := _demand
+	var w0 := _demand_w
+	var kept := {}
+	for k in biz.keys():
+		kept[k] = [biz[k].get("dm_w"), biz[k].get("dm")]
 	biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}
 	var v := biz_income(id)
 	biz.erase(id)
+	_demand = d0
+	_demand_w = w0
+	for k in kept:
+		for i in 2:
+			var f: String = ["dm_w", "dm"][i]
+			if kept[k][i] == null:
+				biz[k].erase(f)
+			else:
+				biz[k][f] = kept[k][i]
 	return v
 
 
@@ -7938,10 +7956,11 @@ func sell_item(col: String, i: int) -> float:
 
 # ==== bulk actions ===========================================================
 
-func fill_all() -> int:
-	## Buys outlets across all companies, cheapest first, until the money or
-	## the space runs out. Returns how many were bought.
+func fill_all(most := INF) -> int:
+	## Buys outlets across all companies, cheapest first, until the money, the
+	## space or `most` (the price a button showed) runs out. Returns how many.
 	var n := 0
+	var spent := 0.0
 	while n < 1000:
 		var best := ""
 		var best_p := INF
@@ -7949,8 +7968,9 @@ func fill_all() -> int:
 			if int(biz[id]["units"]) < capacity(id) and unit_price(id) < best_p:
 				best = id
 				best_p = unit_price(id)
-		if best == "" or not buy_unit(best, false):
+		if best == "" or spent + best_p > most * (1.0 + 1e-9) or not buy_unit(best, false):
 			break
+		spent += best_p
 		n += 1
 	if n > 0:
 		recalc()
@@ -7966,12 +7986,16 @@ func expandable() -> Array:
 	return out
 
 
-func expand_all() -> int:
+func expand_all(most := INF) -> int:
+	## Starts them cheapest first, for no more than `most` (a button's price).
 	var n := 0
+	var spent := 0.0
 	var ids := expandable()
 	ids.sort_custom(func(a, b): return expansion_cost(a) < expansion_cost(b))
 	for id in ids:
-		if start_expansion(id):
+		var c := expansion_cost(id)
+		if spent + c <= most * (1.0 + 1e-9) and start_expansion(id):
+			spent += c
 			n += 1
 	return n
 

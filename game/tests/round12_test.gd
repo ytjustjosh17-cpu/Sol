@@ -21,6 +21,12 @@ func _run() -> void:
 	await _alert_passed_in_list()
 	await _box_follows_button()
 	await _double_tap_home()
+	await _looking_moves_no_demand()
+	await _hire_price_moved()
+	await _bulk_never_over()
+	await _rebirth_sheet_follows()
+	await _double_tap_node()
+	_tables_words()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -145,3 +151,193 @@ func _double_tap_home() -> void:
 	await _press_at(label, 800)
 	_ok(g.props_owned() == 1, "homes: a real tap on Buy does (%d)" % g.props_owned())
 	await _close_all()
+
+
+func _three_companies() -> String:
+	## Three companies, no demand yet; returns the fourth's id.
+	g.reset_game()
+	g._pc_grant(["stocks", "wallet"])
+	g.cash = 1.0e9
+	g.ui["guide_done"] = true
+	for b in Data.BUSINESSES.slice(0, 3):
+		if not g.biz.has(b["id"]):
+			g.open_business(b["id"], "")
+	for id in g.biz.keys():
+		if not id in [Data.BUSINESSES[0]["id"], Data.BUSINESSES[1]["id"], Data.BUSINESSES[2]["id"]]:
+			g.biz.erase(id)
+	g._demand = {}
+	g._demand_w = -1
+	g.recalc()
+	return String(Data.BUSINESSES[3]["id"])
+
+
+func _looking_moves_no_demand() -> void:
+	## New company's "£X /h" is a look: no company's demand changes, and the
+	## company opened then pays that, after a restart too.
+	var bad := []
+	var kept := []
+	var shown := []
+	for i in 8:
+		var id := _three_companies()
+		g.house_seed = 1000 + i * 77
+		var was: String = JSON.stringify(g.biz)
+		var says: float = g.open_income_preview(id)
+		if JSON.stringify(g.biz) != was:
+			bad.append(i)
+		g.open_business(id, "")
+		if absf(g.biz_income(id) - says) > says * 1e-6:
+			shown.append([says, g.biz_income(id)])
+		g._demand = {}   # as after a restart: read back from the companies
+		g._demand_w = -1
+		if absf(g.biz_income(id) - says) > says * 1e-6:
+			kept.append([says, g.biz_income(id)])
+	_ok(bad.is_empty(), "demand: looking at a new company changes no company (%s of 8 did)" % bad.size())
+	_ok(shown.is_empty(), "demand: opened, it pays what the look said (%s)" % str(shown))
+	_ok(kept.is_empty(), "demand: and after a restart (%s)" % str(kept))
+
+
+func _hire_price_moved() -> void:
+	## An expansion finishes with "Hire a manager?" open: the price shown is
+	## the price paid, or nothing is.
+	_three_companies()
+	var id := String(Data.BUSINESSES[1]["id"])
+	var page := BusinessDetail.new(id)
+	main.push(page)
+	await create_timer(0.8).timeout
+	page._on_hire()
+	var mc: float = g.manager_cost(id)
+	g.biz[id]["stage"] = int(g.biz[id]["stage"]) + 1
+	var c0: float = g.cash
+	await _press_at("Hire · " + g.money_short(mc), 800)
+	_ok(not g.has_manager(id) and g.cash >= c0, "manager: a price that grew under the sheet isn't charged (%s said, %.0f gone)" % [g.money_short(mc), c0 - g.cash])
+	_ok(_toasts().contains(g.money_short(g.manager_cost(id))), "manager: it says the new price (%s)" % _toasts())
+	await _close_all()
+	page._on_hire()
+	await _press_at("Hire · " + g.money_short(g.manager_cost(id)), 800)
+	_ok(g.has_manager(id), "manager: asked again, the new price hires one")
+	await _close_all()
+	main.pop()
+	await create_timer(0.7).timeout
+
+
+func _bulk_never_over() -> void:
+	## More's "Fill all · £X" and "Expand N · £X" spend X at most, however much
+	## cash comes in while the list is open.
+	_three_companies()
+	var bp = null
+	main.show_page(1)
+	await create_timer(0.8).timeout
+	bp = _find(BusinessPage)
+	_ok(bp != null, "bulk buys: the Business page is there")
+	if bp == null:
+		return
+	for what in ["Fill all", "Expand"]:
+		if what == "Expand":
+			for id in g.biz.keys():
+				g.biz[id]["units"] = g.capacity(id)
+		g.cash = INF
+		for id in g.biz.keys():
+			g.cash = minf(g.cash, (g.unit_price(id) if what == "Fill all" else g.expansion_cost(id)) * 1.5)
+		var plan: Array = bp._fill_plan() if what == "Fill all" else bp._expand_plan()
+		_ok(int(plan[0]) > 0, "%s: there is one to buy" % what)
+		if kit.desktop:
+			bp._d_on_more()
+		else:
+			bp._on_more()
+		await create_timer(0.8).timeout
+		g.cash = 1.0e9
+		var b: Button = null
+		for x in root.find_children("*", "Button", true, false):
+			if x.is_visible_in_tree() and String(x.text).begins_with(what) and String(x.text).contains(g.money_short(float(plan[1]))):
+				b = x
+		_ok(b != null, "%s: its row says %s" % [what, g.money_short(float(plan[1]))])
+		var c0: float = g.cash
+		if b != null:
+			b.pressed.emit()
+			await create_timer(0.6).timeout
+		_ok(c0 - g.cash > 0.0 and c0 - g.cash <= float(plan[1]) * 1.0001, "%s: it spends no more than it said (%.0f, %.0f said)" % [what, c0 - g.cash, plan[1]])
+		await _close_all()
+
+
+func _rebirth_ready() -> RebirthPage:
+	g.reset_game()
+	g.ui["guide_done"] = true
+	g.rebirth["count"] = 3
+	g.cash = 1.0e13
+	g.counters["run_twist"] = 0.0
+	g.recalc()
+	if kit.desktop:
+		main.show_page(main.SEC_REBIRTH)
+	else:
+		main.push(RebirthPage.new())
+	await create_timer(0.9).timeout
+	return _find(RebirthPage)
+
+
+func _rebirth_sheet_follows() -> void:
+	## The points fall with "Rebirth for N points?" open (Race's days end, a
+	## price drops): the sheet follows, and never pays fewer than it says.
+	var page := await _rebirth_ready()
+	var n0: int = g.rebirth_pending()
+	page._confirm()
+	await create_timer(0.8).timeout
+	var r: Control = kit._stack.back()["root"]
+	_ok(_button(r, "Rebirth · +" + RebirthPage.pts(n0)) != null, "rebirth sheet: it says %d" % n0)
+	g.cash = 2.0e12
+	g.changed.emit()
+	await process_frame
+	var n1: int = g.rebirth_pending()
+	_ok(n1 < n0 and _button(r, "Rebirth · +" + RebirthPage.pts(n1)) != null and _has_text(r, "Rebirth for %s?" % RebirthPage.pts(n1)), "rebirth sheet: the points fell, title and button follow (%d to %d)" % [n0, n1])
+	g.cash = 1.0e12   # and between two paints
+	var b := _button(r, "Rebirth · +" + RebirthPage.pts(n1))
+	if b == null:
+		b = _button(r, "Rebirth · +" + RebirthPage.pts(n0))
+	var runs: int = g.rebirths()
+	b.pressed.emit()
+	await create_timer(0.6).timeout
+	_ok(g.rebirths() == runs and g.cash >= 1.0e12, "rebirth sheet: fewer than the button says resets nothing (%s)" % _toasts())
+	await _close_all()
+	n1 = g.rebirth_pending()
+	page._confirm()
+	await _press_at("Rebirth · +" + RebirthPage.pts(n1), 800)
+	_ok(g.rebirths() == runs + 1, "rebirth sheet: a true figure still rebirths")
+	await create_timer(1.2).timeout
+	await _close_all()
+	if not kit.desktop:
+		main.pop()
+	await create_timer(0.7).timeout
+
+
+func _double_tap_node() -> void:
+	## A slow double tap on a map node must not also press Buy: points spent
+	## on nodes stay spent.
+	if kit.desktop:
+		return   # a computer shows the node in the panel beside the map
+	var page := await _rebirth_ready()
+	g.rebirth["earned"] = 1.0e4
+	g.recalc()
+	var id := ""
+	for n in RebirthTree.nodes():
+		if String(n["id"]) != "core" and g.node_open(String(n["id"])) and not g.node_owned(String(n["id"])) and g.rbp_free() >= int(n["cost"]):
+			id = String(n["id"])
+			break
+	_ok(id != "", "tree: a node is there to buy (%d points)" % g.rbp_free())
+	if id != "":
+		page._on_node(id)
+		var label := "Buy · %d points" % int(RebirthTree.node(id)["cost"])
+		await _press_at(label, 500)
+		_ok(not g.node_owned(id), "tree: a slow double tap on a node buys nothing")
+		await _press_at(label, 800)
+		_ok(g.node_owned(id), "tree: a real tap on Buy does")
+	await _close_all()
+	main.pop()
+	await create_timer(0.7).timeout
+
+
+func _tables_words() -> void:
+	## High tables says how many games it opens.
+	var n := 0
+	for x in CasinoPage.GAMES:
+		n += 1 if x[5] == "tables" else 0
+	var says := RebirthTree.describe({"u_tables": 1.0})
+	_ok(says.contains("Opens %d more" % n), "tree: High tables names all it opens (%d: %s)" % [n, says])
