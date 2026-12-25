@@ -15074,6 +15074,16 @@ func lf_set_tutorial_seen() -> void:
 		_save_soon = true
 
 
+func lf_half_seen() -> bool:
+	## The tip about half full in the first Normal match: seen, or Normal won already.
+	return float(counters.get("lf_half", 0.0)) > 0.0 or int((lf.get("wins", {}) as Dictionary).get("normal", 0)) > 0
+
+
+func lf_set_half_seen() -> void:
+	counters["lf_half"] = 1.0
+	_save_soon = true
+
+
 func lf_stats() -> Dictionary:
 	var tot: Dictionary = lf.get("tot", lf_tot_default())
 	return {"played": int(lf.get("played", 0)), "wins": (lf.get("wins", {}) as Dictionary).duplicate(),
