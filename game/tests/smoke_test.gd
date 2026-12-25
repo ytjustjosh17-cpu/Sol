@@ -8910,6 +8910,15 @@ func _c5(game, main) -> void:
 	game.casino["night"] = 1
 	game.casino["night_given"] = 0.0
 	_check(game.night_start(), "c5: (second run of the check) starts")
+	# The house's chips stay out of your casino stats (r8).
+	var cnt0 := JSON.stringify([game.counters.get("casino_bet", 0.0), game.counters.get("casino_won", 0.0), game.counters.get("casino_rounds", 0), game.counters.get("casino_best", 0.0), game.counters.get("cg", {}), game.counters.get("cas_day", [])])
+	var gm0: String = game.casino_game
+	var nc0: float = game.chips()
+	game.casino_game = "plinko"
+	_check(game.casino_stake(nc0 * 0.1) and game.casino_pay(nc0 * 0.3, true, nc0 * 0.1) > 0.0 and absf(game.chips() - nc0 * 1.2) < 0.01, "c5: a night's round still pays its chips")
+	_check(JSON.stringify([game.counters.get("casino_bet", 0.0), game.counters.get("casino_won", 0.0), game.counters.get("casino_rounds", 0), game.counters.get("casino_best", 0.0), game.counters.get("cg", {}), game.counters.get("cas_day", [])]) == cnt0, "c5: and adds nothing to your casino stats")
+	game.casino_game = gm0
+	game.casino["chips"] = nc0
 	var g2: float = game.night_given()
 	var cash2: float = game.cash
 	game.casino["chips"] = g2 * 0.4

@@ -12832,10 +12832,11 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 		return false
 	amount = minf(amount, chips())   # r8: a hair over all your chips is all of them (below zero, the save read as damaged)
 	casino["chips"] = chips() - amount
-	counters["casino_bet"] = float(counters.get("casino_bet", 0.0)) + amount
-	counters["casino_rounds"] = int(counters.get("casino_rounds", 0)) + 1
-	_cg_stake(amount, extra)
-	_cas_day(amount, 0.0)
+	if not night_active():   # the house's chips stay out of your stats (r8)
+		counters["casino_bet"] = float(counters.get("casino_bet", 0.0)) + amount
+		counters["casino_rounds"] = int(counters.get("casino_rounds", 0)) + 1
+		_cg_stake(amount, extra)
+		_cas_day(amount, 0.0)
 	_rake_add(amount, limit_mult > 1.0 and not extra)   # a bonus buy: a stake past one bet that isn't a double or split
 	if jackpot and not night_active():
 		_jackpot_bet(amount)   # (a Casino night's chips are outside the jackpot)
@@ -12912,6 +12913,8 @@ func _casino_book(amount: float, stake := 0.0) -> void:
 	## A payout into chips and the casino's counts: no save, no signals. A bet
 	## that only comes back (a push) is no win, and never the biggest one (r8).
 	casino["chips"] = chips() + amount
+	if night_active():
+		return
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + amount
 	var gain := stake <= 0.0 or amount > stake + 0.005
 	_cg_win(amount, gain, stake > 0.0 and absf(amount - stake) <= 0.005)
@@ -13035,7 +13038,7 @@ func casino_waiting_stake(id := "") -> float:
 	## The stake of a Tower climb still waiting. It is booked as bet at the
 	## start, so every result figure adds it back: nothing is lost yet.
 	var r = ui.get("tower_round")
-	if (id != "" and id != "tower") or typeof(r) != TYPE_DICTIONARY or bool((r as Dictionary).get("over", false)):
+	if (id != "" and id != "tower") or night_active() or typeof(r) != TYPE_DICTIONARY or bool((r as Dictionary).get("over", false)):
 		return 0.0
 	return float((r as Dictionary).get("stake", 0.0))
 
