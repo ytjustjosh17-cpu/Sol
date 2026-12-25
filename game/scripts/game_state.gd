@@ -12780,6 +12780,13 @@ func night_start() -> bool:
 	return true
 
 
+func night_leave_words() -> String:
+	## What leaving a Casino night does, for its "Leave?" box.
+	var f = ui.get("slots_free", {})
+	var n := int((f as Dictionary).get("left", 0)) if typeof(f) == TYPE_DICTIONARY else 0
+	return "This visit ends%s. Up to %s of your chips becomes cash." % [", and your free spins (%d) with it" % n if n > 0 else "", money_short(night_keep())]
+
+
 func night_end() -> float:
 	## The visit is over (left, or the chips ran out): what is left of the pile
 	## comes back as cash, never more than was given. Returns the cash.
@@ -12874,7 +12881,7 @@ func casino_pay(amount: float, jackpot := true, stake := 0.0) -> float:
 	casino_capped = due > amount + 0.01
 	if not (amount > 0.0):
 		return 0.0
-	_casino_book(amount)
+	_casino_book(amount, stake)
 	_casino_save()
 	flush_changes()
 	return amount
@@ -12901,13 +12908,15 @@ func settle_crash_round() -> float:
 	return got
 
 
-func _casino_book(amount: float) -> void:
-	## A payout into chips and the casino's counts: no save, no signals.
+func _casino_book(amount: float, stake := 0.0) -> void:
+	## A payout into chips and the casino's counts: no save, no signals. A bet
+	## that only comes back (a push) is no win, and never the biggest one (r8).
 	casino["chips"] = chips() + amount
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + amount
-	_cg_win(amount)
+	var gain := stake <= 0.0 or amount > stake + 0.005
+	_cg_win(amount, gain, stake > 0.0 and absf(amount - stake) <= 0.005)
 	_cas_day(0.0, amount)
-	if amount > float(counters.get("casino_best", 0.0)):
+	if gain and amount > float(counters.get("casino_best", 0.0)):
 		counters["casino_best"] = amount
 		counters["casino_best_at"] = now()
 
@@ -12980,15 +12989,15 @@ func _cg_stake(amount: float, extra: bool) -> void:
 	g["last"] = now()
 
 
-func _cg_win(amount: float) -> void:
+func _cg_win(amount: float, gain := true, push := false) -> void:
 	var g = _cg()
 	if g == null or amount <= 0.0:
 		return
 	g["won"] = float(g.get("won", 0.0)) + amount
-	if not _cg_paid:
+	if not _cg_paid and not push:
 		g["wins"] = float(g.get("wins", 0.0)) + 1.0
 		_cg_paid = true
-	if amount > float(g.get("best", 0.0)):
+	if gain and amount > float(g.get("best", 0.0)):
 		g["best"] = amount
 
 
@@ -13002,11 +13011,22 @@ func _cas_day(bet: float, won: float) -> void:
 		counters["cas_day"] = []
 	var list: Array = counters["cas_day"]
 	var day := _today()
-	if list.is_empty() or typeof(list[-1]) != TYPE_ARRAY or int(list[-1][0]) != day:
-		list.append([day, 0.0, 0.0])
-		while list.size() > CAS_DAYS:
+	# The day's own row, also when the date went back and forward again (travel,
+	# a clock put right): a second row for one day hid the first (r8).
+	var at := -1
+	for i in range(list.size() - 1, -1, -1):
+		if typeof(list[i]) == TYPE_ARRAY and not (list[i] as Array).is_empty() and int(list[i][0]) == day:
+			at = i
+			break
+	if at < 0:
+		at = list.size()
+		while at > 0 and typeof(list[at - 1]) == TYPE_ARRAY and not (list[at - 1] as Array).is_empty() and int(list[at - 1][0]) > day:
+			at -= 1
+		list.insert(at, [day, 0.0, 0.0])
+		while list.size() > CAS_DAYS and at > 0:
 			list.pop_front()
-	var e: Array = list[-1]
+			at -= 1
+	var e: Array = list[at]
 	e[1] = float(e[1]) + bet
 	e[2] = float(e[2]) + won
 
@@ -13028,7 +13048,8 @@ func casino_days(n: int) -> Array:
 	if typeof(raw) == TYPE_ARRAY:
 		for e in raw:
 			if typeof(e) == TYPE_ARRAY and (e as Array).size() >= 3:
-				by[int(e[0])] = [int(e[0]), float(e[1]), float(e[2])]
+				var was: Array = by.get(int(e[0]), [0, 0.0, 0.0])   # an older save can hold two rows for a day
+				by[int(e[0])] = [int(e[0]), float(was[1]) + float(e[1]), float(was[2]) + float(e[2])]
 	var today := _today()
 	var out: Array = []
 	for i in range(n - 1, -1, -1):
@@ -13037,8 +13058,12 @@ func casino_days(n: int) -> Array:
 	# A climb still waiting comes off the day it was bet on (new rows: the
 	# saved ones stay as they are).
 	var waiting := casino_waiting_stake()
+	var bet_day := today
+	var last := float(casino_game_stats("tower").get("last", 0.0))   # its last stake is the climb's
+	if last > 0.0:
+		bet_day = today - int(_local_now() / 86400.0) + int((last + _local_now() - now()) / 86400.0)
 	for i in range(out.size() - 1, -1, -1):
-		if waiting > 0.0 and float(out[i][1]) >= waiting - 0.01:
+		if waiting > 0.0 and int(out[i][0]) == bet_day and float(out[i][1]) >= waiting - 0.01:
 			out[i] = [out[i][0], maxf(0.0, float(out[i][1]) - waiting), out[i][2]]
 			break
 	return out
@@ -13194,11 +13219,20 @@ func _jackpot_take() -> float:
 		return 0.0
 	casino["jp_due"] = 0.0
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + due
+	# After a restart no game is open: the one with the last bet won it (r8).
+	var was := casino_game
+	if casino_game == "" and typeof(counters.get("cg")) == TYPE_DICTIONARY:
+		var last := 0.0
+		for id in counters["cg"]:
+			if float(casino_game_stats(String(id)).get("last", 0.0)) > last:
+				last = float(casino_game_stats(String(id))["last"])
+				casino_game = String(id)
 	_cg_win(due)
 	_cas_day(0.0, due)
 	var gj = _cg()
 	if gj != null:
 		gj["jackpots"] = float(gj.get("jackpots", 0.0)) + 1.0
+	casino_game = was
 	_bump("jackpots")
 	_record("best_jackpot", due)
 	if due > float(counters.get("casino_best", 0.0)):

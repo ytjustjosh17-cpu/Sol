@@ -47,6 +47,7 @@ func _run() -> void:
 	if "--r8" in OS.get_cmdline_user_args():   # a run of its own in check_all: all in one took over ten minutes
 		await _round8()
 		await _round8_screens()
+		await _round8_books()
 		await _same()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
@@ -1849,6 +1850,128 @@ func _round8() -> void:
 	_ok(g.casino_stake(100.01) and g.chips() == 0.0, "casino: a bet a hair over your chips takes them all, never below zero (%s)" % str(g.chips()))
 	main.queue_free()
 	await create_timer(0.3).timeout
+
+
+func _round8_books() -> void:
+	## Round 8, the casino's own figures: the open Rakeback card follows its
+	## bets, the dealer's total stays in sight, and stats count what happened.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.ui["text_size"] = 1.0
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.buy_chips(5.0e6)
+	g.recalc()
+	# The Rakeback card, open while bets go on and as Monday comes.
+	g.casino_game = "crash"
+	g.casino_stake(1.0e5)
+	RakebackSheet.open()
+	await create_timer(0.8).timeout
+	g.casino_stake(2.0e5)
+	await create_timer(0.2).timeout
+	var words := _sheet_words(kit)
+	_ok(words.contains(g.money(g.rake_waiting())) and _sheet_btn(kit, "Claim all now") != null and _sheet_btn(kit, "Claim all now").text == RakebackSheet.now_text(), "rakeback: the open card follows new bets (%s)" % RakebackSheet.now_text())
+	g.casino["rk_ready"] = 1000.0   # what Monday does
+	await create_timer(1.0).timeout
+	var ready_b := _sheet_btn(kit, "Claim £")
+	_ok(ready_b != null and ready_b.text == RakebackSheet.claim_text(), "rakeback: a week that ends with the card open gets its Claim button")
+	while kit.close_top():
+		await create_timer(0.4).timeout
+	# Stats: a push is no win, a day keeps one row, a climb comes off its own day.
+	g.counters["casino_best"] = 0.0
+	g.counters["cg"] = {}
+	g.casino_game = "blackjack"
+	g.casino_stake(1.0e5, 1.0, false)
+	g.casino_pay(1.0e5, false, 1.0e5)
+	var st: Dictionary = g.casino_game_stats("blackjack")
+	_ok(float(g.counters["casino_best"]) == 0.0 and float(st.get("best", 0.0)) == 0.0 and float(st.get("wins", 0.0)) == 0.0 and absf(float(st["won"]) - 1.0e5) < 0.01, "stats: a push gives the bet back and is no win")
+	g.casino_stake(1.0e5, 1.0, false)
+	g.casino_pay(2.0e5, false, 1.0e5)
+	_ok(float(g.counters["casino_best"]) == 2.0e5 and float(st.get("wins", 0.0)) == 1.0, "stats: a real win still is")
+	var t0: float = g.now()
+	g.counters["cas_day"] = []
+	g.sim_time = t0
+	g._cas_day(1000.0, 0.0)
+	g.sim_time = t0 - 86400.0
+	g._cas_day(10.0, 0.0)
+	g.sim_time = t0
+	g._cas_day(5.0, 0.0)
+	var days: Array = g.casino_days(2)
+	_ok(absf(float(days[1][1]) - 1005.0) < 0.01 and absf(float(days[0][1]) - 10.0) < 0.01 and (g.counters["cas_day"] as Array).size() == 2, "stats: a date that went back and on again keeps the day's play (%s)" % str(days))
+	g.counters["cas_day"] = []
+	g.counters["cg"] = {}
+	g.casino_game = "tower"
+	g.sim_time = t0 - 86400.0
+	g.casino_stake(1000.0)
+	g.ui["tower_round"] = {"stake": 1000.0, "over": false}
+	g.sim_time = t0
+	g.casino_game = "crash"
+	g.casino_stake(5000.0)
+	days = g.casino_days(2)
+	_ok(absf(float(days[0][1])) < 0.01 and absf(float(days[1][1]) - 5000.0) < 0.01, "stats: an open climb comes off the day it was bet (%s)" % str(days))
+	g.ui.erase("tower_round")
+	# A jackpot paid after a restart counts for the game that won it.
+	g.counters["cg"] = {}
+	g.casino_game = "plinko"
+	g.sim_time = t0 + 10.0
+	g.casino_stake(100.0)
+	g.casino["jp_due"] = 1.0e5
+	g.casino_game = ""   # a fresh start: no game open
+	g.settle_jackpot()
+	st = g.casino_game_stats("plinko")
+	_ok(float(st.get("jackpots", 0.0)) == 1.0 and absf(float(st.get("won", 0.0)) - 1.0e5) < 0.01 and g.casino_game == "", "stats: a jackpot paid after a restart counts for its game")
+	g.sim_time = -1.0
+	# Casino night: leaving names the free spins it takes.
+	g.ui["slots_free"] = {"left": 5}
+	_ok(g.night_leave_words().contains("free spins (5)"), "night: Leave says the free spins go too (%s)" % g.night_leave_words())
+	g.ui.erase("slots_free")
+	_ok(not g.night_leave_words().contains("free spins"), "night: and nothing about them with none")
+	main.queue_free()
+	await create_timer(0.3).timeout
+	# Blackjack: the dealer's total is never under your cards.
+	for sz in [[390, 844, 1.0], [640, 360, 1.0], [667, 375, 1.0], [320, 568, 1.3], [360, 640, 1.3]]:
+		g.ui["text_size"] = sz[2]
+		root.size = Vector2i(sz[0], sz[1])
+		main = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main)
+		await create_timer(1.0).timeout
+		var pg = load("res://scripts/blackjack_page.gd").new()
+		main.set("_last_push_ms", -100000)
+		main.push(pg)
+		await create_timer(0.8).timeout
+		pg._bet = 100.0
+		pg._on_deal()
+		await create_timer(1.5).timeout
+		var t = pg._table
+		var foot: float = 34.0 + pg.CARD.y + 31.0
+		var hid := false
+		for c in t._cards:
+			if c.position.y > t.size.y * 0.3 and c.position.y < foot:
+				hid = true
+		_ok(t.dealer_label != "" and (t.total_in_plaque() or not hid), "blackjack at %dx%d, text x%.1f: the dealer's total is in sight (%s)" % [sz[0], sz[1], sz[2], "by DEALER" if t.total_in_plaque() else "under the cards"])
+		if sz[0] == 360:
+			t.hand_labels = [{"pos": Vector2(t.size.x * 0.28, 200.0)}, {"pos": Vector2(t.size.x * 0.72, 200.0)}]
+			var a: String = t.fit_tag("Bust · You lose · x2", 14)
+			_ok(a.contains("x2") and UI.SEMI.get_string_size(a, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 20.0 <= t.size.x * 0.44, "blackjack: a split's results fit beside each other (%s)" % a)
+			t.hand_labels = []
+		main.queue_free()
+		await create_timer(0.3).timeout
+	g.ui["text_size"] = 1.0
+	root.size = Vector2i(390, 844)
+
+
+func _sheet_btn(kit: Node, begins: String) -> Button:
+	for b in kit.find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with(begins) and (b as Button).is_visible_in_tree() and not b.is_queued_for_deletion():
+			return b
+	return null
 
 
 func _round8_screens() -> void:
