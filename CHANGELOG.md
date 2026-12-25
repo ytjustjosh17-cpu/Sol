@@ -19,6 +19,7 @@ Saves and clocks
 
 Casino and Landfall
 - Landfall: a mark shows when your troops are half full, and the game tells you to wait for it.
+- Casino: a blackjack or video poker hand is no longer lost if your phone closes Sol.
 - High roller keeps your full share of the jackpot, and Casino nights stay out of your casino stats.
 - Casino figures: the open Rakeback card follows its bets, a push is no win, days and jackpots count in the right place, and the dealer's total stays in sight.
 - Cards follow a turn mid-hand and never overlap; races can be seen at Extra text; number keys never leave a round.

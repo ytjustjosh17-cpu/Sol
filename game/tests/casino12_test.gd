@@ -48,6 +48,7 @@ func _run() -> void:
 		await _round8()
 		await _round8_screens()
 		await _round8_books()
+		await _lobby_paused()
 		await _same()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
@@ -1848,6 +1849,98 @@ func _round8() -> void:
 	# A bet a hair over all your chips is all of them.
 	g.casino["chips"] = 100.0095
 	_ok(g.casino_stake(100.01) and g.chips() == 0.0, "casino: a bet a hair over your chips takes them all, never below zero (%s)" % str(g.chips()))
+	main.queue_free()
+	await create_timer(0.3).timeout
+
+
+func _lobby_paused() -> void:
+	## A hand opened from the real lobby, which stays under the table: a phone
+	## that closes the paused app keeps what leaving the table pays, one that
+	## comes back plays on, and the lobby alone still saves.
+	var g = root.get_node("Game")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.sim_time = -1.0
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.recalc()
+	var lobby = load("res://scripts/casino_page.gd").new()
+	main.set("_last_push_ms", -100000)
+	main.push(lobby)
+	await create_timer(0.8).timeout
+	var card := func(r: String, s := "hearts") -> Dictionary: return {"rank": r, "suit": s}
+	var file := func() -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string(g.SAVE_PATH))
+	# What a hand changes: chips, all-time figures, this game's own.
+	var figures := func(casino: Dictionary, counters: Dictionary, id: String) -> Array:
+		var cg: Dictionary = (counters.get("cg", {}) as Dictionary).get(id, {})
+		var out: Array = [casino["chips"], counters.get("casino_won", 0.0), counters.get("casino_best", 0.0), cg.get("won", 0.0), cg.get("wins", 0.0), cg.get("best", 0.0)]
+		return out.map(func(v): return snappedf(float(v), 0.01))
+	# The lobby on its own.
+	g.casino["chips"] = 1234.0
+	DirAccess.remove_absolute(g.SAVE_PATH)
+	g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_ok(FileAccess.file_exists(g.SAVE_PATH) and absf(float(file.call()["casino"]["chips"]) - 1234.0) < 0.01, "paused in the lobby: the save is written, chips as they are")
+	g.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_ok(absf(g.chips() - 1234.0) < 0.01, "and coming back changes nothing")
+	# [game, what the hand comes to, times the bet]
+	for hand in [["blackjack", "a win", 2.0], ["blackjack", "a push", 1.0], ["blackjack", "a loss", 0.0], ["poker", "a win", 3.0], ["poker", "a push", 1.0], ["poker", "a loss", 0.0]]:
+		var id: String = hand[0]
+		var tag := "%s, %s" % [id, hand[1]]
+		var gm: Array = []
+		for x in load("res://scripts/casino_page.gd").GAMES:
+			if String(x[0]) == id:
+				gm = x
+		main.set("_last_push_ms", -100000)
+		lobby._open_game(id, String(gm[3]), String(gm[4]))
+		await create_timer(0.8).timeout
+		var pg = main._stack.back()
+		if id == "blackjack":
+			var tries := 0
+			while pg._bj.phase != "player" and tries < 20:   # (a natural ends at once)
+				while pg._revealing:
+					await process_frame
+				tries += 1
+				g.casino["chips"] = 1000.0
+				pg._bet = 100.0
+				pg._hold_until = 0
+				pg._on_deal()
+			pg._bj.hands[0]["cards"] = [card.call("K"), card.call("9")]
+			pg._bj.dealer = [card.call("10"), card.call({"a win": "8", "a push": "9", "a loss": "K"}[hand[1]], "clubs")]
+		else:
+			g.casino["chips"] = 1000.0
+			pg._bet.value = 100.0
+			pg._hold_until = 0
+			pg._on_go()
+			var pair := {"a win": "K", "a push": "K", "a loss": "2"}
+			pg._pm.hand = [card.call(pair[hand[1]]), card.call(pair[hand[1]], "clubs"), card.call("3"), card.call("5", "clubs"), card.call("9", "spades")]
+			pg._holds = [true, true, false, false, false]
+			pg._pm.deck = [card.call("4", "spades"), card.call("7"), card.call("8"), card.call("K" if hand[1] == "a win" else "J", "spades")]
+		_ok(lobby.is_inside_tree() and pg.is_in_group("casino_screen") and lobby.is_in_group("casino_screen"), "%s: the lobby is under the table" % tag)
+		var live: Array = figures.call(g.casino, g.counters, id)
+		g.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+		var text := FileAccess.get_file_as_string(g.SAVE_PATH)
+		var d: Dictionary = file.call()
+		var shut: Array = figures.call(d["casino"], d["counters"], id)
+		_ok(figures.call(g.casino, g.counters, id) == live and pg.left_payout() == 100.0 * float(hand[2]), "%s: paused, the hand in play is untouched" % tag)
+		g.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		d = file.call()
+		_ok(figures.call(g.casino, g.counters, id) == live and figures.call(d["casino"], d["counters"], id) == live, "%s: coming back pays nothing, and the save is the live game again" % tag)
+		main.pop()
+		await create_timer(0.8).timeout
+		var left: Array = figures.call(g.casino, g.counters, id)
+		_ok(absf(left[0] - live[0] - 100.0 * float(hand[2])) < 0.01, "%s: leaving the table pays it once (%.0f)" % [tag, left[0] - live[0]])
+		_ok(shut == left, "%s: the paused save held just that, the stats too (%s, %s)" % [tag, shut, left])
+		var f := FileAccess.open(g.SAVE_PATH, FileAccess.WRITE)   # the phone closed the app: that file is what loads
+		f.store_string(text)
+		f.close()
+		g.load_game()
+		_ok(figures.call(g.casino, g.counters, id) == left, "%s: opened again after the phone closed it, the same (%.0f chips)" % [tag, g.chips()])
+		await create_timer(0.3).timeout
 	main.queue_free()
 	await create_timer(0.3).timeout
 
