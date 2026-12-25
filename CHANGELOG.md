@@ -1,5 +1,10 @@
 # Changelog
 
+## Bug hunt round 13
+
+- A late home's upgrade says what it adds when the figures are too big to show it.
+- In a browser: one click saves one file, short codes load from a file, and an empty or damaged file says so.
+
 ## Bug hunt round 12: buttons keep their word
 
 - Buttons keep their word: Fill all, Expand, Hire and Rebirth never cost more, or pay less, than they say.
