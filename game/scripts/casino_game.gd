@@ -1564,7 +1564,7 @@ static func bonus_button(call: Callable) -> Button:
 		return b
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", -3)
+	v.add_theme_constant_override("separation", -4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var t := UI.label("Buy bonus", UI.FS_CAPTION if not Kit.desktop else Kit.fs_caption(), UI.sub(), true)
@@ -1657,7 +1657,7 @@ static func _fit_bonus_sub(b: Button, xl: Label, mult: float) -> void:
 	xl.text = String(b.get_meta("bonus_full", xl.text))
 	var f: Font = xl.get_theme_font("font")
 	var fs := xl.get_theme_font_size("font_size")
-	if f.get_string_size(xl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > b.size.x - (40.0 if b.size.y < 64.0 and Kit.text_scale() > 1.1 else 16.0):   # (the pill's round ends)
+	if f.get_string_size(xl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > b.size.x - (40.0 if b.size.y < 64.0 else 16.0):   # (the pill's round ends: the last line sits low in them)
 		xl.text = "%s× bet" % _mult_text(mult)
 
 

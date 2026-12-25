@@ -9,7 +9,9 @@ extends SceneTree
 ## it also taps every safe button with a real touch (a few px of wobble): a
 ## sheet or page it opens is audited the same way, then closed.
 ##
-## Run: $G --headless --path . -s res://tests/reach_test.gd [-- --only=phone-s,land --text=1.3 --explore=all|none --desktop]
+## Run: $G --headless --path . -s res://tests/reach_test.gd [-- --only=phone-s,land --text=1.3 --explore=all|none --early --desktop]
+## A tap that spends money must have a price in sight (price_near); --early
+## owns little, so the Buy buttons are there to tap.
 ## A price on a button must also read whole (price_cut).
 ## The owner's case (1.11.11): Landfall's "Start x2" under the Play bar with
 ## no way to scroll to it on a phone. Planted cases prove the detector first.
@@ -24,6 +26,9 @@ var explore_all := false
 var explore_none := false
 var desktop := false
 var touch := false
+var spent := 0    # taps that took money (each must show a price)
+var show_spends := false   # --spends: print each tap that took money, how much and the price in sight
+var early := false   # --early: a rich game that owns little, so the Buy buttons show
 var poor := false   # --poor: the rich game with no cash, so buttons grey out
 var probs: Array = []
 var checked := 0
@@ -208,8 +213,8 @@ func reach(b_v, where: String) -> String:
 		return "%s: '%s' can't be scrolled into view (%d of %d px showing at %s)" % [where, _label_of(b), int(maxf(0.0, vis.size.y)), int(full.size.y), str(full.position.round())]
 	var p := vis.get_center()
 	var h: Control = await _hit(p)
-	if not is_instance_valid(b):
-		return ""
+	if not is_instance_valid(b) or not b.is_visible_in_tree():
+		return ""   # gone, or the page hid it meanwhile (a casino's speaker makes way when the cash pill grows)
 	if h == null:
 		return "%s: '%s' at %s: nothing takes the tap" % [where, _label_of(b), str(p.round())]
 	if h != b and not b.is_ancestor_of(h):
@@ -418,7 +423,25 @@ func _top_root() -> Node:
 	return main._pages[main._current] if main.get("_current") != null else null
 
 
-func explore(r: Node, where: String, depth: int) -> void:
+func price_near(b: Control) -> String:
+	## The price a player sees with this button: on it, in its row or card, or
+	## anywhere on the sheet it sits on. "" when there is none.
+	var n: Node = b
+	var sheet: Node = null
+	var st: Array = kit.get("_stack")
+	if not st.is_empty():
+		sheet = st.back()["root"]
+	while n != null and not (n is ScrollContainer and sheet == null) and n != root:
+		for l in [n] + n.find_children("*", "", true, false):
+			if (l is Label or l is Button) and (l as Control).is_visible_in_tree() and String(l.get("text")).contains("£"):
+				return String(l.get("text")).replace("\n", " ")
+		if n is PanelContainer and sheet == null or n == sheet:
+			break
+		n = n.get_parent()
+	return ""
+
+
+func explore(r: Node, where: String, depth: int, only_buy := false) -> void:
 	## Taps each safe button once; audits what it opens (a sheet or a page), then closes it.
 	await audit(r, where)
 	if not is_instance_valid(r):
@@ -427,7 +450,7 @@ func explore(r: Node, where: String, depth: int) -> void:
 	for b in _buttons(r):
 		# Saves: "Open" switches to another game (one an earlier suite left in
 		# this folder), and everything after would check that game instead.
-		if not _denied(b) and not (where.contains(" Saves") and _label_of(b) == "Open"):
+		if not _denied(b) and not (where.contains(" Saves") and _label_of(b) == "Open") and (not only_buy or _label_of(b).begins_with("Buy")):
 			paths.append(r.get_path_to(b))
 	var n := 0
 	for path in paths:
@@ -455,9 +478,26 @@ func explore(r: Node, where: String, depth: int) -> void:
 		if not is_instance_valid(b):
 			continue
 		var fired := [false]
-		var on_fire := func(): fired[0] = true
+		# What this one press takes: the purse just before it, and again
+		# once the button's own handlers have run (same frame, no income between).
+		var purse := [NAN, 0.0]
+		var priced := price_near(b)
+		var on_up := func(_e): purse[0] = g.cash + g.chips()   # (gui_input comes before the press; button_up after it)
+		var on_fire := func():
+			fired[0] = true
+			if not is_nan(purse[0]):
+				purse[1] = purse[0] - (g.cash + g.chips())
+		b.gui_input.connect(on_up)
 		b.pressed.connect(on_fire, CONNECT_ONE_SHOT)
 		await _wobble_tap(vis.get_center())
+		if is_instance_valid(b) and b.gui_input.is_connected(on_up):
+			b.gui_input.disconnect(on_up)
+		if purse[1] > 0.5:
+			spent += 1
+			if show_spends:
+				print("  SPEND %s: '%s' took %s, price shown: %s" % [where, lbl, g.money_short(purse[1]), priced if priced != "" else "NONE"])
+			if priced == "":
+				probs.append("%s: '%s' spends %s with no price in sight" % [where, lbl, g.money_short(purse[1])])
 		n += 1
 		tapped += 1
 		await _settle(0.12)
@@ -571,11 +611,169 @@ func _size(d: Dictionary) -> void:
 			await explore(top, where, 1)
 		else:
 			await audit(top, where)
+			if ex and is_instance_valid(top):
+				await explore(top, where, 1, true)   # a game's Buy and Buy bonus
 		await _pop_all()
 	_ok(g.node_owned("u_tables"), "%s: still the test's own game (its casino is open)" % where0)
 	for p in probs.slice(before):
 		print("  ", p)
 	_ok(probs.size() == before, "%s: every button can be reached and tapped (%d problems, %d s)" % [where0, probs.size() - before, (Time.get_ticks_msec() - t0) / 1000])
+
+
+func _sheet_springs_back() -> void:
+	## A short swipe that starts on the Lock sheet's warning: let go, and the
+	## sheet goes back to its place (each price tick hid the warning and showed
+	## it again, the release was lost, and the sheet stayed half off the screen).
+	await _pop_all()
+	load("res://scripts/trade_sheet.gd").open("coin", "SHIB", "lock")
+	await _settle(0.8)
+	var it: Dictionary = kit._stack.back()
+	var pan: Control = it["panel"]
+	var ts: Node = (it["col"] as Node).find_children("*", "", true, false).filter(func(n): return "_warn_l" in n)[0]
+	var y0 := pan.position.y
+	var p: Vector2 = (ts._warn_l as Control).get_global_rect().get_center()
+	_ok(ts._warn_l.is_visible_in_tree(), "the Lock sheet shows its warning")
+	_ev_button(p, true)
+	await process_frame
+	for i in 6:
+		_ev_move(p + Vector2(2, 8.0 * (i + 1)), Vector2(0, 8))
+		await _settle(0.04)   # slow: a quick flick down closes a sheet
+	ts._update()   # a price tick mid-swipe
+	await process_frame
+	_ok(pan.position.y > y0 + 30.0, "a swipe down moves the Lock sheet with the finger (%d)" % int(pan.position.y - y0))
+	_ev_button(p + Vector2(2, 48), false)
+	await _settle(0.8)
+	_ok(is_instance_valid(pan) and absf(pan.position.y - y0) < 1.0, "let go, the Lock sheet springs back to its place (%.1f off)" % (pan.position.y - y0 if is_instance_valid(pan) else 999.0))
+	await _pop_all()
+
+
+# ---- buttons with no price of their own ------------------------------------------
+func _took(b_v, what: String, says := "") -> float:
+	## One finger tap on the button: what it took. `says` = the amount the
+	## player must be able to read beside it; "live" = a price that moves by the second; "" = the tap may take nothing.
+	if not is_instance_valid(b_v) or not (b_v as Control).is_visible_in_tree():
+		_ok(false, "%s: the button is on screen to tap" % what)
+		return 0.0
+	var b: BaseButton = b_v
+	await bring(b)
+	await _settle(0.1)
+	var fired := [false]
+	var purse := [NAN, 0.0]
+	var on_up := func(_e): purse[0] = g.cash + g.chips()
+	var on_fire := func():
+		fired[0] = true
+		purse[1] = (purse[0] - (g.cash + g.chips())) if not is_nan(purse[0]) else NAN
+	var near := price_near(b)
+	b.gui_input.connect(on_up)
+	b.pressed.connect(on_fire, CONNECT_ONE_SHOT)
+	await _wobble_tap(_visible_part(b).get_center())
+	if is_instance_valid(b):
+		b.gui_input.disconnect(on_up)
+	await _settle(0.8)
+	if says == "live":
+		var said := near.get_slice("£", 1).to_float()
+		_ok(fired[0] and said > 0.0 and absf(purse[1] - said) <= said * 0.01, "%s: takes the price in sight, within 1%% (took %s, says %s)" % [what, g.money_short(purse[1]), near])
+	elif says == "":
+		_ok(fired[0] and purse[1] <= 0.0, "%s: the tap takes no money (fired %s, took %s)" % [what, fired[0], g.money_short(purse[1])])
+	else:
+		_ok(fired[0] and near.contains(says) and g.money_short(purse[1]) == says, "%s: takes the price in sight (took %s, says %s, wants %s)" % [what, g.money_short(purse[1]), near, says])
+	return purse[1]
+
+
+func _priceless() -> void:
+	## Buttons that name no price and rarely show in the explored games: the
+	## away card's Buy, how many to buy, Restock, Hire, Upgrade parts, Open in
+	## My PC, and a computer's market, property and chips buttons.
+	await _pop_all()
+	root.size = Vector2i(1366, 768) if desktop else Vector2i(393, 873)
+	await _settle(0.4)
+	var kept: float = g.cash
+	g.cash = 1.0e13
+	g.biz["shop"]["units"] = clampi(g.capacity("shop") - 1, 1, 5)
+	g.biz["shop"]["restock_at"] = 0.0
+	g.biz["shop"]["tw"] = "gadgets"
+	g.set_manager_on("shop", false)   # (a manager restocks by themselves, before the tap)
+	g.recalc()
+	g.away_unseen = true
+	g.away_parts = {"dividends": 1.2e6}
+	var rewards = g.rewards
+	g.rewards = []
+	main.show_page(0)
+	var ep = main._pages[0]
+	ep._refresh()
+	await _settle(0.8)
+	if ep._away_buy_btn.is_visible_in_tree() and ep._away_open_id == "":
+		await _took(ep._away_buy_btn, "Away card Buy", g.money_short(float(g.best_buy()[3])))
+	else:
+		_ok(false, "Away card Buy: the button is on screen to tap")
+	g.away_unseen = false
+	g.rewards = rewards
+	ep._refresh()
+	var d = load("res://scripts/business_detail.gd").new("shop")
+	await _push(d)
+	await _settle(0.6)
+	if not desktop:
+		await _took(d._qty, "Company Buy x1")
+	var ask: float = g.restock_cost("shop")   # (a share of income, so it moves by the second: within 1%)
+	var had: float = g.cash
+	var was: String = d._tw_btn.text
+	await _took(d._tw_btn, "Restock", "live")
+	_ok(was.begins_with("Restock · £") and g.restock_left("shop") > 0.0 and g.cash >= had - ask * 1.01, "Restock: the button says its price (%s) and the tap restocks" % was)
+	await _pop_all()
+	if desktop:
+		# A computer's sections: 9 Property, 6 Casino; the markets are PC windows.
+		var homes: Dictionary = g.props.duplicate(true)
+		g.props.erase("0")
+		main.show_page(9)
+		await _settle(0.8)
+		(_buttons(main._pages[9]).filter(func(b): return _label_of(b) == "Buy")[0] as BaseButton).pressed.emit()   # the Buy tab (it opens on My properties)
+		await _settle(0.4)
+		var est = main._pages[9].find_child("BuyButton", true, false)
+		var next_price := String(est.text).get_slice("£", 1) if est != null else ""
+		await _took(est, "Property Buy", "£" + next_price)
+		await _pop_all()
+		g.props = homes
+		for app in ["stocks", "wallet"]:
+			main.open_pc(app)
+			await _settle(0.8)
+			var shell: Node = main.find_child("PcShell", true, false)
+			shell._wins.back().set_max(true)
+			await _settle(0.4)
+			await _took(shell._wins.back().find_child("BuyButton", true, false), "Markets Buy (%s)" % app)
+			await _pop_all()
+		main.show_page(6)
+		await _settle(0.8)
+		for b in _buttons(main._pages[6]):
+			if _label_of(b) == "Buy chips":
+				await _took(b, "Casino Buy chips")
+				break
+		await _pop_all()
+	else:
+		main.show_page(2)
+		await _settle(0.8)
+		var open := (main._pages[2] as Node).find_child("OpenApp", true, false)
+		await _took(open, "Open in My PC")
+		await _pop_all()
+	for app in ["miner", "studio"]:
+		var pg = load("res://scripts/pc/pc_app_page.gd").new(app)
+		await _push(pg)
+		await _settle(0.8)
+		if app == "miner":
+			await _took(pg.find_child("UpgradeParts", true, false), "Upgrade parts")
+		else:
+			var st = pg.find_children("*", "", true, false).filter(func(n): return n.has_method("_editor_card"))
+			_ok(not st.is_empty(), "VidTube Studio is open")
+			if not st.is_empty():
+				g.fire_editor()
+				st[0].show_tab(3)
+				await _settle(0.8)
+				await _took(st[0].find_child("Hire", true, false), "Hire")
+				_ok(g.editor_tier() >= 0, "and the tap hired (the card says the wage an hour; there is no fee)")
+				g.fire_editor()
+		await _pop_all()
+	g.cash = kept
+	g.set_manager_on("shop", true)
+	g.recalc()
 
 
 # ---- the owner's case: Landfall's x2, by finger only -----------------------------
@@ -722,6 +920,37 @@ func _self_checks() -> void:
 	_ok(String(await reach(found, "self")) == "", "self check: a button further down a scroll list passes")
 	host.queue_free()
 	await _settle(0.05)
+	# Two buttons that spend: one alone, one beside its price.
+	var shop := Control.new()
+	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(shop)
+	for k in 2:
+		var box := PanelContainer.new()
+		box.position = Vector2(20, 100 + 120 * k)
+		shop.add_child(box)
+		var line := HBoxContainer.new()
+		box.add_child(line)
+		var b := Button.new()
+		b.text = "Planted %d" % k
+		b.custom_minimum_size = Vector2(120, 48)
+		b.pressed.connect(func(): g.cash -= g.cash * 0.01)
+		line.add_child(b)
+		if k == 1:
+			var pl := Label.new()
+			pl.text = "£5"
+			line.add_child(pl)
+	await _settle(0.1)
+	var had := probs.size()
+	var cash_was: float = g.cash
+	g.cash = 1.0e6
+	await explore(shop, "self", 0)
+	var told := " ".join(probs.slice(had))
+	_ok(spent == 2 and told.contains("'Planted 0' spends") and not told.contains("'Planted 1' spends"), "self check: a tap that spends with no price is caught, one with a price passes (%d spent; %s)" % [spent, told])
+	probs.resize(had)
+	g.cash = cash_was
+	shop.queue_free()
+	await _settle(0.05)
 
 
 # ---- set-up ------------------------------------------------------------------
@@ -736,6 +965,10 @@ func _run() -> void:
 			explore_all = true
 		elif a == "--explore=none":
 			explore_none = true
+		elif a == "--spends":
+			show_spends = true
+		elif a == "--early":
+			early = true
 		elif a == "--poor":
 			poor = true
 		elif a == "--desktop":
@@ -756,16 +989,16 @@ func _run() -> void:
 	load("res://scripts/pc/pc_boot.gd").shown = true
 	await _settle(0.8)
 	g.cash = 4.56789e15
-	for b in Data.BUSINESSES:
+	for b in (Data.BUSINESSES.slice(0, 4) if early else Data.BUSINESSES):
 		g.open_business(b["id"], Data.business(b["id"])["names"][0])
-		g.biz[b["id"]]["units"] = g.capacity(b["id"]) - 3
-		g.biz[b["id"]]["stage"] = 6
+		g.biz[b["id"]]["units"] = maxi(1, g.capacity(b["id"]) - 3)
+		g.biz[b["id"]]["stage"] = 1 if early else 6
 	g.hire_manager("shop")
-	for s in Data.STOCKS:
+	for s in (Data.STOCKS.slice(0, 2) if early else Data.STOCKS):
 		g.buy_asset("share", s[0], 3.3e11)
-	for c in Data.COINS:
+	for c in (Data.COINS.slice(0, 2) if early else Data.COINS):
 		g.buy_asset("coin", c[0], 3.3e11)
-	for i in Data.PROPERTIES.size():
+	for i in (1 if early else Data.PROPERTIES.size()):
 		g.buy_property(i)
 	for nid in ["u_casino", "u_tables", "u_frontier", "u_isles", "u_relics"]:
 		g.grant_node(nid)
@@ -779,7 +1012,7 @@ func _run() -> void:
 	g.lf["b_used"] = false
 	if poor:
 		g.cash = 0.0
-	for id in ["taxi", "food"]:   # worn, so the Service buttons show their price
+	for id in g.biz.keys().slice(0, 2):   # worn, so the Service buttons show their price
 		g.biz[id]["svc"] = true
 		g.biz[id]["cond"] = 0.3
 	g.recalc()
@@ -789,12 +1022,15 @@ func _run() -> void:
 	if touch and not desktop:
 		await _x2_by_finger()
 	await _start_menu_stays()
+	await _priceless()
+	if not desktop:
+		await _sheet_springs_back()
 	if desktop:
 		await _max_window_close()
 	for d in (DESK_SIZES if desktop else PHONE_SIZES):
 		if not only.is_empty() and not only.has(d["name"]):
 			continue
 		await _size(d)
-	_ok(checked > 300, "looked at enough buttons (%d, %d tapped)" % [checked, tapped])
+	_ok(checked > 300, "looked at enough buttons (%d, %d tapped, %d spent money)" % [checked, tapped, spent])
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

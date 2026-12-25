@@ -33,6 +33,7 @@ var _news_count := -1
 var _scrubbing := false
 var _tc: TwoCol
 const CHART_H := 180.0        # the chart in one column
+const CHART_LEAST := 88.0     # ...at least, when a shorter one keeps Buy and Sell in view
 const CHART_H_WIDE := 320.0   # ...beside the buttons on a wide page
 var _kind_btn: Control     # 1.7: line or candles
 var _ath: Label            # coins: the all-time high and how far under it
@@ -48,7 +49,20 @@ func _fit_cols(_l := false) -> void:
 	_tc.add_theme_constant_override("separation", 12 if _tc.vertical else 20)
 	# Side by side, the chart grows to meet the column beside it (no empty half).
 	if _chart != null:
-		_chart.custom_minimum_size.y = CHART_H if _tc.vertical else (CHART_H_WIDE if not Kit.short else CHART_H)
+		_chart.custom_minimum_size.y = _chart_fit() if _tc.vertical else (CHART_H_WIDE if not Kit.short else CHART_H)
+
+
+func _chart_fit() -> float:
+	## One column: the chart gives up height so Buy and Sell show whole above
+	## the tab bar when the page opens (an open fold, a 360 x 640 phone at big
+	## text). Where even the least chart wouldn't bring them up, it stays full.
+	if _sell == null or not _sell.is_inside_tree() or _margin == null or size.y < 1.0:
+		return CHART_H
+	var foot := _sell.get_global_rect().end.y - _margin.get_global_rect().position.y   # (from the content's top: the same scrolled or not)
+	var rest := foot - _chart.size.y
+	var room := size.y - float(_margin.get_theme_constant("margin_bottom")) - rest
+	# (28 clear of the tab bar, out of its fade; at the least chart, 12 will do.)
+	return clampf(floorf(room), CHART_LEAST, CHART_H) if room + 16.0 >= CHART_LEAST else CHART_H
 
 
 func _init(k := "share", s := "") -> void:
@@ -211,6 +225,8 @@ func build() -> void:
 	_news_title = UI.label("News", UI.FS_BODY, UI.TEXT, true)
 	rcol.add_child(_news_title)
 	_news_box = card(rcol)
+	h.resized.connect(_fit_cols, CONNECT_DEFERRED)   # the buttons are placed: now the chart knows its room
+	head.resized.connect(_fit_cols, CONNECT_DEFERRED)
 
 
 func _cols(c: Control, caps: Array, ratios: Array = []) -> Array:
