@@ -85,6 +85,7 @@ func _run() -> void:
 	_loan_ends_away()
 	_away_card_stays()
 	_head_start_away()
+	_managers_past_the_cap()
 	_x2_never_lifts_caps()
 	await _slow_double_taps()
 	await _lock_row_whole()
@@ -1135,3 +1136,34 @@ func _hidden_tab_closed() -> void:
 	var d2 = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 	_ok(int(d2["taps"]) == g.taps and (kit.desktop or float(d2["saved_at"]) > at0 + 7000.0), "but anything played since is saved")
 	g.test_clock_s -= 7200.0
+
+
+func _managers_past_the_cap() -> void:
+	## r9: a build a manager starts while you're away runs for the paid time
+	## only, as one you start yourself. It ran for the whole absence, so four
+	## days away (or a clock moved on) finished a two-day build.
+	_rich()
+	for k in g.biz.keys():
+		if g.has_manager(k):
+			g.biz[k]["manager"] = false
+	var id := "gym"   # its last builds take longer than the cap
+	if not g.biz.has(id):
+		g.cash = 1.0e30
+		g.open_business(id, "Sam's Gym")
+	var cap_s: float = g.offline_cap_h() * 3600.0
+	for h in [6.0, 30.0, 100.0]:
+		g.biz[id]["stage"] = 7
+		g.biz[id]["units"] = g.capacity(id)
+		g.biz[id]["cond"] = Data.SERVICE_AT
+		g.biz[id]["exp_until"] = 0.0
+		g.biz[id]["manager"] = true
+		g.biz[id].erase("mgr_off")
+		g.cash = 1.0e30
+		g.recalc()
+		var whole: float = g.expansion_seconds(id)
+		var paid := minf(h * 3600.0, cap_s)
+		g.apply_offline(h * 3600.0)
+		_ok(whole > cap_s and int(g.biz[id]["stage"]) == 7 and absf(whole - g.expansion_left(id) - paid) < 5.0,
+			"%d h away: a manager's build runs for the %.1f paid hours (%.1f h left of %.1f)" % [int(h), paid / 3600.0, g.expansion_left(id) / 3600.0, whole / 3600.0])
+	g.biz[id]["manager"] = false
+	g.biz[id]["exp_until"] = 0.0
