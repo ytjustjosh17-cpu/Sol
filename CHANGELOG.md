@@ -1,5 +1,27 @@
 # Changelog
 
+## Bug hunt round 9: saves, clocks and windows
+
+Saves and clocks
+- If a save is damaged and an older copy opens, Sol asks which game to keep instead of replacing the newer one in the cloud.
+- If a device loses your save, Saves offers your last cloud game.
+- You can use the cloud's game even after a golden sun, free spin or match on this device; today's stay used.
+- You can carry a game between two devices even if one has the wrong time, and a game from a device with a fast clock no longer leaves your goals, gift and free spin stuck.
+- Money put away while your clock was ahead (orders, coin locks, terms) waits only its own length once the clock is put right, and a second wrong clock mends itself.
+- Computer: if your backup file can't be replaced, the new backup is kept beside it.
+- Saves tells you when an old cloud code ran out and you have a new one; "Saved to the cloud" shows the right time, and automatic saves come on time.
+- Saves and Records show times in your own time zone. Rushes and Frenzies in a row survive a reload.
+- Mail asks again if a deal's money is ready while you are deleting it. Spend smart says when it starts a coin's lock again.
+- The bank's savings chart on a computer says it counts paid time, and you are told when your video editor leaves because there was no money for the wage.
+
+My PC and screens
+- My PC: windows stay where you put them, a taskbar button under a hanging window works, the Start menu closes when the desktop changes size, and Studio opens wide enough.
+- Studio and a Camera take refit when the phone turns. Rebirth's top card shrinks back after turning the phone.
+- Earn: the Service button always shows its price; on narrow screens it goes to two lines.
+- PC Rebirth: the title is no longer cut to "REBI" beside an open company.
+- Races: the lane numbers no longer sit on top of each other on an open fold at Extra text.
+- Speed Test: on small dials the speed no longer sits on the end ticks.
+
 ## Bug hunt round 8
 
 Earn and Business
