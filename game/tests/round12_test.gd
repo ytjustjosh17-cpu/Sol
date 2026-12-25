@@ -27,6 +27,11 @@ func _run() -> void:
 	await _rebirth_sheet_follows()
 	await _double_tap_node()
 	_tables_words()
+	await _spins_stay_home()
+	await _cloud_says_busy()
+	await _enter_takes_code()
+	await _double_tap_spends()
+	await _term_sheet_follows()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -341,3 +346,112 @@ func _tables_words() -> void:
 		n += 1 if x[5] == "tables" else 0
 	var says := RebirthTree.describe({"u_tables": 1.0})
 	_ok(says.contains("Opens %d more" % n), "tree: High tables names all it opens (%d: %s)" % [n, says])
+
+
+func _spins_stay_home() -> void:
+	## Free spins and rounds in play are the game's that paid for them: a code
+	## for another game never brings them along, and sending says they stay.
+	g.reset_game()
+	g.cash = 5.0e6
+	var other: String = g.backup_code()
+	await create_timer(0.1).timeout
+	g.reset_game()
+	g.started_at += 5000.0
+	var spins := {"theme": "classic", "left": 10, "line": 500.0, "run": 0}
+	g.ui["slots_free"] = spins.duplicate()
+	g.ui["tower_round"] = {"stake": 1000.0, "over": false}
+	_ok(_stays() != "", "moving a game: it says free spins stay here")
+	var mine: String = g.backup_code()
+	_ok(g.restore_code(mine) and g.ui.has("slots_free"), "restore: this game's own code keeps its waiting spins (%s)" % g.restore_error)
+	_ok(g.restore_code(other), "restore: another game's code works (%s)" % g.restore_error)
+	_ok(not g.ui.has("slots_free") and not g.ui.has("tower_round"), "restore: the other game gets no free spins or Tower climb (%s)" % str(g.ui.get("slots_free")))
+	_ok(_stays() == "", "moving a game: nothing in play, nothing said")
+
+
+func _cloud_says_busy() -> void:
+	## A tap on a cloud button while the cloud is answering says so.
+	var cs = CloudSync.me
+	if cs == null:
+		cs = CloudSync.new()
+		root.add_child(cs)
+	var fake := FakeCloud.new()
+	cs.add_child(fake)
+	cs._net = fake
+	fake._kind = "save"
+	for what in [["Save now", SavesPage.save_sheet], ["Restore from cloud", SavesPage.code_sheet], ["a typed move code", MoveDevice.take.bind("MNPQR-STVWX")]]:
+		kit.drop_stale_toasts()
+		kit._toast_q.clear()
+		await create_timer(0.2).timeout
+		(what[1] as Callable).call()
+		_ok(_toasts().contains("cloud is still busy"), "cloud busy: %s says so (%s)" % [what[0], _toasts()])
+		await create_timer(3.0).timeout
+	fake._kind = ""
+	await _close_all()
+
+
+func _enter_takes_code() -> void:
+	## Get a game here: the keyboard's Enter is Continue.
+	MoveDevice.get_sheet()
+	await create_timer(0.8).timeout
+	var box := kit._stack.back()["root"].find_child("MoveBox", true, false) as LineEdit
+	box.text = "nonsense"
+	box.text_submitted.emit(box.text)
+	await create_timer(0.8).timeout
+	_ok(_has_text(kit._stack.back()["root"] if not kit._stack.is_empty() else root, "Code not found"), "get a game: Enter takes the code")
+	await _close_all()
+
+
+func _double_tap_spends() -> void:
+	## Any pop-up button with a price waits out a slow double tap.
+	g.reset_game()
+	g.cash = 1.0e9
+	var got := []
+	BotPage._buy_sheet("Starter", "A bot.", 1.0e6, func():
+		got.append(1)
+		return true)
+	await _press_at("Buy · " + g.money_short(1.0e6), 450)
+	_ok(got.is_empty(), "Pip: a slow double tap on a bot buys nothing")
+	await _press_at("Buy · " + g.money_short(1.0e6), 800)
+	_ok(got.size() == 1, "Pip: a real tap on Buy does")
+	await _close_all()
+	for x in [["Buy · £1M", true], ["Hire · £18K", true], ["Open · £5K", true], ["Upgrade · £2M", true], ["Move for £2M", true], ["Buy · 3 points", true], ["Open", false], ["Close", false], ["Start", false]]:
+		_ok(kit.has_method("spends") and kit.spends(x[0]) == x[1], "pop-ups: %s %s" % [x[0], "waits longer" if x[1] else "opens as before"])
+
+
+func _term_sheet_follows() -> void:
+	## Cash falls with the term sheet open: Lock says what it will lock.
+	g.reset_game()
+	g.unlock_all()
+	g.cash = 1.0e6
+	var days := int(Data.TERMS[0][0])
+	var bp = BankPage.new()
+	bp._open_term_sheet(days, float(Data.TERMS[0][1]))
+	await create_timer(0.8).timeout
+	g.cash = 500.0
+	g.changed.emit()
+	await process_frame
+	var r: Control = kit._stack.back()["root"]
+	var b := _button(r, "Lock " + g.money_short(500.0))
+	_ok(b != null, "term sheet: the button follows the cash there is")
+	if b != null:
+		var had: float = g.terms_total()
+		b.pressed.emit()
+		await create_timer(0.4).timeout
+		_ok(absf(g.terms_total() - had - 500.0) < 0.01, "term sheet: and locks that (%.0f)" % (g.terms_total() - had))
+	await _close_all()
+	# A term that ends with "Break this term?" open: said, not silent.
+	var i: int = g.terms().size() - 1
+	bp._on_break(i)
+	await create_timer(0.8).timeout
+	g.bank["terms"][i]["ends"] = g.now() - 1.0
+	g.bank["terms"][i]["start"] = g.now() - 86400.0 * days - 1.0
+	kit._toast_q.clear()
+	await _press_at("Break", 800)
+	_ok(_toasts().contains("has ended"), "break sheet: a term that ended meanwhile says so (%s)" % _toasts())
+	await _close_all()
+	bp.free()
+
+
+func _stays() -> String:
+	var md: Object = load("res://scripts/move_device.gd")
+	return String(md.call("_stays")) if (md as Script).get_script_method_list().any(func(m): return m["name"] == "_stays") else "?"

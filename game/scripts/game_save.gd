@@ -666,9 +666,11 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) ->
 	# bring back a round whose outcome is already known.
 	# 1.9.x: free spins in play too (an older copy or a code made mid-feature
 	# brought back spins already played, to be played again for a better run).
+	# Another game never gets them: this one paid for them, on its own bets.
 	var dui: Dictionary = d.get("ui", {})
+	var other := _num(d.get("started_at")) and not _same_start(float(d["started_at"]), float(live["started_at"]))
 	for rk in ["tower_round", "crash_round", "slots_free"]:
-		if live["ui"].has(rk):
+		if live["ui"].has(rk) and not other:
 			dui[rk] = live["ui"][rk]
 		else:
 			dui.erase(rk)

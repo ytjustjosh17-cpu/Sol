@@ -11410,6 +11410,7 @@ func break_term_id(id: int) -> float:
 	## A12: breaks the term with this id (term(i)["id"], as the claim key uses
 	## it: an old term without one counts by its place) so a page that went
 	## stale can't break the wrong one. 0 when there is no such term.
+	_tick_terms()   # one that has just ended is paid in full (To claim), never broken
 	var list: Array = bank.get("terms", [])
 	for i in range(list.size()):
 		if int((list[i] as Dictionary).get("id", i)) == id:

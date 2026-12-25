@@ -234,9 +234,18 @@ func _cloud_fill() -> void:
 	_cloud_card.add_child(dn)
 
 
+static func _cloud_busy() -> bool:
+	## True while the cloud is still answering (a save by itself on a slow
+	## network takes up to 20 seconds): said, never a tap that does nothing.
+	if not CloudSync.me.busy():
+		return false
+	Kit.toast("The cloud is still busy. Try again in a moment.")
+	return true
+
+
 static func save_sheet() -> void:
 	## Save to cloud (now), then show the code to keep.
-	if CloudSync.me == null or CloudSync.me.busy():
+	if CloudSync.me == null or _cloud_busy():
 		return
 	Kit.tick()
 	if CloudSync.me.save_now(func(ok: bool, value: String):
@@ -354,7 +363,7 @@ static func _no_cloud_sheet(what: String) -> void:
 
 static func code_sheet(title := "Restore from cloud", lead := "The code from your other device.") -> void:
 	## Type a code; the save under it replaces this game (asked once more).
-	if CloudSync.me == null or CloudSync.me.busy():
+	if CloudSync.me == null or _cloud_busy():
 		return
 	Kit.tick()
 	var box := LineEdit.new()
@@ -377,6 +386,8 @@ static func _cloud_fetch(text: String) -> void:
 	if code == "":
 		Kit.haptic("error")
 		Kit.toast(CloudSave.message(HTTPRequest.RESULT_SUCCESS, 400, "bad_code"))
+		return
+	if _cloud_busy():
 		return
 	if CloudSync.me.restore(code, func(ok: bool, value: String):
 		if not ok:

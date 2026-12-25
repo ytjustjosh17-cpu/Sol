@@ -1233,7 +1233,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				default_btn[0] = b
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
-		var guard := int(a.get("guard_ms", OPEN_GUARD_MS))
+		var guard := int(a.get("guard_ms", LOSS_GUARD_MS if spends(String(a.get("text", ""))) else OPEN_GUARD_MS))
 		b.pressed.connect(func():
 			if just_opened(root, guard):
 				return   # the second tap of the double tap that opened it
@@ -1766,7 +1766,7 @@ func alert(title: String, body: String, actions: Array) -> Control:
 		else:
 			btn.custom_minimum_size.x = w - 40
 		var cb: Callable = a.get("call", Callable())
-		var guard := int(a.get("guard_ms", OPEN_GUARD_MS))
+		var guard := int(a.get("guard_ms", LOSS_GUARD_MS if spends(String(a.get("text", ""))) else OPEN_GUARD_MS))
 		btn.pressed.connect(func():
 			if just_opened(root, guard):
 				return   # the second tap of the double tap that opened it
@@ -1794,6 +1794,15 @@ func alert(title: String, body: String, actions: Array) -> Control:
 
 const OPEN_GUARD_MS := 350   # a pop-up's buttons ignore taps this soon after it opens
 const LOSS_GUARD_MS := 700   # and one that throws something away ("guard_ms" in its action) this soon: a slow double tap is 0.4 to 0.6 s
+
+
+static func spends(t: String) -> bool:
+	## A pop-up button that pays a price ("Buy · £1M", "Hire · £18K", "Move for
+	## £2M"): a slow double tap on the row that opened it must not pay.
+	for w in ["Buy", "Upgrade", "Hire", "Open ·", "Move for"]:
+		if t.begins_with(w) and (t.contains(" · ") or t.contains(Game.CUR)):
+			return true
+	return false
 
 
 func just_opened(root: Control, ms := OPEN_GUARD_MS) -> bool:
