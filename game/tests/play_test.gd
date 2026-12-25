@@ -27,7 +27,9 @@ func _run() -> void:
 		await _rebirth_turned()
 	else:
 		await _pc_windows()
+	await _sharp_text()
 	await _small_words()
+	await _rush_shown()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -472,6 +474,9 @@ func _relayouts() -> void:
 
 func _old_save() -> void:
 	## v58: a save from before it (no exp_len, dm or dm_w), a build under way.
+	if not g.biz.has("taxi"):   # sold above when it was the one in demand (that goes by the clock)
+		g.cash = maxf(g.cash, 1.0e13)
+		g.open_business("taxi", "Sam's taxi")
 	g.biz["taxi"]["units"] = g.capacity("taxi")
 	g.biz["taxi"]["stage"] = 3
 	g.biz["taxi"]["units"] = g.capacity("taxi")
@@ -776,6 +781,20 @@ func _small_words() -> void:
 	g.rush_until = 0.0
 	g.frenzy_until = 0.0
 	g.sim_time = sim
+	# Day 7 of the daily gift: tomorrow's is what it will pay, not last week's.
+	var cal: Dictionary = g.calendar
+	g.calendar = {"box": 0, "day": g._today(), "week": 1, "paid": {"cal:0:0": 3.96e11}}
+	var st: Dictionary = g.calendar_state()
+	_ok(int(st["box"]) == 6 and int(st["next_box"]) == 0 and String(st["next"]) == g.money_short(g.calendar_money(0)) and String(st["rewards"][0]["label"]) == g.money_short(3.96e11), "on day 7 the next gift is next week's first (%s, this week's was %s)" % [st["next"], st["rewards"][0]["label"]])
+	var gp = load("res://scripts/goals_page.gd").new()
+	root.add_child(gp)
+	await _settle(0.4)
+	if not desk:
+		gp._cal_strip.size.x = 40.0   # too narrow for amounts under the boxes: the line
+		gp._fit_amounts(st)
+		_ok(gp._cal_line.visible and gp._cal_line.text.ends_with("Day 1: " + String(st["next"])), "and Goals says so (%s)" % gp._cal_line.text)
+	gp.queue_free()
+	g.calendar = cal
 	# The cloud's question says time away isn't paid.
 	CloudSync.set_link("ABCDEFGHJK", true, 1)
 	CloudSync._set_conflict({"n": 2, "play": 60.0, "worth": 5.0, "rb": 0, "at": 0})
@@ -825,3 +844,65 @@ func _rebirth_turned() -> void:
 	root.size = Vector2i(390, 844)
 	kit.relayout()
 	await _settle(0.5)
+
+
+func _rush_shown() -> void:
+	## The income shown is the income paid, a Rush (and the ×2 with it) too.
+	await _fresh()
+	if _guide() != null:
+		_guide().finish()
+	g.unlock_all()
+	g.cash = 1.0e12
+	for id in ["shop", "factory"]:
+		g.open_business(id, "Sam's " + id)
+		g.biz[id]["units"] = g.capacity(id)
+	g.buy_property(0)
+	g.recalc()
+	main.show_page(1)
+	await _settle(0.4)
+	for both in [false, true]:
+		g.rush_until = g.now() + 600.0
+		g.ibost_until = g.now() + 600.0 if both else 0.0
+		g.recalc()
+		var plain: float = g.income_per_hour
+		var shown: float = g.income_shown_h()
+		var c0: float = g.cash
+		g._slow_dt = 1.0
+		g._slow_tick()
+		var paid: float = (g.cash - c0) * 3600.0
+		_ok(shown > plain * 1.2 and absf(paid / shown - 1.0) < 0.02, "with a Rush%s the income shown is what is paid (%s, paid %s)" % [" and the ×2" if both else "", g.money_short(shown), g.money_short(paid)])
+		_ok(absf(g.business_shown_h() + g.rent_shown_h() - shown) <= shown * 0.001, "and companies and rent add up to it")
+		if desk:
+			var tip: String = load("res://scripts/desktop_top_bar.gd").income_tip()
+			_ok(tip.contains("Rush, for now " + UI.per_h(g.rush_per_hour())), "the status bar's tip names the Rush (%s)" % tip.replace("\n", " / "))
+			await create_timer(1.2).timeout
+			var bp = main._pages[1]
+			_ok(String(bp._d_income_parts()).contains("All income " + UI.per_h(g.income_shown_h())), "Business and the status bar say the same income")
+	g.rush_until = 0.0
+	g.ibost_until = 0.0
+	g.recalc()
+	_ok(absf(g.income_shown_h() - g.income_per_hour) < 1.0, "and it is back to normal after")
+	g.videos.append({"state": "live", "pot": 1.0e9, "age": 0.0, "rpm": 5.0, "views": 0.0, "earned": 0.0, "likes": 0.0, "likes_pot": 0.0, "subs": 0.0, "subs_pot": 0.0, "id": -1, "topic": "", "title": "", "len": 3, "q": 50})
+	var ch := HistoryChart.new()
+	ch.field = 2
+	var end: float = ch._series()[-1][1]
+	_ok(g.income_shown_h() > g.income_per_hour * 1.02 and absf(end - g.income_shown_h()) < end * 0.001, "the income chart ends at the income shown, videos too (%s)" % g.money_short(end))
+	ch.free()
+	g.videos.pop_back()
+
+
+func _sharp_text() -> void:
+	## Text is drawn for the size it is shown at, after a turn or a resize too.
+	var ts := TextServerManager.get_primary_interface()
+	var bad: Array = []
+	var home := root.size
+	var list := [Vector2i(1440, 900), Vector2i(1024, 640), Vector2i(2560, 1440), Vector2i(1440, 900)] if desk else [Vector2i(1080, 2340), Vector2i(2340, 1080), Vector2i(1080, 2340), Vector2i(320, 568), Vector2i(390, 844)]
+	for v in list:
+		root.size = v
+		await _settle(0.4)
+		var got: float = ts.font_get_global_oversampling()
+		if absf(got - kit.px_per_unit) > 0.01:
+			bad.append("%s: %.2f, needs %.2f" % [v, got, kit.px_per_unit])
+	_ok(bad.is_empty(), "text stays sharp after the window changes (%s)" % str(bad))
+	root.size = home
+	await _settle(0.4)

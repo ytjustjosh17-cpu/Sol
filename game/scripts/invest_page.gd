@@ -827,7 +827,7 @@ func _refresh_tab() -> void:
 			_sum_line3.visible = false
 			_sum_paid.visible = false
 			_sum_right_sub.text = "Rent"
-			_sum_right.text = Game.money_short(Game.rent_per_hour()) + " /h"
+			_sum_right.text = Game.money_short(Game.rent_shown_h()) + " /h"
 			_sum_right_note.visible = false
 			_mood_box.visible = false
 			_reinvest_box.visible = false
@@ -1954,7 +1954,7 @@ func _dk_mine_row(sym: String, held: float, book: Dictionary, tip: String) -> Di
 func _dk_refresh_props() -> void:
 	_dk_stat(0, "My property", Game.money(Game.props_value()), "What your homes and offices are worth now")
 	_dk_stat(1, "Owned", "%d of %d" % [Game.props_owned(), Game.property_count()], "Island estates join the list once the Rebirth tree opens them")
-	_dk_stat(2, "Rent", UI.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income")
+	_dk_stat(2, "Rent", UI.per_h(Game.rent_shown_h()), "Paid every hour, as part of your income")
 	var best := -1
 	for i in range(Game.property_count()):
 		if not Game.prop_owned(i) and Game.cash >= Game.prop_price(i) and (best < 0 or Game.prop_price(i) > Game.prop_price(best)):

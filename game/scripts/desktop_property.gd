@@ -346,7 +346,7 @@ func refresh() -> void:
 	if not Kit.desktop or _dk_table == null:
 		return
 	_dk_stat(0, "My property", Game.money(Game.props_value()), "What your homes and offices are worth now" + _growth_tip())
-	_dk_stat(1, "Rent", UI.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income" + _rent_tip())
+	_dk_stat(1, "Rent", UI.per_h(Game.rent_shown_h()), "Paid every hour, as part of your income" + _rent_tip())
 	_dk_stat(2, "Owned", "%d of %d" % [Game.props_owned(), Game.property_count()], "Island estates join the list once the Rebirth tree opens them")
 	var sell_all := 0.0
 	for i in range(Game.property_count()):

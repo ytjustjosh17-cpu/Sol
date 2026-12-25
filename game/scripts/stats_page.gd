@@ -270,8 +270,8 @@ class IncomeMix extends Control:
 		## [name, per hour, colour] for each source of income.
 		var p: Dictionary = Game._income_parts
 		return [
-			["Companies", float(p.get("biz", 0.0)), UI.TEXT],
-			["Rent", float(p.get("rent", 0.0)), UI.SUB],
+			["Companies", Game.business_shown_h(), UI.TEXT],
+			["Rent", Game.rent_shown_h(), UI.SUB],
 			["Dividends", float(p.get("div", 0.0)), UI.FLASH],
 			["Mining", Game.mining_value_per_hour(), UI.UP],
 			["Locked coins", Game.staking_per_hour(), Color(UI.UP, 0.5)],
