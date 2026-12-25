@@ -33,7 +33,7 @@ var _news_count := -1
 var _scrubbing := false
 var _tc: TwoCol
 const CHART_H := 180.0        # the chart in one column
-const CHART_LEAST := 92.0     # ...at least, when a shorter one keeps Buy and Sell in view
+const CHART_LEAST := 88.0     # ...at least, when a shorter one keeps Buy and Sell in view
 const CHART_H_WIDE := 320.0   # ...beside the buttons on a wide page
 var _kind_btn: Control     # 1.7: line or candles
 var _ath: Label            # coins: the all-time high and how far under it
@@ -61,7 +61,8 @@ func _chart_fit() -> float:
 	var foot := _sell.get_global_rect().end.y - _margin.get_global_rect().position.y   # (from the content's top: the same scrolled or not)
 	var rest := foot - _chart.size.y
 	var room := size.y - float(_margin.get_theme_constant("margin_bottom")) - rest
-	return clampf(floorf(room), CHART_LEAST, CHART_H) if room >= CHART_LEAST else CHART_H
+	# (28 clear of the tab bar, out of its fade; at the least chart, 12 will do.)
+	return clampf(floorf(room), CHART_LEAST, CHART_H) if room + 16.0 >= CHART_LEAST else CHART_H
 
 
 func _init(k := "share", s := "") -> void:
