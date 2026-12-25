@@ -40,6 +40,10 @@ func _run() -> void:
 	await _cloud_card_follows_game()
 	if kit.desktop:
 		_two_games_one_file()
+	await _file_words()
+	_late_home_gain()
+	if kit.desktop:
+		await _pip_double_click()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -648,6 +652,101 @@ func _two_games_one_file() -> void:
 	_ok(whose > 0.0 and absf(whose - g.started_at) > 0.01, "backup file: opening game 1 doesn't write over game 2's file")
 	_ok(not bool(g.auto_backup()["on"]) and String(g.auto_backup()["note"]).contains("Game 2 uses that file"), "backup file: and says so (%s)" % g.auto_backup()["note"])
 	DirAccess.remove_absolute(path)
+
+
+func _until(done: Callable) -> void:
+	## A pop-up closes first and does its job just after: up to 3 seconds.
+	for i in 60:
+		if done.call():
+			return
+		await create_timer(0.05).timeout
+
+
+func _file_words() -> void:
+	## The browser's Load a file: both kinds of backup code are taken, and a
+	## file that isn't one, is empty or is damaged always says so.
+	g.reset_game()
+	g.cash = 777.0
+	var worth: float = g.cash
+	for x in [["", "isn't a Sol game"], ["hello", "isn't a Sol game"], ["ABCDE-FGHJK", "isn't a Sol game"]]:
+		kit.drop_stale_toasts()
+		kit._toast_q.clear()
+		SavesPage._file_loaded(x[0])
+		_ok(_toasts().contains(x[1]) and kit._stack.is_empty(), "load a file: '%s' is refused out loud (%s)" % [x[0], _toasts()])
+		await create_timer(0.3).timeout
+	# A double click on either row does its job once (one file, one picker).
+	var pg = load("res://scripts/saves_page.gd").new()
+	root.add_child(pg)
+	await create_timer(0.5).timeout
+	pg._file_rows()
+	var asked: int = kit.toasts_asked
+	var sv = pg.find_child("FileSave", true, false)
+	sv.pressed.emit()
+	sv.pressed.emit()
+	_ok(kit.toasts_asked == asked + 1, "save to a file: a double click saves one file (%d)" % (kit.toasts_asked - asked))
+	var ld = pg.find_child("FileLoad", true, false)
+	ld.pressed.emit()
+	_ok(ld.has_meta("once_ms"), "load a file: a double click opens one picker")
+	pg.queue_free()
+	var long: String = g.backup_code()
+	kit._toast_q.clear()
+	SavesPage._file_loaded(long.left(long.length() - 40))
+	await _press_at("Load", 800)
+	await _until(func(): return _toasts().contains("damaged") or _toasts().contains("typo"))
+	_ok(_toasts().contains("damaged") and g.cash == worth, "load a file: a cut one is called damaged, not a typo (%s)" % _toasts())
+	await _close_all()
+	var short_c: String = g.short_code()
+	g.cash = 5.0
+	SavesPage._file_loaded(short_c + "\r\n")
+	await _press_at("Load", 800)
+	await _until(func(): return g.cash != 5.0)
+	_ok(absf(g.cash - worth) < 1.0, "load a file: a short (S2) code in a file loads too (%.0f)" % g.cash)
+	await _close_all()
+
+
+func _late_home_gain() -> void:
+	## An upgrade too small to move the short figures says what it adds.
+	var t := BusinessPage.change_text(6.15e9, 6.15e9 + 24500.0)
+	_ok(t.begins_with("+£24.5K") and not t.contains("→"), "late home: the row says the gain (%s)" % t)
+	t = BusinessPage.change_text(6.15e9 + 24500.0, 6.15e9)
+	_ok(t.begins_with("−£24.5K"), "late home: and a loss as one (%s)" % t)
+	_ok(BusinessPage.change_text(100.0, 145.0).begins_with("£100 → £145"), "late home: a step you can see reads as before")
+
+
+func _pip_double_click() -> void:
+	## PC, real mouse: a double click on a Pip card opens its pop-up and buys
+	## nothing, fast or slow, wherever the card is.
+	g.reset_game()
+	g.unlock_all()
+	g.cash = 1.0e13
+	g._pc_grant(["stocks", "wallet", "pip"])
+	main.open_pc("pip")
+	await create_timer(2.0).timeout
+	for step in [["Bot_1", false], ["Up_net", true], ["Strat_1", true]]:
+		if step[1] and not g.bot_owned():
+			g.buy_bot()
+			g.changed.emit()
+			await create_timer(0.6).timeout
+		var card := root.find_child(step[0], true, false) as Control
+		_ok(card != null and card.is_visible_in_tree(), "Pip: %s is there" % step[0])
+		if card == null:
+			continue
+		var n := card.get_parent()
+		while n != null and not n is ScrollContainer:
+			n = n.get_parent()
+		if n != null:
+			(n as ScrollContainer).ensure_control_visible(card)
+			await create_timer(0.5).timeout
+		for gap in [0.08, 0.2, 0.42, 0.55]:
+			var c0: float = g.cash
+			var at := card.get_global_rect().get_center()
+			await _finger(at)
+			await create_timer(gap).timeout
+			await _finger(at)
+			await create_timer(0.4).timeout
+			_ok(absf(g.cash - c0) < 1.0e5, "Pip: %s, a double click %.2f s apart buys nothing" % [step[0], gap])
+			await _close_all()
+			await create_timer(0.6).timeout
 
 
 func _stays() -> String:
