@@ -3207,16 +3207,9 @@ func _days_from_elsewhere() -> void:
 	if last <= _today() + 1:
 		return
 	if not _clock_pull_ok():
-		# As in _see_clock: days played stand still meanwhile, so each later
-		# date spent waiting counts towards the limit, once.
-		if float(_today()) > float(counters.get("clock_wait_day", 0.0)):
-			counters["clock_wait_day"] = float(_today())
-			counters["clock_wait"] = float(counters.get("clock_wait", 0.0)) + 1.0
+		_wait_day(now())   # days played stand still meanwhile: these count instead
 		return
-	counters.erase("clock_wait")
-	counters.erase("clock_wait_day")
-	counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
-	counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
+	_use_pull()
 	_days_to_today(now())
 	GameLog.info("save", "Days %d ahead, from a device with a fast clock: back to today" % (last - _today()))
 
