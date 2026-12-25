@@ -1544,7 +1544,8 @@ Owner's reference video: tumbles with a growing multiplier meter, sticky multipl
 Owner: "like some real casinos add rake back, figure out the maths, make it once a week that you can claim it, or the user can take 10% less of the rakeback to get it instantly. They should be able to see their rakeback amount go up as they gamble, clearly and simply."
 
 - **Maths.** Rakeback is a share of the house's EDGE on each bet, never of the bet: every `casino_stake()` adds stake x edge x `Data.RAKE_SHARE` (20%). `Data.RAKE_EDGE` is each game's edge at its BEST long-run return (its best mode or bet, the jackpot's share counted: base x 0.97 + about 3.4% in jackpot games), rounded down, so a game played at a worse mode or with capped wins only earns less than 20% of what it really loses. A bonus buy (a stake past one bet that isn't a blackjack double or split: `limit_mult > 1` and not `extra`) uses `RAKE_BUY_EDGE` 1.2% (buys pay about 98%). A bet outside a known game uses the smallest edge (0.4%). For a game whose best return is R, the return with rakeback is R + (100 - R) x 0.2, which is always under 100%.
-- **Return per game with rakeback** (best long-run return incl. the jackpot, then with rakeback at full pay): Sun Forge 96.7 to 97.3%, Red Sun Classic 96.3 to 97.0%, Neon Reef 96.1 to 96.8%, Iron Vault 96.2 to 96.9%, Crash 97.5 to 98.0%, Plinko 98.7 to 99.0%, Roulette 97.8 to 98.2%, Sic Bo 97.7 to 98.1%, Blackjack 99.3 to 99.4% (perfect play 99.5 to 99.6%), Video poker 99.5 to 99.6% (perfect play), Races 95.5 to 96.4%, Tower (best mode) 99.4 to 99.5%, bonus buys about 98.2 to 98.6% (98.0 to 98.4% with the jackpot at its seed to its average, plus 0.24%; near the 72 h cap about 104%, see Bonus buys below). The highest is 99.6%: the house still wins every game. Claimed early (90%) each figure is a little lower. `rakeback_test` checks every game has an edge no bigger than its listed one and that the best game stays under 100%.
+- **Return per game with rakeback** (best long-run return incl. the jackpot, then with rakeback at full pay): Sun Forge 96.7 to 97.3%, Red Sun Classic 96.3 to 97.0%, Neon Reef 96.1 to 96.8%, Iron Vault 96.2 to 96.9%, Crash 97.5 to 98.0%, Plinko 98.7 to 99.0%, Roulette 97.8 to 98.2%, Sic Bo 97.7 to 98.1%, Blackjack 99.3 to 99.4% (perfect play 99.5 to 99.6%), Video poker 99.5 to 99.6% (perfect play), Races 95.5 to 96.4%, Tower 97.5 to 98.0% (corrected in round 8, below), bonus buys about 98.2 to 98.6% (98.0 to 98.4% with the jackpot at its seed to its average, plus 0.24%; near the 72 h cap about 104%, see Bonus buys below). The highest is 99.6%: the house still wins every game. Claimed early (90%) each figure is a little lower. `rakeback_test` checks every game has an edge no bigger than its listed one and that the best game stays under 100%.
+- **Tower's edge (round 8).** It was typed as 0.5%, from a Tower that once paid back 99%. Every cash-out now returns at most 97.00% before the jackpot (worked out exactly from `TowerMath`, the same as Crash), so 97.47% with it and an edge of 2.53%: `RAKE_EDGE` is 2.5. Rakeback on £1,000 staked goes from £1.00 to £5.00 (Crash £4.80), and Tower's return with rakeback from 97.57% to 97.97%. `rakeback_test` now works the edge out from `TowerMath`.
 - **Huge bets.** No reference-bet rule is needed: the rakeback follows the edge on the whole stake, and the 24 h payout cap only ever makes a huge bet's edge bigger (an all-in on red whose winnings pass the cap loses more than 2.7%), so its rakeback is an even smaller share of what it loses. The 24 h cap is unchanged; a claim is not a round's payout.
 - **Claim, once a week.** The week is the weekly goals' calendar (Monday, local midnight). Saved in the casino record (save v48): `casino.rk` (this week's, still waiting), `casino.rk_wk` (its week) and `casino.rk_ready` (from earlier weeks). On the first look in a new week the waiting part moves to ready. **Claim** pays the ready part in full; **Claim all now** also pays this week's part at `RAKE_NOW` (90%; the 10% is gone, counted in `counters.rake_cut`). Both go into chips. `counters.rake_paid` is the total paid.
 - **Guards.** The week only moves forward: setting the clock back keeps the later week, so this week's part waits until that later week has passed (no early free claim). Setting the clock forward a week can release one week's part in full a few days early, worth 10% of that part (the same exposure as the daily wheel; the weekly goals have it too). A claim marks the restore guard like a bet (`_guard_strict()`), so no backup from before a claim can come back to claim again; bets already mark it. A Casino night's chips earn none (they are the house's). A rebirth pays everything waiting into cash first, in full, like the Bot Trader's balance, so it is never lost silently (the Rebirth page's "You lose" line names it with the cash).
@@ -1621,6 +1622,7 @@ Owner: the Bonus buy-ins "don't seem to pay really good, ... make them pay a lit
 ### Casino night (C5, 1.9)
 
 - At the first £100M of net worth (`Data.NIGHT_NEED`; £1B before 1.11.x, where the first rebirth opened) in a first run with the casino not owned, one free visit is offered: a dot on Items, a Next line on Earn and the Items row all open it. Taking it gives a pile of chips worth 10 minutes of income (`Data.NIGHT_MIN`, `night_pile()` = the wheel's hour x 10 / 60, whole pounds, fixed at the tap in `casino.night_given`).
+- Since round 8 a night's rounds stay out of your casino stats (bets, wins, biggest win, each game, the day chart). Figures saved before that are left as they were.
 - The chips are the house's. While it is on, `casino_open()` is true (the games play) but `casino_full()` is false: no Buy chips, no hand Cash out, no daily wheel, no Casino company, no High tables. Leaving (the back button, another section, or the casino screen gone for three ticks) or running out of chips ends it (`night_end()`): what is left comes back as cash, **never more than the pile**, and any Tower or Crash round in play is dropped. So the night is worth at most 10 minutes of income, once, and gambling can only lose some of it (the exploit check is smoke `_c5`: 50 times the pile still pays back the pile).
 - Once only: `casino.night` is 0 not yet, 1 offered, 2 in play, 3 done. It lives in the casino record (save v42), is kept by a rebirth (with `night_given`), and the offer needs `rebirths() == 0`, so a second run never has it. A rebirth during a night ends it first.
 - Old saves (v40 and older) load with no night; one still in its first run and past `NIGHT_NEED` is offered it once on the next tick, the same small gift. A save in a later run never is.
@@ -1948,6 +1950,46 @@ Robot (`SIM_DESK=open`: Sol left open between the visits all day and night; `SIM
 ### 1.8 merge: the mining cap and the power supply (lead)
 
 Merged with every 1.8 part, power at 5% (`POWER_SHARE`) and the power supply's cap lift (`PSU_CAP_STEP` 0.02) let the greedy miner reach 90% before the normal robot (seed 2: 20.5 against 20.9), which the guard rail forbids. The cap lift is gone (`PSU_CAP_STEP` 0, the owner asked for cheaper power, not a higher cap) and `MINE_CAP` is 23%. Seeds 1 / 2 / 3, 40 days, 90% day: normal 21.3 / 20.9 / 20.3, greedy miner (seeds 1 / 2) 21.5 / 21.3; £10B 12.75 / 12.94 / 12.75. With the cap at 25% and no lift: greedy 20.8 / 20.5 against normal 20.8 / 20.9 (too soon).
+
+## High roller and the jackpot (round 8)
+
+The jackpot measures a bet against a full bet (6 minutes of income). High roller doubled that full bet too, so the same bet won half as much of the pot while its wins still paid the 3% cut: a bought perk made every normal bet worse. The jackpot now always uses `jackpot_full_bet()`, the normal one, for the share won, what a bet feeds in and the smallest bet that counts. High roller keeps its doubled win limit and chip sizes.
+
+What the jackpot gives back, a model of these rules with 4 million bets a cell, and Crash's whole return at that bet:
+
+| Bet (of the normal full bet) | No perk | High roller, before | High roller, after | Crash, before and after |
+|---|---|---|---|---|
+| a quarter | 3.13% | 1.53% | 3.12% | 95.6%, 97.2% |
+| half | 3.28% | 1.56% | 3.25% | 95.7%, 97.3% |
+| full | 3.54% | 1.63% | 3.44% | 95.7%, 97.5% |
+| double | 1.74% | 1.77% | 1.73% | 95.9%, 95.8% |
+
+With and without the perk now follow the same rule; what is left between those columns is luck in the model. The highest is Plinko's best mode at 98.75% (98.85% without the perk), so the house still wins. `smoke_test` compares four bet sizes with and without the perk.
+
+## Landfall: quitting costs what losing does (round 8)
+
+Leaving a paid Normal or Hard match took the Island's rank points on every map, so quitting a lost Continent match was cheaper than losing it. Both now use `lf_quit_cost()`: `LF_RP_LOSS` x `LF_RP_MAP`.
+
+| Map | Normal, before | Normal, after | Hard, before | Hard, after |
+|---|---|---|---|---|
+| Island, Daily | 6 | 6 | 10 | 10 |
+| Archipelago, River | 6 | 8 | 10 | 13 |
+| Continent | 6 | 9 | 10 | 15 |
+
+## Landfall: an ally on Hard splits 1st prize (round 8)
+
+Asking the first truce partner to ally made Hard Island close to a sure thing. A Hard win shared with an ally now pays each of you half of 1st prize (`LF_ALLY_SHARE` 0.5: 90 minutes, the same as 2nd prize). It still counts as a win for medals, challenges, the first-win bonus and the x2. The first tap on "Ask to ally" says so on Hard, the second asks. Easy, Normal and team games are unchanged.
+
+300 seeded matches a row, Hard Island, seeds 5000 to 5299; pay is the average match prize in minutes of reward income, before the day's limits and the first-win bonus:
+
+| Player | Wins | Before | After |
+|---|---|---|---|
+| Casual, alone | 28% | 75.6 | 75.6 |
+| Casual, always asks for an ally | 67% | 126.8 | 67.7 |
+| Skilled, alone | 50% | 116.5 | 115.0 |
+| Skilled, always asks for an ally | 80% | 149.6 | 78.8 |
+
+(The skilled robot allies now and then on its own, so its "alone" row moves a little.) The pacing robot plays Landfall by its results only and never allies, so its days don't change.
 
 ## Landfall rivals (1.12)
 

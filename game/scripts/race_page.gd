@@ -71,6 +71,12 @@ func build_game() -> void:
 	_paint_rows()
 
 
+func layout_compact(on: bool) -> void:
+	## A short phone: lower rows (still a full tap), so the track can be seen.
+	for b in _rows:
+		b.custom_minimum_size.y = 48.0 if on else 56.0
+
+
 func short_board() -> Control:
 	return _track
 

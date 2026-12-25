@@ -9903,6 +9903,9 @@ func _process(delta: float) -> void:
 				set(k, float(get(k)) - back)
 		if float(lf.get("b_until", 0.0)) > tnow:
 			lf["b_until"] = float(lf["b_until"]) - back   # 1.11: Landfall's x2 too
+		var lo: Dictionary = lf.get("open", {})
+		if float(lo.get("at", 0.0)) > 0.0:
+			lo["at"] = float(lo["at"]) - back   # r8: an open match keeps its age (a win paid nothing: "Too short to count")
 	_last_now = tnow
 	# A6: a slow frame pays the real time it took (the engine caps delta, so
 	# at 5 fps income was 0.67x and a 4 s hitch paid 8%). Up to WALL_PAY_MAX_S;
@@ -12617,10 +12620,14 @@ func casino_max_bet() -> float:
 
 
 func casino_ref_bet() -> float:
-	## The old max bet (6 minutes of income, x2 with High roller): the jackpot
-	## counts bets against it, chip sizes and the robot's gambler use it.
-	var m := maxf(Data.CASINO_MIN_BET_CAP, base_income() * Data.CASINO_MAX_BET_H)
-	return m * (2.0 if rb("casino") > 0.0 else 1.0)
+	## The old max bet (6 minutes of income, x2 with High roller): chip sizes and the robot's gambler use it.
+	return jackpot_full_bet() * (2.0 if rb("casino") > 0.0 else 1.0)
+
+
+func jackpot_full_bet() -> float:
+	## The bet that wins the whole pot: 6 minutes of income, High roller or
+	## not (r8: the perk doubled it, so the same bet won half as much).
+	return maxf(Data.CASINO_MIN_BET_CAP, base_income() * Data.CASINO_MAX_BET_H)
 
 
 func casino_max_win() -> float:
@@ -12823,6 +12830,13 @@ func night_start() -> bool:
 	return true
 
 
+func night_leave_words() -> String:
+	## What leaving a Casino night does, for its "Leave?" box.
+	var f = ui.get("slots_free", {})
+	var n := int((f as Dictionary).get("left", 0)) if typeof(f) == TYPE_DICTIONARY else 0
+	return "This visit ends%s. Up to %s of your chips becomes cash." % [", and your free spins (%d) with it" % n if n > 0 else "", money_short(night_keep())]
+
+
 func night_end() -> float:
 	## The visit is over (left, or the chips ran out): what is left of the pile
 	## comes back as cash, never more than was given. Returns the cash.
@@ -12868,10 +12882,11 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 		return false
 	amount = minf(amount, chips())   # r8: a hair over all your chips is all of them (below zero, the save read as damaged)
 	casino["chips"] = chips() - amount
-	counters["casino_bet"] = float(counters.get("casino_bet", 0.0)) + amount
-	counters["casino_rounds"] = int(counters.get("casino_rounds", 0)) + 1
-	_cg_stake(amount, extra)
-	_cas_day(amount, 0.0)
+	if not night_active():   # the house's chips stay out of your stats (r8)
+		counters["casino_bet"] = float(counters.get("casino_bet", 0.0)) + amount
+		counters["casino_rounds"] = int(counters.get("casino_rounds", 0)) + 1
+		_cg_stake(amount, extra)
+		_cas_day(amount, 0.0)
 	_rake_add(amount, limit_mult > 1.0 and not extra)   # a bonus buy: a stake past one bet that isn't a double or split
 	if jackpot and not night_active():
 		_jackpot_bet(amount)   # (a Casino night's chips are outside the jackpot)
@@ -12917,7 +12932,7 @@ func casino_pay(amount: float, jackpot := true, stake := 0.0) -> float:
 	casino_capped = due > amount + 0.01
 	if not (amount > 0.0):
 		return 0.0
-	_casino_book(amount)
+	_casino_book(amount, stake)
 	_casino_save()
 	flush_changes()
 	return amount
@@ -12936,20 +12951,25 @@ func settle_crash_round() -> float:
 		if target > 0.0 and float(r.get("crash", 0.0)) >= target:
 			var was := casino_game
 			casino_game = "crash"
-			got = casino_pay(float(r.get("stake", 0.0)) * target, true, float(r.get("stake", 0.0)))
+			var st := float(r.get("stake", 0.0))
+			got = casino_pay(st * target, true, st)
 			casino_game = was
 	GameLog.info("casino", "Crash round left open settled (%s)" % ("paid" if got > 0.0 else "closed"))
 	save_game()
 	return got
 
 
-func _casino_book(amount: float) -> void:
-	## A payout into chips and the casino's counts: no save, no signals.
+func _casino_book(amount: float, stake := 0.0) -> void:
+	## A payout into chips and the casino's counts: no save, no signals. A bet
+	## that only comes back (a push) is no win, and never the biggest one (r8).
 	casino["chips"] = chips() + amount
+	if night_active():
+		return
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + amount
-	_cg_win(amount)
+	var gain := stake <= 0.0 or amount > stake + 0.005
+	_cg_win(amount, gain, stake > 0.0 and absf(amount - stake) <= 0.005)
 	_cas_day(0.0, amount)
-	if amount > float(counters.get("casino_best", 0.0)):
+	if gain and amount > float(counters.get("casino_best", 0.0)):
 		counters["casino_best"] = amount
 		counters["casino_best_at"] = now()
 
@@ -13022,15 +13042,15 @@ func _cg_stake(amount: float, extra: bool) -> void:
 	g["last"] = now()
 
 
-func _cg_win(amount: float) -> void:
+func _cg_win(amount: float, gain := true, push := false) -> void:
 	var g = _cg()
 	if g == null or amount <= 0.0:
 		return
 	g["won"] = float(g.get("won", 0.0)) + amount
-	if not _cg_paid:
+	if not _cg_paid and not push:
 		g["wins"] = float(g.get("wins", 0.0)) + 1.0
 		_cg_paid = true
-	if amount > float(g.get("best", 0.0)):
+	if gain and amount > float(g.get("best", 0.0)):
 		g["best"] = amount
 
 
@@ -13044,11 +13064,22 @@ func _cas_day(bet: float, won: float) -> void:
 		counters["cas_day"] = []
 	var list: Array = counters["cas_day"]
 	var day := _today()
-	if list.is_empty() or typeof(list[-1]) != TYPE_ARRAY or int(list[-1][0]) != day:
-		list.append([day, 0.0, 0.0])
-		while list.size() > CAS_DAYS:
+	# The day's own row, also when the date went back and forward again (travel,
+	# a clock put right): a second row for one day hid the first (r8).
+	var at := -1
+	for i in range(list.size() - 1, -1, -1):
+		if typeof(list[i]) == TYPE_ARRAY and not (list[i] as Array).is_empty() and int(list[i][0]) == day:
+			at = i
+			break
+	if at < 0:
+		at = list.size()
+		while at > 0 and typeof(list[at - 1]) == TYPE_ARRAY and not (list[at - 1] as Array).is_empty() and int(list[at - 1][0]) > day:
+			at -= 1
+		list.insert(at, [day, 0.0, 0.0])
+		while list.size() > CAS_DAYS and at > 0:
 			list.pop_front()
-	var e: Array = list[-1]
+			at -= 1
+	var e: Array = list[at]
 	e[1] = float(e[1]) + bet
 	e[2] = float(e[2]) + won
 
@@ -13057,7 +13088,7 @@ func casino_waiting_stake(id := "") -> float:
 	## The stake of a Tower climb still waiting. It is booked as bet at the
 	## start, so every result figure adds it back: nothing is lost yet.
 	var r = ui.get("tower_round")
-	if (id != "" and id != "tower") or typeof(r) != TYPE_DICTIONARY or bool((r as Dictionary).get("over", false)):
+	if (id != "" and id != "tower") or night_active() or typeof(r) != TYPE_DICTIONARY or bool((r as Dictionary).get("over", false)):
 		return 0.0
 	return float((r as Dictionary).get("stake", 0.0))
 
@@ -13070,7 +13101,8 @@ func casino_days(n: int) -> Array:
 	if typeof(raw) == TYPE_ARRAY:
 		for e in raw:
 			if typeof(e) == TYPE_ARRAY and (e as Array).size() >= 3:
-				by[int(e[0])] = [int(e[0]), float(e[1]), float(e[2])]
+				var was: Array = by.get(int(e[0]), [0, 0.0, 0.0])   # an older save can hold two rows for a day
+				by[int(e[0])] = [int(e[0]), float(was[1]) + float(e[1]), float(was[2]) + float(e[2])]
 	var today := _today()
 	var out: Array = []
 	for i in range(n - 1, -1, -1):
@@ -13079,8 +13111,12 @@ func casino_days(n: int) -> Array:
 	# A climb still waiting comes off the day it was bet on (new rows: the
 	# saved ones stay as they are).
 	var waiting := casino_waiting_stake()
+	var bet_day := today
+	var last := float(casino_game_stats("tower").get("last", 0.0))   # its last stake is the climb's
+	if last > 0.0:
+		bet_day = today - int(_local_now() / 86400.0) + int((last + _local_now() - now()) / 86400.0)
 	for i in range(out.size() - 1, -1, -1):
-		if waiting > 0.0 and float(out[i][1]) >= waiting - 0.01:
+		if waiting > 0.0 and int(out[i][0]) == bet_day and float(out[i][1]) >= waiting - 0.01:
 			out[i] = [out[i][0], maxf(0.0, float(out[i][1]) - waiting), out[i][2]]
 			break
 	return out
@@ -13138,14 +13174,14 @@ func jackpot_win_for(stake: float) -> float:
 
 
 func _jackpot_frac(stake: float) -> float:
-	return clampf(stake / maxf(casino_ref_bet(), 0.01), 0.0, 1.0)
+	return clampf(stake / maxf(jackpot_full_bet(), 0.01), 0.0, 1.0)
 
 
 func _jackpot_bet(amount: float) -> void:
 	# Counted against the max bet, not income: at the £500 floor a small
 	# empire can't pump the pot, and a grown one adds the same hours.
 	# (A bet over the reference bet feeds it no more than the reference bet.)
-	var h := jackpot_hours() + minf(amount, casino_ref_bet()) / maxf(casino_ref_bet(), 0.01) * Data.CASINO_MAX_BET_H * Data.JP_SHARE
+	var h := jackpot_hours() + _jackpot_frac(amount) * Data.CASINO_MAX_BET_H * Data.JP_SHARE
 	casino["pot_h"] = minf(h, Data.JP_CAP_H)
 	# Only a real bet rolls (at least JP_MIN_FRAC of the max bet): penny bets
 	# can't walk the counter to a known winning roll and then bet big.
@@ -13187,7 +13223,7 @@ func bonus_buy_pick() -> int:
 
 func jackpot_min_bet() -> float:
 	## The smallest bet that can win the jackpot (and counts towards its rolls).
-	return casino_ref_bet() * Data.JP_MIN_FRAC
+	return jackpot_full_bet() * Data.JP_MIN_FRAC
 
 
 static func _new_salt() -> float:
@@ -13236,11 +13272,20 @@ func _jackpot_take() -> float:
 		return 0.0
 	casino["jp_due"] = 0.0
 	counters["casino_won"] = float(counters.get("casino_won", 0.0)) + due
+	# After a restart no game is open: the one with the last bet won it (r8).
+	var was := casino_game
+	if casino_game == "" and typeof(counters.get("cg")) == TYPE_DICTIONARY:
+		var last := 0.0
+		for id in counters["cg"]:
+			if float(casino_game_stats(String(id)).get("last", 0.0)) > last:
+				last = float(casino_game_stats(String(id))["last"])
+				casino_game = String(id)
 	_cg_win(due)
 	_cas_day(0.0, due)
 	var gj = _cg()
 	if gj != null:
 		gj["jackpots"] = float(gj.get("jackpots", 0.0)) + 1.0
+	casino_game = was
 	_bump("jackpots")
 	_record("best_jackpot", due)
 	if due > float(counters.get("casino_best", 0.0)):
@@ -14855,13 +14900,16 @@ func lf_daily_done(diff: String) -> bool:
 	return int((lf.get("won", {}) as Dictionary).get(diff, -1)) >= _today()
 
 
-func lf_quote(diff: String, place: int, out := false) -> float:
+func lf_quote(diff: String, place: int, out := false, allied := false) -> float:
 	## What lf_finish would pay now for this place (labels use this). An open
 	## match of this difficulty keeps the full or late pay it started with.
+	## allied: a win shared with an ally (not a team game): on Hard they split 1st prize.
 	if not Data.LF_PAY_MIN.has(diff) or out or place < 1:
 		return 0.0
 	var mins: Array = Data.LF_PAY_MIN[diff]
 	var m := float(mins[mini(place - 1, mins.size() - 1)])
+	if allied and place == 1 and diff == "hard":
+		m *= Data.LF_ALLY_SHARE
 	var o: Dictionary = lf.get("open", {})
 	var share := lf_share_next()
 	if String(o.get("diff", "")) == diff:
@@ -14872,7 +14920,7 @@ func lf_quote(diff: String, place: int, out := false) -> float:
 func lf_cap_left() -> float:
 	## What today's Landfall pay can still add, in money: Data.LF_DAY_CAP_H
 	## hours of lf_income(), less what today's matches and bonuses took.
-	var used := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) == _today() else 0.0
+	var used := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) >= _today() else 0.0   # r8: >=, as plays and bonuses: a clock set back over midnight never frees the cap
 	return lf_income() * maxf(0.0, Data.LF_DAY_CAP_H - used)
 
 
@@ -14883,12 +14931,12 @@ func lf_share_next() -> float:
 	return 1.0 if n < Data.LF_FULL_PER_DAY else (Data.LF_LATE_SHARE if n < Data.LF_PAID_PER_DAY else 0.0)
 
 
-func lf_bonus_quote(diff: String) -> float:
+func lf_bonus_quote(diff: String, allied := false) -> float:
 	## The daily first-win bonus on this difficulty, after a win's own pay has
 	## had its share of the day's cap; 0 once claimed today.
 	if not Data.LF_BONUS_MIN.has(diff) or lf_daily_done(diff):
 		return 0.0
-	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, maxf(0.0, lf_cap_left() - lf_quote(diff, 1)))
+	return minf(lf_income() * float(Data.LF_BONUS_MIN[diff]) / 60.0, maxf(0.0, lf_cap_left() - lf_quote(diff, 1, false, allied)))
 
 
 func lf_start(diff: String) -> int:
@@ -14921,6 +14969,19 @@ func lf_open() -> Dictionary:
 	return (lf.get("open", {}) as Dictionary).duplicate()
 
 
+func lf_long_enough() -> bool:
+	## The open match has run LF_MIN_S. A clock put back since it began says
+	## nothing about its length, so it counts (r8: a win paid nothing, a quit was free).
+	var t := now() - float((lf.get("open", {}) as Dictionary).get("at", 0.0))
+	return t >= Data.LF_MIN_S or t < -1.0
+
+
+func lf_quit_cost(diff: String) -> int:
+	## The rank points a loss costs on the picked map, by quitting as much as
+	## by coming last (the map can't change while a match is open).
+	return int(round(float(Data.LF_RP_LOSS.get(diff, 0)) * float(Data.LF_RP_MAP.get(lf_map(), 1.0))))
+
+
 func lf_abandon() -> void:
 	## Closes the open match with no pay (quit, or the app closed). Leaving a
 	## paid Normal or Hard match after LF_MIN_S costs the last place's rank
@@ -14929,8 +14990,8 @@ func lf_abandon() -> void:
 	if not o.is_empty():
 		var df := String(o.get("diff", ""))
 		var paid_match := bool(o.get("full", false)) or bool(o.get("late", false))
-		if paid_match and now() - float(o.get("at", 0.0)) >= Data.LF_MIN_S:
-			lf["rp"] = maxi(0, int(lf.get("rp", 0)) - int(Data.LF_RP_LOSS.get(df, 0)))
+		if paid_match and lf_long_enough():
+			lf["rp"] = maxi(0, int(lf.get("rp", 0)) - lf_quit_cost(df))
 		lf["open"] = {}
 		if sim_time < 0.0:
 			_guard_soft()   # A14
@@ -14943,7 +15004,7 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	## and, from 1.12, "xp", "parts", "level_from", "level_to", "unlocked"
 	## (names), "rank_from", "rank_to", "rp" (points changed), "challenges"
 	## (texts finished now). info (all optional): map, mode, taken, kos,
-	## builds, rivals, won. Refused (ok false, nothing paid, no XP) without an
+	## builds, rivals, won, allied (a win shared with an ally). Refused (ok false, nothing paid, no XP) without an
 	## open match of that difficulty, or sooner than LF_MIN_S after its start
 	## (the match stays open then).
 	var none := {"ok": false, "pay": 0.0, "bonus": 0.0, "boost": false, "xp": 0, "parts": [],
@@ -14952,13 +15013,13 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 	var o: Dictionary = lf.get("open", {})
 	if o.is_empty() or String(o.get("diff", "")) != diff:
 		return none
-	var took := now() - float(o.get("at", 0.0))
-	if not (took >= Data.LF_MIN_S):
+	if not lf_long_enough():
 		return none
 	place = clampi(place, 1, maxi(1, players))
-	var pay := lf_quote(diff, place, out)
+	var allied := bool(info.get("allied", false))
+	var pay := lf_quote(diff, place, out, allied)
 	var win := place == 1 and not out
-	var bonus := lf_bonus_quote(diff) if win else 0.0
+	var bonus := lf_bonus_quote(diff, allied) if win else 0.0
 	var today := _today()
 	var boost := win and int(lf.get("b_day", -1)) < today
 	# 1.12: XP, rank and challenges, quoted before anything changes.
@@ -14978,9 +15039,9 @@ func lf_finish(diff: String, place: int, out: bool, players: int, info := {}) ->
 		lf["b_day"] = today
 		lf["b_used"] = false
 	if pay + bonus > 0.0:
-		var ph0 := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) == today else 0.0
+		var ph0 := float(lf.get("ph", 0.0)) if int(lf.get("ph_day", -1)) >= today else 0.0
 		lf["ph"] = minf(Data.LF_DAY_CAP_H, ph0 + (pay + bonus) / lf_income())   # 1.12.x: the day's cap
-		lf["ph_day"] = today
+		lf["ph_day"] = maxi(today, int(lf.get("ph_day", -1)))
 		_pay(pay + bonus)   # a reward (Auto deposit banks it)
 		_bump("lf_paid", pay + bonus)
 	lf["xp"] = mini(1000000000, int(lf.get("xp", 0)) + int(xq["xp"]))
@@ -15087,7 +15148,7 @@ static func lf_tot_clean(v) -> Dictionary:
 		var src: Dictionary = d[k] if typeof(d.get(k)) == TYPE_DICTIONARY else {}
 		for m in Data.LF_MAPS:
 			if _num(src.get(m)) and is_finite(float(src[m])) and float(src[m]) >= 1.0:
-				out[k][m] = mini(1000000000, int(float(src[m]))) if k == "by_map" else clampi(int(float(src[m])), 1, 12)
+				out[k][m] = mini(1000000000, int(float(src[m]))) if k == "by_map" else clampi(int(float(src[m])), 1, 13)
 	return out
 
 
@@ -15304,7 +15365,7 @@ func lf_xp_quote(diff: String, place: int, out: bool, players: int, info := {}) 
 		total += Data.LF_XP_FIRST_WIN
 	if practice:
 		# A quarter, and nothing after LF_PRACTICE_XP_N practice matches a day (no farming).
-		var late := int(lf.get("day", -1)) == _today() and int(lf.get("plays", 0)) > Data.LF_PAID_PER_DAY + Data.LF_PRACTICE_XP_N
+		var late := int(lf.get("day", -1)) >= _today() and int(lf.get("plays", 0)) > Data.LF_PAID_PER_DAY + Data.LF_PRACTICE_XP_N
 		var q := 0 if late else int(round(float(total) * Data.LF_XP_PRACTICE))
 		parts.append(["Practice limit" if late else "Practice match", q - total])
 		total = q

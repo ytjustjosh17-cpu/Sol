@@ -80,6 +80,14 @@ func _maths() -> void:
 		var jp := not (id in CasinoPage.NO_JACKPOT)
 		var listed := 100.0 - (base * (1.0 - Data.JP_TRIM) + 3.38 if jp else base)
 		_ok(e <= listed + 0.05, "rake: %s's edge %.1f%% is within its listed %.2f%% (best mode or less)" % [id, e, listed])
+	# Tower's edge is its best cash-out's (r8: it was typed as 0.5, so it paid a fifth).
+	var top := 0.0
+	for m in TowerMath.ORDER:
+		var d := TowerMath.mode(m)
+		for k in range(1, int(d["rows"]) + 1):
+			top = maxf(top, pow(float(int(d["boxes"]) - int(d["bad"])) / float(d["boxes"]), k) * TowerMath.mult(m, k) * 100.0)
+	var real := 100.0 - (top * (1.0 - Data.JP_TRIM) + 3.38)
+	_ok(absf(float(Data.RAKE_EDGE["tower"]) - real) < 0.15, "rake: Tower's edge %.1f%% is the one its best cash-out has (%.2f%%)" % [Data.RAKE_EDGE["tower"], real])
 	_ok(missing.is_empty(), "rake: every game has an edge %s" % str(missing))
 	var buy := 100.0 - Data.RAKE_BUY_EDGE + Data.RAKE_BUY_EDGE * Data.RAKE_SHARE
 	_ok(worst < 100.0 and buy < 100.0, "rake: the best game with rakeback stays under 100%% (%.2f%%), a bonus buy %.2f%%" % [worst, buy])

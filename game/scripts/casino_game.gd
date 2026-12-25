@@ -1486,7 +1486,7 @@ static func jackpot_note() -> Label:
 	## The info sheet's jackpot lines: what it holds now and how to win it.
 	if Game.night_active():
 		return note("No jackpot on the house's chips.")
-	return note("Jackpot %s. Bet %s+ for a 1 in %s chance. Bet %s+ to win it all; smaller bets win a share." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), jackpot_odds(), Game.money_short(Game.casino_ref_bet())], UI.GOLD)
+	return note("Jackpot %s. Bet %s+ for a 1 in %s chance. Bet %s+ to win it all; smaller bets win a share." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), jackpot_odds(), Game.money_short(Game.jackpot_full_bet())], UI.GOLD)
 
 
 static func jackpot_odds() -> String:
@@ -1511,7 +1511,7 @@ static func jackpot_rows(stake: float) -> Array:
 	var rows: Array = [
 		["Your chance", "On each bet, about 1 in %s" % jackpot_odds()],
 		["Bets that play", "%s or more" % Game.money_short(Game.jackpot_min_bet())],
-		["A bet of %s+ wins" % Game.money_short(Game.casino_ref_bet()), "All of it"],
+		["A bet of %s+ wins" % Game.money_short(Game.jackpot_full_bet()), "All of it"],
 	]
 	if stake > 0.0:
 		if stake < Game.jackpot_min_bet() - 0.001:
@@ -3648,6 +3648,8 @@ class BetBar extends HBoxContainer:
 		for k in range(_ladder.size()):
 			if _ladder[k] <= value + 0.001:
 				i = k
+		if d < 0 and value > _ladder[i] + 0.001:
+			i += 1   # between two steps: − goes to the one just below
 		var ni := clampi(i + d, 0, _ladder.size() - 1)
 		if ni == i and d > 0 and value >= _ladder[_ladder.size() - 1] - 0.001:
 			Motion.shake(plus)

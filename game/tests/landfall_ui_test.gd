@@ -245,6 +245,18 @@ func _run() -> void:
 		print("Failures: ", fails)
 		quit(1)
 		return
+	if only == "turns":
+		await _close(app)
+		await _turns()
+		var a2 = await _open()
+		await _playing(a2)
+		await _round8b(a2)
+		await _round8c(a2)
+		await _close(a2)
+		await _team_daily()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
 	if only == "side":   # a quick run of the sideways checks while working on them
 		await _close(app)
 		await _sideways()
@@ -282,12 +294,15 @@ func _run() -> void:
 	await _build(app)
 	await _offer(app)
 	await _keys(app)
+	await _round8(app)
 	await _zoom(app)
 	await _feed(app)
 	await _looks(app)
 	await _pick(app)
 	await _strike_and_boats(app)
 	await _alliance_chips(app)
+	await _round8b(app)
+	await _round8c(app)
 	await _words(app)
 	await _pause(app)
 	await _finish(app)
@@ -299,6 +314,8 @@ func _run() -> void:
 	await _narrow()
 	await _sideways()
 	await _small_screens()
+	await _turns()
+	await _team_daily()
 	await _desk_leaving()
 	await _desk_quit()
 	await _first_and_pay()
@@ -649,6 +666,8 @@ func _leave() -> void:
 		# 1.11.1: Back mid-match pauses and asks first, over the map.
 		var top0 = _top()
 		main._on_back()
+		await _settle(0.15)
+		main._on_back()   # r8: a double tap on Back asks, it never leaves
 		await _settle(0.3)
 		_ok(_top() == top0 and app.leave_box.visible and app.sim.paused and not app.paused_l.visible, "Back mid-match pauses and asks \"Leave match?\" (the match stays)")
 		_ok((g.lf_open() as Dictionary).size() > 0, "asking doesn't end the match")
@@ -773,6 +792,7 @@ func _narrow() -> void:
 			app._after_pick()
 		await _settle(0.2)
 		await _fit("Match at " + tag, app)
+		await _round8(app)
 		_text_fits(app.growth_l, "the growth line at " + tag)
 		_text_fits(app.status_l, "the hint at " + tag)
 		if sz.x == 320:
@@ -832,6 +852,7 @@ func _sideways() -> void:
 			await _settle(0.6)
 			_ok(app.size.x >= float(sz.x) * 0.9 and app.size.y >= float(sz.y) * 0.75, "turned upright and back mid-match, Landfall still fills the screen (%s)" % str(app.size))
 		await _fit("Match at " + tag, app)
+		await _round8(app)
 		await _shot("side_" + tag)
 		var want := 200.0 if sz.y < 480 else 160.0
 		_ok(app.view.size.y >= want, "the map is at least %d tall at %s (%d)" % [int(want), tag, int(app.view.size.y)])
@@ -932,6 +953,141 @@ func _playing(app) -> void:
 	app.tip_i = -1
 	app.tip_panel.visible = false
 	await _settle(0.4)
+
+
+func _team_daily() -> void:
+	## Round 8: a whole team Daily played to its end: what the card pays, its
+	## XP and its challenges; and two fingers on the map while a strike is
+	## armed zoom it and never fire.
+	var day: int = g._today()
+	while int(LfSim.daily_opts(day)["teams"]) == 0:
+		day += 1
+	var st0: float = g.sim_time
+	g.sim_time = g.now() + float(day - g._today()) * 86400.0
+	g.lf["xp"] = 1000000   # every map and mode open
+	g.lf["plays"] = 0
+	_ok(g.lf_set_map("daily"), "(the Daily map is open)")
+	g.lf_challenges()
+	g.lf["ch"]["daily"] = [{"id": "d_daily", "have": 0, "done": false}, {"id": "d_team", "have": 0, "done": false}, {"id": "d_isle", "have": 0, "done": false}]
+	var app = await _open()
+	await _playing(app)
+	var want: Dictionary = LfSim.daily_opts(day)
+	_ok(app.sim.map_kind() == String(want["map"]) and app.sim.teams() == int(want["teams"]), "today's team Daily is the one played (%s, %d teams)" % [app.sim.map_kind(), app.sim.teams()])
+	var sim = app.sim
+	if not desk:
+		var b := -1
+		sim._gold[1] = 1.0e6
+		for i in sim.w * sim.h:
+			if sim.can_build(1, "bombard", i):
+				b = i
+				break
+		sim.build(1, "bombard", b)
+		sim._gold[1] = 1.0e6
+		app.view.pull()
+		app._arm_strike(true)
+		var c: Vector2 = app.view.get_global_transform() * app.view.cell_pos(b)
+		var z0: float = app.view.zoom
+		for step in 6:
+			for f in 2:
+				var at := c + Vector2((20.0 + 8.0 * float(step)) * (1.0 if f == 1 else -1.0), 0)
+				if step == 0:
+					var t := InputEventScreenTouch.new()
+					t.index = f
+					t.pressed = true
+					t.position = at
+					root.push_input(t, true)
+					if f == 0:
+						_mouse(at, true)   # the first finger is the mouse too
+				else:
+					var d := InputEventScreenDrag.new()
+					d.index = f
+					d.position = at
+					root.push_input(d, true)
+			await process_frame
+		_mouse(c - Vector2(60, 0), false)
+		for f in 2:
+			var t2 := InputEventScreenTouch.new()
+			t2.index = f
+			t2.position = c
+			root.push_input(t2, true)
+		await _settle(0.1)
+		_ok(app.view.zoom > z0 + 0.2 and app.strike_mode and sim.shells().is_empty(), "two fingers with a strike armed zoom the map (x%.1f) and fire nothing" % app.view.zoom)
+		app._arm_strike(false)
+	# Your side wins: the other teams' land goes to you.
+	for i in sim.w * sim.h:
+		var o := int(sim.owner[i])
+		if o > 1 and not sim.allied(1, o):
+			sim._set_owner(i, 1)
+	(g.lf["open"] as Dictionary)["at"] = g.now() - Data.LF_MIN_S - 5.0
+	for k in 40:
+		if app.phase == "end":
+			break
+		if not sim.over():
+			sim.advance(1.0)
+		await _settle(0.1)
+	var res: Dictionary = sim.result()
+	var ch: Dictionary = {}
+	for e in g.lf_challenges()["daily"]:
+		ch[e["id"]] = e["done"]
+	_ok(app.phase == "end" and int(res.get("place", 0)) == 1 and bool(app.paid.get("ok", false)) and int(app.paid["rp"]) == int(Data.LF_RP_WIN[app.match_diff]), "a team Daily won pays and gives the win's rank points (%s)" % str(app.paid.get("rp")))
+	_ok(ch["d_daily"] and ch["d_team"] and not ch["d_isle"], "it counts for \"Play the Daily map\" and \"Win a team game\", not for a win on the Island (%s)" % str(ch))
+	_ok(int(g.lf["plays"]) == 1 and (g.lf_open() as Dictionary).is_empty(), "one match counted, none left open")
+	await _close(app)
+	g.lf_set_map("island")
+	g.sim_time = st0
+
+
+func _turns() -> void:
+	## Round 8: a phone turned sideways mid-match keeps Back, Pause and the
+	## status line, and Profile fits when its window changes size under it.
+	if not desk:
+		for sz in [Vector2i(844, 390), Vector2i(568, 320)]:
+			root.size = Vector2i(sz.y, sz.x)
+			await _settle(0.6)
+			var app = await _open()
+			await _playing(app)
+			root.size = sz
+			await _settle(0.6)
+			for c in [app.back_b, app.pause_b, app.status_l]:
+				_ok(c.is_visible_in_tree() and _area(app).grow(1.0).encloses(c.get_global_rect()), "turned to %dx%d mid-match, %s is still there (%s)" % [sz.x, sz.y, c.name, c.get_global_rect()])
+			await _close(app)
+		root.size = Vector2i(844, 390)
+		await _settle(0.6)
+		var pa = await _open()
+		pa._show("profile")
+		await _settle(0.3)
+		root.size = Vector2i(390, 844)
+		await _settle(0.6)
+		_profile_fits(pa, "turned upright")
+		await _close(pa)
+		return
+	var app = await _open()
+	var w = shell.window_of("landfall")
+	w.set_max(true)
+	await _settle(0.4)
+	app._show("profile")
+	await _settle(0.3)
+	w.set_max(false)
+	w.begin_resize(2, Vector2(w.size.x, 100))   # the right edge
+	for x in [900.0, 700.0, 560.0, 300.0]:
+		w.resize_to(Vector2(x, 100))
+		await _settle(0.1)
+	w.end_resize()
+	await _settle(0.3)
+	_profile_fits(app, "dragged to %d wide" % int(w.size.x))
+	w.set_max(true)
+	await _settle(0.4)
+	_profile_fits(app, "maximised again")
+	_ok(app.profile_back_b.size.x <= app.HOME_W + 1.0, "its Back stays %d wide at most (%d)" % [int(app.HOME_W), int(app.profile_back_b.size.x)])
+	w.set_max(false)
+	await _close(app)
+
+
+func _profile_fits(app, how: String) -> void:
+	var a := _area(app).grow(1.0)
+	var r: Rect2 = app.profile_back_b.get_global_rect()
+	var p: Rect2 = app.profile.get_global_rect()
+	_ok(app.profile_back_b.is_visible_in_tree() and r.position.x >= a.position.x and r.end.x <= a.end.x and p.position.x >= a.position.x and p.end.x <= a.end.x, "Profile fits its window when %s (Back %s, page %s in %s)" % [how, r, p, a])
 
 
 func _small_screens() -> void:
@@ -2043,6 +2199,9 @@ func _team_game(app) -> void:
 	_clear_toasts()
 	await _tap_at(app.view.get_global_transform() * app.view.cell_pos(mate))
 	_ok(_toasted("%s is your teammate" % app.player_name(2)), "a tap on a teammate's land says so and sends nothing")
+	app._say_ms = -100000
+	app._on_hover(mate, app.view.cell_pos(mate))
+	_ok(app.aim < 0 and app.status_l.text == app.tx("%s is your teammate" % app.player_name(2)), "the mouse over it offers no attack (%s)" % app.status_l.text)
 	app.truce_mode = true
 	app._truce_at(app.view.cell_pos(mate))
 	_ok(app.status_l.text == app.tx("%s is your teammate" % app.player_name(2)), "Truce on a teammate says teammate, not refused (%s)" % app.status_l.text)
@@ -2132,6 +2291,258 @@ func _alliance_chips2(app) -> void:
 	_attach(app, _make_sim(10, {}))
 
 
+func _round8(app) -> void:
+	## Round 8, in a match you're playing: the slider and the line agree, the
+	## reason for a refused tap is the real one, a friend's land offers no
+	## attack, the build words are whole, Start works after a pause.
+	var s = app.sim
+	var said := []
+	for t in [19.9, 33.4, 57.8, 101.7]:
+		s._tr[1] = t
+		app._send_troops()
+		if not app.aim_words(0, 0).begins_with("Send %s at" % app.send_bar.troops):
+			said.append([app.send_bar.troops, app.aim_words(0, 0)])
+	_ok(said.is_empty(), "the slider and the line say the same troops %s" % str(said))
+	s._tr[1] = 5000.0
+	app._rebuild_acts(["city", "fort", "port", "factory", "bombard"])
+	await _settle(0.1)
+	app._refresh_acts()   # (the bar does this four times a second)
+	await _settle(0.1)
+	await _shot("acts_%d" % int(root.size.x))
+	var cut := []
+	for k in app.build_btns:
+		var b: Button = app.build_btns[k]
+		var f := b.get_theme_font("font")
+		for line in b.text.split("\n"):
+			var w := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+			if w > b.size.x - b.get_theme_stylebox("normal").get_minimum_size().x + 0.5:
+				cut.append("%s %.0f in %.0f" % [line, w, b.size.x])
+	_ok(cut.is_empty(), "every build button's words are whole %s" % str(cut))
+	app._rebuild_acts(app.build_kinds())
+	app._refresh_acts()
+	await _settle(0.1)
+
+
+func _isle_tap(app, s) -> void:
+	## An empty island while open land still touches yours at home: the tap
+	## sends a boat there, never troops at home.
+	s._tr[1] = maxf(s._tr[1], 400.0)
+	var isle := -1
+	for i in s.w * s.h:
+		if s.is_shore(i) and int(s.owner[i]) == 0 and s.can_walk(1, i):
+			s._set_owner(i, 1)   # a coast to leave from
+			break
+	app.view.pull()
+	for i in s.w * s.h:
+		if int(s.owner[i]) == 0 and s.is_shore(i) and not s.can_walk(1, i) and s.can_boat(1, i):
+			isle = i
+			break
+	_ok(isle >= 0 and s.borders(1, 0), "(an empty island, and open land at home)")
+	if isle < 0:
+		return
+	var p: Vector2 = app.view.cell_pos(isle)
+	var walks: int = s.attack_count(1)
+	var boats: int = s.boat_count(1)
+	app._on_hover(isle, p)
+	_ok(app.aim == -2, "the mouse over an empty island offers a boat (%d)" % app.aim)
+	app._on_map(isle, p)
+	_ok(s.boat_count(1) == boats + 1 and s.attack_count(1) == walks, "a tap on an empty island sends a boat, not troops at home (%d boats, %d attacks)" % [s.boat_count(1) - boats, s.attack_count(1) - walks])
+	s._boats.clear()
+
+
+func _round8c(app) -> void:
+	## Round 8, strikes and boats: the ring is the real reach, a double tap
+	## fires once and sends nobody, a lost bombard disarms, a refused boat
+	## says the real reason, and a tip fits after a resize.
+	var was = app.sim
+	var s := _make_sim(8, {})
+	_attach(app, s)
+	await _settle(0.8)
+	app.tip_i = -1
+	app.tip_panel.visible = false
+	s._gold[1] = 1.0e6
+	var b := -1
+	for i in s.w * s.h:
+		if s.can_build(1, "bombard", i):
+			b = i
+			break
+	_ok(b >= 0 and s.build(1, "bombard", b), "(a bombard of yours)")
+	s._gold[1] = 1.0e6
+	app.view.pull()
+	var ring: PackedVector2Array = app.view.ring_points(b)
+	var wrong := 0
+	var tgt := -1
+	for i in s.w * s.h:
+		if s.terrain[i] == LfSim.SEA:
+			continue
+		if Geometry2D.is_point_in_polygon(app.view.cell_pos(i), ring) != (s._bombard_near(1, i) >= 0):
+			wrong += 1
+		if tgt < 0 and int(s.owner[i]) == 0 and s.can_strike(1, i):
+			for j in s.neighbours(i):
+				if int(s.owner[j]) == 1:
+					tgt = i
+	_ok(wrong == 0, "the gold ring holds exactly the land a strike reaches (%d cells wrong)" % wrong)
+	app._arm_strike(true)
+	var n0: int = s.attack_count(1)
+	var p: Vector2 = app.view.cell_pos(tgt)
+	app._on_map(tgt, p)
+	app._on_map(tgt, p)
+	_ok(s.shells().size() == 1 and s.attack_count(1) == n0, "a double tap on a target fires one shell and sends no troops (%d attacks)" % (s.attack_count(1) - n0))
+	app._struck_ms = -100000
+	app._on_event({"t": "struck", "p": 1, "cell": tgt, "hit": 1, "n": 0})
+	_ok(not app.status_l.text.contains("You") or app.status_l.text.contains("no harm"), "a shell on land you took meanwhile did no harm (%s)" % app.status_l.text)
+	app._arm_strike(true)
+	s._destroy_building(b)
+	app._refresh_hud()
+	_ok(not app.strike_mode and not app.view.strike_mode, "losing your last bombard puts the strike away")
+	app._on_map(tgt, p)
+	_ok(s.attack_count(1) == n0 + 1, "and a tap attacks again")
+	# Boats: the reason is the real one.
+	s = _make_sim(11, {"map": "archipelago"})
+	_attach(app, s)
+	await _settle(0.8)
+	var isle := -1
+	for i in s.w * s.h:
+		if s.is_shore(i) and int(s.owner[i]) == 0 and not s.can_walk(1, i):
+			isle = i
+			break
+	p = app.view.cell_pos(isle)
+	_clear_toasts()
+	_ok(not s.has_coast(1), "(no coast yet)")
+	app._on_map(isle, p)
+	_ok(_toasted("Reach the coast first, then boats can sail"), "no coast: a tap on an island says so")
+	for i in s.w * s.h:
+		if s.is_shore(i) and int(s.owner[i]) == 0 and s.can_walk(1, i):
+			s._set_owner(i, 1)
+			break
+	app.view.pull()
+	var pct: int = app.send_pct
+	app.send_pct = 5
+	s._tr[1] = 30.0
+	_clear_toasts()
+	app._on_map(isle, p)
+	_ok(s.boat_count(1) == 0 and _toasted("Too few troops to send"), "30 troops at 5%: too few, not the wrong shore")
+	app.send_pct = pct
+	# A tip measured again once its words have wrapped.
+	if not desk:
+		var sz: Vector2i = root.size
+		root.size = Vector2i(390, 844)
+		await _settle(0.5)
+		app.tip_i = 0
+		app._show_tip()
+		await _settle(0.3)
+		root.size = Vector2i(280, 653)
+		await _settle(0.6)
+		var t: Rect2 = app.tip_panel.get_global_rect()
+		_ok(app.stage.get_global_rect().grow(0.5).encloses(t), "a tip fits the map after the screen narrows (%s in %s)" % [t, app.stage.get_global_rect()])
+		app.tip_i = -1
+		app._show_tip()
+		root.size = sz
+		await _settle(0.5)
+	_clear_toasts()
+	_attach(app, was)
+	await _settle(0.3)
+
+
+func _round8b(app) -> void:
+	## Round 8, on matches of its own: Start after a pause, a truce partner's
+	## border, all boats out, a trade boat out of reach over an attack.
+	var was = app.sim
+	var s := _make_sim(21, {"pick": true})
+	_attach(app, s)
+	await _settle(0.8)
+	s.paused = true   # hidden while picking
+	app._on_pick_start()
+	_ok(not s._picking and not s.paused, "Start starts the match even after the app was hidden")
+	app.tip_i = -1
+	app.tip_panel.visible = false
+	s = _make_sim(11, {"map": "archipelago"})
+	_attach(app, s)
+	await _settle(0.8)
+	app.tip_i = -1
+	# A rival's cell beside yours, then a truce with them.
+	var his := -1
+	var own := -1
+	for i in s.w * s.h:
+		if his < 0 and int(s.owner[i]) == 0 and s.terrain[i] != LfSim.SEA:
+			for j in s.neighbours(i):
+				if int(s.owner[j]) == 1:
+					his = i
+					own = j
+					break
+	s._set_owner(his, 2)
+	app.view.pull()
+	s._start_truce(1, 2)
+	var at: Vector2 = app.view.cell_pos(his)
+	app._say_ms = -100000
+	app._on_hover(his, at)
+	_ok(app.aim < 0 and app.status_l.text.contains("truce partner"), "the mouse over a truce partner's land offers no attack (%s)" % app.status_l.text)
+	app._break_ms = -100000
+	var near: Vector2 = app.view.cell_pos(own).lerp(at, 0.45)
+	_ok(app._target_at(own, near, false) in [0, 2], "(your side of their border)")
+	if app._target_at(own, near, false) == 2:
+		app._on_map(own, near)
+		_ok(app._break_armed() and app.status_l.text.begins_with("Truce with"), "a tap on your side of a truce border asks to break it (%s)" % app.status_l.text)
+	app._break_ms = -100000
+	await _isle_tap(app, s)
+	# Boats: with all of them out, a far shore says so.
+	s._tr[1] = 400.0
+	var shore := -1
+	var sent := 0
+	for i in s.w * s.h:
+		if s.is_shore(i) and int(s.owner[i]) == 0:
+			s._set_owner(i, 1)   # a coast to leave from
+			break
+	for i in range(s.w * s.h - 1, -1, -1):
+		if int(s.owner[i]) != 0 or not s.is_shore(i):
+			continue
+		if sent < s.boat_limit(1):
+			sent += 1 if s.boat(1, i, 0.1) else 0
+		elif shore < 0:
+			for k in app.view.cells_near(app.view.cell_pos(i), app.view.reach(1.3)):   # a rival's shore, not on your border
+				if s.terrain[int(k)] != LfSim.SEA and int(s.owner[int(k)]) == 0:
+					s._set_owner(int(k), 3)
+			if app._target_at(i, app.view.cell_pos(i), false) < 0:
+				shore = i
+	_ok(sent == s.boat_limit(1) and app._boats_out(app.view.cell_pos(shore)), "all %d boats are out" % sent)
+	app.build_kind = ""
+	app.truce_mode = false
+	app._on_map(shore, app.view.cell_pos(shore))
+	_ok(app.status_l.text.contains("boats out at most") or _toasted("%d boats out at most. Wait for one to land" % s.boat_limit(1)), "another shore says all boats are out (%s)" % app.status_l.text)
+	_clear_toasts()
+	# Hard: asking to ally says first that 1st prize is split; Normal just asks.
+	var was_d: String = app.match_diff
+	for d in ["hard", "normal"]:
+		s = _make_sim(11, {})
+		_attach(app, s)
+		await _settle(0.8)
+		app.tip_i = -1
+		app.tip_panel.visible = false
+		app.match_diff = d
+		app._ally_ask_ms = -100000
+		s._start_truce(1, 2)
+		s._ally_cd[1] = 0
+		app._refresh_hud()
+		var c = app.chip("ally_ask")
+		_ok(c != null, "a truce partner can be asked to ally (%s)" % d)
+		if c == null:
+			continue
+		app._on_chip(c)
+		var asked: bool = s.ally_with(1) == 2 or s._ally_cd[1] > 0
+		if d == "normal":
+			_ok(asked, "Normal: one tap asks")
+			continue
+		_ok(not asked and app.status_l.text.contains("allies split 1st prize") and app.status_l.text.contains(g.money_short(g.lf_quote("hard", 1, false, true))), "Hard: the first tap says the prize is split, and asks nobody (%s)" % app.status_l.text)
+		var says: Array = app.chip_specs().filter(func(x): return x["key"] == "ally_ask")
+		_ok(says.size() == 1 and String(says[0]["text"]).contains("Split 1st prize"), "Hard: the chip says it too (%s)" % str(says))
+		app._on_chip(app.chip("ally_ask"))
+		_ok(s.ally_with(1) == 2 or s._ally_cd[1] > 0, "Hard: the second tap asks")
+	app.match_diff = was_d
+	_ok(app.finish_info({"shared": true}, 1, false)["allied"] and not app.finish_info({"shared": false}, 1, false)["allied"], "a win shared with an ally is paid as one")
+	_clear_toasts()
+	_attach(app, was)
+
+
 func _end_extras(app) -> void:
 	## The end card's XP block and the replay.
 	var had_xp: bool = app.paid.has("xp") and bool(app.paid.get("ok", true))
@@ -2162,6 +2573,14 @@ func _end_extras(app) -> void:
 	_ok(app.replay.playing and app.replay_done_b.text == "Skip" and app.view.painted > pc0, "frames paint as it plays (%d cells) and Skip is offered" % (app.view.painted - pc0))
 	_ok(app.replay_scrub.value > 0.1 and app.replay_scrub.value < 0.5 and app.replay_l.text.contains(":"), "the bar tracks it (%.2f, %s)" % [app.replay_scrub.value, app.replay_l.text])
 	await _fit("Replay", app)
+	# r8: the replay's map is fitted again when its space changes.
+	var room: Vector2 = app.view.size
+	app.view.size = Vector2(room.x, room.y * 0.7)
+	await _settle(0.1)
+	var foot: float = app.view.origin.y + app.view.img.get_size().y * app.view.r / app.view._ir
+	_ok(foot <= app.view.size.y + 1.0, "a smaller space refits the replay's map (its foot at %.0f of %.0f)" % [foot, app.view.size.y])
+	app.view.size = room
+	await _settle(0.1)
 	await _shot("replay")
 	await _click(app.replay_done_b)
 	_ok(not app.replaying and app.card.visible and not app.view.replay_on and not app.replay_box.visible, "Skip goes back to the end card")

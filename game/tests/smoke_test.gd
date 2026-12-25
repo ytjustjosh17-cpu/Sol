@@ -1139,6 +1139,30 @@ func _run() -> void:
 		print("  jackpot: a %.1f%% game returns %.2f%% (2,320 bets) to %.2f%% (24,000 bets)" % [jbase * 100.0, r_short * 100.0, r_long * 100.0])
 		_check(absf(r_short - jbase) < 0.006 and r_long < jbase + 0.012 and r_long < 1.0, "jackpot: a %.1f%% game stays about the same (%.2f%% to %.2f%%)" % [jbase * 100.0, r_short * 100.0, r_long * 100.0])
 	print("  jackpot: average pot %.1f h of income over 24,000 max bets" % (jp_h_sum / 24000.0))
+	# High roller never makes a bet worse (r8: it halved the jackpot's share).
+	var hr_keep: float = game.rb("casino")
+	var hr_cap := 0.0
+	var refs := []
+	var ret := [[], []]
+	for hr in 2:
+		game._rb_cache["casino"] = float(hr)
+		refs.append(game.casino_ref_bet())
+		if hr == 0:
+			hr_cap = game.casino_max_win()
+		else:
+			_check(absf(game.casino_max_win() - hr_cap * 2.0) < 0.01 and absf(float(refs[1]) - float(refs[0]) * 2.0) < 0.01, "High roller still doubles the win limit and the chip sizes")
+		for k in [0.25, 0.5, 1.0, 2.0]:
+			game.casino["pot_h"] = Data.JP_SEED_H
+			var b: float = float(refs[0]) * k
+			var ev := 0.0
+			for jb in 4000:
+				ev += Data.JP_CHANCE * game.jackpot_win_for(b)
+				game._jackpot_bet(b)
+			ret[hr].append(ev / (b * 4000.0) * 100.0)
+	game._rb_cache["casino"] = hr_keep
+	game.casino["jp_due"] = 0.0
+	for i in 4:
+		_check(float(ret[1][i]) >= float(ret[0][i]) - 0.4 and float(ret[0][i]) > 1.0, "jackpot: x%s of a full bet gets back %.2f%% without High roller, %.2f%% with it" % [[0.25, 0.5, 1.0, 2.0][i], ret[0][i], ret[1][i]])
 	# A new empire (income below the bet floor) can't pump the pot with
 	# small bets and keep it for later.
 	var jp_inc_keep: float = game.income_per_hour
@@ -2151,6 +2175,7 @@ func _test_v13(game) -> void:
 	_lf111(game)
 	_lf_prefs(game)
 	_lf_cap_clock(game)
+	_lf_allied_pay(game)
 	_lf112(game)
 	_p1114(game)
 	_cloud(game)
@@ -3206,7 +3231,7 @@ func _fixwave(game) -> void:
 	game.casino["jp_salt"] = 0.0
 	var jn0 := int(game.counters.get("jp_n", 0))
 	var tiny: float = game.jackpot_min_bet() * 0.5
-	_check(is_equal_approx(game.jackpot_min_bet(), game.casino_ref_bet() * Data.JP_MIN_FRAC) and Data.JP_MIN_FRAC >= 0.01, "the jackpot's smallest bet is 1% of the max bet")
+	_check(is_equal_approx(game.jackpot_min_bet(), game.jackpot_full_bet() * Data.JP_MIN_FRAC) and Data.JP_MIN_FRAC >= 0.01, "the jackpot's smallest bet is 1% of the max bet")
 	_check(game.casino_stake(tiny) and int(game.counters.get("jp_n", 0)) == jn0, "a bet under 1% of the max bet doesn't count towards the jackpot rolls")
 	_check(game.casino_stake(game.jackpot_min_bet()) and int(game.counters.get("jp_n", 0)) == jn0 + 1 and int(game.casino.get("jp_salt", 0.0)) != 0, "a 1% bet counts, and the rolls get a secret salt")
 	# 2. Restore as undo: a code from before a trade can't come back into this game.
@@ -4575,6 +4600,34 @@ func _lf_cap_clock(game) -> void:
 	game.lf["ph_day"] = today + 2
 	game._lf_days_to(today)
 	_check(game.lf_cap_left() == 0.0 and game.lf_quote("hard", 1) == 0.0, "lf: pulling the clock back doesn't free the day's pay cap")
+	# r8: nor does an hour back over midnight (_lf_days_to waits for a week).
+	game.lf["ph_day"] = today + 1
+	_check(game.lf_cap_left() == 0.0 and game.lf_quote("hard", 1) == 0.0, "lf: a clock set back over midnight doesn't free the day's pay cap")
+	# r8: an open match keeps its age, so a win after a small step back pays.
+	game.lf["ph"] = 0.0
+	game.sim_time = -1.0
+	game._pc_grant(["landfall"])
+	game.lf_start("hard")
+	game.lf["open"]["at"] = game.now() + 3600.0 - 120.0
+	game._last_now = game.now() + 3600.0
+	game._process(0.01)
+	_check(absf(game.now() - float(game.lf["open"]["at"]) - 120.0) < 2.0 and bool(game.lf_finish("hard", 1, false, 4)["ok"]), "lf: a clock set back mid-match keeps the match's age, and the win pays")
+
+
+func _lf_allied_pay(game) -> void:
+	## r8: a Hard win shared with an ally pays each of you half of 1st prize,
+	## and still counts as a win. Easy, Normal and team games pay in full.
+	_new_game(game, true)
+	game._pc_grant(["landfall"])
+	for d in [["hard", true, 0.5], ["hard", false, 1.0], ["normal", true, 1.0]]:
+		game.lf["ph"] = 0.0
+		game.lf_start(d[0])
+		game.lf["open"]["at"] = game.now() - 120.0
+		var want: float = game.lf_income() * float(Data.LF_PAY_MIN[d[0]][0]) / 60.0 * d[2]
+		var wins0 := int(game.lf["wins"].get(d[0], 0))
+		_check(absf(game.lf_quote(d[0], 1, false, d[1]) - want) < 0.01, "lf: the quote for a win on %s%s is what is paid" % [d[0], " with an ally" if d[1] else ""])
+		var r: Dictionary = game.lf_finish(d[0], 1, false, 5, {"allied": d[1]})
+		_check(bool(r["ok"]) and absf(float(r["pay"]) - want) < 0.01 and int(game.lf["wins"].get(d[0], 0)) == wins0 + 1, "lf: a win on %s%s pays %d%% of 1st prize and counts as a win" % [d[0], " with an ally" if d[1] else "", int(d[2] * 100.0)])
 
 
 func _lf_prefs(game) -> void:
@@ -4708,6 +4761,37 @@ func _lf112(game) -> void:
 	_check(not bool(rf1["ok"]) and not bool(rf2["ok"]) and not bool(rf3["ok"]) and int(rf1["xp"]) == 0 and int(rf2["xp"]) == 0 and game.lf_xp() == x3 and int(game.lf["rp"]) == rp3 and not game.lf_open().is_empty(),
 		"lf 1.12: a refused finish (none open, too fast, wrong difficulty) gives no XP or rank points")
 	game.lf_abandon()
+	# Quitting costs what coming last on that map does (r8: it forgot the map).
+	var map0 = game.lf["map"]
+	for mp in ["island", "archipelago", "continent", "river"]:
+		game.lf["xp"] = 1000000
+		_check(game.lf_set_map(mp), "lf r8: %s is open" % mp)
+		for df in ["normal", "hard"]:
+			var lose: int = -game._lf_rp_delta(df, 5, false, 5, {"map": mp, "won": false})
+			game.lf["plays"] = 0
+			game.lf["rp"] = 100
+			game.lf_start(df)
+			game.sim_time += Data.LF_MIN_S + 1.0
+			game.lf_abandon()
+			_check(100 - int(game.lf["rp"]) == lose and lose > 0, "lf r8: quitting %s on %s costs its %d points (%d)" % [df, mp, lose, 100 - int(game.lf["rp"])])
+	# A clock put back mid-match: a quit still costs, a win still pays (r8).
+	game.lf["map"] = "island"
+	game.lf["plays"] = 0
+	game.lf["rp"] = 100
+	game.lf_start("hard")
+	game.sim_time -= 3600.0
+	game.lf_abandon()
+	_check(int(game.lf["rp"]) == 90, "lf r8: with the clock an hour back a quit still costs its points (%d)" % int(game.lf["rp"]))
+	game.lf_start("hard")
+	game.sim_time -= 3600.0
+	_check(bool(game.lf_finish("hard", 1, false, 5, {"map": "island", "won": true})["ok"]), "lf r8: and a finished match still counts")
+	game.lf["plays"] = Data.LF_PAID_PER_DAY + Data.LF_PRACTICE_XP_N + 1
+	game.lf["day"] = game._today() + 1
+	_check(int(game.lf_xp_quote("normal", 3, false, 5, base)["xp"]) == 0, "lf r8: a clock a day back doesn't lift the practice XP limit")
+	game.lf["day"] = game._today()
+	game.lf["plays"] = 0
+	game.sim_time += 7200.0
+	game.lf["map"] = map0
 	# Unlocks and looks.
 	_new_game(game, true)
 	game.sim_time = float(day0) * 86400.0 + 43200.0 - float(game._tz_bias_min) * 60.0 + 3.0 * 86400.0
@@ -4841,7 +4925,7 @@ func _lf112(game) -> void:
 	_check(int(lc["xp"]) == game.lf_xp() and int(lc["rp"]) == int(game.lf["rp"]) and int(lc["xw"]) == int(game.lf["xw"]) and str(lc["map"]) == str(game.lf["map"]) and lc["tot"] == game.lf["tot"] and lc["look"] == game.lf["look"] and str(lc["ch"]) == str(game.lf_ch_clean(game.lf["ch"])),
 		"lf 1.12: XP, rank, first-win day, challenges, looks, map and totals are saved and read back")
 	var junk: Dictionary = game.lf_clean({"xp": "x", "rp": -5, "xw": "y", "map": "moon", "mode": 4, "look": {"border": "nope", "flag": 3}, "tot": {"kos": -1, "by_map": {"island": "z"}, "best": {"river": 99}}, "ch": {"d": 5, "w": 1, "daily": [{"id": "w_win5"}], "weekly": 7}})
-	_check(int(junk["xp"]) == 0 and int(junk["rp"]) == 0 and int(junk["xw"]) == -1 and str(junk["map"]) == "island" and str(junk["mode"]) == "ffa" and junk["look"] == game.lf_look_default() and int(junk["tot"]["best"].get("river", 0)) == 12 and junk["ch"] == game.lf_ch_default(),
+	_check(int(junk["xp"]) == 0 and int(junk["rp"]) == 0 and int(junk["xw"]) == -1 and str(junk["map"]) == "island" and str(junk["mode"]) == "ffa" and junk["look"] == game.lf_look_default() and int(junk["tot"]["best"].get("river", 0)) == 13 and junk["ch"] == game.lf_ch_default(),
 		"lf 1.12: junk XP, rank, map, mode, looks, totals and challenges fall back")
 	# An old v52 save.
 	var v52a := {"version": 52, "lf": {"played": 4, "send": 60, "size": "large", "wins": {"easy": 2, "normal": 1, "hard": 0}}}
@@ -4868,6 +4952,7 @@ func _lf112(game) -> void:
 	# Review fixes: leaving a paid Normal or Hard match after LF_MIN_S costs rank points; a
 	# quick leave does not; practice XP stops after LF_PRACTICE_XP_N practice matches a day.
 	game.lf["rp"] = 50
+	game.lf["map"] = "island"   # x1 points
 	game.lf["open"] = {"diff": "hard", "seed": 1, "at": game.now() - Data.LF_MIN_S - 5.0, "full": true, "late": false}
 	game.lf_abandon()
 	var rp_left: int = int(game.lf["rp"])
@@ -8825,6 +8910,15 @@ func _c5(game, main) -> void:
 	game.casino["night"] = 1
 	game.casino["night_given"] = 0.0
 	_check(game.night_start(), "c5: (second run of the check) starts")
+	# The house's chips stay out of your casino stats (r8).
+	var cnt0 := JSON.stringify([game.counters.get("casino_bet", 0.0), game.counters.get("casino_won", 0.0), game.counters.get("casino_rounds", 0), game.counters.get("casino_best", 0.0), game.counters.get("cg", {}), game.counters.get("cas_day", [])])
+	var gm0: String = game.casino_game
+	var nc0: float = game.chips()
+	game.casino_game = "plinko"
+	_check(game.casino_stake(nc0 * 0.1) and game.casino_pay(nc0 * 0.3, true, nc0 * 0.1) > 0.0 and absf(game.chips() - nc0 * 1.2) < 0.01, "c5: a night's round still pays its chips")
+	_check(JSON.stringify([game.counters.get("casino_bet", 0.0), game.counters.get("casino_won", 0.0), game.counters.get("casino_rounds", 0), game.counters.get("casino_best", 0.0), game.counters.get("cg", {}), game.counters.get("cas_day", [])]) == cnt0, "c5: and adds nothing to your casino stats")
+	game.casino_game = gm0
+	game.casino["chips"] = nc0
 	var g2: float = game.night_given()
 	var cash2: float = game.cash
 	game.casino["chips"] = g2 * 0.4

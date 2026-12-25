@@ -233,7 +233,7 @@ func _on_go() -> void:
 	_tick_at = 1.0 + TICK_STEP
 	_running = true
 	hold_taps()   # Bet becomes Cash out under the finger: a double tap only bets
-	_graph.start(crash)
+	_graph.start()
 	refresh()
 
 
@@ -416,7 +416,7 @@ class Graph extends Control:
 	## cabinet's glass. The last crash points sit on its top edge
 	## (CasinoGame.pin_results). A cash-out flashes the screen gold.
 	var now := 1.0
-	var crash := 0.0
+	var started := false
 	var crashed := false
 	var cashed := 0.0:
 		set(v):
@@ -434,8 +434,8 @@ class Graph extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true   # the flash and the glow stay on the glass
 
-	func start(c: float) -> void:
-		crash = c
+	func start() -> void:   # (never told where it will crash)
+		started = true
 		now = 1.0
 		crashed = false
 		cashed = 0.0
@@ -470,6 +470,8 @@ class Graph extends Control:
 	func _pill(cx: float, y: float, text: String, fs: int, col: Color, edge: Color) -> void:
 		## A small dark pill with a line of text, centred on cx.
 		var f: Font = UI.SEMI
+		while fs > 11 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 28.0 > size.x - 8.0:
+			fs -= 1   # a small phone: the whole line, a little smaller
 		var sw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 28.0
 		var sb := Rect2(Vector2(cx - sw * 0.5, y), Vector2(sw, fs + 14.0))
 		draw_colored_polygon(UI.rounded_rect_poly(sb, sb.size.y * 0.5), Color(UI.VIGNETTE, 0.85))
@@ -580,7 +582,7 @@ class Graph extends Control:
 			bc = UI.BRASS_HI
 		var bfs := int(clampf(h * 0.2, 72.0, 170.0)) if desk else 56
 		var by := pad.y + h * 0.42 + bfs * 0.3
-		var idle := crash <= 0.0
+		var idle := not started
 		_glow_text(Vector2(0, by), big, bfs, bc, 0.45 if idle else 1.0)
 		var lfs := 18 if desk else 15
 		var py := by + (18.0 if desk else 12.0)

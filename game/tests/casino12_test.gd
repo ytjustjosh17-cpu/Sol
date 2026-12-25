@@ -39,13 +39,21 @@ func _run() -> void:
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
-	if "--wheel2" in OS.get_cmdline_user_args():   # just the wheel and follow-up checks
-		await _wheel2()
+	if "--same" in OS.get_cmdline_user_args():
+		await _same()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
-	if "--r8" in OS.get_cmdline_user_args():
+	if "--r8" in OS.get_cmdline_user_args():   # a run of its own in check_all: all in one took over ten minutes
 		await _round8()
+		await _round8_screens()
+		await _round8_books()
+		await _same()
+		print("Failures: ", fails)
+		quit(1 if fails > 0 else 0)
+		return
+	if "--wheel2" in OS.get_cmdline_user_args():   # just the wheel and follow-up checks
+		await _wheel2()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
@@ -62,7 +70,6 @@ func _run() -> void:
 	await _fixes_b()
 	await _round3()
 	await _round7()
-	await _round8()
 	await _short_phone()
 	await _wheel2()
 	await _locked_lobby()
@@ -1759,6 +1766,299 @@ func _round7_leaving() -> void:
 	await create_timer(0.3).timeout
 
 
+class FixedCrash extends CrashMath:
+	var next := 1.0
+	func roll() -> float:
+		return next
+
+
+func _round8() -> void:
+	## Round 8: Crash's Auto stop never tells you early whether it will win,
+	## a climb the app closed on still pays its target, and a bet a hair over
+	## all your chips never leaves them below zero.
+	var g = root.get_node("Game")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.buy_chips(5.0e6)
+	g.recalc()
+	var cp = load("res://scripts/crash_page.gd").new()
+	main.push(cp)
+	await create_timer(0.8).timeout
+	cp.set_process(false)   # the test turns the clock
+	var fc := FixedCrash.new()
+	cp._cm = fc
+	g.sim_time = g.now()   # no save for each of the rounds
+	for ti in [3, 6]:   # 2x and 10x
+		cp._target_i = ti
+		var back := 0.0
+		var n := 400
+		for i in n:
+			fc.next = clampf(floor(CrashMath.EDGE / (1.0 - (i + 0.5) / n) * 100.0) / 100.0, 1.0, CrashMath.MAX_X)
+			cp._bet.value = 100.0
+			cp._on_go()
+			cp._process(0.37)
+			if cp._running and not bool(cp._round["paid"]):   # "Cash out" shows: the cheat takes it
+				cp._on_go()
+			back += float(cp._round.get("got", 0.0)) / 100.0
+			if cp._running:
+				cp._skip()
+			if i % 100 == 0:
+				await process_frame
+		_ok(back / n < 1.0, "crash: Auto stop at %s, cashing out when the button lets you, pays back under 100%% (%.1f%%)" % [cp._fmt(cp.TARGETS[ti]), back / n * 100.0])
+	# The same words whether the climb will reach the target or not.
+	cp._target_i = 6
+	var said := []
+	for x in [3.0, 50.0]:
+		fc.next = x
+		cp._bet.value = 100.0
+		cp._on_go()
+		var c1: float = g.chips()
+		cp._process(1.0)
+		said.append([cp._go.text, g.chips() - c1])
+		cp._process(CrashMath.time_to(10.0) - 0.9)
+		if x > 10.0:
+			_ok(cp._running and bool(cp._round["paid"]) and absf(float(cp._round["got"]) - g.casino_net(1000.0, 100.0)) < 0.01 and cp._go.text == "Skip", "crash: the target pays as the climb passes it (%.2f)" % float(cp._round.get("got", 0.0)))
+			cp._skip()
+		else:
+			_ok(not cp._running and not bool(cp._round["paid"]), "crash: a climb that ends below the target pays nothing")
+	_ok(said[0] == said[1] and String(said[0][0]).begins_with("Cash out"), "crash: nothing says early whether the target will be reached %s" % str(said))
+	fc.next = 10.2   # one slow frame past the target and the crash
+	cp._on_go()
+	cp._process(60.0)
+	_ok(not cp._running and bool(cp._round["paid"]), "crash: a slow frame past both still pays the target")
+	g.sim_time = -1.0
+	main.pop()
+	await create_timer(0.6).timeout
+	# Closed mid-climb: the target pays once if it was reached.
+	for r in [[12.0, 10.0, false], [9.0, 10.0, false], [12.0, 0.0, false], [12.0, 10.0, true]]:
+		g.ui["crash_round"] = {"crash": r[0], "stake": 100.0, "target": r[1], "paid": r[2]}
+		var c2: float = g.chips()
+		var got: float = g.settle_crash_round()
+		var due: float = g.casino_net(1000.0, 100.0) if r[0] >= r[1] and r[1] > 0.0 and not r[2] else 0.0
+		_ok(absf(got - due) < 0.01 and absf(g.chips() - c2 - got) < 0.01 and g.settle_crash_round() == 0.0, "crash: closed on a climb to %s with Auto stop %s%s pays %.0f, once" % [r[0], r[1], ", already paid," if r[2] else "", got])
+	var big: float = g.casino_max_win() * 3.0
+	g.ui["crash_round"] = {"crash": 12.0, "stake": big, "target": 2.0, "paid": false}
+	var back2: float = g.settle_crash_round()
+	_ok(absf(back2 - big - minf(big * (2.0 * (1.0 - Data.JP_TRIM) - 1.0), g.casino_max_win())) < big * 1e-6, "crash: closed on a win over the limit, the stake comes back on top of it (%.2f of the bet)" % (back2 / big))
+	# A bet a hair over all your chips is all of them.
+	g.casino["chips"] = 100.0095
+	_ok(g.casino_stake(100.01) and g.chips() == 0.0, "casino: a bet a hair over your chips takes them all, never below zero (%s)" % str(g.chips()))
+	main.queue_free()
+	await create_timer(0.3).timeout
+
+
+func _round8_books() -> void:
+	## Round 8, the casino's own figures: the open Rakeback card follows its
+	## bets, the dealer's total stays in sight, and stats count what happened.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.ui["text_size"] = 1.0
+	root.size = Vector2i(390, 844)
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await create_timer(1.0).timeout
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.buy_chips(5.0e6)
+	g.recalc()
+	# The Rakeback card, open while bets go on and as Monday comes.
+	g.casino_game = "crash"
+	g.casino_stake(1.0e5)
+	RakebackSheet.open()
+	await create_timer(0.8).timeout
+	g.casino_stake(2.0e5)
+	await create_timer(0.2).timeout
+	var words := _sheet_words(kit)
+	_ok(words.contains(g.money(g.rake_waiting())) and _sheet_btn(kit, "Claim all now") != null and _sheet_btn(kit, "Claim all now").text == RakebackSheet.now_text(), "rakeback: the open card follows new bets (%s)" % RakebackSheet.now_text())
+	g.casino["rk_ready"] = 1000.0   # what Monday does
+	await create_timer(1.0).timeout
+	var ready_b := _sheet_btn(kit, "Claim £")
+	_ok(ready_b != null and ready_b.text == RakebackSheet.claim_text(), "rakeback: a week that ends with the card open gets its Claim button")
+	while kit.close_top():
+		await create_timer(0.4).timeout
+	# Stats: a push is no win, a day keeps one row, a climb comes off its own day.
+	g.counters["casino_best"] = 0.0
+	g.counters["cg"] = {}
+	g.casino_game = "blackjack"
+	g.casino_stake(1.0e5, 1.0, false)
+	g.casino_pay(1.0e5, false, 1.0e5)
+	var st: Dictionary = g.casino_game_stats("blackjack")
+	_ok(float(g.counters["casino_best"]) == 0.0 and float(st.get("best", 0.0)) == 0.0 and float(st.get("wins", 0.0)) == 0.0 and absf(float(st["won"]) - 1.0e5) < 0.01, "stats: a push gives the bet back and is no win")
+	g.casino_stake(1.0e5, 1.0, false)
+	g.casino_pay(2.0e5, false, 1.0e5)
+	_ok(float(g.counters["casino_best"]) == 2.0e5 and float(st.get("wins", 0.0)) == 1.0, "stats: a real win still is")
+	var t0: float = g.now()
+	g.counters["cas_day"] = []
+	g.sim_time = t0
+	g._cas_day(1000.0, 0.0)
+	g.sim_time = t0 - 86400.0
+	g._cas_day(10.0, 0.0)
+	g.sim_time = t0
+	g._cas_day(5.0, 0.0)
+	var days: Array = g.casino_days(2)
+	_ok(absf(float(days[1][1]) - 1005.0) < 0.01 and absf(float(days[0][1]) - 10.0) < 0.01 and (g.counters["cas_day"] as Array).size() == 2, "stats: a date that went back and on again keeps the day's play (%s)" % str(days))
+	g.counters["cas_day"] = []
+	g.counters["cg"] = {}
+	g.casino_game = "tower"
+	g.sim_time = t0 - 86400.0
+	g.casino_stake(1000.0)
+	g.ui["tower_round"] = {"stake": 1000.0, "over": false}
+	g.sim_time = t0
+	g.casino_game = "crash"
+	g.casino_stake(5000.0)
+	days = g.casino_days(2)
+	_ok(absf(float(days[0][1])) < 0.01 and absf(float(days[1][1]) - 5000.0) < 0.01, "stats: an open climb comes off the day it was bet (%s)" % str(days))
+	g.ui.erase("tower_round")
+	# A jackpot paid after a restart counts for the game that won it.
+	g.counters["cg"] = {}
+	g.casino_game = "plinko"
+	g.sim_time = t0 + 10.0
+	g.casino_stake(100.0)
+	g.casino["jp_due"] = 1.0e5
+	g.casino_game = ""   # a fresh start: no game open
+	g.settle_jackpot()
+	st = g.casino_game_stats("plinko")
+	_ok(float(st.get("jackpots", 0.0)) == 1.0 and absf(float(st.get("won", 0.0)) - 1.0e5) < 0.01 and g.casino_game == "", "stats: a jackpot paid after a restart counts for its game")
+	g.sim_time = -1.0
+	# Casino night: leaving names the free spins it takes.
+	g.ui["slots_free"] = {"left": 5}
+	_ok(g.night_leave_words().contains("free spins (5)"), "night: Leave says the free spins go too (%s)" % g.night_leave_words())
+	g.ui.erase("slots_free")
+	_ok(not g.night_leave_words().contains("free spins"), "night: and nothing about them with none")
+	main.queue_free()
+	await create_timer(0.3).timeout
+	# Blackjack: the dealer's total is never under your cards.
+	for sz in [[390, 844, 1.0], [640, 360, 1.0], [667, 375, 1.0], [320, 568, 1.3], [360, 640, 1.3]]:
+		g.ui["text_size"] = sz[2]
+		root.size = Vector2i(sz[0], sz[1])
+		main = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main)
+		await create_timer(1.0).timeout
+		var pg = load("res://scripts/blackjack_page.gd").new()
+		main.set("_last_push_ms", -100000)
+		main.push(pg)
+		await create_timer(0.8).timeout
+		pg._bet = 100.0
+		pg._on_deal()
+		await create_timer(1.5).timeout
+		var t = pg._table
+		var foot: float = 34.0 + pg.CARD.y + 31.0
+		var hid := false
+		for c in t._cards:
+			if c.position.y > t.size.y * 0.3 and c.position.y < foot:
+				hid = true
+		_ok(t.dealer_label != "" and (t.total_in_plaque() or not hid), "blackjack at %dx%d, text x%.1f: the dealer's total is in sight (%s)" % [sz[0], sz[1], sz[2], "by DEALER" if t.total_in_plaque() else "under the cards"])
+		if sz[0] == 360:
+			t.hand_labels = [{"pos": Vector2(t.size.x * 0.28, 200.0)}, {"pos": Vector2(t.size.x * 0.72, 200.0)}]
+			var a: String = t.fit_tag("Bust · You lose · x2", 14)
+			_ok(a.contains("x2") and UI.SEMI.get_string_size(a, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 20.0 <= t.size.x * 0.44, "blackjack: a split's results fit beside each other (%s)" % a)
+			t.hand_labels = []
+		main.queue_free()
+		await create_timer(0.3).timeout
+	g.ui["text_size"] = 1.0
+	root.size = Vector2i(390, 844)
+
+
+func _sheet_btn(kit: Node, begins: String) -> Button:
+	for b in kit.find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with(begins) and (b as Button).is_visible_in_tree() and not b.is_queued_for_deletion():
+			return b
+	return null
+
+
+func _round8_screens() -> void:
+	## Round 8: on a small phone sideways and in half a split screen every
+	## table has a playable height, blackjack's two rows of cards never touch,
+	## a turn mid-hand moves the cards, and − goes to the next step down.
+	var g = root.get_node("Game")
+	for sz in [[640, 360, 1.0], [667, 375, 1.0], [360, 400, 1.0], [320, 568, 1.3], [360, 640, 1.3]]:
+		g.reset_game(true)
+		g.ui["guide_done"] = true
+		g.ui["text_size"] = sz[2]
+		root.size = Vector2i(sz[0], sz[1])
+		var main = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main)
+		await create_timer(1.0).timeout
+		g.cash = 1.0e9
+		g.grant_node("u_casino")
+		g.grant_node("u_tables")
+		g.buy_chips(5.0e5)
+		g.recalc()
+		var tag := "%dx%d, text x%.1f" % sz
+		for t in [["roulette", "_board", 100.0], ["sicbo", "_board", 100.0], ["race", "_track", 55.0], ["blackjack", "_table", 200.0]]:
+			var pg = load("res://scripts/%s_page.gd" % t[0]).new()
+			main.set("_last_push_ms", -100000)
+			main.push(pg)
+			await create_timer(0.8).timeout
+			var h: float = pg.get(t[1]).size.y
+			_ok(h >= t[2], "%s at %s: the table is there to play on (%.0f high)" % [t[0], tag, h])
+			if t[0] == "blackjack":
+				pg._bet = 100.0
+				pg._on_deal()
+				await create_timer(1.5).timeout
+				_ok(_bj_apart(pg), "blackjack at %s: your cards and the dealer's don't touch, and fit the table" % tag)
+				if sz[1] < 420 and not pg._bj.is_over():
+					root.size = Vector2i(sz[1], sz[0]) if sz[0] > sz[1] else Vector2i(844, 390)
+					await create_timer(1.5).timeout
+					_ok(_bj_apart(pg), "blackjack turned mid-hand from %s: the cards move to the new table" % tag)
+					root.size = Vector2i(sz[0], sz[1])
+					await create_timer(0.5).timeout
+			main.pop()
+			await create_timer(0.5).timeout
+		main.queue_free()
+		await create_timer(0.3).timeout
+	g.ui["text_size"] = 1.0
+	root.size = Vector2i(390, 844)
+	g.grant_node("u_casino")
+	g.cash = 1.0e9
+	g.buy_chips(1.0e6)
+	var bp = load("res://scripts/blackjack_page.gd").new()
+	var soft := [{"rank": "A", "suit": 0}, {"rank": "8", "suit": 1}]
+	bp._bj.phase = "player"
+	_ok(bp._total_text(soft) == "9/19", "blackjack: a soft hand in play shows both totals (%s)" % bp._total_text(soft))
+	bp._bj.phase = "done"
+	_ok(bp._total_text(soft) == "19", "blackjack: a finished soft hand shows its one total (%s)" % bp._total_text(soft))
+	bp.free()
+	var bar = load("res://scripts/casino_game.gd").BetBar.new()
+	bar.key = "r8"
+	root.add_child(bar)
+	await process_frame
+	bar.refresh()
+	var mid: int = bar._ladder.size() / 2
+	var lo: float = bar._ladder[mid]
+	bar.value = (lo + bar._ladder[mid + 1]) * 0.5
+	bar._step(-1)
+	_ok(absf(bar.value - lo) < 0.01, "bets: − from between two steps goes to the one just below (%s, wanted %s)" % [bar.value, lo])
+	bar._step(-1)
+	_ok(absf(bar.value - bar._ladder[mid - 1]) < 0.01, "bets: − from a step goes one down")
+	bar.queue_free()
+
+
+func _bj_apart(pg) -> bool:
+	var t = pg._table
+	var mid: float = t.size.y * 0.5
+	var dealer := 0.0
+	var mine := INF
+	var foot := 0.0
+	for c in t._cards:
+		var y: float = c.position.y
+		if y + pg.CARD.y * 0.5 < mid:
+			dealer = maxf(dealer, y + pg.CARD.y)
+		else:
+			mine = minf(mine, y)
+			foot = maxf(foot, y + pg.CARD.y)
+	print("INFO  dealer to %.0f, yours %.0f to %.0f, table %.0f" % [dealer, mine, foot, t.size.y])
+	return dealer > 0.0 and mine >= dealer and foot <= t.size.y - 24.0
+
+
 func _sheet_words(n: Node) -> String:
 	var out := ""
 	for l in n.find_children("*", "Label", true, false):
@@ -2027,85 +2327,25 @@ func _wheel2() -> void:
 	var wr: Rect2 = rp._wheel.get_global_rect()
 	_ok(room.encloses(wr) and wr.size.x > 60.0, "roulette: the spinning wheel fits its room (%d in %d x %d)" % [int(wr.size.x), int(room.size.x), int(room.size.y)])
 	g.ui["text_size"] = 1.0
+	main.queue_free()
+	await create_timer(0.3).timeout
 
 
-class FixedCrash extends CrashMath:
-	var next := 1.0
-	func roll() -> float:
-		return next
-
-
-func _round8() -> void:
-	## Round 8: Crash's Auto stop never tells you early whether it will win,
-	## a climb the app closed on still pays its target, and a bet a hair over
-	## all your chips never leaves them below zero.
+func _same() -> void:
+	## No choice in a round gives away how it will go (tests/casino_same.gd).
 	var g = root.get_node("Game")
 	g.reset_game(true)
 	g.ui["guide_done"] = true
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await create_timer(1.0).timeout
-	g.cash = 1.0e9
+	g.counters["rivals"] = float(Data.RIVALS.size())   # nobody to pass: no toast from outside the round
+	g.cash = 1.0e6
 	g.grant_node("u_casino")
-	g.buy_chips(5.0e6)
+	g.grant_node("u_tables")
+	g.buy_chips(1.0e4)
 	g.recalc()
-	var cp = load("res://scripts/crash_page.gd").new()
-	main.push(cp)
-	await create_timer(0.8).timeout
-	cp.set_process(false)   # the test turns the clock
-	var fc := FixedCrash.new()
-	cp._cm = fc
-	g.sim_time = g.now()   # no save for each of the rounds
-	for ti in [3, 6]:   # 2x and 10x
-		cp._target_i = ti
-		var back := 0.0
-		var n := 400
-		for i in n:
-			fc.next = clampf(floor(CrashMath.EDGE / (1.0 - (i + 0.5) / n) * 100.0) / 100.0, 1.0, CrashMath.MAX_X)
-			cp._bet.value = 100.0
-			cp._on_go()
-			cp._process(0.37)
-			if cp._running and not bool(cp._round["paid"]):   # "Cash out" shows: the cheat takes it
-				cp._on_go()
-			back += float(cp._round.get("got", 0.0)) / 100.0
-			if cp._running:
-				cp._skip()
-			if i % 100 == 0:
-				await process_frame
-		_ok(back / n < 1.0, "crash: Auto stop at %s, cashing out when the button lets you, pays back under 100%% (%.1f%%)" % [cp._fmt(cp.TARGETS[ti]), back / n * 100.0])
-	# The same words whether the climb will reach the target or not.
-	cp._target_i = 6
-	var said := []
-	for x in [3.0, 50.0]:
-		fc.next = x
-		cp._bet.value = 100.0
-		cp._on_go()
-		var c1: float = g.chips()
-		cp._process(1.0)
-		said.append([cp._go.text, g.chips() - c1])
-		cp._process(CrashMath.time_to(10.0) - 0.9)
-		if x > 10.0:
-			_ok(cp._running and bool(cp._round["paid"]) and absf(float(cp._round["got"]) - g.casino_net(1000.0)) < 0.01 and cp._go.text == "Skip", "crash: the target pays as the climb passes it (%.2f)" % float(cp._round.get("got", 0.0)))
-			cp._skip()
-		else:
-			_ok(not cp._running and not bool(cp._round["paid"]), "crash: a climb that ends below the target pays nothing")
-	_ok(said[0] == said[1] and String(said[0][0]).begins_with("Cash out"), "crash: nothing says early whether the target will be reached %s" % str(said))
-	fc.next = 10.2   # one slow frame past the target and the crash
-	cp._on_go()
-	cp._process(60.0)
-	_ok(not cp._running and bool(cp._round["paid"]), "crash: a slow frame past both still pays the target")
-	g.sim_time = -1.0
-	main.pop()
-	await create_timer(0.6).timeout
-	# Closed mid-climb: the target pays once if it was reached.
-	for r in [[12.0, 10.0, false], [9.0, 10.0, false], [12.0, 0.0, false], [12.0, 10.0, true]]:
-		g.ui["crash_round"] = {"crash": r[0], "stake": 100.0, "target": r[1], "paid": r[2]}
-		var c2: float = g.chips()
-		var got: float = g.settle_crash_round()
-		var due: float = g.casino_net(1000.0) if r[0] >= r[1] and r[1] > 0.0 and not r[2] else 0.0
-		_ok(absf(got - due) < 0.01 and absf(g.chips() - c2 - got) < 0.01 and g.settle_crash_round() == 0.0, "crash: closed on a climb to %s with Auto stop %s%s pays %.0f, once" % [r[0], r[1], ", already paid," if r[2] else "", got])
-	# A bet a hair over all your chips is all of them.
-	g.casino["chips"] = 100.0095
-	_ok(g.casino_stake(100.01) and g.chips() == 0.0, "casino: a bet a hair over your chips takes them all, never below zero (%s)" % str(g.chips()))
+	await create_timer(3.0).timeout
+	await load("res://tests/casino_same.gd").run(self, main, _ok)
 	main.queue_free()
 	await create_timer(0.3).timeout

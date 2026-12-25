@@ -447,8 +447,10 @@ func _timer_end() -> void:
 	var s2 = _quiet(15)
 	_give(s2, 3, 20)
 	s2.tick = Sim.MATCH_TICKS - 1
+	var hist0: int = s2._hist.size()
 	s2.step()
 	var r2: Dictionary = s2.result()
+	_ok(s2._hist.size() - hist0 == s2._np - 1, "time up: the chart ends with one point, not two (%d for %d players)" % [s2._hist.size() - hist0, s2._np - 1])
 	_ok(s2.over() and r2.reason == "time" and r2.winner == 3 and r2.place == 2, "time up: a bigger rival wins, you place by size")
 
 

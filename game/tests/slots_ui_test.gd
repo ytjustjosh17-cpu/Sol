@@ -395,7 +395,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	var jt := _sheet_text(kit)
 	_ok(jt.begins_with("Jackpot\n"), "a wobbly tap on the Jackpot line opens the Jackpot card")
-	var want := [g.money_short(g.jackpot_pot()), "1 in " + g.group(int(round(1.0 / Data.JP_CHANCE))), g.money_short(g.jackpot_min_bet()) + " or more", g.money_short(g.casino_ref_bet()),
+	var want := [g.money_short(g.jackpot_pot()), "1 in " + g.group(int(round(1.0 / Data.JP_CHANCE))), g.money_short(g.jackpot_min_bet()) + " or more", g.money_short(g.jackpot_full_bet()),
 		g.money_short(g.jackpot_win_for(bp.total_bet())), g.money_short(g.jackpot_seed()), g.money_short(g.jackpot_cap()), "%d%%" % int(round(Data.JP_TRIM * 100.0))]
 	var missing: Array = want.filter(func(w): return not jt.contains(String(w)))
 	_ok(missing.is_empty(), "the Jackpot card's numbers are Game's and Data's (missing %s)" % str(missing))
@@ -417,7 +417,7 @@ func _run() -> void:
 	var jn0 := int(g.counters.get("jp_n", 0))
 	var bn0 := int(g.counters.get("buy_n", 0))
 	var jps0 := int(g.counters.get("jackpots", 0))
-	var jp_want: float = g.jackpot_pot() * minf(cost / g.casino_ref_bet(), 1.0)
+	var jp_want: float = g.jackpot_pot() * minf(cost / g.jackpot_full_bet(), 1.0)
 	# The lobby names the game (stats and rakeback follow it); the same here.
 	var gid0: String = g.casino_game
 	g.casino_game = bp.game_id()

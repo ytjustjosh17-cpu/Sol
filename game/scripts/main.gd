@@ -592,7 +592,7 @@ func tab_request(i: int) -> void:
 		return   # r7: a computer's sidebar and section keys ask too
 	if not Kit.desktop and Game.night_active() and _stack.any(func(q): return Lazy.is_a(q, Lazy.CASINO_PAGE)):
 		# w4: another tab leaves the casino, and that ends a Casino night: ask, as Back does.
-		Kit.alert("Leave Casino night?", "This visit ends for good; up to %s of your chips becomes cash." % Game.money_short(Game.night_keep()), [
+		Kit.alert("Leave Casino night?", Game.night_leave_words(), [
 			{"text": "Leave", "style": "primary", "call": func(): show_page(i)},
 			{"text": "Stay", "style": "plain"}])
 		return
@@ -1823,7 +1823,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				Game.key_tap(k)
 	elif k.keycode >= KEY_1 and k.keycode <= KEY_9 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed:
 		var i: int = Lazy.script(Lazy.DESK_SIDEBAR).key_section(int(k.keycode - KEY_1) + 1)
-		if not k.echo and not Kit.has_open() and i >= 0 and sidebar.is_shown(i):
+		if not k.echo and not Kit.has_open() and i >= 0 and sidebar.is_shown(i) \
+				and not (sidebar.key_focus != null and sidebar.key_focus.in_game()):   # r8: a slip past a game's own number keys never leaves a paid round
 			tab_request(i)
 	else:
 		handled = false
