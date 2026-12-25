@@ -445,6 +445,7 @@ func _split_more() -> void:
 	pt.free()
 	await _goal_cards()
 	await _service_price()
+	await _buy_in_view()
 	# Races: a lane's number disc (23 across) never sits on the next lane's.
 	var tr = _page("race_page").TrackBack
 	_ok(23.0 * tr.num_scale(16.0) <= 16.0 and tr.num_scale(40.0) == 1.0, "races: thin lanes get smaller number discs (%.2f at 16)" % tr.num_scale(16.0))
@@ -455,6 +456,28 @@ func _split_more() -> void:
 	kit.set_dp_scale(0.0)
 	root.size = Vector2i(390, 844)
 	await _settle(0.4)
+
+
+func _buy_in_view() -> void:
+	## r11: a coin's or share's page opens with Buy and Sell above the tab
+	## bar: its chart gives up height where the screen is short.
+	for c in [[360, 640, 1.0], [360, 640, 1.15], [360, 640, 1.3], [420, 700, 1.0], [420, 700, 1.15], [640, 800, 1.3], [673, 841, 1.0], [673, 841, 1.3], [802, 802, 1.3], [393, 873, 1.0]]:
+		g.ui["text_size"] = c[2]
+		root.size = Vector2i(c[0], c[1])
+		await _settle(0.4)
+		for kd in [["coin", "BTC"], ["share", String(Data.STOCKS[0][0])]]:
+			var p = _page("asset_detail").new(kd[0], kd[1])
+			main._last_push_ms = -100000
+			main.push(p)
+			await _settle(0.8)
+			var foot: float = p._sell.get_global_rect().end.y
+			var bar: float = main._nav.get_global_rect().position.y
+			_ok(foot <= bar - 11.0 and p._chart.size.y >= 88.0, "%s page at %d x %d, text %.2f: Buy and Sell show above the tab bar (%d of %d, chart %d)" % [kd[0], c[0], c[1], c[2], int(foot), int(bar), int(p._chart.size.y)])
+			if c[0] == 393:
+				_ok(absf(p._chart.size.y - 180.0) < 1.0, "and a roomy phone keeps the full chart (%d)" % int(p._chart.size.y))
+			main.pop()
+			await _settle(0.4)
+	g.ui["text_size"] = 1.0
 
 
 func _service_price() -> void:

@@ -32,6 +32,9 @@ Business
 - Rebirth: "45 nodes, including Sol Casino" says what you get more clearly.
 
 My PC and screens
+- Coin and share pages open with Buy and Sell in view on small phones, open folds and at big text. The chart gets shorter to make room.
+- The last line on slots' "Buy bonus" button no longer touches its edge.
+- A trade sheet can no longer stay stuck partly off the screen if a swipe began on its orange warning line.
 - My PC: windows stay where you put them, a taskbar button under a hanging window works, the Start menu closes when the desktop changes size, and Studio opens wide enough.
 - Studio and a Camera take refit when the phone turns. Rebirth's top card shrinks back after turning the phone.
 - Earn: the Service button always shows its price; on narrow screens it goes to two lines.

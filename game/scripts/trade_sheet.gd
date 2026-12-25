@@ -452,7 +452,9 @@ func _update() -> void:
 	var amount := mx * frac
 	_amount = amount
 	var units := amount / p if p > 0.0 else 0.0
-	_warn.visible = false
+	# Set once, at the end: hiding it and showing it again on every tick lost
+	# the finger that was on it, and a swiped sheet stayed where it was.
+	var warn_on := false
 	if mode == "bank_in" or mode == "bank_out":
 		var dep := mode == "bank_in"
 		_have.text = "Cash %s · Saved %s" % [Game.money(Game.cash), Game.money(Game.savings())]
@@ -525,7 +527,7 @@ func _update() -> void:
 			# share then pays less a day. Say so before the buy.
 			var sb := Game.sector_bonus_if(sym, amount)
 			if int(sb["lost"]) > 0 and float(sb["now"]) - float(sb["after"]) >= 0.005:
-				_warn.visible = true
+				warn_on = true
 				_warn_l.text = "All your shares will pay less: sector bonus %s, now %s. Each sector must stay at least %d%% of your shares." % [AssetDetail.bonus_text(float(sb["after"])), AssetDetail.bonus_text(float(sb["now"])), int(round(Data.SHARE_SECTOR_MIN * 100.0))]
 		_go.text = "Buy · " + Game.money_short(amount)
 	else:
@@ -554,7 +556,7 @@ func _update() -> void:
 			if over:
 				warns.append(("Only %s of this %s earns (lock cap)." % [UI.per_h(room), UI.per_h(adds)]) if room > 0.0 else "Lock cap reached: this adds nothing.")
 			warns.append(("Restarts %s lock" if Game.staked(sym) > 0.0 else "Locked for %s") % Plain.hours(Data.STAKE_LOCK_H))
-			_warn.visible = not warns.is_empty()
+			warn_on = not warns.is_empty()
 			_warn_l.text = "\n".join(warns)
 			_after.text = "After: %s %s free · %s locked" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, AssetDetail.qty_pair(Game.staked(sym), units)]
 			_go.text = "Lock · %s %s" % [InvestPage.qty_short(units), sym]
@@ -568,6 +570,7 @@ func _update() -> void:
 			_sub.text = "Becomes %s %s (%s%% fee)" % [InvestPage.qty_short(to_units), to_sym, str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
 			_after.text = "After: %s %s left · %s %s" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, AssetDetail.qty_pair(Game.holding(Game.coins, to_sym), to_units), to_sym]
 			_go.text = "Convert into %s" % String(Data.coin(to_sym)[1])
+	_warn.visible = warn_on
 	_sub.visible = _sub.text != ""   # chips need no line here
 	Page.set_enabled(_go, amount >= 0.01)
 	if not _typing and not _field.has_focus():

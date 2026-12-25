@@ -209,6 +209,16 @@ Round 10:
 - A header that hides a button to make room still counts that button's width
   next time (`RebirthPage._desk_head_fit`), or it comes back every other refresh.
 
+Round 11:
+
+- A coin's or share's page opens with Buy and Sell in view: in one column its
+  chart gives up height, 180 down to 88 (`AssetDetail._chart_fit`). Where even
+  88 is not enough (sideways and short split screens) it stays full and scrolls.
+- A narrow Buy bonus pill shows "18.8× bet" alone; the spin bet comes back
+  before it where it clears the pill's round ends. The price is always whole.
+- Inside a sheet, don't hide and show a line on every tick: a finger on it is lost,
+  and a swiped sheet stays out of place. Set `visible` once, to its final value.
+
 Round 12:
 
 - A page's top and bottom fades follow its scroll's edges and take their colour
