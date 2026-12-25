@@ -34,6 +34,7 @@ Business
 - Rebirth: "45 nodes, including Sol Casino" says what you get more clearly.
 
 My PC and screens
+- Computer: scrolling Stocks or Coin Wallet in My PC no longer leaves a dark bar across the list.
 - Text stays sharp after you turn the phone.
 - Coin and share pages open with Buy and Sell in view on small phones, open folds and at big text. The chart gets shorter to make room.
 - The last line on slots' "Buy bonus" button no longer touches its edge.
