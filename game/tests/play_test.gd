@@ -24,6 +24,7 @@ func _run() -> void:
 	if not desk:
 		await _turned_elsewhere()
 		await _turned_apps()
+		await _rebirth_turned()
 	else:
 		await _pc_windows()
 	await _small_words()
@@ -796,3 +797,31 @@ func _says(n: Node, t: String) -> bool:
 		if (l as Label).text.contains(t):
 			return true
 	return false
+
+
+func _rebirth_turned() -> void:
+	## Rebirth's card, turned sideways with the page open, is as tall as one
+	## opened sideways.
+	for c in [[Vector2i(320, 568), Vector2i(568, 320), 1.0], [Vector2i(390, 844), Vector2i(844, 390), 1.3]]:
+		var tall := []
+		g.ui["text_size"] = c[2]
+		for turned in [true, false]:
+			root.size = c[0] if turned else c[1]
+			kit.relayout()
+			await _settle(0.6)
+			var rp = _page("rebirth_page").new()
+			main._last_push_ms = -100000
+			main.push(rp)
+			await _settle(0.7)
+			root.size = c[1]
+			await _settle(1.0)
+			rp.refresh()
+			await _settle(0.3)
+			tall.append(rp._top_panel.size.y)
+			main._clear_stack()
+			await _settle(0.4)
+		_ok(absf(tall[0] - tall[1]) < 2.0, "Rebirth turned to %s: its card is as tall as when opened so (%d, %d)" % [c[1], int(tall[0]), int(tall[1])])
+	g.ui.erase("text_size")
+	root.size = Vector2i(390, 844)
+	kit.relayout()
+	await _settle(0.5)
