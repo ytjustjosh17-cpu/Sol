@@ -61,6 +61,8 @@
  "reach_test_only=phone-s": 24,
  "reach_test_only=phone-s,land+text=1.3+explore=none": 23,
  "rebirth_test": 253,
+ "round12_test": 71,
+ "round12_test_desktop": 69,
  "saves_test": 283,
  "saves_test_desktop": 301,
  "screens_test": 172,
