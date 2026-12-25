@@ -180,7 +180,7 @@ Two visits of 15 minutes a day, 8 seeds, 130 days, mean run in days:
 | 1 to 8 | 9.79 | 9.79 |
 | 9 to 16 | 8.05 | 8.08 |
 
-The normal and once-a-day robots never rebirth, so the target can't move them. `sitter 200` now runs on seed 1 as well as its usual one.
+The normal and once-a-day robots never rebirth, so the target can't move them. `sitter 200` runs on seeds 1 and 2 as well as its usual one (`sitter 200 2`); seed 2 was the 79 minutes.
 
 ## Round 8: the head start fades while you are away (robot before and after)
 

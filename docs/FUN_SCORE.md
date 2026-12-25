@@ -29,6 +29,34 @@ Read it with care:
 
 What hurt, checked in the code: a rebirth wipes a megaproject whose last stage is still building, days 8 to 14 bring nothing new, one tap in Landfall loses troops, and choices still feel made for you.
 
+**For 1.12.19 and round 10 (bc9a03f), 25 December 2026, six new testers: 78.4 / 100** (43.5 measured, 34.9 panel), against 76.9. A rise of 1.5 is still within the noise. The robot scores 1.12.19 (ca4f915) and round 10 exactly the same on all nine seeds. On seeds 4 to 9 the measured half is 42.8, against 44.2 for 1.12.11, so seeds 1 to 3 went up and the others went down.
+
+| Persona | Hook | Clarity | Progress | Choices | Variety | Juice | Long-term | Tomorrow | Mean |
+|---|---|---|---|---|---|---|---|---|---|
+| Casual phone player | 7 | 6 | 8 | 6 | 7 | 8 | 7 | 7 | 7.00 |
+| Idle-game veteran | 7 | 7 | 8 | 4 | 7 | 8 | 6 | 7 | 6.75 |
+| Strategy fan (Landfall) | 6 | 7 | 8 | 6 | 8 | 7 | 7 | 7 | 7.00 |
+| Gambler (casino) | 5 | 7 | 8 | 6 | 9 | 8 | 7 | 7 | 7.12 |
+| Optimiser | 7 | 8 | 7 | 6 | 8 | 8 | 7 | 7 | 7.25 |
+| Bored friend on day 5 | 8 | 7 | 6 | 6 | 8 | 8 | 6 | 5 | 6.75 |
+| **Mean** | 6.7 | 7.0 | 7.5 | 5.7 | 7.8 | 7.8 | 6.7 | 6.7 | **6.98** |
+
+What moved on the panel: Clarity +0.5, Choices +0.3, Long-term +0.3, Progress -0.3. Choices is still the lowest.
+
+**The new things come in lumps.** Nine seeds, from the 2nd run on: about 47 first-ever things on the day of a rebirth, then 1.3 and 2.3 on the next two days, 5 to 8 a day until day 7, and 13 to 19 a day in a long run's second week. On those two empty days 7 visits in 10 bring nothing new.
+
+### Three ideas (25 December, not built)
+
+None pays more. Each needs the pacing robot before and after: Completion 90% within 0.3 days.
+
+1. **Event days with one rule of their own, on the 2nd and 3rd day after a rebirth.** All nine events are the same six jobs in a new mix (`Data.EVENT_DAYS`). One goal and one rule that lasts the day instead, such as an auction where two quick deals come together and you may take one. Same hour of reward, still at most three a week. (Bored friend, measured.)
+2. **A tree of fewer, bigger steps.** Merge each chain of small nodes into one or two: the same total price, the same total effect, and everything already owned counted in full. The robot had earned about 10% of the tree's points by day 60, spread over 358 of 669 nodes. (Veteran, strategy fan.) The reward cadence and runway metrics count nodes, so they will fall: judge this one by the panel.
+3. **Runs that feel different.** After the first run, stop announcing what you have opened before ("Bank opens" and the like), and let the run plan lead: its rule and its next step first on Earn. Then make the plans differ more, both ways, at the same average pay. Four late runs in five are alike. (Veteran, bored friend.)
+
+Not suggested: a longer time away, a cheaper casino taster and a head start after a rebirth. Testers asked for all three, and each makes the game quicker. Cheaper re-opening was measured and dropped (BALANCE.md).
+
+Small faults they found, checked: the Business table and Compare give two paybacks for one buy near a milestone (8h 52m and 3h 32m; Compare counts the run of buys); mergers are not in Compare; the rebirth line "111 nodes, like Sol Casino" should say "including". Not checked: in Landfall, a player who always taps wins 37% on Easy and 0% on Normal, so a half mark on the troop bar would help.
+
 ## How to run it again
 
 - Measured half: `python3 tools/fun_score.py` (seeds 1, 2 and 3, 60 days each, about 1 to 3 minutes on 4 cores). It prints each metric, its score and `MEASURED n / 50`.
