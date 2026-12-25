@@ -183,7 +183,7 @@ func refresh() -> void:
 		return
 	if _income == null:
 		return
-	_income.set_value(Game.business_per_hour())
+	_income.set_value(Game.business_shown_h())
 	var has := Game.companies() > 0
 	_head.visible = has
 	_actions.visible = has
@@ -958,10 +958,10 @@ func _d_refresh() -> void:
 	_d_boost_btn.tooltip_text = boost_tip
 	# Strip.
 	_d_strip_panel.visible = has
-	var per_hour := Game.business_per_hour()
+	var per_hour := Game.business_shown_h()
 	_d_income.set_value(UI.per_h(per_hour))
 	var away := int(Game.away_steps()["hours_now"])
-	_d_income.tooltip_text = "All companies, per hour, bonuses in\n%s a day · Away: up to %s\n\n%s" % [Game.money_short(per_hour * 24.0), UI.dur(away * 3600.0), _d_income_parts()]
+	_d_income.tooltip_text = "All companies, per hour, bonuses in\n%s a day · Away: up to %s\n\n%s" % [Game.money_short(Game.business_per_hour() * 24.0), UI.dur(away * 3600.0), _d_income_parts()]   # a day: without a Rush, which lasts minutes
 	var building := 0
 	var mgrs := 0
 	var can_mgr := 0
@@ -1156,7 +1156,11 @@ func _d_income_parts() -> String:
 		lines.append("Share dividends %s" % UI.per_h(float(parts.get("div", 0.0))))
 	if float(parts.get("rent", 0.0)) > 0.0:
 		lines.append("Property rent %s" % UI.per_h(float(parts.get("rent", 0.0))))
-	lines.append("All income %s (the status bar)" % UI.per_h(Game.income_per_hour))
+	if Game.video_pay_per_hour() > 0.0:
+		lines.append("Videos %s" % UI.per_h(Game.video_pay_per_hour()))
+	if Game.rush_active():
+		lines.append("Rush, for now %s" % UI.per_h(Game.rush_per_hour()))
+	lines.append("All income %s (the status bar)" % UI.per_h(Game.income_shown_h()))
 	return "\n".join(lines)
 
 

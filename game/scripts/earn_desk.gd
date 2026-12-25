@@ -277,8 +277,7 @@ class GiftPanel extends DeskPanel:
 			(a as Label).visible = fits
 		_line.visible = not fits
 		if not fits:
-			var nb := (box + 1) % rw.size()
-			_line.text = "Day %d: %s · Day %d: %s" % [box + 1, String(rw[box]["label"]), nb + 1, String(rw[nb]["label"])]
+			_line.text = "Day %d: %s · Day %d: %s" % [box + 1, String(rw[box]["label"]), int(st["next_box"]) + 1, String(st["next"])]
 		var ready := bool(st["ready"])
 		_claim.visible = ready
 		if ready:

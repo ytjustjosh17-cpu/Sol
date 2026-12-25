@@ -455,6 +455,8 @@ static func income_tip() -> String:
 			var v := float((parts as Dictionary).get(k[0], 0.0))
 			if v > 0.0:
 				lines.append("%s %s" % [k[1], UI.per_h(v)])
+		if Game.rush_active():
+			lines.append("Rush, for now %s" % UI.per_h(Game.rush_per_hour()))
 		if lines.size() > 1:
 			t += "\n" + "\n".join(lines)
 	return t

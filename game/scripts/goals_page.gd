@@ -334,8 +334,7 @@ func _fit_amounts(st: Dictionary) -> void:
 	if not fits:
 		var rw: Array = st["rewards"]
 		var b := int(st["box"])
-		var nb := (b + 1) % rw.size()
-		_cal_line.text = "Day %d: %s · Day %d: %s" % [b + 1, String(rw[b]["label"]), nb + 1, String(rw[nb]["label"])]
+		_cal_line.text = "Day %d: %s · Day %d: %s" % [b + 1, String(rw[b]["label"]), int(st["next_box"]) + 1, String(st["next"])]
 
 
 func _claim_calendar() -> void:
