@@ -307,6 +307,7 @@ Left (why):
 - An older Sol on a second device can still keep an unpaid bet: closing that would cost honest players on older versions their climb.
 - Clock back an hour plus a move between saved games gives one more free spin draw, and a save damaged by hand can bring back chips: rare.
 - Bets, promotions, trades, recordings and uploads can't be undone with an older copy: on purpose, so nobody can try again for a better result.
+- If your clock went back an hour or more before a bet, or 30 days after one, copies saved since that bet say "Before a bet or promotion" until the clock catches up. The game you are playing is untouched. It is rare and clears itself, and a slip there could let a bet be undone.
 
 ## Web
 
