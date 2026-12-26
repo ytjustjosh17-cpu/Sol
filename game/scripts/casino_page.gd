@@ -334,7 +334,7 @@ static func _fit_name(l: Label, base: int, gid: String) -> void:
 
 
 const CHIPS_FS := 24      # the lobby's chips figure
-const CHIPS_FS_MIN := 17
+const CHIPS_FS_MIN := 13   # scientific numbers ("£9.88e12") on a phone held sideways need it (r18)
 
 
 func _fit_chips() -> void:
@@ -346,7 +346,7 @@ func _fit_chips() -> void:
 	var t := full if UI.caps_font(full).get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, CHIPS_FS).x <= room else Game.money_short(Game.shown_chips())
 	UI.set_display(_chips, t)
 	# The short form in Semibold ("£999Qa") is wider than in Tanker: a size
-	# smaller (never under 17) rather than cut to "£999Q".
+	# smaller (never under 13) rather than cut to "£999Q".
 	var fs := CHIPS_FS
 	while fs > CHIPS_FS_MIN and UI.caps_font(t).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 		fs -= 1

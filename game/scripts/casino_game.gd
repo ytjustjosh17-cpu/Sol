@@ -2395,15 +2395,9 @@ static func fill_chip_row(row: HBoxContainer, denoms: Array, chip: float, save_k
 	if not denoms.has(chip):
 		var keep := saved_bet(save_key)
 		chip = keep if denoms.has(keep) else (denoms[1] if denoms.size() > 1 else denoms[0])
-	# Five 48 px chips, a gap each and the Total pill need 328; a narrower
-	# view (Extra text on a small phone is 320 units) shrinks the chips so the
-	# row, and with it the page, never grows past the screen.
-	var chip_w := clampf(floorf((Kit.column_width() - 64.0 - 8.0 - 4.0 * (denoms.size() - 1)) / float(maxi(1, denoms.size()))), 36.0, 48.0)
 	for i in range(denoms.size()):
 		var v: float = denoms[i]
 		var cb := ChipButton.new(v, i)
-		if not Kit.desktop:
-			cb.custom_minimum_size = Vector2(chip_w, 52)   # five chips and Clear in one row
 		cb.selected = is_equal_approx(v, chip)
 		cb.pressed.connect(func():
 			Kit.haptic("selection")
@@ -2416,7 +2410,22 @@ static func fill_chip_row(row: HBoxContainer, denoms: Array, chip: float, save_k
 					(o as ChipButton).selected = is_equal_approx((o as ChipButton).value, v)
 					o.queue_redraw())
 		row.add_child(cb)
+	fit_chip_row(row)
 	return chip
+
+
+static func fit_chip_row(row: HBoxContainer) -> void:
+	## Five 48 px chips, a gap each and the Total pill need 328; a narrower
+	## view (Extra text on a small phone is 320 units) shrinks the chips so the
+	## row, and with it the page, never grows past the screen. Asked again when
+	## the page is laid out: a table opened sideways kept its wide chips upright (r18).
+	if row == null or Kit.desktop:
+		return
+	var chips := row.get_children().filter(func(c): return c is ChipButton and not c.is_queued_for_deletion())
+	var n := maxi(1, chips.size())
+	var w := clampf(floorf((Kit.column_width() - 64.0 - 8.0 - 4.0 * (n - 1)) / float(n)), 36.0, 48.0)
+	for c in chips:
+		(c as Control).custom_minimum_size = Vector2(w, 52)   # five chips and Clear in one row
 
 
 static func bets_total(bets: Dictionary) -> float:

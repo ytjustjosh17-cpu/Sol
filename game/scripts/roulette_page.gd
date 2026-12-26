@@ -241,6 +241,7 @@ func board_least() -> float:
 func layout_changed_game(land: bool) -> void:
 	## Sideways the result line and the tabs go to the side column, under the
 	## chips, so the mat gets the whole height.
+	fit_chip_row(_chip_row)
 	if _top == null:
 		return
 	_set_full(_wants_full(land))

@@ -273,12 +273,24 @@ func _arrange() -> void:
 		_make_table(lw)
 	# Cards: as many across as fit at CARD_MIN, sharing the row.
 	var inner := lw - 2.0 * DeskPanel.PAD
-	var cols := clampi(int((inner + 12.0) / (CARD_MIN + 12.0)), 1, 6)
-	if _grid.columns != cols:
-		_grid.columns = cols
 	if absf(inner - _grid_w) >= 1.0:
 		_grid_w = inner
 		refresh()
+	_fit_cards()
+
+
+func _fit_cards() -> void:
+	## A card with long figures needs more than CARD_MIN (249 of 240): counted
+	## at 240, one card too many ran the page past the window's edge at some
+	## widths (r18).
+	if _grid_w <= 0.0:
+		return
+	var least := CARD_MIN
+	for c in _cards.values():
+		least = maxf(least, ceilf((c as Control).get_combined_minimum_size().x))
+	var cols := clampi(int((_grid_w + 12.0) / (least + 12.0)), 1, 6)
+	if _grid.columns != cols:
+		_grid.columns = cols
 
 
 func _place_in(n: Control, to: VBoxContainer) -> void:
@@ -424,6 +436,7 @@ func _refresh_cards() -> void:
 		_grid.move_child(c, at)
 		at += 1
 		c.update(_card_line(i))
+	_fit_cards()
 
 
 func _refresh_next() -> void:

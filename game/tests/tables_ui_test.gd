@@ -267,7 +267,10 @@ func _play_by_strategy(bp) -> void:
 	while bp._bj.phase == "player" and guard < 12:
 		guard += 1
 		var h: Dictionary = bp._bj.current_hand()
-		var mv := BlackjackMath.basic_strategy(h["cards"], bp._bj.dealer_up(), bp._bj.can_double(), bp._bj.can_split())
+		# As the game's own hint: only a move the chips can still pay for (a
+		# double after a split was refused, and the hand waited for ever).
+		var can_pay: bool = float(h["bet"]) <= g.chips() + 0.001
+		var mv := BlackjackMath.basic_strategy(h["cards"], bp._bj.dealer_up(), can_pay and bp._bj.can_double(), can_pay and bp._bj.can_split())
 		var b: Button = {"hit": bp._hit_b, "stand": bp._stand_b, "double": bp._double_b, "split": bp._split_b}[mv]
 		bp._hold_until = 0   # deliberate moves, not a double tap
 		b.pressed.emit()

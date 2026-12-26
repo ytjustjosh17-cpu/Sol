@@ -273,6 +273,7 @@ func board_least() -> float:
 func layout_changed_game(land: bool) -> void:
 	## Sideways (or a computer's rail) the result line, the tabs and the
 	## jackpot line go to the side column, so the felt gets the height.
+	fit_chip_row(_chip_row)
 	if _top == null:
 		return
 	_set_full(_wants_full(land))
