@@ -1274,7 +1274,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
 		var guard := int(a.get("guard_ms", OPEN_GUARD_MS))
-		var pays := spends(String(a.get("text", "")))
+		var pays := a.has("live") or spends(String(a.get("text", "")))
 		b.pressed.connect(func():
 			if just_opened(root, guard) or (pays and second_tap(root)):
 				return   # the second tap of the double tap that opened it
