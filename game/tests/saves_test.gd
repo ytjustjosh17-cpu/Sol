@@ -47,6 +47,7 @@ func _run() -> void:
 	_bad_slots()
 	await _file_cancel()
 	await _old_saves()
+	_late_saves()
 	_clean_reload()
 	_r7_lost_game()
 	_r7_copies()
@@ -1269,6 +1270,83 @@ func _old_saves() -> void:
 			_put(g.SAVE_PATH, JSON.stringify(cd))
 			g.load_game()
 			_ok(cas_ok and g.load_notice == "" and float(g.casino_game_stats("classic").get("rounds", 0.0)) == 1.0 and g.rake_total() > 0.0, "%s: the casino opens, plays and saves with no repair (%s)" % [tag, g.load_notice])
+	_fresh_device()
+
+
+func _late_saves() -> void:
+	## Round 18: a save from each later version whose format really changed
+	## (v43 to v57), written by that version's own code after a rebirth and
+	## trimmed (no price history, four videos). fixtures/saves/late_vNN.json:
+	## {"save", "seen"}, seen being what that version itself showed.
+	var files: Array = []
+	for f in DirAccess.get_files_at("res://tests/fixtures/saves/"):
+		if f.begins_with("late_v") and f.ends_with(".json"):
+			files.append(f)
+	_ok(files.size() >= 7, "later old saves: %d fixture files found" % files.size())
+	for f in files:
+		var ver := int(String(f).get_slice("_v", 1))
+		var o: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/saves/" + String(f)))
+		var fd: Dictionary = o["save"]
+		var seen: Dictionary = o["seen"]
+		var tag := "old v%d save" % ver
+		if ver == 52:
+			fd["lf"]["size"] = "large"   # as if picked in Landfall: small is the default map anyway
+		_fresh_device()
+		_put(g.SAVE_PATH, JSON.stringify(fd))
+		g.test_clock_s = 0.0
+		g.test_clock_s = float(fd["saved_at"]) - g.now()   # no time away; its loan, locks and gifts keep their dates
+		g.load_game()
+		_ok(int(fd["version"]) == ver and g.load_notice == "" and int(g.to_dict()["version"]) == g.SAVE_VERSION, "%s: loads with no notice (%s)" % [tag, g.load_notice])
+		var near := func(a: float, b: float) -> bool: return absf(a - b) <= maxf(1.0, absf(b) * 0.001)
+		_ok(near.call(g.cash, float(seen["cash"])) and near.call(g.chips(), float(seen["chips"])) and near.call(float(g.bank["saved"]), float(fd["bank"]["saved"])), "%s: cash, chips and savings are what it showed" % tag)
+		_ok(float(seen["loan_owed"]) > 0.0 and near.call(g.loan_owed(), float(seen["loan_owed"])), "%s: owes the same on its loan (%.0f, was %.0f)" % [tag, g.loan_owed(), float(seen["loan_owed"])])
+		var stages := true
+		for id in fd["biz"].keys():
+			stages = stages and g.biz.has(id) and int(g.biz[id]["stage"]) == int(fd["biz"][id]["stage"])
+		_ok(stages and g.biz.size() == fd["biz"].size() and g.props_owned() == fd["props"].size(), "%s: every company keeps its stage, and every property stays" % tag)
+		# The tree: nothing owned is lost, and spare points buy at least as
+		# much (v50 put points and prices on a smaller scale).
+		var spare := float(seen["tree_spare"])
+		if ver < 50:
+			spare = ceilf(spare * Data.RBP_TREE_X / float(Data.RBP_SCALE) - 1e-9)
+		_ok(g.rebirth["nodes"].keys().size() == fd["rebirth"]["nodes"].size() and g.rebirths() == int(fd["rebirth"]["count"]) and (g.rbp_free() == int(spare) if ver < 50 else g.rbp_free() >= int(spare)), "%s: keeps its %d tree nodes and its %d spare points (%d)" % [tag, fd["rebirth"]["nodes"].size(), int(spare), g.rbp_free()])
+		var kept := true
+		for r in fd["rewards"]:
+			kept = kept and g.rewards.any(func(x): return x["key"] == r["key"] and is_equal_approx(float(x["amount"]), float(r["amount"])))
+		for a in fd["achieved"].keys():
+			kept = kept and g.achieved.has(a) and (fd["rewards"].any(func(x): return x["key"] == "ach:" + String(a)) or not g.rewards.any(func(x): return x["key"] == "ach:" + String(a)))
+		_ok(kept and g.days_played() == int(seen["days"]) and int(g.calendar["day"]) == int(fd["calendar"]["day"]) and int(g.calendar["box"]) == int(fd["calendar"]["box"]), "%s: rewards wait at the same amounts, none comes again, days and today's gift stay" % tag)
+		var edits := true
+		for i in fd["videos"].size():
+			var v0: Dictionary = fd["videos"][i]
+			if String(v0["state"]) == "editing" and ver < 49:
+				edits = edits and near.call(float(g.videos[i]["left"]), float(v0["left"]) * 0.5)
+		_ok(edits and g.videos.size() == fd["videos"].size(), "%s: its videos stay, an edit under way takes the new, shorter time" % tag)
+		if ver == 52:
+			_ok(str(g.lf["map"]) == "archipelago", "%s: Landfall's map size became its map" % tag)
+		var c1: float = g.cash
+		var n1: float = g.net_worth()
+		var p1: int = g.rbp_free()
+		g.save_game()
+		g.load_game()
+		_ok(g.load_notice == "" and near.call(g.cash, c1) and near.call(g.net_worth(), n1) and g.rbp_free() == p1, "%s: saved and opened again, the same money and points" % tag)
+	# Another game with as many tree nodes, but dearer ones: its spare points
+	# were worked out from the last game's tree (a save slot, an older copy or
+	# a backup code), so they could read below zero, or too many to spend.
+	var two: Array = []
+	for ver in [53, 54]:
+		var o2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/saves/late_v%d.json" % ver))
+		_fresh_device()
+		_put(g.SAVE_PATH, JSON.stringify(o2["save"]))
+		g.test_clock_s = 0.0
+		g.test_clock_s = float(o2["save"]["saved_at"]) - g.now()
+		g.load_game()
+		two.append([g.backup_code(), int(o2["seen"]["tree_spare"]), g.rebirth["nodes"].size()])
+	_ok(two[0][2] == two[1][2], "tree points: the two games own as many nodes (%d and %d)" % [two[0][2], two[1][2]])
+	for i in [0, 1, 0]:
+		var back: bool = g.restore_code(String(two[i][0]))
+		_ok(back and g.rbp_free() == two[i][1], "tree points: a backup code brings its own spare points, not the last game's (%d, should be %d)" % [g.rbp_free(), two[i][1]])
+	g.test_clock_s = 0.0
 	_fresh_device()
 
 
