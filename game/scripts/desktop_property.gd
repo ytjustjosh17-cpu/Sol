@@ -599,6 +599,7 @@ class HomeCard extends PanelContainer:
 		_line = UI.label("", Kit.fs_caption(), UI.sub())
 		_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		gh.add_child(_line)
+		Kit.watch(self)
 		_btn = DeskUI.button("", "secondary")
 		_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_btn.clip_text = true
@@ -615,7 +616,8 @@ class HomeCard extends PanelContainer:
 			if _btn != null and _btn.is_visible_in_tree() and _btn.get_global_rect().has_point(get_global_transform() * (e as InputEventMouseButton).position):
 				return   # w4: the card's own upgrade button: it acts, the card doesn't open too
 			accept_event()
-			open.emit(index)
+			if not Kit.stray(self):
+				open.emit(index)
 
 	func update(extra: String) -> void:
 		if not Game.prop_owned(index):

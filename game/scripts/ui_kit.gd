@@ -682,9 +682,10 @@ func _on_node_added(n: Node) -> void:
 		b.set_meta("kit_hooked", true)   # rows re-added to a list would stack hooks
 		if not (desktop and _in_button(b)):
 			b.mouse_filter = Control.MOUSE_FILTER_PASS
+		_btns[b.get_instance_id()] = true
 		b.button_down.connect(func():
 			_down_btn = b
-			if _too_soon(b):
+			if _too_soon(b) or (_tap_live and _stray(b)):
 				dragged = true
 				_cancel_press())
 		if not b.has_theme_stylebox_override("disabled") and b.has_theme_stylebox_override("normal"):
@@ -745,6 +746,9 @@ static func _desk_hover_in(b: BaseButton) -> void:
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		_press_ms = Time.get_ticks_msec()
+		_note_press(e.position, e.pressed)
+	elif e is InputEventMouseButton:
+		_taps.clear()   # the wheel moved the page on purpose: what is there now is what you aim at
 	if desktop:
 		# A mouse: a click that moves a little is still a click, and wheels scroll.
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -774,6 +778,133 @@ func _input(e: InputEvent) -> void:
 		if e.position.distance_to(_press_pos) > DRAG_PX:
 			dragged = true
 			_cancel_press()
+			if not _taps.is_empty():
+				_taps.pop_back()   # a scroll, not a tap
+
+
+# ---- the second tap of a double tap (round 13) ----------------------------------
+# One rule for every button: a tap close behind another, on the same spot, only
+# presses a button that was already there to press at the first tap. A page,
+# sheet, card or row that has just come under the finger takes nothing. The
+# same button again (Buy one unit, twice) and the button next to it work at
+# once, as does any tap elsewhere. doubletap_test tries every button.
+const STRAY_MS := 600        # a slow double tap is 0.4 to 0.6 s
+const NOTE_GAP_MS := 40      # an auto clicker: not every click looks round
+var _btns := {}              # every button made, and what watch() adds, by id
+var _taps: Array = []        # the presses of the last STRAY_MS: {ms, pos, near, hit, words, rect, over}
+var _tap_live := false       # the button going down now is under a finger or mouse, not a key
+
+
+func _note_press(pos: Vector2, down: bool) -> void:
+	_tap_live = down
+	if not down:
+		return
+	var t := Time.get_ticks_msec()
+	while not _taps.is_empty() and t - int(_taps[0]["ms"]) > STRAY_MS:
+		_taps.pop_front()
+	if not _taps.is_empty() and t - int(_taps.back()["ms"]) < NOTE_GAP_MS and pos.distance_to(_taps.back()["pos"]) < SAME_SPOT:
+		return
+	var near := {}
+	for id in _btns.keys():
+		var b := instance_from_id(id) as Control
+		if b == null:
+			_btns.erase(id)
+		elif b.is_visible_in_tree():
+			var r := b.get_global_rect()
+			if r.grow(SAME_SPOT).has_point(pos):
+				near[id] = r
+	_taps.append({"ms": t, "pos": pos, "near": near, "hit": 0, "words": "", "rect": Rect2(),
+		"over": _stack.back()["root"].get_instance_id() if not _stack.is_empty() and is_instance_valid(_stack.back()["root"]) else 0})
+
+
+func watch(c: Control) -> void:
+	## For something that isn't a button but does something when tapped (it
+	## reads gui_input itself): watch it once made, then ask stray() on a tap.
+	_btns[c.get_instance_id()] = true
+
+
+func stray(c: Control) -> bool:
+	## True when the tap on c now is the second of a double tap that was on
+	## something else: c does nothing then.
+	return _stray(c)
+
+
+func same_spot_again(ms: int) -> bool:
+	## The last two taps were on one spot, this close together (a double tap);
+	## a tap on another button between them makes it a new one.
+	if _taps.size() < 2:
+		return false
+	var a: Dictionary = _taps[-2]
+	var b: Dictionary = _taps[-1]
+	return int(b["ms"]) - int(a["ms"]) < ms and (b["pos"] as Vector2).distance_to(a["pos"]) < SAME_SPOT
+
+
+func _stray(b: Control) -> bool:
+	## b is going down: did it only just come under the finger?
+	if _taps.is_empty():
+		return false
+	var now: Dictionary = _taps.back()
+	for t in _taps:
+		if t == now or _press_pos.distance_to(t["pos"]) >= SAME_SPOT:
+			continue
+		if not _was_there(b, t):
+			return true
+	if int(now["hit"]) == 0:
+		now["hit"] = b.get_instance_id()
+		now["words"] = _job(b)
+		now["rect"] = b.get_global_rect()
+		now["layer"] = _tap_layer(b)
+		now["row"] = b.get_meta("tap_id", "")
+	return false
+
+
+func _was_there(b: Control, t: Dictionary) -> bool:
+	## Would the earlier tap t, on this very spot, have pressed b?
+	var id := b.get_instance_id()
+	var hit := int(t["hit"])
+	if hit == id:
+		return b.get_meta("tap_id", "") == t["row"]   # a row used again for something else (meta "tap_id")
+	if hit != 0:
+		var r: Rect2 = t["rect"]
+		if b.get_global_rect().is_equal_approx(r) and _job(b) == String(t["words"]):
+			return true   # a list built again after a buy: the same row's same button
+		if r.has_point(_press_pos):
+			var a := instance_from_id(hit) as Node
+			if a == null or not (a.is_ancestor_of(b) or b.is_ancestor_of(a)):
+				return false
+		if _tap_layer(b) != int(t["layer"]):
+			return false
+	elif int(t["over"]) != 0 and _tap_layer(b) != int(t["over"]):
+		return false   # that tap was on a pop-up (its dim closes it)
+	return (t["near"] as Dictionary).has(id) and (t["near"][id] as Rect2).has_point(_press_pos)
+
+
+static func _tap_layer(n: Node) -> int:
+	## The page, window or pop-up a button is on.
+	while n.get_parent() != null:
+		if n.has_meta("tap_layer") or n.get_parent() is CanvasLayer:
+			return n.get_instance_id()
+		n = n.get_parent()
+	return n.get_instance_id()
+
+
+static func _job(b: Control) -> String:
+	## What a button is for: its own words and, when they are few ("Buy"),
+	## those beside it, without the numbers. (Not a whole list's.)
+	var t := String(b.get_meta("tap_id", "")) + "|" + _words_in(b)
+	if t.length() < 14 and b.get_parent().find_children("*", "BaseButton", true, false).size() <= 3:
+		t += _words_in(b.get_parent())
+	return t
+
+
+static func _words_in(c: Node) -> String:
+	var t := ""
+	for n in [c] + c.find_children("*", "Label", true, false):
+		if n is Button or n is Label:
+			t += String(n.get("text")) + "|"
+	for d in "0123456789.,":
+		t = t.replace(d, "")
+	return t
 
 
 const PAGE_GUARD_MS := 450   # as long as main.push drops a second page for
@@ -826,14 +957,14 @@ func _cancel_press() -> void:
 		return
 	var b := _down_btn
 	_cancelled.append(b)
-	b.disabled = true
+	# (r13) As the engine cancels a press when a list scrolls. It was disabled
+	# and enabled again, and then its next press went unannounced (no
+	# button_down), so nothing here could cancel that one.
+	b.notification(Control.NOTIFICATION_SCROLL_BEGIN)
 	b.create_tween().tween_property(b, "scale", Vector2.ONE, Motion.d(0.15))
 
 
 func _restore() -> void:
-	for b in _cancelled:
-		if is_instance_valid(b):
-			b.disabled = false
 	_cancelled.clear()
 
 

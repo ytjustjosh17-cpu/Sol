@@ -511,7 +511,7 @@ func _desk_claim(metric) -> void:
 		for t in grp["tiers"]:
 			if t["done"] and not t["claimed"]:
 				ids.append(String(t["id"]))
-		if ids.is_empty() or Time.get_ticks_msec() - _claim_ms < 300:
+		if ids.is_empty() or Time.get_ticks_msec() - _claim_ms < ClaimList.CLAIM_GAP_MS:
 			return
 		_claim_ms = Time.get_ticks_msec()
 		var got := 0.0
@@ -523,7 +523,7 @@ func _desk_claim(metric) -> void:
 
 
 func _desk_claim_all() -> void:
-	if Time.get_ticks_msec() - _claim_ms < 300:
+	if Time.get_ticks_msec() - _claim_ms < ClaimList.CLAIM_GAP_MS:
 		return
 	_claim_ms = Time.get_ticks_msec()
 	_desk_paid(Game.claim_all("ach"), _all_b.get_global_rect().get_center())

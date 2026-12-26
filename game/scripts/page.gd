@@ -22,6 +22,7 @@ const HEADER_H := 56.0
 
 func _init(t := "", _back := false) -> void:   # _back: pushed pages pass true (rule R10)
 	title = t
+	set_meta("tap_layer", true)
 
 
 func _ready() -> void:

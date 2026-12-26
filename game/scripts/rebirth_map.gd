@@ -188,6 +188,7 @@ static func dashes(pts: PackedVector2Array) -> PackedVector2Array:
 
 
 func _init(on_desk := false) -> void:
+	Kit.watch(self)
 	_prepare()
 	custom_minimum_size = Vector2(0, 420)
 	clip_contents = true
@@ -644,7 +645,7 @@ func _gui_input(e: InputEvent) -> void:
 			else:
 				if _mini_drag:
 					_mini_drag = false
-				elif _press and not _dragging and _touches.size() < 2:
+				elif _press and not _dragging and _touches.size() < 2 and not Kit.stray(self):
 					_tap(e.position)
 				_press = false
 				if desk:

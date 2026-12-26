@@ -262,8 +262,9 @@ func _top_row() -> void:
 	_rk_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	_rk_box.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_rk_box.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed and not Kit.stray(_rk_box):
 			RakebackSheet.open())
+	Kit.watch(_rk_box)
 	# The sign: the casino's name in neon, the jackpot under it.
 	_sign = Sign.new()
 	_sign.size_flags_horizontal = Control.SIZE_EXPAND_FILL

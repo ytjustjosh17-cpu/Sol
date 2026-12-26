@@ -105,6 +105,14 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
   for `Kit.PAGE_GUARD_MS` (450 ms) a new page ignores a press within
   `Kit.SAME_SPOT` (60) of the tap that opened it, and on a computer the same
   key again. Any other press works at once, and drags still scroll.
+- The same rule for everything (round 13, `Kit._stray`): for `Kit.STRAY_MS`
+  (600 ms) after a tap, another on the same spot presses only a button that was
+  already there to press. A sheet, card, page or row that has just come under
+  the finger takes nothing; the same button, the one beside it and any tap
+  elsewhere work at once. New buttons get it by themselves. Something that reads
+  `gui_input` itself calls `Kit.watch(c)` once made and asks `Kit.stray(c)` on a
+  tap. A button used again for another thing (a list's row) sets meta `tap_id`;
+  a new kind of window sets meta `tap_layer`.
 - A money slider (`TradeSheet.AmountSlider`) waits for the finger's way: across
   sets the amount, up or down scrolls the sheet, a tap sets it on release.
 - If the window crosses an edge with pages open (unfold, split screen), the
