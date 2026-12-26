@@ -19,6 +19,7 @@ func _run() -> void:
 	main = root.get_child(root.get_child_count() - 1)
 	await _cloud_words_wait()
 	await _update_waits()
+	await _nothing_saved_holds()
 	await _cards_stay_home()
 	await _keep_which()
 	await _climb_paid_once()
@@ -214,6 +215,130 @@ func _update_waits() -> void:
 	DirAccess.remove_absolute(dir)
 	for x in [up.APK_PATH, up.APK_META]:   # left behind, the next suite's 9.9.9 looked downloaded already
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(x))
+	await _at(0)
+
+
+func _waits() -> bool:
+	return root.get_node("Updater").must_wait()
+
+
+func _nothing_saved_holds() -> void:
+	## "Finish your round first" is only ever about something open now: what a
+	## kill, an old version or another game left in a save holds no update.
+	var up = root.get_node("Updater")
+	up._in_place = kit.desktop
+	var lost := {}   # what was on -> the save a kill leaves then
+	_wipe_slots()
+	_casino_game()
+	g._pc_grant(["landfall", "camera"])
+	for gid in ["crash", "tower", "blackjack", "classic"]:
+		var lob = await _lobby()
+		var pg = await _table(lob, gid)
+		match gid:
+			"crash":
+				pg._cm = FixedCrash.new()
+				pg._on_go()
+				pg._round["crash"] = 1.0e6
+			"tower":
+				pg._on_go()
+			"blackjack":
+				for i in 20:   # (a natural ends at once)
+					pg._hold_until = 0
+					if pg._bj.phase == "player":
+						break
+					pg._on_deal()
+					await create_timer(1.5).timeout
+			"classic":
+				pg.buy_bonus(1000.0)
+				await create_timer(0.5).timeout
+		await create_timer(1.1).timeout   # (the same save again within a second is skipped)
+		g.save_game()
+		lost[gid] = FileAccess.get_file_as_string(g.SAVE_PATH)
+		if gid in ["crash", "blackjack"]:
+			_ok(_waits(), "update: %s in play: it waits" % gid)
+		if gid == "crash":
+			pg._cash_out()
+			await create_timer(0.5).timeout
+			_ok(not _waits(), "update: crash cashed out, still at the table: free")
+			pg._hold_until = 0
+			pg._on_go()
+			pg._round["crash"] = 1.0e6
+		_leave(lob)
+		await create_timer(1.0).timeout
+		_ok(not _waits(), "update: %s, its page gone: free" % gid)
+	await _at(0)
+	var d: Dictionary = JSON.parse_string(lost["crash"])
+	_ok(d["ui"].has("crash_round"), "update: (setup) a kill mid-climb leaves the round in the save")
+	d["casino"]["night"] = 2
+	d["casino"]["night_given"] = 1.0e5
+	lost["a Casino night"] = JSON.stringify(d)
+	d = JSON.parse_string(lost["crash"])
+	d["ui"]["crash_round"] = "old"
+	d["ui"]["tower_round"] = 7
+	lost["odd rounds from another version"] = JSON.stringify(d)
+	# My PC: a match paused, its box up, over, and its window closed or put away.
+	g.lf_set_tutorial_seen()
+	var app = await _landfall()
+	await create_timer(1.1).timeout
+	g.save_game()
+	lost["a Landfall match"] = FileAccess.get_file_as_string(g.SAVE_PATH)
+	_ok(not (JSON.parse_string(lost["a Landfall match"])["lf"]["open"] as Dictionary).is_empty(), "update: (setup) a kill mid-match leaves the match in the save")
+	app.sim.paused = true
+	_ok(_waits(), "update: a paused match on screen still waits (a restart would lose it)")
+	app.ask_before_going()
+	app.leave_match()
+	await create_timer(1.0).timeout
+	_ok(not _waits(), "update: ...and leaving it frees the update")
+	await _at(0)
+	app = await _landfall()
+	app.finish()
+	await create_timer(0.3).timeout
+	_ok(app.phase == "end" and not _waits(), "update: a finished match, its card up: free")
+	await _at(0)
+	app = await _landfall()
+	await _at(0)   # gone from My PC by a tab, no Leave
+	_ok(is_instance_valid(app) and app.phase == "play" and app.is_inside_tree() or not _waits(), "update: a match whose page is gone: free")
+	if is_instance_valid(app) and app.is_inside_tree() and app.phase == "play":
+		print("NOTE  the match is kept open behind the other page")
+		app.leave_match()
+		await create_timer(1.0).timeout
+		_ok(not _waits(), "update: and closing it frees the update")
+	# A recording.
+	main.open_pc("camera")
+	await create_timer(1.0).timeout
+	var cam = null
+	for n in main.find_children("*", "", true, false):
+		if n is AppWindow and n.is_visible_in_tree() and String((n.get_script() as Script).resource_path).ends_with("pc_camera.gd"):
+			cam = n
+	cam._start_take()
+	for i in 80:
+		await create_timer(0.1).timeout
+		if cam.game != null and cam.game.playing():
+			break
+	_ok(cam.game != null and cam.game.playing() and _waits(), "update: a recording: it waits")
+	await create_timer(1.1).timeout
+	g.save_game()
+	lost["a recording"] = FileAccess.get_file_as_string(g.SAVE_PATH)
+	cam.close_requested.emit()
+	await create_timer(1.0).timeout
+	_ok(not _waits(), "update: its window closed: free")
+	await _at(0)
+	# Each of those saves opened as another game, which settles nothing by itself.
+	var n := 0
+	for what in lost.keys():
+		n += 1
+		d = JSON.parse_string(lost[what])
+		d["started_at"] = float(d["started_at"]) - 100000.0 * n
+		var dir := ProjectSettings.globalize_path(g.slot_dir_of(2))
+		DirAccess.make_dir_recursive_absolute(dir)
+		var f := FileAccess.open(g.slot_dir_of(2) + "save.json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(d))
+		f.close()
+		var why: String = g.switch_slot(2)
+		await create_timer(0.3).timeout
+		_ok(why == "" and absf(g.started_at - float(d["started_at"])) < 1.0 and not _waits(), "update: a save left with %s holds nothing back (%s)" % [what, why])
+		_wipe_slots()
+	up._in_place = false
 	await _at(0)
 
 
