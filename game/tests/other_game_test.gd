@@ -119,7 +119,7 @@ func _figures() -> Dictionary:
 # before anything reads it. Anything else left over from another game fails.
 const DEVICE := ["_screen", "last_tap_at", "_last_buy_at", "_tap_tokens", "_tap_ms", "last_sun", "_guard",
 	"_save_soon", "_hist_timer", "_market_timer", "_casino_scan_ms", "_gm_frame", "_sb_frame", "_wear_sig", "_twist_hour",
-	"_demand_seen_w", "_jobs_ms", "_pushed_s", "_goals_was", "_inc_plain", "_inc_x"]
+	"_demand_seen_w", "_jobs_ms", "_pushed_s", "_seen_was", "_goals_was", "_inc_plain", "_inc_x"]
 
 
 func _memory() -> Dictionary:
