@@ -2,8 +2,8 @@ extends "res://tests/round17b_test.gd"
 ## Round 18: the game with its settings changed: every setting is kept through
 ## a restart, a restore, a new game, a reset and a rebirth; big text and
 ## scientific numbers never push a page past the screen or cut its words.
-##   godot --headless --path game -s res://tests/round18_test.gd               (phone)
-##   godot --headless --path game -s res://tests/round18_test.gd -- --desktop  (PC)
+##   godot --headless --path game -s res://tests/round18b_test.gd               (phone)
+##   godot --headless --path game -s res://tests/round18b_test.gd -- --desktop  (PC)
 
 const SETS := {"tap_buzz": true, "sci": true, "news_quiet": true, "keep_awake": true, "rotate": false, "vol": 0.0, "vol_fx": 0.25,
 	"vol_ui": 0.0, "text_size": 1.15, "cas_mute": true, "auto_fx_off": true, "auto_idle": true}
