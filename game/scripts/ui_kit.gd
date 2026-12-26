@@ -1754,6 +1754,11 @@ func _refit_sheets_now() -> void:
 func _scroll_tall(panel: Control, col: Control, geo: Dictionary, width: float, avail: float) -> void:
 	## A card taller than the screen: its text scrolls, and its buttons move to
 	## a strip pinned below the scroll, so the way out is always in view.
+	# Moving them drops the keyboard's place: a tall window on a computer
+	# opened (or shrank) with nothing lit (r18). Given back at the end.
+	var held: Control = get_viewport().gui_get_focus_owner() if desktop else null
+	if held != null and not panel.is_ancestor_of(held):
+		held = null
 	var sc := ScrollContainer.new()
 	sc.scroll_deadzone = 10
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1814,6 +1819,8 @@ func _scroll_tall(panel: Control, col: Control, geo: Dictionary, width: float, a
 		sc.get_v_scroll_bar().value_changed.connect(func(_v: float): _sync_tall_fade(sc))
 		sc.get_v_scroll_bar().changed.connect(func(): _sync_tall_fade(sc))
 	_size_tall(sc, acts, width, avail)
+	if held != null and is_instance_valid(held) and held.is_visible_in_tree():
+		held.grab_focus()
 
 
 func _sync_tall_fade(sc: ScrollContainer) -> void:

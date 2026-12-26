@@ -211,8 +211,10 @@ func refresh() -> void:
 		_casino_row.set_texts("Casino night", "A free pile of chips, one visit", "")
 	elif open:
 		# A very narrow row (a fold's cover): the amount without "Chips".
+		# So does a small phone with scientific numbers: "Free spin ready" was cut (r18).
 		var narrow := Kit.narrow()
-		_casino_row.set_texts("Casino", "Free spin ready" if Game.wheel_ready() else "", (("" if narrow else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
+		var long := Kit.screen().x < 380.0 and Game.money_short(Game.chips()).length() > 7
+		_casino_row.set_texts("Casino", "Free spin ready" if Game.wheel_ready() else "", (("" if narrow or (long and Game.wheel_ready()) else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
 		_casino_row.sub_l.add_theme_color_override("font_color", UI.GOLD if Game.wheel_ready() else UI.SUB)
 		_casino_row.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
 		# A clipped wrapping label is 1 px high: narrow rows wrap and grow instead.
