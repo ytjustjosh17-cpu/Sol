@@ -482,10 +482,11 @@ const REAL_WORDS := {"income": "Company income +%s", "rent": "Rent +%s", "div": 
 	"speed": "Expansions %s quicker", "deals": "Deals come %s sooner"}
 
 
-# Mining and dividends can sit at the game's limit, where more adds nothing
+# Mining, dividends and locked coins can sit at the game's limit, where more adds nothing
 # until companies earn more: [a whole branch's row, after a node's own gain].
 const HELD := {"mine": ["mining at its limit now", " once it's off its limit"],
-	"div": ["dividends at their limit now", " once they're off their limit"]}
+	"div": ["dividends at their limit now", " once they're off their limit"],
+	"stake": ["locked coins at their limit now", " once they're off their limit"]}
 
 
 static func held(real: Dictionary, k: String) -> bool:

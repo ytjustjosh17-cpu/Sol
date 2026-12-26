@@ -2330,7 +2330,7 @@ func _compare_run(o: Array) -> Dictionary:
 	if String(o[1]) != "open":
 		return {}
 	var up := open_payback(id)
-	return {"what": "New, with %d units" % int(up["units"]), "gain": up["first"], "run_n": up["units"], "run_price": up["price"], "run_to": up["units"]}
+	return {"what": "New, with %d units" % int(up["units"]), "gain": open_income_preview(id), "run_n": up["units"], "run_price": up["price"], "run_to": up["units"]}
 
 
 func _compare_what(o: Array) -> String:
@@ -4329,7 +4329,8 @@ func part_gain_text(id: String) -> String:
 				return "+%s%s mining%s · power %s%%" % [money_short(g), ph, capt, sh]
 			return "Power %s%% of mining%s" % [sh, capt]
 	if id == "cpu" and g < 0.01 and app_installed("editor"):
-		return "Edits %d%% faster" % int(round(Data.VID_EDIT_CPU * 100.0))
+		# Of today's speed: 20 points on top of the levels and cards you have.
+		return "Edits %d%% faster" % int(round(Data.VID_EDIT_CPU / edit_speed_cool() * 100.0))
 	if id == "gpu" and g < 0.01 and miner_up_level("cool") < miner_up_max("cool") and rigs_total() < miner_up_need("cool"):
 		# D7: at the cap a card adds nothing, but it brings cooling closer.
 		var more := miner_up_need("cool") - rigs_total()
@@ -5039,8 +5040,11 @@ func editing_count() -> int:
 
 func edit_speed() -> float:
 	## How fast edits run: processor and graphics cards help, a hot PC slows it.
-	var s := 1.0 + Data.VID_EDIT_CPU * float(part_level("cpu")) + Data.VID_EDIT_GPU * float(mini(part_level("gpu"), Data.VID_EDIT_GPU_MAX))
-	return s * ((1.0 - Data.HOT_SLOW) if pc_hot() else 1.0)
+	return edit_speed_cool() * ((1.0 - Data.HOT_SLOW) if pc_hot() else 1.0)
+
+
+func edit_speed_cool() -> float:
+	return 1.0 + Data.VID_EDIT_CPU * float(part_level("cpu")) + Data.VID_EDIT_GPU * float(mini(part_level("gpu"), Data.VID_EDIT_GPU_MAX))
 
 
 static func edit_base_s(length: int) -> float:
@@ -7125,6 +7129,10 @@ func _pay_dividends() -> void:
 	var v := dividends_per_hour() * float(hours)
 	if v <= 0.0:
 		return
+	var parts := {}   # each share's own part, before any buy moves the rates (at the cap a bit was left in cash)
+	if div_reinvest:
+		for sym in shares.keys():
+			parts[sym] = float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours)
 	_earn(v, div_reinvest)   # reinvested: into cash, so it can buy the shares
 	counters["dividends_earned"] = float(counters.get("dividends_earned", 0.0)) + v
 	if div_reinvest:
@@ -7133,7 +7141,7 @@ func _pay_dividends() -> void:
 		for sym in shares.keys():
 			# Never more than was paid; a penny short still buys (the last
 			# share's part missed the cash by rounding and was left unbought).
-			var part := minf(float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours), v - reinvested)
+			var part := minf(float(parts[sym]), v - reinvested)
 			if part > 0.0 and cash >= part - 0.01:
 				part = minf(part, cash)
 				if buy_asset("share", sym, part, false):   # automatic: not an "invest" goal
@@ -11877,6 +11885,19 @@ func bot_deposit(amount: float) -> bool:
 	GameLog.info("invest", "Bot Trader: deposited %s" % money(amount))
 	recalc()
 	return true
+
+
+func bot_value_after(amount: float) -> float:
+	## The balance a deposit would leave: it buys shares at once, and they
+	## count at the price less the spread. The real buy, on a copy.
+	var real := bot
+	bot = real.duplicate(true)
+	bot["cash"] = float(bot["cash"]) + amount
+	if amount >= 0.01 and not bot_paused():
+		_bot_fill()
+	var v := bot_value()
+	bot = real
+	return v
 
 
 func bot_withdraw(amount: float) -> float:

@@ -481,7 +481,7 @@ func _update() -> void:
 			_sub.text = "Up to %s in all (its size limit)" % Game.money_short(Game.bot_cap())
 		else:
 			_sub.text = "Its shares are sold at the price less the %s%% spread" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))
-		_after.text = "After: %s in the bot · %s cash" % [Game.money_short(maxf(0.0, Game.bot_value() + (amount if inn else -amount))), Game.money_short(Game.cash + (-amount if inn else amount))]
+		_after.text = "After: %s in the bot · %s cash" % [Game.money_short(Game.bot_value_after(amount) if inn else maxf(0.0, Game.bot_value() - amount)), Game.money_short(Game.cash + (-amount if inn else amount))]
 		_go.text = ("Deposit · " if inn else "Withdraw · ") + Game.money_short(amount)
 	elif mode == "loan":
 		# What this term costs, as take_loan will set it up (Game.loan_quote).
