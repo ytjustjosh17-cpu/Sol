@@ -2067,7 +2067,7 @@ func smart_preview(frac := -1.0, allow: Dictionary = {}) -> Dictionary:
 	var ok := smart_spend if allow.is_empty() else allow
 	if frac < 0.0:
 		frac = float(ok.get("frac", 0.5))
-	var keep := {"cash": cash, "biz": biz.duplicate(true), "shares": shares.duplicate(true), "props": props.duplicate(true), "miners": miners.duplicate(true),
+	var keep := {"cash": cash, "biz": biz.duplicate(true), "shares": shares.duplicate(true), "props": props.duplicate(true), "miners": miners.duplicate(true), "bank": bank.duplicate(true),
 		"synergies": synergies.duplicate(true), "upgrades": upgrades.duplicate(true), "why": smart_why, "ranks": smart_ranks,
 		"gain": smart_gain_h, "later": smart_later_h, "save": _save_soon}
 	_smart_dry = true
@@ -2083,6 +2083,7 @@ func smart_preview(frac := -1.0, allow: Dictionary = {}) -> Dictionary:
 	_put_back(shares, keep["shares"])
 	_put_back(props, keep["props"])
 	_put_back(miners, keep["miners"])
+	_put_back(bank, keep["bank"])
 	_put_back(synergies, keep["synergies"])
 	_put_back(upgrades, keep["upgrades"])
 	smart_why = String(keep["why"])
@@ -2579,12 +2580,12 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 		out.append_array(_smart_props(limit))
 	if bool(ok.get("bank", false)) and loan().is_empty() and cash > 0.0 and limit >= 1.0:
 		# Savings: the full rate up to the full-rate line (above it, nothing).
-		var room := minf(limit, auto_deposit_room())
+		var room := minf(limit, auto_deposit_room() - _smart_parked("savings"))
 		if room >= 1.0:
 			out.append([1.0 / Data.BANK_RATE_H, "savings", "", room])
 		# Fixed terms pay at the end: hours = days x 24 / the rate. A term
 		# blocks a loan, so none while a loan would pay for itself.
-		var tl := minf(limit, term_cap_left())
+		var tl := minf(limit, term_cap_left() - _smart_parked("term"))
 		if tl >= 1.0 and clock_behind_s() <= 60.0 and not (loan_block_reason() == "" and loan_worth_it(loan_limit())):
 			for r in Data.TERMS:
 				out.append([float(r[0]) * 24.0 / float(r[1]), "term", str(int(r[0])), tl])
@@ -2596,6 +2597,7 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 			out.append([1.0 / loan_interest_rate(), "loan", "", lo])
 	if bool(ok.get("crypto", false)) and limit >= 1.0 and trade_block_reason("coin") == "":   # 1.7: only with Coin Wallet
 		var room_h := stake_room_left()   # £ an hour more locks can still earn
+		room_h -= _smart_parked("crypto_h")   # r18: one cap for every coin (each had its own: £14.9M said, £1.5M taken)
 		for c in Data.COINS:
 			var sr := stake_rate(c[0])
 			# A lock that has ended waits for Unlock: adding to it would lock
@@ -2611,16 +2613,15 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 			out.append(sh)
 	if pc_ok and limit >= 1.0:
 		out.append_array(_smart_pc(limit))
-	if _smart_dry:
-		# A preview's caps don't move: take off what it has put in already.
-		var left: Array = []
-		for o in out:
-			var room := float(o[3]) - float(_smart_dry_park.get(String(o[1]), 0.0))
-			if room >= 1.0:
-				left.append([o[0], o[1], o[2], room])
-		out = left
 	# Never what pays (next to) nothing: over SMART_NOTHING_H to pay back.
 	return out.filter(func(o): return float(o[0]) <= SMART_NOTHING_H)
+
+
+func _smart_parked(k: String) -> float:
+	## What a preview has put into savings, terms or locks (£ an hour) so far:
+	## their caps don't move in it. r18: off the cap alone; off the cash left
+	## too, it counted twice.
+	return float(_smart_dry_park.get(k, 0.0)) if _smart_dry else 0.0
 
 
 const SMART_PC_MAX_H := 72.0   # V8: a part must pay back within 3 days (the robot's own rule for cards)
@@ -2773,8 +2774,8 @@ func _smart_buy(o: Array) -> Array:
 	## it could not be made.
 	if _smart_dry:
 		var r := _smart_dry_buy(o)
-		if not r.is_empty() and not String(o[1]) in ["unit", "expand"] and (String(o[1]) in ["gpu", "cool"] or not String(o[1]) in SMART_PARK):
-			recalc()   # as the real buy does (dividends and rent read fresh)
+		if not r.is_empty() and not String(o[1]) in ["unit", "expand"]:
+			recalc()   # as the real buy does (dividends, rent and the caps read fresh)
 		return r
 	var id := String(o[2])
 	var amt := float(o[3])
@@ -2950,6 +2951,13 @@ func _smart_dry_buy(o: Array) -> Array:
 	if not (amt > 0.0):
 		return []
 	cash -= amt
+	if k == "loan":
+		if amt >= loan_owed() - 0.005:
+			bank["loan"] = {}   # r18: paid off, so savings and terms open, as in the press (it said half of what went)
+		return [label, kind, ""]
+	if k == "crypto":
+		k = "crypto_h"
+		amt *= stake_rate(id)
 	# They share one cap each, so what went in comes off the next quote.
 	_smart_dry_park[k] = float(_smart_dry_park.get(k, 0.0)) + amt
 	return [label, kind, ""]

@@ -27,6 +27,7 @@ func _run() -> void:
 	_todays_goal_is_todays()
 	_over_is_over()
 	_goals_paid_before_the_copy()
+	_spend_says_it()
 	await _badge_toast()
 	_new_year()
 	_season_end()
@@ -364,6 +365,29 @@ func _goals_paid_before_the_copy() -> void:
 		_ok(g.claim(String(by["taps"].get("key", ""))) == 0.0 and g.cash == c, "goals: %s, it doesn't pay a second time" % scope)
 		g._advance(g.get(scope), "boost", 25.0, scope)
 		_ok(g.claim(String(by["boost"].get("key", ""))) > 0.0, "goals: %s, the other still pays, once" % scope)
+
+
+func _spend_says_it() -> void:
+	## r18: Spend smart's Next press is what the press takes, with only crypto on
+	## (each coin counted the shared lock cap as its own: ten times too much) and
+	## only the bank with a loan (savings and terms after the loan: about half).
+	for how in ["crypto", "bank"]:
+		for frac in [0.25, 1.0]:
+			_new_game(2027, 4, 14, 10)
+			g.pc["owned"] = true
+			g.pc["apps"] = {"wallet": true, "stocks": true, "miner": true}
+			g.cash = 1.0e15
+			if how == "bank":
+				_ok(g.take_loan(g.loan_limit()), "spend smart: (setup) a loan")
+			var allow := {"biz": false, "shares": false, "crypto": false, "bank": false, "prop": false}
+			allow[how] = true
+			var before := var_to_str([g.bank, g.coins, g.biz])
+			var says: float = float(g.smart_preview(frac, allow)["spend"])
+			_ok(var_to_str([g.bank, g.coins, g.biz]) == before, "spend smart: %s, looking changes nothing" % how)
+			var c: float = g.cash
+			g.spend_smart(frac, allow)
+			var took: float = c - g.cash
+			_ok(took > 1.0 and absf(says - took) <= maxf(1.0, took * 0.001), "spend smart: %s only at %d%% takes what it says (%.0f said, %.0f taken)" % [how, int(frac * 100.0), says, took])
 
 
 func _toasts_in(sec: float) -> Array:
