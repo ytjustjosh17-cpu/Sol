@@ -42,7 +42,7 @@ Fixed:
 - The income shown counts a Rush while it runs.
 
 Left (why):
-- None.
+- A golden sun that comes while you're on another page is lost if the app closes before you go back: it needs a new saved field.
 
 ## Business
 
@@ -252,7 +252,7 @@ Fixed:
 - Records shows times in your own time zone.
 
 Left (why):
-- None.
+- Run plan "this run" steps count from when you picked the plan, not from the rebirth: it needs a new saved count and would make plans slightly easier.
 
 ## Saves and cloud
 
