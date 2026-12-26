@@ -1,10 +1,11 @@
 # Bug hunt: what we found and fixed
 
-Fifteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Sixteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- The away card's Buy only ever buys what it names.
 - The "While you were away" card waits until you read it, and never pays twice.
 - A double tap on the away card's Got it, Claim or Buy no longer buys or opens something else.
 - Last month's finished goals can be claimed after the month ends.
@@ -48,6 +49,7 @@ Left (why):
 ## Business
 
 Fixed:
+- Compare says what a new company really earns at first, demand included; a Quick deal you can't pay for keeps its offer.
 - The best next step always shows today's price.
 - Fill all, Expand, Hire and Rebirth never cost more, or pay less, than they say.
 - Looking at a new company no longer changes which companies are in demand.
@@ -82,6 +84,7 @@ Left (why):
 ## Invest
 
 Fixed:
+- Pip's Deposit shows what the bot will really hold; reinvested dividends all go into shares at the limit too.
 - Dividends pay in full in half-hour time zones, and a sleeping PC's dividends stay inside the away limit.
 - A coin lock that ends while you look at it offers Unlock, and is never started again by mistake.
 - Reinvest buys the last share too, and never spends more than you were paid.
@@ -166,6 +169,7 @@ Left (why):
 ## PC
 
 Fixed:
+- The processor says how much faster your edits will really be.
 - My PC remembers icons, windows and mining choices at once; Studio's Promote opens on a video you haven't promoted.
 - Your new colour or wallpaper is saved straight away.
 - With Auto deposit on, your editor's wage comes from savings, so they stay.
@@ -229,6 +233,7 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- Tree nodes for locked coins say when your locks are at their limit.
 - Records shows "Time to £10B" whole on a sideways phone with Extra text.
 - Rebirth's "?" on a phone is three short rows.
 - The run plan says exactly when the choice closes.
