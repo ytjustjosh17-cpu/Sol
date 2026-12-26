@@ -1,5 +1,15 @@
 # Changelog
 
+## Bug hunt round 13: coming back to things
+
+- Coming back: your "While you were away" card waits until you read it, and never pays twice.
+- Each saved game keeps its own guide, golden sun, price alerts, offers and casino rounds.
+- Landfall: time paused no longer counts, and on PC opening another game asks before leaving a match.
+- Crash: Back cashes out the moment you tap it.
+- Casino: big bets stay as you set them, and anything lost or ended while Sol was closed is said.
+- Web: hide the tab mid-hand and the hand is safe, even if the browser closes it.
+- PC: autospin stops while you're away, and tells you when you're back.
+
 ## Bug hunt round 12, second half
 
 - Slots: coming back to your last free spin no longer plays an extra one.

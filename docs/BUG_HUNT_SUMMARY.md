@@ -5,6 +5,7 @@ Thirteen rounds. More than 100 play-testers played the game on phones, tablets, 
 ## Earn
 
 Fixed:
+- The "While you were away" card waits until you read it, and never pays twice.
 - A double tap on the away card's Got it, Claim or Buy no longer buys or opens something else.
 - Last month's finished goals can be claimed after the month ends.
 - Event, daily and monthly goals can always be done.
@@ -72,6 +73,7 @@ Fixed:
 - A build a manager starts while you are away only counts the hours you are paid for.
 
 Left (why):
+- Savings interest while away doesn't compound (3.2% less over 8 hours on £20M): a pace change, for the owner to decide.
 - Upgrade steps and quick deals cost more during the x2 boost: we measured a fix, and it made the game quicker.
 - Mergers aren't in Compare: an idea for later.
 - The tree's Rent +% skips what your companies pay in leases: for the owner to decide.
@@ -114,6 +116,7 @@ Left (why):
 ## Casino
 
 Fixed:
+- Crash: Back cashes out the moment you tap it. Big bets stay as you set them, and anything lost while Sol was closed is said.
 - Coming back to your last free spin no longer plays an extra one.
 - Free spins stay with the game that won them.
 - Each slot's High or Medium swings match its real wins.
@@ -192,6 +195,7 @@ Left (why):
 ## Landfall
 
 Fixed:
+- Time paused no longer counts; on a computer, opening another game asks before leaving a match.
 - "Leave match?" only takes the rank points it names; double taps no longer start a match or send troops.
 - Your first match waits for you to pick a start, and the first tip says the goal.
 - Home says when today's match pay is used up.
@@ -257,6 +261,7 @@ Left (why):
 ## Saves and cloud
 
 Fixed:
+- Each saved game keeps its own guide, golden sun, price alerts, offers and casino rounds.
 - Two games never share a backup file, and Saves shows the right cloud code after you switch games.
 - Serious: a cloud save still being sent while you switched or reset could go over another game. Now it only goes to the game it came from.
 - Serious: on the computer, a new or reset game wrote over the automatic backup file. Now that file keeps the old game.
@@ -287,6 +292,7 @@ Left (why):
 ## Web
 
 Fixed:
+- Hide the tab mid-hand and the hand is safe, even if the browser closes it.
 - The browser plays in one tab and never starts an empty game over yours.
 - Taking the cloud's game on a second device works.
 - You can go back to an older copy on the same device (never past a bet or trade; a rebirth tapped by mistake can be undone).
