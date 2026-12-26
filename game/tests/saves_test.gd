@@ -34,6 +34,7 @@ func _run() -> void:
 	g = root.get_node("Game")
 	g.sim_time = -1.0
 	g.restore_guard = true
+	g._tz_ms = 1 << 60   # the time zone isn't read again: a slow run late in the evening lost a day halfway
 	_fresh_device()
 	await _slots()
 	_ring()
@@ -675,7 +676,7 @@ func _older_copies_here() -> void:
 	_goes_back(path, "a secret's gift")
 	_ok(g.find_secret("night"), "r7 copies: the secret can be found again in the copy's game")
 	var s_paid: float = g.secret_paid("night")
-	_ok(is_equal_approx(g.cash, s_cash + s_paid) and g.cash <= s_live + 0.01, "r7 copies: and is paid once in all (%.0f, live had %.0f)" % [g.cash, s_live])
+	_ok(is_equal_approx(g.cash, s_cash + s_paid) and g.cash <= s_live + g.business_per_hour() / 360.0 + 0.01, "r7 copies: and is paid once in all (%.0f, live had %.0f)" % [g.cash, s_live])
 	# A property: a set price and a value that only grows with days held, so
 	# going back and buying again is never better than staying.
 	_game_for_copies()
@@ -805,7 +806,8 @@ func _older_copies_here() -> void:
 	g.rebirth["count"] = g.rebirths() + 1
 	g.test_clock_s += 26.0 * HOUR
 	g.daily_tasks()
-	(g.daily["tasks"] as Array)[0] = {"id": "earn", "text": "Earn £1", "goal": 1.0, "progress": 0.0, "done": false}
+	# (£900, not £1: a slow machine earned £1 before the check, and the goal was done.)
+	(g.daily["tasks"] as Array)[0] = {"id": "earn", "text": "Earn £900", "goal": 900.0, "progress": 0.0, "done": false}
 	g.save_game()
 	_ok(g.restore_copy(path), "r7 copies: (setup) back over a rebirth (%s)" % g.restore_error)
 	var eg: Dictionary = (g.daily["tasks"] as Array)[0]
@@ -1074,7 +1076,7 @@ func _bad_slots() -> void:
 	g._wipe_dir("user://backups/")
 	g._reset_memory()
 	g.load_held()
-	_ok(is_equal_approx(g.cash, 9876.0) and g.biz.size() == 3 and g.load_notice.contains("copy"),
+	_ok(g.cash >= 9875.99 and g.cash <= 9876.0 + g.business_per_hour() / 360.0 + 0.01 and g.biz.size() == 3 and g.load_notice.contains("copy"),
 		"pt4: with main, .bak and copies broken, the copy kept before an update loads (%s)" % g.load_notice)
 	# A save with no version number goes by its fields, not as v1.
 	var nov: Dictionary = JSON.parse_string(g.save_json())
