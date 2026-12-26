@@ -1766,6 +1766,7 @@ func _reset_state() -> void:
 	_heavy_cache.clear()
 	_demand_w = -1   # a loaded game's demand is read from its own companies
 	_demand = {}
+	wheel_unshown = {}   # r18: what the last game's wheel still hid came off this one's cash
 	_dict_at = 0.0   # pt3 D: a new (or newly loaded) game's own save times only
 	_gc_up = -1.0e12
 	auto_deposit = false

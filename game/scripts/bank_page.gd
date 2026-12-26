@@ -194,7 +194,8 @@ func _place_loan() -> void:
 		return
 	if has:
 		if par == body:
-			par.move_child(_loan_wrap, _pause_card.get_index())   # above the paused banner
+			if _loan_wrap.get_index() > _pause_card.get_index():   # r18: moved when already above, the two swapped at every refresh
+				par.move_child(_loan_wrap, _pause_card.get_index())   # above the paused banner
 		else:
 			par.move_child(_loan_wrap, 0)
 	elif _sav_wrap != null and _sav_wrap.get_parent() == par:

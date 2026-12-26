@@ -1256,6 +1256,7 @@ func _on_other_game() -> void:
 	## r13: a reset, a restore or another saved game: the old game's sun and
 	## guide card stay behind, and a game still in its guide shows its own.
 	_sun_pending = false
+	_toured.clear()   # r18: the last game's tabs counted here: the secret came early, or never
 	_was_picking = Game.twist_picking()   # r15: "the choice closed" was said in a game whose choice it wasn't
 	var card = _pages[0].find_child("TowerCard", true, false) if not _pages.is_empty() and _pages[0] != null else null
 	if card != null:

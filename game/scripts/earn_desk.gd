@@ -484,6 +484,7 @@ class EventLog extends DeskPanel:
 	func clear() -> void:
 		## Settings > Reset: the old game's lines go with it.
 		_entries.clear()
+		_start = -1.0   # r18: this game's own session: a richer game opened showed the gap as earned
 		_dirty = true
 		render()
 

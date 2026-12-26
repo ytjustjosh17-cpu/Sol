@@ -48,6 +48,7 @@ Fixed:
 
 Left (why):
 - A golden sun that comes while you're on another page is lost if the app closes before you go back: it needs a new saved field.
+- A city badge can still be won with the clock set back into its week (the badge only, no money): next round.
 
 ## Business
 
@@ -88,7 +89,7 @@ Left (why):
 ## Invest
 
 Fixed:
-- Spend smart's Next press says exactly what it will take with only crypto on, or with a loan to pay.
+- Spend smart's Next press says what it will take with only crypto on, or with a loan to pay.
 - Spend smart's "Next press" says the full price for several graphics cards, and a card that adds nothing is never sold.
 - Pip's Deposit shows what the bot will really hold; reinvested dividends all go into shares at the limit too.
 - Dividends pay in full in half-hour time zones, and a sleeping PC's dividends stay inside the away limit.
@@ -243,7 +244,7 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
-- After opening another saved game, your spare points are always that game's own.
+- After opening another saved game, your spare points, secrets, figures and lists are always that game's own.
 - Tree nodes for locked coins say when your locks are at their limit.
 - Records shows "Time to £10B" whole on a sideways phone with Extra text.
 - Rebirth's "?" on a phone is three short rows.
@@ -280,6 +281,7 @@ Fixed:
 Left (why):
 - Rivals, records and achievements have only been read so far, not played through: next round.
 - Run plan "this run" steps count from when you picked the plan, not from the rebirth: it needs a new saved count and would make plans slightly easier.
+- Channel goals can be re-rolled from an older copy of the save: small, next round.
 
 ## Saves and cloud
 
@@ -379,3 +381,4 @@ Left (why):
 - A Crash climb inside an older copy is dropped, as before.
 - Moving the clock while away: it only helps someone cheating.
 - Late game feels flat once the tree is full: three ideas are in [FUN_SCORE.md](FUN_SCORE.md) for the owner to choose from.
+- 8 of 1,000 random games still differ by up to 10% after going back before a rebirth: next round.
