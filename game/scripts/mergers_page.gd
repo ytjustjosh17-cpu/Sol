@@ -7,7 +7,6 @@ extends Page
 var _cards: Array = []  # [m, row, panel, need_rows, button, chip, reason]
 var _open = null  # merger id shown open; null = the next one not merged
 var _hero: Stack
-var _hero_id := "-"
 var _merged_ms := -100000   # when the last merge went through
 var _dv: DeskView           # desktop: the table and the chosen merger's panel
 var _pins: Array = []       # the pictures and intro: a fixed left column on a phone held sideways
@@ -161,9 +160,7 @@ func refresh() -> void:
 		_dv.refresh()
 		return
 	var open := _current_open()
-	if open != _hero_id:
-		_hero_id = open
-		_hero.set_kinds(_hero_kinds(open))
+	_hero.set_kinds(_hero_kinds(open))   # r14: every time (it skips the same ones): one may be bought, or gone in a rebirth
 	for entry in _cards:
 		var m: Dictionary = entry[0]
 		var row: Row = entry[1]
@@ -515,9 +512,9 @@ class DeskView extends VBoxContainer:
 		var id: String = m["id"]
 		var done := Game.mergers.has(id)
 		_detail.set_title("%s  ×%s" % [String(m["name"]), str(snappedf(float(m["mult"]), 0.1))])
-		if id != _hero_id:
-			_hero_id = id
-			var kinds := MergersPage._hero_kinds(id)
+		var kinds := MergersPage._hero_kinds(id)
+		if id + str(kinds) != _hero_id:
+			_hero_id = id + str(kinds)
 			if not kinds.is_empty():
 				_hero.kind = String(kinds[0][0])
 				_hero.seed_id = String(kinds[0][1])
