@@ -2102,6 +2102,7 @@ func toast(text: String, red_mark := false, kind := "") -> void:
 	_toast = pill
 	pill.set_meta("text", text)
 	pill.set_meta("red", red_mark)
+	pill.set_meta("kind", kind)
 	pill.set_meta("ms", Time.get_ticks_msec())
 	_present_toast(pill, l, red_mark)
 
@@ -2127,11 +2128,11 @@ func _toast_on_top() -> void:
 		return
 	if age > 1800:
 		return   # read by now: it leaves behind the pop-up, never over its buttons
-	var again := [String(_toast.get_meta("text", "")), bool(_toast.get_meta("red", false))]
+	var again := [String(_toast.get_meta("text", "")), bool(_toast.get_meta("red", false)), String(_toast.get_meta("kind", ""))]
 	var first := int(_toast.get_meta("ms", 0))
 	_toast.queue_free()
 	_toast = null
-	toast(again[0], again[1])
+	toast(again[0], again[1], again[2])
 	_toast.set_meta("ms", first)   # once is enough: pop-ups opening one after another kept it up for good
 
 
@@ -2228,10 +2229,12 @@ func drop_stale_toasts() -> void:
 
 
 func drop_run_notes() -> void:
-	## A rebirth: the last run's levels, rivals and "Need" notes still waiting
-	## are no longer true.
-	drop_stale_toasts()
+	## A rebirth: the last run's levels, rivals and "Need" notes, waiting or
+	## showing, are no longer true. The queue first, so none of them comes next.
 	_toast_q = _toast_q.filter(func(q): return String(q[2]) == "")
+	if _toast != null and is_instance_valid(_toast) and String(_toast.get_meta("kind", "")) != "":
+		_toast.queue_free()
+		_next_toast()
 
 
 func toast_time(text: String) -> float:

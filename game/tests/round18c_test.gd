@@ -377,6 +377,15 @@ func _reborn() -> void:
 	await create_timer(0.9).timeout
 	var page = root.find_children("*", "", true, false).filter(func(n): return n is RebirthPage)[0]
 	await _hush()
+	# With the old note showing, or waiting behind another old one.
+	for first in [["Level 40 · £3M a tap", "level"], ["Need £5 more", ""]]:
+		await _hush()
+		kit.toast(first[0], false, first[1])
+		kit.toast("Level 41 · £4M a tap", true, "level")
+		kit.toast("Dividends paid")
+		kit.drop_run_notes()
+		_ok(_notes() == ["Dividends paid"], "reborn: with \"%s\" on show, both old notes go (%s)" % [first[0], str(_notes())])
+	await _hush()
 	kit.toast("Badge won")
 	kit.toast("Level 40 · £3M a tap", true, "level")
 	kit.toast("Need £5 more")
