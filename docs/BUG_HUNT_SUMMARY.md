@@ -1,10 +1,11 @@
 # Bug hunt: what we found and fixed
 
-Seventeen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Eighteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- Quick level ups show your latest level; claimed goal cards no longer pop up; the golden sun's message comes while it still counts.
 - City events count an expansion that finished while Sol was closed; winning a badge says so; month goals and one-day events say the right word (played 26 Dec to 8 Jan and over New Year: every reward kept and paid once).
 - Today's gifts and free spin come once, whatever the time zone or saved game.
 - The away card's Buy only ever buys what it names.
@@ -173,6 +174,7 @@ Left (why):
 ## PC
 
 Fixed:
+- A double click on Save or Load a backup file opens one window; the guide no longer covers the Start button.
 - Holding Buy stops when the mouse leaves the button.
 - A double click in the Start menu, on an icon or in a right-click menu opens only what you clicked.
 - The processor says how much faster your edits will really be.
@@ -240,6 +242,7 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- After opening another saved game, your spare points are always that game's own.
 - Tree nodes for locked coins say when your locks are at their limit.
 - Records shows "Time to £10B" whole on a sideways phone with Extra text.
 - Rebirth's "?" on a phone is three short rows.
@@ -337,6 +340,7 @@ Left (why):
 ## Every screen
 
 Fixed:
+- Messages no longer get lost when several come at once, stay readable over pop-ups and keep off the Close button; a pop-up note's red dot no longer blocks the button under it.
 - A fast double tap never presses something that has just appeared (20 bad second taps on the old code, 0 in over 5,600 buttons now).
 - Buy buttons light up as soon as you have the cash, and say so if you no longer do.
 - A slow double tap no longer buys a home, a tree node or anything else with a price.
@@ -351,6 +355,7 @@ Fixed:
 - Text stays sharp after you turn the phone.
 
 Left (why):
+- At 320 x 568 with Extra text, a two-line note covers a trade sheet's Close for about 4 seconds, and six waiting notes take about 20 seconds: small, next round.
 - A few tight lines with Extra text on a 320 wide phone: small, for later.
 
 ## Gameplay and feel
