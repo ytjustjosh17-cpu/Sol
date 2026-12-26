@@ -11,6 +11,7 @@ func _run() -> void:
 	kit = root.get_node("Kit")
 	root.size = Vector2i(1440, 900) if kit.desktop else Vector2i(390, 844)
 	g.sim_time = -1.0
+	g.reduce_motion = false   # a suite before it in the lane (stake_test) leaves it on, and the sun stands still
 	g._tz_ms = 1 << 60
 	g.reset_game()
 	root.add_child(load("res://scenes/main.tscn").instantiate())
@@ -130,7 +131,9 @@ func _sun_missed_then_caught() -> void:
 		_ok(_caught_n() == n, "sun: (setup) the first tap is just ahead of it")
 		var tries := 0
 		for i in (8 if mash else 1):
-			await create_timer(0.12 if mash else 0.3).timeout
+			await create_timer(0.12 if mash else 0.2).timeout
+			while not mash and is_instance_valid(s) and not s.is_queued_for_deletion() and not s.get_global_rect().has_point(at):
+				await process_frame   # until the sun itself is under the finger
 			if not is_instance_valid(s) or s._caught:
 				break
 			if s.get_global_rect().has_point(at):
