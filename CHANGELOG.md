@@ -2,6 +2,9 @@
 
 ## Bug hunt round 18
 
+- Going back to before a rebirth no longer opens goals you had already been paid for.
+- Spend smart's Next press now says exactly what it will take with only crypto on, or with a loan to pay.
+- An event that is over can't be won by setting the clock back.
 - Messages no longer get lost when several come at once.
 - Quick level ups show your latest level, not old ones.
 - Goal cards you have already claimed no longer pop up.

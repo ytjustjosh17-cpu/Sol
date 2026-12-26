@@ -259,6 +259,8 @@ An expansion that finished on an event day with Sol shut now counts for that day
 
 All within two standard errors, and Completion 90% within the 0.3 days allowed. (24 seeds over 40 days first gave -0.03 and, for the sixth run, -0.35 with 0.21, so it was run again for longer.)
 
+Round 18: a one-day or city event that was already over when Sol was last open (`_seen_was`) can't be won by setting the clock back for one more build. Undoing a rebirth no longer opens goals again that were paid before the copy was made (`_keep_live`): it paid today's and this week's a second time.
+
 ## R2: loans cost more the more you borrow; Better managers pay (robot before and after)
 
 Review finding: taking the biggest loan every day was the best move all game (up to 12 h of base income at 10% for a day, against company buys that pay back in 1.4 h on day 1 and 6 to 10 h on days 3 to 5), and Better managers (£2T, taking the cut from 10% to 6%) paid back in about 454 days because by the time £2T is cheap almost every company is fully built and managers take no cut from a full one.

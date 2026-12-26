@@ -88,6 +88,7 @@ Left (why):
 ## Invest
 
 Fixed:
+- Spend smart's Next press says exactly what it will take with only crypto on, or with a loan to pay.
 - Spend smart's "Next press" says the full price for several graphics cards, and a card that adds nothing is never sold.
 - Pip's Deposit shows what the bot will really hold; reinvested dividends all go into shares at the limit too.
 - Dividends pay in full in half-hour time zones, and a sleeping PC's dividends stay inside the away limit.
@@ -283,6 +284,7 @@ Left (why):
 ## Saves and cloud
 
 Fixed:
+- Going back to before a rebirth no longer opens goals you had already been paid for; an event that is over can't be won by setting the clock back.
 - Setting the clock back while Sol is closed no longer refills boosts; a game taken from another device can't keep an unpaid bet.
 - A late cloud answer no longer opens a box over another page; goal cards and "Plan choice closed" stay with their own game.
 - A cloud game that loads late never swaps your game while you are at a casino table; older copies bring back their free spins and Tower climb.
