@@ -3695,6 +3695,7 @@ func set_mine_target(sym: String) -> bool:
 	if _coin(sym).is_empty():
 		return false
 	mine_target = sym
+	_save_soon = true   # r14: closed hard within 30 s, it was the old coin again
 	if not coins.has(sym):
 		coins[sym] = {"qty": 0.0, "cost": 0.0}
 	GameLog.info("invest", "Miners now mine %s" % sym)
@@ -3733,6 +3734,7 @@ func buy_miner() -> bool:
 	if mine_target == "":
 		set_mine_target(_first_coin_owned())
 	cash -= p
+	_save_soon = true
 	miners["n"] = rigs_total() + 1
 	miners["hash"] = float(miners.get("hash", 0.0)) + p
 	GameLog.info("invest", "Miner bought (%s), mining %s" % [money(p), mine_target])
@@ -7103,6 +7105,9 @@ func next_dividend_in() -> float:
 	return 3600.0 - fmod(now(), 3600.0)
 
 
+var _div_live := 0   # hours of dividends paid live since the last touch: part of the away cap (apply_offline)
+
+
 func _pay_dividends() -> void:
 	## Shares pay once an hour, on the hour, for the shares you hold then.
 	## Time away pays the hours missed, up to the away cap.
@@ -7115,7 +7120,7 @@ func _pay_dividends() -> void:
 		return
 	if h == div_hour:
 		return
-	var hours := mini(h - div_hour, int(ceil(offline_cap_h())))
+	var hours := mini(h - div_hour, maxi(0, int(ceil(offline_cap_h())) - _div_live))
 	div_hour = h
 	var v := dividends_per_hour() * float(hours)
 	if v <= 0.0:
@@ -10236,7 +10241,13 @@ func desk_go_away(at := -1.0) -> void:
 	if not desktop or desk_away():
 		return
 	var seen0 := float(counters.get("clock_seen", 0.0))
-	if _slow_dt > 0.0 and sim_time < 0.0:
+	if at > 0.0 and sim_time < 0.0:
+		# r14: after a sleep the clock is already past it: a tick now paid the
+		# hour's dividends (and built megaprojects) for the whole sleep, past the
+		# away cap. The last frames count as time away instead.
+		at -= _slow_dt
+		_slow_dt = 0.0
+	elif _slow_dt > 0.0 and sim_time < 0.0:
 		_slow_tick()   # the last frames' pay, before leaving (a save while away paid it late)
 	_desk_away_at = at if at > 0.0 else now()
 	# After a sleep that tick saw the clock after waking; the gap is time
@@ -10364,9 +10375,9 @@ func _away_pay(t0: float, t1: float) -> float:
 		counters["run_earned"] = e + (sum - sum0 + dividends_per_hour() * (to - at)) / 3600.0
 		at = to
 	counters["run_earned"] = earned0
-	recalc()
 	ibost_until = ib_to
 	lf["b_until"] = lf_to
+	recalc()   # r14: with the x2 back (dividends were halved for an x2 the income didn't have)
 	return sum / 3600.0
 
 
@@ -10415,7 +10426,9 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	_in_offline = true
 	_bot_park_at = now() - s + capped if s > capped + 60.0 else -1.0   # 1.8: past the away cap the Bot Trader waits in cash
 	mega_hold(s - capped)   # 1.10: a megaproject builds for the paid time only
+	_div_live = int(floorf(t_left / 3600.0) - floorf((t_left - pre) / 3600.0))   # r14: as companies' pay (since_input)
 	advance(s, false)
+	_div_live = 0
 	_bot_park_at = -1.0
 	_in_offline = false
 	_wear(capped)   # 1.3: companies wear for the capped time only

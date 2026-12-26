@@ -150,7 +150,7 @@ func build_app() -> void:
 	autosell.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	autosell.toggled_on.connect(func(on: bool):
 		Game.set_mine_autosell(on)
-		Kit.toast("Mined coins now go straight to cash" if on else "Mined coins now go to Coin Wallet"))
+		Kit.toast(("Mined coins now go straight to %s" % ("the bank" if Game.banking() else "cash")) if on else "Mined coins now go to Coin Wallet"))
 	ar.add_child(autosell)
 	why_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	why_l.name = "Why"

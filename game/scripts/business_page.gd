@@ -1001,6 +1001,8 @@ func _d_refresh() -> void:
 	_d_fit_shown()
 	if _d_view != 0 and _d_views[_d_view] != null:
 		_d_views[_d_view].refresh()
+		if has:
+			_d_refresh_extras()   # r14: the strip shows on every tab, and its button kept an old price
 		return
 	# Companies.
 	_d_empty.get_parent().visible = not has

@@ -711,6 +711,11 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) ->
 		d["deal"] = {}
 	d["away_card"] = {}   # v59: old news, and already paid: a code or an older copy brings none
 	for rk in ["tower_round", "crash_round", "slots_free"]:
+		if local_copy and rk != "crash_round" and typeof(dui.get(rk)) == TYPE_DICTIONARY and (other or _runs(d) != _runs(live)):
+			# r14: an older copy of a game a reset, a code or a rebirth ended
+			# keeps its own spins and climb (paid for, and lost without a word).
+			# Every spin and pick marks the guard, so none is played twice.
+			continue
 		if live["ui"].has(rk) and not other:
 			dui[rk] = live["ui"][rk]
 		else:

@@ -266,6 +266,7 @@ func _on_pick(box: int) -> void:
 	var row := int(r["step"])
 	var picks: Array = r["picks"]
 	picks.append(box)
+	Game._guard_strict()   # r14: no older copy brings this climb back to pick again
 	r["picks"] = picks
 	if TowerMath.is_safe(r["layout"], row, box):
 		r["step"] = row + 1
@@ -299,6 +300,7 @@ func _cash_out() -> void:
 	var stake := float(r["stake"])
 	var got := Game.casino_pay(stake * TowerMath.mult(String(r["mode"]), int(r["step"])), true, stake)
 	r["over"] = true
+	Game._guard_strict()   # nor to cash it out twice
 	hold_taps()   # Cash out becomes Start under the finger: no new climb on a double tap
 	Game.ui.erase("tower_round")
 	Game.save_game()

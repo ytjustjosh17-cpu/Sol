@@ -235,6 +235,7 @@ func _place_icons() -> void:
 	icons.custom_minimum_size.y = maxf(tall, icon_scroll.size.y)   # at least the desktop: drops land anywhere on it
 	var saved := PcStyle.icon_cells()
 	var taken := {}
+	var was := _cells if not saved.is_empty() else {}
 	_cells = {}
 	for id in _shown_ids:
 		if saved.has(id):
@@ -242,6 +243,11 @@ func _place_icons() -> void:
 			if c.x < g.x and c.y < g.y and not taken.has(c):
 				_cells[id] = c
 				taken[c] = id
+	for id in _shown_ids:   # r14: a cell off this (shorter) desktop: it stays where it was put meanwhile
+		var c: Vector2i = was.get(id, Vector2i(-1, -1))
+		if saved.has(id) and not _cells.has(id) and c.x >= 0 and c.x < g.x and c.y < g.y and not taken.has(c):
+			_cells[id] = c
+			taken[c] = id
 	var i := 0
 	for id in _shown_ids:
 		if _cells.has(id):
@@ -299,7 +305,14 @@ func _drop_icon(b: DeskIcon) -> void:
 	var moved_to: bool = best != (_cells.get(b.id, best) as Vector2i)
 	_cells[b.id] = best
 	if moved_to:
-		PcStyle.set_icon_cells(_cells)   # a hold let go where it was saves nothing
+		# r14: an app not on the desktop now (after a rebirth), or whose cell is
+		# off a shorter one, keeps the cell the player gave it.
+		var keep := PcStyle.icon_cells()
+		for id in _cells:
+			var c: Vector2i = keep.get(id, Vector2i.ZERO)
+			if id == b.id or not keep.has(id) or (c.x < g.x and c.y < g.y):
+				keep[id] = _cells[id]
+		PcStyle.set_icon_cells(keep)   # a hold let go where it was saves nothing
 	_style_sig = ""
 	_place_icons()
 	_sync_style()
