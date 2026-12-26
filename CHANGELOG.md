@@ -29,6 +29,8 @@
 - Opening another saved game leaves nothing of the last one behind: secrets, the casino card, This session on the PC, money figures and open trade lists are that game's own.
 - Bank: with a loan running, the loan card and the paused banner no longer swap places.
 
+Released as v1.12.25.
+
 ## Bug hunt round 17: the calendar and buying
 
 - City events: an expansion that finishes while Sol is closed now counts for the event it finished in, so a badge is no longer lost on the last evening.
