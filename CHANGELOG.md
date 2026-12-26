@@ -11,6 +11,8 @@
 - My PC: your new colour or wallpaper is saved straight away.
 - Small fixes in Crash, the Video Editor and Reset.
 
+Released as v1.12.21.
+
 ## Bug hunt round 13
 
 - A late home's upgrade says what it adds when the figures are too big to show it.
