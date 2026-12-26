@@ -71,7 +71,7 @@ jobs:
     needs: [rules, find]
     if: needs.find.outputs.reuse != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     container:
       image: barichello/godot-ci:4.4.1@sha256:274a9a1849ec64d0ce8577ccf698bd1b97f9994c150a8e9783e561533e568708
     strategy:
