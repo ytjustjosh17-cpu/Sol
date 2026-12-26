@@ -1313,8 +1313,7 @@ func _show_deal() -> void:
 		return  # wait until the player is on a main tab and not tapping
 	_deal_open = true
 	var d: Dictionary = Game.deal
-	var sh := Kit.sheet(d["title"], d["text"], [
-		{"text": d["yes"], "style": "primary", "call": func():
+	var yes := {"text": d["yes"], "style": "primary", "call": func():
 			_deal_open = false
 			# r11: an offer runs out while its sheet is open and the next one takes
 			# its place: the button took that one, unseen. Only the one shown.
@@ -1324,7 +1323,12 @@ func _show_deal() -> void:
 			elif Game.accept_deal():
 				Kit.toast("Deal done", true)
 			else:
-				Kit.toast("That deal isn't possible any more")},
+				Kit.toast("That deal isn't possible any more")}
+	if String(d["kind"]) == "order":
+		# Short of cash: "Need £X more", off. A tap used to lose the offer.
+		yes = Kit.buy_action(float(d["value"]), yes["call"], "Pay")
+	var sh := Kit.sheet(d["title"], d["text"], [
+		yes,
 		{"text": "No thanks", "style": "plain", "call": func():
 			_deal_open = false
 			if Game.deal == d:

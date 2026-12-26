@@ -1389,6 +1389,7 @@ func _refresh_brief() -> bool:
 	if key == _away_buy_key:
 		return false
 	_away_buy_key = key
+	_away_offer = _offer_of(b)
 	_away_hid.clear()   # the rows below say afresh what shows
 	_away_stops.visible = not stops.is_empty()
 	for i in _away_stop_l.size():
@@ -1425,6 +1426,13 @@ func _refresh_brief() -> bool:
 	return true
 
 
+var _away_offer := ""   # the buy the row names: what, whose and the price
+
+
+static func _offer_of(b: Dictionary) -> String:
+	return "" if b.is_empty() else "%s|%s|%s" % [b["name"], b["what"], Game.money_short(float(b["price"]))]
+
+
 func _on_away_buy() -> void:
 	## C6: Buy in the briefing: one buy per tap (a quick second tap is the
 	## same tap), through Game.buy_best (the buy Smart spend makes).
@@ -1437,6 +1445,14 @@ func _on_away_buy() -> void:
 		_away_buy_key = ""
 		_refresh()
 		open_tab.emit(1)
+		return
+	if _away_offer != _offer_of(AwayBrief.best()):
+		# The row is read once a second: a buy a moment ago can change the best
+		# one. Show it, never buy what the row didn't say.
+		_away_buy_key = ""
+		_away_brief_ms = -10000
+		_refresh()
+		Kit.toast("The best buy just changed")
 		return
 	var got := Game.buy_best()
 	if got.is_empty():
@@ -2430,7 +2446,7 @@ func _pertap_tip(tv: float) -> String:
 	if extra > 1.001:
 		lines.append("Bonuses: ×%s, so %s a tap." % [_num(extra), Game.money_short(tv)])
 	lines.append("Big taps: a %s%% chance each tap to pay ×%d (%s)." % [_pct(Game.crit_chance()), int(Game.crit_mult()), Game.money_short(tv * Game.crit_mult())])
-	lines.append("Boost ×%d or Frenzy ×%d (the bigger one). Combo up to ×%s." % [
+	lines.append("Boost ×%d, Frenzy ×%d and a combo (up to ×%s) add up." % [
 		int(Game.BOOST_MULT), int(Data.FRENZY_MULT), _num(Data.COMBO_MAX_MULT)])
 	lines.append("Click the tower or press Space to tap.")
 	return "\n".join(lines)

@@ -1,5 +1,16 @@
 # Changelog
 
+## Bug hunt round 16: shown, taken, received
+
+- Tree nodes for locked coins say when your locks are at their limit, so you don't spend points for nothing today.
+- Compare says what a new company really earns at first, demand included.
+- A Quick deal you can't pay for yet says how much more you need, and the offer stays.
+- The away card's Buy only ever buys what it names.
+- Pip's Deposit shows what the bot will really hold.
+- Reinvested dividends all go into shares, at the limit too.
+- The processor says how much faster your edits will really be.
+- (Computer) The tap tip says boosts add up.
+
 ## Your whole bet counts
 
 - Slots and the Sun Forge: a bet over half your chips is now played in full. It was charged in full but played smaller.

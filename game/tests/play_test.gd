@@ -554,7 +554,7 @@ func _deal_sheet() -> void:
 	await _settle(0.8)
 	g.tick_deals(300.0)
 	var had: float = g.cash
-	_press("Pay £100B")
+	_press("Pay · £100B")
 	await _settle(0.5)
 	_ok(g.deal.is_empty() and g.payouts.size() > 0 and absf(had - g.cash - 1.0e11) < 1.0e6, "deal sheet: the offer it shows is taken")
 	await _job_sheet()
