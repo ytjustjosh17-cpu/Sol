@@ -344,6 +344,8 @@ Fixed in round 2 (approved changes):
 - Earn's skyline grows as you get richer.
 
 Left (why):
-- A clock moved back over midnight can repeat 5 season points, and an event badge can be missed if the app closes in that exact frame: rare, next round.
+- Flying west over midnight gives the first tap's 5 season points again and restarts today's suns: rare and tiny.
+- An event badge can be missed if the app closes in the very frame of the last goal: hardly possible by hand.
+- A Crash climb inside an older copy is dropped, as before.
 - Moving the clock while away: it only helps someone cheating.
 - Late game feels flat once the tree is full: three ideas are in [FUN_SCORE.md](FUN_SCORE.md) for the owner to choose from.
