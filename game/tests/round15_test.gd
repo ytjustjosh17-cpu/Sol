@@ -676,7 +676,7 @@ func _unpaid_rounds_go() -> void:
 	g.restore_guard = true
 	var spins := {"theme": "classic", "left": 10, "line": 500.0, "won": 0.0, "cost": 4.0e5, "run": 0, "n": 10}
 	var climb := {"mode": "normal", "stake": 4.0e5, "layout": [[0], [1], [2]], "step": 0, "picks": [], "over": false}
-	for from in ["another device", "one with an older Sol"]:
+	for from in ["another device", "one with an older Sol", "one with a tiny bet in play"]:
 		for rk in ["slots_free", "tower_round"]:
 			_casino_game()
 			g.started_at -= 5000.0
@@ -684,8 +684,13 @@ func _unpaid_rounds_go() -> void:
 			g._dict_at = 0.0
 			g.save_game()
 			var there: Dictionary = g._code_dict()   # the other device has the game too, and plays no bet
-			if from != "another device":
+			if from == "one with an older Sol":
 				(there["ui"] as Dictionary).erase("paid")
+			elif from == "one with a tiny bet in play":
+				var tiny: Dictionary = (spins if rk == "slots_free" else climb).duplicate(true)
+				tiny["cost" if rk == "slots_free" else "stake"] = 10.0
+				there["ui"]["paid"] = g._round_ids(tiny)
+				_ok(g._round_ids(tiny) != g._round_ids(spins if rk == "slots_free" else climb), "two devices: a tiny bet and a big one have different stamps")
 			g.ui[rk] = (spins if rk == "slots_free" else climb).duplicate(true)
 			_ok(g.casino_stake(4.0e5), "two devices: (setup) %s paid for" % rk)
 			g.save_game()
@@ -694,8 +699,9 @@ func _unpaid_rounds_go() -> void:
 			_ok(g.restore_code(mine) and g.ui.has(rk) and absf(g.chips() - 6.0e5) < 1.0, "two devices: this game's own code keeps %s (%s)" % [rk, g.restore_error])
 			OS.delay_msec(1100)   # (older copies are named by the second)
 			_ok(g.restore_code(_late_code(there)) and absf(g.chips() - 1.0e6) < 1.0, "two devices: the game from %s comes back with its chips (%s)" % [from, g.restore_error])
-			_ok(not g.ui.has(rk) and not g.ui.has("paid"), "two devices: from %s, %s it never paid for goes" % [from, rk])
-			_ok((g._code_dict()["ui"].get("paid", []) as Array).is_empty(), "two devices: nor does its next code say it did")
+			_ok(not g.ui.has(rk), "two devices: from %s, %s it never paid for goes" % [from, rk])
+			var stamp: String = g._round_ids(spins if rk == "slots_free" else climb)[0]
+			_ok(not (g._code_dict()["ui"].get("paid", []) as Array).has(stamp), "two devices: nor does its next code say it did")
 			var back := false
 			var why := ""
 			for c in g.older_copies():
@@ -726,6 +732,20 @@ func _spin_once_in_any_slot() -> void:
 	g.reset_game()
 	_ok(g.switch_slot(1) == "" and g.restore_copy(String(_copy_of(at).get("path", ""))), "three games: (setup) an older copy brings it back here (%s)" % g.restore_error)
 	_ok(not g.wheel_ready(), "three games: today's spin stays had")
+	# And the game that spun, deleted (it waits in the bin): still had.
+	_casino_game()
+	g.started_at -= 5000.0
+	at = g.started_at
+	g.save_game()
+	code = g.short_code()
+	OS.delay_msec(1100)
+	g.reset_game()
+	_ok(g.switch_slot(2) == "" and g.restore_code(code) and not g.spin_wheel(false).is_empty(), "three games: (setup) moved and spun again, another game (%s)" % g.restore_error)
+	OS.delay_msec(1100)
+	g.save_game()
+	g.reset_game()
+	_ok(g.switch_slot(1) == "" and g.delete_slot(2) and g.restore_copy(String(_copy_of(at).get("path", ""))), "three games: (setup) that place deleted, and back from the copy here (%s)" % g.restore_error)
+	_ok(not g.wheel_ready(), "three games: today's spin stays had with the other game in the bin")
 	_wipe_slots()
 	g.reset_game()
 

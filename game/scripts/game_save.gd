@@ -562,12 +562,14 @@ static func _round_ids(v) -> Array:
 		recs.append_array((v["held"] as Dictionary).values())
 	for x in recs:
 		if typeof(x) == TYPE_DICTIONARY:
-			var what := "%s %.4g %.4g" % [str(x.get("theme", x.get("mode", ""))), safe_num(x.get("stake", x.get("line"))), safe_num(x.get("cost"))]
+			var what := str(x.get("theme", x.get("mode", "")))
+			for v2 in [x.get("stake", x.get("line")), x.get("cost")]:
+				what += " %.4f" % log(maxf(1e-9, safe_num(v2)))   # by its size, so a save's rounding can't change it
 			out.append("%06x" % (what.hash() & 0xffffff))
 	return out
 
 
-const PAID_MAX := 6
+const PAID_MAX := 10
 
 
 static func _paid_ids(u: Dictionary) -> Array:
@@ -1005,7 +1007,7 @@ func _newest_copy_of(started: float) -> Dictionary:
 	## it: a file made in the same second as another is named a second late.
 	var best := {}
 	for n in range(1, SLOT_MAX + 1):
-		for f in ring_files(slot_dir_of(n)):
+		for f in ring_files(slot_dir_of(n)) + ring_files(_bin_dir(n)):
 			if not _same_start(float(_copy_facts(String(f["path"]))[0]), started):
 				continue
 			var j := JSON.new()
