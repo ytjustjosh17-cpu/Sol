@@ -118,6 +118,7 @@ Left (why):
 ## Casino
 
 Fixed:
+- Slots and the Sun Forge play a bet over half your chips in full (it was charged in full but played smaller).
 - Crash: Back cashes out the moment you tap it. Big bets stay as you set them, and anything lost while Sol was closed is said.
 - Coming back to your last free spin no longer plays an extra one.
 - Free spins stay with the game that won them.
