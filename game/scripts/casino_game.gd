@@ -125,6 +125,7 @@ func build() -> void:
 		_desk_keys_line()
 	_apply_layout()
 	Kit.layout_changed.connect(func(_l: bool): _apply_layout())
+	Game.desk_away_changed.connect(_on_desk_away)
 	visibility_changed.connect(func():
 		if not is_visible_in_tree():
 			stop_auto()
@@ -2315,6 +2316,21 @@ func stop_auto() -> void:
 	auto_left = 0
 	if is_inside_tree():
 		refresh()
+
+
+var _auto_away := -2   # spins left on the autospin that stopped as the PC went away (-2: none did)
+
+
+func _on_desk_away(away: bool) -> void:
+	## r13: a PC nobody is at doesn't bet (Keep running when idle off), as a
+	## phone put down doesn't. Said on coming back, never started by itself.
+	if away and auto_on:
+		_auto_away = auto_left
+		stop_auto()
+	elif not away and _auto_away > -2:
+		var n := _auto_away
+		_auto_away = -2
+		Kit.toast("Autospin stopped while you were away%s" % (": %d spins left" % n if n > 0 else ""))
 
 
 func is_auto() -> bool:

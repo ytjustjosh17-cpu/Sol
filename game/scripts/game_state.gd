@@ -10079,10 +10079,7 @@ func _notification(what: int) -> void:
 				return
 			Engine.max_fps = 60
 		NOTIFICATION_APPLICATION_RESUMED:
-			_app_paused = false
-			if _left_saved:
-				_left_saved = false
-				save_game()   # still alive: the hand plays on, so the file is the live game again
+			_back_to_hand()
 			if _paused_at > 0.0:
 				# Only time past the latest moment already seen counts, so
 				# flicking the clock back and forward can't pay the same hours twice.
@@ -13073,6 +13070,21 @@ func _casino_book(amount: float, stake := 0.0) -> void:
 
 var _app_paused := false
 var _left_saved := false   # the save on disk holds a hand's result that memory doesn't
+
+
+func tab_hidden(on: bool) -> void:
+	## A browser's hidden tab is a phone's paused app: it may never come back.
+	if on:
+		_app_paused = true
+	else:
+		_back_to_hand()
+
+
+func _back_to_hand() -> void:
+	_app_paused = false
+	if _left_saved:
+		_left_saved = false
+		save_game()   # still alive: the hand plays on, so the file is the live game again
 
 
 func _book_left_hands() -> Dictionary:

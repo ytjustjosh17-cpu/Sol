@@ -470,6 +470,10 @@ static func change_text(before: float, after: float, unit := " /h", pct := true)
 	## A computer writes rates without the space ("/h", see UI.per_h()).
 	if Kit.desktop and unit == " /h":
 		unit = "/h"
+	var gain := absf(after - before)
+	if gain >= 0.01 and Game.money_short(before) == Game.money_short(after):
+		# Too small a step for the short figures ("£6.15B → £6.15B"): what it adds.
+		return "%s%s%s" % ["+" if after > before else "−", Game.money_short(gain), unit]
 	var s := "%s → %s%s" % [Game.money_short(before), Game.money_short(after), unit]
 	if pct and before > 0.0 and absf(after - before) >= before * 0.005:
 		var p := (after - before) / before * 100.0

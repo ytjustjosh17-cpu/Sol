@@ -1,5 +1,21 @@
 # Changelog
 
+## Bug hunt round 12, second half
+
+- Slots: coming back to your last free spin no longer plays an extra one.
+- A double tap on Got it, Claim or Buy on the away card no longer buys or opens something else.
+- Goals: last month's finished goals can be claimed after the month ends.
+- Landfall: "Leave match?" only takes the rank points it names, and closing the app in the first 45 seconds costs none.
+- Landfall: double taps no longer start a match, send troops, or run the replay again.
+- Buy buttons light up as soon as you have the cash, and say so if you no longer do.
+- My PC: your new colour or wallpaper is saved straight away.
+- Small fixes in Crash, the Video Editor and Reset.
+
+## Bug hunt round 13
+
+- A late home's upgrade says what it adds when the figures are too big to show it.
+- In a browser: one click saves one file, short codes load from a file, and an empty or damaged file says so.
+
 ## Bug hunt round 12: buttons keep their word
 
 - Buttons keep their word: Fill all, Expand, Hire and Rebirth never cost more, or pay less, than they say.

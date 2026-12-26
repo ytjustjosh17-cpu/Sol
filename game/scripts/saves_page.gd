@@ -111,8 +111,10 @@ func _file_rows() -> void:
 	var c := card()
 	var sv := Row.new("download", "", true)
 	sv.name = "FileSave"
-	sv.set_texts("Save to a file", "Keep this game safe in your Downloads")
+	sv.set_texts("Save to a file", "Keeps a copy in Downloads")
 	sv.pressed.connect(func():
+		if not BusinessPage.once(sv):
+			return   # a double click saved two files
 		Kit.tick()
 		Game.save_game()
 		WebHost.download_text(file_name(Time.get_datetime_dict_from_system()), Game.backup_code())
@@ -123,6 +125,8 @@ func _file_rows() -> void:
 	ld.name = "FileLoad"
 	ld.set_texts("Load a file", "A game saved to a file before")
 	ld.pressed.connect(func():
+		if not BusinessPage.once(ld):
+			return   # a double click opened two file pickers
 		Kit.tick()
 		WebHost.pick_text(func(text: String): _file_loaded(text)))
 	c.add_child(ld)
@@ -134,10 +138,10 @@ static func file_name(t: Dictionary) -> String:
 
 
 static func _file_loaded(text: String) -> void:
+	# Either kind of backup code, as on a PC. An empty or far too big file
+	# comes as "" (WebHost.pick_text): said too, never a pick that does nothing.
 	text = text.strip_edges()
-	if text == "":
-		return
-	if not text.begins_with(Game.BACKUP_PREFIX):
+	if MoveDevice.kind(text) != "backup":
 		Kit.haptic("error")
 		Kit.toast("That file isn't a Sol game. Nothing changed.")
 		return
@@ -151,7 +155,8 @@ static func _file_loaded(text: String) -> void:
 				Kit.toast("Game loaded", true)
 			else:
 				Kit.haptic("error")
-				Kit.toast(Game.restore_error if Game.restore_error != "" else "That file didn't work. Nothing changed.")},
+				var why := String(Game.restore_error)
+				Kit.toast(why if why != "" and not why.contains("typo") else "That file is damaged. Nothing changed.")},
 	])
 
 

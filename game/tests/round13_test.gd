@@ -22,6 +22,9 @@ func _run() -> void:
 	_away_card_waits()
 	await _videos_said_once()
 	await _casino_left()
+	await _hand_in_hidden_tab()
+	if kit.desktop:
+		await _autospin_away()
 	await _match_stands_still()
 	if kit.desktop:
 		await _match_asks_first()
@@ -521,3 +524,72 @@ func _casino_left() -> void:
 	var said := _news_said()
 	_ok(not g.night_active() and said.contains("Casino night ended") and said.contains("10 free spins"), "casino night: closed on, it says what came back (%s)" % said)
 	await create_timer(0.5).timeout
+
+
+func _disk() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(g.SAVE_PATH))
+
+
+func _hand_in_hidden_tab() -> void:
+	## Web: a tab hidden mid-hand (it may be closed there) saves what leaving
+	## would pay; back again, the hand plays on and the file is the live game.
+	_wipe_slots()
+	g.reset_game()
+	_grown()
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.recalc()
+	g.buy_chips(1.0e6)
+	g.casino["chips"] = 1.0e6
+	var lob = await _lobby()
+	var pg = await _table(lob, "blackjack")
+	pg._bet = 1.0e5
+	for i in 20:   # a dealt blackjack is over at once: deal again
+		g.casino["chips"] = 1.0e6
+		pg._hold_until = 0
+		pg._on_deal()
+		if pg._bj.phase == "player":
+			break
+		await create_timer(4.0).timeout
+	pg._bj.hands[0]["cards"] = [{"rank": "K", "suit": "hearts"}, {"rank": "K", "suit": "clubs"}]
+	pg._bj.dealer = [{"rank": "10", "suit": "hearts"}, {"rank": "8", "suit": "clubs"}]
+	var chips: float = g.chips()
+	var won: float = float(g.counters.get("casino_won", 0.0))
+	main._web_hide_save()
+	_ok(is_equal_approx(float(_disk()["casino"]["chips"]), chips + 2.0e5), "hidden tab: the file holds what leaving pays (%d)" % int(_disk()["casino"]["chips"]))
+	_ok(g.chips() == chips and float(g.counters.get("casino_won", 0.0)) == won and pg._bj.phase == "player", "hidden tab: the open hand isn't touched")
+	if not main.has_method("_web_shown"):
+		return
+	main._web_shown()
+	_ok(is_equal_approx(float(_disk()["casino"]["chips"]), chips), "tab back: the file is the live game again")
+	main._web_hide_save()
+	_ok(is_equal_approx(float(_disk()["casino"]["chips"]), chips + 2.0e5), "hidden again at once: saved as left again")
+	main._web_shown()
+	_leave(lob)
+	await create_timer(0.8).timeout
+	_ok(is_equal_approx(g.chips(), chips + 2.0e5) and is_equal_approx(float(_disk()["casino"]["chips"]), chips + 2.0e5), "then the hand pays once (%d)" % int(g.chips()))
+
+
+func _autospin_away() -> void:
+	## PC, Keep running when idle off: nobody there, no bets.
+	g.casino["chips"] = 1.0e6
+	var lob = await _lobby()
+	var pg = await _table(lob, "classic")
+	pg._start_auto(25)
+	await create_timer(0.8).timeout
+	_ok(pg.auto_on, "autospin: runs")
+	g.desk_go_away()
+	_ok(g.desk_away() and not pg.auto_on, "autospin: stops as the PC goes away")
+	await create_timer(4.0).timeout
+	var rounds := int(g.counters.get("casino_rounds", 0))
+	await create_timer(4.0).timeout
+	_ok(int(g.counters.get("casino_rounds", 0)) == rounds, "autospin: no more bets while away")
+	kit._toast_q.clear()
+	kit.drop_stale_toasts()
+	g.note_input()
+	await create_timer(0.3).timeout
+	var said := _news_said()
+	_ok(not pg.auto_on and said.contains("Autospin stopped while you were away"), "autospin: says so on coming back, and doesn't start by itself (%s)" % said)
+	_leave(lob)
+	await create_timer(0.8).timeout
