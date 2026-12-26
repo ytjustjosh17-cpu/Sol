@@ -2075,6 +2075,7 @@ func toast(text: String, red_mark := false) -> void:
 		m.color = UI.RED
 		m.size = Vector2(8, 8)
 		m.position = Vector2(18, 18)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE   # as the pill: the dot took the click meant for the Convert under it
 		pill.add_child(m)
 	_toast = pill
 	pill.set_meta("text", text)
