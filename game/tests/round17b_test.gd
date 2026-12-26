@@ -19,6 +19,8 @@ func _run() -> void:
 	main = root.get_child(root.get_child_count() - 1)
 	await _hold_after_a_double()
 	await _sun_missed_then_caught()
+	if kit.desktop:
+		await _backup_file_once()
 	_wipe_slots()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -143,3 +145,41 @@ func _sun_missed_then_caught() -> void:
 		if is_instance_valid(s):
 			s.queue_free()
 		await _hush()
+
+
+func _backup_file_once() -> void:
+	## Round 18: a double click on Save or Load a backup file did it twice (two
+	## file windows on Windows). Read here where there is no such window: the
+	## file is written to, and read from, a folder.
+	var dir := ProjectSettings.globalize_path("user://r18_backup")
+	DirAccess.make_dir_recursive_absolute(dir)
+	await _at(7)
+	var page: SettingsPage = main._pages[7]
+	SettingsPage.backup_dir = dir
+	var file := dir.path_join(SettingsPage.backup_name())
+	var save: Button = page.find_child("SaveFile", true, false)
+	var from: Button = page.find_child("LoadFile", true, false)
+	_ok(save != null and from != null, "backup file: (setup) both rows are there")
+	for gap in [0.12, 0.7]:
+		save.pressed.emit()
+		var first := FileAccess.file_exists(file)
+		DirAccess.remove_absolute(file)
+		await create_timer(gap).timeout
+		save.pressed.emit()
+		_ok(first and FileAccess.file_exists(file) == (gap > 0.5), "backup file: Save clicked again after %.2f s saves %s" % [gap, "again" if gap > 0.5 else "once"])
+		await _hush()
+		await create_timer(0.7).timeout
+	for gap in [0.12, 0.7]:
+		from.pressed.emit()
+		var asked: bool = kit.has_open()
+		while kit.close_top():
+			pass
+		await create_timer(gap).timeout
+		from.pressed.emit()
+		_ok(asked and kit.has_open() == (gap > 0.5), "backup file: Load clicked again after %.2f s asks %s" % [gap, "again" if gap > 0.5 else "once"])
+		await _hush()
+		await create_timer(0.7).timeout
+	SettingsPage.backup_dir = ""
+	g.set_auto_backup_on(false)
+	DirAccess.remove_absolute(file)
+	DirAccess.remove_absolute(dir)
