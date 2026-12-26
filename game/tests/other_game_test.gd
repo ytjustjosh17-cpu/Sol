@@ -269,7 +269,8 @@ func _as_reopened(what: String) -> void:
 			if not String(d["figure"][k]).is_valid_float():
 				d["figure"].erase(k)
 			else:
-				d["figure"][k] = "%.6e" % float(d["figure"][k])
+				var v := float(d["figure"][k])   # (GDScript has no %e or %g: every number read the same)
+				d["figure"][k] = "0" if v == 0.0 else "%d %.5f" % [int(signf(v)), log(absf(v))]
 	_same(opened, live, what, "as when that game is opened again")
 
 
