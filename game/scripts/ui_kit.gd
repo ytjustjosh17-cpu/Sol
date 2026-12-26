@@ -2120,7 +2120,7 @@ func _cele_step_aside() -> void:
 
 func celebrate(title: String, line: String, amount: String) -> void:
 	## Centred card with confetti, for finished goals. Queues if one is showing.
-	_cele_queue.append([title, line, amount])
+	_cele_queue.append([title, line, amount, Game.started_at])
 	sound("fanfare")
 	if not _cele_open:
 		# Next frame: a sheet opened in the same moment (a purchase summary)
@@ -2130,6 +2130,9 @@ func celebrate(title: String, line: String, amount: String) -> void:
 
 
 func _next_celebration() -> void:
+	# r15: a goal done in the game that was open before stays with it ("claim
+	# it in Goals" over a game that had nothing to claim).
+	_cele_queue = _cele_queue.filter(func(q): return Game._same_start(float(q[3]), Game.started_at))
 	if _cele_queue.is_empty():
 		_cele_open = false
 		return
