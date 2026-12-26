@@ -1,10 +1,11 @@
 # Bug hunt: what we found and fixed
 
-Sixteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Seventeen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- City events count an expansion that finished while Sol was closed; winning a badge says so; month goals and one-day events say the right word (played 26 Dec to 8 Jan and over New Year: every reward kept and paid once).
 - Today's gifts and free spin come once, whatever the time zone or saved game.
 - The away card's Buy only ever buys what it names.
 - The "While you were away" card waits until you read it, and never pays twice.
@@ -77,6 +78,7 @@ Fixed:
 - A build a manager starts while you are away only counts the hours you are paid for.
 
 Left (why):
+- New company's Payback leaves demand out, as demand changes every 6 hours.
 - Savings interest while away doesn't compound (3.2% less over 8 hours on £20M): a pace change, for the owner to decide.
 - Upgrade steps and quick deals cost more during the x2 boost: we measured a fix, and it made the game quicker.
 - Mergers aren't in Compare: an idea for later.
@@ -85,6 +87,7 @@ Left (why):
 ## Invest
 
 Fixed:
+- Spend smart's "Next press" says the full price for several graphics cards, and a card that adds nothing is never sold.
 - Pip's Deposit shows what the bot will really hold; reinvested dividends all go into shares at the limit too.
 - Dividends pay in full in half-hour time zones, and a sleeping PC's dividends stay inside the away limit.
 - A coin lock that ends while you look at it offers Unlock, and is never started again by mistake.
@@ -170,6 +173,7 @@ Left (why):
 ## PC
 
 Fixed:
+- Holding Buy stops when the mouse leaves the button.
 - A double click in the Start menu, on an icon or in a right-click menu opens only what you clicked.
 - The processor says how much faster your edits will really be.
 - My PC remembers icons, windows and mining choices at once; Studio's Promote opens on a video you haven't promoted.
@@ -270,6 +274,7 @@ Fixed:
 - Records shows times in your own time zone.
 
 Left (why):
+- Rivals, records and achievements have only been read so far, not played through: next round.
 - Run plan "this run" steps count from when you picked the plan, not from the rebirth: it needs a new saved count and would make plans slightly easier.
 
 ## Saves and cloud
