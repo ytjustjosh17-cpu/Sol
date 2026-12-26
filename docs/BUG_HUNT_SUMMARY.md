@@ -1,6 +1,6 @@
 # Bug hunt: what we found and fixed
 
-Thirteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Fourteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
@@ -48,6 +48,7 @@ Left (why):
 ## Business
 
 Fixed:
+- The best next step always shows today's price.
 - Fill all, Expand, Hire and Rebirth never cost more, or pay less, than they say.
 - Looking at a new company no longer changes which companies are in demand.
 - Builds, demand, sales and Compare pay what they show, also after a restart.
@@ -81,6 +82,7 @@ Left (why):
 ## Invest
 
 Fixed:
+- Dividends pay in full in half-hour time zones, and a sleeping PC's dividends stay inside the away limit.
 - A coin lock that ends while you look at it offers Unlock, and is never started again by mistake.
 - Reinvest buys the last share too, and never spends more than you were paid.
 - A coin lock that has ended stays ready to unlock. Locking more no longer locks it all again.
@@ -162,6 +164,7 @@ Left (why):
 ## PC
 
 Fixed:
+- My PC remembers icons, windows and mining choices at once; Studio's Promote opens on a video you haven't promoted.
 - Your new colour or wallpaper is saved straight away.
 - With Auto deposit on, your editor's wage comes from savings, so they stay.
 - A rebirth closes the PC's old windows.
@@ -195,6 +198,7 @@ Left (why):
 ## Landfall
 
 Fixed:
+- Restoring or resetting mid-match asks first; the result card no longer promises an x2 that ran out at midnight.
 - Time paused no longer counts; on a computer, opening another game asks before leaving a match.
 - "Leave match?" only takes the rank points it names; double taps no longer start a match or send troops.
 - Your first match waits for you to pick a start, and the first tip says the goal.
@@ -261,6 +265,7 @@ Left (why):
 ## Saves and cloud
 
 Fixed:
+- A cloud game that loads late never swaps your game while you are at a casino table; older copies bring back their free spins and Tower climb.
 - Each saved game keeps its own guide, golden sun, price alerts, offers and casino rounds.
 - Two games never share a backup file, and Saves shows the right cloud code after you switch games.
 - Serious: a cloud save still being sent while you switched or reset could go over another game. Now it only goes to the game it came from.
@@ -339,5 +344,6 @@ Fixed in round 2 (approved changes):
 - Earn's skyline grows as you get richer.
 
 Left (why):
+- A clock moved back over midnight can repeat 5 season points, and an event badge can be missed if the app closes in that exact frame: rare, next round.
 - Moving the clock while away: it only helps someone cheating.
 - Late game feels flat once the tree is full: three ideas are in [FUN_SCORE.md](FUN_SCORE.md) for the owner to choose from.

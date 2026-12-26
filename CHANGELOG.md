@@ -1,5 +1,17 @@
 # Changelog
 
+## Bug hunt round 14: time away, copies and My PC
+
+- A cloud game that loads late never swaps your game while you are at a casino table.
+- Older copies bring back their free spins and Tower climb.
+- A PC that sleeps with Sol open gets away pay for the usual hours, dividends included, and the away card shows them.
+- Dividends pay in full in half-hour time zones.
+- The best next step always shows today's price.
+- My PC remembers your icons, windows and mining choices at once, and icons keep their place.
+- Studio's Promote opens on a video you haven't promoted, and says how many older ones aren't listed.
+- On a computer, restoring or resetting mid-match asks "Leave match?" first.
+- Landfall's result card no longer promises an x2 that ran out at midnight.
+
 ## Bug hunt round 13: coming back to things
 
 - Coming back: your "While you were away" card waits until you read it, and never pays twice.
