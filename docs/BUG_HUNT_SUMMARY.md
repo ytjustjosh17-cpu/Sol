@@ -1,6 +1,6 @@
 # Bug hunt: what we found and fixed
 
-Fourteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Fifteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
@@ -265,6 +265,7 @@ Left (why):
 ## Saves and cloud
 
 Fixed:
+- A late cloud answer no longer opens a box over another page; goal cards and "Plan choice closed" stay with their own game.
 - A cloud game that loads late never swaps your game while you are at a casino table; older copies bring back their free spins and Tower climb.
 - Each saved game keeps its own guide, golden sun, price alerts, offers and casino rounds.
 - Two games never share a backup file, and Saves shows the right cloud code after you switch games.
@@ -297,6 +298,7 @@ Left (why):
 ## Web
 
 Fixed:
+- An update waits for your Crash round, Landfall match or recording to finish.
 - Hide the tab mid-hand and the hand is safe, even if the browser closes it.
 - The browser plays in one tab and never starts an empty game over yours.
 - Taking the cloud's game on a second device works.
@@ -310,6 +312,7 @@ Fixed:
 - On a phone browser, coming back to the tab pays at once.
 
 Left (why):
+- A round begun in the up to 10 seconds while the web page fetches a new version, or in the PC's 3 second closing wait, can still be cut off: tiny windows.
 - A sound warning before your first tap: the browser needs a tap first.
 
 ## Every screen

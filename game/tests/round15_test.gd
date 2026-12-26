@@ -1,0 +1,437 @@
+extends "res://tests/round14_test.gd"
+## Round 15: what comes late or out of order: a cloud answer, a finished
+## download, a queued card, a casino table left open under another game. Each
+## check failed before its fix (or is marked "as before").
+##   godot --headless --path game -s res://tests/round15_test.gd               (phone)
+##   godot --headless --path game -s res://tests/round15_test.gd -- --desktop  (PC)
+
+
+func _run() -> void:
+	await process_frame
+	g = root.get_node("Game")
+	kit = root.get_node("Kit")
+	root.size = Vector2i(1440, 900) if kit.desktop else Vector2i(390, 844)
+	g.sim_time = -1.0
+	g._tz_ms = 1 << 60
+	g.reset_game()
+	root.add_child(load("res://scenes/main.tscn").instantiate())
+	await create_timer(0.8).timeout
+	main = root.get_child(root.get_child_count() - 1)
+	await _cloud_words_wait()
+	await _update_waits()
+	await _cards_stay_home()
+	await _keep_which()
+	await _climb_paid_once()
+	if kit.desktop:
+		await _files_ask_about_match()
+	_miner_over_midnight()
+	await _weather_turns()
+	_wipe_slots()
+	print("Failures: ", fails)
+	quit(1 if fails > 0 else 0)
+
+
+func _said() -> String:
+	return str(kit._toast_q) + (String(kit._toast.get_meta("text", "")) if kit._toast != null and is_instance_valid(kit._toast) else "")
+
+
+func _hush() -> void:
+	kit._toast_q.clear()
+	if kit._toast != null and is_instance_valid(kit._toast):
+		kit._toast.queue_free()
+	kit._toast = null
+	while kit.close_top():
+		await create_timer(0.3).timeout
+
+
+func _at(sec: int) -> void:
+	await _hush()
+	main.set("_last_push_ms", -100000)
+	main._clear_stack()
+	main.show_page(sec)
+	await create_timer(0.8).timeout
+
+
+func _cloud_words_wait() -> void:
+	## Save to cloud answers up to 20 s later: its sheet covered Cash out in a
+	## Crash round begun meanwhile.
+	_wipe_slots()
+	var cs = CloudSync.me
+	var was = cs._net
+	var fake = Cloud.FakeCloud.new()
+	cs.add_child(fake)
+	cs._net = fake
+	fake.finished.connect(cs._on_finished)
+	Cloud.FakeCloud.held = {}
+	_casino_game()
+	CloudSync.forget()
+	var old := "ABCDEFGHJK"
+	for what in ["saved", "newer", "both", "failed", "load failed"]:
+		for moves in [false, true]:
+			await _at(4)
+			fake.wait = 0.0
+			match what:
+				"newer":
+					CloudSync.set_link(old, true, 1)
+					Cloud.FakeCloud.held = {old: {"data": g.backup_code(), "n": 5, "id": "x"}}
+				"both":
+					Cloud.FakeCloud.held = {old: {"data": g.backup_code(), "n": 5, "id": "x"}}
+					CloudSync.set_link(old, true, 5)
+					SavesPage._no_cloud_sheet("bet or promotion")
+					await create_timer(0.8).timeout
+				_:
+					CloudSync.forget()
+					Cloud.FakeCloud.held = {}
+			fake.wait = 2.5
+			if what == "both":
+				_press_btn("Keep both")
+				await create_timer(0.4).timeout
+			elif what == "load failed":
+				cs._net = LateNo.new()
+				cs.add_child(cs._net)
+				cs._net.finished.connect(cs._on_finished)
+				SavesPage._cloud_fetch(old)
+			else:
+				fake.lose = what == "failed"
+				SavesPage.save_sheet()
+			kit._toast_q.clear()
+			var pg = null
+			if moves:
+				var lob = await _lobby()
+				pg = await _table(lob, "crash")
+				pg._cm = FixedCrash.new()
+				pg._bet.value = 1000.0
+				pg._on_go()
+				pg._round["crash"] = 1.0e6
+			var said := ""
+			for i in 35:
+				await create_timer(0.1).timeout
+				said += _said()
+			var up: bool = not kit._stack.is_empty()
+			if moves:
+				var want: String = {"saved": "Your code is in Saves", "newer": "Choose which to keep in Saves", "both": "The cloud's game: ABCDE-FGHJK", "failed": "Can't reach the cloud", "load failed": "Can't reach the cloud"}[what]
+				_ok(pg._running and not up and said.contains(want), "cloud, %s: nothing opens over a Crash round, and a line says so" % what)
+				pg._cash_out()
+			else:
+				_ok(up, "cloud, %s: still on the page, its sheet opens as before" % what)
+			if cs._net != fake:
+				cs._net.queue_free()
+				cs._net = fake
+	await _at(4)
+	cs._net = was
+	fake.queue_free()
+	Cloud.FakeCloud.held = {}
+	CloudSync.forget()
+
+
+class LateNo extends CloudSave:
+	## A cloud that can't be reached, and takes its time to say so.
+	func busy() -> bool:
+		return _kind != ""
+
+	func download(_code: String) -> bool:
+		_kind = "load"
+		_no()
+		return true
+
+	func _no() -> void:
+		await get_tree().create_timer(2.5).timeout
+		_kind = ""
+		reply = {}
+		finished.emit(false, "Can't reach the cloud right now. Nothing changed.")
+
+
+func _update_waits() -> void:
+	## Update clicked, then a round or a match begun while it downloads: the
+	## restart (a phone: the installer) came down on it as the file landed.
+	_wipe_slots()
+	_casino_game()
+	g._pc_grant(["landfall"])
+	var up = root.get_node("Updater")
+	var dir := ProjectSettings.globalize_path("user://round15_update")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var quits := [0]
+	up.exe_path_override = dir.path_join("Sol.exe")
+	up.spawn_fn = func(_p: String, _a: PackedStringArray) -> int: return 1234
+	up.quit_fn = func(): quits[0] += 1
+	up._self_ok = 1
+	up.latest_version = "9.9.9"
+	up._tag = "v9.9.9"
+	var blob := PackedByteArray()
+	blob.resize(up.MIN_EXE_BYTES + 10)
+	for what in ["a Crash round", "a Landfall match", "nothing"]:
+		await _at(0)
+		up._handed_over = false
+		up._in_place = kit.desktop
+		up.saved_path = dir.path_join("Sol.exe.new")
+		up._part = up.saved_path + ".part"
+		var path: String = up._part if kit.desktop else up.APK_PATH
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_buffer(blob)
+		f.close()
+		up._want_sha = FileAccess.get_sha256(path)
+		up.state = up.State.DOWNLOADING
+		up.start_update()   # the click
+		var pg = null
+		var app = null
+		if what == "a Crash round":
+			pg = await _table(await _lobby(), "crash")
+			pg._cm = FixedCrash.new()
+			pg._bet.value = 1000.0
+			pg._on_go()
+			pg._round["crash"] = 1.0e6
+		elif what == "a Landfall match":
+			app = await _landfall()
+		kit._toast_q.clear()
+		quits[0] = 0
+		up._on_downloaded(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), PackedByteArray())
+		# (Here the phone's installer can't open: trying shows as FAILED.)
+		var went: bool = quits[0] > 0 or up.state == up.State.FAILED
+		if what == "nothing":
+			_ok(went, "update: with nothing on, it goes ahead as before")
+			continue
+		_ok(not went and up.state == up.State.READY and _said().contains("Finish your"), "update: a download that ends in %s waits, and says so (%s)" % [what, up.State.keys()[up.state]])
+		up.start_update()
+		_ok(quits[0] == 0 and up.state == up.State.READY, "update: and a click during %s waits too" % what)
+		if pg != null:
+			pg._cash_out()
+		if app != null:
+			app.leave_match()
+			await create_timer(1.0).timeout
+	# A Tower climb is in the save: it holds nothing back.
+	up._handed_over = false
+	up._in_place = true
+	g.ui["tower_round"] = {"stake": 5.0, "step": 1, "over": false, "mode": "easy", "layout": []}
+	_ok(up.has_method("must_wait") and not up.must_wait(), "update: a waiting Tower climb doesn't hold it back")
+	g.ui.erase("tower_round")
+	up.state = up.State.IDLE
+	up.latest_version = ""
+	up._tag = ""
+	up._handed_over = false
+	up.exe_path_override = ""
+	for x in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(x))
+	DirAccess.remove_absolute(dir)
+	await _at(0)
+
+
+func _cards_stay_home() -> void:
+	## A goal done behind a sheet waits for it to close; another game opened
+	## from that sheet showed the first one's card.
+	_wipe_slots()
+	g.reset_game()
+	_grown()
+	await _at(4)
+	kit.clear_passing()
+	for other in [false, true]:
+		kit.sheet("Sam's game", "", [{"text": "Close", "style": "plain"}])
+		kit.celebrate("Goal done", "Sam's goal · claim it in Goals", "£5")
+		await create_timer(0.6).timeout
+		if other:
+			g.switch_slot(2)
+			_grown()
+		kit.close_top()
+		await create_timer(1.2).timeout
+		var shown: bool = kit._cele_root != null and is_instance_valid(kit._cele_root) and kit._cele_root.find_children("*", "Label", true, false).any(func(l): return l.text.contains("Sam's goal"))
+		_ok(shown != other, "goal card: %s" % ("not shown over another game" if other else "shows once the sheet has closed, as before"))
+		_ok(not other or not kit._cele_open, "goal card: and the next one can show")
+		kit.clear_passing()
+	# A run plan's choice left open in one game, missed long ago in another.
+	main._was_picking = true
+	g.counters["twist_pick"] = 1.0
+	g.counters["run_twist"] = 0.0
+	g.test_clock_s += 30.0 * 86400.0   # long ago
+	_ok(g.plan_missed(), "plan: (setup) this game's choice closed a while ago")
+	main._was_picking = true   # (the other game's was open)
+	g.game_reset.emit()
+	_hush_now()
+	main._told_missed()
+	_ok(not _said().contains(Data.PLAN_MISSED), "plan: another game's open choice doesn't say this one has just closed")
+	await create_timer(0.3).timeout
+
+
+func _hush_now() -> void:
+	kit._toast_q.clear()
+	if kit._toast != null and is_instance_valid(kit._toast):
+		kit._toast.queue_free()
+	kit._toast = null
+
+
+func _keep_which() -> void:
+	## "Which game to keep?", Use the cloud's game: answered while you wait it
+	## opens; answered once you are at a table it stays where it is (round 14).
+	_wipe_slots()
+	var cs = CloudSync.me
+	var was = cs._net
+	var fake = Cloud.FakeCloud.new()
+	cs.add_child(fake)
+	cs._net = fake
+	fake.finished.connect(cs._on_finished)
+	var old := "ABCDEFGHJK"
+	_casino_game()
+	g.taps = 777
+	var cloud: String = g.backup_code()
+	for moves in [true, false]:
+		g.taps = 500
+		await _at(4)
+		Cloud.FakeCloud.held = {old: {"data": cloud, "n": 9, "id": "x"}}
+		CloudSync.set_link(old, true, 1)
+		CloudSync._set_conflict({"n": 9, "play": 100.0, "worth": 5.0, "rb": 0, "at": 0})
+		fake.wait = 2.5
+		SavesPage.choose_sheet()
+		await create_timer(0.8).timeout
+		_press_btn("Use the cloud's game")
+		await create_timer(0.4).timeout
+		kit._toast_q.clear()
+		if moves:
+			await _table(await _lobby(), "classic")
+		var said := ""
+		for i in 35:
+			await create_timer(0.1).timeout
+			said += _said()
+		if moves:
+			_ok(int(g.taps) == 500 and said.contains("Try again from Saves") and not CloudSync.conflict().is_empty(), "keep which: answered at a table, this game stays and the choice stays open")
+		else:
+			_ok(int(g.taps) == 777 and CloudSync.conflict().is_empty() and CloudSync.seen() == 9, "keep which: still on the page, the cloud's game opens (%d taps, %s)" % [int(g.taps), said.right(60)])
+	await _at(4)
+	cs._net = was
+	fake.queue_free()
+	Cloud.FakeCloud.held = {}
+	CloudSync.forget()
+
+
+func _climb_paid_once() -> void:
+	## A Tower climb cashed out: a copy from just before it is no second go.
+	_wipe_slots()
+	g.test_clock_s = 0.0
+	g.restore_guard = true
+	_casino_game()
+	g.started_at -= 5000.0
+	if g._desk_away_at > 0.0:
+		g.desk_come_back()   # (PC: that clock also read as time away, and an away save keeps the time you left)
+	g._gc_up = -1.0e12   # an earlier check moved the clock on: a guard still ahead refuses every copy
+	g._dict_at = 0.0
+	g.counters.erase("clock_seen")
+	g.save_game()
+	var lob = await _lobby()
+	var pg = await _table(lob, "tower")
+	g.note_input()
+	pg._bet.value = 1.0e5
+	pg._bet._chose()
+	pg._on_go()
+	var r: Dictionary = g.ui["tower_round"]
+	for b in 5:
+		if not (r["layout"][0] as Array).has(b):
+			pg._on_pick(b)
+			break
+	await create_timer(1.1).timeout   # (the same save again within a second is skipped)
+	g.save_game()
+	var kept := "user://kept-climb.json"
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(g.SAVE_PATH), ProjectSettings.globalize_path(kept))
+	OS.delay_msec(30)
+	_leave(lob)
+	await create_timer(0.8).timeout
+	_ok(g.restore_copy(kept) and g.ui.has("tower_round"), "tower: (setup) with the climb still waiting, the copy opens (%s)" % g.restore_error)
+	lob = await _lobby()
+	pg = await _table(lob, "tower")
+	var c0: float = g.chips()
+	pg._hold_until = 0
+	pg._on_go()
+	var paid: float = g.chips() - c0
+	_ok(paid > 1.0e5 and not g.ui.has("tower_round") and not _disk()["ui"].has("tower_round"), "tower: (setup) cashed out for %d, and the save says so" % int(paid))
+	_leave(lob)
+	await create_timer(0.8).timeout
+	_ok(not g.restore_copy(kept) and g.restore_error.contains("bet"), "tower: a copy from before the cash-out is refused (%s)" % g.restore_error)
+	g.reset_game()
+	_ok(not g.restore_copy(kept) and g.restore_error.contains("bet"), "tower: after a reset too (%s)" % g.restore_error)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(kept))
+	g.restore_guard = false
+
+
+func _files_ask_about_match() -> void:
+	## PC: a game loaded from a file, or a code pasted in Settings, asks about
+	## a match in play first (round 14).
+	_wipe_slots()
+	g.reset_game()
+	_grown()
+	g._pc_grant(["landfall"])
+	g.save_game()
+	var code: String = g.backup_code()
+	g.taps = 501
+	var app = await _landfall()
+	var st = load("res://scripts/settings_page.gd").new()
+	var ways := {
+		"a file": ["Load", func(): SavesPage._file_loaded(code)],
+		"a code in Settings": ["Restore", func(): st._ask_restore(code, "")],
+		"the cloud's game": ["Use the cloud's game", func():
+			CloudSync.set_link("ABCDEFGHJK", true, 1)
+			CloudSync._set_conflict({"n": 9})
+			SavesPage.choose_sheet()],
+	}
+	for what in ways.keys():
+		(ways[what][1] as Callable).call()
+		await create_timer(1.0).timeout
+		_press_btn(String(ways[what][0]))
+		await create_timer(0.8).timeout
+		_ok(is_instance_valid(app) and app.leave_box.visible and int(g.taps) == 501 and not g.lf_open().is_empty(), "landfall: %s asks \"Leave match?\" first" % what)
+		if not is_instance_valid(app):
+			break   # (the other game opened)
+		app.keep_playing()
+		while kit.close_top():
+			await create_timer(0.3).timeout
+	st.free()
+	CloudSync.forget()
+	if is_instance_valid(app):
+		app.leave_match()
+	await create_timer(1.0).timeout
+
+
+func _miner_over_midnight() -> void:
+	## The same hours mined, over midnight or not, away and in play.
+	_pc_game()
+	g.market_plain = true
+	for i in 3:
+		g.buy_miner()
+	g.set_mine_target("ETH")
+	g.recalc()
+	var bias: float = g._tz_bias_min * 60.0
+	var got := {}
+	for how in ["away", "in play"]:
+		for from in [15.0, 23.0]:
+			g.test_clock_s += fposmod(from * 3600.0 - (g.now() + bias), 86400.0)
+			g.note_input()
+			g.counters.erase("clock_seen")
+			g._last_now = g.now()
+			var h0 := float(g.counters.get("mined_value", 0.0))
+			var per_h: float = g.mining_value_per_hour()
+			if how == "away":
+				g.test_clock_s += 2.0 * 3600.0
+				g.apply_offline(2.0 * 3600.0)
+			else:
+				for i in 120:
+					g.test_clock_s += 60.0
+					g.advance(60.0)
+			got[from] = (float(g.counters.get("mined_value", 0.0)) - h0) / (per_h * 2.0)
+		_ok(absf(got[15.0] - 1.0) < 0.05 and absf(got[23.0] - got[15.0]) < 0.01, "miner, %s: two hours pay the same over midnight (%.3f and %.3f of what it says)" % [how, got[15.0], got[23.0]])
+	g.market_plain = false
+
+
+func _weather_turns() -> void:
+	## The weather turns with a page open: the scene follows, with no reopening.
+	await _at(0)
+	var layer = main._pages[0].find_children("*", "", true, false).filter(func(n): return n is SkyTime.Layer)
+	_ok(not layer.is_empty(), "weather: (setup) Earn has its sky")
+	for calm in [false, true]:
+		g.reduce_motion = calm
+		for k in (["fog", "clear", "rain"] if calm else ["rain", "fog", "clear", "rain"]):   # each one a change
+			SkyTime.force_weather = k
+			for l in layer:
+				l._check = 0.0   # (it looks every 30 s)
+			var drew := [0]
+			var see := func(): drew[0] += 1
+			layer[0].draw.connect(see)
+			await create_timer(0.3).timeout
+			layer[0].draw.disconnect(see)
+			_ok(layer[0]._kind == k and drew[0] > 0, "weather: %s shows by itself%s" % [k, " with Less motion" if calm else ""])
+	g.reduce_motion = false
+	SkyTime.force_weather = ""
