@@ -908,11 +908,15 @@ func _build_desk() -> void:
 	sv.name = "SaveFile"
 	sv.set_texts("Save a backup file")
 	_backup_row = sv
-	sv.pressed.connect(_on_save_file)
+	sv.pressed.connect(func():
+		if BusinessPage.once(sv):   # r18: a double click asked for two file windows
+			_on_save_file())
 	var ld := _row(data.body, "arrows-clockwise", true)
 	ld.name = "LoadFile"
 	ld.set_texts("Load a backup file")
-	ld.pressed.connect(_on_load_file)
+	ld.pressed.connect(func():
+		if BusinessPage.once(ld):
+			_on_load_file())
 	# 1.8: once a file is chosen, Sol can keep it up to date by itself.
 	_autobk_sw = _switch_row(data.body, "clock", AUTO_TITLE, bool(Game.auto_backup()["on"]), func(on: bool):
 		Game.set_auto_backup_on(on)
