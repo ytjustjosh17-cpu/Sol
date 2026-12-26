@@ -103,7 +103,7 @@ func _offer_twice() -> void:
 	await create_timer(0.8).timeout
 	var yes: Button = null
 	for b in kit.find_children("*", "Button", true, false):
-		if b.text == "Pay it" and b.is_visible_in_tree():
+		if b.text.begins_with("Pay") and b.is_visible_in_tree():
 			yes = b
 	_ok(yes != null, "offer: (setup) its sheet is up")
 	if yes == null:

@@ -161,8 +161,6 @@ func _sync_icons() -> void:
 				if b.take_dragged():
 					return   # it was moved, not opened
 				Kit.tick()
-				if Kit.desktop:
-					Kit.hold_spot(b.get_global_rect())   # r16: a double click also pressed what was in the window it opened
 				open_app(id))
 			b.drag_moved.connect(func(): _drag_icon(b))
 			b.dropped.connect(func(): _drop_icon(b))

@@ -306,6 +306,8 @@ func _new_row() -> Button:
 		if mb == null or not mb.pressed:
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
+			if Kit.stray(b):
+				return   # r16: a double click on an icon opened a row of the window it had just opened
 			row_double_clicked.emit(_row_id(b))
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			row_context.emit(_row_id(b), mb.global_position))

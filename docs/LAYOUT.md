@@ -446,10 +446,6 @@ Scene code reads these through Kit:
   back button and a click outside close it, `Kit.has_open()` is true and
   number keys leave the page alone; it stays inside the window. It is the
   one menu: pages never build their own or touch `Kit._stack`.
-- A menu line that closes its menu calls `Kit.hold_spot(rect)` first (ContextMenu,
-  My PC's Start menu, its icons on a computer): the place takes clicks and does
-  nothing for `Kit.PAGE_GUARD_MS`, so a double click never presses what was
-  under the menu.
 - Toasts are small notes in the bottom-right corner.
 - No haptics, and no drag-to-scroll: Kit's drag-versus-tap handling is off,
   so a click that moves a few pixels is still a click. The mouse wheel and a
