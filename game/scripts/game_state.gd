@@ -1481,11 +1481,13 @@ func _hold_timers(sec: float) -> void:
 const NO_TICK := -(1 << 60)
 var _jobs_ms := NO_TICK   # the engine's clock at the last _tick_jobs (none yet)
 var _pushed_s := 0.0      # how far that _tick_jobs pushed the builds back
+var _seen_was := 0.0      # the latest time seen before that _tick_jobs
 
 
 func _tick_jobs() -> void:
 	var t := now()
 	var cs_old := float(counters.get("clock_seen", 0.0))
+	_seen_was = cs_old
 	_see_clock(t)
 	# A job's clock runs like income: one absence (or a clock set forward)
 	# counts for at most the away cap, and a clock set back never makes the
@@ -13832,7 +13834,9 @@ func _late_done(pre: String, goals: Array, built: Array, ends: float) -> bool:
 	## time while Sol was shut. The first step after a build's end is the one
 	## that finishes it, so nothing else has moved but today's goals (_goals_was).
 	var late := built.filter(func(t): return float(t) >= ends).size()
-	if built.is_empty() or now() < ends or late == built.size():
+	# r18: over when Sol was last open, it stays over: with the clock set back
+	# to its last evening, one small build won it days later.
+	if built.is_empty() or now() < ends or late == built.size() or _seen_was >= ends:
 		return false
 	for g in goals.size():
 		var id := String(goals[g][0])
