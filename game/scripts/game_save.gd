@@ -527,6 +527,7 @@ func _code_dict() -> Dictionary:
 	# when it starts) and the jackpot salt. A restore re-rolls the salt and
 	# keeps the live rounds anyway. Copies, so the live game keeps them.
 	var dui: Dictionary = (d["ui"] as Dictionary).duplicate(true)
+	dui["paid"] = _paid_ids(dui)   # r16: which rounds its chips have paid for, never their outcome
 	dui.erase("tower_round")
 	dui.erase("crash_round")
 	dui.erase("slots_free")   # 1.9.x: free spins in play (bought or won) stay here too, or a code replays them
@@ -545,6 +546,80 @@ func _code_dict() -> Dictionary:
 	# it once, so a code carries none (restored mid-take, it was a copy).
 	d["channel"] = _no_take(d.get("channel"))
 	return d
+
+
+const LIVE_ROUNDS := ["tower_round", "crash_round", "slots_free"]
+
+
+static func _round_ids(v) -> Array:
+	## A casino round in play (or each machine's free spins), by what was paid
+	## for it: a short stamp of the game or machine, stake and cost.
+	var out: Array = []
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var recs: Array = [v]
+	if typeof(v.get("held")) == TYPE_DICTIONARY:
+		recs.append_array((v["held"] as Dictionary).values())
+	for x in recs:
+		if typeof(x) == TYPE_DICTIONARY:
+			var what := str(x.get("theme", x.get("mode", "")))
+			for v2 in [x.get("stake", x.get("line")), x.get("cost")]:
+				what += " %.4f" % log(maxf(1e-9, safe_num(v2)))   # by its size, so a save's rounding can't change it
+			out.append("%06x" % (what.hash() & 0xffffff))
+	return out
+
+
+const PAID_MAX := 10
+
+
+static func _paid_ids(u: Dictionary) -> Array:
+	## r16: every round this game's chips have paid for that isn't over: those
+	## in play here, and (ui.paid) those left in play on the device it came from.
+	var out: Array = []
+	for rk in LIVE_ROUNDS:
+		out.append_array(_round_ids(u.get(rk)))
+	var had = u.get("paid")
+	if typeof(had) == TYPE_ARRAY:
+		for x in had:
+			if typeof(x) == TYPE_STRING and (x as String).length() == 6 and not out.has(x):
+				out.append(x)
+	return out.slice(0, PAID_MAX)
+
+
+static func safe_num(v) -> float:
+	return float(v) if _num(v) and is_finite(float(v)) else 0.0
+
+
+static func _paid_part(d: Dictionary, live: Dictionary, rk: String) -> Dictionary:
+	## r16: the round in play here as far as a code's game has paid for it
+	## ({}: not at all; free spins machine by machine). Chips from a device that
+	## never made the bet once came back beside the bet itself.
+	var v = live["ui"].get(rk)
+	if typeof(v) != TYPE_DICTIONARY:
+		return {}
+	var ids = (d.get("ui", {}) as Dictionary).get("paid")
+	if typeof(ids) != TYPE_ARRAY:
+		# A code from an older Sol doesn't say: at least as much bet in all, then.
+		var a := safe_num((d.get("counters", {}) as Dictionary).get("casino_bet"))
+		return v if a >= safe_num((live["counters"] as Dictionary).get("casino_bet")) * (1.0 - 1e-9) else {}
+	var recs: Array = [v]
+	if typeof(v.get("held")) == TYPE_DICTIONARY:
+		recs.append_array((v["held"] as Dictionary).values())
+	var out := {}
+	for x in recs:
+		if typeof(x) != TYPE_DICTIONARY:
+			continue
+		var one: Dictionary = (x as Dictionary).duplicate()
+		one.erase("held")
+		if not (ids as Array).has(_round_ids(one)[0]):
+			continue
+		if out.is_empty():
+			out = one
+		else:
+			if not out.has("held"):
+				out["held"] = {}
+			out["held"][str(one.get("theme", ""))] = one
+	return out
 
 
 static func _no_take(ch):
@@ -710,16 +785,29 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) ->
 		d["market"] = mk
 		d["deal"] = {}
 	d["away_card"] = {}   # v59: old news, and already paid: a code or an older copy brings none
-	for rk in ["tower_round", "crash_round", "slots_free"]:
-		if local_copy and rk != "crash_round" and typeof(dui.get(rk)) == TYPE_DICTIONARY and (other or _runs(d) != _runs(live)):
+	for rk in LIVE_ROUNDS:
+		if local_copy and rk != "crash_round" and typeof(dui.get(rk)) == TYPE_DICTIONARY and (other or _runs(d) != _runs(live) or not live["ui"].has(rk)):
 			# r14: an older copy of a game a reset, a code or a rebirth ended
 			# keeps its own spins and climb (paid for, and lost without a word).
 			# Every spin and pick marks the guard, so none is played twice.
 			continue
-		if live["ui"].has(rk) and not other:
+		var part: Dictionary = {} if local_copy or other else _paid_part(d, live, rk)
+		if live["ui"].has(rk) and local_copy and not other:
 			dui[rk] = live["ui"][rk]
+		elif not part.is_empty():
+			dui[rk] = part
 		else:
 			dui.erase(rk)
+	if not local_copy and typeof(dui.get("paid")) == TYPE_ARRAY:
+		# What it paid for and left on the other device goes along, so taking
+		# the game back there finds the round still in play.
+		var left := _paid_ids({"paid": dui["paid"]})
+		for rk in LIVE_ROUNDS:
+			for x in _round_ids(dui.get(rk)):
+				left.erase(x)
+		dui["paid"] = left
+	if typeof(dui.get("paid")) != TYPE_ARRAY or (dui["paid"] as Array).is_empty():
+		dui.erase("paid")
 	# r6: this device's settings stay (text size, sound, motion, numbers,
 	# screen), as a switch of game keeps them: a restore brings a game back,
 	# not another device's choices (the layout also kept the old text size).
@@ -937,15 +1025,22 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 
 
 func _newest_copy_of(started: float) -> Dictionary:
-	## The newest older copy of the game that started at `started` ({}: none).
-	for f in ring_files():
-		var j := JSON.new()
-		if j.parse(FileAccess.get_file_as_string(String(f["path"]))) != OK:
-			continue
-		var c = j.data
-		if typeof(c) == TYPE_DICTIONARY and _num(c.get("started_at")) and _same_start(float(c["started_at"]), started) and save_problem(c) == "":
-			return _migrate(c, prices)
-	return {}
+	## The newest older copy of the game that started at `started` ({}: none),
+	## in any of the saved games' places (r16: moved to another by a code, its
+	## free spin of today came again back here). Newest by the time saved in
+	## it: a file made in the same second as another is named a second late.
+	var best := {}
+	for n in range(1, SLOT_MAX + 1):
+		for f in ring_files(slot_dir_of(n)) + ring_files(_bin_dir(n)):
+			if not _same_start(float(_copy_facts(String(f["path"]))[0]), started):
+				continue
+			var j := JSON.new()
+			if j.parse(FileAccess.get_file_as_string(String(f["path"]))) != OK:
+				continue
+			var c = j.data
+			if typeof(c) == TYPE_DICTIONARY and _num(c.get("started_at")) and _same_start(float(c["started_at"]), started) and safe_num(c.get("saved_at")) > safe_num(best.get("saved_at")) and save_problem(c) == "":
+				best = c
+	return _migrate(best, prices) if not best.is_empty() else {}
 
 
 static func _book_sig(book, period: String) -> String:
@@ -2785,15 +2880,16 @@ func ring_dir() -> String:
 	return slot_dir + "backups/"
 
 
-func ring_files() -> Array:
-	## The copies, newest first: [{path, at}].
+func ring_files(of_slot := "") -> Array:
+	## The copies, newest first: [{path, at}] (of_slot: another saved game's folder).
 	var out: Array = []
-	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(ring_dir())):
+	var dir := ring_dir() if of_slot == "" else of_slot + "backups/"
+	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(dir)):
 		return out   # pt4: none yet (reading a missing folder logs an engine error)
-	for f in DirAccess.get_files_at(ProjectSettings.globalize_path(ring_dir())):
+	for f in DirAccess.get_files_at(ProjectSettings.globalize_path(dir)):
 		var m := _RING_NAME.search(f)
 		if m != null:
-			out.append({"path": ring_dir() + f, "at": float(m.get_string(1))})
+			out.append({"path": dir + f, "at": float(m.get_string(1))})
 	out.sort_custom(func(a, b): return float(a["at"]) > float(b["at"]))
 	return out
 
@@ -3280,7 +3376,9 @@ func _days_from_elsewhere() -> void:
 		return
 	var last := maxi(maxi(streak_day, sun_day), maxi(int(daily.get("day", -1)), int(calendar.get("day", -1))))
 	last = maxi(last, maxi(int(casino.get("wheel_day", -1)), int(lf.get("day", -1))))
-	if last <= _today() + 1:
+	# (r16: from UTC+14 to UTC-12 it is two: a date it already is somewhere
+	# is a time zone, or today's gifts, goals and spin came twice.)
+	if last <= maxi(_today() + 1, int(floor((now() + 14.0 * 3600.0) / 86400.0))):
 		return
 	if not _clock_pull_ok():
 		_wait_day(now())   # days played stand still meanwhile: these count instead
@@ -3298,6 +3396,12 @@ func clamp_buffs(saved := 0.0) -> void:
 	## set back while Sol was shut (so the in-play pull-back never saw it) once
 	## kept a 4 h x2 running, and its wait, for as long as the clock stayed back.
 	var t := now()
+	if sim_time < 0.0 and saved > t + 1.0:
+		# r16: what was played before Sol was shut stays used (each start gave
+		# the full length again).
+		_pull_buffs(saved - t)
+		_last_now = minf(_last_now, t)   # done here: not once more in play
+		saved = t
 	boost_until = minf(boost_until, t + BOOST_LEN_S)
 	boost_ready_at = minf(boost_ready_at, boost_until + BOOST_COOLDOWN_S)
 	ibost_until = minf(ibost_until, t + IBOOST_LEN_S)

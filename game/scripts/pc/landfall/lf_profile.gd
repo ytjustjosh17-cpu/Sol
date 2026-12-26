@@ -123,7 +123,7 @@ func _rank(d: Dictionary) -> void:
 	var nxt := int(rk.get("next", -1))
 	var names: Array = Data.LF_RANKS
 	var i := int(rk.get("i", 0))
-	var pr := VidKit.pair(String(rk.get("name", "Bronze")), "%s points" % Game.group(pts))
+	var pr := VidKit.pair(String(rk.get("name", "Bronze")), RebirthPage.pts(pts))
 	pr.name = "RankLine"
 	c.add_child(pr)
 	var bar := Bar.new()
@@ -136,7 +136,7 @@ func _rank(d: Dictionary) -> void:
 	c.add_child(bar)
 	var to := ""
 	if nxt > 0 and i + 1 < names.size():
-		to = "%s points to %s" % [Game.group(maxi(0, nxt - pts)), String(names[i + 1])]
+		to = "%s to %s" % [RebirthPage.pts(maxi(0, nxt - pts)), String(names[i + 1])]
 	else:
 		to = "You are at the top rank"
 	var l := AppWindow.line(to, UI.sub(), Kit.fs_caption())

@@ -9944,6 +9944,21 @@ func advance(dt: float, earn_income := true) -> void:
 const WALL_PAY_MAX_S := 5.0   # A6: the longest frame gap paid by the wall clock
 
 
+func _pull_buffs(back: float) -> void:
+	## The clock was set back by `back` seconds: the short boosts and their
+	## waits go back with it, so they can't run longer (in play, on a PC while
+	## away, and r16 while Sol was shut: clamp_buffs()).
+	var t := now()
+	for k in ["frenzy_until", "rush_until", "boost_until", "ibost_until", "boost_ready_at", "ibost_ready_at"]:
+		if float(get(k)) > t:
+			set(k, float(get(k)) - back)
+	if float(lf.get("b_until", 0.0)) > t:
+		lf["b_until"] = float(lf["b_until"]) - back   # 1.11: Landfall's x2 too
+	var lo: Dictionary = lf.get("open", {})
+	if float(lo.get("at", 0.0)) > 0.0:
+		lo["at"] = float(lo["at"]) - back   # r8: an open match keeps its age (a win paid nothing: "Too short to count")
+
+
 func _process(delta: float) -> void:
 	if sim_time >= 0.0:
 		return
@@ -9965,16 +9980,7 @@ func _process(delta: float) -> void:
 	var tnow := now()
 	var wall_gap := tnow - _last_now if _last_now > 0.0 else 0.0   # A6: real time since the last frame
 	if _last_now > 0.0 and tnow < _last_now - 1.0:
-		# Clock set back: pull short buffs back too, so they can't run longer.
-		var back := _last_now - tnow
-		for k in ["frenzy_until", "rush_until", "boost_until", "ibost_until", "boost_ready_at", "ibost_ready_at"]:
-			if float(get(k)) > tnow:
-				set(k, float(get(k)) - back)
-		if float(lf.get("b_until", 0.0)) > tnow:
-			lf["b_until"] = float(lf["b_until"]) - back   # 1.11: Landfall's x2 too
-		var lo: Dictionary = lf.get("open", {})
-		if float(lo.get("at", 0.0)) > 0.0:
-			lo["at"] = float(lo["at"]) - back   # r8: an open match keeps its age (a win paid nothing: "Too short to count")
+		_pull_buffs(_last_now - tnow)
 	_last_now = tnow
 	# A6: a slow frame pays the real time it took (the engine caps delta, so
 	# at 5 fps income was 0.67x and a 4 s hitch paid 8%). Up to WALL_PAY_MAX_S;
@@ -10290,6 +10296,8 @@ func desk_come_back() -> void:
 	_desk_away_at = 0.0
 	var t := now()
 	_desk_seen_at = t
+	if sim_time < 0.0 and t < _last_now - 1.0:
+		_pull_buffs(_last_now - t)   # r16: _process never sees a clock set back while away
 	_last_now = t
 	# Only time past the latest moment already seen counts (as on a phone).
 	# The open minutes before going away (since the last input) were paid
@@ -12948,7 +12956,7 @@ func night_end() -> float:
 	casino["night_n"] = night_n() + 1
 	casino["night"] = 0 if night_n() < Data.NIGHT_NEEDS.size() and rebirths() == 0 else 3   # 1.12.x: the next night waits for its net worth
 	cash += pay
-	for rk in ["tower_round", "crash_round", "slots_free"]:
+	for rk in ["tower_round", "crash_round", "slots_free", "paid"]:
 		ui.erase(rk)   # a stake or free spins won on the house's chips: nothing carries on
 	GameLog.info("casino", "Casino night over: %s back" % money(pay))
 	recalc()
@@ -14714,7 +14722,7 @@ func do_rebirth() -> int:
 		keep[k] = d[k]
 	var keep_sci := sci
 	# A climb, a crash round or waiting free spins can't carry into a new run.
-	for rk in ["tower_round", "crash_round", "slots_free"]:
+	for rk in ["tower_round", "crash_round", "slots_free", "paid"]:
 		(keep["ui"] as Dictionary).erase(rk)
 	_reset_state()
 	for br in boosts_kept:

@@ -234,7 +234,7 @@ func refresh() -> void:
 	if _rbp == null:
 		return
 	var done := tree_complete()
-	_rbp.text = ("%s spare" if done else "%s points") % Game.points_short(Game.rbp_free(), 100000)
+	_rbp.text = ("%s spare" if done else "%s point" if Game.rbp_free() == 1 else "%s points") % Game.points_short(Game.rbp_free(), 100000)
 	var pend := Game.rebirth_pending()
 	_sub.text = "Tree complete" if done else "To spend"   # 1.10: the big number is points to spend (the tree shows the nodes)
 	# With the whole tree owned a rebirth still opens (never a dead end):
@@ -285,9 +285,9 @@ static func good_how() -> String:
 	return GOOD_YOUNG if Game.rebirths() < Data.REBIRTH_BONUS.size() else GOOD_HOW
 
 
-static func pts(n: int) -> String:
-	## "1 point", "47 points".
-	return "%s point%s" % [Game.group(n), "" if n == 1 else "s"]
+static func pts(n: int, kind := "") -> String:
+	## "1 point", "47 points", and with a kind "1 spare point".
+	return "%s %spoint%s" % [Game.group(n), kind, "" if n == 1 else "s"]
 
 
 static func good_detail() -> String:
@@ -1424,7 +1424,7 @@ func _desk_head_fit(go_full: String, go_short: String) -> void:
 	_go.text = go_short if level >= 1 else go_full
 	_d_spend_short = level >= 1
 	_spend.text = sp_short if level >= 1 else sp_full   # (_refresh_spend keeps it short while _d_spend_short)
-	_spend.tooltip_text = ("Mastery: %s spare points to spend on ranks" % Game.group(Game.rbp_free())) if tree_complete() else "Buy the cheapest open nodes, in order"
+	_spend.tooltip_text = ("Mastery: %s to spend on ranks" % pts(Game.rbp_free(), "spare ")) if tree_complete() else "Buy the cheapest open nodes, in order"
 	_d_pts_box.visible = pts_on and level < 2
 	_d_sep.visible = _d_pts_box.visible
 	_d_info.visible = info_on and level < 3
@@ -1455,7 +1455,7 @@ func _refresh_desk() -> void:
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
 	var done := tree_complete()
-	_d_pts.text = ("%s spare points" if done else "%s points") % Game.group(free)
+	_d_pts.text = pts(free, "spare ") if done else pts(free)
 	_d_nodes.text = "Tree complete" if done else "%d of %d nodes" % [owned, total]
 	var pend := Game.rebirth_pending()
 	var go_full := PICK_BTN
@@ -1481,7 +1481,7 @@ func _refresh_desk() -> void:
 	elif pend > 0:
 		_wait.text = short_line()
 	else:
-		_wait.text = "%s points to spend" % Game.group(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
+		_wait.text = "%s to spend" % pts(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
 		var plan_text := twist_line() if Game.twist_picking() else plan_now()
 		if plan_text != "":
 			_wait.text += "\n" + plan_text

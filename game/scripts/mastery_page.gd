@@ -75,7 +75,7 @@ static func held(id: String) -> String:
 func refresh() -> void:
 	if _pts == null:
 		return
-	_pts.set_texts("%s points" % Game.group(Game.rbp_free()), "Ranks bought: %d" % ranks_total())
+	_pts.set_texts(RebirthPage.pts(Game.rbp_free()), "Ranks bought: %d" % ranks_total())
 	for it in _rows:
 		var r: Row = it[0]
 		var id: String = it[1]
