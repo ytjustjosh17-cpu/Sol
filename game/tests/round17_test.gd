@@ -329,6 +329,7 @@ func _goals_paid_before_the_copy() -> void:
 	## list and opened every goal again: those paid before the copy paid twice.
 	_wipe_slots()   # no copies of the games before this one
 	_new_game(2027, 4, 14, 10)
+	_began_earlier()   # (a run before this one in the same folder had a game of this second)
 	g.pc["owned"] = true
 	g.pc["apps"] = {"camera": true, "editor": true, "tube": true}
 	for it in [["daily", "day"], ["weekly", "week"]]:
