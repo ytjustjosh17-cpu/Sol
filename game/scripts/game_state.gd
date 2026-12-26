@@ -1480,6 +1480,7 @@ func _hold_timers(sec: float) -> void:
 
 const NO_TICK := -(1 << 60)
 var _jobs_ms := NO_TICK   # the engine's clock at the last _tick_jobs (none yet)
+var _pushed_s := 0.0      # how far that _tick_jobs pushed the builds back
 
 
 func _tick_jobs() -> void:
@@ -1502,6 +1503,7 @@ func _tick_jobs() -> void:
 	var fresh := maxf(0.0, t - maxf(seen, cs_old))
 	var excess := reseen + maxf(0.0, fresh - offline_cap_h() * 3600.0)
 	counters["jobs_seen"] = t
+	_pushed_s = excess
 	if excess > 0.0:
 		_hold_timers(excess)
 	for id in biz.keys():
@@ -3442,11 +3444,15 @@ func start_expansion(id: String) -> bool:
 	return true
 
 
-func _finish_expansions() -> void:
+func _finish_expansions() -> Array:
+	## Returns when each one was done (the casino's own aren't counted anywhere).
 	var t := now()
+	var at: Array = []
 	for id in biz.keys():
 		var s: Dictionary = biz[id]
 		if float(s["exp_until"]) > 0.0 and t >= float(s["exp_until"]):
+			if id != GAMING_ID:
+				at.append(float(s["exp_until"]) - _pushed_s)   # (the unpaid time past the away cap came after it)
 			s["exp_until"] = 0.0
 			s["stage"] = int(s["stage"]) + 1
 			GameLog.info("biz", "Expansion done: %s now stage %d" % [id, s["stage"]])
@@ -3456,6 +3462,7 @@ func _finish_expansions() -> void:
 			_task_progress("expand", 1)
 			recalc()
 			expansion_done.emit(id, int(s["stage"]))
+	return at
 
 
 # ---- company upgrade paths (1.2) ------------------------------------------
@@ -9927,9 +9934,9 @@ func advance(dt: float, earn_income := true) -> void:
 		_tick_t = -1.0
 		_quiet = false
 		recalc()
-	_finish_expansions()
+	var built := _finish_expansions()
 	mega_tick()        # C3: a megaproject stage built
-	city_tick()        # 1.10 B4: a city event's goals
+	city_tick(built)   # 1.10 B4: a city event's goals
 	week_tick()        # 1.12.x: days 5 to 7's events
 	plan_tick()        # the run plan's steps
 	_unlock_step(dt)   # C1: open what has been reached
@@ -13795,9 +13802,40 @@ func city_next() -> Dictionary:
 	return {"i": i, "name": String(Data.CITY_EVENTS[i][0]), "month": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][i]}
 
 
-func city_tick() -> void:
+var badge_new := ""   # a city badge just won, for main.gd's toast (not saved)
+
+
+func _city_win(key: int) -> void:
+	counters["ev_won_%d" % key] = 1.0
+	badge_new = String(Data.CITY_EVENTS[posmod(key, 12)][0])
+	GameLog.info("event", "City event won: %s" % badge_new)
+
+
+func _city_late(built: Array) -> void:
+	## r17: expansions done before the last event ended, while Sol was shut,
+	## still count for it (the badge was lost until next year). Nothing else can
+	## have moved: the first tick after a build's end is the one that finishes it.
+	var key := int(counters.get("ev_key", -1))
+	if built.is_empty() or key < 0 or city_won(key):
+		return
+	var ends := float(Time.get_unix_time_from_datetime_dict({"year": key / 12, "month": key % 12 + 1, "day": Data.CITY_EVENT_DAYS + 1,
+		"hour": 0, "minute": 0, "second": 0})) - (_local_now() - now())
+	var late := built.filter(func(t): return float(t) >= ends).size()
+	if now() < ends or late == built.size():
+		return
+	var goals := _event_goals("ev", Data.CITY_EVENTS[key % 12][1], EVENT_SWAPS_WEEK)
+	for g in goals.size():
+		var m := metric(String(goals[g][0])) - (float(late) if String(goals[g][0]) == "expansions" else 0.0)
+		if m - float(counters.get("ev_b%d" % g, m)) < float(goals[g][1]):
+			return
+	_city_win(key)
+
+
+func city_tick(built: Array = []) -> void:
 	## Sets the goals' starting counts when an event week begins, and wins
 	## its badge once every goal is met. Cheap: one date read a call.
+	## built: when each expansion this tick finished was done.
+	_city_late(built)
 	var ev := city_event()
 	if ev.is_empty():
 		return
@@ -13806,15 +13844,18 @@ func city_tick() -> void:
 		counters["ev_key"] = float(key)
 		_swap_event_goals("ev", Data.CITY_EVENTS[int(ev["i"])][1], EVENT_SWAPS_WEEK, float(ev["left_s"]))
 		ev = city_event()
+		# r17: expansions done since the event began, while Sol was shut, count.
+		var began := now() + float(ev["left_s"]) - float(Data.CITY_EVENT_DAYS) * 86400.0
+		var early := float(built.filter(func(t): return float(t) >= began).size())
 		for g in (ev["goals"] as Array).size():
-			counters["ev_b%d" % g] = metric(String(ev["goals"][g][0]))
+			var id := String(ev["goals"][g][0])
+			counters["ev_b%d" % g] = metric(id) - (early if id == "expansions" else 0.0)
 	if city_won(key):
 		return
 	for g in (ev["goals"] as Array).size():
 		if city_have(g) < float(ev["goals"][g][1]):
 			return
-	counters["ev_won_%d" % key] = 1.0
-	GameLog.info("event", "City event won: %s" % String(ev["name"]))
+	_city_win(key)
 
 
 # ==== Week one (1.12.x fun pass) =========================================

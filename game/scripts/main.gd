@@ -162,7 +162,7 @@ func _ready() -> void:
 	earn.open_tab.connect(tab_request)   # the next step line can open a tab
 	# Achievements are quiet: the round dot on Profile says one is waiting.
 	Game.goal_done.connect(func(scope: String, text: String, reward: float):
-		Kit.celebrate("Goal done" if scope == "daily" else ("Plan step done" if scope == "plan" else "Week goal done"), Data.act_words(text) + " · claim it in Goals", Game.money_short(reward)))
+		Kit.celebrate(String(DONE_TITLES.get(scope, "Goal done")), Data.act_words(text) + " · claim it in Goals", Game.money_short(reward)))
 	Game.rival_beaten.connect(func(i: int):
 		var r: Array = Data.RIVALS[i]
 		Kit.haptic("success")
@@ -1290,12 +1290,20 @@ func open_waiting_deal() -> void:
 
 var _was_picking := false
 
+# A finished goal's banner, by Game.goal_done's scope ("week": a one-day event;
+# r17: month goals and event days both said "Week goal done").
+const DONE_TITLES := {"daily": "Goal done", "weekly": "Week goal done", "monthly": "Month goal done", "week": "Event done", "plan": "Plan step done"}
+
 
 func _told_missed() -> void:
-	## A toast when the run plan's choice closes by itself, whatever page is up.
+	## A toast when the run plan's choice closes by itself or a city badge is
+	## won, whatever page is up.
 	if _was_picking and Game.plan_missed():
 		Kit.toast(Data.PLAN_MISSED)   # (the page itself would load at start)
 	_was_picking = Game.twist_picking()
+	if Game.badge_new != "":   # r17: a city badge was won without a word (a toast, never a pop-up)
+		Kit.toast("Badge won: %s" % Game.badge_new, true)
+		Game.badge_new = ""
 
 
 func _show_deal() -> void:
