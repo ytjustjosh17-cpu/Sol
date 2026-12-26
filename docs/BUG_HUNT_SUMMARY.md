@@ -1,10 +1,12 @@
 # Bug hunt: what we found and fixed
 
-Twelve rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Thirteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- A double tap on the away card's Got it, Claim or Buy no longer buys or opens something else.
+- Last month's finished goals can be claimed after the month ends.
 - Event, daily and monthly goals can always be done.
 - The guide restarts after a reset, points at the right thing and stays off the away card.
 - The tower stays when you turn the phone on another tab.
@@ -112,6 +114,7 @@ Left (why):
 ## Casino
 
 Fixed:
+- Coming back to your last free spin no longer plays an extra one.
 - Free spins stay with the game that won them.
 - Each slot's High or Medium swings match its real wins.
 - Sun Forge fills a tablet held sideways.
@@ -156,6 +159,7 @@ Left (why):
 ## PC
 
 Fixed:
+- Your new colour or wallpaper is saved straight away.
 - With Auto deposit on, your editor's wage comes from savings, so they stay.
 - A rebirth closes the PC's old windows.
 - My PC's icon names show on a short split screen.
@@ -188,6 +192,7 @@ Left (why):
 ## Landfall
 
 Fixed:
+- "Leave match?" only takes the rank points it names; double taps no longer start a match or send troops.
 - Your first match waits for you to pick a start, and the first tip says the goal.
 - Home says when today's match pay is used up.
 - On the computer, quitting during a match asks first.
@@ -299,6 +304,7 @@ Left (why):
 ## Every screen
 
 Fixed:
+- Buy buttons light up as soon as you have the cash, and say so if you no longer do.
 - A slow double tap no longer buys a home, a tree node or anything else with a price.
 - On the computer, the Bank's loan times no longer run together, and the bank icon no longer covers Income.
 - Buy, Sell, Lock and Convert stay in view on small screens.
