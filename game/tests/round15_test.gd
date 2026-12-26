@@ -794,6 +794,18 @@ func _there_and_back() -> void:
 			g.ui[rk] = rec.duplicate(true)
 			_ok(g.restore_code(_late_code(d)) and not g.ui.has(rk), "there and back: an odd note (%s) loads, and brings no round" % str(odd))
 		g.ui.erase("paid")
+	# Two machines' spins wait, and only one was paid for by the game that comes.
+	for paid in ["classic", "neon"]:
+		var neon := {"theme": "neon", "left": 7, "line": 900.0, "won": 0.0, "cost": 2.0e5, "run": 0, "n": 7}
+		g.ui["slots_free"] = spins.duplicate(true)
+		g.ui["slots_free"]["held"] = {"neon": neon}
+		OS.delay_msec(20)
+		var d2: Dictionary = g._code_dict()
+		d2["ui"]["paid"] = g._round_ids(spins if paid == "classic" else neon)
+		_ok(g.restore_code(_late_code(d2)), "there and back: (setup) a game that paid for one machine's spins (%s)" % g.restore_error)
+		var f: Dictionary = g.ui.get("slots_free", {})
+		_ok(String(f.get("theme", "")) == paid and int(f.get("left", 0)) == (10 if paid == "classic" else 7) and not f.has("held"), "there and back: %s keeps its spins, the other machine's go" % paid)
+	g.ui.erase("slots_free")
 	# Short codes stay short: nothing in play, and the most there can be.
 	var plain: Dictionary = g._code_dict()
 	(plain["ui"] as Dictionary).erase("paid")

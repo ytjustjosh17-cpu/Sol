@@ -590,15 +590,36 @@ static func safe_num(v) -> float:
 	return float(v) if _num(v) and is_finite(float(v)) else 0.0
 
 
-static func _paid_for(d: Dictionary, live: Dictionary, rk: String) -> bool:
-	## r16: a code's game has paid for the round in play here. Chips from a
-	## device that never made the bet once came back beside the bet itself.
+static func _paid_part(d: Dictionary, live: Dictionary, rk: String) -> Dictionary:
+	## r16: the round in play here as far as a code's game has paid for it
+	## ({}: not at all; free spins machine by machine). Chips from a device that
+	## never made the bet once came back beside the bet itself.
+	var v = live["ui"].get(rk)
+	if typeof(v) != TYPE_DICTIONARY:
+		return {}
 	var ids = (d.get("ui", {}) as Dictionary).get("paid")
-	if typeof(ids) == TYPE_ARRAY:
-		return _round_ids(live["ui"].get(rk)).all(func(x): return (ids as Array).has(x))
-	# A code from an older Sol doesn't say: at least as much bet in all, then.
-	var a := safe_num((d.get("counters", {}) as Dictionary).get("casino_bet"))
-	return a >= safe_num((live["counters"] as Dictionary).get("casino_bet")) * (1.0 - 1e-9)
+	if typeof(ids) != TYPE_ARRAY:
+		# A code from an older Sol doesn't say: at least as much bet in all, then.
+		var a := safe_num((d.get("counters", {}) as Dictionary).get("casino_bet"))
+		return v if a >= safe_num((live["counters"] as Dictionary).get("casino_bet")) * (1.0 - 1e-9) else {}
+	var recs: Array = [v]
+	if typeof(v.get("held")) == TYPE_DICTIONARY:
+		recs.append_array((v["held"] as Dictionary).values())
+	var out := {}
+	for x in recs:
+		if typeof(x) != TYPE_DICTIONARY:
+			continue
+		var one: Dictionary = (x as Dictionary).duplicate()
+		one.erase("held")
+		if not (ids as Array).has(_round_ids(one)[0]):
+			continue
+		if out.is_empty():
+			out = one
+		else:
+			if not out.has("held"):
+				out["held"] = {}
+			out["held"][str(one.get("theme", ""))] = one
+	return out
 
 
 static func _no_take(ch):
@@ -770,8 +791,11 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) ->
 			# keeps its own spins and climb (paid for, and lost without a word).
 			# Every spin and pick marks the guard, so none is played twice.
 			continue
-		if live["ui"].has(rk) and not other and (local_copy or _paid_for(d, live, rk)):
+		var part: Dictionary = {} if local_copy or other else _paid_part(d, live, rk)
+		if live["ui"].has(rk) and local_copy and not other:
 			dui[rk] = live["ui"][rk]
+		elif not part.is_empty():
+			dui[rk] = part
 		else:
 			dui.erase(rk)
 	if not local_copy and typeof(dui.get("paid")) == TYPE_ARRAY:
