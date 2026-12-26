@@ -562,6 +562,21 @@ func _self_checks() -> void:
 	_press(Vector2(166, 229))
 	await process_frame
 	_ok(got[1] == 1, "self check: the button beside it, there all along, works at once")
+	# The wheel between two taps moves the page on purpose: the next tap counts.
+	made[0].visible = true
+	made[1].visible = false
+	got[0] = 0
+	await create_timer(0.7).timeout
+	_press(Vector2(150, 228))
+	await process_frame
+	var wh := InputEventMouseButton.new()
+	wh.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wh.pressed = true
+	wh.position = Vector2(150, 228)
+	root.push_input(wh)
+	_press(Vector2(152, 229))
+	await process_frame
+	_ok(got[0] == 1, "self check: after a turn of the wheel the next tap on the same spot counts")
 	host.queue_free()
 	await process_frame
 

@@ -190,10 +190,13 @@ func bring(b_v) -> void:
 			return
 		var s := sc as ScrollContainer
 		var d := b.get_global_rect().get_center() - s.get_global_rect().get_center()
+		var was := Vector2i(s.scroll_horizontal, s.scroll_vertical)
 		if s.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
 			s.scroll_vertical = int(s.scroll_vertical + d.y)
 		if s.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
 			s.scroll_horizontal = int(s.scroll_horizontal + d.x)
+		if was != Vector2i(s.scroll_horizontal, s.scroll_vertical):
+			kit._taps.clear()   # as the wheel does (doubletap_test checks it with a real one): the next tap isn't the last one's double
 		await process_frame
 	await process_frame
 
