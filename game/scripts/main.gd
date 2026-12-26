@@ -54,7 +54,15 @@ func _web_hide_save() -> void:
 	if Game.sim_time >= 0.0 or at == _hid:
 		return
 	_hid = at
+	Game.tab_hidden(true)   # r13: a hand in play is saved as leaving it would pay, as on a phone
 	Game.save_game()
+
+
+func _web_shown() -> void:
+	## The tab is back, still alive: the hand plays on, so the file is the live
+	## game again (or the hand would be paid twice).
+	_hid = []
+	Game.tab_hidden(false)
 
 
 func _ready() -> void:
@@ -67,7 +75,7 @@ func _ready() -> void:
 		Lazy.warm(get_tree())   # speed pass: later pages compile on a worker thread
 	add_child(CloudSync.new())   # 1.9.x: one cloud code per game, kept up to date (CloudSync.me)
 	WebHost.keep_storage()   # 1.10 D2: a browser keeps the games when space runs low
-	WebHost.watch_hide(_web_hide_save)   # 1.12: a phone browser saves when it hides the tab
+	WebHost.watch_hide(_web_hide_save, _web_shown)   # 1.12: a phone browser saves when it hides the tab
 	WebHost.watch_tabs(func(last_save: bool):   # r7: Sol was opened in another tab
 		if last_save:
 			_web_hide_save()
@@ -99,6 +107,9 @@ func _ready() -> void:
 	var crash_got := Game.settle_crash_round()   # r8: a climb the app closed on
 	if crash_got > 0.0:
 		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind("Crash: Auto stop paid %s" % Game.money_short(crash_got)))
+	elif Game.crash_lost > 0.0:   # r13: the loss was never said
+		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind(Game.crash_lost_words()))
+	Game.night_closed.connect(Kit.toast)
 	PcNews.start()   # 1.7: a toast and a dot when a download or upload finishes
 	# Default font for everything, including overlays.
 	var th := Theme.new()
@@ -169,6 +180,7 @@ func _ready() -> void:
 	dt.timeout.connect(_update_badges)
 	dt.timeout.connect(_show_sun)
 	add_child(dt)
+	Game.game_reset.connect(_on_other_game)
 	Game.golden_sun.connect(func():
 		_sun_pending = true
 		_show_sun())
@@ -1235,6 +1247,18 @@ func _sync_back() -> void:
 
 var _deal_open := false
 var _sun_pending := false
+
+
+func _on_other_game() -> void:
+	## r13: a reset, a restore or another saved game: the old game's sun and
+	## guide card stay behind, and a game still in its guide shows its own.
+	_sun_pending = false
+	var card = _pages[0].find_child("TowerCard", true, false) if not _pages.is_empty() and _pages[0] != null else null
+	if card != null:
+		for ch in card.get_children():
+			if ch.has_method("_catch"):
+				ch.queue_free()
+	Guide.restart(self)
 
 
 func _show_sun() -> void:
