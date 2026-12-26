@@ -394,11 +394,12 @@ func must_wait() -> bool:
 	## r15: a click asked for the restart (or the phone's installer), but a
 	## download takes minutes: it came down on a crash climb or a match begun
 	## meanwhile, and the bet or the match was lost. True (and said) while one
-	## is on; the update stays ready. A Tower climb waits in the save: it
-	## doesn't hold it back.
+	## is on; the update stays ready. Only what is open now counts, never the
+	## save (a Crash round left in one held it with no round to finish): a
+	## Tower climb and free spins wait there, and a restart ends the rest.
 	if Kit.desktop and not WebHost.on() and not _in_place:
 		return false   # nothing restarts: the file is shown in Downloads
-	var what := "round" if Game.ui.has("crash_round") or Lazy.casino_game_shown(get_tree(), true) else _playing()
+	var what := "round" if Lazy.casino_bet_live(get_tree()) else _playing()
 	if what == "":
 		return false
 	_asked = false

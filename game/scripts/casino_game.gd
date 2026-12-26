@@ -2309,6 +2309,11 @@ func is_busy() -> bool:
 	return false
 
 
+func bet_live() -> bool:
+	## A round a restart would cut off (r15: an update waits for it).
+	return is_busy()
+
+
 func stop_auto() -> void:
 	if not auto_on:
 		return

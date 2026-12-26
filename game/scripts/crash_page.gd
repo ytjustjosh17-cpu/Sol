@@ -114,6 +114,10 @@ func is_busy() -> bool:
 	return _running
 
 
+func bet_live() -> bool:
+	return _running and not bool(_round.get("paid", false))   # cashed out, the curve climbs on for show
+
+
 func go_word() -> String:
 	return "bet, cash out"
 

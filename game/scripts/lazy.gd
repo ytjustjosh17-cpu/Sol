@@ -178,6 +178,14 @@ static func casino_game_shown(tree: SceneTree, busy := false) -> bool:
 	return false
 
 
+static func casino_bet_live(tree: SceneTree) -> bool:
+	## A casino game on screen with a bet still in play (an update waits for it).
+	for n in tree.get_nodes_in_group(CASINO_SCREENS):
+		if is_a(n, CASINO_GAME) and (n as Control).is_visible_in_tree() and bool(n.call("bet_live")):
+			return true
+	return false
+
+
 class Later extends Control:
 	## Holds the place of a picture from a script that compiles when first
 	## needed (the casino's): it is made the first time this shows, and fills
