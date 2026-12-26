@@ -75,7 +75,9 @@ func _run() -> void:
 	_ok(up.smoke_allowed(), "...and on for CI")
 	OS.set_environment("GITHUB_ACTIONS", gha)
 
-	# Results from a fake API answer.
+	# Results from a fake API answer (no download left by an earlier run: it would count as ready).
+	for x in [up.APK_PATH, up.APK_META]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(x))
 	up.latest_version = ""
 	up._set_state(up.State.CHECKING)
 	up._on_checked(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(apk_only).to_utf8_buffer())
