@@ -202,7 +202,9 @@ func refresh() -> void:
 	var keep := line_bet() if not _ladder.is_empty() else 0.0
 	# (1.11.x fix) Not while a round or autospin runs: the chips are down by
 	# the stake then, and a ladder built from them cut your bet mid-autospin.
-	if not (_busy or auto_on):
+	# r14: nor while the stake is being taken (a bet over half your chips was
+	# paid in full and played smaller).
+	if not (_busy or auto_on or Game.taking_bet()):
 		_build_ladder()
 		# Income moved the limit: keep the same bet if still allowed.
 		var idx := _ladder.find(keep)
@@ -255,7 +257,8 @@ func spin() -> bool:
 	if _free_left > 0:
 		_free_spin()
 		return true
-	var tb := total_bet()
+	var line := line_bet()   # read once: the bet paid is the bet played
+	var tb := math.total_bet(line)
 	if Game.chips() < tb - 0.001:
 		# Out of chips (checked first: past your chips is also past the limit).
 		var was_auto := auto_on
@@ -273,13 +276,13 @@ func spin() -> bool:
 	if auto_on:
 		auto_bet += tb
 	# Settled now (saved), shown after.
-	_spin_line = line_bet()
+	_spin_line = line
 	var res := math.spin(_spin_line, false)
 	# Free spins won here go to disk now, not when the reels stop: leaving
 	# the machine (or closing the app) mid-spin can't lose them.
 	var awarded := int(res["free_spins_awarded"])
 	if awarded > 0:
-		_keep_free({"left": awarded, "line": line_bet(), "won": 0.0, "jp": 0.0, "cost": 0.0, "n": _free_n}, float(res["total"]) <= 0.0)
+		_keep_free({"left": awarded, "line": line, "won": 0.0, "jp": 0.0, "cost": 0.0, "n": _free_n}, float(res["total"]) <= 0.0)
 	var paid := Game.casino_pay(float(res["total"]), true, tb) if float(res["total"]) > 0.0 else 0.0
 	res["paid"] = paid
 	_shown_chips = before - tb

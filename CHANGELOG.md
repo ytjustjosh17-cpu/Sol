@@ -11,6 +11,7 @@
 - Studio's Promote opens on a video you haven't promoted, and says how many older ones aren't listed.
 - On a computer, restoring or resetting mid-match asks "Leave match?" first.
 - Landfall's result card no longer promises an x2 that ran out at midnight.
+- Slots and Sun Forge: a bet over half your chips now plays in full. Before, you paid the whole bet but the reels played a smaller one.
 
 ## Bug hunt round 13: coming back to things
 

@@ -288,23 +288,23 @@ func _blackjack(kit) -> void:
 	_ok(bp._bet > bet0, "tapping a chip adds to the bet")
 	var before: float = g.chips()
 	var won0 := _won()
+	bp._bj = FixedCards.new(["10", "7", "6", "10"])   # 16 against a 7: a hand to play, never over at the deal
 	bp._deal_b.pressed.emit()
 	var deal_file := _saved_chips()
 	var bet: float = bp._staked
 	var deal_saved: bool = absf(deal_file - (before - bet + (_won() - won0))) < 0.01
 	_ok(bet > 0.0 and deal_saved, "the bet is taken and saved at the deal")
 	await create_timer(1.0).timeout
-	if bp._bj.phase == "player":
-		await _shot("42_blackjack_hand")
-		var small: Array = []
-		checked_n = 0
-		_check_targets(bp, small)
-		_ok(small.is_empty() and checked_n >= 5, "every blackjack button is at least 48 px (%d checked) %s" % [checked_n, str(small.slice(0, 6))])
-		# One real tap on the strategy's move, then the rest by strategy.
-		var h: Dictionary = bp._bj.current_hand()
-		var mv := BlackjackMath.basic_strategy(h["cards"], bp._bj.dealer_up(), bp._bj.can_double(), bp._bj.can_split())
-		await _tap({"hit": bp._hit_b, "stand": bp._stand_b, "double": bp._double_b, "split": bp._split_b}[mv])
-		await _play_by_strategy(bp)
+	await _shot("42_blackjack_hand")
+	var small: Array = []
+	checked_n = 0
+	_check_targets(bp, small)
+	_ok(bp._bj.phase == "player" and small.is_empty() and checked_n >= 5, "every blackjack button is at least 48 px (%d checked) %s" % [checked_n, str(small.slice(0, 6))])
+	# One real tap on the strategy's move, then the rest by strategy.
+	var h: Dictionary = bp._bj.current_hand()
+	var mv := BlackjackMath.basic_strategy(h["cards"], bp._bj.dealer_up(), bp._bj.can_double(), bp._bj.can_split())
+	await _tap({"hit": bp._hit_b, "stand": bp._stand_b, "double": bp._double_b, "split": bp._split_b}[mv])
+	await _play_by_strategy(bp)
 	await create_timer(2.0).timeout
 	_ok(bp._bj.is_over() and bp._settled, "the hand plays out through the buttons")
 	_ok(absf(g.chips() - (before - bp._staked + bp._paid)) < 0.01, "money is exact: before - stakes + payout (staked %s, paid %s)" % [g.money(bp._staked), g.money(bp._paid)])
@@ -372,11 +372,13 @@ func _blackjack(kit) -> void:
 		var w0 := _won()
 		main.pop()
 		await create_timer(0.8).timeout
-		var expect: float = minf(float(bj_obj.result()["payout_total"]), g.casino_max_win())   # blackjack is outside the jackpot: paid in full
+		var res: Dictionary = bj_obj.result()
+		var expect: float = minf(float(res["payout_total"]), g.casino_max_back(float(res["staked_total"])))   # blackjack is outside the jackpot: paid in full
 		_ok(bj_obj.is_over() and absf(_won() - w0 - expect) < 0.01 and absf(g.chips() - (after_deal + expect)) < 0.01 and after_deal < bl, "leaving mid-hand stands and pays it out (%s)" % g.money(expect))
 		left = true
 		break
 	_ok(left, "found a hand to leave in the middle of")
+	await _bj_win_limit()
 	g.reduce_motion = false
 	await _double_taps_bj()
 	await _double_taps_roulette()
@@ -736,3 +738,52 @@ func _blackjack_felt(kit) -> void:
 	await _shot("45_blackjack_stack")
 	main.pop()
 	await create_timer(0.6).timeout
+
+
+class FixedCards extends BlackjackMath:
+	## A real shoe whose first cards are chosen: you, dealer, you, dealer.
+	var first: Array = []
+	func _init(ranks: Array = []) -> void:
+		super._init()
+		first = ranks
+	func _draw() -> Dictionary:
+		if first.is_empty():
+			return super._draw()
+		var r := String(first.pop_front())
+		for i in shoe.size():
+			if String(shoe[i]["rank"]) == r:
+				return shoe.pop_at(i)
+		return super._draw()
+
+
+func _bj_win_limit() -> void:
+	## 20 against 17 at three times the limit, left in the middle and stood on:
+	## both ways it pays the limit with the bet on top, never more.
+	var cap: float = g.casino_max_win()
+	var chips0: float = g.chips()
+	for leave in [true, false]:
+		main.push(load("res://scripts/blackjack_page.gd").new())
+		await create_timer(0.8).timeout
+		var bp = main._stack.back()
+		g.casino["chips"] = cap * 50.0
+		bp._bj = FixedCards.new(["10", "10", "K", "7"])
+		bp._bet = cap * 3.0
+		var before: float = g.chips()
+		bp._on_deal()
+		var bj_obj = bp._bj
+		var on: bool = bj_obj.phase == "player" and absf(before - g.chips() - cap * 3.0) < 0.01
+		if leave:
+			main.pop()
+		else:
+			bp._hold_until = 0
+			bp._stand_b.pressed.emit()
+		await create_timer(0.8).timeout
+		var due := float(bj_obj.result()["payout_total"])
+		var paid: float = g.chips() - (before - cap * 3.0)
+		_ok(on and due > g.casino_max_back(cap * 3.0) and absf(paid - g.casino_max_back(cap * 3.0)) < 0.01, "blackjack: a forced win over the limit, %s, pays the limit with the bet on top (won %s, paid %s)" % ["left mid-hand" if leave else "stood on", g.money(due), g.money(paid)])
+		if not leave:
+			while bp._revealing:
+				await process_frame
+			main.pop()
+			await create_timer(0.6).timeout
+	g.casino["chips"] = chips0

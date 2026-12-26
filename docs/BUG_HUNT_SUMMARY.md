@@ -157,6 +157,7 @@ Fixed:
 - The dealer's total stays in sight.
 - Number keys never leave a round.
 - Races can be seen at Extra text, and the lane numbers no longer overlap.
+- Serious: on slots and Sun Forge, a bet of more than half your chips was paid in full but played smaller. Now you play what you pay.
 
 Left (why):
 - Classic slots at the biggest text on the smallest phone: you scroll to reach Spin.
