@@ -2115,8 +2115,8 @@ func _toast_on_top() -> void:
 	if _toast == null or not is_instance_valid(_toast) or _toast.is_queued_for_deletion():
 		return
 	var age := Time.get_ticks_msec() - int(_toast.get_meta("ms", 0))
-	if desktop or age < 100 or not has_open():
-		_toast.move_to_front()   # (just made: it finds its own place)
+	if desktop or not _toast.has_meta("placed") or not has_open():
+		_toast.move_to_front()   # (not placed yet: it finds its own place)
 		return
 	if age > 1800:
 		return   # read by now: it leaves behind the pop-up, never over its buttons
@@ -2132,6 +2132,7 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(pill):
 		return
+	pill.set_meta("placed", true)
 	var scr := screen()
 	# F1: wrap inside the page (never wider than the screen less gutters),
 	# at most 3 lines; a short note stays one line.
@@ -2217,6 +2218,13 @@ func drop_stale_toasts() -> void:
 	if _toast != null and is_instance_valid(_toast) and stale.call(String(_toast.get_meta("text", ""))):
 		_toast.queue_free()
 		_next_toast()
+
+
+func drop_run_notes() -> void:
+	## A rebirth: the last run's levels, rivals and "Need" notes still waiting
+	## are no longer true.
+	drop_stale_toasts()
+	_toast_q = _toast_q.filter(func(q): return String(q[2]) == "")
 
 
 func toast_time(text: String) -> float:

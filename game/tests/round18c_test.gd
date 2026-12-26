@@ -23,9 +23,12 @@ func _run() -> void:
 	await _not_in_a_new_game()
 	await _need_notes()
 	await _one_after_another()
+	await _reborn()
 	await _over_a_popup()
 	await _in_my_pc()
 	await _close_under_a_note()
+	await _guide_off_earn()
+	await _guide_count()
 	_wipe_slots()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -252,6 +255,77 @@ func _close_under_a_note() -> void:
 	await _hush()
 
 
+func _guide_at(step: int, firms: Array, cash: float):
+	## The first-day guide on this step, with what a player has by then.
+	for c in get_nodes_in_group("guide"):
+		c.free()
+	await _hush()
+	main._clear_stack()
+	g.reset_game()
+	g.taps = 9 if step > 0 else 0
+	g.cash = 1.0e9
+	if step >= 2:
+		g.level = 2
+	for id in firms:
+		g.open_business(id, "Sam " + id)
+		g.biz[id]["units"] = 2 if step >= 4 else 1
+	if step >= 9:
+		g.buy_pc()
+	g.recalc()
+	g.cash = cash
+	await _at(0)
+	g.ui["guide_done"] = false
+	g.ui["guide_step"] = step
+	Guide.maybe_start(main)
+	await create_timer(0.4).timeout
+	return get_first_node_in_group("guide")
+
+
+func _guide_off_earn() -> void:
+	## Away from Earn the early steps had no ring on a computer, and on a phone
+	## none under a page opened over Earn: words with nothing to tap.
+	var home: Control = main.nav_button(0) if kit.desktop else main._nav._buttons[0]
+	for it in [[0, [], 0.0], [1, [], 0.0], [1, [], 5000.0], [2, [], 0.0], [7, ["shop", "taxi", "shipping"], 9.0], [8, ["shop"], 9000.0], [9, ["shop"], 9000.0]]:
+		var gd = await _guide_at(it[0], it[1], it[2])
+		if gd == null or gd._step != it[0]:
+			_ok(false, "guide: (setup) step %d is on" % (int(it[0]) + 1))
+			continue
+		if kit.desktop:
+			if int(it[0]) > 2:
+				continue   # these ring the sidebar's own Goals and My PC
+			main.show_page(1)
+		else:
+			main._last_push_ms = -100000
+			main.push(load("res://scripts/settings_page.gd").new())
+		await create_timer(0.9).timeout
+		if not gd._card.is_visible_in_tree():
+			_ok(not kit.desktop and gd._step_target() == "tower", "guide: step %d waits for the page over Earn to close" % (gd._step + 1))
+			continue
+		_ok(gd._text.text.begins_with("Back on Earn: ") and gd._ring.size != Vector2.ZERO and gd._ring.grow(2.0).encloses(Rect2(home.get_global_rect().position - gd.global_position, home.size)),
+			"guide: step %d away from Earn says so and rings Earn (%s, ring %s)" % [gd._step + 1, gd._text.text, str(gd._ring)])
+		await _tap_real(gd._ring.get_center())
+		await create_timer(0.9).timeout
+		_ok(main._current == 0 and main._stack.is_empty() and gd._ring.size != Vector2.ZERO and gd._step_target() != "tab0", "guide: step %d, that tap goes there and the ring moves on (%s)" % [gd._step + 1, gd._step_target()])
+
+
+func _guide_count() -> void:
+	## Goals open with the third company. Passing that step by read 7/10, 9/10.
+	for goals in [false, true]:
+		var gd = await _guide_at(6, ["shop", "taxi", "shipping"] if goals else ["shop"], 900.0)
+		var was: String = gd._count.text
+		main.show_page(3)
+		await create_timer(0.6).timeout
+		var want := ["Guide · 7/10", "Guide · 8/10"] if goals else ["Guide · 7/9", "Guide · 8/9"]
+		_ok([was, gd._count.text] == want, "guide: the count has no gap, Goals %s (%s, %s)" % ["open" if goals else "still shut", was, gd._count.text])
+		if goals:
+			_ok(String(Guide.STEPS[gd._step][0]) == "goals", "guide: with Goals open their step shows")
+			main.show_page(0)
+			await create_timer(0.8).timeout
+			await _tap_real(gd._ring.get_center())
+			await create_timer(1.2).timeout
+			_ok(String(Guide.STEPS[gd._step][0]) == "pc", "guide: a tap on its ring opens Goals and the guide moves on")
+
+
 func _need_notes() -> void:
 	## Ten taps on a dear button: only the newest "Need" waits, and a full
 	## queue never drops a save that failed.
@@ -284,3 +358,32 @@ func _one_after_another() -> void:
 	var took := (Time.get_ticks_msec() - t0) / 1000.0
 	_ok(not _notes().has("Dividends paid"), "one after another: a note leaves in time while pop-ups keep opening (%.1f s)" % took)
 	await _hush()
+
+
+func _reborn() -> void:
+	## "Level 40" and "Need £5 more" from the last run were read out in the new one.
+	await _hush()
+	main._clear_stack()
+	g.reset_game()
+	g.ui["guide_done"] = true
+	g.rebirth["count"] = 3
+	g.cash = 1.0e13
+	g.recalc()
+	if kit.desktop:
+		main.show_page(main.SEC_REBIRTH)
+	else:
+		main._last_push_ms = -100000
+		main.push(RebirthPage.new())
+	await create_timer(0.9).timeout
+	var page = root.find_children("*", "", true, false).filter(func(n): return n is RebirthPage)[0]
+	await _hush()
+	kit.toast("Badge won")
+	kit.toast("Level 40 · £3M a tap", true, "level")
+	kit.toast("Need £5 more")
+	kit.toast("Dividends paid")
+	page._do_rebirth()
+	_ok(g.rebirths() == 4 and not "|".join(_notes()).contains("Level 40") and not "|".join(_notes()).contains("Need") and _notes().has("Dividends paid"), "reborn: the last run's level and Need notes go, the rest stay (%s)" % str(_notes()))
+	await create_timer(0.6).timeout
+	await _hush()
+	main._clear_stack()
+	g.reset_game()

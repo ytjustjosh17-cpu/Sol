@@ -128,9 +128,15 @@ func _step_text() -> String:
 	## can point there from another tab or page).
 	var t := _step_text_raw()
 	# r7: on a computer Space only taps on Earn too (a side panel leaves Earn open).
-	if main != null and (main._current != 0 or (not Kit.desktop and not main._stack.is_empty())) and (t.begins_with("Tap ") or _step_target_raw() == "tower"):
+	if _off_earn() and (t.begins_with("Tap ") or t.begins_with("Click ") or _step_target_raw() == "tower"):
 		return "Back on Earn: " + t.left(1).to_lower() + t.substr(1)
 	return t
+
+
+func _off_earn() -> bool:
+	## Another tab, or on a phone a page open over Earn (on a computer that
+	## page opens beside it).
+	return main != null and (main._current != 0 or (not Kit.desktop and not main._stack.is_empty()))
 
 
 func _step_text_raw() -> String:
@@ -142,7 +148,7 @@ func _step_text_raw() -> String:
 			if Kit.desktop:
 				return Game.tap_words()   # "Click the tower or press Space"
 		"level":
-			if main != null and (main._current != 0 or not main._stack.is_empty()) and not Kit.desktop:
+			if _off_earn():
 				return "Back on Earn: Level up for bigger taps"   # the step waits there, whatever was opened first
 			if Game.level < 2 and Game.cash < Game.level_cost():
 				return "%s to %s, then Level up" % [tap, Game.money_short(Game.level_cost())]
@@ -157,6 +163,11 @@ func _step_text_raw() -> String:
 		"pc":
 			if not Game.pc_owned() and Game.cash < Game.pc_price():
 				return "Save %s for a PC: shares and crypto live on it" % Game.money_short(Game.pc_price())
+			if _step_target_raw() == "tab0":
+				return "Back on Earn: buy a PC for shares and crypto"
+		"goals":
+			if _step_target_raw() == "tab0":
+				return "Back on Earn: open Goals for rewards"
 		# C1: name only what is open (the Bank and Property open later).
 		# C8: a computer has Bank, Rebirth, Casino and Property as sidebar
 		# sections of their own, so its words name those, not the phone's tabs.
@@ -183,7 +194,7 @@ func _step_text_raw() -> String:
 			if _in_my_pc():
 				return "Open App Installer to finish (Notepad is free)"
 			var cheap := _cheapest_app()
-			var back := "Back on Earn: open" if main != null and not Kit.desktop and main._current != 0 else "Open"   # r7: My PC opens from Earn
+			var back := "Back on Earn: open" if not Kit.desktop and _off_earn() else "Open"   # r7: My PC opens from Earn
 			if cheap != "" and Game.cash < Game.app_price(cheap):
 				return back + " My PC, then App Installer: Notepad is free"
 			if back != "Open":
@@ -194,7 +205,7 @@ func _step_text_raw() -> String:
 func _step_target() -> String:
 	## r5: a "tap the tower" step seen from another tab points at Earn's tab.
 	var t := _step_target_raw()
-	if t == "tower" and main != null and not Kit.desktop and main._current != 0:
+	if t == "tower" and main != null and main._current != 0:
 		return "tab0"
 	return t
 
@@ -224,13 +235,13 @@ func _step_target_raw() -> String:
 			return "first_biz"
 	if key == "level" and Game.level < 2 and Game.cash < Game.level_cost() and main != null and main._current == 0 and main._stack.is_empty():
 		return "tower"   # r8: "Tap to £1K" rings the tower, not a button you can't pay for yet
-	if key == "level" and main != null and (main._current != 0 or not main._stack.is_empty()) and not Kit.desktop:
+	if key == "level" and _off_earn():
 		return "tab0"   # wandered off Earn first (opened a company): point back to it
-	if key == "goals" and main != null and main._current != 0 and not Kit.desktop:
+	if key == "goals" and _off_earn() and not Kit.desktop:
 		return "tab0"   # a computer has Goals in the sidebar wherever you are
-	if key == "pc" and main != null and not Kit.desktop and main._current != 0:
+	if key == "pc" and not Kit.desktop and _off_earn() and not _in_my_pc():
 		return "tab0"   # C8: the Buy a PC card is on Earn (a computer has My PC in the sidebar)
-	if key == "app" and main != null and not Kit.desktop and main._current != 0 and not _in_my_pc():
+	if key == "app" and not Kit.desktop and _off_earn() and not _in_my_pc():
 		return "tab0"   # r7: My PC opens from Earn on a phone (there was no ring at all)
 	if key == "app" and _installer_open():
 		return ""   # C8: the installer is open: nothing left to point at but its own list
@@ -320,7 +331,9 @@ static func offers_code() -> bool:
 func _show_step() -> void:
 	if _code != null:
 		_code.visible = _step == 0 and offers_code() and not _slim
-	_count.text = "Guide · %d/%d" % [_step + 1, STEPS.size()]
+	# Goals open with the third company: until then that step is passed by, and not counted.
+	var shut := 0 if Game.unlock_open("goals") else 1
+	_count.text = "Guide · %d/%d" % [_step + 1 - (shut if String(STEPS[_step][0]) in ["pc", "app"] else 0), STEPS.size() - shut]
 	_text.text = _step_text()
 	Game.ui["guide_step"] = _step
 	if not Motion.reduced():
@@ -446,8 +459,8 @@ func _target_rect(t: String) -> Rect2:
 				c = main._pages[0]._pc_btn
 		"tab0", "tab1", "tab2", "tab3", "tab4":
 			var i := int(t.substr(3))
-			if main._current == i:
-				return Rect2()   # already there: no ring on the tab you're on
+			if main._current == i and (Kit.desktop or main._stack.is_empty()):
+				return Rect2()   # already there: no ring on the tab you're on (it does close a page open over it)
 			if Kit.desktop and main.has_method("nav_button"):
 				c = main.nav_button(i)   # the sidebar
 				if i == 2 and (c == null or not c.is_visible_in_tree()):

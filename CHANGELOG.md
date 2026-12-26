@@ -1,5 +1,11 @@
 # Changelog
 
+## Bug hunt round 18, second half
+
+- The first-day guide always shows where to tap, even when you are away from Earn.
+- The guide's step count no longer skips a number.
+- A rebirth clears old messages from your last run.
+
 ## Bug hunt round 18
 
 - Going back to before a rebirth no longer opens goals you had already been paid for.

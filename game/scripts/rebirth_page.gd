@@ -1027,6 +1027,7 @@ func _do_rebirth(said := 0) -> void:
 		return
 	Kit.haptic("success")
 	Kit.sound("fanfare")
+	Kit.drop_run_notes()
 	Kit.toast("Reborn · +%s" % pts(got), true)
 	if not Motion.reduced():
 		var c := Confetti.new(Vector2(get_viewport_rect().size.x * 0.5, 200.0), 80)
