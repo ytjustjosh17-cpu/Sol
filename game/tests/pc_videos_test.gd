@@ -837,7 +837,7 @@ func _studio() -> void:
 # ---- a fast double tap acts once -------------------------------------------------------
 
 const DT_GAPS := [80, 200]
-const ONCE_MS := 450   # BusinessPage.ONCE_MS
+const ONCE_MS := 500   # BusinessPage.ONCE_MS
 
 
 func _tap_once(p: Vector2) -> void:
@@ -882,7 +882,7 @@ func _flow192() -> void:
 	await _click(cam.rec_b)
 	if cam.taking:
 		cam._on_round(80)
-	await _settle(0.3)
+	await _settle(0.75)   # a round takes seconds: Edit now comes well after the tap on Record
 	var rid: int = int(g.recordings[-1]["id"]) if not g.recordings.is_empty() else -1
 	var want_s: float = g.edit_secs(rid)
 	_ok(cam.edit_b.visible and cam.result_sub.text.contains(UI.dur(want_s)), "flow: the take's card offers Edit now with the edit's real time (%s)" % cam.result_sub.text)

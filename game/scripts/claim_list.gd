@@ -13,7 +13,7 @@ var _more := false   # show every row, not just the first few
 var _all: Button     # desktop: Claim all sits in the panel's header
 var _claim_ms := -10000   # when the last claim was taken (see _claim_ok)
 const SHOWN := 5
-const CLAIM_GAP_MS := 450   # after a claim the list moves up: a quick second tap is not a new claim
+const CLAIM_GAP_MS := 500   # after a claim the list moves up: a quick second tap is not a new claim
 
 
 func _init(k: Array = []) -> void:

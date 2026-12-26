@@ -1825,7 +1825,7 @@ func _profile_page(app) -> void:
 	_ok(g.lf_look()["border"] == "sun" and _toasted("Ember unlocks at level 8"), "a look a level short says why")
 	g.lf["xp"] = g.lf_xp_for(9)
 	app.profile.refresh()
-	await _settle(0.3)
+	await _settle(0.75)   # its card was made again under the last tap: not that tap's double (Kit.STRAY_MS)
 	ember = app.profile.find_child("Look_border_ember", true, false)
 	await _click_vis(app, ember)
 	_ok(g.lf_look()["border"] == "ember" and app.profile.find_child("Look_border_ember", true, false).selected, "an open look is picked, kept in Game and marked")

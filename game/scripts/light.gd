@@ -6,7 +6,7 @@ extends RefCounted
 ## classes keep their own names for these and pass the call on. Keep this
 ## file free of page names.
 
-const ONCE_MS := 450   # a second tap this soon is the same tap (a fast double tap)
+const ONCE_MS := 500   # a second tap this soon is the same tap (a double tap)
 
 
 static func once(n: Object, ms := ONCE_MS) -> bool:

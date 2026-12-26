@@ -27,6 +27,7 @@ static func over(parent: Control, secret_id: String, count := 5) -> SecretSpot:
 	s.name = "Secret_" + secret_id
 	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	s.mouse_filter = Control.MOUSE_FILTER_PASS
+	Kit.watch(s)
 	parent.add_child(s)
 	return s
 
@@ -56,5 +57,5 @@ func _gui_input(event: InputEvent) -> void:
 			_armed = true
 		elif _armed:
 			_armed = false
-			if e.position.distance_to(_down) <= SLOP:
+			if e.position.distance_to(_down) <= SLOP and not Kit.stray(self):
 				hit(id, taps)

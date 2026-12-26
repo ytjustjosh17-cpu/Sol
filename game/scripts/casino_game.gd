@@ -1964,17 +1964,21 @@ func primary(text: String, call: Callable) -> Button:
 
 
 const TAP_HOLD_MS := 350   # a fast double tap lands within this (one round, one charge)
+const TAP_AGAIN_MS := 500  # and a slow one, on the very same spot, within this
 var _hold_until := 0
+var _spot_until := 0
 
 
 func hold_taps(ms := TAP_HOLD_MS) -> void:
 	## Called when a round starts or ends, so a double tap can't do the next thing too.
 	## Real time (not Motion.d): Less motion needs the guard as much.
 	_hold_until = Time.get_ticks_msec() + ms
+	_spot_until = Time.get_ticks_msec() + (TAP_AGAIN_MS if ms == TAP_HOLD_MS else ms)
 
 
 func taps_held() -> bool:
-	return Time.get_ticks_msec() < _hold_until
+	var t := Time.get_ticks_msec()
+	return t < _hold_until or (t < _spot_until and Kit.same_spot_again(TAP_AGAIN_MS))
 
 
 static func set_go(b: Button, on: bool, live := false) -> void:
@@ -2951,9 +2955,10 @@ class StatusRow extends HBoxContainer:
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 				if e.pressed:
 					_jp_down = e.global_position
-				elif _jp_down.distance_to(e.global_position) < 24.0 and not _no_jp:
+				elif _jp_down.distance_to(e.global_position) < 24.0 and not _no_jp and not Kit.stray(lm):
 					jackpot_pressed.emit())
 		_jp_block = lm
+		Kit.watch(lm)
 		var lv := VBoxContainer.new()
 		lv.add_theme_constant_override("separation", -3)
 		lm.add_child(lv)
@@ -2979,7 +2984,9 @@ class StatusRow extends HBoxContainer:
 					_rk_down = e.global_position
 				elif _rk_down.distance_to(e.global_position) < 24.0:
 					rk_l.accept_event()
-					RakebackSheet.open())
+					if not Kit.stray(rk_l):
+						RakebackSheet.open())
+		Kit.watch(rk_l)
 		rk_l.resized.connect(set_rake)
 		lv.add_child(rk_l)
 		var rv := VBoxContainer.new()
@@ -3479,8 +3486,9 @@ class BetBar extends HBoxContainer:
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 				if e.pressed:
 					down[0] = e.global_position
-				elif down[0].distance_to(e.global_position) < 24.0:
+				elif down[0].distance_to(e.global_position) < 24.0 and not Kit.stray(mid):
 					_open_entry())
+		Kit.watch(mid)
 		mid.draw.connect(func():
 			var r := Rect2(Vector2(-2, -4), mid.size + Vector2(4, 8))
 			mid.draw_colored_polygon(UI.rounded_rect_poly(r, 10.0), Color(UI.INK, 0.35))

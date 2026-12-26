@@ -51,6 +51,7 @@ func _init(a: AppWindow, can_move := false) -> void:
 	movable = can_move
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	name = "Window_" + a.app_id
+	set_meta("tap_layer", true)   # Kit._stray
 	icon_v = PcIcons.View.new(a.app_id, 24.0 if not Kit.desktop else 18.0, String(PcApi.app(a.app_id).get("icon", "")))
 	add_child(icon_v)
 	title_l = UI.label(a.title(), UI.FS_BODY if not Kit.desktop else Kit.fs_body(), UI.TEXT, true)

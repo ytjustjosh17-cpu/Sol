@@ -123,7 +123,7 @@ func _double_tap(a: Control, gap_ms: int, b: Control = null) -> int:
 
 
 const DT_GAPS := [80, 200]
-const ONCE_MS := 450   # BusinessPage.ONCE_MS
+const ONCE_MS := 500   # BusinessPage.ONCE_MS
 
 
 func _double_taps() -> void:

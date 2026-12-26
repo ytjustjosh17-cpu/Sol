@@ -15,6 +15,7 @@ var _bar: Control
 func _init(group: Dictionary, icon: String) -> void:
 	super("", "", false)
 	g = group
+	set_meta("tap_id", String(g["metric"]))   # Kit: rows change places after a claim
 	set_meta("fixed_h", true)
 	custom_minimum_size.y = 68
 	_badge = Badge.new(icon)
@@ -60,6 +61,7 @@ func waiting() -> Array:
 
 func set_group(group: Dictionary) -> void:
 	g = group
+	set_meta("tap_id", String(g["metric"]))   # Kit: rows change places after a claim
 	var tiers: Array = g["tiers"]
 	var n := tiers.size()
 	var lvl := int(g["level"])

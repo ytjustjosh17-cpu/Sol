@@ -146,9 +146,10 @@ func _ready() -> void:
 	_rate_row.tooltip_text = "Open the Bank"
 	_rate_row.gui_input.connect(func(e: InputEvent):
 		var mb := e as InputEventMouseButton
-		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking() and not Kit.dragged:
+		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking() and not Kit.dragged and not Kit.stray(_rate_row):
 			Kit.tick()
 			push_page.emit(Lazy.page(Lazy.BANK_PAGE)))
+	Kit.watch(_rate_row)
 	add_child(_rate_row)
 	# Auto deposit: a small bank icon starts the line while earnings go to
 	# the bank, so the cash above staying still reads as meant.
@@ -1974,8 +1975,9 @@ func _build_desk() -> void:
 	_dk_bank_l.tooltip_text = "Earnings go to the bank. Click for Bank"
 	_dk_bank_l.gui_input.connect(func(e: InputEvent):
 		var mb := e as InputEventMouseButton
-		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking():
+		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking() and not Kit.stray(_dk_bank_l):
 			_dk_go("bank"))
+	Kit.watch(_dk_bank_l)
 	_dk_rate_row.add_child(_dk_bank_l)
 	# The page's actions at the right of the cash row.
 	_dk_head = HBoxContainer.new()
@@ -2574,7 +2576,7 @@ func _on_boost_desk() -> void:
 
 func _on_auto_desk() -> void:
 	## Buys or upgrades in place (no sheet on a computer: the tooltip says it all).
-	if _dk_waking():
+	if _dk_waking() or not Light.once(_dk_auto):
 		return
 	var cost := Game.auto_cost()
 	if cost <= 0.0:

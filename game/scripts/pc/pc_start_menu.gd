@@ -17,6 +17,7 @@ var _head := 0.0       # the header's height (0: no room for one)
 
 func _init() -> void:
 	name = "StartMenu"
+	set_meta("tap_layer", true)   # Kit._stray
 	mouse_filter = Control.MOUSE_FILTER_STOP   # the catcher: a press outside closes
 	set_meta("keep_stop", true)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
