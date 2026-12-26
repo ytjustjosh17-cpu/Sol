@@ -13,6 +13,7 @@ var _acc := 0.0
 func _init() -> void:
 	focus_mode = Control.FOCUS_NONE
 	flat = true
+	set_meta("tap_moves", true)   # Kit._stray
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	custom_minimum_size = Vector2(64, 64)

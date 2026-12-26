@@ -8,6 +8,8 @@
 - Spend smart's "Next press" now says the full price when it will buy several graphics cards.
 - A graphics card that would add nothing is never sold.
 - (Computer) Holding Buy stops when the mouse leaves the button.
+- (Computer) Holding +1 on a company keeps buying again after a quick double click.
+- A golden sun is caught at the first tap on it, even when it drifts under a finger that is already tapping.
 
 ## Bug hunt round 16: shown, taken, received
 

@@ -112,7 +112,8 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
   elsewhere work at once. New buttons get it by themselves. Something that reads
   `gui_input` itself calls `Kit.watch(c)` once made and asks `Kit.stray(c)` on a
   tap. A button used again for another thing (a list's row) sets meta `tap_id`;
-  a new kind of window sets meta `tap_layer`.
+  a new kind of window sets meta `tap_layer`; one that drifts under the finger
+  by itself (the golden sun) sets meta `tap_moves` and takes any tap.
 - A money slider (`TradeSheet.AmountSlider`) waits for the finger's way: across
   sets the amount, up or down scrolls the sheet, a tap sets it on release.
 - If the window crosses an edge with pages open (unfold, split screen), the

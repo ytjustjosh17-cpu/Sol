@@ -753,6 +753,7 @@ func _input(e: InputEvent) -> void:
 		# A mouse: a click that moves a little is still a click, and wheels scroll.
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed:
+				dragged = false   # r17: a second click held back left it on, and hold to buy did nothing from then on
 				_press_pos = e.position
 				_down_btn = null
 			elif not _cancelled.is_empty():
@@ -841,8 +842,8 @@ func same_spot_again(ms: int) -> bool:
 
 func _stray(b: Control) -> bool:
 	## b is going down: did it only just come under the finger?
-	if _taps.is_empty():
-		return false
+	if _taps.is_empty() or b.has_meta("tap_moves"):
+		return false   # (r17: a golden sun drifts under the finger by itself: a miss, then a catch, is no double tap)
 	var now: Dictionary = _taps.back()
 	for t in _taps:
 		if t == now or _press_pos.distance_to(t["pos"]) >= SAME_SPOT:

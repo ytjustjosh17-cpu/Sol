@@ -1439,7 +1439,6 @@ func _on_away_buy() -> void:
 	if not Light.once(_away_buy_btn) or not (Game.away_unseen or _away_kept):
 		return
 	Kit.tick()
-	_shield(_away_buy_btn)
 	if _away_open_id != "":
 		_away_kept = false   # the Business tab opens it (its name is the player's to pick)
 		_away_buy_key = ""
@@ -1470,23 +1469,6 @@ func _on_away_buy() -> void:
 var _away_shut_ms := -10000   # when the away card closed (see _on_next)
 
 
-func _shield(b: Button) -> void:
-	## r12: the away card closes (or changes) under its own button: the second
-	## tap of a double tap on Got it, Claim or Buy landed on what slid there
-	## and bought the PC or a company unit. This spot takes no tap for a moment.
-	var s := Control.new()
-	s.name = "TapShield"
-	s.top_level = true
-	s.mouse_filter = Control.MOUSE_FILTER_STOP
-	var r := b.get_global_rect().grow(8.0)
-	add_child(s)
-	s.global_position = r.position
-	s.size = r.size
-	get_tree().create_timer(0.65 if Kit.desktop else 0.45).timeout.connect(func():
-		if is_instance_valid(s):
-			s.queue_free())
-
-
 func _on_away() -> void:
 	if _refund_on_away():
 		Game.pc_refund_seen()   # the card said it (alone, or among the away notes)
@@ -1497,7 +1479,6 @@ func _on_away() -> void:
 			return
 	if not Game.away_unseen:
 		return   # already taken: a quick second tap
-	_shield(_away_btn)
 	_away_shut_ms = Time.get_ticks_msec()
 	_guard_tower()
 	Kit.tick()
