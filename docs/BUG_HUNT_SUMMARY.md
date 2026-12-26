@@ -5,6 +5,7 @@ Sixteen rounds. More than 100 play-testers played the game on phones, tablets, t
 ## Earn
 
 Fixed:
+- Today's gifts and free spin come once, whatever the time zone or saved game.
 - The away card's Buy only ever buys what it names.
 - The "While you were away" card waits until you read it, and never pays twice.
 - A double tap on the away card's Got it, Claim or Buy no longer buys or opens something else.
@@ -169,6 +170,7 @@ Left (why):
 ## PC
 
 Fixed:
+- A double click in the Start menu, on an icon or in a right-click menu opens only what you clicked.
 - The processor says how much faster your edits will really be.
 - My PC remembers icons, windows and mining choices at once; Studio's Promote opens on a video you haven't promoted.
 - Your new colour or wallpaper is saved straight away.
@@ -204,6 +206,7 @@ Left (why):
 ## Landfall
 
 Fixed:
+- Landfall says when a side, not one rival, took the map.
 - Restoring or resetting mid-match asks first; the result card no longer promises an x2 that ran out at midnight.
 - Time paused no longer counts; on a computer, opening another game asks before leaving a match.
 - "Leave match?" only takes the rank points it names; double taps no longer start a match or send troops.
@@ -272,6 +275,7 @@ Left (why):
 ## Saves and cloud
 
 Fixed:
+- Setting the clock back while Sol is closed no longer refills boosts; a game taken from another device can't keep an unpaid bet.
 - A late cloud answer no longer opens a box over another page; goal cards and "Plan choice closed" stay with their own game.
 - A cloud game that loads late never swaps your game while you are at a casino table; older copies bring back their free spins and Tower climb.
 - Each saved game keeps its own guide, golden sun, price alerts, offers and casino rounds.
@@ -300,6 +304,8 @@ Fixed:
 - "Saved to the cloud" shows the right time.
 
 Left (why):
+- An older Sol on a second device can still keep an unpaid bet: closing that would cost honest players on older versions their climb.
+- Clock back an hour plus a move between saved games gives one more free spin draw, and a save damaged by hand can bring back chips: rare.
 - Bets, promotions, trades, recordings and uploads can't be undone with an older copy: on purpose, so nobody can try again for a better result.
 
 ## Web
@@ -325,6 +331,7 @@ Left (why):
 ## Every screen
 
 Fixed:
+- A fast double tap never presses something that has just appeared (20 bad second taps on the old code, 0 in over 5,600 buttons now).
 - Buy buttons light up as soon as you have the cash, and say so if you no longer do.
 - A slow double tap no longer buys a home, a tree node or anything else with a price.
 - On the computer, the Bank's loan times no longer run together, and the bank icon no longer covers Income.

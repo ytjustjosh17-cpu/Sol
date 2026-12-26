@@ -2,6 +2,14 @@
 
 ## Bug hunt round 16: shown, taken, received
 
+- A fast double tap never presses something that has just appeared: a new page, pop-up, row or card waits for a fresh tap. Buying units, betting and tapping the tower are as quick as before.
+- On a computer, a double click in My PC's Start menu or on an app's icon opens that app and nothing else.
+- On a computer, a double click in a right-click menu no longer opens what was under it.
+- Setting the clock back while Sol is closed no longer refills your boosts.
+- Taking your game from another device no longer keeps a bet that game never paid for. Move mid-climb and come back, and your climb is still there.
+- Today's gifts and free spin come once, whatever the time zone or saved game.
+- One point left now says "1 point".
+- Landfall says when a side, not one rival, took the map.
 - Tree nodes for locked coins say when your locks are at their limit, so you don't spend points for nothing today.
 - Compare says what a new company really earns at first, demand included.
 - A Quick deal you can't pay for yet says how much more you need, and the offer stays.

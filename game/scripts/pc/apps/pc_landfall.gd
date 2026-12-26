@@ -2735,7 +2735,9 @@ func finish() -> void:
 				if sim.allied(1, q) or q == 1:
 					held_share += sim.share(q)
 			if place != 1:
-				reason_l.text = "%s took %s" % [player_name(int(res.get("winner", 0))), where]
+				var top := int(res.get("winner", 0))
+				var with_ally := range(1, sim.players.size()).any(func(q): return q != top and sim.allied(top, q))
+				reason_l.text = "%s took %s" % [player_name(top) + ("'s side" if with_ally else ""), where]   # r16: a side's win was put down to one rival
 			elif held_share < LfSim.WIN_SHARE:
 				reason_l.text = "Every rival is out"
 			else:
