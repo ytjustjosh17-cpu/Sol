@@ -9890,6 +9890,7 @@ func advance(dt: float, earn_income := true) -> void:
 		return  # clock went backwards (or NaN): never undo progress
 	_div_cache.clear()
 	_sb_seen = {}
+	_goals_was = metric("goals")
 	# Auto deposit: what this step earns waits in _bank_pot until the step's
 	# interest is paid, so money earned now never earns for the time before.
 	var held := _hold_bank
@@ -13811,10 +13812,14 @@ func _city_win(key: int) -> void:
 	GameLog.info("event", "City event won: %s" % badge_new)
 
 
+var _goals_was := 0.0   # goals finished before this step of advance()
+
+
 func _city_late(built: Array) -> void:
 	## r17: expansions done before the last event ended, while Sol was shut,
-	## still count for it (the badge was lost until next year). Nothing else can
-	## have moved: the first tick after a build's end is the one that finishes it.
+	## still count for it (the badge was lost until next year). The first tick
+	## after a build's end is the one that finishes it, so nothing else has moved
+	## but today's goals (_goals_was).
 	var key := int(counters.get("ev_key", -1))
 	if built.is_empty() or key < 0 or city_won(key):
 		return
@@ -13825,7 +13830,8 @@ func _city_late(built: Array) -> void:
 		return
 	var goals := _event_goals("ev", Data.CITY_EVENTS[key % 12][1], EVENT_SWAPS_WEEK)
 	for g in goals.size():
-		var m := metric(String(goals[g][0])) - (float(late) if String(goals[g][0]) == "expansions" else 0.0)
+		var id := String(goals[g][0])
+		var m := _goals_was if id == "goals" else metric(id) - (float(late) if id == "expansions" else 0.0)
 		if m - float(counters.get("ev_b%d" % g, m)) < float(goals[g][1]):
 			return
 	_city_win(key)
