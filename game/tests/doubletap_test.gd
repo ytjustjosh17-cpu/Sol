@@ -29,6 +29,7 @@ var part := Vector2i(1, 1)
 var names: Array = []
 var show_repeats := false
 var listing := false
+var steps := 2   # how many screens deep from the listed ones
 var quick := false     # --quick (the lanes): two of each kind of row, and one step in from each screen
 var bytes := PackedByteArray()
 var tried := 0
@@ -82,6 +83,8 @@ func _look() -> Dictionary:
 	o["(sheets)"] = kit._stack.map(func(x): return x["root"].get_instance_id())
 	o["(pages)"] = main._stack.map(func(x): return x.get_instance_id())
 	o["(tab)"] = main._current
+	var hg := _hosted()
+	o["(game)"] = hg.get_instance_id() if hg != null else 0
 	var sh: Node = main.find_child("PcShell", true, false)
 	if sh != null:
 		o["(windows)"] = sh._wins.map(func(x): return x.get_instance_id())
@@ -95,7 +98,7 @@ func _diff(a: Dictionary, b: Dictionary) -> Array:
 		if a.get(k) != b[k]:
 			if k in ["(sheets)", "(pages)", "(windows)"] and (b[k] as Array).size() < (a.get(k, []) as Array).size():
 				continue   # it only closed something: Back twice is no harm
-			if k == "(start menu)" and not b[k]:
+			if k in ["(start menu)", "(game)"] and not b[k]:
 				continue
 			out.append(k)
 	return out
@@ -187,6 +190,7 @@ func _open(sc: Dictionary) -> Node:
 	main.set("_last_push_ms", -100000)
 	await (sc["open"] as Callable).call()
 	await _pass_time(0.75)
+	await _built()
 	for v in sc["via"]:
 		var b := _find(_layer(), v)
 		if b == null:
@@ -197,8 +201,34 @@ func _open(sc: Dictionary) -> Node:
 			return null
 		_press(_visible_part(b).get_center())
 		await _pass_time(0.9)
+		await _built()
 	at = sc["name"]
 	return _layer()
+
+
+func _built() -> void:
+	## A page is built while it slides in: looking too soon saw only the tab
+	## behind it, and counted the page as tried. Waits until the tab behind is
+	## gone and the number of buttons stands still (3 s at most).
+	var n := -1
+	var still := 0
+	for i in 60:
+		var bs := _buttons(_layer())
+		if bs.size() == n and not bs.any(_under_page):
+			still += 1
+			if still >= 3:
+				break
+		else:
+			still = 0
+		n = bs.size()
+		await create_timer(0.05, true, false, true).timeout
+	await _pass_time(0.05)
+
+
+func _hosted() -> Control:
+	## The casino game a computer shows inside its Casino section.
+	var pg = main._pages[main._current] if main._current < main._pages.size() else null
+	return pg.hosted_game() if desktop and pg is CasinoPage else null
 
 
 func _layer() -> Node:
@@ -235,10 +265,13 @@ func _screen_key() -> String:
 				break
 		return "sheet " + t
 	if not main._stack.is_empty():
-		return "page " + String(main._stack.back().get_script().resource_path.get_file())
+		var top: Node = main._stack.back()   # (every PC app on a phone is one page script)
+		return "page " + String(top.get_script().resource_path.get_file()) + (String(top.app_id) if "app_id" in top else "")
 	var sh: Node = main.find_child("PcShell", true, false)
 	if desktop and sh != null and sh.is_visible_in_tree() and not sh._wins.is_empty():
 		return "window " + _words(sh._wins.back())
+	if _hosted() != null:
+		return "game " + String(_hosted().get_script().resource_path.get_file())
 	return "tab %d" % main._current
 
 
@@ -448,6 +481,8 @@ func _screen(sc: Dictionary) -> void:
 			continue
 		ids.append([_id(r, b), o])
 	print("  %s: %d buttons" % [sc["name"], ids.size()])
+	if ids.is_empty() and sc["via"].is_empty() and not _buttons(r).any(func(b): return not _under_page(b) and _owner_of(b, sc["name"]) != "bars"):
+		missed["%s: opened with no buttons of its own" % sc["name"]] = true
 	if listing:
 		for i in ids:
 			print("      ", i[0][1])
@@ -462,7 +497,7 @@ func _screen(sc: Dictionary) -> void:
 		_judge(i[1], id[1], res)
 		# What the first tap opens is a screen of its own.
 		var first: Array = res["first"]
-		if sc["via"].size() < (1 if quick else 2) and ("(sheets)" in first or "(pages)" in first or "(windows)" in first):
+		if sc["via"].size() < steps and ["(sheets)", "(pages)", "(windows)", "(game)"].any(func(x): return x in first):
 			var via: Array = sc["via"].duplicate()
 			via.append(id)
 			queue.append({"name": "%s > %s" % [sc["name"], id[1]], "open": sc["open"], "via": via, "from": sc["name"]})
@@ -570,11 +605,12 @@ func _list() -> Array:
 	for t in (main._pages.size() if desktop else NavBar.TABS.size()):
 		out.append({"name": "tab %d" % t, "open": func(): main.show_page(t), "via": []})
 	if desktop:
-		# Its other pages are sections (tabs here) or open from their tables.
-		out.append({"name": "Bank", "open": func():
-			var bars := _buttons(main).filter(func(b): return _owner_of(b, "") == "bars" and _words(b) == "Bank")
-			if not bars.is_empty():
-				_press((bars[0] as Control).get_global_rect().get_center()), "via": []})
+		# Its other pages are sections, made the first time each is opened.
+		var secs := {"Goals": main.SEC_GOALS, "Casino": main.SEC_CASINO, "Settings": main.SEC_SETTINGS, "My PC": main.SEC_PC, "Property": main.SEC_PROPERTY,
+			"Bank": main.SEC_BANK, "Achievements": main.SEC_ACH, "Stats": main.SEC_STATS, "Rebirth": main.SEC_REBIRTH}
+		for sec in secs:
+			var no: int = secs[sec]
+			out.append({"name": sec, "open": func(): main.show_page(no), "via": []})
 	for it in ([] if desktop else _pages()):
 		var mk: Callable = it[1]
 		out.append({"name": String(it[0]), "open": func(): main.push(mk.call()), "via": []})
@@ -622,6 +658,15 @@ func _start() -> void:
 		for id in g.biz.keys().slice(0, 2):
 			g.biz[id]["svc"] = true
 			g.biz[id]["cond"] = 0.3
+		# One take to edit, one video to upload and one that is out.
+		for i in 3:
+			g.record_video(["crypto", "cars", "crypto"][i], 1, 80)
+		for i in 2:
+			g.edit_video(int(g.recordings[0]["id"]))
+			g._tick_videos(24.0 * 3600.0)
+		if not g.videos.is_empty():
+			g.upload_video(int(g.videos[0]["id"]), 0, 0)
+			g._tick_videos(3600.0)
 	g.streak_unseen = []
 	g.away_unseen = false
 	g.recalc()
@@ -651,6 +696,7 @@ func _run() -> void:
 			desktop = true
 	g = root.get_node("Game")
 	kit = root.get_node("Kit")
+	steps = 2 if not quick else (0 if desktop else 1)   # (a computer's sheets are the phone's: the full run opens them)
 	if size_s == "":
 		size_s = "1440x900" if desktop else "390x844"
 	root.size = Vector2i(int(size_s.get_slice("x", 0)), int(size_s.get_slice("x", 1)))
@@ -679,10 +725,14 @@ func _run() -> void:
 		for k in repeats:
 			print("  REPEATS ", k)
 	if quick:
-		print("NOTE  quick: %d rows like others were left out, and what is two steps in (run without --quick for all)" % rows_left)
+		print("NOTE  quick: %d rows like others were left out, and what is over %d steps in (run without --quick for all)" % [rows_left, steps])
 	print("NOTE  %s %s: %d buttons, %d second taps, %d repeats, %d not reached, %d s" % [save, size_s, tried, seconds, repeats.size(), missed.size(), (Time.get_ticks_msec() - t0) / 1000])
 	_ok(bad.is_empty(), "no second tap pressed what had just come under the finger (%d did)" % bad.size())
-	if names.is_empty():
+	if listing:
+		pass
+	elif names.is_empty():
 		_ok(tried - missed.size() >= 100, "tried enough buttons (%d of %d)" % [tried - missed.size(), tried])
+	else:
+		_ok(names.has("self") or tried > 0, "--only named a screen that has buttons (%d)" % tried)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
