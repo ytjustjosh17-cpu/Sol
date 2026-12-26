@@ -22,6 +22,7 @@ func _run() -> void:
 	g.set_process(false)   # the clock jumps: only opening Sol moves the game on
 	_last_evening()
 	_first_night()
+	_todays_goal_is_todays()
 	await _badge_toast()
 	_new_year()
 	_season_end()
@@ -199,3 +200,15 @@ func _season_end() -> void:
 	_ok(not g.weekly_tasks().any(func(t): return t["done"]) and g.week_left() > 6.9 * 86400.0, "season end: a new week's goals")
 	for k in due.keys():
 		_ok(is_equal_approx(g.claim(k), due[k]) and g.reward_for(k).is_empty() and g.claim(k) == 0.0, "season end: %s pays what it said, once" % k)
+
+
+func _todays_goal_is_todays() -> void:
+	## A goal of today's that an overnight build finishes isn't yesterday's.
+	_new_game(2027, 9, 7, 20)   # Harvest Fair: expansions and goals
+	var key := _city_short(1)
+	g.counters["ev_b1"] = float(g.counters["ev_b1"]) + 1.0
+	var before: float = g.metric("goals")
+	_build_for("taxi", 2.0)
+	g.daily = {"day": g._today() + 1, "tasks": [{"id": "expand", "text": "Finish 1 expansion", "goal": 1, "progress": 0, "done": false, "money": false}]}
+	_shut_until(2027, 9, 8, 9)
+	_ok(g.metric("goals") == before + 1.0 and not g.city_won(key), "city event: today's goal doesn't win it")
