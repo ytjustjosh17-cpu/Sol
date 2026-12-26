@@ -89,6 +89,7 @@ func _item(d: Dictionary) -> Button:
 		b.mouse_filter = Control.MOUSE_FILTER_PASS   # a greyed line still says why
 	var call: Callable = d.get("call", Callable())
 	b.pressed.connect(func():
+		Kit.hold_spot(b.get_global_rect())   # a double click's second click stops here
 		close()
 		if call.is_valid():
 			Kit.tick()

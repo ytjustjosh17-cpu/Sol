@@ -99,6 +99,7 @@ func build(apps: Array, at_bottom: float) -> void:
 			k += 1
 		b.pressed.connect(func():
 			Kit.tick()
+			Kit.hold_spot(b.get_global_rect())   # r16: a double click opened the app and whatever was behind the line
 			if id == "":
 				turn_off.emit()
 			else:

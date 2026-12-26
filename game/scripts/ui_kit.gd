@@ -796,6 +796,19 @@ func page_opened(p: Control) -> void:
 	_open_key = _last_key if _new_page_ms - _key_ms < OPENED_BY_MS and _key_ms > _press_ms else KEY_NONE
 
 
+func hold_spot(r: Rect2) -> void:
+	## r16: a menu line was picked and its menu is gone: for a moment its place
+	## takes clicks and does nothing, so a double click's second one never
+	## presses what was under the menu. A dialog the line opens sits over it.
+	var c := Control.new()
+	c.name = "HoldSpot"
+	c.position = r.position
+	c.size = r.size
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(c)
+	get_tree().create_timer(PAGE_GUARD_MS / 1000.0).timeout.connect(c.queue_free)
+
+
 func _page_is_new() -> bool:
 	return Time.get_ticks_msec() - _new_page_ms < PAGE_GUARD_MS and is_instance_valid(_new_page)
 
