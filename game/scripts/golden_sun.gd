@@ -80,9 +80,9 @@ func _catch() -> void:
 	# A proper moment, not a flash: the centred card (never blocks taps).
 	match Game.last_sun:
 		"frenzy":
-			Kit.celebrate("Golden sun", "Frenzy: taps ×%d for %d s" % [int(Data.FRENZY_MULT), int(Data.FRENZY_S)], "×%d" % int(Data.FRENZY_MULT))
+			Kit.celebrate("Golden sun", "Frenzy: taps ×%d for %d s" % [int(Data.FRENZY_MULT), int(Data.FRENZY_S)], "×%d" % int(Data.FRENZY_MULT), Game.frenzy_active, true)
 		"rush":
-			Kit.celebrate("Golden sun", "Rush: " + Light.rush_text(), "×2")
+			Kit.celebrate("Golden sun", "Rush: " + Light.rush_text(), "×2", Game.rush_active, true)
 		_:
 			Kit.celebrate("Golden sun", "Cash bonus", "+" + Game.money_short(v))
 	var parent := get_parent()

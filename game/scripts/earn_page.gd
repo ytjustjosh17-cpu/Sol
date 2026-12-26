@@ -1784,13 +1784,14 @@ func _on_level_up() -> void:
 	if Game.level_up():
 		Kit.haptic("success")
 		_card.celebrate()
-		Kit.toast("Level %d · %s a tap" % [Game.level, Game.money_short(shown_tap())], true)
+		Kit.drop_stale_toasts()
+		Kit.toast("Level %d · %s a tap" % [Game.level, Game.money_short(shown_tap())], true, "level")
 		Game.flush_changes()
 		_tick()   # the tile shows the new price at once: a quick second tap must see what it pays
 	elif Game.level < Data.MAX_LEVEL:
 		Motion.shake(_level_btn)
 		var wait := afford(Game.level_cost())
-		Kit.toast("Level up needs %s more%s" % [Game.money_short(Game.level_cost() - Game.cash), (" · " + wait) if wait != "" else ""])
+		Kit.toast("Level up needs %s more%s" % [Game.money_short(Game.level_cost() - Game.cash), (" · " + wait) if wait != "" else ""], false, "level")
 
 
 static func auto_rate_text(rate: float, long := false) -> String:
@@ -2559,11 +2560,11 @@ func _on_boost_desk() -> void:
 	if _dk_waking():
 		return
 	if Game.boost_active():
-		Kit.toast("Boost is on: %s left" % Light.clk(Game.boost_left()))
+		Kit.toast("Boost is on: %s left" % Light.clk(Game.boost_left()), false, "boost")
 		return
 	if not Game.boost_ready():
 		Motion.shake(_boost_btn)
-		Kit.toast("Boost ready in %s" % Light.clk(Game.boost_cooldown_left()))
+		Kit.toast("Boost ready in %s" % Light.clk(Game.boost_cooldown_left()), false, "boost")
 		return
 	var was := Game.boost_active()
 	_on_boost()
@@ -2581,14 +2582,15 @@ func _on_auto_desk() -> void:
 		return
 	if Game.buy_auto():
 		Kit.sound("buy")
-		Kit.toast("Auto clicker · Level %d · %s" % [Game.auto_level, auto_rate_text(Game.auto_rate(), true)], true)
+		Kit.drop_stale_toasts()
+		Kit.toast("Auto clicker · Level %d · %s" % [Game.auto_level, auto_rate_text(Game.auto_rate(), true)], true, "auto")
 		_dk_log.add("autobuy", "Auto clicker level %d" % Game.auto_level, -cost)
 		Game.flush_changes()
 		_tick()
 		return
 	Motion.shake(_auto_btn)
 	var wait := afford(cost)
-	Kit.toast("Auto clicker needs %s more%s" % [Game.money_short(cost - Game.cash), (" · " + wait) if wait != "" else ""])
+	Kit.toast("Auto clicker needs %s more%s" % [Game.money_short(cost - Game.cash), (" · " + wait) if wait != "" else ""], false, "auto")
 
 
 func _on_service_desk() -> void:
