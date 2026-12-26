@@ -13697,6 +13697,24 @@ func _swap_event_goals(pre: String, goals: Array, swaps: Array, left_s: float) -
 				break
 
 
+func _swap_gone_goals(pre: String, goals: Array, swaps: Array, have: Callable) -> void:
+	## r12: a rebirth in the middle of an event can put a goal out of reach
+	## too (a new rival is a whole run away, property is shut again): swapped
+	## then, once, counting from now. One already met stays met.
+	var asked := _event_goals(pre, goals, swaps).map(func(x): return String(x[0]))
+	for g in goals.size():
+		var id := String(goals[g][0])
+		var gone := (id == "rivals" and rebirths() > 0) or (id == "props" and not unlock_open("property"))
+		if not gone or float(counters.get("%s_s%d" % [pre, g], 0.0)) > 0.0 or float(have.call(g)) >= float(goals[g][1]):
+			continue
+		for k in swaps.size():
+			if String(swaps[k][0]) not in asked:
+				asked.append(String(swaps[k][0]))
+				counters["%s_s%d" % [pre, g]] = float(k + 1)
+				counters["%s_b%d" % [pre, g]] = metric(String(swaps[k][0]))
+				break
+
+
 func _event_goal_fits(goal: Array, left_s: float) -> bool:
 	match String(goal[0]):
 		"expansions":
@@ -13732,6 +13750,8 @@ func city_tick() -> void:
 			counters["ev_b%d" % g] = metric(String(ev["goals"][g][0]))
 	if city_won(key):
 		return
+	_swap_gone_goals("ev", Data.CITY_EVENTS[int(ev["i"])][1], EVENT_SWAPS_WEEK, city_have)
+	ev = city_event()
 	for g in (ev["goals"] as Array).size():
 		if city_have(g) < float(ev["goals"][g][1]):
 			return
@@ -13797,6 +13817,8 @@ func week_tick() -> void:
 			counters["w1_b%d" % g] = metric(String(ev["goals"][g][0]))
 	if bool(ev["won"]):
 		return
+	_swap_gone_goals("w1", ev["raw"], EVENT_SWAPS_DAY, week_have)
+	ev = week_event()
 	for g in (ev["goals"] as Array).size():
 		if week_have(g) < float(ev["goals"][g][1]):
 			return
@@ -15056,6 +15078,13 @@ func lf_long_enough() -> bool:
 	## nothing about its length, so it counts (r8: a win paid nothing, a quit was free).
 	var t := now() - float((lf.get("open", {}) as Dictionary).get("at", 0.0))
 	return t >= Data.LF_MIN_S or t < -1.0
+
+
+func lf_wait(s: float) -> void:
+	## r12: time on "Leave match?" doesn't age the open match.
+	var o: Dictionary = lf.get("open", {})
+	if s > 0.0 and float(o.get("at", 0.0)) > 0.0:
+		o["at"] = float(o["at"]) + s
 
 
 func lf_quit_cost(diff: String) -> int:

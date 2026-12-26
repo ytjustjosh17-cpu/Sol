@@ -518,6 +518,7 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.6).timeout
 	await _feature_checks(main, g)
+	await _r12_last_free(main, g)
 	await _leave_checks(main, g)
 	# Not enough chips: no spin, nothing taken.
 	main.push(_slots().new("vault"))
@@ -688,6 +689,23 @@ func _auto_checks(main, g) -> void:
 		gd2 += 1
 	main.pop()
 	await create_timer(0.4).timeout
+
+
+func _r12_last_free(main, g) -> void:
+	## r12: back at a machine with one free spin waiting, your own tap plays
+	## it; the machine's timer then played (and paid) one more.
+	g.ui["slots_free"] = {"theme": "classic", "run": g.rebirths(), "left": 1, "line": 100.0, "won": 0.0, "jp": 0.0, "cost": 0.0, "n": 10, "fs": {}}
+	main.push(_slots().new("classic"))
+	await create_timer(0.3).timeout
+	var sp = main._stack.back()
+	_ok(sp._free_left == 1 and not sp._busy, "coming back: (setup) one free spin waits")
+	sp._clear_free()   # used: a spin that paid nothing is over well before the timer
+	sp._last = {}
+	var c0: float = g.chips()
+	await create_timer(3.0).timeout
+	_ok(sp._last.is_empty() and sp._free_left == 0 and g.chips() == c0, "coming back: once it's used, no other plays by itself (%d left)" % sp._free_left)
+	main.pop()
+	await create_timer(0.6).timeout
 
 
 func _leave_checks(main, g) -> void:

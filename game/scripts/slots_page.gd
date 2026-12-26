@@ -294,6 +294,8 @@ func _free_stake() -> float:
 
 
 func _free_spin() -> void:
+	if _free_left <= 0:
+		return   # r12: the wait after coming back played one more after yours had used the last
 	_free_left -= 1
 	_spin_auto = false
 	var res := math.spin(_free_line, true)

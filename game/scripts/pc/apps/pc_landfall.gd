@@ -1045,6 +1045,16 @@ func _build_leave() -> void:
 const SNUG := 3.0            # a build button's side margins
 const LEAVE_HOLD_MS := 700
 var _leave_ms := -100000   # when Back opened "Leave match?"
+var _leave_at := 0.0       # Game's time up to which the question's wait has been given back (0: not asking)
+
+
+func _asking() -> void:
+	## r12: time spent on "Leave match?" isn't match time. The question named
+	## no cost, and once LF_MIN_S went by behind it Leave took rank points.
+	if _leave_at > 0.0:
+		var t := Game.now()
+		Game.lf_wait(t - _leave_at)
+		_leave_at = t
 
 
 func back_first() -> bool:
@@ -1075,6 +1085,7 @@ func back_first() -> bool:
 	var cost := leave_cost()
 	leave_l.text = "Leave match? You'll lose this match." + (" It costs %d rank points." % cost if cost > 0 else "")
 	leave_box.visible = true
+	_leave_at = Game.now()
 	_leave_ms = Time.get_ticks_msec()
 	feed.visible = false   # the question has the map's middle to itself
 	_refresh_hud()
@@ -1113,7 +1124,10 @@ func keep_playing() -> void:
 	if leave_box == null or not leave_box.visible:
 		return
 	Kit.tick()
+	_asking()
+	_leave_at = 0.0
 	leave_box.visible = false
+	_shown_ms = Time.get_ticks_msec()   # r12: the map is under the finger now: a double tap sent troops
 	feed.visible = phase == "play"
 	if sim != null and not sim.over():
 		sim.paused = false
@@ -1124,10 +1138,15 @@ func keep_playing() -> void:
 func leave_match() -> void:
 	Kit.tick()
 	_leaving = true
+	_asking()
+	_leave_at = 0.0
 	leave_box.visible = false
 	var pg := _page()
 	if pg != null:
 		pg.call("set_full", false)   # the window slides away whole
+	var main := get_tree().root.get_node_or_null("Main")
+	if main != null and not Kit.desktop:
+		main.set("_last_push_ms", Time.get_ticks_msec())   # r12: a double tap opened the desktop icon behind it
 	close_requested.emit()
 
 
@@ -1579,8 +1598,8 @@ func _on_boost() -> void:
 
 
 func _on_play() -> void:
-	if not BusinessPage.once(play_b):
-		return
+	if held() or not BusinessPage.once(play_b):
+		return   # r12: held() as every other button here: a double tap on Profile's Back or the card's Home started a match
 	start_match(diff, play_b)
 
 
@@ -1712,6 +1731,7 @@ func running() -> bool:
 
 
 func _process(delta: float) -> void:
+	_asking()
 	if phase == "home":
 		if Game.lf_boost_active() and is_visible_in_tree():
 			_home_acc += delta
@@ -1780,7 +1800,7 @@ func _refresh_hud() -> void:
 
 func _update_pick() -> void:
 	## The spawn pick banner: "Tap land to pick your start" and the seconds left.
-	var on := phase == "play" and _picking()
+	var on := phase == "play" and _picking() and not leave_box.visible   # r12: its Start ran the match behind "Leave match?"
 	if on:
 		var left := 0 if _pick_waits else int(ceil(sim.pick_left()))
 		pick_l.text = tx(("Tap to pick your start\nStarts in %ds" % left) if left > 0 else "Tap to pick your start")
@@ -1792,11 +1812,12 @@ func _update_pick() -> void:
 
 
 func _on_pick_start() -> void:
-	if phase != "play" or sim == null or held() or not _picking():
+	if phase != "play" or sim == null or held() or not _picking() or leave_box.visible:
 		return
 	Kit.tick()
 	sim.paused = false   # r8: hidden while picking, it came back paused and Start alone didn't start
 	sim.begin()
+	_shown_ms = Time.get_ticks_msec()   # r12: as keep_playing()
 	_after_pick()
 
 
@@ -2687,6 +2708,8 @@ func finish() -> void:
 	if finished or sim == null:
 		return
 	finished = true
+	strike_mode = false
+	view.set_strike(false)   # r12: an armed strike left its ring on the final map
 	var res: Dictionary = sim.result()
 	var place := int(res.get("place", 0))
 	var out := bool(res.get("out", false))
@@ -2869,6 +2892,7 @@ func _end_replay() -> void:
 		return
 	Kit.tick()
 	_leave_replay()
+	_shown_ms = Time.get_ticks_msec()   # r12: "Watch replay" is back under the finger: a double tap ran it again
 	_show("end")
 
 

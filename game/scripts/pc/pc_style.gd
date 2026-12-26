@@ -70,6 +70,7 @@ static func use(id: String) -> bool:
 	else:
 		Game.ui["pc_wall"] = id
 	Game.flush_changes()
+	Game.save_game()   # r12: as set_accent
 	return true
 
 
@@ -125,6 +126,7 @@ static func set_accent(id: String) -> void:
 	else:
 		Game.ui["pc_accent"] = id
 	Game.flush_changes()
+	Game.save_game()   # r12: lost if the app was closed hard, as nothing marked it
 
 
 # ---- desktop icons --------------------------------------------------------------
