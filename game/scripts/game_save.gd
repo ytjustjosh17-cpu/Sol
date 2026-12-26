@@ -988,11 +988,25 @@ func _keep_live(d: Dictionary, live: Dictionary, whole: bool) -> void:
 			# since went back with the copy (its money isn't in it), so each
 			# goal can be done, and paid, once in the game you go back to.
 			var fresh: Dictionary = now_book.duplicate(true)
-			for t in fresh.get("tasks", []):
-				if typeof(t) == TYPE_DICTIONARY:
-					t["done"] = false
-					t["progress"] = 0.0
-					t.erase("claimed")
+			# r18: a goal the copy has too, from the same day, comes back as it is
+			# there: one paid before the copy was made was paid a second time.
+			var old_book = d.get(pair[0])
+			var had := {}
+			if typeof(old_book) == TYPE_DICTIONARY and int(float(old_book.get(pair[1], -1))) == int(float(now_book.get(pair[1], -2))):
+				for t in old_book.get("tasks", []):
+					if typeof(t) == TYPE_DICTIONARY:
+						had[str(t.get("id", ""))] = t
+			var list: Array = fresh.get("tasks", [])
+			for i in list.size():
+				var t = list[i]
+				if typeof(t) != TYPE_DICTIONARY:
+					continue
+				if had.has(str(t.get("id", ""))):
+					list[i] = (had[str(t.get("id", ""))] as Dictionary).duplicate(true)
+					continue
+				t["done"] = false
+				t["progress"] = 0.0
+				t.erase("claimed")
 			d[pair[0]] = fresh
 			_redo_goals = _redo_goals or _runs(d) != _runs(live)
 	# r7: what is had once a day, or rolled by luck, stays had: its money went
@@ -1752,6 +1766,7 @@ func _reset_state() -> void:
 	_heavy_cache.clear()
 	_demand_w = -1   # a loaded game's demand is read from its own companies
 	_demand = {}
+	wheel_unshown = {}   # r18: what the last game's wheel still hid came off this one's cash
 	_dict_at = 0.0   # pt3 D: a new (or newly loaded) game's own save times only
 	_gc_up = -1.0e12
 	auto_deposit = false

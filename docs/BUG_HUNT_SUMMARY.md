@@ -1,10 +1,11 @@
 # Bug hunt: what we found and fixed
 
-Seventeen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
+Eighteen rounds. More than 100 play-testers played the game on phones, tablets, the computer and the web. Each fix has a test, so it can't come back quietly.
 
 ## Earn
 
 Fixed:
+- Quick level ups show your latest level; claimed goal cards no longer pop up; the golden sun's message comes while it still counts.
 - City events count an expansion that finished while Sol was closed; winning a badge says so; month goals and one-day events say the right word (played 26 Dec to 8 Jan and over New Year: every reward kept and paid once).
 - Today's gifts and free spin come once, whatever the time zone or saved game.
 - The away card's Buy only ever buys what it names.
@@ -47,6 +48,7 @@ Fixed:
 
 Left (why):
 - A golden sun that comes while you're on another page is lost if the app closes before you go back: it needs a new saved field.
+- A city badge can still be won with the clock set back into its week (the badge only, no money): next round.
 
 ## Business
 
@@ -87,6 +89,7 @@ Left (why):
 ## Invest
 
 Fixed:
+- Spend smart's Next press says what it will take with only crypto on, or with a loan to pay.
 - Spend smart's "Next press" says the full price for several graphics cards, and a card that adds nothing is never sold.
 - Pip's Deposit shows what the bot will really hold; reinvested dividends all go into shares at the limit too.
 - Dividends pay in full in half-hour time zones, and a sleeping PC's dividends stay inside the away limit.
@@ -173,6 +176,7 @@ Left (why):
 ## PC
 
 Fixed:
+- A double click on Save or Load a backup file opens one window; the guide no longer covers the Start button.
 - Holding Buy stops when the mouse leaves the button.
 - A double click in the Start menu, on an icon or in a right-click menu opens only what you clicked.
 - The processor says how much faster your edits will really be.
@@ -240,6 +244,7 @@ Left (why):
 ## Rebirth and Profile
 
 Fixed:
+- After opening another saved game, your spare points, secrets, figures and lists are always that game's own.
 - Tree nodes for locked coins say when your locks are at their limit.
 - Records shows "Time to £10B" whole on a sideways phone with Extra text.
 - Rebirth's "?" on a phone is three short rows.
@@ -276,10 +281,12 @@ Fixed:
 Left (why):
 - Rivals, records and achievements have only been read so far, not played through: next round.
 - Run plan "this run" steps count from when you picked the plan, not from the rebirth: it needs a new saved count and would make plans slightly easier.
+- Channel goals can be re-rolled from an older copy of the save: small, next round.
 
 ## Saves and cloud
 
 Fixed:
+- Going back to before a rebirth no longer opens goals you had already been paid for; an event that is over can't be won by setting the clock back.
 - Setting the clock back while Sol is closed no longer refills boosts; a game taken from another device can't keep an unpaid bet.
 - A late cloud answer no longer opens a box over another page; goal cards and "Plan choice closed" stay with their own game.
 - A cloud game that loads late never swaps your game while you are at a casino table; older copies bring back their free spins and Tower climb.
@@ -337,6 +344,7 @@ Left (why):
 ## Every screen
 
 Fixed:
+- Messages no longer get lost when several come at once, stay readable over pop-ups and keep off the Close button; a pop-up note's red dot no longer blocks the button under it.
 - A fast double tap never presses something that has just appeared (20 bad second taps on the old code, 0 in over 5,600 buttons now).
 - Buy buttons light up as soon as you have the cash, and say so if you no longer do.
 - A slow double tap no longer buys a home, a tree node or anything else with a price.
@@ -351,6 +359,7 @@ Fixed:
 - Text stays sharp after you turn the phone.
 
 Left (why):
+- At 320 x 568 with Extra text, a two-line note covers a trade sheet's Close for about 4 seconds, and six waiting notes take about 20 seconds: small, next round.
 - A few tight lines with Extra text on a 320 wide phone: small, for later.
 
 ## Gameplay and feel
@@ -372,3 +381,4 @@ Left (why):
 - A Crash climb inside an older copy is dropped, as before.
 - Moving the clock while away: it only helps someone cheating.
 - Late game feels flat once the tree is full: three ideas are in [FUN_SCORE.md](FUN_SCORE.md) for the owner to choose from.
+- 8 of 1,000 random games still differ by up to 10% after going back before a rebirth: next round.

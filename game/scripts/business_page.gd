@@ -212,13 +212,15 @@ func refresh() -> void:
 	# The first screen's cards now, the rest over the next frames. A company
 	# bought later is one card, at once.
 	var room := first_rows(84.0 + Kit.gap(), 130.0) * maxi(1, _list.columns) if _cards.is_empty() else 99
-	for b in Game.businesses():
-		var id: String = b["id"]
-		if _cards.has(id) and not Game.owns(id):
-			# Sold: its row goes too.
+	for id in _cards.keys():
+		if not Game.owns(id):
+			# Sold: its row goes too. (r18: every card's: the casino's company isn't
+			# in businesses() until you own it, so its card stayed in the next game.)
 			(_cards[id] as BizCard).queue_free()
 			_cards.erase(id)
 			_card_due.erase(id)
+	for b in Game.businesses():
+		var id: String = b["id"]
 		if Game.owns(id) and not _cards.has(id):
 			if _cards.size() < room and _later.is_empty():
 				_add_card(id)

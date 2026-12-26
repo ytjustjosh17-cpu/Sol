@@ -138,8 +138,8 @@ func build_app() -> void:
 			_lcol = col
 		else:
 			_rcol = col
-	var tr: Array = Game.bot_trades()
-	_last_t = float((tr.back() as Dictionary).get("t", 0.0)) if not tr.is_empty() else -1.0
+	_seen_trades()
+	Game.game_reset.connect(_seen_trades)   # r18: another game's last trade was said as if just made
 	var hero := VBoxContainer.new()
 	hero.name = "Home"
 	hero.add_theme_constant_override("separation", 2)
@@ -383,6 +383,11 @@ func say(moment: String, key: int, arg := "") -> void:
 
 
 # ---- refresh ------------------------------------------------------------------------
+
+func _seen_trades() -> void:
+	var tr: Array = Game.bot_trades()
+	_last_t = float((tr.back() as Dictionary).get("t", 0.0)) if not tr.is_empty() else -1.0
+
 
 func refresh_app() -> void:
 	if face == null:

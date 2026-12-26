@@ -302,6 +302,9 @@ func _rebirth_sheet_follows() -> void:
 	page._confirm()
 	await create_timer(0.8).timeout
 	var r: Control = kit._stack.back()["root"]
+	g.changed.emit()   # prices moved while it opened: the sheet follows, so read the figure again
+	await process_frame
+	n0 = g.rebirth_pending()
 	_ok(_button(r, "Rebirth · +" + RebirthPage.pts(n0)) != null, "rebirth sheet: it says %d" % n0)
 	g.cash = 2.0e12
 	g.changed.emit()

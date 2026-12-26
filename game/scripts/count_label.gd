@@ -12,16 +12,24 @@ var fit_width := 0.0   # if set, the font shrinks so long numbers stay on one li
 var caps_money := false   # r6: a display (all caps) figure: money with small letters (Qa, e14) switches to UI.caps_font
 var _base_size := 0
 var _poll := 0.0
+var _jump := false   # r18: another game: its figure at once (a glide down from the last one's billions took 3 s)
 
 
 func _init(fmt: Callable) -> void:
 	formatter = fmt
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Game.game_reset.connect(_on_other_game)
+
+
+func _on_other_game() -> void:
+	_jump = true
+	_poll = 0.0
 
 
 func set_value(v: float, instant := false) -> void:
 	target = v
-	if instant or (text == "" and v == shown):   # r5: £0 at the start shows "£0", never a blank
+	if instant or _jump or (text == "" and v == shown):   # r5: £0 at the start shows "£0", never a blank
+		_jump = false
 		shown = v
 		_show(formatter.call(shown))
 
@@ -64,7 +72,7 @@ func _process(delta: float) -> void:
 		_poll -= delta
 		if _poll <= 0.0:
 			_poll = 0.1
-			target = float(source.call())
+			set_value(float(source.call()))
 	if shown == target:
 		if text == "" and formatter.is_valid():
 			_show(formatter.call(shown))   # r5: a value that starts where it stands (£0) still shows

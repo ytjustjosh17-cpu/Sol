@@ -1,5 +1,23 @@
 # Changelog
 
+## Bug hunt round 18
+
+- Going back to before a rebirth no longer opens goals you had already been paid for.
+- Spend smart's Next press now says what it will take with only crypto on, or with a loan to pay.
+- An event that is over can't be won by setting the clock back.
+- Messages no longer get lost when several come at once.
+- Quick level ups show your latest level, not old ones.
+- Goal cards you have already claimed no longer pop up.
+- The golden sun's message comes sooner, while it still counts.
+- Messages stay readable over pop-ups and keep off the Close button (at normal text size).
+- PC: the guide no longer covers the Start button.
+- Tapping something you can't afford no longer fills the screen with old "Need" messages.
+- A button under a pop-up note always works: the note's red dot no longer blocks it.
+- On a computer, a double click on Save or Load a backup file opens one window.
+- Rebirth: after opening another saved game, your spare points are always that game's own. They could show the last game's figure.
+- Opening another saved game leaves nothing of the last one behind: secrets, the casino card, This session on the PC, money figures and open trade lists are that game's own.
+- Bank: with a loan running, the loan card and the paused banner no longer swap places.
+
 ## Bug hunt round 17: the calendar and buying
 
 - City events: an expansion that finishes while Sol is closed now counts for the event it finished in, so a badge is no longer lost on the last evening.

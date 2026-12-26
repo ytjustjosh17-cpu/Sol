@@ -582,7 +582,11 @@ func _place_slim() -> void:
 		w = clampf(Kit.main_width() - 48.0, 200.0, 520.0)
 		_card.size = Vector2(w, 0)
 		_card.size = Vector2(w, _card.get_combined_minimum_size().y)
-		_card.position = Vector2(x, size.y - 20.0 - _card.size.y)
+		var y := size.y - 20.0 - _card.size.y
+		var tb := get_tree().get_first_node_in_group("pc_taskbar") as Control
+		if tb != null and tb.is_visible_in_tree():
+			y = minf(y, tb.get_global_rect().position.y - global_position.y - 8.0 - _card.size.y)   # My PC: Start stays seen
+		_card.position = Vector2(x, y)
 		return
 	if main != null and main._nav != null:
 		var nr: Rect2 = main._nav.get_global_rect()

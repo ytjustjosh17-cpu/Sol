@@ -25,6 +25,9 @@ func _run() -> void:
 	_event_day_evening()
 	_event_day_night()
 	_todays_goal_is_todays()
+	_over_is_over()
+	_goals_paid_before_the_copy()
+	_spend_says_it()
 	await _badge_toast()
 	_new_year()
 	_season_end()
@@ -297,6 +300,94 @@ func _todays_goal_is_todays() -> void:
 		else:
 			_shut_until(2027, 4, 15, 9)
 			_ok(g.metric("goals") == before + 1.0 and g.reward_for(key).is_empty(), "event day: today's goal doesn't win it")
+
+
+func _over_is_over() -> void:
+	## r18: an event missed and over stays so when the clock goes back to its
+	## last evening for one small build. A clock an hour fast, put right on the
+	## evening itself, loses nothing.
+	for city in [true, false]:
+		for back in [true, false]:
+			var key := ""
+			if city:
+				_new_game(2027, 4, 7, 21)
+				key = str(_city_short(1))
+			else:
+				key = String(_event_day(10, 1, 2027, 4, 7, 21)["key"])
+			if back:
+				_shut_until(2027, 4, 8, 9)   # over, one build short
+			_shut_until(2027, 4, 7, 20)
+			_build_for("taxi", 2.0)
+			g._jobs_ms = g.NO_TICK
+			_shut_until(2027, 4, 8, 13)
+			var won: bool = g.city_won(int(key)) if city else not g.reward_for(key).is_empty()
+			_ok(g.biz["taxi"]["exp_until"] == 0.0 and won != back, "%s: a build at 20:00 with the clock %s" % ["city event" if city else "event day", "set back after it was over: not won" if back else "an hour fast, put right: won"])
+
+
+func _goals_paid_before_the_copy() -> void:
+	## r18: a rebirth swaps a video goal (the PC goes), so undoing it met another
+	## list and opened every goal again: those paid before the copy paid twice.
+	_wipe_slots()   # no copies of the games before this one
+	_new_game(2027, 4, 14, 10)
+	g.pc["owned"] = true
+	g.pc["apps"] = {"camera": true, "editor": true, "tube": true}
+	for it in [["daily", "day"], ["weekly", "week"]]:
+		var tasks := []
+		for id in ["taps", "upload", "boost"]:
+			tasks.append(g._goal_task({"id": id, "text": id + " %d", "goal": 40}))
+		g.get(it[0])["tasks"] = tasks
+	var paid := 0.0
+	for scope in ["daily", "weekly"]:
+		g._advance(g.get(scope), "taps", 40.0, scope)
+		g._advance(g.get(scope), "boost", 15.0, scope)
+	for scope in ["daily", "weekly"]:
+		paid += g.claim(String(g.get(scope)["tasks"][0].get("key", "")))
+	_ok(paid > 0.0, "goals: (setup) a daily and a weekly one paid")
+	g._gc_up = -1.0e12
+	g._dict_at = 0.0
+	g.save_game()
+	var n: int = g.rebirths()
+	_ok(g.rebirth_pending() > 0 and g.do_rebirth() > 0, "goals: (setup) a rebirth")
+	g.daily_tasks()
+	g.weekly_tasks()
+	_ok(not g.daily["tasks"].any(func(t): return t["id"] == "upload"), "goals: (setup) the video goal is swapped")
+	for scope in ["daily", "weekly"]:
+		g._advance(g.get(scope), "boost", 25.0, scope)   # finished since: the copy hasn't had it
+	var row: Array = (g.older_copies() as Array).filter(func(c): return int(c["runs"]) == n and FileAccess.get_file_as_string(String(c["path"])).contains("upload 40"))
+	_ok(not row.is_empty() and g.restore_copy(String(row[0]["path"])) and g.rebirths() == n, "goals: (setup) the rebirth undone (%s)" % g.restore_error)
+	for scope in ["daily", "weekly"]:
+		var by := {}
+		for t in g.get(scope)["tasks"]:
+			by[String(t["id"])] = t
+		_ok(by["taps"]["done"] and not by["boost"]["done"] and float(by["boost"]["progress"]) == 15.0, "goals: %s, the paid one stays paid and the other is as far as it was" % scope)
+		var c: float = g.cash
+		g._advance(g.get(scope), "taps", 40.0, scope)
+		_ok(g.claim(String(by["taps"].get("key", ""))) == 0.0 and g.cash == c, "goals: %s, it doesn't pay a second time" % scope)
+		g._advance(g.get(scope), "boost", 25.0, scope)
+		_ok(g.claim(String(by["boost"].get("key", ""))) > 0.0, "goals: %s, the other still pays, once" % scope)
+
+
+func _spend_says_it() -> void:
+	## r18: Spend smart's Next press is what the press takes, with only crypto on
+	## (each coin counted the shared lock cap as its own: ten times too much) and
+	## only the bank with a loan (savings and terms after the loan: about half).
+	for how in ["crypto", "bank"]:
+		for frac in [0.25, 1.0]:
+			_new_game(2027, 4, 14, 10)
+			g.pc["owned"] = true
+			g.pc["apps"] = {"wallet": true, "stocks": true, "miner": true}
+			g.cash = 1.0e15
+			if how == "bank":
+				_ok(g.take_loan(g.loan_limit()), "spend smart: (setup) a loan")
+			var allow := {"biz": false, "shares": false, "crypto": false, "bank": false, "prop": false}
+			allow[how] = true
+			var before := var_to_str([g.bank, g.coins, g.biz])
+			var says: float = float(g.smart_preview(frac, allow)["spend"])
+			_ok(var_to_str([g.bank, g.coins, g.biz]) == before, "spend smart: %s, looking changes nothing" % how)
+			var c: float = g.cash
+			g.spend_smart(frac, allow)
+			var took: float = c - g.cash
+			_ok(took > 1.0 and absf(says - took) <= maxf(1.0, took * 0.001), "spend smart: %s only at %d%% takes what it says (%.0f said, %.0f taken)" % [how, int(frac * 100.0), says, took])
 
 
 func _toasts_in(sec: float) -> Array:

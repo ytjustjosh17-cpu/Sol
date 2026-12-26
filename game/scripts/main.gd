@@ -162,11 +162,12 @@ func _ready() -> void:
 	earn.open_tab.connect(tab_request)   # the next step line can open a tab
 	# Achievements are quiet: the round dot on Profile says one is waiting.
 	Game.goal_done.connect(func(scope: String, text: String, reward: float):
-		Kit.celebrate(String(DONE_TITLES.get(scope, "Goal done")), Data.act_words(text) + " · claim it in Goals", Game.money_short(reward)))
+		Kit.celebrate(String(DONE_TITLES.get(scope, "Goal done")), Data.act_words(text) + " · claim it in Goals", Game.money_short(reward),
+			func(): return Game.rewards.any(func(r): return String(r.get("kind", "")) == "goal" and String(r.get("title", "")).begins_with(text))))   # claimed while it waited: nothing to claim
 	Game.rival_beaten.connect(func(i: int):
 		var r: Array = Data.RIVALS[i]
 		Kit.haptic("success")
-		Kit.toast("Passed %s · now #%d" % [r[0], Data.RIVALS.size() - i], true))
+		Kit.toast("Passed %s · now #%d" % [r[0], Data.RIVALS.size() - i], true, "rival"))
 	Game.deal_ready.connect(func(_d): _show_deal())
 	# Shares pay on the hour: one quiet note when it lands.
 	Game.dividends_paid.connect(func(v: float):
@@ -1255,6 +1256,7 @@ func _on_other_game() -> void:
 	## r13: a reset, a restore or another saved game: the old game's sun and
 	## guide card stay behind, and a game still in its guide shows its own.
 	_sun_pending = false
+	_toured.clear()   # r18: the last game's tabs counted here: the secret came early, or never
 	_was_picking = Game.twist_picking()   # r15: "the choice closed" was said in a game whose choice it wasn't
 	var card = _pages[0].find_child("TowerCard", true, false) if not _pages.is_empty() and _pages[0] != null else null
 	if card != null:
