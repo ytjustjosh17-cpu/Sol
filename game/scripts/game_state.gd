@@ -13583,6 +13583,7 @@ func rb(stat: String) -> float:
 	## The tree's total for one stat (owned nodes only).
 	if _rb_cache.is_empty():
 		_rb_cache = {"_": 0.0}
+		_tree_cache = []   # r18: another game with as many nodes kept the last one's cost
 		for id in (rebirth.get("nodes", {}) as Dictionary).keys():
 			var n := RebirthTree.node(String(id))
 			for k in (n.get("fx", {}) as Dictionary).keys():
