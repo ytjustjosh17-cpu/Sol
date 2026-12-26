@@ -668,6 +668,18 @@ func _late_code(d: Dictionary) -> String:
 	return SaveCode.encode(d)
 
 
+func _began_earlier() -> void:
+	## The game here began 5000 s ago. An earlier check pins the clock to one
+	## time of day, so a run before this one in the same folder may have had a
+	## game of this very second: its bet mark (kept by that second) goes.
+	g.started_at -= 5000.0
+	var id := str(int(g.started_at))
+	g._guard_load()
+	for k in g._guard.keys():
+		if g._guard_game(String(k)) == id:
+			g._guard.erase(k)
+
+
 func _unpaid_rounds_go() -> void:
 	## Round 16: a climb or free spins bought here stayed in play when the other
 	## device's game, whose chips never paid for them, took over: both at once.
@@ -679,7 +691,7 @@ func _unpaid_rounds_go() -> void:
 	for from in ["another device", "one with an older Sol", "one with a tiny bet in play"]:
 		for rk in ["slots_free", "tower_round"]:
 			_casino_game()
-			g.started_at -= 5000.0
+			_began_earlier()
 			g._gc_up = -1.0e12   # (earlier checks moved the clock on: a guard still ahead refuses every copy)
 			g._dict_at = 0.0
 			g.save_game()
@@ -719,7 +731,7 @@ func _spin_once_in_any_slot() -> void:
 	## the three saved games by a code, spun there, and back from a copy here.
 	_wipe_slots()
 	_casino_game()
-	g.started_at -= 5000.0
+	_began_earlier()
 	var at: float = g.started_at
 	g.save_game()
 	var code: String = g.short_code()
@@ -734,7 +746,7 @@ func _spin_once_in_any_slot() -> void:
 	_ok(not g.wheel_ready(), "three games: today's spin stays had")
 	# And the game that spun, deleted (it waits in the bin): still had.
 	_casino_game()
-	g.started_at -= 5000.0
+	_began_earlier()
 	at = g.started_at
 	g.save_game()
 	code = g.short_code()
@@ -761,7 +773,7 @@ func _there_and_back() -> void:
 	for rk in ["slots_free", "tower_round"]:
 		var rec: Dictionary = spins if rk == "slots_free" else climb
 		_casino_game()
-		g.started_at -= 5000.0
+		_began_earlier()
 		g._gc_up = -1.0e12
 		g._dict_at = 0.0
 		g.save_game()
