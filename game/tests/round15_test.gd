@@ -212,6 +212,8 @@ func _update_waits() -> void:
 	for x in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(x))
 	DirAccess.remove_absolute(dir)
+	for x in [up.APK_PATH, up.APK_META]:   # left behind, the next suite's 9.9.9 looked downloaded already
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(x))
 	await _at(0)
 
 
