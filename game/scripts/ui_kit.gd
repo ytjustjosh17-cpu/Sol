@@ -1472,6 +1472,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				panel.position.y = float(geo["rest"]) + (dy if dy >= 0.0 else -sqrt(-dy) * 2.5))
 	_stack.append({"root": root, "title": title, "close": func(): close.call() if dismissable else null,
 		"panel": panel, "col": col, "geo": geo, "default": default_btn[0]})
+	_toast_on_top()
 	if desktop:
 		_focus_dialog(root, default_btn[0])
 	return root
@@ -1960,6 +1961,7 @@ func alert(title: String, body: String, actions: Array) -> Control:
 	card.add_child(col)
 	_present_alert(root, card, col, dim)
 	_stack.append({"root": root, "alert": title, "card": card, "close": func(): close.call(), "default": default_btn})
+	_toast_on_top()
 	if desktop:
 		_focus_dialog(root, default_btn)
 	elif default_btn != null:
@@ -2042,8 +2044,13 @@ func back_pressed() -> void:
 
 # ---- toast ------------------------------------------------------------------
 
-func toast(text: String, red_mark := false) -> void:
-	## Toasts queue: a new one never cuts the last one short.
+const TOAST_WAIT := 6   # the notes that wait at most (three lost some of a start's: a bet paid, an editor gone)
+
+
+func toast(text: String, red_mark := false, kind := "") -> void:
+	## Toasts queue: a new one never cuts the last one short. A `kind` is for
+	## notes the next one makes untrue ("Level 7", then "Level 9"): only the
+	## newest of a kind waits.
 	toasts_asked += 1
 	if _toast != null and is_instance_valid(_toast):
 		if String(_toast.get_meta("text", "")) == text:
@@ -2051,8 +2058,10 @@ func toast(text: String, red_mark := false) -> void:
 		for q in _toast_q:
 			if String(q[0]) == text:
 				return
-		_toast_q.append([text, red_mark])
-		if _toast_q.size() > 3:
+		if kind != "":
+			_toast_q = _toast_q.filter(func(q): return String(q[2]) != kind)
+		_toast_q.append([text, red_mark, kind, Game.started_at])
+		if _toast_q.size() > TOAST_WAIT:
 			_toast_q.pop_front()   # keep the newest few
 		return
 	var pill: Control
@@ -2079,7 +2088,36 @@ func toast(text: String, red_mark := false) -> void:
 		pill.add_child(m)
 	_toast = pill
 	pill.set_meta("text", text)
+	pill.set_meta("red", red_mark)
+	pill.set_meta("ms", Time.get_ticks_msec())
 	_present_toast(pill, l, red_mark)
+
+
+func _next_toast() -> void:
+	## The next note waiting. One said in another game (a reset, a saved game
+	## opened) stays with it, as a celebration does.
+	_toast = null
+	_toast_q = _toast_q.filter(func(q): return Game._same_start(float(q[3]), Game.started_at))
+	if not _toast_q.is_empty():
+		var nx: Array = _toast_q.pop_front()
+		toast(String(nx[0]), bool(nx[1]), String(nx[2]))
+
+
+func _toast_on_top() -> void:
+	## A pop-up or a card opened over the note showing: it stays readable, not
+	## dimmed behind it. On a phone it starts again below the pop-up.
+	if _toast == null or not is_instance_valid(_toast) or _toast.is_queued_for_deletion():
+		return
+	var age := Time.get_ticks_msec() - int(_toast.get_meta("ms", 0))
+	if desktop or age < 100 or not has_open():
+		_toast.move_to_front()   # (just made: it finds its own place)
+		return
+	if age > 1800:
+		return   # read by now: it leaves behind the pop-up, never over its buttons
+	var again := [String(_toast.get_meta("text", "")), bool(_toast.get_meta("red", false))]
+	_toast.queue_free()
+	_toast = null
+	toast(again[0], again[1])
 
 
 func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
@@ -2128,7 +2166,9 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 	var foot := get_tree().get_first_node_in_group("pc_toast_foot") as Control
 	if foot != null and foot.is_visible_in_tree():
 		y = foot.get_global_rect().end.y - ph - 8.0   # a Landfall match: over the map's foot, never the figures
-	elif pc_y >= 0.0:
+	elif has_open():
+		y = scr.y - bottom_inset - ph - 8.0   # over the tab bar, off while a pop-up is up: never the pop-up's own buttons
+	elif pc_y >= 0.0 and not is_instance_valid(_cele_root):   # (a celebration covers that place)
 		y = pc_y   # 1.7: My PC's window title bars and desktop icons stay clear
 		dir = -1.0
 	pill.position = Vector2((scr.x - w) / 2.0, y + (40.0 if dir > 0.0 else -60.0))
@@ -2143,10 +2183,7 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 	tw.parallel().tween_property(pill, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(func():
 		pill.queue_free()
-		_toast = null
-		if not _toast_q.is_empty():
-			var nx: Array = _toast_q.pop_front()
-			toast(String(nx[0]), bool(nx[1])))
+		_next_toast())
 
 
 func _pc_toast_y() -> float:
@@ -2167,14 +2204,11 @@ func drop_stale_toasts() -> void:
 	## After a buy goes through: a "Need £X more" or "Not enough cash" toast
 	## showing (or waiting) is no longer true, so it goes at once.
 	var stale := func(t: String) -> bool:
-		return t.begins_with("Need " + Game.CUR) or t.begins_with("Not enough cash")
+		return t.begins_with("Need " + Game.CUR) or t.begins_with("Not enough cash") or t.begins_with("Level up needs ") or t.begins_with("Auto clicker needs ")
 	_toast_q = _toast_q.filter(func(q): return not stale.call(String(q[0])))
 	if _toast != null and is_instance_valid(_toast) and stale.call(String(_toast.get_meta("text", ""))):
 		_toast.queue_free()
-		_toast = null
-		if not _toast_q.is_empty():
-			var nx: Array = _toast_q.pop_front()
-			toast(String(nx[0]), bool(nx[1]))
+		_next_toast()
 
 
 func toast_time(text: String) -> float:
@@ -2211,10 +2245,7 @@ func _present_corner_toast(pill: Control, l: Label, w: float, scr: Vector2) -> v
 	tw.parallel().tween_property(pill, "modulate:a", 0.0, 0.24)
 	tw.tween_callback(func():
 		pill.queue_free()
-		_toast = null
-		if not _toast_q.is_empty():
-			var nx: Array = _toast_q.pop_front()
-			toast(String(nx[0]), bool(nx[1])))
+		_next_toast())
 
 
 # ---- celebration ------------------------------------------------------------
@@ -2251,9 +2282,15 @@ func _cele_step_aside() -> void:
 		c.call()
 
 
-func celebrate(title: String, line: String, amount: String) -> void:
+func celebrate(title: String, line: String, amount: String, still := Callable(), first := false) -> void:
 	## Centred card with confetti, for finished goals. Queues if one is showing.
-	_cele_queue.append([title, line, amount, Game.started_at])
+	## `still` is asked when its turn comes: false (claimed, or a Frenzy over)
+	## and it isn't said any more. `first`: next in the queue, its time is running.
+	var item := [title, line, amount, Game.started_at, still]
+	if first:
+		_cele_queue.push_front(item)
+	else:
+		_cele_queue.append(item)
 	sound("fanfare")
 	if not _cele_open:
 		# Next frame: a sheet opened in the same moment (a purchase summary)
@@ -2265,14 +2302,15 @@ func celebrate(title: String, line: String, amount: String) -> void:
 func _next_celebration() -> void:
 	# r15: a goal done in the game that was open before stays with it ("claim
 	# it in Goals" over a game that had nothing to claim).
-	_cele_queue = _cele_queue.filter(func(q): return Game._same_start(float(q[3]), Game.started_at))
+	_cele_queue = _cele_queue.filter(func(q): return Game._same_start(float(q[3]), Game.started_at) and (not (q[4] as Callable).is_valid() or bool(q[4].call())))
 	if _cele_queue.is_empty():
 		_cele_open = false
 		return
 	_cele_open = true
 	# Never two pop-ups at once: a celebration waits until any open sheet
 	# (a purchase summary, a picker) has closed, then shows.
-	if has_open():
+	# Over My PC on a phone a note sits where the card goes: it is read first.
+	if has_open() or (not desktop and is_instance_valid(_toast) and _pc_toast_y() >= 0.0):
 		get_tree().create_timer(0.4).timeout.connect(_next_celebration)
 		return
 	var item: Array = _cele_queue.pop_front()
@@ -2315,6 +2353,7 @@ func _next_celebration() -> void:
 	haptic("success")
 	if not Game.reduce_motion:
 		root.add_child(Confetti.new(Vector2(scr.x * 0.5, card.position.y + 40.0)))
+	_toast_on_top()
 	# The glass can't be scaled cleanly, so it rises and fades in instead.
 	var rest := card.position
 	card.position.y += 24.0
