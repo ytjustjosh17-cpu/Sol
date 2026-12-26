@@ -5,6 +5,11 @@
 - The first-day guide always shows where to tap, even when you are away from Earn.
 - The guide's step count no longer skips a number.
 - A rebirth clears old messages from your last run.
+- Roulette and Sic Bo fit the screen at Extra text after you turn the phone.
+- On a computer, your homes' cards always fit the window.
+- On a computer, a tall pop-up keeps the keyboard's place.
+- On a computer, every open app's taskbar button stays clear of the clock.
+- Scientific numbers show whole in the casino and on Items.
 
 ## Bug hunt round 18
 
