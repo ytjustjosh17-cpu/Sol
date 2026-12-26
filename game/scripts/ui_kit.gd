@@ -2052,6 +2052,8 @@ func toast(text: String, red_mark := false, kind := "") -> void:
 	## notes the next one makes untrue ("Level 7", then "Level 9"): only the
 	## newest of a kind waits.
 	toasts_asked += 1
+	if kind == "" and (text.begins_with("Need " + Game.CUR) or text.begins_with("Not enough cash")):
+		kind = "need"   # ten taps on a dear button left 20 s of these, and pushed real ones out
 	if _toast != null and is_instance_valid(_toast):
 		if String(_toast.get_meta("text", "")) == text:
 			return   # the same message is already showing
@@ -2062,7 +2064,11 @@ func toast(text: String, red_mark := false, kind := "") -> void:
 			_toast_q = _toast_q.filter(func(q): return String(q[2]) != kind)
 		_toast_q.append([text, red_mark, kind, Game.started_at])
 		if _toast_q.size() > TOAST_WAIT:
-			_toast_q.pop_front()   # keep the newest few
+			# Keep the newest few, and always a save that failed.
+			var drop := 0
+			while drop < _toast_q.size() - 1 and String(_toast_q[drop][0]).begins_with("Can't save"):
+				drop += 1
+			_toast_q.remove_at(drop)
 		return
 	var pill: Control
 	if desktop:
@@ -2115,9 +2121,11 @@ func _toast_on_top() -> void:
 	if age > 1800:
 		return   # read by now: it leaves behind the pop-up, never over its buttons
 	var again := [String(_toast.get_meta("text", "")), bool(_toast.get_meta("red", false))]
+	var first := int(_toast.get_meta("ms", 0))
 	_toast.queue_free()
 	_toast = null
 	toast(again[0], again[1])
+	_toast.set_meta("ms", first)   # once is enough: pop-ups opening one after another kept it up for good
 
 
 func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:

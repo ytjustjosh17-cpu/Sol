@@ -21,8 +21,11 @@ func _run() -> void:
 	await _claimed_goals()
 	await _sun_comes_next()
 	await _not_in_a_new_game()
+	await _need_notes()
+	await _one_after_another()
 	await _over_a_popup()
 	await _in_my_pc()
+	await _close_under_a_note()
 	_wipe_slots()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -199,4 +202,85 @@ func _in_my_pc() -> void:
 		for l in kit._cele_root.find_children("*", "Label", true, false):
 			card = l
 	_ok(card != null and not card.get_global_rect().intersects(kit._toast.get_global_rect()), "My PC: a note said during a card is clear of it")
+	await _hush()
+
+
+func _tap_real(p: Vector2) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.position = p
+		e.global_position = p
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		root.push_input(e, true)
+		await process_frame
+		await process_frame
+
+
+func _close_under_a_note() -> void:
+	## The smallest phone at Extra text: the trade sheet fills the screen, so a
+	## two-line note does lie over Close. A tap there still closes it.
+	if kit.desktop:
+		return
+	await _hush()
+	main._clear_stack()
+	await _at(0)
+	var was: float = float(g.ui.get("text_size", 1.0))
+	g.ui["text_size"] = 1.3
+	root.size = Vector2i(321, 568)
+	root.size = Vector2i(320, 568)
+	await create_timer(0.8).timeout
+	g.cash = 1.0e9
+	TradeSheet.open("coin", "BTC", "buy")
+	await create_timer(1.0).timeout
+	kit.toast("Rainy week in the city: shops and taxis earn less", true)
+	await create_timer(0.8).timeout
+	var close: Button = null
+	for b in root.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text == "Close":
+			close = b
+	_ok(close != null and is_instance_valid(kit._toast), "Extra text: (setup) a trade sheet with Close, and a note")
+	if close != null and is_instance_valid(kit._toast):
+		var c := close.get_global_rect().get_center()
+		_ok(kit._toast.get_global_rect().has_point(c), "Extra text: (setup) the note lies over Close")
+		await _tap_real(c)
+		await create_timer(0.8).timeout
+		_ok(not kit.has_open(), "Extra text: a tap on Close through the note closes the sheet")
+	g.ui["text_size"] = was
+	root.size = Vector2i(321, 568)
+	root.size = Vector2i(320, 568)
+	await _hush()
+
+
+func _need_notes() -> void:
+	## Ten taps on a dear button: only the newest "Need" waits, and a full
+	## queue never drops a save that failed.
+	await _hush()
+	kit.toast("Badge won")
+	kit.toast("Can't save. Free some space.")
+	for i in 10:
+		kit.toast("Need £%d more" % (100 - i))
+	_ok(_notes() == ["Badge won", "Can't save. Free some space.", "Need £91 more"], "need: ten taps leave one note waiting (%s)" % str(_notes()))
+	for i in 9:
+		kit.toast("Note %d" % i)
+	_ok(_notes().has("Can't save. Free some space.") and _notes().has("Note 8") and kit._toast_q.size() == 6, "need: a full queue keeps the save warning (%s)" % str(_notes()))
+	await _hush()
+
+
+func _one_after_another() -> void:
+	## Pop-ups opened one after another each started the note again: it never
+	## left, and held up the rest.
+	await _hush()
+	await _at(0)
+	kit.toast("Dividends paid")
+	kit.toast("Next one")
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 9000 and _notes().has("Dividends paid"):
+		await create_timer(1.2).timeout
+		while kit.close_top():
+			pass
+		await create_timer(0.02).timeout
+		kit.alert("Pop-up %d" % (Time.get_ticks_msec() - t0), "Words", [{"text": "Close", "style": "plain"}])
+	var took := (Time.get_ticks_msec() - t0) / 1000.0
+	_ok(not _notes().has("Dividends paid"), "one after another: a note leaves in time while pop-ups keep opening (%.1f s)" % took)
 	await _hush()
