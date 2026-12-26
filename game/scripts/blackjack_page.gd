@@ -507,7 +507,7 @@ func _exit_tree() -> void:
 	if Kit.moving_pages:
 		return   # r6: moved on a turn, not left
 	if _bj.phase == "player" and not _settled:
-		_stand_out(true)
+		settle_mine(_stand_out.bind(true))
 
 
 func _notification(what: int) -> void:

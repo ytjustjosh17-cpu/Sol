@@ -783,6 +783,26 @@ var _desk_recent: RecentRounds
 # [[stake, net], ...], newest first; a named line is [0, net, "Bonus"]).
 # Not saved: the rail's "This visit".
 static var _recent := {}
+static var _recent_of := 0.0   # the game they were played in (its started_at)
+
+
+static func recent_rounds() -> Dictionary:
+	## r13: another saved game opened in the same visit has its own rounds.
+	if _recent_of != Game.started_at:
+		_recent_of = Game.started_at
+		_recent = {}
+	return _recent
+
+
+func settle_mine(f: Callable) -> void:
+	## A round settled as its page closes counts for its own game: the next
+	## game may be open by then, and took the win in its stats (r13).
+	var was := Game.casino_game
+	Game.casino_game = game_id()
+	f.call()
+	Game.casino_game = was
+
+
 const RECENT_KEEP := 10
 
 
@@ -864,7 +884,7 @@ func _fit_rail_info() -> void:
 	if _desk_recent != null:
 		var left := room - used - sep - _desk_recent.head_h()
 		var rows := clampi(int(floorf(left / RecentRounds.ROW_H)), 0, RECENT_KEEP)
-		var list: Array = _recent.get(game_id(), [])
+		var list: Array = recent_rounds().get(game_id(), [])
 		var on := rows >= 1 and not list.is_empty()
 		_desk_recent.paint(list, rows)
 		if _desk_recent.visible != on:
@@ -892,7 +912,7 @@ func _note_round(stake: float, net: float) -> void:
 func _note(stake: float, net: float, what: String) -> void:
 	## Kept on a phone too (ten small entries a game; only the PC rail shows them).
 	var gid := game_id()
-	var list: Array = _recent.get(gid, [])
+	var list: Array = recent_rounds().get(gid, [])
 	list.push_front([stake, net, what] if what != "" else [stake, net])
 	if list.size() > RECENT_KEEP:
 		list.resize(RECENT_KEEP)
@@ -3632,7 +3652,10 @@ class BetBar extends HBoxContainer:
 		_rebuild()
 		if value <= 0.0:
 			value = CasinoGame.start_bet(key, _ladder[_ladder.size() - 1], 0.0, _ladder[0], pay_x)
-		value = minf(value, _ladder[_ladder.size() - 1])
+		# r13: not mid-round: your chips are down by the stake then, and a bet
+		# over half of them was cut for this round's label and the next bet.
+		if not (locked or Game.taking_bet()):
+			value = minf(value, _ladder[_ladder.size() - 1])
 		_show()
 
 	func _step(d: int) -> void:

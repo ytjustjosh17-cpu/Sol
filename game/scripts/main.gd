@@ -99,6 +99,9 @@ func _ready() -> void:
 	var crash_got := Game.settle_crash_round()   # r8: a climb the app closed on
 	if crash_got > 0.0:
 		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind("Crash: Auto stop paid %s" % Game.money_short(crash_got)))
+	elif Game.crash_lost > 0.0:   # r13: the loss was never said
+		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind(Game.crash_lost_words()))
+	Game.night_closed.connect(Kit.toast)
 	PcNews.start()   # 1.7: a toast and a dot when a download or upload finishes
 	# Default font for everything, including overlays.
 	var th := Theme.new()

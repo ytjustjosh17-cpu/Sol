@@ -64,6 +64,7 @@ func build_game() -> void:
 	if _live():
 		var r: Dictionary = Game.ui["tower_round"]
 		_mode = String(r["mode"])
+		_bet.value = float(r.get("stake", 0.0))   # r13: the bar shows this climb's bet, not a default for the chips left
 		_seg.select(TowerMath.ORDER.find(_mode))
 		_board.show_round(r, false)
 	else:

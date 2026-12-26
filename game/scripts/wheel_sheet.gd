@@ -119,6 +119,24 @@ func _ready() -> void:
 	Kit.layout_changed.connect(func(_l: bool): _layout())
 	get_viewport().size_changed.connect(_layout)   # a window resize within one size class
 	_show()
+	var tick := Timer.new()   # r13: left open over midnight it went on saying "Spun today"
+	tick.wait_time = 1.0
+	tick.autostart = true
+	tick.timeout.connect(_tick)
+	add_child(tick)
+
+
+func _tick() -> void:
+	if _btn.text == "Spinning...":
+		return
+	if Game.wheel_ready() and bool(_btn.get_meta("blocked", false)):
+		_won = {}
+		_where.visible = false
+		_prize.text = ""
+		_prize.remove_theme_color_override("font_color")
+		_show()
+	elif not Game.wheel_ready() and _btn.text != next_words():
+		_btn.text = next_words()
 
 
 func _exit_tree() -> void:

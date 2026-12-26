@@ -12259,6 +12259,7 @@ func pip_seen() -> void:
 # the buttons and the robot obey the same rules.
 
 signal unlock_opened(id: String)
+signal night_closed(text: String)   # a Casino night ended with nobody at it (Sol was closed): main says so
 
 var unlocks := unlocks_default()
 var _unlock_dt := 0.0   # advance() time since the last unlock_tick (not saved)
@@ -12869,7 +12870,9 @@ func night_tick() -> void:
 	elif night_active() and is_inside_tree():
 		_night_gone = _night_gone + 1 if get_tree().get_nodes_in_group(Lazy.CASINO_SCREENS).is_empty() else 0
 		if _night_gone >= 3:
-			night_end()
+			var spins := waiting_spins()
+			var back := night_end()
+			night_closed.emit("Casino night ended while you were away: %s back%s" % [money_short(back), ", %d free spins gone" % spins if spins > 0 else ""])
 
 
 func night_start() -> bool:
@@ -12887,10 +12890,15 @@ func night_start() -> bool:
 	return true
 
 
+func waiting_spins() -> int:
+	## Free spins still to play on a slot you left.
+	var f = ui.get("slots_free")
+	return maxi(0, int((f as Dictionary).get("left", 0))) if typeof(f) == TYPE_DICTIONARY else 0
+
+
 func night_leave_words() -> String:
 	## What leaving a Casino night does, for its "Leave?" box.
-	var f = ui.get("slots_free", {})
-	var n := int((f as Dictionary).get("left", 0)) if typeof(f) == TYPE_DICTIONARY else 0
+	var n := waiting_spins()
 	return "This visit ends%s. Up to %s of your chips becomes cash." % [", and your free spins (%d) with it" % n if n > 0 else "", money_short(night_keep())]
 
 
@@ -12955,6 +12963,10 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 	return true
 
 
+func taking_bet() -> bool:
+	return _staking
+
+
 var _staking := false   # casino_stake is announcing a bet: its win isn't paid yet
 var casino_capped := false   # the last casino_pay hit the round limit (not just the jackpot cut)
 
@@ -12995,9 +13007,17 @@ func casino_pay(amount: float, jackpot := true, stake := 0.0) -> float:
 	return amount
 
 
+var crash_lost := 0.0   # the stake settle_crash_round last closed as lost (0: none)
+
+
+func crash_lost_words() -> String:
+	return "Crash: Sol closed mid-climb, so the %s bet was lost" % money_short(crash_lost)
+
+
 func settle_crash_round() -> float:
 	## A Crash round the app closed on: its auto target if the climb reached
 	## it, else lost. Returns what was paid now.
+	crash_lost = 0.0
 	if not ui.has("crash_round"):
 		return 0.0
 	var r = ui["crash_round"]
@@ -13011,6 +13031,8 @@ func settle_crash_round() -> float:
 			var st := float(r.get("stake", 0.0))
 			got = casino_pay(st * target, true, st)
 			casino_game = was
+		else:
+			crash_lost = float(r.get("stake", 0.0))
 	GameLog.info("casino", "Crash round left open settled (%s)" % ("paid" if got > 0.0 else "closed"))
 	save_game()
 	return got

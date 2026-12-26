@@ -108,7 +108,7 @@ func build_game() -> void:
 	dock.add_child(_bet)
 	_go = primary("Deal", _on_go)
 	dock.add_child(_go)
-	tree_exiting.connect(_settle_on_leave)
+	tree_exiting.connect(func(): settle_mine(_settle_on_leave))
 	if Kit.desktop:
 		felt.resized.connect(func(): _fit_cards(felt))
 		_tip.text = ""   # the machine's pay table says it

@@ -21,6 +21,7 @@ func _run() -> void:
 	_alerts_and_offers_stay_home()
 	_away_card_waits()
 	await _videos_said_once()
+	await _casino_left()
 	await _match_stands_still()
 	if kit.desktop:
 		await _match_asks_first()
@@ -361,3 +362,162 @@ func _match_asks_first() -> void:
 	await create_timer(0.8).timeout
 	_ok(not g.lf_open().is_empty() and int(g.lf["rp"]) == 40, "landfall: the last game's window leaves this game's match alone (%d points)" % int(g.lf["rp"]))
 	g.lf["open"] = {}
+
+
+class FixedCrash extends CrashMath:
+	var next := 50.0
+	func roll() -> float:
+		return next
+
+
+func _lobby():
+	main.set("_last_push_ms", -100000)
+	if kit.desktop:
+		main.show_page(main.SEC_CASINO)
+		await create_timer(0.8).timeout
+		return main._pages[main.SEC_CASINO]
+	while not main._stack.is_empty():
+		main.pop()
+		await create_timer(0.6).timeout
+	main.set("_last_push_ms", -100000)
+	main.push(load("res://scripts/casino_page.gd").new())
+	await create_timer(0.8).timeout
+	return main._stack.back()
+
+
+func _table(lob, gid: String):
+	main.set("_last_push_ms", -100000)
+	lob._on_game(gid)
+	await create_timer(0.8).timeout
+	var pg = lob.hosted_game() if kit.desktop else main._stack.back()
+	pg._hold_until = 0
+	return pg
+
+
+func _leave(lob) -> void:
+	if kit.desktop:
+		lob.close_game()
+	else:
+		main.pop()
+
+
+func _casino_left() -> void:
+	## A casino round left half done is settled at once, for its own game, and said.
+	_wipe_slots()
+	g.reset_game()
+	_grown()
+	g.cash = 1.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.recalc()
+	g.buy_chips(1.0e6)
+	g.casino["chips"] = 1.0e6
+	var lob = await _lobby()
+	# Crash: Back just before it crashes.
+	var pg = await _table(lob, "crash")
+	pg._target_i = 0
+	pg._cm = FixedCrash.new()
+	pg._bet.value = 8.0e5
+	pg._bet._chose()
+	pg._on_go()
+	await create_timer(0.3).timeout
+	_ok(is_equal_approx(pg._bet.value, 8.0e5), "bet bar: keeps a bet over half your chips mid-round (%s)" % pg._bet._l.text)
+	var chips: float = g.chips()
+	pg._round["crash"] = CrashMath.at(pg._t + 0.15)   # crashes while the page slides away
+	kit._toast_q.clear()
+	kit.drop_stale_toasts()
+	_leave(lob)
+	await create_timer(0.8).timeout
+	_ok(g.chips() > chips + 8.0e5, "crash: Back pays what it said, however soon it would have crashed (+%d)" % int(g.chips() - chips))
+	_ok(_news_said().contains("You left, so Crash cashed out"), "crash: and says so")
+	_ok(is_equal_approx(CasinoGame.saved_bet("crash"), 8.0e5), "bet bar: and it is still your bet next time")
+	_ok((g.ui.get("casino_last", {}) as Dictionary).get("crash_x", []).size() == 1, "crash: the round is on the Last strip, once (%s)" % str(g.ui.get("casino_last")))
+	# Crash: the app closed mid-climb.
+	g.ui["crash_round"] = {"crash": 9.0, "stake": 1.0e5, "target": 0.0, "paid": false}
+	_ok(g.settle_crash_round() == 0.0 and g.get("crash_lost") == 1.0e5, "crash: a climb the app closed on is known as lost")
+	g.settle_crash_round()
+	_ok(g.get("crash_lost") == 0.0, "crash: and said once")
+	# Poker left, another game open before it settles.
+	g.casino["chips"] = 1.0e6
+	g.counters["cg"] = {}
+	pg = await _table(lob, "poker")
+	pg._bet.value = 1000.0
+	pg._on_go()
+	pg._pm.hand = [{"rank": "K", "suit": "hearts"}, {"rank": "K", "suit": "clubs"}, {"rank": "2", "suit": "clubs"}, {"rank": "2", "suit": "hearts"}, {"rank": "5", "suit": "clubs"}]
+	await create_timer(0.8).timeout
+	_leave(lob)
+	g.casino_game = "plinko"   # as opening it in the same moment does
+	await create_timer(0.8).timeout
+	var cg: Dictionary = g.counters["cg"]
+	_ok(not cg.has("plinko") and float((cg.get("poker", {}) as Dictionary).get("won", 0.0)) > 0.0, "stats: a hand you left counts for its own game (%s)" % str(cg))
+	# Plinko: balls in the air.
+	pg = await _table(lob, "plinko")
+	pg._bet.value = 1000.0
+	for i in 3:
+		pg._on_drop()
+	_leave(lob)
+	await create_timer(0.8).timeout
+	_ok((g.ui.get("casino_last", {}) as Dictionary).get("plinko", []).size() == 3, "plinko: balls left falling are on the Last strip")
+	# Tower: a climb waiting keeps its own bet on the bar, and a rebirth names it.
+	g.casino["chips"] = 1.0e6
+	pg = await _table(lob, "tower")
+	pg._bet.value = 8.0e5
+	pg._bet._chose()
+	pg._on_go()
+	_leave(lob)
+	await create_timer(0.8).timeout
+	var rp = load("res://scripts/rebirth_page.gd")
+	_ok(rp.lost_text().contains("Tower climb"), "rebirth: says a waiting climb is lost")
+	pg = await _table(lob, "tower")
+	_ok(is_equal_approx(pg._bet.value, 8.0e5), "bet bar: back at the Tower it shows the climb's bet (%s)" % pg._bet._l.text)
+	_leave(lob)
+	await create_timer(0.8).timeout
+	g.ui.erase("tower_round")
+	# Free spins: only ones still to play count.
+	var mv = load("res://scripts/move_device.gd")
+	g.ui["slots_free"] = {"id": "classic", "left": 0}
+	_ok(mv._stays() == "", "move: finished free spins don't hold you back")
+	g.ui["slots_free"] = {"id": "classic", "left": 4}
+	_ok(mv._stays() != "" and rp.lost_text().contains("4 free spins"), "move and rebirth: waiting ones are named")
+	g.ui.erase("slots_free")
+	# This visit's rounds belong to the game they were played in.
+	CasinoGame._recent["crash"] = [[1.0, 1.0]]
+	var at: float = g.started_at
+	g.started_at = at + 50.0
+	pg = await _table(lob, "crash")
+	pg._note(5.0, -5.0, "")
+	_ok((CasinoGame._recent.get("crash", []) as Array).size() == 1, "this visit: another game starts its own list")
+	g.started_at = at
+	_leave(lob)
+	await create_timer(0.8).timeout
+	# The wheel's sheet, open as the day turns.
+	g.casino["wheel_day"] = g._today()
+	var ws = load("res://scripts/wheel_sheet.gd").new()
+	root.add_child(ws)
+	await create_timer(0.2).timeout
+	_ok(bool(ws._btn.get_meta("blocked", false)), "wheel: spun today")
+	g.casino["wheel_day"] = g._today() - 1
+	await create_timer(1.5).timeout
+	_ok(not bool(ws._btn.get_meta("blocked", true)) and ws._btn.text == "Spin for free" and ws._prize.text == "Free spin ready", "wheel: a new day opens it while you look (%s)" % ws._btn.text)
+	ws.queue_free()
+	# A Casino night the app closed on.
+	if kit.desktop:
+		main.show_page(0)
+	else:
+		while not main._stack.is_empty():
+			main.pop()
+			await create_timer(0.6).timeout
+	await create_timer(0.8).timeout
+	g.casino["night"] = 2
+	g.casino["night_given"] = 1.0e4
+	g.casino["chips"] = 8000.0
+	g.ui["slots_free"] = {"id": "classic", "left": 10}
+	kit._toast_q.clear()
+	kit.drop_stale_toasts()
+	for n in get_nodes_in_group("casino_screen"):   # Sol just opened: no casino built yet (a computer keeps its page)
+		n.remove_from_group("casino_screen")
+	for i in 4:
+		g.night_tick()
+	var said := _news_said()
+	_ok(not g.night_active() and said.contains("Casino night ended") and said.contains("10 free spins"), "casino night: closed on, it says what came back (%s)" % said)
+	await create_timer(0.5).timeout
