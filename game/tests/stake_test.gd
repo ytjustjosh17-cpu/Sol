@@ -143,6 +143,10 @@ func _run() -> void:
 	_ok(g.casino_open() and g.night_active() and not g.casino_full(), "a Casino night is on")
 	for gm in games:
 		await _game(String(gm[0]), [0.6, 1.0])
+	# Less motion is a device setting: a reset keeps it, so the next suite in
+	# the lane had it on too (round17b's sun stood still).
+	g.reduce_motion = false
+	g.save_game()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
