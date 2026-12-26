@@ -31,6 +31,8 @@
 - The processor says how much faster your edits will really be.
 - (Computer) The tap tip says boosts add up.
 
+Released as v1.12.23.
+
 ## Your whole bet counts
 
 - Slots and the Sun Forge: a bet over half your chips is now played in full. It was charged in full but played smaller.
