@@ -102,6 +102,15 @@ class WinDice extends SicBoMath:
 		return [1, 2, 4]   # small
 
 
+func _initialize() -> void:
+	# Real seconds: the fast stretches would run a game-time limit down 8x as quick.
+	create_timer(600.0, true, false, true).timeout.connect(func():
+		print("FAIL  timed out")
+		print("Failures: ", fails + 1)
+		quit(1))
+	_run.call_deferred()
+
+
 func _run() -> void:
 	await process_frame
 	g = root.get_node("Game")
