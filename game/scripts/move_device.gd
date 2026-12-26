@@ -102,7 +102,7 @@ static func _stays() -> String:
 	## them twice), so say so while there are some.
 	var tw = Game.ui.get("tower_round")
 	var climbing: bool = Game.ui.has("crash_round") or (typeof(tw) == TYPE_DICTIONARY and not bool(tw.get("over", false)))
-	return " Free spins and rounds in play stay here: finish them first." if Game.ui.has("slots_free") or climbing else ""
+	return " Free spins and rounds in play stay here: finish them first." if Game.waiting_spins() > 0 or climbing else ""
 
 
 static func link(code: String) -> String:
@@ -171,6 +171,8 @@ static func ask_restore(code: String, lead := "Replaces the game on this device.
 	Kit.alert("Replace this game?", lead, [
 		{"text": "Cancel", "style": "secondary", "default": true},   # r6: Enter never replaces the game
 		{"text": "Replace", "style": "primary", "guard_ms": Kit.LOSS_GUARD_MS, "call": func():
+			if SavesPage.match_asks():
+				return
 			if Game.restore_code(code):
 				Kit.haptic("success")
 				Kit.toast("Game moved here", true)

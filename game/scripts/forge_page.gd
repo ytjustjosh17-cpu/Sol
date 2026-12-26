@@ -260,7 +260,9 @@ func refresh() -> void:
 	var keep := bet() if not _ladder.is_empty() else 0.0
 	# (1.11.x fix) Not while a round or autospin runs: the chips are down by
 	# the stake then, and a ladder built from them cut your bet mid-autospin.
-	if not (_busy or auto_on):
+	# r14: nor while the stake is being taken (a bet over half your chips was
+	# paid in full and played smaller).
+	if not (_busy or auto_on or Game.taking_bet()):
 		_build_ladder()
 		var idx := _ladder.find(keep)
 		if idx >= 0:
@@ -316,7 +318,8 @@ func spin() -> bool:
 	## One paid spin. Worked out, staked and paid now; played back after.
 	if _busy:
 		return false
-	var st := stake()
+	var b := bet()   # read once: the bet paid is the bet played
+	var st := math.stake(b, ante)
 	if Game.chips() < st - 0.001:
 		# Out of chips (checked first: past your chips is also past the limit).
 		var was_auto := auto_on
@@ -332,7 +335,7 @@ func spin() -> bool:
 		return false
 	if auto_on:
 		auto_bet += st
-	var res := math.base_spin(bet(), ante, true)
+	var res := math.base_spin(b, ante, true)
 	res["paid"] = Game.casino_pay(float(res["total"]), true, st) if float(res["total"]) > 0.0 else 0.0
 	res["limit_cut"] = float(res["total"]) > 0.0 and Game.casino_capped
 	_shown_chips = before - st

@@ -523,7 +523,7 @@ static func help_rows() -> Array:
 # What a rebirth takes, as Game.do_rebirth() does it. One plain label per
 # saved field, so the list can't drift: a test checks every REBIRTH_RESET and
 # REBIRTH_KEEP key has one here. "" means nothing a player owns or sees.
-const RESET_LABELS := {"cash": "cash", "level": "level", "boost_until": "boosts", "boost_ready_at": "boosts",
+const RESET_LABELS := {"away_card": "", "cash": "cash", "level": "level", "boost_until": "boosts", "boost_ready_at": "boosts",
 	"ibost_until": "boosts", "ibost_ready_at": "boosts", "frenzy_until": "boosts", "rush_until": "boosts", "biz": "companies", "mega": "megaprojects",
 	"shares": "shares", "coins": "coins (locked ones too)", "props": "property", "items": "items",
 	"mergers": "mergers", "synergies": "partners", "miners": "miners", "mine_target": "miners",
@@ -578,7 +578,12 @@ static func _and_list(parts: Array) -> String:
 
 static func lost_text() -> String:
 	## Chips go too: the casino itself is kept (its unlock), its chips are not.
-	return "You lose: %s. An open loan is wiped." % _and_list(_labels(Game.REBIRTH_RESET, RESET_LABELS) + ["casino chips"])
+	var casino := ["casino chips"]
+	if Game.casino_waiting_stake() > 0.0:   # r13: these went without a word
+		casino.append("the Tower climb you left (%s bet)" % Game.money_short(Game.casino_waiting_stake()))
+	if Game.waiting_spins() > 0:
+		casino.append("%d free spins waiting" % Game.waiting_spins())
+	return "You lose: %s. An open loan is wiped." % _and_list(_labels(Game.REBIRTH_RESET, RESET_LABELS) + casino)
 
 
 static func paid_text() -> String:

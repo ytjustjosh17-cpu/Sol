@@ -33,7 +33,38 @@ func to_dict() -> Dictionary:
 		"bot": bot, "pip": pip.duplicate(), "unlocks": unlocks.duplicate(true), "mega": mega.duplicate(true),
 		"recordings": recordings, "videos": _vids_saved(), "channel": channel,
 		"sol_version": _app_version(), "rbp_x": rbp_x, "lf": lf.duplicate(true),
+		"away_card": _away_saved(),
 	}
+
+
+func _away_saved() -> Dictionary:
+	## v59: the away card while it waits to be read, so closing Sol or opening
+	## another game first doesn't lose it. News only: its money is already paid.
+	if not away_unseen or away_seconds < 600.0:
+		return {}
+	return {"s": away_seconds, "earned": away_earned, "parts": away_parts.duplicate()}
+
+
+func _away_load(v) -> void:
+	## The card as it was left; anything damaged reads as none.
+	if typeof(v) != TYPE_DICTIONARY or not _num(v.get("s")) or not _num(v.get("earned")) or typeof(v.get("parts")) != TYPE_DICTIONARY:
+		return
+	var p := {}
+	for k in AWAY_PARTS:
+		var x = (v["parts"] as Dictionary).get(k, 0.0)
+		if not _num(x) or float(x) < 0.0:
+			return
+		p[k] = float(x)
+	if float(v["s"]) < 600.0 or float(v["earned"]) < 0.0:
+		return
+	away_seconds = float(v["s"])
+	away_earned = float(v["earned"])
+	away_parts = p
+	away_unseen = true
+
+
+const AWAY_PARTS := ["income", "dividends", "mined", "staking", "interest", "terms_waiting", "deals", "loan_repaid", "banked", "expansions",
+	"mined_sold", "away_h", "cap_h", "capped_h", "deals_paid", "managers_started", "videos"]
 
 
 # The five big keys (price and net-worth history, news) are most of the save
@@ -640,6 +671,7 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) ->
 	d["saved_at"] = now()  # no time passes on restore, so it can't re-roll the market
 	# Keep today's market and deal, so a restore can't rewind prices or re-roll a deal.
 	var live := to_dict()
+	var own_market = d.get("market") if not text.begins_with(SaveCode.PREFIX) else null   # (a short code has none: today's was put in)
 	for k in ["prices", "price_hist", "hist_q", "hist_h", "hist_m", "market", "moods", "coin_shift", "trends", "fair_log", "news", "deal", "deal_wait", "mine_eff"]:
 		d[k] = live[k]
 	# This device's clock guard stays (a code carries none; an old one's is dropped).
@@ -669,7 +701,21 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) ->
 	# Another game never gets them: this one paid for them, on its own bets.
 	var dui: Dictionary = d.get("ui", {})
 	var other := _num(d.get("started_at")) and not _same_start(float(d["started_at"]), float(live["started_at"]))
+	if other:
+		# r13: the prices are the world's, the alerts are each game's own. The
+		# last game's offer goes with it (deal_wait stays: nothing to re-roll).
+		var mk: Dictionary = (live["market"] as Dictionary).duplicate()
+		var al = own_market.get("alerts") if typeof(own_market) == TYPE_DICTIONARY else null
+		mk["alerts"] = al if typeof(al) == TYPE_ARRAY else []
+		d["market"] = mk
+		d["deal"] = {}
+	d["away_card"] = {}   # v59: old news, and already paid: a code or an older copy brings none
 	for rk in ["tower_round", "crash_round", "slots_free"]:
+		if local_copy and rk != "crash_round" and typeof(dui.get(rk)) == TYPE_DICTIONARY and (other or _runs(d) != _runs(live)):
+			# r14: an older copy of a game a reset, a code or a rebirth ended
+			# keeps its own spins and climb (paid for, and lost without a word).
+			# Every spin and pick marks the guard, so none is played twice.
+			continue
 		if live["ui"].has(rk) and not other:
 			dui[rk] = live["ui"][rk]
 		else:
@@ -1467,6 +1513,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# dm_w) are new and read with defaults: a build under way counts by
 		# today's length, and demand is picked at the next look.
 		v = 58
+	if v < 59:
+		# v59 (r13): the away card not read yet is saved; an older save has none.
+		if typeof(d.get("away_card")) != TYPE_DICTIONARY:
+			d["away_card"] = {}
+		v = 59
 	d["version"] = v
 	return d
 
@@ -1683,6 +1734,9 @@ func _reset_state() -> void:
 	streak = 0
 	streak_day = -1
 	sun_wait = 900.0
+	_auto_acc = 0.0
+	_auto_heat = 0.0
+	_auto_heat_at = -1.0   # r13: the auto clicker is as tired as this game's save says, never the last game's
 	sun_day = -1
 	sun_count = 0
 	deal_wait = 1500.0
@@ -1690,6 +1744,9 @@ func _reset_state() -> void:
 	payouts = []
 	history = []
 	away_earned = 0.0
+	away_seconds = 0.0
+	away_parts = {}
+	away_notes = []
 	started_at = now()
 	house_seed = _house_seed_for(started_at)
 
@@ -1905,7 +1962,7 @@ const SAVE_FIELDS := {
 # "map" stays: only a v32 to v43 save holds it (v44 drops it), so it still
 # says such a save is at least v32; _version_floor reads a v43 mark with no
 # map as v44.
-const SAVE_MARKS := [[45, "lf"], [43, "mega"], [39, "unlocks"], [38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
+const SAVE_MARKS := [[59, "away_card"], [45, "lf"], [43, "mega"], [39, "unlocks"], [38, "pip"], [37, "rbp_x"], [35, "bot"], [34, "sol_version"], [32, "map"], [30, "market"], [29, "videos"], [28, "pc"], [26, "smart_spend"], [25, "house_seed"],
 	[24, "auto_deposit"], [22, "calendar"], [21, "div_reinvest"], [19, "season"], [17, "bank"], [16, "auto_level"],
 	[14, "casino"], [13, "rebirth"], [12, "rewards"], [11, "upgrades"], [8, "synergies"], [4, "home"]]
 const SAVE_KEEP_OLD := 2   # S3: copies of a save from before an update kept (save.v<N>.json)
@@ -3203,6 +3260,7 @@ func load_game() -> void:
 	var seen = counters.get("clock_seen", 0.0)
 	_dict_at = maxf(float(_field(d, "saved_at", 0.0)), float(seen) if _num(seen) else 0.0) if sim_time < 0.0 else 0.0   # pt3 D
 	_days_from_elsewhere()
+	_away_load(_field(d, "away_card", {}))   # before the new time away: it adds to a card that still waits
 	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(seen) if _num(seen) else 0.0), live_idle if is_finite(live_idle) else 0.0)
 	_pc_refund_now()   # 1.7: old miners come back as cash, once (v28 migration marks it)
 	if history.is_empty():
@@ -3302,6 +3360,7 @@ func reset_game(fresh_market := false) -> void:
 	hist_h = keep["hist_h"]
 	hist_m = keep["hist_m"]
 	market = keep["market"]
+	market["alerts"] = []   # r13: the old game's price alerts rang in the new one
 	moods = keep["moods"]
 	coin_shift = keep["coin_shift"]
 	trends = keep["trends"]

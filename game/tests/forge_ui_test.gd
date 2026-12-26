@@ -230,8 +230,9 @@ func _run() -> void:
 	var busy: bool = sp._busy
 	var disk := _disk_chips()
 	_ok(started and busy and absf(disk - g.chips()) < 0.01, "the result is saved while the grid still moves (%.2f vs %.2f)" % [disk, g.chips()])
-	_ok(float(sp._last.get("paid", 0.0)) <= g.casino_max_win() + 0.01 and float(sp._last["x"]) <= ForgeMath.MAX_WIN_X + 1e-6, "win within the caps")
+	_ok(float(sp._last.get("paid", 0.0)) <= g.casino_max_back(float(sp._last["stake"])) + 0.01 and float(sp._last["x"]) <= ForgeMath.MAX_WIN_X + 1e-6, "win within the caps")
 	await _settle(sp)
+	await _win_limit(sp, g)
 	# Buy free spins: BUY_X times the bet, the whole feature paid at once.
 	# 1.11.x: it plays for the jackpot like a spin of its price (here a
 	# forced roll wins, paid when the round ends), its win pays the share,
@@ -401,3 +402,48 @@ func _run() -> void:
 	g.reduce_motion = keep_motion
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+class RichForge extends ForgeMath:
+	## The machine's own spins, thrown again until one wins at least 3 bets.
+	func base_spin(b: float, with_ante := false, record := true) -> Dictionary:
+		var r: Dictionary = super.base_spin(b, with_ante, record)
+		while float(r["x"]) < 3.0 or int(r["free_spins"]) > 0:
+			r = super.base_spin(b, with_ante, record)
+		return r
+
+
+func _win_limit(sp, g) -> void:
+	## A win over the limit, forced: it pays the limit and the bet, never more.
+	var cap: float = g.casino_max_win()
+	var chips0: float = g.chips()
+	var math0 = sp.math
+	var ladder0: Array = sp._ladder
+	var bet_i0: int = sp._bet_i
+	g.casino["chips"] = cap * 100.0
+	sp.math = RichForge.new()
+	sp._ladder = [cap]   # a bet as big as the limit
+	sp._bet_i = 0
+	var st: float = sp.stake()
+	var before: float = g.chips()
+	var spun: bool = sp.spin()
+	var paid := float(sp._last.get("paid", 0.0))
+	_ok(spun and float(sp._last["total"]) * (1.0 - Data.JP_TRIM) > g.casino_max_back(st) and paid <= g.casino_max_back(st) + 0.01, "a forced win over the limit stays within it (bet %s, won %s, paid %s)" % [g.money(st), g.money(float(sp._last["total"])), g.money(paid)])
+	_ok(absf(paid - g.casino_max_back(st)) < 0.01 and absf(g.chips() - (before - st + paid)) < 0.01, "it pays the limit with the bet on top, chips exact")
+	await _settle(sp)
+	sp.math = math0
+	# A bet over half your chips is played as paid (the page once rebuilt its
+	# bets from the chips left while the stake was taken).
+	for have in [1.0e6, 1.5e6]:
+		g.casino["chips"] = have
+		sp.refresh()
+		sp._bet_i = sp._ladder.find(1.0e6)
+		sp._last_refresh_ms = -100000   # the stake's own change redraws the page at once
+		spun = sp.spin()
+		var took: float = have + float(sp._last["paid"]) - g.chips()
+		_ok(spun and absf(took - 1.0e6) < 0.01 and absf(float(sp._last["bet"]) - 1.0e6) < 0.01, "a bet of £1M from %s chips is played as paid (took %s, played %s)" % [g.money_short(have), g.money_short(took), g.money_short(float(sp._last["bet"]))])
+		await _settle(sp)
+	g.casino["chips"] = chips0
+	sp._ladder = ladder0
+	sp._bet_i = bet_i0
+	sp._refresh_bet()

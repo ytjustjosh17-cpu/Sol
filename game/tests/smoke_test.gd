@@ -3715,11 +3715,13 @@ func _desk_real_clock(game) -> void:
 	_desk_real_back(game, "the background", went + 3600.0)
 	# 4. Closed and opened again an hour later, then at once again.
 	start.call()
+	game.away_unseen = false   # v59: a card not read yet is saved and added to: these are read
 	game.save_game()
 	game.test_clock_s = 3600.0
 	game.load_game()
 	game.desktop = true
 	_check(absf(game.away_seconds - 3600.0) < 6.0, "desktop (real clock): closed for an hour is paid in full (%s)" % game.clock(game.away_seconds))
+	game.away_unseen = false
 	game.save_game()
 	game.load_game()
 	game.desktop = true
@@ -8471,6 +8473,7 @@ func _map_gone(game) -> void:
 	_check(game.SAVE_VERSION >= 44 and not game.to_dict().has("map") and game.get("map") == null, "map gone: v44 on, and a save holds no map")
 	# A v43 save with the map's field: _migrate drops it and changes nothing else.
 	var base: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	base.erase("away_card")   # nor (v59) an away card
 	base.erase("lf")   # 1.11 (v45): a v43 or v44 save holds no Landfall record
 	for rk in ["rk", "rk_ready", "rk_wk"]:
 		(base["casino"] as Dictionary).erase(rk)   # v46: nor rakeback
@@ -8481,6 +8484,7 @@ func _map_gone(game) -> void:
 	var want: Dictionary = base.duplicate(true)
 	want["version"] = game.SAVE_VERSION
 	want["lf"] = game.lf_default()   # v45: Landfall, never played
+	want["away_card"] = {}   # v59: nothing waiting to be read
 	if not (want["counters"] as Dictionary).has("cas_day"):
 		want["counters"]["cas_day"] = []   # v47: the casino's day-by-day result, empty
 	(want["casino"] as Dictionary).merge({"rk": 0.0, "rk_ready": 0.0, "rk_wk": -1.0})   # v48: no rakeback yet

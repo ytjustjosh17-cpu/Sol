@@ -40,6 +40,7 @@ func build_game() -> void:
 		resized.connect(_keep_board)
 	_board.landed.connect(_on_landed)
 	area.add_child(_board)
+	tree_exiting.connect(_book_balls)
 	pin_results(_board.pins, true)   # the last five stacked down the glass's right edge
 	if not Kit.desktop:
 		area.add_child(trim_line())   # the slots' pays are before the jackpot's share (a computer: in the rail)
@@ -152,6 +153,15 @@ func _on_drop() -> void:
 		return
 	_board.add_ball(d["path"], int(d["slot"]), paid, bet, gold)
 	refresh()
+
+
+func _book_balls() -> void:
+	## r13: balls still falling as you leave were paid when dropped; they go
+	## on the "Last" strip too, as they would have landing.
+	if Kit.moving_pages:
+		return
+	for b in _board.balls:
+		record_result(float(b["bet"]), float(b["paid"]))
 
 
 func _on_landed(slot: int, paid: float, bet: float, gold := false) -> void:

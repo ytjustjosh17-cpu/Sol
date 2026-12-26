@@ -465,6 +465,11 @@ func _tap_here(c: Control) -> void:
 	await _settle(0.15)
 
 
+class SlowCrash extends CrashMath:
+	func roll() -> float:
+		return 50.0
+
+
 func _small() -> void:
 	kit.set_dp_scale(1.0)
 	g.reduce_motion = true   # only the layout and the taps are checked here
@@ -479,6 +484,8 @@ func _small() -> void:
 			if pg.get_script() != script:
 				_ok(false, "%s opens" % where)
 				continue
+			if id == "crash":
+				pg._cm = SlowCrash.new()   # a climb that busts at once would skip the check of Cash out
 			var want: Array = TABLES[id]
 			var table: Control = pg.get(want[0])
 			var shows := await _bring(pg, table)
@@ -502,9 +509,9 @@ func _small() -> void:
 				await _tap_here(go)
 			var began: bool = await _wait_until(func(): return _busy(pg, id) or absf(g.chips() - chips) > 0.01, 3.0)
 			_ok(began, "%s: the main button starts a round" % where)
-			if id == "crash" and pg._running:
+			if id == "crash":
 				var cash: Control = pg.go_button()
-				_ok(cash.get_global_rect().intersection(_clear(pg)).size.y >= cash.size.y - 1.0, "%s: Cash out is in view once it climbs" % where)
+				_ok(pg._running and cash.get_global_rect().intersection(_clear(pg)).size.y >= cash.size.y - 1.0, "%s: Cash out is in view once it climbs" % where)
 			if id == "races":
 				await _settle(0.4)
 				_ok(table.get_global_rect().intersection(_clear(pg)).size.y >= 90.0, "%s: the race is in view when it starts" % where)

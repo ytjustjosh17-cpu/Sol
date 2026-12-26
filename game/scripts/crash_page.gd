@@ -93,7 +93,7 @@ func build_game() -> void:
 	_go = primary("Bet", _on_go)
 	dock.add_child(_go)
 	_target_i = clampi(int(Game.ui.get("crash_target_i", 0)), 0, TARGETS.size() - 1)
-	tree_exiting.connect(_on_leave)
+	tree_exiting.connect(func(): settle_mine(_on_leave))
 
 
 func layout_compact(on: bool) -> void:
@@ -114,6 +114,10 @@ func is_busy() -> bool:
 	return _running
 
 
+func bet_live() -> bool:
+	return _running and not bool(_round.get("paid", false))   # cashed out, the curve climbs on for show
+
+
 func go_word() -> String:
 	return "bet, cash out"
 
@@ -130,11 +134,20 @@ func info_content() -> Control:
 	return how_to(["Cash out before it crashes.", "Win your bet × the number.", "Auto: cashes out at your number."])
 
 
+func on_leaving() -> void:
+	## r13: Back cashes out as it is tapped. The climb ran on while the page
+	## slid away, and could crash before it was closed: the whole bet, unsaid.
+	super()
+	_on_leave()
+
+
 func _on_leave() -> void:
 	## Leaving mid-climb cashes out at the current multiplier (if it hasn't crashed).
 	if Kit.moving_pages:
 		return   # r6: moved on a turn, not left
 	if _running:
+		_running = false   # once: Back, then the page closing
+		hold_taps(CRASH_HOLD_MS)   # still on screen for a moment: no new bet
 		var had := bool(_round.get("paid", false))   # r12: cashed out before you left, and said it paid again
 		_cash_out()
 		# Said, not silent (as blackjack does): the chips moved after you'd gone.
@@ -144,6 +157,11 @@ func _on_leave() -> void:
 			Kit.toast("You left, so Crash cashed out: %s" % Game.money_short(float(_round.get("got", 0.0))))
 		elif bool(_round.get("paid", false)):
 			Kit.toast("You left mid-climb. Auto stop paid %s" % Game.money_short(float(_round.get("got", 0.0))))
+		else:
+			Kit.toast("Crashed as you left: bet lost")
+		if results != null:   # a round played: on the "Last" strip as any other
+			var at := float(_round.get("crash", 1.0))
+			results.add_text("%s×" % _fmt(at), at >= 2.0)
 		Game.ui.erase("crash_round")
 		Game.save_game()
 
@@ -154,6 +172,8 @@ func _settle_left_over() -> void:
 	var got := Game.settle_crash_round()
 	if got > 0.0:
 		Kit.toast("Crash: Auto stop paid %s" % Game.money_short(got))
+	elif Game.crash_lost > 0.0:
+		Kit.toast(Game.crash_lost_words())
 
 
 func _step_target(d: int) -> void:

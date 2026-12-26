@@ -587,12 +587,26 @@ func _r12_buy_sheets() -> void:
 	await _settle(0.5)
 	g.biz.clear()   # no income: the cash is what the check says
 	g.recalc()
+	# The company page's links and Compare: companies of their own, that earn nothing.
+	var link := String(Data.SYNERGIES[1][0])
+	for id in [String(Data.SYNERGIES[1][2]), String(Data.SYNERGIES[1][4])]:
+		_open_firm(id)
+		g.biz[id]["stage"] = int(Data.SYNERGIES[1][3])
+	var firm = load("res://scripts/business_detail.gd").new(String(Data.SYNERGIES[1][4]))
+	var cmp = load("res://scripts/compare_page.gd").new()
+	for p in [firm, cmp]:
+		main.add_child(p)
+		p.visible = false
 	var opens := {
 		"Pip": func(): load("res://scripts/bot_trader.gd").on_bot(1),
 		"Auto clicker": func(): main._pages[0]._on_auto(),
 		"Head office": func(): load("res://scripts/head_office_page.gd")._on_tap(String(Data.UPGRADES[Data.UPGRADES.size() - 1][0])),
 		"Away time": func(): load("res://scripts/head_office_page.gd")._on_away(),
 		"Property": func(): main._pages[inv]._property(0),
+		"Company link": func(): firm._on_synergy(link, Row.new("", "", false)),
+		"Compare": func():
+			cmp.refresh()
+			cmp._tap(0),
 	}
 	for what in opens.keys():
 		while kit.close_top():
@@ -612,6 +626,25 @@ func _r12_buy_sheets() -> void:
 		g.cash = 1.0
 		b.pressed.emit()   # before it catches up
 		_ok(await _hears("Need £") and g.cash <= 2.0, "buy sheet, %s: the cash gone again, it says so" % what)
+	# Opened short of cash ("Need £X more"), it is a price button all the same:
+	# the second tap of a slow double tap, on the same spot, doesn't pay.
+	for same in [true, false]:
+		while kit.close_top():
+			await create_timer(0.3).timeout
+		await _settle(0.6)
+		g.cash = 1.0
+		var bought := [0]
+		kit._press_pos = Vector2(100, 100)
+		kit.sheet("Buy it?", "", [kit.buy_action(500.0, func(): bought[0] += 1)])
+		g.cash = 1.0e6
+		await _settle(0.8)
+		kit._stack.back()["root"].set_meta("opened_ms", Time.get_ticks_msec() - 500)   # half a second after it opened
+		kit._press_ms = Time.get_ticks_msec()
+		if not same:
+			kit._press_pos = Vector2(100, 400)
+		_btn("Buy · ").pressed.emit()
+		await _settle(0.5)
+		_ok(bought[0] == (0 if same else 1), "buy sheet: a tap half a second on, %s, %s" % (["on the same spot", "doesn't pay"] if same else ["on the button", "pays"]))
 
 
 func _r12_last_month() -> void:
@@ -654,6 +687,13 @@ func _r12_look_is_saved() -> void:
 	st.set_accent(id)
 	var on_disk = JSON.parse_string(FileAccess.get_file_as_string(g.SAVE_PATH))
 	_ok(on_disk is Dictionary and String((on_disk["ui"] as Dictionary).get("pc_accent", "")) == id, "PC look: a new colour is saved at once")
+	var wall := ""
+	for w in Data.PC_WALLPAPERS:
+		if st.owned(String(w["id"])) and st.current() != String(w["id"]):
+			wall = String(w["id"])
+	_ok(wall != "" and st.use(wall), "PC look: (setup) another wallpaper you own (%s)" % wall)
+	on_disk = JSON.parse_string(FileAccess.get_file_as_string(g.SAVE_PATH))
+	_ok(on_disk is Dictionary and String((on_disk["ui"] as Dictionary).get("pc_wall", "")) == wall, "PC look: a new wallpaper is saved at once")
 
 
 func _r12_editor_took_it() -> void:

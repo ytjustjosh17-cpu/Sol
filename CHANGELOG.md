@@ -1,5 +1,40 @@
 # Changelog
 
+## Your whole bet counts
+
+- Slots and the Sun Forge: a bet over half your chips is now played in full. It was charged in full but played smaller.
+
+Released as v1.12.22.
+
+## Bug hunt round 15: things that arrive late
+
+- An update waits for your Crash round, Landfall match or recording to finish.
+- A late cloud answer no longer opens a box over another page.
+- Goal cards and "Plan choice closed" stay with the game they belong to.
+
+## Bug hunt round 14: time away, copies and My PC
+
+- A cloud game that loads late never swaps your game while you are at a casino table.
+- Older copies bring back their free spins and Tower climb.
+- A PC that sleeps with Sol open gets away pay for the usual hours, dividends included, and the away card shows them.
+- Dividends pay in full in half-hour time zones.
+- The best next step always shows today's price.
+- My PC remembers your icons, windows and mining choices at once, and icons keep their place.
+- Studio's Promote opens on a video you haven't promoted, and says how many older ones aren't listed.
+- On a computer, restoring or resetting mid-match asks "Leave match?" first.
+- Landfall's result card no longer promises an x2 that ran out at midnight.
+- Slots and Sun Forge: a bet over half your chips now plays in full. Before, you paid the whole bet but the reels played a smaller one.
+
+## Bug hunt round 13: coming back to things
+
+- Coming back: your "While you were away" card waits until you read it, and never pays twice.
+- Each saved game keeps its own guide, golden sun, price alerts, offers and casino rounds.
+- Landfall: time paused no longer counts, and on PC opening another game asks before leaving a match.
+- Crash: Back cashes out the moment you tap it.
+- Casino: big bets stay as you set them, and anything lost or ended while Sol was closed is said.
+- Web: hide the tab mid-hand and the hand is safe, even if the browser closes it.
+- PC: autospin stops while you're away, and tells you when you're back.
+
 ## Bug hunt round 12, second half
 
 - Slots: coming back to your last free spin no longer plays an extra one.

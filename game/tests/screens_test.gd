@@ -123,6 +123,7 @@ func _run() -> void:
 		await _sideways_card()
 		await _sold_company()
 	await _r12_away_double()
+	await _r12_away_buy_double()
 	await _r12_reset_sun()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -597,6 +598,39 @@ func _r12_away_double() -> void:
 			_ok(on and not g.away_unseen and not g.pc_owned() and g.cash >= c0 and str(g.biz.values().map(func(x): return [x["units"], x["stage"]])) == firms and main._stack.is_empty() and main._current == 0,
 				"away card at %d x %d: a double tap on %s buys and opens nothing (PC %s, spent £%d)" % [sz.x, sz.y, mode, g.pc_owned(), int(maxf(0.0, c0 - g.cash))])
 			_ok(e.find_child("TapShield", false, false) == null, "and the spot takes taps again after")
+
+
+func _r12_away_buy_double() -> void:
+	## r12: Buy on the away card, left alone after Claim, goes once used: the
+	## second tap of a double tap opened the company that slid under it.
+	for sz in ([Vector2i(1440, 900), Vector2i(1280, 720)] if desk else [Vector2i(390, 844), Vector2i(360, 640), Vector2i(844, 390)]):
+		for gap in [0.3]:   # (at 0.12 s and on other sizes the same)
+			while kit.close_top():
+				await _settle(0.3)
+			root.size = sz
+			_r12_mid_game()
+			main.show_page(1)
+			await _settle(0.3)
+			g.apply_offline(7200.0)
+			main.show_page(0)
+			g.flush_changes()
+			await _settle(1.6)
+			var e = main._pages[0]
+			await _tap(e._away_btn.get_global_rect().get_center())   # Claim, then read the card
+			await _settle(1.5)
+			g.cash = float(preload("res://scripts/away_brief.gd").best().get("price", 0.0)) + 600.0   # this buy and a PC, not a second
+			await _settle(1.2)
+			var b: Button = e._away_buy_btn
+			var on: bool = b.is_visible_in_tree() and b.text == "Buy"
+			var p: Vector2 = b.get_global_rect().get_center()
+			var c0: float = g.cash
+			await _tap(p)
+			var c1: float = g.cash
+			await create_timer(gap).timeout
+			await _tap(p)
+			await _settle(0.8)
+			_ok(on and c1 < c0 and g.cash >= c1 and not g.pc_owned() and main._stack.is_empty() and main._current == 0 and kit._stack.is_empty(),
+				"away card at %d x %d: a double tap on Buy (%.2f s) buys once and opens nothing (%s, pages %d)" % [sz.x, sz.y, gap, b.text, main._stack.size()])
 
 
 func _r12_reset_sun() -> void:

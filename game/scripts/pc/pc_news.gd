@@ -45,8 +45,14 @@ static func start() -> void:
 		_uploaded = int(Game.channel.get("uploaded", 0))
 		_viral = int(Game.channel.get("viral_n", 0))
 		_ready = Game.deals_ready().size()
-		away_done = []
+		_catch_up()   # r13: what finished in this game while another was open is on its away card
 		_snap())
+
+
+static func _loading() -> bool:
+	## r13: another game is being read in: what it did while away was counted
+	## against the last game's numbers ("13 videos uploaded", "Going viral").
+	return Game._switching or Game._restoring
 
 
 static func _seed() -> void:
@@ -68,6 +74,8 @@ static func _snap() -> void:
 	## What is still on its way (read back after a cold start). Opened apps
 	## that are gone (a rebirth resets the PC) drop out, so an app installed
 	## again is news again.
+	if _loading():
+		return
 	if Game.ui.has("pc_opened"):
 		Game.ui["pc_opened"] = (Game.ui["pc_opened"] as Array).filter(func(id): return Game.app_installed(String(id)))
 	var apps: Array = []
@@ -115,6 +123,8 @@ static func uploaded_text(n: int) -> String:
 
 
 static func _on_installed(id: String) -> void:
+	if _loading():
+		return
 	_snap()
 	if _installer_showing():
 		return   # App Installer shows "Installed" itself
@@ -122,6 +132,8 @@ static func _on_installed(id: String) -> void:
 
 
 static func _on_video() -> void:
+	if _loading():
+		return
 	var up := int(Game.channel.get("uploaded", 0))
 	if up > _uploaded:
 		Kit.toast(uploaded_text(up - _uploaded))

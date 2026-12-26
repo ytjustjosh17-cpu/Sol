@@ -642,6 +642,8 @@ func _ask_restore(code: String, no_code: String, file := "") -> void:
 	Kit.alert("Restore?", "Replaces your progress.", [
 		{"text": "Cancel", "style": "secondary", "default": true},   # r6: Enter never replaces the game
 		{"text": "Restore", "style": "primary", "call": func():
+			if SavesPage.match_asks():
+				return
 			if Game.restore_code(code):
 				if file != "":
 					Game.set_auto_backup_file(file)   # 1.8 PC: offered for this file
@@ -657,6 +659,8 @@ func _on_reset() -> void:
 	Kit.alert("Reset?", "Starts again from £0. Older copies in Saves can bring this game back.", [
 		{"text": "Keep", "style": "primary"},
 		{"text": "Reset", "style": "secondary", "guard_ms": Kit.LOSS_GUARD_MS, "call": func():
+			if SavesPage.match_asks():
+				return
 			Game.reset_game()
 			Kit.toast("Fresh start")
 			_start_guide()},   # a fresh start gets the first-time guide again

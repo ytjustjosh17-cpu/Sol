@@ -727,7 +727,7 @@ func _build_desk() -> void:
 	sv.size_flags_stretch_ratio = 1.4
 	_dk_split.add_child(sv)
 	_dk_growth_cap = UI.label("7 days of paid time", Kit.fs_caption(), Plain.sub_col())
-	sv.header_right.add_child(DeskUI.tip(_dk_growth_cap, "Paid hourly, and it earns too"))
+	sv.header_right.add_child(DeskUI.tip(_dk_growth_cap, "Paid hourly, and it earns too. Time away is paid once, when you're back"))
 	var sh := Plain.desk_row(12)
 	sv.body.add_child(sh)
 	_rate = UI.label("", Kit.fs_body(), UI.TEXT, true)

@@ -23,7 +23,7 @@ var SAVE_TMP := "user://save.json.tmp"
 var SAVE_BAK := "user://save.json.bak"
 var SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 var SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 58   # 58: each company keeps its build's length (exp_len) and this window's demand (dm, dm_w); 57: the date of the last golden sun (counters.suns_at, loads as 0 = unknown), loan_heat and loan_heat_at (recent borrowing, load as 0: none); 56: Rush and Frenzy timers saved (frenzy_until, rush_until); 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
+const SAVE_VERSION := 59   # 59: the away card not read yet (away_card, loads as none); 58: each company keeps its build's length (exp_len) and this window's demand (dm, dm_w); 57: the date of the last golden sun (counters.suns_at, loads as 0 = unknown), loan_heat and loan_heat_at (recent borrowing, load as 0: none); 56: Rush and Frenzy timers saved (frenzy_until, rush_until); 55: up to three Casino nights in a first run (1.12.x: casino.night_n); 54: rebirth tree prices grow with depth (1.12: rebirth.earned raised by the owned nodes' new prices); 53: Landfall levels (1.12: lf.xp, rp, xw, ch, look, map, mode, tot; lf.size becomes lf.map); 52: Landfall remembers the troop share and map size (lf.send, lf.size); 51: tired taps removed (counters.tap_heat, tap_heat_at dropped); 50: rebirth points rescaled to the square-root curve (1.11.x, _migrate_v50); 49: a video's seeded luck (lk), edits take half the time (1.11.4); 48: rakeback (casino.rk, rk_wk, rk_ready); 47: the casino's day-by-day result (counters.cas_day); 46: loans run interest by the hour, paid early (bank.loan owed, rate_h, acc, at; old loans keep their payments); 45: Landfall (lf, 1.11); 44: the town map removed (the map field is dropped); 43: megaprojects (mega, C3); 42: the Casino night's state (casino.night, C5); 40: the posting streak's grace day (channel st_g); 39: unlocks, one thing at a time (C1; older saves open everything); 38: Pip, the bot's own PC app, given to saves with Stocks; 37: rebirth points x10 (rbp_x); 36: 20-upload starter boost, the head start (counters.run_earned); 35: the Bot Trader (bot); 34: which Sol wrote the save (sol_version); 33: the channel (Studio, brand deals, starter boost); 32: the town map (map); 31: uploads count by paid time, a take kept on quit; 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy; 28: the PC; 29: videos; 30: better crypto prices (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -3695,6 +3695,7 @@ func set_mine_target(sym: String) -> bool:
 	if _coin(sym).is_empty():
 		return false
 	mine_target = sym
+	_save_soon = true   # r14: closed hard within 30 s, it was the old coin again
 	if not coins.has(sym):
 		coins[sym] = {"qty": 0.0, "cost": 0.0}
 	GameLog.info("invest", "Miners now mine %s" % sym)
@@ -3733,6 +3734,7 @@ func buy_miner() -> bool:
 	if mine_target == "":
 		set_mine_target(_first_coin_owned())
 	cash -= p
+	_save_soon = true
 	miners["n"] = rigs_total() + 1
 	miners["hash"] = float(miners.get("hash", 0.0)) + p
 	GameLog.info("invest", "Miner bought (%s), mining %s" % [money(p), mine_target])
@@ -7103,6 +7105,9 @@ func next_dividend_in() -> float:
 	return 3600.0 - fmod(now(), 3600.0)
 
 
+var _div_live := 0   # hours of dividends paid live since the last touch: part of the away cap (apply_offline)
+
+
 func _pay_dividends() -> void:
 	## Shares pay once an hour, on the hour, for the shares you hold then.
 	## Time away pays the hours missed, up to the away cap.
@@ -7115,7 +7120,7 @@ func _pay_dividends() -> void:
 		return
 	if h == div_hour:
 		return
-	var hours := mini(h - div_hour, int(ceil(offline_cap_h())))
+	var hours := mini(h - div_hour, maxi(0, int(ceil(offline_cap_h())) - _div_live))
 	div_hour = h
 	var v := dividends_per_hour() * float(hours)
 	if v <= 0.0:
@@ -7362,6 +7367,8 @@ func _end_on(saved: Dictionary) -> void:
 # halving counts paid time only. Nothing shown here tells you where prices go:
 # a mood's tilt and the sharp move that ends it cancel on average, Bitcoin
 # leads in the same minute (never later), and the halving moves mining only.
+# (r13: the alerts are the exception: each game has its own, so a reset or
+# another game's restore never brings the last game's.)
 
 static func market_default() -> Dictionary:
 	return {"mood": "calm", "since": 0.0, "ath": {}, "alerts": [], "halve": {"era": 0, "t": 0.0}, "m_built": false}
@@ -10072,10 +10079,7 @@ func _notification(what: int) -> void:
 				return
 			Engine.max_fps = 60
 		NOTIFICATION_APPLICATION_RESUMED:
-			_app_paused = false
-			if _left_saved:
-				_left_saved = false
-				save_game()   # still alive: the hand plays on, so the file is the live game again
+			_back_to_hand()
 			if _paused_at > 0.0:
 				# Only time past the latest moment already seen counts, so
 				# flicking the clock back and forward can't pay the same hours twice.
@@ -10237,7 +10241,13 @@ func desk_go_away(at := -1.0) -> void:
 	if not desktop or desk_away():
 		return
 	var seen0 := float(counters.get("clock_seen", 0.0))
-	if _slow_dt > 0.0 and sim_time < 0.0:
+	if at > 0.0 and sim_time < 0.0:
+		# r14: after a sleep the clock is already past it: a tick now paid the
+		# hour's dividends (and built megaprojects) for the whole sleep, past the
+		# away cap. The last frames count as time away instead.
+		at -= _slow_dt
+		_slow_dt = 0.0
+	elif _slow_dt > 0.0 and sim_time < 0.0:
 		_slow_tick()   # the last frames' pay, before leaving (a save while away paid it late)
 	_desk_away_at = at if at > 0.0 else now()
 	# After a sleep that tick saw the clock after waking; the gap is time
@@ -10365,9 +10375,9 @@ func _away_pay(t0: float, t1: float) -> float:
 		counters["run_earned"] = e + (sum - sum0 + dividends_per_hour() * (to - at)) / 3600.0
 		at = to
 	counters["run_earned"] = earned0
-	recalc()
 	ibost_until = ib_to
 	lf["b_until"] = lf_to
+	recalc()   # r14: with the x2 back (dividends were halved for an x2 the income didn't have)
 	return sum / 3600.0
 
 
@@ -10416,7 +10426,9 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	_in_offline = true
 	_bot_park_at = now() - s + capped if s > capped + 60.0 else -1.0   # 1.8: past the away cap the Bot Trader waits in cash
 	mega_hold(s - capped)   # 1.10: a megaproject builds for the paid time only
+	_div_live = int(floorf(t_left / 3600.0) - floorf((t_left - pre) / 3600.0))   # r14: as companies' pay (since_input)
 	advance(s, false)
+	_div_live = 0
 	_bot_park_at = -1.0
 	_in_offline = false
 	_wear(capped)   # 1.3: companies wear for the capped time only
@@ -12257,6 +12269,7 @@ func pip_seen() -> void:
 # the buttons and the robot obey the same rules.
 
 signal unlock_opened(id: String)
+signal night_closed(text: String)   # a Casino night ended with nobody at it (Sol was closed): main says so
 
 var unlocks := unlocks_default()
 var _unlock_dt := 0.0   # advance() time since the last unlock_tick (not saved)
@@ -12867,7 +12880,9 @@ func night_tick() -> void:
 	elif night_active() and is_inside_tree():
 		_night_gone = _night_gone + 1 if get_tree().get_nodes_in_group(Lazy.CASINO_SCREENS).is_empty() else 0
 		if _night_gone >= 3:
-			night_end()
+			var spins := waiting_spins()
+			var back := night_end()
+			night_closed.emit("Casino night ended while you were away: %s back%s" % [money_short(back), ", %d free spins gone" % spins if spins > 0 else ""])
 
 
 func night_start() -> bool:
@@ -12885,10 +12900,15 @@ func night_start() -> bool:
 	return true
 
 
+func waiting_spins() -> int:
+	## Free spins still to play on a slot you left.
+	var f = ui.get("slots_free")
+	return maxi(0, int((f as Dictionary).get("left", 0))) if typeof(f) == TYPE_DICTIONARY else 0
+
+
 func night_leave_words() -> String:
 	## What leaving a Casino night does, for its "Leave?" box.
-	var f = ui.get("slots_free", {})
-	var n := int((f as Dictionary).get("left", 0)) if typeof(f) == TYPE_DICTIONARY else 0
+	var n := waiting_spins()
 	return "This visit ends%s. Up to %s of your chips becomes cash." % [", and your free spins (%d) with it" % n if n > 0 else "", money_short(night_keep())]
 
 
@@ -12953,6 +12973,10 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 	return true
 
 
+func taking_bet() -> bool:
+	return _staking
+
+
 var _staking := false   # casino_stake is announcing a bet: its win isn't paid yet
 var casino_capped := false   # the last casino_pay hit the round limit (not just the jackpot cut)
 
@@ -12993,9 +13017,17 @@ func casino_pay(amount: float, jackpot := true, stake := 0.0) -> float:
 	return amount
 
 
+var crash_lost := 0.0   # the stake settle_crash_round last closed as lost (0: none)
+
+
+func crash_lost_words() -> String:
+	return "Crash: Sol closed mid-climb, so the %s bet was lost" % money_short(crash_lost)
+
+
 func settle_crash_round() -> float:
 	## A Crash round the app closed on: its auto target if the climb reached
 	## it, else lost. Returns what was paid now.
+	crash_lost = 0.0
 	if not ui.has("crash_round"):
 		return 0.0
 	var r = ui["crash_round"]
@@ -13009,6 +13041,8 @@ func settle_crash_round() -> float:
 			var st := float(r.get("stake", 0.0))
 			got = casino_pay(st * target, true, st)
 			casino_game = was
+		else:
+			crash_lost = float(r.get("stake", 0.0))
 	GameLog.info("casino", "Crash round left open settled (%s)" % ("paid" if got > 0.0 else "closed"))
 	save_game()
 	return got
@@ -13036,6 +13070,21 @@ func _casino_book(amount: float, stake := 0.0) -> void:
 
 var _app_paused := false
 var _left_saved := false   # the save on disk holds a hand's result that memory doesn't
+
+
+func tab_hidden(on: bool) -> void:
+	## A browser's hidden tab is a phone's paused app: it may never come back.
+	if on:
+		_app_paused = true
+	else:
+		_back_to_hand()
+
+
+func _back_to_hand() -> void:
+	_app_paused = false
+	if _left_saved:
+		_left_saved = false
+		save_game()   # still alive: the hand plays on, so the file is the live game again
 
 
 func _book_left_hands() -> Dictionary:
@@ -13472,7 +13521,7 @@ func _rake_rebirth() -> void:
 # What a rebirth clears. Everything else in the save is kept (market, stats,
 # achievements, settings, goal and streak timers, the tree). A test checks
 # every saved key is in exactly one of these lists.
-const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at", "frenzy_until", "rush_until",
+const REBIRTH_RESET := ["away_card", "cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at", "frenzy_until", "rush_until",
 	"biz", "mega", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target", "pc", "bot", "recordings",
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h", "hist_m", "market",

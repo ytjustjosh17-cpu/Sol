@@ -232,7 +232,7 @@ func _run() -> void:
 			if st_gap < CasinoGame.TAP_HOLD_MS:
 				break
 		_ok(st_ok and st_gap < CasinoGame.TAP_HOLD_MS, "%s: STOP tapped twice ends autospin and spins nothing (taps %d ms apart)" % [th, st_gap])
-		_ok(paid <= g.casino_max_win() + 0.01 and float(res.get("total", 0.0)) <= bet * SlotMath.MAX_WIN_X + 0.01, "%s: win within the caps" % th)
+		_ok(_within(paid, bet) and float(res.get("total", 0.0)) <= bet * SlotMath.MAX_WIN_X + 0.01, "%s: win within the caps (bet %s, paid %s, at most %s)" % [th, g.money(bet), g.money(paid), g.money(g.casino_max_back(bet))])
 		if th == "classic" and out != "":
 			await _shot("slots_%s_spinning" % th)
 		# Find a winning spin for the screenshot / line display.
@@ -449,9 +449,12 @@ func _run() -> void:
 	var guard := 0
 	var full_ok := true
 	var seen_win := false
+	var lr_seen: Dictionary = {}
 	while (bp._busy or bp._free_left > 0) and guard < 400:
 		var lr: Dictionary = bp._last
-		if bool(lr.get("free", false)) and float(lr.get("total", 0.0)) > 0.0:
+		if not is_same(lr, lr_seen) and bool(lr.get("free", false)) and float(lr.get("total", 0.0)) > 0.0:
+			lr_seen = lr
+			var lr_ok := _free_paid_right(bp, lr, cost)   # read before the wait below
 			if not seen_win and out != "" and bp._free_left > 0:
 				var gw := 0
 				while bp._machine._spinning.has(true) and gw < 100:
@@ -460,7 +463,7 @@ func _run() -> void:
 				await create_timer(0.8).timeout
 				await _shot("slots_free_total")
 			seen_win = true
-			full_ok = full_ok and absf(float(lr["paid"]) - minf(float(lr["total"]) * (1.0 - Data.JP_TRIM), g.casino_max_win())) < 0.01
+			full_ok = full_ok and lr_ok
 		bp._machine.slam()
 		await create_timer(0.1).timeout
 		guard += 1
@@ -520,6 +523,8 @@ func _run() -> void:
 	await _feature_checks(main, g)
 	await _r12_last_free(main, g)
 	await _leave_checks(main, g)
+	await _win_limit(main, g)
+	await _full_bet(main, g)
 	# Not enough chips: no spin, nothing taken.
 	main.push(_slots().new("vault"))
 	await create_timer(1.0).timeout
@@ -1019,3 +1024,113 @@ func _feature_checks(main, g) -> void:
 	_ok(rv.math.free_mult_text() != SlotMath.new("classic").free_mult_text() and SlotMath.new("neon").free_mult_text() != SlotMath.new("classic").free_mult_text(), "each machine's free spins rule is its own")
 	main.pop()
 	await create_timer(0.6).timeout
+
+
+# ---- the win limit -----------------------------------------------------------
+
+class RichSlots extends SlotMath:
+	## The machine's own spins, thrown again until one wins at least `least` bets.
+	var least := 0.0
+	func spin(bet_per_line: float, free := false) -> Dictionary:
+		var r: Dictionary = super.spin(bet_per_line, free)
+		while float(r["total"]) < least * total_bet(bet_per_line) or int(r["free_spins_awarded"]) > 0:
+			r = super.spin(bet_per_line, free)
+		return r
+
+
+func _within(paid: float, stake: float) -> bool:
+	## The limit cuts only the winnings: the stake comes back on top of it.
+	return paid <= root.get_node("Game").casino_max_back(stake) + 0.01
+
+
+func _free_paid_right(bp, lr: Dictionary, cost: float) -> bool:
+	## A free spin's stake is its own bet, or what the bought bonus had not won
+	## back before it, if that is more (SlotsPage._free_stake). `cost` is that
+	## price: the page forgets it as the last spin lands.
+	var g = root.get_node("Game")
+	var before: float = float(bp._free_won) - float(lr["paid"])
+	var stake: float = maxf(bp.math.total_bet(bp._free_line), cost - before)
+	return absf(float(lr["paid"]) - minf(float(lr["total"]) * (1.0 - Data.JP_TRIM), g.casino_max_back(stake))) < 0.01
+
+
+func _win_limit(main, g) -> void:
+	## A win over the limit on every machine, forced: it pays the limit and the
+	## bet, never more. (Left to luck, this came up once in many runs: 1.12.21.)
+	g.reduce_motion = true
+	var cap: float = g.casino_max_win()
+	var chips0: float = g.chips()
+	for th in ["classic", "neon", "vault"]:
+		g.casino["chips"] = cap * 1000.0
+		g.ui.erase("slots_free")   # free spins an earlier check won would play instead
+		main.push(_slots().new(th))
+		await create_timer(0.8).timeout
+		var sp = main._stack.back()
+		var rich := RichSlots.new(th)
+		rich.least = 3.0
+		sp.math = rich
+		sp._ladder = [cap / rich.total_bet(1.0)]   # a bet as big as the limit
+		sp._bet_i = 0
+		var bet: float = sp.total_bet()
+		var before: float = g.chips()
+		var spun: bool = sp.spin()
+		var paid := float(sp._last.get("paid", 0.0))
+		_ok(spun and float(sp._last["total"]) * (1.0 - Data.JP_TRIM) > g.casino_max_back(bet) and _within(paid, bet), "%s: a forced win over the limit stays within it (bet %s, won %s, paid %s)" % [th, g.money(bet), g.money(float(sp._last["total"])), g.money(paid)])
+		_ok(absf(paid - g.casino_max_back(bet)) < 0.01 and absf(g.chips() - (before - bet + paid)) < 0.01, "%s: it pays the limit with the bet on top, chips exact" % th)
+		while sp._busy or sp._free_left > 0:
+			sp._machine.slam()
+			await create_timer(0.1).timeout
+		if th == "classic":
+			await _free_win_limit(sp, g, rich, cap / rich.total_bet(1.0))
+		main.pop()
+		await create_timer(0.6).timeout
+	g.casino["chips"] = chips0
+	g.reduce_motion = false
+
+
+func _free_win_limit(sp, g, rich: RichSlots, line: float) -> void:
+	## A bought bonus whose spins all win big: under its price, then past it.
+	rich.least = 15.0
+	var cost: float = rich.bonus_buy_cost(line)
+	_ok(sp.buy_bonus(line), "a bonus is bought at a bet as big as the limit")
+	var seen: Dictionary = {}
+	var wins := 0
+	var cut := 0
+	var right := true
+	var guard := 0
+	while (sp._busy or sp._free_left > 0) and guard < 600:
+		var lr: Dictionary = sp._last
+		if not is_same(lr, seen) and bool(lr.get("free", false)) and float(lr.get("total", 0.0)) > 0.0:
+			seen = lr
+			wins += 1
+			cut += int(float(lr["paid"]) < float(lr["total"]) * (1.0 - Data.JP_TRIM) - 0.01)
+			right = right and _free_paid_right(sp, lr, cost)
+		sp._machine.slam()
+		await process_frame
+		guard += 1
+	_ok(right and wins >= 5 and cut > 0, "its free spins pay the limit with their stake on top, never more (%d wins, %d cut)" % [wins, cut])
+
+
+func _full_bet(main, g) -> void:
+	## A bet over half your chips is played as paid. The page rebuilt its bets
+	## from the chips left while the stake was taken, so the reels ran at less.
+	var chips0: float = g.chips()
+	g.reduce_motion = true
+	for th in ["classic", "neon", "vault"]:
+		for have in [1.0e6, 1.5e6]:   # all of them, and two thirds
+			g.ui.erase("slots_free")
+			g.casino["chips"] = have
+			main.push(_slots().new(th))
+			await create_timer(0.8).timeout
+			var sp = main._stack.back()
+			sp.refresh()
+			sp._bet_i = sp._ladder_at(1.0e6)
+			sp._last_refresh_ms = -100000   # the stake's own change redraws the page at once
+			var bet: float = sp.total_bet()
+			var spun: bool = sp.spin()
+			var took: float = have + float(sp._last["paid"]) - g.chips()
+			_ok(spun and absf(bet - 1.0e6) < 0.01 and absf(took - bet) < 0.01 and absf(float(sp._last["total_bet"]) - bet) < 0.01, "%s: a bet of %s from %s chips is played as paid (took %s, played %s)" % [th, g.money_short(bet), g.money_short(have), g.money_short(took), g.money_short(float(sp._last["total_bet"]))])
+			main.pop()
+			await create_timer(0.6).timeout
+	g.ui.erase("slots_free")
+	g.casino["chips"] = chips0
+	g.reduce_motion = false
