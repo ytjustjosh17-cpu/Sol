@@ -11,6 +11,7 @@
 - The golden sun's message comes sooner, while it still counts.
 - Messages stay readable over pop-ups and keep off the Close button (at normal text size).
 - PC: the guide no longer covers the Start button.
+- Tapping something you can't afford no longer fills the screen with old "Need" messages.
 - A button under a pop-up note always works: the note's red dot no longer blocks it.
 - On a computer, a double click on Save or Load a backup file opens one window.
 - Rebirth: after opening another saved game, your spare points are always that game's own. They could show the last game's figure.
