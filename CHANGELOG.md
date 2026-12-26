@@ -12,6 +12,8 @@
 - (Computer) Holding +1 on a company keeps buying again after a quick double click.
 - A golden sun is caught at the first tap on it, even when it drifts under a finger that is already tapping.
 
+Released as v1.12.24.
+
 ## Bug hunt round 16: shown, taken, received
 
 - A fast double tap never presses something that has just appeared: a new page, pop-up, row or card waits for a fresh tap. Buying units, betting and tapping the tower are as quick as before.
