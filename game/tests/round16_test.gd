@@ -23,6 +23,7 @@ func _run() -> void:
 	await _away_buys_what_it_says()
 	_compare_new_company()
 	_locks_at_limit()
+	await _toast_lets_through()
 	await _card_at_cap()
 	await _spend_smart_cards()
 	if kit.desktop:
@@ -251,6 +252,37 @@ func _card_at_cap() -> void:
 	_ok(at_cap > 50 and sold.is_empty(), "mining cap: no card that adds nothing is sold (%d of %d were: %s)" % [sold.size(), at_cap, str(sold.slice(0, 1))])
 	_ok(under > 50 and idle.is_empty(), "mining cap: under it cards sell as before (%d refused of %d)" % [idle.size(), under])
 	g.set_process(true)
+
+
+func _toast_lets_through() -> void:
+	## A toast is only a note: a button under any part of it still presses
+	## (its red dot, 8 units, took the click after "Sold for £51K").
+	_fresh()
+	await _at(0)
+	await _hush()
+	var hits := [0]
+	var b := Button.new()
+	b.pressed.connect(func(): hits[0] += 1)
+	var under := CanvasLayer.new()
+	under.layer = kit.layer - 1
+	root.add_child(under)
+	under.add_child(b)
+	for dot in [true, false]:
+		kit.toast("Sold for £51K", dot)
+		await create_timer(0.9).timeout
+		var r: Rect2 = kit._toast.get_global_rect()
+		b.position = r.position - Vector2(10, 10)
+		b.size = r.size + Vector2(20, 20)
+		await create_timer(0.7).timeout
+		for at in [Vector2(22, 22), r.size * 0.5]:
+			hits[0] = 0
+			await _finger(r.position + at)
+			_ok(hits[0] == 1, "toast: a button under it presses, %s (%d)" % ["at its red dot" if dot and at.x == 22.0 else "elsewhere", hits[0]])
+			await create_timer(0.7).timeout
+		kit.clear_passing()
+		await create_timer(0.3).timeout
+	under.queue_free()
+	await _hush()
 
 
 func _spend_smart_cards() -> void:
