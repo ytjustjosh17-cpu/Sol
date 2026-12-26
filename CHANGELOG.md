@@ -4,6 +4,7 @@
 
 - City events: an expansion that finishes while Sol is closed now counts for the event it finished in, so a badge is no longer lost on the last evening.
 - Winning a city badge now says so.
+- One-day events now count an expansion that finished while Sol was closed, for the day it finished. The reward waits for you and is paid once.
 - A finished month goal says "Month goal done" and a one-day event "Event done" (both said "Week goal done").
 - Spend smart's "Next press" now says the full price when it will buy several graphics cards.
 - A graphics card that would add nothing is never sold.
