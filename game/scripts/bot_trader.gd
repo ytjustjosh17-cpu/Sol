@@ -130,13 +130,12 @@ static func on_bot(t: int) -> void:
 
 
 static func _buy_sheet(title: String, text: String, price: float, buy: Callable) -> void:
-	var can := Game.cash >= price
 	Kit.sheet(title, text, [
-		{"text": ("Buy · " + Game.money_short(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash)), "style": "primary", "disabled": not can, "call": func():
+		Kit.buy_action(price, func():
 			if bool(buy.call()):
 				Kit.haptic("success")
 				Kit.toast(title + " · Done", true)
-				Game.flush_changes()},
+				Game.flush_changes()),
 		{"text": "Close", "style": "plain"},
 	])
 

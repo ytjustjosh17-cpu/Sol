@@ -52,10 +52,29 @@ func _run() -> void:
 	_r8_saves()
 	_r10_clocks()
 	_r8_start_over()
+	_r12_landfall_cut_off()
 	g.test_clock_s = 0.0
 	_fresh_device()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _r12_landfall_cut_off() -> void:
+	## The app closed a few seconds into a Landfall match, when leaving is
+	## free: the time it stayed closed made it "long enough", so rank points went.
+	for sec in [5.0, Data.LF_MIN_S + 5.0]:
+		_fresh_device()
+		_rich()
+		var d: Dictionary = g.to_dict()
+		d["saved_at"] = g.now() - 600.0
+		d["lf"]["rp"] = 40
+		d["lf"]["open"] = {"diff": "normal", "seed": 7, "at": g.now() - 600.0 - sec, "full": true, "late": false}
+		_put(g.SAVE_PATH, JSON.stringify(d))
+		g.load_game()
+		_ok(g.lf_open().get("diff", "") == "normal", "landfall: (setup) a match was open when the app closed")
+		g.lf_abandon()   # as opening Landfall does
+		var want := 40 if sec < Data.LF_MIN_S else 40 - int(Data.LF_RP_LOSS["normal"])
+		_ok(int(g.lf["rp"]) == want, "landfall: closed %d s into a match, back 10 minutes later: %d points (%d)" % [int(sec), want, int(g.lf["rp"])])
 
 
 func _midday() -> void:

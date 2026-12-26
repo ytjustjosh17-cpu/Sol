@@ -1389,13 +1389,11 @@ func _property(i: int) -> void:
 	var p: Array = Data.property(i)
 	var price := Game.prop_price(i)
 	var rent := Game.rent_quote(i)
-	var can := Game.cash >= price
-	var wait := Plain.wait_fix(ItemsPage.wait_text(price))
-	var need := "Need " + Game.money_short(price - Game.cash) + (" · " + wait if wait != "" else "")
 	Kit.sheet(p[0], "%s%s rent" % [Game.money(rent), "/h" if Kit.desktop else " /h"], [
-		{"text": ("Buy · " + Game.money_short(price)) if can else need, "style": "primary", "disabled": not can, "call": func():
+		Kit.buy_action(price, func():
 			if Game.buy_property(i):
-				Kit.toast("You own " + String(p[0]), true)},
+				Kit.toast("You own " + String(p[0]), true),
+			"Buy", func(c): return Plain.wait_fix(ItemsPage.wait_text(c))),
 		{"text": "Close", "style": "plain"},
 	])
 

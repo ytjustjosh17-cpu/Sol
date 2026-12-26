@@ -3159,6 +3159,11 @@ func load_game() -> void:
 	pip = pip_clean(_field(d, "pip", {}))
 	mega = mega_clean(_field(d, "mega", {}))
 	lf = lf_clean(_field(d, "lf", {}))   # 1.11 (before recalc: the x2 is in income)
+	var lo: Dictionary = lf["open"]
+	var ran := float(_field(d, "saved_at", 0.0)) - float(lo.get("at", 0.0))
+	if not lo.is_empty() and ran > -1.0 and ran < Data.LF_MIN_S:
+		lo["full"] = false   # r12: cut off this early, leaving was free: the time the app was closed took rank points
+		lo["late"] = false
 	clamp_buffs(float(_field(d, "saved_at", 0.0)))
 	unlocks = unlocks_clean(_field(d, "unlocks", {}))
 	recordings = _recs_clean(_field(d, "recordings", []))
