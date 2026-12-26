@@ -122,6 +122,8 @@ func _run() -> void:
 		await _double_tap()
 		await _sideways_card()
 		await _sold_company()
+	await _r12_away_double()
+	await _r12_reset_sun()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -551,6 +553,64 @@ func _rebirth_title() -> void:
 	g.rebirth = rb
 	g.cash = cash_was
 	g._rb_cache = {}
+
+
+func _r12_mid_game() -> void:
+	main._clear_stack()
+	g.reset_game(true)
+	g.unlock_all()
+	g.ui["guide_done"] = true
+	g.cash = 1.0e5
+	for id in ["shop", "shipping", "taxi"]:
+		g.open_business(id, "Sam's " + id)
+		g.biz[id]["units"] = 2
+	g.cash = 1.0e5
+	g.recalc()
+
+
+func _r12_away_double() -> void:
+	## r12: the away card closes under a double tap on its button: the second
+	## tap bought the PC or a company unit.
+	for sz in ([Vector2i(1440, 900), Vector2i(1280, 720)] if desk else [Vector2i(390, 844), Vector2i(360, 640), Vector2i(844, 390)]):
+		for mode in ["Claim", "Got it"]:
+			while kit.close_top():
+				await _settle(0.3)
+			root.size = sz
+			_r12_mid_game()
+			main.show_page(1)
+			await _settle(0.3)
+			g.apply_offline(7200.0)
+			if mode == "Got it":
+				g.claim_all()
+			main.show_page(0)
+			g.flush_changes()
+			await _settle(1.6)
+			var e = main._pages[0]
+			var p: Vector2 = e._away_btn.get_global_rect().get_center()
+			var firms := str(g.biz.values().map(func(x): return [x["units"], x["stage"]]))
+			var c0: float = g.cash
+			var on: bool = e._away_btn.is_visible_in_tree()
+			await _tap(p)
+			await create_timer(0.12).timeout
+			await _tap(p)
+			await _settle(0.8)
+			_ok(on and not g.away_unseen and not g.pc_owned() and g.cash >= c0 and str(g.biz.values().map(func(x): return [x["units"], x["stage"]])) == firms and main._stack.is_empty() and main._current == 0,
+				"away card at %d x %d: a double tap on %s buys and opens nothing (PC %s, spent £%d)" % [sz.x, sz.y, mode, g.pc_owned(), int(maxf(0.0, c0 - g.cash))])
+			_ok(e.find_child("TapShield", false, false) == null, "and the spot takes taps again after")
+
+
+func _r12_reset_sun() -> void:
+	## r12: Reset: a sun that was waiting stays behind with the old game.
+	_r12_mid_game()
+	main._clear_stack()
+	main.show_page(0)
+	await _settle(0.6)
+	var suns := func() -> int: return main._pages[0].find_child("TowerCard", true, false).get_children().filter(func(c): return c.has_method("_catch") and not c.is_queued_for_deletion()).size()
+	var suns0: int = suns.call()
+	main._sun_pending = true
+	g.reset_game()
+	main._show_sun()
+	_ok(suns0 == 0 and main._current == 0 and main._stack.is_empty() and suns.call() == 0 and not main._sun_pending, "a waiting golden sun doesn't follow you into a new game")
 
 
 func _goal_cards() -> void:

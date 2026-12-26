@@ -15058,6 +15058,13 @@ func lf_long_enough() -> bool:
 	return t >= Data.LF_MIN_S or t < -1.0
 
 
+func lf_wait(s: float) -> void:
+	## r12: time on "Leave match?" doesn't age the open match.
+	var o: Dictionary = lf.get("open", {})
+	if s > 0.0 and float(o.get("at", 0.0)) > 0.0:
+		o["at"] = float(o["at"]) + s
+
+
 func lf_quit_cost(diff: String) -> int:
 	## The rank points a loss costs on the picked map, by quitting as much as
 	## by coming last (the map can't change while a match is open).

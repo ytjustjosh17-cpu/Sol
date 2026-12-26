@@ -913,13 +913,15 @@ func _desk_go(list: String, id: String) -> void:
 
 
 class GoalsClaims extends ClaimList:
-	## The Goals page's "To claim": calendar gifts and monthly goals have
-	## their own Claim on this page, so they aren't listed twice.
+	## The Goals page's "To claim": calendar gifts and this month's goals have
+	## their own Claim on this page, so they aren't listed twice. (r12: last
+	## month's have no row any more: hidden here too, nothing could claim them.)
 	func _mine() -> Array:
 		var out: Array = []
+		var month: Array = Game.monthly.get("tasks", []).map(func(t): return String(t.get("key", "")))
 		for r in super():
 			var k := String(r.get("key", ""))
-			if not k.begins_with("cal:") and not k.begins_with("goal:monthly:"):
+			if not k.begins_with("cal:") and not month.has(k):
 				out.append(r)
 		return out
 

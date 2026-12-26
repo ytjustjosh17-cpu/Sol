@@ -1239,6 +1239,8 @@ var _sun_pending := false
 
 func _show_sun() -> void:
 	## The sun only appears on the Earn tab; it waits there if you're elsewhere.
+	if Game.biz.is_empty():
+		_sun_pending = false   # r12: Reset: the old game's sun floated into the new one (none come before a company)
 	if not _sun_pending or _current != 0 or not _stack.is_empty():
 		return
 	_sun_pending = false

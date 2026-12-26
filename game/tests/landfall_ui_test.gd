@@ -309,6 +309,8 @@ func _run() -> void:
 	await _finish(app)
 	await _leave()
 	await _abandoned()
+	await _r12_double_back()
+	await _r12_question()
 	await _big_match()
 	await _size_and_speed()
 	await _stale()
@@ -715,6 +717,89 @@ func _abandoned() -> void:
 	g.lf_abandon()
 	g.lf["rp"] = 0
 	await _close(app)
+
+
+func _r12_double_back() -> void:
+	## r12: a double tap on Profile's Back (and the end card's Home on a small
+	## phone) landed its second tap on Play: a match started.
+	var app = await _open()
+	var p0 := _played()
+	app.go_profile()
+	await _unheld(app)
+	app.go_home()
+	app.play_b.pressed.emit()   # the second tap, as Play slides under it
+	await _settle(0.3)
+	_ok(app.phase == "home" and _played() == p0 and g.lf_open().is_empty(), "a double tap on Back stays on Home (%s, %d played)" % [app.phase, _played() - p0])
+	await _unheld(app)
+	await _click(app.play_b)
+	_ok(app.phase == "play" and _played() == p0 + 1, "and Play still starts one a moment later")
+	# Its Start stayed live under "Leave match?" and ran the match behind it.
+	while app.tip_i >= 0:
+		app.next_tip()
+	await _unheld(app)
+	_ok(app._picking() and app.back_first() and app.leave_box.visible, "(setup) the question comes up during the start pick")
+	await _settle(0.2)
+	_ok(not app.pick_box.is_visible_in_tree(), "the pick's Start goes while the question is up")
+	app._on_pick_start()
+	await _settle(0.5)
+	_ok(app.sim.paused and app._picking() and app.sim.elapsed() <= 0.0, "and can't run the match behind it")
+	app.keep_playing()
+	await _settle(0.3)
+	_ok(app.pick_box.is_visible_in_tree() and not app.sim.paused, "Keep playing brings the pick back")
+	# Their second tap lands on the map (or the button under it): it waits.
+	await _unheld(app)
+	app._on_pick_start()
+	_ok(not app._picking() and app.held(), "a double tap on Start never sends troops")
+	await _unheld(app)
+	while app.tip_i >= 0:
+		app.next_tip()
+	app.back_first()
+	await _unheld(app)
+	app.keep_playing()
+	_ok(app.held(), "nor on Keep playing")
+	await _unheld(app)
+	for i in 400:
+		app.sim.step()   # some match to replay
+	app.strike_mode = true
+	app.view.set_strike(true)
+	app.finish()
+	await _settle(0.2)
+	_ok(app.phase == "end" and not app.view.strike_mode and not app.strike_mode, "an armed strike's ring goes when the match ends")
+	await _unheld(app)
+	app.start_replay()
+	await _settle(0.6)
+	var ran: bool = app.replaying
+	app._end_replay()
+	_ok(ran and app.held(), "a double tap on Skip doesn't run the replay again (%s)" % ran)
+	app.phase = "home"
+	g.lf_abandon()
+	await _close(app)
+
+
+func _r12_question() -> void:
+	## r12: "Leave match?" named no cost, then took rank points if you looked
+	## away long enough before pressing Leave.
+	var app = await _open()
+	g.lf["rp"] = 40
+	g.lf["plays"] = 0
+	app.start_match("normal", app.play_b)
+	await _unheld(app)
+	while app.tip_i >= 0:
+		app.next_tip()
+	(g.lf["open"] as Dictionary)["at"] = g.now() - Data.LF_MIN_S + 1.5
+	app.back_first()
+	_ok(app.leave_box.visible and not app.leave_l.text.contains("costs"), "\"Leave match?\" just before %d s names no cost" % int(Data.LF_MIN_S))
+	await _settle(2.5)
+	_ok(app.leave_cost() == 0, "waiting on it costs nothing (%d)" % app.leave_cost())
+	app.leave_match()
+	if not desk:
+		var under: int = main._stack.size()
+		shell.open_app("notes" if PcApi.installed("notes") else "landfall")   # the second tap, on the icon behind
+		_ok(main._stack.size() <= under, "a double tap on Leave opens nothing behind it")
+	await _settle(0.8)
+	_ok(g.lf_open().is_empty() and int(g.lf["rp"]) == 40, "and Leave takes what it said: nothing (%d points)" % int(g.lf["rp"]))
+	g.lf["rp"] = 0
+	main.set("_last_push_ms", -100000)
 
 
 func _big_match() -> void:
@@ -2653,7 +2738,7 @@ func _end_extras(app) -> void:
 	await _shot("replay")
 	await _click(app.replay_done_b)
 	_ok(not app.replaying and app.card.visible and not app.view.replay_on and not app.replay_box.visible, "Skip goes back to the end card")
-	await _settle(0.3)
+	await _unheld(app)
 	await _click(app.replay_b)
 	for k in 20:
 		app._tick_replay(1.0)
