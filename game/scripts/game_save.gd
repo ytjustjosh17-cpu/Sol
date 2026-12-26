@@ -1827,6 +1827,7 @@ func _reset_state() -> void:
 	deal = {}
 	ui = {}
 	streak = 0
+	badge_new = ""
 	streak_day = -1
 	sun_wait = 900.0
 	_auto_acc = 0.0
