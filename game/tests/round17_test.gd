@@ -22,9 +22,16 @@ func _run() -> void:
 	g.set_process(false)   # the clock jumps: only opening Sol moves the game on
 	_last_evening()
 	_first_night()
+	_event_day_evening()
+	_event_day_night()
+	_todays_goal_is_todays()
 	await _badge_toast()
 	_new_year()
 	_season_end()
+	await _rivals_once()
+	_records_kept()
+	_achievements_once()
+	await _two_weeks()
 	g.test_clock_s = 0.0
 	g.set_process(true)
 	_wipe_slots()
@@ -199,3 +206,252 @@ func _season_end() -> void:
 	_ok(not g.weekly_tasks().any(func(t): return t["done"]) and g.week_left() > 6.9 * 86400.0, "season end: a new week's goals")
 	for k in due.keys():
 		_ok(is_equal_approx(g.claim(k), due[k]) and g.reward_for(k).is_empty() and g.claim(k) == 0.0, "season end: %s pays what it said, once" % k)
+
+
+func _event_day(dp: int, short: int, y := 2027, mo := 4, d := 14, h := 20) -> Dictionary:
+	## Day `dp` played, begun, with all of its event met but `short` expansions.
+	_new_game(y, mo, d, h)
+	g.counters["days_played"] = float(dp)
+	g.counters["w1_day"] = -1.0
+	g.advance(0.2)
+	var ev: Dictionary = g.week_event()
+	for i in 3:
+		g.counters["w1_s%d" % i] = 0.0
+	ev = g.week_event()
+	for i in 3:
+		var id := String(ev["goals"][i][0])
+		g.counters["w1_b%d" % i] = g.metric(id) - float(ev["goals"][i][1]) + (float(short) if id == "expansions" else 0.0)
+	return ev
+
+
+func _event_day_evening() -> void:
+	## An expansion done at 22:00 on a one-day event's day with Sol shut pays its
+	## reward, once; one done after midnight doesn't.
+	for dp in [5, 10, 17]:
+		for it in [[2.0, true], [6.0, false]]:
+			var ev := _event_day(dp, 1)
+			var key := String(ev["key"])
+			_ok(ev["goals"].any(func(x): return x[0] == "expansions"), "event day %d: asks for expansions" % dp)
+			_build_for("taxi", it[0])
+			g.advance(0.2)
+			_ok(g.reward_for(key).is_empty(), "event day %d: not won at 20:00" % dp)
+			var paid := []
+			var hear := func(sc, _t, v): if sc == "week": paid.append([v, g.reward_income() * float(ev["hours"])])
+			g.goal_done.connect(hear)
+			_shut_until(2027, 4, 15, 9)
+			g.goal_done.disconnect(hear)
+			var r: Dictionary = g.reward_for(key)
+			_ok(r.is_empty() != it[1], "event day %d: a build of %s h: %s" % [dp, it[0], "paid" if it[1] else "not paid"])
+			if not it[1]:
+				continue
+			var pay := float(r.get("amount", 0.0))
+			_ok(paid.size() == 1 and is_equal_approx(pay, float(paid[0][0])) and is_equal_approx(pay, float(paid[0][1])), "event day %d: its own hours of income then, told once" % dp)
+			_ok(is_equal_approx(g.claim(key), pay), "event day %d: claimed" % dp)
+			_build_for("shop", 1.0)
+			_shut_until(2027, 4, 15, 12)
+			_ok(g.reward_for(key).is_empty() and g.claim(key) == 0.0, "event day %d: once only" % dp)
+	# Won in play, then opened the next day with another build done: once only.
+	var ev2 := _event_day(5, 0)
+	g.advance(0.2)
+	_ok(g.claim(String(ev2["key"])) > 0.0, "event day: won in play")
+	_build_for("taxi", 2.0)
+	_shut_until(2027, 4, 15, 9)
+	_ok(g.reward_for(String(ev2["key"])).is_empty(), "event day: a build after the win pays nothing more")
+	# Several days later it is still that day's.
+	var ev3 := _event_day(5, 1)
+	_build_for("taxi", 2.0)
+	_shut_until(2027, 4, 20, 9)
+	_ok(not g.reward_for(String(ev3["key"])).is_empty(), "event day: opened five days later, still paid")
+
+
+func _event_day_night() -> void:
+	## Done after midnight, before Sol is opened: for today's event, once.
+	_new_game(2027, 4, 14, 20)
+	g.counters["days_played"] = 4.0
+	_build_for("taxi", 6.0)
+	_build_for("shop", 7.0)
+	_build_for("food", 2.0)
+	_shut_until(2027, 4, 15, 9)
+	_ok(g.days_played() == 5 and g.week_have(0) == 2.0, "event day: two builds done since midnight count, yesterday's doesn't (%s)" % g.week_have(0))
+	g.advance(0.2)
+	_ok(g.week_have(0) == 2.0, "event day: and once only")
+
+
+func _todays_goal_is_todays() -> void:
+	## A goal of today's that an overnight build finishes isn't yesterday's.
+	for city in [true, false]:
+		var key := ""
+		if city:
+			_new_game(2027, 9, 7, 20)   # Harvest Fair: expansions and goals
+			key = str(_city_short(1))
+			g.counters["ev_b1"] = float(g.counters["ev_b1"]) + 1.0
+		else:
+			key = String(_event_day(17, 1)["key"])   # Builders' day: expansions and a goal
+			g.counters["w1_b2"] = float(g.counters["w1_b2"]) + 1.0
+		var before: float = g.metric("goals")
+		_build_for("taxi", 2.0)
+		g.daily = {"day": g._today() + 1, "tasks": [{"id": "expand", "text": "Finish 1 expansion", "goal": 1, "progress": 0, "done": false, "money": false}]}
+		if city:
+			_shut_until(2027, 9, 8, 9)
+			_ok(g.metric("goals") == before + 1.0 and not g.city_won(int(key)), "city event: today's goal doesn't win it")
+		else:
+			_shut_until(2027, 4, 15, 9)
+			_ok(g.metric("goals") == before + 1.0 and g.reward_for(key).is_empty(), "event day: today's goal doesn't win it")
+
+
+func _toasts_in(sec: float) -> Array:
+	## Every toast in the next moments, each once.
+	var out: Array = []
+	for i in int(sec * 10.0):
+		await create_timer(0.1).timeout
+		var all: Array = kit._toast_q.map(func(q): return String(q[0]))
+		if kit._toast != null and is_instance_valid(kit._toast):
+			all.push_front(String(kit._toast.get_meta("text", "")))
+		for t in all:
+			if not out.has(t):
+				out.append(t)
+	return out
+
+
+func _rivals_once() -> void:
+	## As before: a rival is passed once, with the place the Rivals page shows.
+	_new_game(2027, 1, 6, 12)
+	g.counters["rivals"] = 0.0
+	var got: Array = []
+	var f := func(i): got.append(i)
+	g.rival_beaten.connect(f)
+	g.biz = {}
+	g.cash = float(Data.RIVALS[1][2]) + 1.0
+	g.recalc()
+	g._check_rivals()
+	_ok(got == [0, 1], "rivals: both passed are told (%s)" % str(got))
+	var page: RivalsPage = load("res://scripts/rivals_page.gd").new()
+	var rows: Array = page._sorted(g.net_worth())
+	page.free()
+	var me := 0
+	for i in rows.size():
+		if rows[i]["me"]:
+			me = i + 1
+	var said: Array = await _toasts_in(1.0)
+	_ok(said.any(func(t): return String(t) == "Passed %s · now #%d" % [Data.RIVALS[1][0], me]), "rivals: the toast's place is the page's #%d (%s)" % [me, str(said)])
+	g.cash = 10.0
+	g._check_rivals()
+	_ok(g.rivals_beaten() == 2, "rivals: stay passed when you spend")
+	g.cash = float(Data.RIVALS[1][2]) + 1.0
+	g._check_rivals()
+	_shut_until(2027, 1, 7, 12)
+	g._check_rivals()
+	_ok(got.size() == int(g.counters["rivals"]) and g.rivals_beaten() >= 2, "rivals: none told twice, over a night too")
+	g.rival_beaten.disconnect(f)
+
+
+func _records_kept() -> void:
+	## As before: a day's money starts again at midnight, a record keeps its day.
+	_new_game(2026, 12, 31, 12)
+	g.counters["day_earned"] = 0.0
+	g.counters["best_day"] = 0.0
+	g._day_add(5.0e15)
+	var at := float(g.counters["best_day_at"])
+	g._record("best_tap", 7.0e12)
+	_shut_until(2027, 1, 1, 9)
+	_ok(float(g.counters["day_earned"]) < 5.0e15, "records: a new day starts from nothing")
+	var by := {}
+	for r in g.records():
+		by[r[0]] = r
+	_ok(by["Best day"][1] == 5.0e15 and absf(by["Best day"][2] - at) < 1.0, "records: the best day stays 31 December's (%s at %s, was %s)" % [by["Best day"][1], by["Best day"][2], at])
+	_ok(int(g.local_date(at)["day"]) == 31 and int(g.local_date(at)["year"]) == 2026, "records: with its own date")
+	_ok(by["Biggest tap"][1] == 7.0e12, "records: the biggest tap is kept")
+	_ok(int(by["Longest streak"][1]) == 2 and int(g.local_date(float(by["Longest streak"][2]))["day"]) == 1, "records: the streak grew on the 1st")
+
+
+func _achievements_once() -> void:
+	## As before: each is given once, waits at its price and is never given again.
+	_new_game(2027, 1, 6, 12)
+	g._check_achievements()
+	var due := {}
+	for r in g.rewards:
+		if String(r["key"]).begins_with("ach:"):
+			due[r["key"]] = float(r["amount"])
+	_ok(due.size() >= 10, "achievements: a grown game has some (%d)" % due.size())
+	_shut_until(2027, 1, 7, 12)
+	g._check_achievements()
+	var same := true
+	for k in due.keys():
+		same = same and is_equal_approx(float(g.reward_for(k).get("amount", -1.0)), due[k]) and is_equal_approx(g.claim(k), due[k])
+	_ok(same, "achievements: all wait overnight and pay what they said")
+	_shut_until(2027, 1, 8, 12)
+	g._check_achievements()
+	_ok(due.keys().all(func(k): return g.reward_for(k).is_empty()), "achievements: none comes back")
+
+
+func _labels(n: Node, out: Array) -> Array:
+	for c in n.get_children():
+		if c is CanvasItem and not (c as CanvasItem).visible:
+			continue
+		if (c is Label or c is Button) and String(c.text).strip_edges() != "":
+			out.append(String(c.text))
+		_labels(c, out)
+	return out
+
+
+func _two_weeks() -> void:
+	## Days 1 to 14 over New Year, Sol shut every night: the Goals page says
+	## the right event, what waits outlives a reopen, and claiming pays its total.
+	_new_game(2026, 12, 26, 10)
+	g.claim_all()
+	var bad: Array = []
+	for i in 14:
+		if i > 0:
+			g.save_game()
+			_clock(2026, 12, 26, 10)
+			g.test_clock_s += float(i) * 86400.0
+			g.load_game()
+			g.advance(0.2)
+		if g.days_played() != i + 1:
+			bad.append("day %d counted as %d" % [i + 1, g.days_played()])
+		for k in 310:
+			g._tap_tokens = 5.0
+			g.tap()
+		for k in 2:
+			g.catch_sun()
+		for id in ["taxi", "shop", "food", "gym"]:
+			if g.can_expand(id):
+				_build_for(id, -0.001)
+		for k in 2:
+			g._bump("deals")
+			g._task_progress("deal", 1)
+			g.boosts_used += 1
+			g._task_progress("boost", 1)
+		g.advance(0.2)
+		var was := {}
+		for r in g.rewards:
+			was[r["key"]] = float(r["amount"])
+		g.save_game()
+		g.load_game()
+		if g.load_notice != "":
+			bad.append("day %d: %s" % [i + 1, g.load_notice])
+		for k in was.keys():
+			if not is_equal_approx(float(g.reward_for(k).get("amount", -1.0)), was[k]):
+				bad.append("day %d: %s lost on reopening" % [i + 1, k])
+		var page = load("res://scripts/goals_page.gd").new()
+		main.add_child(page)
+		await create_timer(0.3).timeout
+		page.refresh()
+		var said := " | ".join(_labels(page, []))
+		page.queue_free()
+		if OS.get_environment("R17_SAY") != "":
+			print("day %d: %s" % [i + 1, said])
+		var ev: Dictionary = g.week_event()
+		var city: Dictionary = g.city_event()
+		if not ev.is_empty() and city.is_empty() and not said.contains(String(ev["name"])):
+			bad.append("day %d: %s isn't on Goals" % [i + 1, ev["name"]])
+		if (ev.is_empty() or bool(ev["won"])) and not said.contains(String(city.get("name", "Next: New Year Lights" if i < 7 else "Next: Lantern Week"))) and city.size() > 0:
+			bad.append("day %d: the city event isn't on Goals" % (i + 1))
+		var total := 0.0
+		for r in g.rewards:
+			total += float(r["amount"])
+		var c0: float = g.cash
+		var got: float = g.claim_all()
+		if not is_equal_approx(got, total) or absf(g.cash - c0 - total) > total * 1.0e-6 + 0.01 or not g.rewards.is_empty():
+			bad.append("day %d: %s waited, %s paid" % [i + 1, total, got])
+	_ok(bad.is_empty(), "two weeks: every day right (%s)" % str(bad))
