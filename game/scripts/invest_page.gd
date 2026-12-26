@@ -101,6 +101,7 @@ static func desk_section(kind: String) -> Page:
 
 
 func build() -> void:
+	Game.game_reset.connect(func(): _sorted.clear())   # r18: "Yours" listed what the last game held
 	if Kit.desktop:
 		Plain.top_fade(self)   # a soft edge under the header once scrolled
 		_build_desk()
