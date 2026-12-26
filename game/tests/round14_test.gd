@@ -1,4 +1,4 @@
-extends "res://tests/round12_test.gd"
+extends "res://tests/round13_test.gd"
 ## Round 14: time away, dates, copies and My PC apps in use. Each check failed
 ## before its fix.
 ##   godot --headless --path game -s res://tests/round14_test.gd               (phone)
@@ -25,6 +25,12 @@ func _run() -> void:
 	await _pc_changes_kept()
 	await _icons_keep_cells()
 	await _studio_promote()
+	await _rounds_come_back()
+	await _late_cloud()
+	await _x2_past_midnight()
+	if kit.desktop:
+		await _match_asks_on_restore()
+	_wipe_slots()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -304,3 +310,194 @@ func _upload() -> void:
 	g._run_videos(20000.0)
 	g.upload_video(int(g.videos[-1]["id"]), 0, 0)
 	g._run_videos(3000.0)
+
+
+const Cloud = preload("res://tests/money_pc_test.gd")
+
+
+func _casino_game() -> void:
+	g.reset_game()
+	_grown()
+	g.cash = 1.0e9
+	for nd in ["u_casino", "u_tables"]:
+		g.grant_node(nd)
+	g.recalc()
+	g.buy_chips(1.0e6)
+	g.casino["chips"] = 1.0e6
+
+
+func _copy_of(at: float) -> Dictionary:
+	## The newest older copy of the game that began at `at`.
+	for c in g.older_copies():
+		var d = JSON.parse_string(FileAccess.get_file_as_string(String(c["path"])))
+		if d is Dictionary and absf(float(d.get("started_at", 0.0)) - at) < 0.5:
+			return c
+	return {}
+
+
+func _rounds_come_back() -> void:
+	## A game ended by a reset, brought back from Older copies, had lost the
+	## free spins it paid for and its Tower climb, without a word. None can be
+	## played twice.
+	_wipe_slots()
+	g.test_clock_s = 0.0
+	g.restore_guard = true
+	_casino_game()
+	g.started_at -= 5000.0
+	var lob = await _lobby()
+	var pg = await _table(lob, "tower")
+	pg._bet.value = 1.0e5
+	pg._bet._chose()
+	pg._on_go()
+	var pick := func(pg) -> void:
+		var r: Dictionary = g.ui["tower_round"]
+		for b in 5:
+			if not (r["layout"][int(r["step"])] as Array).has(b):
+				pg._on_pick(b)
+				return
+	pick.call(pg)
+	_leave(lob)
+	await create_timer(0.8).timeout
+	lob = await _lobby()
+	pg = await _table(lob, "classic")
+	pg.buy_bonus(1000.0)
+	await create_timer(0.5).timeout
+	_leave(lob)
+	await create_timer(0.8).timeout
+	var spins: int = g.waiting_spins()
+	var at: float = g.started_at
+	_ok(spins > 0 and int(g.ui["tower_round"]["step"]) == 1, "older copy: (setup) %d free spins and a climb wait" % spins)
+	OS.delay_msec(30)
+	g.save_game()
+	g.reset_game()
+	_ok(g.waiting_spins() == 0 and not g.ui.has("tower_round"), "older copy: (setup) a reset starts with none")
+	var cp := _copy_of(at)
+	_ok(not cp.is_empty() and String(cp["why"]) == "" and g.restore_copy(String(cp["path"])), "older copy: the game comes back (%s)" % g.restore_error)
+	_ok(g.waiting_spins() == spins and g.ui.has("tower_round") and int(g.ui["tower_round"]["step"]) == 1, "older copy: with its free spins and its climb (%d spins)" % g.waiting_spins())
+	# One more pick, or one free spin: a copy from before it is no way back.
+	var kept := "user://kept-round.json"
+	for what in ["pick", "free spin"]:
+		OS.delay_msec(30)
+		g.save_game()
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(g.SAVE_PATH), ProjectSettings.globalize_path(kept))
+		OS.delay_msec(30)
+		lob = await _lobby()
+		pg = await _table(lob, "tower" if what == "pick" else "classic")
+		if what == "pick":
+			pick.call(pg)
+		else:
+			if g.waiting_spins() == spins:
+				pg._free_spin()
+		_leave(lob)
+		await create_timer(0.8).timeout
+		g.save_game()
+		g.reset_game()
+		_ok(not g.restore_copy(kept) and g.restore_error.contains("bet"), "older copy: from before a %s, refused after a reset too (%s)" % [what, g.restore_error])
+		cp = _copy_of(at)
+		g.restore_copy(String(cp.get("path", "")))
+	g.restore_guard = false
+
+
+func _late_cloud() -> void:
+	## A cloud code can take 20 seconds to answer: "Restore?" opened over a
+	## casino table begun meanwhile, and its round paid into the other game.
+	_wipe_slots()
+	var cs = root.get_node("CloudSync") if root.has_node("CloudSync") else CloudSync.me
+	var was = cs._net
+	var fake = Cloud.FakeCloud.new()
+	cs.add_child(fake)
+	cs._net = fake
+	fake.finished.connect(cs._on_finished)
+	_casino_game()
+	g.started_at -= 9000.0
+	Cloud.FakeCloud.held = {"ABCDEFGHJK": {"data": g.backup_code(), "n": 1, "id": "b"}}
+	_casino_game()
+	for moves in [false, true]:
+		while kit.close_top():
+			await create_timer(0.3).timeout
+		main.set("_last_push_ms", -100000)
+		main._clear_stack()
+		main.show_page(4)
+		await create_timer(0.8).timeout
+		fake.wait = 2.5
+		kit._toast_q.clear()
+		SavesPage._cloud_fetch("ABCDEFGHJK")
+		if moves:
+			var lob = await _lobby()
+			await _table(lob, "classic")
+		await create_timer(3.0).timeout
+		var asks: bool = not kit._stack.is_empty()
+		if moves:
+			var said: String = str(kit._toast_q) + (String(kit._toast.get_meta("text", "")) if kit._toast != null and is_instance_valid(kit._toast) else "")
+			_ok(not asks and said.contains("Try again from Saves"), "cloud: an answer that comes at a casino table opens nothing, and says so")
+		else:
+			_ok(asks, "cloud: still on the page, it asks as before")
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	cs._net = was
+	fake.queue_free()
+	Cloud.FakeCloud.held = {}
+
+
+func _match_asks_on_restore() -> void:
+	## PC: a copy, a code or a reset closed a Landfall match in play without
+	## the question another saved game asks, and it cost rank points later.
+	_wipe_slots()
+	g.reset_game()
+	_grown()
+	g._pc_grant(["landfall"])
+	g.save_game()
+	g.keep_copy_now()
+	var code: String = g.backup_code()
+	await create_timer(0.5).timeout
+	var app = await _landfall()
+	var at: float = g.started_at
+	var asks := {
+		"an older copy": ["Restore", func(): pass],
+		"a code": ["Replace", func(): MoveDevice.ask_restore(code)],
+		"a reset": ["Reset", func(): load("res://scripts/settings_page.gd").new()._on_reset()],
+	}
+	for what in asks.keys():
+		if what == "an older copy":
+			var sp = load("res://scripts/saves_page.gd").new()
+			sp._ask_copy({"path": "user://none.json", "at": g.now(), "worth_now": 0.0})
+			g.restore_error = "untouched"
+		else:
+			(asks[what][1] as Callable).call()
+		await create_timer(1.0).timeout
+		_press_btn(String(asks[what][0]))
+		await create_timer(0.8).timeout
+		_ok(app.leave_box.visible and g.started_at == at and not g.lf_open().is_empty(), "landfall: %s asks \"Leave match?\" first" % what)
+		if app.leave_box.visible:
+			app.keep_playing()
+		while kit.close_top():
+			await create_timer(0.3).timeout
+
+
+func _press_btn(text: String) -> void:
+	for b in kit.find_children("*", "Button", true, false):
+		if b.text == text and b.is_visible_in_tree():
+			b.pressed.emit()
+			return
+
+
+func _x2_past_midnight() -> void:
+	## Landfall's result card went on promising the x2 midnight had taken.
+	_wipe_slots()
+	g.reset_game()
+	_grown()
+	g._pc_grant(["landfall"])
+	while not kit.desktop and not main._stack.is_empty():
+		main.pop()
+		await create_timer(0.6).timeout
+	var app = await _landfall()
+	(g.lf["open"] as Dictionary)["at"] = g.now() - 300.0
+	app.sim._over = true
+	app.sim._win[1] = 1
+	app.sim._winner = 1
+	app.sim._reason = "share"
+	await create_timer(1.0).timeout
+	_ok(app.phase == "end" and app.boost_won_l.visible and g.lf_boost_have(), "landfall: a win's card says the x2 waits on Home")
+	g.lf["b_day"] = int(g.lf["b_day"]) - 1   # midnight
+	await create_timer(1.5).timeout
+	_ok(not app.boost_won_l.visible, "landfall: after midnight the card stops saying so")

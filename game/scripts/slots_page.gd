@@ -297,6 +297,7 @@ func _free_spin() -> void:
 	if _free_left <= 0:
 		return   # r12: the wait after coming back played one more after yours had used the last
 	_free_left -= 1
+	Game._guard_strict()   # r14: no older copy brings this spin back
 	_spin_auto = false
 	var res := math.spin(_free_line, true)
 	# The count (with any spins just won) and the total go to disk with the

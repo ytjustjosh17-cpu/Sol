@@ -1330,7 +1330,7 @@ func _fit_overlays() -> void:
 		chal_l.visible = chal_l.text != ""
 		story_l.visible = true
 		reason_l.visible = true
-		boost_won_l.visible = bool(paid.get("boost", false))
+		boost_won_l.visible = _boost_waits()
 		chart.custom_minimum_size.y = clampf(s.y * 0.2, 64.0, 120.0)
 		card.reset_size()
 		card.position = ((s - card.size) * 0.5).max(Vector2(m, m * 0.5))
@@ -1490,6 +1490,13 @@ func refresh_app() -> void:
 		_refresh_home()
 	elif phase == "play":
 		_refresh_hud()
+	elif phase == "end":
+		boost_won_l.visible = boost_won_l.visible and _boost_waits()
+
+
+func _boost_waits() -> bool:
+	## r14: the x2 goes when the day ends: the card promised it past midnight.
+	return bool(paid.get("boost", false)) and Game.lf_boost_have()
 
 
 func _on_pick_map(id: String) -> void:
@@ -2752,7 +2759,7 @@ func finish() -> void:
 	bonus_won_l.text = "First win today +%s" % Game.money_short(bonus)
 	bonus_won_l.visible = bonus > 0.0
 	boost_won_l.text = "You earned x2 income: start it on Home"
-	boost_won_l.visible = bool(paid.get("boost", false))
+	boost_won_l.visible = _boost_waits()
 	_xp_lines()
 	_story(n)
 	view.fit_view()   # the card sits over the whole map

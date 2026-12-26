@@ -144,6 +144,8 @@ static func _file_loaded(text: String) -> void:
 	Kit.alert("Load this game?", "Replaces your progress here with the game in the file.", [
 		{"text": "Cancel", "style": "secondary", "default": true},   # r6: Enter never replaces the game
 		{"text": "Load", "style": "primary", "call": func():
+			if match_asks():
+				return
 			if Game.restore_code(text):
 				Kit.haptic("success")
 				Kit.toast("Game loaded", true)
@@ -304,7 +306,12 @@ static func choose_sheet() -> void:
 	Kit.sheet("Which game to keep?", words, [
 		{"text": "Use the cloud's game", "style": "primary", "call": func():
 			# This game stays in Saves > Older copies (Game._restore keeps it).
+			if match_asks():
+				return
+			var from := where()
 			if CloudSync.me.restore(code, func(ok: bool, value: String):
+				if ok and moved_on(from):
+					return
 				if ok and Game.restore_code(value, true, past):   # r6: the cloud's play is newer, though its clock is older than this device's last save
 					CloudSync.adopt(code)
 					Kit.haptic("success")
@@ -400,7 +407,10 @@ static func _cloud_fetch(text: String) -> void:
 		return
 	if _cloud_busy():
 		return
+	var from := where()
 	if CloudSync.me.restore(code, func(ok: bool, value: String):
+		if ok and moved_on(from):
+			return
 		if not ok:
 			Kit.haptic("error")
 			Kit.sheet("Restore from cloud", value, [{"text": "OK", "style": "primary"}])
@@ -409,6 +419,8 @@ static func _cloud_fetch(text: String) -> void:
 		Kit.alert("Restore?", "Replaces your progress here with the game from the cloud.\n\n" + NO_AWAY, [
 			{"text": "Cancel", "style": "secondary", "default": true},
 			{"text": "Restore", "style": "primary", "call": func():
+				if match_asks():
+					return
 				# (Bets made before a game was lost here went with it: they don't hold its cloud save back.)
 				var lost := code == CloudSync.last_code()
 				if Game.restore_code(value, lost or CloudSync.fetched_newer(code), CloudSync.lost_at() if lost else (CloudSync.fell() if CloudSync.fetched_newer(code) else 0.0)):   # r7: newer play under this game's own code
@@ -487,9 +499,7 @@ func _slot_menu(n: int) -> void:
 
 
 func _open(n: int) -> void:
-	# r13: a computer: a Landfall match in play asks first, as quitting does.
-	var m := get_tree().root.get_node_or_null("Main") if is_inside_tree() else null
-	if m != null and m._match_asks(null, true):
+	if match_asks():
 		return
 	var why := Game.switch_slot(n)
 	if why != "":
@@ -500,6 +510,32 @@ func _open(n: int) -> void:
 	# pt4: a game put right on the way in says so, as it does at start.
 	Kit.toast(Game.load_notice if Game.load_notice != "" else "Opened %s" % Game.slot_name(n))
 	_fill()
+
+
+static func match_asks() -> bool:
+	## r13: a computer: a Landfall match in play asks first, as quitting does,
+	## before another game opens (r14: or a copy, a code or a reset).
+	var m := Kit.get_tree().root.get_node_or_null("Main")
+	return m != null and m._match_asks(null, true)
+
+
+static func where() -> String:
+	## The page on show. r14: a cloud answer took up to 20 s, then swapped the
+	## game under a casino table or a match begun meanwhile, whose win went to
+	## the other game. It asks only while you wait where you were.
+	var m := Kit.get_tree().root.get_node_or_null("Main")
+	if m == null:
+		return ""
+	var top: Object = m._stack.back() if not m._stack.is_empty() else null
+	return "%d|%d|%s" % [m._current, m._stack.size(), top.get_script().resource_path if top != null and top.get_script() != null else ""]
+
+
+static func moved_on(from: String) -> bool:
+	if where() == from:
+		return false
+	GameLog.info("cloud", "A game loaded, but the page has changed: not opened")
+	Kit.toast("Your cloud game loaded after you left. Try again from Saves.")
+	return true
 
 
 func _ask_new(n: int) -> void:
@@ -568,6 +604,8 @@ func _ask_copy(cp: Dictionary) -> void:
 	Kit.alert("Restore this copy?", copy_words(cp), [
 		{"text": "Cancel", "style": "secondary", "default": true},
 		{"text": "Restore", "style": "primary", "call": func():
+			if match_asks():
+				return
 			if Game.restore_copy(path):
 				Kit.haptic("success")
 				Kit.toast("Copy restored", true)
