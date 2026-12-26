@@ -52,6 +52,15 @@ static func maybe_start(m: Control) -> void:
 	m.add_child(g)
 
 
+static func restart(m: Control) -> void:
+	## Another game is open now: the card on screen was the last one's.
+	for c in m.get_children():
+		if c is Guide:
+			m.remove_child(c)
+			c.queue_free()
+	maybe_start.call_deferred(m)
+
+
 static func replay() -> void:
 	## Settings > Replay guide: shows again from the first step.
 	Game.ui["guide_done"] = false

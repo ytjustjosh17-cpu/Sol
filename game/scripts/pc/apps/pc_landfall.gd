@@ -371,6 +371,7 @@ func build_app() -> void:
 	if mode not in MODE_IDS or not _unlocked_mode(mode):
 		mode = "ffa"
 	send_pct = Game.lf_send()
+	Game.game_reset.connect(func(): finished = true)   # r13: another game is open: this window's match isn't its own to close
 	content.add_theme_constant_override("separation", 0)
 	# A match still open in Game with no window running it was cut off (the
 	# app closed mid-match without the window going): played, no pay, so
@@ -1045,16 +1046,17 @@ func _build_leave() -> void:
 const SNUG := 3.0            # a build button's side margins
 const LEAVE_HOLD_MS := 700
 var _leave_ms := -100000   # when Back opened "Leave match?"
-var _leave_at := 0.0       # Game's time up to which the question's wait has been given back (0: not asking)
+var _still_at := 0.0       # Game's time up to which a still match's wait has been given back
 
 
-func _asking() -> void:
-	## r12: time spent on "Leave match?" isn't match time. The question named
-	## no cost, and once LF_MIN_S went by behind it Leave took rank points.
-	if _leave_at > 0.0:
-		var t := Game.now()
-		Game.lf_wait(t - _leave_at)
-		_leave_at = t
+func _standing() -> void:
+	## Time the match stands still isn't match time: "Leave match?" (r12), and
+	## a pause, a tip, a pick not begun, another window or app (r13). Leaving a
+	## match played for a second took rank points once LF_MIN_S had gone by.
+	var t := Game.now()
+	if phase == "play" and not finished and _still_at > 0.0 and (not running() or (_pick_waits and _picking())):
+		Game.lf_wait(t - _still_at)
+	_still_at = t
 
 
 func back_first() -> bool:
@@ -1085,7 +1087,7 @@ func back_first() -> bool:
 	var cost := leave_cost()
 	leave_l.text = "Leave match? You'll lose this match." + (" It costs %d rank points." % cost if cost > 0 else "")
 	leave_box.visible = true
-	_leave_at = Game.now()
+	_standing()
 	_leave_ms = Time.get_ticks_msec()
 	feed.visible = false   # the question has the map's middle to itself
 	_refresh_hud()
@@ -1124,8 +1126,7 @@ func keep_playing() -> void:
 	if leave_box == null or not leave_box.visible:
 		return
 	Kit.tick()
-	_asking()
-	_leave_at = 0.0
+	_standing()
 	leave_box.visible = false
 	_shown_ms = Time.get_ticks_msec()   # r12: the map is under the finger now: a double tap sent troops
 	feed.visible = phase == "play"
@@ -1138,8 +1139,7 @@ func keep_playing() -> void:
 func leave_match() -> void:
 	Kit.tick()
 	_leaving = true
-	_asking()
-	_leave_at = 0.0
+	_standing()
 	leave_box.visible = false
 	var pg := _page()
 	if pg != null:
@@ -1731,7 +1731,7 @@ func running() -> bool:
 
 
 func _process(delta: float) -> void:
-	_asking()
+	_standing()
 	if phase == "home":
 		if Game.lf_boost_active() and is_visible_in_tree():
 			_home_acc += delta

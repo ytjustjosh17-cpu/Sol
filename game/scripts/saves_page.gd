@@ -487,6 +487,10 @@ func _slot_menu(n: int) -> void:
 
 
 func _open(n: int) -> void:
+	# r13: a computer: a Landfall match in play asks first, as quitting does.
+	var m := get_tree().root.get_node_or_null("Main") if is_inside_tree() else null
+	if m != null and m._match_asks(null, true):
+		return
 	var why := Game.switch_slot(n)
 	if why != "":
 		Kit.haptic("error")

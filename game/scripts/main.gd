@@ -169,6 +169,7 @@ func _ready() -> void:
 	dt.timeout.connect(_update_badges)
 	dt.timeout.connect(_show_sun)
 	add_child(dt)
+	Game.game_reset.connect(_on_other_game)
 	Game.golden_sun.connect(func():
 		_sun_pending = true
 		_show_sun())
@@ -1235,6 +1236,18 @@ func _sync_back() -> void:
 
 var _deal_open := false
 var _sun_pending := false
+
+
+func _on_other_game() -> void:
+	## r13: a reset, a restore or another saved game: the old game's sun and
+	## guide card stay behind, and a game still in its guide shows its own.
+	_sun_pending = false
+	var card = _pages[0].find_child("TowerCard", true, false) if not _pages.is_empty() and _pages[0] != null else null
+	if card != null:
+		for ch in card.get_children():
+			if ch.has_method("_catch"):
+				ch.queue_free()
+	Guide.restart(self)
 
 
 func _show_sun() -> void:
