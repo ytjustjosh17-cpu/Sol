@@ -246,6 +246,19 @@ Calm play is unchanged. Crypto boom's and Hands off's leases no longer lose 15% 
 
 **Event days** (`Data.EVENT_DAYS`): the 3rd, 5th and 7th day of every seven played from day 8, `EVENT_DAY_REWARD_H` (1) hour of reward income each, so at most 3 hours a week. The robot wins about 10 events in 40 days (week one's included). Completion 90%, first time, same nine seeds: day 19.8 before, 19.8 after (18.9 to 20.3 before, 19.3 to 20.3 after).
 
+## Round 17: event days count what finished while Sol was shut (robot before and after)
+
+An expansion that finished on an event day with Sol shut now counts for that day (its reward is paid once, at the next open), and ones done since midnight count for today's event. No price or reward changed. Thorough robot with rebirths and videos (`SIM_REBIRTH=rate SIM_VIDEOS=1`), 48 days, seeds 1 to 48, mean day (the change's standard error in brackets):
+
+| | Before | After | Change |
+|---|---|---|---|
+| Completion 50% | 14.35 | 14.40 | +0.04 (0.04) |
+| Completion 90% | 20.12 | 20.27 | +0.15 (0.14) |
+| Fourth run starts | 23.75 | 23.52 | -0.23 (0.12) |
+| Sixth run starts | 38.07 | 37.83 | -0.24 (0.16) |
+
+All within two standard errors, and Completion 90% within the 0.3 days allowed. (24 seeds over 40 days first gave -0.03 and, for the sixth run, -0.35 with 0.21, so it was run again for longer.)
+
 ## R2: loans cost more the more you borrow; Better managers pay (robot before and after)
 
 Review finding: taking the biggest loan every day was the best move all game (up to 12 h of base income at 10% for a day, against company buys that pay back in 1.4 h on day 1 and 6 to 10 h on days 3 to 5), and Better managers (£2T, taking the cut from 10% to 6%) paid back in about 454 days because by the time £2T is cheap almost every company is fully built and managers take no cut from a full one.

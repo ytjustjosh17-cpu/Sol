@@ -9938,7 +9938,7 @@ func advance(dt: float, earn_income := true) -> void:
 	var built := _finish_expansions()
 	mega_tick()        # C3: a megaproject stage built
 	city_tick(built)   # 1.10 B4: a city event's goals
-	week_tick()        # 1.12.x: days 5 to 7's events
+	week_tick(built)   # 1.12.x: days 5 to 7's events
 	plan_tick()        # the run plan's steps
 	_unlock_step(dt)   # C1: open what has been reached
 	_hist_timer += dt
@@ -13815,26 +13815,35 @@ func _city_win(key: int) -> void:
 var _goals_was := 0.0   # goals finished before this step of advance()
 
 
+func _late_done(pre: String, goals: Array, built: Array, ends: float) -> bool:
+	## r17: an event that ended at `ends` was met by the expansions done in
+	## time while Sol was shut. The first step after a build's end is the one
+	## that finishes it, so nothing else has moved but today's goals (_goals_was).
+	var late := built.filter(func(t): return float(t) >= ends).size()
+	if built.is_empty() or now() < ends or late == built.size():
+		return false
+	for g in goals.size():
+		var id := String(goals[g][0])
+		var m := _goals_was if id == "goals" else metric(id) - (float(late) if id == "expansions" else 0.0)
+		if m - float(counters.get("%s_b%d" % [pre, g], m)) < float(goals[g][1]):
+			return false
+	return goals.any(func(x): return String(x[0]) == "expansions")
+
+
+func _early_built(built: Array, began: float) -> float:
+	## Expansions done since an event began, before its counts were set.
+	return float(built.filter(func(t): return float(t) >= began).size())
+
+
 func _city_late(built: Array) -> void:
-	## r17: expansions done before the last event ended, while Sol was shut,
-	## still count for it (the badge was lost until next year). The first tick
-	## after a build's end is the one that finishes it, so nothing else has moved
-	## but today's goals (_goals_was).
+	## The last city event, met while Sol was shut (its badge was lost for a year).
 	var key := int(counters.get("ev_key", -1))
 	if built.is_empty() or key < 0 or city_won(key):
 		return
 	var ends := float(Time.get_unix_time_from_datetime_dict({"year": key / 12, "month": key % 12 + 1, "day": Data.CITY_EVENT_DAYS + 1,
 		"hour": 0, "minute": 0, "second": 0})) - (_local_now() - now())
-	var late := built.filter(func(t): return float(t) >= ends).size()
-	if now() < ends or late == built.size():
-		return
-	var goals := _event_goals("ev", Data.CITY_EVENTS[key % 12][1], EVENT_SWAPS_WEEK)
-	for g in goals.size():
-		var id := String(goals[g][0])
-		var m := _goals_was if id == "goals" else metric(id) - (float(late) if id == "expansions" else 0.0)
-		if m - float(counters.get("ev_b%d" % g, m)) < float(goals[g][1]):
-			return
-	_city_win(key)
+	if _late_done("ev", _event_goals("ev", Data.CITY_EVENTS[key % 12][1], EVENT_SWAPS_WEEK), built, ends):
+		_city_win(key)
 
 
 func city_tick(built: Array = []) -> void:
@@ -13851,8 +13860,7 @@ func city_tick(built: Array = []) -> void:
 		_swap_event_goals("ev", Data.CITY_EVENTS[int(ev["i"])][1], EVENT_SWAPS_WEEK, float(ev["left_s"]))
 		ev = city_event()
 		# r17: expansions done since the event began, while Sol was shut, count.
-		var began := now() + float(ev["left_s"]) - float(Data.CITY_EVENT_DAYS) * 86400.0
-		var early := float(built.filter(func(t): return float(t) >= began).size())
+		var early := _early_built(built, now() + float(ev["left_s"]) - float(Data.CITY_EVENT_DAYS) * 86400.0)
 		for g in (ev["goals"] as Array).size():
 			var id := String(ev["goals"][g][0])
 			counters["ev_b%d" % g] = metric(id) - (early if id == "expansions" else 0.0)
@@ -13875,24 +13883,28 @@ func city_tick(built: Array = []) -> void:
 
 func week_event() -> Dictionary:
 	## The event on today: {key, name, goals, hours, left_s, won}, or {}.
-	var dp := days_played()
+	return _day_event(days_played())
+
+
+func _day_event(dp: int) -> Dictionary:
+	## The event of this day played.
 	var left := 86400.0 - fposmod(_local_now(), 86400.0)
 	for i in Data.WEEK_ONE.size():
 		var ev: Dictionary = Data.WEEK_ONE[i]
 		if int(ev["day"]) == dp:
-			return {"key": "week1:%d" % i, "name": String(ev["name"]), "goals": _day_goals(ev["goals"]), "raw": ev["goals"], "hours": Data.WEEK_ONE_REWARD_H, "left_s": left,
+			return {"key": "week1:%d" % i, "name": String(ev["name"]), "goals": _day_goals(ev["goals"], dp), "raw": ev["goals"], "hours": Data.WEEK_ONE_REWARD_H, "left_s": left,
 				"won": float(counters.get("w1_won_%d" % i, 0.0)) >= 1.0}
 	var k := event_day_index(dp)
 	if k < 0:
 		return {}
 	var ed: Dictionary = Data.EVENT_DAYS[k]
-	return {"key": "evday:%d" % dp, "name": String(ed["name"]), "goals": _day_goals(ed["goals"]), "raw": ed["goals"], "hours": Data.EVENT_DAY_REWARD_H, "left_s": left,
+	return {"key": "evday:%d" % dp, "name": String(ed["name"]), "goals": _day_goals(ed["goals"], dp), "raw": ed["goals"], "hours": Data.EVENT_DAY_REWARD_H, "left_s": left,
 		"won": int(counters.get("evd_won", 0.0)) == dp}
 
 
-func _day_goals(goals: Array) -> Array:
+func _day_goals(goals: Array, dp: int) -> Array:
 	## Today's swaps, once the day has started (yesterday's never show).
-	return _event_goals("w1", goals, EVENT_SWAPS_DAY) if int(counters.get("w1_day", -1)) == days_played() else goals
+	return _event_goals("w1", goals, EVENT_SWAPS_DAY) if int(counters.get("w1_day", -1)) == dp else goals
 
 
 static func event_day_index(dp: int) -> int:
@@ -13906,34 +13918,61 @@ static func event_day_index(dp: int) -> int:
 
 func week_reward() -> float:
 	## What finishing today's three pays (the number the card shows).
-	return maxf(Data.DAILY_REWARD_MIN, reward_income() * float(week_event().get("hours", Data.WEEK_ONE_REWARD_H)))
+	return _event_pay(week_event())
 
 
-func week_tick() -> void:
+func _event_pay(ev: Dictionary) -> float:
+	return maxf(Data.DAILY_REWARD_MIN, reward_income() * float(ev.get("hours", Data.WEEK_ONE_REWARD_H)))
+
+
+func _week_late(built: Array) -> void:
+	## r17: the last event day, met while Sol was shut, as a city event is.
+	## (w1_date: its local date; an older save has none until its next event.)
+	var dp := int(counters.get("w1_day", -1))
+	var date := int(counters.get("w1_date", -1))
+	if built.is_empty() or date < 0 or date >= _today():
+		return
+	var ev := _day_event(dp)
+	if ev.is_empty() or bool(ev["won"]):
+		return
+	if _late_done("w1", ev["goals"], built, float(date + 1) * 86400.0 - (_local_now() - now())):
+		_week_win(ev, dp)
+
+
+func _week_win(ev: Dictionary, dp: int) -> void:
+	var key := String(ev["key"])
+	if key.begins_with("week1:"):
+		counters["w1_won_%s" % key.trim_prefix("week1:")] = 1.0
+	else:
+		counters["evd_won"] = float(dp)
+	var r := _event_pay(ev)
+	add_reward(key, "goal", "%s: all three done" % String(ev["name"]), r)
+	GameLog.info("event", "Event day won: %s" % String(ev["name"]))
+	goal_done.emit("week", String(ev["name"]), r)
+
+
+func week_tick(built: Array = []) -> void:
 	## Sets the day's starting counts, and pays once every goal is met.
+	## built: as city_tick's.
+	_week_late(built)
 	var ev := week_event()
 	if ev.is_empty():
 		return
 	if int(counters.get("w1_day", -1)) != days_played():
 		counters["w1_day"] = float(days_played())
+		counters["w1_date"] = float(_today())
 		_swap_event_goals("w1", ev["raw"], EVENT_SWAPS_DAY, float(ev["left_s"]))
 		ev = week_event()
+		var early := _early_built(built, now() + float(ev["left_s"]) - 86400.0)
 		for g in (ev["goals"] as Array).size():
-			counters["w1_b%d" % g] = metric(String(ev["goals"][g][0]))
+			var id := String(ev["goals"][g][0])
+			counters["w1_b%d" % g] = metric(id) - (early if id == "expansions" else 0.0)
 	if bool(ev["won"]):
 		return
 	for g in (ev["goals"] as Array).size():
 		if week_have(g) < float(ev["goals"][g][1]):
 			return
-	var key := String(ev["key"])
-	if key.begins_with("week1:"):
-		counters["w1_won_%s" % key.trim_prefix("week1:")] = 1.0
-	else:
-		counters["evd_won"] = float(days_played())
-	var r := week_reward()
-	add_reward(key, "goal", "%s: all three done" % String(ev["name"]), r)
-	GameLog.info("event", "Event day won: %s" % String(ev["name"]))
-	goal_done.emit("week", String(ev["name"]), r)
+	_week_win(ev, days_played())
 
 
 func week_have(g: int) -> float:
