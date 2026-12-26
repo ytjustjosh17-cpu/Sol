@@ -27,6 +27,9 @@ func _run() -> void:
 		await _files_ask_about_match()
 	_miner_over_midnight()
 	await _weather_turns()
+	await _one_point()
+	_clock_back_while_shut()
+	_far_zone_and_back()
 	_wipe_slots()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -562,3 +565,93 @@ func _weather_turns() -> void:
 			_ok(layer[0]._kind == k and drew[0] > 0, "weather: %s shows by itself%s" % [k, " with Less motion" if calm else ""])
 	g.reduce_motion = false
 	SkyTime.force_weather = ""
+
+
+func _one_point() -> void:
+	## Round 16: one point left to spend read "1 points".
+	var rp: RebirthPage = await _rebirth_ready()
+	var said := func() -> String: return (rp._d_pts if kit.desktop else rp._rbp).text
+	g.rebirth["earned"] = g.rbp_spent() + 1
+	rp.refresh()
+	_ok(g.rbp_free() == 1 and said.call() == "1 point", "one point left says \"1 point\" (%s)" % said.call())
+	g.rebirth["earned"] = g.rbp_spent() + 2
+	rp.refresh()
+	_ok(said.call() == "2 points", "and two say \"2 points\" (%s)" % said.call())
+	await _close_all()
+
+
+func _clock_back_while_shut() -> void:
+	## Round 16: the clock set back while Sol was shut (or the PC's game was
+	## away) gave every boost its full length again, as often as you liked. It
+	## takes them back with it, as it does in play (BALANCE.md, rule 15).
+	var keep: float = g.test_clock_s
+	var was_desk: bool = g.desktop
+	for how in ["shut", "PC away"]:
+		g.reset_game()
+		g.test_clock_s = keep
+		g.desktop = was_desk or how == "PC away"
+		g.cash = 1.0e6
+		g.open_business("shop", "Shop")
+		g._pc_grant(["landfall"])
+		g.lf["b_day"] = g._today()
+		g.lf["b_used"] = false
+		_ok(g.start_ibost() and g.lf_boost_start(), "clock back, %s: both x2 start" % how)
+		g.rush_until = g.now() + 600.0
+		g.frenzy_until = g.now() + 600.0
+		g.boost_until = g.now() + 60.0
+		g.boost_ready_at = g.boost_until + g.BOOST_COOLDOWN_S
+		g.lf["open"] = {"at": g.now() - 5.0, "diff": "hard", "seed": 1, "full": true}
+		g.test_clock_s += 300.0
+		g._last_now = g.now()
+		if how == "shut":
+			g.save_game()
+			g.test_clock_s -= 300.0
+			g._last_now = 0.0   # a new start of the app
+			g.load_game()
+		else:
+			g.desk_go_away()
+			g.test_clock_s -= 300.0
+			g.desk_come_back()
+		g._process(0.01)
+		var left := [g.ibost_left(), g.lf_boost_left(), g.rush_until - g.now(), g.frenzy_until - g.now(), g.ibost_cooldown_left()]
+		var want := [g.IBOOST_LEN_S - 300.0, Data.LF_BOOST_S - 300.0, 300.0, 300.0, g.IBOOST_LEN_S + g.IBOOST_COOLDOWN_S - 300.0]
+		for i in left.size():
+			_ok(absf(left[i] - want[i]) < 3.0, "clock back, %s: the 5 minutes played stay used (%s: %.0f s left, %.0f due)" % [how, ["x2", "Landfall x2", "Rush", "Frenzy", "x2 wait"][i], left[i], want[i]])
+		_ok(not g.boost_active(), "clock back, %s: a x3 that ran out stays out" % how)
+		var age: float = g.now() - float((g.lf.get("open", {}) as Dictionary).get("at", 0.0))
+		_ok(absf(age - 305.0) < 3.0, "clock back, %s: the open match keeps its age (%.0f s)" % [how, age])
+	g.desktop = was_desk
+	g.lf["open"] = {}
+	g.test_clock_s = keep
+	g._last_now = 0.0
+	g.reset_game()
+
+
+func _far_zone_and_back() -> void:
+	## Round 16: from the first time zone (UTC+14) to the last (UTC-12) and a
+	## reopen, today came round again: its free spin, gift and goals too.
+	var keep: float = g.test_clock_s
+	var bias: int = g._tz_bias_min
+	g.reset_game()
+	g.test_clock_s = keep + fposmod(11.0 * 3600.0 - (Time.get_unix_time_from_system() + keep), 86400.0)   # 11:00 UTC
+	g._tz_bias_min = 14 * 60
+	var day: int = g._today()
+	g.casino["wheel_day"] = day
+	g.streak_day = day
+	g.sun_day = day
+	g._last_now = 0.0
+	g.save_game()
+	g._tz_bias_min = -12 * 60
+	g.load_game()
+	_ok(g._today() == day - 2, "far zones: two dates apart at 11:00 UTC")
+	g._tz_bias_min = 14 * 60
+	_ok(int(g.casino["wheel_day"]) == day and g.streak_day == day and g.sun_day == day, "far zones: there and back leaves today's gifts used (spin %d, streak %d, suns %d days early)" % [day - int(g.casino["wheel_day"]), day - g.streak_day, day - g.sun_day])
+	# A real fast clock's days (a week ahead) still come back.
+	g.streak_day = day + 7
+	g.save_game()
+	g.load_game()
+	_ok(g.streak_day <= day, "far zones: a fast clock's days still come back to today")
+	g._tz_bias_min = bias
+	g.test_clock_s = keep
+	g._last_now = 0.0
+	g.reset_game()

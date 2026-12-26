@@ -3280,7 +3280,9 @@ func _days_from_elsewhere() -> void:
 		return
 	var last := maxi(maxi(streak_day, sun_day), maxi(int(daily.get("day", -1)), int(calendar.get("day", -1))))
 	last = maxi(last, maxi(int(casino.get("wheel_day", -1)), int(lf.get("day", -1))))
-	if last <= _today() + 1:
+	# (r16: from UTC+14 to UTC-12 it is two: a date it already is somewhere
+	# is a time zone, or today's gifts, goals and spin came twice.)
+	if last <= maxi(_today() + 1, int(floor((now() + 14.0 * 3600.0) / 86400.0))):
 		return
 	if not _clock_pull_ok():
 		_wait_day(now())   # days played stand still meanwhile: these count instead
@@ -3298,6 +3300,12 @@ func clamp_buffs(saved := 0.0) -> void:
 	## set back while Sol was shut (so the in-play pull-back never saw it) once
 	## kept a 4 h x2 running, and its wait, for as long as the clock stayed back.
 	var t := now()
+	if sim_time < 0.0 and saved > t + 1.0:
+		# r16: what was played before Sol was shut stays used (each start gave
+		# the full length again).
+		_pull_buffs(saved - t)
+		_last_now = minf(_last_now, t)   # done here: not once more in play
+		saved = t
 	boost_until = minf(boost_until, t + BOOST_LEN_S)
 	boost_ready_at = minf(boost_ready_at, boost_until + BOOST_COOLDOWN_S)
 	ibost_until = minf(ibost_until, t + IBOOST_LEN_S)
