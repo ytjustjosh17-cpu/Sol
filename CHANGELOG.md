@@ -11,6 +11,8 @@
 - On a computer, every open app's taskbar button stays clear of the clock.
 - Scientific numbers show whole in the casino and on Items.
 
+Released as v1.12.26.
+
 ## Bug hunt round 18
 
 - Going back to before a rebirth no longer opens goals you had already been paid for.
