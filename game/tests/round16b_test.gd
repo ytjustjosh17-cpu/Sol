@@ -3,8 +3,8 @@ extends "res://tests/round15_test.gd"
 ## one of its icons, a Landfall lost to a side, and golden suns and offers
 ## tapped twice or as they go. The suns and offers are "as before"; the rest
 ## failed before their fix.
-##   godot --headless --path game -s res://tests/round16_test.gd               (phone)
-##   godot --headless --path game -s res://tests/round16_test.gd -- --desktop  (PC)
+##   godot --headless --path game -s res://tests/round16b_test.gd               (phone)
+##   godot --headless --path game -s res://tests/round16b_test.gd -- --desktop  (PC)
 
 
 func _run() -> void:
