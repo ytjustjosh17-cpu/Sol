@@ -1389,6 +1389,8 @@ func _on_hold() -> void:
 		return
 	if not _buy.is_pressed() or Kit.dragged:
 		return
+	if not _buy.get_draw_mode() in [BaseButton.DRAW_PRESSED, BaseButton.DRAW_HOVER_PRESSED]:
+		return   # the mouse left it, still held: it went on buying
 	var hm0 := Game.milestone_mult(id)
 	if Game.buy_units(id, _buy_n()) > 0:
 		BusinessPage.unit_bought(id)

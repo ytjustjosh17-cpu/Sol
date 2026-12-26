@@ -23,6 +23,10 @@ func _run() -> void:
 	await _away_buys_what_it_says()
 	_compare_new_company()
 	_locks_at_limit()
+	await _card_at_cap()
+	await _spend_smart_cards()
+	if kit.desktop:
+		await _hold_and_leave()
 	await _deal_short_of_cash()
 	await _trades_as_said()
 	await _units_as_said()
@@ -213,6 +217,137 @@ func _locks_at_limit() -> void:
 			g._rb_cache = {}
 			g.recalc()
 		_ok(seen >= 5 and bad.is_empty(), "tree: %d locked coins nodes %s the limit say what they pay (%d wrong: %s)" % [seen, "at" if full else "under", bad.size(), str(bad.slice(0, 2))])
+
+
+func _card_at_cap() -> void:
+	## At the mining cap a graphics card adds nothing, so it is never on sale
+	## (a rounding crumb of a gain sold it); under the cap a card shown adds.
+	_fresh()
+	g._pc_grant(["stocks", "wallet", "miner"])
+	g.set_process(false)
+	g.mine_target = "BTC"
+	var sold := []
+	var idle := []
+	var at_cap := 0
+	var under := 0
+	for cards in [2, 10]:
+		for u in range(20, 220):
+			g.biz["shop"]["units"] = u
+			g.miners = {"n": cards, "hash": 25000.0 * (pow(1.7, cards) - 1.0) / 0.7}
+			g.cash = 1.0e9
+			g.recalc()
+			var v0: float = g.mining_value_per_hour()
+			var capped: bool = g.mining_capped() and cards >= g.miner_up_need("cool")
+			at_cap += int(capped)
+			under += int(not capped)
+			if g.part_block_reason("gpu") != "":
+				if not capped:
+					idle.append([cards, u])
+				continue
+			g.buy_part("gpu")
+			var c1: float = g.cash
+			if capped and g.mining_value_per_hour() - v0 < 0.01:
+				sold.append("%d cards, %d units: %s taken" % [cards, u, g.money_short(1.0e9 - c1)])
+	_ok(at_cap > 50 and sold.is_empty(), "mining cap: no card that adds nothing is sold (%d of %d were: %s)" % [sold.size(), at_cap, str(sold.slice(0, 1))])
+	_ok(under > 50 and idle.is_empty(), "mining cap: under it cards sell as before (%d refused of %d)" % [idle.size(), under])
+	g.set_process(true)
+
+
+func _spend_smart_cards() -> void:
+	## Spend smart with graphics cards and cooling to buy: "Next press: £X" is
+	## what the press takes (it said one card and bought five).
+	var many := 0
+	var cooled := 0
+	for lv in [0, 10, 12]:   # 12: rich companies, mining at its cap, so cooling is next
+		for x in [1.5, 8.0, 40.0, 4000.0]:
+			for frac in [0.5, 1.0]:
+				_fresh()
+				g._pc_grant(["stocks", "wallet", "miner"])
+				for id in g.biz.keys():
+					g.biz[id]["units"] = {0: 60, 10: 600, 12: 2000000}[lv]
+				g.miners = {"n": lv, "hash": 25000.0 * (pow(1.7, lv) - 1.0) / 0.7}
+				if lv == 12:
+					g.miners["hash"] = 1.0e15
+				g.mine_target = "BTC"
+				g.set_mine_autosell(true)
+				g.recalc()
+				# Coin locks already earn all they can, so cards are next.
+				g.cash = 1.0e30
+				g.buy_asset("coin", "BTC", g.stake_room_left() / g.stake_rate("BTC") * 1.2)
+				g.stake("BTC", 1.0)
+				g.set_smart_spend({"biz": false, "shares": false, "crypto": true, "bank": false, "prop": false, "frac": frac, "set": true})
+				g.cash = g.smart_reserve() + maxf(g.part_price("gpu"), g.part_price("cool") if lv == 12 else 0.0) * x / frac
+				g.recalc()
+				g.set_process(false)
+				await _at(0)
+				var cards: int = g.rigs_total()
+				var kept := str(g.miners)
+				var cool0: int = g.miner_up_level("cool")
+				var says: String = g.smart_preview_text(frac)
+				_ok(str(g.miners) == kept, "Spend smart: looking buys no card")
+				var c0: float = g.cash
+				var ep = _find(EarnPage)
+				var b: Button = ep._dk_spend if kit.desktop else ep._spend
+				if b.is_visible_in_tree():
+					await _finger(b.get_global_rect().get_center())
+				else:
+					ep._do_spend()
+				var took: float = c0 - g.cash
+				cooled += int(g.miner_up_level("cool") > cool0)
+				many += int(g.rigs_total() - cards > 1)
+				_ok(says.begins_with("Next press: " + (g.money_short(took) if took >= 1.0 else "nothing")), "Spend smart: %d cards, ×%s at %d%%: '%s', %s taken, %d cards bought" % [cards, str(x), int(frac * 100.0), says, g.money_short(took), g.rigs_total() - cards])
+				await _hush()
+	_ok(many >= 3 and cooled >= 1, "Spend smart: some presses buy several cards (%d) or cooling (%d)" % [many, cooled])
+	g.set_process(true)
+
+
+func _hold_and_leave() -> void:
+	## PC: Buy held down goes on buying; the mouse leaving it stops that.
+	_fresh()
+	await _at(1)
+	g.biz["taxi"]["stage"] = 9
+	g.cash = 1.0e12
+	var page := BusinessDetail.new("taxi")
+	main.push(page)
+	await create_timer(0.8).timeout
+	page.refresh()
+	var at: Vector2 = page._buy.get_global_rect().get_center()
+	var u0 := int(g.biz["taxi"]["units"])
+	_mouse_to(at, 0)
+	_press_mouse(at, true)
+	await create_timer(1.6).timeout
+	var held := int(g.biz["taxi"]["units"])
+	_ok(held - u0 >= 2, "hold: Buy held goes on buying (%d, as before)" % (held - u0))
+	_mouse_to(Vector2(5, 5), MOUSE_BUTTON_MASK_LEFT)
+	await create_timer(0.05).timeout
+	held = int(g.biz["taxi"]["units"])
+	await create_timer(0.9).timeout
+	_ok(int(g.biz["taxi"]["units"]) == held, "hold: with the mouse off it, it stops (%d more)" % (int(g.biz["taxi"]["units"]) - held))
+	_press_mouse(Vector2(5, 5), false)
+	await create_timer(0.8).timeout
+	held = int(g.biz["taxi"]["units"])
+	_mouse_to(at, 0)
+	await _finger(at)
+	_ok(int(g.biz["taxi"]["units"]) == held + 1, "hold: the next click buys one (%d)" % (int(g.biz["taxi"]["units"]) - held))
+	await _hush()
+
+
+func _mouse_to(p: Vector2, mask: int) -> void:
+	var m := InputEventMouseMotion.new()
+	m.position = p
+	m.global_position = p
+	m.button_mask = mask
+	root.push_input(m, true)
+
+
+func _press_mouse(p: Vector2, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = down
+	e.position = p
+	e.global_position = p
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	root.push_input(e, true)
 
 
 func _deal_short_of_cash() -> void:

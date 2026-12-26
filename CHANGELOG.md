@@ -1,5 +1,14 @@
 # Changelog
 
+## Bug hunt round 17: the calendar and buying
+
+- City events: an expansion that finishes while Sol is closed now counts for the event it finished in, so a badge is no longer lost on the last evening.
+- Winning a city badge now says so.
+- A finished month goal says "Month goal done" and a one-day event "Event done" (both said "Week goal done").
+- Spend smart's "Next press" now says the full price when it will buy several graphics cards.
+- A graphics card that would add nothing is never sold.
+- (Computer) Holding Buy stops when the mouse leaves the button.
+
 ## Bug hunt round 16: shown, taken, received
 
 - A fast double tap never presses something that has just appeared: a new page, pop-up, row or card waits for a fresh tap. Buying units, betting and tapping the tower are as quick as before.
