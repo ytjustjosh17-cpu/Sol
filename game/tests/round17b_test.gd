@@ -11,6 +11,7 @@ func _run() -> void:
 	kit = root.get_node("Kit")
 	root.size = Vector2i(1440, 900) if kit.desktop else Vector2i(390, 844)
 	g.sim_time = -1.0
+	g.reduce_motion = false   # a suite before it in the lane (stake_test) leaves it on, and the sun stands still
 	g._tz_ms = 1 << 60
 	g.reset_game()
 	root.add_child(load("res://scenes/main.tscn").instantiate())
