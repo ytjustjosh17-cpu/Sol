@@ -102,7 +102,7 @@ if [ -n "$ONLY" ]; then
 	[ ${#keep[@]} -eq 1 ] || { echo "No lane '$ONLY'"; exit 2; }
 	LANES=("${keep[@]}")
 	if [ -n "$PART" ]; then
-		# Every other suite of the lane: GitHub stops a job at 25 minutes, so it
+		# Every other suite of the lane: our CI stops a job at 40 minutes, so it
 		# runs each lane as two halves (ten jobs at once).
 		IFS='|' read -r n tch su <<<"${LANES[0]}"
 		half=""; i=0
