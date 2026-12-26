@@ -89,12 +89,14 @@ func _alert_passed_in_list() -> void:
 	var page := AssetDetail.new("coin", "BTC")
 	main.push(page)
 	await create_timer(0.8).timeout
-	page._on_alert()
-	await create_timer(0.8).timeout
 	var pct := 0.0
 	for p in Data.ALERT_STEPS:
 		pct = maxf(pct, float(p))
+	# Read as the list opens: a price tick while it slides in changed the
+	# wanted label, not the row (it failed one run in many).
 	var at: float = g.alert_price("BTC", pct)
+	page._on_alert()
+	await create_timer(0.8).timeout
 	var b := _alert_row("Over " + g.alert_money(at))
 	_ok(b != null, "alerts: the list has Over %s" % g.alert_money(at))
 	var was: float = g.prices["BTC"]
@@ -104,8 +106,9 @@ func _alert_passed_in_list() -> void:
 	await create_timer(0.5).timeout
 	_ok((g.market["alerts"] as Array).is_empty(), "alerts: a price passed with the list open isn't set the other way (%s)" % str(g.market["alerts"]))
 	_ok(_toasts().contains("already over"), "alerts: and it says why (%s)" % _toasts())
-	g.prices["BTC"] = was
 	await _close_all()
+	g.prices["BTC"] = was
+	at = g.alert_price("BTC", pct)
 	page._on_alert()
 	await create_timer(0.8).timeout
 	b = _alert_row("Over " + g.alert_money(at))
