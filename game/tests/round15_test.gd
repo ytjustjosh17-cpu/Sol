@@ -30,6 +30,10 @@ func _run() -> void:
 	await _one_point()
 	_clock_back_while_shut()
 	_far_zone_and_back()
+	_unpaid_rounds_go()
+	_spin_once_in_any_slot()
+	_there_and_back()
+	_honest_clocks()
 	_wipe_slots()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -587,6 +591,7 @@ func _clock_back_while_shut() -> void:
 	var keep: float = g.test_clock_s
 	var was_desk: bool = g.desktop
 	for how in ["shut", "PC away"]:
+		g._desk_away_at = 0.0   # (an earlier check may have left the PC's game away)
 		g.reset_game()
 		g.test_clock_s = keep
 		g.desktop = was_desk or how == "PC away"
@@ -652,6 +657,174 @@ func _far_zone_and_back() -> void:
 	g.load_game()
 	_ok(g.streak_day <= day, "far zones: a fast clock's days still come back to today")
 	g._tz_bias_min = bias
+	g.test_clock_s = keep
+	g._last_now = 0.0
+	g.reset_game()
+
+
+func _late_code(d: Dictionary) -> String:
+	## A code of `d` made just now, as the other device's Save to cloud does.
+	d["saved_at"] = g._guard_tick()
+	return SaveCode.encode(d)
+
+
+func _unpaid_rounds_go() -> void:
+	## Round 16: a climb or free spins bought here stayed in play when the other
+	## device's game, whose chips never paid for them, took over: both at once.
+	_wipe_slots()
+	g._desk_away_at = 0.0
+	g.restore_guard = true
+	var spins := {"theme": "classic", "left": 10, "line": 500.0, "won": 0.0, "cost": 4.0e5, "run": 0, "n": 10}
+	var climb := {"mode": "normal", "stake": 4.0e5, "layout": [[0], [1], [2]], "step": 0, "picks": [], "over": false}
+	for from in ["another device", "one with an older Sol"]:
+		for rk in ["slots_free", "tower_round"]:
+			_casino_game()
+			g.started_at -= 5000.0
+			g._gc_up = -1.0e12   # (earlier checks moved the clock on: a guard still ahead refuses every copy)
+			g._dict_at = 0.0
+			g.save_game()
+			var there: Dictionary = g._code_dict()   # the other device has the game too, and plays no bet
+			if from != "another device":
+				(there["ui"] as Dictionary).erase("paid")
+			g.ui[rk] = (spins if rk == "slots_free" else climb).duplicate(true)
+			_ok(g.casino_stake(4.0e5), "two devices: (setup) %s paid for" % rk)
+			g.save_game()
+			OS.delay_msec(20)
+			var mine: String = g.backup_code()
+			_ok(g.restore_code(mine) and g.ui.has(rk) and absf(g.chips() - 6.0e5) < 1.0, "two devices: this game's own code keeps %s (%s)" % [rk, g.restore_error])
+			OS.delay_msec(1100)   # (older copies are named by the second)
+			_ok(g.restore_code(_late_code(there)) and absf(g.chips() - 1.0e6) < 1.0, "two devices: the game from %s comes back with its chips (%s)" % [from, g.restore_error])
+			_ok(not g.ui.has(rk) and not g.ui.has("paid"), "two devices: from %s, %s it never paid for goes" % [from, rk])
+			_ok((g._code_dict()["ui"].get("paid", []) as Array).is_empty(), "two devices: nor does its next code say it did")
+			var back := false
+			var why := ""
+			for c in g.older_copies():
+				why += String(c["why"]) + "; "
+				var cd = JSON.parse_string(FileAccess.get_file_as_string(String(c["path"])))
+				if String(c["why"]) == "" and (cd["ui"] as Dictionary).has(rk):
+					back = g.restore_copy(String(c["path"]))
+					break
+			_ok(back and g.ui.has(rk) and absf(g.chips() - 6.0e5) < 1.0, "two devices: the game left is an older copy, with its %s and the chips it left (%s)" % [rk, why])
+	g.reset_game()
+
+
+func _spin_once_in_any_slot() -> void:
+	## Round 16: today's free spin came again when the game went to another of
+	## the three saved games by a code, spun there, and back from a copy here.
+	_wipe_slots()
+	_casino_game()
+	g.started_at -= 5000.0
+	var at: float = g.started_at
+	g.save_game()
+	var code: String = g.short_code()
+	OS.delay_msec(1100)
+	g.reset_game()
+	_ok(g.switch_slot(2) == "" and g.restore_code(code), "three games: (setup) the game moves to the second (%s)" % g.restore_error)
+	_ok(g.wheel_ready() and not g.spin_wheel(false).is_empty() and not g.wheel_ready(), "three games: (setup) today's spin is had there")
+	OS.delay_msec(1100)
+	g.save_game()   # (a save within a second of the last is skipped)
+	g.reset_game()
+	_ok(g.switch_slot(1) == "" and g.restore_copy(String(_copy_of(at).get("path", ""))), "three games: (setup) an older copy brings it back here (%s)" % g.restore_error)
+	_ok(not g.wheel_ready(), "three games: today's spin stays had")
+	_wipe_slots()
+	g.reset_game()
+
+
+func _there_and_back() -> void:
+	## Round 16: a player who moves to another device mid-climb or mid free
+	## spins, plays there and comes back finds the round still in play.
+	_wipe_slots()
+	g._desk_away_at = 0.0
+	g.restore_guard = true
+	var spins := {"theme": "classic", "left": 10, "line": 500.0, "won": 0.0, "cost": 4.0e5, "run": 0, "n": 10}
+	var climb := {"mode": "normal", "stake": 4.0e5, "layout": [[0], [1], [2]], "step": 0, "picks": [], "over": false}
+	for rk in ["slots_free", "tower_round"]:
+		var rec: Dictionary = spins if rk == "slots_free" else climb
+		_casino_game()
+		g.started_at -= 5000.0
+		g._gc_up = -1.0e12
+		g._dict_at = 0.0
+		g.save_game()
+		g.ui[rk] = rec.duplicate(true)
+		_ok(g.casino_stake(4.0e5), "there and back: (setup) %s paid for" % rk)
+		var sent: String = g.short_code()
+		var here := FileAccess.get_file_as_string(g.GUARD_PATH)
+		# The other device: it never had the round, only its price.
+		g.ui.erase(rk)
+		g._guard = {}
+		_ok(g.restore_code(sent) and not g.ui.has(rk), "there and back: (setup) the other device has the game, %s stays behind (%s)" % [rk, g.restore_error])
+		g.casino_game = "roulette"
+		_ok(g.casino_stake(1.0e4), "there and back: (setup) and a bet is made there")
+		g.save_game()
+		g.load_game()   # closed and opened again there
+		var home: String = g.short_code()
+		# Back on the first, where the round still waits.
+		g._guard = JSON.parse_string(here)
+		g.ui.erase("paid")
+		g.ui[rk] = rec.duplicate(true)
+		_ok(g.restore_code(home) and g.ui.has(rk) and absf(g.chips() - 5.9e5) < 1.0, "there and back: %s is still in play, beside the chips left (%s)" % [rk, g.restore_error])
+		_ok(not g.ui.has("paid"), "there and back: the save itself holds nothing extra by then")
+		# Odd values in a code: no error, and never a free round.
+		for odd in [null, 7, "x", {"a": 1}, [1, null, {}, "far too long to be one", "zzzzzz"]]:
+			OS.delay_msec(20)
+			var d: Dictionary = g._code_dict()
+			d["counters"]["casino_bet"] = 0.0
+			d["ui"]["paid"] = odd
+			g.counters["casino_bet"] = 1.0e6   # (more bet here than the code says)
+			g.ui[rk] = rec.duplicate(true)
+			_ok(g.restore_code(_late_code(d)) and not g.ui.has(rk), "there and back: an odd note (%s) loads, and brings no round" % str(odd))
+		g.ui.erase("paid")
+	# Short codes stay short: nothing in play, and the most there can be.
+	var plain: Dictionary = g._code_dict()
+	(plain["ui"] as Dictionary).erase("paid")
+	var was := SaveCode.encode(plain).length()
+	var none := SaveCode.encode(g._code_dict()).length()
+	var full: Dictionary = plain.duplicate(true)
+	full["ui"]["paid"] = []
+	for i in g.PAID_MAX:
+		full["ui"]["paid"].append("%06x" % (str(i).hash() & 0xffffff))
+	var most := SaveCode.encode(full).length()
+	_ok(none - was <= 20 and most - was <= 80, "short codes: %d letters before, %d with nothing in play, %d at the very most" % [was, none, most])
+	g.reset_game()
+
+
+func _honest_clocks() -> void:
+	## Round 16: no honest change of clock shortens a boost: what is left is
+	## never less than what the real time gone by leaves.
+	var keep: float = g.test_clock_s
+	var bias: int = g._tz_bias_min
+	# [what, seconds really gone by, how far the clock is put, minutes the zone moves]
+	for c in [["a flight west", 600.0, 0.0, -480], ["a flight east", 600.0, 0.0, 780], ["summer time ends", 600.0, 0.0, -60],
+			["the clock put back 2 minutes", 30.0, -120.0, 0], ["the clock put back 2 minutes, later", 600.0, -120.0, 0], ["an hour's sleep", 3600.0, 0.0, 0]]:
+		for how in ["shut", "PC away"]:
+			g._desk_away_at = 0.0
+			g.reset_game()
+			g.test_clock_s = keep
+			var was_desk: bool = g.desktop
+			g.desktop = was_desk or how == "PC away"
+			g.cash = 1.0e6
+			g.open_business("shop", "Shop")
+			_ok(g.start_ibost(), "honest clock: (setup) x2 on")
+			g.rush_until = g.now() + 900.0
+			g._last_now = g.now()
+			if how == "shut":
+				g.save_game()
+			else:
+				g.desk_go_away()
+			g.test_clock_s += float(c[1]) + float(c[2])
+			g._tz_bias_min = bias + int(c[3])
+			if how == "shut":
+				g._last_now = 0.0
+				g.load_game()
+			else:
+				g.desk_come_back()
+			g._process(0.01)
+			var due: float = g.IBOOST_LEN_S - float(c[1])
+			_ok(g.ibost_left() > due - 3.0, "honest clock: %s (%s): the x2 has %.0f s left, %.0f due" % [c[0], how, g.ibost_left(), due])
+			_ok(g.rush_until - g.now() > 900.0 - float(c[1]) - 3.0, "honest clock: %s (%s): nor is a Rush shorter" % [c[0], how])
+			g.desktop = was_desk
+			g._tz_bias_min = bias
+	g._desk_away_at = 0.0
 	g.test_clock_s = keep
 	g._last_now = 0.0
 	g.reset_game()

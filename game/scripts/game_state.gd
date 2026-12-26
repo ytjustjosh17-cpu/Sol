@@ -12935,7 +12935,7 @@ func night_end() -> float:
 	casino["night_n"] = night_n() + 1
 	casino["night"] = 0 if night_n() < Data.NIGHT_NEEDS.size() and rebirths() == 0 else 3   # 1.12.x: the next night waits for its net worth
 	cash += pay
-	for rk in ["tower_round", "crash_round", "slots_free"]:
+	for rk in ["tower_round", "crash_round", "slots_free", "paid"]:
 		ui.erase(rk)   # a stake or free spins won on the house's chips: nothing carries on
 	GameLog.info("casino", "Casino night over: %s back" % money(pay))
 	recalc()
@@ -14701,7 +14701,7 @@ func do_rebirth() -> int:
 		keep[k] = d[k]
 	var keep_sci := sci
 	# A climb, a crash round or waiting free spins can't carry into a new run.
-	for rk in ["tower_round", "crash_round", "slots_free"]:
+	for rk in ["tower_round", "crash_round", "slots_free", "paid"]:
 		(keep["ui"] as Dictionary).erase(rk)
 	_reset_state()
 	for br in boosts_kept:
