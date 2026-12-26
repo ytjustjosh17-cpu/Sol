@@ -581,7 +581,7 @@ func _on_alert() -> void:
 	if why == "":
 		for pct in Data.ALERT_STEPS:
 			var at := Game.alert_price(sym, float(pct))
-			opts.append([["add", at], "%s %s" % ["Over" if pct > 0.0 else "Under", Game.alert_money(at)], null, "%s%d%%" % ["+" if pct > 0.0 else "−", int(absf(pct))]])
+			opts.append([["add", at, float(pct) > 0.0], "%s %s" % ["Over" if pct > 0.0 else "Under", Game.alert_money(at)], null, "%s%d%%" % ["+" if pct > 0.0 else "−", int(absf(pct))]])
 	var body := "A quiet line in the news when %s crosses it. Now %s." % [sym, Game.alert_money(Game.price(sym))]
 	if why != "":
 		body += " " + why + "."
@@ -589,6 +589,8 @@ func _on_alert() -> void:
 		var a: Array = v
 		if String(a[0]) == "del":
 			Game.remove_alert(sym, float(a[1]))
+		elif bool(a[2]) != (float(a[1]) > Game.price(sym)):   # the price passed it with the list open
+			Kit.toast("%s is already %s %s" % [sym, "over" if bool(a[2]) else "under", Game.alert_money(float(a[1]))])
 		elif Game.add_alert(sym, float(a[1])):
 			Kit.toast("Alert set: %s %s" % [sym, Game.alert_money(float(a[1]))])
 		refresh(), body)

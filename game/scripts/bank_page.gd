@@ -583,6 +583,8 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	var go := UI.primary_btn("")
 	var cur := [most]
 	var show := func():
+		# Cash can fall with the sheet open: it never offers more than there is.
+		cur[0] = clampf(cur[0], 0.0, maxf(0.0, minf(Game.cash, Game.term_cap_left())))
 		amt.text = Game.money_short(cur[0])
 		back.text = "%s back on %s · %s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0),
 			week_text(cur[0], rate, days, Game.term_cap_left())]
@@ -604,13 +606,17 @@ func _open_term_sheet(days: int, rate: float) -> void:
 		var ff: float = f
 		c.pressed.connect(func():
 			Kit.tick()
-			cur[0] = maxf(1.0, most * ff)
+			cur[0] = maxf(1.0, minf(Game.cash, Game.term_cap_left()) * ff)
 			show.call())
 		Kit.press_fx(c)
 		chips.add_child(c)
 	box.add_child(go)
 	show.call()
 	var root := Kit.sheet("%d-day term · +%s%%" % [days, _pct(rate)], "Break early: %s%% back, no interest." % back_pct(), [{"text": "Close", "style": "plain"}], true, box)
+	Game.changed.connect(show)
+	root.tree_exiting.connect(func():
+		if Game.changed.is_connected(show):
+			Game.changed.disconnect(show))
 	if Kit.desktop:
 		Kit.set_default(root, go)   # Enter locks
 	var done := [false]   # a fast second tap while the sheet slides away opens nothing more
@@ -649,7 +655,9 @@ func _on_break(i: int) -> void:
 			var got: float = Game.break_term_id(tid)   # by id: a term that ends while the sheet is open can't shift which one breaks
 			if got > 0.0:
 				Kit.toast("%s back" % Game.money_short(got), true)
-				Game.flush_changes()},
+				Game.flush_changes()
+			else:
+				Kit.toast("This term has ended. Claim it at the top")},
 	])
 
 

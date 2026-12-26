@@ -44,6 +44,8 @@ func _fresh() -> void:
 	if main != null and is_instance_valid(main):
 		main.queue_free()
 		await _settle(0.2)
+	g.test_clock_s = 0.0
+	g.note_input()   # someone is at the PC: a check that moved the clock on left it away (as if it had slept), and the next click only woke it
 	g.reset_game(true)
 	g.sim_time = -1.0
 	main = load("res://scenes/main.tscn").instantiate()
@@ -692,6 +694,7 @@ func _job_sheet() -> void:
 	await _settle(0.8)
 	g.test_clock_s = later
 	_ok(idx >= 0 and _press("Start"), "job sheet: (setup) Start pressed once the same cargo is back at another pay")
+	g.test_clock_s = 0.0   # back before a frame passes: a jump on is a PC that slept
 	var told := await _hears("Those jobs have changed")
 	_ok(g.job("shipping").is_empty() and told, "job sheet: a job it didn't show isn't started, and it says so")
 	g.test_clock_s = 0.0

@@ -1119,8 +1119,9 @@ func _show_folder(path: String) -> void:
 
 
 static func backup_name() -> String:
-	## "Sol backup 2026-12-02.txt".
-	return "Sol backup %s.txt" % Time.get_date_string_from_system()
+	## "Sol backup 2026-12-02.txt"; Game 2 and 3 say so, so two games saved
+	## on one day are two files.
+	return "Sol backup %s%s.txt" % ["" if Game.slot <= 1 else "Game %d " % Game.slot, Time.get_date_string_from_system()]
 
 
 func _on_save_file() -> void:

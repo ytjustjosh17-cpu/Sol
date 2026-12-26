@@ -890,7 +890,7 @@ func _plan_words() -> void:
 		for page in ["biz", "rent", "mine", "office"]:
 			var note: String = g.plan_note(page)
 			var want: bool = page in (D.PLAN_PAGES.get(id, []) as Array)
-			if (note != "") != want or (want and note != "%s: %s" % [D.RUN_TWISTS[i]["name"], D.RUN_TWISTS[i]["line"]]):
+			if (note != "") != want or (want and note != "%s: %s" % [D.RUN_TWISTS[i]["name"], D.RUN_TWISTS[i].get(page + "_line", D.RUN_TWISTS[i]["line"])]):
 				off.append([id, page, note])
 	_ok(off.is_empty() and g.plan_note("nowhere") == "", "each plan's rule is said on the pages it changes %s" % str(off))
 	# Hands off pays up to 24 hours: an Away time step that adds nothing isn't sold.

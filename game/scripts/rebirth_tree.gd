@@ -470,7 +470,7 @@ static func describe(fx: Dictionary, real := {}, owned := false) -> String:
 			"deals": parts.append("Deals come %d%% sooner" % int(round(v * 100.0)))
 			"casino": parts.append("Casino limits doubled")
 			"u_casino": parts.append("Opens Sol Casino: slots, and a Casino company")
-			"u_tables": parts.append("Opens roulette and blackjack (needs Sol Casino)")
+			"u_tables": parts.append("Opens 6 more casino games, roulette and blackjack among them (needs Sol Casino)")
 			"u_frontier": parts.append("New companies: Fusion plant, Orbital yards")
 			"u_isles": parts.append("New properties: lighthouse, observatory, skyport")
 			"u_relics": parts.append("New set: relics, +%d%% income when full" % int(round(float(Data.RELICS["bonus"]) * 100.0)))

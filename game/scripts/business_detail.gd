@@ -1295,13 +1295,17 @@ func _on_hire() -> void:
 		return
 	var mc := Game.manager_cost(id)
 	Kit.sheet("Hire a manager?", _manager_text(), [
-		{"text": "Hire · " + Game.money_short(mc), "style": "primary", "call": _hire_now},
+		{"text": "Hire · " + Game.money_short(mc), "style": "primary", "call": func(): _hire_now(mc)},
 		{"text": "Not now", "style": "plain"},
 	])
 
 
-func _hire_now() -> void:
+func _hire_now(said: float) -> void:
 	if _gone():
+		return
+	var mc := Game.manager_cost(id)
+	if not Game.has_manager(id) and mc > said * 1.001:   # an expansion finished with the sheet open
+		Kit.toast("The company grew: a manager is now %s" % Game.money_short(mc))
 		return
 	if Game.hire_manager(id):
 		Kit.haptic("success")

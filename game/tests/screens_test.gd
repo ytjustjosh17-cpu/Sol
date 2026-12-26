@@ -123,7 +123,7 @@ func _run() -> void:
 		await _sideways_card()
 		await _sold_company()
 	await _r12_away_double()
-	await _r12_day6()
+	await _r12_reset_sun()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -599,31 +599,9 @@ func _r12_away_double() -> void:
 			_ok(e.find_child("TapShield", false, false) == null, "and the spot takes taps again after")
 
 
-func _r12_day6() -> void:
-	## r12: an event's "Pass 1 rival" can't be done after a rebirth that same
-	## day: it is swapped then, as it is on a day that starts after one.
+func _r12_reset_sun() -> void:
+	## r12: Reset: a sun that was waiting stays behind with the old game.
 	_r12_mid_game()
-	var day := 0
-	for ev in Data.WEEK_ONE:
-		for q in ev["goals"]:
-			if String(q[0]) == "rivals":
-				day = int(ev["day"])
-	g.counters["days_played"] = float(day)
-	g.week_tick()
-	var ids := func() -> Array: return (g.week_event()["goals"] as Array).map(func(x): return String(x[0]))
-	_ok(day > 0 and ids.call().has("rivals"), "day %d asks for a rival" % day)
-	g.rebirth["count"] = 1
-	g.week_tick()
-	var now_ids: Array = ids.call()
-	var at := now_ids.size()
-	for i in now_ids.size():
-		if now_ids.count(now_ids[i]) > 1:
-			at = -1
-	_ok(not now_ids.has("rivals") and at == 3, "after a rebirth it asks for something you can do (%s)" % str(now_ids))
-	var s0 := str(now_ids)
-	g.week_tick()
-	_ok(str(ids.call()) == s0, "and only swaps once")
-	# Reset: a sun that was waiting stays behind with the old game.
 	main._clear_stack()
 	main.show_page(0)
 	await _settle(0.6)

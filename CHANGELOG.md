@@ -1,5 +1,16 @@
 # Changelog
 
+## Bug hunt round 12: buttons keep their word
+
+- Buttons keep their word: Fill all, Expand, Hire and Rebirth never cost more, or pay less, than they say.
+- A coin lock that ends while you look at it offers Unlock, and is never started again by mistake.
+- A slow double tap no longer buys a home, a tree node or anything else with a price.
+- Looking at a new company no longer changes which companies are in demand.
+- Free spins stay with the game that won them, and two games never share a backup file.
+- Saves shows the right cloud code after you switch games.
+
+Released as v1.12.20.
+
 ## Bug hunt round 9: saves, clocks and windows
 
 Earn and Business

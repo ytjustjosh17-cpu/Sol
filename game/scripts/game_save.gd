@@ -666,9 +666,11 @@ func _restore(text: String, cloud_newer: bool, local_copy: bool, past := 0.0) ->
 	# bring back a round whose outcome is already known.
 	# 1.9.x: free spins in play too (an older copy or a code made mid-feature
 	# brought back spins already played, to be played again for a better run).
+	# Another game never gets them: this one paid for them, on its own bets.
 	var dui: Dictionary = d.get("ui", {})
+	var other := _num(d.get("started_at")) and not _same_start(float(d["started_at"]), float(live["started_at"]))
 	for rk in ["tower_round", "crash_round", "slots_free"]:
-		if live["ui"].has(rk):
+		if live["ui"].has(rk) and not other:
 			dui[rk] = live["ui"][rk]
 		else:
 			dui.erase(rk)
@@ -2939,8 +2941,18 @@ func set_auto_backup_file(path: String) -> void:
 		c.set_value(sec, "on", true)
 	c.set_value(sec, "game", "%.3f" % started_at)
 	c.set_value(sec, "note", "")
+	_auto_file_mine(c, sec, path)
 	c.save(AUTO_BK_CFG)
 	GameLog.info("save", "Backup file kept up to date: %s" % path.get_file())
+
+
+func _auto_file_mine(c: ConfigFile, sec: String, path: String) -> void:
+	## One file holds one game: another slot that kept this file stops, or
+	## opening that game would write over this one's only backup.
+	for other in c.get_sections():
+		if other != sec and bool(c.get_value(other, "on", false)) and String(c.get_value(other, "path", "")).simplify_path().nocasecmp_to(path.simplify_path()) == 0:
+			c.set_value(other, "on", false)
+			c.set_value(other, "note", "Game %d uses that file now. Kept up to date: off." % slot)
 
 
 func set_auto_backup_on(on: bool) -> void:
@@ -2950,6 +2962,7 @@ func set_auto_backup_on(on: bool) -> void:
 	if on:
 		c.set_value(sec, "note", "")
 		c.set_value(sec, "game", "%.3f" % started_at)   # the player's choice: this game goes in the file
+		_auto_file_mine(c, sec, String(c.get_value(sec, "path", "")))
 	c.save(AUTO_BK_CFG)
 	if on:
 		auto_backup_now("on")

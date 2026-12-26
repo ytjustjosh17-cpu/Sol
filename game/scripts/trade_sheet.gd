@@ -442,6 +442,10 @@ func _on_typed(t: String) -> void:
 	_typing = false
 
 
+func _lock_over() -> bool:
+	return Game.staked(sym) > 0.0 and Game.stake_left(sym) <= 0.0
+
+
 func _update() -> void:
 	var p := Game.price(sym)
 	var free := Game.holding(_book(), sym)
@@ -560,6 +564,12 @@ func _update() -> void:
 			_warn_l.text = "\n".join(warns)
 			_after.text = "After: %s %s free · %s locked" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, AssetDetail.qty_pair(Game.staked(sym), units)]
 			_go.text = "Lock · %s %s" % [InvestPage.qty_short(units), sym]
+			if _lock_over():
+				# It ended with the sheet open: a lock now would hold the ready coins again.
+				_sub.text = "Your lock has ended. Unlock first, then lock again."
+				_after.text = "After: %s %s free" % [AssetDetail.qty_sum([free, Game.staked(sym)]), sym]
+				warn_on = false
+				_go.text = "Unlock · %s %s" % [InvestPage.qty_short(Game.staked(sym)), sym]
 		elif mode == "sell":
 			_sub.text = "You get %s (%s%% fee)" % [Game.money_short(got), str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
 			_after.text = "After: %s %s left · %s cash" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, Game.money_short(Game.cash + got)]
@@ -572,8 +582,13 @@ func _update() -> void:
 			_go.text = "Convert into %s" % String(Data.coin(to_sym)[1])
 	_warn.visible = warn_on
 	_sub.visible = _sub.text != ""   # chips need no line here
-	Page.set_enabled(_go, amount >= 0.01)
-	if not _typing and not _field.has_focus():
+	Page.set_enabled(_go, amount >= 0.01 or (mode == "lock" and _lock_over()))
+	# A box you haven't typed in (a computer opens with it chosen) follows the button too.
+	if _field.has_focus() and not _typing and _typed < 0.0 and frac > 0.0 and _field.text != "" and _field.get_selected_text() == _field.text:
+		if _field.text != _plain(amount):
+			_field.text = _plain(amount)
+			_field.select_all()
+	elif not _typing and not _field.has_focus():
 		_field.text = "" if frac <= 0.0 else _plain(amount)
 
 
@@ -630,8 +645,12 @@ func _confirm() -> void:
 			ok = n > 0.0
 			msg = "Now %s %s more" % [InvestPage.qty_short(n), to_sym]
 		"lock":
-			ok = Game.stake(sym, frac)
-			msg = "Locked for %d hours" % int(Data.STAKE_LOCK_H)
+			if _lock_over():
+				msg = "Unlocked %s %s" % [InvestPage.qty_short(Game.staked(sym)), sym]
+				ok = Game.unstake(sym)
+			else:
+				ok = Game.stake(sym, frac)
+				msg = "Locked for %d hours" % int(Data.STAKE_LOCK_H)
 		"bank_in":
 			ok = Game.deposit(_amount)
 			msg = "Saved " + Game.money_short(_amount)
