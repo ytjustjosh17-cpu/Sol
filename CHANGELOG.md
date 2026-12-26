@@ -4,12 +4,15 @@
 
 - City events: an expansion that finishes while Sol is closed now counts for the event it finished in, so a badge is no longer lost on the last evening.
 - Winning a city badge now says so.
+- One-day events now count an expansion that finished while Sol was closed, for the day it finished. The reward waits for you and is paid once.
 - A finished month goal says "Month goal done" and a one-day event "Event done" (both said "Week goal done").
 - Spend smart's "Next press" now says the full price when it will buy several graphics cards.
 - A graphics card that would add nothing is never sold.
 - (Computer) Holding Buy stops when the mouse leaves the button.
 - (Computer) Holding +1 on a company keeps buying again after a quick double click.
 - A golden sun is caught at the first tap on it, even when it drifts under a finger that is already tapping.
+
+Released as v1.12.24.
 
 ## Bug hunt round 16: shown, taken, received
 
@@ -29,6 +32,8 @@
 - Reinvested dividends all go into shares, at the limit too.
 - The processor says how much faster your edits will really be.
 - (Computer) The tap tip says boosts add up.
+
+Released as v1.12.23.
 
 ## Your whole bet counts
 
