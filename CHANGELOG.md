@@ -1,5 +1,11 @@
 # Changelog
 
+## Bug hunt round 15: things that arrive late
+
+- An update waits for your Crash round, Landfall match or recording to finish.
+- A late cloud answer no longer opens a box over another page.
+- Goal cards and "Plan choice closed" stay with the game they belong to.
+
 ## Bug hunt round 14: time away, copies and My PC
 
 - A cloud game that loads late never swaps your game while you are at a casino table.

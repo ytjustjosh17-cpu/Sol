@@ -376,6 +376,11 @@ func web_block() -> String:
 		return "a sheet is open"
 	if Game.casino_round_live():
 		return "a casino round"
+	return _playing()
+
+
+func _playing() -> String:
+	## A recording or a Landfall match in play, "" when neither.
 	for n in get_tree().root.find_children("*", "MiniGame", true, false):
 		if (n as Node).is_inside_tree() and n.playing():
 			return "a recording"
@@ -383,6 +388,22 @@ func web_block() -> String:
 		if (n as Node).is_inside_tree() and String(n.get("phase")) == "play":
 			return "a Landfall match"
 	return ""
+
+
+func must_wait() -> bool:
+	## r15: a click asked for the restart (or the phone's installer), but a
+	## download takes minutes: it came down on a crash climb or a match begun
+	## meanwhile, and the bet or the match was lost. True (and said) while one
+	## is on; the update stays ready. A Tower climb waits in the save: it
+	## doesn't hold it back.
+	if Kit.desktop and not WebHost.on() and not _in_place:
+		return false   # nothing restarts: the file is shown in Downloads
+	var what := "round" if Game.ui.has("crash_round") or Lazy.casino_game_shown(get_tree(), true) else _playing()
+	if what == "":
+		return false
+	_asked = false
+	Kit.toast("Update ready. Finish your %s first." % what.trim_prefix("a "))
+	return true
 
 
 func _web_auto_tick(delta: float) -> void:
@@ -695,13 +716,13 @@ func start_update(auto := false) -> void:
 	## A click on Update (or, with `auto`, the background fetch): download if
 	## needed, then install. A background fetch stops once the file is checked.
 	if WebHost.on():
-		if not auto and has_update():
+		if not auto and has_update() and not must_wait():
 			web_reload()
 		return
 	if not auto:
 		_asked = true
 	if state == State.READY:
-		if not auto:
+		if not auto and not must_wait():
 			install()
 		return
 	if state == State.DOWNLOADING:
@@ -852,7 +873,7 @@ func _downloaded() -> void:
 	## background fetch waits (the PC puts it in when Sol closes).
 	progress = 1.0
 	_set_state(State.READY)
-	if _asked or (Kit.desktop and not _in_place):
+	if (_asked or (Kit.desktop and not _in_place)) and not must_wait():
 		install()
 	else:
 		_announce_ready()

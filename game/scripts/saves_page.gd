@@ -256,7 +256,13 @@ static func save_sheet() -> void:
 	if CloudSync.me == null or _cloud_busy():
 		return
 	Kit.tick()
+	var from := where()
 	if CloudSync.me.save_now(func(ok: bool, value: String):
+		if where() != from:
+			# r15: a sheet that opened by itself up to 20 s later covered Cash
+			# out in a Crash round begun meanwhile.
+			Kit.toast(late_words(ok, value))
+			return
 		if not ok and value == CloudSave.NEWER:
 			choose_sheet()   # another device saved since: ask, never overwrite
 			return
@@ -277,6 +283,13 @@ static func save_sheet() -> void:
 			{"text": "Done", "style": "secondary"},
 		])):
 		Kit.toast("Saving to cloud…")
+
+
+static func late_words(ok: bool, value: String) -> String:
+	## What a cloud save's answer says once you are on another page.
+	if ok:
+		return "Saved to the cloud. Your code is in Saves."
+	return "The cloud has newer play. Choose which to keep in Saves." if value == CloudSave.NEWER else value
 
 
 # A restore passes no time (docs/BALANCE.md, rule on backups), so say so before it.
@@ -364,6 +377,7 @@ static func _no_cloud_sheet(what: String) -> void:
 	Kit.sheet("Can't use the cloud's game", "It was last played before your last %s here, so it would undo it.\n\nPlayed there since? Open Sol there, save to the cloud, then try again.\n\nKeep both: this game gets its own cloud code. The cloud's game stays under the old one." % what, [
 		{"text": "Keep both", "style": "primary", "call": func():
 			var old := CloudSave.pretty(String(CloudSync.link().get("code", "")))
+			var from := where()
 			if CloudSync.me.keep_both(func(ok: bool, value: String):
 				CloudSync.me.changed.emit()
 				if not ok:
@@ -371,6 +385,9 @@ static func _no_cloud_sheet(what: String) -> void:
 					Kit.toast(value)
 					return
 				Kit.haptic("success")
+				if where() != from:   # r15: never over another page (this game's own code is in Saves)
+					Kit.toast("Both are safe. The cloud's game: %s" % old)
+					return
 				var codes := "This game: %s\nThe cloud's game: %s" % [CloudSave.pretty(value), old]
 				Kit.sheet("Both are safe", codes + "\n\nUse the old code on your other device.", [
 					{"text": "Copy both", "style": "primary", "call": func():
@@ -415,6 +432,9 @@ static func _cloud_fetch(text: String) -> void:
 	var from := where()
 	if CloudSync.me.restore(code, func(ok: bool, value: String):
 		if ok and moved_on(from):
+			return
+		if not ok and where() != from:
+			Kit.toast(value)   # r15
 			return
 		if not ok:
 			Kit.haptic("error")
