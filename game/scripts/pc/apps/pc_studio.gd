@@ -19,6 +19,7 @@ const TABS := ["Overview", "Videos", "Promote", "Team"]
 # channel's own clock), not the calendar (pt2 4).
 const PLAY_DAY_TIP := "A play day is 24 hours of game time."
 const SHOW_MAX := 20
+const PROMO_SHOW := 8   # Promote: the newest live videos it lists
 const SORTS := ["Newest", "Most views", "Best pay"]
 
 var tabs: Segmented
@@ -126,7 +127,7 @@ func _tab_sig() -> String:
 			if pr_vid not in ids:
 				pr_vid = -1
 				for v in _live():
-					if pr_vid < 0 or (not Game._promo_on(v) and Game._promo_on(Game.video_by_id(pr_vid))):
+					if pr_vid < 0 or (int(v.get("pr_k", 0)) == 0 and int(Game.video_by_id(pr_vid).get("pr_k", 0)) > 0):   # (r14: once each, ended or not)
 						pr_vid = int(v["id"])   # the newest not promoted yet
 			var running: Array = Game.videos.filter(func(v): return Game._promo_on(v)).map(func(v): return int(v["id"]))
 			return "p|%s|%d|%d|%s|%s" % [str(ids), pr_vid, pr_size, str(running), Game.promo_block_reason(pr_vid, pr_size)]
@@ -501,7 +502,7 @@ func _build_promote() -> void:
 	var rows: Array = []
 	var box := VBoxContainer.new()   # a phone: whole titles, two lines if need be
 	box.add_theme_constant_override("separation", 4)
-	for v in live.slice(0, 8):
+	for v in live.slice(0, PROMO_SHOW):
 		var vid := int(v["id"])
 		var state := "Promoted" if Game._promo_on(v) else VidKit.count(Game.video_views(v))
 		var b: Button
@@ -517,6 +518,8 @@ func _build_promote() -> void:
 			refresh_app())
 		rows.append(b)
 	pane.add_child(Kit.list_block(rows) if Kit.desktop else box)
+	if live.size() > PROMO_SHOW:
+		pane.add_child(AppWindow.line("And %d older." % (live.size() - PROMO_SHOW), UI.sub(), Kit.fs_caption()))
 	pane.add_child(VidKit.caption("Size"))
 	var sz := Segmented.new(Data.VID_PROMO.map(func(p): return String(p["name"])))
 	sz.name = "Size"

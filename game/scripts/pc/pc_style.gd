@@ -154,11 +154,13 @@ static func set_icon_cells(cells: Dictionary) -> void:
 		var c: Vector2i = cells[k]
 		d[String(k)] = [c.x, c.y]
 	Game.ui[icons_key()] = d
+	Game._save_soon = true   # r14: a layout was lost if the app was closed hard
 
 
 static func tidy_icons() -> void:
 	## Back in their first order (built-in apps first, then the rest).
 	Game.ui.erase(icons_key())
+	Game._save_soon = true
 	Game.flush_changes()
 
 
@@ -186,6 +188,7 @@ static func set_win_size(id: String, s: Vector2) -> void:
 	var d: Dictionary = (v as Dictionary).duplicate() if typeof(v) == TYPE_DICTIONARY else {}
 	d[id] = [roundi(s.x), roundi(s.y)]
 	Game.ui["pc_win"] = d
+	Game._save_soon = true
 
 
 static func win_max(id: String) -> bool:
@@ -205,6 +208,7 @@ static func set_win_max(id: String, on: bool) -> void:
 		Game.ui.erase("pc_max")
 	else:
 		Game.ui["pc_max"] = a
+	Game._save_soon = true
 
 
 # ---- drawing the wallpapers --------------------------------------------------------

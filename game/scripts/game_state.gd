@@ -3695,6 +3695,7 @@ func set_mine_target(sym: String) -> bool:
 	if _coin(sym).is_empty():
 		return false
 	mine_target = sym
+	_save_soon = true   # r14: closed hard within 30 s, it was the old coin again
 	if not coins.has(sym):
 		coins[sym] = {"qty": 0.0, "cost": 0.0}
 	GameLog.info("invest", "Miners now mine %s" % sym)
@@ -3733,6 +3734,7 @@ func buy_miner() -> bool:
 	if mine_target == "":
 		set_mine_target(_first_coin_owned())
 	cash -= p
+	_save_soon = true
 	miners["n"] = rigs_total() + 1
 	miners["hash"] = float(miners.get("hash", 0.0)) + p
 	GameLog.info("invest", "Miner bought (%s), mining %s" % [money(p), mine_target])

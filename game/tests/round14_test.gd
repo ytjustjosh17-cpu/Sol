@@ -22,6 +22,9 @@ func _run() -> void:
 		await _strip_follows()
 	_half_hour_zone()
 	await _merger_picture()
+	await _pc_changes_kept()
+	await _icons_keep_cells()
+	await _studio_promote()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -173,3 +176,131 @@ func _merger_picture() -> void:
 	_ok(g.biz.has(id) and pic.call() != off, "mergers: the picture shows a company once you own it (%s)" % id)
 	mp.queue_free()
 	await create_timer(0.2).timeout
+
+
+func _pc_game() -> void:
+	g.reset_game()
+	g.test_clock_s = 0.0
+	g.unlock_all()
+	g.ui["guide_done"] = true
+	g._pc_grant(["stocks", "wallet", "miner", "speed", "camera", "editor", "tube", "mail", "pip", "studio"])
+	g.open_business("taxi", "Sam's cabs")
+	g.cash = 1.0e12
+	g.recalc()
+	g.note_input()
+
+
+func _pc_changes_kept() -> void:
+	## My PC: a new coin to mine, a card, moved icons and window sizes waited up
+	## to 30 s for a save: closed hard before it, they were lost.
+	_pc_game()
+	var st = load("res://scripts/pc/pc_style.gd")
+	var does := {
+		"another coin to mine": func(): g.set_mine_target("ETH"),
+		"a graphics card": func(): g.buy_miner(),
+		"icons moved": func(): st.set_icon_cells({"bin": Vector2i(1, 1)}),
+		"icons tidied": func(): st.tidy_icons(),
+		"a window's size": func(): st.set_win_size("miner", Vector2(500, 400)),
+		"a window made full": func(): st.set_win_max("miner", true),
+	}
+	for what in does.keys():
+		g.save_game()
+		g._save_soon = false
+		(does[what] as Callable).call()
+		_ok(g._save_soon, "My PC: %s is saved within a second" % what)
+	# Auto-sell says where the money goes.
+	g.mine_autosell = false
+	for bank in [false, true]:
+		g.auto_deposit = bank
+		var w = load("res://scripts/pc/pc_miner.gd").new()
+		root.add_child(w)
+		await create_timer(0.3).timeout
+		kit._toast_q.clear()
+		kit.drop_stale_toasts()
+		if w.autosell != null:
+			w.autosell.toggled_on.emit(true)
+		var place := "the bank" if g.banking() else "cash"
+		var said := str(kit._toast_q) + (String(kit._toast.get_meta("text", "")) if kit._toast != null and is_instance_valid(kit._toast) else "")
+		_ok(g.banking() == bank and said.contains("straight to " + place), "Miner: Auto-sell says it goes to %s" % place)
+		w.queue_free()
+		g.mine_autosell = false
+	g.auto_deposit = false
+
+
+func _icons_keep_cells() -> void:
+	## Moving one icon forgot the cell of an app not on the desktop now, and of
+	## one whose cell a shorter desktop doesn't have.
+	_pc_game()
+	var st = load("res://scripts/pc/pc_style.gd")
+	var shell = load("res://scripts/pc/pc_shell.gd").new()
+	root.add_child(shell)
+	shell.size = Vector2(1200, 800) if kit.desktop else Vector2(390, 700)
+	await create_timer(0.8).timeout
+	var grid: Vector2i = shell.icon_grid()
+	var ids: Array = shell._shown_ids.duplicate()
+	var low := Vector2i(1, grid.y - 1)
+	var a := String(ids[1])
+	var b := String(ids[0])
+	st.set_icon_cells({a: low, "gone_app": Vector2i(2, 3)})
+	shell._place_icons()
+	_ok(shell.icon_cell_of(a) == low, "icons: (setup) %s low on the desktop %s" % [a, str(low)])
+	var h: float = shell.icon_scroll.size.y
+	shell.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	shell.size.y -= shell.icon_cell().y * 2.0 + 10.0
+	await create_timer(0.5).timeout
+	var short: Vector2i = shell.icon_grid()
+	shell._place_icons()
+	var parked: Vector2i = shell.icon_cell_of(a)
+	_ok(short.y < grid.y and shell.icon_scroll.size.y < h and parked != low, "icons: (setup) a shorter desktop parks it (%s, %s)" % [str(short), str(parked)])
+	var icon = shell.icon(b)
+	var to := Vector2i(mini(5, short.x - 1), short.y - 1)   # a free one
+	icon.position = shell.cell_pos(to)
+	shell._drop_icon(icon)
+	_ok(shell.icon_cell_of(b) == to and shell.icon_cell_of(a) == parked, "icons: another moved, it stays put (%s)" % str(shell.icon_cell_of(a)))
+	shell.size.y += shell.icon_cell().y * 2.0 + 10.0
+	await create_timer(0.5).timeout
+	shell._place_icons()
+	_ok(shell.icon_cell_of(a) == low and shell.icon_cell_of(b) == to, "icons: full size again, each is where it was put (%s)" % str(shell.icon_cell_of(a)))
+	_ok(st.icon_cells().get("gone_app", Vector2i.ZERO) == Vector2i(2, 3), "icons: an app not installed now keeps its place")
+	shell.queue_free()
+	st.tidy_icons()
+	await create_timer(0.3).timeout
+
+
+func _studio_promote() -> void:
+	## Studio's Promote opened on a video whose promotion had ended (each gets
+	## one), and listed the 8 newest without a word on the rest.
+	_pc_game()
+	g.channel["subs"] = 50000.0
+	g.channel["uploaded"] = 9
+	g.pc["parts"]["storage"] = 5
+	g.pc["net"] = 4
+	for i in 3:
+		_upload()
+	var newest := int(g.videos[-1]["id"])
+	_ok(g.promote(newest, 0), "studio: (setup) the newest promoted (%s)" % g.promo_block_reason(newest, 0))
+	g._run_videos(90000.0)
+	var st = load("res://scripts/pc/apps/pc_studio.gd").new()
+	root.add_child(st)
+	await create_timer(0.3).timeout
+	st.show_tab(2)
+	await create_timer(0.3).timeout
+	_ok(not g._promo_on(g.video_by_id(newest)) and st.pr_vid != newest and g.promo_block_reason(st.pr_vid, 0) == "", "studio: Promote opens on a video you can promote (%s)" % g.promo_block_reason(st.pr_vid, 0))
+	for i in 9:
+		_upload()
+	st.refresh_app()
+	await create_timer(0.3).timeout
+	var live: int = st._live().size()
+	var rows: int = st.find_children("PickVid_*", "", true, false).filter(func(x): return x.is_visible_in_tree()).size()
+	var says: bool = st.find_children("*", "Label", true, false).any(func(l): return l.is_visible_in_tree() and l.text == "And %d older." % (live - rows))
+	_ok(live > rows and rows > 0 and says, "studio: %d live, %d listed, and it says so" % [live, rows])
+	st.queue_free()
+
+
+func _upload() -> void:
+	g.channel["day_n"] = 0
+	g.record_video("tech", 1, 80)
+	g.edit_video(int(g.recordings[-1].id))
+	g._run_videos(20000.0)
+	g.upload_video(int(g.videos[-1]["id"]), 0, 0)
+	g._run_videos(3000.0)
