@@ -9,6 +9,15 @@ const SETS := {"tap_buzz": true, "sci": true, "news_quiet": true, "keep_awake": 
 	"vol_ui": 0.0, "text_size": 1.15, "cas_mute": true, "auto_fx_off": true, "auto_idle": true}
 
 
+func _initialize() -> void:
+	# Real seconds: the casino rounds run the game's clock 8 times as fast.
+	create_timer(300.0, true, false, true).timeout.connect(func():
+		print("FAIL  timed out")
+		print("Failures: ", fails + 1)
+		quit(1))
+	_run.call_deferred()
+
+
 func _run() -> void:
 	await process_frame
 	g = root.get_node("Game")
@@ -23,9 +32,13 @@ func _run() -> void:
 	await create_timer(0.8).timeout
 	main = root.get_child(root.get_child_count() - 1)
 	_settings_kept()
+	await _news_quiet()
+	await _clicker_idle()
+	await _same_money_calm()
 	if kit.desktop:
 		await _homes_fit()
 		await _tall_window_keeps_the_keys()
+		await _taskbar_at_big_text()
 	else:
 		await _chips_after_a_turn()
 		await _long_numbers_fit()
@@ -95,6 +108,142 @@ func _settings_kept() -> void:
 	_kept("a rebirth")
 	_plain_settings()
 	g.save_game()
+
+
+func _news_quiet() -> void:
+	## News pop-ups off: news on a share you own says nothing; on, it does.
+	_grown()
+	g.unlock_all()
+	var sym := String(Data.STOCKS[0][0])
+	g._pc_grant(["stocks"])
+	g.buy_asset("share", sym, 1.0e6)
+	_ok(g.shares.has(sym), "(setup) a share is owned")
+	for quiet in [true, false]:
+		await _hush()
+		g.ui["news_quiet"] = quiet
+		g.market_news.emit({"text": "Test news", "sym": sym, "pct": 5.0})
+		await create_timer(0.2).timeout
+		_ok(_said().contains("Test news") != quiet, "news pop-ups %s: news on your share %s" % ["off" if quiet else "on", "stays quiet" if quiet else "is said"])
+	g.ui.erase("news_quiet")
+	await _hush()
+
+
+func _clicker_idle() -> void:
+	## Keep clicking while idle: off, the auto clicker stops 2 minutes after
+	## your last tap; on, it carries on at the slow pace and no faster.
+	g.auto_level = 5
+	var got := {}
+	for on in [true, false]:
+		g.ui["auto_idle"] = on
+		g.last_tap_at = g.now() - Data.AUTO_IDLE_S - 60.0
+		var n := 0
+		for i in 100:
+			n += g.auto_tick(1.0)
+		got[on] = n
+	_ok(got[false] == 0, "auto clicker: off while idle, it stops (%d taps)" % got[false])
+	_ok(got[true] > 0 and got[true] <= int(100.0 * Data.AUTO_IDLE_RATE) + 1, "auto clicker: on while idle, only the slow pace (%d taps in 100 s)" % got[true])
+	g.ui.erase("auto_idle")
+	g.auto_level = 0
+
+
+const PAGES := {"forge": "forge", "crash": "crash", "plinko": "plinko", "races": "race", "tower": "tower", "poker": "video_poker",
+	"blackjack": "blackjack", "roulette": "roulette", "sicbo": "sicbo"}
+const ROUNDS := 5
+
+
+func _same_money_calm() -> void:
+	## Less motion: the same dice give the same money in every casino game.
+	_casino_game()
+	g.casino["jp_salt"] = 12345
+	for gm in load("res://scripts/casino_page.gd").GAMES:
+		var id := String(gm[0])
+		var runs: Array = []
+		for calm in [false, true]:
+			runs.append(await _seeded_rounds(id, calm))
+		_ok(runs[0].size() == ROUNDS and runs[0] == runs[1], "%s: %d rounds pay the same with Less motion %s" % [id, ROUNDS, "" if runs[0] == runs[1] else str(runs)])
+	g.reduce_motion = false
+	g.ui.erase("casino_quick")
+
+
+func _seeded_rounds(id: String, calm: bool) -> Array:
+	g.reduce_motion = calm
+	g.ui["casino_quick"] = true
+	for k in ["slots_free", "tower_round", "crash_round"]:
+		g.ui.erase(k)
+	g.casino["chips"] = 1.0e6
+	g.casino["jp_due"] = 0.0
+	g.counters["jp_n"] = 0.0
+	var pg = load("res://scripts/%s_page.gd" % PAGES[id]).new() if PAGES.has(id) else load("res://scripts/slots_page.gd").new(id)
+	main.push(pg)
+	await create_timer(0.8).timeout
+	g.casino_game = pg.game_id()
+	if id == "crash":
+		pg._target_i = 1   # cash out at 1.2x, so a climb is short
+	Engine.time_scale = 8.0
+	var out: Array = []
+	for n in ROUNDS:
+		for nm in ["math", "_rm", "_cm", "_pm", "_bj", "_math", "_tm"]:
+			var m = pg.get(nm)
+			if m is Object and "rng" in m:
+				m.rng.seed = 7000 + n
+		if id == "races":
+			pg._rm.new_form()
+			pg._pick = 0
+		if id in ["crash", "plinko", "races", "tower", "poker"]:
+			pg._bet.value = 1000.0   # the opening bet follows your income
+		var had: float = g.chips()
+		_seeded_round(pg, id)
+		for i in 4000:
+			if g.ui.has("slots_free") and not pg.is_busy():
+				pg._hold_until = 0
+				pg.spin()
+			elif not pg.is_busy():
+				break
+			await process_frame
+		await process_frame
+		out.append(snappedf(g.chips() - had, 0.01))
+	Engine.time_scale = 1.0
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	main.pop()
+	await create_timer(0.4).timeout
+	return out
+
+
+func _seeded_round(pg, id: String) -> void:
+	pg._hold_until = 0
+	match id:
+		"plinko":
+			pg._on_drop()
+		"blackjack":
+			pg._on_deal()
+			for i in 4:
+				pg._hold_until = 0
+				if pg._bj.phase == "player":
+					pg._stand_b.pressed.emit()
+		"roulette":
+			pg._on_clear()
+			pg._place("red", "red", null)
+			pg._on_spin()
+		"sicbo":
+			pg._on_clear()
+			pg._place("small", "small", null)
+			pg._on_roll()
+		"crash", "races":
+			pg._on_go()
+		"poker":
+			pg._on_go()
+			pg._hold_until = 0
+			pg._on_go()
+		"tower":
+			pg._on_go()
+			pg._hold_until = 0
+			pg._on_pick(0)
+			pg._hold_until = 0
+			if g.ui.has("tower_round"):
+				pg._on_go()
+		_:
+			pg.spin()
 
 
 func _past_the_edge(page: Control) -> float:
@@ -226,3 +375,30 @@ func _tall_window_keeps_the_keys() -> void:
 	kit.close_top()
 	root.size = Vector2i(1440, 900)
 	await create_timer(0.6).timeout
+
+
+func _taskbar_at_big_text() -> void:
+	## Every app open at the biggest text: the last buttons ran under the clock.
+	var ids: Array = []
+	for a in Data.PC_APPS:
+		if int(a.get("step", 1)) <= Data.PC_STEP:
+			ids.append(String(a["id"]))
+	g._pc_grant(ids)
+	load("res://scripts/pc/pc_boot.gd").shown = true
+	var was: float = kit.text_scale()
+	kit.set_text_scale(1.5)
+	await create_timer(0.8).timeout
+	main.open_pc()
+	await create_timer(1.2).timeout
+	var sh = main._pages[main.SEC_PC].shell
+	for id in ids:
+		sh.open_app(id)
+		await create_timer(0.15).timeout
+	await create_timer(0.7).timeout
+	var last: Rect2 = sh.taskbar.window_button(sh.windows().back()).get_global_rect()
+	_ok(sh.windows().size() >= 16 and last.end.x <= sh.taskbar._tray.global_position.x, "taskbar: %d open apps at the biggest text stay clear of the clock (%d of %d)" % [sh.windows().size(), int(last.end.x), int(sh.taskbar._tray.global_position.x)])
+	_ok(last.size.x >= 28.0, "taskbar: each button is still big enough to click (%d)" % int(last.size.x))
+	for w in sh.windows().duplicate():
+		sh.close_window(w)
+	kit.set_text_scale(was)
+	await create_timer(0.8).timeout

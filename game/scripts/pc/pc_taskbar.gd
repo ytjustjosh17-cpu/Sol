@@ -109,7 +109,8 @@ func _layout() -> void:
 
 
 const WIN_BTN_W := 150.0   # a window's button, while there is room
-const WIN_BTN_MIN := 40.0  # the least: its icon alone
+const LEAD_W := 30.0      # its icon, before the words
+const WIN_BTN_MIN := 30.0  # the least: its icon alone (at 40, sixteen apps at big text ran under the clock, r18)
 
 
 func win_btn_w(n: int) -> float:
@@ -131,6 +132,8 @@ func layout_windows() -> void:
 		bb.size.x = w
 		# Too narrow for words: the icon alone, centred (the tooltip names it).
 		var narrow := w < 96.0
+		# The room kept for its words would hold it at 40 wide.
+		bb.get_theme_stylebox("normal").content_margin_left = 4.0 if narrow else LEAD_W
 		bb.text = "" if narrow else String(bb.get_meta("title", ""))
 
 
@@ -160,7 +163,7 @@ func sync_windows(wins: Array, focused: PcWindow) -> void:
 			b.clip_text = true
 			b.custom_minimum_size = Vector2(WIN_BTN_W, 0)
 			var id := (w as PcWindow).app.app_id
-			b.set_lead(func(ci: CanvasItem, r: Rect2): PcIcons.paint(ci, id, r), 30.0)
+			b.set_lead(func(ci: CanvasItem, r: Rect2): PcIcons.paint(ci, id, r), LEAD_W)
 			b.pressed.connect(func():
 				Kit.tick()
 				window_pressed.emit(w))
