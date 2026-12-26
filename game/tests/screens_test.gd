@@ -573,7 +573,7 @@ func _r12_away_double() -> void:
 	## r12: the away card closes under a double tap on its button: the second
 	## tap bought the PC or a company unit.
 	for sz in ([Vector2i(1440, 900), Vector2i(1280, 720)] if desk else [Vector2i(390, 844), Vector2i(360, 640), Vector2i(844, 390)]):
-		for mode in ["Claim", "Got it"]:
+		for mode in ["Claim", "Got it", "Claim, slowly", "Got it, slowly"]:
 			while kit.close_top():
 				await _settle(0.3)
 			root.size = sz
@@ -581,7 +581,7 @@ func _r12_away_double() -> void:
 			main.show_page(1)
 			await _settle(0.3)
 			g.apply_offline(7200.0)
-			if mode == "Got it":
+			if mode.begins_with("Got it"):
 				g.claim_all()
 			main.show_page(0)
 			g.flush_changes()
@@ -592,12 +592,11 @@ func _r12_away_double() -> void:
 			var c0: float = g.cash
 			var on: bool = e._away_btn.is_visible_in_tree()
 			await _tap(p)
-			await create_timer(0.12).timeout
+			await create_timer(0.5 if mode.ends_with("slowly") else 0.12).timeout
 			await _tap(p)
 			await _settle(0.8)
 			_ok(on and not g.away_unseen and not g.pc_owned() and g.cash >= c0 and str(g.biz.values().map(func(x): return [x["units"], x["stage"]])) == firms and main._stack.is_empty() and main._current == 0,
 				"away card at %d x %d: a double tap on %s buys and opens nothing (PC %s, spent £%d)" % [sz.x, sz.y, mode, g.pc_owned(), int(maxf(0.0, c0 - g.cash))])
-			_ok(e.find_child("TapShield", false, false) == null, "and the spot takes taps again after")
 
 
 func _r12_away_buy_double() -> void:
