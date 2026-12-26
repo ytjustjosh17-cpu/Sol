@@ -584,10 +584,25 @@ for p in SCRIPTS:
         if later and not any("layout-ok" in x for x in L[i:i + len(block)]):
             fail("R26", p, i + 1, "a size-changed handler that lays out later must ask Kit.layout_soon(fn), which can't go round for ever (`# layout-ok` if it can't change a size)")
 
+# R27 Number formats GDScript has: %s %c %d %o %x %X %f %v (and %%). With any
+#     other (%e, %g, %u, %i) it logs an error and gives the text back as it was,
+#     so every number reads the same and a check comparing them can't fail (a
+#     bet's stamp and other_game_test, 1.12.23 to 25). `# format-ok` when the
+#     text is never formatted.
+R27 = re.compile(r"%%|%[-+]?[\d*]*(?:\.[\d*]*)?([A-Za-z])")
+for p in SCRIPTS + TESTS:
+    for i, l in enumerate(read(p).split("\n")):
+        if "%" not in l or "format-ok" in l:
+            continue
+        for t in re.findall(r'"(?:[^"\\]|\\.)*"', code_part(l)):
+            for m in R27.finditer(t):
+                if m.group(1) and m.group(1) not in "scdoxXfv":
+                    fail("R27", p, i + 1, "GDScript has no %s: use %%s, %%d or %%f (for a very big or small number, its log)" % m.group(0))
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15, R18 to R26; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18 to R27; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

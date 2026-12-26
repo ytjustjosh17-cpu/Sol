@@ -71,6 +71,7 @@ Read this file first, then the doc for the area you touch:
 | R24 | A test function that waits (`await` in it) is called with `await`: without it the suite prints "Failures: 0" and quits before the rest has run (`# no-wait` if it is meant to run alongside) |
 | R25 | No `or true` or `and false` in a test's `_ok()` or `_check()`: such a check can never fail (or never pass) |
 | R26 | A `resized` or `minimum_size_changed` handler that lays out later calls `Kit.layout_soon(fn)`, never `call_deferred` (nor `CONNECT_DEFERRED` on `minimum_size_changed`): a layout that changes its own size went round for ever in one frame and froze the game (Earn sideways). `# layout-ok` when it can't change a size |
+| R27 | Only number formats GDScript has (`%s %c %d %o %x %X %f %v`): with `%e`, `%g`, `%u` or `%i` it logs an error and gives the text back unchanged, so every number reads the same and a check comparing them can't fail (`# format-ok` for text that is never formatted) |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 
