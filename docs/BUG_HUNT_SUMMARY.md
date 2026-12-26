@@ -124,6 +124,7 @@ Fixed:
 Left (why):
 - Coins can unlock early if you move the clock: no money is gained.
 - A holding worth under a penny can't be sold: it is worth under a penny.
+- In about 8 of 1,000 random games, Spend smart's Next press is still up to 10% out.
 
 ## Casino
 
@@ -381,4 +382,3 @@ Left (why):
 - A Crash climb inside an older copy is dropped, as before.
 - Moving the clock while away: it only helps someone cheating.
 - Late game feels flat once the tree is full: three ideas are in [FUN_SCORE.md](FUN_SCORE.md) for the owner to choose from.
-- 8 of 1,000 random games still differ by up to 10% after going back before a rebirth: next round.
