@@ -4,6 +4,8 @@
 
 - Slots and the Sun Forge: a bet over half your chips is now played in full. It was charged in full but played smaller.
 
+Released as v1.12.22.
+
 ## Bug hunt round 15: things that arrive late
 
 - An update waits for your Crash round, Landfall match or recording to finish.
