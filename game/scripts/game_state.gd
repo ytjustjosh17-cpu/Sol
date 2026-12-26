@@ -2063,7 +2063,7 @@ func smart_preview(frac := -1.0, allow: Dictionary = {}) -> Dictionary:
 	var ok := smart_spend if allow.is_empty() else allow
 	if frac < 0.0:
 		frac = float(ok.get("frac", 0.5))
-	var keep := {"cash": cash, "biz": biz.duplicate(true), "shares": shares.duplicate(true), "props": props.duplicate(true),
+	var keep := {"cash": cash, "biz": biz.duplicate(true), "shares": shares.duplicate(true), "props": props.duplicate(true), "miners": miners.duplicate(true),
 		"synergies": synergies.duplicate(true), "upgrades": upgrades.duplicate(true), "why": smart_why, "ranks": smart_ranks,
 		"gain": smart_gain_h, "later": smart_later_h, "save": _save_soon}
 	_smart_dry = true
@@ -2078,6 +2078,7 @@ func smart_preview(frac := -1.0, allow: Dictionary = {}) -> Dictionary:
 	_put_back(biz, keep["biz"])
 	_put_back(shares, keep["shares"])
 	_put_back(props, keep["props"])
+	_put_back(miners, keep["miners"])
 	_put_back(synergies, keep["synergies"])
 	_put_back(upgrades, keep["upgrades"])
 	smart_why = String(keep["why"])
@@ -2768,7 +2769,7 @@ func _smart_buy(o: Array) -> Array:
 	## it could not be made.
 	if _smart_dry:
 		var r := _smart_dry_buy(o)
-		if not r.is_empty() and not String(o[1]) in ["unit", "expand"] and not String(o[1]) in SMART_PARK:
+		if not r.is_empty() and not String(o[1]) in ["unit", "expand"] and (String(o[1]) in ["gpu", "cool"] or not String(o[1]) in SMART_PARK):
 			recalc()   # as the real buy does (dividends and rent read fresh)
 		return r
 	var id := String(o[2])
@@ -2927,17 +2928,26 @@ func _smart_dry_buy(o: Array) -> Array:
 			imps[int(ik[1])] = true
 			return ["%s: %s" % [String(Data.property(i)[0]), String(Data.IMPROVEMENTS[int(ik[1])][0])], "imp", ik[0]]
 		"gpu", "cool":
+			# As buy_part: a press buys card after card while each still pays, so
+			# the next one is priced from these (one a preview said £25K, took £471K).
 			amt = part_price(k)
-			kind = "pc"
-	# Parking (savings, a term, the loan, coin locks, PC parts): the cash
+			if part_block_reason(k) != "" or not (amt > 0.0) or cash < amt:
+				return []
+			cash -= amt
+			if k == "gpu":
+				miners["n"] = rigs_total() + 1
+				miners["hash"] = float(miners.get("hash", 0.0)) + amt
+			else:
+				miners["cool"] = miner_up_level("cool") + 1
+			return [String(Data.PC_PARTS[k]["name"]), "pc", ""]
+	# Parking (savings, a term, the loan, coin locks): the cash
 	# goes, nothing an hour changes, and that kind is full for the preview.
 	amt = minf(amt, cash)
 	if not (amt > 0.0):
 		return []
 	cash -= amt
-	# Cards and cooling: one a preview; the rest share one cap each (savings,
-	# terms, the loan, coin locks), so what went in comes off the next quote.
-	_smart_dry_park[k] = INF if k in ["gpu", "cool"] else float(_smart_dry_park.get(k, 0.0)) + amt
+	# They share one cap each, so what went in comes off the next quote.
+	_smart_dry_park[k] = float(_smart_dry_park.get(k, 0.0)) + amt
 	return [label, kind, ""]
 
 
@@ -3770,7 +3780,9 @@ func miner_gain() -> float:
 	var after := mining_value_per_hour()
 	miners = keep
 	mine_target = keep_t
-	return maxf(0.0, after - before)
+	# At the cap both are the cap, bar a rounding crumb: that crumb sold cards
+	# that add nothing.
+	return after - before if after - before > maxf(1e-6, before * 1e-9) else 0.0
 
 
 func rig_gain(_sym: String = "") -> float:
