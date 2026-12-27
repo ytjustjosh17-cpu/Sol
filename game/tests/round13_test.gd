@@ -501,8 +501,26 @@ func _casino_left() -> void:
 	_ok(bool(ws._btn.get_meta("blocked", false)), "wheel: spun today")
 	g.casino["wheel_day"] = g._today() - 1
 	await create_timer(1.5).timeout
-	_ok(not bool(ws._btn.get_meta("blocked", true)) and ws._btn.text == "Spin for free" and ws._prize.text == "Free spin ready", "wheel: a new day opens it while you look (%s)" % ws._btn.text)
+	_ok(not bool(ws._btn.get_meta("blocked", true)) and ws._btn.text == "Spin" and not ws._prize.visible and ws._view._win_seg < 0, "wheel: a new day opens it while you look (%s)" % ws._btn.text)
 	ws.queue_free()
+	if kit.desktop:
+		# A computer: the wheel on the left, its words and button beside it, in
+		# the wide pop-up; the lobby's button says nothing about income.
+		load("res://scripts/wheel_sheet.gd").open()
+		await create_timer(0.9).timeout
+		var panel: Control = kit._stack.back()["panel"]
+		var found: Array = panel.find_children("*", "", true, false).filter(func(n): return n is WheelSheet)
+		ws = found[0]
+		var vr: Rect2 = ws._view.get_global_rect()
+		var br: Rect2 = ws._btn.get_global_rect()
+		_ok(vr.size.x >= 299.0 and vr.end.x + 20.0 <= br.position.x and br.position.y > vr.position.y and br.end.y < vr.end.y and panel.get_global_rect().encloses(vr) and panel.get_global_rect().encloses(br),
+			"wheel: two columns on a computer (wheel %s, button %s)" % [vr, br])
+		var gold: int = WheelSheet.WheelView.top_cash()
+		var a: float = TAU * (WheelSheet.start_of(gold) + WheelSheet.share(gold) * 0.5) + ws._view.angle - PI / 2.0
+		var tip: String = ws._view._get_tooltip(ws._view.size * 0.5 + Vector2.from_angle(a) * vr.size.x * 0.3)
+		_ok(tip == "%s in cash. %d in 100." % [g.money_short(WheelSheet.prize(gold)), int(Data.WHEEL[gold][2])], "wheel: resting on a slice says its money and chance (%s)" % tip)
+		kit.close_top()
+		await create_timer(0.6).timeout
 	# A Casino night the app closed on.
 	if kit.desktop:
 		main.show_page(0)

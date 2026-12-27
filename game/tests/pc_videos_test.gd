@@ -122,7 +122,13 @@ func _buttons_ok(where: String, n: Node, area: Rect2, need := true) -> void:
 		seen += 1
 		if minf(r.size.x, r.size.y) < (MIN_CLICK if desk else MIN_TAP) - 0.5:
 			small.append("%s %dx%d" % [b.name, int(r.size.x), int(r.size.y)])
-		if not area.grow(1.0).encloses(r):
+		var seen_r := r
+		if sc is ScrollContainer:
+			# Part scrolled off the top or foot is only scrolled; sideways never is.
+			var sr := (sc as Control).get_global_rect()
+			var y0 := maxf(r.position.y, sr.position.y)
+			seen_r = Rect2(r.position.x, y0, r.size.x, minf(r.end.y, sr.end.y) - y0)
+		if not area.grow(1.0).encloses(seen_r):
 			out.append("%s at %s" % [b.name, r])
 	_ok((seen > 0 or not need) and small.is_empty(), "%s: every button is at least %d units (%d checked) %s" % [where, int(MIN_CLICK if desk else MIN_TAP), seen, ", ".join(small)])
 	_ok(out.is_empty(), "%s: no button outside the window %s" % [where, ", ".join(out)])
@@ -215,6 +221,7 @@ func _run() -> void:
 	await _camera_weak()
 	await _camera_quick()
 	await _tube()
+	await _tube_lists()
 	await _mail()
 	await _studio()
 	await _double_taps()
@@ -565,21 +572,37 @@ func _tube() -> void:
 	var VK = load("res://scripts/pc/apps/vid_kit.gd")
 	var ptx: Dictionary = tb.preview_texts(pre)
 	_ok(shown_v == VK.range_text(float(pre["lo"]), float(pre["hi"])) and shown_r == g.money_short(float(pre["rpm"])) and shown_p == ptx["pay"], "the preview shows upload_preview exactly (%s views, %s a 1,000, %s)" % [shown_v, shown_r, shown_p])
-	_ok(tb._pre["subs"].get_node("Value").text == VK.count(float(pre["subs"])), "and the new subscribers it expects")
+	_ok(tb._pre["subs"].get_node("Value").text == "about " + VK.count(float(pre["subs"])), "and the new subscribers it expects")
 	# 1.11.4: every option shows its likely views, the best reach marked.
 	var ch: Dictionary = g.upload_choices(vid, 2, st)
 	var best_t := -1
 	for i in 3:
 		var row = _named(tb, "Title%d" % i)
 		var sub_l: Label = row.find_child("Sub", true, false) if row != null else null
-		_ok(sub_l != null and sub_l.text == tb.option_text(ch["titles"][i]), "title %d shows its range (%s)" % [i, sub_l.text if sub_l != null else "none"])
+		_ok(sub_l != null and sub_l.text == tb.option_text(ch["titles"][i]) and sub_l.visible == bool(ch["titles"][i]["best"]), "title %d says Best reach only when it is (%s)" % [i, sub_l.text if sub_l != null else "none"])
 		if bool(ch["titles"][i]["best"]):
 			best_t = i
-	_ok(best_t >= 0 and tb.option_text(ch["titles"][best_t]).begins_with("Best reach"), "the best title says Best reach")
+	_ok(best_t >= 0 and tb.option_text(ch["titles"][best_t]) == "Best reach", "the best title says Best reach")
 	for h in 3:
-		var rl: Label = tb._opt.get("h%d" % h)
-		_ok(rl != null and rl.text == tb.option_text(ch["thumbs"][h]), "thumbnail %s shows its range" % String(Data.VID_THUMBS[h]))
-	_ok(_named(tb, "Tag0") != null and (_named(tb, "Tag0") as Label).text == String(Data.VID_THUMB_STYLE[0]["tag"]), "each thumbnail has its trade-off from Data")
+		var bl: Label = tb._opt.get("b%d" % h)
+		_ok(bl != null and bl.visible == bool(ch["thumbs"][h]["best"]), "thumbnail %s says Best reach only when it is" % String(Data.VID_THUMBS[h]))
+	_ok(tb.thumbs[0].tooltip_text == String(Data.VID_THUMB_STYLE[tb.thumbs[0].style]["tag"]), "a thumbnail's tip is its trade-off from Data")
+	# 1.12.27: the rest sits under Details, shut until asked for.
+	var det: Button = tb._pre["details"]
+	var fold: Control = tb._pre["fold"]
+	_ok(not fold.visible and fold.is_ancestor_of(tb._pre["rpm"]) and fold.is_ancestor_of(tb._pre["parts"]) and tb._pre["viral"].is_visible_in_tree(), "the preview is four lines; pay per 1,000 and the viral parts wait under Details")
+	await _click(det)
+	_ok(fold.visible and det.text == "Less", "Details opens them")
+	await _fit("VidTube with Details open", tb, false)
+	await _click(det)
+	_ok(not fold.visible and det.text == "Details", "and shuts them")
+	_ok(not tb.chan_more.visible, "the channel's totals are folded")
+	await _settle(0.7)   # clear of the double-tap guard
+	await _click(tb.chan_b)
+	_ok(tb.chan_more.visible and tb.awards_p.is_visible_in_tree(), "the channel's Details shows its totals")
+	await _settle(0.7)
+	await _click(tb.chan_b)
+	_ok(not tb.chan_more.visible, "and shuts them")
 	var shown_vc: String = tb._pre["viral"].get_node("Value").text
 	_ok(shown_vc == tb.pct(g.viral_chance(vid, 2, st)) and (tb._pre["parts"] as Node).get_child_count() == g.viral_parts(vid, 2, st).size(), "the viral chance shown is viral_chance, with its %d parts (%s)" % [g.viral_parts(vid, 2, st).size(), shown_vc])
 	var boost_n0 := int(g.channel.get("boost_n", 0))
@@ -613,26 +636,86 @@ func _tube() -> void:
 		_ok((r["money"] as Label).text == "%s earned" % g.money_short(float(v["earned"])) and (r["rpm"] as Label).text == "%s per 1,000 views" % g.money_short(float(v["rpm"])), "its results show earned and pay per 1,000 views, as paid (%s, %s)" % [(r["money"] as Label).text, (r["rpm"] as Label).text])
 		tb.refresh_app()
 		_ok((r["spark"].pts as Array) == g.video_curve(vid), "its curve is video_curve")
-		if desk:
-			_ok(r["fold"].visible and r["rpm"].is_inside_tree() and r["more"] == null, "a computer's video row shows it all")
-		else:
-			var was_open: bool = r["fold"].visible
-			r["more"].pressed.emit()
-			var now_open: bool = r["fold"].visible and r["fold"].is_ancestor_of(r["rpm"]) and r["fold"].is_ancestor_of(r["extra"]) and r["fold"].is_ancestor_of(r["spark"])
-			await _settle(0.2)
-			await _fit("VidTube with a video open", tb, false)
-			var fr: Rect2 = r["fold"].get_global_rect()
-			var sr: Rect2 = tb.scroll.get_global_rect()
-			now_open = now_open and (fr.end.y <= sr.end.y + 1.0 or r["fold"].get_parent().get_global_rect().position.y <= sr.position.y + 1.0)   # scrolled into view
-			# (the longest it says, in the narrowest page: it wraps, it never widens the row)
-			_ok(r["rpm"].get_combined_minimum_size().x < 60.0 and r["extra"].get_combined_minimum_size().x < 60.0, "an open video never widens its page")
-			r["more"].pressed.emit()
-			_ok(not was_open and now_open and not r["fold"].visible and r["more"].size.y >= 47.5, "a phone's video row opens its rate, likes and chart with More, and shuts again")
+		var was_open: bool = r["fold"].visible
+		r["more"].pressed.emit()
+		var now_open: bool = r["fold"].visible and r["fold"].is_ancestor_of(r["rpm"]) and r["fold"].is_ancestor_of(r["extra"]) and r["fold"].is_ancestor_of(r["spark"])
+		await _settle(0.2)
+		await _fit("VidTube with a video open", tb, false)
+		var fr: Rect2 = r["fold"].get_global_rect()
+		var sr: Rect2 = tb.scroll.get_global_rect()
+		now_open = now_open and (fr.end.y <= sr.end.y + 1.0 or r["fold"].get_parent().get_global_rect().position.y <= sr.position.y + 1.0)   # scrolled into view
+		# (the longest it says, in the narrowest page: it wraps, it never widens the row)
+		_ok(r["rpm"].get_combined_minimum_size().x < 60.0 and r["extra"].get_combined_minimum_size().x < 60.0, "an open video never widens its page")
+		r["more"].pressed.emit()
+		_ok(not was_open and now_open and not r["fold"].visible and (desk or r["more"].size.y >= 47.5), "a video row opens its rate, likes and chart with Details, and shuts again")
 	tb.name_f.text = "Sam makes films"
 	tb.name_f.text_submitted.emit(tb.name_f.text)
 	await _settle(0.1)
 	_ok(g.channel_name() == "Sam makes films", "the channel name is kept (%s)" % g.channel_name())
 	await _fit("VidTube with a video", tb, false)
+	await _close(tb)
+
+
+func _tube_lists() -> void:
+	## 1.12.27: the newest three videos show; Show more opens the rest. The
+	## same for the edited videos to pick from (the chosen one always shows).
+	var keep: Array = g.videos.duplicate(true)
+	var live: Dictionary = {}
+	for v in g.videos:
+		if String(v["state"]) in ["live", "done"]:
+			live = v
+	_ok(not live.is_empty(), "lists: a video to copy")
+	if live.is_empty():
+		return
+	var set_up := func(n_live: int, n_edited: int) -> void:
+		g.videos = []
+		for i in n_live + n_edited:
+			var c: Dictionary = live.duplicate(true)
+			c["id"] = 90000 + i
+			if i >= n_live:
+				c["state"] = "edited"
+				c["q"] = 90 - (i - n_live)   # the oldest is the best
+			g.videos.append(c)
+	set_up.call(3, 0)
+	var tb = await _open("tube")
+	_ok(tb._vid_rows.size() == 3 and not tb.all_b.visible, "lists: three videos, no Show more")
+	set_up.call(5, 0)
+	tb.refresh_app()
+	await _settle(0.1)
+	_ok(tb._vid_rows.keys() == [90004, 90003, 90002] and tb.all_b.visible and tb.all_b.text == "Show more", "lists: five videos show the newest three and Show more (%s)" % str(tb._vid_rows.keys()))
+	_ok(desk or tb.all_b.size.y >= 47.5, "lists: Show more is a full tap target")
+	await _fit("VidTube with Show more", tb, false)
+	await _click(tb.all_b)
+	await _settle(0.1)
+	_ok(tb._vid_rows.size() == 5 and tb.all_b.text == "Show less" and not tb.more_l.visible, "lists: Show more shows all five")
+	await _click(tb._vid_rows[90000]["more"])
+	await _settle(0.1)
+	_ok(tb._open_vid == 90000, "lists: an older video opens")
+	await _click(tb.all_b)
+	await _settle(0.1)
+	_ok(tb._vid_rows.size() == 3 and tb._open_vid == -1 and tb.all_b.text == "Show more", "lists: Show less folds back to three, nothing left open")
+	set_up.call(tb.SHOW_MAX + 2, 0)
+	tb.refresh_app()
+	_ok(not tb.more_l.visible, "lists: folded, the older count stays quiet")
+	await _settle(0.1)
+	await _click(tb.all_b)
+	_ok(tb._vid_rows.size() == tb.SHOW_MAX and tb.more_l.visible and tb.more_l.text.contains("2"), "lists: past the most listed, the rest are counted (%s)" % tb.more_l.text)
+	set_up.call(0, 5)
+	tb.refresh_app()
+	await _settle(0.1)
+	var pick := func() -> Array: return tb.up_box.find_children("Pick_*", "", true, false).filter(func(c): return not c.is_queued_for_deletion())
+	_ok(tb.sel == 90000 and pick.call().size() == 3 and _named(tb, "Pick_90000") != null and _named(tb, "Pick_90004") != null, "lists: three edited videos to pick from, the chosen one among them")
+	await _click(_named(tb, "ShowPicks"))
+	await _settle(0.1)
+	_ok(pick.call().size() == 5, "lists: Show more shows every edited video")
+	await _settle(0.7)
+	await _click(_named(tb, "Pick_90001"))
+	await _settle(0.7)
+	await _click(_named(tb, "ShowPicks"))
+	await _settle(0.1)
+	_ok(tb.sel == 90001 and pick.call().size() == 3 and _named(tb, "Pick_90001") != null, "lists: folded again, the picked one still shows")
+	g.videos = keep
+	tb.refresh_app()
 	await _close(tb)
 
 
@@ -882,6 +965,10 @@ func _flow192() -> void:
 	await _click(cam.rec_b)
 	if cam.taking:
 		cam._on_round(80)
+	var tr := 0
+	while not cam.edit_b.is_visible_in_tree() and tr < 40:   # the take's end lands a moment later under load
+		tr += 1
+		await _settle(0.1)
 	await _settle(0.75)   # a round takes seconds: Edit now comes well after the tap on Record
 	var rid: int = int(g.recordings[-1]["id"]) if not g.recordings.is_empty() else -1
 	var want_s: float = g.edit_secs(rid)

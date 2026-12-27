@@ -92,6 +92,13 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
   takes `min_content`.
 - **Sheets** (`Kit.sheet`): always use `Kit.sheet_width()`; a card that needs
   room sets meta `wide_sheet` on its extra content.
+- **Daily wheel** (`wheel_sheet.gd`): upright, the wheel is 252 to 320 across
+  (screen height less 390) with the result, key and Spin under it. Under 620
+  high with room for both, and always on a computer, two columns: the wheel,
+  then the words and buttons. A phone on its side puts the title and Close in
+  that column too, so the whole wheel shows without a scroll; a small phone
+  upright drops the title once the result is up. On a computer the
+  wheel is 360 (440 from a 1920 x 900 window, 300 under 700 high).
 
 ## How main.gd uses it
 
@@ -193,6 +200,15 @@ size lays out as the 390 x 844 phone. Fake safe areas with `-- --fake-insets=t,b
 - A casino table never shrinks away: `CasinoGame.short_board()` names it and
   `board_least()` gives its least height on a page under 520 units high, which then
   scrolls (taller phones, 320 x 568 included, never do). `see_table()` brings it back when a race starts.
+- The casino's money panel gives way on short phones, in this order. Upright
+  under 700 units high (`compact`), or a page too short for the slot bar
+  (`bar_tight`): no bonus row, "Bonus" takes Quick's place beside Spin and
+  Quick moves into the Auto sheet; Sun Forge's 2× chance stands beside the
+  bet, and its links share a row with the tumble win. Under 620 high: Tower
+  drops its hint line, and a race takes the odds' place while it runs. On its
+  side (`side_short`): the column's gaps are 4 and the last results go. On a
+  square fold roulette's tabs and result line share a row (`_fit_head`). The
+  main button is always on screen (`casino12_test`).
 - A pop-up too tall for the screen scrolls, but its main button stays in view
   above Close: give the button `set_meta("pin_go", true)`.
 - My PC's buy card drops its picture, then scrolls. The Start menu drops its
@@ -471,7 +487,7 @@ hints all read it, and `desktop_test` checks they agree with what the keys do.
 | Menu key, Shift+F10 | A table row's right-click menu |
 | Space | Taps the tower on Earn: `EarnPage.key_tap(event)` counts the combo when `Game.key_tap_ok(event)` and calls `Game.key_tap(event, Game.combo_mult(combo))`; without it main.gd calls `Game.key_tap(event)`. A held key pays nothing |
 | F11, Alt+Enter | Full screen |
-| In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick, M mute; Esc back to the lobby. Games add their own (blackjack H and S; roulette Left and Right for the chip, Backspace undo, C clear, R rebet) and show them under their rail. `CasinoGame.desk_key(code)`; a held key plays nothing |
+| In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick, M mute; Esc back to the lobby. Games add their own (blackjack H and S; roulette Left and Right for the chip, Backspace undo, C clear, R rebet) and list them in the main button's tooltip and the Rules sheet. `CasinoGame.desk_key(code)`; a held key plays nothing |
 | Casino in the sidebar, in a game | Back to the lobby |
 
 Keys are ignored while an amount box has focus, and 1 to 9 while a dialog is open.
@@ -665,22 +681,23 @@ a real exception):
   and = open them in floor order, never while a game is open over the lobby;
   each card shows its key at the right of its name (brighter under the mouse).
 - **A game** fills the frame: a dark casino room (vignette, a warm light pool)
-  with the table as big as the space allows, and a compact rail on the right
-  (chips, bet, the main button, your numbers at this game, one keys line).
-  The keys line holds Space, I, M and Esc; the game's other keys (bet, hold,
-  boxes, cars, auto) are listed one per row under "Keys" in the rail when it
-  has the height (`CasinoGame.KeysBlock`). Every game sits in one frame
+  with the table as big as the space allows, and a short rail on the right
+  (`_desk_rail_order`), the same on every game: Chips, Win and a small Buy;
+  the game's own rows (chips to pick, difficulty); the bet and the main
+  button; then, under a hairline (`_desk_rail_foot`), Jackpot and Rakeback
+  and one line with the jackpot's share. It is as high as that and no
+  higher, and stands at the table's foot. Nothing in it is under 14. Your
+  numbers are in Casino stats; the keys are the main button's tooltip and
+  "Keys" in the Rules sheet (`keys_block`). Every game sits in one frame
   family: walnut with a brass bezel (the slots keep their own cabinets).
-- **The slots** (1.11.x, all four, `CasinoGame.slot_bar` and `_desk_rail_order`):
-  the rail is a control panel first: chips and win, the bet on its own row,
-  Buy bonus as a full-width row (`DESK_BONUS_H`, the price in `GOLD` on the
-  right; Sun Forge's 2× chance beside it), Auto, Spin and Quick, the keys
-  line; then "This game" and "This visit", the jackpot's share at the foot.
-  The panel ends at its content (it grows as rounds come in); no Keys block.
+- **The slots** (all four, `CasinoGame.slot_bar`): the bet on its own row, Buy
+  bonus as a full-width row (`DESK_BONUS_H`, the price in `GOLD` on the
+  right; Sun Forge's 2× chance beside it), then Auto, Spin and Quick.
   The cabinet (`SlotsPage.Cab.layout`) keeps its chrome slim (topper 11.5%,
-  meter 7%, belly 6%, deck 3.5%), so the reels take about two thirds of the
+  belly 6%, deck 3.5%), so the reels take about two thirds of the
   stage height, up to 96% of its width. Neighbour cabinets in the room show
-  only when they fit whole.
+  only when they fit whole. The glass in the belly says what the rail
+  doesn't: spins left, the multiplier, the tumble win.
 - **Header**: the game's title on the left; "Rules" (how it plays, the pays,
   limits and the jackpot, in a sheet) and the speaker on the right. The
   speaker (or M) mutes every casino sound and the room's hum.

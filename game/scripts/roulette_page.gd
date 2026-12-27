@@ -39,7 +39,6 @@ var _hist_box: HBoxContainer
 var _hist_room: Control   # what the result line leaves: as many numbers as fit in it
 var _said_cap := false    # "Wins capped" said for the table as it is
 var _top: HBoxContainer   # the result line and the last numbers
-var _trim: Label          # "Wins pay 98%": under the mat, or in the side column sideways
 var _tabs: Segmented      # Numbers | Outside
 var _status: Label        # the chips shown (status row)
 var _mat_scroll: ScrollContainer
@@ -53,7 +52,6 @@ var _total_b: TotalPill   # the chips on the table, beside the chip row: a tap t
 var _banner: CallBanner   # "Place your bets" and "No more bets" across the felt
 var _fly: Control         # chips sliding from the tray to the felt (over everything, never a tap)
 var _last_key := ""       # the spot the last chip went on: a typed bet goes there
-var _round := 0           # bumped by each spin, so a late "Place your bets" stays quiet
 var _said_result := false # the result line shows a result (the next chip says bets are open)
 
 var _cells := {}          # bet key -> Button
@@ -173,10 +171,7 @@ func build_game() -> void:
 	_over.visible = false
 	_over.draw.connect(func(): _over.draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2.ZERO, _over.size), 16.0), Color(UI.INK, 0.72)))
 	board.add_child(_over)
-	_trim = trim_line()   # the mat's pays are before the jackpot's share
-	area.add_child(_trim)
-	# Tighter gaps upright, so the line costs the felt no height: the numbers
-	# tab still fits with no scrolling (no wobbly taps).
+	# Tighter gaps upright: the numbers tab fits with no scrolling (no wobbly taps).
 	area.add_theme_constant_override("separation", 6)
 	_wheel = WheelView.new()
 	_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
@@ -191,8 +186,8 @@ func build_game() -> void:
 		_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_fx.z_index = 2
 		board.add_child(_fx)
-	# "Place your bets" and "No more bets": a calm band across the felt
-	# (never takes a tap), over the wheel while it spins.
+	# "No more bets": a calm band across the felt (never takes a tap), over
+	# the wheel while it spins.
 	_banner = CallBanner.new()
 	_banner.z_index = 4
 	board.add_child(_banner)
@@ -226,8 +221,6 @@ func build_game() -> void:
 		_undo_b.tooltip_text = "Undo the last chip  (Backspace)"
 		_clear_b.tooltip_text = "Take every chip off  (C)"
 		_again_b.tooltip_text = "Rebet the last spin, or double the table  (R)"
-	# Bets are open: said once across the felt as the table comes up.
-	_banner.show_call("Place your bets", UI.IVORY, 1.1, 0.5, func() -> bool: return not _spinning)
 
 
 func short_board() -> Control:
@@ -246,18 +239,52 @@ func layout_changed_game(land: bool) -> void:
 		return
 	_set_full(_wants_full(land))
 	if land:
-		for n in [_top, _tabs, _trim]:
+		for n in [_top, _tabs]:
 			_move(n, side)
+		if _head_row != null:
+			_head_row.visible = false
 		side.move_child(_top, status.get_index() + 1)
 		side.move_child(_tabs, status.get_index() + 2)
-		side.move_child(_trim, status.get_index() + 3)
 	else:
-		for n in [_top, _tabs, _trim]:
-			_move(n, area)
+		_fit_head(true)
+	_layout_mat()
+
+
+const HEAD_ROW_W := 560.0   # a square fold: the tabs and the result line share a row
+const HEAD_ROW_H := 860.0
+var _head_row: HBoxContainer
+
+
+func _fit_side() -> void:
+	super()
+	if not beside:
+		_fit_head(false)
+
+
+func _fit_head(force: bool) -> void:
+	## Upright: the result line, then the tabs. A wide but short page (a
+	## square fold) puts them side by side, so every number still shows.
+	if _top == null or _tabs == null or area == null:
+		return
+	var one := not Kit.desktop and _frame_w() >= HEAD_ROW_W and _page_size().y < HEAD_ROW_H
+	var is_one := _head_row != null and _tabs.get_parent() == _head_row
+	if one == is_one and not force:
+		return
+	if one and _head_row == null:
+		_head_row = HBoxContainer.new()
+		_head_row.add_theme_constant_override("separation", 24)
+		area.add_child(_head_row)
+	for n in ([_tabs, _top] if one else [_top, _tabs]):
+		_move(n, _head_row if one else area)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _head_row != null:
+		_head_row.visible = one
+		area.move_child(_head_row, 0)
+	if one:
+		_head_row.move_child(_tabs, 0)
+	else:
 		area.move_child(_top, 0)
 		area.move_child(_tabs, 1)
-		area.move_child(_trim, area.get_child_count() - 1)
-	_layout_mat()
 
 
 func _tab_of(key: String) -> int:
@@ -1186,7 +1213,6 @@ func _on_spin() -> void:
 	hold_taps()
 	Kit.haptic("medium")
 	status.clear_win()
-	_round += 1
 	_said_result = false
 	_win_l.text = "No more bets"
 	_win_l.add_theme_color_override("font_color", UI.SUB)
@@ -1278,11 +1304,6 @@ func _finish(n: int, paid: float, total: float) -> void:
 		Kit.sound("chip_pay")    # a computer's pay fan plays it as the chips land
 	win_fx(paid, total, 10.0, at)
 	_said_result = true
-	# Once the result has had its moment, bets are open again (unless a
-	# chip or a spin came first).
-	var r := _round
-	_banner.show_call("Place your bets", UI.IVORY, 1.0, 2.6, func() -> bool:
-		return r == _round and not _spinning and _bets.is_empty() and _said_result)
 	_draw_history()
 	refresh()
 
@@ -1507,6 +1528,7 @@ static func tight(b: Button) -> void:
 class TotalPill extends Button:
 	## The chips on the table, beside the chip row, in a quiet field outline
 	## (as the bet bar's amount): a tap opens "Your bet" to type an amount.
+	const VAL_FS := UI.FS_SECONDARY
 	var _cap: Label
 	var _val: Label
 	var _amount := -1.0
@@ -1527,11 +1549,11 @@ class TotalPill extends Button:
 		var vb := VBoxContainer.new()
 		vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		vb.add_theme_constant_override("separation", -2)
+		vb.add_theme_constant_override("separation", 0)
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(vb)
-		_cap = UI.label(caption, Kit.fs_caption(), UI.sub())
-		_val = UI.label("", Kit.fs_secondary(), UI.TEXT, true)
+		_cap = UI.label(caption, CasinoGame.DESK_CAP_FS if Kit.desktop else UI.FS_CAPTION, UI.sub())
+		_val = UI.label("", VAL_FS, UI.TEXT, true)
 		for l in [_cap, _val]:
 			(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1549,14 +1571,14 @@ class TotalPill extends Button:
 		_amount = v
 		_val.text = Game.money_short(v)
 		# A long amount steps down a size rather than spill past the outline.
-		var fs := Kit.fs_secondary()
+		var fs := VAL_FS
 		if UI.SEMI.get_string_size(_val.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > custom_minimum_size.x - 8.0:
-			fs = Kit.fs_caption()
+			fs = CasinoGame.DESK_CAP_FS if Kit.desktop else UI.FS_CAPTION
 		_val.add_theme_font_size_override("font_size", fs)
 
 
 class CallBanner extends Control:
-	## The croupier's calls ("Place your bets", "No more bets") as a calm
+	## The croupier's calls ("No more bets") as a calm
 	## band across the felt: dark, fading out at both ends, a fine gold line
 	## above and below, the words in the display face. Never a pop-up and
 	## never a tap: it fades in and out (Motion.d), with Less motion it is

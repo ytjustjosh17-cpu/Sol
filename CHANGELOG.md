@@ -1,8 +1,30 @@
 # Changelog
 
+## Casino games are easier to read
+
+- Chips, win, bet and Buy bonus each have their own space.
+- Jackpot and Rakeback are now full-size buttons.
+- Line bet and the bonus multiple moved to the bet and bonus cards. The small print is under the "i".
+- On a computer the casino panel is much shorter. Keys are in Rules.
+- "Place your bets" no longer covers the table.
+- On small phones the main button stays on screen in every game.
+
+## A clearer daily wheel
+
+- Every slice shows the money it pays. No more minutes.
+- Chips slices look like casino chips, and the result is just the money and "Chips" or "Cash".
+- On a computer the wheel is bigger, with Spin beside it.
+
+## A shorter video upload screen
+
+- VidTube shows your last three videos. Show more opens the rest.
+- Uploading a video now has about half the text. The extra numbers are under Details.
+- Your channel card is shorter too.
+
 ## Steadier drawing
 
-- Very thin shapes (under a pixel) and the glow under Crash's curve in the first moments of a round are no longer drawn as shapes the game can fail to fill. This removes the kind of shape behind a one-off error in a test run; that error itself was not seen again in 21 runs.
+- Tower's gem no longer logs a drawing error in the first instant it pops in. This was the cause of the odd error in test runs.
+- Very thin shapes, and the glow under Crash's curve in the first moments of a round, are safer to draw too.
 
 ## Bug hunt round 18, second half
 

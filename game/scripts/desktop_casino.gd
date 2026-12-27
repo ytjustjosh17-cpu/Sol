@@ -299,7 +299,7 @@ func _top_row() -> void:
 	var wart := CasinoPage.CasinoArt.new("wheel", 34.0)
 	wart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wrow.add_child(wart)
-	_wheel_b = DeskUI.button("Free spin", "secondary", "1 free spin a day: each slice pays your income for that time")
+	_wheel_b = DeskUI.button("Free spin", "secondary", "One free spin a day")
 	_wheel_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_wheel_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wheel_b.custom_minimum_size.x = 64.0

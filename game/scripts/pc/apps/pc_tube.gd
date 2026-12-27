@@ -1,17 +1,19 @@
 class_name PcTube
 extends AppWindow
 ## VidTube (1.7, PLAN_1.7.md section 10; the name is Data.TUBE_NAME): the
-## channel (its name, which you can change, subscribers, total views, awards,
-## video pay or when it starts, merch once open, the best video), the upload
-## flow for an edited video (one of three titles, one of three thumbnail
-## styles, the numbers Game.upload_preview fixes, then Upload with the
-## PcTransfer animation and Game.upload_progress), and the videos with their
-## views, money and a small views curve (Game.video_curve).
+## channel (its name, which you can change, subscribers, video pay, merch once
+## open), the upload flow for an edited video (one of three titles, one of
+## three thumbnail styles, the numbers Game.upload_preview fixes, then Upload
+## with the PcTransfer animation and Game.upload_progress), and the videos.
+## 1.12.27: kept short. The newest three videos show, Show more opens the rest;
+## what is only good to know (pay per 1,000 views, what feeds the viral chance,
+## the channel's totals, a video's likes and curve) sits under Details.
 ##
 ## Lists are rebuilt only when what is in them changes; a poll moves the
 ## numbers, the curves and the upload bars in place.
 
 const SHOW_MAX := 20   # videos listed (newest first); the rest are counted
+const SHOW_FEW := 3    # before Show more (the videos, and the edited ones to pick from)
 
 var name_f: LineEdit
 var subs_l: Label
@@ -25,6 +27,9 @@ var up_box: VBoxContainer
 var vids_cap: Label
 var vids_box: VBoxContainer
 var more_l: Label
+var all_b: Button      # Show more / Show less under the videos
+var chan_more: VBoxContainer   # the channel's totals, under its Details
+var chan_b: Button
 
 static var want := -1   # 1.9.2: Video Editor's Upload: this video is chosen when VidTube opens
 var up_cap: Label
@@ -39,6 +44,10 @@ var _pre := {}         # the preview's labels: views, rpm, pay, notes
 var thumbs: Array = []
 var _opt := {}   # upload options: "t0".."t2" title rows, "h0".."h2" thumbnail range labels
 var upload_b: Button
+var _all_vids := false    # Show more pressed: every listed video
+var _all_picks := false   # the same for the edited videos to pick from
+var _pre_open := false    # the preview's Details
+var _chan_open := false   # the channel's Details
 
 
 func _init() -> void:
@@ -78,22 +87,38 @@ func build_app() -> void:
 	subs_l.name = "Subs"
 	sh.add_child(subs_l)
 	var sw := UI.label("subscribers", Kit.fs_secondary(), UI.sub())
-	sw.size_flags_vertical = Control.SIZE_SHRINK_END
+	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh.add_child(sw)
-	views_p = VidKit.pair("Total views", "")
-	cc.add_child(views_p)
-	earned_p = VidKit.pair("Earned from videos", "")
-	cc.add_child(earned_p)
-	awards_p = VidKit.pair("Creator awards", "")
-	cc.add_child(awards_p)
+	sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sw.clip_text = true   # never wider than its row; the short word when the whole one won't fit
+	sw.resized.connect(func():
+		var f := sw.get_theme_font("font")
+		var full := f.get_string_size("subscribers", HORIZONTAL_ALIGNMENT_LEFT, -1, sw.get_theme_font_size("font_size")).x
+		sw.text = "subscribers" if full <= sw.size.x else "subs")
+	chan_b = _fold_btn("ChannelDetails")
+	chan_b.pressed.connect(func():
+		Kit.tick()
+		_chan_open = not _chan_open
+		refresh_app())
+	sh.add_child(chan_b)
 	pay_l = AppWindow.line("", UI.TEXT)
 	pay_l.name = "Pay"
 	cc.add_child(pay_l)
 	merch_l = AppWindow.line("", UI.TEXT)
 	merch_l.name = "Merch"
 	cc.add_child(merch_l)
+	chan_more = VBoxContainer.new()
+	chan_more.name = "ChannelMore"
+	chan_more.add_theme_constant_override("separation", 6)
+	cc.add_child(chan_more)
+	views_p = VidKit.pair("Total views", "")
+	chan_more.add_child(views_p)
+	earned_p = VidKit.pair("Earned", "")
+	chan_more.add_child(earned_p)
+	awards_p = VidKit.pair("Awards", "")
+	chan_more.add_child(awards_p)
 	best_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
-	cc.add_child(best_l)
+	chan_more.add_child(best_l)
 	# Upload.
 	up_cap = VidKit.caption("Upload")
 	content.add_child(up_cap)
@@ -106,8 +131,33 @@ func build_app() -> void:
 	vids_box = VBoxContainer.new()
 	vids_box.add_theme_constant_override("separation", 10)
 	content.add_child(vids_box)
+	all_b = _show_btn("ShowVideos")
+	all_b.pressed.connect(func():
+		Kit.tick()
+		_all_vids = not _all_vids
+		_open_vid = -1   # what was open may just have been folded away
+		_refresh_videos())
+	content.add_child(all_b)
 	more_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	content.add_child(more_l)
+
+
+static func _show_btn(nm: String) -> Button:
+	## Show more / Show less under a list.
+	var b := UI.text_btn("Show more", UI.TEXT)
+	b.name = nm
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return b
+
+
+static func _fold_btn(nm: String) -> Button:
+	## The small Details / Less button on a card.
+	var b := UI.text_btn("Details")
+	b.name = nm
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return b
 
 
 func _save_name() -> void:
@@ -139,7 +189,7 @@ static func views_pay_h() -> float:
 
 
 static func pay_text() -> String:
-	return "Views pay %s now." % UI.per_h(views_pay_h())
+	return "Views pay %s" % UI.per_h(views_pay_h())
 
 
 func refresh_app() -> void:
@@ -154,11 +204,13 @@ func refresh_app() -> void:
 	pay_l.text = pay_text()
 	merch_l.visible = Game.merch_open()
 	if Game.merch_open():
-		merch_l.text = "Merch shop: %s." % UI.per_h(Game.merch_per_hour())
+		merch_l.text = "Merch pays %s" % UI.per_h(Game.merch_per_hour())
 	var best: Dictionary = Game.channel.get("best", {})
+	chan_more.visible = _chan_open
+	chan_b.text = "Less" if _chan_open else "Details"
 	best_l.visible = not best.is_empty()
 	if not best.is_empty():
-		best_l.text = "Best video: %s, %s views" % [String(best.get("title", "")), VidKit.count(float(best.get("views", 0.0)))]
+		best_l.text = "Best: %s, %s views" % [String(best.get("title", "")), VidKit.count(float(best.get("views", 0.0)))]
 	_refresh_upload()
 	_refresh_videos()
 
@@ -198,7 +250,7 @@ func _refresh_upload() -> void:
 		sel = best_edited(ed)
 		title_i = 0
 		thumb_i = first_thumb(sel)
-	var sig := "%s|%s|%d|%d|%d" % [str(ids), str(_uploading().map(func(v): return int(v["id"]))), sel, title_i, thumb_i]
+	var sig := "%s|%s|%d|%d|%d|%s" % [str(ids), str(_uploading().map(func(v): return int(v["id"]))), sel, title_i, thumb_i, _all_picks]
 	if sig != _up_sig:
 		_up_sig = sig
 		_build_upload(ed)
@@ -217,8 +269,24 @@ static func best_edited(ed: Array) -> int:
 	return best
 
 
+static func picks(ed: Array, chosen: int, every: bool) -> Array:
+	## The edited videos to pick from, newest first: three of them (the chosen
+	## one always among them) until Show more.
+	var out := ed.duplicate()
+	out.reverse()
+	if every or out.size() <= SHOW_FEW:
+		return out
+	var few := out.slice(0, SHOW_FEW)
+	if not few.any(func(v): return int(v["id"]) == chosen):
+		for v in out:
+			if int(v["id"]) == chosen:
+				few[SHOW_FEW - 1] = v
+	return few
+
+
 func _build_upload(ed: Array) -> void:
 	for c in up_box.get_children():
+		c.name = "Old"   # goes at the end of the frame: the new ones keep their names
 		c.queue_free()
 	_transfers.clear()
 	_pre.clear()
@@ -241,9 +309,8 @@ func _build_upload(ed: Array) -> void:
 	var v := Game.video_by_id(sel)
 	# Which video (when there is more than one).
 	if ed.size() > 1:
-		up_box.add_child(VidKit.caption("Video"))
 		var rows: Array = []
-		for e in ed:
+		for e in picks(ed, sel, _all_picks):
 			var eid := int(e["id"])
 			var b := Kit.list_row(PcEditor.what(String(e["topic"]), int(e["len"])), "Quality %d" % int(e["q"]), null, eid == sel)
 			b.name = "Pick_%d" % eid
@@ -255,9 +322,17 @@ func _build_upload(ed: Array) -> void:
 				refresh_app())
 			rows.append(b)
 		up_box.add_child(Kit.list_block(rows))
+		if ed.size() > SHOW_FEW:
+			var pb := _show_btn("ShowPicks")
+			pb.text = "Show less" if _all_picks else "Show more"
+			pb.pressed.connect(func():
+				Kit.tick()
+				_all_picks = not _all_picks
+				refresh_app())
+			up_box.add_child(pb)
 	else:
 		up_box.add_child(AppWindow.line("%s, quality %d" % [PcEditor.what(String(v["topic"]), int(v["len"])), int(v["q"])], UI.TEXT, Kit.fs_body()))
-	# Title (1.11.4: each option with its likely views; the best reach says so).
+	# Title (the best reach says so; the views show below for the one picked).
 	up_box.add_child(VidKit.caption("Title"))
 	var ch := Game.upload_choices(sel, title_i, thumb_i)
 	_opt.clear()
@@ -297,65 +372,63 @@ func _build_upload(ed: Array) -> void:
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(tl)
-		var tg := UI.label(String(Game.thumb_style(i)["tag"]), Kit.fs_caption(), UI.sub())
-		tg.name = "Tag%d" % i
-		tg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(tg)
-		var rg := UI.label("", Kit.fs_caption(), UI.sub())
-		rg.name = "Range%d" % i
-		rg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(rg)
-		_opt["h%d" % i] = rg
-		if not Kit.desktop:
-			# A phone: three narrow columns can't hold a range (it ran to five
-			# lines); the views show in the card below, and the best says so.
-			rg.visible = false
-			var bl := UI.label("Best reach", Kit.fs_caption(), UI.TEXT, true)
-			bl.name = "Best%d" % i
-			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			bl.visible = false
-			col.add_child(bl)
-			_opt["b%d" % i] = bl
+		tb.tooltip_text = String(Game.thumb_style(i)["tag"])   # a computer: what it trades
+		var bl := UI.label("Best reach", Kit.fs_caption(), UI.TEXT)
+		bl.name = "Best%d" % i
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bl.visible = false
+		col.add_child(bl)
+		_opt["b%d" % i] = bl
 	if not ch.is_empty():
 		_tick_options(ch)
 	# What it gets: a likely range, never a promise.
 	var pc := VidKit.card()
 	pc.name = "Preview"
 	up_box.add_child(VidKit.wrap(pc))
-	_pre["views"] = VidKit.pair("Views, likely", "")
+	_pre["views"] = VidKit.pair("Views", "")
 	pc.add_child(_pre["views"])
-	_pre["pay"] = VidKit.pair("Pay, likely", "")
+	_pre["pay"] = VidKit.pair("Pay", "")
 	pc.add_child(_pre["pay"])
-	_pre["rpm"] = VidKit.pair("Pay per 1,000 views", "")
-	pc.add_child(_pre["rpm"])
-	_pre["subs"] = VidKit.pair("New subscribers, about", "")
+	_pre["subs"] = VidKit.pair("Subscribers", "")
 	pc.add_child(_pre["subs"])
-	pc.add_child(AppWindow.line("Estimates, not guaranteed: luck moves every video.", UI.sub(), Kit.fs_caption()))
-	_pre["fit"] = AppWindow.line("", UI.TEXT, Kit.fs_caption())
-	pc.add_child(_pre["fit"])
+	_pre["viral"] = VidKit.pair("Viral chance", "")
+	pc.add_child(_pre["viral"])
 	_pre["notes"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	pc.add_child(_pre["notes"])
-	# 1.8 (Part 2b): the viral chance and what feeds it.
-	var vc := VidKit.card()
-	vc.name = "Viral"
-	up_box.add_child(VidKit.wrap(vc))
-	_pre["viral"] = VidKit.pair("Viral chance", "")
-	vc.add_child(_pre["viral"])
+	# Details: pay per 1,000 views and what feeds the viral chance (1.8, Part 2b).
+	var db := _fold_btn("PreviewDetails")
+	db.pressed.connect(func():
+		Kit.tick()
+		_pre_open = not _pre_open
+		_tick_upload())
+	_pre["details"] = db
+	var dv := VBoxContainer.new()
+	dv.name = "PreviewMore"
+	dv.add_theme_constant_override("separation", 6)
+	_pre["fold"] = dv
+	_pre["rpm"] = VidKit.pair("Pay per 1,000 views", "")
+	dv.add_child(_pre["rpm"])
 	var parts := VBoxContainer.new()
 	parts.name = "Parts"
 	parts.add_theme_constant_override("separation", 2)
-	vc.add_child(parts)
+	dv.add_child(parts)
 	_pre["parts"] = parts
-	vc.add_child(AppWindow.line("Luck decides. A viral hit brings many more views.", UI.sub(), Kit.fs_caption()))
+	_pre["fit"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	dv.add_child(_pre["fit"])
+	pc.add_child(dv)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	pc.add_child(foot)
+	_pre["time"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	(_pre["time"] as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(_pre["time"] as Label).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(_pre["time"])
+	foot.add_child(db)
 	upload_b = VidKit.act_btn("Upload", true)
 	upload_b.name = "Upload"
 	upload_b.pressed.connect(_upload)
 	up_box.add_child(upload_b)
-	_pre["time"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
-	(_pre["time"] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	up_box.add_child(_pre["time"])
 
 
 static func first_thumb(id: int) -> int:
@@ -370,28 +443,23 @@ static func preview_texts(pre: Dictionary) -> Dictionary:
 		"views": VidKit.range_text(float(pre.get("lo", 0.0)), float(pre.get("hi", 0.0))),
 		"pay": "%s to %s" % [Game.money_short(float(pre.get("pay_lo", 0.0))), Game.money_short(float(pre.get("pay_hi", 0.0)))],
 		"rpm": Game.money_short(float(pre.get("rpm", 0.0))),
-		"subs": VidKit.count(float(pre.get("subs", 0.0))),
+		"subs": "about " + VidKit.count(float(pre.get("subs", 0.0))),
 		"viral": pct(float(pre.get("viral", 0.0))),
 	}
 
 
 static func option_text(o: Dictionary) -> String:
-	## An upload option's line: its likely views, and "Best reach" on the best.
-	var r := "%s views" % VidKit.range_text(float(o["lo"]), float(o["hi"]))
-	return "Best reach: " + r if bool(o.get("best", false)) else r
+	## An upload option's line: "Best reach" on the best, nothing on the rest.
+	return "Best reach" if bool(o.get("best", false)) else ""
 
 
 func _tick_options(ch: Dictionary) -> void:
-	## Each title's and thumbnail's likely views, kept fresh (subscribers,
-	## trends and the day's limit move them).
+	## Which title and thumbnail reach the most, kept fresh.
 	for i in (ch["titles"] as Array).size():
 		var b = _opt.get("t%d" % i)
 		if b is Button:
 			_set_option(((b as Button).find_child("Sub", true, false)) as Label, ch["titles"][i])
 	for i in (ch["thumbs"] as Array).size():
-		var l = _opt.get("h%d" % i)
-		if l is Label:
-			_set_option(l as Label, ch["thumbs"][i])
 		var bl = _opt.get("b%d" % i)
 		if bl is Label:
 			(bl as Label).visible = bool((ch["thumbs"][i] as Dictionary).get("best", false))
@@ -401,6 +469,7 @@ static func _set_option(l: Label, o: Dictionary) -> void:
 	## Text and colour only when they change (a theme override relays out).
 	if l == null:
 		return
+	l.visible = option_text(o) != ""
 	var t := option_text(o)
 	if l.text != t:
 		l.text = t
@@ -420,22 +489,16 @@ static func pct(x: float) -> String:
 
 
 static func fit_text(id: int, t: int, h: int) -> String:
-	## Hints for the pick as it stands (never every pair's number).
-	var out: Array = []
-	var tb := Game.title_best(id, t, h)   # the same rule as the viral chance's
-	var hb := Game.thumb_best(id, t, h)
-	out.append("Title: good fit" if tb else "Title: could fit better")
-	out.append("Thumbnail: good fit" if hb else "Thumbnail: could fit better")
+	## A hint about the pair picked (each one's own fit is in the viral parts).
 	if Game.combo_fit(id, t, h) > 1.0:
-		out.append("These two go well together")
-	else:
-		# Half of the pair that suits each other is picked: a nudge to try the other half.
-		var c := Game.combo_pair(id)
-		if int(c[0]) == t:
-			out.append("This title suits one of the thumbnails")
-		elif int(c[1]) == h:
-			out.append("This thumbnail suits one of the titles")
-	return ". ".join(out) + "."
+		return "This title and thumbnail go well together."
+	# Half of the pair that suits each other is picked: a nudge to try the other half.
+	var c := Game.combo_pair(id)
+	if int(c[0]) == t:
+		return "This title suits one of the thumbnails."
+	if int(c[1]) == h:
+		return "This thumbnail suits one of the titles."
+	return ""
 
 
 func _tick_bars() -> void:
@@ -458,18 +521,21 @@ func _tick_upload() -> void:
 	_tick_options(Game.upload_choices(sel, title_i, thumb_i))
 	var notes: Array = []
 	(_pre["fit"] as Label).text = fit_text(sel, title_i, thumb_i)
+	(_pre["fit"] as Label).visible = (_pre["fit"] as Label).text != ""
+	(_pre["fold"] as Control).visible = _pre_open
+	(_pre["details"] as Button).text = "Less" if _pre_open else "Details"
 	if float(pre.get("boost", 1.0)) > 1.0:
-		notes.append("New channel boost: x%s views and subscribers." % str(snappedf(float(pre["boost"]), 0.1)))
+		notes.append("New channel boost: x%s." % str(snappedf(float(pre["boost"]), 0.1)))
 	VidKit.set_pair(_pre["viral"], tx["viral"])
 	_tick_parts()
 	if float(pre.get("sponsor", 0.0)) > 0.0:
 		notes.append("Sponsor pays %s." % Game.money_short(float(pre["sponsor"])))
 	if bool(pre["trend"]):
-		notes.append("Trending topic: more views.")
+		notes.append("Trending topic.")
 	if Game.uploads_today() >= Data.VID_FULL_DAY:
-		notes.append("%d uploads this play day: more get fewer views." % Game.uploads_today())
+		notes.append("%d uploads today: more get fewer views." % Game.uploads_today())
 	elif float(pre["soft"]) < 0.999:
-		notes.append("Pay is already high: new videos pay less.")
+		notes.append("Pay is high: new videos pay less.")
 	(_pre["notes"] as Label).text = " ".join(notes)
 	(_pre["notes"] as Label).visible = not notes.is_empty()
 	var ahead := not _uploading().is_empty()
@@ -494,7 +560,7 @@ func _tick_parts() -> void:
 		var p: Dictionary = parts[i]
 		var h := box.get_child(i) as HBoxContainer
 		var on := float(p["pts"]) > 0.0
-		(h.get_child(0) as Label).text = String(p["text"]) if on else "%s. %s" % [String(p["text"]), String(p["hint"])]
+		(h.get_child(0) as Label).text = String(p["text"] if on else p["hint"])   # what helps, or what would
 		(h.get_child(0) as Label).add_theme_color_override("font_color", UI.TEXT if on else UI.sub())
 		VidKit.set_pair(h, "+" + pct(float(p["pts"])) if on else "")
 
@@ -532,7 +598,7 @@ func _listed() -> Array:
 
 func _refresh_videos() -> void:
 	var all := _listed()
-	var shown := all.slice(0, SHOW_MAX)
+	var shown := all.slice(0, SHOW_MAX if _all_vids else SHOW_FEW)
 	var sig := str(shown.map(func(v): return "%d%s" % [int(v["id"]), String(v["state"])]))
 	if sig != _vid_sig:
 		_vid_sig = sig
@@ -542,7 +608,9 @@ func _refresh_videos() -> void:
 		for v in shown:
 			vids_box.add_child(_vid_row(v))
 	vids_cap.visible = not all.is_empty()
-	more_l.visible = all.size() > SHOW_MAX
+	all_b.visible = all.size() > SHOW_FEW
+	all_b.text = "Show less" if _all_vids else "Show more"
+	more_l.visible = _all_vids and all.size() > SHOW_MAX
 	more_l.text = "And %d older." % (all.size() - SHOW_MAX)
 	for id in _vid_rows:
 		var v := Game.video_by_id(int(id))
@@ -553,15 +621,18 @@ func _refresh_videos() -> void:
 		var rt := result_pay_text(v)
 		(r["money"] as Label).text = String(rt[0])
 		(r["rpm"] as Label).text = String(rt[1])
-		var extra := "%s likes, %s new subscribers" % [VidKit.count(float(v["likes"])), VidKit.count(float(v["subs"]))]
+		var extra := "%s likes, %s subscribers" % [VidKit.count(float(v["likes"])), VidKit.count(float(v["subs"]))]
 		if float(v.get("sb", 1.0)) > 1.0:
-			extra += ". New channel boost"
+			extra += ", boosted"
 		if String(v["state"]) == "done":
-			extra += ". All views in"
+			extra += ", finished"
 		(r["extra"] as Label).text = extra
-		(r["fold"] as Control).visible = Kit.desktop or _open_vid == int(id)
-		if r["more"] != null:
-			(r["more"] as Button).text = "Less" if _open_vid == int(id) else "More"
+		(r["fold"] as Control).visible = _open_vid == int(id)
+		var ar: Icon = r["arrow"]
+		var way := "up" if _open_vid == int(id) else "down"
+		if ar.kind != way:
+			ar.kind = way
+			ar.queue_redraw()
 		(r["spark"] as VidKit.Spark).set_points(Game.video_curve(int(id)))
 
 
@@ -572,7 +643,7 @@ static func result_pay_text(v: Dictionary) -> Array:
 	return ["%s earned" % Game.money_short(float(v["earned"])), "%s per 1,000 views" % Game.money_short(float(v["rpm"]))]
 
 
-var _open_vid := -1   # a phone: the one video whose likes, subscribers, rate and chart are open
+var _open_vid := -1   # the one video whose likes, subscribers, rate and chart are open
 
 
 func _vid_row(v: Dictionary) -> Control:
@@ -609,45 +680,40 @@ func _vid_row(v: Dictionary) -> Control:
 	nums.add_child(money)
 	var rpm := UI.label("", Kit.fs_caption(), UI.sub())
 	rpm.name = "PerK"
-	if Kit.desktop:
-		nums.add_child(rpm)
 	if bool(v["viral"]):
 		nums.add_child(UI.label("Going viral" if String(v["state"]) == "live" else "Viral", Kit.fs_caption(), UI.TEXT, true))
 	var extra := AppWindow.line("", UI.sub(), Kit.fs_caption())
-	var fold: Control = extra
-	var more: Button = null
+	# Title, views and money; Details opens the rest under them.
+	var fold := VBoxContainer.new()
+	fold.name = "Fold"
+	fold.add_theme_constant_override("separation", 2)
+	col.add_child(fold)
+	rpm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps on a fold's cover, never widens the page
+	fold.add_child(rpm)
+	fold.add_child(extra)
 	var sp := VidKit.Spark.new()
-	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if not Kit.desktop:
-		# A phone: title, views and money; More opens the rest under them.
-		var fv := VBoxContainer.new()
-		fv.name = "Fold"
-		fv.add_theme_constant_override("separation", 2)
-		col.add_child(fv)
-		fold = fv
-		rpm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps on a fold's cover, never widens the page
-		fv.add_child(rpm)
-		fv.add_child(extra)
-		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sp.custom_minimum_size.y = 24.0
-		fv.add_child(sp)
-		more = UI.text_btn("More")
-		more.name = "More"
-		more.custom_minimum_size = Vector2(56, 48)
-		more.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		more.pressed.connect(func():
-			Kit.tick()
-			_open_vid = -1 if _open_vid == id else id
-			_refresh_videos()
-			if _open_vid == id:
-				await get_tree().process_frame   # laid out: bring what opened into view
-				await get_tree().process_frame
-				if is_instance_valid(h) and scroll != null:
-					scroll.ensure_control_visible(h))
-		h.add_child(more)
-		pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	else:
-		col.add_child(extra)
-		h.add_child(sp)
-	_vid_rows[id] = {"views": views, "money": money, "rpm": rpm, "extra": extra, "spark": sp, "fold": fold, "more": more}
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.custom_minimum_size.y = 24.0
+	fold.add_child(sp)
+	var more := _fold_btn("More")
+	more.text = ""
+	more.tooltip_text = "Details"
+	more.custom_minimum_size.x = more.custom_minimum_size.y
+	var arrow := Icon.new("down", UI.sub(), 12.0)
+	arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	more.add_child(arrow)
+	more.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	more.pressed.connect(func():
+		Kit.tick()
+		_open_vid = -1 if _open_vid == id else id
+		_refresh_videos()
+		if _open_vid == id:
+			await get_tree().process_frame   # laid out: bring what opened into view
+			await get_tree().process_frame
+			if is_instance_valid(h) and scroll != null:
+				scroll.ensure_control_visible(h))
+	h.add_child(more)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_vid_rows[id] = {"views": views, "money": money, "rpm": rpm, "extra": extra, "spark": sp, "fold": fold, "more": more, "arrow": arrow}
 	return h

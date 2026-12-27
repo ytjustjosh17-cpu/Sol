@@ -122,7 +122,7 @@ func build() -> void:
 		_desk_frame()
 	build_game()
 	if Kit.desktop:
-		_desk_keys_line()
+		_desk_rail_foot()
 	_apply_layout()
 	Kit.layout_changed.connect(func(_l: bool): _apply_layout())
 	Game.desk_away_changed.connect(_on_desk_away)
@@ -350,31 +350,25 @@ func _apply_layout() -> void:
 			if n == status and _status_docked():
 				continue
 			_move(n, side)
-		# The dock sits at the foot of the side column.
-		var spacer := side.get_node_or_null("DockSpacer")
-		if spacer == null:
-			spacer = Control.new()
-			spacer.name = "DockSpacer"
-			spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			side.add_child(spacer)
-		if _desk_info != null:
-			side.move_child(_desk_info, side.get_child_count() - 1)   # rules and pays above the spare room
-		if _desk_play != null:
-			side.move_child(_desk_play, side.get_child_count() - 1)   # then your numbers at this game
-		if _keys_more != null:
-			side.move_child(_keys_more, side.get_child_count() - 1)   # then the game's other keys
-		if _desk_recent != null:
-			side.move_child(_desk_recent, side.get_child_count() - 1)   # then this visit's rounds, in the spare room
-		side.move_child(spacer, side.get_child_count() - 1)
+		# The dock sits at the foot of the side column (a computer's rail ends
+		# at its content instead: _desk_rail_order).
+		if not Kit.desktop:
+			var spacer := side.get_node_or_null("DockSpacer")
+			if spacer == null:
+				spacer = Control.new()
+				spacer.name = "DockSpacer"
+				spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				side.add_child(spacer)
+			side.move_child(spacer, side.get_child_count() - 1)
 		side.move_child(dock, side.get_child_count() - 1)
-		if _keys_l != null:
-			_move(_keys_l, side)
-			side.move_child(_keys_l, side.get_child_count() - 1)
+		if _desk_foot != null:
+			_move(_desk_foot, side)
 		area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		split.visible = true
 	else:
 		var order := [title_row, area, dock] if _status_docked() else [title_row, status, area, dock]
+		order.append(_desk_foot)
 		for n in order:
 			_move(n, body)
 		var i := 1   # after the gap that keeps clear of the cash pill
@@ -386,8 +380,8 @@ func _apply_layout() -> void:
 	if _status_docked():
 		_move(status, dock)
 		dock.move_child(status, 0)
-	if _keys_l != null:
-		_keys_l.visible = beside
+	_fit_slot_bar()
+	_place_links()
 	layout_changed_game(beside)   # games move their own rows first: they count in the height
 	if Kit.desktop and beside:
 		_desk_rail_order()
@@ -415,59 +409,118 @@ func _status_docked() -> bool:
 
 
 func slot_bar(bet: BetBar, bonus: Button, auto_b: Button, go: Button, quick: Button, extra: Button = null) -> void:
-	## One bar for every slot machine (1.11.x, the same on all four):
-	##   chips | win | Buy             (the status row, moved into the dock)
-	##   - bet +  (tap it to type)  | Buy bonus box: price, "NN× bet"
-	##   Auto | the big Spin | Quick   (extra: a computer's 2× chance)
-	## The Info button stays top right; a computer adds the keys line under it.
+	## One bar for every slot machine, one thing to a line:
+	##   Chips, Buy chips, Win   (the status row, moved into the dock)
+	##   -  the bet  +           (tap it to type)
+	##   Buy bonus and its price (extra: Sun Forge's 2× chance beside it)
+	##   Auto | the big Spin | Quick
+	## A short phone has no bonus row: _fit_slot_bar.
 	status_in_dock = true
 	bet.mx.visible = false   # Max is in the typed bet (tap the amount)
 	bet.half.visible = false
 	bet.dbl.visible = false
-	var top := HBoxContainer.new()
-	top.name = "BetRow"
-	top.add_theme_constant_override("separation", 6 if not Kit.desktop else 4)
-	bet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bet.size_flags_stretch_ratio = 2.0
-	top.add_child(bet)
-	bonus.custom_minimum_size = Vector2(78, 52)
+	bet.name = "BetRow"
+	dock.add_child(bet)
+	_bonus_row = HBoxContainer.new()
+	_bonus_row.name = "BonusRow"
+	_bonus_row.add_theme_constant_override("separation", 8)
+	dock.add_child(_bonus_row)
+	bonus.custom_minimum_size = Vector2(0, BONUS_H)
+	bonus.set_meta("desk_sized", true)
 	bonus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bonus.size_flags_stretch_ratio = 1.0
-	if Kit.desktop:
-		# A computer's rail: the bet has the row to itself, then the Bonus
-		# buy (with a game's extra, Sun Forge's 2× chance) on its own row,
-		# so its price and "NN× bet" read on one line each and never clip.
-		dock.add_child(top)
-		var brow := HBoxContainer.new()
-		brow.name = "BonusRow"
-		brow.add_theme_constant_override("separation", 8)
-		bonus.custom_minimum_size = Vector2(0, DESK_BONUS_H)
-		bonus.set_meta("desk_sized", true)
-		bonus.size_flags_stretch_ratio = 2.0
-		brow.add_child(bonus)
-		if extra != null:
-			extra.custom_minimum_size = Vector2(0, DESK_BONUS_H)
-			extra.set_meta("desk_sized", true)
-			extra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			extra.size_flags_stretch_ratio = 1.0
-			brow.add_child(extra)
-			extra = null
-		dock.add_child(brow)
-	else:
-		top.add_child(bonus)
-		dock.add_child(top)
-	var row: Array = [auto_b]
+	bonus.size_flags_stretch_ratio = 2.0
+	_bonus_row.add_child(bonus)
 	if extra != null:
-		row.append(extra)
-	row.append_array([go, quick])
-	for b in row:
-		if b != go:
-			(b as Control).custom_minimum_size = Vector2(64, PRIMARY_H)
-			(b as Control).size_flags_horizontal = Control.SIZE_FILL
+		extra.custom_minimum_size = Vector2(0 if Kit.desktop else EXTRA_W, BONUS_H)
+		extra.set_meta("desk_sized", true)
+		extra.size_flags_horizontal = Control.SIZE_EXPAND_FILL if Kit.desktop else Control.SIZE_FILL
+		_bonus_row.add_child(extra)
+	for b in [auto_b, quick]:
+		(b as Control).custom_minimum_size = Vector2(64, PRIMARY_H)
+		(b as Control).size_flags_horizontal = Control.SIZE_FILL
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quick.size_flags_vertical = Control.SIZE_FILL
-	var h := dock_row(row)
-	h.name = "GoRow"
+	_go_row = dock_row([auto_b, go, quick])
+	_go_row.name = "GoRow"
+	_bonus_b2 = bonus
+	_quick_b2 = quick
+
+
+const BONUS_H := 48.0        # the Bonus buy's row
+const EXTRA_W := 112.0       # a phone: Sun Forge's 2× chance beside it
+const BONUS_SHORT_W := 96.0  # a short phone: "Bonus" in Quick's place
+const BAR_FULL_H := 312.0    # a phone on its side: the title, the four rows and their gaps
+const LINKS_H := 48.0        # the links' own row
+var _bonus_row: HBoxContainer
+var _go_row: Control
+var _bonus_b2: Button
+var _quick_b2: Button
+var bar_tight := false   # no room for the bonus row: "Bonus" sits by Spin, Quick is in the Auto card
+
+
+func _fit_slot_bar() -> void:
+	## A short phone, upright or on its side: the bonus row goes, "Bonus"
+	## takes Quick's place beside Spin and Quick moves to the Auto card
+	## (quick_action). Its price is on its own card.
+	if _bonus_row == null or Kit.desktop:
+		return
+	var need := (BAR_FULL_H + (LINKS_H if links_home() == null else 0.0)) if beside else BOARD_LEAST_H
+	var tight := _wants_compact() or _page_size().y < need
+	if tight != bar_tight:
+		bar_tight = tight
+		_move(_bonus_b2, _go_row if tight else _bonus_row)
+		(_bonus_b2.get_parent() as Node).move_child(_bonus_b2, _bonus_b2.get_parent().get_child_count() - 1 if tight else 0)
+		_bonus_b2.custom_minimum_size = Vector2(BONUS_SHORT_W, PRIMARY_H) if tight else Vector2(0, BONUS_H)
+		_bonus_b2.size_flags_horizontal = Control.SIZE_FILL if tight else Control.SIZE_EXPAND_FILL
+		_quick_b2.visible = not tight
+		_bonus_row.visible = not tight
+		bar_fitted(tight)
+		_fit_bonus(_bonus_b2, tight)
+
+
+func bar_fitted(_tight: bool) -> void:
+	## Sun Forge finds its 2× chance another place when the bonus row goes.
+	pass
+
+
+func quick_action() -> Array:
+	## The Auto card's Quick switch, only while the bar has no room for it.
+	if not bar_tight or _quick_b2 == null:
+		return []
+	return [{"text": "Quick spins: %s" % ("on" if quick_on() else "off"), "style": "secondary", "call": func(): _quick_b2.pressed.emit()}]
+
+
+func links_home() -> Control:
+	## Where Jackpot and Rakeback stand on a phone: a slot machine's marquee
+	## (it has hold_links()), or null for their own row under the chips.
+	return null
+
+
+const VERY_SHORT_H := 620.0   # the very shortest phones (a 320 x 568 at Extra text)
+
+
+func very_short() -> bool:
+	return compact and Kit.screen().y < VERY_SHORT_H
+
+
+func board_w() -> float:
+	## How wide the game area is in this layout.
+	return _frame_w() - (SIDE_W + 16.0 if beside and not Kit.desktop else 0.0)
+
+
+func _place_links() -> void:
+	## The one place that decides where the two links stand. (A computer
+	## keeps them at the rail's foot: _desk_rail_foot.)
+	if status == null or Kit.desktop:
+		return
+	var home := links_home()
+	var to: Control = home if home != null else status
+	if status.links.get_parent() != to:
+		_move(status.links, to)
+		status.links_across(home != null)
+		status.links_off = false
+	if home != null:
+		home.call("hold_links", status.links)
 
 
 func _fit_mute() -> void:
@@ -488,25 +541,13 @@ func _fit_mute() -> void:
 
 
 func _desk_rail_order() -> void:
-	## A computer's rail, top to bottom: the game's own rows, your numbers
-	## here and this visit's rounds (as many as fit fill the middle), spare
-	## room, then chips and win just above the bet bar and the main button,
-	## the keys at the foot. No gap between the money and the button that bets it.
-	var tail: Array = [_desk_info, _desk_play, _keys_more, _desk_recent, side.get_node_or_null("DockSpacer"), status, _rail_trim, dock, _keys_l]
-	if status_in_dock:
-		# The slots (1.11.x): a control panel first, as a PC slot is played:
-		# chips and win, the bet, the Bonus buy, Auto, Spin and Quick, the
-		# keys line; then your numbers here and this visit's rounds, which
-		# grow into the room under them; the jackpot's share is a quiet
-		# line at the foot. The other keys are in the keys line's tooltip.
-		tail = [status, dock, _keys_l, _desk_info, _desk_play, _desk_recent, side.get_node_or_null("DockSpacer"), _rail_trim, _keys_more]
-		status.queue_redraw()
-		# The panel ends at its content (it grows as this visit's rounds
-		# come in), so no empty box hangs under the stats.
-		_rail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var head: Array = []
+	## A computer's rail, the same on every game: the money, the game's own
+	## rows (chips, difficulty), then the bet and the main button, and the
+	## links at the foot.
+	var tail: Array = [dock, _desk_foot]
+	var head: Array = [status]
 	for c in side.get_children():
-		if not tail.has(c):
+		if c != status and not tail.has(c):
 			head.append(c)
 	var i := 0
 	for n in head + tail:
@@ -618,6 +659,7 @@ func _fit_compact() -> void:
 	dock.add_theme_constant_override("separation", 6 if on else 8)
 	if results != null and results.get_parent() == area:
 		results.visible = not on
+	_fit_slot_bar()
 	layout_compact(on)
 
 
@@ -629,6 +671,23 @@ func layout_compact(_on: bool) -> void:
 	pass
 
 
+const SIDE_SHORT_H := 420.0   # a phone on its side: the column beside the game is short
+var side_short := false
+
+
+func _fit_side() -> void:
+	## A phone on its side: the column's rows sit closer and the last results
+	## go, so the main button stays on screen.
+	if side == null or dock == null or Kit.desktop or not beside:
+		side_short = false
+		return
+	side_short = _page_size().y < SIDE_SHORT_H
+	side.add_theme_constant_override("separation", 4 if side_short else 10)
+	dock.add_theme_constant_override("separation", 6 if side_short else 8)
+	if results != null and results.get_parent() == side:
+		results.visible = not side_short
+
+
 func _fit_column() -> void:
 	## The table takes the page's width up to its cap, centred; the main
 	## button sits just above the tab bar (or the bottom edge, with a rail).
@@ -638,6 +697,9 @@ func _fit_column() -> void:
 		_apply_layout.call_deferred()
 		return
 	_fit_compact()
+	_fit_side()
+	_fit_slot_bar()
+	_place_links()
 	_fit_board()
 	_measure_v()
 	if _band and _v_extra >= 1.0:   # the screen grew tall: drop the band
@@ -662,8 +724,8 @@ func _fit_column() -> void:
 # The same frame, laid out as a PC game: from the section's left edge to the
 # shared content width (desk_content_max()), the board centred on a stage that
 # takes that room (never bigger than desk_board_max()), the controls in a rail
-# on the right (a panel: chips, the game's own rows, then the bet and the main
-# button at its foot, the keys under them), Rules in the page header. Buttons
+# on the right (a panel that ends at its content: chips, the game's own rows,
+# the bet and the main button, Jackpot and Rakeback), Rules in the page header. Buttons
 # take desktop sizes, and the keys play: Space or Enter the main button, Up
 # and Down the bet, I the rules, A autoplay, Q quick spins, Esc back. Games
 # add their own in desk_key(). Phones never run any of this.
@@ -674,12 +736,13 @@ const DESK_BOARD_K := 1.5    # the board's cap: board_max() times this (the stag
 const DESK_STRETCH := 1.25   # a filling stage may make the board this much wider than its cap's shape
 const DESK_GO_H := 44.0      # the main button
 const DESK_BTN_H := 34.0     # every other button in the rail
-const DESK_BONUS_H := 48.0   # the slots' Bonus buy row (two lines of type)
 const DESK_PRICE_FS := 18    # the Bonus buy's price on a computer
+const DESK_CAP_FS := 14      # the rail's smallest type (Kit.fs_caption() is 13 there)
+const DESK_FIG_FS := 28      # the rail's chips and win
 var _stage: Stage
 var _rail: PanelContainer
 var _rail_box: MarginContainer
-var _keys_l: Control   # a computer: the keys line under the main button (keys_flow)
+var _desk_foot: VBoxContainer   # the rail's foot: Jackpot and Rakeback, then the jackpot's share
 var rules_b: Button
 var mute_b: Button     # the casino's speaker: right of Rules (a computer), beside the "i" (a phone, when it fits)
 var room: Room         # a computer: the dark casino room behind the game
@@ -731,7 +794,7 @@ func _desk_frame() -> void:
 	sb.shadow_offset = Vector2(0, 6)
 	_rail.add_theme_stylebox_override("panel", sb)
 	_rail.custom_minimum_size.x = DESK_RAIL_W
-	_rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_rail.size_flags_vertical = Control.SIZE_SHRINK_END   # it ends at its content, level with the table's foot
 	_rail.mouse_filter = Control.MOUSE_FILTER_PASS
 	split.add_child(_rail)
 	_rail_box = MarginContainer.new()
@@ -740,7 +803,7 @@ func _desk_frame() -> void:
 	_rail.add_child(_rail_box)
 	side.custom_minimum_size.x = DESK_RAIL_W - 34.0
 	side.add_theme_constant_override("separation", 10)
-	status.desk = true
+	dock.add_theme_constant_override("separation", 10)
 	room = Room.new(self)
 	add_child(room)
 	move_child(room, 0)   # behind the header and the page
@@ -748,41 +811,30 @@ func _desk_frame() -> void:
 	_stage.sort_children.connect(room.table_moved)
 
 
-func _desk_keys_line() -> void:
-	## The keys this game answers, quietly under the main button; the rules
-	## and pays, and your own numbers at this game, in the rail's spare room
-	## (each shown only when it fits).
-	var all_keys := desk_keys_full()
-	_keys_l = keys_flow(desk_keys_short(all_keys, status_in_dock), DESK_RAIL_W - 34.0)
-	_keys_l.mouse_filter = Control.MOUSE_FILTER_PASS   # its tooltip lists every key
-	_keys_l.tooltip_text = all_keys.replace("  ·  ", "\n")
-	side.add_child(_keys_l)
-	_keys_more = KeysBlock.new(all_keys, status_in_dock)
-	side.add_child(_keys_more)
-	_desk_play = PlayStats.new(self)
-	side.add_child(_desk_play)
-	if in_jackpot() and not Game.night_active():   # a Casino night has no jackpot
-		# The one place the jackpot's share is said (the boards don't repeat it).
-		_rail_trim = UI.label(trim_text(), Kit.fs_caption(), UI.sub())
-		_rail_trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		side.add_child(_rail_trim)
-	_desk_recent = RecentRounds.new()
-	_desk_recent.visible = false
-	side.add_child(_desk_recent)
-	resized.connect(_fit_rail_info)
-	side.minimum_size_changed.connect(func(): Kit.layout_soon(_fit_rail_info))
-	# How it plays and the pays live in the Rules sheet (I), not the rail:
-	# the rail keeps to numbers and buttons.
+func _desk_rail_foot() -> void:
+	## The rail's last rows, under a hairline: the two links and, in the
+	## jackpot games, the one place the jackpot's share is said. The keys are
+	## the main button's tooltip and a line in the Rules sheet (keys_block).
+	_desk_foot = VBoxContainer.new()
+	_desk_foot.add_theme_constant_override("separation", 6)
+	_desk_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_desk_foot.add_child(DeskUI.hairline())
+	_move(status.links, _desk_foot)
+	if in_jackpot():
+		var l := UI.label(trim_text(), DESK_CAP_FS, UI.sub())
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_desk_foot.add_child(l)
+	side.add_child(_desk_foot)
+	# A Casino night has neither: the foot goes with them.
+	_desk_foot.visible = status.links.visible
+	status.links.visibility_changed.connect(func(): _desk_foot.visible = status.links.visible)
+	for b in _buttons_with("go"):
+		(b as Button).tooltip_text = desk_keys_full().replace("  ·  ", "\n")
 
 
-var _desk_info: VBoxContainer
-var _desk_play: PlayStats
-var _keys_more: KeysBlock   # a computer: the game's other keys, in the rail
-var _rail_trim: Label   # "3% of wins feeds the jackpot" (trim_text()), under the chips
-var _desk_recent: RecentRounds
 # A computer: the rounds played at each game since the app opened (game id ->
 # [[stake, net], ...], newest first; a named line is [0, net, "Bonus"]).
-# Not saved: the rail's "This visit".
+# Not saved.
 static var _recent := {}
 static var _recent_of := 0.0   # the game they were played in (its started_at)
 
@@ -807,11 +859,20 @@ func settle_mine(f: Callable) -> void:
 const RECENT_KEEP := 10
 
 
+func keys_block() -> Control:
+	## A computer: the keys this game answers, at the foot of its Rules sheet.
+	var v := VBoxContainer.new()
+	v.name = "Keys"
+	v.add_theme_constant_override("separation", 2)
+	v.add_child(UI.label("Keys", DESK_CAP_FS, UI.sub(), true))
+	v.add_child(keys_flow(desk_keys_full(), info_w()))
+	return v
+
+
 static func keys_flow(text: String, w: float) -> HFlowContainer:
-	## The keys line ("Space deal  ·  H hit  ·  ...") as a centred flow of
-	## pairs: a pair never breaks over two lines, its key in brighter type.
+	## The keys ("Space deal  ·  H hit  ·  ...") as a flow of pairs: a pair
+	## never breaks over two lines, its key in brighter type.
 	var f := HFlowContainer.new()
-	f.alignment = FlowContainer.ALIGNMENT_CENTER
 	f.add_theme_constant_override("h_separation", 14)
 	f.add_theme_constant_override("v_separation", 2)
 	f.custom_minimum_size.x = w
@@ -819,277 +880,48 @@ static func keys_flow(text: String, w: float) -> HFlowContainer:
 	for part in text.split("  ·  ", false):
 		var p := String(part).strip_edges()
 		var cut := p.find(" ")
+		if p.substr(cut + 1).begins_with("to "):   # "1 to 5 hold": the key is "1 to 5"
+			cut = p.find(" ", cut + 4)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 4)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var k := UI.label(p if cut < 0 else p.substr(0, cut), Kit.fs_caption(), UI.TEXT, true)
+		var k := UI.label(p if cut < 0 else p.substr(0, cut), DESK_CAP_FS, UI.TEXT, true)
 		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(k)
 		if cut >= 0:
-			var d := UI.label(p.substr(cut + 1), Kit.fs_caption(), UI.sub())
+			var d := UI.label(p.substr(cut + 1), DESK_CAP_FS, UI.sub())
 			d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			h.add_child(d)
 		f.add_child(h)
 	return f
 
 
-static func _desk_small_text(n: Node) -> void:
-	## The rules in the rail: the how-to lines at body size, pays and notes
-	## a step smaller (the sheet's 15 and 13 are phone sizes).
-	for c in n.get_children():
-		if c is Label:
-			var l := c as Label
-			var big := l.has_theme_font_size_override("font_size") and l.get_theme_font_size("font_size") >= 15 and l.autowrap_mode != TextServer.AUTOWRAP_OFF
-			l.add_theme_font_size_override("font_size", Kit.fs_body() if big else Kit.fs_secondary())
-			if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
-				l.custom_minimum_size.x = DESK_RAIL_W - 34.0   # a wrapped line needs a width up front
-		_desk_small_text(c)
-
-
-func _fit_rail_info() -> void:
-	## Rules and pays, then your numbers here, only when the rail has the
-	## height for them (the main button stays in the window).
-	if _rail == null or not beside:
-		return
-	var sep := float(side.get_theme_constant("separation"))
-	var info_h := (_desk_info.get_combined_minimum_size().y + sep) if _desk_info != null else 0.0
-	var play_h := (_desk_play.get_combined_minimum_size().y + sep) if _desk_play != null else 0.0
-	var rest := side.get_combined_minimum_size().y
-	if _desk_info != null and _desk_info.visible:
-		rest -= info_h
-	if _desk_play != null and _desk_play.visible:
-		rest -= play_h
-	# The rail grows to fit what's in it, so measure the page, not the rail.
-	var room := _page_size().y - HEADER_H - 24.0 - _bottom_m() - 32.0
-	if _desk_recent != null and _desk_recent.visible:
-		rest -= _desk_recent.get_combined_minimum_size().y + sep
-	if status_in_dock:
-		if _keys_more != null and _keys_more.visible:
-			_keys_more.visible = false   # the slots: every key is in the keys line's tooltip
-	var keys_h := (_keys_more.get_combined_minimum_size().y + sep) if _keys_more != null and _keys_more.has_keys() and not status_in_dock else 0.0
-	if _keys_more != null and _keys_more.visible:
-		rest -= _keys_more.get_combined_minimum_size().y + sep
-	var info_on := _desk_info != null and rest + info_h <= room
-	var play_on := _desk_play != null and rest + (info_h if info_on else 0.0) + play_h <= room
-	var used := rest + (info_h if info_on else 0.0) + (play_h if play_on else 0.0)
-	var keys_on := keys_h > 0.0 and used + keys_h <= room
-	if keys_on:
-		used += keys_h
-	if _desk_info != null and _desk_info.visible != info_on:
-		_desk_info.visible = info_on
-	if _desk_play != null and _desk_play.visible != play_on:
-		_desk_play.visible = play_on
-	if _keys_more != null and _keys_more.visible != keys_on:
-		_keys_more.visible = keys_on
-	# This visit's rounds take what is left, as many rows as fit.
-	if _desk_recent != null:
-		var left := room - used - sep - _desk_recent.head_h()
-		var rows := clampi(int(floorf(left / RecentRounds.ROW_H)), 0, RECENT_KEEP)
-		var list: Array = recent_rounds().get(game_id(), [])
-		var on := rows >= 1 and not list.is_empty()
-		_desk_recent.paint(list, rows)
-		if _desk_recent.visible != on:
-			_desk_recent.visible = on
-
-
-## win_fx adds each round to "This visit" unless a page turns this off
+## win_fx notes each round (recent_rounds) unless a page turns this off
 ## (free spins: the page notes the feature as one pay-out line instead).
 var note_rounds := true
 var last_jp := 0.0   # the jackpot the last win_fx paid (0 for none)
 
 
 func note_line(what: String, net: float) -> void:
-	## A computer: a named line in "This visit" ("Bonus", "Bonus pay-out").
+	## A named line in recent_rounds() ("Bonus", "Bonus pay-out").
 	_note(0.0, net, what)
 
 
 func _note_round(stake: float, net: float) -> void:
-	## A computer: a round ended (win_fx), so the rail's list gains it.
+	## A round ended (win_fx), so this visit's list gains it.
 	if not note_rounds or stake <= 0.0:
 		return
 	_note(stake, net, "")
 
 
 func _note(stake: float, net: float, what: String) -> void:
-	## Kept on a phone too (ten small entries a game; only the PC rail shows them).
+	## Ten small entries a game, never saved.
 	var gid := game_id()
 	var list: Array = recent_rounds().get(gid, [])
 	list.push_front([stake, net, what] if what != "" else [stake, net])
 	if list.size() > RECENT_KEEP:
 		list.resize(RECENT_KEEP)
 	_recent[gid] = list
-	if _desk_recent != null:
-		_fit_rail_info()
-
-
-class KeysBlock extends VBoxContainer:
-	## A computer's rail: every key the game answers besides the four under
-	## the main button (Space, I, M, Esc), one per row, the key on the left in
-	## brighter type and what it does beside it. Shown only when it fits.
-	var _n := 0
-
-	func _init(full: String, bets := false) -> void:
-		add_theme_constant_override("separation", 6)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var short := CasinoGame.desk_keys_short(full, bets).split("  ·  ", false)
-		var rows: Array = []
-		for part in full.split("  ·  ", false):
-			var p := String(part).strip_edges()
-			if p == "" or Array(short).has(p):
-				continue
-			rows.append(p)
-		_n = rows.size()
-		visible = _n > 0
-		if _n == 0:
-			return
-		add_child(DeskUI.hairline())
-		add_child(DeskUI.caption("Keys"))
-		for p in rows:
-			var cut := String(p).find(" ")
-			if String(p).substr(cut + 1).begins_with("to "):   # "1 to 5 hold": the key is "1 to 5"
-				cut = String(p).find(" ", cut + 4)
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 12)
-			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var k := UI.label(p if cut < 0 else String(p).substr(0, cut), Kit.fs_secondary(), UI.TEXT, true)
-			k.custom_minimum_size.x = 92.0
-			k.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			h.add_child(k)
-			if cut >= 0:
-				var d := UI.label(String(p).substr(cut + 1), Kit.fs_secondary(), UI.sub())
-				d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				h.add_child(d)
-			add_child(h)
-
-	func has_keys() -> bool:
-		return _n > 0
-
-
-class RecentRounds extends VBoxContainer:
-	## A computer's rail: the rounds played here since the app opened, newest
-	## first, each its stake and what it came to (gold for a win, quiet for a
-	## loss). Fed at each round's end (win_fx), never ahead of the reveal.
-	const ROW_H := 24.0
-	var _rows: VBoxContainer
-	var _sig := ""
-
-	func _init() -> void:
-		add_theme_constant_override("separation", 8)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(DeskUI.hairline())
-		add_child(DeskUI.caption("This visit"))
-		_rows = VBoxContainer.new()
-		_rows.add_theme_constant_override("separation", 0)
-		_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(_rows)
-
-	func head_h() -> float:
-		## Its height with no rows (the line and the caption).
-		var sep := float(get_theme_constant("separation"))
-		return get_child(0).get_combined_minimum_size().y + get_child(1).get_combined_minimum_size().y + 2.0 * sep
-
-	func paint(list: Array, rows: int) -> void:
-		var n := mini(rows, list.size())
-		var sig := "%d|%s" % [n, str(list.slice(0, n))]
-		if sig == _sig:
-			return
-		_sig = sig
-		for c in _rows.get_children():
-			_rows.remove_child(c)
-			c.queue_free()
-		for i in n:
-			var stake := float(list[i][0])
-			var net := float(list[i][1])
-			var what := String(list[i][2]) if (list[i] as Array).size() > 2 else ""
-			var r := HBoxContainer.new()
-			r.custom_minimum_size.y = ROW_H
-			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var l := UI.label(what if what != "" else "Bet " + Game.money_short(stake), Kit.fs_secondary(), UI.sub())
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			r.add_child(l)
-			var won := net > 0.004
-			var amt := Game.money(absf(net)) if what != "" else Game.money_short(absf(net))   # a named line in full: "Bonus  -£1,000,000"
-			var t := ("+" if won else ("-" if net < -0.004 else "")) + amt
-			var v := UI.label(t, Kit.fs_secondary(), UI.GOLD if won else UI.sub(), won)
-			v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			r.add_child(v)
-			_rows.add_child(r)
-
-
-class PlayStats extends VBoxContainer:
-	## A computer's rail: your own numbers at this game (rounds, result,
-	## best win), so the rail's middle says something. Reads the per-game
-	## stats twice a second (a timer that runs only while shown); draws
-	## nothing new unless they changed, and never while a round plays out
-	## (game.is_busy()): the stake and pay are booked at the start, so a
-	## refresh then would tell the result before the reveal.
-	var game: CasinoGame
-	var _vals := {}
-	var _none: Label
-	var _row: HBoxContainer
-	var _sig := "-"
-	var _timer: Timer
-
-	func _init(g: CasinoGame) -> void:
-		game = g
-		add_theme_constant_override("separation", 8)
-		add_child(DeskUI.hairline())
-		add_child(DeskUI.caption("This game"))
-		_none = UI.label("No rounds yet", Kit.fs_secondary(), UI.sub())
-		_none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_none.custom_minimum_size.x = DESK_RAIL_W - 34.0
-		add_child(_none)
-		_row = HBoxContainer.new()
-		_row.add_theme_constant_override("separation", 12)
-		add_child(_row)
-		for k in [["rounds", "Rounds"], ["net", "Result"], ["best", "Best win"]]:
-			var st := DeskPanel.Stat.new(String(k[1]))
-			st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_row.add_child(st)
-			_vals[k[0]] = st
-		_timer = Timer.new()
-		_timer.wait_time = 0.5
-		_timer.timeout.connect(_tick)
-		add_child(_timer)
-		visibility_changed.connect(_run)
-		ready.connect(_run)
-		_paint()
-
-	func _run() -> void:
-		if _timer == null or not _timer.is_inside_tree():
-			return
-		if is_visible_in_tree():
-			_timer.start()
-			_tick()
-		else:
-			_timer.stop()
-
-	func _tick() -> void:
-		if game != null and is_instance_valid(game) and game.is_busy():
-			return   # the round's result isn't shown yet
-		_paint()
-
-	func _gid() -> String:
-		return Game.casino_game if Game.casino_game != "" else game.game_id()
-
-	func _paint() -> void:
-		var st: Dictionary = Game.casino_game_stats(_gid())
-		var rounds := float(st.get("rounds", 0.0))
-		var net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0)) + Game.casino_waiting_stake(_gid())
-		var best := float(st.get("best", 0.0))
-		var sig := "%s|%s|%s" % [rounds, net, best]
-		if sig == _sig:
-			return
-		_sig = sig
-		_none.visible = rounds <= 0.0
-		_row.visible = rounds > 0.0
-		if rounds <= 0.0:
-			return
-		(_vals["rounds"] as DeskPanel.Stat).set_value(Game.group(int(rounds)))
-		var nt := Plain.signed(net)   # "£0", never "+£0"
-		(_vals["net"] as DeskPanel.Stat).set_value(nt, UI.TEXT if nt == Game.money_short(0.0) else (UI.UP if net > 0.0 else UI.DOWN))
-		(_vals["best"] as DeskPanel.Stat).set_value(Game.money_short(best) if best > 0.0 else "None yet", UI.TEXT if best > 0.0 else UI.sub())
 
 
 func desk_keys_text() -> String:
@@ -1118,18 +950,6 @@ func desk_keys_full() -> String:
 	return "  ·  ".join(PackedStringArray(parts))
 
 
-static func desk_keys_short(full: String, bets := false) -> String:
-	## The one line under the main button: Space, I, M and Esc (the slot
-	## bar: Space, the bet keys and Esc). The rest are in its tooltip.
-	var keep: Array = []
-	for k in (["Space ", "-/+ ", "Esc "] if bets else ["Space ", "I ", "M ", "Esc "]):
-		for p in full.split("  ·  ", false):
-			if String(p).strip_edges().begins_with(k):
-				keep.append(String(p).strip_edges())
-				break
-	return "  ·  ".join(PackedStringArray(keep))
-
-
 func _fit_scroll() -> void:
 	if not is_instance_valid(scroll) or scroll.get_child_count() == 0:
 		return
@@ -1145,7 +965,7 @@ func _fit_scroll() -> void:
 
 
 func go_word() -> String:
-	## What Space does, in one word, for the keys line.
+	## What Space does, in one word, for the keys list.
 	return "plays"
 
 
@@ -1478,6 +1298,9 @@ func show_info() -> void:
 	box.add_child(details(details_text()))
 	if in_jackpot() and not Game.night_active():
 		box.add_child(jackpot_note())
+		box.add_child(note(trim_text() + ". Pays shown are before that."))
+	if Kit.desktop:
+		box.add_child(keys_block())
 	Kit.sheet(title, "", [{"text": "Close", "style": "plain"}], true, box)
 
 
@@ -1575,111 +1398,66 @@ func show_jackpot() -> void:
 # ---- bonus buy (slots and the Sun Forge) -------------------------------------------
 
 static func bonus_button(call: Callable) -> Button:
-	## The Bonus buy pill: "Bonus" with its price under it in gold and a thin
-	## gold edge, so the machine's one extra reads at a glance. Its price
-	## follows the bet (set_bonus_price). Faded like the bet while a round plays.
+	## The Bonus buy: one line, "Buy bonus" and its real price in gold, with a
+	## thin gold edge. Its price follows the bet (set_bonus_price); the spin
+	## bet and the multiple are on its card (bonus_sheet). Faded like the bet
+	## while a round plays.
 	var b := quiet("", call)
 	b.set_meta("bonus", true)
-	if Kit.desktop:
-		_desk_bonus_face(b)
-		return b
-	var v := VBoxContainer.new()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", -4)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var t := UI.label("Buy bonus", UI.FS_CAPTION if not Kit.desktop else Kit.fs_caption(), UI.sub(), true)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.clip_text = true
-	v.add_child(t)
-	var p := UI.label("", UI.FS_BODY if not Kit.desktop else Kit.fs_body(), UI.GOLD, true)   # the real price, the main figure
-	p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.clip_text = true
-	v.add_child(p)
-	var xl := UI.label("", UI.FS_CAPTION if not Kit.desktop else Kit.fs_caption(), UI.sub())
-	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	xl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	xl.clip_text = true
-	xl.visible = false
-	v.add_child(xl)
-	b.add_child(v)
-	b.set_meta("bonus_price", p)
-	b.set_meta("bonus_x", xl)
-	UI.paint(b, UI.RAISED, UI.TEXT, rad(24), Color(UI.GOLD, 0.45))
-	return b
-
-
-static func _desk_bonus_face(b: Button) -> void:
-	## A computer's Bonus buy, a full row of the rail: "Buy bonus" over the
-	## spin bet and multiple on the left, the real price in gold on the right.
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.add_theme_constant_override("margin_left", 14)
-	m.add_theme_constant_override("margin_right", 14)
+	for sd in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + sd, int(BONUS_PAD))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", int(BONUS_GAP))
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_child(h)
-	var v := VBoxContainer.new()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", -2)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(v)
-	var t := UI.label("Buy bonus", Kit.fs_body(), UI.TEXT, true)
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.clip_text = true
-	v.add_child(t)
-	var xl := UI.label("", Kit.fs_caption(), UI.sub())
-	xl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	xl.clip_text = true
-	xl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	xl.visible = false
-	v.add_child(xl)
-	var p := UI.label("", DESK_PRICE_FS, UI.GOLD, true)   # the real price, the main figure
-	p.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	p.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	p.size_flags_vertical = Control.SIZE_FILL
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(p)
+	var t := UI.label("Buy bonus", DESK_CAP_FS if Kit.desktop else UI.FS_SECONDARY, UI.TEXT, true)
+	var p := UI.label("", DESK_PRICE_FS if Kit.desktop else UI.FS_BODY, UI.GOLD, true)   # the real price, the main figure
+	for l in [t, p]:
+		(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(l as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		(l as Label).size_flags_vertical = Control.SIZE_FILL
+		h.add_child(l)
+	if Kit.desktop:   # the rail: the name left, the price right
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_child(m)
+	b.set_meta("bonus_name", t)
 	b.set_meta("bonus_price", p)
-	b.set_meta("bonus_x", xl)
 	UI.paint(b, UI.RAISED, UI.TEXT, rad(24), Color(UI.GOLD, 0.45))
+	b.resized.connect(func(): _fit_bonus(b, bool(b.get_meta("bonus_short", false))))
+	return b
 
 
-static func set_bonus_price(b: Button, price: float, mult := 0.0) -> void:
-	## The price you pay (the main figure: spin bet x mult), and under it
-	## small the spin bet and the multiple: "£80K · 16.7× bet".
+const BONUS_PAD := 12.0
+const BONUS_GAP := 8.0
+
+
+static func set_bonus_price(b: Button, price: float) -> void:
+	## The price you pay for the spin bet showing.
 	if b != null and b.has_meta("bonus_price"):
 		(b.get_meta("bonus_price") as Label).text = Game.money_short(price)
-	if b != null and b.has_meta("bonus_x"):
-		var xl := b.get_meta("bonus_x") as Label
-		xl.visible = mult > 0.0
-		xl.text = bonus_sub(price / mult, mult) if mult > 0.0 else ""
-		b.set_meta("bonus_full", xl.text)
-		_fit_bonus_sub(b, xl, mult)
-		if not b.has_meta("sub_fit"):
-			b.set_meta("sub_fit", true)
-			b.resized.connect(func():
-				if is_instance_valid(xl) and xl.visible and b.has_meta("bonus_mult"):
-					_fit_bonus_sub(b, xl, float(b.get_meta("bonus_mult"))))
+		_fit_bonus(b, bool(b.get_meta("bonus_short", false)))
 
 
-static func _fit_bonus_sub(b: Button, xl: Label, mult: float) -> void:
-	## The fine print "£40B · 18.8× bet" cut off on a narrow bar (320 units at
-	## Extra text): when it doesn't fit, the spin bet goes and "18.8× bet" stays.
-	b.set_meta("bonus_mult", mult)
-	if mult <= 0.0 or Kit.desktop or b.size.x < 8.0:
-		return
-	xl.text = String(b.get_meta("bonus_full", xl.text))
-	var f: Font = xl.get_theme_font("font")
-	var fs := xl.get_theme_font_size("font_size")
-	if f.get_string_size(xl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > b.size.x - (40.0 if b.size.y < 64.0 else 16.0):   # (the pill's round ends: the last line sits low in them)
-		xl.text = "%s× bet" % _mult_text(mult)
+static func _fit_bonus(b: Button, short: bool) -> void:
+	## "Buy bonus £1.88M"; "Bonus £1.88M" when that is too wide for the
+	## button; just "Bonus" beside Spin on a short phone (short).
+	b.set_meta("bonus_short", short)
+	var t := b.get_meta("bonus_name") as Label
+	var p := b.get_meta("bonus_price") as Label
+	p.visible = not short
+	var word := "Bonus" if short else "Buy bonus"
+	if not short and b.size.x > 8.0:
+		var f: Font = UI.SEMI
+		var w := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, t.get_theme_font_size("font_size")).x \
+			+ BONUS_GAP + f.get_string_size(p.text, HORIZONTAL_ALIGNMENT_LEFT, -1, p.get_theme_font_size("font_size")).x
+		if w > b.size.x - 2.0 * BONUS_PAD - 1.0:
+			word = "Bonus"
+	if t.text != word:
+		t.text = word
 
 
 static func bonus_sub(spin_bet: float, mult: float) -> String:
@@ -1859,22 +1637,6 @@ static func trim_text() -> String:
 	return "%d%% of wins feeds the jackpot" % int(round(Data.JP_TRIM * 100.0))
 
 
-static func trim_line() -> Label:
-	## One quiet line under a board whose printed pays are before the
-	## jackpot's share (Roulette, Plinko, Sic Bo). A computer says it once,
-	## in the rail under the chips, so there this line stays hidden.
-	var l := UI.label(trim_text(), UI.FS_CAPTION, UI.sub())
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if Kit.desktop:
-		l.visible = false
-		l.custom_minimum_size = Vector2.ZERO
-		l.visibility_changed.connect(func():   # a page that shows it again: kept out
-			if l.visible:
-				l.hide.call_deferred())
-	return l
-
-
 static func note(text: String, color: Color = UI.SUB) -> Label:
 	## A wrapped 13 px line for info sheets.
 	var l := UI.label(text, UI.FS_CAPTION, color)
@@ -1951,7 +1713,7 @@ func primary(text: String, call: Callable) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.set_meta("go", true)   # Space and Enter press it on a computer
 	if Kit.desktop:
-		b.tooltip_text = "Space or Enter"
+		b.tooltip_text = "Space or Enter"   # (_desk_rail_foot lists every key)
 	# A "not yet" button still calls the page, which says why (and may offer chips).
 	# A second tap right after the button changed its job (Deal to Draw, Bet to
 	# Cash out, Stand to Deal) is the same finger: it is dropped (hold_taps).
@@ -2545,10 +2307,11 @@ static func bet_problem(v: float, lo: float) -> String:
 	return ""
 
 
-static func bet_entry(now: float, lo: float, x: float, apply: Callable) -> void:
+static func bet_entry(now: float, lo: float, x: float, apply: Callable, fact := Callable()) -> void:
 	## Type a bet (1.11.x): a box (shorthand works), three quick fills (the
 	## biggest bet paid in full, half, all in), and one line under the box
-	## that says what is wrong or what the bet means. Bet sets it.
+	## that says what is wrong or what the bet means. Bet sets it. fact: a
+	## slot's own words for a bet ("£5K a line"), added to that line.
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	var field := LineEdit.new()
@@ -2583,6 +2346,8 @@ static func bet_entry(now: float, lo: float, x: float, apply: Callable) -> void:
 			return
 		var cn := cap_note(v, x)
 		msg.text = cn if cn != "" else (("Biggest bet whose %d× win pays in full" % int(maxf(x, 1.0))) if t.strip_edges().to_lower() == "max" or absf(v - minf(full, Game.chips())) < 0.005 else "Bet %s a round" % Game.money_short(v))
+		if fact.is_valid():
+			msg.text += " · " + String(fact.call(v))
 		msg.add_theme_color_override("font_color", UI.GOLD if cn != "" else UI.SUB)
 	field.text_changed.connect(func(t: String) -> void:
 		exact[0] = -1.0   # typed: read the text now
@@ -2709,7 +2474,8 @@ static func quick_t(t: float) -> float:
 
 
 static func quick_button(on_change: Callable) -> Button:
-	## A small switch for quick spins, gold when on. Kept in Game.ui.
+	## A small switch for quick spins, its word gold when on (as Auto's: a
+	## gold fill rivalled Spin). Kept in Game.ui.
 	var b := UI.pill("Quick", UI.RAISED, UI.TEXT, 15, 14)
 	b.custom_minimum_size = Vector2(68, 52)
 	b.set_meta("quick", true)   # Q on a computer
@@ -2719,10 +2485,7 @@ static func quick_button(on_change: Callable) -> Button:
 		b.add_theme_font_size_override("font_size", Kit.fs_body())
 		b.tooltip_text = "Quick spins: shorter reels  (Q)"
 	var paint := func():
-		if quick_on():
-			UI.paint(b, UI.GOLD, UI.INK, r)
-		else:
-			UI.paint(b, UI.RAISED, UI.TEXT, r)
+		UI.paint(b, UI.RAISED, UI.GOLD if quick_on() else UI.TEXT, r)
 	paint.call()
 	b.pressed.connect(func():
 		Kit.haptic("selection")
@@ -2913,104 +2676,48 @@ static func draw_arc_text(ci: CanvasItem, center: Vector2, radius: float, a_mid:
 
 # =====================================================================================
 
-class StatusRow extends HBoxContainer:
-	## Chips and max bet on the left, this round's win on the right, then "+".
+class StatusRow extends VBoxContainer:
+	## The casino's money. One row: Chips, Buy chips and this round's Win,
+	## each figure under its name. Then two links, each a whole button:
+	## Jackpot (its card) and Rakeback (its claim card). A page may stand the
+	## links somewhere else (CasinoGame._place_links); their words, colours
+	## and taps are always these.
 	## Pages pass the chips to show: they lag while a result plays out.
+	signal jackpot_pressed
+	const ROW_H := 52.0
+	const LINK_H := 48.0
+	const DESK_LINK_H := 32.0
+	const FIG_FS := 22       # a phone's figures
+	const FIG_LEAST := 17    # and the least they shrink to on a full row
+	const GAP := 10.0
+	const BUY_NARROW := 320.0   # a row narrower than this says "Buy"
+	var row: HBoxContainer
+	var links: HBoxContainer
 	var chips_l: Label
-	var max_l: Label
-	var jp_l: Label
-	var rk_l: Label   # "Rakeback £1,234 ›" (hidden on a Casino night)
-	var _rk_down := Vector2(-999, -999)
 	var win_l: Label
 	var win_c: Label   # "Win", or "Back" when less came back than was bet
 	var buy_b: Button
-	signal jackpot_pressed
-	var _jp_down := Vector2(-999, -999)
-	var _jp_block: Control
+	var jp_l: Button   # "Jackpot £1.24B ›"
+	var rk_l: Button   # "Rakeback £1,234 ›" (both hidden on a Casino night)
+	var links_off := false:   # a machine's marquee shows free spins instead
+		set(v):
+			if links_off != v:
+				links_off = v
+				_show_links()
 	var _tw: Tween
 	var _ctw: Tween
-	## A computer: the row sits in the rail's panel, so no panel of its own,
-	## a hairline under it and a smaller Buy.
-	var desk := false:
-		set(v):
-			desk = v
-			if v:
-				buy_b.custom_minimum_size = Vector2(56, 32)
-				PriceChip.paint(buy_b, PriceChip.READY, false)   # the one chip look (was a RAISED fill)
-				buy_b.add_theme_font_size_override("font_size", Kit.fs_body())
-				buy_b.tooltip_text = "Buy chips with cash"
-				DeskUI.tip(chips_l, "Your chips")
-				DeskUI.tip(win_l, "This round's win")
-			queue_redraw()
+	var _no_jp := false
+	var _jp := 0.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 52)
-		add_theme_constant_override("separation", 12)
-		var pad := Control.new()   # inner padding: the row sits on its own panel
-		pad.custom_minimum_size = Vector2(2, 0)   # (12 px with the separation)
-		add_child(pad)
-		# Room above and below the three lines, so the jackpot line never
-		# sits on the panel's bottom edge.
-		var lm := MarginContainer.new()
-		lm.add_theme_constant_override("margin_top", 2)   # (1.11.x: 4 and 5 before the rakeback line)
-		lm.add_theme_constant_override("margin_bottom", 3)
-		lm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		add_child(lm)
-		# A tap on chips and jackpot opens the Jackpot card (what it is and how
-		# to win it): the whole block is the target, so it is a full 52 high.
-		lm.mouse_filter = Control.MOUSE_FILTER_STOP
-		lm.gui_input.connect(func(e: InputEvent):
-			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-				if e.pressed:
-					_jp_down = e.global_position
-				elif _jp_down.distance_to(e.global_position) < 24.0 and not _no_jp and not Kit.stray(lm):
-					jackpot_pressed.emit())
-		_jp_block = lm
-		Kit.watch(lm)
-		var lv := VBoxContainer.new()
-		lv.add_theme_constant_override("separation", -3)
-		lm.add_child(lv)
-		chips_l = UI.display("", 22)
-		lv.add_child(chips_l)
-		max_l = UI.label("", UI.FS_CAPTION, UI.sub())   # kept for callers; hidden (max bet is in the "i" sheet)
-		max_l.visible = false
-		lv.add_child(max_l)
-		jp_l = UI.label("", UI.FS_CAPTION, UI.GOLD)
-		jp_l.clip_text = true
-		jp_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		lv.add_child(jp_l)
-		# Rakeback (1.11.x): what has built up, one update per bet (set_chips);
-		# a tap opens its card with Claim.
-		rk_l = UI.label("", UI.FS_CAPTION, UI.UP)
-		rk_l.clip_text = true
-		rk_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		rk_l.mouse_filter = Control.MOUSE_FILTER_STOP
-		rk_l.tooltip_text = "Rakeback: a little of every bet back"
-		rk_l.gui_input.connect(func(e: InputEvent):
-			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-				if e.pressed:
-					_rk_down = e.global_position
-				elif _rk_down.distance_to(e.global_position) < 24.0:
-					rk_l.accept_event()
-					if not Kit.stray(rk_l):
-						RakebackSheet.open())
-		Kit.watch(rk_l)
-		rk_l.resized.connect(set_rake)
-		lv.add_child(rk_l)
-		var rv := VBoxContainer.new()
-		rv.add_theme_constant_override("separation", -2)
-		rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		add_child(rv)
-		win_l = UI.display("£0", 22, UI.sub())   # a lone dash read as a stray mark
-		win_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		rv.add_child(win_l)
-		var wc := UI.label("Win", UI.FS_CAPTION, UI.sub())
-		wc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		win_c = wc
-		rv.add_child(wc)
-		buy_b = UI.pill("Buy", UI.RAISED, UI.TEXT, 15, 18)   # a labelled action, not a lone "+"
-		buy_b.custom_minimum_size = Vector2(64, 48)
+		add_theme_constant_override("separation", 8 if Kit.desktop else 0)   # a link's 48 has its own air
+		row = HBoxContainer.new()
+		row.custom_minimum_size = Vector2(0, ROW_H)
+		row.add_theme_constant_override("separation", int(GAP))
+		add_child(row)
+		chips_l = _figure("Chips", false)[1]
+		buy_b = UI.pill("Buy", UI.RAISED, UI.TEXT, UI.FS_SECONDARY, 18)   # a labelled action, not a lone "+"
+		buy_b.custom_minimum_size = Vector2(56, 32) if Kit.desktop else Vector2(64, 48)
 		PriceChip.paint(buy_b, PriceChip.READY, false)   # the one chip look (was a RAISED fill)
 		buy_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		buy_b.pressed.connect(func():
@@ -3023,91 +2730,166 @@ class StatusRow extends HBoxContainer:
 				return
 			TradeSheet.open("chips", "", "chips_in"))
 		Kit.press_fx(buy_b)
-		add_child(buy_b)
-		var pad2 := Control.new()
-		pad2.custom_minimum_size = Vector2(0, 0)   # 4 px after the + button
-		add_child(pad2)
+		if not Kit.desktop:
+			row.add_child(buy_b)
+		var mid := Control.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(mid)
+		var win := _figure("Win", true)
+		win_c = win[0]
+		win_l = win[1]
+		UI.set_display(win_l, "£0")   # a lone dash read as a stray mark
+		win_l.add_theme_color_override("font_color", UI.sub())
+		if Kit.desktop:
+			buy_b.add_theme_font_size_override("font_size", CasinoGame.DESK_CAP_FS)
+			buy_b.tooltip_text = "Buy chips with cash"
+			row.add_child(buy_b)
+			DeskUI.tip(chips_l, "Your chips")
+			DeskUI.tip(win_l, "This round's win")
+		links = HBoxContainer.new()
+		links.name = "Links"
+		links.add_theme_constant_override("separation", 8)
+		add_child(links)
+		jp_l = _link(UI.GOLD, "What the jackpot is and how to win it")
+		jp_l.pressed.connect(func(): jackpot_pressed.emit())
+		rk_l = _link(UI.UP, "Rakeback: a little of every bet back")
+		rk_l.pressed.connect(RakebackSheet.open)
+		links_across(false)
+		links.resized.connect(func(): Kit.layout_soon(_fit_links))
+		row.resized.connect(func(): Kit.layout_soon(_fit_row))
 
-	func _draw() -> void:
-		# A quiet panel behind chips, limits and win, so they read as one unit.
-		var r := Rect2(Vector2.ZERO, size)
-		if desk:   # it sits just above the bet bar: the line parts it from the rail above
-			if get_index() == 0:
-				return   # the top of the rail (the slots): nothing above to part it from
-			draw_line(Vector2(0, 0.5), Vector2(size.x, 0.5), UI.DESK_LINE, 1.0)
-			return
-		draw_colored_polygon(UI.rounded_rect_poly(r, 16.0), UI.PANEL)
-		draw_polyline(CasinoGame._top_edge(r.grow(-1.0), 15.0), Color(UI.TEXT, 0.06), 1.0, true)
+	func _figure(cap: String, right: bool) -> Array:
+		## A name (13) over its figure, in one column: [name, figure].
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(v)
+		var c := UI.label(cap, CasinoGame.DESK_CAP_FS if Kit.desktop else UI.FS_CAPTION, UI.sub())
+		var l := UI.display("", _fig_fs())
+		for n in [c, l]:
+			(n as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
+			v.add_child(n)
+		return [c, l]
+
+	static func _fig_fs() -> int:
+		return CasinoGame.DESK_FIG_FS if Kit.desktop else FIG_FS
+
+	func _link(col: Color, tip: String) -> Button:
+		var b := UI.pill("", Color(UI.RAISED, 0.0), col, CasinoGame.DESK_CAP_FS if Kit.desktop else UI.FS_SECONDARY, 8 if Kit.desktop else 14)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			var sb := b.get_theme_stylebox(st) as StyleBoxFlat
+			sb.content_margin_left = 0.0
+			sb.content_margin_right = 0.0
+			sb.expand_margin_left = 6.0
+			sb.expand_margin_right = 6.0
+		b.custom_minimum_size = Vector2(0, DESK_LINK_H if Kit.desktop else LINK_H)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.set_meta("desk_sized", true)
+		if Kit.desktop:
+			b.tooltip_text = tip
+			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		Kit.press_fx(b)
+		links.add_child(b)
+		return b
+
+	func links_across(centred: bool) -> void:
+		## Centred in two halves of a marquee, or out to the row's two ends.
+		jp_l.alignment = HORIZONTAL_ALIGNMENT_CENTER if centred else HORIZONTAL_ALIGNMENT_LEFT
+		rk_l.alignment = HORIZONTAL_ALIGNMENT_CENTER if centred else (HORIZONTAL_ALIGNMENT_LEFT if _no_jp else HORIZONTAL_ALIGNMENT_RIGHT)
+
+	func _show_links() -> void:
+		var on := not Game.night_active()   # (no jackpot and no rakeback on the house's chips)
+		jp_l.visible = on and not _no_jp
+		rk_l.visible = on and Game.casino_full()
+		links.visible = not links_off and (jp_l.visible or rk_l.visible)
+
+	func hide_jackpot() -> void:
+		## Blackjack and video poker are outside the jackpot: Rakeback alone.
+		_no_jp = true
+		links_across(false)
+		_show_links()
 
 	func set_chips(v: float) -> void:
 		if _ctw and _ctw.is_valid():
 			_ctw.kill()
-		UI.set_display(chips_l, CasinoGame.chips_text(v))
+		_show_chips(v)
 		buy_b.visible = not Game.night_active()   # a Casino night's chips are the house's: nothing to buy
-		max_l.text = "Chips · wins up to " + Game.money_short(Game.casino_max_win())
-		set_jackpot(Game.jackpot_shown())
+		_jp = Game.jackpot_shown()
 		set_rake()
 
+	func _show_chips(v: float) -> void:
+		UI.set_display(chips_l, CasinoGame.chips_text(v))
+		_fit_row()
+
 	func set_rake() -> void:
-		## The full amount when it fits, else the short form.
-		if rk_l == null:
-			return
-		rk_l.visible = Game.casino_full() and not Game.night_active()
-		if not rk_l.visible:
-			return
-		var full := RakebackSheet.short_text() + " ›"
-		var pick := full
-		if rk_l.size.x > 0.0:
-			var f := rk_l.get_theme_font("font")
-			var fs := rk_l.get_theme_font_size("font_size")
-			if f.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > rk_l.size.x + 0.5:
-				pick = "Rakeback " + Game.money_short(Game.rake_total()) + " ›"
-		if rk_l.text != pick:
-			rk_l.text = pick
+		## Both links read their live figures again.
+		_show_links()
+		_fit_links()
 
 	func set_jackpot(v: float) -> void:
-		if jp_l != null and not _no_jp:
-			jp_l.visible = not Game.night_active()   # (no jackpot on the house's chips)
-			jp_l.text = "Jackpot " + Game.money_short(v) + " ›"
-			if _jp_block != null and _jp_block.tooltip_text == "":
-				_jp_block.tooltip_text = "What the jackpot is and how to win it"
+		_jp = v
+		_fit_links()
 
-	var _no_jp := false
+	func _fit_links() -> void:
+		## Rakeback to the penny when both fit at the full size, else its
+		## short form, else both a size smaller.
+		var short := "Rakeback " + Game.money_short(Game.rake_total()) + " ›"
+		var jp := "Jackpot " + Game.money_short(_jp) + " ›"
+		var big := CasinoGame.DESK_CAP_FS if Kit.desktop else UI.FS_SECONDARY
+		var least := CasinoGame.DESK_CAP_FS if Kit.desktop else UI.FS_CAPTION
+		var rk := RakebackSheet.short_text() + " ›"
+		var fs := big
+		var room := links.size.x - 8.0 - 12.0   # the gap, and a little air at the ends
+		if links.size.x > 0.0:
+			var w := func(t: String, s: int) -> float: return UI.SEMI.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
+			var jw: float = w.call(jp, big) if jp_l.visible else 0.0
+			if jw + float(w.call(rk, big)) > room:
+				rk = short
+				if jw + float(w.call(rk, big)) > room:
+					fs = least
+		for p in [[jp_l, jp], [rk_l, rk]]:
+			var b: Button = p[0]
+			if b.text != String(p[1]):
+				b.text = String(p[1])
+			if b.get_theme_font_size("font_size") != fs:
+				b.add_theme_font_size_override("font_size", fs)
 
-	func hide_jackpot() -> void:
-		## Blackjack and video poker are outside the jackpot. The third line
-		## stays (so the card is the same height on every game) and says so.
-		_no_jp = true
-		if _jp_block != null:
-			_jp_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_jp_block.tooltip_text = ""
-		if jp_l == null:
+	func _fit_row() -> void:
+		## The figures shrink together (never under 17) before the row would
+		## be wider than its place; a narrow row's button says just "Buy".
+		if row.size.x <= 0.0:
 			return
-		_no_jp_texts = ["No jackpot"]
-		jp_l.add_theme_color_override("font_color", UI.sub())
-		jp_l.resized.connect(_fit_no_jp)
-		_fit_no_jp()
+		if not Kit.desktop:
+			var wide := size.x >= BUY_NARROW
+			var bt := "Buy chips" if wide else "Buy"
+			if buy_b.text != bt:
+				buy_b.text = bt
+				buy_b.custom_minimum_size.x = 96.0 if wide else 64.0
+		var used := 3.0 * GAP if buy_b.visible else 2.0 * GAP
+		if buy_b.visible:
+			used += buy_b.get_combined_minimum_size().x
+		var room := minf(row.size.x, size.x) - used
+		var fs := _fig_fs()
+		var cap_w := UI.REG.get_string_size(win_c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, win_c.get_theme_font_size("font_size")).x
+		while fs > FIG_LEAST:
+			var cw := UI.caps_font(chips_l.text).get_string_size(chips_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var ww := UI.caps_font(win_l.text).get_string_size(win_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			if cw + maxf(ww, cap_w) <= room:
+				break
+			fs -= 1
+		for l in [chips_l, win_l]:
+			if (l as Label).get_theme_font_size("font_size") != fs:
+				(l as Label).add_theme_font_size_override("font_size", fs)
 
-	var _no_jp_texts: Array = []
-
-	func _fit_no_jp() -> void:
-		if _no_jp_texts.is_empty():
-			return
-		var f := jp_l.get_theme_font("font")
-		var fs := jp_l.get_theme_font_size("font_size")
-		var pick := String(_no_jp_texts[0])
-		if jp_l.size.x > 0.0:
-			for t in _no_jp_texts:
-				pick = String(t)
-				if f.get_string_size(pick, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= jp_l.size.x + 0.5:
-					break
-		if jp_l.text != pick:
-			jp_l.text = pick
+	func _show_win(v: float) -> void:
+		UI.set_display(win_l, Game.money_short(v))
+		_fit_row()
 
 	func tween_chips(from: float, to: float) -> void:
 		## The chips glide to their new value (slots, after the reels stop).
 		set_rake()
-		max_l.text = "Chips · wins up to " + Game.money_short(Game.casino_max_win())
 		if Motion.reduced() or absf(to - from) < 0.005:
 			set_chips(to)
 			return
@@ -3115,7 +2897,7 @@ class StatusRow extends HBoxContainer:
 			_ctw.kill()
 		_ctw = create_tween()
 		var whole := CasinoGame.is_whole(from) and CasinoGame.is_whole(to)
-		_ctw.tween_method(func(f: float): UI.set_display(chips_l, CasinoGame.chips_text(roundf(f) if whole else f)), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_ctw.tween_method(func(f: float): _show_chips(roundf(f) if whole else f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 	func set_win(v: float, gold := true) -> void:
 		## Counts up; gold only when more came back than was staked, and then
@@ -3125,16 +2907,16 @@ class StatusRow extends HBoxContainer:
 		if win_c != null:
 			win_c.text = "Back" if v > 0.0 and not gold else "Win"
 		if v <= 0.0:
-			UI.set_display(win_l, Game.money_short(0.0))
+			_show_win(0.0)
 			win_l.add_theme_color_override("font_color", UI.sub())
 			return
 		win_l.add_theme_color_override("font_color", UI.GOLD if gold else UI.TEXT)
 		if Motion.reduced():
-			UI.set_display(win_l, Game.money_short(v))
+			_show_win(v)
 			return
 		var whole := CasinoGame.is_whole(v)   # a whole amount counts up in whole pounds
 		_tw = create_tween()
-		_tw.tween_method(func(f: float): UI.set_display(win_l, Game.money_short(roundf(f) if whole else f)), 0.0, v, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_tw.tween_method(func(f: float): _show_win(roundf(f) if whole else f), 0.0, v, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 	func clear_win() -> void:
 		set_win(0.0)
@@ -3148,11 +2930,11 @@ class StatusRow extends HBoxContainer:
 			win_c.text = caption
 		win_l.add_theme_color_override("font_color", UI.GOLD if to > 0.0 else UI.sub())
 		if Motion.reduced() or absf(to - from) < 0.005:
-			UI.set_display(win_l, Game.money_short(to))
+			_show_win(to)
 			return
 		var whole := CasinoGame.is_whole(from) and CasinoGame.is_whole(to)
 		_tw = create_tween()
-		_tw.tween_method(func(f: float): UI.set_display(win_l, Game.money_short(roundf(f) if whole else f)), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_tw.tween_method(func(f: float): _show_win(roundf(f) if whole else f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
 class TotalTag extends Control:
@@ -3465,7 +3247,7 @@ class BetBar extends HBoxContainer:
 	var mx: Button
 	var half: Button     # ½ and ×2: quick halving and doubling (hidden on slots' own ladders)
 	var dbl: Button
-	var _mid: VBoxContainer
+	var _mid: BoxContainer
 	var _l: Label
 	var _sub: Label
 	var _ladder: Array = []
@@ -3480,12 +3262,16 @@ class BetBar extends HBoxContainer:
 		minus = _icon_b("minus", 48)
 		minus.pressed.connect(func(): _step(-1))
 		add_child(minus)
-		var mid := VBoxContainer.new()
+		# The amount with "Bet" (or the cap note, in gold) under it; a
+		# computer's low bar has the note beside it.
+		var mid := BoxContainer.new()
+		mid.vertical = not Kit.desktop
+		mid.alignment = BoxContainer.ALIGNMENT_CENTER
 		_mid = mid
 		mid.resized.connect(_fit_value)
-		mid.add_theme_constant_override("separation", -4)
+		mid.add_theme_constant_override("separation", 6 if Kit.desktop else 0)
 		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mid.size_flags_vertical = Control.SIZE_FILL
 		# Tap the amount to type one (1.11.x): it sits in a quiet field outline.
 		mid.mouse_filter = Control.MOUSE_FILTER_STOP
 		mid.mouse_default_cursor_shape = Control.CURSOR_IBEAM
@@ -3499,17 +3285,16 @@ class BetBar extends HBoxContainer:
 					_open_entry())
 		Kit.watch(mid)
 		mid.draw.connect(func():
-			var r := Rect2(Vector2(-2, -4), mid.size + Vector2(4, 8))
+			var r := Rect2(Vector2(-2, 0), mid.size + Vector2(4, 0))
 			mid.draw_colored_polygon(UI.rounded_rect_poly(r, 10.0), Color(UI.INK, 0.35))
 			mid.draw_polyline(UI.rounded_rect_poly(r, 10.0) + PackedVector2Array([r.position + Vector2(10, 0)]), Color(UI.TEXT, 0.14), 1.0, true))
 		add_child(mid)
 		_l = UI.display("", 24)
 		_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mid.add_child(_l)
-		_sub = UI.label("", UI.FS_CAPTION, UI.sub())
+		_sub = UI.label("", CasinoGame.DESK_CAP_FS if Kit.desktop else UI.FS_CAPTION, UI.sub())
 		_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_sub.clip_text = true   # the cap note never widens the dock
-		_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_sub.clip_text = not Kit.desktop   # the cap note never widens the dock (_fit_sub picks one that fits)
 		_sub.visible = false
 		mid.add_child(_sub)
 		plus = _icon_b("plus", 48)
@@ -3529,7 +3314,9 @@ class BetBar extends HBoxContainer:
 			plus.tooltip_text = "Raise the bet  (Up)"
 			dbl.tooltip_text = "Double the bet"
 			mx.tooltip_text = "The biggest bet whose even-money wins are paid in full (a bigger win can be capped)"
-			_l.add_theme_font_size_override("font_size", 20)
+			_l.add_theme_font_size_override("font_size", DESK_FS)
+			_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mx.pressed.connect(func():
 			# Max: the biggest bet whose big win is still paid in full (all in
 			# is in the typed bet, named so).
@@ -3559,7 +3346,8 @@ class BetBar extends HBoxContainer:
 	func _fit_narrow() -> void:
 		## A narrow phone (320 units at Extra text, 1.11.12): the bar was wider
 		## than the screen and Max ran off it. Tighter gaps and side padding.
-		var tight := Kit.column_width() < 320.0
+		# Every upright phone (1.13): slim padding, so the amount gets the room.
+		var tight := Kit.column_width() < 440.0
 		# Narrower than the bar's 301 (288 at 320 units, Extra text): gaps of 2
 		# and a 48 wide Max, so no button runs off the right edge.
 		var tighter := Kit.column_width() < 306.0
@@ -3617,9 +3405,12 @@ class BetBar extends HBoxContainer:
 			_chose())
 
 	func show_text(t: String, sub := "", warn := false) -> void:
-		## warn: the line under the amount is the cap note (gold). A cap note
-		## too wide for its slot says less ("Max win £887B", then "Capped", then "Cap").
+		## The amount, named "Bet" on a phone. warn: the cap note stands there
+		## instead, in gold; one too wide for its slot says less ("Max win
+		## £887B", then "Capped", then "Cap").
 		UI.set_display(_l, t)
+		if sub == "" and not Kit.desktop:
+			sub = "Bet"
 		_sub_raw = sub
 		_warn = warn
 		_fit_sub()
@@ -3627,6 +3418,7 @@ class BetBar extends HBoxContainer:
 		_sub.add_theme_color_override("font_color", UI.GOLD if warn else UI.sub())
 		_fit_value()
 
+	const DESK_FS := 20   # the amount in a computer's low bar
 	var _sub_raw := ""
 	var _warn := false
 
@@ -3635,9 +3427,12 @@ class BetBar extends HBoxContainer:
 		if _warn and _mid != null and _mid.size.x > 0.0:
 			var f := _sub.get_theme_font("font")
 			var fs := _sub.get_theme_font_size("font_size")
+			var room := _mid.size.x - 4.0
+			if Kit.desktop:   # beside the amount
+				room -= UI.caps_font(_l.text).get_string_size(_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, DESK_FS).x + 10.0
 			for alt in [_sub_raw, _sub_raw.replace("Wins capped at", "Max win"), "Capped", "Cap"]:
 				sub = String(alt)
-				if f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= _mid.size.x - 4.0:
+				if f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= room:
 					break
 		if _sub.text != sub:
 			_sub.text = sub
@@ -3647,7 +3442,7 @@ class BetBar extends HBoxContainer:
 		if _l == null or _mid == null or _mid.size.x <= 0.0:
 			return
 		_fit_sub()
-		var fs := 24 if not Kit.desktop else 20
+		var fs := 24 if not Kit.desktop else DESK_FS
 		while fs > 15 and UI.caps_font(_l.text).get_string_size(_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > _mid.size.x - 2.0:
 			fs -= 1
 		_l.add_theme_font_size_override("font_size", fs)

@@ -489,6 +489,78 @@ func _small(page: Control) -> Array:
 	return out
 
 
+func _open_text() -> String:
+	## The words on the top sheet.
+	var st: Array = root.get_node("Kit").get("_stack")
+	if st.is_empty():
+		return ""
+	return "\n".join((st.back()["root"] as Node).find_children("*", "Label", true, false).map(func(l): return (l as Label).text))
+
+
+func _money_panel(main, g) -> void:
+	## The owner's "text shoved in a small box": on every game, at a usual
+	## phone, the smallest one (320 wide at Extra text) and on its side, with
+	## the longest amounts, a win showing and the round cap's note, each money
+	## word is one line inside its box, nothing is squeezed closer than its own
+	## height, the two links are whole buttons and the main button is on screen.
+	var kit = root.get_node("Kit")
+	var chips0: float = g.casino["chips"]
+	var keep = g.ui.get("casino_bets", {}).duplicate()
+	g.casino["chips"] = 7.36e11
+	g.ui["casino_bets"] = {"classic": 7.0e9, "neon": 7.0e9, "forge": 7.0e9, "roulette": 7.0e10, "sicbo": 7.0e10, "blackjack": 7.0e10, "poker": 7.0e10, "crash": 7.0e10, "plinko": 7.0e10, "races": 7.0e10, "tower": 7.0e10}
+	g.flush_changes()
+	for size in [Vector2i(390, 844), Vector2i(320, 568), Vector2i(844, 390)]:
+		g.ui["text_size"] = 1.3 if size.x == 320 else 1.0   # Settings > Text size
+		root.size = size
+		kit.relayout()
+		await create_timer(0.5).timeout
+		for pa in [["slots_page", "classic"], ["slots_page", "neon"], ["forge_page", ""], ["roulette_page", ""], ["sicbo_page", ""], ["blackjack_page", ""],
+				["video_poker_page", ""], ["crash_page", ""], ["plinko_page", ""], ["race_page", ""], ["tower_page", ""]]:
+			var path := "res://scripts/%s.gd" % pa[0]
+			var p = load(path).new(pa[1]) if pa[1] != "" else load(path).new()
+			main.set("_last_push_ms", -100000)
+			main.push(p)
+			await create_timer(0.8).timeout
+			var tag := "%s at %dx%d" % [pa[1] if pa[1] != "" else pa[0].trim_suffix("_page"), size.x, size.y]
+			var mt := DeskT.money_text(p)
+			_ok(mt.is_empty(), "money: %s, each word on one line inside its box %s" % [tag, mt])
+			p.status.set_win(8.88e10, true)
+			p.status.win_c.text = "Free spins total"   # the longest caption
+			p.status._fit_row()
+			await create_timer(0.7).timeout
+			mt = DeskT.money_text(p)
+			_ok(mt.is_empty(), "money: %s, and with a long win %s" % [tag, mt])
+			var sq := DeskT.squashed(p)
+			_ok(sq.is_empty(), "money: %s, no rows squeezed together %s" % [tag, sq])
+			for l in [p.status.jp_l, p.status.rk_l]:
+				if l == p.status.jp_l and not p.in_jackpot():
+					_ok(not l.is_visible_in_tree(), "money: %s says nothing of a jackpot" % tag)
+					continue
+				if p.status.links_off:   # blackjack on the very shortest phones: the lobby has Rakeback
+					_ok(p.very_short() and p.game_id() == "blackjack" and not l.is_visible_in_tree(), "money: %s leaves Rakeback to the lobby" % tag)
+					continue
+				_ok(l.is_visible_in_tree() and l.size.y >= 47.5 and l.size.x >= 47.5 and l.get_theme_font_size("font_size") >= 13, "money: %s, '%s' is a whole button (%s)" % [tag, l.text, l.size])
+			var go: Rect2 = p.go_button().get_global_rect()
+			var floor_y: float = root.get_visible_rect().size.y - (0.0 if kit.rail else 76.0)
+			_ok(go.end.y <= floor_y + 1.0, "money: %s, the main button is on screen (%d of %d)" % [tag, int(go.end.y), int(floor_y)])
+			if pa[1] == "classic":
+				await _tap(p.status.rk_l)
+				await create_timer(0.4).timeout
+				_ok(kit.has_open() and _open_text().begins_with("Rakeback"), "money: %s, one tap opens Rakeback" % tag)
+				while kit.close_top():
+					await create_timer(0.3).timeout
+				_ok(p.quick_action().size() == (1 if p.bar_tight else 0) and p._quick_b2.visible != p.bar_tight, "money: %s, Quick is on the bar or in the Auto card" % tag)
+			main.pop()
+			await create_timer(0.45).timeout
+	g.ui["text_size"] = 1.0
+	root.size = Vector2i(390, 844)
+	kit.relayout()
+	g.casino["chips"] = chips0
+	g.ui["casino_bets"] = keep
+	g.flush_changes()
+	await create_timer(0.5).timeout
+
+
 func _pages() -> void:
 	var g = root.get_node("Game")
 	g.reset_game(true)
@@ -533,8 +605,10 @@ func _pages() -> void:
 			await create_timer(0.3).timeout
 			_ok(root.get_node("Kit").has_open(), "%s: i opens the rules" % name)
 			var trims := DeskT.count_shown(lp, CasinoGame.trim_text())
-			var want_trim := 1 if name in ["plinko_page", "roulette_page", "sicbo_page"] else 0
-			_ok(trims == want_trim, "%s: the jackpot's share shows %d time(s), wants %d" % [name, trims, want_trim])
+			_ok(trims == 0, "%s: no small print on the table (the jackpot's share shows %d time(s))" % [name, trims])
+			var said := _open_text().contains("%d%%" % int(round(Data.JP_TRIM * 100.0)))
+			# (a slot's paytable is after it: the Jackpot card says it, slots_ui_test)
+			_ok(said == (lp.in_jackpot() and not lp.status_in_dock), "%s: the i sheet says the jackpot's share, in the games whose table shows pays before it (%s)" % [name, said])
 			var shown := DeskT.return_shown(root)
 			_ok(shown == "", "%s: the game and its rules show no return figure (%s)" % [name, shown])
 			while root.get_node("Kit").close_top():
@@ -544,6 +618,7 @@ func _pages() -> void:
 	main._content.offset_top = 0.0
 	main._content.offset_bottom = 0.0
 	await create_timer(0.3).timeout
+	await _money_panel(main, g)
 	# The phone lobby shows no return figure either (the owner's call).
 	main.show_page(main.SEC_CASINO)
 	await create_timer(0.6).timeout
@@ -808,19 +883,18 @@ func _pages() -> void:
 	# Figures the player reads come from Data: the jackpot's share under the
 	# boards. Details and the status row show no return figure.
 	var trim := int(round(Data.JP_TRIM * 100.0))
-	_ok(CasinoGame.trim_line().text == "%d%% of wins feeds the jackpot" % trim, "plinko and roulette: the jackpot share line reads its figure from Data")
+	_ok(CasinoGame.trim_text() == "%d%% of wins feeds the jackpot" % trim, "plinko and roulette: the jackpot share line reads its figure from Data")
 	for pa in [["res://scripts/plinko_page.gd", "plinko"], ["res://scripts/roulette_page.gd", "roulette"], ["res://scripts/blackjack_page.gd", "blackjack"], ["res://scripts/video_poker_page.gd", "poker"]]:
 		var ip = load(pa[0]).new()
 		main.push(ip)
 		await create_timer(0.6).timeout
 		_ok(DeskT._return_in(ip.details_text()) == "", "%s: Details shows no return figure" % pa[1])
 		if not ip.in_jackpot():
-			# With a big win beside it, the "No jackpot" line still fits.
+			# Outside the jackpot nothing is said of it: Rakeback stands alone.
 			ip.status.set_win(1.23e6, true)
 			await create_timer(0.8).timeout
-			var jl: Label = ip.status.jp_l
-			var need: float = jl.get_theme_font("font").get_string_size(jl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, jl.get_theme_font_size("font_size")).x
-			_ok(jl.text == "No jackpot" and need <= jl.size.x + 0.5, "%s: the status line '%s' fits (%d of %d px)" % [pa[1], jl.text, int(need), int(jl.size.x)])
+			var mt := DeskT.money_text(ip)
+			_ok(not ip.status.jp_l.is_visible_in_tree() and ip.status.rk_l.is_visible_in_tree() and mt.is_empty(), "%s: Rakeback alone, and with a big win beside the chips every figure fits %s" % [pa[1], mt])
 		main.pop()
 		await create_timer(0.5).timeout
 	# The daily wheel: once a day.
@@ -874,12 +948,11 @@ func _pages() -> void:
 			var z: Button = llp._cells["straight:0"]
 			_ok(rfits and z.size.y > z.size.x * 2.0, "landscape roulette: both tabs fit with no scrolling, zero is tall (%s)" % str(z.size))
 		if not llp.in_jackpot():
-			# Sideways the column is narrower: the "No jackpot" line still fits beside a wide win.
+			# Sideways the column is narrower: a wide win still fits.
 			llp.status.set_win(8.88e7, true)
 			await create_timer(0.8).timeout
-			var ljl: Label = llp.status.jp_l
-			var lneed: float = ljl.get_theme_font("font").get_string_size(ljl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, ljl.get_theme_font_size("font_size")).x
-			_ok(lneed <= ljl.size.x + 0.5 and ljl.text == "No jackpot", "landscape %s: the status line '%s' fits (%d of %d px)" % [lname, ljl.text, int(lneed), int(ljl.size.x)])
+			var lmt := DeskT.money_text(llp)
+			_ok(not llp.status.jp_l.is_visible_in_tree() and llp.status.rk_l.is_visible_in_tree() and lmt.is_empty(), "landscape %s: Rakeback alone, every figure fits %s" % [lname, lmt])
 		if lname == "tower_page":
 			_ok(llp._board._row_span(0).y >= 48.0, "landscape tower: the row to pick is at least 48 px (%d)" % int(llp._board._row_span(0).y))
 		main.pop()
@@ -939,20 +1012,42 @@ func _wheel_clear(main, g) -> void:
 	_ok(ip._casino_row.sub_l.text == "Free spin ready", "wheel: the Items casino row says Free spin ready (%s)" % ip._casino_row.sub_l.text)
 	main.pop()
 	await create_timer(0.4).timeout
-	_ok(WheelSheet.where_words({"kind": "chips", "amount": 50.0}) == "Added to your casino chips"
-		and WheelSheet.where_words({"kind": "cash", "amount": 50.0, "banked": 0.0}) == "Added to your cash"
-		and WheelSheet.where_words({"kind": "cash", "amount": 50.0, "banked": 50.0}).begins_with("Paid into your savings"),
-		"wheel: the result says where the prize went (cash, chips or savings)")
+	_ok(WheelSheet.where_words({"kind": "chips", "amount": 50.0}) == "Chips"
+		and WheelSheet.where_words({"kind": "cash", "amount": 50.0, "banked": 0.0}) == "Cash"
+		and WheelSheet.where_words({"kind": "cash", "amount": 50.0, "banked": 50.0}) == "Savings"
+		and WheelSheet.where_words({"kind": "cash", "amount": 50.0, "banked": 20.0}) == "Cash, £20 into savings",
+		"wheel: the result says where the prize went (cash, chips, savings or both)")
 	g.reduce_motion = false
 	WheelSheet.open()
 	await create_timer(0.6).timeout
 	var ws = _find_sheet(root)
-	_ok(ws != null and ws._prize.text == "Free spin ready" and ws._btn.text == "Spin for free", "wheel: the sheet says a free spin is ready")
+	_ok(ws != null and not ws._prize.visible and ws._btn.text == "Spin" and not bool(ws._btn.get_meta("blocked", true)), "wheel: the sheet offers Spin, and no result yet")
 	if ws == null:
 		return
+	_wheel_plain(ws, "before a spin")
+	# Every slice shows the money it pays now, and follows the income until the spin.
+	_ok(_wheel_live(ws, g) == "", "wheel: each slice shows the money it pays now (%s)" % _wheel_live(ws, g))
+	var old_first: String = ws._view.words[0]
+	g.cash += 1.0e12
+	for i in 4:
+		g.open_business("shop", "Shop")
+	g.biz["shop"]["units"] = int(g.biz["shop"]["units"]) + 40
+	g.recalc()
+	await create_timer(1.3).timeout
+	var moved: bool = ws._view.words[0] != old_first   # by itself, within its one second tick
+	ws._tick()   # income moves between two ticks: compare at the same moment
+	_ok(moved and _wheel_live(ws, g) == "", "wheel: and follows your income while it waits (%s, was %s) %s" % [ws._view.words[0], old_first, _wheel_live(ws, g)])
 	var chips0: float = g.chips()
 	var te0: float = g.total_earned
 	ws._spin()
+	# What it paid, read at once: income goes on arriving while the wheel turns.
+	var paid: float = maxf(g.chips() - chips0, g.total_earned - te0)
+	# More income mid-spin moves nothing on the wheel: the slices are the spin's.
+	var hour0: float = WheelSheet.hour_value()
+	var words0: PackedStringArray = ws._view.words.duplicate()
+	g.biz["shop"]["units"] = int(g.biz["shop"]["units"]) + 60
+	g.recalc()
+	_ok(WheelSheet.hour_value() > hour0 * 1.05, "wheel: (setup) an hour of income grew mid-spin (%s to %s)" % [g.money_short(hour0), g.money_short(WheelSheet.hour_value())])
 	var worst := 0.0
 	var t0 := Time.get_ticks_msec()
 	var last := t0
@@ -963,11 +1058,13 @@ func _wheel_clear(main, g) -> void:
 		last = now
 	await create_timer(0.3).timeout
 	var won: Dictionary = ws._won
-	var paid: float = (g.chips() - chips0) if String(won.get("kind", "")) == "chips" else (g.total_earned - te0)
-	_ok(not won.is_empty() and absf(paid - float(won["amount"])) < 0.01 and ws._prize.text == "You won " + g.money_short(paid),
+	_ok(not won.is_empty() and absf(paid - float(won["amount"])) < 0.01 and ws._prize.visible and ws._prize.text == "+" + g.money_short(paid),
 		"wheel: the big line is the prize paid (%s, paid %s)" % [ws._prize.text, g.money_short(paid)])
-	_ok(ws._where.visible and ws._where.text == WheelSheet.where_words(won), "wheel: and where it went (%s)" % ws._where.text)
-	_ok(ws._btn.text.begins_with("Next free spin in ") and not g.wheel_ready() and g.wheel_next_s() > 0.0 and g.wheel_next_s() <= 86400.0,
+	_ok(ws._view.words == words0 and _slice_under(ws._view.angle) == int(won["index"]) and ws._view.words[int(won["index"])] == g.money_short(paid),
+		"wheel: the slice it stopped on says the money paid (%s, paid %s)" % [ws._view.words[int(won["index"])], g.money_short(paid)])
+	_wheel_plain(ws, "after a spin")
+	_ok(ws._where.is_visible_in_tree() and ws._where.text == WheelSheet.where_words(won), "wheel: and where it went (%s)" % ws._where.text)
+	_ok(ws._btn.text.begins_with("Next spin in ") and not g.wheel_ready() and g.wheel_next_s() > 0.0 and g.wheel_next_s() <= 86400.0,
 		"wheel: the button says when the next free spin comes (%s)" % ws._btn.text)
 	_ok(worst < 100.0, "wheel: no frame stalls while it spins (longest %d ms)" % int(worst))
 	kit.close_top()
@@ -975,6 +1072,25 @@ func _wheel_clear(main, g) -> void:
 	main._update_badges()
 	_ok(not main._nav._badges[3].visible, "wheel: the Items dot goes once the spin is used")
 	await _wheel_unspoilt(main, g)
+
+
+func _wheel_live(ws, g) -> String:
+	## The slices whose words are not the money they would pay now.
+	var bad := ""
+	for i in Data.WHEEL.size():
+		var pays: float = g.wheel_hour() * float(Data.WHEEL[i][1]) / 60.0
+		if ws._view.words[i] != g.money_short(pays):
+			bad += "slice %d says %s, pays %s; " % [i, ws._view.words[i], g.money_short(pays)]
+	return bad
+
+
+func _wheel_plain(ws, when: String) -> void:
+	## The owner landed on "20 min" and got £17.2M: the sheet and its slices
+	## speak of money only, never of minutes, hours or income.
+	var words := _sheet_words(ws) + "\n".join(ws._view.words)
+	var re := RegEx.create_from_string("(?i)\\b(min|mins|minutes|h|hour|hours|income|slice|slices|free)\\b")
+	var hit := re.search(words)
+	_ok(hit == null and ws._view.words.size() == Data.WHEEL.size(), "wheel, %s: no time or income to work out ('%s')" % [when, hit.get_string() if hit != null else ""])
 
 
 func _wheel_unspoilt(main, g) -> void:
@@ -985,6 +1101,10 @@ func _wheel_unspoilt(main, g) -> void:
 	var page = CasinoPage.new()
 	main.push(page)
 	await create_timer(0.5).timeout
+	g.casino["wheel_day"] = -1
+	page.refresh()
+	_ok(page._wheel_card.visible and page._wheel_row.title_l.text == "Daily wheel" and page._wheel_row.value_l.text == "Spin" and not page._wheel_row.sub_l.visible,
+		"wheel: the lobby's row says Daily wheel and Spin, once each (%s, %s)" % [page._wheel_row.title_l.text, page._wheel_row.value_l.text])
 	for mode in ["stops", "closed", "cash"]:
 		g.casino["wheel_day"] = -1
 		WheelSheet.open()
@@ -1359,9 +1479,9 @@ func _round7() -> void:
 	var day0: Array = g.casino_days(1)[0].duplicate()
 	tp._on_go()
 	var stake := float(g.ui["tower_round"]["stake"])
-	var ps = CasinoGame.PlayStats.new(tp)
-	tp.add_child(ps)
-	_ok(ps._sig.split("|")[1] == str(0.0), "tower: a climb in play shows no loss under This game (%s)" % ps._sig)
+	var tst: Dictionary = g.casino_game_stats("tower")
+	var tnet: float = float(tst.get("won", 0.0)) - float(tst.get("bet", 0.0)) + g.casino_waiting_stake("tower")
+	_ok(stake > 0.0 and absf(tnet) < 0.01, "tower: a climb in play counts as no loss in the game's own numbers (%s)" % tnet)
 	var day1: Array = g.casino_days(1)[0]
 	_ok(absf((float(day1[2]) - float(day1[1])) - (float(day0[2]) - float(day0[1]))) < 0.01, "tower: a climb in play shows no loss on today's bar")
 	var sp = load("res://scripts/casino_stats_page.gd").new()
@@ -2151,6 +2271,11 @@ func _round8_screens() -> void:
 			main.set("_last_push_ms", -100000)
 			main.push(pg)
 			await create_timer(0.8).timeout
+			if t[0] == "race" and pg.very_short():   # there the track takes the odds' place while the race runs
+				g.reduce_motion = false   # an earlier suite may leave Less motion on, and then a race ends at once
+				pg._on_go()
+				await create_timer(0.3).timeout
+				_ok(pg._racing and not pg._tote.visible, "race at %s: the odds step aside for the track" % tag)
 			var h: float = pg.get(t[1]).size.y
 			_ok(h >= t[2], "%s at %s: the table is there to play on (%.0f high)" % [t[0], tag, h])
 			if t[0] == "blackjack":
@@ -2219,6 +2344,38 @@ func _sheet_words(n: Node) -> String:
 	return out
 
 
+func panel_buttons(kit, text: String) -> Array:
+	## The top pop-up's buttons saying this, those that show.
+	return (kit._stack.back()["panel"] as Node).find_children("*", "Button", true, false).filter(func(b): return b.text == text and b.is_visible_in_tree())
+
+
+func _wedges(texts: PackedStringArray, dims: Array) -> String:
+	## The slices whose money does not fit, worked out from the drawing's own
+	## place and size for each label, at each wheel size.
+	var V = WheelSheet.WheelView
+	var total := 0.0
+	for w in Data.WHEEL:
+		total += float(w[2])
+	var bad := ""
+	for dim in dims:
+		var rad: float = V.rad_for(dim)
+		var fs: int = V.label_fs(texts, rad)
+		for i in texts.size():
+			var half: float = V.label_len(i, texts[i], fs, rad) * 0.5
+			var at: float = V.label_at(i, texts[i], fs, rad)
+			var wide := 2.0 * (at - half) * tan(PI * float(Data.WHEEL[i][2]) / total)
+			var tw: float = UI.SEMI.get_string_size(texts[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			if tw + 1.0 > half * 2.0 and String(Data.WHEEL[i][0]) == "chips":
+				bad += "%d at %d has no room for its chip; " % [i, dim]
+			if at + half > rad - WheelSheet.Pointer.reach(rad) - 3.0:
+				bad += "%d at %d under the pointer; " % [i, dim]
+			if at - half < rad * 0.2:
+				bad += "%d at %d on the hub; " % [i, dim]
+			if wide < fs * 0.72 + 1.99:
+				bad += "%d at %d too tall for its slice (%.1f, %d); " % [i, dim, wide, fs]
+	return bad
+
+
 func _slice_under(angle: float) -> int:
 	## Worked out from Data alone: slices as wide as their chances, clockwise
 	## from the pointer on an unturned wheel.
@@ -2282,19 +2439,38 @@ func _wheel2() -> void:
 		spins += 1
 	_ok(seen.size() == Data.WHEEL.size(), "wheel: every slice came up (%d of %d in %d spins)" % [seen.size(), Data.WHEEL.size(), spins])
 	_ok(wrong == 0, "wheel: the pointer lands in the slice paid, drawn at its real chance (%d of %d wrong)" % [wrong, spins])
-	_ok(_sheet_words(ws).contains("Bigger slices come up more often"), "wheel: the sheet says what the sizes mean")
+	# The key says what the colours mean, in the slices' own colours.
+	var V = WheelSheet.WheelView
+	var key: Array = []
+	for k in ws._cap.get_children():
+		if k is Label:
+			key.append((k as Label).text)
+		elif k is WheelSheet.Swatch:
+			key.append((k as WheelSheet.Swatch).chips)
+	var cols := ""
+	var top := 0.0
+	for w in Data.WHEEL:
+		top = maxf(top, float(w[1]) if String(w[0]) == "cash" else 0.0)
+	for i in Data.WHEEL.size():
+		var w: Array = Data.WHEEL[i]
+		var want: Color = UI.FELT if String(w[0]) == "chips" else (UI.BRASS_HI if float(w[1]) == top else UI.IVORY)
+		if V.slice_col(i)[0] != want:
+			cols += "slice %d; " % i
+	_ok(key == [true, "Chips", false, "Cash"] and cols == "", "wheel: the key names both kinds and each slice has its kind's colour (%s %s)" % [str(key), cols])
 	kit.close_top()
 	await create_timer(0.4).timeout
-	# The pointer's tip never covers a slice's words, and they clear the hub.
-	var covered := ""
-	for dim in [190.0, 200.0, 260.0, 360.0]:
-		var rr: float = dim * 0.41
-		for i in load("res://scripts/data.gd").WHEEL.size():
-			var at: float = WheelSheet.WheelView.label_at(i, rr)
-			var half: float = WheelSheet.WheelView.label_half(i, rr)
-			if at + half > rr - WheelSheet.Pointer.reach(rr) - 1.0 or at - half < rr * 0.2:
-				covered += "%d at %d; " % [i, dim]
-	_ok(covered == "", "wheel: the pointer covers no slice's words (%s)" % covered)
+	# Every slice's money fits its wedge: clear of the pointer's tip, clear of
+	# the hub, and no taller than the slice is wide at its narrow end.
+	for hour in [1000.0, 51.5e6, 333.0e15, 999.0e15, 1.23e40]:
+		var texts := PackedStringArray()
+		for w in Data.WHEEL:
+			texts.append(g.money_short(hour * float(w[1]) / 60.0))
+		_ok(_wedges(texts, [252.0, 260.0, 320.0, 360.0]) == "", "wheel: %s to %s fit their slices (%s)" % [texts[0], texts[7], _wedges(texts, [252.0, 260.0, 320.0, 360.0])])
+	var widest := PackedStringArray()
+	for w in Data.WHEEL:
+		widest.append("£999Qa")
+	_ok(_wedges(widest, [252.0, 260.0, 320.0, 360.0]) == "", "wheel: £999Qa fits every slice (%s)" % _wedges(widest, [252.0, 260.0, 320.0, 360.0]))
+	_ok(V.label_fs(widest, V.rad_for(320.0)) == UI.FS_BODY and V.label_fs(widest, V.rad_for(252.0)) == UI.FS_CAPTION, "wheel: the text is as big as fits (%d at 320, %d at 252)" % [V.label_fs(widest, V.rad_for(320.0)), V.label_fs(widest, V.rad_for(252.0))])
 	# Short windows: Spin is in view, whole, with nothing scrolled.
 	for sz in [Vector2i(360, 400), Vector2i(640, 360)]:
 		root.size = sz
@@ -2310,13 +2486,55 @@ func _wheel2() -> void:
 			if up is ScrollContainer:
 				box = box.intersection((up as Control).get_global_rect())
 			up = up.get_parent()
-		_ok(box.grow(0.5).encloses(ws._btn.get_global_rect()) and ws._btn.text == "Spin for free", "wheel: Spin is in view at %s (%s in %s)" % [sz, ws._btn.get_global_rect(), box])
+		_ok(box.grow(0.5).encloses(ws._btn.get_global_rect()) and ws._btn.text == "Spin", "wheel: Spin is in view at %s (%s in %s)" % [sz, ws._btn.get_global_rect(), box])
 		ws._spin()
 		while ws._won.is_empty():
 			await process_frame
 		_ok(ws._btn.get_global_rect().size.y > 40.0 and box.grow(0.5).encloses(ws._btn.get_global_rect()), "wheel: and stays there after a spin (%s)" % sz)
 		kit.close_top()
 		await create_timer(0.4).timeout
+	# On its side the whole wheel shows, with Spin and Close beside it, before
+	# and after a spin; upright the wheel is never under its smallest size.
+	for sz in [Vector2i(844, 390), Vector2i(640, 360), Vector2i(320, 568), Vector2i(360, 640), Vector2i(390, 844)]:
+		root.size = sz
+		kit.relayout()
+		await create_timer(0.4).timeout
+		g.casino["wheel_day"] = -1
+		WheelSheet.open()
+		await create_timer(0.6).timeout
+		ws = _find_sheet(root)
+		for when in ["before", "after"]:
+			var face := minf(ws._view.size.x, ws._view.size.y)
+			var cut := ""
+			if sz.x > sz.y:
+				var panel: Rect2 = (kit._stack.back()["panel"] as Control).get_global_rect()
+				if not panel.grow(0.5).encloses(ws._view.get_global_rect()) or not root.get_visible_rect().grow(0.5).encloses(panel):
+					cut += "the wheel; "
+				var closes: Array = panel_buttons(kit, "Close")
+				if closes.size() != 1 or not panel.grow(0.5).encloses(closes[0].get_global_rect()):
+					cut += "%d Close; " % closes.size()
+			if when == "after":
+				# The prize and its word show whole, with nothing scrolled.
+				var seen_box: Rect2 = root.get_visible_rect()
+				var par: Node = ws.get_parent()
+				while par is Control:
+					if par is ScrollContainer:
+						seen_box = seen_box.intersection((par as Control).get_global_rect())
+					par = par.get_parent()
+				for l in [ws._prize, ws._where]:
+					if not seen_box.grow(0.5).encloses((l as Control).get_global_rect()):
+						cut += "'%s'; " % l.text
+			_ok(face >= 251.5 and cut == "", "wheel at %s, %s a spin: big enough and in view (%d, %s)" % [sz, when, int(face), cut])
+			if when == "before":
+				ws._spin()
+				while ws._won.is_empty():
+					await process_frame
+				await create_timer(0.4).timeout
+		var shut: Array = panel_buttons(kit, "Close")
+		await create_timer(0.5).timeout
+		shut[0].pressed.emit()
+		await create_timer(0.6).timeout
+		_ok(_find_sheet(root) == null, "wheel at %s: Close closes it" % sz)
 	root.size = Vector2i(390, 844)
 	kit.relayout()
 	await create_timer(0.4).timeout

@@ -130,6 +130,10 @@ func _no_hover(roots: Array) -> Array:
 	return bad
 
 
+const RAIL_PAD := 16.0   # the rail panel's own padding
+const RAIL_WORDS := 34   # a slot's whole rail, buttons and figures included
+
+
 static func _return_in(t: String) -> String:
 	## A return figure in a text: "pays back" or any game's
 	## Data.CASINO_RETURN figure as a percentage ("97.3%", "97%").
@@ -154,6 +158,59 @@ static func count_shown(n: Node, t: String) -> int:
 		if (l as Label).text == t and (l as Label).is_visible_in_tree():
 			c += 1
 	return c
+
+
+static func squashed(n: Node) -> Array:
+	## Rows or lines set closer than their own height (a negative gap): the
+	## way three lines were once squeezed into one small box.
+	var bad: Array = []
+	for c in n.find_children("*", "Control", true, false):
+		var cc := c as Control
+		if not cc.is_visible_in_tree():
+			continue
+		if cc is BoxContainer and cc.get_theme_constant("separation") < 0:
+			bad.append("%s gap %d" % [cc.get_path(), cc.get_theme_constant("separation")])
+		if cc is GridContainer and mini(cc.get_theme_constant("v_separation"), cc.get_theme_constant("h_separation")) < 0:
+			bad.append("%s grid gap" % cc.get_path())
+		if cc is Label and cc.get_theme_constant("line_spacing") < 0:
+			bad.append("'%s' line spacing" % (cc as Label).text)
+	return bad
+
+
+static func money_text(gp: Control) -> Array:
+	## What is wrong with the words of a game's money panel (the money row, the
+	## links, the bet, the bonus): each stands on one line, the font's own
+	## width inside its box, and the box inside its row and the page.
+	var bad: Array = []
+	var page := gp.get_global_rect()
+	var bar = gp.find_bet_bar()
+	var seen: Array = []
+	for home in [gp.status, gp.status.links, bar, gp.dock.find_child("BonusRow", true, false), gp.dock.find_child("GoRow", true, false)]:
+		if home == null:
+			continue
+		for c in (home as Node).find_children("*", "Control", true, false):
+			var cc := c as Control
+			if not (cc is Label or cc is Button) or not cc.is_visible_in_tree() or seen.has(cc) or String(cc.get("text")) == "":
+				continue
+			seen.append(cc)
+			var t := String(cc.get("text"))
+			var f := cc.get_theme_font("font")
+			var fs := cc.get_theme_font_size("font_size")
+			var room := cc.size
+			if cc is Button:
+				room -= cc.get_theme_stylebox("normal").get_minimum_size()
+			var need := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			if t.contains("\n") or (cc is Label and (cc as Label).get_line_count() != 1):
+				bad.append("'%s' on more than one line" % t)
+			if need.x > room.x + 0.75:
+				bad.append("'%s' %d wide in %d" % [t, int(ceilf(need.x)), int(room.x)])
+			if f.get_height(fs) > cc.size.y + 1.0:
+				bad.append("'%s' %d high in %d" % [t, int(ceilf(f.get_height(fs))), int(cc.size.y)])
+			var r := cc.get_global_rect()
+			var p := cc.get_parent_control().get_global_rect().grow(1.0)
+			if r.position.x < p.position.x or r.end.x > p.end.x or r.position.x < page.position.x - 1.0 or r.end.x > page.end.x + 1.0:
+				bad.append("'%s' runs out of its row" % t)
+	return bad
 
 
 static func return_shown(n: Node) -> String:
@@ -422,31 +479,45 @@ func _run() -> void:
 				and go.size.y >= 28.0 and gp.title_row == null and gp._title_label.text == gp.title \
 				and gp.rules_b != null and gp.rules_b.is_visible_in_tree() and _inside(gp.area)
 			_ok(ok, "%s: board beside a rail in the window, main button %s, title in the header" % [tag, go.size if go != null else Vector2.ZERO])
-			var keys_ok: bool = gp._keys_l is HFlowContainer and gp._keys_l.get_child_count() >= 3
-			for pr in gp._keys_l.get_children():
-				var labs: Array = (pr as Node).find_children("*", "Label", true, false)
-				if labs.size() > 1 and absf((labs[0] as Control).get_global_rect().position.y - (labs[labs.size() - 1] as Control).get_global_rect().position.y) > 1.0:
-					keys_ok = false
-			_ok(keys_ok, "%s: the keys line keeps each key with its word" % tag)
-			var kt: String = gp._keys_l.tooltip_text
-			var line_keys: Array = gp._keys_l.get_children().map(func(pr): return String(((pr as Node).get_child(0) as Label).text))
+			# The rail (1.13): the money, the game's own rows, the bet and the main
+			# button, then the links; it ends where that ends, at the stage's foot.
+			var foot: Control = gp._desk_foot
+			var rail_r: Rect2 = gp._rail.get_global_rect()
+			var free_h: float = rail_r.size.y - (foot.get_global_rect().end.y - gp.status.get_global_rect().position.y) - 2.0 * RAIL_PAD
+			_ok(gp.status.get_index() == 0 and foot.get_index() == gp.side.get_child_count() - 1 and foot.get_index() == gp.dock.get_index() + 1 and gp._rail.size_flags_vertical == Control.SIZE_SHRINK_END and free_h <= 2.0,
+				"%s: the rail is money, controls, links and ends with them (%d px spare)" % [tag, int(free_h)])
+			_ok(gp.status.links.get_parent() == foot and gp.status.rk_l.is_visible_in_tree() and gp.status.jp_l.is_visible_in_tree() == gp.in_jackpot(), "%s: Rakeback, and Jackpot in the games that play for it, at the rail's foot" % tag)
 			if gp.status_in_dock:
-				# The slots' rail (1.11.x): the controls first (chips, the bet, a
-				# full-width Buy bonus row, Spin), the stats under them, no Keys block.
 				var brow: Node = gp.dock.get_node_or_null("BonusRow")
-				var play_i: int = gp._desk_play.get_index() if gp._desk_play != null else 99
-				var keys_off: bool = gp._keys_more == null or not gp._keys_more.visible
-				_ok(gp.status.get_index() == 0 and gp.dock.get_index() < play_i and brow != null and keys_off and gp._rail.size_flags_vertical == Control.SIZE_SHRINK_BEGIN,
-					"%s: the slot rail leads with the controls, Buy bonus on its own row, the stats under them (status %d, dock %d, stats %d, bonus row %s, keys block off %s)" % [tag, gp.status.get_index(), gp.dock.get_index(), play_i, brow != null, keys_off])
-				# The slot bar (1.11.x): Space spin, -/+ bet, Esc close; the rest in its tooltip.
-				_ok(line_keys == ["Space", "-/+", "Esc"] and kt.contains("M mute") and kt.contains("I rules") and kt.contains("Esc close"), "%s: the slot keys line (Space, -/+, Esc), every key in its tooltip %s" % [tag, line_keys])
-			else:
-				_ok(line_keys.has("Space") and line_keys.has("I") and line_keys.has("M") and line_keys.has("Esc") and line_keys.size() == 4 and kt.contains("M mute") and kt.contains("Esc"), "%s: one keys line (Space, I, M, Esc), every key in its tooltip %s" % [tag, line_keys])
+				_ok(brow != null and brow.get_index() > gp.find_bet_bar().get_index(), "%s: Buy bonus on its own row under the bet" % tag)
+			# The keys are the main button's tooltip, one to a line, each once.
+			var kt: String = go.tooltip_text
+			var keys: Array = Array(kt.split("\n"))
+			_ok(keys.size() >= 4 and kt.contains("Space ") and keys.has("I rules") and keys.has("M mute") and kt.count("Esc ") == 1 and kt.count("M mute") == 1, "%s: the main button's tooltip lists every key once %s" % [tag, keys])
+			var small_t: Array = []
+			var words := 0
+			for l in gp._rail.find_children("*", "Label", true, false):
+				if (l as Label).is_visible_in_tree() and (l as Label).text != "":
+					words += (l as Label).text.split(" ", false).size()
+					if (l as Label).get_theme_font_size("font_size") < CasinoGame.DESK_CAP_FS:
+						small_t.append((l as Label).text)
+			for b in gp._rail.find_children("*", "Button", true, false):
+				if (b as Button).is_visible_in_tree():
+					words += (b as Button).text.replace("·", "").replace("›", "").split(" ", false).size()
+			_ok(small_t.is_empty(), "%s: nothing in the rail is under %d %s" % [tag, CasinoGame.DESK_CAP_FS, small_t])
+			_ok(words <= RAIL_WORDS, "%s: the rail is short to read (%d words)" % [tag, words])
+			gp.status.set_win(1.23e6, true)
+			await _settle(0.1)
+			var mt := money_text(gp)
+			_ok(mt.is_empty() and squashed(gp).is_empty(), "%s: every money label is one line inside its box %s %s" % [tag, mt, squashed(gp)])
 			var mi: int = gp.mute_b.get_index() if gp.mute_b != null else -1
 			_ok(gp.mute_b != null and gp.mute_b.get_parent() == gp.header_right and mi == gp.rules_b.get_index() + 1, "%s: the speaker sits right of Rules" % tag)
 			# The money sits just above the bet bar (no dead gap between them).
 			var st_end: float = gp.status.get_global_rect().end.y
 			var dk_top: float = gp.dock.get_global_rect().position.y
+			for n in gp.side.get_children():   # (Sic Bo's tabs on a small window stand between them)
+				if n is Control and (n as Control).visible and n.get_index() > gp.status.get_index() and n.get_index() < gp.dock.get_index():
+					st_end += (n as Control).size.y
 			_ok(gp.status.get_index() < gp.dock.get_index() and dk_top - st_end <= 60.0, "%s: chips and win sit just above the bet (%d px)" % [tag, int(dk_top - st_end)])
 			if size.x == 1920:
 				var span: float = gp._rail.get_global_rect().end.x - gp.area.get_global_rect().position.x
@@ -456,11 +527,11 @@ func _run() -> void:
 				_ok(nh.is_empty(), "%s: every button has a hover look %s" % [tag, nh])
 				var trims := count_shown(gp, CasinoGame.trim_text())
 				_ok(trims == (1 if gp.in_jackpot() else 0), "%s: the jackpot's share shows %d time(s)" % [tag, trims])
-				var keys_all: String = gp._keys_l.tooltip_text
-				_ok(keys_all.count("Esc ") == 1 and keys_all.count("M mute") == 1, "%s: Esc and M each listed once" % tag)
 				# No return figure on the game, its rail or its Rules sheet.
 				gp.rules_b.pressed.emit()
 				await _settle(0.3)
+				var kb: Node = root.find_child("Keys", true, false)
+				_ok(kb != null and (kb as Control).is_visible_in_tree() and (kb as Node).find_children("*", "HBoxContainer", true, false).size() == keys.size(), "%s: the Rules sheet lists the same keys" % tag)
 				var gr := return_shown(root)
 				_ok(gr == "" and _return_in(String(gp.rules_b.tooltip_text)) == "", "%s: the game, rail and Rules show no return figure (%s)" % [tag, gr])
 				while kit.close_top():
@@ -527,20 +598,24 @@ func _run() -> void:
 		lobby._on_game(bid)
 		await _settle(0.5)
 		var bp = lobby.hosted_game()
-		if bp == null or bp._desk_play == null:
-			_ok(false, "%s opens with the rail's numbers" % bid)
+		if bp == null:
+			_ok(false, "%s opens" % bid)
 			continue
-		var ps = bp._desk_play
-		ps._tick()
-		var sig0: String = ps._sig
+		# What the rail says of the round: the chips with the pay already in, or
+		# a win, would tell the result before the reveal.
+		var pre: float = g.chips()
+		var bet_c0 := float(g.counters.get("casino_bet", 0.0))
+		var bet_of := 0.0
+		var first := ""
 		var won0 := float(g.casino_game_stats(bid).get("won", 0.0))
 		if bid == "tower":
 			# Called directly: key timing on a busy machine made this flaky.
 			bp._on_go()   # start a climb
 			await _settle(0.1)
-			ps._tick()   # the stake is booked when the climb starts; the result is what waits
-			sig0 = ps._sig
 			_ok(bp._live(), "tower: a climb starts")
+			# Only the stake has gone; a cash out then shows its pay at once.
+			bet_of = float(g.counters.get("casino_bet", 0.0)) - bet_c0
+			first = bp.status.chips_l.text
 			bp._on_pick(0)   # a bad box reveals the tower at once
 			if bp._live() and not bp.is_busy():
 				bp._on_go()   # a safe box: cash out, which reveals it too
@@ -562,9 +637,11 @@ func _run() -> void:
 		var t0 := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - t0 < 60000:
 			if bp.is_busy():
+				if not was_busy and bid != "tower":   # the round has just begun: only the stake has gone
+					bet_of = float(g.counters.get("casino_bet", 0.0)) - bet_c0
+					first = bp.status.chips_l.text
 				was_busy = true
-				ps._tick()   # the rail's timer, while the round plays
-				if ps._sig != sig0:
+				if bid in ["plinko", "races"] and g.chips() > pre - bet_of + 0.005 and bp.status.chips_l.text == CasinoGame.chips_text(g.chips()):
 					leaked = true
 			elif was_busy:
 				break
@@ -576,14 +653,10 @@ func _run() -> void:
 				bp.desk_key(KEY_SPACE)
 			await _settle(0.05)
 		var t1 := Time.get_ticks_msec()
-		ps._tick()
-		while ps._sig == sig0 and Time.get_ticks_msec() - t1 < 20000:   # a loaded machine: give it a moment
+		while bp.status.chips_l.text != CasinoGame.chips_text(g.chips()) and Time.get_ticks_msec() - t1 < 20000:   # a loaded machine: give it a moment
 			await _settle(0.1)
-			ps._tick()
-		# A lost Tower climb changes nothing after its start (the stake was booked
-		# then), so the numbers only have to move when something was won.
-		var moved: bool = ps._sig != sig0 or (bid == "tower" and float(g.casino_game_stats(bid).get("won", 0.0)) == won0)
-		_ok(was_busy and not leaked and moved, "%s: busy while the round plays, the rail's numbers wait, then show it (busy %s, early %s, %s to %s, game %s, still busy %s, %d ms)" % [bid, was_busy, leaked, sig0, ps._sig, g.casino_game, bp.is_busy(), Time.get_ticks_msec() - t0])
+		var said: String = bp.status.chips_l.text
+		_ok(was_busy and not leaked and bet_of > 0.0 and first == CasinoGame.chips_text(pre - bet_of) and said == CasinoGame.chips_text(g.chips()), "%s: busy while the round plays, the rail's chips wait, then show it (busy %s, early %s, %s then %s, wants %s then %s, still busy %s, %d ms)" % [bid, was_busy, leaked, first, said, CasinoGame.chips_text(pre - bet_of), CasinoGame.chips_text(g.chips()), bp.is_busy(), Time.get_ticks_msec() - t0])
 		lobby.close_game()
 		await _settle(0.3)
 	g.reduce_motion = true

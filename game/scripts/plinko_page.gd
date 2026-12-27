@@ -42,8 +42,6 @@ func build_game() -> void:
 	area.add_child(_board)
 	tree_exiting.connect(_book_balls)
 	pin_results(_board.pins, true)   # the last five stacked down the glass's right edge
-	if not Kit.desktop:
-		area.add_child(trim_line())   # the slots' pays are before the jackpot's share (a computer: in the rail)
 	_bet = BetBar.new()
 	_bet.key = game_id()
 	_bet.pay_x = full_pay_x()

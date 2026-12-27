@@ -15,6 +15,7 @@ var _bet: BetBar
 var _go: Button
 var _seg: Segmented
 var _mode := "easy"
+const HINT_LEAST_H := 620.0   # a phone shorter than this has no hint line
 var _hint: Label   # above the tower: what to do, or the row you're on and the next prize
 
 
@@ -39,7 +40,7 @@ func build_game() -> void:
 	_board.picked.connect(_on_pick)
 	area.add_child(_board)
 	if Kit.desktop:
-		results.visible = false   # a computer: the rail's own rounds list says it once
+		results.visible = false   # a computer's rail keeps to money and buttons
 	_bet = BetBar.new()
 	_bet.key = game_id()
 	_bet.pay_x = full_pay_x()
@@ -334,6 +335,19 @@ func layout_compact(on: bool) -> void:
 		_board.custom_minimum_size.y = 150.0 if on else 264.0
 
 
+func _fit_side() -> void:
+	## The very shortest screens drop the line above the tower: its own column
+	## says the next pay, and the button says what to do.
+	super()
+	if _hint == null or Kit.desktop:
+		return
+	_hint.visible = not (side_short or (compact and Kit.screen().y < HINT_LEAST_H))
+	if compact:
+		_board.custom_minimum_size.y = 150.0 if _hint.visible else 138.0
+	if not beside:
+		results.visible = not compact
+
+
 func layout_changed_game(land: bool) -> void:
 	## Sideways the last results and the hint move to the side column, under
 	## the chips, so the tower gets the whole height.
@@ -343,7 +357,11 @@ func layout_changed_game(land: bool) -> void:
 		for n in [results, _hint]:
 			_move(n, side)
 		side.move_child(results, status.get_index() + 1)
-		side.move_child(_hint, status.get_index() + 2)
+		if Kit.desktop:   # what to do next, right above the button that does it
+			_move(_hint, dock)
+			dock.move_child(_hint, _go.get_index() if _hint.get_index() > _go.get_index() else _go.get_index() - 1)
+		else:
+			side.move_child(_hint, status.get_index() + 2)
 	else:
 		for n in [results, _hint]:
 			_move(n, area)
@@ -485,6 +503,8 @@ class Board extends Control:
 		if reveal:
 			return -1
 		return int(rnd.get("step", 0)) if not rnd.is_empty() else 0
+
+	const FIG_LEAST_H := 16.0   # a row's least height for its figure
 
 	func _row_span(row: int) -> Vector2:
 		## Row 0 is at the bottom. Returns (top y, height).
@@ -667,6 +687,10 @@ class Board extends Control:
 			if reached and k == step:
 				draw_colored_polygon(UI.rounded_rect_poly(r2.grow(-4.0 if desk else -2.0), 9.0), Color(UI.GOLD, 0.18))
 				draw_polyline(UI.rounded_rect_poly(r2.grow(-4.0 if desk else -2.0), 9.0), Color(UI.GOLD, 0.6), 1.2, true)
+			# Rows too low for a line of text each: every other one is named, and
+			# always the top, your step and the next.
+			if rh < FIG_LEAST_H and k != step and not next and ((_rows() - k) % 2 == 1 or (reached and k == step - 1)):
+				continue
 			var t := TowerPage._num(TowerPage.paid_x(mode, k)) + "×"
 			var tc: Color = UI.GOLD if reached else (UI.TEXT if next else UI.SUB)
 			if desk:
@@ -791,6 +815,8 @@ class Board extends Control:
 
 	func _gem(p: Vector2, r: float) -> void:
 		## A small cut gem: crown and pavilion facets with one bright face.
+		if r < 1.0:   # popping in from nothing: too small to fill ("Invalid polygon data")
+			return
 		var top := p + Vector2(0, -r * 0.55)
 		var l := p + Vector2(-r, -r * 0.1)
 		var rr := p + Vector2(r, -r * 0.1)

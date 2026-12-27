@@ -169,11 +169,12 @@ func refresh() -> void:
 	_bet.pay_x = full_pay_x()   # before refresh: the cap note and Max follow the car's odds
 	_bet.refresh()
 	status.set_chips(Game.chips() - _hidden_win)
-	var name: String = RaceMath.RUNNERS[_pick][0]
 	_go.text = "Skip" if _racing else "Back car %d · %s" % [_pick + 1, Game.money_short(_bet.value)]
 	set_go(_go, true)
+	# The very shortest phones have no room for the track above the odds: it
+	# takes their place while the race runs.
+	_tote.visible = not (_racing and very_short())
 	_paint_rows()
-	_go.tooltip_text = ("Space: %s" % name) if Kit.desktop and not _racing else ("Space" if Kit.desktop else "")
 
 
 func _on_go() -> void:

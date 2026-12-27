@@ -35,6 +35,14 @@ static func pays_ratio() -> String:
 	return "%.2f to 1" % x
 
 
+func _place_links() -> void:
+	## The very shortest phones: Rakeback is in the lobby only, so the
+	## dealer's cards and yours don't touch.
+	super()
+	if status != null and not Kit.desktop:
+		status.links_off = very_short()
+
+
 static func pays_text() -> String:
 	return "Blackjack pays " + pays_ratio()
 
@@ -59,7 +67,6 @@ var _fly: Control                      # chips sliding from the tray to the bet 
 
 var _bet := 0.0
 var _bet_n := 0             # chips in the bet's stack (one per tap; a typed bet as few as make it)
-var _hand := 0              # bumped by each deal, so a late "Place your bets" stays quiet
 var _denoms: Array = []
 var _staked := 0.0          # stakes taken for the hand on the table
 var _settled := true        # the hand on the table has been paid
@@ -139,8 +146,6 @@ func build_game() -> void:
 		_clear_b.tooltip_text = "Take the bet back  (C)"
 		_deal_b.tooltip_text = "Deal  (Space)"
 	_fly = RoulettePage.fly_layer(self)
-	# Bets are open: said once across the felt as the table comes up.
-	_table.banner.show_call("Place your bets", UI.IVORY, 1.1, 0.5, func() -> bool: return _bj.phase != "player")
 
 
 func in_jackpot() -> bool:
@@ -382,7 +387,6 @@ func _on_deal() -> void:
 	_staked = _bet
 	_settled = false
 	_paid = 0.0
-	_hand += 1
 	_table.outcomes = []
 	_table.clear_cards()
 	_bj.deal(_bet)
@@ -493,11 +497,6 @@ func _show_result() -> void:
 	_table.queue_redraw()
 	# The tags on the felt say win, push or lose; the win counts up in the status row.
 	win_fx(_paid, _staked, 2.5 if outs.has("blackjack") else 99.0, _table.get_global_rect().get_center())
-	# Once the result has had its moment, bets are open again (unless the
-	# next hand came first).
-	var h := _hand
-	_table.banner.show_call("Place your bets", UI.IVORY, 1.0, 2.6, func() -> bool:
-		return h == _hand and _bj.phase != "player" and not _revealing)
 	refresh()
 
 
@@ -693,7 +692,7 @@ class TableView extends Control:
 	var _busy_until := 0       # msec: chips on the move until then (is_busy)
 	var _shoe: CardNode
 	var _art: TableArt
-	var banner: RoulettePage.CallBanner   # "Place your bets", "No more bets" across the felt
+	var banner: RoulettePage.CallBanner   # "No more bets" across the felt
 	var bet_n := 0             # chips in the bet's stack
 	var hand_n := 1            # chips in each split hand's stack
 	var in_flight := 0         # chips still sliding to the spot (the stack shows them as they land)
@@ -1101,8 +1100,9 @@ class TableView extends Control:
 		draw_arc(bc, 23.0, 0.0, TAU, 48, Color(UI.GOLD, 0.25), 1.0, true)
 		if bet_amount > 0.0 and not _stack_off:
 			RoulettePage.draw_bet_stack(self, stack_base(bc, bet_n), bet_r(), bet_amount, stack_n())
-			if _cards.is_empty():
-				# Before the deal the amount reads in words under the circle.
+			if _cards.is_empty() and size.y - bc.y > 46.0 + 52.0:
+				# Before the deal the amount reads in words under the circle (a
+				# very short felt has no room above "You": the Bet box says it).
 				draw_string(f, Vector2(bc.x - 60, bc.y + 46), "Bet " + Game.money_short(bet_amount), HORIZONTAL_ALIGNMENT_CENTER, 120, 15, UI.GOLD)
 		elif bet_amount <= 0.0:
 			draw_string(f, Vector2(bc.x - 30, bc.y + 5), "BET", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, Color(UI.GOLD, 0.6))

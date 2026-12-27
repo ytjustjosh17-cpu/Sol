@@ -2048,6 +2048,12 @@ func _video_shots(p) -> void:
 	g._tick_videos(g.edit_left_s(tech) + 1.0)
 	g.upload_video(tech, 1, 2)
 	g._tick_videos(g.upload_left_s(tech) + 30.0 * 3600.0)
+	for older in [["vlogs", 1, 58], ["cooking", 2, 66], ["cars", 1, 71], ["tech", 2, 79]]:   # five up: Show more is there
+		var oid: int = made.call(older[0], older[1], older[2])
+		g.edit_video(oid)
+		g._tick_videos(g.edit_left_s(oid) + 1.0)
+		g.upload_video(oid, 0, 1)
+		g._tick_videos(g.upload_left_s(oid) + 9.0 * 3600.0)
 	var game_v: int = made.call("gaming", 2, 82)
 	g.edit_video(game_v)
 	g._tick_videos(g.edit_left_s(game_v) + 1.0)
@@ -2107,6 +2113,11 @@ func _video_shots(p) -> void:
 					vmore.pressed.emit()
 					await create_timer(0.4).timeout
 					await _shot("95b_vid_tube_open")
+					app._all_vids = true
+					app._refresh_videos()
+					await create_timer(0.3).timeout
+					app.scroll.scroll_vertical = 100000
+					await _shot("95c_vid_tube_all")
 			main.pop()
 			await create_timer(0.5).timeout
 

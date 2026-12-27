@@ -74,6 +74,11 @@ func _sheet_text(kit) -> String:
 	return "\n".join(parts)
 
 
+func _words(n: Node) -> int:
+	## How many labels with words a button shows.
+	return n.find_children("*", "Label", true, false).filter(func(l): return (l as Label).is_visible_in_tree() and (l as Label).text != "").size()
+
+
 func _slots() -> GDScript:
 	## Loaded at run time: naming the class here would compile it before the
 	## autoloads exist.
@@ -372,26 +377,29 @@ func _run() -> void:
 	# 1.9.x: the Bonus pill and card show the real price, the Jackpot card
 	# the real pot, chance, least bet and this bet's share (from Game and Data).
 	var price_l: Label = bp._bonus_b.get_meta("bonus_price")
-	var sub_l: Label = bp._bonus_b.get_meta("bonus_x")
-	_ok(price_l.text == g.money_short(cost) and price_l.get_theme_font_size("font_size") > sub_l.get_theme_font_size("font_size"), "the Bonus pill's main figure is the buy's real price (%s)" % price_l.text)
+	var name_l: Label = bp._bonus_b.get_meta("bonus_name")
+	_ok(price_l.is_visible_in_tree() and price_l.text == g.money_short(cost), "the Buy bonus button says the buy's real price (%s)" % price_l.text)
+	_ok(name_l.text == "Buy bonus" and absf(name_l.get_global_rect().get_center().y - price_l.get_global_rect().get_center().y) <= 2.0 and _words(bp._bonus_b) == 2, "in one line, with nothing under it (its bet and multiple are on its card)")
 	var mult_t: String = CasinoGame._mult_text(bp.math.bonus_buy_cost_mult()) + "× bet"
-	_ok(sub_l.visible and sub_l.text in [mult_t, g.money_short(bp.total_bet()) + " · " + mult_t], "under it, small: the multiple, with the spin bet before it where that fits (%s)" % sub_l.text)
 	bp._on_bonus()
 	await create_timer(0.5).timeout
 	await _shot("slots_bonus_picker")
 	var bt := _sheet_text(kit)
-	_ok(bt.contains(CasinoGame.spins_text(SlotMath.BUY_SPINS)) and bt.contains(g.money_short(cost)) and bt.contains(CasinoGame.bonus_sub(bp.total_bet(), bp.math.bonus_buy_cost_mult())) and bt.contains("jackpot"), "the Bonus buy card says the price (big), the spin bet and multiple, the spins and the jackpot rule")
+	_ok(bt.contains(CasinoGame.spins_text(SlotMath.BUY_SPINS)) and bt.contains(g.money_short(cost)) and bt.contains(CasinoGame.bonus_sub(bp.total_bet(), bp.math.bonus_buy_cost_mult())) and bt.contains(mult_t) and bt.contains("jackpot"), "the Bonus buy card says the price (big), the spin bet and multiple, the spins and the jackpot rule")
 	while kit.close_top():
 		await create_timer(0.3).timeout
-	if out != "":
-		bp._bet.type_pressed.emit()
-		await create_timer(0.6).timeout
-		await _shot("slots_bet_entry")
-		while kit.close_top():
-			await create_timer(0.3).timeout
+	# What left the page is one tap away: the line bet in the typed bet.
+	bp._bet.type_pressed.emit()
+	await create_timer(0.6).timeout
+	var et := _sheet_text(kit)
+	_ok(et.contains(g.money_short(bp.line_bet()) + " a line"), "the typed bet says what that is a line (%s)" % et.replace("\n", " | "))
+	await _shot("slots_bet_entry")
+	while kit.close_top():
+		await create_timer(0.3).timeout
 	bp._bet_i = bp._ladder.size() - 1   # a bet that plays for it: the card says what it would win
 	bp._refresh_bet()
-	var jb: Control = bp.status._jp_block
+	var jb: Control = bp.status.jp_l
+	_ok(jb.get_parent().get_parent() == bp._machine and jb.size.y >= 47.5 and bp.status.rk_l.size.y >= 47.5 and not jb.get_global_rect().intersects(bp.status.rk_l.get_global_rect()), "Jackpot and Rakeback are two full buttons on the machine's marquee (%s, %s)" % [jb.size, bp.status.rk_l.size])
 	await _wobble_tap(jb.get_global_rect().get_center())
 	await create_timer(0.5).timeout
 	var jt := _sheet_text(kit)

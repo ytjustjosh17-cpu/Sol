@@ -23,8 +23,6 @@ var _bet: BetBar
 var _go: Button
 var _hint: Button
 var _hold_l: Label          # short screens (no room for the pay table): what you hold now
-var _felt: PanelContainer
-var _shown_win := 0.0       # a computer: the machine's WIN meter
 var _deal_until := 0        # msec: the dealt cards are still turning over
 
 
@@ -44,7 +42,6 @@ func finish_for_test() -> void:
 
 func build_game() -> void:
 	var felt := PanelContainer.new()
-	_felt = felt
 	var fsb := StyleBoxEmpty.new()   # the cabinet is drawn below; this only pads the content
 	fsb.content_margin_left = 8    # five cards just fit a 358 px column
 	fsb.content_margin_right = 8
@@ -124,6 +121,17 @@ func build_game() -> void:
 	_show_idle_line()
 
 
+func layout_compact(on: bool) -> void:
+	## A short phone: thinner padding in the cabinet, so Deal stays on screen.
+	if _cards_row == null or Kit.desktop:
+		return
+	var fv := _cards_row.get_parent() as VBoxContainer
+	fv.add_theme_constant_override("separation", 4 if on else 10)
+	var sb := (fv.get_parent() as Control).get_theme_stylebox("panel")
+	sb.content_margin_top = 8.0 if on else 16.0
+	sb.content_margin_bottom = 8.0 if on else 16.0
+
+
 func _fit_phone_cards() -> void:
 	# The cabinet's insets, and the gaps between cards: 4 each, 2 when four
 	# 4s would leave a card under the 48 touch size (320 units at Extra text).
@@ -147,7 +155,6 @@ func desk_board_max() -> Vector2:
 
 
 const BEZEL := 46.0     # a computer: bar top and brass bezel round the screen
-const METER_H := 46.0   # the BET and WIN meters under the cards
 var _k := 1.0           # a computer: 0.7 on a short stage (a slimmer cabinet, bigger cards)
 
 
@@ -155,13 +162,13 @@ func _set_margins(fsb: StyleBoxEmpty) -> void:
 	fsb.content_margin_left = BEZEL * _k + 18.0
 	fsb.content_margin_right = BEZEL * _k + 18.0
 	fsb.content_margin_top = BEZEL * _k + 14.0 * _k
-	fsb.content_margin_bottom = (BEZEL + METER_H) * _k + 8.0
+	fsb.content_margin_bottom = BEZEL * _k + 14.0 * _k
 
 
 func _draw_cabinet(felt: Control) -> void:
 	## A computer: a video poker machine in the casino's frame family (walnut
-	## and brass), a deep bezel, a curved CRT glass with scan lines and a sheen,
-	## and a strip of amber LED meters (bet and win) along its foot.
+	## and brass), a deep bezel, a curved CRT glass with scan lines and a sheen.
+	## The bet and the win are in the rail.
 	var r := Rect2(Vector2.ZERO, felt.size)
 	if r.size.x < 200.0 or r.size.y < 200.0:
 		return
@@ -211,21 +218,6 @@ func _draw_cabinet(felt: Control) -> void:
 	felt.draw_polygon(sh, cols)
 	felt.draw_polyline(CasinoDecor.closed(gp), Color(UI.VIGNETTE, 0.95), 3.0, true)
 	felt.draw_arc(Vector2(glass.get_center().x, glass.position.y + glass.size.x * 1.6), glass.size.x * 1.6 - 3.0, -PI * 0.5 - 0.22, -PI * 0.5 + 0.22, 32, Color(UI.TEXT, 0.12), 1.5, true)
-	# The meters: BET on the left, WIN on the right, amber on black.
-	var mh := METER_H * _k
-	var m := Rect2(Vector2(glass.position.x + 14.0, glass.end.y - mh + 2.0), Vector2(glass.size.x - 28.0, mh - 8.0 * _k - 4.0))
-	felt.draw_colored_polygon(UI.rounded_rect_poly(m, 6.0), UI.VIGNETTE)
-	felt.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(m, 6.0)), Color(UI.DIM, 0.8), 1.0, true)
-	var bet := _bet_now if _phase != "idle" else (_bet.value if _bet != null else 0.0)
-	var amber := UI.BULB_ON
-	var fs := int(22.0 * _k)
-	var base := m.position.y + m.size.y * 0.5 + float(fs) * 0.36
-	felt.draw_string(UI.SEMI, Vector2(m.position.x + 14.0, base - 2.0), "BET", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(amber, 0.6))
-	CasinoDecor.neon_text(felt, UI.DISPLAY, Vector2(m.position.x + 52.0, base), Game.money_short(bet), fs, amber, 0.8)
-	var wt := Game.money_short(_shown_win)
-	var ww := UI.DISPLAY.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	CasinoDecor.neon_text(felt, UI.DISPLAY, Vector2(m.end.x - 14.0 - ww, base), wt, fs, amber, 0.55 if _shown_win <= 0.0 else 1.0)
-	felt.draw_string(UI.SEMI, Vector2(m.end.x - 14.0 - ww - 44.0, base - 2.0), "WIN", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(amber, 0.6))
 
 
 static func _rgrad(ci: CanvasItem, poly: PackedVector2Array, top_y: float, bot_y: float, top: Color, bot: Color) -> void:
@@ -253,9 +245,9 @@ func _fit_cards(felt: Control) -> void:
 		_result.add_theme_font_size_override("font_size", UI.FS_FIGURE if k >= 1.0 else 22)   # desktop-ok: under 1 only on a short computer stage
 		felt.queue_redraw()
 	var w := (felt.size.x - 2.0 * (BEZEL * _k + 18.0) - 4.0 * 12.0) / 5.0 * 0.92
-	# Under the bezel and meters: the pay table (at least 150), the result
+	# Under the bezel: the pay table (at least 150), the result
 	# line, HELD over the cards, the HOLD buttons and Suggest holds.
-	var h_room := felt.size.y - ((2.0 * BEZEL + METER_H) * _k + 22.0) - (214.0 if _k >= 1.0 else 150.0) - 34.0 - 26.0 - 39.0 - 40.0 - 40.0
+	var h_room := felt.size.y - (2.0 * BEZEL * _k + 28.0) - (214.0 if _k >= 1.0 else 150.0) - 34.0 - 26.0 - 39.0 - 40.0 - 40.0
 	var cw := floorf(clampf(minf(w, h_room * CARD.x / CARD.y), CARD.x, 200.0))
 	var sz := Vector2(cw, floorf(cw * CARD.y / CARD.x))
 	for c in _cards:
@@ -319,8 +311,6 @@ func _show_idle_line() -> void:
 func refresh() -> void:
 	if _go == null:
 		return
-	if _felt != null and Kit.desktop:
-		_felt.queue_redraw()   # the meters
 	_bet.locked = _phase == "hold"
 	_bet.refresh()
 	status.set_chips(Game.chips() - _hidden_win)
@@ -392,7 +382,6 @@ func _on_go() -> void:
 	status.clear_win()
 	_result.text = "Hold cards, then draw"
 	_result.add_theme_color_override("font_color", UI.TEXT)
-	_shown_win = 0.0
 	for i in 5:
 		_cards[i].held = false
 		_cards[i].show_card(_pm.hand[i], float(i) * 0.06, true)
@@ -421,7 +410,6 @@ func _draw_now(animate: bool) -> float:
 		if not is_instance_valid(self):
 			return
 		_hidden_win = 0.0
-		_shown_win = paid
 		if paid > 0.0:
 			Kit.sound("coin")
 			if paid > stake + 0.001 and paid < stake * 25.0:   # (25 and up: win_fx's fanfare)

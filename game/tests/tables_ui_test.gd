@@ -564,7 +564,11 @@ func _roulette_felt(kit) -> void:
 	await create_timer(0.4).timeout
 	var rp = load("res://scripts/roulette_page.gd").new()
 	main.push(rp)
-	await create_timer(1.2).timeout
+	var called := ""
+	for k in 12:   # (the old "Place your bets" came up half a second after the table)
+		await create_timer(0.15).timeout
+		called += rp._banner.showing()
+	_ok(called == "", "roulette: no words over the felt as the table opens (%s)" % called)
 	g.reduce_motion = false
 	var chip: float = rp._chip
 	# Stacks: four real taps on 17 make a stack four chips high; more taps
@@ -616,11 +620,12 @@ func _roulette_felt(kit) -> void:
 		w += 1
 	_ok(not rp._spinning and rp._history.size() == h0 + 1 and b.showing() != "No more bets", "roulette: the result shows and No more bets is gone")
 	_ok(absf(g.chips() - (before - stake + (_won() - won0))) < 0.01, "roulette: a typed bet pays like any other (chips exact)")
-	# Then "Place your bets" (still never a tap): a chip lands through it.
-	w = 0
-	while b.showing() != "Place your bets" and w < 50:
-		await create_timer(0.1).timeout
-		w += 1
+	# Then the felt is clear: nothing is said twice, and a chip lands at once.
+	for k in 24:   # (the old second banner came 2.6 s after the result)
+		await create_timer(0.15).timeout
+		if b.showing() != "" and b.showing() != "No more bets":
+			break
+	_ok(not b.visible and b.showing() == "", "roulette: no words over the numbers once the result has shown (%s)" % b.showing())
 	var at: Vector2 = b.get_global_rect().get_center()
 	var key := ""
 	for d in [Vector2.ZERO, Vector2(24, 0), Vector2(24, 12), Vector2(-24, -12)]:   # (the middle can fall between two cells)
@@ -628,10 +633,10 @@ func _roulette_felt(kit) -> void:
 		if key != "":
 			at += d
 			break
-	_ok(b.showing() == "Place your bets" and key != "", "roulette: Place your bets across the felt once the result has shown (over %s; showing '%s', at %s, tab %d)" % [key, b.showing(), str(at), rp._tabs.index])
+	_ok(key != "", "roulette: a number sits where the banner was")
 	if key != "":
 		await _wobble_tap(at)
-		_ok(rp._bets.has(key) and not b.visible, "roulette: a tap through the banner places a chip on %s, and the banner steps aside" % key)
+		_ok(rp._bets.has(key), "roulette: a tap there places a chip on %s" % key)
 	await _shot("44_roulette_stacks")
 	main.pop()
 	await create_timer(0.6).timeout
@@ -706,7 +711,11 @@ func _blackjack_felt(kit) -> void:
 	await create_timer(0.4).timeout
 	var bp = load("res://scripts/blackjack_page.gd").new()
 	main.push(bp)
-	await create_timer(1.2).timeout
+	var called := ""
+	for k in 12:   # (the old "Place your bets" came up half a second after the table)
+		await create_timer(0.15).timeout
+		called += bp._table.banner.showing()
+	_ok(called == "", "blackjack: no words over the felt as the table opens (%s)" % called)
 	g.reduce_motion = false
 	await _tap(bp._clear_b)
 	var v: float = bp._denoms[1]
@@ -733,11 +742,11 @@ func _blackjack_felt(kit) -> void:
 		w += 1
 	_ok(bp._settled and not bp._revealing and b.showing() != "No more bets", "blackjack: the result shows and No more bets is gone")
 	_ok(absf(g.chips() - (before - bp._staked + (_won() - won0))) < 0.01, "blackjack: money exact with a typed bet")
-	w = 0
-	while b.showing() != "Place your bets" and w < 50:
-		await create_timer(0.1).timeout
-		w += 1
-	_ok(b.showing() == "Place your bets" and b.mouse_filter == Control.MOUSE_FILTER_IGNORE, "blackjack: Place your bets across the felt after the result, never a tap")
+	for k in 20:   # (the old second banner came 2.6 s after the result: nothing covers the felt now)
+		await create_timer(0.15).timeout
+		if b.showing() != "" and b.showing() != "No more bets":
+			break
+	_ok(b.showing() == "" and b.mouse_filter == Control.MOUSE_FILTER_IGNORE, "blackjack: no words over the felt after the result (%s)" % b.showing())
 	await _shot("45_blackjack_stack")
 	main.pop()
 	await create_timer(0.6).timeout

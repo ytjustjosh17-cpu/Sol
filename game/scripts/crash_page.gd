@@ -70,10 +70,18 @@ func build_game() -> void:
 	_auto_row = HBoxContainer.new()
 	_auto_row.add_theme_constant_override("separation", 8)
 	dock.add_child(_auto_row)
+	# "Auto stop", and under it what the number set pays (nothing when Off).
+	var av := VBoxContainer.new()
+	av.add_theme_constant_override("separation", 0)
+	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_auto_row.add_child(av)
 	var al := UI.label("Auto stop", UI.FS_SECONDARY, UI.TEXT)
-	al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_auto_row.add_child(al)
+	av.add_child(al)
+	_pays_l = UI.label("", DESK_CAP_FS if Kit.desktop else UI.FS_SECONDARY, UI.GOLD, true)
+	_pays_l.clip_text = true
+	av.add_child(_pays_l)
 	var down := icon_quiet("minus", func(): _step_target(-1))
 	_auto_row.add_child(down)
 	_auto_l = UI.label("", UI.FS_BODY, UI.TEXT, true)
@@ -85,11 +93,6 @@ func build_game() -> void:
 	_auto_row.add_child(up)
 	for b in [down, up]:
 		b.size_flags_horizontal = Control.SIZE_FILL
-	_pays_l = UI.label("", UI.FS_CAPTION, UI.SUB)
-	_pays_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_pays_l.clip_text = true
-	_pays_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	dock.add_child(_pays_l)
 	_go = primary("Bet", _on_go)
 	dock.add_child(_go)
 	_target_i = clampi(int(Game.ui.get("crash_target_i", 0)), 0, TARGETS.size() - 1)
@@ -97,12 +100,10 @@ func build_game() -> void:
 
 
 func layout_compact(on: bool) -> void:
-	## A short phone: the screen may be shorter and the "Win x at y" line goes
-	## (the stepper says the target, the bet bar the stake), so Bet stays on screen.
+	## A short phone: the screen may be shorter, so Bet stays on screen.
 	if _cab == null or Kit.desktop:
 		return
 	_cab.custom_minimum_size.y = 140.0 if on else 200.0
-	_pays_l.visible = not on
 
 
 func desk_board_max() -> Vector2:
@@ -191,10 +192,10 @@ func refresh() -> void:
 	_bet.locked = _running
 	_bet.refresh()
 	var tg: float = TARGETS[_target_i]
-	_auto_l.text = "Off" if tg <= 0.0 else "at %s×" % _fmt(tg)
-	# What the target (or 2× with Auto off) pays back at this bet, after the house cut.
-	var at := tg if tg > 0.0 else 2.0
-	_pays_l.text = "Win %s at %s×" % [Game.money_short(Game.casino_net(_bet.value * at, _bet.value)), _fmt(at)]
+	_auto_l.text = "Off" if tg <= 0.0 else "%s×" % _fmt(tg)
+	# What the target pays back at this bet, after the jackpot's share.
+	_pays_l.text = "" if tg <= 0.0 else "Win %s" % Game.money_short(Game.casino_net(_bet.value * tg, _bet.value))
+	_pays_l.visible = tg > 0.0
 	_auto_row.modulate.a = 0.4 if _running else 1.0
 	status.set_chips(Game.chips())
 	_update_go()
@@ -620,7 +621,7 @@ class Graph extends Control:
 				_pill(cx, py + lfs + 22.0, "You cashed out at %s×" % CrashPage._fmt(cashed), lfs - 2, UI.BRASS_HI, Color(UI.BRASS_HI, 0.45))
 		elif cashed > 0.0:
 			_pill(cx, py, "Cashed out", lfs, UI.BRASS_HI, Color(UI.BRASS_HI, 0.45))
-		elif idle:
+		elif idle and py + lfs + 12.0 < floor_y:   # never over the line on a short glass
 			_pill(cx, py, "Cash out in time", lfs, UI.SUB, Color(0, 0, 0, 0))
 		# The cash-out flash: the glass lights gold and a ring leaves your point.
 		if flash > 0.0:

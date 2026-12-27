@@ -4,7 +4,7 @@ extends CasinoGame
 ## then roll. Rules and pays live in SicBoMath (every label reads them).
 ##
 ## A computer (Kit.desktop, beside its rail): one whole table, as in Macau.
-## The SIC BO sign hangs on the wall above the rail. The top band holds the
+## The top band holds the
 ## last roll (and what the box under the mouse pays), the dome on its brass
 ## plinth, and the history rail; below it five printed rows:
 ##   Small · Odd · Even · Big
@@ -30,13 +30,10 @@ const GAP := 4.0
 const ROW_MAX := 72.0
 const HISTORY := 12
 const DOME_SIDE := 230.0          # the phone's dome over the felt
-const BIG_X := 20.0               # a win this many times the stake lights the sign
 const FULL_MAX := Vector2(1240, 980)
 const FULL_MIN_W := 640.0         # the whole table needs this; else the tabs
 const TABS_MAX := Vector2(760, 5.0 * ROW_MAX + 6.0 * GAP + 24.0)
 const TAB_NAMES := ["Main", "Totals", "Triples"]
-const SIGN_BULBS := 14.0          # bulb spacing round the SIC BO sign
-const SIGN_INSET := 8.0           # the bulbs sit this far inside its brass frame
 
 var _math := SicBoMath.new()
 var _top: HBoxContainer       # phone: last roll and the history
@@ -44,7 +41,6 @@ var _last_dice: DiceRow
 var _win_l: Label
 var _hist_box: HBoxContainer
 var _tabs: Segmented
-var _trim: Label
 var _board: Control           # the table: felt, print, cells (and on a computer the band)
 var _table: _Table
 var _mat_scroll: ScrollContainer
@@ -180,8 +176,6 @@ func build_game() -> void:
 		resized.connect(func():
 			if _top != null and beside and _wants_full(true) != _full:
 				_set_full(not _full))
-	_trim = trim_line()   # the printed pays are before the jackpot's share
-	area.add_child(_trim)
 	# Dock: the chips and Clear, then [Undo][Roll][Rebet].
 	var rail := HBoxContainer.new()
 	rail.add_theme_constant_override("separation", 8)
@@ -271,24 +265,22 @@ func board_least() -> float:
 
 
 func layout_changed_game(land: bool) -> void:
-	## Sideways (or a computer's rail) the result line, the tabs and the
-	## jackpot line go to the side column, so the felt gets the height.
+	## Sideways (or a computer's rail) the result line and the tabs go to
+	## the side column, so the felt gets the height.
 	fit_chip_row(_chip_row)
 	if _top == null:
 		return
 	_set_full(_wants_full(land))
 	if land:
-		for n in [_top, _tabs, _trim]:
+		for n in [_top, _tabs]:
 			_move(n, side)
 		side.move_child(_top, status.get_index() + 1)
 		side.move_child(_tabs, status.get_index() + 2)
-		side.move_child(_trim, status.get_index() + 3)
 	else:
-		for n in [_top, _tabs, _trim]:
+		for n in [_top, _tabs]:
 			_move(n, area)
 		area.move_child(_top, 0)
 		area.move_child(_tabs, 1)
-		area.move_child(_trim, area.get_child_count() - 1)
 	_layout()
 
 
@@ -304,7 +296,6 @@ func _set_full(on: bool) -> void:
 	_band_box.visible = on
 	_band_hover.visible = on
 	_rail_hist.visible = on
-	_table.lights.visible = false   # _layout_full shows it again
 	if on:
 		_move(_dome, _board)
 		_dome.visible = true
@@ -451,19 +442,16 @@ func _draw_fade() -> void:
 
 
 func _layout_full() -> void:
-	## A computer: the SIC BO sign on the wall above the rail, then the table
-	## (never taller than a table's shape allows): the top band over five
-	## printed rows.
+	## A computer: the table (never taller than a table's shape allows): the
+	## top band over five printed rows. Its name is the page's title.
 	_mat_scroll.position = Vector2.ZERO
 	_mat_scroll.size = _board.size
 	_mat.custom_minimum_size.y = 0.0
 	_foot_fade.size = Vector2.ZERO
 	var s := _board.size
-	var sign_h := floorf(clampf(s.y * 0.1, 58.0, 84.0))
 	var rail := clampf(s.x * 0.018, 14.0, 24.0)
-	var top := floorf(sign_h - rail * 0.5)   # the sign stands on the rail, its foot over the wood
-	var h := minf(s.y - top, s.x * 0.82)
-	var r := Rect2(Vector2(0, top + floorf((s.y - top - h) * 0.5)), Vector2(s.x, h))
+	var h := minf(s.y, s.x * 0.82)
+	var r := Rect2(Vector2(0, floorf((s.y - h) * 0.5)), Vector2(s.x, h))
 	_table.felt_rect = r
 	var felt := r.grow(-rail)
 	var pad := clampf(felt.size.x * 0.025, 14.0, 30.0)
@@ -484,15 +472,7 @@ func _layout_full() -> void:
 		var rh := floorf(unit * float(row[1]))
 		_put_row(row[0], y, rh, mat.position.x, mat.size.x)
 		y += rh + GAP
-	# The sign: centred over the table, its bulbs chasing in `lights`.
-	var sw := floorf(minf(sign_h * 3.6, s.x * 0.4))
-	var sr := Rect2(Vector2(floorf((s.x - sw) * 0.5), r.position.y + rail * 0.5 - sign_h), Vector2(sw, sign_h))
-	_table.sign_rect = sr
-	_table.lights.visible = sr.size.x >= 80.0
-	_table.lights.position = sr.position
-	_table.lights.size = sr.size
-	# The band: the dome in the middle, the last roll top left (where the
-	# sign was), what the box under the mouse pays under it, history right.
+	# The band: the dome in the middle, the last roll top left, what the box under the mouse pays under it, history right.
 	var band := _table.band_rect
 	var d := floorf(band.size.x * 0.34)
 	_dome.size = Vector2(d, band.size.y)
@@ -852,8 +832,6 @@ func _finish(dice: Array, paid: float, total: float) -> void:
 		Kit.sound("chip_pay")
 	if is_real_win(paid, total) and paid < total * 10.0 and Game.jackpot_pending() <= 0.0:
 		Kit.sound("win_small")   # a big win gets win_fx's fanfare instead
-	if is_real_win(paid, total) and paid >= total * BIG_X:
-		_table.flash()
 	win_fx(paid, total, 10.0, at)
 	refresh()
 
@@ -1497,27 +1475,15 @@ class DomeView extends Control:
 class _Table extends Control:
 	## The table under the boxes, all CasinoDecor: a walnut rail, deep felt
 	## under its lamp, a brass inlay, the printed frame, and on a computer a
-	## warm spotlight under the dome and the SIC BO sign on the wall above the
-	## rail (a marquee whose bulbs chase in `lights`, a CasinoDecor.Lights
-	## over it, placed by _layout_full). Static: it redraws only on a resize.
+	## warm spotlight under the dome. Static: it redraws only on a resize.
 	var page: SicBoPage
 	var felt_rect := Rect2()
 	var band_rect := Rect2()
 	var mat_rect := Rect2()
-	var sign_rect := Rect2()
-	var lights: CasinoDecor.Lights
 
 	func _init(p: SicBoPage) -> void:
 		page = p
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lights = CasinoDecor.Lights.new(SIGN_BULBS, SIGN_INSET)
-		lights.visible = false
-		add_child(lights)
-
-	func flash() -> void:
-		## A big win: the sign's bulbs flash (Reduce Motion: they stay lit).
-		if lights.visible and not Motion.reduced():
-			lights.flash(2.4)
 
 	func _draw() -> void:
 		var r := felt_rect
@@ -1543,26 +1509,3 @@ class _Table extends Control:
 		var dc := page._dome.position + page._dome.size * Vector2(0.5, 0.6)
 		var lr := minf(page._dome.size.x * 0.62, (dc.y - felt.position.y) * 1.2)
 		CasinoDecor.light_pool(self, dc, lr, 0.12)
-		_sign()
-
-	func _sign() -> void:
-		## SIC BO in red neon in a lit sign above the table: a dark box in a brass
-		## frame, bulb sockets round it (`lights` draws the bulbs and chases
-		## them), the word in neon as big as the box allows.
-		var s := sign_rect
-		if s.size.x < 80.0:
-			return
-		draw_colored_polygon(UI.rounded_rect_poly(s.grow(2.0), 12.0), Color(UI.VIGNETTE, 0.5))   # its shadow on the felt
-		draw_colored_polygon(UI.rounded_rect_poly(s, 10.0), UI.WALNUT_DARK.darkened(0.4))
-		CasinoDecor.brass_rect(self, s, 10.0, 3.0)
-		CasinoDecor.bulbs(self, s.grow(-SIGN_INSET), SIGN_BULBS, -2)
-		var room := s.grow(-SIGN_INSET - 8.0)
-		var f: Font = UI.DISPLAY
-		var fs := int(clampf(room.size.y * 0.95, 16.0, 56.0))
-		var tw := f.get_string_size("SIC BO", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		if tw > room.size.x - 8.0:
-			fs = maxi(12, int(float(fs) * (room.size.x - 8.0) / tw))
-		var base := room.position.y + room.size.y * 0.5 + float(fs) * 0.36
-		CasinoDecor.neon_text(self, f, Vector2(s.position.x, base), "SIC BO", fs, UI.NEON, 1.0, s.size.x)
-
-

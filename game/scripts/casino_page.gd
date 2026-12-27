@@ -748,7 +748,7 @@ func refresh() -> void:
 	if night:
 		_night_l.text = "Free chips tonight. Leave any time and keep up to %s." % Game.money_short(Game.night_keep())
 	_wheel_card.visible = Game.wheel_ready()
-	_wheel_row.set_texts("Free spin ready", "Daily wheel", "Spin")
+	_wheel_row.set_texts("Daily wheel", "", "Spin")
 	_rake_card.visible = Game.casino_full() and not night
 	if _rake_card.visible:
 		_rake_row.set_texts(RakebackSheet.short_text(), RakebackSheet.when_text(), "Claim" if RakebackSheet.can_claim() else "")

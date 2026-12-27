@@ -10,12 +10,15 @@ extends CasinoGame
 const BIG_X := 15.0
 const MEGA_X := 30.0
 const EPIC_X := 60.0
+const HEAD_H := 40.0        # the header's row
+const ANTE_TIGHT_W := 88.0  # a short phone: the 2× chance beside the bet
 const SKIP_HOLD_MS := 250   # after a spin starts, taps this soon are the same tap (not a skip)
-const HEAD_IDLE := "PAYS ANYWHERE · %d+" % ForgeMath.MIN_PAY
 
 var math: ForgeMath
 var _grid: ForgeGrid
-var _head: Label          # TUMBLE WIN / pays anywhere
+var _head: Label          # TUMBLE WIN (nothing at rest)
+var _hh: HBoxContainer    # the header it stands in
+var _links_box: LinksBox  # a phone: Jackpot and Rakeback above the grid
 var _fs_box: PanelContainer
 var _fs_l: Label          # free spins left
 var _tm_box: PanelContainer
@@ -48,8 +51,9 @@ func build_game() -> void:
 	_win_l = status.win_l
 	# Header: free spins left, tumble win, total multiplier.
 	var hh := HBoxContainer.new()
+	_hh = hh
 	hh.add_theme_constant_override("separation", 6)
-	hh.custom_minimum_size = Vector2(0, 40)
+	hh.custom_minimum_size = Vector2(0, HEAD_H)
 	area.add_child(hh)
 	_fs_box = _chip_box(hh)
 	_fs_l = _fs_box.get_child(0) as Label
@@ -59,19 +63,23 @@ func build_game() -> void:
 	_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_head.clip_text = true
 	hh.add_child(_head)
+	_head.resized.connect(_fit_head_text)   # (clipped text: its size never follows its words)
 	_tm_box = _chip_box(hh)
 	_tm_l = _tm_box.get_child(0) as Label
+	if not Kit.desktop:
+		_links_box = LinksBox.new()
+		area.add_child(_links_box)
 	_grid = ForgeGrid.new()
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(_grid)
 	if Kit.desktop:
-		# A computer: the header's numbers move onto the cabinet's meter.
+		# A computer: the header's words move onto the cabinet's belly glass.
 		hh.visible = false
 		_grid.head_l = _head
 		_grid.fs_l = _fs_l
 		_grid.tm_l = _tm_l
-	# Dock: the one slot bar (CasinoGame.slot_bar): chips and win, the bet
-	# beside the Bonus buy box, then Auto, Spin and Quick.
+	# Dock: the one slot bar (CasinoGame.slot_bar): chips and win, the bet,
+	# the Bonus buy with the 2× chance beside it, then Auto, Spin and Quick.
 	_bet = BetBar.new()
 	_bet.external = true
 	_bet.stepped.connect(_step_bet)
@@ -91,7 +99,7 @@ func build_game() -> void:
 			CasinoGame.save_bet(game_id(), bet())
 			if absf(stake() - v) > 0.005:
 				Kit.toast("Bet rounded to %s" % Game.money_short(stake()))
-			_refresh_bet()))
+			_refresh_bet(), Callable() if not ante else func(_v: float): return "2× chance: bet ×%s" % str(ForgeMath.ANTE_X)))
 	_buy_b = bonus_button(_on_buy)
 	_ante_b = quiet("", func(): set_ante(not ante))
 	_auto_b = quiet("Auto", _on_auto)
@@ -99,26 +107,69 @@ func build_game() -> void:
 	_spin_b = primary("Spin", _on_spin_pressed)
 	_spin_b.add_theme_font_size_override("font_size", GO_FS)
 	var qb := quick_button(func(): _grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0)
-	if Kit.desktop:
-		slot_bar(_bet, _buy_b, _auto_b, _spin_b, qb, _ante_b)   # the rail has room for the 2× chance
-	else:
-		# A phone: the 2× chance switch sits by the grid, left of the tumble
-		# win (as the machine's own extra), so the bar matches the other slots.
-		slot_bar(_bet, _buy_b, _auto_b, _spin_b, qb)
-		_ante_b.custom_minimum_size = Vector2(56, 48)
-		_ante_b.text = "2× chance"
-		_ante_b.size_flags_horizontal = Control.SIZE_FILL
-		_ante_b.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
-		hh.add_child(_ante_b)
-		hh.move_child(_ante_b, 0)
-		hh.custom_minimum_size = Vector2(0, 48)
-		# A narrow header: the switch says just "2×", so the tumble win line fits.
-		hh.resized.connect(func(): _ante_b.text = "2× chance" if hh.size.x >= 330.0 else "2×")
+	_ante_b.text = "2× chance"
+	_ante_b.add_theme_font_size_override("font_size", DESK_CAP_FS if Kit.desktop else UI.FS_SECONDARY)
+	slot_bar(_bet, _buy_b, _auto_b, _spin_b, qb, _ante_b)
 	_shown_chips = Game.chips()
 	_grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0
 	_build_ladder()
 	_bet_i = _default_bet()
 	_grid.show_idle(math)
+
+
+func links_home() -> Control:
+	## Above the grid; on its side a phone's grid needs that height, so
+	## there they stand under the chips.
+	return _links_box if not beside else null
+
+
+class LinksBox extends VBoxContainer:
+	## The links' own row above the grid (no gap left when they are hidden).
+	func hold_links(l: Control) -> void:
+		visible = l.visible
+		if not l.visibility_changed.is_connected(_follow):
+			l.visibility_changed.connect(_follow)
+
+	func _follow() -> void:
+		var l := get_node_or_null("Links") as Control
+		visible = l != null and l.visible
+
+
+func bar_fitted(tight: bool) -> void:
+	## A short phone has no bonus row: the 2× chance stands beside the bet it
+	## raises, and the header and the links share one row (_fit_head).
+	_move(_ante_b, _bet if tight else _bonus_row)
+	_ante_b.custom_minimum_size.x = ANTE_TIGHT_W if tight else EXTRA_W
+	_ante_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER if tight else Control.SIZE_FILL
+	_hh.custom_minimum_size.y = StatusRow.LINK_H if tight else HEAD_H
+	_fit_head()
+
+
+func _say_head(t: String) -> void:
+	_head.set_meta("full", t)
+	_head.text = t
+	_fit_head()
+	_fit_head_text()
+
+
+func _fit_head_text() -> void:
+	## Between the two free spins boxes on a narrow phone the words go and
+	## the amount stays whole.
+	var t := String(_head.get_meta("full", ""))
+	if not Kit.desktop and _head.size.x > 1.0 and UI.SEMI.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SECONDARY).x > _head.size.x:
+		t = t.trim_prefix("TUMBLE WIN ").trim_prefix("FREE WIN ")
+	if _head.text != t:
+		_head.text = t
+
+
+func _fit_head() -> void:
+	## A short phone: the links make way while the header has something to
+	## say (a tumble win, free spins), both 48 high so nothing moves.
+	if _links_box == null or status == null:
+		return
+	var busy := _head.text != "" or _fs_box.visible
+	_hh.visible = not bar_tight or busy
+	status.links_off = bar_tight and busy and not beside
 
 
 func layout_compact(on: bool) -> void:
@@ -237,15 +288,11 @@ func set_ante(on: bool) -> void:
 
 func _refresh_bet() -> void:
 	var cn := CasinoGame.cap_note(stake(), full_pay_x())
-	_bet.show_text(Game.money_short(stake()), cn if cn != "" else (("2× chance: bet ×%s" % str(ForgeMath.ANTE_X)) if ante else ""), cn != "")
-	_grid.bet_text = Game.money_short(stake())
-	# Named as on Red Sun: "Bonus" buys free spins, its price under it.
-	set_bonus_price(_buy_b, math.buy_cost(bet()), ForgeMath.BUY_X)
+	_bet.show_text(Game.money_short(stake()), cn, cn != "")
+	set_bonus_price(_buy_b, math.buy_cost(bet()))
 	_buy_b.tooltip_text = "Buy %d or more free spins for %s" % [ForgeMath.FREE_SPINS, Game.money_short(math.buy_cost(bet()))] if Kit.desktop else ""
 	# The ante, in plain words: a switch, gold and filled when on (the bet
-	# under it then says "2× chance" too, so it is never colour alone).
-	if Kit.desktop:
-		_ante_b.text = "2× chance"   # a phone: the header's width picks the word (build_game)
+	# goes up with it, so it is never colour alone).
 	_ante_b.tooltip_text = "Bet ×%s for about twice the chance of free spins" % str(ForgeMath.ANTE_X) if Kit.desktop else ""
 	if ante:
 		UI.paint(_ante_b, UI.GOLD, UI.INK, rad(24))
@@ -271,7 +318,7 @@ func refresh() -> void:
 		_shown_chips = Game.chips()
 		status.set_chips(_shown_chips)
 		if not _grid.in_feature():
-			_head.text = HEAD_IDLE
+			_say_head("")
 	_refresh_bet()
 
 
@@ -291,8 +338,7 @@ func _update_buttons() -> void:
 	var inf := _grid.in_feature()
 	_fs_box.visible = inf
 	_tm_box.visible = inf
-	if not Kit.desktop:
-		_ante_b.visible = not inf   # the switch can't change in a feature; its spins left show there
+	_fit_head()
 
 
 # ---- playing ------------------------------------------------------------------
@@ -367,7 +413,6 @@ func buy_now(at := -1.0) -> bool:
 
 func _play_round(res: Dictionary) -> void:
 	_last = res
-	_grid.last_win = ""
 	var b := float(res["bet"])
 	var tot := float(res.get("total", 0.0))
 	_net_k = float(res.get("paid", 0.0)) / tot if tot > 0.0 else 1.0
@@ -447,7 +492,7 @@ func _run_round(res: Dictionary) -> void:
 			var was := shown_win
 			shown_win = minf(shown_win + sx, float(res.get("paid", 0.0)))
 			status.count_total(was, shown_win, "Win so far")
-			_head.text = "FREE WIN %s" % Game.money_short(fw)
+			_say_head("FREE WIN %s" % Game.money_short(fw))
 			if money <= 0.0:
 				await _wait(0.15)
 		_grid.set_feature(false)
@@ -464,7 +509,7 @@ func _play_spin(g: Dictionary, b: float, tm_before: int, free: bool, added := 0)
 	var steps: Array = g["steps"]
 	var tumble := 0.0
 	if not free:
-		_head.text = HEAD_IDLE   # "TUMBLE WIN" only once something wins
+		_say_head("")   # "TUMBLE WIN" only once something wins
 	for si in range(steps.size()):
 		var stp: Dictionary = steps[si]
 		if si == 0:
@@ -482,7 +527,7 @@ func _play_spin(g: Dictionary, b: float, tm_before: int, free: bool, added := 0)
 		tumble += sx
 		Kit.sound("coin")
 		Kit.haptic("selection")
-		_head.text = "TUMBLE WIN " + Game.money_short(tumble)
+		_say_head("TUMBLE WIN " + Game.money_short(tumble))
 		await _grid.show_wins(wins, b * _net_k, _fast)
 		if not is_inside_tree():
 			return 0.0
@@ -493,7 +538,7 @@ func _play_spin(g: Dictionary, b: float, tm_before: int, free: bool, added := 0)
 		var mult := (tm_before + orbs) if free else orbs
 		await _grid.fly_orbs(_fast)
 		money = tumble * float(mult)
-		_head.text = "%s × %d = %s" % [Game.money_short(tumble), mult, Game.money_short(money)]
+		_say_head("%s × %d = %s" % [Game.money_short(tumble), mult, Game.money_short(money)])
 		# The orb's big sound only on a round that ends up ahead; a round that
 		# pays back its cost or less gets a quiet tick instead.
 		if _real_win:
@@ -505,7 +550,7 @@ func _play_spin(g: Dictionary, b: float, tm_before: int, free: bool, added := 0)
 			_tm_l.text = _tm_text(mult)
 		await _wait(0.7)
 	elif tumble <= 0.0 and not free:
-		_head.text = HEAD_IDLE
+		_say_head("")
 	return money
 
 
@@ -549,9 +594,8 @@ func _finish(res: Dictionary) -> void:
 	var to := Game.chips()
 	status.tween_chips(_shown_chips, to)
 	_shown_chips = to
-	_grid.last_win = Game.money_short(paid) if paid > 0.0 else ""
 	if not bool(res.get("bought", false)) and (res.get("feature", {}) as Dictionary).is_empty() and paid <= 0.0:
-		_head.text = HEAD_IDLE
+		_say_head("")
 	# A big win holds the round until its count-up is done (0.8 s).
 	await _wait((0.9 if not _fast and _grid.counting() else 0.5) if paid > 0.0 else 0.05)
 	if not is_inside_tree():
@@ -601,6 +645,7 @@ func _on_auto() -> void:
 		var nn: int = n
 		acts.append({"text": "%d spins" % nn, "style": "secondary", "call": func(): _start_auto(nn)})
 	acts.append({"text": "Until free spins (or a %d× win)" % int(Data.AUTO_STOP_HUGE_X), "style": "secondary", "call": func(): _start_auto(CasinoGame.AUTO_TILL_FREE)})
+	acts.append_array(quick_action())
 	acts.append({"text": "Close", "style": "plain"})
 	Kit.sheet("Autoplay", CasinoGame.auto_sheet_text(stake()), acts)
 
@@ -645,6 +690,8 @@ func _show_info() -> void:
 	box.add_child(details(details_text("2× chance: bet ×%s, free spins twice as often. Bonus: %s× the bet for %s spins. Max win %s× the bet." % [str(ForgeMath.ANTE_X), _mult_text(ForgeMath.BUY_X), spins_text(ForgeMath.BUY_SPINS), Game.group(int(ForgeMath.MAX_WIN_X))])))
 	if not Game.night_active():   # no jackpot on the house's chips
 		box.add_child(jackpot_note())
+	if Kit.desktop:
+		box.add_child(keys_block())
 	Kit.sheet("Sun Forge", "", [{"text": "Close", "style": "plain"}], true, box)
 
 
@@ -724,13 +771,10 @@ class ForgeGrid extends Control:
 	var _fx_layer: Control
 	var _lights: CasinoDecor.Lights
 	var _ban_layer: Control  # a computer: the win sign over everything (fades as a whole)
-	var head_l: Label        # the page's labels the meter reads
+	var head_l: Label        # the page's labels the belly glass reads
 	var fs_l: Label
 	var tm_l: Label
-	var bet_text := ""
-	var last_win := ""       # the meter's win once a round is over
-	var _meter_key := ""
-	var _lit := 0.0
+	var _belly_key := ""
 	const ASPECT := 1.2      # six cells by five
 
 	func _init() -> void:
@@ -756,7 +800,7 @@ class ForgeGrid extends Control:
 			_fx_layer.draw.connect(func():
 				if size.x < 160.0 or size.y < 160.0:
 					return
-				_paint_meter(_fx_layer)
+				_paint_belly(_fx_layer)
 				_paint_fx(_fx_layer))
 			_ban_layer = _layer(false)
 			_ban_layer.visible = false
@@ -812,35 +856,35 @@ class ForgeGrid extends Control:
 				_ban_layer.queue_redraw()
 
 	func celebrate(big: bool) -> void:
-		## A win: the meter glows and the topper's bulbs flash. Never takes a click.
-		_lit = 1.0
+		## A win: the topper's bulbs flash. Never takes a click.
 		if _lights != null:
 			_lights.flash(3.0 if big else 1.2)
 
-	func _paint_meter(ci: CanvasItem) -> void:
-		## A computer: the meter reads the page's own labels (bet, the tumble
-		## or feature line, free spins and the total multiplier).
-		if _L.is_empty() or head_l == null:
-			return
-		var mid := head_l.text
-		var left := ["BET", bet_text]
-		var right := ["PAYS", "%d+" % ForgeMath.MIN_PAY]
+	func belly_text() -> String:
+		## A computer: what the page's own labels say (the tumble or feature
+		## win, the total multiplier, free spins left); "" at rest.
+		if head_l == null:
+			return ""
+		var parts: Array = []
 		if _feature and fs_l != null and tm_l != null:
-			left = ["TOTAL", tm_l.text.replace("TOTAL ", "")]
-			right = ["SPINS", fs_l.text.replace(" SPINS", "")]
-		var cap := "WIN"
-		for k in ["TUMBLE WIN ", "FREE WIN "]:
-			if mid.begins_with(k):
-				cap = k.strip_edges()
-				mid = mid.substr(k.length())
-		if mid == ForgePage.HEAD_IDLE:
-			cap = "WIN"
-			mid = last_win if last_win != "" else "0"
-		SlotsPage.Cab.meter_values(ci, _L, _st, left, [cap, mid], right, _lit)
-		# The belly: what the machine does, in three words.
+			parts = [fs_l.text, tm_l.text]
+		if head_l.text != "":
+			parts.append(head_l.text)
+		return "  ·  ".join(PackedStringArray(parts))
+
+	func _paint_belly(ci: CanvasItem) -> void:
+		if _L.is_empty():
+			return
 		var be: Rect2 = _L["belly"]
-		var vs := int(clampf(be.size.y * 0.3, 11.0, 24.0))
-		ci.draw_string(UI.DISPLAY, Vector2(be.position.x, be.get_center().y + float(vs) * 0.36), "FREE SPINS · ORBS ADD UP" if _feature else SlotsPage.Cab.lobby_sub("forge"), HORIZONTAL_ALIGNMENT_CENTER, be.size.x, vs, Color(UI.GOLD if _feature else _st["trim_hi"], 0.6))
+		var t := belly_text()
+		var f: Font = UI.SEMI if t != "" else UI.DISPLAY
+		var vs := int(clampf(be.size.y * (0.42 if t != "" else 0.3), 11.0, 26.0))
+		if t == "":
+			t = SlotsPage.Cab.lobby_sub("forge")
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, vs).x
+		if tw > be.size.x - 24.0:
+			vs = maxi(11, int(float(vs) * (be.size.x - 24.0) / tw))
+		ci.draw_string(f, Vector2(be.position.x, be.get_center().y + float(vs) * 0.36), t, HORIZONTAL_ALIGNMENT_CENTER, be.size.x, vs, UI.GOLD if f == UI.SEMI else Color(_st["trim_hi"], 0.6))
 
 	func in_feature() -> bool:
 		return _feature
@@ -909,11 +953,9 @@ class ForgeGrid extends Control:
 		# Redraw only while something moves or glows; a grid at rest stays still (battery).
 		var active := _phase != "" or not _labels.is_empty() or _banner_life > 0.0 or _big_life > 0.0 or _feature or hl.has(1)
 		if _desk:
-			# The meter follows the page's labels; it glows for a moment after a win.
-			var key := "%s|%s|%s|%s|%s|%s" % [head_l.text if head_l else "", fs_l.text if fs_l else "", tm_l.text if tm_l else "", bet_text, last_win, _feature]
-			if key != _meter_key or _lit > 0.0:
-				_meter_key = key
-				_lit = maxf(0.0, _lit - delta * 0.5)
+			var key := belly_text()   # the belly glass follows the page's labels
+			if key != _belly_key:
+				_belly_key = key
 				_fx_layer.queue_redraw()
 		if active or _was_active:
 			_rd()
@@ -1180,7 +1222,7 @@ class ForgeGrid extends Control:
 		# Orbs flying up to the multiplier, with a short trail.
 		for of in _orb_fly:
 			var from: Vector2 = of[0]
-			var to := Vector2(size.x * 0.5, -26.0) if not _desk else (SlotsPage.Cab.meter_cells(_L)[2] as Rect2).get_center()
+			var to := Vector2(size.x * 0.5, -26.0) if not _desk else (_L["belly"] as Rect2).get_center()
 			var k := _orb_k
 			for tr in 3:
 				var kk := maxf(0.0, k - 0.06 * float(tr + 1))
