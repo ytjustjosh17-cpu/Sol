@@ -67,6 +67,7 @@ func _run() -> void:
 	_crash()
 	_plinko()
 	_races()
+	_slivers()
 	await _pages()
 	await _fixes_b()
 	await _round3()
@@ -76,6 +77,45 @@ func _run() -> void:
 	await _locked_lobby()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _area(p: PackedVector2Array) -> float:
+	var a := 0.0
+	for i in p.size():
+		a += p[i].cross(p[(i + 1) % p.size()])
+	return absf(a) * 0.5
+
+
+func _slivers() -> void:
+	## r20: CI once logged "Invalid polygon data, triangulation failed" three
+	## times here (not seen again in 21 runs). A rounded rect with a side under
+	## a pixel, far from the screen's corner, rounded its corner points into a
+	## crossed shape the engine can't fill (before the fix, the third of these
+	## and 10 of the 20,000 below failed).
+	for c in [[Vector2(268.2676, 251.2397), Vector2(0.103906, 0.014337), 0.0063135],
+			[Vector2(1179.796, 364.8036), Vector2(62.75778, 0.000448), 21.35126],
+			[Vector2(1043.474, 1127.712), Vector2(1.413272, 0.013742), 1.08978],
+			[Vector2(1431.47, 792.8168), Vector2(0.149892, 0.447132), 0.0748831],
+			[Vector2(449.911, -488.9215), Vector2(-0.189324, -0.020588), 0.0]]:
+		var p := UI.rounded_rect_poly(Rect2(c[0], c[1]), c[2])
+		_ok(not Geometry2D.triangulate_polygon(p).is_empty(), "sliver at %s, %s: can be filled" % [c[0], c[1]])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2027
+	var bad := 0
+	for n in 20000:
+		var sz := Vector2(rng.randf_range(-0.5, 3.0), rng.randf_range(-0.5, 120.0))
+		if n % 2 == 1:
+			sz = Vector2(sz.y * 3.0, sz.x)
+		var p := UI.rounded_rect_poly(Rect2(Vector2(rng.randf_range(-500, 1500), rng.randf_range(-500, 1500)), sz), rng.randf_range(0.0, 30.0))
+		if Geometry2D.triangulate_polygon(p).is_empty():
+			bad += 1
+	_ok(bad == 0, "20,000 random slivers and thin bars can all be filled (%d can't)" % bad)
+	# Nothing thin gets thicker: zero and under a pixel draw nothing, a thin bar keeps its size.
+	_ok(_area(UI.rounded_rect_poly(Rect2(Vector2(900, 700), Vector2(0, 10)), 4.0)) == 0.0, "a zero-wide rect still draws nothing")
+	_ok(_area(UI.rounded_rect_poly(Rect2(Vector2(900, 700), Vector2(100, 0.4)), 4.0)) == 0.0, "a bar under a pixel tall draws nothing (it is never made thicker)")
+	var thin := _area(UI.rounded_rect_poly(Rect2(Vector2(900, 700), Vector2(100, 1.5)), 4.0))
+	_ok(thin > 140.0 and thin <= 150.0, "a 1.5 px bar keeps its size (%.1f of 150)" % thin)
+	_ok(UI.rounded_rect_poly(Rect2(Vector2(5, 5), Vector2(0.2, 0.2)), 3.0).size() == 28, "a sliver keeps its 28 points (brass rims pair them up)")
 
 
 func _jp_show(kit: Node) -> Node:

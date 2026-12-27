@@ -407,7 +407,16 @@ static func flat_button() -> Button:
 static func rounded_rect_poly(r: Rect2, radius: float, seg := 6) -> PackedVector2Array:
 	## A radius over half the short side would cross itself (a polygon that
 	## can't be filled, "triangulation failed"), so it is held to a pill.
-	radius = clampf(radius, 0.0, maxf(0.0, minf(r.size.x, r.size.y) * 0.5))
+	## r20: a side under a pixel is drawn as nothing (zero): such a sliver,
+	## far from the corner of the screen, rounds its corner points into a
+	## crossed shape (about 1 in 400 random slivers did), which logs the
+	## same error. Nothing under a pixel gets thicker; zero stays zero.
+	r = r.abs()
+	if r.size.x < 1.0:
+		r.size.x = 0.0
+	if r.size.y < 1.0:
+		r.size.y = 0.0
+	radius = clampf(radius, 0.0, minf(r.size.x, r.size.y) * 0.5)
 	var pts := PackedVector2Array()
 	var corners := [
 		[r.position + Vector2(r.size.x - radius, radius), -PI / 2.0],

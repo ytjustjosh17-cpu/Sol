@@ -1,5 +1,9 @@
 # Changelog
 
+## Steadier drawing
+
+- Very thin shapes (under a pixel) and the glow under Crash's curve in the first moments of a round are no longer drawn as shapes the game can fail to fill. This removes the kind of shape behind a one-off error in a test run; that error itself was not seen again in 21 runs.
+
 ## Bug hunt round 18, second half
 
 - The first-day guide always shows where to tap, even when you are away from Earn.

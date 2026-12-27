@@ -565,10 +565,14 @@ class Graph extends Control:
 		var col: Color = UI.NEON if crashed and cashed <= 0.0 else (UI.BRASS_HI if cashed > 0.0 else UI.NEON_TEAL)
 		var tube := 4.0 if desk else 3.0
 		if pts.size() > 1:
-			var fill := pts.duplicate()
-			fill.append(Vector2(pts[pts.size() - 1].x, floor_y))
-			fill.append(Vector2(pts[0].x, floor_y))
-			draw_colored_polygon(fill, Color(col, 0.07))
+			# r20: the glow under the curve only once it stands a pixel off the
+			# floor (before that it is a sliver, all but flat, that the engine
+			# can fail to fill), and through Art.tri, which never logs.
+			if floor_y - pts[pts.size() - 1].y >= 1.0:
+				var fill := pts.duplicate()
+				fill.append(Vector2(pts[pts.size() - 1].x, floor_y))
+				fill.append(Vector2(pts[0].x, floor_y))
+				Art.tri(self, fill, Color(col, 0.07))
 			_tube(pts, col, tube, 0.55 if crashed else 1.0)
 		if pts.size() > 0:
 			# The sun rides the tip of the curve: red, with a halo while it climbs.
