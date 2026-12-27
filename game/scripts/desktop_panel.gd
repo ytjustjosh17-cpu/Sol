@@ -35,7 +35,7 @@ func _init(title := "", flush := false) -> void:
 	col.add_child(hm)
 	header = HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
-	header.custom_minimum_size.y = 24
+	header.custom_minimum_size.y = 28
 	hm.add_child(header)
 	title_l = UI.label(title, Kit.fs_section(), UI.TEXT, true)
 	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL

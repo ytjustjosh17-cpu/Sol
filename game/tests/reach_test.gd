@@ -705,6 +705,10 @@ func _priceless() -> void:
 	var ep = main._pages[0]
 	ep._refresh()
 	await _settle(0.8)
+	g.away_unseen = false   # 1.13: Buy stands on the card after Claim
+	ep._away_kept = true
+	ep._refresh()
+	await _settle(0.8)
 	if ep._away_buy_btn.is_visible_in_tree() and ep._away_open_id == "":
 		await _took(ep._away_buy_btn, "Away card Buy", g.money_short(float(g.best_buy()[3])))
 	else:

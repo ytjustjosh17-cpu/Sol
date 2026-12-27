@@ -234,16 +234,16 @@ func _build_desk() -> void:
 	body.add_child(up)
 	_dk_owned = up
 	_dk_ups = DeskTable.new([
-		{"key": "name", "title": "Upgrade", "min": 86, "sortable": false},
-		{"key": "eff", "title": "Rent/h", "width": 106, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
-		{"key": "buy", "title": "", "width": 108, "align": "right", "sortable": false},
+		{"key": "name", "title": "Upgrade", "min": 122, "sortable": false},
+		{"key": "eff", "title": "Rent/h", "min": 64, "ratio": 1.6, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
+		{"key": "buy", "title": "", "width": 112, "align": "right", "sortable": false},
 	])
 	_dk_ups.selectable = false
 	up.body.add_child(_dk_ups)
 	for k in range(Data.IMPROVEMENTS.size()):
 		var kk := k
 		var b := DeskUI.button("", "secondary")
-		b.custom_minimum_size = Vector2(104, 28)
+		b.custom_minimum_size = Vector2(112, 32)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func(): _dk_improve(kk, b))
 		_dk_up_btns.append(b)
@@ -327,8 +327,10 @@ func _refresh_desk() -> void:
 		var eff := BusinessPage.change_text(_rent_without(k), rent_now, "", false)
 		if imps[k]:
 			cell = "Done"
+			if size.x < 440.0:
+				eff = "+" + Game.money_short(rent_now - _rent_without(k))
 		else:
-			eff = BusinessPage.change_text(rent_now, _rent_with(k), "", false)
+			eff = BusinessPage.change_text(rent_now, _rent_with(k), "", false) if size.x >= 440.0 else "+" + Game.money_short(_rent_with(k) - rent_now)   # a small window: the gain alone fits
 			var t := "Buy · " + Game.money_short(cost)   # the one price button form
 			if b.text != t:
 				b.text = t

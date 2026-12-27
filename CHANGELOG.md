@@ -1,5 +1,62 @@
 # Changelog
 
+## Last touches for 1.13
+
+- Tablets and phones held sideways: your cash no longer covers a company's units or the Rebirth map's buttons.
+- A pop-up card grabbed while it moves stops under your finger. Letting go after holding still no longer closes it.
+- A fast double tap on the away card's Buy no longer opens another page.
+- Bank on a phone held sideways: Lock is no longer half behind Close.
+- Sun Forge's grid stays still when you win on a small screen.
+- "Spend smart" has one name everywhere, and Compare lists who earns more and who earns less in bigger words.
+- Earn has one filled button at a time: Claim comes first.
+- Looking at a backup code no longer counts as saving one.
+- The website starts with Less motion if your device asks for it.
+
+## A calmer Earn, and one place for saves
+
+- The card for when you've been away shows the time, the money and one button. The rest is under Details.
+- Pages start higher up on phones.
+- Saves is now the one place to save your game or move it to another device.
+- The guide never covers a row.
+- Earn on the computer has less on it.
+
+## Clearer Business, Invest, Items and Bank
+
+- Business: upgrades take two lines, and companies say "Earning more" or "Earning less".
+- Business on a tablet has bigger pictures and words.
+- Invest: coins come sooner, and "You own" is first on a coin's page.
+- Items: the bonus is one row.
+- Bank: "paused" is said once.
+- Trade pop-ups have less small print. On the computer the big figure is what you get.
+
+## Tidier Rebirth, Goals and Rivals
+
+- What a rebirth takes is now short lists.
+- Daily gift boxes are bigger and tick only once claimed.
+- The Rebirth page on the computer has two cards, not five.
+- Records, Stats and Rivals are easier to read.
+- Plinko and Races fit the smallest phones.
+
+## My PC's apps fill the phone
+
+- On a phone, My PC's apps use the whole screen, with your cash at the top. Back closes them.
+- Studio, Mail, Crypto Miner and Camera are shorter. The rest is under Details or Show more.
+- In a small Stocks window on the computer, Buy and Sell are in sight straight away.
+
+## A smoother website
+
+- Loading shows "Loading Sol" and a percentage. If it gets stuck, there is a Try again button.
+- In a phone's browser, a typed trade amount now reaches the Buy button, and boxes stay above the keyboard.
+- Text size now works in more browser windows (barely on the smallest sideways phones).
+- A quiet note shows while your game is only saved in this browser.
+- Make a small window wider and Sol offers the computer layout.
+
+## Bigger text on the computer
+
+- Text is bigger everywhere on the computer: 16 for reading, nothing under 14. Rows and buttons are taller to match.
+- The bar at the top has more room, and the skyline is slimmer.
+- The ring that shows where the keyboard is stands out more.
+
 ## Casino games are easier to read
 
 - Chips, win, bet and Buy bonus each have their own space.
@@ -8,6 +65,8 @@
 - On a computer the casino panel is much shorter. Keys are in Rules.
 - "Place your bets" no longer covers the table.
 - On small phones the main button stays on screen in every game.
+
+Released as v1.12.27.
 
 ## A clearer daily wheel
 

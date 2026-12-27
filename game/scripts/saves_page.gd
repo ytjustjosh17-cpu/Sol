@@ -1,6 +1,8 @@
 class_name SavesPage
 extends Page
-## Settings > Saves (1.8): up to Game.SLOT_MAX games on this device, each a
+## Saves (1.8; the one place for saving and moving since 1.13, from Profile
+## and Settings): another device first (the cloud code, a code from
+## elsewhere, a backup code), then up to Game.SLOT_MAX games here, each a
 ## whole game of its own, and the older copies of the open game. Open,
 ## rename, start a new game in an empty slot (confirmed), delete one that
 ## isn't open (confirmed; it can come back once). Restoring an older copy
@@ -11,47 +13,41 @@ var _copies: VBoxContainer
 var _cloud_card: VBoxContainer   # 1.9: cloud save (hidden until there is a server)
 
 
-const WEB_NOTE := " In a browser, games live in this browser: clearing its site data deletes them. Save to cloud or to a file to keep one safe."
-
-
 func _init() -> void:
 	super("Saves", true)
 
 
 func build() -> void:
-	var intro := UI.label(("Up to %d games on this device. Each is a whole game of its own." % Game.SLOT_MAX) + (WEB_NOTE if WebHost.on() else ""), Kit.fs_secondary(), UI.sub())
-	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(intro)
-	# 1.10 A5: a linked game's cloud rows come first (they were below the fold).
-	var cloud_first := CloudSave.on() and (not CloudSync.link().is_empty() or CloudSync.last_code() != "")   # (or a lost game waits there)
-	# A phone or tablet: Games on the left, the copies (and file, cloud) on
-	# the right when wide (one stretched column read thin); one column on a
-	# phone, the same as before. A computer keeps its one column.
+	# A phone or tablet: another device and Games on the left, the copies (and
+	# a file) on the right when wide; one column on a phone and a computer.
 	var outer := body
 	var tc: TwoCol = null
 	if not Kit.desktop:
 		tc = TwoCol.new()
 		outer.add_child(tc)
 		body = tc.left
-	if cloud_first:
-		_cloud_rows()
+	_cloud_rows()
 	section("Games")
+	_note("Up to %d here, each a whole game of its own." % Game.SLOT_MAX)
 	_slots = card()
 	if tc != null:
 		body = tc.right
 	section("Older copies of this game")
-	var note := UI.label("Sol keeps copies itself. None can undo a bet, trade or upload.", Kit.fs_secondary(), UI.sub())
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(note)
+	_note("Sol keeps copies itself. None can undo a bet, trade or upload.")
 	_copies = card()
 	if WebHost.on():
 		_file_rows()
-	if CloudSave.on() and not cloud_first:
-		_cloud_rows()
 	body = outer
 	_fill()
 	Game.game_reset.connect(_fill)
 	Game.game_reset.connect(_cloud_fill)   # each game has its own code: never the last game's under this one
+
+
+func _note(t: String) -> Label:
+	var l := UI.label(t, Kit.fs_secondary(), UI.sub())
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(l)
+	return l
 
 
 func _fill() -> void:
@@ -164,15 +160,13 @@ static func _file_loaded(text: String) -> void:
 # One code follows the game (CloudSync): the page shows it, saves now, keeps
 # it up to date, and restores from another code. The sheets are static so
 # Profile and the first-run guide open the same ones.
-const CLOUD_NOTE := "Your game online for %d days under one code. Type the code on another phone, PC or browser to carry on there. No account."
-const CLOUD_NOTE_PHONE := "One code carries your game to another phone, PC or browser for %d days. No account."   # shorter on a phone
+const CLOUD_NOTE := "One code carries your game to another phone, PC or browser. It lasts %d days unused. No account."
+var _dev_note: Label
 
 
 func _cloud_rows() -> void:
-	section("Cloud")
-	var note := UI.label((CLOUD_NOTE if Kit.desktop else CLOUD_NOTE_PHONE) % CloudSave.DAYS, Kit.fs_secondary(), UI.sub())
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(note)
+	section("Another device")
+	_dev_note = _note("")
 	_cloud_card = card()
 	_cloud_fill()
 	if CloudSync.me != null:
@@ -185,6 +179,40 @@ func _cloud_fill() -> void:
 	for c in _cloud_card.get_children():
 		c.queue_free()
 	var l := CloudSync.link()
+	_dev_note.text = WebHost.ONLY_HERE_LONG if WebHost.on() and l.is_empty() else (CLOUD_NOTE % CloudSave.DAYS if CloudSave.on() else "A backup code carries your game to another phone, PC or browser.")
+	if CloudSave.on():
+		_cloud_own(l)
+	var dn := Row.new("download", "", true)
+	dn.name = "CloudRestore"
+	dn.set_texts("Get a game here", "Type or paste a code")
+	_wrap(dn)
+	dn.pressed.connect(MoveDevice.get_sheet)
+	_cloud_card.add_child(dn)
+	separator(_cloud_card)
+	# A backup code works with no cloud. Its age warns only while nothing else keeps the game.
+	var bk := Row.new("copy", "", true)
+	bk.name = "BackupCode"
+	bk.set_texts("Backup code", SettingsPage.backup_words())
+	_wrap(bk)
+	bk.sub_l.add_theme_color_override("font_color", UI.WARN if SettingsPage.backup_old() and not bool(l.get("auto", false)) else UI.sub())
+	bk.pressed.connect(func():
+		Kit.tick()
+		MoveDevice.backup_sheet(""))
+	_cloud_card.add_child(bk)
+	_backup_row = bk
+
+
+var _backup_row: Row
+
+
+func refresh() -> void:
+	if is_instance_valid(_backup_row) and _backup_row.sub_l.text != SettingsPage.backup_words():
+		_backup_row.set_texts("Backup code", SettingsPage.backup_words())
+		_backup_row.sub_l.add_theme_color_override("font_color", UI.sub())
+
+
+func _cloud_own(l: Dictionary) -> void:
+	## This game's own cloud code: what needs an answer, save now, keep it up to date.
 	if not CloudSync.conflict().is_empty():
 		# 1.10 D1: another device saved newer play; nothing is replaced until the player picks.
 		var ch := Row.new("update", "", true)
@@ -235,11 +263,6 @@ func _cloud_fill() -> void:
 			CloudSync.set_auto(sw.on))
 		_cloud_card.add_child(sw_row)
 	separator(_cloud_card)
-	var dn := Row.new("download", "", true)
-	dn.name = "CloudRestore"
-	dn.set_texts("Restore from cloud", "Type a code")
-	dn.pressed.connect(func(): code_sheet())
-	_cloud_card.add_child(dn)
 
 
 static func _cloud_busy() -> bool:
@@ -268,7 +291,7 @@ static func save_sheet() -> void:
 			return
 		if not ok:
 			Kit.haptic("error")
-			Kit.sheet("Cloud save", value, [{"text": "OK", "style": "primary"}])
+			MoveDevice.backup_sheet(value)   # offline: the backup code still works
 			return
 		Kit.haptic("success")
 		var shown := CloudSave.pretty(value)
@@ -276,13 +299,21 @@ static func save_sheet() -> void:
 		if fresh != "":
 			CloudSync._set_renewed(CloudSync._sec(), false)
 			CloudSync.me.changed.emit()
-		Kit.sheet("Your cloud code", "%s\n%sType it on another phone, PC or browser to carry on there. Sol keeps it up to date by itself. Anyone with this code can load this game, so keep it to yourself." % [shown, fresh], [
-			{"text": "Copy code", "style": "primary", "call": func():
-				DisplayServer.clipboard_set(shown)
-				Kit.toast("Copied")},
-			{"text": "Done", "style": "secondary"},
-		])):
+		code_card(shown, fresh)):
 		Kit.toast("Saving to cloud…")
+
+
+static func code_card(shown: String, fresh := "") -> void:
+	## The code, big, with where to type it.
+	var big := UI.label(shown, Kit.fs_figure(), UI.TEXT)
+	big.name = "CloudCode"
+	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Kit.sheet("Your cloud code", "%sOn the other device: %s. Anyone with this code can load this game, so keep it to yourself.%s" % [fresh, MoveDevice.GET_AT, MoveDevice._stays()], [
+		{"text": "Copy code", "style": "primary", "call": func():
+			DisplayServer.clipboard_set(shown)
+			Kit.toast("Copied")},
+		{"text": "Done", "style": "secondary"},
+	], true, big)
 
 
 static func late_words(ok: bool, value: String) -> String:

@@ -135,8 +135,8 @@ func build() -> void:
 	_park.visible = false
 	if only < 0:
 		# The Invest tab: Property, and a card each for the apps.
-		# Shares and Crypto: the app's card on the left; wide, the My PC row
-		# moves beside it (_fit_cols), so the page is not one column on a tablet.
+		# Shares and Crypto: the app's card on the left; wide, the prices
+		# move beside it (_fit_cols), so the page is not one column on a tablet.
 		var sb0 := _half(tc.left)
 		sb0.add_child(_pc_card(0))
 		var sr0 := _half(tc.right)
@@ -354,14 +354,17 @@ func _fit_cols(_l := false) -> void:
 	_tc.add_theme_constant_override("separation", 20 if _two else 12)
 	_place_pills()
 	for pad in _head_pads:
-		(pad as Control).visible = Kit.wide
+		(pad as Control).visible = Kit.wide or hosted()   # an app window: the rows are inset there too
 	for c in _pc_cards.values():
-		# Wide: the My PC row beside the app's card; narrow: under it.
-		var rc: Control = c["rc"]
+		# Wide: the My PC row or the prices beside the app's card; narrow: under it.
+		if not c.has("side"):
+			continue
 		var to: Control = c["side"] if _two else c["box"]
-		if c.has("side") and rc.get_parent() != to:
-			rc.get_parent().remove_child(rc)
-			to.add_child(rc)
+		for k in ["rc", "list"]:
+			var part: Control = c[k]
+			if part.get_parent() != to:
+				part.get_parent().remove_child(part)
+				to.add_child(part)
 	_tidy_cols()
 	if was != _two and _seg != null and _views.size() == 3:
 		refresh()
@@ -431,7 +434,7 @@ func _head(parent: Control, text: String) -> Label:
 	var pad := Control.new()
 	pad.custom_minimum_size = Vector2(8, 0)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad.visible = Kit.wide
+	pad.visible = Kit.wide or hosted()
 	h.add_child(pad)
 	_head_pads.append(pad)
 	var l := UI.label(text, UI.FS_BODY, UI.TEXT, true)
@@ -979,8 +982,9 @@ func _refresh_prop_lock() -> void:
 
 func _pc_card(tab: int) -> Control:
 	## Shares or Crypto on the Invest tab: they live in an app on the PC now.
-	## The app's icon and name, what you hold, and one button that opens it
-	## (or buys the PC first); under it a row to the PC itself.
+	## Installed: only what you hold and the button that opens the app, so the
+	## prices under it come sooner. Before that: the app's icon and name, what
+	## is missing, the button (it buys the PC first) and a row to the PC itself.
 	var app := String(TAB_APP[tab])
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
@@ -1008,10 +1012,9 @@ func _pc_card(tab: int) -> Control:
 	var worth := UI.display("", UI.FS_FIGURE)
 	worth.name = "Worth"
 	wv.add_child(worth)
-	var b := UI.primary_btn("Open in My PC")
+	var b := button("Open in My PC", false)   # outlined: the rows below buy here too
 	b.name = "OpenApp"
 	b.pressed.connect(func(): _on_pc_card(tab, b))
-	Kit.press_fx(b)
 	sp.add_child(b)
 	var rc := card(box)
 	var r := Row.new("desktop")
@@ -1024,7 +1027,7 @@ func _pc_card(tab: int) -> Control:
 	var lc := card(box)
 	lc.get_parent().name = "MarketList"
 	var rows := {}
-	_pc_cards[tab] = {"rows_in": lc, "line": line, "btn": b, "row": r, "worth": worth, "rc": rc.get_parent(), "box": box, "list": lc.get_parent(), "rows": rows}
+	_pc_cards[tab] = {"rows_in": lc, "head": h, "line": line, "btn": b, "row": r, "worth": worth, "rc": rc.get_parent(), "box": box, "list": lc.get_parent(), "rows": rows}
 	return box
 
 
@@ -1058,23 +1061,24 @@ func _refresh_pc_card(tab: int) -> void:
 	var v := Game.book_value(Game.shares) if tab == 0 else Game.book_value(Game.coins)
 	worth.text = Game.money(v)
 	worth.get_parent().visible = v > 0.0
-	r.visible = Game.pc_owned()
+	var ready := Game.app_installed(app)
+	(c["head"] as Control).visible = not ready
+	r.visible = Game.pc_owned() and not ready   # installed: the button opens the PC
 	(c["rc"] as Control).visible = r.visible   # no empty card (wide, it has a column of its own)
 	if not Game.pc_owned():
-		line.text = "Needs a PC · %s" % Game.money_short(Game.pc_price())
+		line.text = "Trade on a PC" if Game.can_buy_pc() else "Trade on a PC. Tap the tower to save up."   # its price is on the button
 		b.text = "Buy a PC · %s" % Game.money_short(Game.pc_price())
 		Page.set_enabled(b, Game.can_buy_pc())
 	else:
 		var p := Game.app_installing(app)
-		if Game.app_installed(app):
-			# The rows below buy here too, so the app is one way, not the only one.
-			line.text = ("Buy and sell shares" if tab == 0 else "Buy, sell and lock coins") + " below or on your PC"
+		if ready:
+			line.text = ""
 		elif p >= 0.0:
 			line.text = "Installing · %d%% · %s left" % [int(p * 100.0), UI.dur(Game.app_install_left_s(app))]
 		else:
 			line.text = "Not installed · %s in App Installer" % Game.money_short(Game.app_price(app))
 		b.text = "Open in My PC"
-		Page.set_enabled(b, true)
+		Page.set_enabled(b, true, not ready)
 	_refresh_market_list(tab, c)
 	var apps := 0
 	for a in Data.PC_APPS:
@@ -1131,7 +1135,10 @@ func _fill_market_row(tab: int, r: Row, it: Array) -> void:
 	var held := Game.holding(Game.shares, sym) if tab == 0 else Game.holding(Game.coins, sym) + Game.staked(sym)
 	var tail := ("Pays %s a day" % AssetDetail.pct_text(AssetDetail.div_pct_day(sym))) if tab == 0 else swing_text(sym)
 	var alts: Array
-	if held > 0.0:
+	if tab == 2:
+		# A coin's ticker is on its page; here its line says how far it swings.
+		alts = [tail] if held <= 0.0 else ["%s · %s owned" % [tail, qty_short(held)], "%s owned" % qty_short(held)]
+	elif held > 0.0:
 		var q := qty_short(held)
 		alts = ["%s · %s · %s owned" % [sym, tail, q], "%s · %s owned" % [sym, q], "%s owned" % q]
 	else:
@@ -1533,13 +1540,13 @@ func _build_desk() -> void:
 	_dk_mine = DeskPanel.new("Yours", true)
 	_dk_news = DeskPanel.new("News", true)
 	var all_news := DeskUI.button("All news", "plain", "Every headline that moved a price")
-	all_news.custom_minimum_size.y = 28
+	all_news.custom_minimum_size.y = 32
 	all_news.pressed.connect(func():
 		push_page.emit(NewsPage.new({0: 1, 2: 2}.get(_seg.index, 0))))
 	_dk_news.header_right.add_child(all_news)
 	_dk_news_t = DeskTable.new([
 		{"key": "head", "title": "Headline", "sortable": false},
-		{"key": "move", "title": "Move", "width": 92, "align": "right", "sortable": false},
+		{"key": "move", "title": "Move", "width": 106, "align": "right", "sortable": false},
 	])
 	_dk_news_t.selectable = false
 	# A headline wraps to two lines instead of an ellipsis; only that row grows (_dk_fit_news).
@@ -1553,12 +1560,12 @@ func _build_desk() -> void:
 	# Grouped by home: the home's name once, its upgrades under it, so the
 	# names keep their room (a Home column cut both to "Back Row Ter...").
 	_dk_pups_t = DeskTable.new([
-		{"key": "name", "title": "Upgrade", "min": 120, "sortable": false},
-		{"key": "gain", "title": "Rent/h", "width": 64, "align": "right", "sortable": false, "tip": "What it adds to that home's rent an hour"},
-		{"key": "cost", "title": "Cost", "width": 64, "align": "right", "sortable": false},
+		{"key": "name", "title": "Upgrade", "min": 138, "sortable": false},
+		{"key": "gain", "title": "Rent/h", "width": 74, "align": "right", "sortable": false, "tip": "What it adds to that home's rent an hour"},
+		{"key": "cost", "title": "Cost", "width": 74, "align": "right", "sortable": false},
 	])
 	_dk_pups_more = DeskUI.button("Show all", "plain")
-	_dk_pups_more.custom_minimum_size.y = 28
+	_dk_pups_more.custom_minimum_size.y = 32
 	_dk_pups_more.pressed.connect(func():
 		_dk_pups_all = not _dk_pups_all
 		_dk_refresh_pups())
@@ -1622,42 +1629,42 @@ func _dk_cols(tab: int, level: int) -> Array:
 		0:
 			# Wide: the name keeps its own width and the ticker sits right beside
 			# it (the spare room goes after the ticker, not between the two).
-			c.append({"key": "name", "title": "Company", "min": 120, "semibold": true, "width": _dk_name_w(Data.STOCKS) if full else 0})
+			c.append({"key": "name", "title": "Company", "min": 138, "semibold": true, "width": _dk_name_w(Data.STOCKS) if full else 0})
 			if full:
-				c.append({"key": "tick", "title": "Ticker", "width": 60})
-				c.append({"key": "sector", "title": "Sector", "width": 84} if spark else {"key": "sector", "title": "Sector", "min": 80})
+				c.append({"key": "tick", "title": "Ticker", "width": 70})
+				c.append({"key": "sector", "title": "Sector", "width": 96} if spark else {"key": "sector", "title": "Sector", "min": 92})
 				# The spare room: the last 7 days as a small line (sorts by the week's move).
 				if spark:
-					c.append({"key": "spark", "title": "7 days", "min": 96, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
-			c.append({"key": "price", "title": "Price", "width": 92, "align": "right"})
-			c.append({"key": "ch", "title": "1D", "width": 80, "align": "right", "tip": "How far the price moved in the last day"})
+					c.append({"key": "spark", "title": "7 days", "min": 110, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
+			c.append({"key": "price", "title": "Price", "width": 106, "align": "right"})
+			c.append({"key": "ch", "title": "1D", "width": 92, "align": "right", "tip": "How far the price moved in the last day"})
 			if mid:
-				c.append({"key": "pays", "title": "Pays/day", "width": 84, "align": "right", "tip": "Dividends a day as a share of today's price, paid every hour"})
+				c.append({"key": "pays", "title": "Pays/day", "width": 96, "align": "right", "tip": "Dividends a day as a share of today's price, paid every hour"})
 			if full:
-				c.append({"key": "held", "title": "Holding", "width": 84, "align": "right"})
-			c.append({"key": "val", "title": "Value", "width": 88, "align": "right", "tip": "What your shares are worth now"})
+				c.append({"key": "held", "title": "Holding", "width": 96, "align": "right"})
+			c.append({"key": "val", "title": "Value", "width": 102, "align": "right", "tip": "What your shares are worth now"})
 		1:
-			c.append({"key": "name", "title": "Property", "min": 120, "semibold": true})
+			c.append({"key": "name", "title": "Property", "min": 138, "semibold": true})
 			if mid:
-				c.append({"key": "place", "title": "Where", "min": 90, "ratio": 0.8})
-			c.append({"key": "price", "title": "Price", "width": 88, "align": "right", "tip": "What it costs (yours: what it is worth now)"})
-			c.append({"key": "rent", "title": "Rent/h", "width": 84, "align": "right"})
+				c.append({"key": "place", "title": "Where", "min": 104, "ratio": 0.8})
+			c.append({"key": "price", "title": "Price", "width": 102, "align": "right", "tip": "What it costs (yours: what it is worth now)"})
+			c.append({"key": "rent", "title": "Rent/h", "width": 96, "align": "right"})
 			if full:
-				c.append({"key": "back", "title": "Pays back", "width": 84, "align": "right", "tip": "Price divided by rent: how long the rent takes to pay for it"})
-			c.append({"key": "state", "title": "Status", "width": 104, "align": "right"})
+				c.append({"key": "back", "title": "Pays back", "width": 96, "align": "right", "tip": "Price divided by rent: how long the rent takes to pay for it"})
+			c.append({"key": "state", "title": "Status", "width": 120, "align": "right"})
 		_:
-			c.append({"key": "name", "title": "Coin", "min": 110, "semibold": true, "width": _dk_name_w(Data.COINS) if full else 0})
+			c.append({"key": "name", "title": "Coin", "min": 126, "semibold": true, "width": _dk_name_w(Data.COINS) if full else 0})
 			if full:
-				c.append({"key": "tick", "title": "Ticker", "width": 60} if spark else {"key": "tick", "title": "Ticker", "min": 60})
+				c.append({"key": "tick", "title": "Ticker", "width": 70} if spark else {"key": "tick", "title": "Ticker", "min": 70})
 				if spark:
-					c.append({"key": "spark", "title": "7 days", "min": 96, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
-			c.append({"key": "price", "title": "Price", "width": 100, "align": "right"})
-			c.append({"key": "ch", "title": "1D", "width": 80, "align": "right", "tip": "How far the price moved in the last day"})
+					c.append({"key": "spark", "title": "7 days", "min": 110, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
+			c.append({"key": "price", "title": "Price", "width": 116, "align": "right"})
+			c.append({"key": "ch", "title": "1D", "width": 92, "align": "right", "tip": "How far the price moved in the last day"})
 			if mid:
-				c.append({"key": "risk", "title": "Risk", "width": 96, "align": "right", "tip": "How much the price typically moves in a day"})
+				c.append({"key": "risk", "title": "Risk", "width": 110, "align": "right", "tip": "How much the price typically moves in a day"})
 			if full:
-				c.append({"key": "held", "title": "Holding", "width": 84, "align": "right", "tip": "Free and locked together"})
-			c.append({"key": "val", "title": "Value", "width": 88, "align": "right"})
+				c.append({"key": "held", "title": "Holding", "width": 96, "align": "right", "tip": "Free and locked together"})
+			c.append({"key": "val", "title": "Value", "width": 102, "align": "right"})
 	return c
 
 
@@ -1712,13 +1719,13 @@ func _dk_build_tables() -> void:
 		if _dk_mine_t != null:
 			_dk_mine_t.get_parent().remove_child(_dk_mine_t)
 			_dk_mine_t.queue_free()
-		var mc: Array = [{"key": "name", "title": "Name", "min": 90, "semibold": true}]
+		var mc: Array = [{"key": "name", "title": "Name", "min": 104, "semibold": true}]
 		if tab == 1:
-			mc.append({"key": "rent", "title": "Rent/h", "width": 76, "align": "right"})
-			mc.append({"key": "val", "title": "Value", "width": 80, "align": "right"})
+			mc.append({"key": "rent", "title": "Rent/h", "width": 88, "align": "right"})
+			mc.append({"key": "val", "title": "Value", "width": 92, "align": "right"})
 		else:
-			mc.append({"key": "val", "title": "Value", "width": 72, "align": "right"})
-			mc.append({"key": "pl", "title": "Profit", "width": 68, "align": "right", "tip": "What it is worth now, less what you paid"})
+			mc.append({"key": "val", "title": "Value", "width": 84, "align": "right"})
+			mc.append({"key": "pl", "title": "Profit", "width": 78, "align": "right", "tip": "What it is worth now, less what you paid"})
 		_dk_mine_t = DeskTable.new(mc, "val", false)
 		_dk_mine_t.name = "MineTable"
 		_dk_mine_t.selectable = false

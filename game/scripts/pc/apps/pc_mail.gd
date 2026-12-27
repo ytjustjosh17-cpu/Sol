@@ -10,6 +10,10 @@ extends AppWindow
 ## ended deals and the notes away. The notes are made from the channel as it
 ## is (the first upload, video pay, merch, each award); a deleted one stays
 ## gone (Game.delete_note).
+## 1.13: each fact once. The sender's line says how a deal stands, the line
+## under the request only the time left, and Claim alone names the money. Offers,
+## deals and money to claim always show; past three finished emails or three
+## notes the rest wait behind Show more.
 
 var deals_cap: Label
 var deals_box: VBoxContainer
@@ -17,6 +21,12 @@ var none_l: Label
 var notes_cap: Label
 var notes_box: VBoxContainer
 var clear_b: Button
+const SHOW_FEW := 3    # finished emails, and notes, before Show more
+
+var old_b: Button      # Show more under the deals (finished ones only)
+var notes_b: Button    # the same under the notes
+var _all_old := false
+var _all_notes := false
 var _sig := ""
 var _notes_sig := ""
 var _rows := {}   # sponsor id -> {left, accept, decline, claim, delete}
@@ -50,6 +60,12 @@ func build_app() -> void:
 	deals_box = VBoxContainer.new()
 	deals_box.add_theme_constant_override("separation", 10)
 	content.add_child(deals_box)
+	old_b = VidKit.show_btn("ShowOld")
+	old_b.pressed.connect(func():
+		Kit.tick()
+		_all_old = not _all_old
+		refresh_app())
+	content.add_child(old_b)
 	none_l = AppWindow.line("", UI.sub())
 	content.add_child(none_l)
 	notes_cap = VidKit.caption("Notes")
@@ -57,6 +73,12 @@ func build_app() -> void:
 	notes_box = VBoxContainer.new()
 	notes_box.add_theme_constant_override("separation", 0)
 	content.add_child(notes_box)
+	notes_b = VidKit.show_btn("ShowNotes")
+	notes_b.pressed.connect(func():
+		Kit.tick()
+		_all_notes = not _all_notes
+		refresh_app())
+	content.add_child(notes_b)
 
 
 static func notes() -> Array:
@@ -100,22 +122,20 @@ static func offer_text(sp: Dictionary) -> String:
 
 
 static func state_text(sp: Dictionary) -> String:
-	## The line under an email: the time left, or how it stands.
+	## The line under an email: the time left or a word more ("" when the
+	## sender's line and Claim say it all). How it stands is subject()'s.
 	var id := int(sp["id"])
 	match String(sp.get("state", "")):
 		"offer":
 			return "Answer within %s." % UI.dur(Game.sponsor_left_s(id))
 		"deal":
-			var w := wants_text(sp)
-			return "Deal on: %s within %s." % [w.substr(0, 1).to_lower() + w.substr(1), UI.dur(Game.sponsor_left_s(id))]
+			return "%s left to upload it." % UI.dur(Game.sponsor_left_s(id))
 		"up":
 			return "Uploading. Claim the money once it is live."
-		"ready":
-			return "Ready to claim: %s." % Game.money_short(float(sp.get("got", 0.0)))
 		"done":
-			return "Claimed. Thank you for the video."
+			return "Thank you for the video."
 		"gone":
-			return "This deal ended. No harm done."
+			return "No harm done."
 	return ""
 
 
@@ -132,19 +152,40 @@ static func subject(sp: Dictionary) -> String:
 	return "New offer"
 
 
+static func shown(list: Array, every: bool) -> Array:
+	## The emails that show: every one that waits for you, and the newest
+	## SHOW_FEW finished ones (all after Show more).
+	var old := 0
+	var out: Array = []
+	for sp in list:
+		if String(sp.get("state", "")) in ["done", "gone"]:
+			old += 1
+			if old > SHOW_FEW and not every:
+				continue
+		out.append(sp)
+	return out
+
+
 func refresh_app() -> void:
 	if deals_box == null:
 		return
 	var list: Array = Game.sponsors().duplicate()
 	list.reverse()   # newest first
+	var all_n := list.size()
+	list = shown(list, _all_old)
+	old_b.visible = _all_old and all_n > shown(list, false).size() or list.size() < all_n
+	old_b.text = "Show less" if _all_old else "Show more"
 	var sig := str(list.map(func(sp): return "%d%s" % [int(sp["id"]), String(sp.get("state", ""))]))
 	if sig != _sig:
 		_sig = sig
 		for c in deals_box.get_children():
 			c.queue_free()
 		_rows.clear()
+		var filled := false   # one filled button: the first Claim
 		for sp in list:
-			deals_box.add_child(_deal(sp))
+			var ready := String(sp.get("state", "")) == "ready"
+			deals_box.add_child(_deal(sp, ready and not filled))
+			filled = filled or ready
 	deals_box.visible = not list.is_empty()
 	none_l.visible = list.is_empty()
 	none_l.text = "No offers yet." if Game.monetised() else "No offers yet. Brands write from %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN))
@@ -152,7 +193,12 @@ func refresh_app() -> void:
 		var r: Dictionary = _rows.get(int(sp["id"]), {})
 		if not r.is_empty():
 			(r["left"] as Label).text = state_text(sp)
+			(r["left"] as Label).visible = (r["left"] as Label).text != ""
 	var ns := notes()
+	notes_b.visible = ns.size() > SHOW_FEW
+	notes_b.text = "Show less" if _all_notes else "Show more"
+	if not _all_notes:
+		ns = ns.slice(0, SHOW_FEW)
 	notes_cap.visible = not ns.is_empty()
 	var nsig := str(ns)
 	if nsig != _notes_sig:
@@ -212,7 +258,8 @@ func _del_btn(act: Callable) -> Button:
 	return b
 
 
-func _deal(sp: Dictionary) -> Control:
+func _deal(sp: Dictionary, lead := false) -> Control:
+	## `lead`: its Claim is the window's one filled button.
 	var id := int(sp["id"])
 	var st := String(sp.get("state", ""))
 	var col := VidKit.card()
@@ -220,14 +267,14 @@ func _deal(sp: Dictionary) -> Control:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	col.add_child(top)
-	var from := UI.label("%s · %s" % [String(sp["from"]) if String(sp["from"]) != "" else "A sponsor", subject(sp)], Kit.fs_caption(), UI.sub(), st == "ready")
+	var from := UI.label("%s · %s" % [String(sp["from"]) if String(sp["from"]) != "" else "A sponsor", subject(sp)], Kit.fs_caption(), UI.sub(), st in ["ready", "deal"])
 	from.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	from.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	top.add_child(from)
 	var del := _del_btn(func(): _delete(id))
 	top.add_child(del)
 	col.add_child(AppWindow.line(offer_text(sp), UI.TEXT if st in ["offer", "deal", "up", "ready"] else UI.sub(), Kit.fs_body()))
-	var left := AppWindow.line(state_text(sp), UI.TEXT if st == "ready" else UI.sub(), Kit.fs_caption())
+	var left := AppWindow.line(state_text(sp), UI.sub(), Kit.fs_secondary() if st in ["offer", "deal"] else Kit.fs_caption())
 	left.name = "Left"
 	col.add_child(left)
 	var row := {"left": left, "delete": del}
@@ -261,7 +308,7 @@ func _deal(sp: Dictionary) -> Control:
 		row["accept"] = acc
 		row["decline"] = dec
 	elif st == "ready":
-		var cl := VidKit.act_btn("Claim %s" % Game.money_short(float(sp.get("got", 0.0))), true)
+		var cl := VidKit.act_btn("Claim %s" % Game.money_short(float(sp.get("got", 0.0))), lead)
 		cl.name = "Claim"
 		cl.pressed.connect(func():
 			if not BusinessPage.once(self):

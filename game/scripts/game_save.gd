@@ -3228,6 +3228,8 @@ func load_game() -> void:
 	if d.is_empty():
 		if not save_blocked and load_notice == "":
 			GameLog.info("save", "No save found, new game")
+			if WebHost.calm():
+				reduce_motion = true   # a first visit starts as the browser is set; Settings changes it
 		_load_whole = true
 		_init_market()
 		recalc()

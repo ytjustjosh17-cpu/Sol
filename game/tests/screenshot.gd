@@ -256,10 +256,10 @@ func _run() -> void:
 		await create_timer(0.8).timeout
 		await _shot("23u_no_cloud_sheet")
 		CloudSync.forget()
-		# 1.12 Move to another device: the move code, the backup code, the box.
+		# 1.12 Another device: the cloud code, the backup code, the box.
 		root.get_node("Kit").close_top()
 		await create_timer(0.5).timeout
-		MoveDevice._code_sheet("ABCDE-12345")
+		SavesPage.code_card("ABCDE-12345")
 		await create_timer(0.8).timeout
 		await _shot("23t_move_code")
 		root.get_node("Kit").close_top()
@@ -747,7 +747,7 @@ func _run() -> void:
 		await create_timer(0.4).timeout
 		await _shot("23a_settings_smart")
 		_top().scroll.scroll_vertical = 0
-	_top()._on_backup_menu()
+	MoveDevice.backup_sheet("")
 	await _shot("23b_backup")
 	if _desk() and _top().has_method("show_tab"):
 		_top().show_tab(0)

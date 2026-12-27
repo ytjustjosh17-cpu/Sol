@@ -618,7 +618,9 @@ func _run() -> void:
 	_ok(pp3._rank_l.text == String(g.rank_title()["title"]) and pp3._show_box.get_child_count() == Data.SHOWCASE_MAX and pp3._days_row.title_l.text == "Days played", "profile: rank title, four showcase slots and days played")
 	await _company_double_taps(g, main)
 	await _casino_edge(g, main)
+	await _title_row(g, main)
 	await _top_strip(g, main)
+	await _sheet_drag(g, main)
 	await _guide_on_pages(g, main)
 	await _guide_rings(g, main)
 	await _capped_miner(g, main)
@@ -751,25 +753,39 @@ func _kit_button(kit, words: String) -> Button:
 
 
 func _move_taps(g, main) -> void:
-	## 1.12 Move to another device: a wobbly tap on Profile's row opens one
-	## picker; Get a game here takes a pasted code and asks before replacing;
+	## Saves (1.13; Move to another device from 1.12): a wobbly tap on Profile's
+	## row opens the one page; Get a game here takes a pasted code and asks before replacing;
 	## Cancel keeps the game.
 	var kit = root.get_node("Kit")
 	await _settle(main)
 	main.show_page(4)
 	await create_timer(0.6).timeout
-	var row: Control = main.page(4).find_child("MoveRow", true, false)
-	_ok(row != null and row.is_visible_in_tree(), "move: Profile has a Move to another device row")
+	var row: Control = main.page(4).find_child("Saves", true, false)
+	_ok(row != null and row.is_visible_in_tree() and main.page(4).find_child("MoveRow", true, false) == null, "saves: Profile has one row for saving and moving, Saves")
 	if row == null:
 		return
 	await _bring(main.page(4).scroll, row)
 	await double_tap(row.get_global_rect().get_center())
 	await create_timer(0.5).timeout
-	_ok(kit._stack.size() == 1, "move: a double tap on the row opens one picker (%d)" % kit._stack.size())
+	_ok(main._stack.size() == 1 and main._stack.back() is SavesPage, "saves: a double tap on the row opens one page (%d)" % main._stack.size())
+	if main._stack.is_empty():
+		return
+	var sv = main._stack.back()
 	var code: String = g.short_code()
 	var cash0: float = g.cash
-	var get_b := _kit_button(kit, "Get a game here")
-	_ok(get_b != null, "move: the picker offers Get a game here")
+	var get_b: Control = sv.find_child("CloudRestore", true, false)
+	var bk: Control = sv.find_child("BackupCode", true, false)
+	_ok(get_b != null and bk != null and get_b.global_position.y < sv.find_child("Slot1", true, false).global_position.y, "saves: another device comes first (a game from elsewhere, a backup code), then the games")
+	await _wobble_tap(bk.get_global_rect().get_center())
+	await create_timer(0.5).timeout
+	var copy_b: Button = _kit_button(kit, "Copy code")
+	_ok(copy_b != null and (bk as Row).sub_l.text != "Last backup: today", "saves: Backup code opens the code; opening it alone is no backup (%s)" % (bk as Row).sub_l.text)
+	if copy_b != null:
+		copy_b.pressed.emit()
+	await create_timer(0.5).timeout
+	_ok((bk as Row).sub_l.text == "Last backup: today", "saves: copying the code is the backup, and its row says when (%s)" % (bk as Row).sub_l.text)
+	kit.close_top()
+	await create_timer(0.5).timeout
 	if get_b == null:
 		await _settle(main)
 		return
@@ -1012,6 +1028,13 @@ func _small_extra(g, main) -> void:
 	var tray: float = earn._auto_btn.get_global_rect().end.y
 	_ok(earn._away.visible and tray <= nav_top + 1.0, "small: the away card leaves the tray above the tab bar (ends %.0f, bar %.0f)" % [tray, nav_top])
 	# Its details sheet has every line, and the away limit keeps its minutes.
+	var det: Button = earn._away_more_b
+	_ok(det.is_visible_in_tree() and det.size.y >= 47.0 and det.size.x >= 47.0, "small: the away card has a Details target (%s)" % det.size)
+	_ok([earn._away_title, earn._away_body, det, earn._away_btn].all(func(x): return x.is_visible_in_tree()) and not earn._away_buy_btn.is_visible_in_tree(), "small: its face is the time, the money and one button")
+	await double_tap(det.get_global_rect().get_center())
+	await create_timer(0.5).timeout
+	_ok(kit._stack.size() == 1 and _says_all(kit._stack.back()["root"]).contains("the away limit") and g.away_unseen, "small: Details opens one sheet with the away limit (%d)" % kit._stack.size())
+	await _settle(main)
 	_ok(earn._away_more.contains("Locked coins") or not g.away_parts.get("staking", 0.0) >= 1.0, "small: the away details list every line (%s)" % earn._away_more.replace("\n", " / "))
 	_ok(earn.cap_words(10.25) == "10h 15m" and earn.cap_line(10.25).contains("10h 15m"), "away limit: 10.25 h reads 10h 15m (%s)" % earn.cap_words(10.25))
 	g.away_unseen = false
@@ -1149,6 +1172,9 @@ func _guide_on_pages(g, main) -> void:
 	main.push(bd)
 	await create_timer(0.9).timeout
 	var buy_r: Rect2 = Rect2(bd._buy.get_global_rect().position - gd.global_position, bd._buy.size)
+	var bdp: Page = main._stack.back()
+	var foot: Control = main.get_node("BottomFade").get_node_or_null("GuideFoot")
+	_ok(foot != null and foot.is_visible_in_tree() and foot.get_global_rect().position.y <= gd._card.get_global_rect().position.y and bdp.foot_room > 0, "guide: rows end above its line on a phone (solid from %s, line at %s, room %d)" % [foot.get_global_rect().position.y if foot != null else -1.0, gd._card.get_global_rect().position.y, bdp.foot_room])
 	_ok(gd._card.visible and gd._slim and gd._ring.size != Vector2.ZERO and gd._ring.grow(2.0).encloses(buy_r), "guide: on the company page it stays and rings +1 (card %s slim %s ring %s buy %s step %d)" % [gd._card.visible, gd._slim, str(gd._ring), str(buy_r), gd._step])
 	main.pop()
 	await create_timer(0.5).timeout
@@ -1214,16 +1240,92 @@ func _guide_rings(g, main) -> void:
 	gd._step = 0
 	gd._show_step()
 	await create_timer(0.3).timeout
-	_ok(not gd._code.visible, "guide: off Earn the slim line has no Have a code? button")
+	_ok(gd._code.text == "Cloud code?" and gd._code.tap_rect().size.y >= 48.0 and gd._code._has_point(Vector2(4.0, gd._code.size.y * 0.5 + 23.0)), "guide: Cloud code? takes a tap 48 high (%s)" % gd._code.tap_rect())
+	_ok(not gd._code.visible, "guide: off Earn the slim line has no Cloud code? button")
 	main.show_page(0)
 	await create_timer(0.6).timeout
-	_ok(gd._code.visible == gd.offers_code(), "guide: back on Earn Have a code? shows again when offered")
+	_ok(gd._code.visible == gd.offers_code(), "guide: back on Earn Cloud code? shows again when offered")
 	gd.finish()
 	await create_timer(0.5).timeout
 	g.ui["guide_done"] = keep_done
 	g.biz = keep_biz
 	g.cash = keep_cash
 	g.recalc()
+
+
+func _says_all(n: Node) -> String:
+	return " | ".join(n.find_children("*", "Label", true, false).filter(func(l): return l.is_visible_in_tree()).map(func(l): return l.text))
+
+
+func _title_row(g, main) -> void:
+	## 1.13: a page's title stands beside the cash pill, never under it. A
+	## long name, or cash grown too wide, puts it back on a row of its own.
+	await _settle(main)
+	var cash0: float = g.cash
+	g.cash = 4.2e6
+	for i in [1, 2, 3, 4]:
+		main.show_page(i)
+		await create_timer(0.6).timeout
+		var p: Page = main._pages[i]
+		var t: Rect2 = p._title_label.get_global_rect()
+		var pill: Rect2 = main.cash_pill.get_global_rect()
+		var right: float = t.position.x + p._band_need(p._title_label.get_theme_font_size("font_size"))
+		_ok(p.title_in_band() and absf(t.get_center().y - pill.get_center().y) <= 4.0 and right + 12.0 <= pill.position.x, "%s: the title shares the cash's row (title %s to %d, pill %s)" % [p.title, t, int(right), pill])
+	var p4: Page = main._pages[4]
+	p4.set_title("A Very Long Company Name Indeed")
+	await create_timer(0.3).timeout
+	_ok(not p4.title_in_band() and p4._title_label.get_global_rect().position.y >= main.cash_pill.get_global_rect().end.y, "a long title keeps a row of its own under the pill")
+	p4.set_title("Profile")
+	await create_timer(0.3).timeout
+	g.cash = 9.99e303
+	g.sci = true
+	g.flush_changes()
+	await create_timer(0.6).timeout
+	var over: float = p4._title_label.get_global_rect().position.x + p4._band_need(p4._title_label.get_theme_font_size("font_size"))
+	_ok(not p4.title_in_band() or over <= main.cash_pill.get_global_rect().position.x, "cash grown wide never runs into the title (to %d, pill from %d)" % [int(over), int(main.cash_pill.get_global_rect().position.x)])
+	g.sci = false
+	g.cash = cash0
+	g.flush_changes()
+	await _settle(main)
+
+
+func _sheet_drag(g, main) -> void:
+	## A card caught while it still slides stops under the finger; dragged,
+	## held still and let go it springs back; a flick closes it.
+	var kit = root.get_node("Kit")
+	await _settle(main)
+	g.reduce_motion = false
+	var sheet: Control = kit.sheet("Drag me", "A card to drag about.", [{"text": "Done", "style": "primary"}])
+	while kit._stack.is_empty() or kit._stack.back()["panel"].modulate.a <= 0.0:
+		await process_frame
+	var pn: Control = kit._stack.back()["panel"]
+	var rest: float = kit._stack.back()["geo"]["rest"]
+	var at := pn.get_global_rect().position + Vector2(pn.size.x * 0.5, 40.0)
+	_ev_button(at, true)
+	await process_frame
+	var y0 := pn.position.y
+	for i in 8:
+		await process_frame
+	var still := absf(pn.position.y - y0) < 0.5
+	_ev_move(at + Vector2(0, 40), Vector2(0, 40))
+	await process_frame
+	var followed := absf(pn.position.y - (y0 + 40.0)) < 1.5
+	_ok(still and followed, "a card caught as it opens stops under the finger and follows it (rest %.0f, caught %.0f, after 40: %.0f)" % [rest, y0, pn.position.y])
+	await create_timer(0.2).timeout
+	_ev_button(at + Vector2(0, 40), false)
+	await create_timer(0.6).timeout
+	_ok(is_instance_valid(sheet) and kit.has_open() and absf(pn.position.y - rest) < 1.0, "a card dragged, held still and let go springs back to its place")
+	if not kit.has_open():
+		return
+	_ev_button(at, true)
+	for i in 4:
+		await process_frame
+		_ev_move(at + Vector2(0, 25.0 * (i + 1)), Vector2(0, 25))
+	_ev_button(at + Vector2(0, 100), false)
+	await create_timer(0.5).timeout
+	_ok(not kit.has_open() and not is_instance_valid(sheet), "a card flicked down closes")
+	while kit.close_top():
+		await create_timer(0.3).timeout
 
 
 func _top_strip(g, main) -> void:
@@ -1497,7 +1599,7 @@ func _double_tap_checks(main, g) -> void:
 	await create_timer(0.3).timeout
 	var c_pre: float = g.cash
 	await double_tap(earn._spend.get_global_rect().get_center())
-	_ok(kit._stack.size() == 1 and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c_pre, "smart spend: the first press opens its settings once and spends nothing (%d)" % kit._stack.size())
+	_ok(kit._stack.size() == 1 and String(kit._stack.back().get("title", "")) == "Spend smart" and g.cash >= c_pre, "smart spend: the first press opens its settings once and spends nothing (%d)" % kit._stack.size())
 	# Its switches and amount take wobbly taps; Save keeps them.
 	var form = kit.find_child("SmartSpendForm", true, false)
 	var form_ok: bool = form != null
@@ -1536,7 +1638,7 @@ func _double_tap_checks(main, g) -> void:
 	await create_timer(0.8).timeout
 	_ev_button(hp, false)
 	await create_timer(0.5).timeout
-	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c2, "smart spend: holding Spend opens its settings and spends nothing")
+	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Spend smart" and g.cash >= c2, "smart spend: holding Spend opens its settings and spends nothing")
 	await _settle(main)
 	# After a hold, the next tap spends again.
 	var c3: float = g.cash
@@ -1682,9 +1784,10 @@ func _double_tap_checks(main, g) -> void:
 	var left: int = g.rewards.filter(func(r): return String(r.get("key", "")) == "dt_away").size()
 	_ok(away_ok and left == 0 and not g.away_unseen and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s, seen %s, %d left)" % [main._stack.size(), kit.has_open(), away_ok, left])
 	await _settle(main)
-	# C6: the briefing's Buy: a double tap buys once and opens nothing.
+	# C6: the kept Buy (after Claim): a double tap buys once and opens nothing.
 	g.rewards = []
-	g.away_unseen = true
+	g.away_unseen = false
+	earn._away_kept = true
 	var cash_b: float = g.cash
 	g.cash = maxf(g.cash, 1.0e12)
 	g.flush_changes()

@@ -1,8 +1,8 @@
 class_name DeskTopBar
 extends Control
 ## The desktop status bar (Kit.desktop): always in view above the page.
-## Cash first and biggest (a Tanker figure in its own panel, income per hour
-## beside it), then net worth and level; the FPS counter (Settings >
+## Cash first and biggest (a Tanker figure, no box round it since 1.13, income
+## per hour beside it), then net worth and level; the FPS counter (Settings >
 ## Graphics) and the next step on the right, which opens where you can do
 ## it. Every figure has a tooltip with the detail and a fixed slot.
 ## On Earn the page itself shows cash big and the next step in its column,
@@ -33,11 +33,9 @@ var fps: Label
 var upd: Button   # "Update ready · Restart": quiet, only while an update waits
 var on_earn := false   # Earn's own hero shows the cash: the bar leaves it out
 const CASH_SIZE := 28   # the cash figure (Tanker): the biggest thing on the bar
-const CASH_INSET := 3.0   # the cash panel's gap to the bar's top and to its bottom line
 const CASH_SEP := -8   # caption to figure until _fit_cash measures the fonts
 const CASH_GAP := 6.0   # from the caption's baseline to the top of the figure's digits
 var cash_box: MarginContainer
-const WEB_CASH_SIZE := 22   # the same in a browser (Inter)
 
 
 func _ready() -> void:
@@ -62,30 +60,28 @@ func _ready() -> void:
 	row.offset_bottom = -1
 	row.add_theme_constant_override("separation", 32)
 	add_child(row)
-	# Cash and income together in one quiet panel, where the eye lands first.
+	# Cash and income together, where the eye lands first. No fill and no
+	# edge (1.13): the box squeezed the figure onto its own bottom line.
 	cash_block = PanelContainer.new()
 	cash_block.name = "CashBlock"
-	var cb := UI.box(UI.PANEL, 8, 14, 1)
-	cb.set_border_width_all(1)
-	cb.border_color = UI.DESK_EDGE
-	cash_block.add_theme_stylebox_override("panel", cb)
+	cash_block.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	cash_block.mouse_filter = Control.MOUSE_FILTER_PASS
-	cash_block.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # a panel inside the bar, never touching its edges
-	cash_block.custom_minimum_size.y = Kit.TOPBAR_H - 1.0 - CASH_INSET * 2.0
+	cash_block.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cash_block.custom_minimum_size.y = Kit.TOPBAR_H - 1.0
 	row.add_child(cash_block)
 	var cbox := HBoxContainer.new()
-	cbox.add_theme_constant_override("separation", 20)
+	cbox.add_theme_constant_override("separation", 24)
 	cbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cash_block.add_child(cbox)
-	# 1.9.3: the web's Inter is taller than Tanker at the same size, so the
-	# browser's figure is smaller to keep the panel inside the bar.
-	cash = DeskPanel.Stat.new("Cash", "What you can spend now", true, WEB_CASH_SIZE if WebHost.on() else CASH_SIZE)
+	# One size on the PC and in a browser: _fit_cash places the digits by the
+	# font's own height, so the web's taller Inter sits clear too (it was 22).
+	cash = DeskPanel.Stat.new("Cash", "What you can spend now", true, CASH_SIZE)
 	cash.name = "Cash"
+	cash.alignment = BoxContainer.ALIGNMENT_BEGIN   # from the top: spare height pushed it 2 px under its neighbours
 	cash.add_theme_constant_override("separation", CASH_SEP)   # the figure's tall line box: it sits close under its name
-	# The panel sits inset in the bar (CASH_INSET above and below) and "Cash"
-	# shares one line with Income, Net worth and Level: a margin puts the
-	# caption there, and the figure's empty space under its baseline hangs
-	# below the margin so it never pushes the panel to the bar's edges.
+	# "Cash" shares one line with Income, Net worth and Level: a margin puts
+	# the caption there, and the figure's empty space under its baseline
+	# hangs below the margin so it never pushes the block past the bar.
 	cash_box = MarginContainer.new()
 	cash_box.name = "CashBox"
 	cash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -140,7 +136,7 @@ func _ready() -> void:
 	upd.name = "UpdateChip"
 	upd.focus_mode = Control.FOCUS_NONE
 	upd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	upd.custom_minimum_size = Vector2(0, 32)
+	upd.custom_minimum_size = Vector2(0, Kit.ctrl_h())
 	upd.set_meta("own_hover", true)
 	var chip := UI.box(UI.PANEL, 8, 12, 1)
 	chip.set_border_width_all(1)
@@ -151,7 +147,7 @@ func _ready() -> void:
 	upd.add_theme_stylebox_override("disabled", chip)
 	upd.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	upd.add_theme_font_override("font", UI.SEMI)
-	upd.add_theme_font_size_override("font_size", 13)
+	upd.add_theme_font_size_override("font_size", Kit.fs_secondary())
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
 		upd.add_theme_color_override(c, UI.TEXT)
 	upd.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -177,7 +173,7 @@ func _ready() -> void:
 	_next.name = "NextStep"
 	_next.focus_mode = Control.FOCUS_NONE
 	_next.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_next.custom_minimum_size = Vector2(0, 32)
+	_next.custom_minimum_size = Vector2(0, Kit.ctrl_h())
 	_next.set_meta("own_hover", true)
 	_next.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_next.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 8))
@@ -196,11 +192,11 @@ func _ready() -> void:
 	nh.add_theme_constant_override("separation", 6)
 	nh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_next.add_child(nh)
-	var cap := UI.label("Next", 12, UI.sub())
+	var cap := UI.label("Next", Kit.fs_caption(), UI.sub())
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap.size_flags_vertical = Control.SIZE_FILL
 	nh.add_child(cap)
-	_next_l = UI.label("", 13, UI.TEXT, true)
+	_next_l = UI.label("", Kit.fs_secondary(), UI.TEXT, true)
 	_next_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_next_l.size_flags_vertical = Control.SIZE_FILL
 	_next_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -235,10 +231,10 @@ func _ready() -> void:
 func _fit_cash() -> void:
 	## "Cash" lines up with the other captions (Income, Net worth and Level
 	## sit centred in the bar), the figure's digits start a few px under it
-	## whatever its font (Tanker or Semibold), and the panel keeps its inset.
+	## whatever its font (Tanker, Semibold or Inter).
 	if cash_box == null or income == null:
 		return
-	var inner := cash_block.custom_minimum_size.y - 2.0   # inside the panel's 1 px border
+	var inner := cash_block.custom_minimum_size.y
 	var cap_h := cash.cap.get_combined_minimum_size().y
 	var small_h := cap_h + income.val.get_combined_minimum_size().y
 	var top := int((inner - small_h) * 0.5)
@@ -302,6 +298,7 @@ func _fix_slots() -> void:
 	var w := _widest([penny], cs, true)
 	w = maxf(w, _widest(shorts, cs, true))
 	cash.custom_minimum_size.x = w
+	_cash_slot = w
 	var vs := income.val.get_theme_font_size("font_size")
 	var per: Array = []
 	for t in shorts:
@@ -376,6 +373,7 @@ static func bar_cash(v: float) -> String:
 	return Game.cash_text(v)
 
 
+var _cash_slot := 0.0    # the cash figure's own fixed width (_fix_slots)
 var _cash_shown := NAN   # the cash figure as it glides (NAN: show the cash at once)
 
 
@@ -401,10 +399,12 @@ func refresh() -> void:
 		_bank_was = bk
 		cash_bank.visible = bk
 		cash.tooltip_text = ("What you can spend now. " + BANK_TIP) if bk else "What you can spend now"
-	if bk:
+	if not bk:
+		cash.custom_minimum_size.x = _cash_slot
+	else:
 		var cw := cash.cap.get_theme_font("font").get_string_size(cash.cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cash.cap.get_theme_font_size("font_size")).x
-		# Extra text: no room for the icon before Income's column, where it looked like Income's own.
-		cash_bank.visible = cw + 20.0 <= maxf(cash.custom_minimum_size.x, cash.size.x)
+		# Room for the icon too, or it looked like Income's own.
+		cash.custom_minimum_size.x = maxf(_cash_slot, ceilf(cw) + 22.0)
 		cash_bank.position = Vector2(ceilf(cw) + 6.0, maxf(0.0, (cash.cap.size.y - 14.0) * 0.5))
 	income.set_value(UI.per_h(Game.income_shown_h()))
 	income.tooltip_text = income_tip()
@@ -472,7 +472,7 @@ func _fit() -> void:
 		if (c as Control).visible:
 			used += (c as Control).get_combined_minimum_size().x + 32.0
 	var room := minf(size.x - used - 32.0, 460.0)
-	var words := UI.SEMI.get_string_size(_next_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	var want := 10.0 + UI.REG.get_string_size("Next", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 6.0 + words + 6.0 + 14.0 + 10.0
+	var words := UI.SEMI.get_string_size(_next_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_secondary()).x
+	var want := 10.0 + UI.REG.get_string_size("Next", HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x + 6.0 + words + 6.0 + 14.0 + 10.0
 	_next.custom_minimum_size.x = clampf(want, 0.0, maxf(room, 0.0))
 	_next.visible = _next.visible and room >= 160.0

@@ -290,7 +290,7 @@ class Reader extends RefCounted:
 				var at: Vector2 = e.position
 				if _host.is_inside_tree():
 					_host.get_tree().create_timer(HOLD_S).timeout.connect(func():
-						if id == _press_id and _start.x >= 0.0 and x < 0.0:
+						if is_instance_valid(_host) and id == _press_id and _start.x >= 0.0 and x < 0.0:   # the page may have closed under the finger
 							Kit.haptic("selection")
 							_put(clampf(at.x, 0.0, _host.size.x)))
 			else:

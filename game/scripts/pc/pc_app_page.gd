@@ -3,6 +3,10 @@ extends Page
 ## One Helios OS app full screen (a phone shows one window at a time): the
 ## app's window frame fills the page; its close button goes back, as does
 ## Back in the bottom bar.
+## 1.13: on an upright phone the app fills the screen: no page margin and no
+## frame (PcWindow.bare), its icon and name beside the cash pill, and no
+## close (Back is in the bottom bar). Tablets and sideways phones keep the
+## window.
 
 var app: AppWindow
 var frame: PcWindow
@@ -10,6 +14,7 @@ var app_id := ""
 var _full_layer: CanvasLayer   # the app held over the whole screen (set_full)
 var _full_host: Control
 var _full_idx := 0
+var _head: Control   # the row with "My PC" over a framed window
 
 
 func _init(id := "", _back := true) -> void:   # pushed page: back in the bottom bar (R10)
@@ -34,6 +39,7 @@ func back_first() -> bool:
 
 func build() -> void:
 	PcDesktopPage.fill(self, "My PC")   # the window carries the app's name
+	_head = body.get_child(0) as Control
 	if app == null:
 		app = PcApps.make(app_id)
 	app.push_page.connect(func(p: Control): push_page.emit(p))
@@ -47,6 +53,45 @@ func build() -> void:
 	body.add_child(frame)
 	if not Kit.desktop:
 		_watch_hug.call_deferred()
+		frame.resized.connect(_fit_title)
+		var pill := _cash_pill()
+		if pill != null:
+			pill.item_rect_changed.connect(_fit_title)
+			pill.visibility_changed.connect(_fit_title)
+
+
+static func fills() -> bool:
+	## An upright phone (or a window as narrow): the app takes the screen.
+	return not Kit.desktop and Kit.size_class == Kit.COMPACT
+
+
+func _fit_column() -> void:
+	super()
+	if _margin == null or frame == null or Kit.desktop:
+		return
+	var on := fills()
+	_margin.add_theme_constant_override("margin_top", 0 if on else 4)
+	if on:
+		_margin.add_theme_constant_override("margin_left", 0)
+		_margin.add_theme_constant_override("margin_right", 0)
+	if _head != null and is_instance_valid(_head):
+		_head.visible = not on
+	frame.set_bare(on)
+	_fit_title()
+
+
+func _cash_pill() -> Control:
+	var m := get_tree().root.get_node_or_null("Main") if is_inside_tree() else null
+	return m.get("cash_pill") as Control if m != null else null
+
+
+func _fit_title() -> void:
+	## The app's name stops short of the cash pill beside it.
+	## (Measured from the slot, not the page: a page sliding in is off to the side.)
+	if frame == null or not frame.bare or not is_inside_tree():
+		return
+	var pill := _cash_pill()
+	frame.set_title_end(pill.get_global_rect().position.x - Kit.left_inset if pill != null and pill.visible else INF)
 
 
 func _watch_hug() -> void:

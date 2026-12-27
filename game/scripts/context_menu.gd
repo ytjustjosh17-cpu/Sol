@@ -15,7 +15,7 @@ extends Control
 ## pages never build their own or reach into Kit's stack.
 
 const W_MIN := 200.0
-const ITEM_H := 32.0
+const ITEM_H := 36.0
 const PAD := 4.0
 
 var _card: PanelContainer

@@ -294,7 +294,7 @@ static func next_words() -> String:
 func _input(e: InputEvent) -> void:
 	## A computer: Space or Enter spins while this is the top pop-up (Enter
 	## would otherwise go to its Close).
-	if not Kit.desktop or not is_visible_in_tree():
+	if not Kit.desktop or not is_visible_in_tree() or not Kit.has_open() or not (Kit._stack.back()["root"] as Node).is_ancestor_of(self):
 		return
 	var k := e as InputEventKey
 	if k == null or not k.pressed or k.echo or not k.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:

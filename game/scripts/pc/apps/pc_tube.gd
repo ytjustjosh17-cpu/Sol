@@ -95,7 +95,7 @@ func build_app() -> void:
 		var f := sw.get_theme_font("font")
 		var full := f.get_string_size("subscribers", HORIZONTAL_ALIGNMENT_LEFT, -1, sw.get_theme_font_size("font_size")).x
 		sw.text = "subscribers" if full <= sw.size.x else "subs")
-	chan_b = _fold_btn("ChannelDetails")
+	chan_b = VidKit.details_btn("ChannelDetails")
 	chan_b.pressed.connect(func():
 		Kit.tick()
 		_chan_open = not _chan_open
@@ -131,7 +131,7 @@ func build_app() -> void:
 	vids_box = VBoxContainer.new()
 	vids_box.add_theme_constant_override("separation", 10)
 	content.add_child(vids_box)
-	all_b = _show_btn("ShowVideos")
+	all_b = VidKit.show_btn("ShowVideos")
 	all_b.pressed.connect(func():
 		Kit.tick()
 		_all_vids = not _all_vids
@@ -140,24 +140,6 @@ func build_app() -> void:
 	content.add_child(all_b)
 	more_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	content.add_child(more_l)
-
-
-static func _show_btn(nm: String) -> Button:
-	## Show more / Show less under a list.
-	var b := UI.text_btn("Show more", UI.TEXT)
-	b.name = nm
-	b.focus_mode = Control.FOCUS_NONE
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	return b
-
-
-static func _fold_btn(nm: String) -> Button:
-	## The small Details / Less button on a card.
-	var b := UI.text_btn("Details")
-	b.name = nm
-	b.focus_mode = Control.FOCUS_NONE
-	b.size_flags_horizontal = Control.SIZE_SHRINK_END
-	return b
 
 
 func _save_name() -> void:
@@ -323,7 +305,7 @@ func _build_upload(ed: Array) -> void:
 			rows.append(b)
 		up_box.add_child(Kit.list_block(rows))
 		if ed.size() > SHOW_FEW:
-			var pb := _show_btn("ShowPicks")
+			var pb := VidKit.show_btn("ShowPicks")
 			pb.text = "Show less" if _all_picks else "Show more"
 			pb.pressed.connect(func():
 				Kit.tick()
@@ -397,7 +379,7 @@ func _build_upload(ed: Array) -> void:
 	_pre["notes"] = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	pc.add_child(_pre["notes"])
 	# Details: pay per 1,000 views and what feeds the viral chance (1.8, Part 2b).
-	var db := _fold_btn("PreviewDetails")
+	var db := VidKit.details_btn("PreviewDetails")
 	db.pressed.connect(func():
 		Kit.tick()
 		_pre_open = not _pre_open
@@ -520,8 +502,8 @@ func _tick_upload() -> void:
 	VidKit.set_pair(_pre["subs"], tx["subs"])
 	_tick_options(Game.upload_choices(sel, title_i, thumb_i))
 	var notes: Array = []
-	(_pre["fit"] as Label).text = fit_text(sel, title_i, thumb_i)
-	(_pre["fit"] as Label).visible = (_pre["fit"] as Label).text != ""
+	# What the chosen thumbnail trades (a phone has no tooltips), then how the pair fits.
+	(_pre["fit"] as Label).text = ("%s: %s. %s" % [String(Data.VID_THUMBS[thumb_i]), String(Game.thumb_style(thumb_i)["tag"]).to_lower(), fit_text(sel, title_i, thumb_i)]).strip_edges()
 	(_pre["fold"] as Control).visible = _pre_open
 	(_pre["details"] as Button).text = "Less" if _pre_open else "Details"
 	if float(pre.get("boost", 1.0)) > 1.0:
@@ -535,7 +517,7 @@ func _tick_upload() -> void:
 	if Game.uploads_today() >= Data.VID_FULL_DAY:
 		notes.append("%d uploads today: more get fewer views." % Game.uploads_today())
 	elif float(pre["soft"]) < 0.999:
-		notes.append("Pay is high: new videos pay less.")
+		notes.append("High pay: new videos earn less.")
 	(_pre["notes"] as Label).text = " ".join(notes)
 	(_pre["notes"] as Label).visible = not notes.is_empty()
 	var ahead := not _uploading().is_empty()
@@ -695,7 +677,7 @@ func _vid_row(v: Dictionary) -> Control:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.custom_minimum_size.y = 24.0
 	fold.add_child(sp)
-	var more := _fold_btn("More")
+	var more := VidKit.details_btn("More")
 	more.text = ""
 	more.tooltip_text = "Details"
 	more.custom_minimum_size.x = more.custom_minimum_size.y

@@ -367,7 +367,36 @@ func _pages() -> void:
 		for l in rp.find_children("*", "Label", true, false):
 			seen = seen or (l.text == "Past runs" and l.is_visible_in_tree())
 		_ok(not seen, "no Past runs heading before a rebirth")
+		# 1.13: records still to set fold into one row; a tap lists them.
+		var unset: int = g.records().slice(1).filter(func(r): return float(r[1]) <= 0.0).size()
+		var on := func() -> int: return rp._rows.filter(func(r): return r.visible).size()
+		_ok(unset > 0 and rp._unset.visible and rp._unset.title_l.text == RecordsPage.more_text(unset) and on.call() == rp._rows.size() - unset, "Records: %s, %d set" % [rp._unset.title_l.text, on.call()])
+		rp._unset.pressed.emit()
+		_ok(on.call() == rp._rows.size(), "a tap lists the ones to set")
+		rp._unset.pressed.emit()
+		_ok(on.call() == rp._rows.size() - unset, "and folds them again")
 		main._clear_stack()
+	else:
+		var rd = _page("records_page").new()
+		main._last_push_ms = -100000
+		main.push(rd)
+		await _settle(0.5)
+		var ub: Button = rd._dt.row_button("unset")
+		_ok(ub != null and rd._dt.row_count() == g.records().slice(1).filter(func(r): return float(r[1]) > 0.0).size() + 2 and ub.tooltip_text != "", "Records on a PC: the ones to set are one row, named in its tooltip (%s)" % (ub.tooltip_text if ub != null else ""))
+		main._clear_stack()
+		await _settle(0.3)
+	# 1.13: To claim lists three, then "Show N more".
+	var rw_keep: Array = g.rewards.duplicate(true)
+	g.rewards = []
+	for i in 5:
+		g.rewards.append({"key": "t:%d" % i, "kind": "goal", "title": "Goal %d" % i, "amount": 5.0})
+	var cl := ClaimList.new()
+	root.add_child(cl)
+	await _settle(0.2)
+	var says: Array = cl._card.find_children("*", "Row", true, false).filter(func(r): return not r.is_queued_for_deletion()).map(func(r): return r.title_l.text)
+	_ok(says.size() == 4 and says[3] == "Show 2 more", "To claim lists three, then the rest (%s)" % str(says))
+	cl.queue_free()
+	g.rewards = rw_keep
 	# Best income counts what videos pay, as the income shown does.
 	g.recalc()
 	g.videos.append({"state": "live", "pot": 1.0e9, "age": 0.0, "rpm": 5.0, "views": 0.0, "earned": 0.0, "likes": 0.0, "likes_pot": 0.0, "subs": 0.0, "subs_pot": 0.0, "id": -1, "topic": "", "title": "", "len": 3, "q": 50})
@@ -1070,10 +1099,23 @@ func _small_words() -> void:
 	var gp = load("res://scripts/goals_page.gd").new()
 	root.add_child(gp)
 	await _settle(0.4)
-	if not desk:
-		gp._cal_strip.size.x = 40.0   # too narrow for amounts under the boxes: the line
-		gp._fit_amounts(st)
-		_ok(gp._cal_line.visible and gp._cal_line.text.ends_with("Day 1: " + String(st["next"])), "and Goals says so (%s)" % gp._cal_line.text)
+	_ok(gp._cal_next.is_visible_in_tree() and gp._cal_next.text == "Tomorrow, day 1: " + String(st["next"]), "and Goals says so (%s)" % gp._cal_next.text)
+	# 1.13: seven boxes with the amount paid, ticked only once claimed.
+	var bs: Array = gp._cal_strip.boxes
+	var amounts := true
+	for i in bs.size():
+		amounts = amounts and bs[i]._amt.text == String(st["rewards"][i]["label"])
+	_ok(bs.size() == 7 and amounts, "every gift box shows what it pays")
+	var kept: Array = g.rewards.duplicate(true)
+	g.rewards = [{"key": "cal:%d:6" % (int(st["week"]) - 1), "title": "Day 7", "amount": 5.0, "kind": "days"}]
+	gp._cal_sig = ""
+	gp.refresh()
+	_ok(not bs[6]._ic.visible and is_equal_approx(bs[6]._amt.modulate.a, 1.0) and bs[5]._ic.visible, "a gift still to claim has no tick, a claimed one has")
+	g.rewards = []
+	gp._cal_sig = ""
+	gp.refresh()
+	_ok(bs[6]._ic.visible, "claimed: the tick comes")
+	g.rewards = kept
 	gp.queue_free()
 	g.calendar = cal
 	# The cloud's question says time away isn't paid.

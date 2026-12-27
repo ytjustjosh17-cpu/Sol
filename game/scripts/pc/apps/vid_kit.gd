@@ -109,6 +109,38 @@ static func option_row(title: String, sub: String, chosen := false) -> Button:
 	return b
 
 
+static func fold_row(title: String, sub: String, open := false) -> Button:
+	## An option_row that opens more under it: the small arrow says which way.
+	var b := option_row(title, sub, open)
+	(b.get_child(0) as MarginContainer).add_theme_constant_override("margin_right", 36)
+	var arrow := Icon.new("up" if open else "down", UI.sub(), 12.0)
+	arrow.name = "Arrow"
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	arrow.offset_right = -12.0
+	arrow.offset_left = -24.0
+	b.add_child(arrow)
+	return b
+
+
+static func show_btn(nm: String, all := false) -> Button:
+	## Show more / Show less under a list (centred, plain words).
+	var b := UI.text_btn("Show less" if all else "Show more", UI.TEXT)
+	b.name = nm
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return b
+
+
+static func details_btn(nm: String, open := false) -> Button:
+	## The small Details / Less button that opens what is only good to know.
+	var b := UI.text_btn("Less" if open else "Details")
+	b.name = nm
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return b
+
+
 static func range_text(lo: float, hi: float) -> String:
 	## A likely range of views: "2,140 to 3,020".
 	return "%s to %s" % [count(lo), count(hi)]

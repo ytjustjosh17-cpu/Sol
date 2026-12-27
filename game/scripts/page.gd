@@ -76,6 +76,7 @@ func _ready() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 4 if Kit.desktop or hosted() else 48)   # room for the cash pill at the top right
 	body.add_child(gap)
+	_top_gap = gap
 	if Kit.desktop or hosted():
 		# A computer: the first panel sits 4 under the header on every page
 		# (Earn's too), not 4 + the 12 between children further down. A page
@@ -88,16 +89,86 @@ func _ready() -> void:
 		_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(_title_label)
 	build()
+	if not Kit.desktop and not hosted():
+		resized.connect(func(): Kit.layout_soon(_title_band))
+		if _title_label != null:
+			_title_label.tree_entered.connect(_title_band)   # a page moved it to a side column (or back): the room under the pill follows at once
+		Kit.layout_changed.connect(func(_l: bool): Kit.layout_soon(_title_band))   # after a page has moved its title to a side column
 	if hosted() and header != null and header_right.get_child_count() == 0:
 		header.visible = false   # nothing of its own up there: the window's title bar is enough
 		scroll.offset_top = 0.0
 	_apply_split()
 	_fit_column()   # the title exists now: give it its landscape size
+	_title_band()
 	Game.changed.connect(_on_changed)
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
+			_title_band()
 			refresh())
 	refresh()
+
+
+# ---- the title beside the cash pill (phones, 1.13) ---------------------------
+var _top_gap: Control
+const BAND_SPARE := 26.0    # the space kept between them: room for a few more digits
+const BAND_LINE := 44.0     # the row's height: the title's middle is the pill's
+
+
+func _title_band() -> void:
+	## Phones: the title stands on the cash pill's row, so the page starts a
+	## row higher. At 40, or at 28 when 40 is too wide; a longer title keeps a
+	## row of its own under the pill, as before. Decided as the page opens or
+	## changes size, never as cash ticks (cash_wider() only steps back).
+	if Kit.desktop or hosted() or _top_gap == null or _title_label == null:
+		return
+	var fs := UI.FS_FIGURE if compact_title_land and Kit.short else UI.FS_TITLE
+	var on := false
+	if _title_label.get_parent() == body and _title_label.visible and _title_label.text != "" and not (Kit.rail and Kit.top_line):
+		for f in ([fs] if fs == UI.FS_FIGURE else [fs, UI.FS_FIGURE]):
+			if _band_need(f) + BAND_SPARE <= _band_room():
+				on = true
+				fs = f
+				break
+	_set_band(on, fs)
+
+
+func _band_need(fs: int) -> float:
+	var f: Font = _title_label.get_theme_font("font")
+	return f.get_string_size(_title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+
+
+func _band_room() -> float:
+	## From the title's left edge to the cash pill (always taken as over this
+	## page, so nothing jumps when a page opens beside it).
+	var w := size.x if size.x > 1.0 else Kit.page_width()
+	return w - float(_margin.get_theme_constant("margin_left")) - 16.0 - Kit.cash_pill_w()
+
+
+var _banded := false
+
+
+func _set_band(on: bool, fs: int) -> void:
+	if not on and not _banded:
+		return   # nothing of ours to undo: a casino game places its own title and gap
+	_banded = on
+	_top_gap.visible = not on
+	_title_label.custom_minimum_size.y = BAND_LINE if on else 0.0
+	_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if on else VERTICAL_ALIGNMENT_TOP
+	if _title_label.get_theme_font_size("font_size") != fs:
+		_title_label.add_theme_font_size_override("font_size", fs)
+
+
+func title_in_band() -> bool:
+	## The title shares the cash pill's row now (main.gd's top strip shows sooner then).
+	return _banded
+
+
+func cash_wider() -> void:
+	## The pill grew as cash did (main.gd): only if it would touch the title
+	## does the title go back to its own row.
+	if title_in_band() and _title_label != null and _title_label.get_parent() == body and _title_label.visible \
+			and _band_need(_title_label.get_theme_font_size("font_size")) + 4.0 > _band_room():
+		_set_band(false, UI.FS_FIGURE if compact_title_land and Kit.short else UI.FS_TITLE)
 
 
 const REFRESH_MS := 250   # pages redraw at most 4 times a second (battery)
@@ -176,6 +247,7 @@ func hosted() -> bool:
 
 
 var _margin: MarginContainer
+var foot_room := 0   # more room at the end while the guide's line stands there (guide.gd)
 var wide := false   # opt-in: use the page's full width instead of the reading column (e.g. the rebirth tree)
 ## Opt-in (phones and tablets): a short list page caps its column at this
 ## many units, centred, so a tablet doesn't stretch a row's title and its
@@ -218,11 +290,11 @@ func _fit_column() -> void:
 		side = maxf(side, (_scroll_room() - most) * 0.5)
 	_margin.add_theme_constant_override("margin_left", int(side))
 	_margin.add_theme_constant_override("margin_right", int(side))
-	_margin.add_theme_constant_override("margin_bottom", 32 if Kit.desktop else (16 if hosted() else (24 if Kit.rail else 104)))
+	_margin.add_theme_constant_override("margin_bottom", 32 if Kit.desktop else (16 if hosted() else (24 if Kit.rail else 104 + foot_room)))
 	if header != null:
 		header.offset_left = side
 		header.offset_right = -side
-	if _title_label != null and compact_title_land and not Kit.desktop:   # opt-in only: other pages size their own titles
+	if _title_label != null and compact_title_land and not Kit.desktop and not title_in_band():   # opt-in only: other pages size their own titles (_title_band sizes one beside the cash)
 		_title_label.add_theme_font_size_override("font_size", UI.FS_FIGURE if Kit.short else UI.FS_TITLE)
 	if _left_box != null and _left_box.visible:
 		_left_box.size = Vector2(left_width(), maxf(0.0, size.y - 16.0))
@@ -379,7 +451,7 @@ func _build_header() -> void:
 	_back_b.visible = false
 	_back_b.pressed.connect(func(): pop_page.emit())
 	header.add_child(_back_b)
-	_crumb_l = UI.label("", 14, UI.sub())   # desktop-ok (the PC header)
+	_crumb_l = UI.label("", Kit.fs_secondary(), UI.sub())
 	_crumb_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_crumb_l.visible = false
 	header.add_child(_crumb_l)
@@ -471,6 +543,7 @@ func set_title(t: String) -> void:
 	if _title_label != null:
 		_title_label.text = t
 		_title_label.add_theme_font_override("font", UI.caps_font(t))
+		_title_band()
 
 
 # ---- keeping the scroll position across window changes ------------------------

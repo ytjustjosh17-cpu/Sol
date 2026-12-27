@@ -5,10 +5,12 @@ extends Page
 ## buy come from Game (compare_options, compare_buy), the same numbers Smart
 ## spend uses, so what a row says is what is paid.
 
-const HINT := "The buys that pay for themselves quickest, and how long each takes. Companies in demand earn more for a few hours; a quiet one earns less."
+const HINT := "Quickest to pay for itself first."
 const N := 6
 
-var _demand: Row
+var _demand: Row        # who earns more now (or how demand starts)
+var _slow: Row          # who earns less
+var _slow_line: Control
 var _list: VBoxContainer
 var _rows: Array = []   # Row per option, in order
 var _opts: Array = []   # the options the rows show now
@@ -24,15 +26,25 @@ func build() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
 	var dc := card()
-	_demand = Row.new("clock", "", false)
-	_demand.name = "CompareDemand"
-	_demand.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # every name shows, on two lines if needed
-	_demand.sub_l.clip_text = false
-	_demand.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	_demand.align_top()
-	dc.add_child(_demand)
+	_demand = _demand_row(dc, "CompareDemand")
+	separator(dc, 16)
+	_slow_line = dc.get_child(-1) as Control
+	_slow = _demand_row(dc, "CompareQuiet")
 	section("Best buys")
 	_list = card()
+
+
+static func _demand_row(dc: Control, nm: String) -> Row:
+	## The names under their heading, every one of them, at a size to read.
+	var r := Row.new("", "", false)
+	r.name = nm
+	r.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.sub_l.clip_text = false
+	r.sub_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	r.sub_l.add_theme_font_size_override("font_size", Kit.fs_body() if Kit.desktop else UI.FS_SECONDARY)
+	r.align_top()
+	dc.add_child(r)
+	return r
 
 
 func refresh() -> void:
@@ -58,7 +70,7 @@ func refresh() -> void:
 			var r := Row.new("", "", false)
 			r.name = "CompareRow%d" % i
 			if Kit.narrow():
-				r.wrap_sub()   # r5: "Stage 4 · 12h 12m · In demand" wraps on a fold's cover
+				r.wrap_sub()   # "Unit, up to 25 · back in 12h 12m" wraps on a fold's cover
 			var k := i
 			r.pressed.connect(func(): _tap(k))
 			Kit.press_fx(r)
@@ -75,9 +87,7 @@ func refresh() -> void:
 			break
 	for i in _opts.size():
 		var d: Dictionary = _opts[i]
-		var sub := "%s · %s" % [String(d["what"]), hours_text(float(d["hours"]))]
-		if String(d["tag"]) != "":
-			sub += " · " + String(d["tag"])
+		var sub := "%s · back in %s" % [String(d["what"]), hours_text(float(d["hours"]))]   # who earns more now is the Demand card's job
 		var r: Row = _rows[i]
 		r.set_texts(String(d["name"]), sub)
 		var cost := float(d["price"])
@@ -87,16 +97,24 @@ func refresh() -> void:
 
 func _paint_demand() -> void:
 	var dm := Game.demand()
+	var sides := demand_sides()
+	var both: bool = sides[0] != "" and sides[1] != ""
+	_slow.visible = both
+	_slow_line.visible = both
 	if dm.is_empty():
 		_demand.set_texts("Demand", "Starts with %d companies" % Data.DEMAND_MIN)
 		BusinessPage.plain_value(_demand, "")
 		return
-	_demand.set_texts("Demand", demand_line())
+	if sides[0] != "":
+		_demand.set_texts(demand_words("In demand"), sides[0])
+		_slow.set_texts(demand_words("Quiet"), sides[1])
+	else:
+		_demand.set_texts(demand_words("Quiet"), sides[1])
 	BusinessPage.plain_value(_demand, BusinessPage.clk(Game.demand_left_s()) + " left")
 
 
-static func demand_line() -> String:
-	## "In demand: Taxi, Gym · Quiet: Hotel" from Game.demand().
+static func demand_sides() -> Array:
+	## [who earns more now, who earns less], names in a line, from Game.demand().
 	var dm := Game.demand()
 	var hot: Array = []
 	var slow: Array = []
@@ -105,12 +123,18 @@ static func demand_line() -> String:
 		if dm.has(id):
 			var nm := String(Game.biz[id].get("name", "")) if Game.biz.has(id) else ""
 			(hot if float(dm[id]) > 1.0 else slow).append(nm if nm != "" else String(b["name"]))   # the player's names, as on the cards
-	var parts: Array = []
-	if not hot.is_empty():
-		parts.append("In demand: " + ", ".join(hot))
-	if not slow.is_empty():
-		parts.append("Quiet: " + ", ".join(slow))
-	return " · ".join(parts)
+	return [", ".join(hot), ", ".join(slow)]
+
+
+static func demand_words(tag: String) -> String:
+	## What Game.demand_tag() means, in plain words: "In demand" and "Quiet"
+	## name a state, the player wants to know what it does.
+	match tag:
+		"In demand":
+			return "Earning more"
+		"Quiet":
+			return "Earning less"
+	return tag
 
 
 static func hours_text(h: float) -> String:
@@ -119,12 +143,11 @@ static func hours_text(h: float) -> String:
 
 
 static func status_line() -> String:
-	## The Business page's row: the quickest payback now.
+	## The Business page's row: the quickest payback now (the page says how quick).
 	var opts := Game.compare_options(1)
 	if opts.is_empty():
 		return "Best buys side by side"
-	var d: Dictionary = opts[0]
-	return ("%s · %s" if Kit.narrow() and not Kit.desktop else "Best: %s · %s") % [String(d["name"]), hours_text(float(d["hours"]))]
+	return "Best: " + String(opts[0]["name"])
 
 
 static func buy_words(d: Dictionary) -> String:
@@ -150,7 +173,7 @@ func _tap(i: int) -> void:
 	var cost := float(d["price"])
 	var body := buy_words(d)
 	if String(d["tag"]) != "":
-		body += " %s for %s more." % [String(d["tag"]), BusinessPage.clk(Game.demand_left_s())]
+		body += " %s for %s more." % [demand_words(String(d["tag"])), BusinessPage.clk(Game.demand_left_s())]
 	Kit.sheet(String(d["name"]), body, [
 		Kit.buy_action(cost, func():
 			if Game.compare_buy(o):

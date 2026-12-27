@@ -173,6 +173,7 @@ func _run() -> void:
 	await _licences()
 	_downloads_words(up)
 	await _web_idle_rule(up, kit)
+	await _web_page()
 	await _blocked_page(up, kit)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -546,6 +547,45 @@ func _web_idle_rule(up, kit) -> void:
 	up.web_idle_s = up.WEB_IDLE_S
 	up.latest_version = keep_v
 	up._set_state(keep_state)
+
+
+func _web_page() -> void:
+	## 1.13: the game's half of the website's page (web_page.gd): where the box
+	## being typed in is, typed text passed on, and a reload that waits.
+	var wp = load("res://scripts/web_page.gd")
+	var none := Vector3(-1, -1, -1)
+	_ok(not WebHost.on() and WebHost.text_side(1.3, Vector2(667, 315), 360.0, 330.0, 320.0) == 0.0, "outside a browser Text size keeps its own rule")
+	var card := GlassPanel.new()
+	root.add_child(card)
+	card.position = Vector2(20, 100)
+	card.size = Vector2(300, 400)
+	var le := LineEdit.new()
+	card.add_child(le)
+	await process_frame
+	await process_frame
+	var h := card.get_viewport_rect().size.y
+	var s: Vector3 = wp.box_span(le)
+	var r := le.get_global_rect()
+	_ok(absf(s.x * h - r.position.y) < 1.5 and absf(s.y * h - r.end.y) < 1.5, "the page is told where the box is (%.0f to %.0f of %.0f)" % [s.x * h, s.y * h, h])
+	_ok(absf(s.z * h - card.get_global_rect().end.y) < 1.5, "and where its card ends (%.0f)" % (s.z * h))
+	_ok(wp.box_span(card) == none and wp.box_span(null) == none, "nothing to say for anything but a text box")
+	le.visible = false
+	_ok(wp.box_span(le) == none, "nor for a hidden one")
+	le.visible = true
+	# A browser's keyboard fills the box with set_text: no text_changed.
+	var got: Array = []
+	le.text_changed.connect(func(t: String): got.append(t))
+	le.set_text("5000")
+	_ok(got.is_empty(), "set_text alone says nothing (the browser's keyboard does this)")
+	wp.typed(le)
+	_ok(got == ["5000"], "typed text reaches the box's page (%s)" % str(got))
+	le.editable = false
+	wp.typed(le)
+	wp.typed(card)
+	_ok(got.size() == 1, "only a box that can be typed in")
+	card.queue_free()
+	_ok(not root.get_node("Updater").wait_said("Finish your %s first."), "nothing under way: the layout reload goes ahead")
+	await process_frame
 
 
 func _blocked_page(up, kit) -> void:

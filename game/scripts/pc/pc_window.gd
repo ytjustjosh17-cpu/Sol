@@ -8,7 +8,10 @@ extends Control
 ## Its edges and corners (and the grip at the bottom right) resize it, never
 ## below the app's min_size nor off the desktop, and a double-click on the
 ## title maximises it and back (1.8; PcShell remembers both).
-## On a phone it fills its page and does not move; close goes back.
+## On a phone it fills its page and does not move; close goes back. An upright
+## phone (`bare`, set by PcAppPage) drops the frame and the close: the app
+## takes the whole width, its icon and name sit in the cash pill's row, and
+## Back is in the bottom bar.
 
 signal close_pressed
 signal minimise_pressed
@@ -22,6 +25,8 @@ var covered := false            # wholly under other windows: the app sleeps (Pc
 var app: AppWindow
 var active := true
 var movable := false
+var bare := false                # an upright phone: no frame, edge to edge (PcAppPage)
+var title_end := INF             # bare: the name stops here (the cash pill's left edge, window space)
 var title_l: Label
 var icon_v: PcIcons.View
 var close_b: PcLook.BevelButton
@@ -93,12 +98,30 @@ static func edge() -> float:
 	return 4.0 if Kit.desktop else 5.0
 
 
+func set_bare(on: bool) -> void:
+	if on == bare:
+		return
+	bare = on
+	close_b.visible = not on
+	_layout()
+
+
+func set_title_end(x: float) -> void:
+	if absf(x - title_end) >= 0.5:
+		title_end = x
+		_layout()
+
+
 func bar_rect() -> Rect2:
+	if bare:
+		return Rect2(0.0, 0.0, size.x, PcLook.title_h())
 	var e := edge()
 	return Rect2(e, e, size.x - e * 2.0, PcLook.title_h())
 
 
 func client_rect() -> Rect2:
+	if bare:
+		return Rect2(0.0, PcLook.title_h(), size.x, maxf(0.0, size.y - PcLook.title_h()))
 	var e := edge()
 	var top := e + PcLook.title_h() + e
 	return Rect2(e + 2.0, top + 2.0, size.x - e * 2.0 - 4.0, size.y - top - e - 4.0)
@@ -119,11 +142,23 @@ func _layout() -> void:
 		min_b.size = bs
 		min_b.face_inset = face
 	var isz := icon_v.custom_minimum_size.x
-	icon_v.position = Vector2(bar.position.x + 8.0, bar.position.y + (bar.size.y - isz) * 0.5)
+	icon_v.position = Vector2(bar.position.x + (float(AppWindow.pad()) if bare else 8.0), bar.position.y + (bar.size.y - isz) * 0.5)
 	icon_v.size = Vector2(isz, isz)
 	var tx := icon_v.position.x + isz + 8.0
 	title_l.position = Vector2(tx, bar.position.y)
-	title_l.size = Vector2(maxf(0.0, x - tx - 6.0), bar.size.y)
+	var room := maxf(0.0, (minf(title_end - 12.0, bar.end.x - AppWindow.pad()) if bare else x - 6.0) - tx)
+	title_l.size = Vector2(room, bar.size.y)
+	if not Kit.desktop:
+		# Bare, the name is the page's title: the title face where it fits, else the bar's own.
+		var w := UI.DISPLAY.get_string_size(title_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_FIGURE).x
+		var big := bare and w <= room
+		if big != title_l.has_meta("big"):
+			if big:
+				title_l.set_meta("big", true)
+			else:
+				title_l.remove_meta("big")
+			title_l.add_theme_font_override("font", UI.DISPLAY if big else UI.SEMI)
+			title_l.add_theme_font_size_override("font_size", UI.FS_FIGURE if big else UI.FS_BODY)
 	var c := client_rect()
 	if app.get_parent() == self:   # r6: not while the app fills a phone page (PcAppPage.set_full): a turn shrank Landfall
 		app.position = c.position
@@ -147,6 +182,9 @@ func set_active(on: bool) -> void:
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
+	if bare:
+		draw_rect(client_rect(), UI.PANEL, true)   # the name sits on the page itself
+		return
 	if Kit.desktop:
 		# A short shadow from above: the window stands off the desktop.
 		draw_rect(Rect2(4, 6, size.x, size.y), Color(UI.SHADOW, 0.35), true)

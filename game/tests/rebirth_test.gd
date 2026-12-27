@@ -359,8 +359,22 @@ func _map() -> void:
 	var full: String = page_script.full_list()
 	_ok(full.contains(lost) and full.contains(paid) and full.contains(kept) and full.contains(page_script.good_detail()) and page_script.good_detail().contains("first %d rebirths" % D0.REBIRTH_BONUS.size()),
 		"Details holds the whole list and the Good time rule, its count read from Data")
+	# 1.13: the sheet itself is short lists, one thing a line, and drops none of it.
+	var lines_said: Array = []
+	var dbox: Control = page_script.details_blocks()
+	for l in dbox.find_children("*", "Label", true, false):
+		lines_said.append((l as Label).text)
+	dbox.free()
+	var gone: Array = []
+	for w in page_script._labels(g.REBIRTH_RESET, rl) + page_script._labels(g.REBIRTH_KEEP, kl) + page_script.PAID_FIRST + ["casino chips", "any loan (cleared)"]:
+		if not lines_said.has(page_script._first_up(String(w))):
+			gone.append(w)
+	_ok(gone.is_empty(), "every thing lost, kept or paid first has its own line in Details %s" % str(gone))
+	_ok(lines_said.any(func(t): return t.contains("%d%% less" % roundi((1.0 - D0.BLUEPRINT_X) * 100.0))) and lines_said.any(func(t): return t.contains("%d%% quicker" % roundi((1.0 - D0.BLUEPRINT_T) * 100.0))) and lines_said.any(func(t): return t.contains("first go adds %d%%" % roundi(D0.PLAN_FIRST_PTS * 100.0))),
+		"Details says what building again costs and what a plan's first go adds, from Data")
+	_ok(lines_said.all(func(t): return String(t).length() <= 90), "no line of it is a paragraph")
 	_ok(page_script.gift_line().contains(str(Data.REBIRTH_GIFT)), "r5: the confirm says the new run's first companies come open (%s)" % page_script.gift_line())
-	_ok(String(page_script.LOSE_SHORT).begins_with("Everything you own resets") and String(page_script.GOOD_HOW).length() < 60, "the short Lose row and the Good time line stay short")
+	_ok(String(page_script.LOSE_SHORT).begins_with("Everything you own") and String(page_script.GOOD_HOW).length() < 60, "the short Lose row and the Good time line stay short")
 	var lk_box: Control = page_script.lose_keep()
 	_ok(lk_box.find_child("FullList", true, false) != null, "the full list is one tap away on the confirm")
 	lk_box.free()
@@ -377,7 +391,7 @@ func _map() -> void:
 	var row_txt := ""
 	for l in lk2.find_children("*", "Label", true, false):
 		row_txt += (l as Label).text + "|"
-	_ok(row_txt.contains(sub_pct + " of subscribers kept") and row_txt.contains(sk_pct + " of editing skill"), "with a channel the confirm has a Channel row (%s)" % row_txt)
+	_ok(row_txt.contains("Keeps " + sub_pct + " of subscribers") and row_txt.contains(sk_pct + " of editing skill"), "with a channel the confirm has a Channel row (%s)" % row_txt)
 	lk2.free()
 	g.channel = ch_keep
 	# The shares the text names are the ones the rebirth applies.
@@ -515,7 +529,7 @@ func _map() -> void:
 	for b in RebirthTree.BRANCHES:
 		var gk := String((b[3] as Dictionary).keys()[0])
 		if page_script.GAIN_WORDS.has(gk):
-			var wv: String = "121 nodes · " + (String(RebirthTree.HELD[gk][0]) if RebirthTree.HELD.has(gk) else String(page_script.GAIN_WORDS[gk]) % "2,940%")
+			var wv: String = (String(RebirthTree.HELD[gk][0]) if RebirthTree.HELD.has(gk) else String(page_script.GAIN_WORDS[gk]) % "2,940%")
 			for rw in [232.0, 302.0]:
 				var brow: Button = Kt.list_row(String(b[1]), wv, null, false, rw)
 				brow.size = Vector2(rw, brow.custom_minimum_size.y)
@@ -780,7 +794,7 @@ func _words_match() -> void:
 		g.rebirth["nodes"][hand[k]] = true
 		g._rb_cache = {}
 		var real := RebirthTree.pct(float(g.tap_value()) / t0 - 1.0)
-		if said != "Taps +%s" % real or not sheet.ends_with("taps +%s" % real):
+		if said != "Taps +%s" % real or sheet != "Taps +%s" % real:
 			worst = "%s: %s / %s, real +%s" % [hand[k], said, sheet, real]
 	_ok(worst == "", "tap words are what a tap gains %s" % worst)
 	g.rebirth["nodes"] = {}

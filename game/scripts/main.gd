@@ -1010,7 +1010,8 @@ func _place_bar() -> void:
 # page's own controls with the title gone (a3 M9). The strip is solid and
 # takes taps, so nothing hides under the pill, and it says where you are.
 const STRIP_H := 52.0
-const STRIP_AT := 40.0     # scrolled this far: the page title has gone
+const STRIP_AT := 40.0     # scrolled this far: the page title has gone...
+const STRIP_BAND_AT := 14.0   # ...sooner when it shares the cash's row: the rows under it are closer
 var _strip: ColorRect
 var _strip_l: Label
 
@@ -1142,7 +1143,7 @@ func _process(_d: float) -> void:
 func _sync_strip() -> void:
 	var p := _strip_page()
 	var sc: ScrollContainer = p.get("scroll") if p != null and "scroll" in p else null
-	var on: bool = cash_pill != null and cash_pill.visible and sc != null and is_instance_valid(sc) and sc.is_visible_in_tree() and sc.scroll_vertical > STRIP_AT
+	var on: bool = cash_pill != null and cash_pill.visible and sc != null and is_instance_valid(sc) and sc.is_visible_in_tree() and sc.scroll_vertical > (STRIP_BAND_AT if p is Page and (p as Page).title_in_band() else STRIP_AT)
 	if on != _strip.visible:
 		_strip.visible = on
 	var tf := get_node_or_null("TopFade")
@@ -1200,11 +1201,14 @@ func _update_cash() -> void:
 	_cash_len = t.length()
 	_cash_bank.visible = bk
 	_cash_l.offset_left = 22.0 if bk else 0.0   # the figure moves over for the icon
-	var w := maxf(96.0, _cash_l.get_theme_font("font").get_string_size(_cash_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 32.0) + (22.0 if bk else 0.0)
+	var w := Kit.cash_pill_w()
 	cash_pill.offset_right = -16.0 - Kit.right_inset
 	cash_pill.offset_left = -16.0 - Kit.right_inset - w
 	cash_pill.offset_top = Kit.top_inset + 8.0
 	cash_pill.offset_bottom = Kit.top_inset + 8.0 + 36.0
+	var over := _strip_page()
+	if over is Page:
+		(over as Page).cash_wider()
 
 
 const FADE_H := 120.0       # the fade over pages that scroll under the tab bar...
@@ -1224,6 +1228,54 @@ func _sync_fade() -> void:
 	# Earn never scrolls either: its tray sits right on the bar.
 	var pinned := Lazy.is_a(top, Lazy.CASINO_GAME) or (top == null and _current == 0)
 	fade.offset_top = -((FADE_PINNED_H if pinned else FADE_H) + Kit.bottom_inset)
+	var solid := fade.get_node_or_null("GuideFoot") as ColorRect
+	if _guide_h <= 0.0:
+		if solid != null:
+			solid.visible = false
+		return
+	if solid == null:
+		solid = ColorRect.new()
+		solid.name = "GuideFoot"
+		solid.color = UI.BG
+		solid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		solid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		fade.add_child(solid)
+	solid.visible = true
+	# Solid from 4 over the line down, and a soft 12 over that.
+	var line_top := FADE_PINNED_H + 6.0 + _guide_h + 4.0 + Kit.bottom_inset
+	fade.offset_top = -(line_top + 12.0)
+	solid.offset_top = 12.0
+
+
+var _guide_h := 0.0         # the guide's slim line shows, this high (0: none)
+var _guide_page: Page       # the phone page keeping room for it at its end
+
+
+func guide_room(h: float) -> void:
+	## 1.13: the guide's slim line never covers a row. A computer's section
+	## page ends above it. Over a bottom tab bar the page goes solid behind the
+	## line, so rows end above it as they do at the bar, and the last row can
+	## scroll clear. With the side rail it has the top row, and a title waits
+	## under it.
+	var p := _strip_page() as Page if h > 0.0 and not Kit.desktop else null
+	if h == _guide_h and p == _guide_page and Kit.top_line == (h > 0.0 and Kit.rail):
+		return
+	_guide_h = h
+	if is_instance_valid(_guide_page) and _guide_page != p:
+		_guide_page.foot_room = 0
+		_guide_page._fit_column()
+	_guide_page = p
+	if Kit.desktop:
+		_layout_desk()
+		return
+	Kit.top_line = h > 0.0 and Kit.rail
+	if p != null:
+		p.foot_room = maxi(0, ceili(h - 6.0))   # 104 less the bar's 76: the page ends 16 above the line
+		p._fit_column()
+	var front := _strip_page() as Page
+	if front != null:
+		front._title_band()
+	_sync_fade()
 
 
 func earn_shown() -> bool:
@@ -1560,7 +1612,7 @@ func _layout_desk() -> void:
 	_content.anchor_bottom = 1.0
 	_content.offset_left = sw
 	_content.offset_top = Kit.TOPBAR_H
-	_content.offset_bottom = 0.0
+	_content.offset_bottom = -(_guide_h + 24.0) if _guide_h > 0.0 else 0.0   # the guide's line has the foot
 	if Kit.pane_open:
 		var pw := Kit.pane_widths()
 		_content.anchor_right = 0.0

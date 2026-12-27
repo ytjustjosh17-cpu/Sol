@@ -171,7 +171,7 @@ func _in_my_pc() -> void:
 	await _hush()
 	g._pc_grant(["wallet"])
 	if kit.desktop:
-		# The first-day guide's slim line lay over the taskbar and its Start.
+		# The first-day guide's slim line lay over the taskbar and its Start: the page now ends above it (1.13).
 		g.ui["guide_done"] = false
 		g.ui["guide_step"] = 0
 		await _at(8)
@@ -184,7 +184,10 @@ func _in_my_pc() -> void:
 		var bar := get_first_node_in_group("pc_taskbar") as Control
 		_ok(gd != null and gd._card.is_visible_in_tree() and bar != null and bar.is_visible_in_tree(), "My PC: (setup) the guide's line and the taskbar show")
 		if gd != null and bar != null:
-			_ok(gd._card.get_global_rect().end.y <= bar.get_global_rect().position.y, "My PC: the guide's line sits above the taskbar")
+			_ok(gd._card.get_global_rect().position.y >= bar.get_global_rect().end.y and gd._card.get_global_rect().end.y <= root.get_visible_rect().end.y, "My PC: the guide's line has a row of its own under the taskbar (line %s, bar %s)" % [gd._card.get_global_rect(), bar.get_global_rect()])
+			main.show_page(4)
+			await create_timer(0.6).timeout
+			_ok(main._pages[4].get_global_rect().end.y <= gd._card.get_global_rect().position.y, "guide on a computer: the page ends above its line")
 			gd.queue_free()
 		return
 	main._last_push_ms = -100000

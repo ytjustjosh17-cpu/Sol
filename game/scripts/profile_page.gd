@@ -5,6 +5,7 @@ extends Page
 
 var _fortune: CountLabel
 var _stats: Label
+var _done_card: Control   # "Done this run", from 1%
 var _chart: NetChart
 var _chart_cap: Label
 var _pct: Label
@@ -99,7 +100,7 @@ func build() -> void:
 	rk.add_child(_rank_next)
 	# Past week, only once there is a week to show (2+ saved points).
 	# A caption says what the line is (a bare line read as a broken chart).
-	_chart_cap = UI.label("Net worth, past week", UI.FS_CAPTION, UI.sub())
+	_chart_cap = UI.label("Past week", UI.FS_CAPTION, UI.sub())
 	_chart_cap.visible = false
 	body.add_child(_chart_cap)
 	_chart = NetChart.new()
@@ -193,6 +194,7 @@ func build() -> void:
 	ac.add_child(_days_row)
 
 	var cc := card()
+	_done_card = cc.get_parent()
 	var cp := padded(cc, 16, 10)
 	var ch := HBoxContainer.new()
 	cp.add_child(ch)
@@ -305,16 +307,11 @@ func build() -> void:
 		_new_dot.visible = false)
 	lc.add_child(new_row)
 	separator(lc, 50)
-	if CloudSave.on():   # 1.9.x: one tap to your game's cloud code
-		_cloud_row = _link(lc, "upload", func(): return SavesPage.new())
-		_cloud_row.name = "CloudRow"
-		_cloud_row.set_texts("Cloud save", CloudSync.status_line())
-		separator(lc, 50)
-	var mv := Row.new("upload", "", true)   # 1.12: one place to carry the game to another device
-	mv.name = "MoveRow"
-	mv.set_texts(MoveDevice.TITLE)
-	mv.pressed.connect(MoveDevice.open)
-	lc.add_child(mv)
+	# 1.13: one row for saving and for moving to another device.
+	_saves_row = _link(lc, "storage", func(): return SavesPage.new())
+	_saves_row.name = "Saves"
+	_saves_row.wrap_sub()
+	_saves_row.set_texts("Saves", saves_words())
 	separator(lc, 50)
 	var set_row := _link(lc, "gear", func(): return SettingsPage.new())
 	set_row.set_texts("Settings")
@@ -361,14 +358,19 @@ func _link(parent: Control, icon: String, make: Callable) -> Row:
 	return r
 
 
-var _cloud_row: Row   # 1.9.x: Cloud save, with the code and when it last saved
+var _saves_row: Row   # Saves, with the cloud code and when it last saved
+
+
+static func saves_words() -> String:
+	## What Profile says under Saves: where the game is kept.
+	if CloudSave.on() and not CloudSync.link().is_empty():
+		return CloudSync.status_line()
+	return "Only in this browser" if WebHost.on() else ("Only on this computer" if Kit.desktop else "Only on this phone")
 
 
 func refresh() -> void:
-	if _cloud_row != null and is_instance_valid(_cloud_row):
-		var cl := CloudSync.status_line()
-		if _cloud_row.sub_l.text != cl:
-			_cloud_row.set_texts("Cloud save", cl)
+	if _saves_row != null and is_instance_valid(_saves_row) and _saves_row.sub_l.text != saves_words():
+		_saves_row.set_texts("Saves", saves_words())
 	if Kit.desktop:
 		_refresh_desk()
 		return
@@ -380,7 +382,7 @@ func refresh() -> void:
 	if _fortune.get_theme_font("font") != ff:
 		_fortune.add_theme_font_override("font", ff)
 	_new_dot.visible = whats_new_unseen()
-	_stats.text = "Level %d  ·  %s taps" % [Game.level, Game.group(Game.taps)]
+	_stats.text = "Level %d" % Game.level   # (taps are in Stats)
 	var rk: Dictionary = Game.rank_title(nw)
 	_rank_l.text = String(rk["title"])
 	_rank_bar.value = float(rk["progress"]) * 1000.0
@@ -395,6 +397,7 @@ func refresh() -> void:
 	if slow:
 		var c := clampf(Game.completion(), 0.0, 1.0)
 		_pct.text = "%d%%" % int(c * 100.0)
+		_done_card.visible = c >= 0.01   # 1.13: not a card for 0%
 		_bar.value = c * 1000.0
 	var vals := money_vals()
 	var parts: Array = []
@@ -414,7 +417,7 @@ func refresh() -> void:
 		var m: Array = order[i]
 		var v := float(vals[m[0]])
 		(m[2] as Label).text = Game.money_short(v)
-		(m[1] as Control).visible = v > 0.0 or String(m[0]) != "other"
+		(m[1] as Control).visible = v > 0.0 or (total <= 0.0 and String(m[0]) == "cash")   # 1.13: no rows of £0
 		var at := 0
 		for j in range(PARTS.size()):
 			if PARTS[j][0] == m[0]:
@@ -489,7 +492,7 @@ func _refresh_ach() -> void:
 		var sub := na_txt if na_txt != "" else "All done"
 		if Kit.narrow():
 			sub = sub.trim_prefix("Next: ")   # a very narrow row (a fold's cover)
-		_ach_row.set_texts("Achievements", sub, "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
+		_ach_row.set_texts("Achievements", sub, "%d of %d" % [Game.achieved.size(), Game.achievements().size()])
 
 
 func _refresh_update() -> void:
@@ -870,8 +873,6 @@ var _d_tabs: DeskTabs
 var _d_rank: Label
 var _d_rank_bar: Meter
 var _d_rank_next: Label
-var _d_done: DeskPanel.Stat
-var _d_done_bar: Meter
 var _d_days: DeskPanel.Stat
 var _d_level: DeskPanel.Stat
 var _d_money: DeskTable
@@ -893,7 +894,10 @@ func _build_desk() -> void:
 	var root := HBoxContainer.new()
 	root.name = "DeskProfile"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_top = HorizonBand.H if HorizonBand.attach(self) != null else HEADER_H   # the band behind the header
+	var band := HorizonBand.attach(self, true)   # the band behind the header: the one place that says how much is done
+	root.offset_top = band.h if band != null else HEADER_H
+	if band != null:
+		DeskUI.tip(band.line, "Companies, mergers, property, items, home, level and medals. Only medals stay after a rebirth")
 	root.add_theme_constant_override("separation", 0)
 	add_child(root)
 	# The views as tabs in the header (a4 #16: no second sidebar), then
@@ -916,20 +920,13 @@ func _build_desk() -> void:
 	_d_new_dot.offset_bottom = 10.0
 	_new_b.add_child(_d_new_dot)
 	header_right.add_child(_new_b)
-	if CloudSave.on():   # 1.9.x: the computer's way to the cloud code (Saves)
-		var cb := DeskUI.button("Cloud save", "plain")
-		cb.name = "CloudButton"
-		cb.tooltip_text = CloudSync.status_line()
-		cb.pressed.connect(func(): push_page.emit(SavesPage.new()))
-		cb.mouse_entered.connect(func(): cb.tooltip_text = CloudSync.status_line())
-		header_right.add_child(cb)
-		_head_more.append(cb)
-	var mb := DeskUI.button("Move", "plain")   # 1.12: Move to another device
-	mb.name = "MoveButton"
-	mb.tooltip_text = MoveDevice.TITLE
-	mb.pressed.connect(MoveDevice.open)
-	header_right.add_child(mb)
-	_head_more.append(mb)
+	var sb := DeskUI.button("Saves", "plain")   # 1.13: saving and moving, one button
+	sb.name = "SavesButton"
+	sb.tooltip_text = saves_words()
+	sb.pressed.connect(func(): push_page.emit(SavesPage.new()))
+	sb.mouse_entered.connect(func(): sb.tooltip_text = saves_words())
+	header_right.add_child(sb)
+	_head_more.append(sb)
 	_host = Control.new()
 	_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_host.clip_contents = true
@@ -1172,14 +1169,14 @@ func _build_dash() -> void:
 	bm.add_child(_mbar)
 	_d_money = DeskTable.new([
 		{"key": "kind", "title": "Kind"},
-		{"key": "value", "title": "Value", "width": 120, "align": "right", "semibold": true, "tip": "What it would fetch today"},
-		{"key": "share", "title": "Share", "width": 72, "align": "right"},
+		{"key": "value", "title": "Value", "width": 138, "align": "right", "semibold": true, "tip": "What it would fetch today"},
+		{"key": "share", "title": "Share", "width": 84, "align": "right"},
 	], "value", false)
 	_d_money.selectable = false
-	_d_money.row_height = 36
+	_d_money.row_height = 40
 	mp.body.add_child(_d_money)
 
-	# Rank and how far through the game you are.
+	# Rank, level and days (how much of the game is done is in the header's band).
 	var rp := DeskPanel.new("Rank")
 	_dcol_b.add_child(rp)
 	_d_rank = UI.label("", Kit.fs_figure() - 4, UI.TEXT, true)   # desktop-ok
@@ -1194,17 +1191,12 @@ func _build_dash() -> void:
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 16)
 	rp.body.add_child(sr)
-	_d_done = DeskPanel.Stat.new("Done this run", "Companies, mergers, property, items, home, level and medals. Only medals stay after a rebirth")
-	_d_done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sr.add_child(_d_done)
 	_d_level = DeskPanel.Stat.new("Level")
 	_d_level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sr.add_child(_d_level)
 	_d_days = DeskPanel.Stat.new("Days played", "Each day you open the game")
 	_d_days.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sr.add_child(_d_days)
-	_d_done_bar = Meter.new()
-	rp.body.add_child(_d_done_bar)
 
 	# Showcase: four items you own, picked by you.
 	var sp := DeskPanel.new("Showcase")
@@ -1250,12 +1242,12 @@ func _build_dash() -> void:
 		push_page.emit(StatsPage.new()))   # main.gd opens the Stats section
 	ip.header_right.add_child(st)
 	_d_inc = DeskTable.new([
-		{"key": "src", "title": "Source", "min": 90},
-		{"key": "rate", "title": "Income/h", "width": 96, "align": "right", "semibold": true},
-		{"key": "share", "title": "Share", "width": 56, "align": "right"},
+		{"key": "src", "title": "Source", "min": 104},
+		{"key": "rate", "title": "Income/h", "width": 110, "align": "right", "semibold": true},
+		{"key": "share", "title": "Share", "width": 64, "align": "right"},
 	], "rate", false)
 	_d_inc.selectable = false
-	_d_inc.row_height = 36
+	_d_inc.row_height = 40
 	ip.body.add_child(_d_inc)
 	DeskUI.tip(ip, "Companies, rent and dividends; mining pays in coins on top")
 	_fit_dash()
@@ -1304,9 +1296,6 @@ func _refresh_desk() -> void:
 	_d_rank_bar.set_value(float(rk["progress"]))
 	_d_rank_next.text = ("Next: %s at %s" % [rk["next_title"], Game.money_short(float(rk["next_at"]))]) if not top else "The top rank"
 	DeskUI.tip(_d_rank_bar, "" if top else "%d%% of the way to %s" % [int(float(rk["progress"]) * 100.0), rk["next_title"]])
-	var c := clampf(Game.completion(), 0.0, 1.0)
-	_d_done.set_value("%d%%" % int(c * 100.0))
-	_d_done_bar.set_value(c)
 	_d_level.set_value(str(Game.level))
 	var nd := Game.next_days_milestone()
 	_d_days.set_value(Game.group(Game.days_played()))

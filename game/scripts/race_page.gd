@@ -68,6 +68,8 @@ func build_game() -> void:
 	dock.add_child(_bet)
 	_go = primary("Race", _on_go)
 	dock.add_child(_go)
+	if not Kit.desktop:
+		area.resized.connect(func(): Kit.layout_soon(_fit_short))
 	_paint_rows()
 
 
@@ -75,6 +77,28 @@ func layout_compact(on: bool) -> void:
 	## A short phone: lower rows (still a full tap), so the track can be seen.
 	for b in _rows:
 		b.custom_minimum_size.y = 48.0 if on else 56.0
+	_fit_short()
+
+
+const TRACK_MIN := 55.0   # lower than this the cars can't be told apart
+
+
+func _fit_short() -> void:
+	## The very shortest phones have no room for the track above the odds: it
+	## takes their place while the race runs. Till then the odds fill the
+	## room (a sliver of track sat there under a blank gap).
+	if _tote == null or Kit.desktop:
+		return
+	var gap := float(area.get_theme_constant("separation"))
+	var room := area.size.y - _result.get_combined_minimum_size().y - _tote.get_combined_minimum_size().y - gap * 2.0
+	# (A page that scrolls keeps the track's own least height: _fit_board.)
+	var hide_track := very_short() and not _racing and room < TRACK_MIN and _track.custom_minimum_size.y < 1.0
+	_track.visible = not hide_track
+	_tote.visible = not (_racing and very_short())
+	var grow := Control.SIZE_EXPAND_FILL if hide_track else Control.SIZE_FILL
+	_tote.size_flags_vertical = grow
+	for b in _rows:
+		(b as Control).size_flags_vertical = grow
 
 
 func short_board() -> Control:
@@ -171,9 +195,7 @@ func refresh() -> void:
 	status.set_chips(Game.chips() - _hidden_win)
 	_go.text = "Skip" if _racing else "Back car %d · %s" % [_pick + 1, Game.money_short(_bet.value)]
 	set_go(_go, true)
-	# The very shortest phones have no room for the track above the odds: it
-	# takes their place while the race runs.
-	_tote.visible = not (_racing and very_short())
+	_fit_short()
 	_paint_rows()
 
 

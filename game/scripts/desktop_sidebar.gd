@@ -28,9 +28,11 @@ const GROUPS := [
 		[6, "diamond", "Casino"], [4, "profile", "Profile"]]],
 ]
 const SETTINGS := [7, "gear", "Settings"]
-const ITEM_H := 36.0
-const ITEM_H_TIGHT := 30.0   # a short window (under TIGHT_AT units high)
-const TIGHT_AT := 760.0
+const ITEM_H := 40.0         # a row where the window is tall enough for all of them (760 units)
+const ITEM_H_TIGHT := 30.0   # the least on a short window (under it the list scrolls)
+const HEAD_H := 24.0         # a heading, 20 once the rows are under HEAD_FULL_AT
+const HEAD_H_TIGHT := 20.0
+const HEAD_FULL_AT := 36.0
 
 var _btns := {}      # index -> Button
 var _icons := {}     # index -> Icon
@@ -169,12 +171,13 @@ func _ready() -> void:
 func _heading(text: String) -> Control:
 	## A quiet group name; in the icon strip, a short line instead.
 	var box := Control.new()
-	box.custom_minimum_size = Vector2(0, 24)
+	box.custom_minimum_size = Vector2(0, HEAD_H)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := UI.label(text, Kit.fs_caption(), UI.faint(), true)
 	l.name = "Heading"
-	l.position = Vector2(12, 6)
-	l.size = Vector2(160, 16)
+	l.position = Vector2(12, 0)
+	l.size = Vector2(160, HEAD_H)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(l)
 	var line := ColorRect.new()
@@ -208,7 +211,7 @@ func _item(it: Array) -> Button:
 	var ic := Icon.new(String(it[1]), UI.sub(), 18.0)
 	ic.position = Vector2(12, (ITEM_H - 18.0) * 0.5)
 	b.add_child(ic)
-	var l := UI.label(String(it[2]), 14, UI.sub(), true)
+	var l := UI.label(String(it[2]), Kit.fs_body(), UI.sub(), true)
 	l.position = Vector2(42, 0)
 	l.size = Vector2(140, ITEM_H)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -260,7 +263,7 @@ func _quit() -> Button:
 	_quit_icon = Icon.new("sign-out", UI.faint(), 18.0)
 	_quit_icon.position = Vector2(12, (ITEM_H - 18.0) * 0.5)
 	b.add_child(_quit_icon)
-	_quit_label = UI.label("Quit", 14, UI.faint(), true)
+	_quit_label = UI.label("Quit", Kit.fs_body(), UI.faint(), true)
 	_quit_label.position = Vector2(42, 0)
 	_quit_label.size = Vector2(140, ITEM_H)
 	_quit_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -306,10 +309,22 @@ func _open_locked(i: int) -> void:
 		Kit.toast("%s · %s" % [String((_labels[i] as Label).text), String(_why[i])])
 
 
+static func row_h_for(room: float, rows: int) -> float:
+	## The row height that fits `rows` rows, the headings and the gaps in a
+	## sidebar `room` units high.
+	var fixed := Kit.TOPBAR_H + 4.0 + 10.0 + 1.0 + 2.0 * float(rows + GROUPS.size())   # the mark, the foot, the hairline, the gaps
+	var n := float(rows)
+	var h := floorf((room - fixed - HEAD_H * GROUPS.size()) / n)
+	if h < HEAD_FULL_AT:
+		h = floorf((room - fixed - HEAD_H_TIGHT * GROUPS.size()) / n)
+	return clampf(h, ITEM_H_TIGHT, ITEM_H)
+
+
 func _fit_height() -> void:
-	## A short window tightens every row; the list scrolls only if even that
-	## is not enough (Settings and Quit stay at the foot).
-	var h := ITEM_H_TIGHT if size.y > 0.0 and size.y < TIGHT_AT else ITEM_H
+	## Rows as tall as the window allows, ITEM_H at most and ITEM_H_TIGHT at
+	## least; the list scrolls only if even that is not enough (Settings and
+	## Quit stay at the foot).
+	var h := row_h_for(size.y, _btns.size() + (1 if quit_btn.visible else 0)) if size.y > 0.0 else ITEM_H
 	if absf(h - _row_h) < 0.5:
 		return
 	_row_h = h
@@ -320,8 +335,10 @@ func _fit_height() -> void:
 				(c as Control).position.y = (h - 18.0) * 0.5
 			elif c is Label and c.name != "Key":
 				(c as Label).size.y = h
+	var hh := HEAD_H if h >= HEAD_FULL_AT else HEAD_H_TIGHT
 	for hd in _heads:
-		(hd[2] as Control).custom_minimum_size.y = 24.0 if h >= ITEM_H else 20.0
+		(hd[2] as Control).custom_minimum_size.y = hh
+		(hd[0] as Control).size.y = hh
 	for i in _btns.keys():
 		_place_dot(i)
 

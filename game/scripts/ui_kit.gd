@@ -62,6 +62,16 @@ var relayout_stops := 0   # how many times one was stopped (tests)
 var _relays := {}   # the call's hash -> [frame, passes, waiting]
 
 
+# The cash pill at a phone's top right (main.gd draws it; a page's title
+# stands beside it, page.gd _title_band()).
+var top_line := false   # side rail: the guide's line stands on that row, so titles keep their own
+
+
+func cash_pill_w() -> float:
+	## How wide the pill is with the cash shown now.
+	return maxf(96.0, UI.SEMI.get_string_size(Game.cash_text(Game.shown_cash()), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.FS_SECONDARY).x + 32.0) + (22.0 if Game.banking() else 0.0)
+
+
 func layout_soon(fn: Callable) -> void:
 	var k := fn.hash()
 	var f := Engine.get_process_frames()
@@ -140,7 +150,7 @@ var desktop := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--de
 const SIDEBAR_W := 224.0      # sidebar with labels
 const SIDEBAR_SLIM := 64.0    # icon strip (a narrow window)
 const SIDEBAR_AT := 1100.0    # window width (units) from which the sidebar shows labels
-const TOPBAR_H := 56.0        # status bar
+const TOPBAR_H := 64.0        # status bar (56 until 1.13: the cash sat on its edge)
 const DESK_MIN := Vector2(960, 600)   # the window in units never lays out smaller than this
 const DESK_HEADLESS := Vector2i(1440, 900)   # a headless --desktop test lays out at this size
 const INSPECTOR_MIN := 400.0
@@ -290,7 +300,8 @@ func min_side(win: Vector2) -> float:
 	## screen keeps MIN_SIDE, as its height is the short side.
 	var t := text_scale()
 	if t <= 1.0 or win.y < win.x * 1.5:
-		return MIN_SIDE
+		var web := WebHost.text_side(t, win, MIN_SIDE, MIN_SIDE_LARGE, NARROWEST)   # 1.13: a browser's window is often short
+		return web if web > 0.0 else MIN_SIDE
 	if t <= 1.15:
 		return lerpf(MIN_SIDE, MIN_SIDE_LARGE, (t - 1.0) / 0.15)
 	return maxf(NARROWEST, lerpf(MIN_SIDE_LARGE, NARROWEST, (t - 1.15) / 0.15))
@@ -573,46 +584,47 @@ func gap() -> float:
 
 
 # ---- size tokens: phone or desktop ------------------------------------------
-# Desktop is denser (a mouse, not a thumb): controls 32 to 36, rows 40 to 44,
-# body 14. Phones keep the 1.2 spec (UI.ROW_H, UI.BTN_H, 17 body). Read these
+# Desktop has a mouse, not a thumb, so controls are 36 to 40 and rows 44 to 52,
+# but its text is read from further away: body 16, nothing under 14 (1.13; 14
+# and 13 before read too small). Phones keep the 1.2 spec (UI.ROW_H, UI.BTN_H, 17 body). Read these
 # instead of typing sizes, so one page reads right on both.
 
 func row_h(sub_line := false) -> int:
-	## A list or table row: phone 56 (60 with a second line), desktop 40 (44).
+	## A list or table row: phone 56 (60 with a second line), desktop 44 (52).
 	if desktop:
-		return 44 if sub_line else 40
+		return 52 if sub_line else 44
 	return UI.ROW_H_SUB if sub_line else UI.ROW_H
 
 
 func ctrl_h() -> int:
-	## A button, field or drop-down: phone 48, desktop 32.
-	return 32 if desktop else UI.BTN_H
+	## A button, field or drop-down: phone 48, desktop 36.
+	return 36 if desktop else UI.BTN_H
 
 
 func primary_h() -> int:
-	## The main action: phone 52, desktop 36.
-	return 36 if desktop else UI.BTN_PRIMARY_H
+	## The main action: phone 52, desktop 40.
+	return 40 if desktop else UI.BTN_PRIMARY_H
 
 
 func fs_body() -> int:
-	## Body text and row titles: phone 17, desktop 14.
-	return 14 if desktop else UI.FS_BODY
+	## Body text and row titles: phone 17, desktop 16.
+	return 16 if desktop else UI.FS_BODY
 
 
 func fs_secondary() -> int:
-	## Secondary text and values beside a title: phone 15, desktop 13.
-	return 13 if desktop else UI.FS_SECONDARY
+	## Secondary text and values beside a title: phone 15, desktop 14.
+	return 14 if desktop else UI.FS_SECONDARY
 
 
 func fs_caption() -> int:
-	## Captions, sub-lines, table headers: phone 13, desktop 13 (12 read too
-	## small on a PC screen at arm's length, 1.9).
-	return 13 if desktop else UI.FS_CAPTION
+	## Captions, sub-lines, table headers: phone 13, desktop 14 (12, then
+	## 13, read too small on a PC screen at arm's length).
+	return UI.DESK_TEXT_MIN if desktop else UI.FS_CAPTION
 
 
 func fs_section() -> int:
-	## A section or panel title: phone 17, desktop 15.
-	return 15 if desktop else UI.FS_BODY
+	## A section or panel title: phone 17, desktop 17.
+	return 17 if desktop else UI.FS_BODY
 
 
 func fs_title() -> int:
@@ -621,8 +633,8 @@ func fs_title() -> int:
 
 
 func fs_figure() -> int:
-	## A big value in a dashboard tile (Tanker or Semibold): phone 28, desktop 24.
-	return 24 if desktop else UI.FS_FIGURE
+	## A big value in a dashboard tile (Tanker or Semibold): phone 28, desktop 28.
+	return 28 if desktop else UI.FS_FIGURE
 
 
 func radius() -> int:
@@ -1160,7 +1172,7 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false, 
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var rh := 40.0 if desktop else LIST_ROW_H
+	var rh := float(row_h()) if desktop else LIST_ROW_H
 	var fs := fs_body()
 	b.custom_minimum_size = Vector2(0, rh)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1368,8 +1380,10 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 			if _stack[i]["root"] == root:
 				_stack.remove_at(i)
 				break
+		# One mover at a time ("move"): the opening slide, a spring back and
+		# this never write the card's height together.
+		Motion.tween(panel, "move").tween_property(panel, "position:y", panel.position.y + 16.0, Motion.d(0.18)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		var tw := root.create_tween().set_parallel(true)
-		tw.tween_property(panel, "position:y", panel.position.y + 16.0, Motion.d(0.18)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_property(panel, "modulate:a", 0.0, 0.18)
 		tw.tween_property(dim, "color:a", 0.0, 0.22)
 		tw.chain().tween_callback(func():
@@ -1446,21 +1460,26 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 		# band), and a quick flick down closes it even if it moved only a little.
 		var drag := {"on": false, "y0": 0.0, "last_y": 0.0, "last_t": 0, "vel": 0.0}
 		panel.gui_input.connect(func(e: InputEvent):
+			if closing[0]:
+				return
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 				if e.pressed:
 					drag["on"] = true
-					drag["y0"] = e.global_position.y
+					# Caught while it still moves: it stops under the finger.
+					Motion.tween(panel, "move").kill()
+					drag["y0"] = e.global_position.y - maxf(0.0, panel.position.y - float(geo["rest"]))
 					drag["last_y"] = e.global_position.y
 					drag["last_t"] = Time.get_ticks_msec()
 					drag["vel"] = 0.0
 				elif drag["on"]:
 					drag["on"] = false
 					var moved: float = panel.position.y - float(geo["rest"])
+					if Time.get_ticks_msec() - int(drag["last_t"]) > 80:
+						drag["vel"] = 0.0   # it had stopped before the finger left: not a flick
 					if moved > 90.0 or (float(drag["vel"]) > 900.0 and moved > 12.0):
 						close.call()
 					else:
-						var back := root.create_tween()
-						back.tween_property(panel, "position:y", geo["rest"], Motion.d(0.3)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+						Motion.tween(panel, "move").tween_property(panel, "position:y", geo["rest"], Motion.d(0.3)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			elif e is InputEventMouseMotion and drag["on"]:
 				var t_ms := Time.get_ticks_msec()
 				var dt := maxf(1.0, float(t_ms - int(drag["last_t"]))) / 1000.0
@@ -1671,8 +1690,8 @@ func _present_sheet(root: Control, panel: Control, col: Control, dim: ColorRect,
 	# Centred; a tall card starts under the status bar and stays on screen.
 	geo["rest"] = _sheet_rest(h, scr)
 	panel.position.y = float(geo["rest"]) + (8.0 if desktop else 24.0)
+	Motion.tween(panel, "move").tween_property(panel, "position:y", geo["rest"], Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	var tw := root.create_tween().set_parallel(true)
-	tw.tween_property(panel, "position:y", geo["rest"], Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tw.tween_property(panel, "modulate:a", 1.0, Motion.d(0.2))
 	tw.tween_property(dim, "color:a", dim_alpha(), Motion.d(0.25))
 
@@ -2460,7 +2479,7 @@ static func _same(a, b) -> bool:
 static func drop_pill(text: String) -> Button:
 	## The button that opens a drop-down: the label and a small down arrow,
 	## no fill (a filter is not a badge). On a card, callers may paint it.
-	var b := UI.pill(text + "  " + UI.DROP, Color(0, 0, 0, 0), UI.TEXT, 13 if Kit.desktop else 15, 8 if Kit.desktop else 24)
+	var b := UI.pill(text + "  " + UI.DROP, Color(0, 0, 0, 0), UI.TEXT, Kit.fs_secondary() if Kit.desktop else 15, 8 if Kit.desktop else 24)
 	# No fill, so no padding on the right: the arrow lines up with the page
 	# edge, and a little on the left keeps two drop-downs in a row apart.
 	for st in ["normal", "hover", "pressed", "disabled"]:

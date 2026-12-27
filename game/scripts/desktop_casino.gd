@@ -47,8 +47,6 @@ var _sign: Sign
 var _wallet: Plaque
 var _side: Plaque
 var _chips_l: Label
-var _bet_l: Label
-var _win_l: Label
 var _jp_l: Label             # the jackpot in the chips plaque when the sign is folded away
 var _result_l: Label
 var _wheel_b: Button
@@ -233,7 +231,7 @@ func _top_row() -> void:
 	_top = HBoxContainer.new()
 	_top.add_theme_constant_override("separation", int(GAP))
 	add_child(_top)
-	# Chips: the big number, the table limits under it.
+	# Chips: the big number, Rakeback under it.
 	_wallet = Plaque.new()
 	_top.add_child(_wallet)
 	var wv := VBoxContainer.new()
@@ -249,12 +247,7 @@ func _top_row() -> void:
 	_jp_l = UI.label("", Kit.fs_body(), UI.BRASS_HI, true)
 	_jp_l.visible = false
 	wv.add_child(_jp_l)
-	var lim := HBoxContainer.new()
-	lim.add_theme_constant_override("separation", 18)
-	wv.add_child(lim)
-	_bet_l = _mini(lim, "Max bet", "")
-	_bet_l.get_parent().visible = false   # 1.11.x: no bet limit (the rules line names the jackpot bet)
-	_win_l = _mini(lim, "Max win", "The most one round can pay. Grows with your income.")
+	# 1.13: no Max win here (Rules and the jackpot sign have it): the room is Chips' and Rakeback's.
 	# Rakeback (1.11.x): what has built up; a click opens its card (Claim).
 	_rk_l = _mini(wv, "Rakeback", RakebackSheet.info_text() + " Click to claim.")
 	_rk_l.add_theme_color_override("font_color", UI.UP)
@@ -442,8 +435,6 @@ func refresh() -> void:
 	_out_b.visible = not night
 	_buy_b.visible = not night
 	_rate_l.text = ("Casino night: leaving ends it; up to %s comes back" % Game.money_short(Game.night_keep())) if night else RATE_TEXT
-	_bet_l.text = Game.money_short(Game.casino_ref_bet())
-	_win_l.text = Game.money_short(Game.casino_max_win())
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var net := float(Game.counters.get("casino_won", 0.0)) - bet + Game.casino_waiting_stake()
 	if bet > 0.0:
@@ -454,6 +445,7 @@ func refresh() -> void:
 		_result_l.add_theme_color_override("font_color", UI.sub())
 	var ready := Game.wheel_ready()
 	_wheel_b.visible = ready
+	_wheel_l.visible = not ready   # the button says Free spin
 	_wheel_l.text = "Ready" if ready else ("Full casino" if Game.night_active() else "Tomorrow")   # C5: not on a Casino night
 	_wheel_l.add_theme_color_override("font_color", UI.GOLD if ready else UI.sub())
 	_wheel_l.tooltip_text = "" if ready or Game.night_active() else WheelSheet.next_words()

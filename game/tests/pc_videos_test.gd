@@ -224,6 +224,7 @@ func _run() -> void:
 	await _tube_lists()
 	await _mail()
 	await _studio()
+	await _studio_lists()
 	await _double_taps()
 	await _flow192()
 	await _stats()
@@ -243,6 +244,18 @@ func _camera() -> void:
 	_ok(not tr.is_empty() and cam.trend_l.text.contains(g.topic_name(String(tr[0]))), "today's trending topic is named (%s)" % cam.trend_l.text)
 	_ok(not cam.quick_b.visible and cam.quick_l.text.begins_with("%d more recordings" % Data.VID_QUICK_AFTER), "Quick record waits: %s" % cam.quick_l.text)
 	_ok(cam.tip_l.is_visible_in_tree() and cam.tip_l.text.contains("Calm"), "before the first take a tip says how it goes (%s)" % cam.tip_l.text)
+	# 1.13: what you rarely need is under Details.
+	_ok(not cam.len_l.visible and not cam.quick_l.visible and not cam.more.visible, "a Short take: no line about rounds, and Quick record far off says nothing")
+	cam.scroll.ensure_control_visible(cam.more_b)
+	await _settle(0.1)
+	await _click(cam.more_b)
+	await _settle(0.1)
+	_ok(cam.more.is_visible_in_tree() and cam.far_l.is_visible_in_tree() and cam.far_l.text == cam.quick_l.text and cam.more_b.text == "Less", "Details tells both (%s)" % cam.far_l.text)
+	_ok(Data.VID_LENGTHS.all(func(l): return cam.rounds_text().contains("%s %d" % [String(l["name"]), int(l["rounds"])])), "and how many games each length plays (%s)" % cam.rounds_text())
+	await _fit("Camera, Details open", cam)
+	await _click(cam.more_b)
+	await _settle(0.7)   # the double tap guard: what folds up under the pointer ignores a tap this soon
+	_ok(cam.score_text("Score 100", 100) == "Score 100." or g.cam_quality(100) != 100, "a take that records at its own score says it once")
 	await _fit("Camera", cam)
 	# A webcam and mic three levels up: a score records higher (so "recorded at" is not the score).
 	g.pc["parts"]["cam"] = 3
@@ -253,6 +266,7 @@ func _camera() -> void:
 	cam.len_seg.select(2, true)
 	await _settle(0.1)
 	_ok(cam.length == 3 and cam.len_l.text.begins_with("%d rounds" % int(Data.VID_LENGTHS[2]["rounds"])), "Long is three rounds (%s)" % cam.len_l.text)
+	_ok(cam.len_l.is_visible_in_tree(), "and says it pays more")
 	var n0: int = g.recordings.size()
 	await _click(cam.calm_sw)
 	_ok(bool(g.ui.get("cam_calm", false)) and cam.calm, "Calm is on and remembered")
@@ -750,7 +764,7 @@ func _mail() -> void:
 	await _click(ml._rows[ida]["accept"])
 	ml.refresh_app()
 	await _settle(0.1)
-	_ok(String(g._sponsor(ida).get("state", "")) == "deal" and String(ml._rows[ida]["left"].text).begins_with("Deal on"), "Accept takes the deal (%s)" % ml._rows[ida]["left"].text)
+	_ok(String(g._sponsor(ida).get("state", "")) == "deal" and ml.subject(g._sponsor(ida)) == "Deal on" and String(ml._rows[ida]["left"].text) == "%s left to upload it." % load("res://scripts/ui.gd").dur(g.sponsor_left_s(ida)), "Accept takes the deal: the sender's line says so, the line below only the time (%s)" % ml._rows[ida]["left"].text)
 	await _settle(0.7)   # (one tap a moment: BusinessPage.once)
 	await _click(ml._rows[idb]["decline"])
 	_ok(g._sponsor(idb).is_empty(), "Decline sends the offer away")
@@ -772,7 +786,7 @@ func _mail() -> void:
 	ml.refresh_app()
 	await _settle(0.1)
 	var cl: Button = ml._rows[ida].get("claim")
-	_ok(String(g._sponsor(ida)["state"]) == "ready" and cl != null and cl.text.contains(g.money_short(float(pre["sponsor"]))) and String(ml._rows[ida]["left"].text).begins_with("Ready to claim"), "once live, the email says Ready to claim (%s)" % (cl.text if cl != null else "no button"))
+	_ok(String(g._sponsor(ida)["state"]) == "ready" and cl != null and cl.text.contains(g.money_short(float(pre["sponsor"]))) and ml.subject(g._sponsor(ida)) == "Ready to claim" and not ml._rows[ida]["left"].visible, "once live, the email says Ready to claim (%s)" % (cl.text if cl != null else "no button"))
 	_ok(load("res://scripts/pc/pc_news.gd").is_new("mail") and not dot0, "and Mail gets its dot")
 	var e0: float = float(g.counters.get("sponsor_earned", 0.0))
 	await _settle(0.5)
@@ -809,6 +823,44 @@ func _mail() -> void:
 	if nb != null:
 		await _click(nb)
 	_ok(g.note_deleted("deals") and not ml.notes().map(func(n): return String(n[2])).has("deals"), "a note can be deleted")
+	# 1.13: past three finished emails the rest wait behind Show more; one
+	# that waits for you is never folded away.
+	var keep_sp: Array = g.channel["sponsors"].duplicate(true)
+	g.channel["sponsors"] = []
+	for i in 8:
+		g._new_sponsor()
+	for i in g.sponsors().size():
+		g.sponsors()[i]["state"] = "ready" if i < 2 else "done"
+		g.sponsors()[i]["got"] = 100.0
+	var total: int = g.sponsors().size()
+	ml.refresh_app()
+	await _settle(0.1)
+	_ok(total >= 6 and ml._rows.size() == 5 and ml._rows.has(int(g.sponsors()[0]["id"])) and ml.old_b.visible, "mail: %d emails, 2 to claim and 3 finished show" % total)
+	_ok(ml.find_children("Claim", "Button", true, false).filter(func(b): return b.get_theme_stylebox("normal") is StyleBoxFlat and (b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color == load("res://scripts/ui.gd").TEXT).size() == 1, "mail: one filled Claim")
+	ml.scroll.ensure_control_visible(ml.old_b)
+	await _settle(0.1)
+	await _click(ml.old_b)
+	await _settle(0.1)
+	_ok(ml._rows.size() == total and ml.old_b.text == "Show less", "mail: Show more shows them all")
+	# The notes fold the same way.
+	var subs0 = g.channel["subs"]
+	g.channel["subs"] = 2.0e7
+	ml.refresh_app()
+	await _settle(0.1)
+	var note_n: int = ml.notes().size()
+	var rows := func() -> int: return ml.notes_box.get_children().filter(func(x): return not x.is_queued_for_deletion()).size()
+	var few: int = rows.call()
+	ml.notes_b.pressed.emit()
+	await _settle(0.1)
+	# (a rule between each two)
+	_ok(note_n > 3 and ml.notes_b.is_visible_in_tree() and ml.notes_b.text == "Show less" and rows.call() - few == (note_n - 3) * 2, "mail: of %d notes three show, then Show more shows the rest" % note_n)
+	ml._all_notes = false
+	g.channel["subs"] = subs0
+	g.channel["sponsors"] = keep_sp
+	ml._all_old = false
+	ml.refresh_app()
+	ml.scroll.scroll_vertical = 0
+	await _settle(0.1)
 	await _click(ml.clear_b)
 	_ok(ml.notes().is_empty() and g.sponsors().filter(func(sp): return String(sp["state"]) in ["done", "gone"]).is_empty(), "Clear old takes claimed deals and notes away")
 	await _close(ml)
@@ -831,6 +883,23 @@ func _studio() -> void:
 	var cb_n: int = su.chart.bars.size() if su.chart != null else -1
 	var cb_last: float = float(su.chart.bars[-1]) if cb_n > 0 else -1.0
 	_ok(cb_n == days.size() and absf(cb_last - float(days[-1]["views"])) <= maxf(1.0, cb_last * 0.01), "the 30-day chart's bars are channel_days (%d bars, today %.0f of %.0f)" % [cb_n, cb_last, float(days[-1]["views"])])
+	# 1.13: today's four lines, the rest under Details; three goals and every one to claim.
+	_ok(su._nums["PayToday"].is_visible_in_tree() and not su._nums["PayWeek"].is_visible_in_tree() and not su._nums["Best"].is_visible_in_tree(), "Overview: today shows, the week and the totals wait")
+	var nd = _named(su, "NumbersDetails")
+	await _into_view(nd)
+	await _click(nd)
+	await _settle(0.1)
+	_ok(su._nums["PayWeek"].is_visible_in_tree() and su._nums["Viral"].is_visible_in_tree() and _named(su, "NumbersDetails").text == "Less", "Overview: Details opens them")
+	var all_g: Array = g.channel_goals()
+	var due: int = all_g.filter(func(x): return x["done"] and not x["claimed"]).size()
+	var gn := func() -> int: return su.find_children("Goal_*", "", true, false).filter(func(x): return not x.is_queued_for_deletion()).size()
+	_ok(gn.call() == maxi(3, due) and su._goal_btns.size() == due, "Overview: %d goals show, every one to claim among them (%d)" % [gn.call(), due])
+	var sg = _named(su, "ShowGoals")
+	if sg != null:
+		await _into_view(sg)
+		await _click(sg)
+		await _settle(0.1)
+	_ok(gn.call() == all_g.size(), "Overview: Show more shows all %d" % all_g.size())
 	await _fit("Studio Overview", su)
 	# Videos: open one and read a bar.
 	su.show_tab(1)
@@ -870,6 +939,8 @@ func _studio() -> void:
 			_mouse(Vector2(px, cr.position.y + pr.get_center().y), false)
 			await _settle(0.1)
 			_ok(su.chart.pick == 0, "a tap on the first bar reads it")
+		_ok(su._nums["VSubs"].is_visible_in_tree() and su._nums["VSubs"].text.contains(VK.count(float(g.video_by_id(vid)["subs"]))), "and its subscribers (%s)" % su._nums["VSubs"].text)
+		_ok(su._nums["VNums_%d" % vid].text.split(" · ").size() == 2, "a video's row is views and money (%s)" % su._nums["VNums_%d" % vid].text)
 		await _fit("Studio Videos", su, false)
 	# Promote: the card is promo_preview; the button promotes once.
 	var live: Array = g.videos.filter(func(v): return String(v["state"]) == "live")
@@ -880,6 +951,7 @@ func _studio() -> void:
 		var pre: Dictionary = g.promo_preview(su.pr_vid, su.pr_size)
 		var tx: Dictionary = su.promo_texts(pre)
 		_ok(su._nums["PViews"].text == tx["views"] and su._nums["Price"].text == g.money_short(float(pre["price"])), "the card shows promo_preview (%s, %s)" % [su._nums["PViews"].text, su._nums["Price"].text])
+		_ok(su._nums["PSubs"].text == tx["subs"] and (not g.monetised() or su._nums["PPay"].text == tx["pay"]) and su._nums["PNoPay"].visible == not g.monetised(), "and its subscribers and ad pay (%s, %s)" % [su._nums["PSubs"].text, su._nums["PPay"].text])
 		var pv: int = su.pr_vid
 		var s0: float = float(g.counters.get("promo_spent", 0.0))
 		await _click(su.promo_b)
@@ -890,7 +962,8 @@ func _studio() -> void:
 	su.show_tab(3)
 	await _settle(0.1)
 	var tx0: Dictionary = su.editor_texts(0)
-	_ok(su._nums["Wage_0"].text == tx0["wage"] and su._nums["Lv_0"].text == tx0["level"], "an editor's card is the game's (%s, level %s)" % [tx0["wage"], tx0["level"]])
+	_ok(su._nums["Wage_0"].text == tx0["wage"] and su._nums["Lv_0"].text == tx0["level"] and su._nums["Lv_0"].is_visible_in_tree() == (su.same_text() == ""), "an editor's card is the game's (%s, level %s)" % [tx0["wage"], tx0["level"]])
+	_ok(su.same_text() == "" or (su._nums["Same"].text.contains("level %s" % tx0["level"]) and su._nums["Same"].text.contains("becomes %s" % tx0["q"])), "alike editors say it once (%s)" % su._nums["Same"].text)
 	var hb: Button = su._hire_btns.get(0)
 	await _settle(0.5)
 	if hb != null:
@@ -914,6 +987,61 @@ func _studio() -> void:
 	if gb != null:
 		await _click(gb)
 	_ok(float(g.counters.get("suns", 0)) == suns0 + 1.0 and "videos10" in (g.channel["goals"] as Array) and not g.claim_channel_goal("videos10"), "Claim pays one golden sun, once (%s)" % g.last_sun)
+	await _close(su)
+
+
+func _studio_lists() -> void:
+	## 1.13: Studio lists three, then Show more; the video picked to promote
+	## always among them.
+	var keep: Array = g.videos.duplicate(true)
+	var su = await _open("studio")
+	if su == null or keep.is_empty():
+		_ok(false, "studio lists: open, with a video to copy")
+		return
+	var one: Dictionary = keep.filter(func(v): return String(v["state"]) in ["live", "done"])[-1]
+	g.videos = []
+	for i in 12:
+		var v: Dictionary = one.duplicate(true)
+		v["id"] = 90000 + i
+		v["state"] = "live"
+		v["pr_k"] = 0
+		g.videos.append(v)
+	su.show_tab(1)
+	await _settle(0.1)
+	var n := func(what: String) -> int: return su.find_children(what, "", true, false).filter(func(x): return not x.is_queued_for_deletion()).size()
+	_ok(n.call("Video_*") == 3, "studio lists: three videos (%d)" % n.call("Video_*"))
+	await _into_view(_named(su, "ShowVideos"))
+	await _click(_named(su, "ShowVideos"))
+	await _settle(0.1)
+	_ok(n.call("Video_*") == 12, "studio lists: Show more shows all twelve (%d)" % n.call("Video_*"))
+	# One opened past the third stays when the list folds up or the sort changes.
+	su.open_vid = 90002
+	su.refresh_app()
+	await _settle(0.1)
+	await _settle(0.7)
+	await _into_view(_named(su, "ShowVideos"))
+	await _click(_named(su, "ShowVideos"))
+	await _settle(0.1)
+	_ok(n.call("Video_*") == 3 and _named(su, "Video_90002") != null and su.chart != null and su.chart.is_visible_in_tree(), "studio lists: Show less keeps the open video and its chart")
+	su.sort_i = 1
+	su.refresh_app()
+	await _settle(0.1)
+	_ok(n.call("Video_*") == 3 and _named(su, "Video_90002") != null, "studio lists: so does another order")
+	su.sort_i = 0
+	su.open_vid = -1
+	su.show_tab(2)
+	await _settle(0.1)
+	_ok(su._nums["PViews"].is_visible_in_tree() and not su._nums["PAvg"].is_visible_in_tree(), "studio lists: Promote's averages wait")
+	await _into_view(_named(su, "PromoDetails"))
+	await _click(_named(su, "PromoDetails"))
+	await _settle(0.1)
+	_ok(su._nums["PAvg"].is_visible_in_tree() and su._nums["PToday"].is_visible_in_tree(), "studio lists: its Details opens them")
+	_ok(n.call("PickVid_*") == 3, "studio lists: three to promote (%d)" % n.call("PickVid_*"))
+	su.pr_vid = 90004
+	su.refresh_app()
+	await _settle(0.1)
+	_ok(n.call("PickVid_*") == 3 and _named(su, "PickVid_90004") != null, "studio lists: an older one picked still shows")
+	g.videos = keep
 	await _close(su)
 
 
@@ -1188,6 +1316,19 @@ func _stats() -> void:
 	var cells: Dictionary = sp._cells
 	_ok(cells.has("videos") and (cells["videos"] as Label).text == sp._money(g.video_earned()), "Stats: from videos is video_earned (%s)" % ((cells["videos"] as Label).text if cells.has("videos") else "none"))
 	_ok(cells.has("videos_h") and (cells["videos_h"] as Label).text == load("res://scripts/ui.gd").per_h(g.video_pay_per_hour()), "Stats: videos an hour is video_pay_per_hour (%s)" % ((cells["videos_h"] as Label).text if cells.has("videos_h") else "none"))
+	# 1.13: only money that pays now is in the legend; a phone shows the
+	# first few totals above nothing, the rest behind "Show more".
+	var SP = load("res://scripts/stats_page.gd")
+	_ok(SP.nothing(load("res://scripts/ui.gd").per_h(0.0)) and SP.nothing(g.money_short(0.0)) and not SP.nothing("£1"), "Stats: £0 and £0 an hour count as nothing")
 	if not desk:
+		_ok(sp._mix.paying().all(func(pt): return float(pt[1]) > 0.0), "Stats: the legend lists what pays now")
+		var shown := func() -> Array:
+			return cells.values().filter(func(l): return l.is_visible_in_tree())
+		var some: int = cells.values().filter(func(l): return not SP.nothing(l.text)).size()
+		_ok(shown.call().size() == mini(some, SP.CELLS_SHOWN) and shown.call().all(func(l): return not SP.nothing(l.text)), "Stats: %d of %d totals first" % [shown.call().size(), some])
+		if some > SP.CELLS_SHOWN:
+			_ok(sp._more.visible and sp._more.title_l.text == "Show %d more" % (some - SP.CELLS_SHOWN), "Stats: Show more says how many (%s)" % sp._more.title_l.text)
+			sp._more.pressed.emit()
+			_ok(shown.call().size() == some, "Stats: Show more shows them all (%d)" % shown.call().size())
 		main.pop()
 		await _settle(0.5)

@@ -444,7 +444,7 @@ static func pick_twist_sheet() -> void:
 			calm = {"text": "%s: no plan" % String(Data.RUN_TWISTS[i]["name"]), "style": "plain", "call": _take_plan.bind(i)}
 		else:
 			box.add_child(_plan_card(i))
-	var root := Kit.sheet(PICK_TITLE, "A plan changes the rules until your next rebirth, which then pays extra points. " + choose_by_line(), [calm], true, box)
+	var root := Kit.sheet(PICK_TITLE, "A plan lasts until your next rebirth, which then pays extra points.\n" + choose_by_line(), [calm], true, box)
 	hold_taps(root)
 
 
@@ -476,7 +476,7 @@ static func _plan_card(i: int) -> Control:
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nm)
 	top.add_child(UI.label("+%d%% points" % roundi(Game.twist_pts(i) * 100.0), UI.FS_SECONDARY, UI.TEXT, true))
-	var l := UI.label(plan_line(i) + ("\nIncludes +%d%% for a first go." % roundi(Data.PLAN_FIRST_PTS * 100.0) if Game.plan_new(i) else ""), UI.FS_SECONDARY, UI.sub())
+	var l := UI.label(plan_line(i).replace(". ", ".\n"), UI.FS_SECONDARY, UI.sub())
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(l)
 	var b := Button.new()
@@ -497,11 +497,27 @@ func _explain() -> void:
 	# Three figures; the words behind them (bonus, plan, Good time) are under Details.
 	var rows: Array = []
 	for r in help_rows():
-		var b := Kit.list_row(String(r[0]), String(r[1]), null, false, Kit.sheet_width() - 40.0)
+		var b := Kit.list_row(String(r[0]), String(r[1]), null, false, Kit.sheet_width() - (48.0 if Kit.desktop else 40.0))
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rows.append(b)
-	var box := Kit.list_block(rows)
+	if Kit.desktop and Game.rebirths() > 0:
+		var rb := Kit.list_row("Rebirths so far", Game.group(Game.rebirths()), null, false, Kit.sheet_width() - 48.0)
+		rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rows.append(rb)
+	var box: Control = Kit.list_block(rows)
 	box.name = "HelpRows"
+	if Kit.desktop:
+		# A computer: how to buy, and what the map's looks and shapes mean.
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 16)
+		col.add_child(box)
+		var how := UI.label("Buy nodes next to yours. Ctrl+F finds one.", Kit.fs_secondary(), UI.sub())
+		how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(how)
+		var key := KeyStrip.new()
+		key.custom_minimum_size.x = Kit.sheet_width() - 48.0
+		col.add_child(key)
+		box = col
 	Kit.sheet("Rebirth", "Start again for tree points. Nodes stay forever.",
 		[{"text": "Details", "style": "secondary", "call": details_sheet},
 		 {"text": "Got it", "style": "primary"}], true, box)
@@ -545,7 +561,7 @@ const KEEP_LABELS := {"total_earned": "stats", "taps": "stats", "boosts_used": "
 	"sol_version": "", "rbp_x": "", "pip": "settings", "unlocks": "pages you've opened", "lf": "Landfall progress"}
 
 # The confirm's two short rows (a3 H3); the full list is behind Details.
-const LOSE_SHORT := "Everything you own resets: money, companies, investments, PC and casino chips. Your loan is cleared."
+const LOSE_SHORT := "Everything you own: money, companies, investments, PC and casino chips."
 
 
 static func lose_short() -> String:
@@ -577,13 +593,17 @@ static func _and_list(parts: Array) -> String:
 
 
 static func lost_text() -> String:
+	return "You lose: %s. An open loan is wiped." % _and_list(_labels(Game.REBIRTH_RESET, RESET_LABELS) + _casino_lost())
+
+
+static func _casino_lost() -> Array:
 	## Chips go too: the casino itself is kept (its unlock), its chips are not.
 	var casino := ["casino chips"]
 	if Game.casino_waiting_stake() > 0.0:   # r13: these went without a word
 		casino.append("the Tower climb you left (%s bet)" % Game.money_short(Game.casino_waiting_stake()))
 	if Game.waiting_spins() > 0:
 		casino.append("%d free spins waiting" % Game.waiting_spins())
-	return "You lose: %s. An open loan is wiped." % _and_list(_labels(Game.REBIRTH_RESET, RESET_LABELS) + casino)
+	return casino
 
 
 static func paid_text() -> String:
@@ -609,7 +629,7 @@ static func channel_line() -> String:
 
 
 static func channel_short() -> String:
-	return "%d%% of subscribers kept, %d%% of editing skill; boost comes back" % [
+	return "Keeps %d%% of subscribers and %d%% of editing skill." % [
 		roundi(Data.VID_REBIRTH_SUBS * 100.0), roundi(Data.VID_REBIRTH_SKILL * 100.0)]
 
 
@@ -623,37 +643,64 @@ static func full_list() -> String:
 
 static func details_sheet() -> void:
 	Kit.tick()
-	if Kit.desktop:
-		Kit.sheet("What a rebirth takes", full_list(), [{"text": "Close", "style": "plain"}])
-		return
 	Kit.sheet("What a rebirth takes", "", [{"text": "Close", "style": "plain"}], true, details_blocks())
 
 
+static func details_lists() -> Array:
+	## What a rebirth takes, as short lists: [heading, items, two across].
+	## The same facts as full_list(), from the same labels and Data.
+	var lost := _labels(Game.REBIRTH_RESET, RESET_LABELS)
+	lost.append_array(_casino_lost())
+	lost.append("any loan (cleared)")
+	var keep := _labels(Game.REBIRTH_KEEP, KEEP_LABELS)
+	keep.erase("the tree and points")
+	keep.push_front("the tree and points")
+	var points: Array = []
+	for ln in forecast_line("points").trim_suffix(".").split("\n"):
+		for part in ln.split(" · Wait"):
+			points.append(part if not part.begins_with(" to ") else "Wait" + part)
+	points.append("Money paid to you first counts too")
+	points.append("A plan's first go adds %d%%" % roundi(Data.PLAN_FIRST_PTS * 100.0))
+	var good: Array = ["Your first %d rebirths, as soon as they open" % Data.REBIRTH_BONUS.size(),
+		"Later, once waiting stops adding points per day", "Not while a megaproject's last stage is building"]
+	if Game.rebirth_good_time():
+		good.push_front("Now: " + good_how().trim_prefix("Good time: ").trim_suffix("."))
+	var out: Array = [["You lose", lost, true], ["You keep", keep, true],
+		["Paid to you first", PAID_FIRST + ["a Casino night (it ends)"], true],
+		["Building again", ["Early units and expansions cost %d%% less" % roundi((1.0 - Data.BLUEPRINT_X) * 100.0),
+			"They build %d%% quicker" % roundi((1.0 - Data.BLUEPRINT_T) * 100.0), "Opening a company costs the same"], false],
+		["Points", points, false], ["Good time", good, false]]
+	if has_channel():
+		out.append(["Your channel", ["Keeps %d%% of its subscribers" % roundi(Data.VID_REBIRTH_SUBS * 100.0),
+			"Keeps %d%% of its editing skill" % roundi(Data.VID_REBIRTH_SKILL * 100.0), "Loses pay still to come on old videos",
+			"Loses recordings, edited videos, uploads, the editor, offers and brand-deal pay",
+			"Gets the head start and new-channel boost again"], false])
+	return out
+
+
 static func details_blocks() -> Control:
-	## full_list() as short headed blocks (You lose, You keep, Paid first,
-	## Good time, Channel): a bold lead word over each, not one long paragraph.
+	## details_lists() as headed lists, one thing a line: short ones two
+	## across, so they are looked down, not read through.
 	var box := VBoxContainer.new()
 	box.name = "DetailsBlocks"
-	box.add_theme_constant_override("separation", 12)
-	# Points first: the ? sheet's figures in words, with the bonus and the plan in them.
-	var good := good_detail() + (" " + _first_up(good_how().trim_prefix("Good time: ")) if Game.rebirth_good_time() else "")
-	var parts: Array = ["Points: " + forecast_line("points"), lost_text(), kept_text(), paid_text(), good]
-	if has_channel():
-		parts.append(channel_line())
-	for t in parts:
-		var s := String(t)
-		var cut := s.find(": ")
-		var head := s.substr(0, cut) if cut > 0 else ""
+	box.set_meta("wide_sheet", true)
+	box.add_theme_constant_override("separation", 20)
+	for d in details_lists():
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 2)
+		v.add_theme_constant_override("separation", 6)
 		box.add_child(v)
-		if head != "":
-			var hl := UI.label(head, UI.FS_SECONDARY, UI.TEXT, true)
-			hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # "Paid to cash first, ..." is longer than a 320 sheet
-			v.add_child(hl)
-		var l := UI.label(_first_up(s.substr(cut + 2) if cut > 0 else s), UI.FS_SECONDARY, UI.sub())
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(l)
+		v.add_child(UI.label(String(d[0]), Kit.fs_section() if Kit.desktop else UI.FS_BODY, UI.TEXT, true))
+		var g := GridContainer.new()
+		g.columns = (3 if Kit.desktop else 2) if bool(d[2]) else 1
+		g.add_theme_constant_override("h_separation", 12)
+		g.add_theme_constant_override("v_separation", 6)
+		v.add_child(g)
+		for t in d[1]:
+			var l := UI.label(_first_up(String(t)), Kit.fs_secondary(), UI.sub())
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			g.add_child(l)
 	return box
 
 
@@ -733,7 +780,8 @@ static func blueprint_line() -> String:
 
 
 static func lose_keep() -> Control:
-	## Lose and Keep as two icon rows, and the full list one tap away.
+	## Lose, Keep and Start as icon rows; the full lists (and what building
+	## again costs) one tap away.
 	var box := VBoxContainer.new()
 	box.name = "LoseKeep"
 	box.add_theme_constant_override("separation", 10)
@@ -746,7 +794,6 @@ static func lose_keep() -> Control:
 		specs.append(["film-strip", "Channel", channel_short(), UI.sub()])   # 1.7: what a channel keeps and loses
 	specs.append(["check", "Keep", KEEP_SHORT, UI.TEXT])
 	specs.append(["rocket", "Start", gift_line(), UI.TEXT])   # r5: the new run's first companies come open
-	specs.append(["briefcase", "Blueprints", blueprint_line(), UI.TEXT])   # what you built is quicker to build again
 	for spec in specs:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
@@ -920,7 +967,7 @@ func spend_sheet() -> void:
 	if opts.size() <= 2:   # one branch open: nothing to choose
 		_spend_confirm("")
 		return
-	Kit.pick("Where do the points go?", opts, null, _spend_confirm, "%s to spend. What you don't pick stays open for later." % pts(Game.rbp_free()))
+	Kit.pick("Where do the points go?", opts, null, _spend_confirm, "%s to spend." % pts(Game.rbp_free()))
 
 
 func _spend_confirm(branch) -> void:
@@ -963,9 +1010,10 @@ const GAIN_WORDS := {"income": "income +%s", "tap": "taps +%s", "rent": "rent +%
 
 
 static func branch_gain(id: String, plan: Array) -> String:
-	## "14 nodes · income +84%": what the plan really adds to its branch's main
-	## figure, on top of what you own (Game.rb_real).
-	var out := _nodes_word(plan.size())
+	## "Income +84%": what the plan really adds to its branch's main figure, on
+	## top of what you own (Game.rb_real); the confirm says how many nodes. A
+	## branch with nothing to say yet shows its nodes.
+	var out := ""
 	for b in RebirthTree.BRANCHES:
 		if String(b[0]) != id:
 			continue
@@ -976,10 +1024,10 @@ static func branch_gain(id: String, plan: Array) -> String:
 			var all_real := Game.rb_real(fx)
 			var real := float(all_real[k])
 			# One thing at a time: a gain that pays nothing today isn't shown as one (each node says its own).
-			out += " · " + (String(RebirthTree.HELD[k][0]) if RebirthTree.held(all_real, k) else String(GAIN_WORDS[k]) % (Game.money_short(real) if k == "start" else RebirthTree.pct(real)))
+			out = _first_up(String(RebirthTree.HELD[k][0]) if RebirthTree.held(all_real, k) else String(GAIN_WORDS[k]) % (Game.money_short(real) if k == "start" else RebirthTree.pct(real)))
 		elif v > 0.0 and k == "away":
-			out += " · +%s h away" % str(snappedf(v, 0.25))
-	return out
+			out = "+%s h away" % str(snappedf(v, 0.25))
+	return out if out != "" else _nodes_word(plan.size())
 
 
 func _do_spend(plan: Array) -> void:
@@ -1086,13 +1134,15 @@ const Legend = TreeView.Legend
 
 
 class KeyBar extends Control:
-	## Desktop, narrow: the three node states in one line.
+	## Desktop: the node states in one line under the map (the shapes are
+	## behind the info button).
 	func _init() -> void:
-		custom_minimum_size = Vector2(Legend.width() + 12.0, 22)
+		custom_minimum_size = Vector2(0, 32)
+		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		Legend.paint(self, Vector2(0.0, size.y * 0.5))
+		Legend.paint(self, Vector2(8.0, size.y * 0.5))
 
 
 class KeyStrip extends Control:
@@ -1111,8 +1161,9 @@ class KeyStrip extends Control:
 		## As many columns as fit the longest word ("Can't afford") whole.
 		var need := COL_W
 		for it in Legend.ITEMS + SHAPES:
-			need = maxf(need, 7.0 + 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, Legend.FS).x + 12.0)
-		return clampi(int(size.x / need), 1, 4)
+			need = maxf(need, 7.0 + 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, Legend.fs()).x + 12.0)
+		var c := clampi(int(size.x / need), 1, 4)
+		return 2 if Kit.desktop and c == 3 else c   # fours in threes leave one alone
 
 	func _fit() -> void:
 		## The states fill the first row(s), the shapes start a new one.
@@ -1140,14 +1191,15 @@ class KeyStrip extends Control:
 				var closed := pts.duplicate()
 				closed.append(pts[0])
 				draw_polyline(closed, UI.sub(), 1.5, true)
-			draw_string(f, Vector2(x + 13.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, cw - 22.0, Legend.FS, UI.sub())
+			draw_string(f, Vector2(x + 13.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, cw - 22.0, Legend.fs(), UI.sub())
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
 # The tree fills the page: the wheel zooms at the pointer, a drag moves it,
 # +, - and Fit sit in the header with the points. A click picks a node and
-# the panel beside the map (under it when narrow) shows what it gives and
-# buys it; with nothing picked the panel says how rebirth works.
+# the card beside the map (under it when narrow) shows what it gives and
+# buys it; with nothing picked it is the Rebirth card. Below it, one more
+# card: the branches (1.13: two cards, five before).
 
 const DESK_SIDE_W := 320.0
 var _d_root: BoxContainer
@@ -1161,19 +1213,15 @@ var _d_fit: Button
 var _d_spend_short := false   # the header is tight: the Spend and Mastery buttons take their short words
 var _d_sep: Control
 var _d_title: Label
-var _d_kind: Label
 var _d_fx: Label
 var _d_state: Label
 var _d_leads: Label
 var _d_buy: Button
-var _d_help: VBoxContainer
-var _d_node: VBoxContainer
-var _d_pend: DeskPanel.Stat
-var _d_owned: DeskPanel.Stat
-var _d_count: DeskPanel.Stat
+var _d_rp: DeskPanel     # the Rebirth card (nothing picked)
+var _d_np: DeskPanel     # the picked node, in its place
+var _d_how: Button       # the info button's job, when the header has no room for it
+var _d_have: Label       # the points and nodes, when the header has no room for them
 var _d_branches: DeskTable
-var _d_key: Control      # the key panel (wide)
-var _d_keybar: Control   # the key in one line (narrow)
 var _d_hosted := false   # inside Profile, under its header (no gutters of its own)
 var _d_sm: MarginContainer   # the side panel's margins
 var _d_pad: MarginContainer  # inside its scroll: keeps the cards off the right edge
@@ -1212,7 +1260,7 @@ func _build_desk() -> void:
 	header_right.add_child(fit)
 	var info := DeskUI.icon_button("info", "How rebirth works")
 	_d_info = info
-	info.pressed.connect(func(): _desk_select(""))
+	info.pressed.connect(_explain)
 	header_right.add_child(info)
 	_spend = DeskUI.button("", "secondary", "Buy the cheapest open nodes, in order")   # 1.10 B2
 	_spend.name = "SpendPoints"
@@ -1233,7 +1281,13 @@ func _build_desk() -> void:
 	_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_view.node_tapped.connect(_on_node)
-	_d_root.add_child(_view)
+	var mc := VBoxContainer.new()
+	mc.add_theme_constant_override("separation", 0)
+	mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mc.add_child(_view)
+	mc.add_child(KeyBar.new())
+	_d_root.add_child(mc)
 	_d_root.add_child(DeskUI.hairline(true))
 	# The panel's scroll bar sits out in the page's right gutter (as on every
 	# other page), so the cards end on the same line as the header's button.
@@ -1255,45 +1309,33 @@ func _build_desk() -> void:
 	_d_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_d_side.add_theme_constant_override("separation", 16)
 	_d_pad.add_child(_d_side)
-	# Points and the next rebirth.
+	# The next rebirth (the picked node takes its place).
 	var pp := DeskPanel.new("Rebirth")
+	_d_rp = pp
 	_d_side.add_child(pp)
-	var pr := HBoxContainer.new()
-	pr.add_theme_constant_override("separation", 12)
-	pp.body.add_child(pr)
-	_d_pend = DeskPanel.Stat.new("On rebirth", "Richer pays more")
-	_d_owned = DeskPanel.Stat.new("Nodes")
-	_d_count = DeskPanel.Stat.new("Rebirths")
-	for st in [_d_pend, _d_owned, _d_count]:
-		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pr.add_child(st)
-	_good = UI.label(GOOD, Kit.fs_secondary(), UI.TEXT, true)
+	_good = UI.label(GOOD, Kit.fs_body(), UI.TEXT, true)
 	_good.name = "GoodTime"
 	_good.visible = false
 	pp.body.add_child(_good)
-	_wait = UI.label("", Kit.fs_secondary(), UI.sub())
+	_d_have = UI.label("", Kit.fs_body(), UI.TEXT)
+	_d_have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pp.body.add_child(_d_have)
+	_wait = UI.label("", Kit.fs_body(), UI.sub())
 	_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pp.body.add_child(_wait)
-	# How it works (nothing picked).
-	var hp := DeskPanel.new("How it works")
-	_d_side.add_child(hp)
-	_d_help = hp.body
-	var how := UI.label("Buy nodes next to yours. They stay forever.\nCtrl+F to find." , Kit.fs_secondary(), UI.sub())
-	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_d_help.add_child(how)
-	# What the looks mean (on a computer the key sits here, not on the map).
-	var kp := DeskPanel.new("Key")
-	_d_key = kp
-	_d_side.add_child(kp)
-	kp.body.add_child(KeyStrip.new())
+	_d_how = DeskUI.button("How it works", "secondary")
+	_d_how.visible = false
+	_d_how.pressed.connect(_explain)
+	pp.body.add_child(_d_how)
 	# The eight branches: how far along each is; a click shows it on the map.
 	var bp := DeskPanel.new("Branches", true)
 	_d_side.add_child(bp)
 	_d_branches = DeskTable.new([
-		{"key": "name", "title": "Branch", "min": 90, "semibold": true},
-		{"key": "own", "title": "Owned", "width": 76, "align": "right", "tip": "Owned of all"},
+		{"key": "name", "title": "Branch", "min": 104, "semibold": true},
+		{"key": "own", "title": "Owned", "width": 88, "align": "right", "tip": "Owned of all"},
 	], "", true)
-	_d_branches.row_height = 36
+	_d_branches.set_header_visible(false)
+	_d_branches.row_height = 40
 	_d_branches.selectable = false
 	_d_branches.row_clicked.connect(func(id):
 		Kit.tick()
@@ -1301,35 +1343,28 @@ func _build_desk() -> void:
 		_view.centre_on(target if not RebirthTree.node(target).is_empty() else "%s_t3" % target))
 	bp.body.add_child(_d_branches)
 	# The picked node.
-	var np := DeskPanel.new("")
+	var np := DeskPanel.new("Node")
+	_d_np = np
 	_d_side.add_child(np)
-	_d_node = np.body
-	_d_title = UI.label("", Kit.fs_section() + 3, UI.TEXT, true)   # desktop-ok
-	_d_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_d_node.add_child(_d_title)
-	_d_kind = DeskUI.caption("")
-	_d_node.add_child(_d_kind)
+	var node_v := np.body
+	_d_title = np.title_l
+	var shut := DeskUI.icon_button("close", "Close", 28.0)
+	shut.pressed.connect(func(): _desk_select(""))
+	np.header_right.add_child(shut)
 	_d_fx = UI.label("", Kit.fs_body(), UI.TEXT)
 	_d_fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_d_node.add_child(_d_fx)
+	node_v.add_child(_d_fx)
 	_d_state = UI.label("", Kit.fs_secondary(), UI.sub())
 	_d_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_d_node.add_child(_d_state)
+	node_v.add_child(_d_state)
 	_d_leads = UI.label("", Kit.fs_caption(), UI.sub())
 	_d_leads.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_d_node.add_child(_d_leads)
+	node_v.add_child(_d_leads)
 	_d_buy = DeskUI.button("", "primary")
 	_d_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_d_buy.pressed.connect(_desk_buy)
-	_d_node.add_child(_d_buy)
-	# The picked node comes first (right under the map when narrow), then
-	# the points, the key and the branches.
+	node_v.add_child(_d_buy)
 	_d_side.move_child(np, 0)
-	# Narrow (the inspector): the panel sits under the map, so the three
-	# states go in one line at its top, where the map ends.
-	_d_keybar = KeyBar.new()
-	_d_side.add_child(_d_keybar)
-	_d_side.move_child(_d_keybar, 0)
 	resized.connect(_desk_fit)
 	_desk_fit()
 
@@ -1362,9 +1397,6 @@ func _desk_fit() -> void:
 		_d_right = 16.0
 	_d_sm.add_theme_constant_override("margin_right", -int(reach))
 	_desk_pad()
-	if _d_keybar != null:
-		_d_keybar.visible = narrow
-		_d_key.visible = not narrow
 	_d_root.vertical = narrow
 	var sm := _d_sm
 	sm.custom_minimum_size = Vector2(0.0, minf(300.0, size.y * 0.42)) if narrow else Vector2(DESK_SIDE_W, 0.0)
@@ -1472,17 +1504,17 @@ func _refresh_desk() -> void:
 		go_short = "Rebirth"
 		Page.set_enabled(_go, false)
 	_go.tooltip_text = ("You keep: tree, points, achievements, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
-	_d_pend.set_value(("+%s points" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
-	_d_owned.set_value("%d / %d" % [owned, total])
-	_d_count.set_value(Game.group(Game.rebirths()))
 	_refresh_spend()
 	_desk_head_fit(go_full, go_short)
+	_d_how.visible = not _d_info.visible
+	_d_have.visible = not _d_pts_box.visible
+	_d_have.text = _d_pts.text + "\n" + _d_nodes.text
 	if done:
 		_wait.text = SPARE
 	elif pend > 0:
 		_wait.text = short_line()
 	else:
-		_wait.text = "%s to spend" % pts(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
+		_wait.text = "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
 		var plan_text := twist_line() if Game.twist_picking() else plan_now()
 		if plan_text != "":
 			_wait.text += "\n" + plan_text
@@ -1532,18 +1564,17 @@ func _desk_select(id: String) -> void:
 func _desk_node_panel() -> void:
 	var n := RebirthTree.node(_d_sel) if _d_sel != "" else {}
 	var on := not n.is_empty()
-	_d_node.get_parent().get_parent().get_parent().visible = on
-	_d_help.get_parent().get_parent().get_parent().visible = not on
+	_d_np.visible = on
+	_d_rp.visible = not on
 	if not on:
 		return
 	var id := _d_sel
 	_d_title.text = String(n["name"])
 	_d_fx.visible = id != "core"
 	if id == "core":
-		_d_kind.text = "The centre"
-		_d_fx.text = ""
-		_d_state.text = ""
-		_d_leads.text = ""
+		_d_state.text = "The centre of your tree."
+		_d_state.visible = true
+		_d_leads.visible = false
 		_d_buy.visible = false
 		return
 	var kinds := {"small": "Node", "notable": "Big", "key": "Huge", "unlock": "Unlock"}
@@ -1551,7 +1582,6 @@ func _desk_node_panel() -> void:
 	for b in RebirthTree.BRANCHES:
 		if String(b[0]) == String(n["branch"]):
 			br = String(b[1])
-	_d_kind.text = String(kinds.get(n["kind"], "Node")) + ((" · " + br) if br != "" else "")
 	_d_fx.text = RebirthTree.describe(n["fx"], Game.rb_real(n["fx"], Game.node_owned(id)), Game.node_owned(id))
 	var cost := int(n["cost"])
 	var buy := false
@@ -1563,15 +1593,20 @@ func _desk_node_panel() -> void:
 		_d_state.add_theme_color_override("font_color", UI.sub())
 	else:
 		buy = true
-		_d_state.text = "%d points · You have %s" % [cost, Game.group(Game.rbp_free())]
+		# The button says the price; short of it, how many more.
+		_d_state.text = "" if Game.rbp_free() >= cost else "Needs %s more" % pts(cost - Game.rbp_free())
 		_d_state.add_theme_color_override("font_color", UI.sub())
+	_d_state.visible = _d_state.text != ""
 	var ahead: Array = []
 	for l in n["links"]:
 		var ln := RebirthTree.node(String(l))
 		if not ln.is_empty() and String(l) != "core" and not Game.node_owned(String(l)):
 			ahead.append(String(ln["name"]))
-	_d_leads.text = ("Leads to: " + ", ".join(ahead.slice(0, 3))) if not ahead.is_empty() else ""
-	_d_leads.visible = _d_leads.text != ""
+	# Small print, one line each: what kind it is, and where it leads.
+	_d_leads.text = String(kinds.get(n["kind"], "Node")) + ((" · " + br) if br != "" else "")
+	if not ahead.is_empty():
+		_d_leads.text += "\nLeads to: " + ", ".join(ahead.slice(0, 3))
+	_d_leads.visible = true
 	_d_buy.visible = buy
 	if buy:
 		_d_buy.text = "Buy · %d points" % cost

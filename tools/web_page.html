@@ -1,0 +1,159 @@
+<!-- Sol's own part of the web page (1.13): the loading words, the keyboard
+     lift and the "computer layout" bar. tools/build_web.sh puts it in
+     index.html just before the engine. Colours are ui.gd's. -->
+<style>
+body{background-color:#001414}
+body>input,body>textarea{font-size:16px}
+#status{visibility:visible;padding:16px;box-sizing:border-box;color:#D8E6E3;font-family:system-ui,sans-serif;text-align:center}
+#status-splash.fullsize--true{position:static;flex:none;width:360px;height:96px;margin:0 0 16px;object-fit:cover}
+#sol-load{order:1}
+#sol-load h1{margin:0;font-size:28px;line-height:36px;font-weight:600}
+#sol-load p{margin:4px 0 0;font-size:17px;line-height:26px;font-variant-numeric:tabular-nums}
+#status-progress{order:2;position:static;flex:none;-webkit-appearance:none;appearance:none;width:min(240px,60vw);height:8px;margin:16px 0 0;border:0;border-radius:4px;background:#1C3A3B;overflow:hidden}
+#status-progress::-webkit-progress-bar{background:#1C3A3B;border-radius:4px}
+#status-progress::-webkit-progress-value{background:#FF1A0F;border-radius:4px}
+#status-progress::-moz-progress-bar{background:#FF1A0F;border-radius:4px}
+#sol-note{order:3;max-width:320px;min-height:44px;margin:16px 0 0;font-size:15px;line-height:22px;color:#8FAAA6}
+#sol-again{order:4;flex:none;margin:16px 0 0}
+#status-notice{order:5;max-width:320px;margin:16px 0 0;padding:0;background:none;border:0;color:#8FAAA6;font-family:inherit;font-size:13px;line-height:18px}
+@media (max-height:420px){#status-splash.fullsize--true{height:64px;width:240px;margin-bottom:8px}#status-progress,#sol-note,#sol-again,#status-notice{margin-top:8px}#sol-note{min-height:22px;max-width:560px}#status-notice{max-width:560px}}
+.sol-btn{min-height:48px;padding:0 24px;border:0;border-radius:12px;background:#D8E6E3;color:#001414;font:600 17px system-ui,sans-serif;cursor:pointer}
+.sol-btn.plain{background:none;color:#D8E6E3}
+.sol-btn:focus-visible{outline:3px solid #FF1A0F;outline-offset:2px}
+.sol-btn[hidden],#sol-bar[hidden]{display:none}
+#sol-bar{position:fixed;top:0;left:0;right:0;height:64px;z-index:5;display:flex;align-items:center;justify-content:center;gap:16px;background:#1C3A3B;color:#D8E6E3;font:17px system-ui,sans-serif}
+</style>
+<script>
+(function () {
+	'use strict';
+	const $ = (id) => document.getElementById(id);
+	const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+
+	// ---- loading ------------------------------------------------------------
+	const status = $('status'), bar = $('status-progress'), raw = $('status-notice');
+	const box = document.createElement('div');
+	box.id = 'sol-load';
+	box.innerHTML = '<h1>Loading Sol</h1><p></p>';
+	const title = box.querySelector('h1'), pct = box.querySelector('p');
+	const note = document.createElement('p');
+	note.id = 'sol-note';
+	note.setAttribute('role', 'status');
+	const again = document.createElement('button');
+	again.id = 'sol-again';
+	again.type = 'button';
+	again.className = 'sol-btn';
+	again.textContent = 'Try again';
+	again.hidden = true;
+	again.onclick = () => location.reload();
+	status.append(box, note, again);
+	bar.setAttribute('aria-label', 'Loading Sol');
+	// What the last visit left: 'here' (this browser only) or 'cloud'
+	// (scripts/web_page.gd). Nothing: the first visit.
+	const home = get('solHome');
+	const calm = home === 'here' ? 'Your game is only in this browser. To keep it safe: Profile, then Saves.'
+		: home ? '' : 'The first time takes longest.';
+	note.textContent = calm;
+	let failed = false, best = -1, moved = Date.now();
+	const gone = () => !status.isConnected;
+	const SLOW_MS = 20000;
+
+	function progress() {
+		if (failed || !bar.hasAttribute('value') || !(bar.max > 0)) return;
+		const n = Math.min(100, Math.floor(bar.value / bar.max * 100 + 1e-6));
+		if (n <= best) return;
+		best = n;
+		moved = Date.now();
+		pct.textContent = n < 100 ? n + '%' : 'Starting';
+		if (!again.hidden) {   // it was stuck, and goes on
+			again.hidden = true;
+			note.textContent = calm;
+		}
+	}
+	function fail() {
+		if (failed || gone()) return;
+		failed = true;
+		// Asking again can't help a browser that lacks what the engine needs.
+		const old = /missing/i.test(raw.textContent);
+		title.textContent = old ? "This browser can't run Sol" : "Couldn't load Sol";
+		note.textContent = old ? 'Update your browser, or try another one.' : 'Check your connection, then try again.';
+		pct.textContent = '';
+		bar.style.display = 'none';
+		again.hidden = false;
+		again.focus();
+	}
+	new MutationObserver(progress).observe(bar, { attributes: true });
+	new MutationObserver(() => { if (raw.childNodes.length) fail(); }).observe(raw, { childList: true });
+	// The engine's own file missing: the page never gets as far as a notice.
+	addEventListener('error', (e) => {
+		if (!gone() && ((e.target && e.target.tagName === 'SCRIPT') || (typeof Engine === 'undefined' && !(e.target && e.target.tagName)))) fail();
+	}, true);
+	const slow = setInterval(() => {
+		if (gone() || failed) return clearInterval(slow);
+		if (best < 100 && again.hidden && Date.now() - moved > SLOW_MS) {
+			note.textContent = 'This is taking a while. Check your connection.';
+			again.hidden = false;
+		}
+	}, 1000);
+
+	// ---- boxes above the on-screen keyboard ---------------------------------
+	// The engine can't tell the game how tall a browser's keyboard is, so the
+	// page moves the whole game up instead. The game says where the box being
+	// typed in is (parts of its height, 0 to 1): the box's top and bottom, and
+	// the bottom of the card it sits in, shown too when there is room.
+	const canvas = $('canvas'), vv = window.visualViewport;
+	let at = null, lift = 0;
+	function place() {
+		let up = 0;
+		const el = document.activeElement;
+		const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+		if (at && vv && typing && vv.scale < 1.05 && innerHeight - vv.height > 80) {
+			const top = canvas.offsetTop - scrollY, h = canvas.offsetHeight;
+			const from = vv.offsetTop, to = from + vv.height;
+			const a = top + at[0] * h, b = top + at[1] * h, c = top + at[2] * h;
+			up = Math.max(0, Math.min(c + 8 - to, a - 48 - from));   // the card, as far as the box's title stays
+			up = Math.max(up, b + 8 - to);                            // the box itself, always
+			if (a - up < from + 8) up = a - from - 8;                 // never above the top edge
+		}
+		up = Math.round(up);
+		if (up === lift) return;
+		lift = up;
+		canvas.style.transform = up ? 'translateY(' + -up + 'px)' : '';
+	}
+	window.solBox = (a, b, c) => { at = a < 0 ? null : [a, b, c]; place(); };
+	// The engine puts typed text in the box without telling the game it changed,
+	// so a typed amount showed but the button kept the old one: say so.
+	document.addEventListener('input', () => { if (window.solTyped) window.solTyped(); });
+	if (vv) {
+		vv.addEventListener('resize', place);
+		vv.addEventListener('scroll', place);
+	}
+
+	// ---- a small window made wide ---------------------------------------------
+	// The game picks the phone or the computer design once, at start. A small
+	// window made wide keeps the phone's until a reload: one quiet bar over the
+	// top offers it. The game gets the room below (solBarH, web_engine_fixes.sh),
+	// so nothing is covered. Never with a finger as the pointer.
+	window.solBarH = 0;
+	let offer = 0, el = null;
+	function look() {
+		const on = offer > 0 && innerWidth >= offer && !matchMedia('(pointer: coarse)').matches;
+		if (on && !el) {
+			el = document.createElement('div');
+			el.id = 'sol-bar';
+			el.setAttribute('role', 'region');
+			el.setAttribute('aria-label', 'Layout');
+			el.innerHTML = '<span>Reload for the computer layout</span><button type="button" class="sol-btn">Reload</button><button type="button" class="sol-btn plain">Not now</button>';
+			const b = el.querySelectorAll('button');
+			b[0].onclick = () => { canvas.focus(); if (window.solRelayout) window.solRelayout(); };
+			b[1].onclick = () => { offer = 0; look(); canvas.focus(); };
+			document.body.appendChild(el);
+		}
+		if (el) el.hidden = !on;
+		window.solBarH = on ? 64 : 0;
+		canvas.style.marginTop = on && !document.fullscreenElement ? '64px' : '';
+	}
+	window.solOffer = (min) => { offer = min; look(); };   // the game: phone design here; 0: no offer
+	addEventListener('resize', look);
+	document.addEventListener('fullscreenchange', look);
+}());
+</script>

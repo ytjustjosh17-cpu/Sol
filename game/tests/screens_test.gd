@@ -100,6 +100,11 @@ func _run() -> void:
 	await _settle(0.8)
 	_setup()
 	await _settle(0.3)
+	# Earn's Next row shortens a step with no price too, never "...".
+	var ep = load("res://scripts/earn_page.gd")
+	var long := "Buy a unit for Hatch & Ladle in under a minute"
+	var fits := func(room: float) -> String: return ep.price_kept(long, room, func(t: String) -> float: return float(t.length()))
+	_ok(fits.call(60.0) == long and fits.call(42.0) == "Unit for Hatch & Ladle in under a minute" and fits.call(24.0) == "Unit for Hatch & Ladle", "Next: a step with no price drops words, not its end (%s)" % fits.call(24.0))
 	if desk:
 		await _lost_release()
 		await _desk_words()
@@ -291,9 +296,89 @@ func _narrow() -> void:
 	main._last_push_ms = -100000
 	main.push(bd)
 	await _settle(0.7)
-	_ok(bd._up_change.text.split("\n").size() <= 2 and not " · " in bd._up_change.text, "the next upgrade's payback is on its own line (%s)" % bd._up_change.text.c_escape())
+	_ok(bd._up_change.text == load("res://scripts/business_detail.gd").up_fact("shop", g.biz_up_next("shop")) and bd._up_change.get_line_count() == 1, "the next upgrade is its name and one line (%s)" % bd._up_change.text.c_escape())
 	main.pop()
 	await _settle(0.5)
+	# 1.13: Items' bonus is one row; a coin's page has "You own" before Lock; Mergers says why on the button.
+	var ip = _page("items_page").new()
+	main._last_push_ms = -100000
+	main.push(ip)
+	await _settle(0.4)
+	var ib = ip.find_child("ItemsBonus", true, false)
+	_ok(ib is Row and ib.is_visible_in_tree() and ib.size.y < 100.0, "Items: the bonus is one row")
+	main.pop()
+	await _settle(0.4)
+	g.buy_asset("coin", "BTC", minf(g.cash * 0.1, 1.0e6))
+	var ad = _page("asset_detail").new("coin", "BTC")
+	main._last_push_ms = -100000
+	main.push(ad)
+	await _settle(0.4)
+	_ok(g.holding(g.coins, "BTC") > 0.0 and ad._own_card.is_visible_in_tree() and ad._own_card.get_global_rect().end.y <= ad._lock_row.get_global_rect().position.y, "a coin's page: You own comes before Lock")
+	main.pop()
+	await _settle(0.4)
+	# A tablet's company cards: a big picture, 15 px words, nothing on top of anything.
+	root.size = Vector2i(820, 1180)
+	await _settle(0.6)
+	main.show_page(1)
+	await _settle(0.6)
+	var clear: bool = main._pages[1]._cards.size() > 0
+	for id in main._pages[1]._cards:
+		var bc = main._pages[1]._cards[id]
+		bc._status.text = "Expanding · 19:59:59"
+		bc._hint.text = "Earning more"
+		var hint_w: float = bc._hint.get_minimum_size().x
+		clear = clear and bc.size.y >= 200.0 and bc._scene.size.y > 100.0 and bc._status.position.x + bc._status.get_minimum_size().x + 8.0 <= bc._hint.position.x + bc._hint.size.x - hint_w
+		clear = clear and bc._scene.get_rect().end.y <= bc._name.position.y and bc._status.get_rect().end.y <= bc._track.position.y
+		bc.refresh()
+	# Compare says the same words as the cards.
+	var sides: Array = _page("compare_page").demand_sides()
+	var said := "Earning more: %s\nEarning less: %s" % [sides[0], sides[1]]
+	var on_cards := true
+	for id in main._pages[1]._cards:
+		var hw: String = main._pages[1]._cards[id]._hint.text
+		if hw.begins_with("Earning "):
+			var line := ""
+			for part in said.split("\n"):
+				line = part if part.begins_with(hw + ": ") else line
+			on_cards = on_cards and line.contains(String(g.biz[id]["name"]))
+	_ok(on_cards and not said.contains("demand") and not said.contains("Quiet"), "Compare and the cards say Earning more or less alike (%s)" % said.c_escape())
+	_ok(clear, "a tablet's company cards are big and nothing overlaps (%d cards)" % main._pages[1]._cards.size())
+	# The smallest phone, Extra text: the hint never sits on "Expanding".
+	root.size = Vector2i(320, 568)
+	g.ui["text_size"] = 1.3
+	kit._sync_orientation()
+	await _settle(0.6)
+	var apart := true
+	for id in main._pages[1]._cards:
+		var bc = main._pages[1]._cards[id]
+		bc.refresh()
+		if bc._hint.text != "" and bc._income.position.y < 30.0:
+			apart = apart and bc._status.position.x + bc._status.get_minimum_size().x + 4.0 <= bc._hint.position.x + bc._hint.size.x - bc._hint.get_minimum_size().x
+	_ok(apart, "320 wide with Extra text: a card's status and hint never touch")
+	g.ui["text_size"] = 1.0
+	kit._sync_orientation()
+	var hp = _page("home_page").new()
+	main._last_push_ms = -100000
+	main.push(hp)
+	await _settle(0.5)
+	var more_h: float = _page("items_page").gain_h(Data.HOME_BONUS)
+	_ok(not hp._next.visible or hp._next.text.contains(g.money_short(more_h)), "the home's page says what the next one adds (%s)" % hp._next.text)
+	main.pop()
+	await _settle(0.4)
+	var mp = _page("mergers_page").new()
+	main._last_push_ms = -100000
+	main.push(mp)
+	await _settle(0.5)
+	var greyed := 0
+	for e in mp._cards:
+		var mb: Button = e[4]
+		if not g.merger_ready(e[0]) and not g.mergers.has(String(e[0]["id"])):
+			greyed += 1 if mb.text == "Meet every need first" and mb.has_meta("why") and String((mb.get_meta("why") as Callable).call()) != "" else -100
+	_ok(greyed > 0, "Mergers: a greyed button says why itself, a tap names the need (%d)" % greyed)
+	main.pop()
+	await _settle(0.4)
+	root.size = Vector2i(390, 844)
+	await _settle(0.6)
 
 
 func _tight() -> void:
@@ -741,11 +826,12 @@ func _pc_fades() -> void:
 	await _settle(0.6)
 	var bank = main._pages[11]
 	var bf: TextureRect = bank.get_node("PageTopFade")
+	bank.body.custom_minimum_size.y = bank.scroll.size.y + 300.0   # 1.13: the Bank fits this window; a longer one scrolls
+	await _settle(0.2)
 	bank.scroll.scroll_vertical = 60
 	await _settle(0.2)
 	_ok(absf(bf.offset_top - bank.scroll.offset_top) < 0.5 and bank.scroll.offset_top > 40.0, "the Bank's fade stays under its header (%d)" % int(bf.offset_top))
-	if bf.visible:
-		_ok(_fade_col(bf, true).is_equal_approx(UI.BG), "and keeps the page's colour")
+	_ok(bf.visible and _fade_col(bf, true).is_equal_approx(UI.BG), "and keeps the page's colour")
 	main.show_page(0)
 	await _settle(0.3)
 
@@ -1254,6 +1340,8 @@ func _small_window() -> void:
 	_ok(pt.get_visible_line_count() > 0 and pt.size.x >= pt.get_theme_font("font").get_string_size(pt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pt.get_theme_font_size("font_size")).x, "Profile keeps its title beside Saves (%d wide)" % int(pt.size.x))
 	main._clear_stack()
 	root.size = Vector2i(1024, 640)
+	g.rewards = []   # with something to claim, its own panel says so and Next steps aside (1.13)
+	g.away_unseen = false
 	await _section(0)
 	var nx = main.find_children("*", "Control", true, false).filter(func(c): return c.has_method("set_new") and c.is_visible_in_tree())
 	_ok(nx.size() == 1, "Earn's Next card")

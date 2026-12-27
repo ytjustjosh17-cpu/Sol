@@ -58,7 +58,7 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 	add_child(hm)
 	_head = HBoxContainer.new()
 	_head.add_theme_constant_override("separation", 12)
-	_head.custom_minimum_size.y = 32
+	_head.custom_minimum_size.y = 36
 	hm.add_child(_head)
 	_head_lead = Control.new()
 	_head_lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -102,7 +102,7 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 	add_child(_rows_box)
 	_empty_l = UI.label("", Kit.fs_secondary(), UI.sub())
 	_empty_l.visible = false
-	_empty_l.custom_minimum_size.y = 40
+	_empty_l.custom_minimum_size.y = Kit.row_h()
 	_empty_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var em := MarginContainer.new()
 	em.add_theme_constant_override("margin_left", pad)

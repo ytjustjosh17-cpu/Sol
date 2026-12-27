@@ -334,12 +334,10 @@ func _save_dialogs() -> void:
 	await _dialog("reset", func(): st._on_reset(), true)
 	await _dialog("restore a code", func(): st._ask_restore(code, "No code"), true)
 	await _dialog("restore, no code", func(): st._ask_restore("nothing", "No code here"))
-	await _dialog("backup menu", func(): st._on_backup_menu())
-	await _dialog("backup copied", func(): st._on_backup())
 	await _dialog("report a problem", func(): st._on_report(), false, false)
 	var move := _page("move_device")
 	await _dialog("replace this game", func(): move.ask_restore(code), true)
-	await _dialog("move device", func(): move.open(), false, false)
+	await _dialog("backup code", func(): move.backup_sheet(""), false, false)
 	await _dialog("get a game here", func(): move.get_sheet(), false, false)
 	var sp = await _push(_page("saves_page").new())
 	await _dialog("save slot menu", func(): sp._slot_menu(1), false, false)
@@ -349,6 +347,16 @@ func _save_dialogs() -> void:
 	await _dialog("restore an older copy", func(): sp._ask_copy({"at": g.now() - 3600.0, "worth_now": 100.0, "path": "user://no_such_copy.json"}), true)
 	await _dialog("load a file", func(): _page("saves_page")._file_loaded(g.backup_code()), true)
 	await _dialog("cloud code", func(): _page("saves_page").code_sheet(), false, false)
+	await _dialog("your cloud code", func(): _page("saves_page").code_card("ABCDE23456"), false, false)
+	await _section(0)
+	g.away_earned = 5000.0
+	g.away_unseen = true
+	var ep = main._pages[0]
+	ep._refresh()
+	await _settle(0.4)
+	await _dialog("away details", func(): ep._away_details(), false, false)
+	g.away_unseen = false
+	ep._refresh()
 
 
 # ---- company, property, items, PC apps -----------------------------------------------

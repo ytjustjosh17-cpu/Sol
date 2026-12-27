@@ -8,8 +8,8 @@ extends RefCounted
 
 
 static func button(text: String, style := "secondary", tip := "") -> Button:
-	## "primary" (TEXT fill, 36 high, one per view), "secondary" (1 px edge,
-	## 32), "plain" (words only, 32). Width follows the words.
+	## "primary" (TEXT fill, 40 high, one per view), "secondary" (1 px edge,
+	## 36), "plain" (words only, 36). Width follows the words.
 	var b: Button
 	match style:
 		"primary":
@@ -26,9 +26,12 @@ static func button(text: String, style := "secondary", tip := "") -> Button:
 	return b
 
 
-static func icon_button(icon: String, tip := "", side := 32.0, color: Color = UI.SUB) -> Button:
+static func icon_button(icon: String, tip := "", side := -1.0, color: Color = UI.SUB) -> Button:
 	## A square icon-only button (Back, Close, a table action). The tooltip
-	## names it, since there are no words.
+	## names it, since there are no words. The side is a control's height
+	## (Kit.ctrl_h()) unless given.
+	if side < 0.0:
+		side = float(Kit.ctrl_h())
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(side, side)
@@ -50,7 +53,7 @@ static func icon_button(icon: String, tip := "", side := 32.0, color: Color = UI
 
 
 static func caption(text: String) -> Label:
-	## A quiet label over a value or a table column (12, SUB).
+	## A quiet label over a value or a table column (14, SUB).
 	return UI.label(text, Kit.fs_caption(), UI.sub())
 
 
@@ -85,7 +88,7 @@ static func theme_into(th: Theme) -> void:
 	tp.border_color = UI.DESK_LINE
 	th.set_stylebox("panel", "TooltipPanel", tp)
 	th.set_color("font_color", "TooltipLabel", UI.TEXT)
-	th.set_font_size("font_size", "TooltipLabel", 13)
+	th.set_font_size("font_size", "TooltipLabel", Kit.fs_secondary())
 	th.set_font("font", "TooltipLabel", UI.REG)
 	for bar in ["VScrollBar", "HScrollBar"]:
 		var track := StyleBoxEmpty.new()

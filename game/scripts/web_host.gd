@@ -9,6 +9,7 @@ class_name WebHost
 ##             safe, and a game saved to or loaded from a file (1.10 D2).
 ##   hidden(): the tab is in the background; url_number(): a test's
 ##             setting from the address (1.10.5).
+##   text_side(): Text size works in a short window too (1.13).
 ##   origin(): the page's own address (cloud save is at /api on the same
 ##             site, so no address is typed into the web build).
 
@@ -19,6 +20,14 @@ static var _wide := -1
 
 static func on() -> bool:
 	return OS.has_feature("web")
+
+
+static func calm() -> bool:
+	## The visitor asked their device for less motion.
+	if not on():
+		return false
+	var v = JavaScriptBridge.eval("window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0", true)
+	return (v is int or v is float) and int(v) == 1
 
 
 static func wide() -> bool:
@@ -33,6 +42,31 @@ static func wide() -> bool:
 		var v = JavaScriptBridge.eval("(window.innerWidth >= %d && !window.matchMedia('(pointer: coarse)').matches) ? 1 : 0" % WIDE_MIN, true)
 		_wide = 1 if (v is int or v is float) and int(v) == 1 else 0
 	return _wide == 1
+
+
+const TEXT_SIDE_LAND := 340.0   # units the height keeps in a sideways window at Extra text
+
+
+static func text_side(t: float, win: Vector2, normal: float, large: float, extra: float) -> float:
+	## 1.13: Text size works whatever the window's shape in a browser: its bars
+	## make a phone's window short, and there Normal, Large and Extra all drew
+	## the same size. The fewest units the shorter side keeps at text size `t`
+	## in a window that isn't tall (Kit.min_side): upright, the phone's own
+	## floors; sideways a little more, so Earn's three tiles stay on screen.
+	## 0 outside a browser. Tests ask for it with `--web-text`.
+	if t <= 1.0 or not (on() or OS.get_cmdline_user_args().has("--web-text")):
+		return 0.0
+	if win.x > win.y:
+		return lerpf(normal, TEXT_SIDE_LAND, clampf((t - 1.0) / 0.3, 0.0, 1.0))
+	if t <= 1.15:
+		return lerpf(normal, large, (t - 1.0) / 0.15)
+	return lerpf(large, extra, clampf((t - 1.15) / 0.15, 0.0, 1.0))
+
+
+## 1.13: the quiet reminder (Saves and Profile), only in a browser and only
+## while the open game has no cloud code.
+const ONLY_HERE := "Only in this browser"
+const ONLY_HERE_LONG := "Your game is only in this browser. Save to cloud to keep it safe."
 
 
 static var _dpr := -1.0

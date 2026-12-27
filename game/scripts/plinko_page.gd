@@ -42,6 +42,8 @@ func build_game() -> void:
 	area.add_child(_board)
 	tree_exiting.connect(_book_balls)
 	pin_results(_board.pins, true)   # the last five stacked down the glass's right edge
+	if not Kit.desktop:
+		results.sort_children.connect(func(): Kit.layout_soon(_clear_pins))
 	_bet = BetBar.new()
 	_bet.key = game_id()
 	_bet.pay_x = full_pay_x()
@@ -108,6 +110,40 @@ func _keep_board() -> void:
 	var h := 170.0 if _page_size().y < 480.0 else 0.0
 	if _board.custom_minimum_size.y != h:
 		_board.custom_minimum_size.y = h
+
+
+func _clear_pins() -> void:
+	## The very shortest phones: the board is so low that its pins spread
+	## under the last results. Only what stands clear of every pin shows: the
+	## newest result, without "Last" over it, and nothing before a round.
+	if results == null:
+		return
+	var last := results.get_child(0) as Control
+	var kids := results.get_children().filter(func(c): return c.visible or c == last)
+	if very_short() and _hits_pins(kids):
+		kids.erase(last)
+		while not kids.is_empty() and _hits_pins(kids):
+			kids.pop_back()
+	# Only what changes is set: a child shown or hidden lays the strip out again.
+	for c: Control in results.get_children():
+		if (c.visible or c == last) and c.visible != kids.has(c):
+			c.visible = kids.has(c)
+
+
+func _hits_pins(kids: Array) -> bool:
+	## True when these results, stacked down the right edge, touch a pin.
+	var g := _board._geo()
+	var r := _board.peg_r(g) + 2.0
+	var at := _board.pins.position + Vector2(_board.pins.size.x - 12.0, 12.0)
+	for c: Control in kids:
+		var m := c.get_combined_minimum_size()
+		var box := Rect2(at - Vector2(m.x, 0.0), m).grow(r)
+		for row in PlinkoMath.ROWS:
+			for k in row + 3:
+				if box.has_point(_board._peg(row, k, g)):
+					return true
+		at.y += m.y + float(results.get_theme_constant("separation"))
+	return false
 
 
 static func slot_num(m: float, gap: float) -> String:

@@ -56,6 +56,7 @@ func _arrange() -> void:
 		_actions.size_flags_horizontal = Control.SIZE_FILL
 		body.add_child(_actions)
 		body.move_child(_actions, _head.get_index() + 1)
+	_income.add_theme_font_size_override("font_size", UI.FS_TITLE if land and not Kit.short else UI.FS_FIGURE)   # a tablet has the room
 	_boost.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if land else Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 	# Wide: two buttons of a set width at the right, not two 300 px slabs.
 	for ch in _actions.get_children():
@@ -167,7 +168,7 @@ func build() -> void:
 	var first: Dictionary = Data.BUSINESSES[0]
 	var er := Row.new("business")
 	er.custom_minimum_size = Vector2(0, 72)
-	er.set_texts("Open a company", "", Game.money_short(float(first["cost"])))
+	er.set_texts("Open a company", "Pays you every hour", Game.money_short(float(first["cost"])))
 	er.pressed.connect(func():
 		Kit.tick()
 		push_page.emit(StartBusinessPage.new()))
@@ -543,8 +544,7 @@ var _d_detail: Control         # the company open in the inspector; the selectio
 var _d_empty: VBoxContainer
 var _d_first_btn: Button
 # Under the table.
-var _d_extras: VBoxContainer
-var _d_key_panel: DeskPanel
+var _d_spare: VBoxContainer    # holds the spare-room chart: none before the first company
 var _d_act_btns := {}          # id -> its row's buy button (reused)
 var _d_held_sort := {}         # id -> its row's sort values, kept while the mouse is over the table
 var _d_worn: Array = []        # Game.needs_service(), once per refresh
@@ -629,7 +629,7 @@ func _build_desk() -> void:
 	body.add_child(_d_tabs)
 	for i in DESK_TABS.size():
 		_d_tabs.add_child(_d_tab(i))
-	# The Companies view: the table, then Income split and Key under it.
+	# The Companies view: the table, then a chart in the spare room under it.
 	_d_home = HBoxContainer.new()
 	_d_home.add_theme_constant_override("separation", 16)
 	_d_home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -651,7 +651,7 @@ func _build_desk() -> void:
 	em.add_child(_d_empty)
 	_d_panel.body.add_child(em)
 	var first: Dictionary = Data.BUSINESSES[0]
-	_d_empty.add_child(UI.label("No companies yet", Kit.fs_section(), UI.TEXT, true))
+	_d_empty.add_child(UI.label("A company pays you every hour.", Kit.fs_section(), UI.TEXT, true))
 	var et := UI.label("The first costs %s." % Game.money_short(float(first["cost"])), Kit.fs_body(), UI.SUB_DESK)
 	et.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_empty.add_child(et)
@@ -767,7 +767,7 @@ func _d_make_table(set_name: String) -> void:
 		key = "inc"
 		asc = false
 	_d_table = DeskTable.new(cols, key, asc)
-	_d_table.row_height = 44
+	_d_table.row_height = 48
 	_d_table.row_clicked.connect(func(id): _d_open(String(id)))
 	_d_table.row_context.connect(func(id, at: Vector2): _d_context(String(id), at))
 	_d_panel.body.add_child(_d_table)
@@ -778,30 +778,26 @@ func _d_make_table(set_name: String) -> void:
 
 
 static func _desk_columns(set_name: String) -> Array:
-	## Company, then the numbers, then the row's own buy. Narrower pages drop
-	## Stage and Payback (the full set only), then Type and Condition (the
-	## small set; each is still in the row's tooltip). Every column shares
+	## Company, then the numbers, then the row's own buy. The kind of company
+	## and its share of the income are in the row's tooltip. Narrower pages drop
+	## Stage and Payback (the full set only), then Condition (the small set;
+	## each is still in the row's tooltip). Every column shares
 	## the spare room (the name a little more), so on a wide page the numbers
 	## spread evenly instead of leaving a gap after the name.
 	var small := set_name == "small"
-	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 110 if small else 150, "ratio": 1.3,
+	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": ceilf(UI.SEMI.get_string_size("Port Ellis Athletic", HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_body()).x) + 4.0 if small else 160.0, "ratio": 1.3,
 		"tip": "Click to open a company · Right-click for more"}]
-	if not small:
-		cols.append({"key": "type", "title": "Type", "min": 128, "ratio": 1.0,
-			"tip": "Kind of company"})
 	if set_name == "full":
 		cols.append({"key": "stage", "title": "Stage", "min": 52, "ratio": 0.6, "align": "right", "tip": "Stage of %d. A badge at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
-	cols.append({"key": "units", "title": "Units", "min": 70 if small else 84, "align": "right", "tip": "Units filled of the room this stage has"})
+	cols.append({"key": "units", "title": "Units", "min": 80 if small else 84, "align": "right", "tip": "Units filled of the room this stage has"})
 	if not small:
-		cols.append({"key": "cond", "title": "Condition", "min": 90, "align": "right",
+		cols.append({"key": "cond", "title": "Condition", "min": 92, "align": "right",
 			"tip": "%d%% is normal pay. Service: up to +%d%% (Well kept), fading. Amber ▼: fading" % [int(round(Data.SERVICE_AT * 100.0)), int(round(Data.WELL_KEPT * 100.0))]})
-	cols.append({"key": "inc", "title": "Income/h", "min": 84, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
-	if not small:
-		cols.append({"key": "share", "title": "Share", "min": 50, "ratio": 0.5, "align": "right", "tip": "Its part of what all your companies earn"})
-	cols.append({"key": "next", "title": "Next buy", "min": 90 if small else 112, "ratio": 1.1, "align": "right", "tip": "The next unit, or the expansion once it's full"})
+	cols.append({"key": "inc", "title": "Income/h", "min": 92, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
+	cols.append({"key": "next", "title": "Next buy", "min": 90 if small else 116, "ratio": 1.1, "align": "right", "tip": "The next unit, or the expansion once it's full"})
 	cols.append({"key": "act", "title": "", "width": ACT_W, "align": "right", "sortable": false, "tip": "Buy it here"})
 	if set_name == "full":
-		cols.append({"key": "pay", "title": "Payback", "min": 72, "align": "right", "tip": "How long the next buy takes to earn back its price"})
+		cols.append({"key": "pay", "title": "Payback", "min": 76, "align": "right", "tip": "How long the next buy takes to earn back its price"})
 	return cols
 
 
@@ -1113,13 +1109,11 @@ func _d_row(id: String) -> Dictionary:
 	if not notes.is_empty():
 		tip += "\n" + " · ".join(notes)
 	tip += "\nRight-click to buy, service or expand"
-	var kind := String(b["name"])
-	var share := inc / all if all > 0.0 else 0.0
 	return {"id": id, "lead": md, "tip": tip,
-		"cells": {"name": String(s["name"]), "type": kind, "stage": str(stage), "units": units_t, "cond": cond_t,
-			"inc": Game.money_short(inc), "share": "%d%%" % int(round(share * 100.0)), "next": next_t, "act": _d_act(id, nb, can), "pay": pay_t},
-		"sort": {"stage": stage, "units": float(stage) + float(units) / float(maxi(cap, 1)), "cond": cond, "inc": inc, "share": share, "next": next_sort, "pay": pay_sort},
-		"colors": {"type": UI.SUB_DESK, "cond": cond_col, "share": UI.SUB_DESK, "next": UI.TEXT if can else UI.SUB_DESK, "pay": UI.SUB_DESK,
+		"cells": {"name": String(s["name"]), "stage": str(stage), "units": units_t, "cond": cond_t,
+			"inc": Game.money_short(inc), "next": next_t, "act": _d_act(id, nb, can), "pay": pay_t},
+		"sort": {"stage": stage, "units": float(stage) + float(units) / float(maxi(cap, 1)), "cond": cond, "inc": inc, "next": next_sort, "pay": pay_sort},
+		"colors": {"cond": cond_col, "next": UI.TEXT if can else UI.SUB_DESK, "pay": UI.SUB_DESK,
 			"units": UI.SUB_DESK if String(nb["what"]) == "building" else UI.TEXT}}
 
 
@@ -1142,7 +1136,7 @@ func _d_act(id: String, nb: Dictionary, can: bool):
 		btn.name = "RowBuy"
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		btn.custom_minimum_size = Vector2(ACT_W, 30)
+		btn.custom_minimum_size = Vector2(ACT_W, 34)
 		btn.pressed.connect(func(): _d_buy_next(id))
 		_d_act_btns[id] = btn
 	var t := "Buy" if what == "unit" else "Expand"
@@ -1173,71 +1167,22 @@ func _d_income_parts() -> String:
 	return "\n".join(lines)
 
 
-# ---- under the table: the key ----------------------------------------------------
+# ---- under the table ----------------------------------------------------
 
 func _d_build_extras() -> void:
-	## Under the table: the Key (what the marks mean). Each company's share
-	## of the income is a column of the table. The table's rows and the
-	## strip's best next step are the only buys on the page.
-	_d_extras = VBoxContainer.new()
-	_d_extras.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_d_left.add_child(_d_extras)
-	# A tall window: company income over the past week fills the foot (a4 #7).
-	_d_left.add_child(SpareChart.new(self, 2, "All income · past 7 days", 7.0 * 86400.0))
-	# Key: the table's words and marks, in plain words.
-	_d_key_panel = DeskPanel.new("Key", true)
-	var km := MarginContainer.new()
-	for side in ["left", "right"]:
-		km.add_theme_constant_override("margin_" + side, 16)
-	km.add_theme_constant_override("margin_bottom", 14)
-	_d_key_panel.body.add_child(km)
-	var kv := VBoxContainer.new()
-	kv.add_theme_constant_override("separation", 10)
-	km.add_child(kv)
-	var bonus := int(round(Data.WELL_KEPT * 100.0))
-	var base := int(round(Data.SERVICE_AT * 100.0))
-	# Only the marks: the columns explain themselves in their tooltips.
-	var warn := UI.label("▼ Fading", Kit.fs_secondary(), UI.WARN, true)
-	var wl := _d_key_line(warn, "", "Well kept bonus: service it")
-	wl.tooltip_text = "%d%% is normal pay. Service: up to +%d%% (Well kept), fading" % [base, bonus]
-	kv.add_child(wl)
-	var medals := HBoxContainer.new()
-	medals.add_theme_constant_override("separation", 4)
-	for i in CompanyBadge.STAGES.size():
-		var bd := CompanyBadge.new(16.0)
-		bd.set_stage(int(CompanyBadge.STAGES[i]))
-		bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		medals.add_child(bd)
-	var tiers: Array = []
-	for i in CompanyBadge.STAGES.size():
-		tiers.append(str(int(CompanyBadge.STAGES[i])))
-	kv.add_child(_d_key_line(medals, "", "Badges at stage " + (", ".join(tiers.slice(0, tiers.size() - 1)) + " and " if tiers.size() > 1 else "") + String(tiers[-1])))
-	_d_key_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_d_extras.add_child(_d_key_panel)
-
-
-func _d_key_line(mark: Control, word: String, text: String) -> Control:
-	## One line of the key: a mark or a word in a fixed slot, then what it means.
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
-	var slot := HBoxContainer.new()
-	slot.custom_minimum_size = Vector2(84, 20)
-	slot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN   # level with the first line of a wrapped meaning
-	h.add_child(slot)
-	if mark != null:
-		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		slot.add_child(mark)
-	else:
-		slot.add_child(UI.label(word, Kit.fs_secondary(), UI.TEXT, true))
-	var l := UI.label(text, Kit.fs_secondary(), UI.SUB_DESK)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(l)
-	return h
+	## Under the table: on a tall window income over the past week fills the
+	## foot (a4 #7). What the table's marks mean is in their tooltips. The
+	## table's rows and the strip's best next step are the only buys here.
+	_d_spare = VBoxContainer.new()
+	_d_spare.add_theme_constant_override("separation", 16)
+	_d_spare.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_left.add_child(_d_spare)
+	_d_spare.add_child(SpareChart.new(self, 2, "All income · past 7 days", 7.0 * 86400.0))
+	_d_fit_shown()
 
 
 func _d_fit_shown() -> void:
-	_d_extras.visible = Game.companies() > 0
+	_d_spare.visible = Game.companies() > 0
 
 
 func _d_refresh_extras() -> void:
@@ -1426,9 +1371,10 @@ class BizCard extends Button:
 	## One compact row: picture, name and status, income, and a thin bar
 	## (units filled, or time left on an expansion). "Can expand" under the
 	## income says when a bigger step is ready; "Well kept" shows the bonus.
-	const ART_W := 72.0
-	const ART_H := 56.0
 	const TALL_H := 104.0   # three lines on a very narrow card
+	const ROOMY_W := 340.0  # a tablet's card this wide has its picture across the top
+	const ROOMY_ART := 116.0
+	var _big := false       # that tablet card
 	var id := ""
 	var _scene: Art.Scene
 	var _name: Label
@@ -1472,22 +1418,38 @@ class BizCard extends Button:
 		add_child(_badge)
 		resized.connect(_layout)
 
+	func _x() -> float:
+		## Where the words start: beside the picture, or under it on a tablet.
+		return 16.0 if _big else 98.0
+
+	func _top() -> float:
+		return ROOMY_ART + 24.0 if _big else 16.0
+
+	func _base_h() -> float:
+		return 208.0 if _big else 84.0
+
 	func _layout() -> void:
-		_scene.position = Vector2(12, (size.y - ART_H) / 2.0)
-		_scene.size = Vector2(ART_W, ART_H)
-		_badge.position = _scene.position + Vector2(ART_W - 22.0, ART_H - 22.0)   # inside the picture's corner, 2 px in
+		if size.x > 1.0:
+			# A tablet has the room: a big picture, and 15 px under the name.
+			_big = Kit.wide and not Kit.short and size.x >= ROOMY_W
+			for l in [_status, _hint]:
+				(l as Label).add_theme_font_size_override("font_size", UI.FS_SECONDARY if _big else UI.FS_CAPTION)
+		var top := _top()
+		_scene.position = Vector2(12, 12.0 if _big else (size.y - 56.0) / 2.0)
+		_scene.size = Vector2(size.x - 24.0, ROOMY_ART) if _big else Vector2(72, 56)
+		_badge.position = _scene.position + _scene.size - Vector2(22, 22)   # inside the picture's corner, 2 px in
 		_badge.size = Vector2(20, 20)
-		var x := ART_W + 26.0
+		var x := _x()
 		var right := size.x - 16.0
 		_income.size = Vector2(110, 24)
-		_income.position = Vector2(right - 110, 16)
-		_name.position = Vector2(x, 16)
+		_income.position = Vector2(right - 110, top)
+		_name.position = Vector2(x, top)
 		_name.size = Vector2(maxf(40.0, right - 116 - x), 24)
 		_fit_key = ""   # measure again: at the same width as before it kept this shorter guess
-		_status.position = Vector2(x, 42)
-		_hint.size = Vector2(110, 18)
-		_hint.position = Vector2(right - 110, 43)
-		_track.position = Vector2(x, size.y - 16)
+		_status.position = Vector2(x, top + 26.0)
+		_hint.size = Vector2(130, 18)
+		_hint.position = Vector2(right - 130, top + 27.0)
+		_track.position = Vector2(x, size.y - 16.0)
 		_track.size = Vector2(right - x, 3)
 		_fill.position = _track.position
 		_fit_key = ""   # positions were reset: fit the name again
@@ -1496,9 +1458,10 @@ class BizCard extends Button:
 	var _fit_key := ""
 	var _st_key := ""
 	var _st_short := false
+	var _st_alone := false
 
 	func refresh() -> void:
-		if not Game.biz.has(id) or size.x < ART_W:
+		if not Game.biz.has(id) or size.x < 72.0:
 			return   # not laid out yet: _layout() refreshes once it has its width
 		var s: Dictionary = Game.biz[id]
 		_name.text = s["name"]
@@ -1523,7 +1486,7 @@ class BizCard extends Button:
 			_status.text = "Stage %d · %d/%d %s" % [s["stage"], units, cap, unit_word]
 			_hint.text = ""   # the bar already says there's room; words only for bigger news
 		if _hint.text == "":
-			_hint.text = Game.demand_tag(id)   # 1.12.x: in demand or quiet for these few hours
+			_hint.text = ComparePage.demand_words(Game.demand_tag(id))   # earning more or less for these few hours
 		if _hint.text == "" and Game.well_kept(id) > 0.0:
 			_hint.text = "Well kept +%d%%" % int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))   # 1.3: a reward, never a warning
 		# The bar glides to its new length instead of jumping.
@@ -1536,17 +1499,20 @@ class BizCard extends Button:
 			_bar_tw.tween_property(_fill, "size:x", want, Motion.d(0.35)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		else:
 			_fill.size.x = want
-		# 1.11.4 (visual QA, 320 dp): the status and the Well kept hint share
-		# a line; when both don't fit, the status drops its "units" word.
-		if _hint.text != "" and _status.text.ends_with(" " + unit_word) and size.x > 1.0:
+		# The status and the hint share a line (320 wide): when both don't fit, the
+		# status drops its "units" word; still too long ("Expanding"), the hint goes.
+		if _hint.text != "" and size.x > 1.0:
 			var sk := "%s|%s|%d" % [_status.text, _hint.text, int(size.x)]
 			if sk != _st_key:   # measured only when the words or the width change
 				_st_key = sk
 				var cf := _status.get_theme_font("font")
 				var cs := _status.get_theme_font_size("font_size")
-				var need := cf.get_string_size(_status.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x + cf.get_string_size(_hint.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x + 12.0
-				_st_short = need > size.x - 16.0 - (ART_W + 26.0)
-			if _st_short:
+				var room_w := size.x - 16.0 - _x() - 12.0 - _hint.get_theme_font("font").get_string_size(_hint.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x
+				_st_short = cf.get_string_size(_status.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x > room_w
+				_st_alone = _st_short and cf.get_string_size(_status.text.trim_suffix(" " + unit_word), HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x > room_w
+			if _st_alone:
+				_hint.text = ""
+			elif _st_short:
 				_status.text = _status.text.trim_suffix(" " + unit_word)
 		# Name gets all the room the income doesn't need.
 		# Measuring text is slow: only when the income text or width changed.
@@ -1555,18 +1521,19 @@ class BizCard extends Button:
 			_fit_key = key
 			var f := _income.get_theme_font("font")
 			var iw := f.get_string_size(_income.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-			var x := ART_W + 26.0
+			var x := _x()
 			var room := size.x - 16.0 - iw - 12.0 - x
 			# A very narrow card (a fold's cover): the name gets its own line
 			# and the income and hint go on a third, so nothing is cut off.
-			var tall := size.x > 1.0 and f.get_string_size(_name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x > room
-			custom_minimum_size.y = TALL_H if tall else 84.0
+			var tall := not _big and size.x > 1.0 and f.get_string_size(_name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x > room
+			custom_minimum_size.y = TALL_H if tall else _base_h()
 			_name.size.x = (size.x - 16.0 - x) if tall else maxf(40.0, room)
-			_name.position.y = 12.0 if tall else 16.0
-			_status.position.y = 38.0 if tall else 42.0
+			var top := _top()
+			_name.position.y = 12.0 if tall else top
+			_status.position.y = 38.0 if tall else top + 26.0
 			_income.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if tall else HORIZONTAL_ALIGNMENT_RIGHT
-			_income.position = Vector2(x, 60.0) if tall else Vector2(size.x - 16.0 - 110.0, 16.0)
-			_hint.position.y = 63.0 if tall else 43.0
+			_income.position = Vector2(x, 60.0) if tall else Vector2(size.x - 16.0 - 110.0, top)
+			_hint.position.y = 63.0 if tall else top + 27.0
 
 
 # ---- Service all (1.11.2) -----------------------------------------------------------

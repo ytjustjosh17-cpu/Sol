@@ -753,7 +753,7 @@ func _build_search() -> void:
 	_search.clear_button_enabled = true
 	_search.tooltip_text = "Name or effect (Ctrl+F)"
 	_search.add_theme_font_override("font", UI.REG)
-	_search.add_theme_font_size_override("font_size", 14)   # desktop-ok (search is PC only)
+	_search.add_theme_font_size_override("font_size", Kit.fs_body())   # (search is PC only)
 	_search.add_theme_color_override("font_color", UI.TEXT)
 	_search.add_theme_color_override("font_placeholder_color", UI.sub())
 	_search.add_theme_color_override("caret_color", UI.TEXT)
@@ -826,7 +826,7 @@ func _find() -> void:
 		var b := Button.new()
 		b.text = "%s   %s" % [n["name"], "Owned" if st == 2 else "%s points" % Game.group(int(n["cost"]))]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(240, 32)
+		b.custom_minimum_size = Vector2(260, 36)
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_filter = Control.MOUSE_FILTER_STOP
 		b.add_theme_font_override("font", UI.REG)
@@ -1061,7 +1061,7 @@ func _names(c: Control, vis: Array, clear: Clear, taken: Array) -> void:
 	if not near and not price:
 		return
 	var f: Font = UI.SEMI
-	var fs := 12
+	var fs := Kit.fs_caption() if desk else 12
 	var inner := Rect2(Vector2(LABEL_INSET, LABEL_INSET), size - Vector2(LABEL_INSET, LABEL_INSET) * 2.0)
 	var keep_out: Array = []
 	if _btns != null:
@@ -1095,7 +1095,7 @@ func _names(c: Control, vis: Array, clear: Clear, taken: Array) -> void:
 		var txt := Game.group(int(RebirthTree.nodes()[i]["cost"])) + " points" if is_price else String(RebirthTree.nodes()[i]["name"])
 		var font: Font = f if is_price or _kind[i] != "small" else UI.REG
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var th := 15.0
+		var th := 16.0 if desk else 15.0
 		var r := _reach_of(_kind[i])
 		var below := 3.0 + (14.0 if done_price.has(i) else 0.0)
 		var spots := [p + Vector2(-tw * 0.5, r + below), p + Vector2(-tw * 0.5, -r - below - th),
@@ -1148,8 +1148,8 @@ func _paint_card(c: Control, id: String) -> void:
 	var pad := 12.0
 	var tf: Font = UI.SEMI
 	var bf: Font = UI.REG
-	var lines := bf.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, 13).y
-	var h := pad * 2.0 + 18.0 + 4.0 + lines + (20.0 if tail != "" else 0.0)
+	var lines := bf.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, Kit.fs_caption()).y
+	var h := pad * 2.0 + 20.0 + 4.0 + lines + (22.0 if tail != "" else 0.0)
 	var at := _mouse + Vector2(18.0, 18.0)
 	if at.x + w > size.x - 8.0:
 		at.x = _mouse.x - w - 18.0
@@ -1161,11 +1161,11 @@ func _paint_card(c: Control, id: String) -> void:
 	c.draw_colored_polygon(UI.rounded_rect_poly(rect, 10.0), Color(UI.PANEL, 0.97))
 	c.draw_rect(Rect2(at + Vector2(0, 10), Vector2(3, h - 20)), UI.RED if id == "core" else look(st)[1])
 	var y := at.y + pad + 14.0
-	c.draw_string(tf, Vector2(at.x + pad, y), title, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, 15, UI.TEXT)
+	c.draw_string(tf, Vector2(at.x + pad, y), title, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, Kit.fs_body() if Kit.desktop else 15, UI.TEXT)
 	y += 8.0
-	c.draw_multiline_string(bf, Vector2(at.x + pad, y + 12.0), body, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, 13, -1, UI.sub())
+	c.draw_multiline_string(bf, Vector2(at.x + pad, y + 12.0), body, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, Kit.fs_caption(), -1, UI.sub())
 	if tail != "":
-		c.draw_string(tf, Vector2(at.x + pad, at.y + h - pad - 2.0), tail, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, 13, tail_col)
+		c.draw_string(tf, Vector2(at.x + pad, at.y + h - pad - 2.0), tail, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, Kit.fs_caption(), tail_col)
 
 
 func _paint_mini(c: Control) -> void:
@@ -1308,8 +1308,8 @@ func _labels_desk(c: Control, clear: Clear) -> void:
 	## and the other names. With no clear place in view, it is left out
 	## (the branch's nodes say their branch in their cards).
 	var f: Font = UI.SEMI
-	var fs := 12
-	var th := 14.0
+	var fs := Kit.fs_caption()
+	var th := 16.0
 	var inner := Rect2(Vector2(LABEL_INSET, LABEL_INSET), size - Vector2(LABEL_INSET, LABEL_INSET) * 2.0)
 	var keep_out: Array = []
 	if _mini != null and _mini.visible:
@@ -1430,11 +1430,13 @@ class Legend:
 	## in one line on a computer's narrow panel). Every state the map draws.
 	const ITEMS := [["Owned", 2], ["Can buy", 1], ["Can't afford", 0], ["Locked", -1]]
 	const GAP := 12.0
-	const FS := 13
 	const ROW := 22.0
 
+	static func fs() -> int:
+		return Kit.fs_caption()
+
 	static func _w(it: Array) -> float:
-		return 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x
+		return 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs()).x
 
 	static func rows(max_w := INF) -> Array:
 		## The items in rows no wider than max_w (one row when they fit).
@@ -1471,6 +1473,6 @@ class Legend:
 			for it in row:
 				var st: int = it[1]
 				RebirthMap.swatch(ci, Vector2(cx, cy), st)
-				ci.draw_string(f, Vector2(cx + 11.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS, UI.sub())
+				ci.draw_string(f, Vector2(cx + 11.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs(), UI.sub())
 				cx += _w(it) + GAP
 			cy += ROW

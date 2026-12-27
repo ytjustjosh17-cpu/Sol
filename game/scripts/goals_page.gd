@@ -22,11 +22,9 @@ var _season_note: Label
 var _season_hint: Label
 # Rewards calendar (1.3.x): seven boxes, a missed day just waits.
 var _cal_best: Label
-var _cal_cols: Array = []   # [box, glyph holder, amount label] per day
+var _cal_strip: CalGrid   # the seven boxes, each with its day and what it pays
 var _cal_claim: Button
 var _cal_next: Label
-var _cal_strip: HBoxContainer
-var _cal_line: Label   # the amounts as one line when they don't fit under the boxes
 var _cal_sig := ""
 
 
@@ -167,27 +165,8 @@ func _build_calendar() -> void:
 	_cal_best = hd[2]
 	var c := card(_left)
 	var p := padded(c, 12, 12)
-	var strip := HBoxContainer.new()
-	strip.add_theme_constant_override("separation", 4)
-	p.add_child(strip)
-	_cal_strip = strip
-	strip.resized.connect(func(): _cal_sig = "")   # turned sideways: check the amounts fit again
-	for i in range(Data.CAL_REWARDS.size()):
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 6)
-		strip.add_child(col)
-		var bx := CalBox.new()
-		col.add_child(bx)
-		var amt := UI.label("", UI.FS_CAPTION, UI.SUB)
-		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		amt.clip_text = true   # never widens the strip: _fit_amounts shows it only when it fits whole
-		col.add_child(amt)
-		_cal_cols.append([bx, amt])
-	_cal_line = UI.label("", UI.FS_CAPTION, UI.SUB)
-	_cal_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cal_line.visible = false
-	p.add_child(_cal_line)
+	_cal_strip = CalGrid.new()
+	p.add_child(_cal_strip)
 	_cal_claim = button("Claim", false, _claim_calendar)
 	_cal_claim.custom_minimum_size.y = UI.BTN_H
 	p.add_child(_cal_claim)
@@ -241,7 +220,11 @@ static func how_for(id: String) -> String:
 		if not Game.deal.is_empty():
 			return Data.act_words("A deal is waiting on Business. Tap it and take it.")
 		return "Deals appear on Business. " + often
-	return Data.goal_how(id)
+	return String(HOW_SHORT.get(id, Data.goal_how(id)))
+
+
+# The Today rows' own shorter words for two of Data.GOAL_HOW's lines.
+const HOW_SHORT := {"earn": "Income and taps count.", "item": "Buy any item on Items."}
 
 
 static func season_text() -> String:
@@ -289,17 +272,7 @@ func _refresh_calendar() -> void:
 	if sig == _cal_sig:
 		return
 	_cal_sig = sig
-	var rw: Array = st["rewards"]
-	for i in range(_cal_cols.size()):
-		var r: Dictionary = rw[i]
-		var today := i == int(st["box"])
-		var done := bool(r["done"])
-		var rush := String(r["kind"]) == "rush"
-		(_cal_cols[i][0] as CalBox).set_look(i + 1, done, today, rush)
-		var l: Label = _cal_cols[i][1]
-		l.text = String(r["label"])
-		l.add_theme_color_override("font_color", UI.TEXT if today else UI.SUB)
-	_fit_amounts(st)
+	_cal_strip.set_days(st)
 	var ready := bool(st["ready"])
 	_cal_claim.visible = ready
 	_cal_next.visible = not ready or bool(wt[1])
@@ -314,27 +287,10 @@ func _refresh_calendar() -> void:
 		if bool(wt[1]):
 			_cal_next.text = "Rush: " + rush_text()   # the name alone said nothing
 	else:
-		_cal_next.text = "Next box tomorrow" if bool(st["today"]) else "Next box when you play today"
-
-
-func _fit_amounts(st: Dictionary) -> void:
-	## Each amount sits under its box. Very large amounts ("£98.8Qa") can be
-	## wider than a box on a narrow phone: then today's and the next amount
-	## go on one line under the strip instead (never cut short).
-	var gap := float(_cal_strip.get_theme_constant("separation"))
-	var col_w := (_cal_strip.size.x - gap * float(_cal_cols.size() - 1)) / float(_cal_cols.size())
-	var widest := 0.0
-	for cc in _cal_cols:
-		var l: Label = cc[1]
-		widest = maxf(widest, l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x)
-	var fits := _cal_strip.size.x <= 0.0 or widest + 2.0 <= col_w
-	for cc in _cal_cols:
-		(cc[1] as Label).visible = fits
-	_cal_line.visible = not fits
-	if not fits:
-		var rw: Array = st["rewards"]
-		var b := int(st["box"])
-		_cal_line.text = "Day %d: %s · Day %d: %s" % [b + 1, String(rw[b]["label"]), int(st["next_box"]) + 1, String(st["next"])]
+		_cal_next.text = "Next box when you play today"
+		if bool(st["today"]):
+			# After day 7 the boxes still show this week: say what next week's first pays.
+			_cal_next.text = "Next box tomorrow" if int(st["next_box"]) > 0 else "Tomorrow, day 1: %s" % String(st["next"])
 
 
 func _claim_calendar() -> void:
@@ -413,7 +369,7 @@ func _fill_month(goals: Array) -> void:
 	# Same order as the list in the game (claim_monthly takes that index).
 	for i in range(goals.size()):
 		if i > 0:
-			separator(_month_box, 52)
+			separator(_month_box, 16)
 		var g: Dictionary = goals[i]
 		var t := {"id": g["id"], "text": g["text"], "goal": g["need"], "progress": g["have"],
 			"done": g["done"], "money": false}
@@ -476,7 +432,7 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 	order.sort_custom(func(a, b): return int(GoalRow.finished(a)) < int(GoalRow.finished(b)))
 	for i in range(order.size()):
 		if i > 0:
-			separator(box, 52)
+			separator(box, 16)
 		box.add_child(GoalRow.new(order[i], -1.0, Callable(), box == _week_box))
 
 
@@ -562,9 +518,9 @@ func _build_desk_medals() -> void:
 	_dk_medal_note = DeskUI.caption("")
 	_dk_medals.header_right.add_child(_dk_medal_note)
 	var t := DeskTable.new([
-		{"key": "goal", "title": "Medal", "min": 150, "ratio": 1.6},
-		{"key": "prog", "title": "Progress", "min": 56},
-		{"key": "count", "title": "", "width": 112, "align": "right", "sortable": false},
+		{"key": "goal", "title": "Medal", "min": 200, "ratio": 1.6},
+		{"key": "prog", "title": "Progress", "min": 44},
+		{"key": "count", "title": "", "width": 128, "align": "right", "sortable": false},
 	])
 	t.selectable = false
 	t.set_header_visible(false)
@@ -716,28 +672,8 @@ func _build_desk_calendar() -> void:
 	_cal_best = DeskUI.caption("")
 	_dk_cal.header_right.add_child(_cal_best)
 	DeskUI.tip(_dk_cal, "A box fills each day you play. A missed day just waits.")
-	var strip := HBoxContainer.new()
-	strip.add_theme_constant_override("separation", 6)
-	_dk_cal.body.add_child(strip)
-	_cal_strip = strip
-	strip.resized.connect(func(): _cal_sig = "")
-	for i in range(Data.CAL_REWARDS.size()):
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 4)
-		strip.add_child(col)
-		var bx := CalBox.new()
-		bx.custom_minimum_size.y = 40
-		col.add_child(bx)
-		var amt := UI.label("", Kit.fs_caption(), UI.SUB)
-		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		amt.clip_text = true
-		col.add_child(amt)
-		_cal_cols.append([bx, amt])
-	_cal_line = UI.label("", Kit.fs_caption(), UI.SUB)
-	_cal_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cal_line.visible = false
-	_dk_cal.body.add_child(_cal_line)
+	_cal_strip = CalGrid.new()
+	_dk_cal.body.add_child(_cal_strip)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 12)
 	foot.custom_minimum_size.y = Kit.ctrl_h()
@@ -758,19 +694,15 @@ func _desk_list_panel(title: String, list: String) -> DeskPanel:
 	var p := DeskPanel.new(title, true)
 	p.header_right.add_child(DeskUI.caption(""))
 	var t := DeskTable.new([
-		{"key": "goal", "title": "Goal", "min": 150, "ratio": 1.6},   # goal names stay whole on the smallest window
-		{"key": "prog", "title": "Progress", "min": 56, "tip": "How far along it is"},
-		{"key": "count", "title": "", "width": 112, "align": "right", "sortable": false},
+		{"key": "goal", "title": "Goal", "min": 200, "ratio": 1.6},   # goal names stay whole on the smallest window
+		{"key": "prog", "title": "Progress", "min": 44, "tip": "How far along it is"},
+		{"key": "count", "title": "", "width": 128, "align": "right", "sortable": false},
 	])
 	t.selectable = false
 	t.row_clicked.connect(func(id): _desk_go(list, String(id)))
 	# The same Goal / Progress header over all three lists says nothing new:
 	# none at all (a glyph, the goal, its bar and count read without one).
-	if t.has_method("set_header_visible"):
-		t.call("set_header_visible", false)
-	else:
-		for i in 2:
-			(t.get_child(i) as Control).visible = false   # DeskTable's header row and its hairline
+	t.set_header_visible(false)
 	p.body.add_child(t)
 	_dk_tables[list] = t
 	return p
@@ -943,52 +875,153 @@ class GoalsClaims extends ClaimList:
 		return out
 
 
+class CalGrid extends Container:
+	## The seven days (1.13): four across then three on a phone, all seven in
+	## a row where there is room, fewer where an amount needs it. The last
+	## day, the biggest gift, fills what is left of its row.
+	const GAP := 6.0
+	const ROOMY := 64.0   # seven across only when each box is at least this wide
+	var boxes: Array = []
+	var cols := 4
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for i in range(Data.CAL_REWARDS.size()):
+			var bx := CalBox.new(true)
+			add_child(bx)
+			boxes.append(bx)
+
+	func set_days(st: Dictionary) -> void:
+		var rw: Array = st["rewards"]
+		for i in range(boxes.size()):
+			var r: Dictionary = rw[i]
+			(boxes[i] as CalBox).set_look(i + 1, bool(r["done"]), i == int(st["box"]), String(r["kind"]) == "rush", String(r["label"]))
+		queue_sort()
+
+	func _across() -> int:
+		## The most columns every box still fits in.
+		var need := 0.0
+		for bx in boxes:
+			need = maxf(need, (bx as Control).get_combined_minimum_size().x)
+		for n in [boxes.size(), 4, 3]:
+			var w := (size.x - GAP * float(n - 1)) / float(n)
+			if w >= need and (n < 7 or w >= ROOMY):
+				return n
+		return 2
+
+	func _box_h() -> float:
+		var h := 0.0
+		for bx in boxes:
+			h = maxf(h, (bx as Control).get_combined_minimum_size().y)
+		return h
+
+	func _get_minimum_size() -> Vector2:
+		var rows := ceili(float(boxes.size()) / float(cols))
+		return Vector2(0, _box_h() * float(rows) + GAP * float(rows - 1))
+
+	func _notification(what: int) -> void:
+		if what != NOTIFICATION_SORT_CHILDREN or size.x < 2.0:
+			return
+		var n := _across()
+		if n != cols:
+			cols = n   # (it hangs on the width alone, so the new height can't change it back)
+			update_minimum_size()
+		var w := (size.x - GAP * float(cols - 1)) / float(cols)
+		var h := _box_h()
+		for i in range(boxes.size()):
+			var at := Vector2(float(i % cols) * (w + GAP), float(i / cols) * (h + GAP))
+			var last := i == boxes.size() - 1
+			fit_child_in_rect(boxes[i], Rect2(at, Vector2(size.x - at.x if last else w, h)))
+
+
 class CalBox extends Control:
-	## One calendar day: an outline box with the day number, a tick once
-	## filled, or the bolt for the Rush day. Today's box has a bright edge.
+	## One calendar day: an outline box, ticked only once its gift is claimed.
+	## A gift still waiting has a bright edge and no tick. Big (Goals): the day
+	## over what it pays. Small (Earn on a computer): the day number, or the
+	## bolt on the Rush day.
 	var _n := 1
-	var _done := false
+	var _done := false      # claimed
+	var _waiting := false   # filled, its gift not claimed yet
 	var _today := false
 	var _rush := false
 	var _ic: Icon
+	var _day: Label         # big only
+	var _amt: Label
 
-	func _init() -> void:
+	func _init(big := false) -> void:
 		custom_minimum_size = Vector2(0, 44)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_ic = Icon.new("check", UI.TEXT, 20.0)
 		_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_ic)
+		if big:
+			custom_minimum_size.y = 0
+			_day = UI.label("", Kit.fs_caption(), UI.sub())
+			_amt = UI.label("", Kit.fs_body() if Kit.desktop else UI.FS_SECONDARY, UI.sub(), true)
+			for l: Label in [_day, _amt]:
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				add_child(l)
+				l.minimum_size_changed.connect(update_minimum_size)
 		resized.connect(_place)
 
-	func set_look(n: int, done: bool, today: bool, rush: bool) -> void:
+	func _get_minimum_size() -> Vector2:
+		if _day == null:
+			return Vector2.ZERO
+		var a := _day.get_combined_minimum_size()
+		var b := _amt.get_combined_minimum_size()
+		return Vector2(maxf(a.x, b.x) + 12.0, maxf(56.0 if Kit.desktop else 64.0, a.y + b.y + 14.0))
+
+	static func waits(n: int) -> bool:
+		## True while day n's gift is filled and not claimed.
+		return bool(Game.calendar_state()["rewards"][n - 1]["waiting"])
+
+	func set_look(n: int, done: bool, today: bool, rush: bool, amount := "") -> void:
 		_n = n
-		_done = done
+		_waiting = done and waits(n)
+		_done = done and not _waiting
 		_today = today
 		_rush = rush
-		_ic.visible = done or rush
-		var col := UI.TEXT if (today or done) else UI.SUB
-		_ic.kind = "bolt" if rush else "check"   # the Rush day keeps its bolt, filled once done
-		_ic.set_style(col, done)
+		var lit := _waiting or (_today and not _done)
+		if _day != null:
+			_day.text = "Day %d" % n
+			_amt.text = amount
+			_amt.modulate.a = 0.0 if _done else 1.0   # the tick stands in its place (its room stays, so the boxes keep their size)
+			_amt.add_theme_color_override("font_color", UI.TEXT if lit else UI.sub())
+			_day.add_theme_color_override("font_color", UI.TEXT if lit else UI.sub())
+		_ic.visible = _done or (rush and _day == null)
+		_ic.kind = "bolt" if rush and _day == null else "check"   # the Rush day keeps its bolt, filled once claimed
+		_ic.set_style(UI.TEXT if lit or _done else UI.sub(), _done or (_waiting and rush))
 		_ic.queue_redraw()
 		_place()
 		queue_redraw()
 
 	func _place() -> void:
 		_ic.position = (size - Vector2(20, 20)) / 2.0
+		if _day == null:
+			return
+		var a := _day.get_combined_minimum_size().y
+		var b := _amt.get_combined_minimum_size().y
+		var y := (size.y - a - b) / 2.0
+		_day.position = Vector2(0, y)
+		_day.size = Vector2(size.x, a)
+		_amt.position = Vector2(0, y + a)
+		_amt.size = Vector2(size.x, b)
+		_ic.position = Vector2(size.x / 2.0 - 10.0, y + a + (b - 20.0) / 2.0)
 
 	func _draw() -> void:
 		var r := Rect2(Vector2(1, 1), size - Vector2(2, 2))
 		var sb := StyleBoxFlat.new()
+		var lit := _waiting or (_today and not _done)
 		sb.bg_color = Color(0, 0, 0, 0)
-		sb.border_color = UI.TEXT if _today else (UI.RAISED if _done else UI.DIM)
-		sb.set_border_width_all(2 if _today else 1)
+		sb.border_color = UI.TEXT if lit else (UI.RAISED if _done else UI.DIM)
+		sb.set_border_width_all(2 if lit else 1)
 		sb.set_corner_radius_all(10)
 		draw_style_box(sb, r)
-		if not (_done or _rush):
+		if _day == null and not (_done or _rush):
 			var f := UI.REG
 			var s := str(_n)
 			var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-			draw_string(f, Vector2((size.x - w) / 2.0, size.y / 2.0 + 5.5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.TEXT if _today else UI.SUB)
+			draw_string(f, Vector2((size.x - w) / 2.0, size.y / 2.0 + 5.5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.TEXT if lit else UI.sub())
 
 
 class GoalRow extends Button:
@@ -996,6 +1029,7 @@ class GoalRow extends Button:
 	## and waiting shows its Claim here instead (tap the row to claim).
 	const TAB := {"taps": 0, "earn": 0, "boost": 0, "sun": 0, "level": 0, "suns": 0,
 		"units": 1, "expand": 1, "deal": 1, "service": 1, "job": 1, "invest": 2, "item": 3, "wheel": 3}
+	const X0 := 16.0   # where the words and the bar start
 	const STAY := ["days", "goals", "weeklies"]   # done by playing or on this page: nowhere to go
 	var t: Dictionary
 
@@ -1030,21 +1064,18 @@ class GoalRow extends Button:
 				if String(t["id"]) == "wheel" and main.has_method("push"):
 					main.push(Lazy.casino_page()))   # the daily wheel is in the casino
 		var done: bool = t["done"]
-		var ic := Icon.new("check" if done else "goal", UI.TEXT if done else UI.SUB, 22.0)
-		ic.set_style(UI.TEXT if done else UI.SUB, done)
-		ic.position = Vector2(16, 17 if done else 14)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(ic)
+		# No glyph in front: every goal had the same flag. A finished one has
+		# its tick at the right, where the others have their chevron.
 		var l := UI.label(Data.act_words(String(t["text"])), UI.FS_SECONDARY, UI.TEXT if not done else UI.SUB)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long goal wraps (the row grows), never "..."
-		l.position = Vector2(52, 17 if done else 12)
+		l.position = Vector2(X0, 17 if done else 12)
 		add_child(l)
 		var hl: Label = null
 		if tall:
 			hl = UI.label(how, UI.FS_CAPTION, UI.SUB)   # what to do and where
 			hl.name = "How"
 			hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			hl.position = Vector2(52, 36)
+			hl.position = Vector2(X0, 36)
 			hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(hl)
 		var g := float(t["goal"])
@@ -1066,7 +1097,11 @@ class GoalRow extends Button:
 			l.add_theme_color_override("font_color", UI.TEXT)
 		add_child(cnt)
 		var chev: Icon = null
-		if not done and not stay:
+		if done and not waiting:
+			chev = Icon.new("check", UI.TEXT, 16.0)
+			chev.set_style(UI.TEXT, true)
+			add_child(chev)
+		elif not done and not stay:
 			chev = Icon.new("chevron", UI.DIM, 16.0)
 			add_child(chev)
 		resized.connect(func():
@@ -1075,13 +1110,13 @@ class GoalRow extends Button:
 			var chh := 32.0 if waiting else 20.0
 			cnt.size = Vector2(cw, chh)
 			cnt.position = Vector2(right - cw, (size.y - chh) / 2.0 if waiting else (17.0 if done else 14.0))
-			l.size = Vector2(maxf(0.0, right - cw - 12 - 52), 22)
+			l.size = Vector2(maxf(0.0, right - cw - 12 - X0), 22)
 			var extra := 0.0   # lines past the first, in the title and in the how line
 			var ln := maxi(1, l.get_line_count())
 			l.size.y = 22.0 + float(ln - 1) * l.get_line_height()
 			extra += float(ln - 1) * l.get_line_height()
 			if hl:
-				hl.size = Vector2(maxf(0.0, size.x - 16.0 - 52.0), 18)
+				hl.size = Vector2(maxf(0.0, size.x - 16.0 - X0), 18)
 				var hn := maxi(1, hl.get_line_count())
 				hl.size.y = 18.0 + float(hn - 1) * hl.get_line_height()
 				hl.position.y = 36.0 + float(ln - 1) * l.get_line_height()
@@ -1090,7 +1125,7 @@ class GoalRow extends Button:
 			if absf(custom_minimum_size.y - want) > 0.5:
 				custom_minimum_size.y = want
 			if chev:
-				chev.position = Vector2(size.x - 14 - 16, 16.0)   # level with the count, not between the title and the bar
+				chev.position = Vector2(size.x - 14 - 16, 19.0 if done else 16.0)   # level with the count, not between the title and the bar
 			queue_redraw())
 
 	static func _n(v: float, money: bool) -> String:
@@ -1099,7 +1134,7 @@ class GoalRow extends Button:
 	func _draw() -> void:
 		var g := float(t["goal"])
 		var p := clampf(float(t["progress"]) / g, 0.0, 1.0) if g > 0.0 else 1.0
-		var x0 := 52.0
+		var x0 := X0
 		var x1 := size.x - 16.0   # one right edge on every row
 		var y := size.y - (14.0 if size.y > 70.0 else 16.0)
 		if t["done"]:

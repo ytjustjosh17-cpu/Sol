@@ -17,7 +17,11 @@ var _income_box: Control
 var _mix: IncomeMix
 var _grid: GridContainer
 var _cells := {}
+var _more: Row            # phone: "Show more" under the first few totals
+var _all_cells := false
 var _starts: Array = []   # the "start" label under each chart
+
+const CELLS_SHOWN := 6   # phone: this many totals, then "Show more"
 
 const STATS := [
 	["taps", "Taps"],
@@ -47,7 +51,7 @@ const STATS := [
 	["auto_taps", "Auto taps"],
 	["loans", "Loans taken"],
 	["terms", "Fixed terms"],
-	["smart", "Smart spend"],
+	["smart", "Spend smart"],
 	["rebirths", "Rebirths"],
 	["rbp", "Rebirth points"],
 	["casino_bet", "Casino bets"],
@@ -134,6 +138,36 @@ func build() -> void:
 		cell.add_child(val_l)
 		_grid.add_child(cell)
 		_cells[s[0]] = val_l
+	separator(tc, 16)
+	_more = Row.new("", "", false)
+	_more.pressed.connect(func():
+		Kit.tick()
+		_all_cells = not _all_cells
+		_fold_cells())
+	tc.add_child(_more)
+
+
+func _fold_cells() -> void:
+	## A phone shows the first few totals that have something in them, the
+	## rest behind "Show more"; one still at nothing isn't listed at all.
+	var shown := 0
+	var more := 0
+	for s in STATS:
+		var l: Label = _cells[s[0]]
+		var any := not nothing(l.text)
+		var on := any and (_all_cells or shown < CELLS_SHOWN)
+		shown += int(on)
+		more += int(any and not on)
+		(l.get_parent() as Control).visible = on
+	_more.visible = more > 0 or _all_cells
+	(_more.get_parent().get_child(_more.get_index() - 1) as Control).visible = _more.visible
+	_more.set_texts("Show fewer" if _all_cells else "Show %d more" % more)
+	_more.title_l.add_theme_color_override("font_color", UI.SUB)
+
+
+static func nothing(t: String) -> bool:
+	## A total still at nothing ("0", "£0", "£0/h").
+	return t.replace(" ", "") in ["0", Game.CUR + "0", Game.CUR + "0.00", Game.CUR + "0/h", Game.CUR + "0.00/h"]
 
 
 static func cells_across() -> int:
@@ -175,7 +209,7 @@ func refresh() -> void:
 	_income_l.text = UI.per_h(Game.income_shown_h())
 	_income_box.visible = HistoryChart.has_income()
 	if _mix != null:
-		_mix.queue_redraw()
+		_mix.fit()
 	var c := Game.counters
 	var bet := float(c.get("casino_bet", 0.0))
 	var won := float(c.get("casino_won", 0.0))
@@ -221,6 +255,8 @@ func refresh() -> void:
 		(_cells[k] as Label).text = String(vals[k])
 	if Kit.desktop:
 		_refresh_desk()
+	else:
+		_fold_cells()
 
 
 static func _money(v: float) -> String:
@@ -250,18 +286,25 @@ static func _played(sec: float) -> String:
 
 class IncomeMix extends Control:
 	## A single stacked bar of all seven flows (companies, rent, dividends,
-	## mining, locked coins, savings interest, videos), with a legend in two
-	## columns (four when there is room, a wide screen).
+	## mining, locked coins, savings interest, videos), with a legend of the
+	## ones that pay now: two columns, four with room, one on the narrowest.
+	const LINE := 24.0
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 122)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resized.connect(func():
-			var rows := ceili(7.0 / float(_across()))
-			custom_minimum_size.y = 34.0 + 22.0 * float(rows)
-			queue_redraw())
+		resized.connect(fit)
+
+	func fit() -> void:
+		## As tall as its legend (which flows pay can change).
+		var rows := ceili(float(maxi(1, paying().size())) / float(_across()))
+		custom_minimum_size.y = 18.0 + LINE * float(rows)
+		queue_redraw()
 
 	func _across() -> int:
-		return 4 if size.x >= 560.0 else 2
+		return 4 if size.x >= 640.0 else (2 if size.x >= 300.0 else 1)
+
+	func paying() -> Array:
+		return _parts().filter(func(pt): return float(pt[1]) > 0.0)
 
 	func _parts() -> Array:
 		return parts()
@@ -280,7 +323,7 @@ class IncomeMix extends Control:
 		]
 
 	func _draw() -> void:
-		var parts := _parts()
+		var parts := paying()
 		var total := 0.0
 		for pt in parts:
 			total += float(pt[1])
@@ -294,17 +337,18 @@ class IncomeMix extends Control:
 				if pw > 0.5:
 					draw_rect(Rect2(x, 4, pw, 12), pt[2])
 				x += pw
-		# Legend in two columns (four when wide).
 		var f: Font = UI.REG
+		if parts.is_empty():
+			draw_string(f, Vector2(0, 38.0), "Nothing yet", HORIZONTAL_ALIGNMENT_LEFT, w, Kit.fs_secondary(), UI.SUB)
+			return
 		var n := _across()
 		var cw := w / float(n)
 		for i in range(parts.size()):
 			var pt: Array = parts[i]
 			var cx := cw * float(i % n)
-			var cy := 34.0 + 22.0 * float(i / n)
-			draw_circle(Vector2(cx + 5.0, cy - 4.0), 4.0, pt[2], true, -1.0, true)
-			var pct := 0 if total <= 0.0 else int(round(float(pt[1]) / total * 100.0))
-			draw_string(f, Vector2(cx + 14.0, cy), "%s %d%%" % [pt[0], pct], HORIZONTAL_ALIGNMENT_LEFT, cw - 16.0, 13, UI.SUB)
+			var cy := 38.0 + LINE * float(i / n)
+			draw_circle(Vector2(cx + 5.0, cy - 5.0), 4.0, pt[2], true, -1.0, true)
+			draw_string(f, Vector2(cx + 14.0, cy), "%s %s" % [pt[0], StatsPage.share_text(float(pt[1]), total)], HORIZONTAL_ALIGNMENT_LEFT, cw - 16.0, Kit.fs_secondary(), UI.SUB)
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
@@ -333,7 +377,7 @@ const DESK_TIPS := {
 	"reinvested": "Dividends put back into shares", "ups": "Company upgrade steps bought",
 	"services": "Companies serviced", "jobs": "Contracts and projects finished",
 	"auto_taps": "Taps by the auto clicker", "loans": "Bank loans taken", "terms": "Fixed terms opened",
-	"smart": "Smart spend presses that bought something",
+	"smart": "Spend smart presses that bought something",
 }
 static var desk_range := 1
 
@@ -389,12 +433,12 @@ func _build_desk() -> void:
 	mp.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_d_lower.add_child(mp)
 	_d_mix = DeskTable.new([
-		{"key": "src", "title": "Source", "min": 100},
-		{"key": "rate", "title": "Income/h", "width": 104, "align": "right", "semibold": true},
-		{"key": "share", "title": "Share", "width": 60, "align": "right"},
+		{"key": "src", "title": "Source", "min": 116},
+		{"key": "rate", "title": "Income/h", "width": 120, "align": "right", "semibold": true},
+		{"key": "share", "title": "Share", "width": 70, "align": "right"},
 	], "rate", false)
 	_d_mix.selectable = false
-	_d_mix.row_height = 36
+	_d_mix.row_height = 40
 	mp.body.add_child(_d_mix)
 	# The totals: one table of label and figure, a column per kind. What is
 	# still zero stays out until it counts.
@@ -412,11 +456,11 @@ func _build_desk() -> void:
 		g.add_theme_constant_override("separation", 0)
 		_d_groups.add_child(g)
 		var gl := UI.label(String(grp[0]), Kit.fs_caption(), UI.SUB_DESK)
-		gl.custom_minimum_size.y = 28
+		gl.custom_minimum_size.y = 32
 		g.add_child(gl)
 		for k in grp[1]:
 			var r := HBoxContainer.new()
-			r.custom_minimum_size.y = 28
+			r.custom_minimum_size.y = 32
 			r.mouse_filter = Control.MOUSE_FILTER_PASS
 			r.tooltip_text = String(DESK_TIPS.get(k, ""))
 			r.add_theme_constant_override("separation", 12)
@@ -505,7 +549,7 @@ func _refresh_desk() -> void:
 		for r in gb.get_children():
 			if r is HBoxContainer:
 				var v := (r.get_child(1) as Label).text
-				r.visible = not v in ["0", Game.CUR + "0", Game.CUR + "0/h"]
+				r.visible = not nothing(v)
 				any = any or r.visible
 		gb.visible = any
 	_fit_groups()

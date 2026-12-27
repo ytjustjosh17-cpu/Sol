@@ -13,6 +13,9 @@ var _hero_days: VBoxContainer   # wide: Days played sits in the hero, beside the
 var _hero_days_v: Label
 var _rows: Array = []
 var _days: Row
+var _unset: Row          # "5 more to set": the records still at nothing, folded
+var _unset_sep: Control
+static var unset_open := false
 var _run_l: Label
 var _run_rows: Array = []
 var _grids: Array = []   # the row grids: one column on a phone, two when wide
@@ -86,6 +89,14 @@ func build() -> void:
 	_days = Row.new("", "", false)
 	_days.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lc.add_child(_days)
+	separator(lc, 16)
+	_unset_sep = lc.get_child(lc.get_child_count() - 1)
+	_unset = Row.new("", "", false)
+	_unset.pressed.connect(func():
+		Kit.tick()
+		unset_open = not unset_open
+		refresh())
+	lc.add_child(_unset)
 	# 1.10: Past runs, newest first (only once there is one).
 	_past_l = section("Past runs")
 	_past_c = card()
@@ -110,8 +121,6 @@ func _relayout() -> void:
 		(g as GridContainer).columns = n
 		for ch in (g as Node).get_children():
 			(ch as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for sep in _seps:
-		(sep as Control).visible = n == 1
 	if _hero_days != null:
 		_hero_days.visible = n == 2
 		_days.visible = n == 1
@@ -148,18 +157,35 @@ func refresh() -> void:
 		(_grids[0] as GridContainer).columns = 3 if shown == 3 and _three_fit() else clampi(shown, 1, 2)
 		# A clear gap between the pairs, so "Not yet" reads with its own name.
 		(_grids[0] as GridContainer).add_theme_constant_override("h_separation", 40)
+	var one := Kit.cols < 2
+	var above := false   # a row stands above: a line between
+	var unset := 0
 	for i in range(_rows.size()):
 		var rec: Array = recs[i + 1]
 		var r: Row = _rows[i]
 		var v := float(rec[1])
+		unset += int(v <= 0.0)
+		r.visible = v > 0.0 or unset_open
+		if i > 0:
+			(_seps[i - 1] as Control).visible = one and r.visible and above
+		above = above or r.visible
 		# The date only when it isn't today (three "Set 28 Nov" in a row was
 		# noise); an empty record just says "Not yet" once, on the right.
 		var sub := when_text(float(rec[2]), "") if v > 0.0 else ""
 		r.set_texts(str(rec[0]), sub, value_text(v, str(rec[3])) if v > 0.0 else "Not yet")
 		r.value_l.add_theme_color_override("font_color", UI.TEXT if v > 0.0 else UI.SUB)
 	_days.set_texts("Days played", "", value_text(float(Game.days_played()), "days"))
+	(_seps.back() as Control).visible = one and above and _days.visible
+	_unset.visible = unset > 0
+	_unset_sep.visible = one and unset > 0
+	_unset.set_texts("Show fewer" if unset_open else more_text(unset))
+	_unset.title_l.add_theme_color_override("font_color", UI.SUB)
 	_hero_days_v.text = str(Game.days_played())
 	_refresh_past()
+
+
+static func more_text(n: int) -> String:
+	return "%d more record%s to set" % [n, "" if n == 1 else "s"]
 
 
 func _three_fit() -> bool:
@@ -335,9 +361,9 @@ func _build_desk() -> void:
 	body.add_child(tp)
 	_dt = DeskTable.new([
 		# Fits beside Profile's list with the inspector open (a 1024 window).
-		{"key": "name", "title": "Record", "min": 120, "semibold": true},
-		{"key": "value", "title": "Best", "width": 124, "align": "right", "sortable": false},
-		{"key": "when", "title": "Set", "width": 100, "align": "right", "tip": "The day it was set"},
+		{"key": "name", "title": "Record", "min": 138, "semibold": true},
+		{"key": "value", "title": "Best", "width": 142, "align": "right", "sortable": false},
+		{"key": "when", "title": "Set", "width": 116, "align": "right", "tip": "The day it was set"},
 	], "", true)
 	_dt.selectable = false
 	tp.body.add_child(_dt)
@@ -346,9 +372,9 @@ func _build_desk() -> void:
 	_dp_past = pp
 	body.add_child(pp)
 	_dt_past = DeskTable.new([
-		{"key": "run", "title": "Run", "min": 120, "semibold": true},
-		{"key": "how", "title": "Length and twist", "min": 120},
-		{"key": "pts", "title": "Points", "width": 124, "align": "right", "sortable": false},
+		{"key": "run", "title": "Run", "min": 138, "semibold": true},
+		{"key": "how", "title": "Length and plan", "min": 138},
+		{"key": "pts", "title": "Points", "width": 142, "align": "right", "sortable": false},
 	], "", true)
 	_dt_past.selectable = false
 	pp.body.add_child(_dt_past)
@@ -410,15 +436,22 @@ func _refresh_desk() -> void:
 		(c[1] as Label).text = String(ln[1]) if String(ln[1]) != "" else " "
 		(c[2] as Control).visible = bool(ln[4])
 	var rows: Array = []
+	var unset: Array = []   # still at nothing: one line, their names in its tooltip
 	for i in range(1, recs.size()):
 		var rec: Array = recs[i]
 		var v := float(rec[1])
 		var at := float(rec[2])
-		rows.append({"id": "r%d" % i, "dim": v <= 0.0,
-			"cells": {"name": String(rec[0]), "value": value_text(v, String(rec[3])) if v > 0.0 else "Not yet", "when": ("" if at <= 0.0 else when_text(at, "Today").trim_prefix("Set ")) if v > 0.0 else ""},
-			"sort": {"when": at if v > 0.0 else -1.0}})
+		if v <= 0.0:
+			unset.append(String(rec[0]))
+			continue
+		rows.append({"id": "r%d" % i,
+			"cells": {"name": String(rec[0]), "value": value_text(v, String(rec[3])), "when": "" if at <= 0.0 else when_text(at, "Today").trim_prefix("Set ")},
+			"sort": {"when": at}})
 	rows.append({"id": "days", "tip": "Days you opened the game",
 		"cells": {"name": "Days played", "value": value_text(float(Game.days_played()), "days"), "when": ""}, "sort": {"when": -1.0}})
+	if not unset.is_empty():
+		rows.append({"id": "unset", "dim": true, "tip": ", ".join(unset),
+			"cells": {"name": more_text(unset.size()), "value": "", "when": ""}, "sort": {"when": -2.0}})
 	_dt.set_rows(rows)
 	var past := past_lines()
 	_dp_past.visible = not past.is_empty()

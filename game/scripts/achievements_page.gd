@@ -212,12 +212,12 @@ func _refresh_secrets() -> void:
 		var on := bool(d["found"])
 		n += 1 if on else 0
 		var r := Row.new("", "", false)
-		r.set_lead(Icon.new("unlock" if on else "lock", UI.TEXT if on else UI.faint(), 18.0 if Kit.desktop else 22.0))
+		r.set_lead(Icon.new("unlock" if on else "lock", UI.TEXT if on else UI.sub(), 18.0 if Kit.desktop else 22.0))
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE   # a list, not buttons (a scroll still drags)
 		r.set_texts(String(d["title"]), String(d["sub"]), String(d["value"]))
 		if not on:
 			r.title_l.add_theme_color_override("font_color", UI.sub())
-			r.value_l.add_theme_color_override("font_color", UI.faint())
+			r.value_l.add_theme_color_override("font_color", UI.sub())
 		_sec_box.add_child(r)
 	if _sec_count != null:
 		_sec_count.text = "%d of %d found" % [n, rows.size()]
@@ -384,15 +384,15 @@ func _desk_fit() -> void:
 				(a[0] as Control).get_parent().remove_child(a[0])
 		desk_sort = [_dt.sort_key, _dt.sort_asc]
 		_dt.queue_free()
-	var cols: Array = [{"key": "name", "title": "Medal", "min": 96 if tiny else 120, "semibold": true}]
+	var cols: Array = [{"key": "name", "title": "Medal", "min": 110 if tiny else 138, "semibold": true}]
 	if not tiny:
-		cols.append({"key": "tier", "title": "Tier", "width": 56, "align": "center", "tip": "Tiers done"})
+		cols.append({"key": "tier", "title": "Tier", "width": 64, "align": "center", "tip": "Tiers done"})
 	if not narrow:
 		cols.append({"key": "next", "title": "Next", "ratio": 1.4, "tip": "The next tier"})
-	cols.append({"key": "prog", "title": "Progress", "width": 110 if tiny else (170 if narrow else 220), "tip": "To the next tier"})
-	cols.append({"key": "act", "title": "Reward", "width": 72 if tiny else 124, "align": "right", "tip": "Click a row to claim"})
+	cols.append({"key": "prog", "title": "Progress", "width": 126 if tiny else (194 if narrow else 252), "tip": "To the next tier"})
+	cols.append({"key": "act", "title": "Reward", "width": 84 if tiny else 142, "align": "right", "tip": "Click a row to claim"})
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
-	_dt.row_height = 48
+	_dt.row_height = 52
 	_dt.selectable = false
 	_dt.set_empty_text("No medals of this kind")
 	_dt.row_clicked.connect(_desk_claim)
@@ -444,6 +444,7 @@ func _desk_row(grp: Dictionary) -> Dictionary:
 			got += float(Game.reward_for("ach:" + String(t["id"])).get("amount", 0.0))
 	if not _badges.has(m):
 		_badges[m] = MedalRow.Badge.new(String(KIND_ICON.get(m, "trophy")))
+		(_badges[m] as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER   # beside its name, not above it
 		var mt := ProfilePage.Meter.new()
 		mt.custom_minimum_size = Vector2(0, 20)
 		mt.thick = 6.0   # a bar you can read at a glance, not a hairline

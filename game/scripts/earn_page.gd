@@ -65,24 +65,17 @@ var _next_text := ""
 var _away: PanelContainer
 var _away_title: Label
 var _away_body: Label
-var _away_notes: Label
-var _away_tip: Label
-var _away_sep: ColorRect
-var _away_wait: Label
-var _away_wait_sub: Label
 var _away_btn: Button
-var _away_top: HBoxContainer
+var _away_filled := false   # its button is the pale fill now (a claim)
+var _away_top: VBoxContainer
+var _away_more_b: Button            # "Details": everything else about the time away (1.13)
 var _away_wrow: HBoxContainer
 var _away_was := false
-var _away_stops: HBoxContainer      # C6: what stopped (icon and a few words each)
-var _away_stop_l: Array = []        # its two chips: [Icon, Label] pairs
 var _away_buy_row: HBoxContainer    # C6: the one best next buy and its Buy button
 var _away_buy_l: Label
 var _away_buy_sub: Label
 var _away_buy_btn: Button
 var _away_buy_key := ""
-var _away_hid: Array = []           # card rows a very small phone hid to keep the tray on screen
-var _away_open_l: Label             # R2: "Or open <company>" under the best buy
 var _away_open_id := ""             # R2: the company the buy row offers to open ("" = a plain Buy)
 var _away_kept := false             # R2: Claim was tapped: the buy offer stays as a small card until used
 var _away_mode := ""
@@ -273,50 +266,20 @@ func _ready() -> void:
 		if _away.visible and not Kit.desktop and absf(_away.size.y - _away.get_combined_minimum_size().y) > 0.5:
 			Kit.layout_soon(_layout))
 	var av := VBoxContainer.new()
-	av.add_theme_constant_override("separation", 2)
+	av.add_theme_constant_override("separation", 8)
 	_away.add_child(av)
-	# Top: what happened (and "Got it" on the right when nothing waits).
-	_away_top = HBoxContainer.new()
-	_away_top.add_theme_constant_override("separation", 12)
+	# 1.13: the time, the money and one button. Everything else (what the time
+	# brought, the away limit, what stopped, the best buy, what waits) is
+	# behind Details.
+	_away_top = VBoxContainer.new()
+	_away_top.add_theme_constant_override("separation", 2)
 	av.add_child(_away_top)
-	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 2)
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_away_top.add_child(tv)
-	# 1.10: on a phone the notes and the away-limit tip wait behind a tap
-	# on the words ("Away 1d 2h ›"), so the card stays three lines.
-	tv.mouse_filter = Control.MOUSE_FILTER_STOP
-	tv.gui_input.connect(_on_away_words)
-	_away_title = _away_line(tv, 15, UI.TEXT, true)
-	_away_body = _away_line(tv, 13 if Kit.desktop else 15, UI.SUB if Kit.desktop else UI.TEXT)   # phone: the main news reads first (a3 M15)
-	if not Kit.desktop:
-		# Two lines before a cut: "£57.9B to your loan" at Extra text.
-		_away_body.clip_text = false
-		_away_body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-		_away_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_away_notes = _away_line(tv, 13, UI.SUB)
-	_away_tip = _away_line(tv, 13, UI.SUB)
-	_away_sep = ColorRect.new()
-	_away_sep.color = UI.RAISED
-	_away_sep.custom_minimum_size = Vector2(0, 1)
-	_away_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# C6: the briefing: what stopped, then the one best next buy.
-	_away_stops = HBoxContainer.new()
-	_away_stops.add_theme_constant_override("separation", 12)
-	_away_stops.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	av.add_child(_away_stops)
-	for i in AwayBrief.MAX_STOPS:
-		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 6)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := Icon.new("briefcase", UI.SUB, 16.0)
-		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		cell.add_child(ic)
-		var tl := _away_line(cell, UI.FS_CAPTION, UI.SUB)
-		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_away_stops.add_child(cell)
-		_away_stop_l.append([cell, ic, tl])
+	_away_title = _away_line(_away_top, Kit.fs_secondary() if Kit.desktop else UI.FS_SECONDARY, UI.sub() if Kit.desktop else UI.SUB)
+	_away_body = _away_line(_away_top, Kit.fs_body() if Kit.desktop else UI.FS_BODY, UI.TEXT, true)
+	# Two lines before a cut: "£57.9B to your loan" at Extra text.
+	_away_body.clip_text = false
+	_away_body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_away_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_away_buy_row = HBoxContainer.new()
 	_away_buy_row.add_theme_constant_override("separation", 12)
 	av.add_child(_away_buy_row)
@@ -327,41 +290,40 @@ func _ready() -> void:
 	_away_buy_row.add_child(bv)
 	_away_buy_l = _away_line(bv, 15, UI.TEXT, true)
 	_away_buy_sub = _away_line(bv, 13, UI.SUB)
-	_away_open_l = _away_line(bv, 13, UI.SUB)
-	_away_open_l.visible = false
-	_away_open_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long company name wraps (big text, narrow phones)
-	_away_open_l.clip_text = false   # clipped and wrapping, it was 1 px high
-	_away_open_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	_away_buy_btn = UI.pill("Buy", UI.TEXT, UI.INK, 15, 24)
 	_away_buy_btn.name = "AwayBuy"
-	UI.paint_outline(_away_buy_btn, UI.TEXT, 24)   # Claim stays the card's one filled button
+	UI.paint_outline(_away_buy_btn, UI.TEXT, 24)
 	_away_buy_btn.custom_minimum_size = Vector2(96, 48)
 	_away_buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_away_buy_btn.pressed.connect(_on_away_buy)
 	Kit.press_fx(_away_buy_btn)
 	_away_buy_row.add_child(_away_buy_btn)
-	var sepbox := MarginContainer.new()
-	sepbox.add_theme_constant_override("margin_top", 6)
-	sepbox.add_theme_constant_override("margin_bottom", 4)
-	sepbox.add_child(_away_sep)
-	av.add_child(sepbox)
-	var wr := HBoxContainer.new()
-	wr.add_theme_constant_override("separation", 12)
-	av.add_child(wr)
-	_away_wrow = wr
-	var wv := VBoxContainer.new()
-	wv.add_theme_constant_override("separation", 0)
-	wv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wv.alignment = BoxContainer.ALIGNMENT_CENTER
-	wr.add_child(wv)
-	_away_wait = _away_line(wv, 15, UI.TEXT, true)
-	_away_wait_sub = _away_line(wv, 13, UI.SUB)
+	_away_wrow = HBoxContainer.new()
+	_away_wrow.add_theme_constant_override("separation", 12)
+	av.add_child(_away_wrow)
+	_away_more_b = UI.text_btn("Details", UI.sub() if Kit.desktop else UI.SUB)
+	_away_more_b.name = "AwayDetails"
+	_away_more_b.custom_minimum_size.x = 64
+	_away_more_b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		_away_more_b.add_theme_stylebox_override(st, StyleBoxEmpty.new())   # in line with the words above it
+	_away_more_b.pressed.connect(func():
+		if Kit.has_open():
+			return   # a double tap opens one
+		Kit.tick()
+		_away_details())
+	Kit.press_fx(_away_more_b)
+	_away_wrow.add_child(_away_more_b)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_away_wrow.add_child(gap)
 	_away_btn = UI.pill("", UI.TEXT, UI.INK, 15, 24)
 	_away_btn.custom_minimum_size = Vector2(96, 48)
 	_away_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_away_btn.pressed.connect(_on_away)
 	Kit.press_fx(_away_btn)
-	wr.add_child(_away_btn)
+	_away_wrow.add_child(_away_btn)
 
 	# 1.7: Buy a PC (then My PC on a computer), a card like the away card.
 	_pc_card = PcEarnCard.new()
@@ -412,19 +374,33 @@ func _ready() -> void:
 	_refresh()
 
 
-const MORE_MARK := "  ›"
-var _away_more := ""   # phone: the notes and tip, shown in a sheet on a tap (1.10)
+var _away_more := ""        # what the time away brought, and the away limit
+var _away_waits := ""       # "To claim: Day 3 gift, 3 goals"
+var _away_stopped := ""     # C6: "Stopped: 2 companies full, 3 to service"
+var _away_next := ""        # C6: the one best next buy, and the company cash covers
 
 
-func _on_away_words(e: InputEvent) -> void:
-	if _away_more == "" or not (e is InputEventMouseButton or e is InputEventScreenTouch):
-		return
-	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
-		return
-	if e.is_pressed():
-		return
-	accept_event()
-	Kit.sheet(_away_title.text.trim_suffix(MORE_MARK), _away_more, [{"text": "OK", "style": "secondary", "call": func(): pass}])
+func away_details() -> String:
+	## What Details says: everything the card's face leaves out. The best
+	## buy first: its button is under it, and a short window scrolls the rest.
+	return "\n".join([_away_next, _away_more, _away_waits, _away_stopped].filter(func(x): return x != ""))
+
+
+func _away_details() -> void:
+	## The best buy can be bought (or the new company looked at) from here, as
+	## it can after Claim, when the offer stays on the card.
+	var acts: Array = []
+	if _away_buy_btn.visible and _away_buy_sub.text != "":
+		var said := [_away_offer, _away_open_id, _away_price]
+		acts.append({"text": "%s  ·  %s" % [_away_buy_btn.text, _away_price], "style": "primary", "call": func():
+			# The sheet keeps its words while the card reads the offer again
+			# every second: buy what the sheet says, or nothing.
+			if said != [_away_offer, _away_open_id, _away_price]:
+				Kit.toast("The best buy just changed")
+				return
+			_on_away_buy()})
+	acts.append({"text": "OK", "style": "plain" if not acts.is_empty() else "secondary", "call": func(): pass})
+	Kit.sheet(_away_title.text, away_details(), acts)
 
 
 func _away_line(parent: Control, fs: int, col: Color, semi := false) -> Label:
@@ -531,9 +507,6 @@ func _layout() -> void:
 	_cash_size(fs)
 	_refit_cash(cw - 8.0)
 	_next_room = not tiny
-	for n in _away_hid:
-		(n as Control).visible = true   # tried again each time: there may be room now
-	_away_hid.clear()
 	var tray_h := TRAY_TINY if tiny else (TRAY_SHORT if short else TRAY_H)
 	# Heights first: what sits above the art, then how tall the art may be.
 	var cash_h := UI.DISPLAY.get_height(fs)
@@ -545,15 +518,6 @@ func _layout() -> void:
 	var away_h := 0.0
 	if _away.visible:
 		_place_away(cw)
-		# A very small phone at a big text size: the card's extra rows step
-		# aside so Level up, Boost and Auto taps stay above the tab bar.
-		for n in [_away_stops, _away_open_l, _away_buy_row]:
-			if h - _bottom() - tray_h - 10.0 - top - (_away.size.y + 10.0) >= MIN_ART:
-				break
-			if (n as Control).visible:
-				(n as Control).visible = false
-				_away_hid.append(n)
-				_place_away(cw)
 		away_h = _away.size.y + 10.0
 	# The PC card only when the tower keeps its room (a short phone at a big
 	# text size: it waits, like the Next row on a very short one).
@@ -849,7 +813,11 @@ static func price_kept(txt: String, room: float, width: Callable) -> String:
 		return txt
 	var cut := txt.rfind(" · ")
 	if cut < 0:
-		return txt
+		# "Buy a unit for Hatch & Ladle in under a minute": no price to keep.
+		if not txt.begins_with("Buy a unit for "):
+			return txt
+		var short := "Unit for " + txt.substr(15)
+		return short if float(width.call(short)) <= room else short.substr(0, short.rfind(" in ") if short.contains(" in ") else short.length())
 	var head := txt.substr(0, cut)
 	var tail := txt.substr(cut)
 	if head.begins_with("Buy a unit for "):
@@ -1154,21 +1122,8 @@ func _waiting_text(cb: Dictionary) -> String:
 	return ", ".join(out)
 
 
-func _fit_wait_sub(count: int) -> void:
-	## Phone: a list too long for its line becomes a count ("38 rewards"),
-	## never cut short.
-	await get_tree().process_frame
-	if not is_instance_valid(_away_wait_sub) or _away_wait_sub.size.x <= 0.0:
-		return
-	var l := _away_wait_sub
-	var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
-	if w > l.size.x + 1.0:
-		l.text = _n(count, "reward", "rewards")
-
-
-func _away_notes_lines(a: Dictionary, lines_max := 2) -> String:
-	## Short notes, two facts a line at most (one where two don't fit the
-	## card's width), `lines_max` lines at most.
+func _away_notes_lines(a: Dictionary, lines_max := 99) -> String:
+	## Short notes, one fact a line, `lines_max` lines at most.
 	var p: Dictionary = a.get("parts", {})
 	var notes: Array = []
 	if p.is_empty():
@@ -1186,33 +1141,12 @@ func _away_notes_lines(a: Dictionary, lines_max := 2) -> String:
 			var v := float(p.get(k[0], 0.0))
 			if v >= 1.0:
 				notes.append("%s %s" % [k[1], Game.money_short(v)])
-	notes = PcNews.away_notes() + notes   # 1.7: "Camera installed", "Video uploaded" first (the card keeps 2 lines)
+	notes = PcNews.away_notes() + notes   # 1.7: "Camera installed", "Video uploaded" first
 	var lr := notes.filter(func(x): return String(x).begins_with("Loan repaid"))
 	if not lr.is_empty():
 		notes.erase(lr[0])
 		notes.push_front(lr[0])   # C1: a loan that took pay is never the note that gets cut
-	var room := _notes_room()
-	var f: Font = _away_notes.get_theme_font("font")
-	var fs: int = _away_notes.get_theme_font_size("font_size")
-	var lines: Array = []
-	var i := 0
-	while i < notes.size() and lines.size() < lines_max:
-		var two := "  ·  ".join(notes.slice(i, i + 2))
-		if i + 1 < notes.size() and f.get_string_size(two, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= room:
-			lines.append(two)
-			i += 2
-		else:
-			lines.append(String(notes[i]))
-			i += 1
-	return "\n".join(lines)
-
-
-func _notes_room() -> float:
-	## How wide the away card's notes may be: the label's own width once
-	## laid out, else the card less its padding and Got it beside them.
-	if _away_notes.size.x > 40.0:
-		return _away_notes.size.x
-	return maxf(80.0, (_away.size.x if _away.size.x > 40.0 else Kit.page_width() - 32.0) - 32.0 - 108.0)
+	return "\n".join(notes.slice(0, lines_max))
 
 
 static func cap_words(cap_h: float) -> String:
@@ -1254,7 +1188,6 @@ func _refresh_away() -> void:
 	var mode_new := mode != _away_mode
 	if mode_new:
 		_away_mode = mode   # the rows are rewritten for the new card
-		_away_hid.clear()
 		_away_buy_key = ""
 		_away_key = ""
 		_away_brief_ms = -10000
@@ -1262,9 +1195,7 @@ func _refresh_away() -> void:
 	if kept_only:
 		# R2: after Claim the buy offer stays, alone, until it is used.
 		_away_wrow.visible = false
-		_away_sep.get_parent().visible = false
 		var rows := _refresh_brief()
-		_away_stops.visible = false
 		if not (_away_buy_row.visible and _away_buy_btn.visible):
 			_away_kept = false   # nothing left to offer (cash spent, or no longer covers it)
 			show = false
@@ -1278,20 +1209,11 @@ func _refresh_away() -> void:
 			_away_title.text = "Old miners refunded"
 			_away_body.text = "+%s in your cash" % Game.money_short(Game.pc_refund())
 			_away_body.visible = true
-			_away_notes.visible = false   # (mining's new home: My PC's Crypto Miner; no room for it on the smallest)
-			_away_tip.visible = false
-			_away_wait.visible = false
-			_away_wait_sub.visible = false
-			_away_sep.get_parent().visible = false
-			_away_stops.visible = false   # the briefing is for a real time away
+			_away_more_b.visible = false
 			_away_buy_row.visible = false
-			# Got it under the words (they get the card's whole width, so a
-			# narrow sideways column still shows them whole).
 			_away_wrow.visible = true
-			if _away_btn.get_parent() != _away_wrow:
-				_away_btn.get_parent().remove_child(_away_btn)
-				_away_wrow.add_child(_away_btn)
 			_away_btn.text = "Got it"
+			_away_filled = false
 			UI.paint_outline(_away_btn, UI.TEXT, 8 if Kit.desktop else 24)
 			if show == _away_was:
 				_layout()
@@ -1302,64 +1224,35 @@ func _refresh_away() -> void:
 		var away_s := float(a.get("seconds", 0.0))
 		var title := "Away %s" % (Light.clk(away_s) if Kit.desktop or away_s >= 3600.0 else UI.dur(away_s))   # C11: "Away 11m", not a clock time
 		var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
-		if capped and Kit.desktop:
-			title += "  ·  paid for %s" % cap_words(cap_h)   # "8h", like "Away 1d 2h" beside it
 		var earned := float(a.get("earned", 0.0))
 		var body := away_body(earned, float(p.get("banked", 0.0)), float(p.get("loan_repaid", 0.0)))
-		var notes := _away_notes_lines(a, 1 if refund else 2)
 		if refund:
-			# Its own line, first; the notes keep one line (two at most).
+			body += ("\n" if body != "" else "") + refund_line(Game.pc_refund())   # money of its own: on the face
+		var notes := _away_notes_lines(a)
+		if refund:
 			notes = refund_line(Game.pc_refund()) + ("\n" + notes if notes != "" else "")
-		# The details sheet has room for every line, not just the card's two.
-		var all_notes := _away_notes_lines(a, 99)
-		if refund:
-			all_notes = refund_line(Game.pc_refund()) + ("\n" + all_notes if all_notes != "" else "")
-		var tip := String(a.get("cap_tip", "")) if capped else ""
-		var face_tip := ""
-		if capped and not Kit.desktop:
-			tip = cap_line(cap_h)   # phone: why only 8h paid, and Head office as an offer (a3 M15)
-			face_tip = "Paid for %s, the away limit" % cap_words(cap_h)   # C2: said on the card face too
+		var tip := cap_line(cap_h) if capped else ""   # why only 8h paid, and Head office as an offer (a3 M15)
 		var cb: Dictionary = a.get("claim", {})
 		var count := int(cb.get("count", a.get("count", 0)))
 		var total := float(cb.get("total", a.get("rewards", 0.0)))
-		var wait := ""
-		if count > 0:
-			wait = ("Waiting %s" % Game.money_short(total)) if total >= 0.01 else "Waiting: %s" % _n(count, "reward", "rewards")
-		var key := "|".join([title, body, all_notes, tip, face_tip, wait, _waiting_text(cb) if count > 0 else "", str(refund)])
+		var claim := ("Claim %s" % Game.money_short(total) if total >= 0.01 else "Claim") if count > 0 else "Got it"
+		var key := "|".join([title, body, notes, tip, claim, _waiting_text(cb) if count > 0 else "", str(refund)])
 		if key != _away_key:
 			_away_key = key
-			_away_more = "\n".join([all_notes, tip]).strip_edges() if not Kit.desktop else ""
-			_away_title.text = title + (MORE_MARK if _away_more != "" else "")
+			_away_more = "\n".join([notes, tip]).strip_edges()
+			_away_waits = "To claim: %s" % _waiting_text(cb) if count > 0 else ""
+			_away_title.text = title
 			_away_body.text = body
 			_away_body.visible = body != ""
-			_away_notes.text = notes
-			_away_notes.visible = notes != "" and Kit.desktop
-			_away_tip.text = tip if Kit.desktop else face_tip
-			_away_tip.visible = (tip != "" and Kit.desktop) or face_tip != ""
-			_away_wait.text = wait if count > 0 else ""
-			_away_wait.visible = count > 0
-			_away_wait_sub.text = _waiting_text(cb) if count > 0 else ""
-			_away_wait_sub.visible = count > 0
-			if count > 0 and not Kit.desktop:
-				_fit_wait_sub.call_deferred(count)
-			_away_sep.get_parent().visible = count > 0
-			# r6: a main line too long to sit beside Got it ("+£210K earned ·
-			# £121K to your loan") takes the width too: Got it goes under.
-			var long_body := not Kit.desktop and body != "" and _away_body.get_theme_font("font").get_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, -1, _away_body.get_theme_font_size("font_size")).x > maxf(80.0, (_away.size.x if _away.size.x > 40.0 else Kit.page_width() - 32.0) - 32.0 - 108.0)   # the room beside Got it, not the label's own (no flip-flop)
-			_away_wrow.visible = count > 0 or refund or long_body   # the refund's line takes the width: Got it goes under
-			# The button sits by what it does: Claim by what waits, Got it
-			# beside the news when nothing waits.
-			var slot: Control = _away_wrow if count > 0 or refund or long_body else _away_top
-			if _away_btn.get_parent() != slot:
-				_away_btn.get_parent().remove_child(_away_btn)
-				slot.add_child(_away_btn)
-			var ar := 8 if Kit.desktop else 24
+			_away_buy_row.visible = false   # after Claim (kept), and in Details
+			_away_wrow.visible = true
+			_away_btn.text = claim
+			_away_filled = count > 0
 			if count > 0:
-				_away_btn.text = "Claim"
-				UI.paint(_away_btn, UI.TEXT, UI.INK, ar)
+				UI.paint(_away_btn, UI.TEXT, UI.INK, 8 if Kit.desktop else 24)
 			else:
-				_away_btn.text = "Got it"
-				UI.paint_outline(_away_btn, UI.TEXT, ar)
+				UI.paint_outline(_away_btn, UI.TEXT, 8 if Kit.desktop else 24)
+			_away_more_b.visible = away_details() != ""
 			if show == _away_was:
 				_layout()   # the card's height may have changed
 		if not _away_was:
@@ -1376,8 +1269,8 @@ func _refresh_away() -> void:
 
 
 func _refresh_brief() -> bool:
-	## C6: the briefing's two rows, read from the game at most once a second
-	## (the best buy weighs every company). True when the rows' size changed.
+	## C6: what stopped and the one best next buy, read from the game at most
+	## once a second (the best buy weighs every company). True when they changed.
 	var now := Time.get_ticks_msec()
 	if now - _away_brief_ms < 1000 and now >= _away_brief_ms and _away_buy_key != "":
 		return false
@@ -1390,42 +1283,42 @@ func _refresh_brief() -> bool:
 		return false
 	_away_buy_key = key
 	_away_offer = _offer_of(b)
-	_away_hid.clear()   # the rows below say afresh what shows
-	_away_stops.visible = not stops.is_empty()
-	for i in _away_stop_l.size():
-		var cell: Control = _away_stop_l[i][0]
-		cell.visible = i < stops.size()
-		if i < stops.size():
-			(_away_stop_l[i][1] as Icon).kind = String(stops[i]["icon"])
-			(_away_stop_l[i][1] as Icon).queue_redraw()
-			(_away_stop_l[i][2] as Label).text = String(stops[i]["text"])
+	var words: Array = stops.map(func(x): return String(x["text"]))
+	_away_stopped = "Stopped: %s" % ", ".join(words) if not words.is_empty() else ""
+	var kept := _away_mode == "kept"
 	_away_open_id = ""
-	_away_open_l.visible = false
+	_away_next = ""
+	_away_price = ""
 	if b.is_empty() and not sg.is_empty():
 		# R2: nothing to buy in a company, but cash covers a new one: say so.
 		_away_open_id = String(sg["id"])
-		_away_buy_row.visible = true
+		_away_price = Game.money_short(float(sg["price"]))
+		_away_next = "You can open %s (%s)" % [String(sg["name"]), _away_price]
 		_away_buy_l.text = String(sg["name"])
 		_away_buy_btn.text = "Open"
 		_away_buy_btn.visible = true
-		_away_buy_sub.text = "New company  ·  %s" % Game.money_short(float(sg["price"]))
+		_away_buy_sub.text = "New company  ·  %s" % _away_price
+		_away_buy_row.visible = kept
+		_away_more_b.visible = not kept
 		return true
-	_away_buy_row.visible = not b.is_empty()
+	_away_buy_row.visible = kept and not b.is_empty()
 	_away_buy_btn.text = "Buy"
+	_away_buy_btn.visible = not b.is_empty() and bool(b["can"])
+	_away_buy_sub.text = ""
 	if not b.is_empty():
+		_away_price = Game.money_short(float(b["price"]))
 		_away_buy_l.text = String(b["name"])
-		var can := bool(b["can"])
-		_away_buy_btn.visible = can
-		var sub := "%s  ·  %s" % [String(b["what"]), Game.money_short(float(b["price"]))]
-		if not can:
-			sub = "%s  ·  %s" % [String(b["what"]), Game.money_short(float(b["price"]))] + ("  ·  " + String(b["wait"]) if String(b["wait"]) != "" else "")   # no button: the line has the room (r6: it still says what it buys)
-		_away_buy_sub.text = sub
+		_away_buy_sub.text = "%s  ·  %s" % [String(b["what"]), _away_price]
+		_away_next = "Best buy: %s, %s (%s)" % [String(b["name"]), String(b["what"]).to_lower(), _away_price]
+		if not bool(b["can"]) and String(b["wait"]) != "":
+			_away_next += "  ·  %s" % String(b["wait"])
 		if not sg.is_empty():
-			_away_open_l.text = "Or open %s  ·  %s" % [String(sg["name"]), Game.money_short(float(sg["price"]))]
-			_away_open_l.visible = true
+			_away_next += "\nYou can open %s (%s)" % [String(sg["name"]), Game.money_short(float(sg["price"]))]
+	_away_more_b.visible = not kept and away_details() != ""
 	return true
 
 
+var _away_price := ""   # the offer's price as shown
 var _away_offer := ""   # the buy the row names: what, whose and the price
 
 
@@ -1459,6 +1352,9 @@ func _on_away_buy() -> void:
 	else:
 		Kit.haptic("success")
 		Kit.toast("Bought: %s" % String(got[0]))
+	if _away_kept:   # the small card closes: a quick second tap must not land on what slides up (as Claim)
+		_away_shut_ms = Time.get_ticks_msec()
+		_guard_tower()
 	Game.flush_changes()
 	_away_kept = false   # R2: the kept offer is used
 	_away_buy_key = ""   # the next best buy now
@@ -1529,7 +1425,7 @@ func _spend_settings() -> Control:
 	var form: Control = Lazy.script(Lazy.SMART_SPEND_FORM).new(Game.smart_spend, false, false)
 	form.custom_minimum_size.x = Kit.sheet_width() - (48.0 if Kit.desktop else 40.0)
 	var first := not Game.smart_spend_set()
-	return Kit.sheet("Smart spend", "Fastest payback first.", [
+	return Kit.sheet("Spend smart", "Fastest payback first.", [
 		{"text": "Save", "style": "primary", "call": func():
 			Game.set_smart_spend(form.value)
 			Kit.haptic("success")
@@ -1645,6 +1541,8 @@ static func _text_w(b: Button, t: String) -> float:
 func _best() -> String:
 	## The one action worth taking now gets the pale fill (the only filled
 	## tile): Level up first, then a ready Boost, then a first Auto clicker.
+	if _away_filled and _away.is_visible_in_tree():
+		return ""   # one filled button a screen: Claim first
 	if Game.level < Data.MAX_LEVEL and Game.can_level_up():
 		return "level"
 	if Game.boost_ready() and not Game.boost_active() and Game.taps >= 20:
@@ -2008,7 +1906,7 @@ func _build_desk() -> void:
 	_hold_opens_settings(_dk_spend)
 	_dk_head.add_child(_dk_spend)
 	# The gear beside it: what Spend smart may buy and how much.
-	_dk_spend_set = DeskUI.icon_button("gear", "Smart spend settings", Kit.ctrl_h())
+	_dk_spend_set = DeskUI.icon_button("gear", "Spend smart settings", Kit.ctrl_h())
 	_dk_spend_set.name = "SpendSettings"
 	_dk_spend_set.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_spend_set.pressed.connect(func():
@@ -2061,19 +1959,10 @@ func _build_desk() -> void:
 	_away.add_theme_stylebox_override("panel", sb)
 	_away_btn.custom_minimum_size = Vector2(88, Kit.ctrl_h())
 	_away_btn.add_theme_font_size_override("font_size", Kit.fs_body())
-	_away_title.add_theme_font_size_override("font_size", Kit.fs_section())
-	for l in [_away_body, _away_notes, _away_tip, _away_wait_sub]:
-		(l as Label).add_theme_font_size_override("font_size", Kit.fs_secondary())
-	_away_wait.add_theme_font_size_override("font_size", Kit.fs_body())
-	# What waits ("3 goals, 48 achievements, 1 season prize") wraps, never cut.
-	_away_wait_sub.clip_text = false
-	_away_wait_sub.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	_away_wait_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# Buy in the briefing: the same compact control as Claim.
+	# Buy after Claim: the same compact control.
 	_away_buy_btn.custom_minimum_size = Vector2(88, Kit.ctrl_h())
 	_away_buy_btn.add_theme_font_size_override("font_size", Kit.fs_body())
 	UI.paint_outline(_away_buy_btn, UI.TEXT, 8)
-	_away_sep.color = UI.DESK_LINE
 	remove_child(_away)
 	_dk_rbox.add_child(_away)
 	remove_child(_pc_card)
@@ -2329,6 +2218,9 @@ func _refresh_next_desk() -> void:
 	if _dk_next.set_new(fresh, words):
 		_fit_rcol.call_deferred()   # two lines: the card grew
 	_dk_next_target = tg
+	if (tg == "claims" and _dk_claims.visible) or (tg == "gift" and _dk_gift.visible):
+		_dk_next.visible = false   # 1.13: the panel under it says the same, with its own button
+		return
 	var tip := words
 	match tg:
 		"gift":
@@ -2665,29 +2557,14 @@ func _desk_upkeep(dt: float) -> void:
 	if _dk_log == null:
 		return
 	var now_keys := {}
-	var arrived := false
-	var waiting := 0       # what Earn's To claim lists (the calendar gift has its own panel)
-	var last_title := ""
 	for r in Game.rewards:
 		var k := String(r.get("key", ""))
 		now_keys[k] = [String(r.get("title", "")), float(r.get("amount", 0.0))]
-		if not k.begins_with("cal:"):
-			waiting += 1
-			last_title = String(r.get("title", ""))
-		if not _dk_keys.has(k):
-			arrived = true
-	var gone := false
 	for k in _dk_keys.keys():
 		if not now_keys.has(k):
 			var it: Array = _dk_keys[k]
 			_dk_known += float(it[1])
 			_dk_log.add("claim", "Claimed: " + String(it[0]), float(it[1]), -1, 1, "Claimed %d rewards")
-			gone = true
-	if arrived or gone:
-		# One running line for what waits, not a new line each time: news
-		# moves it to the top, a claim only lowers its count.
-		var fmt := ("To claim: " + last_title) if waiting == 1 else "%d rewards to claim"
-		_dk_log.running("new", fmt, waiting, arrived)
 	_dk_keys = now_keys
 	if Game.frenzy_active() and not _dk_frenzy:
 		_dk_log.add("frenzy", "Frenzy: taps ×%d for %s" % [int(Data.FRENZY_MULT), _dur(Data.FRENZY_S)])
@@ -2713,13 +2590,37 @@ func _desk_upkeep(dt: float) -> void:
 
 
 class EarnClaims extends ClaimList:
-	## Earn's "To claim" on a computer: the calendar gift has its own panel.
+	## Earn's "To claim" on a computer: one row for all of them (the list is
+	## on Goals). The calendar gift has its own panel, and while the away card
+	## shows its one Claim takes everything, so this waits.
 	func _mine() -> Array:
 		var out: Array = []
+		if Game.away_unseen:
+			return out
 		for r in super():
 			if not String(r.get("key", "")).begins_with("cal:"):
 				out.append(r)
 		return out
+
+	func _rows() -> Array:
+		var list := _mine()
+		if list.size() < 2:
+			return list
+		var one := {"key": "all", "title": "%d rewards" % list.size(), "amount": 0.0, "keys": [], "boost": ""}
+		for r in list:
+			one["amount"] = float(one["amount"]) + float(r.get("amount", 0.0))
+			(one["keys"] as Array).append(String(r["key"]))
+			if String(r.get("boost", "")) != "":
+				one["boost"] = String(r["boost"])
+		if float(one["amount"]) > 0.0:
+			one["boost"] = ""   # the money is the news
+		one["key"] = "all:%d" % ",".join(one["keys"]).hash()   # other rewards: a new row
+		return [one]
+
+	func refresh() -> void:
+		super()
+		if _count != null:
+			_count.visible = false   # the row says how many
 
 
 class HeadBtn extends Button:

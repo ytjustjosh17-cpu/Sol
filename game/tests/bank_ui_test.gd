@@ -181,11 +181,11 @@ func _run() -> void:
 		main.push(bd)
 		await create_timer(0.8).timeout
 		var lvl0: int = g.biz_up_level("shop")
-		_ok(bd._up_title.text == "Upgrade %d of 5" % (lvl0 + 1) and bd._up_name.text != "", "%s: next-upgrade card names the step (%s)" % [tag, bd._up_name.text])
+		_ok(lvl0 < 5 and bd._up_name.text == String(g.biz_up_next("shop")["name"]) and bd._up_name.text != "", "%s: next-upgrade card names the step (%s)" % [tag, bd._up_name.text])
 		# a3 H2: one fact on the card (what it adds, the game's own number); before and after sit in its sheet.
 		var up_more: float = g.biz_income_after_up("shop") - g.biz_income("shop")
-		var up_add: String = "+%s /h" % g.money_short(up_more) + String(load("res://scripts/business_page.gd").back_text(float(g.biz_up_next("shop")["cost"]), up_more)).replace(" · ", "
-")   # (the page's own words: payback on its own line on a phone)
+		var up_add: String = load("res://scripts/business_detail.gd").up_fact("shop", g.biz_up_next("shop"))
+		_ok((up_add.begins_with("+%s /h" % g.money_short(up_more)) or up_add.begins_with("Opens at stage")) and not up_add.contains("back"), "%s: that one line is what it adds, the number the game pays (%s)" % [tag, up_add])
 		_ok(bd._up_change.text == up_add and bd.find_child("UpgradeInfo", true, false) != null, "%s: card shows what the upgrade adds (%s)" % [tag, bd._up_change.text])
 		# One buy, one payback: +1 just before a milestone says what Compare says.
 		var shop_was: Dictionary = (g.biz["shop"] as Dictionary).duplicate(true)
@@ -198,7 +198,18 @@ func _run() -> void:
 		for d in g.compare_options(60):
 			if String(d["o"][1]) == "unit" and String(d["o"][2]) == "shop" and d.has("run_n"):
 				said = "back in " + bpg.payback_text(float(d["hours"]), 1.0)
-		_ok(bd._buy_n() <= 1 and said != "" and bd._unit_note.text.replace("\u00a0", " ").contains(said), "%s: one payback: the +1 line says Compare's figure (%s, %s)" % [tag, bd._unit_note.text, said])
+		# 1.13: the card says what one more adds; the payback is in its "i" sheet, Compare's own figure.
+		_ok(bd._buy_n() <= 1 and bd._unit_note.text.begins_with("Adds +") and not bd._unit_note.text.contains("back"), "%s: the +1 line is one fact (%s)" % [tag, bd._unit_note.text])
+		bd._units_info()
+		await create_timer(0.4).timeout
+		var fact_rows: Array = root.find_children("FactRows", "", true, false)
+		var facts := ""
+		if not fact_rows.is_empty():
+			for l in fact_rows.back().find_children("*", "Label", true, false):
+				facts += (l as Label).text.replace("\u00a0", " ") + "|"
+		_ok(said != "" and facts.contains("|" + said.trim_prefix("back ")), "%s: its sheet has the payback, Compare's figure (%s in %s)" % [tag, said, facts])
+		kit.close_top()
+		await create_timer(0.4).timeout
 		g.biz["shop"] = shop_was
 		g.recalc()
 		bd.refresh()
@@ -220,6 +231,8 @@ func _run() -> void:
 		var sheet: Node = kit._stack.back()["root"]
 		var go := _button(sheet, "Lock")
 		_ok(go != null and _on_screen(go, false), "%s: term sheet shows its Lock button" % tag)
+		var shut := _button(sheet, "Close")
+		_ok(go != null and shut != null and shut.get_global_rect().position.y >= go.get_global_rect().end.y, "%s: Lock is whole above Close" % tag)
 		var half := _button(sheet, "50%")
 		if half != null:
 			half.pressed.emit()
@@ -383,15 +396,15 @@ func _shown_is_paid() -> void:
 				g._tick_terms()
 				g.claim_all("term")
 				got = kept + g.cash
-			_ok(says.ends_with(" if you relock") == (days < 7), "a %d-day term's week says you lock it again yourself: %s" % [days, says])
-			_ok(says.trim_suffix(" if you relock") == "+%d%% a week" % int(round((got / amt - 1.0) * 100.0)), "a %d-day term's week (%s): %s, paid +%.1f%%" % [days, "full" if full_lock else "small", says, (got / amt - 1.0) * 100.0])
+			_ok(says.ends_with(" if you lock again") == (days < 7), "a %d-day term's week says you lock it again yourself: %s" % [days, says])
+			_ok(says.trim_suffix(" if you lock again") == "+%d%% a week" % int(round((got / amt - 1.0) * 100.0)), "a %d-day term's week (%s): %s, paid +%.1f%%" % [days, "full" if full_lock else "small", says, (got / amt - 1.0) * 100.0])
 	g.sim_time = clock_was
 	g.counters["clock_seen"] = seen_was
 	g.cash = 1.0e6
-	# "if you relock" is what happens: an ended term is only a reward to
+	# "if you lock again" is what happens: an ended term is only a reward to
 	# claim, never a new term; a full week's one needs no such words.
 	var t_rate: float = float(Data.TERMS[0][1])
-	_ok(bp_s.week_text(1.0e6, t_rate, 1, 1.0e6).ends_with(" if you relock") and not bp_s.week_text(1.0e6, 2.4, 7, 1.0e6).contains("again"), "a short term's week says you lock it again")
+	_ok(bp_s.week_text(1.0e6, t_rate, 1, 1.0e6).ends_with(" if you lock again") and not bp_s.week_text(1.0e6, 2.4, 7, 1.0e6).contains("again"), "a short term's week says you lock it again")
 	var terms_n: int = g.terms().size()
 	g.bank["terms"].append({"amount": 100.0, "rate": t_rate, "days": 1, "start": g.now() - 90000.0, "ends": g.now() - 3600.0, "id": 777})
 	g._tick_terms()
@@ -586,12 +599,26 @@ func _card_term_and_paused() -> void:
 	var want: int = bt if bt >= 0 else Data.LOAN_TERM_DEFAULT
 	_ok(not segs.is_empty() and segs.back().index == want, "Borrow opens on the card's term (%d, card %d)" % [segs.back().index if not segs.is_empty() else -1, want])
 	_ok(want != Data.LOAN_TERM_DEFAULT, "(the card names a term other than the usual one: %d)" % want)
+	var how: Array = kit.find_children("HowLoans", "", true, false)
+	if not how.is_empty():
+		(how.back() as Button).pressed.emit()
+	await create_timer(0.5).timeout
+	var rule := false
+	for l in kit.find_children("*", "Label", true, false):
+		rule = rule or ((l as Label).is_visible_in_tree() and (l as Label).text.contains(bp.loan_rule_text()))
+	_ok(not how.is_empty() and rule, "How loans work opens the loan rules")
 	while kit.close_top():
 		await create_timer(0.3).timeout
 	g.take_loan(g.loan_limit(), 0)
 	bp.refresh()
 	await process_frame
 	var row = bp._opt_rows[0][0]
-	_ok(not g.loan().is_empty() and row.sub_l.text == bp.PAUSED, "a term says it is paused while a loan runs (%s)" % row.sub_l.text)
+	# 1.13: the banner says paused, once; nothing under it repeats it, and a tap on a term says why.
+	var said := 0
+	for l in bp.find_children("*", "Label", true, false):
+		if (l as Label).is_visible_in_tree() and (l as Label).text.to_lower().contains("paused"):
+			said += 1
+	_ok(not g.loan().is_empty() and bp._pause_card.is_visible_in_tree() and said == 1, "a loan runs: Bank says paused once (%d times)" % said)
+	_ok(row.sub_l.text.begins_with("Back ") and row.modulate.a < 1.0 and bp.auto_text({"on": true, "why": "Paused", "moved": 0.0}) == "Earnings go to cash", "a term keeps its own words, greyed (%s), and Auto deposit says where earnings go" % row.sub_l.text)
 	main.pop()
 	await create_timer(0.4).timeout

@@ -47,7 +47,6 @@ const GROUPS := [
 const SECTION_KEYS := {14: KEY_R, 6: KEY_C, 4: KEY_P}
 
 ## Earn's empty Recent list shows these first lines.
-const EARN := [["Space", "Tap"], ["1 to 9", "Sections"], ["Esc", "Back"], ["F1", "All keys"]]
 
 
 static func all() -> Array:

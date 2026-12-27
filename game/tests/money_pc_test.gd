@@ -997,6 +997,24 @@ func _loan_words() -> void:
 	var p = main._pages[main.SEC_BANK]
 	p.refresh()
 	_ok(not g.loan().is_empty() and p._loan_line.text.contains("Paying part cuts interest too."), "the PC's loan line reads as sentences (%s)" % p._loan_line.text)
+	# 1.13: the banner is the one place that says paused; Savings stays left of Loan.
+	var said := 0
+	for l in p.find_children("*", "Label", true, false):
+		if (l as Label).is_visible_in_tree() and (l as Label).text.to_lower().contains("paused"):
+			said += 1
+	_ok(said == 1 and p._pause_card.is_visible_in_tree(), "the PC's Bank says paused once while a loan runs (%d times)" % said)
+	# The rules, in figures, are behind the header's button.
+	(p.find_child("HowItWorks", true, false) as Button).pressed.emit()
+	await create_timer(0.5).timeout
+	var rules: Array = root.find_children("BankRules", "", true, false)
+	var rt := ""
+	if not rules.is_empty():
+		for l in rules.back().find_children("*", "Label", true, false):
+			rt += (l as Label).text + "|"
+	_ok(rt.begins_with("Borrow or save|Never both|") and rt.contains("|Up to %s over " % Plain.money(g.loan_limit())) and rt.split("|").size() >= 18, "How the bank works opens with the bank's own figures (%s)" % rt)
+	kit.close_top()
+	await create_timer(0.4).timeout
+	_ok(p._dk_split.vertical or p._loan_wrap.get_index() == p._dk_split.get_child_count() - 1, "the loan stays on the right while it runs")
 	g.cash = 1.0e12
 	g.pay_loan(g.loan_owed())
 	main.show_page(0)

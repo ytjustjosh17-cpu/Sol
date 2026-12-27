@@ -4,8 +4,7 @@ extends Page
 ## a full set (every item in it) adds its bonus to all income for good, each
 ## move up the home ladder adds +1%, and any item sells back for 80%.
 
-var _sum_pct: Label
-var _sum_cash: Label
+var _sum_row: Row         # a phone's "Items bonus" row (a computer: _dk_stats)
 var _total: Label
 var _casino_row: Row
 var _casino_lock: Icon
@@ -76,17 +75,10 @@ func build() -> void:
 		return
 	# What all of this does for you, before anything asks for money.
 	var sc := card()
-	var sp := padded(sc, 16, 14)
-	sp.add_theme_constant_override("separation", 4)
-	sp.add_child(UI.label("Items bonus · Sells back %d%%" % int(round(Data.ITEM_RESALE * 100.0)), UI.FS_CAPTION, UI.SUB))
-	var sh := HBoxContainer.new()
-	sp.add_child(sh)
-	_sum_pct = UI.display("+0%", 28)
-	_sum_pct.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sh.add_child(_sum_pct)
-	_sum_cash = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
-	_sum_cash.size_flags_vertical = Control.SIZE_SHRINK_END   # sits on the big number's baseline
-	sh.add_child(_sum_cash)
+	# One row; what selling gives back is on every Sell (it asks first).
+	_sum_row = Row.new("", "", false)
+	_sum_row.name = "ItemsBonus"
+	sc.add_child(_sum_row)
 
 	# Home: where you live, and the next step up.
 	var hc := card()
@@ -148,7 +140,7 @@ func build() -> void:
 	_move = button("", true, _on_move)
 	_move.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # r7: at Large and Extra text the wait pushed the page off the right
 	hp.add_child(_move)
-	_next = UI.label("", UI.FS_CAPTION, UI.SUB)
+	_next = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # one line on phones; two on a fold's cover
 	hp.add_child(_next)
@@ -232,8 +224,11 @@ func refresh() -> void:
 	_casino_lock.visible = not open
 	_casino_row.value_l.visible = open
 	var now := bonus_now()
-	_sum_pct.text = pct(now)
-	_sum_cash.text = ("+" + Game.money_short(gain_h(now)) + " /h") if now > 0.0 and Game.base_income() > 0.0 else ""
+	if now > 0.0:
+		var more := gain_h(now)
+		_sum_row.set_texts("Items bonus", pct(now) + " income", ("+" + Game.money_short(more) + " /h") if Game.base_income() > 0.0 else "")
+	else:
+		_sum_row.set_texts("Items raise your income")   # never a "+0%"
 	var h: Array = Data.HOMES[Game.home]
 	if _home_kind != String(h[3]):
 		_home_kind = h[3]
@@ -245,7 +240,7 @@ func refresh() -> void:
 		_home_art.add_child(sc)
 	_home_name.text = h[0]
 	var step := int(round(Data.HOME_BONUS * 100.0))
-	_home_sub.text = ("+%d%% income per move" % step) if Game.home == 0 else ("+%d%% income" % (step * Game.home))
+	_home_sub.text = ("Move: +%d%% income" % step) if Game.home == 0 else ("+%d%% income" % (step * Game.home))
 	for i in range(_ladder.size()):
 		_ladder[i].color = UI.TEXT if i <= Game.home else UI.RAISED
 	_steps.text = "%d / %d" % [Game.home + 1, _ladder.size()]
@@ -257,10 +252,9 @@ func refresh() -> void:
 		if can:
 			_move.text = "Move up · " + Game.money_short(nc)
 		else:
-			_move.text = Game.money_short(nc) + ((" · Afford in " + wait) if wait != "" else "")
+			_move.text = Game.money_short(nc) + ((" · in " + wait) if wait != "" else "")
 		Page.set_enabled(_move, can)
-		var g := gain_h(Data.HOME_BONUS)
-		_next.text = "Next: %s +%d%%" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
+		_next.text = "Next: %s +%d%%" % [String(Data.HOMES[Game.home + 1][0]), step]   # (its page says how much an hour)
 	else:
 		_next.text = "Top home"
 	var done := 0
@@ -463,12 +457,12 @@ class CollectionPage extends Page:
 		var ip := DeskPanel.new("Items", true)
 		body.add_child(ip)
 		_dk_t = DeskTable.new([
-			{"key": "name", "title": "Item", "min": 100, "semibold": true, "sortable": false},
-			{"key": "price", "title": "Price", "width": 64, "align": "right", "sortable": false},
-			{"key": "act", "title": "", "width": 66, "align": "right", "sortable": false},
+			{"key": "name", "title": "Item", "min": 142, "semibold": true, "sortable": false},
+			{"key": "price", "title": "Price", "width": 58, "align": "right", "sortable": false},
+			{"key": "act", "title": "", "width": 60, "align": "right", "sortable": false},
 		])
 		_dk_t.selectable = false
-		_dk_t.row_height = 48
+		_dk_t.row_height = 52
 		ip.body.add_child(_dk_t)
 		for i in range(col["items"].size()):
 			var idx := i
@@ -476,7 +470,7 @@ class CollectionPage extends Page:
 			art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_rows.append(art)
 			var b := DeskUI.button("", "secondary")
-			b.custom_minimum_size = Vector2(68, 28)
+			b.custom_minimum_size = Vector2(60, 32)
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.pressed.connect(func(): _tap(idx))
 			_dk_btns.append(b)
@@ -640,7 +634,6 @@ func _build_desk() -> void:
 		st.custom_minimum_size.x = 120
 		stats.add_child(st)
 		_dk_stats.append(st)
-	_sum_pct = _dk_stats[0].val
 	_dk_how = DeskUI.caption("")   # its words are the bonus's tooltip
 	_dk_how.visible = false
 	sp.body.add_child(_dk_how)
@@ -685,7 +678,7 @@ func _build_desk() -> void:
 	_dk_home = DeskPanel.new("Home")
 	_dk_left.add_child(_dk_home)
 	var inside := DeskUI.button("Look inside", "plain")
-	inside.custom_minimum_size.y = 28
+	inside.custom_minimum_size.y = 32
 	inside.pressed.connect(_look_inside)
 	_dk_home.header_right.add_child(inside)
 	var hb := Button.new()

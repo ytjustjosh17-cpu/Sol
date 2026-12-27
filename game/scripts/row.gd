@@ -191,7 +191,7 @@ func grow_to_fit() -> void:
 
 func _grow() -> void:
 	# Three lines of text keep some air above and below, like two do.
-	custom_minimum_size.y = maxf(Kit.row_h(), _m.get_combined_minimum_size().y + (6.0 if Kit.desktop else 16.0))
+	custom_minimum_size.y = maxf(Kit.row_h(Kit.desktop and sub_l.visible), _m.get_combined_minimum_size().y + (6.0 if Kit.desktop else 16.0))
 
 
 func caption_on_top() -> void:

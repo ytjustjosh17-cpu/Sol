@@ -2,15 +2,17 @@ class_name PcStudio
 extends AppWindow
 ## VidTube Studio (1.8, PLAN_1.8.md Part 2 and 2b): the channel's own home.
 ## Four tabs:
-##   Overview: subscribers and the road to the next award, views and pay
-##     today and this week, the 30-day chart (views as bars, pay as a line),
-##     today's trend, the posting streak, viral hits, the best video, brand
-##     deals under way and the channel goals (each pays a golden sun).
+##   Overview: subscribers and the road to the next award, today's views and
+##     pay, today's trend and the posting streak, the 30-day chart (views as
+##     bars, pay as a line), brand deals under way and the channel goals (each
+##     pays a golden sun). Details: the week's pay, totals, the best video.
 ##   Videos: every video out, sorted newest, most views or best pay; tap
-##     one to open its chart (Game.video_chart).
+##     one to open its subscribers and chart (Game.video_chart).
 ##   Promote: pick a video and a size; the card shows the range of extra
 ##     views, subscribers and ad pay (Game.promo_preview), never a promise.
 ##   Team: hire, swap or let go an editor (Game.hire_editor).
+## 1.13: kept short the VidTube way: three of a list then Show more, one
+## Details a tab, claims and hires outlined (Promote is the one filled button).
 ## Every number is read from Game. Lists are rebuilt only when what is in
 ## them changes; a poll moves the numbers in place.
 
@@ -19,7 +21,8 @@ const TABS := ["Overview", "Videos", "Promote", "Team"]
 # channel's own clock), not the calendar (pt2 4).
 const PLAY_DAY_TIP := "A play day is 24 hours of game time."
 const SHOW_MAX := 20
-const PROMO_SHOW := 8   # Promote: the newest live videos it lists
+const SHOW_FEW := 3     # before Show more: videos, videos to promote, goals
+const PROMO_SHOW := 8   # Promote: the newest live videos Show more lists
 const SORTS := ["Newest", "Most views", "Best pay"]
 
 var tabs: Segmented
@@ -35,6 +38,7 @@ var pr_size := 1
 var promo_b: Button
 var _goal_btns := {}
 var _hire_btns := {}
+var _folds := {}         # what is open: "over", "promo" (Details), "vids", "picks", "goals" (Show more)
 
 
 func _init() -> void:
@@ -119,9 +123,9 @@ func _tab_sig() -> String:
 		0:
 			var deals: Array = Game.deals_open().map(func(sp): return "%d%s" % [int(sp["id"]), String(sp["state"])])
 			var goals: Array = Game.channel_goals().map(func(g): return "%s%s%s" % [g["id"], str(g["done"]), str(g["claimed"])])
-			return "o|%s|%s|%s" % [str(deals), str(goals), str(Game.merch_open())]
+			return "o|%s|%s|%s|%s" % [str(deals), str(goals), str(Game.merch_open()), str(_folds)]
 		1:
-			return "v|%d|%d|%s" % [sort_i, open_vid, str(_listed().slice(0, SHOW_MAX).map(func(v): return "%d%s%d" % [int(v["id"]), String(v["state"]), int(v.get("pr_k", 0))]))]
+			return "v|%s|%d|%d|%d|%s" % [str(_folds), _listed().size(), sort_i, open_vid, str(_shown_vids().map(func(v): return "%d%s%d" % [int(v["id"]), String(v["state"]), int(v.get("pr_k", 0))]))]
 		2:
 			var ids: Array = _live().map(func(v): return int(v["id"]))
 			if pr_vid not in ids:
@@ -130,9 +134,26 @@ func _tab_sig() -> String:
 					if pr_vid < 0 or (int(v.get("pr_k", 0)) == 0 and int(Game.video_by_id(pr_vid).get("pr_k", 0)) > 0):   # (r14: once each, ended or not)
 						pr_vid = int(v["id"])   # the newest not promoted yet
 			var running: Array = Game.videos.filter(func(v): return Game._promo_on(v)).map(func(v): return int(v["id"]))
-			return "p|%s|%d|%d|%s|%s" % [str(ids), pr_vid, pr_size, str(running), Game.promo_block_reason(pr_vid, pr_size)]
+			return "p|%s|%s|%d|%d|%s|%s" % [str(_folds), str(ids), pr_vid, pr_size, str(running), Game.promo_block_reason(pr_vid, pr_size)]
 		_:
 			return "t|%d|%s" % [Game.editor_tier(), str(Game.app_installed("editor"))]
+
+
+func _few(key: String, most: int) -> int:
+	## How many of a list show: three, or up to `most` after Show more.
+	return most if _folds.has(key) else SHOW_FEW
+
+
+func _toggle(b: Button, key: String) -> Button:
+	## Show more or Details: opens or folds `key`, and the tab is built again.
+	b.pressed.connect(func():
+		Kit.tick()
+		if _folds.has(key):
+			_folds.erase(key)
+		else:
+			_folds[key] = true
+		refresh_app())
+	return b
 
 
 func _num(key: String, l: Label) -> Label:
@@ -192,14 +213,20 @@ func _build_overview() -> void:
 	cc.add_child(bar)
 	_nums["AwardBar"] = bar
 	cc.add_child(_num("AwardLine", AppWindow.line("", UI.sub(), Kit.fs_caption())))
-	# Today and this week.
+	# Today; the week, the totals and the best video sit under Details.
 	var nc := VidKit.card()
 	nc.name = "Numbers"
 	pane.add_child(VidKit.wrap(nc))
-	nc.add_child(_pair("ViewsToday", "Views this play day"))
-	nc.add_child(_pair("PayToday", "Video pay this play day"))
-	nc.add_child(_pair("PayWeek", "Video pay, last 7 play days"))
-	nc.add_child(_pair("Views", "Total views"))
+	var top := HBoxContainer.new()   # Details on the heading's line: no row of its own
+	nc.add_child(top)
+	var day := VidKit.caption("This play day")
+	day.tooltip_text = PLAY_DAY_TIP
+	day.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	day.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(day)
+	top.add_child(_toggle(VidKit.details_btn("NumbersDetails", _folds.has("over")), "over"))
+	nc.add_child(_pair("ViewsToday", "Views"))
+	nc.add_child(_pair("PayToday", "Video pay"))
 	nc.add_child(_pair("Trend", "Trending today"))
 	if Kit.desktop:
 		nc.add_child(_pair("Streak", "Posting streak"))
@@ -215,9 +242,17 @@ func _build_overview() -> void:
 		stk.add_child(sv)
 		_nums["Streak"] = sv
 		nc.add_child(stk)
-	nc.add_child(_pair("Viral", "Viral hits"))
-	nc.add_child(_num("Best", AppWindow.line("", UI.sub(), Kit.fs_caption())))
-	nc.add_child(AppWindow.line(PLAY_DAY_TIP, UI.sub(), Kit.fs_caption()))
+	var more := VBoxContainer.new()
+	more.name = "NumbersMore"
+	more.add_theme_constant_override("separation", 6)
+	more.visible = _folds.has("over")
+	nc.add_child(more)
+	more.add_child(VidKit.rule())
+	more.add_child(_pair("PayWeek", "Video pay, last 7 play days"))
+	more.add_child(_pair("Views", "Total views"))
+	more.add_child(_pair("Viral", "Viral hits"))
+	more.add_child(_num("Best", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	more.add_child(AppWindow.line(PLAY_DAY_TIP, UI.sub(), Kit.fs_caption()))
 	# 30 days.
 	pane.add_child(VidKit.caption("Last 30 play days: views (bars) and pay (line)"))
 	chart = VidKit.Chart.new()
@@ -236,8 +271,21 @@ func _build_overview() -> void:
 	gl.name = "Goals"
 	gl.add_theme_constant_override("separation", 6 if Kit.desktop else 12)
 	pane.add_child(gl)
-	for g in Game.channel_goals():
+	var goals := goals_in_order()
+	# Every goal with a sun to claim shows, folded or not.
+	var ready: int = goals.filter(func(g): return bool(g["done"]) and not bool(g["claimed"])).size()
+	for g in goals.slice(0, maxi(ready, _few("goals", goals.size()))):
 		gl.add_child(_goal_row(g))
+	if goals.size() > maxi(ready, SHOW_FEW):
+		pane.add_child(_toggle(VidKit.show_btn("ShowGoals", _folds.has("goals")), "goals"))
+
+
+static func goals_in_order() -> Array:
+	## The channel's goals: ones to claim, then ones to do, then the claimed.
+	var out: Array = [[], [], []]
+	for g in Game.channel_goals():
+		(out[2 if bool(g["claimed"]) else (0 if bool(g["done"]) else 1)] as Array).append(g)
+	return out[0] + out[1] + out[2]
 
 
 func _goal_row(g: Dictionary) -> Control:
@@ -262,7 +310,7 @@ func _goal_row(g: Dictionary) -> Control:
 	elif bool(g["claimed"]):
 		col.add_child(UI.label("Done", Kit.fs_caption(), UI.sub()))
 	else:
-		var cb := VidKit.act_btn("Claim", true)
+		var cb := VidKit.act_btn("Claim")
 		cb.name = "Claim"
 		cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		cb.custom_minimum_size = Vector2(96, 48 if not Kit.desktop else 36)
@@ -404,52 +452,68 @@ func _build_videos() -> void:
 		sort_i = i
 		refresh_app())
 	pane.add_child(sg)
-	for v in all.slice(0, SHOW_MAX):
-		pane.add_child(_video_row(v))
-	if all.size() > SHOW_MAX:
+	var box := VBoxContainer.new()
+	box.name = "Rows"
+	box.add_theme_constant_override("separation", 4)
+	pane.add_child(box)
+	for v in _shown_vids():
+		if box.get_child_count() > 0:
+			box.add_child(VidKit.rule())
+		box.add_child(_video_row(v))
+	if all.size() > SHOW_FEW:
+		pane.add_child(_toggle(VidKit.show_btn("ShowVideos", _folds.has("vids")), "vids"))
+	if _folds.has("vids") and all.size() > SHOW_MAX:
 		pane.add_child(AppWindow.line("And %d more." % (all.size() - SHOW_MAX), UI.sub(), Kit.fs_caption()))
 
 
 func _video_row(v: Dictionary) -> Control:
+	## Title, views and money; a tap opens the rest: subscribers, how it did
+	## (viral, promoted, boosted, edited for you) and the chart.
 	var id := int(v["id"])
-	var col := VidKit.card()
+	var col := VBoxContainer.new()
 	col.name = "Video_%d" % id
-	var b := Kit.list_row(String(v["title"]), "", null, id == open_vid)
+	col.add_theme_constant_override("separation", 6)
+	var b := VidKit.fold_row(String(v["title"]), "", id == open_vid)
 	b.name = "Open"
-	b.clip_text = false   # a long title wraps (Extra text on 320), never "..."
-	b.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.tooltip_text = "Show its chart"
+	b.tooltip_text = "Show its chart" if id != open_vid else "Hide its chart"
 	b.pressed.connect(func():
 		Kit.tick()
 		open_vid = -1 if open_vid == id else id
 		refresh_app())
 	col.add_child(b)
-	col.add_child(_num("VNums_%d" % id, AppWindow.line("", UI.TEXT, Kit.fs_caption())))
-	var bd := badges(v)
-	if not bd.is_empty():
-		col.add_child(AppWindow.line(", ".join(bd), UI.sub(), Kit.fs_caption()))
+	_nums["VNums_%d" % id] = b.find_child("Sub", true, false)
 	if id == open_vid:
+		var m := MarginContainer.new()
+		for k in ["margin_left", "margin_right"]:
+			m.add_theme_constant_override(k, 10)   # in line with the title above
+		col.add_child(m)
+		var fold := VBoxContainer.new()
+		fold.add_theme_constant_override("separation", 6)
+		m.add_child(fold)
+		fold.add_child(_num("VSubs", AppWindow.line("", UI.TEXT)))
+		var bd := badges(v)
+		if not bd.is_empty():
+			fold.add_child(AppWindow.line(", ".join(bd), UI.sub(), Kit.fs_caption()))
 		chart = VidKit.Chart.new()
 		chart.name = "VideoChart"
-		col.add_child(chart)
-		col.add_child(_num("VMore", AppWindow.line("", UI.sub(), Kit.fs_caption())))
-	return VidKit.wrap(col)
+		fold.add_child(chart)
+		fold.add_child(_num("VMore", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	return col
 
 
 static func video_nums(v: Dictionary) -> String:
 	var earned := float(v["earned"])
-	return "%s views, %s, %s new subscribers" % [VidKit.count(Game.video_views(v)), Game.money_short(earned) + " earned" if earned > 0.0 else "no pay yet",
-		VidKit.count(float(v["subs"]))]
+	return "%s views · %s" % [VidKit.count(Game.video_views(v)), Game.money_short(earned) + " earned" if earned > 0.0 else "no pay yet"]
 
 
 func _tick_videos() -> void:
-	for v in _listed().slice(0, SHOW_MAX):
+	for v in _shown_vids():
 		_put("VNums_%d" % int(v["id"]), video_nums(v))
 	if chart != null and open_vid >= 0:
 		var c := Game.video_chart(open_vid)
 		if not c.is_empty():
 			chart.set_video(c)
+			_put("VSubs", "%s new subscribers" % VidKit.count(float(Game.video_by_id(open_vid)["subs"])))
 			var left := maxf(0.0, float(c["pot"]) - float(c["total"]))
 			var t := "%s views in, about %s still to come." % [VidKit.count(float(c["total"])), VidKit.count(left)] if left >= 1.0 else "%s views: all in." % VidKit.count(float(c["total"]))
 			_put("VMore", t + (" Bars: views an %s." % c["unit"]))
@@ -470,10 +534,11 @@ static func promo_texts(pre: Dictionary) -> Dictionary:
 	## The words shown for Game.promo_preview (a test compares them).
 	return {
 		"price": Game.money_short(float(pre.get("price", 0.0))),
-		"views": "%s to %s extra views over %d h" % [VidKit.count(float(pre.get("lo", 0.0))), VidKit.count(float(pre.get("hi", 0.0))), int(round(float(pre.get("hours", 24.0))))],
-		"avg": "About %s on average" % VidKit.count(float(pre.get("views", 0.0))),
-		"subs": "About %s new subscribers" % VidKit.count(float(pre.get("subs", 0.0))),
-		"pay": "Ad pay about %s (%s to %s)" % [Game.money_short(float(pre.get("pay", 0.0))), Game.money_short(float(pre.get("pay_lo", 0.0))), Game.money_short(float(pre.get("pay_hi", 0.0)))],
+		"views": VidKit.range_text(float(pre.get("lo", 0.0)), float(pre.get("hi", 0.0))),
+		"avg": "about " + VidKit.count(float(pre.get("views", 0.0))),
+		"subs": "about " + VidKit.count(float(pre.get("subs", 0.0))),
+		"pay": "about " + Game.money_short(float(pre.get("pay", 0.0))),
+		"pay_range": "%s to %s" % [Game.money_short(float(pre.get("pay_lo", 0.0))), Game.money_short(float(pre.get("pay_hi", 0.0)))],
 	}
 
 
@@ -483,12 +548,27 @@ static func promo_intro() -> String:
 	var a := float(Data.VID_PROMO_LUCK[0])
 	var b := (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1])) * Data.VID_PROMO_PAY
 	var m := (float(Data.VID_PROMO_LUCK[0]) + float(Data.VID_PROMO_LUCK[1]) / 3.0) * Data.VID_PROMO_PAY   # luck a + b r^2: mean a + b / 3
-	return "Pay to reach more people. Over %d hours ad pay returns %d%% to %d%% of the price, on average up to about %d%%. No ad pay before %s subscribers." % [
-		int(round(Data.VID_PROMO_S / 3600.0)), int(round(a * 100.0)), int(round(b * 100.0)), int(round(m * 10.0)) * 10, Game.group(int(Data.VID_PAY_SUBS_MIN))]
+	return "Pay for extra views over %d hours. Ad pay returns %d%% to %d%% of the price, on average up to about %d%%." % [
+		int(round(Data.VID_PROMO_S / 3600.0)), int(round(a * 100.0)), int(round(b * 100.0)), int(round(m * 10.0)) * 10]
+
+
+static func keep_in(list: Array, chosen: int, most: int) -> Array:
+	## The first `most` of a list of videos, the chosen one always among them.
+	var out := list.slice(0, most)
+	if not out.is_empty() and not out.any(func(v): return int(v["id"]) == chosen):
+		for v in list:
+			if int(v["id"]) == chosen:
+				out[out.size() - 1] = v
+	return out
+
+
+func _shown_vids() -> Array:
+	## Videos: the ones listed, the open one never folded away.
+	return keep_in(_listed(), open_vid, _few("vids", SHOW_MAX))
 
 
 func _build_promote() -> void:
-	pane.add_child(AppWindow.line(promo_intro(), UI.sub(), Kit.fs_caption()))
+	pane.add_child(AppWindow.line(promo_intro(), UI.sub()))
 	var running: Array = Game.videos.filter(func(v): return Game._promo_on(v))
 	if not running.is_empty():
 		pane.add_child(VidKit.caption("Running"))
@@ -502,7 +582,7 @@ func _build_promote() -> void:
 	var rows: Array = []
 	var box := VBoxContainer.new()   # a phone: whole titles, two lines if need be
 	box.add_theme_constant_override("separation", 4)
-	for v in live.slice(0, PROMO_SHOW):
+	for v in keep_in(live, pr_vid, _few("picks", PROMO_SHOW)):
 		var vid := int(v["id"])
 		var state := "Promoted" if Game._promo_on(v) else VidKit.count(Game.video_views(v))
 		var b: Button
@@ -518,7 +598,9 @@ func _build_promote() -> void:
 			refresh_app())
 		rows.append(b)
 	pane.add_child(Kit.list_block(rows) if Kit.desktop else box)
-	if live.size() > PROMO_SHOW:
+	if live.size() > SHOW_FEW:
+		pane.add_child(_toggle(VidKit.show_btn("ShowPicks", _folds.has("picks")), "picks"))
+	if _folds.has("picks") and live.size() > PROMO_SHOW:
 		pane.add_child(AppWindow.line("And %d older." % (live.size() - PROMO_SHOW), UI.sub(), Kit.fs_caption()))
 	pane.add_child(VidKit.caption("Size"))
 	var sz := Segmented.new(Data.VID_PROMO.map(func(p): return String(p["name"])))
@@ -533,13 +615,21 @@ func _build_promote() -> void:
 	pc.name = "PromoCard"
 	pane.add_child(VidKit.wrap(pc))
 	pc.add_child(_pair("Price", "Price"))
-	var pv := UI.label("", Kit.fs_body(), UI.TEXT, true)
-	pv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a small phone, big text (pt5 1): it wraps, never widens the window
-	pc.add_child(_num("PViews", pv))
-	pc.add_child(_num("PAvg", AppWindow.line("", UI.sub(), Kit.fs_caption())))
-	pc.add_child(_num("PSubs", AppWindow.line("", UI.TEXT, Kit.fs_secondary())))
-	pc.add_child(_num("PPay", AppWindow.line("", UI.TEXT, Kit.fs_secondary())))
-	pc.add_child(_num("PToday", AppWindow.line("", UI.sub(), Kit.fs_caption())))
+	pc.add_child(_pair("PViews", "Extra views"))
+	pc.add_child(_pair("PPay", "Ad pay"))
+	pc.add_child(_pair("PSubs", "New subscribers"))
+	pc.add_child(_num("PNoPay", AppWindow.line("No ad pay before %s subscribers." % Game.group(int(Data.VID_PAY_SUBS_MIN)), UI.sub(), Kit.fs_caption())))
+	var more := VBoxContainer.new()
+	more.name = "PromoMore"
+	more.add_theme_constant_override("separation", 6)
+	more.visible = _folds.has("promo")
+	pc.add_child(more)
+	more.add_child(VidKit.rule())
+	more.add_child(_pair("PAvg", "Extra views on average"))
+	more.add_child(_pair("PPayRange", "Ad pay, low to high"))
+	more.add_child(_pair("PToday", "Promotions this play day"))
+	more.add_child(AppWindow.line("Likely results, not a promise.", UI.sub(), Kit.fs_caption()))
+	pc.add_child(_toggle(VidKit.details_btn("PromoDetails", _folds.has("promo")), "promo"))
 	promo_b = VidKit.act_btn("Promote", true)
 	promo_b.name = "Promote"
 	promo_b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long reason wraps, never widens the window and never "..."
@@ -559,10 +649,15 @@ func _tick_promote() -> void:
 	var tx := promo_texts(pre)
 	_put("Price", tx["price"])
 	_put("PViews", tx["views"])
-	_put("PAvg", tx["avg"] + ". Not a promise.")
+	_put("PAvg", tx["avg"])
 	_put("PSubs", tx["subs"])
-	_put("PPay", tx["pay"] if Game.monetised() else "No ad pay before %s subscribers: subscribers only." % Game.group(int(Data.VID_PAY_SUBS_MIN)))
-	_put("PToday", "%d of %d promotions this play day." % [Game.promos_today(), Data.VID_PROMO_DAY])
+	_put("PPay", tx["pay"])
+	_put("PPayRange", tx["pay_range"])
+	var paid := Game.monetised()
+	for k in ["PPay", "PPayRange"]:
+		((_nums[k] as Label).get_parent() as Control).visible = paid
+	(_nums["PNoPay"] as Control).visible = not paid
+	_put("PToday", "%d of %d" % [Game.promos_today(), Data.VID_PROMO_DAY])
 	var why := Game.promo_block_reason(pr_vid, pr_size)
 	promo_b.text = "Promote for %s" % tx["price"] if why == "" else why
 	promo_b.modulate.a = 1.0 if why == "" and Game.cash >= float(pre["price"]) else 0.55
@@ -591,6 +686,7 @@ func _promote() -> void:
 
 func _build_team() -> void:
 	pane.add_child(AppWindow.line("Edits recordings left %d minutes, one at a time, even away. Slightly weaker than you." % int(Data.VID_ED_WAIT_S / 60.0), UI.sub(), Kit.fs_caption()))
+	pane.add_child(_num("Same", AppWindow.line("", UI.TEXT)))
 	pane.add_child(_num("Warn", AppWindow.line("", UI.WARN, Kit.fs_caption())))
 	# A computer's wide window: the three side by side; a phone: one under another.
 	var row: BoxContainer = HBoxContainer.new() if Kit.desktop else VBoxContainer.new()
@@ -628,7 +724,7 @@ func _editor_card(t: int) -> Control:
 	col.add_child(_pair("Q_%d" % t, "A take of 80 becomes"))
 	col.add_child(_pair("Wage_%d" % t, "Wage"))
 	var hired := Game.editor_tier() == t
-	var b := VidKit.act_btn("Hired" if hired else "Hire", not hired)
+	var b := VidKit.act_btn("Hired" if hired else "Hire")
 	b.name = "Hire"
 	b.disabled = hired
 	b.pressed.connect(func():
@@ -653,15 +749,28 @@ static func editor_texts(t: int) -> Dictionary:
 		"q": str(Game.editor_quality(80, t)), "wage": UI.per_h(Game.editor_wage_h(t))}
 
 
+static func same_text() -> String:
+	## One line for all three when their edits come out alike (their skill is
+	## held a little under yours, so at first it is), else "": each card says its own.
+	var a := editor_texts(0)
+	for t in range(1, Data.VID_EDITORS.size()):
+		var b := editor_texts(t)
+		if b["level"] != a["level"] or b["q"] != a["q"]:
+			return ""
+	return "All edit at skill level %s: a take of 80 becomes %s (yours: %d)." % [a["level"], a["q"], Game.final_quality(80)]
+
+
 func _tick_team() -> void:
+	var same := same_text()
+	_put("Same", same)
+	(_nums["Same"] as Control).visible = same != ""
 	for t in Data.VID_EDITORS.size():
 		var tx := editor_texts(t)
 		_put("Lv_%d" % t, tx["level"])
 		_put("Sp_%d" % t, tx["speed"])
 		_put("Q_%d" % t, "%s (yours: %d)" % [tx["q"], Game.final_quality(80)])
-		if not Kit.desktop and _nums.has("Q_%d" % t) and is_instance_valid(_nums["Q_%d" % t]):
-			# A phone: the line only when this editor changes a take (80 becomes 80 says nothing).
-			((_nums["Q_%d" % t] as Label).get_parent() as Control).visible = tx["q"] != str(Game.final_quality(80))
+		for k in ["Lv_%d" % t, "Q_%d" % t]:
+			((_nums[k] as Label).get_parent() as Control).visible = same == ""
 		_put("Wage_%d" % t, tx["wage"])
 	var warn := ""
 	if not Game.app_installed("editor"):

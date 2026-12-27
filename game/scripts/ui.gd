@@ -230,7 +230,7 @@ const BTN_H := 48
 
 
 static func primary_btn(text: String) -> Button:
-	## The one main action on a screen: TEXT fill, INK label, 52 px (desktop 36).
+	## The one main action on a screen: TEXT fill, INK label, 52 px (desktop 40).
 	if Kit.desktop:
 		var d := pill(text, TEXT, INK, Kit.fs_body(), 8)
 		d.custom_minimum_size = Vector2(0, Kit.primary_h())
@@ -278,9 +278,9 @@ static func text_btn(text: String, color: Color = SUB) -> Button:
 	return b
 
 
-const DESK_TEXT_MIN := 13   # desktop: no text under 13 px (review 1; one size up in 1.9)
+const DESK_TEXT_MIN := 14   # desktop: no text under 14 px (12 at first, 13 from 1.9, 14 from 1.13)
 # The phone's type scale (DESIGN.md Type), the same numbers Kit.fs_*() gives a
-# phone. A UI.FS_* size stays the same on a computer (UI.label raises it to 13
+# phone. A UI.FS_* size stays the same on a computer (UI.label raises it to 14
 # at least); Kit.fs_*() takes the computer's denser scale. Rule R19.
 const FS_TITLE := 40       # page titles, the display size
 const FS_FIGURE := 28      # a big value
@@ -334,7 +334,7 @@ static func pill(text: String, bg: Color, fg: Color, size := 17, radius := 24) -
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", SEMI)
-	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_font_size_override("font_size", maxi(size, DESK_TEXT_MIN) if Kit.desktop else size)
 	paint(b, bg, fg, radius)
 	return b
 
@@ -377,14 +377,15 @@ static func hover_of(bg: Color) -> Color:
 
 
 static func focus_ring(radius := 8) -> StyleBoxFlat:
-	## Desktop keyboard focus: a 1 px TEXT ring just outside the control.
-	var s := box(Color(0, 0, 0, 0), radius + 2)
-	s.set_border_width_all(1)
-	s.border_color = Color(TEXT, 0.7)
-	s.expand_margin_left = 2
-	s.expand_margin_right = 2
-	s.expand_margin_top = 2
-	s.expand_margin_bottom = 2
+	## Desktop keyboard focus: a 2 px TEXT ring just outside the control
+	## (1.13; 1 px was easy to miss).
+	var s := box(Color(0, 0, 0, 0), radius + 3)
+	s.set_border_width_all(2)
+	s.border_color = TEXT
+	s.expand_margin_left = 3
+	s.expand_margin_right = 3
+	s.expand_margin_top = 3
+	s.expand_margin_bottom = 3
 	s.draw_center = false
 	return s
 

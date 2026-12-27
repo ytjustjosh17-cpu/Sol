@@ -183,8 +183,8 @@ func _fit_column() -> void:
 
 func _desk_fit() -> void:
 	## The inspector is narrow: the ticker folds into the tooltip there.
-	var narrow := size.x > 0.0 and size.x < 640.0
-	var tiny := size.x > 0.0 and size.x < 480.0
+	var narrow := size.x > 0.0 and size.x < 700.0
+	var tiny := size.x > 0.0 and size.x < 520.0
 	if _dt != null and narrow == _narrow and tiny == _tiny:
 		return
 	_narrow = narrow
@@ -198,19 +198,19 @@ func _desk_fit() -> void:
 		_heads.clear()
 		desk_sort = [_dt.sort_key, _dt.sort_asc]
 		_dt.queue_free()
-	var cols: Array = [{"key": "text", "title": "Headline", "min": 110 if tiny else 160}]
+	var cols: Array = [{"key": "text", "title": "Headline", "min": 112 if tiny else 184}]
 	if not narrow:
-		cols.append({"key": "sym", "title": "Ticker", "width": 64, "semibold": true})
-	cols.append({"key": "move", "title": "Move", "width": 84 if tiny else 104, "align": "right", "tip": "What the news did to the price (mining news changes how fast coins are mined)"})
+		cols.append({"key": "sym", "title": "Ticker", "width": 74, "semibold": true})
+	cols.append({"key": "move", "title": "Move", "width": 88 if tiny else 120, "align": "right", "tip": "What the news did to the price (mining news changes how fast coins are mined)"})
 	if not tiny:
-		cols.append({"key": "size", "title": "Size", "width": 56, "tip": "How big the news was: Small, Big or Huge"})
+		cols.append({"key": "size", "title": "Size", "width": 64, "tip": "How big the news was: Small, Big or Huge"})
 	# "When" keeps its whole name with the sort arrow beside it ("▼  When").
 	var when_w := ceilf(UI.SEMI.get_string_size("▼  When", HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x) + 4.0
 	cols.append({"key": "when", "title": "When", "width": maxf(52.0, when_w), "align": "right"})
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
 	_dt.selectable = false
 	if narrow:
-		_dt.row_height = 56
+		_dt.row_height = 76 if tiny else 60   # three lines of a headline on a small window, so none is cut
 	_dt.sort_changed.connect(func(k: String, asc: bool): desk_sort = [k, asc])
 	_dt.row_clicked.connect(_desk_open)
 	_dbox.add_child(_dt)
@@ -247,11 +247,11 @@ func _refresh_desk() -> void:
 			_tiles[key] = lead
 		var head: Variant = String(item.get("text", ""))
 		if _narrow:
-			# The inspector: a headline takes two lines instead of an ellipsis.
+			# The inspector: a headline takes two or three lines instead of an ellipsis.
 			if not _heads.has(key):
 				var hl := UI.label(String(head), Kit.fs_body(), UI.TEXT)
 				hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				hl.max_lines_visible = 2
+				hl.max_lines_visible = 3 if _tiny else 2
 				hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				hl.mouse_filter = Control.MOUSE_FILTER_IGNORE

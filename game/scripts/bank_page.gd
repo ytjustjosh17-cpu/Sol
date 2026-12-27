@@ -138,7 +138,7 @@ func build() -> void:
 	var lp := padded(lc, 16, 14)
 	_loan_title = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	lp.add_child(_loan_title)
-	_loan_line = UI.label("", UI.FS_CAPTION, UI.SUB)
+	_loan_line = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_loan_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lp.add_child(_loan_line)
 	# Payments as segments: paid ones lit, the rest a quiet track, with words under.
@@ -177,20 +177,15 @@ func _fit_cols(_l := false) -> void:
 func _place_loan() -> void:
 	## While a loan runs its card (owed, Pay back, next payment) is the top of
 	## the page, above the greyed savings and terms; with no loan it sits
-	## where it always did (the Borrow card under savings).
+	## where it always did (the Borrow card under savings). A computer keeps
+	## the figures on top, Savings left and Loan right, always: nothing changes places when you
+	## borrow. (Too narrow for two, the running loan comes first there too.)
 	if _loan_wrap == null or not is_instance_valid(_loan_wrap) or _loan_wrap.get_parent() == null:
 		return
 	var has := not Game.loan().is_empty()
 	var par := _loan_wrap.get_parent()
 	if Kit.desktop:
-		# The loan panel leads its row, and the row leads the figures.
-		if _dk_split != null and _dk_what != null and _dk_what.get_parent() == _dk_split.get_parent():
-			var at := _dk_what.get_index()
-			if has and _dk_split.get_index() > at:
-				_dk_split.get_parent().move_child(_dk_split, at)
-			elif not has and _dk_split.get_index() < _dk_what.get_index():
-				_dk_split.get_parent().move_child(_dk_split, _dk_what.get_index())
-		par.move_child(_loan_wrap, 0 if has else par.get_child_count() - 1)
+		par.move_child(_loan_wrap, 0 if has and _dk_split.vertical else par.get_child_count() - 1)
 		return
 	if has:
 		if par == body:
@@ -213,18 +208,11 @@ func refresh() -> void:
 	else:
 		_rate.text = "Earns %s%% /h" % _pct(Data.BANK_RATE_H)
 	_full.text = ("Only the first %s earns" if Game.savings() > full * 1.001 else "Earns on up to %s") % Game.money_short(full)
-	if paused():
-		# Borrow or save, never both: no interest while a loan runs.
-		_rate.text = PAUSED
-		_full.text = "Resumes when the loan is paid"
-		if not Kit.desktop:
-			_rate.visible = false   # the banner above says it once
-			_full.visible = false
-	elif not Kit.desktop:
-		_rate.visible = true
-		_full.visible = true
-	if not Kit.desktop and _pause_card != null:
-		_pause_card.visible = paused()
+	# Borrow or save, never both: no interest while a loan runs. The banner
+	# at the top says so, once; nothing under it repeats it.
+	_rate.visible = not paused()
+	_full.visible = not paused()
+	_pause_card.visible = paused()
 	_dim_paused()
 	_place_loan()
 	var l := Game.loan()
@@ -249,14 +237,14 @@ func refresh() -> void:
 		else:
 			Page.set_enabled(_loan_btn, Game.cash >= 0.01, false)   # still tappable: it says why
 	else:
-		_loan_title.text = "Loan"
-		_loan_line.text = "Up to %s, over %s\n%s" % [Game.money_short(Game.loan_limit()), terms_span(), loan_hint()]
+		_loan_title.text = "Loan · Up to %s" % Game.money_short(Game.loan_limit())
+		_loan_line.text = loan_card_text()   # how long it runs and the rest are in the Borrow sheet
 		var why := Game.loan_block_reason()
 		# A short reason sits on the button; a long one goes in the line (a
 		# button never wraps, so it would push the page off a phone).
 		var bt := "Borrow" if why == "" or Kit.desktop or why.length() > BTN_WHY_MAX else why
 		if why.length() > BTN_WHY_MAX and not Kit.desktop:
-			_loan_line.text = "Up to %s, over %s\n%s" % [Game.money_short(Game.loan_limit()), terms_span(), why]
+			_loan_line.text = why
 		if _loan_btn.text != bt:
 			_loan_btn.text = bt
 		_loan_btn.tooltip_text = why if why != "" else "Borrow, pay back in parts"
@@ -289,8 +277,7 @@ func _dim_paused() -> void:
 
 
 const BTN_WHY_MAX := 24   # longer reasons than this go in the loan's line, not on its button
-const PAUSED := "Paused: loan"   # the one note for savings, terms and deposits while a loan runs
-const OWE_DEPOSIT := PAUSED + ". Pay it off first."
+const OWE_DEPOSIT := "Paused: loan. Pay it off first."   # what a tap on a greyed Deposit or Lock says
 const AUTO_LINE := "Earnings go here"
 const AUTO_TIP := "Every pound you earn goes straight into savings. Cash you hold stays put."
 
@@ -315,6 +302,8 @@ static func auto_text(st: Dictionary) -> String:
 	## earnings go to cash now (from Game.auto_deposit_status()).
 	if not bool(st["on"]):
 		return AUTO_LINE
+	if not Game.loan().is_empty():
+		return "Earnings go to cash"   # the banner says why
 	if String(st["why"]) != "":
 		return "%s · to cash" % String(st["why"])
 	if float(st["moved"]) >= 1.0:
@@ -406,6 +395,17 @@ static func loan_hint() -> String:
 	return back + (" · Worth it over %s ✓" % term_name(bt) if bt >= 0 else " · Too slow to be worth it")
 
 
+static func loan_card_text() -> String:
+	## loan_hint() in one short line, for the phone's card (the Borrow sheet
+	## has the rest behind "How loans work").
+	var lim := Game.loan_limit()
+	var bt := Game.loan_best_term(lim)
+	var h := Game.loan_payback_days(lim, bt) * 24.0
+	if h == INF or bt < 0:
+		return "Too slow to be worth it" if h < INF else loan_hint()
+	return "On companies it earns back in %s" % Plain.dur(h * 3600.0)
+
+
 static func loan_worth_h() -> float:
 	## The slowest company buy a loan still pays for (Game.loan_worth_it's
 	## rule): the longest term gives the most time.
@@ -494,11 +494,23 @@ static func week_gain(amt: float, rate: float, days: int, room: float) -> float:
 
 ## Nothing renews on its own: an ended term waits in To claim (Game._tick_terms),
 ## and only you lock what it paid.
-const AGAIN := " if you relock"
+const AGAIN := " if you lock again"
 
 
 static func week_text(amt: float, rate: float, days: int, room: float) -> String:
 	return "+%d%% a week%s" % [int(round(week_gain(amt, rate, days, room) * 100.0)), AGAIN if days < 7 else ""]
+
+
+static func best_term(amt: float, room: float) -> int:
+	## The days of the term that earns most in a week, each relocked as it ends.
+	var best := 0
+	var most := 0.0
+	for r in Game.term_rates():
+		var w := week_gain(amt, float(r["rate"]), int(r["days"]), room)
+		if w > most + 1e-9:
+			most = w
+			best = int(r["days"])
+	return best
 
 
 static func lockable() -> float:
@@ -521,12 +533,13 @@ func _refresh_terms() -> void:
 	_room_l.text = "Lock up to %s" % Game.money_short(room)
 	if not Game.loan().is_empty():
 		_room_l.text = ""   # no term while a loan runs: the banner says it
+	# Only the term that pays most in a week says so; its sheet has the figure.
+	var best := best_term(lockable(), room)
 	for it in _opt_rows:
 		var row: Row = it[0]
 		var d: int = it[1]
 		var rate: float = it[2]
-		var line := "Back %s · %s" % [when_text(Game.now() + float(d) * 86400.0), week_text(lockable(), rate, d, room)]
-		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], PAUSED if not Game.loan().is_empty() else line)
+		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], "Back " + when_text(Game.now() + float(d) * 86400.0) + (" · Best per week" if d == best and Game.loan().is_empty() else ""))
 		# Plain bold text: these are choices, not the page's main button (Deposit is).
 		Plain.price(row, "+%s%%" % _pct(rate))
 	# Running terms: rebuilt only when the set changes; times update in place.
@@ -582,6 +595,7 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	chips.add_theme_constant_override("separation", 8)
 	box.add_child(chips)
 	var go := UI.primary_btn("")
+	go.set_meta("pin_go", true)   # a phone held sideways: Lock stays above Close, never half behind it
 	var cur := [most]
 	var show := func():
 		# Cash can fall with the sheet open: it never offers more than there is.
@@ -667,7 +681,8 @@ func _on_break(i: int) -> void:
 # growth over the next week (the one main action, Deposit) beside the loan
 # and its payments on a time line; the fixed terms as a ladder on one shared
 # time line, with what the cash you could lock now gets back and the running
-# terms under them; the bank's rules in figures. The pictures are DeskBank's
+# terms under them. The rules, in figures, are a sheet behind the header's
+# How the bank works button. The pictures are DeskBank's
 # (desktop_bank.gd) and read the game's own sums. The page starts at the
 # same left edge as every section (Plain.desk_fit), as a section of its own
 # (BankPage.desk_section()) or pushed over one.
@@ -679,8 +694,6 @@ var _dk_growth: DeskBank.GrowthChart
 var _dk_growth_cap: Label
 var _dk_loanline: DeskBank.LoanLine
 var _dk_loan_figs: Array = []   # you get, you pay back, last payment
-var _dk_rules: Array = []     # value labels of "How the bank works"
-var _dk_how_g: GridContainer
 var _dk_ladder: VBoxContainer
 var _dk_offer: Array = []     # [{days, rate, bar, name, sub, get, btn}] one per term on offer
 var _dk_run_box: VBoxContainer
@@ -698,11 +711,19 @@ func _fit_column() -> void:
 
 
 func _build_desk() -> void:
-	# The bank's one rule, in plain words, right under the title.
-	var rule := UI.label("Borrow or save, never both.", Kit.fs_secondary(), Plain.sub_col())
-	rule.name = "BankRule"
-	rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(rule)
+	# While a loan runs: the one place that says savings are paused.
+	var pp := DeskPanel.new("")
+	pp.name = "PausedBanner"
+	_pause_card = pp
+	_pause_l = UI.label("Savings are paused until the loan is paid.", Kit.fs_body(), UI.TEXT, true)
+	_pause_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pp.body.add_child(_pause_l)
+	pp.visible = false
+	body.add_child(pp)
+	var how := DeskUI.button("How the bank works", "secondary")
+	how.name = "HowItWorks"
+	how.pressed.connect(_dk_how)
+	header_right.add_child(how)
 	body.add_child(ClaimList.new(["term"]))   # ended terms wait here for a click
 	Plain.top_fade(self)
 	# What you get, in figures.
@@ -847,36 +868,10 @@ func _build_desk() -> void:
 	_dk_run_box = VBoxContainer.new()
 	_dk_run_box.add_theme_constant_override("separation", 0)
 	_dk_terms_p.body.add_child(_dk_run_box)
-	# The rules, in figures (the same numbers the bank uses).
-	var hw := DeskPanel.new("How the bank works")
-	body.add_child(hw)
-	_dk_how_g = GridContainer.new()
-	_dk_how_g.columns = 2
-	_dk_how_g.add_theme_constant_override("h_separation", 48)
-	_dk_how_g.add_theme_constant_override("v_separation", 0)
-	hw.body.add_child(_dk_how_g)
-	# Two columns fill row by row: savings and terms on the left, the loan on the right.
-	var specs := [["Savings", "Paid hourly"], ["Loan", "One at a time, pay back early any time"],
-		["Fixed terms", "All running terms together"], ["Loan interest", "Held to the end, by term. Less if you pay early."],
-		["Break early", "Back now, no interest"], ["Payment due", "Paid even if cash runs out"],
-		["Borrow or save", "While you owe: no interest, no terms. While a term runs: no loan."], ["Loan worth it", "A company buy that pays back in time"],
-		["Auto deposit", "Earnings go to cash while you owe or in a casino round; otherwise to savings"]]
-	for spec in specs:
-		var ln: Array = Plain.desk_line(String(spec[0]), "", String(spec[1]))
-		(ln[0] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		# The label in a column about 140 wide, its value right after it
-		# (a4 #8: not 700 px away at the far edge).
-		var cap_l := (ln[0] as Control).get_child(0) as Label
-		cap_l.size_flags_horizontal = Control.SIZE_FILL
-		cap_l.custom_minimum_size.x = HOW_CAP_W
-		(ln[1] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		(ln[1] as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_dk_how_g.add_child(ln[0])
-		_dk_rules.append(ln[1])
 	_minus = UI.label("", Kit.fs_secondary(), UI.DOWN)
 	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_minus)
-	body.move_child(_minus, 2)
+	body.move_child(_minus, _pause_card.get_index())   # first, as on a phone
 	resized.connect(_dk_arrange, CONNECT_DEFERRED)
 	Kit.layout_changed.connect(func(_l: bool): _dk_arrange())
 	_dk_arrange.call_deferred()
@@ -917,9 +912,8 @@ func _dk_term_row(offer: bool) -> Dictionary:
 	return {"row": h, "bar": bar, "name": nl, "sub": sub, "get": gl, "btn": btn}
 
 
-const HOW_CAP_W := 140.0      # "How the bank works": the label column
 const TERM_BAR_MAX := 760.0   # a term's bar on a wide window
-const TERM_NAME_W := 150.0    # the term and its rate ("+30% · +527% a week if you relock"; grows to fit)
+const TERM_NAME_W := 150.0    # the term and its rate ("+30% · +527% a week if you lock again"; grows to fit)
 const TERM_GET_W := 200.0     # what it gets you, or why not
 const TERM_ROW_GAPS := 76.0 + 16.0 * 4.0   # the button and the gaps
 var _dk_name_w := TERM_NAME_W   # the ladder's columns now (_dk_align_cols)
@@ -982,13 +976,12 @@ func _dk_arrange() -> void:
 	for ch in _dk_split.get_children():
 		(ch as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	(_dk_get[0].get_parent() as GridContainer).columns = 5 if w >= 760.0 else 3
-	_dk_how_g.columns = 2 if w >= 760.0 else 1
 	_dk_fit_bars()
 
 
 func _dk_refresh_terms() -> void:
 	var room := Game.term_cap_left()
-	_room_l.text = "Lock up to %s" % Plain.money(room) if Game.loan().is_empty() else "After the loan"
+	_room_l.text = "Lock up to %s" % Plain.money(room) if Game.loan().is_empty() else ""
 	# What the cash you could lock now would get back (else the whole room).
 	var most := minf(maxf(Game.cash, 0.0), room)
 	var amt := most if most >= 1.0 else room
@@ -1004,9 +997,7 @@ func _dk_refresh_terms() -> void:
 		(it["sub"] as Label).text = ("+%s%% · " % _pct(rate) if d < 7 else "") + week_text(amt, rate, d, room)
 		(it["bar"] as DeskBank.TermBar).set_bar(float(d), span, -1.0, "Back " + back)
 		var g: Label = it["get"]
-		if has_loan:
-			g.text = PAUSED   # borrow or save, never both
-		elif amt >= 1.0:
+		if amt >= 1.0:
 			g.text = "%s → %s" % [Plain.money(amt), Plain.money(DeskBank.term_payout(amt, rate))]
 		else:
 			g.text = "No room left"
@@ -1015,7 +1006,7 @@ func _dk_refresh_terms() -> void:
 		var b: Button = it["btn"]
 		var why := ""
 		if has_loan:
-			why = PAUSED
+			why = OWE_DEPOSIT   # borrow or save, never both: a click says so
 		elif room < 1.0:
 			why = "No room left"
 		elif Game.cash < 1.0:
@@ -1051,7 +1042,7 @@ func _dk_refresh_terms() -> void:
 
 
 func _dk_refresh_more() -> void:
-	## What you get, the growth chart, the loan's line and the rules.
+	## What you get, the growth chart and the loan's line.
 	var full := full_rate_up_to()
 	var cash := maxf(0.0, Game.cash)
 	_dk_get[0].set_value(Game.money(Game.savings()))
@@ -1069,12 +1060,9 @@ func _dk_refresh_more() -> void:
 	var per_h := Game.savings_per_hour()
 	_rate.text = ("Earns %s" % UI.per_h(per_h)) if Game.savings() >= 0.01 else "Earns %s%%/h" % _pct(Data.BANK_RATE_H)
 	_full.text = ("Only the first %s earns" if Game.savings() > full * 1.001 else "Earns on up to %s") % Plain.money(full)
-	if paused():
-		_rate.text = PAUSED
-		_full.text = "Resumes when the loan is paid"
-	_dk_growth_cap.text = PAUSED if paused() else "7 days of paid time"
+	_dk_growth_cap.visible = not paused()
 	_dk_get[1].set_value(UI.per_h(per_h) if per_h >= 0.01 else Game.CUR + "0/h")
-	_dk_get[1].tooltip_text = PAUSED if paused() else "Earned an hour now"
+	_dk_get[1].tooltip_text = OWE_DEPOSIT if paused() else "Earned an hour now"
 	var week := _dk_growth.gain(7 * 24)
 	_dk_get[2].set_value("+" + Plain.money(week) if week >= 0.01 else Game.CUR + "0", UI.UP if week >= 0.01 else UI.TEXT)
 	var locked := Game.terms_total()
@@ -1114,21 +1102,30 @@ func _dk_refresh_more() -> void:
 		_dk_loan_figs[2].cap.text = "Paid off in"
 		_dk_loan_figs[2].set_value(UI.dur(maxf(0.0, float(l["next"]) + float(int(l["left"]) - 1) * Game.loan_every_h() * 3600.0 - Game.now())))
 	_dk_loanline.update()
+
+
+func _dk_how() -> void:
+	## The rules, in figures (the same numbers the bank uses), behind a button.
+	Kit.tick()
 	var days: Array = []
 	for r in Game.term_rates():
 		days.append(str(int(r["days"])))
 	var dl: String = (", ".join(days.slice(0, days.size() - 1)) + " or " + String(days.back())) if days.size() > 1 else "".join(days)
-	var vals := [
-		"%s%%/h on up to %s" % [_pct(Data.BANK_RATE_H), Plain.money(full)],
-		"Up to %s over %s" % [Plain.money(Game.loan_limit()), terms_span()],
-		"%s days, up to %s" % [dl, Plain.money(Game.term_cap())],
-		"%s to %s, at least %s" % [fee_pct(Game.loan_fee_now(0)), fee_pct(Game.loan_fee_now(Data.LOAN_TERMS.size() - 1)), fee_pct(Data.LOAN_MIN_FEE)],   # with recent loans, as a loan would cost now
-		"%s%% back, no interest" % back_pct(),
-		"From cash, even into the minus",
-		"Never both",
-		"Buys that pay back in %s" % UI.dur(loan_worth_h() * 3600.0),
-		"All earnings to savings",
+	var specs := [
+		["Borrow or save", "Never both", "While you owe: no interest, no terms. While a term runs: no loan."],
+		["Savings", "%s%%/h on up to %s" % [_pct(Data.BANK_RATE_H), Plain.money(full_rate_up_to())], "Paid hourly"],
+		["Auto deposit", "All earnings to savings", "Earnings go to cash while you owe or in a casino round; otherwise to savings"],
+		["Fixed terms", "%s days, up to %s" % [dl, Plain.money(Game.term_cap())], "All running terms together"],
+		["Break early", "%s%% back, no interest" % back_pct(), "Back now, no interest"],
+		["Loan", "Up to %s over %s" % [Plain.money(Game.loan_limit()), terms_span()], "One at a time, pay back early any time"],
+		["Loan interest", "%s to %s, at least %s" % [fee_pct(Game.loan_fee_now(0)), fee_pct(Game.loan_fee_now(Data.LOAN_TERMS.size() - 1)), fee_pct(Data.LOAN_MIN_FEE)], "Held to the end, by term. Less if you pay early."],   # with recent loans, as a loan would cost now
+		["Loan worth it", "Buys that pay back in %s" % UI.dur(loan_worth_h() * 3600.0), "A company buy that pays back in time"],
+		["Payment due", "From cash, even into the minus", "Paid even if cash runs out"],
 	]
-	for i in _dk_rules.size():
-		if (_dk_rules[i] as Label).text != vals[i]:
-			(_dk_rules[i] as Label).text = vals[i]
+	var rows: Array = []
+	for sp in specs:
+		rows.append(Plain.desk_line(String(sp[0]), String(sp[1]), String(sp[2]))[0])
+	var box := Kit.list_block(rows)
+	box.name = "BankRules"
+	box.set_meta("wide_sheet", true)
+	Kit.sheet("How the bank works", "", [{"text": "Close", "style": "plain"}], true, box)

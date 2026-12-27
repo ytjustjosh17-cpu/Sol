@@ -20,6 +20,9 @@ extends AppWindow
 ## result offers Keep this style: the next take opens with the game you did
 ## best in, once. The result names the take ("Great take. Edit it in Video
 ## Editor.").
+## 1.13: the lines you rarely need (rounds a length plays, the webcam, how far
+## off Quick record is) sit under Details; Long's extra pay and a near Quick
+## record still show.
 
 static var last_game := ""            # never the same game twice in a row, across takes
 static var held_first := ""           # the game of a take left in its first 3-2-1: the next take plays it
@@ -41,6 +44,10 @@ var len_seg: Segmented
 var len_l: Label
 var calm_sw: Switch
 var cam_l: Label
+var more: VBoxContainer               # under Details
+var more_b: Button
+var far_l: Label                      # Details: Quick record while it is far off
+var _open := false
 var rec_b: Button
 var quick_b: Button
 var quick_l: Label
@@ -145,7 +152,8 @@ func build_app() -> void:
 	result_box = VidKit.wrap(rc)
 	result_box.visible = false
 	content.add_child(result_box)
-	result_l = AppWindow.line("", UI.TEXT)
+	result_l = AppWindow.line("", UI.TEXT, Kit.fs_body())
+	result_l.add_theme_font_override("font", UI.SEMI)
 	rc.add_child(result_l)
 	result_sub = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	rc.add_child(result_sub)
@@ -168,8 +176,26 @@ func build_app() -> void:
 	rc.add_child(keep_b)
 	quick_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	content.add_child(quick_l)
+	more_b = VidKit.details_btn("CameraDetails")
+	more_b.pressed.connect(func():
+		Kit.tick()
+		_open = not _open
+		refresh_app()
+		if _open:
+			await get_tree().process_frame   # laid out: bring what opened into view
+			await get_tree().process_frame
+			if is_instance_valid(more) and more.is_visible_in_tree():
+				scroll.ensure_control_visible(more))
+	content.add_child(more_b)
+	more = VBoxContainer.new()
+	more.name = "CameraMore"
+	more.add_theme_constant_override("separation", 6)
+	content.add_child(more)
+	more.add_child(AppWindow.line(rounds_text(), UI.sub(), Kit.fs_caption()))
+	far_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	more.add_child(far_l)
 	cam_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
-	content.add_child(cam_l)
+	more.add_child(cam_l)
 	_build_bar()
 
 
@@ -272,6 +298,14 @@ func _fit_bar() -> void:
 		_bar_fade.visible = scroll.visible
 
 
+static func rounds_text() -> String:
+	## "Mini-games a take: Short 1, Normal 2, Long 3."
+	return "Mini-games a take: %s." % ", ".join(Data.VID_LENGTHS.map(func(l): return "%s %d" % [String(l["name"]), int(l["rounds"])]))
+
+
+const QUICK_NEAR := 3   # Quick record's countdown shows from this many recordings to go
+
+
 static func calm_text() -> String:
 	## The Calm switch's line: what it does and what it costs (Data's share).
 	return "Slower games. Counts %d%% of the score." % int(round(Data.VID_CALM_SHARE * 100.0))
@@ -346,6 +380,7 @@ func refresh_app() -> void:
 	trend_l.text = tf % (" and " if Kit.desktop else ", ").join(tn) if not tn.is_empty() else ""
 	var n := rounds_for(length)
 	len_l.text = "%d round%s of mini-games%s" % [n, "" if n == 1 else "s", ", more pay a view" if length == 3 else ""]
+	len_l.visible = length == 3   # only Long has more to say (the rest is under Details)
 	tip_l.visible = first_take()
 	tip_l.text = FIRST_TIP
 	var ready := Game.quick_record_ready()
@@ -354,9 +389,15 @@ func refresh_app() -> void:
 		quick_b.text = "Quick · score %d" % Game.quick_record_score()
 		_paint_rec(quick_b, why == "", false)
 		quick_l.text = "Quick record: your average less a tenth, no mini-game."
+		quick_l.visible = true
 	else:
 		var left := Game.quick_record_left()
 		quick_l.text = "%d more recording%s to unlock Quick record" % [left, "" if left == 1 else "s"]
+		quick_l.visible = left <= QUICK_NEAR
+		far_l.text = quick_l.text
+	far_l.visible = not ready and not quick_l.visible
+	more.visible = _open
+	more_b.text = "Less" if _open else "Details"
 	var cl := Game.part_level("cam")
 	cam_l.visible = cl > 0
 	cam_l.text = "Webcam level %d: a score of %d records at %d." % [cl, Game.VID_CAM_SHOW, Game.cam_quality(Game.VID_CAM_SHOW)] if cl > 0 else ""
@@ -427,7 +468,7 @@ func _quick() -> void:
 	_best_game = ""   # no game played: nothing to keep
 	if Game.quick_record(topic, length):
 		Kit.haptic("success")
-		_show_result("Quick record: score %d, recorded at %d." % [s, Game.cam_quality(s)], s)
+		_show_result(score_text("Quick record: score %d" % s, s), s)
 	else:
 		AppWindow.no(quick_b, "Can't record now")
 	refresh_app()
@@ -473,6 +514,8 @@ func _fit_stage() -> void:
 		var n := get_parent()
 		while n != null and not (n is PcWindow):
 			n = n.get_parent()
+		if n != null and (n as PcWindow).bare:
+			return   # the app has the screen already: over its name the take would run under the cash pill
 		_frame = n as Control
 		if _frame != null:
 			stage.top_level = true
@@ -557,11 +600,17 @@ func _end_take() -> void:
 		bar.visible = true
 	if Game.record_video(topic, length, s):   # once-ok: the take's end, not a tap
 		Kit.haptic("success")
-		_show_result("Score %d%s, recorded at %d." % [s, " on Calm (%d%%)" % int(round(Data.VID_CALM_SHARE * 100.0)) if take_calm else "", Game.cam_quality(s)], s)
+		_show_result(score_text("Score %d%s" % [s, " on Calm (%d%%)" % int(round(Data.VID_CALM_SHARE * 100.0)) if take_calm else ""], s), s)
 	else:
 		var why := Game.record_block_reason()
 		Kit.toast(why if why != "" else "Can't record now")
 	refresh_app()
+
+
+static func score_text(said: String, s: int) -> String:
+	## "Score 88, recorded at 92." The second half only when the webcam lifts it.
+	var q := Game.cam_quality(s)
+	return said + (", recorded at %d." % q if q != s else ".")
 
 
 func _show_result(text: String, score: int) -> void:

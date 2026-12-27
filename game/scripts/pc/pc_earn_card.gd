@@ -123,6 +123,7 @@ func refresh() -> void:
 		PriceChip.paint(chip, PriceChip.READY)
 	elif own:
 		title_l.text = "My PC"
+		tooltip_text = ""
 		var busy := installing_text()
 		var n := apps_count()
 		sub_l.text = busy if busy != "" else "%s · %d app%s" % [Data.OS_NAME, n, "" if n == 1 else "s"]
@@ -132,7 +133,9 @@ func refresh() -> void:
 		var p := Game.pc_price()
 		var can := Game.cash >= p
 		title_l.text = "Buy a PC"
-		sub_l.text = "Shares, crypto, videos" if not Kit.desktop else "Shares, crypto, mining and videos"   # a phone: one line
+		sub_l.text = "Shares, crypto, videos"   # one line
+		if Kit.desktop:
+			tooltip_text = "Shares, crypto, mining and videos all live on it"
 		chip.text = Game.money_short(p) if can else PriceChip.wait_text(Game.money_short(p), p)
 		PriceChip.paint(chip, PriceChip.state(can))
 	var st := 2 if refund > 0.0 else int(own)

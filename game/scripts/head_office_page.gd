@@ -286,9 +286,7 @@ class DeskView extends VBoxContainer:
 	var _set := ""
 	var _icons := {}             # uid -> Icon (the table's row leads)
 	var _cells := {}             # uid -> [box, name, does]: the narrow table's two-line cell
-	var _sum: DeskPanel
-	var _owned: DeskPanel.Stat
-	var _left: DeskPanel.Stat
+	var _count: Label   # "3 of 8 owned · the rest cost £201B": in the Upgrades header
 	var _away: DeskPanel
 	var _away_val: Label
 	var _away_bar: ProgressBar
@@ -305,19 +303,9 @@ class DeskView extends VBoxContainer:
 		_list_panel = DeskPanel.new("Upgrades", true)
 		_list_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		_list_panel.tooltip_text = "Each stays until you rebirth"
-		# Summary: how many you have, and what the rest cost.
-		_sum = DeskPanel.new("Head office")
-		var g := HBoxContainer.new()
-		g.add_theme_constant_override("separation", 20)
-		_sum.body.add_child(g)
-		_owned = DeskPanel.Stat.new("Owned", "One-off upgrades bought this run")
-		_owned.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		g.add_child(_owned)
-		g.add_child(DeskUI.hairline(true))
-		_left = DeskPanel.Stat.new("The rest cost", "Every upgrade you don't own yet, together")
-		_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		g.add_child(_left)
-		_side.add_child(_sum)
+		_count = UI.label("", Kit.fs_caption(), UI.SUB_DESK)
+		DeskUI.tip(_count, "One-off upgrades bought this run, and what every one you don't own yet costs together")
+		_list_panel.header_right.add_child(_count)
 		# Away time: a ladder of steps, not a one-off.
 		_away = DeskPanel.new("Away time")
 		_away_val = UI.label("", Kit.fs_body(), UI.SUB_DESK)
@@ -377,19 +365,19 @@ class DeskView extends VBoxContainer:
 		_set = set_name
 		var cols: Array = []
 		if set_name == "full":
-			cols.append({"key": "name", "title": "Upgrade", "semibold": true, "min": 100, "tip": "Click to buy"})
-			cols.append({"key": "group", "title": "For", "width": 110})
-			cols.append({"key": "does", "title": "Effect", "min": 60, "ratio": 1.6, "tip": "What it does for you now, where it can be worked out"})
+			cols.append({"key": "name", "title": "Upgrade", "semibold": true, "min": 116, "tip": "Click to buy"})
+			cols.append({"key": "group", "title": "For", "width": 126})
+			cols.append({"key": "does", "title": "Effect", "min": 70, "ratio": 1.6, "tip": "What it does for you now, where it can be worked out"})
 		else:
 			# Narrow (the inspector): the name with what it does under it, so
 			# neither is cut short.
-			cols.append({"key": "name", "title": "Upgrade", "min": 100, "tip": "What it does for you now, worked out from your game. Click to buy"})
-		cols.append({"key": "cost", "title": "Cost", "width": 88, "align": "right"})
+			cols.append({"key": "name", "title": "Upgrade", "min": 116, "tip": "What it does for you now, worked out from your game. Click to buy"})
+		cols.append({"key": "cost", "title": "Cost", "width": 76, "align": "right"})
 		if key == "does" or key == "group":
 			key = ""
 		_table = DeskTable.new(cols, key, asc)
 		if set_name != "full":
-			_table.row_height = 54
+			_table.row_height = 60
 		_table.row_clicked.connect(func(id): HeadOfficePage._on_tap(String(id)))
 		_list_panel.body.add_child(_table)
 		refresh()
@@ -458,8 +446,7 @@ class DeskView extends VBoxContainer:
 				"sort": {"name": String(u[1]), "cost": cost if not (has or not_needed) else -1.0},
 				"colors": {"does": UI.SUB_DESK, "cost": UI.TEXT if Game.cash >= cost else UI.SUB_DESK}})
 		_table.set_rows(rows)
-		_owned.set_value("%d of %d" % [owned, Data.UPGRADES.size()])
-		_left.set_value(Game.money_short(rest) if rest > 0.0 else "Nothing left", UI.TEXT if rest > 0.0 else UI.SUB_DESK)
+		_count.text = "%d of %d owned" % [owned, Data.UPGRADES.size()] + (" · the rest cost " + Game.money_short(rest) if rest > 0.0 else "")
 		var st := Game.away_steps()
 		var hn := float(st["hours_now"])
 		var full := int(st["level"]) >= int(st["max"])

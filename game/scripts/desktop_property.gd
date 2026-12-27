@@ -141,12 +141,12 @@ func _build_desk() -> void:
 	# Upgrades still to do (the base page's table and its refresh).
 	_dk_pups = DeskPanel.new("Upgrades to do", true)
 	_dk_pups_t = DeskTable.new([
-		{"key": "name", "title": "Upgrade", "min": 120, "sortable": false},
-		{"key": "gain", "title": "Rent/h", "width": 64, "align": "right", "sortable": false, "tip": "What it adds to that home's rent an hour"},
-		{"key": "cost", "title": "Cost", "width": 64, "align": "right", "sortable": false},
+		{"key": "name", "title": "Upgrade", "min": 138, "sortable": false},
+		{"key": "gain", "title": "Rent/h", "width": 74, "align": "right", "sortable": false, "tip": "What it adds to that home's rent an hour"},
+		{"key": "cost", "title": "Cost", "width": 74, "align": "right", "sortable": false},
 	])
 	_dk_pups_more = DeskUI.button("Show all", "plain")
-	_dk_pups_more.custom_minimum_size.y = 28
+	_dk_pups_more.custom_minimum_size.y = 32
 	_dk_pups_more.pressed.connect(func():
 		_dk_pups_all = not _dk_pups_all
 		_dk_refresh_pups())
@@ -172,7 +172,7 @@ func _build_desk() -> void:
 
 
 func _make_table(w: float) -> void:
-	var level := 3 if w >= 1000.0 else (2 if w >= 820.0 else (1 if w >= 640.0 else 0))
+	var level := 3 if w >= 1120.0 else (2 if w >= 920.0 else (1 if w >= 720.0 else 0))
 	if _dk_table != null and int(_dk_table.get_meta("level", -1)) == level:
 		return
 	var key := "price"
@@ -510,9 +510,6 @@ class HomeCard extends PanelContainer:
 	var _worth: Label
 	var _pips: Control
 	var _ups: Label
-	var _line: Label
-	var _grow: Control
-	var _grow_f := -1.0
 	var _btn: Button
 	var _done := 0
 	var _base: StyleBoxFlat
@@ -596,22 +593,6 @@ class HomeCard extends PanelContainer:
 		uh.add_child(_pips)
 		_ups = UI.label("", Kit.fs_caption(), UI.sub())
 		uh.add_child(_ups)
-		# Rent growth: a thin bar from bought to fully grown, and its words.
-		var gh := HBoxContainer.new()
-		gh.add_theme_constant_override("separation", 10)
-		gh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tv.add_child(gh)
-		_grow = Control.new()
-		_grow.custom_minimum_size = Vector2(48, 4)
-		_grow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_grow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_grow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_grow.draw.connect(_draw_grow)
-		_grow.resized.connect(_grow.queue_redraw)
-		gh.add_child(_grow)
-		_line = UI.label("", Kit.fs_caption(), UI.sub())
-		_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		gh.add_child(_line)
 		Kit.watch(self)
 		_btn = DeskUI.button("", "secondary")
 		_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -643,16 +624,12 @@ class HomeCard extends PanelContainer:
 			_pips.queue_redraw()
 		_ups.text = "%d of %d upgrades" % [done, Data.IMPROVEMENTS.size()]
 		var g := Game.property_rent_growth(index)
-		var gmax := Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS
-		var f := clampf(g / maxf(gmax, 0.0001), 0.0, 1.0)
-		if absf(f - _grow_f) >= 0.002:
-			_grow_f = f
-			_grow.queue_redraw()
-		var lt := ("Rent +%d%% · Grows to %s" % [int(round(g * 100.0)), grow_word()]) if f < 0.999 else "Rent +%d%% · Fully grown" % int(round(g * 100.0))
-		if _line.text != lt:
-			_line.text = lt
-		_line.get_parent().tooltip_text = "%s\nWorth +%d%% since you bought it. Pays back in %s." % [extra, int(round(Game.property_value_growth(index) * 100.0)), UI.dur(Game.prop_payback_h(index) * 3600.0)]
-		(_line.get_parent() as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+		# How the rent grows is in the card's tooltip: the card keeps to rent, worth and upgrades.
+		var full := g >= Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS * 0.999
+		var p: Array = Data.property(index)
+		tooltip_text = "%s, %s. Click to open it.\n%s\n%sWorth +%d%% since you bought it. Pays back in %s." % [p[0], p[1],
+			("Rent +%d%%, fully grown" if full else "Rent +%d%%, grows to " + grow_word().replace("%", "%%")) % int(round(g * 100.0)),
+			extra + "\n" if extra != "" else "", int(round(Game.property_value_growth(index) * 100.0)), UI.dur(Game.prop_payback_h(index) * 3600.0)]
 		var nu := DeskProperty.next_upgrade(index)
 		if nu.is_empty():
 			_btn.text = "Every upgrade done"
@@ -687,12 +664,6 @@ class HomeCard extends PanelContainer:
 		## Where rent growth stops: "double" at +100%, else "+X%".
 		var m := Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS
 		return "double" if absf(m - 1.0) < 0.01 else "+%d%%" % int(round(m * 100.0))
-
-	func _draw_grow() -> void:
-		var w := _grow.size.x
-		var h := _grow.size.y
-		_grow.draw_rect(Rect2(0, 0, w, h), UI.track())
-		_grow.draw_rect(Rect2(0, 0, w * maxf(0.0, _grow_f), h), UI.UP if _grow_f >= 0.999 else UI.TEXT)
 
 	func _draw_pips() -> void:
 		var n := Data.IMPROVEMENTS.size()

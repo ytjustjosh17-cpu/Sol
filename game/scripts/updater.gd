@@ -399,11 +399,20 @@ func must_wait() -> bool:
 	## Tower climb and free spins wait there, and a restart ends the rest.
 	if Kit.desktop and not WebHost.on() and not _in_place:
 		return false   # nothing restarts: the file is shown in Downloads
+	if not wait_said("Update ready. Finish your %s first."):
+		return false
+	_asked = false
+	return true
+
+
+func wait_said(words: String) -> bool:
+	## True, and says `words` (%s: "round", "recording"...), while a reload or
+	## restart would lose a bet or a match (1.13: also the browser's "Reload for
+	## the computer layout").
 	var what := "round" if Lazy.casino_bet_live(get_tree()) else _playing()
 	if what == "":
 		return false
-	_asked = false
-	Kit.toast("Update ready. Finish your %s first." % what.trim_prefix("a "))
+	Kit.toast(words % what.trim_prefix("a "))
 	return true
 
 

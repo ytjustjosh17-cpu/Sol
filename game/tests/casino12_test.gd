@@ -60,6 +60,7 @@ func _run() -> void:
 		return
 	if "--short" in OS.get_cmdline_user_args():   # just the 320 x 568 check (quick to rerun)
 		await _short_phone()
+		await _forge_still()
 		print("Failures: ", fails)
 		quit(1 if fails > 0 else 0)
 		return
@@ -73,6 +74,7 @@ func _run() -> void:
 	await _round3()
 	await _round7()
 	await _short_phone()
+	await _forge_still()
 	await _wheel2()
 	await _locked_lobby()
 	print("Failures: ", fails)
@@ -1876,6 +1878,50 @@ func _short_phone() -> void:
 		await create_timer(0.3).timeout
 
 
+func _forge_still() -> void:
+	## 1.13: Sun Forge's grid never moves when a win or free spins line comes
+	## up, and Spin stays whole: upright, on its side, and on a casino night
+	## (no links row there to swap with). With --web-text the last size is a
+	## browser on a phone held sideways.
+	var g = root.get_node("Game")
+	var kit = root.get_node("Kit")
+	for it in [[Vector2i(360, 640), 1.0, false], [Vector2i(360, 640), 1.0, true], [Vector2i(320, 568), 1.3, false], [Vector2i(844, 330), 1.3, false], [Vector2i(844, 330), 1.3, true]]:
+		g.reset_game(true)
+		g.ui["guide_done"] = true
+		g.ui["text_size"] = it[1]
+		g.reduce_motion = true
+		root.size = it[0]
+		var main = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main)
+		await create_timer(1.0).timeout
+		g.unlock_all()
+		g.cash = 1.0e9
+		g.grant_node("u_casino")
+		g.buy_chips(5.0e5)
+		g.recalc()
+		if it[2]:
+			g.casino["night"] = 2
+			g.casino["night_given"] = 1000.0
+		kit.relayout()
+		main.show_page(3)
+		await create_timer(0.5).timeout
+		var fp = load("res://scripts/forge_page.gd").new()
+		main.set("_last_push_ms", -100000)
+		main.push(fp)
+		await create_timer(0.8).timeout
+		var where := "%dx%d x%.1f%s" % [it[0].x, it[0].y, it[1], " night" if it[2] else ""]
+		var rest: Rect2 = fp._grid.get_global_rect()
+		fp._say_head("TUMBLE WIN £1.2K")
+		await create_timer(0.4).timeout
+		var won: Rect2 = fp._grid.get_global_rect()
+		_ok(rest.position.distance_to(won.position) < 1.0 and (rest.size - won.size).length() < 1.0, "Sun Forge %s: a win never moves the grid (%s, then %s)" % [where, rest, won])
+		var sr: Rect2 = fp._spin_b.get_global_rect()
+		_ok(sr.end.y <= float(main._nav.get_global_rect().position.y) + 0.5 or bool(kit.rail) and sr.end.y <= fp.get_global_rect().end.y + 0.5, "Sun Forge %s: Spin is whole on screen (to %d)" % [where, int(sr.end.y)])
+		g.casino["night"] = 0
+		main.queue_free()
+		await create_timer(0.3).timeout
+
+
 func _round7_leaving() -> void:
 	var g = root.get_node("Game")
 	var kit = root.get_node("Kit")
@@ -2247,6 +2293,44 @@ func _sheet_btn(kit: Node, begins: String) -> Button:
 	return null
 
 
+func _plinko_clear() -> void:
+	## 1.13: 320 x 568 at Extra text: nothing of the last results lies over a
+	## pin, before a round and after one; a normal phone still shows "Last".
+	var g = root.get_node("Game")
+	for sz in [[320, 568, 1.3], [390, 844, 1.0]]:
+		g.ui["text_size"] = sz[2]
+		g.ui["casino_last"] = {}
+		root.size = Vector2i(sz[0], sz[1])
+		var main = load("res://scenes/main.tscn").instantiate()
+		root.add_child(main)
+		await create_timer(1.0).timeout
+		var pg = load("res://scripts/plinko_page.gd").new()
+		main.set("_last_push_ms", -100000)
+		main.push(pg)
+		await create_timer(0.8).timeout
+		for played in [false, true]:
+			if played:
+				for n in 3:
+					pg.results.add(12000.0)
+				await create_timer(0.3).timeout
+			var geo: Dictionary = pg._board._geo()
+			var over := 0
+			var shown := 0
+			for c in pg.results.get_children():
+				if not (c as Control).is_visible_in_tree():
+					continue
+				shown += 1
+				var r: Rect2 = (c as Control).get_global_rect()
+				for row in PlinkoMath.ROWS:
+					for k in row + 3:
+						over += int(r.has_point(pg._board.global_position + pg._board._peg(row, k, geo)))
+			var tag := "%dx%d, text x%.1f, %s" % [sz[0], sz[1], sz[2], "after three rounds" if played else "no rounds"]
+			_ok(over == 0, "plinko at %s: the last results lie over no pin (%d)" % [tag, over])
+			_ok(shown > 0 and (sz[0] < 390 or pg.results.get_child(0).visible), "plinko at %s: they are still there (%d)" % [tag, shown])
+		main.queue_free()
+		await create_timer(0.3).timeout
+
+
 func _round8_screens() -> void:
 	## Round 8: on a small phone sideways and in half a split screen every
 	## table has a playable height, blackjack's two rows of cards never touch,
@@ -2271,6 +2355,11 @@ func _round8_screens() -> void:
 			main.set("_last_push_ms", -100000)
 			main.push(pg)
 			await create_timer(0.8).timeout
+			if t[0] == "race" and pg.very_short():
+				# 1.13: idle, no sliver of track or blank gap above the odds.
+				var gap: float = pg._result.get_global_rect().position.y - pg.area.get_global_rect().position.y
+				_ok(not pg._track.visible and gap < 12.0 and pg._tote.get_global_rect().end.y > pg.area.get_global_rect().end.y - 2.0 or pg._track.size.y >= pg.TRACK_MIN,
+					"race at %s: the odds fill the room until a race runs (track %s, gap %.0f)" % [tag, pg._track.visible, gap])
 			if t[0] == "race" and pg.very_short():   # there the track takes the odds' place while the race runs
 				g.reduce_motion = false   # an earlier suite may leave Less motion on, and then a race ends at once
 				pg._on_go()
@@ -2293,6 +2382,7 @@ func _round8_screens() -> void:
 			await create_timer(0.5).timeout
 		main.queue_free()
 		await create_timer(0.3).timeout
+	await _plinko_clear()
 	g.ui["text_size"] = 1.0
 	root.size = Vector2i(390, 844)
 	g.grant_node("u_casino")

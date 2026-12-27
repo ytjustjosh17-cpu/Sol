@@ -270,7 +270,7 @@ static func status_line() -> String:
 	## "ABCDE-12345 · saved 5 min ago", or what to do when there is no code.
 	var l := link()
 	if l.is_empty():
-		return "Not saved to the cloud yet"
+		return WebHost.ONLY_HERE if WebHost.on() else "Not saved to the cloud yet"
 	if not conflict().is_empty():
 		return "Newer play in the cloud: choose which to keep"
 	var ago := Time.get_unix_time_from_system() - float(l["at"])

@@ -168,7 +168,9 @@ func _fit_head() -> void:
 	if _links_box == null or status == null:
 		return
 	var busy := _head.text != "" or _fs_box.visible
-	_hh.visible = not bar_tight or busy
+	# With no links row above the grid to swap with (on its side, casino
+	# night) the header keeps its room, so a win never moves the grid.
+	_hh.visible = not bar_tight or busy or beside or Game.night_active()
 	status.links_off = bar_tight and busy and not beside
 
 

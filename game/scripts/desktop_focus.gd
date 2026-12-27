@@ -5,13 +5,13 @@ extends Node
 ## never leaves focus behind (Space still taps the tower, an amount box
 ## keeps its caret). Tab turns the keyboard on: every button that answers
 ## the mouse takes focus too, Tab, Shift+Tab and the arrows move it, Enter
-## presses it, and a 1 px ring shows where it is. The first mouse press
+## presses it, and a 2 px ring shows where it is. The first mouse press
 ## turns it off again and puts every button back. Phones never make one.
 ## main.gd's key function starts it when Tab finds nothing in focus
 ## (start()); see docs/LAYOUT.md "Keys".
 
 const GROUP := "desk_key_focus"   # buttons this turned on (put back on a click)
-const RING_PAD := 2.0
+const RING_PAD := 3.0
 
 var on := false                   # the keyboard is in use: focus can move and the ring shows
 var _ring: Control
@@ -334,7 +334,7 @@ func _menu_key(menu: ContextMenu, k: InputEventKey) -> void:
 
 class Ring:
 	extends Control
-	## The keyboard's ring: 1 px of TEXT just outside the button in focus.
+	## The keyboard's ring: 2 px of TEXT just outside the button in focus.
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		visible = false

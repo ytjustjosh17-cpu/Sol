@@ -63,6 +63,7 @@ const RANGE_MIN := AssetDetail.RANGE_MIN
 const SIDE_W := 420.0         # the chart column beside the market
 const SIDE_WIDE := 460.0      # ...on a roomy page
 const TWO_MIN := 1000.0       # content this wide gets two columns
+const REINVEST_AT := 620.0    # the Market panel this wide: Reinvest dividends sits on its title line
 const HOSTED_GUTTER := 16.0   # each side, in an app window
 
 
@@ -140,7 +141,7 @@ func _build_desk() -> void:
 	if not _coins():
 		_dk_reinvest = Plain.desk_row(10)
 		_dk_reinvest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_sum_row.add_child(_dk_reinvest)
+		_sum_p.body.add_child(_dk_reinvest)   # (_arrange: on the Market's own line when it has room)
 		var rl := UI.label("Reinvest dividends", Kit.fs_secondary(), UI.TEXT)
 		rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_dk_reinvest.add_child(DeskUI.tip(rl, "Each payout buys more of the same share"))
@@ -232,30 +233,30 @@ func _market_cols(w: float) -> Array:
 	var lst := _list()
 	c.append({"key": "name", "title": "Coin" if _coins() else "Company", "min": _dk_name_w(lst) - 8.0, "ratio": 2.0, "semibold": true, "width": _dk_name_w(lst) if w >= 760.0 else 0})   # names are never cut
 	if w >= 900.0:
-		c.append({"key": "tick", "title": "Ticker", "width": 60})
+		c.append({"key": "tick", "title": "Ticker", "width": 70})
 	if not _coins() and w >= 1000.0 and _sector == "":
-		c.append({"key": "sector", "title": "Sector", "width": 84})
+		c.append({"key": "sector", "title": "Sector", "width": 96})
 	if w >= 600.0:
-		c.append({"key": "spark", "title": "7 days", "min": 60, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
-	c.append({"key": "price", "title": "Price", "width": 96 if _coins() else 88, "align": "right"})
+		c.append({"key": "spark", "title": "7 days", "min": 70, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
+	c.append({"key": "price", "title": "Price", "width": 110 if _coins() else 102, "align": "right"})
 	c.append({"key": "ch", "title": "1D", "width": ch_col_w(), "align": "right", "tip": "How far the price moved in the last day"})
 	if w >= 520.0:
 		if _coins():
 			c.append({"key": "risk", "title": "Risk", "width": _text_w("Medium 99%", 80.0), "align": "right", "tip": "How much the price typically moves in a day"})
 		else:
-			c.append({"key": "pays", "title": "Pays/day", "width": 80, "align": "right", "tip": "Dividends a day as a share of today's price, paid every hour"})
+			c.append({"key": "pays", "title": "Pays/day", "width": 92, "align": "right", "tip": "Dividends a day as a share of today's price, paid every hour"})
 	if w >= 1120.0:
-		c.append({"key": "held", "title": "Holding", "width": 84, "align": "right"})
-	c.append({"key": "val", "title": "Value", "width": 84, "align": "right", "tip": "What yours are worth now"})
+		c.append({"key": "held", "title": "Holding", "width": 96, "align": "right"})
+	c.append({"key": "val", "title": "Value", "width": 96, "align": "right", "tip": "What yours are worth now"})
 	# Drop the extras until the table fits its room (it never pushes the page wider).
 	for k in ["held", "tick", "sector", "pays", "risk", "spark", "val"]:
 		if cols_min(c) <= w:
 			break
 		c = c.filter(func(x): return String(x["key"]) != k)
-	if not _coins() and cols_min(c) > w:   # beside the inspector on a small window: a tighter price
+	if cols_min(c) > w:   # beside the inspector on a small window: a tighter price
 		for x in c:
 			if String(x["key"]) == "price":
-				x["width"] = _text_w("£9,999.99", 60.0)
+				x["width"] = _text_w("£99,999" if _coins() else "£9,999.99", 60.0)
 	return c
 
 
@@ -286,7 +287,7 @@ func _make_table(w: float) -> void:
 	var cols := _market_cols(w)
 	var sig := ""
 	for c in cols:
-		sig += String(c["key"]) + ","
+		sig += String(c["key"]) + (":%d" % int(c["width"]) if String(c["key"]) == "price" else "") + ","   # (a tighter price is a new table too)
 	if _dk_table != null and String(_dk_table.get_meta("sig", "")) == sig:
 		return
 	var key := "val"
@@ -319,8 +320,8 @@ func _make_table(w: float) -> void:
 
 
 func _build_chart() -> void:
-	## The chosen name: logo, name, price and move, the range, the chart, three
-	## figures, and the trades. Buy is the page's one main action.
+	## The chosen name: logo, name, price and move, the trades, the range, the
+	## chart and three figures. Buy is the page's one main action.
 	_chart_p = DeskPanel.new("Chart")
 	_chart_p.name = "ChartPanel"
 	var head := Plain.desk_row(12)
@@ -349,49 +350,7 @@ func _build_chart() -> void:
 	_c_move = UI.label("", Kit.fs_secondary())
 	_c_move.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pr.add_child(_c_move)
-	_c_range = Plain.DeskTabs.new(RANGES, true)
-	_c_range.tooltip_text = "Last hour, day, week or month"
-	_c_range.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_c_range.select(clampi(int(Game.ui.get("range", 1)), 0, RANGES.size() - 1))
-	_c_range.changed.connect(func(i: int):
-		Game.ui["range"] = i
-		_c_chart.set_range(RANGES[i])
-		refresh())
-	_c_chart = PriceChart.new("", RANGES[_c_range.index], true)
-	_c_chart.show_range = true
-	_c_chart.set_candles(bool(Game.ui.get("chart_candles", false)))
-	# 1.7: the four ranges and the line or candles switch on a line of their
-	# own above the chart (four ranges beside the price were too wide at 1366).
-	var rr := Plain.desk_row(8)
-	_chart_p.body.add_child(rr)
-	rr.add_child(_c_range)
-	var rgap := Control.new()
-	rgap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rr.add_child(rgap)
-	# 1.7: line or candles, beside the ranges (remembered for every chart).
-	var kb := DeskUI.button("Line" if _c_chart.candles else "Candles", "plain", "Show the price as candles or a line")
-	kb.name = "CandleSwitch"
-	kb.custom_minimum_size.y = 28
-	kb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	kb.pressed.connect(func():
-		var on := not _c_chart.candles
-		Game.ui["chart_candles"] = on
-		_c_chart.set_candles(on)
-		kb.text = "Line" if on else "Candles")
-	rr.add_child(kb)
-	_c_chart.custom_minimum_size = Vector2(0, 200)
-	_c_chart.scrub.connect(_on_chart_scrub)
-	_chart_p.body.add_child(_c_chart)
-	var figs := Plain.desk_row(16)
-	_chart_p.body.add_child(figs)
-	for i in 3:
-		var s := DeskPanel.Stat.new("", "", false, Kit.fs_body())
-		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		figs.add_child(s)
-		_c_figs.append(s)
-	_c_note = UI.label("", Kit.fs_caption(), Plain.sub_col())
-	_c_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_chart_p.body.add_child(_c_note)
+	# The trades right under the price: in sight in every window, however tall the chart is.
 	var bh := Plain.desk_row(8)
 	_chart_p.body.add_child(bh)
 	_c_buy = DeskUI.button("Buy", "primary", "Buy with your cash")
@@ -419,8 +378,51 @@ func _build_chart() -> void:
 		_c_lock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_c_lock.pressed.connect(_on_lock)
 		bh.add_child(_c_lock)
+	_c_range = Plain.DeskTabs.new(RANGES, true)
+	_c_range.tooltip_text = "Last hour, day, week or month"
+	_c_range.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_c_range.select(clampi(int(Game.ui.get("range", 1)), 0, RANGES.size() - 1))
+	_c_range.changed.connect(func(i: int):
+		Game.ui["range"] = i
+		_c_chart.set_range(RANGES[i])
+		refresh())
+	_c_chart = PriceChart.new("", RANGES[_c_range.index], true)
+	_c_chart.show_range = true
+	_c_chart.set_candles(bool(Game.ui.get("chart_candles", false)))
+	# 1.7: the four ranges and the line or candles switch on a line of their
+	# own above the chart (four ranges beside the price were too wide at 1366).
+	var rr := Plain.desk_row(8)
+	_chart_p.body.add_child(rr)
+	rr.add_child(_c_range)
+	var rgap := Control.new()
+	rgap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rr.add_child(rgap)
+	# 1.7: line or candles, beside the ranges (remembered for every chart).
+	var kb := DeskUI.button("Line" if _c_chart.candles else "Candles", "plain", "Show the price as candles or a line")
+	kb.name = "CandleSwitch"
+	kb.custom_minimum_size.y = 32
+	kb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	kb.pressed.connect(func():
+		var on := not _c_chart.candles
+		Game.ui["chart_candles"] = on
+		_c_chart.set_candles(on)
+		kb.text = "Line" if on else "Candles")
+	rr.add_child(kb)
+	_c_chart.custom_minimum_size = Vector2(0, 200)
+	_c_chart.scrub.connect(_on_chart_scrub)
+	_chart_p.body.add_child(_c_chart)
+	var figs := Plain.desk_row(16)
+	_chart_p.body.add_child(figs)
+	for i in 3:
+		var s := DeskPanel.Stat.new("", "", false, Kit.fs_body())
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		figs.add_child(s)
+		_c_figs.append(s)
+	_c_note = UI.label("", Kit.fs_caption(), Plain.sub_col())
+	_c_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_chart_p.body.add_child(_c_note)
 	_c_more = DeskUI.button("Details", "plain", "Its full page, with its news, beside this one")
-	_c_more.custom_minimum_size.y = 28
+	_c_more.custom_minimum_size.y = 32
 	_c_more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_c_more.pressed.connect(func(): _details(_sel))
 	_chart_p.header_right.add_child(_c_more)
@@ -429,14 +431,14 @@ func _build_chart() -> void:
 
 func _build_mine() -> void:
 	_mine_p = DeskPanel.new("Your coins" if _coins() else "Your shares", true)
-	var mc: Array = [{"key": "name", "title": "Name", "min": 90, "semibold": true}]
+	var mc: Array = [{"key": "name", "title": "Name", "min": 104, "semibold": true}]
 	if _coins():
-		mc.append({"key": "lock", "title": "Locked", "width": 60, "align": "right", "tip": "Coins locked to earn more (the rest are free to sell)"})
+		mc.append({"key": "lock", "title": "Locked", "width": 70, "align": "right", "tip": "Coins locked to earn more (the rest are free to sell)"})
 	else:
-		mc.append({"key": "held_d", "title": "Held", "width": 56, "align": "right", "tip": "How long you have kept it, and its hold bonus"})
-		mc.append({"key": "earn", "title": "Pays/h", "width": 60, "align": "right", "tip": "What these shares pay you an hour, bonuses included"})
-	mc.append({"key": "val", "title": "Value", "width": 68, "align": "right"})
-	mc.append({"key": "pl", "title": "Profit", "width": 76, "align": "right", "tip": "What it is worth now, less what you paid"})
+		mc.append({"key": "held_d", "title": "Held", "width": 64, "align": "right", "tip": "How long you have kept it, and its hold bonus"})
+		mc.append({"key": "earn", "title": "Pays/h", "width": 70, "align": "right", "tip": "What these shares pay you an hour, bonuses included"})
+	mc.append({"key": "val", "title": "Value", "width": 78, "align": "right"})
+	mc.append({"key": "pl", "title": "Profit", "width": 88, "align": "right", "tip": "What it is worth now, less what you paid"})
 	_mine_tbl = DeskTable.new(mc, "val", false)
 	_mine_tbl.name = "MineTable"
 	_mine_tbl.set_empty_text("No coins yet" if _coins() else "No shares yet")
@@ -454,11 +456,11 @@ func _build_stakes() -> void:
 	## Your locks: how much, the rate, what it earns, and when it opens.
 	_stake_p = DeskPanel.new("Locked to earn", true)
 	_stake_t = DeskTable.new([
-		{"key": "name", "title": "Coin", "min": 72, "semibold": true, "sortable": false},
-		{"key": "amt", "title": "Locked", "width": 68, "align": "right", "sortable": false, "tip": "What the locked coins are worth now"},
-		{"key": "rate", "title": "A day", "width": 52, "align": "right", "sortable": false, "tip": "What the lock pays a day, after the limit on all locks together"},
-		{"key": "earn", "title": "Earns", "width": 68, "align": "right", "sortable": false},
-		{"key": "open", "title": "Opens", "width": 76, "align": "right", "sortable": false},
+		{"key": "name", "title": "Coin", "min": 84, "semibold": true, "sortable": false},
+		{"key": "amt", "title": "Locked", "width": 78, "align": "right", "sortable": false, "tip": "What the locked coins are worth now"},
+		{"key": "rate", "title": "A day", "width": 60, "align": "right", "sortable": false, "tip": "What the lock pays a day, after the limit on all locks together"},
+		{"key": "earn", "title": "Earns", "width": 78, "align": "right", "sortable": false},
+		{"key": "open", "title": "Opens", "width": 88, "align": "right", "sortable": false},
 	])
 	_stake_t.selectable = false
 	_stake_t.row_clicked.connect(_pick)
@@ -477,7 +479,7 @@ func _build_news() -> void:
 	_dk_news = DeskPanel.new("News", true)
 	_dk_news_t = DeskTable.new([
 		{"key": "head", "title": "Headline", "sortable": false},
-		{"key": "move", "title": "Move", "width": 92, "align": "right", "sortable": false},
+		{"key": "move", "title": "Move", "width": 106, "align": "right", "sortable": false},
 	])
 	_dk_news_t.selectable = false
 	_dk_news_t.set_header_visible(false)
@@ -588,22 +590,24 @@ func _arrange() -> void:
 	_chart_p.visible = not Kit.pane_open
 	if _stake_t != null:
 		_stake_t.set_column_visible("amt", not two or sw >= SIDE_WIDE)
+		_stake_t.set_column_visible("rate", two or cw >= 480.0)   # beside the inspector on a small window: in the tooltip
+	if _coins() and _mine_tbl != null:
+		_mine_tbl.set_column_visible("lock", two or cw >= 460.0)   # the same: in the tooltip and "Locked" below
 	if not _coins() and _mine_tbl != null:
 		_mine_tbl.set_column_visible("held_d", not two and cw >= 460.0)   # beside the market: in the tooltip and under the chart
 		# A narrow side panel keeps the full company name (the chart shows what it pays).
-		_mine_tbl.set_column_visible("earn", not two or sw >= SIDE_WIDE)
+		_mine_tbl.set_column_visible("earn", sw >= SIDE_WIDE if two else cw >= 460.0)
 	_right.custom_minimum_size.x = sw if two else 0.0
 	_right.size_flags_horizontal = Control.SIZE_FILL if two else Control.SIZE_EXPAND_FILL
-	(_sum_stats[0].get_parent() as GridContainer).columns = 5 if cw >= 760.0 else 3
+	_fit_sum()
 	if _dk_reinvest != null:
-		# The switch beside the figures on a roomy page, else under them (so
-		# the figures keep their room).
-		var to: Control = _sum_row if cw >= 1200.0 else _sum_p.body
+		# The switch on the Market's title line when it fits there, else under the figures.
+		var mkt_w := (cw - sw - 16.0) if two else cw
+		var to: Control = _mkt.header_right if mkt_w >= REINVEST_AT else _sum_p.body
 		if _dk_reinvest.get_parent() != to:
 			_dk_reinvest.get_parent().remove_child(_dk_reinvest)
 			to.add_child(_dk_reinvest)
-			if to == _sum_p.body:
-				to.move_child(_dk_reinvest, 1)
+			to.move_child(_dk_reinvest, 1 if to == _sum_p.body else 0)
 	if int(two) != _cols2:
 		_cols2 = int(two)
 		_split.vertical = not two
@@ -628,15 +632,17 @@ func _arrange() -> void:
 	# say so, and one click goes there.
 	if hosted() and not two:
 		if _mkt_cue == null:
-			_mkt_cue = DeskUI.button("Market below: pick a name", "plain", "Go to the list of names to pick from")
+			_mkt_cue = DeskUI.button("Market below", "plain", "Go to the list of names to pick from")
 			_mkt_cue.name = "MarketCue"
 			_mkt_cue.pressed.connect(func():
 				if scroll != null and is_instance_valid(_mkt):
 					scroll.ensure_control_visible(_mkt)
 					scroll.scroll_vertical = int(_mkt.global_position.y - scroll.global_position.y + scroll.scroll_vertical - 8.0))
-		if _mkt_cue.get_parent() != _right:
-			_right.add_child(_mkt_cue)
-		_right.move_child(_mkt_cue, 0)
+			# On the chart's own title line, before Details: no row of its own.
+			_mkt_cue.custom_minimum_size.y = 32
+			_mkt_cue.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_chart_p.header_right.add_child(_mkt_cue)
+			_chart_p.header_right.move_child(_mkt_cue, 0)
 	if _mkt_cue != null:
 		_mkt_cue.visible = hosted() and not two and not Kit.pane_open   # a name's page is open: the chart is away, the list is next
 	var mw := (cw - sw - 16.0) if two else cw
@@ -649,6 +655,18 @@ func _arrange() -> void:
 			_filter_box.visible = fits
 			_sector_pill.visible = not fits
 		refresh()
+
+
+func _fit_sum() -> void:
+	## The figures on one line: a column for each one shown, so none is left
+	## alone on a second row. (A narrow page: three a row.)
+	var g := _sum_stats[0].get_parent() as GridContainer
+	var n := 0
+	for st in g.get_children():
+		n += 1 if (st as Control).visible else 0
+	var cols := maxi(1, n) if _content_w() >= 760.0 else 3
+	if g.columns != cols:
+		g.columns = cols
 
 
 func _dress_hosted() -> void:
@@ -707,11 +725,19 @@ func _refresh_share_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(0, "My shares", Game.money(v), "What all your shares are worth at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Dividends", UI.per_h(dph), "Paid on the hour. Next in %s.%s" % [UI.dur(Game.next_dividend_in()), ("\n" + div_cap_note()) if div_capped() else ""])
-	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Game.CUR + "0", "Every dividend your shares have paid")
-	(_dk_stats[4] as Control).visible = paid_out >= 0.01   # a zero says nothing
+	# What they have paid and the hold bonus are in the tooltip: one line of figures.
+	var tip := "Paid on the hour. Next in %s." % UI.dur(Game.next_dividend_in())
+	if paid_out >= 0.01:
+		tip += "\nPaid so far: %s" % Plain.money(paid_out)
+	var best := 0.0
+	for sym in Game.shares.keys():
+		best = maxf(best, Game.hold_bonus(sym))
+	if AssetDetail.bonus_text(best) != AssetDetail.bonus_text(0.0):
+		tip += "\nBest hold bonus: %s. %s (full after %s)." % [AssetDetail.bonus_text(best), AssetDetail.hold_rule(), UI.dur(Data.SHARE_HOLD_DAYS * 86400.0)]
+	_dk_stat(3, "Dividends", UI.per_h(dph), tip + (("\n" + div_cap_note()) if div_capped() else ""))
+	(_dk_stats[4] as Control).visible = false
 	_dk_reinvest.visible = dph > 0.0
-	# The bonus rules sit in the Sector bonus and Best hold bonus tooltips;
+	# The bonus rules sit in the Sector bonus and Dividends tooltips;
 	# the line shows only the dividend cap, or a start hint with no shares.
 	var cap := div_cap_note()
 	_dk_hint.text = cap if cap != "" else ("Shares pay every hour. Pick one, then Buy." if Game.shares.is_empty() else "")
@@ -743,11 +769,6 @@ func _extra_stats() -> Array:
 		var zero := AssetDetail.bonus_text(0.0)   # a bonus shows once it reads as more than nothing
 		if AssetDetail.bonus_text(pb) != zero:
 			out.append(["Sector bonus", "%s · %d sector%s" % [AssetDetail.bonus_text(pb), secs.size(), "" if secs.size() == 1 else "s"], tip])
-		var best := 0.0
-		for sym in Game.shares.keys():
-			best = maxf(best, Game.hold_bonus(sym))
-		if AssetDetail.bonus_text(best) != zero:
-			out.append(["Best hold bonus", AssetDetail.bonus_text(best), "Hold bonus: %s (full after %s)." % [AssetDetail.hold_rule(), UI.dur(Data.SHARE_HOLD_DAYS * 86400.0)]])
 	elif _coins():
 		var room := Game.stake_room_left()
 		out.append([AssetDetail.LOCK_LEFT, UI.per_h(room) if room > 0.0 else "None left", AssetDetail.lock_left_tip()])
@@ -770,6 +791,7 @@ func _refresh_extra() -> void:
 			st.cap.text = String(ex[i][0])
 			st.set_value(String(ex[i][1]))
 			st.tooltip_text = String(ex[i][2])
+	_fit_sum()
 
 
 func _held_text(sym: String) -> String:
@@ -934,6 +956,7 @@ func _refresh_mine() -> void:
 		if paid > 0.0:
 			tip += "\nPaid " + Plain.money(paid)
 		if not _coins():
+			tip += "\nPays %s" % UI.per_h(free * Game.dividend_rate(sym))
 			tip += "\nHeld %s: hold bonus %s" % [UI.dur(Game.share_held_days(sym) * 86400.0), AssetDetail.bonus_text(Game.hold_bonus(sym))]
 		rows.append({"id": sym, "lead": _dk_lead("y", sym), "tip": tip,
 			"cells": cells, "sort": _dk_sort("y:" + sym, sort),
@@ -975,7 +998,7 @@ func _refresh_stakes() -> void:
 			var b: Button = _unlock_btns.get(sym, null)
 			if b == null or not is_instance_valid(b):
 				b = DeskUI.button("Unlock", "secondary", "Free them to sell or convert")
-				b.custom_minimum_size = Vector2(72, 28)
+				b.custom_minimum_size = Vector2(80, 32)
 				b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				var s := sym
 				b.pressed.connect(func():
@@ -984,7 +1007,7 @@ func _refresh_stakes() -> void:
 						Game.flush_changes())
 				_unlock_btns[sym] = b
 			open_cell = b
-		rows.append({"id": sym, "lead": _dk_lead("s", sym), "tip": "%s %s locked, worth %s. Earns %s, opens %s.\nEarns its value again in coins in about %s (price moves aside)." % [qty_short(q), sym, Plain.money(q * Game.price(sym)), UI.per_h(earn), ("in " + UI.dur(left)) if left > 0.0 else "now", UI.dur(Game.stake_payback_days(sym) * 86400.0) if Game.stake_payback_days(sym) != INF else "never"],
+		rows.append({"id": sym, "lead": _dk_lead("s", sym), "tip": "%s %s locked, worth %s. Earns %s (%s a day), opens %s.\nEarns its value again in coins in about %s (price moves aside)." % [qty_short(q), sym, Plain.money(q * Game.price(sym)), UI.per_h(earn), AssetDetail.pct_text(Game.stake_rate_day(sym)), ("in " + UI.dur(left)) if left > 0.0 else "now", UI.dur(Game.stake_payback_days(sym) * 86400.0) if Game.stake_payback_days(sym) != INF else "never"],
 			"cells": {"name": c[1], "amt": Plain.money(q * Game.price(sym)), "rate": AssetDetail.pct_text(Game.stake_rate_day(sym)), "earn": UI.per_h(earn), "open": open_cell},
 			"colors": {"earn": UI.TEXT, "open": Plain.sub_col()}})
 	_stake_t.set_rows(rows)

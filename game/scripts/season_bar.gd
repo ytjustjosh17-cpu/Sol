@@ -103,6 +103,6 @@ func _draw() -> void:
 			draw_arc(Vector2(x, y), 7.0, 0.0, TAU, 24, UI.TEXT if nxt else UI.TRACK, 2.0, true)
 		var f: Font = UI.SEMI if nxt else UI.REG
 		var t := str(int(m["pts"]))
-		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x
 		var tx := clampf(x - tw * 0.5, 0.0, size.x - tw)
-		draw_string(f, Vector2(tx, y + 30.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.TEXT if lit or nxt else UI.SUB)
+		draw_string(f, Vector2(tx, y + 30.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption(), UI.TEXT if lit or nxt else UI.SUB)

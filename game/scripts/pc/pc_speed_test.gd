@@ -16,7 +16,7 @@ var cols: BoxContainer   # a phone or tablet: the dial beside the rest on a low,
 
 func _init() -> void:
 	super()
-	pref_size = Vector2(400, 480)
+	pref_size = Vector2(400, 520)
 
 
 func build_app() -> void:

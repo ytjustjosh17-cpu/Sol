@@ -282,7 +282,7 @@ func _build_desk() -> void:
 
 
 func _d_fit() -> void:
-	var want := "full" if _d_panel.size.x >= 470.0 else "small"
+	var want := "full" if _d_panel.size.x >= 530.0 else "small"
 	if want != _d_set:
 		_d_set = want
 		_d_make.call_deferred(want)
@@ -296,11 +296,11 @@ func _d_make(set_name: String) -> void:
 		asc = _d_table.sort_asc
 		_d_table.queue_free()
 	_d_set = set_name
-	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 100, "tip": "Click to open one; a name is picked for you"},
-		{"key": "cost", "title": "Cost", "width": 76, "align": "right", "tip": "What it costs to open"},
-		{"key": "inc", "title": "Income/h", "width": 92, "align": "right", "tip": "What it earns an hour once open, every bonus in"}]
+	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 116, "tip": "Click to open one; a name is picked for you"},
+		{"key": "cost", "title": "Cost", "width": 88, "align": "right", "tip": "What it costs to open"},
+		{"key": "inc", "title": "Income/h", "width": 106, "align": "right", "tip": "What it earns an hour once open, every bonus in"}]
 	if set_name == "full":
-		cols.append({"key": "pay", "title": "Payback, %d units" % Data.UNITS_PER_STAGE, "width": 130, "align": "right", "tip": "How long it takes to pay for itself with its first %d units, as Compare says it" % Data.UNITS_PER_STAGE})
+		cols.append({"key": "pay", "title": "Payback, %d units" % Data.UNITS_PER_STAGE, "width": 150, "align": "right", "tip": "How long it takes to pay for itself with its first %d units, as Compare says it" % Data.UNITS_PER_STAGE})
 	if key == "pay" and set_name != "full":
 		key = "cost"
 		asc = true

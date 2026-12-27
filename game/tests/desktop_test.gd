@@ -41,7 +41,7 @@ extends SceneTree
 
 const DESK_STRICT := true
 ## Review 1's content rule (every section starts at the same left edge and
-## stops at Kit.DESK_CONTENT_MAX) and the 12 px text floor. They warn until
+## stops at Kit.DESK_CONTENT_MAX) and the 14 px text floor. They warn until
 ## every page has dropped its own centring and small sizes; then turn on.
 const ONE_EDGE_STRICT := true
 const TEXT_FLOOR_STRICT := true
@@ -54,7 +54,7 @@ const EDGE_1366_STRICT := true
 ## not the shell's file) and keeps no gutter yet. Turn off once it does.
 const EDGE_REBIRTH_PENDING := true
 const EDGE_GAP := 12.0         # the least room a section page keeps before the inspector
-const TEXT_MIN := 13
+const TEXT_MIN := 14
 const MIN_CLICK := 28.0        # desktop: a mouse, not a thumb (phones keep 48)
 const MIN_WINDOW := Vector2(1024, 640)
 const PORT_SPAN := 0.60        # the bulk of the page spans at least this share of the window width
@@ -988,6 +988,8 @@ func _horizon_band() -> void:
 	## Settings and Profile (title 40, the sun rising with the game done),
 	## none on a page hosted in Profile; and those pages end near the
 	## window's foot at 1920 x 1080 instead of leaving half of it empty.
+	## 1.13: 72 high, not 120, and only Profile (88) says the share in words,
+	## once: the title, the line and the roofs keep clear of each other.
 	await _close_all()
 	await _set_size(_dev("desk-1920"))
 	var missing: Array = []
@@ -998,14 +1000,26 @@ func _horizon_band() -> void:
 		var p = main._pages[i]
 		var band: HorizonBand = (p as Node).get_node_or_null("HorizonBand") as HorizonBand
 		var title_ok: bool = p._title_label != null and p._title_label.get_theme_font_size("font_size") == HorizonBand.TITLE_SIZE
-		if band == null or not band.is_visible_in_tree() or not title_ok or not band.line.text.begins_with("%d%%" % int(floor(clampf(g.completion(), 0.0, 1.0) * 100.0))):
+		var share := "%d%% of the game done" % int(floor(clampf(g.completion(), 0.0, 1.0) * 100.0))
+		var said := 0
+		for n in (p as Node).find_children("*", "Label", true, false):
+			var t: String = (n as Label).text
+			if (n as Label).is_visible_in_tree() and (t.contains("of the game done") or t == "Done this run"):
+				said += 1
+		if band == null or not band.is_visible_in_tree() or not title_ok or absf(band.done - clampf(g.completion(), 0.0, 1.0)) > 0.001 \
+				or absf(band.size.y - (HorizonBand.H_LINE if i == 4 else HorizonBand.H)) > 0.5:
 			missing.append(main._tab_name(i))
-	_ok(missing.is_empty(), "Goals, Stats, Settings and Profile have the horizon band, a 40 title and the game done line %s" % str(missing))
+		elif said != (1 if i == 4 else 0) or (i == 4 and band.line.text != share):
+			missing.append("%s says the game done %d times" % [main._tab_name(i), said])
+		elif band.strip().end.y > band.size.y or (band.line != null and band.line.position.y + band.line.size.y * 0.8 > band.strip().end.y - Art.horizon_roof(band.strip()) + 0.5):
+			missing.append("%s: the roofs run into the line" % main._tab_name(i))
+	_ok(missing.is_empty(), "Goals, Stats, Settings and Profile have the horizon band and a 40 title; only Profile says the game done, once %s" % str(missing))
+	_ok(HorizonBand.H <= 72.0 and HorizonBand.H_LINE <= 88.0, "the band stays short (%d, %d with the line)" % [int(HorizonBand.H), int(HorizonBand.H_LINE)])
 	main._open_profile_view("rivals")
 	await _settle(0.3)
 	var rp = main.page(4).get("_hosted")
 	_ok(rp is RivalsPage and (rp as Node).get_node_or_null("HorizonBand") == null, "a page hosted in Profile has no band of its own")
-	var strip := Rect2(0, 60, 1000, 52)
+	var strip: Rect2 = (main._pages[5].get_node("HorizonBand") as HorizonBand).strip()   # Goals' own
 	var s0 := Art.horizon_sun(strip, 600.0, 0.0, HorizonBand.SUN_R)
 	var s1 := Art.horizon_sun(strip, 600.0, 1.0, HorizonBand.SUN_R)
 	var roof := strip.end.y - Art.horizon_roof(strip)
@@ -1140,7 +1154,7 @@ func _page_edges(where: String) -> Array:
 
 func _one_edge() -> void:
 	## Review 1: one left edge and one content width for every section, at
-	## 1920 and 2560, and no text under 13 px on any section.
+	## 1920 and 2560, and no text under 14 px on any section.
 	var bad: Array = []
 	var small: Array = []
 	for dn in ["desk-1920", "desk-2560"]:
@@ -1182,11 +1196,11 @@ func _one_edge() -> void:
 			g.biz["shop"]["ups"] = 1
 			insp.refresh()
 			var up_ready: bool = bool(g.biz_up_next("shop")["ready"])
-			_ok(up_ready == (fold_stage > 1) and insp._d_up_table.visible == up_ready and insp._d_up_all.visible == not up_ready, "company panel at stage %d: the steps show only when one can be bought" % fold_stage)
-			if not up_ready:
-				insp._d_up_all.pressed.emit()
-				_ok(insp._d_up_table.visible, "Show all steps opens them")
-				insp._d_up_all.pressed.emit()
+			# 1.13: the next step's name and one fact, always; the whole table behind its button.
+			_ok(up_ready == (fold_stage > 1) and not insp._d_up_table.visible and insp._d_up_all.visible and insp._up_name.is_visible_in_tree() and insp._up_name.text == String(g.biz_up_next("shop")["name"]), "company panel at stage %d: the next step only (%s)" % [fold_stage, insp._up_name.text])
+			insp._d_up_all.pressed.emit()
+			_ok(insp._d_up_table.visible, "Show all steps opens them")
+			insp._d_up_all.pressed.emit()
 		g.biz["shop"] = fold_keep
 		insp.refresh()
 	else:
@@ -1427,7 +1441,7 @@ func _smart_spend_desk() -> void:
 	var c0: float = g.cash
 	await _click(sb.get_global_rect().get_center())
 	await _settle(0.3)
-	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c0, "Earn: the first click on Spend smart opens its settings and spends nothing")
+	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Spend smart" and g.cash >= c0, "Earn: the first click on Spend smart opens its settings and spends nothing")
 	await _close_all()
 	await _settle(0.6)   # the sheet slides away first
 	var rp: Vector2 = sb.get_global_rect().get_center()
@@ -1437,7 +1451,7 @@ func _smart_spend_desk() -> void:
 	await process_frame
 	_mouse_button(rp, MOUSE_BUTTON_RIGHT, false)
 	await _settle(0.3)
-	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c0, "Earn: right-click on Spend smart opens its settings")
+	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Spend smart" and g.cash >= c0, "Earn: right-click on Spend smart opens its settings")
 	await _close_all()
 	await _settle(0.6)
 	await _click(gear.get_global_rect().get_center())
@@ -2459,6 +2473,29 @@ func _desk_words() -> void:
 	await _settle(0.1)
 
 
+func _rebirth_cards() -> void:
+	## 1.13: Rebirth's column is two cards. The picked node takes the Rebirth
+	## card's place, its X brings that back, and the states' key is on the map.
+	await _close_all()
+	await _set_size(_dev("desk-1366"))
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(14)
+	await _settle(0.4)
+	var rp = main._pages[14]
+	var cards := func() -> Array:
+		return rp._d_side.get_children().filter(func(c): return c is DeskPanel and c.visible).map(func(c): return c.title_l.text)
+	_ok(cards.call() == ["Rebirth", "Branches"], "Rebirth's column is two cards (%s)" % str(cards.call()))
+	var id := String(RebirthTree.nodes()[1]["id"])
+	rp._on_node(id)
+	await _settle(0.1)
+	_ok(cards.call() == [String(RebirthTree.node(id)["name"]), "Branches"], "a picked node takes the Rebirth card's place (%s)" % str(cards.call()))
+	var shut: Button = rp._d_np.header_right.get_child(0)
+	await _click(shut.get_global_rect().get_center())
+	_ok(cards.call() == ["Rebirth", "Branches"], "its X brings the Rebirth card back (%s)" % str(cards.call()))
+	_ok(rp.find_children("*", "", true, false).any(func(c): return c is RebirthPage.KeyBar and c.is_visible_in_tree()), "the key stands under the map")
+	await _close_all()
+
+
 func _edge_1366() -> void:
 	## Review 2: at 1366 x 768 with the inspector open, nothing on the
 	## section page runs under the inspector and nothing in the inspector
@@ -2557,6 +2594,85 @@ func _edge_1366() -> void:
 	for x in bad.slice(0, 40):
 		print("  ", x)
 	_rule(EDGE_1366_STRICT, bad.is_empty(), "at 1366 with the inspector open nothing passes the inspector's edge or the window's (%d found)" % bad.size())
+
+
+func _inspector_113() -> void:
+	## 1.13: the bigger text still fits the two smallest windows (1024 x 640
+	## and 1093 x 614 units): no table or panel in the inspector, nor the
+	## page beside it, runs past its edge, and no table name is cut there.
+	var bad: Array = []
+	var g_cash: float = g.cash
+	g.cash = 5.0e7
+	var bought := false
+	if not g.prop_owned(1):
+		bought = g.buy_property(1)
+	g.cash = g_cash
+	for dn in ["desk-1024", "desk-1366-125"]:
+		await _close_all()
+		await _set_size(_dev(dn))
+		for c in [
+			[1, "the mergers", func(): return MergersPage.new()],
+			[1, "head office", func(): return HeadOfficePage.new()],
+			[1, "a new company", func(): return StartBusinessPage.new()],
+			[1, "Compare", func(): return ComparePage.new()],
+			[1, "a company", func(): return BusinessDetail.new("shop")],
+			[2, "a home", func(): return PropertyDetail.new(1)],
+			[2, "a coin", func(): return AssetDetail.new("coin", "SHIB")],
+			[2, "the news", func(): return NewsPage.new()],
+			[3, "a collection", func(): return ItemsPage.CollectionPage.new("watches")]]:
+			await _close_all()
+			main.show_page(int(c[0]))
+			await _settle(0.1)
+			await _push((c[2] as Callable).call())
+			await _settle(0.25)
+			var where := "%s, %s" % [dn, c[1]]
+			if not bool(kit.pane_open):
+				bad.append(where + ": no inspector")
+				continue
+			var sec: Control = main._pages[main._current]
+			bad.append_array(_past_edge(where + ", the page beside it", [sec], _content().get_global_rect().end.x - EDGE_GAP))
+			bad.append_array(_past_edge(where, [main._stack[-1]], minf(_view().x, (main._pane as Control).get_global_rect().end.x)))
+			if String(c[1]) == "the mergers":   # each merger's own list of needs, inside the inspector's margin
+				var side: Control = null
+				for q in (main._stack[-1] as Control).find_children("*", "", true, false):
+					if q.get("_chosen") != null and q.has_method("refresh"):
+						side = q
+				if side == null:
+					bad.append(where + ": no merger panel")
+				else:
+					for m in Data.MERGERS:
+						side.set("_chosen", String(m["id"]))
+						side.call("refresh")
+						await _settle(0.1)
+						bad.append_array(_past_edge("%s, %s" % [where, m["id"]], [side], (main._pane as Control).get_global_rect().end.x - 12.0))
+			for t in (main._stack[-1] as Control).find_children("*", "DeskTable", true, false):
+				for l in (t as Control).find_children("*", "Label", true, false):
+					var lb := l as Label
+					if lb.is_visible_in_tree() and lb.autowrap_mode == TextServer.AUTOWRAP_OFF and lb.text != "" \
+							and lb.get_theme_font("font").get_string_size(lb.text, HORIZONTAL_ALIGNMENT_LEFT, -1, lb.get_theme_font_size("font_size")).x > lb.size.x + 1.0:
+						bad.append("%s: cut off '%s'" % [where, lb.text])
+		await _close_all()
+		main.tab_request(4)
+		await _settle(0.2)
+		main.page(4).open_view("rivals")
+		await _settle(0.3)
+		bad.append_array(_past_edge(dn + ", Rivals", [main._pages[4]], _view().x - EDGE_GAP))
+		for rp in main._pages[4].find_children("*", "", true, false):
+			if rp is RivalsPage.Podium and (rp as Control).is_visible_in_tree():
+				for col in rp._cols:
+					var nm := col[2] as Label
+					for w in nm.text.split(" "):
+						if nm.get_theme_font("font").get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, nm.get_theme_font_size("font_size")).x > nm.size.x + 0.5:
+							bad.append("%s, Top three: '%s' breaks inside the word" % [dn, w])
+		main.page(4).open_view("overview")
+		await _settle(0.1)
+	await _close_all()
+	for x in bad.slice(0, 30):
+		print("  ", x)
+	_ok(bad.is_empty(), "at 1024 x 640 and 1093 x 614 nothing beside or in the inspector passes its edge, and no table name is cut (%d found)" % bad.size())
+	if bought:
+		g.sell_property(1)
+		g.cash = g_cash
 
 
 func _past_edge(where: String, roots: Array, edge: float) -> Array:
@@ -2743,9 +2859,50 @@ func _settings_14() -> void:
 	await _close_all()
 
 
+func _sizes_113() -> void:
+	## 1.13: the computer's sizes. No text token is under 14 and body is 16;
+	## rows and controls hold their text; the focus ring is 2 px; the status
+	## bar's cash stands clear of the bar's edge, with no box round it.
+	var fonts := {"secondary": kit.fs_secondary(), "caption": kit.fs_caption(), "body": kit.fs_body(), "section": kit.fs_section(), "figure": kit.fs_figure(),
+		"title": kit.fs_title(), "least": UI.DESK_TEXT_MIN, "label asked for 9": UI.label("x", 9).get_theme_font_size("font_size"),
+		"tooltip": root.theme.get_font_size("font_size", "TooltipLabel") if root.theme != null else 0}
+	var under := fonts.keys().filter(func(k): return int(fonts[k]) < 14)
+	_ok(under.is_empty() and kit.fs_body() == 16, "no computer text token is under 14 and body text is 16 (%s)" % str(fonts))
+	_ok(kit.fs_section() > kit.fs_body() and kit.fs_figure() == 28, "a section title is a step over the body (%d), a figure 28 (%d)" % [kit.fs_section(), kit.fs_figure()])
+	_ok(kit.row_h() == 44 and kit.row_h(true) == 52 and kit.ctrl_h() == 36 and kit.primary_h() == 40,
+		"rows are 44 and 52, controls 36 and 40 (%d, %d, %d, %d)" % [kit.row_h(), kit.row_h(true), kit.ctrl_h(), kit.primary_h()])
+	var ring := UI.focus_ring(8)
+	_ok(ring.border_width_top == 2 and ring.border_width_left == 2 and ring.border_color.a > 0.99, "the keyboard focus ring is 2 px and solid (%d, %.2f)" % [ring.border_width_top, ring.border_color.a])
+	var sb = _sidebar()
+	var tb = _status_bar()
+	if sb == null or tb == null:
+		_ok(false, "a sidebar and a status bar to measure")
+		return
+	# Sidebar rows: 40 where all of them fit, less on a short window, never under 30.
+	var hs: Array = []
+	for dn in ["desk-1920", "desk-1366", "desk-1024", "desk-1366-125"]:
+		await _set_size(_dev(dn))
+		await _settle(0.1)
+		hs.append(int((sb.call("button", 0) as Control).size.y))
+	_ok(hs[0] == 40 and hs[1] == 40 and hs[2] >= 32 and hs[3] >= 30, "sidebar rows are 40 high at 1080 and 768, and as tall as fits at 640 and 614 (%s)" % str(hs))
+	await _close_all()
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(1)
+	await _settle(0.3)
+	var v: Label = (tb.get("cash") as DeskPanel.Stat).val
+	var f: Font = v.get_theme_font("font")
+	var fs := v.get_theme_font_size("font_size")
+	var base := v.get_global_rect().position.y + f.get_ascent(fs)   # the digits stand on this line
+	var cap: Label = (tb.get("cash") as DeskPanel.Stat).cap
+	var cap_base := cap.get_global_rect().position.y + cap.get_theme_font("font").get_ascent(cap.get_theme_font_size("font_size"))
+	var bar := (tb as Control).get_global_rect()
+	_ok(base - 0.72 * fs - cap_base >= 4.0 and bar.end.y - base >= 10.0, "the status bar's cash has room round it (%d under its name, %d over the bar's edge)" % [int(base - 0.72 * fs - cap_base), int(bar.end.y - base)])
+	_ok((tb.get("cash_block") as Control).get_theme_stylebox("panel") is StyleBoxEmpty, "and no box round it")
+
+
 func _cash_first() -> void:
-	## Cash is the first thing on the status bar, in its own panel with
-	## income beside it, and its figure is the biggest text on the bar.
+	## Cash is the first thing on the status bar, with income beside
+	## it, and its figure is the biggest text on the bar.
 	var tb = _status_bar()
 	if tb == null:
 		_ok(false, "a status bar to check")
@@ -3141,7 +3298,39 @@ func _review_keys() -> void:
 	_ok(f1 and q, "F1 and ? open the key sheet (F1 %s, ? %s)" % [f1, q])
 	var earn: Control = main._pages[0]
 	var ak = earn.find_child("AllKeys", true, false)
-	_ok(ak != null and (ak as Control).is_visible_in_tree(), "Earn's Recent list keeps a Keys button whatever it holds")
+	_ok(ak != null and (ak as Control).is_visible_in_tree(), "Earn keeps its Keys button")
+	main.show_page(4)
+	await _settle(0.4)
+	var bar_n: Node = main.find_child("CashBlock", true, false)
+	var cash_cap: Label = (bar_n.find_child("Cash", true, false) as DeskPanel.Stat).cap
+	var inc_cap: Label = (bar_n.find_child("Income", true, false) as DeskPanel.Stat).cap
+	_ok(cash_cap.is_visible_in_tree() and absf(cash_cap.global_position.y - inc_cap.global_position.y) <= 0.5, "the bar: Cash sits level with Income (%s, %s)" % [cash_cap.global_position.y, inc_cap.global_position.y])
+	main.show_page(0)
+	await _settle(0.4)
+	# 1.13: no key list on Earn (Settings > Keys has it), Recent only with
+	# something in it, and one row for everything there is to claim.
+	var elog: Control = earn._dk_log
+	elog.clear()
+	_ok(not elog.visible and not " | ".join(PackedStringArray(_texts([earn]).map(func(t): return String(t)))).contains("Sections"), "Earn: no key list, and an empty Recent is not there")
+	elog.add("claim", "Something")
+	elog.render()
+	_ok(elog.visible, "Earn: Recent shows with its first line")
+	var rw0: Array = g.rewards.duplicate(true)
+	g.rewards = []
+	for i in 7:
+		g.add_reward("one_row_%d" % i, "goal", "Goal %d" % i, 100.0 * float(i + 1))
+	g.away_unseen = false
+	g.flush_changes()
+	await _settle(0.7)
+	var cl: Node = earn._dk_claims
+	var rows: Array = cl._card.get_children().filter(func(c): return c is Row and not c.is_queued_for_deletion())
+	_ok(rows.size() == 1 and rows[0].title_l.text == "7 rewards" and rows[0].sub_l.text.contains(g.money_short(2800.0)) and not earn._dk_next.visible, "Earn: one row for 7 rewards, with their total, said once (%d rows, %s, %s)" % [rows.size(), rows[0].title_l.text if not rows.is_empty() else "-", rows[0].sub_l.text if not rows.is_empty() else "-"])
+	var c_cl: float = g.cash
+	if not rows.is_empty():
+		rows[0].pressed.emit()
+	_ok(g.rewards.is_empty() and g.cash - c_cl >= 2799.0, "Earn: one click claims all seven (%s)" % g.money_short(g.cash - c_cl))
+	g.rewards = rw0
+	g.flush_changes()
 	# Settings: five tabs, the Keys tab is the one list.
 	main.set("_last_tab_ms", -100000)
 	main.tab_request(7)
@@ -3313,10 +3502,24 @@ func _review_tidy() -> void:
 		g.recalc()
 		bp.refresh()
 		_ok(bp._d_svc_btn.visible == worn and g.needs_service().is_empty() != worn, "Service all shows only when a company needs it (%d need it)" % g.needs_service().size())
-	var total := 0.0
+	# 1.13: each company's share of the income is in its row's tooltip, not a column.
+	var in_tip := true
 	for id in g.biz.keys():
-		total += float(bp._d_row(String(id))["sort"]["share"])
-	_ok(BusinessPage._desk_columns("full").any(func(c): return c["key"] == "share") and absf(total - 1.0) < 0.001, "the Share column adds up to all company income (%.3f)" % total)
+		in_tip = in_tip and (g.biz_income(String(id)) <= 0.0 or String(bp._d_row(String(id)).get("tip", "")).contains("% of company income"))
+	_ok(in_tip and not BusinessPage._desk_columns("full").any(func(c): return c["key"] in ["share", "type"]), "the table drops Type and Share; the tooltip keeps the share")
+	# A new player's Business has no empty chart.
+	var biz_was: Dictionary = g.biz
+	g.biz = {}
+	g.recalc()
+	bp.refresh()
+	await _settle(0.1)
+	var spare_c = bp.find_child("SpareChart", true, false)
+	_ok(spare_c != null and not (spare_c as Control).is_visible_in_tree(), "no companies: no empty chart")
+	g.biz = biz_was
+	g.recalc()
+	bp.refresh()
+	# Compare's words for demand, from the game's own tag.
+	_ok(ComparePage.demand_words("In demand") == "Earning more" and ComparePage.demand_words("Quiet") == "Earning less", "demand reads Earning more or less")
 	# Items: the Casino card only for a free night, while the section is shut.
 	main.show_page(3)
 	await _settle(0.2)
@@ -3346,7 +3549,9 @@ func _review_tidy() -> void:
 	g.shares["NRV"]["held"] = Data.SHARE_HOLD_DAYS * 86400.0
 	g.counters["dividends_earned"] = 500.0
 	dm.refresh()
-	_ok(dm._dk_stats[4].visible and caps.call().has("Best hold bonus"), "each figure shows once it is more than zero (hold %.3f, %s)" % [g.hold_bonus("NRV"), str(caps.call())])
+	var div_tip: String = dm._dk_stats[3].tooltip_text
+	_ok(not dm._dk_stats[4].visible and div_tip.contains("Paid so far: ") and div_tip.contains("Best hold bonus: "), "paid so far and the hold bonus are in the Dividends tooltip (%s)" % div_tip.c_escape())
+	_ok(dm._c_buy.get_parent().get_parent() == dm._c_chart.get_parent() and dm._c_buy.get_parent().get_index() < dm._c_chart.get_index(), "Buy sits above the chart")
 	await _close_all()
 	for f in snap.keys():
 		g.set(f, snap[f])
@@ -3553,9 +3758,12 @@ func _run() -> void:
 	await _desk_words()
 	await _dur_scan()
 	await _edge_1366()
+	await _rebirth_cards()
 	await _sidebar_14()
 	await _switch_crisp()
 	await _settings_14()
+	await _sizes_113()
+	await _inspector_113()
 	_cash_first()
 	await _earn_hero()
 	await _fx_meshes()

@@ -2,10 +2,11 @@ class_name PcMiner
 extends AppWindow
 ## Crypto Miner: the mining room. Graphics cards stand on shelves, each with
 ## a glowing strip and two fans (faster when the PC runs hot); a block
-## counter ticks up, and a small "+0.002 BTC" rises off a card with each
-## block. Under it the numbers the game pays (hash rate, the power taken off,
-## what you really get an hour), the coin they dig (a list to change it),
-## Auto-sell, and why mining can't grow (the cap, the heat, no cards yet).
+## is found now and then, and a small "+0.002 BTC" rises off a card with it.
+## Under it the coin they dig (a list to change it), what you really get an
+## hour and the heat, Auto-sell, why mining can't grow (the cap, the heat, no
+## cards yet) and what the next card costs. Details (1.13) holds the hash
+## rate, the power taken off and the Bitcoin halving.
 ## Cards and other parts are bought in My Computer ("Upgrade parts").
 ## The blocks are only a picture of the rate (Game.mine_per_hour): they pay
 ## nothing themselves.
@@ -16,7 +17,11 @@ var coin_title: Label
 var coin_sub: Label
 var change_b: Button
 var figs := {}            # "hash", "power", "net", "heat" -> value Label
+static var blocks := 0    # blocks shown this session (a picture: nothing is paid per block)
 var blocks_l: Label
+var more: VBoxContainer   # under Details
+var more_b: Button
+var _open := false
 var autosell: Switch
 var autosell_sub: Label
 var why_l: Label
@@ -25,7 +30,6 @@ var parts_b: Button
 var payback_l: Label      # "Next card pays back in 5h": the best early buy, said out loud
 var cols: BoxContainer    # a phone or tablet: the rig and coin beside the numbers when the window is wide
 var _coin_sym := ""
-static var blocks := 0    # blocks shown this session (a picture: nothing is paid per block)
 const BLOCK_S := 6.0
 const TWO_COLS_AT := 600.0   # a phone or tablet window this wide puts the rig beside the numbers      # a block every few seconds while the cards run
 
@@ -107,7 +111,7 @@ func build_app() -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
 	right.add_child(grid)
-	for spec in [["hash", "Hash rate"], ["power", "Power"], ["net", "You get"], ["heat", "Heat"]]:
+	for spec in [["net", "You get"], ["heat", "Heat"]]:
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 6 if Kit.desktop else 10, 12, 8))
@@ -126,13 +130,7 @@ func build_app() -> void:
 		if cols != null and cols.vertical == two:
 			_arrange(two)
 		var w := size.x * (0.5 if two else 1.0)
-		grid.columns = 4 if w >= 600.0 else (2 if w >= 260.0 else 1))
-	blocks_l = UI.label("", Kit.fs_caption(), UI.sub())
-	blocks_l.name = "Blocks"
-	right.add_child(blocks_l)
-	halve_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
-	halve_l.name = "Halving"
-	right.add_child(halve_l)
+		grid.columns = 2 if w >= 260.0 else 1)
 	# Auto-sell.
 	var ar := HBoxContainer.new()
 	ar.add_theme_constant_override("separation", 12)
@@ -152,10 +150,28 @@ func build_app() -> void:
 		Game.set_mine_autosell(on)
 		Kit.toast(("Mined coins now go straight to %s" % ("the bank" if Game.banking() else "cash")) if on else "Mined coins now go to Coin Wallet"))
 	ar.add_child(autosell)
+	more_b = VidKit.details_btn("MinerDetails")
+	more_b.pressed.connect(func():
+		Kit.tick()
+		_open = not _open
+		refresh_app())
+	more = VBoxContainer.new()
+	more.name = "MinerMore"
+	more.add_theme_constant_override("separation", 6)
+	for spec in [["hash", "Hash rate"], ["power", "Power"]]:
+		var p := VidKit.pair(String(spec[1]), "")
+		more.add_child(p)
+		figs[spec[0]] = p.get_node("Value")
+	halve_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	halve_l.name = "Halving"
+	blocks_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	blocks_l.name = "Blocks"
+	more.add_child(blocks_l)
+	more.add_child(halve_l)
 	why_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
 	why_l.name = "Why"
 	right.add_child(why_l)
-	payback_l = AppWindow.line("", UI.sub(), Kit.fs_caption())
+	payback_l = AppWindow.line("", UI.TEXT)
 	payback_l.name = "Payback"
 	right.add_child(payback_l)
 	parts_b = UI.secondary_btn("Upgrade parts")
@@ -164,23 +180,20 @@ func build_app() -> void:
 		Kit.tick()
 		_open_parts())
 	right.add_child(parts_b)
+	right.add_child(more_b)
+	right.add_child(more)
 
 
 func _arrange(two: bool) -> void:
-	## One column (a phone): rig, coin, numbers, blocks, halving, Auto-sell.
-	## Two: the blocks and halving lines move under the coin, so the sides
-	## come out about as tall as each other.
+	## One column (a phone): rig, coin, numbers, Auto-sell. Two: Details goes
+	## under the coin, so the sides come out about as tall as each other.
 	cols.vertical = not two
 	hug = two   # two columns end under their content (PcAppPage), not in a tall empty card
 	var left := cols.get_child(0) as VBoxContainer
 	var right := cols.get_child(1) as VBoxContainer
-	for l in [blocks_l, halve_l]:
+	for l in [more_b, more]:
 		l.get_parent().remove_child(l)
-		if two:
-			left.add_child(l)
-		else:
-			right.add_child(l)
-			right.move_child(l, 1 if l == blocks_l else 2)
+		(left if two else right).add_child(l)
 
 
 func _open_parts() -> void:
@@ -242,6 +255,8 @@ func refresh_app() -> void:
 	(figs["net"] as Label).text = UI.per_h(Game.mine_net_h())
 	(figs["heat"] as Label).text = "%d%%%s" % [int(round(Game.pc_heat() * 100.0)), " · hot" if Game.pc_hot() else ""]
 	(figs["heat"] as Label).add_theme_color_override("font_color", UI.WARN if Game.pc_hot() else UI.TEXT)
+	more.visible = _open
+	more_b.text = "Less" if _open else "Details"
 	blocks_l.text = "Blocks found this session: %s" % Game.group(blocks)
 	blocks_l.visible = Game.mining_on()
 	halve_l.text = halving_text()
@@ -309,7 +324,7 @@ static func why_text() -> String:
 
 
 func _on_block() -> void:
-	## A block found: the counter moves and its share of coin rises off a card.
+	## A block found: its share of coin rises off a card (a picture: nothing is paid per block).
 	if not Game.mining_on():
 		return
 	blocks += 1
@@ -377,7 +392,7 @@ class Room:
 	var _t := 0.0
 	var _acc := 0.0
 	var _block := 0.0
-	var _floats: Array = []   # [text, x, y, life]
+	var _floats: Array = []   # [text, life]
 
 	func _init() -> void:
 		name = "MiningRoom"
@@ -414,9 +429,8 @@ class Room:
 		var i := _floats.size() - 1
 		while i >= 0:
 			var f: Array = _floats[i]
-			f[2] = float(f[2]) - delta * 8.0
-			f[3] = float(f[3]) - delta * 0.45
-			if float(f[3]) <= 0.0:
+			f[1] = float(f[1]) - delta * 0.45
+			if float(f[1]) <= 0.0:
 				_floats.remove_at(i)
 			i -= 1
 		_acc += delta
@@ -427,8 +441,7 @@ class Room:
 	func float_text(t: String) -> void:
 		if Game.reduce_motion or cards <= 0:
 			return
-		var r := _card(randi() % mini(cards, per_shelf() * shelves()))
-		_floats.append([t, r.get_center().x, r.get_center().y + 4.0, 1.0])
+		_floats = [[t, 1.0]]   # one at a time, on the title row: never over the cards
 		queue_redraw()
 
 	func _card(i: int) -> Rect2:
@@ -487,15 +500,14 @@ class Room:
 				draw_circle(fc, maxf(1.2, fr * 0.22), UI.TEXT)
 			# A tiny power light.
 			draw_circle(Vector2(c.end.x - 3.5, c.end.y - 3.5), 1.4, UI.UP if on else UI.DIM)
-		# Coins found, rising and fading.
+		# Coins found, fading, beside ON.
 		for f in _floats:
-			var a2 := clampf(float(f[3]), 0.0, 1.0)
 			var t2 := String(f[0])
 			var tw := UI.SEMI.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap).x
-			var px := clampf(float(f[1]) - tw * 0.5, 4.0, maxf(4.0, r.size.x - tw - 4.0))
-			var py := maxf(float(f[2]), TOP + float(cap) + 3.0)   # never above the shelves: the title row stays clear
-			draw_rect(Rect2(px - 4.0, py - float(cap) + 1.0, tw + 8.0, float(cap) + 5.0), Color(UI.BG, 0.85 * a2), true)
-			draw_string(UI.SEMI, Vector2(px, py), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.GOLD, a2))
+			var px := r.size.x - PAD - lw - 22.0 - tw
+			if px < PAD + UI.SEMI.get_string_size("MINING RIG", HORIZONTAL_ALIGNMENT_LEFT, -1, cap).x + 8.0:
+				continue   # no room beside the title: left out
+			draw_string(UI.SEMI, Vector2(px, 16), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, cap, Color(UI.GOLD, clampf(float(f[1]), 0.0, 1.0)))
 
 
 static func autosell_text(fee_pct: float) -> String:

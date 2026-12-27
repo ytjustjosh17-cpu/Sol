@@ -1155,14 +1155,14 @@ const REBIRTH_BONUS := [{"x": 4.2, "cap": 138, "add": 0}, {"x": 2.2, "cap": 60, 
 #   away_h: time away counts for up to this many hours.
 # The first time a plan is finished it pays PLAN_FIRST_PTS more.
 const RUN_TWISTS := [
-	{"id": "calm", "name": "Calm run", "line": "No twist. Plays as always.", "pts": 0.0},
+	{"id": "calm", "name": "Calm run", "line": "No plan. Plays as always.", "pts": 0.0},
 	{"id": "crypto", "name": "Crypto boom", "line": "Mining pays ×2. Companies earn 15% less.", "pts": 0.05, "mine": 2.0, "biz": 0.85},
 	{"id": "landlord", "name": "Landlord", "line": "Rent ×2. Companies earn 15% less.", "pts": 0.10, "rent": 2.0, "biz": 0.85},
 	{"id": "sprint", "name": "Sprint", "line": "Rebirth within 2 days for the extra points.", "pts": 0.20, "days": 2.0},
 	# Run plans: real rules, not only a bigger number. Append only (saves and
 	# past runs hold the index); Sprint above is no longer offered.
 	{"id": "deep", "name": "Specialist", "line": "Companies at stage 5 or more pay ×1.5. Below that they pay 30% less.", "rent_line": "Homes lease to your companies, so rent follows what each one earns.", "pts": 0.10, "deep": 5, "deep_hi": 1.5, "deep_lo": 0.7},
-	{"id": "market", "name": "Open market", "line": "Demand moves every 2 hours. In demand pays ×2, quiet pays half.", "pts": 0.10, "demand_h": 2.0, "hot": 2.0, "slow": 0.5},
+	{"id": "market", "name": "Open market", "line": "Demand moves every 2 hours. Earning more pays ×2, earning less pays half.", "pts": 0.10, "demand_h": 2.0, "hot": 2.0, "slow": 0.5},
 	{"id": "builder", "name": "Builder", "line": "Expansions cost half and build 4 times as fast. Units cost 50% more.", "pts": 0.10, "exp_x": 0.5, "exp_t": 0.25, "unit_x": 1.5},
 	{"id": "away", "name": "Hands off", "line": "Time away pays for up to 24 hours. Companies earn 10% less.", "pts": 0.05, "away_h": 24.0, "biz": 0.9},
 	{"id": "race", "name": "Race", "line": "Finish quicker than your last run for the extra points.", "pts": 0.20, "race": 0.9},
@@ -1174,7 +1174,7 @@ const PLAN_STEPS := {
 	"crypto": ["rigs", "Own %s mining rigs", [2, 6, 11]],
 	"landlord": ["props", "Own %s properties", [2, 4, 7]],
 	"deep": ["deep", "Have %s companies at stage 5", [2, 5, 9]],
-	"market": ["hot", "Start %s expansions while in demand", [2, 6, 12]],
+	"market": ["hot", "Start %s expansions while earning more", [2, 6, 12]],
 	"builder": ["expansions", "Finish %s expansions this run", [12, 35, 60]],
 	"away": ["away", "Be paid for %s hours away this run", [10, 30, 60]],
 	"race": ["worth", "Reach a net worth of %s", [1000000, 10000000, 100000000]],
@@ -1787,13 +1787,13 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.12"
+const RELEASE := "1.13"
 const WHATS_NEW := [   # five short lines at most: the newest things to try, not a history
-	"Blueprints: units and expansions you built before a rebirth are much cheaper to build again.",
-	"Run plans: pick the rules of your next run after a rebirth.",
-	"The tree: choose which branch your points go to.",
-	"The PC and its apps cost the same however rich you are.",
-	"Landfall: a strategy game on the PC, with levels, ranks and teams.",
+	"Clearer screens: less on each page, with the rest under Details.",
+	"Daily wheel: every slice shows the money it pays.",
+	"Casino: chips, win and bet each have their own space.",
+	"Saves: save your game or move it to another device, all in one place.",
+	"My PC: apps fill the screen on a phone, and videos are quicker to upload.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

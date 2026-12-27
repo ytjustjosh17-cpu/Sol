@@ -220,6 +220,15 @@ func _visible_part(c: Control) -> Rect2:
 	return r
 
 
+static func _drawn(c: Control, r: Rect2) -> Rect2:
+	## A left-aligned line's words, not its whole box (a title's box is as wide as the page).
+	var l := c as Label
+	if l == null or l.horizontal_alignment != HORIZONTAL_ALIGNMENT_LEFT:
+		return r
+	var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+	return Rect2(r.position, Vector2(minf(r.size.x, w), r.size.y))
+
+
 func _in_scroll(n: Node) -> bool:
 	var p := n.get_parent()
 	while p != null:
@@ -259,6 +268,11 @@ func _audit(where: String) -> Array:
 	var v := _view()
 	var sheet_open: bool = kit.has_open()
 	var area: Rect2 = Rect2(Vector2.ZERO, v) if sheet_open else main._content.get_global_rect()
+	# 1.13: nothing sits under the cash pill while a page is at its top (once
+	# scrolled, the top strip is behind it).
+	var pill := Rect2()
+	if not sheet_open and main.cash_pill != null and main.cash_pill.is_visible_in_tree() and not (main._strip != null and main._strip.visible):
+		pill = main.cash_pill.get_global_rect().grow(-2.0)
 	for rc in _roots():
 		for n in (rc as Node).find_children("*", "Control", true, false):
 			var c := n as Control
@@ -272,6 +286,8 @@ func _audit(where: String) -> Array:
 			if r.size.x < 1.0:
 				continue
 			checked += 1
+			if pill.size.x > 0.0 and not c is ScrollContainer and _drawn(c, r).intersects(pill):
+				out.append("%s: under the cash pill '%s'" % [where, _name(c)])
 			if r.position.x < area.position.x - 1.0 or r.end.x > area.end.x + 1.0:
 				out.append("%s: off the page area '%s' (x %d to %d, area %d to %d)" % [where, _name(c), int(r.position.x), int(r.end.x), int(area.position.x), int(area.end.x)])
 				continue
@@ -441,6 +457,7 @@ func _device(d: Dictionary) -> void:
 	for mk in [func(): return BusinessDetail.new("shop"), func(): return BusinessDetail.new("gaming"), func(): return AssetDetail.new("coin", "SHIB"),
 			func(): return load("res://scripts/settings_page.gd").new(), func(): return load("res://scripts/goals_page.gd").new(),
 			func(): return load("res://scripts/casino_page.gd").new(),
+			func(): return load("res://scripts/rebirth_page.gd").new(),   # its map stands beside the title when wide
 			# 1.7: the PC (Helios OS): its desktop and an app page each.
 			func(): return load("res://scripts/pc/pc_desktop_page.gd").new(),
 			func(): return load("res://scripts/pc/pc_app_page.gd").new("installer"),

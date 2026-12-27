@@ -5,8 +5,9 @@ extends Control
 ## touches through (only Skip takes them). Each step moves on when the
 ## player does the thing. Progress lives in Game.ui.
 ## On Earn it is a card above the action strip, with Skip; on any other tab
-## it shrinks to one slim line (with a bottom tab bar: in the fade above it;
-## with the side rail: on the top row), so it never covers rows.
+## it shrinks to one slim line with room of its own (main.guide_room()): over
+## a bottom tab bar rows end above it, with the side rail it stands on the top
+## row, and on a computer the page gets shorter. It never covers a row.
 
 const STEPS := [
 	# key, text (some steps say the amount to tap for: see _step_text), target
@@ -103,11 +104,15 @@ func _ready() -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_text)
 	# 1.9.x: a new phone, PC or browser can pick up a game from the cloud at once.
-	_code = UI.text_btn(HAVE_CODE, UI.TEXT)
+	_code = CodeLink.new()
+	_code.text = HAVE_CODE
+	_code.focus_mode = Control.FOCUS_NONE
+	_code.add_theme_font_override("font", UI.SEMI)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_code.add_theme_color_override(c, UI.TEXT)
 	_code.name = "HaveCode"
 	_code.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_code.custom_minimum_size = Vector2.ZERO
-	_code.add_theme_font_size_override("font_size", UI.FS_CAPTION)
+	_code.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		_code.add_theme_stylebox_override(st, StyleBoxEmpty.new())   # no padding: the line keeps its height
 	_code.pressed.connect(func(): Lazy.script(Lazy.SAVES_PAGE).code_sheet(HAVE_CODE_TITLE, HAVE_CODE_LEAD))
@@ -317,7 +322,20 @@ static func _first_company_cost() -> float:
 	return best
 
 
-const HAVE_CODE := "Have a code?"
+class CodeLink extends Button:
+	## A quiet link on the card's first line. It draws one line high, so the
+	## card stays off the tower, and takes a tap 48 high (1.13).
+	const TAP_H := 48.0
+
+	func tap_rect() -> Rect2:
+		var up := maxf(0.0, (TAP_H - size.y) * 0.5)
+		return Rect2(-8.0, -up, size.x + 16.0, size.y + up * 2.0)
+
+	func _has_point(p: Vector2) -> bool:
+		return tap_rect().has_point(p)
+
+
+const HAVE_CODE := "Cloud code?"
 const HAVE_CODE_TITLE := "Continue your game"  # the sheet: a cloud code from another device
 const HAVE_CODE_LEAD := "The cloud code from your other phone, PC or browser."
 var _code: Button
@@ -534,8 +552,12 @@ func _process(delta: float) -> void:
 	var hidden_target: bool = main != null and not Kit.desktop and not main._stack.is_empty() and _step_target() in ["tower", "level"]
 	# r8: never over the away card: on a small phone Skip covered its Claim.
 	var away: bool = main != null and not Kit.desktop and main._current == 0 and main._stack.is_empty() and main._pages[0].get("_away") != null and (main._pages[0]._away as Control).is_visible_in_tree()
-	_card.visible = not busy and not hidden_target and not away
-	_ring = Rect2() if busy or away else _target_rect(_step_target())
+	# 1.13: a casino game's buttons stand where the line would: it waits there.
+	var in_game: bool = main != null and not Kit.desktop and not main._stack.is_empty() and Lazy.is_a(main._stack.back(), Lazy.CASINO_GAME)
+	_card.visible = not busy and not hidden_target and not away and not in_game
+	var target := _step_target()
+	_ring = Rect2() if busy or away or in_game else _target_rect(target)
+	_ring_near = target.begins_with("tab") or (Kit.desktop and target in ["goals", "pc", "mypc"])
 	var tx := _step_text()
 	if tx != _text.text:
 		_text.text = tx
@@ -544,6 +566,9 @@ func _process(delta: float) -> void:
 		_place_slim()
 	else:
 		_place_card()
+	# A pop-up only covers the line for a moment: its room stays, so nothing moves.
+	if main != null:
+		main.guide_room(_card.size.y if _slim and not hidden_target and not in_game else 0.0)
 	# The ring's pulse is 3 px: 20 redraws a second look the same as 60 on a
 	# phone, and each one redraws the whole screen. A moved ring draws at once.
 	_redraw_acc += delta
@@ -553,6 +578,12 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(main):
+		main.guide_room(0.0)
+
+
+var _ring_near := false   # a tab or a sidebar item: the ring hugs it, clear of its neighbours
 const REDRAW_S := 0.05
 var _redraw_acc := 0.0
 var _drawn_ring := Rect2()
@@ -567,7 +598,7 @@ func _set_slim(on: bool) -> void:
 	_skip.visible = not on
 	_code.visible = not on and _step == 0 and offers_code()   # r5: "Have a code?" stays on Earn's card
 	_one_line(on and Kit.rail)
-	_text.add_theme_font_size_override("font_size", (13 if on else 15) if Kit.desktop else (UI.FS_SECONDARY if on else UI.FS_BODY))
+	_text.add_theme_font_size_override("font_size", (Kit.fs_secondary() if on else Kit.fs_body()) if Kit.desktop else (UI.FS_SECONDARY if on else UI.FS_BODY))
 	_card.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 14 if on else 18, 14 if on else 16, 6 if on else 10))
 
 
@@ -580,8 +611,8 @@ func _one_line(one: bool) -> void:
 
 
 func _place_slim() -> void:
-	## Bottom tab bar: in the fade just above it (pages keep that space
-	## free), as wide as the page column and centred. Side rail (Kit.rail):
+	## Bottom tab bar: just above it (main.guide_room() keeps that space
+	## clear), as wide as the page column and centred. Side rail (Kit.rail):
 	## on the top row, left of the cash pill, above the page title (a short
 	## screen has no spare room at the foot).
 	var w := minf(size.x - 32.0, Kit.column_width())
@@ -590,15 +621,12 @@ func _place_slim() -> void:
 	if _text.clip_text != Kit.rail:
 		_one_line(Kit.rail)   # the phone was turned
 	if Kit.desktop:
-		# A computer: a slim line at the foot of the section page, beside the sidebar.
+		# A computer: a slim line under the section page (which ends above it), beside the sidebar.
 		x = Kit.nav_space() + 24.0
 		w = clampf(Kit.main_width() - 48.0, 200.0, 520.0)
 		_card.size = Vector2(w, 0)
 		_card.size = Vector2(w, _card.get_combined_minimum_size().y)
-		var y := size.y - 20.0 - _card.size.y
-		var tb := get_tree().get_first_node_in_group("pc_taskbar") as Control
-		if tb != null and tb.is_visible_in_tree():
-			y = minf(y, tb.get_global_rect().position.y - global_position.y - 8.0 - _card.size.y)   # My PC: Start stays seen
+		var y := size.y - 12.0 - _card.size.y
 		_card.position = Vector2(x, y)
 		return
 	if main != null and main._nav != null:
@@ -666,8 +694,10 @@ func _draw() -> void:
 	if _ring.size == Vector2.ZERO:
 		return
 	var pulse := 0.0 if Motion.reduced() else 0.5 + 0.5 * sin(_t * 4.0)
-	var grow := 4.0 + pulse * 3.0
+	var grow := pulse * 2.0 if _ring_near else 4.0 + pulse * 3.0
 	var r := _ring.grow(grow)
+	if _ring_near:
+		r = r.intersection(Rect2(Vector2.ZERO, size).grow(-2.0))   # whole at the screen's edge
 	if absf(r.size.x - r.size.y) <= 8.0:
 		draw_arc(r.get_center(), maxf(r.size.x, r.size.y) * 0.5, 0.0, TAU, 64, Color(UI.RED, 0.9), 3.0, true)
 		return

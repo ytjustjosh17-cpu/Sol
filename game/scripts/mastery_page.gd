@@ -4,7 +4,7 @@ extends Page
 ## five tracks, forever. Each rank adds a little to one stat; the next costs
 ## more. Numbers from Data.MASTERY and Game (mastery_rank, mastery_cost).
 
-const HINT := "Your tree is complete. Spare points now buy ranks. Each rank adds a little, for good."
+const HINT := "Spare points buy ranks. They stay forever."
 
 var _pts: Row
 var _rows: Array = []   # [Row, track id]
@@ -42,7 +42,7 @@ func build() -> void:
 	body.add_child(foot)
 
 
-const FOOT := "Ranks stay through every rebirth. Each rank costs %.1f times the last."
+const FOOT := "Each rank costs %.1f times the last."
 
 
 static func track(id: String) -> Array:
@@ -81,7 +81,7 @@ func refresh() -> void:
 		var id: String = it[1]
 		var cost := Game.mastery_cost(Game.mastery_rank(id))
 		r.set_texts(String(track(id)[1]), row_sub(id))
-		BusinessPage.price_pill(r, "%s pts" % Game.group(cost), Game.mastery_open() and Game.rbp_free() >= cost)
+		PriceChip.row(r, "%s pts" % Game.group(cost), PriceChip.state(Game.mastery_open() and Game.rbp_free() >= cost))   # five equal choices: none is filled
 
 
 static func ranks_total() -> int:

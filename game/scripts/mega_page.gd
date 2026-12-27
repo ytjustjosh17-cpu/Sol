@@ -123,7 +123,7 @@ func refresh() -> void:
 			var r: Row = _perks[k][0]
 			_perks[k][1] = stat
 			r.set_texts(perk_text(stat), "Builds in %s" % UI.dur(float(nx["hours"]) * 3600.0))
-			BusinessPage.price_pill(r, Game.money_short(cost), Game.cash >= cost)
+			PriceChip.row(r, Game.money_short(cost), PriceChip.state(Game.cash >= cost))   # two equal choices: none is filled
 	for j in _list.size():
 		var p: Dictionary = Data.MEGAPROJECTS[j]
 		var st := Game.mega_stage(j)

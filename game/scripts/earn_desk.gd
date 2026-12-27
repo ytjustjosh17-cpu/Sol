@@ -59,8 +59,8 @@ class Tile extends Button:
 	## tooltip carries the working.
 	## look: "main" (the one action worth taking: the pale fill), "line" (can
 	## do it now), "off" (not yet: still clickable, it says why).
-	const H := 76
-	const H_STACKED := 60   # stacked in a narrow column (a side pane open): one tile a row, shorter
+	const H := 88
+	const H_STACKED := 68   # stacked in a narrow column (a side pane open): one tile a row, shorter
 	var glyph: Icon
 	var title_l: Label
 	var value_l: Label
@@ -323,14 +323,13 @@ class EventLog extends DeskPanel:
 	## glance. Its height is set by earn_page.gd (the room the column leaves).
 	const KEEP := 60
 	const TAP_KINDS := ["tap", "crit", "auto"]   # merge with each other's lines between them
-	const ROW_H := 28
+	const ROW_H := 32
 	var session: Label
 	var _start := -1.0
 	var _entries: Array = []   # {kind, fmt, n, amt, t, ms, rep}
 	var _rows: Array = []      # [HBox, time, text, amount]
 	var _box: VBoxContainer
 	var _scroll: ScrollContainer
-	var _empty: Label
 	var _dirty := false
 
 	func _init() -> void:
@@ -351,46 +350,7 @@ class EventLog extends DeskPanel:
 		_box.add_theme_constant_override("separation", 0)
 		_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_scroll.add_child(_box)
-		_empty = UI.label("Nothing yet", Kit.fs_secondary(), EarnDesk.sub())
-		_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var em := MarginContainer.new()
-		em.add_theme_constant_override("margin_left", 16)
-		em.add_theme_constant_override("margin_right", 16)
-		em.add_theme_constant_override("margin_top", 4)
-		var ev := VBoxContainer.new()
-		ev.add_theme_constant_override("separation", 12)
-		em.add_child(ev)
-		ev.add_child(_empty)
-		# Until something happens, the keys (as many as the room shows).
-		_keys = VBoxContainer.new()
-		_keys.add_theme_constant_override("separation", KEY_GAP)
-		ev.add_child(_keys)
-		for k in KEYS:
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 10)
-			var c := EarnDesk.key_cap(String(k[0]))
-			c.custom_minimum_size.x = 64
-			h.add_child(c)
-			var l := UI.label(String(k[1]), Kit.fs_secondary(), EarnDesk.sub())
-			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(l)
-			_keys.add_child(h)
-		_box.add_child(em)
-		_scroll.resized.connect(_fit_keys)
-		_empty.resized.connect(_fit_keys)
-
-	const KEYS := DeskKeys.EARN   # the first lines; F1 shows them all
-	const KEY_GAP := 8
-	var _keys: VBoxContainer
-
-	func _fit_keys() -> void:
-		## Only the key lines that fit show, so the empty log never scrolls.
-		var room := _scroll.size.y - _empty.size.y - 4.0 - 12.0   # the line as laid out (its minimum assumes no width yet)
-		var each := 22.0 + float(KEY_GAP)
-		var n := clampi(int(floorf((room + float(KEY_GAP)) / each)), 0, KEYS.size())
-		for i in range(_keys.get_child_count()):
-			(_keys.get_child(i) as Control).visible = i < n
-		_keys.visible = n > 0
+		visible = false   # 1.13: nothing to say yet (every key is in Settings, Keys and on F1)
 
 	func add(kind: String, fmt: String, amt := 0.0, merge_ms := 0, count := 1, many_fmt := "") -> void:
 		## fmt may hold one %d (the count). With merge_ms, an entry of the same
@@ -451,36 +411,6 @@ class EventLog extends DeskPanel:
 			_hm = "%02d:%02d" % [int(t["hour"]), int(t["minute"])]
 		return _hm
 
-	func running(kind: String, fmt: String, n: int, to_top := true) -> void:
-		## One running line of this kind, wherever it is ("7 rewards to
-		## claim"): with to_top it moves to the top with the time now (news),
-		## else it only changes in place (a claim lowers the count). n <= 0
-		## takes it away. Never two lines of the kind.
-		var at := -1
-		for i in range(_entries.size()):
-			if String(_entries[i]["kind"]) == kind:
-				at = i
-				break
-		if n <= 0:
-			if at >= 0:
-				_entries.remove_at(at)
-				_dirty = true
-			return
-		if not to_top:
-			if at >= 0 and (String(_entries[at]["fmt"]) != fmt or int(_entries[at]["n"]) != n):
-				_entries[at]["fmt"] = fmt
-				_entries[at]["n"] = n
-				_dirty = true
-			return
-		if at >= 0:
-			_entries.remove_at(at)
-		var t := Time.get_time_dict_from_system()
-		_entries.push_front({"kind": kind, "fmt": fmt, "n": n, "amt": 0.0, "ms": Time.get_ticks_msec(),
-			"t": "%02d:%02d" % [int(t["hour"]), int(t["minute"])], "rep": 1})
-		if _entries.size() > KEEP:
-			_entries.resize(KEEP)
-		_dirty = true
-
 	func clear() -> void:
 		## Settings > Reset: the old game's lines go with it.
 		_entries.clear()
@@ -499,7 +429,7 @@ class EventLog extends DeskPanel:
 	var _chrome := 0.0
 
 	func height_for(rows: int) -> float:
-		## The height that shows this many rows (the empty line counts as one).
+		## The height that shows this many rows (at least one).
 		if _chrome <= 0.0:
 			var keep := custom_minimum_size.y
 			custom_minimum_size.y = 0.0
@@ -521,7 +451,7 @@ class EventLog extends DeskPanel:
 		if not _dirty:
 			return
 		_dirty = false
-		_empty.get_parent().visible = _entries.is_empty()
+		visible = not _entries.is_empty()
 		while _rows.size() < _entries.size():
 			_rows.append(_new_row())
 		for i in range(_rows.size()):
@@ -548,7 +478,7 @@ class EventLog extends DeskPanel:
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		m.add_child(h)
 		var tl := UI.label("", Kit.fs_caption(), EarnDesk.sub())
-		tl.custom_minimum_size.x = 40
+		tl.custom_minimum_size.x = 44
 		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(tl)
 		var xl := UI.label("", Kit.fs_secondary(), UI.TEXT)
@@ -567,6 +497,7 @@ class EventLog extends DeskPanel:
 class NextCard extends Button:
 	## The next step at the top of Earn's column: "Next" over one line of
 	## what to do, a chevron at the right. The whole card is the button.
+	const NEXT_H := 72.0
 	var cap: Label
 	var text_l: Label
 	var chev: Icon
@@ -615,7 +546,7 @@ class NextCard extends Button:
 		chev = Icon.new("chevron", EarnDesk.sub(), 16.0)
 		chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(chev)
-		custom_minimum_size.y = 64
+		custom_minimum_size.y = NEXT_H
 
 	func set_new(on: bool, t: String) -> bool:
 		## C1: "New" over a system's line, two lines where it needs them.
@@ -626,7 +557,7 @@ class NextCard extends Button:
 		text_l.clip_text = not two
 		# A wrapping label that also trims is 1 px high: the New line vanished.
 		text_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if two else TextServer.OVERRUN_TRIM_ELLIPSIS
-		var h := 86.0 if two else 64.0
+		var h := NEXT_H + 24.0 if two else NEXT_H
 		if absf(custom_minimum_size.y - h) < 0.5:
 			return false
 		custom_minimum_size.y = h
@@ -660,7 +591,7 @@ class GoalsPanel extends DeskPanel:
 		for i in 3:
 			var b := Button.new()
 			b.focus_mode = Control.FOCUS_NONE
-			b.custom_minimum_size.y = 44
+			b.custom_minimum_size.y = Kit.row_h(true)
 			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			b.set_meta("own_hover", true)
 			b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())

@@ -174,31 +174,6 @@ func build() -> void:
 	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bv.add_child(_why)
 
-	if kind == "coin":
-		# Locking (the income) first, so it sits above the fold; converting is
-		# a quiet second row on the same card.
-		var lc := card(rcol)
-		_lock_row = Row.new("lock", "", true)
-		InvestPage._wrap(_lock_row)
-		_lock_row.pressed.connect(_on_stake)
-		lc.add_child(_lock_row)
-		separator(lc, 50)
-		_convert = Row.new("update", "", true)
-		InvestPage._wrap(_convert)   # a narrow column wraps it, never "..."
-		_convert.set_texts("Convert", "%s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1)))
-		_convert.pressed.connect(func():
-			Kit.tick()
-			_on_convert())
-		lc.add_child(_convert)
-		# 1.7: price alerts, a quiet line in the news when the price crosses.
-		separator(lc, 50)
-		_alert_row = Row.new("news", "", true)
-		_alert_row.name = "AlertRow"
-		InvestPage._wrap(_alert_row)
-		_alert_row.pressed.connect(func():
-			Kit.tick()
-			_on_alert())
-		lc.add_child(_alert_row)
 	# What you own, in one card on one three-column grid: hidden when you own none.
 	var c := card(rcol)
 	_own_card = c.get_parent()
@@ -221,7 +196,31 @@ func build() -> void:
 		# there, never widening the page.
 		_mine_rate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_own_earn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-
+	if kind == "coin":
+		# What you can do with them, under what you own: lock (it pays), then
+		# convert and alerts as quieter rows on the same card.
+		var lc := card(rcol)
+		_lock_row = Row.new("lock", "", true)
+		InvestPage._wrap(_lock_row)
+		_lock_row.pressed.connect(_on_stake)
+		lc.add_child(_lock_row)
+		separator(lc, 50)
+		_convert = Row.new("update", "", true)
+		InvestPage._wrap(_convert)   # a narrow column wraps it, never "..."
+		_convert.set_texts("Convert", "%s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1)))
+		_convert.pressed.connect(func():
+			Kit.tick()
+			_on_convert())
+		lc.add_child(_convert)
+		# 1.7: price alerts, a quiet line in the news when the price crosses.
+		separator(lc, 50)
+		_alert_row = Row.new("news", "", true)
+		_alert_row.name = "AlertRow"
+		InvestPage._wrap(_alert_row)
+		_alert_row.pressed.connect(func():
+			Kit.tick()
+			_on_alert())
+		lc.add_child(_alert_row)
 	_news_title = UI.label("News", UI.FS_BODY, UI.TEXT, true)
 	rcol.add_child(_news_title)
 	_news_box = card(rcol)
@@ -520,7 +519,8 @@ func refresh() -> void:
 		# Nothing yet (day 0, no bonus) says nothing: "Kept 0 days +0%" was noise.
 		var parts: Array = []
 		if hd > 0 or bonus_text(Game.hold_bonus(sym)) != "+0%":
-			parts.append("Kept %d day%s %s" % [hd, "" if hd == 1 else "s", bonus_text(Game.hold_bonus(sym))])
+			var kept := "under a day" if hd == 0 else "%d day%s" % [hd, "" if hd == 1 else "s"]   # never "Kept 0 days +7%"
+			parts.append("Kept %s %s" % [kept, bonus_text(Game.hold_bonus(sym))])
 		if bonus_text(Game.portfolio_bonus()) != "+0%":
 			parts.append("More sectors %s" % bonus_text(Game.portfolio_bonus()))
 		why = " · ".join(parts)
@@ -760,7 +760,7 @@ func _build_desk() -> void:
 		refresh())
 	var kbd := DeskUI.button("Candles", "plain", "Show the price as candles or a line")
 	kbd.name = "CandleSwitch"
-	kbd.custom_minimum_size.y = 28
+	kbd.custom_minimum_size.y = 32
 	kbd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	kbd.pressed.connect(_toggle_candles)
 	_kind_btn = kbd
@@ -875,12 +875,12 @@ func _build_desk() -> void:
 	_dk_news = DeskPanel.new("News", true)
 	body.add_child(_dk_news)
 	_dk_news_t = DeskTable.new([
-		{"key": "when", "title": "When", "width": 44, "sortable": false},
+		{"key": "when", "title": "When", "width": 52, "sortable": false},
 		{"key": "head", "title": "Headline", "sortable": false},
-		{"key": "move", "title": "Move", "width": 80, "align": "right", "sortable": false},
+		{"key": "move", "title": "Move", "width": 92, "align": "right", "sortable": false},
 	])
 	_dk_news_t.selectable = false
-	_dk_news_t.row_height = 52   # a headline wraps to two lines instead of an ellipsis
+	_dk_news_t.row_height = 60   # a headline wraps to two lines instead of an ellipsis
 	_dk_news.body.add_child(_dk_news_t)
 	_news_title = _dk_news
 	_news_box = VBoxContainer.new()   # (the phone's list; unused here)

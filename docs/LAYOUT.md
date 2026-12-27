@@ -27,6 +27,9 @@ it is on.
   sideways windows keep 360. Tablets and bigger windows get the full size.
   The 280 dp fold cover is already at 320 units, so it cannot grow.
   `devices_test --text=1.3` runs the whole audit at a text size.
+  In a browser (1.13) the text grows in a short window too, as its bars make a
+  phone's window short: upright the same floors, sideways 350 units at Large and
+  340 at Extra (`WebHost.text_side`; the app keeps 360).
 - **Narrowest**: below that, the shorter side is never under 320 units
   (`Kit.NARROWEST`), even if a unit goes under 0.9 dp. A 280 dp fold cover
   is 320 units (a unit is 0.875 dp, so 13 unit text is about 11 dp): small
@@ -83,6 +86,15 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
   centred at `Kit.column_max()`. `wide = true` uses up to 1040 (two columns) or 1400 (three), and the full width on a phone held sideways.
   `pin_left(node)` makes a fixed left column when `Kit.wide`.
   `compact_title_land` gives a 28 title when `Kit.short`.
+- The title shares the cash pill's row on a phone (1.13, `Page._title_band()`):
+  40, or 28 when 40 is too wide, and the 48 gap above it goes. It keeps the gap
+  when neither fits with 26 to spare, when the title stands in a side column,
+  and beside a rail while the guide's line has that row. Decided as a page
+  opens or changes size; as cash grows (`cash_wider()`) it only steps back.
+- The guide's slim line has room of its own (1.13, `main.guide_room()`): a
+  computer's section page ends above it (My PC's taskbar too); over a bottom
+  tab bar the page is solid behind the line (`GuideFoot`) and gets `foot_room`
+  more at its end; with a rail it has the top row.
 - **`AdaptiveCols.new(max)`**: a grid whose columns follow `Kit.cols` (up to
   `max`). Put cards or rows in it; it reflows by itself.
 - **`TwoCol`**: `left` and `right` side by side when `Kit.wide`, stacked when not.
@@ -217,11 +229,14 @@ size lays out as the 390 x 844 phone. Fake safe areas with `-- --fake-insets=t,b
 
 Round 9, on the same sizes and at Extra text:
 
+- An app on an upright phone (`PcAppPage.fills()`, the compact class) takes the
+  page's full width with no frame (`PcWindow.set_bare`); its name stops short of
+  the cash pill (`_fit_title`). Any other class keeps the window and its margins.
 - My PC's icon rows close up (to 66 units) when that lets two whole rows show.
 - Perfect take's bar gets thinner on a short stage so its rings stay whole.
 - The Speed Test dial leaves out its "0" and "1K" (marks and ticks) under a radius of 108.
 - Sun Forge's squares grow to 80 units on a tablet on its side (56 elsewhere).
-- Records shows This run three across only when every name fits (`_three_fit`).
+- Records shows This run three across only when every name fits (`_three_fit`). Records still at nothing fold into one row (`_unset`), so the lines between rows follow what shows.
 - A button whose words can change ("Next take: ...") wraps, so it never makes
   its PC window's page wider than the window.
 - The computer's loan timeline drops "in" from its times when they are tight.
@@ -271,6 +286,9 @@ In a browser (1.9, the web build) the switch is decided once at start by
 is not a finger gets the desktop design; a phone or tablet browser (touch)
 gets the phone design.
 It never switches while playing.
+A mouse window opened smaller and then made wide keeps the phone design; the
+page offers "Reload for the computer layout" in a 64 high bar over the top, and
+the game is laid out below it (1.13).
 
 ### Scale
 
@@ -307,17 +325,17 @@ It never switches while playing.
   `user://window.cfg`. A saved place on a screen that is gone is centred again.
 - Settings on a computer has five tabs along the top (`SettingsPage.TABS`):
   Display (Monitor, Resolution, sizes, then Look: Less motion, Scientific
-  numbers), Graphics, Sound, Game (Play: News toasts, Keep running when idle
-  once Game has `desk_stay_on`, Replay guide; Your save: Save a backup file
+  numbers), Graphics, Sound, Game (Play: News toasts, Keep earning while idle
+  once Game has `desk_stay_on`, Replay guide; Saves: Save a backup file
   with the last backup's age under it, amber when never or over 7 days,
-  Load a backup file, Copy or paste a code, Open save folder; Updates and
+  Load a backup file, More (the Saves page), Open save folder; Updates and
   help: Updates, Update automatically, Report a problem, Licences; Smart
   spend; About; Reset) and Keys (`DeskKeys`). While the save on disk came
   from a newer Sol (`Game.save_blocked`), a lasting amber line sits above the
   tabs (phones: above Play). Two columns of 520 to 760 when the page has
   the room (1366 x 768 and up), left-aligned, so a name and its value stay
   close: Display beside Look; Graphics (Window, Frame rate limit, VSync)
-  beside Effects and counter (Effects, Show FPS); Sound (the volumes) beside Casino (Casino sound); on Game, Play, Your save, About and Reset on
+  beside Effects and counter (Effects, Show FPS); Sound (the volumes) beside Casino (Casino sound); on Game, Play, Saves, About and Reset on
   the left, Updates and help over Smart spend on the right; Keys across both
   (its list in two columns). A smaller window (1093 x 614 units) gets one
   column of at most 760 in the old order (`SettingsPage._put()`, `_fit_col()`). Short choices (Monitor, Resolution,
@@ -391,8 +409,8 @@ Scene code reads these through Kit:
 
 | Part | Size | What it holds |
 |---|---|---|
-| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (My PC, Property, Bank, Items) and You (Achievements, Stats, Rebirth, Casino, Profile); Settings and Quit at the foot. Every section shows its key at the right (1 to 9, then R, C, P). Casino shows before it opens too: dim, a lock where its key goes, "Opens in the Rebirth tree" in its tooltip, and a click shows its locked page in the inspector. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
-| Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | On Earn the cash and Next are hidden (Earn shows its own, `set_on_earn`); elsewhere cash first and biggest (Tanker 30) in its own quiet panel with income per hour beside it, then net worth, level with its bar and how far cash is toward the next (89%); the FPS counter (Settings > Graphics) and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
+| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (My PC, Property, Bank, Items) and You (Achievements, Stats, Rebirth, Casino, Profile); Settings and Quit at the foot. Every section shows its key at the right (1 to 9, then R, C, P). Casino shows before it opens too: dim, a lock where its key goes, "Opens in the Rebirth tree" in its tooltip, and a click shows its locked page in the inspector. Rows are 40 high from about 745 units up; on a shorter window all of them share the room (33 at 640, 31 at 614), never under 30 (`DeskSidebar.row_h_for`); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
+| Status bar (`DeskTopBar`) | 64 high (`Kit.TOPBAR_H`) | On Earn the cash and Next are hidden (Earn shows its own, `set_on_earn`); elsewhere cash first and biggest (Tanker 28, the same in a browser), with no box round it and at least 10 clear under the digits, income per hour beside it, then net worth, level with its bar and how far cash is toward the next (89%); the FPS counter (Settings > Graphics) and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
 | Section page | the rest | The page for the chosen section, with a fixed header (`Page.header`) |
 | Inspector | 400 to 560 wide (40% of the page area) | Pushed pages, on `DESK_INSPECTOR`, when the page area is at least 960, so the page beside it keeps 560 (`Kit.DESK_MAIN_MIN`, `Kit.detail_pane`; 1.11.5: at 760 an 800 x 600 browser window squeezed Business and Earn under it). Else they cover the section page |
 
@@ -471,8 +489,7 @@ Scene code reads these through Kit:
 ### Keys
 
 One list, `DeskKeys.GROUPS` (`desktop_keys.gd`): the key sheet (F1 or ?),
-Settings > Keys, Earn's quiet key lines (`DeskKeys.EARN`) and the sidebar's
-hints all read it, and `desktop_test` checks they agree with what the keys do.
+Settings > Keys and the sidebar's hints all read it, and `desktop_test` checks they agree with what the keys do.
 
 | Key | Does |
 |---|---|
@@ -501,7 +518,7 @@ tower, an amount box keeps its caret). Tab with nothing in focus
 that takes the mouse also takes focus (put in the group `desk_key_focus`),
 starting at the top window, else the inspector's page or the section page
 (Shift+Tab: the sidebar's open section). Enter on a sidebar section moves focus into the page it shows. Tab, Shift+Tab and the arrows move
-it, Enter presses it, and the nearest scroll view follows. A 1 px ring
+it, Enter presses it, and the nearest scroll view follows. A solid 2 px ring
 (`UI.focus_ring()` drawn on its own layer over everything) shows where it is,
 unless the button draws its own ring (`UI.paint` buttons). The first mouse
 press turns it off and puts every button back. Space is taken out of
@@ -533,20 +550,22 @@ Read these instead of typing sizes, so one page reads right on both.
 
 | Function | Phone | Desktop |
 |---|---|---|
-| `row_h()`, `row_h(true)` | 56, 60 | 40, 44 |
-| `ctrl_h()` | 48 | 32 |
-| `primary_h()` | 52 | 36 |
-| `fs_body()` | 17 | 14 |
-| `fs_secondary()` | 15 | 13 |
-| `fs_caption()` | 13 | 12 |
-| `fs_section()` | 17 | 15 |
+| `row_h()`, `row_h(true)` | 56, 60 | 44, 52 |
+| `ctrl_h()` | 48 | 36 |
+| `primary_h()` | 52 | 40 |
+| `fs_body()` | 17 | 16 |
+| `fs_secondary()` | 15 | 14 |
+| `fs_caption()` | 13 | 14 (`UI.DESK_TEXT_MIN`) |
+| `fs_section()` | 17 | 17 |
 | `fs_title()` | 40 | 28 (40 on a page with the horizon band) |
-| `fs_figure()` | 28 | 24 |
+| `fs_figure()` | 28 | 28 |
 | `radius()` | 16 | 10 |
 
 `UI.primary_btn()`, `secondary_btn()`, `text_btn()`, `Page.button()`,
 `Page.section()`, `Page.card()`, `Row`, `Kit.list_row()` and `Kit.drop_pill()`
-already follow these on a computer.
+already follow these on a computer. The browser version uses the same sizes in
+Inter, which is wider than Switzer: size a column for Inter too (run
+`desktop_test --desktop` on a copy of `game/` without `assets/fonts/ext`).
 
 Words and colours that differ on a computer: `UI.dur(seconds)` is the one
 duration style ("2d 5h", "3h 59m", "45m", "30s"; countdowns too; phones keep
@@ -585,7 +604,11 @@ page keeps a narrow column; `wide` changes nothing on a computer. Page
 so a page never sets them itself: lay panels out from
 `desk_content_width()`. Pages in the inspector use 16 on both sides. Use the
 height: end panels at their content and put something useful below
-(a summary, a chart, history) rather than stretching an empty box.
+(a summary, a chart, history) rather than stretching an empty box, and
+nothing at all while it would be empty: Business's spare chart waits for the
+first company (1.13). The chart panel in Stocks and Coin Wallet has Buy and
+Sell right under the price, above the chart, so a short window never cuts
+them off; its figures keep to one line (`_fit_sum()`).
 `desktop_test` checks the edge and the width on every section at 1920 and
 2560 (`ONE_EDGE_STRICT`).
 
@@ -600,16 +623,17 @@ a real exception):
   called by main.gd; `set_title(t)` changes the title on both layouts.
 - **`HorizonBand.attach(page)`** (`horizon_band.gd`, drawn by
   `Art.horizon()`): the horizon band behind a section page's header, called
-  at the end of the desktop `build()`. The title grows to 40 (Tanker), a
-  caption under it says how much of the game is done ("9% of the game
-  done"), and under that a low, unbroken skyline (PANEL
+  at the end of the desktop `build()`. The title grows to 40 (Tanker), and at
+  its foot a low, unbroken skyline (PANEL
   roofs, a mast or roof box now and then, one lit red window here and
   there) runs the content's width over a hairline horizon, with the one red
   sun behind the roofs. The sun rises with `Game.completion()`: at 0% only
   its top shows over the roofs, at 100% it is clear of them. It sits about
   two thirds along, left of the header's own actions. No motion; it redraws
-  only when the completion moves. The band is 120 high
-  (`HorizonBand.H`): the page's scroll starts under it. None on phones, on
+  only when the completion moves. The band is 72 high
+  (`HorizonBand.H`; 120 until 1.13): the page's scroll starts under it. Only
+  Profile passes `attach(page, true)`: it says "9% of the game done" under
+  the title, once in the whole game, in a band 88 high (`H_LINE`). None on phones, on
   a hosted page (Profile's views share Profile's band) or without a header.
   Goals, Stats, Settings and Profile (with Rivals and Records) have it.
 - **`DeskPanel.new(title, flush)`**: a titled panel (PANEL fill, 1 px
@@ -634,15 +658,15 @@ a real exception):
   look (the chosen filled one lightens a step); "tabs" and "bare" words get
   14 either side, so the target is more than the word. Phones keep theirs.
 - **Text**: secondary text `UI.sub()`, the faintest `UI.faint()`; money per
-  hour `UI.per_h(v, plus)` ("£9K/h"), `UI.per_h_unit()`. No text under 13
-  (1.9; `UI.label()` raises it; `desktop_test` checks).
+  hour `UI.per_h(v, plus)` ("£9K/h"), `UI.per_h_unit()`. No text under 14
+  (1.13; `UI.label()` raises it; `desktop_test` checks).
 - **`DeskSidebar.set_badge(i, on, why)`**: `why` joins the tooltip.
 - **`Segmented.set_label(i, text)`** changes one choice's words without a
   rebuild ("Mergers 2/6"); `button(i)` returns its button.
 - **`UI.WARN`**: a warning that is not a loss (low condition).
 - **Bottom fade**: every Page on a computer fades its last 28 units into the
   background while it can scroll further (`PageFade`, never takes the mouse).
-- **`Row`** on a computer is 40 high (44 with a second line) and not flat,
+- **`Row`** on a computer is 44 high (52 with a second line) and not flat,
   so its hover and pressed boxes draw. A page that gives a Row its own
   `normal` box will see it there (phones keep Row flat).
 - **Earn's dashboard parts** (`earn_desk.gd`, Earn only): `EarnDesk.Tile`

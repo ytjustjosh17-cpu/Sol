@@ -12,7 +12,7 @@ var _count: Label
 var _more := false   # show every row, not just the first few
 var _all: Button     # desktop: Claim all sits in the panel's header
 var _claim_ms := -10000   # when the last claim was taken (see _claim_ok)
-const SHOWN := 5
+const SHOWN := 3   # 1.13: lists show three, then "Show more"
 const CLAIM_GAP_MS := 500   # after a claim the list moves up: a quick second tap is not a new claim
 
 
@@ -172,7 +172,7 @@ func refresh() -> void:
 		Kit.press_fx(all)
 		top.add_child(all)
 		_card.add_child(top)
-	var n := list.size() if _more else mini(list.size(), SHOWN + 1 if two else SHOWN)   # two across: three full lines
+	var n := list.size() if _more else mini(list.size(), SHOWN + 1 if two else SHOWN)   # two across: two full lines
 	if two:
 		var g := GridContainer.new()
 		g.columns = 2
@@ -272,7 +272,7 @@ func _row(r: Dictionary) -> Control:
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var pl := UI.label("Claim", Kit.fs_caption(), UI.TEXT, true)
 	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pl.custom_minimum_size = Vector2(0, 26 if Kit.desktop else PriceChip.SHAPE_H)   # the chip shape (the edge adds no height)
+	pl.custom_minimum_size = Vector2(0, 30 if Kit.desktop else PriceChip.SHAPE_H)   # the chip shape (the edge adds no height)
 	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var pm := MarginContainer.new()
 	pm.add_theme_constant_override("margin_left", 12)

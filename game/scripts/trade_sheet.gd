@@ -74,7 +74,7 @@ func _ready() -> void:
 	if Kit.desktop:
 		_ready_desk()
 		return
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", 11)
 	_have = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a big holding is wider than a narrow card
 	_put("have", _have)
@@ -111,7 +111,7 @@ func _ready() -> void:
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_put("sub", _sub)
 	# What you'll have afterwards, right under the amount (it is the result).
-	_after = UI.label("", UI.FS_CAPTION, UI.SUB)
+	_after = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_after.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_put("after", _after)
 	var wh := HBoxContainer.new()
@@ -206,6 +206,15 @@ func _ready() -> void:
 	Kit.press_fx(_go)
 	_go.name = "TradeGo"
 	_go.set_meta("pin_go", true)   # a sheet too tall for the screen keeps it in view (Kit._scroll_tall)
+	if mode == "loan":
+		var how := UI.text_btn("How loans work")
+		how.name = "HowLoans"
+		how.custom_minimum_size.y = 48
+		how.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		how.pressed.connect(func():
+			Kit.tick()
+			Kit.sheet("How loans work", BankPage.loan_rule_text() + "\n\nShorter is cheaper. Pay early any time for less.\n\n" + BankPage.loan_hint() + ".", [{"text": "Close", "style": "plain"}]))
+		_put("how", how)
 	_put("go", _go)
 	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5, "loan_pay": 1.0, "bot_in": 0.5, "bot_out": 1.0}.get(mode, 0.5)
 	_slider.set_value(frac)
@@ -299,7 +308,7 @@ func _arrange(land: bool) -> void:
 			_detach(_parts[n])
 	_detach(_cols)
 	_detach(_go_row)
-	add_theme_constant_override("separation", 10 if land else 12)
+	add_theme_constant_override("separation", 10 if land else 11)   # 11: a 360 x 640 phone's sheet still fits over the tab bar, so a note never covers Close
 	_close_button_visible(not land)
 	if not land:
 		for n in _order:
@@ -311,7 +320,7 @@ func _arrange(land: bool) -> void:
 	# Converting puts the coins on top; what you own then joins the left column
 	# so the button still fits the short screen.
 	var top: Array = ["grid"] if mode == "convert" else ["have", "terms"]   # "Into" stays portrait only; the loan's terms stay on top
-	var left: Array = ["have", "big", "sub", "after", "warn"] if mode == "convert" else ["big", "sub", "after", "warn"]   # "After" under the amount, as upright
+	var left: Array = ["have", "big", "sub", "after", "warn"] if mode == "convert" else ["big", "sub", "after", "how", "warn"]   # "After" under the amount, as upright
 	for n in top:
 		if _parts.has(n):
 			add_child(_parts[n])
@@ -489,9 +498,11 @@ func _update() -> void:
 		_have.text = "Up to %s" % Game.money_short(Game.loan_limit())
 		_big.text = Game.money_short(amount)
 		_sub.text = "Pay back %s in all: %d payments, every %s, first %s" % [Game.money_short(float(q["total"])), int(q["count"]), Plain.hours(float(q["every_h"])), Game.money_short(float(q["payment"]))]
-		_after.text = BankPage.loan_rule_text() + " Shorter is cheaper. Pay early any time for less."
+		# A phone keeps the rules behind "How loans work".
+		_after.text = BankPage.loan_rule_text() + " Shorter is cheaper. Pay early any time for less." if Kit.desktop else ""
 		if Game.savings() >= 0.01:
-			_after.text += " Savings earn nothing while you owe."
+			_after.text = (_after.text + " Savings earn nothing while you owe.").strip_edges()
+		_after.visible = _after.text != ""
 		_go.text = "Borrow · " + Game.money_short(amount)
 	elif mode == "loan_pay":
 		# Paying back early: interest so far first, then what you owe (Game.pay_loan).
@@ -523,7 +534,12 @@ func _update() -> void:
 		_sub.text = "%s %s at %s" % [InvestPage.qty_short(units), sym, AssetDetail.price_text(p)]
 		var lk := Game.staked(sym) if kind == "coin" else 0.0
 		_have.text = "Cash %s · You own %s %s" % [Game.money(Game.cash), AssetDetail.qty_sum([free, lk]), sym]
-		_after.text = "After: %s %s · %s cash" % [AssetDetail.qty_sum([free, lk, units]), sym, Game.money_short(Game.cash - amount)]
+		_after.text = "After: %s %s" % [AssetDetail.qty_sum([free, lk, units]), sym]
+		if Kit.desktop:
+			# A computer: the big figure is what you get; what you pay is in the box and on the button.
+			_big.text = "%s %s" % [InvestPage.qty_short(units), sym]
+			_sub.text = "at %s" % AssetDetail.price_text(p)
+			_after.text += " · %s cash" % Game.money_short(Game.cash - amount)
 		if Game.cash < 0.0:
 			_sub.text = "Cash is in the minus"
 		if kind == "share":
@@ -547,6 +563,9 @@ func _update() -> void:
 			var la := AssetDetail.lock_after(sym, units)
 			# "8.6% a day · £354 /h": the rate and the £ an hour of the whole lock after this.
 			_sub.text = "%s a day" % AssetDetail.pct_text(float(la["day"])) + ((" · " + UI.per_h(float(la["hour"]))) if float(la["hour"]) >= 0.01 else "")
+			if Kit.desktop and float(la["hour"]) >= 0.01:
+				_big.text = Game.money_short(float(la["hour"]))   # (the big type is all capitals: "/H" reads wrong)
+				_sub.text = "an hour · %s a day" % AssetDetail.pct_text(float(la["day"])) + (", all you have locked" if Game.staked(sym) > 0.0 else "")
 			# Lock earnings left: what more locks can still earn an hour, for all
 			# coins together. Past it, the extra coins earn nothing more.
 			var room := Game.stake_room_left()
@@ -566,20 +585,29 @@ func _update() -> void:
 			_go.text = "Lock · %s %s" % [InvestPage.qty_short(units), sym]
 			if _lock_over():
 				# It ended with the sheet open: a lock now would hold the ready coins again.
+				if Kit.desktop:
+					_big.text = "%s %s" % [InvestPage.qty_short(Game.staked(sym)), sym]   # what comes back
 				_sub.text = "Your lock has ended. Unlock first, then lock again."
 				_after.text = "After: %s %s free" % [AssetDetail.qty_sum([free, Game.staked(sym)]), sym]
 				warn_on = false
 				_go.text = "Unlock · %s %s" % [InvestPage.qty_short(Game.staked(sym)), sym]
 		elif mode == "sell":
 			_sub.text = "You get %s (%s%% fee)" % [Game.money_short(got), str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
-			_after.text = "After: %s %s left · %s cash" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, Game.money_short(Game.cash + got)]
+			_after.text = "After: %s %s left" % [InvestPage.qty_short(maxf(0.0, free - units)), sym]
 			_go.text = "Sell · " + Game.money_short(got)
+			if Kit.desktop:
+				_big.text = Game.money_short(got)
+				_sub.text = "for %s %s at %s · %s%% fee" % [InvestPage.qty_short(units), sym, AssetDetail.price_text(p), str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
+				_after.text += " · %s cash" % Game.money_short(Game.cash + got)
 		else:
 			var tp := Game.price(to_sym)
 			var to_units := got / tp if tp > 0.0 else 0.0
 			_sub.text = "Becomes %s %s (%s%% fee)" % [InvestPage.qty_short(to_units), to_sym, str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
 			_after.text = "After: %s %s left · %s %s" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, AssetDetail.qty_pair(Game.holding(Game.coins, to_sym), to_units), to_sym]
 			_go.text = "Convert into %s" % String(Data.coin(to_sym)[1])
+			if Kit.desktop:
+				_big.text = "%s %s" % [InvestPage.qty_short(to_units), to_sym]
+				_sub.text = "for %s %s · %s%% fee" % [InvestPage.qty_short(units), sym, str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
 	_warn.visible = warn_on
 	_sub.visible = _sub.text != ""   # chips need no line here
 	Page.set_enabled(_go, amount >= 0.01 or (mode == "lock" and _lock_over()))
@@ -602,7 +630,7 @@ func _process(_d: float) -> void:
 		_panel = n as Control
 		return
 	var kb := 0.0
-	if _field.has_focus() and DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+	if _field.has_focus() and DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) and not WebHost.on():   # (a browser: web_page.html lifts the game)
 		var win := float(DisplayServer.window_get_size().y)
 		kb = float(DisplayServer.virtual_keyboard_get_height()) * get_viewport_rect().size.y / maxf(1.0, win)
 	if kb > 0.0 and is_nan(_rest_y):
@@ -916,15 +944,12 @@ func _ready_desk() -> void:
 	bh.add_theme_constant_override("separation", 8)
 	bh.alignment = BoxContainer.ALIGNMENT_END
 	add_child(bh)
-	var keys := UI.label("Enter to confirm · Esc to close", Kit.fs_caption(), Plain.sub_col())
-	keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	keys.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bh.add_child(keys)
 	var cancel := DeskUI.button("Cancel", "plain")
 	cancel.custom_minimum_size = Vector2(96, Kit.primary_h())
 	cancel.pressed.connect(func(): Kit.close_top())
 	_go = DeskUI.button("", "primary")
 	_go.custom_minimum_size.x = 168
+	_go.tooltip_text = "Enter does this too. Esc closes"
 	_go.focus_mode = Control.FOCUS_ALL
 	_go.pressed.connect(func():
 		if _go.get_meta("blocked", false):

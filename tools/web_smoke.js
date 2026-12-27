@@ -22,12 +22,21 @@ function ok(cond, what) {
   if (!cond) fails++;
 }
 
+let hold = '';    // a file the server answers slowly
+let broken = '';  // a file the server fails to give
 function serve() {
   return new Promise((res) => {
     const srv = http.createServer((q, r) => {
+      if (broken && q.url.includes(broken)) { r.statusCode = 500; return r.end(); }
       const f = path.join(dir, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^([/\\])+/, '') || 'index.html');
       if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); }
       r.setHeader('Content-Type', TYPES[path.extname(f)] || 'application/octet-stream');
+      if (hold && f.endsWith(hold)) {   // half of it now, the rest when `hold` is dropped
+        const all = fs.readFileSync(f);
+        r.write(all.subarray(0, all.length >> 1));
+        const t = setInterval(() => { if (!hold) { clearInterval(t); r.end(all.subarray(all.length >> 1)); } }, 50);
+        return;
+      }
       fs.createReadStream(f).pipe(r);
     });
     srv.listen(0, '127.0.0.1', () => res(srv));
@@ -207,6 +216,98 @@ async function boot(page, url, logs) {
     const healed = await taps(a);
     ok(cut && healed >= last + 3 && !l4.some((x) => x.includes('IndexedDB not available')), `a file without its folder never stops the game loading (${last} to ${healed} taps)`);
     await c3.close();
+  }
+  // 1.13: the loading page says what it does, and what to do when it fails.
+  {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    const p = await c.newPage();
+    const up = () => p.waitForFunction(() => !document.getElementById('status'), null, { timeout: 120000 });
+    const words = () => p.evaluate(() => { const s = document.getElementById('status'); return s ? s.innerText.replace(/\s+/g, ' ') : ''; });
+    hold = 'index.wasm';
+    p.goto(url).catch(() => {});
+    const part = await p.waitForFunction(() => { const s = document.getElementById('status'), m = s && /(\d+)%/.exec(s.innerText); return m && Number(m[1]) > 5 ? Number(m[1]) : 0; }, null, { timeout: 60000 }).then((x) => x.jsonValue()).catch(() => 0);
+    const said = await words();
+    const room = await p.evaluate(() => { const s = document.getElementById('status'); return [...s.children].filter((e) => e.offsetHeight && (e.getBoundingClientRect().left < 0 || e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().bottom > innerHeight) && e.id !== 'status-splash').length; });
+    ok(part > 5 && part < 100 && said.includes('Loading Sol') && said.includes('The first time takes longest') && room === 0, `the loading page: "${said}"`);
+    hold = '';
+    broken = 'index.pck';
+    await p.goto(url).catch(() => {});
+    await p.waitForFunction(() => /Couldn't load Sol/.test(document.getElementById('status').innerText), null, { timeout: 60000 }).catch(() => {});
+    const tall = await p.evaluate(() => document.getElementById('sol-again').offsetHeight);
+    ok((await words()).includes("Couldn't load Sol") && tall >= 48, `a failed load says so, with a Try again button (${tall} high)`);
+    broken = 'index.js';
+    await p.goto(url).catch(() => {});
+    await p.waitForFunction(() => /Couldn't load Sol/.test(document.getElementById('status').innerText), null, { timeout: 60000 }).catch(() => {});
+    ok((await words()).includes("Couldn't load Sol"), 'even when the engine itself never arrives');
+    broken = '';
+    await p.click('#sol-again');
+    ok(await up().then(() => true, () => false), 'Try again loads the game');
+    const home = await p.waitForFunction(() => localStorage.getItem('solHome'), null, { timeout: 60000 }).then((x) => x.jsonValue()).catch(() => '');
+    hold = 'index.wasm';
+    p.goto(url).catch(() => {});
+    await p.waitForFunction(() => { const s = document.getElementById('status'); return s && /\d%/.test(s.innerText); }, null, { timeout: 60000 }).catch(() => {});
+    ok(home === 'here' && (await words()).includes('only in this browser'), `the next visit says the game is only in this browser (${home})`);
+    hold = '';
+    // The on-screen keyboard: headless Chromium has none, so its height is
+    // pretended. The page lifts the game so the box and its card show.
+    await up();
+    const lift = (kb, a, b, end) => p.evaluate(([kb, a, b, end]) => {
+      let i = document.getElementById('t-box');
+      if (!i) { i = document.createElement('input'); i.id = 't-box'; i.style.cssText = 'position:absolute;top:0;opacity:0'; document.body.appendChild(i); }
+      i.focus({ preventScroll: true });
+      Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - kb });
+      window.solBox(a, b, end);
+      const y = document.getElementById('canvas').getBoundingClientRect().top;
+      window.solBox(-1, -1, -1);
+      const rest = document.getElementById('canvas').getBoundingClientRect().top;
+      return [Math.round(-y), rest];
+    }, [kb, a, b, end]);
+    const none = await lift(0, 0.7, 0.75, 0.9), low = await lift(344, 0.7, 0.75, 0.9), high = await lift(344, 0.2, 0.25, 0.4), deep = await lift(600, 0.7, 0.76, 0.95);
+    ok(none[0] === 0 && high[0] === 0, 'no keyboard, or a box well above it: nothing moves');
+    ok(low[0] === Math.round(0.9 * 844 + 8 - 500) && low[1] === 0, `a box under the keyboard: the game goes up ${low[0]} until its card shows, then back`);
+    ok(0.76 * 844 - deep[0] <= 244 - 7 && 0.7 * 844 - deep[0] >= 8, `little room: the box itself always shows (up ${deep[0]})`);
+    await c.close();
+  }
+  // 1.13: a small window made wide keeps the phone design: a quiet bar offers
+  // the computer's, over nothing (the game draws below it).
+  {
+    const c = await browser.newContext({ viewport: { width: 800, height: 800 } });
+    const p = await c.newPage();
+    const l = [];
+    p.on('console', (m) => l.push(m.text()));
+    await boot(p, url, l);
+    const bar = (want) => p.waitForFunction((w) => { const e = document.getElementById('sol-bar'), on = !!e && !e.hidden, r = document.getElementById('canvas').getBoundingClientRect(); return on === w && Math.round(r.top) === (w ? 64 : 0) && Math.round(r.height) === innerHeight - (w ? 64 : 0); }, want, { timeout: 15000 }).then(() => true, () => false);
+    const small = await bar(false);
+    await p.setViewportSize({ width: 1280, height: 800 });
+    const wide = await bar(true);
+    if (shot) await p.screenshot({ path: shot.replace('.png', '-bar.png') });
+    ok(small && wide, 'a small window made wide offers the computer layout, and the game keeps clear of the bar');
+    await p.setViewportSize({ width: 800, height: 800 });
+    const back2 = await bar(false);
+    await p.setViewportSize({ width: 1280, height: 800 });
+    await bar(true);
+    await p.click('#sol-bar .plain');
+    ok(back2 && await bar(false), 'made small again, or Not now, and it goes');
+    await p.setViewportSize({ width: 800, height: 800 });
+    await p.reload();
+    l.length = 0;
+    await boot(p, url, l);
+    await p.setViewportSize({ width: 1280, height: 800 });
+    await bar(true);
+    await p.evaluate(() => { window.solOld = true; });
+    await p.click('#sol-bar button');
+    const fresh = await p.waitForFunction(() => !window.solOld && document.readyState === 'complete' && !document.getElementById('status'), null, { timeout: 120000 }).then(() => true, () => false);
+    ok(fresh && await bar(false), 'Reload loads the page again, and nothing is offered in the computer layout');
+    await c.close();
+    const t = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
+    const q = await t.newPage();
+    const l2 = [];
+    q.on('console', (m) => l2.push(m.text()));
+    await boot(q, url, l2);
+    await q.setViewportSize({ width: 1180, height: 820 });
+    await q.waitForTimeout(1500);
+    ok(await q.evaluate(() => !document.getElementById('sol-bar') && window.solBarH === 0), 'a tablet turned sideways is never asked');
+    await t.close();
   }
   await browser.close();
   srv.close();

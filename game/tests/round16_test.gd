@@ -132,13 +132,18 @@ func _reinvest_whole() -> void:
 
 
 func _away_buys_what_it_says() -> void:
-	## The away card's Buy right after another buy: what its row says, or nothing.
+	## The away card's Buy (it stays after Claim) right after another buy:
+	## what its row says, or nothing.
 	_fresh()
 	g.cash = 1.0e12
 	g.away_unseen = true
 	g.away_earned = 5000.0
 	await _at(0)
 	var ep = _find(EarnPage)
+	_ok(ep != null and not ep._away_buy_btn.is_visible_in_tree() and ep.away_details().contains("Best buy: "), "away card: one button, the best buy is in Details (%s)" % ep.away_details().replace("\n", " / "))
+	await _away_sheet_buy(ep)
+	ep._on_away()
+	await create_timer(1.2).timeout
 	_ok(ep != null and ep._away_buy_btn.is_visible_in_tree() and ep._away_open_id == "", "away card: a Buy is offered")
 	if ep == null or not ep._away_buy_btn.is_visible_in_tree():
 		return
@@ -162,6 +167,41 @@ func _away_buys_what_it_says() -> void:
 	await _finger(ep._away_buy_btn.get_global_rect().get_center())
 	_ok(c0 - g.cash > float(b["price"]) * 0.99, "away card: tapped again, it buys (as before)")
 	await _hush()
+
+
+func _away_sheet_buy(ep) -> void:
+	## Details' Buy (1.13): what the open sheet says, at its price, or nothing.
+	var kit = root.get_node("Kit")
+	for changed in [true, false]:
+		ep._refresh()
+		await create_timer(0.3).timeout
+		ep._away_details()
+		await create_timer(0.8).timeout
+		var top: Control = kit._stack.back()["root"]
+		var bs: Array = top.find_children("*", "BaseButton", true, false).filter(func(x): return "text" in x and String(x.text).begins_with("Buy  ·  "))
+		_ok(bs.size() == 1, "away Details: one Buy with its price")
+		if bs.size() != 1:
+			kit.close_top()
+			return
+		var said := String(bs[0].text)
+		var name0 := String(AwayBrief.best()["name"])
+		if changed:
+			for i in 200:
+				if String(AwayBrief.best()["name"]) != name0:
+					break
+				g.buy_best()
+			ep._away_brief_ms = -10000   # the card under the sheet reads the new one
+			ep._refresh()
+			await create_timer(0.8).timeout
+		var b := AwayBrief.best()
+		var c0: float = g.cash
+		var had: String = str(g.biz.values().map(func(x): return [x["units"], x["stage"], x.get("ups", {})]))
+		await _finger(bs[0].get_global_rect().get_center())
+		await create_timer(0.8).timeout
+		if changed:
+			_ok(String(b["name"]) != name0 and had == str(g.biz.values().map(func(x): return [x["units"], x["stage"], x.get("ups", {})])) and g.cash >= c0, "away Details left open: it said %s for %s, so it buys no %s" % [said, name0, b["name"]])
+		else:
+			_ok(said == "Buy  ·  " + g.money_short(float(b["price"])) and absf(c0 - g.cash - float(b["price"])) <= float(b["price"]) * 0.01 and not kit.has_open(), "away Details: %s takes that price once (took %s)" % [said, g.money_short(c0 - g.cash)])
 
 
 func _compare_new_company() -> void:
@@ -442,11 +482,16 @@ func _trades_as_said() -> void:
 			g.cash -= 1234.0
 			sh._update()
 			var said := String(sh._go.text).get_slice(" · ", 1)
+			var big := String(sh._big.text)
 			var c0: float = g.cash
 			var had := _held(t[0], sym, mode)
 			await _finger(sh._go.get_global_rect().get_center())
 			var moved := absf(g.cash - c0)
 			var got := absf(_held(t[0], sym, mode) - had)
+			if kit.desktop and mode in ["buy", "sell"]:
+				# 1.13: a computer's big figure is what you get.
+				var get_t: String = ("%s %s" % [InvestPage.qty_short(got), sym]) if mode == "buy" else g.money_short(moved)
+				_ok(big == get_t, "%s %s at %d%%: the big figure is what you get ('%s', got %s)" % [t[0], mode, int(part * 100.0), big, get_t])
 			if sym != "":
 				got *= g.price(sym) * ((1.0 - Data.SELL_SPREAD) if mode == "sell" else 1.0)
 			_ok(moved > 1.0 and said == g.money_short(moved) and absf(got - moved) < moved * 1e-6 + 0.02, "%s %s at %d%%: '%s', %s moved, %s to show for it" % [t[0], mode, int(part * 100.0), said, g.money(moved), g.money(got)])

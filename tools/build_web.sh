@@ -53,6 +53,16 @@ printf '{"version": "%s"}\n' "$VER" > build/web/version.json
 # drops the offline copy and reloads once, so a release always arrives.
 sed -i "s/__SOL_VERSION__/$VER/" build/web/index.html
 grep -q "var V='$VER'" build/web/index.html || { echo "The page's version check is missing"; exit 1; }
+# 1.13: the loading words, the keyboard lift and the computer layout bar go in
+# just before the engine, so "Loading Sol" shows before anything big loads.
+# (Inside the page, not a file of its own: the offline copy keeps the page.)
+html="$(cat build/web/index.html)"
+tag='<script src="index.js"></script>'
+[ "$(grep -cF "$tag" build/web/index.html)" = 1 ] || { echo "The engine's page changed: no place for tools/web_page.html"; exit 1; }
+printf '%s\n%s\n%s\n' "${html%%"$tag"*}" "$(cat "$ROOT/tools/web_page.html")" "$tag${html#*"$tag"}" > build/web/index.html
+for want in 'id="status-progress"' 'id="status-notice"' 'statusOverlay.remove()' 'solBox' "$tag"; do
+	grep -qF "$want" build/web/index.html || { echo "The engine's page changed: check tools/web_page.html ($want)"; exit 1; }
+done
 for f in index.service.worker.js index.manifest.json index.offline.html; do
 	test -s "build/web/$f" || { echo "The offline copy (PWA) is missing: $f"; exit 1; }
 done

@@ -296,6 +296,8 @@ func _studio_promote() -> void:
 		_upload()
 	st.refresh_app()
 	await create_timer(0.3).timeout
+	st.find_child("ShowPicks", true, false).pressed.emit()   # 1.13: three show, Show more lists the rest
+	await create_timer(0.3).timeout
 	var live: int = st._live().size()
 	var rows: int = st.find_children("PickVid_*", "", true, false).filter(func(x): return x.is_visible_in_tree()).size()
 	var says: bool = st.find_children("*", "Label", true, false).any(func(l): return l.is_visible_in_tree() and l.text == "And %d older." % (live - rows))

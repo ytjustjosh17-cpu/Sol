@@ -363,7 +363,7 @@ func _news() -> void:
 	g.ui["pc_wait"] = {"apps": ["camera"], "ups": []}
 	news._catch_up()
 	var earn = main._pages[0]
-	var lines: String = earn._away_notes_lines(g.away_summary(), 2)
+	var lines: String = earn._away_notes_lines(g.away_summary())
 	_ok(news.away_notes().has("Camera installed") and lines.contains("Camera installed"), "the away card says what finished while away (%s)" % lines.replace("\n", " / "))
 	g.away_parts = g.away_parts.duplicate()
 	_ok(news.away_notes().is_empty(), "and only for that time away")
@@ -395,9 +395,36 @@ func _toast_rect() -> Rect2:
 	return (t as Control).get_global_rect() if t != null and is_instance_valid(t) else Rect2()
 
 
+func _fills(t) -> void:
+	## 1.13: on an upright phone an app takes the whole width, its name beside
+	## the cash pill and clear of it, however long the cash. Sideways and on a
+	## tablet it keeps its window, close and all.
+	var was: float = g.cash
+	for sz in [Vector2i(390, 844), Vector2i(320, 568), Vector2i(844, 390), Vector2i(800, 1280), Vector2i(390, 844)]:
+		root.size = sz
+		g.cash = 9.99e17
+		g.flush_changes()
+		await _settle(0.5)
+		var ph: bool = kit.size_class == kit.COMPACT
+		var fr: Control = t.frame
+		var said := "%d x %d" % [sz.x, sz.y]
+		_ok(ph == (sz.x < 600), "%s: %s" % [said, "a phone" if ph else "not an upright phone"])
+		_ok(t.app.get_global_rect().size.x >= t.size.x - 0.5 if ph else t.app.size.x <= t.size.x - 32.0, "%s: the app is %.0f wide of the page's %.0f" % [said, t.app.size.x, t.size.x])
+		_ok(fr.close_b.visible == not ph, "%s: %s" % [said, "no close" if ph else "its close shows"])
+		if ph:
+			var f: Font = fr.title_l.get_theme_font("font")
+			var tw: float = f.get_string_size(fr.title_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fr.title_l.get_theme_font_size("font_size")).x
+			var tr: Rect2 = fr.title_l.get_global_rect()
+			var pill: Rect2 = main.cash_pill.get_global_rect()
+			_ok(tw <= tr.size.x + 0.5 and tr.end.x <= pill.position.x and tr.position.y < pill.end.y, "%s: the app's name shows whole beside the cash (%.0f in %.0f, cash at %.0f)" % [said, tw, tr.size.x, pill.position.x])
+	g.cash = was
+	g.flush_changes()
+	await _settle(0.4)
+
+
 func _toasts() -> void:
-	## A phone over My PC: a toast never covers a window's title bar (its
-	## close) or the desktop's icons. Any build: a "Need £X more" toast goes
+	## A phone over My PC: a toast never covers a window's title bar (the
+	## app's name) or the desktop's icons. Any build: a "Need £X more" toast goes
 	## once the buy it was about goes through.
 	kit.clear_passing()
 	if not desk:
@@ -460,7 +487,7 @@ func _top():
 	return main._stack[-1] if not main._stack.is_empty() else null
 
 
-func _buttons_ok(where: String, n: Node, area: Rect2) -> void:
+func _buttons_ok(where: String, n: Node, area: Rect2, need := true) -> void:
 	## Every pressable button showing is big enough and inside `area`.
 	var small: Array = []
 	var out: Array = []
@@ -484,7 +511,7 @@ func _buttons_ok(where: String, n: Node, area: Rect2) -> void:
 			small.append("%s %dx%d" % [b.name, int(r.size.x), int(r.size.y)])
 		if not area.grow(1.0).encloses(r):
 			out.append("%s at %s" % [b.name, r])
-	_ok(seen > 0 and small.is_empty(), "%s: every button is at least %d units (%d checked) %s" % [where, int(MIN_CLICK if desk else MIN_TAP), seen, ", ".join(small)])
+	_ok((seen > 0 or not need) and small.is_empty(), "%s: every button is at least %d units (%d checked) %s" % [where, int(MIN_CLICK if desk else MIN_TAP), seen, ", ".join(small)])
 	_ok(out.is_empty(), "%s: no button outside the page %s" % [where, ", ".join(out)])
 
 
@@ -641,9 +668,11 @@ func _run() -> void:
 	if not desk:
 		var t = _top()
 		if t != null and t.get("frame") != null:
-			await _click(t.frame.close_b)
+			await _fills(t)
+			_ok(not t.frame.close_b.is_visible_in_tree() and main.back_btn.is_visible_in_tree(), "an app has no close of its own on a phone: Back is in the bottom bar")
+			await _click(main.back_btn)
 			await _settle(0.6)
-			_ok(_top() == page, "the window's close goes back to the desktop")
+			_ok(_top() == page, "Back goes back to the desktop")
 	# ---- My Computer ----
 	await _click(shell.icon("computer"))
 	await _settle(0.5)
@@ -695,7 +724,7 @@ func _run() -> void:
 			if w.app == up:
 				shell.close_window(w)
 	else:
-		_buttons_ok("Upload", _top(), _top().get_global_rect())
+		_buttons_ok("Upload", _top(), _top().get_global_rect(), false)   # (nothing to press: Back is in the bottom bar)
 		main.pop()
 		await _settle(0.6)
 	if desk:
@@ -708,7 +737,7 @@ func _run() -> void:
 				await _click(shell.icon(id))
 				await _settle(0.5)
 				_ok(_app_of(id) != null, "%s opens" % id)
-				_buttons_ok(id, _top(), _top().get_global_rect())
+				_buttons_ok(id, _top(), _top().get_global_rect(), false)
 				main.pop()
 				await _settle(0.6)
 		main.pop()
@@ -736,6 +765,14 @@ func _top_app():
 		return pcp.shell.focused.app
 	var t = _top()
 	return t.app if t != null and t.get("app") != null else null
+
+
+func _card_h(n: Control) -> float:
+	## How tall the card (panel) round this control is.
+	var p: Node = n.get_parent()
+	while p != null and not (p is PanelContainer):
+		p = p.get_parent()
+	return (p as Control).size.y if p != null else 9999.0
 
 
 func _home() -> void:
@@ -884,7 +921,8 @@ func _wiring() -> void:
 		root.size = Vector2i(1024, 640)
 		await _settle(0.8)
 		var one: bool = sp._content_w() < sp.TWO_MIN
-		_ok(one and sp._mkt_cue != null and sp._mkt_cue.is_visible_in_tree() and sp._mkt_cue.get_parent() == sp._right and sp._mkt_cue.get_index() == 0, "a one-column Stocks window says where the Market list is (cue on top, content %d wide)" % int(sp._content_w()))
+		_ok(one and sp._mkt_cue != null and sp._mkt_cue.is_visible_in_tree() and sp._mkt_cue.get_global_rect().end.y < sp._mkt.global_position.y and sp.scroll.get_global_rect().encloses(sp._mkt_cue.get_global_rect()), "a one-column Stocks window says where the Market list is, in sight above it (content %d wide)" % int(sp._content_w()))
+		_ok(sp._chart_p.header_right.is_ancestor_of(sp._mkt_cue) and sp.scroll.get_global_rect().encloses(sp._c_buy.get_global_rect()) and sp.scroll.get_global_rect().encloses(sp._c_sell.get_global_rect()), "with no empty band over the chart, and Buy and Sell in sight without a scroll")
 		sp._mkt_cue.pressed.emit()
 		await _settle(0.3)
 		_ok(sp.scroll.scroll_vertical > 0 or sp._mkt.get_global_rect().position.y < sp.scroll.get_global_rect().end.y, "and the cue goes to it")
@@ -959,9 +997,22 @@ func _wiring() -> void:
 		_ok(mn.figs["hash"].text == mn.hash_text(g.mine_hashrate()) and mn.figs["net"].text == load("res://scripts/ui.gd").per_h(g.mine_net_h()), "the Miner shows the hash rate and what it pays (%s, %s)" % [mn.figs["hash"].text, mn.figs["net"].text])
 		_ok(g.mine_power_cost_h() > 0.0 and mn.figs["power"].text.contains(g.money_short(g.mine_power_cost_h())), "and the power taken off (%s)" % mn.figs["power"].text)
 		_ok(mn.room.cards == g.rigs_total() and mn.room.on, "its room shows every card at work (%d)" % mn.room.cards)
+		var had := str(g.coins)
 		var b0: int = mn.get_script().blocks
 		mn._on_block()
-		_ok(mn.get_script().blocks == b0 + 1 and mn.blocks_l.text.contains(str(b0 + 1)), "a block found moves the counter (pays nothing: %s)" % mn.blocks_l.text)
+		_ok(str(g.coins) == had, "a block found is only a picture (pays nothing)")
+		mn.refresh_app()
+		_ok(mn.get_script().blocks == b0 + 1 and mn.blocks_l.text.contains(str(b0 + 1)), "and moves the counter (%s)" % mn.blocks_l.text)
+		# 1.13: what is only good to know waits under Details.
+		_ok(mn.figs["net"].is_visible_in_tree() and mn.figs["heat"].is_visible_in_tree() and not mn.figs["hash"].is_visible_in_tree() and not mn.halve_l.is_visible_in_tree(), "the Miner shows what you get and the heat; the rest waits")
+		mn.scroll.ensure_control_visible(mn.more_b)
+		await _settle(0.2)
+		await _click(mn.more_b)
+		await _settle(0.2)
+		_ok(mn.figs["hash"].is_visible_in_tree() and mn.figs["power"].is_visible_in_tree() and mn.blocks_l.is_visible_in_tree() and mn.halve_l.is_visible_in_tree() and mn.halve_l.text == mn.halving_text() and mn.more_b.text == "Less", "Details opens the hash rate, the power and the halving (%s)" % mn.halve_l.text)
+		await _click(mn.more_b)
+		await _settle(0.2)
+		_ok(not mn.halve_l.is_visible_in_tree(), "and Less folds them away")
 		var was: bool = g.mine_autosell
 		mn.scroll.ensure_control_visible(mn.autosell)
 		await _settle(0.2)
@@ -1043,9 +1094,17 @@ func _wiring() -> void:
 		main.show_page(2)
 		ip._seg.select(2, true)
 		await _settle(0.7)
+		# 1.13: with its app on the PC a card is a caption, a figure and one button; its My PC row is for before that.
+		_ok(ip._pc_cards[2]["row"].is_visible_in_tree() != g.app_installed("wallet"), "the card's My PC row shows only while its app is missing")
+		_ok(ip._pc_cards[2]["btn"].text == "Open in My PC" and _card_h(ip._pc_cards[2]["btn"]) < 170.0, "Coin Wallet's card is short, so the coins come sooner (%d high)" % int(_card_h(ip._pc_cards[2]["btn"])))
+		var apps_was: Dictionary = (g.pc["apps"] as Dictionary).duplicate(true)
+		(g.pc["apps"] as Dictionary).erase("wallet")
+		ip.refresh()
+		await _settle(0.3)
 		await _click(ip._pc_cards[2]["row"])
 		await _settle(0.7)
 		_ok(_is(_top(), "pc/pc_desktop_page.gd"), "the My PC row opens the desktop")
+		g.pc["apps"] = apps_was
 		# B11: buying the PC from an Invest card opens My PC, as Earn does.
 		var keep_pc: Dictionary = g.pc.duplicate(true)
 		g.pc["owned"] = false
@@ -1079,8 +1138,8 @@ func _wiring() -> void:
 		g.away_parts = {"videos": 2500.0}
 		earn.refresh()
 		await _settle(0.5)
-		_ok(not card.visible and earn._away.visible and earn._away_notes.text.contains(earn.refund_line(12345.0)), "the away card's notes tell the refund (%s)" % earn._away_notes.text.replace("\n", " / "))
-		_ok(earn._away_notes.text.contains("Videos " + g.money_short(2500.0)), "and what videos earned while away")
+		_ok(not card.visible and earn._away.visible and earn._away_body.text.contains(earn.refund_line(12345.0)), "the away card's face tells the refund (%s)" % earn._away_body.text.replace("\n", " / "))
+		_ok(earn.away_details().contains("Videos " + g.money_short(2500.0)), "and Details what videos earned while away")
 		await _click(earn._away_btn)
 		await _settle(0.4)
 		_ok(g.pc_refund() == 0.0, "its button marks the refund seen")

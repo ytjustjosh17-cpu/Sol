@@ -115,12 +115,12 @@ func _build_desk() -> void:
 	var gp := DeskPanel.new("By game", true)
 	body.add_child(gp)
 	_table = DeskTable.new([
-		{"key": "name", "title": "Game", "min": 90, "semibold": true},
-		{"key": "rounds", "title": "Rounds", "width": 74, "align": "right"},
-		{"key": "bet", "title": "Bet", "width": 72, "align": "right", "tip": "Bet in total"},
-		{"key": "won", "title": "Won", "width": 72, "align": "right", "tip": "Won in total"},
-		{"key": "best", "title": "Best", "width": 64, "align": "right", "tip": "Biggest win"},
-		{"key": "net", "title": "Result", "width": 72, "align": "right", "tip": "Won less bet"},
+		{"key": "name", "title": "Game", "min": 96, "semibold": true},
+		{"key": "rounds", "title": "Rounds", "width": 70, "align": "right"},
+		{"key": "bet", "title": "Bet", "width": 78, "align": "right", "tip": "Bet in total"},
+		{"key": "won", "title": "Won", "width": 78, "align": "right", "tip": "Won in total"},
+		{"key": "best", "title": "Best", "width": 74, "align": "right", "tip": "Biggest win"},
+		{"key": "net", "title": "Result", "width": 82, "align": "right", "tip": "Won less bet"},
 	], "rounds", false)
 	_table.selectable = false
 	_table.set_empty_text("No games played yet.")
@@ -148,11 +148,11 @@ func _fit_table() -> void:
 	var cols := 3 if room >= 360.0 else 2
 	if _grid.columns != cols:
 		_grid.columns = cols
-	var need := 24.0 + 12.0 + 96.0 + 60.0 + 72.0 + 3.0 * 12.0   # picture, name, Rounds, Result
+	var need := 24.0 + 12.0 + 96.0 + 70.0 + 82.0 + 3.0 * 12.0   # picture, name, Rounds, Result
 	# Then Best, Won and Bet, as the room allows (Bet goes first).
-	var best_on := room >= need + 64.0 + 12.0
-	var won_on := best_on and room >= need + 64.0 + 72.0 + 24.0
-	var bet_on := won_on and room >= need + 64.0 + 144.0 + 36.0
+	var best_on := room >= need + 74.0 + 12.0
+	var won_on := best_on and room >= need + 74.0 + 78.0 + 24.0
+	var bet_on := won_on and room >= need + 74.0 + 156.0 + 36.0
 	_table.set_column_visible("best", best_on)
 	_table.set_column_visible("won", won_on)
 	_table.set_column_visible("bet", bet_on)

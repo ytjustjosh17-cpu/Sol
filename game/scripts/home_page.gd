@@ -7,6 +7,7 @@ extends Page
 
 var _room: Room
 var _sub: Label
+var _next: Label      # what the next home adds an hour
 var _shown: Label
 var _shown_head: Control
 var _shown_card: Control
@@ -24,8 +25,11 @@ func build() -> void:
 	if Kit.desktop:
 		_d_build()
 		return
-	_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
+	_sub = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	body.add_child(_sub)
+	_next = UI.label("", UI.FS_SECONDARY, UI.SUB)
+	_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_next)
 	var c := card()
 	_room = Room.new()
 	_room.custom_minimum_size = Vector2(0, 400)
@@ -43,7 +47,7 @@ func build() -> void:
 	_shown = UI.label("Nothing yet", UI.FS_SECONDARY, UI.SUB)
 	_shown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_shown)
-	_two = TwoColMove.new(body, [_sub, c.get_parent()], [_shown_head, _shown_card, _shown], 0.56)
+	_two = TwoColMove.new(body, [_sub, _next, c.get_parent()], [_shown_head, _shown_card, _shown], 0.56)
 	Kit.layout_changed.connect(func(_l: bool): refresh())
 	_two.apply.call_deferred(Kit.wide)
 
@@ -58,6 +62,10 @@ func refresh() -> void:
 	_sub.text = "%s · home %d/%d" % [h[1], Game.home + 1, Data.HOMES.size()]
 	if Game.home > 0:
 		_sub.text = "%s · +%d%% income" % [h[1], int(round(Data.HOME_BONUS * 100.0 * float(Game.home)))]
+	# What the next move adds an hour, now (Items shows its %).
+	var more := ItemsPage.gain_h(Data.HOME_BONUS)
+	_next.visible = Game.home < Data.HOMES.size() - 1 and more >= 1.0
+	_next.text = "The next home adds %s" % UI.per_h(more, true)
 	var parts: Array = []
 	for col in Game.collections():
 		var n := Game.collection_count(String(col["id"]))

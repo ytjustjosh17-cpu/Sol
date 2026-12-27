@@ -229,7 +229,7 @@ func _put(r: Control, phone: VBoxContainer, grid: Control = null, raised := fals
 func _add_row(it: Dictionary, i: int, passed: bool, into: Control) -> void:
 	var r := Row.new("", "", false)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var num := UI.display(str(i + 1), 22, UI.TEXT if it["me"] else UI.DIM)
+	var num := UI.display(str(i + 1), 22, UI.TEXT if it["me"] else UI.sub())
 	num.custom_minimum_size = Vector2(28, 0)
 	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	r.set_lead(num)
@@ -248,7 +248,7 @@ func _add_row(it: Dictionary, i: int, passed: bool, into: Control) -> void:
 	else:
 		SecretSpot.over(r, "rival", 5)   # a secret: tap the names
 	if passed and not it["me"]:
-		r.modulate.a = 0.55  # already passed
+		r.title_l.add_theme_color_override("font_color", UI.sub())   # already passed: quieter, never faded
 	if into is VBoxContainer:
 		into.add_child(r)
 	else:
@@ -350,6 +350,11 @@ class Podium extends PanelContainer:
 			(c[2] as Label).text = String(it["name"])
 			(c[3] as Label).text = Game.money_short(float(it["worth"]))
 			if Kit.desktop:
+				# As wide as its longest word: a name wraps between words, never inside one.
+				var word := 0.0
+				for t in String(it["name"]).split(" "):
+					word = maxf(word, UI.SEMI.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, (c[2] as Label).get_theme_font_size("font_size")).x)
+				(c[2] as Label).custom_minimum_size.x = ceilf(word) + 2.0
 				(c[3] as Label).tooltip_text = "Net worth " + RivalsPage.long_worth(float(it["worth"]))
 				(c[3] as Label).mouse_filter = Control.MOUSE_FILTER_PASS
 			(c[2] as Label).add_theme_color_override("font_color", UI.TEXT)
@@ -533,7 +538,7 @@ func _desk_fit() -> void:
 		return
 	var narrow := size.x > 0.0 and size.x < 1100.0
 	_dbox.vertical = narrow
-	_side.custom_minimum_size.x = 0.0 if narrow else 320.0
+	_side.custom_minimum_size.x = 0.0 if narrow else 336.0
 	# A middle width (a small window): standing and podium side by side over the table.
 	_side.vertical = not narrow or size.x < 700.0
 	var tiny := size.x > 0.0 and size.x < 560.0   # the inspector on a small window
@@ -546,13 +551,13 @@ func _desk_fit() -> void:
 	if _dt != null:
 		_dt.queue_free()
 	var cols: Array = [
-		{"key": "rank", "title": "#", "width": 36, "align": "right"},
-		{"key": "name", "title": "Rival", "min": 120, "semibold": true},
+		{"key": "rank", "title": "#", "width": 42, "align": "right"},
+		{"key": "name", "title": "Rival", "min": 138, "semibold": true},
 	]
 	if not narrow:
 		cols.append({"key": "sub", "title": "Known for", "ratio": 1.2})
 	if not tiny:
-		cols.append({"key": "worth", "title": "Net worth", "width": 104, "align": "right", "tip": "Rivals stand still; you climb"})
+		cols.append({"key": "worth", "title": "Net worth", "width": 120, "align": "right", "tip": "Rivals stand still; you climb"})
 	if not ["rank", "name", "sub", "worth"].has(String(desk_sort[0])):
 		desk_sort = ["rank", true]   # a sort on the old Gap column
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
@@ -641,9 +646,9 @@ func _build_next_up() -> void:
 	_next_p.name = "NextUp"
 	_side.add_child(_next_p)
 	_next_t = DeskTable.new([
-		{"key": "name", "title": "Rival", "min": 150, "semibold": true},   # names stay whole
-		{"key": "prog", "title": "", "min": 24, "ratio": 0.5},
-		{"key": "gap", "title": "", "width": 64, "align": "right", "sortable": false},
+		{"key": "name", "title": "Rival", "min": 132, "semibold": true},   # names stay whole
+		{"key": "prog", "title": "", "min": 14, "ratio": 0.5},
+		{"key": "gap", "title": "", "width": 66, "align": "right", "sortable": false},
 	])
 	_next_t.selectable = false
 	_next_t.set_header_visible(false)

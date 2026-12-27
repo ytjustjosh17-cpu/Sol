@@ -26,7 +26,7 @@ var _about_l := {}           # desktop: the About panel's values
 var _desk := false          # the desktop layout (Kit.desktop)
 var _smart: SmartSpendForm  # what Spend smart may buy and how much
 var _blocked_l: Label       # the save on disk is from a newer Sol (Game.save_blocked)
-var _backup_row: Row        # shows how long ago the last backup was
+var _backup_row: Row        # PC, Save a backup file: how long ago the last backup was
 const BACKUP_OLD_DAYS := 7  # after this the line turns amber
 
 
@@ -69,7 +69,7 @@ func build() -> void:
 	_autofx.name = "AutoFx"
 	separator(st, 50)
 	# 1.10.x: the auto clicker keeps going (slowly) while the game is open.
-	_autoidle = _switch_row(st, "clock", "Keep clicking while idle", Game.auto_idle_on(), func(on: bool):
+	_autoidle = _switch_row(st, "clock", "Auto clicker while idle", Game.auto_idle_on(), func(on: bool):
 		Game.ui["auto_idle"] = on)
 	_autoidle.name = "AutoIdle"
 	separator(st, 50)
@@ -106,7 +106,7 @@ func build() -> void:
 
 	# What the Spend button on Earn may buy, and how much each press spends.
 	var rest_from := body.get_child_count()
-	section("Smart spend")
+	section("Spend smart")
 	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
 	card().add_child(_smart)
 
@@ -127,11 +127,6 @@ func build() -> void:
 	_report_row.pressed.connect(_on_report)
 	separator(hc, 50)
 	_licences_row(hc)
-	separator(hc, 50)
-	var bk := _row(hc, "copy", true)
-	_backup_row = bk
-	bk.set_texts("Backup")
-	bk.pressed.connect(_on_backup_menu)
 	separator(hc, 50)
 	_saves_row(hc)
 	separator(hc, 50)
@@ -188,10 +183,10 @@ func _logo_foot() -> void:
 
 
 func _saves_row(parent: Control) -> Row:
-	## 1.8: Saves: the games on this device and the older copies.
+	## 1.8: Saves: another device, the games here and the older copies.
 	var r := _row(parent, "storage", true)
 	r.name = "Saves"
-	r.set_texts("Saves", "Games and older copies")
+	r.set_texts("Saves", "Other devices, games, copies")
 	r.pressed.connect(func():
 		Kit.tick()
 		push_page.emit(SavesPage.new()))
@@ -258,7 +253,7 @@ static func _mark_backup() -> void:
 
 
 func _sync_extras() -> void:
-	## The newer-save line and the backup row's age (phone and PC).
+	## The newer-save line and the backup row's age (PC).
 	if _blocked_l != null:
 		_blocked_l.visible = Game.get("save_blocked") == true
 	if _autobk_sw != null:
@@ -573,7 +568,7 @@ class ReportBox extends VBoxContainer:
 		return field.text if is_instance_valid(field) else ""
 
 	func _process(_d: float) -> void:
-		if not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		if WebHost.on() or not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):   # (a browser: web_page.html lifts the game)
 			return
 		if _panel == null:
 			var n := get_parent()
@@ -596,35 +591,6 @@ class ReportBox extends VBoxContainer:
 		_panel.position.y = _rest_y - lift
 		if kb <= 0.0:
 			_rest_y = NAN
-
-
-func _on_backup_menu() -> void:
-	Kit.tick()
-	Kit.pick("Backup", [["copy", "Copy code", Icon.new("copy", UI.TEXT, 22.0)], ["paste", "Paste code", Icon.new("download", UI.TEXT, 22.0)]], "", func(v):
-		if v == "copy":
-			_on_backup()
-		else:
-			_on_restore(), "Your game as one code. Pasting one replaces this game.")
-
-
-func _on_backup() -> void:
-	Game.save_game()
-	DisplayServer.clipboard_set(Game.short_code())   # 1.12: the short code (S2)
-	_mark_backup()
-	refresh()
-	Kit.haptic("success")
-	Kit.sheet("Backup", "Copied. Keep it somewhere safe." if _desk else "Copied. Keep it in Notes.", [
-		{"text": "Done", "style": "primary"},
-	])
-
-
-func _on_restore() -> void:
-	if WebHost.on():
-		# 1.12: a browser can't read the clipboard from a game: a box the
-		# player pastes into (long press, Paste) instead.
-		MoveDevice.get_sheet()
-		return
-	_ask_restore(DisplayServer.clipboard_get().strip_edges(), "Copy your code first. It starts with S2 or SOL1.")
 
 
 func _ask_restore(code: String, no_code: String, file := "") -> void:
@@ -722,7 +688,7 @@ var _col: VBoxContainer
 ## played to try it]. The master is the phone's one volume.
 const VOL_SLIDERS := [["vol", "Master volume", "VolMaster", "buy"], ["vol_fx", "Effects", "VolEffects", "buy"],
 	["vol_ui", "Interface clicks", "VolInterface", "tap"]]
-## Settings > Game > Your save: where a backup file goes when there is no
+## Settings > Game > Saves: where a backup file goes when there is no
 ## file window (and where a test points it). "" = the Downloads folder.
 static var backup_dir := ""
 
@@ -876,13 +842,13 @@ func _build_desk() -> void:
 	_autofx = _switch_row(play.body, "cpu", "Auto clicker taps", TowerCard.auto_fx_on(), func(on: bool):
 		Game.ui["auto_fx_off"] = not on)
 	_autofx.name = "AutoFx"
-	_autoidle = _switch_row(play.body, "cpu", "Keep clicking while idle", Game.auto_idle_on(), func(on: bool):
+	_autoidle = _switch_row(play.body, "cpu", "Auto clicker while idle", Game.auto_idle_on(), func(on: bool):
 		Game.ui["auto_idle"] = on)
 	_autoidle.name = "AutoIdle"
 	if "desk_stay_on" in Game:
 		# On: a window left on screen keeps earning live up to the away cap,
 		# instead of going still after 5 minutes (window.cfg, not the save).
-		_stay_sw = _switch_row(play.body, "clock", "Keep running when idle", _win_bool("stay_on", true), func(on: bool):
+		_stay_sw = _switch_row(play.body, "clock", "Keep earning while idle", _win_bool("stay_on", true), func(on: bool):
 			if Kit.window != null:
 				Kit.window.set_stay_on(on)
 			Game.set("desk_stay_on", on))
@@ -893,14 +859,14 @@ func _build_desk() -> void:
 		Kit.tick()
 		_start_guide())
 	# Smart spend: what the Spend smart button on Earn may buy.
-	var ssp := DeskPanel.new("Smart spend", true)
+	var ssp := DeskPanel.new("Spend smart", true)
 	ssp.name = "SmartSpend"
 	ssp.body.add_theme_constant_override("separation", 0)
 	_put(3, ssp, "R")
 	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
 	ssp.body.add_child(_smart)
 
-	var data := DeskPanel.new("Your save", true)
+	var data := DeskPanel.new("Saves", true)
 	data.name = "GameData"
 	data.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
 	_put(3, data, "L")
@@ -922,11 +888,7 @@ func _build_desk() -> void:
 		Game.set_auto_backup_on(on)
 		_sync_extras())
 	_autobk_sw.name = "AutoBackup"
-	_saves_row(data.body)
-	var bk := _row(data.body, "copy", true)
-	bk.name = "BackupCode"
-	bk.set_texts("Copy or paste a code")
-	bk.pressed.connect(_on_backup_menu)
+	_saves_row(data.body).set_texts("More", "Other devices, games, copies")
 	var of := _row(data.body, "storage", true)
 	of.name = "OpenFolder"
 	of.set_texts("Open save folder")

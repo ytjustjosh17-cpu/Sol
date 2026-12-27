@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fixes for the engine's browser code (index.js): two memory fixes (1.10.4)
-# and a save that lands when the page closes.
+# Fixes for the engine's browser code (index.js): two memory fixes (1.10.4),
+# a save that lands when the page closes, and room for the page's own bar.
 #
 # Left open all night with an auto clicker, the browser version grew until
 # the browser ran out of memory. Both causes are in Godot 4.4.1's web glue,
@@ -72,5 +72,8 @@ swap '{FS.writeFile(path,entry["contents"],{canOwn:true})}' '{FS.mkdirTree(PATH.
 swap 'var transaction=db.transaction([IDBFS.DB_STORE_NAME],"readonly");' 'var transaction=IDBFS.solRead=db.transaction([IDBFS.DB_STORE_NAME],"readonly");'
 swap 'var transaction=db.transaction([IDBFS.DB_STORE_NAME],"readwrite");' 'var transaction=IDBFS.solWrite=db.transaction([IDBFS.DB_STORE_NAME],"readwrite");'
 swap 'transaction.onerror=transaction.onabort=e=>{done(e.target.error);' 'transaction.onerror=transaction.onabort=e=>{done(e.target.error||{name:"AbortError",message:"stopped"});'
+# 6. 1.13: the page's "Reload for the computer layout" bar (tools/web_page.html)
+#    takes window.solBarH pixels at the top: the game is drawn in the rest.
+swap 'height=window.innerHeight*scale' 'height=(window.innerHeight-(isFullscreen?0:window.solBarH||0))*scale'
 printf '%s%s' "$MARK" "$JS" > "$F"
 echo "web_engine_fixes: GL names reused, sound ports closed, save flush added, one tab saves"

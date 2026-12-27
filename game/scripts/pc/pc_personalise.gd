@@ -149,18 +149,18 @@ func refresh_app() -> void:
 
 
 func _tap(id: String, chip: Button) -> void:
-	if not BusinessPage.once(self):
-		return   # a fast double tap buys once (the next card's chip may slide under the finger)
 	if id == PcStyle.current():
 		return
+	var why := PcStyle.buy_block(id) if not PcStyle.owned(id) else ""
+	if why != "":
+		AppWindow.no(chip, why)   # before the guard: a greyed price always says why, however quick the tap
+		return
+	if not BusinessPage.once(self):
+		return   # a fast double tap buys once (the next card's chip may slide under the finger)
 	if PcStyle.owned(id):
 		Kit.tick()
 		PcStyle.use(id)
 		refresh_app()
-		return
-	var why := PcStyle.buy_block(id)
-	if why != "":
-		AppWindow.no(chip, why)
 		return
 	var price := PcStyle.price(id)
 	if PcStyle.buy(id, price):
