@@ -12,6 +12,8 @@
 - Looking at a backup code no longer counts as saving one.
 - The website starts with Less motion if your device asks for it.
 
+Released as v1.13.0.
+
 ## A calmer Earn, and one place for saves
 
 - The card for when you've been away shows the time, the money and one button. The rest is under Details.
